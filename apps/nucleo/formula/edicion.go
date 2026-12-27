@@ -4,12 +4,13 @@
 package formula
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # La edición de fórmulas: `sheets/formula-edit.ts`
@@ -168,7 +169,7 @@ const EjeEntero = 1_048_575
 // Rect es un rectángulo de celdas de base cero, ya ordenado.
 type Rect struct{ C1, R1, C2, R2 int }
 
-var reRango = regexp.MustCompile(`^\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?$`)
+var reRango = expresion.Perezosa(`^\$?([A-Za-z]{1,3})\$?(\d{1,7})(?::\$?([A-Za-z]{1,3})\$?(\d{1,7}))?$`)
 
 // ParseRangeRef es `parseRangeRef` de `sheets/format.ts`: «B2» o «A1:C10» (con o sin
 // «$»), normalizado. false si no lo es.

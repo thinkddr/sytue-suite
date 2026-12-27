@@ -21,6 +21,10 @@ func (p *Pantalla) atras() bool {
 	case p.escapeDeVista():
 	case len(p.campos) > 0:
 		p.elegirCampos(nil)
+	case p.losDeLaHerramienta().editandoPuntos:
+		p.editarPuntosObjeto(p.losDeLaHerramienta(), false)
+	case p.losDeLaHerramienta().recortando:
+		p.recortarObjeto(p.losDeLaHerramienta(), false)
 	case len(p.losDeLaHerramienta().elegidas.ids) > 0:
 		p.elegirObjetos(p.losDeLaHerramienta(), elegidos{})
 	case len(p.bloques.elegidas.ids) > 0:

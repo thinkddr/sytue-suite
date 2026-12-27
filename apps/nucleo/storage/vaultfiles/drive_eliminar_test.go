@@ -89,7 +89,12 @@ type bancoEliminar struct {
 
 func nuevoBancoEliminar(t *testing.T) *bancoEliminar {
 	t.Helper()
-	b := &bancoEliminar{bovedaDrive: nuevaBovedaDrive(t), t: t, fuente: fuenteComoEnProduccion()}
+	return nuevoBancoEliminarDe(t, fuenteComoEnProduccion())
+}
+
+func nuevoBancoEliminarDe(t *testing.T, fuente *fuenteFilas) *bancoEliminar {
+	t.Helper()
+	b := &bancoEliminar{bovedaDrive: nuevaBovedaDrive(t), t: t, fuente: fuente}
 	b.medio = &aMedias{Store: b.store}
 	repo, err := drive.New(drive.Config{Context: t.Context(), Scope: scope, Crypto: b.medio, Gateway: b.gateway, Source: b.fuente, Journal: b.journal, DirectImport: true})
 	if err != nil {

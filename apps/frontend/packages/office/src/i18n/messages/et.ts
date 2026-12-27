@@ -2985,7 +2985,7 @@ export const et: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'See PDF on teie krüpteeritud Drive’is: see dekrüpteeritakse ainult selles seadmes, kus saate seda vaadata, märkustega varustada, täita, korraldada, kaitsta, varjata, muuta, võrrelda, printida ja allkirjastada. Mida salvestate, läheb tagasi krüpteerituna.',
   'pdf.vault.serverOnly':
-    'Krüpteeritud Drive’iga ei ole allkirja küsimine, teksti tuvastamine ega assistent saadaval: need nõuavad, et teenus loeks PDF-i. Kõik muu tehakse selles seadmes.',
+    'Krüpteeritud Drive’iga ei ole allkirja küsimine ega teksti tuvastamine saadaval: need nõuavad, et teenus loeks PDF-i. Assistent saab sisu ainult siis, kui seda kasutate. Kõik muu tehakse selles seadmes.',
   'pdf.vault.notFound.title': 'Seda PDF-i pole teie krüptitud Drive’is',
   'pdf.vault.notFound.description':
     'See võib olla teisaldatud või kustutatud. Otsige seda Sytue Drive’ist.',
@@ -4043,6 +4043,8 @@ export const et: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Väljade järjestus muudetud',
   'pdf.select.many': 'Mitme valimine',
   'pdf.field.hint': 'Valige väli, et seda muuta, tõstuklahviga veel üks, või joonistage uus.',
+  'pdf.field.hint.touch':
+    'Puudutage välja selle muutmiseks, valige selle ribalt mitu või joonistage uus.',
   'pdf.field.repeat': 'Korda teistel lehtedel',
   'pdf.field.kind.radio': 'Raadionupp',
   'pdf.saved.fieldsChanged': 'Väljad on muudetud',
@@ -4073,6 +4075,8 @@ export const et: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Muuda teksti',
   'pdf.block.hint':
     'Klõpsake tekstil, et seda liigutada, ja topeltklõpsake, et sinna kirjutada; klõpsake tühjal kohal, et lisada uus.',
+  'pdf.block.hint.touch':
+    'Puudutage teksti selle valimiseks ja uuesti kirjutamiseks või puudutage tühja kohta uue lisamiseks.',
   'pdf.block.keys':
     'Enter kirjutab, nooleklahvid liigutavad, Ctrl ja nooleklahvid muudavad laiust, Shift ja Enter valivad veel ühe, Delete eemaldab.',
   'pdf.block.name': 'Tekst: {text}',
@@ -4907,6 +4911,7 @@ export const et: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'See pole selle töövihiku vahemik ega nimi.',
   'sheet.valid.promptTitle': 'Sisestusteate pealkiri',
   'sheet.valid.prompt': 'Sisestusteade',
+  'sheet.valid.errorTitle': 'Veateate pealkiri',
   'sheet.period.today': 'Täna',
   'sheet.period.yesterday': 'Eile',
   'sheet.period.tomorrow': 'Homme',
@@ -4953,4 +4958,58 @@ export const et: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Proov kestis {total}. Kas soovite salvestada iga slaidi aja automaatseks edasiliikumiseks?',
   'slides.find.locked': 'Lukustatud teksti ei muudetud',
+  'pdf.measure.calibrate': 'Kalibreeri mõõtkava',
+  'pdf.measure.calibrateHint': 'Tõmba lehel joon üle teadaoleva pikkuse.',
+  'pdf.measure.knownLength': 'Teadaolev pikkus',
+  'pdf.measure.unit': 'Ühik',
+  'pdf.measure.applyScale': 'Rakenda mõõtkava',
+  'pdf.measure.saveToPage': 'Salvesta lehele',
+  'pdf.measure.savedScale': 'Mõõtmise mõõtkava on salvestatud.',
+  'pdf.measure.fromPlan': 'Jooniselt (1:{n})',
+  'pdf.measure.perPage': 'Ainult see leht',
+  'pdf.measure.allPages': 'Kõik lehed',
+  'pdf.print.marks': 'Lõike- ja lõikevarumärgid',
+  'pdf.print.bleed': 'Lõikevaru (mm)',
+  'pdf.print.overprint': 'Simuleeri ületrükki',
+  'pdf.print.byBookmarks': 'Vali järjehoidjate järgi',
+  'pdf.print.bookmarksHint': 'Valige järjehoidjad, mille lehti soovite printida.',
+  'pdf.export.interlaced': 'Ülerealaotusega (progressiivne)',
+  'pdf.template.title': 'Mallist',
+  'pdf.template.pick': 'Mall',
+  'pdf.template.size': 'Lehekülje suurus',
+  'pdf.template.landscape': 'Rõhtpaigutus',
+  'pdf.template.pages': 'Leheküljed',
+  'pdf.template.docTitle': 'Pealkiri (valikuline)',
+  'pdf.template.create': 'Loo PDF',
+  'pdf.template.creating': 'Loomine…',
+  'pdf.template.failed': 'Mallist ei õnnestunud PDF-i luua.',
+  'pdf.template.kind.blanco': 'Tühi',
+  'pdf.template.kind.rayado': 'Jooneline',
+  'pdf.template.kind.cuadricula': 'Ruuduline',
+  'pdf.template.kind.puntos': 'Täpiline',
+  'pdf.template.kind.factura': 'Arve',
+  'pdf.template.kind.acta': 'Koosoleku protokoll',
+  'pdf.template.kind.carta': 'Kiri',
+  'pdf.template.kind.informe': 'Aruanne',
+  'pdf.index.use': 'Kasuta täistekstiindeksit',
+  'pdf.index.status': 'Indeks: {n} dokumenti',
+  'pdf.index.empty': 'Ühtegi dokumenti pole veel indekseeritud',
+  'pdf.index.building': 'Indekseerimine: {done} / {total}…',
+  'pdf.index.rebuild': 'Uuenda indeksit',
+  'pdf.index.clear': 'Tühjenda indeks',
+  'pdf.index.fromCache': 'Otsitud indeksist',
+  'pdf.batch.exportForm': 'Ekspordi vormi andmed',
+  'pdf.batch.exportFormFormat': 'Vorming',
+  'pdf.batch.protectCert': 'Kaitse sertifikaadiga',
+  'pdf.batch.protectCertHint':
+    'Kleepige üks või mitu saaja sertifikaati PEM-vormingus või valige .pem- või .cer-failid. PDF-i saavad avada ainult vastava privaatvõtmega saajad.',
+  'pdf.batch.protectCertLabel': 'Saajate sertifikaadid (PEM)',
+  'pdf.batch.protectCertPick': 'Vali sertifikaadifailid…',
+  'pdf.batch.protectCertLast':
+    'See samm paigutatakse pakktöö lõppu, sest sertifikaadiga krüpteeritud faili ei saa parooliga uuesti avada.',
+  'pdf.objects.editPoints': 'Muuda punkte',
+  'pdf.objects.editPointsHint':
+    'Lohistage tippe või kõverapidemeid tee kuju muutmiseks. Lõpetamiseks vajutage Esc.',
+  'pdf.objects.textClipNote':
+    'Tekstiga kärbitud: saate kärpimist kitsendada või läbipaistmatust muuta, kuid objekti ei saa liigutada ega kärpimist eemaldada.',
 };

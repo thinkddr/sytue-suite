@@ -130,6 +130,26 @@ func TestPuertaBovedaAbreYEntregaLaBoveda(t *testing.T) {
 	}
 }
 
+// Abrir la app otra vez no vuelve a descargar ni a descifrar la bóveda (ADR 0098): la
+// puerta le da a la bóveda dónde recordar lo que ya abrió.
+func TestPuertaBovedaRecuerdaLoYaDescifrado(t *testing.T) {
+	b := nuevoBancoBoveda(t)
+	dir := t.TempDir()
+	var pedida []string
+	b.puerta.cfg.Espejo = dir
+	b.puerta.cfg.abrir = func(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+		pedida = append(pedida, cfg.Espejo)
+		return pqvault.Open(ctx, cfg)
+	}
+	b.puerta.Iniciar(t.Context())
+	if got := b.esperar(); got != BovedaLista {
+		t.Fatalf("no abre: %v", got)
+	}
+	if len(pedida) != 1 || pedida[0] != dir {
+		t.Fatalf("la bóveda se abrió recordando en %q", pedida)
+	}
+}
+
 func TestPuertaBovedaSinClavePideEntrarYLuegoAbre(t *testing.T) {
 	b := nuevoBancoBoveda(t)
 	b.clave = nil

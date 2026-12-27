@@ -612,6 +612,8 @@ export const it: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Nella sua cartella esiste già un elemento chiamato «{name}».',
   'trash.restoreFailed': 'Non è stato possibile ripristinare.',
   'trash.purged': '«{name}» è stato eliminato definitivamente.',
+  'trash.purgeSourceRetained':
+    'Il server conserva ancora parte della vecchia copia (per esempio se è condivisa o è cambiata dopo la cifratura).',
   'trash.purgeDenied': 'Non è possibile eliminare «{name}»',
   'trash.purgeFailed': 'Non è stato possibile eliminare.',
   'trash.emptyAll': 'Svuota cestino',

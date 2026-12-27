@@ -10,6 +10,8 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Funciones de TEXTO (functions/text.ts). Las cadenas se miden en unidades UTF-16, como
@@ -45,7 +47,7 @@ func intOpc(args []*Arg, i int, def float64) (float64, Error) {
 
 const regexMaxPattern = 1000
 
-var reEscapeU = regexp.MustCompile(`\\u([0-9a-fA-F]{4})`)
+var reEscapeU = expresion.Perezosa(`\\u([0-9a-fA-F]{4})`)
 
 func buildRegex(patron string, sinCaja bool) (*regexp.Regexp, Error) {
 	if jsLen(patron) > regexMaxPattern {
@@ -68,7 +70,7 @@ func caseInsensitive(args []*Arg, i int) (bool, Error) {
 	return n == 1, err
 }
 
-var reMarcaRepl = regexp.MustCompile(`\$(\d{1,2}|[$&])`)
+var reMarcaRepl = expresion.Perezosa(`\$(\d{1,2}|[$&])`)
 
 // grupo es `m[n] ?? ”` sobre los índices de una coincidencia de Go.
 func grupo(t string, m []int, n int) string {
@@ -371,7 +373,7 @@ func buscar(indice func(aguja, pajar string, desde float64) int) fn {
 	}
 }
 
-var reNumeroLimpio = regexp.MustCompile(`^[-+]?(\d+(\.\d*)?|\.\d+)$`)
+var reNumeroLimpio = expresion.Perezosa(`^[-+]?(\d+(\.\d*)?|\.\d+)$`)
 
 // estricto lee el `formato` opcional de ARRAYTOTEXT y VALUETOTEXT (1 = estricto).
 func estricto(args []*Arg) (bool, Error) {

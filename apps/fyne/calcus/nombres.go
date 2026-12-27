@@ -5,12 +5,12 @@ package calcus
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -55,7 +55,7 @@ func (l *Libro) nombresVisibles() []string {
 const maxNombre = 255
 
 // reR1C1 es la forma de referencia R1C1 («RC», «R2C3», «R4», «C7»): Excel no la admite.
-var reR1C1 = regexp.MustCompile(`(?i)^(R\d*C\d*|R\d+|C\d+)$`)
+var reR1C1 = expresion.Perezosa(`(?i)^(R\d*C\d*|R\d+|C\d+)$`)
 
 // claveAmbito: el mismo nombre puede existir una vez por ámbito (libro, o cada hoja).
 func claveAmbito(nombre, hoja string) string {

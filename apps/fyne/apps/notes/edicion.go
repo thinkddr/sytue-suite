@@ -4,12 +4,13 @@
 package notes
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // LAS ÓRDENES DEL EDITOR SOBRE EL MODELO. Son las de RichText.tsx —`execCommand` del
@@ -224,10 +225,9 @@ func (d *Documento) InsertarDocumento(p Pos, otro *Documento) Pos {
 		return Pos{u, largo(d.Bloques[u])}
 	}
 	b := &d.Bloques[p.B]
-	celda := b.Celda
-	if celda.EnTabla() {
-		nuevos = enCelda(nuevos, celda)
-	}
+	nuevos = acomodar(nuevos, *b)
+	// Lo primero y lo último pegado siguen la línea del cursor si caen en su mismo sitio.
+	aqui := func(n Bloque) bool { return n.Celda == b.Celda && n.Caja == b.Caja }
 	o := max(p.O, inicioEditable(*b))
 	if !editable(*b) {
 		// Sobre una regla o una tabla no se escribe: se pega detrás.
@@ -235,7 +235,7 @@ func (d *Documento) InsertarDocumento(p Pos, otro *Documento) Pos {
 		u := p.B + len(nuevos)
 		return Pos{u, largo(d.Bloques[u])}
 	}
-	if len(nuevos) == 1 && nuevos[0].Tipo == Parrafo && nuevos[0].Celda == celda {
+	if len(nuevos) == 1 && nuevos[0].Tipo == Parrafo && aqui(nuevos[0]) {
 		ts := nuevos[0].Tramos
 		if b.Tipo == Tarea {
 			for i := range ts {
@@ -260,12 +260,13 @@ func (d *Documento) InsertarDocumento(p Pos, otro *Documento) Pos {
 	limpiar(&cola)
 	quitarLetras(b, o, largo(*b))
 	primero := 0
-	if nuevos[0].Tipo == Parrafo && nuevos[0].Celda == celda {
+	if nuevos[0].Tipo == Parrafo && aqui(nuevos[0]) {
 		b.Tramos = append(b.Tramos, nuevos[0].Tramos...)
 		limpiar(b)
 		primero = 1
 	}
 	nuevos = nuevos[primero:]
+	sigue := len(nuevos) == 0 || aqui(nuevos[len(nuevos)-1])
 	at := p.B + 1
 	if primero == 0 && largo(*b) == 0 && b.Tipo == Parrafo {
 		// Pegar bloques al principio de una línea vacía: la línea vacía no se queda.
@@ -281,7 +282,7 @@ func (d *Documento) InsertarDocumento(p Pos, otro *Documento) Pos {
 	switch {
 	case len(resto.Tramos) == 0 && editable(d.Bloques[u]):
 		// Nada detrás del cursor: el cursor, al final de lo pegado.
-	case editable(d.Bloques[u]) && d.Bloques[u].Tipo != Codigo && d.Bloques[u].Celda == celda:
+	case editable(d.Bloques[u]) && d.Bloques[u].Tipo != Codigo && sigue:
 		// Lo que había detrás del cursor sigue a lo último pegado, en su línea.
 		d.Bloques[u].Tramos = append(d.Bloques[u].Tramos, resto.Tramos...)
 		limpiar(&d.Bloques[u])
@@ -348,7 +349,11 @@ func (d *Documento) borrarEntreCeldas(a, b Pos) Pos {
 	for k := a.B + 1; k < b.B; k++ {
 		bl := d.Bloques[k]
 		if bl.Celda.EnTabla() && d.Bloques[k-1].Celda != bl.Celda {
-			quedan = append(quedan, Bloque{Tipo: Parrafo, Celda: bl.Celda}) // la celda, vacía
+			vacia := Bloque{Tipo: Parrafo, Celda: bl.Celda} // la celda, vacía
+			if !bl.Celda.Tabla.EsColumnas() {
+				vacia.Caja = bl.Caja // la tabla sigue en su panel
+			}
+			quedan = append(quedan, vacia)
 		}
 	}
 	d.Bloques = append(quedan, d.Bloques[b.B:]...)
@@ -823,6 +828,16 @@ func (d *Documento) ParaGuardar() string {
 		if largo(*b)-inicioEditable(*b) == 0 || (n > 0 && b.Tramos[n-1].Salto) {
 			b.Tramos = append(b.Tramos, Tramo{Salto: true})
 		}
+		// En una lista o una cita, el espacio que abre una línea va duro, como lo escribe el
+		// navegador: entre dos etiquetas no es texto, y se perdería al volver.
+		if etiquetaLista(b.Tipo) == "" && b.Tipo != Cita {
+			continue
+		}
+		for k := range b.Tramos {
+			if t := &b.Tramos[k]; t.Texto != "" && blancoHTML(t.Texto) && (k == 0 || b.Tramos[k-1].Salto) {
+				t.Texto = strings.ReplaceAll(t.Texto, " ", "\u00a0")
+			}
+		}
 	}
 	return c.HTML()
 }
@@ -842,7 +857,7 @@ func (d *Documento) ParaEditar() *Documento {
 }
 
 // marcadorTarea es la expresión de la tarea en `client/markdown.ts`.
-var marcadorTarea = regexp.MustCompile(`^(\[\]|\[\s?\]|[-*]\s*\[\s?\])$`)
+var marcadorTarea = expresion.Perezosa(`^(\[\]|\[\s?\]|[-*]\s*\[\s?\])$`)
 
 // atajoMarkdown es `client/markdown.ts`: lo que dispara un marcador al principio de la
 // línea seguido de un espacio («- », «1. », «# »…«##### », «> », «``` », «[] ») o de

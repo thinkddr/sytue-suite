@@ -17,6 +17,7 @@ import { rectEnSVG, type AccionConNombre, type Campo, type Pagina, type SitioDeC
 import { elegidasDeLista } from './campos';
 import { useElegirDia } from './ElegirDia';
 import { ImagenPuesta, useImagenDeCampo } from './ImagenDeCampo';
+import { familiaDe } from './letraDePagina';
 import { quedaMarcado, SIN_FLECHA, useDelRelleno, type Relleno } from './relleno';
 import { enPapel } from './visor';
 import { useVista } from './vista';
@@ -169,8 +170,11 @@ function EnSuSitio(p: Props & CampoEnSitio & { grupo: string }) {
     // El borde del campo es del dibujo: se deja ver.
     border: `${zoom}px solid transparent`,
     backgroundClip: 'padding-box',
-    fontFamily: 'Arial, Helvetica, sans-serif',
+    fontFamily:
+      s.fuente || s.remate || s.ancho_fijo ? familiaDe(s) : 'Arial, Helvetica, sans-serif',
     fontSize: `${letra}px`,
+    fontWeight: s.negrita ? 700 : undefined,
+    fontStyle: s.cursiva ? 'italic' : undefined,
     lineHeight: 1.15,
     textAlign: (['left', 'center', 'right'] as const)[c.alineacion ?? 0] ?? 'left',
     color: tapa || nuevo ? tinta : 'transparent',

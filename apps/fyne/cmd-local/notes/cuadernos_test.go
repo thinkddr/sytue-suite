@@ -6,16 +6,21 @@ package main
 import (
 	"bytes"
 	"context"
+	"html"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"testing"
 
+	pantalla "git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/cuadernos"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/notas"
 	privateNotes "git.sytue.eu/sytue/one/apps/nucleo/notes"
+	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
 
 // borrador es lo que la prueba deja en el diario sellado, como un borrador del editor.
@@ -130,5 +135,54 @@ func TestAbreLasNotasDeAntesConSusBorradores(t *testing.T) {
 	}
 	if cuantas != 2 {
 		t.Fatalf("notas en la base: %d (quería 2)", cuantas)
+	}
+}
+
+// TestEnlazarUnaNotaDeEsteEquipo: el enlace que el editor compone para una nota lo guardan los
+// cuadernos tal cual, y al pulsarlo —o al abrirlo desde fuera, con el esquema de la app— lleva a
+// ella.
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): sin dirección que componer (Pantalla.AppURL),
+// enlazar una nota escribía su nombre sin enlace, y «Copiar enlace», «Llevar a una nota nueva»,
+// «Índice» y «Enlazar» no salían.
+func TestEnlazarUnaNotaDeEsteEquipo(t *testing.T) {
+	ctx := t.Context()
+	repo, _, _, err := abrirCuadernos(ctx, t.TempDir(), "instalacion-1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer repo.Close()
+	svc, err := api.NewNotes("", nil, nil).WithPrivateData(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	libro, err := svc.CreateNotebook(ctx, api.NotebookInput{Title: "Casa"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	destino, err := svc.CreateNote(ctx, libro.ID, api.NoteInput{Kind: "text", Title: "Mudanza"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	url1 := enlaceDeNotepads("/?" + url.Values{"notebook": {libro.ID}, "note": {destino.ID}}.Encode())
+	if !model.EnlaceANotaLocal(url1) || model.EsquemaDeNotepads != espacio.Esquema("notes") {
+		t.Fatalf("el enlace que se compone no es el que se guarda: %q", url1)
+	}
+	cuerpo := `<p>ver <a href="` + html.EscapeString(url1) + `" target="_blank" rel="noopener noreferrer">Mudanza</a></p>`
+	nota, err := svc.CreateNote(ctx, libro.ID, api.NoteInput{
+		Kind: "text", Content: cuerpo, Links: []api.NoteLink{{TargetKind: "note", TargetID: destino.ID, Label: "Mudanza"}},
+	})
+	if err != nil || nota.Content != cuerpo {
+		t.Fatalf("se guarda %q (%v)", nota.Content, err)
+	}
+	if ns, err := svc.LinkedNotes(ctx, "note", destino.ID, 0); err != nil || len(ns) != 1 || ns[0].ID != nota.ID {
+		t.Fatalf("la nota enlazada no dice quién la enlaza: %+v, %v", ns, err)
+	}
+	u, err := url.Parse(url1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e, ok := pantalla.LeerEntrante(u); !ok || e.Cuaderno != libro.ID || e.Nota != destino.ID || e.Crear {
+		t.Fatalf("abierto desde fuera es %+v", e)
 	}
 }

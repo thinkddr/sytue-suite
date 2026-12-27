@@ -514,6 +514,7 @@ export function DocTile({
               cinco formatos que exporta el editor). En un menú y no en dos botones más:
               con cinco, a 180 px —el mínimo de la rejilla— la fila pisaba la estrella. */}
           <Dropdown
+            cierraAlElegir
             label={t('tile.more.label', { title: doc.title })}
             align="end"
             trigger={({ onClick, ...aria }) => (
@@ -529,79 +530,38 @@ export function DocTile({
               </button>
             )}
           >
-            {(close) => (
-              <>
-                {/* Todo lo de la tesela, también lo que ya tiene botón al pasar el ratón:
-                    con el dedo este menú es lo único que se ve, y con el teclado es más
-                    corto llegar aquí que a cuatro botones. */}
-                <MenuItem
-                  icon={<Glyph name="pencil" />}
-                  onClick={() => {
-                    close();
-                    onRename(doc);
-                  }}
-                >
-                  {t('tile.rename')}
+            {/* Todo lo de la tesela, también lo que ya tiene botón al pasar el ratón:
+                con el dedo este menú es lo único que se ve, y con el teclado es más
+                corto llegar aquí que a cuatro botones. */}
+            <MenuItem icon={<Glyph name="pencil" />} onClick={() => onRename(doc)}>
+              {t('tile.rename')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="star" filled={doc.starred} />} onClick={() => onStar(doc)}>
+              {t(doc.starred ? 'tile.unstar' : 'tile.star')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="share" />} onClick={() => onShare(doc)}>
+              {t('tile.share')}
+            </MenuItem>
+            <MenuItem icon={<Glyph name="copy" />} onClick={() => onCopy(doc)}>
+              {t('copy.action')}
+            </MenuItem>
+            <MenuSeparator />
+            {/* Los formatos, en un grupo con nombre: dentro de un menú el lector de
+                pantalla solo lee los elementos, y «PDF» a secas no dice que descarga. */}
+            <div role="group" aria-labelledby={`descargar-${doc.id}`}>
+              <p id={`descargar-${doc.id}`} class="text-text-muted px-2.5 pt-1 pb-0.5 text-xs">
+                {t('tile.download')}
+              </p>
+              {EXPORT_FORMATS.map((f) => (
+                <MenuItem key={f} onClick={() => onDownload(doc, f)}>
+                  {t(`export.format.${f}`)}
                 </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="star" filled={doc.starred} />}
-                  onClick={() => {
-                    close();
-                    onStar(doc);
-                  }}
-                >
-                  {t(doc.starred ? 'tile.unstar' : 'tile.star')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="share" />}
-                  onClick={() => {
-                    close();
-                    onShare(doc);
-                  }}
-                >
-                  {t('tile.share')}
-                </MenuItem>
-                <MenuItem
-                  icon={<Glyph name="copy" />}
-                  onClick={() => {
-                    close();
-                    onCopy(doc);
-                  }}
-                >
-                  {t('copy.action')}
-                </MenuItem>
-                <MenuSeparator />
-                {/* Los formatos, en un grupo con nombre: dentro de un menú el lector de
-                    pantalla solo lee los elementos, y «PDF» a secas no dice que descarga. */}
-                <div role="group" aria-labelledby={`descargar-${doc.id}`}>
-                  <p id={`descargar-${doc.id}`} class="text-text-muted px-2.5 pt-1 pb-0.5 text-xs">
-                    {t('tile.download')}
-                  </p>
-                  {EXPORT_FORMATS.map((f) => (
-                    <MenuItem
-                      key={f}
-                      onClick={() => {
-                        close();
-                        onDownload(doc, f);
-                      }}
-                    >
-                      {t(`export.format.${f}`)}
-                    </MenuItem>
-                  ))}
-                </div>
-                <MenuSeparator />
-                <MenuItem
-                  danger
-                  icon={<Glyph name="trash" />}
-                  onClick={() => {
-                    close();
-                    onDelete(doc);
-                  }}
-                >
-                  {t('tile.delete')}
-                </MenuItem>
-              </>
-            )}
+              ))}
+            </div>
+            <MenuSeparator />
+            <MenuItem danger icon={<Glyph name="trash" />} onClick={() => onDelete(doc)}>
+              {t('tile.delete')}
+            </MenuItem>
           </Dropdown>
           <button
             type="button"

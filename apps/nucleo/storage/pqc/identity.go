@@ -7,6 +7,7 @@ package pqc
 
 import (
 	"errors"
+	"sync"
 
 	"filippo.io/age"
 )
@@ -30,6 +31,11 @@ type Identity struct {
 	key              age.Identity
 	private, profile string
 	recipient        Recipient
+
+	// The commitment of recipient never changes, and every envelope compares it.
+	idOnce sync.Once
+	id     string
+	idErr  error
 }
 
 // GenerateIdentity always selects the maintained post-quantum hybrid profile.
@@ -79,6 +85,15 @@ func (i *Identity) Recipient() Recipient {
 		return nil
 	}
 	return i.recipient
+}
+
+// recipientID is RecipientID(i.Recipient()), computed once per identity.
+func (i *Identity) recipientID() (string, error) {
+	if i == nil {
+		return "", ErrIdentity
+	}
+	i.idOnce.Do(func() { i.id, i.idErr = RecipientID(i.recipient) })
+	return i.id, i.idErr
 }
 
 // PublicIdentity supports maintained legacy readers as well as the single new

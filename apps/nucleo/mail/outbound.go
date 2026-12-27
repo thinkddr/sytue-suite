@@ -169,7 +169,7 @@ func (r *Repository) prepareOutboundLocked(ctx context.Context, s storage.Atomic
 	if err != nil {
 		return r.descartarSinFuente(&work, err)
 	}
-	if staged.SHA256 != work.SHA256 {
+	if staged.SHA256 != work.SHA256 || staged.SizeBytes != work.Size {
 		return r.descartarSinFuente(&work, ErrRecord, staged)
 	}
 	work.Source = &staged
@@ -432,6 +432,9 @@ func (r *Repository) DescartarEnvioSaltado(parent context.Context, id string) er
 				return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
 			}
 			clear(work.Envelope)
+			if work.sinFuente() {
+				return r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id)
+			}
 			if !(&ajenas{r: r, s: s}).es(work) {
 				return ErrConflict
 			}

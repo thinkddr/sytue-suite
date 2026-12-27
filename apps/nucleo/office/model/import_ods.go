@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"encoding/xml"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
@@ -955,6 +955,11 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 	v.cursiva = p["font-style"] == "italic" || p["font-style"] == "oblique"
 	v.estilo.U = p["text-underline-style"] != "" && p["text-underline-style"] != "none"
 	v.estilo.S = p["text-line-through-style"] != "" && p["text-line-through-style"] != "none"
+	if pos := strings.Fields(p["text-position"]); len(pos) > 0 {
+		if pos[0] == "super" || (strings.HasSuffix(pos[0], "%") && !strings.HasPrefix(pos[0], "-") && pos[0] != "0%") {
+			v.estilo.Sup = true
+		}
+	}
 	nombreFuente := func(m map[string]string) string {
 		if m["font-name"] != "" {
 			return m["font-name"]
@@ -1017,12 +1022,12 @@ func (e *odsEstilos) visual(nombre string) odsVisual {
 // --- Validaciones de ODF ---
 
 var (
-	reODSTipoNum = regexp.MustCompile(`^cell-content-is-(whole-number|decimal-number|date|time)\(\)\s+and\s+(.*)$`)
-	reODSCmp     = regexp.MustCompile(`^(cell-content|cell-content-text-length)\(\)\s*(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
-	reODSEntre   = regexp.MustCompile(`^(cell-content-is-between|cell-content-is-not-between|cell-content-text-length-is-between|cell-content-text-length-is-not-between)\((.*)\)$`)
-	reODSLista   = regexp.MustCompile(`^cell-content-is-in-list\((.*)\)$`)
-	reODSFormula = regexp.MustCompile(`^is-true-formula\((.*)\)$`)
-	reODSCadenas = regexp.MustCompile(`"((?:[^"]|"")*)"`)
+	reODSTipoNum = expresion.Perezosa(`^cell-content-is-(whole-number|decimal-number|date|time)\(\)\s+and\s+(.*)$`)
+	reODSCmp     = expresion.Perezosa(`^(cell-content|cell-content-text-length)\(\)\s*(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
+	reODSEntre   = expresion.Perezosa(`^(cell-content-is-between|cell-content-is-not-between|cell-content-text-length-is-between|cell-content-text-length-is-not-between)\((.*)\)$`)
+	reODSLista   = expresion.Perezosa(`^cell-content-is-in-list\((.*)\)$`)
+	reODSFormula = expresion.Perezosa(`^is-true-formula\((.*)\)$`)
+	reODSCadenas = expresion.Perezosa(`"((?:[^"]|"")*)"`)
 	opDeODS      = map[string]string{">": "gt", ">=": "ge", "<": "lt", "<=": "le", "=": "eq", "!=": "ne", "<>": "ne"}
 )
 
@@ -1127,6 +1132,7 @@ func leerValidacionesODS(dec *xml.Decoder, ctx *odsCtx) {
 			case "error-message":
 				// LibreOffice enseña el aviso; solo `stop` rechaza.
 				v.Strict = attrLocal(t, "message-type") == "stop" && attrLocal(t, "display") != "false"
+				v.ErrorTitle = strings.TrimSpace(attrLocal(t, "title"))
 				v.Error = textoHijoODS(dec)
 			}
 		case xml.EndElement:
@@ -1263,8 +1269,8 @@ func direccionesODS(s string) []string {
 }
 
 var (
-	reODSOperador = regexp.MustCompile(`^(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
-	reODSFuncion  = regexp.MustCompile(`^([a-z-]+)\((.*)\)$`)
+	reODSOperador = expresion.Perezosa(`^(>=|<=|!=|<>|>|<|=)\s*(.+)$`)
+	reODSFuncion  = expresion.Perezosa(`^([a-z-]+)\((.*)\)$`)
 )
 
 // operandoCondicionODS es un operando de una condición como texto del editor: un número, un

@@ -37,6 +37,7 @@ export function MenuPestana(p: MenuPestanaProps): JSX.Element {
   return (
     // Hacia arriba: la barra de hojas está al pie del lienzo.
     <Dropdown
+      cierraAlElegir
       label={label}
       align="start"
       side="top"
@@ -53,118 +54,106 @@ export function MenuPestana(p: MenuPestanaProps): JSX.Element {
         </button>
       )}
     >
-      {(close) => {
-        // Cada opción recoge el menú ANTES de actuar: renombrar y eliminar abren su
-        // diálogo, que no debe quedar debajo de un menú abierto.
-        const hacer = (fn: () => void) => () => {
-          close();
-          fn();
-        };
-        return (
-          <>
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="pencil" size="sm" />}
-              disabled={!p.options.renombrar}
-              aria-keyshortcuts="F2"
-              onClick={hacer(p.onRename)}
-            >
-              {t('sheet.rename')}
-            </MenuItem>
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="copy" size="sm" />}
-              disabled={!p.options.duplicar}
-              onClick={hacer(p.onDuplicate)}
-            >
-              {t('sheet.duplicate')}
-            </MenuItem>
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="chevronLeft" size="sm" />}
-              disabled={!p.options.izquierda}
-              onClick={hacer(() => p.onMove(-1))}
-            >
-              {t('sheet.moveLeft')}
-            </MenuItem>
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="chevronRight" size="sm" />}
-              disabled={!p.options.derecha}
-              onClick={hacer(() => p.onMove(1))}
-            >
-              {t('sheet.moveRight')}
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="eyeOff" size="sm" />}
-              disabled={!p.options.ocultar}
-              onClick={hacer(p.onHide)}
-            >
-              {t('sheet.hide')}
-            </MenuItem>
-            <MenuItem
-              size="sm"
-              icon={<EditorIcon name="eye" size="sm" />}
-              disabled={!p.options.mostrar}
-              onClick={hacer(p.onShow)}
-            >
-              {t('sheet.show')}
-            </MenuItem>
-            <MenuSeparator />
-            <div role="group" aria-label={t('sheet.tabColor')} class="px-2.5 py-1.5">
-              <div aria-hidden="true" class="text-text-muted mb-1.5 text-xs">
-                {t('sheet.tabColor')}
-              </div>
-              {/* Las muestras son `menuitemradio`: entran en el recorrido de flechas del
-                  menú y anuncian cuál es la vigente. */}
-              <div class="grid w-max grid-cols-7 gap-1">
-                {[null, ...CONTENT_PALETTE].map((c) => {
-                  const name = c ? t('palette.color', { hex: c }) : t('palette.none');
-                  const marcada = (c ?? undefined) === actual;
-                  return (
-                    <button
-                      key={c ?? 'none'}
-                      type="button"
-                      role="menuitemradio"
-                      aria-checked={marcada}
-                      aria-label={name}
-                      title={name}
-                      disabled={!p.options.color}
-                      class="sytue-focus-ring border-border text-text-muted relative grid h-6 w-6 place-items-center rounded-[3px] border disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11"
-                      style={c ? { backgroundColor: c } : undefined}
-                      onClick={hacer(() => p.onColor(c))}
-                    >
-                      {c === null && !marcada && <Icon name="close" size={12} />}
-                      {marcada && (
-                        // El tic va en una pastilla de superficie: se lee igual sobre el
-                        // blanco que sobre el negro de la paleta.
-                        <span
-                          aria-hidden="true"
-                          class="bg-surface text-text grid h-4 w-4 place-items-center rounded-full"
-                        >
-                          <Icon name="check" size={10} />
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-            <MenuSeparator />
-            <MenuItem
-              size="sm"
-              danger
-              icon={<EditorIcon name="trash" size="sm" />}
-              disabled={!p.options.eliminar}
-              onClick={hacer(p.onDelete)}
-            >
-              {t('sheet.delete')}
-            </MenuItem>
-          </>
-        );
-      }}
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="pencil" size="sm" />}
+        disabled={!p.options.renombrar}
+        aria-keyshortcuts="F2"
+        onClick={p.onRename}
+      >
+        {t('sheet.rename')}
+      </MenuItem>
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="copy" size="sm" />}
+        disabled={!p.options.duplicar}
+        onClick={p.onDuplicate}
+      >
+        {t('sheet.duplicate')}
+      </MenuItem>
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="chevronLeft" size="sm" />}
+        disabled={!p.options.izquierda}
+        onClick={() => p.onMove(-1)}
+      >
+        {t('sheet.moveLeft')}
+      </MenuItem>
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="chevronRight" size="sm" />}
+        disabled={!p.options.derecha}
+        onClick={() => p.onMove(1)}
+      >
+        {t('sheet.moveRight')}
+      </MenuItem>
+      <MenuSeparator />
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="eyeOff" size="sm" />}
+        disabled={!p.options.ocultar}
+        onClick={p.onHide}
+      >
+        {t('sheet.hide')}
+      </MenuItem>
+      <MenuItem
+        size="sm"
+        icon={<EditorIcon name="eye" size="sm" />}
+        disabled={!p.options.mostrar}
+        onClick={p.onShow}
+      >
+        {t('sheet.show')}
+      </MenuItem>
+      <MenuSeparator />
+      <div role="group" aria-label={t('sheet.tabColor')} class="px-2.5 py-1.5">
+        <div aria-hidden="true" class="text-text-muted mb-1.5 text-xs">
+          {t('sheet.tabColor')}
+        </div>
+        {/* Las muestras son `menuitemradio`: entran en el recorrido de flechas del
+            menú y anuncian cuál es la vigente. */}
+        <div class="grid w-max grid-cols-7 gap-1">
+          {[null, ...CONTENT_PALETTE].map((c) => {
+            const name = c ? t('palette.color', { hex: c }) : t('palette.none');
+            const marcada = (c ?? undefined) === actual;
+            return (
+              <button
+                key={c ?? 'none'}
+                type="button"
+                role="menuitemradio"
+                aria-checked={marcada}
+                aria-label={name}
+                title={name}
+                disabled={!p.options.color}
+                class="sytue-focus-ring border-border text-text-muted relative grid h-6 w-6 place-items-center rounded-[3px] border disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:w-11"
+                style={c ? { backgroundColor: c } : undefined}
+                onClick={() => p.onColor(c)}
+              >
+                {c === null && !marcada && <Icon name="close" size={12} />}
+                {marcada && (
+                  // El tic va en una pastilla de superficie: se lee igual sobre el
+                  // blanco que sobre el negro de la paleta.
+                  <span
+                    aria-hidden="true"
+                    class="bg-surface text-text grid h-4 w-4 place-items-center rounded-full"
+                  >
+                    <Icon name="check" size={10} />
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      <MenuSeparator />
+      <MenuItem
+        size="sm"
+        danger
+        icon={<EditorIcon name="trash" size="sm" />}
+        disabled={!p.options.eliminar}
+        onClick={p.onDelete}
+      >
+        {t('sheet.delete')}
+      </MenuItem>
     </Dropdown>
   );
 }

@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "De inhoud van “{name}” en van alles erin wordt van de servers van Sytue gewist, samen met de versiegeschiedenis. Daarna is er geen manier om het terug te halen, niet hier en niet via support. In ruil daarvoor maak je de ruimte vrij die het innam.",
   "trash.purgeDenied": "“{name}” kan niet worden verwijderd",
   "trash.purgeFailed": "Kon niet worden verwijderd.",
+  "trash.purgeSourceRetained": "De server bewaart nog een deel van de oude kopie (bijvoorbeeld als iets wordt gedeeld of na de versleuteling is gewijzigd).",
   "trash.purgeTitle": "Definitief verwijderen?",
   "trash.purged": "“{name}” is definitief verwijderd.",
   "trash.restore": "Terugzetten",

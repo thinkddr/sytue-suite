@@ -22,7 +22,9 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/externo"
 	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // Los FICHEROS DE ESTE EQUIPO en una nota, solo en Sytue Office (la edición local, §6.5
@@ -153,7 +155,13 @@ func (f *FicherosLocales) adjuntoDeDatos(ctx context.Context, nombre string, dat
 	if slices.Contains(formatosWeb, formato) && len(datos) <= imagenTalCual && max(cfg.Width, cfg.Height) <= LadoImagenNota {
 		return nuevoAdjunto(nombre, "image/"+formato, datos, ahora), nil
 	}
-	salida, guardada, err := recodificar(ctx, datos, formato)
+	return adjuntoReducido(ctx, nombre, datos, formato, cabeEnNota, ahora)
+}
+
+// adjuntoReducido es la imagen vuelta a guardar para que quepa en `cabe` bytes
+// ([recodificar]), con la extensión de como queda.
+func adjuntoReducido(ctx context.Context, nombre string, datos []byte, formato string, cabe int, ahora time.Time) (Adjunto, error) {
+	salida, guardada, err := recodificar(ctx, datos, formato, cabe)
 	if err != nil {
 		return Adjunto{}, err
 	}
@@ -166,13 +174,14 @@ func (f *FicherosLocales) adjuntoDeDatos(ctx context.Context, nombre string, dat
 }
 
 // recodificar decodifica la imagen (con el turno y la guarda de `miniatura`) y la vuelve
-// a guardar reducida a LadoImagenNota, y más aún si ni así cabe en `data`: una de la web
+// a guardar DERECHA —el EXIF que decía cómo girarla no se vuelve a escribir— y reducida a
+// LadoImagenNota, y más aún si ni así cabe en `cabe` bytes: una de la web
 // en el tipo de `miniatura.TipoSalida` (JPEG la que lo era; PNG la que puede tener
 // transparencia), AVIF o TIFF en JPEG si es opaca y en PNG si no, y BMP siempre en PNG:
 // es un mapa de bits sin pérdida (capturas, dibujos, iconos) y el JPEG le pondría
 // manchas; el PNG lo guarda igual y ocupa mucho menos. Cancelado ctx mientras espera el
 // turno, no decodifica nada y devuelve su error.
-func recodificar(ctx context.Context, datos []byte, formato string) (string, []byte, error) {
+func recodificar(ctx context.Context, datos []byte, formato string, cabe int) (string, []byte, error) {
 	liberar, err := miniatura.TurnoConContexto(ctx)
 	if err != nil {
 		return "", nil, err
@@ -194,13 +203,13 @@ func recodificar(ctx context.Context, datos []byte, formato string) (string, []b
 	}
 	for _, lado := range []int{LadoImagenNota, LadoImagenNota * 5 / 8, LadoImagenNota / 2} {
 		var b bytes.Buffer
-		r := miniatura.Reducir(img, lado)
+		r := render.Orientar(miniatura.Reducir(img, lado), orientacionDe(datos))
 		if salida == "image/jpeg" {
 			err = jpeg.Encode(&b, r, &jpeg.Options{Quality: miniatura.CalidadJPEG})
 		} else {
 			err = png.Encode(&b, r)
 		}
-		if err == nil && b.Len() <= cabeEnNota {
+		if err == nil && b.Len() <= cabe {
 			return salida, b.Bytes(), nil
 		}
 	}
@@ -240,37 +249,12 @@ func imagenIncrustada(n Nota) (Adjunto, bool) {
 	return Adjunto{}, false
 }
 
-// imagenAdjuntaDe es la imagen de un adjunto tal como vaya, como imagenDe la de una
-// dirección: la primera vez se decodifica en su rutina y, al tenerla, se repinta.
+// imagenAdjuntaDe es la imagen de un adjunto, como imagenDe la de una dirección (fotos.go).
 func (p *Pantalla) imagenAdjuntaDe(a Adjunto) imagenRemota {
-	clave := "adjunto:" + a.ID
-	if r, ok := p.imagenes[clave]; ok {
-		return r
+	if f := fotoDe(a); f != nil {
+		return imagenRemota{img: f, lista: true}
 	}
-	if p.imagenes == nil {
-		p.imagenes = map[string]imagenRemota{}
-	}
-	p.imagenes[clave] = imagenRemota{}
-	p.iniciar(func() { p.cargarImagenAdjunta(a) })
-	return imagenRemota{}
-}
-
-// cargarImagenAdjunta la decodifica (con la guarda de tamaño de miniatura) y repinta.
-func (p *Pantalla) cargarImagenAdjunta(a Adjunto) {
-	var r imagenRemota
-	if b, err := a.contenido(); err == nil {
-		r.img, r.err = miniatura.Decodificar(b)
-	} else {
-		r.err = err
-	}
-	r.lista = true
-	p.enHilo(func() {
-		if p.imagenes == nil {
-			p.imagenes = map[string]imagenRemota{}
-		}
-		p.imagenes["adjunto:"+a.ID] = r
-		p.Repintar()
-	})
+	return imagenRemota{err: externo.ErrNoImagen, lista: true}
 }
 
 // puedeFicherosLocales dice si ahora se pueden añadir ficheros del equipo al cuaderno

@@ -6,7 +6,6 @@ package docus
 import (
 	"encoding/json"
 	"path/filepath"
-	"regexp"
 	"strconv"
 	"strings"
 
@@ -20,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -105,7 +105,7 @@ func (f *Folio) registroPrevia() map[string]string {
 	return nil
 }
 
-var reNombreFichero = regexp.MustCompile(`[\\/:*?"<>|]+`)
+var reNombreFichero = expresion.Perezosa(`[\\/:*?"<>|]+`)
 
 // nombreCombinado es `safeFilename`: el título saneado, a 116 caracteres, con «-combinado».
 func nombreCombinado(titulo string) string {

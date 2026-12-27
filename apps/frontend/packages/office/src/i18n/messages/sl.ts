@@ -3039,7 +3039,7 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Ta PDF je v vašem šifriranem Drivu: dešifrira se samo v tej napravi, kjer ga lahko pregledate, označite, izpolnite, uredite, zaščitite, počrnite, spremenite, primerjate, natisnete in podpišete. Kar shranite, se vrne šifrirano.',
   'pdf.vault.serverOnly':
-    'Z vašim šifriranim Drivom zahteve za podpis, prepoznavanje besedila in pomočnik niso na voljo: zahtevajo, da storitev prebere PDF. Vse drugo se opravi v tej napravi.',
+    'Z vašim šifriranim Drivom zahteve za podpis in prepoznavanje besedila niso na voljo: zahtevajo, da storitev prebere PDF. Pomočnik prejme vsebino le, ko ga uporabite. Vse drugo se opravi v tej napravi.',
   'pdf.vault.notFound.title': 'Tega PDF-ja ni v vašem šifriranem Drivu',
   'pdf.vault.notFound.description':
     'Morda je bil premaknjen ali izbrisan. Poiščite ga v Sytue Drive.',
@@ -4105,6 +4105,8 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Vrstni red polj je spremenjen',
   'pdf.select.many': 'Izberi več',
   'pdf.field.hint': 'Izberite polje, da ga spremenite, s Shift še eno, ali narišite novo.',
+  'pdf.field.hint.touch':
+    'Tapnite polje, da ga spremenite, izberite jih več v njegovi vrstici ali narišite novo.',
   'pdf.field.repeat': 'Ponovi na drugih straneh',
   'pdf.field.kind.radio': 'Izbirni gumb',
   'pdf.saved.fieldsChanged': 'Polja so spremenjena',
@@ -4134,6 +4136,8 @@ export const sl: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Uredi besedilo',
   'pdf.block.hint':
     'Kliknite besedilo, da ga premaknete, in dvokliknite, da pišete vanj, ali kliknite prazno mesto, da dodate novo.',
+  'pdf.block.hint.touch':
+    'Tapnite besedilo, da ga izberete, in še enkrat, da pišete vanj, ali tapnite prazno mesto za novo besedilo.',
   'pdf.block.keys':
     'Enter za pisanje, puščice ga premaknejo, Ctrl in puščice spremenijo širino, Shift in Enter izbereta še eno, Delete ga odstrani.',
   'pdf.block.name': 'Besedilo: {text}',
@@ -4989,6 +4993,7 @@ export const sl: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'To ni obseg ali ime v tem delovnem zvezku.',
   'sheet.valid.promptTitle': 'Naslov sporočila ob vnosu',
   'sheet.valid.prompt': 'Sporočilo ob vnosu',
+  'sheet.valid.errorTitle': 'Naslov sporočila o napaki',
   'sheet.period.today': 'Danes',
   'sheet.period.yesterday': 'Včeraj',
   'sheet.period.tomorrow': 'Jutri',
@@ -5035,4 +5040,58 @@ export const sl: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Vaja je trajala {total}. Ali želite shraniti čas vsakega diapozitiva za samodejni prehod?',
   'slides.find.locked': 'Zaklenjeno besedilo ni bilo spremenjeno',
+  'pdf.measure.calibrate': 'Umeri merilo',
+  'pdf.measure.calibrateHint': 'Narišite črto prek znane dolžine na strani.',
+  'pdf.measure.knownLength': 'Znana dolžina',
+  'pdf.measure.unit': 'Enota',
+  'pdf.measure.applyScale': 'Uporabi merilo',
+  'pdf.measure.saveToPage': 'Shrani na stran',
+  'pdf.measure.savedScale': 'Merilo merjenja je shranjeno.',
+  'pdf.measure.fromPlan': 'Iz načrta (1:{n})',
+  'pdf.measure.perPage': 'Samo ta stran',
+  'pdf.measure.allPages': 'Vse strani',
+  'pdf.print.marks': 'Oznake za obrez in dodatek',
+  'pdf.print.bleed': 'Dodatek za obrez (mm)',
+  'pdf.print.overprint': 'Simuliraj pretisk',
+  'pdf.print.byBookmarks': 'Izberi po zaznamkih',
+  'pdf.print.bookmarksHint': 'Izberite zaznamke, katerih strani želite natisniti.',
+  'pdf.export.interlaced': 'Prepleteno (progresivno)',
+  'pdf.template.title': 'Iz predloge',
+  'pdf.template.pick': 'Predloga',
+  'pdf.template.size': 'Velikost strani',
+  'pdf.template.landscape': 'Ležeče',
+  'pdf.template.pages': 'Strani',
+  'pdf.template.docTitle': 'Naslov (neobvezno)',
+  'pdf.template.create': 'Ustvari PDF',
+  'pdf.template.creating': 'Ustvarjanje…',
+  'pdf.template.failed': 'Dokumenta PDF ni bilo mogoče ustvariti iz predloge.',
+  'pdf.template.kind.blanco': 'Prazno',
+  'pdf.template.kind.rayado': 'Črtano',
+  'pdf.template.kind.cuadricula': 'Karo',
+  'pdf.template.kind.puntos': 'Pikčasto',
+  'pdf.template.kind.factura': 'Račun',
+  'pdf.template.kind.acta': 'Zapisnik sestanka',
+  'pdf.template.kind.carta': 'Pismo',
+  'pdf.template.kind.informe': 'Poročilo',
+  'pdf.index.use': 'Uporabi kazalo celotnega besedila',
+  'pdf.index.status': 'Kazalo: {n} dokumentov',
+  'pdf.index.empty': 'Noben dokument še ni indeksiran',
+  'pdf.index.building': 'Indeksiranje {done} od {total}…',
+  'pdf.index.rebuild': 'Posodobi kazalo',
+  'pdf.index.clear': 'Izprazni kazalo',
+  'pdf.index.fromCache': 'Iskano v kazalu',
+  'pdf.batch.exportForm': 'Izvozi podatke obrazca',
+  'pdf.batch.exportFormFormat': 'Oblika',
+  'pdf.batch.protectCert': 'Zaščiti s potrdilom',
+  'pdf.batch.protectCertHint':
+    'Prilepite potrdilo vsake osebe v obliki PEM ali izberite datoteke .pem ali .cer. PDF bodo lahko odprle le osebe z ustreznim zasebnim ključem.',
+  'pdf.batch.protectCertLabel': 'Potrdila oseb, ki ga bodo lahko odprle (PEM)',
+  'pdf.batch.protectCertPick': 'Izberi datoteke potrdil…',
+  'pdf.batch.protectCertLast':
+    'Ta korak je na koncu paketa, saj šifriranja s potrdilom ni mogoče znova odpreti z geslom.',
+  'pdf.objects.editPoints': 'Uredi točke',
+  'pdf.objects.editPointsHint':
+    'Povlecite oglišča ali ročice krivulje, da preoblikujete pot. Za zaključek pritisnite Esc.',
+  'pdf.objects.textClipNote':
+    'Obrezano z besedilom: lahko zožite obrezovanje ali spremenite prekrivnost, vendar predmeta ni mogoče premakniti ali odstraniti obrezovanja.',
 };

@@ -11,6 +11,7 @@ import { Fragment, type TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { EditorIcon, type EditorIconName } from '../editor/icons';
 import type { docsT, DocsKey } from '../i18n';
+import { acomodar, ACOMODOS_SIN_IGUALAR, type Acomodo } from './acomodar';
 import { aPDF, rectEnSVG, type Pagina } from './api';
 import {
   BOTON_EN_PAGINA,
@@ -31,11 +32,16 @@ import { enLaHoja, sitioDe, type Sitio } from './letraDePagina';
 import { ListaDeTextos } from './ListaDeTextos';
 import { listaDe } from './listasDeTexto';
 import { MasConTextos } from './MasConTextos';
+import { MenuDeAcomodo } from './MenuDeAcomodo';
 import {
+  elegidosDe,
+  enVariasPaginas,
   esDeTodo,
   espaciadoDe,
+  idsEnPagina,
   letraComun,
   letrasDe,
+  refsDe,
   tramosDe,
   type Alinear,
   type CambioDeTexto,
@@ -61,6 +67,62 @@ const TECLAS = 'pdf-texto-teclas';
 const IZQUIERDO = 0;
 const CON_TECLAS = 2;
 
+/** Talla mínima en píxeles de pantalla para elegir un renglón fino con poco zoom. */
+const MIN_TOQUE_PX = 24;
+const MIN_TOQUE_DEDO_PX = 44;
+
+/** Holgura en puntos de la hoja para que un renglón fino sea fácil de tocar con poco zoom. */
+function holguraDe(s: Sitio, zoom: number, minimoPx = MIN_TOQUE_PX): [number, number] {
+  const z = Math.max(zoom, 0.05);
+  return [
+    Math.max(0, (minimoPx - s.ancho * z) / 2) / z,
+    Math.max(0, (minimoPx - s.alto * z) / 2) / z,
+  ];
+}
+
+/**
+ * El bloque de texto que queda bajo un toque en la hoja, contando con una holgura mínima en
+ * píxeles de pantalla alrededor de renglones finos con poco zoom. Así tocar unos píxeles por
+ * debajo de un renglón lo elige en vez de abrir un texto nuevo.
+ */
+export function textoCercano(
+  suyos: readonly TextoDePagina[],
+  pagina: Pagina,
+  punto: readonly [number, number],
+  zoom: number,
+  puntero?: string,
+): TextoDePagina | null {
+  const minimoPx = puntero === 'touch' ? MIN_TOQUE_DEDO_PX : MIN_TOQUE_PX;
+  const [px, py] = punto;
+  let exacto: { bloque: TextoDePagina; area: number } | null = null;
+  let cercano: { bloque: TextoDePagina; dist: number; area: number } | null = null;
+  for (const x of suyos) {
+    const s = sitioDe(pagina, x);
+    const a = (px - s.x) * s.cos + (py - s.y) * s.sen;
+    const b = (py - s.y) * s.cos - (px - s.x) * s.sen;
+    const area = s.ancho * s.alto;
+    if (a >= 0 && a <= s.ancho && b >= 0 && b <= s.alto) {
+      if (!exacto || area < exacto.area) exacto = { bloque: x, area };
+      continue;
+    }
+    const [hx, hy] = holguraDe(s, zoom, minimoPx);
+    if (hx === 0 && hy === 0) continue;
+    if (a >= -hx && a <= s.ancho + hx && b >= -hy && b <= s.alto + hy) {
+      const dx = a < 0 ? -a : a > s.ancho ? a - s.ancho : 0;
+      const dy = b < 0 ? -b : b > s.alto ? b - s.alto : 0;
+      const dist = Math.hypot(dx, dy);
+      if (
+        !cercano ||
+        dist < cercano.dist - 1e-6 ||
+        (Math.abs(dist - cercano.dist) <= 1e-6 && area < cercano.area)
+      ) {
+        cercano = { bloque: x, dist, area };
+      }
+    }
+  }
+  return exacto?.bloque ?? cercano?.bloque ?? null;
+}
+
 /** La caja de un bloque de ese tamaño en la hoja, que girado ocupa más. */
 function cajaDe(s: Sitio, ancho: number, alto: number): Caja {
   const esquinas = [enLaHoja(s, 0, 0), enLaHoja(s, ancho, 0), enLaHoja(s, ancho, alto)];
@@ -72,10 +134,21 @@ export function TextosEnPagina(p: Props) {
   const { pagina, zoom, textos, t } = p;
   const n = pagina.numero - 1;
   const suyos = textos.de(n) ?? [];
-  const ids = textos.elegidos?.pagina === n ? textos.elegidos.ids : [];
+  const todas = textos.todos?.() ?? suyos;
+  const ids = idsEnPagina(textos.elegidos, n);
+  const mismaPagina = !enVariasPaginas(textos.elegidos);
   const borrador = textos.borrador?.bloque.pagina === n ? textos.borrador : null;
   const elegidos = borrador ? [] : suyos.filter((x) => ids.includes(x.id));
-  const uno = elegidos.length === 1 ? elegidos[0]! : null;
+  const todosElegidos = borrador
+    ? []
+    : mismaPagina
+      ? elegidos
+      : refsDe(textos.elegidos)
+          .map((r) =>
+            (textos.de(r.pagina) ?? todas).find((x) => x.pagina === r.pagina && x.id === r.id),
+          )
+          .filter((x): x is TextoDePagina => x !== undefined);
+  const uno = mismaPagina && elegidos.length === 1 ? elegidos[0]! : null;
   const quieto = p.trabajando || textos.viejos || textos.borrador !== null;
   const conAncho = uno !== null && !uno.solo_mover;
 
@@ -114,7 +187,7 @@ export function TextosEnPagina(p: Props) {
   const { arrastre, agarre, conFlechas, guardarYa } = useCajaMovil({
     zoom,
     elegido: true, // lo mira `pulsar`, que sabe de cuál se trata
-    quieto,
+    quieto: quieto || !mismaPagina,
     seEstira: conAncho,
     seAjusta: {
       pagina: pagina.numero,
@@ -126,12 +199,16 @@ export function TextosEnPagina(p: Props) {
   });
 
   const elegir = (x: TextoDePagina, conOtros: boolean) => {
-    const lista = !conOtros
-      ? [x.id]
-      : ids.includes(x.id)
-        ? ids.filter((id) => id !== x.id)
-        : [...ids, x.id];
-    textos.elegir(lista.length > 0 ? { pagina: n, ids: lista } : null);
+    if (!conOtros) {
+      textos.elegir({ pagina: n, ids: [x.id] });
+      return;
+    }
+    const refs = refsDe(textos.elegidos);
+    const ya = refs.some((r) => r.pagina === n && r.id === x.id);
+    const lista = ya
+      ? refs.filter((r) => !(r.pagina === n && r.id === x.id))
+      : [...refs, { pagina: n, id: x.id }];
+    textos.elegir(elegidosDe(lista));
   };
   const varios = useVista()?.varios === true;
   // Con el dedo, tocar el que ya estaba elegido es escribir en él.
@@ -147,16 +224,17 @@ export function TextosEnPagina(p: Props) {
     const estaba = ids.includes(x.id);
     if (varios && !e.shiftKey && !estaba) return; // al soltar
     if (e.shiftKey || !estaba) elegir(x, e.shiftKey);
-    otroToque.current = estaba && !e.shiftKey && !varios && e.pointerType === 'touch';
+    otroToque.current =
+      estaba && mismaPagina && !e.shiftKey && !varios && e.pointerType === 'touch';
     // Con el dedo, el primer toque lo elige: arrastrar desplaza el documento.
-    if (e.shiftKey || (!estaba && e.pointerType === 'touch')) return;
+    if (e.shiftKey || !mismaPagina || (!estaba && e.pointerType === 'touch')) return;
     agarre(-1).onPointerDown(e);
   };
   const alPulsarTecla = (x: TextoDePagina, e: KeyboardEvent) => {
     const elegido = ids.includes(x.id);
     const deTecla = !e.ctrlKey && !e.metaKey && !e.altKey;
     const deAncho = !deTecla && (e.key === 'ArrowUp' || e.key === 'ArrowDown');
-    if (elegido && !deAncho && conFlechas(e)) {
+    if (elegido && mismaPagina && !deAncho && conFlechas(e)) {
       // Ya se ha movido.
     } else if (e.key === 'Enter' || e.key === ' ') {
       if (quieto || guardarYa()) {
@@ -165,7 +243,7 @@ export function TextosEnPagina(p: Props) {
       else elegir(x, e.shiftKey || varios);
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && elegido && !quieto) {
       void textos.cambiar({ quitar: true });
-    } else if (e.key === 'Escape' && ids.length > 0) {
+    } else if (e.key === 'Escape' && textos.elegidos !== null) {
       textos.elegir(null);
     } else if (uno === x && !quieto && e.key.length === 1 && (deTecla || conAltGr(e))) {
       // Empezar a escribir: la tecla no se consume, y su letra entra ya en el campo.
@@ -183,27 +261,65 @@ export function TextosEnPagina(p: Props) {
   const [mide, setMide] = useState<[number, number]>([0, 0]);
   const onMedir = useCallback((a: number, b: number) => setMide([a, b]), []);
   const seleccion = parte[1] > parte[0] ? parte : undefined;
+  const activos = borrador ? [borrador.bloque] : todosElegidos;
   const letras = borrador
     ? letrasDe(textos.escrito().tramos, ...parte)
-    : elegidos.flatMap(tramosDe);
+    : todosElegidos.flatMap(tramosDe);
   const letra = letraComun(letras);
   const cambiar = (cambio: CambioDeTexto) =>
     void textos.cambiar(cambio, borrador && !esDeTodo(cambio) ? seleccion : undefined);
+  const acomodarElegidos = (como: Acomodo) => {
+    if (!mismaPagina || elegidos.length === 0) return;
+    const cajas = elegidos.map((x) => rectEnSVG(pagina, x.rect));
+    const quedan = acomodar(pagina, cajas, como);
+    const [ox, oy] = aPDF(pagina, 0, 0);
+    const movimientos = elegidos.map((x, i) => {
+      const dx = quedan[i]!.x - cajas[i]!.x;
+      const dy = quedan[i]!.y - cajas[i]!.y;
+      const [px, py] = aPDF(pagina, dx, dy);
+      return { id: x.id, mover: [px - ox, py - oy] as [number, number] };
+    });
+    if (textos.acomodar) {
+      void textos.acomodar(movimientos);
+      return;
+    }
+    const utiles = movimientos.filter(
+      ({ mover: [dx, dy] }) => Math.abs(dx) > 1e-6 || Math.abs(dy) > 1e-6,
+    );
+    if (utiles.length > 0) void textos.cambiar({ mover: utiles[0]!.mover });
+  };
 
   // La lista del que se escribe es de lo que lleva escrito, y se guarda con ello.
   const enLista = useRef<(lista: string) => void>(null);
   const listas = borrador
     ? [listaDe(textos.escrito().texto, parte[0], Math.max(parte[1], parte[0] + 1))]
-    : elegidos.map((x) => x.lista ?? '');
+    : todosElegidos.map((x) => x.lista ?? '');
 
-  const fijo = elegidos.find((x) => x.solo_mover)?.solo_mover;
-  // La barra, junto a lo que se ve: lo que se escribe crece hacia abajo.
+  const fijo = todosElegidos.find((x) => x.solo_mover)?.solo_mover;
+  // La barra, junto a lo que se ve (en la página activa si se eligen de varias): lo que se escribe crece hacia abajo.
   const junto = borrador
     ? cajaDe(sitioDe(pagina, borrador.bloque), Math.max(mide[0], borrador.bloque.ancho), mide[1])
-    : caja;
+    : textos.elegidos?.pagina === n
+      ? caja
+      : null;
   const queda = arrastre && caja ? con(arrastre) : null;
   const linea = (v: number) => v / zoom;
   const lados = uno && conAncho ? tiradoresDe(sitioDe(pagina, uno), queda, zoom) : null;
+  const ordenPuntero = suyos.toSorted((x, y) => y.ancho * y.alto - x.ancho * x.alto);
+  const eventosDePuntero = (x: TextoDePagina, elegido: boolean) => ({
+    ...agarre(-1),
+    onPointerDown: (e: TargetedPointerEvent<SVGElement>) => pulsar(x, e),
+    onClick: (e: MouseEvent) => {
+      if (arrastre) return;
+      if (varios && !e.shiftKey && !quieto) elegir(x, true);
+      else if (otroToque.current) textos.escribir(x);
+    },
+    onDblClick: (e: MouseEvent) => !varios && textos.escribir(x, { x: e.clientX, y: e.clientY }),
+    style: {
+      cursor: elegido && mismaPagina ? 'move' : 'pointer',
+      touchAction: elegido && mismaPagina ? 'none' : undefined,
+    },
+  });
   return (
     <>
       <svg
@@ -217,10 +333,10 @@ export function TextosEnPagina(p: Props) {
             pagina={pagina}
             zoom={zoom}
             bloque={x}
-            nombre={nombreDe(x, suyos, t)}
+            nombre={nombreDe(x, todas, t)}
             elegido={ids.includes(x.id)}
             // El que tiene el foco al volver a leer la página o al dejar de escribir.
-            enfocar={!borrador && x.id === elegidos[0]?.id}
+            enfocar={!borrador && textos.elegidos?.pagina === n && x.id === elegidos[0]?.id}
             onElegir={() => !quieto && elegir(x, false)}
             onTecla={(e) => alPulsarTecla(x, e)}
           />
@@ -230,41 +346,52 @@ export function TextosEnPagina(p: Props) {
         {lados && !quieto && (
           <Tiradores puntos={lados.puntos} zoom={zoom} esquinas={false} alrededor agarre={agarre} />
         )}
+        {/* Con poco zoom, un renglón fino tiene un margen invisible debajo/encima para elegirlo
+            en vez de abrir un texto nuevo; va debajo de las cajas exactas para no robarles el clic. */}
+        {ordenPuntero.map((x) => {
+          const s = sitioDe(pagina, x);
+          const [hx, hy] = holguraDe(s, zoom);
+          if (hx === 0 && hy === 0) return null;
+          const elegido = ids.includes(x.id);
+          return (
+            <rect
+              key={`h-${x.id}`}
+              x={-hx}
+              y={-hy}
+              width={s.ancho + 2 * hx}
+              height={s.alto + 2 * hy}
+              transform={`matrix(${s.cos} ${s.sen} ${-s.sen} ${s.cos} ${s.x} ${s.y})`}
+              aria-hidden="true"
+              fill="none"
+              pointer-events="all"
+              {...eventosDePuntero(x, elegido)}
+              data-texto-holgura={x.id}
+              data-se-elige
+            />
+          );
+        })}
         {/* Lo que se pulsa va encima y aparte, el más pequeño arriba del todo: el orden de
             los de arriba es el de lectura, que es el del tabulador. */}
-        {suyos
-          .toSorted((x, y) => y.ancho * y.alto - x.ancho * x.alto)
-          .map((x) => {
-            const elegido = ids.includes(x.id);
-            return (
-              <rect
-                key={x.id}
-                {...comoRect(sitioDe(pagina, x))}
-                aria-hidden="true"
-                class={elegido ? '' : 'hover:[fill-opacity:0.1] hover:[stroke-opacity:1]'}
-                fill="var(--color-accent)"
-                fill-opacity={0}
-                stroke="var(--color-accent)"
-                stroke-width={linea(1)}
-                stroke-opacity={elegido || borrador?.bloque.id === x.id ? 0 : 0.3}
-                pointer-events="all"
-                {...agarre(-1)}
-                onPointerDown={(e) => pulsar(x, e)}
-                onClick={(e) => {
-                  if (arrastre) return;
-                  if (varios && !e.shiftKey && !quieto) elegir(x, true);
-                  else if (otroToque.current) textos.escribir(x);
-                }}
-                onDblClick={(e) => !varios && textos.escribir(x, { x: e.clientX, y: e.clientY })}
-                style={{
-                  cursor: elegido ? 'move' : 'pointer',
-                  touchAction: elegido ? 'none' : undefined,
-                }}
-                data-texto={x.id}
-                data-se-elige
-              />
-            );
-          })}
+        {ordenPuntero.map((x) => {
+          const elegido = ids.includes(x.id);
+          return (
+            <rect
+              key={x.id}
+              {...comoRect(sitioDe(pagina, x))}
+              aria-hidden="true"
+              class={elegido ? '' : 'hover:[fill-opacity:0.1] hover:[stroke-opacity:1]'}
+              fill="var(--color-accent)"
+              fill-opacity={0}
+              stroke="var(--color-accent)"
+              stroke-width={linea(1)}
+              stroke-opacity={elegido || borrador?.bloque.id === x.id ? 0 : 0.3}
+              pointer-events="all"
+              {...eventosDePuntero(x, elegido)}
+              data-texto={x.id}
+              data-se-elige
+            />
+          );
+        })}
         {elegidos.map((x) => (
           <rect
             key={x.id}
@@ -320,8 +447,8 @@ export function TextosEnPagina(p: Props) {
             letra={letra}
             // «La suya» no dice nada de uno que aún no existe.
             fuente={borrador?.bloque.id === '' ? (borrador.bloque.remate ? 'remate' : 'sans') : ''}
-            alinear={alineadosComo(borrador ? [borrador.bloque] : elegidos)}
-            espaciado={espaciadoDe(borrador ? [borrador.bloque] : elegidos, letras)}
+            alinear={alineadosComo(activos)}
+            espaciado={espaciadoDe(activos, letras)}
             fijo={fijo}
             conIndices={borrador ? seleccion !== undefined : undefined}
             lista={listas.every((x) => x === listas[0]) ? listas[0] : undefined}
@@ -330,15 +457,32 @@ export function TextosEnPagina(p: Props) {
             onLista={(lista) => (borrador ? enLista.current?.(lista) : cambiar({ lista }))}
             onSalir={() => (borrador ? textos.cancelar() : textos.elegir(null))}
           />
+          {!borrador && mismaPagina && (
+            <MenuDeAcomodo
+              t={t}
+              grupos={ACOMODOS_SIN_IGUALAR}
+              cuantas={elegidos.length}
+              quieto={quieto}
+              onAcomodar={acomodarElegidos}
+            />
+          )}
           <MasConTextos
             t={t}
-            elegidos={elegidos}
+            elegidos={todosElegidos}
             escribiendo={borrador ? { texto: textos.escrito().texto, en: parte[0] } : undefined}
             quieto={!borrador && quieto}
             onHacer={(hacer) => void textos.cambiar({ hacer })}
             onPartirAqui={(en) => void textos.partir(en)}
           />
           {!borrador && <ElegirVarios t={t} />}
+          <button
+            type="button"
+            disabled={!borrador && quieto}
+            class={cx(BOTON_EN_PAGINA, 'text-danger-text')}
+            onClick={() => cambiar({ quitar: true })}
+          >
+            {t('pdf.edit.imageRemove')}
+          </button>
         </JuntoALaCaja>
       )}
     </>
@@ -353,7 +497,11 @@ function nombreDe(
 ): string {
   const nombre = t('pdf.block.name', { text: x.texto });
   if (!x.cadena) return nombre;
-  const total = todos.filter((q) => q.cadena === x.cadena).length;
+  const origen = x.pagina_cadena ?? x.pagina;
+  const total = Math.max(
+    x.lugar ?? 1,
+    todos.filter((q) => q.cadena === x.cadena && (q.pagina_cadena ?? q.pagina) === origen).length,
+  );
   return `${nombre} (${t('pdf.block.linked', { n: x.lugar ?? 1, total })})`;
 }
 
@@ -370,7 +518,13 @@ function Cadenas(p: { pagina: Pagina; zoom: number; textos: readonly TextoDePagi
   return (
     <g aria-hidden="true" pointer-events="none" data-cadenas>
       {enlazados.map((x) => {
-        const sigue = enlazados.find((q) => q.cadena === x.cadena && q.lugar === x.lugar! + 1);
+        const origen = x.pagina_cadena ?? x.pagina;
+        const sigue = enlazados.find(
+          (q) =>
+            q.cadena === x.cadena &&
+            (q.pagina_cadena ?? q.pagina) === origen &&
+            q.lugar === x.lugar! + 1,
+        );
         if (!sigue) return null;
         const [[x1, y1], [x2, y2]] = [extremos(x)[1], extremos(sigue)[0]];
         return (
@@ -618,14 +772,6 @@ function Opciones(p: {
           <EspaciadoDeTextos t={t} es={p.espaciado} quieto={quieto} onCambiar={onCambiar} />
         </>
       )}
-      <button
-        type="button"
-        disabled={quieto}
-        class={cx(BOTON_EN_PAGINA, 'text-danger-text')}
-        onClick={() => onCambiar({ quitar: true })}
-      >
-        {t('pdf.edit.imageRemove')}
-      </button>
     </>
   );
 }

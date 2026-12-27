@@ -508,6 +508,7 @@ func (h *Hoja) generarCuadricula(w, alto int) image.Image {
 	h.mu.Lock()
 	u, pag := h.cuadricula, h.pagina
 	h.mu.Unlock()
+	w, alto = acotarRaster(w, alto)
 	img := image.NewNRGBA(image.Rect(0, 0, max(w, 1), max(alto, 1)))
 	if u == "" || w <= 0 || alto <= 0 {
 		return img

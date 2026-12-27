@@ -142,6 +142,7 @@ func (lz *Lienzo) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdCursiva, "format.italic", f.Cursiva, editor.Cursiva, ""),
 			boton(iconos.EdSubrayado, "format.underline", e.Subraya, CmdEstilo, fmt.Sprintf(`{"u":%t}`, !e.Subraya)),
 			boton(iconos.EdTachado, "format.strike", e.Tacha, CmdEstilo, fmt.Sprintf(`{"s":%t}`, !e.Tacha)),
+			boton(iconos.EdSuperindice, "format.superscript", e.Superindice, CmdEstilo, fmt.Sprintf(`{"sup":%t}`, !e.Superindice)),
 			muestraTinta, muestraRelleno,
 			boton(iconos.EdSinFormato, "format.clear", false, CmdQuitarEstil, ""),
 		),

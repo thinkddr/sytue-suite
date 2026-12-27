@@ -602,6 +602,8 @@ export const ro: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Există deja un element numit „{name}” în dosarul său.',
   'trash.restoreFailed': 'Restaurarea nu a reușit.',
   'trash.purged': '„{name}” a fost șters definitiv.',
+  'trash.purgeSourceRetained':
+    'Serverul păstrează încă o parte din vechea copie (de exemplu, dacă este partajată sau s-a modificat după criptare).',
   'trash.purgeDenied': '„{name}” nu poate fi șters',
   'trash.purgeFailed': 'Ștergerea nu a reușit.',
   'trash.emptyAll': 'Goliți coșul de gunoi',

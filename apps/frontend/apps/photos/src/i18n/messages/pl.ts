@@ -275,6 +275,8 @@ export const pl: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Co jest napisane na tablicy?',
   'viewer.askSend': 'Zapytaj',
   'viewer.askFailed': 'Nie udało się odpowiedzieć na pytanie',
+  'viewer.encryptedNote':
+    'To zdjęcie jest odszyfrowywane tylko na tym urządzeniu. Podobne zdjęcia, W pobliżu i wspomnienia go nie obejmują, a Sytue AI widzi je tylko wtedy, gdy o nie zapytasz.',
   'viewer.askNotSaved': 'Odpowiedź nie jest zapisywana w zdjęciu.',
   'viewer.infoDescription': 'Co jest na zdjęciu',
   'viewer.infoTags': 'Tagi',

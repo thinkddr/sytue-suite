@@ -74,21 +74,71 @@ func loQueEscribe(campo CampoFormulario, valor string) []string {
 // fuenteDelDA es la fuente que nombra el /DA en el /DR del formulario: lo que hay en
 // /DR /Font y su diccionario, o nil si no está.
 func (l *lienzo) fuenteDelDA(da string) (pdfObj, pdfDict) {
-	dr, _ := l.d.resolver(l.d.formulario()["DR"]).(pdfDict)
-	fuentes, _ := l.d.resolver(dr["Font"]).(pdfDict)
-	ref := fuentes[pdfName(nombreLetraDA(da))]
-	fd, _ := l.d.resolver(ref).(pdfDict)
-	return ref, fd
+	return l.fuenteDelDAEn(da, l.d.formulario())
 }
 
-// fuenteParecidaDelDA es esa fuente ya leída, para poner otra que se le parezca; nil si no
-// está.
-func (l *lienzo) fuenteParecidaDelDA(da string) *fuentePDF {
-	ref, fd := l.fuenteDelDA(da)
-	if fd == nil {
-		return nil
+// fuenteDelDAEn busca la fuente del /DA en los /DR de los diccionarios dados (widget, campo,
+// formulario), por orden de preferencia.
+func (l *lienzo) fuenteDelDAEn(da string, dicts ...pdfDict) (pdfObj, pdfDict) {
+	nombre := pdfName(nombreLetraDA(da))
+	if nombre == "" {
+		return nil, nil
 	}
-	return l.fuenteDeDict(fd, refClave(ref))
+	for _, d := range dicts {
+		if d == nil {
+			continue
+		}
+		dr, _ := l.d.resolver(d["DR"]).(pdfDict)
+		fuentes, _ := l.d.resolver(dr["Font"]).(pdfDict)
+		if ref := fuentes[nombre]; ref != nil {
+			if fd, ok := l.d.resolver(ref).(pdfDict); ok {
+				return ref, fd
+			}
+		}
+	}
+	return nil, nil
+}
+
+// fuenteEstandarDelDA resuelve los alias estándar de Acrobat (/Helv, /TiRo, /Cour y sus
+// variantes) cuando el formulario no incluye diccionario /DR.
+func fuenteEstandarDelDA(nombre string) *fuentePDF {
+	switch nombre {
+	case "Helv", "Helvetica":
+		return &fuentePDF{nombreBase: "Helvetica"}
+	case "HeBo", "Helvetica-Bold":
+		return &fuentePDF{nombreBase: "Helvetica-Bold", negrita: true}
+	case "HeOb", "Helvetica-Oblique":
+		return &fuentePDF{nombreBase: "Helvetica-Oblique", italica: true}
+	case "HeBI", "Helvetica-BoldOblique":
+		return &fuentePDF{nombreBase: "Helvetica-BoldOblique", negrita: true, italica: true}
+	case "TiRo", "Times-Roman":
+		return &fuentePDF{nombreBase: "Times-Roman", conRemate: true}
+	case "TiBo", "Times-Bold":
+		return &fuentePDF{nombreBase: "Times-Bold", negrita: true, conRemate: true}
+	case "TiIt", "Times-Italic":
+		return &fuentePDF{nombreBase: "Times-Italic", italica: true, conRemate: true}
+	case "TiBI", "Times-BoldItalic":
+		return &fuentePDF{nombreBase: "Times-BoldItalic", negrita: true, italica: true, conRemate: true}
+	case "Cour", "Courier":
+		return &fuentePDF{nombreBase: "Courier", deAnchoFijo: true}
+	case "CoBo", "Courier-Bold":
+		return &fuentePDF{nombreBase: "Courier-Bold", negrita: true, deAnchoFijo: true}
+	case "CoOb", "Courier-Oblique":
+		return &fuentePDF{nombreBase: "Courier-Oblique", italica: true, deAnchoFijo: true}
+	case "CoBI", "Courier-BoldOblique":
+		return &fuentePDF{nombreBase: "Courier-BoldOblique", negrita: true, italica: true, deAnchoFijo: true}
+	}
+	return nil
+}
+
+// fuenteParecidaDelDA es esa fuente ya leída, para poner otra que se le parezca; si no está en
+// /DR reconoce también los alias estándar del /DA (/Helv, /TiRo, /Cour, etc.).
+func (l *lienzo) fuenteParecidaDelDA(da string, dicts ...pdfDict) *fuentePDF {
+	todos := append(slices.Clone(dicts), l.d.formulario())
+	if ref, fd := l.fuenteDelDAEn(da, todos...); fd != nil {
+		return l.fuenteDeDict(fd, refClave(ref))
+	}
+	return fuenteEstandarDelDA(nombreLetraDA(da))
 }
 
 // letraParaRellenar es la letra con la que se escribe un campo al rellenarlo: la que pide

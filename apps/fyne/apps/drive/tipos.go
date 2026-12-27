@@ -60,7 +60,7 @@ var rotuloTipo = map[FiltroTipo]string{
 var (
 	extImagen = conjunto("png", "jpg", "jpeg", "gif", "webp", "svg", "heic", "heif", "avif", "bmp", "tif", "tiff")
 	extMedia  = conjunto("mp4", "m4v", "mov", "mkv", "webm", "avi", "mp3", "wav", "flac", "ogg", "oga", "m4a", "opus", "aac")
-	extDoc    = conjunto("doc", "docx", "odt", "rtf", "txt", "md", "pages", "xls", "xlsx", "ods", "csv", "numbers",
+	extDoc    = conjunto("doc", "docx", "odt", "rtf", "txt", "md", "pages", "xls", "xlsx", "xlsm", "ods", "csv", "numbers",
 		"ppt", "pptx", "odp", "key", "sytue-doc", "sytue-sheet", "sytue-slides")
 	// mimeDoc es `MIME_DOC`: trozos del content-type que dicen «documento».
 	mimeDoc = []string{"officedocument", "opendocument", "msword", "ms-excel", "ms-powerpoint", "rtf", "csv"}

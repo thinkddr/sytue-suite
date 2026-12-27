@@ -148,7 +148,7 @@ export const de: AppCatalog<typeof en> = {
 
   'layout.label': 'Anordnung',
   'layout.tree': 'Baum',
-  'layout.tree.hint': 'Notizen als Baum links, die Notiz rechts. Die Standardansicht.',
+  'layout.tree.hint': 'Notizen als Baum links, die Notiz rechts.',
   'tree.rename': 'Umbenennen',
   'tree.newInside': 'Neue Notiz darin',
   'tree.unnest': 'Aus der übergeordneten Notiz lösen',

@@ -234,6 +234,8 @@ export const da: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Hvad står der på skiltet?',
   'viewer.askSend': 'Spørg',
   'viewer.askFailed': 'Spørgsmålet kunne ikke besvares',
+  'viewer.encryptedNote':
+    'Dette billede dekrypteres kun på denne enhed. Lignende billeder, I nærheden og minder medtager det ikke, og Sytue AI ser det kun, hvis du spørger om det.',
   'viewer.askNotSaved': 'Svaret gemmes ikke i fotoet.',
   'viewer.infoDescription': 'Hvad der er på fotoet',
   'viewer.infoTags': 'Tags',

@@ -12,7 +12,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,6 +19,7 @@ import (
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/coedicion"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	officemodel "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
@@ -349,7 +349,7 @@ func (d *Docs) ImportComments(ctx context.Context, id string, comentarios []Impo
 }
 
 // reMark es un `<mark data-comment-id>` del folio; los ids los genera el servicio en hex.
-var reMark = regexp.MustCompile(`<mark data-comment-id="([^"]*)">([\s\S]*?)</mark>`)
+var reMark = expresion.Perezosa(`<mark data-comment-id="([^"]*)">([\s\S]*?)</mark>`)
 
 // ContenidoConMarks es el contenido para sembrar tras guardar los comentarios: solo con los
 // marks de los `guardados` (los ids que dijo [Docs.ImportComments]) y sin los demás, que
@@ -912,7 +912,7 @@ func NombreDescarga(titulo string) string {
 	return base
 }
 
-var reNombreProhibido = regexp.MustCompile(`[\\/:*?"<>|]+`)
+var reNombreProhibido = expresion.Perezosa(`[\\/:*?"<>|]+`)
 
 // DocPermission es quién tiene acceso (domain.Permission). PrincipalKind es «user»,
 // «group», «tenant» (toda la organización) o «public».
@@ -1159,7 +1159,7 @@ type AnclaCelda struct {
 }
 
 // reIDEje es lo que admite el servicio en el id de una fila o una columna (`reIDAncla`).
-var reIDEje = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reIDEje = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // maxTextoAncla es el tope del id de hoja y de la referencia citada (`validarAncla`).
 const maxTextoAncla = 300

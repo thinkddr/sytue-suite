@@ -7,6 +7,8 @@ import (
 	"math"
 	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Búsqueda y referencia (functions/lookup.ts). Las que solo necesitan la referencia
@@ -136,7 +138,7 @@ func xfind(vec []Value, lookup Value, modo, sentido float64) int {
 	return mejor
 }
 
-var rePalabraHoja = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.]*$`)
+var rePalabraHoja = expresion.Perezosa(`^[A-Za-z_][A-Za-z0-9_.]*$`)
 
 // quoteSheet cita el nombre de hoja para ADDRESS si no es una palabra.
 func quoteSheet(nombre string) string {

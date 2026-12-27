@@ -5,8 +5,9 @@ package formula
 
 import (
 	"math"
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Ingeniería (functions/engineering.ts): conversión de base con complemento a dos del
@@ -22,15 +23,15 @@ func intArg(args []*Arg, i int) (float64, Error) {
 type baseOrigen struct {
 	bits, base float64
 	maxLen     int
-	valido     *regexp.Regexp
+	valido     *expresion.Regexp
 }
 
 type baseDestino struct{ bits, base, min, max float64 }
 
 var (
-	binSrc = baseOrigen{10, 2, 10, regexp.MustCompile(`^[01]+$`)}
-	octSrc = baseOrigen{30, 8, 10, regexp.MustCompile(`^[0-7]+$`)}
-	hexSrc = baseOrigen{40, 16, 10, regexp.MustCompile(`^[0-9A-F]+$`)}
+	binSrc = baseOrigen{10, 2, 10, expresion.Perezosa(`^[01]+$`)}
+	octSrc = baseOrigen{30, 8, 10, expresion.Perezosa(`^[0-7]+$`)}
+	hexSrc = baseOrigen{40, 16, 10, expresion.Perezosa(`^[0-9A-F]+$`)}
 	binDst = baseDestino{10, 2, -512, 511}
 	octDst = baseDestino{30, 8, -(1 << 29), 1<<29 - 1}
 	hexDst = baseDestino{40, 16, -(1 << 39), 1<<39 - 1}

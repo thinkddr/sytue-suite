@@ -6,11 +6,12 @@ package pdf
 import (
 	"fmt"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 /*
@@ -449,7 +450,7 @@ func ponerPuntos(dict pdfDict, sub pdfName, puntos [][2]float64) error {
 	return nil
 }
 
-var cifraDeMedida = regexp.MustCompile(`\d(?:[\d.,]*\d)?`)
+var cifraDeMedida = expresion.Perezosa(`\d(?:[\d.,]*\d)?`)
 
 // medidaPorEscala es la misma medida con su número multiplicado: «72.4 mm» al doble,
 // «144.8 mm». Conserva las unidades, los decimales y si van con punto o con coma.
@@ -479,7 +480,7 @@ func (l *lienzo) ponerTexto(dict pdfDict, texto string) {
 	dict["Contents"] = cadenaDeTexto(texto)
 }
 
-var letraDeDA = regexp.MustCompile(`/([^\s/]+)\s+[-+.\d]+\s+Tf`)
+var letraDeDA = expresion.Perezosa(`/([^\s/]+)\s+[-+.\d]+\s+Tf`)
 
 // estiloEnDA deja en el /DA el tamaño y el color con los que se ve el texto, o los dados, y
 // quita el texto con formato. Solo en los que lo llevan escrito en la página.

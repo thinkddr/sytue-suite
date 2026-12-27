@@ -526,6 +526,7 @@
   "viewer.downloadReducedFailed": "Zmenšenú kópiu sa nepodarilo pripraviť.",
   "viewer.edit": "Upraviť",
   "viewer.editDescription": "Upraviť popis",
+  "viewer.encryptedNote": "Táto fotka sa dešifruje len na tomto zariadení. Podobné fotky, V okolí a spomienky ju nezahŕňajú a Sytue AI ju uvidí, len ak sa na ňu opýtate.",
   "viewer.imageCopied": "Obrázok skopírovaný",
   "viewer.info": "Informácie",
   "viewer.infoCamera": "Fotoaparát",

@@ -3035,7 +3035,7 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Deze pdf staat in je versleutelde Drive: hij wordt alleen op dit apparaat ontsleuteld, waar je hem kunt bekijken, annoteren, invullen, ordenen, beveiligen, zwartlakken, bewerken, vergelijken, afdrukken en ondertekenen. Wat je opslaat, gaat versleuteld terug.',
   'pdf.vault.serverOnly':
-    'Met je versleutelde Drive zijn ondertekeningsverzoeken, tekstherkenning en de assistent niet beschikbaar: daarvoor moet de dienst de pdf lezen. Al het andere gebeurt op dit apparaat.',
+    'Met je versleutelde Drive zijn ondertekeningsverzoeken en tekstherkenning niet beschikbaar: daarvoor moet de dienst de pdf lezen. De assistent krijgt de inhoud alleen als je hem gebruikt. Al het andere gebeurt op dit apparaat.',
   'pdf.vault.notFound.title': 'Deze pdf staat niet in je versleutelde Drive',
   'pdf.vault.notFound.description':
     'Hij is misschien verplaatst of verwijderd. Zoek hem in Sytue Drive.',
@@ -4119,6 +4119,8 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Volgorde van de velden gewijzigd',
   'pdf.select.many': 'Meerdere selecteren',
   'pdf.field.hint': 'Kies een veld om het te wijzigen, met Shift nog een, of teken een nieuw veld.',
+  'pdf.field.hint.touch':
+    'Tik op een veld om het te wijzigen, kies er meerdere via de balk of teken een nieuw veld.',
   'pdf.field.repeat': 'Herhalen op andere pagina’s',
   'pdf.field.kind.radio': 'Keuzerondje',
   'pdf.saved.fieldsChanged': 'Velden gewijzigd',
@@ -4149,6 +4151,8 @@ export const nl: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Tekst bewerken',
   'pdf.block.hint':
     'Klik op een tekst om die te verplaatsen en dubbelklik om erin te typen, of klik op een lege plek om er een toe te voegen.',
+  'pdf.block.hint.touch':
+    'Tik op een tekst om die te kiezen en nog eens om erin te typen, of tik op een lege plek om een nieuwe toe te voegen.',
   'pdf.block.keys':
     'Enter om te typen, pijltoetsen om die te verplaatsen, Ctrl en pijltoetsen om de breedte te wijzigen, Shift en Enter om er nog een te kiezen, Delete om die te verwijderen.',
   'pdf.block.name': 'Tekst: {text}',
@@ -5003,6 +5007,7 @@ export const nl: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Dat is geen bereik of naam in deze werkmap.',
   'sheet.valid.promptTitle': 'Titel van het invoerbericht',
   'sheet.valid.prompt': 'Invoerbericht',
+  'sheet.valid.errorTitle': 'Titel van de foutmelding',
   'sheet.period.today': 'Vandaag',
   'sheet.period.yesterday': 'Gisteren',
   'sheet.period.tomorrow': 'Morgen',
@@ -5049,4 +5054,58 @@ export const nl: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'De oefening duurde {total}. Wil je de tijd van elke dia bewaren voor automatisch doorgaan?',
   'slides.find.locked': 'Vergrendelde tekst is niet gewijzigd',
+  'pdf.measure.calibrate': 'Schaal kalibreren',
+  'pdf.measure.calibrateHint': 'Teken een lijn over een bekende lengte op de pagina.',
+  'pdf.measure.knownLength': 'Bekende lengte',
+  'pdf.measure.unit': 'Eenheid',
+  'pdf.measure.applyScale': 'Schaal toepassen',
+  'pdf.measure.saveToPage': 'Opslaan op pagina',
+  'pdf.measure.savedScale': 'Meetschaal opgeslagen.',
+  'pdf.measure.fromPlan': 'Uit tekening (1:{n})',
+  'pdf.measure.perPage': 'Alleen deze pagina',
+  'pdf.measure.allPages': 'Alle pagina’s',
+  'pdf.print.marks': 'Snij- en aflooptekens',
+  'pdf.print.bleed': 'Afloop (mm)',
+  'pdf.print.overprint': 'Overdruk simuleren',
+  'pdf.print.byBookmarks': 'Kiezen op bladwijzers',
+  'pdf.print.bookmarksHint': 'Selecteer de bladwijzers waarvan je de pagina’s wilt afdrukken.',
+  'pdf.export.interlaced': 'Geïnterlinieerd (progressief)',
+  'pdf.template.title': 'Vanuit een sjabloon',
+  'pdf.template.pick': 'Sjabloon',
+  'pdf.template.size': 'Paginaformaat',
+  'pdf.template.landscape': 'Liggend',
+  'pdf.template.pages': 'Pagina’s',
+  'pdf.template.docTitle': 'Titel (optioneel)',
+  'pdf.template.create': 'PDF maken',
+  'pdf.template.creating': 'Maken…',
+  'pdf.template.failed': 'De PDF kon niet vanuit het sjabloon worden gemaakt.',
+  'pdf.template.kind.blanco': 'Leeg',
+  'pdf.template.kind.rayado': 'Gelijnd',
+  'pdf.template.kind.cuadricula': 'Geruit',
+  'pdf.template.kind.puntos': 'Gestippeld',
+  'pdf.template.kind.factura': 'Factuur',
+  'pdf.template.kind.acta': 'Notulen',
+  'pdf.template.kind.carta': 'Brief',
+  'pdf.template.kind.informe': 'Rapport',
+  'pdf.index.use': 'Volledige-tekstindex gebruiken',
+  'pdf.index.status': 'Index: {n} documenten',
+  'pdf.index.empty': 'Nog geen documenten geïndexeerd',
+  'pdf.index.building': 'Indexeren {done} van {total}…',
+  'pdf.index.rebuild': 'Index bijwerken',
+  'pdf.index.clear': 'Index wissen',
+  'pdf.index.fromCache': 'Gezocht in de index',
+  'pdf.batch.exportForm': 'Formuliergegevens exporteren',
+  'pdf.batch.exportFormFormat': 'Indeling',
+  'pdf.batch.protectCert': 'Beveiligen met certificaat',
+  'pdf.batch.protectCertHint':
+    'Plak een of meer ontvangerscertificaten in PEM-indeling, of kies .pem- of .cer-bestanden. Alleen ontvangers met de bijbehorende privésleutel kunnen de PDF openen.',
+  'pdf.batch.protectCertLabel': 'Ontvangerscertificaten (PEM)',
+  'pdf.batch.protectCertPick': 'Certificaatbestanden kiezen…',
+  'pdf.batch.protectCertLast':
+    'Deze stap wordt aan het einde van de reeks uitgevoerd omdat certificaatversleuteling niet opnieuw met een wachtwoord kan worden geopend.',
+  'pdf.objects.editPoints': 'Punten bewerken',
+  'pdf.objects.editPointsHint':
+    'Sleep hoekpunten of curvegrepen om het pad aan te passen. Druk op Esc om te stoppen.',
+  'pdf.objects.textClipNote':
+    'Uitgeknipt met tekst: je kunt de uitsnede verkleinen of de dekking wijzigen, maar het object niet verplaatsen en de uitsnede niet verwijderen.',
 };

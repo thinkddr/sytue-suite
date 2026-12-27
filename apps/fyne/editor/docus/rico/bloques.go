@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
@@ -149,7 +150,13 @@ func (b Bloque) Texto() string {
 
 // Bloques recorre el documento y lo devuelve como líneas, en orden.
 func (d *Documento) Bloques() []Bloque {
-	c := &caminante{}
+	hijos := 0 // casi siempre, un bloque por hijo: la lista no crece a trompicones
+	for n := d.raiz.FirstChild; n != nil; n = n.NextSibling {
+		if n.Type == html.ElementNode {
+			hijos++
+		}
+	}
+	c := &caminante{bloques: make([]Bloque, 0, hijos)}
 	c.contenedor(d.raiz, d.base(), Parrafo, 0, 0)
 	return c.bloques
 }
@@ -232,6 +239,7 @@ type caminante struct {
 	region   string    // la región en curso
 	columnas *Columnas // las columnas en curso
 	oculta   bool
+	tramos   []Tramo // donde se junta cada línea antes de guardarla con su medida justa
 }
 
 // enLinea dice si el nodo va DENTRO de una línea. Un elemento en línea que envuelve
@@ -286,7 +294,7 @@ func (c *caminante) contenedor(n *html.Node, e Estilo, tipo Tipo, nivel, prof in
 // texto emite el bloque de una racha de nodos en línea. Una racha de solo blancos entre
 // bloques (el salto de línea entre </p> y <p>) no es una línea del documento.
 func (c *caminante) texto(l Lugar, e Estilo, tipo Tipo, nivel int) {
-	a := aplanador{base: e}
+	a := aplanador{base: e, tramos: c.tramos[:0]}
 	for n := l.primero; n != nil; n = n.NextSibling {
 		a.nodo(n, e, nil, 0)
 		if n == l.ultimo {
@@ -294,10 +302,15 @@ func (c *caminante) texto(l Lugar, e Estilo, tipo Tipo, nivel int) {
 		}
 	}
 	a.cerrar()
+	c.tramos = a.tramos
 	if len(a.tramos) == 0 && !l.cubre() {
 		return
 	}
-	c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, Tramos: a.tramos, Lugar: l})
+	var tramos []Tramo
+	if len(a.tramos) > 0 {
+		tramos = slices.Clone(a.tramos)
+	}
+	c.emitir(Bloque{Tipo: tipo, Nivel: nivel, Base: e, Tramos: tramos, Lugar: l})
 }
 
 func (c *caminante) emitir(b Bloque) {
@@ -658,7 +671,6 @@ func (a *aplanador) nodo(n *html.Node, e Estilo, cadena []*html.Node, prof int) 
 }
 
 func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
-	var b strings.Builder
 	if a.base.pre {
 		// `white-space: pre-wrap`: los blancos se quedan como están, tabuladores incluidos.
 		if s != "" {
@@ -667,6 +679,15 @@ func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
 		}
 		return
 	}
+	if a.tal(s) { // lo corriente: nada que juntar, y el tramo es el propio texto del nodo
+		if s != "" {
+			a.conTexto, a.trasEspacio = true, s[len(s)-1] == ' '
+			a.tramos = append(a.tramos, Tramo{Texto: s, Estilo: e, cadena: cadena})
+		}
+		return
+	}
+	var b strings.Builder
+	b.Grow(len(s))
 	for _, r := range s {
 		if r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' {
 			// El espacio se queda en el tramo DONDE ESTABA: al reescribir un bloque editado,
@@ -683,6 +704,26 @@ func (a *aplanador) texto(s string, e Estilo, cadena []*html.Node) {
 	if b.Len() > 0 {
 		a.tramos = append(a.tramos, Tramo{Texto: b.String(), Estilo: e, cadena: cadena})
 	}
+}
+
+// tal dice si el texto se queda como está: sus blancos son espacios sueltos, ninguno al
+// principio de la línea ni detrás de otro.
+func (a *aplanador) tal(s string) bool {
+	blanco := !a.conTexto || a.trasEspacio
+	for i := range len(s) {
+		switch s[i] {
+		case '\t', '\n', '\r', '\f':
+			return false
+		case ' ':
+			if blanco {
+				return false
+			}
+			blanco = true
+		default:
+			blanco = false
+		}
+	}
+	return utf8.ValidString(s) // lo que no lo es se reescribe runa a runa (U+FFFD)
 }
 
 // recortar quita el espacio con el que acaba la línea: un navegador no lo pinta.

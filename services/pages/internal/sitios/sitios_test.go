@@ -24,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	"git.sytue.eu/sytue/one/services/pages/internal/config"
 	"git.sytue.eu/sytue/one/services/pages/internal/mapa"
+	"git.sytue.eu/sytue/one/services/pages/internal/publicar"
 )
 
 type mockObjStore struct {
@@ -419,5 +420,106 @@ func TestSitios_LaDireccionViejaSoloRedirige(t *testing.T) {
 	}
 	if rec := pedir(clientes, "a.b.sites.sytue.eu", "/"); rec.Code != http.StatusNotFound {
 		t.Errorf("un host de dos niveles bajo la zona vieja: %d; quiero 404", rec.Code)
+	}
+}
+
+func TestSitios_SirveIslaTiendaEmbebida(t *testing.T) {
+	ctx := context.Background()
+	obj := newMockObjStore()
+	token := "0123456789abcdef0123456789abcdef"
+	digest := sha256.Sum256([]byte(token))
+	previewKey := hex.EncodeToString(digest[:16])
+
+	doc := mapa.HostsMapa{
+		Version:     1,
+		GeneratedAt: time.Now().UTC(),
+		Sites: map[string]mapa.SiteMapa{
+			"live": {
+				Tenant: "acme", Slug: "tienda", Number: 1, Status: "live",
+				Canonical: "tienda.sites.sytue.localhost", Languages: []string{"es"}, DefaultLanguage: "es",
+				Previews: map[string]string{previewKey: time.Now().UTC().Add(time.Hour).Format(time.RFC3339)},
+			},
+			"unpub": {
+				Tenant: "acme", Slug: "borrador", Status: "unpublished",
+				Canonical: "borrador.sites.sytue.localhost", Languages: []string{"es"}, DefaultLanguage: "es",
+				Previews: map[string]string{previewKey: time.Now().UTC().Add(time.Hour).Format(time.RFC3339)},
+			},
+			"susp": {
+				Tenant: "acme", Slug: "parada", Status: "suspended",
+				Canonical: "parada.sites.sytue.localhost", Languages: []string{"es"}, DefaultLanguage: "es",
+			},
+		},
+		Hosts: map[string]string{
+			"tienda.sites.sytue.localhost":   "live",
+			"borrador.sites.sytue.localhost": "unpub",
+			"parada.sites.sytue.localhost":   "susp",
+		},
+	}
+	rawMapa, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	obj.files[mapa.ClaveHostsJSON] = rawMapa
+
+	lector := mapa.NuevoLector(obj, time.Minute)
+	if err := lector.Refrescar(ctx); err != nil {
+		t.Fatal(err)
+	}
+	handler := NuevoRouter("test", config.Sitios{SitesDomain: "sites.sytue.localhost"}, lector, nil)
+	rutaIsla := publicar.RutaIslaTienda("")
+
+	// 1. Live sirve el módulo JS con cabecera inmutable y CSP script-src 'self'.
+	req := httptest.NewRequest(http.MethodGet, rutaIsla, http.NoBody)
+	req.Host = "tienda.sites.sytue.localhost"
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("GET %s live = %d; want 200", rutaIsla, rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.HasPrefix(ct, "text/javascript") {
+		t.Errorf("Content-Type = %q; want text/javascript", ct)
+	}
+	if !strings.Contains(rec.Header().Get("Cache-Control"), "immutable") {
+		t.Errorf("Cache-Control = %q; want immutable", rec.Header().Get("Cache-Control"))
+	}
+	if !strings.Contains(rec.Body.String(), "/_pages/checkout") {
+		t.Error("el cuerpo JS de la isla no contiene el flujo de checkout")
+	}
+
+	// 2. HEAD devuelve 200 sin cuerpo.
+	reqHead := httptest.NewRequest(http.MethodHead, rutaIsla, http.NoBody)
+	reqHead.Host = "tienda.sites.sytue.localhost"
+	recHead := httptest.NewRecorder()
+	handler.ServeHTTP(recHead, reqHead)
+	if recHead.Code != http.StatusOK || recHead.Body.Len() != 0 {
+		t.Errorf("HEAD %s = %d len=%d; want 200 len=0", rutaIsla, recHead.Code, recHead.Body.Len())
+	}
+
+	// 3. Preview con token válido sirve la isla con no-store, incluso antes del primer live.
+	rutaPreview := publicar.RutaIslaTienda("/_vista/" + token)
+	reqPrev := httptest.NewRequest(http.MethodGet, rutaPreview, http.NoBody)
+	reqPrev.Host = "borrador.sites.sytue.localhost"
+	recPrev := httptest.NewRecorder()
+	handler.ServeHTTP(recPrev, reqPrev)
+	if recPrev.Code != http.StatusOK || recPrev.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("GET %s preview = %d cache=%q; want 200 no-store", rutaPreview, recPrev.Code, recPrev.Header().Get("Cache-Control"))
+	}
+
+	// 4. Hash desconocido da 404, sitio unpublished da 404 y suspendido da 503.
+	for _, tc := range []struct {
+		host, ruta string
+		want       int
+	}{
+		{"tienda.sites.sytue.localhost", "/_astro/islas-0000000000000000.js", http.StatusNotFound},
+		{"borrador.sites.sytue.localhost", rutaIsla, http.StatusNotFound},
+		{"parada.sites.sytue.localhost", rutaIsla, http.StatusServiceUnavailable},
+	} {
+		r := httptest.NewRequest(http.MethodGet, tc.ruta, http.NoBody)
+		r.Host = tc.host
+		w := httptest.NewRecorder()
+		handler.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Errorf("%s %s = %d; want %d", tc.host, tc.ruta, w.Code, tc.want)
+		}
 	}
 }

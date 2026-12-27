@@ -56,11 +56,12 @@ const (
 	EventDomainRemoved    = "cloud.domain.removed"
 	EventDomainVerified   = "cloud.domain.verified"
 	EventBuildCanceled    = "cloud.build.canceled"
+	EventAppRestart       = "cloud.app.restart.requested"
 )
 
 // OrderEvents son las órdenes que cumple el controlador (controller.Orders). El outbox lo
 // reparten dos: lo que esté aquí es suyo, y todo lo demás, del DeployNotifier.
-var OrderEvents = []string{EventServiceRestore, EventServiceBackup, EventServiceRun, EventDomainRemoved}
+var OrderEvents = []string{EventServiceRestore, EventServiceBackup, EventServiceRun, EventDomainRemoved, EventAppRestart}
 
 // noticeEvents son los que atiende el DeployNotifier. Uno que no esté en ninguna de las dos
 // listas no lo marca nadie, y se queda en el outbox para siempre.
@@ -96,6 +97,7 @@ type dataStore interface {
 	GetDeployment(ctx context.Context, id uuid.UUID) (domain.Deployment, error)
 	ListDeployments(ctx context.Context, projectID uuid.UUID, after store.PageCursor, limit int) (store.DeploymentPage, error)
 	GetActivePreview(ctx context.Context, projectID uuid.UUID, pr int) (domain.Deployment, error)
+	GetActiveProduction(ctx context.Context, projectID uuid.UUID) (domain.Deployment, error)
 	Promote(ctx context.Context, id uuid.UUID) (domain.Deployment, error)
 	CancelDeployment(ctx context.Context, id uuid.UUID) error
 	AddDomain(ctx context.Context, projectID uuid.UUID, hostname, verifyToken string) (domain.Domain, error)
@@ -1118,17 +1120,8 @@ func (s *Service) deployedImage(ctx context.Context, dep domain.Deployment) (str
 	return b.ImageRef, nil
 }
 
-// appRestarter es la parte del runtime que sabe reiniciar. Va como aserción
-// sobre el streamer que ya está inyectado —igual que el tailer de logs de
-// servicios— en vez de como dependencia nueva: es el mismo cliente contra el
-// mismo clúster, y añadir un campo obligaría a tocar el arranque y los tests de
-// todo lo demás para nada.
-type appRestarter interface {
-	RestartDeployment(ctx context.Context, namespace, selector string) (int, error)
-}
-
-// RestartApp reinicia las instancias de la producción activa sin cambiar de
-// versión. Devuelve cuántas se reiniciaron.
+// RestartApp pide reiniciar en rodaje las instancias de la producción activa sin
+// cambiar de versión. Devuelve cuántas instancias efectivas tiene el proyecto.
 //
 // Faltaba la salida al caso más vulgar de todos: la app sigue publicada y
 // correcta, pero el proceso se ha quedado tonto —memoria comida, una conexión
@@ -1136,9 +1129,14 @@ type appRestarter interface {
 // desplegar, que recompila y cobra minutos de build para acabar corriendo el
 // mismo commit, o un rollback, que además cambia lo que hay publicado.
 //
+// La orden viaja por el outbox (EventAppRestart) y la ejecuta cloud-controller:
+// cloud-api solo tiene RBAC sobre pods, logs y exec, nunca para parchear un
+// Deployment (quien lo parchea cambia su imagen y monta sus secretos).
+//
 // Un proyecto pausado no se reinicia: no hay nada corriendo, y hacerlo pasar por
 // «hecho» dejaría a quien lo pulsa esperando un efecto que no va a llegar.
 func (s *Service) RestartApp(ctx context.Context, projectID uuid.UUID) (int, error) {
+	t := tenancy.MustFrom(ctx)
 	proj, err := s.store.GetProject(ctx, projectID)
 	if err != nil {
 		return 0, err
@@ -1148,18 +1146,17 @@ func (s *Service) RestartApp(ctx context.Context, projectID uuid.UUID) (int, err
 	}
 	// La producción activa se resuelve BAJO RLS: el id del deployment no lo elige
 	// el cliente, así que no hay forma de reiniciar la app de otro.
-	dep, err := s.pstore.GetActiveProduction(ctx, projectID)
+	dep, err := s.store.GetActiveProduction(ctx, projectID)
 	if err != nil {
 		return 0, err
 	}
-	r, ok := s.logStreamer.(appRestarter)
-	if !ok {
-		return 0, nil // dev sin clúster: la respuesta ya viaja marcada como no-live
-	}
-	n, err := r.RestartDeployment(ctx, "tenant-"+dep.Tenant, "sytue.eu/deployment="+dep.ID.String())
-	if err != nil {
+	if err := s.emit(ctx, EventAppRestart, t.Slug, map[string]any{
+		"deployment_id": dep.ID,
+		"project_id":    projectID,
+	}); err != nil {
 		return 0, err
 	}
+	n := proj.EffectiveInstanceCount()
 	s.audit(ctx, "app.restart", projectID.String(), map[string]any{"deployment_id": dep.ID, "restarted": n})
 	return n, nil
 }

@@ -522,3 +522,128 @@ func TestLosApuntesDeLoEliminadoSoloSonDeLoCapturado(t *testing.T) {
 		t.Errorf("lo capturado no se puede apuntar: %v", err)
 	}
 }
+
+// Los trozos de una subida que nunca llegó a citarse se barren pasado el margen de
+// gracia, liberando cuota y objeto. Los trozos ya citados (por un cliente anterior o
+// por AppendPQVaultRecord con `blobs`), dentro del margen, con una copia activa, bajo
+// retención legal, durante una fusión o referenciados por un fichero/captura NO se
+// borran nunca.
+func TestBarrerCifradosSinCitar(t *testing.T) {
+	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
+	st := store.New(h.Pool)
+	b := nuevaBoveda(t, st, "acme", "alice", "A")
+	subir := func(letra string, bytes int64, uncited bool) string {
+		t.Helper()
+		id := strings.Repeat(letra, 26)
+		clave := "cipher/alice/" + id
+		if err := st.ReservarSubida(b.ctx, clave, bytes, time.Now().Add(time.Minute), true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.CreateCipherBlob(b.ctx, domain.CipherBlob{
+			ID: id, Product: "drive", SizeBytes: bytes, SHA256: strings.Repeat("b", 64),
+			OwnerSub: "alice", StorageKey: clave, Uncited: uncited,
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	citadoPorRecord := subir("C", 30, true)
+	huerfano := subir("D", 50, true)
+	enEspera := subir("E", 70, true)
+	// Cuota actual: 100 (b.trozos de nuevaBoveda, sin marca) + 30 + 50 + 70 = 250.
+
+	// Citar atómicamente con AppendPQVaultRecord limpia sin_citar_desde.
+	if _, err := st.AppendPQVaultRecord(store.WithPQVaultCitedBlobs(b.ctx, []string{citadoPorRecord}), "drive", b.id, "tx-cite", cuerpoPQ("cite")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := st.CipherBlob(b.ctx, "drive", citadoPorRecord); err != nil || got.Uncited {
+		t.Fatalf("el trozo citado sigue marcado como sin citar: %+v %v", got, err)
+	}
+	// Citar un trozo inexistente falla atómicamente sin publicar el registro.
+	if _, err := st.AppendPQVaultRecord(store.WithPQVaultCitedBlobs(b.ctx, []string{strings.Repeat("Z", 26)}), "drive", b.id, "tx-missing", cuerpoPQ("missing")); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("citar un trozo ausente: %v; quiero ErrNotFound", err)
+	}
+	if _, err := st.FindPQVaultRecord(b.ctx, "drive", b.id, "tx-missing"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("la publicación fallida dejó el registro: %v", err)
+	}
+
+	var borradas []string
+	var fallo error
+	ronda := func(antesDe time.Time) store.ResultadoDeCifrados {
+		t.Helper()
+		borradas = nil
+		r, err := st.BarrerCifradosSinCitar(t.Context(), antesDe, 1, nil, func(_ context.Context, org string, c store.CifradoBorrado) error {
+			borradas = append(borradas, org+"/"+c.Blob.StorageKey)
+			return fallo
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	ya := time.Now().Add(time.Minute)
+
+	// 1. Dentro del margen de gracia: no se barre nada.
+	if r := ronda(time.Now().Add(-time.Minute)); r != (store.ResultadoDeCifrados{}) || len(borradas) != 0 {
+		t.Fatalf("dentro del margen: %+v %v", r, borradas)
+	}
+
+	// 2. Con una copia activa en la bóveda: espera sin borrar nada.
+	if _, err := st.ClaimPQVaultCopy(b.ctx, "drive", store.PQVaultCopyClaim{
+		ID: strings.Repeat("c", 24), Holder: "dev", Kind: "matrix-copy", Epoch: uuid.NewString(), TTL: 5 * time.Minute,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r := ronda(ya); r != (store.ResultadoDeCifrados{Esperando: 2}) || len(borradas) != 0 {
+		t.Fatalf("con copia activa: %+v %v", r, borradas)
+	}
+	if _, err := st.ReleasePQVaultCopy(b.ctx, "drive", strings.Repeat("c", 24)); err != nil {
+		t.Fatal(err)
+	}
+
+	// 3. Con retención legal activa: espera sin borrar nada.
+	hold, err := st.CreateHold(b.ctx, domain.LegalHold{Subject: "alice", Case: "sin-citar", CreatedBy: "admin-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := ronda(ya); r != (store.ResultadoDeCifrados{Esperando: 2}) || len(borradas) != 0 {
+		t.Fatalf("con retención legal: %+v %v", r, borradas)
+	}
+	if err := st.ReleaseHold(b.ctx, hold.ID, "admin-1"); err != nil {
+		t.Fatal(err)
+	}
+
+	// 4. Libre: barre solo los dos huérfanos sin citar y libera sus 120 bytes de cuota;
+	// los trozos legados (b.trozos) y el citado (citadoPorRecord) siguen intactos.
+	if r := ronda(ya); r != (store.ResultadoDeCifrados{Borrados: 2}) ||
+		!slices.Equal(borradas, []string{"acme/cipher/alice/" + huerfano, "acme/cipher/alice/" + enEspera}) {
+		t.Fatalf("barrido libre: %+v %v", r, borradas)
+	}
+	if u := usado(b.ctx, t, st); u != 130 {
+		t.Fatalf("usado=%d; quiero 130 (100 legados + 30 citado)", u)
+	}
+	for _, vivo := range append(slices.Clone(b.trozos), citadoPorRecord) {
+		if _, err := st.CipherBlob(b.ctx, "drive", vivo); err != nil {
+			t.Fatalf("el barrido borró un trozo vivo %s: %v", vivo, err)
+		}
+	}
+	for _, ido := range []string{huerfano, enEspera} {
+		if _, err := st.CipherBlob(b.ctx, "drive", ido); !errors.Is(err, domain.ErrNotFound) {
+			t.Fatalf("el trozo huérfano %s sigue visible: %v", ido, err)
+		}
+	}
+
+	// 5. Durante una fusión en curso: espera sin borrar nada.
+	enFusion := subir("F", 20, true)
+	if err := h.Pool.InMergeTx(t.Context(), func(tx pgx.Tx) error {
+		return pg.TransitionScopeAdmission(t.Context(), tx, uuid.New(), "acme", "acme-sl", "close")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if r := ronda(ya); r != (store.ResultadoDeCifrados{Esperando: 1}) || len(borradas) != 0 {
+		t.Fatalf("durante fusión: %+v %v", r, borradas)
+	}
+	if _, err := st.CipherBlob(b.ctx, "drive", enFusion); err != nil {
+		t.Fatalf("el barrido tocó un trozo durante fusión: %v", err)
+	}
+}

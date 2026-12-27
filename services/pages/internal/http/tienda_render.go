@@ -11,7 +11,7 @@ import (
 	"git.sytue.eu/sytue/one/services/pages/internal/domain"
 )
 
-// construirTiendaRender reúne el catálogo que pinta la rejilla de productos. Un fallo al
+// construirTiendaRender reúne el catálogo y los ajustes de compra de la tienda. Un fallo al
 // leerlo corta la publicación: seguir cambiaría una web con productos por otra sin ellos.
 func (h *Handlers) construirTiendaRender(ctx context.Context, sitio domain.SitioCompleto) (*domain.DatosTienda, error) {
 	productos, err := h.Store.ListarProductos(ctx, sitio.Tenant, sitio.ID)
@@ -26,13 +26,18 @@ func (h *Handlers) construirTiendaRender(ctx context.Context, sitio domain.Sitio
 	if err != nil {
 		return nil, err
 	}
-	return tiendaRender(ajustes, productos, minimos), nil
+	pasarelas, err := h.Store.ListarPasarelas(ctx, sitio.Tenant, sitio.ID)
+	if err != nil {
+		return nil, err
+	}
+	return tiendaRender(ajustes, productos, minimos, pasarelas), nil
 }
 
-// tiendaRender es el catálogo tal como sale a internet: solo los productos visibles, y de sus
-// existencias únicamente si se pueden comprar. Sin ninguno devuelve nil, que es «no hay
-// tienda». `minimos` trae el precio más bajo de los 30 días anteriores a la última rebaja.
-func tiendaRender(ajustes *domain.StoreSettings, productos []domain.Product, minimos map[uuid.UUID]int) *domain.DatosTienda {
+// tiendaRender es el catálogo tal como sale a internet: solo los productos visibles, sus
+// existencias únicamente como disponibilidad booleana y las pasarelas activas sin credenciales.
+// Sin productos visibles devuelve nil, que es «no hay tienda». `minimos` trae el precio más bajo
+// de los 30 días anteriores a la última rebaja.
+func tiendaRender(ajustes *domain.StoreSettings, productos []domain.Product, minimos map[uuid.UUID]int, pasarelas []domain.Gateway) *domain.DatosTienda {
 	visibles := make([]domain.ProductoRender, 0, len(productos))
 	for i := range productos {
 		if productos[i].Active {
@@ -55,21 +60,70 @@ func tiendaRender(ajustes *domain.StoreSettings, productos []domain.Product, min
 			FreeOverCents: gratisDesde, Countries: e.Countries, Pickup: e.Pickup,
 		})
 	}
+	opcionesPago, modo := opcionesPagoRender(pasarelas)
+	termsVersion := ajustes.TermsVersion
+	if termsVersion < 1 {
+		termsVersion = 1
+	}
+	currency := ajustes.Currency
+	if currency == "" {
+		currency = "EUR"
+	}
 	return &domain.DatosTienda{
-		// Prueba o producción depende de cada pasarela, y la web publicada no la usa hasta que
-		// tenga carrito: sin él, lo prudente es no presentarla como abierta.
-		Mode:           "test",
-		Checkout:       ajustes.Enabled,
-		Currency:       "EUR",
+		Mode:           modo,
+		Checkout:       ajustes.Enabled && len(opcionesPago) > 0 && len(envios) > 0,
+		Currency:       currency,
 		Countries:      ajustes.Countries,
-		PaymentOptions: []domain.OpcionPagoRender{},
+		PaymentOptions: opcionesPago,
 		Shipping:       envios,
 		Terms: domain.TerminosTienda{
 			DeliveryTime:   ajustes.Terms.DeliveryTime,
 			ReturnsAddress: ajustes.Terms.ReturnsAddress,
 		},
+		TermsVersion:   termsVersion,
 		WithdrawalDays: 14,
 		Products:       visibles,
+	}
+}
+
+func opcionesPagoRender(pasarelas []domain.Gateway) ([]domain.OpcionPagoRender, string) {
+	opciones := make([]domain.OpcionPagoRender, 0, len(pasarelas))
+	modo := "test"
+	todasLive := true
+	hayActiva := false
+	for i := range pasarelas {
+		g := &pasarelas[i]
+		if !g.Active {
+			continue
+		}
+		hayActiva = true
+		if g.Mode != "live" {
+			todasLive = false
+		}
+		opciones = append(opciones, domain.OpcionPagoRender{
+			Gateway: g.Provider,
+			Method:  "",
+			Label:   etiquetaPasarela(g.Provider),
+		})
+	}
+	if hayActiva && todasLive {
+		modo = "live"
+	}
+	return opciones, modo
+}
+
+func etiquetaPasarela(provider string) map[string]string {
+	switch provider {
+	case "mollie":
+		return map[string]string{"es": "Tarjeta y pago online (Mollie)", "en": "Card and online payment (Mollie)"}
+	case "adyen":
+		return map[string]string{"es": "Tarjeta (Adyen)", "en": "Card (Adyen)"}
+	case "redsys":
+		return map[string]string{"es": "Tarjeta bancaria (Redsys)", "en": "Bank card (Redsys)"}
+	case "stripe":
+		return map[string]string{"es": "Tarjeta (Stripe)", "en": "Card (Stripe)"}
+	default:
+		return map[string]string{"es": provider, "en": provider}
 	}
 }
 

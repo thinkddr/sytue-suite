@@ -114,6 +114,8 @@ export const et: Catalog = {
   'vault.gateLater': 'Tulge veidi aja pärast tagasi',
   'vault.gateNote': 'Teie andmed krüpteeritakse ja avatakse teie seadmetes.',
   'vault.gateShow': 'Kuva parool',
+  'vault.aiNote':
+    'See sisu on otsast lõpuni krüpteeritud. Kui kasutate Sytue AI-d, saadab see seade sisu sinna, et seda saaks lugeda ja vastata. See toimub ainult siis, kui te seda palute, ja salvestatu jääb krüpteerituks.',
   'matrix.incoming': 'Kinnita see seade',
   'matrix.match': 'Need kattuvad',
   'matrix.mismatch': 'Need ei kattu',

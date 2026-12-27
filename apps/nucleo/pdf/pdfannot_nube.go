@@ -19,9 +19,15 @@ import (
 // un pico hacia dentro donde se corta con el siguiente. La intensidad /I (0 a
 // 2) agranda los círculos; con 0 no hay nube.
 
-// radioNube es el radio de cada arco: crece con la intensidad y con el grosor.
+// radioNube es el radio de cada arco: crece con la intensidad y con el grosor, a
+// escala de Acrobat (~7 pt con intensidad 1 y trazo fino, ~14 pt con intensidad 2).
 func radioNube(intensidad, grosor float64) float64 {
-	return 4.5*intensidad + grosor/2
+	return 6.5*intensidad + grosor/2
+}
+
+// pasoNube es la separación máxima entre centros contiguos de una nube.
+func pasoNube(radio float64) float64 {
+	return 1.65 * radio
 }
 
 // intensidadNube lee /BE: la intensidad de una nube, o 0 si el borde es recto.
@@ -204,16 +210,25 @@ func (m *marcado) nube(centros [][2]float64, radio, grosor float64, relleno stri
 
 // figuraNube es un cuadrado o un círculo con borde de nube. Con /RD, la nube
 // sale del rectángulo de dentro hacia el margen que aparta, que es como la
-// escriben Acrobat y Foxit; sin él, se mete entera en /Rect. Dice si cabe.
-func (m *marcado) figuraNube(r [4]float64, conRD, circulo bool, radio, grosor float64, relleno string) bool {
-	if !conRD {
+// escriben Acrobat y Foxit (sin pasarse de ese margen); sin él, se mete entera
+// en /Rect. Dice si cabe.
+func (m *marcado) figuraNube(r [4]float64, rd []float64, circulo bool, radio, grosor float64, relleno string) bool {
+	if len(rd) == 4 {
+		margen := min(rd[0], rd[1], rd[2], rd[3])
+		if margen > grosor/2 {
+			radio = math.Min(radio, margen-grosor/2)
+		} else {
+			e := radio + grosor/2
+			r = [4]float64{r[0] + e, r[1] + e, r[2] - e, r[3] - e}
+		}
+	} else {
 		e := radio + grosor/2
 		r = [4]float64{r[0] + e, r[1] + e, r[2] - e, r[3] - e}
 	}
 	if r[2]-r[0] <= 0 || r[3]-r[1] <= 0 {
 		return false
 	}
-	paso := 1.4 * radio
+	paso := pasoNube(radio)
 	if circulo {
 		return m.nube(centrosElipse(r, paso), radio, grosor, relleno)
 	}

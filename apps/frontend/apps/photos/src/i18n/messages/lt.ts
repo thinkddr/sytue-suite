@@ -278,6 +278,8 @@ export const lt: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Kas parašyta iškaboje?',
   'viewer.askSend': 'Klausti',
   'viewer.askFailed': 'Nepavyko atsakyti į klausimą',
+  'viewer.encryptedNote':
+    'Ši nuotrauka iššifruojama tik šiame įrenginyje. Panašios nuotraukos, „Netoliese“ ir prisiminimai jos neapima, o „Sytue AI“ ją mato tik tada, kai apie ją klausiate.',
   'viewer.askNotSaved': 'Atsakymas nuotraukoje neišsaugomas.',
   'viewer.infoDescription': 'Kas yra nuotraukoje',
   'viewer.infoTags': 'Žymos',

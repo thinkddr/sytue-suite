@@ -138,8 +138,12 @@ func (e *panelEditar) cuerpo() fyne.CanvasObject {
 	if len(a.Capas) > 0 {
 		partes = append(partes, e.capas(ancho))
 	}
+	pistaBloque := "pdf.block.hint"
+	if ui.EsTactil() {
+		pistaBloque = "pdf.block.hint.touch"
+	}
 	partes = append(partes,
-		e.enLaPagina(e.t("pdf.block.hint"), "pdf.tool.block", EditarTexto, ancho),
+		e.enLaPagina(e.t(pistaBloque), "pdf.tool.block", EditarTexto, ancho),
 		e.enLaPagina(e.t("pdf.edit.images")+": "+strconv.Itoa(a.Imagenes), "pdf.tool.image", EditarImagenes, ancho),
 		e.enLaPagina(e.t("pdf.objects.hint"), "pdf.tool.objects", EditarObjetos, ancho))
 	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, partes...)

@@ -4,6 +4,7 @@
 package sesion
 
 import (
+	"bytes"
 	"errors"
 	"path/filepath"
 	"testing"
@@ -117,6 +118,34 @@ func TestVaultJournalBlocksLogoutAndIsWipedByDiscard(t *testing.T) {
 		if count, err := offline.CountDirectory(dir, "volatil-v1"); err != nil || count != 0 {
 			t.Fatal("la salida no limpió lo efímero del diario de la bóveda", app, count, err)
 		}
+	}
+}
+
+// Lo recordado de las bóvedas (ADR 0098) no es trabajo de nadie: ni se cuenta ni retiene
+// la salida, y se va entero con ella, el de todas las cuentas y sin ninguna clave.
+func TestSalirBorraLoRecordadoDeLasBovedas(t *testing.T) {
+	suite, _, _ := privateSuiteFixture(t)
+	dir := DirectorioEspejoBoveda()
+	if dir == "" {
+		t.Fatal("no hay carpeta para lo recordado")
+	}
+	espejo, err := offline.OpenDerivedContext(t.Context(), dir, func(string) ([]byte, error) { return bytes.Repeat([]byte{3}, 32), nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, subject := range []string{"ana", "bea"} {
+		if err := espejo.Write("acme\x00"+subject+"\x00drive", "pq-vault-mirror-v1", "head", "x"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if count, err := suite.PendientesSalida(); err != nil || count != 0 {
+		t.Fatal("lo recordado se contó como trabajo pendiente", count, err)
+	}
+	if err := suite.SalirConError(); err != nil {
+		t.Fatal(err)
+	}
+	if count, err := offline.CountDirectory(dir, "pq-vault-mirror-v1"); err != nil || count != 0 {
+		t.Fatal("la salida dejó lo recordado de las bóvedas", count, err)
 	}
 }
 

@@ -484,6 +484,7 @@
   "vault.accessDenied": "Je account heeft op dit moment geen toegang tot zijn versleutelde gegevens in deze organisatie. Denk je dat dit een vergissing is, neem dan contact op met het beheer van je organisatie.",
   "vault.addPasskey": "Passkey toevoegen",
   "vault.addPasskeyBody": "Je account heeft geen Sytue-wachtwoord: je versleutelde gegevens worden geopend met een passkey die dat ondersteunt. Voeg hem toe in de browser; die van dit apparaat (vingerafdruk, gezicht of schermvergrendeling) werkt meestal. Als je klaar bent, kom je hier terug en gaan je gegevens open.",
+  "vault.aiNote": "Deze inhoud is end-to-end versleuteld. Als je Sytue AI gebruikt, stuurt dit apparaat de inhoud ernaartoe om die te lezen en te antwoorden. Dat gebeurt alleen als je erom vraagt, en wat is opgeslagen blijft versleuteld.",
   "vault.attention": "Je versleutelde gegevens vragen je aandacht",
   "vault.copyCancel": "Kopiëren annuleren",
   "vault.copyCancelHint": "Als het kopiëren is vastgelopen, kun je het annuleren: er wordt niets verwijderd.",

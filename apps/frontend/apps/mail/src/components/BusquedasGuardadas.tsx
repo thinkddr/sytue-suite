@@ -57,6 +57,7 @@ export function BusquedasGuardadas({
               onClick={() => onBuscar(q)}
               action={
                 <Dropdown
+                  cierraAlElegir
                   label={opciones}
                   align="end"
                   trigger={(p) => (
@@ -72,28 +73,12 @@ export function BusquedasGuardadas({
                     </button>
                   )}
                 >
-                  {(cerrar) => (
-                    <>
-                      <MenuItem
-                        icon={<Icon name="pen" size={16} />}
-                        onClick={() => {
-                          cerrar();
-                          setRenombrando(q);
-                        }}
-                      >
-                        {t('savedSearch.rename')}
-                      </MenuItem>
-                      <MenuItem
-                        icon={<Icon name="trash" size={16} />}
-                        onClick={() => {
-                          cerrar();
-                          onQuitar(q);
-                        }}
-                      >
-                        {t('list.removeSearch', { query: nombre })}
-                      </MenuItem>
-                    </>
-                  )}
+                  <MenuItem icon={<Icon name="pen" size={16} />} onClick={() => setRenombrando(q)}>
+                    {t('savedSearch.rename')}
+                  </MenuItem>
+                  <MenuItem icon={<Icon name="trash" size={16} />} onClick={() => onQuitar(q)}>
+                    {t('list.removeSearch', { query: nombre })}
+                  </MenuItem>
                 </Dropdown>
               }
             />

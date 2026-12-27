@@ -90,6 +90,21 @@ func cajaDe(n *html.Node) *Caja {
 	return nil
 }
 
+// abrirCaja lee un panel o un desplegable, si `n` es uno. Donde el modelo no lo lleva —en una
+// celda o dentro de otro— va entero y verbatim, como unas columnas.
+func (d *Documento) abrirCaja(n *html.Node) bool {
+	c := cajaDe(n)
+	switch {
+	case c == nil:
+		return false
+	case d.admiteCaja():
+		d.leerCaja(n, c)
+	default:
+		d.abrirOpaco(n, opacoSuelto)
+	}
+	return true
+}
+
 // leerCaja lee lo de dentro de una caja con ella puesta. El `<summary>` de un desplegable
 // es su título, no una línea.
 func (d *Documento) leerCaja(n *html.Node, c *Caja) {
@@ -99,8 +114,8 @@ func (d *Documento) leerCaja(n *html.Node, c *Caja) {
 		}
 	}
 	antes := d.caja
-	d.cerrarSuelto(d.celda)
-	d.caja = c
+	d.cerrarSuelto(d.celda, c)
+	d.caja, d.contexto = c, Bloque{}
 	n0 := len(d.Bloques)
 	for h := n.FirstChild; h != nil; h = h.NextSibling {
 		if h.DataAtom == atom.Summary {
@@ -108,10 +123,10 @@ func (d *Documento) leerCaja(n *html.Node, c *Caja) {
 		}
 		d.recorrer(h, Tramo{}, 0)
 	}
-	d.cerrarSuelto(d.celda)
+	d.cerrarSuelto(d.celda, c)
 	if len(d.Bloques) == n0 {
 		// Una caja vacía conserva su línea: sin ella no habría dónde escribir.
-		d.Bloques = append(d.Bloques, Bloque{Tipo: Parrafo, Etiqueta: "p", Caja: c})
+		d.Bloques = append(d.Bloques, Bloque{Tipo: Parrafo, Etiqueta: "p", Celda: d.celda, Caja: c})
 	}
 	d.caja = antes
 }
@@ -212,33 +227,64 @@ func (d *Documento) rangoDeCaja(i int) (int, int) {
 	return desde, hasta
 }
 
-// PonerCaja mete en una caja nueva los bloques de la selección (los que no son de una
-// tabla). Si ya están todos en una caja del mismo tipo y valor, la quita: es un
+// PonerCaja mete en una caja nueva los bloques de la selección. Si ya están todos en una caja del mismo tipo y valor, la quita: es un
 // conmutador, como las listas. Sin nada que meter (una nota vacía), crea la línea.
 func (d *Documento) PonerCaja(a, b Pos, tipo, valor string) {
 	if len(d.Bloques) == 0 {
 		d.Bloques = []Bloque{{Tipo: Parrafo, Etiqueta: "p"}}
 	}
 	a, b = ordenar(a, b)
+	i, j := a.B, min(b.B+1, len(d.Bloques))
+	enTabla := func(k int) bool { return d.Bloques[k].Celda.EnTabla() && !d.enColumnas(k) }
+	if enTabla(i) && d.Bloques[i].Celda.Tabla == d.Bloques[j-1].Celda.Tabla {
+		return // dentro de una celda no hay cajas
+	}
+	// Una tabla elegida a medias va entera.
+	if enTabla(i) {
+		i, _ = d.rangoTabla(i)
+	}
+	if enTabla(j - 1) {
+		_, j = d.rangoTabla(j - 1)
+	}
 	quitar := true
-	d.bloques(a, b, func(bl *Bloque) {
+	for _, bl := range d.Bloques[i:j] {
 		quitar = quitar && bl.Caja != nil && bl.Caja.Tipo == tipo && bl.Caja.Valor == valor
-	})
-	// Un desplegable nace abierto, como el de la web (`plantillaExpandir`).
-	c := &Caja{Tipo: tipo, Valor: valor, Abierta: tipo == CajaExpandir}
-	d.bloques(a, b, func(bl *Bloque) {
-		if bl.Celda.EnTabla() && !bl.Celda.Tabla.EsColumnas() {
-			return
+	}
+	var c *Caja
+	for k := i; k < j; k++ {
+		if k == i || d.sitioDeCaja(k) != d.sitioDeCaja(k-1) {
+			// Un desplegable nace abierto, como el de la web (`plantillaExpandir`). Cada
+			// columna lleva el suyo: una caja no va de una a otra.
+			c = &Caja{Tipo: tipo, Valor: valor, Abierta: tipo == CajaExpandir}
 		}
+		bl := &d.Bloques[k]
 		if quitar {
 			bl.Caja = nil
-			return
+			continue
 		}
 		bl.Caja = c
-		if bl.Tipo == Parrafo && bl.Etiqueta == "" {
+		if bl.Tipo == Parrafo && bl.Etiqueta == "" && !bl.Celda.EnTabla() {
 			bl.Etiqueta = "p" // dentro de una caja no hay texto suelto
 		}
-	})
+	}
+}
+
+// sitioDeCaja es la columna del bloque `k`, o ninguna: las cajas van dentro de una columna y
+// por fuera de una tabla.
+func (d *Documento) sitioDeCaja(k int) Celda {
+	if d.enColumnas(k) {
+		return d.Bloques[k].Celda
+	}
+	return Celda{}
+}
+
+// cajaFuera es la caja que envuelve al bloque `k` entero, con la tabla de la que sea. Las de
+// dentro de unas columnas no: van dentro de ellas.
+func (d *Documento) cajaFuera(k int) *Caja {
+	if k < 0 || k >= len(d.Bloques) || d.enColumnas(k) {
+		return nil
+	}
+	return d.Bloques[k].Caja
 }
 
 // TitularCaja cambia el título del desplegable del bloque `i`: una caja nueva para todos
@@ -386,10 +432,11 @@ func conAtributo(as []html.Attribute, k, v string) []html.Attribute {
 // y con qué se escriben. Sin nada de eso, nil.
 func corrida(bloques []Bloque, i int) (int, func(*strings.Builder, []Bloque)) {
 	bl := bloques[i]
-	mismo := func(o Bloque) bool { return o.Caja == bl.Caja }
+	columnas := func(o Bloque) bool { return o.Celda.Tabla.EsColumnas() }
+	mismo := func(o Bloque) bool { return o.Caja == bl.Caja && !columnas(o) }
 	escribir := escribirCaja
 	switch {
-	case bl.Caja != nil && !bl.Celda.EnTabla():
+	case bl.Caja != nil && !columnas(bl): // también si lo primero que lleva es una tabla
 	case bl.Celda.EnTabla():
 		mismo = func(o Bloque) bool { return o.Celda.Tabla == bl.Celda.Tabla }
 		escribir = escribirTabla
@@ -413,6 +460,11 @@ func conMarcaLeida(n *html.Node, e Tramo) Tramo {
 	// `slices.Concat` y no `append`: `e` se pasa por valor a los hermanos y un `append`
 	// sobre el mismo respaldo le metería a uno la marca del otro.
 	e.Marcas = slices.Concat(e.Marcas, []string{n.Data})
+	if st := atributo(n, "style"); st != "" {
+		// Dar color a algo ya subrayado se lo pone el navegador al `<u>`.
+		e.EnSpan = true
+		e = aplicarEstiloCSS(st, e)
+	}
 	return e
 }
 

@@ -4,11 +4,12 @@
 package diapos
 
 import (
-	"regexp"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # La transición «morph»
@@ -25,7 +26,7 @@ const duracionMorph = 520 * time.Millisecond
 
 var curvaMorph = curvaCSS(0.4, 0, 0.2, 1)
 
-var reEtiquetaMorph = regexp.MustCompile(`<[^>]*>`)
+var reEtiquetaMorph = expresion.Perezosa(`<[^>]*>`)
 
 // claveMorph es `morphKey`: por CONTENIDO. Dos cajas con la misma clave morfean.
 func claveMorph(c Caja) string {

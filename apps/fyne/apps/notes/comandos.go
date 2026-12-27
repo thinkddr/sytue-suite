@@ -6,7 +6,6 @@ package notes
 import (
 	"cmp"
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los comandos de «/» (client/comandos.ts de la web, con la misma lista en el mismo
@@ -113,10 +113,12 @@ const filasMenuCmd = 8
 // maxConsultaBarra es el tope de lo que se escribe tras la barra: más ya no es un comando.
 const maxConsultaBarra = 20
 
-var reBarra = regexp.MustCompile(`(?:^|\s)/([^\s/]*)$`)
+var reBarra = expresion.Perezosa(`(?:^|\s)/((?:[^\s/](?:[^\s/]| [^\s/])* ?)?)$`)
 
 // consultaDeBarra es `consultaDeBarra` de la web: si el texto antes del cursor acaba en
-// una barra que abre el menú, lo escrito tras ella (quizá nada).
+// una barra que abre el menú, lo escrito tras ella (quizá nada). Admite espacios simples
+// en medio («/título 1», «/lista numerada») y cierra tras «/ », dos espacios, otra barra
+// o un salto.
 func consultaDeBarra(antes string) (string, bool) {
 	m := reBarra.FindStringSubmatch(strings.ReplaceAll(antes, "\u00a0", " "))
 	if len(m) < 2 || len([]rune(m[1])) > maxConsultaBarra {
@@ -150,7 +152,7 @@ func filtrarComandos(q string, rotulo func(comando) string) []comando {
 // cabe; más largo ya no es buscarla.
 const maxConsultaEnlace = 60
 
-var reEnlace = regexp.MustCompile(`\[\[([^\[\]\n]*)$`)
+var reEnlace = expresion.Perezosa(`\[\[([^\[\]\n]*)$`)
 
 // consultaDeEnlace es `consultaDeEnlace` de la web: si el texto antes del cursor acaba en
 // un `[[` sin cerrar, lo escrito tras los corchetes (quizá nada). Vale en cualquier sitio
@@ -166,7 +168,7 @@ func consultaDeEnlace(antes string) (string, bool) {
 
 // reHashtagAntes es el `reHashtag` que se está escribiendo: hace falta una letra detrás del
 // `#`, así que «# » de un título no abre nada.
-var reHashtagAntes = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$`)
+var reHashtagAntes = expresion.Perezosa(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)$`)
 
 // maxHashtagsMenu son los que ofrece «#».
 const maxHashtagsMenu = 10
@@ -565,9 +567,9 @@ func (e *EditorNota) aplicarComando(c comando) {
 	case "hoy":
 		e.insertarHoy()
 	case "fecha":
-		e.abrirFecha(e.anclaCursor())
+		e.desplegar(func() { e.abrirFecha(e.anclaCursor()) })
 	case "estado":
-		e.abrirEstado(e.anclaCursor())
+		e.desplegar(func() { e.abrirEstado(e.anclaCursor()) })
 	case "decision":
 		e.hacer(func() { e.doc.AlternarDecisiones(a, b) })
 	case "panel_info", "panel_nota", "panel_exito", "panel_aviso", "panel_error":
@@ -585,9 +587,9 @@ func (e *EditorNota) aplicarComando(c comando) {
 		e.escribir("{{" + c.dato + "}}")
 		e.escribiendo = false
 	case "simbolo":
-		e.abrirSimbolos(e.anclaCursor())
+		e.desplegar(func() { e.abrirSimbolos(e.anclaCursor()) })
 	case "emoji":
-		e.abrirEmoji(e.anclaCursor())
+		e.desplegar(func() { e.abrirEmoji(e.anclaCursor()) })
 	case "columnas2", "columnas3":
 		n := 2
 		if c.id == "columnas3" {
@@ -638,7 +640,7 @@ func (e *EditorNota) insertarEspecial(texto string, especial Tramo) {
 // enlaces.
 func (e *EditorNota) empezarEnlace() {
 	if e.enlaces == nil {
-		llamar1(e.AlEnlazar, e.disparadorDe("enlace"))
+		e.desplegar(func() { llamar1(e.AlEnlazar, e.disparadorDe("enlace")) })
 		return
 	}
 	e.escribiendo = false

@@ -79,6 +79,7 @@ func TestLoQueSeEntiendeDeLaVistaInicial(t *testing.T) {
 		"pagina": {Ajuste: "pagina", Zoom: p.Zoom},
 		"75":     {Ajuste: "libre", Zoom: 1},
 		"6400":   {Ajuste: "libre", Zoom: zoomMaximo},
+		"10000":  {Ajuste: "libre", Zoom: zoomMaximo},
 		"8":      {Ajuste: "libre", Zoom: zoomMinimo},
 	} {
 		c.Apertura = &motor.VistaInicial{Zoom: zoom, Pagina: 1}

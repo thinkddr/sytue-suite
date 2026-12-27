@@ -62,7 +62,7 @@ func mailOpen(ctx context.Context, req js.Value) (any, error) {
 		// El anfitrión elige el almacén: "" (Matrix, lo de siempre) o "vault".
 		Store string `json:"store"`
 	}
-	if err = mailInput(req, 8192, &input); err != nil {
+	if err := mailInput(req, 8192, &input); err != nil {
 		return nil, err
 	}
 	store := webMail.StoreMatrix
@@ -101,7 +101,7 @@ func mailSession(ctx context.Context, req js.Value) (*webMail.Session, error) {
 	var input struct {
 		Session string `json:"session"`
 	}
-	if err = mailInput(req, 4096, &input); err != nil {
+	if err := mailInput(req, 4096, &input); err != nil {
 		return nil, err
 	}
 	session, err := coreMail.Lookup(ctx, input.Session, port.ID())
@@ -134,7 +134,7 @@ func mailPause(ctx context.Context, req js.Value) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = session.Pause(ctx); err != nil {
+	if err := session.Pause(ctx); err != nil {
 		return nil, err
 	}
 	return map[string]any{"paused": true}, nil
@@ -145,7 +145,7 @@ func mailResume(ctx context.Context, req js.Value) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = session.Resume(ctx); err != nil {
+	if err := session.Resume(ctx); err != nil {
 		return nil, err
 	}
 	return map[string]any{"ready": true}, nil
@@ -161,7 +161,7 @@ func mailCall(ctx context.Context, req js.Value) (any, error) {
 		Action  string          `json:"action"`
 		Params  json.RawMessage `json:"params"`
 	}
-	if err = mailInput(req, 2<<20, &input); err != nil {
+	if err := mailInput(req, 2<<20, &input); err != nil {
 		return nil, err
 	}
 	session, err := coreMail.Lookup(ctx, input.Session, port.ID())
@@ -189,8 +189,8 @@ func mailCall(ctx context.Context, req js.Value) (any, error) {
 	})
 	if err != nil {
 		for _, value := range result {
-			if bytes, ok := value.(js.Value); ok {
-				bytes.Call("fill", 0)
+			if buf, ok := value.(js.Value); ok {
+				buf.Call("fill", 0)
 			}
 		}
 		return nil, err
@@ -221,8 +221,8 @@ func mailCompose(ctx context.Context, req js.Value) (any, error) {
 	})
 	if err != nil {
 		for _, value := range result {
-			if bytes, ok := value.(js.Value); ok {
-				bytes.Call("fill", 0)
+			if buf, ok := value.(js.Value); ok {
+				buf.Call("fill", 0)
 			}
 		}
 		return nil, err

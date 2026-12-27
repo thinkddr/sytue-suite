@@ -319,3 +319,40 @@ func TestLaVistaSeDivideEnCuatro(t *testing.T) {
 		t.Errorf("quedan %d", len(p.ventanas))
 	}
 }
+
+// hojaEn coincide con el barrido lineal (también en vista doble) y desplazar en cuatro ventanas
+// sincroniza la fila de la activa (cinta y miniaturas) y evita trabajo vertical al desplazarse a lo ancho.
+func TestHojaEnBiseccionYDesplazamientoEnCuatro(t *testing.T) {
+	p, _, w := abrirDeVerdad(t, paginasDeTexto(12, "texto"))
+	p.dividir(enCuatro)
+	v := slices.Clone(p.ventanas)
+	// Comprobar bisección en cada página.
+	for _, h := range v[0].hojas {
+		centro := h.Position().Y + h.Size().Height/2
+		if got := hojaEn(v[0].hojas, centro, 1); got == nil || got.Numero() != h.Numero() {
+			t.Fatalf("hojaEn(%v) = %v; quería página %d", centro, got, h.Numero())
+		}
+	}
+	// Desplazar la pareja de fila de la activa (v[1]) arrastra a v[0] (activa) y actualiza la cinta.
+	test.Scroll(w.Canvas(), enMedioDe(v[1]), 0, -2500)
+	if v[0].PaginaActual != v[1].PaginaActual || v[0].PaginaActual == 1 {
+		t.Fatalf("fila activa en página %d y pareja en %d", v[0].PaginaActual, v[1].PaginaActual)
+	}
+	if p.barra.Pagina != v[0].PaginaActual || p.panel.PaginaActual != v[0].PaginaActual {
+		t.Errorf("cinta=%d panel=%d; activa=%d", p.barra.Pagina, p.panel.PaginaActual, v[0].PaginaActual)
+	}
+	if p.llevando {
+		t.Error("p.llevando quedó activo tras el desplazamiento")
+	}
+	// Desplazar solo en horizontal sincroniza la columna sin cambiar páginas.
+	p.CambiarZoom(1.5)
+	pag0, pag2 := v[0].PaginaActual, v[2].PaginaActual
+	antesX := v[0].desplazar.Offset.X
+	test.Scroll(w.Canvas(), enMedioDe(v[0]), -100, 0)
+	if v[0].desplazar.Offset.X == antesX || v[2].desplazar.Offset.X != v[0].desplazar.Offset.X {
+		t.Errorf("columna no sincronizada en horizontal: %v vs %v", v[0].desplazar.Offset.X, v[2].desplazar.Offset.X)
+	}
+	if v[0].PaginaActual != pag0 || v[2].PaginaActual != pag2 {
+		t.Errorf("el desplazamiento horizontal cambió páginas: (%d,%d) -> (%d,%d)", pag0, pag2, v[0].PaginaActual, v[2].PaginaActual)
+	}
+}

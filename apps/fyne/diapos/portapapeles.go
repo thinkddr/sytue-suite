@@ -7,9 +7,10 @@ import (
 	"bytes"
 	"encoding/json"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Copiar, cortar, pegar y duplicar cajas
@@ -138,7 +139,7 @@ func cajaRecortada(b json.RawMessage) (Caja, bool) {
 var (
 	trazadosConector = map[string]bool{"straight": true, "elbow": true, "curved": true}
 	ladosConector    = map[string]bool{"top": true, "right": true, "bottom": true, "left": true}
-	reHex            = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+	reHex            = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 )
 
 // sanearConectores es `sanitizeConnectors`: trazado con reserva a 'straight', extremos

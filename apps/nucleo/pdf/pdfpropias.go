@@ -14,12 +14,13 @@ import (
 	"encoding/xml"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Propiedad es una de las personalizadas. Al cambiar, un valor vacío la quita.
@@ -189,7 +190,7 @@ func (h huellaDelDocumento) enXMP(xmp string) (string, error) {
 	return string(p.con(Metadatos{Autor: &h.Autor, Asunto: &h.Asunto, Palabras: &h.Palabras, Propias: h.Propias}, time.Time{})), nil
 }
 
-var reLetraXMP = regexp.MustCompile(`(?:ↂ[0-9A-Fa-f]{4})+`)
+var reLetraXMP = expresion.Perezosa(`(?:ↂ[0-9A-Fa-f]{4})+`)
 
 // nombreDePropiaXMP es el nombre que se lee, con lo que en XML va en cifras puesto en letras.
 func nombreDePropiaXMP(local string) string {

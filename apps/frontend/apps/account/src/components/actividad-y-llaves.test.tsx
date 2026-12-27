@@ -102,6 +102,7 @@ describe('actividad reciente', () => {
       {
         days: 90,
         events: [
+          { id: 4, kind: 'mfa_disabled', at: hace(2), ip: '203.0.113.8' },
           { id: 3, kind: 'password_changed', at: hace(5), ip: '203.0.113.7' },
           { id: 2, kind: 'signin', at: hace(60), ip: '198.51.100.2' },
           { id: 1, kind: 'algo_nuevo', at: hace(120) },
@@ -110,6 +111,7 @@ describe('actividad reciente', () => {
     ];
     await montar(<ActividadCard t={t} locale="en" />);
     await esperar(() => texto().includes(en['activity.kind.password_changed']));
+    expect(texto()).toContain(en['activity.kind.mfa_disabled']);
     expect(texto()).toContain(en['activity.kind.signin']);
     expect(texto()).toContain(en['activity.kind.other']);
     expect(texto()).not.toContain('algo_nuevo');

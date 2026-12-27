@@ -4,11 +4,115 @@ package sesion
 import (
 	"context"
 	"errors"
+	"slices"
+	"sync"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 )
+
+// antesDeSalir guarda los ganchos previos al cierre de sesión de cada proceso (por
+// `*compartida`, así una sección de un conjunto cubre el cierre del menú común).
+var antesDeSalir = struct {
+	mu  sync.Mutex
+	seq uint64
+	por map[*compartida]map[uint64]func()
+}{por: map[*compartida]map[uint64]func(){}}
+
+// RegistrarAntesDeSalir apunta una acción que corre al empezar a cerrar sesión
+// (AutorizarSalida, AutorizacionSalida.Cerrar y salirProtegido), antes de comprobar
+// si hay una transición privada en curso. Sirve para soltar esperas al navegador del
+// cifrado (D4) y que «Cerrar sesión» no tropiece con ErrTransicionPrivada. Devuelve
+// una función idempotente para retirarla.
+func (s *Suite) RegistrarAntesDeSalir(fn func()) func() {
+	if s == nil || s.compartida == nil || fn == nil {
+		return func() {}
+	}
+	c := s.compartida
+	antesDeSalir.mu.Lock()
+	antesDeSalir.seq++
+	id := antesDeSalir.seq
+	if antesDeSalir.por[c] == nil {
+		antesDeSalir.por[c] = map[uint64]func(){}
+	}
+	antesDeSalir.por[c][id] = fn
+	antesDeSalir.mu.Unlock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			antesDeSalir.mu.Lock()
+			if m := antesDeSalir.por[c]; m != nil {
+				delete(m, id)
+				if len(m) == 0 {
+					delete(antesDeSalir.por, c)
+				}
+			}
+			antesDeSalir.mu.Unlock()
+		})
+	}
+}
+
+func (s *Suite) ejecutarAntesDeSalir() bool {
+	if s == nil || s.compartida == nil {
+		return false
+	}
+	antesDeSalir.mu.Lock()
+	m := antesDeSalir.por[s.compartida]
+	if len(m) == 0 {
+		antesDeSalir.mu.Unlock()
+		return false
+	}
+	ids := make([]uint64, 0, len(m))
+	for id := range m {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	fns := make([]func(), 0, len(ids))
+	for _, id := range ids {
+		fns = append(fns, m[id])
+	}
+	antesDeSalir.mu.Unlock()
+	for _, fn := range fns {
+		fn()
+	}
+	return true
+}
+
+func (s *Suite) estaEntrando() bool {
+	if s == nil || s.compartida == nil {
+		return false
+	}
+	s.mu.Lock()
+	entrando := s.entrando
+	s.mu.Unlock()
+	return entrando
+}
+
+// prepararSalidaConEsperas corta cualquier espera al navegador registrada y aguarda
+// brevemente a que entrarCon suelte la transición privada antes de salir (D4). Si
+// nadie estaba esperando al navegador, vuelve de inmediato.
+func (s *Suite) prepararSalidaConEsperas(ctx context.Context) {
+	if !s.ejecutarAntesDeSalir() || !s.estaEntrando() {
+		return
+	}
+	// En entrarCon, defer transition.fallo() corre ANTES de poner entrando=false:
+	// cuando entrando pasa a false, privateTransitionActive ya está libre.
+	plazo := time.NewTimer(2 * time.Second)
+	defer plazo.Stop()
+	tic := time.NewTicker(2 * time.Millisecond)
+	defer tic.Stop()
+	for s.estaEntrando() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-plazo.C:
+			return
+		case <-tic.C:
+		}
+	}
+}
 
 // AutorizacionSalida captures the account displayed when a native action opens.
 // No credential read, token renewal or network request runs on the UI thread.
@@ -25,6 +129,9 @@ func (s *Suite) AutorizarSalida() (AutorizacionSalida, error) {
 	if s == nil || s.Sesion == nil || s.almacen == nil {
 		return AutorizacionSalida{}, auth.ErrTrabajoSesion
 	}
+	// Cortar cualquier espera al navegador abierta (PuertaBoveda/Panel) ya en el clic
+	// de «Cerrar sesión», sin bloquear el hilo de la interfaz (D4).
+	s.ejecutarAntesDeSalir()
 	action := s.Sesion.SnapshotActionIdentity()
 	access, err := ajustes.LeerAccesoSesion(s.almacen.Identificador())
 	if err != nil {
@@ -72,6 +179,9 @@ func (a AutorizacionSalida) Vigente() error {
 }
 
 func (a AutorizacionSalida) Cerrar(ctx context.Context, discard bool) error {
+	if a.suite != nil {
+		a.suite.prepararSalidaConEsperas(ctx)
+	}
 	if err := a.Vigente(); err != nil {
 		return err
 	}

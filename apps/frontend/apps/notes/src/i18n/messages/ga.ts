@@ -145,7 +145,7 @@ export const ga: AppCatalog<typeof en> = {
   'notebook.title': 'Ainm',
   'layout.label': 'Leagan amach',
   'layout.tree': 'Crann',
-  'layout.tree.hint': 'Nótaí mar chrann ar chlé, an nóta ar dheis. An réamhshocrú.',
+  'layout.tree.hint': 'Nótaí mar chrann ar chlé, an nóta ar dheis.',
   'tree.rename': 'Athainmnigh',
   'tree.newInside': 'Nóta nua istigh',
   'tree.unnest': 'Bog amach as a thuismitheoir',

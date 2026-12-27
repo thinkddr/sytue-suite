@@ -6,7 +6,6 @@ package diapos
 import (
 	"context"
 	"html"
-	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -17,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // «Presentar con Cast» (`slides/cast.ts` y `CastDialog.tsx` de la web): Diapos programa un
@@ -30,11 +30,11 @@ import (
 const MaxTituloCast = 120
 
 var (
-	reSaltoHTML   = regexp.MustCompile(`(?i)<br\s*/?>`)
-	reEtiquetas   = regexp.MustCompile(`<[^>]*>`)
-	reEncabezado  = regexp.MustCompile(`(?i)^\s*<h[1-6][\s>]`)
-	reFinDeBloque = regexp.MustCompile(`(?i)</(?:p|div|li|h[1-6])>`)
-	reRefCast     = regexp.MustCompile(`^[a-z][a-z0-9-]{0,19}:[A-Za-z0-9_-]{1,100}$`)
+	reSaltoHTML   = expresion.Perezosa(`(?i)<br\s*/?>`)
+	reEtiquetas   = expresion.Perezosa(`<[^>]*>`)
+	reEncabezado  = expresion.Perezosa(`(?i)^\s*<h[1-6][\s>]`)
+	reFinDeBloque = expresion.Perezosa(`(?i)</(?:p|div|li|h[1-6])>`)
+	reRefCast     = expresion.Perezosa(`^[a-z][a-z0-9-]{0,19}:[A-Za-z0-9_-]{1,100}$`)
 )
 
 // textoPlano es el texto de un trozo de HTML del editor: sin etiquetas, con las entidades

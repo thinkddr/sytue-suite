@@ -10,7 +10,6 @@ import (
 	"image/color"
 	"io"
 	"path"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -21,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -48,8 +48,8 @@ type Guardador interface {
 var _ Guardador = (*api.Drive)(nil)
 
 var (
-	tipoFirma   = regexp.MustCompile(`^application/(pgp-signature|(x-)?pkcs7-signature)$`)
-	nombreFirma = regexp.MustCompile(`(?i)^(signature\.asc|smime\.p7s)$`)
+	tipoFirma   = expresion.Perezosa(`^application/(pgp-signature|(x-)?pkcs7-signature)$`)
+	nombreFirma = expresion.Perezosa(`(?i)^(signature\.asc|smime\.p7s)$`)
 )
 
 // EsFirmaDeSobre es `esFirmaDeSobre`: la firma criptográfica del mensaje (PGP o
@@ -60,25 +60,50 @@ func EsFirmaDeSobre(a eml.Adjunto) bool {
 	return tipoFirma.MatchString(tipo) || nombreFirma.MatchString(a.Nombre)
 }
 
+// EsAvisoDeEntrega reconoce la cabecera Content-Type de un informe de entrega
+// (RFC 3464: `multipart/report; report-type=delivery-status`), sin mirar el texto
+// del mensaje, que llega en cualquiera de los 26 idiomas de la cuenta.
+func EsAvisoDeEntrega(contentType string) bool {
+	tipo, params := eml.ParseContentType(contentType)
+	return tipo == "multipart/report" && strings.EqualFold(params["report-type"], "delivery-status")
+}
+
+// EsInformeDeEntrega reconoce la parte técnica de un aviso de entrega que leen los
+// programas (RFC 3464 y RFC 6533): lleva el «failed» o «delayed» de cada destinatario
+// —en un aviso de retraso agrupado, un bloque por dirección—, no un fichero que abrir.
+// El texto para la persona va en la parte anterior, en cualquiera de los 26 idiomas.
+func EsInformeDeEntrega(a eml.Adjunto) bool {
+	tipo, params := eml.ParseContentType(a.Tipo)
+	switch tipo {
+	case "message/delivery-status", "message/global-delivery-status":
+		return true
+	case "multipart/report":
+		return strings.EqualFold(params["report-type"], "delivery-status")
+	default:
+		return false
+	}
+}
+
 // AdjuntoVisible es un adjunto que se ENSEÑA, con su posición en el mensaje: la
-// descarga va por posición, y renumerar tras quitar las firmas bajaría otro.
+// descarga va por posición, y renumerar tras quitar las firmas o informes bajaría otro.
 type AdjuntoVisible struct {
 	Indice int
 	eml.Adjunto
 }
 
-// Visibles son los adjuntos menos las firmas de sobre.
+// Visibles son los adjuntos menos las firmas de sobre y los informes de entrega.
 func Visibles(as []eml.Adjunto) []AdjuntoVisible {
 	return VisiblesEnHTML(as, "")
 }
 
-// VisiblesEnHTML son los adjuntos menos las firmas de sobre y las imágenes `cid:`
-// incrustadas que ya se pintan dentro del cuerpo HTML, conservando el índice original.
+// VisiblesEnHTML son los adjuntos menos las firmas de sobre, los informes de entrega
+// (`message/delivery-status`) y las imágenes `cid:` incrustadas que ya se pintan
+// dentro del cuerpo HTML, conservando el índice original.
 func VisiblesEnHTML(as []eml.Adjunto, htmlCuerpo string) []AdjuntoVisible {
 	htmlMin := strings.ToLower(htmlCuerpo)
 	var out []AdjuntoVisible
 	for i, a := range as {
-		if EsFirmaDeSobre(a) {
+		if EsFirmaDeSobre(a) || EsInformeDeEntrega(a) {
 			continue
 		}
 		if htmlMin != "" && a.Inline && a.CID != "" {

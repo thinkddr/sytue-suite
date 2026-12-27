@@ -1002,6 +1002,8 @@ export function sanitizeDataValidation(raw: unknown): DataValidation | null {
     typeof d.type === 'string' && DV_TYPE_SET.includes(d.type) ? d.type : 'list';
   const out: DataValidation = { range: d.range };
   if (type !== 'list') out.type = type; // 'list' queda implícito (retrocompat, JSON mínimo)
+  if (typeof d.errorTitle === 'string' && d.errorTitle.trim() !== '')
+    out.errorTitle = d.errorTitle.trim().slice(0, 32);
   if (typeof d.error === 'string' && d.error.trim() !== '')
     out.error = d.error.trim().slice(0, 200);
   if (d.strict === true) out.strict = true;
@@ -1538,6 +1540,7 @@ export function sanitizeCellStyle(raw: unknown): CellStyle | null {
   if (isHex(s['fill'])) out.fill = s['fill'];
   if (s['u'] === true) out.u = true;
   if (s['s'] === true) out.s = true;
+  if (s['sup'] === true) out.sup = true;
   if (s['valign'] === 'top' || s['valign'] === 'middle' || s['valign'] === 'bottom') {
     out.valign = s['valign'];
   }

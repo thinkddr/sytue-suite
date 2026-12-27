@@ -61,6 +61,15 @@ type Panel struct {
 	// `legado` los envoltorios de la ADR 0082 que abrir. Es la ÚNICA forma de
 	// desbloquear que ofrece este panel: aquí no se teclea nada.
 	IniciarSesion func(ctx context.Context, legado string) error
+	// SalidasSinClave (D4), si está con AnadirPasskey, pregunta a Sytue ID qué salida
+	// tiene la cuenta sin la clave de desbloqueo (api.Account.SalidasDelCandado): si
+	// una passkey crearía la clave (cuenta SSO sin contraseña de Sytue), ofrece
+	// «Añadir una passkey» y, si no tiene ninguna passkey, no va sola a Sytue ID.
+	SalidasSinClave func(context.Context) (api.SalidasDelCandado, error)
+	// AnadirPasskey (D4) abre el alta de una passkey en Sytue ID con la autorización de
+	// la app de vuelta, y espera a que vuelva con la clave
+	// (sesion.Suite.EntrarParaAnadirPasskey).
+	AnadirPasskey func(context.Context) error
 	// SoltarFuente es «Vaciar y volver a los datos del servidor» (ADR 0086): la
 	// salida de una app de registros que tiene sus datos en Matrix, abra o no. Devuelve la
 	// fuente del servidor a como estaba al congelarse; lo escrito después en
@@ -101,6 +110,14 @@ type Panel struct {
 	// entroSolo: el panel ya fue solo a Sytue ID a por la clave de desbloqueo (ver
 	// irSoloAEntrar). Una vez por inicio: si a la vuelta sigue sin ella, queda el botón.
 	entroSolo bool
+	// salidas: falta la clave y es lo que Sytue ID dice que le sirve a la cuenta
+	// (SalidasSinClave). Vacío, lo de siempre.
+	salidas api.SalidasDelCandado
+	// dejarDeEsperar y esperaCancelada se protegen con c.mu: CancelarEspera puede
+	// llamarse desde un menú o cierre mientras se espera al navegador.
+	dejarDeEsperar  context.CancelFunc
+	esperaCancelada bool
+	anadiendo       bool
 }
 
 func (c *Panel) Cliente(ctx context.Context) (*mx.Client, error) {
@@ -278,6 +295,10 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 		if err == nil && custodia.Servicio != nil {
 			diag, err = c.resolver(job, client, custodia, diag, native)
 		}
+		var salidas api.SalidasDelCandado
+		if err == nil && diag.Paso == PasoIniciarSesion {
+			salidas = c.salidasSinClave(job)
+		}
 		accepted := job.Err() == nil
 		fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 			if generation != c.generation || !accepted || !c.workCurrent(ctx, worker) {
@@ -285,6 +306,7 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 			}
 			c.busy = false
 			c.status, c.diag = diag.Status, diag
+			c.salidas = salidas
 			if err != nil {
 				c.fallo()
 			}
@@ -295,12 +317,27 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 	})
 }
 
+// salidasSinClave: sin clave, pregunta a Sytue ID qué salida tiene la cuenta
+// (SalidasSinClave). No saber es no ofrecer nada nuevo: el panel hace lo de siempre.
+func (c *Panel) salidasSinClave(ctx context.Context) api.SalidasDelCandado {
+	if c.SalidasSinClave == nil || c.AnadirPasskey == nil {
+		return api.SalidasDelCandado{}
+	}
+	salidas, err := c.SalidasSinClave(ctx)
+	if err != nil {
+		return api.SalidasDelCandado{}
+	}
+	return salidas
+}
+
 // irSoloAEntrar: sin la clave de desbloqueo en este dispositivo, el panel va solo a
 // Sytue ID a por ella, sin esperar a que la persona pulse «Iniciar sesión», como la
 // puerta de la bóveda (PuertaBoveda) y la web (PqVaultGate): con iniciar sesión
 // tiene que bastar. Una vez por inicio; si a la vuelta sigue sin ella, queda el botón.
+// No si la única salida es añadir una passkey: entrar volvería sin clave, y crear una
+// passkey es algo que la persona decide (D4).
 func (c *Panel) irSoloAEntrar() {
-	if c.entroSolo || c.busy || c.client == nil || c.diag.Paso != PasoIniciarSesion || c.IniciarSesion == nil {
+	if c.entroSolo || c.busy || c.client == nil || c.diag.Paso != PasoIniciarSesion || c.IniciarSesion == nil || soloLaPasskey(c.salidas) {
 		return
 	}
 	c.entroSolo = true
@@ -397,6 +434,8 @@ func (c *Panel) cerrar(revoke bool) {
 	client := c.client
 	localWork := c.localWork
 	worker := c.workers.Load()
+	dejar := c.dejarDeEsperar
+	c.dejarDeEsperar, c.esperaCancelada = nil, false
 	c.client = nil
 	previous := c.closing
 	if client != nil || len(c.clients) > 0 || drain != nil || oldContext != nil && (localWork != nil || worker != nil) {
@@ -408,6 +447,9 @@ func (c *Panel) cerrar(revoke bool) {
 		}()
 	}
 	c.mu.Unlock()
+	if dejar != nil {
+		dejar()
+	}
 	if c.body != nil {
 		c.body.Objects = nil
 	}
@@ -416,6 +458,8 @@ func (c *Panel) cerrar(revoke bool) {
 	}
 	c.diag.olvidar()
 	c.diag = Diagnostico{}
+	c.salidas = api.SalidasDelCandado{}
+	c.anadiendo = false
 	c.comparison = ""
 	c.verificationWaiting = false
 	c.status = mx.VerificationStatus{}
@@ -580,14 +624,14 @@ func (c *Panel) pintar() {
 				return client.CancelVerification(ctx, c.txn, false)
 			}, nil)
 		}))
+	case c.esperandoNavegador():
+		c.pintarEsperaNavegador()
 	case c.busy && c.client != nil && !c.status.Verified:
 		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.unlocking")
 	case c.busy:
 		c.ponerTexto(ui.DesbloqueoAbriendo, "matrix.waiting")
 	case c.client != nil && c.diag.Paso == PasoIniciarSesion:
-		// Nada que teclear aquí: la clave se mete en Sytue ID, en el navegador.
-		c.ponerTexto(ui.DesbloqueoLlave, "matrix.signInBody")
-		c.footer.Add(c.boton("matrix.signIn", c.iniciarSesion))
+		c.pintarSinClave()
 	case c.status.Verified && !c.status.RecoverySetupPending:
 		c.ponerTexto(ui.DesbloqueoAbierto, "matrix.subtitle")
 		estado := ui.NuevoParrafo(c.t("matrix.trusted"), tema.TextoBase, ui.SemiNegrita, "text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())).A(c.anchoTexto())
@@ -668,6 +712,10 @@ func (c *Panel) custodiar(fn func(context.Context, *mx.Client, Custodia) (Diagno
 				diag, err = Diagnosticar(job, client, custodia)
 			}
 		}
+		var salidas api.SalidasDelCandado
+		if errors.Is(err, ErrSinDesbloqueo) || (err == nil && diag.Paso == PasoIniciarSesion) {
+			salidas = c.salidasSinClave(job)
+		}
 		accepted := job.Err() == nil
 		fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 			if generation != c.generation || !accepted || !c.workCurrent(ctx, worker) {
@@ -677,11 +725,13 @@ func (c *Panel) custodiar(fn func(context.Context, *mx.Client, Custodia) (Diagno
 			switch {
 			case errors.Is(err, ErrSinDesbloqueo):
 				c.diag.Paso = PasoIniciarSesion
+				c.salidas = salidas
 			case err != nil:
 				c.fallo()
 			default:
 				c.diag.olvidar()
 				c.diag, c.status = diag, diag.Status
+				c.salidas = salidas
 			}
 			c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 			c.lista()
@@ -690,10 +740,48 @@ func (c *Panel) custodiar(fn func(context.Context, *mx.Client, Custodia) (Diagno
 	})
 }
 
+func (c *Panel) esperandoNavegador() bool {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+	return c.busy && c.dejarDeEsperar != nil
+}
+
+// CancelarEspera deja de esperar la vuelta del navegador de iniciarSesion o
+// anadirPasskey (D4): corta el contexto de la espera (suelta el puerto de vuelta y la
+// transición privada) y devuelve el panel a lo que ofrecía, sin volver solo a Sytue ID.
+func (c *Panel) CancelarEspera() {
+	c.mu.Lock()
+	dejar := c.dejarDeEsperar
+	if dejar != nil {
+		c.esperaCancelada = true
+	}
+	c.mu.Unlock()
+	if dejar != nil {
+		dejar()
+	}
+}
+
 // iniciarSesion vuelve a entrar en Sytue ID para traer la clave de desbloqueo a este
 // dispositivo (la persona mete allí su clave) y, al volver, desbloquea solo.
 func (c *Panel) iniciarSesion() {
-	if c.busy || c.IniciarSesion == nil {
+	if c.IniciarSesion == nil {
+		return
+	}
+	legado := c.diag.Legado
+	c.volverCon(func(ctx context.Context) error { return c.IniciarSesion(ctx, legado) }, false)
+}
+
+// anadirPasskey (D4) abre el alta de una passkey en Sytue ID para una cuenta SSO sin
+// contraseña de Sytue y, al volver con la clave, desbloquea solo.
+func (c *Panel) anadirPasskey() {
+	if c.AnadirPasskey == nil {
+		return
+	}
+	c.volverCon(c.AnadirPasskey, true)
+}
+
+func (c *Panel) volverCon(entrar func(context.Context) error, anadiendo bool) {
+	if c.busy || entrar == nil {
 		return
 	}
 	client, err := c.Cliente(c.ctx)
@@ -701,19 +789,37 @@ func (c *Panel) iniciarSesion() {
 		c.fallo()
 		return
 	}
+	ctx, generation := c.ctx, c.generation
+	espera, dejar := context.WithCancel(ctx) //nolint:gosec // G118: lo llama la vuelta, CancelarEspera o cerrar.
+	c.mu.Lock()
+	c.dejarDeEsperar = dejar
+	c.esperaCancelada = false
+	c.mu.Unlock()
+	soltarRegistro := registrarEsperaNavegador(c.CancelarEspera)
 	c.busy = true
+	c.anadiendo = anadiendo
 	c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
-	ctx, generation, legado := c.ctx, c.generation, c.diag.Legado
 	c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
-		err := c.IniciarSesion(job, legado)
+		defer soltarRegistro()
+		stopJob := context.AfterFunc(job, dejar)
+		err := entrar(espera)
+		stopJob()
+		c.mu.Lock()
+		cancelada := c.esperaCancelada && err != nil
+		c.dejarDeEsperar, c.esperaCancelada = nil, false
+		c.mu.Unlock()
+		dejar()
 		accepted := job.Err() == nil
 		fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 			if generation != c.generation || !accepted || !c.workCurrent(ctx, worker) {
 				return
 			}
+			c.anadiendo = false
 			if err != nil {
 				c.busy = false
-				if !errors.Is(err, sesion.ErrYaEntrando) {
+				if cancelada {
+					c.entroSolo = true
+				} else if !errors.Is(err, sesion.ErrYaEntrando) {
 					c.fallo()
 				}
 				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
@@ -1165,6 +1271,34 @@ func (c *Panel) actualizar() {
 	c.footer.Refresh()
 	if c.dialog != nil {
 		c.dialog.Recolocar()
+	}
+}
+
+func (c *Panel) pintarEsperaNavegador() {
+	texto := "vault.gateBrowserBody"
+	if c.anadiendo {
+		texto = "vault.addPasskeyBody"
+	}
+	c.ponerTexto(ui.DesbloqueoNavegador, texto)
+	cancelar := ui.NuevoBoton(c.t("action.cancel"), c.CancelarEspera)
+	cancelar.Variante = ui.Secundario
+	c.footer.Add(cancelar)
+}
+
+func (c *Panel) pintarSinClave() {
+	// Nada que teclear aquí: la clave se mete en Sytue ID, en el navegador.
+	texto := "matrix.signInBody"
+	if soloLaPasskey(c.salidas) {
+		texto = "vault.addPasskeyBody"
+	}
+	c.ponerTexto(ui.DesbloqueoLlave, texto)
+	varianteAnadir := ui.Primario
+	if !soloLaPasskey(c.salidas) {
+		c.footer.Add(c.boton("matrix.signIn", c.iniciarSesion))
+		varianteAnadir = ui.Secundario
+	}
+	if c.salidas.PasskeyCreaLaClave && c.AnadirPasskey != nil {
+		c.footer.Add(c.botonDe("vault.addPasskey", varianteAnadir, c.anadirPasskey))
 	}
 }
 

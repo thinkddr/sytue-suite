@@ -103,6 +103,24 @@ func recordarConBiometria(p *notes.Pantalla, tr *i18n.Translator) {
 	}
 }
 
+// seguirPrimerPlano atiende lo que pide irse al fondo y volver, sobre la pantalla en curso.
+func seguirPrimerPlano(s *sesion.Suite, enCurso func() *notes.Pantalla) {
+	// El bloqueo por inactividad se mira al volver: con el equipo en suspensión, o la app al
+	// fondo, sus relojes no corren.
+	s.AlVolver(func() {
+		if p := enCurso(); p != nil {
+			p.ComprobarInactividad()
+		}
+	})
+	// Lo que se esté escribiendo se guarda sin esperar a la pausa: en el móvil, el sistema
+	// puede no volver a dejar correr la app.
+	s.AlFondo(func() {
+		if p := enCurso(); p != nil {
+			p.GuardarYa()
+		}
+	})
+}
+
 // montar es el `main` de Sytue Notepads entre la ventana y la barra.
 //
 //nolint:gocognit // Es el cuerpo de cmd/notes/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración —cada receptor de la app—, y partirlo repartiría el orden de arranque.
@@ -190,13 +208,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			current.Soltar(x.Texto, x.URLs, x.Posicion)
 		}
 	})
-	// El bloqueo por inactividad se mira al volver: con el equipo en suspensión, o la app al
-	// fondo, sus relojes no corren.
-	s.AlVolver(func() {
-		if current != nil {
-			current.ComprobarInactividad()
-		}
-	})
+	seguirPrimerPlano(s, func() *notes.Pantalla { return current })
 	// Los enlaces entrantes: `?notebook=&note=&h=` y `/notebooks/<id>` abren esa nota, y
 	// `?link=<tipo>:<id>&label=` crea la nota vinculada, como `pages/index.astro`.
 	// Antes del montaje se quedan pendientes y sacan los paneles de verificación al
@@ -245,8 +257,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 			private.Start()
 		},
-		// Una edición cifrada que aún no ha llegado a su diario deja la ventana abierta;
-		// el siguiente gesto de cerrar vuelve a intentarlo.
 		// El menú Servicios de macOS: el texto elegido en otra app, a una nota.
 		AlServicio: func(_, texto string, _ []string) {
 			if current != nil {
@@ -256,7 +266,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			anotar = texto
 			private.Show()
 		},
-		AntesDeCerrar: func() bool { return current == nil || current.PrepararRetirada() },
+		// Lo recién escrito se guarda antes de cerrar; la ventana espera a que llegue y
+		// repite el gesto. Una edición cifrada que no ha llegado a su diario la deja abierta.
+		AntesDeCerrar: func() bool { return current == nil || current.AntesDeCerrar(c.Cerrar) },
 		Cerrar:        private.Close,
 	}, nil
 }

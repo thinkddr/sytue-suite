@@ -17,6 +17,7 @@ import type { ZonasEncontradas } from './censurarBusqueda';
 import type { Turno } from './documentosDeTanda';
 import { FuenteContext, type FuentePdf } from './fuente';
 import { MAX_DOCUMENTOS } from './hojas';
+import { limpiarIndicesEnMemoria } from './indiceDeTexto';
 import { MAX_RESULTADOS } from './ResaltarHallazgos';
 import type { VistaPdf } from './vista';
 
@@ -55,6 +56,7 @@ const zona = (texto: string, mas = {}) => ({ pagina: 0, zonas: [], texto, ...mas
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
+  limpiarIndicesEnMemoria();
   pedidos = [];
   hay = { rutas: ['/Casos/a.pdf', '/Casos/b.pdf', '/Casos/c.pdf'], omitidos: [] };
   contesta = () => ({ coincidencias: [zona('Ana')] });
@@ -393,5 +395,114 @@ test('un hallazgo se abre en otra pestaña con lo buscado, que no sale en su dir
   expect([abiertas.length, subidas.length]).toEqual([6, 2]);
   expect(abiertas[5]!.location.search).toBe(suya.location.search);
   // Lo buscado no se ha guardado en ninguna parte.
+  expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
+});
+
+test('el índice de texto completo indexa una vez, responde desde caché, salta a la página, actualiza y vacía', async () => {
+  const abiertas: ReturnType<typeof pestana>[] = [];
+  window.open = ((url: string) => {
+    expect(url).toBe('');
+    abiertas.push(pestana());
+    return abiertas.at(-1);
+  }) as unknown as typeof window.open;
+
+  hay = { rutas: ['/Casos/a.pdf', '/Casos/b.pdf'], omitidos: [] };
+  const paginasPorRuta: Record<string, string[]> = {
+    '/Casos/a.pdf': ['Portada del contrato', 'Cláusula de resolución con Ana'],
+    '/Casos/b.pdf': ['Factura pendiente de cobro'],
+  };
+  const llamadasTexto: string[] = [];
+  const fuente = {
+    local: false,
+    pdfsDe: () => Promise.resolve(hay),
+    buscarZonas: (busqueda: Record<string, unknown>) => {
+      pedidos.push({ ruta: 'el abierto', busqueda });
+      return Promise.resolve({ coincidencias: [zona('Ana')], sin_texto: null, hay_mas: false });
+    },
+    buscarEnOtro: (turno: Turno, busqueda: Record<string, unknown>) => {
+      pedidos.push({ ...turno, busqueda });
+      return Promise.resolve({ coincidencias: [], sin_texto: null, hay_mas: false });
+    },
+    textoPorPagina: async (turno: Turno) => {
+      llamadasTexto.push(turno.ruta);
+      return { paginas: paginasPorRuta[turno.ruta] ?? [] };
+    },
+  } as unknown as FuentePdf;
+
+  act(() =>
+    render(
+      <FuenteContext.Provider value={fuente}>
+        <BuscarEnVarios
+          t={t}
+          path="/Casos/a.pdf"
+          clave="la suya"
+          vista={vista as unknown as VistaPdf}
+          onCerrar={() => void cerrado++}
+        />
+      </FuenteContext.Provider>,
+      host,
+    ),
+  );
+  await pasa(10);
+
+  // Casilla activada por defecto e índice vacío al empezar.
+  expect(casilla('pdf.index.use').checked).toBe(true);
+  expect(document.querySelector('[data-indice-estado]')?.textContent).toBe(t('pdf.index.empty'));
+
+  // 1. Primera búsqueda: indexa los 2 PDF con textoPorPagina (sin llamar a buscarZonas/buscarEnOtro).
+  await buscar();
+  expect(llamadasTexto.sort()).toEqual(['/Casos/a.pdf', '/Casos/b.pdf']);
+  expect(pedidos).toEqual([]);
+  expect(document.body.textContent).toContain(t('pdf.index.fromCache'));
+  expect(filas()).toEqual(['# a.pdf · 1', `${pagina(2)}|…de resolución con Ana`]);
+
+  // Pulsar un hallazgo del índice manda `pagina: 1` (0-based) en postMessage para saltar directo.
+  act(() => document.querySelectorAll<HTMLButtonElement>('[data-index] button')[0]!.click());
+  await pasa(5);
+  const [tab] = abiertas as [ReturnType<typeof pestana>];
+  const ev = new MessageEvent('message', {
+    data: { sytuePdf: 'abierto' },
+    origin: location.origin,
+  });
+  Object.defineProperty(ev, 'source', { value: tab });
+  window.dispatchEvent(ev);
+  expect(tab.recibe).toEqual([
+    { sytuePdf: 'buscar', busqueda: { ...vista.busqueda, cual: 0, pagina: 1 } },
+  ]);
+
+  // 2. Volver al formulario: el estado muestra 2 PDF indexados; una segunda búsqueda NO vuelve a leerlos.
+  await pulsar(t('mobile.back'));
+  expect(document.querySelector('[data-indice-estado]')?.textContent).toBe(
+    t('pdf.index.status', { n: 2 }),
+  );
+  const entrada = document.querySelector<HTMLInputElement>('input[type=search]')!;
+  act(() => {
+    entrada.value = 'factura';
+    entrada.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await pasa(5);
+  llamadasTexto.length = 0;
+  await buscar();
+  expect(llamadasTexto).toEqual([]);
+  expect(filas()).toEqual(['# b.pdf · 1', `${pagina(1)}|Factura pendiente de cobro`]);
+
+  // 3. Actualizar índice reindexa todos los ficheros; vaciar índice deja estado vacío.
+  await pulsar(t('mobile.back'));
+  await pulsar(t('pdf.index.rebuild'));
+  expect(llamadasTexto.sort()).toEqual(['/Casos/a.pdf', '/Casos/b.pdf']);
+  expect(document.querySelector('[data-indice-estado]')?.textContent).toBe(
+    t('pdf.index.status', { n: 2 }),
+  );
+
+  await pulsar(t('pdf.index.clear'));
+  expect(document.querySelector('[data-indice-estado]')?.textContent).toBe(t('pdf.index.empty'));
+
+  // 4. Desactivar el índice vuelve a la búsqueda directa (buscarZonas / buscarEnOtro).
+  act(() => casilla('pdf.index.use').click());
+  await pasa(5);
+  expect(document.querySelector('[data-indice-estado]')).toBeNull();
+  await buscar();
+  expect(pedidos).toHaveLength(2);
+  // Sin localStorage / sessionStorage.
   expect([localStorage.length, sessionStorage.length]).toEqual([0, 0]);
 });

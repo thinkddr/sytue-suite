@@ -6,13 +6,14 @@ package rico
 import (
 	"image/color"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El comprobador de accesibilidad de Docus: el gemelo de `accesibilidad.ts`, con los mismos
@@ -38,7 +39,7 @@ type Hallazgo struct {
 	nodo  *html.Node
 }
 
-var reRGBLibre = regexp.MustCompile(`^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?\s*\)$`)
+var reRGBLibre = expresion.Perezosa(`^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?\s*\)$`)
 
 // colorEscrito es el color opaco de una declaración.
 func colorEscrito(v string) (color.NRGBA, bool) {
@@ -104,7 +105,7 @@ func muestraDe(n *html.Node) string {
 	return s
 }
 
-var rePuntos = regexp.MustCompile(`^([\d.]+)(pt|px)$`)
+var rePuntos = expresion.Perezosa(`^([\d.]+)(pt|px)$`)
 
 // esGrande es «grande» para WCAG: 18 pt, o 14 pt en negrita. Los títulos 1 y 2 ya lo son.
 func esGrande(n *html.Node) bool {

@@ -245,7 +245,53 @@ func TestUnTextoNuevoSubrayadoYEnLista(t *testing.T) {
 	esperarQue(t, listo, "guardarlo y subirlo entero", func() bool {
 		return caja.guardados.Load() == 5 && !p.Trabajando && p.bloques.alLeer == nil
 	})
-	if e.de.Texto != "2" || e.de.Tamano > 0.7*tamano {
-		t.Errorf("todo él, queda %q a %g, de %g", e.de.Texto, e.de.Tamano, tamano)
+	if l := e.de.letraDe(0, 1); e.de.Texto != "2" || l.Subida <= 0 || l.Tamano > 0.7*tamano {
+		t.Errorf("todo él, queda %q a %+v, de %g", e.de.Texto, l, tamano)
 	}
+}
+
+// Mientras se escribe, el subrayado y la sangría de lista se ven en la hoja al instante.
+func TestSubrayadoYSangriaDeListaMientrasSeEscribe(t *testing.T) {
+	p, w, caja, listo := conHerramientaDeTexto(t)
+	// Bloque nuevo: Ctrl+U enseña la raya al escribir, sin guardar todavía, y al volver a pulsarlo desaparece.
+	pulsarEn(p.hojas[0], enHoja(p, 80, 250), 0)
+	e := p.escribe
+	teclear(w, "Hola mundo")
+	if len(e.rayas.Objects) != 0 {
+		t.Fatalf("sin subrayado hay %d rayas", len(e.rayas.Objects))
+	}
+	atajoDe(e, fyne.KeyU)
+	if len(e.rayas.Objects) == 0 {
+		t.Fatal("subrayado mientras se escribe no dibuja ninguna raya")
+	}
+	atajoDe(e, fyne.KeyU)
+	if len(e.rayas.Objects) != 0 {
+		t.Fatalf("al quitar subrayado quedan %d rayas", len(e.rayas.Objects))
+	}
+	// Sangría de lista en vivo: al convertir en lista el editor entra hacia la derecha y vuelve al quitarla.
+	xSinLista := e.editor.Objeto().Position().X
+	enElMenuDeListas(t, w, e.opciones, "Punto")
+	xConLista := e.editor.Objeto().Position().X
+	if xConLista <= xSinLista+float32(e.de.Tamano*p.hojas[0].zoom) {
+		t.Errorf("en lista no sangra el editor: antes=%v, en lista=%v", xSinLista, xConLista)
+	}
+	enElMenuDeListas(t, w, e.opciones, "Sin lista")
+	if xVuelta := e.editor.Objeto().Position().X; xVuelta != xSinLista {
+		t.Errorf("al quitar la lista queda en %v, quería %v", xVuelta, xSinLista)
+	}
+	e.cerrar()
+
+	// Bloque ya guardado con subrayado parcial: la raya cubre solo el tramo subrayado.
+	e = abrirTexto(t, p, elSuelto)
+	seleccionar(e, 0, 6)
+	atajoDe(e, fyne.KeyU)
+	trasGuardarTexto(t, p, caja, listo, 1)
+	if len(e.rayas.Objects) != 1 {
+		t.Fatalf("tramo subrayado dibuja %d rayas, quería 1", len(e.rayas.Objects))
+	}
+	rParcial := e.rayas.Objects[0].Size().Width
+	if rParcial <= 0 || rParcial >= e.editor.Objeto().Size().Width*0.8 {
+		t.Errorf("raya parcial mide %v frente al editor %v", rParcial, e.editor.Objeto().Size().Width)
+	}
+	e.cerrar()
 }

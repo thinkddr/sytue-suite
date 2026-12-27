@@ -322,6 +322,7 @@ beforeEach(() => {
       return selloConfigurado
         ? Response.json({ disponible: true, autoridad: 'tsa.example' })
         : Response.json({ disponible: false, autoridad: '' });
+    if (url === '/docs/api/ai') return Response.json({ text: 'Trata de una reunión.' });
     // El estudio del servidor: que se note si se monta.
     return new Promise<Response>(() => undefined);
   }) as typeof fetch;
@@ -1201,8 +1202,25 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
       t('pdf.menu.portfolio'),
       t('pdf.tools.ocr'),
     ]);
-    // Y el asistente (le mandaría el texto al servidor) ni aparece.
-    expect(pestana(t('pdf.ai.tab'))).toBeUndefined();
+    // El asistente está (ADR 0098): dice lo que sale del cifrado y no manda nada hasta que
+    // se le pregunta; entonces va el texto, nunca el PDF ni su ruta.
+    const alAsistente = () => enviado.filter((e) => e.url === '/docs/api/ai');
+    act(() => pestana(t('pdf.ai.tab')).click());
+    await hasta(() => host.querySelector('[data-ia-cifrada]') !== null);
+    expect(alAsistente()).toEqual([]);
+    act(() => boton(t('pdf.ai.summarize'))!.click());
+    await hasta(() => (host.textContent ?? '').includes('Trata de una reunión.'));
+    expect(alAsistente()).toHaveLength(1);
+    const pregunta = JSON.parse(alAsistente()[0]!.cuerpo) as Record<string, unknown>;
+    expect(pregunta.context).toContain('Acta de la reunión');
+    expect(Object.keys(pregunta).sort()).toEqual([
+      'action',
+      'context',
+      'instruction',
+      'kind',
+      'modo',
+    ]);
+    expect(alAsistente()[0]!.cuerpo).not.toContain('Contratos');
 
     // PROTEGER: AES-256 en el motor; deja una copia «(protegido)» cifrada en la bóveda.
     act(() => pestana(t('pdf.menu.sign')).click());

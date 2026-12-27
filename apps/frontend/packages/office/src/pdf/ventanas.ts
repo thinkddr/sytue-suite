@@ -68,6 +68,58 @@ const paginaDe = (n: Node | null): number => {
 };
 
 /**
+ * La página que cruza `centro` (coordenada vertical del desplazador). Usa búsqueda binaria para no
+ * leer `offsetTop`/`offsetHeight` de todas las hojas en cada fotograma de scroll. Si hay dos hojas
+ * a la misma altura (vista doble), prefiere la que ya se miraba (`actual`).
+ */
+export function hojaEn(
+  hojas: ArrayLike<HTMLElement>,
+  centro: number,
+  actual: number,
+): number | null {
+  const n = hojas.length;
+  if (n === 0) return null;
+  const cruza = (h: HTMLElement): boolean =>
+    h.offsetTop <= centro && h.offsetTop + h.offsetHeight >= centro;
+  let lo = 0;
+  let hi = n - 1;
+  let hallada = -1;
+  while (lo <= hi) {
+    const mid = (lo + hi) >>> 1;
+    const h = hojas[mid]!;
+    const top = h.offsetTop;
+    if (centro < top) {
+      hi = mid - 1;
+    } else if (centro > top + h.offsetHeight) {
+      lo = mid + 1;
+    } else {
+      hallada = mid;
+      break;
+    }
+  }
+  // En vista doble con alturas distintas en la misma fila, una hoja más baja a la derecha
+  // puede quedar por encima de `centro` mientras su pareja de la izquierda sí lo cruza.
+  if (hallada < 0) {
+    for (let i = Math.min(n - 1, lo); i >= Math.max(0, lo - 2); i--) {
+      if (cruza(hojas[i]!)) {
+        hallada = i;
+        break;
+      }
+    }
+  }
+  if (hallada < 0) return null;
+  let desde = hallada;
+  while (desde > 0 && cruza(hojas[desde - 1]!)) desde--;
+  let hasta = hallada;
+  while (hasta + 1 < n && cruza(hojas[hasta + 1]!)) hasta++;
+  for (let i = desde; i <= hasta; i++) {
+    const num = Number(hojas[i]!.dataset.pagina);
+    if (num === actual) return num;
+  }
+  return Number(hojas[desde]!.dataset.pagina);
+}
+
+/**
  * Las páginas con el dibujo puesto: las que caben en la ventana y unas `vecinas` a cada lado. Con
  * un libro de 285 puesto entero, el navegador llegaba a los 6 GB. Donde se escribe o hay texto
  * seleccionado no se quita. Los campos y lo hallado siguen en todas, para llegar a ellos.
@@ -76,10 +128,11 @@ export function lasPuestas(
   v: Ventana,
   paginas: readonly Pagina[],
   vecinas: number,
+  altoVentana = window.innerHeight,
 ): (n: number) => boolean {
   // La vista se puede girar: cuenta el lado corto. Y la página de la ventana es la de en medio.
   const alto = Math.min(...paginas.map((p) => Math.min(p.ancho, p.alto))) * v.zoom;
-  const cerca = Math.ceil(window.innerHeight / 2 / alto) * (v.dosPaginas ? 2 : 1) + vecinas;
+  const cerca = Math.ceil(altoVentana / 2 / alto) * (v.dosPaginas ? 2 : 1) + vecinas;
   const s = document.getSelection();
   const cogidas = s && !s.isCollapsed ? [paginaDe(s.anchorNode), paginaDe(s.focusNode)] : [0, 0];
   const [desde, hasta] = [Math.min(...cogidas), Math.max(...cogidas)];
@@ -125,11 +178,21 @@ export function useVentanas(sitio: Sitio | undefined) {
   const cambiar = useCallback(
     (cambio: Cambio, id?: number) => {
       setEstado((e) => {
-        const v = e.lista.find((x) => x.id === (id ?? e.activa));
+        const idx = e.lista.findIndex((x) => x.id === (id ?? e.activa));
+        const v = e.lista[idx];
         if (!v) return e;
         const suyo = typeof cambio === 'function' ? cambio(v) : cambio;
+        // En cuatro, la pareja de fila comparte altura y zoom: llevar su página en el mismo
+        // `setEstado` evita un segundo repintado entero cuando llega su evento `scroll`.
+        const parejaFila =
+          e.division === 'cuatro' && 'pagina' in suyo ? e.lista[idx ^ 1] : undefined;
         // Lo mismo no vuelve a pintar el documento: al desplazarse llega en cada fotograma.
-        if (Object.entries(suyo).every(([k, x]) => v[k as keyof Ventana] === x)) return e;
+        if (
+          Object.entries(suyo).every(([k, x]) => v[k as keyof Ventana] === x) &&
+          (!parejaFila || parejaFila.pagina === suyo.pagina)
+        ) {
+          return e;
+        }
         const deTodas = Object.fromEntries(
           DE_TODAS.filter((k) => e.division === 'cuatro' && k in suyo).map((k) => [k, suyo[k]]),
         );
@@ -139,9 +202,12 @@ export function useVentanas(sitio: Sitio | undefined) {
         };
         return {
           ...e,
-          lista: e.lista.map((x) =>
-            x === v ? { ...v, ...suyo } : { ...x, ...deTodas, ...conLaSuya(x) },
-          ),
+          lista: e.lista.map((x) => {
+            if (x === v) return { ...v, ...suyo };
+            const mas =
+              x === parejaFila && suyo.pagina !== undefined ? { pagina: suyo.pagina } : {};
+            return { ...x, ...deTodas, ...mas, ...conLaSuya(x) };
+          }),
         };
       });
     },
@@ -198,9 +264,15 @@ export function useVentanas(sitio: Sitio | undefined) {
       [i ^ 2, 'scrollLeft'],
     ] as const) {
       const a = suyos.get(lista[k]!.id);
-      if (!de || !a || puesto.get(de)?.[eje] === de[eje]) continue;
+      const prev = de ? puesto.get(de) : undefined;
+      if (!de || !a || prev?.[eje] === de[eje]) continue;
+      // Si el otro eje no ha cambiado, no tocar la ventana perpendicular ni provocar reflujo.
+      if (a[eje] === de[eje]) {
+        if (prev?.[eje] !== undefined) puesto.set(de, { ...prev, [eje]: undefined });
+        continue;
+      }
       a[eje] = de[eje];
-      puesto.set(de, { ...puesto.get(de), [eje]: undefined });
+      puesto.set(de, { ...prev, [eje]: undefined });
       puesto.set(a, { ...puesto.get(a), [eje]: a[eje] });
     }
   };

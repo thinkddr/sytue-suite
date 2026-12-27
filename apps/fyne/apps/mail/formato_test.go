@@ -285,7 +285,7 @@ func TestLaTablaTraeSuBarra(t *testing.T) {
 	b.abrirRedactor(Borrador{Para: "grace@example.org"})
 	r := b.redaccion.r
 	enLaColumna := func() bool { return slices.Contains(r.contenedor.Objects, fyne.CanvasObject(r.barra.tabla.caja)) }
-	r.barra.aplicar("tabla", "")
+	r.barra.aplicar("tabla", notes.TablaDeCorreo)
 	if n := strings.Count(r.B.HTML, "<tr"); n != 3 || strings.Count(r.B.HTML, "<td") != 9 {
 		t.Fatalf("la tabla de partida tiene %d filas: %q", n, r.B.HTML)
 	}
@@ -547,7 +547,7 @@ func TestLosTitulosDelAsistenteVanEnNegrita(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	h := r.B.HTML
-	if strings.Contains(h, "<h") || !strings.Contains(h, "<div><b>Plan </b><b><i>nuevo</i></b></div>") ||
+	if strings.Contains(h, "<h") || !strings.Contains(h, "<div><b>Plan <i>nuevo</i></b></div>") ||
 		!strings.Contains(h, "<li>uno</li><li>dos</li>") {
 		t.Errorf("el cuerpo: %q", h)
 	}

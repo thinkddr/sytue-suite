@@ -5,11 +5,11 @@ package calcus
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -184,7 +184,7 @@ func numeroJS(v any) float64 {
 	return math.NaN()
 }
 
-var reNoNumerico = regexp.MustCompile(`[^0-9.,-]`)
+var reNoNumerico = expresion.Perezosa(`[^0-9.,-]`)
 
 // numeroES es `parseEsNumber`: el número que escribió una persona en es-ES. Coma
 // decimal si la hay; si no, punto decimal («1.234» se lee 1,234).

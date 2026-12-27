@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "De verkleinde kopie kon niet worden gemaakt.",
   "viewer.edit": "Bewerken",
   "viewer.editDescription": "Beschrijving bewerken",
+  "viewer.encryptedNote": "Deze foto wordt alleen op dit apparaat ontsleuteld. Vergelijkbare foto's, In de buurt en herinneringen nemen hem niet mee, en Sytue AI ziet hem alleen als je er iets over vraagt.",
   "viewer.imageCopied": "Afbeelding gekopieerd",
   "viewer.info": "Info",
   "viewer.infoCamera": "Camera",

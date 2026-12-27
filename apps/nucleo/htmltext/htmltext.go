@@ -10,18 +10,21 @@ package htmltext
 
 import (
 	"html"
-	"regexp"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 var (
-	reOculto   = regexp.MustCompile(`(?is)<(script|style|head|template)\b.*?</(script|style|head|template)\s*>`)
-	reBloque   = regexp.MustCompile(`(?i)<(br\s*/?|/p|/div|/li|/h[1-6]|/tr|/blockquote|/pre)\s*>`)
-	reVineta   = regexp.MustCompile(`(?i)<li\b[^>]*>`)
-	reEtiqueta = regexp.MustCompile(`(?s)<[^>]*>`)
-	reBlancos  = regexp.MustCompile(`[ \t\f\v\x{a0}]+`)
-	reSaltos   = regexp.MustCompile(`\n{3,}`)
+	reOculto   = expresion.Perezosa(`(?is)<(script|style|head|template)\b.*?</(script|style|head|template)\s*>`)
+	reBloque   = expresion.Perezosa(`(?i)<(br\s*/?|/p|/div|/li|/h[1-6]|/tr|/blockquote|/pre)\s*>`)
+	reAbre     = expresion.Perezosa(`(?i)<(p|div|h[1-6]|tr|blockquote|pre|ul|ol|table)\b[^>]*>`)
+	reCelda    = expresion.Perezosa(`(?i)</t[dh]\s*>`)
+	reVineta   = expresion.Perezosa(`(?i)<li\b[^>]*>`)
+	reEtiqueta = expresion.Perezosa(`(?s)<[^>]*>`)
+	reBlancos  = expresion.Perezosa(`[ \t\f\v\x{a0}]+`)
+	reSaltos   = expresion.Perezosa(`\n{3,}`)
 )
 
 // HasMarkup dice si el contenido trae formato: algo que editar como texto plano perdería.
@@ -29,11 +32,15 @@ func HasMarkup(s string) bool { return reEtiqueta.MatchString(s) }
 
 // Text devuelve el texto legible: los bloques como líneas, las viñetas con su «•», las
 // entidades resueltas.
+//
+// Lo que abre un bloque detrás de texto empieza línea: el editor deja el primer renglón suelto
+// y los demás en un <div> cada uno, y se pegaban («Comprar panLlamar al casero»). El hueco se
+// marca con un NUL, que un texto no lleva.
 func Text(s string) string {
-	s = reOculto.ReplaceAllString(s, "")
-	s = reVineta.ReplaceAllString(s, "• ")
-	s = reBloque.ReplaceAllString(s, "\n")
-	s = html.UnescapeString(reEtiqueta.ReplaceAllString(s, ""))
+	s = reOculto.ReplaceAllString(strings.ReplaceAll(s, "\x00", ""), "")
+	s = reVineta.ReplaceAllString(reAbre.ReplaceAllString(s, "\x00"), "\x00• ")
+	s = reCelda.ReplaceAllString(reBloque.ReplaceAllString(s, "\n"), " ")
+	s = html.UnescapeString(separar(reEtiqueta.ReplaceAllString(s, "")))
 	s = reBlancos.ReplaceAllString(s, " ")
 	lineas := strings.Split(s, "\n")
 	for i := range lineas {
@@ -41,6 +48,31 @@ func Text(s string) string {
 	}
 	return strings.TrimSpace(reSaltos.ReplaceAllString(strings.Join(lineas, "\n"), "\n\n"))
 }
+
+// separar cambia cada marca de bloque por un salto si detrás de ella hay texto en su línea, que
+// no sea solo la viñeta, y si no la quita.
+func separar(s string) string {
+	var out strings.Builder
+	out.Grow(len(s))
+	previo := "" // lo último que no es blanco; vacío, un salto o el principio
+	for {
+		antes, resto, hay := strings.Cut(s, "\x00")
+		out.WriteString(antes)
+		if !hay {
+			return out.String()
+		}
+		if t := strings.TrimRightFunc(antes, enLaLinea); t != "" {
+			previo = t
+		}
+		if previo != "" && previo[len(previo)-1] != '\n' && !strings.HasSuffix(previo, "•") {
+			out.WriteByte('\n')
+			previo = ""
+		}
+		s = resto
+	}
+}
+
+func enLaLinea(r rune) bool { return r != '\n' && unicode.IsSpace(r) }
 
 // reEntidad son las CINCO entidades que deshace Raw, en el orden de la web: `&amp;` va
 // la última para que `&amp;lt;` vuelva como el texto «&lt;» y no como «<».
@@ -156,8 +188,8 @@ func une(antes, c, despues rune) bool {
 }
 
 var (
-	reOcultoPlano = regexp.MustCompile(`(?is)<(script|style|head|template|noscript|iframe|object)\b.*?</(script|style|head|template|noscript|iframe|object)\s*>`)
-	reBloquePlano = regexp.MustCompile(`(?i)</?(br|hr|p|div|li|ul|ol|blockquote|pre|h[1-6]|table|thead|tbody|tfoot|tr|td|th)\b[^>]*>`)
+	reOcultoPlano = expresion.Perezosa(`(?is)<(script|style|head|template|noscript|iframe|object)\b.*?</(script|style|head|template|noscript|iframe|object)\s*>`)
+	reBloquePlano = expresion.Perezosa(`(?i)</?(br|hr|p|div|li|ul|ol|blockquote|pre|h[1-6]|table|thead|tbody|tfoot|tr|td|th)\b[^>]*>`)
 )
 
 // Flat es `textoDeNota` de extracto.ts: el texto de una nota en UNA línea, sin las

@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-//go:build darwin && cgo
+// SIN la etiqueta `conjunto` (Sytue One y Sytue Mail en las tiendas de Apple): ninguno lleva
+// Photos dentro, pero Cast usa la caché de imágenes de apps/photos y arrastraría PhotoKit, y
+// App Store Connect rechaza un binario que lo enlaza sin NSPhotoLibraryUsageDescription.
+// Lo vigila TestEmpaquetarPhotoKitVaConSuPermiso (tools/pruebasfyne).
+
+//go:build darwin && cgo && !conjunto
 
 // gocritic lee este fichero ya pasado por cgo y da avisos de otro código, como en
 // auth/llavero_apple.go: se silencia en el fichero, y el resto de linters sí lo miran.

@@ -14,8 +14,9 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Lo de Google Chat que es más que leer y escribir texto: abrir un mensaje directo,
@@ -23,7 +24,7 @@ import (
 
 // UsuarioChat es una persona en Google Chat: `users/<id>` o, donde la API lo admite (abrir
 // un directo, añadir a alguien), `users/<correo>`.
-var UsuarioChat = regexp.MustCompile(`^users/(\d{1,40}|[^\s/?#@'"\\]{1,128}@[^\s/?#@'"\\]{1,255})$`)
+var UsuarioChat = expresion.Perezosa(`^users/(\d{1,40}|[^\s/?#@'"\\]{1,128}@[^\s/?#@'"\\]{1,255})$`)
 
 // BuscarDirecto es el mensaje directo que ya hay con usuario (`spaces.findDirectMessage`);
 // si no lo hay, Google contesta 404. Basta con ver los espacios (`chat.spaces.readonly`).
@@ -164,7 +165,7 @@ func (g *GoogleChat) EnviarConAdjuntos(ctx context.Context, espacio, hilo, texto
 }
 
 // recursoGoogle es un nombre de recurso de un adjunto que se puede poner en la ruta.
-var recursoGoogle = regexp.MustCompile(`^[A-Za-z0-9_.=+/-]+$`)
+var recursoGoogle = expresion.Perezosa(`^[A-Za-z0-9_.=+/-]+$`)
 
 // Bajar trae el contenido de un fichero subido a Chat (`media.download`) por su
 // referencia. Pide poder leer los mensajes (D-22).

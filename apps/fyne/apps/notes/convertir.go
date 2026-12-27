@@ -4,12 +4,12 @@
 package notes
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -27,7 +27,7 @@ const MaxTituloTarea = 400
 var (
 	bloquesDeLinea = conjunto("p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "td", "th")
 	finesDeLinea   = conjunto("br", "hr", "ul", "ol", "table", "p", "div", "li", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "td", "th")
-	conMultimedia  = regexp.MustCompile(`(?i)<(img|hr|table)\b`)
+	conMultimedia  = expresion.Perezosa(`(?i)<(img|hr|table)\b`)
 )
 
 func conjunto(s ...string) map[string]bool {

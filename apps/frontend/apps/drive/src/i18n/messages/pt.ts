@@ -560,6 +560,8 @@ export const pt: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Já existe um elemento chamado «{name}» na respetiva pasta.',
   'trash.restoreFailed': 'Não foi possível restaurar.',
   'trash.purged': '«{name}» foi eliminado definitivamente.',
+  'trash.purgeSourceRetained':
+    'O servidor ainda guarda parte da cópia antiga (por exemplo, se estiver partilhada ou tiver mudado depois de ser cifrada).',
   'trash.purgeDenied': '«{name}» não pode ser eliminado',
   'trash.purgeFailed': 'Não foi possível eliminar.',
   'trash.emptyAll': 'Esvaziar lixo',

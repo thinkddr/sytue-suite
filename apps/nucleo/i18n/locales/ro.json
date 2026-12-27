@@ -488,6 +488,7 @@
   "vault.accessDenied": "Contul dumneavoastră nu are acces acum la datele sale criptate în această organizație. Dacă credeți că este o greșeală, contactați persoanele care administrează organizația dumneavoastră.",
   "vault.addPasskey": "Adaugă o cheie de acces",
   "vault.addPasskeyBody": "Contul dumneavoastră nu are parolă Sytue: datele criptate se deschid cu o cheie de acces care permite asta. Adăugați-o în browser; cea a acestui dispozitiv (amprentă, față sau blocarea ecranului) merge de obicei. Când terminați, reveniți aici și datele se deschid.",
+  "vault.aiNote": "Acest conținut este criptat integral. Dacă folosiți Sytue AI, acest dispozitiv i-l trimite ca să îl poată citi și să răspundă. Se întâmplă doar când cereți, iar ce este salvat rămâne criptat.",
   "vault.attention": "Datele dumneavoastră criptate necesită atenție",
   "vault.copyCancel": "Anulează copierea",
   "vault.copyCancelHint": "Dacă acea copiere s-a blocat, o puteți anula: nu se șterge nimic.",

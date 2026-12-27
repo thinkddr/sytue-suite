@@ -440,7 +440,7 @@
   "layout.list": "Zoznam",
   "layout.list.hint": "Jedna poznámka za druhou",
   "layout.tree": "Strom",
-  "layout.tree.hint": "Poznámky ako strom vľavo, poznámka vpravo. Predvolené.",
+  "layout.tree.hint": "Poznámky ako strom vľavo, poznámka vpravo.",
   "link.calendar": "Pripojená udalosť",
   "link.calendarAdd": "Pripojiť udalosť z kalendára",
   "link.roomsBoard": "Zápisník tejto miestnosti",

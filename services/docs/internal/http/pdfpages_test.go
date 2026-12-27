@@ -17,6 +17,7 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/httpx"
+	"git.sytue.eu/sytue/one/platform/pkg/pdfsimple"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
 
@@ -478,5 +479,64 @@ func TestPosicionDeCaeEnElPieAnteLoDesconocido(t *testing.T) {
 	}
 	if got := posicionDe("superior-derecha"); got != domain.CapaSuperiorDer {
 		t.Errorf("«superior-derecha» → %q", got)
+	}
+}
+
+func TestImprimirConMarcasSobreimpresionYMarcadoresHTTP(t *testing.T) {
+	w := pdfsimple.Nuevo()
+	for i := range 4 {
+		if i > 0 {
+			w.NuevaPagina()
+		}
+		w.Texto("Pagina "+strconv.Itoa(i+1), "F1", 12)
+	}
+	base, err := domain.LeerPDF(w.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	conIndice, err := domain.EscribirIndicePDF(base, []domain.Marcador{
+		{Titulo: "Cap 1", Nivel: 0, Pagina: 0},
+		{Titulo: "Cap 2", Nivel: 0, Pagina: 2},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := domain.LeerPDF(conIndice)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Imprimir marcador 1 (págs 2-3) con marcas de corte y sangrado de 3 mm.
+	salida, err := aplicarOperacionDePagina(domain.PagePrint, []*domain.PDFDoc{doc}, pet(map[string]string{
+		"marcadores": "1",
+		"marcas":     "true",
+		"sangrado":   "3",
+	}))
+	if err != nil {
+		t.Fatalf("imprimir con marcadores y marcas: %v", err)
+	}
+	res, err := domain.LeerPDF(salida)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.NumPaginas() != 2 {
+		t.Fatalf("esperaba 2 páginas para Cap 2, salieron %d", res.NumPaginas())
+	}
+	p0, _ := doc.Pagina(2)
+	pRes, _ := res.Pagina(0)
+	if pRes.Ancho <= p0.Ancho || pRes.Alto <= p0.Alto {
+		t.Errorf("la hoja con marcas debía ser mayor: %v×%v vs %v×%v", pRes.Ancho, pRes.Alto, p0.Ancho, p0.Alto)
+	}
+
+	// Imprimir con simulación de sobreimpresión activada.
+	sobre, err := aplicarOperacionDePagina(domain.PagePrint, []*domain.PDFDoc{doc}, pet(map[string]string{
+		"paginas":        "1",
+		"sobreimpresion": "1",
+	}))
+	if err != nil {
+		t.Fatalf("imprimir con sobreimpresion: %v", err)
+	}
+	if r2, err := domain.LeerPDF(sobre); err != nil || r2.NumPaginas() != 1 {
+		t.Fatalf("resultado sobreimpresion: %v", err)
 	}
 }

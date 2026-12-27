@@ -22,8 +22,8 @@
  * persona (el diálogo de la portada, que además certifica, recuerda la rúbrica y firma
  * un PDF protegido) y se DESCARGA en claro, porque es de la persona y lo pide ella.
  *
- * Lo que solo puede hacer el servidor —pedir firma, reconocer texto, el asistente—
- * sale apagado con su motivo. Si el motor no llega a cargar (un navegador sin
+ * Lo que solo puede hacer el servidor —pedir firma, reconocer texto— sale apagado con su
+ * motivo. El asistente está: el texto se lo da este dispositivo, solo al preguntar. Si el motor no llega a cargar (un navegador sin
  * WebAssembly, un despliegue sin el módulo), se cae al visor del navegador: verlo,
  * bajarlo y firmarlo siguen funcionando.
  *

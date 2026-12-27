@@ -108,9 +108,10 @@ func (e *EditorNota) PedirIA(pedir func(texto string) api.PeticionIA) {
 	if e.Asistir == nil || e.iaTrabajando {
 		return
 	}
-	sel := e.haySeleccion()
+	antes, html := pedidoIA{sel: e.haySeleccion()}, e.HTML()
+	antes.a, antes.b = e.seleccion()
 	texto := e.Seleccionado()
-	if !sel && len(e.doc.Bloques) > 0 {
+	if !antes.sel && len(e.doc.Bloques) > 0 {
 		texto = e.doc.TextoEntre(Pos{}, e.fin())
 	}
 	if strings.TrimSpace(texto) == "" {
@@ -118,6 +119,7 @@ func (e *EditorNota) PedirIA(pedir func(texto string) api.PeticionIA) {
 	}
 	q := pedir(texto)
 	q.Idioma = e.Idioma
+	entero := q.Contexto == strings.TrimSpace(texto) // no se ha quedado en MaxContextoIA
 	e.ponerIA(true, false)
 	asistir := e.Asistir
 	go func() {
@@ -131,7 +133,8 @@ func (e *EditorNota) PedirIA(pedir func(texto string) api.PeticionIA) {
 				return
 			}
 			e.ponerIA(false, false)
-			e.aplicarIA(res, sel)
+			antes.igual = entero && e.HTML() == html
+			e.aplicarIA(res, antes)
 		})
 	}()
 }
@@ -151,8 +154,18 @@ func (e *EditorNota) ponerIA(trabajando, fallo bool) {
 	}
 }
 
-// aplicarIA escribe la respuesta como la web (ver la cabecera).
-func (e *EditorNota) aplicarIA(res string, conSeleccion bool) {
+// pedidoIA es qué se le pasó al asistente: si era lo seleccionado, entre `a` y `b`, y si al
+// volver la nota sigue `igual` y se le pasó entero.
+type pedidoIA struct {
+	a, b       Pos
+	sel, igual bool
+}
+
+// aplicarIA escribe la respuesta como la web (ver la cabecera), con una diferencia: solo
+// sustituye lo que se le pasó al asistente. La web pisa lo que haya marcado al llegar, o la nota
+// entera con lo escrito entretanto y lo que no cupo en la petición; aquí, si la nota ya no es la
+// que se le pasó, la respuesta entra en el cursor y no quita nada.
+func (e *EditorNota) aplicarIA(res string, antes pedidoIA) {
 	bloques := ia.BloquesDe(res)
 	formato := len(bloques) > 1
 	for _, b := range bloques {
@@ -161,20 +174,17 @@ func (e *EditorNota) aplicarIA(res string, conSeleccion bool) {
 		}
 	}
 	e.hacer(func() {
-		a, b := e.seleccion()
+		if antes.sel && antes.igual {
+			e.cur = e.doc.Borrar(antes.a, antes.b)
+		} else {
+			_, e.cur = e.seleccion()
+		}
 		switch {
 		case formato:
-			if e.haySeleccion() {
-				e.cur = e.doc.Borrar(a, b)
-			}
 			e.cur = e.doc.InsertarDocumento(e.cur, documentoDeIA(bloques, e.TitulosEnNegrita))
-		case conSeleccion && e.haySeleccion():
-			e.cur = e.doc.Borrar(a, b)
-			e.cur = e.doc.Insertar(e.cur, res, estiloEn(e.doc.Bloques[e.cur.B], e.cur.O))
-		case conSeleccion:
+		case antes.sel || !antes.igual:
 			e.cur = e.doc.Insertar(e.cur, res, estiloEn(e.bloqueActual(), e.cur.O))
 		default:
-			// Sin selección y en texto llano, la nota entera (`selectNodeContents`).
 			e.doc.Bloques = nil
 			e.cur = e.doc.Insertar(Pos{}, res, Tramo{})
 		}

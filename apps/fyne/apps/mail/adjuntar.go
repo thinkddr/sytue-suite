@@ -37,7 +37,7 @@ func (b *Buzon) SoltarFicheros(uris []fyne.URI) bool {
 		}
 	}
 	b.Arrastrar(false)
-	if rd := b.redaccion; !rd.enviando && (!rd.guardando || rd.auto) {
+	if rd := b.redaccion; !rd.enviando && !rd.r.Bloqueado && (!rd.guardando || rd.auto) {
 		b.adjuntarRutas(rd, rutas)
 	}
 	return true
@@ -46,7 +46,7 @@ func (b *Buzon) SoltarFicheros(uris []fyne.URI) bool {
 // Arrastrar avisa de ficheros arrastrándose por encima de la ventana.
 func (b *Buzon) Arrastrar(encima bool) {
 	if b.redactando() && b.redaccion.r != nil {
-		b.redaccion.r.Arrastrar(encima)
+		b.redaccion.r.Arrastrar(encima && !b.redaccion.r.Bloqueado)
 	}
 }
 

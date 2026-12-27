@@ -6,8 +6,9 @@ package api
 import (
 	"context"
 	"net/url"
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // SalaDeEvento crea —o recupera, si ya existe— la sala de videollamada de Sytue Rooms
@@ -58,7 +59,7 @@ func ClaveDeReunion(u *url.URL) string {
 
 // reUUIDReunion es la forma del id de una sala: el enlace lo puede escribir cualquiera,
 // y lo que no es un id no llega al servicio.
-var reUUIDReunion = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var reUUIDReunion = expresion.Perezosa(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // LeerReunion es la reunión de un enlace [EnlaceReunion] (`?rooms=<id>`, o el antiguo
 // parámetro `meet`) que llega a la app de Rooms por cualquiera de sus dos puertas:

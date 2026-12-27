@@ -255,21 +255,51 @@ func (cv *columnaVirtual) mostrar(t *Tarjeta) {
 	if !ok {
 		return
 	}
-	alto := s.Size().Height
 	desde := arriba.Y + cv.ys[i]
 	hasta := desde + cv.altos[i]
-	y := s.Offset.Y
+	if hasta <= s.Offset.Y || desde >= s.Offset.Y+s.Size().Height {
+		cv.l.traer(desde, hasta, cv.hueco)
+	}
+}
+
+// traer desplaza lo justo para que se vea entero lo que va de `desde` a `hasta`, con ese aire:
+// el `scrollIntoView({block: 'nearest'})` de la web. De lo que no cabe se ve el principio.
+func (l *Lienzo) traer(desde, hasta, aire float32) {
+	s := l.desplazador
+	alto, y := s.Size().Height, s.Offset.Y
 	switch {
-	case hasta <= y:
-		y = desde - cv.hueco
-	case desde >= y+alto:
-		y = min(hasta-alto+cv.hueco, desde-cv.hueco)
+	case desde >= y && hasta <= y+alto, desde <= y && hasta >= y+alto:
+		return
+	case desde < y:
+		y = desde - aire
 	default:
+		y = min(hasta-alto+aire, desde-aire)
+	}
+	y = max(min(y, s.Content.Size().Height-alto), 0)
+	s.ScrollToOffset(fyne.NewPos(s.Offset.X, y))
+	// ScrollToOffset no avisa a OnScrolled: las tarjetas que entran, a mano.
+	l.alDesplazar()
+}
+
+// traerNota trae a la vista la tarjeta de esa nota, si está en el lienzo.
+func (l *Lienzo) traerNota(id string) {
+	t := l.vivas[id]
+	if t == nil || l.desplazador == nil || l.desplazador.Content == nil {
 		return
 	}
-	s.ScrollToOffset(fyne.NewPos(s.Offset.X, max(y, 0)))
-	// ScrollToOffset no avisa a OnScrolled: las tarjetas que entran, a mano.
-	cv.l.alDesplazar()
+	for _, cv := range l.virtuales {
+		i := slices.Index(cv.todas, t)
+		if i < 0 || len(cv.ys) != len(cv.todas) {
+			continue
+		}
+		if arriba, ok := dentroDe(l.desplazador.Content, cv.c); ok {
+			l.traer(arriba.Y+cv.ys[i], arriba.Y+cv.ys[i]+cv.altos[i], cv.hueco)
+		}
+		return
+	}
+	if arriba, ok := dentroDe(l.desplazador.Content, t); ok {
+		l.traer(arriba.Y, arriba.Y+t.Size().Height, MargenLienzo)
+	}
 }
 
 // alDesplazar cuelga lo que entra en la vista y suelta lo que sale.

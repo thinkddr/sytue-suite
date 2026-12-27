@@ -66,6 +66,13 @@ static void sytueAlternarMaximizar(uintptr_t w) {
 	}
 }
 
+static int sytueDobleClicRellena(void) {
+	@autoreleasepool {
+		NSString *accion = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
+		return [accion isEqualToString:@"Fill"] ? 1 : 0;
+	}
+}
+
 // Para el guardián, porque cgo no entra en un _test.go: una ventana sin enseñar y si
 // lleva el título oculto. Se llaman FUERA del hilo principal, con este vaciando su cola
 // (`bucleprincipal`); la cola es en serie, así que la lectura va detrás de `poner`.
@@ -163,6 +170,8 @@ func colorearBarraTitulo(w uintptr, c color.NRGBA, oscuro bool) {
 func alternarMaximizarVentana(w uintptr) {
 	C.sytueAlternarMaximizar(C.uintptr_t(w))
 }
+
+func dobleClicRellena() bool { return C.sytueDobleClicRellena() != 0 }
 
 // ventanaPrueba, ventanaRedimensionablePrueba, hayPantalla, tituloOculto,
 // ventanaMaximizada, anchoVentanaPrueba, cerrarVentanaPrueba y bucleprincipal solo las usa

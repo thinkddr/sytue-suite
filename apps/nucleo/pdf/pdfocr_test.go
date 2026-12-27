@@ -439,3 +439,44 @@ func TestReconocerOtraVezSustituyeLaCapa(t *testing.T) {
 		t.Errorf("el fichero lleva %d capas de texto", capas)
 	}
 }
+
+// Un escaneo que solo lleva texto en la cabecera o en el pie (numeración de página,
+// membrete) se sigue ofreciendo para reconocer; con texto en el cuerpo, capa invisible
+// de OCR o sin imagen de escaneo, no.
+func TestPaginasSinTextoConCabeceraONumeracion(t *testing.T) {
+	t.Parallel()
+	const foto = "<< /Type /XObject /Subtype /Image /Width 2 /Height 2 /ColorSpace /DeviceGray /BitsPerComponent 8 /Length 4 >>\nstream\n\x00\xff\xff\x00\nendstream"
+	const escaneo = "q 600 0 0 800 0 0 cm /Im Do Q\n"
+	hoja := func(rot int, contenido string) *PDFDoc {
+		extra := ""
+		if rot != 0 {
+			extra = fmt.Sprintf("/Rotate %d", rot)
+		}
+		return hojaCon(t, "", contenido, "/XObject << /Im 9 0 R >>", extra, foto)
+	}
+	for _, c := range []struct {
+		nombre    string
+		rot       int
+		contenido string
+		ofrecer   bool
+	}{
+		{"solo número al pie", 0, escaneo + "BT /F1 10 Tf 290 30 Td (Pagina 3 de 10) Tj ET", true},
+		{"solo encabezado arriba", 0, escaneo + "BT /F1 10 Tf 50 760 Td (Expediente 2026) Tj ET", true},
+		{"cabecera y pie a la vez", 0, escaneo + "BT /F1 10 Tf 50 760 Td (Contrato) Tj 240 -730 Td (3) Tj ET", true},
+		{"girada 90 con encabezado visual arriba", 90, escaneo + "BT /F1 10 Tf 0 1 -1 0 40 300 Tm (Cabecera) Tj ET", true},
+		{"escaneo con texto en el cuerpo", 0, escaneo + "BT /F1 10 Tf 50 400 Td (Clausula primera) Tj ET", false},
+		{"escaneo con capa OCR invisible en el margen", 0, escaneo + "BT 3 Tr /F1 10 Tf 50 760 Td (Texto OCR) Tj ET", false},
+		{"página sin imagen con solo cabecera", 0, "BT /F1 10 Tf 50 760 Td (Cabecera) Tj ET", false},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			t.Parallel()
+			sin := hoja(c.rot, c.contenido).PaginasSinTexto()
+			if c.ofrecer && !slices.Equal(sin, []int{0}) {
+				t.Errorf("debía ofrecerse para OCR, dio %v", sin)
+			}
+			if !c.ofrecer && len(sin) != 0 {
+				t.Errorf("no debía ofrecerse para OCR, dio %v", sin)
+			}
+		})
+	}
+}

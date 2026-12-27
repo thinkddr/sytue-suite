@@ -11,6 +11,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // La agenda del día y el evento que nace de una nota en Sytue Notepads: el
@@ -38,8 +40,9 @@ func (e Elegir) Agenda(ctx context.Context, dia time.Time) ([]EventoAgenda, erro
 	if e.Calendar == nil {
 		return nil, nil
 	}
-	desde := time.Date(dia.Year(), dia.Month(), dia.Day(), 0, 0, 0, 0, dia.Location())
-	fecha := desde.Format(time.DateOnly)
+	desde := i18n.StartOfDay(dia.Year(), dia.Month(), dia.Day(), dia.Location())
+	hasta := i18n.StartOfDay(dia.Year(), dia.Month(), dia.Day()+1, dia.Location())
+	fecha := dia.Format(time.DateOnly)
 	cals, err := e.Calendar.List(ctx)
 	if err != nil {
 		return nil, err
@@ -47,7 +50,7 @@ func (e Elegir) Agenda(ctx context.Context, dia time.Time) ([]EventoAgenda, erro
 	tandas := make([][]Instance, len(cals))
 	var wg sync.WaitGroup
 	for i, c := range cals {
-		wg.Go(func() { tandas[i], _ = e.Calendar.Instances(ctx, c.ID, desde, desde.AddDate(0, 0, 1)) })
+		wg.Go(func() { tandas[i], _ = e.Calendar.Instances(ctx, c.ID, desde, hasta) })
 	}
 	wg.Wait()
 	var out []EventoAgenda

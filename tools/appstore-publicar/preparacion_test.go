@@ -259,7 +259,7 @@ func TestNotasLimiteUTF8DelAnexoMacNoEsSoloNumeroDeCaracteres(t *testing.T) {
 
 // --- Solo notas ----------------------------------------------------------------
 
-func TestNotas10DestinosExactosSinTocarCredencialesBuildsORevisiones(t *testing.T) {
+func TestNotas14DestinosExactosSinTocarCredencialesBuildsORevisiones(t *testing.T) {
 	p, s := pruebaNotas(t)
 	apps := p.lasDeLaTienda()
 	a := nuevaAPINotas(t, p, apps, []string{"IOS", "MAC_OS"})
@@ -268,12 +268,12 @@ func TestNotas10DestinosExactosSinTocarCredencialesBuildsORevisiones(t *testing.
 	if r.codigo != 0 {
 		t.Fatalf("código %d\n%s", r.codigo, r.err)
 	}
-	if len(a.escrituras) != 10 {
-		t.Fatalf("%d escrituras, no 10", len(a.escrituras))
+	if len(a.escrituras) != 14 {
+		t.Fatalf("%d escrituras, no 14", len(a.escrituras))
 	}
 	lineas := strings.Split(strings.TrimRight(r.out, "\n"), "\n")
-	if len(lineas) != 10 {
-		t.Fatalf("%d líneas de resumen, no 10", len(lineas))
+	if len(lineas) != 14 {
+		t.Fatalf("%d líneas de resumen, no 14", len(lineas))
 	}
 	for _, l := range lineas {
 		var x struct {

@@ -15,7 +15,7 @@ func reemplazarEnHTML(fuente, q, nuevo string, mayus bool) (string, int) {
 	if q == "" {
 		return fuente, 0
 	}
-	d := Leer(fuente)
+	d := LeerNota(fuente)
 	hallados := coincidenciasDoc(d, q, mayus)
 	// Lo que esta vista no sabe reescribir entero no se reescribe.
 	if len(hallados) == 0 || !d.Fiel() {

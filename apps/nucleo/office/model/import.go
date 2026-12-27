@@ -14,7 +14,6 @@ import (
 	"io"
 	"net/url"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,6 +22,7 @@ import (
 
 	xhtml "golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
@@ -983,7 +983,7 @@ func readZip(data []byte) (map[string][]byte, error) {
 }
 
 // reCodificacionXML es la codificación de la declaración XML.
-var reCodificacionXML = regexp.MustCompile(`(?i)encoding\s*=\s*["']utf-16(?:le|be)?["']`)
+var reCodificacionXML = expresion.Perezosa(`(?i)encoding\s*=\s*["']utf-16(?:le|be)?["']`)
 
 // aUTF8 pasa a UTF-8 una parte XML escrita en UTF-16, con marca de orden de bytes o sin ella
 // (XML 1.0 §4.3.3 y apéndice F): el decodificador de XML de Go solo lee UTF-8 y la parte se
@@ -1019,9 +1019,9 @@ func aUTF8(b []byte) []byte {
 }
 
 var (
-	reRelacion     = regexp.MustCompile(`<(?:\w+:)?Relationship\b[^>]*>`)
-	reDestinoRaiz  = regexp.MustCompile(`(\bTarget\s*=\s*["'])/+`)
-	modoExternoRel = regexp.MustCompile(`\bTargetMode\s*=\s*["']External["']`)
+	reRelacion     = expresion.Perezosa(`<(?:\w+:)?Relationship\b[^>]*>`)
+	reDestinoRaiz  = expresion.Perezosa(`(\bTarget\s*=\s*["'])/+`)
+	modoExternoRel = expresion.Perezosa(`\bTargetMode\s*=\s*["']External["']`)
 )
 
 // relativizarDestinos reescribe los destinos de relación absolutos (`Target="/xl/worksheets/

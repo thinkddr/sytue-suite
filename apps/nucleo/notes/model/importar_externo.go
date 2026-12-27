@@ -10,11 +10,13 @@ import (
 	"html"
 	"io"
 	"path"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // IMPORTAR DESDE OTROS PROGRAMAS: Markdown suelto, un ZIP de Markdown (una bóveda
@@ -97,6 +99,55 @@ func cuadernoImportado(titulo string) Notebook {
 
 // --- ZIP de Markdown -------------------------------------------------------
 
+func esEntradaMarkdownVisible(f *zip.File) bool {
+	if f.FileInfo().IsDir() || !esMarkdown(strings.ToLower(path.Ext(f.Name))) {
+		return false
+	}
+	for parte := range strings.SplitSeq(f.Name, "/") {
+		if strings.HasPrefix(parte, ".") || parte == "__MACOSX" {
+			return false
+		}
+	}
+	return true
+}
+
+func leerEntradaZipMarkdown(f *zip.File, pos int, total *int64) (Note, error) {
+	rc, err := f.Open()
+	if err != nil {
+		return Note{}, ErrFormatoNoReconocido
+	}
+	// Se lee con tope aunque la cabecera diga el tamaño: la cabecera la
+	// escribe quien fabrica el ZIP, y puede mentir.
+	restante := maxDescomprimidoZip - *total
+	cuerpo, err := io.ReadAll(io.LimitReader(rc, restante+1))
+	rc.Close()
+	if err != nil {
+		return Note{}, ErrFormatoNoReconocido
+	}
+	*total += int64(len(cuerpo))
+	if *total > maxDescomprimidoZip {
+		return Note{}, ErrFormatoNoReconocido
+	}
+	if !utf8.Valid(cuerpo) {
+		// Un fichero en otra codificación entra igual, sin los bytes que no se
+		// pueden leer, mejor que perder la nota entera.
+		cuerpo = bytes.ToValidUTF8(cuerpo, []byte("\uFFFD"))
+	}
+	nota := notaDeMarkdown(string(cuerpo), tituloDeEntrada(f.Name), pos)
+	// Si el Markdown no traía fechas en su cabecera YAML, conservar la fecha de
+	// modificación de la entrada del ZIP (Obsidian, Bear, Apple Notas, Notion).
+	if !f.Modified.IsZero() && f.Modified.Year() >= 1980 {
+		mod := f.Modified.UTC()
+		if nota.UpdatedAt.IsZero() {
+			nota.UpdatedAt = mod
+		}
+		if nota.CreatedAt.IsZero() {
+			nota.CreatedAt = nota.UpdatedAt
+		}
+	}
+	return nota, nil
+}
+
 func leerZipMarkdown(datos []byte, titulo string) (Notebook, []Note, error) {
 	zr, err := zip.NewReader(bytes.NewReader(datos), int64(len(datos)))
 	if err != nil || len(zr.File) > maxEntradasZip {
@@ -104,21 +155,10 @@ func leerZipMarkdown(datos []byte, titulo string) (Notebook, []Note, error) {
 	}
 	ficheros := make([]*zip.File, 0, len(zr.File))
 	for _, f := range zr.File {
-		nombre := f.Name
 		// Lo que no es una nota se deja fuera: carpetas, adjuntos, la
 		// configuración de Obsidian (`.obsidian/`), la basura de macOS
 		// (`__MACOSX/`, `._x.md`) y cualquier fichero oculto.
-		if f.FileInfo().IsDir() || !esMarkdown(strings.ToLower(path.Ext(nombre))) {
-			continue
-		}
-		oculto := false
-		for parte := range strings.SplitSeq(nombre, "/") {
-			if strings.HasPrefix(parte, ".") || parte == "__MACOSX" {
-				oculto = true
-				break
-			}
-		}
-		if !oculto {
+		if esEntradaMarkdownVisible(f) {
 			ficheros = append(ficheros, f)
 		}
 	}
@@ -132,35 +172,18 @@ func leerZipMarkdown(datos []byte, titulo string) (Notebook, []Note, error) {
 	var total int64
 	notas := make([]Note, 0, len(ficheros))
 	for _, f := range ficheros {
-		rc, err := f.Open()
+		nota, err := leerEntradaZipMarkdown(f, len(notas), &total)
 		if err != nil {
-			return Notebook{}, nil, ErrFormatoNoReconocido
+			return Notebook{}, nil, err
 		}
-		// Se lee con tope aunque la cabecera diga el tamaño: la cabecera la
-		// escribe quien fabrica el ZIP, y puede mentir.
-		restante := maxDescomprimidoZip - total
-		cuerpo, err := io.ReadAll(io.LimitReader(rc, restante+1))
-		rc.Close()
-		if err != nil {
-			return Notebook{}, nil, ErrFormatoNoReconocido
-		}
-		total += int64(len(cuerpo))
-		if total > maxDescomprimidoZip {
-			return Notebook{}, nil, ErrFormatoNoReconocido
-		}
-		if !utf8.Valid(cuerpo) {
-			// Un fichero en otra codificación entra igual, sin los bytes que no se
-			// pueden leer, mejor que perder la nota entera.
-			cuerpo = bytes.ToValidUTF8(cuerpo, []byte("\uFFFD"))
-		}
-		notas = append(notas, notaDeMarkdown(string(cuerpo), tituloDeEntrada(f.Name), len(notas)))
+		notas = append(notas, nota)
 	}
 	return cuadernoImportado(titulo), notas, nil
 }
 
 // reHashNotion es el identificador que Notion pega al nombre de cada página
 // exportada («Ideas 0123…cdef.md»): no es parte del título.
-var reHashNotion = regexp.MustCompile(`\s+[0-9a-f]{32}$`)
+var reHashNotion = expresion.Perezosa(`\s+[0-9a-f]{32}$`)
 
 // tituloDeEntrada saca el título de una nota de la ruta de su fichero en el ZIP.
 // Un TextBundle (la exportación de Bear con adjuntos) guarda cada nota como
@@ -180,7 +203,7 @@ func tituloDeEntrada(nombre string) string {
 // Bear, Apple Notas y Notion repiten el título como `# Título` en la primera
 // línea, y el fichero ya se llama así: se quita para no tener el título dos veces.
 func notaDeMarkdown(md, titulo string, pos int) Note {
-	md = quitarFrontMatter(strings.ReplaceAll(strings.TrimPrefix(md, "\uFEFF"), "\r\n", "\n"))
+	md, creado, actualizado := extraerFrontMatter(strings.ReplaceAll(strings.TrimPrefix(md, "\uFEFF"), "\r\n", "\n"))
 	primera, resto, _ := strings.Cut(strings.TrimLeft(md, "\n"), "\n")
 	if h, ok := strings.CutPrefix(strings.TrimSpace(primera), "# "); ok {
 		if titulo == "" || strings.EqualFold(strings.TrimSpace(h), titulo) {
@@ -188,28 +211,88 @@ func notaDeMarkdown(md, titulo string, pos int) Note {
 			md = resto
 		}
 	}
+	creado, actualizado = completarFechas(creado, actualizado)
 	return Note{
-		Kind:     KindText,
-		Title:    recortar(titulo, maxNoteTitle),
-		Content:  MarkdownAHTML(md),
-		Position: pos,
+		Kind:      KindText,
+		Title:     recortar(titulo, maxNoteTitle),
+		Content:   MarkdownAHTML(md),
+		Position:  pos,
+		CreatedAt: creado,
+		UpdatedAt: actualizado,
 	}
 }
 
-// quitarFrontMatter quita la cabecera YAML (`---` … `---`) de Obsidian y Notion:
-// son metadatos para el programa, y pintados quedan como un bloque de ruido.
-func quitarFrontMatter(md string) string {
+// extraerFrontMatter quita la cabecera YAML (`---` … `---`) de Obsidian y Notion:
+// son metadatos para el programa, y pintados quedan como un bloque de ruido. Antes
+// de quitarla lee las fechas de creación y modificación si las trae.
+func extraerFrontMatter(md string) (resto string, creado, actualizado time.Time) {
 	if !strings.HasPrefix(md, "---\n") {
-		return md
+		return md, time.Time{}, time.Time{}
 	}
-	if i := strings.Index(md[4:], "\n---"); i >= 0 {
-		resto := md[4+i+4:]
-		if _, after, ok := strings.Cut(resto, "\n"); ok {
-			return after
+	i := strings.Index(md[4:], "\n---")
+	if i < 0 {
+		return md, time.Time{}, time.Time{}
+	}
+	cabecera := md[4 : 4+i]
+	for linea := range strings.SplitSeq(cabecera, "\n") {
+		clave, valor, ok := strings.Cut(linea, ":")
+		if !ok {
+			continue
 		}
-		return ""
+		v := strings.Trim(strings.TrimSpace(valor), `"'`)
+		switch strings.ToLower(strings.TrimSpace(clave)) {
+		case "created", "created_at", "date", "creation_date":
+			if creado.IsZero() {
+				creado = parseFechaImport(v)
+			}
+		case "updated", "updated_at", "modified", "modified_at", "lastmod":
+			if actualizado.IsZero() {
+				actualizado = parseFechaImport(v)
+			}
+		}
 	}
-	return md
+	despues := md[4+i+4:]
+	if _, after, ok := strings.Cut(despues, "\n"); ok {
+		return after, creado, actualizado
+	}
+	return "", creado, actualizado
+}
+
+// parseFechaImport interpreta los formatos de fecha habituales de Evernote (.enex),
+// Obsidian, Bear y Notion. Si no reconoce la fecha devuelve el valor cero.
+func parseFechaImport(raw string) time.Time {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return time.Time{}
+	}
+	for _, layout := range []string{
+		"20060102T150405Z",
+		"20060102T150405",
+		time.RFC3339Nano,
+		time.RFC3339,
+		"2006-01-02T15:04:05",
+		"2006-01-02 15:04:05",
+		"2006-01-02 15:04",
+		"2006-01-02",
+	} {
+		if t, err := time.Parse(layout, s); err == nil {
+			if t.Year() >= 1970 && t.Year() <= 9999 {
+				return t.UTC()
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// completarFechas iguala una fecha faltante con la otra cuando solo se conoce una.
+func completarFechas(creado, actualizado time.Time) (time.Time, time.Time) {
+	if actualizado.IsZero() && !creado.IsZero() {
+		actualizado = creado
+	}
+	if creado.IsZero() && !actualizado.IsZero() {
+		creado = actualizado
+	}
+	return creado, actualizado
 }
 
 // --- Evernote (.enex) ------------------------------------------------------
@@ -227,6 +310,8 @@ type enexExport struct {
 		Title   string   `xml:"title"`
 		Content string   `xml:"content"`
 		Tags    []string `xml:"tag"`
+		Created string   `xml:"created"`
+		Updated string   `xml:"updated"`
 	} `xml:"note"`
 }
 
@@ -235,17 +320,17 @@ var (
 	// propias; las versiones anteriores, como una `<en-todo/>` al principio de un
 	// `<div>`. Las dos pasan a ser la fila-casilla del editor (`div.task-row`): una
 	// casilla suelta no la modela Fyne y deja de ser una tarea.
-	reEnListaTareas = regexp.MustCompile(`(?is)<ul\b[^>]*--en-todo\s*:\s*true[^>]*>(.*?)</ul>`)
-	reEnLi          = regexp.MustCompile(`(?is)<li\b([^>]*)>(.*?)</li>`)
-	reEnLiMarcada   = regexp.MustCompile(`(?i)--en-checked\s*:\s*true`)
-	reEnDivTodo     = regexp.MustCompile(`(?is)<div\b[^>]*>\s*<en-todo\b([^>]*?)/?>(?:\s*</en-todo>)?(.*?)</div>`)
-	reEnDiv         = regexp.MustCompile(`(?i)</?div\b[^>]*>`)
-	reEnTodo        = regexp.MustCompile(`(?is)<en-todo\b([^>]*)/?>(\s*</en-todo>)?`)
-	reEnChecked     = regexp.MustCompile(`(?i)checked\s*=\s*["']true["']`)
-	reEnMedia       = regexp.MustCompile(`(?is)<en-media\b[^>]*/?>(\s*</en-media>)?`)
-	reEnCrypt       = regexp.MustCompile(`(?is)<en-crypt\b.*?</en-crypt>`)
-	reEnNote        = regexp.MustCompile(`(?is)</?en-note\b[^>]*>`)
-	reXMLDecl       = regexp.MustCompile(`(?is)<\?xml.*?\?>|<!DOCTYPE[^>]*>`)
+	reEnListaTareas = expresion.Perezosa(`(?is)<ul\b[^>]*--en-todo\s*:\s*true[^>]*>(.*?)</ul>`)
+	reEnLi          = expresion.Perezosa(`(?is)<li\b([^>]*)>(.*?)</li>`)
+	reEnLiMarcada   = expresion.Perezosa(`(?i)--en-checked\s*:\s*true`)
+	reEnDivTodo     = expresion.Perezosa(`(?is)<div\b[^>]*>\s*<en-todo\b([^>]*?)/?>(?:\s*</en-todo>)?(.*?)</div>`)
+	reEnDiv         = expresion.Perezosa(`(?i)</?div\b[^>]*>`)
+	reEnTodo        = expresion.Perezosa(`(?is)<en-todo\b([^>]*)/?>(\s*</en-todo>)?`)
+	reEnChecked     = expresion.Perezosa(`(?i)checked\s*=\s*["']true["']`)
+	reEnMedia       = expresion.Perezosa(`(?is)<en-media\b[^>]*/?>(\s*</en-media>)?`)
+	reEnCrypt       = expresion.Perezosa(`(?is)<en-crypt\b.*?</en-crypt>`)
+	reEnNote        = expresion.Perezosa(`(?is)</?en-note\b[^>]*>`)
+	reXMLDecl       = expresion.Perezosa(`(?is)<\?xml.*?\?>|<!DOCTYPE[^>]*>`)
 )
 
 func leerENEX(datos []byte, titulo string) (Notebook, []Note, error) {
@@ -260,11 +345,14 @@ func leerENEX(datos []byte, titulo string) (Notebook, []Note, error) {
 	}
 	notas := make([]Note, 0, len(doc.Notas))
 	for _, n := range doc.Notas {
+		creado, actualizado := completarFechas(parseFechaImport(n.Created), parseFechaImport(n.Updated))
 		notas = append(notas, Note{
-			Kind:     KindText,
-			Title:    recortar(strings.TrimSpace(n.Title), maxNoteTitle),
-			Content:  enmlAHTML(n.Content, n.Tags),
-			Position: len(notas),
+			Kind:      KindText,
+			Title:     recortar(strings.TrimSpace(n.Title), maxNoteTitle),
+			Content:   enmlAHTML(n.Content, n.Tags),
+			Position:  len(notas),
+			CreatedAt: creado,
+			UpdatedAt: actualizado,
 		})
 	}
 	return cuadernoImportado(titulo), notas, nil
@@ -328,21 +416,21 @@ func filaDeTarea(hecha bool, texto string) string {
 // --- Markdown → HTML -------------------------------------------------------
 
 var (
-	reTitulo   = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
-	reLista    = regexp.MustCompile(`^\s*([-*+]|\d+[.)])\s+(.*)$`)
-	reTarea    = regexp.MustCompile(`^\[([ xX])\]\s+(.*)$`)
-	reRaya     = regexp.MustCompile(`^\s*([-*_])(\s*[-*_]){2,}\s*$`)
-	reSepTabla = regexp.MustCompile(`^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$`)
+	reTitulo   = expresion.Perezosa(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+	reLista    = expresion.Perezosa(`^\s*([-*+]|\d+[.)])\s+(.*)$`)
+	reTarea    = expresion.Perezosa(`^\[([ xX])\]\s+(.*)$`)
+	reRaya     = expresion.Perezosa(`^\s*([-*_])(\s*[-*_]){2,}\s*$`)
+	reSepTabla = expresion.Perezosa(`^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$`)
 
-	reImagen   = regexp.MustCompile(`!\[([^\]]*)\]\([^)]*\)`)
-	reEmbebido = regexp.MustCompile(`!\[\[([^\]|]+)(\|[^\]]*)?\]\]`)
-	reWiki     = regexp.MustCompile(`\[\[([^\]|]+)(?:\|([^\]]+))?\]\]`)
-	reEnlace   = regexp.MustCompile(`\[([^\]]+)\]\(([^)\s]+)(?:\s+&#34;[^)]*&#34;)?\)`)
-	reAuto     = regexp.MustCompile(`&lt;((?:https?://|mailto:)[^\s&]+)&gt;`)
-	reNegrita  = regexp.MustCompile(`\*\*([^*]+)\*\*|__([^_]+)__`)
-	reCursiva  = regexp.MustCompile(`\*([^*\s][^*]*)\*|(^|\W)_([^_\s][^_]*)_(\W|$)`)
-	reTachado  = regexp.MustCompile(`~~([^~]+)~~`)
-	reResalta  = regexp.MustCompile(`==([^=]+)==`)
+	reImagen   = expresion.Perezosa(`!\[([^\]]*)\]\([^)]*\)`)
+	reEmbebido = expresion.Perezosa(`!\[\[([^\]|]+)(\|[^\]]*)?\]\]`)
+	reWiki     = expresion.Perezosa(`\[\[([^\]|]+)(?:\|([^\]]+))?\]\]`)
+	reEnlace   = expresion.Perezosa(`\[([^\]]+)\]\(([^)\s]+)(?:\s+&#34;[^)]*&#34;)?\)`)
+	reAuto     = expresion.Perezosa(`&lt;((?:https?://|mailto:)[^\s&]+)&gt;`)
+	reNegrita  = expresion.Perezosa(`\*\*([^*]+)\*\*|__([^_]+)__`)
+	reCursiva  = expresion.Perezosa(`\*([^*\s][^*]*)\*|(^|\W)_([^_\s][^_]*)_(\W|$)`)
+	reTachado  = expresion.Perezosa(`~~([^~]+)~~`)
+	reResalta  = expresion.Perezosa(`==([^=]+)==`)
 )
 
 // MarkdownAHTML convierte el Markdown común (títulos, párrafos, listas, tareas,
@@ -510,7 +598,7 @@ func enLinea(s string) string {
 }
 
 // reApartado marca un enlace ya hecho mientras se aplica el resto del formato.
-var reApartado = regexp.MustCompile("\x00(\\d+)\x00")
+var reApartado = expresion.Perezosa("\x00(\\d+)\x00")
 
 func formatoEnLinea(s string) string {
 	// Los enlaces ya hechos se apartan: si no, el `_x_` o el `**` de una URL

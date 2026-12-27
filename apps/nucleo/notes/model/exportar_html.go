@@ -7,9 +7,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
-	"regexp"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // UN SOLO FICHERO QUE SE LEE Y QUE SE PUEDE DEVOLVER.
@@ -110,8 +111,8 @@ func cuerpoHTMLDeNota(n Note) string {
 // se ve y el fichero se descarga con su nombre. Lo que no es un adjunto de la nota, o
 // no es una URL de datos de un tipo que valga, se queda como estaba.
 var (
-	reRefAdjunto = regexp.MustCompile(`(src|href)="adjunto:([A-Za-z0-9_-]{1,64})"`)
-	reDatosAdj   = regexp.MustCompile(`^data:[a-z]+/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$`)
+	reRefAdjunto = expresion.Perezosa(`(src|href)="adjunto:([A-Za-z0-9_-]{1,64})"`)
+	reDatosAdj   = expresion.Perezosa(`^data:[a-z]+/[a-z0-9.+-]+;base64,[A-Za-z0-9+/]+={0,2}$`)
 )
 
 // adjuntoExportado es lo que el volcado lee de un adjunto.
@@ -254,7 +255,7 @@ h1{font-size:1.75rem;margin:0 0 1.5rem}
 // herramienta de enlaces del editor: la URL pública de la app con `note=<uuid>`
 // en la query. En un atributo ya saneado el `&` va como `&amp;`, y se admiten
 // las dos formas. Se captura el uuid y, si viene, el título (`h=`).
-var enlaceANota = regexp.MustCompile(
+var enlaceANota = expresion.Perezosa(
 	`href="[^"]*[?&](?:amp;)?note=([0-9a-f-]{36})(?:(?:&|&amp;)h=([a-z0-9-]+))?[^"]*"`,
 )
 

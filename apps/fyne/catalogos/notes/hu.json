@@ -424,7 +424,7 @@
   "layout.list": "Lista",
   "layout.list.hint": "Egyik jegyzet a másik után",
   "layout.tree": "Fa",
-  "layout.tree.hint": "Jegyzetek fa nézetben balra, a jegyzet jobbra. Ez az alapértelmezett.",
+  "layout.tree.hint": "Jegyzetek fa nézetben balra, a jegyzet jobbra.",
   "link.calendar": "Kapcsolt esemény",
   "link.calendarAdd": "Naptáresemény kapcsolása",
   "link.roomsBoard": "Ennek a szobának a jegyzetfüzete",

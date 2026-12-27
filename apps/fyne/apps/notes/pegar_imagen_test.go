@@ -25,7 +25,8 @@ import (
 //
 // VISTO EN ROJO (2026-12-05) sin AlPegarImagen en el atajo de pegar: «no ha llegado a
 // tiempo» esperando el PUT con el adjunto; y con el tope al doble, lo mismo esperando el
-// aviso de que no cabe.
+// aviso de que no cabe. Y con una que solo no cabe en base64 (contando sus bytes a secas), lo
+// mismo: salía el PUT, el servicio lo rechazaba y se leía «no se ha podido guardar».
 func TestPegarUnaCapturaLaPoneEnElTexto(t *testing.T) {
 	test.NewTempApp(t)
 	captura := []byte("\x89PNG captura")
@@ -93,7 +94,7 @@ func TestPegarUnaCapturaLaPoneEnElTexto(t *testing.T) {
 	hay.Store([]byte(nil))
 	pegar("")
 	esperar(t, func() bool { return leida.Load() == antes+1 })
-	hay.Store(make([]byte, MaxDatosNota+1))
+	hay.Store(make([]byte, MaxDatosNota*4/5)) // cabría tal cual, pero no en base64
 	pegar("")
 	// Que no cabe se dice; con el aviso ya puesto, si fuera a guardarse ya habría salido.
 	esperar(t, func() bool {

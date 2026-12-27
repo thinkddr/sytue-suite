@@ -487,6 +487,7 @@
   "vault.accessDenied": "Níl rochtain ag do chuntas ar a chuid sonraí criptithe san eagraíocht seo faoi láthair. Má cheapann tú gur botún é seo, déan teagmháil leis na daoine a bhainistíonn d’eagraíocht.",
   "vault.addPasskey": "Cuir pas-eochair leis",
   "vault.addPasskeyBody": "Níl pasfhocal Sytue ag do chuntas: is pas-eochair a thacaíonn leis a osclaíonn do shonraí criptithe. Cuir leis í sa bhrabhsálaí; de ghnáth oibríonn an ceann ar an ngléas seo (méarlorg, aghaidh nó glas scáileáin). Nuair a bheidh tú réidh, fillfidh tú anseo agus osclófar do shonraí.",
+  "vault.aiNote": "Tá an t-ábhar seo criptithe ó cheann ceann. Má úsáideann tú Sytue AI, seolann an gléas seo chuige é ionas go bhféadfaidh sé é a léamh agus freagra a thabhairt. Ní tharlaíonn sé ach nuair a iarrann tú é, agus fanann a bhfuil stóráilte criptithe.",
   "vault.attention": "Tá aird ag teastáil ó do shonraí criptithe",
   "vault.copyCancel": "Cealaigh an chóipeáil",
   "vault.copyCancelHint": "Má tá an chóipeáil stoptha, is féidir leat í a chealú: ní scriostar aon rud.",

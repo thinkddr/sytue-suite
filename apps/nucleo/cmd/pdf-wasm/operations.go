@@ -251,11 +251,22 @@ func olvidar(ficheros []pdf.FicheroSuelto) {
 	}
 }
 
-// crearJS hace un PDF de lo copiado: unas imágenes o un texto (`ficheros`).
+// crearJS hace un PDF de lo copiado (imágenes o texto en `ficheros`) o desde una plantilla (`op="plantilla"` con `campos`).
 func (d *documentos) crearJS(_ context.Context, req js.Value) (any, error) {
 	op, err := texto(req.Get("op"))
 	if err != nil {
 		return nil, err
+	}
+	if op == "plantilla" {
+		fields, err := campos(req)
+		if err != nil {
+			return nil, err
+		}
+		edit, err := d.session.CreateTemplate(fields)
+		if err != nil {
+			return fallo(err), nil
+		}
+		return edicion(edit), nil
 	}
 	ficheros, err := sueltos(req)
 	defer olvidar(ficheros)
@@ -363,6 +374,19 @@ func (d *documentos) protegerJS(_ context.Context, req js.Value) (any, error) {
 	fields, err := campos(req)
 	if err != nil {
 		return nil, err
+	}
+	for _, campo := range []string{"certificados", "certificado"} {
+		if fields["certificados"] != "" {
+			break
+		}
+		if value := req.Get(campo); value.Type() != js.TypeUndefined {
+			raw, err := rpc.BytesArg(value, pdf.MaxOperationFileBytes)
+			if err != nil {
+				return nil, err
+			}
+			fields["certificados"] = string(raw)
+			clear(raw)
+		}
 	}
 	edit, err := d.session.Protect(id, fields)
 	if err != nil {

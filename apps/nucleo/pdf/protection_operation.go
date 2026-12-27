@@ -30,7 +30,7 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 		return result, &OperationFailure{Status: 422, Code: "pdf_not_protected", Message: "The document has no password and is not encrypted."}
 	}
 	// Las propiedades se anexan; lo demás escribe el documento entero.
-	if slices.Contains([]string{"proteger", "desproteger", "sanear", "redactar"}, op) {
+	if slices.Contains([]string{"proteger", "proteger-certificado", "desproteger", "sanear", "redactar"}, op) {
 		if err := MayBeRewritten(doc); err != nil {
 			return result, err
 		}
@@ -39,19 +39,7 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 	switch op {
 	case "proteger":
 		if pem := strings.TrimSpace(fields["certificados"]); pem != "" {
-			// Con certificado: los destinatarios en PEM, uno o varios bloques.
-			if fields["usuario"] != "" || fields["dueno"] != "" {
-				return result, inputError("Protect with passwords or with certificates, not both.")
-			}
-			destinatarios, err := certificadosPEM([]byte(pem))
-			if err != nil {
-				return result, fmt.Errorf("%w: %w", ErrDestinatarioNoUsable, err)
-			}
-			result.Data, err = ProtegerConCertificadoPDF(doc, OpcionesCertificado{
-				Destinatarios: destinatarios,
-				Permitir:      ParseProtectionPermissions(fields["permisos"]),
-			})
-			return result, err
+			return protectWithCertificates(doc, pem, fields)
 		}
 		if fields["usuario"] == "" && fields["dueno"] == "" {
 			return result, inputError("Protecting needs at least one password or certificate.")
@@ -61,6 +49,12 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 			ContrasenaDueno:   fields["dueno"],
 			Permitir:          ParseProtectionPermissions(fields["permisos"]),
 		})
+	case "proteger-certificado":
+		pem := strings.TrimSpace(fields["certificados"])
+		if pem == "" {
+			return result, inputError("Protecting with a certificate needs at least one recipient certificate.")
+		}
+		return protectWithCertificates(doc, pem, fields)
 	case "desproteger":
 		result.Data, err = DesprotegerPDF(doc)
 	case "metadatos":
@@ -82,8 +76,24 @@ func ApplyProtectionOperation(doc *PDFDoc, fields map[string]string) (Protection
 		opts := OpcionesRedaccion{QuitarImagenesIlegibles: strings.TrimSpace(fields["imagenes_ilegibles"]) == "quitar"}
 		result.Data, result.Redaction, err = RedactarPDFConOpciones(doc, areas, opts)
 	default:
-		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use proteger, desproteger, metadatos, sanear or redactar.", op))
+		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use proteger, proteger-certificado, desproteger, metadatos, sanear or redactar.", op))
 	}
+	return result, err
+}
+
+func protectWithCertificates(doc *PDFDoc, pem string, fields map[string]string) (ProtectionOperationResult, error) {
+	var result ProtectionOperationResult
+	if fields["usuario"] != "" || fields["dueno"] != "" {
+		return result, inputError("Protect with passwords or with certificates, not both.")
+	}
+	destinatarios, err := certificadosPEM([]byte(pem))
+	if err != nil {
+		return result, fmt.Errorf("%w: %w", ErrDestinatarioNoUsable, err)
+	}
+	result.Data, err = ProtegerConCertificadoPDF(doc, OpcionesCertificado{
+		Destinatarios: destinatarios,
+		Permitir:      ParseProtectionPermissions(fields["permisos"]),
+	})
 	return result, err
 }
 

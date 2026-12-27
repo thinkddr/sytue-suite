@@ -5,11 +5,12 @@ package editor
 
 import (
 	"math"
-	"regexp"
 	"strings"
 
 	"golang.org/x/text/language"
 	"golang.org/x/text/unicode/norm"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El índice de legibilidad del recuento: la facilidad de lectura de Flesch con los pesos de
@@ -40,10 +41,10 @@ const (
 )
 
 var (
-	rePalabra   = regexp.MustCompile(`[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*`)
-	reMudaIngl  = regexp.MustCompile(`[^aeiouy]e$`)
-	reTrasL     = regexp.MustCompile(`[^aeiouy]le$`)
-	reMudaFranc = regexp.MustCompile(`[^aeiouyàâéèêëîïôùûü](?:e|es|ent)$`)
+	rePalabra   = expresion.Perezosa(`[\p{L}\p{M}]+(?:['’][\p{L}\p{M}]+)*`)
+	reMudaIngl  = expresion.Perezosa(`[^aeiouy]e$`)
+	reTrasL     = expresion.Perezosa(`[^aeiouy]le$`)
+	reMudaFranc = expresion.Perezosa(`[^aeiouyàâéèêëîïôùûü](?:e|es|ent)$`)
 )
 
 // silabas son las de una palabra por núcleos vocálicos, al menos una.

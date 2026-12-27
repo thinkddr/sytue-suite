@@ -398,7 +398,7 @@ func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, er
 	e := &v.espejo
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if cursor == "" {
+	if cursor == "" || !e.fresco {
 		if err := v.refrescarCabeza(ctx); err != nil {
 			return Page{}, err
 		}
@@ -411,6 +411,7 @@ func (v *Vault) indices(ctx context.Context, cursor string, limit int) (Page, er
 		}
 		inicio = e.indiceBajo(antes)
 	}
+	v.apuntarGuardado()
 	fin := min(inicio+limit, len(e.tramo))
 	out := Page{Scanned: fin - inicio}
 	for _, entrada := range e.tramo[inicio:fin] {

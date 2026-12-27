@@ -14,9 +14,10 @@ package pdf
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Metadatos son las propiedades editables del documento.
@@ -186,4 +187,4 @@ func limpiarMetadato(s string) string {
 	}, reSaltos.ReplaceAllString(s, " ")))
 }
 
-var reSaltos = regexp.MustCompile(`\s*[\t\r\n]\s*`)
+var reSaltos = expresion.Perezosa(`\s*[\t\r\n]\s*`)

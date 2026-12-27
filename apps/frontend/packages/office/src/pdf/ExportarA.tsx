@@ -212,6 +212,7 @@ function useOpciones(
   const [color, setColor] = useState<EnColor>(de.color ?? '');
   const [calidad, setCalidad] = useState(de.calidad ?? CALIDAD_DE_SIEMPRE);
   const [una, setUna] = useState(de.una ?? false);
+  const [entrelazado, setEntrelazado] = useState(de.entrelazado ?? false);
   const nota = useId();
   const enImagen = esImagen(formato);
   const enUna = enImagen && formato !== 'tiff' && una;
@@ -236,6 +237,7 @@ function useOpciones(
     ...(enImagen ? { ppp, color } : {}),
     ...(formato === 'jpg' ? { calidad } : {}),
     ...(enUna ? { una } : {}),
+    ...(formato === 'png' && entrelazado ? { entrelazado } : {}),
   };
   return [
     opciones,
@@ -337,6 +339,13 @@ function useOpciones(
                 ))}
               </select>
             </Etiquetado>
+          )}
+          {formato === 'png' && (
+            <Casilla
+              valor={entrelazado}
+              onValor={setEntrelazado}
+              rotulo={t('pdf.export.interlaced')}
+            />
           )}
           {formato !== 'tiff' && (
             <Casilla valor={una} onValor={setUna} rotulo={t('pdf.export.oneImage')} />

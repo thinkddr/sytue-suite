@@ -598,6 +598,8 @@ export const hr: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'U njezinoj mapi već postoji stavka naziva „{name}”.',
   'trash.restoreFailed': 'Vraćanje nije uspjelo.',
   'trash.purged': '„{name}” je trajno izbrisano.',
+  'trash.purgeSourceRetained':
+    'Poslužitelj još čuva dio stare kopije (na primjer, ako je podijeljena ili se promijenila nakon šifriranja).',
   'trash.purgeDenied': '„{name}” nije moguće izbrisati',
   'trash.purgeFailed': 'Brisanje nije uspjelo.',
   'trash.emptyAll': 'Isprazni otpad',

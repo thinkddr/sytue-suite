@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "„{name}” és a benne lévő összes elem tartalma a verzióelőzményekkel együtt törlődik a Sytue szervereiről. Utána nincs mód a visszaszerzésére, sem innen, sem az ügyfélszolgálaton keresztül. Cserébe felszabadul az általa foglalt hely.",
   "trash.purgeDenied": "„{name}” nem törölhető",
   "trash.purgeFailed": "A törlés nem sikerült.",
+  "trash.purgeSourceRetained": "A kiszolgáló továbbra is megőrzi a régi másolat egy részét (például ha meg van osztva, vagy a titkosítás után megváltozott).",
   "trash.purgeTitle": "Véglegesen törli?",
   "trash.purged": "„{name}” véglegesen törölve.",
   "trash.restore": "Visszaállítás",

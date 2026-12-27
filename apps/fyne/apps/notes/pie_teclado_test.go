@@ -5,7 +5,9 @@ package notes
 
 import (
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -98,4 +100,39 @@ func TestLoUltimoDeUnaNotaLargaSubeEncimaDeLaBarra(t *testing.T) {
 	if alto, sinHueco := ed.MinSize().Height, ed.zona.altoPara(ed.Size().Width)+altoPie+altoDe(ed.barra, ed.Size().Width); alto > sinHueco+0.5 {
 		t.Fatalf("sin teclado el editor mide %v y su contenido %v", alto, sinHueco)
 	}
+}
+
+// TestElTecladoRecogidoNoVuelve: el alto del teclado se mira aparte, y la medida que venía de
+// camino al dejar de escribir ya no vale.
+//
+// VISTO EN ROJO: llegaba después de dejarlo y el editor se quedaba con el alto de un teclado que
+// ya no estaba.
+func TestElTecladoRecogidoNoVuelve(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.MovilDePrueba(true)()
+	defer ui.TactilDePrueba(true)()
+	midiendo, seguir := make(chan struct{}), make(chan struct{})
+	var una sync.Once
+	alto := ui.AltoTeclado
+	ui.AltoTeclado = func(fyne.Canvas) float32 {
+		una.Do(func() { close(midiendo) })
+		<-seguir
+		return 300
+	}
+	t.Cleanup(func() { ui.AltoTeclado = alto })
+	ed := editorNotas(t, "<p>Leche</p>")
+	ed.portal = nuevoPortal()
+	w := test.NewWindow(container.NewStack(ed, ed.portal.c))
+	t.Cleanup(w.Close)
+	w.Resize(fyne.NewSize(390, 800))
+	fyne.DoAndWait(func() { ed.zona.vigilarTeclado() })
+	<-midiendo
+	fyne.DoAndWait(func() { ed.zona.dejarTeclado() })
+	close(seguir)
+	time.Sleep(3 * intervaloTeclado)
+	fyne.DoAndWait(func() {
+		if ed.tecladoAlto != 0 {
+			t.Errorf("sin teclado, el editor cree que tapa %v", ed.tecladoAlto)
+		}
+	})
 }

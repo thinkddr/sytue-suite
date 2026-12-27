@@ -13,7 +13,7 @@ import "encoding/json"
 // otra mano: un fichero importado, y los parches de varias personas, donde una quita el
 // último campo (y con él la marca) mientras otra añade uno sin mandarla, porque su libro ya
 // la tenía.
-const FormaHoja = 2
+const FormaHoja = 3
 
 // formaNecesaria es la forma que piden los estilos, las reglas, las validaciones y los
 // gráficos de una hoja, tal como los da encoding/json; 0 si no piden ninguna.
@@ -37,28 +37,38 @@ func formaNecesaria(estilos, reglas, validaciones, graficos any) int {
 		}
 		return false
 	}
+	nivel := 0
 	porCelda, _ := estilos.(map[string]any)
 	for _, e := range porCelda {
-		if lleva(e, "rot", "indent", "shrink") {
+		if lleva(e, "sup") {
 			return FormaHoja
+		}
+		if lleva(e, "rot", "indent", "shrink") {
+			nivel = 2
 		}
 	}
 	lista, _ := validaciones.([]any)
 	for _, v := range lista {
-		if es(v, "type", "checkbox") || lleva(v, "promptTitle", "prompt") || es(v, "type", "", "list") && lleva(v, "formula") {
+		if lleva(v, "errorTitle") {
 			return FormaHoja
 		}
+		if es(v, "type", "checkbox") || lleva(v, "promptTitle", "prompt") || es(v, "type", "", "list") && lleva(v, "formula") {
+			nivel = 2
+		}
+	}
+	if nivel > 0 {
+		return nivel
 	}
 	lista, _ = reglas.([]any)
 	for _, r := range lista {
 		if es(r, "kind", "above", "below", "date") {
-			return FormaHoja
+			return 2
 		}
 	}
 	lista, _ = graficos.([]any)
 	for _, g := range lista {
 		if lleva(g, "trend") {
-			return FormaHoja
+			return 2
 		}
 	}
 	return 0

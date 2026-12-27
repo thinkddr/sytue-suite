@@ -84,11 +84,13 @@ func (p *Pantalla) AbrirCompartido(id string) {
 
 // AtenderPeticion enseña, a quien compartió `id`, quién le pide editarlo, con «Dar
 // acceso» y «Rechazar»: es a lo que lleva el aviso de una petición de edición.
+// Usa siempre el cliente original de la cuenta, nunca el de datos privados.
 func (p *Pantalla) AtenderPeticion(id string) {
-	if p.svc == nil {
+	cli := p.clienteServidor()
+	if cli == nil {
 		return
 	}
-	peticion.Enganchar(&p.peticionDueno, p.svc.Peticiones(id), peticion.Opciones{
+	peticion.Enganchar(&p.peticionDueno, cli.Peticiones(id), peticion.Opciones{
 		PuedeConceder: true, Recomponer: p.Repintar, T: p.tr.T,
 	})
 }

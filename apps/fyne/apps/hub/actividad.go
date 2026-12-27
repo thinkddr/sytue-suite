@@ -108,6 +108,9 @@ type Actividad struct {
 
 	Estado Estado
 	Items  []api.HubHit
+	// SinLeer son los productos cuya actividad vive en su repositorio privado y no se ha
+	// leído en este dispositivo (api.HubBusqueda.SinLeer), como en la portada y en la web.
+	SinLeer []string
 	// Origen es el filtro por producto; vacío es «Todo».
 	Origen string
 
@@ -185,6 +188,7 @@ type actividadRenderer struct {
 	campo     *ui.Entrada
 	periodo   *ui.Selector
 	acotar    bloque // el campo, el periodo y su nota; nil sin nada cargado
+	avisoPriv bloque // productos cuya actividad vive en el dispositivo; nil si no falta ninguno
 	cuantos   bloque // «Se muestran 3 de 20»; nil sin acotar
 	grupos    []grupoPintado
 	aviso     *ui.Vacio
@@ -215,7 +219,7 @@ func (r *actividadRenderer) ponerFiltros() {
 		r.campo.PonerTexto(a.Texto)
 	}
 	ponerPeriodo(r.periodo, a.Periodo)
-	r.acotar, r.cuantos = nil, nil
+	r.acotar, r.avisoPriv, r.cuantos = nil, nil, nil
 	if len(a.Items) > 0 && (a.Estado == Listo || a.Estado == Cargando) {
 		r.acotar = tope{AnchoIntro, col(huecoFiltros,
 			barraDeFiltros{controles: []fyne.CanvasObject{r.campo, r.periodo}, crece: r.campo, base: anchoMinimoCampo},
@@ -235,6 +239,9 @@ func (r *actividadRenderer) rehacer() {
 	r.cabecera.preparar(v, ancho)
 	r.filtros, r.grupos, r.aviso, r.esqueleto, r.carga = nil, nil, nil, nil, nil
 	r.ponerFiltros()
+	if len(a.SinLeer) > 0 && (a.Estado == Listo || a.Estado == SinNada) {
+		r.avisoPriv = tope{AnchoIntro, parrafo{ui.NuevoParrafo(TextoSinLeer(t, a.SinLeer), tema.TextoSM, ui.Normal, "warning-text", v)}}
+	}
 
 	// Los filtros solo salen si hay más de un producto en la tanda o ya hay uno
 	// puesto: ofrecer un filtro que no filtra es ruido.
@@ -349,7 +356,7 @@ func (r *actividadRenderer) recomponer() {
 	for _, p := range r.filtros {
 		r.objetos = append(r.objetos, p)
 	}
-	for _, b := range []bloque{r.acotar, r.cuantos} {
+	for _, b := range []bloque{r.acotar, r.avisoPriv, r.cuantos} {
 		if b != nil {
 			r.objetos = append(r.objetos, b.objetos()...)
 		}
@@ -440,12 +447,13 @@ func (r *actividadRenderer) alto(ventana float32) float32 {
 	return y + MargenY
 }
 
-// colocarAcotar mide o coloca el campo con su nota y «Se muestran 3 de 20».
+// colocarAcotar mide o coloca el campo con su nota, el aviso de lo que falta en el
+// dispositivo y «Se muestran 3 de 20».
 func (r *actividadRenderer) colocarAcotar(x, y, ancho float32, mover bool) float32 {
 	for _, c := range []struct {
 		b     bloque
 		hueco float32
-	}{{r.acotar, MargenCabeceraActividad}, {r.cuantos, HuecoGrupos}} {
+	}{{r.acotar, MargenCabeceraActividad}, {r.avisoPriv, tema.Rem}, {r.cuantos, HuecoGrupos}} {
 		if c.b == nil {
 			continue
 		}

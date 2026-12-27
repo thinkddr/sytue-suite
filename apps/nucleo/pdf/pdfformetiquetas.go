@@ -14,57 +14,168 @@ type widgetSinEtiqueta struct {
 	dict   pdfDict
 }
 
-// etiquetarWidgets mete en el árbol de un PDF etiquetado esos widgets, por su número: cada uno
-// en su /Form, detrás de lo que se lee antes que él (ISO 14289-1, 7.18.4). Sus páginas ya están
-// en cambiados.
-func (d *PDFDoc) etiquetarWidgets(e *PDFEnsamblador, cambiados map[int]objetoSalida, widgets map[int]widgetSinEtiqueta) error {
+// etiquetarWidgets mete los widgets recién creados en el árbol de etiquetas del documento.
+func (d *PDFDoc) etiquetarWidgets(e *PDFEnsamblador, cambiados map[int]objetoSalida, puestos map[int]widgetSinEtiqueta) error {
+	return d.actualizarEtiquetasWidgets(e, cambiados, puestos, nil)
+}
+
+// actualizarEtiquetasWidgets pone al día el árbol de etiquetas de un PDF etiquetado al borrar
+// widgets (quita su OBJR, poda el /Form vacío y limpia /ParentTree) y al añadir widgets nuevos
+// (cada uno en su /Form, ISO 14289-1, 7.18.4). Sus páginas ya están en cambiados.
+func (d *PDFDoc) actualizarEtiquetasWidgets(e *PDFEnsamblador, cambiados map[int]objetoSalida, puestos map[int]widgetSinEtiqueta, fuera map[int]bool) error {
 	raiz := d.estructura()
-	if raiz == nil || len(widgets) == 0 {
+	if raiz == nil || (len(puestos) == 0 && len(fuera) == 0) {
 		return nil
 	}
 	t := &correctorDeEtiquetas{doc: d, e: e, cambiados: cambiados, raiz: raiz, dicts: map[*elementoLeido]pdfDict{}, hijos: map[*elementoLeido]bool{}}
-	h := &hojaDelArbol{t: t, indices: d.paginaPorObjeto()}
-	porPagina := map[int][]widgetEnPagina{}
-	for _, num := range slices.Sorted(maps.Keys(widgets)) {
-		w := widgets[num]
-		rect, _ := d.rectDeAnotacion(w.dict)
-		porPagina[w.pagina] = append(porPagina[w.pagina], widgetEnPagina{num: num, rect: rect})
+	var clavesQuitadas map[int64]bool
+	if len(fuera) > 0 {
+		clavesQuitadas = t.quitarWidgets(fuera)
 	}
-	clave := d.siguienteClaveDeEtiquetas(raiz.dict)
 	var nums pdfArray
-	for _, i := range slices.Sorted(maps.Keys(porPagina)) {
-		if err := h.abrir(i); err != nil {
-			return err
+	clave := d.siguienteClaveDeEtiquetas(raiz.dict)
+	if len(puestos) > 0 {
+		h := &hojaDelArbol{t: t, indices: d.paginaPorObjeto()}
+		porPagina := map[int][]widgetEnPagina{}
+		for _, num := range slices.Sorted(maps.Keys(puestos)) {
+			w := puestos[num]
+			rect, _ := d.rectDeAnotacion(w.dict)
+			porPagina[w.pagina] = append(porPagina[w.pagina], widgetEnPagina{num: num, rect: rect})
 		}
-		for _, yo := range h.colgar(porPagina[i]) {
-			widgets[yo.hijos[0].objeto].dict["StructParent"] = clave
-			nums = append(nums, clave, pdfRef{Num: yo.num})
-			clave++
-		}
-		// Si es lo primero que se pulsa en la hoja, el tabulador va por el árbol.
-		hoja, _ := cambiados[d.paginas[i].num].valor.(pdfDict)
-		if hoja["Tabs"] == nil && len(d.anotacionesQueSeLeen(d.paginas[i])) == 0 {
-			hoja["Tabs"] = pdfName("S")
+		for _, i := range slices.Sorted(maps.Keys(porPagina)) {
+			if err := h.abrir(i); err != nil {
+				return err
+			}
+			for _, yo := range h.colgar(porPagina[i]) {
+				puestos[yo.hijos[0].objeto].dict["StructParent"] = clave
+				nums = append(nums, clave, pdfRef{Num: yo.num})
+				clave++
+			}
+			// Si es lo primero que se pulsa en la hoja, el tabulador va por el árbol.
+			hoja, _ := cambiados[d.paginas[i].num].valor.(pdfDict)
+			if hoja["Tabs"] == nil && len(d.anotacionesQueSeLeen(d.paginas[i])) == 0 {
+				hoja["Tabs"] = pdfName("S")
+			}
 		}
 	}
-	t.conDuenos(nums, clave)
+	if len(clavesQuitadas) > 0 || len(nums) > 0 {
+		t.actualizarDuenos(clavesQuitadas, nums, clave)
+	}
 	return t.escribir()
 }
 
-// conDuenos añade al /ParentTree esas claves, que van detrás de las que tiene.
-func (t *correctorDeEtiquetas) conDuenos(nums pdfArray, siguiente int64) {
+// quitarWidgets retira del árbol los OBJR de los widgets borrados, poda los /Form y contenedores
+// que se queden vacíos y devuelve sus claves de /StructParent para limpiar /ParentTree.
+func (t *correctorDeEtiquetas) quitarWidgets(fuera map[int]bool) map[int64]bool {
+	claves := map[int64]bool{}
+	for num := range fuera {
+		wd, _ := t.doc.resolver(pdfRef{Num: num}).(pdfDict)
+		if sp, ok := comoEntero(t.doc.resolver(wd["StructParent"])); ok && sp >= 0 {
+			claves[sp] = true
+		}
+	}
+	t.raiz.recorrer(func(e *elementoLeido) {
+		antes := len(e.hijos)
+		e.hijos = slices.DeleteFunc(e.hijos, func(h hijoLeido) bool {
+			return h.objeto != 0 && fuera[h.objeto]
+		})
+		if len(e.hijos) == antes {
+			return
+		}
+		t.hijos[e] = true
+		if len(e.hijos) == 0 {
+			t.vaciados = append(t.vaciados, e)
+		}
+	})
+	t.podarVacios()
+	return claves
+}
+
+// actualizarDuenos quita del /ParentTree las claves de widgets borrados y añade al final las de
+// los widgets nuevos.
+func (t *correctorDeEtiquetas) actualizarDuenos(quitar map[int64]bool, nums pdfArray, siguiente int64) {
 	raiz := copiaLlana(t.raiz.dict)
 	arbol, _ := t.doc.resolver(raiz["ParentTree"]).(pdfDict)
-	arbol = copiaLlana(arbol)
-	if hojas := arrayResuelto(t.doc, arbol["Kids"]); len(hojas) > 0 {
-		num := t.e.reservar()
-		t.e.cuerpos[num-1] = objetoSalida{valor: pdfDict{"Nums": nums, "Limits": pdfArray{nums[0], nums[len(nums)-2]}}}
-		arbol["Kids"] = append(hojas, pdfRef{Num: num})
+	if len(quitar) > 0 && arbol != nil {
+		if limpio, ok := t.limpiarParentTree(arbol, quitar); ok {
+			arbol = limpio
+		} else {
+			arbol = pdfDict{"Nums": pdfArray{}}
+		}
 	} else {
-		arbol["Nums"] = append(arrayResuelto(t.doc, arbol["Nums"]), nums...)
+		arbol = copiaLlana(arbol)
 	}
-	raiz["ParentTree"], raiz["ParentTreeNextKey"] = arbol, siguiente
+	if len(nums) > 0 {
+		if hojas := arrayResuelto(t.doc, arbol["Kids"]); len(hojas) > 0 {
+			num := t.e.reservar()
+			t.e.cuerpos[num-1] = objetoSalida{valor: pdfDict{"Nums": nums, "Limits": pdfArray{nums[0], nums[len(nums)-2]}}}
+			arbol["Kids"] = append(hojas, pdfRef{Num: num})
+		} else {
+			arbol["Nums"] = append(arrayResuelto(t.doc, arbol["Nums"]), nums...)
+		}
+		raiz["ParentTreeNextKey"] = siguiente
+	}
+	raiz["ParentTree"] = arbol
 	t.raiz.dict, t.hijos[t.raiz] = raiz, true
+}
+
+// limpiarParentTree devuelve una copia de ese nodo del árbol numérico sin las claves en `quitar`.
+// Devuelve false si el subárbol queda vacío.
+func (t *correctorDeEtiquetas) limpiarParentTree(nodo pdfDict, quitar map[int64]bool) (pdfDict, bool) {
+	if kids := arrayResuelto(t.doc, nodo["Kids"]); len(kids) > 0 {
+		var nuevos pdfArray
+		var primero, ultimo int64
+		tieneLim := false
+		for _, k := range kids {
+			hd, _ := t.doc.resolver(k).(pdfDict)
+			if hd == nil {
+				continue
+			}
+			limpio, ok := t.limpiarParentTree(hd, quitar)
+			if !ok {
+				continue
+			}
+			num := t.e.reservar()
+			t.e.cuerpos[num-1] = objetoSalida{valor: limpio}
+			nuevos = append(nuevos, pdfRef{Num: num})
+			if lims := arrayResuelto(t.doc, limpio["Limits"]); len(lims) == 2 {
+				a, _ := comoEntero(lims[0])
+				b, _ := comoEntero(lims[1])
+				if !tieneLim {
+					primero, ultimo, tieneLim = a, b, true
+				} else {
+					primero, ultimo = min(primero, a), max(ultimo, b)
+				}
+			}
+		}
+		if len(nuevos) == 0 {
+			return nil, false
+		}
+		out := copiaLlana(nodo)
+		out["Kids"] = nuevos
+		if tieneLim && out["Limits"] != nil {
+			out["Limits"] = pdfArray{primero, ultimo}
+		}
+		return out, true
+	}
+	pares := arrayResuelto(t.doc, nodo["Nums"])
+	var nuevos pdfArray
+	for i := 0; i+1 < len(pares); i += 2 {
+		k, ok := comoEntero(pares[i])
+		if ok && quitar[k] {
+			continue
+		}
+		nuevos = append(nuevos, pares[i], pares[i+1])
+	}
+	if len(nuevos) == 0 {
+		return nil, false
+	}
+	out := copiaLlana(nodo)
+	out["Nums"] = nuevos
+	if out["Limits"] != nil {
+		out["Limits"] = pdfArray{nuevos[0], nuevos[len(nuevos)-2]}
+	}
+	return out, true
 }
 
 // hojaDelArbol es dónde está en una página lo que lleva el árbol.

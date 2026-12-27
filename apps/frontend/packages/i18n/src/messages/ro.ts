@@ -112,6 +112,8 @@ export const ro: Catalog = {
   'vault.gateNote':
     'Datele dumneavoastră se criptează și se deschid pe dispozitivele dumneavoastră.',
   'vault.gateShow': 'Afișați parola',
+  'vault.aiNote':
+    'Acest conținut este criptat integral. Dacă folosiți Sytue AI, acest dispozitiv i-l trimite ca să îl poată citi și să răspundă. Se întâmplă doar când cereți, iar ce este salvat rămâne criptat.',
   'matrix.incoming': 'Verifică acest dispozitiv',
   'matrix.match': 'Se potrivesc',
   'matrix.mismatch': 'Nu se potrivesc',

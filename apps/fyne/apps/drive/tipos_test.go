@@ -229,3 +229,13 @@ func TestElFiltroElegidoSeVeEnElTelefono(t *testing.T) {
 			x, ultimo.Size().Width, tira.Size().Width, tira.Desplazamiento())
 	}
 }
+
+func TestXLSMClasificaComoDocumento(t *testing.T) {
+	el := Elemento{ID: "f1", Nombre: "presupuesto.xlsm"}
+	if got := Extension(el.Nombre); got != "xlsm" {
+		t.Errorf("Extension(%q) = %q; quiero xlsm", el.Nombre, got)
+	}
+	if got := FiltroDe(el); got != FiltroDocumentos {
+		t.Errorf("FiltroDe(%q) = %q; quiero %q", el.Nombre, got, FiltroDocumentos)
+	}
+}

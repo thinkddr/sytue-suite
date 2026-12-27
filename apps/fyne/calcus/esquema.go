@@ -306,7 +306,7 @@ func (c *Lienzo) mandarEsquema(cmd editor.Comando, valor string, c1, f1, c2, f2 
 		default:
 			return false
 		}
-		r.sel, r.ext = Celda{C: p.C1, F: p.F1}, &Celda{C: p.C2, F: res.UltimaFila}
+		r.sel, r.ext, r.rangoSel = Celda{C: p.C1, F: p.F1}, &Celda{C: p.C2, F: res.UltimaFila}, nil
 		if !p.Quitar && c.AlAviso != nil {
 			c.AlAviso(ui.AvisoInfo, c.t("sheet.msg.subtotalsCreated", nil),
 				c.t("sheet.msg.subtotalsCreated.detail", i18n.Vars{"count": res.Bloques, "col": formula.NumToCol(p.ColGrupo)}))

@@ -593,6 +593,8 @@ export const lv: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Tā mapē jau ir vienums ar nosaukumu “{name}”.',
   'trash.restoreFailed': 'Atjaunošana neizdevās.',
   'trash.purged': '“{name}” ir neatgriezeniski izdzēsts.',
+  'trash.purgeSourceRetained':
+    'Serveris joprojām glabā daļu vecās kopijas (piemēram, ja tā ir kopīgota vai mainījusies pēc šifrēšanas).',
   'trash.purgeDenied': '“{name}” nevar izdzēst',
   'trash.purgeFailed': 'Dzēšana neizdevās.',
   'trash.emptyAll': 'Iztukšot atkritni',

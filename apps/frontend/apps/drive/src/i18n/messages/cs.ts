@@ -607,6 +607,8 @@ export const cs: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'V její složce už existuje položka s názvem „{name}“.',
   'trash.restoreFailed': 'Obnovení se nezdařilo.',
   'trash.purged': '„{name}“ bylo trvale smazáno.',
+  'trash.purgeSourceRetained':
+    'Server stále uchovává část starší kopie (například pokud je sdílena nebo byla po zašifrování změněna).',
   'trash.purgeDenied': '„{name}“ nelze smazat',
   'trash.purgeFailed': 'Smazání se nezdařilo.',
   'trash.emptyAll': 'Vysypat koš',

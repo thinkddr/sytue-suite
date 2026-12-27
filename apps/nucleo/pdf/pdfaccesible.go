@@ -104,9 +104,18 @@ func AccesibilidadPDF(d *PDFDoc) InformeDeAccesibilidad {
 		v.pagina(i)
 	}
 	if raiz != nil {
+		v.resumen = map[*elementoLeido]resumenAccesible{}
+		v.resumir(raiz)
 		v.elementos(raiz, "", 0)
 	}
 	return v.informe
+}
+
+type resumenAccesible struct {
+	pagina      int
+	caja        [4]float64
+	unaPagina   bool
+	interactivo bool
 }
 
 type revisorAccesible struct {
@@ -119,6 +128,7 @@ type revisorAccesible struct {
 	conDueno map[int]bool
 	marcas   map[marcaDeContenido]bool
 	ids      map[*elementoLeido]string
+	resumen  map[*elementoLeido]resumenAccesible
 	nivel    int // el del último título
 }
 
@@ -377,61 +387,114 @@ func esHojaDeFigura(e *elementoLeido) bool {
 	return e.dict["Alt"] != nil || e.dict["ActualText"] != nil
 }
 
-func (v *revisorAccesible) elemento(e *elementoLeido, id string, prof int) ElementoAccesible {
-	x := ElementoAccesible{
-		ID: id, Tipo: string(e.tipo), Prof: prof, Pagina: -1,
-		Alt: strings.TrimSpace(e.texto(v.d, "Alt")), Idioma: strings.TrimSpace(e.texto(v.d, "Lang")), Fijo: !seCambia(e.tipo),
-	}
-	caja := cajaDePuntos(nil)
-	var texto strings.Builder
-	e.recorrer(func(y *elementoLeido) {
-		for _, h := range y.hijos {
-			x.Interactivo = x.Interactivo || h.objeto != 0
-			p, c, dice, ok := v.loQueLleva(h)
-			if !ok {
+// resumir calcula en una sola pasada de abajo arriba la primera página, la caja
+// en esa página y si lleva enlaces o campos cada elemento del árbol.
+func (v *revisorAccesible) resumir(e *elementoLeido) resumenAccesible {
+	res := resumenAccesible{pagina: -1, caja: cajaDePuntos(nil), unaPagina: true}
+	for _, h := range e.hijos {
+		if h.elemento != nil {
+			sub := v.resumir(h.elemento)
+			res.interactivo = res.interactivo || sub.interactivo
+			if sub.pagina < 0 {
 				continue
 			}
-			if x.Pagina < 0 {
-				x.Pagina = p
+			switch {
+			case res.pagina < 0:
+				res.pagina, res.caja, res.unaPagina = sub.pagina, sub.caja, sub.unaPagina
+			case sub.pagina == res.pagina:
+				res.caja = cajaQueJunta(res.caja, sub.caja)
+				res.unaPagina = res.unaPagina && sub.unaPagina
+			default:
+				res.unaPagina = false
+				if !sub.unaPagina {
+					res.caja = v.cajaEnPagina(h.elemento, res.pagina, res.caja)
+				}
 			}
-			if x.Pagina == p {
-				caja = cajaQueJunta(caja, c)
+			continue
+		}
+		res.interactivo = res.interactivo || h.objeto != 0
+		p, c, ok := v.sitioDe(h)
+		if !ok {
+			continue
+		}
+		switch {
+		case res.pagina < 0:
+			res.pagina, res.caja = p, c
+		case res.pagina == p:
+			res.caja = cajaQueJunta(res.caja, c)
+		default:
+			res.unaPagina = false
+		}
+	}
+	v.resumen[e] = res
+	return res
+}
+
+// cajaEnPagina junta las cajas de un subárbol multipágina que caen en `pagina`.
+func (v *revisorAccesible) cajaEnPagina(e *elementoLeido, pagina int, caja [4]float64) [4]float64 {
+	for _, h := range e.hijos {
+		if h.elemento != nil {
+			sub := v.resumen[h.elemento]
+			switch {
+			case sub.pagina < 0:
+			case sub.unaPagina && sub.pagina == pagina:
+				caja = cajaQueJunta(caja, sub.caja)
+			case !sub.unaPagina:
+				caja = v.cajaEnPagina(h.elemento, pagina, caja)
 			}
-			if y == e && texto.Len() < 4*letrasDeElemento {
-				texto.WriteString(dice + " ")
+			continue
+		}
+		if p, c, ok := v.sitioDe(h); ok && p == pagina {
+			caja = cajaQueJunta(caja, c)
+		}
+	}
+	return caja
+}
+
+func (v *revisorAccesible) elemento(e *elementoLeido, id string, prof int) ElementoAccesible {
+	res := v.resumen[e]
+	x := ElementoAccesible{
+		ID: id, Tipo: string(e.tipo), Prof: prof, Pagina: res.pagina, Interactivo: res.interactivo,
+		Alt: strings.TrimSpace(e.texto(v.d, "Alt")), Idioma: strings.TrimSpace(e.texto(v.d, "Lang")), Fijo: !seCambia(e.tipo),
+	}
+	if x.Pagina >= 0 && res.caja[0] <= res.caja[2] {
+		x.Caja = res.caja
+	}
+	var texto strings.Builder
+	if s := strings.TrimSpace(e.texto(v.d, "ActualText")); s != "" {
+		texto.WriteString(s)
+	} else {
+		for _, h := range e.hijos {
+			if h.elemento != nil || h.objeto != 0 {
+				continue
+			}
+			if z := v.trozos[h.marca()]; z != nil {
+				if texto.Len() < 4*letrasDeElemento {
+					texto.WriteString(z.texto.String() + " ")
+				}
 			}
 		}
-	})
-	if x.Pagina >= 0 && caja[0] <= caja[2] {
-		x.Caja = caja
-	}
-	if s := strings.TrimSpace(e.texto(v.d, "ActualText")); s != "" {
-		texto.Reset()
-		texto.WriteString(s)
 	}
 	x.Texto = recortarTexto(strings.Join(strings.Fields(strings.ReplaceAll(texto.String(), letraIlegible, "")), " "), letrasDeElemento)
 	return x
 }
 
-// loQueLleva es dónde está y qué dice un trozo de contenido, o una anotación, de un elemento.
-func (v *revisorAccesible) loQueLleva(h hijoLeido) (pagina int, caja [4]float64, texto string, ok bool) {
-	if h.elemento != nil {
-		return 0, caja, "", false
-	}
+// sitioDe es en qué página y dónde está un trozo de contenido o una anotación.
+func (v *revisorAccesible) sitioDe(h hijoLeido) (pagina int, caja [4]float64, ok bool) {
 	if h.objeto == 0 {
 		z := v.trozos[h.marca()]
 		if z == nil {
-			return 0, caja, "", false
+			return 0, caja, false
 		}
-		return z.pagina, z.caja, z.texto.String(), true
+		return z.pagina, z.caja, true
 	}
 	pagina, ok = v.paginas[h.pagina]
 	ad, _ := v.d.resolver(pdfRef{Num: h.objeto}).(pdfDict)
 	if !ok || ad == nil {
-		return 0, caja, "", false
+		return 0, caja, false
 	}
 	caja, ok = v.d.rectDeAnotacion(ad)
-	return pagina, caja, "", ok
+	return pagina, caja, ok
 }
 
 // vanDentroDe es dónde puede estar lo que no va suelto, y qué se dice si no.

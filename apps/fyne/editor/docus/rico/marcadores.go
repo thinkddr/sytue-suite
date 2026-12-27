@@ -4,13 +4,14 @@
 package rico
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los MARCADORES, los destinos internos y los ENLACES ya puestos: el gemelo de
@@ -20,8 +21,8 @@ import (
 // marcadores de nadie.
 
 var (
-	reDelEditor = regexp.MustCompile(`^(?:h|cap|fn|fnref|en|enref)-\d+$`)
-	reMarcador  = regexp.MustCompile(`^\p{L}[\p{L}\p{N}_]{0,39}$`)
+	reDelEditor = expresion.Perezosa(`^(?:h|cap|fn|fnref|en|enref)-\d+$`)
+	reMarcador  = expresion.Perezosa(`^\p{L}[\p{L}\p{N}_]{0,39}$`)
 )
 
 // NombreDeMarcador es el nombre como se guarda («mi punto» → «mi_punto»), o false si no vale.

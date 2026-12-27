@@ -145,7 +145,7 @@ export const bg: AppCatalog<typeof en> = {
   'notebook.title': 'Име',
   'layout.label': 'Подредба',
   'layout.tree': 'Дърво',
-  'layout.tree.hint': 'Бележките като дърво отляво, бележката отдясно. По подразбиране.',
+  'layout.tree.hint': 'Бележките като дърво отляво, бележката отдясно.',
   'tree.rename': 'Преименуване',
   'tree.newInside': 'Нова бележка вътре',
   'tree.unnest': 'Изваждане от родителя ѝ',

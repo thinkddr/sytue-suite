@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -108,7 +109,8 @@ func (h *Handlers) Importar(w http.ResponseWriter, r *http.Request) {
 func (h *Handlers) importarCSV(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo, cuerpo []byte) {
 	idioma := httpx.LanguageFromRequest(r)
 	ctx := r.Context()
-	lectura, err := importarcsv.Leer(ctx, cuerpo, m, h.cat.VistaModelo(m, idioma), maxImportFilas,
+	lectura, err := importarcsv.LeerEn(ctx, cuerpo, m, h.cat.VistaModelo(m, idioma), maxImportFilas,
+		h.zonaDeImportacion(ctx, r),
 		func(ctx context.Context, modelo, texto string) (string, error) {
 			id, err := h.store.BuscarPorEtiqueta(ctx, modelo, texto)
 			if errors.Is(err, store.ErrNoEncontrado) {
@@ -169,6 +171,25 @@ func nombreDelFichero(r *http.Request) string {
 		n = n[:300]
 	}
 	return n
+}
+
+// zonaDeImportacion decide la zona horaria para interpretar fechas con hora sin
+// zona de un CSV: la pedida en la petición (`?tz=` o cabecera `X-Timezone`), si
+// no la del país/CP de la organización, y por último Europe/Madrid.
+func (h *Handlers) zonaDeImportacion(ctx context.Context, r *http.Request) *time.Location {
+	for _, candidato := range []string{r.URL.Query().Get("tz"), r.Header.Get("X-Timezone")} {
+		if tz := strings.TrimSpace(candidato); tz != "" && tz != "Local" {
+			if loc, err := time.LoadLocation(tz); err == nil {
+				return loc
+			}
+		}
+	}
+	if h.store != nil {
+		if org, err := h.store.Organizacion(ctx); err == nil && org.Pais != "" {
+			return importarcsv.ZonaDePais(org.Pais, org.CP)
+		}
+	}
+	return importarcsv.ZonaPorDefecto()
 }
 
 // Importaciones — GET /api/v1/importaciones — los lotes recientes.

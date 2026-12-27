@@ -7,10 +7,11 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // ----- Lo movido del servicio de integraciones -----
@@ -19,10 +20,10 @@ import (
 // y `externalGoogleThread`; NombreMensaje y SujetoGoogle (`externalGoogleSubject`, el
 // `sub` de OpenID de la persona) van con ellos.
 var (
-	NombreEspacio = regexp.MustCompile(`^spaces/[A-Za-z0-9_-]+$`)
-	NombreHilo    = regexp.MustCompile(`^spaces/[A-Za-z0-9_-]+/threads/[A-Za-z0-9_.-]+$`)
-	NombreMensaje = regexp.MustCompile(`^spaces/[A-Za-z0-9_-]+/messages/[A-Za-z0-9_.-]+$`)
-	SujetoGoogle  = regexp.MustCompile(`^\d{1,40}$`)
+	NombreEspacio = expresion.Perezosa(`^spaces/[A-Za-z0-9_-]+$`)
+	NombreHilo    = expresion.Perezosa(`^spaces/[A-Za-z0-9_-]+/threads/[A-Za-z0-9_.-]+$`)
+	NombreMensaje = expresion.Perezosa(`^spaces/[A-Za-z0-9_-]+/messages/[A-Za-z0-9_.-]+$`)
+	SujetoGoogle  = expresion.Perezosa(`^\d{1,40}$`)
 )
 
 // MensajeGoogle es un mensaje de Google Chat tal como llega. Era

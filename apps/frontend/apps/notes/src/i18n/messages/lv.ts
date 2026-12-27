@@ -149,7 +149,7 @@ export const lv: AppCatalog<typeof en> = {
   'notebook.title': 'Nosaukums',
   'layout.label': 'Izkārtojums',
   'layout.tree': 'Koks',
-  'layout.tree.hint': 'Piezīmes kā koks pa kreisi, piezīme pa labi. Noklusējums.',
+  'layout.tree.hint': 'Piezīmes kā koks pa kreisi, piezīme pa labi.',
   'tree.rename': 'Pārdēvēt',
   'tree.newInside': 'Jauna piezīme iekšā',
   'tree.unnest': 'Izņemt no vecāka',

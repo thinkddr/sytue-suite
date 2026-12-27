@@ -4,7 +4,6 @@
 package mail
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
@@ -15,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # El campo de direcciones (`AddressField.tsx`, en su variante `desnudo`)
@@ -42,7 +42,7 @@ const (
 	minAltoCampos  float32 = 9 * 0.25 * tema.Rem
 )
 
-var formaDeCorreo = regexp.MustCompile(`^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$`)
+var formaDeCorreo = expresion.Perezosa(`^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$`)
 
 // partirFuera parte por los separadores que no van entre comillas: «"Pérez, Ana"
 // <ana@acme.eu>» es una dirección. Una comilla sin su pareja es una letra más.
@@ -113,10 +113,11 @@ type CampoDirecciones struct {
 	// pone el buzón (`sugeridor`), que espera y descarta las respuestas viejas.
 	Buscar func(q string)
 
-	editor   *ui.EditorPlano
-	marca    string
-	fichas   []*fichaDireccion
-	enfocado bool
+	editor    *ui.EditorPlano
+	marca     string
+	fichas    []*fichaDireccion
+	enfocado  bool
+	bloqueado bool
 
 	// AlSugerir recibe el panel de sugerencias para colocarlo, o nil para quitarlo.
 	AlSugerir func(panel fyne.CanvasObject)
@@ -167,9 +168,25 @@ func NuevoCampoDirecciones(marca string) *CampoDirecciones {
 	return c
 }
 
+// Bloquear impide tocar las direcciones (un envío preparado sin confirmar no cambia).
+func (c *CampoDirecciones) Bloquear(si bool) {
+	if c.bloqueado == si {
+		return
+	}
+	c.bloqueado = si
+	c.editor.SoloLectura(si)
+	if si {
+		c.cerrarSugerencias()
+	}
+	c.Refresh()
+}
+
 // pegar reparte en fichas una lista de un correo o de una hoja de cálculo. Una palabra
 // suelta, o algo pegado en medio de lo escrito, es texto como siempre.
 func (c *CampoDirecciones) pegar(texto string) bool {
+	if c.bloqueado {
+		return true
+	}
 	nuevas := PartirPegado(texto)
 	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" ||
 		!slices.ContainsFunc(nuevas, func(f string) bool { return formaDeCorreo.MatchString(correoDe(f)) }) {
@@ -237,6 +254,9 @@ func (c *CampoDirecciones) cambiar(v string) {
 // teclear recibe el texto del campo: si lleva un separador, lo de antes se cierra en
 // fichas (que es lo que la web hace al pulsar la coma).
 func (c *CampoDirecciones) teclear(texto string) {
+	if c.bloqueado {
+		return
+	}
 	if nuevas, actual := PartirDirecciones(texto); len(partirFuera(texto, ",;")) > 1 {
 		c.anadir(nuevas, actual)
 	} else {
@@ -249,6 +269,9 @@ func (c *CampoDirecciones) teclear(texto string) {
 // tecla es Intro, que cierra la ficha, y el borrado con el campo vacío, que abre la
 // última.
 func (c *CampoDirecciones) tecla(k *fyne.KeyEvent) bool {
+	if c.bloqueado {
+		return false
+	}
 	if c.teclaSugerencias(k) {
 		return true
 	}
@@ -277,12 +300,18 @@ func (c *CampoDirecciones) tecla(k *fyne.KeyEvent) bool {
 
 // cerrarActual es `fijar`: lo escrito pasa a ser una ficha.
 func (c *CampoDirecciones) cerrarActual() {
+	if c.bloqueado {
+		return
+	}
 	if _, actual := PartirDirecciones(c.Valor); strings.TrimSpace(actual) != "" {
 		c.anadir([]string{strings.TrimSpace(actual)}, "")
 	}
 }
 
 func (c *CampoDirecciones) quitar(i int) {
+	if c.bloqueado {
+		return
+	}
 	fichas, actual := PartirDirecciones(c.Valor)
 	if i < 0 || i >= len(fichas) {
 		return
@@ -480,6 +509,7 @@ func (r *fichaRenderer) Refresh() {
 	r.caja.Pintar(relleno, borde)
 	r.texto.Color = tema.Color(tinta, v)
 	r.f.aspa.Trazo = tinta
+	r.f.aspa.Inerte = r.f.campo.bloqueado
 	if c := r.f.campo; c.RotuloQuitar != nil {
 		r.f.aspa.Rotulo = c.RotuloQuitar(r.f.rotulo())
 		if repetida {

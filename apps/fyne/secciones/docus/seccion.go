@@ -21,6 +21,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
@@ -33,6 +34,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
@@ -72,12 +74,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	docs := api.NewPrivateDocs()
 	d := docus.NuevaApp(tr.T, tr.Locale(), docs)
 	setDocsClient := func(client *api.Docs) {
-		if client == nil {
-			client = api.NewPrivateDocs()
+		svc := client
+		if svc == nil {
+			svc = api.NewPrivateDocs()
 		}
-		d.Svc = client
+		d.Svc = svc
 		if p := d.Portada(); p != nil {
-			p.Svc = client
+			p.Svc = svc
 		}
 		if d.AbrirArchivo != nil {
 			d.AbrirArchivo.Svc = client
@@ -160,6 +163,10 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewDocs(s.URL("docs"), cuenta.HTTP(), s.ClienteConAviso(nil)), driveBoveda.Destinos(cuenta)), nil
 		},
+		// D5: modo local para abrir ficheros del equipo sin sesión o con la fuente retenida.
+		Local:          func() (cifrado.ApplicationView, error) { return vistaLocalDocus(d, setDocsClient), nil },
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
 
 	// `sytue-docs:/docus/edit?id=…` es el documento del servicio, el mismo que abre la web:
@@ -178,11 +185,10 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 	})
 
-	// La conversión en SOLO LECTURA, de reserva: sin sesión o sin permiso para crear, un
-	// documento se enseña así. Si algo falla —sin fichero, un formato que no es de texto—
-	// la sesión lo manda a la misma página en la web.
+	// La conversión en SOLO LECTURA, de reserva: sin sesión o con la fuente retenida,
+	// un fichero del disco se convierte en el dispositivo (biblioteca.Importar) sin red.
 	cargar := func(ctx context.Context, ap api.Apertura) error {
-		imp, err := s.Importar(ctx, ap)
+		imp, err := importarAperturaDocus(ctx, s, ap)
 		if err != nil {
 			return err
 		}
@@ -190,6 +196,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return fmt.Errorf("docus: %q no es un documento de texto (%s)", imp.Title, imp.Kind)
 		}
 		fyne.Do(func() {
+			private.AbrirLocal()
 			d.AbrirConvertido(imp.Title, imp.Content)
 			w.SetTitle(imp.Title)
 		})
@@ -204,7 +211,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		Importar: s.Importar,
 		// Un documento nuevo con lo convertido: con los comentarios del fichero.
 		ImportarGuardando: s.ImportarGuardando,
-		Svc:               docs,
+		Svc:               nil,
 		AbrirID:           d.AbrirID,
 		Cargar:            cargar,
 		Fuera:             ficheros.Abrir,
@@ -241,4 +248,31 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			driveBoveda.Close()
 		},
 	}, nil
+}
+
+func vistaLocalDocus(d *docus.App, setDocsClient func(*api.Docs)) cifrado.ApplicationView {
+	d.Drive = nil
+	setDocsClient(nil)
+	if p := d.Portada(); p != nil {
+		p.Estado = editor.SinSesion
+		p.Repintar()
+	}
+	return cifrado.ApplicationView{
+		Object: d.Objeto(),
+		Detach: func() {
+			d.Drive = nil
+			setDocsClient(nil)
+		},
+	}
+}
+
+func importarAperturaDocus(ctx context.Context, s *sesion.Suite, ap api.Apertura) (api.Importado, error) {
+	if ap.Local != "" {
+		nombre, datos, err := anfitrion.LeerLocal(ap.Local)
+		if err != nil {
+			return api.Importado{}, err
+		}
+		return biblioteca.Importar(nombre, datos, false)
+	}
+	return s.Importar(ctx, ap)
 }

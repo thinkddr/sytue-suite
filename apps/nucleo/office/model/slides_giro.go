@@ -5,9 +5,10 @@ package model
 
 import (
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Giro de las cajas de Diapos (`SlideBox.rot`): grados en sentido horario alrededor del
@@ -74,7 +75,7 @@ func transformODP(box slideBox, pw, ph float64) string {
 		`) translate (` + cmStr(cx+dx) + ` ` + cmStr(cy+dy) + `)"`
 }
 
-var reTransformODP = regexp.MustCompile(`(rotate|translate|skewX|skewY|scale|matrix)\s*\(([^)]*)\)`)
+var reTransformODP = expresion.Perezosa(`(rotate|translate|skewX|skewY|scale|matrix)\s*\(([^)]*)\)`)
 
 // leerTransformODP interpreta un `draw:transform` de LibreOffice (giro y traslado; lo
 // demás no se sabe pintar y se ignora) y pone en `b` el giro y la x/y de la caja sin

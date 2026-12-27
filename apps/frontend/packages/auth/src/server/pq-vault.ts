@@ -10,14 +10,16 @@ import {
 import {
   cifradoE2EDesactivado,
   resolveDriveServiceUrl,
+  resolveSessionSecret,
   serverEnv,
   type EnvLike,
 } from '../config.js';
-import { sesionApi } from './app-bff.js';
+import { toBffContext } from './app-bff.js';
 import { respuestaSinSesion, type Bff } from './bff.js';
 import { vieneDeOtroSitio } from './guard.js';
 import { crearProxyDeServicio } from './proxy.js';
-import { sessionOwnerHeader } from '@sytue/config/session-owner';
+import { isSessionGeneration, sessionOwnerHeader } from '@sytue/config/session-owner';
+import type { SytueSession } from '../types.js';
 import {
   privateStorageBody,
   privateStorageFailure as fail,
@@ -56,9 +58,57 @@ function sueltaLaFuente(body: Uint8Array): boolean {
 }
 
 /**
+ * La mitad de la SESIÓN del desbloqueo que recuerda cada equipo (ADR 0098,
+ * `@sytue/offline/vault`, `remembered-unlock.ts`): 32 bytes que solo existen mientras
+ * esta sesión está abierta. Salen de su generación, que nace al azar al entrar, no
+ * cambia al refrescar los tokens y se va con la cookie al cerrar sesión; y del secreto
+ * del BFF, porque la generación por sí sola la conoce también la página.
+ *
+ * Con esto el servidor no puede abrir nada: la otra mitad es una clave no extraíble del
+ * navegador, y lo cerrado con las dos está solo en él. Sin generación (una sesión de
+ * antes) o sin secreto, `null`: ese equipo no recuerda y pregunta a Sytue ID.
+ */
+async function selloDeSesion(
+  env: EnvLike,
+  session: SytueSession,
+  product: MatrixStorageProduct,
+): Promise<string | null> {
+  if (!isSessionGeneration(session.generation)) return null;
+  let secreto: string;
+  try {
+    secreto = resolveSessionSecret(env);
+  } catch {
+    return null;
+  }
+  const bytes = new TextEncoder();
+  const clave = await crypto.subtle.importKey(
+    'raw',
+    bytes.encode(secreto),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const sello = await crypto.subtle.sign(
+    'HMAC',
+    clave,
+    bytes.encode(
+      JSON.stringify([
+        'sytue.pq-vault.session-seal.v1',
+        session.generation,
+        session.user.id,
+        session.user.tenant,
+        product,
+      ]),
+    ),
+  );
+  return btoa(String.fromCharCode(...new Uint8Array(sello)));
+}
+
+/**
  * Puerta BFF compartida para la bóveda post-cuántica directa (ADR 0086).
  *
- * - `GET bootstrap`: metadatos de sesión + origen de Sytue ID (sin llamar a Synapse ni a Rooms).
+ * - `GET bootstrap`: metadatos de sesión, origen de Sytue ID y `session_seal` (ver `selloDeSesion`),
+ *   sin llamar a Synapse ni a Rooms.
  * - `GET/PUT keys`: envoltorios públicos PQ (`age-MLKEM768-X25519-v1`) en `services/drive`.
  * - `GET/POST records` y `GET records/$pqe_...`: registros cifrados PQ en `services/drive`.
  * - `DELETE copy?id=…`: cancelar la marca «copia en curso» que puso otro
@@ -77,7 +127,6 @@ export function rutaBovedaPq(options: {
 }): APIRoute {
   const product = options.product;
   if (!isStorageProduct(product)) throw new Error('unsupported_matrix_product');
-  const sessionFor = sesionApi(options.bff);
   const env = serverEnv(options.env);
   const idOrigin = new URL(env.SYTUE_OIDC_ISSUER ?? appDomains.id).origin;
   const headers = { 'cache-control': 'no-store', vary: 'Cookie' };
@@ -188,12 +237,13 @@ export function rutaBovedaPq(options: {
       )
         return fail(403, 'cross_site');
       if (ctx.url.search) return fail(400, 'pq_vault_invalid');
-      const session = await sessionFor(ctx);
+      const session = await options.bff.getSession(toBffContext(ctx));
       if (!session) return respuestaSinSesion(headers);
       if (!session.user.tenant)
         return Response.json({ error: 'organisation_required' }, { status: 409, headers });
       if (cifradoE2EDesactivado(env))
         return Response.json({ cifrado: 'desactivado' }, { status: 200, headers });
+      const sello = await selloDeSesion(env, session, product);
       return Response.json(
         {
           actor: session.user.id,
@@ -201,6 +251,7 @@ export function rutaBovedaPq(options: {
           product,
           id_origin: idOrigin,
           encryption: 'age-MLKEM768-X25519-v1',
+          ...(sello ? { session_seal: sello } : {}),
         },
         { status: 200, headers },
       );

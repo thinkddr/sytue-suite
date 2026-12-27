@@ -8,7 +8,6 @@ import (
 	"html"
 	"image"
 	"image/color"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -23,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -479,8 +479,8 @@ func Palabras(fuente string) int {
 }
 
 var (
-	reEtiqueta = regexp.MustCompile(`<[^>]+>`)
-	reScript   = regexp.MustCompile(`(?is)<script.*?</script>`)
+	reEtiqueta = expresion.Perezosa(`<[^>]+>`)
+	reScript   = expresion.Perezosa(`(?is)<script.*?</script>`)
 )
 
 // Medidas del folio en «Vista móvil» (reflujo), de `editor.css`
@@ -647,7 +647,7 @@ func (f *Folio) PonerPagina(p Pagina) {
 //
 // Recorre el documento ENTERO en cada tecla, pero los párrafos que no han cambiado no se
 // rehacen: sus líneas se toman de lo ya maquetado (maquetados.go). Con mil párrafos son
-// 7,4 ms por tecla, MEDIDO el 2026-12-05 (BenchmarkDocusTecla); antes eran 45.
+// 4,4 ms por tecla, MEDIDO el 2026-12-27 (BenchmarkDocusTecla); al principio eran 45.
 func (f *Folio) remaquetar() {
 	f.bloques = f.doc.Bloques()
 	campo := f.rotularCampos()

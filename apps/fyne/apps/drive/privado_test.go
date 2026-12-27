@@ -91,18 +91,21 @@ func TestCerrarLaPantallaPrivadaBorraVistasYNoPermiteRefrescos(t *testing.T) {
 // les pidió. `quedan` son los que el lote no consigue borrar.
 type datosQueBorran struct {
 	datosDePrueba
-	pedidas chan string
-	quedan  int
-	fallo   error
+	pedidas   chan string
+	quedan    int
+	retenidos int
+	fallo     error
 }
 
-func (d datosQueBorran) Purge(_ context.Context, _ api.DriveKind, id string) error {
+func (d datosQueBorran) Purge(ctx context.Context, _ api.DriveKind, id string) error {
 	d.pedidas <- id
+	storage.AddEraseSourceRetained(ctx, d.retenidos)
 	return d.fallo
 }
 
-func (d datosQueBorran) BatchPurge(_ context.Context, ficheros, carpetas []string) (api.DriveLote, error) {
+func (d datosQueBorran) BatchPurge(ctx context.Context, ficheros, carpetas []string) (api.DriveLote, error) {
 	d.pedidas <- strings.Join(ficheros, ",") + "/" + strings.Join(carpetas, ",")
+	storage.AddEraseSourceRetained(ctx, d.retenidos)
 	return api.DriveLote{Ficheros: len(ficheros) - d.quedan, Carpetas: len(carpetas)}, d.fallo
 }
 
@@ -140,6 +143,38 @@ func TestVaciarLaBovedaEsUnaSolaOperacion(t *testing.T) {
 			t.Errorf("con %d sin borrar se avisa %+v", c.quedan, avisos)
 		}
 		p.Cerrar()
+	}
+}
+
+// TestPurgarAvisaCuandoElServidorConservaCopiaAnterior verifica la paridad con la web
+// para `source_retained`: tanto al purgar uno como al vaciar la papelera, el aviso explica
+// que el servidor todavía conserva parte de la copia anterior.
+func TestPurgarAvisaCuandoElServidorConservaCopiaAnterior(t *testing.T) {
+	tr := traductor(t)
+	esperado := tr.T("trash.purgeSourceRetained", nil)
+
+	svc, err := api.NewDrive("https://sin-servidor.invalid", nil, nil).WithPrivateData(datosQueBorran{
+		pedidas:   make(chan string, 4),
+		retenidos: 2,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := NuevaPantalla(tr, svc, nil, nil)
+	defer p.Cerrar()
+
+	p.purgar(Elemento{ID: "f1", Nombre: "acta.pdf"})
+	esperar()
+	avisos := p.avisos.Avisos()
+	if len(avisos) == 0 || avisos[len(avisos)-1].Descripcion != esperado {
+		t.Fatalf("purgar individual no avisó source_retained: %+v", avisos)
+	}
+
+	p.vaciarPapelera([]Elemento{{ID: "f2", Nombre: "otro.pdf"}})
+	esperar()
+	avisos = p.avisos.Avisos()
+	if len(avisos) == 0 || avisos[len(avisos)-1].Descripcion != esperado {
+		t.Fatalf("vaciar papelera no avisó source_retained: %+v", avisos)
 	}
 }
 

@@ -55,6 +55,8 @@ async function reenviar(ctx: APIContext): Promise<Response> {
   // que se lo come lo anula sin que nada falle.
   const siNoCoincide = ctx.request.headers.get('if-none-match');
   if (siNoCoincide) cabeceras['if-none-match'] = siNoCoincide;
+  const zona = ctx.request.headers.get('x-timezone');
+  if (zona) cabeceras['x-timezone'] = zona;
   const metodo = ctx.request.method.toUpperCase();
   let cuerpo: ArrayBuffer | undefined;
   if (metodo !== 'GET' && metodo !== 'HEAD') {

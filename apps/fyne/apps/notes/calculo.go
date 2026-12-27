@@ -5,12 +5,12 @@ package notes
 
 import (
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -30,7 +30,7 @@ const (
 
 // reFechaSuelta es una fecha con el año entero, que también se podría leer como una resta o una
 // división. Con el año detrás, los dos separadores iguales: «10/5-2000» es una operación.
-var reFechaSuelta = regexp.MustCompile(`(?:^|[\s(])(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}-\d{1,2}-\d{4})(?:$|[\s)])`)
+var reFechaSuelta = expresion.Perezosa(`(?:^|[\s(])(?:\d{4}-\d{1,2}-\d{1,2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}-\d{1,2}-\d{4})(?:$|[\s)])`)
 
 // calcular es lo que se inserta detrás de «=» si `antes` acaba en una operación: el resultado,
 // con el mismo espacio que hubiera delante del «=». `decimal` es el separador del idioma.

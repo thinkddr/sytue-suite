@@ -13,11 +13,11 @@ import (
 	"io"
 	"maps"
 	"net/http"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdfoficina"
 )
@@ -234,7 +234,9 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"importar-comentarios": {ruta: "/pdf/form", motor: "importar-comentarios"},
 	"rellenar":             {ruta: "/pdf/form", motor: "rellenar", campoDatos: "valores"},
 	"aplanar-formulario":   {ruta: "/pdf/form", motor: "aplanar", siempreCopia: true},
+	"exportar-formulario":  {ruta: "/pdf/form", motor: "exportar-datos", siempreCopia: true},
 	"proteger":             {ruta: "/pdf/protect", motor: "proteger", siempreCopia: true},
+	"proteger-certificado": {ruta: "/pdf/protect", motor: "proteger-certificado", siempreCopia: true},
 	"desproteger":          {ruta: "/pdf/protect", motor: "desproteger", siempreCopia: true},
 	"sanear":               {ruta: "/pdf/protect", motor: "sanear", siempreCopia: true},
 	"metadatos":            {ruta: "/pdf/protect", motor: "metadatos", campoDatos: "metadatos"},
@@ -266,6 +268,7 @@ var pdfOperaciones = map[string]pdfOperacion{
 	"poner-texto":   {ruta: "/pdf/edit", motor: "poner-texto", campoDatos: "cambio"},
 	"capas":         {ruta: "/pdf/edit", motor: "capas"},
 	"transiciones":  {ruta: "/pdf/edit", motor: "transiciones", campoDatos: "transicion"},
+	"escala-pagina": {ruta: "/pdf/edit", motor: "escala-pagina", campoDatos: "escala"},
 	"indice":        {ruta: "/pdf/edit", motor: "indice", campoDatos: "marcadores", siempreCopia: true},
 	"rotulos":       {ruta: "/pdf/edit", motor: "rotulos", campoDatos: "tramos"},
 	"apertura":      {ruta: "/pdf/edit", motor: "apertura", campoDatos: "apertura"},
@@ -347,13 +350,70 @@ func (c PDFCambio) pedido(clave string) (pdfOperacion, map[string]string, error)
 			return op, nil, err
 		}
 		campos[op.campoDatos] = string(j)
+	} else if c.Op == "proteger-certificado" && c.Datos != nil {
+		if err := aplicarDatosDeCertificado(campos, c.Datos); err != nil {
+			return op, nil, err
+		}
 	}
 	return op, campos, nil
 }
 
+// aplicarDatosDeCertificado permite pasar los certificados PEM (públicos) y permisos en
+// PDFCambio.Datos (cadena PEM, bytes PEM, mapa o struct JSON) además de en Campos o Partes.
+func aplicarDatosDeCertificado(campos map[string]string, datos any) error {
+	switch v := datos.(type) {
+	case string:
+		if campos["certificados"] == "" {
+			campos["certificados"] = v
+		}
+		return nil
+	case []byte:
+		if campos["certificados"] == "" {
+			campos["certificados"] = string(v)
+		}
+		return nil
+	}
+	raw, err := json.Marshal(datos)
+	if err != nil {
+		return err
+	}
+	var cfg struct {
+		Certificados string `json:"certificados"`
+		Permisos     string `json:"permisos"`
+	}
+	if err := json.Unmarshal(raw, &cfg); err != nil {
+		return err
+	}
+	if campos["certificados"] == "" && cfg.Certificados != "" {
+		campos["certificados"] = cfg.Certificados
+	}
+	if campos["permisos"] == "" && cfg.Permisos != "" {
+		campos["permisos"] = cfg.Permisos
+	}
+	return nil
+}
+
 // extension es la de lo que ha salido: la del formato al que se exporta —«zip» si son varias
-// imágenes— o, si no, «pdf».
+// imágenes—, la de los datos del formulario («xfdf», «fdf», «json», «csv») o, si no, «pdf».
 func (c PDFCambio) extension(sale http.Header) string {
+	if c.Op == "exportar-formulario" {
+		switch ct := strings.ToLower(strings.TrimSpace(strings.Split(sale.Get("Content-Type"), ";")[0])); ct {
+		case "application/vnd.adobe.xfdf":
+			return "xfdf"
+		case "application/vnd.fdf":
+			return "fdf"
+		case "application/json":
+			return "json"
+		case "text/csv":
+			return "csv"
+		}
+		switch f := strings.ToLower(strings.TrimSpace(c.Campos["formato"])); f {
+		case "fdf", "json", "csv":
+			return f
+		default:
+			return "xfdf"
+		}
+	}
 	o, es := c.Datos.(pdfoficina.Opciones)
 	switch {
 	case !es || c.Op != "exportar":
@@ -442,7 +502,7 @@ var (
 )
 
 // imagenCombinable es `IMAGENES`: lo que el motor sabe convertir en página.
-var imagenCombinable = regexp.MustCompile(`(?i)\.(jpe?g|png|gif|webp|bmp|tiff?)$`)
+var imagenCombinable = expresion.Perezosa(`(?i)\.(jpe?g|png|gif|webp|bmp|tiff?)$`)
 
 // extrasDeRutas es el bucle de la combinación de `pdf-aplicar.ts`: cada ruta, en orden,
 // descargada de Drive; una imagen, convertida antes en PDF si `convertir` (`op=imagenes-a-pdf`,
@@ -540,4 +600,30 @@ func (p *PDF) DeImagenes(ctx context.Context, fotos []PDFFichero) ([]byte, error
 func (p *PDF) DeTexto(ctx context.Context, texto string) (datos []byte, completo bool, err error) {
 	r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "texto-a-pdf"}, nil, PDFFichero{Nombre: "texto.txt", Datos: []byte(texto)})
 	return r.Datos, err == nil && r.Cabecera.Get("X-Sytue-Letras-Perdidas") == "", err
+}
+
+// DePlantilla crea un PDF nuevo desde una plantilla (`op=plantilla`), sin guardarlo.
+func (p *PDF) DePlantilla(ctx context.Context, op localpdf.OpcionesPlantilla) ([]byte, error) {
+	crudo, err := json.Marshal(op)
+	if err != nil {
+		return nil, err
+	}
+	r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "plantilla", "plantilla": string(crudo)}, nil)
+	return r.Datos, err
+}
+
+// TextoPorPagina extrae el texto limpio de cada página (0-based) con `op=texto-paginas`
+// en `/pdf/tools`, para alimentar un índice de texto completo sin descargar el texto rico.
+func (p *PDF) TextoPorPagina(ctx context.Context, doc PDFFichero, clave string) ([]string, error) {
+	r, err := p.Motor(ctx, "/pdf/tools", map[string]string{"op": "texto-paginas", "clave": clave}, nil, doc)
+	if err != nil {
+		return nil, err
+	}
+	var out struct {
+		Paginas []string `json:"paginas"`
+	}
+	if err := json.Unmarshal(r.Datos, &out); err != nil {
+		return nil, fmt.Errorf("api: texto por páginas no es JSON: %w", err)
+	}
+	return out.Paginas, nil
 }

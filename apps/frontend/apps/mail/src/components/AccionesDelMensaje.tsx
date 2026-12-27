@@ -540,6 +540,7 @@ export function MenuDelMensaje({
   return (
     <span class="contents" onPointerDownCapture={leer} onKeyDownCapture={leer}>
       <Dropdown
+        cierraAlElegir
         label={t('reader.messageActions')}
         align="start"
         trigger={(props) => (
@@ -554,44 +555,30 @@ export function MenuDelMensaje({
           />
         )}
       >
-        {(cerrar) => (
-          <>
-            {/* Apagado sin nada seleccionado, y no escondido: así se sabe que existe. */}
-            <MenuItem
-              icon={<Glyph name="quote" />}
-              disabled={!citado}
-              onClick={() => onCitar(citado)}
-            >
-              {t('reader.quoteSelection')}
-            </MenuItem>
-            {onReenviarAdjunto ? (
-              <MenuItem icon={<Glyph name="paperclip" />} onClick={onReenviarAdjunto}>
-                {t('reader.forwardAttachment')}
-              </MenuItem>
-            ) : null}
-            {onUsarComoNuevo ? (
-              <MenuItem icon={<Glyph name="compose" />} onClick={onUsarComoNuevo}>
-                {t('reader.useAsNew')}
-              </MenuItem>
-            ) : null}
-            {onEnlaces ? (
-              <MenuItem
-                icon={<Icon name="link" size={16} />}
-                onClick={() => {
-                  cerrar();
-                  onEnlaces();
-                }}
-              >
-                {t('links.action')}
-              </MenuItem>
-            ) : null}
-            {onVerOriginal ? (
-              <MenuItem icon={<Icon name="code" size={16} />} onClick={onVerOriginal}>
-                {t('reader.viewSource')}
-              </MenuItem>
-            ) : null}
-          </>
-        )}
+        {/* Apagado sin nada seleccionado, y no escondido: así se sabe que existe. */}
+        <MenuItem icon={<Glyph name="quote" />} disabled={!citado} onClick={() => onCitar(citado)}>
+          {t('reader.quoteSelection')}
+        </MenuItem>
+        {onReenviarAdjunto ? (
+          <MenuItem icon={<Glyph name="paperclip" />} onClick={onReenviarAdjunto}>
+            {t('reader.forwardAttachment')}
+          </MenuItem>
+        ) : null}
+        {onUsarComoNuevo ? (
+          <MenuItem icon={<Glyph name="compose" />} onClick={onUsarComoNuevo}>
+            {t('reader.useAsNew')}
+          </MenuItem>
+        ) : null}
+        {onEnlaces ? (
+          <MenuItem icon={<Icon name="link" size={16} />} onClick={onEnlaces}>
+            {t('links.action')}
+          </MenuItem>
+        ) : null}
+        {onVerOriginal ? (
+          <MenuItem icon={<Icon name="code" size={16} />} onClick={onVerOriginal}>
+            {t('reader.viewSource')}
+          </MenuItem>
+        ) : null}
       </Dropdown>
     </span>
   );

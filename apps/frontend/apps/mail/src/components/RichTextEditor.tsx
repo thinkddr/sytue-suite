@@ -879,6 +879,7 @@ export function RichTextEditor({
               reescribir lo que has puesto. Mezclarlo entre negrita y cursiva
               invita a pulsarlo sin querer, y esto cambia el texto entero. */}
             <Dropdown
+              cierraAlElegir
               label={t('editor.ai')}
               align="end"
               trigger={(props) => (

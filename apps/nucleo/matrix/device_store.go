@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
+//go:build cgo
+
 package matrix
 
 import (
@@ -13,7 +15,6 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"go.mau.fi/util/dbutil"
 	_ "go.mau.fi/util/dbutil/litestream" // registers deviceDialect
-	"maunium.net/go/mautrix/crypto/cryptohelper"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
@@ -35,18 +36,6 @@ func openDeviceStore(path string) (*dbutil.Database, error) {
 		return nil, err
 	}
 	return dbutil.NewWithDB(sql.OpenDB(connector), deviceDialect)
-}
-
-func (c *Client) newCryptoHelper(path string) (*cryptohelper.CryptoHelper, error) {
-	store, err := openDeviceStore(path)
-	if err != nil {
-		return nil, err
-	}
-	helper, err := cryptohelper.NewCryptoHelper(c.cli, c.master, store)
-	if err != nil {
-		return nil, errors.Join(err, store.Close())
-	}
-	return helper, nil
 }
 
 type deviceConnector struct {

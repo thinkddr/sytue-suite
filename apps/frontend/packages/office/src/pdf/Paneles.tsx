@@ -26,11 +26,13 @@ import {
   Spinner,
   cx,
   useConfirm,
+  useDedo,
   useMobileBack,
   Checkbox,
   formatBytes,
 } from '@sytue/ui';
 import { documentLocale, type Locale } from '@sytue/i18n';
+import { AvisoIACifrada } from '@sytue/shell/vault';
 import { bloquesDe, textoPlano, type Bloque } from '@sytue/ai';
 import type { DocsKey, docsT } from '../i18n';
 import { descargarBlob, paginaComoImagen } from './imagenes';
@@ -240,11 +242,12 @@ export type Dialogo =
   | 'versiones';
 
 /** Devuelve si el cambio se llegó a aplicar. `alFallar` recibe el error de un
- *  cambio que no se aplicó, para quien tenga algo que señalar (un campo). */
+ *  cambio que no se aplicó, para quien tenga algo que señalar (un campo o un diálogo: devolver
+ *  `true` indica que ya lo enseña ahí y evita repetirlo en la esquina). */
 export type Aplicar = (
   cuerpo: Record<string, unknown>,
   mensaje: string,
-  alFallar?: (e: unknown) => void,
+  alFallar?: (e: unknown) => void | boolean,
 ) => Promise<boolean>;
 
 /**
@@ -452,9 +455,11 @@ function Adjuntos({
     <>
       <button
         type="button"
-        disabled={trabajando}
-        onClick={() => entrada.current?.click()}
-        class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 disabled:opacity-40"
+        aria-disabled={trabajando || undefined}
+        onClick={() => {
+          if (!trabajando) entrada.current?.click();
+        }}
+        class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 aria-disabled:opacity-40"
       >
         {t('pdf.attachments.add')}
       </button>
@@ -620,6 +625,7 @@ export function PanelLateral({
   onVerEnTintas,
   onVerAccion,
   onComparado,
+  onGuardarAntes,
 }: {
   t: ReturnType<typeof docsT>;
   panel: PanelActivo;
@@ -662,10 +668,13 @@ export function PanelLateral({
   onVerAccion?: VerSitio | undefined;
   /** Lo que sale de comparar lo que se firmó con lo que hay. */
   onComparado?: ((c: Comparado) => void) | undefined;
+  /** Guarda antes lo que se estuviera rellenando (p. ej. antes de comparar desde Firmas). */
+  onGuardarAntes?: (() => Promise<boolean>) | undefined;
 }) {
   useMobileBack(abierto, onCerrar, { anchoMaximo: '64rem', nivel: 1 });
-  // Con el PDF en la bóveda no hay asistente: le mandaría al servidor el texto que
-  // la bóveda existe para no enseñarle (ADR 0086).
+  // Con el PDF en la bóveda el asistente está, y dice lo que sale del cifrado antes de que
+  // se le pregunte: el texto (o las páginas de un escaneo, con su botón) lo manda este
+  // dispositivo, y solo entonces (ADR 0098).
   const fuente = useFuentePdf(path);
   const { local } = fuente;
 
@@ -706,7 +715,7 @@ export function PanelLateral({
     // capa de texto no tenía de qué hablar; ahora es justo donde más sirve: la
     // pestaña ofrece leerlo con IA y a partir de ahí funciona igual que sobre un
     // PDF con texto. Un escaneo es la mitad de lo que se abre aquí.
-    ...(local ? [] : [{ id: 'asistente' as const, clave: 'pdf.ai.tab' as DocsKey, n: 0 }]),
+    { id: 'asistente', clave: 'pdf.ai.tab', n: 0 },
   ];
 
   // El aviso de que la tira de pestañas sigue: sin él, una fila que se desliza
@@ -897,6 +906,7 @@ export function PanelLateral({
               onAplicar={onAplicar}
               trabajando={trabajando}
               onComparado={onComparado}
+              onGuardarAntes={onGuardarAntes}
             />
           )}
           {panel === 'editar' && (
@@ -955,8 +965,9 @@ export function PanelLateral({
               t={t}
             />
           )}
-          {panel === 'asistente' && !local && (
+          {panel === 'asistente' && (
             <Asistente
+              cifrado={local}
               onCargarTexto={onCargarTexto}
               sinCapaDeTexto={sinCapaDeTexto}
               contenido={contenido}
@@ -1226,30 +1237,34 @@ export function Comentarios({
           </button>
           <button
             type="button"
-            disabled={trabajando}
-            class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
-            onClick={() => setCorrigiendo(corrigiendo === i ? null : i)}
+            aria-disabled={trabajando || undefined}
+            class="text-primary-text sytue-focus-ring text-2xs rounded underline aria-disabled:opacity-40"
+            onClick={() => {
+              if (!trabajando) setCorrigiendo(corrigiendo === i ? null : i);
+            }}
           >
             {t('pdf.comment.edit')}
           </button>
           <button
             type="button"
-            disabled={trabajando}
-            class="text-danger-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
-            onClick={() =>
+            aria-disabled={trabajando || undefined}
+            class="text-danger-text sytue-focus-ring text-2xs rounded underline aria-disabled:opacity-40"
+            onClick={() => {
+              if (trabajando) return;
               void onAplicar(
                 { op: 'borrar-anotacion', campos: { indices: String(i) } },
                 t('pdf.saved.annotated'),
-              )
-            }
+              );
+            }}
           >
             {t('pdf.comments.delete')}
           </button>
           <button
             type="button"
-            disabled={trabajando}
-            class="text-primary-text sytue-focus-ring text-2xs rounded underline disabled:opacity-40"
+            aria-disabled={trabajando || undefined}
+            class="text-primary-text sytue-focus-ring text-2xs rounded underline aria-disabled:opacity-40"
             onClick={() => {
+              if (trabajando) return;
               setRespondiendo(respondiendo === i ? null : i);
               setReplica('');
             }}
@@ -1259,19 +1274,27 @@ export function Comentarios({
           {/* Un `select` y no cuatro botones: son estados excluyentes y en un teléfono cuatro
               no caben en la fila. */}
           <select
-            disabled={trabajando}
+            aria-disabled={trabajando || undefined}
             value={a.estado ?? 'None'}
             onChange={(e) => {
+              const sel = e.currentTarget;
+              const anterior = a.estado ?? 'None';
+              if (trabajando) {
+                sel.value = anterior;
+                return;
+              }
               void onAplicar(
                 {
                   op: 'marcar',
-                  campos: { indice: i + 1, estado: (e.target as HTMLSelectElement).value },
+                  campos: { indice: i + 1, estado: sel.value },
                 },
                 t('pdf.saved.marked'),
-              );
+              ).then((ok) => {
+                if (!ok) sel.value = anterior;
+              });
             }}
             aria-label={t('pdf.comments.state.label')}
-            class="border-border bg-surface text-text-muted sytue-focus-ring text-2xs ml-auto rounded border px-1 py-0.5 disabled:opacity-40"
+            class="border-border bg-surface text-text-muted sytue-focus-ring text-2xs ml-auto rounded border px-1 py-0.5 aria-disabled:opacity-40"
           >
             {ESTADOS.map((e) => (
               <option key={e} value={e}>
@@ -1315,9 +1338,11 @@ export function Comentarios({
             )}
             <button
               type="button"
-              disabled={trabajando}
-              class="text-primary-text sytue-focus-ring text-2xs block rounded underline disabled:opacity-40"
-              onClick={() => setCorrigiendo(corrigiendo === j ? null : j)}
+              aria-disabled={trabajando || undefined}
+              class="text-primary-text sytue-focus-ring text-2xs block rounded underline aria-disabled:opacity-40"
+              onClick={() => {
+                if (!trabajando) setCorrigiendo(corrigiendo === j ? null : j);
+              }}
             >
               {t('pdf.comment.edit')}
             </button>
@@ -1329,7 +1354,7 @@ export function Comentarios({
             class="mt-1.5 flex flex-col gap-1"
             onSubmit={(e) => {
               e.preventDefault();
-              if (replica.trim() === '') return;
+              if (trabajando || replica.trim() === '') return;
               void onAplicar(
                 // 1-based: es lo que el motor espera y lo que el usuario ve.
                 { op: 'responder', campos: { indice: i + 1, texto: replica.trim() } },
@@ -1354,8 +1379,9 @@ export function Comentarios({
             />
             <button
               type="submit"
-              disabled={trabajando || replica.trim() === ''}
-              class="bg-primary sytue-focus-ring text-2xs self-start rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+              disabled={replica.trim() === ''}
+              aria-disabled={trabajando || undefined}
+              class="bg-primary sytue-focus-ring text-2xs self-start rounded px-2 py-1 font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 aria-disabled:opacity-40"
             >
               {t('pdf.comments.send')}
             </button>
@@ -1401,9 +1427,10 @@ export function Comentarios({
           ve exactamente lo mismo aunque su visor no pinte anotaciones. */}
       <button
         type="button"
-        disabled={trabajando}
-        class="border-border text-text sytue-focus-ring rounded-control mt-2 border px-2 py-1.5 text-xs disabled:opacity-40"
+        aria-disabled={trabajando || undefined}
+        class="border-border text-text sytue-focus-ring rounded-control mt-2 border px-2 py-1.5 text-xs aria-disabled:opacity-40"
         onClick={() => {
+          if (trabajando) return;
           void (async () => {
             const ok = await confirmar({
               mensaje: t('pdf.comments.flatten.confirm'),
@@ -1450,16 +1477,17 @@ function IntercambioDeComentarios({
   const fuente = useFuentePdf(path);
   const entrada = useRef<HTMLInputElement>(null);
   const boton =
-    'border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40';
+    'border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40';
   return (
     <div class="mt-2 flex flex-col gap-1.5">
       <div class="flex flex-wrap gap-2">
         {exportar && (
           <button
             type="button"
-            disabled={trabajando}
+            aria-disabled={trabajando || undefined}
             class={boton}
             onClick={() => {
+              if (trabajando) return;
               const nombre = (path.split('/').pop() ?? '').replace(/\.pdf$/i, '');
               void fuente
                 .exportarComentarios(clave || undefined)
@@ -1472,9 +1500,11 @@ function IntercambioDeComentarios({
         )}
         <button
           type="button"
-          disabled={trabajando}
+          aria-disabled={trabajando || undefined}
           class={boton}
-          onClick={() => entrada.current?.click()}
+          onClick={() => {
+            if (!trabajando) entrada.current?.click();
+          }}
         >
           {t('pdf.comments.import')}
         </button>
@@ -1559,7 +1589,7 @@ function Campos({
       onFocusOut={relleno.dejar}
       onSubmit={(e) => {
         e.preventDefault();
-        onGuardar();
+        if (!trabajando) onGuardar();
       }}
     >
       {!puede && (
@@ -1602,29 +1632,32 @@ function Campos({
       <div class="mt-1 flex flex-wrap gap-2">
         <button
           type="submit"
-          disabled={trabajando}
-          class="bg-primary sytue-focus-ring rounded-control grow px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+          aria-disabled={trabajando || undefined}
+          class="bg-primary sytue-focus-ring rounded-control grow px-2 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] aria-disabled:opacity-40"
         >
           {t('pdf.fields.save')}
         </button>
         <button
           type="button"
-          disabled={trabajando}
+          aria-disabled={trabajando || undefined}
           onClick={() => {
+            if (trabajando) return;
             void fuente
               .exportarDatos(clave || undefined)
               .then((b) => descargarBlob(b, 'datos.xfdf'))
               .catch(() => undefined);
           }}
-          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40"
         >
           {t('pdf.fields.export')}
         </button>
         <button
           type="button"
-          disabled={trabajando}
-          onClick={() => entradaDatos.current?.click()}
-          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+          aria-disabled={trabajando || undefined}
+          onClick={() => {
+            if (!trabajando) entradaDatos.current?.click();
+          }}
+          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40"
         >
           {t('pdf.fields.import')}
         </button>
@@ -1649,8 +1682,9 @@ function Campos({
         />
         <button
           type="button"
-          disabled={trabajando}
+          aria-disabled={trabajando || undefined}
           onClick={() => {
+            if (trabajando) return;
             void (async () => {
               const ok = await confirmar({
                 titulo: t('pdf.fields.flatten.title'),
@@ -1663,7 +1697,7 @@ function Campos({
               }
             })();
           }}
-          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+          class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40"
         >
           {t('pdf.fields.flatten')}
         </button>
@@ -1681,9 +1715,11 @@ function Campos({
           <button
             key={i}
             type="button"
-            disabled={trabajando}
-            onClick={() => relleno.restablecer(accion)}
-            class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+            aria-disabled={trabajando || undefined}
+            onClick={() => {
+              if (!trabajando) relleno.restablecer(accion);
+            }}
+            class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40"
           >
             {rotulo}
           </button>
@@ -1692,9 +1728,11 @@ function Campos({
           <button
             key={que}
             type="button"
-            disabled={trabajando}
-            onClick={() => setHoja(que)}
-            class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs disabled:opacity-40"
+            aria-disabled={trabajando || undefined}
+            onClick={() => {
+              if (!trabajando) setHoja(que);
+            }}
+            class="border-border text-text sytue-focus-ring rounded-control border px-2 py-1.5 text-xs aria-disabled:opacity-40"
           >
             {t(que === 'reunir' ? 'pdf.data.gather' : 'pdf.data.fill')}
           </button>
@@ -2018,6 +2056,7 @@ export function Firmas({
   onAplicar,
   trabajando,
   onComparado,
+  onGuardarAntes,
 }: {
   contenido: Contenido;
   t: ReturnType<typeof docsT>;
@@ -2027,6 +2066,8 @@ export function Firmas({
   trabajando: boolean;
   /** Lo que sale de comparar lo que se firmó con lo que hay. */
   onComparado: ((c: Comparado) => void) | undefined;
+  /** Guarda lo que se estaba rellenando o escribiendo antes de comparar. */
+  onGuardarAntes?: (() => Promise<boolean>) | undefined;
 }) {
   const firmas = contenido.firmas ?? [];
   const [informe, setInforme] = useState<InformeVerificacion | null>(null);
@@ -2035,19 +2076,42 @@ export function Firmas({
   const [comparando, setComparando] = useState(0);
   const [alComparar, setAlComparar] = useState('');
   const enCurso = useRef<Comparador | null>(null);
+  const montado = useRef(true);
+  const rutaActual = useRef(path);
+  const rutaAnterior = useRef(path);
+  const guardandoAntes = useRef(false);
+  const cambioAlGuardar = useRef(false);
   const fuente = useFuentePdf(path);
+  rutaActual.current = path;
+
+  useEffect(
+    () => () => {
+      montado.current = false;
+      enCurso.current = null;
+    },
+    [],
+  );
 
   // Otro documento, otro informe: el de uno no puede quedar pegado al siguiente. Y
   // el mismo documento vuelto a leer (tras añadirle la validación a largo plazo)
   // tampoco: el informe de antes ya no dice lo que hay dentro.
-  useEffect(() => {
+  // Si el cambio de `contenido` viene justo de guardar lo rellenado antes de comparar,
+  // no se corta la comparación que se acaba de pedir.
+  useLayoutEffect(() => {
+    const mismaRuta = rutaAnterior.current === path;
+    rutaAnterior.current = path;
+    if (mismaRuta && guardandoAntes.current) {
+      cambioAlGuardar.current = true;
+      return;
+    }
+    enCurso.current = null;
+    cambioAlGuardar.current = false;
     setInforme(null);
     setEstado('listo');
     setComparando(0);
     setAlComparar('');
-    // Lo que se estuviera comparando ya no es de este, o ya no se mira.
     return () => {
-      enCurso.current = null;
+      if (!guardandoAntes.current) enCurso.current = null;
     };
   }, [path, contenido]);
 
@@ -2060,6 +2124,7 @@ export function Firmas({
   // Verificar cuesta —cada firma resume el fichero entero—, así que es un botón
   // y no algo que corra al abrir el panel.
   const verificar = () => {
+    if (estado === 'trabajando') return;
     setEstado('trabajando');
     fuente
       .verificar(clave || undefined)
@@ -2071,14 +2136,38 @@ export function Firmas({
   };
 
   const compararConFirma = async (firma: number) => {
-    const con = fuente.compararCon({ firma }, clave);
-    enCurso.current = con;
+    if (comparando !== 0) return;
+    const rutaInicio = path;
     setComparando(firma);
     setAlComparar('');
+    if (onGuardarAntes) {
+      guardandoAntes.current = true;
+      let ok = false;
+      try {
+        ok = await onGuardarAntes();
+        // Dejar asentar el re-render de `contenido` que haya disparado el guardado antes de soltar la guarda.
+        await Promise.resolve();
+      } catch {
+        ok = false;
+      } finally {
+        guardandoAntes.current = false;
+      }
+      if (!montado.current || rutaActual.current !== rutaInicio) return;
+      if (!ok) {
+        setComparando(0);
+        return;
+      }
+    }
+    const con = fuente.compararCon({ firma }, clave);
+    enCurso.current = con;
     try {
       const r = await con.comparar();
       if (enCurso.current !== con) return;
       setComparando(0);
+      if (cambioAlGuardar.current) {
+        cambioAlGuardar.current = false;
+        setInforme(null);
+      }
       onComparado?.({ con, nombre: t('pdf.compare.signed'), firmado: true, ...r });
     } catch (e) {
       if (enCurso.current !== con) return;
@@ -2152,8 +2241,9 @@ export function Firmas({
           <Button
             size="sm"
             variant="primary"
+            class="aria-disabled:opacity-50"
             onClick={verificar}
-            disabled={estado === 'trabajando'}
+            aria-disabled={estado === 'trabajando' || undefined}
           >
             {estado === 'trabajando' ? t('pdf.verify.running') : t('pdf.verify.run')}
           </Button>
@@ -2215,13 +2305,15 @@ function ValidacionLargoPlazo({
       <Button
         size="sm"
         variant="secondary"
-        disabled={trabajando}
-        onClick={() =>
+        class="aria-disabled:opacity-50"
+        aria-disabled={trabajando || undefined}
+        onClick={() => {
+          if (trabajando) return;
           void onAplicar(
             { op: 'validacion', ...(sellar ? { campos: { sellar: '1' } } : {}) },
             t('pdf.saved.annotated'),
-          )
-        }
+          );
+        }}
       >
         {t('pdf.ltv.run')}
       </Button>
@@ -2358,6 +2450,7 @@ function FirmaVerificadaFicha({
  * respuesta sin dónde comprobarla no sirve de nada.
  */
 function Asistente({
+  cifrado,
   onCargarTexto,
   sinCapaDeTexto,
   contenido,
@@ -2365,6 +2458,8 @@ function Asistente({
   pagina,
   t,
 }: {
+  /** El PDF está en la bóveda: se avisa de que preguntar lo saca del cifrado. */
+  cifrado: boolean;
   onCargarTexto: () => Promise<(Fragmento[] | null)[] | null>;
   /** Un escaneo: no hay letras que extraer, hay que mirarlas. */
   sinCapaDeTexto: boolean;
@@ -2519,6 +2614,7 @@ function Asistente({
   return (
     <div class="flex flex-col gap-2">
       <p class="text-text-muted text-xs">{t('pdf.ai.hint')}</p>
+      {cifrado && <AvisoIACifrada locale={documentLocale()} />}
 
       {/* EN UN ESCANEO, LEER ES EL PRIMER PASO Y SE DICE LO QUE CUESTA. Una
           pantalla que dispara doce consultas de pago sin avisar es una factura
@@ -2739,9 +2835,12 @@ function BuscarParaCensurar({
         </label>
         <button
           type="button"
-          disabled={buscando || trabajando || (consulta.trim() === '' && patrones.length === 0)}
-          onClick={pedir}
-          class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 disabled:opacity-40"
+          disabled={consulta.trim() === '' && patrones.length === 0}
+          aria-disabled={buscando || trabajando || undefined}
+          onClick={() => {
+            if (!buscando && !trabajando) pedir();
+          }}
+          class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 disabled:opacity-40 aria-disabled:opacity-40"
         >
           {buscando ? t('pdf.replace.checking') : t('pdf.redactSearch.find')}
         </button>
@@ -2772,12 +2871,14 @@ function BuscarParaCensurar({
             />
             <button
               type="button"
-              disabled={trabajando || descartadas.size === encontradas.length}
+              disabled={descartadas.size === encontradas.length}
+              aria-disabled={trabajando || undefined}
               onClick={() => {
+                if (trabajando) return;
                 onMarcar(marcasDe(encontradas, descartadas));
                 setHallado(null);
               }}
-              class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+              class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 aria-disabled:opacity-40"
             >
               {t('pdf.redactSearch.mark', { n: encontradas.length - descartadas.size })}
             </button>
@@ -2833,7 +2934,7 @@ function Buscar({
 
   /** Pide qué cambiaría, sin cambiar nada. */
   const revisar = (): void => {
-    if (consulta.trim() === '') return;
+    if (revisando || trabajando || consulta.trim() === '') return;
     setRevisando(true);
     void fuente
       .buscarTexto({ buscar: consulta, reemplazar: reemplazo }, clave || undefined)
@@ -2843,6 +2944,7 @@ function Buscar({
   };
 
   const aplicarReemplazo = (): void => {
+    if (trabajando) return;
     void onAplicar(
       {
         op: 'reemplazar-texto',
@@ -2905,9 +3007,10 @@ function Buscar({
           />
           <button
             type="button"
-            disabled={revisando || trabajando || consulta.trim() === ''}
+            disabled={consulta.trim() === ''}
+            aria-disabled={revisando || trabajando || undefined}
             onClick={revisar}
-            class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 disabled:opacity-40"
+            class="border-border text-text sytue-focus-ring text-2xs rounded-control self-start border px-2 py-1 disabled:opacity-40 aria-disabled:opacity-40"
           >
             {revisando ? t('pdf.replace.checking') : t('pdf.replace.check')}
           </button>
@@ -2946,9 +3049,9 @@ function Buscar({
               </ul>
               <button
                 type="button"
-                disabled={trabajando}
+                aria-disabled={trabajando || undefined}
                 onClick={aplicarReemplazo}
-                class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+                class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] aria-disabled:opacity-40"
               >
                 {t('pdf.replace.apply', { count: coincidencias.length })}
               </button>
@@ -3013,6 +3116,7 @@ export function Editar({
     analisis: AnalisisEdicion | null;
   }>();
   const fuente = useFuentePdf(path);
+  const dedo = useDedo();
 
   useEffect(() => {
     let vivo = true;
@@ -3060,7 +3164,7 @@ export function Editar({
       )}
 
       <FilaDeEditar boton={t('pdf.tool.block')} onClick={() => onEditarEnPagina('bloque')}>
-        {t('pdf.block.hint')}
+        {t(dedo ? 'pdf.block.hint.touch' : 'pdf.block.hint')}
       </FilaDeEditar>
       <FilaDeEditar boton={t('pdf.tool.image')} onClick={() => onEditarEnPagina('imagen')}>
         {t('pdf.edit.images')}: {analisis.num_imagenes}

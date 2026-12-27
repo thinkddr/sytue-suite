@@ -137,6 +137,7 @@ export function MandosDeTarjeta({
       ) : null}
       <span class="pointer-events-auto absolute right-1 bottom-1">
         <Dropdown
+          cierraAlElegir
           label={titulo}
           align="end"
           trigger={(props) => (
@@ -145,26 +146,16 @@ export function MandosDeTarjeta({
             </IconButton>
           )}
         >
-          {(cerrar) => {
-            const y = (hacer: () => void) => () => {
-              cerrar();
-              hacer();
-            };
-            return (
-              <>
-                <MenuItem icon={<Icon name="pin" size={16} />} onClick={y(alFijar)}>
-                  {t(fijado ? 'albums.unpin' : 'albums.pin')}
-                </MenuItem>
-                <MenuItem icon={<Icon name="pen" size={16} />} onClick={y(alRenombrar)}>
-                  {t('album.rename')}
-                </MenuItem>
-                <MenuSeparator />
-                <MenuItem danger icon={<Icon name="trash" size={16} />} onClick={y(alBorrar)}>
-                  {t('albums.delete')}
-                </MenuItem>
-              </>
-            );
-          }}
+          <MenuItem icon={<Icon name="pin" size={16} />} onClick={alFijar}>
+            {t(fijado ? 'albums.unpin' : 'albums.pin')}
+          </MenuItem>
+          <MenuItem icon={<Icon name="pen" size={16} />} onClick={alRenombrar}>
+            {t('album.rename')}
+          </MenuItem>
+          <MenuSeparator />
+          <MenuItem danger icon={<Icon name="trash" size={16} />} onClick={alBorrar}>
+            {t('albums.delete')}
+          </MenuItem>
         </Dropdown>
       </span>
     </div>

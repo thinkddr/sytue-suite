@@ -408,6 +408,7 @@ func (v *Vault) eraseBatch(ctx context.Context, version int64, batch eraseReques
 		done, err := v.server.ErasePQVault(ctx, v.scope, batch.PQVaultErase)
 		if err == nil {
 			v.forget(batch.Records)
+			storage.AddEraseSourceRetained(ctx, done.SourceRetained)
 			return done.Version, nil
 		}
 		err = serverError(err)
@@ -424,7 +425,8 @@ func (v *Vault) eraseBatch(ctx context.Context, version int64, batch eraseReques
 
 const eraseRestRetries = 3
 
-// forget quita de la memoria de la bóveda los registros que ya no están en el servidor.
+// forget quita de la memoria de la bóveda, y de su copia en el dispositivo, los registros
+// que ya no están en el servidor.
 func (v *Vault) forget(records []string) {
 	gone := make(map[string]bool, len(records))
 	for _, id := range records {
@@ -432,4 +434,5 @@ func (v *Vault) forget(records []string) {
 		v.fragmentos.Delete(id)
 	}
 	v.espejo.quitar(gone)
+	v.guardarEspejo()
 }

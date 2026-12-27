@@ -484,6 +484,7 @@
   "vault.accessDenied": "Votre compte n’a pas accès à ses données chiffrées dans cette organisation pour le moment. Si vous pensez qu’il s’agit d’une erreur, contactez les personnes qui gèrent votre organisation.",
   "vault.addPasskey": "Ajouter une clé d’accès",
   "vault.addPasskeyBody": "Votre compte n’a pas de mot de passe Sytue : ce qui ouvre vos données chiffrées, c’est une clé d’accès compatible. Ajoutez-la dans le navigateur ; celle de cet appareil (empreinte, visage ou verrouillage de l’écran) convient généralement. Une fois terminé, vous revenez ici et vos données s’ouvrent.",
+  "vault.aiNote": "Ce contenu est chiffré de bout en bout. Si vous utilisez Sytue AI, cet appareil le lui envoie pour qu’il puisse le lire et répondre. Cela n’arrive que lorsque vous le demandez, et ce qui est enregistré reste chiffré.",
   "vault.attention": "Vos données chiffrées demandent votre attention",
   "vault.copyCancel": "Annuler la copie",
   "vault.copyCancelHint": "Si cette copie est bloquée, vous pouvez l’annuler : rien n’est supprimé.",

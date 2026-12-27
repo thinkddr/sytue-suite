@@ -15,7 +15,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"git.sytue.eu/sytue/one/platform/pkg/hubnotify"
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/id/internal/store"
 )
@@ -88,14 +87,17 @@ func pasadaDeRetiradas(t *testing.T, s *Server, registro *bytes.Buffer, nombre s
 // purga. Pero una vez al día por organización, no en cada pasada del barrido
 // (cada diez minutos): una organización son tantas filas como personas. Una
 // organización nueva que pasa la semana sí se dice en la pasada siguiente, una de
-// menos de una semana no se dice (aún puede ser una caída de Rooms), y cumplido el
-// periodo todas se vuelven a decir: es un recordatorio diario, no uno por
-// arranque. El periodo se acorta aquí fijando el freno antes de la primera.
+// menos de una semana no se dice (aún puede ser una caída de Rooms), y cumplidas
+// las 24 h reales de periodoAvisoRetiradas todas se vuelven a decir: es un
+// recordatorio diario, no uno por arranque. El reloj virtual de testing/synctest
+// permite avanzar las 24 h exactas sin dormir en tiempo real ni depender de la
+// carga del runner, y sin sustituir el freno de producción.
 //
 // VISTO EN ROJO (2026-12-14): sin el freno (primera siempre true), «segunda
 // pasada del mismo periodo: 2 ERROR, quiero 0»; con el corte en time.Now() y no
-// una semana atrás, «primera pasada: 3 ERROR, quiero 2»; con un freno que no mira
-// el que fija la prueba y usa el de producción (24 h), «pasado el periodo: 0
+// una semana atrás, «primera pasada: 3 ERROR, quiero 2».
+// VISTO EN ROJO (2026-12-25): con periodoAvisoRetiradas acortado a 23 h, «antes
+// de cumplirse el día: 3 ERROR, quiero 0»; alargado a 25 h, «cumplido el día: 0
 // ERROR, quiero 3».
 func TestLaRetiradaDeUnaOrganizacionQueRoomsNoConfirmaSeDiceUnaVezAlDia(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -107,8 +109,6 @@ func TestLaRetiradaDeUnaOrganizacionQueRoomsNoConfirmaSeDiceUnaVezAlDia(t *testi
 			store.RetiradaSinConfirmar{Organizacion: "gamma", EstadoOrganizacion: "deleted", Personas: 40, Desde: ahora.Add(-30 * 24 * time.Hour), Intentos: 9000, UltimoError: "rooms no confirmó la revocación de Matrix: respondió 400"},
 		)
 		s, registro := conRetiradas(&retiradas)
-		const periodo = 300 * time.Millisecond
-		s.retiradasAvisadas.vez = hubnotify.NuevaUnaVez(periodo)
 
 		pasada := func(nombre string, quiero ...string) string {
 			t.Helper()
@@ -136,9 +136,20 @@ func TestLaRetiradaDeUnaOrganizacionQueRoomsNoConfirmaSeDiceUnaVezAlDia(t *testi
 		retiradas = append(retiradas, store.RetiradaSinConfirmar{Organizacion: "delta", EstadoOrganizacion: "deleted", Personas: 2, Desde: ahora.Add(-7*24*time.Hour - time.Minute)})
 		pasada("pasada con una organización nueva que pasa la semana", "delta")
 
-		time.Sleep(periodo + 50*time.Millisecond)
-		pasada("pasado el periodo", "acme", "gamma", "delta")
+		time.Sleep(24*time.Hour - time.Nanosecond)
+		pasada("antes de cumplirse el día")
+
+		time.Sleep(time.Nanosecond)
+		pasada("cumplido el día", "acme", "gamma", "delta")
 	})
+}
+
+// TestPeriodoAvisoRetiradasEsUnDia vigila que el periodo de repetición del aviso
+// de retiradas sin confirmar siga siendo exactamente 24 horas (una vez al día).
+func TestPeriodoAvisoRetiradasEsUnDia(t *testing.T) {
+	if periodoAvisoRetiradas != 24*time.Hour {
+		t.Fatalf("periodoAvisoRetiradas = %v, quiero %v", periodoAvisoRetiradas, 24*time.Hour)
+	}
 }
 
 // Eliminar una organización se deshace reactivándola. Si su retirada sigue sin

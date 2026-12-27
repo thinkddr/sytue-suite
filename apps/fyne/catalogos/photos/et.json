@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Vähendatud koopiat ei õnnestunud ette valmistada.",
   "viewer.edit": "Muuda",
   "viewer.editDescription": "Muuda kirjeldust",
+  "viewer.encryptedNote": "See foto dekrüpteeritakse ainult selles seadmes. Sarnased fotod, Läheduses ja mälestused seda ei hõlma ning Sytue AI näeb seda ainult siis, kui selle kohta küsid.",
   "viewer.imageCopied": "Pilt kopeeritud",
   "viewer.info": "Teave",
   "viewer.infoCamera": "Kaamera",

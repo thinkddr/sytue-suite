@@ -25,6 +25,7 @@ const (
 
 // rayaSuelta es un trazo recto y fino de la página.
 type rayaSuelta struct {
+	pagina int
 	camino []int
 	puntas [2][2]float64 // en la página
 	grosor float64
@@ -45,9 +46,11 @@ type rayaDeLetra struct {
 
 // Dónde va una nueva y lo gruesa que es, en em.
 const (
-	emSubrayado = 0.13
-	emTachado   = -0.27
-	emRaya      = 0.06
+	emSubrayado         = 0.13
+	emTachado           = -0.27
+	emSubrayadoVertical = -0.58
+	emTachadoVertical   = 0
+	emRaya              = 0.06
 )
 
 // --- Leerlas ----------------------------------------------------------------------
@@ -66,7 +69,7 @@ func (t *lectorDeTexto) raya(k int, como pintado, r *lecturaDeNivel) *rayaSuelta
 	if t.rayas == nil || como.relleno == como.trazo || len(*t.rayas) >= maxRayas || len(r.ocultas) > 0 {
 		return nil
 	}
-	y := &rayaSuelta{camino: append(slices.Clip(t.camino), k), traza: como.trazo}
+	y := &rayaSuelta{pagina: t.pagina, camino: append(slices.Clip(t.camino), k), traza: como.trazo}
 	if !y.leer(t.n, r.trazado, k, r) || cajaVacia(cajaComun(ensanchada(cajaDePuntos(y.puntas[:]), [2]float64{y.grosor, y.grosor}), r.estado().recorte.caja)) {
 		return nil
 	}
@@ -159,10 +162,16 @@ func conSusRayas(bs []*bloqueDeTexto, rayas []*rayaSuelta) []*bloqueDeTexto {
 			slices.SortFunc(cs, func(p, q colocada) int { return cmp.Compare(p.b, q.b) })
 			enEjes[ejes] = cs
 		}
+		vertical := b.primero().st.fuente.vertical
 		for _, r := range b.renglones {
 			mayor := r.emEntre(math.Inf(-1), math.Inf(1))
-			i, _ := slices.BinarySearchFunc(cs, r.b-emDebajo*mayor, func(c colocada, v float64) int { return cmp.Compare(c.b, v) })
-			for ; i < len(cs) && cs[i].b <= r.b+emEncima*mayor; i++ {
+			subeMin, subeMax := r.subidas()
+			minB, maxB := r.b+subeMin-emDebajo*mayor, r.b+subeMax+emEncima*mayor
+			if vertical {
+				minB, maxB = r.b-emVertical*mayor, r.b+emVertical*mayor
+			}
+			i, _ := slices.BinarySearchFunc(cs, minB, func(c colocada, v float64) int { return cmp.Compare(c.b, v) })
+			for ; i < len(cs) && cs[i].b <= maxB; i++ {
 				c := cs[i]
 				if clase, es := r.claseDe(r.b-c.b, c.grosor, c.desde, c.hasta); es && !c.deLetras {
 					c.deLetras = true
@@ -218,8 +227,9 @@ func (b *bloqueDeTexto) rayaEn(us []unidad, i int, clase claseDeRaya) bool {
 
 // Hasta dónde puede estar de la línea base una raya que es de su renglón, en em.
 const (
-	emDebajo = 0.3
-	emEncima = 0.45
+	emDebajo   = 0.3
+	emEncima   = 0.45
+	emVertical = 0.85
 )
 
 // claseDe dice si es suya la que baja eso de la línea base y va de un sitio a otro, y qué es. La que
@@ -230,13 +240,56 @@ func (r *renglonDeTexto) claseDe(baja, grosor, desde, hasta float64) (claseDeRay
 	if grosor > 0.2*em || desde < r.a-0.3*em || hasta > r.hasta+0.3*em || hasta-desde <= 0.2*em {
 		return 0, false
 	}
-	switch baja /= em; {
-	case baja >= 0.02 && baja <= emDebajo:
+	if r.ops[0].st.fuente.vertical {
+		switch abs := math.Abs(baja / em); {
+		case abs >= 0.42 && abs <= emVertical:
+			return rayaDebajo, true
+		case abs <= 0.15:
+			return rayaEnMedio, true
+		}
+		return 0, false
+	}
+	switch rel := (baja + r.subidaEntre(desde, hasta)) / em; {
+	case rel >= 0.02 && rel <= emDebajo:
 		return rayaDebajo, true
-	case baja <= -0.15 && baja >= -emEncima:
+	case rel <= -0.15 && rel >= -emEncima:
 		return rayaEnMedio, true
 	}
 	return 0, false
+}
+
+// subidas son la menor y la mayor subida (Ts o desplazamiento) de las letras del renglón.
+func (r *renglonDeTexto) subidas() (menor, mayor float64) {
+	for i := range r.letras {
+		if r.letras[i].esEspacio() {
+			continue
+		}
+		s := r.letras[i].subida()
+		menor, mayor = min(menor, s), max(mayor, s)
+	}
+	return menor, mayor
+}
+
+// subidaEntre es la subida común de todas las letras en [desde, hasta] si todas van subidas o
+// bajadas lo mismo (un texto entero en superíndice o subíndice); cero si alguna está en la base.
+func (r *renglonDeTexto) subidaEntre(desde, hasta float64) float64 {
+	x, hay, comun := r.a, false, 0.0
+	for i := range r.letras {
+		l := &r.letras[i]
+		if medio := x + l.ancho/2; medio >= desde && medio <= hasta && !l.esEspacio() {
+			s := l.subida()
+			if math.Abs(s) <= 0.05*l.estilo.em() {
+				return 0
+			}
+			if !hay {
+				comun, hay = s, true
+			} else if math.Abs(s-comun) > 0.05*l.estilo.em() {
+				return 0
+			}
+		}
+		x += l.ancho + l.tras
+	}
+	return comun
 }
 
 // emEntre es el cuerpo de la letra más grande que hay de un sitio a otro del renglón, o el del
@@ -298,7 +351,7 @@ func trasElTabulador(ls []letraPuesta) int {
 // --- Cambiarlas -------------------------------------------------------------------
 
 // conRaya pone o quita las de una clase. La que ya estaba se queda como era.
-func conRaya(ys []rayaDeLetra, clase claseDeRaya, pon *bool, em float64) []rayaDeLetra {
+func conRaya(ys []rayaDeLetra, clase claseDeRaya, pon *bool, em float64, vertical bool) []rayaDeLetra {
 	esDeEsa := func(y rayaDeLetra) bool { return y.clase == clase }
 	switch {
 	case pon == nil || *pon && slices.ContainsFunc(ys, esDeEsa):
@@ -307,7 +360,12 @@ func conRaya(ys []rayaDeLetra, clase claseDeRaya, pon *bool, em float64) []rayaD
 		return slices.DeleteFunc(slices.Clone(ys), esDeEsa)
 	}
 	baja := emSubrayado
-	if clase == rayaEnMedio {
+	if vertical {
+		baja = emSubrayadoVertical
+		if clase == rayaEnMedio {
+			baja = emTachadoVertical
+		}
+	} else if clase == rayaEnMedio {
 		baja = emTachado
 	}
 	return append(slices.Clip(ys), rayaDeLetra{clase: clase, baja: baja * em, grosor: emRaya * em})
@@ -320,18 +378,46 @@ func (c *cambioDeEstilo) deRayas() bool { return c.subrayado != nil || c.tachado
 // texto que tiene al lado; si no lo tiene, sube con ellas.
 func (c *cambioDeEstilo) rayas(l letraPuesta, f float64) []rayaDeLetra {
 	ys, em := l.rayas, l.estilo.em()*f
+	vertical := l.estilo.fuente != nil && l.estilo.fuente.vertical
+	subida, subido := l.subida(), l.sube(c.em)
 	if c.base == nil && f != 1 {
 		ys = conEscala(ys, f, 0)
 	}
 	switch {
 	case c.base != nil:
 		em = c.em
-	case l.sube(c.em):
+	case subido && !c.solo:
 		em = c.em * f
 	}
-	ys = conRaya(conRaya(ys, rayaDebajo, c.subrayado, em), rayaEnMedio, c.tachado, em)
-	if c.base != nil && c.solo && *c.base != 0 {
-		ys = conEscala(ys, encogeIndice, *c.base)
+	antes := len(ys)
+	ys = conRaya(conRaya(ys, rayaDebajo, c.subrayado, em, vertical), rayaEnMedio, c.tachado, em, vertical)
+	return c.ajustarRayasPosicion(ys, antes, subida, subido, f)
+}
+
+func (c *cambioDeEstilo) ajustarRayasPosicion(ys []rayaDeLetra, antes int, subida float64, subido bool, f float64) []rayaDeLetra {
+	if !c.solo {
+		return ys
+	}
+	if c.base == nil {
+		if !subido || len(ys) <= antes {
+			return ys
+		}
+		ys = slices.Clone(ys)
+		for i := antes; i < len(ys); i++ {
+			ys[i].baja -= subida * f
+		}
+		return ys
+	}
+	switch {
+	case *c.base != 0 && !subido:
+		return conEscala(ys, encogeIndice, *c.base)
+	case *c.base != 0 && subido:
+		return conEscala(ys, 1, *c.base-subida)
+	case *c.base == 0 && subido:
+		ys = slices.Clone(ys)
+		for i := range ys {
+			ys[i].baja, ys[i].grosor = (ys[i].baja+subida)*f, ys[i].grosor*f
+		}
 	}
 	return ys
 }
@@ -348,9 +434,6 @@ func conEscala(ys []rayaDeLetra, f, sube float64) []rayaDeLetra {
 // rayarSolo pone o quita las del bloque, o de esa parte de su texto, sin tocar las letras, que ya se
 // han llevado a otro sitio con esa matriz.
 func (w *escritorDeTexto) rayarSolo(b *bloqueDeTexto, c CambioDeTextoPuesto, estilo cambioDeEstilo, mover matriz) error {
-	if b.primero().st.fuente.vertical {
-		return errSoloMover
-	}
 	us, _ := b.unidades()
 	desde, hasta := 0, len(us)
 	if c.Hasta > c.Desde {
@@ -365,7 +448,9 @@ func (w *escritorDeTexto) rayarSolo(b *bloqueDeTexto, c CambioDeTextoPuesto, est
 		if suyas[r] == nil {
 			suyas[r] = slices.Clone(r.letras)
 		}
-		suyas[r][u.letra].rayas = estilo.rayas(r.letras[u.letra], 1)
+		est := estilo
+		est.solo = r.subidaEntre(r.a, r.hasta) != 0
+		suyas[r][u.letra].rayas = est.rayas(r.letras[u.letra], 1)
 	}
 	for i, r := range b.renglones {
 		ls := suyas[r]
@@ -387,7 +472,7 @@ func (w *escritorDeTexto) rayarSolo(b *bloqueDeTexto, c CambioDeTextoPuesto, est
 			}
 		}
 		for _, y := range r.rayas {
-			w.en(y.camino).quitar = true
+			w.en(y.pagina, y.camino).quitar = true
 		}
 		w.trazarRayas(r.ops[len(r.ops)-1], renglonNuevo{letras: ls, a: r.a, b: r.b}, mover)
 	}
@@ -397,7 +482,7 @@ func (w *escritorDeTexto) rayarSolo(b *bloqueDeTexto, c CambioDeTextoPuesto, est
 // llevarRayas mueve las de un renglón con él, y les cambia el color si son del de su texto.
 func (w *escritorDeTexto) llevarRayas(r *renglonDeTexto, mover matriz, color *[3]float64) {
 	for _, y := range r.rayas {
-		c := w.en(y.camino)
+		c := w.en(y.pagina, y.camino)
 		c.mover = mover
 		switch {
 		case color == nil || !y.delTexto:

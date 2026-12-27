@@ -526,6 +526,7 @@
   "viewer.downloadReducedFailed": "Pomanjšane kopije ni bilo mogoče pripraviti.",
   "viewer.edit": "Uredi",
   "viewer.editDescription": "Uredi opis",
+  "viewer.encryptedNote": "Ta fotografija se dešifrira samo v tej napravi. Podobne fotografije, V bližini in spomini je ne vključujejo, Sytue AI pa jo vidi samo, če vprašate o njej.",
   "viewer.imageCopied": "Slika je kopirana",
   "viewer.info": "Informacije",
   "viewer.infoCamera": "Fotoaparat",

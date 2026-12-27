@@ -4,6 +4,7 @@
 package vaultfiles
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -170,14 +171,14 @@ func TestUnRegistroQueNoSeEntiendeNoCierraLosDemas(t *testing.T) {
 	b.bien(b.repo.Delete(ctx, api.DriveFile, basura.ID))
 	otro, _ := b.otro()
 	for i, id := range []string{raro.ID, viaje.ID} {
-		if apartados, err := b.repo.SetAside(ctx); err != nil || apartados != i {
+		if apartados, err := b.repo.SetAside(ctx); err != nil || len(apartados) != i {
 			t.Fatal("cuenta lo que no es:", apartados, err)
 		}
 		estropea(b, id)
 		b.bien(b.repo.Refresh(ctx))
 	}
 	// La carpeta, el fichero, y lo que lleva la carpeta dentro.
-	if apartados, err := b.repo.SetAside(ctx); err != nil || apartados != 3 {
+	if apartados, err := b.repo.SetAside(ctx); err != nil || !slices.Equal(apartados, []string{"Viaje", "dentro.txt", "raro.txt"}) {
 		t.Fatal("no se dice:", apartados, err)
 	}
 	if vistos := b.abre(b.repo, otro, carpetaID); !slices.Equal(vistos, []string{"bien.txt", "f0.bin", "f1.bin", "f2.bin"}) {
@@ -258,5 +259,61 @@ func TestUnContenidoIlegibleNoCierraSuCarpeta(t *testing.T) {
 		if _, err := otro.File(ctx, x.ID); err == nil {
 			t.Fatal("se da por bueno lo que no se puede leer")
 		}
+	}
+}
+
+// Lo que cuelga de una carpeta que no está en este Drive se ve en «Mi unidad». La
+// importación trae lo que es de la persona, y un fichero suyo dentro de la carpeta de otra
+// —de cuando «Mi unidad» era una para toda la organización (mig. 0032)— llega sin ella.
+//
+// VISTO EN ROJO (2026-12-26): nada de eso salía en ningún sitio, y Drive decía en cada
+// apertura «Algo de tu Drive no se puede leer», cuando se lee todo.
+func TestLoQueLlegaSinSuCarpetaSeVeEnMiUnidad(t *testing.T) {
+	const (
+		ajena  = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fa0"
+		viaje  = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fa1"
+		sola   = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fa2"
+		acta   = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fb0"
+		dentro = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fb1"
+		tirada = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fb2"
+		stamp  = `"created_at": "2026-01-01T10:00:00+00:00", "updated_at": "2026-01-02T10:00:00+00:00"`
+	)
+	ctx := t.Context()
+	fuente := fuenteComoEnProduccion()
+	fila := func(kind, id, payload string) {
+		fuente.rows = append(fuente.rows, storage.LegacySourceRow{Kind: kind, ID: id, Payload: []byte(payload)})
+	}
+	fichero := func(id, carpeta, nombre, mas string) {
+		datos := []byte(nombre)
+		fuente.blobs["file/"+id] = datos
+		fila("file", id, fmt.Sprintf(`{"id": %q, "name": %q, "version": 1, "folder_id": %q, "owner_sub": "persona-1", "size_bytes": %d, "content_type": "text/plain", %s%s}`, id, nombre, carpeta, len(datos), mas, stamp))
+	}
+	fila("folder", viaje, `{"id": "`+viaje+`", "name": "Viaje", "owner_sub": "persona-1", "parent_id": "`+ajena+`", `+stamp+`}`)
+	fila("folder", sola, `{"id": "`+sola+`", "name": "Sola", "owner_sub": "persona-1", "parent_id": null, `+stamp+`}`)
+	fichero(acta, ajena, "acta.txt", "")
+	fichero(dentro, viaje, "dentro.txt", "")
+	fichero(tirada, ajena, "tirada.txt", `"deleted_at": "2026-01-03T10:00:00+00:00", `)
+	slices.SortFunc(fuente.rows, func(a, b storage.LegacySourceRow) int {
+		return cmp.Or(strings.Compare(a.Kind, b.Kind), strings.Compare(a.ID, b.ID))
+	})
+	b := nuevoBancoEliminarDe(t, fuente)
+	if _, err := b.repo.ResumeUploads(ctx); err != nil { // lo que hace la app al abrir Drive
+		t.Fatal(err)
+	}
+	if apartado, err := b.repo.SetAside(ctx); err != nil || len(apartado) != 0 {
+		t.Fatal("dice que no se puede leer lo que se lee:", apartado, err)
+	}
+	otro, _ := b.otro()
+	if vistos := b.abre(b.repo, otro, raizID); !slices.Equal(vistos, []string{"Documentos", "Sola", "Viaje", "acta.txt"}) {
+		t.Fatal("en «Mi unidad» no sale:", vistos)
+	}
+	if vistos := nombres(t, otro, viaje); !slices.Equal(vistos, []string{"dentro.txt"}) {
+		t.Fatal("la carpeta rescatada no lleva lo suyo:", vistos)
+	}
+	if papelera := b.papelera(otro); !slices.Equal(papelera, []string{tirada}) {
+		t.Fatal("lo que estaba en la papelera no sale en ella:", papelera)
+	}
+	if datos := leerFichero(t, otro, acta); string(datos) != "acta.txt" {
+		t.Fatalf("no vuelve igual: %q", datos)
 	}
 }

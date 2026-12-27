@@ -158,7 +158,7 @@ export const pl: AppCatalog<typeof en> = {
   'notebook.title': 'Nazwa',
   'layout.label': 'Układ',
   'layout.tree': 'Drzewo',
-  'layout.tree.hint': 'Notatki jako drzewo po lewej, notatka po prawej. Domyślny.',
+  'layout.tree.hint': 'Notatki jako drzewo po lewej, notatka po prawej.',
   'tree.rename': 'Zmień nazwę',
   'tree.newInside': 'Nowa notatka wewnątrz',
   'tree.unnest': 'Wyjmij z nadrzędnej',

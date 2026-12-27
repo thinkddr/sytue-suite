@@ -5,7 +5,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, expect, test } from 'bun:test';
 import type { Pagina } from './api';
-import { lasPuestas, type Ventana } from './ventanas';
+import { hojaEn, lasPuestas, type Ventana } from './ventanas';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -25,8 +25,8 @@ const ventana = (mas: Partial<Ventana> = {}): Ventana => ({
   desde: 0,
   ...mas,
 });
-const puestas = (v: Ventana, vecinas = 2) => {
-  const si = lasPuestas(v, paginas, vecinas);
+const puestas = (v: Ventana, vecinas = 2, altoVentana?: number) => {
+  const si = lasPuestas(v, paginas, vecinas, altoVentana);
   const son = paginas.map((p) => p.numero).filter(si);
   return [son[0], son.at(-1), son.length];
 };
@@ -43,6 +43,8 @@ test('de un documento largo solo están puestas las páginas de alrededor', () =
   // Alejando caben más, y de dos en dos, el doble.
   expect(puestas(ventana({ zoom: 0.25 }))).toEqual([95, 105, 11]);
   expect(puestas(ventana({ dosPaginas: true }))).toEqual([96, 104, 9]);
+  // Con la mitad de alto (vista dividida en cuatro o dos pisos), monta menos páginas.
+  expect(puestas(ventana({ zoom: 0.25 }), 1, window.innerHeight / 2)).toEqual([97, 103, 7]);
 });
 
 test('ni lo que se selecciona ni donde se escribe se quita al alejarse', () => {
@@ -62,4 +64,20 @@ test('ni lo que se selecciona ni donde se escribe se quita al alejarse', () => {
     true,
     false,
   ]);
+});
+
+test('hojaEn encuentra la página por búsqueda binaria y respeta la pareja en vista doble', () => {
+  const caja = (pagina: number, offsetTop: number, offsetHeight: number) =>
+    ({ dataset: { pagina: String(pagina) }, offsetTop, offsetHeight }) as unknown as HTMLElement;
+  const simples = Array.from({ length: 100 }, (_, i) => caja(i + 1, i * 820, 800));
+  expect(hojaEn(simples, 0, 1)).toBe(1);
+  expect(hojaEn(simples, 50 * 820 + 400, 1)).toBe(51);
+  expect(hojaEn(simples, 50 * 820 + 810, 1)).toBeNull(); // hueco entre páginas
+
+  // Vista doble con dos hojas en la misma fila (incluso con alturas distintas).
+  const dobles = [caja(1, 0, 800), caja(2, 0, 500), caja(3, 820, 800), caja(4, 820, 800)];
+  expect(hojaEn(dobles, 300, 2)).toBe(2);
+  expect(hojaEn(dobles, 300, 1)).toBe(1);
+  expect(hojaEn(dobles, 700, 2)).toBe(1);
+  expect(hojaEn(dobles, 1000, 4)).toBe(4);
 });

@@ -557,6 +557,8 @@ export const nb: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Det finnes allerede et element som heter «{name}» i mappen det lå i.',
   'trash.restoreFailed': 'Det kunne ikke gjenopprettes.',
   'trash.purged': '«{name}» er slettet permanent.',
+  'trash.purgeSourceRetained':
+    'Serveren beholder fortsatt deler av den gamle kopien (for eksempel hvis den er delt eller ble endret etter kryptering).',
   'trash.purgeDenied': '«{name}» kan ikke slettes',
   'trash.purgeFailed': 'Det kunne ikke slettes.',
   'trash.emptyAll': 'Tøm papirkurven',

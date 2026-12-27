@@ -87,6 +87,8 @@ type OpcionesRender struct {
 	// LineasFinas pinta los trazos de la página a un píxel, midan lo que midan: en un plano
 	// apretado, las gruesas tapan lo de al lado. Ni las letras ni las anotaciones.
 	LineasFinas bool
+	// Sobreimpresion simula la sobreimpresión CMYK y de tintas directas (SepararTintasPDF).
+	Sobreimpresion bool
 
 	// trozo, si no está vacío, son los píxeles de la página que se quieren (RenderizarPaginaRGBA):
 	// los que saldrían pintándola entera —en un borde puede cambiar el redondeo—, sin pagar el resto.
@@ -408,6 +410,9 @@ type lienzo struct {
 	// Liberation incrustada, y aquí queda la letra de cada apariencia para que
 	// quien aplana escriba su subconjunto (letraParaRedibujar).
 	incrustadas map[*pdfStream]*letraAnot
+	// incrustadasVarias es como incrustadas para un comentario con varios formatos
+	// (/RC) que usa más de una variante de letra en la misma apariencia.
+	incrustadasVarias map[*pdfStream]map[string]*letraAnot
 	// aplanarSinIncrustar es aplanar cuando no se ha podido escribir el
 	// subconjunto: todo va con la Helvetica sin incrustar, como antes de la
 	// Liberation, y nada con un nombre que el documento no declara.
@@ -419,6 +424,13 @@ type lienzo struct {
 	// muestras, para que el rasterizador no tenga que codificar y volver a
 	// decodificar el PNG que el SVG necesita y él no.
 	ultimaImagen image.Image
+	// ultimaConMascara dice si la última imagen decodificada trae su propia
+	// máscara suave (p. ej. un JPEG 2000 con /SMaskInData), que sustituye a la
+	// del estado gráfico (§11.6.5.3).
+	ultimaConMascara bool
+	// ultimaOmitida dice que la última imagen no se debe pintar (sin recuadro
+	// gris), p. ej. un JPEG cuyo tamaño no cuadra con el PDF.
+	ultimaOmitida bool
 
 	// recolectando cambia lo que hace `Do` sobre una imagen: en vez de dibujarla,
 	// la apunta con su colocación. Lo usa el OCR, que necesita saber DÓNDE está
@@ -616,6 +628,17 @@ func (d *PDFDoc) RenderizarPaginaPNG(i int, opts OpcionesRender) ([]byte, error)
 // pasar por un PNG para volver a decodificarlo sería codificar y decodificar a cambio
 // de nada. Mismo motor, mismos topes (`maxPixelesRaster`), y la imagen es de quien llama.
 func (d *PDFDoc) RenderizarPaginaRGBA(i int, opts OpcionesRender) (*image.RGBA, error) {
+	if opts.Sobreimpresion && opts.tintas == nil {
+		ver := opts.Ver
+		if opts.SinAnotaciones && ver == "" {
+			ver = SoloPagina
+		}
+		sep, err := SepararTintasPDF(d, i, OpcionesDeTintas{Escala: opts.escala(), Ver: ver})
+		if err != nil {
+			return nil, err
+		}
+		return sep.Componer(VistaDeTintas{}), nil
+	}
 	p, err := d.Pagina(i)
 	if err != nil {
 		return nil, err
@@ -2218,7 +2241,11 @@ func (e *PDFEnsamblador) dibujarComentario(fuente *PDFDoc, ad, dict pdfDict, gir
 		if dib.recursos == nil {
 			dib.recursos = pdfDict{}
 		}
-		if !letra.sub.Vacio() && !e.escribirLetra(letra, dib.recursos) {
+		if len(dib.letras) > 0 {
+			if !e.escribirLetrasRicas(dib.letras, dib.recursos) {
+				return false
+			}
+		} else if !letra.sub.Vacio() && !e.escribirLetra(letra, dib.recursos) {
 			return false // sin letra no hay dibujo: que lo dibuje el lector
 		}
 		dib.recursos["ColorSpace"] = pdfDict{"DefaultRGB": calRGBDefecto()}
@@ -2256,6 +2283,7 @@ type dibujoAnot struct {
 	caja     [4]float64
 	matriz   pdfArray // la que endereza la caja en una página girada; nil sin giro
 	letra    *letraAnot
+	letras   map[string]*letraAnot // varias variantes para un comentario con /RC
 }
 
 func (l *lienzo) aparienciaDeDibujo(d dibujoAnot, ok bool) *pdfStream {
@@ -2266,7 +2294,15 @@ func (l *lienzo) aparienciaDeDibujo(d dibujoAnot, ok bool) *pdfStream {
 	if d.recursos != nil {
 		dict["Resources"] = d.recursos
 	}
-	return l.conLetra(&pdfStream{Dict: dict, Raw: d.datos, sinCifrar: true}, d.letra)
+	st := &pdfStream{Dict: dict, Raw: d.datos, sinCifrar: true}
+	if l.incrustadas != nil && len(d.letras) > 0 {
+		if l.incrustadasVarias == nil {
+			l.incrustadasVarias = map[*pdfStream]map[string]*letraAnot{}
+		}
+		l.incrustadasVarias[st] = d.letras
+		return st
+	}
+	return l.conLetra(st, d.letra)
 }
 
 func (l *lienzo) dibujoDeTextoLibre(ad pdfDict, letra func(string) *letraAnot, giro int) (dibujoAnot, bool) {
@@ -2279,14 +2315,18 @@ func (l *lienzo) dibujoDeTextoLibre(ad pdfDict, letra func(string) *letraAnot, g
 		return dibujoAnot{}, false
 	}
 	da, _ := l.d.resolver(ad["DA"]).(pdfString)
-	tam, color := interpretarDA(string(da))
-	if tam <= 0 {
-		tam = 12
+	tamDA, colorDA := interpretarDA(string(da))
+	if tamDA <= 0 {
+		tamDA = 12
 	}
 	texto := decodificarTextoPDF(contenido)
-	tinta := numPDF(color[0]) + " " + numPDF(color[1]) + " " + numPDF(color[2])
-	tam, color = l.estiloDelTextoRico(ad, tam, color)
-	dib := dibujoAnot{caja: rect, letra: letra(texto)}
+	tinta := numPDF(colorDA[0]) + " " + numPDF(colorDA[1]) + " " + numPDF(colorDA[2])
+	tam, color := l.estiloDelTextoRico(ad, tamDA, colorDA)
+	textoParaLetra := texto
+	if textoParaLetra == "" {
+		textoParaLetra = l.d.loQueDice(ad)
+	}
+	dib := dibujoAnot{caja: rect, letra: letra(textoParaLetra)}
 	cuadro, llamada, enderezar := rect, "", ""
 	if cl := l.reales(ad["CL"]); len(cl) >= 4 {
 		cuadro, llamada = l.lineaDeLlamada(ad, cl, rect, tinta)
@@ -2321,7 +2361,9 @@ func (l *lienzo) dibujoDeTextoLibre(ad pdfDict, letra func(string) *letraAnot, g
 	if fondo, ok := rgbDeMK(l.d.resolver(ad["C"])); ok {
 		a.ColorInterior = &fondo
 	}
-	if dib.datos, dib.recursos = a.apariencia(); dib.datos == nil {
+	if parrafos, ok := l.d.leerTextoRicoAnot(ad, tamDA, colorDA, a.alineacion); ok && (tieneVariosFormatos(parrafos, a.alineacion) || texto == "") {
+		dib.datos, dib.recursos, dib.letras = l.dibujarTextoRicoAnot(a, parrafos, dib.letra)
+	} else if dib.datos, dib.recursos = a.apariencia(); dib.datos == nil {
 		return dib, false
 	}
 	dib.datos = append([]byte(enderezar), append(append(dib.datos, l.recuadroDeBorde(ad, cuadro, tinta)...), llamada...)...)

@@ -328,11 +328,22 @@ func (c *panelComentarios) selectorEstado(a AnotacionLeida, idx int) fyne.Canvas
 			elegida = k
 		}
 	}
-	s := ui.NuevoSelector(opciones, func(k int) {
+	var s *ui.Selector
+	s = ui.NuevoSelector(opciones, func(k int) {
+		if c.l.trabajando() {
+			s.Elegida = elegida
+			s.Refresh()
+			return
+		}
 		// 1-based: es lo que el motor espera y lo que el usuario ve.
 		c.aplicar(api.PDFCambio{Op: "marcar", Campos: map[string]string{
 			"indice": strconv.Itoa(idx + 1), "estado": estadosRevision[k],
-		}}, "pdf.saved.marked", nil)
+		}}, "pdf.saved.marked", func(bien bool) {
+			if !bien {
+				s.Elegida = elegida
+				s.Refresh()
+			}
+		})
 	})
 	s.Elegida, s.Propio, s.Rotulo = elegida, selectorPequeno(), c.t("pdf.comments.state.label")
 	s.Inerte(c.l.trabajando())

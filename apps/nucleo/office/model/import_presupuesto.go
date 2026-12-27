@@ -16,7 +16,6 @@ import (
 	"image/png"
 	"io"
 	"math"
-	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -25,6 +24,7 @@ import (
 	_ "golang.org/x/image/webp" // las imágenes que el navegador sabe leer de un data: URL
 	xhtml "golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 )
 
@@ -179,7 +179,7 @@ const (
 
 // reDataURL es una imagen en un data: URL, dentro del HTML de un documento o del JSON
 // de una hoja o una presentación: el base64 no lleva comillas ni nada que se escape.
-var reDataURL = regexp.MustCompile(`data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)`)
+var reDataURL = expresion.Perezosa(`data:(image/[a-zA-Z0-9.+-]+);base64,([A-Za-z0-9+/=]+)`)
 
 // tamanoSembrado es lo que ocupa `s` como valor de la operación: una cadena JSON.
 func tamanoSembrado(s string) int {

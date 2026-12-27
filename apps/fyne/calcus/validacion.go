@@ -5,13 +5,13 @@ package calcus
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf16"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -26,16 +26,17 @@ import (
 
 // Validacion es `DataValidation`. `type` vacío es la lista de siempre.
 type Validacion struct {
-	Rango   string   `json:"range"`
-	Tipo    string   `json:"type,omitempty"`
-	Error   string   `json:"error,omitempty"`
-	Estrict bool     `json:"strict,omitempty"`
-	Valores []string `json:"values,omitempty"`
-	Formula string   `json:"formula,omitempty"`
-	Op      string   `json:"op,omitempty"`
-	A       string   `json:"a,omitempty"`
-	B       string   `json:"b,omitempty"`
-	Entero  bool     `json:"integer,omitempty"`
+	Rango       string   `json:"range"`
+	Tipo        string   `json:"type,omitempty"`
+	TituloError string   `json:"errorTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Error       string   `json:"error,omitempty"`
+	Estrict     bool     `json:"strict,omitempty"`
+	Valores     []string `json:"values,omitempty"`
+	Formula     string   `json:"formula,omitempty"`
+	Op          string   `json:"op,omitempty"`
+	A           string   `json:"a,omitempty"`
+	B           string   `json:"b,omitempty"`
+	Entero      bool     `json:"integer,omitempty"`
 	// TituloAviso y Aviso son el mensaje de entrada: lo que se enseña al elegir la celda,
 	// antes de escribir.
 	TituloAviso string `json:"promptTitle,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
@@ -45,26 +46,27 @@ type Validacion struct {
 var (
 	tiposValidacion = []string{"list", "number", "date", "textLength", "formula", "checkbox"}
 	opsValidacion   = []string{"between", "notBetween", "eq", "ne", "gt", "lt", "ge", "le"}
-	reSepValores    = regexp.MustCompile(`[\n,]`)
-	reNoNumEstricto = regexp.MustCompile(`[^\d\s.,+-]`)
-	reNumSuelto     = regexp.MustCompile(`^[-+]?\d+(?:[.,]\d+)?$`)
-	reFechaES       = regexp.MustCompile(`^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$`)
+	reSepValores    = expresion.Perezosa(`[\n,]`)
+	reNoNumEstricto = expresion.Perezosa(`[^\d\s.,+-]`)
+	reNumSuelto     = expresion.Perezosa(`^[-+]?\d+(?:[.,]\d+)?$`)
+	reFechaES       = expresion.Perezosa(`^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$`)
 )
 
 // validacionCruda es una DataValidation como llega.
 type validacionCruda struct {
-	Rango   any `json:"range"`
-	Tipo    any `json:"type"`
-	Error   any `json:"error"`
-	Estrict any `json:"strict"`
-	Valores any `json:"values"`
-	Formula any `json:"formula"`
-	Op      any `json:"op"`
-	A       any `json:"a"`
-	B       any `json:"b"`
-	Entero  any `json:"integer"`
-	Titulo  any `json:"promptTitle"` //nolint:tagliatelle // el nombre lo fija la web
-	Aviso   any `json:"prompt"`
+	Rango       any `json:"range"`
+	Tipo        any `json:"type"`
+	TituloError any `json:"errorTitle"` //nolint:tagliatelle // el nombre lo fija la web
+	Error       any `json:"error"`
+	Estrict     any `json:"strict"`
+	Valores     any `json:"values"`
+	Formula     any `json:"formula"`
+	Op          any `json:"op"`
+	A           any `json:"a"`
+	B           any `json:"b"`
+	Entero      any `json:"integer"`
+	Titulo      any `json:"promptTitle"` //nolint:tagliatelle // el nombre lo fija la web
+	Aviso       any `json:"prompt"`
 }
 
 // valoresValidacion es `parseValidationValues`: una entrada por línea o por coma, sin
@@ -97,39 +99,16 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 	if !contiene(tiposValidacion, tipo) {
 		tipo = "list"
 	}
-	v := Validacion{Rango: rango}
+	v := Validacion{Rango: rango, Estrict: c.Estrict == true}
 	if tipo != "list" {
 		v.Tipo = tipo
 	}
-	if e, ok := c.Error.(string); ok && strings.TrimSpace(e) != "" {
-		v.Error = cortarUTF16(strings.TrimSpace(e), 200)
-	}
-	v.Estrict = c.Estrict == true
-	// Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
-	if s, ok := c.Titulo.(string); ok {
-		v.TituloAviso = cortarUTF16(strings.TrimSpace(s), 32)
-	}
-	if s, ok := c.Aviso.(string); ok {
-		v.Aviso = cortarUTF16(strings.TrimSpace(s), 255)
-	}
+	c.rellenarMensajes(&v)
 	switch tipo {
 	case "checkbox":
 		return v, true
 	case "list":
-		lista, _ := c.Valores.([]any)
-		var textos []string
-		for _, x := range lista {
-			if s, ok := x.(string); ok {
-				textos = append(textos, s)
-			}
-		}
-		// Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
-		v.Valores = valoresUnicos(textos)
-		// El rango o el nombre de donde salen, si salen de uno.
-		if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
-			v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
-		}
-		return v, len(v.Valores) > 0 || v.Formula != ""
+		return c.sanearLista(v)
 	case "formula":
 		f, ok := c.Formula.(string)
 		if !ok || strings.TrimSpace(f) == "" {
@@ -139,6 +118,39 @@ func (c validacionCruda) sanear() (Validacion, bool) {
 		return v, true
 	}
 	return c.sanearComparacion(tipo, v)
+}
+
+func (c validacionCruda) rellenarMensajes(v *Validacion) {
+	// Los topes son los de Excel: con más, el .xlsx no se podría escribir entero.
+	if e, ok := c.TituloError.(string); ok && strings.TrimSpace(e) != "" {
+		v.TituloError = cortarUTF16(strings.TrimSpace(e), 32)
+	}
+	if e, ok := c.Error.(string); ok && strings.TrimSpace(e) != "" {
+		v.Error = cortarUTF16(strings.TrimSpace(e), 200)
+	}
+	if s, ok := c.Titulo.(string); ok {
+		v.TituloAviso = cortarUTF16(strings.TrimSpace(s), 32)
+	}
+	if s, ok := c.Aviso.(string); ok {
+		v.Aviso = cortarUTF16(strings.TrimSpace(s), 255)
+	}
+}
+
+func (c validacionCruda) sanearLista(v Validacion) (Validacion, bool) {
+	lista, _ := c.Valores.([]any)
+	var textos []string
+	for _, x := range lista {
+		if s, ok := x.(string); ok {
+			textos = append(textos, s)
+		}
+	}
+	// Una coma es del valor: «1,5» o «Pérez, Ana», que salen de un rango o de un fichero.
+	v.Valores = valoresUnicos(textos)
+	// El rango o el nombre de donde salen, si salen de uno.
+	if f, ok := c.Formula.(string); ok && strings.TrimSpace(f) != "" {
+		v.Formula = "=" + strings.TrimPrefix(strings.TrimSpace(f), "=")
+	}
+	return v, len(v.Valores) > 0 || v.Formula != ""
 }
 
 // sanearComparacion valida el operador y los operandos de un número, una fecha o una
@@ -443,13 +455,18 @@ func (l *Libro) QuitarValidacion(i int) {
 // ESTRICTA, y con qué mensaje. La de fórmula se evalúa con el candidato puesto en un motor
 // aparte (`dvFormulaOk`), que no toca la hoja.
 func (l *Libro) rechaza(c, f int, texto string) (string, bool) {
-	return l.rechazaEn(l.f.activa, c, f, texto)
+	_, msg, no := l.rechazaEnConTitulo(l.f.activa, c, f, texto)
+	return msg, no
 }
 
-func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
+func (l *Libro) rechazaConTitulo(c, f int, texto string) (titulo, msg string, no bool) {
+	return l.rechazaEnConTitulo(l.f.activa, c, f, texto)
+}
+
+func (l *Libro) rechazaEnConTitulo(hoja, c, f int, texto string) (titulo, msg string, no bool) {
 	v := l.validacionDe(hoja, c, f)
 	if v == nil || !v.Estrict {
-		return "", false
+		return "", "", false
 	}
 	conCandidato := func() *Libro {
 		aparte := &Libro{}
@@ -483,9 +500,9 @@ func (l *Libro) rechazaEn(hoja, c, f int, texto string) (string, bool) {
 		valor = formula.Display(conCandidato().motor.ValueAt(l.f.hojas[hoja].nombre, c, f))
 	}
 	if v.cumple(valor, evaluar) {
-		return "", false
+		return "", "", false
 	}
-	return v.mensaje(Ref(c, f), l.traducir), true
+	return v.TituloError, v.mensaje(Ref(c, f), l.traducir), true
 }
 
 // marcaInvalida dice si una celda con un literal que NO cumple una validación no

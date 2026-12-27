@@ -560,6 +560,8 @@ export const et: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Selle kaustas on juba üksus nimega „{name}“.',
   'trash.restoreFailed': 'Taastamine ebaõnnestus.',
   'trash.purged': '„{name}“ on jäädavalt kustutatud.',
+  'trash.purgeSourceRetained':
+    'Server hoiab endiselt osa vanast koopiast alles (näiteks kui see on jagatud või muutus pärast krüptimist).',
   'trash.purgeDenied': '„{name}“ ei saa kustutada',
   'trash.purgeFailed': 'Kustutamine ebaõnnestus.',
   'trash.emptyAll': 'Tühjenda prügikast',

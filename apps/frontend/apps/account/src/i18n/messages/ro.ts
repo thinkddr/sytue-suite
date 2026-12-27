@@ -341,7 +341,7 @@ export const ro: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Conectare blocată după încercări eșuate',
   'activity.kind.password_changed': 'Parolă schimbată',
   'activity.kind.mfa_enabled': 'Verificarea în doi pași a fost activată',
-  'activity.kind.mfa_disabled': 'Verificarea în doi pași a fost dezactivată',
+  'activity.kind.mfa_disabled': 'Aplicația de autentificare a fost eliminată',
   'activity.kind.recovery_codes': 'Coduri noi de recuperare',
   'activity.kind.passkey_added': 'Cheie de acces adăugată',
   'activity.kind.passkey_removed': 'Cheie de acces eliminată',

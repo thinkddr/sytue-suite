@@ -7,12 +7,12 @@ import (
 	"encoding/json"
 	"html"
 	"maps"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -779,7 +779,7 @@ func odsCell(sd sheetData, c cellVal, styles *odsStyles) string {
 	}
 }
 
-var reEspaciosODF = regexp.MustCompile(`^ +|  +| +$`)
+var reEspaciosODF = expresion.Perezosa(`^ +|  +| +$`)
 
 // parrafosODS es el texto de una celda en ODF: un párrafo por línea, y los espacios que un
 // lector de XML juntaría, contados con `text:s`.

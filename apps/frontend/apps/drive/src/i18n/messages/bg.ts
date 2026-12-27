@@ -565,6 +565,8 @@ export const bg: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'В папката му вече има елемент с име „{name}“.',
   'trash.restoreFailed': 'Възстановяването не беше успешно.',
   'trash.purged': '„{name}“ е изтрит окончателно.',
+  'trash.purgeSourceRetained':
+    'Сървърът все още пази част от старото копие (например ако се споделя или е променено след шифроването).',
   'trash.purgeDenied': '„{name}“ не може да бъде изтрит',
   'trash.purgeFailed': 'Изтриването не беше успешно.',
   'trash.emptyAll': 'Изпразване на кошчето',

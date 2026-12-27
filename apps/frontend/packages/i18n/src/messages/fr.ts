@@ -118,6 +118,8 @@ export const fr: Catalog = {
   'vault.gateLater': 'Revenez dans un moment',
   'vault.gateNote': 'Vos données sont chiffrées et ouvertes sur vos appareils.',
   'vault.gateShow': 'Afficher le mot de passe',
+  'vault.aiNote':
+    'Ce contenu est chiffré de bout en bout. Si vous utilisez Sytue AI, cet appareil le lui envoie pour qu’il puisse le lire et répondre. Cela n’arrive que lorsque vous le demandez, et ce qui est enregistré reste chiffré.',
   'matrix.incoming': 'Vérifier cet appareil',
   'matrix.match': 'Ils correspondent',
   'matrix.mismatch': 'Ils ne correspondent pas',

@@ -6,11 +6,12 @@ package pdfoficina
 import (
 	"cmp"
 	"encoding/base64"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // estiloHTML es lo que no sale de cada pieza.
@@ -271,7 +272,7 @@ func (w *paginaWeb) tramo(t Tramo, fuerte, enlace bool) string {
 // signos de una lista que ya pone el navegador.
 const signosDeSiempre = "•●○◦▪■·∙*o"
 
-var reNumerado = regexp.MustCompile(`^(\d{1,9})\.$`)
+var reNumerado = expresion.Perezosa(`^(\d{1,9})\.$`)
 
 // elemento escribe uno de una lista, y abre o cierra las que hagan falta para su nivel.
 func (w *paginaWeb) elemento(p Pieza) {

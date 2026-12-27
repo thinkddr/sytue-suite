@@ -1240,14 +1240,13 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
               rotulo: t('viewer.delete'),
               alPulsar: () => void tirarSeleccion(),
             }}
-            mas={(cerrar) => (
+            mas={
               <>
                 <MenuSeparator />
                 <MenuDeAjustes
                   t={t}
                   ajustes={ajustes}
                   marcadas={marcadas}
-                  cerrar={cerrar}
                   alAcabar={(fallidas) => {
                     avisarCifradasFuera();
                     dejarMarcadas(fallidas);
@@ -1256,10 +1255,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                 <MenuItem
                   icon={<Icon name="dosPaginas" size={16} />}
                   disabled={marcadas.length < 2 || marcadas.length > MAX_COMPARAR}
-                  onClick={() => {
-                    cerrar();
-                    setComparando(marcadas);
-                  }}
+                  onClick={() => setComparando(marcadas)}
                 >
                   {t('gallery.compare')}
                 </MenuItem>
@@ -1267,7 +1263,6 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   icon={<Icon name="tag" size={16} />}
                   disabled={marcadas.length === 0 || etiquetas.ocupado}
                   onClick={() => {
-                    cerrar();
                     void etiquetas.etiquetar(marcadas).then((no) => {
                       if (no === null) return;
                       avisarCifradasFuera();
@@ -1282,7 +1277,6 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   icon={<Icon name="text" size={16} />}
                   disabled={marcadas.length === 0 || describiendoLote !== null}
                   onClick={() => {
-                    cerrar();
                     avisarCifradasFuera();
                     void describirSeleccion();
                   }}
@@ -1305,7 +1299,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   {t('gallery.moreLikeThese')}
                 </MenuItem>
               </>
-            )}
+            }
           >
             <MenuDeAlbumes
               t={t}

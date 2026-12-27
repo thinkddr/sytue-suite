@@ -1179,3 +1179,81 @@ func FuzzXFAMaqueta(f *testing.F) {
 		}
 	})
 }
+
+// El XFA ordena el texto de derecha a izquierda en orden visual: los números van
+// a la izquierda del hebreo, los estilos siguen a su palabra, el árabe toma sus
+// formas contextuales con /XV y al leer la página sale en orden lógico.
+func TestXFADerechaAIzquierda(t *testing.T) {
+	t.Parallel()
+	t.Run("hebreo con cifras y parentesis", func(t *testing.T) {
+		pl := plantillaDeXFA(`<draw w="4in" h="0.5in"><value><text>שלום (123)</text></value></draw>`)
+		d := conPlantillaXFA(t, pl, "")
+		got := textosDeLaVista(t, d)
+		if len(got) != 1 || got[0] != "שלום (123)" {
+			t.Fatalf("texto lógico = %q, quería %q", got, "שלום (123)")
+		}
+		v := d.Vista()
+		raw, err := v.contenidoDePagina(v.paginas[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(raw)
+		// En orden visual: "(123) " (WinAnsi, con paréntesis escapados) va a la izquierda del hebreo (/XL0).
+		posNum := strings.Index(s, `(\(123\) )`)
+		posXL := strings.Index(s, "/XL0 ")
+		if posNum < 0 || posXL < 0 || posNum > posXL {
+			t.Errorf("en orden visual los números deben ir antes que el hebreo:\n%s", s)
+		}
+	})
+
+	t.Run("arabe con formas y tinta", func(t *testing.T) {
+		pl := plantillaDeXFA(`<draw w="4in" h="0.6in"><font size="14pt"/><value><text>مرحبا بالعالم</text></value></draw>`)
+		d := conPlantillaXFA(t, pl, "")
+		got := textosDeLaVista(t, d)
+		if len(got) != 1 || got[0] != "مرحبا بالعالم" {
+			t.Fatalf("texto árabe = %q, quería %q", got, "مرحبا بالعالم")
+		}
+		v := d.Vista()
+		raw, err := v.contenidoDePagina(v.paginas[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "/XV0 ") {
+			t.Errorf("esperaba fuente de visor /XV0 en el contenido:\n%s", string(raw))
+		}
+		if n := oscuros(t, pngDeLaVista(t, d, 0), image.Rect(0, 0, 300, 60)); n < 20 {
+			t.Errorf("árabe pintado con muy poca tinta: %d píxeles", n)
+		}
+	})
+
+	t.Run("rico con estilos y dir rtl", func(t *testing.T) {
+		pl := plantillaDeXFA(`<draw w="5in" h="0.5in"><value><exData contentType="text/html">` +
+			`<body xmlns="http://www.w3.org/1999/xhtml" dir="rtl"><p><b>שלום</b> עולם</p></body>` +
+			`</exData></value></draw>`)
+		d := conPlantillaXFA(t, pl, "")
+		got := textosDeLaVista(t, d)
+		if len(got) != 1 || got[0] != "שלום עולם" {
+			t.Fatalf("texto rico RTL = %q, quería %q", got, "שלום עולם")
+		}
+		v := d.Vista()
+		raw, err := v.contenidoDePagina(v.paginas[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		s := string(raw)
+		// En orden visual, «עולם» (normal, /XL0) va a la izquierda y «שלום» (negrita, /XL1) a la derecha.
+		posNormal := strings.Index(s, "/XL0 ")
+		posNegrita := strings.Index(s, "/XL1 ")
+		if posNormal < 0 || posNegrita < 0 || posNormal > posNegrita {
+			t.Errorf("en orden visual la negrita (primera palabra RTL) debe ir a la derecha:\n%s", s)
+		}
+		// Y con dir="rtl" en una caja de 5in (360pt), el texto queda pegado a la derecha.
+		frags, err := v.TextoDePagina(0)
+		if err != nil || len(frags) == 0 {
+			t.Fatalf("TextoDePagina = %v, %v", frags, err)
+		}
+		if frags[0].X < 250 {
+			t.Errorf("con dir=rtl esperaba alineación derecha (x >= 250), salió x=%v", frags[0].X)
+		}
+	})
+}

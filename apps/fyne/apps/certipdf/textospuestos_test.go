@@ -188,7 +188,7 @@ func TestElegirTextos(t *testing.T) {
 	mayusculas = func() bool { return false }
 
 	// Los dos, a la vez.
-	p.elegirTextos(elegidos{0, []string{suyos[elSuelto].ID, suyos[elTitulo].ID}})
+	p.elegirTextos(elegidos{pagina: 0, ids: []string{suyos[elSuelto].ID, suyos[elTitulo].ID}})
 	if n := len(h.marco.mangos()); n != 0 {
 		t.Errorf("varios tienen %d tiradores", n)
 	}

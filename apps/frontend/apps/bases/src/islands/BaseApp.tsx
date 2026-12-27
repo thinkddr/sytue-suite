@@ -7,7 +7,7 @@
  * solo decide qué se PINTA; cada operación la vuelve a autorizar el servicio.
  */
 import type { JSX } from 'preact';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import {
   anotar,
   Avatar,
@@ -240,7 +240,6 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   const [lectura, setLectura] = useState<Lectura>(SIN_LECTURA);
   const lecturaRef = useUltimo(lectura);
   const turnos = useMemo(crearTurnos, []);
-  const selectorVistaId = useId();
   /** El registro cuyos comentarios están abiertos en el panel lateral. */
   const [comentando, setComentando] = useState<{
     id: string;
@@ -1556,12 +1555,6 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     setLectura((l) => ({ ...l, q: '' }));
     if ((vista?.config.filters ?? []).length > 0) verVista('');
   };
-  const elegirVista = (id: string, cerrar: () => void): void => {
-    cerrar();
-    verVista(id);
-    document.getElementById(selectorVistaId)?.focus({ preventScroll: true });
-  };
-
   return (
     <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} activa="bases">
       {/* Un CSV soltado en cualquier sitio de la base abre «Importar»; lo soltado sobre
@@ -1612,6 +1605,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                 </Button>
               ) : null}
               <Dropdown
+                cierraAlElegir
                 label={accionesBase}
                 trigger={(props) => (
                   <IconButton {...props} label={accionesBase}>
@@ -1619,75 +1613,55 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                   </IconButton>
                 )}
               >
-                {(cerrar) => (
+                {puedeScripts ? (
+                  <MenuItem
+                    icon={<Icon name="code" size={16} />}
+                    onClick={() => setDialogo({ tipo: 'scripts' })}
+                  >
+                    {t('scripts.open')}
+                  </MenuItem>
+                ) : null}
+                {esPropietario ? (
                   <>
-                    {puedeScripts ? (
+                    {tabla ? (
                       <MenuItem
-                        icon={<Icon name="code" size={16} />}
-                        onClick={() => {
-                          cerrar();
-                          setDialogo({ tipo: 'scripts' });
-                        }}
+                        icon={<Icon name="link" size={16} />}
+                        onClick={() => setDialogo({ tipo: 'conexiones' })}
                       >
-                        {t('scripts.open')}
+                        {t('conn.open')}
                       </MenuItem>
                     ) : null}
-                    {esPropietario ? (
-                      <>
-                        {tabla ? (
-                          <MenuItem
-                            icon={<Icon name="link" size={16} />}
-                            onClick={() => {
-                              cerrar();
-                              setDialogo({ tipo: 'conexiones' });
-                            }}
-                          >
-                            {t('conn.open')}
-                          </MenuItem>
-                        ) : null}
-                        <MenuSeparator />
-                        <MenuItem
-                          icon={<Icon name="pen" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            void renombrarBase();
-                          }}
-                        >
-                          {t('base.rename')}
-                        </MenuItem>
-                        <MenuItem
-                          icon={<Icon name="text" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            setErrorDialogo('');
-                            setDialogo({ tipo: 'descripcion' });
-                          }}
-                        >
-                          {t('base.editDescription')}
-                        </MenuItem>
-                        <MenuItem
-                          icon={<Icon name="clock" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            setDialogo({ tipo: 'actividad' });
-                          }}
-                        >
-                          {t('activity.open')}
-                        </MenuItem>
-                        <MenuItem
-                          danger
-                          icon={<Icon name="trash" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            void borrarBase();
-                          }}
-                        >
-                          {t('base.delete')}
-                        </MenuItem>
-                      </>
-                    ) : null}
+                    <MenuSeparator />
+                    <MenuItem
+                      icon={<Icon name="pen" size={16} />}
+                      onClick={() => void renombrarBase()}
+                    >
+                      {t('base.rename')}
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Icon name="text" size={16} />}
+                      onClick={() => {
+                        setErrorDialogo('');
+                        setDialogo({ tipo: 'descripcion' });
+                      }}
+                    >
+                      {t('base.editDescription')}
+                    </MenuItem>
+                    <MenuItem
+                      icon={<Icon name="clock" size={16} />}
+                      onClick={() => setDialogo({ tipo: 'actividad' })}
+                    >
+                      {t('activity.open')}
+                    </MenuItem>
+                    <MenuItem
+                      danger
+                      icon={<Icon name="trash" size={16} />}
+                      onClick={() => void borrarBase()}
+                    >
+                      {t('base.delete')}
+                    </MenuItem>
                   </>
-                )}
+                ) : null}
               </Dropdown>
             </div>
           ) : null}
@@ -1765,13 +1739,13 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         ancho de su rótulo y «Añadir registro» flotaba en mitad de la fila. */}
                     <div class="flex min-w-0 items-center gap-2">
                       <Dropdown
+                        cierraAlElegir
                         class="min-w-0 flex-1 sm:max-w-72 [&>div:first-child]:w-full"
                         align="start"
                         label={t('view.list')}
                         trigger={(props) => (
                           <Button
                             {...props}
-                            id={selectorVistaId}
                             variant="secondary"
                             size="sm"
                             class="w-full min-w-0 justify-between"
@@ -1789,74 +1763,60 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           </Button>
                         )}
                       >
-                        {(cerrar) => (
+                        <MenuItem
+                          aria-current={vistaId === '' ? 'true' : undefined}
+                          onClick={() => verVista('')}
+                        >
+                          {t('view.all')}
+                        </MenuItem>
+                        {vistas.map((v) => (
+                          <MenuItem
+                            key={v.id}
+                            aria-current={vistaId === v.id ? 'true' : undefined}
+                            onClick={() => verVista(v.id)}
+                          >
+                            {v.name} · {t(`view.kind.${v.kind}`)}
+                          </MenuItem>
+                        ))}
+                        {puedeEditar ? (
                           <>
+                            <MenuSeparator />
                             <MenuItem
-                              aria-current={vistaId === '' ? 'true' : undefined}
-                              onClick={() => elegirVista('', cerrar)}
+                              icon={<Icon name="plus" size={16} />}
+                              onClick={() => setDialogo({ tipo: 'vista' })}
                             >
-                              {t('view.all')}
+                              {t('view.add')}
                             </MenuItem>
-                            {vistas.map((v) => (
+                            {vista ? (
                               <MenuItem
-                                key={v.id}
-                                aria-current={vistaId === v.id ? 'true' : undefined}
-                                onClick={() => elegirVista(v.id, cerrar)}
+                                icon={<Icon name="settings" size={16} />}
+                                onClick={() => {
+                                  setErrorDialogo('');
+                                  setDialogo({ tipo: 'editarVista', vista });
+                                }}
                               >
-                                {v.name} · {t(`view.kind.${v.kind}`)}
+                                {t('view.edit')}
                               </MenuItem>
-                            ))}
-                            {puedeEditar ? (
-                              <>
-                                <MenuSeparator />
-                                <MenuItem
-                                  icon={<Icon name="plus" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    setDialogo({ tipo: 'vista' });
-                                  }}
-                                >
-                                  {t('view.add')}
-                                </MenuItem>
-                                {vista ? (
-                                  <MenuItem
-                                    icon={<Icon name="settings" size={16} />}
-                                    onClick={() => {
-                                      cerrar();
-                                      setErrorDialogo('');
-                                      setDialogo({ tipo: 'editarVista', vista });
-                                    }}
-                                  >
-                                    {t('view.edit')}
-                                  </MenuItem>
-                                ) : null}
-                                {vista ? (
-                                  <MenuItem
-                                    icon={<Icon name="copies" size={16} />}
-                                    onClick={() => {
-                                      cerrar();
-                                      void duplicarVista(vista);
-                                    }}
-                                  >
-                                    {t('view.duplicate')}
-                                  </MenuItem>
-                                ) : null}
-                                {vista ? (
-                                  <MenuItem
-                                    danger
-                                    icon={<Icon name="trash" size={16} />}
-                                    onClick={() => {
-                                      cerrar();
-                                      void borrarVista(vista);
-                                    }}
-                                  >
-                                    {t('view.delete')}
-                                  </MenuItem>
-                                ) : null}
-                              </>
+                            ) : null}
+                            {vista ? (
+                              <MenuItem
+                                icon={<Icon name="copies" size={16} />}
+                                onClick={() => void duplicarVista(vista)}
+                              >
+                                {t('view.duplicate')}
+                              </MenuItem>
+                            ) : null}
+                            {vista ? (
+                              <MenuItem
+                                danger
+                                icon={<Icon name="trash" size={16} />}
+                                onClick={() => void borrarVista(vista)}
+                              >
+                                {t('view.delete')}
+                              </MenuItem>
                             ) : null}
                           </>
-                        )}
+                        ) : null}
                       </Dropdown>
                       {puedeEditar && vista?.kind !== 'form' ? (
                         <Button
@@ -1896,6 +1856,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         </div>
                       ) : null}
                       <Dropdown
+                        cierraAlElegir
                         class={cx(
                           'shrink-0',
                           !(puedeEditar && vista?.kind !== 'form') && 'sm:ml-auto',
@@ -1907,158 +1868,113 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           </IconButton>
                         )}
                       >
-                        {(cerrar) => (
+                        {esPropietario ? (
                           <>
-                            {esPropietario ? (
-                              <>
-                                <MenuItem
-                                  icon={<Icon name="plus" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    setDialogo({ tipo: 'campo' });
-                                  }}
-                                >
-                                  {t('field.add')}
-                                </MenuItem>
-                                <MenuItem
-                                  icon={<Icon name="pen" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    void renombrarTabla();
-                                  }}
-                                >
-                                  {t('table.rename')}
-                                </MenuItem>
-                                <MenuItem
-                                  icon={<Icon name="copies" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    setDialogo({ tipo: 'duplicarTabla' });
-                                  }}
-                                >
-                                  {t('table.duplicate')}
-                                </MenuItem>
-                                <MenuItem
-                                  danger
-                                  icon={<Icon name="trash" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    void borrarTabla();
-                                  }}
-                                >
-                                  {t('table.delete')}
-                                </MenuItem>
-                                <MenuSeparator />
-                              </>
-                            ) : null}
-                            {puedeEditar && vista?.kind !== 'form' ? (
-                              <>
-                                <MenuItem
-                                  class="sm:hidden"
-                                  icon={<Icon name="undo" size={16} />}
-                                  disabled={!sePuedeDeshacer(historial) || lote !== null}
-                                  onClick={() => {
-                                    cerrar();
-                                    void moverHistoria('deshacer');
-                                  }}
-                                >
-                                  {t('history.undo')}
-                                </MenuItem>
-                                <MenuItem
-                                  class="sm:hidden"
-                                  icon={<Icon name="redo" size={16} />}
-                                  disabled={!sePuedeRehacer(historial) || lote !== null}
-                                  onClick={() => {
-                                    cerrar();
-                                    void moverHistoria('rehacer');
-                                  }}
-                                >
-                                  {t('history.redo')}
-                                </MenuItem>
-                                <MenuItem
-                                  icon={<Icon name="upload" size={16} />}
-                                  disabled={campos.length === 0 || lote !== null}
-                                  onClick={() => {
-                                    cerrar();
-                                    setDialogo({ tipo: 'anadirCsv' });
-                                  }}
-                                >
-                                  {t('append.open')}
-                                </MenuItem>
-                              </>
-                            ) : null}
-                            {camposRepartibles(campos).length > 0 ? (
-                              <MenuItem
-                                icon={<Icon name="chart" size={16} />}
-                                onClick={() => {
-                                  cerrar();
-                                  setDialogo({ tipo: 'grafico' });
-                                }}
-                              >
-                                {t('chart.title')}
-                              </MenuItem>
-                            ) : null}
                             <MenuItem
-                              href={exportar('csv')}
-                              download
-                              icon={<Icon name="download" size={16} />}
-                              onClick={cerrar}
+                              icon={<Icon name="plus" size={16} />}
+                              onClick={() => setDialogo({ tipo: 'campo' })}
                             >
-                              {t('export.csv')}
+                              {t('field.add')}
                             </MenuItem>
                             <MenuItem
-                              href={exportar('json')}
-                              download
-                              icon={<Icon name="download" size={16} />}
-                              onClick={cerrar}
+                              icon={<Icon name="pen" size={16} />}
+                              onClick={() => void renombrarTabla()}
                             >
-                              {t('export.json')}
+                              {t('table.rename')}
                             </MenuItem>
-                            {enRejilla ? (
-                              <MenuItem
-                                icon={<Icon name="receipt" size={16} />}
-                                onClick={() => {
-                                  cerrar();
-                                  alternarPie();
-                                }}
-                              >
-                                {conPie ? t('summary.hide') : t('summary.show')}
-                              </MenuItem>
-                            ) : null}
                             <MenuItem
-                              icon={<Icon name="teclado" size={16} />}
-                              onClick={() => {
-                                cerrar();
-                                setVerAtajos(true);
-                              }}
+                              icon={<Icon name="copies" size={16} />}
+                              onClick={() => setDialogo({ tipo: 'duplicarTabla' })}
                             >
-                              {t('shortcuts.title')}
+                              {t('table.duplicate')}
                             </MenuItem>
-                            {esPropietario ? (
-                              <>
-                                <MenuSeparator />
-                                <MenuItem
-                                  icon={<Icon name="plus" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    void nuevaTabla();
-                                  }}
-                                >
-                                  {t('table.add')}
-                                </MenuItem>
-                                <MenuItem
-                                  icon={<Icon name="upload" size={16} />}
-                                  onClick={() => {
-                                    cerrar();
-                                    setDialogo({ tipo: 'importar' });
-                                  }}
-                                >
-                                  {t('import.open')}
-                                </MenuItem>
-                              </>
-                            ) : null}
+                            <MenuItem
+                              danger
+                              icon={<Icon name="trash" size={16} />}
+                              onClick={() => void borrarTabla()}
+                            >
+                              {t('table.delete')}
+                            </MenuItem>
+                            <MenuSeparator />
                           </>
-                        )}
+                        ) : null}
+                        {puedeEditar && vista?.kind !== 'form' ? (
+                          <>
+                            <MenuItem
+                              class="sm:hidden"
+                              icon={<Icon name="undo" size={16} />}
+                              disabled={!sePuedeDeshacer(historial) || lote !== null}
+                              onClick={() => void moverHistoria('deshacer')}
+                            >
+                              {t('history.undo')}
+                            </MenuItem>
+                            <MenuItem
+                              class="sm:hidden"
+                              icon={<Icon name="redo" size={16} />}
+                              disabled={!sePuedeRehacer(historial) || lote !== null}
+                              onClick={() => void moverHistoria('rehacer')}
+                            >
+                              {t('history.redo')}
+                            </MenuItem>
+                            <MenuItem
+                              icon={<Icon name="upload" size={16} />}
+                              disabled={campos.length === 0 || lote !== null}
+                              onClick={() => setDialogo({ tipo: 'anadirCsv' })}
+                            >
+                              {t('append.open')}
+                            </MenuItem>
+                          </>
+                        ) : null}
+                        {camposRepartibles(campos).length > 0 ? (
+                          <MenuItem
+                            icon={<Icon name="chart" size={16} />}
+                            onClick={() => setDialogo({ tipo: 'grafico' })}
+                          >
+                            {t('chart.title')}
+                          </MenuItem>
+                        ) : null}
+                        <MenuItem
+                          href={exportar('csv')}
+                          download
+                          icon={<Icon name="download" size={16} />}
+                        >
+                          {t('export.csv')}
+                        </MenuItem>
+                        <MenuItem
+                          href={exportar('json')}
+                          download
+                          icon={<Icon name="download" size={16} />}
+                        >
+                          {t('export.json')}
+                        </MenuItem>
+                        {enRejilla ? (
+                          <MenuItem icon={<Icon name="receipt" size={16} />} onClick={alternarPie}>
+                            {conPie ? t('summary.hide') : t('summary.show')}
+                          </MenuItem>
+                        ) : null}
+                        <MenuItem
+                          icon={<Icon name="teclado" size={16} />}
+                          onClick={() => setVerAtajos(true)}
+                        >
+                          {t('shortcuts.title')}
+                        </MenuItem>
+                        {esPropietario ? (
+                          <>
+                            <MenuSeparator />
+                            <MenuItem
+                              icon={<Icon name="plus" size={16} />}
+                              onClick={() => void nuevaTabla()}
+                            >
+                              {t('table.add')}
+                            </MenuItem>
+                            <MenuItem
+                              icon={<Icon name="upload" size={16} />}
+                              onClick={() => setDialogo({ tipo: 'importar' })}
+                            >
+                              {t('import.open')}
+                            </MenuItem>
+                          </>
+                        ) : null}
                       </Dropdown>
                     </div>
                     {esperandoVista ? (

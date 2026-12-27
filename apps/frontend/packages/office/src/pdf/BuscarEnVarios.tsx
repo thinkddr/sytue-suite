@@ -7,7 +7,7 @@
  * que no es lo mismo que no encontrar nada en él. Fyne: `buscarenvarios.go`.
  */
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Button, enTandas, Icon, Modal, ProgressBar, VirtualList } from '@sytue/ui';
+import { Badge, Button, enTandas, Icon, Modal, ProgressBar, VirtualList } from '@sytue/ui';
 import type { DocsT } from '../i18n';
 import {
   abrirEnPestana,
@@ -16,13 +16,26 @@ import {
   type DocumentoBuscado,
   type TandaBuscada,
 } from './busqueda';
-import { CAMPO, DialogoDePaginas, Etiquetado } from './camposDeDialogo';
+import { CAMPO, Casilla, DialogoDePaginas, Etiquetado } from './camposDeDialogo';
 import { subirPdf } from './crear';
 import { carpetaDe, nombreDe, turnosDe, useDocumentos, type Turno } from './documentosDeTanda';
 import { ERRORES, mensajeDeError } from './errores';
 import { useFuentePdf } from './fuente';
+import {
+  alcanceDeIndice,
+  borrarIndice,
+  guardarIndice,
+  IndiceDeTexto,
+  leerIndice,
+  trozosDeCoincidencia,
+  type OpcionesBusquedaIndice,
+} from './indiceDeTexto';
 import { MAX_RESULTADOS, OpcionesDeBusqueda, TextoDeHallazgo } from './ResaltarHallazgos';
 import type { VistaPdf } from './vista';
+
+const claveDeTurno = (x: Turno): string => (x.fichero ? `file:${x.fichero.name}` : x.ruta);
+const huellaDeTurno = (x: Turno): string =>
+  x.fichero ? `${x.fichero.size}:${x.fichero.lastModified}` : `drive:${x.ruta}`;
 
 export function BuscarEnVarios(p: {
   t: DocsT;
@@ -34,6 +47,7 @@ export function BuscarEnVarios(p: {
   const { t, vista } = p;
   const fuente = useFuentePdf(p.path);
   const { enVarios } = vista;
+  const puedeIndexar = typeof fuente.textoPorPagina === 'function';
   // Lo de la última vez, mientras en el buscador no se haya escrito otra cosa.
   const [anterior] = useState(() => {
     const [ya, escrita] = [enVarios.current, vista.busqueda];
@@ -46,14 +60,120 @@ export function BuscarEnVarios(p: {
   const documentos = useDocumentos(t, anterior?.escritas ?? carpetaDe(p.path));
   const [tanda, setTanda] = useState<TandaBuscada | null>(anterior);
   const [fallo, setFallo] = useState('');
+  const [usarIndice, setUsarIndice] = useState(true);
+  const [indiceDocs, setIndiceDocs] = useState(0);
+  const [indexando, setIndexando] = useState<{ done: number; total: number } | null>(null);
   const parar = useRef(false);
   useEffect(() => () => void (parar.current = true), []);
+
+  const alcance = useMemo(
+    () => alcanceDeIndice(documentos.escritas, fuente.local),
+    [documentos.escritas, fuente.local],
+  );
+  const persistirIndice = !fuente.local;
+
+  useEffect(() => {
+    if (!puedeIndexar) return;
+    let vivo = true;
+    void leerIndice(alcance, persistirIndice).then((idx) => {
+      if (vivo) setIndiceDocs(idx.totalDocumentos);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [alcance, persistirIndice, puedeIndexar]);
+
+  /**
+   * Actualiza el índice de texto completo para `turnos`: con `forzar` reindexa todos;
+   * si no, omite los que ya están vigentes por `(ruta, huella)`.
+   */
+  const sincronizarIndice = async (
+    turnos: readonly Turno[],
+    forzar: boolean,
+    conRuta: boolean,
+  ): Promise<{
+    indice: IndiceDeTexto;
+    errores: Map<string, string>;
+    quedan: number;
+  }> => {
+    const indice = forzar ? new IndiceDeTexto() : await leerIndice(alcance, persistirIndice);
+    const presentes = new Set(turnos.map(claveDeTurno));
+    const purgados = forzar ? 0 : indice.purgarAusentes(presentes);
+    const pendientes = turnos.filter(
+      (x) => forzar || !indice.estaVigente(claveDeTurno(x), huellaDeTurno(x)),
+    );
+    const errores = new Map<string, string>();
+    let hechos = 0;
+    if (pendientes.length > 0) {
+      setIndexando({ done: 0, total: pendientes.length });
+      await enTandas(
+        pendientes,
+        async (x) => {
+          if (parar.current) return;
+          const claveDoc = claveDeTurno(x);
+          const nombreVisible = conRuta && !x.fichero ? x.ruta : nombreDe(x.ruta);
+          try {
+            const r = await fuente.textoPorPagina!(
+              x,
+              x.ruta === p.path && !x.fichero ? p.clave || undefined : undefined,
+            );
+            indice.indexarPaginas(claveDoc, nombreVisible, huellaDeTurno(x), r.paginas ?? []);
+          } catch (e) {
+            errores.set(claveDoc, mensajeDeError(e, t, 'pdf.search.failed'));
+          }
+          hechos++;
+          setIndexando({ done: hechos, total: pendientes.length });
+        },
+        fuente.local ? 1 : 2,
+      );
+      setIndexando(null);
+    }
+    if (forzar || purgados > 0 || hechos > 0) {
+      await guardarIndice(alcance, indice, persistirIndice);
+    }
+    setIndiceDocs(indice.totalDocumentos);
+    return { indice, errores, quedan: pendientes.length - hechos };
+  };
+
+  const reconstruirIndice = async () => {
+    if (!puedeIndexar || indexando) return;
+    setFallo('');
+    parar.current = false;
+    const { turnos, mal } = await turnosDe({
+      t,
+      fuente,
+      path: p.path,
+      rutas: documentos.rutas,
+      ficheros: documentos.ficheros,
+    }).catch((e: unknown) => ({
+      turnos: [],
+      omitidos: [],
+      mal: mensajeDeError(e, t, 'pdf.search.failed'),
+    }));
+    if (mal) return setFallo(mal);
+    const conRuta = new Set(turnos.map((x) => carpetaDe(x.ruta))).size > 1;
+    await sincronizarIndice(turnos, true, conRuta);
+  };
+
+  const vaciarIndice = async () => {
+    if (!puedeIndexar || indexando) return;
+    setFallo('');
+    await borrarIndice(alcance, persistirIndice);
+    setIndiceDocs(0);
+  };
 
   const buscar = async () => {
     setFallo('');
     parar.current = false;
+    const conIndice = usarIndice && !busqueda.comentarios && !busqueda.marcadores && puedeIndexar;
     const base = { busqueda, escritas: documentos.escritas };
-    setTanda({ ...base, documentos: [], total: 0, van: 0 });
+    setTanda({
+      ...base,
+      documentos: [],
+      total: 0,
+      van: 0,
+      ...(conIndice ? { desdeIndice: true } : {}),
+    });
     const { turnos, omitidos, mal } = await turnosDe({
       t,
       fuente,
@@ -69,6 +189,65 @@ export function BuscarEnVarios(p: {
       setTanda(null);
       return setFallo(mal);
     }
+    // Dos «acta.pdf» de dos carpetas se distinguen por su ruta.
+    const conRuta = new Set(turnos.map((x) => carpetaDe(x.ruta))).size > 1;
+    const vacio = { hallazgos: [], total: 0 };
+    const sinAbrir = omitidos.map((o) => ({
+      ...vacio,
+      nombre: o.nombre,
+      mal: t(ERRORES[o.motivo] ?? 'pdf.error.unreadable'),
+    }));
+
+    if (conIndice) {
+      const { indice, errores, quedan } = await sincronizarIndice(turnos, false, conRuta);
+      const op: OpcionesBusquedaIndice = {
+        distinguirMayusculas: busqueda.exacta,
+        palabraCompleta: busqueda.entera,
+      };
+      const encontrados = new Map(
+        indice.buscar(busqueda.texto, op).map((r) => [r.ruta, r] as const),
+      );
+      const hechos: DocumentoBuscado[] = turnos.map((x) => {
+        const claveDoc = claveDeTurno(x);
+        const nombreVisible = conRuta && !x.fichero ? x.ruta : nombreDe(x.ruta);
+        const err = errores.get(claveDoc);
+        if (err) {
+          return { ...vacio, nombre: nombreVisible, documento: x.fichero ?? x.ruta, mal: err };
+        }
+        const r = encontrados.get(claveDoc);
+        const docIdx = indice.documentoDe(claveDoc);
+        if (!r || !docIdx) {
+          return { ...vacio, nombre: nombreVisible, documento: x.fichero ?? x.ruta };
+        }
+        const hallazgos = r.coincidencias.slice(0, MAX_RESULTADOS).map((c) => {
+          const trozos = trozosDeCoincidencia(docIdx.textos[c.pagina] ?? '', busqueda.texto, op);
+          return {
+            pagina: c.pagina,
+            antes: trozos.antes,
+            texto: trozos.texto,
+            despues: trozos.despues,
+          };
+        });
+        return {
+          nombre: nombreVisible,
+          documento: x.fichero ?? x.ruta,
+          hallazgos,
+          total: r.total,
+        };
+      });
+      const ahora: TandaBuscada = {
+        ...base,
+        documentos: [...hechos, ...sinAbrir],
+        total: turnos.length,
+        van: turnos.length - quedan,
+        quedan,
+        desdeIndice: true,
+      };
+      setTanda(ahora);
+      enVarios.current = ahora;
+      return;
+    }
+
     const pide = peticionDe(busqueda);
     const enUno = async ({ ruta, fichero }: Turno): Promise<Partial<DocumentoBuscado>> => {
       try {
@@ -87,15 +266,7 @@ export function BuscarEnVarios(p: {
         return { mal: mensajeDeError(e, t, 'pdf.search.failed') };
       }
     };
-    // Dos «acta.pdf» de dos carpetas se distinguen por su ruta.
-    const conRuta = new Set(turnos.map((x) => carpetaDe(x.ruta))).size > 1;
-    const vacio = { hallazgos: [], total: 0 };
     const hechos: DocumentoBuscado[] = [];
-    const sinAbrir = omitidos.map((o) => ({
-      ...vacio,
-      nombre: o.nombre,
-      mal: t(ERRORES[o.motivo] ?? 'pdf.error.unreadable'),
-    }));
     let van = 0;
     const poner = (fin?: { quedan: number }) => {
       const lista = [...hechos.filter(Boolean), ...sinAbrir];
@@ -126,7 +297,11 @@ export function BuscarEnVarios(p: {
   const abrir = (d: DocumentoBuscado, cual: number) => {
     const doc = d.documento!;
     setFallo('');
-    abrirEnPestana(doc, { ...tanda!.busqueda, cual }, async () =>
+    const h = d.hallazgos[cual];
+    const destino = tanda!.desdeIndice
+      ? { ...tanda!.busqueda, cual, ...(h && h.pagina >= 0 ? { pagina: h.pagina } : {}) }
+      : { ...tanda!.busqueda, cual };
+    abrirEnPestana(doc, destino, async () =>
       typeof doc === 'string' ? doc : subirPdf(doc.name, doc),
     ).catch(() => setFallo(t('pdf.open.failed')));
   };
@@ -136,6 +311,7 @@ export function BuscarEnVarios(p: {
       <Encontrado
         t={t}
         tanda={tanda}
+        indexando={indexando}
         fallo={fallo}
         local={fuente.local}
         onAbrir={abrir}
@@ -148,7 +324,7 @@ export function BuscarEnVarios(p: {
     <DialogoDePaginas
       t={t}
       titulo={t('pdf.many.title')}
-      apagado={!seBusca(busqueda) || !documentos.hay}
+      apagado={!seBusca(busqueda) || !documentos.hay || indexando !== null}
       fallo={fallo}
       aplicar={t('pdf.redactSearch.find')}
       onEnviar={() => void buscar()}
@@ -168,6 +344,42 @@ export function BuscarEnVarios(p: {
         busqueda={busqueda}
         onBusqueda={(b) => setBusqueda({ ...b, cual: undefined })}
       />
+      {puedeIndexar && (
+        <div class="border-border bg-bg-subtle/50 flex flex-col gap-2 rounded-md border p-2.5">
+          <Casilla rotulo={t('pdf.index.use')} valor={usarIndice} onValor={setUsarIndice} />
+          {usarIndice && (
+            <div class="flex flex-wrap items-center gap-2">
+              <Badge tone="neutral" data-indice-estado>
+                {indexando
+                  ? t('pdf.index.building', indexando)
+                  : indiceDocs > 0
+                    ? t('pdf.index.status', { n: indiceDocs })
+                    : t('pdf.index.empty')}
+              </Badge>
+              <div class="ml-auto flex items-center gap-1.5">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={!documentos.hay || indexando !== null}
+                  onClick={() => void reconstruirIndice()}
+                >
+                  {t('pdf.index.rebuild')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={indiceDocs === 0 || indexando !== null}
+                  onClick={() => void vaciarIndice()}
+                >
+                  {t('pdf.index.clear')}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
       {documentos.campos}
     </DialogoDePaginas>
   );
@@ -187,6 +399,7 @@ const incompleto = (d: DocumentoBuscado): boolean => Boolean(d.mal || d.sinTexto
 function Encontrado(p: {
   t: DocsT;
   tanda: TandaBuscada;
+  indexando: { done: number; total: number } | null;
   fallo: string;
   local: boolean;
   onAbrir: (d: DocumentoBuscado, cual: number) => void;
@@ -194,8 +407,8 @@ function Encontrado(p: {
   onVolver: () => void;
   onCerrar: () => void;
 }) {
-  const { t, tanda } = p;
-  const { documentos, total, van, quedan } = tanda;
+  const { t, tanda, indexando } = p;
+  const { documentos, total, van, quedan, desdeIndice } = tanda;
   const [parando, setParando] = useState(false);
   const [enfocada, setEnfocada] = useState(-1);
   const enMarcha = quedan === undefined;
@@ -244,24 +457,37 @@ function Encontrado(p: {
         {enMarcha && (
           <>
             <p class="tabular-nums">
-              {total === 0 ? t('pdf.working') : t('find.position', { index: van, total })}
+              {indexando
+                ? t('pdf.index.building', indexando)
+                : total === 0
+                  ? t('pdf.working')
+                  : t('find.position', { index: van, total })}
             </p>
             <ProgressBar
               label={t('pdf.many.title')}
-              value={total === 0 ? undefined : van / total}
+              value={
+                indexando ? indexando.done / indexando.total : total === 0 ? undefined : van / total
+              }
             />
           </>
         )}
         <div role="status" class="flex flex-col gap-1">
           {!enMarcha && (
             <>
-              <p class="font-medium">
-                {t('pdf.many.done', {
-                  n: con.reduce((n, d) => n + d.total, 0),
-                  docs: con.length,
-                  total: van,
-                })}
-              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <p class="font-medium">
+                  {t('pdf.many.done', {
+                    n: con.reduce((n, d) => n + d.total, 0),
+                    docs: con.length,
+                    total: van,
+                  })}
+                </p>
+                {desdeIndice && (
+                  <Badge tone="neutral" data-desde-indice>
+                    {t('pdf.index.fromCache')}
+                  </Badge>
+                )}
+              </div>
               {sinLeer > 0 && <p>{t('pdf.many.unread', { n: sinLeer })}</p>}
               {quedan > 0 && <p>{t('pdf.actions.stopped', { n: quedan })}</p>}
             </>

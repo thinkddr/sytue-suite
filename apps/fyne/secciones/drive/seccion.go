@@ -37,13 +37,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
-	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/documentos"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 	privateStorage "git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
@@ -78,25 +76,15 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	red, cliente := s.Conexion("drive", drive.SinGuardarSinConexion...)
 	slot := container.NewStack()
 	cryptoT := func(key string) string { return tr.T(key, nil) }
-	store, storeErr := ajustes.Carpeta()
-	nuevoPanel := func() *cifrado.Panel {
-		panel := &cifrado.Panel{
-			Base:   mx.Config{SytueApex: s.Apex(), StoreDir: filepath.Join(store, "drive-matrix"), DeviceName: "Sytue Drive · " + runtime.GOOS},
-			Lienzo: w.Canvas, Traducir: cryptoT,
-			Copiar: func(text string) { a.Clipboard().SetContent(text) },
-			Abrir:  func(target string) error { return api.AbrirFuera(a, target) },
-		}
-		if storeErr != nil {
-			panel.Base.StoreDir = ""
-		}
-		return panel
-	}
 	abrirSistema := s.AbrirDriveEnSistema
 	// Solo el paquete de Sytue Drive para Apple lleva la extensión File Provider; en los
 	// demás, Sytue One incluido, nil (conectarArchivos).
 	archivos := conectarArchivos(s)
 	if archivos != nil {
 		abrirSistema = func() error { return archivos.abrir(s.AbrirDriveEnSistema) }
+	}
+	pideVolverAEntrarSistema := func() bool {
+		return s.DriveEnSistemaPideVolverAEntrar() || archivos.pideVolverAEntrar()
 	}
 	var control *drivePrivado
 	enseñar := func(o fyne.CanvasObject) {
@@ -154,14 +142,14 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			if err != nil {
 				return nil, err
 			}
+			// D7 fase 2: `account` es el cliente original sin envolver (para «Lo que sigue en
+			// el servidor», ServerItems/Revoke/Peticiones/Delete/Purge); `data` es la fachada
+			// privada de la bóveda (`WithPrivateData`) con aviso al widget.
 			account := api.NewDrive(s.URL("drive"), bound, nil)
 			data, err := account.WithPrivateData(repo)
 			if err != nil {
 				return nil, err
 			}
-			// Lo que se sube, renombra, mueve o borra va al Drive privado, que no pasa por
-			// HTTP: avisa al widget como ClienteConAviso. Y el widget lee ESTE Drive mientras
-			// esté abierto: el del servidor de la cuenta está congelado.
 			data = data.ConAviso(s.AvisarEscritura)
 			s.WidgetDesdeDrivePrivado(ctx, data, account)
 			// UI handlers acquire their request context from screen.Vida below.
@@ -190,7 +178,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			screen.Apex = s.Apex()
 			screen.Org = func() string { return repo.PrivateStorageScope().Tenant }
 			screen.Entrar = func() error { return s.Entrar(ctx) }
-			screen.ConfigurarSistema = func() { configurarSistema(s, tr, w, abrirSistema) } //nolint:contextcheck // The OS configuration dialog owns a separate interactive lifetime.
+			screen.ConfigurarSistema = func() { configurarSistema(s, tr, w, abrirSistema, pideVolverAEntrarSistema) } //nolint:contextcheck // The OS configuration dialog owns a separate interactive lifetime.
 			montarSelector(w, screen)
 			slot.Objects = []fyne.CanvasObject{screen.Objeto()} //nolint:contextcheck // UI callbacks use screen.Vida, already bound to ctx.
 			slot.Refresh()
@@ -207,193 +195,6 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			screen.Arrancar(true) //nolint:contextcheck // Requests use screen.Vida; Arrancar is a UI lifecycle operation.
 			return screen, nil
 		},
-	}
-	// ofrecerBoveda: con el Drive de esta cuenta abierto en Matrix, ofrece pasarlo
-	// a la bóveda directa, la misma de la web (ADR 0086). Con confirmación; Matrix
-	// no se toca, y al terminar la app vuelve a elegir y abre la bóveda.
-	ofrecerBoveda := func(ctx context.Context, resources *cifrado.Resources[*mx.Client], repository *cifrado.PreparedDriveRepository) {
-		pasar := func() {
-			paso := cifrado.NuevoPasoBoveda(ctx, cryptoT)
-			dialogo := ui.NuevoDialogo(cryptoT("vault.moveTitle"), paso.Objeto())
-			dialogo.RotuloCerrar = tr.T("ui.close", nil)
-			paso.Cancelar = dialogo.Cerrar
-			paso.Migrar = func(ctx context.Context) error {
-				fabrica, err := cifrado.NuevaFabricaBoveda(s, "drive")
-				if err != nil {
-					return err
-				}
-				consulta := cifrado.ConsultaDriveDeSesion(s, s.Sesion.SnapshotIdentity())
-				return cifrado.MigrarDriveABoveda(s.Sesion.WithAuthorizationIntent(ctx), cifrado.MigracionDrive{
-					Matrix: repository.Repository, Copiar: cifrado.CopiarDesdeMatrix(resources.Devices.Isolated),
-					AbrirBoveda: func(ctx context.Context, vaciar *api.PQVaultExpect) (*pqvault.Vault, error) {
-						return cifrado.AbrirBovedaDeSesion(ctx, s, "drive", vaciar)
-					},
-					Fabrica: fabrica, DriveURL: s.URL("drive"), Arrendamiento: resources.WorkLease(),
-					PendientesMatrix: consulta.PendientesMatrix,
-				})
-			}
-			//nolint:contextcheck // Volver a elegir abre una vida nueva para la cuenta; la de este Drive de Matrix se cierra.
-			paso.Hecho = func() {
-				dialogo.Cerrar()
-				control.reabrir()
-			}
-			dialogo.Mostrar(w.Canvas())
-		}
-		control.cuandoLista(func(p *drive.Pantalla) {
-			p.OfrecerCifrado(cryptoT("vault.moveTitle"), cryptoT("vault.moveOffer"), cryptoT("vault.moveAction"), pasar)
-		})
-	}
-	var cierreAnterior <-chan struct{}
-	iniciarMatrix := func(ctx context.Context, ready func(context.Context, repositorioPrivado, func(context.Context) error)) error {
-		legacy, isolated := nuevoPanel(), nuevoPanel()
-		control.panel = isolated
-		control.instalar() //nolint:contextcheck // UI events retain the original presenter's c.ctx; installing callbacks starts no request.
-		failed := func(err error) {
-			if ctx.Err() == nil {
-				notify(err)
-			}
-		}
-		legacy.Avisar = func(string) { failed(api.ErrPrivateDriveOperation) }
-		isolated.Avisar = legacy.Avisar
-		login := func(ctx context.Context, cfg mx.Config) (*mx.Client, error) {
-			bound, err := cifrado.SessionHTTP(ctx)
-			if err != nil {
-				return nil, err
-			}
-			broker := api.NewRooms(s.URL("rooms"), bound, nil)
-			if runtime.GOOS == "ios" || runtime.GOOS == "android" {
-				return mx.LoginNative(ctx, cfg, broker, s.MatrixBrowserReturn)
-			}
-			return mx.Login(ctx, cfg, func(target string) error {
-				opened := make(chan error, 1)
-				fyne.Do(func() { opened <- api.AbrirFuera(a, target) })
-				select {
-				case err := <-opened:
-					return err
-				case <-ctx.Done():
-					return ctx.Err()
-				}
-			})
-		}
-		legacy.Login, isolated.Login = login, login
-		// Quien no puede abrir Matrix vuelve a la copia que guardó el servidor al
-		// congelar, importada en la bóveda como lo haría la web (ADR 0086). Matrix
-		// no se borra: lo escrito después sigue allí, sin leer.
-		isolated.SoltarFuente = func(ctx context.Context) error {
-			if err := cifrado.AdoptarCopiaDrive(ctx, s); err != nil {
-				return err
-			}
-			fyne.Do(control.reabrir)
-			return nil
-		}
-		isolated.SoltarSinIdentificar = true
-		factory, err := cifrado.NewNativeFactory(s, "drive")
-		if err != nil {
-			return err
-		}
-		var repository repositorioPrivado
-		consent := cifrado.NewIngressConsent(s.URL("rooms"))
-		panels, err := cifrado.NewStoragePanels(cifrado.StoragePanelsConfig{
-			Legacy: legacy, Isolated: isolated, Factory: factory,
-			State: func(ctx context.Context, scope privateStorage.Scope) (privateStorage.IdentityCutoverState, error) {
-				bound, err := cifrado.SessionHTTP(ctx)
-				if err != nil {
-					return privateStorage.IdentityCutoverState{}, err
-				}
-				return api.NewRooms(s.URL("rooms"), bound, nil).MatrixStorageMigration(ctx, scope)
-			},
-			Bootstrap: func(ctx context.Context, version privateStorage.IdentityVersion) (mx.Bootstrap, error) {
-				bound, err := cifrado.SessionHTTP(ctx)
-				if err != nil {
-					return mx.Bootstrap{}, err
-				}
-				return api.NewRooms(s.URL("rooms"), bound, nil).MatrixStorageBootstrapForIdentity(ctx, "drive", version)
-			},
-			Ready: func(ctx context.Context, resources *cifrado.Resources[*mx.Client]) {
-				if repository != nil {
-					ready(ctx, repository, resources.Check)
-					return
-				}
-				control.autorizarAlmacen(ctx, func(ctx context.Context) error { return consent.BeforeOpenPanel(ctx, resources, isolated) }, func() {
-					prepared, err := cifrado.NewDriveRepository(ctx, resources, s.URL("drive"), s.URL("rooms"))
-					if err != nil {
-						failed(err)
-						return
-					}
-					repository = prepared
-					ready(ctx, repository, resources.Check)
-					ofrecerBoveda(ctx, resources, prepared)
-				})
-			},
-			Failed: failed,
-		})
-		if err != nil {
-			return err
-		}
-		previous := cierreAnterior
-		started := false
-		start := func(startContext context.Context) {
-			if ctx.Err() != nil {
-				return
-			}
-			if previous != nil {
-				select {
-				case <-previous:
-				default:
-					return
-				}
-			}
-			if err := panels.Start(startContext); err != nil {
-				failed(err)
-				return
-			}
-			started = true
-		}
-		control.reintentar = func() {
-			if started {
-				panels.Retry()
-			} else {
-				start(s.Sesion.WithAuthorizationIntent(ctx))
-			}
-		}
-		control.mostrar = func() {
-			if started {
-				panels.Show()
-			} else {
-				control.reintentar()
-			}
-		}
-		control.notificarClave = panels.NotifyKey
-		control.cerrarPaneles = func(drain func()) { //nolint:contextcheck // UI teardown cancels both device lifetimes; the joined cleanup deliberately outlives that cancellation.
-			panels.Invalidate()
-			legacy.AlCerrar = func() func() { return drain }
-			isolated.AlCerrar = legacy.AlCerrar
-			legacy.Cerrar()
-			isolated.Cerrar()
-			closed := make(chan struct{})
-			cierreAnterior = closed
-			go func() { //nolint:contextcheck // Teardown joins both SDKs after the view was cancelled; native keys and journals remain persisted.
-				if previous != nil {
-					<-previous
-				}
-				_ = legacy.Retire(context.Background())
-				_ = isolated.Retire(context.Background())
-				close(closed)
-			}()
-		}
-		intent := s.Sesion.WithAuthorizationIntent(ctx)
-		if previous != nil {
-			go func() {
-				select {
-				case <-previous:
-					fyne.Do(func() { start(intent) })
-				case <-ctx.Done():
-				}
-			}()
-		} else {
-			start(intent)
-		}
-		return nil
 	}
 	// La bóveda directa (ADR 0086, ADR 0095): la misma que usa la web, compartida entre
 	// todas las secciones del proceso en Sytue One (`cifrado.TomarDriveCompartido` /
@@ -445,7 +246,6 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			cifrado.InvalidarDriveCompartido(s.Sesion, owner, driveURL)
 		} else if ctx.Err() == nil {
 			if prestamo, ok := cifrado.TomarDriveCompartido(s, owner, driveURL); ok { //nolint:contextcheck // Comprueba la vida compartida del pool.
-				control.panel = nil
 				control.reintentar = control.reabrir
 				control.mostrar = control.reabrir
 				control.notificarClave = nil
@@ -495,7 +295,6 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		if err != nil {
 			return err
 		}
-		control.panel = nil
 		enseñarPuerta := func() {
 			if control.pantalla == nil {
 				slot.Objects = []fyne.CanvasObject{puerta.Objeto()}
@@ -547,8 +346,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 		return nil
 	}
-	// Por cuenta: la bóveda si la web ya llevó ahí su Drive y no quedan subidas de
-	// Matrix por terminar; si no, Matrix como hasta ahora (cifrado.ElegirAlmacenDrive).
+	// Por cuenta: Drive nativo va siempre sobre la bóveda directa (ADR 0086).
 	control.iniciar = func(ctx context.Context, ready func(context.Context, repositorioPrivado, func(context.Context) error)) error {
 		// La salida de vaciar es de la bóveda ya entregada: la pone iniciarBoveda.
 		control.avisarAbierta = nil
@@ -561,18 +359,14 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			decidiendo = true
 			control.reintentar, control.mostrar = decidir, decidir
 			go func() {
-				almacen, owner, err := cifrado.ElegirDriveDeSesion(ctx, s)
+				_, owner, err := cifrado.ElegirDriveDeSesion(ctx, s)
 				fyne.Do(func() {
 					decidiendo = false
 					if ctx.Err() != nil || s.Sesion.SnapshotIdentity() != owner {
 						return
 					}
 					if err == nil {
-						if almacen == cifrado.DriveEnBoveda {
-							err = iniciarBoveda(ctx, ready)
-						} else {
-							err = iniciarMatrix(ctx, ready)
-						}
+						err = iniciarBoveda(ctx, ready)
 					}
 					if err != nil {
 						control.reintentar, control.mostrar = decidir, decidir
@@ -765,4 +559,21 @@ func rutasLocales(uris []fyne.URI) []string {
 		}
 	}
 	return rutas
+}
+
+// clientesDrivePrivado construye los dos clientes de Drive de una pantalla montada sobre
+// la bóveda (ADR 0091, D7 fase 2): `account` es el cliente original de la cuenta (sin
+// envolver, para «Lo que sigue en el servidor»: ServerItems, Revoke, Peticiones, Delete
+// y Purge), y `data` es la fachada privada de la bóveda (`WithPrivateData`) con aviso de
+// escritura al widget.
+func clientesDrivePrivado(driveURL string, bound api.Session, repo repositorioPrivado, onWrite func()) (data, account *api.Drive, err error) {
+	account = api.NewDrive(driveURL, bound, nil)
+	data, err = account.WithPrivateData(repo)
+	if err != nil {
+		return nil, nil, err
+	}
+	if onWrite != nil {
+		data = data.ConAviso(onWrite)
+	}
+	return data, account, nil
 }

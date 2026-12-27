@@ -148,3 +148,103 @@ test('Ctrl+V en la portada, pero no en un campo ni con un diálogo delante', asy
   expect(pedido[1]).toEqual({ url: '/api/pdf-abrir?name=m%C3%ADo.pdf', cuerpo: pdf });
   expect(dice('pdf.open.clipboardLetters')).toBe(false);
 });
+
+test('con la bóveda, abrir, escanear y pegar suben cifrados a /PDF sin tocar el servidor', async () => {
+  const subidos: { carpeta: string; nombre: string; tipo: string; bytes: string }[] = [];
+  const destinos: string[] = [];
+  let driveAbiertos = 0;
+  let driveCerrados = 0;
+  let motorApagados = 0;
+  const creados: string[] = [];
+  const carpetas = new Map<string, string>();
+  const repositorio = {
+    root: async () => ({ id: 'raiz' }),
+    children: async (id: string) => ({
+      folders:
+        id === 'raiz' && carpetas.has('PDF') ? [{ id: carpetas.get('PDF')!, name: 'PDF' }] : [],
+      files: id === 'carpeta-pdf' ? subidos.map((s, i) => ({ id: `f${i}`, name: s.nombre })) : [],
+      next_cursor: '',
+    }),
+    createFolder: async (_parent: string, name: string) => {
+      carpetas.set(name, 'carpeta-pdf');
+      return { id: 'carpeta-pdf', name };
+    },
+    upload: async (carpeta: string, nombre: string, tipo: string, blob: Blob) => {
+      subidos.push({ carpeta, nombre, tipo, bytes: await blob.text() });
+      return { id: `id-${subidos.length}`, name: nombre };
+    },
+  };
+  const abrirDrive = async (signal: AbortSignal) => {
+    driveAbiertos++;
+    return {
+      repository: repositorio as never,
+      signal,
+      close: async () => {
+        driveCerrados++;
+      },
+    } as never;
+  };
+  const crearMotor = async () =>
+    ({
+      crear: async (op: string, entradas: Uint8Array[]) => {
+        creados.push(`${op}:${entradas.length}`);
+        return {
+          datos: new TextEncoder().encode(`%PDF-${op}`),
+          letrasPerdidas: op === 'texto-a-pdf',
+        };
+      },
+      apagar: () => {
+        motorApagados++;
+      },
+    }) as never;
+
+  act(() =>
+    render(
+      <AbrirPdf
+        locale="es"
+        boveda={{ actor: 'ana', tenant: 'acme', abrirDrive, crearMotor }}
+        onAbrirRuta={(u) => destinos.push(u)}
+      />,
+      host,
+    ),
+  );
+
+  // 1. Abrir un fichero que no es PDF falla sin abrir siquiera la bóveda ni llamar al servidor.
+  const noPdf = new File(['hola'], 'falso.pdf', { type: 'application/pdf' });
+  const entrada = host.querySelector<HTMLInputElement>('input[accept="application/pdf,.pdf"]')!;
+  Object.defineProperty(entrada, 'files', { value: [noPdf], configurable: true });
+  entrada.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => dice('pdf.open.notPdf'));
+  expect([pedido.length, driveAbiertos]).toEqual([0, 0]);
+
+  // 2. Abrir un PDF válido lo sube a /PDF en la bóveda.
+  const valido = new File(['%PDF-1.7\n'], 'contrato.pdf', { type: 'application/pdf' });
+  Object.defineProperty(entrada, 'files', { value: [valido], configurable: true });
+  entrada.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => destinos.length === 1);
+  expect(destinos[0]).toEndWith('/pdf?path=%2FPDF%2Fcontrato.pdf');
+  expect(subidos[0]).toEqual({
+    carpeta: 'carpeta-pdf',
+    nombre: 'contrato.pdf',
+    tipo: 'application/pdf',
+    bytes: '%PDF-1.7\n',
+  });
+
+  // 3. Escanear fotos las convierte con el motor local y sube a /PDF.
+  const camara = host.querySelector<HTMLInputElement>('input[accept="image/*"]')!;
+  Object.defineProperty(camara, 'files', { value: [foto, foto], configurable: true });
+  camara.dispatchEvent(new Event('change', { bubbles: true }));
+  await hasta(() => destinos.length === 2);
+  expect(destinos[1]).toEndWith(
+    `/pdf?path=%2FPDF%2F${encodeURIComponent(t('pdf.open.scanName'))}.pdf`,
+  );
+  expect(creados).toEqual(['imagenes-a-pdf:2']);
+
+  // 4. Pegar texto lo convierte con el motor local y muestra el aviso si faltan letras.
+  pegar('Hola 🎉', []);
+  await hasta(() => dice('pdf.open.clipboardLetters'));
+  expect(creados).toEqual(['imagenes-a-pdf:2', 'texto-a-pdf:1']);
+  // Cero peticiones al servidor, y todo cerrado al terminar.
+  expect(pedido).toEqual([]);
+  expect([driveAbiertos, driveCerrados, motorApagados]).toEqual([3, 3, 2]);
+});

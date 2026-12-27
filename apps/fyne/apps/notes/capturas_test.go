@@ -193,7 +193,7 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 		{"movil-bloqueado", 360, 740, "columns", conCandado},
 		{"escritorio-bloqueado-clave", 1280, 800, "list", func(p *Pantalla) {
 			conCandado(p)
-			p.dialogoClave(false, nil, func(string) error { return nil })
+			p.dialogoClave(false, nil, claveBuena)
 		}},
 		{"movil-arbol", 360, 740, "tree", nil},
 		{"movil-arbol-nota", 360, 740, "tree", func(p *Pantalla) { p.lienzo.Seleccionada = "n1" }},

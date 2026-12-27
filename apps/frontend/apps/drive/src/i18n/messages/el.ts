@@ -572,6 +572,8 @@ export const el: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Υπάρχει ήδη στοιχείο με το όνομα «{name}» στον φάκελό του.',
   'trash.restoreFailed': 'Δεν ήταν δυνατή η επαναφορά.',
   'trash.purged': 'Το «{name}» διαγράφηκε οριστικά.',
+  'trash.purgeSourceRetained':
+    'Ο διακομιστής εξακολουθεί να διατηρεί μέρος του παλιού αντιγράφου (για παράδειγμα, αν είναι κοινόχρηστο ή άλλαξε μετά την κρυπτογράφηση).',
   'trash.purgeDenied': 'Το «{name}» δεν μπορεί να διαγραφεί',
   'trash.purgeFailed': 'Δεν ήταν δυνατή η διαγραφή.',
   'trash.emptyAll': 'Άδειασμα κάδου',

@@ -562,6 +562,8 @@ export const nl: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Er staat al een item met de naam “{name}” in de map.',
   'trash.restoreFailed': 'Kon niet worden teruggezet.',
   'trash.purged': '“{name}” is definitief verwijderd.',
+  'trash.purgeSourceRetained':
+    'De server bewaart nog een deel van de oude kopie (bijvoorbeeld als iets wordt gedeeld of na de versleuteling is gewijzigd).',
   'trash.purgeDenied': '“{name}” kan niet worden verwijderd',
   'trash.purgeFailed': 'Kon niet worden verwijderd.',
   'trash.emptyAll': 'Prullenbak legen',

@@ -548,6 +548,7 @@
   "viewer.downloadReducedFailed": "Níorbh fhéidir an chóip laghdaithe a ullmhú.",
   "viewer.edit": "Cuir in eagar",
   "viewer.editDescription": "Cuir an cur síos in eagar",
+  "viewer.encryptedNote": "Ní dhíchriptítear an grianghraf seo ach ar an ngléas seo. Ní chuimsíonn grianghraif chosúla, In aice láimhe ná cuimhní é, agus ní fheiceann Sytue AI é ach má chuireann tú ceist faoi.",
   "viewer.imageCopied": "Íomhá cóipeáilte",
   "viewer.info": "Eolas",
   "viewer.infoCamera": "Ceamara",

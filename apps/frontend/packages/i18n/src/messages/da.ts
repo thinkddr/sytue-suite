@@ -113,6 +113,8 @@ export const da: Catalog = {
   'vault.gateLater': 'Kom tilbage om lidt',
   'vault.gateNote': 'Dine data krypteres og åbnes på dine enheder.',
   'vault.gateShow': 'Vis adgangskoden',
+  'vault.aiNote':
+    'Dette indhold er end-to-end-krypteret. Hvis du bruger Sytue AI, sender denne enhed det dertil, så det kan læses og besvares. Det sker kun, når du beder om det, og det gemte forbliver krypteret.',
   'matrix.incoming': 'Bekræft denne enhed',
   'matrix.match': 'De er ens',
   'matrix.mismatch': 'De er forskellige',

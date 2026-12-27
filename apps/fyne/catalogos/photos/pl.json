@@ -526,6 +526,7 @@
   "viewer.downloadReducedFailed": "Nie udało się przygotować pomniejszonej kopii.",
   "viewer.edit": "Edytuj",
   "viewer.editDescription": "Edytuj opis",
+  "viewer.encryptedNote": "To zdjęcie jest odszyfrowywane tylko na tym urządzeniu. Podobne zdjęcia, W pobliżu i wspomnienia go nie obejmują, a Sytue AI widzi je tylko wtedy, gdy o nie zapytasz.",
   "viewer.imageCopied": "Obraz skopiowany",
   "viewer.info": "Informacje",
   "viewer.infoCamera": "Aparat",

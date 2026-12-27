@@ -379,13 +379,19 @@ export async function describirFoto(id: string): Promise<{ description: string; 
 /**
  * Pregunta algo sobre la foto. La respuesta NO se guarda en ninguna parte: es
  * una conversación sobre la foto, no un dato suyo.
+ *
+ * Una foto de la bóveda va con su `imagen` reducida (ADR 0098), sin su id: el servidor no
+ * puede abrirla.
  */
-export async function preguntarFoto(id: string, pregunta: string): Promise<string> {
+export async function preguntarFoto(
+  foto: { id: string } | { imagen: string },
+  pregunta: string,
+): Promise<string> {
   const res = await fetch(base('/api/preguntar'), {
     method: 'POST',
     credentials: 'include',
     headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({ id, pregunta }),
+    body: JSON.stringify({ ...foto, pregunta }),
   });
   const cuerpo = (await res.json().catch(() => ({}))) as { answer?: string };
   if (!res.ok) throw new Error(codigoDeError(cuerpo) ?? `ia_${res.status}`);

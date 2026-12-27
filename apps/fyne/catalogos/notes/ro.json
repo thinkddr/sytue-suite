@@ -432,7 +432,7 @@
   "layout.list": "Listă",
   "layout.list.hint": "O notiță după alta",
   "layout.tree": "Arbore",
-  "layout.tree.hint": "Notițele ca arbore în stânga, notița în dreapta. Varianta implicită.",
+  "layout.tree.hint": "Notițele ca arbore în stânga, notița în dreapta.",
   "link.calendar": "Eveniment asociat",
   "link.calendarAdd": "Asociază un eveniment din calendar",
   "link.roomsBoard": "Carnetul acestei camere",

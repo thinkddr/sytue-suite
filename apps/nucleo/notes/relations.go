@@ -7,16 +7,19 @@ import (
 	"encoding/json"
 	"slices"
 	"sync"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 )
 
 type rowRelation struct {
-	ID         string  `json:"id"`
-	ParentID   *string `json:"parent_id"`
-	NotebookID string  `json:"notebook_id"`
-	GroupID    *string `json:"group_id"`
+	ID         string     `json:"id"`
+	ParentID   *string    `json:"parent_id"`
+	NotebookID string     `json:"notebook_id"`
+	GroupID    *string    `json:"group_id"`
+	Position   int        `json:"position"`
+	Deleted    *time.Time `json:"deleted_at"`
 }
 
 func (r *Repository) validateRelations(ctx context.Context, catalog records.Catalog) error {
@@ -104,6 +107,12 @@ func (r *Repository) checkNoteRelations(ctx context.Context, id, notebook string
 	if err != nil {
 		return err
 	}
+	return r.comprobarRelaciones(ctx, rows, id, notebook, group)
+}
+
+// comprobarRelaciones es checkNoteRelations con las relaciones ya leídas, que quedan con la
+// de la nota cambiada.
+func (r *Repository) comprobarRelaciones(ctx context.Context, rows map[string]rowRelation, id, notebook string, group *string) error {
 	rows[id] = rowRelation{ID: id, NotebookID: notebook, GroupID: group}
 	books, err := r.notebooks(ctx)
 	if err != nil {
@@ -114,6 +123,18 @@ func (r *Repository) checkNoteRelations(ctx context.Context, id, notebook string
 		parents[id] = book.ParentID
 	}
 	return validateNoteGroups(parents, rows)
+}
+
+// posicionAlFinal es la de una nota nueva del cuaderno: detrás de todas las suyas que no
+// están en la papelera, sea cual sea su columna, porque una lista solo mira la posición.
+func posicionAlFinal(rows map[string]rowRelation, cuaderno string) int {
+	fin := 0
+	for _, n := range rows {
+		if n.NotebookID == cuaderno && n.Deleted == nil {
+			fin = max(fin, n.Position)
+		}
+	}
+	return fin + 1
 }
 
 // relacionesDeNotas son las relaciones de todas las notas, en cualquier estado, por su

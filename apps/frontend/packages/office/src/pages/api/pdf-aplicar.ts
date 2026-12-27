@@ -71,7 +71,13 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   'importar-comentarios': { ruta: '/pdf/form', motor: 'importar-comentarios' },
   rellenar: { ruta: '/pdf/form', motor: 'rellenar' },
   'aplanar-formulario': { ruta: '/pdf/form', motor: 'aplanar', siempreCopia: true },
+  'exportar-formulario': { ruta: '/pdf/form', motor: 'exportar-datos', siempreCopia: true },
   proteger: { ruta: '/pdf/protect', motor: 'proteger', siempreCopia: true },
+  'proteger-certificado': {
+    ruta: '/pdf/protect',
+    motor: 'proteger-certificado',
+    siempreCopia: true,
+  },
   desproteger: { ruta: '/pdf/protect', motor: 'desproteger', siempreCopia: true },
   sanear: { ruta: '/pdf/protect', motor: 'sanear', siempreCopia: true },
   metadatos: { ruta: '/pdf/protect', motor: 'metadatos' },
@@ -110,6 +116,7 @@ const OPERACIONES: Record<string, { ruta: string; motor?: string; siempreCopia?:
   'cambiar-destino': { ruta: '/pdf/edit', motor: 'cambiar-destino' },
   'quitar-acciones': { ruta: '/pdf/edit', motor: 'quitar-acciones' },
   transiciones: { ruta: '/pdf/edit', motor: 'transiciones' },
+  'escala-pagina': { ruta: '/pdf/edit', motor: 'escala-pagina' },
   // Etiquetar anexa: no se ve en la página ni se pierde nada de lo que había.
   etiquetar: { ruta: '/pdf/edit', motor: 'etiquetar' },
   etiquetas: { ruta: '/pdf/edit', motor: 'etiquetas' },
@@ -244,7 +251,28 @@ export const POST: APIRoute = async (ctx) => {
     if (pasos) return await seguidos(cuerpo, pasos, original, path, client, token);
     const op = texto(cuerpo.op);
     const { datos, tipo = '', avisos } = await operar(cuerpo, op, original, path, client, token);
-    const convertido = convertidoDe(op, cuerpo.datos, tipo);
+    // Imprimir con marcas, sangrado, sobreimpresión o marcadores genera un PDF listo para el papel
+    // que se imprime sin dejar una copia nueva en Drive.
+    const camposOp =
+      cuerpo.campos && typeof cuerpo.campos === 'object'
+        ? texto((cuerpo.campos as Record<string, unknown>).op)
+        : '';
+    if (op === 'paginas' && camposOp === 'imprimir' && texto(cuerpo.destino) === 'imprimir') {
+      return new Response(await datos.arrayBuffer(), {
+        status: 200,
+        headers: {
+          'content-type': 'application/pdf',
+          'x-content-type-options': 'nosniff',
+          'cache-control': 'no-store',
+        },
+      });
+    }
+    const convertido = convertidoDe(
+      op,
+      cuerpo.datos,
+      tipo,
+      cuerpo.campos as Record<string, unknown> | undefined,
+    );
     const enCopia = OPERACIONES[op]!.siempreCopia || texto(cuerpo.destino) === 'copia';
     const destino = enCopia
       ? await destinoLibre(client, path, op, cuerpo.sufijo, convertido)
@@ -645,6 +673,7 @@ const CAMPO_DATOS: Record<string, string> = {
   transiciones: 'transicion',
   etiquetas: 'cambios',
   exportar: 'exportar',
+  'escala-pagina': 'escala',
 };
 
 /**

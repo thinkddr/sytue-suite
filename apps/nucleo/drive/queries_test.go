@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -232,7 +233,7 @@ func TestPrivateQueryTreeHidesInheritedTrashAndRejectsMissingAndConflicts(t *tes
 	if found, err := r.Search(t.Context(), "resume"); err != nil || len(found.Files) != 0 {
 		t.Fatal("una carpeta que no se entiende cerró la búsqueda entera", found, err)
 	}
-	if n, err := r.SetAside(t.Context()); err != nil || n != 1 {
+	if n, err := r.SetAside(t.Context()); err != nil || !slices.Equal(n, []string{"Child"}) {
 		t.Fatal("lo que cuelga de ella no se ve y no se dice", n, err)
 	}
 	addQueryRow(t, r, "folder", parent, api.Folder{ID: parent, ParentID: &root, Name: "Parent", UpdatedAt: now})

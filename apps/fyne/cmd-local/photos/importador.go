@@ -190,7 +190,7 @@ func (im *importador) ronda(c *photos.Copia, carpetas func() []string, aMano boo
 	}
 	ctx, cancelar := context.WithTimeout(context.Background(), time.Hour)
 	defer cancelar()
-	p, err := c.Ronda(ctx, "local", im.destino(carpetas), func(p photos.ProgresoCopia) {
+	p, err := c.RondaMientras(ctx, "local", im.destino(carpetas), im.l.FueraDePantalla, func(p photos.ProgresoCopia) {
 		if p.Total > 0 {
 			im.ponerEstado(fmt.Sprintf(texto(im.l, "importar.avance"), p.Hechas, p.Total))
 		}
@@ -205,6 +205,15 @@ func (im *importador) ronda(c *photos.Copia, carpetas func() []string, aMano boo
 	switch {
 	case errors.Is(err, photos.ErrCopiaEnMarcha):
 		return
+	case errors.Is(err, photos.ErrCopiaEnPausa):
+		// La app ha dejado la pantalla (iOS): sigue al volver (main.go), o ya, si ha vuelto.
+		im.ponerEstado("")
+		if p.Subidas > 0 {
+			fyne.Do(im.p.RecargarGaleria)
+		}
+		if !im.l.FueraDePantalla() {
+			im.automatico()
+		}
 	case err != nil:
 		slog.Warn("photos: importación", "error", err)
 		im.ponerEstado("")

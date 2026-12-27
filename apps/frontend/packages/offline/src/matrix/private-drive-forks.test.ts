@@ -508,13 +508,13 @@ test('un registro que no se entiende no cierra los demás, y se dice', async () 
     inside = (await one.upload(folder, 'dentro.txt', 'text/plain', text('dos'))).id as string,
     waste = (await one.upload('root', 'basura.txt', 'text/plain', text('tres'))).id as string;
   await one.delete('file', waste);
-  expect(await one.setAside()).toBe(0);
+  expect(await one.setAside()).toEqual([]);
   await over(f, 'file', odd, { size_bytes: -4 }, '$raro');
   await over(f, 'folder', folder, { size_bytes: -4 }, '$rara');
   await one.refresh();
   await other.refresh();
   // El fichero, la carpeta, y lo que lleva la carpeta dentro.
-  expect(await one.setAside()).toBe(3);
+  expect(await one.setAside()).toEqual(['Viaje', 'dentro.txt', 'raro.txt']);
   expect(await same(one, other)).toEqual({
     names: ['Private file'],
     recent: 1,
@@ -525,6 +525,29 @@ test('un registro que no se entiende no cierra los demás, y se dice', async () 
   // No se saca de una carpeta que solo está sin entender: puede hacerlo una versión más nueva.
   const raw = await one.readRaw('file', inside);
   expect(JSON.parse(new TextDecoder().decode(raw))).toMatchObject({ folder_id: folder });
+});
+
+/**
+ * La importación trae lo que es de la persona, y un fichero suyo dentro de la carpeta de otra
+ * —de cuando «Mi unidad» era una para toda la organización— llega sin ella. El mismo caso que
+ * `TestLoQueLlegaSinSuCarpetaSeVeEnMiUnidad`.
+ */
+test('lo que llega sin su carpeta se ve en «Mi unidad», y no se dice que no se puede leer', async () => {
+  const { f, one, other } = await two();
+  await f.addFolder('viaje', 'ajena', 'Viaje');
+  await f.addFolder('sola', '', 'Sola');
+  await f.addFile('acta', 'ajena', 'acta.txt', '2026-10-27T09:00:00Z');
+  await f.addFile('dentro', 'viaje', 'dentro.txt', '2026-10-27T09:00:00Z');
+  await one.refresh();
+  await other.refresh();
+  expect(await one.setAside()).toEqual([]);
+  expect((await same(one, other)).names.sort()).toEqual([
+    'Private file',
+    'Sola',
+    'Viaje',
+    'acta.txt',
+  ]);
+  expect((await same(one, other, 'viaje')).names).toEqual(['dentro.txt']);
 });
 
 test('un contenido que no se puede leer no cierra su carpeta: su fila sigue, y falla él', async () => {

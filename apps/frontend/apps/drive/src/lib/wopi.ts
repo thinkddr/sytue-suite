@@ -44,6 +44,7 @@ export function extensionOf(name: string): string {
 const DOCS_EXTENSIONS: ReadonlySet<string> = new Set([
   'docx',
   'xlsx',
+  'xlsm',
   'pptx',
   'odt',
   'ods',

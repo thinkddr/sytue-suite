@@ -5,11 +5,11 @@ package model
 
 import (
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -85,7 +85,7 @@ func nombresXlsx(names []definedName, hojas []string, extra string) string {
 }
 
 // reRangoNombre es una definición que es SOLO un rango, con su hoja o sin ella.
-var reRangoNombre = regexp.MustCompile(`^(?:('(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$`)
+var reRangoNombre = expresion.Perezosa(`^(?:('(?:[^']|'')*'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?[A-Za-z]{1,3}\$?[0-9]+(?::\$?[A-Za-z]{1,3}\$?[0-9]+)?)$`)
 
 // nombresODS es el <table:named-expressions> de los nombres de ámbito `hoja` ("" = los
 // del libro); base es la hoja contra la que se leen sus refs sin hoja (la suya, o la
@@ -151,7 +151,7 @@ func hojaEditor(h string) string {
 	return "'" + strings.ReplaceAll(h, "'", "''") + "'"
 }
 
-var reHojaSimple = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
+var reHojaSimple = expresion.Perezosa(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
 
 // nombreDeODS lee un <table:named-range> o <table:named-expression>; hoja es su ámbito
 // ("" si cuelga del libro).

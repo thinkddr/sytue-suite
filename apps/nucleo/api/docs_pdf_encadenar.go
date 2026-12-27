@@ -51,7 +51,11 @@ func (e *PDFPasoError) Error() string { return e.Err.Error() }
 func (e *PDFPasoError) Unwrap() error { return e.Err }
 
 // nadaQueHacer: el paso no hace falta en ese documento, y se sigue con el siguiente.
-var nadaQueHacer = []string{"pdf_already_has_text", "pdf_ocr_empty", "pdf_scans_none", "pdf_scans_fine", "pdf_layers_none", "pdf_not_protected", "pdf_size_same", "pdf_actions_none", "pdf_pages_none", "pdf_crop_none"}
+var nadaQueHacer = []string{
+	"pdf_already_has_text", "pdf_ocr_empty", "pdf_scans_none", "pdf_scans_fine",
+	"pdf_layers_none", "pdf_not_protected", "pdf_size_same", "pdf_actions_none",
+	"pdf_pages_none", "pdf_crop_none", "pdf_no_fields",
+}
 
 func codigoDe(err error) string {
 	var e *Error
@@ -99,6 +103,10 @@ func (p *PDF) Encadenar(ctx context.Context, doc PDFFichero, e PDFEncargo) (PDFE
 		switch {
 		case bates:
 			c.Numeros[i] = c.Cabecera.Get("X-Sytue-Siguiente")
+		case paso.Op == "proteger-certificado" || paso.Op == "proteger" && strings.TrimSpace(campos["certificados"]) != "":
+			// El PDF queda cifrado con certificado (Adobe.PubSec): ninguna clave previa
+			// lo abre, así que proteger-certificado va al final del lote.
+			c.clave, c.suya = "", ""
 		case paso.Op == "proteger":
 			c.clave = cmp.Or(campos["usuario"], campos["dueno"])
 		case paso.Op == "desproteger":

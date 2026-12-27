@@ -6,7 +6,6 @@ package notes
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"golang.org/x/text/collate"
 	"golang.org/x/text/language"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -30,11 +30,11 @@ type numero struct {
 }
 
 var (
-	reConSimbolo    = regexp.MustCompile(`^(\p{Sc}? ?)([-−+]?\d[\d., '’]*?)( ?(?:\p{Sc}|%)?)$`)
-	reMilesConHueco = regexp.MustCompile(`^\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?$`)
-	reMiles         = map[string]*regexp.Regexp{
-		".": regexp.MustCompile(`^\d{1,3}(?:\.\d{3})+$`),
-		",": regexp.MustCompile(`^\d{1,3}(?:,\d{3})+$`),
+	reConSimbolo    = expresion.Perezosa(`^(\p{Sc}? ?)([-−+]?\d[\d., '’]*?)( ?(?:\p{Sc}|%)?)$`)
+	reMilesConHueco = expresion.Perezosa(`^\d{1,3}(?:[ '’]\d{3})+(?:[.,]\d+)?$`)
+	reMiles         = map[string]*expresion.Regexp{
+		".": expresion.Perezosa(`^\d{1,3}(?:\.\d{3})+$`),
+		",": expresion.Perezosa(`^\d{1,3}(?:,\d{3})+$`),
 	}
 )
 

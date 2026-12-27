@@ -175,6 +175,9 @@ type App struct {
 	// SeguirEnFondo pide al sistema tiempo para acabar una subida al pasar a segundo plano
 	// (sistema.SeguirEnFondo). nil: no hace falta.
 	SeguirEnFondo func(nombre string) (terminar func())
+	// PausaEnFondo: este sistema cierra la app que sigue trabajando fuera de la pantalla
+	// (iOS), así que la copia y la galería cifrada esperan a que vuelva (EnPausa).
+	PausaEnFondo bool
 
 	// Reproductor monta, para el visor, el reproductor de un VÍDEO de la galería
 	// (api.Photo.EsVideo) en vez de su póster: el objeto y con qué pararlo al pasar a
@@ -276,6 +279,10 @@ type App struct {
 	cop   estadoCopia
 	// terminarFondo cierra el tiempo pedido con SeguirEnFondo; nil, no se ha pedido.
 	terminarFondo func()
+	// enFondo: la app ha dejado la pantalla (AlFondo) y no ha vuelto (AlVolver).
+	enFondo atomic.Bool
+	// abiertoEnPausa: el Drive cifrado se abrió con la app fuera de la pantalla (EnPausa).
+	abiertoEnPausa bool
 
 	// cuenta es `identidad` para leerla desde otras goroutines: la descarga que guarda en
 	// la galería del sistema marca la foto en el registro de la copia de esa cuenta.
@@ -553,12 +560,15 @@ func (a *App) cancelarFotos() {
 
 // AlFondo cancela descargas y preparaciones que ya no se ven, también al cerrar.
 func (a *App) AlFondo() {
+	a.enFondo.Store(true)
 	a.cancelarFotos()
 	a.AlFondoCopia()
 }
 
 // AlVolver reconstruye los rasters retirados al salir de primer plano.
 func (a *App) AlVolver() {
+	a.enFondo.Store(false)
+	a.soltarFondo()
 	if a.cerrada {
 		return
 	}
@@ -569,8 +579,12 @@ func (a *App) AlVolver() {
 	if a.pub.abierta != nil {
 		a.pintarPublica()
 	}
-	// Lo fotografiado mientras la app estaba en segundo plano.
+	// Lo fotografiado mientras la app estaba en segundo plano, y lo que quedó a medias.
 	a.rondaCopia()
+	if a.abiertoEnPausa {
+		a.abiertoEnPausa = false
+		a.seguirConDriveAbierto()
+	}
 }
 
 // irSeccion es lo que hace una pestaña de la nav.

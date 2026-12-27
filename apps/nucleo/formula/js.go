@@ -6,12 +6,13 @@ package formula
 import (
 	"math"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Lo que el original pide a `Math` y a `Number` y Go hace distinto. Cada función dice en
@@ -69,8 +70,8 @@ func prec15(x float64) float64 {
 }
 
 var (
-	reJSDecimal = regexp.MustCompile(`^[+-]?(Infinity|\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)$`)
-	reJSEntero  = regexp.MustCompile(`^0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)$`)
+	reJSDecimal = expresion.Perezosa(`^[+-]?(Infinity|\d+\.?\d*([eE][+-]?\d+)?|\.\d+([eE][+-]?\d+)?)$`)
+	reJSEntero  = expresion.Perezosa(`^0([xX][0-9a-fA-F]+|[oO][0-7]+|[bB][01]+)$`)
 )
 
 // jsNumberDe es `Number(texto)` entero: recorta, "" vale 0, admite Infinity con signo y

@@ -36,6 +36,7 @@ type driveFalso struct {
 	indexados   int
 	yaHabia     map[string]string // nombre → checksum de lo que estaba antes
 	noIndexable bool              // syphotos contesta 400: no sabe medirlo
+	alSubir     func()            // corre, sin el cerrojo, antes de guardar una subida
 }
 
 func (d *driveFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -55,6 +56,13 @@ func (d *driveFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		escribir(c)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/v1/folders/fotos/files":
 		datos, _ := io.ReadAll(r.Body)
+		if d.alSubir != nil {
+			f := d.alSubir
+			d.alSubir = nil
+			d.mu.Unlock()
+			f()
+			d.mu.Lock()
+		}
 		nombre := r.URL.Query().Get("name")
 		_, ya := d.subidos[nombre]
 		_, habia := d.yaHabia[nombre]
@@ -321,5 +329,83 @@ func TestSubirFotosSeQuedaEnElAnyoYRefrescaLaBarra(t *testing.T) {
 	}
 	if contar(s, "GET /api/v1/timeline/years") != antes+1 {
 		t.Errorf("tras subir, la barra de años no se refresca: %v", s.vistas())
+	}
+}
+
+// TestLaCopiaParaFueraDeLaPantallaYSigueAlVolver: en iOS, con la app fuera de la pantalla,
+// la foto que estaba saliendo termina y no empieza otra, sin contarlo como un fallo ni
+// avisar; al volver sube las que faltan, sin repetir ninguna, y dice las de las dos rondas.
+func TestLaCopiaParaFueraDeLaPantallaYSigueAlVolver(t *testing.T) {
+	g, d := nuevaGaleria(t), &driveFalso{}
+	for i, n := range []string{"uno", "dos", "tres"} {
+		g.poner(n, "IMG_"+n+".JPG", n, tomaCopia.Add(time.Duration(i)*time.Minute))
+	}
+	a := appConCopia(t, g, d)
+	a.PausaEnFondo = true
+	pedidos, devueltos := 0, 0
+	a.SeguirEnFondo = func(string) func() { pedidos++; return func() { devueltos++ } }
+	_ = a.Copia.CambiarAjustes(func(aj *AjustesCopia) { aj.Activa = true })
+	a.Arrancar()
+	esperarCopia(t, a)
+	if len(d.subidos) != 3 {
+		t.Fatalf("en la pantalla no ha subido todo: %v", d.subidos)
+	}
+
+	// Otras tres, y la app sale de la pantalla mientras sube la primera.
+	for i, n := range []string{"cuatro", "cinco", "seis"} {
+		g.poner(n, "IMG_"+n+".JPG", n, tomaCopia.Add(time.Duration(10+i)*time.Minute))
+	}
+	avisosAntes := len(a.avisos.Avisos())
+	saliendo, seguir := make(chan struct{}), make(chan struct{})
+	d.mu.Lock()
+	d.alSubir = func() { close(saliendo); <-seguir }
+	d.mu.Unlock()
+	a.lanzar = func(f func()) { go f() }
+	fyne.DoAndWait(a.rondaCopia)
+	<-saliendo
+	fyne.DoAndWait(a.AlFondo)
+	close(seguir)
+	esperarCopia(t, a)
+	if len(d.subidos) != 4 {
+		t.Fatalf("fuera de la pantalla: %d subidas, quiero la que estaba saliendo y ninguna más (4)", len(d.subidos))
+	}
+	if pedidos != 1 || devueltos != 1 {
+		t.Errorf("tiempo pedido %d veces y devuelto %d, quiero 1 y 1", pedidos, devueltos)
+	}
+	if a.cop.fallo != nil || len(a.avisos.Avisos()) != avisosAntes {
+		t.Errorf("la pausa se cuenta como un fallo (%v) o avisa", a.cop.fallo)
+	}
+	fyne.DoAndWait(a.rondaCopia) // el reloj de las rondas, con la app aún fuera
+	esperarCopia(t, a)
+	if len(d.subidos) != 4 {
+		t.Fatalf("el reloj ha seguido copiando fuera de la pantalla: %v", d.subidos)
+	}
+
+	fyne.DoAndWait(a.AlVolver)
+	esperarCopia(t, a)
+	if len(d.subidos) != 6 {
+		t.Fatalf("al volver no ha seguido: %d subidas, quiero 6: %v", len(d.subidos), d.subidos)
+	}
+	if got, quiero := ultimoAviso(a).Titulo, a.v.T.T("backup.done", i18n.Vars{"count": 3}); got != quiero {
+		t.Errorf("el aviso es %q, quiero %q", got, quiero)
+	}
+}
+
+// TestElTiempoDeFondoSePideEnCadaSalida: a iOS se le puede acabar el tiempo que se pidió al
+// salir; al volver se suelta, y la siguiente salida con la misma ronda lo pide otra vez.
+func TestElTiempoDeFondoSePideEnCadaSalida(t *testing.T) {
+	a := appConCopia(t, nuevaGaleria(t), &driveFalso{})
+	pedidos, devueltos := 0, 0
+	a.SeguirEnFondo = func(string) func() { pedidos++; return func() { devueltos++ } }
+	fyne.DoAndWait(func() {
+		a.cop.progreso = &ProgresoCopia{Total: 2}
+		a.AlFondo()
+		a.AlVolver()
+		a.AlFondo()
+		a.AlVolver()
+		a.cop.progreso = nil
+	})
+	if pedidos != 2 || devueltos != 2 {
+		t.Fatalf("tiempo pedido %d veces y devuelto %d, quiero 2 y 2", pedidos, devueltos)
 	}
 }

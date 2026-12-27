@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "Obsah „{name}“ a všeho, co je uvnitř, bude vymazán ze serverů Sytue včetně historie verzí. Poté ho už nelze získat zpět, ani odsud, ani přes podporu. Výměnou uvolníte místo, které zabíral.",
   "trash.purgeDenied": "„{name}“ nelze smazat",
   "trash.purgeFailed": "Smazání se nezdařilo.",
+  "trash.purgeSourceRetained": "Server stále uchovává část starší kopie (například pokud je sdílena nebo byla po zašifrování změněna).",
   "trash.purgeTitle": "Trvale smazat?",
   "trash.purged": "„{name}“ bylo trvale smazáno.",
   "trash.restore": "Obnovit",

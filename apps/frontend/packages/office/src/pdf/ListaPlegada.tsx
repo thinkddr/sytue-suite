@@ -148,6 +148,7 @@ export function FilaConMenu({
         <span class={`${clase} text-text-subtle`}>{dentro}</span>
       )}
       <Dropdown
+        cierraAlElegir
         label={opciones}
         trigger={(tp) => (
           <IconButton {...tp} size="sm" data-menu={nombre} label={opciones}>
@@ -155,22 +156,20 @@ export function FilaConMenu({
           </IconButton>
         )}
       >
-        {(cerrar) =>
-          menu.map((m, i) => (
-            <MenuItem
-              key={m.rotulo}
-              size="sm"
-              danger={i === menu.length - 1}
-              disabled={trabajando}
-              onClick={() => {
-                cerrar();
-                void m.hacer();
-              }}
-            >
-              {m.rotulo}
-            </MenuItem>
-          ))
-        }
+        {menu.map((m, i) => (
+          <MenuItem
+            key={m.rotulo}
+            size="sm"
+            danger={i === menu.length - 1}
+            aria-disabled={trabajando || undefined}
+            class={trabajando ? 'opacity-40' : undefined}
+            onClick={() => {
+              if (!trabajando) void m.hacer();
+            }}
+          >
+            {m.rotulo}
+          </MenuItem>
+        ))}
       </Dropdown>
     </li>
   );

@@ -85,8 +85,10 @@ type Anotacion struct {
 	// Imagen es el fichero (PNG o JPEG) de un sello que no se escribe, se dibuja: un logotipo,
 	// un cuño o la firma escaneada. Entra entero en su caja, sin deformarse.
 	Imagen []byte `json:"imagen,omitempty"`
-	// Escala es la del plano que se mide, 1:Escala; cero es la del papel, 1:1.
+	// Escala es la del plano que se mide, 1:Escala; cero usa la de la página (/VP) o 1:1.
 	Escala float64 `json:"escala,omitempty"`
+	// Decimal es el separador decimal del rótulo de una medición («.» o «,»); vacío usa «.».
+	Decimal string `json:"decimal,omitempty"`
 	// Altura es la de un volumen, de verdad y en metros.
 	Altura float64 `json:"altura,omitempty"`
 	AspectoDeComentario
@@ -166,6 +168,11 @@ func repartirAnotaciones(doc *PDFDoc, anots []Anotacion) (map[int][]Anotacion, e
 		if a.Pagina < 0 || a.Pagina >= doc.NumPaginas() {
 			return nil, fmt.Errorf("pdf: la anotación apunta a la página %d y el documento tiene %d",
 				a.Pagina+1, doc.NumPaginas())
+		}
+		if a.Tipo.mide() && a.Escala == 0 {
+			if e := doc.escalaDeMedidaPara(a.Pagina, a.Puntos); e > 0 {
+				a.Escala = e
+			}
 		}
 		if err := a.comprobarPuntos(); err != nil {
 			return nil, err
@@ -483,14 +490,26 @@ func (a Anotacion) completarDiccionario(dict pdfDict) {
 		dict["Name"] = pdfName("Draft")
 		if a.Imagen != nil {
 			dict["Name"] = pdfName("SytueImage")
+		} else if dict["Contents"] == nil {
+			dict["Contents"] = cadenaUTF16(a.textoDeSello())
 		}
 	case AnotSustitucion: // son dos: escribirAnotaciones
 	}
 	if a.Tipo.mide() {
 		// /Cap: lo medido va escrito en la página, no solo en su ventana.
 		dict["Cap"], dict["DA"], dict["Contents"] = true, a.letraYColor(), cadenaUTF16(a.Etiqueta)
-		dict["Measure"] = medidaPDF(a.Escala)
+		dict["Measure"] = medidaConUnidadPDF(a.Escala, "", a.Decimal)
 	}
+}
+
+func (a Anotacion) textoDeSello() string {
+	if a.Etiqueta != "" {
+		return a.Etiqueta
+	}
+	if a.Texto != "" {
+		return a.Texto
+	}
+	return "APROBADO"
 }
 
 // conExtremos remata los de una línea. /IT marca la que mide: un lector que lo entienda ofrece
@@ -618,15 +637,18 @@ func dibujarElipse(b *strings.Builder, r [4]float64, margen float64) {
 }
 
 func (a Anotacion) dibujarSello(b *strings.Builder, recursos pdfDict) {
-	texto := a.Etiqueta
-	if texto == "" {
-		texto = a.Texto
+	texto := a.textoDeSello()
+	lado := math.Min(a.Rect[2]-a.Rect[0], a.Rect[3]-a.Rect[1])
+	if lado <= 0 {
+		return
 	}
-	if texto == "" {
-		texto = "APROBADO"
+	margen := math.Min(2, lado*0.1)
+	grosor := math.Max(a.Grosor, 2)
+	if lado < 20 {
+		grosor = math.Min(grosor, math.Max(0.5, lado*0.1))
 	}
-	x0, y0, x1, y1 := a.Rect[0]+2, a.Rect[1]+2, a.Rect[2]-2, a.Rect[3]-2
-	fmt.Fprintf(b, "%s w %s %s %s %s re S\n", numPDF(math.Max(a.Grosor, 2)),
+	x0, y0, x1, y1 := a.Rect[0]+margen, a.Rect[1]+margen, a.Rect[2]-margen, a.Rect[3]-margen
+	fmt.Fprintf(b, "%s w %s %s %s %s re S\n", numPDF(grosor),
 		numPDF(x0), numPDF(y0), numPDF(x1-x0), numPDF(y1-y0))
 
 	// El tamaño se ajusta al ancho disponible: un sello con el texto saliéndose de
@@ -640,7 +662,7 @@ func (a Anotacion) dibujarSello(b *strings.Builder, recursos pdfDict) {
 	cabe := func(s string) float64 { return (x1 - x0) * 0.9 / a.anchoEnEm(s) }
 	alto := 1 + pasoDeSello*restoDeSello*float64(len(lineas)-1) // en letras del primero
 	tam := math.Min(math.Min((y1-y0)*0.55, (y1-y0)*0.9/alto), cabe(lineas[0]))
-	if tam < 4 {
+	if tam <= 0.25 {
 		return
 	}
 	y := (y0+y1)/2 - tam*0.35 + tam*(alto-1)/2
@@ -758,6 +780,9 @@ type letraAnot struct {
 	doc *letraDelDA
 	// parecida es la fuente del impreso a la que f sustituye (letraParaRellenar).
 	parecida *fuentePDF
+	// base, cuando cod != nil, elige la fuente estándar Type1 (p. ej. Helvetica-Bold,
+	// Times-Italic, Courier); vacía es Helvetica.
+	base string
 }
 
 // verticales son el ascendente y el descendente, en milésimas de em y el
@@ -909,8 +934,11 @@ func (l *letraAnot) glifos(texto string) string {
 // ancho mide una cadena al tamaño dado con los avances que irán en /W. Sin la
 // Liberation, a 0,5 em por carácter, la media de la Helvetica.
 func (l *letraAnot) ancho(s string, tam float64) float64 {
-	if l == nil || l.cod != nil {
+	if l == nil {
 		return anchoHelveticaEnEm(s) * tam
+	}
+	if l.cod != nil {
+		return anchoBaseEnEm(l.base, s) * tam
 	}
 	if l.doc != nil {
 		return l.doc.ancho(s) * tam / 1000
@@ -925,6 +953,24 @@ func (l *letraAnot) ancho(s string, tam float64) float64 {
 		}
 	}
 	return float64(milesimas) * tam / 1000
+}
+
+func anchoBaseEnEm(base, texto string) float64 {
+	if base == "" || base == "Helvetica" {
+		return anchoHelveticaEnEm(texto)
+	}
+	tabla, def := tablaEstandar(base)
+	milesimas := 0.0
+	for _, r := range texto {
+		if tabla != nil {
+			if w, ok := anchoEstandar(tabla, string(r)); ok {
+				milesimas += w
+				continue
+			}
+		}
+		milesimas += def
+	}
+	return milesimas / 1000
 }
 
 // escritorDeFuente deja que pdffuente escriba su subconjunto en el ensamblador.
@@ -956,7 +1002,7 @@ func objetoDeTexto(s string) pdfObj {
 // la letra del formulario, la de su /DR tal cual.
 func (l *letraAnot) fuente() pdfObj {
 	if l == nil {
-		return fuenteHelveticaAnot(nil)
+		return fuenteTipo1Anot("", nil)
 	}
 	if l.doc != nil {
 		return l.doc.recurso
@@ -964,14 +1010,21 @@ func (l *letraAnot) fuente() pdfObj {
 	if l.visor != nil {
 		return l.visor.fuente()
 	}
-	return fuenteHelveticaAnot(l.cod)
+	return fuenteTipo1Anot(l.base, l.cod)
 }
 
 func fuenteHelveticaAnot(cod *codificacionAnot) pdfDict {
+	return fuenteTipo1Anot("", cod)
+}
+
+func fuenteTipo1Anot(base string, cod *codificacionAnot) pdfDict {
+	if base == "" {
+		base = "Helvetica"
+	}
 	f := pdfDict{
 		"Type":     pdfName("Font"),
 		"Subtype":  pdfName("Type1"),
-		"BaseFont": pdfName("Helvetica"),
+		"BaseFont": pdfName(base),
 		"Encoding": pdfName("WinAnsiEncoding"),
 	}
 	if cod != nil && len(cod.nombres) > 0 {

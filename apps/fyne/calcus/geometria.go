@@ -6,9 +6,10 @@ package calcus
 import (
 	"maps"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las MEDIDAS PROPIAS de filas y columnas: los anchos y altos de un .xlsx o un .ods, y los
@@ -75,7 +76,7 @@ func indiceEn(pos []float32, x float32) int {
 }
 
 // reMedida es lo que se teclea en «Ancho de columna…»: «120», «120px» o «120,5».
-var reMedida = regexp.MustCompile(`^(\d+(?:[.,]\d+)?)\s*(?:px)?$`)
+var reMedida = expresion.Perezosa(`^(\d+(?:[.,]\d+)?)\s*(?:px)?$`)
 
 // medidaPedida es lo que pide `colwidth`/`rowheight`: unos px o el autoajuste.
 type medidaPedida struct {

@@ -8,6 +8,7 @@ import (
 	"maps"
 	"slices"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -81,12 +82,17 @@ var tiposDePaso = []tipoDePaso{
 	{"pdf.tools.archive.run", DialogoHerramientas, pasoDeAccion{Op: "archivo"}},
 	{"pdf.press.copy.title", DialogoCopiaDeImprenta, pasoDeAccion{Op: "imprenta"}},
 	{"pdf.dialog.proteger.title", DialogoProteger, pasoDeAccion{Op: "proteger"}},
+	{"pdf.batch.protectCert", DialogoProteger, pasoDeAccion{Op: opProtegerCertificado}},
 	{"pdf.dialog.proteger.remove", SinDialogo, pasoDeAccion{Op: "desproteger"}},
+	{"pdf.batch.exportForm", DialogoExportar, pasoDeAccion{Op: opExportarFormulario}},
 	{"pdf.export.title", DialogoExportar, pasoDeAccion{Op: opExportar}},
 }
 
-// esElUltimo: lo exportado ya no es un PDF, así que tras ese paso no va ninguno, y no hay dos.
-func (x pasoDeAccion) esElUltimo() bool { return x.Op == opExportar }
+// esElUltimo: lo exportado ya no es un PDF y lo cifrado con certificado no se puede volver a
+// abrir con clave previa, así que tras esos pasos no va ninguno, y no hay dos.
+func (x pasoDeAccion) esElUltimo() bool {
+	return x.Op == opExportar || x.Op == opExportarFormulario || x.Op == opProtegerCertificado
+}
 
 func (x pasoDeAccion) tipo() (tipoDePaso, bool) {
 	i := slices.IndexFunc(tiposDePaso, func(t tipoDePaso) bool {
@@ -103,6 +109,12 @@ func (x pasoDeAccion) nombre(t func(string) string) string {
 	if x.Exportar != nil {
 		return t("pdf.export.run") + ": " + nombreDeFormato(x.Exportar.Formato, t)
 	}
+	if x.Op == opExportarFormulario {
+		if f := strings.TrimSpace(x.Campos["formato"]); f != "" {
+			return t("pdf.batch.exportForm") + ": " + strings.ToUpper(f)
+		}
+		return t("pdf.batch.exportForm")
+	}
 	tipo, _ := x.tipo()
 	if texto := x.Campos["texto"]; texto != "" {
 		return t(tipo.rotulo) + ": " + texto
@@ -110,8 +122,13 @@ func (x pasoDeAccion) nombre(t func(string) string) string {
 	return t(tipo.rotulo)
 }
 
-// sePregunta: una contraseña no se guarda, y proteger la pide siempre.
-func (x pasoDeAccion) sePregunta() bool { return x.Op == "proteger" || x.Preguntar }
+// sePregunta: una contraseña no se guarda, y proteger la pide siempre; el de certificado la pide si
+// aún no lleva ninguno guardado.
+func (x pasoDeAccion) sePregunta() bool {
+	return x.Op == "proteger" ||
+		x.Op == opProtegerCertificado && strings.TrimSpace(x.Campos["certificados"]) == "" ||
+		x.Preguntar
+}
 
 func (x pasoDeAccion) cambio() api.PDFCambio {
 	c := api.PDFCambio{Op: x.Op, Campos: x.Campos}
@@ -473,6 +490,10 @@ func (d *dialogoAcciones) pasoVista(i int, x *pasoEnLista, ancho float32) fyne.C
 	switch {
 	case x.Op == "proteger":
 		filas = append(filas, notaDialogo(a.t("pdf.actions.password.later"), dentro))
+	case x.Op == opProtegerCertificado:
+		filas = append(filas,
+			notaDialogo(a.t("pdf.batch.protectCertLast"), dentro),
+			casillaDeDialogo(a.t("pdf.actions.ask"), x.Preguntar, dentro, func(si bool) { x.Preguntar = si }))
 	case tipo.dialogo != SinDialogo:
 		filas = append(filas, casillaDeDialogo(a.t("pdf.actions.ask"), x.Preguntar, dentro, func(si bool) { x.Preguntar = si }))
 	}

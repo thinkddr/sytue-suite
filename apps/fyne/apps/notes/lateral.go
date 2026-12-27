@@ -100,6 +100,8 @@ type Lateral struct {
 	Activo string
 	// Notas son las del cuaderno activo, que cuelgan de su fila.
 	Notas []Nota
+	// Leidas dice que Notas ya son las suyas: hasta entonces cuenta las que dijo el servidor.
+	Leidas bool
 	// NotaActiva es la seleccionada dentro del árbol.
 	NotaActiva string
 	// Vista es cuál de los tres destinos de arriba está marcado.
@@ -502,7 +504,7 @@ func (c colaArbol) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // decía 1 y la lista de al lado, 7. `note_count` era un número aparte que había que
 // acordarse de subir al crear, bajar al borrar y otra vez al deshacer cada uno.
 func (l *Lateral) cuantas(c Cuaderno) int {
-	if c.ID == l.Activo && l.Fase != Cargando {
+	if c.ID == l.Activo && (l.Leidas || len(l.Notas) > 0) {
 		return len(l.Notas)
 	}
 	return c.Notas
@@ -520,6 +522,16 @@ func distintivo(visibilidad string) string {
 	return ""
 }
 
+// rotuloNota es el nombre de la nota en el árbol: sin título, cómo empieza.
+func (l *Lateral) rotuloNota(n Nota) string {
+	if n.Titulo == "" && !n.Cifrada {
+		if s := principioDoc(n.Doc, 60); s != "" {
+			return s
+		}
+	}
+	return n.Rotulo(l.tr)
+}
+
 // filaNota es una nota colgada de su cuaderno: `py-1 text-xs`, con el glifo suelto.
 func (l *Lateral) filaNota(n Nota, nivel int, v tema.Variante) *ui.FilaLateral {
 	// `tinta` y no `token`: gosec lee una variable llamada `token` con una cadena
@@ -531,7 +543,7 @@ func (l *Lateral) filaNota(n Nota, nivel int, v tema.Variante) *ui.FilaLateral {
 	} else if d = GlifoDeTipo(n.Tipo); d == "" {
 		d = NotaD
 	}
-	f := ui.NuevaFilaLateral(n.Rotulo(l.tr), Glifo(d, GlifoNota, tinta, v),
+	f := ui.NuevaFilaLateral(l.rotuloNota(n), Glifo(d, GlifoNota, tinta, v),
 		func() { llamar1(l.AlAbrirNota, n.ID) })
 	f.Activa = n.ID == l.NotaActiva
 	f.Tachada = n.Terminada() // `terminada(n) && 'line-through'` de NotebookTree.tsx

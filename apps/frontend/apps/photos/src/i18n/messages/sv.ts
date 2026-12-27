@@ -239,6 +239,8 @@ export const sv: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Vad står det på skylten?',
   'viewer.askSend': 'Fråga',
   'viewer.askFailed': 'Frågan kunde inte besvaras',
+  'viewer.encryptedNote':
+    'Den här bilden dekrypteras bara på den här enheten. Liknande bilder, I närheten och minnen tar inte med den, och Sytue AI ser den bara om du frågar om den.',
   'viewer.askNotSaved': 'Svaret sparas inte i fotot.',
   'viewer.infoDescription': 'Vad som finns i fotot',
   'viewer.infoTags': 'Taggar',

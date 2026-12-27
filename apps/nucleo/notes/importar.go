@@ -26,22 +26,31 @@ import (
 
 // PreviewNotebook es el ensayo: lo que entraría, ya saneado, sin crear nada.
 func (r *Repository) PreviewNotebook(_ context.Context, volcado []byte, nombre string) (api.VistaPreviaVolcado, error) {
-	libro, entradas, descartadas, err := leerVolcado(volcado, nombre)
+	libro, fuente, leidas, descartadas, err := leerVolcadoEntero(volcado, nombre)
 	if err != nil {
 		return api.VistaPreviaVolcado{}, err
 	}
 	vp := api.VistaPreviaVolcado{Descartadas: descartadas}
-	vp.Notebook = api.Notebook{Title: libro.Title, Emoji: libro.Emoji, Color: libro.Color, Layout: libro.Layout, Visibility: "personal"}
-	for _, in := range entradas {
-		n := api.Note{Kind: in.Kind, Title: in.Title, Content: in.Content, Data: in.Data, Links: in.Links}
+	vp.Notebook = api.Notebook{
+		Title: libro.Title, Emoji: libro.Emoji, Color: libro.Color, Layout: libro.Layout,
+		Visibility: "personal", UpdatedAt: fuente.UpdatedAt,
+	}
+	for _, l := range leidas {
+		in := l.entrada
+		n := api.Note{
+			Kind: in.Kind, Title: in.Title, Content: in.Content, Data: in.Data, Links: in.Links,
+			CreatedAt: l.fuente.CreatedAt, UpdatedAt: l.fuente.UpdatedAt,
+			CheckedAt: l.fuente.CheckedAt, CancelledAt: l.fuente.CancelledAt,
+		}
 		vp.Notas = append(vp.Notas, n)
 	}
 	return vp, nil
 }
 
-// ImportNotebook crea el cuaderno nuevo con las notas del volcado.
+// ImportNotebook crea el cuaderno nuevo con las notas del volcado, conservando las
+// fechas del cuaderno y de cada nota cuando el fichero las trae.
 func (r *Repository) ImportNotebook(ctx context.Context, volcado []byte, nombre string) (api.Importacion, error) {
-	libro, entradas, descartadas, err := leerVolcado(volcado, nombre)
+	libro, fuente, leidas, descartadas, err := leerVolcadoEntero(volcado, nombre)
 	if err != nil {
 		return api.Importacion{}, err
 	}
@@ -49,29 +58,22 @@ func (r *Repository) ImportNotebook(ctx context.Context, volcado []byte, nombre 
 	if err != nil {
 		return api.Importacion{}, err
 	}
+	if cambios := conFechas(map[string]any{}, fuente.CreatedAt, fuente.UpdatedAt); len(cambios) > 0 {
+		if err := r.reescribir(ctx, "import-notebook", "notebook", creado.ID, cambios, false); err == nil {
+			if nb, err := r.GetNotebook(ctx, creado.ID); err == nil {
+				creado = nb
+			}
+		}
+	}
 	puestas := 0
-	for _, in := range entradas {
-		if _, err := r.CreateNote(ctx, creado.ID, in); err != nil {
+	for _, l := range leidas {
+		if _, err := r.crearTraida(ctx, creado.ID, l, ""); err != nil {
 			descartadas++
 			continue
 		}
 		puestas++
 	}
 	return api.Importacion{Notebook: creado, Importadas: puestas, Descartadas: descartadas}, nil
-}
-
-// leerVolcado lee y sanea el volcado: el cuaderno a crear y las notas que pasan, como
-// entradas de la fachada, y cuántas se quedan fuera.
-func leerVolcado(volcado []byte, nombre string) (api.NotebookInput, []api.NoteInput, int, error) {
-	libro, _, leidas, descartadas, err := leerVolcadoEntero(volcado, nombre)
-	if err != nil {
-		return api.NotebookInput{}, nil, 0, err
-	}
-	var salida []api.NoteInput
-	for _, l := range leidas {
-		salida = append(salida, l.entrada)
-	}
-	return libro, salida, descartadas, nil
 }
 
 // notaLeida es una nota del volcado que pasa: la entrada que se crea y la nota tal como

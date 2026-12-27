@@ -268,13 +268,16 @@ func (s *Selector) Alternar() {
 	}
 	hoja := EsTactil() && enHoja(c.Size())
 	lista := s.listaConModo(hoja)
-	s.abierto = NuevoFlotante(lista, c)
-	s.abierto.AlCerrar(func() { s.abierto = nil })
+	// Por `panel` y no por `s.abierto`, que al cerrarse es nil: a la capa se le puede pedir
+	// sitio con la lista ya cerrada.
+	panel := NuevoFlotante(lista, c)
+	s.abierto = panel
+	panel.AlCerrar(func() { s.abierto = nil })
 	if hoja {
-		s.abierto.MostrarEnHoja(func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		panel.MostrarEnHoja(func(ventana fyne.Size) (fyne.Position, fyne.Size) {
 			lista.ancho = ventana.Width
 			natural := lista.MinSize()
-			disponible := max(ventana.Height-tapadoEnCapa(c, s.abierto.capa, ventana), 0)
+			disponible := max(ventana.Height-tapadoEnCapa(c, panel.capa, ventana), 0)
 			visible := min(natural.Height, FraccionAltoHojaMenu*disponible)
 			lista.desplazado = min(lista.desplazado, max(natural.Height-visible, 0))
 			return fyne.NewPos(0, disponible-visible), fyne.NewSize(ventana.Width, visible)
@@ -291,8 +294,8 @@ func (s *Selector) Alternar() {
 		natural, c.Size(), true, false, tema.Espacio(1))
 	tam := fyne.NewSize(natural.Width, min(natural.Height, tope))
 	lista.centrar(s.Elegida, tam.Height)
-	s.abierto.Resize(tam)
-	s.abierto.ShowAtPosition(pos)
+	panel.Resize(tam)
+	panel.ShowAtPosition(pos)
 	// Con la lista abierta el teclado es de su capa: se enfoca el panel, que le pasa las
 	// teclas al selector. Sin esto, tras abrirla con el ratón las flechas no llegaban.
 	enfocar(c, lista)

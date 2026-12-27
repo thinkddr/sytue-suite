@@ -424,7 +424,7 @@
   "layout.list": "Lista",
   "layout.list.hint": "Uma nota a seguir à outra",
   "layout.tree": "Árvore",
-  "layout.tree.hint": "Notas em árvore à esquerda, a nota à direita. A predefinida.",
+  "layout.tree.hint": "Notas em árvore à esquerda, a nota à direita.",
   "link.calendar": "Evento associado",
   "link.calendarAdd": "Associar um evento do Calendário",
   "link.roomsBoard": "Bloco desta sala",

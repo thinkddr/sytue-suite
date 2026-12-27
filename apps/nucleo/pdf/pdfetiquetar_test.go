@@ -602,3 +602,115 @@ func TestEtiquetarConTituloEIdioma(t *testing.T) {
 		}
 	}
 }
+
+// Las cajas de fondo de una presentación (fondo de diapositiva + cabecera + barra lateral, o
+// tarjetas con título y viñetas) no deben etiquetarse como una tabla.
+func TestCajasDePresentacionNoSonTabla(t *testing.T) {
+	// Diapositiva con fondo entero, cabecera superpuesta y barra lateral.
+	diapo1 := "0.95 0.95 0.95 rg 0 0 600 800 re f " +
+		"0.1 0.2 0.5 rg 0 700 600 100 re f " +
+		"0.85 0.85 0.9 rg 0 0 180 800 re f 0 g " +
+		lineas("F1", 18, 220, 740, 22, "Resultados anuales") +
+		lineas("F1", 10, 20, 620, 14, "Resumen", "Ventas", "Margen") +
+		lineas("F1", 12, 220, 620, 16, "Crecimiento sostenido en todos los mercados")
+	if hay := comoSeLee(etiquetado(t, hojaDeTexto(t, diapo1, "", ""), OpcionesDeEtiquetado{})); strings.Contains(hay, "Table(") {
+		t.Errorf("la diapositiva con cabecera y barra lateral salió como tabla:\n%s", hay)
+	}
+	// Tarjetas 2×2 rellenas con título grande + texto dentro.
+	diapo2 := "0.9 0.95 1 rg 40 420 250 200 re f 310 420 250 200 re f 40 200 250 200 re f 310 200 250 200 re f 0 g " +
+		lineas("F1", 16, 60, 580, 20, "Bloque A") + lineas("F1", 10, 60, 540, 14, "Detalle del bloque A") +
+		lineas("F1", 16, 330, 580, 20, "Bloque B") + lineas("F1", 10, 330, 540, 14, "Detalle del bloque B") +
+		lineas("F1", 16, 60, 360, 20, "Bloque C") + lineas("F1", 10, 60, 320, 14, "Detalle del bloque C") +
+		lineas("F1", 16, 330, 360, 20, "Bloque D") + lineas("F1", 10, 330, 320, 14, "Detalle del bloque D")
+	if hay := comoSeLee(etiquetado(t, hojaDeTexto(t, diapo2, "", ""), OpcionesDeEtiquetado{})); strings.Contains(hay, "Table(") {
+		t.Errorf("las tarjetas de diapositiva salieron como tabla:\n%s", hay)
+	}
+}
+
+// Los marcadores (/Outlines) sirven de pista para marcar títulos y su nivel aunque vayan
+// en el mismo cuerpo y peso que el texto corriente.
+func TestEtiquetarTitulosConMarcadores(t *testing.T) {
+	contenido := lineas("F1", 10, 50, 720, 14, "Introduccion") +
+		lineas("F1", 10, 50, 680, 14, "Este parrafo va en texto corriente de diez puntos.") +
+		lineas("F1", 10, 50, 630, 14, "Antecedentes") +
+		lineas("F1", 10, 50, 590, 14, "Otro parrafo del mismo cuerpo y sin negrita.")
+	d := hojaCon(t, "/Outlines 9 0 R", contenido, "", "",
+		"<< /Type /Outlines /First 10 0 R /Last 10 0 R /Count 2 >>",
+		"<< /Title (Introduccion) /Parent 9 0 R /First 11 0 R /Last 11 0 R /Count 1 /Dest [3 0 R /XYZ 0 720 0] >>",
+		"<< /Title (Antecedentes) /Parent 10 0 R /Dest [3 0 R /XYZ 0 630 0] >>")
+	hay := comoSeLee(etiquetado(t, d, OpcionesDeEtiquetado{}))
+	quiero := "H1(Introduccion) P(Este parrafo va en texto corriente de diez puntos.) H2(Antecedentes) P(Otro parrafo del mismo cuerpo y sin negrita.)"
+	if hay != quiero {
+		t.Errorf("se lee\n%s\ny tenía que ser\n%s", hay, quiero)
+	}
+}
+
+// Los pies junto a una figura o a una tabla se etiquetan como Caption y no como título ni párrafo suelto.
+func TestEtiquetarPiesDeFigura(t *testing.T) {
+	contenido := "q 200 0 0 150 50 500 cm /Im Do Q\n" +
+		lineas("F2", 10, 50, 480, 12, "Figura 1. Evolucion anual de ingresos.") +
+		lineas("F1", 10, 50, 420, 12, "Texto posterior del informe.")
+	hay := comoSeLee(etiquetado(t, hojaDeTexto(t, contenido, "/XObject << /Im 9 0 R >>", "", unPixel()), OpcionesDeEtiquetado{}))
+	quiero := "Figure() Caption(Figura 1. Evolucion anual de ingresos.) P(Texto posterior del informe.)"
+	if hay != quiero {
+		t.Errorf("se lee\n%s\ny tenía que ser\n%s", hay, quiero)
+	}
+}
+
+// Una tabla con líneas verticales y cabecera separada pero sin rayas horizontales entre filas
+// de datos parte las filas por sus renglones alineados, también cuando ninguna columna es numérica.
+func TestEtiquetarTablaPartiendoFilasConLineas(t *testing.T) {
+	xs := []float64{50, 170, 290, 410}
+	contenido := rejillaDe(xs, []float64{700, 680, 610}) +
+		lineas("F1", 10, 55, 686, 12, "Pais") + lineas("F1", 10, 175, 686, 12, "Capital") + lineas("F1", 10, 295, 686, 12, "Moneda") +
+		lineas("F1", 10, 55, 666, 18, "Francia", "Italia", "Grecia") +
+		lineas("F1", 10, 175, 666, 18, "Paris", "Roma", "Atenas") +
+		lineas("F1", 10, 295, 666, 18, "Euro", "Euro", "Euro")
+	hay := comoSeLee(etiquetado(t, hojaDeTexto(t, contenido, "", ""), OpcionesDeEtiquetado{}))
+	quiero := "Table(TR(TH(Pais) TH(Capital) TH(Moneda)) " +
+		"TR(TD(Francia) TD(Paris) TD(Euro)) " +
+		"TR(TD(Italia) TD(Roma) TD(Euro)) " +
+		"TR(TD(Grecia) TD(Atenas) TD(Euro)))"
+	if hay != quiero {
+		t.Errorf("se lee\n%s\ny tenía que ser\n%s", hay, quiero)
+	}
+}
+
+// Índices a dos columnas, portadas que no deben leerse como listas numeradas y figuras
+// vectoriales o de mapa de bits con rótulos sueltos.
+func TestEtiquetarIndiceDosColumnasPortadaYRotulos(t *testing.T) {
+	t.Run("indice a dos columnas", func(t *testing.T) {
+		contenido := lineas("F1", 16, 50, 740, 20, "Contenido") +
+			lineas("F1", 10, 50, 700, 14, "Uno ......... 1", "Dos ......... 5", "Tres ........ 9") +
+			lineas("F1", 10, 320, 700, 14, "Cuatro ...... 12", "Cinco ....... 18", "Seis ........ 24")
+		hay := comoSeLee(etiquetado(t, hojaDeTexto(t, contenido, "", ""), OpcionesDeEtiquetado{}))
+		if !strings.Contains(hay, "TOC(TOCI(Uno ......... 1) TOCI(Dos ......... 5) TOCI(Tres ........ 9))") ||
+			!strings.Contains(hay, "TOC(TOCI(Cuatro ...... 12) TOCI(Cinco ....... 18) TOCI(Seis ........ 24))") {
+			t.Errorf("el índice a dos columnas se lee:\n%s", hay)
+		}
+	})
+	t.Run("portada con iniciales y edicion no es lista", func(t *testing.T) {
+		contenido := lineas("F1", 24, 180, 680, 28, "Geometria y Topologia") +
+			lineas("F1", 10, 210, 600, 16, "J. R. Smith") +
+			lineas("F1", 10, 220, 580, 16, "M. Garcia") +
+			lineas("F1", 10, 230, 540, 16, "2. Edition")
+		hay := comoSeLee(etiquetado(t, hojaDeTexto(t, contenido, "", ""), OpcionesDeEtiquetado{}))
+		if strings.Contains(hay, "L(") {
+			t.Errorf("la portada se leyó como una lista:\n%s", hay)
+		}
+	})
+	t.Run("figura multiparte con rotulos flotantes", func(t *testing.T) {
+		// Un diagrama de 6 trazos (triángulo + líneas interiores) con rótulos A y B pegados a sus vértices.
+		diagrama := "100 500 m 200 500 l S 200 500 m 150 580 l S 150 580 m 100 500 l S " +
+			"150 500 m 150 580 l S 125 540 m 175 540 l S 100 500 m 175 540 l S\n"
+		contenido := lineas("F1", 10, 50, 650, 12, "Texto anterior del teorema.") +
+			diagrama +
+			lineas("F1", 9, 90, 495, 11, "A") +
+			lineas("F1", 9, 203, 495, 11, "B") +
+			lineas("F1", 10, 50, 430, 12, "Texto siguiente del teorema.")
+		hay := comoSeLee(etiquetado(t, hojaDeTexto(t, contenido, "", ""), OpcionesDeEtiquetado{}))
+		if strings.Contains(hay, "P(A)") || strings.Contains(hay, "P(B)") || !strings.Contains(hay, "Figure(") {
+			t.Errorf("los rótulos del diagrama salieron sueltos:\n%s", hay)
+		}
+	})
+}

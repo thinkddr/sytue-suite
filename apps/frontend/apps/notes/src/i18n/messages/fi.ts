@@ -142,7 +142,7 @@ export const fi: AppCatalog<typeof en> = {
   'notebook.title': 'Nimi',
   'layout.label': 'Asettelu',
   'layout.tree': 'Puu',
-  'layout.tree.hint': 'Muistiinpanot puuna vasemmalla, muistiinpano oikealla. Oletus.',
+  'layout.tree.hint': 'Muistiinpanot puuna vasemmalla, muistiinpano oikealla.',
   'tree.rename': 'Nimeä uudelleen',
   'tree.newInside': 'Uusi muistiinpano sisälle',
   'tree.unnest': 'Siirrä pois yläkohteesta',

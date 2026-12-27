@@ -339,7 +339,7 @@ export const lt: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Prisijungimas užblokuotas po nesėkmingų bandymų',
   'activity.kind.password_changed': 'Slaptažodis pakeistas',
   'activity.kind.mfa_enabled': 'Dviejų žingsnių patvirtinimas įjungtas',
-  'activity.kind.mfa_disabled': 'Dviejų žingsnių patvirtinimas išjungtas',
+  'activity.kind.mfa_disabled': 'Autentifikavimo programėlė pašalinta',
   'activity.kind.recovery_codes': 'Nauji atkūrimo kodai',
   'activity.kind.passkey_added': 'Prieigos raktas pridėtas',
   'activity.kind.passkey_removed': 'Prieigos raktas pašalintas',

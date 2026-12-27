@@ -259,6 +259,7 @@ func (e *escritorRTF) tabla(t *etiqueta, nivel int) {
 		if f.nombre != "w:tr" {
 			continue
 		}
+		cabecera := f.hijo("w:trPr", "w:tblHeader").nombre != ""
 		como := e.formaDeFila(pr, f, anchos)
 		if nivel == 1 {
 			b.WriteString("\n" + como)
@@ -267,6 +268,12 @@ func (e *escritorRTF) tabla(t *etiqueta, nivel int) {
 			e.bloques(c.hijos, nivel, finDeCelda) // la forma de la fila no tiene ninguno
 		}
 		if nivel == 1 {
+			if cabecera {
+				// Repetir la definición de fila justo antes de \row (RTF 1.9.1)
+				// conserva \trhdr en LibreOffice y Word aunque las celdas lleven
+				// otros grupos o tablas dentro.
+				b.WriteString("\n" + como)
+			}
 			b.WriteString(`\row`)
 		} else {
 			b.WriteString("\n" + `{\*\nesttableprops` + como + `\nestrow}{\nonesttables\par}`)
@@ -291,7 +298,7 @@ func (e *escritorRTF) formaDeFila(pr, f *etiqueta, anchos []int) string {
 		b.WriteString(`\trrh` + n)
 	}
 	if f.hijo("w:trPr", "w:tblHeader").nombre != "" {
-		b.WriteString(`\trhdr`)
+		b.WriteString(`\trkeep\trhdr`)
 	}
 	toca, hasta := 0, izq
 	for _, c := range f.hijos {
@@ -412,7 +419,7 @@ func (e *escritorRTF) dibujo(d *etiqueta, alFondo bool) {
 			e.propiedad("wzDescription", deRTF(alt))
 		}
 	} else {
-		e.figura(datos.hijo("wps:wsp"), margen)
+		e.figura(datos.hijo("wps:wsp"), margen, giro != 0)
 	}
 	e.b.WriteString("}}")
 }
@@ -426,11 +433,13 @@ func (e *escritorRTF) propiedad(nombre, valor string) {
 }
 
 // figura escribe lo que es un dibujo que no es una imagen: un recuadro o un cuadro de texto.
-func (e *escritorRTF) figura(f *etiqueta, margen [2]int) {
+func (e *escritorRTF) figura(f *etiqueta, margen [2]int, girado bool) {
 	pr := f.hijo("wps:spPr")
 	texto := f.hijo("wps:txbx", "w:txbxContent")
 	tipo := "1"
-	if texto.nombre != "" {
+	// LibreOffice importa shapeType 202 (TextBox) como TextFrame, que no gira;
+	// un rectángulo (1) con \shptxt gira igual en Word y en LibreOffice.
+	if texto.nombre != "" && !girado {
 		tipo = "202"
 	}
 	e.propiedad("shapeType", tipo)

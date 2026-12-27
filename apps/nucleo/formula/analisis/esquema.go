@@ -15,10 +15,11 @@ package analisis
 import (
 	"cmp"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // NivelMaximo es `MAX_OUTLINE_LEVEL`: siete niveles, como Excel.
@@ -288,7 +289,7 @@ const (
 	SinHueco = "no-room"
 )
 
-var reSubtotal = regexp.MustCompile(`(?i)^=.*\bSUBTOTAL\s*\(`)
+var reSubtotal = expresion.Perezosa(`(?i)^=.*\bSUBTOTAL\s*\(`)
 
 // letras es el nombre de columna A..Z, AA….
 func letras(c int) string {

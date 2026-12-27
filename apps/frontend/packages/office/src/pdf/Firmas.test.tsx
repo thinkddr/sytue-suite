@@ -30,6 +30,8 @@ let pedidas: unknown[];
 let sale: Comparado[];
 let compara: () => Promise<unknown>;
 
+let guardarAntes: (() => Promise<boolean>) | undefined;
+
 const espera = () => act(() => new Promise((r) => setTimeout(r)));
 const pintar = (contenido = { firmas: [{ nombre: 'Ana' }] } as unknown as Contenido) =>
   act(() =>
@@ -56,6 +58,7 @@ const pintar = (contenido = { firmas: [{ nombre: 'Ana' }] } as unknown as Conten
           onAplicar={() => Promise.resolve(true)}
           trabajando={false}
           onComparado={(c) => sale.push(c)}
+          onGuardarAntes={guardarAntes}
         />
       </FuenteContext.Provider>,
       host,
@@ -72,6 +75,7 @@ const ver = () => botones(t('pdf.compare.sinceSigned'));
 beforeEach(() => {
   pedidas = [];
   sale = [];
+  guardarAntes = undefined;
   compara = () => Promise.resolve(SALE);
   host = document.createElement('div');
   document.body.append(host);
@@ -114,4 +118,35 @@ test('lo que llega cuando ya se mira otro documento no se abre', async () => {
   llega(SALE);
   await espera();
   expect(sale).toEqual([]);
+});
+
+test('antes de comparar guarda lo que se estaba rellenando aunque relea el documento', async () => {
+  const orden: string[] = [];
+  guardarAntes = async () => {
+    orden.push('guardar');
+    await pintar({ firmas: [{ nombre: 'Ana' }] } as unknown as Contenido);
+    return true;
+  };
+  compara = () => {
+    orden.push('comparar');
+    return Promise.resolve(SALE);
+  };
+  await pintar();
+  await verificar();
+  await act(() => ver()[0]!.click());
+  await espera();
+  expect(orden).toEqual(['guardar', 'comparar']);
+  expect(pedidas).toEqual([[{ firma: 1 }, 'mía']]);
+  expect(sale).toHaveLength(1);
+});
+
+test('si falla el guardado previo no compara ni abre nada', async () => {
+  guardarAntes = () => Promise.resolve(false);
+  await pintar();
+  await verificar();
+  await act(() => ver()[0]!.click());
+  await espera();
+  expect(pedidas).toEqual([]);
+  expect(sale).toEqual([]);
+  expect(ver()[0]!.disabled).toBe(false);
 });

@@ -16,10 +16,11 @@ import (
 	"image/png"
 	"maps"
 	"math"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Exportadores de PRESENTACIÓN (pptx/odp) a partir del modelo doc:slides del
@@ -596,7 +597,7 @@ func pptxParaPr(p xpara) string {
 // Campos del patrón: el número de diapositiva es el `slidenum` del formato; el total
 // no tiene campo en DrawingML, así que va como uno propio con el total ya escrito
 // (lo que ven PowerPoint y LibreOffice) y la importación lo devuelve a {total}.
-var reMasterField = regexp.MustCompile(`\{n\}|\{total\}`)
+var reMasterField = expresion.Perezosa(`\{n\}|\{total\}`)
 
 const (
 	fldSlideNum      = "slidenum"

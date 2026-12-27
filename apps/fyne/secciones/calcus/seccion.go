@@ -26,6 +26,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/calcus"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
@@ -37,6 +38,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
@@ -74,14 +76,19 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	// entrega un cliente HTTP en claro a la vista.
 	c := calcus.NuevaApp(tr.T, tr.Locale(), api.NewPrivateDocs())
 	setSheetsClient := func(client *api.Docs) {
-		if client == nil {
-			client = api.NewPrivateDocs()
+		svc := client
+		if svc == nil {
+			svc = api.NewPrivateDocs()
 		}
-		c.Svc = client
+		c.Svc = svc
 		if p := c.Portada(); p != nil {
-			p.Svc = client
+			p.Svc = svc
 		}
-		c.ImportarAlAbrir(s.Importar)
+		if client != nil {
+			c.ImportarAlAbrir(s.Importar)
+		} else {
+			c.ImportarAlAbrir(nil)
+		}
 	}
 	// Lo que copia «Compartir»: la página del documento en la web y la de un enlace
 	// público, `/s/<token>` bajo el prefijo de Docs (la vista de solo lectura de la web).
@@ -163,6 +170,10 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewDocs(s.URL("docs"), cuenta.HTTP(), s.ClienteConAviso(nil)), driveBoveda.Destinos(cuenta)), nil
 		},
+		// D5: modo local para abrir ficheros del equipo sin sesión o con la fuente retenida.
+		Local:          func() (cifrado.ApplicationView, error) { return vistaLocalCalcus(c, setSheetsClient), nil },
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
 
 	// `sytue-sheets:/edit?id=…` es el documento del servicio, el mismo que abre la web en
@@ -180,35 +191,16 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			go fyne.Do(func() { c.AbrirID(id, "") }) // puede llegar antes de arrancar el bucle
 		}
 	})
-	// La conversión en SOLO LECTURA, de reserva: sin sesión o sin permiso para crear, un
-	// fichero se enseña así. Lo que el lienzo no entiende, o cualquier fallo antes, sigue
-	// en la web.
+	// La conversión en SOLO LECTURA, de reserva: sin sesión o con la fuente retenida,
+	// un fichero del disco se convierte en el dispositivo (biblioteca.Importar) sin red.
 	cargar := func(ctx context.Context, ap api.Apertura) error {
-		imp, err := s.Importar(ctx, ap)
-		if err != nil {
-			return err
-		}
-		if imp.Kind != api.DocSheet {
-			return fmt.Errorf("calcus: %q no es una hoja de cálculo (%s)", imp.Title, imp.Kind)
-		}
-		entendida := make(chan bool, 1)
-		//nolint:contextcheck // abrir monta el lienzo; lo que recarga luego (comentarios) lo lanza un clic con su propio plazo
-		fyne.Do(func() { entendida <- c.AbrirConvertido(imp.Title, imp.Content) })
-		select {
-		case ok := <-entendida:
-			if !ok {
-				return fmt.Errorf("calcus: %q trae algo que la hoja nativa no sabe enseñar", imp.Title)
-			}
-			return nil
-		case <-ctx.Done():
-			return ctx.Err()
-		}
+		return cargarHojaLocal(ctx, s, c, private, ap)
 	}
 	// «Abrir un archivo» del menú Archivo y de la portada: el selector del sistema y, con
 	// lo elegido, lo de la portada de la web —una hoja NUEVA y editable con lo
 	// convertido—; lo de otro editor lo abre el sistema con su app.
 	c.PonerAbrir(nil, cargar, ficheros.Abrir)
-	c.ImportarAlAbrir(s.Importar)
+	c.ImportarAlAbrir(nil)
 	// Una hoja pulsada en Drive (`sytue-sheets:/open-from-drive?file=…`), soltada en la
 	// ventana, abierta con «Abrir con» o en los argumentos se abre EDITABLE, como en la
 	// web: la de Drive, en el documento anclado a ese fichero; la de la máquina, en una
@@ -233,4 +225,57 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			driveBoveda.Close()
 		},
 	}, nil
+}
+
+func vistaLocalCalcus(c *calcus.App, setSheetsClient func(*api.Docs)) cifrado.ApplicationView {
+	c.Drive = nil
+	setSheetsClient(nil)
+	if p := c.Portada(); p != nil {
+		p.Estado = editor.SinSesion
+		p.Repintar()
+	}
+	return cifrado.ApplicationView{
+		Object: c.Objeto(),
+		Detach: func() {
+			c.Drive = nil
+			setSheetsClient(nil)
+		},
+	}
+}
+
+func cargarHojaLocal(ctx context.Context, s *sesion.Suite, c *calcus.App, private *cifrado.AplicacionRegistros[*office.Repository], ap api.Apertura) error {
+	var (
+		imp api.Importado
+		err error
+	)
+	if ap.Local != "" {
+		nombre, datos, errLectura := anfitrion.LeerLocal(ap.Local)
+		if errLectura != nil {
+			return errLectura
+		}
+		imp, err = biblioteca.Importar(nombre, datos, false)
+	} else {
+		imp, err = s.Importar(ctx, ap)
+	}
+	if err != nil {
+		return err
+	}
+	if imp.Kind != api.DocSheet {
+		return fmt.Errorf("calcus: %q no es una hoja de cálculo (%s)", imp.Title, imp.Kind)
+	}
+	entendida := make(chan bool, 1)
+	//nolint:contextcheck // abrir monta el lienzo; lo que recarga luego (comentarios) lo lanza un clic con su propio plazo
+	fyne.Do(func() {
+		private.AbrirLocal()
+		entendida <- c.AbrirConvertido(imp.Title, imp.Content)
+	})
+	select {
+	case ok := <-entendida:
+		if !ok {
+			return fmt.Errorf("calcus: %q trae algo que la hoja nativa no sabe enseñar", imp.Title)
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 }

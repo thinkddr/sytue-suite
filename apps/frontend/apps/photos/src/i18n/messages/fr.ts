@@ -246,6 +246,8 @@ export const fr: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Que dit le panneau ?',
   'viewer.askSend': 'Demander',
   'viewer.askFailed': 'Impossible de répondre à la question',
+  'viewer.encryptedNote':
+    "Cette photo n'est déchiffrée que sur cet appareil. Les photos similaires, À proximité et les souvenirs ne l'incluent pas, et Sytue AI ne la voit que si vous posez une question dessus.",
   'viewer.askNotSaved': 'La réponse n’est pas enregistrée dans la photo.',
   'viewer.infoDescription': 'Ce qu’on voit sur la photo',
   'viewer.infoTags': 'Étiquettes',

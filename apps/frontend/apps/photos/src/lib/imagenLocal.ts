@@ -39,6 +39,18 @@ async function comoBlob(c: HTMLCanvasElement, tipo: string, calidad?: number): P
 export const reducir = async (imagen: Blob, lado: number): Promise<Blob> =>
   comoBlob(await pintar(imagen, lado), 'image/jpeg', 0.9);
 
+/**
+ * Lo que se le manda a Sytue AI de una foto de la bóveda (ADR 0098): el mismo tamaño que
+ * la miniatura que mira de las demás, en JPEG y en base64. El original no sale de aquí.
+ */
+export async function imagenParaIA(imagen: Blob): Promise<string> {
+  const bytes = new Uint8Array(await (await reducir(imagen, 512)).arrayBuffer());
+  let binario = '';
+  for (let i = 0; i < bytes.length; i += 8192)
+    binario += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  return btoa(binario);
+}
+
 /** «IMG_1.heic» → «IMG_1 (2048).jpg»: el tamaño en el nombre, para no confundirla. */
 export function nombreReducido(nombre: string, lado: number, tipo = 'image/jpeg'): string {
   const base = nombre.replace(/\.[^.]{1,5}$/, '');

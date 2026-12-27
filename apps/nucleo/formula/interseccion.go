@@ -22,7 +22,7 @@ func PideMatriz(f string) bool {
 	}
 	pide := mightSpill(ast)
 	recorrerNodos(ast, func(n *nodo) {
-		if n.clase == nBinary || n.clase == nUnary || n.clase == nPercent || n.clase == nCall {
+		if n.clase == nBinary || n.clase == nUnary || n.clase == nPercent || n.clase == nCall || n.clase == nApply {
 			pide = pide || mightSpill(n)
 		}
 	})

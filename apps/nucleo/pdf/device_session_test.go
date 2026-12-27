@@ -238,3 +238,70 @@ func TestDeviceSessionAsksBeforeInvalidatingSignatures(t *testing.T) {
 		t.Fatalf("la confirmación se quedó pegada: %v", err)
 	}
 }
+
+func TestDeviceSessionWave82ATemplateTextPagesFormExportAndCertProtect(t *testing.T) {
+	s := NewDeviceSession()
+
+	// 1. Plantilla sin fichero de entrada.
+	tpl, err := s.CreateTemplate(map[string]string{
+		"plantilla": "factura",
+		"titulo":    "Factura Demo",
+		"paginas":   "2",
+	})
+	if err != nil || tpl.ContentType != "application/pdf" {
+		t.Fatalf("CreateTemplate: %v %+v", err, tpl)
+	}
+	idTpl, _ := abrirEnSesion(t, s, tpl.Data)
+
+	// 2. Extraer texto por página (op=texto-paginas).
+	txtRes, err := s.Tool(idTpl, map[string]string{"op": "texto-paginas"})
+	if err != nil || txtRes.ContentType != "application/json" {
+		t.Fatalf("texto-paginas: %v %+v", err, txtRes)
+	}
+	var paginas struct {
+		Paginas []string `json:"paginas"`
+	}
+	if err := json.Unmarshal(txtRes.Data, &paginas); err != nil || len(paginas.Paginas) != 2 || !strings.Contains(paginas.Paginas[0], "Factura Demo") {
+		t.Fatalf("paginas = %+v (%v)", paginas, err)
+	}
+
+	// 3. Exportar datos de formulario en JSON y CSV, y pdf_no_fields si no tiene formulario.
+	if _, err := s.Form(idTpl, map[string]string{"op": "exportar-datos"}, "tpl.pdf", nil); DescribeDeviceError(err).Code != "pdf_no_fields" {
+		t.Fatalf("sin formulario: %v (código %q)", err, DescribeDeviceError(err).Code)
+	}
+	idForm, _ := abrirEnSesion(t, s, pdfConFormulario(t))
+	relleno, err := s.Form(idForm, map[string]string{"op": "rellenar", "valores": `{"nombre":"Lucía"}`}, "f.pdf", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	idRelleno, _ := abrirEnSesion(t, s, relleno.Data)
+	jsonExp, err := s.Form(idRelleno, map[string]string{"op": "exportar-datos", "formato": "json"}, "f.pdf", nil)
+	if err != nil || jsonExp.ContentType != "application/json" || !strings.Contains(string(jsonExp.Data), "Lucía") {
+		t.Fatalf("exportar json: %v %s", err, jsonExp.Data)
+	}
+	csvExp, err := s.Form(idRelleno, map[string]string{"op": "exportar-datos", "formato": "csv"}, "f.pdf", nil)
+	if err != nil || csvExp.ContentType != "text/csv; charset=utf-8" || !strings.Contains(string(csvExp.Data), "Lucía") {
+		t.Fatalf("exportar csv: %v %s", err, csvExp.Data)
+	}
+
+	// 4. Proteger con certificado (op=proteger-certificado).
+	dest := destinatarioDe(t, "../pkcs12/testdata/moderno.p12", "secreta")
+	prot, err := s.Protect(idTpl, map[string]string{
+		"op":           "proteger-certificado",
+		"certificados": pemsDe(dest.cert),
+		"permisos":     "imprimir",
+	})
+	if err != nil {
+		t.Fatalf("proteger-certificado: %v", err)
+	}
+	if _, _, err := s.Open(prot.Data, ""); DescribeDeviceError(err).Code != "pdf_certificate_required" {
+		t.Fatalf("sin certificado: %v", err)
+	}
+	ficha, err := FichaDeCertificadoPDF(prot.Data, CertificadoApertura{PKCS12: dest.p12, ClaveDelPKCS12: dest.clave})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Open(prot.Data, ficha); err != nil {
+		t.Fatalf("abrir protegido con ficha: %v", err)
+	}
+}

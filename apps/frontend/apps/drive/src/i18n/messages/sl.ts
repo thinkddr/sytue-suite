@@ -613,6 +613,8 @@ export const sl: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'V njegovi mapi že obstaja element z imenom »{name}«.',
   'trash.restoreFailed': 'Obnovitev ni uspela.',
   'trash.purged': '»{name}« je trajno izbrisano.',
+  'trash.purgeSourceRetained':
+    'Strežnik še vedno hrani del stare kopije (na primer, če je v skupni rabi ali se je po šifriranju spremenila).',
   'trash.purgeDenied': '»{name}« ni mogoče izbrisati',
   'trash.purgeFailed': 'Brisanje ni uspelo.',
   'trash.emptyAll': 'Izprazni koš',

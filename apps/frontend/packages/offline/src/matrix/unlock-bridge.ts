@@ -342,7 +342,7 @@ export type VaultUnwrapResult =
 export type VaultWrapResult =
   { ok: true; wrapper: PqVaultWrapper } | { ok: false; error: UnlockBridgeError };
 
-function isPqVaultSecret(value: unknown): value is PqVaultSecret {
+export function isPqVaultSecret(value: unknown): value is PqVaultSecret {
   if (!value || typeof value !== 'object') return false;
   const s = value as Record<string, unknown>;
   return (

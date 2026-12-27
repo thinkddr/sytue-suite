@@ -5,7 +5,6 @@ package rico
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -48,8 +48,8 @@ const (
 )
 
 var (
-	reHex          = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
-	reImagenSegura = regexp.MustCompile(`(?i)^data:image/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$`)
+	reHex          = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
+	reImagenSegura = expresion.Perezosa(`(?i)^data:image/(png|jpe?g|gif|webp|avif);base64,[a-z0-9+/=\s]+$`)
 )
 
 func hexSeguro(crudo, reserva string) string {
@@ -357,7 +357,7 @@ func (d *Documento) PonerPaginaDoc(p *PaginaDoc) {
 // ---- columnas ----
 
 // reColumnas es el `style` que deja `setColumns`, tal cual lo escribe el navegador.
-var reColumnas = regexp.MustCompile(`^column-count: ([123]);(?: column-gap: 2em;)?$`)
+var reColumnas = expresion.Perezosa(`^column-count: ([123]);(?: column-gap: 2em;)?$`)
 
 func esColumnas(n *html.Node) bool {
 	return n != nil && n.DataAtom == atom.Div && n.Namespace == "" && atributo(n, "class") == "sytue-cols"

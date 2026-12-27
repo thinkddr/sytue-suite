@@ -1358,6 +1358,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 </label>
                 {!offline ? (
                   <Dropdown
+                    cierraAlElegir
                     label={t('nav.calendarOptions', { name: c.displayName })}
                     trigger={(props) => (
                       <button

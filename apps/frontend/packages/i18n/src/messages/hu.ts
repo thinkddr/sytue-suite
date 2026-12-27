@@ -114,6 +114,8 @@ export const hu: Catalog = {
   'vault.gateLater': 'Térjen vissza kicsit később',
   'vault.gateNote': 'Az adatai az Ön eszközein titkosítódnak és nyílnak meg.',
   'vault.gateShow': 'Jelszó megjelenítése',
+  'vault.aiNote':
+    'Ez a tartalom végpontok között titkosított. Ha a Sytue AI-t használja, ez az eszköz elküldi neki, hogy elolvashassa és válaszolhasson. Ez csak akkor történik, amikor Ön kéri, a tárolt tartalom pedig titkosított marad.',
   'matrix.incoming': 'Készülék ellenőrzése',
   'matrix.match': 'Egyeznek',
   'matrix.mismatch': 'Nem egyeznek',

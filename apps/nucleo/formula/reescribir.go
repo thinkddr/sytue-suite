@@ -4,10 +4,11 @@
 package formula
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Insertar y borrar filas y columnas: `sheets/refshift.ts`
@@ -77,7 +78,7 @@ func (d Desplazamiento) mover(i int, que dentro) (int, bool) {
 	return i - n, true
 }
 
-var reExtremo = regexp.MustCompile(`^(\$?)([A-Za-z]*)(\$?)(\d*)$`)
+var reExtremo = expresion.Perezosa(`^(\$?)([A-Za-z]*)(\$?)(\d*)$`)
 
 type extremoTexto struct{ colDolar, col, filaDolar, fila string }
 

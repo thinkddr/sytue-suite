@@ -92,18 +92,28 @@ func TestExportarEnImagenesMandaLoSuyo(t *testing.T) {
 		}
 	}
 	x.elegir("Formato", 6)
-	if len(casillasDe(x.objetos())) != 1 {
-		t.Error("una imagen deja quitar las imágenes")
+	casillasPNG := casillasDe(x.objetos())
+	tieneEntrelazado, tieneSinImg := false, false
+	for _, c := range casillasPNG {
+		tieneEntrelazado = tieneEntrelazado || c.rotulo == x.p.t("pdf.export.interlaced")
+		tieneSinImg = tieneSinImg || c.rotulo == x.p.t("pdf.export.noImages")
+	}
+	if len(casillasPNG) != 2 || tieneSinImg || !tieneEntrelazado {
+		t.Errorf("en PNG esperaba entrelazado y una imagen, sin quitar imágenes: %d casillas", len(casillasPNG))
 	}
 	fyne.DoAndWait(func() { entradaLlamada(x.objetos(), "Páginas").PonerTexto("2,2") })
 	x.elegir("Resolución", 4)
 	pide("2", `{"formato":"png","ppp":300}`)
 	fyne.DoAndWait(func() { entradaLlamada(x.objetos(), "Páginas").PonerTexto("") })
 	x.elegir("Color", 1)
+	x.marcar(x.p.t("pdf.export.interlaced"))
 	x.marcar("Todas las páginas en una sola imagen")
 	todas := rango(1, x.p.Contenido.Total)
-	pide(todas, `{"formato":"png","ppp":300,"color":"gris","una":true}`)
+	pide(todas, `{"formato":"png","ppp":300,"color":"gris","una":true,"entrelazado":true}`)
 	x.elegir("Formato", 7)
+	if len(casillasDe(x.objetos())) != 1 {
+		t.Error("JPEG no debe enseñar PNG entrelazado ni quitar imágenes")
+	}
 	x.elegir("Calidad", 3)
 	pide(todas, `{"formato":"jpg","ppp":300,"color":"gris","calidad":50,"una":true}`)
 	x.elegir("Formato", 8)

@@ -3053,7 +3053,7 @@ export const el: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Αυτό το PDF βρίσκεται στο κρυπτογραφημένο σας Drive: αποκρυπτογραφείται μόνο σε αυτή τη συσκευή, όπου μπορείτε να το δείτε, να το σχολιάσετε, να το συμπληρώσετε, να το οργανώσετε, να το προστατέψετε, να διαγράψετε μόνιμα περιεχόμενό του, να το επεξεργαστείτε, να το συγκρίνετε, να το εκτυπώσετε και να το υπογράψετε. Ό,τι αποθηκεύετε επιστρέφει κρυπτογραφημένο.',
   'pdf.vault.serverOnly':
-    'Με το κρυπτογραφημένο σας Drive δεν είναι διαθέσιμα το αίτημα υπογραφής, η αναγνώριση κειμένου και ο βοηθός: απαιτούν η υπηρεσία να διαβάσει το PDF. Όλα τα υπόλοιπα γίνονται σε αυτή τη συσκευή.',
+    'Με το κρυπτογραφημένο σας Drive δεν είναι διαθέσιμα το αίτημα υπογραφής και η αναγνώριση κειμένου: απαιτούν η υπηρεσία να διαβάσει το PDF. Ο βοηθός λαμβάνει το περιεχόμενο μόνο όταν τον χρησιμοποιείτε. Όλα τα υπόλοιπα γίνονται σε αυτή τη συσκευή.',
   'pdf.vault.notFound.title': 'Αυτό το PDF δεν βρίσκεται στο κρυπτογραφημένο σας Drive',
   'pdf.vault.notFound.description':
     'Ίσως μετακινήθηκε ή διαγράφηκε. Αναζητήστε το στο Sytue Drive.',
@@ -4138,6 +4138,8 @@ export const el: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Η σειρά των πεδίων άλλαξε',
   'pdf.select.many': 'Επιλογή πολλών',
   'pdf.field.hint': 'Επιλέξτε ένα πεδίο για να το αλλάξετε, με Shift ακόμη ένα, ή σχεδιάστε νέο.',
+  'pdf.field.hint.touch':
+    'Αγγίξτε ένα πεδίο για να το αλλάξετε, επιλέξτε πολλά από τη γραμμή του ή σχεδιάστε νέο.',
   'pdf.field.repeat': 'Επανάληψη σε άλλες σελίδες',
   'pdf.field.kind.radio': 'Κουμπί επιλογής',
   'pdf.saved.fieldsChanged': 'Τα πεδία άλλαξαν',
@@ -4169,6 +4171,8 @@ export const el: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Επεξεργασία κειμένου',
   'pdf.block.hint':
     'Κάντε κλικ σε ένα κείμενο για να το μετακινήσετε και διπλό κλικ για να γράψετε σε αυτό· κλικ σε κενό σημείο για να προσθέσετε νέο.',
+  'pdf.block.hint.touch':
+    'Αγγίξτε ένα κείμενο για να το επιλέξετε και ξανά για να γράψετε σε αυτό, ή αγγίξτε ένα κενό σημείο για να προσθέσετε άλλο.',
   'pdf.block.keys':
     'Enter για γραφή, βέλη για μετακίνηση, Ctrl και βέλη για αλλαγή πλάτους, Shift και Enter για επιλογή κι άλλου, Delete για αφαίρεση.',
   'pdf.block.name': 'Κείμενο: {text}',
@@ -5030,6 +5034,7 @@ export const el: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Δεν είναι περιοχή ούτε όνομα σε αυτό το βιβλίο εργασίας.',
   'sheet.valid.promptTitle': 'Τίτλος μηνύματος εισαγωγής',
   'sheet.valid.prompt': 'Μήνυμα εισαγωγής',
+  'sheet.valid.errorTitle': 'Τίτλος μηνύματος σφάλματος',
   'sheet.period.today': 'Σήμερα',
   'sheet.period.yesterday': 'Χθες',
   'sheet.period.tomorrow': 'Αύριο',
@@ -5076,4 +5081,59 @@ export const el: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Η πρόβα διήρκεσε {total}. Θέλετε να αποθηκεύσετε τον χρόνο κάθε διαφάνειας για την αυτόματη προώθηση;',
   'slides.find.locked': 'Υπάρχει κλειδωμένο κείμενο που δεν άλλαξε',
+  'pdf.measure.calibrate': 'Βαθμονόμηση κλίμακας',
+  'pdf.measure.calibrateHint': 'Σχεδιάστε μια γραμμή πάνω σε γνωστό μήκος στη σελίδα.',
+  'pdf.measure.knownLength': 'Γνωστό μήκος',
+  'pdf.measure.unit': 'Μονάδα',
+  'pdf.measure.applyScale': 'Εφαρμογή κλίμακας',
+  'pdf.measure.saveToPage': 'Αποθήκευση στη σελίδα',
+  'pdf.measure.savedScale': 'Η κλίμακα μέτρησης αποθηκεύτηκε.',
+  'pdf.measure.fromPlan': 'Από το σχέδιο (1:{n})',
+  'pdf.measure.perPage': 'Μόνο αυτή η σελίδα',
+  'pdf.measure.allPages': 'Όλες οι σελίδες',
+  'pdf.print.marks': 'Σημάδια κοπής και ξακρίσματος',
+  'pdf.print.bleed': 'Ξάκρισμα (mm)',
+  'pdf.print.overprint': 'Προσομοίωση επιτύπωσης',
+  'pdf.print.byBookmarks': 'Επιλογή ανά σελιδοδείκτες',
+  'pdf.print.bookmarksHint':
+    'Επιλέξτε τους σελιδοδείκτες των οποίων τις σελίδες θέλετε να εκτυπώσετε.',
+  'pdf.export.interlaced': 'Πεπλεγμένο (προοδευτικό)',
+  'pdf.template.title': 'Από πρότυπο',
+  'pdf.template.pick': 'Πρότυπο',
+  'pdf.template.size': 'Μέγεθος σελίδας',
+  'pdf.template.landscape': 'Οριζόντιος προσανατολισμός',
+  'pdf.template.pages': 'Σελίδες',
+  'pdf.template.docTitle': 'Τίτλος (προαιρετικό)',
+  'pdf.template.create': 'Δημιουργία PDF',
+  'pdf.template.creating': 'Δημιουργία…',
+  'pdf.template.failed': 'Δεν ήταν δυνατή η δημιουργία του PDF από το πρότυπο.',
+  'pdf.template.kind.blanco': 'Κενό',
+  'pdf.template.kind.rayado': 'Με γραμμές',
+  'pdf.template.kind.cuadricula': 'Πλέγμα',
+  'pdf.template.kind.puntos': 'Με τελείες',
+  'pdf.template.kind.factura': 'Τιμολόγιο',
+  'pdf.template.kind.acta': 'Πρακτικά σύσκεψης',
+  'pdf.template.kind.carta': 'Επιστολή',
+  'pdf.template.kind.informe': 'Αναφορά',
+  'pdf.index.use': 'Χρήση ευρετηρίου πλήρους κειμένου',
+  'pdf.index.status': 'Ευρετήριο: {n} έγγραφα',
+  'pdf.index.empty': 'Δεν έχουν ευρετηριαστεί έγγραφα ακόμη',
+  'pdf.index.building': 'Ευρετηρίαση {done} από {total}…',
+  'pdf.index.rebuild': 'Ενημέρωση ευρετηρίου',
+  'pdf.index.clear': 'Εκκαθάριση ευρετηρίου',
+  'pdf.index.fromCache': 'Αναζήτηση στο ευρετήριο',
+  'pdf.batch.exportForm': 'Εξαγωγή δεδομένων φόρμας',
+  'pdf.batch.exportFormFormat': 'Μορφή',
+  'pdf.batch.protectCert': 'Προστασία με πιστοποιητικό',
+  'pdf.batch.protectCertHint':
+    'Επικολλήστε ένα ή περισσότερα πιστοποιητικά παραληπτών σε μορφή PEM ή επιλέξτε αρχεία .pem ή .cer. Μόνο όσοι διαθέτουν το αντίστοιχο ιδιωτικό κλειδί θα μπορούν να ανοίξουν το PDF.',
+  'pdf.batch.protectCertLabel': 'Πιστοποιητικά παραληπτών (PEM)',
+  'pdf.batch.protectCertPick': 'Επιλογή αρχείων πιστοποιητικών…',
+  'pdf.batch.protectCertLast':
+    'Αυτό το βήμα εκτελείται στο τέλος της δέσμης επειδή η κρυπτογράφηση με πιστοποιητικό δεν μπορεί να ανοίξει ξανά με κωδικό πρόσβασης.',
+  'pdf.objects.editPoints': 'Επεξεργασία σημείων',
+  'pdf.objects.editPointsHint':
+    'Σύρετε κορυφές ή λαβές καμπύλης για να αλλάξετε τη διαδρομή. Πατήστε Esc για ολοκλήρωση.',
+  'pdf.objects.textClipNote':
+    'Περικομμένο με κείμενο: μπορείτε να στενέψετε την περικοπή ή να αλλάξετε την αδιαφάνεια, αλλά δεν μπορεί να μετακινηθεί ούτε να αφαιρεθεί η περικοπή.',
 };

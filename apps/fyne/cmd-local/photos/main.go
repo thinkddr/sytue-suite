@@ -223,7 +223,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 	l.AlCerrar(im.arrancar())
 	ultima := time.Now()
 	a.Lifecycle().SetOnEnteredForeground(func() {
-		if time.Since(ultima) > 2*time.Second {
+		if l.DeVuelta() || time.Since(ultima) > 2*time.Second {
 			ultima = time.Now()
 			im.automatico()
 		}

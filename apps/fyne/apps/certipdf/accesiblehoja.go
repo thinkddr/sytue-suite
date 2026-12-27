@@ -40,7 +40,7 @@ func esDeEtiquetas(op string) bool { return op == "etiquetar" || op == "etiqueta
 // la página no se vuelve a dibujar.
 func (p *Pantalla) conservarElDibujo(op string) {
 	p.mismoDibujo = nil
-	if esDeEtiquetas(op) || slices.Contains([]string{opCorregirTexto, opCambiarDestino, opCambiarArticulo, opQuitarAcciones}, op) {
+	if esDeEtiquetas(op) || slices.Contains([]string{opCorregirTexto, opCambiarDestino, opCambiarArticulo, opQuitarAcciones, "escala-pagina"}, op) {
 		p.mismoDibujo = p.doc
 	}
 }

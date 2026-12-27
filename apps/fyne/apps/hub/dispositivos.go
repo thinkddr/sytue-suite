@@ -20,14 +20,17 @@ import (
 // copia direcciones, perfiles ni contraseñas de aplicación del asistente web.
 type Dispositivos struct {
 	pagina
-	T                  *i18n.Translator
-	DriveEnSistema     bool
-	DriveOcupado       bool
-	PuedeConectarApps  bool
-	AlCambiarDrive     func(bool)
-	AlAbrirDrive       func()
-	AlConectarApps     func()
-	AlClientesExternos func()
+	T                      *i18n.Translator
+	DriveEnSistema         bool
+	DriveOcupado           bool
+	DrivePideVolverAEntrar bool
+	DriveReidentificando   bool
+	PuedeConectarApps      bool
+	AlCambiarDrive         func(bool)
+	AlAbrirDrive           func()
+	AlVolverAEntrarDrive   func()
+	AlConectarApps         func()
+	AlClientesExternos     func()
 }
 
 // HuecoAsistente is also the spacing used by onboarding.
@@ -65,6 +68,11 @@ func (d *Dispositivos) CreateRenderer() fyne.WidgetRenderer {
 			d.AlAbrirDrive()
 		}
 	}).Con(ui.Secundario, ui.TallaMD)
+	r.reauth = ui.NuevoBoton(d.T.T("devices.reauth.action", nil), func() {
+		if d.AlVolverAEntrarDrive != nil {
+			d.AlVolverAEntrarDrive()
+		}
+	}).Con(ui.Primario, ui.TallaSM)
 	r.apps = ui.NuevoBoton(d.T.T("apps.connect", nil), func() {
 		if d.PuedeConectarApps && d.AlConectarApps != nil {
 			d.AlConectarApps()
@@ -80,13 +88,13 @@ func (d *Dispositivos) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type dispositivosRenderer struct {
-	d                     *Dispositivos
-	fondo                 *ui.FondoSuite
-	titulo, entrada       *ui.Parrafo
-	activo                *ui.Conmutador
-	drive, apps, externos *ui.Boton
-	cuerpo                bloque
-	objetos               []fyne.CanvasObject
+	d                             *Dispositivos
+	fondo                         *ui.FondoSuite
+	titulo, entrada               *ui.Parrafo
+	activo                        *ui.Conmutador
+	drive, reauth, apps, externos *ui.Boton
+	cuerpo                        bloque
+	objetos                       []fyne.CanvasObject
 }
 
 func (r *dispositivosRenderer) rehacer() {
@@ -104,13 +112,22 @@ func (r *dispositivosRenderer) rehacer() {
 	r.activo.Refresh()
 	r.drive.Inerte = d.AlAbrirDrive == nil || !d.DriveEnSistema || d.DriveOcupado
 	r.drive.Refresh()
+	r.reauth.Cargando = d.DriveReidentificando
+	r.reauth.Inerte = d.DriveReidentificando || d.AlVolverAEntrarDrive == nil
+	r.reauth.Refresh()
 	r.apps.Inerte = !d.PuedeConectarApps || d.AlConectarApps == nil
 	r.apps.Refresh()
 	r.externos.Inerte = d.AlClientesExternos == nil
 	r.externos.Refresh()
+	driveBloques := []bloque{fijo{r.activo}, fijo{r.drive}}
+	if d.DriveEnSistema && d.DrivePideVolverAEntrar {
+		driveBloques = append(driveBloques, nuevaAyuda(ui.AyudaAviso, "", t.T("devices.reauth.body", nil)))
+		if d.AlVolverAEntrarDrive != nil {
+			driveBloques = append(driveBloques, fijo{r.reauth})
+		}
+	}
 	r.cuerpo = col(HuecoAsistente,
-		nuevaBSeccion("Sytue Drive", t.T("devices.native.driveBody", nil),
-			col(ui.HuecoPieDialogo, fijo{r.activo}, fijo{r.drive})),
+		nuevaBSeccion("Sytue Drive", t.T("devices.native.driveBody", nil), col(ui.HuecoPieDialogo, driveBloques...)),
 		nuevaBSeccion(t.T("nav.connections", nil), "", fijo{r.apps}), fijo{r.externos})
 	r.objetos = append([]fyne.CanvasObject{r.fondo, r.titulo, r.entrada}, r.cuerpo.objetos()...)
 }

@@ -111,6 +111,8 @@ export const sl: Catalog = {
   'vault.gateLater': 'Vrnite se čez nekaj časa',
   'vault.gateNote': 'Vaši podatki se šifrirajo in odpirajo v vaših napravah.',
   'vault.gateShow': 'Pokaži geslo',
+  'vault.aiNote':
+    'Ta vsebina je šifrirana od konca do konca. Če uporabite Sytue AI, mu jo ta naprava pošlje, da jo lahko prebere in odgovori. To se zgodi le na vašo zahtevo, shranjeno pa ostane šifrirano.',
   'matrix.incoming': 'Preveri to napravo',
   'matrix.match': 'Ujemajo se',
   'matrix.mismatch': 'Ne ujemajo se',

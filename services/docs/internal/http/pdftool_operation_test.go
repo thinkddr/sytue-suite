@@ -302,3 +302,68 @@ func TestPDFToolsHTTPCreatesAPortfolio(t *testing.T) {
 		}
 	}
 }
+
+func TestPDFToolsHTTPTemplatesAndTextPages(t *testing.T) {
+	sinFichero := func(campos map[string]string) *httptest.ResponseRecorder {
+		t.Helper()
+		var cuerpo bytes.Buffer
+		form := multipart.NewWriter(&cuerpo)
+		for k, v := range campos {
+			if err := form.WriteField(k, v); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := form.Close(); err != nil {
+			t.Fatal(err)
+		}
+		r := httptest.NewRequest(http.MethodPost, "/api/v1/pdf/tools", &cuerpo)
+		r.Header.Set("Content-Type", form.FormDataContentType())
+		r = r.WithContext(authn.Into(r.Context(), authn.Claims{Subject: "owner", Tenant: "acme"}))
+		res := httptest.NewRecorder()
+		(&Handler{}).pdfHerramientas(res, r)
+		return res
+	}
+
+	// Todas las 8 plantillas funcionan sin PDF de entrada.
+	for _, id := range domain.PlantillasPDF() {
+		res := sinFichero(map[string]string{
+			"op":        "plantilla",
+			"plantilla": id,
+			"paginas":   "2",
+			"titulo":    "Cabecera " + id,
+		})
+		if res.Code != http.StatusOK || res.Header().Get("Content-Type") != "application/pdf" {
+			t.Fatalf("plantilla %q: %d %s", id, res.Code, res.Body)
+		}
+		d, err := domain.LeerPDF(res.Body.Bytes())
+		if err != nil || d.NumPaginas() != 2 {
+			t.Fatalf("plantilla %q ilegible: %v (%d)", id, err, d.NumPaginas())
+		}
+	}
+
+	// JSON completo en el campo `plantilla` y extracción posterior con `op=texto-paginas`.
+	res := sinFichero(map[string]string{
+		"op":        "plantilla",
+		"plantilla": `{"plantilla":"factura","tamano":"carta","horizontal":true,"paginas":2,"titulo":"Factura HTTP","etiquetas":{"total":"Importe Final"}}`,
+	})
+	if res.Code != http.StatusOK {
+		t.Fatalf("plantilla JSON: %d %s", res.Code, res.Body)
+	}
+	txtRes := httptest.NewRecorder()
+	(&Handler{}).pdfHerramientas(txtRes, formOperationRequest(t, res.Body.Bytes(), map[string]string{"op": "texto-paginas"}, nil))
+	if txtRes.Code != http.StatusOK || txtRes.Header().Get("Content-Type") != "application/json" {
+		t.Fatalf("texto-paginas: %d %s", txtRes.Code, txtRes.Body)
+	}
+	var paginas struct {
+		Paginas []string `json:"paginas"`
+	}
+	if err := json.Unmarshal(txtRes.Body.Bytes(), &paginas); err != nil || len(paginas.Paginas) != 2 ||
+		!strings.Contains(paginas.Paginas[0], "Factura HTTP") || !strings.Contains(paginas.Paginas[0], "Importe Final") {
+		t.Fatalf("paginas = %+v (%v)", paginas, err)
+	}
+
+	// Plantilla desconocida devuelve 400.
+	if bad := sinFichero(map[string]string{"op": "plantilla", "plantilla": "inventada"}); bad.Code != http.StatusBadRequest {
+		t.Errorf("plantilla inventada: %d %s", bad.Code, bad.Body)
+	}
+}

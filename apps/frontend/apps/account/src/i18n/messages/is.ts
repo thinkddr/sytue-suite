@@ -337,7 +337,7 @@ export const is: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Innskráning læst eftir misheppnaðar tilraunir',
   'activity.kind.password_changed': 'Lykilorði breytt',
   'activity.kind.mfa_enabled': 'Tveggja þrepa staðfesting virkjuð',
-  'activity.kind.mfa_disabled': 'Tveggja þrepa staðfesting gerð óvirk',
+  'activity.kind.mfa_disabled': 'Auðkenningarforrit fjarlægt',
   'activity.kind.recovery_codes': 'Nýir endurheimtarkóðar',
   'activity.kind.passkey_added': 'Aðgangslykli bætt við',
   'activity.kind.passkey_removed': 'Aðgangslykill fjarlægður',

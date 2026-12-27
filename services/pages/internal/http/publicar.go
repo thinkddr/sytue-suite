@@ -148,6 +148,14 @@ func (h *Handlers) obtenerDatosRender(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioCompleto) (domain.DatosRender, error) {
+	tienda, err := h.construirTiendaRender(ctx, sitio)
+	if err != nil {
+		return domain.DatosRender{}, err
+	}
+	return h.construirDatosRenderConTienda(ctx, sitio, tienda), nil
+}
+
+func (h *Handlers) construirDatosRenderConTienda(ctx context.Context, sitio domain.SitioCompleto, tienda *domain.DatosTienda) domain.DatosRender {
 	sitesHost := fmt.Sprintf("%s.%s", sitio.Slug, h.Cfg.SitesDomain)
 	canonicalHost := sitesHost
 	if sitio.CanonicalHost != nil && *sitio.CanonicalHost != "" {
@@ -190,11 +198,6 @@ func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioC
 		}
 	}
 
-	tienda, err := h.construirTiendaRender(ctx, sitio)
-	if err != nil {
-		return domain.DatosRender{}, err
-	}
-
 	return domain.DatosRender{
 		Site: domain.SitioRender{
 			ID:            sitio.ID.String(),
@@ -215,7 +218,7 @@ func (h *Handlers) construirDatosRender(ctx context.Context, sitio domain.SitioC
 			Pages: h.Cfg.PublicURL,
 		},
 		Now: time.Now().UTC().Format(time.RFC3339),
-	}, nil
+	}
 }
 
 func poblarRecursosSitio(recursos []domain.Recurso, images map[string]domain.ImagenRender, files map[string]domain.FicheroRender) {
@@ -361,12 +364,24 @@ func (h *Handlers) subirPublicacion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if _, err := h.Store.Version(r.Context(), id, manifest.VersionID); err != nil {
+	version, err := h.Store.Version(r.Context(), id, manifest.VersionID)
+	if err != nil {
 		httpx.Fail(w, r, errorAPI(err))
 		return
 	}
 
 	if err := h.validarPublicacionSalida(r.Context(), sitio, kind, token, ficheros); err != nil {
+		var apiErr *httpx.Error
+		if errors.As(err, &apiErr) && apiErr.Status == http.StatusServiceUnavailable {
+			httpx.Fail(w, r, err)
+		} else {
+			httpx.Fail(w, r, httpx.ErrUnprocessable.WithCode("publication_invalid").Wrap(err))
+		}
+		return
+	}
+
+	ficheros, bytesTotales, err = h.enriquecerPublicacionTienda(r.Context(), sitio, version, kind, token, manifest, ficheros, bytesTotales)
+	if err != nil {
 		var apiErr *httpx.Error
 		if errors.As(err, &apiErr) && apiErr.Status == http.StatusServiceUnavailable {
 			httpx.Fail(w, r, err)
@@ -392,6 +407,67 @@ func (h *Handlers) subirPublicacion(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.JSON(w, r, http.StatusOK, map[string]any{"url": previewURL})
+}
+
+func (h *Handlers) enriquecerPublicacionTienda(
+	ctx context.Context,
+	sitio domain.SitioCompleto,
+	version domain.VersionSitio,
+	kind, token string,
+	manifest *ManifiestoPublicacion,
+	ficheros []publicar.FicheroSalida,
+	bytesTotales int64,
+) ([]publicar.FicheroSalida, int64, error) {
+	tienda, err := h.construirTiendaRender(ctx, sitio)
+	if err != nil {
+		return nil, 0, errorAPI(err)
+	}
+	if tienda == nil || len(tienda.Products) == 0 {
+		return ficheros, bytesTotales, nil
+	}
+
+	irRaw := version.IR
+	if len(irRaw) == 0 {
+		irRaw = sitio.Draft
+	}
+	var sitioIR ir.Sitio
+	if err := json.Unmarshal(irRaw, &sitioIR); err != nil {
+		return nil, 0, fmt.Errorf("decodificar IR para tienda: %w", err)
+	}
+
+	datos := h.construirDatosRenderConTienda(ctx, sitio, tienda)
+	base := ""
+	if kind == "preview" {
+		base = "/_vista/" + token
+	}
+
+	enriquecidos, err := publicar.EnriquecerConTienda(ficheros, sitioIR, datos, publicar.OpcionesTienda{
+		Kind: kind,
+		Base: base,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+
+	if err := h.validarPublicacionSalida(ctx, sitio, kind, token, enriquecidos); err != nil {
+		return nil, 0, err
+	}
+
+	nuevosFicheros := make([]FicheroManifiesto, 0, len(enriquecidos))
+	var total int64
+	for _, f := range enriquecidos {
+		sum := sha256.Sum256(f.Contenido)
+		n := int64(len(f.Contenido))
+		total += n
+		nuevosFicheros = append(nuevosFicheros, FicheroManifiesto{
+			Path:   f.Ruta,
+			SHA256: hex.EncodeToString(sum[:]),
+			Bytes:  n,
+		})
+	}
+	manifest.Files = nuevosFicheros
+	manifest.IslasHash = publicar.HashIslaTienda()
+	return enriquecidos, total, nil
 }
 
 func validarParametrosPublicacion(kind, token string) error {

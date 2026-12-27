@@ -29,6 +29,7 @@ import (
 type secciones struct {
 	recientes, destacados *VistaPlana
 	compartido            *VistaCompartido
+	servidor              *VistaServidor
 	documentos            *VistaDocumentos
 	equipos               *VistaEquipos
 	nube                  *VistaNube
@@ -65,6 +66,7 @@ func (p *Pantalla) montarSecciones() {
 	c.AlReintentarCarpeta = func() { go p.cargarCarpetaCompartida() }
 	c.AlDescargar = func(raiz, sub, nombre string) { go p.descargarCompartido(raiz, sub, nombre) }
 	c.AlSubir = p.subirACompartida
+	p.montarServidor()
 
 	s.documentos = NuevaVistaDocumentos(p.tr)
 	d := s.documentos
@@ -323,6 +325,9 @@ func (p *Pantalla) cargarCompartido() {
 			}
 		}
 	})
+	if p.enBoveda() {
+		p.cargarServidor()
+	}
 }
 
 // abrirRaizCompartida entra en una carpeta compartida o descarga un fichero compartido.

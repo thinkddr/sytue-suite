@@ -349,6 +349,7 @@ export function BarraDeBloque({
             )}
           </Popover>
           <Dropdown
+            cierraAlElegir
             label={t('editor.align')}
             trigger={(props) => (
               <Tooltip label={t('editor.align')}>
@@ -434,6 +435,7 @@ export function BarraDeBloque({
           />
           <Sep />
           <Dropdown
+            cierraAlElegir
             label={t('editor.tableData')}
             trigger={(props) => (
               <Tooltip label={t('editor.tableData')}>
@@ -473,6 +475,7 @@ export function BarraDeBloque({
       contenido = (
         <>
           <Dropdown
+            cierraAlElegir
             label={t('editor.codeLanguage')}
             panelClass="max-h-72"
             trigger={(props) => (
@@ -598,6 +601,7 @@ export function BarraDeBloque({
       contenido = (
         <>
           <Dropdown
+            cierraAlElegir
             label={t('editor.imageSize')}
             trigger={(props) => (
               <Tooltip label={t('editor.imageSize')}>

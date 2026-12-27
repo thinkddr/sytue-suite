@@ -7,11 +7,11 @@ import (
 	"bytes"
 	"encoding/xml"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
@@ -633,7 +633,7 @@ func textoImportado(t string) string {
 	return formula.TextoForzado(strings.NewReplacer("\r\n", "\n", "\r", "\n").Replace(t))
 }
 
-var reEscapeOOXML = regexp.MustCompile(`_x([0-9A-Fa-f]{4})_`)
+var reEscapeOOXML = expresion.Perezosa(`_x([0-9A-Fa-f]{4})_`)
 
 // sinEscapesOOXML deshace el `_xHHHH_` con el que OOXML escribe lo que no cabe en un XML
 // (ECMA-376 §22.9.2.19): Excel escribe así el retorno de carro («_x000D_»), y un «_x0041_» de
@@ -754,15 +754,15 @@ func numFmtSpecFor(numFmtID, code string) *numFmtSpec {
 const maxMascara = 255
 
 var (
-	reFmtNumero = regexp.MustCompile(`^0(?:\.(0{1,8}))?$`)
-	reFmtMiles  = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?$`)
-	reFmtPct    = regexp.MustCompile(`^0(?:\.(0{1,8}))?%$`)
-	reFmtEuro   = regexp.MustCompile(`^#,##0(?:\.(0{1,8}))?[ \x{a0}]?€$`)
-	reFmtFecha  = regexp.MustCompile(`(?i)^d{1,2}/m{1,2}/yyyy$`)
+	reFmtNumero = expresion.Perezosa(`^0(?:\.(0{1,8}))?$`)
+	reFmtMiles  = expresion.Perezosa(`^#,##0(?:\.(0{1,8}))?$`)
+	reFmtPct    = expresion.Perezosa(`^0(?:\.(0{1,8}))?%$`)
+	reFmtEuro   = expresion.Perezosa(`^#,##0(?:\.(0{1,8}))?[ \x{a0}]?€$`)
+	reFmtFecha  = expresion.Perezosa(`(?i)^d{1,2}/m{1,2}/yyyy$`)
 	// reLiteralFmt es un literal que dice lo mismo sin comillas ni barra.
-	reLiteralFmt = regexp.MustCompile(`"([^"0-9#?.,%/@;\p{L}]*)"|\\([^0-9#?.,%/@;\p{L}])`)
+	reLiteralFmt = expresion.Perezosa(`"([^"0-9#?.,%/@;\p{L}]*)"|\\([^0-9#?.,%/@;\p{L}])`)
 	// reEuro es el símbolo con su idioma: «[$€-C0A]», «[$€]».
-	reEuro = regexp.MustCompile(`\[\$€(?:-[0-9A-Fa-f]+)?\]`)
+	reEuro = expresion.Perezosa(`\[\$€(?:-[0-9A-Fa-f]+)?\]`)
 )
 
 // codeToNumFmtSpec es el formato del editor de un código de Excel: el del menú que dice lo
@@ -778,7 +778,7 @@ func codeToNumFmtSpec(code string) *numFmtSpec {
 	if pos, neg, ok := strings.Cut(n, ";"); ok && neg == "-"+pos {
 		n = pos
 	}
-	for id, re := range map[string]*regexp.Regexp{"number": reFmtNumero, "thousands": reFmtMiles, "percent": reFmtPct, "currency": reFmtEuro} {
+	for id, re := range map[string]*expresion.Regexp{"number": reFmtNumero, "thousands": reFmtMiles, "percent": reFmtPct, "currency": reFmtEuro} {
 		if m := re.FindStringSubmatch(n); m != nil {
 			return &numFmtSpec{ID: id, Decimals: new(len(m[1]))}
 		}

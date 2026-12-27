@@ -205,6 +205,7 @@ func (h *Handlers) AppendPQVaultRecord(w http.ResponseWriter, r *http.Request) {
 		TransactionID string          `json:"transaction_id"`
 		Payload       json.RawMessage `json:"payload"`
 		CopyID        string          `json:"copy_id"`
+		Blobs         []string        `json:"blobs"`
 	}
 	if httpx.DecodeJSONLimit(w, r, &req, service.MaxPQVaultRecordBytes+2048) != nil {
 		httpx.Fail(w, r, httpx.ErrBadRequest)
@@ -213,6 +214,9 @@ func (h *Handlers) AppendPQVaultRecord(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
 	if req.CopyID != "" {
 		ctx = store.WithPQVaultCopy(ctx, req.CopyID)
+	}
+	if len(req.Blobs) > 0 {
+		ctx = store.WithPQVaultCitedBlobs(ctx, req.Blobs)
 	}
 	rec, err := h.pqVault.AppendPQVaultRecord(ctx, product, req.VaultID, req.TransactionID, req.Payload)
 	if err != nil {

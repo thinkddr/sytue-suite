@@ -111,6 +111,8 @@ export const lv: Catalog = {
   'vault.gateLater': 'Atgriezieties pēc brīža',
   'vault.gateNote': 'Jūsu dati tiek šifrēti un atvērti jūsu ierīcēs.',
   'vault.gateShow': 'Rādīt paroli',
+  'vault.aiNote':
+    'Šis saturs ir pilnībā šifrēts. Ja izmantojat Sytue AI, šī ierīce to nosūta, lai to varētu izlasīt un atbildēt. Tas notiek tikai pēc jūsu pieprasījuma, un saglabātais paliek šifrēts.',
   'matrix.incoming': 'Verificēt šo ierīci',
   'matrix.match': 'Sakrīt',
   'matrix.mismatch': 'Nesakrīt',

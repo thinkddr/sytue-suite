@@ -21,18 +21,31 @@ import (
 
 // forma es la que pide lo que lleva la hoja; 0, que no se escribe, si nada pide ninguna.
 func (h hojaLibro) forma() int {
+	nivel := 0
 	for _, e := range h.estilos {
-		if e.Giro != 0 || e.Sangria != 0 || e.Reducir {
+		if e.Superindice {
 			return model.FormaHoja
 		}
+		if e.Giro != 0 || e.Sangria != 0 || e.Reducir {
+			nivel = 2
+		}
 	}
-	if slices.ContainsFunc(h.validaciones, func(v Validacion) bool {
-		return v.Tipo == "checkbox" || v.TituloAviso != "" || v.Aviso != "" ||
-			(v.Tipo == "" || v.Tipo == "list") && v.Formula != ""
-	}) || slices.ContainsFunc(h.condiciones, func(r ReglaCond) bool {
+	for _, v := range h.validaciones {
+		if v.TituloError != "" {
+			return model.FormaHoja
+		}
+		if v.Tipo == "checkbox" || v.TituloAviso != "" || v.Aviso != "" ||
+			(v.Tipo == "" || v.Tipo == "list") && v.Formula != "" {
+			nivel = 2
+		}
+	}
+	if nivel > 0 {
+		return nivel
+	}
+	if slices.ContainsFunc(h.condiciones, func(r ReglaCond) bool {
 		return r.Clase == "above" || r.Clase == "below" || r.Clase == "date"
 	}) || slices.ContainsFunc(h.graficos, func(g Grafico) bool { return g.Trend != "" }) {
-		return model.FormaHoja
+		return 2
 	}
 	return 0
 }

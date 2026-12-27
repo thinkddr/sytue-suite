@@ -3005,7 +3005,7 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Denne PDF-en ligger i den krypterte Disken din: den dekrypteres bare på denne enheten, der du kan se, kommentere, fylle ut, organisere, beskytte, sladde, redigere, sammenligne, skrive ut og signere den. Det du lagrer, går kryptert tilbake.',
   'pdf.vault.serverOnly':
-    'Med den krypterte Disken din er signaturforespørsler, tekstgjenkjenning og assistenten ikke tilgjengelige: de krever at tjenesten leser PDF-en. Alt annet skjer på denne enheten.',
+    'Med den krypterte Disken din er signaturforespørsler og tekstgjenkjenning ikke tilgjengelige: de krever at tjenesten leser PDF-en. Assistenten får bare innholdet når du bruker den. Alt annet skjer på denne enheten.',
   'pdf.vault.notFound.title': 'Denne PDF-en er ikke i den krypterte Disken din',
   'pdf.vault.notFound.description':
     'Den kan ha blitt flyttet eller slettet. Se etter den i Sytue Drive.',
@@ -4067,6 +4067,8 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Rekkefølgen på feltene er endret',
   'pdf.select.many': 'Velg flere',
   'pdf.field.hint': 'Velg et felt for å endre det, med Skift ett til, eller tegn et nytt.',
+  'pdf.field.hint.touch':
+    'Trykk på et felt for å endre det, velg flere fra linjen, eller tegn et nytt.',
   'pdf.field.repeat': 'Gjenta på andre sider',
   'pdf.field.kind.radio': 'Alternativknapp',
   'pdf.saved.fieldsChanged': 'Feltene er endret',
@@ -4096,6 +4098,8 @@ export const nb: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Rediger tekst',
   'pdf.block.hint':
     'Klikk på en tekst for å flytte den og dobbeltklikk for å skrive i den, eller klikk på et tomt sted for å legge til en ny.',
+  'pdf.block.hint.touch':
+    'Trykk på en tekst for å velge den og en gang til for å skrive i den, eller trykk på et tomt sted for å legge til en ny.',
   'pdf.block.keys':
     'Enter for å skrive, piltastene flytter den, Ctrl og piltastene endrer bredden, Skift og Enter velger én til, Delete fjerner den.',
   'pdf.block.name': 'Tekst: {text}',
@@ -4937,6 +4941,7 @@ export const nb: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Det er ikke et område eller et navn i denne arbeidsboken.',
   'sheet.valid.promptTitle': 'Tittel på inndatameldingen',
   'sheet.valid.prompt': 'Inndatamelding',
+  'sheet.valid.errorTitle': 'Tittel på feilmeldingen',
   'sheet.period.today': 'I dag',
   'sheet.period.yesterday': 'I går',
   'sheet.period.tomorrow': 'I morgen',
@@ -4982,4 +4987,58 @@ export const nb: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Øvingen tok {total}. Vil du lagre tiden for hvert lysbilde til automatisk visning?',
   'slides.find.locked': 'Låst tekst ble ikke endret',
+  'pdf.measure.calibrate': 'Kalibrer målestokk',
+  'pdf.measure.calibrateHint': 'Tegn en linje langs en kjent lengde på siden.',
+  'pdf.measure.knownLength': 'Kjent lengde',
+  'pdf.measure.unit': 'Enhet',
+  'pdf.measure.applyScale': 'Bruk målestokk',
+  'pdf.measure.saveToPage': 'Lagre på siden',
+  'pdf.measure.savedScale': 'Målestokken er lagret.',
+  'pdf.measure.fromPlan': 'Fra tegningen (1:{n})',
+  'pdf.measure.perPage': 'Bare denne siden',
+  'pdf.measure.allPages': 'Alle sider',
+  'pdf.print.marks': 'Skjære- og utfallingsmerker',
+  'pdf.print.bleed': 'Utfallende (mm)',
+  'pdf.print.overprint': 'Simuler overtrykk',
+  'pdf.print.byBookmarks': 'Velg etter bokmerker',
+  'pdf.print.bookmarksHint': 'Velg bokmerkene du vil skrive ut sidene til.',
+  'pdf.export.interlaced': 'Sammenflettet (progressiv)',
+  'pdf.template.title': 'Fra en mal',
+  'pdf.template.pick': 'Mal',
+  'pdf.template.size': 'Sidestørrelse',
+  'pdf.template.landscape': 'Liggende',
+  'pdf.template.pages': 'Sider',
+  'pdf.template.docTitle': 'Tittel (valgfritt)',
+  'pdf.template.create': 'Opprett PDF',
+  'pdf.template.creating': 'Oppretter…',
+  'pdf.template.failed': 'Kunne ikke opprette PDF-en fra malen.',
+  'pdf.template.kind.blanco': 'Tom',
+  'pdf.template.kind.rayado': 'Linjert',
+  'pdf.template.kind.cuadricula': 'Rutenett',
+  'pdf.template.kind.puntos': 'Prikket',
+  'pdf.template.kind.factura': 'Faktura',
+  'pdf.template.kind.acta': 'Møtereferat',
+  'pdf.template.kind.carta': 'Brev',
+  'pdf.template.kind.informe': 'Rapport',
+  'pdf.index.use': 'Bruk fulltekstindeks',
+  'pdf.index.status': 'Indeks: {n} dokumenter',
+  'pdf.index.empty': 'Ingen dokumenter indeksert ennå',
+  'pdf.index.building': 'Indekserer {done} av {total}…',
+  'pdf.index.rebuild': 'Oppdater indeks',
+  'pdf.index.clear': 'Tøm indeks',
+  'pdf.index.fromCache': 'Søkt i indeksen',
+  'pdf.batch.exportForm': 'Eksporter skjemadata',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Beskytt med sertifikat',
+  'pdf.batch.protectCertHint':
+    'Lim inn ett eller flere mottakersertifikater i PEM-format, eller velg .pem- eller .cer-filer. Bare mottakere med den tilhørende private nøkkelen kan åpne PDF-en.',
+  'pdf.batch.protectCertLabel': 'Mottakersertifikater (PEM)',
+  'pdf.batch.protectCertPick': 'Velg sertifikatfiler…',
+  'pdf.batch.protectCertLast':
+    'Dette trinnet legges sist i bunken fordi sertifikatkryptering ikke kan åpnes på nytt med passord.',
+  'pdf.objects.editPoints': 'Rediger punkter',
+  'pdf.objects.editPointsHint':
+    'Dra hjørnepunkter eller kurvehåndtak for å endre banen. Trykk Esc for å fullføre.',
+  'pdf.objects.textClipNote':
+    'Beskåret med tekst: du kan gjøre beskjæringen smalere eller endre dekkevne, men objektet kan ikke flyttes eller få fjernet beskjæringen.',
 };

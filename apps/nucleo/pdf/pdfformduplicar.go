@@ -7,10 +7,11 @@ import (
 	"fmt"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // CampoDuplicado dice de qué campo se hace otro igual.
@@ -88,7 +89,7 @@ func (x *CampoDuplicado) de(campos []CampoFormulario) (campo CampoFormulario, er
 	return campo, nil
 }
 
-var reNumeroDeCopia = regexp.MustCompile(`_\d+$`)
+var reNumeroDeCopia = expresion.Perezosa(`_\d+$`)
 
 // otroNombre es el de una copia: «nif» y «nif_2» dan «nif_3».
 func otroNombre(nombre string, usados map[string]bool) string {

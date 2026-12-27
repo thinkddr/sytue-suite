@@ -424,7 +424,7 @@
   "layout.list": "Liste",
   "layout.list.hint": "Én note efter den anden",
   "layout.tree": "Træ",
-  "layout.tree.hint": "Noter som træ til venstre, noten til højre. Standard.",
+  "layout.tree.hint": "Noter som træ til venstre, noten til højre.",
   "link.calendar": "Tilknyttet begivenhed",
   "link.calendarAdd": "Tilknyt en kalenderbegivenhed",
   "link.roomsBoard": "Dette rums notesbog",

@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 /*
@@ -105,9 +106,9 @@ type Pantalla struct {
 	// AlEntrar abre el inicio de sesión de Sytue ID (sin sesión). Nil: no se ofrece.
 	AlEntrar func()
 	// AlCrear crea un PDF en blanco y AlElegir abre uno del disco: la portada y el grupo
-	// «Archivo» de la cinta. AlEscanear convierte fotos en un PDF, y AlPegar, lo copiado: solo
-	// en la portada. Nil: no se ofrecen.
-	AlCrear, AlElegir, AlEscanear, AlPegar func()
+	// «Archivo» de la cinta. AlPlantilla crea uno desde una plantilla, AlEscanear convierte
+	// fotos en un PDF, y AlPegar, lo copiado: solo en la portada. Nil: no se ofrecen.
+	AlCrear, AlPlantilla, AlElegir, AlEscanear, AlPegar func()
 	// AlAbrirLocal abre un PDF de la máquina como «Abrir un archivo»: por aquí vuelve el
 	// firmado de la aplicación de firma. Nil: no vuelve solo.
 	AlAbrirLocal func(ruta string)
@@ -240,8 +241,10 @@ type Pantalla struct {
 	repasarEn string
 	// enVarios es lo último buscado en varios documentos (buscarenvarios.go), y buscarEn, el
 	// hallazgo suyo que se va a ver en el que se está abriendo.
-	enVarios *tandaBuscada
-	buscarEn *porBuscar
+	enVarios    *tandaBuscada
+	buscarEn    *porBuscar
+	indiceTexto *motor.IndiceDeTexto
+	usarIndice  *bool
 	// mismoDibujo es el documento al que se le ha cambiado algo que no se dibuja: lo dibujado vale.
 	mismoDibujo *Documento
 	leidos      destinosLeidos
@@ -265,6 +268,8 @@ type Pantalla struct {
 	// altura es la del próximo volumen, como se escribe en campoAltura.
 	altura      string
 	campoAltura *ui.Entrada
+	// medir guarda la escala por página (/VP y editadas) y la calibración en curso (medir.go).
+	medir medicion
 	// trasRed lo llama la pantalla al terminar de atender una respuesta del motor, ya en
 	// el hilo de la interfaz. Es para las pruebas: esperar a él ordena la memoria.
 	trasRed func()
@@ -283,6 +288,8 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 		}
 		p.Recomponer()
 	}
+	p.barra.AlCambiarEscala = p.ponerEscalaEscrita
+	p.barra.AlConfirmarEscala = p.Recomponer
 	p.barra.AlIrA, p.barra.AlNoEncontrar = p.irAEscrita, p.paginaDesconocida
 	p.barra.AlZoom = p.CambiarZoom
 	p.barra.AlAjuste, p.barra.AlPonerZoom = p.PonerAjuste, p.PonerZoom
@@ -340,6 +347,7 @@ func (p *Pantalla) recomponer() {
 	b.SinImpresion = sinImpresion()
 	p.alRecomponer()
 	p.lecturaAlDia()
+	p.alCambiarPaginaEscala()
 	b.Pagina, b.Zoom, b.Ajuste, b.DosPaginas = p.PaginaActual, p.Zoom, p.Ajuste, p.DosPaginas
 	b.EnColumna = p.enColumna() != nil
 	if b.EnColumna {
@@ -511,7 +519,7 @@ func (p *Pantalla) documento() fyne.CanvasObject {
 		p.montarVisor()
 	}
 	partes := []fyne.CanvasObject{}
-	for _, f := range append([]fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaRespuestas(), p.franjaCampos(), p.franjaTextos(), p.franjaImagenes(), p.franjaMedios(), p.franjaObjetos(), p.franjaCensura(), p.franjaDibujo()}, p.franjasDeVista()...) {
+	for _, f := range append([]fyne.CanvasObject{p.franjaAviso(), p.franjaPeticion(), p.franjaRespuestas(), p.franjaCampos(), p.franjaTextos(), p.franjaImagenes(), p.franjaMedios(), p.franjaObjetos(), p.franjaCensura(), p.franjaMedir(), p.franjaDibujo()}, p.franjasDeVista()...) {
 		if f != nil {
 			partes = append(partes, f)
 		}
@@ -652,6 +660,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 			p.PaginaActual = 1
 		}
 	})
+	p.sincronizarEscalasDeContenido(c)
 	// El texto de las páginas puede haber cambiado con el documento.
 	p.olvidarTramos()
 	p.olvidarLoPuesto()
@@ -818,7 +827,7 @@ func (m *marcoPantalla) alto() float32 {
 
 // hayFranja dice si bajo la cinta hay alguna franja.
 func (p *Pantalla) hayFranja() bool {
-	return p.Error != "" || p.Aviso != "" || p.conFranjaDeCensura() || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.hayEnElFormulario() || p.conMandos()
+	return p.Error != "" || p.Aviso != "" || p.conFranjaDeCensura() || p.conFranjaDeCampos() || p.conFranjaDeImagenes() || p.conFranjaDeMedios() || p.conFranjaDeObjetos() || p.conFranjaDeTextos() || p.conFranjaDeMedir() || p.hayEnElFormulario() || p.conMandos()
 }
 
 func (m *marcoPantalla) Layout(objs []fyne.CanvasObject, t fyne.Size) {

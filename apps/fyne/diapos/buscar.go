@@ -4,7 +4,6 @@
 package diapos
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -12,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Buscar y reemplazar en toda la presentación
@@ -28,10 +28,10 @@ import (
 var (
 	// reCorte son las etiquetas que cortan el texto: lo de antes y lo de después no son la
 	// misma línea.
-	reCorte = regexp.MustCompile(`(?i)^</?(?:p|div|h[1-6]|li|ul|ol|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|br|hr)\b`)
-	reTrozo = regexp.MustCompile(`<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|<`)
+	reCorte = expresion.Perezosa(`(?i)^</?(?:p|div|h[1-6]|li|ul|ol|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|br|hr)\b`)
+	reTrozo = expresion.Perezosa(`<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|<`)
 	// reEntidad son las que se entienden; las demás se quedan como están.
-	reEntidad = regexp.MustCompile(`(?i)&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);`)
+	reEntidad = expresion.Perezosa(`(?i)&(#x[0-9a-f]{1,6}|#\d{1,7}|[a-z]+);`)
 )
 
 var entidades = map[string]string{"amp": "&", "lt": "<", "gt": ">", "quot": `"`, "apos": "'", "nbsp": "\u00a0"}

@@ -535,3 +535,136 @@ func TestLasOpcionesDeUnaImagen(t *testing.T) {
 		t.Errorf("%d, %d y %d bytes; %v, %v, %v", len(poca), len(normal), len(mucha), err, err2, err3)
 	}
 }
+
+func TestPNGEntrelazadoAdam7(t *testing.T) {
+	t.Parallel()
+	d := hojaVariada(t)
+
+	// Color, grises y blanco y negro a 1 bit: byte 28 (IHDR interlace method) == 1, pHYs intacto
+	// e igualdad píxel a píxel contra el PNG sin entrelazar.
+	for _, tono := range []string{"", "gris", "bn"} {
+		colorOpt := ""
+		if tono != "" {
+			colorOpt = `,"color":"` + tono + `"`
+		}
+		normal, tipoN, errN := aImagenes(d, "1", `{"formato":"png","ppp":144`+colorOpt+`}`)
+		entrel, tipoE, errE := aImagenes(d, "1", `{"formato":"png","ppp":144,"entrelazado":true`+colorOpt+`}`)
+		if errN != nil || errE != nil || tipoN != "image/png" || tipoE != "image/png" {
+			t.Fatalf("tono %q: normal=(%s,%v) entrel=(%s,%v)", tono, tipoN, errN, tipoE, errE)
+		}
+		if len(normal) < 33 || len(entrel) < 33 {
+			t.Fatalf("tono %q: PNG demasiado corto (%d / %d)", tono, len(normal), len(entrel))
+		}
+		if normal[28] != 0 || entrel[28] != 1 {
+			t.Errorf("tono %q: IHDR interlace normal=%d entrelazado=%d (esperaba 0 y 1)", tono, normal[28], entrel[28])
+		}
+		imN, err := png.Decode(bytes.NewReader(normal))
+		if err != nil {
+			t.Fatalf("decodificar normal (%q): %v", tono, err)
+		}
+		imE, err := png.Decode(bytes.NewReader(entrel))
+		if err != nil {
+			t.Fatalf("decodificar entrelazado (%q): %v", tono, err)
+		}
+		if imN.Bounds() != imE.Bounds() {
+			t.Fatalf("tono %q: medidas %v vs %v", tono, imN.Bounds(), imE.Bounds())
+		}
+		if tono == "bn" {
+			if p, ok := imE.(*image.Paletted); !ok || len(p.Palette) != 2 {
+				t.Errorf("bn entrelazado no va en paleta de 2 colores: %T", imE)
+			}
+		} else if imN.ColorModel() != imE.ColorModel() {
+			t.Errorf("tono %q: modelo %T vs %T", tono, imN, imE)
+		}
+		b := imN.Bounds()
+		for y := b.Min.Y; y < b.Max.Y; y++ {
+			for x := b.Min.X; x < b.Max.X; x++ {
+				r1, g1, b1, a1 := imN.At(x, y).RGBA()
+				r2, g2, b2, a2 := imE.At(x, y).RGBA()
+				if r1 != r2 || g1 != g2 || b1 != b2 || a1 != a2 {
+					t.Fatalf("tono %q: píxel distinto en (%d,%d): (%d,%d,%d,%d) vs (%d,%d,%d,%d)",
+						tono, x, y, r1, g1, b1, a1, r2, g2, b2, a2)
+				}
+			}
+		}
+	}
+
+	// Trozo pHYs a 300 ppp igual que sin entrelazar.
+	datos300, _, err := aImagenes(deTresTamanos(t), "1", `{"formato":"png","ppp":300,"entrelazado":true}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if datos300[28] != 1 {
+		t.Errorf("byte 28 = %d; quería 1", datos300[28])
+	}
+	if i := bytes.Index(datos300, []byte("pHYs")); i != 37 || !bytes.Equal(datos300[i+4:i+13], []byte{0, 0, 0x2E, 0x23, 0, 0, 0x2E, 0x23, 1}) {
+		t.Errorf("el PNG entrelazado no dice 300 ppp: % x", datos300[:60])
+	}
+
+	// Dimensiones pequeñas e impares donde varias pasadas Adam7 quedan vacías (0 filas o 0 columnas).
+	for _, dim := range [][2]int{{1, 1}, {1, 9}, {7, 1}, {2, 3}, {5, 7}, {8, 8}, {9, 9}} {
+		hoja := reabrir(t, pdfMinimo(t, "<< /Size 5 /Root 1 0 R >>", []string{
+			"<< /Type /Catalog /Pages 2 0 R >>",
+			"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+			fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d %d] /Contents 4 0 R >>", dim[0], dim[1]),
+			flujoPDF("", []byte(fmt.Sprintf("0.2 0.6 0.9 rg 0 0 %d %d re f", max(1, dim[0]/2), max(1, dim[1]/2)))),
+		}))
+		for _, tono := range []string{"", "gris", "bn"} {
+			cOpt := ""
+			if tono != "" {
+				cOpt = `,"color":"` + tono + `"`
+			}
+			nRaw, _, err1 := aImagenes(hoja, "1", `{"formato":"png","ppp":72`+cOpt+`}`)
+			eRaw, _, err2 := aImagenes(hoja, "1", `{"formato":"png","ppp":72,"entrelazado":true`+cOpt+`}`)
+			if err1 != nil || err2 != nil || eRaw[28] != 1 {
+				t.Fatalf("%v %q: err=(%v,%v)", dim, tono, err1, err2)
+			}
+			im1, err1 := png.Decode(bytes.NewReader(nRaw))
+			im2, err2 := png.Decode(bytes.NewReader(eRaw))
+			if err1 != nil || err2 != nil || im1.Bounds() != im2.Bounds() {
+				t.Fatalf("%v %q decode: (%v,%v)", dim, tono, err1, err2)
+			}
+			for y := range im1.Bounds().Dy() {
+				for x := range im1.Bounds().Dx() {
+					if im1.At(x, y) != im2.At(x, y) {
+						t.Fatalf("%v %q (%d,%d): %v vs %v", dim, tono, x, y, im1.At(x, y), im2.At(x, y))
+					}
+				}
+			}
+		}
+	}
+
+	// Varias páginas en ZIP y apiladas en una imagen (una:true), todas entrelazadas.
+	tres := deTresTamanos(t)
+	zipRaw, tipo, err := aImagenes(tres, "1-3", `{"formato":"png","ppp":72,"entrelazado":true}`)
+	if err != nil || tipo != "application/zip" {
+		t.Fatalf("ZIP entrelazado: %s, %v", tipo, err)
+	}
+	zr, err := zip.NewReader(bytes.NewReader(zipRaw), int64(len(zipRaw)))
+	if err != nil || len(zr.File) != 3 {
+		t.Fatalf("ZIP entradas: %d, %v", len(zr.File), err)
+	}
+	for _, f := range zr.File {
+		rc, err := f.Open()
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, err := io.ReadAll(rc)
+		_ = rc.Close()
+		if err != nil || len(b) < 33 || b[28] != 1 {
+			t.Errorf("%s: no es PNG entrelazado (%d bytes, %v)", f.Name, len(b), err)
+			continue
+		}
+		if _, err := png.Decode(bytes.NewReader(b)); err != nil {
+			t.Errorf("%s: png.Decode: %v", f.Name, err)
+		}
+	}
+
+	unaRaw, tipo, err := aImagenes(tres, "1-2", `{"formato":"png","ppp":72,"una":true,"entrelazado":true}`)
+	if err != nil || tipo != "image/png" || unaRaw[28] != 1 {
+		t.Fatalf("una entrelazada: %s, %v", tipo, err)
+	}
+	if im, err := png.Decode(bytes.NewReader(unaRaw)); err != nil || im.Bounds() != image.Rect(0, 0, 200, 150) {
+		t.Errorf("una entrelazada decode: %v, %v", im, err)
+	}
+}

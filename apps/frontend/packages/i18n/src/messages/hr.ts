@@ -111,6 +111,8 @@ export const hr: Catalog = {
   'vault.gateLater': 'Vratite se malo kasnije',
   'vault.gateNote': 'Vaši se podaci šifriraju i otvaraju na vašim uređajima.',
   'vault.gateShow': 'Prikaži lozinku',
+  'vault.aiNote':
+    'Ovaj je sadržaj šifriran s kraja na kraj. Ako koristite Sytue AI, ovaj mu ga uređaj šalje kako bi ga mogao pročitati i odgovoriti. To se događa samo na vaš zahtjev, a spremljeno ostaje šifrirano.',
   'matrix.incoming': 'Potvrdi ovaj uređaj',
   'matrix.match': 'Podudaraju se',
   'matrix.mismatch': 'Ne podudaraju se',

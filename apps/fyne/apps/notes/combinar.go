@@ -146,12 +146,21 @@ func (d *Documento) CombinarCeldas(orden string, p Pos) Pos {
 	}
 	celdas := d.desplegar(i, j)
 	// juntar pone el texto de la celda absorbida detrás del de la que se queda, sin las
-	// líneas vacías de la otra.
+	// líneas vacías de la otra. Dos textos sueltos quedan en una línea, como en la web.
+	suelto := func(b Bloque) bool { return b.Tipo == Parrafo && b.Etiqueta == "" && b.Alineacion == "" }
 	juntar := func(g, k int) {
 		for _, b := range celdas[g][k] {
-			if !vacio(b) {
-				celdas[f][c] = append(slices.DeleteFunc(celdas[f][c], vacio), b)
+			if vacio(b) {
+				continue
 			}
+			quedan := slices.DeleteFunc(celdas[f][c], vacio)
+			if u := len(quedan) - 1; u >= 0 && suelto(quedan[u]) && suelto(b) {
+				quedan[u].Tramos = slices.Concat(quedan[u].Tramos, b.Tramos)
+				limpiar(&quedan[u])
+			} else {
+				quedan = append(quedan, b)
+			}
+			celdas[f][c] = quedan
 		}
 	}
 	switch orden {

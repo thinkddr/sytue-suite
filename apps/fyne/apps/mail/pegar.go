@@ -6,7 +6,6 @@ package mail
 import (
 	"encoding/base64"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -14,6 +13,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Pegar con formato (`handlePaste` de RichTextEditor.tsx)
@@ -61,8 +61,8 @@ var (
 	vacias = conjunto("br", "hr", "img", "col")
 	// blancos es lo que el navegador junta en un espacio fuera de `<pre>`: los saltos de
 	// línea con que Word parte sus párrafos en el HTML no son saltos del texto.
-	blancos  = regexp.MustCompile(`[ \t\n\r\f]+`)
-	espacios = regexp.MustCompile(` {2,}`)
+	blancos  = expresion.Perezosa(`[ \t\n\r\f]+`)
+	espacios = expresion.Perezosa(` {2,}`)
 )
 
 func conjunto(xs ...string) map[string]bool {

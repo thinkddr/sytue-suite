@@ -5,7 +5,6 @@ package rico
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -54,7 +54,7 @@ func esPista(n *html.Node) bool {
 }
 
 // rePista es el `style` que escribe `trackAttrs`, y lo único que se admite en él.
-var rePista = regexp.MustCompile(`^\s*--sytue-track\s*:\s*var\(\s*--sytue-(avatar-[1-6])\s*\)\s*;?\s*$`)
+var rePista = expresion.Perezosa(`^\s*--sytue-track\s*:\s*var\(\s*--sytue-(avatar-[1-6])\s*\)\s*;?\s*$`)
 
 // colorPista es el color de una marca: el de su autor, o `--sytue-avatar-1` si no lo dice
 // (`var(--sytue-track, var(--sytue-avatar-1))` de `editor.css`). El papel es blanco en los

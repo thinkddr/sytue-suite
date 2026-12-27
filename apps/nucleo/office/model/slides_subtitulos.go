@@ -5,11 +5,12 @@ package model
 
 import (
 	"path"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Subtítulos de un vídeo o un audio de diapositiva: pistas WebVTT que el editor guarda en
@@ -35,10 +36,10 @@ const (
 )
 
 var (
-	reCabeceraVTT = regexp.MustCompile(`^WEBVTT(?:[ \t\n]|$)`)
-	reLangPrimero = regexp.MustCompile(`^[A-Za-z]{2,3}$`)
-	reLangScript  = regexp.MustCompile(`^[A-Za-z]{4}$`)
-	reLangRegion  = regexp.MustCompile(`^(?:[A-Za-z]{2}|\d{3})$`)
+	reCabeceraVTT = expresion.Perezosa(`^WEBVTT(?:[ \t\n]|$)`)
+	reLangPrimero = expresion.Perezosa(`^[A-Za-z]{2,3}$`)
+	reLangScript  = expresion.Perezosa(`^[A-Za-z]{4}$`)
+	reLangRegion  = expresion.Perezosa(`^(?:[A-Za-z]{2}|\d{3})$`)
 )
 
 // limpiarVTT es el .vtt sin BOM y con saltos de línea `\n`; ok=false si no es WebVTT
@@ -187,8 +188,8 @@ func (p *pptxDec) readTracks(refs []pptxTrackRef) []slideTrack {
 }
 
 var (
-	reLangDeFichero = regexp.MustCompile(`[._-]([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,4})*)\.vtt$`)
-	reLangDeRun     = regexp.MustCompile(`\blang="([A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)"`)
+	reLangDeFichero = expresion.Perezosa(`[._-]([A-Za-z]{2,3}(?:[-_][A-Za-z0-9]{2,4})*)\.vtt$`)
+	reLangDeRun     = expresion.Perezosa(`\blang="([A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)"`)
 )
 
 // idiomaDeFichero es el idioma que dice el nombre de un .vtt (`clip.es.vtt`,

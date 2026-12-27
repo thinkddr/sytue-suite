@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -21,7 +22,9 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
@@ -502,5 +505,179 @@ func TestVariosEnUnaVentanaEstrecha(t *testing.T) {
 	p.abrirPanel(PanelBuscar)
 	if q := p.panel.buscarP.campo.Texto(); q != "la renta" || !p.halla.hay() || p.halla.cual != 2 {
 		t.Errorf("al abrirlo pone %q y va al %d", q, p.halla.cual)
+	}
+}
+
+// El índice de texto completo se guarda en preferencias, se reutiliza sin volver a descargar los
+// PDF sin cambios y abre el hallazgo directamente en su página.
+func TestIndiceDeTextoPersistenteYDesdeCache(t *testing.T) {
+	memoria := memoriaDePrueba{}
+	p, d, w := abrirDeVerdad(t, paginasDeTexto(2, "clausula alfa"), func(p *Pantalla) { p.Almacen = memoria })
+	d.meter("uno.pdf", paginasDeTexto(3, "clausula beta"))
+	d.meter("dos.pdf", paginasDeTexto(2, "clausula gamma"))
+	w.Resize(fyne.NewSize(1280, 2000))
+	abiertas := abreLasRutas(t, p)
+
+	var bajadas atomic.Int32
+	d.alBajar = func(string) { bajadas.Add(1) }
+
+	a := abrirEnVarios(t, p, w)
+	if !strings.Contains(enElDialogo(a), p.t("pdf.index.empty")) {
+		t.Errorf("sin indexar no muestra estado vacío:\n%s", enElDialogo(a))
+	}
+	entradaDe(t, a, "Buscar").PonerTexto("clausula")
+	pulsarDelPie(t, a)
+	esperarBusqueda(t, a)
+	if n := bajadas.Load(); n != 2 {
+		t.Errorf("primera búsqueda descargó %d ficheros, esperaba 2", n)
+	}
+	crudo := memoria[claveIndiceTexto]
+	if crudo == "" {
+		t.Fatal("el índice no se ha guardado en Almacen")
+	}
+	idx, err := motor.CargarIndiceDeTexto([]byte(crudo))
+	if err != nil || len(idx.Documentos) != 3 {
+		t.Fatalf("índice guardado inválido: %d docs, err=%v", len(idx.Documentos), err)
+	}
+	a.descartar()
+
+	// Simular nueva sesión recargando el índice desde Almacen.
+	p.indiceTexto = nil
+	p.enVarios = nil
+	bajadas.Store(0)
+
+	a = abrirEnVarios(t, p, w)
+	estadoEsperado := p.tv("pdf.index.status", i18n.Vars{"n": 3})
+	if !strings.Contains(enElDialogo(a), estadoEsperado) {
+		t.Errorf("esperaba estado %q en:\n%s", estadoEsperado, enElDialogo(a))
+	}
+	entradaDe(t, a, "Buscar").PonerTexto("beta")
+	pulsarDelPie(t, a)
+	dice := esperarBusqueda(t, a)
+	if n := bajadas.Load(); n != 0 {
+		t.Errorf("desde caché descargó %d ficheros", n)
+	}
+	if !strings.Contains(dice, p.t("pdf.index.fromCache")) || !strings.Contains(dice, "uno.pdf · 3") {
+		t.Errorf("búsqueda cacheada dice:\n%s", dice)
+	}
+	pulsarHallazgo(t, a, "Página 2. ")
+	abierto(t, p)
+	hasta(t, func() bool { return p.halla.hay() })
+	if !slices.Equal(*abiertas, []string{"/Nóminas/uno.pdf"}) || p.PaginaActual != 2 {
+		t.Errorf("abrió %q en página %d", *abiertas, p.PaginaActual)
+	}
+}
+
+// Solo se reindexan los PDF nuevos o modificados, se purgan los borrados, y «Actualizar»,
+// «Vaciar» y desactivar el índice funcionan como se espera.
+func TestIndiceIncrementalActualizarYVaciar(t *testing.T) {
+	memoria := memoriaDePrueba{}
+	p, d, w := abrirDeVerdad(t, paginasDeTexto(1, "termino portada"), func(p *Pantalla) { p.Almacen = memoria })
+	fA := d.meter("a.pdf", paginasDeTexto(1, "termino inicial"))
+	fB := d.meter("b.pdf", paginasDeTexto(1, "termino fijo"))
+	d.mu.Lock()
+	for i := range d.ficheros {
+		d.ficheros[i].Version = 1
+		d.ficheros[i].SizeBytes = int64(len(d.contenido[d.ficheros[i].ID][0]))
+	}
+	d.mu.Unlock()
+	w.Resize(fyne.NewSize(1280, 2000))
+
+	var mu sync.Mutex
+	var bajados []string
+	d.alBajar = func(id string) {
+		mu.Lock()
+		bajados = append(bajados, id)
+		mu.Unlock()
+	}
+
+	a := abrirEnVarios(t, p, w)
+	entradaDe(t, a, "Buscar").PonerTexto("termino")
+	pulsarDelPie(t, a)
+	esperarBusqueda(t, a)
+	a.descartar()
+
+	// Modificar a.pdf, borrar b.pdf y añadir c.pdf.
+	nuevosA := paginasDeTexto(1, "termino renovado")
+	nuevosC := paginasDeTexto(1, "termino nuevo")
+	fC := d.meter("c.pdf", nuevosC)
+	d.mu.Lock()
+	d.contenido[fA.ID] = append(d.contenido[fA.ID], nuevosA)
+	for i := range d.ficheros {
+		switch d.ficheros[i].ID {
+		case fA.ID:
+			d.ficheros[i].Version = 2
+			d.ficheros[i].SizeBytes = int64(len(nuevosA))
+		case fC.ID:
+			d.ficheros[i].Version = 1
+			d.ficheros[i].SizeBytes = int64(len(nuevosC))
+		}
+	}
+	d.ficheros = slices.DeleteFunc(d.ficheros, func(f api.File) bool { return f.ID == fB.ID })
+	delete(d.contenido, fB.ID)
+	d.mu.Unlock()
+
+	mu.Lock()
+	bajados = nil
+	mu.Unlock()
+	p.enVarios = nil
+	a = abrirEnVarios(t, p, w)
+	entradaDe(t, a, "Buscar").PonerTexto("termino")
+	pulsarDelPie(t, a)
+	dice := esperarBusqueda(t, a)
+
+	mu.Lock()
+	gotBajados := slices.Clone(bajados)
+	mu.Unlock()
+	slices.Sort(gotBajados)
+	esperados := []string{fA.ID, fC.ID}
+	slices.Sort(esperados)
+	if !slices.Equal(gotBajados, esperados) {
+		t.Errorf("actualización incremental descargó %q, esperaba solo %q", gotBajados, esperados)
+	}
+	if !strings.Contains(dice, "renovado") || !strings.Contains(dice, "nuevo") || strings.Contains(dice, "fijo") {
+		t.Errorf("resultados incrementales:\n%s", dice)
+	}
+	idx, err := motor.CargarIndiceDeTexto([]byte(memoria[claveIndiceTexto]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if slices.ContainsFunc(idx.Documentos, func(doc motor.DocIndexado) bool { return doc.Ruta == "/Nóminas/b.pdf" }) {
+		t.Error("b.pdf borrado no se purgó del índice")
+	}
+	if len(idx.Documentos) != 3 {
+		t.Errorf("el índice tiene %d documentos, esperaba 3", len(idx.Documentos))
+	}
+
+	// Volver al formulario y probar «Actualizar índice» y «Vaciar índice».
+	botonesDe(objetosDe(a.pie))["Volver"].AlPulsar()
+	mu.Lock()
+	bajados = nil
+	mu.Unlock()
+	accionQueEmpieza(t, a, p.t("pdf.index.rebuild")).AlPulsar()
+	hasta(t, func() bool {
+		mu.Lock()
+		n := len(bajados)
+		mu.Unlock()
+		return n == 2 && !accionQueEmpieza(t, a, p.t("pdf.index.rebuild")).Inerte
+	})
+	accionQueEmpieza(t, a, p.t("pdf.index.clear")).AlPulsar()
+	if memoria[claveIndiceTexto] != "" || len(p.indiceTexto.Documentos) != 0 {
+		t.Error("vaciar índice no limpió memoria y almacén")
+	}
+	if !strings.Contains(enElDialogo(a), p.t("pdf.index.empty")) {
+		t.Errorf("tras vaciar no muestra vacío:\n%s", enElDialogo(a))
+	}
+
+	// Desactivar «Usar índice de texto completo» hace búsqueda directa sin volver a poblar el índice.
+	marcarEn(t, a, p.t("pdf.index.use"))
+	entradaDe(t, a, "Buscar").PonerTexto("renovado")
+	pulsarDelPie(t, a)
+	dice = esperarBusqueda(t, a)
+	if !strings.Contains(dice, "a.pdf · 1") || strings.Contains(dice, p.t("pdf.index.fromCache")) {
+		t.Errorf("sin índice dice:\n%s", dice)
+	}
+	if memoria[claveIndiceTexto] != "" {
+		t.Error("con el índice desactivado se escribió en Almacen")
 	}
 }

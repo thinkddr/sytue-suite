@@ -82,7 +82,7 @@ func TestSoloUnaDefinicionDiceQueRetieneUnaCaptura(t *testing.T) {
 	}
 	// Los que preguntan si un objeto sigue en uso, o qué retiene una captura: usan
 	// la definición.
-	deciden := []string{"usoDeClaves", "mirarCandidato", "encolarRetenidasPorCaptura"}
+	deciden := []string{"usoDeClaves", "mirarCandidato", "encolarRetenidasPorCaptura", "marcarCifradoSinCitar"}
 	// Quién llama a blobReferenced, que no encola nada: solo el barrido (para saber
 	// si algo del nombre donde está el objeto lo usa) y el de las subidas caducadas.
 	// Una purga que lo llamara para decidir si suelta un objeto se saltaría la cola.

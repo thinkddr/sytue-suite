@@ -7,11 +7,11 @@ import (
 	"cmp"
 	"encoding/xml"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
@@ -623,12 +623,12 @@ func bloqueConContenido(b xblock) bool {
 }
 
 var (
-	rePgSz      = regexp.MustCompile(`<(?:\w+:)?pgSz\b[^>]*>`)
-	rePgMar     = regexp.MustCompile(`<(?:\w+:)?pgMar\b[^>]*>`)
-	reSectPr    = regexp.MustCompile(`<(?:\w+:)?sectPr\b`)
-	rePgNumType = regexp.MustCompile(`<(?:\w+:)?pgNumType\b[^>]*>`)
-	reAttrNum   = regexp.MustCompile(`(?:\w+:)?(fmt|start)="(\w+)"`)
-	reAttrW     = regexp.MustCompile(`(?:\w+:)?(w|h|left|right|top)="(-?\d+(?:\.\d+)?)"`)
+	rePgSz      = expresion.Perezosa(`<(?:\w+:)?pgSz\b[^>]*>`)
+	rePgMar     = expresion.Perezosa(`<(?:\w+:)?pgMar\b[^>]*>`)
+	reSectPr    = expresion.Perezosa(`<(?:\w+:)?sectPr\b`)
+	rePgNumType = expresion.Perezosa(`<(?:\w+:)?pgNumType\b[^>]*>`)
+	reAttrNum   = expresion.Perezosa(`(?:\w+:)?(fmt|start)="(\w+)"`)
+	reAttrW     = expresion.Perezosa(`(?:\w+:)?(w|h|left|right|top)="(-?\d+(?:\.\d+)?)"`)
 )
 
 // numeroDePagina es el formato y el comienzo del número de página de la última sección

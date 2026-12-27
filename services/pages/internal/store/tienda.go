@@ -110,28 +110,20 @@ func (s *Store) GuardarAjustesTienda(ctx context.Context, tenant string, st doma
 }
 
 // ActivarTienda comprueba los 5 requisitos obligatorios (§10.3) antes de habilitar la tienda:
-// 1. Datos legales completos en el sitio (tax_id, name, address).
+// 1. Datos legales completos en el sitio (domain.EsLegalCompleto).
 // 2. Al menos una pasarela de pago activa.
 // 3. Países de envío configurados.
 // 4. Al menos un método de envío.
 // 5. Correo configurado (reply_to o notify) para acuse de recibo.
 func (s *Store) ActivarTienda(ctx context.Context, tenant string, siteID uuid.UUID) error {
 	return s.enSitio(ctx, tenant, siteID, func(tx pgx.Tx) error {
-		// 1. Datos legales del sitio
+		// 1. Datos legales del sitio (§7.2, §10.3)
 		var legalRaw []byte
 		err := tx.QueryRow(ctx, `SELECT legal FROM sites WHERE id = $1 AND tenant = $2`, siteID, tenant).Scan(&legalRaw)
 		if err != nil {
 			return err
 		}
-		var legal struct {
-			TaxID   string `json:"tax_id"`
-			Name    string `json:"name"`
-			Address string `json:"address"`
-		}
-		if len(legalRaw) > 0 {
-			_ = json.Unmarshal(legalRaw, &legal)
-		}
-		if strings.TrimSpace(legal.TaxID) == "" || strings.TrimSpace(legal.Name) == "" || strings.TrimSpace(legal.Address) == "" {
+		if !legalParaActivarTienda(legalRaw) {
 			return domain.ErrTiendaNoLista
 		}
 
@@ -166,13 +158,44 @@ func (s *Store) ActivarTienda(ctx context.Context, tenant string, siteID uuid.UU
 			_ = json.Unmarshal(notifyRaw, &notify)
 		}
 
-		if len(countries) == 0 || len(shipping) == 0 || (strings.TrimSpace(replyTo) == "" && len(notify) == 0) {
-			return domain.ErrTiendaNoLista
+		if err := requisitosActivarTienda(legalRaw, pasarelasActivas, countries, shipping, notify, replyTo); err != nil {
+			return err
 		}
 
 		_, err = tx.Exec(ctx, `UPDATE store_settings SET enabled = true, updated_at = now() WHERE site_id = $1 AND tenant = $2`, siteID, tenant)
 		return err
 	})
+}
+
+func legalParaActivarTienda(legalRaw []byte) bool {
+	if len(legalRaw) == 0 {
+		return false
+	}
+	var legal domain.DatosLegales
+	if err := json.Unmarshal(legalRaw, &legal); err != nil {
+		return false
+	}
+	return domain.EsLegalCompleto(legal)
+}
+
+func requisitosActivarTienda(
+	legalRaw []byte,
+	pasarelasActivas int,
+	countries []string,
+	shipping []domain.ShippingMethod,
+	notify []domain.StoreNotifyPerson,
+	replyTo string,
+) error {
+	if !legalParaActivarTienda(legalRaw) {
+		return domain.ErrTiendaNoLista
+	}
+	if pasarelasActivas == 0 {
+		return domain.ErrTiendaNoLista
+	}
+	if len(countries) == 0 || len(shipping) == 0 || (strings.TrimSpace(replyTo) == "" && len(notify) == 0) {
+		return domain.ErrTiendaNoLista
+	}
+	return nil
 }
 
 // DesactivarTienda pone enabled = false en los ajustes de tienda.

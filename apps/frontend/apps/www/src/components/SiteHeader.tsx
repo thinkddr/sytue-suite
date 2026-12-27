@@ -97,6 +97,7 @@ function ThemeToggle({
 function LanguageMenu({ locale, path, label }: { locale: Locale; path: string; label: string }) {
   return (
     <Dropdown
+      cierraAlElegir
       label={label}
       panelClass="max-h-[min(28rem,calc(100dvh-80px))]"
       trigger={(props) => (

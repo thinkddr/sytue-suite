@@ -404,6 +404,7 @@ export function MeetingsPanel({
                       {copied === m.id ? t('meetings.linkCopied') : t('meetings.copyLink')}
                     </button>
                     <Dropdown
+                      cierraAlElegir
                       label={t('meetings.share')}
                       align="start"
                       trigger={(props) => (
@@ -416,21 +417,11 @@ export function MeetingsPanel({
                         </button>
                       )}
                     >
-                      {(close) => (
-                        <>
-                          {(['whatsapp', 'email', 'teams'] as const).map((destino) => (
-                            <MenuItem
-                              key={destino}
-                              onClick={() => {
-                                close();
-                                compartir(destino, m);
-                              }}
-                            >
-                              {t(`meetings.share.${destino}`)}
-                            </MenuItem>
-                          ))}
-                        </>
-                      )}
+                      {(['whatsapp', 'email', 'teams'] as const).map((destino) => (
+                        <MenuItem key={destino} onClick={() => compartir(destino, m)}>
+                          {t(`meetings.share.${destino}`)}
+                        </MenuItem>
+                      ))}
                     </Dropdown>
                     <button
                       type="button"

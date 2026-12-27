@@ -242,6 +242,8 @@ export const et: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Mida sildil kirjas on?',
   'viewer.askSend': 'Küsi',
   'viewer.askFailed': 'Küsimusele ei õnnestunud vastata',
+  'viewer.encryptedNote':
+    'See foto dekrüpteeritakse ainult selles seadmes. Sarnased fotod, Läheduses ja mälestused seda ei hõlma ning Sytue AI näeb seda ainult siis, kui selle kohta küsid.',
   'viewer.askNotSaved': 'Vastust fotosse ei salvestata.',
   'viewer.infoDescription': 'Mis on fotol',
   'viewer.infoTags': 'Sildid',

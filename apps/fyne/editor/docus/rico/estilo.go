@@ -5,7 +5,6 @@ package rico
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -553,7 +553,7 @@ func largoCSS(valor string, tamano float32) (float32, bool) {
 	return 0, false
 }
 
-var reRGB = regexp.MustCompile(`^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([0-9.]+)\s*)?\)$`)
+var reRGB = expresion.Perezosa(`^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(?:,\s*([0-9.]+)\s*)?\)$`)
 
 // colorCSS lee `#rgb`, `#rrggbb`, `rgb()`, `rgba()` y `transparent`.
 // ponytail: sin nombres de color (`red`). Ni la web ni los importadores los escriben; uno

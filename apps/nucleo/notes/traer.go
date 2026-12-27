@@ -267,10 +267,10 @@ func (r *Repository) crearTraida(ctx context.Context, cuaderno string, l notaLei
 	if origen != "" {
 		cambios[CampoOrigen] = origen
 	}
-	if l.fuente.Checked && l.fuente.CheckedAt != nil {
+	if l.fuente.Checked && l.fuente.CheckedAt != nil && !l.fuente.CheckedAt.IsZero() {
 		cambios["checked_at"] = l.fuente.CheckedAt.UTC()
 	}
-	if l.fuente.CancelledAt != nil {
+	if !l.fuente.Checked && l.fuente.CancelledAt != nil && !l.fuente.CancelledAt.IsZero() {
 		cambios["cancelled_at"] = l.fuente.CancelledAt.UTC()
 	}
 	in := l.entrada

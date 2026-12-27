@@ -5,7 +5,6 @@ package rico
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +12,8 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 	"golang.org/x/text/language"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las órdenes de tabla de `canvas/ordenes.ts`: ordenar por una columna, poner la cabecera y
@@ -205,7 +206,7 @@ func (d *Documento) TablaATexto(c *Celda, sep string) (Lugar, bool) {
 }
 
 // reBlancos es el blanco que HTML junta al pintar; el espacio duro no es de esos.
-var reBlancos = regexp.MustCompile(`[ \t\n\f\r]+`)
+var reBlancos = expresion.Perezosa(`[ \t\n\f\r]+`)
 
 // juntarBlancos deja cada racha de blancos del marcado en un espacio: el párrafo tabulado los
 // conserva y se verían.

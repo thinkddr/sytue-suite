@@ -143,7 +143,7 @@ export const el: AppCatalog<typeof en> = {
   'notebook.title': 'Όνομα',
   'layout.label': 'Διάταξη',
   'layout.tree': 'Δέντρο',
-  'layout.tree.hint': 'Σημειώσεις σε δέντρο αριστερά, η σημείωση δεξιά. Η προεπιλογή.',
+  'layout.tree.hint': 'Σημειώσεις σε δέντρο αριστερά, η σημείωση δεξιά.',
   'tree.rename': 'Μετονομασία',
   'tree.newInside': 'Νέα σημείωση μέσα',
   'tree.unnest': 'Έξοδος από τη γονική',

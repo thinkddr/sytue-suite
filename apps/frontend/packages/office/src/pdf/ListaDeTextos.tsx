@@ -27,8 +27,25 @@ export function ListaDeTextos(p: {
 }) {
   const { t, es } = p;
   const nombre = t('pdf.block.list');
+  const opcion = (lista: string, muestra: string, rotulo?: string) => (
+    <MenuItem
+      key={lista}
+      size="sm"
+      role="menuitemradio"
+      aria-checked={es === (lista === SIN_LISTA ? '' : lista)}
+      onClick={() => p.onLista(lista)}
+    >
+      {rotulo === undefined ? null : (
+        <span class="w-4 text-center" aria-hidden="true">
+          {muestra}
+        </span>
+      )}
+      <span class="flex-1">{rotulo ?? muestra}</span>
+    </MenuItem>
+  );
   return (
     <Dropdown
+      cierraAlElegir
       align="start"
       label={nombre}
       trigger={(tp) => (
@@ -51,36 +68,11 @@ export function ListaDeTextos(p: {
         </button>
       )}
     >
-      {(cerrar) => {
-        const opcion = (lista: string, muestra: string, rotulo?: string) => (
-          <MenuItem
-            key={lista}
-            size="sm"
-            role="menuitemradio"
-            aria-checked={es === (lista === SIN_LISTA ? '' : lista)}
-            onClick={() => {
-              cerrar();
-              p.onLista(lista);
-            }}
-          >
-            {rotulo === undefined ? null : (
-              <span class="w-4 text-center" aria-hidden="true">
-                {muestra}
-              </span>
-            )}
-            <span class="flex-1">{rotulo ?? muestra}</span>
-          </MenuItem>
-        );
-        return (
-          <>
-            {opcion(SIN_LISTA, '', t('pdf.block.list.none'))}
-            <MenuSeparator />
-            {VINETAS.map((v) => opcion(v, v, t(VINETA[v])))}
-            <MenuSeparator />
-            {NUMERACIONES.map((n) => opcion(n, [1, 2, 3].map((k) => puntoDeLista(n, k)).join(' ')))}
-          </>
-        );
-      }}
+      {opcion(SIN_LISTA, '', t('pdf.block.list.none'))}
+      <MenuSeparator />
+      {VINETAS.map((v) => opcion(v, v, t(VINETA[v])))}
+      <MenuSeparator />
+      {NUMERACIONES.map((n) => opcion(n, [1, 2, 3].map((k) => puntoDeLista(n, k)).join(' ')))}
     </Dropdown>
   );
 }

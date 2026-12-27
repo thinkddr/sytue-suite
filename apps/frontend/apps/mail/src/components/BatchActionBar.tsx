@@ -154,6 +154,7 @@ export function BatchActionBar({
         ) : null}
         {destinos.length > 0 ? (
           <Dropdown
+            cierraAlElegir
             label={t('batch.moveSelection')}
             align="end"
             trigger={(p) => (

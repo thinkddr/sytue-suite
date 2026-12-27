@@ -61,11 +61,14 @@ async function bench() {
     cipher = new Map<string, Uint8Array>();
   let failRecordAt = -1,
     posts = 0;
+  const writes: string[] = [];
   // Sin objeto delante, como lo llama el navegador (ver el arnés).
   const servir = server.fetchImpl;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input), 'https://drive.sytue.eu');
-    if (url.pathname === '/drive/api/pq-vault/records' && init?.method === 'POST') {
+    const method = (init?.method ?? 'GET').toUpperCase();
+    if (method !== 'GET') writes.push(`${method} ${url.pathname}`);
+    if (url.pathname === '/drive/api/pq-vault/records' && method === 'POST') {
       // Un cliente que se cierra a mitad: lo que no llegó no se guarda.
       if (++posts === failRecordAt) return new Response(null, { status: 503 });
     }
@@ -77,6 +80,7 @@ async function bench() {
       readCipherBlob: (_scope: unknown, id: string) =>
         Promise.resolve(cipher.get(id)!.slice() as Uint8Array<ArrayBuffer>),
       putCipherBlob: async (_scope: unknown, id: string, bytes: Uint8Array) => {
+        writes.push(`PUT blob/${id}`);
         const copy = bytes.slice();
         cipher.set(id, copy);
         return { id, product: 'drive', size_bytes: copy.length, sha256: await digest(copy) };
@@ -141,6 +145,7 @@ async function bench() {
     abrir,
     client,
     duplicated,
+    writes,
     failAt: (n: number) => {
       posts = 0;
       failRecordAt = n;
@@ -359,4 +364,102 @@ test('una app que consume el Drive ve lo que su reanudación deja en el diario',
     false,
   );
   await consumidora.close();
+});
+
+// La portada solo LEE la actividad reciente de «Mi unidad» (ADR 0078): con `reanudar: false`
+// abre la bóveda existente para leer `recent()` sin reanudar el diario ni lanzar ninguna
+// escritura HTTP (ni POST de registros ni PUT de bloques o claves).
+test('openConsumerPrivateDrive con reanudar: false lee recientes sin reanudar subidas pendientes ni escribir', async () => {
+  const b = await bench();
+  const puerto = encryptedStorageMemory().port;
+  const c = await b.client(puerto);
+  const drive = await c.open();
+  b.server.setAdmissionClosed(true);
+  await expect(
+    drive.upload(root, 'acta.txt', 'text/plain', new Blob(['acta de la junta'])),
+  ).rejects.toThrow();
+  await c.close();
+
+  // La fusión ya acabó: una apertura normal publicaría `acta.txt`, pero `reanudar: false`
+  // no toca el diario ni escribe nada en el servidor.
+  b.server.setAdmissionClosed(false);
+  b.writes.length = 0;
+
+  const soloLectura = await openConsumerPrivateDrive({
+    actor: 'user-1',
+    tenant: 'acme',
+    basePath: '/drive',
+    source: b.source,
+    open: (o) => b.abrir(o, puerto),
+    reanudar: false,
+  });
+  await soloLectura.reanudado;
+
+  const recientes = await soloLectura.repository.recent();
+  expect(
+    recientes.items.map(({ row }) => String(row.name)).sort((a, b) => a.localeCompare(b)),
+  ).toEqual(['f0.bin', 'f1.bin', 'f2.bin']);
+  expect(soloLectura.diario.pendientes).toEqual([]);
+  expect(soloLectura.diario.uploadFailed).toBe(false);
+  expect(await soloLectura.repository.uploadRetained(root, 'acta.txt', 'text/plain', 16)).toBe(
+    true,
+  );
+  expect(b.writes).toEqual([]);
+  await soloLectura.close();
+
+  // Comprobación en negativo: el modo por defecto (sin `reanudar: false`) SÍ la publica.
+  const conReanudacion = await openConsumerPrivateDrive({
+    actor: 'user-1',
+    tenant: 'acme',
+    basePath: '/drive',
+    source: b.source,
+    open: (o) => b.abrir(o, puerto),
+  });
+  await conReanudacion.reanudado;
+  expect((await conReanudacion.repository.recent()).items.map(({ row }) => row.name)).toContain(
+    'acta.txt',
+  );
+  await conReanudacion.close();
+});
+
+test('openConsumerPrivateDrive con reanudar: false nunca crea bóveda ni importa si falta', async () => {
+  const b = await bench();
+  b.writes.length = 0;
+
+  // Sin bóveda creada todavía: falla como `pending` (`PqVaultError('missing')`), sin escribir.
+  const sinBoveda = await openConsumerPrivateDrive({
+    actor: 'user-1',
+    tenant: 'acme',
+    basePath: '/drive',
+    source: b.source,
+    open: (o) => b.abrir(o),
+    reanudar: false,
+  }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(consumerPrivateDriveFailure(sinBoveda)).toBe('pending');
+  expect(b.origin.calls.begin).toBe(0);
+  expect(b.writes).toEqual([]);
+
+  // Con bóveda creada pero sin recibo de migración (`legacy`): tampoco congela ni importa.
+  const duena = await b.abrir();
+  await duena.closeAndDrain();
+  b.writes.length = 0;
+
+  const sinRecibo = await openConsumerPrivateDrive({
+    actor: 'user-1',
+    tenant: 'acme',
+    basePath: '/drive',
+    source: b.source,
+    open: (o) => b.abrir(o),
+    reanudar: false,
+  }).then(
+    () => null,
+    (error: unknown) => error,
+  );
+  expect(consumerPrivateDriveFailure(sinRecibo)).toBe('pending');
+  expect(b.origin.state.mode).toBe('legacy');
+  expect(b.origin.calls.begin).toBe(0);
+  expect(b.writes).toEqual([]);
 });

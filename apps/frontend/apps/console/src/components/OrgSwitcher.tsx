@@ -15,7 +15,7 @@
  * una recarga.
  */
 import { useEffect, useState } from 'preact/hooks';
-import { Dropdown, Icon, MenuItem, MenuSeparator, Spinner } from '@sytue/ui';
+import { Dropdown, Icon, MenuItem, Spinner } from '@sytue/ui';
 import type { T } from '../i18n/index.js';
 
 import type { SytueRole } from '../lib/types.js';
@@ -120,6 +120,7 @@ export default function OrgSwitcher({ t }: { t: T }) {
   return (
     <div class="px-1 py-0.5">
       <Dropdown
+        cierraAlElegir
         label={t('org.switch')}
         trigger={({ onClick, ...aria }) => (
           <button
@@ -156,14 +157,13 @@ export default function OrgSwitcher({ t }: { t: T }) {
               {o.active ? <Icon name="check" size={16} /> : null}
             </MenuItem>
           ))}
-          {error ? (
-            <>
-              <MenuSeparator />
-              <p class="text-danger px-3 py-2 text-xs">{t('org.switchFailed')}</p>
-            </>
-          ) : null}
         </div>
       </Dropdown>
+      {error ? (
+        <p role="alert" class="text-danger px-2 pt-1 text-xs">
+          {t('org.switchFailed')}
+        </p>
+      ) : null}
     </div>
   );
 }

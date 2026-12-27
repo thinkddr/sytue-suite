@@ -266,3 +266,27 @@ func TestUnTextoDeOtraAppSeGuardaEnUnaNota(t *testing.T) {
 		t.Errorf("un enlace trae el texto %q", e.texto)
 	}
 }
+
+// TestUnEnlaceAUnCuadernoQueNoEstabaEnLaLista: el aviso de una nota de un cuaderno creado o
+// compartido después de abrir la app la abre igual, y si de verdad no está, se dice.
+//
+// VISTO EN ROJO: elegía esa nota en el cuaderno que hubiera abierto, donde no existe, y el aviso
+// no llevaba a ningún sitio.
+func TestUnEnlaceAUnCuadernoQueNoEstabaEnLaLista(t *testing.T) {
+	p, _ := pantallaConServicio(t, map[string]string{
+		"GET /notebooks":               `{"notebooks":[{"id":"c1","title":"Mudanza"},{"id":"c7","title":"Nuevo"}]}`,
+		"GET /notebooks/c7/notes/page": `{"notes":[{"id":"z","notebook_id":"c7","kind":"text"}]}`,
+	}, api.Note{ID: "a", NotebookID: "c1"})
+	u, _ := url.Parse("sytue-notes:/?notebook=c7&note=z")
+	p.AtenderEnlace(u)
+	esperar(t, func() bool { return p.activo.ID == "c7" && len(p.notas) == 1 })
+	if p.lienzo.Seleccionada != "z" || p.entrante != nil {
+		t.Errorf("queda elegida %q y pendiente %v", p.lienzo.Seleccionada, p.entrante)
+	}
+	u, _ = url.Parse("sytue-notes:/?notebook=c8&note=y")
+	p.AtenderEnlace(u)
+	esperar(t, func() bool { return len(p.avisos.Avisos()) > 0 })
+	if a := ultimoAviso(t, p); a.Titulo != p.tr.T("note.notebookGone", nil) || p.activo.ID != "c7" || p.lienzo.Seleccionada != "z" {
+		t.Errorf("avisa %q, con el cuaderno %s y la nota %q", a.Titulo, p.activo.ID, p.lienzo.Seleccionada)
+	}
+}

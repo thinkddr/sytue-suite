@@ -17,7 +17,6 @@ import (
 	"github.com/google/uuid"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
@@ -188,40 +187,6 @@ func (k *KubeLogStreamer) TailPodLogs(ctx context.Context, namespace, selector s
 	// Cronológico para leerlo de arriba abajo, que es como se lee un registro.
 	sort.SliceStable(out, func(i, j int) bool { return out[i].TS.Before(out[j].TS) })
 	return out, nil
-}
-
-// RestartDeployment reinicia en rodaje los Deployments que casan con el selector
-// y devuelve cuántos tocó.
-//
-// Es lo mismo que hace `kubectl rollout restart`: tocar una anotación del POD
-// TEMPLATE. Cambiar el template crea un ReplicaSet nuevo, y de ahí sale el
-// rodaje —arriba el pod nuevo, abajo el viejo—; borrar los pods a mano, que es la
-// otra forma evidente, deja la app caída mientras el ReplicaSet los repone.
-//
-// La versión desplegada NO cambia: misma imagen, mismo deployment, mismo commit.
-// Por eso hace falta un verbo propio y no vale «redesplegar»: esto no compila
-// nada, no cuesta minutos de build y no altera lo que está publicado.
-func (k *KubeLogStreamer) RestartDeployment(ctx context.Context, namespace, selector string) (int, error) {
-	deps, err := k.cs.AppsV1().Deployments(namespace).List(ctx, metav1.ListOptions{LabelSelector: selector})
-	if err != nil {
-		return 0, fmt.Errorf("runtime: listar deployments: %w", err)
-	}
-	// La anotación lleva NUESTRO prefijo, no el de kubectl: el valor que se escribe
-	// aquí lo escribe Sytue, y atribuirlo a kubectl confundiría a quien mire el
-	// objeto buscando quién lo reinició.
-	patch := fmt.Sprintf(`{"spec":{"template":{"metadata":{"annotations":{"sytue.eu/restarted-at":%q}}}}}`,
-		time.Now().UTC().Format(time.RFC3339))
-	n := 0
-	for i := range deps.Items {
-		_, err := k.cs.AppsV1().Deployments(namespace).Patch(
-			ctx, deps.Items[i].Name, types.StrategicMergePatchType, []byte(patch), metav1.PatchOptions{},
-		)
-		if err != nil {
-			return n, fmt.Errorf("runtime: reiniciar %s: %w", deps.Items[i].Name, err)
-		}
-		n++
-	}
-	return n, nil
 }
 
 // splitLogTimestamp separa el instante que antepone Kubernetes (Timestamps:true,

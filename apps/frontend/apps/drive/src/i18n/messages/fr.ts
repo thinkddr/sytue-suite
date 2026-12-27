@@ -627,6 +627,8 @@ export const fr: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Un élément nommé « {name} » existe déjà dans son dossier.',
   'trash.restoreFailed': 'Impossible de restaurer.',
   'trash.purged': '« {name} » a été supprimé définitivement.',
+  'trash.purgeSourceRetained':
+    'Le serveur conserve encore une partie de l’ancienne copie (par exemple si elle est partagée ou a changé après le chiffrement).',
   'trash.purgeDenied': '« {name} » ne peut pas être supprimé',
   'trash.purgeFailed': 'Impossible de supprimer.',
   'trash.emptyAll': 'Vider la corbeille',

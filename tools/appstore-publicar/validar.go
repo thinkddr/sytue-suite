@@ -99,7 +99,7 @@ func (p *programa) bundleDe(app string) string {
 
 // lasDeLaTienda son las apps que Apple ve: las de cmd/ menos las que van dentro
 // de otra como secciones (`conjunto_apple` de su FyneApp.toml: Sytue One lleva
-// Docus, Drive…; Mail, Contacts). Las de dentro siguen en ficha.json y en
+// Docus, Cast…; Mail, Contacts). Las de dentro siguen en ficha.json y en
 // appstore/ por si se nombran, pero ya no se publican por su cuenta.
 func (p *programa) lasDeLaTienda() []string {
 	entradas, err := os.ReadDir(p.cmd)

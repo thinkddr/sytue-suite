@@ -484,6 +484,7 @@
   "vault.accessDenied": "Al momento il tuo account non ha accesso ai suoi dati cifrati in questa organizzazione. Se pensi che sia un errore, contatta chi gestisce la tua organizzazione.",
   "vault.addPasskey": "Aggiungi una passkey",
   "vault.addPasskeyBody": "Il tuo account non ha una password Sytue: ciò che apre i tuoi dati cifrati è una passkey che lo supporti. Aggiungila nel browser; quella di questo dispositivo (impronta, volto o blocco schermo) di solito va bene. Al termine torni qui e i tuoi dati si aprono.",
+  "vault.aiNote": "Questo contenuto è cifrato end-to-end. Se usi Sytue AI, questo dispositivo glielo invia perché possa leggerlo e rispondere. Succede solo quando lo chiedi, e ciò che è salvato resta cifrato.",
   "vault.attention": "I tuoi dati cifrati richiedono attenzione",
   "vault.copyCancel": "Annulla la copia",
   "vault.copyCancelHint": "Se quella copia si è bloccata, puoi annullarla: non si cancella nulla.",

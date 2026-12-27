@@ -4,12 +4,15 @@
 package notes
 
 import (
+	"fmt"
 	"image"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -19,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // LOS GUARDIANES DE LA SEGUNDA TANDA: etiquetas, papelera, renombrar, el árbol de notas,
@@ -114,6 +118,64 @@ func TestVaciarLaPapeleraDejaLasQueFallan(t *testing.T) {
 	p.vaciarYa(notas)
 	if ids(p.papelera.Notas) != "x2" {
 		t.Errorf("tras vaciar quedan %s y solo tenía que quedar la que falló", ids(p.papelera.Notas))
+	}
+}
+
+// TestVaciarUnaPapeleraConMasDeLasQueSeVen: solo llegan las cien primeras, así que al borrarlas
+// se piden las demás; van pocas a la vez, la que ya no estaba no cuenta como fallo y la que ha
+// llegado entretanto no se quita de la lista.
+//
+// VISTO EN ROJO: «La papelera está vacía» con dos notas dentro, 100 peticiones a la vez, un fallo
+// por la que ya no estaba y la recién llegada fuera de la lista.
+func TestVaciarUnaPapeleraConMasDeLasQueSeVen(t *testing.T) {
+	var mu sync.Mutex
+	ahora, mas, resto := 0, 0, `{"notes":[{"id":"y1","notebook_id":"c1"},{"id":"y2","notebook_id":"c1"}]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = io.WriteString(w, resto)
+			return
+		}
+		mu.Lock()
+		ahora++
+		mas = max(mas, ahora)
+		mu.Unlock()
+		time.Sleep(5 * time.Millisecond)
+		mu.Lock()
+		ahora--
+		mu.Unlock()
+		if strings.Contains(r.URL.Path, "/x7/") {
+			http.Error(w, `{"error":"not_found"}`, http.StatusNotFound)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer srv.Close()
+	p := NuevaPantalla(trInterno(t), "es", api.NewNotes(srv.URL, nil, nil), nil, nil)
+	crudas := make([]api.Note, limitePapelera)
+	for i := range crudas {
+		crudas[i].ID = fmt.Sprintf("x%d", i)
+	}
+	notas := DeNotas(crudas)
+	p.papelera.Notas, p.papelera.Fase = notas, Exito
+	p.vaciarYa(notas)
+	if ids(p.papelera.Notas) != "y1,y2" || p.papelera.Fase != Exito {
+		t.Errorf("tras vaciar se ven %q (fase %v) y quedaban dos", ids(p.papelera.Notas), p.papelera.Fase)
+	}
+	if mas > 6 {
+		t.Errorf("%d peticiones a la vez", mas)
+	}
+	for _, a := range p.avisos.Avisos() {
+		if a.Titulo != p.tr.T("trash.emptied", i18n.Vars{"count": limitePapelera}) {
+			t.Errorf("dice %q", a.Titulo)
+		}
+	}
+	// Pocas, y otra que llega mientras se borran.
+	pocas := DeNotas([]api.Note{{ID: "a"}, {ID: "b"}})
+	p.papelera.Notas = DeNotas([]api.Note{{ID: "nueva"}, {ID: "a"}, {ID: "b"}})
+	p.vaciarYa(pocas)
+	if ids(p.papelera.Notas) != "nueva" {
+		t.Errorf("la que ha llegado entretanto: quedan %q", ids(p.papelera.Notas))
 	}
 }
 
@@ -244,25 +306,14 @@ func TestLasColumnasSiguenALaVentana(t *testing.T) {
 }
 
 // TestAltFlechaMueveLaNotaSeleccionada: la alternativa de teclado al arrastre (el
-// `PASO = 24` de NoteCanvas.tsx). En columnas, Alt+→ la pasa a la siguiente y no más allá
-// de la tercera; en el libre, la desplaza 24 y no por debajo de cero.
-//
-// VISTO EN ROJO (2026-09-23, en el frontal): sin el tope, la lleva a una cuarta columna.
+// `PASO = 24` de NoteCanvas.tsx). En el libre la desplaza 24 y no por debajo de cero; en la
+// lista y en columnas, TestAltFlechaCambiaElOrdenDeLaLista y TestAltFlechaEnColumnas.
 func TestAltFlechaMueveLaNotaSeleccionada(t *testing.T) {
-	n := DeNota(api.Note{ID: "n1", Col: 2, X: 10, Y: 30, Position: 0})
-	if pos := posicionConTeclado(n, fyne.KeyRight, false); pos.Col != 2 {
-		t.Errorf("Alt+→ en la última columna la lleva a la %d", pos.Col)
-	}
-	if pos := posicionConTeclado(n, fyne.KeyLeft, false); pos.Col != 1 {
-		t.Errorf("Alt+← la lleva a la %d", pos.Col)
-	}
-	if pos := posicionConTeclado(n, fyne.KeyUp, false); pos.Position != 0 {
-		t.Errorf("Alt+↑ en la primera posición la lleva a la %d", pos.Position)
-	}
-	if pos := posicionConTeclado(n, fyne.KeyLeft, true); pos.X != 0 {
+	desde := api.NotePosition{Col: 2, X: 10, Y: 30}
+	if pos := pasoConTeclado(desde, fyne.KeyLeft); pos.X != 0 {
 		t.Errorf("Alt+← en el libre la deja en x = %d", pos.X)
 	}
-	if pos := posicionConTeclado(n, fyne.KeyDown, true); pos.Y != 30+PasoTeclado {
+	if pos := pasoConTeclado(desde, fyne.KeyDown); pos.Y != 30+PasoTeclado {
 		t.Errorf("Alt+↓ en el libre la deja en y = %d", pos.Y)
 	}
 }

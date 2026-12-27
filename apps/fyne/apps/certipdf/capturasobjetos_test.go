@@ -30,7 +30,7 @@ func TestCapturasDeLosObjetos(t *testing.T) {
 	foto("se-elegiria-raya")
 	p.pasarPor(h(), [2]float64{}, false)
 	for k, nombre := range []string{"fondo", "recuadro", "celda", "raya", "degradado", "imagen"} {
-		p.elegirObjetos(&p.objetos, elegidos{0, []string{p.objetos.de[0][k].ID}})
+		p.elegirObjetos(&p.objetos, elegidos{pagina: 0, ids: []string{p.objetos.de[0][k].ID}})
 		foto(nombre)
 	}
 	p.elegirObjetos(&p.objetos, elegidos{})
@@ -65,7 +65,7 @@ func TestCapturasDeLosObjetos(t *testing.T) {
 	p.PanelAbierto = false
 	p.IrA(2)
 	esperarQue(t, listo, "leer la segunda", func() bool { return p.objetos.de[1] != nil })
-	p.elegirObjetos(&p.objetos, elegidos{1, []string{p.objetos.de[1][0].ID}})
+	p.elegirObjetos(&p.objetos, elegidos{pagina: 1, ids: []string{p.objetos.de[1][0].ID}})
 	foto("girada")
 	p.IrA(1)
 

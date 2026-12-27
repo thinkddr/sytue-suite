@@ -7,13 +7,13 @@ import (
 	"context"
 	"errors"
 	"math"
-	"regexp"
 	"slices"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -47,7 +47,7 @@ type EventoDeHoy struct {
 
 // reReunion es el `REUNION` de `lib/hoy.ts`: `https://`, un host de letras y cifras (nada
 // de `usuario@`) y el resto en ASCII sin lo que iCalendar usa de separador.
-var reReunion = regexp.MustCompile(`^(?i)https://([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?)(?:[/?#][\x21\x23-\x2b\x2d-\x3a\x3d\x3f-\x5b\x5d-\x7e]*)?$`)
+var reReunion = expresion.Perezosa(`^(?i)https://([a-z0-9](?:[a-z0-9.-]*[a-z0-9])?(?::[0-9]{1,5})?)(?:[/?#][\x21\x23-\x2b\x2d-\x3a\x3d\x3f-\x5b\x5d-\x7e]*)?$`)
 
 // EnlaceDeReunion es el destino de «Unirse»: el enlace y a dónde va, o "" si no es uno que
 // se deba abrir. El evento lo ha podido escribir otra persona, así que lo que no encaja no

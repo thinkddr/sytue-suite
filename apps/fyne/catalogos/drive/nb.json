@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Innholdet i «{name}» og i alt som ligger i den, slettes fra Sytues servere sammen med versjonsloggen. Det kan ikke hentes tilbake senere, verken herfra eller via kundestøtte. Til gjengjeld frigjør du plassen det tok.",
   "trash.purgeDenied": "«{name}» kan ikke slettes",
   "trash.purgeFailed": "Det kunne ikke slettes.",
+  "trash.purgeSourceRetained": "Serveren beholder fortsatt deler av den gamle kopien (for eksempel hvis den er delt eller ble endret etter kryptering).",
   "trash.purgeTitle": "Slette permanent?",
   "trash.purged": "«{name}» er slettet permanent.",
   "trash.restore": "Gjenopprett",

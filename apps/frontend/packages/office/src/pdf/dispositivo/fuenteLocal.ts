@@ -65,6 +65,7 @@ import type { PaginaRefluida } from '../columna';
 import type { ObjetoDePagina } from '../objetosDePagina';
 import type { TextoDePagina } from '../textosDePagina';
 import type { InformeVerificacion } from '../verificacion';
+import { camposDePlantilla } from '../crear';
 import { nadaCopiado } from '../portapapeles';
 import { esCarpeta, informeDeDatos, porNombre, type DocumentoOmitido } from '../hojas';
 import { convertidoDe, encadenar } from '../encadenar';
@@ -72,6 +73,7 @@ import { aplicarEnDispositivo, camposDe, limpiarSufijo } from './aplicarLocal';
 import { guardarPdfEnBoveda, descifrarPdfDeBoveda } from './editarEnBoveda';
 import {
   MAX_PDF_LOCAL,
+  abrirFicheroDeBoveda,
   abrirPdfDeBoveda,
   bajarPdf,
   pdfsDeCarpeta,
@@ -179,8 +181,39 @@ export function fuenteLocal(options: {
       bytes.fill(0);
     }
   };
-  const abrirOtro = async (ruta: string, fichero?: File) =>
-    (await abrirOtroPdf({ de: fichero ?? ruta })).doc;
+  const abrirOtro = async (ruta: string, fichero?: File): Promise<string> => {
+    const abrirImagen = async (bytes: Uint8Array<ArrayBuffer>): Promise<string> => {
+      let hecho: Awaited<ReturnType<MotorPdf['crear']>> | undefined;
+      try {
+        hecho = await motor.crear('imagenes-a-pdf', [bytes]);
+        return (await motor.abrir(hecho.datos)).doc;
+      } finally {
+        bytes.fill(0);
+        hecho?.datos.fill(0);
+      }
+    };
+    if (fichero) {
+      if (fichero.size > MAX_PDF_LOCAL) throw new ErrorPDF('too_large', 'too_large', 413);
+      const bytes = new Uint8Array(await fichero.arrayBuffer());
+      const esImagen =
+        fichero.type.startsWith('image/') ||
+        /\.(jpe?g|png|gif|webp|bmp|tiff?)$/i.test(fichero.name);
+      if (esImagen) return abrirImagen(bytes);
+      try {
+        return (await motor.abrir(bytes)).doc;
+      } finally {
+        bytes.fill(0);
+      }
+    }
+    const encontrado = await abrirFicheroDeBoveda(repositorio, ruta.trim(), signal);
+    if (!encontrado) throw new ErrorPDF('download_failed', 'download_failed', 404);
+    if (encontrado.tipo === 'imagen') return abrirImagen(encontrado.datos);
+    try {
+      return (await motor.abrir(encontrado.datos)).doc;
+    } finally {
+      encontrado.datos.fill(0);
+    }
+  };
 
   const zonasDe = (doc: string, busqueda: Record<string, unknown>) =>
     leerJSON<ZonasEncontradas>(
@@ -266,6 +299,12 @@ export function fuenteLocal(options: {
       hecho.datos.fill(0);
       return { pdf: blob, incompleto: hecho.letrasPerdidas === true };
     },
+    async crearDesdePlantilla(opciones) {
+      const hecho = await motor.crear('plantilla', [], camposDePlantilla(opciones));
+      const blob = new Blob([hecho.datos], { type: hecho.tipo || 'application/pdf' });
+      hecho.datos.fill(0);
+      return blob;
+    },
     async aplicar(cuerpo): Promise<ResultadoAplicar> {
       const cambio = await aplicarEnDispositivo({
         motor,
@@ -281,7 +320,12 @@ export function fuenteLocal(options: {
           repositorio,
           id: pdf.id,
           datos: cambio.datos,
-          convertido: convertidoDe(String(cuerpo.op), cuerpo.datos, cambio.tipo),
+          convertido: convertidoDe(
+            String(cuerpo.op),
+            cuerpo.datos,
+            cambio.tipo,
+            cuerpo.campos as Record<string, unknown> | undefined,
+          ),
           sufijo: cambio.copia ? cambio.sufijo : undefined,
           signal,
         });
@@ -432,6 +476,21 @@ export function fuenteLocal(options: {
         await motor.cerrar(otro);
       }
     },
+    async textoPorPagina({ ruta, fichero }) {
+      if (ruta === pdf.ruta && !fichero) {
+        return leerJSON<{ paginas: string[] }>(
+          motor.herramienta(abierto(), { op: 'texto-paginas' }),
+        );
+      }
+      const otro = await abrirOtro(ruta, fichero);
+      try {
+        return await leerJSON<{ paginas: string[] }>(
+          motor.herramienta(otro, { op: 'texto-paginas' }),
+        );
+      } finally {
+        await motor.cerrar(otro);
+      }
+    },
     capasPuestas: () =>
       leerJSON<{ capas: CapaPuesta[] | null }>(motor.editar(abierto(), { op: 'capas-puestas' })),
     proponerIndice: () =>
@@ -453,6 +512,12 @@ export function fuenteLocal(options: {
       const campos = { op: 'exportar', paginas, exportar: JSON.stringify(opciones) };
       const r = await motor.editar(abierto(), campos);
       return new Blob([r.datos], { type: r.tipo });
+    },
+    async prepararImpresion(campos) {
+      const r = await motor.paginas([abierto()], { ...campos, op: 'imprimir' });
+      const blob = new Blob([r.datos], { type: r.tipo || 'application/pdf' });
+      r.datos.fill(0);
+      return blob;
     },
     async exportarDatos() {
       const r = await motor.formulario(abierto(), { op: 'exportar-datos' }, pdf.nombre);

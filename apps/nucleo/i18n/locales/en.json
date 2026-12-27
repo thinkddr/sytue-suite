@@ -484,6 +484,7 @@
   "vault.accessDenied": "Your account doesn’t have access to its encrypted data in this organization right now. If you think this is a mistake, contact whoever manages your organization.",
   "vault.addPasskey": "Add a passkey",
   "vault.addPasskeyBody": "Your account has no Sytue password: what opens your encrypted data is a passkey that supports it. Add it in the browser; the one on this device (fingerprint, face or screen lock) usually does. When you finish, you come back here and your data opens.",
+  "vault.aiNote": "This content is end-to-end encrypted. If you use Sytue AI, this device sends it so it can read it and answer. This only happens when you ask, and what is stored stays encrypted.",
   "vault.attention": "Your encrypted data needs attention",
   "vault.copyCancel": "Cancel the copy",
   "vault.copyCancelHint": "If that copy has stalled, you can cancel it: nothing is deleted.",

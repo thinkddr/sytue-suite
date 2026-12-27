@@ -150,6 +150,9 @@ var (
 	ErrCopiaEsperaWifi = errors.New("photos: la copia de seguridad espera a una red Wi-Fi")
 	// ErrCopiaEsperaEnergia: el equipo está en ahorro de energía, y la copia puede esperar.
 	ErrCopiaEsperaEnergia = errors.New("photos: la copia de seguridad espera a que acabe el ahorro de energía")
+	// ErrCopiaEnPausa: la app ha dejado la pantalla a media ronda (RondaMientras). No es un
+	// fallo: lo que falta espera a que vuelva.
+	ErrCopiaEnPausa = errors.New("photos: la copia de seguridad espera a que la app vuelva a la pantalla")
 	// ErrNoIndexable: syphotos no sabe medir ese fichero (contesta 400). Ya está en
 	// Drive, que es la copia; solo no sale en la galería.
 	ErrNoIndexable = errors.New("photos: la galería no sabe enseñar este fichero")
@@ -452,6 +455,14 @@ func (c *Copia) espera() error {
 // [ErrCopiaEnMarcha]; con datos móviles y sin permitirlos, [ErrCopiaEsperaWifi]; con el
 // equipo ahorrando energía, [ErrCopiaEsperaEnergia].
 func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar func(ProgresoCopia)) (ProgresoCopia, error) {
+	return c.RondaMientras(ctx, cuenta, d, nil, avisar)
+}
+
+// RondaMientras es Ronda, pero cuando `pausa` dice que sí no empieza ninguna subida más y
+// acaba con [ErrCopiaEnPausa]. La que ya está saliendo termina: cortarla sería volver a
+// subirla entera. Es para la app abierta en iOS, que fuera de la pantalla no puede seguir
+// foto tras foto: el sistema la cierra por memoria o por procesador. nil, sin pausa.
+func (c *Copia) RondaMientras(ctx context.Context, cuenta string, d DestinoCopia, pausa func() bool, avisar func(ProgresoCopia)) (ProgresoCopia, error) {
 	var p ProgresoCopia
 	c.mu.Lock()
 	if c.enMarcha {
@@ -468,6 +479,9 @@ func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar
 	}()
 	if avisar == nil {
 		avisar = func(ProgresoCopia) {}
+	}
+	if pausa == nil {
+		pausa = func() bool { return false }
 	}
 	if err := c.puedeEmpezar(); err != nil {
 		return p, err
@@ -491,7 +505,13 @@ func (c *Copia) Ronda(ctx context.Context, cuenta string, d DestinoCopia, avisar
 		if err := c.espera(); err != nil {
 			return p, err // se ha ido la Wi-Fi a media ronda
 		}
-		subida, err := c.una(ctx, cuenta, e, d)
+		if pausa() {
+			return p, ErrCopiaEnPausa
+		}
+		subida, err := c.una(ctx, cuenta, e, d, pausa)
+		if errors.Is(err, ErrCopiaEnPausa) {
+			return p, err
+		}
 		p.Hechas = i + 1
 		switch {
 		case err == nil:
@@ -678,8 +698,9 @@ func (c *Copia) preparar(ctx context.Context, e carrete.Elemento, ruta string, l
 }
 
 // una resuelve un elemento: lo sube si su contenido no está ya en el destino. Dice si
-// ha subido de verdad. Lo lento —leer, convertir y subir— va sin el cerrojo.
-func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d DestinoCopia) (bool, error) {
+// ha subido de verdad. Lo lento —leer, convertir y subir— va sin el cerrojo. Con `pausa`
+// no convierte ni saca nada: [ErrCopiaEnPausa], y la foto queda como estaba.
+func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d DestinoCopia, pausa func() bool) (bool, error) {
 	ruta, limpiar, err := c.galeria.Abrir(ctx, e)
 	defer limpiar()
 	if err != nil {
@@ -694,6 +715,9 @@ func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d De
 		c.anotar(cuenta, anotacion{Paso: pasoHecha, Elemento: e.ID, subidaEnVuelo: v})
 		return false, nil
 	}
+	if pausa() {
+		return false, ErrCopiaEnPausa // convertir descomprime la foto entera
+	}
 	s := c.preparar(ctx, e, ruta, leida)
 	defer s.limpiar()
 	v.Enviada, v.Indexar = s.suma, s.indexar
@@ -701,6 +725,9 @@ func (c *Copia) una(ctx context.Context, cuenta string, e carrete.Elemento, d De
 		// La foto convertida ya estaba: otro dispositivo con la misma fototeca la subió.
 		c.anotar(cuenta, anotacion{Paso: pasoHecha, Elemento: e.ID, subidaEnVuelo: v})
 		return false, nil
+	}
+	if pausa() {
+		return false, ErrCopiaEnPausa
 	}
 	// Se apunta que sale, con su nombre ya reservado, ANTES de que salga nada.
 	c.mu.Lock()

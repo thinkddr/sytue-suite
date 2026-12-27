@@ -3066,7 +3066,7 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Tá an PDF seo i do Drive criptithe: ní dhíchriptítear é ach ar an ngléas seo, áit ar féidir leat é a fheiceáil, nótaí a chur leis, é a líonadh, a eagrú, a chosaint, ábhar a dhubhú ann, é a chur in eagar, a chur i gcomparáid, a phriontáil agus a shíniú. Téann a shábhálann tú ar ais criptithe.',
   'pdf.vault.serverOnly':
-    'Le do Drive criptithe, níl iarraidh ar shíniú, aithint téacs ná an cúntóir ar fáil: teastaíonn uathu go léifeadh an tseirbhís an PDF. Déantar gach rud eile ar an ngléas seo.',
+    'Le do Drive criptithe, níl iarraidh ar shíniú ná aithint téacs ar fáil: teastaíonn uathu go léifeadh an tseirbhís an PDF. Ní fhaigheann an cúntóir an t-ábhar ach nuair a úsáideann tú é. Déantar gach rud eile ar an ngléas seo.',
   'pdf.vault.notFound.title': 'Níl an PDF seo i do Drive criptithe',
   'pdf.vault.notFound.description':
     'B’fhéidir gur bogadh nó gur scriosadh é. Cuardaigh é in Sytue Drive.',
@@ -4156,6 +4156,8 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.select.many': 'Roghnaigh roinnt',
   'pdf.field.hint':
     'Roghnaigh réimse chun é a athrú, ceann eile fós le Shift, nó tarraing ceann nua.',
+  'pdf.field.hint.touch':
+    'Tapáil réimse chun é a athrú, roghnaigh roinnt óna bharra, nó tarraing ceann nua.',
   'pdf.field.repeat': 'Déan arís ar leathanaigh eile',
   'pdf.field.kind.radio': 'Cnaipe rogha',
   'pdf.saved.fieldsChanged': 'Athraíodh na réimsí',
@@ -4185,6 +4187,8 @@ export const ga: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Cuir téacs in eagar',
   'pdf.block.hint':
     'Cliceáil ar théacs chun é a bhogadh agus cliceáil faoi dhó chun scríobh ann, nó cliceáil ar spás folamh chun ceann eile a chur leis.',
+  'pdf.block.hint.touch':
+    'Tapáil téacs chun é a roghnú agus arís chun clóscríobh ann, nó tapáil spás folamh chun ceann eile a chur leis.',
   'pdf.block.keys':
     'Enter chun scríobh, saigheadeochracha chun é a bhogadh, Ctrl agus saigheadeochracha chun a leithead a athrú, Shift agus Enter chun ceann eile a roghnú freisin, Delete chun é a bhaint.',
   'pdf.block.name': 'Téacs: {text}',
@@ -5037,6 +5041,7 @@ export const ga: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Ní raon ná ainm sa leabhar oibre seo é.',
   'sheet.valid.promptTitle': 'Teideal na teachtaireachta ionchuir',
   'sheet.valid.prompt': 'Teachtaireacht ionchuir',
+  'sheet.valid.errorTitle': 'Teideal na teachtaireachta earráide',
   'sheet.period.today': 'Inniu',
   'sheet.period.yesterday': 'Inné',
   'sheet.period.tomorrow': 'Amárach',
@@ -5083,4 +5088,59 @@ export const ga: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Mhair an cleachtadh {total}. Ar mhaith leat am gach sleamhnáin a shábháil don dul chun cinn uathoibríoch?',
   'slides.find.locked': 'Níor athraíodh téacs atá faoi ghlas',
+  'pdf.measure.calibrate': 'Calabraigh an scála',
+  'pdf.measure.calibrateHint': 'Tarraing líne thar fhad aitheanta ar an leathanach.',
+  'pdf.measure.knownLength': 'Fad aitheanta',
+  'pdf.measure.unit': 'Aonad',
+  'pdf.measure.applyScale': 'Cuir an scála i bhfeidhm',
+  'pdf.measure.saveToPage': 'Sábháil ar an leathanach',
+  'pdf.measure.savedScale': 'Sábháladh an scála tomhais.',
+  'pdf.measure.fromPlan': 'Ón bplean (1:{n})',
+  'pdf.measure.perPage': 'An leathanach seo amháin',
+  'pdf.measure.allPages': 'Gach leathanach',
+  'pdf.print.marks': 'Marcanna bearrtha agus corrlach',
+  'pdf.print.bleed': 'Corrlach cló (mm)',
+  'pdf.print.overprint': 'Insamhlú forchló',
+  'pdf.print.byBookmarks': 'Roghnaigh de réir leabharmharcanna',
+  'pdf.print.bookmarksHint':
+    'Roghnaigh na leabharmharcanna ar mhaith leat a leathanaigh a phriontáil.',
+  'pdf.export.interlaced': 'Fíochta (forásach)',
+  'pdf.template.title': 'Ó theimpléad',
+  'pdf.template.pick': 'Teimpléad',
+  'pdf.template.size': 'Méid leathanaigh',
+  'pdf.template.landscape': 'Tírdhreach',
+  'pdf.template.pages': 'Leathanaigh',
+  'pdf.template.docTitle': 'Teideal (roghnach)',
+  'pdf.template.create': 'Cruthaigh PDF',
+  'pdf.template.creating': 'Á chruthú…',
+  'pdf.template.failed': 'Níorbh fhéidir an PDF a chruthú ón teimpléad.',
+  'pdf.template.kind.blanco': 'Bán',
+  'pdf.template.kind.rayado': 'Línithe',
+  'pdf.template.kind.cuadricula': 'Greille',
+  'pdf.template.kind.puntos': 'Poncaithe',
+  'pdf.template.kind.factura': 'Sonrasc',
+  'pdf.template.kind.acta': 'Miontuairiscí cruinnithe',
+  'pdf.template.kind.carta': 'Litir',
+  'pdf.template.kind.informe': 'Tuarascáil',
+  'pdf.index.use': 'Úsáid innéacs lán-téacs',
+  'pdf.index.status': 'Innéacs: {n} doiciméad',
+  'pdf.index.empty': 'Níl aon doiciméid innéacsaithe fós',
+  'pdf.index.building': 'Ag innéacsú {done} as {total}…',
+  'pdf.index.rebuild': 'Nuashonraigh an t-innéacs',
+  'pdf.index.clear': 'Glan an t-innéacs',
+  'pdf.index.fromCache': 'Cuardaíodh san innéacs',
+  'pdf.batch.exportForm': 'Easpórtáil sonraí foirme',
+  'pdf.batch.exportFormFormat': 'Formáid',
+  'pdf.batch.protectCert': 'Cosain le teastas',
+  'pdf.batch.protectCertHint':
+    'Greamaigh teastas faighteora amháin nó níos mó i bhformáid PEM, nó roghnaigh comhaid .pem nó .cer. Ní féidir ach leo siúd a bhfuil an eochair phríobháideach mheaitseálach acu an PDF a oscailt.',
+  'pdf.batch.protectCertLabel': 'Teastais faighteoirí (PEM)',
+  'pdf.batch.protectCertPick': 'Roghnaigh comhaid teastais…',
+  'pdf.batch.protectCertLast':
+    'Cuirtear an chéim seo ag deireadh an bhaisc toisc nach féidir criptiú le teastas a athoscailt le pasfhocal.',
+  'pdf.objects.editPoints': 'Cuir pointí in eagar',
+  'pdf.objects.editPointsHint':
+    'Tarraing rinnphointí nó láimhseálacha cuaire chun an chonair a athmhúnlú. Brúigh Esc chun críochnú.',
+  'pdf.objects.textClipNote':
+    'Bearrtha le téacs: is féidir leat an bearradh a chúngú nó a theimhneacht a athrú, ach ní féidir é a bhogadh ná an bearradh a bhaint.',
 };

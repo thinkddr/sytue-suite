@@ -277,6 +277,13 @@ func (s *Suite) vaciarAlmacenCon(ctx context.Context) error {
 			return err
 		}
 	}
+	// Lo que las bóvedas recordaban ya no lo abre nadie sin la clave de desbloqueo, que se
+	// va con la sesión: si el disco no deja borrarlo, no se retiene la salida por ello.
+	if espejo := DirectorioEspejoBoveda(); espejo != "" {
+		if err := offline.ClearDirectoryKeepingContext(ctx, espejo); err != nil {
+			slog.Warn("sesion: no se pudo borrar lo recordado de las bóvedas", "error", err)
+		}
+	}
 	return nil
 }
 

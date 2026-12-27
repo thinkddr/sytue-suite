@@ -534,3 +534,145 @@ test('la opacidad es de lo que sea, y se enseña si es la misma', () => {
   for (const v of ['40', '0', '101']) c.poner(campo('Opacidad'), v);
   expect(c.cambios.map((x) => x.cambio)).toEqual([{ opacidad: 0.4 }]);
 });
+
+test('una forma editable con trazado deja editar vértices y puntos de control de Bézier y salir con Escape', async () => {
+  const trazado = [
+    { op: 'm' as const, puntos: [[20, 200] as [number, number]] },
+    { op: 'l' as const, puntos: [[100, 200] as [number, number]] },
+    {
+      op: 'c' as const,
+      puntos: [
+        [120, 180] as [number, number],
+        [120, 140] as [number, number],
+        [100, 120] as [number, number],
+      ],
+    },
+    { op: 'h' as const },
+  ];
+  c.suyos = [
+    objeto('curva', [20, 120, 120, 200], { relleno: '#ff0000', trazado }),
+    objeto('sinTrazado', [130, 120, 170, 160], { relleno: '#00ff00' }),
+  ];
+
+  // Sin trazado no aparece «Editar puntos».
+  con('sinTrazado');
+  expect(() => boton('Editar puntos')).toThrow();
+
+  // Con una sola forma con trazado sí aparece.
+  con('curva');
+  expect(boton('Editar puntos').getAttribute('aria-pressed')).toBe('false');
+  act(() => boton('Editar puntos').click());
+  c.pintar();
+  expect(boton('Editar puntos').getAttribute('aria-pressed')).toBe('true');
+  expect(el('[role="toolbar"]').textContent).toContain(
+    'Arrastra los vértices o los tiradores de curva para cambiar el trazado. Pulsa Esc para terminar.',
+  );
+  // Se ocultan los tiradores de la caja y se ven el trazado, sus tangentes, controles y vértices.
+  expect(tiradores()).toBe(0);
+  expect(hay('[data-trazado-vista]')).toBe(true);
+  expect(c.host.querySelectorAll('[data-tangente-trazado]')).toHaveLength(2);
+  expect(c.host.querySelectorAll('[data-punto-control]')).toHaveLength(2);
+  expect(c.host.querySelectorAll('[data-punto-vertice]')).toHaveLength(3);
+
+  // Arrastrar el primer vértice (m: [20, 200] -> SVG [20, 100]) +10 en X y +20 en Y (PDF: [30, 180]).
+  const v0 = el('[data-punto-trazado="0:0"]');
+  c.puntero(v0, 'down', 20, 100);
+  c.puntero(v0, 'move', 30, 120);
+  c.puntero(v0, 'up', 30, 120);
+  await act(async () => void (await c.sale));
+  expect(c.cambios.at(-1)).toEqual({
+    ids: ['curva'],
+    cambio: {
+      trazado: [{ op: 'm', puntos: [[30, 180]] }, trazado[1]!, trazado[2]!, trazado[3]!],
+    },
+  });
+
+  // Arrastrar un punto de control de Bézier (c[0]: [120, 180] -> SVG [120, 120]) -15 en X, -10 en Y (PDF: [105, 190]).
+  const c1 = el('[data-punto-trazado="2:0"]');
+  c.puntero(c1, 'down', 120, 120);
+  c.puntero(c1, 'move', 105, 110);
+  c.puntero(c1, 'up', 105, 110);
+  await act(async () => void (await c.sale));
+  expect(c.cambios.at(-1)).toEqual({
+    ids: ['curva'],
+    cambio: {
+      trazado: [
+        trazado[0]!,
+        trazado[1]!,
+        {
+          op: 'c',
+          puntos: [
+            [105, 190],
+            [120, 140],
+            [100, 120],
+          ],
+        },
+        trazado[3]!,
+      ],
+    },
+  });
+
+  // Escape sale del modo de edición de puntos sin soltar la forma elegida.
+  tecla(nodo('Forma 1'), 'Escape');
+  c.pintar();
+  expect(hay('[data-trazado-editable]')).toBe(false);
+  expect(c.elegidos?.ids).toEqual(['curva']);
+  expect(tiradores()).toBe(8);
+});
+
+test('un objeto recortado con texto solo admite estrechar el recorte y cambiar la opacidad', async () => {
+  const conTexto = objeto('letras', [40, 120, 140, 220], {
+    relleno: '#336699',
+    fija: true,
+    recortada_con_texto: true,
+    entera: [20, 100, 160, 240],
+    opacidad: 0.8,
+  });
+  c.suyos = [conTexto];
+  con('letras');
+
+  // Muestra la nota, Recortar y Opacidad, pero NO Quitar recorte, girar, orden, eliminar ni Editar puntos.
+  expect(el('[role="toolbar"]').textContent).toContain(
+    'Recortado con letras: puedes estrechar su recorte o cambiar su opacidad, pero no moverlo ni quitar el recorte.',
+  );
+  expect(() => boton('Recortar')).not.toThrow();
+  expect(campo('Opacidad').value).toBe('80');
+  expect(() => boton('Quitar recorte')).toThrow();
+  expect(() => boton('Eliminar')).toThrow();
+  expect(() => boton('Traer al frente')).toThrow();
+  expect(() => boton('Editar puntos')).toThrow();
+  expect(tiradores()).toBe(0);
+
+  // Supr NO lo elimina.
+  const van = c.cambios.length;
+  tecla(nodo('Forma 1'), 'Delete');
+  expect(c.cambios).toHaveLength(van);
+
+  // Cambiar opacidad guarda { opacidad }.
+  c.poner(campo('Opacidad'), '50');
+  expect(c.cambios.at(-1)).toEqual({ ids: ['letras'], cambio: { opacidad: 0.5 } });
+  await act(async () => void (await c.sale));
+
+  // Entrar en Recortar: muestra la nota de texto, NO «Quitar recorte», y solo deja estrechar.
+  act(() => boton('Recortar').click());
+  c.pintar();
+  expect(el('[role="toolbar"]').textContent).toContain(
+    'Recortado con letras: puedes estrechar su recorte o cambiar su opacidad, pero no moverlo ni quitar el recorte.',
+  );
+  expect(() => boton('Quitar recorte')).toThrow();
+  expect(tiradores()).toBe(8);
+
+  // Arrastrar el lado derecho hacia fuera se queda clavado en el borde actual (sin cambio).
+  const antes = c.cambios.length;
+  c.arrastrar(el('[data-tirador="5"]'), 30, 0);
+  await act(async () => void (await c.sale));
+  expect(c.cambios).toHaveLength(antes);
+
+  // Arrastrar el lado derecho hacia dentro estrecha el recorte y envía { recorte }.
+  c.arrastrar(el('[data-tirador="5"]'), -20, 0);
+  await act(async () => void (await c.sale));
+  expect(c.cambios.at(-1)).toEqual({
+    ids: ['letras'],
+    cambio: { recorte: [40, 120, 120, 220] },
+  });
+});

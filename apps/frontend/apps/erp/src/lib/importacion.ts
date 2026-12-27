@@ -69,15 +69,29 @@ export async function leerFicheros(
   );
 }
 
+/** Zona horaria IANA del navegador para interpretar fechas con hora sin zona al importar CSV. */
+function zonaNavegador(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || '';
+  } catch {
+    return '';
+  }
+}
+
 /** El POST de un fichero ya leído, de verdad o simulado. */
 export function subirFichero(
   modelo: string,
   f: FicheroLeido,
   simular: boolean,
 ): Promise<ResultadoLote> {
+  const headers: Record<string, string> = {
+    'content-type': f.xml ? 'application/xml' : 'text/csv',
+  };
+  const tz = zonaNavegador();
+  if (!f.xml && tz) headers['x-timezone'] = tz;
   return api<ResultadoLote>(rutaImportar(modelo, f.nombre, simular), {
     method: 'POST',
-    headers: { 'content-type': f.xml ? 'application/xml' : 'text/csv' },
+    headers,
     body: f.cuerpo,
   });
 }

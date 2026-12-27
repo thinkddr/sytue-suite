@@ -3006,7 +3006,7 @@ export const da: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Denne PDF ligger i dit krypterede Drev: den dekrypteres kun på denne enhed, hvor du kan se, kommentere, udfylde, organisere, beskytte, sværte, redigere, sammenligne, udskrive og underskrive den. Det, du gemmer, går krypteret tilbage.',
   'pdf.vault.serverOnly':
-    'Med dit krypterede Drev er anmodning om underskrift, tekstgenkendelse og assistenten ikke tilgængelige: de kræver, at tjenesten læser PDF’en. Alt andet sker på denne enhed.',
+    'Med dit krypterede Drev er anmodning om underskrift og tekstgenkendelse ikke tilgængelige: de kræver, at tjenesten læser PDF’en. Assistenten modtager kun indholdet, når du bruger den. Alt andet sker på denne enhed.',
   'pdf.vault.notFound.title': 'Denne PDF er ikke i dit krypterede Drev',
   'pdf.vault.notFound.description':
     'Den er måske flyttet eller slettet. Søg efter den i Sytue Drive.',
@@ -4070,6 +4070,8 @@ export const da: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Felternes rækkefølge er ændret',
   'pdf.select.many': 'Vælg flere',
   'pdf.field.hint': 'Vælg et felt for at ændre det, med Skift ét mere, eller tegn et nyt.',
+  'pdf.field.hint.touch':
+    'Tryk på et felt for at ændre det, vælg flere fra dets bjælke, eller tegn et nyt.',
   'pdf.field.repeat': 'Gentag på andre sider',
   'pdf.field.kind.radio': 'Alternativknap',
   'pdf.saved.fieldsChanged': 'Felterne er ændret',
@@ -4100,6 +4102,8 @@ export const da: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Rediger tekst',
   'pdf.block.hint':
     'Klik på en tekst for at flytte den, og dobbeltklik for at skrive i den; klik på et tomt sted for at tilføje en ny.',
+  'pdf.block.hint.touch':
+    'Tryk på en tekst for at vælge den og igen for at skrive i den, eller tryk på et tomt sted for at tilføje en ny.',
   'pdf.block.keys':
     'Enter for at skrive, piletasterne flytter den, Ctrl og piletasterne ændrer bredden, Skift og Enter vælger endnu en, Delete fjerner den.',
   'pdf.block.name': 'Tekst: {text}',
@@ -4941,6 +4945,7 @@ export const da: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Det er ikke et område eller et navn i denne projektmappe.',
   'sheet.valid.promptTitle': 'Titel på inputmeddelelsen',
   'sheet.valid.prompt': 'Inputmeddelelse',
+  'sheet.valid.errorTitle': 'Titel på fejlmeddelelsen',
   'sheet.period.today': 'I dag',
   'sheet.period.yesterday': 'I går',
   'sheet.period.tomorrow': 'I morgen',
@@ -4987,4 +4992,58 @@ export const da: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Prøven tog {total}. Vil du gemme tiden for hvert dias til automatisk skift?',
   'slides.find.locked': 'Låst tekst er ikke ændret',
+  'pdf.measure.calibrate': 'Kalibrer målestok',
+  'pdf.measure.calibrateHint': 'Tegn en linje over en kendt længde på siden.',
+  'pdf.measure.knownLength': 'Kendt længde',
+  'pdf.measure.unit': 'Enhed',
+  'pdf.measure.applyScale': 'Anvend målestok',
+  'pdf.measure.saveToPage': 'Gem på siden',
+  'pdf.measure.savedScale': 'Målestokken er gemt.',
+  'pdf.measure.fromPlan': 'Fra tegningen (1:{n})',
+  'pdf.measure.perPage': 'Kun denne side',
+  'pdf.measure.allPages': 'Alle sider',
+  'pdf.print.marks': 'Skære- og beskæringsmærker',
+  'pdf.print.bleed': 'Beskæring (mm)',
+  'pdf.print.overprint': 'Simuler overtryk',
+  'pdf.print.byBookmarks': 'Vælg efter bogmærker',
+  'pdf.print.bookmarksHint': 'Vælg de bogmærker, hvis sider du vil udskrive.',
+  'pdf.export.interlaced': 'Interlaced (progressiv)',
+  'pdf.template.title': 'Fra en skabelon',
+  'pdf.template.pick': 'Skabelon',
+  'pdf.template.size': 'Sidestørrelse',
+  'pdf.template.landscape': 'Liggende',
+  'pdf.template.pages': 'Sider',
+  'pdf.template.docTitle': 'Titel (valgfri)',
+  'pdf.template.create': 'Opret PDF',
+  'pdf.template.creating': 'Opretter…',
+  'pdf.template.failed': 'Kunne ikke oprette PDF-filen ud fra skabelonen.',
+  'pdf.template.kind.blanco': 'Tom',
+  'pdf.template.kind.rayado': 'Linjeret',
+  'pdf.template.kind.cuadricula': 'Tern',
+  'pdf.template.kind.puntos': 'Prikket',
+  'pdf.template.kind.factura': 'Faktura',
+  'pdf.template.kind.acta': 'Mødereferat',
+  'pdf.template.kind.carta': 'Brev',
+  'pdf.template.kind.informe': 'Rapport',
+  'pdf.index.use': 'Brug fuldtekstindeks',
+  'pdf.index.status': 'Indeks: {n} dokumenter',
+  'pdf.index.empty': 'Ingen dokumenter indekseret endnu',
+  'pdf.index.building': 'Indekserer {done} af {total}…',
+  'pdf.index.rebuild': 'Opdater indeks',
+  'pdf.index.clear': 'Ryd indeks',
+  'pdf.index.fromCache': 'Søgt i indekset',
+  'pdf.batch.exportForm': 'Eksporter formulardata',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Beskyt med certifikat',
+  'pdf.batch.protectCertHint':
+    'Indsæt et eller flere modtagercertifikater i PEM-format, eller vælg .pem- eller .cer-filer. Kun modtagere med den tilhørende private nøgle kan åbne PDF-filen.',
+  'pdf.batch.protectCertLabel': 'Modtagercertifikater (PEM)',
+  'pdf.batch.protectCertPick': 'Vælg certifikatfiler…',
+  'pdf.batch.protectCertLast':
+    'Dette trin placeres sidst i serien, fordi certifikatkryptering ikke kan genåbnes med adgangskode.',
+  'pdf.objects.editPoints': 'Rediger punkter',
+  'pdf.objects.editPointsHint':
+    'Træk i punkter eller kurvehåndtag for at omforme kurven. Tryk på Esc for at afslutte.',
+  'pdf.objects.textClipNote':
+    'Beskåret med tekst: du kan indsnævre beskæringen eller ændre uigennemsigtigheden, men objektet kan ikke flyttes eller få fjernet beskæringen.',
 };

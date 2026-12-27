@@ -186,24 +186,27 @@ func claseDe(r rune) claseLetra {
 	return deOtra
 }
 
+// claseEn es la clase de la letra `i`. Un apóstrofo entre dos letras es de la palabra
+// («l'aigua», «don't»), como en el navegador.
+func claseEn(r []rune, i, desde int) claseLetra {
+	if (r[i] == '\'' || r[i] == '’') && i > desde && i+1 < len(r) &&
+		claseDe(r[i-1]) == dePalabra && claseDe(r[i+1]) == dePalabra {
+		return dePalabra
+	}
+	return claseDe(r[i])
+}
+
 // palabraEn son los extremos [a, b) de la palabra de las runas `r` en el punto `o`, sin
 // salir de `desde` (el principio escribible del bloque). El punto es un hueco entre dos
 // letras —el clic en la mitad derecha de una letra cae detrás de ella—, así que se mira
-// la de delante y, si esa no es de palabra y la de detrás sí, la de detrás. Un apóstrofo
-// entre dos letras es de la palabra («l'aigua», «don't»), como en el navegador. Sobre un
+// la de delante y, si esa no es de palabra y la de detrás sí, la de detrás. Sobre un
 // salto de línea no hay nada que seleccionar: devuelve el punto.
 func palabraEn(r []rune, o, desde int) (int, int) {
 	o = min(max(o, desde), len(r))
 	if len(r) <= desde {
 		return o, o
 	}
-	clase := func(i int) claseLetra {
-		if (r[i] == '\'' || r[i] == '’') && i > desde && i+1 < len(r) &&
-			claseDe(r[i-1]) == dePalabra && claseDe(r[i+1]) == dePalabra {
-			return dePalabra
-		}
-		return claseDe(r[i])
-	}
+	clase := func(i int) claseLetra { return claseEn(r, i, desde) }
 	i := o
 	switch {
 	case i < len(r) && clase(i) == dePalabra:

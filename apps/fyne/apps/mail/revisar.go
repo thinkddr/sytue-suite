@@ -5,13 +5,13 @@ package mail
 
 import (
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/idna"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
 )
 
@@ -44,7 +44,7 @@ const (
 )
 
 // direccionWeb es un texto que ES una dirección web, entera: con su esquema o sin él.
-var direccionWeb = regexp.MustCompile(`(?i)^(https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?::\d{1,5})?(?:[/?#]\S*)?$`)
+var direccionWeb = expresion.Perezosa(`(?i)^(https?://)?((?:[a-z0-9-]+\.)+[a-z]{2,24})(?::\d{1,5})?(?:[/?#]\S*)?$`)
 
 // extensionesDeFichero: «Informe.pdf» o «notas.md» tienen forma de dominio y son nombres de
 // fichero, que es lo que ponen Drive y compañía de texto en sus enlaces. Sin esquema ni
@@ -107,7 +107,7 @@ func casaDe(maquina string) string {
 }
 
 // minusculo es 0 o 1, con «px» o sin él: lo que mide un píxel de seguimiento.
-var minusculo = regexp.MustCompile(`(?i)^\s*[01](?:px)?\s*$`)
+var minusculo = expresion.Perezosa(`(?i)^\s*[01](?:px)?\s*$`)
 
 func esRastreador(img *html.Node) bool {
 	src, _ := atributoDe(img, "src")

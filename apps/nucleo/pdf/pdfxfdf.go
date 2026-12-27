@@ -13,10 +13,15 @@
 package pdf
 
 import (
+	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"strings"
 )
+
+// ErrSinFormulario indica que el documento no tiene campos de formulario que exportar.
+var ErrSinFormulario = errors.New("pdf: el documento no tiene campos de formulario")
 
 // maxXFDFBytes acota lo que se acepta importar. Un fichero de datos de
 // formulario son kilobytes; megas significan que alguien mandó otra cosa.
@@ -32,7 +37,7 @@ const maxCamposXFDF = 5000
 func (d *PDFDoc) ExportarXFDF(nombreFichero string) ([]byte, error) {
 	campos := d.CamposDelFormulario()
 	if len(campos) == 0 {
-		return nil, fmt.Errorf("pdf: el documento no tiene campos de formulario")
+		return nil, ErrSinFormulario
 	}
 
 	var b strings.Builder
@@ -180,4 +185,49 @@ func (c CampoFormulario) valorParaExportar() string {
 		return c.valorCrudo
 	}
 	return c.Valor
+}
+
+// ExportarDatosJSON devuelve los valores de los campos del formulario como un objeto JSON.
+func (d *PDFDoc) ExportarDatosJSON() ([]byte, error) {
+	campos := d.CamposDelFormulario()
+	if len(campos) == 0 {
+		return nil, ErrSinFormulario
+	}
+	datos := map[string]any{}
+	for _, c := range campos {
+		if c.Tipo == CampoBoton || c.Nombre == "" {
+			continue
+		}
+		if c.Multiple {
+			datos[c.Nombre] = c.exportadasDeLista()
+		} else {
+			datos[c.Nombre] = c.valorParaExportar()
+		}
+	}
+	if len(datos) == 0 {
+		return nil, ErrSinFormulario
+	}
+	return json.Marshal(datos)
+}
+
+// ExportarDatosCSV devuelve los valores de los campos del formulario en CSV UTF-8 con BOM
+// y celdas saneadas contra inyección de fórmulas (hojaCSV).
+func (d *PDFDoc) ExportarDatosCSV(idioma string) ([]byte, error) {
+	campos := d.CamposDelFormulario()
+	if len(campos) == 0 {
+		return nil, ErrSinFormulario
+	}
+	titulos := make([]string, 0, len(campos))
+	fila := make([]celdaDeHoja, 0, len(campos))
+	for _, c := range campos {
+		if c.Tipo == CampoBoton || c.Nombre == "" {
+			continue
+		}
+		titulos = append(titulos, c.Nombre)
+		fila = append(fila, c.enHoja(""))
+	}
+	if len(titulos) == 0 {
+		return nil, ErrSinFormulario
+	}
+	return hojaCSV(titulos, [][]celdaDeHoja{fila}, idioma)
 }

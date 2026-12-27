@@ -10,6 +10,9 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"runtime"
+	"sync"
+	"sync/atomic"
 )
 
 // opcionesJPX cambian lo que sale, no cómo se decodifica.
@@ -131,34 +134,79 @@ func (img *imagenJPX) reduccionNecesaria(tope int) (int, error) {
 	return red, nil
 }
 
+type tareaCB struct {
+	tc *tcJPX
+	b  *bandaJPX
+	bl *bloqueCodigo
+}
+
 // decodificarBloques pasa cada code-block por EBCOT y deja sus coeficientes ya
 // cuantificados en el búfer del tile-componente, en la disposición de Mallat.
 func (td *tileDec) decodificarBloques() {
+	var tareas []tareaCB
 	for _, tc := range td.tcs {
-		final := tc.res[len(tc.res)-1-tc.reduccion]
-		tc.anchoBuf, tc.altoBuf = final.x1-final.x0, final.y1-final.y0
-		if tc.anchoBuf <= 0 || tc.altoBuf <= 0 {
-			continue
-		}
-		n := tc.anchoBuf * tc.altoBuf
-		if tc.est.reversible {
-			tc.buf32 = make([]int32, n)
-		} else {
-			tc.bufF = make([]float32, n)
-		}
-		var tmp []int32
-		var t1 t1JPX
-		for r := 0; r < len(tc.res)-tc.reduccion; r++ {
-			for _, b := range tc.res[r].bandas {
-				if r > 0 {
-					b.situar(tc.res[r-1])
-				}
-				for i := range b.bloques {
-					tmp = tc.decodificarBloque(&t1, b, &b.bloques[i], tmp)
+		tareas = tc.prepararBloques(tareas)
+	}
+	ejecutarTareasCB(tareas)
+}
+
+func (tc *tcJPX) prepararBloques(tareas []tareaCB) []tareaCB {
+	final := tc.res[len(tc.res)-1-tc.reduccion]
+	tc.anchoBuf, tc.altoBuf = final.x1-final.x0, final.y1-final.y0
+	if tc.anchoBuf <= 0 || tc.altoBuf <= 0 {
+		return tareas
+	}
+	n := tc.anchoBuf * tc.altoBuf
+	if tc.est.reversible {
+		tc.buf32 = make([]int32, n)
+	} else {
+		tc.bufF = make([]float32, n)
+	}
+	for r := 0; r < len(tc.res)-tc.reduccion; r++ {
+		for _, b := range tc.res[r].bandas {
+			if r > 0 {
+				b.situar(tc.res[r-1])
+			}
+			for i := range b.bloques {
+				if bl := &b.bloques[i]; bl.incluido && len(bl.segmentos) > 0 {
+					tareas = append(tareas, tareaCB{tc: tc, b: b, bl: bl})
 				}
 			}
 		}
 	}
+	return tareas
+}
+
+func ejecutarTareasCB(tareas []tareaCB) {
+	trabajadores := min(runtime.GOMAXPROCS(0), len(tareas)/4)
+	if trabajadores < 2 {
+		var tmp []int32
+		var t1 t1JPX
+		for _, t := range tareas {
+			tmp = t.tc.decodificarBloque(&t1, t.b, t.bl, tmp)
+		}
+		return
+	}
+	// Cada code-block escribe en un rectángulo disjunto de su componente.
+	var prox atomic.Int64
+	var wg sync.WaitGroup
+	wg.Add(trabajadores)
+	for range trabajadores {
+		go func() {
+			defer wg.Done()
+			var tmp []int32
+			var t1 t1JPX
+			for {
+				i := int(prox.Add(1) - 1)
+				if i >= len(tareas) {
+					return
+				}
+				t := tareas[i]
+				tmp = t.tc.decodificarBloque(&t1, t.b, t.bl, tmp)
+			}
+		}()
+	}
+	wg.Wait()
 }
 
 // situar coloca la banda en el búfer de la componente, que va en el orden de

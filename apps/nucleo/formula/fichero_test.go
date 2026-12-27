@@ -30,6 +30,9 @@ func TestLosNombresDeFuncionDeUnFichero(t *testing.T) {
 		{`@A1:A10*2+@INDEX(A1:A9,1)`, `_xlfn.SINGLE(A1:A10)*2+_xlfn.SINGLE(INDEX(A1:A9,1))`, `@A1:A10*2+@INDEX(A1:A9,1)`},
 		{`1E5+SHEET+Ventas[IFS(]`, `1E5+SHEET+Ventas[IFS(]`, `1E5+SHEET+Ventas[IFS(]`},
 		{`MAP(A1:A3,LAMBDA(x,[y],x+y))`, `_xlfn.MAP(A1:A3,_xlfn.LAMBDA(_xlpm.x,_xlop.y,_xlpm.x+_xlpm.y))`, `COM.MICROSOFT.MAP(A1:A3,COM.MICROSOFT.LAMBDA(x,[y],x+y))`},
+		{`LAMBDA(x,x*2)(5)`, `_xlfn.LAMBDA(_xlpm.x,_xlpm.x*2)(5)`, `COM.MICROSOFT.LAMBDA(x,x*2)(5)`},
+		{`LAMBDA(x,LAMBDA(y,x+y))(2)(3)`, `_xlfn.LAMBDA(_xlpm.x,_xlfn.LAMBDA(_xlpm.y,_xlpm.x+_xlpm.y))(2)(3)`, `COM.MICROSOFT.LAMBDA(x,COM.MICROSOFT.LAMBDA(y,x+y))(2)(3)`},
+		{`LAMBDA(a,[b],IF(ISOMITTED(b),a,a+b))(4)`, `_xlfn.LAMBDA(_xlpm.a,_xlop.b,IF(_xlfn.ISOMITTED(_xlpm.b),_xlpm.a,_xlpm.a+_xlpm.b))(4)`, `COM.MICROSOFT.LAMBDA(a,[b],IF(ISOMITTED(b),a,a+b))(4)`},
 	}
 	for _, c := range casos {
 		if s := ParaExcel(c.editor, "Ventas"); s != c.excel {

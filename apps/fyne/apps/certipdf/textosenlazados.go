@@ -39,12 +39,14 @@ const (
 // loQueCabe es lo que se puede hacer con esos.
 func loQueCabe(suyos []TextoPuesto) map[string]bool {
 	varios, enlazables, enlazado := len(suyos) > 1, len(suyos) > 1, false
+	mismaPagina := len(suyos) > 0
 	for _, t := range suyos {
+		mismaPagina = mismaPagina && t.Pagina == suyos[0].Pagina
 		enlazables = enlazables && t.SoloMover == ""
 		enlazado = enlazado || t.Cadena != ""
 	}
 	return map[string]bool{
-		unirTextos: varios, enlazarTextos: enlazables, soltarTextos: enlazado, trazarTextos: len(suyos) > 0,
+		unirTextos: varios && mismaPagina, enlazarTextos: enlazables, soltarTextos: enlazado, trazarTextos: len(suyos) > 0,
 		// De un solo renglón no hay por dónde, salvo escribiendo en él.
 		partirTexto: len(suyos) == 1 && suyos[0].conRenglones(),
 	}
@@ -118,7 +120,7 @@ func (e *escritura) partir() {
 	luego := func(bien bool) {
 		// Si se ha tecleado más mientras se guardaba, sigue abierto.
 		if bien && p.escribe == nil && e.de.ID != "" {
-			p.cambiarTextos(elegidos{e.de.Pagina, []string{e.de.ID}}, map[string]any{"hacer": partirTexto, "en": []int{en}}, nil)
+			p.cambiarTextos(elegidos{pagina: e.de.Pagina, ids: []string{e.de.ID}}, map[string]any{"hacer": partirTexto, "en": []int{en}}, nil)
 		}
 	}
 	e.salir(func(bien bool) {
@@ -163,6 +165,7 @@ func (p *Pantalla) cadenasDeLaHoja(h *Hoja) *capaDeCadenas {
 	c := &capaDeCadenas{h: h}
 	type sitio struct {
 		cadena string
+		origen int
 		lugar  int
 	}
 	puesto := map[sitio]int{}
@@ -171,14 +174,14 @@ func (p *Pantalla) cadenasDeLaHoja(h *Hoja) *capaDeCadenas {
 			continue
 		}
 		q := t.esquinas(h.pagina)
-		puesto[sitio{t.Cadena, t.Lugar}] = len(c.eslabones)
+		puesto[sitio{t.Cadena, t.origenCadena(), t.Lugar}] = len(c.eslabones)
 		c.eslabones = append(c.eslabones, eslabon{empieza: q[0], acaba: q[2], fuera: haciaFuera(t.Giro), lugar: t.Lugar, sigue: -1})
 	}
 	if len(c.eslabones) == 0 {
 		return nil
 	}
 	for s, k := range puesto {
-		if sigue, hay := puesto[sitio{s.cadena, s.lugar + 1}]; hay {
+		if sigue, hay := puesto[sitio{s.cadena, s.origen, s.lugar + 1}]; hay {
 			c.eslabones[k].sigue = sigue
 		}
 	}

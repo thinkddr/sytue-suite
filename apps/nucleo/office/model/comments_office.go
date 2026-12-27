@@ -9,11 +9,12 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los COMENTARIOS de un documento no viven en su HTML: el HTML solo lleva el ancla
@@ -319,7 +320,7 @@ type odfComments struct {
 	reading bool // leyendo el cuerpo de una anotación: su texto no es texto anclado
 }
 
-var reAnnotationEnd = regexp.MustCompile(`<office:annotation-end[^>]*\soffice:name="([^"]*)"`)
+var reAnnotationEnd = expresion.Perezosa(`<office:annotation-end[^>]*\soffice:name="([^"]*)"`)
 
 func newODFComments(content []byte) *odfComments {
 	c := &odfComments{byName: map[string]*rawComment{}, ends: map[string]bool{}, start: map[string]int{}}

@@ -27,9 +27,11 @@ import {
   themeColorSwatch,
 } from '@sytue/ui';
 import { translate, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useT } from '../i18n/index.js';
 
 function OrgAppearanceCard<T extends string>({
+  locale,
   eje,
   opciones,
   valor,
@@ -39,6 +41,7 @@ function OrgAppearanceCard<T extends string>({
   rotulo,
   muestra,
 }: {
+  locale: Locale;
   /** El eje en Sytue ID: `PUT /api/admin/org/<eje>` con `{ <eje>: valor }`. */
   eje: 'color' | 'forma';
   opciones: readonly T[];
@@ -53,17 +56,19 @@ function OrgAppearanceCard<T extends string>({
   const [actual, setActual] = useState(valor);
   const [ocupado, setOcupado] = useState(false);
   const [error, setError] = useState(false);
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
 
   async function elegir(o: T) {
     if (o === actual || ocupado) return;
     setOcupado(true);
     setError(false);
     try {
-      const res = await fetch(`/api/admin/org/${eje}`, {
+      const res = await sesion.mandar(`/api/admin/org/${eje}`, {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ [eje]: o }),
       });
+      if (!res) return;
       // Sin mirar la respuesta, un 403 marcaba la opción y el valor seguía siendo
       // el anterior: éxito fingido.
       if (!res.ok) throw new Error(String(res.status));
@@ -115,6 +120,7 @@ function OrgAppearanceCard<T extends string>({
             </button>
           ))}
         </div>
+        {sesion.aviso}
         {error ? (
           <p class="text-danger-text text-xs" role="alert">
             {fallo}
@@ -130,6 +136,7 @@ export function OrgColorCard({ locale, color }: { locale: Locale; color: string 
   const t = useT(locale);
   return (
     <OrgAppearanceCard
+      locale={locale}
       eje="color"
       opciones={THEME_COLORS}
       valor={color}
@@ -147,6 +154,7 @@ export function OrgFormaCard({ locale, forma }: { locale: Locale; forma: string 
   const t = useT(locale);
   return (
     <OrgAppearanceCard
+      locale={locale}
       eje="forma"
       opciones={THEME_FORMAS}
       valor={forma}

@@ -293,6 +293,8 @@ export const ga: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Cad atá scríofa ar an gcomhartha?',
   'viewer.askSend': 'Fiafraigh',
   'viewer.askFailed': 'Níorbh fhéidir an cheist a fhreagairt',
+  'viewer.encryptedNote':
+    'Ní dhíchriptítear an grianghraf seo ach ar an ngléas seo. Ní chuimsíonn grianghraif chosúla, In aice láimhe ná cuimhní é, agus ní fheiceann Sytue AI é ach má chuireann tú ceist faoi.',
   'viewer.askNotSaved': 'Ní shábháiltear an freagra sa ghrianghraf.',
   'viewer.infoDescription': 'Cad atá sa ghrianghraf',
   'viewer.infoTags': 'Clibeanna',

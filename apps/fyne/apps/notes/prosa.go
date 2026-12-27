@@ -262,6 +262,9 @@ type Maquetado struct {
 	Lineas  []LineaProsa
 	Adornos []Adorno
 	Alto    float32
+	// FinContenido es la Y donde acaba visualmente el último bloque (incluido el
+	// borde inferior de una tabla, unas columnas o un panel, sin su margen exterior).
+	FinContenido float32
 	// Bloques es dónde empieza y acaba cada bloque (para el editor: ir al principio de
 	// uno vacío y saber qué línea es la suya).
 	Bloques []CajaBloque
@@ -480,6 +483,7 @@ func maquetarEn(d *Documento, ancho, ventana float32, v tema.Variante, letra ...
 	if cj.abierta != nil {
 		y, margenPrevio = cj.cerrar(y)
 	}
+	m.FinContenido = y
 	// El último margen de abajo se queda dentro del cuerpo: es un contexto propio.
 	m.Alto = y + margenPrevio
 	return m
@@ -498,6 +502,8 @@ func (m *Maquetado) bloque(i int, b Bloque, e estiloBloque, y, ancho float32, nu
 		case opacoColumnas:
 			// En un panel, con su sangría y su relleno, como el texto de al lado.
 			return m.columnasOpacas(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
+		case opacoSuelto:
+			return m.sueltoOpaco(i, b, e.x, y, max(ancho-e.x-e.der, 1), v)
 		}
 	case Codigo:
 		// El fondo va detrás del texto, con su relleno. Con lenguaje, su nombre va en una
@@ -1125,6 +1131,25 @@ func (l LineaProsa) PosEn(x float32) int {
 	return min(mejor, l.Hasta)
 }
 
+// letraEn es PosEn sin salirse de la línea `i`: ver finDe.
+func (m *Maquetado) letraEn(i int, x float32) int {
+	return min(m.Lineas[i].PosEn(x), m.finDe(i))
+}
+
+// finDe es la última posición de la línea `i`. Si la parte un blanco es la de delante de él,
+// como en el navegador: la de detrás es ya la primera de la línea siguiente.
+func (m *Maquetado) finDe(i int) int {
+	l := m.Lineas[i]
+	n := len(l.Trozos)
+	if n == 0 || i+1 >= len(m.Lineas) || m.Lineas[i+1].Bloque != l.Bloque || m.Lineas[i+1].Desde != l.Hasta {
+		return l.Hasta
+	}
+	if r, _ := utf8.DecodeLastRuneInString(l.Trozos[n-1].Texto); !unicode.IsSpace(r) {
+		return l.Hasta
+	}
+	return max(l.Hasta-1, l.Desde)
+}
+
 // Prosa es el cuerpo de una nota en LECTURA: el documento maquetado y pintado.
 //
 // Pulsarla es empezar a escribir (`onEdit` de la web), salvo sobre un enlace, que se
@@ -1141,7 +1166,9 @@ type Prosa struct {
 	Letra *Letra
 
 	AlPulsar func()
-	AlEnlace func(href string)
+	// AlPulsarEn, si está, es lo mismo sabiendo sobre qué letra se ha pulsado.
+	AlPulsarEn func(Pos)
+	AlEnlace   func(href string)
 	// AlImagen amplía una imagen del cuerpo y AlCopiarCodigo copia un bloque de código: son
 	// botones de verdad encima de la prosa (lectura.go). Sin ellos no salen.
 	AlImagen       func(img image.Image, alt string)
@@ -1314,8 +1341,15 @@ func (p *Prosa) Tapped(e *fyne.PointEvent) {
 		}
 	}
 	if href := p.enlaceEn(e.Position); href != "" && p.AlEnlace != nil {
+		p.cerrarPrevia()
 		p.AlEnlace(href)
 		return
+	}
+	if p.AlPulsarEn != nil && p.maq != nil {
+		if q, ok := p.maq.posEn(e.Position.X, e.Position.Y); ok {
+			p.AlPulsarEn(q)
+			return
+		}
 	}
 	llamar0(p.AlPulsar)
 }
@@ -1582,8 +1616,8 @@ func pintarTrozo(l LineaProsa, t Trozo, v tema.Variante) []fyne.CanvasObject {
 			}
 			return []fyne.CanvasObject{hueco}
 		}
-		im := canvas.NewImageFromImage(t.img.img)
-		im.FillMode = canvas.ImageFillStretch
+		im := &canvas.Image{FillMode: canvas.ImageFillStretch}
+		ponerFoto(im, t.img.img)
 		im.ScaleMode = canvas.ImageScaleSmooth
 		im.Move(fyne.NewPos(t.X, y))
 		im.Resize(fyne.NewSize(t.img.an, t.img.al))

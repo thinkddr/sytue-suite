@@ -9,6 +9,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 )
 
 func zipDe(t *testing.T, ficheros map[string]string) []byte {
@@ -234,5 +235,71 @@ func TestMarkdownAHTMLNoFormateaDentroDeLosEnlacesNiInventaTablas(t *testing.T) 
 	}
 	if got := MarkdownAHTML("a | b\n---"); got != "<p>a | b</p><hr>" {
 		t.Errorf("un párrafo con «|» y una raya salió %q", got)
+	}
+}
+
+func TestLeerImportableConservaFechasDeEvernoteMarkdownYZip(t *testing.T) {
+	// Evernote (.enex): <created> y <updated> en formato básico UTC.
+	enex := `<?xml version="1.0" encoding="UTF-8"?>
+<en-export><note>
+  <title>Diario</title>
+  <created>20220315T083000Z</created>
+  <updated>20230720T194512Z</updated>
+  <content><![CDATA[<en-note><p>Hola</p></en-note>]]></content>
+</note></en-export>`
+	_, notas, err := LeerImportable([]byte(enex), "Evernote.enex")
+	if err != nil || len(notas) != 1 {
+		t.Fatalf("enex: %v (%d)", err, len(notas))
+	}
+	wantCreado := time.Date(2022, 3, 15, 8, 30, 0, 0, time.UTC)
+	wantActualizado := time.Date(2023, 7, 20, 19, 45, 12, 0, time.UTC)
+	if !notas[0].CreatedAt.Equal(wantCreado) || !notas[0].UpdatedAt.Equal(wantActualizado) {
+		t.Errorf("fechas enex = (%v, %v); quiero (%v, %v)", notas[0].CreatedAt, notas[0].UpdatedAt, wantCreado, wantActualizado)
+	}
+
+	// Markdown con cabecera YAML (Obsidian/Notion).
+	md := "---\ncreated: 2021-11-05T10:00:00Z\nupdated: 2024-02-01\n---\n# Proyecto\nDetalle\n"
+	_, mdNotas, err := LeerImportable([]byte(md), "Proyecto.md")
+	if err != nil || len(mdNotas) != 1 {
+		t.Fatalf("md: %v (%d)", err, len(mdNotas))
+	}
+	wantMdC := time.Date(2021, 11, 5, 10, 0, 0, 0, time.UTC)
+	wantMdU := time.Date(2024, 2, 1, 0, 0, 0, 0, time.UTC)
+	if !mdNotas[0].CreatedAt.Equal(wantMdC) || !mdNotas[0].UpdatedAt.Equal(wantMdU) {
+		t.Errorf("fechas md = (%v, %v); quiero (%v, %v)", mdNotas[0].CreatedAt, mdNotas[0].UpdatedAt, wantMdC, wantMdU)
+	}
+
+	// ZIP de Markdown sin cabecera YAML: usa la fecha de modificación de la entrada ZIP.
+	mod := time.Date(2023, 5, 10, 14, 22, 0, 0, time.UTC)
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	hdr := &zip.FileHeader{Name: "Bóveda/nota.md", Method: zip.Deflate, Modified: mod}
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("Contenido sin front matter")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, zipNotas, err := LeerImportable(buf.Bytes(), "Bóveda.zip")
+	if err != nil || len(zipNotas) != 1 {
+		t.Fatalf("zip: %v (%d)", err, len(zipNotas))
+	}
+	if !zipNotas[0].CreatedAt.Equal(mod) || !zipNotas[0].UpdatedAt.Equal(mod) {
+		t.Errorf("fechas zip = (%v, %v); quiero (%v, %v)", zipNotas[0].CreatedAt, zipNotas[0].UpdatedAt, mod, mod)
+	}
+}
+
+func TestNormalizeAdmiteNotasMayoresDe200KBHastaMaxNoteContent(t *testing.T) {
+	larga := NoteInput{Kind: KindText, Title: "Larga", Content: "<p>" + strings.Repeat("a", 300_000) + "</p>"}
+	if err := larga.Normalize(false); err != nil {
+		t.Fatalf("una nota de 300 KB fue rechazada: %v", err)
+	}
+	demasiado := NoteInput{Kind: KindText, Title: "Enorme", Content: "<p>" + strings.Repeat("a", MaxNoteContent+1) + "</p>"}
+	if err := demasiado.Normalize(false); !errors.Is(err, ErrInvalidInput) {
+		t.Fatalf("una nota por encima de MaxNoteContent devolvió %v; quiero ErrInvalidInput", err)
 	}
 }

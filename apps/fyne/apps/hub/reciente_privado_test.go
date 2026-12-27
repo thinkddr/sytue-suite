@@ -111,3 +111,90 @@ func TestLoDelDispositivoSeAbreEnSuApp(t *testing.T) {
 		t.Errorf("la fila no da el resultado: %v", abierto)
 	}
 }
+
+// Drive desde la bóveda: cuando falta, tanto la portada como /actividad lo incluyen en
+// SinLeer y enseñan el aviso «en dispositivo»; en cuanto se lee del dispositivo, sus
+// ficheros se mezclan en ambas pantallas, Drive desaparece del aviso y al pulsar una fila
+// se abre en la app Drive con su ruta de vista previa.
+func TestDrivePrivadoEnPortadaYActividad(t *testing.T) {
+	es, err := i18n.New("es", i18n.Common(), catalogos.Portal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ahora := time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)
+	hace := ahora.Add(-time.Hour)
+	tam := int64(2048)
+
+	// Sin bóveda de Drive abierta: Drive y Bases salen en el aviso de ambas pantallas.
+	d := &hubConPrivadosDoble{res: api.HubBusqueda{
+		Hits: []api.HubHit{{Source: "mail", ID: "m1", Title: "Reunión", URL: "https://mail.sytue.eu/mail/m/1", Timestamp: &hace}},
+		Sources: []api.HubOrigen{
+			{Source: "mail"},
+			{Source: "drive", Private: true},
+			{Source: "bases", Private: true},
+		},
+	}}
+	v := NuevaVista(es, nil, ahora).Con(d)
+	v.cargarReciente()
+	v.cargarActividad("")
+	if !slices.Equal(v.lanzador.Reciente.SinLeer, []string{"drive", "bases"}) {
+		t.Fatalf("portada SinLeer = %v; quería [drive bases]", v.lanzador.Reciente.SinLeer)
+	}
+	if !slices.Equal(v.actividad.SinLeer, []string{"drive", "bases"}) {
+		t.Fatalf("actividad SinLeer = %v; quería [drive bases]", v.actividad.SinLeer)
+	}
+
+	ac := NuevaActividad(es, ahora)
+	ac.Estado = Listo
+	ac.Items = v.actividad.Items
+	ac.SinLeer = v.actividad.SinLeer
+	r := test.WidgetRenderer(ac).(*actividadRenderer)
+	pintaWidget(t, ac, r.alto)
+	if r.avisoPriv == nil {
+		t.Fatal("actividad no pinta el aviso de productos en el dispositivo")
+	}
+
+	// Con Drive leído desde su bóveda: Drive desaparece del aviso y sus ficheros se mezclan.
+	hitDrive := api.HubHit{
+		Source: "drive", Kind: "file", ID: "f1", Title: "contrato.pdf",
+		SizeBytes: &tam, URL: "https://drive.sytue.eu/drive/?preview=%2Fcontrato.pdf",
+		Timestamp: &hace, DelDispositivo: true,
+	}
+	d.res = api.HubBusqueda{
+		Hits: []api.HubHit{hitDrive, d.res.Hits[0]},
+		Sources: []api.HubOrigen{
+			{Source: "mail"},
+			{Source: "drive", Private: true, DelDispositivo: true},
+			{Source: "bases", Private: true},
+		},
+	}
+	v.cargarReciente()
+	v.cargarActividad("")
+	if !slices.Equal(v.lanzador.Reciente.SinLeer, []string{"bases"}) {
+		t.Fatalf("portada con Drive leído SinLeer = %v; Drive debía desaparecer", v.lanzador.Reciente.SinLeer)
+	}
+	if !slices.Equal(v.actividad.SinLeer, []string{"bases"}) {
+		t.Fatalf("actividad con Drive leído SinLeer = %v; Drive debía desaparecer", v.actividad.SinLeer)
+	}
+	if len(v.lanzador.Reciente.Items) != 2 || v.lanzador.Reciente.Items[0].Title != "contrato.pdf" {
+		t.Fatalf("portada no mezcló Drive: %+v", v.lanzador.Reciente.Items)
+	}
+	if len(v.actividad.Items) != 2 || v.actividad.Items[0].Title != "contrato.pdf" {
+		t.Fatalf("actividad no mezcló Drive: %+v", v.actividad.Items)
+	}
+
+	// Sin productos faltantes, el aviso desaparece también en /actividad.
+	ac.SinLeer = nil
+	r.Refresh()
+	if r.avisoPriv != nil {
+		t.Fatal("actividad sigue pintando el aviso sin productos en SinLeer")
+	}
+
+	// Abrir un fichero de Drive leído del dispositivo va por el esquema nativo de Drive.
+	abridor := &abridorDoble{}
+	v.abrir = abridor
+	v.AbrirHit(hitDrive)
+	if want := []string{"sytue-drive:/drive/?preview=%2Fcontrato.pdf"}; !slices.Equal(abridor.abiertas, want) {
+		t.Errorf("AbrirHit de Drive abrió %v, quiero %v", abridor.abiertas, want)
+	}
+}

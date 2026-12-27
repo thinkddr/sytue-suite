@@ -244,6 +244,8 @@ export const pt: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'O que diz a placa?',
   'viewer.askSend': 'Perguntar',
   'viewer.askFailed': 'Não foi possível responder à pergunta',
+  'viewer.encryptedNote':
+    'Esta foto só é desencriptada neste dispositivo. As fotos semelhantes, Por perto e as memórias não a incluem, e o Sytue AI só a vê se perguntares por ela.',
   'viewer.askNotSaved': 'A resposta não fica guardada na foto.',
   'viewer.infoDescription': 'O que há na foto',
   'viewer.infoTags': 'Etiquetas',

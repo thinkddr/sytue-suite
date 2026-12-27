@@ -37,7 +37,7 @@ import (
 // firma sin identificación reciente es 403, y un traspaso (`handover`) lo exige
 // siempre, solo en `mail` y nunca colgado de una clave que ya estaba sin él.
 type Fake struct {
-	t     *testing.T
+	t     testing.TB
 	scope storage.Scope
 
 	mu        sync.Mutex
@@ -101,7 +101,7 @@ type Fake struct {
 }
 
 // New arranca el servidor y devuelve los dos clientes reales que hablan con él.
-func New(t *testing.T, scope storage.Scope) (*Fake, *api.Drive, *api.Account) {
+func New(t testing.TB, scope storage.Scope) (*Fake, *api.Drive, *api.Account) {
 	t.Helper()
 	f := &Fake{t: t, scope: scope, txns: map[string]int{}}
 	server := httptest.NewServer(f)

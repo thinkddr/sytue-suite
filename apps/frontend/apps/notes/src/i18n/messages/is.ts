@@ -144,8 +144,7 @@ export const is: AppCatalog<typeof en> = {
   'notebook.title': 'Heiti',
   'layout.label': 'Útlit',
   'layout.tree': 'Tré',
-  'layout.tree.hint':
-    'Minnispunktar sem tré vinstra megin, minnispunkturinn hægra megin. Sjálfgefið.',
+  'layout.tree.hint': 'Minnispunktar sem tré vinstra megin, minnispunkturinn hægra megin.',
   'tree.rename': 'Endurnefna',
   'tree.newInside': 'Nýr minnispunktur innan í',
   'tree.unnest': 'Taka út úr foreldri sínu',

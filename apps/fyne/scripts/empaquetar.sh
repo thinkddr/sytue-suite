@@ -252,10 +252,10 @@ metadato() { # <dir> <clave> [sección]
 # --- SYTUE ONE EN LAS TIENDAS DE APPLE: UN BINARIO CON SECCIONES ----------------
 # Decisión del dueño (2026-12-06, apps/fyne/conjunto/LEEME.md): SOLO en la App Store de iOS
 # y en la Mac App Store, el Hub sale como «Sytue One» con Docus, Calcus, Diapos, CertiPDF,
-# Notes, Drive, Photos, Bases y ERP dentro, como secciones del mismo binario; y Mail, con
-# Contacts. Lo declara el anfitrión en su FyneApp.toml (`conjunto_apple = "docus,…"`) y, en
-# los empaquetados de esas tiendas (`tienda_apple`: ios, iossimulator, macappstore y la fase
-# de Xcode), quiere decir:
+# Cast, Bases y ERP dentro, como secciones del mismo binario; y Mail, con Contacts. Drive y
+# Photos salieron el 2026-12-27: también ahí son su propia app. Lo declara el anfitrión en
+# su FyneApp.toml (`conjunto_apple = "docus,…"`) y, en los empaquetados de esas tiendas
+# (`tienda_apple`: ios, iossimulator, macappstore y la fase de Xcode), quiere decir:
 #
 #   - la etiqueta de Go `conjunto` (`etiquetas_go`), con la que cmd/<anfitrión> monta sus
 #     secciones (cmd/hub/conjunto.go);
@@ -263,19 +263,18 @@ metadato() { # <dir> <clave> [sección]
 #     Hub», en CFBundleName, CFBundleDisplayName y el .app;
 #   - lo que el sistema tiene que saber de cada sección, sumado al anfitrión
 #     (`con_secciones`): sus esquemas `sytue-<producto>` y sus `esquemas_extra` (lo que las
-#     demás apps ya mandan a Docus o a Drive llega a Sytue One), sus tipos de documento, la
-#     fototeca de Photos (las claves de uso del Info.plist y el derecho de sandbox) y sus
+#     demás apps ya mandan a Docus o a Cast llega a Sytue One), sus tipos de documento, la
+#     fototeca si alguna la lee (las claves de uso del Info.plist y el derecho de sandbox;
+#     hoy ninguna, y la etiqueta `conjunto` deja PhotoKit fuera del binario) y sus
 #     derechos de sandbox (`derechos_tienda`): la unión, y nunca `network.server`, porque una
 #     app con llamadas no puede ir dentro (`conjunto_de`);
 #   - las contenidas no se publican solas (`publicables ios|macappstore`) ni se empaquetan
 #     sueltas para esas tiendas (`contenidas_apple`).
 #
-# LO QUE NO ENTRA, DE MOMENTO: la extensión File Provider de Drive (Drive en «Archivos» y en
-# el Finder, `archivos = "si"`). Va atada al App ID de Drive —su App Group `group.<App ID>`,
-# su grupo de llavero `.shared` y sus perfiles (`derechos_archivos`)— y llevarla a
-# `eu.sytue.one` es otra migración: dentro de Sytue One, Drive va sin ella. Tampoco se
-# suman `llamadas`, `enlaces` ni `archivos` de las secciones. En Developer ID la sigue
-# llevando Sytue Drive.
+# LA EXTENSIÓN File Provider de Drive (Drive en «Archivos» y en el Finder, `archivos = "si"`)
+# va atada al App ID de Drive —su App Group `group.<App ID>`, su grupo de llavero `.shared` y
+# sus perfiles (`derechos_archivos`)—: la lleva Sytue Drive y nunca un anfitrión. Tampoco se
+# suman `enlaces` ni `archivos` de las secciones.
 #
 # El refresco del widget en segundo plano de iOS es UNO por binario, el del anfitrión
 # (`<App ID>.refresco`, `plist_refresco`): el fork registra el primero de
@@ -515,9 +514,9 @@ sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
 #   - personal-information.photos-library: solo las que leen la fototeca de Fotos
 #     (`fototeca = "si"`, Photos y su copia de seguridad, apps/nucleo/carrete).
 #   - Sytue One (un anfitrión con sus secciones, «SYTUE ONE EN LAS TIENDAS DE APPLE»): los
-#     de arriba con lo que pida CUALQUIERA de sus secciones (`files.user-selected` y la
-#     fototeca). Ninguna sección trae llamadas ni File Provider: ni network.server, ni
-#     cámara y micrófono, ni el grupo `.shared` de Drive.
+#     de arriba con lo que pida CUALQUIERA de sus secciones (`files.user-selected`, y la
+#     cámara, el micrófono y network.server de Cast). Ninguna trae la fototeca ni el grupo
+#     `.shared` del File Provider: Photos y Drive son su propia app.
 #   - un SEGUNDO keychain-access-group, `<equipo>.<App ID>.shared`: solo las que llevan
 #     la extensión File Provider (`archivos = "si"`, Drive). Ahí deja la app la contraseña
 #     de aplicación con la que la extensión habla WebDAV, y es un grupo aparte para que la
@@ -2172,7 +2171,7 @@ fi
 # por línea: Face ID (iOS), micrófono y cámara (las apps con `llamadas`) y la fototeca
 # (`fototeca`: leerla para la copia de seguridad y guardar en ella lo que se baja; sin las
 # dos claves, iOS y macOS matan la app al pedir el permiso, apps/nucleo/carrete). En Sytue
-# One, la fototeca de cualquiera de sus secciones (Photos).
+# One, lo que pida cualquiera de sus secciones.
 usos_apple() { # <macos|ios|iossimulator> <dir de la app>
   local fototeca llamadas
   fototeca="$(alguna_declara "$2" fototeca)" || return 1

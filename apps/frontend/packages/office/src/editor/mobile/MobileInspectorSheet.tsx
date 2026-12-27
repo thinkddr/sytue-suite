@@ -576,29 +576,37 @@ export function MobileInspectorSheet({ ctx }: { ctx: EditorContext }): JSX.Eleme
                 >
                   <EditorIcon name="strike" />
                 </button>
+                <button
+                  type="button"
+                  aria-label={t('format.superscript')}
+                  aria-pressed={isSheet ? sheetStyle.sup === true : undefined}
+                  disabled={ro}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    isSheet
+                      ? dispatchSheetCommand('style', JSON.stringify({ sup: !sheetStyle.sup }))
+                      : ctx.exec('superscript')
+                  }
+                  class={cx(
+                    SEG_BTN,
+                    isSheet && sheetStyle.sup === true
+                      ? 'bg-selected text-text font-semibold'
+                      : 'text-text-muted hover:text-text',
+                  )}
+                >
+                  <EditorIcon name="superscript" />
+                </button>
                 {!isSheet && (
-                  <>
-                    <button
-                      type="button"
-                      aria-label={t('format.superscript')}
-                      disabled={ro}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => ctx.exec('superscript')}
-                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                    >
-                      <EditorIcon name="superscript" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={t('format.subscript')}
-                      disabled={ro}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={() => ctx.exec('subscript')}
-                      class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
-                    >
-                      <EditorIcon name="subscript" />
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    aria-label={t('format.subscript')}
+                    disabled={ro}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => ctx.exec('subscript')}
+                    class={cx(SEG_BTN, 'text-text-muted hover:text-text')}
+                  >
+                    <EditorIcon name="subscript" />
+                  </button>
                 )}
               </div>
 

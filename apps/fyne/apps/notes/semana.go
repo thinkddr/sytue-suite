@@ -8,11 +8,11 @@ package notes
 // dentro de la pantalla del cuaderno; no es una pantalla aparte del inventario.
 
 import (
+	"cmp"
 	"context"
 	"html"
 	"image/color"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -26,6 +26,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -63,6 +64,8 @@ type estadoDiario struct {
 	desde    time.Time
 	antesDe  string
 	antesMal bool
+	// fecha es el día del que son `este` y `agenda`.
+	fecha    string
 	este     []api.DailyDay
 	esteDe   string
 	agenda   []api.EventoAgenda
@@ -92,9 +95,9 @@ func semanaDe(d time.Time) []time.Time {
 }
 
 var (
-	cierreBloque = regexp.MustCompile(`(?i)<(br|/p|/li|/h\d|/div)\b[^>]*>`)
-	etiqueta     = regexp.MustCompile(`<[^>]*>`)
-	espacios     = regexp.MustCompile(`\s+`)
+	cierreBloque = expresion.Perezosa(`(?i)<(br|/p|/li|/h\d|/div)\b[^>]*>`)
+	etiqueta     = expresion.Perezosa(`<[^>]*>`)
+	espacios     = expresion.Perezosa(`\s+`)
 )
 
 // resumenNota es `resumenNota` de la web: el título o el texto del cuerpo, sin HTML.
@@ -110,6 +113,23 @@ func resumenNota(titulo, contenido string, tope int) string {
 	return s
 }
 
+// enSuOrden pone las notas de cada día como en su página, que es una lista: las fijadas y después
+// por posición (compararPosiciones). El servicio las da antes por columna.
+func enSuOrden(dias []api.DailyDay) []api.DailyDay {
+	for _, d := range dias {
+		slices.SortStableFunc(d.Notes, func(a, b api.Note) int {
+			if a.Pinned != b.Pinned {
+				if a.Pinned {
+					return -1
+				}
+				return 1
+			}
+			return cmp.Or(cmp.Compare(a.Position, b.Position), a.CreatedAt.Compare(b.CreatedAt))
+		})
+	}
+	return dias
+}
+
 func porFecha(dias []api.DailyDay) map[string]api.DailyDay {
 	m := make(map[string]api.DailyDay, len(dias))
 	for _, d := range dias {
@@ -120,10 +140,14 @@ func porFecha(dias []api.DailyDay) map[string]api.DailyDay {
 
 // asegurarDiario pide lo que falte para pintar el día `dia` en la vista elegida.
 func (p *Pantalla) asegurarDiario(dia time.Time) {
+	fecha := dia.Format(time.DateOnly)
+	if p.dia.fecha != fecha {
+		// Lo de otro día no es de este, llegue o no lo suyo.
+		p.dia.fecha, p.dia.este, p.dia.agenda = fecha, nil, nil
+	}
 	if p.svc == nil || !p.hayRed() {
 		return
 	}
-	fecha := dia.Format(time.DateOnly)
 	v := "|" + strconv.Itoa(p.dia.version+len(p.notas))
 	p.pedirDiario(cargaMarcas, &p.dia.marcasDe, fecha+v, dia.AddDate(0, 0, -3), dia.AddDate(0, 0, 3))
 	if p.vistaDiario() != VistaDia {
@@ -145,10 +169,18 @@ func (p *Pantalla) asegurarDiario(dia time.Time) {
 		p.pedirDiario(cargaDias, &p.dia.diasDe, sitio+v, desde, hasta)
 		return
 	}
+	// En el día se marca y se escribe: al volver a la semana hay que pedirla otra vez.
+	p.dia.diasDe, p.dia.antesDe = "", ""
 	p.pedirDiario(cargaEsteDia, &p.dia.esteDe, fecha, dia, dia)
 	if p.Suite != nil && p.Suite.Calendar != nil {
 		p.pedirDiario(cargaAgenda, &p.dia.agendaDe, fecha+v, dia, dia)
 	}
+}
+
+// diarioFuera es que lo que se ve no es el diario: lo cargado sigue ahí para no volver en
+// blanco, pero al volver se pide otra vez, como la web, que lo monta de nuevo.
+func (p *Pantalla) diarioFuera() {
+	p.dia.marcasDe, p.dia.diasDe, p.dia.antesDe, p.dia.esteDe, p.dia.agendaDe = "", "", "", "", ""
 }
 
 // pedirDiario lanza la carga si su clave ha cambiado desde la última vez.
@@ -211,7 +243,7 @@ func (p *Pantalla) cargarDiario(c carga, clave *string, nueva string, desde, has
 			todos = append(todos, r...)
 		}
 		poner = func() {
-			llegados := porFecha(todos)
+			llegados := porFecha(enSuOrden(todos))
 			if c == cargaAntes {
 				maps.Copy(llegados, p.dia.dias)
 				p.dia.antesMal = false
@@ -223,10 +255,10 @@ func (p *Pantalla) cargarDiario(c carga, clave *string, nueva string, desde, has
 	case cargaEsteDia:
 		var r []api.DailyDay
 		r, err = p.svc.ThisDay(ctx, desde.Format(time.DateOnly))
-		poner = func() { p.dia.este = r }
+		poner = func() { p.dia.este = enSuOrden(r) }
 	case cargaAgenda:
 		var r []api.EventoAgenda
-		r, err = p.Suite.Agenda(ctx, desde)
+		r, err = p.Suite.Agenda(ctx, i18n.StartOfDay(desde.Year(), desde.Month(), desde.Day(), time.Local))
 		poner = func() { p.dia.agenda = r }
 	}
 	p.enHilo(func() {
@@ -330,7 +362,7 @@ func (p *Pantalla) soltarEnDia(n Nota, en fyne.Position) {
 // moverADia abre (o crea) el diario de `fecha` sin ir a él y mueve la nota allí, con
 // deshacer (`moverADia` de la web). Fuera del hilo de la interfaz.
 func (p *Pantalla) moverADia(id, fecha string) error {
-	d, err := time.ParseInLocation(time.DateOnly, fecha, time.Local)
+	d, err := diaDe(fecha)
 	if err != nil {
 		return err
 	}
@@ -623,7 +655,7 @@ func (p *Pantalla) esteDia(v tema.Variante) fyne.CanvasObject {
 	}
 	bloques := []ui.Bloque{{Obj: p.texto(strings.ToUpper(p.tr.T("onThisDay.title", nil)), tema.TextoXS, ui.Medio, "text-subtle", v), Margen: tema.Espacio(2)}}
 	for _, d := range p.dia.este {
-		f, err := time.ParseInLocation(time.DateOnly, d.Date, time.Local)
+		f, err := diaDe(d.Date)
 		if err != nil {
 			continue
 		}

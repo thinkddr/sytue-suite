@@ -6,13 +6,14 @@ package rico
 import (
 	"bytes"
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // La COMBINACIÓN DE CORRESPONDENCIA de «Referencias» (`mailmerge.ts` y
@@ -198,7 +199,7 @@ func (e *Edicion) InsertarCampoCombinacion(pos int, campo string) {
 }
 
 // reCampo es `MERGE_FIELD_RE`: el marcador entero, con su nombre (escapado) en el grupo.
-var reCampo = regexp.MustCompile(`(?is)<span\b[^>]*\bdata-mergefield="([^"]*)"[^>]*>.*?</span>`)
+var reCampo = expresion.Perezosa(`(?is)<span\b[^>]*\bdata-mergefield="([^"]*)"[^>]*>.*?</span>`)
 
 var desescapar = strings.NewReplacer("&amp;", "&", "&lt;", "<", "&gt;", ">", "&quot;", `"`, "&#39;", "'", "&apos;", "'")
 

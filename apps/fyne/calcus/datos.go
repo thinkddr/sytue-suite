@@ -5,11 +5,11 @@ package calcus
 
 import (
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -516,7 +516,7 @@ func moverColumna(c int, d formula.Desplazamiento) (int, bool) {
 }
 
 // reCombinada es la combinada que de verdad combina algo: dos extremos con fila y columna.
-var reCombinada = regexp.MustCompile(`[A-Z]+\d+:[A-Z]+\d+`)
+var reCombinada = expresion.Perezosa(`[A-Z]+\d+:[A-Z]+\d+`)
 
 // moverEstructura es lo que ningún permiso gobierna: el esquema, las combinadas y los
 // anchos y altos, que siguen a sus filas y columnas pase lo que pase.

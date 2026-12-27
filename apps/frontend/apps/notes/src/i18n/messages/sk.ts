@@ -157,7 +157,7 @@ export const sk: AppCatalog<typeof en> = {
   'notebook.title': 'Názov',
   'layout.label': 'Rozloženie',
   'layout.tree': 'Strom',
-  'layout.tree.hint': 'Poznámky ako strom vľavo, poznámka vpravo. Predvolené.',
+  'layout.tree.hint': 'Poznámky ako strom vľavo, poznámka vpravo.',
   'tree.rename': 'Premenovať',
   'tree.newInside': 'Nová poznámka vnútri',
   'tree.unnest': 'Vybrať z nadradenej',

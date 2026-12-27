@@ -5,11 +5,11 @@ package diapos
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -267,7 +267,7 @@ func recortarCaja(c Caja, nw, nh float64, recorte RecorteImagen, sw, sh float64)
 
 // reImagenIncrustada es una imagen que se puede pintar de fondo: solo mapa de bits y en
 // base64, así que no hay nada que descargar.
-var reImagenIncrustada = regexp.MustCompile(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
+var reImagenIncrustada = expresion.Perezosa(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
 
 // FondoImagen es la imagen de fondo de la diapositiva, si es una que se pueda pintar.
 func FondoImagen(d Diapo) string {

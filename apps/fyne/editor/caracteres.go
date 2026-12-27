@@ -5,12 +5,12 @@ package editor
 
 import (
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los caracteres de «Insertar símbolo» de Docus y su búsqueda: el gemelo de `caracteres.ts`,
@@ -63,7 +63,7 @@ func (c Caracter) Codigo() string {
 	return fmt.Sprintf("U+%04X", r)
 }
 
-var reCodigo = regexp.MustCompile(`(?i)^(?:u\+|0x|\\u)?([0-9a-f]{4,5})$`)
+var reCodigo = expresion.Perezosa(`(?i)^(?:u\+|0x|\\u)?([0-9a-f]{4,5})$`)
 
 // BuscarCaracteres son los que casan con `busca`; en blanco, todos.
 func BuscarCaracteres(busca string, tr func(string) string) []Caracter {

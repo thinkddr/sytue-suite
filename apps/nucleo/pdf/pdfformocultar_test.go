@@ -30,7 +30,7 @@ func formularioConOcultos(t *testing.T) []byte {
 func TestLosSitiosOcultosVanAparte(t *testing.T) {
 	d := reabrir(t, formularioConOcultos(t))
 	c := campoDe(t, d, "pareja.nombre")
-	if len(c.Sitios) != 0 || !reflect.DeepEqual(c.Ocultos, []SitioDeCampo{{Orden: 2, Rect: [4]float64{10, 460, 200, 480}, Tamano: 10, widget: 7}}) {
+	if len(c.Sitios) != 0 || !reflect.DeepEqual(c.Ocultos, []SitioDeCampo{{Orden: 2, Rect: [4]float64{10, 460, 200, 480}, Tamano: 10, Fuente: "Helvetica", widget: 7}}) {
 		t.Errorf("oculto = %+v", c)
 	}
 	if c := campoDe(t, d, "vale"); len(c.Sitios) != 1 || len(c.Ocultos) != 0 {

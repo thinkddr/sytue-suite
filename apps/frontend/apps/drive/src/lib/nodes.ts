@@ -8,6 +8,16 @@
  */
 export { nodeResource as toResource, type RawNode } from '@sytue/api-clients';
 
+/** Lo que se lee de un fichero para resumirlo, en bytes. Un resumen no mejora con más. */
+export const MAX_RESUMEN = 200 * 1024;
+
+/** El principio de un fichero, como texto, hasta `MAX_RESUMEN`. */
+export function textoParaResumir(bytes: Uint8Array): string {
+  // `fatal: false`: un fichero con bytes sueltos se lee con los rombos de sustitución en
+  // vez de tumbar la petición entera por un byte.
+  return new TextDecoder('utf-8', { fatal: false }).decode(bytes.subarray(0, MAX_RESUMEN)).trim();
+}
+
 /**
  * ¿Es un fichero cuyo contenido se puede leer como texto?
  *

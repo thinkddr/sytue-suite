@@ -16,7 +16,7 @@ import type { Caja } from './comentarios';
 import { Lupa } from './Lupa';
 import { GRUESO_DE_REGLA, ReglasDelVisor } from './ReglasDelVisor';
 import { loDibujado } from './imagenes';
-import { anclaEnLaPagina, hojasDe, type Ventana, type Ventanas } from './ventanas';
+import { anclaEnLaPagina, hojaEn, hojasDe, type Ventana, type Ventanas } from './ventanas';
 import { acotarZoom, PASO_DE_ZOOM } from './visor';
 import { paginaAlAbrir, type VistaPdf } from './vista';
 
@@ -166,6 +166,7 @@ function enMedioDe(cont: HTMLElement, fila: readonly HojaDibujada[], zoom: numbe
 function useLoDibujado(
   p: { ventana: Ventana; vista: VistaPdf; contenido: Contenido; svgs: Record<number, string> },
   ajustada: () => number,
+  mide: boolean,
 ) {
   const { ajuste, encuadre, dosPaginas } = p.ventana;
   const { giro, girada } = p.vista;
@@ -180,7 +181,7 @@ function useLoDibujado(
     cajas.current = new Map();
   }, [ajuste, encuadre, dosPaginas]);
   useEffect(() => {
-    if (ajuste !== 'contenido') return;
+    if (!mide || ajuste !== 'contenido') return;
     const deAhora = cajas.current;
     for (const n of suyas()) {
       const svg = p.svgs[n];
@@ -189,12 +190,13 @@ function useLoDibujado(
       void loDibujado(svg, p.contenido.paginas[n - 1]!)
         .catch(() => null)
         .then((caja) => {
+          if (cajas.current !== deAhora) return;
           deAhora.set(n, caja);
           setMedido((m) => m + 1);
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- las suyas salen de esto
-  }, [ajuste, encuadre, dosPaginas, p.svgs, p.contenido]);
+  }, [mide, ajuste, encuadre, dosPaginas, p.svgs, p.contenido]);
   const filaDibujada = (): HojaDibujada[] | null | undefined => {
     const fila: HojaDibujada[] = [];
     for (const n of suyas()) {
@@ -255,21 +257,25 @@ export function VentanaDeHojas(p: {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- al montarla
   }, []);
 
+  const ultimoTop = useRef<number | null>(null);
   /** Al desplazarse: qué página se está mirando y qué hay que ir pidiendo. */
   const alDesplazar = () => {
     if (enColumna) return;
-    ventanas.llevar(v.id);
     const cont = caja.current!;
-    const centro = cont.scrollTop + cont.clientHeight / 2;
-    const enMedias = hojasDe(cont).filter(
-      (h) => h.offsetTop <= centro && h.offsetTop + h.offsetHeight >= centro,
-    );
-    // De dos que van juntas, la que ya se miraba.
-    const hoja = enMedias.find((h) => Number(h.dataset.pagina) === v.pagina) ?? enMedias[0];
-    if (!hoja) return;
-    const n = Number(hoja.dataset.pagina);
-    cambiar({ pagina: n }, v.id);
-    p.onVer(n);
+    const top = cont.scrollTop;
+    // Leer geometría ANTES de escribir el scroll en las ventanas hermanas (evita layout thrash)
+    // y saltarse el barrido de páginas cuando solo se mueve a lo ancho.
+    let n: number | null = null;
+    if (top !== ultimoTop.current) {
+      ultimoTop.current = top;
+      const centro = top + cont.clientHeight / 2;
+      n = hojaEn(cont.querySelectorAll<HTMLElement>('[data-pagina]'), centro, v.pagina);
+    }
+    ventanas.llevar(v.id);
+    if (n !== null && n !== v.pagina) {
+      cambiar({ pagina: n }, v.id);
+      p.onVer(n);
+    }
   };
 
   useLayoutEffect(() => {
@@ -284,7 +290,11 @@ export function VentanaDeHojas(p: {
     ajustada.current = ajustada.current ? v.pagina : paginaAlAbrir(vista.sitio, contenido);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al pedirlo
   }, [ajuste, encuadre, dosPaginas, giro]);
-  const { filaDibujada, medido } = useLoDibujado(p, () => ajustada.current);
+  const { filaDibujada, medido } = useLoDibujado(
+    p,
+    () => ajustada.current,
+    ventanas.division !== 'cuatro' || activa,
+  );
   /** Lo que hay que dejar en medio aunque el ajuste no se quede, que es lo que pasa en cuatro. */
   const alSoltar = useRef<readonly HojaDibujada[] | undefined>(undefined);
   // Lo ajustado va en medio, aunque otra hoja más ancha haga que se desplace. Aparte de lo de

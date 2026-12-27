@@ -5,6 +5,7 @@ package notes
 
 import (
 	"image"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -65,7 +66,15 @@ func (p *Pantalla) repintarJuntos() {
 func (p *Pantalla) cargarImagen(url string) {
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	img, err := externo.Imagen(ctx, url)
+	var img image.Image
+	b, tipo, err := externo.Bajar(ctx, url, externo.MaxBytes)
+	switch {
+	case err != nil:
+	case strings.HasPrefix(tipo, "text/"):
+		err = externo.ErrNoImagen
+	default:
+		img, err = leerFotoGrande(b, ladoFoto)
+	}
 	p.enHilo(func() {
 		if p.imagenes == nil {
 			p.imagenes = map[string]imagenRemota{}
@@ -106,9 +115,8 @@ func (t *Tarjeta) cuerpoImagen(v tema.Variante) fyne.CanvasObject {
 		return container.New(m, marco)
 	}
 	m.w, m.h = r.img.Bounds().Dx(), r.img.Bounds().Dy()
-	img := canvas.NewImageFromImage(r.img)
-	img.FillMode, img.CornerRadius = canvas.ImageFillContain, tema.RadioMD
-	img.ScaleMode = canvas.ImageScaleSmooth
+	img := &canvas.Image{FillMode: canvas.ImageFillContain, ScaleMode: canvas.ImageScaleSmooth, CornerRadius: tema.RadioMD}
+	ponerFoto(img, r.img)
 	return container.New(m, marco, img)
 }
 

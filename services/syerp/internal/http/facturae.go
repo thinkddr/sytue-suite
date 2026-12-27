@@ -116,6 +116,7 @@ func facturaDe(reg store.Registro, campoBase, campoIVA string, lineas []domain.L
 		Notas: cadena(reg.Data["notas"]), Estado: reg.Estado, Tipo: cadena(reg.Data["tipo_factura"]),
 		RegimenIVA: cadena(reg.Data["regimen_iva"]), Base: base, IVA: iva, Lineas: lineas,
 		Rectificativa: cadena(reg.Data["rectifica"]) != "",
+		MedioPago:     cadena(reg.Data["medio_pago"]),
 	}
 }
 

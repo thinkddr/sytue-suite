@@ -8,6 +8,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes"
@@ -85,5 +86,56 @@ func TestImportarRechazaLoIlegible(t *testing.T) {
 	}
 	if _, err := repo.ImportNotebook(t.Context(), make([]byte, 33<<20), "x.onex"); !errors.Is(err, model.ErrInvalidInput) {
 		t.Fatal("el tope del volcado", err)
+	}
+}
+
+func TestImportarConservaFechasYNotasLargas(t *testing.T) {
+	repo, cerrar := abrirLocal(t, t.TempDir())
+	defer cerrar()
+	ctx := t.Context()
+
+	cuerpoLargo := "<p>" + strings.Repeat("texto ", 50_000) + "</p>" // ~300 KB (> 200 KB)
+	volcado := `{"formato":"sytue.notepads","version":1,
+		"notebook":{"title":"Archivo histórico","created_at":"2022-04-01T09:00:00Z","updated_at":"2023-06-15T12:30:00Z"},
+		"notas":[
+			{"kind":"todo","title":"Hecha","content":"<p>listo</p>","checked":true,
+			 "checked_at":"2023-05-01T11:00:00Z","created_at":"2022-04-02T10:00:00Z","updated_at":"2023-05-01T11:00:00Z"},
+			{"kind":"text","title":"Larga","content":"` + cuerpoLargo + `",
+			 "created_at":"2021-01-10T08:15:00Z","updated_at":"2024-02-20T18:45:00Z"}
+		]}`
+	imp, err := repo.ImportNotebook(ctx, []byte(volcado), "Archivo.onex")
+	if err != nil {
+		t.Fatalf("ImportNotebook: %v", err)
+	}
+	if imp.Importadas != 2 || imp.Descartadas != 0 {
+		t.Fatalf("importadas=%d descartadas=%d; quiero 2 y 0", imp.Importadas, imp.Descartadas)
+	}
+	wantNbUpdated := time.Date(2023, 6, 15, 12, 30, 0, 0, time.UTC)
+	if !imp.Notebook.UpdatedAt.Equal(wantNbUpdated) {
+		t.Errorf("notebook.UpdatedAt = %v; quiero %v", imp.Notebook.UpdatedAt, wantNbUpdated)
+	}
+	ns, err := repo.ListNotes(ctx, imp.Notebook.ID)
+	if err != nil || len(ns) != 2 {
+		t.Fatalf("ListNotes: %v (%d)", err, len(ns))
+	}
+	wantHecha := time.Date(2023, 5, 1, 11, 0, 0, 0, time.UTC)
+	wantLargaCreado := time.Date(2021, 1, 10, 8, 15, 0, 0, time.UTC)
+	wantLargaAct := time.Date(2024, 2, 20, 18, 45, 0, 0, time.UTC)
+	for _, n := range ns {
+		switch n.Title {
+		case "Hecha":
+			if n.CheckedAt == nil || !n.CheckedAt.Equal(wantHecha) {
+				t.Errorf("Hecha.CheckedAt = %v; quiero %v", n.CheckedAt, wantHecha)
+			}
+		case "Larga":
+			if len(n.Content) < 250_000 {
+				t.Errorf("Larga se recortó a %d bytes", len(n.Content))
+			}
+			if !n.CreatedAt.Equal(wantLargaCreado) || !n.UpdatedAt.Equal(wantLargaAct) {
+				t.Errorf("Larga fechas = (%v, %v); quiero (%v, %v)", n.CreatedAt, n.UpdatedAt, wantLargaCreado, wantLargaAct)
+			}
+		default:
+			t.Errorf("nota inesperada: %q", n.Title)
+		}
 	}
 }

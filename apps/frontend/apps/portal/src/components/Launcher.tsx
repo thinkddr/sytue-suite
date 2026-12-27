@@ -452,6 +452,7 @@ function Portada({
           )}
           {enMas.length > 0 ? (
             <Dropdown
+              cierraAlElegir
               label={t('launcher.more')}
               align="start"
               class="grow max-sm:basis-2/5 sm:grow-0"
@@ -462,13 +463,11 @@ function Portada({
                 </button>
               )}
             >
-              {(cerrar) =>
-                enMas.map((qa) => (
-                  <MenuItem key={qa.clave} href={qa.href} icon={qa.icon()} onClick={cerrar}>
-                    {qa.label}
-                  </MenuItem>
-                ))
-              }
+              {enMas.map((qa) => (
+                <MenuItem key={qa.clave} href={qa.href} icon={qa.icon()}>
+                  {qa.label}
+                </MenuItem>
+              ))}
             </Dropdown>
           ) : null}
         </nav>

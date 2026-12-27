@@ -264,6 +264,8 @@ export const lv: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Kas rakstīts uz zīmes?',
   'viewer.askSend': 'Jautāt',
   'viewer.askFailed': 'Uz jautājumu neizdevās atbildēt',
+  'viewer.encryptedNote':
+    'Šis fotoattēls tiek atšifrēts tikai šajā ierīcē. Līdzīgie fotoattēli, Tuvumā un atmiņas to neietver, un Sytue AI to redz tikai tad, ja par to jautājat.',
   'viewer.askNotSaved': 'Atbilde fotoattēlā netiek saglabāta.',
   'viewer.infoDescription': 'Kas ir fotoattēlā',
   'viewer.infoTags': 'Birkas',

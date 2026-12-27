@@ -14,7 +14,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -24,6 +23,7 @@ import (
 
 	"golang.org/x/text/encoding/charmap"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/validation"
 )
 
@@ -49,7 +49,7 @@ const (
 
 // reNumeroDeHoja es un número que una hoja de cálculo guarda sin perder nada: tiene quince
 // cifras exactas.
-var reNumeroDeHoja = regexp.MustCompile(`^-?\d{1,12}([.,]\d{1,3})?$|^-?\d{1,9}([.,]\d{1,6})?$`)
+var reNumeroDeHoja = expresion.Perezosa(`^-?\d{1,12}([.,]\d{1,3})?$|^-?\d{1,9}([.,]\d{1,6})?$`)
 
 // FicheroSuelto es un fichero que llega sin abrir: un PDF con contraseña entre los que se
 // reúnen se cuenta, y no para los demás.

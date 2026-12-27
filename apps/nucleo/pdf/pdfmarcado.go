@@ -6,10 +6,11 @@ package pdf
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Lo marcado: el texto que se ha resaltado, subrayado o tachado, en una lista para copiarla o
@@ -158,9 +159,9 @@ func (r *resumen) marcadoEscrito(marcas []marcaDeTexto, md bool) string {
 }
 
 var (
-	reMarcasDeMarkdown = regexp.MustCompile("[\\\\`*_\\[\\]<>#|~]")
+	reMarcasDeMarkdown = expresion.Perezosa("[\\\\`*_\\[\\]<>#|~]")
 	// reListaDeMarkdown son los principios de renglón que harían de él una lista o una raya.
-	reListaDeMarkdown = regexp.MustCompile(`^(\d*)([-+=.)])`)
+	reListaDeMarkdown = expresion.Perezosa(`^(\d*)([-+=.)])`)
 )
 
 // enMarkdown deja el texto como texto, sin que nada de él dé formato.

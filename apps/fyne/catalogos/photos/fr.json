@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Impossible de préparer la copie réduite.",
   "viewer.edit": "Modifier",
   "viewer.editDescription": "Modifier la description",
+  "viewer.encryptedNote": "Cette photo n'est déchiffrée que sur cet appareil. Les photos similaires, À proximité et les souvenirs ne l'incluent pas, et Sytue AI ne la voit que si vous posez une question dessus.",
   "viewer.imageCopied": "Image copiée",
   "viewer.info": "Informations",
   "viewer.infoCamera": "Appareil",

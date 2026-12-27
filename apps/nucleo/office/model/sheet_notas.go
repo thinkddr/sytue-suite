@@ -9,13 +9,13 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"path"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -101,7 +101,7 @@ func idsDeHojas(hojas []sheetData) []string {
 	return out
 }
 
-var reAnclaImplicita = regexp.MustCompile(`^t(\d{1,7})$`)
+var reAnclaImplicita = expresion.Perezosa(`^t(\d{1,7})$`)
 
 // indiceDeAncla es `indiceDe` de sheets/anclas.ts: la posición (0-based) de una identidad de
 // fila o de columna, o -1 si ya no existe.
@@ -513,7 +513,7 @@ func formulaDeEnlace(destino, texto string) string {
 
 // reNumeroLiteral es un número que se puede escribir tal cual en una fórmula («NaN» o «Inf»,
 // que ParseFloat acepta, serían un nombre).
-var reNumeroLiteral = regexp.MustCompile(`^-?\d+(\.\d+)?([eE][+-]?\d+)?$`)
+var reNumeroLiteral = expresion.Perezosa(`^-?\d+(\.\d+)?([eE][+-]?\d+)?$`)
 
 // celdaConEnlace es el HTML de una celda importada con su hipervínculo: el mismo formato
 // (negrita, cursiva, alineación) con la fórmula dentro.

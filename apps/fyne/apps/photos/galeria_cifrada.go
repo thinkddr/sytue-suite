@@ -314,7 +314,7 @@ func (a *App) cargarCifradas(abrir bool) {
 		}
 		var leido estadoCifradas
 		if err == nil {
-			leido, err = leerCifradas(c, drive)
+			leido, err = leerCifradas(c, drive, a.EnPausa)
 		}
 		fyne.Do(func() {
 			if vida.Err() != nil {
@@ -391,24 +391,25 @@ func sumasCifradas(indice galeriacifrada.Indice) map[string]string {
 }
 
 // leerCifradas lee el índice y rehace unas pocas entradas pendientes. Las miniaturas
-// se descifran después, las que se vayan a ver.
-func leerCifradas(ctx context.Context, drive *api.Drive) (estadoCifradas, error) {
+// se descifran después, las que se vayan a ver. `pausa` es App.EnPausa.
+func leerCifradas(ctx context.Context, drive *api.Drive, pausa func() bool) (estadoCifradas, error) {
 	g := galeriacifrada.Nueva(drive, nil)
 	indice, err := g.Leer(ctx)
 	if err != nil {
 		return estadoCifradas{}, err
 	}
-	indice = reconstruirPendientes(ctx, g, indice)
+	indice = reconstruirPendientes(ctx, g, indice, pausa)
 	return estadoCifradas{galeria: g, drive: drive, indice: indice}, nil
 }
 
 // reconstruirPendientes rehace unas pocas entradas que faltan o son de otro contenido
 // y vuelve a leer el índice si cambió algo. Lo que no se rehace sigue saliendo con lo
-// que dice Drive: nunca se pierde nada.
-func reconstruirPendientes(ctx context.Context, g *galeriacifrada.Galeria, indice galeriacifrada.Indice) galeriacifrada.Indice {
+// que dice Drive: nunca se pierde nada. Cada una baja y descomprime la foto entera, así que
+// con `pausa` (la app fuera de la pantalla en iOS) se deja para la siguiente lectura.
+func reconstruirPendientes(ctx context.Context, g *galeriacifrada.Galeria, indice galeriacifrada.Indice, pausa func() bool) galeriacifrada.Indice {
 	hechas := 0
 	for _, f := range indice.Fotos {
-		if hechas >= reconstruirPorVez || ctx.Err() != nil {
+		if hechas >= reconstruirPorVez || ctx.Err() != nil || pausa() {
 			break
 		}
 		if f.Pendiente && g.Reconstruir(ctx, f.Fichero) == nil {

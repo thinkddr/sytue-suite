@@ -148,8 +148,10 @@ type Lienzo struct {
 	// cuelgan solo las tarjetas que se ven (virtual.go). virtuales son esas columnas, las
 	// del último repintado, y anchos el de cada una la última vez que se colocó.
 	desplazador *container.Scroll
-	virtuales   []*columnaVirtual
-	anchos      map[claveColumna]float32
+	// pulsado es la letra sobre la que se ha pulsado, mientras se abre el editor por ello.
+	pulsado   *Pos
+	virtuales []*columnaVirtual
+	anchos    map[claveColumna]float32
 	// AlMoverLibre es soltar una nota arrastrada en el lienzo libre, en su nuevo (x, y).
 	AlMoverLibre       func(Nota, fyne.Position)
 	AlArrastrarNota    func(Nota, fyne.Position)
@@ -575,6 +577,11 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	t.AlRenombrar = func() { llamar1(l.AlRenombrar, n) }
 	if l.AlEditar != nil {
 		t.AlEditar = func() { l.AlEditar(n) }
+		t.AlEditarEn = func(q Pos) {
+			l.pulsado = &q
+			l.AlEditar(n)
+			l.pulsado = nil
+		}
 	}
 	t.AlEnlace, t.AlImagen, t.AlCopiarCodigo, t.AlTitulo = l.AlEnlace, l.AlImagen, l.AlCopiarCodigo, l.AlTitulo
 	if l.AlCopiarTitulo != nil {
@@ -618,12 +625,14 @@ type claveTarjeta struct {
 	indice, copiarTitulo, conFiltroEstado                    bool
 	filtroEstado                                             string
 	sinAcciones, sinMenu, alConvertir, alEditar, alRenombrar bool
-	arrastre                                                 int
-	tamano                                                   float32
-	imagenLista, imagenFallo                                 bool
-	imagen                                                   image.Image
-	docListo, docFallo                                       bool
-	docHTML                                                  string
+	// estrecha es el corte del teléfono: al girarlo cambian los márgenes y la cabecera.
+	estrecha                 bool
+	arrastre                 int
+	tamano                   float32
+	imagenLista, imagenFallo bool
+	imagen                   image.Image
+	docListo, docFallo       bool
+	docHTML                  string
 }
 
 // claveDe es la clave de la tarjeta de `n` en este repintado, y si se puede reutilizar:
@@ -638,6 +647,7 @@ func (l *Lienzo) claveDe(n Nota, v tema.Variante) (claveTarjeta, bool) {
 		conFiltroEstado: l.AlEstado != nil,
 		sinAcciones:     l.SoloLectura, sinMenu: l.SinMenu, alConvertir: l.AlConvertir != nil,
 		alEditar: l.AlEditar != nil, alRenombrar: l.AlRenombrar != nil,
+		estrecha: l.AnchoVentana > 0 && l.AnchoVentana < ui.CorteSM,
 	}
 	if len(n.Estados) > 0 {
 		c.filtroEstado = l.FiltroEstado

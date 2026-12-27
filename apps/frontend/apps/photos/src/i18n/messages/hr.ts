@@ -262,6 +262,8 @@ export const hr: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Što piše na natpisu?',
   'viewer.askSend': 'Pitaj',
   'viewer.askFailed': 'Na pitanje nije moguće odgovoriti',
+  'viewer.encryptedNote':
+    'Ova se fotografija dešifrira samo na ovom uređaju. Slične fotografije, U blizini i uspomene je ne uključuju, a Sytue AI je vidi samo ako pitate o njoj.',
   'viewer.askNotSaved': 'Odgovor se ne sprema u fotografiju.',
   'viewer.infoDescription': 'Što je na fotografiji',
   'viewer.infoTags': 'Oznake',

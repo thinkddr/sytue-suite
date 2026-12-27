@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -23,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -398,7 +398,7 @@ func EsSinRespuesta(correo string) bool {
 	return reNoReplyConApellido.MatchString(base)
 }
 
-var reNoReplyConApellido = regexp.MustCompile(`^no[-_.]?reply[-_.]`)
+var reNoReplyConApellido = expresion.Perezosa(`^no[-_.]?reply[-_.]`)
 
 // OfrecerContacto dice si el menú lleva la entrada: no en Spam (sería premiar al que se
 // ha marcado), ni para un `no-reply`, ni para uno mismo —tu respuesta desde Enviados—.

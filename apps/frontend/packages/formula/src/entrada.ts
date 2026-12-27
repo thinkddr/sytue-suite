@@ -474,6 +474,7 @@ function nodos(n: AstNode): AstNode[] {
   const de = (...hijos: AstNode[]): AstNode[] => [n, ...hijos.flatMap(nodos)];
   if ('operand' in n) return de(n.operand);
   if ('left' in n) return de(n.left, n.right);
+  if (n.kind === 'apply') return de(n.fn, ...n.args);
   return n.kind === 'call' ? de(...n.args) : de();
 }
 
@@ -483,7 +484,7 @@ function esFormula(f: string): boolean {
   try {
     const todos = nodos(parseFormula(f.slice(1)));
     return (
-      todos.some((n) => ['ref', 'range', 'structured', 'call'].includes(n.kind)) &&
+      todos.some((n) => ['ref', 'range', 'structured', 'call', 'apply'].includes(n.kind)) &&
       !todos.some((n) => n.kind === 'refop' && n.op === ' ')
     );
   } catch {

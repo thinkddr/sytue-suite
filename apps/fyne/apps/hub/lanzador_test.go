@@ -719,10 +719,11 @@ func TestLasAccionesDelDiaSonPildorasConMas(t *testing.T) {
 		`class="grow max-sm:basis-2/5 sm:grow-0"`,
 		`class="carril:hidden mt-4 flex flex-wrap gap-2"`,
 		"href={qa.href}\n                size=\"sm\"\n                leadingIcon={qa.icon()}\n                class=\"max-sm:w-full\"",
+		`cierraAlElegir`,
 		`label={t('launcher.more')}`,
 		`align="start"`,
 		`<Icon name="chevronDown" size={14} />`,
-		`<MenuItem key={qa.clave} href={qa.href} icon={qa.icon()} onClick={cerrar}>`,
+		`<MenuItem key={qa.clave} href={qa.href} icon={qa.icon()}>`,
 	} {
 		if !strings.Contains(web, trozo) {
 			t.Errorf("la web ya no dice %q: las píldoras de aquí han dejado de ser las suyas", trozo)

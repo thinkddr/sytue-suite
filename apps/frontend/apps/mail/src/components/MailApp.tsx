@@ -2086,11 +2086,14 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         anularRespondido(outboundId, canceled);
         if (canceled) {
           if (draftId) {
-            // Deshacer y volver a enviar sigue siendo contestar a ese correo.
-            const answers = reopen.answers ? { answers: reopen.answers } : {};
+            // Deshacer y volver a enviar sigue siendo contestar a ese correo y desde el mismo «De».
+            const extra: Partial<ComposeDraft> = {
+              ...(reopen.answers ? { answers: reopen.answers } : {}),
+              ...(reopen.from ? { from: reopen.from } : {}),
+            };
             void readDraft(draftId)
               .then((d) =>
-                abrirRedactor({ open: true, draftId, draft: { ...comoBorrador(d), ...answers } }),
+                abrirRedactor({ open: true, draftId, draft: { ...comoBorrador(d), ...extra } }),
               )
               .catch(() => abrirRedactor({ open: true, draft: reopen }));
           } else {
@@ -2533,6 +2536,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       const reopen: ComposeDraft = {
         ...base,
         body: cuerpoTexto,
+        htmlBody: textToHtml(cuerpoTexto),
         ...(fromAddr ? { from: fromAddr } : {}),
       };
       if (base.answers && !selectedShared) {

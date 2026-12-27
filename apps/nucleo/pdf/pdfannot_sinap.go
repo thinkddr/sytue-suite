@@ -215,7 +215,7 @@ func (m *marcado) figura(circulo bool) bool {
 	if grosor <= 0 && relleno == "" {
 		return false
 	}
-	if i := m.intensidadNube(); i > 0 && m.figuraNube(r, len(rd) == 4, circulo, radioNube(i, grosor), grosor, relleno) {
+	if i := m.intensidadNube(); i > 0 && m.figuraNube(r, rd, circulo, radioNube(i, grosor), grosor, relleno) {
 		m.rotularFigura(r)
 		return true
 	}
@@ -496,7 +496,7 @@ func (m *marcado) poligono(cerrado bool) bool {
 	// /BE solo vale para el polígono (§12.5.6.9).
 	if i := m.intensidadNube(); i > 0 && cerrado {
 		radio := radioNube(i, grosor)
-		if !m.nube(centrosPorLados(sentidoAntihorario(pts), 1.4*radio), radio, grosor, relleno) {
+		if !m.nube(centrosPorLados(sentidoAntihorario(pts), pasoNube(radio)), radio, grosor, relleno) {
 			return false
 		}
 		m.rotularPoligono(pts, true, grosor)

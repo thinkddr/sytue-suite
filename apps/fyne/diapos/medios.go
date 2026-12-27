@@ -6,7 +6,6 @@ package diapos
 import (
 	"encoding/base64"
 	"image/color"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -18,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // «Insertar → Multimedia»: `MediaPanel` de Insertar.tsx y `addMediaBox` de
@@ -38,8 +38,8 @@ var (
 		"m4a": "audio/mp4", "aac": "audio/aac", "flac": "audio/flac", "opus": "audio/opus",
 		"weba": "audio/webm",
 	}
-	reEsquema = regexp.MustCompile(`^[a-z][a-z0-9+.-]*:`)
-	reDatos   = regexp.MustCompile(`^data:(?:audio|video)/`)
+	reEsquema = expresion.Perezosa(`^[a-z][a-z0-9+.-]*:`)
+	reDatos   = expresion.Perezosa(`^data:(?:audio|video)/`)
 )
 
 // TipoMedio es `mediaKindFor`: "video" o "audio" por el MIME o por la extensión de un

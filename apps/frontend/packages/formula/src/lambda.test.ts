@@ -107,3 +107,57 @@ test('la lambda ve las variables de un LET que la envuelve', () => {
 test('un error dentro de la lambda se propaga en vez de convertirse en un número', () => {
   expect(uno('=REDUCE(0,A1:A4,LAMBDA(acc,x,acc/0))', DATOS)).toBe('#DIV/0!');
 });
+
+test('invocación inmediata, currificación, ISOMITTED y clausuras en LET/IF', () => {
+  expect(uno('=LAMBDA(x, x*2)(5)')).toBe(10);
+  expect(uno('=LAMBDA(a, b, a+b)(2, 3)')).toBe(5);
+  expect(uno('=(LAMBDA(x, x*2))(5)')).toBe(10);
+  expect(uno('=LAMBDA(x, x*2) (5)')).toBe(10);
+  expect(uno('=LAMBDA(x, x*2)(5)+1')).toBe(11);
+  expect(uno('=LAMBDA(x, LAMBDA(y, x+y))(2)(3)')).toBe(5);
+  expect(uno('=LAMBDA(x, LAMBDA(y, x+y))(2)')).toBe('#CALC!');
+  expect(uno('=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4)')).toBe(4);
+  expect(uno('=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4, 3)')).toBe(7);
+  expect(uno('=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4,)')).toBe(4);
+  expect(uno('=LET(k, 10, LAMBDA(x, x+k)(5))')).toBe(15);
+  expect(uno('=LET(f, LAMBDA(x, x*2), f(5))')).toBe(10);
+  expect(uno('=LET(add, LAMBDA(x, LAMBDA(y, x+y)), inc, add(1), inc(5))')).toBe(6);
+  expect(uno('=LAMBDA(f, x, f(x))(LAMBDA(y, y*3), 4)')).toBe(12);
+  expect(uno('=IF(TRUE, LAMBDA(x, x+1), LAMBDA(x, x-1))(5)')).toBe(6);
+  expect(uno('=IF(FALSE, LAMBDA(x, x+1), LAMBDA(x, x-1))(5)')).toBe(4);
+  expect(uno('=CHOOSE(2, LAMBDA(x, x+1), LAMBDA(x, x*10))(5)')).toBe(50);
+  expect(uno('=LAMBDA(x, x*A1)(3)', { A1: 7 })).toBe(21);
+  expect(uno('=LAMBDA(x, x)(1, 2)')).toBe('#VALUE!');
+  expect(uno('=LAMBDA(x, y, x+y)(1)')).toBe('#VALUE!');
+  expect(uno('=LAMBDA(x, x*2)(1/0)')).toBe('#DIV/0!');
+
+  // Nombre definido currificado.
+  const e = new Engine();
+  e.defineName('ADD', 'LAMBDA(x, LAMBDA(y, x+y))');
+  e.setCell('Hoja1', 'P1', '=ADD(2)(3)');
+  expect(e.getValue('Hoja1', 'P1')).toBe(5);
+
+  // Derrame desde invocación inmediata y clausura local en MAP.
+  expect(matriz('=LAMBDA(x, x*2)(A1:A3)', DATOS, 3).map((f) => f[0])).toEqual([2, 4, 6]);
+  expect(matriz('=LET(f, LAMBDA(x, x*2), MAP(A1:A3, f))', DATOS, 3).map((f) => f[0])).toEqual([
+    2, 4, 6,
+  ]);
+  expect(matriz('=MAP(A1:A3, LAMBDA(k, LAMBDA(x, x+k))(10))', DATOS, 3).map((f) => f[0])).toEqual([
+    11, 12, 13,
+  ]);
+
+  // Dependencias y volatilidad.
+  const d = new Engine();
+  d.setCell('Hoja1', 'A1', '4');
+  d.setCell('Hoja1', 'B1', '=LAMBDA(x, x*2)(A1)');
+  expect(d.getValue('Hoja1', 'B1')).toBe(8);
+  d.setCell('Hoja1', 'A1', '9');
+  expect(d.getValue('Hoja1', 'B1')).toBe(18);
+
+  let n = 0;
+  const v = new Engine({ random: () => ++n / 100 });
+  v.setCell('Hoja1', 'B1', '=LAMBDA(x, x+RAND())(1)');
+  const antes = v.getValue('Hoja1', 'B1');
+  v.setCell('Hoja1', 'H9', 'nota');
+  expect(v.getValue('Hoja1', 'B1')).not.toBe(antes);
+});

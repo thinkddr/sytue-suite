@@ -6,12 +6,12 @@ package calcus
 import (
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -52,7 +52,7 @@ func OperandosFiltro(op string) int {
 	return 1
 }
 
-var reHexFiltro = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var reHexFiltro = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 
 // sanearCondFiltro es `sanitizeFilterCond`: la condición saneada desde datos no confiables
 // (documento, comando o vista); false si no vale.

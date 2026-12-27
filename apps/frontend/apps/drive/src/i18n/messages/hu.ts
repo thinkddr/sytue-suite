@@ -559,6 +559,8 @@ export const hu: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'A mappájában már van „{name}” nevű elem.',
   'trash.restoreFailed': 'A visszaállítás nem sikerült.',
   'trash.purged': '„{name}” véglegesen törölve.',
+  'trash.purgeSourceRetained':
+    'A kiszolgáló továbbra is megőrzi a régi másolat egy részét (például ha meg van osztva, vagy a titkosítás után megváltozott).',
   'trash.purgeDenied': '„{name}” nem törölhető',
   'trash.purgeFailed': 'A törlés nem sikerült.',
   'trash.emptyAll': 'Kuka ürítése',

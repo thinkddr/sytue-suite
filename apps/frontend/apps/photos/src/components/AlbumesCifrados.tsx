@@ -358,22 +358,19 @@ export function AlbumesCifrados({
                 ocupado: ocupada,
                 alPulsar: () => void conMarcadas(() => acciones.album(marcadas, album.id, false)),
               }}
-              mas={(cerrar) => (
+              mas={
                 <>
                   <MenuSeparator />
                   <MenuItem
                     danger
                     icon={<Icon name="trash" size={16} />}
                     disabled={marcadas.length === 0 || ocupada}
-                    onClick={() => {
-                      cerrar();
-                      void conMarcadas(() => acciones.tirar(marcadas));
-                    }}
+                    onClick={() => void conMarcadas(() => acciones.tirar(marcadas))}
                   >
                     {t('viewer.delete')}
                   </MenuItem>
                 </>
-              )}
+              }
             >
               <MandoDeLote
                 icono={

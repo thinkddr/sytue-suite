@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -179,6 +180,49 @@ func TestElAsaTactilNoMueveElTextoNiTapaLaCasilla(t *testing.T) {
 	}
 }
 
+// TestSoltarLaNotaConElRatonLaMueve: el driver de escritorio le quita el foco al asa al soltar el
+// botón lejos de ella, y después avisa con DragEnd (ui.TrasSoltar).
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): el destino se marcaba y al soltar la nota se
+// quedaba donde estaba, en la lista y en columnas.
+func TestSoltarLaNotaConElRatonLaMueve(t *testing.T) {
+	var despues []func()
+	t.Cleanup(ui.TrasSoltarDePrueba(func(f func()) { despues = append(despues, f) }))
+	p, _ := pantallaConServicio(t, nil, notasOrdenadasParaArrastre()...)
+	p.activo.Vista = Lista
+	montar(t, p)
+	drv := fyne.CurrentApp().Driver()
+	soltar := func(que, junto string, dy float32) {
+		t.Helper()
+		var asa *asaArrastre
+		recorrerInterno(p.lienzo.vivas[que], func(o fyne.CanvasObject) {
+			if a, ok := o.(*asaArrastre); ok {
+				asa = a
+			}
+		})
+		if asa == nil {
+			t.Fatal("la nota no tiene asa")
+		}
+		p.lienzo.vivas[que].MouseIn(&desktop.MouseEvent{}) // el asa sale al pasar
+		destino := p.lienzo.vivas[junto]
+		en := drv.AbsolutePositionForObject(destino).AddXY(60, destino.Size().Height/2+dy)
+		asa.Dragged(&fyne.DragEvent{AbsolutePosition: en, Dragged: fyne.NewDelta(0, dy)})
+		if drv.CanvasForObject(asa).Focused() != asa {
+			t.Fatal("el asa que se arrastra no tiene el foco")
+		}
+		drv.CanvasForObject(asa).Unfocus()
+		asa.DragEnd()
+		for _, f := range despues {
+			f()
+		}
+		despues = nil
+	}
+	soltar("c", "a", -4)
+	esperar(t, func() bool { return enEsteOrden(p) == "c,a,b" && len(p.enMovimiento) == 0 })
+	soltar("c", "b", 4)
+	esperar(t, func() bool { return enEsteOrden(p) == "a,b,c" && len(p.enMovimiento) == 0 })
+}
+
 func TestFalloDeOrdenConservaLaCapturaYEdicionQueLleganMientrasEspera(t *testing.T) {
 	bloqueada, salida := make(chan struct{}), make(chan struct{})
 	liberar := sync.OnceFunc(func() { close(salida) })
@@ -266,5 +310,72 @@ func TestLaCapturaPermaneceFueraDelDesplazador(t *testing.T) {
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(campo)
 	if pos.Y < p.desplazador.Size().Height || pos.Y+campo.Size().Height > w.Canvas().Size().Height {
 		t.Fatalf("el campo no permanece visible al pie: %v %v", pos, campo.Size())
+	}
+}
+
+// TestSoltarUnaNotaCaeDondeSeSuelta es la regla de la web (`insercion` de NoteCanvas.tsx): delante
+// de la primera cuyo centro queda por debajo del dedo y, si no hay ninguna, al final. Vale en el
+// hueco entre dos, debajo de la última y sobre su propio sitio, que la deja donde estaba.
+//
+// VISTO EN ROJO: en columnas, soltarla en el hueco entre dos o donde ya estaba la mandaba al final
+// de la columna; en lista, en el hueco o por debajo de la última no hacía nada.
+func TestSoltarUnaNotaCaeDondeSeSuelta(t *testing.T) {
+	for _, vista := range []string{"list", "columns"} {
+		p, w := montarCaptura(t, 1280, 900, vista)
+		p.notas = DeNotas([]api.Note{
+			{ID: "a", NotebookID: "c1", Kind: "text", Title: "Primera", Position: 0},
+			{ID: "b", NotebookID: "c1", Kind: "text", Title: "Segunda", Position: 1},
+			{ID: "c", NotebookID: "c1", Kind: "text", Title: "Tercera", Position: 2},
+		})
+		p.orden = OrdenManual
+		p.Repintar()
+		w.Canvas().Capture()
+		drv := fyne.CurrentApp().Driver()
+		// punto es el centro de la tarjeta y su alto.
+		punto := func(id string) (fyne.Position, float32) {
+			tj := p.lienzo.vivas[id]
+			a, tam := drv.AbsolutePositionForObject(tj), tj.Size()
+			return a.AddXY(tam.Width/2, tam.Height/2), tam.Height
+		}
+		a, altoA := punto("a")
+		b, altoB := punto("b")
+		c, altoC := punto("c")
+		entre := func(x, altoX, y, altoY float32) float32 { return (x + altoX/2 + y - altoY/2) / 2 }
+		for _, caso := range []struct {
+			que, mueve string
+			en         fyne.Position
+			quiero     string
+		}{
+			{"en el hueco entre a y b", "c", fyne.NewPos(a.X, entre(a.Y, altoA, b.Y, altoB)), "a,c,b"},
+			{"en el hueco entre b y c", "a", fyne.NewPos(a.X, entre(b.Y, altoB, c.Y, altoC)), "b,a,c"},
+			{"donde estaba", "a", a.AddXY(5, 3), "a,b,c"},
+			{"debajo de la última", "a", c.AddXY(0, altoC/2+1), "b,c,a"},
+			{"sobre la cabecera", "c", fyne.NewPos(a.X, a.Y-altoA/2-60), "a,b,c"},
+		} {
+			n, _ := p.nota(caso.mueve)
+			columna := -1
+			if vista == "columns" {
+				columna = p.columnaEnArrastre(caso.en)
+			}
+			orden := "a,b,c"
+			if destino, despues := p.notaEnArrastre(n, caso.en); destino != nil || columna >= 0 {
+				id := ""
+				if destino != nil {
+					id = destino.nota.ID
+				}
+				notas := append([]Nota(nil), p.notas...)
+				for _, x := range planOrdenNotas(notas, n.ID, id, despues, columna) {
+					for i := range notas {
+						if notas[i].ID == x.id {
+							notas[i].Posicion = x.despues.Position
+						}
+					}
+				}
+				orden = ids(Ordenar(notas, OrdenManual, "es"))
+			}
+			if orden != caso.quiero {
+				t.Errorf("%s, %s soltada %s queda %s, quiero %s", vista, caso.mueve, caso.que, orden, caso.quiero)
+			}
+		}
 	}
 }

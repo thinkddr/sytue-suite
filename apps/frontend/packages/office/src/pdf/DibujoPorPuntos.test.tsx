@@ -161,3 +161,66 @@ test('un volumen pide su altura, y escribirla no toca la base', () => {
   pintar('area', base);
   expect(host.querySelector('input')).toBeNull();
 });
+
+test('muestra la medida en vivo junto al puntero según la escala y el idioma', () => {
+  const pintarCon = (herramienta: Herramienta, p: Punto[], escala: number, locale: string) => {
+    void act(() => {
+      render(
+        <DibujoPorPuntos
+          pagina={pagina}
+          herramienta={herramienta}
+          puntos={p}
+          color="#ff0000"
+          grosor={2}
+          zoom={2}
+          donde={(e) => [e.clientX / 2, e.clientY / 2]}
+          onPuntos={() => undefined}
+          onTerminar={() => undefined}
+          altura={altura}
+          onAltura={(a) => {
+            altura = a;
+          }}
+          campoAltura={campoAltura}
+          escala={escala}
+          locale={locale}
+          t={t}
+        />,
+        host,
+      );
+    });
+  };
+  // Polilínea no mide: no enseña insignia.
+  pintarCon('polilinea', [[0, 0]], 1, 'es');
+  void act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 144, clientY: 0 }));
+  });
+  expect(host.querySelector('[data-medida-viva]')).toBeNull();
+
+  // Perímetro de 72 pt (25,4 mm) a 1:1 en español (coma) e inglés (punto).
+  pintarCon('perimetro', [[0, 0]], 1, 'es');
+  void act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 144, clientY: 0 }));
+  });
+  expect(host.querySelector('[data-medida-viva]')?.textContent).toBe('25,4 mm');
+
+  pintarCon('perimetro', [[0, 0]], 1, 'en');
+  void act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 144, clientY: 0 }));
+  });
+  expect(host.querySelector('[data-medida-viva]')?.textContent).toBe('25.4 mm');
+
+  // Ángulo recto en vivo al mover el tercer punto.
+  pintarCon(
+    'angulo',
+    [
+      [0, 50],
+      [0, 0],
+    ],
+    1,
+    'es',
+  );
+  void act(() => {
+    window.dispatchEvent(new PointerEvent('pointermove', { clientX: 100, clientY: 0 }));
+  });
+  expect(host.querySelector('[data-medida-viva]')?.textContent).toBe('90,0°');
+});

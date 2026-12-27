@@ -5,7 +5,6 @@ package model
 
 import (
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // SANEADO DE TEXTO ENRIQUECIDO
@@ -132,9 +133,9 @@ const (
 var (
 	// reAdjunto es `adjunto:` con un id de adjunto: el de la web y Fyne
 	// (`Date.now()-aleatorio`), y nada que pueda salirse de una URL.
-	reAdjunto = regexp.MustCompile(`^adjunto:[A-Za-z0-9_-]{1,64}$`)
+	reAdjunto = expresion.Perezosa(`^adjunto:[A-Za-z0-9_-]{1,64}$`)
 	// reImagenEnLinea es una imagen en línea de las cuatro que pinta cualquiera.
-	reImagenEnLinea = regexp.MustCompile(`^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$`)
+	reImagenEnLinea = expresion.Perezosa(`^data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/]+={0,2}$`)
 )
 
 // EsAdjunto dice si `v` nombra un adjunto de la nota (`adjunto:ID`).
@@ -287,7 +288,7 @@ func (s *saneador) termina() string {
 func SanitizeHTML(in string) string { return sanear(in, false) }
 
 // SanitizeHTMLConFicheros es SanitizeHTML que deja además los enlaces a ficheros de
-// este equipo (`file:///…`, EnlaceAFichero). Solo para la edición local (Sytue Office,
+// este equipo (`file:///…`, EnlaceAFichero) y a sus notas (EnlaceANotaLocal). Solo para la edición local (Sytue Office,
 // N-07), donde la nota no la pinta el navegador de nadie más: en el servicio y en la
 // edición conectada, un `file:` sigue cayéndose como cualquier otro esquema.
 func SanitizeHTMLConFicheros(in string) string { return sanear(in, true) }
@@ -319,7 +320,7 @@ func sanear(in string, ficheros bool) string {
 
 // atributosPermitidos devuelve los atributos que sobreviven para esa etiqueta, ya
 // serializados y escapados. La lista es corta a propósito: `href` en enlaces (solo
-// http/https/mailto, y `file:` con ficheros) y `style` reducido a color de texto y de
+// http/https/mailto, y `file:` y las notas de la edición local con ficheros) y `style` reducido a color de texto y de
 // fondo.
 func atributosPermitidos(z *html.Tokenizer, tag string, hasAttr, ficheros bool) string {
 	if !hasAttr {
@@ -383,14 +384,43 @@ func EnlaceAFichero(raw string) bool {
 	return strings.HasPrefix(u.Path, "/") && len(u.Path) > 1 && u.RawQuery == "" && u.Fragment == "" && !u.ForceQuery
 }
 
+// EsquemaDeNotepads es el esquema de Notepads en la edición local, con el que enlaza sus notas. Es
+// `espacio.Esquema("notes")`, que aquí no se importa porque este paquete lo usa también el servicio;
+// que sigan siendo el mismo lo guarda una prueba de cmd-local/notes.
+const EsquemaDeNotepads = "sytueoffice-notes"
+
+// EnlaceANotaLocal dice si raw es el enlace a una nota de la edición local, el `urlDeNota` de la web
+// con su esquema: `sytueoffice-notes:/?notebook=…&note=…`, y `h=` si es a un título. Nada más: un
+// enlace del esquema con otra cosa (`action=`, `link=`) hace algo al abrirse.
+func EnlaceANotaLocal(raw string) bool {
+	if raw == "" || len(raw) > 2048 {
+		return false
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != EsquemaDeNotepads || u.Host != "" || u.User != nil || u.Path != "/" || u.Fragment != "" {
+		return false
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil || q.Get("notebook") == "" || q.Get("note") == "" {
+		return false
+	}
+	for k, v := range q {
+		if len(v) != 1 || (k != "notebook" && k != "note" && k != "h") {
+			return false
+		}
+	}
+	return true
+}
+
 // enlacePermitido es el `href` de un enlace si vale —una dirección web, un correo, un
-// adjunto de la nota o, con ficheros, un fichero de este equipo—, ya serializado, o "".
+// adjunto de la nota o, en la edición local (con ficheros), un fichero de este equipo o una
+// nota suya—, ya serializado, o "".
 func enlacePermitido(valor string, ficheros bool) string {
 	if ficheros && EnlaceAFichero(valor) {
 		// Un fichero de este equipo lo abre su app, no una pestaña: sin `target`.
 		return ` href="` + html.EscapeString(valor) + `"`
 	}
-	if !ValidWebURL(valor) && !strings.HasPrefix(valor, "mailto:") && !EsAdjunto(valor) {
+	if !ValidWebURL(valor) && !strings.HasPrefix(valor, "mailto:") && !EsAdjunto(valor) && (!ficheros || !EnlaceANotaLocal(valor)) {
 		return ""
 	}
 	// Un enlace de una nota ajena abre en otra pestaña SIN darle acceso a esta:

@@ -3,7 +3,9 @@ package api
 
 import (
 	"context"
+	"maps"
 	"net/http"
+	"strings"
 
 	localpdf "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
@@ -39,9 +41,35 @@ func (p *PDF) localSinglePDFEdit(ctx context.Context, fields map[string]string, 
 	return response, nil
 }
 
-func (p *PDF) localProtection(ctx context.Context, fields map[string]string, docs ...PDFFichero) (PDFRespuesta, error) {
-	return p.localSinglePDFEdit(ctx, fields, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
-		result, err := localpdf.ApplyProtectionOperation(doc, fields)
+func (p *PDF) localProtection(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {
+	con := maps.Clone(fields)
+	if con == nil {
+		con = map[string]string{}
+	}
+	if len(parts) > 0 {
+		var pems []string
+		if ya := strings.TrimSpace(con["certificados"]); ya != "" {
+			pems = append(pems, ya)
+		}
+		total := 0
+		for _, part := range parts {
+			if part.Campo != "certificado" && part.Campo != "certificados" {
+				return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", "Send only recipient certificates.")
+			}
+			total += len(part.Datos)
+			if total > localpdf.MaxOperationFileBytes {
+				return PDFRespuesta{}, localPDFError(http.StatusBadRequest, "bad_request", `The "certificados" file is too large.`)
+			}
+			if s := strings.TrimSpace(string(part.Datos)); s != "" {
+				pems = append(pems, s)
+			}
+		}
+		if len(pems) > 0 {
+			con["certificados"] = strings.Join(pems, "\n")
+		}
+	}
+	return p.localSinglePDFEdit(ctx, con, func(doc *localpdf.PDFDoc) (PDFRespuesta, error) {
+		result, err := localpdf.ApplyProtectionOperation(doc, con)
 		response := localPDFResponse("application/pdf", result.Data)
 		for name, value := range localpdf.ProtectionOperationHeaders(result) {
 			response.Cabecera.Set(name, value)

@@ -740,6 +740,9 @@ func (p *Pantalla) escapeDeVista() bool {
 		p.pararBajada()
 	case p.barra.Herramienta == Ampliar:
 		p.barra.Herramienta = Mano
+	case p.barra.Herramienta == Calibrar:
+		p.salirDeCalibracion()
+		return true
 	case p.cortando:
 		p.dejarDeCortar()
 	case p.articulos.sigue != nil:

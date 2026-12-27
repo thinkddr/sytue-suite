@@ -31,6 +31,7 @@ import {
   formatRelativeTime,
   type Locale,
 } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useTGestion, type ClaveGestion, type TGestion } from '../i18n/gestion/index.js';
 import { pedirReautenticacion } from '../lib/reautenticar.js';
 import {
@@ -107,6 +108,7 @@ function textoDeSalida(
 export default function FuentesRetenidas({ locale }: Props) {
   const tg = useTGestion(locale);
   const toast = useToast();
+  const sesion = useSesionCaida({ locale });
   const [personas, setPersonas] = useState<PersonaConFuentes[]>([]);
   /** Sytue ID enseña como mucho 200 personas: hay más detrás. */
   const [hayMas, setHayMas] = useState(false);
@@ -148,13 +150,21 @@ export default function FuentesRetenidas({ locale }: Props) {
     const peticion = peticionDeSoltar(p, marcados[p.subject] ?? new Set());
     if (!peticion) return;
     setSoltando(true);
+    let cerrar = true;
     try {
-      const res = await fetch('/api/admin/retained-sources', {
+      const res = await sesion.mandar('/api/admin/retained-sources', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(peticion),
       });
-      if (await pedirReautenticacion(res)) return;
+      if (!res) {
+        cerrar = false;
+        return;
+      }
+      if (await pedirReautenticacion(res)) {
+        cerrar = false;
+        return;
+      }
       if (res.ok) {
         const d = (await res.json()) as { results?: unknown };
         const por = productosPorResultado(resultadosDeSoltar(d.results));
@@ -188,11 +198,13 @@ export default function FuentesRetenidas({ locale }: Props) {
       toast.notify({ tone: 'danger', title: tg('gestion.retenidas.fallo') });
     } finally {
       setSoltando(false);
-      setASoltar(null);
-      setEntendido(false);
-      // Pase lo que pase, la lista se vuelve a pedir: lo que siga en ella es lo
-      // que sigue retenido, y es lo único que la pantalla puede afirmar.
-      await cargar().catch(() => undefined);
+      if (cerrar) {
+        setASoltar(null);
+        setEntendido(false);
+        // Pase lo que pase, la lista se vuelve a pedir: lo que siga en ella es lo
+        // que sigue retenido, y es lo único que la pantalla puede afirmar.
+        await cargar().catch(() => undefined);
+      }
     }
   }
 
@@ -244,6 +256,7 @@ export default function FuentesRetenidas({ locale }: Props) {
                   variant="secondary"
                   disabled={soltando || peticionDeSoltar(p, suyos) === null}
                   onClick={() => {
+                    sesion.olvidar();
                     setEntendido(false);
                     setASoltar(p);
                   }}
@@ -288,6 +301,7 @@ export default function FuentesRetenidas({ locale }: Props) {
         open={aSoltar !== null}
         onClose={() => {
           if (!soltando) {
+            sesion.olvidar();
             setASoltar(null);
             setEntendido(false);
           }
@@ -318,6 +332,7 @@ export default function FuentesRetenidas({ locale }: Props) {
           disabled={soltando}
           onChange={(e) => setEntendido(e.currentTarget.checked)}
         />
+        {sesion.aviso}
       </ConfirmDialog>
     </section>
   );

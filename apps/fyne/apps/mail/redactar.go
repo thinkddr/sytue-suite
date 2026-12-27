@@ -58,7 +58,10 @@ type redaccion struct {
 	enviarArchivar *ui.Boton
 	archivar       bool
 	// reloj es «Programar envío»: oculto mientras el «De» es una cuenta externa.
-	reloj *ui.BotonIcono
+	reloj    *ui.BotonIcono
+	formato  *ui.BotonIcono
+	adjuntar *ui.Boton
+	firmas   *ui.Boton
 	// minimizada: el diálogo está guardado a un lado y al pie queda su pestaña (minimizar.go).
 	minimizada          bool
 	minimizar           *ui.Boton
@@ -294,6 +297,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		formato.Refresh()
 		b.recordarFormato(rd.r.VerFormato)
 	}
+	rd.adjuntar, rd.formato = adjuntar, formato
 	derecha := []fyne.CanvasObject{rd.guardar, rd.enviar}
 	estirar := []fyne.CanvasObject{rd.enviar}
 	if rd.enviarArchivar != nil {
@@ -305,6 +309,7 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		firmas := ui.NuevoBoton(t.T("signature.title", nil), nil).Con(ui.Fantasma, ui.TallaMD)
 		firmas.Rotulo, firmas.SoloIcono, firmas.Icono, firmas.TamIcono = firmas.Texto, true, iconos.Lapiz, TallaGlifoLector
 		firmas.AlPulsar = func() { b.menuFirmas(rd).Mostrar(firmas) }
+		rd.firmas = firmas
 		izquierda = slices.Insert(izquierda, 2, fyne.CanvasObject(firmas))
 	}
 	pie := &pieRedactor{
@@ -509,7 +514,13 @@ func (b *Buzon) cerrarGuardando(rd *redaccion) {
 // aspaRedactor es `handleCloseButtonClick`: lo único que ofrece NO guardar, así que
 // pregunta. Descartar borra también el borrador que el autoguardado ya había dejado.
 func (b *Buzon) aspaRedactor(rd *redaccion) {
-	if rd != nil && rd.privado != nil && (rd.guardando || rd.privado.pending != nil || rd.privado.outgoing != nil) {
+	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
+		if !rd.enviando {
+			b.confirmarDescarte(rd)
+		}
+		return
+	}
+	if rd != nil && rd.privado != nil && (rd.guardando || rd.privado.pending != nil) {
 		b.cerrarBorradorPrivado(rd, false)
 		return
 	}
@@ -544,6 +555,10 @@ func (b *Buzon) confirmarDescarte(rd *redaccion) {
 // tirarRedaccion borra lo escrito, su copia local y su borrador, y cierra.
 func (b *Buzon) tirarRedaccion(rd *redaccion) {
 	if !b.redaccionVigente(rd) {
+		return
+	}
+	if rd.privado != nil && rd.privado.outgoing != nil {
+		b.descartarEnvioPrivado(rd)
 		return
 	}
 	// Autosave may have admitted this revision after the confirmation
@@ -595,7 +610,9 @@ func (b *Buzon) guardadoAcabado(rd *redaccion) {
 func (b *Buzon) descartar(rd *redaccion) {
 	switch {
 	case rd != nil && rd.privado != nil && rd.privado.outgoing != nil:
-		b.descartarEnvioPrivado(rd)
+		if !rd.enviando {
+			b.confirmarDescarte(rd)
+		}
 	case !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0:
 	case rd.r.B.ConContenido() || rd.r.B.ID != "" || rd.guardando:
 		b.confirmarDescarte(rd)
@@ -761,8 +778,15 @@ func (b *Buzon) alGuardarBorrador() {
 }
 
 func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
-	rd.guardar.Cargando, rd.guardar.Inerte = rd.guardando, rd.enviando
+	sinConfirmar := rd.estaSinConfirmar()
 	parado := (rd.guardando && !rd.auto) || rd.preparando > 0
+	bloqueaHerr := rd.enviando || sinConfirmar || parado
+	rd.guardar.Cargando, rd.guardar.Inerte = rd.guardando, rd.enviando
+	if sinConfirmar {
+		rd.enviar.Texto = b.P.T.T("common.retry", nil)
+	} else {
+		rd.enviar.Texto = b.P.T.T("compose.send", nil)
+	}
 	rd.enviar.Cargando, rd.enviar.Inerte = rd.enviando || rd.alAcabar != nil, parado
 	rd.descartar.Inerte = rd.enviando || parado
 	b.pintarEstadoRedactor(rd)
@@ -770,13 +794,29 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	for _, x := range []*ui.Boton{rd.guardar, rd.enviar, rd.descartar, rd.minimizar} {
 		x.Refresh()
 	}
+	for _, x := range []*ui.Boton{rd.adjuntar, rd.firmas} {
+		if x != nil {
+			x.Inerte = bloqueaHerr
+			x.Refresh()
+		}
+	}
+	for _, x := range []*ui.BotonIcono{rd.formato, rd.reloj} {
+		if x != nil {
+			x.Inerte = bloqueaHerr
+			x.Refresh()
+		}
+	}
 	if x := rd.enviarArchivar; x != nil {
+		verlo(x, !sinConfirmar)
 		x.Inerte = rd.enviando || rd.alAcabar != nil || parado
 		x.Refresh()
 	}
 	if x := rd.r.BotonProgramar; x != nil {
-		x.Inerte = parado
+		x.Inerte = parado || sinConfirmar
 		x.Refresh()
+	}
+	if rd.cajaPie != nil {
+		rd.cajaPie.Refresh()
 	}
 }
 
@@ -811,12 +851,14 @@ type avisosVistos struct{ asunto, adjunto, muchas bool }
 //
 //nolint:gocyclo // es `handleSend`: una validación por campo antes de enviar, como en la web.
 func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
-	if rd != nil && rd.privado != nil && rd.privado.outgoing != nil {
-		b.reintentarEnvioPrivado(rd)
-		return
-	}
 	if !b.redaccionVigente(rd) || rd.enviando || rd.preparando > 0 {
 		return
+	}
+	if rd.privado != nil && rd.privado.outgoing != nil {
+		huella := huellaEnvio(rd.r.B, false, time.Time{}, b.ventanaDeshacer())
+		if b.enviarPrivadoDesde(rd, huella, func() { b.enviar(rd, vistos) }) {
+			return
+		}
 	}
 	if rd.guardando && rd.auto {
 		// Espera a que acabe el autoguardado: a la vez, dejaría en Borradores lo que ya sale.
@@ -865,20 +907,28 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 		// hora.
 		b.confirmarEnvioPrivado(rd, de, s.Destinatarios(), crudo, func() time.Time {
 			return time.Now().Add(time.Duration(ventana) * time.Second)
-		})
+		}, false, huellaEnvio(br, false, time.Time{}, ventana))
 		return
 	}
+	b.enviarPorServidor(rd, br, de, s.Destinatarios(), crudo, ventana)
+}
+
+func (b *Buzon) enviarPorServidor(rd *redaccion, br Borrador, de string, destinos []string, crudo []byte, ventana int) {
 	if rd.pararAuto != nil {
 		rd.pararAuto()
 	}
 	rd.enviando = true
 	b.pintarBotonesRedactor(rd)
 	pedir(b, func(ctx context.Context) (api.MailEnvio, error) {
-		return b.S.Send(ctx, de, s.Destinatarios(), crudo, ventana)
+		return b.S.Send(ctx, de, destinos, crudo, ventana)
 	}, func(env api.MailEnvio, err error) {
 		rd.enviando = false
 		if err != nil {
 			b.pintarBotonesRedactor(rd)
+			if esFusionEnCurso(err) {
+				b.avisarFusion()
+				return
+			}
 			if !b.quedaSinRed(rd, err) {
 				b.avisarEnvio(err)
 			}
@@ -892,13 +942,14 @@ func (b *Buzon) enviar(rd *redaccion, vistos avisosVistos) {
 		if rd.archivar {
 			b.archivarContestada(br.Responde)
 		}
+		t := b.P.T
 		a := ui.NuevoAviso(ui.AvisoExito, t.T("compose.sent", nil), "")
 		a.RotuloCerrar = t.T("ui.dismissNotification", nil)
 		if env.ID != "" {
 			a.Descripcion = t.T("compose.sendIn", i18n.Vars{"count": ventana})
 			a.Duracion = time.Duration(ventana) * time.Second
 			a.RotuloAccion = t.T("compose.undo", nil)
-			reabrir := br
+			reabrir := clonarBorrador(br)
 			reabrir.ID = ""
 			a.AlPulsarAccion = func() { b.deshacerEnvio(env.ID, reabrir) }
 		}
@@ -985,18 +1036,30 @@ func (b *Buzon) enviarPorCuenta(rd *redaccion, br Borrador) {
 // avisarEnvio dice por qué no salió, cuando el servicio lo dice: no poder enviar desde
 // esa dirección y el mensaje inválido los arregla quien está delante en diez segundos.
 func (b *Buzon) avisarEnvio(err error) {
+	b.avisarEnvioCon(err, false)
+}
+
+func (b *Buzon) avisarEnvioCon(err error, programado bool) {
+	if esFusionEnCurso(err) {
+		b.avisarFusion()
+		return
+	}
 	t := b.P.T
 	var e *api.Error
 	desc := ""
 	switch {
-	case errors.Is(err, errDireccion):
+	case errors.Is(err, errDireccion) || errors.Is(err, api.ErrMailTooLarge):
 		desc = t.T("compose.sendInvalid", nil)
 	case errors.As(err, &e) && e.Status == http.StatusForbidden:
 		desc = t.T("compose.sendForbidden", nil)
-	case errors.As(err, &e) && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity):
+	case errors.As(err, &e) && (e.Status == http.StatusBadRequest || e.Status == http.StatusUnprocessableEntity || e.Status == http.StatusRequestEntityTooLarge):
 		desc = t.T("compose.sendInvalid", nil)
 	}
-	b.P.Avisar(ui.AvisoPeligro, t.T("compose.sendFailed", nil), desc)
+	titulo := "compose.sendFailed"
+	if programado {
+		titulo = "compose.scheduleFailed"
+	}
+	b.P.Avisar(ui.AvisoPeligro, t.T(titulo, nil), desc)
 }
 
 // preguntoAntesDeEnviar hace la primera pregunta de antes de enviar que siga sin
@@ -1110,6 +1173,8 @@ func (b *Buzon) deshacerEnvio(id string, br Borrador) {
 		case err == nil:
 			b.abrirRedactor(br)
 			b.avisar(ui.AvisoExito, "undo.done", nil)
+		case esFusionEnCurso(err):
+			b.avisarFusion()
 		case errors.Is(err, api.ErrDemasiadoTarde):
 			b.avisar(ui.AvisoPeligro, "error.undoSend", nil)
 		default:

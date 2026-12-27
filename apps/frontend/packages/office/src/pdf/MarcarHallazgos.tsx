@@ -192,9 +192,12 @@ export function MarcarHallazgos({
             />
             <button
               type="button"
-              disabled={trabajando || descartadas.size === quedan.length}
-              onClick={marcar}
-              class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40"
+              disabled={descartadas.size === quedan.length}
+              aria-disabled={trabajando || undefined}
+              onClick={() => {
+                if (!trabajando) marcar();
+              }}
+              class="bg-primary sytue-focus-ring rounded-control self-start px-3 py-1.5 text-xs font-medium text-[var(--sytue-on-primary)] hover:bg-[var(--sytue-primary-hover)] disabled:opacity-40 aria-disabled:opacity-40"
             >
               {t('pdf.markSearch.apply', { n: quedan.length - descartadas.size })}
             </button>

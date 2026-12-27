@@ -30,6 +30,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/anfitrion"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
@@ -41,6 +42,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
@@ -80,19 +82,24 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// cifrado; nunca se entrega un cliente HTTP en claro a la vista.
 	d := diapos.NuevaApp(tr.T, idioma, api.NewPrivateDocs(), api.NewPrivateSlides())
 	setSlidesClient := func(client *api.Slides) {
-		if client == nil {
-			client = api.NewPrivateSlides()
+		svc := client
+		if svc == nil {
+			svc = api.NewPrivateSlides()
 		}
-		docsClient := client.Docs()
+		docsClient := svc.Docs()
 		if docsClient == nil {
 			docsClient = api.NewPrivateDocs()
 		}
-		d.Slides = client
+		d.Slides = svc
 		if p := d.Portada(); p != nil {
 			p.Svc = docsClient
 		}
 		if d.AbrirArchivo != nil {
-			d.AbrirArchivo.Svc = docsClient
+			if client != nil {
+				d.AbrirArchivo.Svc = docsClient
+			} else {
+				d.AbrirArchivo.Svc = nil
+			}
 		}
 	}
 	d.Asistir = api.NewIA(s.URL("ai"), s.Sesion, nil).Asistir // el panel «Asistente»
@@ -180,6 +187,10 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewSlides(s.URL("slides"), cuenta.HTTP(), s.ClienteConAviso(nil)), driveBoveda.Destinos(cuenta)), nil
 		},
+		// D5: modo local para abrir ficheros del equipo sin sesión o con la fuente retenida.
+		Local:          func() (cifrado.ApplicationView, error) { return vistaLocalDiapos(d, setSlidesClient), nil },
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
 
 	// `sytue-slides:/edit?id=…` es el documento del servicio, el mismo que abre la web
@@ -197,14 +208,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			fyne.Do(func() { d.AbrirID(id, "") })
 		}
 	})
-	// La conversión en SOLO LECTURA, de reserva: sin sesión o sin permiso para crear, una
-	// presentación se enseña así. Lo que no se sepa leer, o cualquier fallo antes, sigue en
-	// la web.
+	// La conversión en SOLO LECTURA, de reserva: sin sesión o con la fuente retenida,
+	// un fichero del disco se convierte en el dispositivo (biblioteca.Importar) sin red.
 	cargar := func(ctx context.Context, ap api.Apertura) error {
-		imp, err := s.Importar(ctx, ap)
+		imp, err := importarAperturaDiapos(ctx, s, ap)
 		if err != nil {
 			return err
 		}
+		fyne.Do(func() { private.AbrirLocal() })
 		return d.AbrirImportado(imp) //nolint:contextcheck // lo que el editor pida después (el asistente) lleva su propio plazo, no el de esta apertura
 	}
 	// «Abrir un archivo» del menú Archivo y de la portada: el selector del sistema y, con
@@ -213,7 +224,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	d.AbrirArchivo = &editor.AbrirArchivo{
 		Tipo:     editor.Presentacion,
 		Importar: s.Importar,
-		Svc:      d.Portada().Svc,
+		Svc:      nil,
 		AbrirID:  d.AbrirID,
 		Cargar:   cargar,
 		Fuera:    ficheros.Abrir,
@@ -246,6 +257,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			// en Windows el sistema arranca también así las aperturas por esquema, que
 			// atienden los receptores. Es una carga: con escena, que en escritorio es ya.
 			if len(os.Args) > 1 && strings.EqualFold(filepath.Ext(os.Args[1]), ".json") {
+				private.AbrirLocal()
 				abrirJSON(d, os.Args[1])
 			}
 		},
@@ -256,6 +268,33 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			driveBoveda.Close()
 		},
 	}, nil
+}
+
+func vistaLocalDiapos(d *diapos.App, setSlidesClient func(*api.Slides)) cifrado.ApplicationView {
+	d.Drive = nil
+	setSlidesClient(nil)
+	if p := d.Portada(); p != nil {
+		p.Estado = editor.SinSesion
+		p.Repintar()
+	}
+	return cifrado.ApplicationView{
+		Object: d.Objeto(),
+		Detach: func() {
+			d.Drive = nil
+			setSlidesClient(nil)
+		},
+	}
+}
+
+func importarAperturaDiapos(ctx context.Context, s *sesion.Suite, ap api.Apertura) (api.Importado, error) {
+	if ap.Local != "" {
+		nombre, datos, err := anfitrion.LeerLocal(ap.Local)
+		if err != nil {
+			return api.Importado{}, err
+		}
+		return biblioteca.Importar(nombre, datos, false)
+	}
+	return s.Importar(ctx, ap)
 }
 
 // elegirImagen es «Insertar → Imagen»: el selector de ficheros del SISTEMA

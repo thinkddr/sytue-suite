@@ -484,6 +484,7 @@
   "vault.accessDenied": "A fiókja jelenleg nem fér hozzá a titkosított adataihoz ebben a szervezetben. Ha úgy gondolja, hogy ez hiba, forduljon a szervezete adminisztrációjához.",
   "vault.addPasskey": "Hozzáférési kulcs hozzáadása",
   "vault.addPasskeyBody": "A fiókjának nincs Sytue-jelszava: a titkosított adatait egy ezt támogató hozzáférési kulcs nyitja meg. Adja hozzá a böngészőben; ennek az eszköznek a kulcsa (ujjlenyomat, arc vagy képernyőzár) általában megfelel. Ha végzett, visszatér ide, és az adatai megnyílnak.",
+  "vault.aiNote": "Ez a tartalom végpontok között titkosított. Ha a Sytue AI-t használja, ez az eszköz elküldi neki, hogy elolvashassa és válaszolhasson. Ez csak akkor történik, amikor Ön kéri, a tárolt tartalom pedig titkosított marad.",
   "vault.attention": "A titkosított adatai figyelmet igényelnek",
   "vault.copyCancel": "Másolás megszakítása",
   "vault.copyCancelHint": "Ha a másolás elakadt, megszakíthatja: semmi sem törlődik.",

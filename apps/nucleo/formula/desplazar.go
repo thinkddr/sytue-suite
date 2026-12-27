@@ -4,10 +4,11 @@
 package formula
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // ShiftRefs es `shiftRefs` de `packages/office/src/editor/sheets/format.ts`: desplaza las
@@ -99,7 +100,7 @@ func anclaje(abs bool) string {
 	return ""
 }
 
-var hojaSimple = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
+var hojaSimple = expresion.Perezosa(`^[A-Za-z_][A-Za-z0-9_.$]*$`)
 
 // PrefijoHoja es «Hoja1!» o «'Mi hoja'!»; nada si la referencia no lleva hoja. Con acentos
 // también lleva comillas: es como lo escriben Excel y LibreOffice.

@@ -55,7 +55,7 @@ func (r *Rejilla) CreateRenderer() fyne.WidgetRenderer {
 	rr := &rejillaRenderer{
 		r: r, fondo: canvas.NewRectangle(FondoLienzo(v)), esquina: nuevaCabecera(v),
 		asa: canvas.NewRectangle(tema.Color("primary-500", v)), asaBorde: canvas.NewRectangle(Papel), botonVal: nuevaCabecera(v),
-		tiradores: nuevosTiradores(), hojaEdicion: canvas.NewRectangle(Papel),
+		tiradores: nuevosTiradores(), asaTactil: nuevaAsaTactil(), hojaEdicion: canvas.NewRectangle(Papel),
 	}
 	rr.hojaEdicion.StrokeColor, rr.hojaEdicion.StrokeWidth = tema.Color("primary-500", v), GrosorSeleccion
 	for i := range rr.marcoSel {
@@ -269,6 +269,7 @@ type rejillaRenderer struct {
 	tinteCelda        tinte
 	asa, asaBorde     *canvas.Rectangle
 	tiradores         [2]*canvas.Circle   // los del rango con el dedo (`tactil.go`)
+	asaTactil         *canvas.Rectangle   // el asa de autorrelleno con el dedo (`tactil.go`)
 	invalidas         []*canvas.Rectangle // el contorno rojo de lo que no cumple su validación
 	botonVal          *cabeceraPintada    // el «▾» de la validación de lista (misma receta: fondo, línea y rótulo)
 	botonesFiltro     []*cabeceraPintada  // los «▾» del autofiltro, uno por columna
@@ -361,7 +362,7 @@ func (rr *rejillaRenderer) recomponer() {
 	// Los tiradores, ENCIMA de las cabeceras y la esquina (`z-40` en SheetCanvas.tsx):
 	// el de A1 tiene el centro en la esquina de las cabeceras, y debajo de ellas solo
 	// asomaba una cuña de 4 px.
-	o = append(o, rr.tiradores[0], rr.tiradores[1])
+	o = append(o, rr.tiradores[0], rr.tiradores[1], rr.asaTactil)
 	for _, m := range rr.marcoFoco {
 		o = append(o, m)
 	}
@@ -1175,13 +1176,24 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	}
 	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno, aire)
 	px, py := x+lx, y+ly
-	if t.TextSize < esc.Tam {
+	if e.Superindice {
+		cp.subirSuperindice(esc.Tam * 0.3)
+	} else if t.TextSize < esc.Tam {
 		// La letra reducida descansa en la línea base que tendría entera.
 		entera, baseEntera := fyne.CurrentApp().Driver().RenderedTextSize("x", esc.Tam, t.TextStyle, t.FontSource)
 		menor, baseMenor := fyne.CurrentApp().Driver().RenderedTextSize("x", t.TextSize, t.TextStyle, t.FontSource)
 		t.Move(t.Position().AddXY(0, (menor.Height-entera.Height)/2+baseEntera-baseMenor))
 	}
 	rr.pintarIconos(cp, icono, senal, px, py, esc.Linea, tinta, z)
+}
+
+func (cp *celdaPintada) subirSuperindice(subida float32) {
+	cp.texto.Move(fyne.NewPos(cp.texto.Position().X, max(0, cp.texto.Position().Y-subida)))
+	for _, m := range cp.mas {
+		if m.Visible() {
+			m.Move(fyne.NewPos(m.Position().X, max(0, m.Position().Y-subida)))
+		}
+	}
 }
 
 // vestirTexto pone la letra de la celda —cara, cuerpo y trazos— y devuelve a qué lado se
@@ -1199,6 +1211,9 @@ func (rr *rejillaRenderer) vestirTexto(cp *celdaPintada, c, f int, e Estilo, pap
 		}
 	}
 	t.TextSize = esc.Tam
+	if e.Superindice {
+		t.TextSize = esc.Tam * 0.7
+	}
 	t.FontSource, t.TextStyle = caraCelda(e.Fuente, negrita, cursiva)
 	// La cabecera y los totales de una tabla van a 600 (`fontWeight: '600'`), salvo que
 	// la celda ya sea negrita (el `<b>` de dentro manda) o cursiva.

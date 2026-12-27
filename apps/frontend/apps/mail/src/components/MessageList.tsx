@@ -855,6 +855,7 @@ export function MessageList({
               />
             </label>
             <Dropdown
+              cierraAlElegir
               label={t('select.menu')}
               trigger={(p) => (
                 <Button
@@ -869,20 +870,15 @@ export function MessageList({
                 />
               )}
             >
-              {(cerrar) =>
-                seleccionables.map(([rotulo, cuales]) => (
-                  <MenuItem
-                    key={rotulo}
-                    disabled={rotulo !== 'select.none' && cuales.length === 0}
-                    onClick={() => {
-                      cerrar();
-                      onSelectOnly(cuales.map((c) => c.threadId));
-                    }}
-                  >
-                    {t(rotulo)}
-                  </MenuItem>
-                ))
-              }
+              {seleccionables.map(([rotulo, cuales]) => (
+                <MenuItem
+                  key={rotulo}
+                  disabled={rotulo !== 'select.none' && cuales.length === 0}
+                  onClick={() => onSelectOnly(cuales.map((c) => c.threadId))}
+                >
+                  {t(rotulo)}
+                </MenuItem>
+              ))}
             </Dropdown>
             <BatchActionBar
               locale={locale}

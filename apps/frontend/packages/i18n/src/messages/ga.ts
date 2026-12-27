@@ -115,6 +115,8 @@ export const ga: Catalog = {
   'vault.gateLater': 'Fill ar ball',
   'vault.gateNote': 'Criptítear agus osclaítear do shonraí ar do ghléasanna féin.',
   'vault.gateShow': 'Taispeáin an pasfhocal',
+  'vault.aiNote':
+    'Tá an t-ábhar seo criptithe ó cheann ceann. Má úsáideann tú Sytue AI, seolann an gléas seo chuige é ionas go bhféadfaidh sé é a léamh agus freagra a thabhairt. Ní tharlaíonn sé ach nuair a iarrann tú é, agus fanann a bhfuil stóráilte criptithe.',
   'matrix.incoming': 'Fíoraigh an gléas seo',
   'matrix.match': 'Tá siad mar an gcéanna',
   'matrix.mismatch': 'Níl siad mar an gcéanna',

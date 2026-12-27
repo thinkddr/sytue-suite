@@ -275,6 +275,8 @@ export const sl: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Kaj piše na tabli?',
   'viewer.askSend': 'Vprašaj',
   'viewer.askFailed': 'Na vprašanje ni bilo mogoče odgovoriti',
+  'viewer.encryptedNote':
+    'Ta fotografija se dešifrira samo v tej napravi. Podobne fotografije, V bližini in spomini je ne vključujejo, Sytue AI pa jo vidi samo, če vprašate o njej.',
   'viewer.askNotSaved': 'Odgovor se ne shrani v fotografijo.',
   'viewer.infoDescription': 'Kaj je na fotografiji',
   'viewer.infoTags': 'Oznake',

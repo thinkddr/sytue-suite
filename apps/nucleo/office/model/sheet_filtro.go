@@ -6,11 +6,11 @@ package model
 import (
 	"encoding/xml"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 )
 
@@ -480,7 +480,7 @@ type xlsxAutoFilter struct {
 	Cols []xlsxFilterCol `xml:"filterColumn"`
 }
 
-var reComodinXlsx = regexp.MustCompile(`[*?]`)
+var reComodinXlsx = expresion.Perezosa(`[*?]`)
 
 // desescaparXlsx deshace el escape de comodines (`~*` → `*`).
 func desescaparXlsx(s string) string {

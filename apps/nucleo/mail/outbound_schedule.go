@@ -54,6 +54,12 @@ func (r *Repository) Reschedule(parent context.Context, id string, when time.Tim
 				return err
 			}
 			defer clear(work.Envelope)
+			if work.sinFuente() {
+				if err := r.cfg.Journal.Delete(r.outboundOwner(), outboundNamespace, id); err != nil {
+					return err
+				}
+				return ErrNotFound
+			}
 			return r.proposeOutboundControl(ctx, s, &work, when, false)
 		})
 	})

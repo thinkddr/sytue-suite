@@ -5,7 +5,6 @@ package rico
 
 import (
 	"encoding/json"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,8 @@ import (
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Las CITAS y la BIBLIOGRAFÍA de «Referencias» (`bibliography.ts` y Bibliografia.tsx), con
@@ -184,7 +185,7 @@ func (d *Documento) PonerFuentes(fs []Fuente) {
 	d.PonerBibliografia(fs, estilo)
 }
 
-var reIDFuente = regexp.MustCompile(`^src-(\d+)$`)
+var reIDFuente = expresion.Perezosa(`^src-(\d+)$`)
 
 // SiguienteFuente es `nextSourceId`: «src-N», uno más que el mayor.
 func SiguienteFuente(fs []Fuente) string {
@@ -250,7 +251,7 @@ func autorISO(autor string) string {
 	return autor
 }
 
-var reCerrada = regexp.MustCompile(`[.!?]”?$`)
+var reCerrada = expresion.Perezosa(`[.!?]”?$`)
 
 // Entrada es `entryHtml`: la entrada de una fuente en un estilo, con los campos escapados y sin
 // los segmentos vacíos. n es su número en IEEE.

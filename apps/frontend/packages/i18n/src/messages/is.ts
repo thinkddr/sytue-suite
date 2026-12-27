@@ -112,6 +112,8 @@ export const is: Catalog = {
   'vault.gateLater': 'Komdu aftur eftir smástund',
   'vault.gateNote': 'Gögnin þín eru dulkóðuð og opnuð í tækjunum þínum.',
   'vault.gateShow': 'Sýna lykilorðið',
+  'vault.aiNote':
+    'Þetta efni er dulkóðað frá enda til enda. Ef þú notar Sytue AI sendir þetta tæki efnið þangað svo hægt sé að lesa það og svara. Það gerist aðeins þegar þú biður um það og það sem er vistað helst dulkóðað.',
   'matrix.incoming': 'Staðfesta þetta tæki',
   'matrix.match': 'Þau passa saman',
   'matrix.mismatch': 'Þau passa ekki saman',

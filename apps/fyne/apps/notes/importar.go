@@ -54,9 +54,27 @@ func (p *Pantalla) importar() {
 			p.avisar(ui.AvisoPeligro, p.tr.T("import.failed", nil), "")
 			return
 		}
+		nombre := filepath.Base(rutas[0])
+		vc, esCifrado, err := leerVolcadoCifradoLocal(volcado, nombre)
+		if err != nil {
+			if p.VolcadoCifrado != "" {
+				p.avisar(ui.AvisoPeligro, p.VolcadoCifrado, "")
+				return
+			}
+			p.avisar(ui.AvisoPeligro, p.tr.T("crypto.migrationFailed", nil), "")
+			return
+		}
+		if esCifrado {
+			if p.VolcadoCifrado != "" {
+				p.avisar(ui.AvisoPeligro, p.VolcadoCifrado, "")
+				return
+			}
+			p.enHilo(func() { p.importarCifrado(vc) })
+			return
+		}
 		ctx, cancelar := p.ctx()
 		defer cancelar()
-		vp, err := p.svc.PreviewNotebook(ctx, volcado, filepath.Base(rutas[0]))
+		vp, err := p.svc.PreviewNotebook(ctx, volcado, nombre)
 		if err != nil {
 			key := "import.failed"
 			if errors.Is(err, model.ErrEncryptedBackupReview) {
@@ -69,14 +87,26 @@ func (p *Pantalla) importar() {
 			p.avisar(ui.AvisoPeligro, p.tr.T(key, nil), "")
 			return
 		}
-		nombre := filepath.Base(rutas[0])
 		p.enHilo(func() { p.dialogoImportar(volcado, nombre, vp) })
 	})
 }
 
 // dialogoImportar es el modal `lg` con el cuaderno tal como quedaría.
 func (p *Pantalla) dialogoImportar(volcado []byte, nombre string, vp api.VistaPreviaVolcado) {
+	p.dialogoImportarCon(vp, func() {
+		notaFuncion := p.confirmarImportacion
+		notaArgumento0, notaArgumento1 := volcado, nombre
+		p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
+	}, nil)
+}
+
+// dialogoImportarCon enseña la vista previa del cuaderno a importar y ejecuta `confirmar`
+// al aceptar o `alCancelar` si se cierra sin importar.
+func (p *Pantalla) dialogoImportarCon(vp api.VistaPreviaVolcado, confirmar, alCancelar func()) {
 	if p.win == nil {
+		if alCancelar != nil {
+			alCancelar()
+		}
 		return
 	}
 	t, v := p.tr.T, p.variante()
@@ -103,18 +133,22 @@ func (p *Pantalla) dialogoImportar(volcado []byte, nombre string, vp api.VistaPr
 		p.notasSoloLectura(DeNotas(vp.Notas), v))
 
 	var d *ui.Dialogo
-	cancelar := ui.NuevoBoton(t("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD)
-	importar := ui.NuevoBoton(t("import.action", nil), nil)
-	importar.AlPulsar = func() {
+	// Descartar es lo mismo por el botón, el aspa, Escape o tocando fuera: `AlCerrar` es la
+	// PETICIÓN de cierre, así que cierra él.
+	descartar := func() {
 		d.Cerrar()
-		{
-			notaFuncion := p.confirmarImportacion
-			notaArgumento0, notaArgumento1 := volcado, nombre
-			p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
+		if alCancelar != nil {
+			alCancelar()
 		}
 	}
+	cancelar := ui.NuevoBoton(t("common.cancel", nil), descartar).Con(ui.Fantasma, ui.TallaMD)
+	importar := ui.NuevoBoton(t("import.action", nil), func() {
+		d.Cerrar()
+		confirmar()
+	})
 	pie := container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, cancelar, importar)
 	d = ui.NuevoDialogo(t("import.label", nil), cuerpo).Con(ui.DialogoLG, pie)
+	d.AlCerrar = descartar
 	p.mostrar(d)
 }
 

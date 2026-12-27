@@ -255,6 +255,11 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			return mount(cuenta, api.NewCast(s.URL("cast"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
+		Local: func() (cifrado.ApplicationView, error) {
+			return montarCastPublico(c, movil, &views, &current, &pendiente), nil
+		},
+		LocalSinSesion: true,
+		EtiquetaLocal:  tr.T("nav.home", nil),
 	})
 	if err != nil {
 		return nil, err
@@ -262,7 +267,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 
 	// Un enlace a un vídeo, a un canal o a una pantalla de Cast llega como
 	// `sytue-cast:/cast/watch/<id>` (o su dirección web): se abre aquí, y antes del
-	// montaje espera al presentador privado del mismo usuario.
+	// montaje pasa al modo público si la fuente está retenida o no hay sesión.
 	s.RutaPropiaDe(c.Producto, cast.EsEnlaceDeCast)
 	s.AlAbrirURLDe(c.Producto, func(u *url.URL) {
 		fyne.Do(func() {
@@ -272,7 +277,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 			if cast.EsEnlaceDeCast(u) {
 				pendiente = u
-				private.Show()
+				private.AbrirLocal()
 			}
 		})
 	})
@@ -307,4 +312,39 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 		Cerrar: private.Close,
 	}, nil
+}
+
+// montarCastPublico monta la portada pública de Cast SIN sesión ni datos privados (D5):
+// sin sesión se enseña directamente; con la fuente retenida se ofrece «Inicio» y se abre
+// también al llegar un enlace público.
+func montarCastPublico(c *conjunto.Contexto, movil bool, views *castViews, current **cast.App, pendiente **url.URL) cifrado.ApplicationView {
+	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
+	facade := api.NewCast(s.URL("cast"), nil, nil)
+	teca := photos.NuevaFototeca()
+	v := cast.Vista{T: tr, Ventana: anchoInicial, Variante: tema.De(a.Settings().ThemeVariant()), Teca: teca, Movil: movil}
+	p := cast.Nueva(facade, v, w)
+	p.Movil = movil
+	p.ConSesion = func() bool { return false }
+	p.AlEntrar = func() { go func() { _ = s.Entrar(context.Background()) }() }
+	p.WebDe = func(ruta string) string { return api.AppURL(s.Apex(), "cast", "", ruta) }
+	p.AbrirDrive = func() { _ = c.Abrir("drive", "/") }
+	view := views.mount(p)
+	teca.Pedir = p.PedirPoster
+	teca.AlLlegar = view.poster(fyne.Do)
+	*current = p
+	p.Arrancar()
+	if u := *pendiente; u != nil {
+		*pendiente = nil
+		p.AbrirEnlace(u)
+	}
+	return cifrado.ApplicationView{
+		Object: p.Objeto(),
+		Detach: func() {
+			wasCurrent := view.detach(teca)
+			if wasCurrent && *current == p {
+				*current = nil
+			}
+			p.Cerrar()
+		},
+	}
 }

@@ -1,0 +1,1514 @@
+From 74e98a166d8fc32cfd35d4ab4238d5b35a6ef6b4 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 04:23:17 +0000
+Subject: [PATCH 1/2] perf: sleep between caret blinks, parse fonts on demand,
+ no mobile ticker
+
+- An animation can say from its tick how long it will not change anything
+  (animation.SkipFor, and HoldAnimation on the desktop and mobile drivers),
+  and the loop sleeps until the first one that needs a frame. The cursor of
+  widget.Entry uses it, and its fade is one step instead of one per frame.
+- The mobile loop runs on a timer that is only armed while there is something
+  to paint, instead of a 60 Hz ticker, and paints each change once: the dirty
+  flag was cleared after painting, so every change was painted twice.
+- Fallback, emoji, symbol and system-language fonts are parsed when a rune
+  needs them. Parsing them with the first text kept over 10 MB per app.
+- Canvas.Refresh returns early when the canvas is already dirty, before the
+  goroutine check, and truncating a label shares the painter's shaper.
+
+Not tested on an iOS or Android device, nor with a real GPU.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FNaDetVD2iYFh4X55n
+---
+ FORK-NOTICE.md                               |  27 ++++
+ internal/animation/animation.go              |  15 +++
+ internal/animation/animation_test.go         |  71 +++++++++++
+ internal/animation/runner.go                 |  52 +++++++-
+ internal/driver/common/canvas.go             |  17 ++-
+ internal/driver/glfw/animation.go            |  15 ++-
+ internal/driver/glfw/loop.go                 |  10 +-
+ internal/driver/glfw/loop_test.go            |  33 +++++
+ internal/driver/mobile/animation.go          |  16 ++-
+ internal/driver/mobile/driver.go             |  50 ++++----
+ internal/driver/mobile/frame.go              | 117 ++++++++++++++++++
+ internal/driver/mobile/frame_test.go         | 122 +++++++++++++++++++
+ internal/painter/font.go                     |  96 ++++++++++-----
+ internal/painter/font_cjk_internal_test.go   |   7 +-
+ internal/painter/font_internal_test.go       |  56 +++++++++
+ internal/painter/font_scope_internal_test.go |   5 +
+ widget/entry_cursor_anim.go                  | 104 +++++++++++-----
+ widget/entry_cursor_anim_test.go             |  89 ++++++++++++++
+ widget/richtext.go                           |  21 ++--
+ 19 files changed, 815 insertions(+), 108 deletions(-)
+ create mode 100644 internal/driver/mobile/frame.go
+ create mode 100644 internal/driver/mobile/frame_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 66dd3a77..f2da094b 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -24,6 +24,33 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## Fewer wake-ups, repaints and font copies (after v2.8.5-sytue.4)
++
++- **Animations that hold still.** An animation can tell the runner, from inside its
++  tick, how long it will not change anything (`animation.SkipFor`; from outside the
++  module, the `HoldAnimation(time.Duration)` method that the desktop and mobile drivers
++  have, found with an interface assertion). The runner keeps it without ticking it, and
++  the desktop loop sleeps until the first animation that needs a frame.
++- **Entry cursor.** Its fade, which lasts about 50 ms, is one step halfway instead of
++  one per frame, and it holds still between changes. Typing shows it at once.
++- **Mobile loop without a ticker.** A timer replaces the fixed 60 Hz ticker: it only runs
++  while an animation is active or the canvas is dirty, with a wake-up per second for
++  housekeeping. A change is painted once; the dirty flag was cleared after painting, so
++  each one was painted twice.
++- **Fonts on demand.** The fallback, emoji, symbol and system-language faces are parsed
++  when a rune needs them and not with the first text of each style.
++- **Less work per refresh.** `Canvas.Refresh` returns at once if the canvas is already
++  dirty, before the goroutine check (about 3 µs, from a stack trace). Truncating a label
++  shares the shaper of the painter: 80 to 33 µs.
++
++Measured on 4 cores under Xvfb with Mesa's software renderer. Parsing NotoSans keeps
++1.5 MB per style and the emoji font 4.7 MB. A window with a focused entry went from
++about 680 to 300 context switches per second and from 39 to 20 ms of CPU per second; in
++a large window the software renderer dominates and only the wake-ups fall. Animations
++cost the same and keep their frame rate. The mobile loop was measured in the desktop
++simulator, once: 12.6 to 8.9 ms/s idle. **Not measured** on an iOS or Android device, nor
++with a real GPU.
++
+ ## Event-driven desktop loop and immediate mobile paint (after v2.8.2-sytue.6)
+ 
+ The GLFW driver no longer polls on a fixed 60 Hz ticker. It waits in
+diff --git a/internal/animation/animation.go b/internal/animation/animation.go
+index af7ee38d..30e6c7c7 100644
+--- a/internal/animation/animation.go
++++ b/internal/animation/animation.go
+@@ -15,6 +15,7 @@ type anim struct {
+ 	pinTime      time.Time
+ 	pinProgress  float32
+ 	stopped      bool
++	idleUntil    time.Time // no tick before this, see SkipFor
+ }
+ 
+ func newAnim(a *fyne.Animation) *anim {
+@@ -58,3 +59,17 @@ func (a *anim) setStopped() {
+ func (a *anim) isStopped() bool {
+ 	return a.stopped
+ }
++
++// readSkip takes the skip that the Tick callback just asked for, if any.
++func (a *anim) readSkip() {
++	d := time.Duration(skipFor.Swap(0))
++	if d <= 0 {
++		a.idleUntil = time.Time{}
++		return
++	}
++	a.idleUntil = time.Now().Add(d)
++}
++
++func (a *anim) isIdle() bool {
++	return !a.idleUntil.IsZero() && time.Now().Before(a.idleUntil)
++}
+diff --git a/internal/animation/animation_test.go b/internal/animation/animation_test.go
+index 859657b3..1ae44dbe 100644
+--- a/internal/animation/animation_test.go
++++ b/internal/animation/animation_test.go
+@@ -235,3 +235,74 @@ func TestGLDriver_StopAnimationImmediatelyAndInsideTick(t *testing.T) {
+ 	assert.Zero(t, len(run.animations))
+ 	run.animationMutex.RUnlock()
+ }
++
++func TestRunner_NextTick(t *testing.T) {
++	run := &Runner{}
++	_, running := run.NextTick()
++	assert.False(t, running)
++
++	const still = 40 * time.Millisecond
++	ticks := 0
++	a := fyne.NewAnimation(time.Hour, func(float32) {
++		ticks++
++		if ticks == 1 {
++			SkipFor(still)
++		}
++	})
++	run.Start(a)
++	next, running := run.NextTick()
++	assert.True(t, running)
++	assert.True(t, next.IsZero(), "an animation that has just started is due now")
++
++	started := time.Now()
++	run.TickAnimations()
++	next, running = run.NextTick()
++	assert.True(t, running)
++	assert.WithinRange(t, next, started.Add(still), time.Now().Add(still))
++
++	run.TickAnimations()
++	if time.Now().Before(next) {
++		assert.Equal(t, 1, ticks, "ticked while it holds still")
++	}
++
++	// Another animation that moves is due at once, whatever the first one says.
++	moving := fyne.NewAnimation(time.Hour, func(float32) {})
++	run.Start(moving)
++	next, _ = run.NextTick()
++	assert.True(t, next.IsZero())
++	run.TickAnimations() // picks it up
++	run.TickAnimations()
++	next, _ = run.NextTick()
++	assert.True(t, next.IsZero())
++	run.Stop(moving)
++
++	time.Sleep(time.Until(started.Add(2 * still)))
++	run.TickAnimations()
++	assert.Equal(t, 2, ticks, "not ticked once the time it asked for is over")
++	next, _ = run.NextTick()
++	assert.True(t, next.IsZero(), "a skip only lasts for the tick that asked for it")
++
++	run.Stop(a)
++	run.TickAnimations()
++	_, running = run.NextTick()
++	assert.False(t, running)
++}
++
++// TestRunner_SkipForDoesNotDelayACycle checks that an animation that holds still until
++// the end of its cycle still sees that end.
++func TestRunner_SkipForDoesNotDelayACycle(t *testing.T) {
++	run := &Runner{}
++	var values []float32
++	a := fyne.NewAnimation(20*time.Millisecond, func(f float32) {
++		values = append(values, f)
++		SkipFor(20 * time.Millisecond)
++	})
++	run.Start(a)
++	run.TickAnimations()
++	time.Sleep(25 * time.Millisecond)
++	run.TickAnimations()
++	assert.Len(t, values, 2)
++	assert.Equal(t, float32(1), values[1])
++	_, running := run.NextTick()
++	assert.False(t, running)
++}
+diff --git a/internal/animation/runner.go b/internal/animation/runner.go
+index 468538f4..7e4216d7 100644
+--- a/internal/animation/runner.go
++++ b/internal/animation/runner.go
+@@ -2,11 +2,31 @@ package animation
+ 
+ import (
+ 	"sync"
++	"sync/atomic"
+ 	"time"
+ 
+ 	"fyne.io/fyne/v2"
+ )
+ 
++// skipFor carries what [SkipFor] was told from a Tick callback to the runner that
++// called it. Animations are ticked on the main goroutine, so one value is enough; it
++// is atomic because tests tick runners from other goroutines.
++var skipFor atomic.Int64
++
++// SkipFor is called from inside the Tick callback of an animation to say that it has
++// nothing to change for the duration d: the runner does not tick it again before that,
++// and the driver can sleep until then if nothing else moves. It is for animations that
++// hold still for most of their time, like the blinking cursor of a text entry, which
++// would otherwise wake the app at the frame rate of the monitor to do nothing.
++//
++// The skip ends no later than the callback says, it is not carried over a Stop, and the
++// progress of the animation keeps following the clock meanwhile. It does not reach over
++// the end of a cycle: the next one starts when the runner sees the end of this one, so a
++// longer skip would only delay it.
++func SkipFor(d time.Duration) {
++	skipFor.Store(int64(d))
++}
++
+ // Runner is the main driver for animations package
+ type Runner struct {
+ 	// animationMutex synchronizes access to `animations` and `pendingAnimations`
+@@ -53,15 +73,36 @@ func (r *Runner) Start(a *fyne.Animation) {
+ 	}
+ }
+ 
+-// Running reports whether any animation is being ticked or waiting to start. The
+-// desktop driver uses it to keep painting at the frame rate while something moves
+-// and to sleep until the next event otherwise.
++// Running reports whether any animation is being ticked or waiting to start.
+ func (r *Runner) Running() bool {
+ 	r.animationMutex.RLock()
+ 	defer r.animationMutex.RUnlock()
+ 	return r.runnerStarted
+ }
+ 
++// NextTick reports whether any animation is running and, if so, when the first of them
++// has something to do. The drivers use it to keep painting at the frame rate while
++// something moves and to sleep until the next event otherwise. The zero time means that
++// an animation is due now. It must be called from the goroutine that ticks the runner.
++func (r *Runner) NextTick() (next time.Time, running bool) {
++	r.animationMutex.RLock()
++	defer r.animationMutex.RUnlock()
++
++	if !r.runnerStarted {
++		return time.Time{}, false
++	}
++	if len(r.animations) == 0 || len(r.pendingAnimations) > 0 {
++		return time.Time{}, true
++	}
++	next = r.animations[0].idleUntil
++	for _, a := range r.animations[1:] {
++		if a.idleUntil.Before(next) {
++			next = a.idleUntil
++		}
++	}
++	return next, true
++}
++
+ // Stop causes an animation to stop ticking (if it was still running) and removes it from the runner.
+ func (r *Runner) Stop(a *fyne.Animation) {
+ 	r.animationMutex.Lock()
+@@ -114,7 +155,7 @@ func (r *Runner) runOneFrame() (done bool) {
+ 	oldList := r.animations
+ 	r.animationMutex.Unlock()
+ 	for _, a := range oldList {
+-		if !a.isStopped() && r.tickAnimation(a) {
++		if !a.isStopped() && (a.isIdle() || r.tickAnimation(a)) {
+ 			r.nextFrameAnimations = append(r.nextFrameAnimations, a)
+ 		}
+ 	}
+@@ -134,6 +175,9 @@ func (r *Runner) runOneFrame() (done bool) {
+ 
+ // tickAnimation will process a frame of animation and return true if this should continue animating
+ func (r *Runner) tickAnimation(a *anim) bool {
++	skipFor.Store(0)
++	defer a.readSkip()
++
+ 	duration := a.a.Duration
+ 	now := time.Now()
+ 
+diff --git a/internal/driver/common/canvas.go b/internal/driver/common/canvas.go
+index 8bebc8b9..af74f73d 100644
+--- a/internal/driver/common/canvas.go
++++ b/internal/driver/common/canvas.go
+@@ -3,6 +3,7 @@ package common
+ import (
+ 	"image/color"
+ 	"reflect"
++	"sync/atomic"
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
+@@ -47,7 +48,7 @@ type Canvas struct {
+ 	// the refreshQueue is an unbounded queue which is able to cache
+ 	// arbitrary number of fyne.CanvasObject for the rendering.
+ 	refreshQueue deduplicatedObjectQueue
+-	dirty        bool
++	dirty        atomic.Bool
+ 
+ 	mWindowHeadTree, contentTree, menuTree *renderCacheTree
+ }
+@@ -279,6 +280,12 @@ func (c *Canvas) Painter() gl.Painter {
+ // Refresh refreshes a canvas object.
+ func (c *Canvas) Refresh(obj fyne.CanvasObject) {
+ 	c.refreshQueue.In(obj)
++	// The frame that a dirty canvas is waiting for clears the flag before it empties the
++	// queue, so it will include obj. Without this, each of the many refreshes of a frame
++	// had to find out which goroutine it runs on, which takes microseconds.
++	if c.dirty.Load() {
++		return
++	}
+ 	async.EnsureMain(c.SetDirty)
+ }
+ 
+@@ -306,14 +313,12 @@ func (c *Canvas) SetContentTreeAndFocusMgr(content fyne.CanvasObject) {
+ // CheckDirtyAndClear returns true if the canvas is dirty and
+ // clears the dirty state atomically.
+ func (c *Canvas) CheckDirtyAndClear() bool {
+-	wasDirty := c.dirty
+-	c.dirty = false
+-	return wasDirty
++	return c.dirty.Swap(false)
+ }
+ 
+ // SetDirty sets canvas dirty flag atomically.
+ func (c *Canvas) SetDirty() {
+-	c.dirty = true
++	c.dirty.Store(true)
+ 	if hook := WakeHook; hook != nil {
+ 		hook()
+ 	}
+@@ -321,7 +326,7 @@ func (c *Canvas) SetDirty() {
+ 
+ // IsDirty reports whether the canvas needs a repaint, without clearing the flag.
+ func (c *Canvas) IsDirty() bool {
+-	return c.dirty
++	return c.dirty.Load()
+ }
+ 
+ // WakeHook is called, when a driver sets it, every time a canvas is marked dirty so
+diff --git a/internal/driver/glfw/animation.go b/internal/driver/glfw/animation.go
+index e8dcc09f..990445ce 100644
+--- a/internal/driver/glfw/animation.go
++++ b/internal/driver/glfw/animation.go
+@@ -1,6 +1,11 @@
+ package glfw
+ 
+-import "fyne.io/fyne/v2"
++import (
++	"time"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/internal/animation"
++)
+ 
+ func (d *gLDriver) StartAnimation(a *fyne.Animation) {
+ 	d.animation.Start(a)
+@@ -10,3 +15,11 @@ func (d *gLDriver) StartAnimation(a *fyne.Animation) {
+ func (d *gLDriver) StopAnimation(a *fyne.Animation) {
+ 	d.animation.Stop(a)
+ }
++
++// HoldAnimation is called from inside the Tick callback of an animation to say that it has
++// nothing to change for the duration d, so that the app can sleep meanwhile. It is not part
++// of [fyne.Driver]: an app reaches it with a type assertion on an interface of its own.
++// See [animation.SkipFor].
++func (d *gLDriver) HoldAnimation(still time.Duration) {
++	animation.SkipFor(still)
++}
+diff --git a/internal/driver/glfw/loop.go b/internal/driver/glfw/loop.go
+index 8a35b879..928be243 100644
+--- a/internal/driver/glfw/loop.go
++++ b/internal/driver/glfw/loop.go
+@@ -307,8 +307,14 @@ func (d *gLDriver) nextWake(lastFrame time.Time, frameInterval time.Duration) ti
+ 	if queuedFuncs.Load() > 0 {
+ 		return 0
+ 	}
+-	if d.animation.Running() || d.windowNeedsFrame() {
+-		return time.Until(lastFrame.Add(frameInterval))
++	nextFrame := time.Until(lastFrame.Add(frameInterval))
++	if d.windowNeedsFrame() {
++		return nextFrame
++	}
++	if next, running := d.animation.NextTick(); running {
++		// An animation that holds still says until when: a blinking cursor must not
++		// keep the loop awake at the frame rate.
++		return max(nextFrame, min(time.Until(next), idleWakeInterval))
+ 	}
+ 	return idleWakeInterval
+ }
+diff --git a/internal/driver/glfw/loop_test.go b/internal/driver/glfw/loop_test.go
+index a67b3ed6..19ff62b3 100644
+--- a/internal/driver/glfw/loop_test.go
++++ b/internal/driver/glfw/loop_test.go
+@@ -116,6 +116,39 @@ func TestNextWake(t *testing.T) {
+ 	assert.LessOrEqual(t, overdue, time.Duration(0), "an overdue frame is painted without waiting")
+ }
+ 
++// TestNextWakeWithAnimation checks that the loop sleeps between the changes of an
++// animation that holds still, like the blinking cursor, and not between the ones of an
++// animation that moves.
++func TestNextWakeWithAnimation(t *testing.T) {
++	const still = 200 * time.Millisecond
++	frame := time.Second / 60
++	blink := fyne.NewAnimation(time.Hour, func(float32) { d.HoldAnimation(still) })
++	move := fyne.NewAnimation(time.Hour, func(float32) {})
++	var blinking, moving time.Duration
++	runOnMain(func() {
++		for i := 0; i < 10 && d.windowNeedsFrame(); i++ {
++			for _, w := range d.windows {
++				w.(*window).ensurePositionProcessed()
++				w.(*window).shouldExpand = false
++			}
++			d.drawSingleFrame()
++		}
++		d.StartAnimation(blink)
++		d.animation.TickAnimations() // picked up
++		d.animation.TickAnimations()
++		blinking = d.nextWake(time.Now(), frame)
++		d.StartAnimation(move)
++		d.animation.TickAnimations()
++		d.animation.TickAnimations()
++		moving = d.nextWake(time.Now(), frame)
++		d.StopAnimation(blink)
++		d.StopAnimation(move)
++	})
++	assert.Greater(t, blinking, still/2, "awake while the animation holds still")
++	assert.LessOrEqual(t, blinking, still)
++	assert.LessOrEqual(t, moving, frame, "an animation that moves is ticked on each frame")
++}
++
+ // TestShutdownWithConcurrentDo quits a driver while goroutines keep sending it
+ // functions: none of them may panic and every caller waiting for its function
+ // must return.
+diff --git a/internal/driver/mobile/animation.go b/internal/driver/mobile/animation.go
+index aab26ddf..66aba728 100644
+--- a/internal/driver/mobile/animation.go
++++ b/internal/driver/mobile/animation.go
+@@ -1,11 +1,25 @@
+ package mobile
+ 
+-import "fyne.io/fyne/v2"
++import (
++	"time"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/internal/animation"
++)
+ 
+ func (d *driver) StartAnimation(a *fyne.Animation) {
+ 	d.animation.Start(a)
++	d.frames.wake()
+ }
+ 
+ func (d *driver) StopAnimation(a *fyne.Animation) {
+ 	d.animation.Stop(a)
+ }
++
++// HoldAnimation is called from inside the Tick callback of an animation to say that it has
++// nothing to change for the duration d, so that the app can sleep meanwhile. It is not part
++// of [fyne.Driver]: an app reaches it with a type assertion on an interface of its own.
++// See [animation.SkipFor].
++func (d *driver) HoldAnimation(still time.Duration) {
++	animation.SkipFor(still)
++}
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index 7475f2be..aa18e685 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -62,7 +62,7 @@ type driver struct {
+ 	onConfigChanged func(*Configuration)
+ 	painting        bool
+ 	lastPaintSent   time.Time
+-	drawTicker      *time.Ticker
++	frames          frameClock
+ 	glGeneration    uint64
+ 	running         bool
+ 	queuedFuncs     *async.UnboundedChan[func()]
+@@ -195,13 +195,13 @@ func (d *driver) Run() {
+ 			})
+ 		})
+ 
+-		draw := time.NewTicker(time.Second / 60)
+-		// Start stopped: before StageVisible (e.g. iOS background launch without a
+-		// scene), waking at 60 Hz burns background CPU budget for nothing.
+-		draw.Stop()
+-		d.drawTicker = draw
++		// Starts stopped: before StageVisible (e.g. iOS background launch without a
++		// scene), waking up burns background CPU budget for nothing.
++		d.frames.init()
++		common.WakeHook = d.frames.wake
+ 		defer func() {
+-			draw.Stop()
++			common.WakeHook = nil
++			d.frames.stop()
+ 			l := fyne.CurrentApp().Lifecycle().(*intapp.Lifecycle)
+ 
+ 			// exhaust the event queue
+@@ -217,13 +217,20 @@ func (d *driver) Run() {
+ 		}()
+ 
+ 		for {
++			d.scheduleFrame()
+ 			select {
+-			case <-draw.C:
++			case <-d.frames.woken:
++				// Another goroutine left something to paint: schedule it.
++				d.frames.awake()
++			case <-d.frames.timer.C:
++				d.frames.awake()
+ 				d.sendPaintEvent()
+ 			case fn := <-d.queuedFuncs.Out():
++				d.frames.awake()
+ 				fn()
+ 				d.paintIfIdle()
+ 			case e, ok := <-a.Events():
++				d.frames.awake()
+ 				if !ok {
+ 					return // events channel closed, app done
+ 				}
+@@ -272,12 +279,11 @@ func (d *driver) Run() {
+ }
+ 
+ // paintIfIdle asks for a frame right away when a touch, a key or a function queued
+-// with fyne.Do has left the canvas dirty and the last frame is at least one tick
+-// old. Without it the change waited for the next tick of the 60 Hz draw ticker,
+-// 8 ms on average and up to 17 ms after the finger lifted. The ticker still paces
+-// continuous changes, so this never paints faster than it.
++// with fyne.Do has left the canvas dirty and the last frame is at least one frame
++// interval old. The frame clock paces continuous changes, so this never paints faster
++// than it.
+ func (d *driver) paintIfIdle() {
+-	if d.painting || d.glctx == nil || time.Since(d.lastPaintSent) < time.Second/60 {
++	if d.painting || d.glctx == nil || time.Since(d.lastPaintSent) < frameInterval {
+ 		return
+ 	}
+ 	current := d.currentWindow()
+@@ -330,18 +336,14 @@ func (d *driver) handleLifecycle(e lifecycle.Event, w *window) {
+ 	switch e.Crosses(lifecycle.StageVisible) {
+ 	case lifecycle.CrossOn:
+ 		d.glctx, _ = e.DrawContext.(gl.Context)
+-		if d.drawTicker != nil {
+-			d.drawTicker.Reset(time.Second / 60)
+-		}
++		d.frames.running = true
+ 		// this is a fix for some android phone to prevent the app from being drawn as a blank screen after being pushed in the background
+ 		c.Content().Refresh()
+ 
+ 		d.sendPaintEvent()
+ 	case lifecycle.CrossOff:
+ 		d.glctx = nil
+-		if d.drawTicker != nil {
+-			d.drawTicker.Stop()
+-		}
++		d.frames.stop()
+ 	}
+ 	switch e.Crosses(lifecycle.StageFocused) {
+ 	case lifecycle.CrossOn: // foregrounding
+@@ -408,11 +410,12 @@ func (d *driver) handlePaint(e paint.Event, w *window) {
+ 	d.syncGLContext()
+ 	d.animation.TickAnimations()
+ 	needsInit := !c.initialized || !c.Painter().IsInitialized()
+-	var freed uint64
+-	if !needsInit {
+-		freed = c.FreeDirtyTextures()
++	// Clear the flag first, whatever there is to free: a refresh sets both, so leaving it
++	// set painted the same frame again, and one that arrives from now on must set it.
++	canvasNeedRefresh := c.CheckDirtyAndClear()
++	if !needsInit && c.FreeDirtyTextures() > 0 {
++		canvasNeedRefresh = true
+ 	}
+-	canvasNeedRefresh := freed > 0 || c.CheckDirtyAndClear()
+ 	if !needsInit && !canvasNeedRefresh {
+ 		cache.Clean(false)
+ 		return
+@@ -518,6 +521,7 @@ func (d *driver) sendPaintEvent() {
+ 	d.app.Send(paint.Event{})
+ 	d.painting = true
+ 	d.lastPaintSent = time.Now()
++	d.frames.sent(d.lastPaintSent)
+ }
+ 
+ func (d *driver) setTheme(dark bool) {
+diff --git a/internal/driver/mobile/frame.go b/internal/driver/mobile/frame.go
+new file mode 100644
+index 00000000..fca868df
+--- /dev/null
++++ b/internal/driver/mobile/frame.go
+@@ -0,0 +1,117 @@
++package mobile
++
++import (
++	"sync/atomic"
++	"time"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/app"
++)
++
++// The loop paints at most once per frameInterval while something changes and sleeps
++// until the next event otherwise. idleWakeInterval bounds that sleep so that the
++// housekeeping that runs with each frame (texture and cache expiry) still happens on an
++// idle window.
++const (
++	frameInterval    = time.Second / 60
++	idleWakeInterval = time.Second
++)
++
++// frameClock tells the main loop when to ask for the next frame. It replaces a 60 Hz
++// ticker that woke an idle app 60 times a second to look for changes, which on a phone
++// keeps the processor out of its low power states for as long as the app is on screen.
++type frameClock struct {
++	timer   *time.Timer
++	due     time.Time // earliest time of the next frame
++	running bool      // the window is visible
++
++	// sleeping is set while the loop waits, so that a goroutine that marks the canvas
++	// dirty only sends to woken when there is a loop to wake.
++	sleeping atomic.Bool
++	woken    chan struct{}
++}
++
++func (f *frameClock) init() {
++	f.timer = time.NewTimer(idleWakeInterval)
++	f.timer.Stop()
++	f.woken = make(chan struct{}, 1)
++}
++
++// stop ends the frames until running is set again.
++func (f *frameClock) stop() {
++	f.running = false
++	if f.timer != nil {
++		f.timer.Stop()
++	}
++}
++
++// sent notes that a frame was requested at the given time. The next one is one interval
++// after the time at which this one was due, not after the time at which the loop got to
++// it, so that the small delays of each frame do not add up to a lower frame rate.
++func (f *frameClock) sent(now time.Time) {
++	f.due = f.due.Add(frameInterval)
++	if f.due.Before(now) || f.due.Sub(now) > frameInterval {
++		f.due = now.Add(frameInterval)
++	}
++}
++
++// wake interrupts the wait of the loop. Safe to call from any goroutine and cheap when
++// the loop is awake.
++func (f *frameClock) wake() {
++	if !f.sleeping.Load() {
++		return
++	}
++	select {
++	case f.woken <- struct{}{}:
++	default:
++	}
++}
++
++func (f *frameClock) awake() {
++	f.sleeping.Store(false)
++}
++
++// scheduleFrame arms the frame clock for the next time that the loop has to paint or to
++// look after an idle window.
++func (d *driver) scheduleFrame() {
++	// Before looking for work: with the setter of the work marking it before it reads
++	// sleeping, one of the two always sees the other and no change waits for the idle
++	// timeout.
++	d.frames.sleeping.Store(true)
++	if !d.frames.running {
++		return
++	}
++	d.frames.timer.Reset(d.nextFrame(time.Now()))
++}
++
++// nextFrame is how long the loop may wait for events before it has to paint: until the
++// next frame slot while something changes, a long idle wait otherwise.
++func (d *driver) nextFrame(now time.Time) time.Duration {
++	if d.painting { // the last frame is still in the event queue and will come back
++		return idleWakeInterval
++	}
++
++	nextSlot := max(0, d.frames.due.Sub(now))
++	if d.needsFrame() {
++		return nextSlot
++	}
++	if next, running := d.animation.NextTick(); running {
++		// An animation that holds still says until when, like a blinking cursor.
++		return max(nextSlot, min(next.Sub(now), idleWakeInterval))
++	}
++	return idleWakeInterval
++}
++
++// needsFrame reports whether the current window has something to paint: a dirty canvas,
++// or a painter that has to be set up for a new graphics context.
++func (d *driver) needsFrame() bool {
++	w := d.currentWindow()
++	if w == nil {
++		return false
++	}
++	c, ok := w.Canvas().(*canvas)
++	if !ok {
++		return false
++	}
++	return c.IsDirty() || d.glGeneration != app.GLContextGeneration() ||
++		(d.glctx != nil && (!c.initialized || !c.Painter().IsInitialized()))
++}
+diff --git a/internal/driver/mobile/frame_test.go b/internal/driver/mobile/frame_test.go
+new file mode 100644
+index 00000000..04e12418
+--- /dev/null
++++ b/internal/driver/mobile/frame_test.go
+@@ -0,0 +1,122 @@
++package mobile
++
++import (
++	"testing"
++	"time"
++
++	"github.com/stretchr/testify/assert"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/internal/driver/mobile/app"
++)
++
++func newFrameTestDriver() (*driver, *canvas) {
++	d := NewGoMobileDriver().(*driver)
++	d.frames.init()
++	d.frames.running = true
++	d.glGeneration = app.GLContextGeneration()
++	w := d.CreateWindow("main").(*window)
++	w.visible = true
++	c := w.Canvas().(*canvas)
++	c.CheckDirtyAndClear()
++	return d, c
++}
++
++func TestDriver_NextFrame(t *testing.T) {
++	d, c := newFrameTestDriver()
++	now := time.Now()
++	d.frames.due = now.Add(5 * time.Millisecond)
++
++	assert.Equal(t, idleWakeInterval, d.nextFrame(now), "with nothing to paint the loop sleeps until the next event")
++
++	c.SetDirty()
++	assert.Equal(t, 5*time.Millisecond, d.nextFrame(now), "a dirty canvas is painted at the next frame slot")
++	assert.Zero(t, d.nextFrame(now.Add(time.Second)), "an overdue frame is painted without waiting")
++
++	d.painting = true
++	assert.Equal(t, idleWakeInterval, d.nextFrame(now), "a second frame was asked for while one is in the queue")
++	d.painting = false
++
++	c.CheckDirtyAndClear()
++	d.glGeneration++
++	assert.Equal(t, 5*time.Millisecond, d.nextFrame(now), "a lost graphics context has to be set up again at once")
++}
++
++func TestDriver_NextFrameWithAnimation(t *testing.T) {
++	d, _ := newFrameTestDriver()
++	const still = 200 * time.Millisecond
++
++	blink := fyne.NewAnimation(time.Hour, func(float32) { d.HoldAnimation(still) })
++	d.StartAnimation(blink)
++	assert.Zero(t, d.nextFrame(time.Now()), "an animation that has just started is ticked at once")
++	d.animation.TickAnimations()
++	next := d.nextFrame(time.Now())
++	assert.Greater(t, next, still/2, "awake while the animation holds still")
++	assert.LessOrEqual(t, next, still)
++
++	d.StartAnimation(fyne.NewAnimation(time.Hour, func(float32) {}))
++	d.animation.TickAnimations()
++	now := time.Now()
++	d.frames.sent(now)
++	assert.LessOrEqual(t, d.nextFrame(now), frameInterval, "an animation that moves is ticked on each frame")
++}
++
++func TestFrameClock_KeepsTheRate(t *testing.T) {
++	f := &frameClock{}
++	start := time.Now()
++	f.sent(start)
++	assert.Equal(t, start.Add(frameInterval), f.due)
++
++	// Each frame goes out a bit late: the next one is still due on the beat.
++	for i := 1; i <= 10; i++ {
++		f.sent(f.due.Add(2 * time.Millisecond))
++		assert.Equal(t, start.Add(time.Duration(i+1)*frameInterval), f.due)
++	}
++
++	// After a pause there is no burst to catch up.
++	late := f.due.Add(time.Second)
++	f.sent(late)
++	assert.Equal(t, late.Add(frameInterval), f.due)
++
++	// A frame that goes out at once, ahead of the beat, moves the beat.
++	f.due = late.Add(frameInterval)
++	early := late.Add(frameInterval / 4)
++	f.sent(early)
++	assert.Equal(t, early.Add(frameInterval), f.due)
++}
++
++func TestFrameClock_WakesOnlyASleepingLoop(t *testing.T) {
++	d, c := newFrameTestDriver()
++
++	d.frames.wake()
++	assert.Empty(t, d.frames.woken, "an awake loop looks for work before it sleeps")
++
++	d.scheduleFrame()
++	for range 3 {
++		c.SetDirty()
++		d.frames.wake()
++	}
++	assert.Len(t, d.frames.woken, 1)
++	<-d.frames.woken
++	d.frames.awake()
++
++	d.scheduleFrame()
++	select {
++	case <-d.frames.timer.C:
++	case <-time.After(idleWakeInterval / 2):
++		t.Error("the dirty canvas did not get its frame")
++	}
++}
++
++func TestFrameClock_StoppedWhileNotVisible(t *testing.T) {
++	d, c := newFrameTestDriver()
++	c.SetDirty()
++	d.scheduleFrame()
++	d.frames.stop()
++	d.scheduleFrame()
++	select {
++	case <-d.frames.timer.C:
++		t.Error("asked for a frame while the window is not visible")
++	case <-time.After(4 * frameInterval):
++	}
++}
+diff --git a/internal/painter/font.go b/internal/painter/font.go
+index 0140f750..713d0f69 100644
+--- a/internal/painter/font.go
++++ b/internal/painter/font.go
+@@ -48,7 +48,10 @@ var (
+ 	loaded       bool
+ )
+ 
+-var shaper = &shaping.HarfbuzzShaper{}
++var (
++	shaper    = &shaping.HarfbuzzShaper{}
++	segmenter = &shaping.Segmenter{}
++)
+ 
+ func loadMap() {
+ 	loaded = true
+@@ -93,14 +96,6 @@ func lookupRuneFont(r rune, family string, aspect font.Aspect) *font.Face {
+ }
+ 
+ func lookupFaces(theme, fallback fyne.Resource, additional []fyne.Resource, family string, style fyne.TextStyle) (faces *dynamicFontMap) {
+-	f1 := loadMeasureFont(theme)
+-	if theme == fallback {
+-		faces = &dynamicFontMap{family: family, faces: []*font.Face{f1}}
+-	} else {
+-		f2 := loadMeasureFont(fallback)
+-		faces = &dynamicFontMap{family: family, faces: []*font.Face{f1, f2}}
+-	}
+-
+ 	aspect := font.Aspect{Style: font.StyleNormal}
+ 	if style.Italic {
+ 		aspect.Style = font.StyleItalic
+@@ -109,16 +104,17 @@ func lookupFaces(theme, fallback fyne.Resource, additional []fyne.Resource, fami
+ 		aspect.Weight = font.WeightBold
+ 	}
+ 
+-	for _, added := range additional {
+-		faces.addFace(loadMeasureFont(added))
++	// Most text needs the font of the theme alone. The others take several MB and a few
++	// milliseconds to parse, more so the emoji one, and the last one looks through the
++	// fonts of the system: each is loaded for the first rune that gets to it.
++	faces = &dynamicFontMap{family: family, faces: []*font.Face{loadMeasureFont(theme)}}
++	if theme != fallback {
++		faces.addLater(func() *font.Face { return loadMeasureFont(fallback) })
+ 	}
+-
+-	local := lookupLangFont(family, aspect)
+-	if local != nil {
+-		faces.addFace(local)
++	for _, added := range additional {
++		faces.addLater(func() *font.Face { return loadMeasureFont(added) })
+ 	}
+-	faces.fixed = len(faces.faces)
+-
++	faces.addLater(func() *font.Face { return lookupLangFont(family, aspect) })
+ 	return faces
+ }
+ 
+@@ -131,7 +127,7 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
+ 			if face == nil {
+ 				face = loadMeasureFont(theme.TextFont())
+ 			}
+-			faces := &dynamicFontMap{family: source.Name(), faces: []*font.Face{face}, fixed: 1}
++			faces := &dynamicFontMap{family: source.Name(), faces: []*font.Face{face}}
+ 
+ 			val = &FontCacheItem{Fonts: faces}
+ 			fontCustomCache.Store(source, val)
+@@ -171,13 +167,9 @@ func CachedFontFace(style fyne.TextStyle, source fyne.Resource, o fyne.CanvasObj
+ 		case style.Symbol:
+ 			th := theme.SymbolFont()
+ 			fallback := theme.DefaultSymbolFont()
+-			f1 := loadMeasureFont(th)
+-
+-			if th == fallback {
+-				faces = &dynamicFontMap{family: fontscan.SansSerif, faces: []*font.Face{f1}, fixed: 1}
+-			} else {
+-				f2 := loadMeasureFont(fallback)
+-				faces = &dynamicFontMap{family: fontscan.SansSerif, faces: []*font.Face{f1, f2}, fixed: 2}
++			faces = &dynamicFontMap{family: fontscan.SansSerif, faces: []*font.Face{loadMeasureFont(th)}}
++			if th != fallback {
++				faces.addLater(func() *font.Face { return loadMeasureFont(fallback) })
+ 			}
+ 		default:
+ 			faces = lookupFaces(font1, theme.DefaultTextFont(), fallbacks, fontscan.SansSerif, style)
+@@ -199,6 +191,7 @@ func ClearFontCache() {
+ 	runBufferMut.Lock()
+ 	clear(shapeCache)
+ 	shaper = &shaping.HarfbuzzShaper{}
++	segmenter = &shaping.Segmenter{} // its buffers point to the fonts of the last text
+ 	runBufferMut.Unlock()
+ }
+ 
+@@ -229,6 +222,17 @@ func ReleaseFontScope(scope string) {
+ 	runBufferMut.Unlock()
+ }
+ 
++// Shape runs f with the shaper and the segmenter of this package, for code that lays text
++// out by itself. They keep what they worked out for each font and their buffers, which is
++// most of the cost of shaping a short text. No other text is shaped or measured while f
++// runs, so f must not call back into this package, and it may look runes up in any font map
++// but not keep anything that the segmenter returned.
++func Shape(f func(*shaping.HarfbuzzShaper, *shaping.Segmenter)) {
++	runBufferMut.Lock()
++	defer runBufferMut.Unlock()
++	f(shaper, segmenter)
++}
++
+ // DrawString draws a string into an image.
+ func DrawString(dst draw.Image, s string, color color.Color, f shaping.Fontmap, fontSize, scale float32, style fyne.TextStyle) {
+ 	DrawStringOffset(dst, s, color, f, fontSize, scale, style, 0)
+@@ -362,7 +366,8 @@ var (
+ 	// shapeCache holds strings shaped for measuring until they are drawn, and
+ 	// the other way round.
+ 	shapeCache = make(map[shapeKey]*shapedString)
+-	// runBufferMut guards runBuffer, shapeCache and the shared shaper.
++	// runBufferMut guards runBuffer, shapeCache, the shared shaper and segmenter, and
++	// the lookups in a dynamicFontMap, which may load a font.
+ 	runBufferMut async.Mutex
+ )
+ 
+@@ -442,7 +447,6 @@ func shapeString(faces shaping.Fontmap, s string, textSize fixed.Int26_6) *shape
+ 	in.Text = runes
+ 	in.RunStart = 0
+ 	in.RunEnd = len(runes)
+-	segmenter := &shaping.Segmenter{}
+ 	for _, in := range splitEmojiSequences(in, faces, segmenter) {
+ 		inEnd := in.RunEnd
+ 
+@@ -669,10 +673,23 @@ type noopLogger struct{}
+ 
+ func (n noopLogger) Printf(string, ...any) {}
+ 
++// dynamicFontMap resolves each rune to the first of its faces that has it: the ones it
++// was set up with and then the ones that earlier lookups in the system found.
++//
++// It is used while shaping, with runBufferMut held.
+ type dynamicFontMap struct {
+-	faces  []*font.Face
++	faces  []*font.Face // the ones loaded so far, in order
+ 	family string
+-	fixed  int // how many of faces were set up with the map, before lookups added any
++
++	// later loads the faces that the map was set up with and that no rune has needed
++	// yet, in order. A loader may return nil. They go before any face that a lookup
++	// adds, as lookups only start once there are none left.
++	later []func() *font.Face
++	added int // how many of faces, at the end, were added by lookups
++}
++
++func (d *dynamicFontMap) addLater(load func() *font.Face) {
++	d.later = append(d.later, load)
+ }
+ 
+ func (d *dynamicFontMap) ResolveFace(r rune) *font.Face {
+@@ -682,6 +699,19 @@ func (d *dynamicFontMap) ResolveFace(r rune) *font.Face {
+ 		}
+ 	}
+ 
++	for len(d.later) > 0 {
++		f := d.later[0]()
++		d.later = d.later[1:]
++		if f == nil {
++			continue
++		}
++		d.faces = append(d.faces, f)
++		if _, ok := f.NominalGlyph(r); ok {
++			return f
++		}
++	}
++	d.later = nil
++
+ 	toAdd := lookupRuneFont(r, d.family, font.Aspect{})
+ 	if toAdd != nil {
+ 		d.addFace(toAdd)
+@@ -691,6 +721,11 @@ func (d *dynamicFontMap) ResolveFace(r rune) *font.Face {
+ 	return d.faces[0]
+ }
+ 
++// setUp reports whether face is one that the map was set up with.
++func (d *dynamicFontMap) setUp(face *font.Face) bool {
++	return slices.Contains(d.faces[:len(d.faces)-d.added], face)
++}
++
+ // pinCJK returns the font map to shape text with. The CJK runes of text are
+ // resolved to a font each. If that gives more than one font, the map returned
+ // draws all of them with the first of those fonts that has every one of them,
+@@ -711,7 +746,7 @@ func (d *dynamicFontMap) pinCJK(text []rune) shaping.Fontmap {
+ 		if _, ok := face.NominalGlyph(r); !ok {
+ 			continue // no font draws it
+ 		}
+-		if slices.Index(d.faces, face) < d.fixed {
++		if d.setUp(face) {
+ 			return d
+ 		}
+ 		if !slices.Contains(used, face) {
+@@ -733,4 +768,5 @@ func (d *dynamicFontMap) pinCJK(text []rune) shaping.Fontmap {
+ 
+ func (d *dynamicFontMap) addFace(f *font.Face) {
+ 	d.faces = append(d.faces, f)
++	d.added++
+ }
+diff --git a/internal/painter/font_cjk_internal_test.go b/internal/painter/font_cjk_internal_test.go
+index 6b0e9cd7..f67801ea 100644
+--- a/internal/painter/font_cjk_internal_test.go
++++ b/internal/painter/font_cjk_internal_test.go
+@@ -46,9 +46,10 @@ func useHanFonts(t *testing.T, names ...string) {
+ func shapedFamilies(t *testing.T, s string, setUp ...*font.Face) []string {
+ 	t.Helper()
+ 
+-	faces := &dynamicFontMap{family: fontscan.SansSerif, faces: []*font.Face{loadMeasureFont(theme.DefaultTextFont())}, fixed: 1}
+-	faces.faces = append(faces.faces, setUp...)
+-	faces.fixed += len(setUp)
++	faces := &dynamicFontMap{family: fontscan.SansSerif, faces: []*font.Face{loadMeasureFont(theme.DefaultTextFont())}}
++	for _, face := range setUp {
++		faces.addLater(func() *font.Face { return face })
++	}
+ 	runBufferMut.Lock()
+ 	defer runBufferMut.Unlock()
+ 	shaped := shapeString(faces, s, fixed.I(20))
+diff --git a/internal/painter/font_internal_test.go b/internal/painter/font_internal_test.go
+index 6f02116b..fbad9699 100644
+--- a/internal/painter/font_internal_test.go
++++ b/internal/painter/font_internal_test.go
+@@ -474,3 +474,59 @@ func TestWalkStringKeycapInText(t *testing.T) {
+ //	f.IndexInvoked = true
+ //	return f.IndexFunc(r)
+ //}
++
++// TestCachedFontFace_LoadsFallbacksOnDemand checks that text the theme font has all of
++// does not load any other: parsing the emoji font alone takes several MB.
++func TestCachedFontFace_LoadsFallbacksOnDemand(t *testing.T) {
++	ClearFontCache()
++	defer ClearFontCache()
++
++	faces := CachedFontFace(fyne.TextStyle{Bold: true}, nil, nil).Fonts.(*dynamicFontMap)
++	setUp := 1 + len(faces.later)
++	MeasureString(faces, "Hello, wörld 123", 14, fyne.TextStyle{})
++	assert.Len(t, faces.faces, 1, "a fallback font was loaded for text that the theme font has")
++	assert.Equal(t, 1, mapLength(&parsedFonts))
++
++	if emoji := theme.DefaultEmojiFont(); emoji != nil {
++		size, _ := MeasureString(faces, "😀", 14, fyne.TextStyle{})
++		assert.Positive(t, size.Width)
++		face := faces.ResolveFace('😀')
++		assert.Equal(t, loadMeasureFont(emoji).Font, face.Font, "the emoji is drawn with another font")
++	}
++
++	// In the order in which they were set up, each once, and before any system font.
++	const noFontHasIt = '\U0010FFFF'
++	assert.Same(t, faces.faces[0], faces.ResolveFace(noFontHasIt))
++	assert.Empty(t, faces.later)
++	assert.LessOrEqual(t, len(faces.faces)-faces.added, setUp)
++	assert.True(t, faces.setUp(faces.faces[0]))
++}
++
++func TestDynamicFontMap_KeepsTheOrder(t *testing.T) {
++	text := loadMeasureFont(theme.DefaultTextFont())
++	mono := loadMeasureFont(theme.DefaultTextMonospaceFont())
++	symbols := loadMeasureFont(theme.DefaultSymbolFont())
++	var loaded []string
++	later := func(name string, face *font.Face) func() *font.Face {
++		return func() *font.Face {
++			loaded = append(loaded, name)
++			return face
++		}
++	}
++	faces := &dynamicFontMap{family: "sans-serif", faces: []*font.Face{symbols}}
++	faces.addLater(later("missing", nil)) // a font that did not load is skipped
++	faces.addLater(later("text", text))
++	faces.addLater(later("mono", mono))
++
++	assert.Same(t, text, faces.ResolveFace('a'), "both have it, the first one draws it")
++	assert.Equal(t, []string{"missing", "text"}, loaded)
++	assert.Same(t, text, faces.ResolveFace('b'))
++	assert.Equal(t, []string{"missing", "text"}, loaded, "loaded again")
++	assert.True(t, faces.setUp(text))
++
++	added := loadMeasureFont(theme.DefaultTextBoldFont())
++	faces.later = nil
++	faces.addFace(added)
++	assert.False(t, faces.setUp(added), "a font found in the system is not one of the map")
++	assert.True(t, faces.setUp(symbols))
++}
+diff --git a/internal/painter/font_scope_internal_test.go b/internal/painter/font_scope_internal_test.go
+index 1c1005f6..7c1d9ca2 100644
+--- a/internal/painter/font_scope_internal_test.go
++++ b/internal/painter/font_scope_internal_test.go
+@@ -76,6 +76,11 @@ func TestCachedFontFace_RefreshedOverrideReusesParsedFonts(t *testing.T) {
+ 	rescope(text, th, scope)
+ 	refreshed := CachedFontFace(fyne.TextStyle{}, nil, text).Fonts.(*dynamicFontMap)
+ 	require.NotSame(t, first, refreshed)
++	const noFontHasIt = '\U0010FFFF' // makes both load all of their fonts
++	MeasureString(first, string(noFontHasIt), 14, fyne.TextStyle{})
++	MeasureString(refreshed, string(noFontHasIt), 14, fyne.TextStyle{})
++	require.Greater(t, len(first.faces), 1)
++	require.Len(t, refreshed.faces, len(first.faces))
+ 	for i, face := range first.faces {
+ 		assert.True(t, face.Font == refreshed.faces[i].Font, "font %d was parsed again", i)
+ 	}
+diff --git a/widget/entry_cursor_anim.go b/widget/entry_cursor_anim.go
+index b13fb020..d47926be 100644
+--- a/widget/entry_cursor_anim.go
++++ b/widget/entry_cursor_anim.go
+@@ -2,10 +2,12 @@ package widget
+ 
+ import (
+ 	"image/color"
++	"math"
+ 	"time"
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/internal/animation"
+ 	col "fyne.io/fyne/v2/internal/color"
+ 	"fyne.io/fyne/v2/theme"
+ )
+@@ -19,11 +21,14 @@ const (
+ 
+ 	fadeStart = 0.5 - cursorFadeRatio/2
+ 	fadeStop  = 0.5 + cursorFadeRatio/2
++
++	cursorBlinkDuration = time.Second / 2 // from opaque to dimmed, and the same back
+ )
+ 
+ type entryCursorAnimation struct {
+ 	cursor            *canvas.Rectangle
+ 	anim              *fyne.Animation
++	opaqueColor       color.NRGBA
+ 	lastInterruptTime time.Time
+ }
+ 
+@@ -32,22 +37,25 @@ func newEntryCursorAnimation(cursor *canvas.Rectangle) *entryCursorAnimation {
+ }
+ 
+ // creates fyne animation
++//
++// Each color change repaints the whole window, for as long as an entry has the focus.
++// So the fade, which lasts about 50 ms, is a single step halfway instead of one per
++// frame, and between changes the animation tells the runner how long it holds still so
++// that the app can sleep.
+ func (a *entryCursorAnimation) createAnim() *fyne.Animation {
+ 	r, g, b, opaqueAlpha := col.ToNRGBA(theme.Color(theme.ColorNamePrimary))
+-	opaqueColor := color.NRGBA{R: r, G: g, B: b, A: opaqueAlpha}
++	a.opaqueColor = color.NRGBA{R: r, G: g, B: b, A: opaqueAlpha}
+ 	endColor := color.NRGBA{R: r, G: g, B: b, A: cursorFadeAlpha}
+-	startColor := opaqueColor
+-	a.cursor.FillColor = startColor
++	fadeColor := color.NRGBA{R: r, G: g, B: b, A: opaqueAlpha/2 + cursorFadeAlpha/2}
++	a.cursor.FillColor = a.opaqueColor
+ 
+-	deltaA := float32(int(endColor.A) - int(startColor.A))
++	last := float32(0)
+ 	interrupted := false
+-	anim := fyne.NewAnimation(time.Second/2, func(f float32) {
+-		if timeNow().Sub(a.lastInterruptTime) < cursorInterruptDuration {
+-			if !interrupted {
+-				a.cursor.FillColor = opaqueColor
+-				a.cursor.Refresh()
+-				interrupted = true
+-			}
++	anim := fyne.NewAnimation(cursorBlinkDuration, func(f float32) {
++		if since := timeNow().Sub(a.lastInterruptTime); since < cursorInterruptDuration {
++			interrupted = true
++			a.setColor(a.opaqueColor)
++			animation.SkipFor(cursorInterruptDuration - since)
+ 			return
+ 		}
+ 
+@@ -59,26 +67,16 @@ func (a *entryCursorAnimation) createAnim() *fyne.Animation {
+ 			return
+ 		}
+ 
+-		var alpha uint8
+-		if f < fadeStart {
+-			if a.cursor.FillColor == startColor {
+-				return
+-			}
+-
+-			a.cursor.FillColor = startColor
+-		} else if f > fadeStop {
+-			if a.cursor.FillColor == endColor {
+-				return
+-			}
+-
+-			a.cursor.FillColor = endColor
+-		} else {
+-			fade := (f - fadeStart) / cursorFadeRatio
+-			alpha = startColor.A + uint8(deltaA*fade)
+-			a.cursor.FillColor = color.NRGBA{R: r, G: g, B: b, A: alpha}
++		switch {
++		case f <= fadeStart:
++			a.setColor(a.opaqueColor)
++		case f >= fadeStop:
++			a.setColor(endColor)
++		default:
++			a.setColor(fadeColor)
+ 		}
+-
+-		a.cursor.Refresh()
++		animation.SkipFor(untilNextCursorColor(last, f))
++		last = f
+ 	})
+ 
+ 	anim.RepeatCount = fyne.AnimationRepeatForever
+@@ -86,6 +84,47 @@ func (a *entryCursorAnimation) createAnim() *fyne.Animation {
+ 	return anim
+ }
+ 
++// setColor paints the cursor in the given color, if it is not already.
++func (a *entryCursorAnimation) setColor(c color.NRGBA) {
++	if a.cursor.FillColor == c {
++		return
++	}
++	a.cursor.FillColor = c
++	a.cursor.Refresh()
++}
++
++// untilNextCursorColor returns how long the cursor keeps the color it has when the
++// animation goes from the value last to the value f. It never reaches over the end of a
++// half cycle (f at 0 or 1), as the runner starts the next one when it sees that end.
++func untilNextCursorColor(last, f float32) time.Duration {
++	// A half cycle that has just ended: the next one runs in the opposite direction.
++	if f >= 1 {
++		last, f = 1.1, 1
++	} else if f <= 0 {
++		last, f = -0.1, 0
++	}
++	if f < last { // it is symmetric, so look at the way back as if it was the way there
++		f = 1 - f
++	}
++
++	next := float32(1)
++	if f <= fadeStart {
++		next = fadeStart
++	} else if f < fadeStop {
++		next = fadeStop
++	}
++	return time.Duration((easeInOutInverse(next) - easeInOutInverse(f)) * float64(cursorBlinkDuration))
++}
++
++// easeInOutInverse returns the progress in time at which [fyne.AnimationEaseInOut], the
++// curve of the cursor animation, has the value f.
++func easeInOutInverse(f float32) float64 {
++	if f <= 0.5 {
++		return math.Sqrt(float64(f) / 2)
++	}
++	return 1 - math.Sqrt(float64(1-f)/2)
++}
++
+ // starts cursor animation.
+ func (a *entryCursorAnimation) start() {
+ 	if a.anim == nil {
+@@ -98,6 +137,11 @@ func (a *entryCursorAnimation) start() {
+ // This is used to keep the cursor visible while typing.
+ func (a *entryCursorAnimation) interrupt() {
+ 	a.lastInterruptTime = timeNow()
++	if a.anim != nil {
++		// The animation may be holding still: do not wait for its next tick to show it.
++		// It goes through Tick for those that wrap it to give the cursor another color.
++		a.anim.Tick(0)
++	}
+ }
+ 
+ func (a *entryCursorAnimation) stop() {
+diff --git a/widget/entry_cursor_anim_test.go b/widget/entry_cursor_anim_test.go
+index 94d7d3c4..6a960322 100644
+--- a/widget/entry_cursor_anim_test.go
++++ b/widget/entry_cursor_anim_test.go
+@@ -6,9 +6,11 @@ import (
+ 	"time"
+ 
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/internal/animation"
+ 	col "fyne.io/fyne/v2/internal/color"
+ 	_ "fyne.io/fyne/v2/test"
+ 	"fyne.io/fyne/v2/theme"
+@@ -90,3 +92,90 @@ func TestEntryCursorAnim(t *testing.T) {
+ 	a.stop()
+ 	assert.Nil(t, a.anim)
+ }
++
++// TestEntryCursorAnimHoldsStill runs the cursor in the real animation runner for two
++// blinks: it may only be ticked when its color changes, or the app would be awake at the
++// frame rate of the monitor for as long as an entry has the focus.
++func TestEntryCursorAnimHoldsStill(t *testing.T) {
++	cursor := canvas.NewRectangle(color.Black)
++	a := newEntryCursorAnimation(cursor)
++	a.anim = a.createAnim()
++
++	ticks, changes := 0, 0
++	tick := a.anim.Tick
++	a.anim.Tick = func(f float32) {
++		before := cursor.FillColor
++		tick(f)
++		ticks++
++		if cursor.FillColor != before {
++			changes++
++		}
++	}
++
++	run := &animation.Runner{}
++	run.Start(a.anim)
++	const blinks = 2
++	end := time.Now().Add(blinks * 2 * cursorBlinkDuration)
++	wakes := 0
++	for time.Now().Before(end) {
++		run.TickAnimations()
++		wakes++
++		next, running := run.NextTick()
++		require.True(t, running)
++		time.Sleep(max(time.Until(next), time.Millisecond))
++	}
++
++	// Two color changes for each half blink. A slow machine may miss the 50 ms step in
++	// between, so only a cursor that does not blink at all is an error at the low end.
++	assert.GreaterOrEqual(t, changes, blinks*2-1)
++	assert.LessOrEqual(t, changes, blinks*4)
++	assert.LessOrEqual(t, ticks, blinks*2*5, "ticked while nothing changes")
++	assert.LessOrEqual(t, wakes, blinks*2*5, "awake while nothing changes")
++}
++
++func TestEntryCursorAnimUntilNextColor(t *testing.T) {
++	half := cursorBlinkDuration.Seconds()
++	start, stop := easeInOutInverse(fadeStart)*half, easeInOutInverse(fadeStop)*half
++
++	for name, tt := range map[string]struct {
++		last, f float32
++		want    float64
++	}{
++		"start of the blink":                 {0, 0, start},
++		"opaque on the way to dimmed":        {0, 0.08, start - 0.2*half},
++		"fading out":                         {0.4, 0.5, stop - 0.5*half},
++		"dimmed until the end of the half":   {0.5, 0.6, half - stop},
++		"start of the way back":              {0.9, 1, start},
++		"dimmed on the way back":             {1, 0.92, start - 0.2*half},
++		"fading in":                          {0.6, 0.5, stop - 0.5*half},
++		"opaque again until the end of it":   {0.5, 0.4, half - stop},
++		"a missed end still changes in time": {1, 0, start},
++	} {
++		t.Run(name, func(t *testing.T) {
++			assert.InDelta(t, tt.want, untilNextCursorColor(tt.last, tt.f).Seconds(), 0.001)
++		})
++	}
++}
++
++func TestEntryCursorAnimInterruptShowsAtOnce(t *testing.T) {
++	a := newEntryCursorAnimation(canvas.NewRectangle(color.Black))
++	a.start()
++	defer a.stop()
++	timeNow = func() time.Time { return time.Now().Add(time.Hour) }
++	defer func() { timeNow = time.Now }()
++
++	a.anim.Tick(1)
++	require.NotEqual(t, a.opaqueColor, a.cursor.FillColor)
++	a.interrupt()
++	assert.Equal(t, a.opaqueColor, a.cursor.FillColor, "a key press must not wait for the next change of the cursor")
++
++	// An app may wrap Tick to give the cursor a color of its own.
++	own := color.NRGBA{R: 1, G: 2, B: 3, A: 0xff}
++	tick := a.anim.Tick
++	a.anim.Tick = func(f float32) {
++		tick(f)
++		a.cursor.FillColor = own
++	}
++	a.interrupt()
++	assert.Equal(t, own, a.cursor.FillColor)
++}
+diff --git a/widget/richtext.go b/widget/richtext.go
+index 3756f1f3..b52021c8 100644
+--- a/widget/richtext.go
++++ b/widget/richtext.go
+@@ -1339,20 +1339,25 @@ func splitLines(seg RichTextSegment) []rowBoundary {
+ 	return append(lines, rowBoundary{[]RichTextSegment{seg}, len(lines), low, length, false, 0})
+ }
+ 
+-func truncateLimit(s string, text *canvas.Text, limit int, ellipsis []rune) (int, bool) {
+-	face := paint.CachedFontFace(text.TextStyle, text.FontSource, text)
++func truncateLimit(s string, text *canvas.Text, limit int, ellipsis []rune) (count int, full bool) {
++	fonts := paint.CachedFontFace(text.TextStyle, text.FontSource, text).Fonts
++	paint.Shape(func(shaper *shaping.HarfbuzzShaper, segmenter *shaping.Segmenter) {
++		count, full = truncateRunes([]rune(s), fonts, float32ToFixed266(text.TextSize), limit, ellipsis, shaper, segmenter)
++	})
++	return count, full
++}
+ 
+-	runes := []rune(s)
++func truncateRunes(runes []rune, fonts shaping.Fontmap, size fixed.Int26_6, limit int, ellipsis []rune,
++	shaper *shaping.HarfbuzzShaper, segmenter *shaping.Segmenter,
++) (int, bool) {
+ 	in := shaping.Input{
+ 		Text:      ellipsis,
+ 		RunStart:  0,
+ 		RunEnd:    len(ellipsis),
+ 		Direction: di.DirectionLTR,
+-		Face:      face.Fonts.ResolveFace(ellipsis[0]),
+-		Size:      float32ToFixed266(text.TextSize),
++		Face:      fonts.ResolveFace(ellipsis[0]),
++		Size:      size,
+ 	}
+-	shaper := &shaping.HarfbuzzShaper{}
+-	segmenter := &shaping.Segmenter{}
+ 
+ 	conf := shaping.WrapConfig{}
+ 	conf = conf.WithTruncator(shaper, in)
+@@ -1362,7 +1367,7 @@ func truncateLimit(s string, text *canvas.Text, limit int, ellipsis []rune) (int
+ 
+ 	in.Text = runes
+ 	in.RunEnd = len(runes)
+-	ins := segmenter.Split(in, face.Fonts)
++	ins := segmenter.Split(in, fonts)
+ 	outs := make([]shaping.Output, len(ins))
+ 	for i, in := range ins {
+ 		outs[i] = shaper.Shape(in)
+-- 
+2.43.0
+
+
+From 59774deede19f730b569384c3bda9451c8e03c65 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 06:01:46 +0000
+Subject: [PATCH 2/2] docs(fork): describe v2.8.5-sytue.5
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FNaDetVD2iYFh4X55n
+---
+ FORK-NOTICE.md | 12 ++++++------
+ 1 file changed, 6 insertions(+), 6 deletions(-)
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index f2da094b..6864d71f 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -1,10 +1,10 @@
+ # Fork notice
+ 
+ This repository contains a downstream modification of
+-[Fyne v2.8.2](https://github.com/fyne-io/fyne/tree/v2.8.2). This document describes
+-source version `v2.8.2-sytue.2`. Published versions are listed in
++[Fyne v2.8.5](https://github.com/fyne-io/fyne/tree/v2.8.5). This document describes
++source version `v2.8.5-sytue.5`. Published versions are listed in
+ [Tags](https://github.com/thinkddr/fyne/tags); the prior release is
+-[v2.8.2-sytue.1](https://github.com/thinkddr/fyne/tree/v2.8.2-sytue.1).
++[v2.8.5-sytue.4](https://github.com/thinkddr/fyne/tree/v2.8.5-sytue.4).
+ It preserves the canonical Go module path `fyne.io/fyne/v2` and the upstream
+ API, with the dependency security updates described below.
+ 
+@@ -24,7 +24,7 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
+-## Fewer wake-ups, repaints and font copies (after v2.8.5-sytue.4)
++## Fewer wake-ups, repaints and font copies in v2.8.5-sytue.5
+ 
+ - **Animations that hold still.** An animation can tell the runner, from inside its
+   tick, how long it will not change anything (`animation.SkipFor`; from outside the
+@@ -59,8 +59,8 @@ The GLFW driver no longer polls on a fixed 60 Hz ticker. It waits in
+ the last frame is at least one frame interval old it paints at once; while
+ something keeps changing it paints at most once per refresh of the primary monitor
+ (60 to 240 Hz). An idle window wakes once per second for cache housekeeping. The
+-mobile driver keeps its ticker but asks for a frame as soon as a touch, a key or a
+-queued function leaves the canvas dirty. The browser (wasm) loop is unchanged.
++mobile driver kept its ticker until v2.8.5-sytue.5 but asks for a frame as soon as a
++touch, a key or a queued function leaves the canvas dirty. The browser (wasm) loop is unchanged.
+ 
+ Measured under Xvfb with Mesa from a synthetic key press (XTest) to the changed
+ pixel read back from the X server, 150 samples: mean 10.5 ms, p90 16.7 ms, max
+-- 
+2.43.0
+

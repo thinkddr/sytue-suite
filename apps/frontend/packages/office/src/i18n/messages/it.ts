@@ -3120,7 +3120,7 @@ export const it: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Questo PDF è nel tuo Drive cifrato: viene decifrato solo su questo dispositivo, dove puoi visualizzarlo, annotarlo, compilarlo, organizzarlo, proteggerlo, oscurarlo, modificarlo, confrontarlo, stamparlo e firmarlo. Ciò che salvi torna cifrato.',
   'pdf.vault.serverOnly':
-    'Con il tuo Drive cifrato non sono disponibili la richiesta di firma, il riconoscimento del testo e l’assistente: richiedono che il servizio legga il PDF. Tutto il resto si fa su questo dispositivo.',
+    'Con il tuo Drive cifrato non sono disponibili la richiesta di firma e il riconoscimento del testo: richiedono che il servizio legga il PDF. L’assistente riceve il contenuto solo quando lo usi. Tutto il resto si fa su questo dispositivo.',
   'pdf.vault.notFound.title': 'Questo PDF non è nel tuo Drive cifrato',
   'pdf.vault.notFound.description':
     'Potrebbe essere stato spostato o eliminato. Cercalo in Sytue Drive.',
@@ -4212,6 +4212,8 @@ export const it: AppCatalog<typeof en> = {
   'pdf.select.many': 'Selezionare più elementi',
   'pdf.field.hint':
     'Scegli un campo per modificarlo, con Maiusc anche un altro, o disegnane uno nuovo.',
+  'pdf.field.hint.touch':
+    'Tocca un campo per modificarlo, selezionane più di uno dalla sua barra oppure disegnane uno nuovo.',
   'pdf.field.repeat': 'Ripeti in altre pagine',
   'pdf.field.kind.radio': 'Pulsante di opzione',
   'pdf.saved.fieldsChanged': 'Campi modificati',
@@ -4243,6 +4245,8 @@ export const it: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Modifica testo',
   'pdf.block.hint':
     'Fai clic su un testo per spostarlo e doppio clic per scriverci, oppure fai clic su uno spazio vuoto per aggiungerne uno.',
+  'pdf.block.hint.touch':
+    'Tocca un testo per selezionarlo e di nuovo per scriverci dentro, oppure tocca uno spazio vuoto per aggiungerne un altro.',
   'pdf.block.keys':
     'Invio per scrivere, frecce per spostarlo, Ctrl e frecce per cambiarne la larghezza, Maiusc e Invio per sceglierne anche un altro, Canc per rimuoverlo.',
   'pdf.block.name': 'Testo: {text}',
@@ -5111,6 +5115,7 @@ export const it: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Non è un intervallo né un nome di questa cartella.',
   'sheet.valid.promptTitle': 'Titolo del messaggio di input',
   'sheet.valid.prompt': 'Messaggio di input',
+  'sheet.valid.errorTitle': 'Titolo del messaggio di errore',
   'sheet.period.today': 'Oggi',
   'sheet.period.yesterday': 'Ieri',
   'sheet.period.tomorrow': 'Domani',
@@ -5157,4 +5162,58 @@ export const it: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'La prova è durata {total}. Vuoi salvare il tempo di ogni diapositiva per l’avanzamento automatico?',
   'slides.find.locked': 'Del testo bloccato non è stato modificato',
+  'pdf.measure.calibrate': 'Calibra scala',
+  'pdf.measure.calibrateHint': 'Traccia una linea su una lunghezza nota della pagina.',
+  'pdf.measure.knownLength': 'Lunghezza nota',
+  'pdf.measure.unit': 'Unità',
+  'pdf.measure.applyScale': 'Applica scala',
+  'pdf.measure.saveToPage': 'Salva nella pagina',
+  'pdf.measure.savedScale': 'Scala di misurazione salvata.',
+  'pdf.measure.fromPlan': 'Dal disegno (1:{n})',
+  'pdf.measure.perPage': 'Solo questa pagina',
+  'pdf.measure.allPages': 'Tutte le pagine',
+  'pdf.print.marks': 'Segni di taglio e abbondanza',
+  'pdf.print.bleed': 'Abbondanza (mm)',
+  'pdf.print.overprint': 'Simula sovrastampa',
+  'pdf.print.byBookmarks': 'Scegli per segnalibri',
+  'pdf.print.bookmarksHint': 'Seleziona i segnalibri di cui vuoi stampare le pagine.',
+  'pdf.export.interlaced': 'Interlacciato (progressivo)',
+  'pdf.template.title': 'Da un modello',
+  'pdf.template.pick': 'Modello',
+  'pdf.template.size': 'Formato pagina',
+  'pdf.template.landscape': 'Orizzontale',
+  'pdf.template.pages': 'Pagine',
+  'pdf.template.docTitle': 'Titolo (facoltativo)',
+  'pdf.template.create': 'Crea PDF',
+  'pdf.template.creating': 'Creazione…',
+  'pdf.template.failed': 'Impossibile creare il PDF dal modello.',
+  'pdf.template.kind.blanco': 'Vuoto',
+  'pdf.template.kind.rayado': 'A righe',
+  'pdf.template.kind.cuadricula': 'A quadretti',
+  'pdf.template.kind.puntos': 'Puntinato',
+  'pdf.template.kind.factura': 'Fattura',
+  'pdf.template.kind.acta': 'Verbale di riunione',
+  'pdf.template.kind.carta': 'Lettera',
+  'pdf.template.kind.informe': 'Relazione',
+  'pdf.index.use': 'Usa indice a testo completo',
+  'pdf.index.status': 'Indice: {n} documenti',
+  'pdf.index.empty': 'Nessun documento ancora indicizzato',
+  'pdf.index.building': 'Indicizzazione di {done} su {total}…',
+  'pdf.index.rebuild': 'Aggiorna indice',
+  'pdf.index.clear': 'Svuota indice',
+  'pdf.index.fromCache': 'Cercato nell’indice',
+  'pdf.batch.exportForm': 'Esporta dati del modulo',
+  'pdf.batch.exportFormFormat': 'Formato',
+  'pdf.batch.protectCert': 'Proteggi con certificato',
+  'pdf.batch.protectCertHint':
+    'Incolla il certificato di ogni persona in formato PEM, oppure scegli file .pem o .cer. Solo chi possiede la chiave privata corrispondente potrà aprire il PDF.',
+  'pdf.batch.protectCertLabel': 'Certificati di chi potrà aprirlo (PEM)',
+  'pdf.batch.protectCertPick': 'Scegli file di certificato…',
+  'pdf.batch.protectCertLast':
+    'Questo passaggio viene eseguito alla fine del lotto perché la cifratura con certificato non può essere riaperta con password.',
+  'pdf.objects.editPoints': 'Modifica punti',
+  'pdf.objects.editPointsHint':
+    'Trascina i vertici o le maniglie delle curve per rimodellare il tracciato. Premi Esc per terminare.',
+  'pdf.objects.textClipNote':
+    'Ritagliato con testo: puoi restringere il ritaglio o cambiare l’opacità, ma non spostarlo né rimuovere il ritaglio.',
 };

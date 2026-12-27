@@ -164,6 +164,68 @@ func TestLambdaConNombreDependenciasYVolatilidad(t *testing.T) {
 	}
 }
 
+func TestLambdaInmediata(t *testing.T) {
+	casos := []struct {
+		formula string
+		datos   datosHoja
+		nombres map[string]string
+		want    any
+	}{
+		{"=LAMBDA(x, x*2)(5)", nil, nil, 10.0},
+		{"=LAMBDA(a, b, a+b)(2, 3)", nil, nil, 5.0},
+		{"=(LAMBDA(x, x*2))(5)", nil, nil, 10.0},
+		{"=LAMBDA(x, x*2) (5)", nil, nil, 10.0},
+		{"=LAMBDA(x, x*2)(5)+1", nil, nil, 11.0},
+		{"=LAMBDA(x, LAMBDA(y, x+y))(2)(3)", nil, nil, 5.0},
+		{"=LAMBDA(x, LAMBDA(y, x+y))(2)", nil, nil, "#CALC!"},
+		{"=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4)", nil, nil, 4.0},
+		{"=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4, 3)", nil, nil, 7.0},
+		{"=LAMBDA(a, [b], IF(ISOMITTED(b), a, a+b))(4,)", nil, nil, 4.0},
+		{"=LET(k, 10, LAMBDA(x, x+k)(5))", nil, nil, 15.0},
+		{"=LET(f, LAMBDA(x, x*2), f(5))", nil, nil, 10.0},
+		{"=LET(add, LAMBDA(x, LAMBDA(y, x+y)), inc, add(1), inc(5))", nil, nil, 6.0},
+		{"=LAMBDA(f, x, f(x))(LAMBDA(y, y*3), 4)", nil, nil, 12.0},
+		{"=IF(TRUE, LAMBDA(x, x+1), LAMBDA(x, x-1))(5)", nil, nil, 6.0},
+		{"=IF(FALSE, LAMBDA(x, x+1), LAMBDA(x, x-1))(5)", nil, nil, 4.0},
+		{"=CHOOSE(2, LAMBDA(x, x+1), LAMBDA(x, x*10))(5)", nil, nil, 50.0},
+		{"=ADD(2)(3)", nil, map[string]string{"ADD": "LAMBDA(x, LAMBDA(y, x+y))"}, 5.0},
+		{"=LAMBDA(x, x*A1)(3)", datosHoja{"A1": 7.0}, nil, 21.0},
+		{"=LAMBDA(x, x)(1, 2)", nil, nil, "#VALUE!"},
+		{"=LAMBDA(x, y, x+y)(1)", nil, nil, "#VALUE!"},
+		{"=LAMBDA(x, x*2)(1/0)", nil, nil, "#DIV/0!"},
+	}
+	for _, c := range casos {
+		if got := uno1(t, c.formula, c.datos, c.nombres); got != c.want {
+			t.Errorf("%s = %v, quiero %v", c.formula, got, c.want)
+		}
+	}
+
+	// Derrame de matriz desde invocación inmediata y LET+MAP con clausura local.
+	d := datosHoja{"A1": 1.0, "A2": 2.0, "A3": 3.0}
+	igual(t, rect(t, "=LAMBDA(x, x*2)(A1:A3)", 3, 1, d, nil), [][]any{{2.0}, {4.0}, {6.0}})
+	igual(t, rect(t, "=LET(f, LAMBDA(x, x*2), MAP(A1:A3, f))", 3, 1, d, nil), [][]any{{2.0}, {4.0}, {6.0}})
+	igual(t, rect(t, "=MAP(A1:A3, LAMBDA(k, LAMBDA(x, x+k))(10))", 3, 1, d, nil), [][]any{{11.0}, {12.0}, {13.0}})
+
+	// Dependencias y volatilidad en invocación inmediata.
+	e := motorCon(t, datosHoja{"A1": 4.0}, nil)
+	escribe(t, e, "B1", "=LAMBDA(x, x*2)(A1)")
+	if got := valor(t, e, "B1"); got != 8.0 {
+		t.Fatalf("B1 = %v", got)
+	}
+	escribe(t, e, "A1", "9")
+	if got := valor(t, e, "B1"); got != 18.0 {
+		t.Errorf("tras editar A1: B1 = %v", got)
+	}
+	n := 0.0
+	v := New(Options{Random: func() float64 { n++; return n / 100 }})
+	escribe(t, v, "B1", "=LAMBDA(x, x+RAND())(1)")
+	antes := valor(t, v, "B1")
+	escribe(t, v, "H9", "nota")
+	if despues := valor(t, v, "B1"); despues == antes {
+		t.Errorf("LAMBDA inmediata volátil no se reevaluó: %v", despues)
+	}
+}
+
 func TestGroupBy(t *testing.T) {
 	igual(t, rect(t, "=GROUPBY(A1:A6,C1:C6,SUM)", 4, 2, ventas, nil),
 		[][]any{{"Región", "Importe"}, {"Norte", 90.0}, {"Sur", 60.0}, {"Total", 150.0}})

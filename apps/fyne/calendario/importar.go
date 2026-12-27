@@ -4,12 +4,12 @@
 package calendario
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
 	"git.sytue.eu/sytue/one/apps/nucleo/calendar/ical"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	icstexto "git.sytue.eu/sytue/one/apps/nucleo/ics"
 )
 
@@ -41,12 +41,12 @@ const (
 )
 
 var (
-	icsSobra     = regexp.MustCompile(`(?i)^(?:ORGANIZER|ATTENDEE)[;:]`)
-	icsPorCorreo = regexp.MustCompile(`(?i)^ACTION:EMAIL\s*$`)
-	icsUID       = regexp.MustCompile(`(?i)^UID(?:;[^:]*)?:(.*)$`)
-	icsSaltos    = regexp.MustCompile(`\r\n|\n|\r`)
+	icsSobra     = expresion.Perezosa(`(?i)^(?:ORGANIZER|ATTENDEE)[;:]`)
+	icsPorCorreo = expresion.Perezosa(`(?i)^ACTION:EMAIL\s*$`)
+	icsUID       = expresion.Perezosa(`(?i)^UID(?:;[^:]*)?:(.*)$`)
+	icsSaltos    = expresion.Perezosa(`\r\n|\n|\r`)
 	// icsZona es una fecha del evento hasta su TZID (1), que va entre comillas (2) o no (3).
-	icsZona        = regexp.MustCompile(`(?i)^((?:DTSTART|DTEND|RECURRENCE-ID|EXDATE|RDATE)(?:;[^=;:"]+=(?:"[^"]*"|[^";:])*)*?;TZID=)(?:"([^"]*)"|([^";:]*))`)
+	icsZona        = expresion.Perezosa(`(?i)^((?:DTSTART|DTEND|RECURRENCE-ID|EXDATE|RDATE)(?:;[^=;:"]+=(?:"[^"]*"|[^";:])*)*?;TZID=)(?:"([^"]*)"|([^";:]*))`)
 	icsDesplegador = strings.NewReplacer("\r\n ", "", "\r\n\t", "")
 )
 

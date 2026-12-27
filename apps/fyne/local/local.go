@@ -31,6 +31,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
@@ -90,6 +91,7 @@ type App struct {
 	alReciente func(ruta, tipo string) error
 	exportar   func() (string, []byte, error)
 	cerrar     []func()
+	alFondo    []func()
 	// Lo que la app añade a Ajustes (ajustes_apps.go).
 	secciones    []seccionApp
 	gestores     map[string]GestorCuentas
@@ -99,7 +101,18 @@ type App struct {
 	// esquema de la app (`sytueoffice-<producto>:/oauth`, §5.10); nil en el escritorio,
 	// donde vuelven a 127.0.0.1.
 	vuelta *nube.Vuelta
+	// enFondo: en iOS, la app ha dejado la pantalla y no ha vuelto (FueraDePantalla).
+	enFondo atomic.Bool
 }
+
+// FueraDePantalla dice si la app no está en la pantalla en un sistema que cierra la que
+// sigue trabajando ahí, iOS: lo que gasta mucha memoria o procesador espera a que vuelva.
+// En los demás, siempre false.
+func (l *App) FueraDePantalla() bool { return l.enFondo.Load() }
+
+// DeVuelta dice que la app ha vuelto a la pantalla, y contesta si estaba fuera de ella. Lo
+// llama quien se apunta a SetOnEnteredForeground, que admite un solo receptor.
+func (l *App) DeVuelta() (estabaFuera bool) { return l.enFondo.Swap(false) }
 
 // Abrir prepara una app local. No habla con la red. Un binario compilado sin la
 // etiqueta `edicionlocal` no arranca ([ErrSinEtiqueta], D-02).
@@ -110,6 +123,7 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	// En Android no hay $HOME hasta que se le da la carpeta privada de la app: sin ella
 	// no se lee ni se guarda nada.
 	anfitrion.PrepararCasa()
+	sistema.PonerHoraLocal() // en un teléfono, antes de enseñar ninguna hora
 	// En Android, `ficheros.Elegir` («Abrir…», «Añadir fotos», «Importar…») abre el
 	// selector de documentos del sistema, como en la edición conectada (anfitrion
 	// elegir.go). En iOS ya lo pone `ficheros` al arrancar (movil_ios.go).
@@ -141,13 +155,8 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	ventana.SeguirAjustes(a, l.aplicarApariencia)
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
-	if runtime.GOOS == "ios" {
-		a.Lifecycle().SetOnExitedForeground(func() {
-			ui.VaciarCacheSombras()
-			runtime.GC()
-			debug.FreeOSMemory()
-		})
-	}
+	a.Lifecycle().SetOnExitedForeground(l.irseAlFondo)
+	a.Lifecycle().SetOnEnteredForeground(sistema.PonerHoraLocal) // se puede haber viajado
 	if r, ok := a.(fyne.URLHandler); ok {
 		r.SetOnOpenURL(func(u *url.URL) { l.recibir(u) })
 	}
@@ -209,6 +218,29 @@ func (l *App) AlCerrar(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.cerrar = append(l.cerrar, f)
+}
+
+// AlFondo apunta algo que hacer cuando la app deja el primer plano. En el móvil el sistema
+// puede no volver a dejarla correr. Se le llama en el hilo de la interfaz.
+func (l *App) AlFondo(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.alFondo = append(l.alFondo, f)
+}
+
+func (l *App) irseAlFondo() {
+	l.enFondo.Store(runtime.GOOS == "ios")
+	l.mu.Lock()
+	quienes := slices.Clone(l.alFondo)
+	l.mu.Unlock()
+	for _, f := range quienes {
+		f()
+	}
+	if runtime.GOOS == "ios" {
+		ui.VaciarCacheSombras()
+		runtime.GC()
+		debug.FreeOSMemory()
+	}
 }
 
 // Cerrar ejecuta lo apuntado con AlCerrar, del último al primero.

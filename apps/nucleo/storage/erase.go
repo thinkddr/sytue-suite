@@ -4,8 +4,10 @@
 package storage
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"sync/atomic"
 )
 
 // Qué se borra del servidor cuando un objeto deja de existir (ADR 0086 y 0097). Va aquí, y
@@ -19,6 +21,49 @@ var (
 	// ErrEraseUnavailable: el servidor que contesta es anterior al borrado definitivo.
 	ErrEraseUnavailable = errors.New("api: el servidor aún no sabe borrar del todo en la bóveda")
 )
+
+type eraseSummaryKey struct{}
+
+// EraseSummary acumula el resumen de un borrado definitivo en la bóveda (ADR 0097):
+// cuántos elementos de la copia anterior conservó el servidor (`source_retained`).
+// Es seguro compartirlo entre goroutines.
+type EraseSummary struct {
+	sourceRetained atomic.Int64
+}
+
+// SourceRetained devuelve cuántos elementos de la copia anterior conservó el servidor.
+func (s *EraseSummary) SourceRetained() int {
+	if s == nil {
+		return 0
+	}
+	return int(s.sourceRetained.Load())
+}
+
+// AddSourceRetained suma `n` elementos retenidos al resumen.
+func (s *EraseSummary) AddSourceRetained(n int) {
+	if s == nil || n <= 0 {
+		return
+	}
+	s.sourceRetained.Add(int64(n))
+}
+
+// WithEraseSummary devuelve un contexto que anota el resumen del borrado definitivo en `s`.
+func WithEraseSummary(ctx context.Context, s *EraseSummary) context.Context {
+	if s == nil {
+		return ctx
+	}
+	return context.WithValue(ctx, eraseSummaryKey{}, s)
+}
+
+// AddEraseSourceRetained suma `n` al resumen asociado a `ctx`, si el llamador pasó uno.
+func AddEraseSourceRetained(ctx context.Context, n int) {
+	if n <= 0 || ctx == nil {
+		return
+	}
+	if s, ok := ctx.Value(eraseSummaryKey{}).(*EraseSummary); ok && s != nil {
+		s.AddSourceRetained(n)
+	}
+}
 
 // MaxEraseCommits son los objetos que el servidor elimina en una petición.
 const MaxEraseCommits = 500

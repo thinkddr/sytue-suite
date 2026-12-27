@@ -113,6 +113,8 @@ export const pt: Catalog = {
   'vault.gateLater': 'Volte daqui a pouco',
   'vault.gateNote': 'Os seus dados são encriptados e abertos nos seus dispositivos.',
   'vault.gateShow': 'Mostrar a palavra-passe',
+  'vault.aiNote':
+    'Este conteúdo está cifrado ponto a ponto. Se usar o Sytue AI, este dispositivo envia-lho para que o possa ler e responder. Só acontece quando o pede, e o que está guardado continua cifrado.',
   'matrix.incoming': 'Verificar este dispositivo',
   'matrix.match': 'São iguais',
   'matrix.mismatch': 'São diferentes',

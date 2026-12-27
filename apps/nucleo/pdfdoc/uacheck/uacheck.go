@@ -25,14 +25,16 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 var (
-	reObj     = regexp.MustCompile(`(?s)(\d+) 0 obj\n(.*?)\nendobj\n`)
-	reRef     = regexp.MustCompile(`(\d+) 0 R`)
-	reMCID    = regexp.MustCompile(`/MCID (\d+)`)
-	reIdioma  = regexp.MustCompile(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
-	reSEntero = regexp.MustCompile(`/S /(\w+)`)
+	reObj     = expresion.Perezosa(`(?s)(\d+) 0 obj\n(.*?)\nendobj\n`)
+	reRef     = expresion.Perezosa(`(\d+) 0 R`)
+	reMCID    = expresion.Perezosa(`/MCID (\d+)`)
+	reIdioma  = expresion.Perezosa(`^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
+	reSEntero = expresion.Perezosa(`/S /(\w+)`)
 )
 
 // tipos estándar de estructura que pdfdoc usa (ISO 32000-1, 14.8.4); cualquier otro exigiría
@@ -208,7 +210,7 @@ func (v *verif) contenido(pag int, cont string) int {
 	return mcid
 }
 
-var reLang = regexp.MustCompile(`/Lang \(([^)]*)\)`)
+var reLang = expresion.Perezosa(`/Lang \(([^)]*)\)`)
 
 func langInvalido(dict string) (string, bool) {
 	m := reLang.FindStringSubmatch(dict)

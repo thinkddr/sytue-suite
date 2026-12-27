@@ -26,8 +26,6 @@ import { json } from '../../lib/caldav.js';
 
 export const prerender = false;
 
-const env = serverEnv(import.meta.env);
-
 export const GET: APIRoute = async (ctx) => {
   const session = await getApiSession(ctx);
   if (!session) return respuestaSinSesion();
@@ -35,7 +33,12 @@ export const GET: APIRoute = async (ctx) => {
   const eventUid = new URL(ctx.request.url).searchParams.get('event')?.trim();
   if (!eventUid) return json({ error: 'missing_event' }, 400);
 
-  const base = env.SYTUE_NOTES_API_URL ?? env.PUBLIC_SYTUE_NOTES_BASE_URL;
+  // Por el Service INTERNO del clúster: el BFF corre en un pod y el nombre público no
+  // resuelve desde dentro (502 sin llegar a ser HTTP). Las públicas quedan de respaldo,
+  // y `notesUrl` sigue siendo la pública porque la abre el navegador.
+  const env = serverEnv(import.meta.env);
+  const base =
+    env.SYTUE_NOTES_INTERNAL_URL ?? env.SYTUE_NOTES_API_URL ?? env.PUBLIC_SYTUE_NOTES_BASE_URL;
   if (!base) return json({ notes: [], notesUrl: null });
 
   const client = new NotesClient({ baseUrl: base, auth: bearer(session.accessToken) });

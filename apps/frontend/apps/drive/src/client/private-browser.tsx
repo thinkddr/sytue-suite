@@ -144,11 +144,14 @@ export class PrivateDriveBrowser {
   get motivoEnEspera(): MotivoEspera {
     return this.motivo;
   }
-  /** Si hay algo que esta versión no puede enseñar. Se dice una vez, no en cada pantalla. */
-  async apartado(): Promise<boolean> {
-    if (this.apartadoDicho) return false;
+  /**
+   * Los nombres de lo que esta versión no puede enseñar (vacío, el que no se sabe), si hay
+   * algo. Se dice una vez, no en cada pantalla.
+   */
+  async apartado(): Promise<string[]> {
+    if (this.apartadoDicho) return [];
     this.apartadoDicho = true;
-    return (await this.session.repository.setAside(this.scope())) > 0;
+    return this.session.repository.setAside(this.scope());
   }
   private apartadoDicho = false;
   private motivo: MotivoEspera = 'fallo';
@@ -238,8 +241,8 @@ export class PrivateDriveBrowser {
       revokeShare: unavailable,
       listTrash: () => this.trash(),
       purge: async (id, kind) => {
-        await this.purge([{ id, kind }]);
-        return { ok: true };
+        const { sourceRetained } = await this.purge([{ id, kind }]);
+        return { ok: true as const, ...(sourceRetained ? { sourceRetained } : {}) };
       },
       recent: (cursor) => this.recent(cursor),
       favorites: () => this.favorites(),
@@ -407,11 +410,15 @@ export class PrivateDriveBrowser {
   /**
    * Elimina definitivamente, todo de una vez: cada petición de la bóveda se decide contra
    * el historial entero, y elemento a elemento se pisarían unas a otras. Devuelve cuántos
-   * siguen en la papelera; si no se eliminó ninguno, lanza el motivo.
+   * siguen en la papelera y, si el servidor conserva algo de la copia anterior, cuántos
+   * elementos retuvo; si no se eliminó ninguno, lanza el motivo.
    */
-  async purge(items: readonly { id: string; kind: 'file' | 'folder' }[]): Promise<number> {
+  async purge(
+    items: readonly { id: string; kind: 'file' | 'folder' }[],
+  ): Promise<{ failed: number; sourceRetained?: number }> {
     this.check();
-    return (await this.session.repository.purge(items, this.signal)).failed;
+    const { failed, sourceRetained } = await this.session.repository.purge(items, this.signal);
+    return { failed, ...(sourceRetained ? { sourceRetained } : {}) };
   }
   async recent(cursor?: string, child?: AbortSignal) {
     const signal = this.scope(child),

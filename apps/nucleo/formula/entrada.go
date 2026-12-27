@@ -8,13 +8,14 @@ import (
 	"encoding/json"
 	"math"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Lo que se teclea en una celda y lo que se enseña al editarla, en el idioma de quien está
@@ -173,17 +174,17 @@ type Entrada struct {
 
 var (
 	espaciosDuros  = strings.NewReplacer("\u00a0", " ", "\u202f", " ", "\u2009", " ")
-	reCifras       = regexp.MustCompile(`^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$`)
-	reConMiles     = regexp.MustCompile(`^([-+]?)([\d., ]*\d[.,]?)((?:[eE][-+]?\d+)?)$`)
-	reGrupo1       = regexp.MustCompile(`^[1-9]\d{0,2}$`)
-	reGrupo3       = regexp.MustCompile(`^\d{3}$`)
-	reSoloCifras   = regexp.MustCompile(`^\d*$`)
-	reCodigo       = regexp.MustCompile(`^(?:0\d+|\+\d{7,})$`)
-	reLargo        = regexp.MustCompile(`^\d{16,}$`)
-	reMonedaAntes  = regexp.MustCompile(`^([-+]?)` + jsS + `*([€$£])` + jsS + `*(.*)$`)
-	reMonedaDetr   = regexp.MustCompile(`^([-+]?)(.*?)` + jsS + `*([€$£])$`)
-	reExpFinal     = regexp.MustCompile(`^(.*?)(?:[eE]([-+]?\d+))?$`)
-	reFraccionEscr = regexp.MustCompile(`^([-+]?)(\d+) (\d+)/(\d+)$`)
+	reCifras       = expresion.Perezosa(`^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?$`)
+	reConMiles     = expresion.Perezosa(`^([-+]?)([\d., ]*\d[.,]?)((?:[eE][-+]?\d+)?)$`)
+	reGrupo1       = expresion.Perezosa(`^[1-9]\d{0,2}$`)
+	reGrupo3       = expresion.Perezosa(`^\d{3}$`)
+	reSoloCifras   = expresion.Perezosa(`^\d*$`)
+	reCodigo       = expresion.Perezosa(`^(?:0\d+|\+\d{7,})$`)
+	reLargo        = expresion.Perezosa(`^\d{16,}$`)
+	reMonedaAntes  = expresion.Perezosa(`^([-+]?)` + jsS + `*([€$£])` + jsS + `*(.*)$`)
+	reMonedaDetr   = expresion.Perezosa(`^([-+]?)(.*?)` + jsS + `*([€$£])$`)
+	reExpFinal     = expresion.Perezosa(`^(.*?)(?:[eE]([-+]?\d+))?$`)
+	reFraccionEscr = expresion.Perezosa(`^([-+]?)(\d+) (\d+)/(\d+)$`)
 )
 
 // cifrasLimpias son las cifras de un número de la región con el punto decimal y sin miles.
@@ -380,13 +381,13 @@ func mesDicho(palabra string, r *RegionHoja) int {
 }
 
 var (
-	reFechaAnio  = regexp.MustCompile(`^(\d{4})([-/.])` + jsS + `?(\d{1,2})([-/.])` + jsS + `?(\d{1,2})\.?$`)
-	reFechaDia   = regexp.MustCompile(`^(\d{1,2})([-/.])` + jsS + `?(\d{1,2})([-/.])` + jsS + `?(\d{4}|\d{2})\.?$`)
-	reDiaMes     = regexp.MustCompile(`^(\d{1,2})/(\d{1,2})$`)
-	reDiaNombre  = regexp.MustCompile(`^(\d{1,2})\.?([-/ ])(?:de )?(\p{L}+\.?)(?:[-/ ](?:del? )?(\d{4}|\d{2}))?$`)
-	reMesAnio    = regexp.MustCompile(`^(\p{L}{3,4})-(\d{4}|\d{2})$`)
-	reHoraEscr   = regexp.MustCompile(`(?i)^(\d{1,4}):([0-5]?\d)(?::([0-5]?\d)(?:[.,](\d{1,3}))?)?(?: ?([ap])\.?m\.?)?$`)
-	reDiaYHora   = regexp.MustCompile(`^(.+?)(?:T|,? )(\d{1,2}:.*)$`)
+	reFechaAnio  = expresion.Perezosa(`^(\d{4})([-/.])` + jsS + `?(\d{1,2})([-/.])` + jsS + `?(\d{1,2})\.?$`)
+	reFechaDia   = expresion.Perezosa(`^(\d{1,2})([-/.])` + jsS + `?(\d{1,2})([-/.])` + jsS + `?(\d{4}|\d{2})\.?$`)
+	reDiaMes     = expresion.Perezosa(`^(\d{1,2})/(\d{1,2})$`)
+	reDiaNombre  = expresion.Perezosa(`^(\d{1,2})\.?([-/ ])(?:de )?(\p{L}+\.?)(?:[-/ ](?:del? )?(\d{4}|\d{2}))?$`)
+	reMesAnio    = expresion.Perezosa(`^(\p{L}{3,4})-(\d{4}|\d{2})$`)
+	reHoraEscr   = expresion.Perezosa(`(?i)^(\d{1,4}):([0-5]?\d)(?::([0-5]?\d)(?:[.,](\d{1,3}))?)?(?: ?([ap])\.?m\.?)?$`)
+	reDiaYHora   = expresion.Perezosa(`^(.+?)(?:T|,? )(\d{1,2}:.*)$`)
 	formatoFecha = FormatoDeEntrada{ID: "date"}
 )
 
@@ -506,9 +507,9 @@ func momentoTecleado(s string, r *RegionHoja, anio int) *Entrada {
 /* ---------- Fórmulas ---------- */
 
 var (
-	reNumeroFx     = regexp.MustCompile(`^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?`)
-	reNumeroFxComa = regexp.MustCompile(`^(?:\d+(?:[.,]\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)`)
-	reLlama        = regexp.MustCompile(`^` + jsS + `*\(`)
+	reNumeroFx     = expresion.Perezosa(`^(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?`)
+	reNumeroFxComa = expresion.Perezosa(`^(?:\d+(?:[.,]\d*)?(?:[eE][-+]?\d+)?|\.\d+(?:[eE][-+]?\d+)?)`)
+	reLlama        = expresion.Perezosa(`^` + jsS + `*\(`)
 )
 
 // traductor cambia las palabras, los números y los separadores de una fórmula.
@@ -700,7 +701,7 @@ func InterpretarEntrada(texto string, r *RegionHoja, anio int) Entrada {
 func conCeldas(ast *nodo) bool {
 	con, sueltos := false, false
 	recorrerNodos(ast, func(n *nodo) {
-		con = con || n.clase == nRef || n.clase == nRange || n.clase == nCall || n.clase == nStructured
+		con = con || n.clase == nRef || n.clase == nRange || n.clase == nCall || n.clase == nApply || n.clase == nStructured
 		sueltos = sueltos || n.clase == nRefOp && n.str == " "
 	})
 	return con && !sueltos
@@ -765,7 +766,7 @@ func TextoParaEditar(raw string, f *FormatoDeEntrada, r *RegionHoja) string {
 	return raw
 }
 
-var reTotalDeHoras = regexp.MustCompile(`(?i)\[[hms]`)
+var reTotalDeHoras = expresion.Perezosa(`(?i)\[[hms]`)
 
 func fechaParaEditar(v float64, mascara string, r *RegionHoja) string {
 	seg := jsRound(math.Mod(v, 1)*86400*1000) / 1000

@@ -12,16 +12,20 @@ interface ImportMetaEnv {
   readonly SYTUE_OIDC_POST_LOGOUT_URI?: string;
   readonly SYTUE_OIDC_SCOPES?: string;
   readonly SYTUE_SESSION_SECRET: string;
-  // Sytue Rooms: la API INTERNA para pedir la sala de un evento (server-to-server) y el
-  // host PÚBLICO que se pone en el enlace que abrirá el invitado.
+  // Sytue Rooms: el Service INTERNO del clúster para pedir la sala de un evento
+  // (server-to-server), el respaldo API y el host PÚBLICO del enlace para el invitado.
+  readonly SYTUE_ROOMS_INTERNAL_URL?: string;
   readonly SYTUE_ROOMS_API_URL?: string;
   readonly SYTUE_ROOMS_PUBLIC_URL?: string;
-  // Sytue Notepads: la API INTERNA para preguntar qué notas cuelgan de un evento y el
-  // host PÚBLICO al que llevan los enlaces de esas notas.
+  // Sytue Notepads: el Service INTERNO para preguntar qué notas cuelgan de un evento,
+  // el respaldo API y el host PÚBLICO al que llevan los enlaces de esas notas.
+  readonly SYTUE_NOTES_INTERNAL_URL?: string;
   readonly SYTUE_NOTES_API_URL?: string;
   readonly PUBLIC_SYTUE_NOTES_BASE_URL?: string;
+  readonly SYTUE_CALENDAR_INTERNAL_URL?: string;
   readonly SYTUE_CALENDAR_BASE_URL?: string;
   // Sytue Contacts: a quién invitar (GET /api/contacts, solo lectura).
+  readonly SYTUE_CONTACTS_INTERNAL_URL?: string;
   readonly SYTUE_CONTACTS_BASE_URL?: string;
   readonly SYTUE_HUB_BASE_URL?: string;
 }

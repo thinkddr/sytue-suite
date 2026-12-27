@@ -484,6 +484,7 @@
   "vault.accessDenied": "Reikningurinn þinn hefur ekki aðgang að dulkóðuðu gögnunum sínum í þessari stofnun eins og er. Ef þú telur að þetta séu mistök skaltu hafa samband við þau sem sjá um stofnunina.",
   "vault.addPasskey": "Bæta við aðgangslykli",
   "vault.addPasskeyBody": "Reikningurinn þinn er ekki með Sytue-lykilorð: það sem opnar dulkóðuðu gögnin þín er aðgangslykill sem styður það. Bættu honum við í vafranum; sá sem er í þessu tæki (fingrafar, andlit eða skjálás) dugar yfirleitt. Að því loknu kemurðu hingað aftur og gögnin þín opnast.",
+  "vault.aiNote": "Þetta efni er dulkóðað frá enda til enda. Ef þú notar Sytue AI sendir þetta tæki efnið þangað svo hægt sé að lesa það og svara. Það gerist aðeins þegar þú biður um það og það sem er vistað helst dulkóðað.",
   "vault.attention": "Dulkóðuðu gögnin þín þarfnast athygli",
   "vault.copyCancel": "Hætta við afritunina",
   "vault.copyCancelHint": "Ef afritunin hefur stöðvast geturðu hætt við hana: engu er eytt.",

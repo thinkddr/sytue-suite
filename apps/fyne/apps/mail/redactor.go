@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto/rand"
 	"image"
+	"image/color"
 	"slices"
 	"strings"
 	"time"
@@ -465,11 +466,20 @@ type Redactor struct {
 	Preparando []string
 	// Soltando es que hay ficheros arrastrándose por encima: «Suelta para adjuntar».
 	Soltando bool
+	// Bloqueado impide editar los campos y el cuerpo (envío en curso o preparado sin
+	// confirmar: lo preparado ya no cambia, como `inert` en ComposeModal.tsx).
+	Bloqueado bool
 	// Esperar quita un aviso pasado un rato. Nil, se queda.
 	Esperar func(d time.Duration, f func()) (parar func())
 
+	avisoPreparado   string
+	parrafoPreparado *ui.Parrafo
+	capaBloqueo      *capaBloqueo
+	restaurando      bool
+
 	capaSoltar       *capaSoltar
 	ancho            float32 // el del cuerpo del diálogo; lo fija quien lo abre
+	selectorDe       *ui.Selector
 	filaDe, filaPara *filaCabecera
 	filaCc, filaCco  *filaCabecera
 	filaAsunto       *filaCabecera
@@ -574,7 +584,13 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.asunto.PonerMarca(t.T("compose.subjectPlaceholder", nil))
 	r.asunto.PonerTexto(b.Asunto)
 	r.asunto.PonerCursor(0)
-	r.asunto.AlCambiar(func(s string) { r.B.Asunto = s; r.cambio() })
+	r.asunto.AlCambiar(func(s string) {
+		if r.Bloqueado {
+			return
+		}
+		r.B.Asunto = s
+		r.cambio()
+	})
 	r.asunto.Atajo = r.atajoEnviar
 
 	// El cuerpo: el HTML del borrador si lo trae, y si no su texto (la cita y la firma)
@@ -589,7 +605,13 @@ func NuevoRedactorDe(t *i18n.Translator, l i18n.Locale, b Borrador, rs []OpcionD
 	r.fileteTabla = canvas.NewRectangle(tema.Color("border", v))
 	r.VerFormato = true
 
-	r.ccCco = nuevoBotonTexto(t.T("compose.ccBcc", nil), func() { r.verCc = true; r.relayout() })
+	r.ccCco = nuevoBotonTexto(t.T("compose.ccBcc", nil), func() {
+		if r.Bloqueado {
+			return
+		}
+		r.verCc = true
+		r.relayout()
+	})
 	// El icono de Contactos de cada fila (`IconButton size="sm"` con `users` de 16):
 	// abre la libreta para ESE campo. Sin libreta enganchada no se ve.
 	libreta := func(c *CampoDirecciones) *ui.BotonIcono {
@@ -663,6 +685,9 @@ func (r *Redactor) refrescarDirecciones(menos *CampoDirecciones) {
 
 // PasarACco mueve todas las direcciones a CCO y deja la propia en Para (F13).
 func (r *Redactor) PasarACco(propia string) {
+	if r.Bloqueado {
+		return
+	}
 	para, cc, cco := PasarACco(r.B.Para, r.B.Cc, r.B.Cco, propia)
 	// Con el separador detrás, la última entra como ficha y no como texto a medio escribir.
 	cerrada := func(s string) string {
@@ -680,8 +705,49 @@ func (r *Redactor) PasarACco(propia string) {
 	r.cambio()
 }
 
+// Bloquear impide tocar lo escrito (`inert` + aviso de estado en ComposeModal.tsx): tras
+// un envío preparado sin confirmar, lo escrito ya no cambia hasta confirmarlo o cancelarlo.
+func (r *Redactor) Bloquear(si bool, aviso string) {
+	cambia := r.Bloqueado != si || r.avisoPreparado != aviso
+	r.Bloqueado, r.avisoPreparado = si, aviso
+	if r.selectorDe != nil {
+		r.selectorDe.Inerte(si)
+	}
+	for _, c := range []*CampoDirecciones{r.para, r.cc, r.cco} {
+		if c != nil {
+			c.Bloquear(si)
+		}
+	}
+	if r.asunto != nil {
+		r.asunto.SoloLectura(si)
+	}
+	for _, b := range r.libretas {
+		b.Inerte = si
+		b.Refresh()
+	}
+	r.barra.bloquear(si)
+	if si {
+		r.panel, r.Soltando = nil, false
+		if c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor); c != nil {
+			c.Unfocus()
+		}
+	}
+	if aviso != "" {
+		r.parrafoPreparado = ui.NuevoParrafo(aviso, tema.TextoSM, ui.Normal, "warning-text",
+			tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	} else {
+		r.parrafoPreparado = nil
+	}
+	if cambia {
+		r.relayout()
+	}
+}
+
 // Arrastrar enciende o apaga «Suelta para adjuntar».
 func (r *Redactor) Arrastrar(encima bool) {
+	if r.Bloqueado {
+		encima = false
+	}
 	if r.Soltando != encima {
 		r.Soltando = encima
 		r.relayout()
@@ -703,8 +769,14 @@ func (r *Redactor) montarCuerpo(html string) {
 	r.rico.SinAsa = true
 	r.rico.AlPrincipio() // se escribe ENCIMA de la cita
 	r.rico.AlCambiar = func(h string) {
-		if r.rico != rico {
+		if r.rico != rico || r.restaurando {
 			return // un encargo al asistente que vuelve a un editor que ya se cambió por otro
+		}
+		if r.Bloqueado {
+			r.restaurando = true
+			r.rico.Orden("undo", "")
+			r.restaurando = false
+			return
 		}
 		r.B.HTML, r.B.Cuerpo = h, TextoDe(r.rico.Documento())
 		r.barra.refrescar()
@@ -762,6 +834,7 @@ func (r *Redactor) montarDe() {
 				r.cambio()
 			})
 			s.Elegida = i
+			r.selectorDe = s
 			r.filaDe = nuevaFilaCabecera(r.T.T("compose.from", nil), campoDe{s})
 		}
 	} else if !ok {
@@ -793,10 +866,13 @@ func (r *Redactor) relayout() {
 	}
 }
 
-// montar arma la columna en el orden de la web: De, Para, CC, CCO, Asunto, cuerpo y
-// adjuntos.
+// montar arma la columna en el orden de la web: aviso de estado (si lo hay), De, Para,
+// CC, CCO, Asunto, cuerpo y adjuntos.
 func (r *Redactor) montar() {
 	var objs []fyne.CanvasObject
+	if r.parrafoPreparado != nil {
+		objs = append(objs, r.parrafoPreparado)
+	}
 	if r.filaDe != nil {
 		objs = append(objs, r.filaDe)
 	}
@@ -831,6 +907,7 @@ func (r *Redactor) montar() {
 			nombre := nombreAdjunto(a)
 			f := nuevaFichaAdjunto(nombre, i18n.FormatBytes(r.Locale, float64(len(a.Datos))),
 				r.T.T("compose.removeAttachment", i18n.Vars{"name": nombre}), func() { r.quitarAdjunto(i) })
+			f.aspa.Inerte = r.Bloqueado
 			r.fichas = append(r.fichas, f)
 			objs = append(objs, f)
 		}
@@ -838,6 +915,7 @@ func (r *Redactor) montar() {
 		for i, e := range r.B.Drive {
 			f := nuevaFichaAdjunto(e.Nombre, "", r.T.T("compose.removeAttachment", i18n.Vars{"name": e.Nombre}),
 				func() { r.quitarDrive(i) })
+			f.aspa.Inerte = r.Bloqueado
 			r.fichas = append(r.fichas, f)
 			objs = append(objs, f)
 		}
@@ -861,6 +939,12 @@ func (r *Redactor) montar() {
 			r.capaSoltar = nuevaCapaSoltar(r.T.T("compose.dropHint", nil))
 		}
 		objs = append(objs, r.capaSoltar)
+	}
+	if r.Bloqueado {
+		if r.capaBloqueo == nil {
+			r.capaBloqueo = nuevaCapaBloqueo()
+		}
+		objs = append(objs, r.capaBloqueo)
 	}
 	r.contenedor.Objects = objs
 }
@@ -896,6 +980,9 @@ func (r *Redactor) montarProgramar() {
 
 // AlternarProgramar despliega o pliega el panel.
 func (r *Redactor) AlternarProgramar() {
+	if r.Bloqueado {
+		return
+	}
 	r.verProgramar = !r.verProgramar
 	r.relayout()
 }
@@ -914,7 +1001,7 @@ func (r *Redactor) ConLibreta(si bool) {
 
 // Adjuntar añade ficheros al borrador (`setFiles(prev => [...prev, ...nuevos])`).
 func (r *Redactor) Adjuntar(as ...eml.Adjunto) {
-	if len(as) == 0 {
+	if r.Bloqueado || len(as) == 0 {
 		return
 	}
 	r.B.Adjuntos = append(r.B.Adjuntos, as...)
@@ -926,7 +1013,7 @@ func (r *Redactor) Adjuntar(as ...eml.Adjunto) {
 
 // AdjuntarDrive añade un enlace de Drive, sin repetir el mismo.
 func (r *Redactor) AdjuntarDrive(e EnlaceDrive) {
-	if slices.ContainsFunc(r.B.Drive, func(x EnlaceDrive) bool { return x.URL == e.URL }) {
+	if r.Bloqueado || slices.ContainsFunc(r.B.Drive, func(x EnlaceDrive) bool { return x.URL == e.URL }) {
 		return
 	}
 	r.B.Drive = append(r.B.Drive, e)
@@ -937,7 +1024,7 @@ func (r *Redactor) AdjuntarDrive(e EnlaceDrive) {
 }
 
 func (r *Redactor) quitarDrive(i int) {
-	if i < 0 || i >= len(r.B.Drive) {
+	if r.Bloqueado || i < 0 || i >= len(r.B.Drive) {
 		return
 	}
 	r.B.Drive = append(r.B.Drive[:i:i], r.B.Drive[i+1:]...)
@@ -948,7 +1035,7 @@ func (r *Redactor) quitarDrive(i int) {
 }
 
 func (r *Redactor) quitarAdjunto(i int) {
-	if i < 0 || i >= len(r.B.Adjuntos) {
+	if r.Bloqueado || i < 0 || i >= len(r.B.Adjuntos) {
 		return
 	}
 	r.B.Adjuntos = append(r.B.Adjuntos[:i:i], r.B.Adjuntos[i+1:]...)
@@ -960,6 +1047,9 @@ func (r *Redactor) quitarAdjunto(i int) {
 
 // AlternarFormato es «Formato del texto» (Aa): pliega o despliega la barra.
 func (r *Redactor) AlternarFormato() {
+	if r.Bloqueado {
+		return
+	}
 	r.VerFormato = !r.VerFormato
 	if !r.VerFormato {
 		r.panel = nil
@@ -970,6 +1060,9 @@ func (r *Redactor) AlternarFormato() {
 // abrirEnlace es `abrirPanel('enlace')`: el panel bajo la barra, con lo seleccionado
 // como rótulo y el foco en la dirección.
 func (r *Redactor) abrirEnlace() {
+	if r.Bloqueado {
+		return
+	}
 	r.panel = nuevoPanelEnlace(r.T, r.rico.Seleccionado(), r.ventana, r.aplicarEnlace, r.cerrarPanel)
 	r.relayout()
 	r.enfocarPanel()
@@ -977,6 +1070,9 @@ func (r *Redactor) abrirEnlace() {
 
 // abrirImagen es `abrirPanel('imagen')`.
 func (r *Redactor) abrirImagen() {
+	if r.Bloqueado {
+		return
+	}
 	r.panel = nuevoPanelImagen(r.T, r.ventana, r.AlImagenDelEquipo, r.aplicarImagen, r.cerrarPanel,
 		func() { r.relayout(); r.enfocarPanel() })
 	r.relayout()
@@ -1010,6 +1106,9 @@ func (r *Redactor) aplicarImagen(url string) {
 // fichero— y en el cursor queda el `<img src="cid:…">` que apunta a ella. Sale también en
 // la lista de adjuntos, como en la web.
 func (r *Redactor) InsertarImagen(a eml.Adjunto) {
+	if r.Bloqueado {
+		return
+	}
 	a.CID = nuevoCID()
 	r.B.Adjuntos = append(r.B.Adjuntos, a)
 	r.rico.Orden("imagen", "cid:"+a.CID)
@@ -1114,6 +1213,9 @@ func (r *Redactor) menuIA(disparador fyne.CanvasObject) {
 // PedirIA es `aplicarIA`: la acción sobre lo seleccionado o, sin selección, el correo
 // entero. Lo que vuelve lo aplica el editor de Notepads, en un paso de deshacer.
 func (r *Redactor) PedirIA(accion string) {
+	if r.Bloqueado {
+		return
+	}
 	r.rico.PedirIA(func(texto string) api.PeticionIA { return PeticionIA(accion, texto) })
 	if c := fyne.CurrentApp().Driver().CanvasForObject(r.contenedor); c != nil {
 		c.Focus(r.rico.Zona())
@@ -1178,13 +1280,20 @@ func (r *Redactor) teclaCuerpo(k *fyne.KeyEvent) bool {
 		}
 		return true
 	default:
-		return false
+		return r.Bloqueado
 	}
 }
 
 // atajoCuerpo son los atajos del cuerpo: pegar con formato (⌘/Ctrl + V) y sin él
 // (⌘/Ctrl + Mayús + V, como en la web), y los de cualquier campo.
 func (r *Redactor) atajoCuerpo(s fyne.Shortcut) bool {
+	if r.Bloqueado {
+		if r.atajoEnviar(s) {
+			return true
+		}
+		_, copiar := s.(*fyne.ShortcutCopy)
+		return !copiar
+	}
 	switch x := s.(type) {
 	case *fyne.ShortcutPaste:
 		if r.AlPegar == nil || x.Clipboard == nil {
@@ -1260,6 +1369,16 @@ func (c *columnaRedactor) ancho(t float32) float32 {
 func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 	r := c.r
 	y := float32(0)
+	if r.parrafoPreparado != nil {
+		util := max(ancho-2*margenFila, 0)
+		h := ui.AltoParrafo(r.parrafoPreparado, util)
+		if poner {
+			r.parrafoPreparado.Move(fyne.NewPos(margenFila, y))
+			r.parrafoPreparado.Resize(fyne.NewSize(util, h))
+		}
+		y += h + tema.Espacio(3)
+	}
+	inicioCampos := y
 	for _, f := range []*filaCabecera{r.filaDe, r.filaPara, r.filaCc, r.filaCco, r.filaAsunto} {
 		if f == nil || (!r.verCc && (f == r.filaCc || f == r.filaCco)) {
 			continue
@@ -1298,11 +1417,15 @@ func (c *columnaRedactor) repartir(ancho float32, poner bool) float32 {
 	y = c.panelProgramar(y, ancho, poner)
 	if poner {
 		c.colocarSugerencias()
+		sale := max(notes.PXZonaEd+anilloCuerpo-rellenoCuerpoX, 0)
 		if r.capaSoltar != nil {
 			// El marco del cuerpo sobresale de la columna: la capa lo tapa también.
-			sale := max(notes.PXZonaEd+anilloCuerpo-rellenoCuerpoX, 0)
-			r.capaSoltar.Move(fyne.NewPos(-sale, 0))
-			r.capaSoltar.Resize(fyne.NewSize(ancho+2*sale, y))
+			r.capaSoltar.Move(fyne.NewPos(-sale, inicioCampos))
+			r.capaSoltar.Resize(fyne.NewSize(ancho+2*sale, max(y-inicioCampos, 0)))
+		}
+		if r.capaBloqueo != nil && r.Bloqueado {
+			r.capaBloqueo.Move(fyne.NewPos(-sale, inicioCampos))
+			r.capaBloqueo.Resize(fyne.NewSize(ancho+2*sale, max(y-inicioCampos, 0)))
 		}
 	}
 	return y
@@ -1695,4 +1818,43 @@ func pesoDe(as []eml.Adjunto) int {
 		n += len(a.Datos)
 	}
 	return n
+}
+
+// capaBloqueo es el `inert` + `opacity-60` sobre los campos del redactor mientras el envío
+// está en curso o preparado sin confirmar: absorbe los clics y atenúa lo escrito.
+type capaBloqueo struct{ widget.BaseWidget }
+
+func nuevaCapaBloqueo() *capaBloqueo {
+	c := &capaBloqueo{}
+	c.ExtendBaseWidget(c)
+	return c
+}
+
+func (*capaBloqueo) Tapped(*fyne.PointEvent)        {}
+func (*capaBloqueo) Dragged(*fyne.DragEvent)        {}
+func (*capaBloqueo) DragEnd()                       {}
+func (*capaBloqueo) MouseIn(*desktop.MouseEvent)    {}
+func (*capaBloqueo) MouseMoved(*desktop.MouseEvent) {}
+func (*capaBloqueo) MouseOut()                      {}
+
+func (c *capaBloqueo) CreateRenderer() fyne.WidgetRenderer {
+	velo := canvas.NewRectangle(color.NRGBA{})
+	r := &capaBloqueoRenderer{velo: velo, objs: []fyne.CanvasObject{velo}}
+	r.Refresh()
+	return r
+}
+
+type capaBloqueoRenderer struct {
+	velo *canvas.Rectangle
+	objs []fyne.CanvasObject
+}
+
+func (*capaBloqueoRenderer) MinSize() fyne.Size             { return fyne.Size{} }
+func (r *capaBloqueoRenderer) Objects() []fyne.CanvasObject { return r.objs }
+func (*capaBloqueoRenderer) Destroy()                       {}
+func (r *capaBloqueoRenderer) Layout(t fyne.Size)           { r.velo.Resize(t) }
+func (r *capaBloqueoRenderer) Refresh() {
+	base := tema.Color("surface-raised", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	r.velo.FillColor = color.NRGBA{R: base.R, G: base.G, B: base.B, A: 102} // ~40 % velo = opacity-60
+	r.velo.Refresh()
 }

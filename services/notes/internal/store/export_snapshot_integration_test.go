@@ -7,7 +7,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -190,6 +192,67 @@ func TestCleanEncryptedBackupFormatsDoNotReportIncompleteExports(t *testing.T) {
 		got, notes, err := st.ExportNotebook(ctx, book.ID, "ada", format)
 		if err != nil || got.ID != book.ID || len(notes) != 1 || notes[0].ContentCipher != "encv1:AAAA" {
 			t.Fatalf("clean %s export failed: %+v %+v %v", format, got, notes, err)
+		}
+	}
+}
+
+func TestImportPreservesDatesAndLargeNotes(t *testing.T) {
+	_, st, ctx, _, _ := exportFixture(t)
+	nbCreated := time.Date(2021, 6, 1, 10, 0, 0, 0, time.UTC)
+	nbUpdated := time.Date(2023, 8, 15, 14, 30, 0, 0, time.UTC)
+	noteCreated := time.Date(2021, 6, 2, 11, 0, 0, 0, time.UTC)
+	noteUpdated := time.Date(2023, 8, 10, 12, 0, 0, 0, time.UTC)
+	checkedAt := time.Date(2022, 9, 1, 9, 0, 0, 0, time.UTC)
+
+	nb := domain.Notebook{
+		Title:      "Importado",
+		Layout:     domain.LayoutTree,
+		Visibility: domain.VisPersonal,
+		CreatedAt:  nbCreated,
+		UpdatedAt:  nbUpdated,
+	}
+	larga := "<p>" + strings.Repeat("palabra ", 35_000) + "</p>" // ~280 KB
+	notas := []domain.Note{
+		{
+			Kind:      domain.KindText,
+			Title:     "Nota larga",
+			Content:   larga,
+			CreatedAt: noteCreated,
+			UpdatedAt: noteUpdated,
+		},
+		{
+			Kind:      domain.KindTodo,
+			Title:     "Tarea hecha",
+			Checked:   true,
+			CheckedAt: &checkedAt,
+			CreatedAt: noteCreated,
+			UpdatedAt: checkedAt,
+		},
+	}
+	creado, importadas, descartadas, err := st.ImportNotebook(ctx, "ada", nb, notas)
+	if err != nil || importadas != 2 || descartadas != 0 {
+		t.Fatalf("ImportNotebook: err=%v importadas=%d descartadas=%d", err, importadas, descartadas)
+	}
+	if !creado.CreatedAt.Equal(nbCreated) || !creado.UpdatedAt.Equal(nbUpdated) {
+		t.Errorf("notebook dates = (%v, %v); want (%v, %v)", creado.CreatedAt, creado.UpdatedAt, nbCreated, nbUpdated)
+	}
+	leidas, err := st.ListNotes(ctx, creado.ID, "ada")
+	if err != nil || len(leidas) != 2 {
+		t.Fatalf("ListNotes: %v (%d)", err, len(leidas))
+	}
+	for _, n := range leidas {
+		switch n.Title {
+		case "Nota larga":
+			if len(n.Content) < 250_000 {
+				t.Errorf("large note truncated: %d", len(n.Content))
+			}
+			if !n.CreatedAt.Equal(noteCreated) || !n.UpdatedAt.Equal(noteUpdated) {
+				t.Errorf("large note dates = (%v, %v)", n.CreatedAt, n.UpdatedAt)
+			}
+		case "Tarea hecha":
+			if n.CheckedAt == nil || !n.CheckedAt.Equal(checkedAt) {
+				t.Errorf("todo checked_at = %v; want %v", n.CheckedAt, checkedAt)
+			}
 		}
 	}
 }

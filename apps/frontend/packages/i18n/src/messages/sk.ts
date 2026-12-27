@@ -110,6 +110,8 @@ export const sk: Catalog = {
   'vault.gateLater': 'Vráťte sa o chvíľu',
   'vault.gateNote': 'Vaše údaje sa šifrujú a otvárajú vo vašich zariadeniach.',
   'vault.gateShow': 'Zobraziť heslo',
+  'vault.aiNote':
+    'Tento obsah je šifrovaný end-to-end. Ak použijete Sytue AI, toto zariadenie mu ho odošle, aby ho mohol prečítať a odpovedať. Deje sa to len na vašu žiadosť a uložený obsah zostáva šifrovaný.',
   'matrix.incoming': 'Overiť toto zariadenie',
   'matrix.match': 'Zhodujú sa',
   'matrix.mismatch': 'Nezhodujú sa',

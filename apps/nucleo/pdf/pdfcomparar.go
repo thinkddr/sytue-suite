@@ -7,7 +7,6 @@ import (
 	"cmp"
 	"crypto/sha256"
 	"math"
-	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -16,6 +15,8 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Comparar dos versiones de un documento por lo que dicen, una al lado de la otra. Se compara
@@ -365,7 +366,7 @@ func (l *ladoComparado) juntar(c *cotejo) {
 }
 
 // rePuntosSeguidos son los que llevan a la página en un índice: cuántos hay depende de la letra.
-var rePuntosSeguidos = regexp.MustCompile(`[.·…_]{3,}`)
+var rePuntosSeguidos = expresion.Perezosa(`[.·…_]{3,}`)
 
 // clavesDe da el mismo número a las palabras que son la misma, aunque una lleve la «fi» en una
 // letra y otra en dos.

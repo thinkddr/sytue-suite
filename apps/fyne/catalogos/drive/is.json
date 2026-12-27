@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Efni „{name}“ og alls sem er í henni verður eytt af netþjónum Sytue ásamt útgáfusögunni. Engin leið er að endurheimta það eftir á, hvorki héðan né í gegnum þjónustuver. Í staðinn losnar plássið sem það tók.",
   "trash.purgeDenied": "Ekki er hægt að eyða „{name}“",
   "trash.purgeFailed": "Ekki tókst að eyða.",
+  "trash.purgeSourceRetained": "Þjónninn geymir enn hluta af gamla afritinu (til dæmis ef því er deilt eða það breyttist eftir dulkóðun).",
   "trash.purgeTitle": "Eyða endanlega?",
   "trash.purged": "„{name}“ var eytt endanlega.",
   "trash.restore": "Endurheimta",

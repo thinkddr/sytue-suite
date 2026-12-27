@@ -6,10 +6,10 @@ package mail
 import (
 	"encoding/base64"
 	"net/mail"
-	"regexp"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # El «De» del redactor (fase B, punto 6)
@@ -87,7 +87,7 @@ func remitenteElegido(valor string, lista []OpcionDe) (int, bool) {
 }
 
 // imagenCid es un `<img src="cid:…">`: una imagen metida en el texto.
-var imagenCid = regexp.MustCompile(`(?i)<img\b[^>]*?\bsrc\s*=\s*["']?cid:[^>]*>`)
+var imagenCid = expresion.Perezosa(`(?i)<img\b[^>]*?\bsrc\s*=\s*["']?cid:[^>]*>`)
 
 // sinImagenesCid quita del HTML las imágenes metidas en el texto: el envío de una
 // cuenta externa no lleva Content-ID, así que esas imágenes salen como adjuntos.

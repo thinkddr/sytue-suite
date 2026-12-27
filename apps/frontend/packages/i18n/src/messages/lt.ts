@@ -111,6 +111,8 @@ export const lt: Catalog = {
   'vault.gateLater': 'Grįžkite po kurio laiko',
   'vault.gateNote': 'Jūsų duomenys šifruojami ir atveriami jūsų įrenginiuose.',
   'vault.gateShow': 'Rodyti slaptažodį',
+  'vault.aiNote':
+    'Šis turinys yra visapusiškai šifruotas. Jei naudojate „Sytue AI“, šis įrenginys jį nusiunčia, kad būtų galima perskaityti ir atsakyti. Tai vyksta tik jums paprašius, o tai, kas išsaugota, lieka šifruota.',
   'matrix.incoming': 'Patvirtinti šį įrenginį',
   'matrix.match': 'Sutampa',
   'matrix.mismatch': 'Nesutampa',

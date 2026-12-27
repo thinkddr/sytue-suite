@@ -230,6 +230,13 @@ func TestLosEnlacesANotasVanALaNota(t *testing.T) {
 	if len(got) != 2 || got[0].TargetKind != "drive_file" || got[1].TargetID != "n9" || got[1].Label != "la lista" {
 		t.Errorf("los enlaces son %+v", got)
 	}
+	// En la edición local la dirección es del esquema de la app, y `url` solo admite una web: con
+	// ella, el servicio descartaría la nota al importar el cuaderno.
+	app = func(ruta string) string { return "sytueoffice-notes:" + ruta }
+	d = Leer(`<p>ver <a href="sytueoffice-notes:/?notebook=c1&amp;note=n9" target="_blank" rel="noopener noreferrer">la lista</a></p>`)
+	if got = enlacesSincronizados(api.Note{}, d, app); len(got) != 1 || got[0].TargetID != "n9" || got[0].URL != "" {
+		t.Errorf("en la edición local son %+v", got)
+	}
 }
 
 // TestUnCuadernoCifradoSeLeeYSeEscribeCifrado: con la clave, las notas se ven en claro y

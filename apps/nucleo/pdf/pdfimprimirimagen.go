@@ -6,6 +6,7 @@ package pdf
 import (
 	"bytes"
 	"compress/zlib"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"math"
@@ -22,11 +23,38 @@ const (
 // ComoImagenParaImprimirPDF es ParaImprimirPDF con cada página pintada por el motor: una imagen de
 // su mismo tamaño.
 func ComoImagenParaImprimirPDF(doc *PDFDoc, elegidas []int, ver QueSeImprime) ([]byte, error) {
+	return ComoImagenParaImprimirConOpcionesPDF(doc, elegidas, OpcionesImprimir{Ver: ver})
+}
+
+// ComoImagenParaImprimirConOpcionesPDF pinta cada página elegida como imagen de su mismo tamaño,
+// aplicando opcionalmente marcas de corte y sangrado y simulación de sobreimpresión CMYK/tintas.
+func ComoImagenParaImprimirConOpcionesPDF(doc *PDFDoc, elegidas []int, op OpcionesImprimir) ([]byte, error) {
+	if !finitos(op.Sangrado) || op.Sangrado < 0 || op.Sangrado > maxSangre {
+		return nil, inputError(fmt.Sprintf("%q must be a number from 0 to %g.", "sangrado", float64(maxSangre)))
+	}
 	doc = doc.Vista()
 	elegidas = todasSiNada(doc, elegidas)
+	fuente, paginas, ver := doc, elegidas, op.Ver
+	if op.Marcas || op.Sangrado > 0 {
+		marcadas, err := ParaImprimirConOpcionesPDF(doc, elegidas, OpcionesImprimir{
+			Ver: op.Ver, Marcas: op.Marcas, Sangrado: op.Sangrado,
+		})
+		if err != nil {
+			return nil, err
+		}
+		fuente, err = doc.releer(marcadas)
+		if err != nil {
+			return nil, err
+		}
+		paginas = make([]int, fuente.NumPaginas())
+		for i := range paginas {
+			paginas[i] = i
+		}
+		ver = ""
+	}
 	area := 0.0
-	for _, i := range elegidas {
-		p, err := doc.Pagina(i)
+	for _, i := range paginas {
+		p, err := fuente.Pagina(i)
 		if err != nil {
 			return nil, err
 		}
@@ -38,12 +66,14 @@ func ComoImagenParaImprimirPDF(doc *PDFDoc, elegidas []int, ver QueSeImprime) ([
 	}
 	e := NuevoEnsambladorPDF()
 	bytesEscritos := 0
-	for _, i := range elegidas {
-		p, err := doc.Pagina(i)
+	for _, i := range paginas {
+		p, err := fuente.Pagina(i)
 		if err != nil {
 			return nil, err
 		}
-		img, err := doc.RenderizarPaginaRGBA(i, OpcionesRender{Escala: densidad, Ver: ver})
+		img, err := fuente.RenderizarPaginaRGBA(i, OpcionesRender{
+			Escala: densidad, Ver: ver, Sobreimpresion: op.Sobreimpresion,
+		})
 		if err != nil {
 			return nil, err
 		}
@@ -54,8 +84,31 @@ func ComoImagenParaImprimirPDF(doc *PDFDoc, elegidas []int, ver QueSeImprime) ([
 		num := e.reservar()
 		e.cuerpos[num-1] = imagen
 		e.paginaConImagen(num, matriz{p.Ancho, 0, 0, p.Alto, 0, 0}, p.Ancho, p.Alto)
+		if op.Marcas || op.Sangrado > 0 {
+			copiarCajasDeCorteEnImagen(e, fuente, p)
+		}
 	}
 	return e.Bytes()
+}
+
+// copiarCajasDeCorteEnImagen traslada /TrimBox y /BleedBox de la página origen al espacio
+// [0, 0, p.Ancho, p.Alto] de la hoja rasterizada.
+func copiarCajasDeCorteEnImagen(e *PDFEnsamblador, fuente *PDFDoc, p PDFPagina) {
+	if len(e.paginas) == 0 {
+		return
+	}
+	numPag := e.paginas[len(e.paginas)-1]
+	dict, ok := e.cuerpos[numPag-1].valor.(pdfDict)
+	if !ok {
+		return
+	}
+	m := matrizBase(p)
+	for _, k := range []pdfName{"TrimBox", "BleedBox"} {
+		if c, ok := fuente.cajaDe(p.dict[k]); ok {
+			v := rectEn(m, c)
+			dict[k] = arrayDeCaja([4]float64{v[0], p.Alto - v[3], v[2], p.Alto - v[1]})
+		}
+	}
 }
 
 // densidadPara son los píxeles por punto a que se pinta esa superficie, en puntos cuadrados.

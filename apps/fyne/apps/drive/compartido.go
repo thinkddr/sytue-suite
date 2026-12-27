@@ -65,6 +65,9 @@ type VistaCompartido struct {
 	// Peticion es la franja de «Pedir acceso de edición» de la raíz abierta en lectura
 	// (secciones.go la engancha al abrirla).
 	Peticion peticion.Estado
+	// Servidor es «Lo que sigue en el servidor» (ADR 0091, D7 fase 2), debajo de
+	// «Compartido conmigo» cuando hay entradas o un error de carga.
+	Servidor *VistaServidor
 
 	desplazable *container.Scroll
 }
@@ -113,6 +116,39 @@ func (c *VistaCompartido) franja() fyne.CanvasObject {
 }
 
 func (c *VistaCompartido) cuerpoRaices(v tema.Variante) fyne.CanvasObject {
+	var servidor fyne.CanvasObject
+	if c.Servidor != nil {
+		servidor = c.Servidor.Objeto(v)
+	}
+	if servidor != nil {
+		var arriba fyne.CanvasObject
+		switch c.Fase {
+		case Cargando:
+			arriba = (&Explorador{tr: c.tr, loc: c.loc, Ventana: c.Ventana}).esqueletoCuerpo(v)
+		case Vacia:
+			x := ui.NuevoVacio(c.t("shared.emptyTitle"), c.t("shared.emptyBody"))
+			x.Ilustracion = ilustracion(iconos.VacioDrive, v)
+			arriba = container.New(ui.MargenXY(CanalonCabecera(c.Ventana), tema.Espacio(6)), x)
+		case Fallo, SinSesion, Prohibida, SinConexion:
+			arriba = container.New(ui.MargenXY(CanalonCabecera(c.Ventana), tema.Espacio(6)),
+				problemaVista(c.tr, c.Fase, "shared.errorTitle", c.AlReintentar, v))
+		case Exito:
+			filas := make([]fyne.CanvasObject, 0, len(c.Raices))
+			for _, r := range c.Raices {
+				filas = append(filas, c.filaRaiz(r))
+			}
+			arriba = container.New(listaPlana{}, filas...)
+		}
+		filete := container.New(ui.AltoFijo(tema.Borde), canvas.NewRectangle(tema.Color("border", v)))
+		contenido := container.New(ui.Columna{}, arriba, filete, servidor)
+		if c.desplazable == nil {
+			c.desplazable = container.NewVScroll(contenido)
+		} else {
+			c.desplazable.Content = contenido
+			c.desplazable.Refresh()
+		}
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), c.desplazable)
+	}
 	switch c.Fase {
 	case Cargando:
 		return (&Explorador{tr: c.tr, loc: c.loc, Ventana: c.Ventana}).esqueletoCuerpo(v)

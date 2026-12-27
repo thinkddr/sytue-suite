@@ -526,6 +526,7 @@
   "viewer.downloadReducedFailed": "Nepavyko paruošti sumažintos kopijos.",
   "viewer.edit": "Redaguoti",
   "viewer.editDescription": "Redaguoti aprašymą",
+  "viewer.encryptedNote": "Ši nuotrauka iššifruojama tik šiame įrenginyje. Panašios nuotraukos, „Netoliese“ ir prisiminimai jos neapima, o „Sytue AI“ ją mato tik tada, kai apie ją klausiate.",
   "viewer.imageCopied": "Vaizdas nukopijuotas",
   "viewer.info": "Informacija",
   "viewer.infoCamera": "Fotoaparatas",

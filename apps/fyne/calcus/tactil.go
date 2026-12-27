@@ -24,16 +24,19 @@ var esMovil = ui.EsTactil
 // Medidas de un tirador: el círculo que se ve y la zona donde lo coge un dedo, que es
 // mayor (2 × 22 son los 44 px de objetivo táctil). Las de la web y las de Docus.
 const (
-	RadioTirador float32 = 7
-	ZonaTirador  float32 = 22
+	RadioTirador  float32 = 7
+	ZonaTirador   float32 = 22
+	LadoAsaTactil float32 = 12
 )
 
-// Qué lleva el dedo: el tirador de arriba a la izquierda, el de abajo a la derecha, o
-// ninguno (el arrastre desplaza la hoja). tiradorSinDecidir es antes del primer movimiento.
+// Qué lleva el dedo: el tirador de arriba a la izquierda, el de abajo a la derecha, el asa
+// de autorrelleno del borde inferior, o ninguno (el arrastre desplaza la hoja).
+// tiradorSinDecidir es antes del primer movimiento.
 const (
 	tiradorSinDecidir = iota
 	tiradorInicio
 	tiradorFin
+	tiradorRelleno
 	tiradorNinguno
 )
 
@@ -64,40 +67,65 @@ func (r *Rejilla) tiradores() (ini, fin fyne.Position, verIni, verFin bool) {
 	return ini, fin, enCelda(ini.AddXY(1, 1)), enCelda(fin.SubtractXY(1, 1))
 }
 
-// tiradorEn dice qué tirador hay en p (px de la rejilla). El de abajo gana si se tocan,
-// que es el que se suele agrandar.
+// asaTactil es el centro del asa de autorrelleno con el dedo: el punto medio del borde
+// inferior de la selección, donde no choca con ninguno de los dos tiradores de esquina.
+func (r *Rejilla) asaTactil() (centro fyne.Position, ver bool) {
+	if r.SoloLectura {
+		return centro, false
+	}
+	ini, fin, _, verFin := r.tiradores()
+	if !verFin {
+		return centro, false
+	}
+	return fyne.NewPos((ini.X+fin.X)/2, fin.Y), true
+}
+
+// tiradorEn dice qué tirador (o asa de relleno) hay en p (px de la rejilla). Si varios
+// objetivos de 44 px se solapan (columna muy estrecha), gana el centro más cercano; en caso
+// de empate, el de abajo a la derecha.
 func (r *Rejilla) tiradorEn(p fyne.Position) int {
 	ini, fin, verIni, verFin := r.tiradores()
-	cerca := func(c fyne.Position) bool {
-		dx, dy := p.X-c.X, p.Y-c.Y
-		return dx*dx+dy*dy <= ZonaTirador*ZonaTirador
+	rell, verRell := r.asaTactil()
+	candidatos := []struct {
+		tipo int
+		c    fyne.Position
+		ver  bool
+	}{
+		{tiradorFin, fin, verFin},
+		{tiradorInicio, ini, verIni},
+		{tiradorRelleno, rell, verRell},
 	}
-	switch {
-	case verFin && cerca(fin):
-		return tiradorFin
-	case verIni && cerca(ini):
-		return tiradorInicio
+	mejor, mejorD2 := tiradorNinguno, ZonaTirador*ZonaTirador+1
+	for _, x := range candidatos {
+		if !x.ver {
+			continue
+		}
+		dx, dy := p.X-x.c.X, p.Y-x.c.Y
+		if d2 := dx*dx + dy*dy; d2 <= ZonaTirador*ZonaTirador && d2 < mejorD2 {
+			mejor, mejorD2 = x.tipo, d2
+		}
 	}
-	return tiradorNinguno
+	return mejor
 }
 
 // arrastrarTactil es Dragged con el dedo. Devuelve el evento que sigue el camino del
-// rango (el del ratón, con su autodesplazamiento en el borde), o nil si el gesto era
-// desplazar y ya está hecho.
+// rango o del autorrelleno (el del ratón, con su autodesplazamiento en el borde), o nil si
+// el gesto era desplazar y ya está hecho.
 //
-// Al coger un tirador, la esquina CONTRARIA pasa a ser la celda ancla y el arrastre es el
-// de celdas: así cruzar el tirador al otro lado da la vuelta al rango, como en la web
-// (`destinoTirador`). El dedo no coge el círculo por el centro: lo que había entre el dedo
-// y la esquina al empezar (`agarre`) se suma a cada punto, y un poco hacia dentro del
-// rango, para que la esquina caiga en su celda.
+// Al coger un tirador de selección, la esquina CONTRARIA pasa a ser la celda ancla y el
+// arrastre es el de celdas: así cruzar el tirador al otro lado da la vuelta al rango, como
+// en la web (`destinoTirador`). Al coger el asa del borde inferior, arranca el autorrelleno
+// del rango actual.
 func (r *Rejilla) arrastrarTactil(e *fyne.DragEvent) *fyne.DragEvent {
 	if r.tirador == tiradorSinDecidir {
 		inicio := e.Position.Subtract(e.Dragged)
 		r.tirador = r.tiradorEn(inicio)
-		if r.tirador != tiradorNinguno {
+		switch r.tirador {
+		case tiradorInicio, tiradorFin:
 			ini, fin, _, _ := r.tiradores()
 			c1, f1, c2, f2 := r.esquinasRango()
 			esquina := fin
+			r.rangoSel = nil
 			r.sel, r.ext = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2}
 			if r.tirador == tiradorInicio {
 				esquina = ini
@@ -105,6 +133,10 @@ func (r *Rejilla) arrastrarTactil(e *fyne.DragEvent) *fyne.DragEvent {
 			}
 			r.agarre = esquina.Subtract(inicio)
 			r.arrastre = zonaCelda
+		case tiradorRelleno:
+			c1, f1, c2, f2 := r.esquinasRango()
+			r.rellenando, r.origenRell, r.destRell = true, [4]int{c1, f1, c2, f2}, nil
+			return e
 		}
 	}
 	if r.tirador == tiradorNinguno {
@@ -132,13 +164,14 @@ func (r *Rejilla) recogerEnFusion() {
 		return
 	}
 	if c1, f1, c2, f2 := r.Rango(); c1 >= u.C1 && f1 >= u.F1 && c2 <= u.C2 && f2 <= u.F2 {
-		r.sel, r.ext = Celda{C: u.C1, F: u.F1}, nil
+		r.sel, r.ext, r.rangoSel = Celda{C: u.C1, F: u.F1}, nil, nil
 	}
 }
 
-// pintarTiradores pone los dos círculos en `primary-500` con borde de papel, sobre las
-// celdas y bajo las cabeceras: van pegados a las celdas y se esconden con ellas.
+// pintarTiradores pone los dos círculos de selección y el cuadrado del asa de autorrelleno
+// en `primary-500` con borde de papel, encima de las cabeceras (`z-40` en la web).
 func (rr *rejillaRenderer) pintarTiradores(v tema.Variante) {
+	primario := tema.Color("primary-500", v)
 	ini, fin, verIni, verFin := rr.r.tiradores()
 	for i, c := range []fyne.Position{ini, fin} {
 		t := rr.tiradores[i]
@@ -146,11 +179,21 @@ func (rr *rejillaRenderer) pintarTiradores(v tema.Variante) {
 			t.Hide()
 			continue
 		}
-		t.FillColor, t.StrokeColor, t.StrokeWidth = tema.Color("primary-500", v), Papel, 1.5
+		t.FillColor, t.StrokeColor, t.StrokeWidth = primario, Papel, 1.5
 		t.Move(fyne.NewPos(c.X-RadioTirador, c.Y-RadioTirador))
 		t.Resize(fyne.NewSize(2*RadioTirador, 2*RadioTirador))
 		t.Show()
 		t.Refresh()
+	}
+	if centro, ver := rr.r.asaTactil(); ver {
+		rr.asaTactil.FillColor, rr.asaTactil.StrokeColor, rr.asaTactil.StrokeWidth = primario, Papel, 1.5
+		rr.asaTactil.CornerRadius = 2
+		rr.asaTactil.Move(fyne.NewPos(centro.X-LadoAsaTactil/2, centro.Y-LadoAsaTactil/2))
+		rr.asaTactil.Resize(fyne.NewSize(LadoAsaTactil, LadoAsaTactil))
+		rr.asaTactil.Show()
+		rr.asaTactil.Refresh()
+	} else {
+		rr.asaTactil.Hide()
 	}
 }
 
@@ -162,4 +205,11 @@ func nuevosTiradores() [2]*canvas.Circle {
 		t[i].Hide()
 	}
 	return t
+}
+
+// nuevaAsaTactil es el cuadrado de autorrelleno con el dedo, escondido con ratón.
+func nuevaAsaTactil() *canvas.Rectangle {
+	a := canvas.NewRectangle(Papel)
+	a.Hide()
+	return a
 }

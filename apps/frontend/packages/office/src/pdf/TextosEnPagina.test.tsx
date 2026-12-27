@@ -20,7 +20,7 @@ import {
   type Escrito,
   type TextoDePagina,
 } from './textosDePagina';
-import { TextosEnPagina } from './TextosEnPagina';
+import { TextosEnPagina, textoCercano } from './TextosEnPagina';
 import type { ModoDeLectura } from './visor';
 import { VistaContext } from './vista';
 
@@ -49,12 +49,15 @@ const suyos: TextoDePagina[] = [
   bloque('d', { rect: [50, 100, 150, 120], solo_mover: 'escritura' }),
 ];
 let hay = suyos;
+let enOtras: ReadonlyMap<number, readonly TextoDePagina[]> = new Map();
+let zoomActual = 1;
 let host: HTMLDivElement;
 let elegidos: Elegidos | null = null;
 let borrador: Borrador | null = null;
 let escrito: Escrito = { texto: '', tramos: [] };
 let hecho: string[] = [];
 let cambios: { cambio: CambioDeTexto; parte?: readonly [number, number] | undefined }[] = [];
+let acomodados: (readonly { id: string; mover: [number, number] }[])[] = [];
 let sale: Promise<boolean> = Promise.resolve(true);
 let viejos = false;
 let pagina = hoja;
@@ -78,16 +81,21 @@ const pintar = (): void => {
           </div>
           <TextosEnPagina
             pagina={pagina}
-            zoom={1}
+            zoom={zoomActual}
             svg="<svg/>"
             textos={{
-              de: (n) => (n === 1 ? hay : undefined),
+              de: (n) => (n === 1 ? hay : enOtras.get(n)),
+              todos: () => [...hay, ...[...enOtras.values()].flat()],
               viejos,
               elegidos,
               elegir: (e) => void (elegidos = e),
               borrador,
               cambiar: (cambio, parte) => {
                 cambios.push({ cambio, ...(parte ? { parte: [...parte] } : {}) });
+                return sale;
+              },
+              acomodar: (movs) => {
+                acomodados = [...acomodados, movs];
                 return sale;
               },
               partir: (en) => {
@@ -231,9 +239,9 @@ const cursor = (): [number, number] => {
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
-  [elegidos, borrador, hecho, cambios] = [null, null, [], []];
-  [sale, viejos, pagina] = [Promise.resolve(true), false, hoja];
-  [guias, varios, hay] = [[], false, suyos];
+  [elegidos, borrador, hecho, cambios, acomodados] = [null, null, [], [], []];
+  [sale, viejos, pagina, zoomActual] = [Promise.resolve(true), false, hoja, 1];
+  [guias, varios, hay, enOtras] = [[], false, suyos, new Map()];
 });
 afterEach(() => {
   act(() => render(null, host));
@@ -1148,5 +1156,87 @@ describe('escribir', () => {
       { cambio: { posicion: 'subindice' }, parte: [4, 6] },
       { cambio: { subrayado: true }, parte: [4, 6] },
     ]);
+  });
+});
+
+describe('enlazar entre páginas, alinear, orden de botones y poco zoom', () => {
+  test('«Más» va antes que «Quitar», y «Alinear» mueve los bloques elegidos', () => {
+    hay = [
+      bloque('a', { rect: [50, 480, 150, 500], ancho: 100, alto: 20 }),
+      bloque('b', { rect: [120, 400, 220, 420], ancho: 100, alto: 20 }),
+      bloque('c', { rect: [240, 320, 340, 340], ancho: 100, alto: 20 }),
+    ];
+    con('a', 'b', 'c');
+    const rotulos = [...host.querySelectorAll('[role="toolbar"] button')].map((b) =>
+      b.textContent?.trim(),
+    );
+    const idxAlinear = rotulos.indexOf(t('slides.arrange.align'));
+    const idxMas = rotulos.indexOf(t('ribbon.more'));
+    const idxQuitar = rotulos.indexOf(t('pdf.edit.imageRemove'));
+    expect(idxAlinear).toBeGreaterThan(-1);
+    expect(idxMas).toBeGreaterThan(idxAlinear);
+    expect(idxQuitar).toBeGreaterThan(idxMas);
+
+    // Abrir «Alinear» y elegir «Alinear a la izquierda»: b y c se alinean al borde x=50 de a.
+    act(() => boton(t('slides.arrange.align')).click());
+    const izquierda = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+      (x) => x.textContent?.trim() === t('align.left'),
+    )!;
+    expect(izquierda.disabled).toBe(false);
+    act(() => izquierda.click());
+    expect(acomodados).toEqual([
+      [
+        { id: 'a', mover: [0, 0] },
+        { id: 'b', mover: [-70, 0] },
+        { id: 'c', mover: [-190, 0] },
+      ],
+    ]);
+  });
+
+  test('se eligen textos de páginas distintas y «Enlazar» se habilita (sin «Unir»)', () => {
+    const enOtra = bloque('p0', { pagina: 0, rect: [50, 480, 150, 500] });
+    enOtras = new Map([[0, [enOtra]]]);
+    elegidos = { pagina: 0, ids: ['p0'] };
+    pintar();
+    // Mayús+clic en «a» (página 1) suma ambos en `enPaginas`.
+    puntero(conPuntero('a'), 'down', 50, 90, { shiftKey: true });
+    expect(elegidos).toEqual({
+      pagina: 1,
+      ids: ['a'],
+      enPaginas: [
+        { pagina: 0, id: 'p0' },
+        { pagina: 1, id: 'a' },
+      ],
+    });
+    pintar();
+    // En la barra: «Más» ofrece «Enlazar» y apaga «Unir».
+    act(() => boton(t('ribbon.more')).click());
+    const item = (clave: Parameters<typeof t>[0]) =>
+      [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')].find(
+        (x) => x.textContent?.trim() === t(clave),
+      )!;
+    expect(item('pdf.block.link').disabled).toBe(false);
+    expect(item('pdf.block.join').disabled).toBe(true);
+    act(() => item('pdf.block.link').click());
+    expect(cambios.at(-1)).toEqual({ cambio: { hacer: 'enlazar' } });
+  });
+
+  test('con poco zoom, un renglón fino tiene holgura para elegirlo al tocar debajo', () => {
+    const fino = bloque('f', { rect: [50, 490, 150, 500], ancho: 100, alto: 10, tamano: 8 });
+    hay = [fino];
+    zoomActual = 0.4;
+    pintar();
+    const holgura = host.querySelector<SVGRectElement>('[data-texto-holgura="f"]')!;
+    expect(holgura).not.toBeNull();
+    // 10pt a zoom 0.4 son 4px → se amplía hasta 24px de pantalla (= 60pt de alto total).
+    expect(Number(holgura.getAttribute('height'))).toBeCloseTo(60, 4);
+    // Pulsar en la holgura elige el renglón fino.
+    puntero(holgura, 'down', 80, 118);
+    expect(elegidos).toEqual({ pagina: 1, ids: ['f'] });
+
+    // `textoCercano` también lo encuentra 4px por debajo (10pt a zoom 0.4 -> y=120 en SVG; el bloque acaba en y=110).
+    expect(textoCercano([fino], hoja, [80, 120], 0.4)?.id).toBe('f');
+    // Lejos del margen ya no lo coge (permite abrir un texto nuevo).
+    expect(textoCercano([fino], hoja, [80, 160], 0.4)).toBeNull();
   });
 });

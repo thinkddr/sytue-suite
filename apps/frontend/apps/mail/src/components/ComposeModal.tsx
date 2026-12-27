@@ -250,16 +250,21 @@ function composeTitle(t: T, subject?: string): string {
   return t('compose.newTitle');
 }
 
-/** HTML inicial del editor: cuerpo (cita de respuesta) + firma (salvo en borradores). */
+/**
+ * HTML inicial del editor: cuerpo (cita de respuesta) + firma, salvo que ya venga
+ * compuesto (un borrador reabierto, «Usar como nuevo» o un envío deshecho).
+ */
 export function seedHtml(
   initial: ComposeDraft | undefined,
   signature: string,
   isDraft: boolean,
 ): string {
-  // Un borrador reabierto con formato ya trae su HTML: convertir `body` (su
-  // versión en texto plano, siempre presente para el extracto) lo aplanaría de
-  // nuevo. Sin `htmlBody` (redactar nuevo, responder…) sigue como antes.
-  const bodyHtml = initial?.htmlBody ?? textToHtml(initial?.body ?? '');
+  // Un borrador reabierto, «Usar como nuevo» o un envío deshecho ya trae su HTML
+  // compuesto (con la firma que tuviera, o sin ella si se quitó): convertir `body`
+  // aplanaría el formato y volver a añadir `bloqueDeFirma` la duplicaría. Sin
+  // `htmlBody` (redactar nuevo, responder…) sigue como antes.
+  if (initial?.htmlBody !== undefined) return initial.htmlBody;
+  const bodyHtml = textToHtml(initial?.body ?? '');
   return isDraft ? bodyHtml : bodyHtml + bloqueDeFirma(signature);
 }
 
@@ -752,7 +757,8 @@ function Redactor({
     setShowCcBcc(Boolean(initial?.cc || initial?.bcc));
     setSubject(initial?.subject ?? '');
     setBodyHtml(seedHtml(initial, signatureRef.current, Boolean(initialDraftId)));
-    firmaPuesta.current = initialDraftId ? null : signatureRef.current;
+    firmaPuesta.current =
+      initialDraftId || initial?.htmlBody !== undefined ? null : signatureRef.current;
     setMinimizado(false);
     destinoDelFoco.current = (initial?.to ?? '').trim() ? 'body' : 'to';
     setEditorKey((k) => k + 1);
@@ -1588,15 +1594,27 @@ function Redactor({
     }
   }
 
-  // Lo que se enseña al reabrir si se deshace el envío: el contenido de ahora, como un
-  // borrador (rich-text → texto). No depende de recrearlo en el servidor.
+  // Lo que se enseña al reabrir si se deshace el envío: el contenido de ahora con su
+  // formato, remitente y adjuntos. No depende de recrearlo en el servidor.
   function instantanea(): ComposeDraft {
     return {
+      ...(from ? { from } : {}),
       to,
       ...(cc ? { cc } : {}),
       ...(bcc ? { bcc } : {}),
       subject,
-      body: htmlToText(bodyHtml),
+      body: composedTextForDraft(),
+      htmlBody: composedHtml(),
+      ...(files.length
+        ? {
+            attachments: files.map(({ name, type, contentBase64, contentId }) => ({
+              name,
+              type,
+              contentBase64,
+              ...(contentId ? { contentId } : {}),
+            })),
+          }
+        : {}),
       // Deshacer y volver a enviar sigue siendo contestar a ese correo.
       ...(initial?.answers ? { answers: initial.answers } : {}),
     };
@@ -2058,6 +2076,7 @@ function Redactor({
                   seguidos («Adjuntar» / «Adjuntar de Drive») repetían la palabra y
                   en alemán empujaban «Enviar» fuera del pie. */}
               <Dropdown
+                cierraAlElegir
                 label={t('compose.attach')}
                 align="start"
                 // Hacia arriba: el disparador vive en el PIE del modal y el menú
@@ -2077,33 +2096,21 @@ function Redactor({
                   />
                 )}
               >
-                {(close) => (
-                  <>
-                    <MenuItem
-                      icon={<Icon name="plus" size={16} />}
-                      onClick={() => {
-                        close();
-                        fileInput.current?.click();
-                      }}
-                    >
-                      {t('compose.attachFromDevice')}
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Icon name="grid" size={16} />}
-                      onClick={() => {
-                        close();
-                        void abrirDrive();
-                      }}
-                    >
-                      {t('compose.attachFromDrive')}
-                    </MenuItem>
-                  </>
-                )}
+                <MenuItem
+                  icon={<Icon name="plus" size={16} />}
+                  onClick={() => fileInput.current?.click()}
+                >
+                  {t('compose.attachFromDevice')}
+                </MenuItem>
+                <MenuItem icon={<Icon name="grid" size={16} />} onClick={() => void abrirDrive()}>
+                  {t('compose.attachFromDrive')}
+                </MenuItem>
               </Dropdown>
               {/* Plantillas de respuesta: un menú y no una lista fija, como «Adjuntar».
                   Sin ninguna, el menú dice dónde se crean en vez de esconder el botón:
                   quien no sabe que existen no las va a buscar en Ajustes. */}
               <Dropdown
+                cierraAlElegir
                 label={t('compose.templates')}
                 align="start"
                 side="top"
@@ -2120,32 +2127,26 @@ function Redactor({
                   />
                 )}
               >
-                {(close) =>
-                  templates.length === 0 ? (
-                    <MenuItem disabled onClick={close}>
-                      {t('compose.templatesEmpty')}
+                {templates.length === 0 ? (
+                  <MenuItem disabled>{t('compose.templatesEmpty')}</MenuItem>
+                ) : (
+                  templates.map((p) => (
+                    <MenuItem
+                      key={p.id}
+                      onClick={() => {
+                        // Texto plano: una plantilla nunca mete marcado en el cuerpo.
+                        editorControl.current?.insertarTexto(p.body);
+                      }}
+                    >
+                      {p.name}
                     </MenuItem>
-                  ) : (
-                    <>
-                      {templates.map((p) => (
-                        <MenuItem
-                          key={p.id}
-                          onClick={() => {
-                            close();
-                            // Texto plano: una plantilla nunca mete marcado en el cuerpo.
-                            editorControl.current?.insertarTexto(p.body);
-                          }}
-                        >
-                          {p.name}
-                        </MenuItem>
-                      ))}
-                    </>
-                  )
-                }
+                  ))
+                )}
               </Dropdown>
               {/* Las firmas de más. Sin ninguna no sale: la de siempre ya va puesta. */}
               {firmas.length > 0 ? (
                 <Dropdown
+                  cierraAlElegir
                   label={t('signature.title')}
                   align="start"
                   side="top"

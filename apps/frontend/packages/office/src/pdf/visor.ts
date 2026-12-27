@@ -392,12 +392,12 @@ export const zoomDe = (porCiento: number): number => (porCiento / 100) * PIXELES
 
 /** Una ventana puede quedar más estrecha que su margen. */
 export const ZOOM_MINIMO = 0.15;
-export const ZOOM_MAXIMO = 8;
+export const ZOOM_MAXIMO = zoomDe(6400);
 /** Lo que se acerca o se aleja de una vez. */
 export const PASO_DE_ZOOM = zoomDe(10);
 export const acotarZoom = (z: number): number => Math.min(ZOOM_MAXIMO, Math.max(ZOOM_MINIMO, z));
 /** Los que se ofrecen, en tanto por ciento. */
-export const ZOOMS = [50, 75, 100, 125, 150, 200, 400] as const;
+export const ZOOMS = [50, 75, 100, 125, 150, 200, 400, 800, 1600, 3200, 6400] as const;
 
 export interface Sitio {
   documento: string;

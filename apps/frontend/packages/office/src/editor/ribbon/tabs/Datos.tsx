@@ -1062,6 +1062,7 @@ function ValidationMenu(): JSX.Element {
   const [b, setB] = useState('');
   const [integer, setInteger] = useState(false); // solo número
   const [formula, setFormula] = useState('');
+  const [errorTitle, setErrorTitle] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [strict, setStrict] = useState(false);
   const [origen, setOrigen] = useState(''); // lista: un rango o un nombre
@@ -1101,6 +1102,7 @@ function ValidationMenu(): JSX.Element {
   const apply = (): void => {
     if (!canApply) return;
     const payload: Record<string, unknown> = { range: selection, strict };
+    if (errorTitle.trim() !== '') payload['errorTitle'] = errorTitle.trim();
     if (errorMsg.trim() !== '') payload['error'] = errorMsg.trim();
     if (aviso.trim() !== '') payload['prompt'] = aviso.trim();
     if (avisoTitulo.trim() !== '') payload['promptTitle'] = avisoTitulo.trim();
@@ -1134,6 +1136,7 @@ function ValidationMenu(): JSX.Element {
     setA('');
     setB('');
     setFormula('');
+    setErrorTitle('');
     setErrorMsg('');
     setInteger(false);
     setStrict(false);
@@ -1339,6 +1342,15 @@ function ValidationMenu(): JSX.Element {
               value={aviso}
               maxLength={255}
               onInput={(e) => setAviso(e.currentTarget.value)}
+            />
+          </label>
+          <label class="block pb-1.5">
+            <span class="sytue-meta-dense mb-0.5 block">{t('sheet.valid.errorTitle')}</span>
+            <input
+              class={inputCls}
+              value={errorTitle}
+              maxLength={32}
+              onInput={(e) => setErrorTitle(e.currentTarget.value)}
             />
           </label>
           <label class="block pb-1.5">

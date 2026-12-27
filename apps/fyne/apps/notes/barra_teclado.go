@@ -54,7 +54,11 @@ func (z *zonaEdicion) vigilarTeclado() {
 			case <-reloj.C:
 			}
 			alto := ui.AltoTeclado(c)
-			fyne.Do(func() { z.e.ponerTeclado(alto) })
+			fyne.Do(func() {
+				if z.pararTeclado == parar { // si no, ha llegado tarde: ya no se escribe
+					z.e.ponerTeclado(alto)
+				}
+			})
 		}
 	}()
 }
@@ -76,6 +80,9 @@ func (e *EditorNota) ponerTeclado(alto float32) {
 	e.tecladoAlto = alto
 	e.Refresh()
 	llamar0(e.AlCrecer)
+	if alto > 0 {
+		e.seguirCursor() // que no se quede debajo del teclado
+	}
 }
 
 // tapaTeclado es lo que el teclado pisa del portal: su alto menos lo que queda de

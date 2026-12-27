@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"net/url"
-	"regexp"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -13,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -414,7 +414,7 @@ func (c *conexionRooms) autorizarMeta() {
 
 var (
 	errWhatsAppNoDisponible = errors.New("whatsapp: not available")
-	pinWhatsApp             = regexp.MustCompile(`^\d{6}$`)
+	pinWhatsApp             = expresion.Perezosa(`^\d{6}$`)
 )
 
 func (c *conexionRooms) comprobarNumeros() {

@@ -56,6 +56,9 @@ type fuenteDeXlsx struct {
 	U      *struct {
 		Val string `xml:"val,attr"`
 	} `xml:"u"`
+	VertAlign struct {
+		Val string `xml:"val,attr"`
+	} `xml:"vertAlign"`
 	Sz struct {
 		Val string `xml:"val,attr"`
 	} `xml:"sz"`
@@ -359,6 +362,7 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 			x.negrita, x.cursiva = activo(f.B), activo(f.I)
 			x.estilo.S = activo(f.Strike)
 			x.estilo.U = f.U != nil && f.U.Val != "none"
+			x.estilo.Sup = f.VertAlign.Val == "superscript"
 			if t := tamanoFuente(f); t != 0 && t != tamBase {
 				x.estilo.Size = min(96, max(6, t))
 			}
@@ -502,6 +506,7 @@ type validacionXlsxEntrada struct {
 	Operador   string `xml:"operator,attr"`
 	ErrorStyle string `xml:"errorStyle,attr"`
 	ShowError  string `xml:"showErrorMessage,attr"`
+	ErrorTitle string `xml:"errorTitle,attr"`
 	Error      string `xml:"error,attr"`
 	Titulo     string `xml:"promptTitle,attr"`
 	Mensaje    string `xml:"prompt,attr"`
@@ -720,16 +725,17 @@ func mediaDeXlsx(rx reglaXlsxEntrada, rg rango, celda string) (clase, f string) 
 func validacionesX14(inner []byte) []validacionXlsxEntrada {
 	var x struct {
 		V []struct {
-			Tipo    string `xml:"type,attr"`
-			Oper    string `xml:"operator,attr"`
-			Estilo  string `xml:"errorStyle,attr"`
-			Ver     string `xml:"showErrorMessage,attr"`
-			Error   string `xml:"error,attr"`
-			Titulo  string `xml:"promptTitle,attr"`
-			Mensaje string `xml:"prompt,attr"`
-			F1      string `xml:"formula1>f"`
-			F2      string `xml:"formula2>f"`
-			Sqref   string `xml:"sqref"`
+			Tipo       string `xml:"type,attr"`
+			Oper       string `xml:"operator,attr"`
+			Estilo     string `xml:"errorStyle,attr"`
+			Ver        string `xml:"showErrorMessage,attr"`
+			ErrorTitle string `xml:"errorTitle,attr"`
+			Error      string `xml:"error,attr"`
+			Titulo     string `xml:"promptTitle,attr"`
+			Mensaje    string `xml:"prompt,attr"`
+			F1         string `xml:"formula1>f"`
+			F2         string `xml:"formula2>f"`
+			Sqref      string `xml:"sqref"`
 		} `xml:"dataValidations>dataValidation"`
 	}
 	if xml.Unmarshal([]byte("<x>"+string(inner)+"</x>"), &x) != nil {
@@ -738,7 +744,8 @@ func validacionesX14(inner []byte) []validacionXlsxEntrada {
 	out := make([]validacionXlsxEntrada, len(x.V))
 	for i, v := range x.V {
 		out[i] = validacionXlsxEntrada{
-			Tipo: v.Tipo, Operador: v.Oper, ErrorStyle: v.Estilo, ShowError: v.Ver, Error: v.Error,
+			Tipo: v.Tipo, Operador: v.Oper, ErrorStyle: v.Estilo, ShowError: v.Ver,
+			ErrorTitle: v.ErrorTitle, Error: v.Error,
 			Titulo: v.Titulo, Mensaje: v.Mensaje, Sqref: v.Sqref, F1: v.F1, F2: v.F2,
 		}
 	}
@@ -765,7 +772,11 @@ func validacionesDeXlsx(dv []validacionXlsxEntrada) []dataValidation {
 			if len(out) >= maxValidacionesHoja {
 				return out
 			}
-			v := dataValidation{Range: rg.a1(), Error: strings.TrimSpace(vx.Error), PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje), base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1}}
+			v := dataValidation{
+				Range: rg.a1(), ErrorTitle: strings.TrimSpace(vx.ErrorTitle), Error: strings.TrimSpace(vx.Error),
+				PromptTitle: strings.TrimSpace(vx.Titulo), Prompt: strings.TrimSpace(vx.Mensaje),
+				base: [2]int{partes[0].c1 - 1, partes[0].r1 - 1},
+			}
 			v.Strict = (vx.ErrorStyle == "" || vx.ErrorStyle == "stop") && vx.ShowError != "0" && vx.ShowError != "false"
 			f1 := formulaDeXlsx(vx.F1)
 			op := vx.Operador

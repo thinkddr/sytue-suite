@@ -32,6 +32,7 @@ import {
 } from '@sytue/ui';
 import type { TableColumn } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import ConnectIdpWizard from './ConnectIdpWizard.js';
 import EditarSamlSp from './EditarSamlSp.js';
 import RegisterOidcAppWizard from './RegisterOidcAppWizard.js';
@@ -66,6 +67,7 @@ function providerAddress(p: SsoProvider): string {
 function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanelProps) {
   const t = useT(locale);
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [items, setItems] = useState<SsoProvider[]>(providers);
   const [wizard, setWizard] = useState<{ open: boolean; provider?: SsoProvider }>({ open: false });
   // Llegada desde la paleta ⌘K (`?accion=`): se abre al montar y no en el estado
@@ -107,11 +109,12 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function toggleEnabled(p: SsoProvider) {
     setTogglingId(p.id);
     try {
-      const res = await fetch(`/api/admin/sso/providers/${encodeURIComponent(p.id)}`, {
+      const res = await sesion.mandar(`/api/admin/sso/providers/${encodeURIComponent(p.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled: !p.enabled }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       upsert((await res.json()) as SsoProvider);
     } catch {
@@ -129,9 +132,10 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
     if (testingId) return;
     setTestingId(p.id);
     try {
-      const res = await fetch(`/api/admin/sso/providers/${encodeURIComponent(p.id)}/test`, {
+      const res = await sesion.mandar(`/api/admin/sso/providers/${encodeURIComponent(p.id)}/test`, {
         method: 'POST',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const out = (await res.json()) as { provider: SsoProvider; pkce?: boolean };
       upsert(out.provider);
@@ -161,9 +165,10 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function remove(p: SsoProvider) {
     setDeleting(true);
     try {
-      const res = await fetch(`/api/admin/sso/providers/${encodeURIComponent(p.id)}`, {
+      const res = await sesion.mandar(`/api/admin/sso/providers/${encodeURIComponent(p.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((x) => x.id !== p.id));
       setConfirmDel(null);
@@ -182,10 +187,11 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function rotateAppSecret(app: OidcApp) {
     setAppBusyId(app.clientId);
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         `/api/admin/apps/oidc-clients/${encodeURIComponent(app.clientId)}/rotate-secret`,
         { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const updated = (await res.json()) as OidcApp;
       if (updated.secret) setNewSecret({ app: updated, secret: updated.secret });
@@ -203,9 +209,11 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function removeApp(app: OidcApp) {
     setAppBusyId(app.clientId);
     try {
-      const res = await fetch(`/api/admin/apps/oidc-clients/${encodeURIComponent(app.clientId)}`, {
-        method: 'DELETE',
-      });
+      const res = await sesion.mandar(
+        `/api/admin/apps/oidc-clients/${encodeURIComponent(app.clientId)}`,
+        { method: 'DELETE' },
+      );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setAppItems((prev) => prev.filter((x) => x.clientId !== app.clientId));
       setConfirmAppDel(null);
@@ -229,11 +237,12 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function toggleSp(sp: SamlSp) {
     setSpBusyId(sp.id);
     try {
-      const res = await fetch(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
+      const res = await sesion.mandar(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
         method: 'PATCH',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ enabled: !sp.enabled }),
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       const updated = (await res.json()) as SamlSp;
       setSpItems((prev) => prev.map((x) => (x.id === sp.id ? updated : x)));
@@ -251,9 +260,10 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
   async function removeSp(sp: SamlSp) {
     setSpBusyId(sp.id);
     try {
-      const res = await fetch(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
+      const res = await sesion.mandar(`/api/admin/apps/saml-sps/${encodeURIComponent(sp.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setSpItems((prev) => prev.filter((x) => x.id !== sp.id));
       setConfirmSpDel(null);
@@ -576,11 +586,12 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
         </Button>
       }
       banner={
-        live ? undefined : (
+        (!confirmDel && !confirmAppDel && !confirmSpDel ? sesion.aviso : null) ??
+        (live ? undefined : (
           <InlineHelp tone="warning" title={t('common.offlineIdTitle')}>
             {t('sso.offlineBody')}
           </InlineHelp>
-        )
+        ))
       }
     >
       <SettingsSection
@@ -742,7 +753,10 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
 
       <ConfirmDialog
         open={Boolean(confirmSpDel)}
-        onClose={() => setConfirmSpDel(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setConfirmSpDel(null);
+        }}
         onConfirm={() => {
           if (confirmSpDel) void removeSp(confirmSpDel);
         }}
@@ -756,6 +770,7 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
             {t('sso.saml.deleteBody', { name: confirmSpDel.name })}
           </p>
         ) : null}
+        {sesion.aviso}
       </ConfirmDialog>
 
       <Modal
@@ -781,7 +796,10 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
 
       <ConfirmDialog
         open={Boolean(confirmAppDel)}
-        onClose={() => setConfirmAppDel(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setConfirmAppDel(null);
+        }}
         onConfirm={() => {
           if (confirmAppDel) void removeApp(confirmAppDel);
         }}
@@ -795,11 +813,15 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
             {t('sso.apps.deleteBody', { name: confirmAppDel.name })}
           </p>
         ) : null}
+        {sesion.aviso}
       </ConfirmDialog>
 
       <Modal
         open={Boolean(confirmDel)}
-        onClose={() => setConfirmDel(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setConfirmDel(null);
+        }}
         title={t('sso.deleteTitle')}
         size="sm"
       >
@@ -808,8 +830,15 @@ function Inner({ locale, providers, apps, samlSps, samlSpsLive, live }: SsoPanel
             <p class="text-text-muted text-sm leading-relaxed">
               {t('sso.deleteBody', { name: confirmDel.name })}
             </p>
+            {sesion.aviso}
             <div class="flex justify-end gap-2">
-              <Button variant="ghost" onClick={() => setConfirmDel(null)}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  sesion.olvidar();
+                  setConfirmDel(null);
+                }}
+              >
                 {t('common.cancel')}
               </Button>
               <Button variant="danger" loading={deleting} onClick={() => void remove(confirmDel)}>

@@ -6,11 +6,11 @@ package mail
 import (
 	"encoding/base64"
 	"maps"
-	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -78,10 +78,10 @@ type selectorSimple struct {
 }
 
 var (
-	reComentariosCSS = regexp.MustCompile(`(?s)/\*.*?\*/`)
-	reHexSinAlmoh    = regexp.MustCompile(`^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$`)
-	reFuncionRGB     = regexp.MustCompile(`(?i)rgba?\([^)]*\)`)
-	reTamanoFont     = regexp.MustCompile(`(?i)^([0-9]+(?:\.[0-9]+)?(?:px|pt|em|rem|%)|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large)(?:/([^\s]+))?$`)
+	reComentariosCSS = expresion.Perezosa(`(?s)/\*.*?\*/`)
+	reHexSinAlmoh    = expresion.Perezosa(`^[0-9a-fA-F]{3}$|^[0-9a-fA-F]{6}$`)
+	reFuncionRGB     = expresion.Perezosa(`(?i)rgba?\([^)]*\)`)
+	reTamanoFont     = expresion.Perezosa(`(?i)^([0-9]+(?:\.[0-9]+)?(?:px|pt|em|rem|%)|xx-small|x-small|small|medium|large|x-large|xx-large|xxx-large)(?:/([^\s]+))?$`)
 	tamanosFontHTML  = map[string]string{
 		"1": "10px", "2": "13px", "3": "16px", "4": "18px",
 		"5": "24px", "6": "32px", "7": "48px",

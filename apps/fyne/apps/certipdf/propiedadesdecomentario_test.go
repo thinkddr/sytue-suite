@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"errors"
 	"reflect"
 	"regexp"
 	"slices"
@@ -641,5 +642,60 @@ func TestLaFranjaDeUnComentario(t *testing.T) {
 		if listas > 0 != grosor || engranajes != 1 {
 			t.Errorf("%d: %d listas, %d botones", cual, listas, engranajes)
 		}
+	}
+}
+
+// Si falla guardar el grosor en la franja de un comentario o el estado en el panel, los selectores
+// vuelven al valor guardado anteriormente (y tampoco se desincronizan si ya se está guardando).
+func TestSelectorGrosorYEstadoRevierteSiFalla(t *testing.T) {
+	p, _, caja, listo := abrirConMotor(t, paginasDeTexto(1, "nota"))
+	caja.falla = errors.New("fallo al guardar")
+	c := *p.Contenido
+	c.Anotaciones = []AnotacionLeida{
+		{Tipo: "Square", Pagina: 0, Rect: Rect{50, 50, 150, 120}, Grosor: 2, Color: azul, Estado: "None"},
+	}
+	p.PonerContenido(&c)
+	p.elegirComentario(0)
+	var selGrosor *ui.Selector
+	todos(p.hojas[0].marco.opciones, func(o fyne.CanvasObject) {
+		if s, ok := o.(*ui.Selector); ok && s.Rotulo == p.t("pdf.thickness") {
+			selGrosor = s
+		}
+	})
+	if selGrosor == nil || selGrosor.Elegida != 1 {
+		t.Fatalf("selector de grosor = %v (elegida=%v)", selGrosor, selGrosor.Elegida)
+	}
+	// Estando ocupado revierte al instante.
+	p.Trabajando = true
+	selGrosor.Elegida = 3
+	selGrosor.AlElegir(3)
+	if selGrosor.Elegida != 1 {
+		t.Errorf("estando ocupado queda en %d; quería 1", selGrosor.Elegida)
+	}
+	p.Trabajando = false
+	// Al fallar el guardado revierte al valor previo.
+	selGrosor.Elegida = 3
+	selGrosor.AlElegir(3)
+	esperarQue(t, listo, "fallar grosor", func() bool { return p.Error != "" && !p.Trabajando })
+	if selGrosor.Elegida != 1 {
+		t.Errorf("tras fallar el grosor queda en %d; quería 1", selGrosor.Elegida)
+	}
+	// Igual con el selector de estado de revisión en el panel «Comentarios».
+	p.Error = ""
+	p.abrirPanel(PanelComentarios)
+	var selEstado *ui.Selector
+	todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
+		if s, ok := o.(*ui.Selector); ok && s.Rotulo == p.t("pdf.comments.state.label") {
+			selEstado = s
+		}
+	})
+	if selEstado == nil || selEstado.Elegida != 0 {
+		t.Fatalf("selector de estado = %v", selEstado)
+	}
+	selEstado.Elegida = 1
+	selEstado.AlElegir(1)
+	esperarQue(t, listo, "fallar estado", func() bool { return p.Error != "" && !p.Trabajando })
+	if selEstado.Elegida != 0 {
+		t.Errorf("tras fallar el estado queda en %d; quería 0", selEstado.Elegida)
 	}
 }

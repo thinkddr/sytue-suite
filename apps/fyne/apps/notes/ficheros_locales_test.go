@@ -131,7 +131,6 @@ func TestLaImagenDentroDeLaNotaSeVeSinRed(t *testing.T) {
 	p.FicherosLocales = &FicherosLocales{}
 	p.Objeto()
 	p.Repintar()
-	p.cargarImagenAdjunta(a)
 	n, _ := p.nota("i1")
 	if got, quiero := altoCuerpo(p.lienzo.tarjeta(n).cuerpo(tema.Claro), 300.7), float32((300.7-2)/2+2); got < quiero-0.1 || got > quiero+0.1 {
 		t.Errorf("la imagen de dentro mide %.2f, quiero %.2f", got, quiero)
@@ -326,7 +325,10 @@ func TestSoltarFicherosEnLaNotaOEnElCuaderno(t *testing.T) {
 	if html := p.edicion.editor.HTML(); !strings.Contains(html, `href="file://`+filepath.ToSlash(dir)+`/acta%20final.pdf"`) || !strings.Contains(html, ">acta final.pdf</a>") {
 		t.Errorf("el editor tiene %s", html)
 	}
-	if len(falso.rutas()) != puts {
-		t.Errorf("el enlace en el editor fue directo al servicio: %v", falso.rutas()[puts:])
+	// Solo lo que escribe: con la máquina cargada, aquí llega aún la lectura de las etiquetas.
+	for _, r := range falso.rutas()[puts:] {
+		if !strings.HasPrefix(r, "GET ") {
+			t.Errorf("el enlace en el editor fue directo al servicio: %s", r)
+		}
 	}
 }

@@ -55,11 +55,17 @@ var (
 func Ficheros(ctx context.Context) []string {
 	ctx, parar := context.WithTimeout(ctx, esperaFicheros)
 	defer parar()
-	lista, err := leer(ctx, clipboard.FmtFiles)
-	if err != nil {
-		return nil
+	if lista, err := leer(ctx, clipboard.FmtFiles); err == nil {
+		if rutas := rutasDeLista(lista); len(rutas) > 0 {
+			return rutas
+		}
 	}
-	return rutasDeLista(lista)
+	if runtime.GOOS == "linux" {
+		if gnome, err := leer(ctx, clipboard.Register(formatoGNOME)); err == nil {
+			return rutasDeGNOME(gnome)
+		}
+	}
+	return nil
 }
 
 // PonerFicheros deja esos ficheros del disco en el portapapeles, para pegarlos en el gestor

@@ -274,6 +274,8 @@ export const cs: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Co je napsáno na ceduli?',
   'viewer.askSend': 'Zeptat se',
   'viewer.askFailed': 'Na otázku se nepodařilo odpovědět',
+  'viewer.encryptedNote':
+    'Tato fotka se dešifruje jen na tomto zařízení. Podobné fotky, V okolí a vzpomínky ji nezahrnují a Sytue AI ji uvidí, jen když se na ni zeptáte.',
   'viewer.askNotSaved': 'Odpověď se do fotky neukládá.',
   'viewer.infoDescription': 'Co je na fotce',
   'viewer.infoTags': 'Štítky',

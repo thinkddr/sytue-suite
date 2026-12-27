@@ -57,7 +57,7 @@ func (a *App) CambiarSesion(identidad string) {
 	a.aj = api.PhotosSettings{}
 	// La ronda de la cuenta anterior se corta con su vida; la de esta empieza al acabar
 	// aquella (finRondaCopia).
-	a.cop.progreso, a.cop.fallo = nil, nil
+	a.cop.progreso, a.cop.fallo, a.cop.subidas = nil, nil, 0
 	a.arrastrando = false
 	a.campoAlbum.PonerTexto("")
 	if a.w != nil {

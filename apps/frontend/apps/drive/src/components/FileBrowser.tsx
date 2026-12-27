@@ -439,10 +439,13 @@ export const drive = {
   purge: (id: string, kind: 'file' | 'folder') =>
     // DELETE con octet-stream + query (sin cuerpo), igual que remove(): evita el
     // 403 del checkOrigin de Astro tras el proxy.
-    bffJson<{ ok: true }>(`/api/trash?id=${encodeURIComponent(id)}&kind=${kind}`, {
-      method: 'DELETE',
-      headers: { 'content-type': 'application/octet-stream' },
-    }),
+    bffJson<{ ok: true; sourceRetained?: number }>(
+      `/api/trash?id=${encodeURIComponent(id)}&kind=${kind}`,
+      {
+        method: 'DELETE',
+        headers: { 'content-type': 'application/octet-stream' },
+      },
+    ),
   // Recientes: ficheros del tenant por reciente-primero (con su ruta resuelta).
   // El cursor es opaco: viene del `nextCursor` de la respuesta anterior (keyset).
   recent: (cursor?: string) =>
@@ -639,6 +642,7 @@ const KIND_ACCENT: Record<string, string> = {
   odt: 'var(--sytue-primary)',
   xls: 'var(--sytue-success)',
   xlsx: 'var(--sytue-success)',
+  xlsm: 'var(--sytue-success)',
   csv: 'var(--sytue-success)',
   ods: 'var(--sytue-success)',
   ppt: 'var(--sytue-warning)',
@@ -683,6 +687,7 @@ const KIND_TINT: Record<string, string> = {
   odt: 'text-primary-text',
   xls: 'text-success-text',
   xlsx: 'text-success-text',
+  xlsm: 'text-success-text',
   csv: 'text-success-text',
   ods: 'text-success-text',
   ppt: 'text-warning-text',
@@ -3111,6 +3116,7 @@ function ActionsMenu({
               ? 'Abrir en Diapos'
               : extensionOf(item.name) === 'ods' ||
                   extensionOf(item.name) === 'xlsx' ||
+                  extensionOf(item.name) === 'xlsm' ||
                   extensionOf(item.name) === 'csv'
                 ? 'Abrir en Calcus'
                 : 'Abrir en Docus'}
@@ -5774,8 +5780,13 @@ export function TrashView() {
     if (offline) return;
     setBusy(true);
     try {
-      await service.purge(it.id, it.isDirectory ? 'folder' : 'file');
-      toast.notify({ tone: 'success', title: t('trash.purged', { name: it.name }) });
+      const res = await service.purge(it.id, it.isDirectory ? 'folder' : 'file');
+      const retained = (res?.sourceRetained ?? 0) > 0;
+      toast.notify({
+        tone: retained ? 'warning' : 'success',
+        title: t('trash.purged', { name: it.name }),
+        ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+      });
       await load();
     } catch (e) {
       // El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
@@ -5804,13 +5815,23 @@ export function TrashView() {
     setBusy(true);
     try {
       const todos = conId(items);
-      const quedan = privateData
+      const resultado = privateData
         ? await privateData.purge(todos)
-        : (await enTandas(todos, (x) => drive.purge(x.id, x.kind))).fallidos.length;
+        : { failed: (await enTandas(todos, (x) => drive.purge(x.id, x.kind))).fallidos.length };
+      const quedan = resultado.failed;
+      const retained = (resultado.sourceRetained ?? 0) > 0;
       toast.notify(
         quedan === 0
-          ? { tone: 'success', title: t('trash.emptiedAll') }
-          : { tone: 'danger', title: t('trash.emptyAllPartial', { count: quedan }) },
+          ? {
+              tone: retained ? 'warning' : 'success',
+              title: t('trash.emptiedAll'),
+              ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+            }
+          : {
+              tone: 'danger',
+              title: t('trash.emptyAllPartial', { count: quedan }),
+              ...(retained ? { description: t('trash.purgeSourceRetained') } : {}),
+            },
       );
       setEmptyAllOpen(false);
       await load();

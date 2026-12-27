@@ -334,7 +334,7 @@ export const sk: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Prihlásenie zablokované po neúspešných pokusoch',
   'activity.kind.password_changed': 'Heslo zmenené',
   'activity.kind.mfa_enabled': 'Dvojkrokové overenie zapnuté',
-  'activity.kind.mfa_disabled': 'Dvojkrokové overenie vypnuté',
+  'activity.kind.mfa_disabled': 'Overovacia aplikácia odstránená',
   'activity.kind.recovery_codes': 'Nové kódy na obnovenie',
   'activity.kind.passkey_added': 'Prístupový kľúč pridaný',
   'activity.kind.passkey_removed': 'Prístupový kľúč odstránený',

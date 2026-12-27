@@ -332,6 +332,7 @@ export function ContactDetail({
             </Button>
           ) : null}
           <Dropdown
+            cierraAlElegir
             label={t('detail.moreActions')}
             align="end"
             trigger={({ onClick, ...aria }) => (
@@ -347,92 +348,54 @@ export function ContactDetail({
               />
             )}
           >
-            {(close) => (
-              <>
-                {reunionHref ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      window.open(reunionHref, '_blank', 'noopener');
-                    }}
-                  >
-                    {t('detail.meeting')}
-                  </MenuItem>
-                ) : null}
-                {primaryEmail ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      void copiar(primaryEmail, 'detail.emailCopied');
-                    }}
-                  >
-                    {t('detail.copyEmail')}
-                  </MenuItem>
-                ) : null}
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    void copiar(
-                      textoDeFicha(contact.fullName, details, contact.organization),
-                      'detail.cardCopied',
-                    );
-                  }}
-                >
-                  {t('detail.copyCard')}
-                </MenuItem>
-                {enlace ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      void copiar(enlace(contact), 'detail.linkCopied');
-                    }}
-                  >
-                    {t('detail.copyLink')}
-                  </MenuItem>
-                ) : null}
-                {onDuplicar ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      onDuplicar(contact);
-                    }}
-                  >
-                    {t('detail.duplicate')}
-                  </MenuItem>
-                ) : null}
-                <MenuItem
-                  onClick={() => {
-                    close();
-                    downloadVcf(exportFilename(contact.fullName), [contact.vcard]);
-                  }}
-                >
-                  {t('detail.export')}
-                </MenuItem>
-                {onCompartir && details ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      onCompartir(
-                        contact,
-                        textoDeFicha(contact.fullName, details, contact.organization),
-                      );
-                    }}
-                  >
-                    {t('detail.shareByEmail')}
-                  </MenuItem>
-                ) : null}
-                {onMerge ? (
-                  <MenuItem
-                    onClick={() => {
-                      close();
-                      onMerge(contact);
-                    }}
-                  >
-                    {t('detail.merge')}
-                  </MenuItem>
-                ) : null}
-              </>
-            )}
+            {reunionHref ? (
+              <MenuItem onClick={() => window.open(reunionHref, '_blank', 'noopener')}>
+                {t('detail.meeting')}
+              </MenuItem>
+            ) : null}
+            {primaryEmail ? (
+              <MenuItem onClick={() => void copiar(primaryEmail, 'detail.emailCopied')}>
+                {t('detail.copyEmail')}
+              </MenuItem>
+            ) : null}
+            <MenuItem
+              onClick={() =>
+                void copiar(
+                  textoDeFicha(contact.fullName, details, contact.organization),
+                  'detail.cardCopied',
+                )
+              }
+            >
+              {t('detail.copyCard')}
+            </MenuItem>
+            {enlace ? (
+              <MenuItem onClick={() => void copiar(enlace(contact), 'detail.linkCopied')}>
+                {t('detail.copyLink')}
+              </MenuItem>
+            ) : null}
+            {onDuplicar ? (
+              <MenuItem onClick={() => onDuplicar(contact)}>{t('detail.duplicate')}</MenuItem>
+            ) : null}
+            <MenuItem
+              onClick={() => downloadVcf(exportFilename(contact.fullName), [contact.vcard])}
+            >
+              {t('detail.export')}
+            </MenuItem>
+            {onCompartir && details ? (
+              <MenuItem
+                onClick={() =>
+                  onCompartir(
+                    contact,
+                    textoDeFicha(contact.fullName, details, contact.organization),
+                  )
+                }
+              >
+                {t('detail.shareByEmail')}
+              </MenuItem>
+            ) : null}
+            {onMerge ? (
+              <MenuItem onClick={() => onMerge(contact)}>{t('detail.merge')}</MenuItem>
+            ) : null}
           </Dropdown>
         </div>
       </header>
@@ -771,6 +734,7 @@ function GroupChips({
       )}
       {onToggle ? (
         <Dropdown
+          cierraAlElegir
           label={t('detail.addLabel')}
           align="start"
           trigger={(props) => (

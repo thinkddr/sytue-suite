@@ -6,7 +6,6 @@ package calendario
 import (
 	"image/color"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,6 +17,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -90,7 +90,7 @@ var AnchoEje = tema.Espacio(14)
 func escalonTight(e tema.Escalon) tema.Escalon { return tema.Escalon{Tam: e.Tam, Linea: e.Tam * 1.25} }
 
 // cifrasDeHora son las de «03:07 p. m.», sin la mitad del día.
-var cifrasDeHora = regexp.MustCompile(`\d+\D\d+`)
+var cifrasDeHora = expresion.Perezosa(`\d+\D\d+`)
 
 // lineaBase es dónde cae la línea base DENTRO de la caja de línea de un escalón, la
 // misma que pinta `ui.ColocarTexto`. Sirve para `items-baseline`. Siempre en

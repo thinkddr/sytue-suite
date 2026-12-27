@@ -18,7 +18,6 @@ import (
 	"errors"
 	"math"
 	"math/big"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,6 +26,8 @@ import (
 
 	"golang.org/x/text/cases"
 	"golang.org/x/text/language"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Value es el valor calculado de una celda o subexpresión: float64, string, bool o
@@ -222,7 +223,7 @@ func errorsIsRange(err error) bool {
 	return errors.As(err, &ne) && errors.Is(ne.Err, strconv.ErrRange)
 }
 
-var reNumero = regexp.MustCompile(`^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`)
+var reNumero = expresion.Perezosa(`^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`)
 
 // numeroLimpio es lo que se guarda como número al escribirlo en una celda: cifras, con «%»
 // final opcional (parseLiteral).
@@ -243,12 +244,12 @@ func numeroLimpio(t string) (float64, bool) {
 
 var (
 	// «1,234.5» o «1.234,5»: miles de tres en tres.
-	reMiles     = regexp.MustCompile(`^[-+]?\d{1,3}(?:(?:,\d{3})+(?:\.\d*)?|(?:\.\d{3})+,\d*|(?:\.\d{3}){2,})$`)
-	reFraccion  = regexp.MustCompile(`^([-+]?)(\d+)` + jsS + `+(\d+)/(\d+)$`)
-	reMenosTras = regexp.MustCompile(`^[^-+]*\d` + jsS + `*-$`)
-	reMoneda    = regexp.MustCompile(`^([-+]?)` + jsS + `*[$€£¥]` + jsS + `*`)
-	reMonedaFin = regexp.MustCompile(jsS + `*[$€£¥]$`)
-	reComa      = regexp.MustCompile(`^[-+]?\d*,\d+$`)
+	reMiles     = expresion.Perezosa(`^[-+]?\d{1,3}(?:(?:,\d{3})+(?:\.\d*)?|(?:\.\d{3})+,\d*|(?:\.\d{3}){2,})$`)
+	reFraccion  = expresion.Perezosa(`^([-+]?)(\d+)` + jsS + `+(\d+)/(\d+)$`)
+	reMenosTras = expresion.Perezosa(`^[^-+]*\d` + jsS + `*-$`)
+	reMoneda    = expresion.Perezosa(`^([-+]?)` + jsS + `*[$€£¥]` + jsS + `*`)
+	reMonedaFin = expresion.Perezosa(jsS + `*[$€£¥]$`)
+	reComa      = expresion.Perezosa(`^[-+]?\d*,\d+$`)
 )
 
 // signoDeTexto quita los negativos entre paréntesis o con el signo detrás.

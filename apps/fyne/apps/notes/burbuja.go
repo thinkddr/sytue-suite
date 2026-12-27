@@ -34,16 +34,12 @@ func (e *EditorNota) armarBurbuja() *flotante {
 	}
 	enlace := nuevoBotonBarra(EnlaceD, iconos.Ninguno, t("editor.linkTool", nil), nil)
 	enlace.AlPulsar = func() {
-		e.zona.pararSalidaMovil()
-		llamar1(e.AlEnlazar, fyne.CanvasObject(enlace))
+		e.desplegar(func() { llamar1(e.AlEnlazar, fyne.CanvasObject(enlace)) })
 	}
 	// Como la barra flotante de un editor de páginas: negrita, cursiva, el resto del
 	// formato en «Más formato» y el enlace; así cabe en un teléfono a 44 por botón.
 	mas := e.botonDeOrden(FormatoD, iconos.Ninguno, t("editor.moreFormatting", nil), nil)
-	mas.AlPulsar = func() {
-		e.zona.pararSalidaMovil()
-		e.menuFormato(mas)
-	}
+	mas.AlPulsar = func() { e.desplegar(func() { e.menuFormato(mas) }) }
 	formato := make([]fyne.CanvasObject, 0, 8)
 	formato = append(formato,
 		boton(NegritaD, t("editor.bold", nil), atajo(t("editor.bold", nil), ui.AtajoDelSistema("Ctrl+B")), func() { e.Orden("b", "") }),

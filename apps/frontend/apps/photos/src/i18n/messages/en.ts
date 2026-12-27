@@ -237,6 +237,8 @@ export const en = {
   'viewer.askPlaceholder': 'What does the sign say?',
   'viewer.askSend': 'Ask',
   'viewer.askFailed': 'The question could not be answered',
+  'viewer.encryptedNote':
+    "This photo is only decrypted on this device. Similar photos, nearby and memories don't include it, and Sytue AI only sees it if you ask about it.",
   'viewer.askNotSaved': 'The answer is not saved to the photo.',
   'viewer.infoDescription': 'What is in the photo',
   'viewer.infoTags': 'Tags',

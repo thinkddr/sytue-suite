@@ -52,7 +52,7 @@ func esTrazo(h Herramienta) bool { return h == Lapiz || h == Goma }
 
 func esLinea(h Herramienta) bool {
 	switch h {
-	case Linea, Flecha, Medida, Llamada, Diametro, Radio, AreaDeCirculo:
+	case Linea, Flecha, Medida, Llamada, Diametro, Radio, AreaDeCirculo, Calibrar:
 		return true
 	default:
 		return false
@@ -261,6 +261,7 @@ func (h *Hoja) generarPrevia(w, alto int) image.Image {
 	if g == nil || seleccionaTexto(h.herramienta) || w <= 0 || alto <= 0 {
 		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
+	w, alto = acotarRaster(w, alto)
 	tinta := h.tinta
 	switch h.herramienta {
 	case EditarObjetos, MarcarArticulo:

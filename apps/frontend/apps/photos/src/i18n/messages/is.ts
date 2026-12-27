@@ -235,6 +235,8 @@ export const is: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Hvað stendur á skiltinu?',
   'viewer.askSend': 'Spyrja',
   'viewer.askFailed': 'Ekki tókst að svara spurningunni',
+  'viewer.encryptedNote':
+    'Þessi mynd er aðeins afkóðuð á þessu tæki. Svipaðar myndir, Í nágrenninu og minningar taka hana ekki með og Sytue AI sér hana aðeins ef þú spyrð um hana.',
   'viewer.askNotSaved': 'Svarið er ekki vistað í myndinni.',
   'viewer.infoDescription': 'Hvað er á myndinni',
   'viewer.infoTags': 'Merki',

@@ -410,10 +410,13 @@ type panelFirmas struct {
 	// sellarLTV es la casilla de sellar el documento al añadir la validación a largo plazo.
 	sellarLTV bool
 	// comparando es la firma con la que se compara, contada desde uno; pararComparacion lo deja, y
-	// alComparar es por qué no se ha podido.
-	comparando       int
-	pararComparacion context.CancelFunc
-	alComparar       string
+	// alComparar es por qué no se ha podido. guardarTurno y mantenerComparacion evitan que la
+	// recarga al guardar antes de comparar cancele la comparación que se acaba de pedir.
+	comparando          int
+	pararComparacion    context.CancelFunc
+	alComparar          string
+	guardarTurno        int
+	mantenerComparacion *Documento
 
 	vista *fyne.Container
 }
@@ -431,34 +434,67 @@ func (l *PanelLateral) firmas() fyne.CanvasObject {
 // fichero, y enseñar «Válida» sobre bytes que ya no son los verificados es lo único que
 // esta pantalla no puede permitirse.)
 func (f *panelFirmas) olvidar() {
-	f.informe, f.estado, f.alComparar = nil, verificacionLista, ""
+	f.informe, f.estado = nil, verificacionLista
 	f.version++
+	if f.mantenerComparacion != nil && f.l.pant != nil && f.l.pant.doc == f.mantenerComparacion {
+		return
+	}
+	f.alComparar = ""
 	f.dejarDeComparar()
 }
 
 func (f *panelFirmas) dejarDeComparar() {
+	f.guardarTurno++
+	f.mantenerComparacion = nil
 	if f.comparando > 0 {
-		f.pararComparacion()
+		if f.pararComparacion != nil {
+			f.pararComparacion()
+			f.pararComparacion = nil
+		}
 		f.comparando = 0
 	}
 }
 
 // compararCon enseña qué ha cambiado desde esa firma, contada desde uno. Pulsado otra vez, para.
+// Si había respuestas o textos sin guardar, los guarda antes para que la comparación los refleje.
 func (f *panelFirmas) compararCon(firma int) {
 	otra := f.comparando != firma
 	f.dejarDeComparar()
 	f.alComparar = ""
 	if p := f.l.pant; otra && p != nil && p.doc != nil {
 		f.comparando = firma
-		f.pararComparacion = p.compararCon(&comparador{abierto: p.doc, firma: firma}, func(v *vistaComparada, err error) {
-			f.comparando = 0
-			if err != nil {
-				f.alComparar = p.falloAlComparar(err)
-			} else {
-				p.ponerComparada(v)
+		doc, turno := p.doc, f.guardarTurno
+		iniciar := func() {
+			if p.doc != doc || f.guardarTurno != turno || f.comparando != firma {
+				return
 			}
+			f.pararComparacion = p.compararCon(&comparador{abierto: p.doc, firma: firma}, func(v *vistaComparada, err error) {
+				f.comparando, f.pararComparacion, f.mantenerComparacion = 0, nil, nil
+				if err != nil {
+					f.alComparar = p.falloAlComparar(err)
+				} else {
+					p.ponerComparada(v)
+				}
+				f.rehacer()
+			})
 			f.rehacer()
-		})
+		}
+		if p.HayRespuestas() {
+			f.mantenerComparacion = doc
+			p.guardarRelleno(func(ok bool) {
+				if p.doc != doc || f.guardarTurno != turno || f.comparando != firma {
+					return
+				}
+				if !ok {
+					f.comparando, f.mantenerComparacion = 0, nil
+					f.rehacer()
+					return
+				}
+				iniciar()
+			})
+		} else {
+			iniciar()
+		}
 	}
 	f.rehacer()
 }

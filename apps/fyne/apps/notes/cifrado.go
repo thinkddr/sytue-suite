@@ -139,29 +139,26 @@ func (p *Pantalla) pedirContrasena(c api.NotesCrypto, id string, recordada bool)
 		casilla.Marcada = recordada
 		extra = casilla
 	}
-	p.dialogoClave(false, extra, func(pass string) error {
+	p.dialogoClave(false, extra, func(pass string) (func(bool), error) {
 		clave, err := api.AbrirCifradoNotas(c, pass)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		defer clear(clave)
 		seguir := false
 		p.enHiloEsperar(func() { seguir = vigente() })
 		if !seguir {
 			clear(clave)
-			return context.Canceled
+			return nil, context.Canceled
 		}
 		if p.Recordar != nil {
 			p.recordarClave(id, clave, recordar.Load())
 		}
-		p.enHiloEsperar(func() {
-			if vigente() {
+		return func(sigue bool) {
+			defer clear(clave)
+			if sigue && vigente() {
 				p.abrirCon(id, clave)
-			} else {
-				clear(clave)
 			}
-		})
-		return nil
+		}, nil
 	})
 }
 
@@ -178,7 +175,7 @@ func (p *Pantalla) abrirCon(id string, clave []byte) {
 	for i, n := range p.notas {
 		crudas[i] = n.Crudo
 	}
-	p.notas = p.deNotas(crudas)
+	p.notas = p.vistasDe(crudas)
 	// La nota vinculada de un enlace esperaba a que el cuaderno se abriera: la web la
 	// crea en cuanto `bloqueado` pasa a falso.
 	p.migrarContenido()
@@ -188,12 +185,13 @@ func (p *Pantalla) abrirCon(id string, clave []byte) {
 	p.Repintar()
 }
 
-// olvidarClaveActiva limpia la copia que posee la pantalla, exclusivamente en el
+// olvidarClaveActiva limpia la copia que posee la pantalla y las fotos ya leídas, exclusivamente en el
 // hilo de la interfaz. Las operaciones pendientes poseen sus propias copias y las
 // limpian al terminar; nunca se modifica el slice entregado por el recordador.
 func (p *Pantalla) olvidarClaveActiva() {
 	clear(p.clave)
 	p.clave = nil
+	olvidarTodasLasFotos() // las de un cuaderno cifrado se guardan descifradas
 }
 
 // tarjetaBloqueado es lo que enseña un cuaderno cerrado en lugar de sus notas: la pantalla de
@@ -218,13 +216,14 @@ func (p *Pantalla) bloquear() {
 		return
 	}
 	p.creando = false
+	p.soltarCifrados()
 	p.olvidarClaveActiva()
 	p.bloqueado = p.activo.Cifrado
 	crudas := make([]api.Note, len(p.notas))
 	for i, n := range p.notas {
 		crudas[i] = n.Crudo
 	}
-	p.notas = p.deNotas(crudas)
+	p.notas = p.vistasDe(crudas)
 	p.Repintar()
 }
 
@@ -232,8 +231,11 @@ func (p *Pantalla) bloquear() {
 // diez caracteres) para cifrar; si no, una para abrir. `probar` deriva la clave —medio
 // segundo de PBKDF2, en su rutina— y devuelve `api.ErrCifrado` si no es la buena.
 //
+// Lo que devuelve corre en el hilo ya cerrado el diálogo, porque quitar una capa se lleva las
+// que se hayan abierto encima; `sigue` es false si se canceló mientras se derivaba.
+//
 // `extra` va debajo de la contraseña, si no es nil: la casilla de recordarla.
-func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func(pass string) error) {
+func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func(pass string) (func(sigue bool), error)) {
 	if p.win == nil {
 		return
 	}
@@ -296,7 +298,7 @@ func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func
 		ok.Refresh()
 		secreto := pass.Texto()
 		p.iniciar(func() {
-			err := probar(secreto)
+			seguir, err := probar(secreto)
 			p.enHilo(func() {
 				ok.Cargando = false
 				ok.Refresh()
@@ -304,7 +306,9 @@ func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func
 					pintar(t("crypto.wrong", nil))
 					return
 				}
+				sigue := d.Abierto()
 				d.Cerrar()
+				seguir(sigue)
 			})
 		})
 	}
@@ -328,19 +332,22 @@ func (p *Pantalla) dialogoClave(crear bool, extra fyne.CanvasObject, probar func
 // cifrarCuaderno es encender el interruptor de cifrado en los ajustes: la contraseña dos
 // veces y los parámetros nuevos, que se guardan con el cuaderno.
 func (p *Pantalla) cifrarCuaderno(listo func(crypto json.RawMessage)) {
-	p.dialogoClave(true, nil, func(pass string) error {
+	p.dialogoClave(true, nil, func(pass string) (func(bool), error) {
 		c, _, err := api.NuevoCifradoNotas(pass)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		crudo, err := json.Marshal(c)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		// La clave NO se queda: como en la web, el cuaderno recién cifrado se abre
 		// cerrado y se desbloquea con la contraseña que se acaba de poner.
-		p.enHilo(func() { listo(crudo) })
-		return nil
+		return func(sigue bool) {
+			if sigue {
+				listo(crudo)
+			}
+		}, nil
 	})
 }
 
@@ -468,7 +475,7 @@ func (m *migracionNotas) ejecutar() {
 	if err == nil {
 		m.pantalla.enHiloEsperar(func() {
 			if m.vigente() {
-				m.pantalla.notas = m.pantalla.deNotas(lista)
+				m.pantalla.notas = m.pantalla.vistasDe(lista)
 			}
 		})
 		for _, n := range lista {
@@ -515,7 +522,7 @@ func (m *migracionNotas) aceptar(old, nueva api.Note) {
 	p := m.pantalla
 	for i, n := range p.notas {
 		if n.ID == old.ID && n.Crudo.UpdatedAt.Equal(old.UpdatedAt) {
-			p.notas[i] = p.deNota(nueva)
+			p.notas[i] = p.vistaDe(nueva)
 		}
 	}
 }
@@ -534,6 +541,7 @@ func (m *migracionNotas) terminar(err error) {
 	} else {
 		p.migrando = false
 		p.aplicarEntrante()
+		p.reintentarFallidos()
 	}
 	p.Repintar()
 }

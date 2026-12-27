@@ -8,6 +8,7 @@ import (
 	"math"
 	"slices"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 
@@ -71,6 +72,177 @@ func (p *Pantalla) marcarCensura(nuevas []ZonaCensura) {
 func (p *Pantalla) soltarCensura() {
 	c := &p.censura
 	p.zonas, c.leidas, c.leido, c.de, c.pedida = nil, nil, false, nil, nil
+}
+
+// reordenarCensura remapea el número de página de las zonas sin guardar al reordenar o quitar
+// páginas del documento (`reordenar` de `Censura.tsx`).
+func (p *Pantalla) reordenarCensura(orden []int) {
+	if len(p.zonas) == 0 && len(p.censura.leidas) == 0 {
+		return
+	}
+	p.zonas = reordenarMarcas(p.zonas, orden)
+	p.censura.leidas = reordenarMarcas(p.censura.leidas, orden)
+	if p.Contenido != nil {
+		p.refrescarMarcas()
+		p.Recomponer()
+	}
+}
+
+// reordenarMarcas remapea el número de página de cada marca según `orden`, donde `orden[nueva]` es
+// el índice 0-based de la página original (o -1 para una página recién insertada). Las páginas
+// borradas descartan sus zonas; las duplicadas copian la zona sin Indice (`aspectoDeCensura.ts`).
+func reordenarMarcas(zonas []ZonaCensura, orden []int) []ZonaCensura {
+	usadas := map[int]bool{}
+	var out []ZonaCensura
+	for nueva, vieja := range orden {
+		if vieja < 0 {
+			continue
+		}
+		duplicada := usadas[vieja]
+		usadas[vieja] = true
+		for _, z := range zonas {
+			if z.Pagina != vieja {
+				continue
+			}
+			copia := z
+			copia.Pagina = nueva
+			if duplicada {
+				copia.Indice = nil
+			}
+			out = append(out, copia)
+		}
+	}
+	return out
+}
+
+// ordenDePaginas deduce la permutación `orden[nueva] = vieja` (0-based, -1 si es nueva) de una
+// operación `op: paginas`; nil si las páginas no cambian de número (`aspectoDeCensura.ts`).
+func ordenDePaginas(campos map[string]string, totalAntes int, hojasAntes []Pagina, totalDespues int) []int {
+	if len(campos) == 0 || totalAntes <= 0 {
+		return nil
+	}
+	texto := campos["paginas"]
+	switch campos["op"] {
+	case "extraer":
+		return ordenExtraer(texto, totalAntes, hojasAntes)
+	case "borrar":
+		return ordenBorrar(texto, totalAntes, hojasAntes)
+	case "invertir":
+		return ordenInvertir(texto, totalAntes, hojasAntes)
+	case "insertar", "indice":
+		return ordenInsertar(campos, totalAntes, totalDespues)
+	case "reemplazar":
+		return ordenReemplazar(texto, totalAntes, hojasAntes, totalDespues)
+	default:
+		return nil
+	}
+}
+
+func ordenExtraer(texto string, totalAntes int, hojasAntes []Pagina) []int {
+	pedidas := paginasPedidas(texto, totalAntes, hojasAntes)
+	if len(pedidas) == 0 {
+		return nil
+	}
+	out := make([]int, len(pedidas))
+	for i, n := range pedidas {
+		out[i] = n - 1
+	}
+	return out
+}
+
+func ordenBorrar(texto string, totalAntes int, hojasAntes []Pagina) []int {
+	pedidas := paginasPedidas(texto, totalAntes, hojasAntes)
+	if len(pedidas) == 0 {
+		return nil
+	}
+	quitadas := map[int]bool{}
+	for _, n := range pedidas {
+		quitadas[n] = true
+	}
+	out := make([]int, 0, totalAntes)
+	for i := range totalAntes {
+		if !quitadas[i+1] {
+			out = append(out, i)
+		}
+	}
+	return out
+}
+
+func ordenInvertir(texto string, totalAntes int, hojasAntes []Pagina) []int {
+	todas := make([]int, totalAntes)
+	for i := range totalAntes {
+		todas[i] = i
+	}
+	if strings.TrimSpace(texto) == "" {
+		slices.Reverse(todas)
+		return todas
+	}
+	pedidas := paginasPedidas(texto, totalAntes, hojasAntes)
+	if len(pedidas) < 2 {
+		return nil
+	}
+	for i, n := range pedidas {
+		todas[n-1] = pedidas[len(pedidas)-1-i] - 1
+	}
+	return todas
+}
+
+func ordenInsertar(campos map[string]string, totalAntes, totalDespues int) []int {
+	anadidas := max(0, totalDespues-totalAntes)
+	if anadidas == 0 {
+		return nil
+	}
+	despuesDe := totalAntes
+	for _, clave := range []string{"tras", "despues_de"} {
+		if v := strings.TrimSpace(campos[clave]); v != "" {
+			if n, err := strconv.Atoi(v); err == nil {
+				despuesDe = max(0, min(totalAntes, n))
+				break
+			}
+		}
+	}
+	out := make([]int, 0, totalAntes+anadidas)
+	for i := range despuesDe {
+		out = append(out, i)
+	}
+	for range anadidas {
+		out = append(out, -1)
+	}
+	for i := despuesDe; i < totalAntes; i++ {
+		out = append(out, i)
+	}
+	return out
+}
+
+func ordenReemplazar(texto string, totalAntes int, hojasAntes []Pagina, totalDespues int) []int {
+	pedidas := paginasPedidas(texto, totalAntes, hojasAntes)
+	if len(pedidas) == 0 {
+		return nil
+	}
+	quitadas := map[int]bool{}
+	primera := totalAntes
+	for _, n := range pedidas {
+		quitadas[n-1] = true
+		primera = min(primera, n-1)
+	}
+	var antes, despues []int
+	for i := range totalAntes {
+		if quitadas[i] {
+			continue
+		}
+		if i < primera {
+			antes = append(antes, i)
+		} else {
+			despues = append(despues, i)
+		}
+	}
+	anadidas := max(0, totalDespues-len(antes)-len(despues))
+	out := make([]int, 0, len(antes)+anadidas+len(despues))
+	out = append(out, antes...)
+	for range anadidas {
+		out = append(out, -1)
+	}
+	return append(out, despues...)
 }
 
 // ---- Las que lleva el documento ----

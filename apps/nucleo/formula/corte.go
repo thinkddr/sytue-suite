@@ -4,10 +4,11 @@
 package formula
 
 import (
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Corte es cortar y pegar: qué rango de qué hoja va a cuál, y cuánto se corre
@@ -25,7 +26,7 @@ func (r Rect) Dentro(q Rect) bool {
 	return q.C1 >= r.C1 && q.C2 <= r.C2 && q.R1 >= r.R1 && q.R2 <= r.R2
 }
 
-var reExtremos = regexp.MustCompile(`(\$?)([A-Za-z]*)(\$?)(\d*)`)
+var reExtremos = expresion.Perezosa(`(\$?)([A-Za-z]*)(\$?)(\d*)`)
 
 // Correr es «$A$1:B2» corrida, con sus «$»: el dato se ha movido, no la fórmula.
 func (k Corte) Correr(a1 string) string {

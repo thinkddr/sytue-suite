@@ -146,7 +146,7 @@ export const it: AppCatalog<typeof en> = {
 
   'layout.label': 'Disposizione',
   'layout.tree': 'Albero',
-  'layout.tree.hint': 'Le note ad albero a sinistra e la nota a destra. È la vista predefinita.',
+  'layout.tree.hint': 'Le note ad albero a sinistra e la nota a destra.',
   'tree.rename': 'Rinomina',
   'tree.newInside': 'Nuova nota dentro',
   'tree.unnest': 'Sposta fuori dalla nota padre',

@@ -7,6 +7,8 @@ package store
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -281,6 +283,73 @@ func TestPrecioMinimoDeLos30DiasAnteriores(t *testing.T) {
 		minimos, err := s.PreciosMinimos30Dias(ctx, "minimos", x.sitio)
 		if err != nil || minimos[variante] != 900 {
 			t.Fatalf("mínimo = %v, %v; quiero 900", minimos, err)
+		}
+	})
+}
+
+// ActivarTienda exige los mismos datos legales reales que publicar en vivo (domain.EsLegalCompleto):
+// rechaza el antiguo formato {name, address} y las sociedades españolas sin registro, y activa la
+// tienda cuando holder_name, dirección con campos, correo y registro están completos.
+func TestActivarTiendaConDatosLegalesReales(t *testing.T) {
+	dosRoles(t, func(t *testing.T, s *Store, super *pg.Pool) {
+		ctx := context.Background()
+		x := sembrarTienda(t, super, "activar", "tienda-activar")
+		if _, err := super.Exec(ctx, `
+			UPDATE store_settings
+			   SET enabled = false,
+			       countries = '{ES}',
+			       shipping = '[{"id":"std","name":{"es":"Estándar"},"price_cents":490,"vat_rate":21,"countries":["ES"]}]'
+			 WHERE site_id = $1`, x.sitio); err != nil {
+			t.Fatal(err)
+		}
+
+		// 1. Formato legado {name, address en texto} rechazado.
+		if _, err := super.Exec(ctx, `UPDATE sites SET legal = '{"tax_id":"B12345678","name":"Tienda SL","address":"Calle Mayor 1"}' WHERE id = $1`, x.sitio); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ActivarTienda(ctx, "activar", x.sitio); !errors.Is(err, domain.ErrTiendaNoLista) {
+			t.Fatalf("formato legado: err = %v; quiero ErrTiendaNoLista", err)
+		}
+
+		// 2. Datos legales reales pero sociedad española sin registro mercantil -> rechazado.
+		incompleto, err := json.Marshal(domain.DatosLegales{
+			HolderName: "Tienda Activar SL",
+			TaxID:      "B12345678",
+			Country:    "ES",
+			Address:    domain.DireccionLegal{Street: "Calle Mayor 1", PostalCode: "28013", City: "Madrid"},
+			Email:      "legal@activar.example",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := super.Exec(ctx, `UPDATE sites SET legal = $1 WHERE id = $2`, incompleto, x.sitio); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ActivarTienda(ctx, "activar", x.sitio); !errors.Is(err, domain.ErrTiendaNoLista) {
+			t.Fatalf("sociedad sin registro: err = %v; quiero ErrTiendaNoLista", err)
+		}
+
+		// 3. Datos legales completos (holder_name + dirección estructurada + registro) -> activa.
+		completo, err := json.Marshal(domain.DatosLegales{
+			HolderName: "Tienda Activar SL",
+			TaxID:      "B12345678",
+			Country:    "ES",
+			Address:    domain.DireccionLegal{Street: "Calle Mayor 1", PostalCode: "28013", City: "Madrid"},
+			Email:      "legal@activar.example",
+			Registry:   "RM Madrid Tomo 1, Folio 2, Hoja M-3",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := super.Exec(ctx, `UPDATE sites SET legal = $1 WHERE id = $2`, completo, x.sitio); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.ActivarTienda(ctx, "activar", x.sitio); err != nil {
+			t.Fatalf("ActivarTienda con datos legales completos falló: %v", err)
+		}
+		st, err := s.ObtenerAjustesTienda(ctx, "activar", x.sitio)
+		if err != nil || !st.Enabled {
+			t.Fatalf("store_settings.enabled = %v (%v); quiero true", st.Enabled, err)
 		}
 	})
 }

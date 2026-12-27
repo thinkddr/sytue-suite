@@ -13,7 +13,8 @@ package guiones
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"regexp"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Cotas del código y de una ejecución. Ninguna es técnica; son las de un guion de oficina.
@@ -64,10 +65,10 @@ func ResultadoFinal(s string) bool {
 
 // ReCodigoError es la forma del código de error que se audita: corto y nunca texto
 // libre (que podría arrastrar contenido del documento o de la base).
-var ReCodigoError = regexp.MustCompile(`^[a-z0-9_.-]{0,64}$`)
+var ReCodigoError = expresion.Perezosa(`^[a-z0-9_.-]{0,64}$`)
 
 // ReHash es un SHA-256 en hexadecimal.
-var ReHash = regexp.MustCompile(`^[0-9a-f]{64}$`)
+var ReHash = expresion.Perezosa(`^[0-9a-f]{64}$`)
 
 // HashCodigo es el SHA-256 hexadecimal del código: lo que una aprobación avala.
 func HashCodigo(codigo string) string {

@@ -9,11 +9,12 @@ import (
 	"html"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
 	"github.com/google/uuid"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Lo de Teams que es más que leer y escribir texto: abrir un chat nuevo, mandar ficheros
@@ -22,7 +23,7 @@ import (
 
 // PersonaTeams es como se nombra a alguien al abrir un chat: su id de Microsoft Entra o
 // su nombre principal (el correo de la organización).
-var PersonaTeams = regexp.MustCompile(`^[^\s/?#@'"\\()]{1,128}@[^\s/?#@'"\\()]{1,255}$`)
+var PersonaTeams = expresion.Perezosa(`^[^\s/?#@'"\\()]{1,128}@[^\s/?#@'"\\()]{1,255}$`)
 
 func personaTeamsValida(p string) bool {
 	_, err := uuid.Parse(p)
@@ -239,7 +240,7 @@ func (g *Graph) BajarCompartido(ctx context.Context, enlace string) (Contenido, 
 
 // alojado es un contenido alojado en un mensaje (una imagen pegada): su id en la
 // dirección que va en el HTML.
-var alojado = regexp.MustCompile(`hostedContents/([A-Za-z0-9=_%+.-]{1,1000})/\$value`)
+var alojado = expresion.Perezosa(`hostedContents/([A-Za-z0-9=_%+.-]{1,1000})/\$value`)
 
 // Alojados son los ids de los contenidos alojados (imágenes pegadas) de un mensaje.
 func (m MensajeGraph) Alojados() []string {

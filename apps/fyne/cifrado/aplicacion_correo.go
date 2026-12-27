@@ -162,6 +162,13 @@ func (a *AplicacionCorreo) Start() {
 // Retry vuelve a intentar lo que toque.
 func (a *AplicacionCorreo) Retry() { a.host.reintentar() }
 
+// CancelarEspera corta cualquier espera al navegador abierta en la puerta de la bóveda.
+func (a *AplicacionCorreo) CancelarEspera() {
+	if a != nil && a.host != nil && a.host.vigente != nil {
+		a.host.vigente.CancelarEspera()
+	}
+}
+
 // Close desmonta lo de la bóveda y cierra la app de Matrix.
 func (a *AplicacionCorreo) Close() {
 	a.host.cerrar()

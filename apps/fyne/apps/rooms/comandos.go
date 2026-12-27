@@ -6,7 +6,6 @@ package rooms
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -16,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -28,7 +28,7 @@ const UmbralAvisoMasivo = 8
 
 // reATodos es `CHANNEL_MENTION`, IGUAL que `channelMentionRE` del servicio: si se
 // separan, se confirma un aviso que no llega a nadie o se avisa a todos sin preguntar.
-var reATodos = regexp.MustCompile(`(^|[^\w@])@(channel|here|all)($|\W)`)
+var reATodos = expresion.Perezosa(`(^|[^\w@])@(channel|here|all)($|\W)`)
 
 // MencionaATodos es `mentionsWholeChannel`.
 func MencionaATodos(texto string) bool { return reATodos.MatchString(texto) }

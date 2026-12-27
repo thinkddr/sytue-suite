@@ -54,15 +54,15 @@ func cuandoExista(w fyne.Window, f func(*glfw.Window)) {
 	go fyne.Do(mirar)
 }
 
-// seguir la maximiza si estaba maximizada y se queda escuchando cuándo pierde el foco y
-// cuándo se cierra. Fyne tiene un solo receptor por app para lo primero y uno por ventana
+// seguir la maximiza si estaba maximizada —salvo donde el doble clic del sistema no sabría
+// restaurarla después— y se queda escuchando cuándo pierde el foco y cuándo se cierra. Fyne tiene un solo receptor por app para lo primero y uno por ventana
 // para lo segundo, y los dos están ocupados: aquí se encadenan los de GLFW.
 func seguir(w fyne.Window, r *recordada) {
 	cuandoExista(w, func(gw *glfw.Window) {
 		if r.clave == Principal {
 			escritorio.FijarVentana(Nativa(w))
 		}
-		if r.ultima.Maximizada {
+		if r.ultima.Maximizada && !escritorio.DobleClicRellena() {
 			gw.Maximize()
 		}
 		var foco glfw.FocusCallback

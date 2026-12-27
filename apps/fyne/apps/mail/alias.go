@@ -6,7 +6,6 @@ package mail
 import (
 	"context"
 	"errors"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -17,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -37,7 +37,7 @@ type GestorAlias interface {
 var _ GestorAlias = (*api.Mail)(nil)
 
 // pareceCorreo es `EMAIL_RE`: solo evita llamadas obviamente inválidas.
-var pareceCorreo = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var pareceCorreo = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // PistaAlias es `draftHint`: el tono y la clave de la pista bajo la dirección.
 func PistaAlias(borrador, principal string, alias []api.MailAlias) (ui.TonoAyuda, string) {

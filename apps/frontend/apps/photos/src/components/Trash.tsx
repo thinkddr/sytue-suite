@@ -322,6 +322,7 @@ function Papelera({
                     Su nombre es el de la foto: es el menú DE esa foto. */}
                 <span class="absolute right-1 bottom-1" hidden={seleccion !== null}>
                   <Dropdown
+                    cierraAlElegir
                     label={f.name}
                     align="end"
                     trigger={(props) => (
@@ -330,29 +331,19 @@ function Papelera({
                       </IconButton>
                     )}
                   >
-                    {(cerrar) => (
-                      <>
-                        <MenuItem
-                          icon={<Icon name="undo" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            void volver([f]);
-                          }}
-                        >
-                          {t('trash.restore')}
-                        </MenuItem>
-                        <MenuItem
-                          danger
-                          icon={<Icon name="trash" size={16} />}
-                          onClick={() => {
-                            cerrar();
-                            setConfirmando([f]);
-                          }}
-                        >
-                          {t('trash.purge')}
-                        </MenuItem>
-                      </>
-                    )}
+                    <MenuItem
+                      icon={<Icon name="undo" size={16} />}
+                      onClick={() => void volver([f])}
+                    >
+                      {t('trash.restore')}
+                    </MenuItem>
+                    <MenuItem
+                      danger
+                      icon={<Icon name="trash" size={16} />}
+                      onClick={() => setConfirmando([f])}
+                    >
+                      {t('trash.purge')}
+                    </MenuItem>
                   </Dropdown>
                 </span>
               </li>

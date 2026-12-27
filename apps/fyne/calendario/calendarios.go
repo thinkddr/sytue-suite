@@ -6,7 +6,6 @@ package calendario
 import (
 	"bytes"
 	"context"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +13,7 @@ import (
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 
@@ -313,7 +313,7 @@ func (a *App) confirmarBorrarCalendario(c api.Calendar) {
 }
 
 // pareceURL es `looksLikeUrl`: http(s) con host. El servicio valida de verdad.
-var pareceURL = regexp.MustCompile(`(?i)^https?://[^\s/]+`)
+var pareceURL = expresion.Perezosa(`(?i)^https?://[^\s/]+`)
 
 // formularioSuscripcion es SubscribeModal: un feed ICS externo como calendario de solo
 // lectura, con Ciruela (el color de Calendar) por defecto. Bajo la frase, el

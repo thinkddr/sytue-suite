@@ -5,8 +5,9 @@ package api
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // # Los enlaces de los avisos del Hub, del lado de quien los recibe
@@ -201,7 +202,7 @@ func LeerCompartido(u *url.URL) (string, bool) {
 }
 
 // uuidEvento es el `UUID` de `pages/events/[id].ts`.
-var uuidEvento = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+var uuidEvento = expresion.Perezosa(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 
 // LeerEvento es el id de `…/events/<id>`, con el prefijo que sea delante (`/calendar`,
 // el de la web) y —si trae— la organización detrás de él, que es la forma de los avisos
@@ -237,7 +238,7 @@ func LeerAccion(producto string, u *url.URL) string {
 // y guiones, sin guiones al borde. El formato lo fija `platform/pkg/tenancy` y lo replica
 // la web (`RE_SLUG_ORG` de packages/config/src/organizacion.ts); este módulo no depende
 // del de la plataforma por diseño, igual que la web no puede importar Go.
-var reSlugOrg = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
+var reSlugOrg = expresion.Perezosa(`^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$`)
 
 func esSlugDeOrg(s string) bool { return reSlugOrg.MatchString(s) }
 

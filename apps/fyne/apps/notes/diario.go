@@ -11,7 +11,6 @@ import (
 	"errors"
 	"html"
 	"image/color"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -27,12 +26,18 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	colaNotas "git.sytue.eu/sytue/one/apps/nucleo/notas"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
-var atajoFinal = regexp.MustCompile(`(^|\s)(dd|tt) $`)
+// diaDe es el día de una fecha `AAAA-MM-DD`. Va en UTC a propósito: un día del calendario no
+// tiene hora, y en la zona de quien lo lee el que empieza sin medianoche —Chile, Cuba o Egipto,
+// al cambiar la hora— salía como el anterior (i18n.StartOfDay).
+func diaDe(fecha string) (time.Time, error) { return time.Parse(time.DateOnly, fecha) }
+
+var atajoFinal = expresion.Perezosa(`(^|\s)(dd|tt) $`)
 
 // expandirAtajos cambia `dd ` y `tt ` recién tecleados por la fecha ISO y la hora de
 // 24 h, como client/diario.ts.
@@ -139,7 +144,7 @@ func (p *Pantalla) abrirDia(date string) {
 	if p.abriendoDia || p.svc == nil || !p.hayRed() && p.Almacen == nil {
 		return
 	}
-	d, err := time.ParseInLocation(time.DateOnly, date, time.Local)
+	d, err := diaDe(date)
 	if err != nil {
 		return
 	}
@@ -461,7 +466,7 @@ func conMayuscula(s string) string {
 // (y «Hoy») con el segmentado de la vista a la derecha.
 func (p *Pantalla) cabeceraDiaria(v tema.Variante, interior float32, acciones []fyne.CanvasObject) (fyne.CanvasObject, time.Time, bool) {
 	t := p.tr.T
-	dia, _ := time.ParseInLocation(time.DateOnly, p.activo.Crudo.DailyDate, time.Local)
+	dia, _ := diaDe(p.activo.Crudo.DailyDate)
 	// El año en gris y, si lo es, «Hoy» en el color de marca: lo único de color en la
 	// cabecera (`.notes-day-sub` y `.notes-day-today`).
 	piezasSub := []fyne.CanvasObject{lineaTok(strconv.Itoa(dia.Year()), tema.TextoSM, ui.Normal, "text-subtle", v)}
@@ -805,7 +810,7 @@ func (p *Pantalla) atajoDiario(a string) bool {
 		llamar0(p.lateral.AlHoy)
 		return true
 	}
-	dia, err := time.ParseInLocation(time.DateOnly, p.activo.Crudo.DailyDate, time.Local)
+	dia, err := diaDe(p.activo.Crudo.DailyDate)
 	if p.vista != VistaCuaderno || err != nil {
 		return false
 	}

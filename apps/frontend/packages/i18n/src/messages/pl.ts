@@ -112,6 +112,8 @@ export const pl: Catalog = {
   'vault.gateLater': 'Wróć za jakiś czas',
   'vault.gateNote': 'Twoje dane są szyfrowane i otwierane na Twoich urządzeniach.',
   'vault.gateShow': 'Pokaż hasło',
+  'vault.aiNote':
+    'Ta treść jest zaszyfrowana end-to-end. Gdy używasz Sytue AI, to urządzenie wysyła ją tam, aby można było ją przeczytać i odpowiedzieć. Dzieje się to tylko na Twoją prośbę, a to, co zapisane, pozostaje zaszyfrowane.',
   'matrix.incoming': 'Zweryfikuj to urządzenie',
   'matrix.match': 'Zgadzają się',
   'matrix.mismatch': 'Nie zgadzają się',

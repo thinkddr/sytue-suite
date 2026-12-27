@@ -504,6 +504,7 @@
   "viewer.downloadReducedFailed": "Samazināto kopiju neizdevās sagatavot.",
   "viewer.edit": "Rediģēt",
   "viewer.editDescription": "Rediģēt aprakstu",
+  "viewer.encryptedNote": "Šis fotoattēls tiek atšifrēts tikai šajā ierīcē. Līdzīgie fotoattēli, Tuvumā un atmiņas to neietver, un Sytue AI to redz tikai tad, ja par to jautājat.",
   "viewer.imageCopied": "Attēls nokopēts",
   "viewer.info": "Informācija",
   "viewer.infoCamera": "Kamera",

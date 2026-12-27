@@ -87,9 +87,33 @@ func enMargen(o fyne.CanvasObject, m float32) fyne.CanvasObject {
 	return container.New(ui.Margen{Izq: m, Arr: m, Der: m, Abj: m}, o)
 }
 
-// texto pone una línea en (x, y).
+// conLetraPropia dice si el campo declara su letra en /DA.
+func (s SitioDeCampo) conLetraPropia() bool {
+	return s.Fuente != "" || s.Negrita || s.Cursiva || s.Remate || s.AnchoFijo
+}
+
+// cara es la fuente que pide el /DA del campo; nil usa la normal de la suite.
+func (s SitioDeCampo) cara() fyne.Resource {
+	if !s.conLetraPropia() {
+		return nil
+	}
+	return caraDe(letra{Negrita: s.Negrita, Cursiva: s.Cursiva, Remate: s.Remate, AnchoFijo: s.AnchoFijo})
+}
+
+func (z *campoHoja) medirTexto(s string, e tema.Escalon) float32 {
+	if cara := z.s.cara(); cara != nil {
+		m, _ := fyne.CurrentApp().Driver().RenderedTextSize(s, e.Tam, fyne.TextStyle{}, cara)
+		return m.Width
+	}
+	return ui.Medir(s, e, ui.Normal).Width
+}
+
+// texto pone una línea en (x, y) con la fuente del campo.
 func (z *campoHoja) texto(c *fyne.Container, s string, e tema.Escalon, tinta color.Color, x, y float32) {
 	t := ui.Texto(s, e, ui.Normal, tinta)
+	if cara := z.s.cara(); cara != nil {
+		t.FontSource = cara
+	}
 	ui.ColocarTexto(t, e, x, y)
 	c.Add(t)
 }
@@ -111,10 +135,10 @@ func (z *campoHoja) dibujarTexto(c *fyne.Container, util fyne.Size) {
 	m := float32(z.h.zoom)
 	lineas, y := []string{s}, (util.Height-e.Linea)/2
 	if z.x.VariasLineas {
-		lineas, y = renglonesDe(s, e, util.Width-2*m), m
+		lineas, y = renglonesDeConCara(s, e, util.Width-2*m, z.s.cara()), m
 	}
 	for i, l := range lineas {
-		x, sobra := m, util.Width-2*m-ui.Medir(l, e, ui.Normal).Width
+		x, sobra := m, util.Width-2*m-z.medirTexto(l, e)
 		switch alineacion {
 		case 1:
 			x += sobra / 2
@@ -145,7 +169,7 @@ func (z *campoHoja) dibujarPeine(c *fyne.Container, util fyne.Size) {
 		}
 		if i < len(s) {
 			letra := string(s[i])
-			z.texto(c, letra, e, z.tinta(), x+(casilla-ui.Medir(letra, e, ui.Normal).Width)/2, (util.Height-e.Linea)/2)
+			z.texto(c, letra, e, z.tinta(), x+(casilla-z.medirTexto(letra, e))/2, (util.Height-e.Linea)/2)
 		}
 	}
 }
@@ -198,7 +222,9 @@ func (z *campoHoja) rotuloDeFirma(v tema.Variante) fyne.CanvasObject {
 	s := z.p.t("pdf.fields.signHere")
 	util := fyne.NewSize(float32(c.Ancho*z.h.zoom), float32(c.Alto*z.h.zoom))
 	k := container.NewWithoutLayout()
-	z.texto(k, s, e, tema.Color("accent-text", sobreElPapel(z.h.papel, v)), (util.Width-ui.Medir(s, e, ui.Normal).Width)/2, (util.Height-e.Linea)/2)
+	t := ui.Texto(s, e, ui.Normal, tema.Color("accent-text", sobreElPapel(z.h.papel, v)))
+	ui.ColocarTexto(t, e, (util.Width-ui.Medir(s, e, ui.Normal).Width)/2, (util.Height-e.Linea)/2)
+	k.Add(t)
 	if z.h.giro != 0 {
 		return girado(k, util, z.h.giro)
 	}

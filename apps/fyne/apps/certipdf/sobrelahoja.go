@@ -85,8 +85,12 @@ func (p *Pantalla) sincronizarHojas() {
 	if p.dibujando != nil && p.dibujando.Herramienta() != hm {
 		p.dejarDibujo()
 	}
+	if hm != Calibrar && p.medir.calibLista {
+		p.medir.calibLista = false
+	}
 	for _, h := range p.hojas {
 		h.AlGesto, h.AlPulsar, h.AlPasar = p.alGesto, p.pulsarEn, p.pasarPor
+		h.medidaViva = p.lecturaViva
 		grosor := float64(p.barra.trazo().grosor)
 		if hm == Goma {
 			grosor = 2 * radioDeGoma(p.barra.trazo().grosor)
@@ -252,10 +256,14 @@ func (p *Pantalla) alGesto(h *Hoja, g Gesto, fin bool) {
 		return
 	}
 	rect := rectPDF(pag, g)
+	if hm == Calibrar {
+		p.alTrazarCalibracion(pag, [2]float64{ax, ay}, [2]float64{bx, by})
+		return
+	}
 	// La línea se decide ANTES que la caja: una línea en diagonal también tiene ancho y
 	// alto, y mirando primero la caja las tres de línea dibujarían un rectángulo.
 	if esLinea(hm) {
-		p.ponerLinea(hm, AnotacionNueva{
+		p.ponerLinea(pag, hm, AnotacionNueva{
 			Pagina: pag.Numero - 1, Tipo: tipoDeAnotacion[hm], Puntos: [][2]float64{{ax, ay}, {bx, by}},
 			Color: rgb, Opacidad: 1, Grosor: grosor,
 		})
@@ -335,7 +343,7 @@ func (p *Pantalla) gestoSobreLoPuesto(h *Hoja, g Gesto, fin bool) bool {
 }
 
 // ponerLinea pone una anotación de línea entre sus dos puntos.
-func (p *Pantalla) ponerLinea(hm Herramienta, a AnotacionNueva) {
+func (p *Pantalla) ponerLinea(pag Pagina, hm Herramienta, a AnotacionNueva) {
 	// Un clic sin arrastrar no es una línea: quedaría una anotación de longitud cero
 	// imposible de ver.
 	if math.Hypot(a.Puntos[1][0]-a.Puntos[0][0], a.Puntos[1][1]-a.Puntos[0][1]) < 2 {
@@ -343,8 +351,9 @@ func (p *Pantalla) ponerLinea(hm Herramienta, a AnotacionNueva) {
 	}
 	switch hm {
 	case Medida, Diametro, Radio, AreaDeCirculo:
-		// La medida la escribe el motor, a la escala del plano.
-		a.Escala = escalaEscrita(p.barra.Escala)
+		// La medida la escribe el motor, a la escala del plano (o del /VP en ese punto) y con el decimal del idioma.
+		a.Escala = p.escalaParaMedir(pag, a.Puntos[0][0], a.Puntos[0][1])
+		a.Decimal = p.separadorDecimal()
 	case Llamada:
 		// De lo que señala a donde va su texto.
 		p.preguntar(p.t("pdf.prompt.text"), "", true, func(texto string) {
@@ -625,7 +634,11 @@ func (p *Pantalla) franjaCampos() fyne.CanvasObject {
 	acciones := []fyne.CanvasObject{tipo, quitar, crear}
 	if len(p.Contenido.camposPorPagina()) > 0 {
 		if len(p.camposNuevos) == 0 {
-			texto = p.t("pdf.field.hint")
+			clave := "pdf.field.hint"
+			if ui.EsTactil() {
+				clave = "pdf.field.hint.touch"
+			}
+			texto = p.t(clave)
 		}
 		orden := accionDeFranja(p.t("pdf.field.order"), "text", false, p.abrirOrdenDeCampos)
 		orden.PY = tema.Espacio(1)

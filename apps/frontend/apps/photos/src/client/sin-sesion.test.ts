@@ -24,7 +24,7 @@ afterEach(() => {
 
 const llamadas = {
   describir: () => describirFoto('f1'),
-  preguntar: () => preguntarFoto('f1', '¿Dónde es?'),
+  preguntar: () => preguntarFoto({ id: 'f1' }, '¿Dónde es?'),
   agrupar: () => agruparFotos([]),
 };
 

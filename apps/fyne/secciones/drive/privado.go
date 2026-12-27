@@ -5,18 +5,14 @@ package drive
 
 import (
 	"context"
-	"errors"
 	"sync"
-	"time"
 
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/drive"
-	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	nucleodrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -31,7 +27,7 @@ type repositorioPrivado interface {
 // avisadorPrivado es lo que la bóveda tiene que decir sin que nadie se lo pregunte.
 type avisadorPrivado interface {
 	OnDisplaced(func())
-	SetAside(context.Context) (int, error)
+	SetAside(context.Context) ([]string, error)
 }
 
 var _ avisadorPrivado = (*nucleodrive.Repository)(nil)
@@ -39,7 +35,6 @@ var _ avisadorPrivado = (*nucleodrive.Repository)(nil)
 // One immutable presenter and repository per identity. UI callbacks always retain
 // their original screen; they never acquire the next account's data service.
 type drivePrivado struct {
-	panel          *cifrado.Panel
 	identidad      func() (auth.IdentitySnapshot, bool)
 	iniciar        func(context.Context, func(context.Context, repositorioPrivado, func(context.Context) error)) error
 	cerrarPaneles  func(func())
@@ -76,7 +71,6 @@ type cicloDrive struct {
 	pendientes       []func(*drive.Pantalla)
 	refresco         func()
 	repetir          bool
-	timer            *time.Timer
 }
 
 func (c *cicloDrive) repositorio() repositorioPrivado {
@@ -86,35 +80,13 @@ func (c *cicloDrive) repositorio() repositorioPrivado {
 }
 
 // alHilo pasa fn al hilo de la interfaz: con despachar si lo hay (las pruebas lo
-// ponen para llevar el paso), y si no con el de Fyne. No depende de instalar, que
-// es solo del panel de Matrix: con el Drive en la bóveda nadie lo llamaba, despachar
-// se quedaba sin poner y la app se cerraba nada más abrirse el Drive (v4.0.17, iOS).
+// ponen para llevar el paso), y si no con el de Fyne.
 func (d *drivePrivado) alHilo(fn func()) {
 	if d.despachar != nil {
 		d.despachar(fn)
 		return
 	}
 	fyne.Do(fn)
-}
-
-func (d *drivePrivado) instalar() {
-	if d.panel == nil {
-		return
-	}
-	c := d.ciclo
-	d.panel.AlEvento = func(_ mx.DecryptedEvent, err error) {
-		if err != nil || !d.vigente(c) || d.pantalla == nil || c.timer != nil {
-			return
-		}
-		c.timer = time.AfterFunc(150*time.Millisecond, func() {
-			d.alHilo(func() {
-				c.timer = nil
-				if d.vigente(c) && d.pantalla != nil {
-					d.pantalla.Recargar()
-				}
-			})
-		})
-	}
 }
 
 func (d *drivePrivado) vigente(c *cicloDrive) bool {
@@ -219,10 +191,6 @@ func (d *drivePrivado) retirar() func() {
 		c.cancel()
 	}
 	c.pendientes, c.refresco = nil, nil
-	if c.timer != nil {
-		c.timer.Stop()
-		c.timer = nil
-	}
 	var once sync.Once
 	return func() {
 		once.Do(func() {
@@ -259,12 +227,7 @@ func (d *drivePrivado) preparar(ctx context.Context) {
 			}
 			c.ocupado = false
 			if err != nil {
-				// Recuperar es del panel de Matrix; la bóveda no tiene panel.
-				if d.panel != nil && errors.Is(err, mx.ErrRecoveryRequired) {
-					d.panel.Recuperar()
-				} else {
-					d.avisarCarga(err)
-				}
+				d.avisarCarga(err)
 				return
 			}
 			p, err := d.montar(c.ctx, repo)
@@ -314,7 +277,7 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 	}
 	c.jobs.Go(func() {
 		_, err := repo.ResumeUploads(c.ctx)
-		apartado := 0
+		var apartado []string
 		if avisa != nil {
 			apartado, _ = avisa.SetAside(c.ctx)
 		}
@@ -322,8 +285,8 @@ func (d *drivePrivado) activar(c *cicloDrive, repo repositorioPrivado, p *drive.
 			if !d.vigente(c) {
 				return
 			}
-			if apartado > 0 {
-				p.AvisarApartado()
+			if len(apartado) > 0 {
+				p.AvisarApartado(apartado)
 			}
 			if d.pantalla != nil {
 				d.pantalla.Recargar()
@@ -395,29 +358,4 @@ func (d *drivePrivado) cuandoLista(fn func(*drive.Pantalla)) {
 	if d.mostrar != nil {
 		d.mostrar()
 	}
-}
-
-// autorizarAlmacen runs interactive root consent before constructing a repository
-// or taking its work lease. The existing presenter drain joins this job before
-// the panels retire their SDK keys; late UI callbacks cannot adopt another user.
-func (d *drivePrivado) autorizarAlmacen(ctx context.Context, prepare func(context.Context) error, ready func()) {
-	c := d.ciclo
-	if ctx.Err() != nil || !d.vigente(c) || c.ocupado {
-		return
-	}
-	c.ocupado = true
-	c.jobs.Go(func() {
-		err := prepare(ctx)
-		d.alHilo(func() {
-			if ctx.Err() != nil || !d.vigente(c) {
-				return
-			}
-			c.ocupado = false
-			if err != nil {
-				d.avisar(err)
-				return
-			}
-			ready()
-		})
-	})
 }

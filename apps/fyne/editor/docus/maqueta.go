@@ -917,7 +917,16 @@ type medidaLinea struct {
 // puntal de la letra del bloque, lo más alto de lo que lleva y lo que pide una imagen
 // apoyada abajo. Una línea con solo un flotante no ocupa.
 func medirLinea(fl0 []ficha, base rico.Estilo, interl, x, y float32, pos int) (linea, medidaLinea) {
+	n := 0
+	for _, f := range fl0 {
+		if !f.salto {
+			n += len(f.trozos)
+		}
+	}
 	l := linea{y: y, desde: pos, hasta: pos}
+	if n > 0 {
+		l.piezas = make([]pieza, 0, n) // una pieza pesa cientos de bytes: que no crezca a trompicones
+	}
 	m := medidaLinea{finTexto: x, renglon: -1}
 	// El puntal: la línea mide al menos lo que pide la letra del bloque, aunque esté
 	// vacía o lleve solo un superíndice.

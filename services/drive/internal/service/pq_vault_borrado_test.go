@@ -47,10 +47,13 @@ func (a *almacenDeTrozos) Delete(ctx context.Context, t tenancy.Tenant, clave st
 // trozosMarcados completa lo que se le pide y hace de barrido con los que queden.
 type trozosMarcados struct {
 	cipherBlobStore
-	completados [][]string
-	antesDe     time.Time
-	pendientes  []store.CifradoBorrado
-	resultado   store.ResultadoDeCifrados
+	completados       [][]string
+	antesDe           time.Time
+	pendientes        []store.CifradoBorrado
+	resultado         store.ResultadoDeCifrados
+	sinCitarAntesDe   time.Time
+	sinCitar          []store.CifradoBorrado
+	sinCitarResultado store.ResultadoDeCifrados
 }
 
 func (c *trozosMarcados) CompleteCipherBlobsDelete(_ context.Context, _ string, blobs []domain.CipherBlob) (int, error) {
@@ -75,6 +78,37 @@ func (c *trozosMarcados) BarrerCifradosBorrados(ctx context.Context, antesDe tim
 		}
 	}
 	return c.resultado, nil
+}
+
+func (c *trozosMarcados) BarrerCifradosSinCitar(
+	ctx context.Context,
+	antesDe time.Time,
+	_ int,
+	admitir func(context.Context, store.CifradoBorrado) error,
+	borrar func(context.Context, string, store.CifradoBorrado) error,
+) (store.ResultadoDeCifrados, error) {
+	c.sinCitarAntesDe = antesDe
+	for _, p := range c.sinCitar {
+		if admitir != nil {
+			if err := admitir(ctx, p); err != nil {
+				if errors.Is(err, domain.ErrLegalHold) || errors.Is(err, domain.ErrRetencionDesconocida) {
+					c.sinCitarResultado.Esperando++
+				} else {
+					c.sinCitarResultado.Fallidos++
+				}
+				continue
+			}
+		}
+		switch err := borrar(ctx, p.Organizacion, p); {
+		case errors.Is(err, domain.ErrLegalHold), errors.Is(err, domain.ErrRetencionDesconocida):
+			c.sinCitarResultado.Esperando++
+		case err != nil:
+			c.sinCitarResultado.Fallidos++
+		default:
+			c.sinCitarResultado.Borrados++
+		}
+	}
+	return c.sinCitarResultado, nil
 }
 
 func trozosDePrueba(n int) []domain.CipherBlob {
@@ -239,5 +273,55 @@ func TestElBarridoTerminaLosTrozosBorrados(t *testing.T) {
 	}
 	if margen := time.Since(cipher.antesDe); margen < gracia || margen > gracia+time.Minute {
 		t.Fatalf("margen %v; quiero %v, para no pisar una baja en curso", margen, gracia)
+	}
+}
+
+// Los trozos sin citar vencidos se barren en la ronda periódica, respetando su margen
+// de gracia (24h por defecto o VaultChunkGrace) y la retención legal en Mail.
+func TestElBarridoLimpiaLosTrozosSinCitar(t *testing.T) {
+	almacen := &almacenDeTrozos{fakeBlobs: &fakeBlobs{}, fallan: map[string]error{"u-err": errBoom}}
+	cipher := &trozosMarcados{sinCitar: []store.CifradoBorrado{
+		{Organizacion: "acme", Blob: domain.CipherBlob{Product: "drive", OwnerSub: "alice", StorageKey: "u-ok"}},
+		{Organizacion: "acme", Blob: domain.CipherBlob{Product: "mail", OwnerSub: "alice", StorageKey: "u-mail-hold"}},
+		{Organizacion: "globex", Blob: domain.CipherBlob{Product: "drive", OwnerSub: "bob", StorageKey: "u-err"}},
+	}}
+	s := svcWithRetention(&fakeStore{}, almacen, 0)
+	s.cipher = cipher
+	s.mail, _ = mailDePrueba(t, 200, `{"held":true}`)
+	if _, err := s.PurgeExpiredTrash(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(almacen.borradas, []string{"acme/u-ok", "globex/u-err"}) ||
+		cipher.sinCitarResultado != (store.ResultadoDeCifrados{Borrados: 1, Esperando: 1, Fallidos: 1}) {
+		t.Fatalf("borradas=%v resultado=%+v", almacen.borradas, cipher.sinCitarResultado)
+	}
+	if margen := time.Since(cipher.sinCitarAntesDe); margen < graciaSinCitarPorDefecto || margen > graciaSinCitarPorDefecto+time.Minute {
+		t.Fatalf("margen sin citar %v; quiero %v", margen, graciaSinCitarPorDefecto)
+	}
+
+	// Con VaultChunkGrace configurado, el barrido usa exactamente ese plazo.
+	s.cfg.VaultChunkGrace = 6 * time.Hour
+	cipher.sinCitar = nil
+	if _, err := s.PurgeExpiredTrash(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if margen := time.Since(cipher.sinCitarAntesDe); margen < 6*time.Hour || margen > 6*time.Hour+time.Minute {
+		t.Fatalf("margen configurado %v; quiero 6h", margen)
+	}
+}
+
+func TestAppendPQVaultRecordValidaTrozosCitados(t *testing.T) {
+	ctx := store.WithOwner(tenantCtx(t), "alice")
+	st := &fakePQVaultStore{}
+	s := &Service{pqVault: st}
+
+	badCtx := store.WithPQVaultCitedBlobs(ctx, []string{"corto"})
+	if _, err := s.AppendPQVaultRecord(badCtx, "drive", bovedaDePrueba, "tx-1", cifrado); !errors.Is(err, domain.ErrInvalidName) || len(st.records) != 0 {
+		t.Fatalf("invalid cited blob should fail validation: err=%v records=%d", err, len(st.records))
+	}
+
+	goodCtx := store.WithPQVaultCitedBlobs(ctx, []string{letras(1), letras(2)})
+	if _, err := s.AppendPQVaultRecord(goodCtx, "drive", bovedaDePrueba, "tx-1", cifrado); err != nil || len(st.records) != 1 {
+		t.Fatalf("valid cited blobs rejected: err=%v records=%d", err, len(st.records))
 	}
 }

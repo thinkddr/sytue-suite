@@ -144,6 +144,13 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           active={style.s ?? false}
           onAction={() => setStyle({ s: !style.s })}
         />
+        <RibbonButton
+          commandId="style"
+          icon="superscript"
+          label={t('format.superscript')}
+          active={style.sup ?? false}
+          onAction={() => setStyle({ sup: !style.sup })}
+        />
         <RibbonColorSwatch
           commandId="style"
           icon="textColor"

@@ -164,41 +164,7 @@ func (p *Pantalla) dialogoAjustes(c *Cuaderno, padre string) {
 	guardar := ui.NuevoBoton(t("common.save", nil), nil)
 	guardar.Inerte = strings.TrimSpace(titulo.Texto()) == ""
 	cancelar := ui.NuevoBoton(t("common.cancel", nil), nil).Con(ui.Fantasma, ui.TallaMD)
-	var borrar fyne.CanvasObject
-	if c != nil && p.esDuenoCuaderno(c) {
-		borrar = ui.NuevoBoton(t("notebook.delete", nil), func() {
-			p.confirmar(t("notebook.delete", nil), t("notebook.deleteConfirm", i18n.Vars{"title": c.Titulo}),
-				t("common.delete", nil), func() {
-					p.cerrarAjustes()
-					{
-						notaFuncion := p.borrarCuaderno
-						notaArgumento0 := *c
-						p.iniciar(func() { notaFuncion(notaArgumento0) })
-					}
-				})
-		}).Con(ui.Peligro, ui.TallaMD)
-	}
-	// Archivar va junto a borrar, como en la web: solo su dueño y nunca un diario.
-	acciones := sinNil([]fyne.CanvasObject{borrar})
-	// Desarchivar solo la cabeza de la rama: un hijo devuelto con el padre aún archivado
-	// colgaría de uno que no se ve. El servicio también lo niega.
-	if c != nil && p.esMio(c.Crudo.OwnerSub) && c.Crudo.DailyDate == "" &&
-		(!c.Archivado || slices.ContainsFunc(raicesArchivadas(p.cuadernos), func(r Cuaderno) bool { return r.ID == c.ID })) {
-		clave := "archive.archive"
-		if c.Archivado {
-			clave = "archive.unarchive"
-		}
-		archivar := ui.NuevoBoton(t(clave, nil), func() {
-			p.cerrarAjustes()
-			{
-				notaFuncion := p.archivar
-				notaArgumento0 := *c
-				notaArgumento1 := !c.Archivado
-				p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
-			}
-		}).Con(ui.Secundario, ui.TallaMD)
-		acciones = append(acciones, archivar)
-	}
+	acciones := p.accionesIzquierdaAjustes(c)
 	derecha := len(acciones)
 	acciones = append(acciones, cancelar, guardar)
 	// Eliminar y archivar a la izquierda en escritorio; en el teléfono, de dos en dos a
@@ -235,15 +201,35 @@ func (p *Pantalla) dialogoAjustes(c *Cuaderno, padre string) {
 		if c != nil {
 			id = c.ID
 		}
+		teniaEnlace := c != nil && p.enlacePublico(c, c.Publico) != ""
 		in := entradaAjustes(c, padre, titulo.Texto(), strings.TrimSpace(emoji.Texto()), f)
 		p.iniciar(func() {
-			err := p.guardarCuaderno(id, in)
+			guardado, err := p.guardarCuaderno(id, in)
 			p.enHilo(func() {
 				guardar.Cargando = false
 				guardar.Refresh()
-				if err == nil {
-					p.cerrarAjustes()
+				if err != nil || p.ajustes != d {
+					return
 				}
+				// Al publicar un cuaderno (o crear uno público), dejar abierto el
+				// diálogo con el enlace recién acuñado para copiarlo sin reabrirlo.
+				if !teniaEnlace && p.enlacePublico(&guardado, guardado.Publico) != "" {
+					if c == nil {
+						p.cerrarAjustes()
+						p.dialogoAjustes(&guardado, "")
+						return
+					}
+					c = &guardado
+					f = formAjustes{
+						color: c.Color, disposicion: c.Vista.Clave(), visibilidad: c.Publico,
+						indexable: c.Crudo.Indexable, cifrado: c.Cifrado,
+					}
+					titulo.PonerTexto(c.Titulo)
+					emoji.PonerTexto(c.Emoji)
+					pintar()
+					return
+				}
+				p.cerrarAjustes()
 			})
 		})
 	}
@@ -257,6 +243,45 @@ func (p *Pantalla) cerrarAjustes() {
 		p.ajustes.Cerrar()
 		p.ajustes = nil
 	}
+}
+
+func (p *Pantalla) accionesIzquierdaAjustes(c *Cuaderno) []fyne.CanvasObject {
+	t := p.tr.T
+	var borrar fyne.CanvasObject
+	if c != nil && p.esDuenoCuaderno(c) {
+		borrar = ui.NuevoBoton(t("notebook.delete", nil), func() {
+			p.confirmar(t("notebook.delete", nil), t("notebook.deleteConfirm", i18n.Vars{"title": c.Titulo}),
+				t("common.delete", nil), func() {
+					p.cerrarAjustes()
+					cuaderno := *c
+					p.iniciar(func() { p.borrarCuaderno(cuaderno) })
+				})
+		}).Con(ui.Peligro, ui.TallaMD)
+	}
+	// Archivar va junto a borrar, como en la web: solo su dueño y nunca un diario.
+	acciones := sinNil([]fyne.CanvasObject{borrar})
+	// Desarchivar solo la cabeza de la rama: un hijo devuelto con el padre aún archivado
+	// colgaría de uno que no se ve. El servicio también lo niega.
+	if c != nil && p.esMio(c.Crudo.OwnerSub) && c.Crudo.DailyDate == "" &&
+		(!c.Archivado || slices.ContainsFunc(raicesArchivadas(p.cuadernos), func(r Cuaderno) bool { return r.ID == c.ID })) {
+		clave := "archive.archive"
+		if c.Archivado {
+			clave = "archive.unarchive"
+		}
+		archivar := ui.NuevoBoton(t(clave, nil), func() {
+			p.cerrarAjustes()
+			cuaderno := *c
+			archivarAhora := !c.Archivado
+			hacer := func() error { p.archivar(cuaderno, archivarAhora); return nil }
+			if cuaderno.ID == p.activo.ID {
+				p.trasGuardar(hacer) // lo que se estuviera escribiendo en él, antes de que se vaya
+				return
+			}
+			p.lanzar(hacer)
+		}).Con(ui.Secundario, ui.TallaMD)
+		acciones = append(acciones, archivar)
+	}
+	return acciones
 }
 
 // anchoCuerpoAjustes sigue siendo el ancho inicial del editor de etiquetas.

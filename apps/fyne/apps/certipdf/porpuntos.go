@@ -181,6 +181,26 @@ func (h *Hoja) enCurso() *Gesto {
 	return &Gesto{Desde: t[0], Hasta: t[0], Trazo: t}
 }
 
+// puntosEnCurso devuelve las esquinas reales de la geometría en curso (con el puntero si sigue),
+// en puntos SVG, sin el cierre visual ni el muestreo del arco. Con el cerrojo echado.
+func (h *Hoja) puntosEnCurso() [][2]float64 {
+	if !vaPorPuntos(h.herramienta) {
+		if h.gesto == nil {
+			return nil
+		}
+		g := h.ajustado(*h.gesto)
+		return [][2]float64{g.Desde, g.Hasta}
+	}
+	if len(h.puntos) == 0 {
+		return nil
+	}
+	t := append([][2]float64{}, h.puntos...)
+	if h.sigue != nil {
+		t = append(t, h.iman.en(h.zoom, *h.sigue))
+	}
+	return t
+}
+
 // pulsarEn es una pulsación sobre la hoja con una de estas herramientas.
 func (p *Pantalla) pulsarEn(h *Hoja, en [2]float64) {
 	if p.Trabajando || p.dibujando != nil && p.dibujando != h {
@@ -240,7 +260,8 @@ func (p *Pantalla) terminarDibujo() {
 		a.Puntos[i][0], a.Puntos[i][1] = APDF(h.pagina, q[0], q[1])
 	}
 	if mide(hm) {
-		a.Escala = escalaEscrita(p.barra.Escala)
+		a.Escala = p.escalaParaMedir(h.pagina, a.Puntos[0][0], a.Puntos[0][1])
+		a.Decimal = p.separadorDecimal()
 	}
 	if hm == Volumen {
 		a.Altura = altura
@@ -371,7 +392,13 @@ func (p *Pantalla) campoDeAltura(cambia func()) fyne.CanvasObject {
 	campo.Ancho = tema.Espacio(16)
 	campo.Rotulo = p.t("pdf.measure.height")
 	campo.PonerTexto(p.altura)
-	campo.AlCambiar(func(s string) { p.altura = s; cambia() })
+	campo.AlCambiar(func(s string) {
+		p.altura = s
+		cambia()
+		if p.dibujando != nil {
+			p.dibujando.refrescarPrevia()
+		}
+	})
 	campo.AlTeclear = func(e *fyne.KeyEvent) bool {
 		return e.Name != fyne.KeyBackspace && p.teclaDeDibujo(e.Name)
 	}
@@ -387,6 +414,24 @@ func (b *Barra) campoDeEscala() *ui.Entrada {
 	})
 	campo.Ancho = tema.Espacio(14)
 	campo.PonerTexto(b.Escala)
-	campo.AlCambiar(func(s string) { b.Escala = s })
+	campo.AlCambiar(func(s string) {
+		b.Escala = s
+		if b.AlCambiarEscala != nil {
+			b.AlCambiarEscala(s)
+		}
+	})
+	campo.AlEnfocar = func(dentro bool) {
+		if !dentro && b.AlConfirmarEscala != nil {
+			b.AlConfirmarEscala()
+		}
+	}
+	campo.AlTeclear = func(e *fyne.KeyEvent) bool {
+		if (e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter) && b.AlConfirmarEscala != nil {
+			soltarFoco(campo)
+			b.AlConfirmarEscala()
+			return true
+		}
+		return false
+	}
 	return campo
 }

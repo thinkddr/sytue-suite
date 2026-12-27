@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "A kicsinyített másolatot nem sikerült elkészíteni.",
   "viewer.edit": "Szerkesztés",
   "viewer.editDescription": "Leírás szerkesztése",
+  "viewer.encryptedNote": "Ez a fotó csak ezen az eszközön lesz visszafejtve. A hasonló fotók, a Közelben és az emlékek nem tartalmazzák, a Sytue AI pedig csak akkor látja, ha kérdezel róla.",
   "viewer.imageCopied": "Kép másolva",
   "viewer.info": "Információ",
   "viewer.infoCamera": "Fényképezőgép",

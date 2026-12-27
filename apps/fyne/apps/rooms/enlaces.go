@@ -8,7 +8,6 @@ import (
 	"image"
 	"io"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -19,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -63,9 +63,9 @@ func EnlacesDe(cuerpo string, tope int) []string {
 var nombresProveedor = map[string]string{"zoom": "Zoom", "meet": "Google Meet", "teams": "Microsoft Teams", "webex": "Webex"}
 
 var (
-	reZoom  = regexp.MustCompile(`/(j|my|s|w)/`)
-	reMeet  = regexp.MustCompile(`^/[a-z]{3}-[a-z]{4}-[a-z]{3}$`)
-	reWebex = regexp.MustCompile(`/(meet|join|j\.php)`)
+	reZoom  = expresion.Perezosa(`/(j|my|s|w)/`)
+	reMeet  = expresion.Perezosa(`^/[a-z]{3}-[a-z]{4}-[a-z]{3}$`)
+	reWebex = expresion.Perezosa(`/(meet|join|j\.php)`)
 )
 
 // ProveedorDeReunion es `proveedorDeReunion`: solo https y solo los hosts conocidos,

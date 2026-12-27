@@ -5,11 +5,11 @@ package model
 
 import (
 	"net/url"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
@@ -243,12 +243,12 @@ func anclaDeHref(ancla string) string {
 }
 
 var (
-	reNoMarcador   = regexp.MustCompile(`[^\p{L}\p{N}_]`)
-	reLetra        = regexp.MustCompile(`^\p{L}`)
-	reAnclaEditor  = regexp.MustCompile(`^(?:h|cap)-\d+$`)
-	reMarcaEditor  = regexp.MustCompile(`^_(h|cap)_(\d+)$`)
-	reAnclaDocx    = regexp.MustCompile(`<(?:\w+:)?hyperlink\b[^>]*\banchor="([^"]+)"`)
-	reMarcadorDocx = regexp.MustCompile(`<(?:\w+:)?bookmarkStart\b[^>]*\bname="([^"]+)"`)
+	reNoMarcador   = expresion.Perezosa(`[^\p{L}\p{N}_]`)
+	reLetra        = expresion.Perezosa(`^\p{L}`)
+	reAnclaEditor  = expresion.Perezosa(`^(?:h|cap)-\d+$`)
+	reMarcaEditor  = expresion.Perezosa(`^_(h|cap)_(\d+)$`)
+	reAnclaDocx    = expresion.Perezosa(`<(?:\w+:)?hyperlink\b[^>]*\banchor="([^"]+)"`)
+	reMarcadorDocx = expresion.Perezosa(`<(?:\w+:)?bookmarkStart\b[^>]*\bname="([^"]+)"`)
 )
 
 // anclasDocx son los marcadores del cuerpo de un .docx mientras se lee.
@@ -260,7 +260,7 @@ type anclasDocx struct {
 }
 
 func leerAnclas(doc []byte) *anclasDocx {
-	nombres := func(re *regexp.Regexp) map[string]bool {
+	nombres := func(re *expresion.Regexp) map[string]bool {
 		out := map[string]bool{}
 		for _, m := range re.FindAllSubmatch(doc, -1) {
 			out[string(m[1])] = true

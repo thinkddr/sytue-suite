@@ -210,8 +210,17 @@ func (p *PDF) guardar(ctx context.Context, carpeta, nombre, sufijo, extension st
 		return slices.ContainsFunc(hay, func(f File) bool { return strings.EqualFold(f.Name, n) })
 	}
 	tipo := cmp.Or(pdfoficina.TipoDe(pdfoficina.Formato(extension)), "application/pdf")
-	if extension == extensionZIP {
+	switch extension {
+	case extensionZIP:
 		tipo = tipoZIP
+	case "xfdf":
+		tipo = "application/vnd.adobe.xfdf"
+	case "fdf":
+		tipo = "application/vnd.fdf"
+	case "json":
+		tipo = "application/json"
+	case "csv":
+		tipo = "text/csv; charset=utf-8"
 	}
 	return p.drive.Upload(ctx, carpeta, NombreLibre(nombre, sufijo, extension, ocupado, time.Now()), tipo, cuerpo, tamano)
 }
@@ -348,11 +357,13 @@ type PDFFichero struct {
 // PDFPagina es una página tal y como la describe el motor. Ancho y alto van en puntos
 // (1/72 de pulgada) y SIN aplicar la rotación.
 type PDFPagina struct {
-	Numero   int     `json:"numero"`
-	Ancho    float64 `json:"ancho"`
-	Alto     float64 `json:"alto"`
-	Rotacion int     `json:"rotacion"`
-	Extracto string  `json:"extracto"`
+	Numero   int                         `json:"numero"`
+	Ancho    float64                     `json:"ancho"`
+	Alto     float64                     `json:"alto"`
+	Rotacion int                         `json:"rotacion"`
+	Extracto string                      `json:"extracto"`
+	Escala   float64                     `json:"escala,omitempty"`
+	Escalas  []localpdf.ViewportDeMedida `json:"escalas,omitempty"`
 }
 
 // PDFMarcador es una entrada del índice del documento (/Outlines).

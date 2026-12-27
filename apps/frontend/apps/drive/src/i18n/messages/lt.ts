@@ -613,6 +613,8 @@ export const lt: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Jo aplanke jau yra elementas pavadinimu „{name}“.',
   'trash.restoreFailed': 'Nepavyko atkurti.',
   'trash.purged': '„{name}“ ištrintas visam laikui.',
+  'trash.purgeSourceRetained':
+    'Serveris vis dar saugo dalį senosios kopijos (pavyzdžiui, jei ja dalijamasi arba ji pasikeitė po šifravimo).',
   'trash.purgeDenied': '„{name}“ negalima ištrinti',
   'trash.purgeFailed': 'Nepavyko ištrinti.',
   'trash.emptyAll': 'Išvalyti šiukšlinę',

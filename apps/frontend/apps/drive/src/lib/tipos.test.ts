@@ -25,6 +25,7 @@ describe('tipoDe', () => {
     expect(tipoDe(el('nota', { contentType: 'audio/ogg' }))).toBe('media');
     expect(tipoDe(el('informe.docx'))).toBe('documentos');
     expect(tipoDe(el('cuentas.ods'))).toBe('documentos');
+    expect(tipoDe(el('modelo.xlsm'))).toBe('documentos');
     expect(tipoDe(el('x', { contentType: 'text/plain' }))).toBe('documentos');
     expect(tipoDe(el('copia.zip'))).toBe('otros');
   });

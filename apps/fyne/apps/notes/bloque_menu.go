@@ -249,28 +249,15 @@ func (e *EditorNota) opcionesDeBloque() []*opcionMenu {
 		return nil
 	}
 	moverUnidad := func(paso int) func() {
-		return func() {
-			e.hacer(func() {
-				i, j := e.doc.unidad(e.cur.B)
-				switch {
-				case paso < 0 && i > 0:
-					dest, _ := e.doc.unidad(i - 1)
-					e.cur = e.doc.LlevarBloque(i, dest)
-				case paso > 0 && j < len(e.doc.Bloques):
-					_, dest := e.doc.unidad(j)
-					e.cur = e.doc.LlevarBloque(i, dest)
-				}
-				e.ancla = e.cur
-			})
-		}
+		return func() { e.hacer(func() { e.cur = e.doc.moverUnidad(e.cur, paso); e.ancla = e.cur }) }
 	}
 	iU, jU := e.doc.unidad(b)
 	opcionesMoverUnidad := func() []*opcionMenu {
 		var out []*opcionMenu
-		if iU > 0 {
+		if iU > 0 || e.doc.cajaFuera(iU) != nil {
 			out = append(out, &opcionMenu{icono: iconos.ChevronArriba, rotulo: t("editor.moveUp"), hacer: moverUnidad(-1)})
 		}
-		if jU < len(e.doc.Bloques) {
+		if jU < len(e.doc.Bloques) || e.doc.cajaFuera(iU) != nil {
 			out = append(out, &opcionMenu{icono: iconos.ChevronAbajo, rotulo: t("editor.moveDown"), hacer: moverUnidad(1)})
 		}
 		return out
@@ -394,20 +381,51 @@ func (d *Documento) MoverBloque(p Pos, paso int) Pos {
 	if len(d.Bloques) == 0 || d.Bloques[p.B].Celda.EnTabla() {
 		return p
 	}
-	b := d.Bloques[p.B]
-	switch {
-	case paso < 0 && p.B > 0:
-		i, _ := d.unidad(p.B - 1)
-		d.Bloques = slices.Delete(d.Bloques, p.B, p.B+1)
-		d.Bloques = slices.Insert(d.Bloques, i, b)
-		return Pos{i, p.O}
-	case paso > 0 && p.B+1 < len(d.Bloques):
-		_, j := d.unidad(p.B + 1)
-		d.Bloques = slices.Insert(d.Bloques, j, b)
-		d.Bloques = slices.Delete(d.Bloques, p.B, p.B+1)
-		return Pos{j - 1, p.O}
+	return d.moverUnidad(p, paso)
+}
+
+// moverUnidad mueve el bloque del cursor, o su tabla o sus columnas enteras. Un panel o un
+// desplegable se pasa de una vez —en medio lo partiría en dos—, y en el borde del suyo se sale
+// de él; si es lo único que lleva, va con él.
+func (d *Documento) moverUnidad(p Pos, paso int) Pos {
+	i, j := d.unidad(p.B)
+	caja := d.cajaFuera(i)
+	if solo := caja != nil && d.cajaFuera(i-1) != caja && d.cajaFuera(j) != caja; caja != nil && !solo {
+		if paso < 0 && d.cajaFuera(i-1) != caja || paso > 0 && d.cajaFuera(j) != caja {
+			for k := i; k < j; k++ {
+				d.Bloques[k].Caja = nil
+			}
+			return p
+		}
 	}
-	return p
+	a, b := i, j // lo que cambia de sitio: [a, i) con [i, j), o [i, j) con [j, b)
+	switch {
+	case paso < 0 && i > 0:
+		a, _ = d.vecino(i-1, caja)
+	case paso > 0 && j < len(d.Bloques):
+		_, b = d.vecino(j, caja)
+	default:
+		return p
+	}
+	d.Bloques = slices.Concat(d.Bloques[:a], d.Bloques[j:b], d.Bloques[i:j], d.Bloques[a:i], d.Bloques[b:])
+	return Pos{p.B - (i - a) + (b - j), p.O}
+}
+
+// vecino son los bloques [i, j) que se saltan juntos al mover algo de la caja `desde` por
+// encima del bloque `k`: su unidad, o la caja entera si es de otra.
+func (d *Documento) vecino(k int, desde *Caja) (int, int) {
+	i, j := d.unidad(k)
+	c := d.cajaFuera(k)
+	if c == nil || c == desde {
+		return i, j
+	}
+	for i > 0 && d.cajaFuera(i-1) == c {
+		i--
+	}
+	for j < len(d.Bloques) && d.cajaFuera(j) == c {
+		j++
+	}
+	return i, j
 }
 
 // DuplicarBloque pone una copia del bloque del cursor debajo de él y el cursor en ella.

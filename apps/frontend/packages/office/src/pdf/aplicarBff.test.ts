@@ -634,3 +634,185 @@ test('se combina con lo pegado, y cada fichero llega con su marcador', async () 
   const malo = await aplicar({ ...cuerpo, rutas: [{ pdf: '%%' }] });
   expect([malo.status, await malo.json()]).toEqual([400, { error: 'bad_attachment' }]);
 });
+
+test('escala-pagina reenvía el JSON `escala` y la página al motor de edición', async () => {
+  let ruta = '';
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    ruta = String(u);
+    mandado = o?.body as FormData;
+    return Promise.resolve(new Response('%PDF-nuevo'));
+  }) as typeof fetch;
+
+  const una = await aplicar({
+    op: 'escala-pagina',
+    datos: { escala: 100, unidad: 'm' },
+    campos: { pagina: '2' },
+  });
+  expect(una.status).toBe(200);
+  expect(ruta).toContain('/pdf/edit');
+  expect(mandado!.get('op')).toBe('escala-pagina');
+  expect(mandado!.get('escala')).toBe('{"escala":100,"unidad":"m"}');
+  expect(mandado!.get('pagina')).toBe('2');
+
+  const todas = await aplicar({
+    op: 'escala-pagina',
+    datos: { escala: 50 },
+    campos: {},
+  });
+  expect(todas.status).toBe(200);
+  expect(mandado!.get('escala')).toBe('{"escala":50}');
+  expect(mandado!.has('pagina')).toBe(false);
+});
+
+test('imprimir con destino imprimir devuelve el PDF directo sin subir copia a Drive', async () => {
+  let ruta = '';
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    ruta = String(u);
+    mandado = o?.body as FormData;
+    return Promise.resolve(
+      new Response('%PDF-impresion', { headers: { 'content-type': 'application/pdf' } }),
+    );
+  }) as typeof fetch;
+
+  const res = await aplicar({
+    op: 'paginas',
+    destino: 'imprimir',
+    campos: {
+      op: 'imprimir',
+      marcadores: '0,2',
+      marcas: '1',
+      sangrado: '3',
+      sobreimpresion: '1',
+    },
+  });
+  expect(res.status).toBe(200);
+  expect(res.headers.get('content-type')).toBe('application/pdf');
+  expect(await res.text()).toBe('%PDF-impresion');
+  expect(ruta).toContain('/pdf/pages');
+  expect(mandado!.get('op')).toBe('imprimir');
+  expect(mandado!.get('marcadores')).toBe('0,2');
+  expect(mandado!.get('marcas')).toBe('1');
+  expect(mandado!.get('sangrado')).toBe('3');
+  expect(mandado!.get('sobreimpresion')).toBe('1');
+  expect(mandado!.has('paginas')).toBe(false);
+  expect(espias[3]).not.toHaveBeenCalled();
+});
+
+test('exportar-formulario manda op=exportar-datos a /pdf/form y sube la copia con su extensión y MIME', async () => {
+  let ruta = '';
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    ruta = String(u);
+    mandado = o?.body as FormData;
+    return Promise.resolve(
+      new Response('campo,valor\nNombre,Ana\n', {
+        headers: { 'content-type': 'text/csv; charset=utf-8' },
+      }),
+    );
+  }) as typeof fetch;
+
+  const res = await aplicar({
+    op: 'exportar-formulario',
+    sufijo: 'datos',
+    campos: { formato: 'csv', idioma: 'es' },
+  });
+  expect(res.status).toBe(201);
+  expect(ruta).toContain('/pdf/form');
+  expect(mandado!.get('op')).toBe('exportar-datos');
+  expect(mandado!.get('formato')).toBe('csv');
+  expect(mandado!.get('idioma')).toBe('es');
+  const cuerpo = (await res.json()) as { path: string; copia: boolean };
+  expect(cuerpo).toMatchObject({ path: '/a (datos).csv', copia: true });
+  expect(espias[3]).toHaveBeenCalledWith(
+    '/a (datos).csv',
+    expect.any(Blob),
+    'text/csv; charset=utf-8',
+  );
+});
+
+test('proteger-certificado manda op=proteger-certificado a /pdf/protect y siempre guarda copia', async () => {
+  let ruta = '';
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    ruta = String(u);
+    mandado = o?.body as FormData;
+    return Promise.resolve(new Response('%PDF-cifrado'));
+  }) as typeof fetch;
+
+  const pem = '-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----';
+  const res = await aplicar({
+    op: 'proteger-certificado',
+    destino: 'guardar',
+    campos: { certificados: pem, permisos: 'imprimir,copiar' },
+  });
+  expect(res.status).toBe(201);
+  expect(ruta).toContain('/pdf/protect');
+  expect(mandado!.get('op')).toBe('proteger-certificado');
+  expect(mandado!.get('certificados')).toBe(pem);
+  expect(mandado!.get('permisos')).toBe('imprimir,copiar');
+  expect((await res.json()) as { copia: boolean }).toMatchObject({ copia: true });
+});
+
+test('/api/pdf con op=texto-paginas reenvía al servicio /pdf/tools y devuelve las páginas', async () => {
+  let ruta = '';
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    ruta = String(u);
+    mandado = o?.body as FormData;
+    return Promise.resolve(Response.json({ paginas: ['Primera página', 'Segunda página'] }));
+  }) as typeof fetch;
+
+  const res = await aplicar({ op: 'texto-paginas', clave: 'sec' }, leer);
+  expect(res.status).toBe(200);
+  expect(ruta).toContain('/pdf/tools');
+  expect(mandado!.get('op')).toBe('texto-paginas');
+  expect(mandado!.get('clave')).toBe('sec');
+  expect(await res.json()).toEqual({ paginas: ['Primera página', 'Segunda página'] });
+});
+
+test('/api/pdf-escanear con plantilla llama a /pdf/tools op=plantilla y sube o devuelve el PDF', async () => {
+  const escanear = (await import('../pages/api/pdf-escanear')).POST;
+  const llamadas: Array<{ ruta: string; body: FormData | undefined }> = [];
+  globalThis.fetch = ((u: unknown, o?: RequestInit) => {
+    const url = String(u);
+    if (url.includes('/pdf/tools')) {
+      llamadas.push({ ruta: url, body: o?.body as FormData | undefined });
+      return Promise.resolve(
+        new Response('%PDF-plantilla', { headers: { 'content-type': 'application/pdf' } }),
+      );
+    }
+    return Promise.resolve(Response.json({ id: 'pdf-dir', name: 'PDF' }, { status: 201 }));
+  }) as typeof fetch;
+
+  const subido = await aplicar(
+    {
+      plantilla: 'factura',
+      tamano: 'carta',
+      horizontal: true,
+      paginas: 2,
+      titulo: 'Factura Abril',
+      etiquetas: { titulo: 'INVOICE' },
+      nombre: 'Factura Abril.pdf',
+    },
+    escanear,
+  );
+  expect(subido.status).toBe(201);
+  expect(llamadas).toHaveLength(1);
+  expect(llamadas[0]!.ruta).toContain('/pdf/tools');
+  const form = llamadas[0]!.body!;
+  expect(form.get('op')).toBe('plantilla');
+  expect(form.get('plantilla')).toBe('factura');
+  expect(form.get('tamano')).toBe('carta');
+  expect(form.get('horizontal')).toBe('true');
+  expect(form.get('paginas')).toBe('2');
+  expect(form.get('titulo')).toBe('Factura Abril');
+  expect(form.get('etiquetas')).toBe('{"titulo":"INVOICE"}');
+  expect(await subido.json()).toMatchObject({ path: '/PDF/Factura_Abril.pdf' });
+
+  espias[3].mockClear();
+  const suelto = await aplicar(
+    { plantilla: 'puntos', tamano: 'a5', paginas: 1, suelto: true },
+    escanear,
+  );
+  expect(suelto.status).toBe(200);
+  expect(suelto.headers.get('content-type')).toBe('application/pdf');
+  expect(await suelto.text()).toBe('%PDF-plantilla');
+  expect(espias[3]).not.toHaveBeenCalled();
+});

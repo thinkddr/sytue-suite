@@ -141,7 +141,7 @@ export const hu: AppCatalog<typeof en> = {
   'notebook.title': 'Név',
   'layout.label': 'Elrendezés',
   'layout.tree': 'Fa',
-  'layout.tree.hint': 'Jegyzetek fa nézetben balra, a jegyzet jobbra. Ez az alapértelmezett.',
+  'layout.tree.hint': 'Jegyzetek fa nézetben balra, a jegyzet jobbra.',
   'tree.rename': 'Átnevezés',
   'tree.newInside': 'Új jegyzet belül',
   'tree.unnest': 'Kivétel a szülőjéből',

@@ -5,12 +5,14 @@ package erp
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"io"
 	"net/http"
 	"sort"
 	"strings"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/banca"
 	"git.sytue.eu/sytue/one/apps/nucleo/erp/catalogo"
@@ -56,7 +58,9 @@ const maxImportFilas = 5000
 
 func (s *Servidor) importarCSV(w http.ResponseWriter, r *http.Request, m *catalogo.Modelo, cuerpo []byte) {
 	ctx := r.Context()
-	lectura, err := importar.Leer(ctx, cuerpo, m, s.cat.VistaModelo(m, idioma(r)), maxImportFilas,
+	tz := cmp.Or(r.URL.Query().Get("tz"), r.Header.Get("X-Timezone"))
+	lectura, err := importar.LeerEn(ctx, cuerpo, m, s.cat.VistaModelo(m, idioma(r)), maxImportFilas,
+		importar.ZonaDe(tz, time.Local),
 		func(ctx context.Context, modelo, texto string) (string, error) {
 			id, err := s.alm.BuscarPorEtiqueta(ctx, modelo, texto)
 			if errors.Is(err, ErrNoEncontrado) {

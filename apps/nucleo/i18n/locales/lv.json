@@ -488,6 +488,7 @@
   "vault.accessDenied": "Jūsu kontam pašlaik nav piekļuves saviem šifrētajiem datiem šajā organizācijā. Ja domājat, ka tā ir kļūda, sazinieties ar savas organizācijas administrāciju.",
   "vault.addPasskey": "Pievienot piekļuves atslēgu",
   "vault.addPasskeyBody": "Jūsu kontam nav Sytue paroles: jūsu šifrētos datus atver piekļuves atslēga, kas to atbalsta. Pievienojiet to pārlūkā; parasti der šīs ierīces atslēga (pirksta nospiedums, seja vai ekrāna bloķēšana). Kad pabeigsiet, atgriezīsieties šeit, un jūsu dati atvērsies.",
+  "vault.aiNote": "Šis saturs ir pilnībā šifrēts. Ja izmantojat Sytue AI, šī ierīce to nosūta, lai to varētu izlasīt un atbildēt. Tas notiek tikai pēc jūsu pieprasījuma, un saglabātais paliek šifrēts.",
   "vault.attention": "Jūsu šifrētajiem datiem nepieciešama uzmanība",
   "vault.copyCancel": "Atcelt kopēšanu",
   "vault.copyCancelHint": "Ja kopēšana ir apstājusies, varat to atcelt: nekas netiek dzēsts.",

@@ -21,6 +21,12 @@ import (
 // se alcanza (un Linux sin pantalla) o la plataforma no lo permite (el teléfono).
 var ErrSinImagen = errors.New("portapapeles: no hay imagen")
 
+// ErrSinPDF es que el portapapeles no lleva un PDF ni un fichero `.pdf` copiado.
+var ErrSinPDF = errors.New("portapapeles: no hay PDF")
+
+// ErrPDFGrande es que el PDF copiado supera el tamaño admitido.
+var ErrPDFGrande = errors.New("portapapeles: el PDF es demasiado grande")
+
 // ErrNoSePuede es que aquí no se puede dejar lo que se pide: una imagen, ficheros, HTML.
 var ErrNoSePuede = errors.New("portapapeles: aquí no se copia eso")
 

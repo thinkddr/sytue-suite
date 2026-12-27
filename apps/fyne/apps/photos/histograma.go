@@ -22,7 +22,9 @@ func histograma(pix []uint8) Histograma {
 	total := 0
 	for i := 0; i+3 < len(pix); i += 4 {
 		l := 0.2126*float64(pix[i]) + 0.7152*float64(pix[i+1]) + 0.0722*float64(pix[i+2])
-		h.Barras[min(barrasHistograma-1, int(l/4))]++
+		// Los pesos suman 1 con el error de la coma flotante: sin la holgura, un gris de 252
+		// da 251,999… y cae en la barra de al lado.
+		h.Barras[min(barrasHistograma-1, int((l+1e-9)/4))]++
 		total++
 	}
 	if total == 0 {

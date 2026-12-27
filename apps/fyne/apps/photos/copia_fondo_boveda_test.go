@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
@@ -19,6 +20,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/galeriacifrada"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -228,5 +230,39 @@ func TestLaCopiaSigueEnCuantoSeAbreElDriveCifrado(t *testing.T) {
 	})
 	if len(servidor.subidos) != 0 {
 		t.Fatalf("subió al Drive del servidor: %v", servidor.subidos)
+	}
+}
+
+// TestSinMiniaturaLaCopiaCifradaSubeIgual: donde descomprimir la foto cerraría la app (iOS
+// fuera de la pantalla), la copia al Drive cifrado sube el original y nada más: ni lee el
+// índice ni hace la miniatura, que la rehace la galería al leerse.
+func TestSinMiniaturaLaCopiaCifradaSubeIgual(t *testing.T) {
+	for _, sin := range []bool{false, true} {
+		almacen := nuevoAlmacenCifrado()
+		drive, err := api.NewDrive("https://drive.example", nil, nil).WithPrivateData(bovedaEnMemoria{a: almacen})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ruta := filepath.Join(t.TempDir(), "IMG_0001.jpg")
+		if err := os.WriteFile(ruta, jpegDePrueba(t, 30, 20), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		d := nuevoDestinoDrive(drive, nil)
+		d.sinMiniatura = func() bool { return sin }
+		if _, err := d.Subir(t.Context(), ruta, "IMG_0001.jpg", "image/jpeg"); err != nil {
+			t.Fatal(err)
+		}
+		indice, err := galeriacifrada.Nueva(drive, nil).Leer(t.Context())
+		if err != nil || len(indice.Fotos) != 1 || indice.Fotos[0].Pendiente != sin {
+			t.Fatalf("sin miniatura %v: %+v, %v", sin, indice.Fotos, err)
+		}
+		// Con la app fuera de la pantalla no se rehace; de vuelta, sí.
+		g := galeriacifrada.Nueva(drive, nil)
+		if r := reconstruirPendientes(t.Context(), g, indice, func() bool { return true }); r.Fotos[0].Pendiente != sin {
+			t.Fatal("ha rehecho la miniatura con la app fuera de la pantalla")
+		}
+		if r := reconstruirPendientes(t.Context(), g, indice, func() bool { return false }); r.Fotos[0].Pendiente {
+			t.Fatal("de vuelta no ha rehecho la miniatura")
+		}
 	}
 }

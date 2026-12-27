@@ -617,6 +617,8 @@ export const mt: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Diġà hemm element jismu “{name}” fil-folder tiegħu.',
   'trash.restoreFailed': 'Ma setax jiġi rrestawrat.',
   'trash.purged': '“{name}” tħassar għal kollox.',
+  'trash.purgeSourceRetained':
+    'Is-server għadu jżomm parti mill-kopja l-qadima (pereżempju jekk hija maqsuma jew inbidlet wara l-kriptaġġ).',
   'trash.purgeDenied': '“{name}” ma jistax jitħassar',
   'trash.purgeFailed': 'Ma setax jitħassar.',
   'trash.emptyAll': 'Battal il-barmil',

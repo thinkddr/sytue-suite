@@ -7,13 +7,14 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // APLICAR UN TEMA a un documento, una hoja o una presentación SIN tocar su contenido
@@ -238,7 +239,7 @@ func delAttr(n *xhtml.Node, k string) {
 
 // --- Hoja de cálculo ---
 
-var reRefCelda = regexp.MustCompile(`^([A-Z]{1,3})(\d{1,7})$`)
+var reRefCelda = expresion.Perezosa(`^([A-Z]{1,3})(\d{1,7})$`)
 
 // decodificarJSON lee un objeto JSON conservando los números tal como vienen.
 func decodificarJSON(contenido string) (map[string]any, error) {

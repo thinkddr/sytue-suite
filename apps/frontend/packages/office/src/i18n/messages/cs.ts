@@ -3020,7 +3020,7 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Toto PDF je ve vašem šifrovaném Drive: dešifruje se jen v tomto zařízení, kde ho můžete zobrazit, anotovat, vyplnit, uspořádat, zabezpečit, začernit, upravit, porovnat, vytisknout a podepsat. Co uložíte, se vrací zašifrované.',
   'pdf.vault.serverOnly':
-    'S šifrovaným Drive nejsou k dispozici žádosti o podpis, rozpoznávání textu ani asistent: vyžadují, aby služba PDF přečetla. Vše ostatní se dělá v tomto zařízení.',
+    'S šifrovaným Drive nejsou k dispozici žádosti o podpis ani rozpoznávání textu: vyžadují, aby služba PDF přečetla. Asistent dostane obsah, jen když ho použijete. Vše ostatní se dělá v tomto zařízení.',
   'pdf.vault.notFound.title': 'Toto PDF není ve vašem šifrovaném Disku',
   'pdf.vault.notFound.description':
     'Možná bylo přesunuto nebo smazáno. Vyhledejte ho v Sytue Drive.',
@@ -4081,6 +4081,8 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.select.many': 'Vybrat více',
   'pdf.field.hint':
     'Vyberte pole, které chcete změnit, s klávesou Shift další, nebo nakreslete nové.',
+  'pdf.field.hint.touch':
+    'Klepněte na pole, chcete-li jej změnit, vyberte jich více na jeho liště nebo nakreslete nové.',
   'pdf.field.repeat': 'Opakovat na dalších stránkách',
   'pdf.field.kind.radio': 'Přepínač',
   'pdf.saved.fieldsChanged': 'Pole změněna',
@@ -4109,6 +4111,8 @@ export const cs: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Upravit text',
   'pdf.block.hint':
     'Kliknutím na text ho přesunete, dvojitým kliknutím do něj píšete; kliknutím na prázdné místo přidáte nový.',
+  'pdf.block.hint.touch':
+    'Klepněte na text, chcete-li jej vybrat, a ještě jednou pro psaní, nebo klepněte na prázdné místo pro přidání dalšího.',
   'pdf.block.keys':
     'Klávesou Enter píšete, šipkami ho přesunete, klávesou Ctrl a šipkami změníte šířku, klávesami Shift a Enter vyberete další, klávesou Delete ho odeberete.',
   'pdf.block.name': 'Text: {text}',
@@ -4964,6 +4968,7 @@ export const cs: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Není to oblast ani název v tomto sešitu.',
   'sheet.valid.promptTitle': 'Nadpis zprávy při zadávání',
   'sheet.valid.prompt': 'Zpráva při zadávání',
+  'sheet.valid.errorTitle': 'Nadpis chybové zprávy',
   'sheet.period.today': 'Dnes',
   'sheet.period.yesterday': 'Včera',
   'sheet.period.tomorrow': 'Zítra',
@@ -5010,4 +5015,58 @@ export const cs: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Zkouška trvala {total}. Chcete uložit čas každého snímku pro automatický posun?',
   'slides.find.locked': 'Zamknutý text se nezměnil',
+  'pdf.measure.calibrate': 'Kalibrovat měřítko',
+  'pdf.measure.calibrateHint': 'Nakreslete čáru přes známou délku na stránce.',
+  'pdf.measure.knownLength': 'Známá délka',
+  'pdf.measure.unit': 'Jednotka',
+  'pdf.measure.applyScale': 'Použít měřítko',
+  'pdf.measure.saveToPage': 'Uložit do stránky',
+  'pdf.measure.savedScale': 'Měřítko měření bylo uloženo.',
+  'pdf.measure.fromPlan': 'Z výkresu (1:{n})',
+  'pdf.measure.perPage': 'Pouze tato stránka',
+  'pdf.measure.allPages': 'Všechny stránky',
+  'pdf.print.marks': 'Ořezové a spadávkové značky',
+  'pdf.print.bleed': 'Spadávka (mm)',
+  'pdf.print.overprint': 'Simulovat přetisk',
+  'pdf.print.byBookmarks': 'Vybrat podle záložek',
+  'pdf.print.bookmarksHint': 'Vyberte záložky, jejichž stránky chcete vytisknout.',
+  'pdf.export.interlaced': 'Prokládaný (progresivní)',
+  'pdf.template.title': 'Ze šablony',
+  'pdf.template.pick': 'Šablona',
+  'pdf.template.size': 'Velikost stránky',
+  'pdf.template.landscape': 'Na šířku',
+  'pdf.template.pages': 'Stránky',
+  'pdf.template.docTitle': 'Název (volitelný)',
+  'pdf.template.create': 'Vytvořit PDF',
+  'pdf.template.creating': 'Vytváření…',
+  'pdf.template.failed': 'Nepodařilo se vytvořit PDF ze šablony.',
+  'pdf.template.kind.blanco': 'Prázdná',
+  'pdf.template.kind.rayado': 'Linkovaná',
+  'pdf.template.kind.cuadricula': 'Čtverečkovaná',
+  'pdf.template.kind.puntos': 'Tečkovaná',
+  'pdf.template.kind.factura': 'Faktura',
+  'pdf.template.kind.acta': 'Zápis z jednání',
+  'pdf.template.kind.carta': 'Dopis',
+  'pdf.template.kind.informe': 'Zpráva',
+  'pdf.index.use': 'Použít fulltextový rejstřík',
+  'pdf.index.status': 'Rejstřík: {n} dokumentů',
+  'pdf.index.empty': 'Zatím nejsou indexovány žádné dokumenty',
+  'pdf.index.building': 'Indexování {done} z {total}…',
+  'pdf.index.rebuild': 'Aktualizovat rejstřík',
+  'pdf.index.clear': 'Vymazat rejstřík',
+  'pdf.index.fromCache': 'Vyhledáno v rejstříku',
+  'pdf.batch.exportForm': 'Exportovat data formuláře',
+  'pdf.batch.exportFormFormat': 'Formát',
+  'pdf.batch.protectCert': 'Chránit certifikátem',
+  'pdf.batch.protectCertHint':
+    'Vložte certifikát každé osoby ve formátu PEM, nebo vyberte soubory .pem či .cer. PDF otevřou jen osoby s odpovídajícím soukromým klíčem.',
+  'pdf.batch.protectCertLabel': 'Certifikáty osob, které ho budou moci otevřít (PEM)',
+  'pdf.batch.protectCertPick': 'Vybrat soubory certifikátů…',
+  'pdf.batch.protectCertLast':
+    'Tento krok se provede na konci dávky, protože šifrování certifikátem nelze znovu otevřít heslem.',
+  'pdf.objects.editPoints': 'Upravit body',
+  'pdf.objects.editPointsHint':
+    'Přetažením vrcholů nebo táhel křivky upravte tvar cesty. Stisknutím Esc skončíte.',
+  'pdf.objects.textClipNote':
+    'Oříznuto textem: můžete zúžit ořez nebo změnit průhlednost, ale objekt nelze přesunout ani zrušit jeho ořez.',
 };

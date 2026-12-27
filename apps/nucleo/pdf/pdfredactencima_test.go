@@ -334,3 +334,29 @@ func TestLaMuestraEsLoQueSeEscribe(t *testing.T) {
 		t.Errorf("sin recuadro ni texto se enseña %+v", m)
 	}
 }
+
+// En una zona estrecha un código de censura se encoge para caber entero en un solo
+// renglón (incluso por debajo de 4 pt y con anchos donde tope*ancho roza el límite),
+// sin partirse innecesariamente en dos renglones.
+func TestCodigoDeCensuraNoSeParteEnZonaEstrecha(t *testing.T) {
+	t.Parallel()
+	letra := &letraAnot{f: pdffuenteDeReserva(0)}
+	for _, codigo := range []string{"(b)(6)", "GDPR-6(1)", "FOIA-b7C"} {
+		for _, ancho := range []float64{10, 12, 15, 18, 20, 24, 30} {
+			tam, lineas := (textoEncima{letra: letra, ancho: ancho, alto: 20}).componer(EncimaRedaccion{Texto: codigo})
+			if len(lineas) != 1 || lineas[0] != codigo {
+				t.Errorf("%q en ancho=%g se partió en %q (tam=%g)", codigo, ancho, lineas, tam)
+			}
+			if w := letra.ancho(lineas[0], tam); w > ancho+1e-6 {
+				t.Errorf("%q en ancho=%g ocupa %g con tam=%g", codigo, ancho, w, tam)
+			}
+		}
+	}
+	// También con dos palabras cortas no parte ninguna palabra por la mitad.
+	for _, ancho := range []float64{12, 16, 20} {
+		tam, lineas := (textoEncima{letra: letra, ancho: ancho, alto: 20}).componer(EncimaRedaccion{Texto: "Art. 6(1)(a)"})
+		if strings.Join(lineas, " ") != "Art. 6(1)(a)" {
+			t.Errorf("en ancho=%g partió palabra: %q (tam=%g)", ancho, lineas, tam)
+		}
+	}
+}

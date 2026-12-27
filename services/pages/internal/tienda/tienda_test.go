@@ -136,3 +136,25 @@ func TestTienda_FormularioConsentimientoRequerido(t *testing.T) {
 		t.Errorf("esperaba error de consentimiento requerido, obtuve: %v", err)
 	}
 }
+
+func TestCalcularEnvioGratisDesde(t *testing.T) {
+	umbral := 5000
+	metodos := []domain.ShippingMethod{
+		{ID: "std", Name: map[string]string{"es": "Estándar"}, PriceCents: 490, FreeOverCents: &umbral},
+		{ID: "exp", Name: map[string]string{"es": "Exprés"}, PriceCents: 990},
+	}
+
+	if coste, m := calcularEnvio(metodos, "std", 4999); coste != 490 || m.ID != "std" {
+		t.Errorf("por debajo del umbral: coste=%d method=%s; quiero 490 std", coste, m.ID)
+	}
+	if coste, m := calcularEnvio(metodos, "std", 5000); coste != 0 || m.ID != "std" {
+		t.Errorf("en el umbral exacto: coste=%d method=%s; quiero 0 std", coste, m.ID)
+	}
+	if coste, m := calcularEnvio(metodos, "exp", 8000); coste != 990 || m.ID != "exp" {
+		t.Errorf("método sin envío gratis: coste=%d method=%s; quiero 990 exp", coste, m.ID)
+	}
+	// Fallback al primer método también respeta FreeOverCents.
+	if coste, m := calcularEnvio(metodos, "desconocido", 6000); coste != 0 || m.ID != "std" {
+		t.Errorf("fallback por encima del umbral: coste=%d method=%s; quiero 0 std", coste, m.ID)
+	}
+}

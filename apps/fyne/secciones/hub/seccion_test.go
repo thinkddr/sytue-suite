@@ -60,8 +60,8 @@ func montarHub(t *testing.T, sec conjunto.Seccion) *conjunto.Montada {
 // la bandeja ni el arranque al iniciar sesión, el bucle es el de siempre.
 func TestElHubSeMontaSinCargarNada(t *testing.T) {
 	m := montarHub(t, Seccion)
-	if m.Objeto == nil || m.Arrancar == nil || m.Barra == nil {
-		t.Fatalf("la sección montada no trae contenido, arranque o barra: %+v", m)
+	if m.Objeto == nil || m.Arrancar == nil || m.Barra == nil || m.Cerrar == nil || m.AlActivar == nil || m.AlDesactivar == nil {
+		t.Fatalf("la sección montada no trae contenido, arranque, barra o ciclo de vida: %+v", m)
 	}
 	if m.Titulo == "" {
 		t.Error("sin título: la ventana se quedaría con el nombre del binario y no con el de Inicio")
@@ -69,6 +69,9 @@ func TestElHubSeMontaSinCargarNada(t *testing.T) {
 	if m.Bucle != nil {
 		t.Error("sin bandeja y sin arrancar al iniciar sesión, el bucle tiene que ser ShowAndRun")
 	}
+	// Desmontar sin haber arrancado escena ni lectores debe cerrar limpio y ser idempotente.
+	m.Cerrar()
+	m.Cerrar()
 }
 
 // TestSytueOneSeMontaIgual: el Hub de Sytue One (con lo que el binario lleva dentro) se

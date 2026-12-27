@@ -204,6 +204,20 @@ func baseNueva(in api.NoteInput, cuantas int) api.NoteInput {
 	return in
 }
 
+// alFinal pone la nota nueva detrás de todas las del cuaderno abierto, si se han leído. El
+// servicio cuenta solo las de su columna, y en una lista ordenada a mano la nueva salía en medio.
+func (p *Pantalla) alFinal(in api.NoteInput) api.NoteInput {
+	if in.Position != nil || p.cuadernoLeido != p.activo.ID {
+		return in
+	}
+	fin := 0
+	for i := range p.notas {
+		fin = max(fin, p.notas[i].Posicion)
+	}
+	in.Position = new(fin + 1)
+	return in
+}
+
 // crear es el `crearNota` de la web: la nota nace en el cuaderno abierto, queda
 // seleccionada y se puede deshacer.
 func (p *Pantalla) crear(in api.NoteInput) error { return p.crearCon(in, nil) }
@@ -240,7 +254,7 @@ func (p *Pantalla) crearNota(in api.NoteInput, cuaderno, original string, despue
 		}
 		p.creando, c, listo = true, p.activo, true
 		epoch, generacion = p.cryptoEpoch, p.generacionCrypto()
-		in = baseNueva(in, len(p.notas))
+		in = p.alFinal(baseNueva(in, len(p.notas)))
 		if fallo = p.cifrarConOriginal(&in, original); fallo != nil {
 			p.creando, listo = false, false
 			p.fallo("note.saveFailed", fallo)
@@ -249,6 +263,7 @@ func (p *Pantalla) crearNota(in api.NoteInput, cuaderno, original string, despue
 	if !listo {
 		return fallo
 	}
+	defer p.creandoAlgo()()
 	// La nota lleva SIEMPRE un `client_id` NUEVO, haya almacén o no: si la red cae con la
 	// petición ya enviada, el reintento de la cola no la duplica (cola.go); y una copia
 	// (duplicar) no hereda el del original, que el servicio deduplicaría devolviendo el
@@ -285,7 +300,7 @@ func (p *Pantalla) crearNota(in api.NoteInput, cuaderno, original string, despue
 		n := p.deNota(nueva)
 		p.añadir(n)
 		if aparte == nil {
-			p.lienzo.Seleccionada = n.ID
+			p.lienzo.Seleccionada, p.porVer = n.ID, n.ID
 		}
 		p.hist.Registrar(Accion{
 			Etiqueta: p.tr.T("history.create", nil),
@@ -340,106 +355,66 @@ func (p *Pantalla) editarCon(id string, pa Parche, conHistorial bool, fusion str
 }
 
 func (p *Pantalla) editarConEntrada(ctx context.Context, id string, pa Parche, conHistorial bool, fusion string) (api.Note, error) {
-	return p.editarConEntradaConfirmada(ctx, id, pa, conHistorial, fusion, nil, nil)
-}
-
-//nolint:gocognit,gocyclo // prepara, pinta, guarda sobre versión y confirma en un solo paso; partirlo separa la comprobación de época de lo que protege.
-func (p *Pantalla) editarConEntradaConfirmada(ctx context.Context, id string, pa Parche, conHistorial bool, fusion string, preparada *api.NoteInput, acknowledge func(context.Context, api.Note) error) (api.Note, error) {
-	var epoch uint64
-	var generacion string
-	var (
-		n     Nota
-		antes []Nota
-		c     string
-		listo bool
-		in    api.NoteInput
-		mia   api.Note
-		fallo error
-	)
+	var g *cambioNota
+	fallo := errNoSeGuarda
 	//nolint:contextcheck // Rendering installs future actions that use the retained presenter lifetime.
 	p.enHiloEsperar(func() {
 		if ctx.Err() != nil || (autorizacion.RequestAuthorizationIntent(ctx) != nil && !p.suiteSigueVigente(ctx)) {
 			fallo = autorizacion.ErrAuthorizationChanged
 			return
 		}
-		var ok bool
-		if n, ok = p.nota(id); !ok || !p.puedeEscribir() {
-			return
-		}
-		if frenaProtegida(n, pa) {
-			p.avisarProtegida()
-			return
-		}
-		if preparada != nil {
-			in = *preparada
-		} else {
-			in, fallo = p.entradaEditada(n, pa)
-		}
-		if fallo != nil {
-			p.fallo("note.saveFailed", fallo)
-			return
-		}
-		antes, c, listo = p.notas, p.activo.ID, true
-		epoch, generacion = p.cryptoEpoch, p.generacionCrypto()
-		// Se pinta ya lo que se va a guardar, EN CLARO: el criptograma es para el viaje.
-		mia = pa.sobre(baseEnClaro(n))
-		vista := DeNota(mia)
-		vista.Crudo = n.Crudo
-		if pa.Tipo != nil {
-			vista.Crudo.Kind = *pa.Tipo
-		}
-		p.reemplazar(vista)
-		p.Repintar()
+		g, fallo = p.pintarCambio(id, pa, nil)
+		p.decirPorQueNo(fallo)
 	})
+	if errors.Is(fallo, errNoSeGuarda) {
+		return api.Note{}, nil // no se puede cambiar, y ya se sabe por qué
+	}
 	if fallo != nil {
 		return api.Note{}, fallo
 	}
-	if !listo {
-		return api.Note{}, nil
+	hecha, err := p.mandarPintado(ctx, g, conHistorial, fusion)
+	if errors.Is(err, errEnConflicto) || errors.Is(err, errDescartado) {
+		return api.Note{}, nil // se pregunta, o ya se ha contestado
 	}
-	// Con la versión sobre la que se editó: si otro dispositivo ha guardado entretanto,
-	// no se le pisa y se pregunta (conflicto.go).
-	actualizada, otra, err := p.guardarSobreVersionConfirmada(ctx, n, in, acknowledge)
-	//nolint:contextcheck // Rendering installs future actions that use the retained presenter lifetime.
-	p.enHilo(func() {
-		if (autorizacion.RequestAuthorizationIntent(ctx) != nil && !p.suiteVidaVigente(ctx)) || p.activo.ID != c || !p.cryptoVigente(epoch, generacion) {
-			return
-		}
-		if otra != nil {
-			// Lo escrito se queda en pantalla hasta que se decida.
-			p.abrirConflicto(&conflictoAbierto{id: id, cuaderno: c, vista: n.Crudo, in: in, mia: mia, otra: *otra})
-			return
-		}
-		if err != nil {
-			p.notas = antes
-			p.fallo("note.saveFailed", err)
-			p.Repintar()
-			return
-		}
-		p.reemplazar(p.deNota(actualizada))
-		if conHistorial {
-			vuelta := previo(baseEnClaro(n))
-			// Una conversión se deshace con su tipo de antes: el título y el texto que
-			// vuelven son los de ese tipo (`previo` de editarNota).
-			if pa.Tipo != nil {
-				vuelta.Tipo = &n.Crudo.Kind
-			}
-			p.hist.Registrar(Accion{
-				Etiqueta: p.tr.T("history.edit", nil),
-				Deshacer: func() error { return p.editar(id, vuelta, false) },
-				Rehacer:  func() error { return p.editar(id, pa, false) },
-			}, fusion)
-		}
-		p.Repintar()
+	return hecha, err
+}
+
+// decirPorQueNo avisa de un cambio que no se ha podido ni pintar. Que el cuaderno no se deje
+// escribir no se dice: sus botones ya están apagados.
+func (p *Pantalla) decirPorQueNo(err error) {
+	switch {
+	case errors.Is(err, errProtegida):
+		p.avisarProtegida()
+	case err != nil && !errors.Is(err, errNoSeGuarda):
+		p.fallo("note.saveFailed", err)
+	}
+}
+
+// mandarPintado guarda un cambio que ya está en pantalla. Fuera del hilo.
+func (p *Pantalla) mandarPintado(ctx context.Context, g *cambioNota, conHistorial bool, fusion string) (api.Note, error) {
+	actualizada, otra, err := p.guardarAlTurno(ctx, g, func(ctx context.Context, in api.NoteInput) (api.Note, error) {
+		return p.svc.UpdateNote(ctx, g.id, g.cuaderno, in)
 	})
+	return p.acabarGuardado(ctx, g, actualizada, otra, err, conHistorial, fusion)
+}
+
+// acabarGuardado deja en pantalla cómo ha ido y trae lo que el servicio haya cambiado de paso.
+func (p *Pantalla) acabarGuardado(ctx context.Context, g *cambioNota, actualizada api.Note, otra *api.Note, err error, conHistorial bool, fusion string) (api.Note, error) {
+	p.terminarCambio(ctx, g, actualizada, otra, err, conHistorial, fusion)
+	if err != nil {
+		return api.Note{}, err
+	}
+	if otra != nil {
+		return api.Note{}, errEnConflicto
+	}
 	// Una tarea que repite, recién hecha (o deshecha): el servicio ha creado (o retirado)
 	// la siguiente y le ha mudado los recordatorios, sean de quien sean. Se traen las dos
 	// cosas, como la web.
-	if err == nil && otra == nil && actualizada.RepeatedInto != nil {
+	if actualizada.RepeatedInto != nil {
 		p.releerNotas(ctx)
 		p.cargarRecordatoriosConContexto(ctx)
 	}
-	return actualizada, err
+	return actualizada, nil
 }
 
 // baseEnClaro es la nota de la que parte una escritura: la del servicio, con el título y
@@ -450,33 +425,6 @@ func baseEnClaro(n Nota) api.Note {
 		b.Title, b.Content, b.Data, b.ContentCipher = n.Titulo, n.Contenido, n.Datos, ""
 	}
 	return b
-}
-
-// entradaEditada es el cuerpo del PUT: la nota ENTERA con el parche (el PUT sustituye) y,
-// en un cuaderno cifrado, el título y el cuerpo dentro del criptograma. Cerrado, solo se
-// puede cambiar lo que no es texto (fijar, plegar, marcar), que viaja con el criptograma
-// que ya tenía; tocar el texto sin la clave es `errBloqueado`.
-func (p *Pantalla) entradaEditada(n Nota, pa Parche) (api.NoteInput, error) {
-	if n.Cifrada {
-		if pa.Titulo != nil || pa.Contenido != nil || pa.Datos != nil {
-			return api.NoteInput{}, errBloqueado
-		}
-		in := pa.sobre(n.Crudo).Input()
-		// Do not send new clear links or erase legacy links with an empty patch.
-		if len(n.Crudo.Links) != 0 || len(in.Links) != 0 {
-			return api.NoteInput{}, api.ErrDatosCifradosNotas
-		}
-		in.ExpectedCrypto = p.activo.Crudo.Crypto
-		in.Cancelled = pa.Cancelada
-		return in, nil
-	}
-	in := pa.sobre(baseEnClaro(n)).Input()
-	// `Input()` no lleva la cancelación (nil = «como está»): solo viaja si se cambia.
-	in.Cancelled = pa.Cancelada
-	if err := p.cifrarConOriginal(&in, n.Crudo.ContentCipher); err != nil {
-		return api.NoteInput{}, err
-	}
-	return in, nil
 }
 
 // colocar es el `moverNota` de la web: cambia de sitio una nota DENTRO de su cuaderno
@@ -507,13 +455,15 @@ func (p *Pantalla) ponerPosiciones(destinos []posicionNota) {
 }
 
 // colocarVarias pinta el gesto completo antes de hablar con la red. La API conserva
-// una posición por nota; si alguna falla se revierten las ya escritas y la pantalla.
+// una posición por nota; si alguna falla se revierten las ya escritas y la pantalla. Dos gestos
+// seguidos se mandan uno detrás de otro: cruzados en la red, quedaría el primero.
 func (p *Pantalla) colocarVarias(destinos []posicionNota, conHistorial bool) error {
 	var (
 		inversas []posicionNota
 		c        string
 		listo    bool
 		epoch    uint64
+		turno    *turno
 	)
 	p.enHiloEsperar(func() {
 		if !p.puedeEscribir() || len(destinos) == 0 {
@@ -527,11 +477,18 @@ func (p *Pantalla) colocarVarias(destinos []posicionNota, conHistorial bool) err
 			inversas = append(inversas, posicionNota{d.id, posicionDe(n.Crudo)})
 		}
 		c, listo, epoch = p.activo.ID, true, p.cryptoEpoch
+		turno = p.colocaciones.pedirTurno("")
+		p.apuntarMovimiento(destinos)
 		p.ponerPosiciones(destinos)
 		p.Repintar()
 	})
 	if !listo {
 		return nil
+	}
+	defer turno.soltar()
+	trabajo, _ := p.contextoTrabajo()
+	if err := turno.esperar(trabajo); err != nil {
+		return err
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
@@ -543,16 +500,21 @@ func (p *Pantalla) colocarVarias(destinos []posicionNota, conHistorial bool) err
 		}
 	}
 	p.enHilo(func() {
-		if p.activo.ID != c || p.cryptoEpoch != epoch {
-			return
-		}
+		p.soltarMovimiento(destinos)
+		aqui := p.activo.ID == c && p.cryptoEpoch == epoch
 		if err != nil {
-			p.ponerPosiciones(inversas)
+			if aqui {
+				// Las que ha movido otro gesto desde entonces se quedan donde las dejó.
+				p.ponerPosiciones(slices.DeleteFunc(slices.Clone(inversas), func(d posicionNota) bool {
+					_, otro := p.enMovimiento[d.id]
+					return otro
+				}))
+			}
 			p.fallo("note.saveFailed", err)
 			p.Repintar()
 			return
 		}
-		if conHistorial {
+		if conHistorial && aqui {
 			p.hist.Registrar(Accion{
 				Etiqueta: p.tr.T("history.move", nil),
 				Deshacer: func() error { return p.colocarVarias(inversas, false) },
@@ -562,6 +524,25 @@ func (p *Pantalla) colocarVarias(destinos []posicionNota, conHistorial bool) err
 		}
 	})
 	return err
+}
+
+// apuntarMovimiento recuerda a dónde van las notas mientras se manda: la respuesta de un
+// guardado, que trae la posición de antes, no las devuelve a su sitio (vistaDe).
+func (p *Pantalla) apuntarMovimiento(destinos []posicionNota) {
+	if p.enMovimiento == nil {
+		p.enMovimiento = map[string]api.NotePosition{}
+	}
+	for _, d := range destinos {
+		p.enMovimiento[d.id] = d.pos
+	}
+}
+
+func (p *Pantalla) soltarMovimiento(destinos []posicionNota) {
+	for _, d := range destinos {
+		if p.enMovimiento[d.id] == d.pos {
+			delete(p.enMovimiento, d.id)
+		}
+	}
 }
 
 func (p *Pantalla) restaurarPosiciones(inversas []posicionNota) error {
@@ -593,7 +574,7 @@ func (p *Pantalla) borrar(id string, conHistorial bool) error {
 		n     Nota
 		antes []Nota
 		c     string
-		listo bool
+		t     *turno
 	)
 	p.enHiloEsperar(func() {
 		var ok bool
@@ -604,22 +585,34 @@ func (p *Pantalla) borrar(id string, conHistorial bool) error {
 			p.avisarProtegida()
 			return
 		}
-		antes, c, listo = p.notas, p.activo.ID, true
+		// Lo que se estaba escribiendo se va con ella a la papelera, y vuelve con ella.
+		if !p.soltarEditorDe(map[string]bool{id: true}) {
+			return
+		}
+		n, _ = p.nota(id)
+		antes, c, t = p.notas, p.activo.ID, p.versiones.pedirTurno(id)
 		p.quitar(id)
 		p.Repintar()
 	})
-	if !listo {
+	if t == nil {
 		return nil
 	}
+	defer t.soltar()
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	err := p.svc.DeleteNote(ctx, id)
+	err := t.esperar(ctx) // detrás de lo que falte por guardar
+	if err == nil {
+		err = p.svc.DeleteNote(ctx, id)
+	}
 	p.enHilo(func() {
 		if p.activo.ID != c {
+			if err != nil {
+				p.fallo("note.saveFailed", err)
+			}
 			return
 		}
 		if err != nil {
-			p.ponerNotas(antes)
+			p.reponer(antes, map[string]bool{id: true})
 			p.fallo("note.saveFailed", err)
 			p.Repintar()
 			return
@@ -635,6 +628,33 @@ func (p *Pantalla) borrar(id string, conHistorial bool) error {
 		}
 	})
 	return err
+}
+
+// soltarEditorDe cierra el editor si lo abierto es una de esas notas, y lo guarda. Falso si no
+// se puede soltar: lo escrito no ha llegado ni a su diario.
+func (p *Pantalla) soltarEditorDe(cuales map[string]bool) bool {
+	if p.edicion != nil && cuales[p.edicion.nota] {
+		p.cerrarEditor()
+		return p.edicion == nil
+	}
+	return true
+}
+
+// reponer devuelve a su sitio las notas `cuales` que se habían quitado: detrás de la que
+// tenían delante en `antes`. Las demás se quedan como estén AHORA.
+func (p *Pantalla) reponer(antes []Nota, cuales map[string]bool) {
+	ns := slices.Clone(p.notas)
+	donde := func(id string) int { return slices.IndexFunc(ns, func(n Nota) bool { return n.ID == id }) }
+	sitio := 0
+	for _, n := range antes {
+		if i := donde(n.ID); i >= 0 {
+			sitio = i + 1
+		} else if cuales[n.ID] {
+			ns = slices.Insert(ns, sitio, n)
+			sitio++
+		}
+	}
+	p.ponerNotas(ns)
 }
 
 // familia son la nota y todo lo agrupado bajo ella, a cualquier nivel: lo que viaja
@@ -659,29 +679,39 @@ func (p *Pantalla) moverACuaderno(id string, destino Cuaderno, conHistorial bool
 		origen Cuaderno
 		antes  []Nota
 		fam    map[string]bool
-		listo  bool
+		turnos turnosDeNotas
 	)
 	p.enHiloEsperar(func() {
 		if _, ok := p.nota(id); !ok || !p.puedeEscribir() {
 			return
 		}
-		origen, antes, listo = p.activo, p.notas, true
 		fam = familia(p.notas, id)
+		if !p.soltarEditorDe(fam) {
+			return
+		}
+		origen, antes = p.activo, p.notas
+		// Detrás de lo que falte por guardar: un guardado dice de qué cuaderno es la nota, y
+		// llegando después del traslado la devolvía al de antes.
+		turnos = p.versiones.pedirTurnos(fam)
 		p.ponerNotas(slices.DeleteFunc(slices.Clone(p.notas), func(n Nota) bool { return fam[n.ID] }))
 		p.contar(origen.ID, -len(fam))
 		p.contar(destino.ID, len(fam))
 		p.Repintar()
 	})
-	if !listo {
+	if len(turnos) == 0 {
 		return nil
 	}
+	defer turnos.soltar()
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	err := p.svc.MoveNoteToNotebook(ctx, id, destino.ID)
+	err := turnos.esperar(ctx)
+	if err == nil {
+		err = p.svc.MoveNoteToNotebook(ctx, id, destino.ID)
+	}
 	p.enHilo(func() {
 		if err != nil {
 			if p.activo.ID == origen.ID {
-				p.ponerNotas(antes)
+				p.reponer(antes, fam)
 			}
 			p.contar(origen.ID, len(fam))
 			p.contar(destino.ID, -len(fam))
@@ -695,27 +725,38 @@ func (p *Pantalla) moverACuaderno(id string, destino Cuaderno, conHistorial bool
 		} else {
 			paso := p.hist.Registrar(Accion{
 				Etiqueta: p.tr.T("history.move", nil),
-				Deshacer: func() error {
-					return p.llamar(id, func(ctx context.Context, id string) error {
-						return p.svc.MoveNoteToNotebook(ctx, id, origen.ID)
-					}, func() {
-						if p.activo.ID != origen.ID {
-							return
-						}
-						for _, n := range antes {
-							if fam[n.ID] {
-								p.añadir(n)
-							}
-						}
-					})
-				},
-				Rehacer: func() error { return p.moverACuaderno(id, destino, false) },
+				Deshacer: func() error { return p.devolver(id, origen.ID, antes, fam) },
+				Rehacer:  func() error { return p.moverACuaderno(id, destino, false) },
 			}, "")
 			p.avisarConDeshacer(hecho, paso)
 		}
 		p.Repintar()
 	})
 	return err
+}
+
+// devolver deshace un traslado: la nota vuelve a su cuaderno, con las suyas.
+func (p *Pantalla) devolver(id, origen string, antes []Nota, fam map[string]bool) error {
+	return p.llamar(id, func(ctx context.Context, id string) error {
+		return p.svc.MoveNoteToNotebook(ctx, id, origen)
+	}, func() {
+		if p.activo.ID != origen {
+			return
+		}
+		for _, n := range antes {
+			if fam[n.ID] {
+				p.añadir(n)
+			}
+		}
+	})
+}
+
+// apuntarCuenta deja en el árbol las notas que tiene el cuaderno abierto, si se han leído: al
+// abrir otro enseña esas y no las que dijo el servidor al cargar la lista.
+func (p *Pantalla) apuntarCuenta() {
+	if i := slices.IndexFunc(p.cuadernos, func(c Cuaderno) bool { return c.ID == p.activo.ID }); i >= 0 && p.cuadernoLeido == p.activo.ID {
+		p.cuadernos[i].Notas = len(p.notas)
+	}
 }
 
 // contar suma al contador de un cuaderno del árbol. El del abierto se deriva de las
@@ -1063,7 +1104,7 @@ func (p *Pantalla) descargar(nombre string, cuerpo io.Reader) {
 
 // guardarCuaderno es el `guardarCuaderno` de la web: crea (`id` vacío) o cambia, vuelve
 // a cargar el árbol y abre el cuaderno guardado.
-func (p *Pantalla) guardarCuaderno(id string, in api.NotebookInput) error {
+func (p *Pantalla) guardarCuaderno(id string, in api.NotebookInput) (Cuaderno, error) {
 	return p.guardarCuadernoCon(id, in, "note.saveFailed", true)
 }
 
@@ -1073,9 +1114,9 @@ func (p *Pantalla) guardarCuaderno(id string, in api.NotebookInput) error {
 // `abrir` es si el guardado, cuando NO es el abierto, pasa a serlo. Mover no abre: desde
 // el «…» del árbol se mueve uno que no está abierto, y la web (`aplicarPlanDeCuadernos`)
 // solo recoloca el árbol y deja abierto el que estaba.
-func (p *Pantalla) guardarCuadernoCon(id string, in api.NotebookInput, fallo string, abrir bool) error {
+func (p *Pantalla) guardarCuadernoCon(id string, in api.NotebookInput, fallo string, abrir bool) (Cuaderno, error) {
 	if p.svc == nil || !p.hayRed() {
-		return nil
+		return Cuaderno{}, nil
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
@@ -1090,7 +1131,7 @@ func (p *Pantalla) guardarCuadernoCon(id string, in api.NotebookInput, fallo str
 	}
 	if err != nil {
 		p.avisar(ui.AvisoPeligro, p.tr.T(fallo, nil), p.motivo(err))
-		return err
+		return Cuaderno{}, err
 	}
 	c := DeCuaderno(nb)
 	p.enHilo(func() {
@@ -1106,7 +1147,7 @@ func (p *Pantalla) guardarCuadernoCon(id string, in api.NotebookInput, fallo str
 		}
 	})
 	p.cargarCuadernos()
-	return nil
+	return c, nil
 }
 
 // borrarCuaderno manda el cuaderno y su rama a la papelera, y abre el primero que quede.
@@ -1123,6 +1164,9 @@ func (p *Pantalla) borrarCuaderno(c Cuaderno) {
 	p.olvidarClave(c.ID) // su clave recordada ya no abre nada
 	p.enHilo(func() {
 		if p.activo.ID == c.ID {
+			if p.edicion != nil {
+				p.descartarEdicion(p.edicion.nota) // se ha ido con el cuaderno: no hay dónde guardarlo
+			}
 			p.activo, p.notas, p.lienzo.Seleccionada = Cuaderno{}, nil, ""
 		}
 		p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito,
@@ -1140,7 +1184,9 @@ func (p *Pantalla) rehacer()  { p.historia(p.hist.Rehacer, "history.redone") }
 // haber pasado otra cosa.
 func (p *Pantalla) avisarConDeshacer(titulo string, paso uint64) {
 	p.avisarConAccion(titulo, "history.undo", func() {
-		go p.historia(func() (string, error) { return p.hist.DeshacerEsta(paso) }, "history.undone")
+		p.iniciar(func() {
+			p.historia(func() (string, error) { return p.hist.DeshacerEsta(paso) }, "history.undone")
+		})
 	})
 }
 

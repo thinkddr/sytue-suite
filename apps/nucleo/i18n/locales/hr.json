@@ -488,6 +488,7 @@
   "vault.accessDenied": "Vaš račun trenutačno nema pristup svojim šifriranim podacima u ovoj organizaciji. Ako mislite da je riječ o pogrešci, obratite se upravi svoje organizacije.",
   "vault.addPasskey": "Dodaj pristupni ključ",
   "vault.addPasskeyBody": "Vaš račun nema Sytue lozinku: vaše šifrirane podatke otvara pristupni ključ koji to podržava. Dodajte ga u pregledniku; ključ ovog uređaja (otisak prsta, lice ili zaključavanje zaslona) obično odgovara. Kad završite, vraćate se ovamo i vaši se podaci otvaraju.",
+  "vault.aiNote": "Ovaj je sadržaj šifriran s kraja na kraj. Ako koristite Sytue AI, ovaj mu ga uređaj šalje kako bi ga mogao pročitati i odgovoriti. To se događa samo na vaš zahtjev, a spremljeno ostaje šifrirano.",
   "vault.attention": "Vaši šifrirani podaci trebaju pažnju",
   "vault.copyCancel": "Otkaži kopiranje",
   "vault.copyCancelHint": "Ako je kopiranje zastalo, možete ga otkazati: ništa se ne briše.",

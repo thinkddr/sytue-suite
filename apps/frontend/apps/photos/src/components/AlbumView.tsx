@@ -766,38 +766,33 @@ function VistaDeAlbum({
               ocupado: ocupada,
               alPulsar: () => void quitarDeAqui(),
             }}
-            mas={(cerrar) => (
+            mas={
               <>
                 <MenuSeparator />
                 <MenuDeAjustes
                   t={t}
                   ajustes={ajustes}
                   marcadas={marcadas}
-                  cerrar={cerrar}
                   alAcabar={dejarMarcadas}
                 />
                 <MenuItem
                   icon={<Icon name="dosPaginas" size={16} />}
                   disabled={marcadas.length < 2 || marcadas.length > MAX_COMPARAR}
-                  onClick={() => {
-                    cerrar();
-                    setComparando(marcadas);
-                  }}
+                  onClick={() => setComparando(marcadas)}
                 >
                   {t('gallery.compare')}
                 </MenuItem>
                 <MenuItem
                   icon={<Icon name="tag" size={16} />}
                   disabled={marcadas.length === 0 || etiquetas.ocupado}
-                  onClick={() => {
-                    cerrar();
-                    void etiquetas.etiquetar(marcadas).then((no) => no && dejarMarcadas(no));
-                  }}
+                  onClick={() =>
+                    void etiquetas.etiquetar(marcadas).then((no) => no && dejarMarcadas(no))
+                  }
                 >
                   {t('gallery.tagSelected')}
                 </MenuItem>
               </>
-            )}
+            }
           >
             <MenuDeAlbumes
               t={t}

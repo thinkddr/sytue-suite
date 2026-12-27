@@ -23,12 +23,13 @@ const DICHO = mensajeDeError(FALLO, t, 'pdf.error.apply');
 let host: HTMLDivElement;
 let pedidos: Record<string, unknown>[];
 let cerrado: number;
+let suprimidos: number;
 /** Cómo acaba lo que se pida: hecho, con un fallo, o con un «no» a la pregunta de las firmas. */
 let acaba: 'bien' | 'falla' | 'no';
 
 const onAplicar: Aplicar = (cuerpo, _mensaje, alFallar) => {
   pedidos.push(cuerpo);
-  if (acaba === 'falla') alFallar?.(FALLO);
+  if (acaba === 'falla' && alFallar?.(FALLO) === true) suprimidos++;
   return Promise.resolve(acaba === 'bien');
 };
 const abrir = (dialogo: Dialogo): void =>
@@ -63,6 +64,7 @@ const abrir = (dialogo: Dialogo): void =>
 beforeEach(() => {
   pedidos = [];
   cerrado = 0;
+  suprimidos = 0;
   acaba = 'falla';
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -110,6 +112,7 @@ test('proteger: si falla, la contraseña sigue escrita y el fallo se dice en el 
   await enviar();
   expect(pedidos).toHaveLength(1);
   expect(cerrado).toBe(0);
+  expect(suprimidos).toBe(1);
   expect(campo('input[type="password"]').value).toBe('Secreta-1');
   expect(avisos()).toEqual([DICHO]);
   // Los botones siguen en el pie, y volver a aplicar manda lo mismo y cierra.

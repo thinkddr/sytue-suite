@@ -61,11 +61,22 @@ test('«reunion» encuentra la acción con acento y «invite» la de inglés', (
 });
 
 const g = globalThis as { window?: unknown };
+let ventanaAnterior: unknown;
+let habiaVentana = false;
+let tocoVentana = false;
 afterEach(() => {
-  delete g.window;
+  if (!tocoVentana) return;
+  if (habiaVentana) g.window = ventanaAnterior;
+  else delete g.window;
+  tocoVentana = false;
+  habiaVentana = false;
+  ventanaAnterior = undefined;
 });
 
 test('accionPedida abre una vez y limpia la marca de la barra', () => {
+  tocoVentana = true;
+  habiaVentana = 'window' in g;
+  ventanaAnterior = g.window;
   let barra = '';
   g.window = {
     location: { href: 'https://admin.example/admin/acme/groups?accion=crear-grupo&x=1#h' },

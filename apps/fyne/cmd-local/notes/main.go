@@ -53,6 +53,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
@@ -171,6 +172,9 @@ func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes
 	// uno cifrado se rechaza diciendo por qué.
 	p.SinCompartir = true
 	p.VolcadoCifrado = texto(l, "volcado.cifrado")
+	// Un enlace de una nota a otra, y el que se copia, van con el esquema de la app: aquí no hay
+	// web a la que apunten.
+	p.AppURL = enlaceDeNotepads
 	// Un enlace a un fichero de este equipo (`file://…`) se abre con su app de Sytue
 	// Office, o con la del sistema (N-07).
 	p.AbrirLocal = func(ruta string) {
@@ -216,16 +220,19 @@ func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes
 	// conectada; los ficheros soltados van por SetOnDropped.
 	soltar.AlSoltar(w, func(x soltar.Soltado) { p.Soltar(x.Texto, x.URLs, x.Posicion) })
 
+	// ⌘K lleva a la captura del día: aquí no hay barra de la suite que lo ceda.
+	w.Canvas().AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyK, Modifier: fyne.KeyModifierShortcutDefault},
+		func(fyne.Shortcut) { p.EnfocarCaptura() })
 	w.SetContent(l.Montar(w, iconos.Notes, p.Objeto()))
-	// El editor abierto se guarda antes de cerrar, y después se suelta el almacén.
-	w.SetCloseIntercept(func() {
-		if !p.PrepararRetirada() {
-			return
+	// Lo que falte se guarda antes de cerrar, y después se suelta el almacén.
+	local.GuardarAlCerrar(w, func(seguir func()) bool {
+		if !p.AntesDeCerrar(seguir) {
+			return false
 		}
 		p.Cerrar()
-		w.SetCloseIntercept(nil)
-		w.Close()
+		return true
 	})
+	l.AlFondo(p.GuardarYa)
 	p.Arrancar()
 	// Recordatorios en el sistema (§5.12).
 	recordar(ctx, l, repo)
@@ -239,6 +246,10 @@ func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes
 	l.AlAbrirEnlace(func(u *url.URL) { p.AtenderEnlace(u) })
 	return nil
 }
+
+// enlaceDeNotepads compone un enlace a esta app (`sytueoffice-notes:/?notebook=…&note=…`), que
+// los cuadernos guardan (model.EnlaceANotaLocal) y AlAbrirEnlace atiende si llega de fuera.
+func enlaceDeNotepads(ruta string) string { return espacio.Esquema("notes") + ":" + ruta }
 
 // alSoltarFicheros atiende los ficheros soltados en la ventana: un volcado de cuaderno se
 // importa, como al abrirlo; los demás, sobre una nota o el cuaderno, son su enlace o su

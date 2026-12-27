@@ -256,3 +256,115 @@ func TestPartirYSeguirEscribiendo(t *testing.T) {
 		t.Errorf("se escribe %q y hay %q", e.editor.Texto(), got)
 	}
 }
+
+// Dos textos de páginas distintas se pueden seleccionar juntos y enlazar, sin ofrecer «Unir» ni «Alinear».
+func TestEnlazarTextosEntrePaginas(t *testing.T) {
+	p, w, caja, listo := abrirParaEscribir(t, paginasDeTexto(2, "texto"))
+	esperarQue(t, listo, "leer la segunda página", func() bool { return len(p.bloques.de[1]) > 0 })
+	h0, h1 := p.hojas[0], p.hojas[1]
+	p.pulsarTexto(h0, p.bloques.de[0][0].ID, false)
+	p.pulsarTexto(h1, p.bloques.de[1][0].ID, true)
+	if !p.bloques.elegidas.enVarias() || h1.marco == nil || !h1.marco.quieto {
+		t.Fatalf("entre páginas queda %+v, marco=%v", p.bloques.elegidas, h1.marco)
+	}
+	if accionCon(h1.marco.opciones, p.t("slides.arrange.align")) != nil {
+		t.Error("con textos de páginas distintas se ofrece «Alinear»")
+	}
+	menu, activos := elMenuMas(t, h1.marco.opciones, w)
+	if slices.Contains(activos, "Unir en un solo texto") || !slices.Contains(activos, "Encadenar textos") {
+		t.Fatalf("entre páginas se puede %q", activos)
+	}
+	menu["Encadenar textos"].Tapped(nil)
+	esperarQue(t, listo, "guardar enlace entre páginas", func() bool {
+		return p.Error != "" || (caja.guardados.Load() == 1 && !p.Trabajando && p.bloques.alLeer == nil && p.bloques.de[0] != nil)
+	})
+	if p.Error != "" {
+		t.Fatalf("falló enlazar entre páginas: %s (guardados=%d)", p.Error, caja.guardados.Load())
+	}
+	esperarQue(t, listo, "releer las dos páginas", func() bool { return len(p.bloques.de[0]) > 0 && len(p.bloques.de[1]) > 0 })
+	b0, b1 := p.bloques.de[0][0], p.bloques.de[1][0]
+	if b0.Cadena == "" || b1.Cadena != b0.Cadena || b0.Lugar != 1 || b1.Lugar != 2 || b1.PaginaCadena == nil || *b1.PaginaCadena != 0 {
+		t.Fatalf("cadena entre páginas: p0=%+v p1=%+v", b0, b1)
+	}
+	if n0, n1 := p.nombreDeTexto(b0), p.nombreDeTexto(b1); !strings.HasSuffix(n0, "(1 de 2 de la cadena)") || !strings.HasSuffix(n1, "(2 de 2 de la cadena)") {
+		t.Errorf("nombres entre páginas: %q y %q", n0, n1)
+	}
+	// Dos cadenas con el mismo ID local pero distinto origen no dibujan línea entre ellas.
+	otroOrigen := 3
+	p.bloques.de[1] = append(p.bloques.de[1], TextoPuesto{
+		ID: "otra-cadena", Pagina: 1, Cadena: b1.Cadena, PaginaCadena: &otroOrigen, Lugar: 3,
+		Rect: Rect{10, 10, 100, 30}, Ancho: 90, Alto: 20,
+	})
+	cad := p.cadenasDeLaHoja(h1)
+	if cad == nil || cad.eslabones[0].sigue != -1 {
+		t.Errorf("enlazó dos cadenas de distinto origen: %+v", cad)
+	}
+}
+
+// El menú «Alinear» mueve los bloques elegidos (uno o varios), «Más» va antes de «Quitar» y la
+// holgura con poco zoom evita abrir un texto nuevo al tocar unos píxeles debajo de un renglón fino.
+func TestAlinearYHolguraDeTextos(t *testing.T) {
+	p, w, caja, listo := conHerramientaDeTexto(t)
+	h := p.hojas[0]
+	elegirPuestos(p, elSuelto, elDeDos)
+	// Orden canónico: «Alinear» antes de «Más» y «Más» antes de «Quitar».
+	var orden []string
+	todos(h.marco.opciones, func(o fyne.CanvasObject) {
+		if a, ok := o.(*Accion); ok && (a.Texto == p.t("slides.arrange.align") || a.Texto == p.t("ribbon.more") || a.Texto == p.t("pdf.edit.imageRemove")) {
+			orden = append(orden, a.Texto)
+		}
+	})
+	if !slices.Equal(orden, []string{p.t("slides.arrange.align"), p.t("ribbon.more"), p.t("pdf.edit.imageRemove")}) {
+		t.Errorf("orden de botones %q, quería Alinear/Más/Quitar", orden)
+	}
+	// Centrar horizontalmente en la página (salto común -> un solo guardado).
+	accionDe(t, h.marco.opciones, p.t("slides.arrange.align")).AlPulsar()
+	var centrar *ui.ElementoMenu
+	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
+		if e, ok := o.(*ui.ElementoMenu); ok && e.Texto == p.t("pdf.align.pageH") {
+			centrar = e
+		}
+	})
+	if centrar == nil {
+		t.Fatalf("falta %q en el menú Alinear", p.t("pdf.align.pageH"))
+	}
+	antesX := p.bloques.de[0][elSuelto].Rect[0]
+	centrar.Tapped(nil)
+	trasGuardarTexto(t, p, caja, listo, 1)
+	if nuevoX := p.bloques.de[0][elSuelto].Rect[0]; math.Abs(nuevoX-antesX) < 5 {
+		t.Errorf("centrar no movió el bloque: antes=%v después=%v", antesX, nuevoX)
+	}
+	// Alinear a la derecha dos bloques con distinto ancho (saltos distintos -> paso a paso).
+	elegirPuestos(p, elSuelto, elDeDos)
+	accionDe(t, p.hojas[0].marco.opciones, p.t("slides.arrange.align")).AlPulsar()
+	var der *ui.ElementoMenu
+	todos(w.Canvas().Overlays().Top(), func(o fyne.CanvasObject) {
+		if e, ok := o.(*ui.ElementoMenu); ok && e.Texto == p.t("align.right") {
+			der = e
+		}
+	})
+	if der == nil {
+		t.Fatalf("falta %q", p.t("align.right"))
+	}
+	der.Tapped(nil)
+	esperarQue(t, listo, "alinear los dos", func() bool {
+		return caja.guardados.Load() >= 2 && !p.Trabajando && p.bloques.alLeer == nil && len(p.bloques.elegidas.ids) == 2
+	})
+	b0, b1 := p.bloques.de[0][elSuelto], p.bloques.de[0][elDeDos]
+	if math.Abs(b0.Rect[2]-b1.Rect[2]) > 2 {
+		t.Errorf("alinear a la derecha dejó bordes %v y %v", b0.Rect[2], b1.Rect[2])
+	}
+	// Poco zoom: tocar unos píxeles por debajo de un renglón fino lo elige en vez de crear uno nuevo.
+	p.elegirTextos(elegidos{})
+	p.ponerZoom(0.5)
+	h = p.hojas[0]
+	c := RectEnSVG(h.pagina, p.bloques.de[0][elSuelto].Rect)
+	debajo := [2]float64{c.X + c.Ancho/2, c.Y + c.Alto + 6} // 3 px debajo a zoom 0.5 (< holgura de 24 px)
+	if p.textoEn(h.pagina, debajo) >= 0 {
+		t.Fatal("el punto de prueba debería quedar fuera de la caja exacta")
+	}
+	pulsarEn(h, debajo, 0)
+	if p.escribe != nil || len(p.bloques.elegidas.ids) != 1 || p.bloques.elegidas.ids[0] != p.bloques.de[0][elSuelto].ID {
+		t.Errorf("con poco zoom tocar debajo abrió editor (%v) o eligió %+v", p.escribe != nil, p.bloques.elegidas)
+	}
+}

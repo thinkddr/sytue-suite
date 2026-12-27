@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -41,6 +42,9 @@ type ObjetoPuesto struct {
 	Repetida bool `json:"repetida"`
 	// Fija: no se puede sacar de donde está, ni ponerla delante o detrás.
 	Fija bool `json:"fija"`
+	// RecortadaConTexto: fija por estar recortada con letras (Tr 4..7); admite estrechar
+	// Recorte y cambiar Opacidad sin sacar el objeto de su sitio.
+	RecortadaConTexto bool `json:"recortada_con_texto,omitempty"`
 	// Relleno y Trazo son sus colores, «#rrggbb», o «motivo» si se pinta con un dibujo; vacíos,
 	// no los lleva. Grosor es el de su línea, en puntos.
 	Relleno string  `json:"relleno"`
@@ -50,6 +54,8 @@ type ObjetoPuesto struct {
 	Opacidad *float64 `json:"opacidad"`
 	// Entera es la caja que tendría sin los recortes que le tapan una parte; sin ella, se ve entero.
 	Entera *Rect `json:"entera"`
+	// Trazado son los pasos del trazado de una forma editable (hasta 200), en puntos de la página.
+	Trazado []motor.SegmentoDeTrazado `json:"trazado,omitempty"`
 }
 
 func (o ObjetoPuesto) enPagina() int { return o.Pagina }
@@ -73,6 +79,8 @@ type objetosDelVisor struct {
 	enTodas, enTodasAlLeer bool
 	// recortando: del elegido se mueve lo que se ve de él, y no él, hasta elegir otro.
 	recortando, recortandoAlLeer bool
+	// editandoPuntos: de la forma elegida se mueven sus vértices y tiradores Bézier.
+	editandoPuntos, editandoPuntosAlLeer bool
 	// foco es el último que tuvo el teclado, contado desde uno, en la página enFoco.
 	foco, enFoco int
 }
@@ -83,6 +91,11 @@ func (p *Pantalla) losDeLaHerramienta() *objetosDelVisor {
 		return &p.objetos
 	}
 	return &p.puestas
+}
+
+// puedeEditarPuntos dice si la selección admite editar los puntos de su trazado.
+func puedeEditarPuntos(suyos []ObjetoPuesto) bool {
+	return len(suyos) == 1 && suyos[0].Tipo == tipoForma && !suyos[0].Fija && len(suyos[0].Trazado) > 0
 }
 
 // trasElCambio dice qué puestos ocupan tras el cambio las que ocupaban `puestos` de `total`, y
@@ -118,6 +131,10 @@ func (p *Pantalla) seguirConLosObjetos(v *objetosDelVisor) {
 	v.enTodas = v.enTodasAlLeer && len(e.ids) > 0
 	if v.recortandoAlLeer && len(e.ids) == 1 {
 		p.recortarObjeto(v, true)
+	} else if v.editandoPuntosAlLeer && len(e.ids) == 1 {
+		if suyos, _ := v.ahora(e); puedeEditarPuntos(suyos) {
+			p.editarPuntosObjeto(v, true)
+		}
 	}
 	if len(e.ids) == 0 {
 		p.zonaEnfocada, p.marcoEnfocado = p.marcoEnfocado, false
@@ -135,7 +152,7 @@ func (p *Pantalla) elegirObjetos(v *objetosDelVisor, e elegidos) {
 		}
 	}
 	v.enTodas = v.enTodas && slices.ContainsFunc(e.ids, func(id string) bool { return antes[id] })
-	v.elegidas, v.recortando = e, false
+	v.elegidas, v.recortando, v.editandoPuntos = e, false, false
 	if _, puestos := v.ahora(e); len(puestos) > 0 {
 		v.foco, v.enFoco = slices.Min(puestos)+1, e.pagina
 	}
@@ -145,6 +162,18 @@ func (p *Pantalla) elegirObjetos(v *objetosDelVisor, e elegidos) {
 // recortarObjeto empieza a recortar el elegido, o lo deja.
 func (p *Pantalla) recortarObjeto(v *objetosDelVisor, si bool) {
 	v.recortando = si
+	if si {
+		v.editandoPuntos = false
+	}
+	p.ponerMarcos()
+}
+
+// editarPuntosObjeto empieza a mover los puntos del trazado de la forma elegida, o lo deja.
+func (p *Pantalla) editarPuntosObjeto(v *objetosDelVisor, si bool) {
+	v.editandoPuntos = si
+	if si {
+		v.recortando = false
+	}
 	p.ponerMarcos()
 }
 
@@ -153,7 +182,7 @@ func (p *Pantalla) pulsarObjeto(v *objetosDelVisor, h *Hoja, id string, sumar bo
 	if p.Trabajando {
 		return
 	}
-	e := elegidos{h.pagina.Numero - 1, []string{id}}
+	e := elegidos{pagina: h.pagina.Numero - 1, ids: []string{id}}
 	if sumar {
 		e = v.elegidas.con(e.pagina, id)
 	}
@@ -199,6 +228,10 @@ func (p *Pantalla) marcoDeObjetos(v *objetosDelVisor, h *Hoja) *marcoMovil {
 		borrar:  func() { p.cambiarObjetos(v, e, map[string]any{"quitar": true}, nil, nil) },
 		abrir:   func() {},
 		soltar: func() {
+			if v.editandoPuntos {
+				p.editarPuntosObjeto(v, false)
+				return
+			}
 			if v.recortando {
 				p.recortarObjeto(v, false)
 				return
@@ -228,14 +261,15 @@ func (p *Pantalla) marcoDeObjetos(v *objetosDelVisor, h *Hoja) *marcoMovil {
 		}
 		c.rect = juntas(c.rect, o.Rect)
 	}
+	conRecorteDeTexto := slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.RecortadaConTexto })
 	c.quieto = slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Fija })
+	if conRecorteDeTexto {
+		c.bloqueado = true
+		c.borrar = func() {}
+	}
 	c.lados = !slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Torcida })
-	if v.recortando && len(suyos) == 1 && !c.quieto {
-		c.entera, c.lados, c.teclas = &suyos[0].Rect, true, p.t("pdf.crop.notRedact")
-		if suyos[0].Entera != nil {
-			c.entera = suyos[0].Entera
-		}
-		return p.nuevoMarco(h, c, p.opcionesAlRecortar(v, e, suyos))
+	if m := p.marcoModoEspecial(v, h, e, suyos, c); m != nil {
+		return m
 	}
 	return p.nuevoMarco(h, c, p.opcionesDeObjetos(v, e, suyos, c.quieto, func(como string) {
 		rects := make([]Rect, len(suyos))
@@ -244,6 +278,27 @@ func (p *Pantalla) marcoDeObjetos(v *objetosDelVisor, h *Hoja) *marcoMovil {
 		}
 		p.cambiarObjetos(v, e, map[string]any{"cajas": acomodarRects(h.pagina, rects, como)}, nil, nil)
 	}))
+}
+
+func (p *Pantalla) marcoModoEspecial(v *objetosDelVisor, h *Hoja, e elegidos, suyos []ObjetoPuesto, c cogible) *marcoMovil {
+	if v.editandoPuntos && puedeEditarPuntos(suyos) {
+		c.asas = porTrazado
+		c.trazado = clonarTrazado(suyos[0].Trazado)
+		c.teclas = p.t("pdf.objects.editPointsHint")
+		return p.nuevoMarco(h, c, p.opcionesAlEditarPuntos(v))
+	}
+	if v.recortando && len(suyos) == 1 && (!c.quieto || suyos[0].RecortadaConTexto) {
+		c.quieto, c.bloqueado = false, false
+		c.entera, c.lados, c.teclas = &suyos[0].Rect, true, p.t("pdf.crop.notRedact")
+		if suyos[0].RecortadaConTexto {
+			c.teclas = p.t("pdf.objects.textClipNote")
+		}
+		if suyos[0].Entera != nil && !suyos[0].Fija {
+			c.entera = suyos[0].Entera
+		}
+		return p.nuevoMarco(h, c, p.opcionesAlRecortar(v, e, suyos))
+	}
+	return nil
 }
 
 // aspecto es cómo se pintan las formas elegidas: lo que enseñan y dejan hacer sus controles.
@@ -322,7 +377,8 @@ func (p *Pantalla) recorteDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obje
 		p.decirPuesto(b, v.recortando)
 		fila = append(fila, altoTactil(b))
 	}
-	if slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Entera != nil }) {
+	if !slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Fija }) &&
+		slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Entera != nil }) {
 		fila = append(fila, enlaceBoton(p.t("image.removeCrop"), "primary-text", func() {
 			if !p.Trabajando {
 				p.cambiarObjetos(v, e, map[string]any{"sin_recorte": true}, nil, nil)
@@ -332,12 +388,36 @@ func (p *Pantalla) recorteDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obje
 	return fila
 }
 
+// botonEditarPuntos es el conmutador «Editar puntos» de una forma editable con trazado.
+func (p *Pantalla) botonEditarPuntos(v *objetosDelVisor) fyne.CanvasObject {
+	b := NuevaAccion(p.t("pdf.objects.editPoints"), func() {
+		if !p.Trabajando {
+			p.editarPuntosObjeto(v, !v.editandoPuntos)
+		}
+	})
+	b.Escalon, b.Peso, b.Tinta = tema.Texto2XS, ui.Normal, "primary-text"
+	p.decirPuesto(b, v.editandoPuntos)
+	return altoTactil(b)
+}
+
+// opcionesAlEditarPuntos: mientras se editan puntos no se le hace nada más. Dice cómo salir.
+func (p *Pantalla) opcionesAlEditarPuntos(v *objetosDelVisor) fyne.CanvasObject {
+	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	return enCajaDeOpciones(container.New(ui.Columna{Hueco: tema.Espacio(1)},
+		p.enFlujo(tema.Espacio(2), []fyne.CanvasObject{p.botonEditarPuntos(v)}),
+		ui.NuevoParrafo(p.t("pdf.objects.editPointsHint"), tema.Texto2XS, ui.Normal, "text-muted", variante).A(20*tema.Rem)))
+}
+
 // opcionesAlRecortar: mientras se recorta no se le hace nada más. Dicen en qué se está y cómo salir.
 func (p *Pantalla) opcionesAlRecortar(v *objetosDelVisor, e elegidos, suyos []ObjetoPuesto) fyne.CanvasObject {
 	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	nota := "pdf.crop.notRedact"
+	if len(suyos) > 0 && suyos[0].RecortadaConTexto {
+		nota = "pdf.objects.textClipNote"
+	}
 	return enCajaDeOpciones(container.New(ui.Columna{Hueco: tema.Espacio(1)},
 		p.enFlujo(tema.Espacio(2), p.recorteDeObjetos(v, e, suyos)),
-		ui.NuevoParrafo(p.t("pdf.crop.notRedact"), tema.Texto2XS, ui.Normal, "text-muted", variante).A(20*tema.Rem)))
+		ui.NuevoParrafo(p.t(nota), tema.Texto2XS, ui.Normal, "text-muted", variante).A(20*tema.Rem)))
 }
 
 // rutaRotarIzquierda es el icono de girar en un espejo.
@@ -356,7 +436,24 @@ func (p *Pantalla) opcionesDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obj
 	conCambio := func(clave string, cambio map[string]any) fyne.CanvasObject {
 		return accion(clave, "primary-text", func() { cambiar(cambio) })
 	}
+	controlOpacidad := func() fyne.CanvasObject {
+		return container.New(ui.Fila{Hueco: tema.Espacio(1)}, ui.NuevoRotulo(p.t("pdf.opacity"), tema.Texto2XS, ui.Normal, "text"),
+			p.numeroDeLoElegido("pdf.opacity", opacidadDeObjetos(suyos), 1, 100, func(n float64) { cambiar(map[string]any{"opacidad": n / 100}) }))
+	}
 	variante := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	conRecorteDeTexto := slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.RecortadaConTexto })
+	if fijos && conRecorteDeTexto {
+		fila := []fyne.CanvasObject{
+			ui.NuevoParrafo(p.t("pdf.objects.textClipNote"), tema.Texto2XS, ui.Normal, "text-muted", variante).A(20 * tema.Rem),
+		}
+		if !slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Fija && !o.RecortadaConTexto }) {
+			fila = append(fila, controlOpacidad())
+		}
+		if len(suyos) == 1 {
+			fila = append(fila, p.recorteDeObjetos(v, e, suyos)...)
+		}
+		return enCajaDeOpciones(p.enFlujo(tema.Espacio(2), fila))
+	}
 	fila := p.pinturaDeObjetos(suyos, cambiar, conCambio)
 	conTipo := slices.ContainsFunc(suyos, func(o ObjetoPuesto) bool { return o.Tipo != "" })
 	if fijos {
@@ -370,9 +467,11 @@ func (p *Pantalla) opcionesDeObjetos(v *objetosDelVisor, e elegidos, suyos []Obj
 			conCambio("slides.order.front", map[string]any{"orden": "frente"}),
 			conCambio("slides.order.back", map[string]any{"orden": "fondo"}),
 			altoTactil(p.menuDeAcomodo(acomodosSinIgualar, len(suyos), acomodar)),
-			container.New(ui.Fila{Hueco: tema.Espacio(1)}, ui.NuevoRotulo(p.t("pdf.opacity"), tema.Texto2XS, ui.Normal, "text"),
-				p.numeroDeLoElegido("pdf.opacity", opacidadDeObjetos(suyos), 1, 100, func(n float64) { cambiar(map[string]any{"opacidad": n / 100}) })))
+			controlOpacidad())
 		fila = append(fila, p.recorteDeObjetos(v, e, suyos)...)
+		if puedeEditarPuntos(suyos) {
+			fila = append(fila, p.botonEditarPuntos(v))
+		}
 	}
 	if v == &p.puestas || len(suyos) == 1 && !conTipo {
 		fila = append(fila, accion("pdf.edit.imageReplace", "primary-text", func() {
@@ -513,10 +612,12 @@ func (p *Pantalla) cambiarObjetos(v *objetosDelVisor, e elegidos, cambio map[str
 }
 
 func (p *Pantalla) aplicarObjetos(v *objetosDelVisor, c api.PDFCambio, mensaje string, despues porElegir, hecho func(bool)) {
-	enTodas, recortando := c.Op == "editar-imagen" && v.enTodas, c.Op == "editar-imagen" && v.recortando
+	enTodas := c.Op == "editar-imagen" && v.enTodas
+	recortando := c.Op == "editar-imagen" && v.recortando
+	editandoPuntos := c.Op == "editar-imagen" && v.editandoPuntos
 	p.Aplicar(c, p.t(mensaje), func(bien bool) {
 		if bien {
-			v.alLeer, v.enTodasAlLeer, v.recortandoAlLeer = &despues, enTodas, recortando // el documento nuevo aún se está leyendo
+			v.alLeer, v.enTodasAlLeer, v.recortandoAlLeer, v.editandoPuntosAlLeer = &despues, enTodas, recortando, editandoPuntos // el documento nuevo aún se está leyendo
 		}
 		if hecho != nil {
 			hecho(bien)

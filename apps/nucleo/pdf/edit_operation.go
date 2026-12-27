@@ -26,7 +26,7 @@ type EditOperationInput struct {
 var editOperationFields = []string{
 	"op", "pagina", "cambios", "busqueda", "division", "aplicar", "elegidas", "visibles", "marcadores", "tramos",
 	"nombre", "descripcion", "cual", "x", "y", "autor", "cambio", "paginas", "rect", "idioma", "rehacer",
-	"apertura", "texto", "multimedia", "transicion", "exportar",
+	"apertura", "texto", "multimedia", "transicion", "exportar", "escala",
 }
 
 // EditOperationFields lists the form fields `/pdf/edit` reads, for the service
@@ -117,10 +117,12 @@ func ApplyEditOperation(doc *PDFDoc, input EditOperationInput) (EditOperationRes
 		return applyEditMedia(doc, op, input)
 	case "transiciones":
 		return applyEditTransitions(doc, fields)
+	case "escala-pagina":
+		return applyEditPageScale(doc, fields)
 	case "exportar":
 		return applyExport(doc, fields)
 	default:
-		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use accesibilidad, acciones, quitar-acciones, etiquetar, etiquetas, analizar, apertura, articulos, texto, buscar-reemplazar, buscar-zonas, capas-puestas, censura-pendiente, contar, destinos, espacio, fuentes, imagenes, objetos, proponer-division, proponer-indice, refluido, imagen, poner-imagen, textos, bloque, poner-texto, capas, indice, cambiar-articulo, cambiar-destino, rotulos, adjuntar, quitar-adjunto, poner-multimedia, cambiar-multimedia, quitar-multimedia, transiciones or exportar.", op))
+		return result, inputError(fmt.Sprintf("%q is not a valid operation. Use accesibilidad, acciones, quitar-acciones, etiquetar, etiquetas, analizar, apertura, articulos, texto, buscar-reemplazar, buscar-zonas, capas-puestas, censura-pendiente, contar, destinos, espacio, fuentes, imagenes, objetos, proponer-division, proponer-indice, refluido, imagen, poner-imagen, textos, bloque, poner-texto, capas, indice, cambiar-articulo, cambiar-destino, rotulos, adjuntar, quitar-adjunto, poner-multimedia, cambiar-multimedia, quitar-multimedia, transiciones, escala-pagina or exportar.", op))
 	}
 	return result, err
 }
@@ -270,6 +272,35 @@ func applyEditTransitions(doc *PDFDoc, fields map[string]string) (EditOperationR
 		return result, err
 	}
 	result.Data, err = CambiarTransicionesPDF(doc, pages, transition)
+	return result, err
+}
+
+// applyEditPageScale sets or clears the /VP measurement scale on the selected pages (`paginas`
+// or single 1-based `pagina`; empty = all pages). `escala` is JSON of EscalaPagina; scale <= 0
+// removes /VP.
+func applyEditPageScale(doc *PDFDoc, fields map[string]string) (EditOperationResult, error) {
+	result := EditOperationResult{ContentType: "application/pdf"}
+	var ep EscalaPagina
+	if err := DecodeOperationJSON(fields["escala"], "escala", &ep); err != nil {
+		return result, err
+	}
+	var (
+		pages []int
+		err   error
+	)
+	if strings.TrimSpace(fields["paginas"]) == "" && strings.TrimSpace(fields["pagina"]) != "" {
+		page, perr := ParseOptionalInteger(fields["pagina"], 1, doc.NumPaginas())
+		if perr != nil {
+			return result, perr
+		}
+		pages = []int{page - 1}
+	} else {
+		pages, err = somePages(doc, fields)
+		if err != nil {
+			return result, err
+		}
+	}
+	result.Data, err = CambiarEscalaPaginasPDF(doc, pages, ep)
 	return result, err
 }
 

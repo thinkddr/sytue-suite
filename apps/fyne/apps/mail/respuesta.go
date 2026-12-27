@@ -4,11 +4,11 @@
 package mail
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -68,8 +68,8 @@ func (b Borrador) ConContenido() bool {
 // Los prefijos NO se traducen: son los que entienden todos los clientes de correo, y
 // con los que agrupan el hilo.
 var (
-	prefijoRe  = regexp.MustCompile(`(?i)^\s*re:`)
-	prefijoFwd = regexp.MustCompile(`(?i)^\s*(fwd?|rv):`)
+	prefijoRe  = expresion.Perezosa(`(?i)^\s*re:`)
+	prefijoFwd = expresion.Perezosa(`(?i)^\s*(fwd?|rv):`)
 )
 
 // direccionDeCampo es `addressToField`: «Nombre <a@b>» o «a@b».
@@ -197,7 +197,7 @@ var RaicesAdjunto = []string{
 // patronAdjunto es el de `client/adjuntos.ts`. El borde de palabra no es `\b`, que en
 // RE2 solo entiende ASCII («συνημμένο» no lo tendría): antes y después, cualquier cosa
 // que no sea una letra ni un dígito de ningún alfabeto, o el principio o el final.
-var patronAdjunto = regexp.MustCompile(`(?i)(?:^|[^\p{L}\p{N}])(?:` + strings.Join(RaicesAdjunto, "|") + `)(?:$|[^\p{L}\p{N}])`)
+var patronAdjunto = expresion.Perezosa(`(?i)(?:^|[^\p{L}\p{N}])(?:` + strings.Join(RaicesAdjunto, "|") + `)(?:$|[^\p{L}\p{N}])`)
 
 // MencionaAdjunto es `mencionaAdjunto(sinCitas(…))`: el texto dice que lleva algo
 // adjunto. Las líneas citadas («> …») no cuentan: el «te adjunto» de quien escribió

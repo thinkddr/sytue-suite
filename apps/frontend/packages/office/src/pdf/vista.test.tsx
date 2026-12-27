@@ -2569,7 +2569,86 @@ describe('lo que se mide en la pantalla', () => {
       // El siguiente ya la lleva.
       for (const [x, y] of base) await esquina(x, y);
       await hasta(() => anotado().length > van + 1, 'el segundo');
-      expect(anotado()[van + 1]).toMatchObject({ tipo: 'volumen', altura: 2.5 });
+      expect(anotado()[van + 1]).toMatchObject({ tipo: 'volumen', altura: 2.5, decimal: ',' });
+    });
+
+    test('escala por página, herencia /VP, lectura en vivo al arrastrar, guardado y calibración', async () => {
+      const base = contenido();
+      doc = contenido({
+        paginas: base.paginas.map((p) =>
+          p.numero === 1
+            ? { ...p, escala: 50 }
+            : p.numero === 2
+              ? {
+                  ...p,
+                  escala: 100,
+                  escalas: [
+                    { bbox: [0, 0, p.ancho, p.alto], escala: 100 },
+                    { bbox: [0, 0, 200, 200], escala: 10 },
+                  ],
+                }
+              : p,
+        ),
+      });
+      await abrir();
+      await pulsar(t('pdf.ribbon.tab.annotate'));
+
+      const campoEscala = () =>
+        document.querySelector<HTMLInputElement>(`input[aria-label="${t('pdf.measure.scale')}"]`)!;
+      expect(campoEscala().value).toBe('50');
+      expect(document.querySelector('[data-escala-plano]')?.textContent).toBe(
+        t('pdf.measure.fromPlan', { n: '50' }),
+      );
+
+      // Arrastrar «Medir» enseña la lectura en vivo con coma decimal y envía `decimal: ','`.
+      await pulsar(t('pdf.tool.measure'));
+      await arrastrar(capa(), [300, 300], [360, 300]);
+      const viva = document.querySelector('[data-medida-viva]')?.textContent ?? '';
+      expect(viva).toMatch(/,\d+ (?:mm|m)$/);
+      const van = anotado().length;
+      await soltar(capa(), 360, 300);
+      await hasta(() => anotado().length > van, 'la medida');
+      expect(anotado()[van]).toMatchObject({ tipo: 'medida', escala: 50, decimal: ',' });
+
+      // Cambiar la escala de la página 1 no pisa la de la página 2, y se guarda con `escala-pagina`.
+      await numero(t('pdf.measure.scale'), '25', 'input');
+      expect(document.querySelector('[data-escala-plano]')).toBeNull();
+      const pedidosAntes = pedidos.length;
+      await pulsar(t('pdf.measure.saveToPage'));
+      await hasta(
+        () => pedidos.slice(pedidosAntes).some((p) => p.cuerpo.op === 'escala-pagina'),
+        'guardar escala en /VP',
+      );
+      const guardado = pedidos.slice(pedidosAntes).find((p) => p.cuerpo.op === 'escala-pagina')!;
+      expect(guardado.cuerpo).toMatchObject({
+        op: 'escala-pagina',
+        datos: { escala: 25 },
+        campos: { pagina: '1' },
+      });
+
+      // Calibrar escala con una línea conocida: muestra la pista, enseña distancia en papel y abre el diálogo.
+      await pulsar(t('pdf.measure.calibrate'));
+      expect(texto()).toContain(t('pdf.measure.calibrateHint'));
+      await arrastrar(capa(), [300, 300], [372, 300]);
+      expect(document.querySelector('[data-medida-viva]')?.textContent).toMatch(/,\d+ mm$/);
+      await soltar(capa(), 372, 300);
+      await hasta(() => hay('[role="dialog"]'), 'diálogo de calibración');
+      const dlg = document.querySelector('[role="dialog"]')!;
+      const campoLong = dlg.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!;
+      await escribir(campoLong, '5');
+      const antesCal = pedidos.length;
+      campoLong.form!.requestSubmit();
+      await hasta(
+        () => pedidos.slice(antesCal).some((p) => p.cuerpo.op === 'escala-pagina'),
+        'escala calibrada guardada',
+      );
+      const cal = pedidos.slice(antesCal).find((p) => p.cuerpo.op === 'escala-pagina')!;
+      expect(cal.cuerpo).toMatchObject({
+        op: 'escala-pagina',
+        campos: { pagina: '1' },
+      });
+      expect((cal.cuerpo.datos as { escala: number; unidad: string }).unidad).toBe('m');
+      expect((cal.cuerpo.datos as { escala: number }).escala).toBeGreaterThan(0);
     });
 
     test('una zona se resalta como el texto: con lo suyo y dejando ver debajo', async () => {
@@ -3965,4 +4044,38 @@ test('de una firma se ve qué ha cambiado desde entonces, y al cerrar sigue el d
   vista()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await hasta(() => !vista(), 'que se cierre');
   expect(hay('[data-pagina="1"] svg[data-n]')).toBe(true);
+});
+
+test('con el dedo, las franjas de campos y de texto dicen cómo tocar sin «Mayús» ni «doble clic»', async () => {
+  const mirar = window.matchMedia;
+  window.matchMedia = ((q: string) => ({
+    matches: q === '(pointer: coarse)',
+    media: q,
+    addEventListener: () => undefined,
+    removeEventListener: () => undefined,
+  })) as unknown as typeof window.matchMedia;
+  try {
+    doc = contenido({
+      campos: [
+        {
+          nombre: 'n',
+          tipo: 'texto',
+          pagina: 0,
+          rect: [10, 10, 100, 30],
+          sitios: [{ pagina: 0, rect: [10, 10, 100, 30], orden: 1 }],
+        },
+      ] as never,
+    });
+    await abrir();
+    await pulsar(t('pdf.ribbon.tab.form'));
+    await pulsar(t('pdf.tool.field'));
+    expect(texto()).toContain(t('pdf.field.hint.touch'));
+    expect(texto()).not.toContain(t('pdf.field.hint'));
+    await pulsar(t('pdf.menu.organize'));
+    await pulsar(t('pdf.tool.block'));
+    expect(texto()).toContain(t('pdf.block.hint.touch'));
+    expect(texto()).not.toContain(t('pdf.block.hint'));
+  } finally {
+    window.matchMedia = mirar;
+  }
 });

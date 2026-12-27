@@ -7,6 +7,7 @@
  * fijado y lo quitado es de este navegador y al elemento no le pasa nada.
  */
 import type { SearchResult } from '@sytue/api-clients';
+import { orgActual } from '@sytue/config';
 import { formatTimeAgo, translate, type Locale } from '@sytue/i18n';
 import { detalleDe } from '@sytue/shell';
 import {
@@ -27,7 +28,8 @@ import {
   useToast,
   type ThemeForma,
 } from '@sytue/ui';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
+import type { OpcionesDriveReciente } from '../client/driveReciente.js';
 import { useT } from '../i18n/index.js';
 import {
   alternarFijado,
@@ -40,37 +42,54 @@ import {
   type Fijado,
   type RecientesMios,
 } from '../lib/personal.js';
-import { nombresEnDispositivo, recientesVisibles } from '../lib/reciente.js';
+import {
+  despuesDePintar,
+  mezclarRecientesConPrivados,
+  nombresEnDispositivo,
+  recientesVisibles,
+  sinProductoEnDispositivo,
+} from '../lib/reciente.js';
 import { r } from '../lib/rutas.js';
 
 /** Los que caben sin contar los fijados. Se piden más al BFF para poder quitar alguno. */
 const CABEN = 6;
+
+export type CargadorDriveBoveda = (
+  opciones: OpcionesDriveReciente,
+) => Promise<SearchResult[] | null>;
 
 export function Reciente({
   locale,
   forma,
   dueno,
   hrefDrive,
+  cargarDriveBoveda,
 }: {
   locale: Locale;
   forma: ThemeForma;
   dueno: Dueno;
   hrefDrive: string;
+  /** Sustituible en pruebas; por defecto carga el módulo diferido con `import()`. */
+  cargarDriveBoveda?: CargadorDriveBoveda | undefined;
 }) {
   const t = useT(locale);
   const { notify } = useToast();
-  const [recent, setRecent] = useState<SearchResult[] | null>(null);
+  // Respuesta del Hub y lectura diferida de la bóveda de Drive, aparte para mezclar sin
+  // pisar lo demás ni retrasar el primer pintado ni `sytue:app-ready`.
+  const [servidor, setServidor] = useState<{
+    items: SearchResult[];
+    enDispositivo: string[];
+  } | null>(null);
+  const [driveBoveda, setDriveBoveda] = useState<SearchResult[] | null>(null);
   const [fallo, setFallo] = useState(false);
-  // Productos cuya actividad vive en el repositorio privado de la persona: el Hub no la da
-  // y el navegador no la lee (ADR 0078, enmienda del 2026-12-06). Se dice que falta.
-  const [enDispositivo, setEnDispositivo] = useState<string[]>([]);
   const [retry, setRetry] = useState(0);
   const [mios, setMios] = useState<RecientesMios>({ fijados: [], quitados: [] });
   useEffect(() => setMios(leerRecientes(dueno)), [dueno]);
 
   useEffect(() => {
     const controller = new AbortController();
-    setRecent(null);
+    setServidor(null);
+    setDriveBoveda(null);
     setFallo(false);
     fetch('/api/recent?limit=20', { credentials: 'include', signal: controller.signal })
       .then((res) => {
@@ -78,8 +97,7 @@ export function Reciente({
         return res.json() as Promise<{ items: SearchResult[]; enDispositivo?: string[] }>;
       })
       .then((data) => {
-        setEnDispositivo(data.enDispositivo ?? []);
-        setRecent(data.items ?? []);
+        setServidor({ items: data.items ?? [], enDispositivo: data.enDispositivo ?? [] });
       })
       .catch(() => {
         if (!controller.signal.aborted) setFallo(true);
@@ -91,8 +109,60 @@ export function Reciente({
   // abrir es la actividad reciente. Con ella (o su fallo) en pantalla, la app está lista: es
   // lo que se presupuesta en vez del LCP y lo que espera la bóveda.
   useEffect(() => {
-    if (recent !== null || fallo) marcarAppLista();
-  }, [recent, fallo]);
+    if (servidor !== null || fallo) marcarAppLista();
+  }, [servidor, fallo]);
+
+  // Si el Hub dice que «Mi unidad» vive en la bóveda (`enDispositivo` incluye `'drive'`),
+  // después de pintar cargamos con `import()` el módulo ligero de solo lectura para leer sus
+  // recientes sin tocar el presupuesto de JS inicial ni reanudar el diario. Si la bóveda
+  // está bloqueada, no existe o falla, callamos y `'drive'` se queda en el aviso.
+  const pideDriveBoveda = servidor !== null && !fallo && servidor.enDispositivo.includes('drive');
+  const cargadorRef = useRef(cargarDriveBoveda);
+  useEffect(() => {
+    cargadorRef.current = cargarDriveBoveda;
+  }, [cargarDriveBoveda]);
+
+  useEffect(() => {
+    setDriveBoveda(null);
+    if (!pideDriveBoveda || !dueno.sujeto || !dueno.org) return;
+    const controller = new AbortController();
+    const cancelar = despuesDePintar(() => {
+      if (controller.signal.aborted) return;
+      const cargar: CargadorDriveBoveda =
+        cargadorRef.current ??
+        (async (o) => (await import('../client/driveReciente.js')).leerRecientesDriveBoveda(o));
+      void cargar({
+        actor: dueno.sujeto,
+        tenant: dueno.org,
+        orgEnlace: orgActual(import.meta.env.BASE_URL ?? '/') ?? dueno.org,
+        limit: 20,
+        signal: controller.signal,
+      })
+        .then((items) => {
+          if (!controller.signal.aborted && items !== null) setDriveBoveda(items);
+        })
+        .catch(() => {
+          /* silencio: bóveda bloqueada o no disponible; Drive sigue en el aviso. */
+        });
+    });
+    return () => {
+      cancelar();
+      controller.abort();
+    };
+  }, [pideDriveBoveda, dueno.sujeto, dueno.org, retry]);
+
+  const recent =
+    servidor === null
+      ? null
+      : driveBoveda !== null
+        ? mezclarRecientesConPrivados(servidor.items, 'drive', driveBoveda)
+        : servidor.items;
+  const enDispositivo =
+    servidor === null
+      ? []
+      : driveBoveda !== null
+        ? sinProductoEnDispositivo(servidor.enDispositivo, 'drive')
+        : servidor.enDispositivo;
 
   function poner(v: RecientesMios): void {
     setMios(v);
@@ -303,6 +373,7 @@ function Fila({
         </span>
       </a>
       <Dropdown
+        cierraAlElegir
         align="end"
         label={rotulo}
         trigger={(p) => (
@@ -313,25 +384,17 @@ function Fila({
           </span>
         )}
       >
-        {(cerrar) =>
-          (
-            [
-              ['recent.copyLink', alCopiar],
-              [fijado ? 'recent.unpin' : 'recent.pin', alFijar],
-              ['recent.remove', alQuitar],
-            ] as const
-          ).map(([clave, hacer]) => (
-            <MenuItem
-              key={clave}
-              onClick={() => {
-                cerrar();
-                hacer();
-              }}
-            >
-              {t(clave)}
-            </MenuItem>
-          ))
-        }
+        {(
+          [
+            ['recent.copyLink', alCopiar],
+            [fijado ? 'recent.unpin' : 'recent.pin', alFijar],
+            ['recent.remove', alQuitar],
+          ] as const
+        ).map(([clave, hacer]) => (
+          <MenuItem key={clave} onClick={hacer}>
+            {t(clave)}
+          </MenuItem>
+        ))}
       </Dropdown>
     </li>
   );

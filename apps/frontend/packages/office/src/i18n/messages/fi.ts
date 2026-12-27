@@ -3008,7 +3008,7 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Tämä PDF on salatussa Drivessasi: se puretaan vain tällä laitteella, jossa voit katsoa, merkitä, täyttää, järjestää, suojata, sensuroida, muokata, verrata, tulostaa ja allekirjoittaa sen. Tallentamasi palaa salattuna.',
   'pdf.vault.serverOnly':
-    'Salatulla Drivella allekirjoituspyynnöt, tekstintunnistus ja avustaja eivät ole käytettävissä: ne edellyttävät, että palvelu lukee PDF:n. Kaikki muu tehdään tällä laitteella.',
+    'Salatulla Drivella allekirjoituspyynnöt ja tekstintunnistus eivät ole käytettävissä: ne edellyttävät, että palvelu lukee PDF:n. Avustaja saa sisällön vain, kun käytät sitä. Kaikki muu tehdään tällä laitteella.',
   'pdf.vault.notFound.title': 'Tämä PDF ei ole salatussa Drivessasi',
   'pdf.vault.notFound.description': 'Se on ehkä siirretty tai poistettu. Etsi se Sytue Drivesta.',
   'pdf.vault.openSigned': 'Avaa allekirjoitettu kopio',
@@ -4077,6 +4077,8 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.select.many': 'Valitse useita',
   'pdf.field.hint':
     'Valitse kenttä muuttaaksesi sitä, vaihtonäppäimellä toinen lisää, tai piirrä uusi.',
+  'pdf.field.hint.touch':
+    'Muuta kenttää napauttamalla sitä, valitse useita sen palkista tai piirrä uusi.',
   'pdf.field.repeat': 'Toista muilla sivuilla',
   'pdf.field.kind.radio': 'Valintanappi',
   'pdf.saved.fieldsChanged': 'Kenttiä muutettu',
@@ -4106,6 +4108,8 @@ export const fi: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Muokkaa tekstiä',
   'pdf.block.hint':
     'Siirrä tekstiä napsauttamalla sitä ja kirjoita siihen kaksoisnapsauttamalla; lisää uusi napsauttamalla tyhjää kohtaa.',
+  'pdf.block.hint.touch':
+    'Valitse teksti napauttamalla sitä ja kirjoita siihen napauttamalla uudelleen, tai lisää uusi napauttamalla tyhjää kohtaa.',
   'pdf.block.keys':
     'Enter aloittaa kirjoittamisen, nuolinäppäimet siirtävät, Ctrl ja nuolinäppäimet muuttavat leveyttä, Vaihto ja Enter valitsevat toisen lisäksi, Delete poistaa.',
   'pdf.block.name': 'Teksti: {text}',
@@ -4945,6 +4949,7 @@ export const fi: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Se ei ole tämän työkirjan alue eikä nimi.',
   'sheet.valid.promptTitle': 'Syöttöviestin otsikko',
   'sheet.valid.prompt': 'Syöttöviesti',
+  'sheet.valid.errorTitle': 'Virheilmoituksen otsikko',
   'sheet.period.today': 'Tänään',
   'sheet.period.yesterday': 'Eilen',
   'sheet.period.tomorrow': 'Huomenna',
@@ -4990,4 +4995,58 @@ export const fi: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Harjoitus kesti {total}. Haluatko tallentaa kunkin dian ajan automaattista siirtymistä varten?',
   'slides.find.locked': 'Lukittua tekstiä ei muutettu',
+  'pdf.measure.calibrate': 'Kalibroi mittakaava',
+  'pdf.measure.calibrateHint': 'Piirrä sivulle viiva tunnetun pituuden päälle.',
+  'pdf.measure.knownLength': 'Tunnettu pituus',
+  'pdf.measure.unit': 'Yksikkö',
+  'pdf.measure.applyScale': 'Käytä mittakaavaa',
+  'pdf.measure.saveToPage': 'Tallenna sivulle',
+  'pdf.measure.savedScale': 'Mittakaava tallennettu.',
+  'pdf.measure.fromPlan': 'Piirustuksesta (1:{n})',
+  'pdf.measure.perPage': 'Vain tämä sivu',
+  'pdf.measure.allPages': 'Kaikki sivut',
+  'pdf.print.marks': 'Leikkaus- ja leikkuuvaramerkit',
+  'pdf.print.bleed': 'Leikkuuvara (mm)',
+  'pdf.print.overprint': 'Simuloi päällepainatus',
+  'pdf.print.byBookmarks': 'Valitse kirjanmerkkien mukaan',
+  'pdf.print.bookmarksHint': 'Valitse kirjanmerkit, joiden sivut haluat tulostaa.',
+  'pdf.export.interlaced': 'Lomitettu (progressiivinen)',
+  'pdf.template.title': 'Mallipohjasta',
+  'pdf.template.pick': 'Mallipohja',
+  'pdf.template.size': 'Sivukoko',
+  'pdf.template.landscape': 'Vaaka',
+  'pdf.template.pages': 'Sivuja',
+  'pdf.template.docTitle': 'Otsikko (valinnainen)',
+  'pdf.template.create': 'Luo PDF',
+  'pdf.template.creating': 'Luodaan…',
+  'pdf.template.failed': 'PDF-tiedostoa ei voitu luoda mallipohjasta.',
+  'pdf.template.kind.blanco': 'Tyhjä',
+  'pdf.template.kind.rayado': 'Viivoitettu',
+  'pdf.template.kind.cuadricula': 'Ruudutettu',
+  'pdf.template.kind.puntos': 'Pisteviivoitettu',
+  'pdf.template.kind.factura': 'Lasku',
+  'pdf.template.kind.acta': 'Kokouspöytäkirja',
+  'pdf.template.kind.carta': 'Kirje',
+  'pdf.template.kind.informe': 'Raportti',
+  'pdf.index.use': 'Käytä kokoteksti-indeksiä',
+  'pdf.index.status': 'Indeksi: {n} asiakirjaa',
+  'pdf.index.empty': 'Yhtään asiakirjaa ei ole vielä indeksoitu',
+  'pdf.index.building': 'Indeksoidaan {done} / {total}…',
+  'pdf.index.rebuild': 'Päivitä indeksi',
+  'pdf.index.clear': 'Tyhjennä indeksi',
+  'pdf.index.fromCache': 'Haettu indeksistä',
+  'pdf.batch.exportForm': 'Vie lomaketiedot',
+  'pdf.batch.exportFormFormat': 'Muoto',
+  'pdf.batch.protectCert': 'Suojaa varmenteella',
+  'pdf.batch.protectCertHint':
+    'Liitä yksi tai useampi vastaanottajan varmenne PEM-muodossa tai valitse .pem- tai .cer-tiedostoja. Vain vastaavan yksityisen avaimen haltijat voivat avata PDF-tiedoston.',
+  'pdf.batch.protectCertLabel': 'Vastaanottajien varmenteet (PEM)',
+  'pdf.batch.protectCertPick': 'Valitse varmennetiedostot…',
+  'pdf.batch.protectCertLast':
+    'Tämä vaihe suoritetaan erän lopussa, koska varmenteella salattua tiedostoa ei voi avata uudelleen salasanalla.',
+  'pdf.objects.editPoints': 'Muokkaa pisteitä',
+  'pdf.objects.editPointsHint':
+    'Muokkaa polkua vetämällä kärkipisteitä tai kaarikahvoja. Lopeta painamalla Esc.',
+  'pdf.objects.textClipNote':
+    'Rajattu tekstillä: voit kaventaa rajausta tai muuttaa peittävyyttä, mutta kohdetta ei voi siirtää eikä rajausta poistaa.',
 };

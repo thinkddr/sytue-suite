@@ -337,7 +337,7 @@ export const nl: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Aanmelden geblokkeerd na mislukte pogingen',
   'activity.kind.password_changed': 'Wachtwoord gewijzigd',
   'activity.kind.mfa_enabled': 'Verificatie in twee stappen ingeschakeld',
-  'activity.kind.mfa_disabled': 'Verificatie in twee stappen uitgeschakeld',
+  'activity.kind.mfa_disabled': 'Authenticator-app verwijderd',
   'activity.kind.recovery_codes': 'Nieuwe herstelcodes',
   'activity.kind.passkey_added': 'Toegangssleutel toegevoegd',
   'activity.kind.passkey_removed': 'Toegangssleutel verwijderd',

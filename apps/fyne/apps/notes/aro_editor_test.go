@@ -1,6 +1,7 @@
 package notes
 
 import (
+	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -62,6 +63,35 @@ func TestLaHojaYLaFilaSeEscribenSinAro(t *testing.T) {
 				test.WidgetRenderer(z).Layout(z.Size())
 				capturar(t, w, "aro-"+c.vista+"-"+nombre)
 			})
+		}
+	}
+}
+
+// TestPulsarElHuecoDeUnaNotaNoLaTiñe: el aro es relleno y lo tapa la caja de la tarjeta; la hoja
+// del árbol no tiene caja, y tampoco aro en la web.
+//
+// VISTO EN ROJO (2026-12-27, en la ventana de verdad): al pulsar fuera del texto en la hoja, todo
+// el panel se quedaba del color del foco, con el texto encima apenas legible.
+func TestPulsarElHuecoDeUnaNotaNoLaTiñe(t *testing.T) {
+	for vista, id := range map[string]string{"tree": "n1", "list": "n4", "columns": "n1"} {
+		p, w := montarCaptura(t, 1280, 800, vista)
+		p.lienzo.Seleccionada = id
+		p.Repintar()
+		tj := p.lienzo.vivas[id]
+		if tj == nil {
+			t.Fatalf("%s: no está la nota", vista)
+		}
+		tj.Tapped(&fyne.PointEvent{})
+		tj = p.lienzo.vivas[id]
+		if !tj.enfocado {
+			t.Fatalf("%s: al pulsarla no toma el foco", vista)
+		}
+		img := w.Canvas().Capture()
+		escala := float32(img.Bounds().Dx()) / w.Canvas().Size().Width
+		en := fyne.CurrentApp().Driver().AbsolutePositionForObject(tj).AddXY(tj.Size().Width-8, 8)
+		got := color.NRGBAModel.Convert(img.At(int(en.X*escala), int(en.Y*escala)))
+		if aro := tema.Color("focus-ring", p.variante()); got == color.Color(aro) {
+			t.Errorf("%s: la nota se tiñe del color del foco (%v)", vista, got)
 		}
 	}
 }

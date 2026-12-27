@@ -329,7 +329,7 @@ export const nb: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Innlogging sperret etter mislykkede forsøk',
   'activity.kind.password_changed': 'Passord endret',
   'activity.kind.mfa_enabled': 'Totrinnsbekreftelse slått på',
-  'activity.kind.mfa_disabled': 'Totrinnsbekreftelse slått av',
+  'activity.kind.mfa_disabled': 'Autentiseringsapp fjernet',
   'activity.kind.recovery_codes': 'Nye gjenopprettingskoder',
   'activity.kind.passkey_added': 'Tilgangsnøkkel lagt til',
   'activity.kind.passkey_removed': 'Tilgangsnøkkel fjernet',

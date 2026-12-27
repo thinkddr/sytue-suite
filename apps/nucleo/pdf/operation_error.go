@@ -90,6 +90,10 @@ func DescribeOperationError(err error) OperationFailure {
 		failure.Status = 422
 		failure.Code = "pdf_no_signatures"
 		failure.Message = "The document has no signatures to add long-term validation to."
+	case errors.Is(err, ErrSinFormulario):
+		failure.Status = 422
+		failure.Code = "pdf_no_fields"
+		failure.Message = "The PDF has no form fields."
 	case errors.Is(err, ErrPDFClaveIncorrecta):
 		failure.Code = "pdf_password_required"
 		failure.Message = "The password is not correct."

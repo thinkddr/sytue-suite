@@ -23,13 +23,26 @@ import (
 
 // Los mismos casos que client/comandos.test.ts.
 func TestLaBarraAbreElMenuComoEnLaWeb(t *testing.T) {
-	si := map[string]string{"/": "", "/tit": "tit", "Hola /h1": "h1", "Hola\u00a0/": ""}
+	si := map[string]string{
+		"/":                    "",
+		"/tit":                 "tit",
+		"Hola /h1":             "h1",
+		"Hola\u00a0/":          "",
+		"/título ":             "título ",
+		"/título\u00a0":        "título ",
+		"/título 1":            "título 1",
+		"Hola /lista numerada": "lista numerada",
+	}
 	for antes, quiero := range si {
 		if q, ok := consultaDeBarra(antes); !ok || q != quiero {
 			t.Errorf("consultaDeBarra(%q) = %q, %v; quiero %q", antes, q, ok, quiero)
 		}
 	}
-	for _, antes := range []string{"a/b", "https://sytue.eu/", "/titulo ", "/a/b", "/" + strings.Repeat("x", 21), "sin barra"} {
+	for _, antes := range []string{
+		"a/b", "https://sytue.eu/", "/ ", "Hola / ", "/\u00a0",
+		"/titulo  ", "/titulo  1", "/titulo\n1", "/titulo\t1",
+		"/a/b", "/" + strings.Repeat("x", 21), "sin barra",
+	} {
 		if q, ok := consultaDeBarra(antes); ok {
 			t.Errorf("consultaDeBarra(%q) abre el menú con %q", antes, q)
 		}
@@ -46,6 +59,15 @@ func TestLaBarraAbreElMenuComoEnLaWeb(t *testing.T) {
 	if got := ids(filtrarComandos("titulo", rotulo)); got != "h1,h2,h3" {
 		t.Errorf("«titulo» deja %s", got)
 	}
+	if got := ids(filtrarComandos("título ", rotulo)); got != "h1,h2,h3" {
+		t.Errorf("«título » deja %s", got)
+	}
+	if got := ids(filtrarComandos("título 1", rotulo)); got != "h1" {
+		t.Errorf("«título 1» deja %s", got)
+	}
+	if got := ids(filtrarComandos("lista numerada", rotulo)); got != "numeros" {
+		t.Errorf("«lista numerada» deja %s", got)
+	}
 	if got := ids(filtrarComandos("todo", rotulo)); got != "tarea" {
 		t.Errorf("«todo» deja %s", got)
 	}
@@ -58,7 +80,8 @@ func TestLaBarraAbreElMenuComoEnLaWeb(t *testing.T) {
 }
 
 // TestElMenuDeBarraPoneElBloque: «/h2» e Intro convierten la línea en un título y borran
-// lo escrito; Escape lo deja como texto; las flechas eligen otra fila.
+// lo escrito; Escape lo deja como texto; las flechas eligen otra fila; y escribir «/título 1»
+// mantiene el menú abierto al teclear el espacio y deja solo «Título 1».
 //
 // VISTO EN ROJO (2026-10-02, en el frontal): sin `teclaMenu` al principio de `tecla`,
 // Intro parte el bloque y «/h2» se queda escrito.
@@ -77,6 +100,22 @@ func TestElMenuDeBarraPoneElBloque(t *testing.T) {
 	}
 	if ed.menu != nil {
 		t.Error("el menú sigue abierto tras elegir")
+	}
+
+	// «/título 1»: el espacio no cierra el menú y el 1 filtra a Título 1.
+	et := NuevoEditorNota(trInterno(t), Leer(""), "")
+	teclear(et.zona, "/título ")
+	if et.menu == nil || et.menu.q != "título " {
+		t.Fatalf("el espacio tras «/título» cerró el menú: %+v", et.menu)
+	}
+	teclear(et.zona, "1")
+	if et.menu == nil || et.menu.q != "título 1" {
+		t.Fatalf("«/título 1» cerró el menú: %+v", et.menu)
+	}
+	et.zona.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	teclear(et.zona, "Portada")
+	if got := et.HTML(); got != "<h1>Portada</h1>" {
+		t.Errorf("«/título 1» e Intro dejan %q", got)
 	}
 
 	es := NuevoEditorNota(trInterno(t), Leer(""), "")
@@ -365,5 +404,64 @@ func TestBuscarEnLaNotaSeVeSobreLosFondos(t *testing.T) {
 		if rc, ok := o.(*canvas.Rectangle); ok && rc.FillColor == fondo && i > ultimoVelo {
 			t.Errorf("un fondo de la prosa (objeto %d) se pinta encima de los velos (último en %d)", i, ultimoVelo)
 		}
+	}
+}
+
+// TestTocarDebajoDelUltimoBloqueAbreParrafo: tocar estrictamente por debajo del último
+// bloque (tabla, código, regla, panel, título o párrafo con texto) abre un párrafo vacío
+// al final, coloca el cursor en él y enfoca el editor; si el último ya es un párrafo
+// vacío de primer nivel, solo lo enfoca sin duplicarlo.
+func TestTocarDebajoDelUltimoBloqueAbreParrafo(t *testing.T) {
+	casos := []struct {
+		nombre string
+		html   string
+		quiero string
+	}{
+		{"tabla", "<table><tbody><tr><td>A</td><td>B</td></tr></tbody></table>", "<table><tbody><tr><td>A</td><td>B</td></tr></tbody></table><p>después</p>"},
+		{"codigo", "<pre><code>x := 1</code></pre>", "<pre><code>x := 1</code></pre><p>después</p>"},
+		{"regla", "<p>arriba</p><hr/>", "<p>arriba</p><hr/><p>después</p>"},
+		{"panel", `<div data-panel="info"><p>aviso</p></div>`, `<div data-panel="info"><p>aviso</p></div><p>después</p>`},
+		{"titulo", "<h2>Sección</h2>", "<h2>Sección</h2><p>después</p>"},
+		{"parrafo con texto", "<p>primero</p>", "<p>primero</p><p>después</p>"},
+	}
+	for _, c := range casos {
+		t.Run(c.nombre, func(t *testing.T) {
+			ed := NuevoEditorNota(trInterno(t), Leer(c.html), "")
+			w := test.NewTempWindow(t, ed)
+			w.Resize(fyne.NewSize(400, 400))
+			antes := len(ed.doc.Bloques)
+			m := ed.zona.maquetado()
+			ed.zona.Tapped(&fyne.PointEvent{Position: fyne.NewPos(ed.zona.pxIzq()+10, PYZonaEd+m.FinContenido+20)})
+			if len(ed.doc.Bloques) != antes+1 {
+				t.Fatalf("tocar debajo dejó %d bloques; quería %d", len(ed.doc.Bloques), antes+1)
+			}
+			if ed.cur != (Pos{antes, 0}) {
+				t.Fatalf("cursor = %+v; quería %+v", ed.cur, Pos{antes, 0})
+			}
+			if w.Canvas().Focused() != ed.Zona() {
+				t.Fatal("el editor no recibió el foco")
+			}
+			// Un segundo toque debajo reutiliza el párrafo vacío recién abierto sin crear otro.
+			m2 := ed.zona.maquetado()
+			ed.zona.Tapped(&fyne.PointEvent{Position: fyne.NewPos(ed.zona.pxIzq()+10, PYZonaEd+m2.FinContenido+20)})
+			if len(ed.doc.Bloques) != antes+1 {
+				t.Fatalf("un segundo toque debajo creó otro párrafo: %d bloques", len(ed.doc.Bloques))
+			}
+			teclear(ed.zona, "después")
+			if got := ed.HTML(); got != c.quiero {
+				t.Errorf("HTML = %q; quiero %q", got, c.quiero)
+			}
+		})
+	}
+
+	// Si el último bloque ya es un párrafo vacío, tocar debajo lleva el cursor allí sin añadir otro.
+	ed := NuevoEditorNota(trInterno(t), Leer("<p>hola</p><p><br/></p>"), "")
+	w := test.NewTempWindow(t, ed)
+	w.Resize(fyne.NewSize(400, 400))
+	ed.cur, ed.ancla = Pos{0, 0}, Pos{0, 0}
+	m := ed.zona.maquetado()
+	ed.zona.Tapped(&fyne.PointEvent{Position: fyne.NewPos(ed.zona.pxIzq()+10, PYZonaEd+m.FinContenido+20)})
+	if len(ed.doc.Bloques) != 2 || ed.cur != (Pos{1, 0}) {
+		t.Fatalf("con párrafo vacío al final: bloques=%d cur=%+v", len(ed.doc.Bloques), ed.cur)
 	}
 }

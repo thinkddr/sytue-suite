@@ -24,14 +24,15 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
 
-// AplicacionDriveConfig es el Drive privado de una app.
+// AplicacionDriveConfig es el Drive privado de una app sobre la bóveda directa.
 type AplicacionDriveConfig struct {
-	// Matrix era la app de Matrix de siempre, con Product "drive". Ya no se
-	// construye: de ella se usan Suite (con NativeApp), Product, Translate, CanStart
-	// y State. Application, Window, Build, BeforeOpen, Mount y SoltarFuente quedan
-	// sin usar; los anfitriones de secciones/ los siguen rellenando hasta que se
-	// quite su parte de Matrix.
-	Matrix PrivateApplicationConfig[*privateDrive.Repository]
+	Suite *sesion.Suite
+	// NativeApp es la clave de producto de la sección que consume el almacenamiento en un
+	// conjunto; vacía, la del propio binario de Suite.
+	NativeApp string
+	Translate func(string) string
+	CanStart  func() bool
+	State     func(ApplicationState, error)
 	// MontarBoveda monta la vista sobre el repositorio de la bóveda, ya
 	// inicializado.
 	MontarBoveda func(context.Context, Cuenta, *privateDrive.Repository) (ApplicationView, error)
@@ -56,22 +57,22 @@ type AplicacionDrive struct {
 
 // NuevaAplicacionDrive monta la app; Start la arranca.
 func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
-	suite := cfg.Matrix.suite()
-	if suite.SinSesion() || cfg.Matrix.Product != "drive" || cfg.Matrix.Translate == nil || cfg.MontarBoveda == nil {
+	suite := suiteDeApp(cfg.Suite, cfg.NativeApp)
+	if suite.SinSesion() || cfg.Translate == nil || cfg.MontarBoveda == nil {
 		return nil, ErrPrivateResources
 	}
 	fabrica, err := NuevaFabricaBoveda(suite, "drive")
 	if err != nil {
 		return nil, err
 	}
-	translate := cfg.Matrix.Translate
+	translate := cfg.Translate
 	driveURL := suite.URL("drive")
 	host := &anfitrionDrive{
 		translate: translate,
 		identity: func() (auth.IdentitySnapshot, bool) {
 			return suite.Sesion.SnapshotIdentity(), suite.Estado().Dentro()
 		},
-		puede: cfg.Matrix.CanStart,
+		puede: cfg.CanStart,
 		abrir: func(ctx context.Context, vault *pqvault.Vault) (*RecursosBoveda, repositorioBoveda, error) {
 			recursos, repository, err := AbrirDriveBoveda(ctx, fabrica, driveURL, vault)
 			if err != nil {
@@ -97,7 +98,7 @@ func NuevaAplicacionDrive(cfg AplicacionDriveConfig) (*AplicacionDrive, error) {
 			},
 		},
 		montar:   cfg.MontarBoveda,
-		estado:   cfg.Matrix.State,
+		estado:   cfg.State,
 		dispatch: fyne.Do,
 		slot:     container.NewStack(),
 		sinSesion: func() fyne.CanvasObject {
@@ -133,9 +134,12 @@ func (a *AplicacionDrive) Start() { a.host.adoptar() }
 // Retry vuelve a intentarlo: abre otra vez la puerta si el Drive no está montado.
 func (a *AplicacionDrive) Retry() { a.host.reintentar() }
 
-// Show era enseñar el panel de Matrix. Sin Matrix no hace nada: la vista ya está a
-// la vista. Sigue porque lo llama el anfitrión de PDF (secciones/certipdf).
-func (a *AplicacionDrive) Show() {}
+// CancelarEspera corta cualquier espera al navegador abierta en la puerta de la bóveda.
+func (a *AplicacionDrive) CancelarEspera() {
+	if a != nil && a.host != nil && a.host.vigente != nil {
+		a.host.vigente.CancelarEspera()
+	}
+}
 
 // Close desmonta lo de la bóveda.
 func (a *AplicacionDrive) Close() { a.host.cerrar() }
@@ -147,6 +151,7 @@ type puertaDrive interface {
 	// IniciarVaciando arranca vaciando la bóveda (la confirmación ya se pidió).
 	IniciarVaciando(context.Context)
 	NotificarClave()
+	CancelarEspera()
 	Cerrar()
 }
 

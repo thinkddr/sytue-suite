@@ -894,6 +894,7 @@
   "trash.purgeBodyFolder": "„{name}“ ir viso jame esančio turinio duomenys bus ištrinti iš Sytue serverių kartu su versijų istorija. Vėliau jų atkurti nebus galima nei čia, nei per pagalbos tarnybą. Mainais atlaisvinsite jų užimamą vietą.",
   "trash.purgeDenied": "„{name}“ negalima ištrinti",
   "trash.purgeFailed": "Nepavyko ištrinti.",
+  "trash.purgeSourceRetained": "Serveris vis dar saugo dalį senosios kopijos (pavyzdžiui, jei ja dalijamasi arba ji pasikeitė po šifravimo).",
   "trash.purgeTitle": "Ištrinti visam laikui?",
   "trash.purged": "„{name}“ ištrintas visam laikui.",
   "trash.restore": "Atkurti",

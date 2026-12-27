@@ -25,7 +25,8 @@ import (
 	"bytes"
 	"fmt"
 	"maps"
-	"regexp"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // DeclaraPDFA devuelve la parte y la conformidad que el documento declara
@@ -118,7 +119,7 @@ func (d *PDFDoc) xmpSinDeclaracionPDFA() (int, objetoSalida, bool) {
 	}, true
 }
 
-var reDeclaracionPDFA = regexp.MustCompile(
+var reDeclaracionPDFA = expresion.Perezosa(
 	`<pdfaid:(part|conformance|amd|rev|corr)>[^<]*</pdfaid:(?:part|conformance|amd|rev|corr)>|` +
 		`\s+pdfaid:(?:part|conformance|amd|rev|corr)\s*=\s*(?:"[^"]*"|'[^']*')`)
 

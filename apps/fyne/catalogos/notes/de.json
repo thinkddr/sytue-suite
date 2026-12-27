@@ -424,7 +424,7 @@
   "layout.list": "Liste",
   "layout.list.hint": "Eine Notiz nach der anderen",
   "layout.tree": "Baum",
-  "layout.tree.hint": "Notizen als Baum links, die Notiz rechts. Die Standardansicht.",
+  "layout.tree.hint": "Notizen als Baum links, die Notiz rechts.",
   "link.calendar": "Verknüpfter Termin",
   "link.calendarAdd": "Kalendertermin verknüpfen",
   "link.roomsBoard": "Notizbuch dieses Kanals",

@@ -3047,7 +3047,7 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Šis PDF yra jūsų šifruotame Drive: jis iššifruojamas tik šiame įrenginyje, kur galite jį peržiūrėti, komentuoti, pildyti, tvarkyti, apsaugoti, užtušuoti, redaguoti, palyginti, spausdinti ir pasirašyti. Tai, ką išsaugote, grįžta šifruota.',
   'pdf.vault.serverOnly':
-    'Su šifruotu Drive negalimi parašo prašymai, teksto atpažinimas ir asistentas: jiems reikia, kad paslauga perskaitytų PDF. Visa kita atliekama šiame įrenginyje.',
+    'Su šifruotu Drive negalimi parašo prašymai ir teksto atpažinimas: jiems reikia, kad paslauga perskaitytų PDF. Asistentas gauna turinį tik tada, kai juo naudojatės. Visa kita atliekama šiame įrenginyje.',
   'pdf.vault.notFound.title': 'Šio PDF nėra jūsų užšifruotame Diske',
   'pdf.vault.notFound.description':
     'Galbūt jis buvo perkeltas arba ištrintas. Ieškokite jo Sytue Drive.',
@@ -4133,6 +4133,8 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.select.many': 'Pasirinkti kelis',
   'pdf.field.hint':
     'Pasirinkite lauką, kad jį pakeistumėte, su „Shift“ – dar vieną, arba nubraižykite naują.',
+  'pdf.field.hint.touch':
+    'Bakstelėkite lauką, kad jį pakeistumėte, pasirinkite kelis jo juostoje arba nupieškite naują.',
   'pdf.field.repeat': 'Kartoti kituose puslapiuose',
   'pdf.field.kind.radio': 'Pasirinkimo mygtukas',
   'pdf.saved.fieldsChanged': 'Laukai pakeisti',
@@ -4163,6 +4165,8 @@ export const lt: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Redaguoti tekstą',
   'pdf.block.hint':
     'Spustelėkite tekstą, kad jį perkeltumėte, ir dukart spustelėkite, kad jame rašytumėte; spustelėkite tuščią vietą, kad pridėtumėte naują.',
+  'pdf.block.hint.touch':
+    'Bakstelėkite tekstą, kad jį pasirinktumėte, ir dar kartą, kad jame rašytumėte, arba bakstelėkite tuščią vietą naujam pridėti.',
   'pdf.block.keys':
     'Enter – rašyti, rodyklės perkelia, Ctrl ir rodyklės keičia plotį, Shift ir Enter pasirenka dar vieną, Delete pašalina.',
   'pdf.block.name': 'Tekstas: {text}',
@@ -5021,6 +5025,7 @@ export const lt: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Tai nėra šios darbaknygės sritis ar pavadinimas.',
   'sheet.valid.promptTitle': 'Įvesties pranešimo antraštė',
   'sheet.valid.prompt': 'Įvesties pranešimas',
+  'sheet.valid.errorTitle': 'Klaidos pranešimo antraštė',
   'sheet.period.today': 'Šiandien',
   'sheet.period.yesterday': 'Vakar',
   'sheet.period.tomorrow': 'Rytoj',
@@ -5067,4 +5072,58 @@ export const lt: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Repeticija truko {total}. Ar norite įrašyti kiekvienos skaidrės laiką automatiniam perjungimui?',
   'slides.find.locked': 'Yra užrakinto teksto, kuris nepakeistas',
+  'pdf.measure.calibrate': 'Kalibruoti mastelį',
+  'pdf.measure.calibrateHint': 'Nubrėžkite liniją per žinomą ilgį puslapyje.',
+  'pdf.measure.knownLength': 'Žinomas ilgis',
+  'pdf.measure.unit': 'Vienetas',
+  'pdf.measure.applyScale': 'Taikyti mastelį',
+  'pdf.measure.saveToPage': 'Įrašyti į puslapį',
+  'pdf.measure.savedScale': 'Matavimo mastelis įrašytas.',
+  'pdf.measure.fromPlan': 'Iš brėžinio (1:{n})',
+  'pdf.measure.perPage': 'Tik šis puslapis',
+  'pdf.measure.allPages': 'Visi puslapiai',
+  'pdf.print.marks': 'Pjovimo ir užlaidos žymės',
+  'pdf.print.bleed': 'Užlaida (mm)',
+  'pdf.print.overprint': 'Imituoti antspaudą (overprint)',
+  'pdf.print.byBookmarks': 'Pasirinkti pagal žymes',
+  'pdf.print.bookmarksHint': 'Pasirinkite žymes, kurių puslapius norite spausdinti.',
+  'pdf.export.interlaced': 'Perpinamas (progresyvus)',
+  'pdf.template.title': 'Iš šablono',
+  'pdf.template.pick': 'Šablonas',
+  'pdf.template.size': 'Puslapio dydis',
+  'pdf.template.landscape': 'Gulsčias',
+  'pdf.template.pages': 'Puslapiai',
+  'pdf.template.docTitle': 'Pavadinimas (pasirinktinai)',
+  'pdf.template.create': 'Kurti PDF',
+  'pdf.template.creating': 'Kuriama…',
+  'pdf.template.failed': 'Nepavyko sukurti PDF iš šablono.',
+  'pdf.template.kind.blanco': 'Tuščias',
+  'pdf.template.kind.rayado': 'Su linijomis',
+  'pdf.template.kind.cuadricula': 'Langeliais',
+  'pdf.template.kind.puntos': 'Taškuotas',
+  'pdf.template.kind.factura': 'Sąskaita faktūra',
+  'pdf.template.kind.acta': 'Posėdžio protokolas',
+  'pdf.template.kind.carta': 'Laiškas',
+  'pdf.template.kind.informe': 'Ataskaita',
+  'pdf.index.use': 'Naudoti viso teksto rodyklę',
+  'pdf.index.status': 'Rodyklė: {n} dokumentų',
+  'pdf.index.empty': 'Dar nėra indeksuotų dokumentų',
+  'pdf.index.building': 'Indeksuojama {done} iš {total}…',
+  'pdf.index.rebuild': 'Atnaujinti rodyklę',
+  'pdf.index.clear': 'Išvalyti rodyklę',
+  'pdf.index.fromCache': 'Ieškota rodyklėje',
+  'pdf.batch.exportForm': 'Eksportuoti formos duomenis',
+  'pdf.batch.exportFormFormat': 'Formatas',
+  'pdf.batch.protectCert': 'Apsaugoti sertifikatu',
+  'pdf.batch.protectCertHint':
+    'Įklijuokite kiekvieno asmens sertifikatą PEM formatu arba pasirinkite .pem ar .cer failus. PDF galės atidaryti tik asmenys, turintys atitinkamą privatųjį raktą.',
+  'pdf.batch.protectCertLabel': 'Asmenų, kurie galės jį atidaryti, sertifikatai (PEM)',
+  'pdf.batch.protectCertPick': 'Pasirinkti sertifikatų failus…',
+  'pdf.batch.protectCertLast':
+    'Šis veiksmas atliekamas paketo pabaigoje, nes šifravimo sertifikatu negalima iš naujo atidaryti slaptažodžiu.',
+  'pdf.objects.editPoints': 'Redaguoti taškus',
+  'pdf.objects.editPointsHint':
+    'Vilkite viršūnes arba kreivės rankenėles, kad pakeistumėte kontūrą. Norėdami baigti, paspauskite Esc.',
+  'pdf.objects.textClipNote':
+    'Apkarpyta tekstu: galite susiaurinti apkarpymą arba pakeisti nepermatomumą, bet objekto negalima perkelti ar panaikinti apkarpymo.',
 };

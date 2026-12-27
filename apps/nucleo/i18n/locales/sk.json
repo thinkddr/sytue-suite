@@ -492,6 +492,7 @@
   "vault.accessDenied": "Váš účet teraz v tejto organizácii nemá prístup k svojim šifrovaným údajom. Ak si myslíte, že ide o chybu, obráťte sa na správu svojej organizácie.",
   "vault.addPasskey": "Pridať prístupový kľúč",
   "vault.addPasskeyBody": "Váš účet nemá heslo Sytue: vaše šifrované údaje otvára prístupový kľúč, ktorý to podporuje. Pridajte ho v prehliadači; kľúč tohto zariadenia (odtlačok prsta, tvár alebo zámka obrazovky) zvyčajne stačí. Keď skončíte, vrátite sa sem a vaše údaje sa otvoria.",
+  "vault.aiNote": "Tento obsah je šifrovaný end-to-end. Ak použijete Sytue AI, toto zariadenie mu ho odošle, aby ho mohol prečítať a odpovedať. Deje sa to len na vašu žiadosť a uložený obsah zostáva šifrovaný.",
   "vault.attention": "Vaše šifrované údaje vyžadujú pozornosť",
   "vault.copyCancel": "Zrušiť kopírovanie",
   "vault.copyCancelHint": "Ak sa kopírovanie zastavilo, môžete ho zrušiť: nič sa nevymaže.",

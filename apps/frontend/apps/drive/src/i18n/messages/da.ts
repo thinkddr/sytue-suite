@@ -558,6 +558,8 @@ export const da: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Der findes allerede et element med navnet “{name}” i dets mappe.',
   'trash.restoreFailed': 'Det kunne ikke gendannes.',
   'trash.purged': '“{name}” er slettet permanent.',
+  'trash.purgeSourceRetained':
+    'Serveren gemmer stadig en del af den gamle kopi (for eksempel hvis den er delt eller blev ændret efter kryptering).',
   'trash.purgeDenied': '“{name}” kan ikke slettes',
   'trash.purgeFailed': 'Det kunne ikke slettes.',
   'trash.emptyAll': 'Tøm papirkurven',

@@ -157,6 +157,7 @@ type DatosTienda struct {
 	PaymentOptions []OpcionPagoRender `json:"payment_options"`
 	Shipping       []EnvioRender      `json:"shipping"`
 	Terms          TerminosTienda     `json:"terms"`
+	TermsVersion   int                `json:"terms_version,omitempty"`
 	WithdrawalDays int                `json:"withdrawal_days"`
 	Products       []ProductoRender   `json:"products"`
 }

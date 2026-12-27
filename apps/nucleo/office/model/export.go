@@ -9,9 +9,10 @@ import (
 	"fmt"
 	"hash/crc32"
 	"html"
-	"regexp"
 	"sort"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Exportador clean-room a formatos ofimáticos ABIERTOS:
@@ -124,16 +125,16 @@ func exportHTML(kind Kind, title string, s *State) (string, error) {
 var (
 	// reCasilla casa la etiqueta de apertura de un elemento de lista de casillas del editor
 	// (`<li data-checked="1">`, dentro de un ul[data-checklist]; solo ahí lo pone el editor).
-	reCasilla    = regexp.MustCompile(`(?i)<li\b[^>]*\bdata-checked="([01])"[^>]*>`)
-	reBlockClose = regexp.MustCompile(`(?i)</(p|h[1-6]|li|div|blockquote|tr|section|article)>`)
-	reLineBreak  = regexp.MustCompile(`(?i)<br\s*/?>`)
-	reAnyTag     = regexp.MustCompile(`<[^>]*>`)
+	reCasilla    = expresion.Perezosa(`(?i)<li\b[^>]*\bdata-checked="([01])"[^>]*>`)
+	reBlockClose = expresion.Perezosa(`(?i)</(p|h[1-6]|li|div|blockquote|tr|section|article)>`)
+	reLineBreak  = expresion.Perezosa(`(?i)<br\s*/?>`)
+	reAnyTag     = expresion.Perezosa(`<[^>]*>`)
 )
 
 var (
-	reDibujo       = regexp.MustCompile(`(?is)<figure\b[^>]*\bdata-dibujo\b[^>]*>.*?</figure>`)
-	reDibujoDesc   = regexp.MustCompile(`(?is)<desc>(.*?)</desc>`)
-	reDibujoTitulo = regexp.MustCompile(`(?is)<title>(.*?)</title>`)
+	reDibujo       = expresion.Perezosa(`(?is)<figure\b[^>]*\bdata-dibujo\b[^>]*>.*?</figure>`)
+	reDibujoDesc   = expresion.Perezosa(`(?is)<desc>(.*?)</desc>`)
+	reDibujoTitulo = expresion.Perezosa(`(?is)<title>(.*?)</title>`)
 )
 
 // htmlToParagraphs extrae los párrafos de texto de un fragmento HTML del editor:
@@ -143,7 +144,7 @@ func htmlToParagraphs(fragment string) []string {
 	// Un dibujo de Docus no es texto: su <svg> lleva rótulos que saldrían sueltos. Queda su
 	// texto alternativo.
 	fragment = reDibujo.ReplaceAllStringFunc(fragment, func(fig string) string {
-		for _, re := range []*regexp.Regexp{reDibujoDesc, reDibujoTitulo} {
+		for _, re := range []*expresion.Regexp{reDibujoDesc, reDibujoTitulo} {
 			if m := re.FindStringSubmatch(fig); len(m) > 1 && strings.TrimSpace(m[1]) != "" {
 				return "<p>[dibujo: " + strings.TrimSpace(m[1]) + "]</p>"
 			}

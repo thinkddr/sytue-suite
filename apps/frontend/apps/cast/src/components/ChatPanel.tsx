@@ -211,6 +211,7 @@ function Conversacion({
               ) : null}
               {m.author.sub === miSub ? null : (
                 <Dropdown
+                  cierraAlElegir
                   align="end"
                   label={t('chat.more', { name: m.author.name })}
                   class="opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 has-[[aria-expanded=true]]:opacity-100"
@@ -224,29 +225,19 @@ function Conversacion({
                     </IconButton>
                   )}
                 >
-                  {(cerrar) => (
-                    <>
-                      <MenuItem
-                        size="sm"
-                        onClick={() => {
-                          cerrar();
-                          moderacion.denunciar({ kind: 'chat', videoId, target: m.id });
-                        }}
-                      >
-                        {t('report.action')}
-                      </MenuItem>
-                      <MenuItem
-                        size="sm"
-                        danger
-                        onClick={() => {
-                          cerrar();
-                          void moderacion.bloquear(videoId, m.author.sub, m.author.name);
-                        }}
-                      >
-                        {t('block.action', { name: m.author.name })}
-                      </MenuItem>
-                    </>
-                  )}
+                  <MenuItem
+                    size="sm"
+                    onClick={() => moderacion.denunciar({ kind: 'chat', videoId, target: m.id })}
+                  >
+                    {t('report.action')}
+                  </MenuItem>
+                  <MenuItem
+                    size="sm"
+                    danger
+                    onClick={() => void moderacion.bloquear(videoId, m.author.sub, m.author.name)}
+                  >
+                    {t('block.action', { name: m.author.name })}
+                  </MenuItem>
                 </Dropdown>
               )}
             </li>

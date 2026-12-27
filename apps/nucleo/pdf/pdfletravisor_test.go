@@ -94,7 +94,7 @@ func TestElVisorEscribeCualquierTexto(t *testing.T) {
 // Lo que la Liberation no trae se pinta con una letra del sistema que lo tenga, en el sitio
 // que ocupa en ella. Una de uso privado no se busca: en cada letra es otra cosa.
 func TestLoQueFaltaConLetraDelSistema(t *testing.T) {
-	arabe := conTablaName(t, letraQueDibuja(t, map[rune]rune{'\uFE8F': 'W', '\uE001': 'M'}), "DejaVu Sans", "Book")
+	sistema := conTablaName(t, letraQueDibuja(t, map[rune]rune{'\u0E01': 'H', '\uFE8F': 'W', '\uE001': 'M'}), "DejaVu Sans", "Book")
 	oscuros := func(valor string) int {
 		t.Helper()
 		l, ad := campoParaRedibujar(t, `/Rect [0 0 395 40] /DA (/F1 30 Tf 0 g)`, helveticaDR)
@@ -106,12 +106,18 @@ func TestLoQueFaltaConLetraDelSistema(t *testing.T) {
 		return pixelesOscuros(img)
 	}
 	conDirectoriosFuentes(t)
-	if n := oscuros("ب"); n != 0 {
-		t.Fatalf("sin letras del sistema se pintan %d píxeles", n)
+	if n := oscuros("ก"); n != 0 {
+		t.Fatalf("sin letras del sistema se pintan %d píxeles para tailandés", n)
 	}
-	conDirectoriosFuentes(t, carpetaConFuentes(t, map[string][]byte{"dejavu.ttf": arabe}))
+	if n := oscuros("ب"); n == 0 {
+		t.Errorf("el árabe de reserva debería pintar tinta incluso sin fuentes del sistema")
+	}
+	conDirectoriosFuentes(t, carpetaConFuentes(t, map[string][]byte{"dejavu.ttf": sistema}))
+	if n := oscuros("ก"); n < 50 {
+		t.Errorf("con la del sistema se pintan %d píxeles para tailandés", n)
+	}
 	if n := oscuros("ب"); n < 50 {
-		t.Errorf("con la del sistema se pintan %d píxeles", n)
+		t.Errorf("con la del sistema se pintan %d píxeles para árabe", n)
 	}
 	if n := oscuros("\uE001"); n != 0 {
 		t.Errorf("la de uso privado pinta %d píxeles", n)

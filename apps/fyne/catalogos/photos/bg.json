@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Намаленото копие не можа да бъде подготвено.",
   "viewer.edit": "Редактиране",
   "viewer.editDescription": "Редактиране на описанието",
+  "viewer.encryptedNote": "Тази снимка се дешифрира само на това устройство. Подобните снимки, Наблизо и спомените не я включват, а Sytue AI я вижда само ако попитате за нея.",
   "viewer.imageCopied": "Изображението е копирано",
   "viewer.info": "Информация",
   "viewer.infoCamera": "Фотоапарат",

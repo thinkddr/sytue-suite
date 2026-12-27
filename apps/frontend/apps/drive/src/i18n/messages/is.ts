@@ -560,6 +560,8 @@ export const is: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Það er þegar atriði sem heitir „{name}“ í möppunni þess.',
   'trash.restoreFailed': 'Ekki tókst að endurheimta.',
   'trash.purged': '„{name}“ var eytt endanlega.',
+  'trash.purgeSourceRetained':
+    'Þjónninn geymir enn hluta af gamla afritinu (til dæmis ef því er deilt eða það breyttist eftir dulkóðun).',
   'trash.purgeDenied': 'Ekki er hægt að eyða „{name}“',
   'trash.purgeFailed': 'Ekki tókst að eyða.',
   'trash.emptyAll': 'Tæma ruslið',

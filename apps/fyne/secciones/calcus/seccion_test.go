@@ -84,3 +84,38 @@ func TestCalcusEsSuProducto(t *testing.T) {
 		}
 	}
 }
+
+// D5: sin sesión, arrancar Calcus monta directamente la portada/editor en modo local.
+func TestCalcusModoLocalSinSesion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	keyring.MockInit()
+	a := appDeCalcus{test.NewApp()}
+	defer a.Quit()
+	s := sesion.Abrir(a, "sytue.eu")
+	antes := editor.Personal
+	t.Cleanup(func() { editor.Personal = antes })
+
+	tr, err := Seccion.Traductor(s.Idioma())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := a.NewWindow("")
+	defer w.Close()
+	c := &conjunto.Contexto{Suite: s, App: a, Traductor: tr, Ventana: w, Producto: Seccion.Producto, Marca: Seccion.Marca, Nombre: "Sytue Calcus"}
+	m, err := Seccion.Montar(c)
+	if err != nil {
+		t.Fatalf("Montar: %v", err)
+	}
+	defer m.Cerrar()
+	m.Arrancar()
+	slot, ok := m.Objeto.(*fyne.Container)
+	if !ok || len(slot.Objects) != 1 {
+		t.Fatalf("sin sesión al arrancar la ranura tiene %T (%d)", m.Objeto, len(slot.Objects))
+	}
+	if _, esContenedor := slot.Objects[0].(*fyne.Container); !esContenedor {
+		t.Fatalf("sin sesión Calcus no montó su vista local: %T", slot.Objects[0])
+	}
+}

@@ -240,6 +240,8 @@ export const es: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': '¿Qué pone en el cartel?',
   'viewer.askSend': 'Preguntar',
   'viewer.askFailed': 'No se pudo responder',
+  'viewer.encryptedNote':
+    'Esta foto solo se descifra en este dispositivo. Las fotos parecidas, cerca y los recuerdos no la incluyen, y Sytue AI solo la ve si le preguntas por ella.',
   'viewer.askNotSaved': 'La respuesta no se guarda en la foto.',
   'viewer.infoDescription': 'Qué sale en la foto',
   'viewer.infoTags': 'Etiquetas',

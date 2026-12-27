@@ -12,7 +12,6 @@ import (
 	"image"
 	"image/color"
 	"path"
-	"regexp"
 	"slices"
 	"strings"
 
@@ -24,6 +23,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/externo"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdf"
@@ -58,8 +58,8 @@ const (
 )
 
 var (
-	mimeImagen     = regexp.MustCompile(`^image/(?:p?jpe?g|(?:x-)?png|gif|webp|bmp)$`)
-	mimeTexto      = regexp.MustCompile(`^text/|^application/(?:json|xml|x-yaml|yaml|javascript|sql)$|\+(?:xml|json)$`)
+	mimeImagen     = expresion.Perezosa(`^image/(?:p?jpe?g|(?:x-)?png|gif|webp|bmp)$`)
+	mimeTexto      = expresion.Perezosa(`^text/|^application/(?:json|xml|x-yaml|yaml|javascript|sql)$|\+(?:xml|json)$`)
 	mimePorExt     = map[string]string{"jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "gif": "image/gif", "webp": "image/webp", "bmp": "image/bmp", "pdf": "application/pdf"}
 	extensionTexto = strings.Fields("txt csv tsv md log json xml html htm svg css js ts yml yaml ini toml sql ics vcf eml")
 	errVista       = errors.New("correo: el adjunto no se puede enseñar")

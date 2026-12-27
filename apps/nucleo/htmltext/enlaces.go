@@ -6,10 +6,11 @@ package htmltext
 import (
 	"html"
 	"net/url"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Tramo es un trozo del texto de un correo: texto llano, o un enlace con su Destino.
@@ -39,10 +40,10 @@ const direccion = `[a-zA-Z0-9._%+-]+@[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.[a-zA-Z]
 const fueraDeEnlace = `\x00-\x20\x7f-\x{a0}\x{1680}\x{2000}-\x{200b}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}<>"`
 
 var (
-	reURL    = regexp.MustCompile(`(?:[hH][tT][tT][pP][sS]?://|[wW][wW][wW]\.)[^` + fueraDeEnlace + `]+`)
-	reCorreo = regexp.MustCompile(`(?:[mM][aA][iI][lL][tT][oO]:)?` + direccion)
+	reURL    = expresion.Perezosa(`(?:[hH][tT][tT][pP][sS]?://|[wW][wW][wW]\.)[^` + fueraDeEnlace + `]+`)
+	reCorreo = expresion.Perezosa(`(?:[mM][aA][iI][lL][tT][oO]:)?` + direccion)
 	// reDireccion es una dirección de correo ENTERA, sin nada más.
-	reDireccion = regexp.MustCompile(`^` + direccion + `$`)
+	reDireccion = expresion.Perezosa(`^` + direccion + `$`)
 )
 
 // Enlaces parte un texto plano en tramos, con las direcciones web (`http://`,
@@ -207,8 +208,8 @@ const (
 )
 
 var (
-	reAncla = regexp.MustCompile(`(?is)<a\b([^>]*)>(.*?)</a\s*>`)
-	reHref  = regexp.MustCompile(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
+	reAncla = expresion.Perezosa(`(?is)<a\b([^>]*)>(.*?)</a\s*>`)
+	reHref  = expresion.Perezosa(`(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+))`)
 )
 
 // TextoConEnlaces es Text sin perder adónde llevan los enlaces: cada `<a href>` http(s)

@@ -113,6 +113,8 @@ export const fi: Catalog = {
   'vault.gateLater': 'Palaa hetken kuluttua',
   'vault.gateNote': 'Tietosi salataan ja avataan omilla laitteillasi.',
   'vault.gateShow': 'Näytä salasana',
+  'vault.aiNote':
+    'Tämä sisältö on päästä päähän salattu. Jos käytät Sytue AI:ta, tämä laite lähettää sisällön sille luettavaksi ja vastattavaksi. Näin tapahtuu vain, kun pyydät sitä, ja tallennettu pysyy salattuna.',
   'matrix.incoming': 'Vahvista tämä laite',
   'matrix.match': 'Ne täsmäävät',
   'matrix.mismatch': 'Ne eivät täsmää',

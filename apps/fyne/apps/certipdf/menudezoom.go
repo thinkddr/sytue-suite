@@ -17,13 +17,13 @@ import (
 // El tanto por ciento de la cinta, que al pulsarlo da a elegir otro o un ajuste: `MenuDeZoom.tsx`.
 
 // zoomsOfrecidos es `ZOOMS`, en tanto por ciento.
-var zoomsOfrecidos = []int{50, 75, 100, 125, 150, 200, 400}
+var zoomsOfrecidos = []int{50, 75, 100, 125, 150, 200, 400, 800, 1600, 3200, 6400}
 
 // porCiento es ese zoom, que va en píxeles por punto, respecto del tamaño real.
 func porCiento(zoom float64) int { return int(math.Round(zoom / pixelesPorPunto * 100)) }
 
 // zoomDe es el de ese tanto por ciento.
-func zoomDe(porCiento float64) float64 { return porCiento * pixelesPorPunto / 100 }
+func zoomDe(porCiento float64) float64 { return porCiento / 100 * pixelesPorPunto }
 
 func acotarZoom(z float64) float64 { return min(max(z, zoomMinimo), zoomMaximo) }
 
@@ -33,7 +33,7 @@ var ajustesDelMenu = []struct {
 	clave string
 }{{AjusteAncho, "pdf.zoom.width"}, {AjustePagina, "pdf.zoom.page"}, {AjusteContenido, "pdf.zoom.visible"}}
 
-// menuDeZoom es `h-7 w-12 text-xs text-text-muted`. Leyendo en una columna solo lo dice.
+// menuDeZoom es `h-7 min-w-12 px-1 text-xs text-text-muted`. Leyendo en una columna solo lo dice.
 func (b *Barra) menuDeZoom() fyne.CanvasObject {
 	var a *Accion
 	a = NuevaAccion("", func() {
@@ -41,7 +41,7 @@ func (b *Barra) menuDeZoom() fyne.CanvasObject {
 		m := b.zoomsQueHay()
 		m.Mostrar(a)
 	})
-	a.Peso, a.Tinta, a.Ancho, a.Alto, a.PX, a.Radio = ui.Normal, "text-muted", tema.Espacio(12), tema.Espacio(7), 0, tema.Forma("radius-control")
+	a.Peso, a.Tinta, a.Ancho, a.Alto, a.PX, a.Radio = ui.Normal, "text-muted", tema.Espacio(12), tema.Espacio(7), tema.Espacio(1), tema.Forma("radius-control")
 	b.porciento = a
 	if b.EnColumna {
 		a.Inerte, a.Opacidad = true, 1

@@ -424,7 +424,7 @@
   "layout.list": "Elenco",
   "layout.list.hint": "Una nota dopo l’altra",
   "layout.tree": "Albero",
-  "layout.tree.hint": "Le note ad albero a sinistra e la nota a destra. È la vista predefinita.",
+  "layout.tree.hint": "Le note ad albero a sinistra e la nota a destra.",
   "link.calendar": "Evento collegato",
   "link.calendarAdd": "Collega un evento del calendario",
   "link.roomsBoard": "Taccuino di questo canale",

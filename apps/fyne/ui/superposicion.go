@@ -429,6 +429,8 @@ type capa struct {
 	alDescartar func()
 	// fundido es la entrada con opacidad de grupo, mientras dura (ver fundido.go).
 	fundido *fundido
+	// vuelta es a quien va el foco al cerrarla si al abrirla no lo tenía nadie (VolverA).
+	vuelta fyne.Focusable
 }
 
 // sombraDe y faldonDe son la sombra y el faldón de una capa que puede no existir todavía
@@ -609,13 +611,35 @@ func mostrar(c fyne.Canvas, cp *capa) fyne.Focusable {
 // Devolver el foco es la mitad que casi nunca se escribe y la que se nota: sin ella,
 // cerrar un diálogo deja el teclado en ninguna parte y el siguiente Tab empieza por el
 // principio de la pantalla.
+//
+// Y corta la entrada que siguiera en marcha: al acabar recolocaba una capa cerrada, cuyo
+// `coloca` puede leer lo que el cierre ya ha soltado. Cerraba la app en iOS (2026-12-26).
 func ocultar(c fyne.Canvas, cp *capa, previo fyne.Focusable) {
+	defer func() {
+		cp.fundido.cancelar()
+		cp.fundido = nil
+	}()
 	if c == nil {
 		return
 	}
 	c.Overlays().Remove(cp)
+	if previo == nil {
+		previo = cp.vuelta
+	}
 	enfocar(c, previo)
 	trasQuitarla(c)
+}
+
+// VolverA hace que, al cerrar la capa de arriba, el foco vaya a `f` si al abrirla no lo tenía
+// nadie. En el teléfono es lo normal: el driver lo quita al tocar el botón que la abre, antes
+// del `Tapped`, y quien estaba escribiendo se quedaba sin cursor y sin teclado.
+func VolverA(c fyne.Canvas, f fyne.Focusable) {
+	if c == nil {
+		return
+	}
+	if cp, es := c.Overlays().Top().(*capa); es {
+		cp.vuelta = f
+	}
 }
 
 // trasQuitarla pone al día lo que depende de qué capa hay encima.

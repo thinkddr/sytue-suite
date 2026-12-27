@@ -72,12 +72,20 @@ export function useElegidosEnPagina(
     };
   }, [suyos, ids, cajas]);
   const fijos = elegidos.some((o) => o.fija);
+  const conRecorteDeTexto = elegidos.some((o) => o.recortada_con_texto);
+  const seRecorta = elegidos.length === 1 && (!fijos || elegidos[0]?.recortada_con_texto === true);
+  const admiteOpacidad =
+    elegidos.length > 0 && (!fijos || elegidos.every((o) => !o.fija || o.recortada_con_texto));
   const varios = useVista()?.varios === true;
 
-  /** La que tendría sin recortes, si se está recortando. */
+  /** La que tendría sin recortes, si se está recortando (en uno recortado con letras solo se estrecha). */
   const suya = elegidos[0]?.entera;
   const entera =
-    objetos.recortando && caja && !fijos ? (suya ? rectEnSVG(pagina, suya) : caja) : null;
+    objetos.recortando && caja && seRecorta
+      ? !fijos && suya
+        ? rectEnSVG(pagina, suya)
+        : caja
+      : null;
 
   const con = (x: Arrastre | null): Caja =>
     !caja
@@ -146,6 +154,9 @@ export function useElegidosEnPagina(
     arrastre,
     quieto,
     fijos,
+    conRecorteDeTexto,
+    seRecorta,
+    admiteOpacidad,
     /** Cada toque suma o quita. */
     varios,
     agarre,
@@ -160,11 +171,16 @@ export function useElegidosEnPagina(
     /** Las teclas de uno que tiene el foco. */
     alPulsarTecla: (o: ObjetoDePagina, e: KeyboardEvent) => {
       const elegido = ids.includes(o.id);
-      if (elegido && !fijos && conFlechas(e)) {
+      if (elegido && (!fijos || entera) && conFlechas(e)) {
         // Ya se ha movido.
       } else if (e.key === 'Enter' || e.key === ' ') {
         if (!quieto && !guardarYa()) elegirUno(o.id, e.shiftKey || varios);
-      } else if ((e.key === 'Delete' || e.key === 'Backspace') && elegido && !quieto) {
+      } else if (
+        (e.key === 'Delete' || e.key === 'Backspace') &&
+        elegido &&
+        !quieto &&
+        !conRecorteDeTexto
+      ) {
         void objetos.cambiar({ quitar: true });
       } else if (e.key === 'Escape' && caja) {
         if (entera) recortando(false);
@@ -179,9 +195,14 @@ export function useElegidosEnPagina(
 type DeElegidos = ReturnType<typeof useElegidosEnPagina>;
 
 /** Los tiradores de lo elegido o, `alrededor`, dónde se cogen con el dedo. */
-export function TiradoresDeElegidos(p: { de: DeElegidos; zoom: number; alrededor?: boolean }) {
+export function TiradoresDeElegidos(p: {
+  de: DeElegidos;
+  zoom: number;
+  alrededor?: boolean;
+  ocultar?: boolean;
+}) {
   const { de, zoom } = p;
-  if (!de.caja || de.quieto || de.fijos) return null;
+  if (!de.caja || de.quieto || p.ocultar || (de.fijos && !de.entera)) return null;
   return (
     <Tiradores
       puntos={de.tiradores}
@@ -194,7 +215,15 @@ export function TiradoresDeElegidos(p: { de: DeElegidos; zoom: number; alrededor
 }
 
 /** El marco de lo elegido, dentro del SVG de la capa. */
-export function MarcoDeElegidos({ de, zoom }: { de: DeElegidos; zoom: number }) {
+export function MarcoDeElegidos({
+  de,
+  zoom,
+  ocultarTiradores = false,
+}: {
+  de: DeElegidos;
+  zoom: number;
+  ocultarTiradores?: boolean;
+}) {
   if (!de.caja) return null;
   const [q, e] = [de.queda, de.entera];
   return (
@@ -222,7 +251,7 @@ export function MarcoDeElegidos({ de, zoom }: { de: DeElegidos; zoom: number }) 
         stroke-dasharray={`${4 / zoom} ${3 / zoom}`}
         data-lo-elegido
       />
-      <TiradoresDeElegidos de={de} zoom={zoom} />
+      <TiradoresDeElegidos de={de} zoom={zoom} ocultar={ocultarTiradores} />
     </>
   );
 }
@@ -240,7 +269,14 @@ const MAXIMO_GROSOR = 1000;
 
 /** Lo que se le puede hacer a lo elegido. */
 export function BarraDeElegidos(
-  p: PropsDeCapa & { de: DeElegidos; barra: string; teclas: string; seSustituye: boolean },
+  p: PropsDeCapa & {
+    de: DeElegidos;
+    barra: string;
+    teclas: string;
+    seSustituye: boolean;
+    editandoPuntos?: boolean;
+    onEditarPuntos?: ((si: boolean) => void) | undefined;
+  },
 ) {
   const { t, de, objetos } = p;
   const { quieto, elegidos } = de;
@@ -258,8 +294,33 @@ export function BarraDeElegidos(
     </button>
   );
   if (!de.caja) return null;
+
+  const editarPuntos = p.onEditarPuntos && (
+    <button
+      key="editar-puntos"
+      type="button"
+      aria-pressed={p.editandoPuntos === true}
+      disabled={quieto}
+      class={cx(BOTON_EN_PAGINA, 'shrink-0', p.editandoPuntos && 'bg-selected')}
+      onClick={() => p.onEditarPuntos!(!p.editandoPuntos)}
+    >
+      {t('pdf.objects.editPoints')}
+    </button>
+  );
+
+  if (p.editandoPuntos) {
+    return (
+      <JuntoALaCaja pagina={p.pagina} zoom={p.zoom} caja={de.caja} barra={p.barra}>
+        {editarPuntos}
+        <p id={TECLAS_DE_OBJETO} class="text-text-muted max-w-xs px-2 py-1 text-xs">
+          {t('pdf.objects.editPointsHint')}
+        </p>
+      </JuntoALaCaja>
+    );
+  }
+
   // Recortando no se le hace nada más: la barra solo dice en qué se está y cómo salir.
-  const recortar = elegidos.length === 1 && !de.fijos && (
+  const recortar = de.seRecorta && (
     <button
       key="recortar"
       type="button"
@@ -279,7 +340,7 @@ export function BarraDeElegidos(
         {recortar}
         {quitarRecorte}
         <p id={TECLAS_DE_OBJETO} class="text-text-muted max-w-xs px-2 py-1 text-xs">
-          {t('pdf.crop.notRedact')}
+          {t(de.conRecorteDeTexto ? 'pdf.objects.textClipNote' : 'pdf.crop.notRedact')}
         </p>
       </JuntoALaCaja>
     );
@@ -290,47 +351,54 @@ export function BarraDeElegidos(
       </p>
       {de.fijos && (
         <p class="text-text-muted max-w-xs shrink-0 px-2 py-1 text-xs whitespace-normal">
-          {t(elegidos.some((o) => o.tipo) ? 'pdf.objects.fixed' : 'pdf.image.fixed')}
+          {t(
+            de.conRecorteDeTexto
+              ? 'pdf.objects.textClipNote'
+              : elegidos.some((o) => o.tipo)
+                ? 'pdf.objects.fixed'
+                : 'pdf.image.fixed',
+          )}
         </p>
       )}
-      {aspecto ? (
-        <>
-          <ColorEnPagina
-            color={aspecto.relleno}
-            rotulo={t('format.fillColor')}
-            sinUno={t(aspecto.relleno === 'no' ? 'pdf.fill.none' : 'pdf.objects.mixed')}
-            quieto={quieto}
-            onColor={(relleno) => cambiar({ relleno })}
-          />
-          {aspecto.sinRelleno && boton('pdf.fill.none', { relleno: 'no' })}
-          <ColorEnPagina
-            color={aspecto.trazo}
-            rotulo={t('pdf.objects.line')}
-            sinUno={t(aspecto.trazo === 'no' ? 'pdf.objects.noLine' : 'pdf.objects.mixed')}
-            quieto={quieto}
-            onColor={(trazo) => cambiar({ trazo })}
-          />
-          {aspecto.sinTrazo && boton('pdf.objects.noLine', { trazo: 'no' })}
-          {aspecto.grosor !== null && (
-            <NumeroEnPagina
-              valor={
-                aspecto.grosor === undefined ? '' : String(Math.round(aspecto.grosor * 100) / 100)
-              }
-              rotulo={t('drawing.prop.lineWidth')}
-              min={0.1}
-              max={MAXIMO_GROSOR}
+      {!de.conRecorteDeTexto &&
+        (aspecto ? (
+          <>
+            <ColorEnPagina
+              color={aspecto.relleno}
+              rotulo={t('format.fillColor')}
+              sinUno={t(aspecto.relleno === 'no' ? 'pdf.fill.none' : 'pdf.objects.mixed')}
               quieto={quieto}
-              onNumero={(grosor) => cambiar({ grosor })}
-              onEscape={() => de.elegir([])}
+              onColor={(relleno) => cambiar({ relleno })}
             />
-          )}
-        </>
-      ) : (
-        // Uno solo no tiene más nombre que ese, y así se ve por qué no hay color que cambiar.
-        elegidos.every((o) => o.tipo === 'degradado') && (
-          <span class="text-text-muted px-2 text-xs">{t('pdf.objects.shading')}</span>
-        )
-      )}
+            {aspecto.sinRelleno && boton('pdf.fill.none', { relleno: 'no' })}
+            <ColorEnPagina
+              color={aspecto.trazo}
+              rotulo={t('pdf.objects.line')}
+              sinUno={t(aspecto.trazo === 'no' ? 'pdf.objects.noLine' : 'pdf.objects.mixed')}
+              quieto={quieto}
+              onColor={(trazo) => cambiar({ trazo })}
+            />
+            {aspecto.sinTrazo && boton('pdf.objects.noLine', { trazo: 'no' })}
+            {aspecto.grosor !== null && (
+              <NumeroEnPagina
+                valor={
+                  aspecto.grosor === undefined ? '' : String(Math.round(aspecto.grosor * 100) / 100)
+                }
+                rotulo={t('drawing.prop.lineWidth')}
+                min={0.1}
+                max={MAXIMO_GROSOR}
+                quieto={quieto}
+                onNumero={(grosor) => cambiar({ grosor })}
+                onEscape={() => de.elegir([])}
+              />
+            )}
+          </>
+        ) : (
+          // Uno solo no tiene más nombre que ese, y así se ve por qué no hay color que cambiar.
+          elegidos.every((o) => o.tipo === 'degradado') && (
+            <span class="text-text-muted px-2 text-xs">{t('pdf.objects.shading')}</span>
+          )
+        ))}
       {!de.fijos && (
         <>
           {GIROS.map((g) => (
@@ -357,7 +425,7 @@ export function BarraDeElegidos(
           {boton('slides.order.back', { orden: 'fondo' })}
         </>
       )}
-      {!de.fijos && (
+      {de.admiteOpacidad && (
         <label class="flex shrink-0 items-center gap-1 px-1 text-xs">
           {t('pdf.opacity')}
           <NumeroEnPagina
@@ -371,9 +439,10 @@ export function BarraDeElegidos(
           />
         </label>
       )}
+      {editarPuntos}
       {recortar}
       {quitarRecorte}
-      {p.seSustituye && (
+      {p.seSustituye && !de.conRecorteDeTexto && (
         <button
           type="button"
           disabled={quieto}
@@ -384,17 +453,18 @@ export function BarraDeElegidos(
         </button>
       )}
       <ElegirVarios t={t} />
-      {boton('pdf.edit.imageRemove', { quitar: true }, true)}
-      {elegidos.some((o) => o.repetida || (o.tipo && objetos.hayOtras)) && (
-        <label class="flex shrink-0 items-center gap-2 px-2 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]">
-          <Checkbox
-            checked={objetos.enTodas}
-            disabled={quieto}
-            onChange={(e) => objetos.setEnTodas((e.target as HTMLInputElement).checked)}
-          />
-          {t('pdf.image.everywhere')}
-        </label>
-      )}
+      {!de.conRecorteDeTexto && boton('pdf.edit.imageRemove', { quitar: true }, true)}
+      {!de.conRecorteDeTexto &&
+        elegidos.some((o) => o.repetida || (o.tipo && objetos.hayOtras)) && (
+          <label class="flex shrink-0 items-center gap-2 px-2 py-1 text-xs pointer-coarse:min-h-[max(44px,2.75rem)]">
+            <Checkbox
+              checked={objetos.enTodas}
+              disabled={quieto}
+              onChange={(e) => objetos.setEnTodas((e.target as HTMLInputElement).checked)}
+            />
+            {t('pdf.image.everywhere')}
+          </label>
+        )}
       <input
         ref={entrada}
         type="file"

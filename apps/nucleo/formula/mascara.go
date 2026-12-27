@@ -7,12 +7,13 @@ import (
 	_ "embed"
 	"encoding/json"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Máscaras de formato de número: «#,##0.00», «dd/mm/yyyy», «[Red]-0.0;[Blue]0.0»… Es lo que
@@ -49,13 +50,13 @@ var coloresIndexados = strings.Fields(`000000 FFFFFF DC2626 16A34A 2563EB CA8A04
 	FF9900 FF6600 666699 969696 003366 339966 003300 333300 993300 993366 333399 333333`)
 
 var (
-	reColorN     = regexp.MustCompile(`^color` + jsS + `*(\d{1,2})$`)
-	reCondicion  = regexp.MustCompile(`(?i)^` + jsS + `*(<=|>=|<>|<|>|=)` + jsS + `*(-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)` + jsS + `*$`)
-	reTotal      = regexp.MustCompile(`^(h+|m+|s+)$`)
-	reLetras     = regexp.MustCompile(`^(?:am/pm|a/p|general|y+|m+|d+|h+|s+)`)
-	reExponente  = regexp.MustCompile(`^e([-+])([0#?]+)`)
-	reUnoANueve  = regexp.MustCompile(`[1-9]`)
-	reHexInicial = regexp.MustCompile(`^[0-9a-fA-F]+`)
+	reColorN     = expresion.Perezosa(`^color` + jsS + `*(\d{1,2})$`)
+	reCondicion  = expresion.Perezosa(`(?i)^` + jsS + `*(<=|>=|<>|<|>|=)` + jsS + `*(-?\d+(?:\.\d+)?(?:e[-+]?\d+)?)` + jsS + `*$`)
+	reTotal      = expresion.Perezosa(`^(h+|m+|s+)$`)
+	reLetras     = expresion.Perezosa(`^(?:am/pm|a/p|general|y+|m+|d+|h+|s+)`)
+	reExponente  = expresion.Perezosa(`^e([-+])([0#?]+)`)
+	reUnoANueve  = expresion.Perezosa(`[1-9]`)
+	reHexInicial = expresion.Perezosa(`^[0-9a-fA-F]+`)
 )
 
 func colorDe(nombre string) string {

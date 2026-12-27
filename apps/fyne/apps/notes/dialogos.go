@@ -467,8 +467,8 @@ func (p *Pantalla) enlazarMenciones(id string, n Nota) error {
 	var html string
 	p.enHiloEsperar(func() {
 		if x, ok := p.nota(id); ok {
-			d := Leer(x.Contenido)
-			if d.enlazarMenciones(n.Titulo, p.urlDeNota(n.Cuaderno, n.ID, "")) > 0 {
+			d := LeerNota(x.Contenido)
+			if d.Fiel() && d.enlazarMenciones(n.Titulo, p.urlDeNota(n.Cuaderno, n.ID, "")) > 0 {
 				html = d.ParaGuardar()
 			}
 		}
@@ -484,10 +484,7 @@ func (p *Pantalla) enlazarMenciones(id string, n Nota) error {
 // `<a href="?notebook=…&note=…">`.
 func (p *Pantalla) filaRetroenlace(x api.Note, cerrar func(), v tema.Variante) *Opcion {
 	t := p.tr.T
-	titulo := x.Title
-	if titulo == "" {
-		titulo = t("note.new", nil)
-	}
+	titulo := cmp.Or(resumenNota(x.Title, x.Content, 80), t("note.untitled", nil))
 	meta := t("backlinks.from", nil)
 	if x.ContentCipher != "" {
 		meta = t("crypto.locked", nil)
@@ -698,7 +695,7 @@ func (p *Pantalla) releerNotas(ctx context.Context) {
 	}
 	p.enHilo(func() {
 		if p.activo.ID == c && p.cryptoVigente(epoch, generacion) {
-			p.ponerNotas(p.deNotas(lista))
+			p.ponerNotas(p.vistasDe(lista))
 			p.Repintar()
 		}
 	})

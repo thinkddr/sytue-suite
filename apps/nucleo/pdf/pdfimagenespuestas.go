@@ -34,6 +34,9 @@ type ObjetoDePagina struct {
 	Repetida bool `json:"repetida,omitempty"`
 	// Fija: no se puede sacar de donde está, solo cambiar por otra o quitar.
 	Fija bool `json:"fija,omitempty"`
+	// RecortadaConTexto: fija por estar recortada con letras (Tr 4..7); admite estrechar
+	// Recorte y cambiar Opacidad sin sacar el objeto de su sitio.
+	RecortadaConTexto bool `json:"recortada_con_texto,omitempty"`
 	// Relleno y Trazo son los colores de una forma, «#rrggbb»; o «motivo», si es un dibujo o un
 	// degradado. Vacíos si no los lleva. Grosor es el de su línea, en puntos.
 	Relleno string  `json:"relleno,omitempty"`
@@ -43,6 +46,8 @@ type ObjetoDePagina struct {
 	Opacidad *float64 `json:"opacidad,omitempty"`
 	// Entera es la caja que tendría sin los recortes que le tapan una parte. Sin ella, se ve toda.
 	Entera *[4]float64 `json:"entera,omitempty"`
+	// Trazado son los pasos del trazado de una forma editable (hasta 200), en puntos de la página.
+	Trazado []SegmentoDeTrazado `json:"trazado,omitempty"`
 
 	esquinas [4][2]float64
 	// dibuja: es un trazado con curvas o sesgado, y no un recuadro.
@@ -69,11 +74,12 @@ type recorteDePagina struct {
 
 // trozoRepetible es un operador de estado que hay que repetir para volver a donde se
 // estaba: el texto dado o, sin él, contenido[ini:fin]. Un recorte se repite sin lo que
-// pintaba.
+// pintaba, y guarda la CTM vigente al aplicarlo.
 type trozoRepetible struct {
 	ini, fin int
 	texto    string
 	recorta  bool
+	ctm      matriz
 }
 
 func (t trozoRepetible) tamano() int { return t.fin - t.ini + len(t.texto) }
@@ -110,6 +116,7 @@ type nivelDeContenido struct {
 	st        *pdfStream
 	base      matriz // de su espacio al de la página
 	recorte   recorteDePagina
+	porLetras bool  // el nivel hereda un recorte con letras del padre
 	cerrado   *bool // lo que dice cierra, una vez mirado
 }
 
@@ -164,7 +171,7 @@ func (n *nivelDeContenido) nivelDeFormulario(k int, s *estadoDeNivel) *nivelDeCo
 	}
 	f := &nivelDeContenido{
 		d: n.d, l: n.l, st: st, contenido: contenido, ops: n.d.opsDeContenido(contenido),
-		recursos: n.recursos, base: n.d.matrizDe(st.Dict).por(s.ctm), recorte: s.recorte,
+		recursos: n.recursos, base: n.d.matrizDe(st.Dict).por(s.ctm), recorte: s.recorte, porLetras: s.porLetras,
 	}
 	if propios, ok := n.d.resolver(st.Dict["Resources"]).(pdfDict); ok {
 		f.recursos, f.propios = propios, true
@@ -195,7 +202,7 @@ func (d *PDFDoc) cajaDe(v pdfObj) ([4]float64, bool) {
 	for i := range 4 {
 		c[i] = comoReal(d.resolver(arr[i]))
 	}
-	return [4]float64{min(c[0], c[2]), min(c[1], c[3]), max(c[0], c[2]), max(c[1], c[3])}, true
+	return [4]float64{min(c[0], c[2]), min(c[1], c[3]), max(c[2], c[0]), max(c[3], c[1])}, true
 }
 
 // dibuja es el XObject del operador Do k.
@@ -211,7 +218,7 @@ func (n *nivelDeContenido) dibuja(k int) *pdfStream {
 func (n *nivelDeContenido) recorrerTodo(antes, alPintar func(k int, r *lecturaDeNivel)) *lecturaDeNivel {
 	r := &lecturaDeNivel{
 		n: n, trazado: -1, ocultas: map[int]bool{},
-		pila: []estadoDeNivel{{ctm: n.base, recorte: n.recorte}},
+		pila: []estadoDeNivel{{ctm: n.base, recorte: n.recorte, porLetras: n.porLetras}},
 	}
 	for k, o := range n.ops {
 		if antes != nil {
@@ -355,7 +362,7 @@ func (r *lecturaDeNivel) recortar(k int) {
 	}
 	s := r.estado()
 	s.recorte = s.recorte.y(r.n.recorteDelTrazado(desde, k, s.ctm))
-	t := trozoRepetible{ini: r.n.ops[desde].ini, fin: r.n.ops[k-1].fin, recorta: true}
+	t := trozoRepetible{ini: r.n.ops[desde].ini, fin: r.n.ops[k-1].fin, recorta: true, ctm: s.ctm}
 	s.repetir = append(s.repetir, t)
 	s.tamano += t.tamano()
 }

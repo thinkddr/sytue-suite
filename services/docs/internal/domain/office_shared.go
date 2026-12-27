@@ -10,14 +10,12 @@ import shared "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 
 var A1Ref = shared.A1Ref
 
-const (
-	AccionPlantillaMarcada    = shared.AccionPlantillaMarcada
-	AccionPlantillaPublicada  = shared.AccionPlantillaPublicada
-	AccionPlantillaQuitada    = shared.AccionPlantillaQuitada
-	AccionPlantillaRenombrada = shared.AccionPlantillaRenombrada
-	AccionPlantillaUsada      = shared.AccionPlantillaUsada
-	AmbitoDiapos              = shared.AmbitoDiapos
-)
+const AccionPlantillaMarcada = shared.AccionPlantillaMarcada
+const AccionPlantillaPublicada = shared.AccionPlantillaPublicada
+const AccionPlantillaQuitada = shared.AccionPlantillaQuitada
+const AccionPlantillaRenombrada = shared.AccionPlantillaRenombrada
+const AccionPlantillaUsada = shared.AccionPlantillaUsada
+const AmbitoDiapos = shared.AmbitoDiapos
 
 var AmbitoHoja = shared.AmbitoHoja
 
@@ -25,47 +23,38 @@ const AmbitoLibro = shared.AmbitoLibro
 
 type AmbitoManifiesto = shared.AmbitoManifiesto
 
-const (
-	AmbitoOrg     = shared.AmbitoOrg
-	AmbitoPrivado = shared.AmbitoPrivado
-)
+const AmbitoOrg = shared.AmbitoOrg
+const AmbitoPrivado = shared.AmbitoPrivado
 
-var (
-	AplicarCambios    = shared.AplicarCambios
-	AplicarDiapos     = shared.AplicarDiapos
-	AplicarProteccion = shared.AplicarProteccion
-	AplicarSecciones  = shared.AplicarSecciones
-	AplicarSecuencia  = shared.AplicarSecuencia
-	AplicarTema       = shared.AplicarTema
-	AplicarTemaBloque = shared.AplicarTemaBloque
-	BinarySourceID    = shared.BinarySourceID
-)
+var AplicarCambios = shared.AplicarCambios
+var AplicarDiapos = shared.AplicarDiapos
+var AplicarProteccion = shared.AplicarProteccion
+var AplicarSecciones = shared.AplicarSecciones
+var AplicarSecuencia = shared.AplicarSecuencia
+var AplicarTema = shared.AplicarTema
+var AplicarTemaBloque = shared.AplicarTemaBloque
+var BinarySourceID = shared.BinarySourceID
 
 const BinarySourceKind = shared.BinarySourceKind
 
-type (
-	Blob       = shared.Blob
-	BlobFormat = shared.BlobFormat
-)
+type Blob = shared.Blob
+type BlobFormat = shared.BlobFormat
 
 var CaducidadDeEnlace = shared.CaducidadDeEnlace
 
-type (
-	Cambio     = shared.Cambio
-	CambioTema = shared.CambioTema
-)
+type Cambio = shared.Cambio
+type CambioTema = shared.CambioTema
 
-var (
-	CatalogoTemas = shared.CatalogoTemas
-	CellA1        = shared.CellA1
-	CellKey       = shared.CellKey
-)
+var CatalogoTemas = shared.CatalogoTemas
 
-const (
-	ClaveDeEnlaceMax = shared.ClaveDeEnlaceMax
-	ClaveDeEnlaceMin = shared.ClaveDeEnlaceMin
-	ClaveDiapos      = shared.ClaveDiapos
-)
+type CeldaComentario = shared.CeldaComentario
+
+var CellA1 = shared.CellA1
+var CellKey = shared.CellKey
+
+const ClaveDeEnlaceMax = shared.ClaveDeEnlaceMax
+const ClaveDeEnlaceMin = shared.ClaveDeEnlaceMin
+const ClaveDiapos = shared.ClaveDiapos
 
 type ClaveHash = shared.ClaveHash
 
@@ -73,91 +62,78 @@ const ClaveHoja = shared.ClaveHoja
 
 type ClaveWire = shared.ClaveWire
 
-var (
-	ColumnToLetters = shared.ColumnToLetters
-	ComandoDeScript = shared.ComandoDeScript
-)
+var ColumnToLetters = shared.ColumnToLetters
+var ComandoDeScript = shared.ComandoDeScript
 
 type Comment = shared.Comment
 
-var (
-	ComoPlantilla  = shared.ComoPlantilla
-	ConProteccion  = shared.ConProteccion
-	ContentKey     = shared.ContentKey
-	ContentOp      = shared.ContentOp
-	CopiaSecuencia = shared.CopiaSecuencia
-)
+var ComoPlantilla = shared.ComoPlantilla
+var ConProteccion = shared.ConProteccion
+var ContentKey = shared.ContentKey
+var ContentOp = shared.ContentOp
+var CopiaSecuencia = shared.CopiaSecuencia
 
-type (
-	CreateCommentParams  = shared.CreateCommentParams
-	CreateDocumentParams = shared.CreateDocumentParams
-)
+type CreateCommentParams = shared.CreateCommentParams
+type CreateDocumentParams = shared.CreateDocumentParams
 
-const (
-	CuotaEjecucionesOrgHora     = shared.CuotaEjecucionesOrgHora
-	CuotaEjecucionesUsuarioHora = shared.CuotaEjecucionesUsuarioHora
-	CuotaMsUsuarioHora          = shared.CuotaMsUsuarioHora
-)
+const CuotaEjecucionesOrgHora = shared.CuotaEjecucionesOrgHora
+const CuotaEjecucionesUsuarioHora = shared.CuotaEjecucionesUsuarioHora
+const CuotaMsUsuarioHora = shared.CuotaMsUsuarioHora
 
-var (
-	DecidirCuota = shared.DecidirCuota
-	DocPropKey   = shared.DocPropKey
-)
+var DecidirCuota = shared.DecidirCuota
+var DocPropKey = shared.DocPropKey
 
-type (
-	Document                 = shared.Document
-	DocumentCallAccess       = shared.DocumentCallAccess
-	Dot                      = shared.Dot
-	EjecucionScript          = shared.EjecucionScript
-	Element                  = shared.Element
-	EntradaAuditoria         = shared.EntradaAuditoria
-	EntradaRegistroPlantilla = shared.EntradaRegistroPlantilla
-)
+type Document = shared.Document
+type DocumentCallAccess = shared.DocumentCallAccess
+type Dot = shared.Dot
+type EjecucionScript = shared.EjecucionScript
+type Element = shared.Element
+type EntradaAuditoria = shared.EntradaAuditoria
+type EntradaRegistroPlantilla = shared.EntradaRegistroPlantilla
 
-var (
-	ErrCaducidadExcedida     = shared.ErrCaducidadExcedida
-	ErrCaducidadPasada       = shared.ErrCaducidadPasada
-	ErrCallAccessUnavailable = shared.ErrCallAccessUnavailable
-	ErrClaveDeEnlace         = shared.ErrClaveDeEnlace
-	ErrClaveDeEnlaceInvalida = shared.ErrClaveDeEnlaceInvalida
-	ErrClaveProteccion       = shared.ErrClaveProteccion
-	ErrConflict              = shared.ErrConflict
-	ErrConflictoEstadoScript = shared.ErrConflictoEstadoScript
-	ErrCuotaScripts          = shared.ErrCuotaScripts
-	ErrDemasiadoGrande       = shared.ErrDemasiadoGrande
-	ErrForbidden             = shared.ErrForbidden
-	ErrHashInvalido          = shared.ErrHashInvalido
-	ErrHashNoCoincide        = shared.ErrHashNoCoincide
-	ErrHojaGemela            = shared.ErrHojaGemela
-	ErrInvalidFormat         = shared.ErrInvalidFormat
-	ErrInvalidKind           = shared.ErrInvalidKind
-	ErrInvalidOp             = shared.ErrInvalidOp
-	ErrInvalidRole           = shared.ErrInvalidRole
-	ErrNotFound              = shared.ErrNotFound
-	ErrProteccionPendiente   = shared.ErrProteccionPendiente
-	ErrProtegido             = shared.ErrProtegido
-	ErrScriptInvalido        = shared.ErrScriptInvalido
-	ErrScriptSinAprobar      = shared.ErrScriptSinAprobar
-	ErrSecuenciaPendiente    = shared.ErrSecuenciaPendiente
-	ErrShareExpired          = shared.ErrShareExpired
-	ErrSnapshotMissing       = shared.ErrSnapshotMissing
-	ErrSource                = shared.ErrSource
-	ErrStaleSeq              = shared.ErrStaleSeq
-	ErrTechoInvalido         = shared.ErrTechoInvalido
-	ErrTitleRequired         = shared.ErrTitleRequired
-)
+var ErrCaducidadExcedida = shared.ErrCaducidadExcedida
+var ErrCaducidadPasada = shared.ErrCaducidadPasada
+var ErrCallAccessUnavailable = shared.ErrCallAccessUnavailable
+var ErrClaveDeEnlace = shared.ErrClaveDeEnlace
+var ErrClaveDeEnlaceInvalida = shared.ErrClaveDeEnlaceInvalida
+var ErrClaveProteccion = shared.ErrClaveProteccion
+var ErrConflict = shared.ErrConflict
+var ErrConflictoEstadoScript = shared.ErrConflictoEstadoScript
+var ErrCuotaScripts = shared.ErrCuotaScripts
+var ErrDemasiadoGrande = shared.ErrDemasiadoGrande
+var ErrForbidden = shared.ErrForbidden
+var ErrHashInvalido = shared.ErrHashInvalido
+var ErrHashNoCoincide = shared.ErrHashNoCoincide
+var ErrHojaGemela = shared.ErrHojaGemela
+var ErrInvalidFormat = shared.ErrInvalidFormat
+var ErrInvalidKind = shared.ErrInvalidKind
+var ErrInvalidOp = shared.ErrInvalidOp
+var ErrInvalidRole = shared.ErrInvalidRole
+var ErrMiniaturaTipo = shared.ErrMiniaturaTipo
+var ErrNativo = shared.ErrNativo
+var ErrNativoFuturo = shared.ErrNativoFuturo
+var ErrNotFound = shared.ErrNotFound
+var ErrProteccionPendiente = shared.ErrProteccionPendiente
+var ErrProtegido = shared.ErrProtegido
+var ErrScriptInvalido = shared.ErrScriptInvalido
+var ErrScriptSinAprobar = shared.ErrScriptSinAprobar
+var ErrSecuenciaPendiente = shared.ErrSecuenciaPendiente
+var ErrShareExpired = shared.ErrShareExpired
+var ErrSnapshotMissing = shared.ErrSnapshotMissing
+var ErrSource = shared.ErrSource
+var ErrStaleSeq = shared.ErrStaleSeq
+var ErrTechoInvalido = shared.ErrTechoInvalido
+var ErrTitleRequired = shared.ErrTitleRequired
+var EsNativo = shared.EsNativo
+var EscribirNativo = shared.EscribirNativo
 
-const (
-	EstadoAprobada = shared.EstadoAprobada
-	EstadoBorrador = shared.EstadoBorrador
-)
+const EstadoAprobada = shared.EstadoAprobada
+const EstadoBorrador = shared.EstadoBorrador
 
-var (
-	EstadoInicialDiapos     = shared.EstadoInicialDiapos
-	EstadoInicialHoja       = shared.EstadoInicialHoja
-	EstadoInicialProteccion = shared.EstadoInicialProteccion
-	EstadoInicialSecciones  = shared.EstadoInicialSecciones
-)
+var EstadoInicialDiapos = shared.EstadoInicialDiapos
+var EstadoInicialHoja = shared.EstadoInicialHoja
+var EstadoInicialProteccion = shared.EstadoInicialProteccion
+var EstadoInicialSecciones = shared.EstadoInicialSecciones
 
 const EstadoPendiente = shared.EstadoPendiente
 
@@ -165,110 +141,98 @@ type EstadoProteccion = shared.EstadoProteccion
 
 const EstadoRechazada = shared.EstadoRechazada
 
-var (
-	Export             = shared.Export
-	ExportPDFAccesible = shared.ExportPDFAccesible
-	ExportWithComments = shared.ExportWithComments
-	ExtraerBloque      = shared.ExtraerBloque
-)
+var Export = shared.Export
+var ExportPDFAccesible = shared.ExportPDFAccesible
+var ExportWithComments = shared.ExportWithComments
+var ExtensionNativa = shared.ExtensionNativa
+var ExtraerBloque = shared.ExtraerBloque
 
-const (
-	FormatCRDT = shared.FormatCRDT
-	FormatHTML = shared.FormatHTML
-)
+const FormaHoja = shared.FormaHoja
+const FormatCRDT = shared.FormatCRDT
+const FormatHTML = shared.FormatHTML
 
 var FormatMarkKey = shared.FormatMarkKey
 
-const (
-	FormatMarkdown    = shared.FormatMarkdown
-	FormatODF         = shared.FormatODF
-	FormatOOXML       = shared.FormatOOXML
-	FormatPDF         = shared.FormatPDF
-	GraciaEnlacesDias = shared.GraciaEnlacesDias
-)
+const FormatMarkdown = shared.FormatMarkdown
+const FormatODF = shared.FormatODF
+const FormatOOXML = shared.FormatOOXML
+const FormatPDF = shared.FormatPDF
+const FormatoNativo = shared.FormatoNativo
+const GraciaEnlacesDias = shared.GraciaEnlacesDias
 
-var (
-	HashClave         = shared.HashClave
-	HashClaveDeEnlace = shared.HashClaveDeEnlace
-	HashCodigoScript  = shared.HashCodigoScript
-	HashToken         = shared.HashToken
-)
+var HashClave = shared.HashClave
+var HashClaveDeEnlace = shared.HashClaveDeEnlace
+var HashCodigoScript = shared.HashCodigoScript
+var HashToken = shared.HashToken
 
-const (
-	IDTemaMarca = shared.IDTemaMarca
-	IDTemaPapel = shared.IDTemaPapel
-)
+const IDTemaMarca = shared.IDTemaMarca
+const IDTemaPapel = shared.IDTemaPapel
 
-var (
-	Import          = shared.Import
-	ImportLocalized = shared.ImportLocalized
-)
+var Import = shared.Import
+var ImportLocalized = shared.ImportLocalized
 
 type ImportResult = shared.ImportResult
 
 var ImportWithComments = shared.ImportWithComments
 
-type (
-	ImportedComment = shared.ImportedComment
-	InformePDF      = shared.InformePDF
-)
+type ImportedComment = shared.ImportedComment
+type InformePDF = shared.InformePDF
 
 var IsNullJSON = shared.IsNullJSON
 
 type Kind = shared.Kind
 
-const (
-	KindDocument     = shared.KindDocument
-	KindPresentation = shared.KindPresentation
-	KindSpreadsheet  = shared.KindSpreadsheet
-)
+const KindDocument = shared.KindDocument
 
+var KindNativo = shared.KindNativo
+
+const KindPresentation = shared.KindPresentation
+const KindSpreadsheet = shared.KindSpreadsheet
+
+var LeerNativo = shared.LeerNativo
 var LettersToColumn = shared.LettersToColumn
 
-type (
-	ListFilter       = shared.ListFilter
-	LoadedState      = shared.LoadedState
-	LogoMarca        = shared.LogoMarca
-	ManifiestoScript = shared.ManifiestoScript
-)
+type ListFilter = shared.ListFilter
+type ListScope = shared.ListScope
+type LoadedState = shared.LoadedState
+type LogoMarca = shared.LogoMarca
+type ManifiestoScript = shared.ManifiestoScript
 
 const ManifiestoVersion = shared.ManifiestoVersion
 
-type (
-	MarcaOrg     = shared.MarcaOrg
-	Materialized = shared.Materialized
-)
+type MarcaOrg = shared.MarcaOrg
+type Materialized = shared.Materialized
 
-const (
-	MaxAmbitoScript      = shared.MaxAmbitoScript
-	MaxCodigoScript      = shared.MaxCodigoScript
-	MaxComandosScript    = shared.MaxComandosScript
-	MaxContenidoSembrado = shared.MaxContenidoSembrado
-	MaxImportBytes       = shared.MaxImportBytes
-	MaxNombreScript      = shared.MaxNombreScript
-	MaxSourceRowBytes    = shared.MaxSourceRowBytes
-	MsPorDefecto         = shared.MsPorDefecto
-)
+const MaxAmbitoScript = shared.MaxAmbitoScript
+const MaxCodigoScript = shared.MaxCodigoScript
+const MaxComandosScript = shared.MaxComandosScript
+const MaxContenidoSembrado = shared.MaxContenidoSembrado
+const MaxImportBytes = shared.MaxImportBytes
+const MaxNativo = shared.MaxNativo
+const MaxNombreScript = shared.MaxNombreScript
+const MaxSourceRowBytes = shared.MaxSourceRowBytes
 
-var (
-	NewService = shared.NewService
-	NewState   = shared.NewState
-	NewToken   = shared.NewToken
-)
+var MimeNativo = shared.MimeNativo
+var Miniatura = shared.Miniatura
+
+const MiniaturaAncho = shared.MiniaturaAncho
+const MsPorDefecto = shared.MsPorDefecto
+
+type Nativo = shared.Nativo
+
+var NewService = shared.NewService
+var NewState = shared.NewState
+var NewToken = shared.NewToken
 
 type Op = shared.Op
 
-const (
-	OpDelete = shared.OpDelete
-	OpInsert = shared.OpInsert
-)
+const OpDelete = shared.OpDelete
+const OpInsert = shared.OpInsert
 
 type OpKind = shared.OpKind
 
-const (
-	OpPatch = shared.OpPatch
-	OpSet   = shared.OpSet
-)
+const OpPatch = shared.OpPatch
+const OpSet = shared.OpSet
 
 var OpTema = shared.OpTema
 
@@ -276,17 +240,15 @@ const OpsPorDefecto = shared.OpsPorDefecto
 
 type PaginaAuditoria = shared.PaginaAuditoria
 
-var (
-	ParseA1         = shared.ParseA1
-	ParseCellKey    = shared.ParseCellKey
-	ParseManifiesto = shared.ParseManifiesto
-)
+var ParseA1 = shared.ParseA1
+var ParseCellKey = shared.ParseCellKey
+var ParseManifiesto = shared.ParseManifiesto
+var PartitionSourceRow = shared.PartitionSourceRow
+var PatchSourceRow = shared.PatchSourceRow
 
-type (
-	Permission      = shared.Permission
-	PlantillaOrg    = shared.PlantillaOrg
-	PoliticaEnlaces = shared.PoliticaEnlaces
-)
+type Permission = shared.Permission
+type PlantillaOrg = shared.PlantillaOrg
+type PoliticaEnlaces = shared.PoliticaEnlaces
 
 const PrefijoPlantillaOrg = shared.PrefijoPlantillaOrg
 
@@ -296,160 +258,131 @@ const PrincipalGroup = shared.PrincipalGroup
 
 type PrincipalKind = shared.PrincipalKind
 
-const (
-	PrincipalPublic = shared.PrincipalPublic
-	PrincipalTenant = shared.PrincipalTenant
-	PrincipalUser   = shared.PrincipalUser
-)
+const PrincipalPublic = shared.PrincipalPublic
+const PrincipalTenant = shared.PrincipalTenant
+const PrincipalUser = shared.PrincipalUser
 
 var ProductKind = shared.ProductKind
 
 type Proteccion = shared.Proteccion
 
-var (
-	ProteccionDe         = shared.ProteccionDe
-	ProtegeEscritura     = shared.ProtegeEscritura
-	PruebaDeClave        = shared.PruebaDeClave
-	PruebaValida         = shared.PruebaValida
-	PuedeEjecutarVersion = shared.PuedeEjecutarVersion
-	RedactarEstado       = shared.RedactarEstado
-	RedactarOps          = shared.RedactarOps
-	RedactarValor        = shared.RedactarValor
-)
+var ProteccionDe = shared.ProteccionDe
+var ProtegeEscritura = shared.ProtegeEscritura
+var PruebaDeClave = shared.PruebaDeClave
+var PruebaValida = shared.PruebaValida
+var PuedeEjecutarVersion = shared.PuedeEjecutarVersion
+
+type RangoEditable = shared.RangoEditable
+
+var RangosConcedidos = shared.RangosConcedidos
+
+type RangosEditables = shared.RangosEditables
+
+var RedactarEstado = shared.RedactarEstado
+var RedactarOps = shared.RedactarOps
+var RedactarValor = shared.RedactarValor
 
 type Register = shared.Register
 
-const (
-	ResDenegado   = shared.ResDenegado
-	ResEjecutando = shared.ResEjecutando
-	ResError      = shared.ResError
-	ResLimite     = shared.ResLimite
-	ResOK         = shared.ResOK
-	ResTiempo     = shared.ResTiempo
-)
+const ResDenegado = shared.ResDenegado
+const ResEjecutando = shared.ResEjecutando
+const ResError = shared.ResError
+const ResLimite = shared.ResLimite
+const ResOK = shared.ResOK
+const ResTiempo = shared.ResTiempo
 
-var (
-	ResolveRole  = shared.ResolveRole
-	ResolveShare = shared.ResolveShare
-)
+var ResolveRole = shared.ResolveRole
+var ResolveShare = shared.ResolveShare
 
-type (
-	RestoreResult       = shared.RestoreResult
-	ResultadoProteccion = shared.ResultadoProteccion
-	ResultadoTema       = shared.ResultadoTema
-)
+type RestoreResult = shared.RestoreResult
+type ResultadoProteccion = shared.ResultadoProteccion
+type ResultadoTema = shared.ResultadoTema
 
 var RolParaEjecutar = shared.RolParaEjecutar
 
 type Role = shared.Role
 
-const (
-	RoleCommenter = shared.RoleCommenter
-	RoleEditor    = shared.RoleEditor
-	RoleOwner     = shared.RoleOwner
-	RoleViewer    = shared.RoleViewer
-)
+const RoleCommenter = shared.RoleCommenter
+const RoleEditor = shared.RoleEditor
+const RoleOwner = shared.RoleOwner
+const RoleViewer = shared.RoleViewer
 
-var (
-	SanearContenido = shared.SanearContenido
-	SanearHTML      = shared.SanearHTML
-	SanearOps       = shared.SanearOps
-)
+var SanearContenido = shared.SanearContenido
+var SanearHTML = shared.SanearHTML
+var SanearOps = shared.SanearOps
 
-type (
-	SaveSnapshotParams = shared.SaveSnapshotParams
-	Script             = shared.Script
-)
+type SaveSnapshotParams = shared.SaveSnapshotParams
 
-var (
-	SecuenciaDeJSON = shared.SecuenciaDeJSON
-	SecuenciaJSON   = shared.SecuenciaJSON
-)
+const ScopeAll = shared.ScopeAll
+const ScopeMine = shared.ScopeMine
+const ScopeShared = shared.ScopeShared
 
-type (
-	SequencedOp     = shared.SequencedOp
-	Service         = shared.Service
-	ShareLink       = shared.ShareLink
-	ShareResolution = shared.ShareResolution
-)
+type Script = shared.Script
+
+var SecuenciaDeJSON = shared.SecuenciaDeJSON
+var SecuenciaJSON = shared.SecuenciaJSON
+
+type SequencedOp = shared.SequencedOp
+type Service = shared.Service
+type ShareLink = shared.ShareLink
+type ShareResolution = shared.ShareResolution
 
 var SlidePropKey = shared.SlidePropKey
 
 type Snapshot = shared.Snapshot
+type SourceAudience = shared.SourceAudience
 
-var (
-	SourceKind          = shared.SourceKind
-	SourceObjectID      = shared.SourceObjectID
-	SourcePrimaryFields = shared.SourcePrimaryFields
-)
+const SourceDocumentManagement = shared.SourceDocumentManagement
+
+var SourceKind = shared.SourceKind
+var SourceKinds = shared.SourceKinds
+var SourceObjectID = shared.SourceObjectID
+
+const SourceOwner = shared.SourceOwner
+
+type SourcePartition = shared.SourcePartition
+
+const SourcePersonal = shared.SourcePersonal
+
+var SourcePrimaryFields = shared.SourcePrimaryFields
 
 type State = shared.State
 
 var StateFromJSON = shared.StateFromJSON
 
-type (
-	Store   = shared.Store
-	Subject = shared.Subject
-)
+type Store = shared.Store
+type Subject = shared.Subject
 
-const (
-	TechoEnlacesMaximo     = shared.TechoEnlacesMaximo
-	TechoEnlacesPorDefecto = shared.TechoEnlacesPorDefecto
-)
+const TechoEnlacesMaximo = shared.TechoEnlacesMaximo
+const TechoEnlacesPorDefecto = shared.TechoEnlacesPorDefecto
 
 type TemaComun = shared.TemaComun
 
-var (
-	TemaPorID     = shared.TemaPorID
-	TocaDiapos    = shared.TocaDiapos
-	TocaHTML      = shared.TocaHTML
-	TocaModelo    = shared.TocaModelo
-	TocaSecuencia = shared.TocaSecuencia
-)
+var TemaPorID = shared.TemaPorID
 
-const (
-	TopeMsScript  = shared.TopeMsScript
-	TopeOpsScript = shared.TopeOpsScript
-)
+const TintaLegible = shared.TintaLegible
+
+var TintaSobreFondoPropio = shared.TintaSobreFondoPropio
+
+type TitleCursor = shared.TitleCursor
+
+var TocaDiapos = shared.TocaDiapos
+var TocaHTML = shared.TocaHTML
+var TocaModelo = shared.TocaModelo
+var TocaSecuencia = shared.TocaSecuencia
+
+const TopeMsScript = shared.TopeMsScript
+const TopeOpsScript = shared.TopeOpsScript
 
 type UsoCuota = shared.UsoCuota
 
-var (
-	ValidShareRole         = shared.ValidShareRole
-	ValidarCodigoScript    = shared.ValidarCodigoScript
-	ValidarMedios          = shared.ValidarMedios
-	ValidateSourceRow      = shared.ValidateSourceRow
-	VerificarClaveDeEnlace = shared.VerificarClaveDeEnlace
-)
+var ValidShareRole = shared.ValidShareRole
+var ValidarCodigoScript = shared.ValidarCodigoScript
+var ValidarMedios = shared.ValidarMedios
+var ValidateSourceRow = shared.ValidateSourceRow
+var VerificarClaveDeEnlace = shared.VerificarClaveDeEnlace
 
-type (
-	Version          = shared.Version
-	VersionPlantilla = shared.VersionPlantilla
-	VersionScript    = shared.VersionScript
-	VersionVector    = shared.VersionVector
-)
-
-const (
-	MiniaturaAncho           = shared.MiniaturaAncho
-	ScopeAll                 = shared.ScopeAll
-	ScopeMine                = shared.ScopeMine
-	ScopeShared              = shared.ScopeShared
-	SourceDocumentManagement = shared.SourceDocumentManagement
-	SourceOwner              = shared.SourceOwner
-	SourcePersonal           = shared.SourcePersonal
-)
-
-var (
-	ErrMiniaturaTipo   = shared.ErrMiniaturaTipo
-	Miniatura          = shared.Miniatura
-	PartitionSourceRow = shared.PartitionSourceRow
-	PatchSourceRow     = shared.PatchSourceRow
-	SourceKinds        = shared.SourceKinds
-)
-
-type (
-	ListScope       = shared.ListScope
-	SourceAudience  = shared.SourceAudience
-	SourcePartition = shared.SourcePartition
-	TitleCursor     = shared.TitleCursor
-)
+type Version = shared.Version
+type VersionPlantilla = shared.VersionPlantilla
+type VersionScript = shared.VersionScript
+type VersionVector = shared.VersionVector

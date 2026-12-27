@@ -16,13 +16,13 @@ import (
 	"maps"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/autorizacion"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Session es lo que el cliente necesita de internal/auth: un token vigente, y poder
@@ -187,7 +187,7 @@ func (e *Error) MotivoFallo() []string {
 	return out
 }
 
-var codigoFijo = regexp.MustCompile(`^[a-z0-9_]{1,32}$`)
+var codigoFijo = expresion.Perezosa(`^[a-z0-9_]{1,32}$`)
 
 // RetryAfter returns a bounded provider cooldown. It never replays a write.
 func (e *Error) RetryAfter() time.Duration {

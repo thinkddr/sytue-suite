@@ -77,12 +77,18 @@ func nuevoBancoDespertar(t *testing.T, instalados int) *bancoDespertar {
 	}))
 	t.Cleanup(hub.Close)
 	b.s = suiteConSesion(t, widgetApp{app}, "ana")
-	// La vuelta del despertar en curso puede seguir escribiendo en la casa temporal de
-	// aparte cuando acaba la prueba: esta limpieza va después de aparte, así que corre
-	// antes y espera a que acabe. Lo que lanza Arrancar lo espera arrancarEnPrueba.
+	// La vuelta del despertar en curso (y cualquier aviso encolado en el hilo de Fyne
+	// por latir o el vigilante antes de parar Arrancar) puede seguir leyendo o
+	// escribiendo en la casa temporal de aparte cuando acaba la prueba: esta limpieza va
+	// después de aparte y de hub/app, así que corre antes que ellas —y después de la de
+	// arrancarEnPrueba, que ya paró el arranque—. Vacía los fyne.Do pendientes y espera
+	// a que acabe cualquier vuelta del despertar que hayan disparado.
 	t.Cleanup(func() {
 		ctx, parar := context.WithTimeout(context.Background(), 5*time.Second)
 		defer parar()
+		fyne.DoAndWait(func() {})
+		b.s.esperarDespertar(ctx)
+		fyne.DoAndWait(func() {})
 		b.s.esperarDespertar(ctx)
 	})
 	b.escena = b.s.ProbarSinEscena()

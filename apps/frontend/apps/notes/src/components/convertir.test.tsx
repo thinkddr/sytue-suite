@@ -106,3 +106,18 @@ test('ni la raya ni el menú convierten lo que no se puede editar entero', async
   expect(raya()).toBeNull();
   expect((await menu()).has('note.toTodo')).toBe(false);
 });
+
+test('en estrecho y táctil el botón de convertir en tarea llega a 44×44 sin romper la fila', async () => {
+  const css = await Bun.file(new URL('../styles/app.css', import.meta.url)).text();
+  const bloque =
+    /@media\s*\(max-width:\s*639px\),\s*\(pointer:\s*coarse\)\s*\{[^}]*\.notes-stream-bullet-btn\s*\{([^}]*)\}/.exec(
+      css,
+    );
+  expect(bloque).not.toBeNull();
+  const decls = bloque![1]!;
+  expect(decls).toContain('min-width: 44px');
+  expect(decls).toContain('min-height: 44px');
+  expect(decls).toContain('width: 44px');
+  expect(decls).toContain('height: 44px');
+  expect(decls).toContain('margin: calc((1.5rem - 44px) / 2)');
+});

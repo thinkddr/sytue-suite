@@ -496,3 +496,23 @@ func TestCopiaAjustesEnElRegistro(t *testing.T) {
 		t.Fatal("dos Copia sobre el mismo registro en el mismo proceso")
 	}
 }
+
+// TestLaCopiaEnPausaNoDescomprimeNiSacaNada: si la app deja la pantalla mientras se lee una
+// foto, no se convierte ni sale nada, no cuenta como fallo, y la ronda siguiente la sube.
+func TestLaCopiaEnPausaNoDescomprimeNiSacaNada(t *testing.T) {
+	g, d := nuevaGaleria(t), nuevoDestino()
+	g.poner("1", "IMG_0001.HEIC", "el monte", tomaCopia)
+	c := NuevaCopia(g, "")
+	veces := 0
+	pausa := func() bool { veces++; return veces > 1 } // empieza en la pantalla y sale al leerla
+	p, err := c.RondaMientras(t.Context(), "ana", d, pausa, nil)
+	if !errors.Is(err, ErrCopiaEnPausa) || p.Fallidas != 0 || p.Hechas != 0 {
+		t.Fatalf("en pausa: %+v, %v", p, err)
+	}
+	if g.convertidas != 0 || len(d.ficheros) != 0 {
+		t.Fatalf("en pausa ha convertido %d y subido %v", g.convertidas, d.ficheros)
+	}
+	if p, err := c.Ronda(t.Context(), "ana", d, nil); err != nil || p.Subidas != 1 || d.leidas != 1 {
+		t.Fatalf("al volver: %+v, %v, destino leído %d veces", p, err, d.leidas)
+	}
+}

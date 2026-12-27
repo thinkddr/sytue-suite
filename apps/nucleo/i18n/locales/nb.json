@@ -484,6 +484,7 @@
   "vault.accessDenied": "Kontoen din har ikke tilgang til de krypterte dataene sine i denne organisasjonen akkurat nå. Hvis du mener dette er en feil, kontakt dem som administrerer organisasjonen din.",
   "vault.addPasskey": "Legg til en passnøkkel",
   "vault.addPasskeyBody": "Kontoen din har ikke noe Sytue-passord: Det som åpner de krypterte dataene dine, er en passnøkkel som støtter det. Legg den til i nettleseren; den på denne enheten (fingeravtrykk, ansikt eller skjermlås) fungerer som regel. Når du er ferdig, kommer du tilbake hit, og dataene dine åpnes.",
+  "vault.aiNote": "Dette innholdet er ende-til-ende-kryptert. Hvis du bruker Sytue AI, sender denne enheten det dit, slik at det kan leses og besvares. Det skjer bare når du ber om det, og det som er lagret, forblir kryptert.",
   "vault.attention": "De krypterte dataene dine trenger oppmerksomhet",
   "vault.copyCancel": "Avbryt kopieringen",
   "vault.copyCancelHint": "Hvis kopieringen har stoppet opp, kan du avbryte den: ingenting slettes.",

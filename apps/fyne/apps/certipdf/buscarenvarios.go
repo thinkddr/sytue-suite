@@ -5,7 +5,10 @@ package certipdf
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
+	"os"
 	"path"
 	"path/filepath"
 	"slices"
@@ -23,14 +26,21 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 // Buscar en varios PDF a la vez, el `BuscarEnVarios.tsx` de la web. A cada documento se le
-// pide lo mismo que pide el buscador en el abierto. Lo buscado puede ser un nombre o un DNI:
-// ni ello ni lo encontrado se guarda en ninguna parte, y vive lo que la ventana.
+// pide lo mismo que pide el buscador en el abierto, o se consulta el índice invertido de texto
+// completo (`motor.IndiceDeTexto`) que se mantiene al día de forma incremental.
 
 // buscadosALaVez son los documentos que hay en memoria a un tiempo.
 const buscadosALaVez = 2
+
+const (
+	claveIndiceTexto = "pdfIndiceTexto"
+	// topeIndiceTexto acota el tamaño serializado del índice en preferencias de la persona.
+	topeIndiceTexto = 8 << 20
+)
 
 // docBuscado es lo encontrado en uno.
 type docBuscado struct {
@@ -40,8 +50,11 @@ type docBuscado struct {
 	ruta, local string
 	// hallazgos son los primeros; total los cuenta todos.
 	hallazgos []ZonaEncontrada
-	total     int
-	hayMas    bool
+	// offsets guarda el índice de coincidencia acumulado de cada entrada de hallazgos cuando
+	// proviene del índice por página (donde una página puede agrupar varias apariciones).
+	offsets []int
+	total   int
+	hayMas  bool
 	// sinTexto son las páginas que se ven y no se pueden leer, y mal, por qué no se ha podido
 	// leer nada.
 	sinTexto int
@@ -49,6 +62,13 @@ type docBuscado struct {
 }
 
 func (x *docBuscado) incompleto() bool { return x.mal != "" || x.sinTexto > 0 }
+
+func (x *docBuscado) offsetDe(cual int) int {
+	if cual >= 0 && cual < len(x.offsets) {
+		return x.offsets[cual]
+	}
+	return cual
+}
 
 // filaBuscada es un hallazgo o, con cual -1, el documento que encabeza los suyos.
 type filaBuscada struct {
@@ -67,6 +87,8 @@ type tandaBuscada struct {
 	// total son los documentos por los que se pasa; cero mientras se buscan.
 	total, van int
 	acabada    bool
+	// desdeCache es verdadero cuando todos los documentos se resolvieron sin descargar ninguno.
+	desdeCache bool
 	parar      atomic.Bool
 	// ultima es la que se abrió la última vez.
 	ultima    filaBuscada
@@ -76,8 +98,9 @@ type tandaBuscada struct {
 // porBuscar es un hallazgo de otro documento, mientras ese se abre.
 type porBuscar struct {
 	busqueda
-	ruta string
-	cual int
+	ruta   string
+	cual   int
+	pagina int // 1-based; 0 si no fuerza página previa
 }
 
 type buscarEnVarios struct {
@@ -89,11 +112,79 @@ type buscarEnVarios struct {
 	// subiendo: se está dejando en Drive uno del equipo, para abrirlo.
 	subiendo bool
 
+	// reconstruyendo indica una actualización manual del índice en curso.
+	reconstruyendo      bool
+	indHechos, indTotal int
+	pararIndice         atomic.Bool
+
 	lista   *widget.List
 	enCaja  fyne.CanvasObject
 	ancho   float32
 	filas   []filaBuscada
 	pintada map[filaBuscada]fyne.CanvasObject
+}
+
+// indiceDeTexto carga (si hace falta) el índice invertido persistido de la pantalla.
+func (p *Pantalla) indiceDeTexto() *motor.IndiceDeTexto {
+	if p.indiceTexto != nil {
+		return p.indiceTexto
+	}
+	if crudo := p.leerGuardado(claveIndiceTexto); crudo != "" {
+		if idx, err := motor.CargarIndiceDeTexto([]byte(crudo)); err == nil {
+			p.indiceTexto = idx
+			return idx
+		}
+	}
+	p.indiceTexto = motor.NuevoIndiceDeTexto()
+	return p.indiceTexto
+}
+
+// guardarIndiceTexto guarda el índice invertido en memoria y en el almacén de la pantalla.
+func (p *Pantalla) guardarIndiceTexto(idx *motor.IndiceDeTexto) {
+	if idx == nil {
+		idx = motor.NuevoIndiceDeTexto()
+	}
+	p.indiceTexto = idx
+	if len(idx.Documentos) == 0 {
+		p.guardar(claveIndiceTexto, "")
+		return
+	}
+	if datos, err := idx.Guardar(); err == nil && len(datos) <= topeIndiceTexto {
+		p.guardar(claveIndiceTexto, string(datos))
+	}
+}
+
+// vaciarIndiceTexto borra el índice de texto completo en memoria y persistido.
+func (p *Pantalla) vaciarIndiceTexto() {
+	p.indiceTexto = motor.NuevoIndiceDeTexto()
+	p.guardar(claveIndiceTexto, "")
+}
+
+func (p *Pantalla) usaIndiceTexto() bool {
+	if p.usarIndice == nil {
+		return true
+	}
+	return *p.usarIndice
+}
+
+func (p *Pantalla) ponerUsarIndiceTexto(si bool) {
+	v := si
+	p.usarIndice = &v
+}
+
+func clonarIndiceDeTexto(idx *motor.IndiceDeTexto) *motor.IndiceDeTexto {
+	if idx == nil || len(idx.Documentos) == 0 {
+		return motor.NuevoIndiceDeTexto()
+	}
+	datos, err := idx.Guardar()
+	if err != nil {
+		return motor.NuevoIndiceDeTexto()
+	}
+	copia, err := motor.CargarIndiceDeTexto(datos)
+	if err != nil {
+		return motor.NuevoIndiceDeTexto()
+	}
+	return copia
 }
 
 // buscarEnVarios abre el diálogo. Con el buscador vacío o con lo mismo escrito, enseña lo de
@@ -136,7 +227,7 @@ func (p *Pantalla) buscarEnVarios() {
 	}
 }
 
-func (d *buscarEnVarios) nada() bool { return !d.seBusca() || d.ninguno() }
+func (d *buscarEnVarios) nada() bool { return !d.seBusca() || d.ninguno() || d.reconstruyendo }
 
 func (d *buscarEnVarios) alDia() {
 	if d.a.abierto() {
@@ -157,15 +248,127 @@ func (d *buscarEnVarios) vista(float32) fyne.CanvasObject {
 		d.titular(a.t("pdf.many.title")+": «"+d.tanda.consulta+"»", ui.DialogoLG, d.cerrar)
 		return d.encontrado(a.ancho())
 	}
-	d.titular(a.t("pdf.many.title"), ui.DialogoMD, a.cerrar)
+	d.titular(a.t("pdf.many.title"), ui.DialogoMD, func() {
+		d.pararIndice.Store(true)
+		a.cerrar()
+	})
 	ancho := a.ancho()
 	d.campo.Ancho = ancho
 	partes := []fyne.CanvasObject{etiquetado(d.campo.Rotulo, ancho, d.campo)}
 	partes = append(partes, d.opciones(func(clave string, marcada bool, f func(bool)) fyne.CanvasObject {
 		return casillaDeDialogo(a.t(clave), marcada, ancho, f)
 	})...)
+	partes = append(partes, d.campos(ancho)...)
+	partes = append(partes, d.cajaIndice(ancho))
 	d.pie(a.t("pdf.redactSearch.find"), d.nada(), d.buscar)
-	return d.montar(append(partes, d.campos(ancho)...)...)
+	return d.montar(partes...)
+}
+
+// cajaIndice es el bloque del índice de texto completo: activarlo, su estado y los mandos
+// para actualizarlo o vaciarlo.
+func (d *buscarEnVarios) cajaIndice(ancho float32) fyne.CanvasObject {
+	a, p := d.a, d.a.p
+	idx := p.indiceDeTexto()
+	n := len(idx.Documentos)
+	dentro := ancho - 2*(tema.Espacio(2)+tema.Borde)
+	usar := casillaDeDialogo(a.t("pdf.index.use"), p.usaIndiceTexto(), dentro, func(si bool) {
+		p.ponerUsarIndiceTexto(si)
+		a.rehacer()
+	})
+	var estado string
+	switch {
+	case d.reconstruyendo:
+		estado = p.tv("pdf.index.building", i18n.Vars{"done": d.indHechos, "total": d.indTotal})
+	case n > 0:
+		estado = p.tv("pdf.index.status", i18n.Vars{"n": n})
+	default:
+		estado = a.t("pdf.index.empty")
+	}
+	actualizar := botonPanel(a.t("pdf.index.rebuild"), tema.TextoXS, tema.Espacio(1.5), d.reconstruirIndice)
+	actualizar.PX = tema.Espacio(3)
+	actualizar.Inerte = d.reconstruyendo || d.ninguno()
+	vaciar := botonPanel(a.t("pdf.index.clear"), tema.TextoXS, tema.Espacio(1.5), func() {
+		if !d.reconstruyendo {
+			p.vaciarIndiceTexto()
+			a.rehacer()
+		}
+	})
+	vaciar.PX = tema.Espacio(3)
+	vaciar.Inerte = d.reconstruyendo || n == 0
+	return nuevoRecuadroDe(container.New(ui.Columna{Hueco: tema.Espacio(1.5)},
+		usar,
+		textoDeDialogo(estado, dentro),
+		container.New(&filaQueEnvuelve{hueco: tema.Espacio(2), ancho: dentro}, actualizar, vaciar),
+	), ancho)
+}
+
+// reconstruirIndice vuelve a indexar todos los PDF del alcance actual y purga los ausentes.
+func (d *buscarEnVarios) reconstruirIndice() {
+	if d.reconstruyendo || d.ninguno() {
+		return
+	}
+	a, p := d.a, d.a.p
+	abierto, ctx, rutas, equipo := p.doc, p.ctx, d.escritas(), slices.Clone(d.equipo)
+	idx := clonarIndiceDeTexto(p.indiceDeTexto())
+	d.reconstruyendo, d.indHechos, d.indTotal, a.fallo = true, 0, 0, ""
+	d.pararIndice.Store(false)
+	a.rehacer()
+	go func() {
+		turnos, faltan := turnosDe(ctx, abierto.pdf, rutas, equipo, "")
+		var fallo string
+		fyne.DoAndWait(func() {
+			fallo = p.porQueNoSeEmpieza(len(turnos), len(faltan))
+			if fallo != "" {
+				d.reconstruyendo, a.fallo = false, fallo
+				d.alDia()
+				return
+			}
+			d.indTotal = len(turnos)
+			d.alDia()
+		})
+		if fallo != "" {
+			fyne.Do(p.avisarRed)
+			return
+		}
+		var mu sync.Mutex
+		var sig atomic.Int64
+		var g sync.WaitGroup
+		for range buscadosALaVez {
+			g.Go(func() {
+				for !d.pararIndice.Load() && ctx.Err() == nil {
+					i := int(sig.Add(1)) - 1
+					if i >= len(turnos) {
+						return
+					}
+					t := turnos[i]
+					clave := claveIndiceDeTurno(t)
+					huella := huellaDeTurno(t, abierto)
+					paginas, err := t.textoPorPagina(ctx, abierto)
+					if err == nil {
+						mu.Lock()
+						// Forzar la reindexación eliminando la versión previa si existía.
+						idx.Quitar(clave)
+						idx.IndexarPaginas(clave, t.nombre(), huella, paginas)
+						mu.Unlock()
+					}
+					fyne.Do(func() {
+						d.indHechos++
+						d.alDia()
+					})
+				}
+			})
+		}
+		g.Wait()
+		if !d.pararIndice.Load() {
+			purgarAusentesEnAlcance(idx, rutas, turnos, faltan)
+		}
+		fyne.Do(func() {
+			p.guardarIndiceTexto(idx)
+			d.reconstruyendo = false
+			d.alDia()
+			p.avisarRed()
+		})
+	}()
 }
 
 // ---- Buscar ----
@@ -176,6 +379,11 @@ func (d *buscarEnVarios) buscar() {
 	d.tanda, d.lista, d.a.fallo = t, nil, ""
 	d.a.rehacer()
 	abierto, ctx, rutas := p.doc, p.ctx, d.escritas()
+	conIndice := p.usaIndiceTexto() && !t.comentarios && !t.marcadores
+	var idx *motor.IndiceDeTexto
+	if conIndice {
+		idx = clonarIndiceDeTexto(p.indiceDeTexto())
+	}
 	go func() {
 		turnos, faltan := turnosDe(ctx, abierto.pdf, rutas, t.equipo, "")
 		sigue := true
@@ -183,27 +391,239 @@ func (d *buscarEnVarios) buscar() {
 		if !sigue {
 			return
 		}
-		var sig atomic.Int64
-		var g sync.WaitGroup
-		for range buscadosALaVez {
-			g.Go(func() {
-				for !t.parar.Load() && ctx.Err() == nil {
-					i := int(sig.Add(1)) - 1
-					if i >= len(turnos) {
-						return
-					}
-					r, err := turnos[i].buscar(ctx, abierto, t.busqueda)
-					fyne.DoAndWait(func() { t.poner(p, i, r, err) })
-				}
-			})
+		if conIndice {
+			d.buscarConIndice(ctx, p, abierto, t, idx, rutas, turnos, faltan)
+			return
 		}
-		g.Wait()
-		fyne.Do(func() {
-			t.acabada = true
-			t.alCambiar()
-			p.avisarRed()
-		})
+		d.buscarDirecto(ctx, p, abierto, t, turnos)
 	}()
+}
+
+func (d *buscarEnVarios) buscarDirecto(ctx context.Context, p *Pantalla, abierto *Documento, t *tandaBuscada, turnos []turno) {
+	var sig atomic.Int64
+	var g sync.WaitGroup
+	for range buscadosALaVez {
+		g.Go(func() {
+			for !t.parar.Load() && ctx.Err() == nil {
+				i := int(sig.Add(1)) - 1
+				if i >= len(turnos) {
+					return
+				}
+				r, err := turnos[i].buscar(ctx, abierto, t.busqueda)
+				fyne.DoAndWait(func() { t.poner(p, i, r, nil, err) })
+			}
+		})
+	}
+	g.Wait()
+	fyne.Do(func() {
+		t.acabada = true
+		t.alCambiar()
+		p.avisarRed()
+	})
+}
+
+func (d *buscarEnVarios) buscarConIndice(ctx context.Context, p *Pantalla, abierto *Documento, t *tandaBuscada, idx *motor.IndiceDeTexto, rutas []string, turnos []turno, faltan []string) {
+	op := motor.OpcionesBusquedaIndice{
+		DistinguirMayusculas: t.exacta,
+		PalabraCompleta:      t.entera,
+	}
+	claves, huellas, enCache, todoEnCache := comprobarCacheDeTurnos(idx, abierto, turnos)
+	if todoEnCache {
+		d.resolverDesdeCache(p, t, idx, rutas, turnos, faltan, claves, enCache, op)
+		return
+	}
+	var mu sync.Mutex
+	var cambiado atomic.Bool
+	var sig atomic.Int64
+	var g sync.WaitGroup
+	for range buscadosALaVez {
+		g.Go(func() {
+			for !t.parar.Load() && ctx.Err() == nil {
+				i := int(sig.Add(1)) - 1
+				if i >= len(turnos) {
+					return
+				}
+				z, offsets, err := buscarTurnoEnIndice(ctx, abierto, turnos[i], claves[i], huellas[i], enCache[i], idx, &mu, &cambiado, t.consulta, op)
+				fyne.DoAndWait(func() { t.poner(p, i, z, offsets, err) })
+			}
+		})
+	}
+	g.Wait()
+	if !t.parar.Load() && purgarAusentesEnAlcance(idx, rutas, turnos, faltan) > 0 {
+		cambiado.Store(true)
+	}
+	fyne.Do(func() {
+		if cambiado.Load() {
+			p.guardarIndiceTexto(idx)
+		}
+		t.acabada = true
+		t.alCambiar()
+		p.avisarRed()
+	})
+}
+
+func comprobarCacheDeTurnos(idx *motor.IndiceDeTexto, abierto *Documento, turnos []turno) (claves, huellas []string, enCache []*motor.DocIndexado, todoEnCache bool) {
+	claves = make([]string, len(turnos))
+	huellas = make([]string, len(turnos))
+	enCache = make([]*motor.DocIndexado, len(turnos))
+	todoEnCache = len(turnos) > 0
+	for i, x := range turnos {
+		claves[i] = claveIndiceDeTurno(x)
+		huellas[i] = huellaDeTurno(x, abierto)
+		if doc, ok := docEnIndice(idx, claves[i], huellas[i]); ok {
+			enCache[i] = &doc
+		} else {
+			todoEnCache = false
+		}
+	}
+	return claves, huellas, enCache, todoEnCache
+}
+
+func (d *buscarEnVarios) resolverDesdeCache(p *Pantalla, t *tandaBuscada, idx *motor.IndiceDeTexto, rutas []string, turnos []turno, faltan, claves []string, enCache []*motor.DocIndexado, op motor.OpcionesBusquedaIndice) {
+	purgado := purgarAusentesEnAlcance(idx, rutas, turnos, faltan)
+	resultados := idx.Buscar(t.consulta, op)
+	porRuta := make(map[string]motor.ResultadoIndice, len(resultados))
+	for _, r := range resultados {
+		porRuta[r.Ruta] = r
+	}
+	fyne.Do(func() {
+		if purgado > 0 {
+			p.guardarIndiceTexto(idx)
+		}
+		for i := range turnos {
+			res, hay := porRuta[claves[i]]
+			z, offsets := resultadoDeIndice(res, hay, enCache[i].Textos)
+			t.poner(p, i, z, offsets, nil)
+		}
+		t.desdeCache = true
+		t.acabada = true
+		t.alCambiar()
+		p.avisarRed()
+	})
+}
+
+func buscarTurnoEnIndice(ctx context.Context, abierto *Documento, x turno, clave, huella string, cacheado *motor.DocIndexado, idx *motor.IndiceDeTexto, mu *sync.Mutex, cambiado *atomic.Bool, consulta string, op motor.OpcionesBusquedaIndice) (zonasEncontradas, []int, error) {
+	var paginas []string
+	if cacheado != nil {
+		paginas = cacheado.Textos
+	} else {
+		var err error
+		paginas, err = x.textoPorPagina(ctx, abierto)
+		if err != nil {
+			return zonasEncontradas{}, nil, err
+		}
+		mu.Lock()
+		if idx.IndexarPaginas(clave, x.nombre(), huella, paginas) {
+			cambiado.Store(true)
+		}
+		mu.Unlock()
+	}
+	uno := motor.NuevoIndiceDeTexto()
+	uno.IndexarPaginas(clave, x.nombre(), huella, paginas)
+	resLista := uno.Buscar(consulta, op)
+	var res motor.ResultadoIndice
+	hay := len(resLista) > 0
+	if hay {
+		res = resLista[0]
+	}
+	z, offsets := resultadoDeIndice(res, hay, paginas)
+	return z, offsets, nil
+}
+
+func claveIndiceDeTurno(t turno) string {
+	if t.local != "" {
+		return "local:" + filepath.Clean(t.local)
+	}
+	return t.ruta
+}
+
+func huellaDeTurno(t turno, abierto *Documento) string {
+	if t.local != "" {
+		info, err := os.Stat(t.local)
+		if err != nil {
+			return ""
+		}
+		return fmt.Sprintf("local:%d:%d", info.Size(), info.ModTime().UnixNano())
+	}
+	if abierto != nil && t.ID != "" && t.ID == abierto.ID() {
+		f, _ := abierto.paraElMotor()
+		sum := sha256.Sum256(f.Datos)
+		return fmt.Sprintf("open:%s:%d:%x", t.ID, len(f.Datos), sum[:8])
+	}
+	return fmt.Sprintf("drive:%s:%d:%d:%d:%s", t.ID, t.Version, t.SizeBytes, t.UpdatedAt.UnixNano(), t.Checksum)
+}
+
+func docEnIndice(idx *motor.IndiceDeTexto, clave, huella string) (motor.DocIndexado, bool) {
+	if idx == nil || huella == "" {
+		return motor.DocIndexado{}, false
+	}
+	for _, doc := range idx.Documentos {
+		if doc.Ruta == clave && doc.Huella == huella {
+			return doc, true
+		}
+	}
+	return motor.DocIndexado{}, false
+}
+
+func purgarAusentesEnAlcance(idx *motor.IndiceDeTexto, rutasEscritas []string, turnos []turno, faltan []string) int {
+	if idx == nil || len(idx.Documentos) == 0 {
+		return 0
+	}
+	carpetas := map[string]bool{}
+	for _, r := range rutasEscritas {
+		if strings.HasSuffix(r, "/") {
+			carpetas[path.Clean(r)] = true
+		}
+	}
+	ausentes := map[string]bool{}
+	for _, r := range faltan {
+		ausentes[path.Clean(r)] = true
+	}
+	presentes := map[string]bool{}
+	for _, t := range turnos {
+		presentes[claveIndiceDeTurno(t)] = true
+	}
+	conservar := make(map[string]bool, len(idx.Documentos))
+	for _, doc := range idx.Documentos {
+		if presentes[doc.Ruta] {
+			conservar[doc.Ruta] = true
+			continue
+		}
+		if ausentes[doc.Ruta] {
+			continue
+		}
+		if local, esLocal := strings.CutPrefix(doc.Ruta, "local:"); esLocal {
+			if _, err := os.Stat(local); err == nil {
+				conservar[doc.Ruta] = true
+			}
+			continue
+		}
+		if !carpetas[path.Dir(doc.Ruta)] {
+			conservar[doc.Ruta] = true
+		}
+	}
+	return idx.PurgarAusentes(conservar)
+}
+
+func resultadoDeIndice(res motor.ResultadoIndice, hay bool, textos []string) (zonasEncontradas, []int) {
+	var z zonasEncontradas
+	for i, txt := range textos {
+		if strings.TrimSpace(txt) == "" {
+			z.SinTexto = append(z.SinTexto, i)
+		}
+	}
+	if !hay {
+		return z, nil
+	}
+	z.Coincidencias = make([]ZonaEncontrada, len(res.Coincidencias))
+	offsets := make([]int, len(res.Coincidencias))
+	acum := 0
+	for i, c := range res.Coincidencias {
+		z.Coincidencias[i] = ZonaEncontrada{Pagina: c.Pagina, Texto: c.Extracto}
+		offsets[i] = acum
+		acum += max(1, c.Ocurrencias)
+	}
+	return z, offsets
 }
 
 // empezar dice si se sigue, y para la búsqueda de antes.
@@ -259,10 +679,31 @@ func (t turno) buscar(ctx context.Context, abierto *Documento, b busqueda) (r zo
 	return r, err
 }
 
-func (t *tandaBuscada) poner(p *Pantalla, i int, r zonasEncontradas, err error) {
+// textoPorPagina extrae el texto limpio por página para el índice de texto completo.
+func (t turno) textoPorPagina(ctx context.Context, abierto *Documento) ([]string, error) {
+	ctx, parar := context.WithTimeout(ctx, plazo)
+	defer parar()
+	if t.local == "" && t.ID == abierto.ID() {
+		doc, clave := abierto.paraElMotor()
+		return abierto.pdf.TextoPorPagina(ctx, doc, clave)
+	}
+	doc, err := t.traer(ctx, abierto.pdf)
+	if err != nil {
+		return nil, err
+	}
+	return abierto.pdf.TextoPorPagina(ctx, doc, "")
+}
+
+func (t *tandaBuscada) poner(p *Pantalla, i int, r zonasEncontradas, offsets []int, err error) {
 	x := t.docs[i]
 	x.total, x.hayMas, x.sinTexto = len(r.Coincidencias), r.HayMas, len(r.SinTexto)
-	x.hallazgos = slices.Clone(r.Coincidencias[:min(x.total, maxResultados)])
+	n := min(x.total, maxResultados)
+	x.hallazgos = slices.Clone(r.Coincidencias[:n])
+	if len(offsets) >= n {
+		x.offsets = slices.Clone(offsets[:n])
+	} else {
+		x.offsets = nil
+	}
 	for j := range x.hallazgos {
 		x.hallazgos[j].Zonas = nil // aquí no se enseñan, y son lo que más ocupa
 	}
@@ -307,6 +748,9 @@ func (d *buscarEnVarios) encontrado(ancho float32) fyne.CanvasObject {
 		}
 		if quedan := t.total - t.van; quedan > 0 {
 			partes = append(partes, parrafo(a.p.tv("pdf.actions.stopped", i18n.Vars{"n": quedan}), ui.Normal))
+		}
+		if t.desdeCache {
+			partes = append(partes, textoDeDialogo(a.t("pdf.index.fromCache"), ancho))
 		}
 	default:
 		texto, hecho := a.t("pdf.working"), -1.0
@@ -495,7 +939,10 @@ func (d *buscarEnVarios) abrir(x filaBuscada) {
 	if x.doc.ruta == p.doc.Ruta() {
 		d.tanda.ultima = x
 		d.a.cerrar()
-		p.buscarEsto(d.tanda.busqueda, x.cual)
+		if x.cual >= 0 && x.cual < len(x.doc.hallazgos) && x.doc.hallazgos[x.cual].Pagina >= 0 {
+			p.IrA(x.doc.hallazgos[x.cual].Pagina + 1)
+		}
+		p.buscarEsto(d.tanda.busqueda, x.doc.offsetDe(x.cual))
 		return
 	}
 	if !p.PreguntarSiHayRespuestas(func() { d.abrirOtro(x) }) {
@@ -508,7 +955,11 @@ func (d *buscarEnVarios) abrirOtro(x filaBuscada) {
 	if doc.ruta != "" {
 		d.tanda.ultima = x
 		d.a.cerrar()
-		p.buscarEn = &porBuscar{busqueda: d.tanda.busqueda, ruta: doc.ruta, cual: x.cual}
+		pag := 0
+		if x.cual >= 0 && x.cual < len(doc.hallazgos) && doc.hallazgos[x.cual].Pagina >= 0 {
+			pag = doc.hallazgos[x.cual].Pagina + 1
+		}
+		p.buscarEn = &porBuscar{busqueda: d.tanda.busqueda, ruta: doc.ruta, cual: doc.offsetDe(x.cual), pagina: pag}
 		p.AlAbrirRuta(doc.ruta)
 		return
 	}

@@ -116,6 +116,8 @@ export const de: Catalog = {
   'vault.gateLater': 'Kommen Sie später wieder',
   'vault.gateNote': 'Ihre Daten werden auf Ihren Geräten verschlüsselt und geöffnet.',
   'vault.gateShow': 'Passwort anzeigen',
+  'vault.aiNote':
+    'Dieser Inhalt ist Ende-zu-Ende-verschlüsselt. Wenn Sie Sytue AI verwenden, sendet dieses Gerät ihn dorthin, damit er gelesen und beantwortet werden kann. Das geschieht nur auf Ihre Anfrage, und das Gespeicherte bleibt verschlüsselt.',
   'matrix.incoming': 'Dieses Gerät verifizieren',
   'matrix.match': 'Sie stimmen überein',
   'matrix.mismatch': 'Sie stimmen nicht überein',

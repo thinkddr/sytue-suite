@@ -4,7 +4,7 @@ import type { EncryptedOfflineValues } from '../encrypted-storage.js';
 import { encryptedStorageMemory } from '../encrypted-storage-fixture.js';
 import { StorageJobs } from './storage-jobs.js';
 import { StorageRepository } from './storage-repository.js';
-import type { StorageErasureRequest } from './storage-erasure.js';
+import type { StorageErasureRequest, StorageErasureSource } from './storage-erasure.js';
 import {
   sameStorageRecord,
   storageJSONBytes,
@@ -47,6 +47,8 @@ export function storageWriteFixture(
     erase?: () => Promise<void>;
     /** Con el borrado ya hecho: la respuesta que se pierde. */
     eraseAck?: () => Promise<void>;
+    /** Cuántos elementos de `source` conserva el servidor tras el borrado. */
+    eraseSourceRetained?: (source: readonly StorageErasureSource[]) => number;
   } = {};
   /** Los borrados definitivos que se aplicaron, en orden. */
   const erases: StorageErasureRequest[] = [],
@@ -127,8 +129,9 @@ export function storageWriteFixture(
             for (const id of request.blobs) blobs.delete(id);
             erases.push(structuredClone(request));
             version = request.version + 1;
+            const sourceRetained = hooks.eraseSourceRetained?.(request.source) ?? 0;
             await hooks.eraseAck?.();
-            return version;
+            return { version, ...(sourceRetained > 0 ? { sourceRetained } : {}) };
           },
           forget: (events) => {
             forgotten.push(...events);

@@ -7,12 +7,13 @@ import (
 	"maps"
 	"math"
 	"math/rand/v2"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Options son las opciones del motor. Reloj y azar inyectables para que NOW, TODAY y
@@ -76,6 +77,18 @@ type entorno struct {
 	matricial bool
 	// omitidos son los parámetros del LAMBDA en curso que no recibieron argumento (ISOMITTED).
 	omitidos map[string]bool
+	// lambdas son las funciones (clausuras) ligadas en LET o pasadas como parámetro a un LAMBDA.
+	lambdas map[string]*clausura
+}
+
+// clausura es un LAMBDA con el entorno léxico que ve al definirse (para invocación
+// inmediata, currificación y funciones ligadas en LET).
+type clausura struct {
+	lam      *nodo
+	hoja     string
+	locales  map[string]Matrix
+	omitidos map[string]bool
+	lambdas  map[string]*clausura
 }
 
 // derrame es un array derramado: su rectángulo y la matriz que lo llena.
@@ -349,8 +362,8 @@ func (e *Engine) anclasEnOrden() []ancla {
 /* ---------- Nombres definidos ---------- */
 
 var (
-	reNombre  = regexp.MustCompile(`^[\p{L}_][\p{L}\p{M}\p{Nd}_.]*$`)
-	reCeldoso = regexp.MustCompile(`^\$?[A-Za-z]{1,3}\$?\d+$`)
+	reNombre  = expresion.Perezosa(`^[\p{L}_][\p{L}\p{M}\p{Nd}_.]*$`)
+	reCeldoso = expresion.Perezosa(`^\$?[A-Za-z]{1,3}\$?\d+$`)
 )
 
 func isValidName(name string) bool {
@@ -550,30 +563,11 @@ func (e *Engine) esVolatil(n *nodo, vistos map[string]struct{}) bool {
 	}
 	switch n.clase {
 	case nCall:
-		if EsVolatil(n.str) {
-			return true
-		}
-		for _, a := range n.args {
-			if e.esVolatil(a, vistos) {
-				return true
-			}
-		}
-		// Un nombre definido que se llama como función (LAMBDA con nombre) es volátil si lo es su cuerpo.
-		up := strings.ToUpper(n.str)
-		def, ok := e.definedNames[up]
-		if _, visto := vistos[up]; !ok || visto || registro[up] != nil {
-			return false
-		}
-		vistos[up] = struct{}{}
-		return e.esVolatil(def.ast, vistos)
+		return EsVolatil(n.str) || e.algunoVolatil(n.args, vistos) || e.esNombreVolatil(n.str, vistos, true)
+	case nApply:
+		return e.esVolatil(n.izq, vistos) || e.algunoVolatil(n.args, vistos)
 	case nName:
-		up := strings.ToUpper(n.str)
-		def, ok := e.definedNames[up]
-		if _, visto := vistos[up]; !ok || visto {
-			return false
-		}
-		vistos[up] = struct{}{}
-		return e.esVolatil(def.ast, vistos)
+		return e.esNombreVolatil(n.str, vistos, false)
 	case nUnary, nPercent, nImplicito, nDerrame:
 		return e.esVolatil(n.izq, vistos)
 	case nRefOp:
@@ -587,6 +581,25 @@ func (e *Engine) esVolatil(n *nodo, vistos map[string]struct{}) bool {
 	default:
 	}
 	return false
+}
+
+func (e *Engine) algunoVolatil(args []*nodo, vistos map[string]struct{}) bool {
+	for _, a := range args {
+		if e.esVolatil(a, vistos) {
+			return true
+		}
+	}
+	return false
+}
+
+func (e *Engine) esNombreVolatil(nombre string, vistos map[string]struct{}, saltarRegistro bool) bool {
+	up := strings.ToUpper(nombre)
+	def, ok := e.definedNames[up]
+	if _, visto := vistos[up]; !ok || visto || (saltarRegistro && registro[up] != nil) {
+		return false
+	}
+	vistos[up] = struct{}{}
+	return e.esVolatil(def.ast, vistos)
 }
 
 // Recalc fuerza el cálculo de todas las celdas de fórmula.
@@ -1183,6 +1196,11 @@ func (d *buscaDeps) andar(n *nodo, sheet string) {
 		if up := strings.ToUpper(n.str); registro[up] == nil {
 			d.nombre(up, sheet)
 		}
+	case nApply:
+		d.andar(n.izq, sheet)
+		for _, a := range n.args {
+			d.andar(a, sheet)
+		}
 	default: // una hoja del árbol (número, texto, booleano) no depende de nada
 	}
 }
@@ -1236,6 +1254,8 @@ func (e *Engine) evalNode(n *nodo, env *entorno) Value {
 		return applyBinary(n.str, e.evalNode(n.izq, env), e.evalNode(n.der, env))
 	case nCall:
 		return aEscalar(e.evalCall(n, env))
+	case nApply:
+		return aEscalar(e.evalApply(n, env))
 	case nVacio:
 		return Vacia{} // argumento omitido
 	}
@@ -1340,17 +1360,12 @@ func (e *Engine) evalCall(n *nodo, env *entorno) any {
 	}
 	f := registro[nombre]
 	if f == nil {
+		if c, ok := env.lambdas[nombre]; ok {
+			return aMatrizOError(e.llamarClausura(c, n.args, env))
+		}
 		// Un nombre definido que guarda un LAMBDA se llama como una función: =DOBLE(A1).
 		if def, ok := e.definedNames[nombre]; ok && esLambda(def.ast) {
-			valores := make([]Matrix, len(n.args))
-			omitidos := make([]bool, len(n.args))
-			for i, a := range n.args {
-				valores[i] = e.evalNodeMatrix(a, env.enMatriz())
-				omitidos[i] = a.clase == nVacio
-			}
-			limpio := *env
-			limpio.hoja, limpio.locales, limpio.omitidos = def.hoja, nil, nil
-			return aMatrizOError(e.ejecutarLambda(def.ast, valores, omitidos, &limpio, nil))
+			return aMatrizOError(e.llamarClausura(&clausura{lam: def.ast, hoja: def.hoja}, n.args, env))
 		}
 		return ErrName
 	}
@@ -1492,49 +1507,271 @@ func aMatriz(r any) Matrix {
 }
 
 // evalLet es LET(nombre1, valor1, [nombre2, valor2, …], cálculo): cada nombre ve los
-// definidos antes. Los valores se guardan como matriz: una variable puede ser un array.
+// definidos antes. Los valores se guardan como matriz: una variable puede ser un array, o un
+// LAMBDA que luego se llama o se pasa a MAP/REDUCE.
 func (e *Engine) evalLet(n *nodo, env *entorno) any {
+	cuerpo, hijo, err := e.ligarLet(n, env)
+	if err != "" {
+		return err
+	}
+	return e.evalNodeMatrix(cuerpo, hijo)
+}
+
+func (e *Engine) ligarLet(n *nodo, env *entorno) (*nodo, *entorno, Error) {
 	a := n.args
 	if len(a) < 3 || len(a)%2 == 0 {
-		return ErrValue
+		return nil, nil, ErrValue
 	}
 	hijo := *env
 	hijo.locales = clonar(env.locales)
+	hijo.lambdas = clonarMapa(env.lambdas)
 	for i := 0; i+1 < len(a)-1; i += 2 {
 		if a[i].clase != nName {
-			return ErrValue // el nombre debe ser un identificador
+			return nil, nil, ErrValue // el nombre debe ser un identificador
 		}
-		hijo.locales[strings.ToUpper(a[i].str)] = e.evalNodeMatrix(a[i+1], hijo.enMatriz())
+		clave := strings.ToUpper(a[i].str)
+		m, cl := e.evalValorOLambda(a[i+1], hijo.enMatriz())
+		hijo.locales[clave] = m
+		if cl != nil {
+			hijo.lambdas[clave] = cl
+		} else {
+			delete(hijo.lambdas, clave)
+		}
 	}
-	return e.evalNodeMatrix(a[len(a)-1], &hijo)
+	return a[len(a)-1], &hijo, ""
 }
 
-func clonar(m map[string]Matrix) map[string]Matrix {
-	out := make(map[string]Matrix, len(m))
+func clonar[V any](m map[string]V) map[string]V {
+	out := make(map[string]V, len(m))
 	maps.Copy(out, m)
 	return out
 }
 
+func clonarMapa[V any](m map[string]V) map[string]V {
+	if len(m) == 0 {
+		return map[string]V{}
+	}
+	return clonar(m)
+}
+
+func nuevaClausura(lam *nodo, env *entorno) *clausura {
+	return &clausura{
+		lam:      lam,
+		hoja:     env.hoja,
+		locales:  clonar(env.locales),
+		omitidos: clonar(env.omitidos),
+		lambdas:  clonarMapa(env.lambdas),
+	}
+}
+
+// evalApply es una invocación inmediata `expr(args…)`: `LAMBDA(x,x*2)(5)`,
+// `LAMBDA(x,LAMBDA(y,x+y))(2)(3)` o `IF(c,LAMBDA(…),LAMBDA(…))(5)`.
+func (e *Engine) evalApply(n *nodo, env *entorno) any {
+	m, cl := e.evalValorOLambda(n.izq, env)
+	if cl == nil {
+		if v := collapse(m); IsError(v) {
+			return v
+		}
+		return ErrValue
+	}
+	return aMatrizOError(e.llamarClausura(cl, n.args, env))
+}
+
+// evalValorOLambda evalúa un nodo que puede devolver un valor normal O una clausura (sin
+// evaluar dos veces los argumentos ni filtrar clausuras a Value).
+func (e *Engine) evalValorOLambda(n *nodo, env *entorno) (Matrix, *clausura) {
+	switch {
+	case esLambda(n):
+		return uno(ErrCalc), nuevaClausura(n, env)
+	case n.clase == nName:
+		up := strings.ToUpper(n.str)
+		if cl, ok := env.lambdas[up]; ok {
+			return uno(ErrCalc), cl
+		}
+		if def, ok := e.definedNames[up]; ok && esLambda(def.ast) {
+			return uno(ErrCalc), &clausura{lam: def.ast, hoja: def.hoja}
+		}
+	case n.clase == nApply:
+		m, cl := e.evalValorOLambda(n.izq, env)
+		if cl == nil {
+			if v := collapse(m); IsError(v) {
+				return uno(v), nil
+			}
+			return uno(ErrValue), nil
+		}
+		return e.aplicarClausuraOLambda(cl, n.args, env)
+	case n.clase == nCall:
+		return e.evalCallOLambda(n, env)
+	}
+	return e.evalNodeMatrix(n, env), nil
+}
+
+// puedeSerLambda dice, sin evaluar el árbol, si `n` puede producir una clausura. Evita
+// desviar `IF`/`CHOOSE` con matrices o reevaluar un argumento corriente dentro de MAP/BYROW.
+func (e *Engine) puedeSerLambda(n *nodo, env *entorno) bool {
+	if n == nil {
+		return false
+	}
+	switch {
+	case esLambda(n), n.clase == nApply:
+		return true
+	case n.clase == nName:
+		up := strings.ToUpper(n.str)
+		if env.lambdas[up] != nil {
+			return true
+		}
+		def, ok := e.definedNames[up]
+		return ok && esLambda(def.ast)
+	case n.clase == nCall:
+		up := strings.ToUpper(n.str)
+		switch up {
+		case "LET":
+			return len(n.args) >= 3 && e.puedeSerLambda(n.args[len(n.args)-1], env)
+		case "IF", "CHOOSE":
+			return slices.ContainsFunc(n.args[1:], func(a *nodo) bool { return e.puedeSerLambda(a, env) })
+		}
+		if registro[up] == nil {
+			if env.lambdas[up] != nil {
+				return true
+			}
+			def, ok := e.definedNames[up]
+			return ok && esLambda(def.ast)
+		}
+	}
+	return false
+}
+
+func (e *Engine) evalCallOLambda(n *nodo, env *entorno) (Matrix, *clausura) {
+	up := strings.ToUpper(n.str)
+	if m, cl, ok := e.evalControlOLambda(up, n, env); ok {
+		return m, cl
+	}
+	if registro[up] == nil {
+		if cl, ok := env.lambdas[up]; ok {
+			return e.aplicarClausuraOLambda(cl, n.args, env)
+		}
+		if def, ok := e.definedNames[up]; ok && esLambda(def.ast) {
+			return e.aplicarClausuraOLambda(&clausura{lam: def.ast, hoja: def.hoja}, n.args, env)
+		}
+	}
+	return e.evalNodeMatrix(n, env), nil
+}
+
+func (e *Engine) evalControlOLambda(up string, n *nodo, env *entorno) (Matrix, *clausura, bool) {
+	switch up {
+	case "LET":
+		cuerpo, hijo, err := e.ligarLet(n, env)
+		if err != "" {
+			return uno(err), nil, true
+		}
+		m, cl := e.evalValorOLambda(cuerpo, hijo)
+		return m, cl, true
+	case "IF":
+		if len(n.args) < 2 || len(n.args) > 3 || !slices.ContainsFunc(n.args[1:], func(a *nodo) bool { return e.puedeSerLambda(a, env) }) {
+			return nil, nil, false
+		}
+		b, err := CoerceBoolean(e.evalNode(n.args[0], env))
+		if err != "" {
+			return uno(err), nil, true
+		}
+		if b {
+			m, cl := e.evalValorOLambda(n.args[1], env)
+			return m, cl, true
+		}
+		if len(n.args) == 3 {
+			m, cl := e.evalValorOLambda(n.args[2], env)
+			return m, cl, true
+		}
+		return uno(false), nil, true
+	case "CHOOSE":
+		if len(n.args) < 2 || !slices.ContainsFunc(n.args[1:], func(a *nodo) bool { return e.puedeSerLambda(a, env) }) {
+			return nil, nil, false
+		}
+		idx, err := CoerceNumber(e.evalNode(n.args[0], env))
+		if err != "" {
+			return uno(err), nil, true
+		}
+		k := int(idx)
+		if k < 1 || k >= len(n.args) {
+			return uno(ErrValue), nil, true
+		}
+		m, cl := e.evalValorOLambda(n.args[k], env)
+		return m, cl, true
+	}
+	return nil, nil, false
+}
+
+func (e *Engine) evaluarArgsLambda(args []*nodo, env *entorno) ([]Matrix, []bool, map[int]*clausura) {
+	valores := make([]Matrix, len(args))
+	omitidos := make([]bool, len(args))
+	var lams map[int]*clausura
+	mEnv := env.enMatriz()
+	for i, a := range args {
+		if a.clase == nVacio {
+			omitidos[i] = true
+			valores[i] = uno(Vacia{})
+			continue
+		}
+		m, cl := e.evalValorOLambda(a, mEnv)
+		valores[i] = m
+		if cl != nil {
+			if lams == nil {
+				lams = map[int]*clausura{}
+			}
+			lams[i] = cl
+		}
+	}
+	return valores, omitidos, lams
+}
+
+func (e *Engine) llamarClausura(cl *clausura, args []*nodo, env *entorno) (Matrix, Error) {
+	valores, omitidos, lams := e.evaluarArgsLambda(args, env)
+	cuerpo, hijo, err := e.ligarClausura(cl, valores, omitidos, lams, env)
+	if err != "" {
+		return nil, err
+	}
+	e.profundidadLambda++
+	defer func() { e.profundidadLambda-- }()
+	return e.evalNodeMatrix(cuerpo, hijo), ""
+}
+
+func (e *Engine) aplicarClausuraOLambda(cl *clausura, args []*nodo, env *entorno) (Matrix, *clausura) {
+	valores, omitidos, lams := e.evaluarArgsLambda(args, env)
+	cuerpo, hijo, err := e.ligarClausura(cl, valores, omitidos, lams, env)
+	if err != "" {
+		return uno(err), nil
+	}
+	e.profundidadLambda++
+	defer func() { e.profundidadLambda-- }()
+	return e.evalValorOLambda(cuerpo, hijo)
+}
+
 // aplicarLambda aplica una función a unos argumentos ya evaluados: un LAMBDA literal
-// (cierra sobre las variables de su sitio), el nombre de un LAMBDA definido o el de una
-// función de la librería (`BYROW(A1:C3, SUM)`). #VALUE! si el nodo no es nada de eso o la
+// (cierra sobre las variables de su sitio), el nombre de un LAMBDA definido o de LET, o el de
+// una función de la librería (`BYROW(A1:C3, SUM)`). #VALUE! si el nodo no es nada de eso o la
 // aridad no cuadra; #NAME? si el nombre no existe.
 func (e *Engine) aplicarLambda(lam *nodo, valores []Matrix, env *entorno) (Matrix, Error) {
 	if lam.clase == nName {
 		return e.aplicarPorNombre(lam.str, valores, env)
 	}
-	if !esLambda(lam) {
-		return nil, ErrValue
+	if esLambda(lam) {
+		return e.ejecutarClausura(nuevaClausura(lam, env), valores, env)
 	}
-	return e.ejecutarLambda(lam, valores, nil, env, env.locales)
+	if e.puedeSerLambda(lam, env) {
+		if _, cl := e.evalValorOLambda(lam, env); cl != nil {
+			return e.ejecutarClausura(cl, valores, env)
+		}
+	}
+	return nil, ErrValue
 }
 
 func (e *Engine) aplicarPorNombre(nombre string, valores []Matrix, env *entorno) (Matrix, Error) {
 	up := strings.ToUpper(nombre)
+	if cl, ok := env.lambdas[up]; ok {
+		return e.ejecutarClausura(cl, valores, env)
+	}
 	if def, ok := e.definedNames[up]; ok && esLambda(def.ast) {
-		limpio := *env
-		limpio.hoja, limpio.locales, limpio.omitidos = def.hoja, nil, nil
-		return e.ejecutarLambda(def.ast, valores, nil, &limpio, nil)
+		return e.ejecutarClausura(&clausura{lam: def.ast, hoja: def.hoja}, valores, env)
 	}
 	f := registro[up]
 	if f == nil {
@@ -1562,19 +1799,18 @@ type parametroLambda struct {
 	opcional bool
 }
 
-// ejecutarLambda es el cuerpo de un LAMBDA con sus parámetros ligados, como LET. Un
-// parámetro entre corchetes, `[x]`, es opcional: si falta el argumento (o llega omitido,
-// `F(1,,3)`) vale en blanco y ISOMITTED(x) da VERDADERO. Los opcionales van al final;
-// faltar uno obligatorio o sobrar argumentos es #VALUE!. `locales` son las variables que
-// el LAMBDA ve además de las suyas: las del sitio donde se escribió si es literal, ninguna
-// si viene de un nombre definido.
-func (e *Engine) ejecutarLambda(lam *nodo, valores []Matrix, omitidosPorPosicion []bool, env *entorno, locales map[string]Matrix) (Matrix, Error) {
+// ligarClausura liga los argumentos a los parámetros del LAMBDA de `cl`. Un parámetro entre
+// corchetes, `[x]`, es opcional: si falta el argumento (o llega omitido, `F(1,,3)`) vale en
+// blanco y ISOMITTED(x) da VERDADERO. Los opcionales van al final; faltar uno obligatorio o
+// sobrar argumentos es #VALUE!.
+func (e *Engine) ligarClausura(cl *clausura, valores []Matrix, omitidosPorPosicion []bool, lams map[int]*clausura, env *entorno) (*nodo, *entorno, Error) {
+	lam := cl.lam
 	if len(lam.args) < 1 {
-		return nil, ErrValue
+		return nil, nil, ErrValue
 	}
 	params, cuerpo := lam.args[:len(lam.args)-1], lam.args[len(lam.args)-1]
 	if len(valores) > len(params) {
-		return nil, ErrValue // sobran argumentos
+		return nil, nil, ErrValue // sobran argumentos
 	}
 	nombres := make([]parametroLambda, 0, len(params))
 	for _, p := range params {
@@ -1584,40 +1820,53 @@ func (e *Engine) ejecutarLambda(lam *nodo, valores []Matrix, omitidosPorPosicion
 		case p.clase == nStructured && p.tabla.Table == "" && p.tabla.HasColumn:
 			nombres = append(nombres, parametroLambda{strings.ToUpper(p.tabla.Column), true})
 		default:
-			return nil, ErrValue // el parámetro debe ser un identificador
+			return nil, nil, ErrValue // el parámetro debe ser un identificador
 		}
 	}
 	// Un opcional no puede ir antes de uno obligatorio.
 	if i := slices.IndexFunc(nombres, func(p parametroLambda) bool { return p.opcional }); i >= 0 {
 		if slices.ContainsFunc(nombres[i:], func(p parametroLambda) bool { return !p.opcional }) {
-			return nil, ErrValue
+			return nil, nil, ErrValue
 		}
 	}
 	if e.profundidadLambda >= 256 {
-		return nil, ErrNum
+		return nil, nil, ErrNum
 	}
 	hijo := *env
-	hijo.locales = clonar(locales)
-	hijo.omitidos = map[string]bool{}
-	for k := range env.omitidos {
-		hijo.omitidos[k] = true
-	}
+	hijo.hoja = cl.hoja
+	hijo.locales = clonar(cl.locales)
+	hijo.omitidos = clonar(cl.omitidos)
+	hijo.lambdas = clonarMapa(cl.lambdas)
 	for i, p := range nombres {
 		falta := i >= len(valores) || (i < len(omitidosPorPosicion) && omitidosPorPosicion[i])
 		switch {
 		case falta && !p.opcional:
-			return nil, ErrValue
+			return nil, nil, ErrValue
 		case falta:
 			hijo.locales[p.nombre] = uno(Vacia{})
 			hijo.omitidos[p.nombre] = true
+			delete(hijo.lambdas, p.nombre)
 		default:
 			hijo.locales[p.nombre] = valores[i]
 			delete(hijo.omitidos, p.nombre)
+			if argCl := lams[i]; argCl != nil {
+				hijo.lambdas[p.nombre] = argCl
+			} else {
+				delete(hijo.lambdas, p.nombre)
+			}
 		}
+	}
+	return cuerpo, &hijo, ""
+}
+
+func (e *Engine) ejecutarClausura(cl *clausura, valores []Matrix, env *entorno) (Matrix, Error) {
+	cuerpo, hijo, err := e.ligarClausura(cl, valores, nil, nil, env)
+	if err != "" {
+		return nil, err
 	}
 	e.profundidadLambda++
 	defer func() { e.profundidadLambda-- }()
-	return e.evalNodeMatrix(cuerpo, &hijo), ""
+	return e.evalNodeMatrix(cuerpo, hijo), ""
 }
 
 // evalIsOmitted es ISOMITTED(parámetro): ¿el LAMBDA en curso recibió ese parámetro? Solo
@@ -1808,6 +2057,8 @@ func (e *Engine) evalNodeMatrix(n *nodo, env *entorno) Matrix {
 		return e.evalNodoRef(n, env)
 	case nCall:
 		return aMatriz(e.evalCall(n, env))
+	case nApply:
+		return aMatriz(e.evalApply(n, env))
 	case nName:
 		if m := e.evalNameNode(n, env); m != nil {
 			return m
@@ -1816,27 +2067,31 @@ func (e *Engine) evalNodeMatrix(n *nodo, env *entorno) Matrix {
 	case nBinary:
 		return e.evalBinaryMatrix(n, env)
 	case nUnary, nPercent:
-		m := e.evalNodeMatrix(n.izq, env)
-		if mr, mc := dims(m); mr <= 1 && mc <= 1 {
-			// El original vuelve a evaluar el operando por el camino escalar; con RAND()
-			// dentro se nota, y las trazas cuentan cuántas veces se pidió azar.
-			return uno(e.evalNode(n, env))
-		}
-		out := make(Matrix, len(m))
-		for r, fila := range m {
-			out[r] = make([]Value, len(fila))
-			for c, v := range fila {
-				if x, err := CoerceNumber(v); err != "" {
-					out[r][c] = err
-				} else {
-					out[r][c] = unario(n, x)
-				}
-			}
-		}
-		return out
+		return e.evalUnaryMatrix(n, env)
 	default: // un escalar: por el camino de siempre
 	}
 	return uno(e.evalNode(n, env))
+}
+
+func (e *Engine) evalUnaryMatrix(n *nodo, env *entorno) Matrix {
+	m := e.evalNodeMatrix(n.izq, env)
+	if mr, mc := dims(m); mr <= 1 && mc <= 1 {
+		// El original vuelve a evaluar el operando por el camino escalar; con RAND()
+		// dentro se nota, y las trazas cuentan cuántas veces se pidió azar.
+		return uno(e.evalNode(n, env))
+	}
+	out := make(Matrix, len(m))
+	for r, fila := range m {
+		out[r] = make([]Value, len(fila))
+		for c, v := range fila {
+			if x, err := CoerceNumber(v); err != "" {
+				out[r][c] = err
+			} else {
+				out[r][c] = unario(n, x)
+			}
+		}
+	}
+	return out
 }
 
 // applyBinary es un operador binario sobre dos valores ya evaluados (ECMA-376).
@@ -1995,7 +2250,7 @@ func mightSpill(n *nodo) bool {
 	switch n.clase {
 	case nRange:
 		return n.eje == ejeNinguno || ejeAncho(n)
-	case nName, nStructured, nRefOp, nDerrame:
+	case nName, nStructured, nRefOp, nDerrame, nApply:
 		return true
 	case nRef: // un tramo de hojas
 		return strings.Contains(n.a.Sheet, ":")

@@ -144,14 +144,29 @@ func (f *Folio) mover(q punto, extender bool) {
 // ---- cambios ----
 
 // antesDeCambiar guarda la foto para deshacer. Las teclas seguidas van al mismo paso.
-func (f *Folio) antesDeCambiar(escribir bool) { f.apuntar(paso{f.doc.HTML(), f.cur, f.anc}, escribir) }
+//
+// La foto es el documento ENTERO: la tecla que sigue a otra no la usa, y no se hace.
+func (f *Folio) antesDeCambiar(escribir bool) {
+	if f.mismoPaso(escribir) {
+		return
+	}
+	f.apuntar(paso{f.doc.HTML(), f.cur, f.anc}, escribir)
+}
+
+// mismoPaso dice si lo que se va a escribir se deshace junto con lo último escrito.
+func (f *Folio) mismoPaso(escribir bool) bool {
+	ahora := time.Now()
+	if !escribir || !f.hist.escribiendo || ahora.Sub(f.hist.ultima) >= PausaAgrupar {
+		return false
+	}
+	f.hist.ultima = ahora
+	return true
+}
 
 // apuntar es antesDeCambiar con una foto ya tomada: la de antes de un cambio que solo se
 // sabe si ha cambiado algo después de hacerlo.
 func (f *Folio) apuntar(foto paso, escribir bool) {
-	ahora := time.Now()
-	if escribir && f.hist.escribiendo && ahora.Sub(f.hist.ultima) < PausaAgrupar {
-		f.hist.ultima = ahora
+	if f.mismoPaso(escribir) {
 		return
 	}
 	f.hist.atras = append(f.hist.atras, foto)
@@ -159,7 +174,7 @@ func (f *Folio) apuntar(foto paso, escribir bool) {
 		f.hist.atras = f.hist.atras[1:]
 	}
 	f.hist.adelante = nil
-	f.hist.escribiendo, f.hist.ultima = escribir, ahora
+	f.hist.escribiendo, f.hist.ultima = escribir, time.Now()
 }
 
 // cambiado se llama tras cada edición: remaqueta, lleva el cursor a la vista y avisa.
@@ -1099,6 +1114,7 @@ func (p *pagina) FocusGained() {
 				f.caretVisible = ver
 				f.refrescarCaret()
 			}
+			ui.AnimacionQuieta(hastaCambiarCaret(v))
 		})
 		f.parpadeo.Curve = fyne.AnimationLinear
 		f.parpadeo.RepeatCount = fyne.AnimationRepeatForever
@@ -1109,6 +1125,19 @@ func (p *pagina) FocusGained() {
 	} else {
 		f.refrescarCaret()
 	}
+}
+
+// hastaCambiarCaret es lo que falta para que el cursor cambie, con la animación en v: a la
+// mitad se apaga y al final (v == 1, el principio de la vuelta siguiente) se enciende.
+func hastaCambiarCaret(v float32) time.Duration {
+	hasta := float32(0.5)
+	switch {
+	case v == 1:
+		v = 0
+	case v >= 0.5:
+		hasta = 1
+	}
+	return time.Duration(float64(hasta-v) * float64(2*PausaParpadeo))
 }
 
 // FocusLost apaga el cursor; la selección se queda, como en el navegador.

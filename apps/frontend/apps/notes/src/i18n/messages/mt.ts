@@ -149,7 +149,7 @@ export const mt: AppCatalog<typeof en> = {
   'notebook.title': 'Isem',
   'layout.label': 'Tqassim',
   'layout.tree': 'Siġra',
-  'layout.tree.hint': 'Noti bħala siġra fuq ix-xellug, in-nota fuq il-lemin. Il-predefinit.',
+  'layout.tree.hint': 'Noti bħala siġra fuq ix-xellug, in-nota fuq il-lemin.',
   'tree.rename': 'Ibdel l-isem',
   'tree.newInside': 'Nota ġdida ġewwa',
   'tree.unnest': 'Oħroġ mill-ġenitur tagħha',

@@ -158,7 +158,7 @@ export const sl: AppCatalog<typeof en> = {
   'notebook.title': 'Ime',
   'layout.label': 'Postavitev',
   'layout.tree': 'Drevo',
-  'layout.tree.hint': 'Zapiski kot drevo levo, zapisek desno. Privzeto.',
+  'layout.tree.hint': 'Zapiski kot drevo levo, zapisek desno.',
   'tree.rename': 'Preimenuj',
   'tree.newInside': 'Nov zapisek znotraj',
   'tree.unnest': 'Premakni iz nadrejenega',

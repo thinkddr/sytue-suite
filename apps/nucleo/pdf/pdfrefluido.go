@@ -76,7 +76,16 @@ func (d *PDFDoc) PaginasRefluidas(paginas []int) []PaginaRefluida {
 	leidas := d.leerPaginas(d.conSusVecinas(paginas))
 	corriente, _ := letraCorriente(leidas)
 	enlaces := d.EnlacesDelDocumento()
-	arbol := d.leerArbol()
+	pedidas := make(map[int]uint64, len(paginas))
+	for _, i := range paginas {
+		if k := slices.IndexFunc(leidas, func(l *lecturaDePagina) bool { return l.indice == i }); k >= 0 {
+			num := leidas[k].pagina.num
+			if _, ya := pedidas[num]; !ya {
+				pedidas[num] = uint64(1) << uint(len(pedidas))
+			}
+		}
+	}
+	arbol := d.leerArbol(pedidas)
 	out := make([]PaginaRefluida, 0, len(paginas))
 	for _, i := range paginas {
 		k := slices.IndexFunc(leidas, func(l *lecturaDePagina) bool { return l.indice == i })
@@ -351,17 +360,31 @@ func deDerechaAIzquierda(r *renglonDeTexto, ls []letraLeida) {
 		return
 	}
 	medios := r.medios()
-	slices.SortStableFunc(ls, func(a, b letraLeida) int { return cmp.Compare(medios[a.letra], medios[b.letra]) })
-	clases := make([]rune, len(ls))
+	// Una marca combinante suelta (p. ej. niqqud/harakat de otro color) hereda el
+	// sitio de su letra base para que ordenar por el medio no la salte delante.
+	sitios := make([]float64, len(ls))
 	for i, l := range ls {
-		ls[i].texto = textoDeGlifo(l.texto, true) // una ligadura, como «لا»
-		clases[i], _ = utf8.DecodeRuneInString(ls[i].texto)
+		sitios[i] = medios[l.letra]
+		if first, _ := utf8.DecodeRuneInString(l.texto); esMarca(first) && i > 0 {
+			sitios[i] = sitios[i-1]
+		}
+	}
+	ordenVis := make([]int, len(ls))
+	for i := range ordenVis {
+		ordenVis[i] = i
+	}
+	slices.SortStableFunc(ordenVis, func(a, b int) int { return cmp.Compare(sitios[a], sitios[b]) })
+	ordenadas := make([]letraLeida, len(ls))
+	clases := make([]rune, len(ls))
+	for i, k := range ordenVis {
+		ordenadas[i] = ls[k]
+		ordenadas[i].texto = textoDeGlifo(ordenadas[i].texto, true) // una ligadura, como «لا»
+		clases[i], _ = utf8.DecodeRuneInString(ordenadas[i].texto)
 	}
 	orden, espejada := ordenBidi(clases)
 	comoSeLeen := parentesisComoSeLeen(clases)
-	vistas := slices.Clone(ls)
 	for k, i := range orden {
-		ls[k] = vistas[i]
+		ls[k] = ordenadas[i]
 		if par, ok := espejo[clases[i]]; ok && espejada[i] && !comoSeLeen {
 			ls[k].texto = string(par)
 		}
@@ -498,38 +521,51 @@ func enCentesimas(c [4]float64) [4]float64 {
 
 // --- Por las etiquetas --------------------------------------------------------------
 
+// paginaOtra marca en la máscara de bits que un elemento tiene contenido en otra
+// página distinta de las pedidas (para distinguir una celda vacía de verdad).
+const paginaOtra uint64 = 1 << 63
+
 // arbolRefluido es el árbol de etiquetas visto desde las páginas.
 type arbolRefluido struct {
 	d       *PDFDoc
 	raiz    *elementoLeido
 	marcas  map[marcaDeContenido]bool
-	figuras map[marcaDeContenido]bool       // las que su autor dice que son de una
-	adornos map[marcaDeContenido]bool       // y las de lo que no se lee
-	paginas map[*elementoLeido]map[int]bool // los objetos de las páginas donde hay algo suyo
+	figuras map[marcaDeContenido]bool // las que su autor dice que son de una
+	adornos map[marcaDeContenido]bool // y las de lo que no se lee
+	// pedidas da el bit de cada objeto de página solicitado; paginas, la máscara
+	// de en cuáles (o paginaOtra) hay algo de cada elemento.
+	pedidas map[int]uint64
+	paginas map[*elementoLeido]uint64
 }
 
 // leerArbol lo lee, o da nil si el documento no lo tiene.
-func (d *PDFDoc) leerArbol() *arbolRefluido {
+func (d *PDFDoc) leerArbol(pedidas map[int]uint64) *arbolRefluido {
 	raiz := d.estructura()
 	if raiz == nil {
 		return nil
 	}
-	a := &arbolRefluido{d: d, raiz: raiz, marcas: map[marcaDeContenido]bool{}, figuras: map[marcaDeContenido]bool{}, adornos: map[marcaDeContenido]bool{}, paginas: map[*elementoLeido]map[int]bool{}}
+	a := &arbolRefluido{
+		d: d, raiz: raiz, pedidas: pedidas,
+		marcas: map[marcaDeContenido]bool{}, figuras: map[marcaDeContenido]bool{}, adornos: map[marcaDeContenido]bool{},
+		paginas: map[*elementoLeido]uint64{},
+	}
 	a.apuntar(raiz, false)
 	return a
 }
 
-func (a *arbolRefluido) apuntar(e *elementoLeido, enFigura bool) map[int]bool {
-	en := map[int]bool{}
+func (a *arbolRefluido) apuntar(e *elementoLeido, enFigura bool) uint64 {
+	var en uint64
 	enFigura = enFigura || e.tipo == etFigura || e.tipo == "Formula"
 	for _, h := range e.hijos {
 		switch {
 		case h.elemento != nil:
-			for p := range a.apuntar(h.elemento, enFigura) {
-				en[p] = true
-			}
+			en |= a.apuntar(h.elemento, enFigura)
 		default:
-			en[h.pagina] = true
+			if bit := a.pedidas[h.pagina]; bit != 0 {
+				en |= bit
+			} else {
+				en |= paginaOtra
+			}
 			switch {
 			case h.objeto != 0:
 			case e.tipo == etArtefacto:
@@ -547,7 +583,7 @@ func (a *arbolRefluido) apuntar(e *elementoLeido, enFigura bool) map[int]bool {
 // piezas son las piezas de una página según el árbol, y si vale: si está en él casi
 // todo lo que se lee en ella.
 func (a *arbolRefluido) piezas(l *lecturaDePagina) ([]*piezaDePagina, bool) {
-	if a == nil || !a.paginas[a.raiz][l.pagina.num] {
+	if a == nil || a.paginas[a.raiz]&a.pedidas[l.pagina.num] == 0 {
 		return nil, false
 	}
 	contenido, err := a.d.contenidoDePagina(l.pagina)
@@ -721,8 +757,8 @@ func (h *hojaEtiquetada) hijos(e *elementoLeido) []*piezaDePagina {
 
 func (h *hojaEtiquetada) elemento(e *elementoLeido) []*piezaDePagina {
 	// Una celda vacía no está en ninguna, y sin ella las demás se corren.
-	vacia := (e.tipo == etCelda || e.tipo == etCabecera) && len(h.a.paginas[e]) == 0
-	if !h.a.paginas[e][h.l.pagina.num] && !vacia || e.tipo == etArtefacto {
+	vacia := (e.tipo == etCelda || e.tipo == etCabecera) && h.a.paginas[e] == 0
+	if h.a.paginas[e]&h.a.pedidas[h.l.pagina.num] == 0 && !vacia || e.tipo == etArtefacto {
 		return nil
 	}
 	hijos := func(tipo pdfName) []*piezaDePagina {
@@ -753,10 +789,7 @@ func (h *hojaEtiquetada) elemento(e *elementoLeido) []*piezaDePagina {
 		}
 		return h.figura(e)
 	}
-	tipo := pdfName(etParrafo)
-	if n := nivelDeTitulo(e.tipo); n > 0 || e.tipo == etEntrada {
-		tipo = e.tipo
-	}
+	tipo := tipoDeBloqueRefluido(e.tipo)
 	zs := h.hijos(e)
 	for _, z := range zs {
 		if z.tipo == etParrafo {
@@ -764,6 +797,13 @@ func (h *hojaEtiquetada) elemento(e *elementoLeido) []*piezaDePagina {
 		}
 	}
 	return zs
+}
+
+func tipoDeBloqueRefluido(t pdfName) pdfName {
+	if nivelDeTitulo(t) > 0 || t == etEntrada || t == etPie {
+		return t
+	}
+	return etParrafo
 }
 
 // subirElUnico deja en la pieza el texto de su único párrafo.

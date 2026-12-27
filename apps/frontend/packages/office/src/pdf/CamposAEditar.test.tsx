@@ -788,7 +788,8 @@ test('alinear, igualar y repartir', async () => {
   trabajando = true;
   pintar();
   expect(boton('Alinear').disabled).toBe(true);
-  (document.activeElement as HTMLElement).blur();
+  // HappyDOM no suelta el foco al inhabilitar un botón (ni hace caso a `.blur()` ya inhabilitado).
+  document.body.focus();
   trabajando = false;
   pintar();
   expect(document.activeElement?.getAttribute('aria-pressed')).toBe('true');

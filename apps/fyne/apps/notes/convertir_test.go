@@ -211,7 +211,7 @@ func TestConvertirLoQueSeEscribeNoDejaBorrador(t *testing.T) {
 	p.convertir("n")
 	esperar(t, func() bool {
 		n, _ := p.nota("n")
-		return n.Tipo == "todo" && n.Crudo.UpdatedAt.After(version)
+		return n.Tipo == "todo" && n.Crudo.Kind == "todo" // la del servicio, y no solo la pintada
 	})
 	mu.Lock()
 	defer mu.Unlock()

@@ -10,10 +10,10 @@ import (
 	"encoding/xml"
 	"maps"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -989,7 +989,7 @@ func (d *odpDisenoLO) marcador(se xml.StartElement, ancho, alto float64) {
 	})
 }
 
-var reNoIDDiseno = regexp.MustCompile(`[^A-Za-z0-9_-]`)
+var reNoIDDiseno = expresion.Perezosa(`[^A-Za-z0-9_-]`)
 
 // diseno es el esquema como diseño de Sytue: id `lo-<estilo>` y el nombre de su composición
 // (el mismo idioma que los diseños de serie del editor). false si no trae ningún marcador.

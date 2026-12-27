@@ -4,9 +4,10 @@
 package model
 
 import (
-	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // HASHTAGS
@@ -26,7 +27,7 @@ import (
 //   - `#1` y `&#39;` tampoco (empiezan por cifra: son un número de orden o una
 //     entidad que alguien dejó sin resolver);
 //   - `##` es un título de Markdown pegado, no una etiqueta.
-var reHashtag = regexp.MustCompile(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)`)
+var reHashtag = expresion.Perezosa(`(?:^|[^\p{L}\p{N}_&/#])#(\p{L}[\p{L}\p{N}_-]*)`)
 
 // maxHashtag es lo que mide como mucho un hashtag, en letras. Más largo no es una
 // etiqueta: es una línea pegada sin espacios.

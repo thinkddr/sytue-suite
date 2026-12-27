@@ -236,6 +236,8 @@ export const fi: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Mitä kyltissä lukee?',
   'viewer.askSend': 'Kysy',
   'viewer.askFailed': 'Kysymykseen ei voitu vastata',
+  'viewer.encryptedNote':
+    'Tämä kuva puretaan vain tällä laitteella. Samankaltaiset kuvat, Lähellä ja muistot eivät sisällä sitä, ja Sytue AI näkee sen vain, jos kysyt siitä.',
   'viewer.askNotSaved': 'Vastausta ei tallenneta kuvaan.',
   'viewer.infoDescription': 'Mitä kuvassa on',
   'viewer.infoTags': 'Tunnisteet',

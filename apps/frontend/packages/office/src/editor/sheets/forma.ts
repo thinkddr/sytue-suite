@@ -19,8 +19,9 @@ import type { SheetData, SheetModel } from '../types';
 
 /** La forma más nueva: 2 son el giro, la sangría y «reducir hasta ajustar», el mensaje de
  *  entrada, la lista desde un rango y la casilla, las reglas por la media y por fechas, y la
- *  línea de tendencia (2026-12). */
-export const FORMA_HOJA = 2;
+ *  línea de tendencia (2026-12); 3 son el superíndice de celda y el título del error de
+ *  validación. */
+export const FORMA_HOJA = 3;
 
 const CLASES_2 = new Set<string | undefined>(['above', 'below', 'date']);
 
@@ -30,9 +31,12 @@ const lista = <T>(v: readonly T[] | undefined): readonly Partial<T>[] =>
 
 /** La forma que pide lo que lleva la hoja; 0 si nada pide ninguna. */
 function necesita(s: SheetData): number {
-  const nueva =
-    lista(Object.values(s.styles ?? {})).some((e) => e.rot || e.indent || e.shrink) ||
-    lista(s.validations).some(
+  const estilos = lista(Object.values(s.styles ?? {}));
+  const validaciones = lista(s.validations);
+  if (estilos.some((e) => e.sup) || validaciones.some((v) => v.errorTitle)) return FORMA_HOJA;
+  const v2 =
+    estilos.some((e) => e.rot || e.indent || e.shrink) ||
+    validaciones.some(
       (v) =>
         v.type === 'checkbox' ||
         v.promptTitle ||
@@ -41,7 +45,7 @@ function necesita(s: SheetData): number {
     ) ||
     lista(s.condFormats).some((r) => CLASES_2.has(r.kind)) ||
     lista(s.charts).some((g) => g.trend);
-  return nueva ? FORMA_HOJA : 0;
+  return v2 ? 2 : 0;
 }
 
 /**

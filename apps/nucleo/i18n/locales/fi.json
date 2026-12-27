@@ -484,6 +484,7 @@
   "vault.accessDenied": "Tililläsi ei ole juuri nyt pääsyä salattuihin tietoihinsa tässä organisaatiossa. Jos tämä on mielestäsi virhe, ota yhteyttä organisaatiosi ylläpitoon.",
   "vault.addPasskey": "Lisää pääsyavain",
   "vault.addPasskeyBody": "Tililläsi ei ole Sytue-salasanaa: salatut tietosi avaa pääsyavain, joka tukee sitä. Lisää se selaimessa; tämän laitteen avain (sormenjälki, kasvot tai näytön lukitus) yleensä käy. Kun olet valmis, palaat tänne ja tietosi avautuvat.",
+  "vault.aiNote": "Tämä sisältö on päästä päähän salattu. Jos käytät Sytue AI:ta, tämä laite lähettää sisällön sille luettavaksi ja vastattavaksi. Näin tapahtuu vain, kun pyydät sitä, ja tallennettu pysyy salattuna.",
   "vault.attention": "Salatut tietosi vaativat huomiota",
   "vault.copyCancel": "Peruuta kopiointi",
   "vault.copyCancelHint": "Jos kopiointi on jumittunut, voit perua sen: mitään ei poisteta.",

@@ -3001,7 +3001,7 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Ovaj PDF je u vašem šifriranom Driveu: dešifrira se samo na ovom uređaju, gdje ga možete pregledati, komentirati, ispuniti, organizirati, zaštititi, zacrniti, urediti, usporediti, ispisati i potpisati. Ono što spremite vraća se šifrirano.',
   'pdf.vault.serverOnly':
-    'S vašim šifriranim Driveom nisu dostupni zahtjevi za potpis, prepoznavanje teksta ni asistent: zahtijevaju da usluga pročita PDF. Sve ostalo radi se na ovom uređaju.',
+    'S vašim šifriranim Driveom nisu dostupni zahtjevi za potpis ni prepoznavanje teksta: zahtijevaju da usluga pročita PDF. Asistent prima sadržaj samo kad ga koristite. Sve ostalo radi se na ovom uređaju.',
   'pdf.vault.notFound.title': 'Ovaj PDF nije u vašem šifriranom Driveu',
   'pdf.vault.notFound.description':
     'Možda je premješten ili izbrisan. Potražite ga u Sytue Driveu.',
@@ -4061,6 +4061,8 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.select.many': 'Odabir više njih',
   'pdf.field.hint':
     'Odaberite polje da biste ga promijenili, uz Shift još jedno, ili nacrtajte novo.',
+  'pdf.field.hint.touch':
+    'Dodirnite polje da biste ga promijenili, odaberite ih više na njegovoj traci ili nacrtajte novo.',
   'pdf.field.repeat': 'Ponovi na drugim stranicama',
   'pdf.field.kind.radio': 'Izborni gumb',
   'pdf.saved.fieldsChanged': 'Polja su promijenjena',
@@ -4090,6 +4092,8 @@ export const hr: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Uredi tekst',
   'pdf.block.hint':
     'Kliknite tekst da biste ga premjestili i dvokliknite da biste pisali u njemu ili kliknite prazno mjesto da biste dodali novi.',
+  'pdf.block.hint.touch':
+    'Dodirnite tekst da biste ga odabrali i ponovno da biste pisali u njemu, ili dodirnite prazno mjesto za dodavanje novog.',
   'pdf.block.keys':
     'Enter za pisanje, strelice za premještanje, Ctrl i strelice za promjenu širine, Shift i Enter za odabir još jednog, Delete za uklanjanje.',
   'pdf.block.name': 'Tekst: {text}',
@@ -4942,6 +4946,7 @@ export const hr: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'To nije raspon ni naziv u ovoj radnoj knjizi.',
   'sheet.valid.promptTitle': 'Naslov ulazne poruke',
   'sheet.valid.prompt': 'Ulazna poruka',
+  'sheet.valid.errorTitle': 'Naslov poruke o pogrešci',
   'sheet.period.today': 'Danas',
   'sheet.period.yesterday': 'Jučer',
   'sheet.period.tomorrow': 'Sutra',
@@ -4988,4 +4993,58 @@ export const hr: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Proba je trajala {total}. Želite li spremiti vrijeme svakog slajda za automatski prijelaz?',
   'slides.find.locked': 'Zaključani tekst nije promijenjen',
+  'pdf.measure.calibrate': 'Kalibriraj mjerilo',
+  'pdf.measure.calibrateHint': 'Nacrtajte liniju preko poznate duljine na stranici.',
+  'pdf.measure.knownLength': 'Poznata duljina',
+  'pdf.measure.unit': 'Jedinica',
+  'pdf.measure.applyScale': 'Primijeni mjerilo',
+  'pdf.measure.saveToPage': 'Spremi na stranicu',
+  'pdf.measure.savedScale': 'Mjerilo mjerenja je spremljeno.',
+  'pdf.measure.fromPlan': 'Iz nacrta (1:{n})',
+  'pdf.measure.perPage': 'Samo ova stranica',
+  'pdf.measure.allPages': 'Sve stranice',
+  'pdf.print.marks': 'Oznake rezanja i napusta',
+  'pdf.print.bleed': 'Napust (mm)',
+  'pdf.print.overprint': 'Simuliraj pretisak',
+  'pdf.print.byBookmarks': 'Odaberi po knjižnim oznakama',
+  'pdf.print.bookmarksHint': 'Odaberite knjižne oznake čije stranice želite ispisati.',
+  'pdf.export.interlaced': 'Isprepleteni (progresivni)',
+  'pdf.template.title': 'Iz predloška',
+  'pdf.template.pick': 'Predložak',
+  'pdf.template.size': 'Veličina stranice',
+  'pdf.template.landscape': 'Vodoravno',
+  'pdf.template.pages': 'Stranice',
+  'pdf.template.docTitle': 'Naslov (neobavezno)',
+  'pdf.template.create': 'Izradi PDF',
+  'pdf.template.creating': 'Izrada…',
+  'pdf.template.failed': 'Nije bilo moguće izraditi PDF iz predloška.',
+  'pdf.template.kind.blanco': 'Prazan',
+  'pdf.template.kind.rayado': 'S crtama',
+  'pdf.template.kind.cuadricula': 'Kvadratna mreža',
+  'pdf.template.kind.puntos': 'Točkasti',
+  'pdf.template.kind.factura': 'Račun',
+  'pdf.template.kind.acta': 'Zapisnik sa sastanka',
+  'pdf.template.kind.carta': 'Pismo',
+  'pdf.template.kind.informe': 'Izvješće',
+  'pdf.index.use': 'Koristi indeks punog teksta',
+  'pdf.index.status': 'Indeks: {n} dokumenata',
+  'pdf.index.empty': 'Još nema indeksiranih dokumenata',
+  'pdf.index.building': 'Indeksiranje {done} od {total}…',
+  'pdf.index.rebuild': 'Ažuriraj indeks',
+  'pdf.index.clear': 'Isprazni indeks',
+  'pdf.index.fromCache': 'Pretraženo u indeksu',
+  'pdf.batch.exportForm': 'Izvezi podatke obrasca',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Zaštiti certifikatom',
+  'pdf.batch.protectCertHint':
+    'Zalijepite certifikat svake osobe u PEM formatu ili odaberite .pem ili .cer datoteke. Samo osobe s odgovarajućim privatnim ključem moći će otvoriti PDF.',
+  'pdf.batch.protectCertLabel': 'Certifikati osoba koje će ga moći otvoriti (PEM)',
+  'pdf.batch.protectCertPick': 'Odaberi datoteke certifikata…',
+  'pdf.batch.protectCertLast':
+    'Ovaj se korak izvodi na kraju serije jer se šifriranje certifikatom ne može ponovno otvoriti lozinkom.',
+  'pdf.objects.editPoints': 'Uredi točke',
+  'pdf.objects.editPointsHint':
+    'Povucite vrhove ili ručice krivulje kako biste preoblikovali putanju. Pritisnite Esc za završetak.',
+  'pdf.objects.textClipNote':
+    'Obrezano tekstom: možete suziti obrezivanje ili promijeniti neprozirnost, ali objekt se ne može premjestiti niti ukloniti obrezivanje.',
 };

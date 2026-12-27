@@ -484,6 +484,7 @@
   "vault.accessDenied": "Ditt konto har inte åtkomst till sina krypterade data i den här organisationen just nu. Om du tror att det är fel, kontakta dem som administrerar din organisation.",
   "vault.addPasskey": "Lägg till en nyckel",
   "vault.addPasskeyBody": "Ditt konto har inget Sytue-lösenord: det som öppnar dina krypterade data är en nyckel för inloggning som stöder det. Lägg till den i webbläsaren; den på den här enheten (fingeravtryck, ansikte eller skärmlås) brukar fungera. När du är klar kommer du tillbaka hit och dina data öppnas.",
+  "vault.aiNote": "Det här innehållet är totalsträckskrypterat. Om du använder Sytue AI skickar den här enheten det dit så att det kan läsas och besvaras. Det sker bara när du ber om det, och det som är sparat förblir krypterat.",
   "vault.attention": "Dina krypterade data behöver uppmärksamhet",
   "vault.copyCancel": "Avbryt kopieringen",
   "vault.copyCancelHint": "Om kopieringen har fastnat kan du avbryta den: inget raderas.",

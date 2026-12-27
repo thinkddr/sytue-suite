@@ -113,9 +113,10 @@ var ordenRoles = []string{"inbox", "drafts", "sent", "archive", "junk", "trash"}
 
 // Buzon es el estado de Sytue Mail con datos.
 type Buzon struct {
-	P             *Pantalla
-	S             Servicio
-	ilegibleDicho bool // el aviso de lo que no se puede leer ya salió
+	P               *Pantalla
+	S               Servicio
+	ilegibleDicho   bool // el aviso de lo que no se puede leer ya salió
+	porRevisarDicho bool // el aviso de envíos saltados o retenidos ya salió
 	// AlCambiarDatos avisa al widget nativo de que el vivo ha traído cambios (el
 	// sondeo o el flujo de eventos): lo que se ve en él lo lee su propia Fuente, que
 	// mira siempre Recibidos (ADR 0078, enmienda del 2026-11-06). nil: nadie escucha.
@@ -661,6 +662,7 @@ func (b *Buzon) cargarCarpetas() {
 		}
 		b.ponerCarpetas(cs)
 		b.avisarDeLoIlegible()
+		b.avisarEnviosPorRevisar()
 		// La última carpeta elegida en este dispositivo; sin ella, Recibidos.
 		if b.sinVista() && b.abrirLaRecordada() {
 			return

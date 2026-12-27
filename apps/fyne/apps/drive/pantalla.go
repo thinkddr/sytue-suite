@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // SinGuardarSinConexion son las rutas de Drive que la caché «sin conexión» no guarda
@@ -40,7 +41,7 @@ import (
 // estado del NAS trae el secreto del túnel) (FYS-05).
 var SinGuardarSinConexion = []string{
 	"/api/v1/files/", "/api/v1/batch/", "/api/v1/shared/", "/api/v1/shares",
-	"/api/v1/team-drives/", "/api/v1/storage/",
+	"/api/v1/team-drives/", "/api/v1/storage/", "/api/v1/private-storage/",
 }
 
 // Pantalla es la aplicación entera: el armazón con su menú y la vista de la sección
@@ -308,6 +309,12 @@ func (p *Pantalla) Cerrar() {
 	p.taxonomia = nil
 	clear(p.explor.Miniaturas)
 	p.sec.compartido.Raices, p.sec.compartido.Raiz, p.sec.compartido.Carpeta = nil, nil, nil
+	p.sec.servidor.Items, p.sec.servidor.Abiertas, p.sec.servidor.Contenido = nil, nil, nil
+	p.sec.servidor.Fallo, p.sec.servidor.FalloDentro, p.sec.servidor.CursorDentro = false, false, ""
+	p.sec.servidor.Revocando, p.sec.servidor.Resolviendo, p.sec.servidor.Ocupado = "", "", ""
+	clear(p.sec.servidor.Personas)
+	clear(p.sec.servidor.Peticiones)
+	p.peticionDueno.Soltar()
 	p.sec.documentos.Documentos = nil
 	p.sec.equipos.Unidades, p.sec.equipos.Abierta, p.sec.equipos.Contenido = nil, nil, nil
 	p.sec.nube.Elementos, p.sec.nube.Pila = nil, nil
@@ -324,6 +331,7 @@ func (p *Pantalla) Cerrar() {
 func (p *Pantalla) conexion(hay bool) {
 	p.explor.Desconectado, p.papelera.Desconectado = !hay, !hay
 	p.sec.recientes.Desconectado, p.sec.destacados.Desconectado, p.sec.compartido.Desconectado = !hay, !hay, !hay
+	p.sec.servidor.Desconectado = !hay
 	p.sec.equipos.Desconectado, p.sec.nube.Desconectado = !hay, !hay
 	p.Repintar()
 	if hay && (p.explor.Fase == SinConexion || p.papelera.Fase == SinConexion) && p.dentro {
@@ -335,11 +343,7 @@ func (p *Pantalla) conexion(hay bool) {
 // sustituye el cromo de la ventana (CONVENTIONS.md §13.6, excepción 1).
 func (p *Pantalla) Objeto() fyne.CanvasObject {
 	v := p.variante()
-	vista := p.vista(v)
-	if f := peticion.Franja(&p.peticionDueno, false, "", p.tr.T); f != nil {
-		vista = container.New(Pila{Elastico: 1}, f, vista)
-	}
-	arm := ui.NuevoArmazon(vista)
+	arm := ui.NuevoArmazon(p.vista(v))
 	p.lateral.SoloEquipo = p.enEquipo()
 	if p.enEquipo() {
 		p.montarUnidades()
@@ -424,7 +428,7 @@ func CorteDe(ancho float32) int {
 func (p *Pantalla) alMedir(ancho float32) {
 	p.explor.Ventana, p.papelera.Ventana = ancho, ancho
 	p.sec.recientes.Ventana, p.sec.destacados.Ventana = ancho, ancho
-	p.sec.compartido.Ventana, p.sec.documentos.Ventana = ancho, ancho
+	p.sec.compartido.Ventana, p.sec.servidor.Ventana, p.sec.documentos.Ventana = ancho, ancho, ancho
 	p.sec.equipos.Ventana, p.sec.nube.Ventana = ancho, ancho
 	if c := CorteDe(ancho); c != p.corte {
 		p.corte = c
@@ -464,7 +468,11 @@ func (p *Pantalla) vista(v tema.Variante) fyne.CanvasObject {
 		o = p.sec.nube.Objeto(v)
 	}
 	if o != nil {
-		return p.refrescoSeccion(o)
+		o = p.refrescoSeccion(o)
+		if f := peticion.Franja(&p.peticionDueno, false, "", p.tr.T); f != nil {
+			return container.New(Pila{Elastico: 1}, f, o)
+		}
+		return o
 	}
 	x := ui.NuevoVacio(p.tr.T("ui.loading", nil), "")
 	return centrar(x, v)
@@ -627,6 +635,7 @@ func (p *Pantalla) Arrancar(dentro bool) {
 		p.explor.Fase, p.papelera.Fase = SinSesion, SinSesion
 		p.sec.recientes.Fase, p.sec.destacados.Fase = SinSesion, SinSesion
 		p.sec.compartido.Fase, p.sec.documentos.Fase = SinSesion, SinSesion
+		p.sec.servidor.Items, p.sec.servidor.Fallo = nil, false
 		p.sec.equipos.Fase, p.sec.nube.Fase = SinSesion, SinSesion
 		p.Repintar()
 		return
@@ -1350,8 +1359,10 @@ func (p *Pantalla) pedirPurga(el Elemento) {
 func (p *Pantalla) purgar(el Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
+	var resumen storage.EraseSummary
 	ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
 	defer cancelar()
+	ctx = storage.WithEraseSummary(ctx, &resumen)
 	if err := p.svc.Purge(ctx, claseDe(el), el.ID); err != nil {
 		// El servicio puede negarse con un motivo (hoy: retención legal). Decirlo es
 		// la diferencia entre «reintenta en vano» y «esto no depende de ti».
@@ -1369,7 +1380,11 @@ func (p *Pantalla) purgar(el Elemento) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("trash.purgeFailed", nil), "")
 		return
 	}
-	p.avisar(ui.AvisoExito, p.tr.T("trash.purged", i18n.Vars{"name": el.Nombre}), "")
+	detalle := ""
+	if resumen.SourceRetained() > 0 {
+		detalle = p.tr.T("trash.purgeSourceRetained", nil)
+	}
+	p.avisar(ui.AvisoExito, p.tr.T("trash.purged", i18n.Vars{"name": el.Nombre}), detalle)
 	p.cargarPapelera()
 }
 
@@ -1391,10 +1406,16 @@ func (p *Pantalla) pedirVaciar() {
 func (p *Pantalla) vaciarPapelera(todo []Elemento) {
 	p.papeleraOcupada(true)
 	defer p.papeleraOcupada(false)
-	if quedan := p.purgarTodo(conID(todo)); quedan == 0 {
-		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), "")
+	var resumen storage.EraseSummary
+	quedan := p.purgarTodo(conID(todo), &resumen)
+	detalle := ""
+	if resumen.SourceRetained() > 0 {
+		detalle = p.tr.T("trash.purgeSourceRetained", nil)
+	}
+	if quedan == 0 {
+		p.avisar(ui.AvisoExito, p.tr.T("trash.emptiedAll", nil), detalle)
 	} else {
-		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": quedan}), "")
+		p.avisar(ui.AvisoPeligro, p.tr.T("trash.emptyAllPartial", i18n.Vars{"count": quedan}), detalle)
 	}
 	p.cargarPapelera()
 }
@@ -1402,10 +1423,11 @@ func (p *Pantalla) vaciarPapelera(todo []Elemento) {
 // purgarTodo purga esos elementos y da cuántos no pudo. Con el Drive cifrado, en una sola
 // operación. El servicio no tiene «vaciar»: cada uno por su id, en tandas (`lote.go`), y
 // cada purga pasa por su autorización; lo que se niega (hoy, la retención legal) se queda.
-func (p *Pantalla) purgarTodo(todo []Elemento) int {
+func (p *Pantalla) purgarTodo(todo []Elemento, resumen *storage.EraseSummary) int {
 	if p.svc.PuedePurgarEnLote() {
 		ctx, cancelar := context.WithTimeout(p.vida(), PlazoEliminar)
 		defer cancelar()
+		ctx = storage.WithEraseSummary(ctx, resumen)
 		ficheros, carpetas := partir(todo)
 		// El error no trae nada que no diga ya el recuento.
 		hecho, _ := p.svc.BatchPurge(ctx, ficheros, carpetas)
@@ -1414,6 +1436,7 @@ func (p *Pantalla) purgarTodo(todo []Elemento) int {
 	_, fallidos := ui.EnTandas(todo, func(el Elemento) error {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
+		ctx = storage.WithEraseSummary(ctx, resumen)
 		return p.svc.Purge(ctx, claseDe(el), el.ID)
 	}, ui.EnParalelo)
 	return len(fallidos)
@@ -1764,8 +1787,16 @@ func (p *Pantalla) AvisarMovido() {
 	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.upload.moved", i18n.Vars{"folder": p.tr.T("nav.myDrive", nil)}), "")
 }
 
-// AvisarApartado dice que hay algo que esta versión no puede enseñar.
-func (p *Pantalla) AvisarApartado() { p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), "") }
+// AvisarApartado dice que hay algo que esta versión no puede enseñar, y qué: los nombres que
+// se sepan, y no más de tres.
+func (p *Pantalla) AvisarApartado(nombres []string) {
+	nombres = slices.DeleteFunc(slices.Clone(nombres), func(n string) bool { return n == "" })
+	cuales := strings.Join(nombres[:min(len(nombres), 3)], ", ")
+	if len(nombres) > 3 {
+		cuales += "…"
+	}
+	p.avisar(ui.AvisoAdvertencia, p.tr.T("files.aside", nil), cuales)
+}
 
 // avisar apila un aviso desde cualquier rutina.
 func (p *Pantalla) avisar(tono ui.TonoAviso, titulo, descripcion string) {

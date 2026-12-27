@@ -240,6 +240,8 @@ export const nl: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Wat staat er op het bord?',
   'viewer.askSend': 'Vragen',
   'viewer.askFailed': 'De vraag kon niet worden beantwoord',
+  'viewer.encryptedNote':
+    "Deze foto wordt alleen op dit apparaat ontsleuteld. Vergelijkbare foto's, In de buurt en herinneringen nemen hem niet mee, en Sytue AI ziet hem alleen als je er iets over vraagt.",
   'viewer.askNotSaved': 'Het antwoord wordt niet bij de foto opgeslagen.',
   'viewer.infoDescription': 'Wat er op de foto staat',
   'viewer.infoTags': 'Tags',

@@ -261,7 +261,6 @@ func TestLaNotaDeImagenPorURLSeCargaAPeticion(t *testing.T) {
 	}
 	p.notas = []Nota{cargada}
 	p.Repintar()
-	p.cargarImagenAdjunta(d.Attachments[1])
 	if got := altoCuerpo(p.lienzo.tarjeta(cargada).cuerpo(tema.Claro), 300.7); got < 100 {
 		t.Errorf("la imagen cargada no se pinta: %.1f", got)
 	}
@@ -474,8 +473,6 @@ func TestVolverACargarLaImagenSoloLaCambiaSiLlegaBien(t *testing.T) {
 	if e == nil {
 		t.Fatal("el «…» de la nota con la imagen dentro no ofrece volver a cargarla")
 	}
-	// Lo que se suelta de memoria al cambiarla.
-	p.cargarImagenAdjunta(dentro)
 	avisos := func() []string {
 		var out []string
 		fyne.DoAndWait(func() {
@@ -532,7 +529,11 @@ func TestVolverACargarLaImagenSoloLaCambiaSiLlegaBien(t *testing.T) {
 	}
 	esperar(t, func() bool {
 		suelta := false
-		fyne.DoAndWait(func() { _, sigue := p.imagenes["adjunto:"+dentro.ID]; suelta = !sigue && !p.bajandoImagen["u1"] })
+		fyne.DoAndWait(func() {
+			memoria.Lock()
+			defer memoria.Unlock()
+			suelta = !p.bajandoImagen["u1"] && !slices.ContainsFunc(memoria.fotos, func(f *fotoAdjunta) bool { return f.de.ID == dentro.ID })
+		})
 		return suelta
 	})
 	if falsas.cuantas() != 3 {

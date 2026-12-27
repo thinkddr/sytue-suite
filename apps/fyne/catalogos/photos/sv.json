@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Den förminskade kopian kunde inte skapas.",
   "viewer.edit": "Redigera",
   "viewer.editDescription": "Redigera beskrivning",
+  "viewer.encryptedNote": "Den här bilden dekrypteras bara på den här enheten. Liknande bilder, I närheten och minnen tar inte med den, och Sytue AI ser den bara om du frågar om den.",
   "viewer.imageCopied": "Bilden kopierad",
   "viewer.info": "Info",
   "viewer.infoCamera": "Kamera",

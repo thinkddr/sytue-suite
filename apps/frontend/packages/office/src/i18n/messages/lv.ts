@@ -3004,7 +3004,7 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Šis PDF ir jūsu šifrētajā Drive: tas tiek atšifrēts tikai šajā ierīcē, kur varat to skatīt, anotēt, aizpildīt, kārtot, aizsargāt, aizklāt, rediģēt, salīdzināt, drukāt un parakstīt. Tas, ko saglabājat, atgriežas šifrēts.',
   'pdf.vault.serverOnly':
-    'Ar šifrēto Drive nav pieejami paraksta pieprasījumi, teksta atpazīšana un asistents: tiem nepieciešams, lai pakalpojums nolasa PDF. Viss pārējais notiek šajā ierīcē.',
+    'Ar šifrēto Drive nav pieejami paraksta pieprasījumi un teksta atpazīšana: tiem nepieciešams, lai pakalpojums nolasa PDF. Asistents saņem saturu tikai tad, kad to izmantojat. Viss pārējais notiek šajā ierīcē.',
   'pdf.vault.notFound.title': 'Šis PDF nav jūsu šifrētajā Diskā',
   'pdf.vault.notFound.description':
     'Iespējams, tas ir pārvietots vai izdzēsts. Meklējiet to Sytue Drive.',
@@ -4057,6 +4057,8 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Lauku secība mainīta',
   'pdf.select.many': 'Atlasīt vairākus',
   'pdf.field.hint': 'Izvēlieties lauku, lai to mainītu, ar Shift vēl vienu, vai uzzīmējiet jaunu.',
+  'pdf.field.hint.touch':
+    'Pieskarieties laukam, lai to mainītu, izvēlieties vairākus tā joslā vai uzzīmējiet jaunu.',
   'pdf.field.repeat': 'Atkārtot citās lapās',
   'pdf.field.kind.radio': 'Opcijas poga',
   'pdf.saved.fieldsChanged': 'Lauki mainīti',
@@ -4086,6 +4088,8 @@ export const lv: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Rediģēt tekstu',
   'pdf.block.hint':
     'Noklikšķiniet uz teksta, lai to pārvietotu, un veiciet dubultklikšķi, lai tajā rakstītu; noklikšķiniet tukšā vietā, lai pievienotu jaunu.',
+  'pdf.block.hint.touch':
+    'Pieskarieties tekstam, lai to izvēlētos, un vēlreiz, lai tajā rakstītu, vai pieskarieties tukšai vietai, lai pievienotu citu.',
   'pdf.block.keys':
     'Enter, lai rakstītu, bulttaustiņi pārvieto, Ctrl un bulttaustiņi maina platumu, Shift un Enter izvēlas vēl vienu, Delete noņem.',
   'pdf.block.name': 'Teksts: {text}',
@@ -4919,6 +4923,7 @@ export const lv: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Tas nav šīs darbgrāmatas diapazons vai nosaukums.',
   'sheet.valid.promptTitle': 'Ievades ziņojuma virsraksts',
   'sheet.valid.prompt': 'Ievades ziņojums',
+  'sheet.valid.errorTitle': 'Kļūdas ziņojuma virsraksts',
   'sheet.period.today': 'Šodien',
   'sheet.period.yesterday': 'Vakar',
   'sheet.period.tomorrow': 'Rīt',
@@ -4964,4 +4969,58 @@ export const lv: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Mēģinājums ilga {total}. Vai vēlaties saglabāt katra slaida laiku automātiskajai pārejai?',
   'slides.find.locked': 'Bloķēts teksts netika mainīts',
+  'pdf.measure.calibrate': 'Kalibrēt mērogu',
+  'pdf.measure.calibrateHint': 'Novelciet līniju pār zināmu garumu lapā.',
+  'pdf.measure.knownLength': 'Zināmais garums',
+  'pdf.measure.unit': 'Vienība',
+  'pdf.measure.applyScale': 'Piemērot mērogu',
+  'pdf.measure.saveToPage': 'Saglabāt lapā',
+  'pdf.measure.savedScale': 'Mērīšanas mērogs saglabāts.',
+  'pdf.measure.fromPlan': 'No rasējuma (1:{n})',
+  'pdf.measure.perPage': 'Tikai šī lapa',
+  'pdf.measure.allPages': 'Visas lapas',
+  'pdf.print.marks': 'Griešanas un pārlaides atzīmes',
+  'pdf.print.bleed': 'Pārlaide (mm)',
+  'pdf.print.overprint': 'Simulēt virsdruku',
+  'pdf.print.byBookmarks': 'Izvēlēties pēc grāmatzīmēm',
+  'pdf.print.bookmarksHint': 'Izvēlieties grāmatzīmes, kuru lapas vēlaties drukāt.',
+  'pdf.export.interlaced': 'Pārrindu (progresīvs)',
+  'pdf.template.title': 'No veidnes',
+  'pdf.template.pick': 'Veidne',
+  'pdf.template.size': 'Lappuses izmērs',
+  'pdf.template.landscape': 'Ainavā',
+  'pdf.template.pages': 'Lappuses',
+  'pdf.template.docTitle': 'Nosaukums (neobligāts)',
+  'pdf.template.create': 'Izveidot PDF',
+  'pdf.template.creating': 'Izveido…',
+  'pdf.template.failed': 'Neizdevās izveidot PDF no veidnes.',
+  'pdf.template.kind.blanco': 'Tukšs',
+  'pdf.template.kind.rayado': 'Līniju',
+  'pdf.template.kind.cuadricula': 'Rūtiņu',
+  'pdf.template.kind.puntos': 'Punktu',
+  'pdf.template.kind.factura': 'Rēķins',
+  'pdf.template.kind.acta': 'Sanāksmes protokols',
+  'pdf.template.kind.carta': 'Vēstule',
+  'pdf.template.kind.informe': 'Ziņojums',
+  'pdf.index.use': 'Izmantot pilna teksta indeksu',
+  'pdf.index.status': 'Indekss: {n} dokumenti',
+  'pdf.index.empty': 'Vēl nav indeksētu dokumentu',
+  'pdf.index.building': 'Indeksē {done} no {total}…',
+  'pdf.index.rebuild': 'Atjaunināt indeksu',
+  'pdf.index.clear': 'Notīrīt indeksu',
+  'pdf.index.fromCache': 'Meklēts indeksā',
+  'pdf.batch.exportForm': 'Eksportēt veidlapas datus',
+  'pdf.batch.exportFormFormat': 'Formāts',
+  'pdf.batch.protectCert': 'Aizsargāt ar sertifikātu',
+  'pdf.batch.protectCertHint':
+    'Ielīmējiet katras personas sertifikātu PEM formātā vai izvēlieties .pem vai .cer failus. PDF varēs atvērt tikai personas ar atbilstošo privāto atslēgu.',
+  'pdf.batch.protectCertLabel': 'To personu sertifikāti, kuras varēs to atvērt (PEM)',
+  'pdf.batch.protectCertPick': 'Izvēlēties sertifikātu failus…',
+  'pdf.batch.protectCertLast':
+    'Šis solis tiek izpildīts paketes beigās, jo ar sertifikātu šifrētu dokumentu nevar atkārtoti atvērt ar paroli.',
+  'pdf.objects.editPoints': 'Rediģēt punktus',
+  'pdf.objects.editPointsHint':
+    'Velciet virsotnes vai līknes rokturus, lai pārveidotu kontūru. Nospiediet Esc, lai pabeigtu.',
+  'pdf.objects.textClipNote':
+    'Apgriezts ar tekstu: varat sašaurināt apgriešanu vai mainīt necaurredzamību, bet objektu nevar pārvietot un apgriešanu nevar noņemt.',
 };

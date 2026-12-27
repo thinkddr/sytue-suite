@@ -4,9 +4,10 @@
 package api
 
 import (
-	"regexp"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El asistente de la ficha de Contacts (`lib/ai.ts` de la web): se pega una firma de
@@ -30,10 +31,10 @@ type FichaPropuesta struct {
 
 var (
 	// reCorreo descarta lo que no parece un correo: el modelo a veces cuela la web.
-	reCorreo = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]{2,}$`)
+	reCorreo = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]{2,}$`)
 	// reTelefono es un número utilizable: seis cifras o más y nada raro fuera de los
 	// separadores habituales. No se normaliza: quitar el prefijo es decidir por quien marca.
-	reTelefono = regexp.MustCompile(`^\+?[\d\s().-]{6,}$`)
+	reTelefono = expresion.Perezosa(`^\+?[\d\s().-]{6,}$`)
 )
 
 // LeerFicha es `fichaDe`: valida lo que respondió el modelo. Sin nombre no hay ficha.

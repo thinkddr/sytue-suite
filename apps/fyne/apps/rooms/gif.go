@@ -12,7 +12,6 @@ import (
 	"mime"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -25,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -67,8 +67,8 @@ var (
 )
 
 var (
-	extensionGif = regexp.MustCompile(`\.[a-z0-9]+$`)
-	noSlugGif    = regexp.MustCompile(`[^a-z0-9_-]+`)
+	extensionGif = expresion.Perezosa(`\.[a-z0-9]+$`)
+	noSlugGif    = expresion.Perezosa(`[^a-z0-9_-]+`)
 )
 
 // SlugGif es `slugify`: el nombre del fichero como atajo del catálogo, con el mismo

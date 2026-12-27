@@ -246,15 +246,15 @@ type compositor struct {
 	otroAncho bool // ni se parte por donde se partía
 	// izquierda y ancho son los de la columna, y cabe, lo que puede ocupar un renglón, que en
 	// un texto suelto llega hasta el borde de la hoja.
-	izquierda, ancho, cabe float64
-	suelto                 bool
-	alinear                string
-	resto                  float64 // lo que entran los renglones del párrafo, menos el primero
-	otraSangria            bool    // y ya no es lo que entraban
-	espaciado              espaciadoDeBloque
-	palabras               float64 // lo que tenía de más un espacio
-	entero                 bool    // el cambio es de todo el texto
-	desde                  int     // el primer renglón del párrafo
+	izquierda, ancho, cabe      float64
+	suelto, guardarAncho, celda bool
+	alinear                     string
+	resto                       float64 // lo que entran los renglones del párrafo, menos el primero
+	otraSangria                 bool    // y ya no es lo que entraban
+	espaciado                   espaciadoDeBloque
+	palabras                    float64 // lo que tenía de más un espacio
+	entero                      bool    // el cambio es de todo el texto
+	desde                       int     // el primer renglón del párrafo
 	// cajas son los bloques de una cadena, que se compone entera, y abierta, en cuál se está
 	// (pdftextocadena.go).
 	cajas   []cajaDeCadena
@@ -690,8 +690,9 @@ func hastaDonde(trozos []trozoDeRenglon, cabe float64, encoge bool) (n int, guio
 // partida es el principio de una palabra más larga que el renglón entero.
 func partida(z trozoDeRenglon, cabe float64) trozoDeRenglon {
 	ancho, caracteres := 0.0, 0
+	trasTab := trasElTabulador(z.letras)
 	for k, l := range z.letras {
-		if k > 0 && !l.pegada && ancho+l.ancho > cabe {
+		if k > trasTab && !l.pegada && ancho+l.ancho > cabe {
 			z.letras, z.ancho, z.fin, z.guion = z.letras[:k], ancho, z.ini+caracteres, nil
 			return z
 		}
@@ -716,10 +717,15 @@ const marcaDeRenglon = "SytueTexto"
 
 // Un renglón solo que no va centrado ni a la derecha se lee como lo que es: no la lleva.
 func (c *compositor) marca(i int) string {
-	if c.b.bloque == 0 && len(c.out) == 1 && c.alinear != alinearCentro && c.alinear != alinearDerecha {
+	ancho := c.anchoApuntado()
+	cuerpo := c.cuerpoApuntado(c.out[i])
+	if c.b.bloque == 0 && len(c.out) == 1 && c.alinear != alinearCentro && c.alinear != alinearDerecha && ancho == 0 && cuerpo == 0 {
 		return ""
 	}
-	a := apunteDeRenglon{alinear: c.alinear, viene: sinSalto, sigue: sinSalto, bloque: c.b.bloque, renglon: int64(i)}
+	a := apunteDeRenglon{
+		alinear: c.alinear, viene: sinSalto, sigue: sinSalto, bloque: c.b.bloque, renglon: int64(i),
+		ancho: ancho, cuerpo: cuerpo,
+	}
 	if i > 0 {
 		a.viene = int(c.out[i-1].sigue)
 	}
@@ -729,6 +735,62 @@ func (c *compositor) marca(i int) string {
 	a.espaciado, a.em = c.suyo(c.out[i]), c.emDe(c.out[i])
 	c.apuntarCaja(i, &a)
 	return a.marca()
+}
+
+// anchoApuntado es el de la columna si hay que recordarlo para que quitar una lista no la estreche.
+func (c *compositor) anchoApuntado() float64 {
+	if !c.guardarAncho || c.suelto || c.cajas != nil || c.ancho <= 0 {
+		return 0
+	}
+	maxAncho := 0.0
+	for _, r := range c.out {
+		hasta := r.hasta
+		if r.deAntes >= 0 {
+			hasta = c.b.renglones[r.deAntes].hasta
+		}
+		maxAncho = max(maxAncho, hasta-c.izquierda)
+	}
+	if c.ancho > maxAncho+0.01*c.b.em {
+		return c.ancho
+	}
+	return 0
+}
+
+// cuerpoApuntado es la relación entre el cuerpo del bloque y el del renglón cuando todo va subido o
+// bajado con Ts: así se vuelve a leer con su tamaño original y su subida.
+func (c *compositor) cuerpoApuntado(r renglonNuevo) float64 {
+	if c.cajas != nil {
+		return 0
+	}
+	em := c.emDe(r)
+	if em <= 0 {
+		return 0
+	}
+	ls := r.letras
+	if r.deAntes >= 0 {
+		ls = c.b.renglones[r.deAntes].letras
+	}
+	hay := false
+	for _, l := range ls {
+		if l.esEspacio() {
+			continue
+		}
+		if math.Abs(l.estilo.ts*l.estilo.lin[3]) <= 0.05*em {
+			return 0
+		}
+		hay = true
+	}
+	if !hay {
+		return 0
+	}
+	orig := c.b.em * c.escala
+	if c.cambio.em > 0 && c.cambio.solo && c.cambio.posicion != "" && c.cambio.posicion != posicionNormal {
+		orig = c.cambio.em
+	}
+	if orig > em*1.01 {
+		return orig / em
+	}
+	return 0
 }
 
 // apuntado es lo de la marca del renglón, y qué operador la abre.
@@ -993,7 +1055,11 @@ func (c *cambioDeEstilo) estilo(e *estiloDeTexto) *estiloDeTexto {
 	otro := *e
 	f := c.factor(e)
 	if otro.tam, otro.ts = e.tam*f, e.ts*f; c.base != nil {
-		otro.ts = 0
+		if c.solo && *c.base != 0 && otro.lin[3] != 0 {
+			otro.ts = *c.base / otro.lin[3]
+		} else {
+			otro.ts = 0
+		}
 	}
 	c.separar(e, &otro)
 	if c.color != nil {
@@ -1043,7 +1109,7 @@ func (c *cambioDeEstilo) otraLetra(e *estiloDeTexto) {
 	}
 	if c.familia == "" && e.reserva < 0 {
 		if nombre, f := c.parecida(e, negrita, cursiva); f != nil {
-			e.nombre, e.fuente = nombre, f
+			e.nombre, e.fuente, e.origen = nombre, f, f.origen
 			return
 		}
 	}
@@ -1061,7 +1127,11 @@ func (c *cambioDeEstilo) letra(l letraPuesta, conOtra bool) letraPuesta {
 	l.rayas = c.rayas(l, f)
 	l.estilo = c.estilo(e)
 	if l.ancho, l.tras, l.base, l.parada = l.ancho*a, l.tras*a, l.base*f, l.parada*f; c.base != nil {
-		l.base = *c.base
+		if c.solo && *c.base != 0 && l.estilo.lin[3] != 0 {
+			l.base = 0
+		} else {
+			l.base = *c.base
+		}
 	}
 	if l.clase != letraHueco && (c.letras != nil || c.ancho != 0) {
 		mas := l.estilo.separacion() - e.separacion()*a

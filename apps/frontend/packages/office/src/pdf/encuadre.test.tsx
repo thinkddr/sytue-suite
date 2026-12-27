@@ -10,7 +10,7 @@ import { render } from 'preact';
 import { docsT } from '../i18n';
 import type { Contenido } from './api';
 import { PdfApp } from './PdfApp';
-import { PASO_DE_ZOOM } from './visor';
+import { PASO_DE_ZOOM, ZOOM_MAXIMO } from './visor';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -277,12 +277,15 @@ describe('al contenido, sin márgenes', () => {
     await hasta(1);
     await pedir(AL_CONTENIDO);
     await zoomEs(2);
-    // Girada a la derecha, lo que ocupa a lo ancho es lo que ocupaba a lo alto: de 560 a 600.
+    // Girada a la derecha, lo que ocupa a lo ancho es lo que ocupaba a lo alto: de 560 a 600 (40 pt → zoom 15).
     await pulsar(t('pdf.view.rotate'));
-    await zoomEs(8);
-    expect(cont().scrollLeft).toBe(24 + 300 * 8 + (580 - 400) * 8 - 324);
-    await pulsar(t('pdf.zoom.in')); // no hay más
-    expect(zoom()).toBe(8);
+    await zoomEs(15);
+    expect(cont().scrollLeft).toBe(24 + 300 * 15 + (580 - 400) * 15 - 324);
+    await pedir('6400 %');
+    const tope = Math.round(ZOOM_MAXIMO * 1000) / 1000;
+    await zoomEs(tope);
+    await pulsar(t('pdf.zoom.in')); // no hay más allá del 6400 %
+    expect(zoom()).toBe(tope);
   });
 
   test('de dos en dos, desde donde empieza una hasta donde acaba la otra', async () => {
@@ -609,14 +612,14 @@ test('se amplía lo que se dibuja, en la ventana en que se dibuja, y un toque da
   expect(recuadro()).toBeUndefined();
   expect(loQueHay(una, 324, 324)).toBe(antes);
 
-  // Al máximo ya no crece, pero lo dibujado va al centro igual.
-  await dibujar(una, [0, 0], [100, 100]);
-  await dedo(una, 'up', 100, 100);
-  await espera(una, 8);
+  // Al máximo (6400 %) ya no crece, pero lo dibujado va al centro igual.
+  await dibujar(una, [0, 0], [20, 20]);
+  await dedo(una, 'up', 20, 20);
+  await espera(una, ZOOM_MAXIMO);
   const otro = loQueHay(una, 150, 150);
   await dibujar(una, [100, 100], [200, 200]);
   await dedo(una, 'up', 200, 200);
-  await espera(una, 8);
+  await espera(una, ZOOM_MAXIMO);
   expect(loQueHay(una, 324, 324)).toBe(otro);
 
   // Escape suelta primero lo que se está dibujando.

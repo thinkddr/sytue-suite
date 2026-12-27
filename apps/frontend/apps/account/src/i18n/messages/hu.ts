@@ -336,7 +336,7 @@ export const hu: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Bejelentkezés letiltva sikertelen kísérletek után',
   'activity.kind.password_changed': 'Jelszó módosítva',
   'activity.kind.mfa_enabled': 'Kétlépcsős ellenőrzés bekapcsolva',
-  'activity.kind.mfa_disabled': 'Kétlépcsős ellenőrzés kikapcsolva',
+  'activity.kind.mfa_disabled': 'Hitelesítő alkalmazás eltávolítva',
   'activity.kind.recovery_codes': 'Új helyreállítási kódok',
   'activity.kind.passkey_added': 'Azonosítókulcs hozzáadva',
   'activity.kind.passkey_removed': 'Azonosítókulcs eltávolítva',

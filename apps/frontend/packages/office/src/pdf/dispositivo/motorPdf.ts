@@ -96,8 +96,12 @@ export interface MotorPdf {
     nombre: string,
     lleva: { ficheros?: { nombre: string; datos: Uint8Array }[]; datos?: Uint8Array },
   ) => Promise<EdicionLocal>;
-  /** Un PDF nuevo: `imagenes-a-pdf`, con una página por fichero, o `texto-a-pdf`. */
-  crear: (op: string, ficheros: Uint8Array[]) => Promise<EdicionLocal>;
+  /** Un PDF nuevo: `imagenes-a-pdf`, `texto-a-pdf` o `plantilla` (con `campos`). */
+  crear: (
+    op: string,
+    ficheros: Uint8Array[],
+    campos?: Record<string, string>,
+  ) => Promise<EdicionLocal>;
   /**
    * `combinar` (varios, en su orden), `extraer` (o reordenar), `borrar`, `rotar` y las
    * capas de un documento (`marca-agua`, `fondo`, `numerar`, `bates`, `encabezado`, `pie`),
@@ -264,8 +268,16 @@ export function motorSobre(ejecutor: EjecutorModulo): MotorPdf {
       ),
     hoja: async (doc, campos, nombre, lleva) =>
       edicion(await llamar('pdf.hoja', { doc, nombre, campos: codificar(campos), ...lleva })),
-    crear: async (op, ficheros) =>
-      edicion(await llamar('pdf.crear', { op, ficheros: ficheros.map((datos) => ({ datos })) })),
+    crear: async (op, ficheros, campos) =>
+      edicion(
+        await llamar('pdf.crear', {
+          op,
+          ...(ficheros.length > 0 || !campos
+            ? { ficheros: ficheros.map((datos) => ({ datos })) }
+            : {}),
+          ...(campos ? { campos: codificar(campos) } : {}),
+        }),
+      ),
     paginas: async (docs, campos, fichero) =>
       edicion(
         await llamar('pdf.paginas', {

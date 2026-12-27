@@ -402,7 +402,13 @@ function Opciones(
           value={String(grosor)}
           aria-label={t('pdf.thickness')}
           title={t('pdf.thickness')}
-          onChange={(e) => void cambiar({ grosor: Number((e.target as HTMLSelectElement).value) })}
+          onChange={(e) => {
+            const sel = e.currentTarget;
+            const anterior = String(grosor);
+            void cambiar({ grosor: Number(sel.value) }).then((ok) => {
+              if (!ok) sel.value = anterior;
+            });
+          }}
           class="border-border bg-surface text-text sytue-focus-ring rounded border px-1 py-0.5 text-xs disabled:opacity-40"
         >
           {grosor === '' && <option value="" hidden />}

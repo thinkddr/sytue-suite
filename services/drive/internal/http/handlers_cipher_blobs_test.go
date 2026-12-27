@@ -30,6 +30,7 @@ type cipherHTTPFixture struct {
 	err      error
 	openBody io.ReadCloser
 	openErr  error
+	uncited  bool
 }
 
 func TestCipherGatewayRetryFailuresRemainDistinct(t *testing.T) {
@@ -63,8 +64,9 @@ func TestCipherGatewayRetryFailuresRemainDistinct(t *testing.T) {
 	}
 }
 
-func (f *cipherHTTPFixture) PutCipherBlob(_ context.Context, product, id string, size int64, body io.Reader) (domain.CipherBlob, error) {
+func (f *cipherHTTPFixture) PutCipherBlob(ctx context.Context, product, id string, size int64, body io.Reader) (domain.CipherBlob, error) {
 	f.calls++
+	f.uncited = store.CipherUncitedFrom(ctx)
 	if f.err != nil {
 		return domain.CipherBlob{}, f.err
 	}
@@ -74,7 +76,7 @@ func (f *cipherHTTPFixture) PutCipherBlob(_ context.Context, product, id string,
 	}
 	sum := sha256.Sum256(data)
 	f.data = string(data)
-	f.blob = domain.CipherBlob{ID: id, Product: product, SizeBytes: size, SHA256: hex.EncodeToString(sum[:]), OwnerSub: "private-owner", StorageKey: "private-internal-key"}
+	f.blob = domain.CipherBlob{ID: id, Product: product, SizeBytes: size, SHA256: hex.EncodeToString(sum[:]), OwnerSub: "private-owner", StorageKey: "private-internal-key", Uncited: f.uncited}
 	return f.blob, nil
 }
 
@@ -282,5 +284,39 @@ func TestCipherScopePinnedBeforeService(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestPutCipherBlobStageHeader(t *testing.T) {
+	header, err := storage.EncodeScopeHeader(storage.Scope{Tenant: "current", Subject: "private-owner", Product: "drive"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	send := func(stage string) (*httptest.ResponseRecorder, *cipherHTTPFixture) {
+		fixture := &cipherHTTPFixture{}
+		h := newHandlers(&fakeSvc{})
+		h.cipher = fixture
+		router := chi.NewRouter()
+		router.Put("/api/v1/cipher/blobs/{product}/{id}", h.PutCipherBlob)
+		req := httptest.NewRequest(http.MethodPut, "/api/v1/cipher/blobs/drive/"+strings.Repeat("A", 26), strings.NewReader("opaque"))
+		req.Header.Set("Content-Type", "application/octet-stream")
+		req.Header.Set(storage.ScopeHeader, header)
+		if stage != "" {
+			req.Header.Set(CipherStageHeader, stage)
+		}
+		ctx := store.WithOwner(tenancy.Into(req.Context(), tenancy.Tenant{Slug: "current"}), "private-owner")
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req.WithContext(ctx))
+		return rec, fixture
+	}
+
+	if rec, fix := send(""); rec.Code != http.StatusCreated || fix.uncited || strings.Contains(rec.Body.String(), "uncited") {
+		t.Fatalf("default upload failed: status=%d uncited=%v body=%s", rec.Code, fix.uncited, rec.Body.String())
+	}
+	if rec, fix := send(CipherStagePending); rec.Code != http.StatusCreated || !fix.uncited || strings.Contains(rec.Body.String(), "uncited") {
+		t.Fatalf("pending stage upload failed: status=%d uncited=%v body=%s", rec.Code, fix.uncited, rec.Body.String())
+	}
+	if rec, fix := send("invalid"); rec.Code != http.StatusBadRequest || fix.calls != 0 {
+		t.Fatalf("invalid stage header accepted: status=%d calls=%d", rec.Code, fix.calls)
 	}
 }

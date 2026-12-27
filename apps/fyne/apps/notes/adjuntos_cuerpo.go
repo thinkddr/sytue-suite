@@ -4,12 +4,13 @@
 package notes
 
 import (
-	"bytes"
+	"context"
 	"image"
 	_ "image/gif"  // las imágenes de una nota: GIF,
 	_ "image/jpeg" // JPEG,
 	_ "image/png"  // PNG
-	"regexp"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -20,7 +21,9 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
+	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 )
 
 // IMÁGENES Y FICHEROS DENTRO DEL TEXTO de una nota. Se guardan como los demás adjuntos
@@ -43,7 +46,7 @@ const EsquemaAdjunto = "adjunto:"
 
 // reIDAdjunto es la forma de un id de adjunto: la de `leerAdjunto` y la de la web
 // (`Date.now()-aleatorio`), y nada que pueda salirse de una URL.
-var reIDAdjunto = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reIDAdjunto = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // IDDeAdjunto es el id del adjunto que nombra un `src` o un `href` (`adjunto:ID`).
 func IDDeAdjunto(ref string) (string, bool) {
@@ -86,8 +89,8 @@ func (e *EditorNota) InsertarAdjunto(a Adjunto) {
 }
 
 // imagenesDeAdjuntos da la imagen de un `src="adjunto:ID"` sacada de los adjuntos que
-// diga `lista` (los de la nota AHORA: uno recién puesto se ve en seguida). Cada imagen se
-// descodifica una vez; lo que no es un adjunto, o no se puede leer, no tiene imagen.
+// diga `lista` (los de la nota AHORA: uno recién puesto se ve en seguida). Se pide una vez
+// (fotos.go); lo que no es un adjunto, o no se puede leer, no tiene imagen.
 func imagenesDeAdjuntos(lista func() []Adjunto) func(src string) image.Image {
 	var mu sync.Mutex
 	hechas := map[string]image.Image{}
@@ -109,8 +112,10 @@ func imagenesDeAdjuntos(lista func() []Adjunto) func(src string) image.Image {
 			return nil
 		}
 		var im image.Image
-		if b, err := as[i].contenido(); err == nil && esImagenEnLinea(as[i]) {
-			im, _, _ = image.Decode(bytes.NewReader(b))
+		if esImagenEnLinea(as[i]) {
+			if f := fotoDe(as[i]); f != nil {
+				im = f
+			}
 		}
 		hechas[id] = im
 		return im
@@ -130,11 +135,36 @@ func (p *Pantalla) adjuntarEnCuerpo(id string, ed *EditorNota, imagen bool) {
 		if err != nil || len(rutas) == 0 {
 			return // cancelar el selector no es un error
 		}
-		if nuevos := p.leerLosQueCaben(id, rutas); len(nuevos) > 0 {
+		if nuevos := p.leerLosQueCaben(id, rutas, imagen); len(nuevos) > 0 {
 			p.ponerEnCuerpo(id, ed, nuevos)
 		}
 	})
 }
+
+// imagenParaElTexto prepara una foto elegida para verse en el texto, si le hace falta: la HEIC de
+// un iPhone, que ni el navegador ni el saneador tienen por imagen, pasa a JPEG; y cuando las
+// elegidas no caben todas como están (`apretado`), la que pesa se reduce a lo que `queda` en los
+// datos de la nota: la de cualquier cámara pasa de los 5 MB. false: va como está, si cabe. Un GIF
+// siempre: reducido se quedaría quieto. Fuera del hilo de la interfaz.
+func imagenParaElTexto(ctx context.Context, ruta string, apretado bool, queda int64) (Adjunto, bool) {
+	datos, err := os.ReadFile(ruta)
+	if err != nil {
+		return Adjunto{}, false
+	}
+	cfg, formato, err := miniatura.Cabecera(datos)
+	if err != nil || !miniatura.Cabe(cfg) || formato == "gif" {
+		return Adjunto{}, false
+	}
+	if slices.Contains(formatosWeb, formato) && (!apretado || len(datos) <= imagenTalCual && ocupaAdjunto(int64(len(datos))) <= queda) {
+		return Adjunto{}, false
+	}
+	a, err := adjuntoReducido(ctx, filepath.Base(ruta), datos, formato, cabenEn(queda), time.Now())
+	return a, err == nil
+}
+
+// cabenEn son los bytes de un fichero que caben en `queda` letras de los datos de una nota: lo
+// contrario de ocupaAdjunto.
+func cabenEn(queda int64) int { return int(max(queda-ocupaAdjunto(0), 0) / 4 * 3) }
 
 // ponerEnCuerpo guarda los adjuntos nuevos en la nota y, guardados, pone cada uno en el
 // cursor del editor. Fuera del hilo de la interfaz.
@@ -153,7 +183,7 @@ func (p *Pantalla) ponerEnCuerpo(id string, ed *EditorNota, nuevos []Adjunto) {
 // pegarImagenEnCuerpo es pegar una captura en el texto (EditorNota.AlPegarImagen): la
 // imagen del portapapeles, en PNG, va a los adjuntos de la nota como «Imagen…» y,
 // guardada, al cursor. Sin imagen (o en el teléfono, donde no se lee) no pasa nada; una
-// que no cabe en la nota se dice, como un fichero demasiado grande.
+// que no cabe en la nota va reducida, y si ni así, se dice, como un fichero demasiado grande.
 func (p *Pantalla) pegarImagenEnCuerpo(id string, ed *EditorNota) {
 	leer := p.imagenDelPortapapeles
 	if leer == nil {
@@ -166,14 +196,12 @@ func (p *Pantalla) pegarImagenEnCuerpo(id string, ed *EditorNota) {
 		if err != nil || len(b) == 0 {
 			return
 		}
-		if len(b) > MaxDatosNota {
-			p.avisar(ui.AvisoPeligro, p.tr.T("editor.attachTooLarge", nil), "")
-			return
-		}
-		a := Adjunto{
-			ID:   idAdjunto(time.Now()),
-			Name: p.tr.T("editor.image", nil) + ".png", Size: int64(len(b)), Type: "image/png",
-			DataURL: urlDeDatos("image/png", b),
+		a := nuevoAdjunto(p.tr.T("editor.image", nil)+".png", "image/png", b, time.Now())
+		if queda := MaxDatosNota - p.ocupaNota(id); ocupaAdjunto(a.Size) > queda {
+			if a, err = adjuntoReducido(ctx, a.Name, b, "png", cabenEn(queda), time.Now()); err != nil {
+				p.avisar(ui.AvisoPeligro, p.tr.T("editor.attachTooLarge", nil), "")
+				return
+			}
 		}
 		p.ponerEnCuerpo(id, ed, []Adjunto{a})
 	})

@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Pienennettyä kopiota ei voitu valmistella.",
   "viewer.edit": "Muokkaa",
   "viewer.editDescription": "Muokkaa kuvausta",
+  "viewer.encryptedNote": "Tämä kuva puretaan vain tällä laitteella. Samankaltaiset kuvat, Lähellä ja muistot eivät sisällä sitä, ja Sytue AI näkee sen vain, jos kysyt siitä.",
   "viewer.imageCopied": "Kuva kopioitu",
   "viewer.info": "Tiedot",
   "viewer.infoCamera": "Kamera",

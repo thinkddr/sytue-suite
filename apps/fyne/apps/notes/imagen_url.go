@@ -247,9 +247,7 @@ func (p *Pantalla) bajarImagenDeNota(n Nota, accion string) {
 		}
 		p.enHilo(func() {
 			delete(p.bajandoImagen, id)
-			for _, x := range soltadas {
-				delete(p.imagenes, "adjunto:"+x.ID)
-			}
+			olvidarFotos(soltadas...)
 			p.Repintar()
 		})
 	})

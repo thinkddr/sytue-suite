@@ -59,7 +59,7 @@ func (p *Pantalla) gestoSobreImagen(h *Hoja, g Gesto, fin, sumar bool) bool {
 		}
 		return true
 	case p.puestas.elegidas.pagina != h.pagina.Numero-1 || !slices.Contains(p.puestas.elegidas.ids, id):
-		p.elegirObjetos(&p.puestas, elegidos{h.pagina.Numero - 1, []string{id}})
+		p.elegirObjetos(&p.puestas, elegidos{pagina: h.pagina.Numero - 1, ids: []string{id}})
 	}
 	h.marco.seguir(g, fin)
 	return true

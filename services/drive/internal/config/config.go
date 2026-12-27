@@ -174,6 +174,9 @@ type Config struct {
 	// TrashGCInterval es el periodo del worker de auto-purga de papelera. <= 0
 	// desactiva el worker.
 	TrashGCInterval time.Duration
+	// VaultChunkGrace es el margen de gracia antes de barrer trozos cifrados de una
+	// subida de bóveda que nunca llegó a citarse (migración 0057). <= 0 usa 24h.
+	VaultChunkGrace time.Duration
 
 	// CapturaSinCompartido (PRIVATE_STORAGE_SKIP_SHARED) enciende la fase 2 de la
 	// decisión D7 (ADR 0091): quien empieza la bóveda desde entonces no congela en
@@ -267,6 +270,7 @@ func Load() (Config, error) {
 		// el lote por ciclo acota el trabajo.
 		TrashRetention:  l.GetDurationDefault("TRASH_RETENTION", 30*24*time.Hour),
 		TrashGCInterval: l.GetDurationDefault("TRASH_GC_INTERVAL", time.Hour),
+		VaultChunkGrace: l.GetDurationDefault("VAULT_CHUNK_GRACE", 24*time.Hour),
 
 		CapturaSinCompartido: l.GetBoolDefault("PRIVATE_STORAGE_SKIP_SHARED", false),
 	}

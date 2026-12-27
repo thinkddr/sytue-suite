@@ -146,7 +146,7 @@ export const en = {
   // --- Disposición ---
   'layout.label': 'Layout',
   'layout.tree': 'Tree',
-  'layout.tree.hint': 'Notes as a tree on the left, the note on the right. The default.',
+  'layout.tree.hint': 'Notes as a tree on the left, the note on the right.',
   'tree.rename': 'Rename',
   'tree.newInside': 'New note inside',
   'tree.unnest': 'Move out of its parent',

@@ -279,6 +279,11 @@ func (d *dialogoExportar) deImagen(ancho float32, elegir func(rotulo string, opc
 		}
 		partes = append(partes, elegir("pdf.optimize.quality", calidades, slices.Index(calidadesDeImagen, d.Calidad), func(i int) { d.Calidad = calidadesDeImagen[i] }))
 	}
+	if d.Formato == pdfoficina.PNG {
+		partes = append(partes, casillaDeDialogo(a.t("pdf.export.interlaced"), d.Entrelazado, ancho, func(si bool) {
+			d.Entrelazado = si
+		}))
+	}
 	if d.Formato != pdfoficina.TIFF {
 		partes = append(partes, casillaDeDialogo(a.t("pdf.export.oneImage"), d.Una, ancho, func(si bool) {
 			d.Una = si

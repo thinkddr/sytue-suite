@@ -5,9 +5,10 @@ package htmltext
 
 import (
 	"net/url"
-	"regexp"
 	"strings"
 	"unicode/utf16"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Los enlaces que se pueden abrir desde un documento: `http`, `https` y `mailto`. Un
@@ -18,7 +19,7 @@ import (
 
 // reEsquema es el esquema escrito al principio («https:»). Sin él no hay enlace: un
 // «www.example.org» o cualquier texto con un punto se queda en texto.
-var reEsquema = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9+.-]*):`)
+var reEsquema = expresion.Perezosa(`^([A-Za-z][A-Za-z0-9+.-]*):`)
 
 // HrefSeguro es el enlace que se puede abrir para un texto, o "" si no es uno permitido:
 // esquema http, https o mailto escrito, sin espacios dentro (lo que separa una URL de una
@@ -55,9 +56,9 @@ func HrefSeguro(texto string) string {
 const maxEnlaceWeb = 2000
 
 var (
-	reWeb           = regexp.MustCompile(`(?i)^(?:https?://[^/?#]|mailto:[^?])`)
-	reCorreoEscrito = regexp.MustCompile(`^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$`)
-	reSitioEscrito  = regexp.MustCompile(`^[^\s@/:?#]+\.[^\s@/:?#.]{2,}(?::\d+)?(?:[/?#]\S*)?$`)
+	reWeb           = expresion.Perezosa(`(?i)^(?:https?://[^/?#]|mailto:[^?])`)
+	reCorreoEscrito = expresion.Perezosa(`^[^\s@/:?#]+@[^\s@/:?#]+\.[^\s@/:?#]+$`)
+	reSitioEscrito  = expresion.Perezosa(`^[^\s@/:?#]+\.[^\s@/:?#.]{2,}(?::\d+)?(?:[/?#]\S*)?$`)
 )
 
 // EnlaceWeb es `enlaceWeb` de la web: el enlace que se puede guardar en un objeto y abrir,
@@ -75,7 +76,7 @@ func EnlaceWeb(texto string) string {
 }
 
 // reNoEnlazable es lo que no puede ir dentro de un enlace: blancos de Unicode y controles.
-var reNoEnlazable = regexp.MustCompile(`[ \x00-\x1f\x7f\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`)
+var reNoEnlazable = expresion.Perezosa(`[ \x00-\x1f\x7f\x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}]`)
 
 // EnlaceEscrito es `enlaceEscrito` de la web, lo que teclea una persona: con esquema, tal
 // cual; una dirección de correo, `mailto:`; un dominio, `https://`. Lo demás, "".

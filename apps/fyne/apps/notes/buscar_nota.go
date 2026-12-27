@@ -267,6 +267,10 @@ func (e *EditorNota) buscarEnNota(q string, i int) {
 		_, arriba, alto := e.zona.cajaCursor()
 		e.AlMoverCursor(PYZonaEd+arriba, alto)
 	}
+	if n > 0 {
+		e.seguido = sitioCursor{} // también si es la misma de antes y se ha desplazado la nota
+		e.seguirCursor()
+	}
 }
 
 // rehacerHallados vuelve a buscar tras un cambio en el cuerpo con la barra abierta, para

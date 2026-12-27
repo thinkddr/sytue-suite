@@ -1019,11 +1019,12 @@ paths:
       description: >
         Reinicio rodante (mismo commit, misma imagen, mismo deployment): no
         compila nada, no consume minutos de build y no cambia lo publicado.
-        Devuelve cuántas cargas de trabajo se reiniciaron; `0` significa que no
-        había ninguna corriendo. 409 si el proyecto está pausado.
+        La orden se encola para `cloud-controller` y devuelve el número efectivo
+        de instancias del proyecto. 404 sin producción activa, 409 si el
+        proyecto está pausado.
       responses:
         "202":
-          description: Reinicio pedido al clúster.
+          description: Reinicio encolado para el controlador.
           content:
             application/json:
               schema:

@@ -8,7 +8,6 @@ import (
 	"image"
 	_ "image/gif" // imágenes GIF embebidas en Office
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
@@ -362,7 +362,7 @@ func (b *rtBuilder) open(p xpara) {
 	b.cur = &p
 }
 
-var reWS = regexp.MustCompile(`[ \t\r\n\f]+`)
+var reWS = expresion.Perezosa(`[ \t\r\n\f]+`)
 
 func (b *rtBuilder) addText(s string, f xrun) {
 	if s == "" {
@@ -1046,10 +1046,10 @@ func styleAlign(n *html.Node) string {
 }
 
 var (
-	reTextAlign = regexp.MustCompile(`(?i)text-align\s*:\s*([a-z]+)`)
-	reCSSColor  = regexp.MustCompile(`(?i)(?:^|;)\s*color\s*:\s*([^;]+)`)
+	reTextAlign = expresion.Perezosa(`(?i)text-align\s*:\s*([a-z]+)`)
+	reCSSColor  = expresion.Perezosa(`(?i)(?:^|;)\s*color\s*:\s*([^;]+)`)
 	// reCSSFontSizePx es un font-size en px: el que escribe el editor de Diapos en un tramo.
-	reCSSFontSizePx = regexp.MustCompile(`(?i)(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)px`)
+	reCSSFontSizePx = expresion.Perezosa(`(?i)(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)px`)
 )
 
 // styleColor lee un color de texto (#hex, rgb() o atributo color de <font>).
@@ -1065,7 +1065,7 @@ func styleColor(n *html.Node) string {
 	return ""
 }
 
-var reRGB = regexp.MustCompile(`(?i)rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)`)
+var reRGB = expresion.Perezosa(`(?i)rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)`)
 
 // normalizeColor convierte "#abc", "#aabbcc" o "rgb(r,g,b)" a "RRGGBB" en mayúsculas.
 func normalizeColor(s string) string {

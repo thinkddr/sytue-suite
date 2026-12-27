@@ -389,3 +389,23 @@ func TestEraseBatchRepiteElResto(t *testing.T) {
 		t.Fatal("el resto no se borró:", err)
 	}
 }
+
+func TestEraseObjectsAnotaSourceRetained(t *testing.T) {
+	b := nuevoBancoBorrado(t)
+	b.documento("nota", "n1", 10)
+	b.fake.SourceRetained = 2
+	version, catalogo := b.leer(b.vault)
+	var resumen storage.EraseSummary
+	ctx := storage.WithEraseSummary(t.Context(), &resumen)
+	err := b.vault.EraseObjects(ctx, version, catalogo, []EraseObject{{
+		ObjectID: "nota",
+		Metadata: eliminado,
+		Source:   &storage.EraseSource{Kind: "file", ID: "f1"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resumen.SourceRetained() != 2 {
+		t.Fatalf("SourceRetained() = %d; quiero 2", resumen.SourceRetained())
+	}
+}

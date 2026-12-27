@@ -276,6 +276,8 @@ export const mt: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': "X'hemm miktub fuq is-sinjal?",
   'viewer.askSend': 'Staqsi',
   'viewer.askFailed': 'Il-mistoqsija ma setgħetx tiġi mwieġba',
+  'viewer.encryptedNote':
+    "Dan ir-ritratt jiġi dekriptat biss f'dan l-apparat. Ritratti simili, Fil-qrib u l-memorji ma jinkluduhx, u Sytue AI jarah biss jekk tistaqsi dwaru.",
   'viewer.askNotSaved': 'It-tweġiba ma tiġix issejvjata fir-ritratt.',
   'viewer.infoDescription': "X'hemm fir-ritratt",
   'viewer.infoTags': 'Tikketti',

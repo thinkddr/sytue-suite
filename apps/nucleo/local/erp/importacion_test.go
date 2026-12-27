@@ -5,6 +5,9 @@ package erp
 
 import (
 	"context"
+	"errors"
+	"net/http"
+	"strings"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -51,5 +54,75 @@ func TestImportarSimularYDeshacer(t *testing.T) {
 	}
 	if _, err := e.RevertirImportacion(ctx, res.ID); codigo(err) != "ya_revertida" {
 		t.Fatalf("revertir dos veces: %v", err)
+	}
+}
+
+func TestImportarFechaHoraEnZonaYBuscarPorRef(t *testing.T) {
+	ctx := context.Background()
+	cat, obl, err := Cargar()
+	if err != nil {
+		t.Fatal(err)
+	}
+	alm, err := Abrir(t.TempDir(), cat)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = alm.Cerrar() }()
+	s := NuevoServidor(cat, obl, alm)
+	e := api.NewERP(Base, nil, s.Cliente(), "es")
+
+	// Importar CSV con fechas con hora sin zona usando ?tz=Europe/Madrid:
+	// invierno (+01:00) y verano (+02:00), frente a RFC3339 explícito (Z).
+	csv := "nombre,fecha_inicio,fecha_fin\n" +
+		"Invierno,2026-01-15 10:00,2026-01-15 12:00\n" +
+		"Verano,2026-07-15 10:00,2026-07-15T10:00:00Z\n"
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, Base+"/api/v1/evento/importar?tz=Europe/Madrid", strings.NewReader(csv))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Content-Type", "text/csv")
+	resp, err := s.Cliente().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("importar eventos: %d", resp.StatusCode)
+	}
+	pag, err := e.ListarCon(ctx, "evento", api.ERPFiltro{})
+	if err != nil || len(pag.Registros) != 2 {
+		t.Fatalf("eventos = %d, err = %v", len(pag.Registros), err)
+	}
+	porNombre := map[string]map[string]any{}
+	for _, r := range pag.Registros {
+		porNombre[r.Etiqueta] = r.Data
+	}
+	if got := porNombre["Invierno"]["fecha_inicio"]; got != "2026-01-15T09:00:00Z" {
+		t.Errorf("Invierno inicio = %v, quiero 2026-01-15T09:00:00Z", got)
+	}
+	if got := porNombre["Verano"]["fecha_inicio"]; got != "2026-07-15T08:00:00Z" {
+		t.Errorf("Verano inicio = %v, quiero 2026-07-15T08:00:00Z", got)
+	}
+	if got := porNombre["Verano"]["fecha_fin"]; got != "2026-07-15T10:00:00Z" {
+		t.Errorf("Verano fin RFC3339 = %v, quiero 2026-07-15T10:00:00Z", got)
+	}
+
+	// BuscarPorEtiqueta encuentra por etiqueta (sin tildes), por ref y rechaza vacío.
+	cli, err := e.Crear(ctx, "contacto", map[string]any{"nombre": "Ana López", "tipo": "persona"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fac, err := e.Crear(ctx, "factura_venta", map[string]any{"cliente": cli.ID, "fecha": "2026-05-04", "base": 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := alm.BuscarPorEtiqueta(ctx, "contacto", "ana lopez"); err != nil || got != cli.ID {
+		t.Errorf("por etiqueta: %q %v", got, err)
+	}
+	if got, err := alm.BuscarPorEtiqueta(ctx, "factura_venta", strings.ToLower(fac.Ref)); err != nil || got != fac.ID {
+		t.Errorf("por ref: %q %v", got, err)
+	}
+	if _, err := alm.BuscarPorEtiqueta(ctx, "contacto", "   "); !errors.Is(err, ErrNoEncontrado) {
+		t.Errorf("vacío: %v, quiero ErrNoEncontrado", err)
 	}
 }

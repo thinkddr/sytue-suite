@@ -26,7 +26,8 @@ import (
 // de la fracción de la animación sino del reloj (`zonaEdicion.ahora`), que es lo que deja
 // reiniciarla en cada tecla sin rehacer la animación y lo que las pruebas cambian por uno
 // suyo. Cada fotograma solo repinta la raya, y solo cuando cambia de fase: el resto del
-// cuerpo (la prosa maquetada) no se vuelve a pintar.
+// cuerpo (la prosa maquetada) no se vuelve a pintar. Entre fase y fase la animación avisa
+// de que se está quieta ([ui.AnimacionQuieta]) y la app duerme.
 
 // PeriodoParpadeo es lo que el cursor pasa encendido y lo que pasa apagado: los 530 ms
 // del parpadeo de Windows y GTK, que es el que ve la persona en el navegador.
@@ -74,8 +75,9 @@ func (z *zonaEdicion) ticParpadeo() {
 		z.pararParpadeo()
 		return
 	}
-	fase := int64(z.reloj().Sub(z.desde) / PeriodoParpadeo)
-	z.verRaya(fase%2 == 0)
+	llevado := z.reloj().Sub(z.desde)
+	z.verRaya(int64(llevado/PeriodoParpadeo)%2 == 0)
+	ui.AnimacionQuieta(PeriodoParpadeo - llevado%PeriodoParpadeo)
 }
 
 // tieneElFoco dice si la zona sigue siendo lo enfocado de una ventana abierta.

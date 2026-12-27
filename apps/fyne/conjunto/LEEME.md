@@ -2,10 +2,11 @@
 
 Decisión del dueño (2026-12-06): **solo en las tiendas de Apple** (App Store de iOS y
 Mac App Store) la suite sale como **Sytue One** (`cmd/hub`, `eu.sytue.one`) con Docus,
-Calcus, Diapos, CertiPDF, Notes, Drive, Photos, Bases y ERP dentro, y más adelante
-**Sytue Mail** (`cmd/mail`) con Contacts. Android, el .dmg de Developer ID, Linux y
-Windows no cambian: cada `cmd/<app>` sigue siendo su propio binario y se comporta
-exactamente como hoy.
+Calcus, Diapos, CertiPDF, Cast, Bases y ERP dentro, y **Sytue Mail** (`cmd/mail`) con
+Contacts. Notepads, Drive y Photos fueron dentro y salieron (Drive y Photos, el
+2026-12-27): en esas tiendas son su propia app, como Calendar y Rooms. Android, el .dmg
+de Developer ID, Linux y Windows no cambian: cada `cmd/<app>` sigue siendo su propio
+binario y se comporta exactamente como hoy.
 
 La etiqueta de compilación es `conjunto` (no `suite`, que choca con `sesion.Suite`).
 

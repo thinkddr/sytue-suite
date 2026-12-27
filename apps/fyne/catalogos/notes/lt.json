@@ -440,7 +440,7 @@
   "layout.list": "Sąrašas",
   "layout.list.hint": "Vienas užrašas po kito",
   "layout.tree": "Medis",
-  "layout.tree.hint": "Užrašai medžiu kairėje, užrašas dešinėje. Numatytasis.",
+  "layout.tree.hint": "Užrašai medžiu kairėje, užrašas dešinėje.",
   "link.calendar": "Susietas įvykis",
   "link.calendarAdd": "Susieti kalendoriaus įvykį",
   "link.roomsBoard": "Šio kambario užrašinė",

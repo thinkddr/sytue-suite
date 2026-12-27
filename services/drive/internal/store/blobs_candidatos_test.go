@@ -266,3 +266,59 @@ func TestElAlmacenDeUnaClaveDudosaEsElUnicoDondeEsta(t *testing.T) {
 		}
 	}
 }
+
+// Una clave propia que soltó la purga de lo muerto de una fusión (migración 0055) entra
+// con la organización del origen y su persona: libre se borra bajo el origen, si un
+// fichero movido al destino la sigue usando sale de la cola sin borrarse, y si la
+// persona tiene retención legal en el destino (movida por la fusión) espera.
+func TestLaClavePropiaDeUnaCapturaMuertaEnFusionSeDecideConElDestino(t *testing.T) {
+	propia := BlobCandidato{Clave: "files/origen/muerto", Organizacion: "origen"}
+	ana := []PersonaDeBaja{{Organizacion: "origen", Persona: "ana"}}
+	fusionada := map[string][]string{"origen": {"origen", "destino"}}
+
+	for _, c := range []struct {
+		nombre  string
+		base    baseDeMentira
+		accion  accionCandidato
+		almacen string
+	}{
+		{
+			nombre:  "huérfana tras fusión se borra bajo el origen",
+			base:    baseDeMentira{sucesores: fusionada},
+			accion:  borrarCandidato,
+			almacen: "origen",
+		},
+		{
+			nombre:  "en uso por fichero movido al destino no se borra",
+			base:    baseDeMentira{sucesores: fusionada, usadas: map[string][]string{"destino": {"files/origen/muerto"}}},
+			accion:  soltarCandidato,
+			almacen: "",
+		},
+		{
+			nombre:  "retención legal de la persona en el destino aplaza",
+			base:    baseDeMentira{sucesores: fusionada, retenciones: map[string][]string{"destino": {"ana"}}},
+			accion:  aplazarCandidato,
+			almacen: "",
+		},
+		{
+			nombre:  "retención legal de toda la organización destino aplaza",
+			base:    baseDeMentira{sucesores: fusionada, retenciones: map[string][]string{"destino": {""}}},
+			accion:  aplazarCandidato,
+			almacen: "",
+		},
+		{
+			nombre:  "fusión todavía en curso aplaza",
+			base:    baseDeMentira{sucesores: fusionada, enFusion: map[string]bool{"origen": true}},
+			accion:  aplazarCandidato,
+			almacen: "",
+		},
+	} {
+		v, err := c.base.consulta().mirar(propia, ana)
+		if err != nil {
+			t.Fatalf("%s: %v", c.nombre, err)
+		}
+		if got := decidirCandidato(v); got != c.accion || v.almacen != c.almacen {
+			t.Errorf("%s: accion=%d almacen=%q; quiere %d %q", c.nombre, got, v.almacen, c.accion, c.almacen)
+		}
+	}
+}

@@ -25,10 +25,11 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // IncumplimientoArchivo es una razón concreta por la que el documento no cumple.
@@ -158,7 +159,7 @@ func (d *PDFDoc) loQueLlevaElCatalogo(raiz pdfDict) (out []IncumplimientoArchivo
 	return out
 }
 
-var reDeclaraPDFUA = regexp.MustCompile(`<pdfuaid:part>\s*1\s*</pdfuaid:part>`)
+var reDeclaraPDFUA = expresion.Perezosa(`<pdfuaid:part>\s*1\s*</pdfuaid:part>`)
 
 // declaraPDFUA mira la identificación de la norma: MarkInfo/Marked true, DisplayDocTitle true
 // y el XMP con pdfuaid:part=1. Que lo declare no lo prueba (para eso está veraPDF, que es
@@ -472,9 +473,9 @@ func xmpDeArchivo(opts OpcionesArchivo) string {
 type declaracionPDFA struct{ parte, conformidad, revision string }
 
 var (
-	rePDFAParte       = regexp.MustCompile(`pdfaid:part\s*(?:=\s*["']|>)\s*([1-4])`)
-	rePDFAConformidad = regexp.MustCompile(`pdfaid:conformance\s*(?:=\s*["']|>)\s*([ABUFEabufe])`)
-	rePDFARevision    = regexp.MustCompile(`pdfaid:rev\s*(?:=\s*["']|>)\s*(\d{4})`)
+	rePDFAParte       = expresion.Perezosa(`pdfaid:part\s*(?:=\s*["']|>)\s*([1-4])`)
+	rePDFAConformidad = expresion.Perezosa(`pdfaid:conformance\s*(?:=\s*["']|>)\s*([ABUFEabufe])`)
+	rePDFARevision    = expresion.Perezosa(`pdfaid:rev\s*(?:=\s*["']|>)\s*(\d{4})`)
 )
 
 // declaraPDFA lee del XMP del documento si se declara PDF/A, y cuál.

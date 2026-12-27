@@ -20,6 +20,7 @@ import {
   leerAjustes,
   mismasMarcas,
   normal,
+  reordenarMarcas,
 } from './aspectoDeCensura';
 import { anadirMarcas, type MarcaCensura } from './censurarBusqueda';
 import { DialogoDeAspecto, ZonaCensurada } from './DialogoDeAspecto';
@@ -32,6 +33,8 @@ export interface EnCensura {
   porGuardar: boolean;
   /** Con el aspecto elegido. */
   marcar: (nuevas: readonly MarcaCensura[]) => void;
+  /** Actualiza los números de página de las zonas al reordenar, borrar o insertar páginas. */
+  reordenar: (orden: readonly number[]) => void;
   quitarTodas: () => void;
   /** Se olvida todo, también lo que lleva el documento. */
   soltar: () => void;
@@ -104,6 +107,13 @@ export function useCensura({
   }, [enUso, leer]);
 
   const soltar = useCallback(() => setMarcas(NINGUNA), []);
+  const reordenar = useCallback((orden: readonly number[]) => {
+    setMarcas((m) => ({
+      zonas: reordenarMarcas(m.zonas, orden),
+      leidas: m.leidas ? reordenarMarcas(m.leidas, orden) : null,
+    }));
+    setAbierto((a) => (typeof a === 'number' ? null : a));
+  }, []);
 
   const guardar = async () => {
     let suyas = marcas;
@@ -173,6 +183,7 @@ export function useCensura({
         ),
       })),
     quitarTodas: () => setMarcas((m) => ({ ...m, zonas: [] })),
+    reordenar,
     soltar,
     guardar,
     censurar,
@@ -240,7 +251,7 @@ export function FranjaDeCensura({
 
   if (!conHerramienta && cuantas === 0 && !porGuardar) return null;
   const boton = (rotulo: string, hacer: () => void, resto?: JSX.IntrinsicElements['button']) => (
-    <button type="button" class={LLANO} onClick={hacer} {...resto}>
+    <button type="button" class={`${LLANO} aria-disabled:opacity-40`} onClick={hacer} {...resto}>
       {rotulo}
     </button>
   );
@@ -266,16 +277,24 @@ export function FranjaDeCensura({
         {cuantas > 0 && boton(t('pdf.redact.clear'), censura.quitarTodas)}
         {boton(t('pdf.redact.aspect'), () => censura.abrir(), { ref: aspecto })}
         {porGuardar &&
-          boton(t('pdf.redact.save'), () => void censura.guardar(), {
-            disabled: trabajando,
-            ...(cuantas > 0 && { 'aria-describedby': 'pdf-censura-guardar' }),
-          })}
+          boton(
+            t('pdf.redact.save'),
+            () => {
+              if (!trabajando) void censura.guardar();
+            },
+            {
+              'aria-disabled': trabajando || undefined,
+              ...(cuantas > 0 && { 'aria-describedby': 'pdf-censura-guardar' }),
+            },
+          )}
         {cuantas > 0 && (
           <button
             type="button"
-            disabled={trabajando}
-            class="bg-danger-bg text-danger-text border-danger-text/30 sytue-focus-ring rounded-control border px-3 py-1 text-xs font-medium disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)]"
-            onClick={() => void censura.censurar()}
+            aria-disabled={trabajando || undefined}
+            class="bg-danger-bg text-danger-text border-danger-text/30 sytue-focus-ring rounded-control border px-3 py-1 text-xs font-medium aria-disabled:opacity-40 pointer-coarse:min-h-[max(44px,2.75rem)]"
+            onClick={() => {
+              if (!trabajando) void censura.censurar();
+            }}
           >
             {t('pdf.redact.apply')}
           </button>

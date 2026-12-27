@@ -97,7 +97,7 @@ func (x *xlsxStyles) numFmtID(code string) int {
 
 func fuenteXlsx(c cellVal) string {
 	st := c.estilo
-	if !c.negrita && !c.cursiva && st.Font == "" && st.Size == 0 && st.Color == "" && !st.U && !st.S {
+	if !c.negrita && !c.cursiva && st.Font == "" && st.Size == 0 && st.Color == "" && !st.U && !st.S && !st.Sup {
 		return ""
 	}
 	var b strings.Builder
@@ -113,6 +113,9 @@ func fuenteXlsx(c cellVal) string {
 	}
 	if st.U {
 		b.WriteString(`<u/>`)
+	}
+	if st.Sup {
+		b.WriteString(`<vertAlign val="superscript"/>`)
 	}
 	tam := 11
 	if st.Size > 0 {
@@ -449,6 +452,9 @@ func validacionXlsx(v dataValidation, rg rango) string {
 	attrs := ` allowBlank="1" showInputMessage="1" showErrorMessage="1"`
 	if !v.Strict {
 		attrs += ` errorStyle="warning"`
+	}
+	if e := strings.TrimSpace(v.ErrorTitle); e != "" {
+		attrs += ` errorTitle="` + xmlEscape(truncarRunas(e, maxTituloMensaje)) + `"`
 	}
 	if e := strings.TrimSpace(v.Error); e != "" {
 		attrs += ` error="` + xmlEscape(truncarRunas(e, 255)) + `"`

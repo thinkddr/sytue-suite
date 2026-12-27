@@ -114,6 +114,38 @@ export function hojaVecina(
   return i >= 0 && i < total ? i : activa;
 }
 
+/**
+ * Siguiente celda dentro de una selección de varias celdas al pulsar Intro / Mayús+Intro
+ * (`vertical`: baja por columnas y envuelve a la siguiente) o Tab / Mayús+Tab (`horizontal`:
+ * avanza por filas y envuelve a la siguiente), criterio Excel. `salta` omite filas/columnas
+ * ocultas, celdas cubiertas de una combinada o no seleccionables. Devuelve null si el rango
+ * es una sola celda o no hay otra seleccionable.
+ */
+export function pasoEnSeleccion(
+  r: RectHoja,
+  actual: { c: number; r: number },
+  eje: 'vertical' | 'horizontal',
+  dir: 1 | -1,
+  salta?: (c: number, r: number) => boolean,
+): { c: number; r: number } | null {
+  const cols = r.c2 - r.c1 + 1;
+  const rows = r.r2 - r.r1 + 1;
+  const total = cols * rows;
+  if (total <= 1) return null;
+  const c0 = Math.min(Math.max(actual.c, r.c1), r.c2);
+  const r0 = Math.min(Math.max(actual.r, r.r1), r.r2);
+  const idx =
+    eje === 'vertical' ? (c0 - r.c1) * rows + (r0 - r.r1) : (r0 - r.r1) * cols + (c0 - r.c1);
+  const limite = Math.min(total, 10_000);
+  for (let paso = 1; paso <= limite; paso++) {
+    const sig = (((idx + dir * paso) % total) + total) % total;
+    const c = eje === 'vertical' ? r.c1 + Math.floor(sig / rows) : r.c1 + (sig % cols);
+    const f = eje === 'vertical' ? r.r1 + (sig % rows) : r.r1 + Math.floor(sig / cols);
+    if (!salta?.(c, f)) return { c, r: f };
+  }
+  return null;
+}
+
 /** Lo que importa de un `keydown` (así se prueba sin DOM). */
 export interface PulsacionHoja {
   key: string;

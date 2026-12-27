@@ -259,11 +259,13 @@ type Lanzador struct {
 	AlQuitarReciente func(h api.HubHit, deshacer func())
 
 	// Pasos son los «Primeros pasos» que le quedan a esta persona (`api.PrimerosPasos`);
-	// sin ninguno, ni oculta, no hay tarjeta. AlOcultarPasos la quita para siempre y
-	// AlAbrirPaso lleva a donde se arregla cada uno.
-	Pasos          []api.PasoPendiente
-	AlOcultarPasos func()
-	AlAbrirPaso    func(api.PasoPendiente)
+	// sin ninguno, ni oculta, no hay tarjeta. RecuperacionFija dice que la cuenta es
+	// personal: «Ocultar» deja el paso de recuperación y sin otros pasos no hay botón.
+	// AlOcultarPasos la quita para siempre y AlAbrirPaso lleva a donde se arregla cada uno.
+	Pasos            []api.PasoPendiente
+	RecuperacionFija bool
+	AlOcultarPasos   func()
+	AlAbrirPaso      func(api.PasoPendiente)
 
 	// AlAbrir salta a otro producto: es una acción del SISTEMA, no una pantalla.
 	AlAbrir func(p Producto, ruta string)
@@ -425,6 +427,7 @@ func (r *lanzadorRenderer) rehacer() {
 	r.pasos = nil
 	if len(l.Pasos) > 0 {
 		r.pasos = NuevaTarjetaPasos(t, l.Pasos, l.Ancho())
+		r.pasos.RecuperacionFija = l.RecuperacionFija
 		r.pasos.AlOcultar = l.AlOcultarPasos
 		r.pasos.AlAbrir = l.AlAbrirPaso
 	}

@@ -135,9 +135,12 @@ export function PanelDeAcciones(p: {
         <div class="border-border sticky -bottom-2 -mx-2 -mb-2 flex flex-col gap-2 border-t bg-[var(--sytue-menu-surface)] p-2">
           <Button
             size="sm"
-            class="w-full"
-            disabled={apagado || suyas.length === 0}
-            onClick={() => void quitar(suyas, { ids: suyas.map((a) => a.id) })}
+            class="w-full aria-disabled:opacity-50"
+            disabled={suyas.length === 0}
+            aria-disabled={apagado || undefined}
+            onClick={() => {
+              if (!apagado) void quitar(suyas, { ids: suyas.map((a) => a.id) });
+            }}
           >
             {t('pdf.actions.doc.remove', { n: suyas.length })}
           </Button>
@@ -145,9 +148,11 @@ export function PanelDeAcciones(p: {
             <Button
               size="sm"
               variant="secondary"
-              class="w-full"
-              disabled={apagado}
-              onClick={() => void quitar(deJS, { tipos: ['JavaScript'] })}
+              class="w-full aria-disabled:opacity-50"
+              aria-disabled={apagado || undefined}
+              onClick={() => {
+                if (!apagado) void quitar(deJS, { tipos: ['JavaScript'] });
+              }}
             >
               {t('pdf.actions.doc.removeJs')}
             </Button>

@@ -11,6 +11,7 @@
  * dibujo palabra a palabra (`pdfsvgseleccion.go`).
  */
 import { rectEnSVG, type Pagina } from './api';
+import { PILAS_RESERVA } from './fuentesSvg';
 import {
   BAJO_LA_BASE,
   cuantos,
@@ -103,13 +104,13 @@ export const vaSuelto = (b: TextoDePagina): boolean =>
 /* --- La letra ----------------------------------------------------------------- */
 
 /** La suya, por si el equipo la tiene, y las que miden como la de reserva del motor. */
-export function familiaDe(l: Letra): string {
+export function familiaDe(l: Partial<Letra>): string {
   const suya = (l.fuente ?? '').split(/[-,]/)[0]!.replace(/[^\w ]/g, '');
   const parecida = l.ancho_fijo
-    ? '"Courier New", "Liberation Mono", monospace'
+    ? PILAS_RESERVA.mono
     : l.remate
-      ? '"Times New Roman", "Liberation Serif", Times, serif'
-      : 'Arial, "Liberation Sans", Helvetica, sans-serif';
+      ? PILAS_RESERVA.serif
+      : PILAS_RESERVA.sans;
   return suya ? `"${suya}", ${parecida}` : parecida;
 }
 

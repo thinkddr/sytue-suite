@@ -19,7 +19,6 @@ import (
 	"maps"
 	"math"
 	"os"
-	"regexp"
 	"slices"
 	"sort"
 	"strconv"
@@ -27,6 +26,8 @@ import (
 
 	"golang.org/x/text/feature/plural"
 	"golang.org/x/text/language"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 //go:embed locales/*.json
@@ -88,7 +89,7 @@ func FromTag(tag string) (Locale, bool) {
 	return Locale(base), IsLocale(base)
 }
 
-var reQ = regexp.MustCompile(`(?i)^\s*q\s*=\s*(.*?)\s*$`)
+var reQ = expresion.Perezosa(`(?i)^\s*q\s*=\s*(.*?)\s*$`)
 
 // ParseAcceptLanguage elige el primer idioma servible de una cabecera Accept-Language
 // (o de `navigator.languages` unido por comas): por calidad y, a igualdad, por orden.
@@ -233,7 +234,7 @@ func (t *Translator) plural(formas map[string]string, vars Vars) string {
 	return formas["other"]
 }
 
-var rePlaceholder = regexp.MustCompile(`\{(\w+)\}`)
+var rePlaceholder = expresion.Perezosa(`\{(\w+)\}`)
 
 func (t *Translator) interpolar(plantilla string, vars Vars) string {
 	if vars == nil {

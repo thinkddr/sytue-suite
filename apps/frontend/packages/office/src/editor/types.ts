@@ -600,6 +600,8 @@ export interface DataValidation {
   /** formula: «=expresión» booleana que debe cumplirse en la celda (refs relativas al inicio del
    *  rango). list: el rango o el nombre de donde salen los valores («=$A$1:$A$9», «=Ciudades»). */
   formula?: string;
+  /** Título del mensaje de error al rechazar un valor (ausente = genérico «Valor no válido»). */
+  errorTitle?: string;
   /** Mensaje mostrado al rechazar un valor (ausente = mensaje genérico por criterio). */
   error?: string;
   /** Mensaje de entrada: lo que se enseña al elegir la celda, antes de escribir. */
@@ -652,6 +654,8 @@ export interface CellStyle {
   u?: boolean;
   /** Tachado. */
   s?: boolean;
+  /** Superíndice. */
+  sup?: boolean;
   /** Alineación vertical (por defecto: la de la rejilla). */
   valign?: 'top' | 'middle' | 'bottom';
   /** Ajuste de texto (wrap). */

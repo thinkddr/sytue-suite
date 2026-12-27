@@ -3009,7 +3009,7 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Ez a PDF a titkosított Drive-jában van: csak ezen az eszközön fejtjük vissza, ahol megtekintheti, jegyzetelheti, kitöltheti, rendezheti, védheti, kitakarhatja, szerkesztheti, összehasonlíthatja, kinyomtathatja és aláírhatja. Amit ment, titkosítva kerül vissza.',
   'pdf.vault.serverOnly':
-    'A titkosított Drive-jával nem érhető el az aláíráskérés, a szövegfelismerés és az asszisztens: ezekhez a szolgáltatásnak el kell olvasnia a PDF-et. Minden más ezen az eszközön történik.',
+    'A titkosított Drive-jával nem érhető el az aláíráskérés és a szövegfelismerés: ezekhez a szolgáltatásnak el kell olvasnia a PDF-et. Az asszisztens csak akkor kapja meg a tartalmat, amikor használja. Minden más ezen az eszközön történik.',
   'pdf.vault.notFound.title': 'Ez a PDF nincs a titkosított Drive-jában',
   'pdf.vault.notFound.description':
     'Lehet, hogy áthelyezték vagy törölték. Keresse meg a Sytue Drive-ban.',
@@ -4079,6 +4079,8 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.select.many': 'Több kijelölése',
   'pdf.field.hint':
     'Válasszon egy mezőt a módosításához, a Shift billentyűvel még egyet, vagy rajzoljon újat.',
+  'pdf.field.hint.touch':
+    'Koppintson egy mezőre a módosításához, válasszon többet a sávjáról, vagy rajzoljon újat.',
   'pdf.field.repeat': 'Ismétlés más oldalakon',
   'pdf.field.kind.radio': 'Választógomb',
   'pdf.saved.fieldsChanged': 'A mezők módosultak',
@@ -4109,6 +4111,8 @@ export const hu: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Szöveg szerkesztése',
   'pdf.block.hint':
     'Kattintson egy szövegre az áthelyezéséhez, és duplán az íráshoz, vagy kattintson egy üres helyre új hozzáadásához.',
+  'pdf.block.hint.touch':
+    'Koppintson egy szövegre a kijelöléséhez és még egyszer az íráshoz, vagy koppintson egy üres helyre új hozzáadásához.',
   'pdf.block.keys':
     'Enter az íráshoz, nyilak az áthelyezéshez, Ctrl és nyilak a szélesség módosításához, Shift és Enter még egy kijelöléséhez, Delete az eltávolításhoz.',
   'pdf.block.name': 'Szöveg: {text}',
@@ -4956,6 +4960,7 @@ export const hu: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Ez nem tartomány és nem név ebben a munkafüzetben.',
   'sheet.valid.promptTitle': 'A beviteli üzenet címe',
   'sheet.valid.prompt': 'Beviteli üzenet',
+  'sheet.valid.errorTitle': 'A hibaüzenet címe',
   'sheet.period.today': 'Ma',
   'sheet.period.yesterday': 'Tegnap',
   'sheet.period.tomorrow': 'Holnap',
@@ -5002,4 +5007,59 @@ export const hu: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'A próba {total} ideig tartott. Szeretné menteni az egyes diák idejét az automatikus továbblépéshez?',
   'slides.find.locked': 'Zárolt szöveg nem változott meg',
+  'pdf.measure.calibrate': 'Méretarány kalibrálása',
+  'pdf.measure.calibrateHint': 'Húzzon vonalat egy ismert hosszúság fölé az oldalon.',
+  'pdf.measure.knownLength': 'Ismert hosszúság',
+  'pdf.measure.unit': 'Mértékegység',
+  'pdf.measure.applyScale': 'Méretarány alkalmazása',
+  'pdf.measure.saveToPage': 'Mentés az oldalra',
+  'pdf.measure.savedScale': 'A mérési méretarány mentve.',
+  'pdf.measure.fromPlan': 'A tervrajzból (1:{n})',
+  'pdf.measure.perPage': 'Csak ez az oldal',
+  'pdf.measure.allPages': 'Minden oldal',
+  'pdf.print.marks': 'Vágó- és kifutójelek',
+  'pdf.print.bleed': 'Kifutó (mm)',
+  'pdf.print.overprint': 'Felülnyomás szimulálása',
+  'pdf.print.byBookmarks': 'Kiválasztás könyvjelzők alapján',
+  'pdf.print.bookmarksHint':
+    'Válassza ki azokat a könyvjelzőket, amelyek oldalait ki szeretné nyomtatni.',
+  'pdf.export.interlaced': 'Váltottsoros (progresszív)',
+  'pdf.template.title': 'Sablonból',
+  'pdf.template.pick': 'Sablon',
+  'pdf.template.size': 'Oldalméret',
+  'pdf.template.landscape': 'Fekvő',
+  'pdf.template.pages': 'Oldalak',
+  'pdf.template.docTitle': 'Cím (nem kötelező)',
+  'pdf.template.create': 'PDF létrehozása',
+  'pdf.template.creating': 'Létrehozás…',
+  'pdf.template.failed': 'Nem sikerült létrehozni a PDF-et a sablonból.',
+  'pdf.template.kind.blanco': 'Üres',
+  'pdf.template.kind.rayado': 'Vonalas',
+  'pdf.template.kind.cuadricula': 'Négyzetrácsos',
+  'pdf.template.kind.puntos': 'Pontozott',
+  'pdf.template.kind.factura': 'Számla',
+  'pdf.template.kind.acta': 'Értekezleti jegyzőkönyv',
+  'pdf.template.kind.carta': 'Levél',
+  'pdf.template.kind.informe': 'Jelentés',
+  'pdf.index.use': 'Teljes szövegű index használata',
+  'pdf.index.status': 'Index: {n} dokumentum',
+  'pdf.index.empty': 'Még nincs indexelt dokumentum',
+  'pdf.index.building': 'Indexelés: {done} / {total}…',
+  'pdf.index.rebuild': 'Index frissítése',
+  'pdf.index.clear': 'Index ürítése',
+  'pdf.index.fromCache': 'Indexben keresve',
+  'pdf.batch.exportForm': 'Űrlapadatok exportálása',
+  'pdf.batch.exportFormFormat': 'Formátum',
+  'pdf.batch.protectCert': 'Védelem tanúsítvánnyal',
+  'pdf.batch.protectCertHint':
+    'Illesszen be egy vagy több címzetti tanúsítványt PEM formátumban, vagy válasszon .pem vagy .cer fájlokat. A PDF-et csak a megfelelő privát kulcs birtokosai nyithatják meg.',
+  'pdf.batch.protectCertLabel': 'Címzettek tanúsítványai (PEM)',
+  'pdf.batch.protectCertPick': 'Tanúsítványfájlok választása…',
+  'pdf.batch.protectCertLast':
+    'Ez a lépés a köteg végére kerül, mert a tanúsítványos titkosítás jelszóval nem nyitható meg újra.',
+  'pdf.objects.editPoints': 'Pontok szerkesztése',
+  'pdf.objects.editPointsHint':
+    'Húzza a csúcspontokat vagy a görbe fogantyúit a görbe átalakításához. A befejezéshez nyomja meg az Esc billentyűt.',
+  'pdf.objects.textClipNote':
+    'Szöveggel vágva: szűkítheti a vágást vagy módosíthatja az átlátszatlanságot, de az objektum nem mozgatható, és a vágás nem távolítható el.',
 };

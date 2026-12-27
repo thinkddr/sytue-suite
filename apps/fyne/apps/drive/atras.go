@@ -32,6 +32,10 @@ func (p *Pantalla) atras() bool {
 		}
 		return true
 	}
+	if sv := p.sec.servidor; p.seccion == CompartidoConmigo && len(sv.Abiertas) > 0 && sv.AlVolver != nil {
+		sv.AlVolver()
+		return true
+	}
 	if q := p.sec.equipos; p.seccion == UnidadesDeEquipo && q.Abierta != nil {
 		switch {
 		case len(q.Pila) > 0 && q.AlIr != nil:

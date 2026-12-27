@@ -5,13 +5,13 @@ package rico
 
 import (
 	"image/color"
-	"regexp"
 	"slices"
 	"strings"
 
 	xhtml "golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -148,7 +148,7 @@ func ParsearOpciones(crudo string) []string {
 }
 
 // reAfirmativo es el de `coerceFieldValue` para una casilla.
-var reAfirmativo = regexp.MustCompile(`(?i)^(1|true|s[íi]|x|on|yes)$`)
+var reAfirmativo = expresion.Perezosa(`(?i)^(1|true|s[íi]|x|on|yes)$`)
 
 // ValorCampo es `coerceFieldValue`: el valor que se guarda en un campo de ese tipo, y false
 // si no vale para él (un desplegable con algo que no está entre sus opciones).

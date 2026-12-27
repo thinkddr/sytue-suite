@@ -76,7 +76,10 @@ func (l *lienzo) dibujarImagen(e *ejecucion, st *pdfStream) {
 	if libres == todasLibres {
 		return
 	}
-	href, img, ok := l.imagenDecodificada(st, e.recursos)
+	href, img, conMascara, omitida, ok := l.imagenDecodificada(st, e.recursos)
+	if omitida {
+		return
+	}
 	if !ok {
 		l.escribir(`<rect width="1" height="1" transform="` + m.svg() +
 			`" fill="#e5e5e5" stroke="#cbcbcb" stroke-width="0.004"/>` + "\n")
@@ -86,8 +89,9 @@ func (l *lienzo) dibujarImagen(e *ejecucion, st *pdfStream) {
 	switch {
 	case l.r != nil && img != nil:
 		suavizar := l.pideInterpolar(st.Dict)
-		if _, ok := l.d.resolver(st.Dict["SMask"]).(*pdfStream); ok {
-			// La máscara de una imagen va en lugar de la del estado gráfico (§11.6.5.3), no
+		if conMascara {
+			// La máscara de una imagen —explícita (/SMask) o dentro de un JPEG 2000
+			// (/SMaskInData)— va en lugar de la del estado gráfico (§11.6.5.3), no
 			// encima: `issue14200.pdf` es una foto con las dos, y la del estado lo tapa todo.
 			defer func(m *image.Alpha) { e.estado.mascara = m }(e.estado.mascara)
 			e.estado.mascara = nil
@@ -139,8 +143,10 @@ func (l *lienzo) recuadroIlegible(e *ejecucion, m matriz) {
 // imagenGuardada es una imagen ya decodificada: su href para el SVG y su mapa
 // de bits para el PNG.
 type imagenGuardada struct {
-	href string
-	img  image.Image
+	href       string
+	img        image.Image
+	conMascara bool
+	omitida    bool
 }
 
 // Topes de la caché de imágenes de una página: cuántas y cuánto ocupan entre
@@ -155,28 +161,38 @@ const (
 // de PowerPoint puesta cuarenta veces se decodificaba cuarenta veces. Se
 // guarda por objeto; una imagen en línea o cuyo /ColorSpace es un nombre de
 // los recursos —que pueden ser otros en otro formulario— no se guarda.
-func (l *lienzo) imagenDecodificada(st *pdfStream, recursos pdfDict) (string, image.Image, bool) {
+func (l *lienzo) imagenDecodificada(st *pdfStream, recursos pdfDict) (href string, img image.Image, conMascara, omitida, ok bool) {
 	if l.espacioDeImagenDesconocido(st.Dict, recursos) {
-		return "", nil, false
+		return "", nil, false, false, false
 	}
 	clave := pdfRef{Num: st.Num, Gen: st.Gen}
 	guardable := st.Num > 0 && !l.colorDeLosRecursos(st.Dict, recursos)
 	if guardable {
-		if g, ok := l.imagenesHechas[clave]; ok {
-			return g.href, g.img, true
+		if g, hit := l.imagenesHechas[clave]; hit {
+			return g.href, g.img, g.conMascara, g.omitida, !g.omitida
 		}
 	}
-	l.ultimaImagen = nil
-	href, ok := l.datosImagen(st, recursos)
-	if !ok {
-		return "", nil, false
+	l.ultimaImagen, l.ultimaConMascara, l.ultimaOmitida = nil, false, false
+	href, ok = l.datosImagen(st, recursos)
+	if l.ultimaOmitida {
+		if guardable && len(l.imagenesHechas) < maxImagenesGuardadas {
+			if l.imagenesHechas == nil {
+				l.imagenesHechas = map[pdfRef]imagenGuardada{}
+			}
+			l.imagenesHechas[clave] = imagenGuardada{omitida: true}
+		}
+		return "", nil, false, true, false
 	}
-	var img image.Image
+	if !ok {
+		return "", nil, false, false, false
+	}
+	_, tieneSMask := l.d.resolver(st.Dict["SMask"]).(*pdfStream)
+	conMascara = tieneSMask || l.ultimaConMascara
 	if l.r != nil {
 		img = l.imagenParaRaster(href)
 	}
 	if !guardable || len(l.imagenesHechas) >= maxImagenesGuardadas {
-		return href, img, true
+		return href, img, conMascara, false, true
 	}
 	coste := len(href) / 4
 	if img != nil {
@@ -186,10 +202,10 @@ func (l *lienzo) imagenDecodificada(st *pdfStream, recursos pdfDict) (string, im
 		if l.imagenesHechas == nil {
 			l.imagenesHechas = map[pdfRef]imagenGuardada{}
 		}
-		l.imagenesHechas[clave] = imagenGuardada{href: href, img: img}
+		l.imagenesHechas[clave] = imagenGuardada{href: href, img: img, conMascara: conMascara}
 		l.pixelesGuardados += coste
 	}
-	return href, img, true
+	return href, img, conMascara, false, true
 }
 
 // colorDeLosRecursos dice si el espacio de color de la imagen depende de los
@@ -493,6 +509,7 @@ func (l *lienzo) jpxComoCrudo(st *pdfStream, datos []byte, recursos pdfDict) (*p
 		}
 	}
 	if dj.alfa != nil {
+		l.ultimaConMascara = true
 		if enDatos == 2 {
 			despremultiplicar(dj, l.reales(st.Dict["Matte"]))
 		}
@@ -701,6 +718,10 @@ func (l *lienzo) datosImagen(st *pdfStream, recursos pdfDict) (string, bool) {
 	switch terminal {
 	case "DCTDecode", "DCT":
 		datos = sinEspaciosAntesDelSOI(datos)
+		if l.jpegDescartado(st, datos) {
+			l.ultimaOmitida = true
+			return "", false
+		}
 		if s, ok := l.jpegCMYK(st, datos, recursos); ok {
 			return s, true
 		}
@@ -950,17 +971,12 @@ func nuevaImagenDeUnBit(datos []byte, px *pixelesDeMuestras, ancho, alto, porFil
 
 // imagenDeUnBitEnColores es la imagen con el color de los ceros y el de los
 // unos ya calculados: opacos, o uno de ellos el transparente de ceros.
+// La tabla de 8 KiB solo se arma al leer filas de imágenes grandes: un glifo
+// Type 3 de 12×16 píxeles no paga 256 entradas en cada letra.
 func imagenDeUnBitEnColores(datos []byte, colores [2]color.NRGBA, ancho, alto, porFila int) *imagenDeUnBit {
-	m := &imagenDeUnBit{
-		datos: datos, porFila: porFila, ancho: ancho, alto: alto, tabla: new([256][32]byte), colores: colores,
+	return &imagenDeUnBit{
+		datos: datos, porFila: porFila, ancho: ancho, alto: alto, colores: colores,
 	}
-	for v := range m.tabla {
-		for k := range 8 {
-			c := m.colores[(v>>(7-k))&1]
-			copy(m.tabla[v][4*k:], []byte{c.R, c.G, c.B, c.A})
-		}
-	}
-	return m
 }
 
 func (m *imagenDeUnBit) ColorModel() color.Model { return color.NRGBAModel }
@@ -982,6 +998,28 @@ func (m *imagenDeUnBit) At(x, y int) color.Color {
 // NRGBA, que siendo opaca son los mismos.
 func (m *imagenDeUnBit) fila(y int, dst []byte) {
 	base := y * m.porFila
+	if m.tabla == nil && m.ancho*m.alto < 256 {
+		for x := 0; x < m.ancho; x++ {
+			var v byte
+			if i := base + x/8; i < len(m.datos) {
+				v = m.datos[i]
+			}
+			c := m.colores[(v>>(7-x&7))&1]
+			o := 4 * x
+			dst[o], dst[o+1], dst[o+2], dst[o+3] = c.R, c.G, c.B, c.A
+		}
+		return
+	}
+	if m.tabla == nil {
+		m.tabla = new([256][32]byte)
+		for v := range m.tabla {
+			for k := range 8 {
+				c := m.colores[(v>>(7-k))&1]
+				o := 4 * k
+				m.tabla[v][o], m.tabla[v][o+1], m.tabla[v][o+2], m.tabla[v][o+3] = c.R, c.G, c.B, c.A
+			}
+		}
+	}
 	for x := 0; x < m.ancho; x += 8 {
 		var v byte
 		if i := base + x/8; i < len(m.datos) {
@@ -1504,6 +1542,20 @@ func reducirMascara(datos []byte, ancho, alto, bpc, paso int, valor func(float64
 		}
 	}
 	return &mascaraAlfa{datos: out, ancho: oa, alto: oh}
+}
+
+// jpegDescartado dice si un JPEG válido tiene menos ancho o alto del que pide el
+// diccionario de imagen del PDF (`bug_603518`): PDFium no pinta nada (queda
+// blanco) en lugar de dejar un recuadro gris. Un JPEG cuya cabecera no se lee
+// sigue yendo por el recuadro de lo ilegible; si solo difieren las componentes
+// respecto a /ColorSpace, se pinta con los propios colores del JPEG.
+func (l *lienzo) jpegDescartado(st *pdfStream, datos []byte) bool {
+	cfg, err := configJPEG(datos)
+	if err != nil {
+		return false
+	}
+	ancho, alto := l.tamanoImagen(st.Dict)
+	return ancho <= 0 || alto <= 0 || ancho > cfg.Width || alto > cfg.Height
 }
 
 // jpegCMYK decodifica un JPEG de cuatro componentes con la semántica del PDF:

@@ -12,8 +12,9 @@ package ancla
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Max acota el ancla de un comentario: es JSON libre del cliente y se devuelve a todos los
@@ -23,11 +24,11 @@ const Max = 4096
 // maxTexto acota la hoja y el texto citado de un ancla.
 const maxTexto = 300
 
-var reID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+var reID = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 
 // reMarca es el id de un <mark data-comment-id>: hex, porque el editor lo usa sin escapar en un
 // selector.
-var reMarca = regexp.MustCompile(`^[0-9a-f]{1,64}$`)
+var reMarca = expresion.Perezosa(`^[0-9a-f]{1,64}$`)
 
 // EsID dice si s es un id de ancla válido (de una fila, una columna, un dibujo o un nodo).
 func EsID(s string) bool { return reID.MatchString(s) }

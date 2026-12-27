@@ -8,11 +8,14 @@ package rooms
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2/test"
+	"github.com/zalando/go-keyring"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
@@ -80,5 +83,22 @@ func TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo(t *testing.T) {
 	relojes[EsperaBusqueda]()
 	if !s.pidio("Search(hola)") || l.Estado != SinPermiso || l.textoEstado() == "Falló la búsqueda" {
 		t.Errorf("mx.ErrUnsupported deja %v, %q (%v)", l.Estado, l.textoEstado(), s.llamadas)
+	}
+}
+
+// D4: ConSesion en rooms.Cifrado conecta SalidasSinClave y AnadirPasskey en el panel
+// de Matrix para que una cuenta SSO sin clave pueda añadir una passkey desde Rooms.
+func TestRoomsCifradoConSesionConectaSalidasPasskey(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	keyring.MockInit()
+	sa, _, _ := salaEn(t, &servicioFalso{}, 800)
+	s := sesion.Abrir(test.NewApp(), "sytue.eu")
+	c := NuevoCifrado(sa, &api.Rooms{}, mx.Config{}, nil)
+	c.ConSesion(s)
+	if c.SalidasSinClave == nil || c.AnadirPasskey == nil {
+		t.Fatalf("ConSesion no conectó las salidas D4 en Rooms: SalidasSinClave=%v AnadirPasskey=%v", c.SalidasSinClave != nil, c.AnadirPasskey != nil)
 	}
 }

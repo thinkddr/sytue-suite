@@ -112,7 +112,7 @@ func (w *escritorDeTexto) cadena(e *cadenaDeBloques, elegidos []*bloqueDeTexto, 
 	if v, sabe := medido.entrePalabras(); sabe {
 		medido.espaciado.palabras = v
 	}
-	co.b, co.c, co.palabras, co.cambio.ajustes = &medido, w.contexto(todo.primero().nivel), medido.espaciado.palabras, medido.ajustes
+	co.b, co.c, co.palabras, co.cambio.ajustes = &medido, w.contexto(todo.primero().pagina, todo.primero().nivel), medido.espaciado.palabras, medido.ajustes
 	co.antes, co.tramos = medido.unidades()
 	co.textoDeCadena(elegidos, c)
 	co.viene, co.estilo = casarTexto(co.antes, co.nuevo)
@@ -228,7 +228,7 @@ func (c *compositor) vaIgual(n int) bool {
 	}
 	c.abrirLaSiguiente(c.b.renglones[n].em)
 	k, de := &c.cajas[c.abierta], c.deQueCaja(n)
-	return !k.todo && k.alinear == de.b.alinear && math.Abs(k.ancho-de.antes) < 0.01*k.b.em
+	return k.b.pagina == de.b.pagina && !k.todo && k.alinear == de.b.alinear && math.Abs(k.ancho-de.antes) < 0.01*k.b.em
 }
 
 // otraColumna: ese renglón de antes no se partiría ahora por donde se partía.
@@ -294,5 +294,5 @@ func (c *compositor) apuntarCaja(i int, a *apunteDeRenglon) {
 	}
 	caja := k.cajaDeTexto
 	caja.entre *= max(1, em/k.b.em)
-	a.cadena, a.lugar, a.caja = k.b.enlace.n, k.lugar, caja.apuntada(empieza, em)
+	a.cadena, a.lugar, a.global, a.caja = k.b.enlace.n, k.lugar, k.b.enlace.global, caja.apuntada(empieza, em)
 }

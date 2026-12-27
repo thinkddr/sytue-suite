@@ -797,6 +797,7 @@ function Menus({ abierta }: { abierta: boolean }) {
   return (
     <Fila rotulo="Menú, panel y ayuda">
       <Dropdown
+        cierraAlElegir
         label="Acciones"
         trigger={(props) => (
           <Button

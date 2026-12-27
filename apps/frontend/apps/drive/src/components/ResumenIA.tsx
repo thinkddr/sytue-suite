@@ -9,42 +9,62 @@
  * es un documento estropeado, y aquí no hay nada que revertir porque no hay
  * nada que escribir.
  *
+ * CON UN FICHERO DE LA BÓVEDA (`leer`, ADR 0098) lo descifra este dispositivo y va su
+ * texto, no su ruta: el servidor no puede abrirlo. Como eso saca el contenido del cifrado,
+ * no se manda nada al abrir el diálogo: se dice, y se pide con un botón.
+ *
  * El texto llega en Markdown —el modelo escribe así aunque se le pida que no— y
  * se pinta con `bloquesDe`, el mismo analizador que usan el editor y las notas.
  * Nunca se inyecta HTML: esto es texto de un tercero.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Icon, Modal, Spinner } from '@sytue/ui';
+import { Button, Icon, Modal, Spinner, useUltimo } from '@sytue/ui';
 import { bloquesDe, textoPlano } from '@sytue/ai';
+import { AvisoIACifrada } from '@sytue/shell/vault';
+import type { Locale } from '@sytue/i18n';
 import type { useT } from '../i18n/index.js';
 
 interface Props {
   t: ReturnType<typeof useT>;
-  /** Ruta absoluta del fichero en Drive. */
+  /** Ruta absoluta del fichero en Drive; con `leer`, solo lo identifica. */
   path: string;
+  /** El texto de un fichero de la bóveda, descifrado aquí. */
+  leer?: ((signal: AbortSignal) => Promise<string>) | undefined;
+  /** El idioma del aviso; hace falta con `leer`. */
+  locale?: Locale | undefined;
   nombre: string;
   onClose: () => void;
 }
 
-export function ResumenIA({ t, path, nombre, onClose }: Props): JSX.Element {
+export function ResumenIA({ t, path, leer, locale, nombre, onClose }: Props): JSX.Element {
   const [texto, setTexto] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(true);
+  // Con la bóveda se espera a que la persona lo pida.
+  const [pedido, setPedido] = useState(leer === undefined);
+  const [busy, setBusy] = useState(pedido);
   const [copiado, setCopiado] = useState(false);
   const [accion, setAccion] = useState<'resumir' | 'puntos'>('resumir');
 
+  const leerRef = useUltimo(leer);
+
   useEffect(() => {
+    if (!pedido) return;
     let vivo = true;
+    const controller = new AbortController();
     setBusy(true);
     setError(null);
     setCopiado(false);
     void (async () => {
       try {
+        const deLaBoveda = await leerRef.current?.(controller.signal);
         const res = await fetch('/drive/api/ai', {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ path, accion }),
+          body: JSON.stringify(
+            deLaBoveda === undefined ? { path, accion } : { texto: deLaBoveda, accion },
+          ),
+          signal: controller.signal,
         });
         const cuerpo: unknown = res.ok ? await res.json() : null;
         const salida =
@@ -64,8 +84,9 @@ export function ResumenIA({ t, path, nombre, onClose }: Props): JSX.Element {
     // petición anterior, que si no puede llegar la segunda y pisarla la primera.
     return () => {
       vivo = false;
+      controller.abort();
     };
-  }, [path, accion, t]);
+  }, [path, accion, t, pedido, leerRef]);
 
   const bloques = texto === '' ? [] : bloquesDe(texto);
 
@@ -82,7 +103,11 @@ export function ResumenIA({ t, path, nombre, onClose }: Props): JSX.Element {
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('preview.close')}
           </Button>
-          {!busy && error === null ? (
+          {!pedido ? (
+            <Button type="button" onClick={() => setPedido(true)}>
+              {t('ai.summarize')}
+            </Button>
+          ) : !busy && error === null ? (
             <Button
               type="button"
               variant="secondary"
@@ -127,7 +152,9 @@ export function ResumenIA({ t, path, nombre, onClose }: Props): JSX.Element {
         </Button>
       </div>
 
-      {busy ? (
+      {leer && locale ? <AvisoIACifrada locale={locale} class="mb-3" /> : null}
+
+      {!pedido ? null : busy ? (
         <div class="flex items-center justify-center gap-2 py-8">
           <Spinner size={20} />
           <span class="text-text-muted text-sm">{t('ai.working')}</span>

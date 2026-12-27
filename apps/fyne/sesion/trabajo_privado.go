@@ -450,6 +450,7 @@ type privateShutdown struct {
 }
 
 func (s *Suite) salirProtegido(ctx context.Context, discard bool) error {
+	s.prepararSalidaConEsperas(ctx)
 	identity := s.Sesion.SnapshotIdentity()
 	available, err := ajustes.EstadoTrabajoSesionCompartido()
 	if err != nil {

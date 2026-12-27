@@ -329,7 +329,7 @@ export const da: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Login blokeret efter mislykkede forsøg',
   'activity.kind.password_changed': 'Adgangskode ændret',
   'activity.kind.mfa_enabled': 'Totrinsbekræftelse slået til',
-  'activity.kind.mfa_disabled': 'Totrinsbekræftelse slået fra',
+  'activity.kind.mfa_disabled': 'Godkendelsesapp fjernet',
   'activity.kind.recovery_codes': 'Nye gendannelseskoder',
   'activity.kind.passkey_added': 'Adgangsnøgle tilføjet',
   'activity.kind.passkey_removed': 'Adgangsnøgle fjernet',

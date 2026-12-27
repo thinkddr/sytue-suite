@@ -45,7 +45,7 @@ const periodoAvisoRetiradas = 24 * time.Hour
 // periodoAvisoRetiradas. Con hubnotify.UnaVez, en memoria: con N réplicas salen
 // como mucho N al día, y uno más tras cada reinicio, que también sirve para
 // volver a verlo tras desplegar. Su valor cero sirve: el freno se crea con la
-// primera. Las pruebas lo fijan antes, con una ventana corta.
+// primera.
 type avisosDeRetiradas struct {
 	crear sync.Once
 	vez   *hubnotify.UnaVez
@@ -54,9 +54,7 @@ type avisosDeRetiradas struct {
 // primera dice si `clave` no se ha dicho en el periodo, y la anota.
 func (a *avisosDeRetiradas) primera(clave string) bool {
 	a.crear.Do(func() {
-		if a.vez == nil {
-			a.vez = hubnotify.NuevaUnaVez(periodoAvisoRetiradas)
-		}
+		a.vez = hubnotify.NuevaUnaVez(periodoAvisoRetiradas)
 	})
 	return a.vez.Primera(clave)
 }

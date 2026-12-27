@@ -74,23 +74,15 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 		}
 		return cifrado.ApplicationView{Object: ui.NuevoVacio(text("matrix.title"), ""), Detach: func() { host.driveRepository.CompareAndSwap(access, nil) }}
 	}
-	// Los originales van a la bóveda directa cuando la web ya llevó ahí el Drive
-	// de esa persona, y si no, a Matrix como hasta ahora (ADR 0086).
+	// Los originales van siempre a la bóveda directa (ADR 0086).
 	host.drive, host.driveFailure = cifrado.NuevaAplicacionDrive(cifrado.AplicacionDriveConfig{
-		Matrix: cifrado.PrivateApplicationConfig[*privateDrive.Repository]{
-			Suite: suite, Application: application, Window: window, Product: "drive", Translate: text,
-			CanStart: func() bool { return host.needed && host.neededBy == suite.Sesion.SnapshotIdentity() },
-			Build: func(ctx context.Context, resources *cifrado.Resources[*mx.Client]) (cifrado.ApplicationPlan[*privateDrive.Repository], error) {
-				return cifrado.NewDriveApplicationPlan(ctx, resources, suite.URL("drive"), suite.URL("rooms"))
-			},
-			Mount: func(_ context.Context, resources *cifrado.Resources[*mx.Client], repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
-				return mountDrive(resources, repository), nil
-			},
-			State: func(state cifrado.ApplicationState, _ error) {
-				if state == cifrado.ApplicationReady && host.photos != nil {
-					host.photos.Retry()
-				}
-			},
+		Suite:     suite,
+		Translate: text,
+		CanStart:  func() bool { return host.needed && host.neededBy == suite.Sesion.SnapshotIdentity() },
+		State: func(state cifrado.ApplicationState, _ error) {
+			if state == cifrado.ApplicationReady && host.photos != nil {
+				host.photos.Retry()
+			}
 		},
 		MontarBoveda: func(_ context.Context, resources cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 			return mountDrive(resources, repository), nil
@@ -159,6 +151,25 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 			// privado de la cuenta (driveDeSubida).
 			identity := suite.Sesion.SnapshotIdentity()
 			return montar(almacenPhotos{cuenta: cuenta, identity: identity, driveDeSubida: host.driveDeSubida(cuenta, identity, suite.URL("drive"), text), galeriaCifrada: host.galeriaCifrada(cuenta, identity, suite.URL("drive"), text)}) //nolint:contextcheck // La galería vive lo que la cuenta.
+		},
+		// D5: con la fuente retenida, los enlaces públicos (/p/<token>) abren el álbum
+		// público sin sesión ni datos privados de la cuenta.
+		Local: func() (cifrado.ApplicationView, error) {
+			presenter := newPublicPhotosPresenter(application, window, suite, translate)
+			host.presenter.Store(presenter)
+			if u := host.pendiente.Load(); u != nil {
+				if token := photoView.TokenDeEnlace(u); token != "" {
+					host.pendiente.CompareAndSwap(u, nil)
+					presenter.app.AbrirPublico(token)
+				}
+			}
+			return cifrado.ApplicationView{
+				Object: presenter.app.Objeto(),
+				Detach: func() {
+					presenter.app.Cerrar()
+					host.presenter.CompareAndSwap(presenter, nil)
+				},
+			}, nil
 		},
 	})
 	if err != nil {
@@ -341,17 +352,31 @@ func esEnlaceDePhotos(u *url.URL) bool {
 }
 
 // atender abre lo que pide un enlace en la galería montada; sin ella, lo guarda para
-// cuando se monte. En el hilo de la interfaz.
+// cuando se monte. Con un enlace público (/p/<token>, D5) entra en modo local aunque
+// la fuente de Photos de la cuenta esté retenida. En el hilo de la interfaz.
 func (h *photosStorage) atender(u *url.URL) {
+	token := photoView.TokenDeEnlace(u)
 	current := h.presenter.Load()
 	if current == nil {
 		if esEnlaceDePhotos(u) {
 			h.pendiente.Store(u)
 		}
+		if token != "" && h.photos != nil {
+			h.photos.AbrirLocal()
+		}
 		return
 	}
-	if token := photoView.TokenDeEnlace(u); token != "" {
+	if token != "" {
 		current.app.AbrirPublico(token)
+		return
+	}
+	// En modo local público (resources == nil) solo se atienden enlaces públicos; los
+	// propios/compartidos esperan a la cuenta real.
+	if current.resources == nil {
+		if esEnlaceDePhotos(u) {
+			h.pendiente.Store(u)
+		}
+		return
 	}
 	if album := photoView.AlbumDeEnlace(u); album != "" {
 		current.app.AbrirCompartido(album)

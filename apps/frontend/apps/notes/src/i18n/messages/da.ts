@@ -141,7 +141,7 @@ export const da: AppCatalog<typeof en> = {
   'notebook.title': 'Navn',
   'layout.label': 'Layout',
   'layout.tree': 'Træ',
-  'layout.tree.hint': 'Noter som træ til venstre, noten til højre. Standard.',
+  'layout.tree.hint': 'Noter som træ til venstre, noten til højre.',
   'tree.rename': 'Omdøb',
   'tree.newInside': 'Ny note indeni',
   'tree.unnest': 'Flyt ud af sin forælder',

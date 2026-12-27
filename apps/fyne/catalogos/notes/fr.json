@@ -424,7 +424,7 @@
   "layout.list": "Liste",
   "layout.list.hint": "Une note après l’autre",
   "layout.tree": "Arborescence",
-  "layout.tree.hint": "Les notes en arbre à gauche, la note à droite. La vue par défaut.",
+  "layout.tree.hint": "Les notes en arbre à gauche, la note à droite.",
   "link.calendar": "Événement lié",
   "link.calendarAdd": "Lier un événement du calendrier",
   "link.roomsBoard": "Carnet de ce salon",

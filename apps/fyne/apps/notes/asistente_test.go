@@ -120,3 +120,71 @@ func TestComoSeAplicaLoQueDiceElAsistente(t *testing.T) {
 		t.Errorf("el fallo no se dice: %d barras, avisos %v", len(falla.barras()), avisos)
 	}
 }
+
+// TestElAsistenteSoloSustituyeLoQueSeLePaso: mientras contesta —hasta minuto y medio— se sigue
+// escribiendo y tocando la nota. La respuesta va en el sitio de lo que se le pasó; si ya no está
+// igual, o no se le pasó entero, entra en el cursor sin quitar nada.
+//
+// VISTO EN ROJO: con «mundo» pedido y «hola» marcado al llegar, la respuesta pisaba «hola»; lo
+// escrito entretanto se iba con la nota entera; y de una nota de más de MaxContextoIA letras se
+// mandaba el principio y se sustituía toda.
+func TestElAsistenteSoloSustituyeLoQueSeLePaso(t *testing.T) {
+	larga := strings.Repeat("a", MaxContextoIA+1)
+	for _, c := range []struct {
+		que, nota, responde string
+		ancla, cur          Pos
+		entretanto          func(*EditorNota)
+		quiero              string
+	}{
+		{
+			"se marca otra palabra", "<p>hola mundo</p>", "MUNDO",
+			Pos{0, 5},
+			Pos{0, 10},
+			func(e *EditorNota) { e.ancla, e.cur = Pos{0, 0}, Pos{0, 4} }, "<p>hola MUNDO</p>",
+		},
+		{
+			"se quita la marca", "<p>hola mundo</p>", "MUNDO",
+			Pos{0, 5},
+			Pos{0, 10},
+			func(e *EditorNota) { e.ancla, e.cur = Pos{0, 0}, Pos{0, 0} }, "<p>hola MUNDO</p>",
+		},
+		{
+			"se escribe con la marca puesta en otro sitio", "<p>hola mundo</p>", "MUNDO",
+			Pos{0, 5},
+			Pos{0, 10},
+			func(e *EditorNota) {
+				e.ancla, e.cur = Pos{0, 10}, Pos{0, 10}
+				e.escribir(" y más")
+				e.ancla = Pos{0, 0}
+			}, "<p>hola mundo y másMUNDO</p>",
+		},
+		{
+			"se escribe tras pedir la nota entera", "<p>uno</p>", "UNO",
+			Pos{0, 3},
+			Pos{0, 3},
+			func(e *EditorNota) { e.escribir(" dos ") }, "<p>uno dos UNO</p>",
+		},
+		{
+			"con formato y algo marcado al llegar", "<p>uno</p>", "- a\n- b",
+			Pos{0, 3},
+			Pos{0, 3},
+			func(e *EditorNota) { e.ancla = Pos{0, 0} }, "<p>uno</p><ul><li>a</li><li>b</li></ul>",
+		},
+		{"no cabe entera", "<p>" + larga + "</p>", "B", Pos{0, len(larga)}, Pos{0, len(larga)}, func(*EditorNota) {}, "<p>" + larga + "B</p>"},
+	} {
+		sigue := make(chan struct{})
+		ed := NuevoEditorNota(trInterno(t), Leer(c.nota), "")
+		ed.ConAsistente(func(context.Context, api.PeticionIA) (string, error) {
+			<-sigue
+			return c.responde, nil
+		}, "es")
+		ed.ancla, ed.cur = c.ancla, c.cur
+		ed.PedirIA(func(s string) api.PeticionIA { return PeticionIA("corregir", s) })
+		c.entretanto(ed)
+		close(sigue)
+		esperarIA(t, ed)
+		if got := ed.HTML(); got != c.quiero {
+			t.Errorf("%s: deja %.80q", c.que, got)
+		}
+	}
+}

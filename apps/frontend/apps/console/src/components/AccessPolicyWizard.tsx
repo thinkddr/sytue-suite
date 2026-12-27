@@ -31,6 +31,7 @@ import {
 } from '@sytue/ui';
 import type { ReviewItem, WizardStep } from '@sytue/ui';
 import { contiene, formatDate, formatList, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import type { ConsoleMessageKey, T } from '../i18n/index.js';
 import type { AccessAction, AccessPolicy, AccessPolicyInput, AdminGroup } from '../lib/types.js';
 
@@ -493,6 +494,9 @@ export default function AccessPolicyWizard({
   const [step, setStep] = useState(editing ? 3 : (inicial?.paso ?? 0));
   const [busy, setBusy] = useState(false);
   const [understood, setUnderstood] = useState(false);
+  // Con la sesión caída, guardar no es «No se pudo guardar»: es volver a entrar, en otra
+  // pestaña para no perder la regla ya redactada (useSesionCaida).
+  const sesion = useSesionCaida({ locale });
 
   const set = <K extends keyof PolicyFormState>(k: K, v: PolicyFormState[K]) =>
     setForm((f) => ({ ...f, [k]: v }));
@@ -536,7 +540,7 @@ export default function AccessPolicyWizard({
       end_minute: timeToMin(form.endTime),
     };
     try {
-      const res = await fetch(
+      const res = await sesion.mandar(
         editing
           ? `/api/admin/access-policies/${encodeURIComponent(editing.id)}`
           : '/api/admin/access-policies',
@@ -546,6 +550,7 @@ export default function AccessPolicyWizard({
           body: JSON.stringify(payload),
         },
       );
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       onSaved((await res.json()) as AccessPolicy);
       setStep(4);
@@ -906,6 +911,7 @@ export default function AccessPolicyWizard({
     onNext: () => void save(),
     content: (
       <div class="flex flex-col gap-4">
+        {sesion.aviso}
         <InlineHelp tone="neutral" title={t('wizard.accessPolicy.sentenceTitle')}>
           {sentence}
         </InlineHelp>

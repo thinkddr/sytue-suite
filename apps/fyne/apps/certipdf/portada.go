@@ -95,11 +95,12 @@ type Portada struct {
 	// AlReintentar vuelve a pedir los recientes tras un fallo, sin salir de la portada.
 	AlReintentar func()
 
-	// AlCrear crea un PDF en blanco; AlElegir abre el selector de ficheros; AlEscanear,
-	// el de fotos; AlPegar lo hace de lo que hay copiado; AlAbrir abre un reciente.
-	AlCrear, AlElegir, AlEscanear, AlPegar func()
-	AlAbrir                                func(api.File)
-	Refresco                               ui.RefrescoLista
+	// AlCrear crea un PDF en blanco; AlPlantilla abre el diálogo de plantillas; AlElegir abre
+	// el selector de ficheros; AlEscanear, el de fotos; AlPegar lo hace de lo que hay copiado;
+	// AlAbrir abre un reciente.
+	AlCrear, AlPlantilla, AlElegir, AlEscanear, AlPegar func()
+	AlAbrir                                             func(api.File)
+	Refresco                                            ui.RefrescoLista
 
 	filtro   *ui.Entrada
 	consulta string
@@ -183,6 +184,10 @@ func (p *Portada) recomponer() {
 	m.nuevo = ui.NuevoVersal(t("list.new.heading"), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v))
 	m.reciente = ui.NuevoVersal(t("list.recent.heading"), tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v))
 	m.acceso = nuevoAccesoPDF(t("kind.pdf"), t("list.new.blank"), t("list.new.creating"), p.Creando, p.AlCrear)
+	m.accesoPlantilla = nil
+	if p.AlPlantilla != nil {
+		m.accesoPlantilla = nuevoAccesoPDF(t("pdf.template.title"), t("pdf.template.pick"), t("pdf.template.creating"), p.Creando, p.AlPlantilla)
+	}
 	m.abrir = p.cajaAbrir()
 	m.errorCrear = nil
 	if p.ErrorCrear {
@@ -213,6 +218,9 @@ func (p *Portada) recomponer() {
 	}
 	objs := append(append([]fyne.CanvasObject{m.titulo, m.lema}, m.nuevo.Objetos()...), m.reciente.Objetos()...)
 	objs = append(objs, m.acceso, m.abrir)
+	if m.accesoPlantilla != nil {
+		objs = append(objs, m.accesoPlantilla)
+	}
 	if p.conFiltro() {
 		objs = append(objs, p.filtro)
 	}
@@ -432,6 +440,7 @@ type marcoPortada struct {
 	lema            *ui.Parrafo
 	nuevo, reciente *ui.Versal
 	acceso          *accesoPDF
+	accesoPlantilla *accesoPDF
 	abrir           fyne.CanvasObject
 	ayudaAbrir      *ui.Parrafo
 	errorCrear      *ui.Rotulo
@@ -485,12 +494,21 @@ func (m *marcoPortada) colocar(t fyne.Size, mover bool) float32 {
 	aAbrir := m.abrir.MinSize()
 	if m.ventana >= ui.CorteLG {
 		col := (ancho - editor.HuecoAccesos) / 3
-		mv(m.acceso, fyne.NewPos(x, y), fyne.NewSize(col, editor.MedidaAccesoNuevo()))
+		altoIzq := editor.MedidaAccesoNuevo()
+		mv(m.acceso, fyne.NewPos(x, y), fyne.NewSize(col, altoIzq))
+		if m.accesoPlantilla != nil {
+			mv(m.accesoPlantilla, fyne.NewPos(x, y+altoIzq+editor.HuecoAccesos), fyne.NewSize(col, editor.MedidaAccesoNuevo()))
+			altoIzq += editor.HuecoAccesos + editor.MedidaAccesoNuevo()
+		}
 		mv(m.abrir, fyne.NewPos(x+col+editor.HuecoAccesos, y), fyne.NewSize(2*col, aAbrir.Height))
-		y += max(editor.MedidaAccesoNuevo(), aAbrir.Height)
+		y += max(altoIzq, aAbrir.Height)
 	} else {
 		mv(m.acceso, fyne.NewPos(x, y), fyne.NewSize(ancho, editor.MedidaAccesoNuevo()))
 		y += editor.MedidaAccesoNuevo() + editor.HuecoAccesos
+		if m.accesoPlantilla != nil {
+			mv(m.accesoPlantilla, fyne.NewPos(x, y), fyne.NewSize(ancho, editor.MedidaAccesoNuevo()))
+			y += editor.MedidaAccesoNuevo() + editor.HuecoAccesos
+		}
 		mv(m.abrir, fyne.NewPos(x, y), fyne.NewSize(ancho, aAbrir.Height))
 		y += aAbrir.Height
 	}

@@ -3059,7 +3059,7 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Ten PDF jest w Twoim zaszyfrowanym Drive: jest odszyfrowywany tylko na tym urządzeniu, gdzie możesz go przeglądać, komentować, wypełniać, porządkować, chronić, zaczerniać, edytować, porównywać, drukować i podpisywać. To, co zapiszesz, wraca zaszyfrowane.',
   'pdf.vault.serverOnly':
-    'Z zaszyfrowanym Drive niedostępne są prośby o podpis, rozpoznawanie tekstu i asystent: wymagają, by usługa przeczytała PDF. Wszystko inne dzieje się na tym urządzeniu.',
+    'Z zaszyfrowanym Drive niedostępne są prośby o podpis i rozpoznawanie tekstu: wymagają, by usługa przeczytała PDF. Asystent otrzymuje treść tylko wtedy, gdy go używasz. Wszystko inne dzieje się na tym urządzeniu.',
   'pdf.vault.notFound.title': 'Tego pliku PDF nie ma na Twoim zaszyfrowanym Dysku',
   'pdf.vault.notFound.description':
     'Mógł zostać przeniesiony lub usunięty. Poszukaj go w Sytue Drive.',
@@ -4137,6 +4137,8 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.select.many': 'Zaznacz kilka',
   'pdf.field.hint':
     'Wybierz pole, aby je zmienić, z klawiszem Shift jeszcze jedno, albo narysuj nowe.',
+  'pdf.field.hint.touch':
+    'Stuknij pole, aby je zmienić, wybierz kilka na jego pasku lub narysuj nowe.',
   'pdf.field.repeat': 'Powtórz na innych stronach',
   'pdf.field.kind.radio': 'Przycisk opcji',
   'pdf.saved.fieldsChanged': 'Pola zmienione',
@@ -4165,6 +4167,8 @@ export const pl: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Edytuj tekst',
   'pdf.block.hint':
     'Kliknij tekst, aby go przesunąć, i kliknij dwukrotnie, aby w nim pisać, albo kliknij puste miejsce, aby dodać nowy.',
+  'pdf.block.hint.touch':
+    'Stuknij tekst, aby go zaznaczyć, i jeszcze raz, aby w nim pisać, lub stuknij puste miejsce, aby dodać kolejny.',
   'pdf.block.keys':
     'Enter, aby pisać, strzałki przesuwają, Ctrl i strzałki zmieniają szerokość, Shift i Enter wybierają kolejny, Delete usuwa.',
   'pdf.block.name': 'Tekst: {text}',
@@ -5025,6 +5029,7 @@ export const pl: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'To nie jest zakres ani nazwa z tego skoroszytu.',
   'sheet.valid.promptTitle': 'Tytuł komunikatu wejściowego',
   'sheet.valid.prompt': 'Komunikat wejściowy',
+  'sheet.valid.errorTitle': 'Tytuł komunikatu o błędzie',
   'sheet.period.today': 'Dzisiaj',
   'sheet.period.yesterday': 'Wczoraj',
   'sheet.period.tomorrow': 'Jutro',
@@ -5071,4 +5076,58 @@ export const pl: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Próba trwała {total}. Czy chcesz zapisać czas każdego slajdu na potrzeby automatycznego przechodzenia?',
   'slides.find.locked': 'Zablokowany tekst nie został zmieniony',
+  'pdf.measure.calibrate': 'Kalibruj skalę',
+  'pdf.measure.calibrateHint': 'Narysuj linię wzdłuż znanej długości na stronie.',
+  'pdf.measure.knownLength': 'Znana długość',
+  'pdf.measure.unit': 'Jednostka',
+  'pdf.measure.applyScale': 'Zastosuj skalę',
+  'pdf.measure.saveToPage': 'Zapisz na stronie',
+  'pdf.measure.savedScale': 'Zapisano skalę pomiaru.',
+  'pdf.measure.fromPlan': 'Z rysunku (1:{n})',
+  'pdf.measure.perPage': 'Tylko ta strona',
+  'pdf.measure.allPages': 'Wszystkie strony',
+  'pdf.print.marks': 'Znaczniki cięcia i spadu',
+  'pdf.print.bleed': 'Spad (mm)',
+  'pdf.print.overprint': 'Symuluj nadruk',
+  'pdf.print.byBookmarks': 'Wybierz według zakładek',
+  'pdf.print.bookmarksHint': 'Zaznacz zakładki, których strony chcesz wydrukować.',
+  'pdf.export.interlaced': 'Z przeplotem (progresywny)',
+  'pdf.template.title': 'Z szablonu',
+  'pdf.template.pick': 'Szablon',
+  'pdf.template.size': 'Rozmiar strony',
+  'pdf.template.landscape': 'Poziomo',
+  'pdf.template.pages': 'Strony',
+  'pdf.template.docTitle': 'Tytuł (opcjonalnie)',
+  'pdf.template.create': 'Utwórz PDF',
+  'pdf.template.creating': 'Tworzenie…',
+  'pdf.template.failed': 'Nie udało się utworzyć pliku PDF z szablonu.',
+  'pdf.template.kind.blanco': 'Pusty',
+  'pdf.template.kind.rayado': 'W linie',
+  'pdf.template.kind.cuadricula': 'W kratkę',
+  'pdf.template.kind.puntos': 'W kropki',
+  'pdf.template.kind.factura': 'Faktura',
+  'pdf.template.kind.acta': 'Protokół ze spotkania',
+  'pdf.template.kind.carta': 'List',
+  'pdf.template.kind.informe': 'Raport',
+  'pdf.index.use': 'Użyj indeksu pełnotekstowego',
+  'pdf.index.status': 'Indeks: {n} dokumentów',
+  'pdf.index.empty': 'Nie zindeksowano jeszcze żadnych dokumentów',
+  'pdf.index.building': 'Indeksowanie {done} z {total}…',
+  'pdf.index.rebuild': 'Zaktualizuj indeks',
+  'pdf.index.clear': 'Wyczyść indeks',
+  'pdf.index.fromCache': 'Wyszukano w indeksie',
+  'pdf.batch.exportForm': 'Eksportuj dane formularza',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Chroń certyfikatem',
+  'pdf.batch.protectCertHint':
+    'Wklej certyfikat każdej osoby w formacie PEM albo wybierz pliki .pem lub .cer. Plik PDF otworzą tylko osoby z odpowiednim kluczem prywatnym.',
+  'pdf.batch.protectCertLabel': 'Certyfikaty osób, które będą mogły go otworzyć (PEM)',
+  'pdf.batch.protectCertPick': 'Wybierz pliki certyfikatów…',
+  'pdf.batch.protectCertLast':
+    'Ten krok jest wykonywany na końcu serii, ponieważ szyfrowania certyfikatem nie można ponownie otworzyć hasłem.',
+  'pdf.objects.editPoints': 'Edytuj punkty',
+  'pdf.objects.editPointsHint':
+    'Przeciągnij wierzchołki lub uchwyty krzywej, aby zmienić kształt ścieżki. Naciśnij Esc, aby zakończyć.',
+  'pdf.objects.textClipNote':
+    'Przycięty tekstem: możesz zawęzić przycięcie lub zmienić krycie, ale nie można przesunąć obiektu ani usunąć przycięcia.',
 };

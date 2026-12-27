@@ -859,6 +859,7 @@
   "trash.purgeBodyFolder": "“{name}” un visa tajā esošā saturs tiks izdzēsts no Sytue serveriem kopā ar versiju vēsturi. Pēc tam to vairs nevarēs atgūt ne šeit, ne ar atbalsta dienesta palīdzību. Toties atbrīvosiet tā aizņemto vietu.",
   "trash.purgeDenied": "“{name}” nevar izdzēst",
   "trash.purgeFailed": "Dzēšana neizdevās.",
+  "trash.purgeSourceRetained": "Serveris joprojām glabā daļu vecās kopijas (piemēram, ja tā ir kopīgota vai mainījusies pēc šifrēšanas).",
   "trash.purgeTitle": "Dzēst neatgriezeniski?",
   "trash.purged": "“{name}” ir neatgriezeniski izdzēsts.",
   "trash.restore": "Atjaunot",

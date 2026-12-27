@@ -251,9 +251,10 @@ export function useAplicarYCerrar(t: DocsT, onAplicar: Aplicar, onCerrar: () => 
     fallo,
     aplicar: async (cuerpo: Record<string, unknown>, mensaje = ''): Promise<boolean> => {
       setFallo('');
-      const hecho = await onAplicar(cuerpo, mensaje, (e) =>
-        setFallo(mensajeDeError(e, t, 'pdf.error.apply')),
-      );
+      const hecho = await onAplicar(cuerpo, mensaje, (e) => {
+        setFallo(mensajeDeError(e, t, 'pdf.error.apply'));
+        return true;
+      });
       if (hecho) onCerrar();
       return hecho;
     },

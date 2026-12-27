@@ -25,7 +25,8 @@ import { productColor } from '@sytue/config';
 import { docsT } from '../i18n';
 import { r } from '../lib/rutas';
 import { AbrirPdf } from './Abrir';
-import { crearPdfEnBlanco } from './crear';
+import { pdfEnBlanco } from './blanco';
+import { crearPdfDesdePlantilla, crearPdfEnBlanco, type OpcionesPlantillaPdf } from './crear';
 import type { PdfReciente } from '../pages/api/pdf-recientes';
 import { PdfGlyph } from '../components/DocList';
 import {
@@ -36,8 +37,12 @@ import {
   type PeticionesFirma,
 } from './api';
 import { mensajeDeError } from './errores';
-import { driveEnBoveda } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado, driveEnBoveda } from '../editor/state/driveCifrado';
+import { guardarPlantillaEnBoveda, subirPdfABoveda } from './dispositivo/editarEnBoveda';
+import { motorDelNavegador } from './dispositivo/motorPdf';
+import type { AbrirDrive, CrearMotor } from './EstudioBoveda';
 import { FirmarEnDispositivo } from './FirmarEnDispositivo';
+import { PlantillaPdf } from './PlantillaPdf';
 
 /**
  * Las peticiones de firma, arriba del todo cuando las hay: las que me hacen
@@ -218,11 +223,18 @@ export function PortadaPdf({
   locale,
   actor = '',
   tenant,
+  abrirDrive,
+  crearMotor,
+  onAbrirRuta,
 }: {
   locale: Locale;
   /** Quién es y de qué organización: con ellos se mira si su Drive está en la bóveda. */
   actor?: string;
   tenant?: string | undefined;
+  /** Sustituibles en pruebas para abrir la bóveda o el motor local. */
+  abrirDrive?: AbrirDrive | undefined;
+  crearMotor?: CrearMotor | undefined;
+  onAbrirRuta?: ((url: string) => void) | undefined;
 }) {
   const t = docsT(locale);
   // Con el Drive en la bóveda (ADR 0086), su propia firma se hace en el dispositivo.
@@ -240,6 +252,7 @@ export function PortadaPdf({
   const [query, setQuery] = useState('');
   const [creando, setCreando] = useState(false);
   const [errorCrear, setErrorCrear] = useState(false);
+  const [plantillaAbierta, setPlantillaAbierta] = useState(false);
 
   // Un fallo de red no puede dejar la portada sin salida: «Reintentar» vuelve a
   // pedir la lista sin recargar la página (y sin perder el filtro escrito).
@@ -265,17 +278,76 @@ export function PortadaPdf({
     return (lista ?? []).filter((p) => !q || contiene(p.name, q));
   }, [lista, query]);
 
+  const ir = (url: string) => {
+    if (onAbrirRuta) {
+      setCreando(false);
+      setPlantillaAbierta(false);
+      onAbrirRuta(url);
+    } else {
+      window.location.assign(url);
+    }
+  };
+
   const crear = async () => {
     if (creando) return;
     setCreando(true);
     setErrorCrear(false);
     try {
-      const path = await crearPdfEnBlanco(t('pdf.new.filename'));
-      window.location.assign(r(`/pdf?path=${encodeURIComponent(path)}`));
+      let path: string;
+      if (enBoveda) {
+        const vida = new AbortController();
+        const d = await (
+          abrirDrive ?? ((signal) => abrirRepositorioCifrado({ actor, tenant, signal }))
+        )(vida.signal);
+        const bytes = pdfEnBlanco();
+        try {
+          path = await subirPdfABoveda({
+            repositorio: d.repository,
+            nombre: t('pdf.new.filename'),
+            datos: bytes,
+            signal: d.signal,
+          });
+        } finally {
+          bytes.fill(0);
+          await d.close().catch(() => undefined);
+        }
+      } else {
+        path = await crearPdfEnBlanco(t('pdf.new.filename'));
+      }
+      ir(r(`/pdf?path=${encodeURIComponent(path)}`));
     } catch {
       setErrorCrear(true);
       setCreando(false);
     }
+  };
+
+  const crearDesdePlantilla = async (opciones: OpcionesPlantillaPdf, nombre: string) => {
+    let path: string;
+    if (enBoveda) {
+      const vida = new AbortController();
+      const d = await (
+        abrirDrive ?? ((signal) => abrirRepositorioCifrado({ actor, tenant, signal }))
+      )(vida.signal);
+      try {
+        const motor = await (crearMotor ?? motorDelNavegador)(d.signal);
+        try {
+          path = await guardarPlantillaEnBoveda({
+            repositorio: d.repository,
+            motor,
+            opciones,
+            nombre,
+            signal: d.signal,
+          });
+        } finally {
+          motor.apagar();
+        }
+      } finally {
+        await d.close().catch(() => undefined);
+      }
+    } else {
+      path = await crearPdfDesdePlantilla(opciones, nombre);
+    }
+    ir(r(`/pdf?path=${encodeURIComponent(path)}`));
   };
 
   return (
@@ -288,35 +360,59 @@ export function PortadaPdf({
         <p class="text-text-muted mt-1 max-w-2xl text-base">{t('pdf.list.tagline')}</p>
       </header>
 
-      {/* Crear nuevo + abrir: la tarjeta de «PDF en blanco» como en las otras
-          portadas, y al lado la zona de soltar/elegir/escanear de siempre. */}
+      {/* Crear nuevo + abrir: la tarjeta de «PDF en blanco» y «Desde una plantilla»,
+          y al lado la zona de soltar/elegir/escanear de siempre. */}
       <section aria-labelledby="pdf-new-heading" class="mb-10 shrink-0">
         <h2 id="pdf-new-heading" class="sytue-overline text-text-subtle mb-3">
           {t('list.new.heading')}
         </h2>
         <div class="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          <button
-            type="button"
-            onClick={() => void crear()}
-            disabled={creando}
-            aria-busy={creando}
-            class="border-border bg-surface hover:border-border-strong hover:bg-bg-subtle sytue-focus-ring-inset flex items-center gap-3 self-start rounded-lg border p-4 text-left transition-colors duration-150 disabled:opacity-60"
-          >
-            <span
-              class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white"
-              style={{ background: productColor.pdf }}
-              aria-hidden="true"
+          <div class="flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => void crear()}
+              disabled={creando}
+              aria-busy={creando}
+              class="border-border bg-surface hover:border-border-strong hover:bg-bg-subtle sytue-focus-ring-inset flex items-center gap-3 rounded-lg border p-4 text-left transition-colors duration-150 disabled:opacity-60"
             >
-              {creando ? <Spinner size={18} /> : <PdfGlyph size={22} />}
-            </span>
-            <span class="flex min-w-0 flex-col">
-              <span class="text-text truncate font-semibold">{t('kind.pdf')}</span>
-              <span class="text-text-muted truncate text-sm">
-                {creando ? t('list.new.creating') : t('list.new.blank')}
+              <span
+                class="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-white"
+                style={{ background: productColor.pdf }}
+                aria-hidden="true"
+              >
+                {creando ? <Spinner size={18} /> : <PdfGlyph size={22} />}
               </span>
-            </span>
-          </button>
-          <AbrirPdf locale={locale} embebido />
+              <span class="flex min-w-0 flex-col">
+                <span class="text-text truncate font-semibold">{t('kind.pdf')}</span>
+                <span class="text-text-muted truncate text-sm">
+                  {creando ? t('list.new.creating') : t('list.new.blank')}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setPlantillaAbierta(true)}
+              disabled={creando}
+              class="border-border bg-surface hover:border-border-strong hover:bg-bg-subtle sytue-focus-ring-inset flex items-center gap-3 rounded-lg border p-4 text-left transition-colors duration-150 disabled:opacity-60"
+            >
+              <span
+                class="bg-bg-subtle text-text flex h-11 w-11 shrink-0 items-center justify-center rounded-lg"
+                aria-hidden="true"
+              >
+                <Icon name="grid" size={20} />
+              </span>
+              <span class="flex min-w-0 flex-col">
+                <span class="text-text truncate font-semibold">{t('pdf.template.title')}</span>
+                <span class="text-text-muted truncate text-sm">{t('pdf.template.pick')}</span>
+              </span>
+            </button>
+          </div>
+          <AbrirPdf
+            locale={locale}
+            embebido
+            boveda={enBoveda ? { actor, tenant, abrirDrive, crearMotor } : undefined}
+            onAbrirRuta={onAbrirRuta}
+          />
         </div>
         {errorCrear ? (
           <p class="text-danger-text mt-2 text-sm" role="alert">
@@ -324,6 +420,15 @@ export function PortadaPdf({
           </p>
         ) : null}
       </section>
+
+      {plantillaAbierta && (
+        <PlantillaPdf
+          t={t}
+          locale={locale}
+          onCrear={crearDesdePlantilla}
+          onCerrar={() => setPlantillaAbierta(false)}
+        />
+      )}
 
       {enBoveda ? (
         <FirmarEnDispositivo t={t} locale={locale} actor={actor} tenant={tenant} />

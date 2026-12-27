@@ -177,8 +177,9 @@ export interface ComposeDraft {
   copiaPropia?: string;
   subject?: string;
   body?: string;
-  /** Formato enriquecido del cuerpo, si el borrador reabierto lo traía. Sin él
-   *  se convierte `body` (texto plano) a HTML, como hasta ahora. */
+  /** Formato enriquecido del cuerpo (borrador reabierto, «Usar como nuevo» o envío
+   *  deshecho). Cuando está definido se usa tal cual sin volver a añadir la firma;
+   *  sin él se convierte `body` (texto plano) a HTML. */
   htmlBody?: string;
   /** Ficheros del borrador reabierto, ya en base64 (mismo shape que se manda
    *  al guardar). Ausente = el compositor arranca sin adjuntos, como hasta ahora. */

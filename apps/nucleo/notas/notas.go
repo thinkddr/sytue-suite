@@ -20,12 +20,12 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
-	"regexp"
 	"slices"
 	"strings"
 	"unicode"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 )
@@ -266,7 +266,7 @@ func encolarBorrador(st *offline.Store, dueño, id, texto string, at int64, nuev
 // en la captura (`MAX_LINEAS_PEGADAS` de client/diario.ts).
 const MaxLineasPegadas = 50
 
-var saltoDeLinea = regexp.MustCompile(`\r\n|\r|\n`)
+var saltoDeLinea = expresion.Perezosa(`\r\n|\r|\n`)
 
 // LineasDeCaptura son las líneas con algo de lo que hay en una captura, en orden: cada una
 // es una nota, con la misma sintaxis que al teclearla (CapturaRapida). Las líneas en
@@ -284,10 +284,10 @@ func LineasDeCaptura(texto string) []string {
 }
 
 var (
-	marcaTarea = regexp.MustCompile(`(?s)^(?:-\s*)?\[([ xX]?)\]\s+(.+)$`)
+	marcaTarea = expresion.Perezosa(`(?s)^(?:-\s*)?\[([ xX]?)\]\s+(.+)$`)
 	// El guion solo vale en UNA línea: un texto pegado con viñetas es un texto.
-	marcaGuion = regexp.MustCompile(`^-[ \t]+([^\n]+)$`)
-	parrafos   = regexp.MustCompile(`\n{2,}`)
+	marcaGuion = expresion.Perezosa(`^-[ \t]+([^\n]+)$`)
+	parrafos   = expresion.Perezosa(`\n{2,}`)
 )
 
 // CapturaRapida interpreta los mismos marcadores explícitos que client/diario.ts: `[ ] `,

@@ -574,3 +574,71 @@ func TestLosTrozosDeDerechaAIzquierda(t *testing.T) {
 		})
 	}
 }
+
+// Las marcas vocálicas combinantes de derecha a izquierda (niqqud hebreo y harakat árabe)
+// conservan su orden detrás de su letra base, tanto si llegan en glifos separados como en
+// un solo glifo o con otro color.
+func TestRefluirMarcasVocalesRTL(t *testing.T) {
+	// Glifos: a=mem final (05DD), b=vav (05D5), c=lamed (05DC), d=shin (05E9),
+	// e=holam (05B9, ancho 0), f=qamats (05B8, ancho 0), g=shin-dot (05C1, ancho 0),
+	// h=glifo único «שָׁ» (<05E9 05B8 05C1>), i=ligadura árabe con fatha «لَا» (<0644 064E 0627>).
+	fuente := []string{
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /FirstChar 97 /LastChar 105 /Widths [600 600 600 600 0 0 0 600 600] /ToUnicode 10 0 R >>",
+		flujoPDF("", []byte("1 begincodespacerange <00> <ff> endcodespacerange 9 beginbfchar "+
+			"<61> <05DD> <62> <05D5> <63> <05DC> <64> <05E9> <65> <05B9> <66> <05B8> <67> <05C1> "+
+			"<68> <05E905B805C1> <69> <0644064E0627> endbfchar")),
+	}
+	en := func(x, y float64, s string) string { return fmt.Sprintf("BT /F5 10 Tf %g %g Td (%s) Tj ET\n", x, y, s) }
+	for _, c := range []struct{ nombre, contenido, quiero string }{
+		// Visual de izquierda a derecha: ם, ו+ֹ, ל, ש+ׁ+ָ → lógico NFC: שָׁלוֹם (shin + qamats + shin-dot, lamed, vav + holam, mem final)
+		{"hebreo con marcas en glifos separados", en(300, 700, "abecdgf"), "P(שָׁלוֹם)"},
+		{"hebreo con marcas en un solo glifo", en(300, 700, "abech"), "P(שָׁלוֹם)"},
+		{"marca combinante de otro color con desplazamiento negativo", "0 g " + en(300, 700, "ab") + "1 0 0 rg " + en(308, 700, "e") + "0 g " + en(312, 700, "cd"), "P(שלוֹם)"},
+		{"ligadura arabe con vocal", en(300, 700, "i"), "P(لَا)"},
+	} {
+		t.Run(c.nombre, func(t *testing.T) {
+			d := hojaDeTexto(t, c.contenido, "", "", fuente...)
+			if hay := comoSeRefluye(t, d, 0); hay != c.quiero {
+				t.Errorf("refluido: se lee %q (%x), quería %q (%x)", hay, []rune(hay), c.quiero, []rune(c.quiero))
+			}
+		})
+	}
+}
+
+// Los escaneos reconocidos (3 Tr con ligera variación de alto/margen), los escaneos solo con
+// pie de página y las páginas giradas en dos columnas se leen en orden correcto.
+func TestRefluirEscaneoYHojaGirada(t *testing.T) {
+	t.Run("escaneo con capa OCR de altura irregular", func(t *testing.T) {
+		contenido := "q 600 0 0 800 0 0 cm /Im Do Q\n" +
+			"BT 3 Tr /F1 11 Tf 50 700 Td (Primera linea del contrato de arrendamiento firmado hoy) Tj ET\n" +
+			"BT 3 Tr /F1 9.5 Tf 52 686 Td (entre las dos partes comparecientes en este acto solemne de) Tj ET\n" +
+			"BT 3 Tr /F1 10.5 Tf 49 672 Td (acuerdo con todas las clausulas redactadas por ambos.) Tj ET\n"
+		hay := comoSeRefluye(t, hojaDeTexto(t, contenido, "/XObject << /Im 9 0 R >>", "", unPixel()), 0)
+		quiero := "P(Primera linea del contrato de arrendamiento firmado hoy entre las dos partes comparecientes en este acto solemne de acuerdo con todas las clausulas redactadas por ambos.)"
+		if hay != quiero {
+			t.Errorf("el párrafo OCR se partió:\n%s", hay)
+		}
+	})
+	t.Run("escaneo con solo numeracion al pie conserva la imagen", func(t *testing.T) {
+		contenido := "q 600 0 0 800 0 0 cm /Im Do Q\n" + lineas("F1", 10, 290, 30, 12, "1")
+		hay := comoSeRefluye(t, hojaDeTexto(t, contenido, "/XObject << /Im 9 0 R >>", "", unPixel()), 0)
+		if !strings.Contains(hay, "Figure[") {
+			t.Errorf("se perdió la imagen del escaneo:\n%s", hay)
+		}
+	})
+	t.Run("hoja girada 90 con dos columnas pintadas al reves", func(t *testing.T) {
+		// Con /Rotate 90, y=50..300 es la columna izquierda y y=400..650 la derecha;
+		// el generador pinta primero la columna derecha y luego la izquierda.
+		contenido := "BT /F1 10 Tf " +
+			"0 1 -1 0 100 400 Tm (Derecha uno.) Tj " +
+			"0 1 -1 0 116 400 Tm (Derecha dos.) Tj " +
+			"0 1 -1 0 100 50 Tm (Izquierda uno.) Tj " +
+			"0 1 -1 0 116 50 Tm (Izquierda dos.) Tj ET\n"
+		d := hojaCon(t, "", contenido, "", "/Rotate 90")
+		hay := comoSeRefluye(t, d, 0)
+		iIzq, iDer := strings.Index(hay, "Izquierda uno"), strings.Index(hay, "Derecha uno")
+		if iIzq < 0 || iDer < 0 || iIzq > iDer {
+			t.Errorf("la hoja girada leyó la columna derecha antes que la izquierda: %s", hay)
+		}
+	})
+}

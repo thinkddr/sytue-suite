@@ -1822,25 +1822,15 @@ function VcardToolbar({
     ) : null;
 
   /** Importar y exportar: lo mismo en el menú del escritorio y en el «…» del teléfono. */
-  const accionesIo = (cerrar: () => void): JSX.Element => (
+  const accionesIo = (
     <>
       {/* El orden de la libreta: por nombre (lo de siempre) o por apellido. Ofrece el
           otro, que es lo que hace al pulsarlo. */}
-      <MenuItem
-        onClick={() => {
-          cerrar();
-          onCambiarOrden(orden === 'nombre' ? 'apellido' : 'nombre');
-        }}
-      >
+      <MenuItem onClick={() => onCambiarOrden(orden === 'nombre' ? 'apellido' : 'nombre')}>
         {t(orden === 'nombre' ? 'list.sortByLastName' : 'list.sortByFirstName')}
       </MenuItem>
       {orden === 'organizacion' ? null : (
-        <MenuItem
-          onClick={() => {
-            cerrar();
-            onCambiarOrden('organizacion');
-          }}
-        >
+        <MenuItem onClick={() => onCambiarOrden('organizacion')}>
           {t('list.groupByOrganization')}
         </MenuItem>
       )}
@@ -1851,51 +1841,34 @@ function VcardToolbar({
         <MenuItem
           key={operador}
           disabled={contacts.length === 0}
-          onClick={() => {
-            cerrar();
-            onFiltrar(operador);
-          }}
+          onClick={() => onFiltrar(operador)}
         >
           {t(clave)}
         </MenuItem>
       ))}
       <MenuSeparator />
-      <MenuItem
-        disabled={offline || !addressBookUrl}
-        onClick={() => {
-          cerrar();
-          vcfRef.current?.click();
-        }}
-      >
+      <MenuItem disabled={offline || !addressBookUrl} onClick={() => vcfRef.current?.click()}>
         {t('io.importVcard')}
       </MenuItem>
-      <MenuItem
-        disabled={offline || !addressBookUrl}
-        onClick={() => {
-          cerrar();
-          csvRef.current?.click();
-        }}
-      >
+      <MenuItem disabled={offline || !addressBookUrl} onClick={() => csvRef.current?.click()}>
         {t('io.importCsv')}
       </MenuItem>
       <MenuItem
         disabled={contacts.length === 0}
-        onClick={() => {
-          cerrar();
+        onClick={() =>
           downloadVcf(
             t('io.exportFilename'),
             contacts.map((c) => c.vcard),
-          );
-        }}
+          )
+        }
       >
         {t('io.exportVcard')}
       </MenuItem>
       <MenuItem
         disabled={offline}
-        onClick={() => {
-          cerrar();
-          window.location.assign(withBase(import.meta.env.BASE_URL, '/api/export-csv'));
-        }}
+        onClick={() =>
+          window.location.assign(withBase(import.meta.env.BASE_URL, '/api/export-csv'))
+        }
       >
         {t('io.exportCsv')}
       </MenuItem>
@@ -1925,6 +1898,7 @@ function VcardToolbar({
       {/* Dos menús con las mismas acciones y uno solo a la vista: el oculto lleva
           `display: none`, así que tampoco está en el orden de Tab ni lo lee nadie. */}
       <Dropdown
+        cierraAlElegir
         class="max-md:hidden"
         label={t('io.menuLabel')}
         align="end"
@@ -1941,9 +1915,10 @@ function VcardToolbar({
           </Button>
         )}
       >
-        {(cerrar) => accionesIo(cerrar)}
+        {accionesIo}
       </Dropdown>
       <Dropdown
+        cierraAlElegir
         class="md:hidden"
         label={t('list.moreActions')}
         align="end"
@@ -1970,48 +1945,30 @@ function VcardToolbar({
           );
         }}
       >
-        {(cerrar) => (
-          <>
-            {onSeleccionar ? (
-              <MenuItem
-                onClick={() => {
-                  cerrar();
-                  onSeleccionar();
-                }}
+        {onSeleccionar ? <MenuItem onClick={onSeleccionar}>{t('list.selectMode')}</MenuItem> : null}
+        {onDuplicados ? (
+          <MenuItem onClick={onDuplicados.abrir}>
+            {t('list.reviewDuplicates', { count: onDuplicados.count })}
+          </MenuItem>
+        ) : null}
+        {onSeleccionar || onDuplicados ? <MenuSeparator /> : null}
+        {grupos.map((g) => (
+          <Fragment key={g.rotulo}>
+            {/* Un grupo con su nombre: «Cambiar nombre» y «Eliminar» de la etiqueta
+                y de la libreta se leen distintos aunque digan lo mismo. */}
+            <div role="group" aria-label={g.rotulo}>
+              <div
+                aria-hidden="true"
+                class="text-text-subtle px-3 pt-1.5 pb-0.5 text-xs font-medium"
               >
-                {t('list.selectMode')}
-              </MenuItem>
-            ) : null}
-            {onDuplicados ? (
-              <MenuItem
-                onClick={() => {
-                  cerrar();
-                  onDuplicados.abrir();
-                }}
-              >
-                {t('list.reviewDuplicates', { count: onDuplicados.count })}
-              </MenuItem>
-            ) : null}
-            {onSeleccionar || onDuplicados ? <MenuSeparator /> : null}
-            {grupos.map((g) => (
-              <Fragment key={g.rotulo}>
-                {/* Un grupo con su nombre: «Cambiar nombre» y «Eliminar» de la etiqueta
-                    y de la libreta se leen distintos aunque digan lo mismo. */}
-                <div role="group" aria-label={g.rotulo}>
-                  <div
-                    aria-hidden="true"
-                    class="text-text-subtle px-3 pt-1.5 pb-0.5 text-xs font-medium"
-                  >
-                    {g.rotulo}
-                  </div>
-                  {g.elementos(cerrar)}
-                </div>
-                <MenuSeparator />
-              </Fragment>
-            ))}
-            {accionesIo(cerrar)}
-          </>
-        )}
+                {g.rotulo}
+              </div>
+              {g.elementos}
+            </div>
+            <MenuSeparator />
+          </Fragment>
+        ))}
+        {accionesIo}
       </Dropdown>
     </>
   );
@@ -2114,8 +2071,8 @@ export interface AccionesDeMenu {
   /** «Acciones de la etiqueta», «Acciones de la libreta»: el nombre del botón o del grupo. */
   rotulo: string;
   ocupado: boolean;
-  /** Los elementos del menú; `cerrar` lo cierra antes de actuar. */
-  elementos: (cerrar: () => void) => JSX.Element;
+  /** Los elementos del menú. */
+  elementos: JSX.Element;
   /** El diálogo de confirmar el borrado, montado una vez donde se pinten. */
   dialogo: JSX.Element | null;
 }
@@ -2179,54 +2136,34 @@ export function useAccionesEtiqueta({
     rotulo: t('label.actions'),
     ocupado: busy,
     dialogo,
-    elementos: (close) => (
+    elementos: (
       <>
         {/* Lo que se hace CON la etiqueta, antes de lo que se le hace a ella. */}
         <MenuItem
           disabled={members.length === 0}
-          onClick={() => {
-            close();
-            enviarCorreoATodos(toast, t, members, mailBase);
-          }}
+          onClick={() => enviarCorreoATodos(toast, t, members, mailBase)}
         >
           {t('batch.emailAll')}
         </MenuItem>
         <MenuItem
           disabled={members.length === 0}
-          onClick={() => {
-            close();
-            reunirATodos(toast, t, members, calendarBase, etiqueta.name);
-          }}
+          onClick={() => reunirATodos(toast, t, members, calendarBase, etiqueta.name)}
         >
           {t('batch.meeting')}
         </MenuItem>
         <MenuItem
           disabled={members.length === 0}
-          onClick={() => {
-            close();
+          onClick={() =>
             downloadVcf(
               exportFilename(etiqueta.name),
               members.map((c) => c.vcard),
-            );
-          }}
+            )
+          }
         >
           {t('batch.exportVcf')}
         </MenuItem>
-        <MenuItem
-          onClick={() => {
-            close();
-            onRename();
-          }}
-        >
-          {t('label.rename')}
-        </MenuItem>
-        <MenuItem
-          danger
-          onClick={() => {
-            close();
-            void remove();
-          }}
-        >
+        <MenuItem onClick={onRename}>{t('label.rename')}</MenuItem>
+        <MenuItem danger onClick={() => void remove()}>
           {t('label.delete')}
         </MenuItem>
       </>
@@ -2302,24 +2239,11 @@ export function useAccionesLibreta({
     rotulo: t('book.actions'),
     ocupado: busy,
     dialogo,
-    elementos: (close) => (
+    elementos: (
       <>
-        <MenuItem
-          onClick={() => {
-            close();
-            onRename();
-          }}
-        >
-          {t('book.rename')}
-        </MenuItem>
+        <MenuItem onClick={onRename}>{t('book.rename')}</MenuItem>
         {!libreta.isDefault ? (
-          <MenuItem
-            danger
-            onClick={() => {
-              close();
-              void remove();
-            }}
-          >
+          <MenuItem danger onClick={() => void remove()}>
             {t('book.delete')}
           </MenuItem>
         ) : null}
@@ -2342,6 +2266,7 @@ function BotonDeAcciones({
   return (
     <>
       <Dropdown
+        cierraAlElegir
         {...(cls ? { class: cls } : {})}
         label={acciones.rotulo}
         align="end"
@@ -3390,6 +3315,7 @@ export function BatchBar({
         {t('batch.unstar')}
       </Button>
       <Dropdown
+        cierraAlElegir
         label={t('batch.addToLabel')}
         align="end"
         trigger={(props) => (
@@ -3423,6 +3349,7 @@ export function BatchBar({
       </Dropdown>
       {groups.length > 0 ? (
         <Dropdown
+          cierraAlElegir
           label={t('batch.removeFromLabel')}
           align="end"
           trigger={(props) => (

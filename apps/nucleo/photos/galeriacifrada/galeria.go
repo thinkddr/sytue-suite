@@ -628,17 +628,23 @@ func Miniatura(ctx context.Context, datos []byte, orientacion uint16) ([]byte, i
 		return nil, 0, 0, err
 	}
 	defer release()
-	img, err := render.Imagen(ctx, datos, model.OrientacionDe(int(orientacion)), model.RecetaVacia())
+	// Se reduce antes de girar: girar la foto entera es otra copia sin comprimir de toda
+	// ella, cien megas en una de 24 Mpx, y en un teléfono eso cierra la app.
+	img, err := render.Imagen(ctx, datos, model.OrientacionDe(1), model.RecetaVacia())
 	if err != nil {
 		return nil, 0, 0, err
 	}
-	b := img.Bounds()
-	reducida := miniatura.Reducir(img, LadoMiniatura)
+	giro := model.OrientacionDe(int(orientacion))
+	ancho, alto := img.Bounds().Dx(), img.Bounds().Dy()
+	if giro.Transformacion().IntercambiaLados() {
+		ancho, alto = alto, ancho
+	}
+	reducida := render.Orientar(miniatura.Reducir(img, LadoMiniatura), giro)
 	var out bytes.Buffer
 	if err := jpeg.Encode(&out, render.AplanarSobreBlanco(reducida), &jpeg.Options{Quality: miniatura.CalidadJPEG}); err != nil {
 		return nil, 0, 0, fmt.Errorf("galeriacifrada: codificar miniatura: %w", err)
 	}
-	return out.Bytes(), b.Dx(), b.Dy(), nil
+	return out.Bytes(), ancho, alto, nil
 }
 
 // LeerMiniatura descifra la miniatura de una entrada.

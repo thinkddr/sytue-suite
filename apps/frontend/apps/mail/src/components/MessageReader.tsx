@@ -1210,13 +1210,19 @@ export function MessageReader({
           <>
             <MenuItem
               icon={<Glyph name={otroModo} />}
-              onClick={() => onReply(ultimo, otroModo, latestBody?.text)}
+              onClick={() => {
+                cerrar();
+                onReply(ultimo, otroModo, latestBody?.text);
+              }}
             >
               {t(otroModo === 'reply' ? 'reader.reply' : 'reader.replyAll')}
             </MenuItem>
             <MenuItem
               icon={<Glyph name="forward" />}
-              onClick={() => onReply(ultimo, 'forward', latestBody?.text)}
+              onClick={() => {
+                cerrar();
+                onReply(ultimo, 'forward', latestBody?.text);
+              }}
             >
               {t('reader.forward')}
             </MenuItem>
@@ -1243,7 +1249,13 @@ export function MessageReader({
               </MenuItem>
             ) : null}
             {onNotSpam ? (
-              <MenuItem icon={<Glyph name="spam" />} onClick={() => onNotSpam(conv)}>
+              <MenuItem
+                icon={<Glyph name="spam" />}
+                onClick={() => {
+                  cerrar();
+                  onNotSpam(conv);
+                }}
+              >
                 {t('action.notSpam')}
               </MenuItem>
             ) : null}
@@ -1251,7 +1263,10 @@ export function MessageReader({
               <MenuItem
                 icon={<Icon name="calendar" size={16} />}
                 disabled={creatingEvent}
-                onClick={() => void handleCreateEvent()}
+                onClick={() => {
+                  cerrar();
+                  void handleCreateEvent();
+                }}
               >
                 {t('reader.createEvent')}
               </MenuItem>
@@ -1262,7 +1277,10 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="unsubscribe" />}
             disabled={unsubBusy}
-            onClick={() => void handleUnsubscribe()}
+            onClick={() => {
+              cerrar();
+              void handleUnsubscribe();
+            }}
           >
             {t('reader.unsubscribe')}
           </MenuItem>
@@ -1271,14 +1289,20 @@ export function MessageReader({
           icon={<Glyph name="unread" />}
           // Los atajos, en el tooltip como los botones de arriba (Gmail).
           title={`${t('action.markUnread')} (${atajoConMayus(t, 'U')})`}
-          onClick={() => onMarkUnread(conv)}
+          onClick={() => {
+            cerrar();
+            onMarkUnread(conv);
+          }}
         >
           {t('action.markUnread')}
         </MenuItem>
         <MenuItem
           icon={<Glyph name="print" />}
           disabled={printing}
-          onClick={() => void handlePrint()}
+          onClick={() => {
+            cerrar();
+            void handlePrint();
+          }}
         >
           {t('reader.print')}
         </MenuItem>
@@ -1287,23 +1311,44 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="forward" />}
             disabled={sharingRooms}
-            onClick={() => void handleShareToRooms()}
+            onClick={() => {
+              cerrar();
+              void handleShareToRooms();
+            }}
           >
             {t('reader.shareToRooms')}
           </MenuItem>
         ) : null}
         {onCreateRule && !externo ? (
-          <MenuItem icon={<Glyph name="folder" />} onClick={() => onCreateRule(conv)}>
+          <MenuItem
+            icon={<Glyph name="folder" />}
+            onClick={() => {
+              cerrar();
+              onCreateRule(conv);
+            }}
+          >
             {t('reader.createRule')}
           </MenuItem>
         ) : null}
         {onFijar ? (
-          <MenuItem icon={<Glyph name="pin" />} onClick={() => onFijar(conv)}>
+          <MenuItem
+            icon={<Glyph name="pin" />}
+            onClick={() => {
+              cerrar();
+              onFijar(conv);
+            }}
+          >
             {fijada ? t('action.unpin') : t('action.pin')}
           </MenuItem>
         ) : null}
         {seguimiento ? (
-          <MenuItem icon={<Glyph name="clock" />} onClick={() => setSiguiendo(true)}>
+          <MenuItem
+            icon={<Glyph name="clock" />}
+            onClick={() => {
+              cerrar();
+              setSiguiendo(true);
+            }}
+          >
             {t('followUp.action')}
           </MenuItem>
         ) : null}
@@ -1320,7 +1365,13 @@ export function MessageReader({
           </MenuItem>
         ) : null}
         {onMute ? (
-          <MenuItem icon={<Glyph name="mute" />} onClick={() => onMute(conv, !muted)}>
+          <MenuItem
+            icon={<Glyph name="mute" />}
+            onClick={() => {
+              cerrar();
+              onMute(conv, !muted);
+            }}
+          >
             {muted ? t('mute.unmute') : t('mute.action')}
           </MenuItem>
         ) : null}
@@ -1342,7 +1393,10 @@ export function MessageReader({
         {onSearchSender && !externo && remitente ? (
           <MenuItem
             icon={<Icon name="search" size={16} />}
-            onClick={() => onSearchSender(remitente)}
+            onClick={() => {
+              cerrar();
+              onSearchSender(remitente);
+            }}
           >
             {t('reader.searchFromSender')}
           </MenuItem>
@@ -1374,7 +1428,10 @@ export function MessageReader({
           idFicha ? (
             <MenuItem
               icon={<Icon name="userCheck" size={16} />}
-              onClick={() => verContacto(idFicha)}
+              onClick={() => {
+                cerrar();
+                verContacto(idFicha);
+              }}
             >
               {t('reader.viewInContacts')}
             </MenuItem>
@@ -1382,7 +1439,10 @@ export function MessageReader({
             <MenuItem
               icon={<Icon name="user" size={16} />}
               disabled={anadiendoContacto}
-              onClick={() => void handleAnadirContacto()}
+              onClick={() => {
+                cerrar();
+                void handleAnadirContacto();
+              }}
             >
               {t('reader.addToContacts')}
             </MenuItem>
@@ -1391,7 +1451,13 @@ export function MessageReader({
         {/* «Bloquear a …» va junto a «Marcar como spam», que es su pariente:
             esto además manda a Spam lo que esa dirección escriba después. */}
         {onBlock && ofreceBloqueo ? (
-          <MenuItem icon={<Glyph name="spam" />} onClick={() => onBlock(conv)}>
+          <MenuItem
+            icon={<Glyph name="spam" />}
+            onClick={() => {
+              cerrar();
+              onBlock(conv);
+            }}
+          >
             {t('reader.block', { sender: nombreRemitente.trim() || remitente })}
           </MenuItem>
         ) : null}
@@ -1399,7 +1465,10 @@ export function MessageReader({
           <MenuItem
             icon={<Glyph name="spam" />}
             title={`${t('action.spam')} (!)`}
-            onClick={() => onSpam(conv)}
+            onClick={() => {
+              cerrar();
+              onSpam(conv);
+            }}
           >
             {t('action.spam')}
           </MenuItem>
@@ -1408,7 +1477,14 @@ export function MessageReader({
             hace falta es borrarlo de verdad, que además es lo único que
             devuelve espacio de la cuota. Confirma el padre. */}
         {onPurge ? (
-          <MenuItem danger icon={<Glyph name="trash" />} onClick={() => onPurge(conv)}>
+          <MenuItem
+            danger
+            icon={<Glyph name="trash" />}
+            onClick={() => {
+              cerrar();
+              onPurge(conv);
+            }}
+          >
             {t('action.purge')}
           </MenuItem>
         ) : null}
@@ -1647,6 +1723,7 @@ export function MessageReader({
               ) : null}
               {moveTargets.length > 0 ? (
                 <Dropdown
+                  cierraAlElegir
                   label={t('reader.moveToFolder')}
                   align="end"
                   trigger={(p) => (
@@ -1983,6 +2060,7 @@ export function MessageReader({
           {(['etiquetar', 'mover'] as const).map((cual) => (
             <Dropdown
               key={cual}
+              cierraAlElegir={cual === 'mover'}
               label={t(cual === 'mover' ? 'reader.moveToFolder' : 'reader.labelConversation')}
               abiertoEn={hojaMovil === cual ? { x: 0, y: window.innerHeight } : null}
               onCerrar={() => setHojaMovil(null)}

@@ -209,21 +209,31 @@ test('todo lo que se puede pulsar en la cinta se encuentra por su nombre', async
 test('elegir una función hace lo mismo que su botón, con la paleta ya cerrada', async () => {
   const visor = await abrir();
   await usar('pdf.tool.highlight');
-  expect(visor.querySelector('[data-herramienta]')!.getAttribute('data-herramienta')).toBe(
-    'resaltar',
+  await hasta(
+    () =>
+      visor.querySelector('[data-herramienta]')?.getAttribute('data-herramienta') === 'resaltar',
+    'herramienta resaltar',
   );
   await usar('pdf.zoom.marquee');
-  expect(visor.querySelector('[data-herramienta]')!.getAttribute('data-herramienta')).toBe(
-    'ampliar',
+  await hasta(
+    () => visor.querySelector('[data-herramienta]')?.getAttribute('data-herramienta') === 'ampliar',
+    'herramienta ampliar',
   );
   await usar('pdf.view.paper.night');
-  expect(localStorage.getItem('sytue.docs.ana.pdfModo')).toBe('"noche"');
+  await hasta(
+    () => localStorage.getItem('sytue.docs.ana.pdfModo') === '"noche"',
+    'modo noche guardado',
+  );
   await usar('pdf.view.thinLines');
-  expect(JSON.parse(localStorage.getItem('sytue.docs.ana.pdfReglas')!)).toMatchObject({
-    finas: true,
-  });
+  await hasta(() => {
+    const raw = localStorage.getItem('sytue.docs.ana.pdfReglas');
+    return raw !== null && (JSON.parse(raw) as { finas?: boolean }).finas === true;
+  }, 'líneas finas guardadas');
   await usar('pdf.menu.protect');
-  expect(texto(dialogo()?.querySelector('h2'))).toBe(t('pdf.dialog.proteger.title'));
+  await hasta(
+    () => texto(dialogo()?.querySelector('h2')) === t('pdf.dialog.proteger.title'),
+    'diálogo proteger',
+  );
 });
 
 test('el tamaño real y el ajuste al contenido son los del menú del zoom', async () => {
@@ -231,19 +241,26 @@ test('el tamaño real y el ajuste al contenido son los del menú del zoom', asyn
   [...visor.querySelectorAll<HTMLElement>('[role="tab"]')]
     .find((x) => texto(x) === t('ribbon.tab.view'))!
     .click();
-  await tick();
+  const boton = `button[aria-label^="${t('pdf.ribbon.group.zoom')}: "]`;
+  await hasta(() => document.querySelector<HTMLElement>(boton), 'el botón del zoom');
   for (const [clave, rotulo] of [
     ['pdf.initial.actual', `100 % · ${t('pdf.initial.actual')}`],
     ['pdf.zoom.visible', t('pdf.zoom.visible')],
   ] as const) {
     await usar(clave);
-    const boton = `button[aria-label^="${t('pdf.ribbon.group.zoom')}: "]`;
     document.querySelector<HTMLElement>(boton)!.click();
-    await tick();
-    const puesto = document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]');
-    expect([...puesto].map(texto)).toEqual([rotulo]);
+    await hasta(
+      () =>
+        [...document.querySelectorAll('[role="menuitemradio"][aria-checked="true"]')]
+          .map(texto)
+          .join('|') === rotulo,
+      `marcado ${rotulo}`,
+    );
     document.querySelector<HTMLElement>(boton)!.click();
-    await tick();
+    await hasta(
+      () => document.querySelectorAll('[role="menuitemradio"]').length === 0,
+      'cerrar menú del zoom',
+    );
   }
 });
 
@@ -254,9 +271,12 @@ test('«Exportar las páginas como imágenes» es «Exportar a…» con PNG ya e
   ] as const) {
     await abrir();
     await usar(clave);
-    await tick(20);
-    expect(texto(dialogo()?.querySelector('h2'))).toBe(t('pdf.export.title'));
-    expect(dialogo()?.querySelector('select')?.value).toBe(formato);
+    await hasta(
+      () =>
+        texto(dialogo()?.querySelector('h2')) === t('pdf.export.title') &&
+        dialogo()?.querySelector('select')?.value === formato,
+      `diálogo exportar con ${formato}`,
+    );
     cerrar();
   }
 });
@@ -264,7 +284,7 @@ test('«Exportar las páginas como imágenes» es «Exportar a…» con PNG ya e
 test('«Descargar» baja el fichero, y con algo escrito lo guarda antes', async () => {
   await abrir();
   await usar('pdf.menu.download');
-  expect(descargas).toHaveLength(1);
+  await hasta(() => descargas.length === 1, 'la descarga');
   expect(descargas[0]).toContain('a.pdf');
 
   // Lo escrito en un formulario: si no se deja guardar, no se baja el de antes.
@@ -275,7 +295,8 @@ test('«Descargar» baja el fichero, y con algo escrito lo guarda antes', async 
     funcionesDePdf(() => ({ cinta, vista: nada }) as unknown as LoQueManda, t)
       .find((x) => x.rotulo === t('pdf.menu.download'))!
       .ejecutar();
-    await tick(20);
+    if (guardado) await hasta(() => descargas.length === 1, 'descarga tras guardar');
+    else await tick(30);
     expect(descargas).toEqual(guardado ? ['/b.pdf'] : []);
   }
 });
@@ -285,7 +306,9 @@ test('lo que ahora no haría nada no se ofrece', async () => {
   const hay = async (clave: DocsKey) => (await buscar(t(clave))).map(rotulo).includes(t(clave));
   expect([await hay('pdf.page.prev'), await hay('pdf.page.next')]).toEqual([false, true]);
   await usar('pdf.page.next');
-  expect(await hay('pdf.page.prev')).toBe(true);
+  await buscarHasta(t('pdf.page.prev'), (salen) =>
+    salen.some((o) => rotulo(o) === t('pdf.page.prev')),
+  );
 });
 
 const enfocado = (): string => {
@@ -325,6 +348,7 @@ test('lo que aún no está se espera, pero sin quitarle el foco a quien ya hace 
   };
   let visor = await abrir();
   await usar('pdf.markSearch.title');
+  await hasta(() => visor.querySelector('#pdf-panel input[type="search"]'), 'el panel de buscar');
   await aparece(visor);
   await hasta(() => enfocado() === t('pdf.markSearch.title'), `el foco a ${marcar}`);
   for (const isla of islas) render(null, isla);
@@ -332,9 +356,13 @@ test('lo que aún no está se espera, pero sin quitarle el foco a quien ya hace 
 
   visor = await abrir();
   await usar('pdf.markSearch.title');
+  // Esperamos a que los efectos de este render (panel + observador) ya hayan corrido: en carga
+  // alta un `tick(60)` fijo a veces llegaba antes de tiempo.
+  await hasta(
+    () => document.activeElement?.matches('#pdf-panel input[type="search"]'),
+    'el foco inicial en el campo de búsqueda',
+  );
   const campo = visor.querySelector<HTMLInputElement>('#pdf-panel input[type="search"]')!;
-  // Preact pone los efectos en marcha, como muy tarde, a los 35 ms de dibujar.
-  await tick(60);
   campo.focus();
   campo.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true }));
   await aparece(visor);
@@ -379,24 +407,38 @@ test('los paneles y las acciones del teclado, también por su nombre', async () 
   const visor = await abrir();
   for (const [, clave] of PANELES) {
     await usar(clave, t('pdf.panel.title'));
-    const elegida = visor.querySelector('#pdf-panel [role="tab"][aria-selected="true"]');
-    expect(texto(elegida).replace(/\d+$/, '')).toBe(t(clave));
+    await hasta(
+      () =>
+        texto(visor.querySelector('#pdf-panel [role="tab"][aria-selected="true"]')).replace(
+          /\d+$/,
+          '',
+        ) === t(clave),
+      `pestaña ${t(clave)}`,
+    );
   }
   // Al ir a buscar, a escribir ya.
   await usar('pdf.panel.search', t('pdf.panel.title'));
-  expect(document.activeElement?.matches('#pdf-panel input[type="search"]')).toBe(true);
+  await hasta(
+    () => document.activeElement?.matches('#pdf-panel input[type="search"]'),
+    'el foco al campo de búsqueda',
+  );
   await usar('pdf.shortcuts.title');
-  expect(texto(dialogo()?.querySelector('h2'))).toBe(t('pdf.shortcuts.title'));
+  await hasta(
+    () => texto(dialogo()?.querySelector('h2')) === t('pdf.shortcuts.title'),
+    'diálogo de atajos',
+  );
   expect(texto(dialogo())).toContain(t('pdf.functions.search'));
 });
 
 test('Alt+Q abre la lista, como en Foxit', async () => {
   await abrir();
-  await tick(60);
-  document.body.dispatchEvent(
-    new KeyboardEvent('keydown', { key: 'q', altKey: true, bubbles: true, cancelable: true }),
-  );
-  await hasta(() => document.querySelector(PALETA), 'la paleta');
+  await hasta(() => {
+    if (document.querySelector(PALETA)) return true;
+    document.body.dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'q', altKey: true, bubbles: true, cancelable: true }),
+    );
+    return document.querySelector(PALETA);
+  }, 'la paleta');
 });
 
 test('con un diálogo delante no se ofrece nada que lo deje a medias', async () => {
@@ -425,14 +467,19 @@ test('lo que el autor no permite se encuentra, y dice por qué no se puede', asy
   const [una] = await buscar(t('pdf.tool.highlight'));
   expect(texto(una)).toContain(t('pdf.blocked.annotate'));
   una!.click();
-  await tick(20);
-  expect(texto(visor.querySelector('[role="status"].flex'))).toContain(t('pdf.blocked.annotate'));
+  await hasta(
+    () => texto(visor.querySelector('[role="status"].flex')).includes(t('pdf.blocked.annotate')),
+    'aviso de permiso al anotar',
+  );
   expect(visor.querySelector('[data-herramienta]')!.getAttribute('data-herramienta')).toBe('mano');
   // El menú de las medidas, en la cinta, tampoco se abre.
   [...cinta(visor).querySelectorAll<HTMLElement>('[role="tab"]')]
     .find((x) => texto(x) === t('pdf.ribbon.tab.annotate'))!
     .click();
-  await tick(5);
+  await hasta(
+    () => cinta(visor).querySelector<HTMLButtonElement>(`[aria-label="${t('pdf.measure.more')}"]`),
+    'el botón de medidas',
+  );
   const medidas = cinta(visor).querySelector<HTMLButtonElement>(
     `[aria-label="${t('pdf.measure.more')}"]`,
   )!;
@@ -450,6 +497,7 @@ test('en la bóveda, lo que solo hace el servicio no se ofrece o dice que allí 
     motivo: 'En la bóveda no',
   } as unknown as NoDisponible);
   expect(await buscar(t('pdf.tools.ocr'))).toEqual([]);
-  expect((await buscar(t('pdf.ai.tab'))).map(rotulo)).not.toContain(t('pdf.ai.tab'));
+  // El asistente sí: el texto se lo da el dispositivo, avisándolo (ADR 0098).
+  expect((await buscar(t('pdf.ai.tab'))).map(rotulo)).toContain(t('pdf.ai.tab'));
   expect(texto((await buscar(t('pdf.menu.requestSignature')))[0])).toContain('En la bóveda no');
 });

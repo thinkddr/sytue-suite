@@ -13,6 +13,7 @@ import (
 	"unicode/utf16"
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // separarCita separa lo nuevo de una respuesta del historial que arrastra, como el
@@ -68,7 +69,7 @@ func separarCita(texto string) (cuerpo, cita string) {
 }
 
 // separadorOriginal es el que pone Outlook encima del mensaje respondido.
-var separadorOriginal = regexp.MustCompile(`(?i)^-{2,}[\s\p{Zs}]*original message[\s\p{Zs}]*-{2,}$`)
+var separadorOriginal = expresion.Perezosa(`(?i)^-{2,}[\s\p{Zs}]*original message[\s\p{Zs}]*-{2,}$`)
 
 func esLineaCitada(l string) bool {
 	return strings.HasPrefix(strings.TrimLeftFunc(l, unicode.IsSpace), ">")
@@ -129,9 +130,9 @@ var atribuciones = sync.OnceValue(func() []*regexp.Regexp {
 })
 
 // espaciosDeCita son los blancos que se juntan en uno, contando el de no separación.
-var espaciosDeCita = regexp.MustCompile(`[\s\p{Zs}]+`)
+var espaciosDeCita = expresion.Perezosa(`[\s\p{Zs}]+`)
 
-var huecoDePlantilla = regexp.MustCompile(`\{(?:date|name)\}`)
+var huecoDePlantilla = expresion.Perezosa(`\{(?:date|name)\}`)
 
 // expresionDeAtribucion vuelve una plantilla una expresión que acepta lo que de verdad
 // escriben los clientes: los huecos son «cualquier cosa», los espacios pueden faltar o

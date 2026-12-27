@@ -15,6 +15,8 @@ func (p *PDF) localTools(ctx context.Context, fields map[string]string, docs ...
 		return p.localImagesToPDF(ctx, docs...)
 	case "texto-a-pdf":
 		return p.localTextToPDF(ctx, docs...)
+	case "plantilla":
+		return p.localTemplate(ctx, fields)
 	case "cartera":
 		return p.localPortfolio(ctx, fields, docs...)
 	}
@@ -84,6 +86,22 @@ func (p *PDF) localTextToPDF(ctx context.Context, docs ...PDFFichero) (PDFRespue
 		response.Cabecera.Set("X-Sytue-Letras-Perdidas", "true")
 	}
 	return response, nil
+}
+
+// localTemplate crea un PDF nuevo desde una plantilla: es la op=plantilla del servicio.
+func (p *PDF) localTemplate(ctx context.Context, fields map[string]string) (PDFRespuesta, error) {
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return PDFRespuesta{}, err
+	}
+	out, err := localpdf.PlantillaDesdeCampos(fields)
+	if err != nil {
+		return PDFRespuesta{}, localFailure(localpdf.DescribeOperationError(err))
+	}
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		clear(out)
+		return PDFRespuesta{}, err
+	}
+	return localPDFResponse("application/pdf", out), nil
 }
 
 // localPortfolio arma una cartera con los ficheros tal cual llegan, de cualquier

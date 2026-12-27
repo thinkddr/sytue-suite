@@ -48,6 +48,7 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   'importar-datos': { motor: 'formulario', op: 'importar-datos', copia: true },
   'importar-comentarios': { motor: 'formulario', op: 'importar-comentarios' },
   'aplanar-formulario': { motor: 'formulario', op: 'aplanar', copia: true },
+  'exportar-formulario': { motor: 'formulario', op: 'exportar-datos', copia: true },
   // Organizar y también las capas (sellos, marcas de agua, numeración): las dos van por
   // `/pdf/pages` en el servicio, y las dos dejan copia.
   paginas: { motor: 'paginas', copia: true },
@@ -60,6 +61,7 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   imprenta: { motor: 'herramienta', op: 'imprenta', copia: true },
   'resumen-comentarios': { motor: 'herramienta', op: 'resumir-comentarios', copia: true },
   proteger: { motor: 'proteger', op: 'proteger', copia: true },
+  'proteger-certificado': { motor: 'proteger', op: 'proteger-certificado', copia: true },
   desproteger: { motor: 'proteger', op: 'desproteger', copia: true },
   sanear: { motor: 'proteger', op: 'sanear', copia: true },
   metadatos: { motor: 'proteger', op: 'metadatos', datos: 'metadatos' },
@@ -79,6 +81,7 @@ const LOCALES: Record<string, { motor: Motor; op?: string; datos?: string; copia
   'cambiar-destino': { motor: 'editar', op: 'cambiar-destino', datos: 'cambio' },
   'quitar-acciones': { motor: 'editar', op: 'quitar-acciones', datos: 'cambio' },
   transiciones: { motor: 'editar', op: 'transiciones', datos: 'transicion' },
+  'escala-pagina': { motor: 'editar', op: 'escala-pagina', datos: 'escala' },
   exportar: { motor: 'editar', op: 'exportar', datos: 'exportar', copia: true },
   etiquetar: { motor: 'editar', op: 'etiquetar' },
   etiquetas: { motor: 'editar', op: 'etiquetas', datos: 'cambios' },

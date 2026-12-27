@@ -31,6 +31,7 @@ export function MenuDeZoom(p: {
   );
   return (
     <Dropdown
+      cierraAlElegir
       align="start"
       label={t('pdf.ribbon.group.zoom')}
       trigger={(tp) => (
@@ -39,39 +40,22 @@ export function MenuDeZoom(p: {
           {...tp}
           title={t('pdf.ribbon.group.zoom')}
           aria-label={`${t('pdf.ribbon.group.zoom')}: ${ahora}%`}
-          class="text-text-muted hover:bg-bg-subtle sytue-focus-ring h-7 w-12 shrink-0 rounded-md text-center text-xs tabular-nums"
+          class="text-text-muted hover:bg-bg-subtle sytue-focus-ring h-7 min-w-12 shrink-0 rounded-md px-1 text-center text-xs tabular-nums"
         >
           {ahora}%
         </button>
       )}
     >
-      {(cerrar) => {
-        const y = (hacer: () => void) => () => {
-          cerrar();
-          hacer();
-        };
-        return (
-          <>
-            {ZOOMS.map((n) =>
-              punto(
-                String(n),
-                n === 100 ? `100 % · ${t('pdf.initial.actual')}` : `${n} %`,
-                p.ajuste === 'libre' && n === ahora,
-                y(() => p.onZoom(zoomDe(n))),
-              ),
-            )}
-            <MenuSeparator />
-            {AJUSTES.map(([a, clave]) =>
-              punto(
-                a,
-                t(clave),
-                p.ajuste === a,
-                y(() => p.onAjuste(a)),
-              ),
-            )}
-          </>
-        );
-      }}
+      {ZOOMS.map((n) =>
+        punto(
+          String(n),
+          n === 100 ? `100 % · ${t('pdf.initial.actual')}` : `${n} %`,
+          p.ajuste === 'libre' && n === ahora,
+          () => p.onZoom(zoomDe(n)),
+        ),
+      )}
+      <MenuSeparator />
+      {AJUSTES.map(([a, clave]) => punto(a, t(clave), p.ajuste === a, () => p.onAjuste(a)))}
     </Dropdown>
   );
 }

@@ -8,10 +8,10 @@ import (
 	"encoding/xml"
 	"image"
 	"math"
-	"regexp"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 )
 
@@ -89,7 +89,7 @@ func recorteCaja(b slideBox) (c slideCrop, ok bool) {
 
 // reImagenIncrustada es lo que se admite de imagen de fondo: un mapa de bits en base64. Nada
 // que descargar.
-var reImagenIncrustada = regexp.MustCompile(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
+var reImagenIncrustada = expresion.Perezosa(`^data:image/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+={0,2}$`)
 
 func fondoImagen(sl slideT) string {
 	if reImagenIncrustada.MatchString(sl.BgImage) {

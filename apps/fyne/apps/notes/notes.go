@@ -264,7 +264,7 @@ func DeNota(n api.Note) Nota {
 	o.Cancelada = n.CancelledAt != nil
 	o.Traslados = trasladosDe(n.Data)
 	o.Adjuntos = adjuntosDe(n.Data)
-	o.Doc = Leer(o.Contenido)
+	o.Doc = LeerNota(o.Contenido)
 	adjuntos := o.Adjuntos
 	o.Doc.Imagenes = imagenesDeAdjuntos(func() []Adjunto { return adjuntos })
 	o.Doc.Pie = pieDe(adjuntos)
@@ -356,6 +356,16 @@ func (n Nota) Rotulo(tr *i18n.Translator) string {
 	return tr.T("note.untitled", nil)
 }
 
+// nombreDeSuEnlace es el nombre de lo que la nota es —un evento, un documento, otra nota—, que
+// enseña si no tiene título. Los enlaces a notas de una de texto no: salen de lo que dice
+// (enlacesSincronizados), y tomaría el título de otra. Ahí se aparta de la web (NoteCard.tsx).
+func (n Nota) nombreDeSuEnlace() string {
+	if len(n.Enlaces) == 0 || (n.Enlaces[0].TargetKind == "note" && (n.Tipo == "text" || n.Tipo == "todo")) {
+		return ""
+	}
+	return n.Enlaces[0].Label
+}
+
 // Editable dice si esta vista deja escribir en la nota.
 //
 // Son las TRES condiciones juntas, y la tercera es la que manda sobre las otras dos: la
@@ -435,10 +445,17 @@ func compararNotas(o Orden) func(a, b *Nota) int {
 		case OrdenCreada:
 			return b.Creada.Compare(a.Creada)
 		case OrdenManual:
-			return cmp.Compare(a.Posicion, b.Posicion)
+			return compararPosiciones(a, b)
 		}
 		return 0
 	}
+}
+
+// compararPosiciones es el orden propio del cuaderno. A la misma posición va antes la que se
+// creó antes, como en `colocarNota` de la web: así salen las de un cuaderno escrito cuando la
+// edición local las dejaba todas en la 0.
+func compararPosiciones(a, b *Nota) int {
+	return cmp.Or(cmp.Compare(a.Posicion, b.Posicion), a.Creada.Compare(b.Creada))
 }
 
 // Filtrar es el `notasVisibles` de NotesApp.tsx: el texto se busca en título y cuerpo,

@@ -5,10 +5,11 @@ package notes
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // PEGAR MARKDOWN. Es `markdownAHtml` de `client/markdown.ts`, letra por letra: lo que se
@@ -24,15 +25,15 @@ import (
 // Los casos son `testdata/markdown.json`, que lee también la web.
 
 var (
-	mdTitulo = regexp.MustCompile(`^(#{1,6})\s+(.*)$`)
-	mdTarea  = regexp.MustCompile(`^(?:[-*+]\s+)?\[([ xX]?)\](?:\s+(.*))?$`)
-	mdVineta = regexp.MustCompile(`^[-*+]\s+(.*)$`)
-	mdNumero = regexp.MustCompile(`^\d{1,9}[.)]\s+(.*)$`)
-	mdCita   = regexp.MustCompile(`^>\s?(.*)$`)
-	mdRegla  = regexp.MustCompile(`^(-{3,}|\*{3,})$`)
-	mdValla  = regexp.MustCompile("^```")
-	mdEnlace = regexp.MustCompile(`^\[([^\]]+)\]\((https?://[^\s)]+)\)`)
-	mdBloque = []*regexp.Regexp{mdTitulo, mdTarea, mdVineta, mdNumero, mdCita, mdRegla, mdValla}
+	mdTitulo = expresion.Perezosa(`^(#{1,6})\s+(.*)$`)
+	mdTarea  = expresion.Perezosa(`^(?:[-*+]\s+)?\[([ xX]?)\](?:\s+(.*))?$`)
+	mdVineta = expresion.Perezosa(`^[-*+]\s+(.*)$`)
+	mdNumero = expresion.Perezosa(`^\d{1,9}[.)]\s+(.*)$`)
+	mdCita   = expresion.Perezosa(`^>\s?(.*)$`)
+	mdRegla  = expresion.Perezosa(`^(-{3,}|\*{3,})$`)
+	mdValla  = expresion.Perezosa("^```")
+	mdEnlace = expresion.Perezosa(`^\[([^\]]+)\]\((https?://[^\s)]+)\)`)
+	mdBloque = []*expresion.Regexp{mdTitulo, mdTarea, mdVineta, mdNumero, mdCita, mdRegla, mdValla}
 )
 
 // mdEscapable son los signos que una barra delante deja en letras.

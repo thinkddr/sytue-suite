@@ -58,7 +58,7 @@ func cuentaTexto(s string) (palabras, caracteres int) {
 // cuentaDocumento cuenta lo escrito en el documento: no el hueco que la casilla de una
 // tarea deja delante de su texto, ni las reglas.
 func cuentaDocumento(d *Documento) (palabras, caracteres int) {
-	for _, b := range d.Bloques {
+	for _, b := range d.leidos() {
 		if !editable(b) {
 			continue
 		}

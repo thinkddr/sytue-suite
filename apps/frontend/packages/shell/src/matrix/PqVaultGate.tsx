@@ -521,7 +521,11 @@ export function PqVaultGate({
 
     const unregisterLogout = registerLogoutCleanup(async () => {
       controller.abort();
-      await teardown(opened ?? liveVaultRef.current);
+      const instance = opened ?? liveVaultRef.current;
+      // Cerrar sesión olvida el desbloqueo de este equipo (ADR 0098). Sin la sesión ya no
+      // lo abría nadie; esto además no deja el rastro.
+      await instance?.forgetUnlock?.();
+      await teardown(instance);
     });
 
     setVault(null);

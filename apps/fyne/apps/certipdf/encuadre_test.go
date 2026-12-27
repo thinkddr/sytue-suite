@@ -379,7 +379,7 @@ func TestElZoomEnLaPaleta(t *testing.T) {
 
 // El zoom no se sale de sus límites, lo pida quien lo pida, y la barra dice el que hay.
 func TestElZoomTieneTope(t *testing.T) {
-	l := abrirLector(t, &motorDeColumna{total: 3, tinta: map[int]CajaSVG{1: {X: 100, Y: 200, Ancho: 40, Alto: 40}}})
+	l := abrirLector(t, &motorDeColumna{total: 3, tinta: map[int]CajaSVG{1: {X: 100, Y: 200, Ancho: 10, Alto: 10}}})
 	p := l.p
 	esperarQue(t, l.listo, "la primera", func() bool { return p.imagenes[1] != nil })
 	p.barra.Elegir(PestVer)
@@ -428,5 +428,37 @@ func TestElZoomTieneTope(t *testing.T) {
 		if c.Rotulo == p.t("pdf.zoom.visible") || c.Rotulo == p.t("pdf.initial.actual") {
 			t.Errorf("leyendo en una columna se ofrece «%s»", c.Rotulo)
 		}
+	}
+}
+
+// Ampliar hasta 6400 % funciona desde el menú y acota los rasters de pantalla y del motor sin OOM.
+func TestAmpliarHasta6400SinDesbordarMemoria(t *testing.T) {
+	l := abrirLector(t, &motorDeColumna{total: 2})
+	p := l.p
+	esperarQue(t, l.listo, "la primera", func() bool { return p.imagenes[1] != nil })
+
+	// Elegir 6400 % desde el menú de zoom.
+	pedirZoom(t, l, "6400 %")
+	if porCiento(p.Zoom) != 6400 || p.barra.porciento.Texto != "6400%" {
+		t.Fatalf("al pedir 6400 %%, zoom=%v (%d %%) y barra=%q", p.Zoom, porCiento(p.Zoom), p.barra.porciento.Texto)
+	}
+	if q := zoomElegido(t, l); !slices.Equal(q, []string{"6400 %"}) {
+		t.Errorf("en el menú al 6400 %% está marcado %q", q)
+	}
+
+	// acotarEscala y acotarRaster mantienen las dimensiones de mapa de bits en límites seguros.
+	pg := Pagina{Ancho: 595, Alto: 842}
+	esc := acotarEscala(p.Zoom*2, pg)
+	if esc > 16 || (pg.Ancho*esc)*(pg.Alto*esc) > pixelesMaximo {
+		t.Errorf("acotarEscala al 6400 %% desborda: escala=%v, px=%v", esc, (pg.Ancho*esc)*(pg.Alto*esc))
+	}
+	rw, rh := acotarRaster(int(pg.Ancho*p.Zoom), int(pg.Alto*p.Zoom))
+	if rw <= 0 || rh <= 0 || rw > 8192 || rh > 8192 || int64(rw)*int64(rh) > pixelesMaximo {
+		t.Errorf("acotarRaster al 6400 %% desborda: %dx%d (%d px)", rw, rh, int64(rw)*int64(rh))
+	}
+	// La hoja a 6400 % genera el raster acotado sin desbordar memoria.
+	img := p.hojas[0].generar(int(pg.Ancho*p.Zoom), int(pg.Alto*p.Zoom))
+	if int64(img.Bounds().Dx())*int64(img.Bounds().Dy()) > pixelesMaximo {
+		t.Errorf("Hoja.generar al 6400 %% devuelve %dx%d", img.Bounds().Dx(), img.Bounds().Dy())
 	}
 }

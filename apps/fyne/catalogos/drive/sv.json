@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Innehållet i ”{name}” och i allt som finns i den raderas från Sytues servrar, tillsammans med versionshistoriken. Det går inte att få tillbaka efteråt, varken härifrån eller via supporten. I gengäld frigör du utrymmet det tog upp.",
   "trash.purgeDenied": "”{name}” kan inte raderas",
   "trash.purgeFailed": "Det gick inte att radera.",
+  "trash.purgeSourceRetained": "Servern behåller fortfarande en del av den gamla kopian (till exempel om den delas eller har ändrats efter krypteringen).",
   "trash.purgeTitle": "Radera permanent?",
   "trash.purged": "”{name}” har raderats permanent.",
   "trash.restore": "Återställ",

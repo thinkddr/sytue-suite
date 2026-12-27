@@ -28,6 +28,8 @@ export type Tirador = 'inicio' | 'fin';
  *  que es mayor: 2 × 22 son los 44 px de objetivo táctil de la suite. */
 export const RADIO_TIRADOR = 7;
 export const ZONA_TIRADOR = 22;
+/** Lado del cuadrado del asa de autorrelleno con el dedo (distinto del círculo de selección). */
+export const LADO_ASA_TACTIL = 12;
 
 /**
  * El rango tras llevar `tirador` hasta `hasta`. La esquina CONTRARIA no se mueve y pasa a
@@ -88,5 +90,18 @@ export function celdaEnElementos(elementos: Iterable<Pick<Element, 'closest'>>):
     const r = Number(celda.dataset['r'] || NaN);
     if (Number.isInteger(c) && Number.isInteger(r)) return { c, r };
   }
+  return null;
+}
+
+/**
+ * Rectángulo destino del autorrelleno al arrastrar el asa desde `src` hasta `hasta` (ratón
+ * o dedo): una sola dirección dominante, con prioridad vertical (criterio Excel). Null si el
+ * puntero sigue dentro de `src`.
+ */
+export function destinoRelleno(src: RectTirador, hasta: PosTirador): RectTirador | null {
+  if (hasta.r > src.r2) return { c1: src.c1, c2: src.c2, r1: src.r2 + 1, r2: hasta.r };
+  if (hasta.r < src.r1) return { c1: src.c1, c2: src.c2, r1: hasta.r, r2: src.r1 - 1 };
+  if (hasta.c > src.c2) return { r1: src.r1, r2: src.r2, c1: src.c2 + 1, c2: hasta.c };
+  if (hasta.c < src.c1) return { r1: src.r1, r2: src.r2, c1: hasta.c, c2: src.c1 - 1 };
   return null;
 }

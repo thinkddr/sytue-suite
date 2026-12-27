@@ -4,8 +4,9 @@
 package formula
 
 import (
-	"regexp"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // PartesCelda es `CellParts` de `sheets/format.ts`: lo que envuelve el HTML de una celda
@@ -18,12 +19,12 @@ type PartesCelda struct {
 }
 
 var (
-	reAlinear = regexp.MustCompile(`(?is)^<div style="text-align:\s*(center|right);?">(.*)</div>$`)
-	reNegrita = regexp.MustCompile(`(?is)^<b>(.*)</b>$`)
-	reCursiva = regexp.MustCompile(`(?is)^<i>(.*)</i>$`)
+	reAlinear = expresion.Perezosa(`(?is)^<div style="text-align:\s*(center|right);?">(.*)</div>$`)
+	reNegrita = expresion.Perezosa(`(?is)^<b>(.*)</b>$`)
+	reCursiva = expresion.Perezosa(`(?is)^<i>(.*)</i>$`)
 
-	reEtiqueta = regexp.MustCompile(`<[^>]*>`)
-	reSalto    = regexp.MustCompile(`(?i)<br\s*/?>`)
+	reEtiqueta = expresion.Perezosa(`<[^>]*>`)
+	reSalto    = expresion.Perezosa(`(?i)<br\s*/?>`)
 
 	escapador = strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;")
 	// El orden es el de `stripHtml` y da igual que sea de una pasada: `&amp;` va el

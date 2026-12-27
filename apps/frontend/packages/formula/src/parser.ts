@@ -71,6 +71,9 @@ export type AstNode =
   | { kind: 'implicit'; operand: AstNode }
   | { kind: 'spill'; operand: AstNode }
   | { kind: 'call'; name: string; args: AstNode[] }
+  // Invocación inmediata de una expresión que devuelve un LAMBDA:
+  // `LAMBDA(x, x*2)(5)`, `LAMBDA(x, LAMBDA(y, x+y))(2)(3)` o `IF(c, LAMBDA(…), LAMBDA(…))(5)`.
+  | { kind: 'apply'; fn: AstNode; args: AstNode[] }
   // Argumento OMITIDO entre separadores: IF(A1,,2), GROUPBY(A:A,B:B,SUM,,0). Para quien lo
   // recibe es un valor en blanco; GROUPBY/PIVOTBY y los LAMBDA con parámetros opcionales
   // lo distinguen de un argumento vacío de verdad (ISOMITTED).
@@ -453,6 +456,15 @@ export function parseArrayLiteral(inner: string): CellValue[][] {
 
 /* ---------- Parser (descenso recursivo por precedencia) ---------- */
 
+/** ¿Puede el nodo devolver un LAMBDA y recibir una lista de argumentos «(…)» detrás? */
+function esInvocable(n: AstNode): boolean {
+  return n.kind === 'call' || n.kind === 'apply' || n.kind === 'name';
+}
+
+function esLambdaNodo(n: AstNode): boolean {
+  return n.kind === 'call' && n.name.toUpperCase() === 'LAMBDA';
+}
+
 /** ¿Puede el nodo ser una referencia, y no un valor? Es lo que admiten «:», « », «#» y «@». */
 function esReferible(n: AstNode): boolean {
   switch (n.kind) {
@@ -591,11 +603,48 @@ class Parser {
   }
 
   private derramado(): AstNode {
-    const node = this.primary();
+    const node = this.aplicacion();
     const t = this.peek();
     if (t?.t !== 'hash' || t.esp || !esReferible(node)) return node;
     this.next();
     return { kind: 'spill', operand: node };
+  }
+
+  /** Llamadas inmediatas encadenadas tras un primario: `LAMBDA(x,x*2)(5)`,
+   *  `LAMBDA(x,LAMBDA(y,x+y))(2)(3)` o `(LAMBDA(x,x*2))(5)`. Con un espacio delante de «(»
+   *  solo aplica sobre LAMBDA, para no chocar con el operador de intersección. */
+  private aplicacion(): AstNode {
+    let node = this.primary();
+    for (
+      let t = this.peek();
+      t?.t === 'lparen' && esInvocable(node) && (!t.esp || esLambdaNodo(node));
+      t = this.peek()
+    ) {
+      node = { kind: 'apply', fn: node, args: this.argumentos() };
+    }
+    return node;
+  }
+
+  /** Lee «(arg1, arg2, …)», admitiendo argumentos omitidos entre separadores. */
+  private argumentos(): AstNode[] {
+    this.next(); // «(»
+    const args: AstNode[] = [];
+    // Un argumento puede faltar entre dos separadores o antes del «)» tras un «,»;
+    // «F()» sin nada sigue siendo cero argumentos.
+    const argumento = (): AstNode => {
+      const t = this.peek()?.t;
+      return t === 'sep' || t === 'rparen' ? { kind: 'empty' } : this.compare();
+    };
+    if (this.peek()?.t !== 'rparen') {
+      args.push(argumento());
+      while (this.peek()?.t === 'sep') {
+        this.next();
+        args.push(argumento());
+      }
+    }
+    const close = this.next();
+    if (close.t !== 'rparen') throw new ParseError('falta «)» en la llamada');
+    return args;
   }
 
   private primary(): AstNode {
@@ -706,24 +755,7 @@ class Parser {
 
     // Llamada a función: palabra (no cualificada) seguida de «(».
     if (!sheet && this.peek()?.t === 'lparen') {
-      this.next();
-      const args: AstNode[] = [];
-      // Un argumento puede faltar entre dos separadores o antes del «)» tras un «,»;
-      // «F()» sin nada sigue siendo cero argumentos.
-      const argumento = (): AstNode => {
-        const t = this.peek()?.t;
-        return t === 'sep' || t === 'rparen' ? { kind: 'empty' } : this.compare();
-      };
-      if (this.peek()?.t !== 'rparen') {
-        args.push(argumento());
-        while (this.peek()?.t === 'sep') {
-          this.next();
-          args.push(argumento());
-        }
-      }
-      const close = this.next();
-      if (close.t !== 'rparen') throw new ParseError('falta «)» en la llamada');
-      return { kind: 'call', name: word.v, args };
+      return { kind: 'call', name: word.v, args: this.argumentos() };
     }
 
     const up = word.v.toUpperCase();

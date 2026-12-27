@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"regexp"
+	"slices"
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
@@ -132,6 +133,9 @@ func (s *Service) AppendPQVaultRecord(ctx context.Context, product, vaultID, tra
 		return PQVaultRecord{}, domain.ErrPermission
 	}
 	if !storage.Product(product) || !pqVaultIDPattern.MatchString(vaultID) || !registroPQ(transactionID, payload) {
+		return PQVaultRecord{}, domain.ErrInvalidName
+	}
+	if cited := store.PQVaultCitedBlobsFrom(ctx); len(cited) > MaxPQVaultEraseItems || slices.ContainsFunc(cited, func(id string) bool { return !storage.BlobID(id) }) {
 		return PQVaultRecord{}, domain.ErrInvalidName
 	}
 	return s.pqVault.AppendPQVaultRecord(ctx, product, vaultID, transactionID, payload)

@@ -23,8 +23,8 @@ import (
 
 // De lo copiado sale un PDF y se abre: del texto, si hay; si no, de la imagen.
 func TestPegarDelPortapapeles(t *testing.T) {
-	texto, imagen := textoCopiado, imagenCopiada
-	t.Cleanup(func() { textoCopiado, imagenCopiada = texto, imagen })
+	texto, imagen, docCopiado := textoCopiado, imagenCopiada, pdfCopiado
+	t.Cleanup(func() { textoCopiado, imagenCopiada, pdfCopiado = texto, imagen, docCopiado })
 	d := &driveDePrueba{contenido: map[string][][]byte{}}
 	pdf, err := api.NewPDF("http://localhost.invalid", "http://localhost.invalid", nil, nil).WithPrivateDrive(d)
 	if err != nil {
@@ -66,6 +66,7 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	copia := func(escrito string, imagen []byte, fallo error) {
 		textoCopiado = func() string { return escrito }
 		imagenCopiada = func(context.Context) ([]byte, error) { return imagen, fallo }
+		pdfCopiado = func(context.Context) (string, []byte, error) { return "", nil, portapapeles.ErrSinPDF }
 	}
 
 	noSale := func(escrito string, imagen []byte, fallo error, clave string) {
@@ -100,6 +101,14 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	noSale("", nil, nil, "pdf.open.clipboardEmpty")
 	noSale("مرحبا", nil, nil, "pdf.error.letterUnavailable")
 	noSale("", []byte("no es una imagen"), nil, "pdf.open.clipboardFailed")
+	// Un PDF demasiado grande avisa sin subir nada.
+	copia("", nil, nil)
+	pdfCopiado = func(context.Context) (string, []byte, error) { return "", nil, portapapeles.ErrPDFGrande }
+	fyne.DoAndWait(func() { p.Portada.ErrorAbrir = ""; pega() })
+	hasta(t, func() bool { return !p.Portada.Abriendo })
+	if quiero := p.mensajeDeError(api.ErrPDFGrande, ""); p.Portada.ErrorAbrir != quiero {
+		t.Errorf("PDF grande dice %q; quería %q", p.Portada.ErrorAbrir, quiero)
+	}
 	d.mu.Lock()
 	guardados := len(d.contenido)
 	d.mu.Unlock()
@@ -132,7 +141,20 @@ func TestPegarDelPortapapeles(t *testing.T) {
 	if h := p.Contenido.Paginas[0]; h.Ancho/h.Alto != 3 || p.Aviso != "" {
 		t.Errorf("de la imagen sale %+v, y dice %q", h, p.Aviso)
 	}
-	if got := nombresAbiertos(); strings.Join(got, " ") != "portapapeles.pdf portapapeles (2).pdf" {
+	// Un PDF copiado (p. ej. un fichero en el gestor) manda sobre el texto y conserva su nombre.
+	pdfReal := paginasDeTexto(2, "copiado")
+	fyne.DoAndWait(func() {
+		p.MostrarPortada(nil, "es")
+		copia("/tmp/contrato.pdf", nil, nil)
+		pdfCopiado = func(context.Context) (string, []byte, error) { return "contrato.pdf", pdfReal, nil }
+		pega()
+	})
+	hasta(t, func() bool { return len(nombresAbiertos()) == 3 })
+	abierto(t, p)
+	if p.Contenido.Total != 2 || p.Aviso != "" {
+		t.Errorf("del PDF copiado salen %d páginas y aviso %q", p.Contenido.Total, p.Aviso)
+	}
+	if got := nombresAbiertos(); strings.Join(got, " ") != "portapapeles.pdf portapapeles (2).pdf contrato.pdf" {
 		t.Errorf("se llaman %q", got)
 	}
 }

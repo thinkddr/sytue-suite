@@ -242,6 +242,8 @@ export const bg: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Какво пише на табелата?',
   'viewer.askSend': 'Питане',
   'viewer.askFailed': 'Въпросът не можа да получи отговор',
+  'viewer.encryptedNote':
+    'Тази снимка се дешифрира само на това устройство. Подобните снимки, Наблизо и спомените не я включват, а Sytue AI я вижда само ако попитате за нея.',
   'viewer.askNotSaved': 'Отговорът не се запазва в снимката.',
   'viewer.infoDescription': 'Какво има на снимката',
   'viewer.infoTags': 'Етикети',

@@ -4,10 +4,11 @@
 package analisis
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El RELLENO CON IA de una columna: `sheets/relleno.ts` de la web, con los mismos
@@ -25,7 +26,7 @@ type PeticionRelleno struct {
 	Pendientes []int
 }
 
-var reSaltos = regexp.MustCompile(`[\t\r\n]+`)
+var reSaltos = expresion.Perezosa(`[\t\r\n]+`)
 
 // limpiarCelda es `clean`: sin tabuladores ni saltos, que parten la tabla.
 func limpiarCelda(s string) string { return strings.TrimSpace(reSaltos.ReplaceAllString(s, " ")) }
@@ -122,12 +123,12 @@ func PedirRelleno(cabeceras []string, filas [][]string, primera, objetivo int, p
 }
 
 var (
-	reVallas = regexp.MustCompile("```[a-zA-Z0-9_-]*[ \t\r\n]*|```")
-	reLinea  = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)\t(.*)$`),
-		regexp.MustCompile(`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)[ \t]*[|:.)][ \t]*(.*)$`),
-		regexp.MustCompile(`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)[ \t]+-[ \t]+(.*)$`),
-	}
+	reVallas = expresion.Perezosa("```[a-zA-Z0-9_-]*[ \t\r\n]*|```")
+	reLinea  = expresion.Perezosas(
+		`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)\t(.*)$`,
+		`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)[ \t]*[|:.)][ \t]*(.*)$`,
+		`(?i)^[ \t]*(?:fila[ \t]*)?(\d+)[ \t]+-[ \t]+(.*)$`,
+	)
 	comillas = "`'\"“”‘’«»"
 )
 

@@ -157,7 +157,7 @@ export const lt: AppCatalog<typeof en> = {
   'notebook.title': 'Pavadinimas',
   'layout.label': 'Išdėstymas',
   'layout.tree': 'Medis',
-  'layout.tree.hint': 'Užrašai medžiu kairėje, užrašas dešinėje. Numatytasis.',
+  'layout.tree.hint': 'Užrašai medžiu kairėje, užrašas dešinėje.',
   'tree.rename': 'Pervadinti',
   'tree.newInside': 'Naujas užrašas viduje',
   'tree.unnest': 'Iškelti iš tėvinio',

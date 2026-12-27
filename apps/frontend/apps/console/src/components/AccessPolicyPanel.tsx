@@ -27,6 +27,7 @@ import {
   ConfirmDialog,
 } from '@sytue/ui';
 import { formatList, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import AccessPolicyWizard from './AccessPolicyWizard.js';
 import SimuladorAcceso from './SimuladorAcceso.js';
 import type { PickUser } from './AccessPolicyWizard.js';
@@ -92,6 +93,7 @@ function conditionSummary(p: AccessPolicy, t: T): string {
 function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps) {
   const t = useT(locale);
   const toast = useToast();
+  const sesion = useSesionCaida({ locale, enOtraPestana: false });
   const [items, setItems] = useState<AccessPolicy[]>(
     [...policies].sort((a, b) => a.priority - b.priority),
   );
@@ -113,12 +115,13 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
     });
   }
 
-  async function patch(id: string, body: Record<string, unknown>): Promise<AccessPolicy> {
-    const res = await fetch(`/api/admin/access-policies/${encodeURIComponent(id)}`, {
+  async function patch(id: string, body: Record<string, unknown>): Promise<AccessPolicy | null> {
+    const res = await sesion.mandar(`/api/admin/access-policies/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     });
+    if (!res) return null;
     if (!res.ok) throw new Error(String(res.status));
     return (await res.json()) as AccessPolicy;
   }
@@ -126,7 +129,8 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
   async function toggleEnabled(p: AccessPolicy) {
     setBusyId(p.id);
     try {
-      upsert(await patch(p.id, { enabled: !p.enabled }));
+      const saved = await patch(p.id, { enabled: !p.enabled });
+      if (saved) upsert(saved);
     } catch {
       toast.notify({
         tone: 'danger',
@@ -154,8 +158,11 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
     setBusyId(p.id);
     try {
       const saved = await Promise.all(changes.map((c) => patch(c.x.id, { priority: c.priority })));
+      if (saved.some((s) => s === null)) return;
       setItems(() => {
-        const byId = new Map(saved.map((s) => [s.id, s]));
+        const byId = new Map(
+          saved.filter((s): s is AccessPolicy => s !== null).map((s) => [s.id, s]),
+        );
         return ordered.map((x) => byId.get(x.id) ?? x).sort((m, n) => m.priority - n.priority);
       });
     } catch {
@@ -172,9 +179,10 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
   async function remove(p: AccessPolicy) {
     setBusyId(p.id);
     try {
-      const res = await fetch(`/api/admin/access-policies/${encodeURIComponent(p.id)}`, {
+      const res = await sesion.mandar(`/api/admin/access-policies/${encodeURIComponent(p.id)}`, {
         method: 'DELETE',
       });
+      if (!res) return;
       if (!res.ok) throw new Error(String(res.status));
       setItems((prev) => prev.filter((x) => x.id !== p.id));
       setConfirmDel(null);
@@ -231,11 +239,12 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
         </Button>
       }
       banner={
-        live ? undefined : (
+        (!confirmDel ? sesion.aviso : null) ??
+        (live ? undefined : (
           <InlineHelp tone="warning" title={t('common.offlineIdTitle')}>
             {t('access.offlineBody')}
           </InlineHelp>
-        )
+        ))
       }
     >
       <SettingsSection
@@ -390,7 +399,10 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
 
       <ConfirmDialog
         open={Boolean(confirmDel)}
-        onClose={() => setConfirmDel(null)}
+        onClose={() => {
+          sesion.olvidar();
+          setConfirmDel(null);
+        }}
         onConfirm={() => {
           if (confirmDel) void remove(confirmDel);
         }}
@@ -404,6 +416,7 @@ function Inner({ locale, policies, groups, users, live }: AccessPolicyPanelProps
             {t('access.delete.body', { name: confirmDel.name })}
           </p>
         ) : null}
+        {sesion.aviso}
       </ConfirmDialog>
     </SettingsShell>
   );

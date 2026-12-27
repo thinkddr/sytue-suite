@@ -27,10 +27,11 @@ import (
 	"cmp"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 const (
@@ -43,9 +44,9 @@ const (
 )
 
 var (
-	reCalculoSimple = regexp.MustCompile(`(?s)^\s*AFSimple_Calculate\(\s*"(SUM|PRD|AVG|MIN|MAX)"\s*,\s*new\s+Array\s*\((.*)\)\s*\)\s*;?\s*$`)
-	reCadenaJS      = regexp.MustCompile(`"(?:[^"\\]|\\.)*"`)
-	reNotacion      = regexp.MustCompile(`(?s)/\*\*\s*BVCALC\s+(.*?)\s+EVCALC\s*\*\*/`)
+	reCalculoSimple = expresion.Perezosa(`(?s)^\s*AFSimple_Calculate\(\s*"(SUM|PRD|AVG|MIN|MAX)"\s*,\s*new\s+Array\s*\((.*)\)\s*\)\s*;?\s*$`)
+	reCadenaJS      = expresion.Perezosa(`"(?:[^"\\]|\\.)*"`)
+	reNotacion      = expresion.Perezosa(`(?s)/\*\*\s*BVCALC\s+(.*?)\s+EVCALC\s*\*\*/`)
 )
 
 // javascriptDeAccion devuelve el guion de UNA acción adicional del campo (/AA

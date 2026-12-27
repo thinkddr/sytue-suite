@@ -333,7 +333,7 @@ export const lv: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Pieteikšanās bloķēta pēc neveiksmīgiem mēģinājumiem',
   'activity.kind.password_changed': 'Parole nomainīta',
   'activity.kind.mfa_enabled': 'Divpakāpju pārbaude ieslēgta',
-  'activity.kind.mfa_disabled': 'Divpakāpju pārbaude izslēgta',
+  'activity.kind.mfa_disabled': 'Autentifikācijas lietotne noņemta',
   'activity.kind.recovery_codes': 'Jauni atkopšanas kodi',
   'activity.kind.passkey_added': 'Piekļuves atslēga pievienota',
   'activity.kind.passkey_removed': 'Piekļuves atslēga noņemta',

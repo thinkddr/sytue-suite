@@ -136,3 +136,28 @@ func TestPreviewAceptaMarkdownConElNombreDelFichero(t *testing.T) {
 		t.Errorf("contenido %q", c)
 	}
 }
+
+func TestPreviewAdmiteNotasMayoresDe200KBYConservaFechas(t *testing.T) {
+	cuerpo := "<p>" + strings.Repeat("x", 260_000) + "</p>"
+	volcado := `{"formato":"sytue.notepads","version":1,
+		"notebook":{"title":"Largo","created_at":"2022-01-02T03:04:05Z","updated_at":"2023-02-03T04:05:06Z"},
+		"notas":[{"kind":"text","title":"Grande","content":"` + cuerpo + `","created_at":"2022-01-02T03:04:05Z","updated_at":"2023-02-03T04:05:06Z"}]}`
+	rec := previsualizar(t, volcado)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("código %d: %s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Notebook    domain.Notebook `json:"notebook"`
+		Notas       []domain.Note   `json:"notas"`
+		Descartadas int             `json:"descartadas"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Descartadas != 0 || len(out.Notas) != 1 || len(out.Notas[0].Content) < 260_000 {
+		t.Fatalf("descartadas=%d notas=%d len=%d", out.Descartadas, len(out.Notas), len(out.Notas[0].Content))
+	}
+	if out.Notas[0].CreatedAt.Year() != 2022 || out.Notas[0].UpdatedAt.Year() != 2023 {
+		t.Errorf("fechas perdidas en preview: %+v / %+v", out.Notas[0].CreatedAt, out.Notas[0].UpdatedAt)
+	}
+}

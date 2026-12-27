@@ -349,25 +349,7 @@ func (p *Pantalla) Tecla(e *fyne.KeyEvent) {
 		return
 	}
 	if e.Name == fyne.KeyEscape {
-		switch {
-		case p.escapeDeVista():
-			return
-		case len(p.campos) > 0:
-			p.elegirCampos(nil)
-		case len(p.losDeLaHerramienta().elegidas.ids) > 0:
-			p.elegirObjetos(p.losDeLaHerramienta(), elegidos{})
-		case len(p.bloques.elegidas.ids) > 0:
-			p.elegirTextos(elegidos{})
-		case p.medio != "":
-			p.elegirElMedio("")
-		case len(p.comentarios) > 0:
-			p.elegirComentario(-1)
-		case p.barra.Herramienta != Mano:
-			p.barra.Herramienta = Mano
-		default:
-			p.PanelAbierto = false
-		}
-		p.Recomponer()
+		p.escapeEnDocumento()
 		return
 	}
 	if p.Contenido == nil {
@@ -388,4 +370,30 @@ func (p *Pantalla) Tecla(e *fyne.KeyEvent) {
 		p.IrA(p.Contenido.Total)
 	default:
 	}
+}
+
+func (p *Pantalla) escapeEnDocumento() {
+	switch {
+	case p.escapeDeVista():
+		return
+	case len(p.campos) > 0:
+		p.elegirCampos(nil)
+	case p.losDeLaHerramienta().editandoPuntos:
+		p.editarPuntosObjeto(p.losDeLaHerramienta(), false)
+	case p.losDeLaHerramienta().recortando:
+		p.recortarObjeto(p.losDeLaHerramienta(), false)
+	case len(p.losDeLaHerramienta().elegidas.ids) > 0:
+		p.elegirObjetos(p.losDeLaHerramienta(), elegidos{})
+	case len(p.bloques.elegidas.ids) > 0:
+		p.elegirTextos(elegidos{})
+	case p.medio != "":
+		p.elegirElMedio("")
+	case len(p.comentarios) > 0:
+		p.elegirComentario(-1)
+	case p.barra.Herramienta != Mano:
+		p.barra.Herramienta = Mano
+	default:
+		p.PanelAbierto = false
+	}
+	p.Recomponer()
 }

@@ -13,6 +13,7 @@ import type { ComponentChildren } from 'preact';
 import { useState } from 'preact/hooks';
 import { Button, FieldGroup, Textarea, useToast } from '@sytue/ui';
 import { formatDateTime, type Locale } from '@sytue/i18n';
+import { useSesionCaida } from '@sytue/shell';
 import { useT } from '../i18n/index.js';
 import { useTHerramientas } from '../i18n/herramientas/index.js';
 import { MAX_MOTIVO_BAJA } from '../lib/gestion.js';
@@ -43,17 +44,20 @@ export default function CerrarCuenta({
   const [motivo, setMotivo] = useState('');
   const [cerrando, setCerrando] = useState(false);
   const [fallo, setFallo] = useState('');
+  // Con la sesión caída, entrar en otra pestaña para no perder el motivo escrito (D25).
+  const sesion = useSesionCaida({ locale });
 
   async function cerrar() {
     if (cerrando || !motivo.trim()) return;
     setCerrando(true);
     setFallo('');
     try {
-      const res = await fetch(`/api/admin/users/${encodeURIComponent(persona.id)}/close`, {
+      const res = await sesion.mandar(`/api/admin/users/${encodeURIComponent(persona.id)}/close`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ reason: motivo.trim() }),
       });
+      if (!res) return;
       if (await pedirReautenticacion(res)) return;
       if (!res.ok) {
         const cuerpo = (await res.json().catch(() => ({}))) as CuerpoSinRooms;
@@ -122,6 +126,7 @@ export default function CerrarCuenta({
           onInput={(e) => setMotivo(e.currentTarget.value)}
         />
       </FieldGroup>
+      {sesion.aviso}
       {fallo ? (
         <p class="text-danger-text text-sm" role="alert">
           {fallo}
@@ -144,6 +149,7 @@ export default function CerrarCuenta({
           onClick={() => {
             setAbierto(false);
             setFallo('');
+            sesion.olvidar();
           }}
         >
           {t('common.cancel')}

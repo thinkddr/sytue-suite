@@ -156,8 +156,14 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// Dentro de Sytue One, solo las teselas de lo que va dentro; suelto, todas.
 		ConContenidos(h.contenidos)
 	v.ConDriveEnSistema(s.DriveEnSistema, s.PonerDriveEnSistema, s.AbrirDriveEnSistema)
+	v.ConReidentificarDriveEnSistema(s.DriveEnSistemaPideVolverAEntrar, s.Reidentificar)
+	v.ConReidentificarClientesExternos(s.Reidentificar)
 	s.AlCambiar(func(sesion.Estado) {
-		fyne.Do(func() { v.RefrescarDriveEnSistema(s.DriveEnSistema()); v.RefrescarSesionClientesExternos() })
+		fyne.Do(func() {
+			v.RefrescarDriveEnSistema(s.DriveEnSistema())
+			v.RefrescarReauthDriveEnSistema(s.DriveEnSistemaPideVolverAEntrar())
+			v.RefrescarSesionClientesExternos()
+		})
 	})
 	v.ConCoordenadasClientesExternos(func(ctx context.Context) (api.Coordenadas, error) {
 		return api.CoordenadasDe(ctx, s.URL("id"), nil)
@@ -286,8 +292,11 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}},
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 	calendario := calendarioDeLaCuenta(s, a, w, t, agenda, v, actividad)
-	lectores := lectoresDeLaCuenta(s, a, w, t, actividad)
+	lectores, driveLector := lectoresDeLaCuenta(s, a, w, t, actividad)
 	v.Atajos(w.Canvas())
 	// ir lleva a una pantalla del Hub desde fuera de su contenido: el menú de la ventana,
 	// la bandeja y el atajo global. Dentro de un conjunto, con otra sección al frente,
@@ -399,10 +408,8 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		dentro = e.Dentro()
 	})
 
-	if err != nil {
-		return nil, err
-	}
 	var barra *ui.BarraSuite
+	desactivada := false
 	m := &conjunto.Montada{
 		Objeto: private.Objeto(),
 		Titulo: t.T(hub.AInicio.ClaveTitulo(), nil),
@@ -466,6 +473,31 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			if dentro {
 				avisosEnSegundoPlano(a, t, true)
 			}
+		},
+		AlDesactivar: func() {
+			desactivada = true
+		},
+		AlActivar: func() {
+			if !desactivada {
+				return
+			}
+			desactivada = false
+			if driveLector != nil {
+				driveLector.Revisar()
+				if driveLector.Activo() {
+					v.RecargarReciente()
+				}
+			}
+		},
+		Cerrar: func() {
+			actividad.AlCambiar(nil)
+			for _, l := range lectores {
+				l.Close()
+			}
+			if calendario != nil {
+				calendario.Close()
+			}
+			private.Close()
 		},
 	}
 	// Arrancado al iniciar sesión: en la bandeja, sin ventana (`a.Run` en vez de

@@ -245,6 +245,8 @@ export const de: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Was steht auf dem Schild?',
   'viewer.askSend': 'Fragen',
   'viewer.askFailed': 'Die Frage konnte nicht beantwortet werden',
+  'viewer.encryptedNote':
+    'Dieses Foto wird nur auf diesem Gerät entschlüsselt. Ähnliche Fotos, In der Nähe und Erinnerungen schließen es nicht ein, und Sytue AI sieht es nur, wenn Sie danach fragen.',
   'viewer.askNotSaved': 'Die Antwort wird nicht im Foto gespeichert.',
   'viewer.infoDescription': 'Was auf dem Foto zu sehen ist',
   'viewer.infoTags': 'Schlagwörter',

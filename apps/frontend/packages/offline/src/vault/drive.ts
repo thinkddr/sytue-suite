@@ -366,6 +366,13 @@ export interface OpenConsumerPrivateDriveOptions {
   basePath: string;
   source: () => PrivateDriveSource;
   signal?: AbortSignal | undefined;
+  /**
+   * Si reanudar al abrir las subidas pendientes del diario de Drive en este dispositivo.
+   * Por defecto `true` (Mail, Photos, la ofimática). Con `false` (solo lectura, como la
+   * actividad reciente de la portada), no toca el diario ni escribe nada en la bóveda, y
+   * `reanudado` llega ya resuelta.
+   */
+  reanudar?: boolean | undefined;
   /** Sustituible en pruebas. */
   open?: ((options: PqVaultOpenOptions) => Promise<PqVault>) | undefined;
 }
@@ -412,8 +419,12 @@ export async function openConsumerPrivateDrive(
     const signal = signals.length === 1 ? life.signal : AbortSignal.any(signals);
     await gate.host.prepare(vault, signal);
     // Lo que quedó a medias de otra sesión (en el diario de la bóveda) se reanuda, y lo
-    // que no termine queda en `diario` para que la app lo diga.
-    const reanudado = gate.host.activate(vault) ?? Promise.resolve();
+    // que no termine queda en `diario` para que la app lo diga. Con `reanudar: false`
+    // (solo lectura) no se reanuda nada ni se toca el diario.
+    const reanudado =
+      options.reanudar === false
+        ? Promise.resolve()
+        : (gate.host.activate(vault) ?? Promise.resolve());
     const sesion = gate.current(vault);
     return { repository: sesion.repository, signal, diario: sesion, reanudado, close };
   } catch (error) {
@@ -426,6 +437,7 @@ interface SharedConsumerEntry {
   readonly key: string;
   readonly identity: string;
   readonly opener: Promise<ConsumerPrivateDrive>;
+  readonly reanudadoEnApertura: boolean;
   drive: ConsumerPrivateDrive | null;
   closed: boolean;
   evicting: Promise<void> | null;
@@ -519,6 +531,7 @@ export class SharedConsumerPrivateDrive {
           key,
           identity,
           opener: undefined as unknown as Promise<ConsumerPrivateDrive>,
+          reanudadoEnApertura: options.reanudar !== false,
           drive: null,
           closed: false,
           evicting: null,
@@ -528,6 +541,7 @@ export class SharedConsumerPrivateDrive {
           tenant: options.tenant,
           basePath: options.basePath,
           source: options.source,
+          ...(options.reanudar === undefined ? {} : { reanudar: options.reanudar }),
           open: options.open,
         }).then(
           async (drive) => {
@@ -575,8 +589,13 @@ export class SharedConsumerPrivateDrive {
         // Quien abre el Drive cuenta con que lo que quedó en el diario se reanude (y va
         // delante de lo suyo en la cola de escrituras). Con la bóveda ya abierta no hay
         // apertura que lo haga: sin esto, lo que chocó con una fusión no volvía a
-        // intentarse hasta recargar la página.
-        reanudado: reutilizada ? shared.diario.resume().catch(() => {}) : shared.reanudado,
+        // intentarse hasta recargar la página. Con `reanudar: false` no se toca el diario.
+        reanudado:
+          options.reanudar === false
+            ? Promise.resolve()
+            : reutilizada || !entry.reanudadoEnApertura
+              ? shared.diario.resume().catch(() => {})
+              : shared.reanudado,
         close: () => {
           lease.abort();
           return Promise.resolve();

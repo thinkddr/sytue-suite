@@ -13,9 +13,9 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
@@ -71,7 +71,7 @@ func (r *Rooms) MatrixStorageBootstrapForIdentity(ctx context.Context, product s
 // recoveryKeyShape es la forma de una clave de recuperación de Matrix que aceptan
 // la custodia del servicio y `client/matrix/recovery.ts` de la web: base58 en grupos
 // de cuatro separados por espacios. Lo que no tenga esa forma no sale ni entra.
-var recoveryKeyShape = regexp.MustCompile(`^[1-9A-HJ-NP-Za-km-z]{4}( [1-9A-HJ-NP-Za-km-z]{1,4}){8,24}$`)
+var recoveryKeyShape = expresion.Perezosa(`^[1-9A-HJ-NP-Za-km-z]{4}( [1-9A-HJ-NP-Za-km-z]{1,4}){8,24}$`)
 
 // ErrMatrixRecoveryKey es una clave que no tiene la forma de una de recuperación.
 var ErrMatrixRecoveryKey = errors.New("matrix: recovery key has an unexpected shape")

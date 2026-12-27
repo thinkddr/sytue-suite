@@ -11,6 +11,8 @@ package photos
 import (
 	"context"
 	"errors"
+	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -68,6 +70,11 @@ var (
 	rutaFondo                   = RutaRegistroCopia
 )
 
+// fondoSinMiniatura: en iOS la ronda en fondo no descomprime la foto para la miniatura de
+// la galería cifrada. Son cientos de megas por foto y el sistema cierra la app; la miniatura
+// la hace la galería al abrirse. Las pruebas la cambian.
+var fondoSinMiniatura = runtime.GOOS == "ios"
+
 // copiaEnFondo es la TareaEnFondo de Photos.
 func copiaEnFondo(ctx context.Context, f sesion.EnFondo) sesion.Resultado {
 	ruta, err := rutaFondo()
@@ -86,6 +93,10 @@ func copiaEnFondo(ctx context.Context, f sesion.EnFondo) sesion.Resultado {
 	}
 	if err != nil {
 		return resultadoDeCopia(ProgresoCopia{}, err)
+	}
+	if fondoSinMiniatura {
+		d.sinMiniatura = func() bool { return true }
+		defer debug.FreeOSMemory()
 	}
 	p, err := c.Ronda(ctx, f.Cuenta, d, nil)
 	return resultadoDeCopia(p, err)

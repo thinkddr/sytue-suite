@@ -17,20 +17,23 @@ import (
 // El asistente externo reutiliza el SDK. Ni los servidores ni las credenciales
 // se deducen de una instalación vieja de Suite o de una URL de la forja.
 type controlClientesExternos struct {
-	v            *Vista
-	pantalla     *ClientesExternos
-	coordenadas  func(context.Context) (api.Coordenadas, error)
-	sinCorreo    func(context.Context) bool
-	crear        func(context.Context, Plataforma) (string, error)
-	abrir        func(Plataforma) error
-	montar       func(context.Context, string) error
-	perfilNativo func(context.Context) (func() error, error)
-	perfil       func(context.Context, string) (string, error)
-	identidad    func() autorizacion.IdentitySnapshot
-	mostrada     autorizacion.IdentitySnapshot
-	preparar     func(context.Context) context.Context
-	contexto     context.Context
-	cancelarVida context.CancelFunc
+	v               *Vista
+	pantalla        *ClientesExternos
+	coordenadas     func(context.Context) (api.Coordenadas, error)
+	sinCorreo       func(context.Context) bool
+	crear           func(context.Context, Plataforma) (string, error)
+	abrir           func(Plataforma) error
+	montar          func(context.Context, string) error
+	perfilNativo    func(context.Context) (func() error, error)
+	perfil          func(context.Context, string) (string, error)
+	reidentificar   func(context.Context) error
+	identidad       func() autorizacion.IdentitySnapshot
+	mostrada        autorizacion.IdentitySnapshot
+	preparar        func(context.Context) context.Context
+	contexto        context.Context
+	cancelarVida    context.CancelFunc
+	reidentificando bool
+	pendienteReauth func()
 
 	revision uint64
 	cancelar context.CancelFunc
@@ -77,8 +80,12 @@ func (c *controlClientesExternos) limpiar() {
 		c.cancelarVida = nil
 	}
 	c.contexto = nil
+	c.reidentificando = false
+	c.pendienteReauth = nil
 	c.pantalla.Cliente = Cliente{}
-	c.pantalla.Montando, c.pantalla.FalloMontaje = false, false
+	c.pantalla.PerfilCreando, c.pantalla.PerfilFallo, c.pantalla.PerfilPideVolverAEntrar = false, false, false
+	c.pantalla.Montando, c.pantalla.FalloMontaje, c.pantalla.MontajePideVolverAEntrar = false, false, false
+	c.pantalla.Reidentificando = false
 	c.pantalla.Correo, c.pantalla.Plataforma = "", ""
 	c.pantalla.Coordenadas, c.pantalla.SinClientesDeCorreo = api.Coordenadas{}, false
 	c.pantalla.Estado = Cargando
@@ -108,8 +115,11 @@ func (v *Vista) RefrescarClientesExternos() {
 func (v *Vista) RefrescarSesionClientesExternos() {
 	v.enUI(func() {
 		c := v.controlClientes
-		if c.identidad == nil || c.identidad() == c.mostrada &&
-			(v.destino != AClientesExternos || c.autorizacionVigente()) {
+		if c.identidad == nil {
+			return
+		}
+		misma := c.identidad() == c.mostrada
+		if misma && (v.destino != AClientesExternos || c.autorizacionVigente() || c.reidentificando) {
 			return
 		}
 		c.cargar(context.Background())
@@ -221,6 +231,7 @@ func (c *controlClientesExternos) configurar(p Plataforma) {
 	if !ok {
 		return
 	}
+	c.pendienteReauth = nil
 	w.Cliente = Cliente{Plataforma: p, Creando: true}
 	w.Refresh()
 	cancelar, abrir := c.cancelar, c.abrir
@@ -229,6 +240,14 @@ func (c *controlClientesExternos) configurar(p Plataforma) {
 		c.v.enUI(func() {
 			if !c.resultadoVigente(ctx, revision, paso, p) {
 				cancelar()
+				return
+			}
+			if api.PideVolverAEntrar(err) && c.reidentificar != nil {
+				cancelar()
+				//nolint:contextcheck // El reintento tras reidentificar usa la nueva intención de la pantalla.
+				c.pendienteReauth = func() { c.configurar(p) }
+				w.Cliente = Cliente{Plataforma: p, PideVolverAEntrar: true}
+				w.Refresh()
 				return
 			}
 			// La copia sigue en UI. La apertura puede esperar al SO y no bloquea
@@ -283,7 +302,8 @@ func (c *controlClientesExternos) perfilApple(p Plataforma) {
 	if !ok {
 		return
 	}
-	w.PerfilCreando, w.PerfilFallo = true, false
+	c.pendienteReauth = nil
+	w.PerfilCreando, w.PerfilFallo, w.PerfilPideVolverAEntrar = true, false, false
 	w.Refresh()
 	cancelar := c.cancelar
 	go func() {
@@ -302,10 +322,18 @@ func (c *controlClientesExternos) perfilApple(p Plataforma) {
 			if err == nil {
 				err = ctx.Err()
 			}
+			if api.PideVolverAEntrar(err) && c.reidentificar != nil {
+				//nolint:contextcheck // El reintento tras reidentificar usa la nueva intención de la pantalla.
+				c.pendienteReauth = func() { c.perfilApple(p) }
+				w.PerfilCreando, w.PerfilFallo, w.PerfilPideVolverAEntrar = false, false, true
+				w.Refresh()
+				return
+			}
 			if err == nil && aplicar != nil {
 				err = aplicar()
 			}
-			w.PerfilCreando, w.PerfilFallo = false, err != nil || aplicar == nil
+			w.PerfilCreando, w.PerfilFallo, w.PerfilPideVolverAEntrar = false, err != nil || aplicar == nil, false
+			w.Refresh()
 		})
 	}()
 }
@@ -336,7 +364,8 @@ func (c *controlClientesExternos) montarDrive(direccion string) {
 	if !ok {
 		return
 	}
-	w.Montando, w.FalloMontaje = true, false
+	c.pendienteReauth = nil
+	w.Montando, w.FalloMontaje, w.MontajePideVolverAEntrar = true, false, false
 	w.Refresh()
 	cancelar := c.cancelar
 	go func() {
@@ -349,9 +378,93 @@ func (c *controlClientesExternos) montarDrive(direccion string) {
 			if err == nil {
 				err = ctx.Err()
 			}
-			w.Montando, w.FalloMontaje = false, err != nil
+			if api.PideVolverAEntrar(err) && c.reidentificar != nil {
+				//nolint:contextcheck // El reintento tras reidentificar usa la nueva intención de la pantalla.
+				c.pendienteReauth = func() { c.montarDrive(direccion) }
+				w.Montando, w.FalloMontaje, w.MontajePideVolverAEntrar = false, false, true
+				w.Refresh()
+				return
+			}
+			w.Montando, w.FalloMontaje, w.MontajePideVolverAEntrar = false, err != nil, false
+			w.Refresh()
 		})
 	}()
+}
+
+// volverAEntrar (D21) pide volver a identificarse en Sytue ID (Suite.Reidentificar)
+// y, solo si sigue siendo la misma cuenta y el mismo paso, renueva la intención y
+// reintenta la acción pendiente. Si la persona cambió de cuenta en el navegador, recarga
+// la pantalla y nunca reproduce la escritura anterior.
+func (c *controlClientesExternos) volverAEntrar() {
+	w := c.pantalla
+	if c.reidentificar == nil || c.reidentificando || w.Estado != Listo || w.Paso != 1 {
+		return
+	}
+	plataforma := w.Plataforma
+	identidad := c.mostrada
+	reintentar := c.pendienteReauth
+	c.cancelarOperacion()
+	revision, paso := c.revision, w.revision
+	c.reidentificando = true
+	w.Reidentificando = true
+	w.Refresh()
+	vida := c.contexto
+	if vida == nil {
+		vida = context.Background()
+	}
+	ctx, cancelar := context.WithTimeout(vida, 5*time.Minute)
+	c.cancelar = cancelar
+	go func() {
+		err := c.reidentificar(ctx)
+		//nolint:contextcheck // Tras volver a entrar se abre una vida/intención nueva para la pantalla.
+		c.v.enUI(func() {
+			defer cancelar()
+			c.reidentificando = false
+			w.Reidentificando = false
+			if c.v.destino != AClientesExternos || c.revision != revision || paso != w.revision ||
+				w.Paso != 1 || w.Plataforma != plataforma {
+				w.Refresh()
+				return
+			}
+			if c.identidad != nil && c.identidad() != identidad {
+				c.cargar(context.Background())
+				return
+			}
+			if err != nil {
+				w.Refresh()
+				return
+			}
+			if c.cancelarVida != nil {
+				c.cancelarVida()
+			}
+			nuevaVida := context.Background()
+			if c.preparar != nil {
+				nuevaVida = c.preparar(nuevaVida)
+			}
+			nuevaVida, c.cancelarVida = context.WithCancel(nuevaVida)
+			c.contexto = nuevaVida
+			w.Cliente.PideVolverAEntrar = false
+			w.PerfilPideVolverAEntrar = false
+			w.MontajePideVolverAEntrar = false
+			c.pendienteReauth = nil
+			w.Refresh()
+			if reintentar != nil {
+				reintentar()
+			}
+		})
+	}()
+}
+
+// ConReidentificarClientesExternos conecta «Volver a entrar» (Suite.Reidentificar) para
+// el asistente de clientes externos y perfil de Apple (D21).
+func (v *Vista) ConReidentificarClientesExternos(reidentificar func(context.Context) error) *Vista {
+	v.controlClientes.reidentificar = reidentificar
+	if reidentificar != nil {
+		v.controlClientes.pantalla.AlVolverAEntrar = v.controlClientes.volverAEntrar
+	} else {
+		v.controlClientes.pantalla.AlVolverAEntrar = nil
+	}
+	return v
 }
 
 // ConCoordenadasClientesExternos lee las direcciones del despliegue mediante el SDK.

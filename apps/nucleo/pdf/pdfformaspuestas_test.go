@@ -307,3 +307,281 @@ func TestElFormularioSigueAlCambiarLaPagina(t *testing.T) {
 		}
 	}
 }
+
+// Una curva o quebrada con un vértice agudo y unión en inglete echa un pico mucho más allá
+// del medio grosor: su caja lo incluye, y con unión redonda o límite bajo, no.
+func TestCajaDeCurvaConPicoDeInglete(t *testing.T) {
+	t.Parallel()
+	// Dos curvas de Bézier que llegan en ángulo agudo al vértice (100, 120) con razón de
+	// inglete ~8,06 (por debajo del límite PDF 10): el pico llega hasta y≈160,3 (> 125).
+	const curvas = "10 w 90 20 m 94 60 97.5 100 100 120 c 102.5 100 106 60 110 20 c S"
+	conInglete := objetosDe(t, hojaDeFormas(t, curvas), 0)
+	if len(conInglete) != 1 || conInglete[0].Rect[3] <= 155 {
+		t.Fatalf("el pico en inglete no entra en la caja: %+v", conInglete)
+	}
+	redonda := objetosDe(t, hojaDeFormas(t, "1 j "+curvas), 0)
+	if len(redonda) != 1 || redonda[0].Rect[3] > 126 {
+		t.Fatalf("con unión redonda no debería alargarse el pico: %+v", redonda)
+	}
+	acotada := objetosDe(t, hojaDeFormas(t, "2 M "+curvas), 0)
+	if len(acotada) != 1 || acotada[0].Rect[3] > 126 {
+		t.Fatalf("con límite de inglete 2 (biselado) no debería alargarse: %+v", acotada)
+	}
+}
+
+// Una máscara de imagen informa su color de relleno, se puede recolorear y, si va rellena con un
+// motivo, arrastra el motivo al moverse.
+func TestRecolorearMascaraDeImagen(t *testing.T) {
+	t.Parallel()
+	mascara := flujoPDF("/Subtype /Image /Width 8 /Height 1 /ImageMask true /BitsPerComponent 1", []byte{0x00})
+	patron := flujoPDF("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] /XStep 40 /YStep 40 /Resources << >>", []byte("0 1 0 rg 0 0 20 20 re f"))
+	rec := "/XObject << /Im1 5 0 R >> /Pattern << /P2 6 0 R >>"
+
+	// Recolorear máscara roja a azul.
+	d := reabrir(t, pdfDe200(t, "1 0 0 rg q 40 0 0 40 20 20 cm /Im1 Do Q", rec, "", mascara, patron))
+	objs := objetosDe(t, d, 0)
+	if len(objs) != 1 || !objs[0].EsMascara || objs[0].Relleno != "#ff0000" {
+		t.Fatalf("antes de recolorear: %+v", objs)
+	}
+	if got := coloresEn(t, d, 0, [2]int{40, 40}); got != "R" {
+		t.Fatalf("antes se veía %s, esperaba R", got)
+	}
+	dAzul := cambiarImagen(t, d, CambioDeObjeto{IDs: []string{objs[0].ID}, Relleno: "#0000ff"})
+	objsAzul := objetosDe(t, dAzul, 0)
+	if len(objsAzul) != 1 || objsAzul[0].Relleno != "#0000ff" {
+		t.Fatalf("tras recolorear: %+v", objsAzul)
+	}
+	if got := coloresEn(t, dAzul, 0, [2]int{40, 40}); got != "A" {
+		t.Errorf("tras recolorear se ve %s, esperaba A", got)
+	}
+	// Quitar el color a una máscara sola debe rechazarse.
+	if _, _, err := CambiarObjetoPDF(d, CambioDeObjeto{Pagina: 0, IDs: []string{objs[0].ID}, Relleno: "no"}); err == nil {
+		t.Error("quitar color a una máscara de imagen no falló")
+	}
+
+	// Máscara rellena con motivo de cuadros verdes (0..20 cada 40 pt): al moverla de (0,0) a (110,110)
+	// su motivo debe moverse con ella (en 115,115 hay verde y en 135,115 blanco).
+	dPat := reabrir(t, pdfDe200(t, "/Pattern cs /P2 scn q 40 0 0 40 0 0 cm /Im1 Do Q", rec, "", mascara, patron))
+	objsPat := objetosDe(t, dPat, 0)
+	if len(objsPat) != 1 || objsPat[0].Relleno != colorMotivo {
+		t.Fatalf("máscara con motivo: %+v", objsPat)
+	}
+	dMov := cambiarImagen(t, dPat, CambioDeObjeto{IDs: []string{objsPat[0].ID}, Rect: cajaEn(110, 110, 150, 150)})
+	if got := coloresEn(t, dMov, 0, [2]int{115, 115}, [2]int{135, 115}, [2]int{115, 135}, [2]int{10, 10}); got != "V..." {
+		t.Errorf("máscara con motivo movida se ve %s, esperaba V...", got)
+	}
+}
+
+// Al mover un texto relleno con un motivo, el motivo se desplaza con él sin afectar a lo que sigue.
+func TestTextoConMotivoSeMueveConSuMotivo(t *testing.T) {
+	t.Parallel()
+	patron := flujoPDF("/Type /Pattern /PatternType 1 /PaintType 1 /TilingType 1 /BBox [0 0 20 20] /XStep 40 /YStep 40 /Resources << >>", []byte("0 1 0 rg 0 0 20 20 re f"))
+	fuente := "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>"
+	rec := "/Font << /F1 5 0 R >> /Pattern << /P2 6 0 R >>"
+	// Dos bloques de texto rellenos con el mismo motivo /P2: la «I» gruesa en (5, 2) cae dentro
+	// del cuadro verde [0..20, 0..20]. Al mover el primero +(110, 110), sin mover el motivo caería
+	// en [115..122, 112..135] que es zona blanca del mosaico (115 mod 40 = 35 > 20).
+	d := reabrir(t, pdfDe200(t, "/Pattern cs /P2 scn BT /F1 24 Tf 5 2 Td (I) Tj 0 80 Td (I) Tj ET", rec, "", fuente, patron))
+	ts := bloquesDe(t, d)
+	if len(ts) < 2 {
+		t.Fatalf("esperaba 2 textos, hay %+v", ts)
+	}
+	// Mover el bloque de abajo (y≈2) en (+110, +110).
+	idx := 0
+	if ts[1].Rect[1] < ts[0].Rect[1] {
+		idx = 1
+	}
+	out, err := CambiarTextoPuestoPDF(d, CambioDeTextoPuesto{Pagina: 0, IDs: []string{ts[idx].ID}, Mover: [2]float64{110, 110}})
+	if err != nil {
+		t.Fatalf("mover texto con motivo: %v", err)
+	}
+	dMov := reabrir(t, out)
+	// Comprobamos en el contenido que el motivo del bloque movido se ha trasladado (SytuePt0)
+	// y que se renderiza tinta verde en la nueva posición del bloque movido y también en el fijo.
+	if !strings.Contains(contenidoDe(t, dMov), "/SytuePt") {
+		t.Fatalf("el contenido no usa un motivo movido: %s", contenidoDe(t, dMov))
+	}
+	hayVerdeEn := func(doc *PDFDoc, x0, y0, x1, y1 int) bool {
+		var pts [][2]int
+		for y := y0; y <= y1; y += 2 {
+			for x := x0; x <= x1; x += 2 {
+				pts = append(pts, [2]int{x, y})
+			}
+		}
+		return strings.Contains(coloresEn(t, doc, 0, pts...), "V")
+	}
+	if !hayVerdeEn(dMov, 110, 108, 130, 136) {
+		t.Errorf("el texto movido no pintó verde en su nueva posición (su motivo no se movió)")
+	}
+	if !hayVerdeEn(dMov, 2, 78, 22, 106) {
+		t.Errorf("el segundo texto fijo perdió su motivo original")
+	}
+}
+
+func TestTrazadoLecturaYEdicionDePuntosYCurvas(t *testing.T) {
+	t.Parallel()
+
+	// 1. Leer trazados de línea, rectángulo (re), polígono y curvas Bézier (c, v, y) con cm.
+	d := hojaDeFormas(t,
+		"0 0 1 RG 4 w 20 50 m 180 50 l S "+
+			"1 0 0 rg 20 30 40 50 re f "+
+			"q 0 1 -1 0 100 0 cm 0 1 0 rg 10 20 m 40 20 l 40 60 l h f Q "+
+			"0 0 0 rg 20 20 m 20 140 60 140 60 20 c 100 100 140 20 v 160 80 180 20 y f",
+	)
+	objs := objetosDe(t, d, 0)
+	if len(objs) != 4 {
+		t.Fatalf("esperaba 4 formas, hay %d", len(objs))
+	}
+	// Línea: m + l.
+	if len(objs[0].Trazado) != 2 || objs[0].Trazado[0].Op != "m" || objs[0].Trazado[1].Op != "l" ||
+		objs[0].Trazado[1].Puntos[0] != [2]float64{180, 50} {
+		t.Fatalf("trazado línea = %+v", objs[0].Trazado)
+	}
+	// Rectángulo re → m, l, l, l, h.
+	if len(objs[1].Trazado) != 5 || objs[1].Trazado[0].Op != "m" || objs[1].Trazado[4].Op != "h" ||
+		objs[1].Trazado[2].Puntos[0] != [2]float64{60, 80} {
+		t.Fatalf("trazado re = %+v", objs[1].Trazado)
+	}
+	// Polígono rotado 90° (0 1 -1 0 100 0 cm): (10,20) → (80,10), (40,20) → (80,40), (40,60) → (40,40).
+	if len(objs[2].Trazado) != 4 || objs[2].Trazado[0].Puntos[0] != [2]float64{80, 10} ||
+		objs[2].Trazado[2].Puntos[0] != [2]float64{40, 40} {
+		t.Fatalf("trazado con cm = %+v", objs[2].Trazado)
+	}
+	// Curvas c, v, y normalizadas todas a "c" con 3 puntos.
+	curva := objs[3].Trazado
+	if len(curva) != 4 || curva[1].Op != "c" || curva[2].Op != "c" || curva[3].Op != "c" ||
+		curva[2].Puntos[0] != [2]float64{60, 20} || curva[3].Puntos[1] != [2]float64{180, 20} {
+		t.Fatalf("trazado curvas = %+v", curva)
+	}
+
+	// 2. Mover un vértice del rectángulo transformado en polígono (preserva color y operador).
+	dPoly := hojaDeFormas(t, "q 2 0 0 2 0 0 cm 1 0 0 rg 10 10 20 20 re f Q")
+	orig := objetosDe(t, dPoly, 0)[0]
+	// En página el cuadrado es [20,20]..[60,60]; estiramos la esquina superior derecha a (140, 140).
+	editado := slices.Clone(orig.Trazado)
+	editado[2] = SegmentoDeTrazado{Op: "l", Puntos: [][2]float64{{140, 140}}}
+	dMov := cambiarImagen(t, dPoly, CambioDeObjeto{IDs: []string{orig.ID}, Trazado: editado})
+	despues := objetosDe(t, dMov, 0)[0]
+	if math.Abs(despues.Rect[2]-140) > 0.1 || math.Abs(despues.Rect[3]-140) > 0.1 || despues.Relleno != "#ff0000" {
+		t.Fatalf("tras mover vértice: %+v", despues)
+	}
+	if len(despues.Trazado) != 5 || math.Abs(despues.Trazado[2].Puntos[0][0]-140) > 0.01 {
+		t.Errorf("trazado reabierto no coincide: %+v", despues.Trazado)
+	}
+	// En (90, 90) ahora hay tinta roja; en (130, 30) fuera del triángulo estirado no.
+	if got := coloresEn(t, dMov, 0, [2]int{90, 90}, [2]int{30, 30}, [2]int{130, 30}); got != "RR." {
+		t.Errorf("píxeles tras mover vértice: %s", got)
+	}
+
+	// 3. Mover manejadores Bézier (c1, c2) de una curva cúbica eleva su vértice y actualiza bbox y píxeles.
+	dCurva := hojaDeFormas(t, "0 0 1 rg 20 20 m 20 60 100 60 100 20 c h f")
+	origC := objetosDe(t, dCurva, 0)[0]
+	// Antes la curva llega solo hasta y = 20 + 0.75*40 = 50; en (60, 110) no pinta.
+	if got := coloresEn(t, dCurva, 0, [2]int{60, 40}, [2]int{60, 110}); got != "A." {
+		t.Fatalf("antes de subir curva: %s", got)
+	}
+	nuevoC := slices.Clone(origC.Trazado)
+	nuevoC[1] = SegmentoDeTrazado{Op: "c", Puntos: [][2]float64{{20, 180}, {100, 180}, {100, 20}}}
+	dCurvaAlta := cambiarImagen(t, dCurva, CambioDeObjeto{IDs: []string{origC.ID}, Trazado: nuevoC})
+	cDespues := objetosDe(t, dCurvaAlta, 0)[0]
+	// Nuevo pico: 20 + 0.75*160 = 140.
+	if math.Abs(cDespues.Rect[3]-140) > 0.2 {
+		t.Fatalf("bbox curva alta = %v, esperaba maxY≈140", cDespues.Rect)
+	}
+	if got := coloresEn(t, dCurvaAlta, 0, [2]int{60, 110}, [2]int{60, 150}); got != "A." {
+		t.Errorf("píxeles curva alta: %s", got)
+	}
+
+	// 4. Tope de 200 segmentos al leer y validaciones al editar.
+	largo := "10 10 m " + strings.Repeat("20 20 l ", maxSegmentosDeTrazado+5) + "S"
+	if objsL := objetosDe(t, hojaDeFormas(t, largo), 0); len(objsL) != 1 || objsL[0].Trazado != nil {
+		t.Errorf("trazado gigante no se acotó: %v", len(objsL[0].Trazado))
+	}
+	dMix := hojaDeFormas(t, "1 0 0 rg 20 20 40 40 re f q 40 0 0 40 80 20 cm /Im0 Do Q BT /F1 40 Tf 7 Tr 10 10 Td (A) Tj ET 0 0 50 50 re f")
+	oMix := objetosDe(t, dMix, 0)
+	valido := []SegmentoDeTrazado{{Op: "m", Puntos: [][2]float64{{10, 10}}}, {Op: "l", Puntos: [][2]float64{{50, 50}}}}
+	for nombre, cambio := range map[string]CambioDeObjeto{
+		"op desconocida":    {IDs: []string{oMix[0].ID}, Trazado: []SegmentoDeTrazado{{Op: "q"}}},
+		"solo m":            {IDs: []string{oMix[0].ID}, Trazado: []SegmentoDeTrazado{{Op: "m", Puntos: [][2]float64{{0, 0}}}}},
+		"NaN":               {IDs: []string{oMix[0].ID}, Trazado: []SegmentoDeTrazado{{Op: "m", Puntos: [][2]float64{{math.NaN(), 0}}}, {Op: "l", Puntos: [][2]float64{{10, 10}}}}},
+		"sobre imagen":      {IDs: []string{oMix[1].ID}, Trazado: valido},
+		"sobre fija":        {IDs: []string{oMix[2].ID}, Trazado: valido},
+		"con rect":          {IDs: []string{oMix[0].ID}, Trazado: valido, Rect: cajaEn(0, 0, 50, 50)},
+		"varios ids":        {IDs: []string{oMix[0].ID, oMix[1].ID}, Trazado: valido},
+		"demasiados tramos": {IDs: []string{oMix[0].ID}, Trazado: make([]SegmentoDeTrazado, maxSegmentosDeTrazado+1)},
+	} {
+		if _, _, err := CambiarObjetoPDF(dMix, cambio); err == nil {
+			t.Errorf("%s debería haber fallado", nombre)
+		}
+	}
+}
+
+func TestObjetosRecortadosConTextoEstrecharYOpacidad(t *testing.T) {
+	t.Parallel()
+	// Forma, imagen y degradado recortados con letras (Tr 7), más una forma normal detrás de Q.
+	d := conVelos(t,
+		"q BT /F1 80 Tf 7 Tr 20 40 Td (I) Tj ET "+
+			"1 0 0 rg 0 0 120 120 re f "+
+			"q 120 0 0 120 0 0 cm /Im0 Do Q "+
+			"q 0 0 120 120 re W n /Sh0 sh Q "+
+			"Q 0 1 0 rg 140 140 40 40 re f",
+	)
+	objs := objetosDe(t, d, 0)
+	if len(objs) != 4 {
+		t.Fatalf("esperaba 4 objetos, hay %d: %v", len(objs), loQueSeVe(objs))
+	}
+	for i := range 3 {
+		if !objs[i].Fija || !objs[i].RecortadaConTexto {
+			t.Errorf("objeto %d (%s) debería tener Fija=true y RecortadaConTexto=true: %+v", i, objs[i].Tipo, objs[i])
+		}
+		if objs[i].Trazado != nil {
+			t.Errorf("objeto fijo %d no debe exponer Trazado", i)
+		}
+	}
+	if objs[3].Fija || objs[3].RecortadaConTexto {
+		t.Errorf("forma fuera de Q no es fija ni recortada con texto: %+v", objs[3])
+	}
+
+	// Estrechar recorte y cambiar opacidad en forma, imagen y degradado recortados con texto.
+	opac := 0.5
+	for i, nombre := range []string{"forma", "imagen", "degradado"} {
+		out, _, err := CambiarObjetoPDF(d, CambioDeObjeto{
+			IDs:      []string{objs[i].ID},
+			Recorte:  cajaEn(10, 40, 80, 90),
+			Opacidad: &opac,
+		})
+		if err != nil {
+			t.Fatalf("%s recortada con texto rechazó recorte+opacidad: %v", nombre, err)
+		}
+		reabierto := reabrir(t, out)
+		despues := objetosDe(t, reabierto, 0)[i]
+		if !despues.RecortadaConTexto || despues.Opacidad == nil || *despues.Opacidad != 0.5 {
+			t.Errorf("%s tras editar: %+v", nombre, despues)
+		}
+		quieroRect := [4]float64{10, 40, 80, 90}
+		for k := range 4 {
+			if math.Abs(despues.Rect[k]-quieroRect[k]) > 0.01 {
+				t.Errorf("%s rect estrechado = %v, quiero %v", nombre, despues.Rect, quieroRect)
+				break
+			}
+		}
+		// El recorte con letras sigue activo en el flujo de contenido.
+		if !strings.Contains(contenidosDe(t, reabierto)[0], "7 Tr") {
+			t.Errorf("%s perdió el recorte con letras", nombre)
+		}
+		// Mover o quitar el recorte sigue prohibido.
+		if _, _, err := CambiarObjetoPDF(d, CambioDeObjeto{IDs: []string{objs[i].ID}, SinRecorte: true}); err == nil {
+			t.Errorf("%s permitió SinRecorte", nombre)
+		}
+		if _, _, err := CambiarObjetoPDF(d, CambioDeObjeto{IDs: []string{objs[i].ID}, Rect: cajaEn(20, 20, 60, 60)}); err == nil {
+			t.Errorf("%s permitió moverse", nombre)
+		}
+	}
+
+	// Un formulario invocado bajo recorte con texto propaga RecortadaConTexto a sus objetos.
+	dForm := hojaDeFormas(t, "q BT /F1 40 Tf 7 Tr 10 110 Td (A) Tj ET /Fm0 Do Q")
+	oForm := objetosDe(t, dForm, 0)
+	if len(oForm) == 0 || !oForm[0].Fija || !oForm[0].RecortadaConTexto {
+		t.Fatalf("formulario bajo recorte con texto: %+v", oForm)
+	}
+}

@@ -424,7 +424,7 @@
   "layout.list": "Loend",
   "layout.list.hint": "Üks märge teise järel",
   "layout.tree": "Puu",
-  "layout.tree.hint": "Märkmed puuna vasakul, märge paremal. Vaikimisi.",
+  "layout.tree.hint": "Märkmed puuna vasakul, märge paremal.",
   "link.calendar": "Seotud sündmus",
   "link.calendarAdd": "Seo kalendrisündmus",
   "link.roomsBoard": "Selle toa märkmik",

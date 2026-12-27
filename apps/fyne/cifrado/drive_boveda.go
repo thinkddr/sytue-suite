@@ -24,7 +24,9 @@ package cifrado
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"sync"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
@@ -32,6 +34,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/recoverywrap"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/vaultfiles"
@@ -41,16 +44,8 @@ import (
 type AlmacenDrive uint8
 
 // DriveEnBoveda: la bóveda directa, la misma que usa la web. Es el único que queda
-// (ElegirAlmacenDrive); el tipo sigue porque secciones/drive pregunta por él.
+// (ElegirAlmacenDrive).
 const DriveEnBoveda AlmacenDrive = 1
-
-// ConsultaDrive es lo que la copia de Matrix a la bóveda (MigrarDriveABoveda)
-// necesita saber del dispositivo. Ninguna pide clave.
-type ConsultaDrive struct {
-	// PendientesMatrix cuenta el trabajo sin terminar de Drive de la cuenta en los
-	// diarios de Matrix.
-	PendientesMatrix func(context.Context) (int, error)
-}
 
 // ElegirAlmacenDrive es siempre la bóveda. Hasta el 2026-12-06 mandaba a Matrix una
 // cuenta con trabajo pendiente en el diario de Matrix, con una copia de Matrix a la
@@ -60,15 +55,6 @@ type ConsultaDrive struct {
 // cuarta son la fuente retenida, que la puerta de la bóveda enseña con su salida
 // (PuertaDriveDeSesion). Lo escrito en Matrix se pierde: no se migra nada desde allí.
 func ElegirAlmacenDrive() AlmacenDrive { return DriveEnBoveda }
-
-// ConsultaDriveDeSesion pregunta por `owner` en los diarios del dispositivo.
-func ConsultaDriveDeSesion(suite *sesion.Suite, owner auth.IdentitySnapshot) ConsultaDrive {
-	return ConsultaDrive{
-		PendientesMatrix: func(ctx context.Context) (int, error) {
-			return suite.PendientesPrivadosDe(ctx, owner, "drive", false)
-		},
-	}
-}
 
 // ElegirDriveDeSesion elige para la cuenta actual de la sesión: sin sesión o sin
 // cuenta, un error (la sección enseña «Reintentar»); con ella, la bóveda.
@@ -541,3 +527,295 @@ func soltarFuenteAntesDeVaciar(ctx context.Context, soltar, reidentificar func(c
 	}
 	return err
 }
+
+// ErrSinBoveda indica que la bóveda todavía no existe (o la fuente de Drive sigue en
+// `legacy`): una apertura de solo lectura nunca la crea ni importa nada.
+var ErrSinBoveda = errors.New("cifrado: la bóveda no existe todavía")
+
+// ErrBovedaSoloLectura impide cualquier escritura en la bóveda, en la fuente del
+// servidor o en el diario cuando se abre solo para leer (ADR 0078, actividad de
+// «Mi unidad» en One).
+var ErrBovedaSoloLectura = errors.New("cifrado: bóveda abierta solo para leer")
+
+// DriveSoloLectura es el repositorio de Drive abierto únicamente para leer una bóveda
+// que ya existe y tiene el recibo de la migración. Close cierra el repositorio y borra
+// de memoria las claves de la bóveda.
+type DriveSoloLectura struct {
+	Vault      *pqvault.Vault
+	Repository *privateDrive.Repository
+	Scope      storage.Scope
+	once       sync.Once
+}
+
+// Close cierra el repositorio y borra de memoria las claves de la bóveda. Idempotente.
+func (d *DriveSoloLectura) Close() {
+	if d == nil {
+		return
+	}
+	d.once.Do(func() {
+		if d.Repository != nil {
+			d.Repository.Close()
+		}
+		if d.Vault != nil {
+			d.Vault.Close()
+		}
+	})
+}
+
+// ConfigDriveSoloLectura reúne las piezas para abrir en solo lectura un Drive ya
+// migrado a la bóveda. Server y Source, si se omiten, toman Gateway.
+type ConfigDriveSoloLectura struct {
+	// Context es la vida del repositorio mientras siga montado; nil usa context.Background().
+	Context   context.Context
+	Scope     storage.Scope
+	Gateway   *api.Drive
+	Server    pqvault.Server
+	Source    privateDrive.Source
+	UnlockKey []byte
+	// Espejo es la carpeta donde se recuerda lo ya descifrado (pqvault.Config.Espejo).
+	Espejo string
+}
+
+// AbrirBovedaExistenteSoloLectura abre una bóveda que YA existe, sin crearla nunca, sin
+// reiniciarla aunque esté vacía y la clave no abra, sin añadir ni registrar clave de
+// firma y sin aceptar escrituras posteriores. Si la bóveda no existe, devuelve
+// ErrSinBoveda.
+func AbrirBovedaExistenteSoloLectura(ctx context.Context, cfg pqvault.Config) (*pqvault.Vault, error) {
+	if cfg.Server == nil || !cfg.Scope.Valid() {
+		return nil, pqvault.ErrIdentity
+	}
+	if len(cfg.UnlockKey) != recoverywrap.UnlockKeyLen {
+		return nil, pqvault.ErrSignin
+	}
+	estado, err := cfg.Server.PQVaultKeys(ctx, cfg.Scope)
+	if err != nil {
+		return nil, err
+	}
+	if estado.VaultID == "" || len(estado.Keys) == 0 {
+		return nil, ErrSinBoveda
+	}
+	cfg.Server = &servidorBovedaSoloLectura{base: cfg.Server, inicial: &estado}
+	cfg.Registry = nil
+	cfg.Expect = nil
+	cfg.Handover = false
+	vault, err := pqvault.Open(ctx, cfg)
+	if errors.Is(err, ErrBovedaSoloLectura) {
+		return nil, pqvault.ErrWrong
+	}
+	return vault, err
+}
+
+// AbrirDriveSoloLectura abre el Drive de una bóveda existente únicamente para leer
+// (actividad reciente de «Mi unidad» en One): nunca crea ni vacía la bóveda, nunca
+// congela ni importa una fuente `legacy`, nunca toca el diario de subidas del
+// dispositivo y falla con ErrSinBoveda o privateDrive.ErrNotReady si Drive aún no
+// está listo en la bóveda.
+func AbrirDriveSoloLectura(ctx context.Context, cfg ConfigDriveSoloLectura) (*DriveSoloLectura, error) {
+	if !cfg.Scope.Valid() || cfg.Scope.Product != "drive" {
+		return nil, ErrPrivateResources
+	}
+	if cfg.Server == nil {
+		cfg.Server = cfg.Gateway
+	}
+	if cfg.Source == nil {
+		cfg.Source = cfg.Gateway
+	}
+	if cfg.Gateway == nil || cfg.Server == nil || cfg.Source == nil {
+		return nil, ErrPrivateResources
+	}
+	if len(cfg.UnlockKey) != recoverywrap.UnlockKeyLen {
+		return nil, pqvault.ErrSignin
+	}
+	state, err := cfg.Source.PrivateStorageState(ctx, cfg.Scope)
+	if err != nil {
+		return nil, err
+	}
+	if state.Validate(cfg.Scope) != nil {
+		return nil, privateDrive.ErrSource
+	}
+	if state.Mode == FuenteLegacy {
+		return nil, ErrSinBoveda
+	}
+	vault, err := AbrirBovedaExistenteSoloLectura(ctx, pqvault.Config{
+		Scope:     cfg.Scope,
+		Server:    cfg.Server,
+		UnlockKey: cfg.UnlockKey,
+		Espejo:    cfg.Espejo,
+	})
+	if err != nil {
+		return nil, err
+	}
+	store, err := vaultfiles.New(vault)
+	if err != nil {
+		vault.Close()
+		return nil, err
+	}
+	life := cfg.Context
+	if life == nil {
+		life = context.Background()
+	}
+	dueno := cfg.Scope.Tenant + "\x00" + cfg.Scope.Subject + "\x00" + cfg.Scope.Product
+	journal, err := offline.OpenSealedPort(life, dueno, nuevoPuertoDiarioSoloLectura()) //nolint:contextcheck // life es el contexto de vida del repositorio montado, no el de la llamada de apertura
+	if err != nil {
+		vault.Close()
+		return nil, err
+	}
+	repo, err := privateDrive.New(privateDrive.Config{ //nolint:contextcheck // life es el contexto de vida del repositorio montado, no el de la llamada de apertura
+		Context:      life,
+		Scope:        cfg.Scope,
+		Crypto:       store,
+		Gateway:      cfg.Gateway,
+		Source:       &fuenteDriveSoloLectura{base: cfg.Source, inicial: &state},
+		Journal:      journal,
+		DirectImport: false,
+	})
+	if err != nil {
+		vault.Close()
+		return nil, err
+	}
+	if err := repo.Initialize(ctx); err != nil {
+		repo.Close() //nolint:contextcheck // Close cierra el repositorio con su propio ciclo de vida
+		vault.Close()
+		return nil, err
+	}
+	return &DriveSoloLectura{Vault: vault, Repository: repo, Scope: cfg.Scope}, nil
+}
+
+// AbrirDriveSoloLecturaDeSesion abre en solo lectura la bóveda de Drive existente de la
+// cuenta actual de `suite` con la clave de desbloqueo ya presente en el dispositivo.
+// Si no hay sesión, organización, clave o bóveda lista, devuelve error sin abrir el
+// navegador ni crear ni importar nada.
+func AbrirDriveSoloLecturaDeSesion(ctx context.Context, suite *sesion.Suite) (*DriveSoloLectura, error) {
+	if suite.SinSesion() {
+		return nil, ErrPrivateResources
+	}
+	owner := suite.Sesion.SnapshotIdentity()
+	if owner.Subject == "" || owner.Organization == "" {
+		return nil, auth.ErrAuthorizationChanged
+	}
+	clave, _ := suite.Sesion.Desbloqueo()
+	defer clear(clave)
+	if len(clave) != recoverywrap.UnlockKeyLen {
+		return nil, pqvault.ErrSignin
+	}
+	session := sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}
+	gateway := api.NewDrive(suite.URL("drive"), session, nil)
+	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"}
+	intentCtx := suite.Sesion.WithAuthorizationIntent(ctx)
+	if auth.RequestAuthorizationIntent(intentCtx).Identity() != owner {
+		return nil, auth.ErrAuthorizationChanged
+	}
+	return AbrirDriveSoloLectura(intentCtx, ConfigDriveSoloLectura{
+		Context:   ctx,
+		Scope:     scope,
+		Gateway:   gateway,
+		UnlockKey: clave,
+		Espejo:    sesion.DirectorioEspejoBoveda(),
+	})
+}
+
+type servidorBovedaSoloLectura struct {
+	base    pqvault.Server
+	mu      sync.Mutex
+	inicial *api.PQVaultState
+}
+
+func (s *servidorBovedaSoloLectura) PQVaultKeys(ctx context.Context, scope storage.Scope) (api.PQVaultState, error) {
+	s.mu.Lock()
+	if s.inicial != nil {
+		estado := *s.inicial
+		s.inicial = nil
+		s.mu.Unlock()
+		return estado, nil
+	}
+	s.mu.Unlock()
+	return s.base.PQVaultKeys(ctx, scope)
+}
+
+func (s *servidorBovedaSoloLectura) PutPQVaultKey(context.Context, storage.Scope, recoverywrap.PQVaultWrapper, bool, *api.PQVaultExpect) (api.PQVaultState, error) {
+	return api.PQVaultState{}, ErrBovedaSoloLectura
+}
+
+func (s *servidorBovedaSoloLectura) AppendPQVaultRecord(context.Context, storage.Scope, string, string, json.RawMessage) (api.PQVaultRecord, error) {
+	return api.PQVaultRecord{}, ErrBovedaSoloLectura
+}
+
+func (s *servidorBovedaSoloLectura) PQVaultRecord(ctx context.Context, scope storage.Scope, vaultID, eventID string) (api.PQVaultRecord, error) {
+	return s.base.PQVaultRecord(ctx, scope, vaultID, eventID)
+}
+
+func (s *servidorBovedaSoloLectura) PQVaultRecords(ctx context.Context, scope storage.Scope, vaultID, after string, limit int) (api.PQVaultRecordPage, error) {
+	return s.base.PQVaultRecords(ctx, scope, vaultID, after, limit)
+}
+
+func (s *servidorBovedaSoloLectura) ErasePQVault(context.Context, storage.Scope, api.PQVaultErase) (api.PQVaultErased, error) {
+	return api.PQVaultErased{}, ErrBovedaSoloLectura
+}
+
+type fuenteDriveSoloLectura struct {
+	base    privateDrive.Source
+	mu      sync.Mutex
+	inicial *storage.LegacyMigrationState
+}
+
+func (f *fuenteDriveSoloLectura) PrivateStorageState(ctx context.Context, scope storage.Scope) (storage.LegacyMigrationState, error) {
+	f.mu.Lock()
+	if f.inicial != nil {
+		estado := *f.inicial
+		f.inicial = nil
+		f.mu.Unlock()
+		return estado, nil
+	}
+	f.mu.Unlock()
+	return f.base.PrivateStorageState(ctx, scope)
+}
+
+func (f *fuenteDriveSoloLectura) BeginPrivateStorageMigration(context.Context, storage.Scope, string) (storage.LegacyMigrationState, error) {
+	return storage.LegacyMigrationState{}, ErrBovedaSoloLectura
+}
+
+func (f *fuenteDriveSoloLectura) PrivateStorageSourcePage(context.Context, storage.Scope, string, storage.LegacySourceCursor) (storage.LegacySourcePage, error) {
+	return storage.LegacySourcePage{}, ErrBovedaSoloLectura
+}
+
+func (f *fuenteDriveSoloLectura) OpenPrivateStorageSource(context.Context, storage.Scope, string, string, string, int64) (io.ReadCloser, error) {
+	return nil, ErrBovedaSoloLectura
+}
+
+type puertoDiarioSoloLectura struct {
+	sem chan struct{}
+}
+
+func nuevoPuertoDiarioSoloLectura() *puertoDiarioSoloLectura {
+	p := &puertoDiarioSoloLectura{sem: make(chan struct{}, 1)}
+	p.sem <- struct{}{}
+	return p
+}
+
+func (p *puertoDiarioSoloLectura) Read(ctx context.Context, _ string) ([]byte, bool, error) {
+	return nil, false, ctx.Err()
+}
+
+func (p *puertoDiarioSoloLectura) Write(context.Context, string, []byte) error {
+	return ErrBovedaSoloLectura
+}
+
+func (p *puertoDiarioSoloLectura) Delete(context.Context, string) error {
+	return ErrBovedaSoloLectura
+}
+
+func (p *puertoDiarioSoloLectura) Keys(ctx context.Context, _, _ string, _ int) ([]string, string, error) {
+	return nil, "", ctx.Err()
+}
+
+func (p *puertoDiarioSoloLectura) Lock(ctx context.Context, _ string) (func(), error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-p.sem:
+		var once sync.Once
+		return func() { once.Do(func() { p.sem <- struct{}{} }) }, nil
+	}
+}
+
+func (p *puertoDiarioSoloLectura) Revalidate(ctx context.Context) error { return ctx.Err() }

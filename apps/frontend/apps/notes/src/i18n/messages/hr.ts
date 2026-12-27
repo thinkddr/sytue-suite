@@ -153,7 +153,7 @@ export const hr: AppCatalog<typeof en> = {
   'notebook.title': 'Naziv',
   'layout.label': 'Raspored',
   'layout.tree': 'Stablo',
-  'layout.tree.hint': 'Bilješke kao stablo lijevo, bilješka desno. Zadano.',
+  'layout.tree.hint': 'Bilješke kao stablo lijevo, bilješka desno.',
   'tree.rename': 'Preimenuj',
   'tree.newInside': 'Nova bilješka unutra',
   'tree.unnest': 'Izvadi iz nadređene',

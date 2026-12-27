@@ -262,6 +262,14 @@ type Documento struct {
 	// desplegable.
 	celda Celda
 	caja  *Caja
+	// cerrado dice que el último bloque ya no admite más texto —su elemento se ha cerrado—, y
+	// contexto, cómo es el que se abre entonces para el texto suelto: el de dentro de una cita
+	// es de la cita. tolerante guarda entero lo que no se entiende (LeerNota).
+	cerrado, tolerante bool
+	contexto           Bloque
+	// alinear es el `text-align` de los envoltorios que se están leyendo, que heredan los
+	// bloques de dentro: centrar una lista en el navegador centra el `<div>` que la lleva.
+	alinear string
 	// desplegado enseña también lo plegado: es la copia que se edita (`ParaEditar`),
 	// como en la web, donde el editor ve la lista entera.
 	desplegado bool
@@ -294,8 +302,8 @@ func Leer(fuente string) *Documento {
 	for _, n := range nodos {
 		d.recorrer(n, Tramo{}, 0)
 	}
-	d.cerrarSuelto(Celda{})
-	d.fiel = normalizar(fuente) == normalizar(d.HTML())
+	d.cerrarSuelto(Celda{}, nil)
+	d.fiel = diceLoMismoHTML(fuente, d.HTML())
 	return d
 }
 
@@ -317,7 +325,7 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 		// El blanco ENTRE elementos (`<ul>\n  <li>`) no es texto de la nota: meterlo en
 		// el bloque anterior lo devolvería en otro sitio, y ninguna nota con el HTML
 		// sangrado sería fiel.
-		if strings.TrimSpace(n.Data) == "" && !llevaTexto(n.Parent) {
+		if blancoHTML(n.Data) && !d.blancoEsTexto(n.Parent) {
 			return
 		}
 		d.añadirTexto(n.Data, e)
@@ -328,27 +336,22 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 		// se abre en solo lectura. Es lo correcto: guardar encima lo borraría.
 		return
 	}
+	if d.guardaEntero(n) {
+		return
+	}
+	if !esDeLinea(n) {
+		// Al salir de un bloque, el texto que siga es de otra línea.
+		antes, alinear := d.contexto, d.alinear
+		d.alinear = cmp.Or(alineacion(n), alinear)
+		defer func() { d.contexto, d.alinear, d.cerrado = antes, alinear, true }()
+	}
 	switch n.Data {
 	case "p", "div":
-		if atributo(n, "class") == "task-row" {
+		if casillaDe(n) != nil {
 			d.abrirTarea(n)
 			break
 		}
-		if esColumnas(n) {
-			if !d.celda.EnTabla() && d.caja == nil {
-				d.leerColumnas(n)
-				return
-			}
-			// Unas columnas dentro de una celda, de otra columna o de un panel: la web las
-			// mete ahí (inserta su plantilla con `insertHTML` donde esté el cursor), y el
-			// modelo no anida tablas. Van opacas y verbatim, como la tabla de dentro de
-			// una celda, y columnas.go las pinta con su rejilla: la nota sigue siendo fiel
-			// y se edita todo lo demás.
-			d.abrirOpaco(n, opacoColumnas)
-			return
-		}
-		if c := cajaDe(n); c != nil && d.admiteCaja() {
-			d.leerCaja(n, c)
+		if d.abrirColumnas(n) || d.abrirCaja(n) {
 			return
 		}
 		d.abrir(Bloque{Tipo: Parrafo, Etiqueta: n.Data, Alineacion: alineacion(n)})
@@ -362,14 +365,17 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 	case "blockquote":
 		d.abrir(Bloque{Tipo: Cita, Etiqueta: n.Data, Alineacion: alineacion(n)})
 		e = aplicarEstiloCSS(atributo(n, "style"), e)
+		if enLineas(n) {
+			d.recorrerLineas(n, e, nivel)
+			return
+		}
 	case "pre":
 		d.abrir(Bloque{
-			Tipo: Codigo, Etiqueta: n.Data, Lenguaje: lenguajeDe(n),
+			Tipo: Codigo, Etiqueta: n.Data, Alineacion: alineacion(n), Lenguaje: lenguajeDe(n),
 			Lineas: tiene(n, "data-lineas"), Ajuste: tiene(n, "data-ajuste"),
 		})
 	case "details":
-		if c := cajaDe(n); c != nil && d.admiteCaja() {
-			d.leerCaja(n, c)
+		if d.abrirCaja(n) {
 			return
 		}
 	case "hr":
@@ -379,14 +385,13 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 		d.añadirSalto(e)
 		return
 	case "li":
-		b := Bloque{Tipo: Vineta, Nivel: max(nivel, 1), Etiqueta: n.Data, Plegada: atributo(n, "class") == claseplegada}
-		if enOrdenada(n) {
-			b.Tipo = Numerada
+		d.abrir(elementoDeLista(n, nivel))
+		d.contexto = Bloque{Tipo: Parrafo, Etiqueta: "div"} // lo de detrás de una sublista
+		e = aplicarEstiloCSS(atributo(n, "style"), e)
+		if enLineas(n) {
+			d.recorrerLineas(n, e, nivel)
+			return
 		}
-		if p := n.Parent; p != nil && p.Data == "ul" && atributo(p, "data-tipo") == ListaDecisiones {
-			b.Lista = ListaDecisiones
-		}
-		d.abrir(b)
 	case "ul", "ol":
 		nivel++
 	case "table":
@@ -433,23 +438,57 @@ func (d *Documento) recorrer(n *html.Node, e Tramo, nivel int) {
 	}
 }
 
+// abrirColumnas lee `n` si son unas columnas, y dice si lo eran.
+//
+// Dentro de una celda, de otra columna o de un panel la web las mete igual (inserta su
+// plantilla con `insertHTML` donde esté el cursor), y el modelo no anida tablas. Ahí van opacas
+// y verbatim, como la tabla de dentro de una celda, y columnas.go las pinta con su rejilla: la
+// nota sigue siendo fiel y se edita todo lo demás.
+func (d *Documento) abrirColumnas(n *html.Node) bool {
+	switch {
+	case !esColumnas(n):
+		return false
+	case d.celda.EnTabla() || d.caja != nil:
+		d.abrirOpaco(n, opacoColumnas)
+	default:
+		d.leerColumnas(n)
+	}
+	return true
+}
+
+// elementoDeLista es el bloque de un `<li>`, sin su texto.
+func elementoDeLista(n *html.Node, nivel int) Bloque {
+	b := Bloque{Tipo: Vineta, Nivel: max(nivel, 1), Etiqueta: n.Data, Alineacion: alineacion(n), Plegada: atributo(n, "class") == claseplegada}
+	if enOrdenada(n) {
+		b.Tipo = Numerada
+	}
+	if p := n.Parent; p != nil && p.Data == "ul" && atributo(p, "data-tipo") == ListaDecisiones {
+		b.Lista = ListaDecisiones
+	}
+	return b
+}
+
 // abrirOpaco guarda el elemento `n` entero en un bloque opaco, con su texto para buscar
 // y copiar. `etiqueta` dice cómo se pinta: "table" o opacoColumnas.
 func (d *Documento) abrirOpaco(n *html.Node, etiqueta string) {
-	d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: serializar(n)})
+	contexto := d.contexto
+	crudo := serializar(n)
+	if a := d.alinear; a != "" && a != alineacion(n) { // la que hereda va con él
+		crudo = `<div style="text-align:` + html.EscapeString(a) + `">` + crudo + "</div>"
+	}
+	d.abrir(Bloque{Tipo: BloqueOpaco, Etiqueta: etiqueta, Crudo: crudo})
 	d.añadirTexto(htmltext.Text(interior(n)), Tramo{})
+	d.contexto, d.cerrado = contexto, true
 }
 
 // abrirTarea lee un `div.task-row` con su casilla y deja el bloque abierto para el
 // texto que venga detrás.
 func (d *Documento) abrirTarea(n *html.Node) {
-	b := Bloque{Tipo: Tarea, Etiqueta: n.Data}
-	for h := n.FirstChild; h != nil; h = h.NextSibling {
-		if h.Type == html.ElementNode && h.Data == "input" {
-			b.Marcada, b.Bloqueada = tiene(h, "checked"), tiene(h, "disabled")
-		}
-	}
-	d.abrir(b)
+	casilla := casillaDe(n)
+	d.abrir(Bloque{
+		Tipo: Tarea, Etiqueta: n.Data, Alineacion: alineacion(n),
+		Marcada: tiene(casilla, "checked"), Bloqueada: tiene(casilla, "disabled"),
+	})
 }
 
 // leerTabla aplana una tabla: su forma a `Tabla` y el contenido de cada celda a bloques
@@ -480,6 +519,7 @@ func (d *Documento) leerTabla(n *html.Node) {
 				d.celda = Celda{Tabla: t, Fila: f, Col: len(fila.Celdas)}
 				fila.Celdas = append(fila.Celdas, CeldaTabla{Cabecera: c.DataAtom == atom.Th, Atributos: atributosCelda(c.Attr)})
 				d.abrir(Bloque{Tipo: Parrafo})
+				d.contexto = Bloque{}
 				for h := c.FirstChild; h != nil; h = h.NextSibling {
 					d.recorrer(h, Tramo{}, 0)
 				}
@@ -494,16 +534,21 @@ func (d *Documento) leerTabla(n *html.Node) {
 // si nació vacío.
 func (d *Documento) abrir(b Bloque) {
 	b.Celda, b.Caja = d.celda, d.caja
-	d.cerrarSuelto(b.Celda)
+	if b.Tipo != Regla && b.Tipo != BloqueOpaco {
+		b.Alineacion = cmp.Or(b.Alineacion, d.alinear)
+	}
+	d.cerrarSuelto(b.Celda, b.Caja)
 	d.Bloques = append(d.Bloques, b)
+	d.cerrado, d.contexto = false, b
 }
 
 // cerrarSuelto tira el último bloque si no llegó a tener contenido: un `<div>`
 // contenedor abre bloque y no aporta línea. La regla y la tarea nunca son vacías —la
 // una es la línea y la otra es su casilla—, y un opaco tampoco. Tampoco el único
-// bloque de una celda vacía, si lo que viene ya es de otra: sin él la celda no tendría
-// dónde poner el cursor. `sig` es la celda de lo que viene.
-func (d *Documento) cerrarSuelto(sig Celda) {
+// bloque de una celda o de una caja vacías, si lo que viene ya es de otra: sin él no habría
+// dónde poner el cursor. `sig` y `caja` son las de lo que viene. Un elemento de lista vacío
+// tampoco: su viñeta se ve.
+func (d *Documento) cerrarSuelto(sig Celda, caja *Caja) {
 	n := len(d.Bloques)
 	if n == 0 {
 		return
@@ -512,9 +557,12 @@ func (d *Documento) cerrarSuelto(sig Celda) {
 	if u.Celda.EnTabla() && u.Celda != sig && (n == 1 || d.Bloques[n-2].Celda != u.Celda) {
 		return
 	}
+	if u.Caja != nil && u.Caja != caja && (n == 1 || d.Bloques[n-2].Caja != u.Caja) {
+		return
+	}
 	switch u.Tipo {
-	case Regla, Tarea, BloqueOpaco:
-	case Parrafo, Titulo, Cita, Codigo, Vineta, Numerada:
+	case Regla, Tarea, BloqueOpaco, Vineta, Numerada:
+	case Parrafo, Titulo, Cita, Codigo:
 		if len(u.Tramos) == 0 {
 			d.Bloques = d.Bloques[:n-1]
 		}
@@ -549,9 +597,28 @@ func (d *Documento) añadirSalto(e Tramo) {
 // nada: la nota `a<br>b` del saneador no tiene `<p>`, y envolverla la cambiaba. Se
 // pinta igual que un párrafo, que es lo que hace el navegador con el texto anónimo.
 func (d *Documento) asegurarBloque() {
-	if n := len(d.Bloques); n == 0 || d.Bloques[n-1].Celda != d.celda || d.Bloques[n-1].Caja != d.caja {
-		d.Bloques = append(d.Bloques, Bloque{Tipo: Parrafo, Celda: d.celda, Caja: d.caja})
+	if d.sigueLinea() {
+		return
 	}
+	b := d.contexto
+	b.Celda, b.Caja, b.Tramos = d.celda, d.caja, nil
+	d.Bloques = append(d.Bloques, b)
+	d.cerrado = false
+}
+
+// sigueLinea dice si el texto que venga sigue en el último bloque.
+func (d *Documento) sigueLinea() bool {
+	n := len(d.Bloques)
+	return n > 0 && !d.cerrado && d.Bloques[n-1].Celda == d.celda && d.Bloques[n-1].Caja == d.caja
+}
+
+// blancoEsTexto dice si un blanco entre etiquetas, dentro de `padre`, es texto de la nota: sí
+// en medio de una línea, no entre dos bloques.
+func (d *Documento) blancoEsTexto(padre *html.Node) bool {
+	if !d.sigueLinea() {
+		return llevaTexto(padre) && !d.cerrado
+	}
+	return llevaTexto(padre) || padre == nil && len(d.Bloques[len(d.Bloques)-1].Tramos) > 0
 }
 
 // Fiel dice si el documento se puede volver a escribir sin perder nada, y por lo tanto
@@ -591,73 +658,92 @@ func (d *Documento) HTML() string {
 	return b.String()
 }
 
+// listasAbiertas son las listas ANIDADAS que se están escribiendo: la abierta de cada nivel y
+// si su último `<li>` sigue abierto, porque una lista más honda va DENTRO de ese `<li>`
+// (`<ul><li>a<ul><li>b</li></ul></li></ul>`). Sangrar en el editor es subir el nivel, y sin
+// esto la nota dejaba de ser fiel.
+type listasAbiertas struct {
+	b    *strings.Builder
+	pila []listaAbierta
+}
+
+type listaAbierta struct {
+	etiqueta string
+	li       bool
+	// alinear es el `text-align` de su último `<li>`, que heredan las listas de dentro.
+	alinear string
+	// lista es el `data-tipo` del `<ul>`: una lista de decisiones no sigue a una
+	// corriente en el mismo `<ul>`.
+	lista string
+}
+
+// cerrarHasta cierra las listas más hondas que `nivel`.
+func (l *listasAbiertas) cerrarHasta(nivel int) {
+	for len(l.pila) > nivel {
+		a := l.pila[len(l.pila)-1]
+		if a.li {
+			l.b.WriteString("</li>")
+		}
+		l.b.WriteString("</" + a.etiqueta + ">")
+		l.pila = l.pila[:len(l.pila)-1]
+	}
+}
+
+// elemento escribe un punto de una lista `quiere` (`ul` u `ol`), abriéndola si hace falta.
+func (l *listasAbiertas) elemento(bl Bloque, quiere string) {
+	nivel := max(bl.Nivel, 1)
+	l.cerrarHasta(nivel)
+	if len(l.pila) == nivel {
+		if u := &l.pila[nivel-1]; u.etiqueta != quiere || u.lista != bl.Lista {
+			l.cerrarHasta(nivel - 1)
+		} else if u.li {
+			l.b.WriteString("</li>")
+			u.li = false
+		}
+	}
+	for len(l.pila) < nivel {
+		if bl.Lista != "" && quiere == "ul" {
+			l.b.WriteString(`<ul data-tipo="` + html.EscapeString(bl.Lista) + `">`)
+		} else {
+			l.b.WriteString("<" + quiere + ">")
+		}
+		l.pila = append(l.pila, listaAbierta{etiqueta: quiere, lista: bl.Lista})
+	}
+	if bl.Alineacion == "" && nivel > 1 && l.pila[nivel-2].alinear != "" {
+		bl.Alineacion = "left" // la suya: sin decirla tomaría la del de fuera
+	}
+	escribirElemento(l.b, bl)
+	l.pila[nivel-1].li, l.pila[nivel-1].alinear = true, bl.Alineacion
+}
+
 // escribirBloques escribe una lista de bloques: la del documento o la de una celda.
 func escribirBloques(b *strings.Builder, bloques []Bloque) {
-	// Las listas ANIDADAS: una pila con la lista abierta de cada nivel y si su último
-	// `<li>` sigue abierto, porque una lista más honda va DENTRO de ese `<li>`
-	// (`<ul><li>a<ul><li>b</li></ul></li></ul>`). Sangrar en el editor es subir el nivel,
-	// y sin esto la nota dejaba de ser fiel.
-	type abierta struct {
-		etiqueta string
-		li       bool
-		// lista es el `data-tipo` del `<ul>`: una lista de decisiones no sigue a una
-		// corriente en el mismo `<ul>`.
-		lista string
-	}
-	var pila []abierta
-	cerrarUna := func() {
-		a := pila[len(pila)-1]
-		if a.li {
-			b.WriteString("</li>")
-		}
-		b.WriteString("</" + a.etiqueta + ">")
-		pila = pila[:len(pila)-1]
-	}
+	listas := listasAbiertas{b: b}
 	for i := 0; i < len(bloques); i++ {
 		bl := bloques[i]
 		if j, escribir := corrida(bloques, i); escribir != nil {
 			// Una caja o una tabla: sus bloques van juntos dentro de su elemento.
-			for len(pila) > 0 {
-				cerrarUna()
-			}
+			listas.cerrarHasta(0)
 			escribir(b, bloques[i:j])
 			i = j - 1
 			continue
 		}
-		quiere := etiquetaLista(bl.Tipo)
-		if quiere == "" {
-			for len(pila) > 0 {
-				cerrarUna()
-			}
-			escribirBloque(b, bl)
+		if quiere := etiquetaLista(bl.Tipo); quiere != "" {
+			listas.elemento(bl, quiere)
 			continue
 		}
-		nivel := max(bl.Nivel, 1)
-		for len(pila) > nivel {
-			cerrarUna()
+		listas.cerrarHasta(0)
+		if bl.Tipo == Parrafo && bl.Etiqueta == "" && (bl.Alineacion != "" || i > 0 && suelta(bloques[i-1])) {
+			bl.Etiqueta = "div" // dos líneas sueltas seguidas serían una
 		}
-		if len(pila) == nivel {
-			if pila[nivel-1].etiqueta != quiere || pila[nivel-1].lista != bl.Lista {
-				cerrarUna()
-			} else if pila[nivel-1].li {
-				b.WriteString("</li>")
-				pila[nivel-1].li = false
-			}
-		}
-		for len(pila) < nivel {
-			if bl.Lista != "" && quiere == "ul" {
-				b.WriteString(`<ul data-tipo="` + html.EscapeString(bl.Lista) + `">`)
-			} else {
-				b.WriteString("<" + quiere + ">")
-			}
-			pila = append(pila, abierta{etiqueta: quiere, lista: bl.Lista})
-		}
-		escribirElemento(b, bl)
-		pila[len(pila)-1].li = true
+		escribirBloque(b, bl)
 	}
-	for len(pila) > 0 {
-		cerrarUna()
-	}
+	listas.cerrarHasta(0)
+}
+
+// suelta dice si un bloque se escribe como texto suelto, sin envoltorio.
+func suelta(b Bloque) bool {
+	return b.Tipo == Parrafo && b.Etiqueta == "" && !b.Celda.EnTabla() && b.Caja == nil
 }
 
 func etiquetaLista(tipo TipoBloque) string {
@@ -733,9 +819,7 @@ func escribirElemento(b *strings.Builder, bl Bloque) {
 		b.WriteString(` class="` + claseplegada + `"`)
 	}
 	b.WriteString(">")
-	for _, t := range bl.Tramos {
-		escribirTramo(b, t)
-	}
+	escribirTramos(b, bl.Tramos, false)
 }
 
 // escribirBloque escribe UN bloque con la etiqueta y los atributos que tenía.
@@ -748,7 +832,11 @@ func escribirBloque(b *strings.Builder, bl Bloque) {
 		b.WriteString("<hr/>")
 		return
 	case Tarea:
-		b.WriteString(`<div class="task-row"><input type="checkbox"`)
+		b.WriteString(`<div class="task-row"`)
+		if bl.Alineacion != "" {
+			b.WriteString(` style="text-align:` + html.EscapeString(bl.Alineacion) + `"`)
+		}
+		b.WriteString(`><input type="checkbox"`)
 		if bl.Marcada {
 			b.WriteString(" checked")
 		}
@@ -756,17 +844,13 @@ func escribirBloque(b *strings.Builder, bl Bloque) {
 			b.WriteString(" disabled")
 		}
 		b.WriteString("/>")
-		for _, t := range bl.Tramos {
-			escribirTramo(b, t)
-		}
+		escribirTramos(b, bl.Tramos, true)
 		b.WriteString("</div>")
 		return
 	case Parrafo, Titulo, Cita, Codigo, Vineta, Numerada:
 	}
 	if bl.Etiqueta == "" { // texto suelto de la raíz: sin envoltorio
-		for _, t := range bl.Tramos {
-			escribirTramo(b, t)
-		}
+		escribirTramos(b, bl.Tramos, false)
 		return
 	}
 	b.WriteString("<" + bl.Etiqueta)
@@ -786,35 +870,79 @@ func escribirBloque(b *strings.Builder, bl Bloque) {
 	b.WriteString(">")
 	if bl.Tipo == Codigo && bl.Lenguaje != "" {
 		b.WriteString(`<code data-lenguaje="` + html.EscapeString(bl.Lenguaje) + `">`)
+	} else if bl.Tipo == Codigo && strings.HasPrefix(bl.Texto(), "\n") {
+		b.WriteString("\n") // el primer salto detrás de `<pre>` no cuenta para el navegador
 	}
-	for _, t := range bl.Tramos {
-		escribirTramo(b, t)
-	}
+	escribirTramos(b, bl.Tramos, false)
 	if bl.Tipo == Codigo && bl.Lenguaje != "" {
 		b.WriteString("</code>")
 	}
 	b.WriteString("</" + bl.Etiqueta + ">")
 }
 
-func escribirTramo(b *strings.Builder, t Tramo) {
-	if t.Salto {
-		b.WriteString("<br/>")
-		return
-	}
-	// `a` por fuera y `span` por dentro, que es el orden en que sale del saneador.
-	if t.Enlace != "" {
-		b.WriteString(`<a href="` + html.EscapeString(t.Enlace) + `"`)
-		if t.Externo {
-			b.WriteString(` target="_blank" rel="noopener noreferrer"`)
+// escribirTramos escribe el texto de un bloque. Lo que dos tramos seguidos comparten se abre
+// una vez: `<b>uno <i>dos</i></b>`, y no `<b>uno </b><b><i>dos</i></b>`, que en un `<code>` o
+// en un resaltado se ve partido.
+//
+// En una tarea, además, todo va en UN `<span>`: la fila es un `flex` en la web, y cada trozo
+// suelto sería una columna.
+func escribirTramos(b *strings.Builder, ts []Tramo, tarea bool) {
+	var abiertas []envoltura
+	cerrarHasta := func(n int) {
+		for _, x := range slices.Backward(abiertas[n:]) {
+			b.WriteString(x.cierra)
 		}
-		b.WriteString(">")
+		abiertas = abiertas[:n]
+	}
+	for _, t := range ts {
+		quiere := envolturas(t, tarea)
+		n := 0
+		for n < len(abiertas) && n < len(quiere) && abiertas[n] == quiere[n] {
+			n++
+		}
+		cerrarHasta(n)
+		if t.Salto {
+			b.WriteString("<br/>")
+			continue
+		}
+		for _, x := range quiere[n:] {
+			b.WriteString(x.abre)
+		}
+		abiertas = quiere
+		escribirPieza(b, t)
+	}
+	cerrarHasta(0)
+}
+
+// envoltura es una etiqueta alrededor del texto.
+type envoltura struct{ abre, cierra string }
+
+// envolturas son las de un tramo, de fuera a dentro: el enlace, las marcas y el `span`, que es
+// el orden en que salen del saneador.
+func envolturas(t Tramo, tarea bool) []envoltura {
+	var out []envoltura
+	if tarea && t.EnSpan {
+		out = append(out, envoltura{"<span>", "</span>"})
+	}
+	if t.Enlace != "" {
+		externo := ""
+		if t.Externo {
+			externo = ` target="_blank" rel="noopener noreferrer"`
+		}
+		out = append(out, envoltura{`<a href="` + html.EscapeString(t.Enlace) + `"` + externo + ">", "</a>"})
 	}
 	for _, m := range t.Marcas {
-		b.WriteString("<" + m + ">")
+		out = append(out, envoltura{"<" + m + ">", "</" + m + ">"})
 	}
-	if t.EnSpan {
-		b.WriteString("<span" + estiloDe(t) + ">")
+	if estilo := estiloDe(t); t.EnSpan && (!tarea || estilo != "") {
+		out = append(out, envoltura{"<span" + estilo + ">", "</span>"})
 	}
+	return out
+}
+
+// escribirPieza escribe el texto o la imagen de un tramo, con su etiqueta de estado o su fecha:
+// esas son una pieza, y no se comparten.
+func escribirPieza(b *strings.Builder, t Tramo) {
 	if t.Estado != "" {
 		b.WriteString(`<span data-estado="` + html.EscapeString(t.Estado) + `">`)
 	}
@@ -831,15 +959,6 @@ func escribirTramo(b *strings.Builder, t Tramo) {
 	}
 	if t.Estado != "" {
 		b.WriteString("</span>")
-	}
-	if t.EnSpan {
-		b.WriteString("</span>")
-	}
-	for _, v := range slices.Backward(t.Marcas) {
-		b.WriteString("</" + v + ">")
-	}
-	if t.Enlace != "" {
-		b.WriteString("</a>")
 	}
 }
 

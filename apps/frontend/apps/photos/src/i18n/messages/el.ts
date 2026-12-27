@@ -249,6 +249,8 @@ export const el: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Τι γράφει η πινακίδα;',
   'viewer.askSend': 'Ερώτηση',
   'viewer.askFailed': 'Δεν ήταν δυνατή η απάντηση στην ερώτηση',
+  'viewer.encryptedNote':
+    'Αυτή η φωτογραφία αποκρυπτογραφείται μόνο σε αυτή τη συσκευή. Οι παρόμοιες φωτογραφίες, το Κοντά και οι αναμνήσεις δεν την περιλαμβάνουν, και το Sytue AI τη βλέπει μόνο αν ρωτήσετε γι’ αυτήν.',
   'viewer.askNotSaved': 'Η απάντηση δεν αποθηκεύεται στη φωτογραφία.',
   'viewer.infoDescription': 'Τι υπάρχει στη φωτογραφία',
   'viewer.infoTags': 'Ετικέτες',

@@ -8,10 +8,11 @@ import (
 	"encoding/xml"
 	"html"
 	"path"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Diseños de una presentación: dentro del patrón (`master.layouts`), cada uno con su
@@ -53,7 +54,7 @@ const (
 	nsRelacionesEstricto = "http://purl.oclc.org/ooxml/officeDocument/relationships"
 )
 
-var reIDDiseno = regexp.MustCompile(`^[A-Za-z0-9_-]{1,40}$`)
+var reIDDiseno = expresion.Perezosa(`^[A-Za-z0-9_-]{1,40}$`)
 
 // disenosValidos rehace una lista de diseños: ids válidos y únicos, el nombre acotado y,
 // de cada uno, solo las cajas de texto (los marcadores), hasta el tope y dentro del lienzo.
@@ -175,7 +176,7 @@ func plainParas(htmlStr string) string {
 
 // --- Importación de .pptx ---
 
-var reEtiquetas = regexp.MustCompile(`<[^>]*>`)
+var reEtiquetas = expresion.Perezosa(`<[^>]*>`)
 
 // tituloDe es el HTML de una caja de título con el texto de otra: un `<h1>` con su texto.
 func tituloDe(htmlStr string) string {

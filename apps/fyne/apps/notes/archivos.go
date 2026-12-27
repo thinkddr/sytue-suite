@@ -124,7 +124,7 @@ func (p *Pantalla) dialogoArchivos() {
 				})
 				ampliar = func() { p.verImagenes(imagenes, k) }
 			}
-			cajas[i] = p.cajaArchivo(x, im, ampliar, func() { d.AlCerrar(); p.abrirNota(x.nota.ID) }, v)
+			cajas[i] = p.cajaArchivo(x, im, ampliar, func() { d.AlCerrar(); p.llegarA(x.nota.ID); p.abrirNota(x.nota.ID) }, v)
 		}
 		columnas := 3
 		if p.anchoVentana() < ui.CorteSM {

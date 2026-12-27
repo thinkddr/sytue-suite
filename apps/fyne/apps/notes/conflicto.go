@@ -16,8 +16,10 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 
 	"fyne.io/fyne/v2"
@@ -28,14 +30,17 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 )
 
 // CodigoConflicto es el `code` del 409 de un guardado sobre una versión vieja.
 const CodigoConflicto = "note_edit_conflict"
 
+// esConflicto también lo es el del repositorio de este equipo —Sytue Office y las cuentas con
+// el contenido cifrado—, que compara la versión igual que el servicio y no habla HTTP.
 func esConflicto(err error) bool {
 	var e *api.Error
-	return errors.As(err, &e) && e.Status == http.StatusConflict && e.Code() == CodigoConflicto
+	return errors.Is(err, records.ErrConflict) || errors.As(err, &e) && e.Status == http.StatusConflict && e.Code() == CodigoConflicto
 }
 
 // conVersion es el cuerpo del guardado, editado sobre la versión `base` del servidor.
@@ -88,28 +93,57 @@ func datosDeCopia(raw json.RawMessage) json.RawMessage {
 }
 
 // versiones es `Versiones` de la web: la versión del servidor de cada nota guardada desde
-// aquí, y una fila por nota para que sus guardados salgan de uno en uno. Sin esto, el
-// segundo autoguardado salía antes de volver el primero, con la versión de antes, y
+// aquí, y una fila por nota para que sus guardados salgan de uno en uno (guardado.go). Sin
+// esto, el segundo autoguardado salía antes de volver el primero, con la versión de antes, y
 // chocaba consigo mismo.
 type versiones struct {
 	mu      sync.Mutex
 	ultimas map[string]versionGuardada
-	filas   map[string]*sync.Mutex
+	filas   map[string]chan struct{}
+	// dudas es lo último que se mandó y no contestó: quizá se guardó.
+	dudas map[string]api.NoteInput
 }
 
 type versionGuardada struct {
-	de   api.Note // la nota de pantalla sobre la que se guardó
+	// de son las versiones de las que viene: la que se veía al empezar y las que fueron
+	// dejando los guardados de aquí. Editar sobre cualquiera de ellas es editar sobre `nota`.
+	de   []time.Time
 	nota api.Note // lo que devolvió el servicio
+}
+
+// maxVersiones es cuántas se recuerdan de una nota: una mañana escribiendo sin parar.
+const maxVersiones = 4096
+
+// viene dice si `de` es una de sus versiones. Sin fecha no se sabe.
+func (e versionGuardada) viene(de time.Time) bool {
+	return !de.IsZero() && (e.nota.UpdatedAt.Equal(de) || slices.ContainsFunc(e.de, de.Equal))
 }
 
 // base es la última versión del servidor conocida para la nota que se ve (`vista`).
 func (v *versiones) base(vista api.Note) api.Note {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	if e, ok := v.ultimas[vista.ID]; ok && (e.de.UpdatedAt.Equal(vista.UpdatedAt) || e.nota.UpdatedAt.Equal(vista.UpdatedAt)) {
+	if e, ok := v.ultimas[vista.ID]; ok && e.viene(vista.UpdatedAt) {
 		return e.nota
 	}
 	return vista
+}
+
+// conocida dice si esa versión de la nota es de las que han salido de aquí.
+func (v *versiones) conocida(id string, version time.Time) bool {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	e, ok := v.ultimas[id]
+	return ok && e.viene(version)
+}
+
+// masNueva es la que devolvió el último guardado, si `leida` es una de las de antes.
+func (v *versiones) masNueva(leida api.Note) api.Note {
+	n := v.base(leida)
+	if n.NotebookID != leida.NotebookID {
+		return leida
+	}
+	return n
 }
 
 func (v *versiones) guardada(vista, nueva api.Note) {
@@ -118,30 +152,49 @@ func (v *versiones) guardada(vista, nueva api.Note) {
 	if v.ultimas == nil {
 		v.ultimas = map[string]versionGuardada{}
 	}
-	v.ultimas[vista.ID] = versionGuardada{de: vista, nota: nueva}
+	var de []time.Time
+	if e, ok := v.ultimas[vista.ID]; ok && e.viene(vista.UpdatedAt) {
+		de = e.de
+		de = append(de, e.nota.UpdatedAt)
+	}
+	de = append(de, vista.UpdatedAt)
+	v.ultimas[vista.ID] = versionGuardada{de: de[max(0, len(de)-maxVersiones):], nota: nueva}
+	delete(v.dudas, vista.ID)
 }
 
 func (v *versiones) olvidar(id string) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	delete(v.ultimas, id)
+	delete(v.dudas, id)
 }
 
-// enFila espera a que acabe el guardado anterior de la nota y devuelve con qué soltar
-// el turno.
-func (v *versiones) enFila(id string) func() {
+// dudar apunta un guardado que falló sin que se sepa si llegó.
+func (v *versiones) dudar(id string, in api.NoteInput) {
 	v.mu.Lock()
-	if v.filas == nil {
-		v.filas = map[string]*sync.Mutex{}
+	defer v.mu.Unlock()
+	if v.dudas == nil {
+		v.dudas = map[string]api.NoteInput{}
 	}
-	m, ok := v.filas[id]
-	if !ok {
-		m = &sync.Mutex{}
-		v.filas[id] = m
-	}
+	v.dudas[id] = in
+}
+
+// esDeAqui dice si la versión que hay en el servicio es la de un guardado de aquí cuya
+// respuesta se perdió: chocar con ella es chocar con uno mismo.
+func (v *versiones) esDeAqui(leida api.Note) bool {
+	v.mu.Lock()
+	in, ok := v.dudas[leida.ID]
 	v.mu.Unlock()
-	m.Lock()
-	return m.Unlock
+	return ok && diceLoMismo(in, leida)
+}
+
+// diceLoMismo dice si la nota ya tiene lo que lleva ese cuerpo.
+func diceLoMismo(in api.NoteInput, n api.Note) bool {
+	igual := func(b *bool, es bool) bool { return b == nil || *b == es }
+	return (in.Kind == "" || in.Kind == n.Kind) && in.Title == n.Title && in.Content == n.Content &&
+		in.ContentCipher == n.ContentCipher && igual(in.Checked, n.Checked) && igual(in.Pinned, n.Pinned) &&
+		igual(in.Collapsed, n.Collapsed) && igual(in.Cancelled, n.CancelledAt != nil) &&
+		bytes.Equal(jsonCanonico(in.Data), jsonCanonico(n.Data))
 }
 
 // conflictoAbierto es un guardado que ha chocado, a la espera de decidir.
@@ -149,42 +202,15 @@ type conflictoAbierto struct {
 	id, cuaderno string
 	// vista es la nota de pantalla sobre la que se editó; in, lo de aquí listo para
 	// mandar; mia, lo de aquí en claro; otra, la versión del servidor.
-	vista  api.Note
-	in     api.NoteInput
-	mia    api.Note
-	otra   api.Note
+	vista api.Note
+	in    api.NoteInput
+	mia   api.Note
+	otra  api.Note
+	// hasta es el cambio que ha chocado: elegir la de aquí lo confirma, con los de delante.
+	hasta  *cambioNota
 	dialog *ui.Dialogo
-}
-
-// guardarSobreVersionConfirmada es el PUT de `editarCon` con la versión sobre la que se editó. Si
-// choca y lo del otro no tocó lo que se guarda, se guarda sobre la versión nueva; si lo
-// tocó, devuelve la versión del otro en `otra` y ningún error. `acknowledge`, si no es
-// nil, confirma lo guardado antes de darlo por hecho.
-func (p *Pantalla) guardarSobreVersionConfirmada(ctx context.Context, n Nota, in api.NoteInput, acknowledge func(context.Context, api.Note) error) (actualizada api.Note, otra *api.Note, err error) {
-	soltar := p.versiones.enFila(n.ID)
-	defer soltar()
-	base := p.versiones.base(n.Crudo)
-	actualizar := func(entrada api.NoteInput) (api.Note, error) {
-		if p.vida().work != nil && acknowledge != nil {
-			return p.svc.UpdateNoteAcknowledged(ctx, n.ID, n.Cuaderno, entrada, acknowledge)
-		}
-		return p.svc.UpdateNote(ctx, n.ID, n.Cuaderno, entrada)
-	}
-	actualizada, err = actualizar(conVersion(in, base))
-	if esConflicto(err) {
-		leida, ok := p.leerOtra(ctx, n.Cuaderno, n.ID)
-		switch {
-		case !ok:
-		case !mismoContenido(base, leida):
-			return api.Note{}, &leida, nil
-		default:
-			actualizada, err = actualizar(conVersion(in, leida))
-		}
-	}
-	if err == nil {
-		p.versiones.guardada(n.Crudo, actualizada)
-	}
-	return actualizada, nil, err
+	// compartida: es una nota que me han compartido (compartidas.go), y no del cuaderno abierto.
+	compartida bool
 }
 
 // leerOtra es la versión del servidor de la nota.
@@ -202,18 +228,19 @@ func (p *Pantalla) leerOtra(ctx context.Context, cuaderno, id string) (api.Note,
 }
 
 // abrirConflicto enseña el diálogo, o pone al día el que ya está abierto para esa nota
-// (los autoguardados que siguen chocando traen lo último escrito). En el hilo de la
-// interfaz.
-func (p *Pantalla) abrirConflicto(c *conflictoAbierto) {
+// (los autoguardados que siguen chocando traen lo último escrito). Falso si no puede
+// preguntar ahora: hay otro abierto. En el hilo de la interfaz.
+func (p *Pantalla) abrirConflicto(c *conflictoAbierto) bool {
 	if a := p.conflicto; a != nil {
 		if a.id == c.id {
-			a.in, a.mia, a.otra = c.in, c.mia, c.otra
+			a.in, a.mia, a.otra, a.hasta = c.in, c.mia, c.otra, c.hasta
 		}
-		return
+		return a.id == c.id
 	}
 	if p.win == nil {
-		return
+		return false
 	}
+	p.quitarAvisoDeFallo(c.id)
 	p.conflicto = c
 	t, v := p.tr.T, p.variante()
 	otra := p.deNota(c.otra) // abierta, si el cuaderno está cifrado y se tiene la clave
@@ -240,19 +267,32 @@ func (p *Pantalla) abrirConflicto(c *conflictoAbierto) {
 			}
 		}
 	}
-	lasDos := ui.NuevoBoton(t("conflict.keepBoth", nil), func() { p.guardarLasDos(c) }).Con(ui.Fantasma, ui.TallaMD)
+	lasDos := ui.NuevoBoton(t("conflict.keepBoth", nil), func() {
+		ocupado(true)
+		p.guardarLasDos(c, func() { ocupado(false) })
+	}).Con(ui.Fantasma, ui.TallaMD)
 	laOtra := ui.NuevoBoton(t("conflict.seeTheirs", nil), func() { p.adoptarLaOtra(c) }).Con(ui.Secundario, ui.TallaMD)
 	laMia := ui.NuevoBoton(t("conflict.keepMine", nil), func() {
 		ocupado(true)
-		go p.quedarmeConLaMia(c, func() { ocupado(false) })
+		p.iniciar(func() { p.quedarmeConLaMia(c, func() { ocupado(false) }) })
 	})
 	botones = []*ui.Boton{lasDos, laOtra, laMia}
 	pie := container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, lasDos, laOtra, laMia)
+	if c.compartida {
+		pie.Remove(lasDos) // la copia nacería en el cuaderno de otra persona
+	}
 	c.dialog = ui.NuevoDialogo(t("conflict.title", nil), cuerpo).Con(ui.DialogoMD, pie)
 	// Cerrar no decide nada: lo escrito sigue en pantalla y el próximo guardado vuelve a
 	// preguntar.
-	c.dialog.AlCerrar = func() { p.cerrarConflicto(c) }
+	c.dialog.AlCerrar = func() {
+		if p.conflicto == c {
+			p.aplazar(c.id)
+			defer p.reintentarFallidos() // otra nota que chocara mientras tanto
+		}
+		p.cerrarConflicto(c)
+	}
 	p.mostrar(c.dialog)
+	return true
 }
 
 // MaxExtractoConflicto es cuánto se enseña de cada versión: basta para reconocerla.
@@ -320,27 +360,51 @@ func (p *Pantalla) cerrarConflicto(c *conflictoAbierto) {
 func (p *Pantalla) quedarmeConLaMia(c *conflictoAbierto, listo func()) {
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	soltar := p.versiones.enFila(c.id)
-	hecha, err := p.svc.UpdateNote(ctx, c.id, c.cuaderno, conVersion(c.in, c.otra))
+	var in api.NoteInput
+	var sobre api.Note
+	var hasta *cambioNota
+	var t *turno
+	p.enHiloEsperar(func() { in, sobre, hasta, t = c.in, c.otra, c.hasta, p.versiones.pedirTurno(c.id) })
+	if t == nil {
+		return
+	}
+	defer t.soltar()
+	err := t.esperar(ctx)
+	var hecha api.Note
+	if err == nil {
+		hecha, err = p.svc.UpdateNote(ctx, c.id, c.cuaderno, conVersion(in, sobre))
+	}
 	if err == nil {
 		p.versiones.guardada(c.vista, hecha)
 	}
-	soltar()
 	var otra api.Note
 	otraLeida := false
 	if esConflicto(err) {
 		// Un tercero ha vuelto a guardar mientras se decidía: se pregunta por la de ahora.
-		otra, otraLeida = p.leerOtra(ctx, c.cuaderno, c.id)
+		if c.compartida {
+			otra, otraLeida = p.leerCompartida(ctx, c.id)
+		} else {
+			otra, otraLeida = p.leerOtra(ctx, c.cuaderno, c.id)
+		}
 	}
 	p.enHilo(func() {
 		listo()
 		switch {
 		case err == nil:
+			if hasta != nil && !hasta.suelto {
+				p.confirmarCambio(hasta)
+			}
+			// El borrador del equipo con esto mismo ya no hace falta; uno con más texto, sí.
+			p.descartarBorradores(c.id, c.cuaderno, func(d borradorEdicion) bool { return d.EditorHTML() == c.mia.Content })
+			delete(p.aplazados, c.id)
+			p.cerrarConflicto(c)
+			if c.compartida {
+				p.resolverCompartida(hecha)
+			}
 			if p.activo.ID == c.cuaderno {
-				p.reemplazar(p.deNota(hecha))
+				p.reemplazar(p.vistaDe(hecha))
 				p.Repintar()
 			}
-			p.cerrarConflicto(c)
 		case otraLeida:
 			p.cerrarConflicto(c)
 			c.otra, c.dialog = otra, nil
@@ -356,29 +420,40 @@ func (p *Pantalla) quedarmeConLaMia(c *conflictoAbierto, listo func()) {
 func (p *Pantalla) adoptarLaOtra(c *conflictoAbierto) {
 	p.descartarEdicion(c.id)
 	p.versiones.olvidar(c.id)
+	delete(p.aplazados, c.id)
+	p.cerrarConflicto(c)
+	if c.compartida {
+		p.resolverCompartida(c.otra)
+	}
 	if p.activo.ID == c.cuaderno {
-		p.reemplazar(p.deNota(c.otra))
+		p.reemplazar(p.vistaDe(c.otra))
 		p.Repintar()
 	}
-	p.cerrarConflicto(c)
 }
 
 // descartarEdicion cierra el editor de esa nota, si está abierto, sin mandar lo que no
 // se hubiera guardado aún: lo que va a ocupar la nota es otra cosa (la versión del otro
-// en un conflicto, una versión anterior del historial). En el hilo de la interfaz.
+// en un conflicto, una versión anterior del historial). Tampoco puede volver después, de lo
+// que esperaba turno ni del borrador de este equipo. En el hilo de la interfaz.
 func (p *Pantalla) descartarEdicion(id string) {
+	defer func() {
+		p.descartarCambios(id)
+		p.descartarBorradores(id, p.activo.ID, func(borradorEdicion) bool { return true })
+	}()
 	if s := p.edicion; s != nil && s.nota == id {
 		if s.reloj != nil {
 			s.reloj.Stop()
 		}
 		s.html = s.guardado // que cerrar el editor no vuelva a mandar lo descartado
+		s.borradorID, s.borrador, s.durable, s.esperaDurable = "", nil, nil, false
+		s.bloqueoBorrador, s.errorBorrador = false, nil
 		p.cerrarEditor()
 	}
 }
 
-// guardarLasDos deja la versión del otro en la nota y crea otra con la de aquí.
-func (p *Pantalla) guardarLasDos(c *conflictoAbierto) {
-	p.adoptarLaOtra(c)
+// guardarLasDos deja la versión del otro en la nota y crea otra con la de aquí. PRIMERO la
+// copia: hasta que existe, lo de aquí no se suelta. `listo` corre si no ha salido.
+func (p *Pantalla) guardarLasDos(c *conflictoAbierto, listo func()) {
 	titulo := strings.TrimSpace(c.mia.Title)
 	if titulo == "" {
 		titulo = p.tr.T("note.untitled", nil)
@@ -394,10 +469,16 @@ func (p *Pantalla) guardarLasDos(c *conflictoAbierto) {
 		Data:    datosDeCopia(c.mia.Data),
 	}
 	p.iniciar(func() {
-		if p.crear(in) == nil {
-			p.enHilo(func() {
-				p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("conflict.keptBoth", nil), ""))
-			})
-		}
+		copiada := false
+		_ = p.crearEn(in, c.cuaderno, func() {
+			copiada = true
+			p.adoptarLaOtra(c)
+			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.tr.T("conflict.keptBoth", nil), ""))
+		})
+		p.enHilo(func() {
+			if !copiada {
+				listo()
+			}
+		})
 	})
 }

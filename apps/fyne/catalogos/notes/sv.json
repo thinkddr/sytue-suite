@@ -424,7 +424,7 @@
   "layout.list": "Lista",
   "layout.list.hint": "En anteckning efter den andra",
   "layout.tree": "Träd",
-  "layout.tree.hint": "Anteckningar som ett träd till vänster, anteckningen till höger. Standard.",
+  "layout.tree.hint": "Anteckningar som ett träd till vänster, anteckningen till höger.",
   "link.calendar": "Kopplad händelse",
   "link.calendarAdd": "Koppla en kalenderhändelse",
   "link.roomsBoard": "Det här rummets anteckningsbok",

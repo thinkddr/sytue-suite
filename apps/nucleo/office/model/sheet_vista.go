@@ -7,10 +7,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"encoding/xml"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // La vista de una hoja —lo inmovilizado, la cuadrícula y los encabezados— y la hoja que se abre.
@@ -214,11 +215,11 @@ const (
 )
 
 var (
-	reRespaldo      = regexp.MustCompile(`(?s)<(?:\w+:)?Fallback\b.*?</(?:\w+:)?Fallback>`)
-	reDibujoXlsx    = regexp.MustCompile(`<(?:\w+:)?(?:pic|sp|cxnSp)[ />]`)
-	reImprimirXlsx  = regexp.MustCompile(`<(?:\w+:)?pageSetup\b[^>]*(?:orientation="landscape"|scale="(?:[1-9]\d|1[1-9]\d|10[1-9]|[2-4]\d\d)"|fitToHeight="0")`)
-	reAjustarAXlsx  = regexp.MustCompile(`<(?:\w+:)?pageSetUpPr\b[^>]*fitToPage="(?:1|true)"`)
-	reImprimirODS   = regexp.MustCompile(`style:print-orientation="landscape"|style:scale-to(?:-[XY]|-pages)?="`)
+	reRespaldo      = expresion.Perezosa(`(?s)<(?:\w+:)?Fallback\b.*?</(?:\w+:)?Fallback>`)
+	reDibujoXlsx    = expresion.Perezosa(`<(?:\w+:)?(?:pic|sp|cxnSp)[ />]`)
+	reImprimirXlsx  = expresion.Perezosa(`<(?:\w+:)?pageSetup\b[^>]*(?:orientation="landscape"|scale="(?:[1-9]\d|1[1-9]\d|10[1-9]|[2-4]\d\d)"|fitToHeight="0")`)
+	reAjustarAXlsx  = expresion.Perezosa(`<(?:\w+:)?pageSetUpPr\b[^>]*fitToPage="(?:1|true)"`)
+	reImprimirODS   = expresion.Perezosa(`style:print-orientation="landscape"|style:scale-to(?:-[XY]|-pages)?="`)
 	finDatosXlsx    = []byte("sheetData>")
 	dibujosSueltos  = [][]byte{[]byte("<draw:custom-shape"), []byte("<draw:line"), []byte("<draw:rect"), []byte("<draw:ellipse"), []byte("<draw:poly"), []byte("<draw:path"), []byte("<draw:connector"), []byte("<draw:text-box")}
 	marcasDeImpresa = [][]byte{[]byte(`table:print-ranges="`), []byte("<table:table-header-rows>"), []byte("<table:table-header-columns>")}

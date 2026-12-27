@@ -1409,6 +1409,37 @@
           ]
         },
         "sale": 2
+      },
+      {
+        "nota": "superíndice",
+        "hoja": {
+          "cells": {
+            "A1": "m2"
+          },
+          "styles": {
+            "A1": {
+              "sup": true
+            }
+          }
+        },
+        "sale": 3
+      },
+      {
+        "nota": "título de error de validación",
+        "hoja": {
+          "cells": {
+            "A1": "1"
+          },
+          "validations": [
+            {
+              "range": "B1:B3",
+              "values": ["Sí", "No"],
+              "errorTitle": "Valor fuera de lista",
+              "strict": true
+            }
+          ]
+        },
+        "sale": 3
       }
     ],
     "quitar": [

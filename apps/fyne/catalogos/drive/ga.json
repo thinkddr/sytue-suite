@@ -929,6 +929,7 @@
   "trash.purgeBodyFolder": "Scriosfar ábhar “{name}” agus gach a bhfuil istigh ann ó fhreastalaithe Sytue, mar aon lena stair leaganacha. Ní bheidh aon bhealach é a fháil ar ais ina dhiaidh sin, ná as seo ná ón tacaíocht. Mar chúiteamh, saorann tú an spás a bhí á thógáil aige.",
   "trash.purgeDenied": "Ní féidir “{name}” a scriosadh",
   "trash.purgeFailed": "Níorbh fhéidir é a scriosadh.",
+  "trash.purgeSourceRetained": "Coinníonn an freastalaí cuid den seanchóip fós (mar shampla, má tá sí comhroinnte nó má d’athraigh sí tar éis criptithe).",
   "trash.purgeTitle": "Scrios go buan?",
   "trash.purged": "Scriosadh “{name}” go buan.",
   "trash.restore": "Athchóirigh",

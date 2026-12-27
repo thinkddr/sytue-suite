@@ -110,6 +110,8 @@ export const mt: Catalog = {
   'vault.gateLater': 'Erġa’ lura ftit ieħor',
   'vault.gateNote': 'Id-data tiegħek tiġi kriptata u miftuħa fit-tagħmir tiegħek.',
   'vault.gateShow': 'Uri l-password',
+  'vault.aiNote':
+    'Dan il-kontenut huwa kriptat minn tarf sa tarf. Jekk tuża Sytue AI, dan it-tagħmir jibgħathulu biex ikun jista’ jaqrah u jirrispondi. Dan iseħħ biss meta titlob, u dak li hu maħżun jibqa’ kriptat.',
   'matrix.incoming': 'Ivverifika dan it-tagħmir',
   'matrix.match': 'Jaqblu',
   'matrix.mismatch': 'Ma jaqblux',

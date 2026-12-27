@@ -96,7 +96,14 @@ type ClientesExternos struct {
 	AlCambiarPaso              func()
 	AlEnlacePerfilApple        func(Plataforma)
 	PerfilCreando, PerfilFallo bool
+	PerfilPideVolverAEntrar    bool
 	Montando, FalloMontaje     bool
+	MontajePideVolverAEntrar   bool
+	// AlVolverAEntrar (D21) vuelve a identificarse en Sytue ID (Suite.Reidentificar)
+	// cuando crear la contraseña de aplicación o el perfil de Apple devuelve
+	// app_password_reauth / passkey_reauth / mfa_reauth.
+	AlVolverAEntrar func()
+	Reidentificando bool
 	// AlMontar conecta Drive como disco en ESTE equipo con la dirección WebDAV. Solo en
 	// escritorio, que es donde el explorador de ficheros lo sabe montar; nil lo esconde.
 	AlMontar func(direccion string)
@@ -118,10 +125,11 @@ type ClientesExternos struct {
 // Cliente es lo que ha dejado el botón de un clic. La contraseña se enseña UNA vez:
 // salir del paso de las instrucciones la olvida (`Ir`).
 type Cliente struct {
-	Plataforma Plataforma
-	Creando    bool
-	Fallo      bool
-	Clave      string
+	Plataforma        Plataforma
+	Creando           bool
+	Fallo             bool
+	PideVolverAEntrar bool
+	Clave             string
 	// Abierto es que el programa se ha abierto solo; si no, la pantalla dice «ábrelo tú».
 	Abierto bool
 }
@@ -164,7 +172,9 @@ func (d *ClientesExternos) Ir(paso int) {
 		d.AlCambiarPaso()
 	}
 	d.revision++
-	d.PerfilCreando, d.PerfilFallo, d.Montando, d.FalloMontaje = false, false, false, false
+	d.PerfilCreando, d.PerfilFallo, d.PerfilPideVolverAEntrar = false, false, false
+	d.Montando, d.FalloMontaje, d.MontajePideVolverAEntrar = false, false, false
+	d.Reidentificando = false
 	d.Paso = max(0, min(paso, 2))
 	if d.Paso != 1 {
 		d.Cliente = Cliente{}
@@ -201,7 +211,9 @@ func (d *ClientesExternos) CreateRenderer() fyne.WidgetRenderer {
 				}
 				d.Plataforma, d.Cliente = p, Cliente{}
 				d.revision++
-				d.PerfilCreando, d.PerfilFallo, d.Montando, d.FalloMontaje = false, false, false, false
+				d.PerfilCreando, d.PerfilFallo, d.PerfilPideVolverAEntrar = false, false, false
+				d.Montando, d.FalloMontaje, d.MontajePideVolverAEntrar = false, false, false
+				d.Reidentificando = false
 				d.Refresh()
 			})
 		o.Nota = t.T("devices.platform."+string(p)+".note", nil)
@@ -230,8 +242,12 @@ type claveClientesExternos struct {
 	correo                              string
 	coordenadas                         api.Coordenadas
 	creando, fallo, tieneClave, abierto bool
+	clienteReauth                       bool
 	perfilCreando, perfilFallo          bool
+	perfilReauth                        bool
 	montando, falloMontaje              bool
+	montajeReauth                       bool
+	reidentificando                     bool
 	sinCorreo                           bool
 }
 
@@ -311,8 +327,11 @@ func (r *clientesExternosRenderer) rehacer() {
 		variante: v, marco: tema.EsMarco(), color: tema.ColorElegido(),
 		correo: d.Correo, coordenadas: d.Coordenadas,
 		creando: d.Cliente.Creando, fallo: d.Cliente.Fallo, tieneClave: d.Cliente.Clave != "", abierto: d.Cliente.Abierto,
-		perfilCreando: d.PerfilCreando, perfilFallo: d.PerfilFallo, montando: d.Montando, falloMontaje: d.FalloMontaje,
-		sinCorreo: d.SinClientesDeCorreo,
+		clienteReauth: d.Cliente.PideVolverAEntrar,
+		perfilCreando: d.PerfilCreando, perfilFallo: d.PerfilFallo, perfilReauth: d.PerfilPideVolverAEntrar,
+		montando: d.Montando, falloMontaje: d.FalloMontaje, montajeReauth: d.MontajePideVolverAEntrar,
+		reidentificando: d.Reidentificando,
+		sinCorreo:       d.SinClientesDeCorreo,
 	}
 	if r.cuerpo == nil || clave != r.clave {
 		r.clave = clave
@@ -486,9 +505,12 @@ func (r *clientesExternosRenderer) instrucciones(p Plataforma) bloque {
 		// plegados en «Valores manuales», como los de Apple y Outlook: a la vista, justo
 		// debajo del botón, parecían otra forma de hacer lo mismo (visto en Windows).
 		boton := NuevaAccion(tt("shell.mountDrive"), tema.TextoMD, func() { d.AlMontar(d.Coordenadas.WebDAVURL) })
-		boton.Inerte = d.Montando || d.Estado != Listo
+		boton.Inerte = d.Montando || d.Reidentificando || d.Estado != Listo
 		bloques := []bloque{fijo{boton}, esperar, manual(pasos)}
-		if d.FalloMontaje {
+		switch {
+		case d.MontajePideVolverAEntrar:
+			bloques = append(bloques, r.avisoVolverAEntrar())
+		case d.FalloMontaje:
 			bloques = append(bloques, nuevaAyuda(ui.AyudaPeligro, tt("devices.oneClick.failTitle"), tt("devices.oneClick.failBody")))
 		}
 		return col(HuecoBloques, bloques...)
@@ -532,10 +554,13 @@ func (r *clientesExternosRenderer) instruccionesApple(p Plataforma, manual func(
 			d.AlEnlacePerfilApple(p)
 		}
 	})
-	perfil.Inerte = d.PerfilCreando || d.Estado != Listo ||
+	perfil.Inerte = d.PerfilCreando || d.Reidentificando || d.Estado != Listo ||
 		(p != d.EsteApple || d.AlConfigurarApple == nil) && d.AlEnlacePerfilApple == nil
 	perfilBloques := []bloque{fijo{perfil}}
-	if d.PerfilFallo {
+	switch {
+	case d.PerfilPideVolverAEntrar:
+		perfilBloques = append(perfilBloques, r.avisoVolverAEntrar())
+	case d.PerfilFallo:
 		perfilBloques = append(perfilBloques, nuevaAyuda(ui.AyudaPeligro, tt("devices.oneClick.failTitle"), tt("devices.oneClick.failBody")))
 	}
 	segundo := r.paso(2, "devices.apple.step2.mac.title", "devices.apple.step2.mac.body")
@@ -556,6 +581,22 @@ func (r *clientesExternosRenderer) instruccionesApple(p Plataforma, manual func(
 		manual(valores))
 }
 
+// avisoVolverAEntrar (D21) es el aviso de ConnectDevices.tsx cuando Sytue ID exige una
+// identificación reciente (app_password_reauth, passkey_reauth o mfa_reauth), con el
+// botón «Volver a entrar» (Suite.Reidentificar).
+func (r *clientesExternosRenderer) avisoVolverAEntrar() bloque {
+	d := r.d
+	tt := func(k string) string { return d.T.T(k, nil) }
+	aviso := nuevaAyuda(ui.AyudaAviso, "", tt("devices.reauth.body"))
+	if d.AlVolverAEntrar == nil {
+		return aviso
+	}
+	boton := ui.NuevoBoton(tt("devices.reauth.action"), d.AlVolverAEntrar).Con(ui.Primario, ui.TallaSM)
+	boton.Cargando = d.Reidentificando
+	boton.Inerte = d.Reidentificando
+	return col(HuecoValores, aviso, fijo{boton})
+}
+
 // conUnClic pone delante de `resto` el botón de un clic de `p`, y debajo lo que ha
 // dejado: la contraseña con su botón de copiar, qué hacer en el programa y, en Android,
 // el alta de DAVx⁵. Sin `AlConfigurarCliente` quedan solo los pasos de siempre.
@@ -567,10 +608,12 @@ func (r *clientesExternosRenderer) conUnClic(p Plataforma, resto ...bloque) bloq
 	}
 	boton := NuevaAccion(tt("devices.oneClick."+string(p)), tema.TextoMD, func() { d.AlConfigurarCliente(p) })
 	c := d.Cliente
-	boton.Inerte = c.Creando
+	boton.Inerte = c.Creando || d.Reidentificando
 	bloques := []bloque{col(HuecoValores, fijo{boton}, texto(tt("devices.oneClick.body"), xsAjustada))}
 	switch {
 	case c.Plataforma != p:
+	case c.PideVolverAEntrar:
+		bloques = append(bloques, r.avisoVolverAEntrar())
 	case c.Fallo:
 		bloques = append(bloques, nuevaAyuda(ui.AyudaPeligro, tt("devices.oneClick.failTitle"), tt("devices.oneClick.failBody")))
 	case c.Clave != "":

@@ -9,55 +9,34 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/notas"
 )
 
-// The caller holds the existing cross-process sender lock. Older accepted
-// requests finish their local cleanup before a newer draft obtains a CAS input.
-func (p *Pantalla) entregarEdicionPrivada(ctx context.Context, id string, send func(context.Context, borradorEdicion, func(context.Context, api.Note) error) (api.Note, error)) error {
+// The caller holds the existing cross-process sender lock and has finished older
+// accepted requests, so a newer draft obtains its CAS input after their cleanup.
+func (p *Pantalla) entregarEdicionPrivada(ctx context.Context, id string, draft borradorEdicion, send func(context.Context, borradorEdicion, func(context.Context, api.Note) error) (api.Note, error)) (api.Note, error) {
 	work := p.vida().work
-	deliveries, err := work.EditorDeliveries(ctx, id)
-	if err != nil {
-		return err
-	}
-	for _, delivery := range deliveries {
-		if err := p.reanudarEntregaEdicion(ctx, delivery); err != nil {
-			return err
-		}
-	}
-	draft, found, err := work.DurableEditor(ctx, id)
-	if errors.Is(err, notas.ErrEditorPending) {
-		return nil
-	}
-	if err != nil || !found {
-		return err
-	}
-	if draft.Blocked {
-		return api.ErrDatosCifradosNotas
-	}
-	if err := draft.Input.ValidarEnlacesCifrados(); err != nil {
-		return err
-	}
-	if !draft.ExpectedUpdatedAt.IsZero() {
-		expected := draft.ExpectedUpdatedAt
-		draft.Input.ExpectedUpdatedAt = &expected
-	}
 	delivery, err := work.BeginEditorDelivery(ctx, id, draft)
 	if err != nil {
-		return err
+		return api.Note{}, err
 	}
 	acknowledged := false
-	_, err = send(ctx, draft, func(ctx context.Context, updated api.Note) error {
+	updated, err := send(ctx, draft, func(ctx context.Context, updated api.Note) error {
 		if err := work.MarkEditorDelivery(ctx, delivery, updated); err != nil {
 			return err
 		}
 		acknowledged = true
 		return nil
 	})
+	if esConflicto(err) && !acknowledged {
+		// Refused, not lost: the same request can never be applied. Keeping it would
+		// replay the refusal before every later save of this note.
+		return api.Note{}, errors.Join(err, work.DropEditorDelivery(ctx, delivery))
+	}
 	if err != nil {
-		return err
+		return api.Note{}, err
 	}
 	if !acknowledged {
-		return api.ErrPrivateNotesOperation
+		return api.Note{}, api.ErrPrivateNotesOperation
 	}
-	return work.FinishEditorDelivery(ctx, delivery)
+	return updated, work.FinishEditorDelivery(ctx, delivery)
 }
 
 func (p *Pantalla) reanudarEntregaEdicion(ctx context.Context, delivery notas.EditorDelivery) error {
@@ -80,13 +59,15 @@ func (p *Pantalla) reanudarEntregaEdicion(ctx context.Context, delivery notas.Ed
 		return err
 	}
 	if !found && delivery.AcceptedAt.IsZero() {
-		if _, err := p.svc.UpdateNoteAcknowledged(ctx, draft.NoteID, draft.NotebookID, draft.Input, acknowledge); err != nil {
+		_, err := p.svc.UpdateNoteAcknowledged(ctx, draft.NoteID, draft.NotebookID, draft.Input, acknowledge)
+		if esConflicto(err) {
+			// The note moved on without this request. Its source is still in the journal
+			// and goes out below, against the current version or as a conflict to solve.
+			return p.vida().work.DropEditorDelivery(ctx, delivery)
+		}
+		if err != nil {
 			return err
 		}
 	}
 	return p.vida().work.FinishEditorDelivery(ctx, delivery)
-}
-
-func (p *Pantalla) enviarBorradorPrivado(ctx context.Context, draft borradorEdicion, acknowledge func(context.Context, api.Note) error) (api.Note, error) {
-	return p.svc.UpdateNoteAcknowledged(ctx, draft.NoteID, draft.NotebookID, draft.Input, acknowledge)
 }

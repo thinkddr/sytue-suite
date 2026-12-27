@@ -18,10 +18,18 @@ export interface DePagina {
   pagina: number;
 }
 
+export interface RefEnPagina {
+  /** Desde cero. */
+  pagina: number;
+  id: string;
+}
+
 export interface Elegidos {
   /** Desde cero. */
   pagina: number;
   ids: readonly string[];
+  /** Solo si hay bloques elegidos de más de una página, en el orden en que se eligieron. */
+  enPaginas?: readonly RefEnPagina[] | undefined;
 }
 
 interface Leidos<T> {
@@ -134,6 +142,8 @@ export function useDePagina<T extends DePagina>(p: {
 
   /** Los de una página; sin definir, aún no se saben. */
   const de = useCallback((pagina: number) => leidos.paginas.get(pagina), [leidos]);
+  /** Todos los leídos de todas las páginas cargadas. */
+  const todas = useCallback(() => [...leidos.paginas.values()].flat(), [leidos]);
   /** Los de una página en el documento de ahora mismo, o nada si aún no se han vuelto a leer. */
   const alDia = useCallback(
     (pagina: number) =>
@@ -145,6 +155,7 @@ export function useDePagina<T extends DePagina>(p: {
 
   return {
     de,
+    todas,
     alDia,
     /** Los que se ven son los del documento de antes de guardar: no se tocan todavía. */
     viejos,

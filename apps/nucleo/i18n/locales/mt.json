@@ -486,6 +486,7 @@
   "vault.accessDenied": "Bħalissa l-kont tiegħek m’għandux aċċess għad-data kriptata tiegħu f’din l-organizzazzjoni. Jekk taħseb li dan żball, ikkuntattja lil min jamministra l-organizzazzjoni tiegħek.",
   "vault.addPasskey": "Żid passkey",
   "vault.addPasskeyBody": "Il-kont tiegħek m’għandux password ta’ Sytue: dak li jiftaħ id-data kriptata tiegħek hija passkey li tappoġġjah. Żidha fil-browser; dik ta’ dan l-apparat (marka tas-saba’, wiċċ jew qfil tal-iskrin) normalment taħdem. Meta tlesti, terġa’ lura hawn u d-data tiegħek tinfetaħ.",
+  "vault.aiNote": "Dan il-kontenut huwa kriptat minn tarf sa tarf. Jekk tuża Sytue AI, dan it-tagħmir jibgħathulu biex ikun jista’ jaqrah u jirrispondi. Dan iseħħ biss meta titlob, u dak li hu maħżun jibqa’ kriptat.",
   "vault.attention": "Id-data kriptata tiegħek teħtieġ l-attenzjoni",
   "vault.copyCancel": "Ikkanċella l-kopja",
   "vault.copyCancelHint": "Jekk dik il-kopja waqfet, tista’ tikkanċellaha: ma jitħassar xejn.",

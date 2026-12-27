@@ -17,6 +17,7 @@ export {
 export { MatrixStorageGate } from './matrix/MatrixStorageGate.js';
 export type { MatrixGateHost, MatrixGateMessage } from './matrix/MatrixDeviceGate.js';
 export { PqVaultGate, type PqVaultGateProps } from './matrix/PqVaultGate.js';
+export { AvisoIACifrada } from './matrix/AvisoIACifrada.js';
 export { SourceReleaseNotice } from './matrix/SourceReleaseNotice.js';
 export { avisoDeFallo, avisoDeFusion } from './matrix/aviso-de-fusion.js';
 export {

@@ -368,8 +368,8 @@ func TestLoRayadoSigueEnSuOrden(t *testing.T) {
 	}
 }
 
-// Si sube el texto entero no queda nada con que compararlo: es más pequeño y está más alto, y sus
-// rayas van con él. Dicho dos veces es el mismo.
+// Si sube o baja el texto entero conserva su cuerpo original y su subida en el tramo, sus rayas
+// van con él, repetirlo es idempotente y volver a normal recupera tamaño y rayas.
 func TestUnTextoQueSubeEntero(t *testing.T) {
 	t.Parallel()
 	for posicion, sube := range map[string]float64{posicionSuper: 3.96, posicionSub: -1.8} {
@@ -378,7 +378,8 @@ func TestUnTextoQueSubeEntero(t *testing.T) {
 		b := unTexto(t, d)
 		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Posicion: posicion, Desde: 0, Hasta: 11})
 		b = unTexto(t, d)
-		if rayado(b) != "_~nota al pie_~" || math.Abs(b.Tamano-7.2) > 0.01 || len(b.Tramos) > 0 {
+		if rayado(b) != "_~nota al pie_~" || math.Abs(b.Tamano-12) > 0.01 || len(b.Tramos) != 1 ||
+			math.Abs(b.Tramos[0].Tamano-7.2) > 0.01 || math.Abs(b.Tramos[0].Subida-sube) > 0.01 {
 			t.Errorf("%s: queda %s de %v, con %+v", posicion, rayado(b), b.Tamano, b.Tramos)
 		}
 		if n := strings.Count(contenidoDe(t, d), " Tm ["); n != 1 {
@@ -388,5 +389,51 @@ func TestUnTextoQueSubeEntero(t *testing.T) {
 		if got := lasRayas(t, d); got != quiere {
 			t.Errorf("%s: las rayas quedan %s, y no %s", posicion, got, quiere)
 		}
+		// Dicho dos veces es el mismo (no vuelve a encoger ni a desplazar).
+		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Posicion: posicion, Desde: 0, Hasta: 11})
+		b2 := unTexto(t, d)
+		if math.Abs(b2.Tamano-12) > 0.01 || len(b2.Tramos) != 1 || math.Abs(b2.Tramos[0].Subida-sube) > 0.01 {
+			t.Errorf("%s repetido: queda de %v con %+v", posicion, b2.Tamano, b2.Tramos)
+		}
+		// Volver a normal recupera el cuerpo de 12 sin subida y sin tramos sobrantes.
+		d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b2.ID}, Posicion: posicionNormal, Desde: 0, Hasta: 11})
+		b3 := unTexto(t, d)
+		if rayado(b3) != "_~nota al pie_~" || math.Abs(b3.Tamano-12) > 0.01 || len(b3.Tramos) != 0 {
+			t.Errorf("%s->normal: queda %s de %v, con %+v", posicion, rayado(b3), b3.Tamano, b3.Tramos)
+		}
+	}
+}
+
+func TestSubrayadoVertical(t *testing.T) {
+	t.Parallel()
+	fuenteVert := `<< /Type /Font /Subtype /Type0 /BaseFont /Vertical /Encoding /Identity-V /DescendantFonts [<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Vertical /CIDSystemInfo << /Registry (Adobe) /Ordering (Identity) /Supplement 0 >> /DW2 [880 -1000] >>] >>`
+	d := hojaDeTexto(t, "BT /F5 12 Tf 100 700 Td <004100420043> Tj ET", "", "", fuenteVert)
+	b := unTexto(t, d)
+	if b.Subrayado || b.Tachado {
+		t.Fatalf("antes de rayar: %+v", b)
+	}
+	// Subrayar y tachar texto vertical completo.
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Subrayado: ptr(true), Tachado: ptr(true)})
+	b = unTexto(t, d)
+	if !b.Subrayado || !b.Tachado {
+		t.Fatalf("después de subrayar y tachar vertical: subrayado=%v tachado=%v tramos=%+v", b.Subrayado, b.Tachado, b.Tramos)
+	}
+	// Quitar solo el tachado debe conservar el subrayado.
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Tachado: ptr(false)})
+	b = unTexto(t, d)
+	if !b.Subrayado || b.Tachado {
+		t.Fatalf("tras quitar tachado vertical: subrayado=%v tachado=%v", b.Subrayado, b.Tachado)
+	}
+	// Mover el texto vertical debe arrastrar su subrayado.
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Mover: [2]float64{40, -20}})
+	b = unTexto(t, d)
+	if !b.Subrayado || math.Abs(b.Rect[0]-134) > 2 {
+		t.Fatalf("tras mover vertical: subrayado=%v rect=%v", b.Subrayado, b.Rect)
+	}
+	// Quitar el subrayado deja el bloque limpio.
+	d = cambiadoTexto(t, d, 0, CambioDeTextoPuesto{IDs: []string{b.ID}, Subrayado: ptr(false)})
+	b = unTexto(t, d)
+	if b.Subrayado {
+		t.Fatalf("tras quitar subrayado vertical sigue subrayado: %+v", b)
 	}
 }

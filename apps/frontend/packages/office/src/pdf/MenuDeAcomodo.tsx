@@ -21,6 +21,7 @@ export function MenuDeAcomodo(p: {
   const { t } = p;
   return (
     <Dropdown
+      cierraAlElegir
       align="start"
       label={t('slides.arrange.align')}
       trigger={(tp) => (
@@ -35,26 +36,21 @@ export function MenuDeAcomodo(p: {
         </button>
       )}
     >
-      {(cerrar) =>
-        p.grupos.map((g, i) => (
-          <Fragment key={i}>
-            {i > 0 && <MenuSeparator />}
-            {g.ops.map(([op, clave]) => (
-              <MenuItem
-                key={op}
-                size="sm"
-                disabled={p.cuantas < g.minimo}
-                onClick={() => {
-                  cerrar();
-                  p.onAcomodar(op);
-                }}
-              >
-                {t(clave)}
-              </MenuItem>
-            ))}
-          </Fragment>
-        ))
-      }
+      {p.grupos.map((g, i) => (
+        <Fragment key={i}>
+          {i > 0 && <MenuSeparator />}
+          {g.ops.map(([op, clave]) => (
+            <MenuItem
+              key={op}
+              size="sm"
+              disabled={p.cuantas < g.minimo}
+              onClick={() => p.onAcomodar(op)}
+            >
+              {t(clave)}
+            </MenuItem>
+          ))}
+        </Fragment>
+      ))}
     </Dropdown>
   );
 }

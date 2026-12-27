@@ -112,6 +112,8 @@ export const sv: Catalog = {
   'vault.gateLater': 'Kom tillbaka om en stund',
   'vault.gateNote': 'Dina data krypteras och öppnas på dina enheter.',
   'vault.gateShow': 'Visa lösenordet',
+  'vault.aiNote':
+    'Det här innehållet är totalsträckskrypterat. Om du använder Sytue AI skickar den här enheten det dit så att det kan läsas och besvaras. Det sker bara när du ber om det, och det som är sparat förblir krypterat.',
   'matrix.incoming': 'Verifiera den här enheten',
   'matrix.match': 'De stämmer överens',
   'matrix.mismatch': 'De stämmer inte överens',

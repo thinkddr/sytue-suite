@@ -86,6 +86,10 @@ type Config struct {
 	// identificación reciente. Solo cuando la persona lo confirma («vaciar y pasar
 	// a la bóveda»), y normalmente con Reset: el traspaso llega con una bóveda nueva.
 	Handover bool
+	// Espejo es la carpeta donde guardar, entre aperturas, lo ya bajado y descifrado de
+	// la bóveda (espejo_guardado.go), sellado con una clave de la propia bóveda. Vacía:
+	// solo en memoria, y cada apertura lo pide y lo descifra todo otra vez.
+	Espejo string
 }
 
 // SigningStatus dice si la clave de firma de la bóveda es la activa en Sytue ID.
@@ -230,11 +234,29 @@ func open(ctx context.Context, cfg Config, reset bool) (*Vault, error) {
 		clear(owner)
 		return nil, ErrIdentity
 	}
-	return &Vault{
+	vault := &Vault{
 		scope: scope, server: cfg.Server, vaultID: vaultID, keyID: keyID,
 		recipient: identity.Recipient(), signing: signing, signingCheck: signingCheck, identity: identity, owner: owner,
 		signingKey: []byte(secret.SigningKey),
-	}, nil
+	}
+	vault.recuperarEspejo(ctx, cfg.Espejo)
+	return vault, nil
+}
+
+// recuperarEspejo carga lo guardado en el dispositivo sin hacer esperar a quien abre: el
+// cerrojo del espejo se suelta al acabar, y quien lea antes espera a eso.
+func (v *Vault) recuperarEspejo(ctx context.Context, dir string) {
+	if dir == "" {
+		return
+	}
+	owner := append([]byte(nil), v.owner...)
+	v.espejo.mu.Lock()
+	go func() {
+		defer v.espejo.mu.Unlock()
+		defer clear(owner)
+		v.espejo.guardado = abrirGuardado(ctx, dir, v.scope, v.vaultID, owner)
+		v.cargarEspejo(ctx)
+	}()
 }
 
 // unwrap prueba los envoltorios, la clave activa primero. ErrWrongSecret solo si

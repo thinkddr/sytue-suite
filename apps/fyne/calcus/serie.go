@@ -6,13 +6,13 @@ package calcus
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -141,7 +141,7 @@ func laborable(inicio, k float64) float64 {
 	return float64(base - dia + semanas*7 + (total - semanas*5))
 }
 
-var reAcabaEnNumero = regexp.MustCompile(`(?s)^(.*?)(\d{1,15})$`)
+var reAcabaEnNumero = expresion.Perezosa(`(?s)^(.*?)(\d{1,15})$`)
 
 // textosDeSerie son los textos de una serie: si `inicio` es de una de las `listas` (días y
 // meses del idioma) sigue por ella dando la vuelta y con las mayúsculas que traía; si acaba
@@ -204,7 +204,7 @@ func listasDelIdioma(l i18n.Locale) [][]string {
 	return [][]string{largos[:], cortos[:], mesesL, mesesC}
 }
 
-var reLiteralesMascara = regexp.MustCompile(`"[^"]*"|\\.|\[[^\]]*\]`)
+var reLiteralesMascara = expresion.Perezosa(`"[^"]*"|\\.|\[[^\]]*\]`)
 
 // esFormatoDeFecha dice si el formato pone fechas: el propio, o una máscara con el día o el
 // año.

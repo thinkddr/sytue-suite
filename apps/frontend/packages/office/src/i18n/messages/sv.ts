@@ -3006,7 +3006,7 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Den här PDF-filen finns i din krypterade Drive: den dekrypteras bara på den här enheten, där du kan visa, kommentera, fylla i, ordna, skydda, maskera, redigera, jämföra, skriva ut och signera den. Det du sparar går tillbaka krypterat.',
   'pdf.vault.serverOnly':
-    'Med din krypterade Drive är signaturförfrågningar, textigenkänning och assistenten inte tillgängliga: de kräver att tjänsten läser PDF-filen. Allt annat görs på den här enheten.',
+    'Med din krypterade Drive är signaturförfrågningar och textigenkänning inte tillgängliga: de kräver att tjänsten läser PDF-filen. Assistenten får bara innehållet när du använder den. Allt annat görs på den här enheten.',
   'pdf.vault.notFound.title': 'Den här PDF-filen finns inte i din krypterade Drive',
   'pdf.vault.notFound.description':
     'Den kan ha flyttats eller raderats. Leta efter den i Sytue Drive.',
@@ -4072,6 +4072,8 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Fältens ordning ändrad',
   'pdf.select.many': 'Markera flera',
   'pdf.field.hint': 'Välj ett fält för att ändra det, med Skift ett till, eller rita ett nytt.',
+  'pdf.field.hint.touch':
+    'Tryck på ett fält för att ändra det, välj flera i dess fältlist eller rita ett nytt.',
   'pdf.field.repeat': 'Upprepa på andra sidor',
   'pdf.field.kind.radio': 'Alternativknapp',
   'pdf.saved.fieldsChanged': 'Fälten har ändrats',
@@ -4102,6 +4104,8 @@ export const sv: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Redigera text',
   'pdf.block.hint':
     'Klicka på en text för att flytta den och dubbelklicka för att skriva i den, eller klicka på en tom plats för att lägga till en ny.',
+  'pdf.block.hint.touch':
+    'Tryck på en text för att välja den och en gång till för att skriva i den, eller tryck på en tom plats för att lägga till en ny.',
   'pdf.block.keys':
     'Retur för att skriva, piltangenterna flyttar den, Ctrl och piltangenterna ändrar bredden, Skift och Retur väljer en till, Delete tar bort den.',
   'pdf.block.name': 'Text: {text}',
@@ -4940,6 +4944,7 @@ export const sv: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Det är inget område eller namn i den här arbetsboken.',
   'sheet.valid.promptTitle': 'Rubrik på indatameddelandet',
   'sheet.valid.prompt': 'Indatameddelande',
+  'sheet.valid.errorTitle': 'Rubrik på felmeddelandet',
   'sheet.period.today': 'I dag',
   'sheet.period.yesterday': 'I går',
   'sheet.period.tomorrow': 'I morgon',
@@ -4986,4 +4991,58 @@ export const sv: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Repetitionen tog {total}. Vill du spara tiden för varje bild för automatisk växling?',
   'slides.find.locked': 'Låst text har inte ändrats',
+  'pdf.measure.calibrate': 'Kalibrera skala',
+  'pdf.measure.calibrateHint': 'Rita en linje över en känd längd på sidan.',
+  'pdf.measure.knownLength': 'Känd längd',
+  'pdf.measure.unit': 'Enhet',
+  'pdf.measure.applyScale': 'Tillämpa skala',
+  'pdf.measure.saveToPage': 'Spara på sidan',
+  'pdf.measure.savedScale': 'Mätskalan har sparats.',
+  'pdf.measure.fromPlan': 'Från ritningen (1:{n})',
+  'pdf.measure.perPage': 'Endast denna sida',
+  'pdf.measure.allPages': 'Alla sidor',
+  'pdf.print.marks': 'Skär- och utfallsmärken',
+  'pdf.print.bleed': 'Utfall (mm)',
+  'pdf.print.overprint': 'Simulera övertryck',
+  'pdf.print.byBookmarks': 'Välj efter bokmärken',
+  'pdf.print.bookmarksHint': 'Välj de bokmärken vars sidor du vill skriva ut.',
+  'pdf.export.interlaced': 'Sammanflätad (progressiv)',
+  'pdf.template.title': 'Från en mall',
+  'pdf.template.pick': 'Mall',
+  'pdf.template.size': 'Sidstorlek',
+  'pdf.template.landscape': 'Liggande',
+  'pdf.template.pages': 'Sidor',
+  'pdf.template.docTitle': 'Titel (valfri)',
+  'pdf.template.create': 'Skapa PDF',
+  'pdf.template.creating': 'Skapar…',
+  'pdf.template.failed': 'Det gick inte att skapa PDF-filen från mallen.',
+  'pdf.template.kind.blanco': 'Tom',
+  'pdf.template.kind.rayado': 'Linjerad',
+  'pdf.template.kind.cuadricula': 'Rutad',
+  'pdf.template.kind.puntos': 'Prickad',
+  'pdf.template.kind.factura': 'Faktura',
+  'pdf.template.kind.acta': 'Mötesprotokoll',
+  'pdf.template.kind.carta': 'Brev',
+  'pdf.template.kind.informe': 'Rapport',
+  'pdf.index.use': 'Använd fulltextindex',
+  'pdf.index.status': 'Index: {n} dokument',
+  'pdf.index.empty': 'Inga dokument indexerade ännu',
+  'pdf.index.building': 'Indexerar {done} av {total}…',
+  'pdf.index.rebuild': 'Uppdatera index',
+  'pdf.index.clear': 'Rensa index',
+  'pdf.index.fromCache': 'Sökt i indexet',
+  'pdf.batch.exportForm': 'Exportera formulärdata',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Skydda med certifikat',
+  'pdf.batch.protectCertHint':
+    'Klistra in ett eller flera mottagarcertifikat i PEM-format, eller välj .pem- eller .cer-filer. Endast mottagare med motsvarande privata nyckel kan öppna PDF-filen.',
+  'pdf.batch.protectCertLabel': 'Mottagarcertifikat (PEM)',
+  'pdf.batch.protectCertPick': 'Välj certifikatfiler…',
+  'pdf.batch.protectCertLast':
+    'Det här steget ligger sist i gruppen eftersom certifikatkryptering inte kan öppnas igen med lösenord.',
+  'pdf.objects.editPoints': 'Redigera punkter',
+  'pdf.objects.editPointsHint':
+    'Dra hörnpunkter eller kurvhandtag för att ändra banan. Tryck på Esc när du är klar.',
+  'pdf.objects.textClipNote':
+    'Beskuren med text: du kan snäva in beskärningen eller ändra opaciteten, men objektet kan inte flyttas och beskärningen kan inte tas bort.',
 };

@@ -20,6 +20,9 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // almacenEnMemoria es un Drive mínimo: carpetas, ficheros con versiones (subir con
@@ -365,6 +368,55 @@ func TestFormatoCompartidoConLaWeb(t *testing.T) {
 	} {
 		if _, err := DecodificarEntrada([]byte(malo)); !errors.Is(err, ErrEntrada) {
 			t.Errorf("%s: %v", malo, err)
+		}
+	}
+}
+
+// TestMiniaturaGiraIgualQueLaFotoEntera: la miniatura se reduce antes de girar, para no
+// tener la foto entera sin comprimir dos veces, y sale derecha en las ocho orientaciones:
+// igual que girando la foto entera, y con las medidas de la foto ya girada.
+func TestMiniaturaGiraIgualQueLaFotoEntera(t *testing.T) {
+	// Cuatro cuadrantes de distinto color: un giro o un espejo de más se ve.
+	foto := image.NewRGBA(image.Rect(0, 0, 1600, 1200))
+	for y := range 1200 {
+		for x := range 1600 {
+			foto.Set(x, y, color.RGBA{R: uint8(200 * (x / 800)), G: uint8(200 * (y / 600)), B: 90, A: 255}) //nolint:gosec // 0 o 200
+		}
+	}
+	var datos bytes.Buffer
+	if err := jpeg.Encode(&datos, foto, &jpeg.Options{Quality: 95}); err != nil {
+		t.Fatal(err)
+	}
+	for o := uint16(1); o <= 8; o++ {
+		mini, ancho, alto, err := Miniatura(t.Context(), datos.Bytes(), o)
+		if err != nil {
+			t.Fatal(err)
+		}
+		entera, err := render.Imagen(t.Context(), datos.Bytes(), model.OrientacionDe(int(o)), model.RecetaVacia())
+		if err != nil {
+			t.Fatal(err)
+		}
+		quiero := miniatura.Reducir(entera, LadoMiniatura)
+		if ancho != entera.Bounds().Dx() || alto != entera.Bounds().Dy() {
+			t.Errorf("orientación %d: medidas %dx%d, quiero %v", o, ancho, alto, entera.Bounds())
+		}
+		img, err := jpeg.Decode(bytes.NewReader(mini))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if img.Bounds() != quiero.Bounds() {
+			t.Errorf("orientación %d: miniatura %v, quiero %v", o, img.Bounds(), quiero.Bounds())
+			continue
+		}
+		w, h := img.Bounds().Dx(), img.Bounds().Dy()
+		for _, p := range []image.Point{{X: w / 4, Y: h / 4}, {X: 3 * w / 4, Y: h / 4}, {X: w / 4, Y: 3 * h / 4}, {X: 3 * w / 4, Y: 3 * h / 4}} {
+			r1, g1, b1, _ := img.At(p.X, p.Y).RGBA()
+			r2, g2, b2, _ := quiero.At(p.X, p.Y).RGBA()
+			for _, d := range []int{int(r1>>8) - int(r2>>8), int(g1>>8) - int(g2>>8), int(b1>>8) - int(b2>>8)} {
+				if d < -8 || d > 8 {
+					t.Errorf("orientación %d, %v: %v, quiero %v", o, p, img.At(p.X, p.Y), quiero.At(p.X, p.Y))
+				}
+			}
 		}
 	}
 }

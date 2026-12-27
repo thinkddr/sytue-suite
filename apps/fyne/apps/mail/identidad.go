@@ -91,6 +91,7 @@ func (b *Buzon) olvidarBuzon() {
 	b.firma, b.principal, b.alias = "", "", nil
 	b.hiloPedido, b.buzonDelAviso, b.reabrir = "", "", ""
 	b.deltaEnCurso, b.otraVuelta, b.pidiendo, b.buscaMas = false, false, false, false
+	b.porRevisarDicho = false
 	b.esperaSondeo = SondeoBase
 	b.cuerpos = make(map[string]Cuerpo)
 	b.dejarCompartido()

@@ -8,10 +8,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
-	"regexp"
 	"sort"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Modelo doc:slides del editor (espejo de packages/office/src/editor/types.ts) que comparten
@@ -424,9 +425,9 @@ func motionTypeFor(pts []motionPoint) string {
 var (
 	// reOrigenMedio es `safeMediaSrc` de la web y `OrigenMedio` de la app nativa: un
 	// medio enlazado por http(s) o incrustado como data: de audio o de vídeo.
-	reOrigenMedio = regexp.MustCompile(`(?i)^(?:https?://|data:(?:audio|video)/)`)
+	reOrigenMedio = expresion.Perezosa(`(?i)^(?:https?://|data:(?:audio|video)/)`)
 	// reIDCajaMedio: un uuid, o el «s3b2» de una importación. Sin barras ni puntos.
-	reIDCajaMedio = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+	reIDCajaMedio = expresion.Perezosa(`^[A-Za-z0-9_-]{1,64}$`)
 )
 
 // ValidarMedios rechaza un `set` de doc:slides con una caja de medio cuyo `src` no sea

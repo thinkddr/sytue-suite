@@ -3052,7 +3052,7 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Acest PDF este în Drive-ul dumneavoastră criptat: este decriptat doar pe acest dispozitiv, unde îl puteți vedea, adnota, completa, organiza, proteja, cenzura, edita, compara, tipări și semna. Ce salvați se întoarce criptat.',
   'pdf.vault.serverOnly':
-    'Cu Drive-ul dumneavoastră criptat nu sunt disponibile cererile de semnătură, recunoașterea textului și asistentul: necesită ca serviciul să citească PDF-ul. Restul se face pe acest dispozitiv.',
+    'Cu Drive-ul dumneavoastră criptat nu sunt disponibile cererile de semnătură și recunoașterea textului: necesită ca serviciul să citească PDF-ul. Asistentul primește conținutul doar când îl folosiți. Restul se face pe acest dispozitiv.',
   'pdf.vault.notFound.title': 'Acest PDF nu se află în Drive-ul dvs. criptat',
   'pdf.vault.notFound.description': 'Poate a fost mutat sau șters. Căutați-l în Sytue Drive.',
   'pdf.vault.openSigned': 'Deschideți copia semnată',
@@ -4125,6 +4125,8 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.select.many': 'Selectare multiplă',
   'pdf.field.hint':
     'Alegeți un câmp pentru a-l schimba, cu Shift încă unul, sau desenați unul nou.',
+  'pdf.field.hint.touch':
+    'Atingeți un câmp pentru a-l schimba, selectați mai multe din bara lui sau desenați unul nou.',
   'pdf.field.repeat': 'Repetă pe alte pagini',
   'pdf.field.kind.radio': 'Buton de opțiune',
   'pdf.saved.fieldsChanged': 'Câmpuri modificate',
@@ -4154,6 +4156,8 @@ export const ro: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Editați textul',
   'pdf.block.hint':
     'Faceți clic pe un text pentru a-l muta și dublu clic pentru a scrie în el sau faceți clic pe un loc gol pentru a adăuga altul.',
+  'pdf.block.hint.touch':
+    'Atingeți un text pentru a-l selecta și încă o dată pentru a scrie în el, sau atingeți un spațiu liber pentru a adăuga altul.',
   'pdf.block.keys':
     'Enter pentru a scrie, săgeți pentru a-l muta, Ctrl și săgeți pentru a-i schimba lățimea, Shift și Enter pentru a mai alege unul, Delete pentru a-l elimina.',
   'pdf.block.name': 'Text: {text}',
@@ -5015,6 +5019,7 @@ export const ro: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Nu este o zonă și nici un nume din acest registru.',
   'sheet.valid.promptTitle': 'Titlul mesajului de intrare',
   'sheet.valid.prompt': 'Mesaj de intrare',
+  'sheet.valid.errorTitle': 'Titlul mesajului de eroare',
   'sheet.period.today': 'Astăzi',
   'sheet.period.yesterday': 'Ieri',
   'sheet.period.tomorrow': 'Mâine',
@@ -5061,4 +5066,58 @@ export const ro: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Repetiția a durat {total}. Doriți să salvați timpul fiecărui diapozitiv pentru avansul automat?',
   'slides.find.locked': 'Există text blocat care nu a fost modificat',
+  'pdf.measure.calibrate': 'Calibrează scara',
+  'pdf.measure.calibrateHint': 'Trasează o linie peste o lungime cunoscută de pe pagină.',
+  'pdf.measure.knownLength': 'Lungime cunoscută',
+  'pdf.measure.unit': 'Unitate',
+  'pdf.measure.applyScale': 'Aplică scara',
+  'pdf.measure.saveToPage': 'Salvează în pagină',
+  'pdf.measure.savedScale': 'Scara de măsurare a fost salvată.',
+  'pdf.measure.fromPlan': 'Din plan (1:{n})',
+  'pdf.measure.perPage': 'Doar această pagină',
+  'pdf.measure.allPages': 'Toate paginile',
+  'pdf.print.marks': 'Semne de tăiere și margine de tăiere',
+  'pdf.print.bleed': 'Margine de tăiere (mm)',
+  'pdf.print.overprint': 'Simulează supratipărirea',
+  'pdf.print.byBookmarks': 'Alege după marcaje',
+  'pdf.print.bookmarksHint': 'Selectați marcajele ale căror pagini doriți să le tipăriți.',
+  'pdf.export.interlaced': 'Întrețesut (progresiv)',
+  'pdf.template.title': 'Dintr-un șablon',
+  'pdf.template.pick': 'Șablon',
+  'pdf.template.size': 'Dimensiune pagină',
+  'pdf.template.landscape': 'Peisaj',
+  'pdf.template.pages': 'Pagini',
+  'pdf.template.docTitle': 'Titlu (opțional)',
+  'pdf.template.create': 'Creează PDF',
+  'pdf.template.creating': 'Se creează…',
+  'pdf.template.failed': 'Nu s-a putut crea PDF-ul din șablon.',
+  'pdf.template.kind.blanco': 'Gol',
+  'pdf.template.kind.rayado': 'Liniat',
+  'pdf.template.kind.cuadricula': 'Cu pătrățele',
+  'pdf.template.kind.puntos': 'Cu puncte',
+  'pdf.template.kind.factura': 'Factură',
+  'pdf.template.kind.acta': 'Proces-verbal de ședință',
+  'pdf.template.kind.carta': 'Scrisoare',
+  'pdf.template.kind.informe': 'Raport',
+  'pdf.index.use': 'Folosește indexul de text integral',
+  'pdf.index.status': 'Index: {n} documente',
+  'pdf.index.empty': 'Nu există încă documente indexate',
+  'pdf.index.building': 'Se indexează {done} din {total}…',
+  'pdf.index.rebuild': 'Actualizează indexul',
+  'pdf.index.clear': 'Golește indexul',
+  'pdf.index.fromCache': 'Căutat în index',
+  'pdf.batch.exportForm': 'Exportă datele formularului',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Protejează cu certificat',
+  'pdf.batch.protectCertHint':
+    'Lipiți certificatul fiecărei persoane în format PEM sau alegeți fișiere .pem ori .cer. Doar persoanele cu cheia privată corespunzătoare vor putea deschide PDF-ul.',
+  'pdf.batch.protectCertLabel': 'Certificatele persoanelor care îl vor putea deschide (PEM)',
+  'pdf.batch.protectCertPick': 'Alege fișiere de certificat…',
+  'pdf.batch.protectCertLast':
+    'Acest pas se execută la finalul lotului deoarece criptarea cu certificat nu poate fi redeschisă cu o parolă.',
+  'pdf.objects.editPoints': 'Editează punctele',
+  'pdf.objects.editPointsHint':
+    'Trageți de vârfuri sau de mânerele curbei pentru a modifica traseul. Apăsați Esc pentru a încheia.',
+  'pdf.objects.textClipNote':
+    'Decupat cu text: îi puteți îngusta decuparea sau schimba opacitatea, dar nu îl puteți muta și nu puteți elimina decuparea.',
 };

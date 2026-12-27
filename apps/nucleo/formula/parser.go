@@ -5,11 +5,12 @@ package formula
 
 import (
 	"errors"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Tokenizador y analizador de descenso recursivo de lo que va tras el «=». Es
@@ -52,6 +53,9 @@ const (
 	// nImplicito es `@A1:A9`: el valor de su fila. nDerrame es `A1#`: todo lo que derrama A1.
 	nImplicito
 	nDerrame
+	// nApply es la invocación inmediata de una expresión que devuelve un LAMBDA:
+	// `LAMBDA(x, x*2)(5)`, `LAMBDA(x, LAMBDA(y, x+y))(2)(3)` o `IF(c, LAMBDA(…), LAMBDA(…))(5)`.
+	nApply
 )
 
 // Eje de un rango de eje entero (A:A, 1:1).
@@ -117,9 +121,9 @@ func NumToCol(col int) string {
 }
 
 var (
-	reCelda = regexp.MustCompile(`^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$`)
-	reCol   = regexp.MustCompile(`^(\$?)([A-Za-z]{1,3})$`)
-	reFila  = regexp.MustCompile(`^(\$?)(\d{1,7})$`)
+	reCelda = expresion.Perezosa(`^(\$?)([A-Za-z]{1,3})(\$?)(\d+)$`)
+	reCol   = expresion.Perezosa(`^(\$?)([A-Za-z]{1,3})$`)
+	reFila  = expresion.Perezosa(`^(\$?)(\d{1,7})$`)
 )
 
 // filaDe es `Number(txt) - 1` para una fila. ponytail: una fila con más cifras de las
@@ -223,7 +227,7 @@ func largoPalabra(s string) int {
 
 // reErrorEscrito es un error escrito en la fórmula. Se admiten también los que escribe el
 // Excel español y el «#¡REF!» que dejaban las versiones anteriores al borrar una fila.
-var reErrorEscrito = regexp.MustCompile(`(?i)^#(?:DIV/0!|¡DIV/0!|VALUE!|¡VALOR!|NAME\?|¿NOMBRE\?|REF!|¡REF!|N/A|N/D|NUM!|¡NUM!|NULL!|¡NULO!|SPILL!|¡DESBORDAMIENTO!|CALC!|¡CALC!|CIRC!)`)
+var reErrorEscrito = expresion.Perezosa(`(?i)^#(?:DIV/0!|¡DIV/0!|VALUE!|¡VALOR!|NAME\?|¿NOMBRE\?|REF!|¡REF!|N/A|N/D|NUM!|¡NUM!|NULL!|¡NULO!|SPILL!|¡DESBORDAMIENTO!|CALC!|¡CALC!|CIRC!)`)
 
 // entrecomillado lee desde s[i] (la comilla de apertura) hasta la de cierre; la
 // comilla doblada es una comilla literal.
@@ -584,13 +588,48 @@ func (a *analizador) rango() (*nodo, error) {
 	return izq, nil
 }
 
+// esInvocable: ¿puede el nodo devolver un LAMBDA y recibir una lista de argumentos «(…)» detrás?
+func esInvocable(n *nodo) bool {
+	switch n.clase {
+	case nCall, nApply, nName:
+		return true
+	default:
+		return false
+	}
+}
+
 func (a *analizador) derramado() (*nodo, error) {
-	n, err := a.primary()
+	n, err := a.aplicacion()
 	if t := a.peek(); err != nil || t.t != tAlmohadilla || t.esp || !esReferible(n) {
 		return n, err
 	}
 	a.p++
 	return &nodo{clase: nDerrame, izq: n}, nil
+}
+
+// aplicacion lee las llamadas inmediatas encadenadas tras un primario: `LAMBDA(x,x*2)(5)`,
+// `LAMBDA(x,LAMBDA(y,x+y))(2)(3)` o `(LAMBDA(x,x*2))(5)`. Con un espacio delante de «(» solo
+// aplica sobre LAMBDA, para no chocar con el operador de intersección (`INDEX(…) (A1:B2)`).
+func (a *analizador) aplicacion() (*nodo, error) {
+	n, err := a.primary()
+	if err != nil {
+		return nil, err
+	}
+	llamadas := 0
+	defer func() { a.prof -= llamadas }()
+	for t := a.peek(); t.t == tLParen && esInvocable(n) && (!t.esp || esLambda(n)); t = a.peek() {
+		a.prof++
+		llamadas++
+		if a.prof > maxAnidamiento {
+			return nil, errSintaxis("la fórmula anida demasiado")
+		}
+		args, err := a.argumentos()
+		if err != nil {
+			return nil, err
+		}
+		n = &nodo{clase: nApply, izq: n, args: args}
+	}
+	return n, nil
 }
 
 // parentesis es lo que va entre unos que no son de una función: ahí el separador es la UNIÓN.
@@ -680,8 +719,17 @@ func (a *analizador) primary() (*nodo, error) {
 }
 
 func (a *analizador) llamada(nombre string) (*nodo, error) {
+	args, err := a.argumentos()
+	if err != nil {
+		return nil, err
+	}
+	return &nodo{clase: nCall, str: nombre, args: args}, nil
+}
+
+// argumentos lee «(arg1, arg2, …)», admitiendo argumentos omitidos entre separadores.
+func (a *analizador) argumentos() ([]*nodo, error) {
 	a.p++ // «(»
-	n := &nodo{clase: nCall, str: nombre}
+	var args []*nodo
 	// Un argumento puede faltar entre dos separadores o antes del «)» tras un «,»; «F()»
 	// sin nada sigue siendo cero argumentos.
 	argumento := func() (*nodo, error) {
@@ -696,7 +744,7 @@ func (a *analizador) llamada(nombre string) (*nodo, error) {
 			if err != nil {
 				return nil, err
 			}
-			n.args = append(n.args, arg)
+			args = append(args, arg)
 			if a.peek().t != tSep {
 				break
 			}
@@ -706,7 +754,7 @@ func (a *analizador) llamada(nombre string) (*nodo, error) {
 	if c, err := a.next(); err != nil || c.t != tRParen {
 		return nil, errSintaxis("falta «)» en la llamada")
 	}
-	return n, nil
+	return args, nil
 }
 
 // tramo une «Ene:Dic!B5», un tramo de hojas sin comillas, en una sola hoja «Ene:Dic». Con
@@ -847,7 +895,7 @@ func structuredNode(tabla, interior string) *nodo {
 	return &nodo{clase: nStructured, tabla: q}
 }
 
-var reEscape = regexp.MustCompile(`'([\[\]#'@])`)
+var reEscape = expresion.Perezosa(`'([\[\]#'@])`)
 
 func unescapeSpec(s string) string { return reEscape.ReplaceAllString(s, "$1") }
 
@@ -1000,7 +1048,7 @@ var erroresLiterales = map[string]Error{
 	"#N/D": ErrNA, "#¡NUM!": ErrNum, "#¡NULO!": ErrNull, "#¡DESBORDAMIENTO!": ErrSpill, "#¡CALC!": ErrCalc,
 }
 
-var reNumeroLiteral = regexp.MustCompile(`^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`)
+var reNumeroLiteral = expresion.Perezosa(`^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$`)
 
 // parseArrayLiteral es el interior de una constante matricial («1,2;3,4») como filas de
 // valores: números con signo, textos entre comillas, VERDADERO/FALSO, errores y huecos. Todas

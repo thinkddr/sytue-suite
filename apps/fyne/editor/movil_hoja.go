@@ -444,9 +444,13 @@ func (d *DockMovil) filaEstilosMovil(f Formato, aplicar func(Comando, string)) f
 			aplicar(Tachado, "")
 		}),
 	}
-	if c.Tipo == Documento {
+	if c.Tipo == Documento || esHoja {
 		estilosItems = append(estilosItems,
 			estiloBtn(iconos.EdSuperindice, "format.superscript", false, func() { aplicar(Superindice, "") }),
+		)
+	}
+	if c.Tipo == Documento {
+		estilosItems = append(estilosItems,
 			estiloBtn(iconos.EdSubindice, "format.subscript", false, func() { aplicar(Subindice, "") }),
 		)
 	}

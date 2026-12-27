@@ -580,6 +580,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       {/* En <768px se retira: el mismo menú (PDF/HTML/Markdown) vive en «Archivo»
           de la cinta, y aquí eran 117px de los 360 de un Android corriente. */}
       <Dropdown
+        cierraAlElegir
         label={t('header.download')}
         align="end"
         class="shrink-0 max-md:hidden"

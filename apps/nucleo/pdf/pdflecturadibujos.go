@@ -247,6 +247,17 @@ func casiDentro(fuera, dentro [4]float64) bool {
 // superficie es la de una caja; la que comparten dos que no se tocan es 0.
 func superficie(c [4]float64) float64 { return max(0, c[2]-c[0]) * max(0, c[3]-c[1]) }
 
+func casi(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
+
+func casiCaja(a, b [4]float64, tol float64) bool {
+	for i := range a {
+		if !casi(a[i], b[i], tol) {
+			return false
+		}
+	}
+	return true
+}
+
 // marco le suma el recuadro que lo lleva, con todo lo que hay en él.
 func (j *juntaDeDibujos) marco(x *dibujoDePagina) {
 	for _, i := range j.rectas {
@@ -302,6 +313,24 @@ func (j *juntaDeDibujos) etiquetas(x *dibujoDePagina) {
 		}
 	}
 	if !x.conEjes {
+		if len(x.partes) >= partesConTexto {
+			// En un diagrama o figura geométrica de varios trazos sin ejes numéricos,
+			// los rótulos cortos pegados a alguno de sus trazos son de la figura y no
+			// párrafos sueltos (pero nunca un pie de figura).
+			rotulos := slices.DeleteFunc(slices.Clone(cortas), func(r *renglonDeTexto) bool {
+				if slices.Contains(x.renglones, r) || len(strings.Fields(textoDeLetras(r.letras))) > 3 {
+					return true
+				}
+				if rePieDeFigura.MatchString(strings.TrimSpace(textoDeLetras(r.letras))) {
+					return true
+				}
+				c := j.l.enSusEjes(r.esquinas())
+				return !slices.ContainsFunc(x.partes, func(p int) bool {
+					return seTocan(j.cajas[p], c, 0.75*r.em)
+				})
+			})
+			j.sumar(x, rotulos)
+		}
 		return
 	}
 	nombres := slices.DeleteFunc(slices.Concat(cortas, largas), func(r *renglonDeTexto) bool {
@@ -334,7 +363,7 @@ func (j *juntaDeDibujos) aEseLado(r *renglonDeTexto, lado int) float64 {
 	case 1:
 		return c[0]
 	}
-	return r.b
+	return c[1] + emBajoLaBase*r.em
 }
 
 // serie son los textos cortos que hay a ese lado de la caja, a la misma distancia de ella.

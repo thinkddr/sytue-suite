@@ -167,10 +167,13 @@ export function DestinosConNombre({
         <Button
           size="xs"
           variant="secondary"
-          class="self-start"
+          class="self-start aria-disabled:opacity-50"
           data-poner
-          disabled={trabajando || !leido}
-          onClick={() => void poner()}
+          disabled={!leido}
+          aria-disabled={trabajando || undefined}
+          onClick={() => {
+            if (!trabajando) void poner();
+          }}
         >
           {t('pdf.dest.add', { n: String(paginaActual) })}
         </Button>

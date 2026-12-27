@@ -6,7 +6,6 @@ package calcus
 import (
 	"encoding/json"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -134,7 +134,7 @@ var (
 )
 
 // reColorPestana es el color de pestaña que la web acepta.
-var reColorPestana = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+var reColorPestana = expresion.Perezosa(`^#[0-9a-fA-F]{6}$`)
 
 // Objeto es el widget que el cromo pone en el área central.
 func (c *Lienzo) Objeto() fyne.CanvasObject { return c }

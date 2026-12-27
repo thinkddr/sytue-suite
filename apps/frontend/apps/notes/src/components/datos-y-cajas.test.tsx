@@ -149,6 +149,7 @@ test('pulsar una imagen deja elegir su tamaño, sin el alto que la deformaría, 
     .find((x) => x.textContent === 'editor.imageMedium')!
     .click();
   await tick();
+  expect(document.querySelector('[role="menu"][aria-label="editor.imageSize"]')).toBeNull();
   expect(editor.cambios.at(-1)).toContain('width="480"');
   expect(editor.cambios.at(-1)).not.toContain('height');
   const pie = barra.querySelector<HTMLInputElement>('input')!;

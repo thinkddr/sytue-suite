@@ -48,6 +48,7 @@ const RUTAS: Record<string, string> = {
   'comprobar-imprenta': '/pdf/tools',
   tintas: '/pdf/tools',
   'texto-marcado': '/pdf/tools',
+  'texto-paginas': '/pdf/tools',
   'estado-ocr': '/pdf/ocr',
   repasar: '/pdf/ocr',
   adjunto: '/pdf/attachment',
@@ -285,7 +286,8 @@ export const POST: APIRoute = async (ctx) => {
     form.append('op', 'analizar');
     if (entero(cuerpo.pagina) !== '') form.append('pagina', entero(cuerpo.pagina));
   }
-  if (op === 'comprobar-archivo' || op === 'optimizable') form.append('op', op);
+  if (op === 'comprobar-archivo' || op === 'optimizable' || op === 'texto-paginas')
+    form.append('op', op);
   if (CAMPOS_DE_IMPRENTA[op]) {
     form.append('op', op);
     const campos = (cuerpo.campos ?? {}) as Record<string, unknown>;

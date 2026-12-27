@@ -356,7 +356,7 @@ export const en = {
   'activity.kind.signin_locked': 'Sign-in blocked after failed attempts',
   'activity.kind.password_changed': 'Password changed',
   'activity.kind.mfa_enabled': 'Two-step verification turned on',
-  'activity.kind.mfa_disabled': 'Two-step verification turned off',
+  'activity.kind.mfa_disabled': 'Authenticator app removed',
   'activity.kind.recovery_codes': 'New recovery codes',
   'activity.kind.passkey_added': 'Passkey added',
   'activity.kind.passkey_removed': 'Passkey removed',

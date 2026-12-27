@@ -93,6 +93,7 @@ export function StatusMenu({
 
   return (
     <Dropdown
+      cierraAlElegir
       align="end"
       label={t('status.yours')}
       trigger={({ onClick, ...aria }) => (

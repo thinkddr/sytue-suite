@@ -117,6 +117,8 @@ export const nl: Catalog = {
   'vault.gateLater': 'Kom straks terug',
   'vault.gateNote': 'Je gegevens worden op je eigen apparaten versleuteld en geopend.',
   'vault.gateShow': 'Wachtwoord tonen',
+  'vault.aiNote':
+    'Deze inhoud is end-to-end versleuteld. Als je Sytue AI gebruikt, stuurt dit apparaat de inhoud ernaartoe om die te lezen en te antwoorden. Dat gebeurt alleen als je erom vraagt, en wat is opgeslagen blijft versleuteld.',
   'matrix.incoming': 'Dit apparaat verifiëren',
   'matrix.match': 'Ze komen overeen',
   'matrix.mismatch': 'Ze komen niet overeen',

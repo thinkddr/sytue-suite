@@ -125,14 +125,8 @@ func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 
 		if strings.Contains(valor, `"rot"`) || strings.Contains(valor, `"wrap"`) || strings.Contains(valor, `"size"`) {
 			l.crecerPorTexto(c1, f1, c2, f2)
 		}
-	case editor.Subrayado, editor.Tachado:
-		// Los de la cinta genérica: conmutan según la celda ancla, como los de InicioSheets.
-		e := l.Estilo(r.sel.C, r.sel.F)
-		if cmd == editor.Subrayado {
-			l.CambiarEstilo(conSubraya(!e.Subraya), c1, f1, c2, f2)
-		} else {
-			l.CambiarEstilo(conTacha(!e.Tacha), c1, f1, c2, f2)
-		}
+	case editor.Subrayado, editor.Tachado, editor.Superindice:
+		c.conmutarFormatoCinta(cmd, c1, f1, c2, f2)
 	case CmdBordes:
 		l.PonerBordes(valor, c1, f1, c2, f2)
 	case CmdQuitarEstil, editor.SinFormato:
@@ -148,6 +142,20 @@ func (c *Lienzo) mandarFormato(cmd editor.Comando, valor string, c1, f1, c2, f2 
 	return true
 }
 
+// conmutarFormatoCinta conmuta subrayado, tachado o superíndice según la celda ancla.
+func (c *Lienzo) conmutarFormatoCinta(cmd editor.Comando, c1, f1, c2, f2 int) {
+	e := c.Libro.Estilo(c.Rejilla.sel.C, c.Rejilla.sel.F)
+	switch cmd {
+	case editor.Subrayado:
+		c.Libro.CambiarEstilo(conSubraya(!e.Subraya), c1, f1, c2, f2)
+	case editor.Tachado:
+		c.Libro.CambiarEstilo(conTacha(!e.Tacha), c1, f1, c2, f2)
+	case editor.Superindice:
+		c.Libro.CambiarEstilo(conSuperindice(!e.Superindice), c1, f1, c2, f2)
+	default:
+	}
+}
+
 // combinar es `merge`: `center` (el botón, y lo que reciben sin valor los scripts y las
 // macros) combina y centra, `merge` combina, `unmerge` separa y `content` es la
 // combinación de contenido de antes. Si combinar vaciaría celdas escritas, se pregunta
@@ -161,7 +169,7 @@ func (c *Lienzo) combinar(valor string, c1, f1, c2, f2 int) bool {
 		if !l.CombinarContenido(c1, f1, c2, f2) {
 			return false
 		}
-		r.sel, r.ext = Celda{C: c1, F: f1}, nil
+		r.sel, r.ext, r.rangoSel = Celda{C: c1, F: f1}, nil, nil
 		return true
 	}
 	centrar := valor != "merge"
@@ -261,7 +269,7 @@ func (c *Lienzo) mandarDatos(cmd editor.Comando, valor string, c1, f1, c2, f2 in
 		if n == 0 {
 			return true
 		}
-		r.sel, r.ext = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2 - n}
+		r.sel, r.ext, r.rangoSel = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2 - n}, nil
 		if c.AlAviso != nil {
 			c.AlAviso(ui.AvisoInfo, c.t("sheet.msg.dupesRemoved", nil), c.t("sheet.msg.dupesRemoved.detail", i18n.Vars{"count": n}))
 		}
@@ -270,7 +278,7 @@ func (c *Lienzo) mandarDatos(cmd editor.Comando, valor string, c1, f1, c2, f2 in
 	case CmdInsFila, CmdInsCol, CmdBorrarFilas, CmdBorrarCols:
 		c2, f2 = r.hastaElFin(c1, f1, c2, f2)
 		l.Estructura(string(cmd), valor, c1, f1, c2, f2)
-		r.ext = nil
+		r.ext, r.rangoSel = nil, nil
 	case CmdAutofiltro:
 		return l.AlternarAutofiltro(c1, f1, c2, f2)
 	case CmdFiltrar:
@@ -401,6 +409,8 @@ func parcheJSON(valor string) (Parche, bool) {
 				c.Subraya = p.Subraya
 			case "s":
 				c.Tacha = p.Tacha
+			case "sup":
+				c.Superindice = p.Superindice
 			case "valign":
 				c.Vertical = p.Vertical
 			case "wrap":

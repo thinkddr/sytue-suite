@@ -97,7 +97,9 @@ func (p *Pantalla) recorrer(d int) {
 		return
 	}
 	p.camino = r
+	otro := l.cuaderno != p.activo.ID
 	p.abrirResultado(api.NoteHit{ID: l.nota, NotebookID: l.cuaderno})
+	p.deVuelta = otro
 }
 
 // nombreDeLugar es cómo se llama un lugar en el menú: su nota o, si no, su cuaderno.

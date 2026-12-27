@@ -245,6 +245,8 @@ export const it: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Cosa c’è scritto sul cartello?',
   'viewer.askSend': 'Chiedi',
   'viewer.askFailed': 'Non è stato possibile rispondere',
+  'viewer.encryptedNote':
+    'Questa foto viene decifrata solo su questo dispositivo. Le foto simili, Nelle vicinanze e i ricordi non la includono, e Sytue AI la vede solo se fai una domanda.',
   'viewer.askNotSaved': 'La risposta non viene salvata nella foto.',
   'viewer.infoDescription': 'Cosa si vede nella foto',
   'viewer.infoTags': 'Etichette',

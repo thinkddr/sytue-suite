@@ -23,14 +23,23 @@ interface Props {
   modo: Modo;
   /** Parámetros del cuaderno (solo en modo `abrir`). */
   params?: NotesCrypto;
+  /** En modo `abrir`, deriva además sal y clave nuevas para resellar una copia al importarla. */
+  rekey?: boolean;
   onClose: () => void;
-  /** Entrega la clave derivada y, al crear, los parámetros que hay que guardar. */
-  onKey: (key: CryptoKey, params?: NotesCrypto) => void;
+  /** Entrega la clave derivada y, al crear o con `rekey`, los parámetros (y clave destino) nuevos. */
+  onKey: (key: CryptoKey, params?: NotesCrypto, destinoKey?: CryptoKey) => void;
 }
 
 const MINIMO = 10;
 
-export function PassphraseDialog({ t, modo, params, onClose, onKey }: Props): JSX.Element {
+export function PassphraseDialog({
+  t,
+  modo,
+  params,
+  rekey = false,
+  onClose,
+  onKey,
+}: Props): JSX.Element {
   const [pass, setPass] = useState('');
   const [repite, setRepite] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +66,11 @@ export function PassphraseDialog({ t, modo, params, onClose, onKey }: Props): JS
       const key = params ? await abrir(params, pass) : null;
       if (!key) {
         setError(t('crypto.wrong'));
+        return;
+      }
+      if (rekey) {
+        const destino = await nuevosParametros(pass);
+        onKey(key, destino.params, destino.key);
         return;
       }
       onKey(key);

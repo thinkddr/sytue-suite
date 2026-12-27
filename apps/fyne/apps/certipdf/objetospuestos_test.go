@@ -4,15 +4,18 @@
 package certipdf
 
 import (
+	"encoding/json"
 	"fmt"
 	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdf/pdftest"
 )
 
@@ -336,7 +339,7 @@ func TestCambiarLasFormasDelDocumento(t *testing.T) {
 // Solo imágenes: se dice lo mismo que con su herramienta.
 func TestQuitarUnaImagenConLaHerramientaDeObjetos(t *testing.T) {
 	p, _, caja, listo := abrirLasFormas(t, conFormas(t))
-	p.elegirObjetos(&p.objetos, elegidos{0, []string{p.objetos.de[0][laFoto].ID}})
+	p.elegirObjetos(&p.objetos, elegidos{pagina: 0, ids: []string{p.objetos.de[0][laFoto].ID}})
 	pulsarOpcion(t, p.hojas[0].marco, "Quitar")
 	trasGuardar(t, p, caja, listo, 1)
 	if len(p.objetos.de[0]) != 5 || p.Aviso != "Imagen quitada" {
@@ -501,7 +504,7 @@ func TestQueSePuedeRecortar(t *testing.T) {
 // Tras guardarlo se sigue recortando el mismo.
 func TestSeSigueRecortandoElMismo(t *testing.T) {
 	p, _, caja, listo := conHerramientaDeImagenes(t)
-	p.elegirObjetos(&p.puestas, elegidos{0, []string{p.puestas.de[0][0].ID}})
+	p.elegirObjetos(&p.puestas, elegidos{pagina: 0, ids: []string{p.puestas.de[0][0].ID}})
 	antes := p.puestas.de[0][0].Rect
 	pulsarOpcion(t, p.hojas[0].marco, "Recortar")
 	m := p.hojas[0].marco
@@ -544,5 +547,195 @@ func TestLaOpacidadDeLoElegido(t *testing.T) {
 		}
 		x.esCambio(quiero, ids...)
 		x.con()
+	}
+}
+
+// Editar puntos de trazado: muestra tiradores de vértices y controles Bézier, manda el trazado
+// actualizado al motor y Escape sale dejando la forma elegida.
+func TestEditarPuntosDeTrazado(t *testing.T) {
+	trazado := []motor.SegmentoDeTrazado{
+		{Op: "m", Puntos: [][2]float64{{20, 300}}},
+		{Op: "c", Puntos: [][2]float64{{40, 360}, {100, 360}, {120, 300}}},
+		{Op: "l", Puntos: [][2]float64{{120, 260}}},
+		{Op: "h"},
+	}
+	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{
+		ID: "curva", Tipo: tipoForma, Rect: Rect{20, 260, 120, 360}, Trazo: "#000000", Grosor: 1, Trazado: trazado,
+	}))
+	for _, sin := range []string{"foto", "fija", "cuadro"} {
+		x.con(sin)
+		if slices.Contains(x.opciones(), x.p.t("pdf.objects.editPoints")) {
+			t.Errorf("%q no debería ofrecer editar puntos", sin)
+		}
+	}
+	x.con("curva")
+	if !slices.Contains(x.opciones(), x.p.t("pdf.objects.editPoints")) {
+		t.Fatalf("curva no ofrece editar puntos: %q", x.opciones())
+	}
+	pulsarOpcion(t, x.h().marco, x.p.t("pdf.objects.editPoints"))
+	m := x.h().marco
+	if !x.p.objetos.editandoPuntos || m.asas != porTrazado {
+		t.Fatalf("no entró en editar puntos: editando=%v asas=%v", x.p.objetos.editandoPuntos, m.asas)
+	}
+	if got := strings.Join(x.opciones(), "|"); got != x.p.t("pdf.objects.editPoints")+"|"+x.p.t("pdf.objects.editPointsHint") {
+		t.Errorf("opciones editando puntos = %q", got)
+	}
+	if n := len(m.mangos()); n != 5 {
+		t.Fatalf("hay %d tiradores de trazado, esperaba 5", n)
+	}
+	// El renderizador pinta cuadrados para vértices, círculos para controles Bézier y líneas.
+	var cuadrados, circulos, lineas int
+	for _, o := range test.WidgetRenderer(m).Objects() {
+		switch o.(type) {
+		case *canvas.Rectangle:
+			cuadrados++
+		case *canvas.Circle:
+			circulos++
+		case *canvas.Line:
+			lineas++
+		}
+	}
+	if cuadrados < 3 || circulos != 2 || lineas < 4 {
+		t.Errorf("objetos pintados: cuadrados=%d circulos=%d lineas=%d", cuadrados, circulos, lineas)
+	}
+	// Arrastrar sin tirador (-1) no mueve la forma entera en modo puntos.
+	m.llevar(-1, 20, 20)
+	if m.cogido {
+		t.Error("en modo puntos, arrastrar sin tirador cogió el marco")
+	}
+	// Mover el primer control Bézier (índice 1) en (+10, -20) SVG → (+10, +20) PDF.
+	m.llevar(1, 10, -20)
+	m.guardar(false)
+	ids, cambio := x.cambia()
+	if !slices.Equal(ids, []string{"curva"}) {
+		t.Fatalf("ids = %q", ids)
+	}
+	b, err := json.Marshal(cambio["trazado"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `[{"op":"m","puntos":[[20,300]]},{"op":"c","puntos":[[50,380],[100,360],[120,300]]},{"op":"l","puntos":[[120,260]]},{"op":"h"}]`; string(b) != want {
+		t.Fatalf("trazado enviado = %s, quiero %s", b, want)
+	}
+	// Escape sale del modo puntos dejando la forma elegida; un segundo Escape la suelta.
+	m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if x.p.objetos.editandoPuntos || !slices.Equal(x.p.objetos.elegidas.ids, []string{"curva"}) {
+		t.Errorf("tras primer Escape: editando=%v elegidas=%q", x.p.objetos.editandoPuntos, x.p.objetos.elegidas.ids)
+	}
+	x.h().marco.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if len(x.p.objetos.elegidas.ids) != 0 {
+		t.Error("segundo Escape no soltó la forma")
+	}
+
+	// De extremo a extremo con el motor real sobre una curva Bézier.
+	flujo := `0 0 1 RG 2 w 100 500 m 120 560 180 560 200 500 c S`
+	raw := pdftest.Minimo(t, `<< /Size 5 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(flujo), flujo),
+	})
+	p, _, caja, listo := abrirLasFormas(t, raw)
+	if len(p.objetos.de[0]) != 1 || len(p.objetos.de[0][0].Trazado) != 2 {
+		t.Fatalf("objetos leídos = %+v", p.objetos.de[0])
+	}
+	p.elegirObjetos(&p.objetos, elegidos{pagina: 0, ids: []string{p.objetos.de[0][0].ID}})
+	pulsarOpcion(t, p.hojas[0].marco, p.t("pdf.objects.editPoints"))
+	p.hojas[0].marco.llevar(1, 20, -30) // c1: (120,560) → (140,590) en PDF
+	p.hojas[0].marco.guardar(false)
+	trasGuardar(t, p, caja, listo, 1)
+	despues := p.objetos.de[0][0].Trazado
+	if len(despues) != 2 || !casiIgual(despues[1].Puntos[0][0], 140) || !casiIgual(despues[1].Puntos[0][1], 590) {
+		t.Fatalf("trazado guardado en el motor = %+v", despues)
+	}
+	if !p.objetos.editandoPuntos {
+		t.Error("tras guardar el punto se salió del modo editar puntos")
+	}
+}
+
+// Los objetos recortados con letras (Tr 4..7) se seleccionan, enseñan la nota propia y dejan
+// estrechar el recorte y cambiar la opacidad — sin quitar recorte ni mover ni borrar.
+func TestObjetoRecortadoConTexto(t *testing.T) {
+	entera := Rect{10, 250, 140, 390}
+	x := conObjetos(t, append(objetosDePrueba(), ObjetoPuesto{
+		ID: "conTexto", Tipo: tipoForma, Fija: true, RecortadaConTexto: true,
+		Rect: Rect{20, 260, 120, 380}, Entera: &entera, Relleno: "#ff0000",
+	}))
+	m := x.con("conTexto")
+	opts := x.opciones()
+	if !slices.Contains(opts, x.p.t("pdf.objects.textClipNote")) ||
+		!slices.Contains(opts, "Opacidad (%)") ||
+		!slices.Contains(opts, "Recortar") {
+		t.Errorf("faltan controles en recortado con texto: %q", opts)
+	}
+	for _, prohibido := range []string{"Quitar recorte", "Quitar", "Sustituir…", "Girar 90° a la derecha", "Traer al frente", "Color de relleno", x.p.t("pdf.objects.editPoints")} {
+		if slices.Contains(opts, prohibido) {
+			t.Errorf("recortado con texto ofrece %q: %q", prohibido, opts)
+		}
+	}
+	if !m.fijo() {
+		t.Error("recortado con texto no está fijo fuera del recorte")
+	}
+	m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDelete})
+	m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyBackspace})
+	if _, cambio := x.cambia(); cambio != nil {
+		t.Errorf("Supr borró un objeto recortado con texto: %v", cambio)
+	}
+
+	// Opacidad.
+	campoOp := unoDe(t, x.h().marco.opciones, func(e *ui.Entrada) bool { return e.Rotulo == "Opacidad (%)" })
+	campoOp.PonerTexto("60")
+	campoOp.AlTeclear(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	x.esCambio(`{"opacidad":0.6}`, "conTexto")
+
+	// Estrechar recorte (acotado a o.Rect, nunca o.Entera ni «Quitar recorte»).
+	x.con()
+	x.con("conTexto")
+	pulsarOpcion(t, x.h().marco, "Recortar")
+	m = x.h().marco
+	if !x.p.objetos.recortando || m.fijo() || m.entera == nil || *m.entera != (Rect{20, 260, 120, 380}) {
+		t.Fatalf("estado de recorte inválido: recortando=%v fijo=%v entera=%v", x.p.objetos.recortando, m.fijo(), m.entera)
+	}
+	if got := strings.Join(x.opciones(), "|"); got != "Recortar|"+x.p.t("pdf.objects.textClipNote") {
+		t.Errorf("recortando con texto se ofrece %q", got)
+	}
+	// Supr tampoco borra mientras se recorta.
+	m.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDelete})
+	if _, cambio := x.cambia(); cambio != nil {
+		t.Errorf("Supr borró mientras recortaba: %v", cambio)
+	}
+	// Estrechar el lado derecho en 20 pt.
+	m.llevar(5, -20, 0)
+	m.guardar(false)
+	x.esCambio(`{"recorte":[20,260,100,380]}`, "conTexto")
+
+	// De extremo a extremo con el motor real sobre una forma recortada con texto (`7 Tr`).
+	flujo := `q BT /F1 40 Tf 7 Tr 10 110 Td (A) Tj ET 1 0 0 rg 0 0 120 120 re f Q`
+	raw := pdftest.Minimo(t, `<< /Size 6 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
+		`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(flujo), flujo),
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+	})
+	p, _, caja, listo := abrirLasFormas(t, raw)
+	if len(p.objetos.de[0]) != 1 || !p.objetos.de[0][0].Fija || !p.objetos.de[0][0].RecortadaConTexto {
+		t.Fatalf("objeto recortado con texto = %+v", p.objetos.de[0])
+	}
+	antes := p.objetos.de[0][0].Rect
+	p.elegirObjetos(&p.objetos, elegidos{pagina: 0, ids: []string{p.objetos.de[0][0].ID}})
+	campo := unoDe(t, p.hojas[0].marco.opciones, func(e *ui.Entrada) bool { return e.Rotulo == "Opacidad (%)" })
+	campo.PonerTexto("50")
+	campo.AlTeclear(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	trasGuardar(t, p, caja, listo, 1)
+	if o := p.objetos.de[0][0]; o.Opacidad == nil || !casiIgual(*o.Opacidad, 0.5) || !o.RecortadaConTexto {
+		t.Fatalf("tras cambiar opacidad = %+v", o)
+	}
+	pulsarOpcion(t, p.hojas[0].marco, "Recortar")
+	p.hojas[0].marco.llevar(5, -20, 0)
+	p.hojas[0].marco.guardar(false)
+	trasGuardar(t, p, caja, listo, 2)
+	if o := p.objetos.de[0][0]; !casiRect(o.Rect, Rect{antes[0], antes[1], antes[2] - 20, antes[3]}) || !o.RecortadaConTexto {
+		t.Fatalf("tras estrechar recorte = %+v (antes %v)", o, antes)
 	}
 }

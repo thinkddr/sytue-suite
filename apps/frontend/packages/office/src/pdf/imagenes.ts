@@ -11,6 +11,7 @@
 
 import { bytesABase64 } from '../lib/base64';
 import type { Caja } from './comentarios';
+import { conFuentesDeReserva } from './fuentesSvg';
 
 /**
  * Escala por defecto. 2 equivale a 144 ppp, que es lo que hace falta para que
@@ -142,7 +143,7 @@ function cargarSVG(svg: string): Promise<HTMLImageElement> {
 
 /** El SVG de una página como la dirección de una imagen. */
 export const svgComoURL = (svg: string): string =>
-  'data:image/svg+xml;base64,' + aBase64(asegurarNamespace(svg));
+  'data:image/svg+xml;base64,' + aBase64(conFuentesDeReserva(asegurarNamespace(svg)));
 
 /**
  * `btoa` solo acepta bytes latin-1, así que una página con un solo acento lo

@@ -72,6 +72,7 @@ import {
 } from '../lib/fijadas.js';
 import { agruparPorFecha } from '../lib/grupos-fecha.js';
 import { escribirTabla } from '../lib/lectura.js';
+import { textoParaResumir } from '../lib/nodes.js';
 import { partirNombre, type ConNombre, type NombreNuevo } from '../lib/nombres.js';
 import {
   esOrdenDelServicio,
@@ -93,6 +94,7 @@ import { EspacioDialog, type VistaEspacio } from './EspacioDialog.js';
 import { Glyph } from './glyphs.js';
 import { PrivatePreview, visorDe } from './PrivatePreview.js';
 import { RenombrarLoteDialog } from './RenombrarLoteDialog.js';
+import { ResumenIA } from './ResumenIA.js';
 import {
   RepetidosDialog,
   type DecisionRepetido,
@@ -113,6 +115,9 @@ import {
   useMoverArrastrando,
   useNuevoDoc,
 } from './FileBrowser.js';
+
+/** Un texto mayor no se descifra entero para resumir solo su principio. */
+const MAX_LEER_RESUMEN = 32 * 1024 * 1024;
 
 /** Los atajos que esta vista atiende: los de crear y buscar, la hoja y, desde que la
  *  bóveda selecciona (2026-12-05), los de la selección y el de la vista. */
@@ -420,6 +425,8 @@ function PrivateFilesContent({
   }, [items, failed]);
   const [preview, setPreview] = useState<DriveResource | null>(null);
   const [versions, setVersions] = useState<DriveResource | null>(null);
+  // El fichero que se está resumiendo con Sytue AI (ADR 0098).
+  const [resumen, setResumen] = useState<DriveResource | null>(null);
   const [edit, setEdit] = useState<{
       kind: 'create' | 'rename';
       item?: DriveResource;
@@ -498,7 +505,13 @@ function PrivateFilesContent({
     data.session.events.addEventListener('displaced', movido);
     data
       .apartado()
-      .then((hay) => hay && toast.notify({ tone: 'warning', title: t('files.aside') }))
+      .then((apartado) => {
+        if (!apartado.length) return;
+        // Cuáles: los nombres que se sepan, y no más de tres.
+        const nombres = apartado.filter(Boolean),
+          description = nombres.slice(0, 3).join(', ') + (nombres.length > 3 ? '…' : '');
+        toast.notify({ tone: 'warning', title: t('files.aside'), description });
+      })
       .catch(() => {});
     return () => data.session.events.removeEventListener('displaced', movido);
   }, [data, t, toast]);
@@ -2270,9 +2283,26 @@ function PrivateFilesContent({
           onDelete={remove}
           onVersions={setVersions}
           onDetails={setDetalles}
+          onResumen={setResumen}
           fijar={fijar}
         />
       )}
+      {resumen ? (
+        <ResumenIA
+          t={t}
+          locale={locale}
+          path={resumen.path}
+          nombre={resumen.name}
+          leer={async (signal) =>
+            textoParaResumir(
+              new Uint8Array(
+                await (await data.blob(resumen, MAX_LEER_RESUMEN, signal)).arrayBuffer(),
+              ),
+            )
+          }
+          onClose={() => setResumen(null)}
+        />
+      ) : null}
       {edit ? (
         <Modal
           open

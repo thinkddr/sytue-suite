@@ -134,6 +134,9 @@ func (o *odsStyles) styleFor(c cellVal) string {
 	if st.S {
 		textoP.WriteString(` style:text-line-through-style="solid"`)
 	}
+	if st.Sup {
+		textoP.WriteString(` style:text-position="super 58%"`)
+	}
 	datos := ""
 	if c.fmt != nil {
 		datos = o.estiloDatos(*c.fmt)
@@ -291,10 +294,14 @@ func (v *validacionesODS) registrar(sd sheetData, hoja string) map[string]string
 		if t, m := strings.TrimSpace(dv.PromptTitle), strings.TrimSpace(dv.Prompt); t != "" || m != "" {
 			v.xml.WriteString(`<table:help-message table:title="` + xmlEscape(t) + `" table:display="true"><text:p>` + xmlEscape(m) + `</text:p></table:help-message>`)
 		}
+		tituloErr := ""
+		if et := strings.TrimSpace(dv.ErrorTitle); et != "" {
+			tituloErr = ` table:title="` + xmlEscape(et) + `"`
+		}
 		if e := strings.TrimSpace(dv.Error); e != "" {
-			v.xml.WriteString(`<table:error-message table:message-type="` + aviso + `" table:display="true"><text:p>` + xmlEscape(e) + `</text:p></table:error-message>`)
+			v.xml.WriteString(`<table:error-message table:message-type="` + aviso + `"` + tituloErr + ` table:display="true"><text:p>` + xmlEscape(e) + `</text:p></table:error-message>`)
 		} else {
-			v.xml.WriteString(`<table:error-message table:message-type="` + aviso + `" table:display="true"/>`)
+			v.xml.WriteString(`<table:error-message table:message-type="` + aviso + `"` + tituloErr + ` table:display="true"/>`)
 		}
 		v.xml.WriteString(`</table:content-validation>`)
 		if por == nil {

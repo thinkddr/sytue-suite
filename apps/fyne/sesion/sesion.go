@@ -274,7 +274,8 @@ func Abrir(a fyne.App, apex string) *Suite {
 	if apex == "" {
 		apex = api.ApexProd
 	}
-	prepararCasa() // en Android, antes de leer nada de disco
+	prepararCasa()           // en Android, antes de leer nada de disco
+	sistema.PonerHoraLocal() // en un teléfono, antes de enseñar ninguna hora
 	// Lo primero después: si algo de lo que sigue se cae, que quede escrito (fallos.go).
 	caidas := prepararFallosDe(a)
 	ponerSoloLectura()

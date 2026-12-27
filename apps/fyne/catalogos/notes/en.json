@@ -424,7 +424,7 @@
   "layout.list": "List",
   "layout.list.hint": "One note after another",
   "layout.tree": "Tree",
-  "layout.tree.hint": "Notes as a tree on the left, the note on the right. The default.",
+  "layout.tree.hint": "Notes as a tree on the left, the note on the right.",
   "link.calendar": "Linked event",
   "link.calendarAdd": "Link a Calendar event",
   "link.roomsBoard": "Notebook of this room",

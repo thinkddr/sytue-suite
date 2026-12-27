@@ -4,11 +4,12 @@
 package mail
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 const (
@@ -26,7 +27,7 @@ type EnlaceDelCorreo struct {
 }
 
 var (
-	enlaceEnTexto = regexp.MustCompile(`(?i)https?://[^\s\p{Zs}<>"']+`)
+	enlaceEnTexto = expresion.Perezosa(`(?i)https?://[^\s\p{Zs}<>"']+`)
 	// parametrosDeSeguimiento, además de los `utm_`.
 	parametrosDeSeguimiento = strings.Fields("fbclid gclid dclid msclkid yclid igshid mc_cid mc_eid " +
 		"mkt_tok vero_id _hsenc _hsmi oly_anon_id oly_enc_id")

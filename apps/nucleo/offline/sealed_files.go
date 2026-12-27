@@ -29,10 +29,7 @@ const (
 	cacheMagic   = "sytue-cache-v1\x00"
 )
 
-var (
-	ErrCacheCiphertext = errors.New("offline: cache record is unauthenticated")
-	errMissingCacheKey = errors.New("offline: cache key absent")
-)
+var errMissingCacheKey = errors.New("offline: cache key absent")
 
 // CacheSecrets uses the same OS keychain as the suite session. This key is never
 // sent to Sytue or an external storage provider, or derived from an OIDC token.

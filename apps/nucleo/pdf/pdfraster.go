@@ -114,6 +114,10 @@ type rasterizador struct {
 	// enGlifoType3 cuenta los glifos Type 3 que se están pintando: dentro de
 	// uno, una imagen no se estira a los píxeles que toca (alPixelEntero).
 	enGlifoType3 int
+	// glifosType3 guarda el mapa de bits de cada glifo Type 3 ya pintado en la
+	// página, para no reinterpretar ni rasterizar cientos de veces el mismo carácter.
+	glifosType3  map[claveGlifoType3]glifoType3Pintado
+	pixelesType3 int
 
 	// capta, si no es nil, apunta el contorno de los glifos en vez de pintarlos
 	// (`pdfsvgletra.go`).
@@ -2685,18 +2689,8 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 	if f.cjkSinIncrustar() && e.pintarGlifoCJK(f, f.coleccion, uni, g.ancho, trm, dx, dy, relleno) {
 		return
 	}
-	pila := pdffuente.Pila(f.negrita, f.italica)
-	for _, p := range slices.Backward(pila) {
-		caraExt := p.SFNT()
-		if caraExt == nil {
-			continue
-		}
-		if gid, err := caraExt.GlyphIndex(&r.buf, uni); err == nil && gid != 0 {
-			if subs := r.contorno(caraExt, gid, float64(caraExt.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
-				e.pintarGlifo(subs, relleno)
-				return
-			}
-		}
+	if e.pintarGlifoEnPila(f, uni, trm, dx, dy, relleno) {
+		return
 	}
 	if esRunaCJK(uni) && e.pintarGlifoCJK(f, coleccionParaCJK(f, uni), uni, 0, trm, dx, dy, relleno) {
 		return
@@ -2709,8 +2703,33 @@ func (e *ejecucion) pintarGlifoReservaExtendida(
 		r.deSistema = true
 		if subs := r.contorno(cara, gid, float64(cara.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
 			e.pintarGlifo(subs, relleno)
+			return
 		}
 	}
+	if e.l.soloRaster {
+		if subs := r.contornoSignoReserva(uni, trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+			e.pintarGlifo(subs, relleno)
+		}
+	}
+}
+
+func (e *ejecucion) pintarGlifoEnPila(
+	f *fuentePDF, uni rune, trm matriz, dx, dy float64, relleno color.NRGBA,
+) bool {
+	r := e.l.r
+	for _, p := range slices.Backward(pdffuente.Pila(f.negrita, f.italica)) {
+		caraExt := p.SFNT()
+		if caraExt == nil {
+			continue
+		}
+		if gid, err := caraExt.GlyphIndex(&r.buf, uni); err == nil && gid != 0 {
+			if subs := r.contorno(caraExt, gid, float64(caraExt.UnitsPerEm()), trm, dx, dy, e.estado.tamano); len(subs) > 0 {
+				e.pintarGlifo(subs, relleno)
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // cjkSinIncrustar dice si es una compuesta de una colección de Adobe

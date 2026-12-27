@@ -387,6 +387,7 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 	}
 	t := tenancy.MustFrom(ctx)
 	mine := PQVaultCopyFrom(ctx)
+	cited := PQVaultCitedBlobsFrom(ctx)
 	err := s.inTx(ctx, func(tx pgx.Tx) error {
 		// La fila de la bóveda queda bloqueada hasta el final: un vaciado
 		// concurrente espera a esta publicación y ve su versión.
@@ -411,6 +412,11 @@ func (s *Store) AppendPQVaultRecord(ctx context.Context, product, vaultID, trans
 		}
 		if err := pqVaultCopyAllows(copyID, copyActive, mine); err != nil {
 			return err
+		}
+		if len(cited) > 0 {
+			if _, err := citarCifradosTx(ctx, tx, t.Slug, owner, product, cited); err != nil {
+				return err
+			}
 		}
 		var nuevo bool
 		if out, nuevo, err = publicarEnPQVault(ctx, tx, t.Slug, owner, product, vaultID, transactionID, payload); err != nil || !nuevo {

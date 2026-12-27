@@ -157,6 +157,13 @@ import {
 } from '../client/marcas.js';
 import { enlazarMenciones } from '../client/menciones.js';
 import { SinCifrar, duplicarCuaderno } from '../client/duplicar.js';
+import {
+  descifrarVolcadoCifrado,
+  importarVolcadoCifrado,
+  leerVolcadoCifrado,
+  type DatosImportacionCifrada,
+  type VolcadoCifrado,
+} from '../client/importarCifrado.js';
 import { conEstado } from '../client/tablero.js';
 import { textoParaCopiar } from '../client/copiarNota.js';
 import { notasRecordadas, rotuloRecordatorio } from '../client/recordatorios.js';
@@ -569,6 +576,13 @@ function NotesView({
     notebook: Notebook;
     notas: Note[];
     descartadas: number;
+    cifrado?: DatosImportacionCifrada;
+  } | null>(null);
+  const [volcadoCifradoPendiente, setVolcadoCifradoPendiente] = useState<{
+    volcado: Uint8Array<ArrayBuffer>;
+    nombre: string;
+    archivo: VolcadoCifrado;
+    generacion: number;
   } | null>(null);
   const [importacionIncierta, setImportacionIncierta] = useState<{
     vista: NonNullable<typeof vistaPrevia>;
@@ -1811,6 +1825,11 @@ function NotesView({
           generacionVistaPrevia.current !== generacion
         )
           return;
+        const archivoCifrado = leerVolcadoCifrado(volcado, nombre);
+        if (archivoCifrado) {
+          setVolcadoCifradoPendiente({ volcado, nombre, archivo: archivoCifrado, generacion });
+          return;
+        }
         const vista = await api.previsualizarVolcado(volcado, nombre);
         if (
           importacionVigente.current &&
@@ -1849,7 +1868,9 @@ function NotesView({
     setImportando(true);
     setVistaPrevia(null);
     try {
-      const r = await api.importarVolcado(vp.volcado, vp.nombre);
+      const r = vp.cifrado
+        ? await importarVolcadoCifrado(vp.cifrado, api)
+        : await api.importarVolcado(vp.volcado, vp.nombre);
       if (!importacionVigente.current) return;
       importacionInciertaRef.current = null;
       setImportacionIncierta(null);
@@ -1889,10 +1910,17 @@ function NotesView({
   const guardarCuaderno = useCallback(
     async (input: NotebookInput) => {
       try {
-        const nb = ajustes?.nb
-          ? await api.updateNotebook(ajustes.nb.id, input)
+        const previo = ajustes?.nb ?? null;
+        const nb = previo
+          ? await api.updateNotebook(previo.id, input)
           : await api.createNotebook(input);
-        setAjustes(null);
+        // Al publicar un cuaderno (o crear uno ya público), el diálogo sigue
+        // abierto con el token recién acuñado para copiar el enlace sin reabrirlo.
+        const recienPublicado =
+          nb.visibility === 'public' &&
+          Boolean(nb.public_token) &&
+          (!previo || previo.visibility !== 'public' || !previo.public_token);
+        setAjustes(recienPublicado ? { nb } : null);
         await cargarArbol();
         setActivo(nb);
       } catch (err) {
@@ -4726,6 +4754,55 @@ function NotesView({
             claveScope.current = cryptoScope;
             setClave(key);
             setPidiendoClave(false);
+          }}
+        />
+      ) : null}
+      {volcadoCifradoPendiente ? (
+        <PassphraseDialog
+          t={t}
+          modo="abrir"
+          rekey
+          params={volcadoCifradoPendiente.archivo.crypto}
+          onClose={() => {
+            generacionVistaPrevia.current++;
+            setVolcadoCifradoPendiente(null);
+          }}
+          onKey={(claveOrigen, cryptoDestino, claveDestino) => {
+            const pendiente = volcadoCifradoPendiente;
+            setVolcadoCifradoPendiente(null);
+            if (!cryptoDestino || !claveDestino) return;
+            void descifrarVolcadoCifrado(pendiente.archivo, claveOrigen).then(
+              (vista) => {
+                if (
+                  importacionVigente.current &&
+                  !importacionEnCurso.current &&
+                  !importacionInciertaRef.current &&
+                  generacionVistaPrevia.current === pendiente.generacion
+                ) {
+                  setVistaPrevia({
+                    volcado: pendiente.volcado,
+                    nombre: pendiente.nombre,
+                    notebook: vista.notebook,
+                    notas: vista.notasPreview,
+                    descartadas: vista.descartadas,
+                    cifrado: {
+                      archivo: pendiente.archivo,
+                      notas: vista.notasParaImportar,
+                      descartadasPrevias: vista.descartadas,
+                      claveDestino,
+                      cryptoDestino,
+                    },
+                  });
+                }
+              },
+              () => {
+                if (
+                  importacionVigente.current &&
+                  generacionVistaPrevia.current === pendiente.generacion
+                )
+                  toast.notify({ tone: 'danger', title: t('import.failed') });
+              },
+            );
           }}
         />
       ) : null}

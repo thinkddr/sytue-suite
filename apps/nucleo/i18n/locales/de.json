@@ -484,6 +484,7 @@
   "vault.accessDenied": "Ihr Konto hat in dieser Organisation gerade keinen Zugriff auf seine verschlüsselten Daten. Wenn Sie glauben, dass das ein Fehler ist, wenden Sie sich an die Verwaltung Ihrer Organisation.",
   "vault.addPasskey": "Passkey hinzufügen",
   "vault.addPasskeyBody": "Ihr Konto hat kein Sytue-Passwort: Ihre verschlüsselten Daten öffnet ein Passkey, der das unterstützt. Fügen Sie ihn im Browser hinzu; der Passkey dieses Geräts (Fingerabdruck, Gesicht oder Bildschirmsperre) funktioniert meistens. Danach kommen Sie hierher zurück und Ihre Daten öffnen sich.",
+  "vault.aiNote": "Dieser Inhalt ist Ende-zu-Ende-verschlüsselt. Wenn Sie Sytue AI verwenden, sendet dieses Gerät ihn dorthin, damit er gelesen und beantwortet werden kann. Das geschieht nur auf Ihre Anfrage, und das Gespeicherte bleibt verschlüsselt.",
   "vault.attention": "Ihre verschlüsselten Daten brauchen Ihre Aufmerksamkeit",
   "vault.copyCancel": "Kopieren abbrechen",
   "vault.copyCancelHint": "Wenn das Kopieren hängen geblieben ist, können Sie es abbrechen: Es wird nichts gelöscht.",

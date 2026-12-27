@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "Ekki tókst að útbúa minnkað afrit.",
   "viewer.edit": "Breyta",
   "viewer.editDescription": "Breyta lýsingu",
+  "viewer.encryptedNote": "Þessi mynd er aðeins afkóðuð á þessu tæki. Svipaðar myndir, Í nágrenninu og minningar taka hana ekki með og Sytue AI sér hana aðeins ef þú spyrð um hana.",
   "viewer.imageCopied": "Mynd afrituð",
   "viewer.info": "Upplýsingar",
   "viewer.infoCamera": "Myndavél",

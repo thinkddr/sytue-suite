@@ -321,3 +321,113 @@ test('los rangos que faltan van en lotes y no repiten lo que ya está dibujado',
   expect(rangosQueFaltan({ 1: '', 2: '<svg/>' }, 2, 4)).toEqual([]);
   expect(rangosQueFaltan({}, 0, 4)).toEqual([]);
 });
+
+test('imprimir con marcas, sangrado, sobreimpresión y marcadores pide el PDF al motor', async () => {
+  const peticiones: Record<string, unknown>[] = [];
+  const docConIndice: Contenido = {
+    ...contenido(6),
+    indice: [
+      { titulo: 'Portada', pagina: 0, nivel: 0, abierto: true },
+      { titulo: 'Capítulo 1', pagina: 1, nivel: 0, abierto: true },
+      { titulo: 'Sección 1.1', pagina: 2, nivel: 1, abierto: false },
+      { titulo: 'Anexo', pagina: 4, nivel: 0, abierto: false },
+    ],
+  };
+  const origCreate = URL.createObjectURL;
+  const origRevoke = URL.revokeObjectURL;
+  const blobs: Blob[] = [];
+  URL.createObjectURL = (b: Blob) => {
+    blobs.push(b);
+    return `blob:impresion-prueba-${blobs.length}`;
+  };
+  URL.revokeObjectURL = () => undefined;
+  try {
+    const host = await abrir(docConIndice);
+    const fetchAntes = globalThis.fetch;
+    globalThis.fetch = (async (url: string, init?: RequestInit) => {
+      if (String(url).includes('pdf-aplicar')) {
+        peticiones.push(JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>);
+        return new Response('%PDF-impresion', {
+          status: 200,
+          headers: { 'content-type': 'application/pdf' },
+        });
+      }
+      return fetchAntes(url, init);
+    }) as typeof fetch;
+
+    await irAOrganizar(host);
+    // 1) Marcas de corte con sangrado personalizado + sobreimpresión sobre páginas concretas.
+    boton(host, t('pdf.print.some'))!.click();
+    await tick();
+    let dialogo = document.querySelector('[role="dialog"]')!;
+    const paginas = dialogo.querySelector<HTMLInputElement>('input')!;
+    paginas.value = '2-4';
+    paginas.dispatchEvent(new Event('input', { bubbles: true }));
+    const casilla = (texto: string) =>
+      [...dialogo.querySelectorAll('label')]
+        .find((l) => l.textContent?.includes(texto))!
+        .querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+    casilla(t('pdf.print.marks')).click();
+    await tick();
+    const sangrado = dialogo.querySelector<HTMLInputElement>('input[type="number"]')!;
+    expect(sangrado.value).toBe('3');
+    sangrado.value = '5';
+    sangrado.dispatchEvent(new Event('input', { bubbles: true }));
+    casilla(t('pdf.print.overprint')).click();
+    await tick();
+    paginas.form!.requestSubmit();
+    for (let i = 0; i < 100 && peticiones.length < 1; i++) await tick(5);
+    await tick(10);
+
+    expect(peticiones[0]).toEqual({
+      path: '/contrato.pdf',
+      op: 'paginas',
+      destino: 'imprimir',
+      campos: {
+        op: 'imprimir',
+        paginas: '2-4',
+        marcas: '1',
+        sangrado: '5',
+        sobreimpresion: '1',
+      },
+    });
+    expect(blobs.length).toBeGreaterThanOrEqual(1);
+    expect(await blobs[0]!.text()).toBe('%PDF-impresion');
+
+    // 2) Elegir por marcadores: oculta el rango de páginas y manda `marcadores` (0-based preorden) sin `paginas`.
+    boton(host, t('pdf.print.some'))!.click();
+    await tick();
+    dialogo = document.querySelector('[role="dialog"]')!;
+    casilla(t('pdf.print.byBookmarks')).click();
+    await tick();
+    const enviarBtn = [...dialogo.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.trim() === t('pdf.menu.print'),
+    )!;
+    // Sin marcar ninguno, el botón queda deshabilitado.
+    expect(enviarBtn.disabled).toBe(true);
+    const items = [
+      ...dialogo.querySelectorAll<HTMLInputElement>('[data-imprimir-marcadores] input'),
+    ];
+    expect(items).toHaveLength(4);
+    items[0]!.click();
+    items[3]!.click();
+    await tick();
+    expect(enviarBtn.disabled).toBe(false);
+    dialogo.querySelector<HTMLFormElement>('form')!.requestSubmit();
+    for (let i = 0; i < 100 && peticiones.length < 2; i++) await tick(5);
+
+    expect(peticiones[1]).toEqual({
+      path: '/contrato.pdf',
+      op: 'paginas',
+      destino: 'imprimir',
+      campos: {
+        op: 'imprimir',
+        marcadores: '0,3',
+      },
+    });
+    expect((peticiones[1]!.campos as Record<string, string>).paginas).toBeUndefined();
+  } finally {
+    URL.createObjectURL = origCreate;
+    URL.revokeObjectURL = origRevoke;
+  }
+});

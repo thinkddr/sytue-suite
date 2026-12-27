@@ -87,7 +87,7 @@ func changeFieldsOperation(doc *PDFDoc, operation string, input FormOperationInp
 }
 
 // FormFields are the fields that ApplyFormOperation reads.
-var FormFields = []string{"op", "pagina", "campos", "valores", "ocultar", "imagenes", "restablecer", "formato"}
+var FormFields = []string{"op", "pagina", "campos", "valores", "ocultar", "imagenes", "restablecer", "formato", "idioma"}
 
 // ApplyFormOperation is the single dispatcher for the form operations and for taking
 // comments in and out, which travel in the same formats. It calls the maintained PDF editor and XFDF codec directly.
@@ -110,7 +110,7 @@ func ApplyFormOperation(doc *PDFDoc, input FormOperationInput) (FormOperationRes
 		}
 		return formJSONResult(map[string]any{"propuestas": proposals})
 	case "exportar-datos":
-		return exchangeExport(input, doc.ExportarXFDF, doc.ExportarFDF)
+		return exportFormData(doc, input)
 	case "exportar-comentarios", "importar-comentarios":
 		return commentsOperation(doc, operation, input)
 	case "crear", "cambiar", "ordenar", "duplicar", "aplanar":
@@ -166,10 +166,26 @@ func valuesOperation(doc *PDFDoc, operation string, fields map[string]string) (F
 	return formPDFResult(data), err
 }
 
+// exportFormData exports form field values in XFDF (default), FDF, JSON or CSV.
+func exportFormData(doc *PDFDoc, input FormOperationInput) (FormOperationResult, error) {
+	switch f := strings.ToLower(strings.TrimSpace(input.Fields["formato"])); f {
+	case "", "xfdf", "fdf":
+		return exchangeExport(input, doc.ExportarXFDF, doc.ExportarFDF)
+	case "json":
+		data, err := doc.ExportarDatosJSON()
+		return FormOperationResult{Data: data, ContentType: "application/json"}, err
+	case "csv":
+		data, err := doc.ExportarDatosCSV(input.Fields["idioma"])
+		return FormOperationResult{Data: data, ContentType: "text/csv; charset=utf-8"}, err
+	default:
+		return FormOperationResult{}, inputError(fmt.Sprintf("%q is not a valid format. Use xfdf, fdf, json or csv.", f))
+	}
+}
+
 // exchangeExport writes XFDF, or FDF when the caller asks for it.
 func exchangeExport(input FormOperationInput, xfdf, fdf func(string) ([]byte, error)) (FormOperationResult, error) {
 	export, contentType := xfdf, "application/vnd.adobe.xfdf"
-	if input.Fields["formato"] == "fdf" {
+	if strings.EqualFold(strings.TrimSpace(input.Fields["formato"]), "fdf") {
 		export, contentType = fdf, "application/vnd.fdf"
 	}
 	data, err := export(UploadedDocumentName(input.Filename))

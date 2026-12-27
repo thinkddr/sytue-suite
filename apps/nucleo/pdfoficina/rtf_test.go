@@ -317,10 +317,11 @@ func TestRTFLasTablas(t *testing.T) {
 			Fila{Alto: 20, Celdas: []Celda{celda(0, 50, 150, 120, "Pan", nil), celda(1, 150, 270, 120, "2", nil), celda(2, 270, 350, 120, "A", nil)}})), quiero: `\sectd\sbkpage\pgwsxn12000\pghsxn16000\marglsxn1000\margrsxn1000\margtsxn1040\margbsxn760\headery720\footery720
 \pard\widctlpar\plain\s0\ql\sb0\sl240\slmult0\f0\fs20 {\plain\f0\fs20 Esto llena la hoja.}\par
 \pard\widctlpar\plain\s0\ql\sb500\sl-20\slmult0\f0\fs20 \par
-\trowd\trgaph0\trleft0\trftsWidth3\trwWidth6000\trpaddl100\trpaddfl3\trpaddr160\trpaddfr3\trrh400\trhdr\clvertalc\clbrdrt\brdrs\brdrw10\brdrcf1\clbrdrl\brdrs\brdrw10\brdrcf1\clbrdrb\brdrs\brdrw40\brdrcf0\clcbpat2\clftsWidth3\clwWidth2000\cellx2000\clvertalb\clftsWidth3\clwWidth2400\cellx4400\clvertalt\clftsWidth3\clwWidth1600\cellx6000
+\trowd\trgaph0\trleft0\trftsWidth3\trwWidth6000\trpaddl100\trpaddfl3\trpaddr160\trpaddfr3\trrh400\trkeep\trhdr\clvertalc\clbrdrt\brdrs\brdrw10\brdrcf1\clbrdrl\brdrs\brdrw10\brdrcf1\clbrdrb\brdrs\brdrw40\brdrcf0\clcbpat2\clftsWidth3\clwWidth2000\cellx2000\clvertalb\clftsWidth3\clwWidth2400\cellx4400\clvertalt\clftsWidth3\clwWidth1600\cellx6000
 \pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 Que}\cell
 \pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 Cuanto}\cell
-\pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 Cual}\cell\row
+\pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 Cual}\cell
+\trowd\trgaph0\trleft0\trftsWidth3\trwWidth6000\trpaddl100\trpaddfl3\trpaddr160\trpaddfr3\trrh400\trkeep\trhdr\clvertalc\clbrdrt\brdrs\brdrw10\brdrcf1\clbrdrl\brdrs\brdrw10\brdrcf1\clbrdrb\brdrs\brdrw40\brdrcf0\clcbpat2\clftsWidth3\clwWidth2000\cellx2000\clvertalb\clftsWidth3\clwWidth2400\cellx4400\clvertalt\clftsWidth3\clwWidth1600\cellx6000\row
 \trowd\trgaph0\trleft0\trftsWidth3\trwWidth6000\trpaddl100\trpaddfl3\trpaddr160\trpaddfr3\trrh400\clvertalt\clftsWidth3\clwWidth2000\cellx2000\clvertalt\clftsWidth3\clwWidth2400\cellx4400\clvertalt\clftsWidth3\clwWidth1600\cellx6000
 \pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 Pan}\cell
 \pard\widctlpar\plain\s0\intbl\itap1\ql\f0\fs20 {\plain\f0\fs20 2}\cell
@@ -468,9 +469,9 @@ func TestRTFComoLaHoja(t *testing.T) {
 \pard\widctlpar\plain\s0\ql\sb0\sl-234\slmult0\f0\fs20 {\plain\f0\fs20 Dos}\par}}}}\par`},
 		{nombre: "de lado", doc: hojaDe(girado(90), girado(180), girado(-90), girado(-60)), op: enHoja, quiero: `\sectd\sbkpage\pgwsxn12000\pghsxn16000\marglsxn720\margrsxn720\margtsxn720\margbsxn720\headery0\footery0
 \pard\widctlpar\plain\s0\ql\sb0\sl-20\slmult0\f0\fs20 {\plain\f0\fs20 {\shp{\*\shpinst\shpleft1000\shptop1040\shpright5000\shpbottom1240\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt0\shpz1\shplid1025{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn shapeType}{\sv 202}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 0}}{\sp{\sn dyTextTop}{\sv 0}}{\sp{\sn dxTextRight}{\sv 0}}{\sp{\sn dyTextBottom}{\sv 0}}{\sp{\sn txflTextFlow}{\sv 3}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
-\pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A 90}\par}}}{\shp{\*\shpinst\shpleft1000\shptop-860\shpright5000\shpbottom3140\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt0\shpz2\shplid1026{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn rotation}{\sv 11796480}}{\sp{\sn fRotateText}{\sv 1}}{\sp{\sn shapeType}{\sv 202}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 0}}{\sp{\sn dyTextTop}{\sv 1206500}}{\sp{\sn dxTextRight}{\sv 0}}{\sp{\sn dyTextBottom}{\sv 1206500}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
+\pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A 90}\par}}}{\shp{\*\shpinst\shpleft1000\shptop-860\shpright5000\shpbottom3140\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt0\shpz2\shplid1026{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn rotation}{\sv 11796480}}{\sp{\sn fRotateText}{\sv 1}}{\sp{\sn shapeType}{\sv 1}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 0}}{\sp{\sn dyTextTop}{\sv 1206500}}{\sp{\sn dxTextRight}{\sv 0}}{\sp{\sn dyTextBottom}{\sv 1206500}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
 \pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A 180}\par}}}{\shp{\*\shpinst\shpleft1000\shptop1040\shpright5000\shpbottom1240\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt0\shpz3\shplid1027{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn shapeType}{\sv 202}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 0}}{\sp{\sn dyTextTop}{\sv 0}}{\sp{\sn dxTextRight}{\sv 0}}{\sp{\sn dyTextBottom}{\sv 0}}{\sp{\sn txflTextFlow}{\sv 2}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
-\pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A -90}\par}}}{\shp{\*\shpinst\shpleft-364\shptop-2224\shpright6364\shpbottom4504\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt1\shpz4\shplid1028{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn rotation}{\sv 19660800}}{\sp{\sn fRotateText}{\sv 1}}{\sp{\sn shapeType}{\sv 202}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 2129790}}{\sp{\sn dyTextTop}{\sv 0}}{\sp{\sn dxTextRight}{\sv 2129790}}{\sp{\sn dyTextBottom}{\sv 0}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
+\pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A -90}\par}}}{\shp{\*\shpinst\shpleft-364\shptop-2224\shpright6364\shpbottom4504\shpfhdr0\shpbxpage\shpbypage\shpwr3\shpwrk0\shpfblwtxt1\shpz4\shplid1028{\sp{\sn posrelh}{\sv 1}}{\sp{\sn posrelv}{\sv 1}}{\sp{\sn rotation}{\sv 19660800}}{\sp{\sn fRotateText}{\sv 1}}{\sp{\sn shapeType}{\sv 1}}{\sp{\sn fFilled}{\sv 0}}{\sp{\sn fLine}{\sv 0}}{\sp{\sn dxTextLeft}{\sv 2129790}}{\sp{\sn dyTextTop}{\sv 0}}{\sp{\sn dxTextRight}{\sv 2129790}}{\sp{\sn dyTextBottom}{\sv 0}}{\sp{\sn WrapText}{\sv 2}}{\shptxt 
 \pard\widctlpar\plain\s0\ql\f0\fs20 {\plain\f0\fs20 A -60}\par}}}}\par`},
 		{nombre: "una tabla", doc: hojaDe(tabla), op: enHoja, quiero: `\sectd\sbkpage\pgwsxn12000\pghsxn16000\marglsxn720\margrsxn720\margtsxn720\margbsxn720\headery0\footery0
 \trowd\trgaph0\trleft0\trftsWidth3\trwWidth2000\trpaddl100\trpaddfl3\trpaddr160\trpaddfr3\tphpg\tpvpg\tposx1200\tposy2000\trrh400\clvertalt\clftsWidth3\clwWidth2000\cellx2000
@@ -589,5 +590,37 @@ func TestRTFUnaImagenGrande(t *testing.T) {
 	}
 	if hay, err := hex.DecodeString(strings.ReplaceAll(s, "\n", "")); err != nil || !slices.Equal(hay, datos) {
 		t.Errorf("la imagen sale cambiada: %q, %v", hay, err)
+	}
+}
+
+// Para LibreOffice: las filas de encabezado llevan \trkeep\trhdr repetido junto a \row
+// (RTF 1.9.1), y los cuadros girados usan shapeType 1 (rectángulo) en lugar de 202 (TextFrame).
+func TestRTFLibreOfficeCabeceraYCuadroGirado(t *testing.T) {
+	celda := func(col int, x0, x1, y float64, texto string) Celda {
+		return Celda{Columna: col, Filas: 1, Columnas: 1, Caja: Caja{x0, y, x1, y + 20}, Piezas: []Pieza{renglon(x0+5, x1-5, y+14, texto)}}
+	}
+	tbl := Pieza{
+		Clase: Tabla, Caja: Caja{50, 100, 350, 140}, Columna: [2]float64{50, 550}, Anchos: []float64{150, 150},
+		Filas: []Fila{
+			{Alto: 20, Titulo: true, Celdas: []Celda{celda(0, 50, 200, 100, "Col A"), celda(1, 200, 350, 100, "Col B")}},
+			{Alto: 20, Celdas: []Celda{celda(0, 50, 200, 120, "Uno"), celda(1, 200, 350, 120, "Dos")}},
+		},
+	}
+	s := enRTF(t, hojaDe(parrafoDe(60, 2, prosaDeWord), tbl), Opciones{})
+	if n := strings.Count(s, `\trkeep\trhdr`); n != 2 {
+		t.Errorf("la fila de cabecera debe llevar \\trkeep\\trhdr al inicio y antes de \\row, hay %d", n)
+	}
+	if !strings.Contains(s, `\cellx6000\row`) {
+		t.Error("falta la definición de fila repetida justo antes de \\row")
+	}
+
+	girado := cambiada(renglon(100, 220, 200, "Marca de agua"), func(p *Pieza) { p.Giro = -45; p.Caja = Caja{100, 150, 220, 270} })
+	recto := linea(50, 200, 60, "Normal")
+	h := enRTF(t, hojaDe(recto, girado), Opciones{ComoLaHoja: true})
+	if !strings.Contains(h, `{\sn fRotateText}{\sv 1}}{\sp{\sn shapeType}{\sv 1}}`) {
+		t.Errorf("el cuadro girado no usa shapeType 1 (rectángulo girable en LibreOffice):\n%s", h)
+	}
+	if !strings.Contains(h, `{\sn shapeType}{\sv 202}`) {
+		t.Errorf("el cuadro sin giro debía conservar shapeType 202:\n%s", h)
 	}
 }

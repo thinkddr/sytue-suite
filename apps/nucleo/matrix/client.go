@@ -430,6 +430,18 @@ func (c *Client) initialize(ctx context.Context, create bool) error {
 	return nil
 }
 
+func (c *Client) newCryptoHelper(path string) (*cryptohelper.CryptoHelper, error) {
+	store, err := openDeviceStore(path)
+	if err != nil {
+		return nil, err
+	}
+	helper, err := cryptohelper.NewCryptoHelper(c.cli, c.master, store)
+	if err != nil {
+		return nil, errors.Join(err, store.Close())
+	}
+	return helper, nil
+}
+
 type deliveryResult struct {
 	value DecryptedEvent
 	err   error

@@ -116,6 +116,8 @@ export const en = {
   'vault.gateLater': 'Come back in a while',
   'vault.gateNote': 'Your data is encrypted and opened on your devices.',
   'vault.gateShow': 'Show password',
+  'vault.aiNote':
+    'This content is end-to-end encrypted. If you use Sytue AI, this device sends it so it can read it and answer. This only happens when you ask, and what is stored stays encrypted.',
   'matrix.incoming': 'Verify this device',
   'matrix.match': 'They match',
   'matrix.mismatch': 'They don’t match',

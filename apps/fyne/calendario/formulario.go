@@ -5,7 +5,6 @@ package calendario
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +15,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 
@@ -109,7 +109,7 @@ var (
 )
 
 // correoValido es `isEmail`: la validación mínima; la de verdad la hace el servicio.
-var correoValido = regexp.MustCompile(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
+var correoValido = expresion.Perezosa(`^[^\s@]+@[^\s@]+\.[^\s@]+$`)
 
 // AccionesFormulario son lo que el formulario pide a la app, que es quien habla con el
 // servicio. `listo` se llama al terminar, con `ok` si hay que cerrar.

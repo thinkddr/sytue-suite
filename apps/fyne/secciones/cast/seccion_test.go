@@ -65,3 +65,37 @@ func TestCastEsSuProducto(t *testing.T) {
 		}
 	}
 }
+
+// D5: sin sesión, arrancar Cast monta su portada pública (LocalSinSesion=true) en lugar
+// de la página «Iniciar sesión».
+func TestCastPortadaPublicaSinSesion(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
+	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))
+	keyring.MockInit()
+	a := appDeCast{test.NewApp()}
+	defer a.Quit()
+	s := sesion.Abrir(a, "sytue.eu")
+
+	tr, err := Seccion.Traductor(s.Idioma())
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := a.NewWindow("Sytue Cast")
+	defer w.Close()
+	c := &conjunto.Contexto{Suite: s, App: a, Traductor: tr, Ventana: w, Producto: Seccion.Producto, Marca: Seccion.Marca, Nombre: "Sytue Cast"}
+	m, err := Seccion.Montar(c)
+	if err != nil {
+		t.Fatalf("Montar: %v", err)
+	}
+	defer m.Cerrar()
+	m.Arrancar()
+	slot, ok := m.Objeto.(*fyne.Container)
+	if !ok || len(slot.Objects) != 1 {
+		t.Fatalf("sin sesión al arrancar Cast la ranura tiene %T (%d)", m.Objeto, len(slot.Objects))
+	}
+	if _, esContenedor := slot.Objects[0].(*fyne.Container); !esContenedor {
+		t.Fatalf("sin sesión Cast no montó la portada pública: %T", slot.Objects[0])
+	}
+}

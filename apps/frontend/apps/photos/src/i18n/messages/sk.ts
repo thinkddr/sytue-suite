@@ -274,6 +274,8 @@ export const sk: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Čo je napísané na tabuli?',
   'viewer.askSend': 'Opýtať sa',
   'viewer.askFailed': 'Na otázku sa nepodarilo odpovedať',
+  'viewer.encryptedNote':
+    'Táto fotka sa dešifruje len na tomto zariadení. Podobné fotky, V okolí a spomienky ju nezahŕňajú a Sytue AI ju uvidí, len ak sa na ňu opýtate.',
   'viewer.askNotSaved': 'Odpoveď sa do fotky neukladá.',
   'viewer.infoDescription': 'Čo je na fotke',
   'viewer.infoTags': 'Štítky',

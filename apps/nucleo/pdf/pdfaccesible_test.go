@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // conEtiquetas es una página con ese contenido y esos elementos, que empiezan en el objeto 10
@@ -189,10 +190,10 @@ func TestCorregirLasEtiquetas(t *testing.T) {
 		{"delante", []CambioDeElemento{{ID: "0.3", Junto: "0.0", Donde: "delante"}}, "P(Cuatro) P(Uno) Sect(P(Dos)) Figure(Tres)"},
 		{"detrás", []CambioDeElemento{{ID: "0.0", Junto: "0.2", Donde: "detras"}}, "Sect(P(Dos)) Figure(Tres) P(Uno) P(Cuatro)"},
 		{"dentro", []CambioDeElemento{{ID: "0.2", Junto: "0.1", Donde: "dentro"}}, "P(Uno) Sect(P(Dos) Figure(Tres)) P(Cuatro)"},
-		{"fuera", []CambioDeElemento{{ID: "0.1.0", Junto: "0.3", Donde: "detras"}}, "P(Uno) Sect() Figure(Tres) P(Cuatro) P(Dos)"},
+		{"fuera", []CambioDeElemento{{ID: "0.1.0", Junto: "0.3", Donde: "detras"}}, "P(Uno) Figure(Tres) P(Cuatro) P(Dos)"},
 		{"los ID son los de antes", []CambioDeElemento{{ID: "0.0", Junto: "0.3", Donde: "detras"}, {ID: "0.1.0", Tipo: "H1"}, {ID: "0.0", Tipo: "H2"}}, "Sect(H1(Dos)) Figure(Tres) P(Cuatro) H2(Uno)"},
 		{"un adorno", []CambioDeElemento{{ID: "0.0", Adorno: true}}, "Sect(P(Dos)) Figure(Tres) P(Cuatro)"},
-		{"un adorno dentro de otro", []CambioDeElemento{{ID: "0.1.0", Adorno: true}}, "P(Uno) Sect() Figure(Tres) P(Cuatro)"},
+		{"un adorno dentro de otro", []CambioDeElemento{{ID: "0.1.0", Adorno: true}}, "P(Uno) Figure(Tres) P(Cuatro)"},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {
 			d := corregido(t, doc(t), CambiosDeEtiquetas{Elementos: c.cambios})
@@ -358,5 +359,56 @@ func TestPonerElTituloYElIdioma(t *testing.T) {
 	mal := "castellano"
 	if _, err := CambiarEtiquetasPDF(d, CambiosDeEtiquetas{Idioma: &mal}); err == nil {
 		t.Error("admite «castellano»")
+	}
+}
+
+// Con 20.000 elementos de estructura en el árbol, AccesibilidadPDF y PaginasRefluidas
+// deben responder en fracciones de segundo y no en varios segundos (sin recorridos O(N²)).
+func TestAccesibilidad20000ElementosRapida(t *testing.T) {
+	const secciones, porSeccion = 100, 200 // 100 Sect × 200 P = 20.101 elementos con Document
+	var docHijos strings.Builder
+	// Objetos 1..4: Catalog, Pages, Page, Contents; 5: Font; 6: StructTreeRoot; 7: Document.
+	// Secciones empiezan en 8; cada sección ocupa 1 + porSeccion objetos.
+	objs := make([]string, 0, 7+secciones*(1+porSeccion))
+	objs = append(objs,
+		"<< /Type /Catalog /Pages 2 0 R /StructTreeRoot 6 0 R /Lang (es) >>",
+		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 600 800] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> /StructParents 0 >>",
+		flujoPDF("", []byte("/P << /MCID 0 >> BDC BT /F1 10 Tf 50 700 Td (Hola) Tj ET EMC")),
+		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+		"<< /Type /StructTreeRoot /K 7 0 R >>",
+		"", // placeholder para Document (7)
+	)
+	for range secciones {
+		secNum := len(objs) + 1
+		fmt.Fprintf(&docHijos, "%d 0 R ", secNum)
+		var secHijos strings.Builder
+		for k := range porSeccion {
+			fmt.Fprintf(&secHijos, "%d 0 R ", secNum+1+k)
+		}
+		objs = append(objs, fmt.Sprintf("<< /Type /StructElem /S /Sect /P 7 0 R /K [%s] >>", secHijos.String()))
+		for range porSeccion {
+			objs = append(objs, fmt.Sprintf("<< /Type /StructElem /S /P /P %d 0 R /Pg 3 0 R /K 0 >>", secNum))
+		}
+	}
+	objs[6] = fmt.Sprintf("<< /Type /StructElem /S /Document /P 6 0 R /K [%s] >>", docHijos.String())
+	d := reabrir(t, pdfMinimo(t, fmt.Sprintf("<< /Size %d /Root 1 0 R >>", len(objs)+1), objs))
+
+	ini := time.Now()
+	inf := AccesibilidadPDF(d)
+	tAcc := time.Since(ini)
+	if !inf.Etiquetado || len(inf.Elementos) != maxElementosQueSeDicen || !inf.Recortado {
+		t.Fatalf("informe inesperado: etiquetado=%v elementos=%d recortado=%v", inf.Etiquetado, len(inf.Elementos), inf.Recortado)
+	}
+	iniRef := time.Now()
+	pags := d.PaginasRefluidas([]int{0})
+	tRef := time.Since(iniRef)
+	if len(pags) != 1 {
+		t.Fatalf("esperaba 1 página refluida, dio %d", len(pags))
+	}
+	// Con -race o carga alta en CI el límite de 10 s evita falsos positivos
+	// mientras atrapa cualquier regresión cuadrática (que pasa de decenas de segundos).
+	if tAcc > 10*time.Second || tRef > 10*time.Second {
+		t.Errorf("demasiado lento con 20.000 elementos: AccesibilidadPDF=%v PaginasRefluidas=%v", tAcc, tRef)
 	}
 }

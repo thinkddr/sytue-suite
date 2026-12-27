@@ -4,11 +4,11 @@
 package calcus
 
 import (
-	"regexp"
 	"sort"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -39,9 +39,9 @@ const (
 
 var (
 	// reConHoja es «Hoja!Nombre» o «'Mi hoja'!Nombre» (`CON_HOJA_RE`).
-	reConHoja = regexp.MustCompile(`^(?:'((?:[^']|'')+)'|([^!']+))!(.+)$`)
+	reConHoja = expresion.Perezosa(`^(?:'((?:[^']|'')+)'|([^!']+))!(.+)$`)
 	// reFormaNombre es lo que puede ser un nombre definido (`FORMA_NOMBRE_RE`).
-	reFormaNombre = regexp.MustCompile(`^[\p{L}_\\][\p{L}\p{N}_.\\?]*$`)
+	reFormaNombre = expresion.Perezosa(`^[\p{L}_\\][\p{L}\p{N}_.\\?]*$`)
 )
 
 // indiceHoja busca una hoja por su nombre sin distinguir mayúsculas, como Excel; -1 si
@@ -231,7 +231,7 @@ func (r *Rejilla) SeleccionarDestino(c1, f1, c2, f2 int) {
 		r.Seleccionar(c1, f1, false)
 		return
 	}
-	r.sel, r.ext = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2}
+	r.sel, r.ext, r.rangoSel = Celda{C: c1, F: f1}, &Celda{C: c2, F: f2}, nil
 	r.crecer(r.desX, r.desY)
 	r.aLaVista(c1, f1)
 	if r.AlMoverse != nil {

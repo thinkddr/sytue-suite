@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "The contents of “{name}” and of everything inside it will be erased from Sytue’s servers, along with their version history. There is no way to get it back afterwards, neither from here nor from support. In exchange, you free up the space it took.",
   "trash.purgeDenied": "“{name}” cannot be deleted",
   "trash.purgeFailed": "It could not be deleted.",
+  "trash.purgeSourceRetained": "The server still keeps part of the old copy (for example, if it is shared or changed after encryption).",
   "trash.purgeTitle": "Delete permanently?",
   "trash.purged": "“{name}” was permanently deleted.",
   "trash.restore": "Restore",

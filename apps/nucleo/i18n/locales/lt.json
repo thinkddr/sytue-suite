@@ -492,6 +492,7 @@
   "vault.accessDenied": "Šiuo metu jūsų paskyra neturi prieigos prie savo šifruotų duomenų šioje organizacijoje. Jei manote, kad tai klaida, kreipkitės į savo organizacijos administraciją.",
   "vault.addPasskey": "Pridėti prieigos raktą",
   "vault.addPasskeyBody": "Jūsų paskyra neturi Sytue slaptažodžio: jūsų šifruotus duomenis atveria tai palaikantis prieigos raktas. Pridėkite jį naršyklėje; paprastai tinka šio įrenginio raktas (piršto atspaudas, veidas ar ekrano užraktas). Kai baigsite, grįšite čia ir jūsų duomenys atsivers.",
+  "vault.aiNote": "Šis turinys yra visapusiškai šifruotas. Jei naudojate „Sytue AI“, šis įrenginys jį nusiunčia, kad būtų galima perskaityti ir atsakyti. Tai vyksta tik jums paprašius, o tai, kas išsaugota, lieka šifruota.",
   "vault.attention": "Jūsų šifruotiems duomenims reikia dėmesio",
   "vault.copyCancel": "Atšaukti kopijavimą",
   "vault.copyCancelHint": "Jei kopijavimas sustojo, galite jį atšaukti: niekas neištrinama.",

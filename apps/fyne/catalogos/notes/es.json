@@ -424,7 +424,7 @@
   "layout.list": "Lista",
   "layout.list.hint": "Una nota detrás de otra",
   "layout.tree": "Árbol",
-  "layout.tree.hint": "Las notas en árbol a la izquierda y la nota a la derecha. Es la vista por defecto.",
+  "layout.tree.hint": "Las notas en árbol a la izquierda y la nota a la derecha.",
   "link.calendar": "Evento vinculado",
   "link.calendarAdd": "Vincular un evento del calendario",
   "link.roomsBoard": "Cuaderno de esta sala",

@@ -149,7 +149,7 @@ export const ro: AppCatalog<typeof en> = {
   'notebook.title': 'Nume',
   'layout.label': 'Aranjare',
   'layout.tree': 'Arbore',
-  'layout.tree.hint': 'Notițele ca arbore în stânga, notița în dreapta. Varianta implicită.',
+  'layout.tree.hint': 'Notițele ca arbore în stânga, notița în dreapta.',
   'tree.rename': 'Redenumește',
   'tree.newInside': 'Notiță nouă înăuntru',
   'tree.unnest': 'Scoate din părintele ei',

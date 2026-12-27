@@ -263,6 +263,8 @@ export const ro: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Ce scrie pe indicator?',
   'viewer.askSend': 'Întreabă',
   'viewer.askFailed': 'Nu s-a putut răspunde la întrebare',
+  'viewer.encryptedNote':
+    'Această fotografie este decriptată doar pe acest dispozitiv. Fotografiile similare, În apropiere și amintirile nu o includ, iar Sytue AI o vede doar dacă întrebi despre ea.',
   'viewer.askNotSaved': 'Răspunsul nu se salvează în fotografie.',
   'viewer.infoDescription': 'Ce este în fotografie',
   'viewer.infoTags': 'Etichete',

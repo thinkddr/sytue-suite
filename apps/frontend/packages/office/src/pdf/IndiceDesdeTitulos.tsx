@@ -143,6 +143,7 @@ export function PonerPaginaDeIndice({
         class="flex flex-col gap-2 px-2 pb-2"
         onSubmit={(e) => {
           e.preventDefault();
+          if (trabajando) return;
           void onAplicar(
             {
               op: 'paginas',
@@ -167,7 +168,11 @@ export function PonerPaginaDeIndice({
           />
           <span class="text-text-subtle text-2xs">{t('pdf.insert.afterHint')}</span>
         </Etiquetado>
-        <button type="submit" disabled={trabajando} class={`${BOTON} self-start`}>
+        <button
+          type="submit"
+          aria-disabled={trabajando || undefined}
+          class={`${BOTON} self-start aria-disabled:opacity-40`}
+        >
           {t('pdf.apply')}
         </button>
       </form>

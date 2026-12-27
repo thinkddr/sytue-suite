@@ -120,7 +120,7 @@ func (r *renglonDeTexto) juntar(q *renglonDeTexto) {
 		l.base += q.b - r.b
 		r.letras = append(r.letras, l)
 	}
-	r.ops, r.repintados = slices.Concat(r.ops, q.ops), slices.Concat(r.repintados, q.repintados)
+	r.ops, r.repintados, r.signos = slices.Concat(r.ops, q.ops), slices.Concat(r.repintados, q.repintados), slices.Concat(r.signos, q.signos)
 	r.hasta, r.sigue = q.hasta, q.sigue
 	r.dominante = estiloDominante(r.letras)
 	r.em = r.dominante.em()
@@ -129,11 +129,21 @@ func (r *renglonDeTexto) juntar(q *renglonDeTexto) {
 // cadenaDeBloques son los bloques enlazados, en su orden. Siempre son más de uno.
 type cadenaDeBloques struct {
 	n       int64
+	global  bool // enlaza bloques de páginas distintas
 	bloques []*bloqueDeTexto
 }
 
-// enCadenas junta los enlazados de una página.
+// enCadenas junta los enlazados de una página (los locales; los globales se arman entre páginas).
 func enCadenas(bs []*bloqueDeTexto) {
+	juntarCadenas(bs, false)
+}
+
+// enCadenasGlobales junta los enlazados marcados como /Global entre varias páginas.
+func enCadenasGlobales(bs []*bloqueDeTexto) {
+	juntarCadenas(bs, true)
+}
+
+func juntarCadenas(bs []*bloqueDeTexto, soloGlobales bool) {
 	cadenas := map[claveDeBloque]*cadenaDeBloques{}
 	lugar := func(b *bloqueDeTexto) int64 {
 		_, props := b.renglones[0].apuntado()
@@ -144,13 +154,21 @@ func enCadenas(bs []*bloqueDeTexto) {
 			continue
 		}
 		_, props := b.renglones[0].apuntado()
-		k := claveDeBloque{b.primero().nivel, enteroApuntado(props["Cadena"])}
-		if k.n == 0 {
+		esGlobal, _ := props["Global"].(bool)
+		if esGlobal != soloGlobales {
 			continue
+		}
+		n := enteroApuntado(props["Cadena"])
+		if n == 0 {
+			continue
+		}
+		k := claveDeBloque{b.primero().nivel, n}
+		if soloGlobales {
+			k = claveDeBloque{nil, n}
 		}
 		c := cadenas[k]
 		if c == nil {
-			c = &cadenaDeBloques{n: k.n}
+			c = &cadenaDeBloques{n: k.n, global: soloGlobales}
 			cadenas[k] = c
 		}
 		if len(c.bloques) == 0 || mismoRumbo(c.bloques[0].primero(), b.primero()) {
@@ -219,7 +237,10 @@ type apunteDeRenglon struct {
 	alinear                        string
 	viene, sigue                   int // un salto, o sinSalto
 	bloque, renglon, cadena, lugar int64
+	global                         bool // cadena entre páginas
 	caja                           []float64
+	ancho                          float64 // ancho de la columna, si los renglones no llegan a él
+	cuerpo                         float64 // relación cuerpo del bloque / cuerpo del renglón si va entero subido o bajado
 	espaciado                      espaciadoDeBloque
 	em                             float64 // la letra del renglón; cero, no se dice el espaciado
 }
@@ -243,6 +264,12 @@ func (a apunteDeRenglon) marca() string {
 		if e.apuntadas {
 			props["Palabras"] = exacto(e.palabras / a.em)
 		}
+		if a.ancho > 0 && a.cadena == 0 {
+			props["Ancho"] = exacto(a.ancho / a.em)
+		}
+	}
+	if a.cuerpo > 1 && a.cuerpo < 10 {
+		props["Cuerpo"] = exacto(a.cuerpo)
 	}
 	if a.cadena != 0 {
 		caja := make(pdfArray, len(a.caja))
@@ -250,6 +277,9 @@ func (a apunteDeRenglon) marca() string {
 			caja[i] = exacto(v)
 		}
 		props["Cadena"], props["Lugar"], props["Caja"] = a.cadena, a.lugar, caja
+		if a.global {
+			props["Global"] = true
+		}
 	}
 	return marcaEnLinea(marcaDeRenglon, props)
 }
@@ -337,7 +367,7 @@ func (w *escritorDeTexto) marcar(r *renglonDeTexto, marca string, da, db float64
 	if !quieto {
 		w.llevarRayas(r, mover, nil)
 	}
-	for _, x := range slices.Concat(r.ops, r.repintados) {
+	for _, x := range r.todosOps() {
 		if k, _ := x.apuntado(); k >= 0 && w.soloSuya(x, k, r) {
 			if w.junto(x, k).marca = marca; !quieto {
 				w.operadorTal(x, mover, &cambioDeEstilo{}, "")
@@ -362,13 +392,15 @@ type marcaDe struct {
 func (w *escritorDeTexto) soloSuya(x *textoMostrado, k int, r *renglonDeTexto) bool {
 	if w.marcas == nil {
 		w.marcas = map[marcaDe][]*renglonDeTexto{}
-		for _, b := range w.todos {
-			for _, q := range b.renglones {
-				for _, y := range slices.Concat(q.ops, q.repintados) {
-					if j, _ := y.apuntado(); j >= 0 {
-						m := marcaDe{y.nivel, j}
-						if !slices.Contains(w.marcas[m], q) {
-							w.marcas[m] = append(w.marcas[m], q)
+		for _, pag := range w.paginas {
+			for _, b := range pag.todos {
+				for _, q := range b.renglones {
+					for _, y := range q.todosOps() {
+						if j, _ := y.apuntado(); j >= 0 {
+							m := marcaDe{y.nivel, j}
+							if !slices.Contains(w.marcas[m], q) {
+								w.marcas[m] = append(w.marcas[m], q)
+							}
 						}
 					}
 				}
@@ -442,6 +474,26 @@ func vanJuntos(bs []*bloqueDeTexto) error {
 	return nil
 }
 
+// vanEnlazados dice si esos bloques pueden enlazarse: en la misma página exigen el mismo nivel, y
+// entre páginas distintas solo requieren el mismo rumbo.
+func vanEnlazados(bs []*bloqueDeTexto) error {
+	if len(bs) < 2 {
+		return errVariosTextos
+	}
+	x := bs[0].primero()
+	porPagina := map[int]*nivelDeContenido{bs[0].pagina: x.nivel}
+	for _, b := range bs[1:] {
+		if !mismoRumbo(b.primero(), x) {
+			return errTextosAparte
+		}
+		if prev, ok := porPagina[b.pagina]; ok && prev != b.primero().nivel {
+			return errTextosAparte
+		}
+		porPagina[b.pagina] = b.primero().nivel
+	}
+	return nil
+}
+
 func unaVez(bs []*bloqueDeTexto) []*bloqueDeTexto {
 	var out []*bloqueDeTexto
 	for _, b := range bs {
@@ -507,7 +559,7 @@ func (w *escritorDeTexto) unir(bs []*bloqueDeTexto) error {
 		if b.enlace != nil && a.cadena == 0 {
 			quedan := slices.DeleteFunc(slices.Clone(b.enlace.bloques), func(q *bloqueDeTexto) bool { return slices.Contains(bs, q) })
 			if len(quedan) > 0 {
-				a.cadena, a.lugar = b.enlace.n, int64(slices.Index(b.enlace.bloques, b)+1)
+				a.cadena, a.lugar, a.global = b.enlace.n, int64(slices.Index(b.enlace.bloques, b)+1), b.enlace.global
 				u.filas[len(u.filas)-1].sigue = b.ultimo().sigue
 			}
 		}
@@ -586,7 +638,23 @@ func (w *escritorDeTexto) enlazar(bs []*bloqueDeTexto) error {
 		n = cmp.Or(n, b.enlace.n)
 	}
 	todos = unaVez(todos)
-	if err := vanJuntos(todos); err != nil {
+	if len(todos) < 2 {
+		return errVariosTextos
+	}
+	// Si algún bloque es soloMover y todos comparten nivel en su página, avisamos errSoloMover.
+	mismosNiveles := true
+	porPag := map[int]*nivelDeContenido{todos[0].pagina: todos[0].primero().nivel}
+	for _, b := range todos[1:] {
+		if prev, ok := porPag[b.pagina]; ok && prev != b.primero().nivel {
+			mismosNiveles = false
+			break
+		}
+		porPag[b.pagina] = b.primero().nivel
+	}
+	if mismosNiveles && slices.ContainsFunc(todos, func(b *bloqueDeTexto) bool { return b.soloMover != "" }) {
+		return errSoloMover
+	}
+	if err := vanEnlazados(todos); err != nil {
 		return err
 	}
 	if slices.ContainsFunc(todos, func(b *bloqueDeTexto) bool { return b.soloMover != "" }) {
@@ -597,6 +665,7 @@ func (w *escritorDeTexto) enlazar(bs []*bloqueDeTexto) error {
 }
 
 func (w *escritorDeTexto) apuntarCadena(n int64, bs []*bloqueDeTexto) {
+	global := slices.ContainsFunc(bs[1:], func(b *bloqueDeTexto) bool { return b.pagina != bs[0].pagina })
 	for i, b := range bs {
 		sigue := saltoDuro
 		if i+1 < len(bs) {
@@ -605,7 +674,7 @@ func (w *escritorDeTexto) apuntarCadena(n int64, bs []*bloqueDeTexto) {
 				sigue = comoSeJuntan(b.ultimo(), bs[i+1].renglones[0], caja.izquierda+caja.ancho)
 			}
 		}
-		w.apuntarEntero(b, n, int64(i+1), sigue)
+		w.apuntarEntero(b, n, int64(i+1), global, sigue)
 	}
 }
 
@@ -616,10 +685,10 @@ func (c *cadenaDeBloques) van(uno, otro *bloqueDeTexto) bool {
 }
 
 // apuntarEntero vuelve a apuntar un bloque como estaba, con ese lugar en esa cadena o en ninguna.
-func (w *escritorDeTexto) apuntarEntero(b *bloqueDeTexto, cadena, lugar int64, sigue salto) {
+func (w *escritorDeTexto) apuntarEntero(b *bloqueDeTexto, cadena, lugar int64, global bool, sigue salto) {
 	filas := filasSueltas(b.renglones)
 	filas[len(filas)-1].sigue = sigue
-	a := apunteDeRenglon{alinear: b.alinear, bloque: b.bloque, cadena: cadena, lugar: lugar, espaciado: b.espaciado}
+	a := apunteDeRenglon{alinear: b.alinear, bloque: b.bloque, cadena: cadena, lugar: lugar, global: global, espaciado: b.espaciado}
 	if a.bloque == 0 {
 		a.bloque = w.numeroNuevo()
 	}
@@ -643,7 +712,7 @@ func (w *escritorDeTexto) soltar(bs []*bloqueDeTexto) error {
 		return errSinEnlace
 	}
 	for _, b := range unaVez(libres) {
-		w.apuntarEntero(b, 0, 0, saltoDuro)
+		w.apuntarEntero(b, 0, 0, false, saltoDuro)
 	}
 	return nil
 }
@@ -686,13 +755,13 @@ func (w *escritorDeTexto) partir(b *bloqueDeTexto, en []int) error {
 			k.fondo = max(k.fondo, caja.fondo-(caja.base-k.base))
 		}
 		if b.enlace != nil {
-			a.cadena, a.lugar = b.enlace.n, lugar+int64(i)
+			a.cadena, a.lugar, a.global = b.enlace.n, lugar+int64(i), b.enlace.global
 		}
 		w.apuntarFilas(filas, a, k)
 	}
 	if b.enlace != nil {
 		for i, q := range b.enlace.bloques[lugar:] {
-			w.apuntarEntero(q, b.enlace.n, lugar+int64(len(partes)+i), q.ultimo().sigue)
+			w.apuntarEntero(q, b.enlace.n, lugar+int64(len(partes)+i), b.enlace.global, q.ultimo().sigue)
 		}
 	}
 	return nil

@@ -5,12 +5,12 @@ package docus
 
 import (
 	"encoding/json"
-	"regexp"
 	"strings"
 	"unicode"
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // La AUTOCORRECCIÓN al escribir: comillas tipográficas en el idioma del documento, rayas,
@@ -143,13 +143,13 @@ const (
 )
 
 var (
-	reDireccion = regexp.MustCompile(`(?i)://|^www\.|@|\\|^[/~]|\.[a-z]{2,}/`)
-	reTrasSigno = regexp.MustCompile(`[-!<]--$`)
-	reConSenas  = regexp.MustCompile(`[\p{Lu}\p{N}.\\/_=]`)
-	reFinFrase  = regexp.MustCompile(`([^` + blancoJS + `]*)[.!?…]` + cierres)
-	reTrasPunto = regexp.MustCompile(`…` + cierres)
-	reTrasDuda  = regexp.MustCompile(`[!?]` + cierres)
-	reCifras    = regexp.MustCompile(`^\d+$`)
+	reDireccion = expresion.Perezosa(`(?i)://|^www\.|@|\\|^[/~]|\.[a-z]{2,}/`)
+	reTrasSigno = expresion.Perezosa(`[-!<]--$`)
+	reConSenas  = expresion.Perezosa(`[\p{Lu}\p{N}.\\/_=]`)
+	reFinFrase  = expresion.Perezosa(`([^` + blancoJS + `]*)[.!?…]` + cierres)
+	reTrasPunto = expresion.Perezosa(`…` + cierres)
+	reTrasDuda  = expresion.Perezosa(`[!?]` + cierres)
+	reCifras    = expresion.Perezosa(`^\d+$`)
 )
 
 func abreAntes(r rune) bool {

@@ -614,6 +614,8 @@ export const pl: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'W jego folderze jest już element o nazwie „{name}”.',
   'trash.restoreFailed': 'Nie udało się przywrócić.',
   'trash.purged': '„{name}” usunięto na stałe.',
+  'trash.purgeSourceRetained':
+    'Serwer nadal przechowuje część starej kopii (na przykład jeśli jest udostępniana lub zmieniła się po zaszyfrowaniu).',
   'trash.purgeDenied': 'Nie można usunąć „{name}”',
   'trash.purgeFailed': 'Nie udało się usunąć.',
   'trash.emptyAll': 'Opróżnij kosz',

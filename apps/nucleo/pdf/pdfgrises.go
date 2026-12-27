@@ -22,9 +22,10 @@ import (
 	"image/jpeg"
 	"maps"
 	"math"
-	"regexp"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // PasarAGrisesPDF devuelve una copia en escala de grises y las páginas, desde 0, donde queda
@@ -257,7 +258,7 @@ func (a *aGrises) arrayGris(o pdfObj, ec *espacioColor) (pdfObj, bool) {
 // --- Diccionarios ------------------------------------------------------------------
 
 // colorDeCSS es un color dentro del texto con formato de un comentario o de un campo.
-var colorDeCSS = regexp.MustCompile(`(?i)(color\s*[:=]\s*["']?)#([0-9a-f]{6})`)
+var colorDeCSS = expresion.Perezosa(`(?i)(color\s*[:=]\s*["']?)#([0-9a-f]{6})`)
 
 // ajustar cambia los colores que un diccionario lleva puestos.
 func (a *aGrises) ajustar(e *PDFEnsamblador, origen, copia pdfDict) {

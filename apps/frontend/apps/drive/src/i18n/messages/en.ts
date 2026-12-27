@@ -621,6 +621,8 @@ export const en = {
   'trash.restoreConflict': 'There is already an item called “{name}” in its folder.',
   'trash.restoreFailed': 'It could not be restored.',
   'trash.purged': '“{name}” was permanently deleted.',
+  'trash.purgeSourceRetained':
+    'The server still keeps part of the old copy (for example, if it is shared or changed after encryption).',
   'trash.purgeDenied': '“{name}” cannot be deleted',
   'trash.purgeFailed': 'It could not be deleted.',
   'trash.emptyAll': 'Empty trash',

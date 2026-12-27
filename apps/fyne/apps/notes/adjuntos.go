@@ -141,7 +141,7 @@ func (p *Pantalla) adjuntar(n Nota) {
 		if err != nil || len(rutas) == 0 {
 			return // cancelar el selector no es un error
 		}
-		nuevos := p.leerLosQueCaben(n.ID, rutas)
+		nuevos := p.leerLosQueCaben(n.ID, rutas, false)
 		if len(nuevos) == 0 {
 			return
 		}
@@ -149,15 +149,32 @@ func (p *Pantalla) adjuntar(n Nota) {
 	})
 }
 
-// leerLosQueCaben lee los elegidos que caben en la nota, contando lo que ya lleva, y dice si
-// alguno se ha quedado fuera. El tamaño se mira antes de leer nada. Fuera del hilo.
-func (p *Pantalla) leerLosQueCaben(id string, rutas []string) []Adjunto {
-	ocupado := int64(0)
+// ocupaNota es lo que ya llevan los datos de la nota. Fuera del hilo de la interfaz.
+func (p *Pantalla) ocupaNota(id string) (ocupado int64) {
 	p.enHiloEsperar(func() {
 		if n, ok := p.nota(id); ok {
 			ocupado = int64(len(n.Datos))
 		}
 	})
+	return ocupado
+}
+
+// ocupaAdjunto es lo que un fichero de ese tamaño añade a los datos de la nota: en base64, cuatro
+// letras por cada tres bytes; y el nombre, el tipo y las comillas.
+func ocupaAdjunto(tam int64) int64 { return (tam+2)/3*4 + 512 }
+
+// leerLosQueCaben lee los elegidos que caben en la nota, contando lo que ya lleva, y dice si
+// alguno se ha quedado fuera. El tamaño se mira antes de leer nada. Con `imagen` son para verse
+// en el texto, y las que hace falta van preparadas (imagenParaElTexto). Fuera del hilo.
+func (p *Pantalla) leerLosQueCaben(id string, rutas []string, imagen bool) []Adjunto {
+	ocupado := p.ocupaNota(id)
+	todos := ocupado
+	for _, r := range rutas {
+		if info, err := os.Stat(r); err == nil {
+			todos += ocupaAdjunto(info.Size())
+		}
+	}
+	ctx, _ := p.contextoTrabajo()
 	var out []Adjunto
 	grande, fallo := false, false
 	for _, r := range rutas {
@@ -166,8 +183,14 @@ func (p *Pantalla) leerLosQueCaben(id string, rutas []string) []Adjunto {
 			fallo = true
 			continue
 		}
-		// En base64, cuatro letras por cada tres bytes; y el nombre, el tipo y las comillas.
-		ocupa := (info.Size()+2)/3*4 + 512
+		if imagen && info.Size() <= maxFicheroImagen {
+			if a, ok := imagenParaElTexto(ctx, r, todos > MaxDatosNota, MaxDatosNota-ocupado); ok {
+				ocupado += ocupaAdjunto(a.Size)
+				out = append(out, a)
+				continue
+			}
+		}
+		ocupa := ocupaAdjunto(info.Size())
 		if ocupado+ocupa > MaxDatosNota {
 			grande = true
 			continue

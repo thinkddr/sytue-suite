@@ -5,12 +5,12 @@ package rooms
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Respuestas guardadas: textos que se escriben a menudo, con un nombre corto. Se meten en
@@ -35,9 +35,9 @@ type Respuesta struct {
 }
 
 var (
-	noEsDeNombre  = regexp.MustCompile(`[^a-z0-9]+`)
-	principioRaro = regexp.MustCompile(`^[^a-z]+`)
-	finDeGuiones  = regexp.MustCompile(`-+$`)
+	noEsDeNombre  = expresion.Perezosa(`[^a-z0-9]+`)
+	principioRaro = expresion.Perezosa(`^[^a-z]+`)
+	finDeGuiones  = expresion.Perezosa(`-+$`)
 )
 
 // NombreDeRespuesta es «Buenos días» → «buenos-dias»: lo que se teclea tras la barra.

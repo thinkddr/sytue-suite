@@ -28,6 +28,7 @@ type bovedaConMarca struct {
 	err     error
 	reset   *service.PQVaultExpect
 	copia   string
+	citados []string
 	claim   service.PQVaultCopyClaim
 	retirar string
 	borrar  *service.PQVaultErase
@@ -45,6 +46,7 @@ func (b *bovedaConMarca) PutPQVaultKey(ctx context.Context, _ string, _ recovery
 
 func (b *bovedaConMarca) AppendPQVaultRecord(ctx context.Context, _, _, _ string, _ json.RawMessage) (service.PQVaultRecord, error) {
 	b.copia = store.PQVaultCopyFrom(ctx)
+	b.citados = store.PQVaultCitedBlobsFrom(ctx)
 	return service.PQVaultRecord{}, b.err
 }
 
@@ -149,5 +151,11 @@ func TestPQVaultCopyEndpoints(t *testing.T) {
 		if w := pedirBoveda(t, h.DeletePQVaultCopy, http.MethodDelete, "/api/v1/pq-vault/drive/copy"+q, ""); w.Code != http.StatusBadRequest {
 			t.Fatalf("retirar %q: %d", q, w.Code)
 		}
+	}
+	b.citados = nil
+	if w := pedirBoveda(t, h.AppendPQVaultRecord, http.MethodPost, "/api/v1/pq-vault/drive/records",
+		`{"vault_id":"!pqv_a","transaction_id":"t2","payload":{},"blobs":["AAAAAAAAAAAAAAAAAAAAAAAAAA","BBBBBBBBBBBBBBBBBBBBBBBBBB"]}`); w.Code != http.StatusCreated ||
+		len(b.citados) != 2 || b.citados[0] != "AAAAAAAAAAAAAAAAAAAAAAAAAA" || b.citados[1] != "BBBBBBBBBBBBBBBBBBBBBBBBBB" {
+		t.Fatalf("publicar con blobs citados: %d %v", w.Code, b.citados)
 	}
 }

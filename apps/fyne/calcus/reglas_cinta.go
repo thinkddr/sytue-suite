@@ -537,8 +537,8 @@ func (r *muestraReglaRenderer) Refresh() {
 
 // formValidacion es el estado del formulario de validación.
 type formValidacion struct {
-	tipo, texto, op, a, b, formula, error string
-	entero, estricta                      bool
+	tipo, texto, op, a, b, formula, errorTitulo, error string
+	entero, estricta                                   bool
 	// origen es de dónde sale la lista (un rango o un nombre), si no se escriben sus valores;
 	// titulo y aviso, el mensaje de entrada.
 	origen, titulo, aviso string
@@ -591,6 +591,9 @@ func (lz *Lienzo) abrirValidacion(c *editor.Contexto, disparador *editor.BotonCi
 		}
 	}
 	filas = append(filas, lz.camposValidacion(c, f, etiquetado, rehacer, alDia, func() { em.Recolocar() })...)
+	errTitulo := ui.NuevaEntrada("").ConPropia(campoPanel)
+	errTitulo.PonerTexto(f.errorTitulo)
+	errTitulo.AlCambiar(func(s string) { f.errorTitulo = s })
 	errMsg := ui.NuevaEntrada(c.Traducir("data.validation.invalid")).ConPropia(campoPanel)
 	errMsg.PonerTexto(f.error)
 	errMsg.AlCambiar(func(s string) { f.error = s })
@@ -614,7 +617,7 @@ func (lz *Lienzo) abrirValidacion(c *editor.Contexto, disparador *editor.BotonCi
 	})
 	alDia()
 	filas = append(filas, etiquetado("sheet.valid.promptTitle", titulo), etiquetado("sheet.valid.prompt", aviso),
-		etiquetado("data.validation.errorMsg", errMsg), estricta, aplicar)
+		etiquetado("sheet.valid.errorTitle", errTitulo), etiquetado("data.validation.errorMsg", errMsg), estricta, aplicar)
 	em = abrirEmergente(disparador, conTopeVivo(altoPanelLargo, panel{ancho: anchoPanelValidacion, hueco: tema.Espacio(1.5), filas: filas}.objeto()))
 }
 
@@ -729,7 +732,9 @@ func (lz *Lienzo) cargaValidacion(f *formValidacion, rango string) (map[string]a
 // comunes pone lo que lleva cualquier criterio: si es estricto y sus mensajes.
 func (f *formValidacion) comunes(p map[string]any) {
 	p["strict"] = f.estricta
-	for campo, texto := range map[string]string{"error": f.error, "promptTitle": f.titulo, "prompt": f.aviso} {
+	for campo, texto := range map[string]string{
+		"errorTitle": f.errorTitulo, "error": f.error, "promptTitle": f.titulo, "prompt": f.aviso,
+	} {
 		if t := strings.TrimSpace(texto); t != "" {
 			p[campo] = t
 		}

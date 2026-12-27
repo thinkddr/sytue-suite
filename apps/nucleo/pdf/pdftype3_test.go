@@ -220,3 +220,35 @@ func TestType3GlifoRepetidoSaleIgual(t *testing.T) {
 		}
 	}
 }
+
+// Un texto largo en Type 3 con glifos repetidos (vectoriales y con d1) reutiliza
+// los mapas de bits en caché y pinta cada repetición idéntica.
+func TestType3CacheDeGlifosIdentico(t *testing.T) {
+	glifo := "500 0 50 50 450 650 d1 50 50 400 600 re f"
+	var contenido strings.Builder
+	contenido.WriteString("BT /F3 10 Tf 1 0 0 rg ")
+	for fila := range 20 {
+		fmt.Fprintf(&contenido, "1 0 0 1 10 %d Tm (%s) Tj ", 90-fila*4, strings.Repeat("A", 40))
+	}
+	contenido.WriteString("ET")
+	d, err := LeerPDF(pdfConContenido(t, contenido.String(),
+		`/Resources << /Font << /F3 5 0 R >> >>`,
+		`<< /Type /Font /Subtype /Type3 /FontBBox [0 0 0 0] `+
+			`/FontMatrix [0.001 0 0 0.001 0 0] /CharProcs 6 0 R `+
+			`/Encoding << /Differences [65 /cuadro] >> /FirstChar 65 /LastChar 65 /Widths [500] >>`,
+		`<< /cuadro 7 0 R >>`,
+		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(glifo), glifo)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := d.RenderizarPaginaRGBA(0, OpcionesRender{Escala: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// La primera A y la décima A de la primera fila (x=10 y x=55, y=90 → py=10) deben salir rojas.
+	for _, x := range []int{12, 57, 17} {
+		if p := img.RGBAAt(x, 7); p.R < 200 || p.G > 50 || p.B > 50 {
+			t.Errorf("en x=%d el glifo cacheado no salió rojo: %v", x, p)
+		}
+	}
+}

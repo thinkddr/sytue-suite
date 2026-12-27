@@ -120,7 +120,7 @@ export async function eraseDriveItems(
   host: DriveEraseHost,
   targets: readonly DriveEraseTarget[],
   signal: AbortSignal,
-): Promise<{ erased: number; failed: number }> {
+): Promise<{ erased: number; failed: number; sourceRetained?: number }> {
   const wanted = new Set<string>();
   for (const { kind, id } of targets) {
     if (kind !== 'file' && kind !== 'folder') invalid();
@@ -129,6 +129,7 @@ export async function eraseDriveItems(
   }
   const planner = new Planner(host, wanted),
     { done, failed } = planner;
+  let sourceRetained = 0;
   try {
     for (let refused = 0; ;) {
       signal.throwIfAborted();
@@ -139,7 +140,8 @@ export async function eraseDriveItems(
         batch = await planner.next(nodes, signal);
       if (!batch) break;
       try {
-        await host.repository.erase(version, batch.erasure, signal);
+        const result = await host.repository.erase(version, batch.erasure, signal);
+        sourceRetained += result.sourceRetained ?? 0;
         refused = 0;
       } catch (error) {
         signal.throwIfAborted();
@@ -164,10 +166,18 @@ export async function eraseDriveItems(
   } catch (error) {
     signal.throwIfAborted();
     if (done.size === 0) throw error;
-    return { erased: done.size, failed: wanted.size - done.size };
+    return {
+      erased: done.size,
+      failed: wanted.size - done.size,
+      ...(sourceRetained > 0 ? { sourceRetained } : {}),
+    };
   }
   if (done.size === 0 && failed.size > 0) throw failed.values().next().value;
-  return { erased: done.size, failed: failed.size };
+  return {
+    erased: done.size,
+    failed: failed.size,
+    ...(sourceRetained > 0 ? { sourceRetained } : {}),
+  };
 }
 
 class Planner {

@@ -3173,7 +3173,7 @@ export const de: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Dieses PDF liegt in Ihrem verschlüsselten Drive: Es wird nur auf diesem Gerät entschlüsselt, wo Sie es ansehen, kommentieren, ausfüllen, organisieren, schützen, schwärzen, bearbeiten, vergleichen, drucken und signieren können. Was Sie speichern, geht verschlüsselt zurück.',
   'pdf.vault.serverOnly':
-    'Mit Ihrem verschlüsselten Drive sind Signaturanfragen, Texterkennung und der Assistent nicht verfügbar: Sie setzen voraus, dass der Dienst das PDF liest. Alles andere geschieht auf diesem Gerät.',
+    'Mit Ihrem verschlüsselten Drive sind Signaturanfragen und Texterkennung nicht verfügbar: Sie setzen voraus, dass der Dienst das PDF liest. Der Assistent erhält den Inhalt nur, wenn Sie ihn verwenden. Alles andere geschieht auf diesem Gerät.',
   'pdf.vault.notFound.title': 'Dieses PDF ist nicht in Ihrem verschlüsselten Drive',
   'pdf.vault.notFound.description':
     'Es wurde vielleicht verschoben oder gelöscht. Suchen Sie es in Sytue Drive.',
@@ -4283,6 +4283,8 @@ export const de: AppCatalog<typeof en> = {
   'pdf.select.many': 'Mehrere auswählen',
   'pdf.field.hint':
     'Wählen Sie ein Feld, um es zu ändern, mit der Umschalttaste ein weiteres, oder zeichnen Sie ein neues.',
+  'pdf.field.hint.touch':
+    'Tippen Sie auf ein Feld, um es zu ändern, wählen Sie mehrere über seine Leiste oder zeichnen Sie ein neues.',
   'pdf.field.repeat': 'Auf anderen Seiten wiederholen',
   'pdf.field.kind.radio': 'Optionsfeld',
   'pdf.saved.fieldsChanged': 'Felder geändert',
@@ -4314,6 +4316,8 @@ export const de: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Text bearbeiten',
   'pdf.block.hint':
     'Klicken Sie auf einen Text, um ihn zu verschieben, und doppelklicken Sie, um darin zu schreiben; ein Klick auf eine freie Stelle fügt einen neuen hinzu.',
+  'pdf.block.hint.touch':
+    'Tippen Sie auf einen Text, um ihn auszuwählen, und erneut, um darin zu schreiben, oder auf eine freie Stelle für einen neuen.',
   'pdf.block.keys':
     'Eingabe zum Schreiben, Pfeiltasten zum Verschieben, Strg und Pfeiltasten zum Ändern der Breite, Umschalt und Eingabe zum Auswählen eines weiteren, Entf zum Entfernen.',
   'pdf.block.name': 'Text: {text}',
@@ -5192,6 +5196,7 @@ export const de: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Das ist weder ein Bereich noch ein Name dieser Arbeitsmappe.',
   'sheet.valid.promptTitle': 'Titel der Eingabemeldung',
   'sheet.valid.prompt': 'Eingabemeldung',
+  'sheet.valid.errorTitle': 'Titel der Fehlermeldung',
   'sheet.period.today': 'Heute',
   'sheet.period.yesterday': 'Gestern',
   'sheet.period.tomorrow': 'Morgen',
@@ -5238,4 +5243,58 @@ export const de: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Die Probe hat {total} gedauert. Möchten Sie die Zeit jeder Folie für das automatische Weiterschalten speichern?',
   'slides.find.locked': 'Gesperrter Text wurde nicht geändert',
+  'pdf.measure.calibrate': 'Maßstab kalibrieren',
+  'pdf.measure.calibrateHint': 'Zeichnen Sie eine Linie über eine bekannte Länge auf der Seite.',
+  'pdf.measure.knownLength': 'Bekannte Länge',
+  'pdf.measure.unit': 'Einheit',
+  'pdf.measure.applyScale': 'Maßstab anwenden',
+  'pdf.measure.saveToPage': 'Auf Seite speichern',
+  'pdf.measure.savedScale': 'Messmaßstab gespeichert.',
+  'pdf.measure.fromPlan': 'Aus Plan (1:{n})',
+  'pdf.measure.perPage': 'Nur diese Seite',
+  'pdf.measure.allPages': 'Alle Seiten',
+  'pdf.print.marks': 'Schnitt- und Anschnittmarken',
+  'pdf.print.bleed': 'Anschnitt (mm)',
+  'pdf.print.overprint': 'Überdrucken simulieren',
+  'pdf.print.byBookmarks': 'Nach Lesezeichen auswählen',
+  'pdf.print.bookmarksHint': 'Wählen Sie die Lesezeichen aus, deren Seiten gedruckt werden sollen.',
+  'pdf.export.interlaced': 'Interlaced (progressiv)',
+  'pdf.template.title': 'Aus einer Vorlage',
+  'pdf.template.pick': 'Vorlage',
+  'pdf.template.size': 'Seitengröße',
+  'pdf.template.landscape': 'Querformat',
+  'pdf.template.pages': 'Seiten',
+  'pdf.template.docTitle': 'Titel (optional)',
+  'pdf.template.create': 'PDF erstellen',
+  'pdf.template.creating': 'Wird erstellt…',
+  'pdf.template.failed': 'Das PDF konnte nicht aus der Vorlage erstellt werden.',
+  'pdf.template.kind.blanco': 'Leer',
+  'pdf.template.kind.rayado': 'Liniert',
+  'pdf.template.kind.cuadricula': 'Kariert',
+  'pdf.template.kind.puntos': 'Gepunktet',
+  'pdf.template.kind.factura': 'Rechnung',
+  'pdf.template.kind.acta': 'Sitzungsprotokoll',
+  'pdf.template.kind.carta': 'Brief',
+  'pdf.template.kind.informe': 'Bericht',
+  'pdf.index.use': 'Volltextindex verwenden',
+  'pdf.index.status': 'Index: {n} Dokumente',
+  'pdf.index.empty': 'Noch keine Dokumente indiziert',
+  'pdf.index.building': 'Indiziere {done} von {total}…',
+  'pdf.index.rebuild': 'Index aktualisieren',
+  'pdf.index.clear': 'Index leeren',
+  'pdf.index.fromCache': 'Im Index gesucht',
+  'pdf.batch.exportForm': 'Formulardaten exportieren',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Mit Zertifikat schützen',
+  'pdf.batch.protectCertHint':
+    'Fügen Sie das Zertifikat jeder Person im PEM-Format ein oder wählen Sie .pem- oder .cer-Dateien. Nur Personen mit dem passenden privaten Schlüssel können das PDF öffnen.',
+  'pdf.batch.protectCertLabel': 'Zertifikate der Personen, die es öffnen können (PEM)',
+  'pdf.batch.protectCertPick': 'Zertifikatsdateien auswählen…',
+  'pdf.batch.protectCertLast':
+    'Dieser Schritt steht am Ende des Stapels, weil eine Zertifikatsverschlüsselung nicht mit einem Passwort wieder geöffnet werden kann.',
+  'pdf.objects.editPoints': 'Punkte bearbeiten',
+  'pdf.objects.editPointsHint':
+    'Ziehen Sie Eckpunkte oder Kurvengriffe, um den Pfad anzupassen. Esc beendet die Bearbeitung.',
+  'pdf.objects.textClipNote':
+    'Mit Text beschnitten: Sie können den Zuschnitt verengen oder die Deckkraft ändern, das Objekt aber weder verschieben noch den Zuschnitt entfernen.',
 };

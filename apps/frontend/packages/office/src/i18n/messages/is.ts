@@ -2993,7 +2993,7 @@ export const is: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Þessi PDF-skrá er í dulkóðaða Drifinu þínu: hún er aðeins afkóðuð í þessu tæki, þar sem þú getur skoðað hana, skrifað athugasemdir, fyllt út, raðað, varið, afmáð efni, breytt, borið saman, prentað og undirritað. Það sem þú vistar fer dulkóðað til baka.',
   'pdf.vault.serverOnly':
-    'Með dulkóðaða Drifinu eru beiðnir um undirritun, textagreining og aðstoðarmaðurinn ekki í boði: þau krefjast þess að þjónustan lesi PDF-skrána. Allt annað fer fram í þessu tæki.',
+    'Með dulkóðaða Drifinu eru beiðnir um undirritun og textagreining ekki í boði: þau krefjast þess að þjónustan lesi PDF-skrána. Aðstoðarmaðurinn fær innihaldið aðeins þegar þú notar hann. Allt annað fer fram í þessu tæki.',
   'pdf.vault.notFound.title': 'Þetta PDF-skjal er ekki í dulkóðaða Drifinu þínu',
   'pdf.vault.notFound.description':
     'Það gæti hafa verið fært eða eytt. Leitaðu að því í Sytue Drive.',
@@ -4054,6 +4054,8 @@ export const is: AppCatalog<typeof en> = {
   'pdf.saved.fieldsOrdered': 'Röð reitanna breytt',
   'pdf.select.many': 'Velja fleiri',
   'pdf.field.hint': 'Veldu reit til að breyta honum, með Shift einn í viðbót, eða teiknaðu nýjan.',
+  'pdf.field.hint.touch':
+    'Ýttu á reit til að breyta honum, veldu fleiri á stikunni hans eða teiknaðu nýjan.',
   'pdf.field.repeat': 'Endurtaka á öðrum síðum',
   'pdf.field.kind.radio': 'Valhnappur',
   'pdf.saved.fieldsChanged': 'Reitum breytt',
@@ -4084,6 +4086,8 @@ export const is: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Breyta texta',
   'pdf.block.hint':
     'Smelltu á texta til að færa hann og tvísmelltu til að skrifa í hann, eða smelltu á auðan stað til að bæta við nýjum.',
+  'pdf.block.hint.touch':
+    'Ýttu á texta til að velja hann og aftur til að skrifa í hann, eða ýttu á auðan stað til að bæta öðrum við.',
   'pdf.block.keys':
     'Enter til að skrifa, örvalyklar færa hann, Ctrl og örvalyklar breyta breiddinni, Shift og Enter velja annan til viðbótar, Delete fjarlægir hann.',
   'pdf.block.name': 'Texti: {text}',
@@ -4922,6 +4926,7 @@ export const is: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Þetta er hvorki svæði né heiti í þessari vinnubók.',
   'sheet.valid.promptTitle': 'Titill inntaksskilaboða',
   'sheet.valid.prompt': 'Inntaksskilaboð',
+  'sheet.valid.errorTitle': 'Titill villuboða',
   'sheet.period.today': 'Í dag',
   'sheet.period.yesterday': 'Í gær',
   'sheet.period.tomorrow': 'Á morgun',
@@ -4967,4 +4972,58 @@ export const is: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'Æfingin tók {total}. Viltu vista tíma hverrar glæru fyrir sjálfvirka færslu?',
   'slides.find.locked': 'Læstum texta var ekki breytt',
+  'pdf.measure.calibrate': 'Kvarða mælikvarða',
+  'pdf.measure.calibrateHint': 'Dragðu línu yfir þekkta lengd á síðunni.',
+  'pdf.measure.knownLength': 'Þekkt lengd',
+  'pdf.measure.unit': 'Eining',
+  'pdf.measure.applyScale': 'Nota mælikvarða',
+  'pdf.measure.saveToPage': 'Vista á síðu',
+  'pdf.measure.savedScale': 'Mælikvarði vistaður.',
+  'pdf.measure.fromPlan': 'Af teikningu (1:{n})',
+  'pdf.measure.perPage': 'Aðeins þessi síða',
+  'pdf.measure.allPages': 'Allar síður',
+  'pdf.print.marks': 'Skurðar- og blæðingarmerki',
+  'pdf.print.bleed': 'Blæðing (mm)',
+  'pdf.print.overprint': 'Líkja eftir yfirprentun',
+  'pdf.print.byBookmarks': 'Velja eftir bókamerkjum',
+  'pdf.print.bookmarksHint': 'Veldu bókamerkin sem þú vilt prenta síðurnar fyrir.',
+  'pdf.export.interlaced': 'Fléttuð (þrepaskipt)',
+  'pdf.template.title': 'Úr sniðmáti',
+  'pdf.template.pick': 'Sniðmát',
+  'pdf.template.size': 'Síðustærð',
+  'pdf.template.landscape': 'Lárétt',
+  'pdf.template.pages': 'Síður',
+  'pdf.template.docTitle': 'Titill (valfrjálst)',
+  'pdf.template.create': 'Búa til PDF',
+  'pdf.template.creating': 'Bý til…',
+  'pdf.template.failed': 'Ekki tókst að búa til PDF úr sniðmátinu.',
+  'pdf.template.kind.blanco': 'Autt',
+  'pdf.template.kind.rayado': 'Línustrikað',
+  'pdf.template.kind.cuadricula': 'Rúðustrikað',
+  'pdf.template.kind.puntos': 'Punktamynstur',
+  'pdf.template.kind.factura': 'Reikningur',
+  'pdf.template.kind.acta': 'Fundargerð',
+  'pdf.template.kind.carta': 'Bréf',
+  'pdf.template.kind.informe': 'Skýrsla',
+  'pdf.index.use': 'Nota fulltextaskrá',
+  'pdf.index.status': 'Skrá: {n} skjöl',
+  'pdf.index.empty': 'Engin skjöl í skrá ennþá',
+  'pdf.index.building': 'Skrái {done} af {total}…',
+  'pdf.index.rebuild': 'Uppfæra skrá',
+  'pdf.index.clear': 'Hreinsa skrá',
+  'pdf.index.fromCache': 'Leitað í skrá',
+  'pdf.batch.exportForm': 'Flytja út eyðublaðsgögn',
+  'pdf.batch.exportFormFormat': 'Snið',
+  'pdf.batch.protectCert': 'Verja með skilríki',
+  'pdf.batch.protectCertHint':
+    'Límdu eitt eða fleiri skilríki viðtakenda á PEM-sniði, eða veldu .pem- eða .cer-skrár. Aðeins viðtakendur með samsvarandi einkalykil geta opnað PDF-skjalið.',
+  'pdf.batch.protectCertLabel': 'Skilríki viðtakenda (PEM)',
+  'pdf.batch.protectCertPick': 'Velja skilríkjaskrár…',
+  'pdf.batch.protectCertLast':
+    'Þetta skref kemur aftast í lotunni vegna þess að skilríkjadulkóðun er ekki hægt að opna aftur með lykilorði.',
+  'pdf.objects.editPoints': 'Breyta punktum',
+  'pdf.objects.editPointsHint':
+    'Dragðu hornpunkta eða bogahandföng til að breyta ferlinum. Ýttu á Esc til að ljúka.',
+  'pdf.objects.textClipNote':
+    'Skorið með texta: þú getur þrengt skurðinn eða breytt ógegnsæi, en ekki fært hlutinn né fjarlægt skurðinn.',
 };

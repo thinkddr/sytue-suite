@@ -193,13 +193,10 @@ func TestSacarElUltimoSeLlevaAlQueLoLlevaba(t *testing.T) {
 			"<< /Type /StructElem /S /Figure /P ~3 /K 0 >>",
 			"<< /Type /StructElem /S /P /P ~1 /K 1 >>")
 	}
-	for tipo, quiero := range map[string]string{
-		"P":    "P(Dos)",        // un párrafo vacío no pinta nada
-		"Sect": "Sect() P(Dos)", // una sección la puso el autor
-	} {
+	for _, tipo := range []string{"P", "Sect", "Art", "Part"} {
 		d := corregido(t, doc(t, tipo), CambiosDeEtiquetas{Elementos: []CambioDeElemento{{ID: "0.0.0.0", Adorno: true}}})
-		if hay := comoSeLee(d); hay != quiero {
-			t.Errorf("dentro de %s se lee %s, y tenía que ser %s", tipo, hay, quiero)
+		if hay := comoSeLee(d); hay != "P(Dos)" {
+			t.Errorf("dentro de %s se lee %s, y tenía que ser P(Dos)", tipo, hay)
 		}
 	}
 	// Lo que se quita de un sitio en el que queda algo no se lleva nada más.
@@ -209,6 +206,29 @@ func TestSacarElUltimoSeLlevaAlQueLoLlevaba(t *testing.T) {
 		"<< /Type /StructElem /S /P /P ~1 /K 1 >>"), CambiosDeEtiquetas{Elementos: []CambioDeElemento{{ID: "0.0", Adorno: true}}})
 	if hay := comoSeLee(d); hay != "Div(P(Dos))" {
 		t.Errorf("se lee %s", hay)
+	}
+	// Quitar el último elemento de una lista (L > LI > LBody) poda hasta el /Document.
+	lista := conEtiquetas(t, marcados("Uno", "Dos"), "<< /Type /StructTreeRoot /K 10 0 R >>",
+		"<< /Type /StructElem /S /Document /P 9 0 R /Pg 3 0 R /K [~2 ~5] >>",
+		"<< /Type /StructElem /S /L /P ~1 /K ~3 >>",
+		"<< /Type /StructElem /S /LI /P ~2 /K ~4 >>",
+		"<< /Type /StructElem /S /LBody /P ~3 /K 0 >>",
+		"<< /Type /StructElem /S /P /P ~1 /K 1 >>")
+	if hay := comoSeLee(corregido(t, lista, CambiosDeEtiquetas{Elementos: []CambioDeElemento{{ID: "0.0.0.0", Adorno: true}}})); hay != "P(Dos)" {
+		t.Errorf("al vaciar la lista queda %s, quería P(Dos)", hay)
+	}
+	// Si en la misma tanda se saca el único hijo de un Sect y se mete otro dentro, el Sect sigue.
+	dos := conEtiquetas(t, marcados("Uno", "Dos"), "<< /Type /StructTreeRoot /K 10 0 R >>",
+		"<< /Type /StructElem /S /Document /P 9 0 R /Pg 3 0 R /K [~2 ~4] >>",
+		"<< /Type /StructElem /S /Sect /P ~1 /K ~3 >>",
+		"<< /Type /StructElem /S /P /P ~2 /K 0 >>",
+		"<< /Type /StructElem /S /P /P ~1 /K 1 >>")
+	movido := corregido(t, dos, CambiosDeEtiquetas{Elementos: []CambioDeElemento{
+		{ID: "0.0.0", Junto: "0.1", Donde: "detras"},
+		{ID: "0.1", Junto: "0.0", Donde: "dentro"},
+	}})
+	if hay := comoSeLee(movido); hay != "Sect(P(Dos)) P(Uno)" {
+		t.Errorf("al reutilizar el Sect en la misma tanda queda %s", hay)
 	}
 	// Lo que cuelga de la raíz también se puede quitar, si no es el documento.
 	suelto := func(tipo string) *PDFDoc {

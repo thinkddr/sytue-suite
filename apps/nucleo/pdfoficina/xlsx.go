@@ -7,11 +7,12 @@ import (
 	"cmp"
 	"errors"
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf16"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // ErrVacio: con esas opciones no queda nada que escribir, como al pedir solo las tablas de un
@@ -422,7 +423,7 @@ func (h *hojaDeCalculo) poner(x celdaDeCalculo) {
 	}
 }
 
-var reCodigoXML = regexp.MustCompile(`_x[0-9A-Fa-f]{4}_`)
+var reCodigoXML = expresion.Perezosa(`_x[0-9A-Fa-f]{4}_`)
 
 // textoDeCalculo es un texto dentro de una celda: «_x0041_» sería una A.
 func textoDeCalculo(s string) string {

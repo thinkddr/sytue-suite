@@ -4,7 +4,6 @@
 package notes
 
 import (
-	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -13,6 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // LOS EMOJI DE UNA NOTA: los del selector de símbolos (su apartado «Emoji») y los de «:»
@@ -129,7 +129,7 @@ const maxSugerenciasEmoji = 8
 
 // reEmoji es `consultaDeEmoji` de la web: «:» al principio o tras un blanco y de dos a
 // veinte letras o cifras. «a las 10:30» o una URL no abren nada.
-var reEmoji = regexp.MustCompile(`(?:^|\s):([\p{L}\p{N}_]{2,20})$`)
+var reEmoji = expresion.Perezosa(`(?:^|\s):([\p{L}\p{N}_]{2,20})$`)
 
 // consultaDeEmoji es, si el texto antes del cursor acaba en `:palabra`, la palabra.
 func consultaDeEmoji(antes string) (string, bool) {

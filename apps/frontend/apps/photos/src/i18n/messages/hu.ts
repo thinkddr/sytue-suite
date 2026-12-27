@@ -236,6 +236,8 @@ export const hu: AppCatalog<typeof en> = {
   'viewer.askPlaceholder': 'Mi áll a táblán?',
   'viewer.askSend': 'Kérdés',
   'viewer.askFailed': 'A kérdésre nem sikerült válaszolni',
+  'viewer.encryptedNote':
+    'Ez a fotó csak ezen az eszközön lesz visszafejtve. A hasonló fotók, a Közelben és az emlékek nem tartalmazzák, a Sytue AI pedig csak akkor látja, ha kérdezel róla.',
   'viewer.askNotSaved': 'A válasz nem kerül mentésre a fotóba.',
   'viewer.infoDescription': 'Mi van a fotón',
   'viewer.infoTags': 'Címkék',

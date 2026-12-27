@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // temaCSS es la copia de `apps/frontend/packages/config/src/theme.css`, que es donde la
@@ -50,9 +52,9 @@ func MedidaEnForma(nombre string, carril bool) Medida {
 }
 
 var (
-	reDeclCualquiera = perezosa(`--([a-z0-9-]+)\s*:\s*([^;{}]+);`)
-	reVarCualquiera  = perezosa(`^var\(--([a-z0-9-]+)\)$`)
-	reMedida         = perezosa(`^(-?\d*\.?\d+)(px|rem)?$`)
+	reDeclCualquiera = expresion.Perezosa(`--([a-z0-9-]+)\s*:\s*([^;{}]+);`)
+	reVarCualquiera  = expresion.Perezosa(`^var\(--([a-z0-9-]+)\)$`)
+	reMedida         = expresion.Perezosa(`^(-?\d*\.?\d+)(px|rem)?$`)
 )
 
 // medidasDeForma son los tokens de forma que las nativas pintan: si la hoja deja de
@@ -118,7 +120,7 @@ func mustFormas(tema, apariencia string) [2]map[string]Medida {
 
 // declarar apunta las custom properties de un bloque; la última gana, como en CSS.
 func declarar(en map[string]string, cuerpo string) {
-	for _, m := range reDeclCualquiera().FindAllStringSubmatch(cuerpo, -1) {
+	for _, m := range reDeclCualquiera.FindAllStringSubmatch(cuerpo, -1) {
 		en[m[1]] = strings.TrimSpace(m[2])
 	}
 }
@@ -126,13 +128,13 @@ func declarar(en map[string]string, cuerpo string) {
 // medida lee un valor de la hoja como número con unidad, siguiendo un `var()` si lo es.
 func medida(valor string, base map[string]string) (Medida, bool) {
 	for range 4 { // un var() que apunta a otro, como mucho unas pocas veces
-		m := reVarCualquiera().FindStringSubmatch(valor)
+		m := reVarCualquiera.FindStringSubmatch(valor)
 		if m == nil {
 			break
 		}
 		valor = base[m[1]]
 	}
-	m := reMedida().FindStringSubmatch(valor)
+	m := reMedida.FindStringSubmatch(valor)
 	if m == nil {
 		return Medida{}, false
 	}
@@ -169,7 +171,7 @@ func bloquesDe(css string) []bloque {
 			if len(cuerpos) > 0 {
 				cuerpos[len(cuerpos)-1].WriteString(antes)
 			}
-			ruta = append(ruta, reEspacios().ReplaceAllString(strings.TrimSpace(selector), " "))
+			ruta = append(ruta, reEspacios.ReplaceAllString(strings.TrimSpace(selector), " "))
 			cuerpos = append(cuerpos, &strings.Builder{})
 			desde = i + 1
 		case '}':

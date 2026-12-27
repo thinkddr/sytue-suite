@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"path/filepath"
 	"runtime"
+	"sync"
 
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
@@ -80,6 +81,7 @@ func configureNativePanel(suite *sesion.Suite, product, consumer string, mobile 
 	}
 	if suite != nil {
 		suspenderEnFondo(suite)
+		cancelarEsperasAlSalir(suite)
 	}
 	panel.nativeRecovery = product == "drive"
 	// Todos los productos de almacenamiento guardan su clave envuelta en Rooms, por
@@ -117,9 +119,26 @@ func configureNativePanel(suite *sesion.Suite, product, consumer string, mobile 
 // desbloqueo que trajo el inicio de sesión en Sytue ID, guardada con la sesión que las
 // apps nativas del dispositivo comparten (un inicio de sesión desbloquea todas), y
 // volver a entrar en Sytue ID cuando falta.
+var esperasAlSalirApuntadas sync.Map
+
+// cancelarEsperasAlSalir apunta cifrado.CancelarEsperas una sola vez por sesión en la
+// suite, para que «Cerrar sesión» corte cualquier espera al navegador de PuertaBoveda o
+// Panel antes de chocar con sesion.ErrTransicionPrivada (D4).
+func cancelarEsperasAlSalir(suite *sesion.Suite) {
+	if suite == nil || suite.SinSesion() {
+		return
+	}
+	clave := suite.Sesion
+	if _, ya := esperasAlSalirApuntadas.LoadOrStore(clave, struct{}{}); ya {
+		return
+	}
+	suite.RegistrarAntesDeSalir(CancelarEsperas)
+}
+
 func (c *Panel) ConSesion(suite *sesion.Suite) {
 	if suite != nil {
 		suspenderEnFondo(suite)
+		cancelarEsperasAlSalir(suite)
 	}
 	if c == nil || suite.SinSesion() {
 		return
@@ -134,6 +153,15 @@ func (c *Panel) ConSesion(suite *sesion.Suite) {
 		}
 	}
 	c.IniciarSesion = suite.EntrarParaDesbloquear
+	c.SalidasSinClave = func(ctx context.Context) (api.SalidasDelCandado, error) {
+		owner := suite.Sesion.SnapshotIdentity()
+		if owner.Subject == "" || (c.Base.Subject != "" && owner.Subject != c.Base.Subject) {
+			return api.SalidasDelCandado{}, auth.ErrAuthorizationChanged
+		}
+		cuenta := api.NewAccount(suite.URL("id"), sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}, nil)
+		return cuenta.SalidasDelCandado(ctx)
+	}
+	c.AnadirPasskey = suite.EntrarParaAnadirPasskey
 }
 
 type nativeRecoverySecrets struct{}

@@ -256,6 +256,8 @@ type Opciones struct {
 	// Una pone todas las páginas en la misma imagen, una debajo de otra. Un TIFF ya las lleva
 	// todas, cada una en la suya.
 	Una bool `json:"una,omitempty"`
+	// Entrelazado escribe el PNG entrelazado (Adam7) para mostrar una vista progresiva.
+	Entrelazado bool `json:"entrelazado,omitempty"`
 	// Desde y Sigue son para pedir un TIFF por partes, que puestas en fila son el fichero: cuántos
 	// bytes hay ya, y si detrás viene otra.
 	Desde int64 `json:"desde,omitempty"`

@@ -142,7 +142,7 @@ export const nl: AppCatalog<typeof en> = {
   'notebook.title': 'Naam',
   'layout.label': 'Indeling',
   'layout.tree': 'Boom',
-  'layout.tree.hint': 'Notities als boom links, de notitie rechts. De standaard.',
+  'layout.tree.hint': 'Notities als boom links, de notitie rechts.',
   'tree.rename': 'Hernoemen',
   'tree.newInside': 'Nieuwe notitie erin',
   'tree.unnest': 'Uit de bovenliggende halen',

@@ -5,7 +5,6 @@ package rico
 
 import (
 	"math"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -13,6 +12,8 @@ import (
 	"unicode"
 
 	"golang.org/x/text/language"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // El orden de «Ordenar tabla»: por texto, por número o por fecha, con la forma de escribir las
@@ -31,13 +32,13 @@ const (
 )
 
 var (
-	reSobraCifra = regexp.MustCompile(`['’%‰\p{Sc}]`)
-	reMoneda     = regexp.MustCompile(`(?i)^(?:EUR|USD|GBP|CHF)|(?:EUR|USD|GBP|CHF|kr|zł|Kč|Ft|lei|лв\.?)$`)
-	reContable   = regexp.MustCompile(`^\((.+)\)$`)
-	reCifra      = regexp.MustCompile(`^[+-]?[\d.,]*\d[\d.,]*$`)
-	reMillares   = regexp.MustCompile(`[.,]\d{3}$`)
-	reFechaISO   = regexp.MustCompile(`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$`)
-	reFechaDia   = regexp.MustCompile(`^(\d{1,2})[-/.]\s?(\d{1,2})[-/.]\s?(\d{4}|\d{2})\.?$`)
+	reSobraCifra = expresion.Perezosa(`['’%‰\p{Sc}]`)
+	reMoneda     = expresion.Perezosa(`(?i)^(?:EUR|USD|GBP|CHF)|(?:EUR|USD|GBP|CHF|kr|zł|Kč|Ft|lei|лв\.?)$`)
+	reContable   = expresion.Perezosa(`^\((.+)\)$`)
+	reCifra      = expresion.Perezosa(`^[+-]?[\d.,]*\d[\d.,]*$`)
+	reMillares   = expresion.Perezosa(`[.,]\d{3}$`)
+	reFechaISO   = expresion.Perezosa(`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$`)
+	reFechaDia   = expresion.Perezosa(`^(\d{1,2})[-/.]\s?(\d{1,2})[-/.]\s?(\d{4}|\d{2})\.?$`)
 )
 
 // numeroDe es el número que escribe `texto` («1.234,50 €», «-3 %»), si lo es.

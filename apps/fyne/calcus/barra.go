@@ -353,14 +353,18 @@ func (b *Barra) Rotulo() string {
 }
 
 // Confirmar aplica lo escrito en la barra a la celda activa y baja una fila (Intro / ✓).
-func (b *Barra) Confirmar() {
+func (b *Barra) Confirmar() { b.confirmarConDireccion(1) }
+
+func (b *Barra) confirmarConDireccion(dir int) {
 	s := b.R.Seleccion()
 	b.pendiente = nil
 	if !b.R.Escribir(b.ed.Texto()) && !b.R.SoloLectura {
 		b.Sincronizar() // lo rechazado no se queda en la barra
 		return
 	}
-	b.R.Seleccionar(s.C, s.F+1, false)
+	if !b.R.avanzarEnSeleccion(true, dir) {
+		b.R.Seleccionar(s.C, s.F+dir, false)
+	}
 	b.R.recuperarFoco() // `gridRef.current?.focus()`: la fórmula se da por acabada
 }
 
@@ -377,11 +381,15 @@ func (b *Barra) Cancelar() {
 	b.R.recuperarFoco()
 }
 
-// tecla: Intro escribe y baja; Escape devuelve el campo a lo que hay en la celda.
+// tecla: Intro escribe y baja (Mayús+Intro sube); Escape devuelve el campo a lo que hay en la celda.
 func (b *Barra) tecla(k *fyne.KeyEvent) bool {
 	switch k.Name {
 	case fyne.KeyReturn, fyne.KeyEnter:
-		b.Confirmar()
+		dir := 1
+		if b.ed.Mayus() {
+			dir = -1
+		}
+		b.confirmarConDireccion(dir)
 		return true
 	case fyne.KeyEscape:
 		b.pendiente = nil

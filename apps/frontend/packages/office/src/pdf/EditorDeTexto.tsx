@@ -42,8 +42,15 @@ const LADO: Record<Alinear, { texto: 'left' | 'center' | 'right' | 'justify'; ca
 const EM_DE_LISTA = 2;
 
 /** La sangría de cada párrafo; donde no se sabe hacer, la del primero. */
-const CADA_PARRAFO =
-  typeof CSS !== 'undefined' && CSS.supports?.('text-indent', '1px each-line') ? ' each-line' : '';
+const CADA_PARRAFO = (() => {
+  if (typeof CSS === 'undefined' || !CSS.supports?.('text-indent', '1px each-line')) return '';
+  if (typeof document !== 'undefined') {
+    const el = document.createElement('div');
+    el.style.textIndent = '1px each-line';
+    if (!el.style.textIndent.includes('each-line')) return '';
+  }
+  return ' each-line';
+})();
 
 export function EditorDeTexto(p: {
   pagina: Pagina;

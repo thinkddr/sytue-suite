@@ -3151,7 +3151,7 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.vault.help':
     'Ce PDF est dans votre Drive chiffré : il n’est déchiffré que sur cet appareil, où vous pouvez le consulter, l’annoter, le remplir, l’organiser, le protéger, le caviarder, le modifier, le comparer, l’imprimer et le signer. Ce que vous enregistrez repart chiffré.',
   'pdf.vault.serverOnly':
-    'Avec votre Drive chiffré, demander une signature, reconnaître le texte et l’assistant ne sont pas disponibles : ils exigent que le service lise le PDF. Tout le reste se fait sur cet appareil.',
+    'Avec votre Drive chiffré, demander une signature et reconnaître le texte ne sont pas disponibles : ils exigent que le service lise le PDF. L’assistant ne reçoit le contenu que lorsque vous l’utilisez. Tout le reste se fait sur cet appareil.',
   'pdf.vault.notFound.title': 'Ce PDF n’est pas dans votre Drive chiffré',
   'pdf.vault.notFound.description':
     'Il a peut-être été déplacé ou supprimé. Cherchez-le dans Sytue Drive.',
@@ -4257,6 +4257,8 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.select.many': 'En sélectionner plusieurs',
   'pdf.field.hint':
     'Choisissez un champ pour le modifier, avec Maj un autre en plus, ou dessinez-en un nouveau.',
+  'pdf.field.hint.touch':
+    'Touchez un champ pour le modifier, sélectionnez-en plusieurs dans sa barre ou tracez-en un nouveau.',
   'pdf.field.repeat': 'Répéter sur d’autres pages',
   'pdf.field.kind.radio': 'Bouton d’option',
   'pdf.saved.fieldsChanged': 'Champs modifiés',
@@ -4289,6 +4291,8 @@ export const fr: AppCatalog<typeof en> = {
   'pdf.tool.block': 'Modifier le texte',
   'pdf.block.hint':
     'Cliquez sur un texte pour le déplacer et double-cliquez pour y écrire, ou cliquez sur un espace vide pour en ajouter un.',
+  'pdf.block.hint.touch':
+    'Touchez un texte pour le sélectionner et de nouveau pour y écrire, ou touchez un espace vide pour en ajouter un autre.',
   'pdf.block.keys':
     'Entrée pour écrire, flèches pour le déplacer, Ctrl et flèches pour changer sa largeur, Maj et Entrée pour en choisir un autre en plus, Suppr pour le retirer.',
   'pdf.block.name': 'Texte : {text}',
@@ -5166,6 +5170,7 @@ export const fr: AppCatalog<typeof en> = {
   'sheet.valid.badSource': 'Ce n’est ni une plage ni un nom de ce classeur.',
   'sheet.valid.promptTitle': 'Titre du message de saisie',
   'sheet.valid.prompt': 'Message de saisie',
+  'sheet.valid.errorTitle': 'Titre du message d’erreur',
   'sheet.period.today': 'Aujourd’hui',
   'sheet.period.yesterday': 'Hier',
   'sheet.period.tomorrow': 'Demain',
@@ -5212,4 +5217,58 @@ export const fr: AppCatalog<typeof en> = {
   'slides.rehearse.save':
     'La répétition a duré {total}. Voulez-vous enregistrer le temps de chaque diapositive pour l’avance automatique ?',
   'slides.find.locked': 'Du texte verrouillé n’a pas été modifié',
+  'pdf.measure.calibrate': 'Calibrer l’échelle',
+  'pdf.measure.calibrateHint': 'Tracez une ligne sur une longueur connue de la page.',
+  'pdf.measure.knownLength': 'Longueur connue',
+  'pdf.measure.unit': 'Unité',
+  'pdf.measure.applyScale': 'Appliquer l’échelle',
+  'pdf.measure.saveToPage': 'Enregistrer sur la page',
+  'pdf.measure.savedScale': 'Échelle de mesure enregistrée.',
+  'pdf.measure.fromPlan': 'Du plan (1:{n})',
+  'pdf.measure.perPage': 'Cette page uniquement',
+  'pdf.measure.allPages': 'Toutes les pages',
+  'pdf.print.marks': 'Traits de coupe et fond perdu',
+  'pdf.print.bleed': 'Fond perdu (mm)',
+  'pdf.print.overprint': 'Simuler la surimpression',
+  'pdf.print.byBookmarks': 'Choisir par signets',
+  'pdf.print.bookmarksHint': 'Sélectionnez les signets dont vous souhaitez imprimer les pages.',
+  'pdf.export.interlaced': 'Entrelacé (progressif)',
+  'pdf.template.title': 'À partir d’un modèle',
+  'pdf.template.pick': 'Modèle',
+  'pdf.template.size': 'Format de page',
+  'pdf.template.landscape': 'Paysage',
+  'pdf.template.pages': 'Pages',
+  'pdf.template.docTitle': 'Titre (facultatif)',
+  'pdf.template.create': 'Créer le PDF',
+  'pdf.template.creating': 'Création…',
+  'pdf.template.failed': 'Impossible de créer le PDF à partir du modèle.',
+  'pdf.template.kind.blanco': 'Vierge',
+  'pdf.template.kind.rayado': 'Ligné',
+  'pdf.template.kind.cuadricula': 'Quadrillé',
+  'pdf.template.kind.puntos': 'Pointillé',
+  'pdf.template.kind.factura': 'Facture',
+  'pdf.template.kind.acta': 'Compte rendu de réunion',
+  'pdf.template.kind.carta': 'Lettre',
+  'pdf.template.kind.informe': 'Rapport',
+  'pdf.index.use': 'Utiliser l’index plein texte',
+  'pdf.index.status': 'Index : {n} documents',
+  'pdf.index.empty': 'Aucun document indexé pour l’instant',
+  'pdf.index.building': 'Indexation de {done} sur {total}…',
+  'pdf.index.rebuild': 'Mettre à jour l’index',
+  'pdf.index.clear': 'Vider l’index',
+  'pdf.index.fromCache': 'Recherché dans l’index',
+  'pdf.batch.exportForm': 'Exporter les données du formulaire',
+  'pdf.batch.exportFormFormat': 'Format',
+  'pdf.batch.protectCert': 'Protéger par certificat',
+  'pdf.batch.protectCertHint':
+    'Collez le certificat de chaque personne au format PEM, ou choisissez des fichiers .pem ou .cer. Seules les personnes disposant de la clé privée correspondante pourront ouvrir le PDF.',
+  'pdf.batch.protectCertLabel': 'Certificats des personnes qui pourront l’ouvrir (PEM)',
+  'pdf.batch.protectCertPick': 'Choisir des fichiers de certificat…',
+  'pdf.batch.protectCertLast':
+    'Cette étape s’exécute à la fin du lot car le chiffrement par certificat ne peut pas être rouvert par mot de passe.',
+  'pdf.objects.editPoints': 'Modifier les points',
+  'pdf.objects.editPointsHint':
+    'Faites glisser les sommets ou les poignées de courbe pour modifier le tracé. Appuyez sur Échap pour terminer.',
+  'pdf.objects.textClipNote':
+    'Masqué par du texte : vous pouvez resserrer son rognage ou modifier son opacité, mais pas le déplacer ni supprimer le rognage.',
 };

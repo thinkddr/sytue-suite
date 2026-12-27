@@ -9,12 +9,14 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/fallo"
 	"git.sytue.eu/sytue/one/apps/nucleo/mail/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // parteDeClave es un trozo de la ruta con la que el diario en ficheros guarda una
@@ -149,6 +151,95 @@ func TestUnaIntencionSinFuenteSeCancelaYSeQuitaSinPedirRecibo(t *testing.T) {
 	drafts, _, err := f.repo.Messages(t.Context(), "drafts", "", 20)
 	if err != nil || len(drafts) != 1 || drafts[0].ID != draft.ID {
 		t.Errorf("el borrador del redactor no sigue igual: %v %v", drafts, err)
+	}
+}
+
+// Una intención sin fuente ya presente en el diario se completa si el redactor
+// vuelve a preparar con los mismos bytes, y se descarta al reprogramarla en vez de
+// quedarse atascada con ErrDraftRevisionSource.
+func TestUnaIntencionSinFuenteSeCompletaAlReintentarYSeQuitaAlReprogramar(t *testing.T) {
+	f := setupDrafts(t, "sent", "scheduled")
+	input, transport := envioDePrueba(t, f, "Completar sin fuente")
+	sinFuenteDeAntes(t, f, input)
+
+	attempt, err := f.repo.PrepareOutbound(t.Context(), input)
+	if err != nil {
+		t.Fatalf("reintentar preparar sobre una intención sin fuente falla: %v", err)
+	}
+	if status, err := f.repo.CommitOutbound(t.Context(), attempt); err != nil || !status.Receipt.Accepted() || transport.sent != 1 {
+		t.Fatalf("la intención completada no salió una vez: %v %+v enviados=%d", err, status, transport.sent)
+	}
+
+	reprogramar := input
+	reprogramar.Operation = uuid.NewString()
+	reprogramar.ReleaseAt = time.Now().Add(time.Hour)
+	sinFuenteDeAntes(t, f, reprogramar)
+	queriesAntes := transport.queries
+	if err := f.repo.Reschedule(t.Context(), reprogramar.Operation, time.Now().Add(2*time.Hour)); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("reprogramar una intención sin fuente = %v; quiero ErrNotFound", err)
+	}
+	if f.intencionEnElDiario(t, reprogramar.Operation) {
+		t.Error("reprogramar no quitó la intención sin fuente del diario")
+	}
+	if transport.queries != queriesAntes || transport.sent != 1 {
+		t.Errorf("reprogramar sin fuente tocó el relevo: consultas=%d (antes %d), enviados=%d", transport.queries, queriesAntes, transport.sent)
+	}
+}
+
+// Una intención sin fuente dejada por otro catálogo (una bóveda vaciada) nunca salió
+// de este diario: el descubrimiento y el descarte manual la quitan sin hablar con el
+// relevo, incluso sin transporte, y sin dejar un registro fantasma en «No saldrán».
+func TestUnaIntencionSinFuenteDeOtroCatalogoSeQuitaSinRelevoNiRegistro(t *testing.T) {
+	b := nuevoTraspaso(t)
+	ajenaSinFuente := func(asunto string) string {
+		t.Helper()
+		input := api.MailOutgoing{
+			Operation:  uuid.NewString(),
+			From:       "writing@example.test",
+			Recipients: []string{"recipient@external.test"},
+			MIME:       revisionMIME(t, asunto),
+			Consent:    model.SMTPConsent,
+			ReleaseAt:  time.Now().Add(time.Hour),
+		}
+		b.f.repo.cfg.Submission = b.relevo
+		attempt := sinFuenteDeAntes(t, b.f, input)
+		var work outboundIntent
+		if found, err := b.f.repo.cfg.Journal.Read(b.f.repo.outboundOwner(), outboundNamespace, attempt.Operation, &work); err != nil || !found {
+			t.Fatal(found, err)
+		}
+		vaciada := storage.PublicationTarget{RoomID: "!vaciada:test", DeviceID: "VACIADA"}
+		work.Destino = &vaciada
+		if err := b.f.repo.cfg.Journal.Write(b.f.repo.outboundOwner(), outboundNamespace, attempt.Operation, work); err != nil {
+			t.Fatal(err)
+		}
+		return attempt.Operation
+	}
+
+	opDescubierta := ajenaSinFuente("Sin fuente de bóveda vaciada")
+	b.f.repo.cfg.Submission = nil
+	if err := b.f.repo.DiscoverOutbound(t.Context()); err != nil {
+		t.Fatalf("DiscoverOutbound con intención sin fuente ajena y sin relevo falla: %v", err)
+	}
+	if b.f.intencionEnElDiario(t, opDescubierta) {
+		t.Error("DiscoverOutbound no quitó la intención sin fuente de otro catálogo")
+	}
+	if saltados := b.saltados(t); len(saltados) != 0 {
+		t.Errorf("la intención sin fuente dejó registro en No saldrán: %+v", saltados)
+	}
+
+	opDescartada := ajenaSinFuente("Sin fuente descartada a mano")
+	b.f.repo.cfg.Submission = nil
+	if err := b.f.repo.DescartarEnvioSaltado(t.Context(), opDescartada); err != nil {
+		t.Fatalf("DescartarEnvioSaltado sin relevo falla con intención sin fuente: %v", err)
+	}
+	if b.f.intencionEnElDiario(t, opDescartada) {
+		t.Error("DescartarEnvioSaltado no quitó la intención sin fuente")
+	}
+	if saltados := b.saltados(t); len(saltados) != 0 {
+		t.Errorf("DescartarEnvioSaltado dejó registro en No saldrán: %+v", saltados)
+	}
+	if b.relevo.registros != 0 || b.relevo.llamadasControl != 0 {
+		t.Errorf("se tocó el relevo por intenciones sin fuente: registros=%d controles=%d", b.relevo.registros, b.relevo.llamadasControl)
 	}
 }
 

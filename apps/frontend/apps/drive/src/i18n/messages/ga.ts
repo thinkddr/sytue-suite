@@ -643,6 +643,8 @@ export const ga: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Tá mír darb ainm “{name}” ina fillteán cheana.',
   'trash.restoreFailed': 'Níorbh fhéidir é a athchóiriú.',
   'trash.purged': 'Scriosadh “{name}” go buan.',
+  'trash.purgeSourceRetained':
+    'Coinníonn an freastalaí cuid den seanchóip fós (mar shampla, má tá sí comhroinnte nó má d’athraigh sí tar éis criptithe).',
   'trash.purgeDenied': 'Ní féidir “{name}” a scriosadh',
   'trash.purgeFailed': 'Níorbh fhéidir é a scriosadh.',
   'trash.emptyAll': 'Folmhaigh an bruscar',

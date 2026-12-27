@@ -104,10 +104,10 @@ type Projection = {
   loops: Node[][];
   /** Los que otro equipo creó a la vez con el mismo nombre en la misma carpeta. */
   twins: Node[];
-  /** Los que otro equipo metió en una carpeta mientras se eliminaba del todo. */
+  /** Los que cuelgan de una carpeta eliminada del todo, o que no está en este Drive. */
   orphans: Node[];
-  /** Lo que esta versión no entiende: ni se enseña ni impide ver lo demás. */
-  strange: Set<string>;
+  /** Lo que esta versión no entiende, con su nombre: ni se enseña ni impide ver lo demás. */
+  strange: Map<string, string>;
 };
 const empty = (): Projection => ({
   heads: new Map(),
@@ -116,21 +116,41 @@ const empty = (): Projection => ({
   loops: [],
   twins: [],
   orphans: [],
-  strange: new Set(),
+  strange: new Map(),
 });
 /**
- * Los que cuelgan de una carpeta eliminada del todo: con ella ya no salían en ningún sitio.
+ * Los que cuelgan de una carpeta eliminada del todo —otro equipo los metió ahí mientras se
+ * eliminaba— o que no está en este Drive: la importación trae lo que es de la persona, y lo
+ * suyo que estaba dentro de la carpeta de otra llega sin ella. No salían en ningún sitio.
+ * Sin el recibo de la importación entera no se carga nada, así que una carpeta que falta no
+ * está por llegar. La que está y no se entiende no cuenta: puede entenderla una versión más
+ * nueva.
  */
-function folderOrphans(nodes: Projection['nodes']): Node[] {
-  const gone = new Set<string>(),
+async function folderOrphans({ nodes, strange }: Projection): Promise<Node[]> {
+  const there = new Set<string>(),
     inside: Node[] = [];
   for (const [node] of nodes.values()) {
-    const { source_kind, source_id } = node!.item;
+    const { source_kind, source_id, is_root } = node!.item;
     if (source_kind !== 'file' && source_kind !== 'folder') continue;
-    if (node!.version.commit.state !== 'deleted') inside.push(node!);
-    else if (source_kind === 'folder') gone.add(source_id);
+    if (node!.version.commit.state === 'deleted') continue;
+    if (source_kind === 'folder') there.add(source_id);
+    if (!is_root) inside.push(node!);
   }
-  return inside.filter((node) => gone.has(node.item.parent_id));
+  const orphans: Node[] = [];
+  for (const node of inside) {
+    const { parent_id } = node.item;
+    if (!there.has(parent_id) && !strange.has(await driveObject('folder', parent_id)))
+      orphans.push(node);
+  }
+  return orphans;
+}
+/** El nombre que dice un registro que no se entiende, si es que lo dice. */
+function strangeName(version: StorageObjectVersion): string {
+  try {
+    return text(json(storageJSONBytes(version.commit.metadata, 8 << 10)), 'name');
+  } catch {
+    return '';
+  }
 }
 /** Las carpetas vivas que, subiendo de una a otra, vuelven a ellas mismas. */
 function folderLoops(nodes: Projection['nodes']): Node[][] {
@@ -367,17 +387,20 @@ export class PrivateDriveRepository {
   refresh(signal?: AbortSignal): Promise<void> {
     return this.work(async (signal) => {
       await this.serialized(() => this.load(this.state!, signal));
-      if (!this.tangled()) return;
-      // Unir es escribir: con su cola, y sin que no poder ahora impida leer.
-      try {
-        await this.repository.exclusive(
-          (signal) => this.serialized(() => this.untangle(signal)),
-          signal,
-        );
-      } catch {
-        signal.throwIfAborted();
-      }
+      await this.settle(signal);
     }, signal);
+  }
+  /** Unir es escribir: con su cola, y sin que no poder ahora impida leer. */
+  private async settle(signal: AbortSignal): Promise<void> {
+    if (!this.tangled()) return;
+    try {
+      await this.repository.exclusive(
+        (signal) => this.serialized(() => this.untangle(signal)),
+        signal,
+      );
+    } catch {
+      signal.throwIfAborted();
+    }
   }
   private tangled(): boolean {
     const { forks, loops, twins, orphans } = this.projection;
@@ -479,24 +502,27 @@ export class PrivateDriveRepository {
     }
   }
   /**
-   * Cuántas cosas hay en Drive que no se pueden enseñar en ningún sitio: lo que esta versión
-   * no entiende y lo que cuelga de una carpeta que no se entiende.
+   * Lo que hay en Drive y no se puede enseñar en ningún sitio: lo que esta versión no
+   * entiende y lo que cuelga de una carpeta que no se entiende. Son sus nombres, para decir
+   * cuál es; vacío el de lo que ni eso deja leer. Antes, a su sitio lo que lo tiene: al abrir
+   * se pregunta a la vez que se retoman las subidas, que es lo que lo pone.
    */
-  setAside(signal?: AbortSignal): Promise<number> {
-    return this.work(async () => {
+  setAside(signal?: AbortSignal): Promise<string[]> {
+    return this.work(async (signal) => {
+      await this.settle(signal);
       const { nodes, strange } = this.projection;
-      let aside = [...strange].filter((object) => !nodes.has(object)).length;
+      const aside = [...strange].flatMap(([object, name]) => (nodes.has(object) ? [] : [name]));
       for (const [node] of nodes.values()) {
-        const { source_kind, is_root, parent_id } = node!.item;
+        const { source_kind, is_root, parent_id, name } = node!.item;
         if (
           (source_kind === 'file' || source_kind === 'folder') &&
           !is_root &&
           node!.version.commit.state !== 'deleted' &&
           !nodes.has(await driveObject('folder', parent_id))
         )
-          aside++;
+          aside.push(name);
       }
-      return aside;
+      return aside.sort();
     }, signal);
   }
   private async load(
@@ -567,7 +593,7 @@ export class PrivateDriveRepository {
         // Estropeada, o de una versión más nueva de la app: se aparta ella sola. Antes una
         // bastaba para no abrir Drive. Apartar no es darla por buena.
         if (!unreadableRecord(error)) throw error;
-        next.strange.add(version.object_id);
+        next.strange.set(version.object_id, strangeName(version));
         continue;
       }
       if (!item) continue;
@@ -591,7 +617,7 @@ export class PrivateDriveRepository {
     if (roots.size !== 1) invalid();
     next.loops = folderLoops(next.nodes);
     next.twins = nameTwins(next.nodes);
-    next.orphans = folderOrphans(next.nodes);
+    next.orphans = await folderOrphans(next);
     this.check(false);
     signal.throwIfAborted();
     this.projection = next;
@@ -820,7 +846,7 @@ export class PrivateDriveRepository {
   purge(
     targets: readonly DriveEraseTarget[],
     signal?: AbortSignal,
-  ): Promise<{ erased: number; failed: number }> {
+  ): Promise<{ erased: number; failed: number; sourceRetained?: number }> {
     return this.work(
       (signal) =>
         this.repository.exclusive(

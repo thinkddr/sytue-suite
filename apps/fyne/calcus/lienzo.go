@@ -208,9 +208,12 @@ func (c *Lienzo) engancharFx() {
 	c.Rejilla.AlProtegida = c.avisarProtegida
 	c.Rejilla.AlNoCaber = func() { c.advertir("sheet.msg.pasteFailed", "") }
 	c.Rejilla.AlMenu = c.abrirMenuContextual
-	c.Rejilla.AlRechazar = func(msg string) {
+	c.Rejilla.AlRechazar = func(titulo, msg string) {
 		if c.AlAviso != nil {
-			c.AlAviso(ui.AvisoAdvertencia, c.t("sheet.msg.badValue", nil), msg)
+			if titulo == "" {
+				titulo = c.t("sheet.msg.badValue", nil)
+			}
+			c.AlAviso(ui.AvisoAdvertencia, titulo, msg)
 		}
 	}
 	c.Barra.AlEnfocar = func(si bool) {

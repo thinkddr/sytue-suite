@@ -102,11 +102,10 @@ func NuevoDriveOficina(suite *sesion.Suite, _ fyne.App, _ fyne.Window, translate
 	}
 	d.clave = func() bool { return claveEnDispositivo(suite.Sesion) }
 	d.app, d.fallo = NuevaAplicacionDrive(AplicacionDriveConfig{
-		Matrix: PrivateApplicationConfig[*privateDrive.Repository]{
-			Suite: suite, Product: "drive", Translate: translate,
-			CanStart: d.puedeEmpezar,
-			State:    d.alEstado,
-		},
+		Suite:     suite,
+		Translate: translate,
+		CanStart:  d.puedeEmpezar,
+		State:     d.alEstado,
 		MontarBoveda: func(_ context.Context, cuenta Cuenta, repo *privateDrive.Repository) (ApplicationView, error) {
 			soltar := d.abierto(&accesoOficina{repo: repo, datos: repo, cuenta: cuenta})
 			return ApplicationView{Object: ui.NuevoVacio(translate("matrix.title"), ""), Detach: soltar}, nil
@@ -126,6 +125,13 @@ func (d *DriveOficina) Objeto() fyne.CanvasObject { return d.slot }
 // ui.Pila y no con NewBorder, que deja el relleno del tema aunque la franja esté vacía.
 func (d *DriveOficina) Envolver(editor fyne.CanvasObject) fyne.CanvasObject {
 	return container.New(ui.Pila{Elastico: 1}, d.slot, editor)
+}
+
+// CancelarEspera corta cualquier espera al navegador abierta en la puerta del Drive.
+func (d *DriveOficina) CancelarEspera() {
+	if d != nil && d.app != nil {
+		d.app.CancelarEspera()
+	}
 }
 
 // Close desmonta lo de la bóveda.

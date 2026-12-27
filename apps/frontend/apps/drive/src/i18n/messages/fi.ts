@@ -558,6 +558,8 @@ export const fi: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Sen kansiossa on jo kohde nimeltä ”{name}”.',
   'trash.restoreFailed': 'Palauttaminen ei onnistunut.',
   'trash.purged': '”{name}” poistettiin pysyvästi.',
+  'trash.purgeSourceRetained':
+    'Palvelin säilyttää yhä osan vanhasta kopiosta (esimerkiksi jos se on jaettu tai muuttui salaamisen jälkeen).',
   'trash.purgeDenied': 'Kohdetta ”{name}” ei voi poistaa',
   'trash.purgeFailed': 'Poistaminen ei onnistunut.',
   'trash.emptyAll': 'Tyhjennä roskakori',

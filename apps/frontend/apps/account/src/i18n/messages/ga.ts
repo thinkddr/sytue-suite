@@ -345,7 +345,7 @@ export const ga: AppCatalog<typeof en> = {
   'activity.kind.signin_locked': 'Síniú isteach blocáilte tar éis iarrachtaí teipthe',
   'activity.kind.password_changed': 'Pasfhocal athraithe',
   'activity.kind.mfa_enabled': 'Fíorú dhá chéim casta air',
-  'activity.kind.mfa_disabled': 'Fíorú dhá chéim casta as',
+  'activity.kind.mfa_disabled': 'Aip fhíordheimhnithe bainte',
   'activity.kind.recovery_codes': 'Cóid aisghabhála nua',
   'activity.kind.passkey_added': 'Eochair rochtana curtha leis',
   'activity.kind.passkey_removed': 'Eochair rochtana bainte',

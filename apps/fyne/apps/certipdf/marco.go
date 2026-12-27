@@ -16,6 +16,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 )
 
 /*
@@ -31,7 +32,8 @@ const (
 	sinTiradores tiradoresDe = iota // un icono solo se mueve
 	porEsquinas
 	porPuntos
-	porLados // la columna de un texto: solo cambia su ancho, vaya hacia donde vaya
+	porLados   // la columna de un texto: solo cambia su ancho, vaya hacia donde vaya
+	porTrazado // vértices y puntos de control Bézier de una forma
 )
 
 // Los dos lados de un texto, con los números de estirarCaja.
@@ -157,6 +159,8 @@ type cogible struct {
 	// puntos son los de una línea, en el PDF; con cerrada, vuelve a su principio.
 	puntos  [][2]float64
 	cerrada bool
+	// trazado son los segmentos editables de una forma, en puntos del PDF (porTrazado).
+	trazado []motor.SegmentoDeTrazado
 	asas    tiradoresDe
 	// quieto no se mueve, y bloqueado ni siquiera se quita.
 	quieto, bloqueado bool
@@ -311,8 +315,79 @@ func (m *marcoMovil) comoQueda() (CajaSVG, [][2]float64) {
 	return nueva, puntos
 }
 
+// asaDeTrazado señala un punto movible (vértice o control Bézier) de un SegmentoDeTrazado.
+type asaDeTrazado struct {
+	seg, pt   int
+	esControl bool
+}
+
+func clonarTrazado(segs []motor.SegmentoDeTrazado) []motor.SegmentoDeTrazado {
+	out := make([]motor.SegmentoDeTrazado, len(segs))
+	for i, s := range segs {
+		out[i] = motor.SegmentoDeTrazado{Op: s.Op, Puntos: slices.Clone(s.Puntos)}
+	}
+	return out
+}
+
+func asasDeTrazado(segs []motor.SegmentoDeTrazado) []asaDeTrazado {
+	var out []asaDeTrazado
+	for i, s := range segs {
+		switch s.Op {
+		case "m", "l":
+			if len(s.Puntos) >= 1 {
+				out = append(out, asaDeTrazado{seg: i, pt: 0})
+			}
+		case "c":
+			if len(s.Puntos) >= 3 {
+				out = append(out,
+					asaDeTrazado{seg: i, pt: 0, esControl: true},
+					asaDeTrazado{seg: i, pt: 1, esControl: true},
+					asaDeTrazado{seg: i, pt: 2},
+				)
+			}
+		}
+	}
+	return out
+}
+
+func (m *marcoMovil) trazadoEnSVG(conArrastre bool) []motor.SegmentoDeTrazado {
+	pag := m.h.pagina
+	out := make([]motor.SegmentoDeTrazado, len(m.trazado))
+	for i, s := range m.trazado {
+		pts := make([][2]float64, len(s.Puntos))
+		for j, p := range s.Puntos {
+			pts[j][0], pts[j][1] = ASVG(pag, p[0], p[1])
+		}
+		out[i] = motor.SegmentoDeTrazado{Op: s.Op, Puntos: pts}
+	}
+	if conArrastre && m.cogido && m.tirador >= 0 {
+		if asas := asasDeTrazado(out); m.tirador < len(asas) {
+			a := asas[m.tirador]
+			out[a.seg].Puntos[a.pt][0] += m.dx
+			out[a.seg].Puntos[a.pt][1] += m.dy
+		}
+	}
+	return out
+}
+
+func puntosDeAsas(segs []motor.SegmentoDeTrazado, asas []asaDeTrazado) [][2]float64 {
+	out := make([][2]float64, len(asas))
+	for i, a := range asas {
+		out[i] = segs[a.seg].Puntos[a.pt]
+	}
+	return out
+}
+
 // contorno es lo que ocupa el marco, en el SVG.
 func (m *marcoMovil) contorno() CajaSVG {
+	if m.asas == porTrazado && len(m.trazado) > 0 {
+		c := RectEnSVG(m.h.pagina, m.rect)
+		x0, y0, x1, y1 := c.X, c.Y, c.X+c.Ancho, c.Y+c.Alto
+		for _, q := range puntosDeAsas(m.trazadoEnSVG(true), asasDeTrazado(m.trazado)) {
+			x0, y0, x1, y1 = min(x0, q[0]), min(y0, q[1]), max(x1, q[0]), max(y1, q[1])
+		}
+		return CajaSVG{X: x0, Y: y0, Ancho: x1 - x0, Alto: y1 - y0}
+	}
 	caja, puntos := m.comoQueda()
 	if len(puntos) < 2 {
 		return caja
@@ -330,6 +405,8 @@ func (m *marcoMovil) mangos() [][2]float64 {
 	switch {
 	case m.fijo():
 		return nil
+	case m.asas == porTrazado:
+		return puntosDeAsas(m.trazadoEnSVG(true), asasDeTrazado(m.trazado))
 	case m.asas == porPuntos:
 		return puntos
 	case m.asas == porLados:
@@ -442,7 +519,7 @@ func (m *marcoMovil) seguir(g Gesto, fin bool) {
 }
 
 func (m *marcoMovil) llevar(tirador int, dx, dy float64) {
-	if m.fijo() {
+	if m.fijo() || m.asas == porTrazado && tirador < 0 {
 		return
 	}
 	antes := m.cogido
@@ -457,7 +534,7 @@ func (m *marcoMovil) llevar(tirador int, dx, dy float64) {
 // arrastrar es llevar con la mano: cae en las guías y en la cuadrícula, entero por cualquiera
 // de sus bordes y, tirando de él, por el tirador.
 func (m *marcoMovil) arrastrar(tirador int, dx, dy float64) {
-	if m.fijo() {
+	if m.fijo() || m.asas == porTrazado && tirador < 0 {
 		return
 	}
 	cogido := m.cogido
@@ -491,6 +568,14 @@ func (m *marcoMovil) dejar() {
 // sigueIgual: estaba contra el borde de la hoja y no había adónde llevarlo.
 func (m *marcoMovil) sigueIgual() bool {
 	const nada = 1e-6 // de restar con decimales
+	if m.asas == porTrazado {
+		asas := asasDeTrazado(m.trazado)
+		antes := puntosDeAsas(m.trazadoEnSVG(false), asas)
+		despues := puntosDeAsas(m.trazadoEnSVG(true), asas)
+		return slices.EqualFunc(antes, despues, func(a, b [2]float64) bool {
+			return math.Abs(a[0]-b[0]) < nada && math.Abs(a[1]-b[1]) < nada
+		})
+	}
 	antes := puntosEnSVG(m.h.pagina, m.puntos)
 	caja, puntos := m.comoQueda()
 	c := RectEnSVG(m.h.pagina, m.rect)
@@ -518,8 +603,17 @@ func (m *marcoMovil) guardar(conTeclado bool) {
 
 // cambio es lo arrastrado como lo espera el motor, en coordenadas del PDF.
 func (m *marcoMovil) cambio() map[string]any {
-	caja, puntos := m.comoQueda()
 	pag := m.h.pagina
+	if m.asas == porTrazado {
+		segs := m.trazadoEnSVG(true)
+		for i := range segs {
+			for j, q := range segs[i].Puntos {
+				segs[i].Puntos[j][0], segs[i].Puntos[j][1] = APDF(pag, q[0], q[1])
+			}
+		}
+		return map[string]any{"trazado": segs}
+	}
+	caja, puntos := m.comoQueda()
 	if m.entera != nil {
 		return map[string]any{"recorte": cajaEnPDF(pag, caja)}
 	}
@@ -643,29 +737,8 @@ func (m *marcoMovil) TypedKey(e *fyne.KeyEvent) {
 		fyne.KeyLeft: {-1, 0}, fyne.KeyRight: {1, 0}, fyne.KeyUp: {0, -1}, fyne.KeyDown: {0, 1},
 	}[e.Name]
 	switch {
-	case esFlecha && !m.fijo():
-		tirador, paso := -1, 1.0
-		if mayusculas() {
-			paso = 10
-		}
-		if conControl() && m.asas == porEsquinas {
-			tirador = 2
-		}
-		if conControl() && m.asas == porLados {
-			// A lo largo del texto: a la derecha y abajo crece, vaya hacia donde vaya.
-			tirador, flecha = ladoDerecho, m.haciaDondeVa(flecha[0]+flecha[1])
-		}
-		if m.cogido && m.tirador != tirador {
-			m.dx, m.dy = 0, 0
-		}
-		m.porTeclado++
-		turno := m.porTeclado
-		m.llevar(tirador, m.dx+flecha[0]*paso, m.dy+flecha[1]*paso)
-		luego(func() {
-			if m.porTeclado == turno {
-				m.guardar(true)
-			}
-		})
+	case esFlecha && !m.fijo() && m.asas != porTrazado:
+		m.moverConFlecha(flecha)
 	case e.Name == fyne.KeyDelete || e.Name == fyne.KeyBackspace:
 		if !m.bloqueado && !m.p.Trabajando {
 			m.borrar()
@@ -677,6 +750,31 @@ func (m *marcoMovil) TypedKey(e *fyne.KeyEvent) {
 	default:
 		teclaAjena(m.p, m, e)
 	}
+}
+
+func (m *marcoMovil) moverConFlecha(flecha [2]float64) {
+	tirador, paso := -1, 1.0
+	if mayusculas() {
+		paso = 10
+	}
+	if conControl() && m.asas == porEsquinas {
+		tirador = 2
+	}
+	if conControl() && m.asas == porLados {
+		// A lo largo del texto: a la derecha y abajo crece, vaya hacia donde vaya.
+		tirador, flecha = ladoDerecho, m.haciaDondeVa(flecha[0]+flecha[1])
+	}
+	if m.cogido && m.tirador != tirador {
+		m.dx, m.dy = 0, 0
+	}
+	m.porTeclado++
+	turno := m.porTeclado
+	m.llevar(tirador, m.dx+flecha[0]*paso, m.dy+flecha[1]*paso)
+	luego(func() {
+		if m.porTeclado == turno {
+			m.guardar(true)
+		}
+	})
 }
 
 // haciaDondeVa es ese paso en el rumbo de su texto.
@@ -749,6 +847,10 @@ func (r *marcoRenderer) rehacer() {
 		return fyne.NewPos(float32((q[0]-c.X)*z)+margenMarco, float32((q[1]-c.Y)*z)+margenMarco)
 	}
 	r.objs = r.objs[:0]
+	if m.asas == porTrazado && len(m.trazado) > 0 {
+		r.rehacerTrazado(v, acento, en)
+		return
+	}
 	if _, puntos := m.comoQueda(); len(puntos) > 1 {
 		if m.cerrada {
 			puntos = append(puntos, puntos[0])
@@ -781,4 +883,82 @@ func (r *marcoRenderer) rehacer() {
 		o.Resize(fyne.NewSize(10, 10))
 		r.objs = append(r.objs, o)
 	}
+}
+
+// rehacerTrazado dibuja el trazado de una forma con sus curvas, sus líneas tangentes y sus
+// tiradores (vértices cuadrados y controles Bézier circulares).
+func (r *marcoRenderer) rehacerTrazado(v tema.Variante, acento color.NRGBA, en func([2]float64) fyne.Position) {
+	segs := r.m.trazadoEnSVG(true)
+	tangente := tema.Color("text-muted", v)
+	linea := func(a, b [2]float64, col color.Color, grosor float32) {
+		l := canvas.NewLine(col)
+		l.StrokeWidth, l.Position1, l.Position2 = grosor, en(a), en(b)
+		r.objs = append(r.objs, l)
+	}
+	var inicio, actual [2]float64
+	hayActual := false
+	for _, s := range segs {
+		switch s.Op {
+		case "m":
+			if len(s.Puntos) >= 1 {
+				inicio, actual, hayActual = s.Puntos[0], s.Puntos[0], true
+			}
+		case "l":
+			if hayActual && len(s.Puntos) >= 1 {
+				linea(actual, s.Puntos[0], acento, 1.5)
+				actual = s.Puntos[0]
+			}
+		case "c":
+			if hayActual && len(s.Puntos) >= 3 {
+				c1, c2, fin := s.Puntos[0], s.Puntos[1], s.Puntos[2]
+				linea(actual, c1, tangente, 1)
+				linea(fin, c2, tangente, 1)
+				prev := actual
+				for _, q := range muestrearBezier(actual, c1, c2, fin, 16) {
+					linea(prev, q, acento, 1.5)
+					prev = q
+				}
+				actual = fin
+			}
+		case "h":
+			if hayActual {
+				linea(actual, inicio, acento, 1.5)
+				actual = inicio
+			}
+		}
+	}
+	if r.m.fijo() {
+		return
+	}
+	superficie := tema.Color("surface", v)
+	for _, a := range asasDeTrazado(segs) {
+		q := segs[a.seg].Puntos[a.pt]
+		if a.esControl {
+			o := canvas.NewCircle(superficie)
+			o.StrokeColor, o.StrokeWidth = tangente, 1.5
+			o.Move(en(q).SubtractXY(4, 4))
+			o.Resize(fyne.NewSize(8, 8))
+			r.objs = append(r.objs, o)
+		} else {
+			o := canvas.NewRectangle(superficie)
+			o.StrokeColor, o.StrokeWidth = acento, 2
+			o.Move(en(q).SubtractXY(4.5, 4.5))
+			o.Resize(fyne.NewSize(9, 9))
+			r.objs = append(r.objs, o)
+		}
+	}
+}
+
+func muestrearBezier(p0, c1, c2, p3 [2]float64, pasos int) [][2]float64 {
+	out := make([][2]float64, pasos)
+	for i := 1; i <= pasos; i++ {
+		t := float64(i) / float64(pasos)
+		u := 1 - t
+		b0, b1, b2, b3 := u*u*u, 3*u*u*t, 3*u*t*t, t*t*t
+		out[i-1] = [2]float64{
+			b0*p0[0] + b1*c1[0] + b2*c2[0] + b3*p3[0],
+			b0*p0[1] + b1*c1[1] + b2*c2[1] + b3*p3[1],
+		}
+	}
+	return out
 }

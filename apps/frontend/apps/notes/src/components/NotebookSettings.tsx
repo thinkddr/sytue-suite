@@ -16,7 +16,7 @@
  * activable prometería algo que el servicio rechaza.
  */
 import type { JSX } from 'preact';
-import { useId, useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import {
   Button,
   Checkbox,
@@ -102,6 +102,23 @@ export function NotebookSettings({
   const [crypto, setCrypto] = useState<NotesCrypto | undefined>(notebook?.crypto);
   const [pidiendoClave, setPidiendoClave] = useState(false);
   const [guardando, setGuardando] = useState(false);
+
+  // Cuando el cuaderno se guarda y el diálogo sigue abierto (p. ej. recién
+  // publicado para copiar el enlace), el formulario refleja el cuaderno devuelto.
+  const cuadernoPrevio = useRef(notebook);
+  useEffect(() => {
+    if (cuadernoPrevio.current === notebook) return;
+    cuadernoPrevio.current = notebook;
+    if (!notebook) return;
+    setTitle(notebook.title ?? '');
+    setEmoji(notebook.emoji ?? '');
+    setColor(notebook.color ?? COLOR_NUEVO);
+    setLayout(notebook.layout ?? 'list');
+    setVisibility(notebook.visibility ?? 'personal');
+    setIndexable(notebook.indexable ?? true);
+    setEncrypted(notebook.encrypted ?? false);
+    setCrypto(notebook.crypto);
+  }, [notebook]);
 
   // Cambiar de visibilidad reajusta la casilla del índice al valor por defecto de
   // esa visibilidad. Privado NUNCA se indexa; el resto sí salvo que se diga.

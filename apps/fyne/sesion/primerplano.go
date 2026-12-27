@@ -8,6 +8,8 @@ import (
 	"runtime/debug"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // # Volver a la app y dejarla en segundo plano
@@ -55,6 +57,9 @@ func (s *Suite) engancharVida(a fyne.App) {
 // repartir llama a los apuntados, sin el cerrojo: uno de ellos puede apuntar a otro.
 func (s *Suite) repartir(vuelve bool) {
 	s.enFondo.Store(!vuelve)
+	if vuelve {
+		sistema.PonerHoraLocal() // se puede haber viajado
+	}
 	s.mu.Lock()
 	lista := s.alFondo
 	if vuelve {

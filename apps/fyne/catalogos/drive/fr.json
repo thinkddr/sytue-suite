@@ -824,6 +824,7 @@
   "trash.purgeBodyFolder": "Le contenu de « {name} » et de tout ce qu’il contient sera effacé des serveurs de Sytue, avec son historique de versions. Il n’y a aucun moyen de le récupérer ensuite, ni ici ni auprès du support. En échange, vous libérez l’espace qu’il occupait.",
   "trash.purgeDenied": "« {name} » ne peut pas être supprimé",
   "trash.purgeFailed": "Impossible de supprimer.",
+  "trash.purgeSourceRetained": "Le serveur conserve encore une partie de l’ancienne copie (par exemple si elle est partagée ou a changé après le chiffrement).",
   "trash.purgeTitle": "Supprimer définitivement ?",
   "trash.purged": "« {name} » a été supprimé définitivement.",
   "trash.restore": "Restaurer",

@@ -21,6 +21,7 @@ export function MenuDeMedidas(p: {
   const titulo = puesta ? t(puesta.clave) : t('pdf.measure.more');
   return (
     <Dropdown
+      cierraAlElegir
       align="start"
       label={t('pdf.measure.more')}
       trigger={(tp) => (
@@ -40,23 +41,18 @@ export function MenuDeMedidas(p: {
         </button>
       )}
     >
-      {(cerrar) =>
-        p.medidas.map((h) => (
-          <MenuItem
-            key={h.id}
-            size="sm"
-            role="menuitemradio"
-            aria-checked={h.id === p.puesta}
-            onClick={() => {
-              cerrar();
-              p.onHerramienta(h.id);
-            }}
-          >
-            <Icon name={h.icono as IconName} size={16} />
-            <span class="flex-1">{t(h.clave)}</span>
-          </MenuItem>
-        ))
-      }
+      {p.medidas.map((h) => (
+        <MenuItem
+          key={h.id}
+          size="sm"
+          role="menuitemradio"
+          aria-checked={h.id === p.puesta}
+          onClick={() => p.onHerramienta(h.id)}
+        >
+          <Icon name={h.icono as IconName} size={16} />
+          <span class="flex-1">{t(h.clave)}</span>
+        </MenuItem>
+      ))}
     </Dropdown>
   );
 }

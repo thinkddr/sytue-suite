@@ -504,6 +504,7 @@
   "viewer.downloadReducedFailed": "Copia redusă nu a putut fi pregătită.",
   "viewer.edit": "Editează",
   "viewer.editDescription": "Editează descrierea",
+  "viewer.encryptedNote": "Această fotografie este decriptată doar pe acest dispozitiv. Fotografiile similare, În apropiere și amintirile nu o includ, iar Sytue AI o vede doar dacă întrebi despre ea.",
   "viewer.imageCopied": "Imagine copiată",
   "viewer.info": "Informații",
   "viewer.infoCamera": "Cameră",

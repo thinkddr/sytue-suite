@@ -482,6 +482,7 @@
   "viewer.downloadReducedFailed": "The smaller copy could not be prepared.",
   "viewer.edit": "Edit",
   "viewer.editDescription": "Edit description",
+  "viewer.encryptedNote": "This photo is only decrypted on this device. Similar photos, nearby and memories don't include it, and Sytue AI only sees it if you ask about it.",
   "viewer.imageCopied": "Image copied",
   "viewer.info": "Info",
   "viewer.infoCamera": "Camera",

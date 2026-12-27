@@ -142,3 +142,5 @@ func identificarVentana(w uintptr, id string) {
 func alternarMaximizarVentana(w uintptr) {
 	C.sytueAlternarMaximizar(C.ulong(w))
 }
+
+func dobleClicRellena() bool { return false }

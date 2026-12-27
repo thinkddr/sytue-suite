@@ -106,3 +106,60 @@ func TestUnaListaQueNoCabeEnLaValidacion(t *testing.T) {
 		}
 	}
 }
+
+// TestErrorTitleYSuperindiceIdaYVuelta comprueba el título del mensaje de error de una
+// validación y el superíndice de celda en .xlsx y .ods, y que ambos suben la marca `forma` a 3.
+func TestErrorTitleYSuperindiceIdaYVuelta(t *testing.T) {
+	hoja := sheetData{
+		Name:  "Datos",
+		Cells: map[string]string{"A1": "m2", "B1": "10"},
+		formatoHoja: formatoHoja{
+			Styles: map[string]cellStyle{"A1": {Sup: true}},
+			Validations: []dataValidation{{
+				Range: "B1:B5", Type: "number", Op: "gt", A: "0",
+				ErrorTitle: "Importe inválido", Error: "Debe ser mayor que cero", Strict: true,
+			}},
+		},
+	}
+	mj, err := json.Marshal(sheetModel{Sheets: []sheetData{hoja}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
+		datos, _, ext, err := Export(KindSpreadsheet, "Libro", stateWithContent(t, "doc:sheet", string(mj)), f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ext == "xlsx" {
+			if s := parteDeZip(t, datos, "xl/styles.xml"); !strings.Contains(s, `<vertAlign val="superscript"/>`) {
+				t.Errorf("xlsx sin vertAlign superscript: %s", s)
+			}
+			if sh := parteDeZip(t, datos, "xl/worksheets/sheet1.xml"); !strings.Contains(sh, `errorTitle="Importe inválido"`) {
+				t.Errorf("xlsx sin errorTitle: %s", sh)
+			}
+		} else {
+			c := parteDeZip(t, datos, "content.xml")
+			if !strings.Contains(c, `style:text-position="super 58%"`) {
+				t.Errorf("ods sin text-position super: %s", c)
+			}
+			if !strings.Contains(c, `table:title="Importe inválido"`) {
+				t.Errorf("ods sin table:title en error-message: %s", c)
+			}
+		}
+		res, err := Import("libro."+ext, datos)
+		if err != nil {
+			t.Fatal(err)
+		}
+		m := parseSheetModelJSON(t, res.Content)
+		if !m.Sheets[0].Styles["A1"].Sup {
+			t.Errorf("%s: superíndice perdido en A1: %+v", ext, m.Sheets[0].Styles["A1"])
+		}
+		if len(m.Sheets[0].Validations) != 1 || m.Sheets[0].Validations[0].ErrorTitle != "Importe inválido" ||
+			m.Sheets[0].Validations[0].Error != "Debe ser mayor que cero" {
+			t.Errorf("%s: validación vuelta = %+v", ext, m.Sheets[0].Validations)
+		}
+		if m.Sheets[0].Forma != FormaHoja {
+			t.Errorf("%s: forma = %d, quiero %d", ext, m.Sheets[0].Forma, FormaHoja)
+		}
+	}
+}

@@ -492,6 +492,7 @@
   "vault.accessDenied": "Twoje konto nie ma teraz dostępu do swoich zaszyfrowanych danych w tej organizacji. Jeśli uważasz, że to błąd, skontaktuj się z osobami zarządzającymi Twoją organizacją.",
   "vault.addPasskey": "Dodaj klucz dostępu",
   "vault.addPasskeyBody": "Twoje konto nie ma hasła Sytue: Twoje zaszyfrowane dane otwiera klucz dostępu, który to obsługuje. Dodaj go w przeglądarce; zwykle wystarczy klucz tego urządzenia (odcisk palca, twarz lub blokada ekranu). Po zakończeniu wrócisz tutaj, a Twoje dane się otworzą.",
+  "vault.aiNote": "Ta treść jest zaszyfrowana end-to-end. Gdy używasz Sytue AI, to urządzenie wysyła ją tam, aby można było ją przeczytać i odpowiedzieć. Dzieje się to tylko na Twoją prośbę, a to, co zapisane, pozostaje zaszyfrowane.",
   "vault.attention": "Twoje zaszyfrowane dane wymagają uwagi",
   "vault.copyCancel": "Anuluj kopiowanie",
   "vault.copyCancelHint": "Jeśli kopiowanie utknęło, możesz je anulować: nic nie zostanie usunięte.",

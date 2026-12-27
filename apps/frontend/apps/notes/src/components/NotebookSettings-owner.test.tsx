@@ -247,3 +247,48 @@ test('las muestras son la paleta de usuario, con nombre, y la de antes se marca 
     muestras.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.title),
   ).toEqual(['Green']);
 });
+
+test('al recibir el cuaderno publicado sincroniza el formulario y enseña el enlace para copiarlo', async () => {
+  const privado: Notebook = {
+    ...notebook(),
+    owner_sub: 'owner',
+    visibility: 'personal',
+  };
+  let guardado: Notebook | undefined;
+  host = document.createElement('div');
+  document.body.append(host);
+  const pintar = (nb: Notebook) =>
+    render(
+      <NotebookSettings
+        t={t}
+        notebook={nb}
+        puedeCambiarAcceso
+        onClose={nada}
+        onSave={async (input) => {
+          const { public_token: _prev, ...base } = nb;
+          const next: Notebook = {
+            ...base,
+            title: input.title,
+            visibility: input.visibility ?? nb.visibility,
+            ...(input.visibility === 'public' ? { public_token: 'tok-publico-123' } : {}),
+          };
+          guardado = next;
+          pintar(next);
+        }}
+      />,
+      host!,
+    );
+  pintar(privado);
+  await tick();
+  expect(dialog().textContent).not.toContain('public.copyLink');
+
+  optionButton('visibility.public').click();
+  await tick();
+  footerButton('common.save')!.click();
+  await tick();
+  await tick();
+
+  expect(guardado?.public_token).toBe('tok-publico-123');
+  expect(dialog().textContent).toContain('/p/tok-publico-123');
+  expect(footerButton('public.copyLink')).toBeDefined();
+});

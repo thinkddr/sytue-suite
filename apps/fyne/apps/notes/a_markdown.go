@@ -5,10 +5,11 @@ package notes
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // EL CUERPO DE UNA NOTA COMO MARKDOWN, para «Copiar como Markdown». Es `htmlAMarkdown` de
@@ -31,13 +32,13 @@ var mdMarcaDe = map[string]string{
 }
 
 var (
-	reEsquemaMd    = regexp.MustCompile(`(?i)^(https?:|mailto:)`)
-	reMarcaInicial = regexp.MustCompile(`^(#{1,6} |>|[-+] |-{3,}$)`)
-	reBarras       = regexp.MustCompile(`\\*\|`)
-	reNumeroInicio = regexp.MustCompile(`^(\d{1,9})([.)] )`)
-	reSaltoConAire = regexp.MustCompile(` *\n *`)
-	reBlancos      = regexp.MustCompile(`[\x{00a0}\s]+`)
-	reSaltos       = regexp.MustCompile(`\n+`)
+	reEsquemaMd    = expresion.Perezosa(`(?i)^(https?:|mailto:)`)
+	reMarcaInicial = expresion.Perezosa(`^(#{1,6} |>|[-+] |-{3,}$)`)
+	reBarras       = expresion.Perezosa(`\\*\|`)
+	reNumeroInicio = expresion.Perezosa(`^(\d{1,9})([.)] )`)
+	reSaltoConAire = expresion.Perezosa(` *\n *`)
+	reBlancos      = expresion.Perezosa(`[\x{00a0}\s]+`)
+	reSaltos       = expresion.Perezosa(`\n+`)
 )
 
 func hijosDe(n *html.Node) []*html.Node {

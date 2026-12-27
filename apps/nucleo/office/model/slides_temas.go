@@ -4,9 +4,10 @@
 package model
 
 import (
-	"regexp"
 	"strings"
 	"unicode/utf8"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // Temas propios de una presentación: los colores (fondo y tinta) y la fuente que fija
@@ -31,8 +32,8 @@ const (
 )
 
 var (
-	reIDTema     = regexp.MustCompile(`^custom-[a-z0-9-]{1,24}$`)
-	reFuenteTema = regexp.MustCompile(`^[\p{L}\p{N} .\-]{1,40}$`)
+	reIDTema     = expresion.Perezosa(`^custom-[a-z0-9-]{1,24}$`)
+	reFuenteTema = expresion.Perezosa(`^[\p{L}\p{N} .\-]{1,40}$`)
 )
 
 // fuenteTema es la familia tipográfica de un tema si es una de verdad (letras, cifras,

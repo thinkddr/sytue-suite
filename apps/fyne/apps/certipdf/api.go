@@ -51,6 +51,10 @@ type Pagina struct {
 	// Cajas son las que tiene puestas —«recorte», «corte», «sangrado», «arte»—, con sus nombres
 	// de `CAJAS_DE_PAGINA` de la web.
 	Cajas map[string]Rect `json:"cajas,omitempty"`
+	// Escala es la relación 1:Escala principal declarada en el /VP de la página; 0 si no lleva.
+	Escala float64 `json:"escala,omitempty"`
+	// Escalas son todas las zonas /VP de medición declaradas en la página.
+	Escalas []motor.ViewportDeMedida `json:"escalas,omitempty"`
 }
 
 // comoLaOtra dice si se ve del mismo tamaño y del mismo lado.
@@ -162,8 +166,14 @@ type SitioDeCampo struct {
 	Opcion  string `json:"opcion,omitempty"`
 	// Marca es su dibujo: «uve», «circulo», «aspa», «rombo», «cuadrado» o «estrella».
 	Marca string `json:"marca,omitempty"`
-	// Tamano es el de su letra en puntos; 0, el que quepa.
-	Tamano float64 `json:"tamano,omitempty"`
+	// Tamano es el de su letra en puntos; 0, el que quepa. Fuente, Negrita, Cursiva, Remate y
+	// AnchoFijo salen del /DA del campo.
+	Tamano    float64 `json:"tamano,omitempty"`
+	Fuente    string  `json:"fuente,omitempty"`
+	Negrita   bool    `json:"negrita,omitempty"`
+	Cursiva   bool    `json:"cursiva,omitempty"`
+	Remate    bool    `json:"remate,omitempty"`
+	AnchoFijo bool    `json:"ancho_fijo,omitempty"`
 	// Color, Fondo y Borde van como «#rrggbb»; sin Fondo, el del papel.
 	Color string `json:"color,omitempty"`
 	Fondo string `json:"fondo,omitempty"`
@@ -382,6 +392,8 @@ type AnotacionNueva struct {
 	Imagen []byte `json:"imagen,omitempty"`
 	// Escala es la del plano que se mide, 1:Escala; el motor escribe la medida.
 	Escala float64 `json:"escala,omitempty"`
+	// Decimal es el separador decimal del idioma activo («,» o «.») para las medidas.
+	Decimal string `json:"decimal,omitempty"`
 	// Altura es la de un volumen, de verdad y en metros.
 	Altura float64 `json:"altura,omitempty"`
 	// Los demás son los de AnotacionLeida. Borde es el grosor del de un texto o una forma cerrada,

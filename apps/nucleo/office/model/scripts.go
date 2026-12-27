@@ -10,11 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
 	"sync"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/guiones"
 )
 
@@ -133,8 +133,8 @@ var comandosDeScript = sync.OnceValue(func() map[string]bool {
 func ComandoDeScript(id string) bool { return comandosDeScript()[id] }
 
 var (
-	reComando = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9]{0,31}$`)
-	reRango   = regexp.MustCompile(`^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$`)
+	reComando = expresion.Perezosa(`^[a-zA-Z][a-zA-Z0-9]{0,31}$`)
+	reRango   = expresion.Perezosa(`^[A-Z]{1,3}\d{1,7}(:[A-Z]{1,3}\d{1,7})?$`)
 	// Lo que un script puede declarar leer: celdas, texto del folio, diapositivas, selección y título.
 	lecturasValidas = []string{"cells", "selection", "slides", "text", "title"}
 )

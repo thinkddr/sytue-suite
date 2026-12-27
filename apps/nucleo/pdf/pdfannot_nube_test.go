@@ -288,3 +288,33 @@ func TestNubeSinBuclesEnLosVerticesConcavos(t *testing.T) {
 		}
 	}
 }
+
+// Los arcos de nube tienen el tamaño de Acrobat (~7 pt con /I 1, ~14 pt con /I 2),
+// y un /RD más estrecho que ese radio recorta el arco para que nunca salga de /Rect.
+func TestNubeAEscalaDeAcrobat(t *testing.T) {
+	t.Parallel()
+	if r1 := radioNube(1, 1); r1 < 6.5 {
+		t.Errorf("radioNube(1, 1) = %v, quería >= 6.5 (escala Acrobat)", r1)
+	}
+	if r2 := radioNube(2, 1); r2 < 13 {
+		t.Errorf("radioNube(2, 1) = %v, quería >= 13 (escala Acrobat)", r2)
+	}
+	img := pintarNube(t, "/Subtype /Square /Rect [10 10 90 90] /C [1 0 0] /BE << /S /C /I 1 >>")
+	alta, baja := 400, -1
+	for x := 120; x <= 280; x++ {
+		for y := range 200 {
+			if hayTinta(img, x, y) {
+				alta, baja = min(alta, y), max(baja, y)
+				break
+			}
+		}
+	}
+	if h := baja - alta; h < 9 {
+		t.Errorf("profundidad del festón = %d px a escala 4, quería >= 9 px", h)
+	}
+	// Con un /RD ajustado a 6 pt en una nube de intensidad 2, sigue dentro de /Rect.
+	ajustada := pintarNube(t, "/Subtype /Square /Rect [14 14 86 86] /RD [6 6 6 6] /C [0 0 1] /BS << /W 1 >> /BE << /S /C /I 2 >>")
+	if n := tintaFuera(ajustada, image.Rect(55, 55, 346, 346)); n != 0 {
+		t.Errorf("con /RD ajustado salen %d píxeles fuera de /Rect", n)
+	}
+}

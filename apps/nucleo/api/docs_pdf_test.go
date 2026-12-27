@@ -463,7 +463,7 @@ func TestElBFFDelPDFEnElCliente(t *testing.T) {
 // nativo lo que en la web se guarda aparte.
 func TestLaTablaDeAplicarEsLaDeLaWeb(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/office/src/pages/api/pdf-aplicar.ts")
-	fila := regexp.MustCompile(`(?m)^\s+'?([a-z-]+)'?: \{ ruta: '([^']+)'(?:, motor: '([^']+)')?(, siempreCopia: true)? \},`)
+	fila := regexp.MustCompile(`(?m)^\s+'?([a-z-]+)'?:\s*\{\s*ruta:\s*'([^']+)'(?:,\s*motor:\s*'([^']+)')?(,\s*siempreCopia:\s*true)?,?\s*\},`)
 	web := map[string]pdfOperacion{}
 	for _, m := range fila.FindAllStringSubmatch(fuente, -1) {
 		web[m[1]] = pdfOperacion{ruta: m[2], motor: m[3], siempreCopia: m[4] != ""}

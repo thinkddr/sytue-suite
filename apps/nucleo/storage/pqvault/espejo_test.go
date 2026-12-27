@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -19,17 +20,23 @@ import (
 // (con su cursor) y los registros sueltos.
 type servidorContado struct {
 	Server
+
+	mu      sync.Mutex // una página se abre con varias lecturas a la vez
 	paginas []string
 	sueltos int
 }
 
 func (s *servidorContado) PQVaultRecords(ctx context.Context, scope storage.Scope, vault, cursor string, limit int) (api.PQVaultRecordPage, error) {
+	s.mu.Lock()
 	s.paginas = append(s.paginas, cursor)
+	s.mu.Unlock()
 	return s.Server.PQVaultRecords(ctx, scope, vault, cursor, limit)
 }
 
 func (s *servidorContado) PQVaultRecord(ctx context.Context, scope storage.Scope, vault, event string) (api.PQVaultRecord, error) {
+	s.mu.Lock()
 	s.sueltos++
+	s.mu.Unlock()
 	return s.Server.PQVaultRecord(ctx, scope, vault, event)
 }
 

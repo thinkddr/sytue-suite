@@ -293,7 +293,7 @@ func (e *Emergente) cerrar(devolverFoco bool) {
 	}
 	previo := e.previo
 	if !devolverFoco {
-		previo = nil
+		previo, e.capa.vuelta = nil, nil
 	}
 	ocultar(lienzoDe(e.capa), e.capa, previo)
 	e.capa, e.previo = nil, nil

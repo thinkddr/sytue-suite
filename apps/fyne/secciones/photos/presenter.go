@@ -101,9 +101,37 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	}
 	presenter.AlCambiarCopia = func(aj photos.AjustesCopia) { suite.ProgramarTareaEnFondo(aj.Activa, aj.ConDatos) }
 	presenter.SeguirEnFondo = sistema.SeguirEnFondo
+	presenter.PausaEnFondo = runtime.GOOS == "ios"
 	presenter.CambiarSesion(almacen.identity.Issuer + "\x00" + almacen.identity.Subject + "\x00" + almacen.identity.Organization)
 	presenter.Arrancar()
 	return &photosPresenter{app: presenter, client: client, repository: almacen.repository, resources: resources}, nil
+}
+
+// newPublicPhotosPresenter monta un presentador de solo enlaces públicos (/p/<token>,
+// D5) sin sesión ni acceso a la galería ni al Drive privados de la cuenta.
+func newPublicPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.Suite, translate *i18n.Translator) *photosPresenter {
+	client := api.NewPhotos(suite.URL("photos"), nil, nil)
+	thumbnails, large := photos.NuevaFototeca(), photos.NuevaFototeca()
+	large.Variante = photos.VarianteGrande
+	view := photos.Vista{T: translate, Teca: thumbnails, TecaGrande: large, Ventana: anchoInicial, Variante: tema.De(application.Settings().ThemeVariant())}
+	presenter := photos.Nueva(client, view, window)
+	presenter.AlEntrar = func() { go func() { _ = suite.Entrar(context.Background()) }() }
+	presenter.AbrirWeb = func(target string) { _ = api.AbrirFuera(application, target) }
+	presenter.WebDe = func(path string) string { return api.AppURL(suite.Apex(), "photos", "", path) }
+	presenter.NoEncontrado = suite.NoEncontrado
+	presenter.Guardar = func(name string, raw []byte) (string, error) {
+		if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+			if err := guardarEnGaleria(presenter, name, raw); !errors.Is(err, carrete.ErrNoDisponible) {
+				return "", err
+			}
+		}
+		directory, err := ficheros.Carpeta()
+		if err != nil {
+			return "", err
+		}
+		return ficheros.Guardar(directory, name, bytes.NewReader(raw))
+	}
+	return &photosPresenter{app: presenter, client: client}
 }
 
 // clientesPhotos son los clientes de Photos y de Drive de la galería. Con
@@ -141,7 +169,7 @@ func clientesPhotos(photosURL, driveURL string, escrituras *http.Client, almacen
 
 func (h *photosStorage) OpenDriveFile(ctx context.Context, opening api.Apertura) error {
 	current := h.presenter.Load()
-	if current == nil {
+	if current == nil || current.resources == nil {
 		return privatePhotos.ErrNotReady
 	}
 	if err := current.resources.Check(ctx); err != nil {

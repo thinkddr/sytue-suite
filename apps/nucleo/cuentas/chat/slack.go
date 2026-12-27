@@ -8,10 +8,11 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
 // ----- Lo movido del servicio de integraciones (external_chat_slack.go) -----
@@ -19,8 +20,8 @@ import (
 // Identificadores de Slack que se aceptan en una petición: un canal (`C…`, `D…`, `G…`)
 // y la marca de tiempo de un mensaje. Eran `externalSlackID` y `externalSlackTS`.
 var (
-	IDCanalSlack = regexp.MustCompile(`^[CDG][A-Z0-9]{2,31}$`)
-	TSSlack      = regexp.MustCompile(`^\d{1,20}\.\d{1,10}$`)
+	IDCanalSlack = expresion.Perezosa(`^[CDG][A-Z0-9]{2,31}$`)
+	TSSlack      = expresion.Perezosa(`^\d{1,20}\.\d{1,10}$`)
 )
 
 // HoraSlack pasa un `ts` de Slack («1700000000.000200») a tiempo, en UTC. Era la cuenta

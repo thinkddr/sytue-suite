@@ -8,102 +8,133 @@ package domain
 
 import shared "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 
+var AccesibilidadPDF = shared.AccesibilidadPDF
+
+type AccionDeBoton = shared.AccionDeBoton
+type AccionDelDocumento = shared.AccionDelDocumento
+type AccionesDelDocumento = shared.AccionesDelDocumento
+
+var AdjuntarFicheroEnPaginaPDF = shared.AdjuntarFicheroEnPaginaPDF
+var AdjuntarFicheroPDF = shared.AdjuntarFicheroPDF
+
 type Adjunto = shared.Adjunto
+type AdjuntoEnPagina = shared.AdjuntoEnPagina
+type AdondeLleva = shared.AdondeLleva
+type AjusteDeImagenes = shared.AjusteDeImagenes
 
-type Multimedia = shared.Multimedia
+const AlcanceFormulario = shared.AlcanceFormulario
+const AlcanceNinguno = shared.AlcanceNinguno
+const AlcanceOtros = shared.AlcanceOtros
+const AlcancePermitidos = shared.AlcancePermitidos
 
-const (
-	AlcanceNinguno    = shared.AlcanceNinguno
-	AlcanceFormulario = shared.AlcanceFormulario
-	AlcanceOtros      = shared.AlcanceOtros
-	AlcancePermitidos = shared.AlcancePermitidos
-)
+var AnadirAnotacionesPDF = shared.AnadirAnotacionesPDF
+var AnadirCamposPDF = shared.AnadirCamposPDF
+var AnadirValidacionPDF = shared.AnadirValidacionPDF
 
-var (
-	AdjuntarFicheroPDF   = shared.AdjuntarFicheroPDF
-	AnadirAnotacionesPDF = shared.AnadirAnotacionesPDF
-	AnadirCamposPDF      = shared.AnadirCamposPDF
-	AnadirValidacionPDF  = shared.AnadirValidacionPDF
-)
+type AnalisisEdicion = shared.AnalisisEdicion
+type AnnotationOperationInput = shared.AnnotationOperationInput
 
-type (
-	AnalisisEdicion          = shared.AnalisisEdicion
-	AnnotationOperationInput = shared.AnnotationOperationInput
-)
+const AnotAngulo = shared.AnotAngulo
+const AnotArco = shared.AnotArco
+const AnotArea = shared.AnotArea
+const AnotCirculo = shared.AnotCirculo
+const AnotDiametro = shared.AnotDiametro
+const AnotElipse = shared.AnotElipse
+const AnotFlecha = shared.AnotFlecha
+const AnotInsercion = shared.AnotInsercion
+const AnotLinea = shared.AnotLinea
+const AnotLlamada = shared.AnotLlamada
+const AnotMedida = shared.AnotMedida
+const AnotNota = shared.AnotNota
+const AnotNube = shared.AnotNube
+const AnotOndulado = shared.AnotOndulado
+const AnotPerimetro = shared.AnotPerimetro
+const AnotPoligono = shared.AnotPoligono
+const AnotPolilinea = shared.AnotPolilinea
+const AnotRadio = shared.AnotRadio
+const AnotRectangulo = shared.AnotRectangulo
+const AnotResaltado = shared.AnotResaltado
+const AnotSello = shared.AnotSello
+const AnotSubrayado = shared.AnotSubrayado
+const AnotSustitucion = shared.AnotSustitucion
+const AnotTachado = shared.AnotTachado
+const AnotTextoLibre = shared.AnotTextoLibre
+const AnotTinta = shared.AnotTinta
+const AnotVolumen = shared.AnotVolumen
 
-const (
-	AnotElipse     = shared.AnotElipse
-	AnotFlecha     = shared.AnotFlecha
-	AnotLinea      = shared.AnotLinea
-	AnotMedida     = shared.AnotMedida
-	AnotNota       = shared.AnotNota
-	AnotOndulado   = shared.AnotOndulado
-	AnotPoligono   = shared.AnotPoligono
-	AnotRectangulo = shared.AnotRectangulo
-	AnotResaltado  = shared.AnotResaltado
-	AnotSello      = shared.AnotSello
-	AnotSubrayado  = shared.AnotSubrayado
-	AnotTachado    = shared.AnotTachado
-	AnotTextoLibre = shared.AnotTextoLibre
-	AnotTinta      = shared.AnotTinta
-)
+type Anotacion = shared.Anotacion
+type AnotacionLeida = shared.AnotacionLeida
 
-type (
-	Anotacion      = shared.Anotacion
-	AnotacionLeida = shared.AnotacionLeida
-)
-
-var (
-	AplanarAnotacionesPDF    = shared.AplanarAnotacionesPDF
-	AplanarFormularioPDF     = shared.AplanarFormularioPDF
-	ApplyAnnotationOperation = shared.ApplyAnnotationOperation
-	ApplyCompareOperation    = shared.ApplyCompareOperation
-	ApplyEditOperation       = shared.ApplyEditOperation
-	ApplyFormOperation       = shared.ApplyFormOperation
-	ApplyFormSheet           = shared.ApplyFormSheet
-	ApplyLayerOperation      = shared.ApplyLayerOperation
-	ApplyPageInsertion       = shared.ApplyPageInsertion
-	IsPageInsertion          = shared.IsPageInsertion
-	PageInsertionFields      = shared.PageInsertionFields
-	ApplyPageLayout          = shared.ApplyPageLayout
-	IsPageLayout             = shared.IsPageLayout
-	PageLayoutFields         = shared.PageLayoutFields
-	LayerFields              = shared.LayerFields
-	MayBeRewritten           = shared.MayBeRewritten
-	SiguienteBates           = shared.SiguienteBates
-	ToolFields               = shared.ToolFields
-	ApplyPageCombination     = shared.ApplyPageCombination
-	ApplyPageOperation       = shared.ApplyPageOperation
-	ApplyProtectionOperation = shared.ApplyProtectionOperation
-	ApplyToolOperation       = shared.ApplyToolOperation
-	ArchivalChange           = shared.ArchivalChange
-)
+var AplanarAnotacionesPDF = shared.AplanarAnotacionesPDF
+var AplanarCapasPDF = shared.AplanarCapasPDF
+var AplanarFormularioPDF = shared.AplanarFormularioPDF
+var ApplyAnnotationOperation = shared.ApplyAnnotationOperation
+var ApplyCompareOperation = shared.ApplyCompareOperation
+var ApplyEditOperation = shared.ApplyEditOperation
+var ApplyFormOperation = shared.ApplyFormOperation
+var ApplyFormSheet = shared.ApplyFormSheet
+var ApplyLayerOperation = shared.ApplyLayerOperation
+var ApplyPageCombination = shared.ApplyPageCombination
+var ApplyPageInsertion = shared.ApplyPageInsertion
+var ApplyPageLayout = shared.ApplyPageLayout
+var ApplyPageOperation = shared.ApplyPageOperation
+var ApplyProtectionOperation = shared.ApplyProtectionOperation
+var ApplyToolOperation = shared.ApplyToolOperation
+var ArchivalChange = shared.ArchivalChange
 
 type AreaRedaccion = shared.AreaRedaccion
+type Articulo = shared.Articulo
+type AspectoDeComentario = shared.AspectoDeComentario
+type BloqueRefluido = shared.BloqueRefluido
 
-var (
-	BorrarAnotacionesPDF = shared.BorrarAnotacionesPDF
-	BorrarPaginasPDF     = shared.BorrarPaginasPDF
-)
+var BorrarAnotacionesPDF = shared.BorrarAnotacionesPDF
+var BorrarCapasPDF = shared.BorrarCapasPDF
+var BorrarPaginasPDF = shared.BorrarPaginasPDF
+var BorrarTrazosPDF = shared.BorrarTrazosPDF
 
-type (
-	BusquedaDeZonas   = shared.BusquedaDeZonas
-	BusquedaReemplazo = shared.BusquedaReemplazo
-)
+type BusquedaDeZonas = shared.BusquedaDeZonas
+type BusquedaReemplazo = shared.BusquedaReemplazo
+type CajaDeArticulo = shared.CajaDeArticulo
 
+var CalibrarEscala = shared.CalibrarEscala
+var CambiarArticuloPDF = shared.CambiarArticuloPDF
+var CambiarCamposPDF = shared.CambiarCamposPDF
 var CambiarCapasPDF = shared.CambiarCapasPDF
+var CambiarComentariosPDF = shared.CambiarComentariosPDF
+var CambiarDestinoPDF = shared.CambiarDestinoPDF
+var CambiarEnlacesPDF = shared.CambiarEnlacesPDF
+var CambiarEscalaPaginasPDF = shared.CambiarEscalaPaginasPDF
+var CambiarEtiquetasPDF = shared.CambiarEtiquetasPDF
+var CambiarMultimediaPDF = shared.CambiarMultimediaPDF
+var CambiarObjetoPDF = shared.CambiarObjetoPDF
+var CambiarTamanoPDF = shared.CambiarTamanoPDF
+var CambiarTextoPuestoPDF = shared.CambiarTextoPuestoPDF
+var CambiarTransicionesPDF = shared.CambiarTransicionesPDF
+var CambiarVistaInicialPDF = shared.CambiarVistaInicialPDF
 
-type (
-	CambioDeTexto      = shared.CambioDeTexto
-	CambiosPosteriores = shared.CambiosPosteriores
-)
+type CambioComparado = shared.CambioComparado
+type CambioDeAcciones = shared.CambioDeAcciones
+type CambioDeArticulo = shared.CambioDeArticulo
+type CambioDeCapas = shared.CambioDeCapas
+type CambioDeDestino = shared.CambioDeDestino
+type CambioDeElemento = shared.CambioDeElemento
+type CambioDeObjeto = shared.CambioDeObjeto
+type CambioDeTexto = shared.CambioDeTexto
+type CambioDeTextoPuesto = shared.CambioDeTextoPuesto
+type CambiosDeEnlaces = shared.CambiosDeEnlaces
+type CambiosDeEtiquetas = shared.CambiosDeEtiquetas
+type CambiosPosteriores = shared.CambiosPosteriores
 
-const (
-	CampoBoton       = shared.CampoBoton
-	CampoCasilla     = shared.CampoCasilla
-	CampoDesplegable = shared.CampoDesplegable
-	CampoFirma       = shared.CampoFirma
-)
+const CampoBoton = shared.CampoBoton
+
+type CampoCambiado = shared.CampoCambiado
+
+const CampoCasilla = shared.CampoCasilla
+const CampoDesplegable = shared.CampoDesplegable
+
+type CampoDuplicado = shared.CampoDuplicado
+
+const CampoFirma = shared.CampoFirma
 
 type CampoFormulario = shared.CampoFormulario
 
@@ -115,305 +146,404 @@ const CampoOpcion = shared.CampoOpcion
 
 type CampoRechazado = shared.CampoRechazado
 
-const (
-	CampoTexto = shared.CampoTexto
-	CapaCentro = shared.CapaCentro
-)
+const CampoTexto = shared.CampoTexto
+const CapaCentro = shared.CapaCentro
 
 var CapaDeTextoPDF = shared.CapaDeTextoPDF
-
-var OperacionDeRepaso = shared.OperacionDeRepaso
 
 const CapaDiagonal = shared.CapaDiagonal
 
 type CapaDocumento = shared.CapaDocumento
 
-const (
-	CapaInferiorCen = shared.CapaInferiorCen
-	CapaInferiorDer = shared.CapaInferiorDer
-	CapaInferiorIzq = shared.CapaInferiorIzq
-	CapaSuperiorCen = shared.CapaSuperiorCen
-	CapaSuperiorDer = shared.CapaSuperiorDer
-	CapaSuperiorIzq = shared.CapaSuperiorIzq
-)
+const CapaInferiorCen = shared.CapaInferiorCen
+const CapaInferiorDer = shared.CapaInferiorDer
+const CapaInferiorIzq = shared.CapaInferiorIzq
 
-type (
-	CapaPuesta          = shared.CapaPuesta
-	CapaTexto           = shared.CapaTexto
-	CertificadoApertura = shared.CertificadoApertura
-	CertificadoLeido    = shared.CertificadoLeido
-)
+type CapaPuesta = shared.CapaPuesta
 
+const CapaSuperiorCen = shared.CapaSuperiorCen
+const CapaSuperiorDer = shared.CapaSuperiorDer
+const CapaSuperiorIzq = shared.CapaSuperiorIzq
+
+type CapaTexto = shared.CapaTexto
+
+var CargarIndiceDeTexto = shared.CargarIndiceDeTexto
 var CarteraDesdeCampos = shared.CarteraDesdeCampos
+var CatalogoPlantillasPDF = shared.CatalogoPlantillasPDF
+
+type CertificadoApertura = shared.CertificadoApertura
+type CertificadoLeido = shared.CertificadoLeido
 
 var CertificadoParaFirmar = shared.CertificadoParaFirmar
 
+type ClaseDeMedio = shared.ClaseDeMedio
+type CodigoDeCampo = shared.CodigoDeCampo
 type Coincidencia = shared.Coincidencia
+type CoincidenciaIndice = shared.CoincidenciaIndice
+type ColumnaDePortfolio = shared.ColumnaDePortfolio
 
 var CombinarPDF = shared.CombinarPDF
+var CombinarPDFConNombres = shared.CombinarPDFConNombres
 
+type ComentarioCambiado = shared.ComentarioCambiado
+
+var ComentariosEnHojaPDF = shared.ComentariosEnHojaPDF
+
+type ComentariosImportados = shared.ComentariosImportados
+
+const ComentariosOcultos = shared.ComentariosOcultos
+
+var ComoImagenParaImprimirConOpcionesPDF = shared.ComoImagenParaImprimirConOpcionesPDF
+var ComoImagenParaImprimirPDF = shared.ComoImagenParaImprimirPDF
+
+type ComparacionLado = shared.ComparacionLado
 type ComparacionVisual = shared.ComparacionVisual
 
-var (
-	CompararPDF          = shared.CompararPDF
-	CompararVisual       = shared.CompararVisual
-	CompararVisualPagina = shared.CompararVisualPagina
-	CompletarFirmaPDF    = shared.CompletarFirmaPDF
-)
+var CompararLado = shared.CompararLado
+var CompararPDF = shared.CompararPDF
+var CompararVisual = shared.CompararVisual
+var CompararVisualPagina = shared.CompararVisualPagina
+var CompararVisualPareja = shared.CompararVisualPareja
+var CompletarFirmaPDF = shared.CompletarFirmaPDF
 
-const (
-	CompresionEquilibrada = shared.CompresionEquilibrada
-	CompresionFuerte      = shared.CompresionFuerte
-	CompresionSinPerdida  = shared.CompresionSinPerdida
-)
+const CompresionAMedida = shared.CompresionAMedida
+const CompresionEquilibrada = shared.CompresionEquilibrada
+const CompresionFuerte = shared.CompresionFuerte
+const CompresionSinPerdida = shared.CompresionSinPerdida
 
 var ComprimirPDF = shared.ComprimirPDF
+var ComprimirParaLaWebPDF = shared.ComprimirParaLaWebPDF
+var ComprobarSello = shared.ComprobarSello
 
-var CrearCarteraPDF = shared.CrearCarteraPDF
-
-const (
-	ConfianzaConfiable   = shared.ConfianzaConfiable
-	ConfianzaNoConfiable = shared.ConfianzaNoConfiable
-	ConfianzaSinAnclas   = shared.ConfianzaSinAnclas
-)
+const ConfianzaConfiable = shared.ConfianzaConfiable
+const ConfianzaNoConfiable = shared.ConfianzaNoConfiable
+const ConfianzaSinAnclas = shared.ConfianzaSinAnclas
 
 type ConsultaRevocacion = shared.ConsultaRevocacion
 
-var (
-	DecodeOperationJSON    = shared.DecodeOperationJSON
-	DecodificarJPX         = shared.DecodificarJPX
-	DescribeDeviceError    = shared.DescribeDeviceError
-	DescribeOperationError = shared.DescribeOperationError
-	DescribeReadError      = shared.DescribeReadError
-	DescribeUnlockError    = shared.DescribeUnlockError
-	DesprotegerPDF         = shared.DesprotegerPDF
-)
+var ContarTexto = shared.ContarTexto
 
-type (
-	DeviceEdit       = shared.DeviceEdit
-	DeviceFailure    = shared.DeviceFailure
-	DeviceSession    = shared.DeviceSession
-	DiferenciaPagina = shared.DiferenciaPagina
-	DiferenciaVisual = shared.DiferenciaVisual
-)
+const ContenidoAjustado = shared.ContenidoAjustado
 
-var (
-	EditOperationFields  = shared.EditOperationFields
-	EditOperationFile    = shared.EditOperationFile
-	EditOperationHeaders = shared.EditOperationHeaders
-)
+type ContenidoEnPapel = shared.ContenidoEnPapel
 
-var ProtectionOperationHeaders = shared.ProtectionOperationHeaders
+const ContenidoIgual = shared.ContenidoIgual
+const ContenidoReducido = shared.ContenidoReducido
 
-type (
-	EditOperationInput  = shared.EditOperationInput
-	EditOperationResult = shared.EditOperationResult
-)
+type CorreccionDeOCR = shared.CorreccionDeOCR
 
-var (
-	EditarMetadatosPDF = shared.EditarMetadatosPDF
-	EditarTextoPDF     = shared.EditarTextoPDF
-	EncabezadoPiePDF   = shared.EncabezadoPiePDF
-)
+var CorregirOCR = shared.CorregirOCR
 
+type CorteDePaginas = shared.CorteDePaginas
+
+var CrearCarteraPDF = shared.CrearCarteraPDF
+var CrearDesdePlantillaPDF = shared.CrearDesdePlantillaPDF
+var CuadriculaDePoster = shared.CuadriculaDePoster
+
+type CuentaDeCampo = shared.CuentaDeCampo
+type DatoRechazado = shared.DatoRechazado
+
+var DecodeOperationJSON = shared.DecodeOperationJSON
+var DecodificarJPX = shared.DecodificarJPX
+
+type Descartable = shared.Descartable
+
+var DescribeDeviceError = shared.DescribeDeviceError
+var DescribeOperationError = shared.DescribeOperationError
+var DescribeReadError = shared.DescribeReadError
+var DescribeUnlockError = shared.DescribeUnlockError
+var DesprotegerPDF = shared.DesprotegerPDF
+
+type DestinoConNombre = shared.DestinoConNombre
+type DestinosDelDocumento = shared.DestinosDelDocumento
+type DeviceEdit = shared.DeviceEdit
+type DeviceFailure = shared.DeviceFailure
+type DeviceSession = shared.DeviceSession
+type DeviceSignature = shared.DeviceSignature
+type DiferenciaPagina = shared.DiferenciaPagina
+type DiferenciaVisual = shared.DiferenciaVisual
+type DivisionPedida = shared.DivisionPedida
+type DivisionPropuesta = shared.DivisionPropuesta
+type DocIndexado = shared.DocIndexado
+type DocumentoOmitido = shared.DocumentoOmitido
+
+var DuplicarCamposPDF = shared.DuplicarCamposPDF
+var EditOperationFields = shared.EditOperationFields
+var EditOperationFile = shared.EditOperationFile
+var EditOperationHeaders = shared.EditOperationHeaders
+
+type EditOperationInput = shared.EditOperationInput
+type EditOperationResult = shared.EditOperationResult
+
+var EditarMetadatosPDF = shared.EditarMetadatosPDF
+var EditarTextoPDF = shared.EditarTextoPDF
+
+type ElementoAccesible = shared.ElementoAccesible
+
+var EncabezadoPiePDF = shared.EncabezadoPiePDF
+
+type EncimaRedaccion = shared.EncimaRedaccion
 type Enlace = shared.Enlace
+type EnlaceCambiado = shared.EnlaceCambiado
+type EnlaceNuevo = shared.EnlaceNuevo
 
-var (
-	ErrCCITT                   = shared.ErrCCITT
-	ErrCertificadoNoUsable     = shared.ErrCertificadoNoUsable
-	ErrCampoDeFirma            = shared.ErrCampoDeFirma
-	ErrCertificarFirmado       = shared.ErrCertificarFirmado
-	ErrDestinatarioNoUsable    = shared.ErrDestinatarioNoUsable
-	ErrDeviceDocument          = shared.ErrDeviceDocument
-	ErrFirmaNoCabe             = shared.ErrFirmaNoCabe
-	ErrFirmaNoCorresponde      = shared.ErrFirmaNoCorresponde
-	ErrInvalidaFirmas          = shared.ErrInvalidaFirmas
-	ErrJBIG2NoSoportado        = shared.ErrJBIG2NoSoportado
-	ErrLetraSinSustituto       = shared.ErrLetraSinSustituto
-	ErrLetrasDesconocidas      = shared.ErrLetrasDesconocidas
-	ErrNoIncremental           = shared.ErrNoIncremental
-	ErrPDFCertificadoAjeno     = shared.ErrPDFCertificadoAjeno
-	ErrPDFCertificadoNecesario = shared.ErrPDFCertificadoNecesario
-	ErrPDFCifrado              = shared.ErrPDFCifrado
-	ErrPDFClaveIncorrecta      = shared.ErrPDFClaveIncorrecta
-	ErrPDFCorrupto             = shared.ErrPDFCorrupto
-	ErrPDFNoEsPDF              = shared.ErrPDFNoEsPDF
-	ErrPDFNoSoportado          = shared.ErrPDFNoSoportado
-	ErrPDFSinCertificado       = shared.ErrPDFSinCertificado
-	ErrPKCS12                  = shared.ErrPKCS12
-	ErrPaginaFueraDeRango      = shared.ErrPaginaFueraDeRango
-	ErrPreparadoAlterado       = shared.ErrPreparadoAlterado
-	ErrRedaccionNoGarantizada  = shared.ErrRedaccionNoGarantizada
-	ErrSelloNoConfigurado      = shared.ErrSelloNoConfigurado
-	ErrSelloNoDisponible       = shared.ErrSelloNoDisponible
-	ErrSelloRechazado          = shared.ErrSelloRechazado
-	ErrSemillaDeFirma          = shared.ErrSemillaDeFirma
-	ErrSinFirmas               = shared.ErrSinFirmas
-	ErrValorDeCampo            = shared.ErrValorDeCampo
-	ErrXFADinamico             = shared.ErrXFADinamico
-	EscribirIndicePDF          = shared.EscribirIndicePDF
-	EscribirRotulosPDF         = shared.EscribirRotulosPDF
-	EsFDF                      = shared.EsFDF
-	EstadoDeListaUE            = shared.EstadoDeListaUE
-)
+var ErrAccionesCambiadas = shared.ErrAccionesCambiadas
+var ErrCCITT = shared.ErrCCITT
+var ErrCampoDeFirma = shared.ErrCampoDeFirma
+var ErrCertificadoNoUsable = shared.ErrCertificadoNoUsable
+var ErrCertificarFirmado = shared.ErrCertificarFirmado
+var ErrComentarioBloqueado = shared.ErrComentarioBloqueado
+var ErrCuentaEnCirculo = shared.ErrCuentaEnCirculo
+var ErrDestinatarioNoUsable = shared.ErrDestinatarioNoUsable
+var ErrDeviceDocument = shared.ErrDeviceDocument
+var ErrEnlaceImposible = shared.ErrEnlaceImposible
+var ErrFirmaNoCabe = shared.ErrFirmaNoCabe
+var ErrFirmaNoCorresponde = shared.ErrFirmaNoCorresponde
+var ErrImagenesDeMas = shared.ErrImagenesDeMas
+var ErrIndiceDemasiadoLargo = shared.ErrIndiceDemasiadoLargo
+var ErrInvalidaFirmas = shared.ErrInvalidaFirmas
+var ErrJBIG2NoSoportado = shared.ErrJBIG2NoSoportado
+var ErrLargoDeCampo = shared.ErrLargoDeCampo
+var ErrLetraSinSustituto = shared.ErrLetraSinSustituto
+var ErrLetrasDesconocidas = shared.ErrLetrasDesconocidas
+var ErrNadaQueBorrar = shared.ErrNadaQueBorrar
+var ErrNadaQueConvertir = shared.ErrNadaQueConvertir
+var ErrNadaQueTrazar = shared.ErrNadaQueTrazar
+var ErrNoEsMultimedia = shared.ErrNoEsMultimedia
+var ErrNoIncremental = shared.ErrNoIncremental
+var ErrNoSeCopia = shared.ErrNoSeCopia
+var ErrNombreDeCampo = shared.ErrNombreDeCampo
+var ErrNombreDeDestino = shared.ErrNombreDeDestino
+var ErrPDFCertificadoAjeno = shared.ErrPDFCertificadoAjeno
+var ErrPDFCertificadoNecesario = shared.ErrPDFCertificadoNecesario
+var ErrPDFCifrado = shared.ErrPDFCifrado
+var ErrPDFClaveIncorrecta = shared.ErrPDFClaveIncorrecta
+var ErrPDFCorrupto = shared.ErrPDFCorrupto
+var ErrPDFNoEsPDF = shared.ErrPDFNoEsPDF
+var ErrPDFNoSoportado = shared.ErrPDFNoSoportado
+var ErrPDFSinCertificado = shared.ErrPDFSinCertificado
+var ErrPKCS12 = shared.ErrPKCS12
+var ErrPaginaFueraDeRango = shared.ErrPaginaFueraDeRango
+var ErrPaginasQueNoCasan = shared.ErrPaginasQueNoCasan
+var ErrPreparadoAlterado = shared.ErrPreparadoAlterado
+var ErrRedaccionImagenIlegible = shared.ErrRedaccionImagenIlegible
+var ErrRedaccionNoGarantizada = shared.ErrRedaccionNoGarantizada
+var ErrSelloNoConfigurado = shared.ErrSelloNoConfigurado
+var ErrSelloNoDisponible = shared.ErrSelloNoDisponible
+var ErrSelloRechazado = shared.ErrSelloRechazado
+var ErrSemillaDeFirma = shared.ErrSemillaDeFirma
+var ErrSinArticulo = shared.ErrSinArticulo
+var ErrSinDestino = shared.ErrSinDestino
+var ErrSinDirecciones = shared.ErrSinDirecciones
+var ErrSinFirmas = shared.ErrSinFirmas
+var ErrSinFormulario = shared.ErrSinFormulario
+var ErrValorDeCampo = shared.ErrValorDeCampo
+var ErrXFADinamico = shared.ErrXFADinamico
+var EsFDF = shared.EsFDF
+
+const EscalaDePagina = shared.EscalaDePagina
+
+var EscalaEnPunto = shared.EscalaEnPunto
+
+type EscalaPagina = shared.EscalaPagina
+
+var EscalaPrincipalDeViewports = shared.EscalaPrincipalDeViewports
+
+type EscaneosMejorados = shared.EscaneosMejorados
+
+var EscribirIndicePDF = shared.EscribirIndicePDF
+var EscribirRotulosPDF = shared.EscribirRotulosPDF
+
+type EspaciadoDeTexto = shared.EspaciadoDeTexto
+type EspacioDelDocumento = shared.EspacioDelDocumento
+
+var EstadoDeListaUE = shared.EstadoDeListaUE
 
 type EstadoListaUE = shared.EstadoListaUE
 
-var (
-	EstadosDeRevision     = shared.EstadosDeRevision
-	Excerpt               = shared.Excerpt
-	ExtractAttachment     = shared.ExtractAttachment
-	ExtraerPaginasPDF     = shared.ExtraerPaginasPDF
-	FechaDelSello         = shared.FechaDelSello
-	FichaDeCertificadoPDF = shared.FichaDeCertificadoPDF
-)
-
-type Firma = shared.Firma
+var EstadosDeRevision = shared.EstadosDeRevision
+var EtiquetarPDF = shared.EtiquetarPDF
+var Excerpt = shared.Excerpt
+var ExtractAttachment = shared.ExtractAttachment
+var ExtraerPaginasPDF = shared.ExtraerPaginasPDF
+var FechaDelSello = shared.FechaDelSello
+var FichaDeCertificadoPDF = shared.FichaDeCertificadoPDF
 
 type FicheroDeCartera = shared.FicheroDeCartera
+type FicheroSuelto = shared.FicheroSuelto
+type FilaComparada = shared.FilaComparada
+type Firma = shared.Firma
+type FirmaDelCampo = shared.FirmaDelCampo
 
 var FirmaEnDER = shared.FirmaEnDER
 
-type (
-	FirmaDelCampo   = shared.FirmaDelCampo
-	FirmaLeida      = shared.FirmaLeida
-	FirmaPreparada  = shared.FirmaPreparada
-	FirmaVerificada = shared.FirmaVerificada
-)
+type FirmaLeida = shared.FirmaLeida
+type FirmaPreparada = shared.FirmaPreparada
+type FirmaVerificada = shared.FirmaVerificada
 
-var (
-	FirmarConCertificadoPDF  = shared.FirmarConCertificadoPDF
-	FirmarDibujadoPDF        = shared.FirmarDibujadoPDF
-	FirmarIncrementalPDF     = shared.FirmarIncrementalPDF
-	FondoPDF                 = shared.FondoPDF
-	FormCommentsHeader       = shared.FormCommentsHeader
-	FormImportedFieldsHeader = shared.FormImportedFieldsHeader
-	FormReportHeader         = shared.FormReportHeader
-	FormFields               = shared.FormFields
-	FormSheetFields          = shared.FormSheetFields
-)
+var FirmarConCertificadoPDF = shared.FirmarConCertificadoPDF
+var FirmarDibujadoPDF = shared.FirmarDibujadoPDF
+var FirmarIncrementalPDF = shared.FirmarIncrementalPDF
+var FolletoPDF = shared.FolletoPDF
+var FondoPDF = shared.FondoPDF
+var FormCommentsHeader = shared.FormCommentsHeader
+var FormFields = shared.FormFields
+var FormImportedFieldsHeader = shared.FormImportedFieldsHeader
 
-type (
-	FicheroSuelto       = shared.FicheroSuelto
-	FormOperationInput  = shared.FormOperationInput
-	FormOperationResult = shared.FormOperationResult
-	FormatoCampo        = shared.FormatoCampo
-	FragmentoEditable   = shared.FragmentoEditable
-)
+type FormOperationInput = shared.FormOperationInput
+type FormOperationResult = shared.FormOperationResult
+
+var FormReportHeader = shared.FormReportHeader
+var FormSheetFields = shared.FormSheetFields
+
+type FormatoCampo = shared.FormatoCampo
+type FormatoPuesto = shared.FormatoPuesto
+type FormularioCalculado = shared.FormularioCalculado
+type FragmentoEditable = shared.FragmentoEditable
 
 const FuenteAnclas = shared.FuenteAnclas
 
 type FuenteConfianza = shared.FuenteConfianza
+type FuenteDelDocumento = shared.FuenteDelDocumento
 
-const (
-	FuenteListaUE = shared.FuenteListaUE
-	FuenteSistema = shared.FuenteSistema
-)
+const FuenteListaUE = shared.FuenteListaUE
 
-type (
-	ImagenAPagina        = shared.ImagenAPagina
-	ImagenColocada       = shared.ImagenColocada
-	ObjetoDePagina       = shared.ObjetoDePagina
-	RotulosDelDocumento  = shared.RotulosDelDocumento
-	TramoDeRotulos       = shared.TramoDeRotulos
-	VistaInicial         = shared.VistaInicial
-	EspacioDelDocumento  = shared.EspacioDelDocumento
-	PaginaDeIndice       = shared.PaginaDeIndice
-	MarcadoresPropuestos = shared.MarcadoresPropuestos
-	CambioDeObjeto       = shared.CambioDeObjeto
-	TextoDePagina        = shared.TextoDePagina
-	TramoDeTexto         = shared.TramoDeTexto
-	CambioDeTextoPuesto  = shared.CambioDeTextoPuesto
-	TextoNuevo           = shared.TextoNuevo
+type FuenteOptimizable = shared.FuenteOptimizable
 
-	InformeDeAccesibilidad = shared.InformeDeAccesibilidad
-	ProblemaAccesible      = shared.ProblemaAccesible
-	ElementoAccesible      = shared.ElementoAccesible
-	CambiosDeEtiquetas     = shared.CambiosDeEtiquetas
-	CambioDeElemento       = shared.CambioDeElemento
-	PaginaRefluida         = shared.PaginaRefluida
-	BloqueRefluido         = shared.BloqueRefluido
-	TrozoRefluido          = shared.TrozoRefluido
-)
+const FuenteSistema = shared.FuenteSistema
 
-var (
-	ImagenesAPDF = shared.ImagenesAPDF
-	ImportarFDF  = shared.ImportarFDF
-	ImportarXFDF = shared.ImportarXFDF
-	TextoAPDF    = shared.TextoAPDF
-)
+var GuardarMarcasDeCensuraPDF = shared.GuardarMarcasDeCensuraPDF
 
+type HuecoDeImagen = shared.HuecoDeImagen
+type IDDeDestino = shared.IDDeDestino
+type ImagenAPagina = shared.ImagenAPagina
+type ImagenColocada = shared.ImagenColocada
+
+var ImagenesAPDF = shared.ImagenesAPDF
+
+type ImagenesDeUnaClase = shared.ImagenesDeUnaClase
+
+var ImportarComentariosPDF = shared.ImportarComentariosPDF
+var ImportarFDF = shared.ImportarFDF
+var ImportarXFDF = shared.ImportarXFDF
+
+type ImprovedScans = shared.ImprovedScans
 type IncumplimientoArchivo = shared.IncumplimientoArchivo
-
-type InformeLTV = shared.InformeLTV
-
-var LTVOperationHeaders = shared.LTVOperationHeaders
 
 var IndexPages = shared.IndexPages
 
-type (
-	InformeArchivo = shared.InformeArchivo
-	InputError     = shared.InputError
-)
+type IndiceDeTexto = shared.IndiceDeTexto
+type InformeArchivo = shared.InformeArchivo
+type InformeDeAccesibilidad = shared.InformeDeAccesibilidad
+type InformeDeDatos = shared.InformeDeDatos
+type InformeDeImprenta = shared.InformeDeImprenta
+type InformeLTV = shared.InformeLTV
+type InformeRedaccion = shared.InformeRedaccion
+type InputError = shared.InputError
+type Insercion = shared.Insercion
 
-var (
-	IsLayerOperation = shared.IsLayerOperation
-	LayerPosition    = shared.LayerPosition
-	LeerCabecerasJPX = shared.LeerCabecerasJPX
-	LeerPDF          = shared.LeerPDF
-	LeerPDFConClave  = shared.LeerPDFConClave
-	LeerPKCS12       = shared.LeerPKCS12
-	MarcaDeAguaPDF   = shared.MarcaDeAguaPDF
-)
+var InsertarPaginasPDF = shared.InsertarPaginasPDF
+var IntercalarPDF = shared.IntercalarPDF
+var IsFormSheet = shared.IsFormSheet
+var IsLayerOperation = shared.IsLayerOperation
+var IsPageInsertion = shared.IsPageInsertion
+var IsPageLayout = shared.IsPageLayout
+var JuntarCapasPDF = shared.JuntarCapasPDF
+var JuntarLaPalabra = shared.JuntarLaPalabra
+var LTVOperationHeaders = shared.LTVOperationHeaders
 
+const LadoDePapel = shared.LadoDePapel
+
+type LadoDelCambio = shared.LadoDelCambio
+
+var LayerFields = shared.LayerFields
+
+const LayerFile = shared.LayerFile
+
+var LayerPosition = shared.LayerPosition
+var LeerCabecerasJPX = shared.LeerCabecerasJPX
+var LeerPDF = shared.LeerPDF
+var LeerPDFConClave = shared.LeerPDFConClave
+var LeerPKCS12 = shared.LeerPKCS12
+
+type LineaEncima = shared.LineaEncima
+
+var ListaDelTexto = shared.ListaDelTexto
+
+type LoOptimizable = shared.LoOptimizable
+
+var MarcaDeAguaPDF = shared.MarcaDeAguaPDF
+
+type MarcaDeCensura = shared.MarcaDeCensura
 type Marcador = shared.Marcador
-
-type MaterialValidacion = shared.MaterialValidacion
-
-type OpcionesLTV = shared.OpcionesLTV
+type MarcadoresPropuestos = shared.MarcadoresPropuestos
 
 var MarcarComentarioPDF = shared.MarcarComentarioPDF
 
-const (
-	LayerFile             = shared.LayerFile
-	MaxAttachmentBytes    = shared.MaxAttachmentBytes
-	MaxCommentIndex       = shared.MaxCommentIndex
-	MaxDeviceBytes        = shared.MaxDeviceBytes
-	MaxDeviceDocuments    = shared.MaxDeviceDocuments
-	MaxIndexedPages       = shared.MaxIndexedPages
-	MaxHojaDeDatosBytes   = shared.MaxHojaDeDatosBytes
-	MaxInputFiles         = shared.MaxInputFiles
-	ReunirDatos           = shared.ReunirDatos
-	MaxLayerFileBytes     = shared.MaxLayerFileBytes
-	MaxLayerText          = shared.MaxLayerText
-	MaxOperationFileBytes = shared.MaxOperationFileBytes
-	MaxOperationJSONBytes = shared.MaxOperationJSONBytes
-	MaxPDFBytes           = shared.MaxPDFBytes
-	MaxPNGViewPages       = shared.MaxPNGViewPages
-	MaxSVGViewPages       = shared.MaxSVGViewPages
-	MaxSelectedPages      = shared.MaxSelectedPages
-)
+type MaterialValidacion = shared.MaterialValidacion
+
+const MaxAttachmentBytes = shared.MaxAttachmentBytes
+const MaxCommentIndex = shared.MaxCommentIndex
+const MaxDeviceBytes = shared.MaxDeviceBytes
+const MaxDeviceDocuments = shared.MaxDeviceDocuments
+const MaxFilasDeDatos = shared.MaxFilasDeDatos
+
+var MaxFormDataBytes = shared.MaxFormDataBytes
+
+const MaxFormulariosReunidos = shared.MaxFormulariosReunidos
+const MaxHojaDeDatosBytes = shared.MaxHojaDeDatosBytes
+const MaxIndexedPages = shared.MaxIndexedPages
+const MaxInputFiles = shared.MaxInputFiles
+const MaxLayerFileBytes = shared.MaxLayerFileBytes
+const MaxLayerName = shared.MaxLayerName
+const MaxLayerText = shared.MaxLayerText
+const MaxOperationFileBytes = shared.MaxOperationFileBytes
+const MaxOperationJSONBytes = shared.MaxOperationJSONBytes
+const MaxPDFBytes = shared.MaxPDFBytes
+const MaxPNGViewPages = shared.MaxPNGViewPages
+const MaxPaginasDeEscaneos = shared.MaxPaginasDeEscaneos
+const MaxPaginasSinMargenes = shared.MaxPaginasSinMargenes
+const MaxSVGViewPages = shared.MaxSVGViewPages
+const MaxSelectedPages = shared.MaxSelectedPages
+
+var MayBeRewritten = shared.MayBeRewritten
+
+const Medio3D = shared.Medio3D
+const MedioAudio = shared.MedioAudio
+const MedioFlash = shared.MedioFlash
+
+type MedioNuevo = shared.MedioNuevo
+
+const MedioVideo = shared.MedioVideo
+
+type MejoraDeEscaneos = shared.MejoraDeEscaneos
+
+var MejorarEscaneosPDF = shared.MejorarEscaneosPDF
 
 type Metadatos = shared.Metadatos
 
-const (
-	MotivoCaducado          = shared.MotivoCaducado
-	MotivoAlgoritmoDebil    = shared.MotivoAlgoritmoDebil
-	MotivoCambios           = shared.MotivoCambios
-	MotivoCertificacion     = shared.MotivoCertificacion
-	MotivoFormato           = shared.MotivoFormato
-	MotivoFormularioRelleno = shared.MotivoFormularioRelleno
-	MotivoIntegridad        = shared.MotivoIntegridad
-	MotivoLimite            = shared.MotivoLimite
-	MotivoNoConfiable       = shared.MotivoNoConfiable
-	MotivoRango             = shared.MotivoRango
-	MotivoRevocado          = shared.MotivoRevocado
-	MotivoSelloInvalido     = shared.MotivoSelloInvalido
-	MotivoSelloNoConfiable  = shared.MotivoSelloNoConfiable
-	MotivoSerieNegativa     = shared.MotivoSerieNegativa
-	MotivoSinAnclas         = shared.MotivoSinAnclas
-	MotivoSinAtributos      = shared.MotivoSinAtributos
-)
+const MirarHoja = shared.MirarHoja
+const MotivoAlgoritmoDebil = shared.MotivoAlgoritmoDebil
+const MotivoCaducado = shared.MotivoCaducado
+const MotivoCambios = shared.MotivoCambios
+const MotivoCertificacion = shared.MotivoCertificacion
+const MotivoFormato = shared.MotivoFormato
+const MotivoFormularioRelleno = shared.MotivoFormularioRelleno
+const MotivoIntegridad = shared.MotivoIntegridad
+const MotivoLimite = shared.MotivoLimite
+const MotivoNoConfiable = shared.MotivoNoConfiable
+const MotivoRango = shared.MotivoRango
+const MotivoRevocado = shared.MotivoRevocado
+const MotivoSelloInvalido = shared.MotivoSelloInvalido
+const MotivoSelloNoConfiable = shared.MotivoSelloNoConfiable
+const MotivoSerieNegativa = shared.MotivoSerieNegativa
+const MotivoSinAnclas = shared.MotivoSinAnclas
+const MotivoSinAtributos = shared.MotivoSinAtributos
+
+var MoverCapaPDF = shared.MoverCapaPDF
+
+type MuestraEncima = shared.MuestraEncima
+type Multimedia = shared.Multimedia
 
 var NewDeviceSession = shared.NewDeviceSession
 
@@ -425,227 +555,303 @@ var NivelDelCertificado = shared.NivelDelCertificado
 
 type NivelPDFA = shared.NivelPDFA
 
-var (
-	NuevaRevocacionEnLinea = shared.NuevaRevocacionEnLinea
-	NuevoEnsambladorPDF    = shared.NuevoEnsambladorPDF
-	NumeracionBatesPDF     = shared.NumeracionBatesPDF
-	NumerarPaginasPDF      = shared.NumerarPaginasPDF
-)
+const NoCabe = shared.NoCabe
+const NoCumpleFormato = shared.NoCumpleFormato
+const NoEsOpcion = shared.NoEsOpcion
 
-const (
-	OmitidaDemasiadoGrande = shared.OmitidaDemasiadoGrande
-	OmitidaIlegible        = shared.OmitidaIlegible
-)
+var NuevaRevocacionEnLinea = shared.NuevaRevocacionEnLinea
+var NuevoEnsambladorPDF = shared.NuevoEnsambladorPDF
+var NuevoIndiceDeTexto = shared.NuevoIndiceDeTexto
+var NumeracionBatesPDF = shared.NumeracionBatesPDF
+var NumerarPaginasPDF = shared.NumerarPaginasPDF
 
-type (
-	OpcionesArchivo           = shared.OpcionesArchivo
-	OpcionesCartera           = shared.OpcionesCartera
-	OpcionesCertificado       = shared.OpcionesCertificado
-	OpcionesFirma             = shared.OpcionesFirma
-	OpcionesProteccion        = shared.OpcionesProteccion
-	OpcionesRender            = shared.OpcionesRender
-	OpcionesRevocacionEnLinea = shared.OpcionesRevocacionEnLinea
-	OpcionesSello             = shared.OpcionesSello
-	OpcionesVerificacion      = shared.OpcionesVerificacion
-	OpcionesVisual            = shared.OpcionesVisual
-	OperationFailure          = shared.OperationFailure
-)
+type ObjetoCensurado = shared.ObjetoCensurado
+type ObjetoDePagina = shared.ObjetoDePagina
 
-const (
-	PDFA2A = shared.PDFA2A
-	PDFA2B = shared.PDFA2B
-)
+const OmitidaDemasiadoGrande = shared.OmitidaDemasiadoGrande
+const OmitidaIlegible = shared.OmitidaIlegible
 
-type (
-	PDFDoc         = shared.PDFDoc
-	PDFEnsamblador = shared.PDFEnsamblador
-	PDFFragmento   = shared.PDFFragmento
-	PDFPagina      = shared.PDFPagina
-	PageIndex      = shared.PageIndex
-)
+type OpcionesArchivo = shared.OpcionesArchivo
+type OpcionesBusquedaIndice = shared.OpcionesBusquedaIndice
+type OpcionesCartera = shared.OpcionesCartera
+type OpcionesCertificado = shared.OpcionesCertificado
+type OpcionesDeEtiquetado = shared.OpcionesDeEtiquetado
+type OpcionesDeImprenta = shared.OpcionesDeImprenta
+type OpcionesDeOptimizar = shared.OpcionesDeOptimizar
+type OpcionesDePDFX = shared.OpcionesDePDFX
+type OpcionesDeTintas = shared.OpcionesDeTintas
+type OpcionesFirma = shared.OpcionesFirma
+type OpcionesImprimir = shared.OpcionesImprimir
+type OpcionesLTV = shared.OpcionesLTV
+type OpcionesPlantilla = shared.OpcionesPlantilla
+type OpcionesPoster = shared.OpcionesPoster
+type OpcionesProteccion = shared.OpcionesProteccion
+type OpcionesRedaccion = shared.OpcionesRedaccion
+type OpcionesRender = shared.OpcionesRender
+type OpcionesResumen = shared.OpcionesResumen
+type OpcionesRevocacionEnLinea = shared.OpcionesRevocacionEnLinea
+type OpcionesSello = shared.OpcionesSello
+type OpcionesVerificacion = shared.OpcionesVerificacion
+type OpcionesVisual = shared.OpcionesVisual
 
-var (
-	ParseMargins               = shared.ParseMargins
-	ParseNonNegativeIndices    = shared.ParseNonNegativeIndices
-	ParseOptionalInteger       = shared.ParseOptionalInteger
-	ParsePageRotation          = shared.ParsePageRotation
-	ParsePageSelection         = shared.ParsePageSelection
-	ParseProtectionPermissions = shared.ParseProtectionPermissions
-	ParseVisualOptions         = shared.ParseVisualOptions
-	PedirSello                 = shared.PedirSello
-)
+var OperacionDeRepaso = shared.OperacionDeRepaso
+
+type OperationFailure = shared.OperationFailure
+
+var OptimizarPDF = shared.OptimizarPDF
+
+type OrdenDePagina = shared.OrdenDePagina
+
+var OrdenarCamposPDF = shared.OrdenarCamposPDF
+
+const PDFA2A = shared.PDFA2A
+const PDFA2B = shared.PDFA2B
+
+type PDFDoc = shared.PDFDoc
+type PDFEnsamblador = shared.PDFEnsamblador
+type PDFFragmento = shared.PDFFragmento
+type PDFPagina = shared.PDFPagina
+
+const PageCombination = shared.PageCombination
+
+type PageIndex = shared.PageIndex
+
+const PageInsertion = shared.PageInsertion
+
+var PageInsertionFields = shared.PageInsertionFields
+
+const PageInterleave = shared.PageInterleave
+
+var PageLayoutFields = shared.PageLayoutFields
+
+const PageOfContents = shared.PageOfContents
+const PagePoster = shared.PagePoster
+const PagePrint = shared.PagePrint
+const PageReplacement = shared.PageReplacement
+const PageReversal = shared.PageReversal
+const PageSheets = shared.PageSheets
+const PageSplit = shared.PageSplit
+
+type PaginaDeIndice = shared.PaginaDeIndice
+type PaginaDeRepaso = shared.PaginaDeRepaso
+type PaginaEnTintas = shared.PaginaEnTintas
+type PaginaRefluida = shared.PaginaRefluida
+
+var PaginasDe = shared.PaginasDe
+var PaginasDeMarcadores = shared.PaginasDeMarcadores
+var PaginasDeMarcadoresEnIndice = shared.PaginasDeMarcadoresEnIndice
+
+type PalabraReconocida = shared.PalabraReconocida
+
+var ParaImprimirConOpcionesPDF = shared.ParaImprimirConOpcionesPDF
+var ParaImprimirPDF = shared.ParaImprimirPDF
+var ParseMargins = shared.ParseMargins
+var ParseNonNegativeIndices = shared.ParseNonNegativeIndices
+var ParseOptionalInteger = shared.ParseOptionalInteger
+var ParsePageRotation = shared.ParsePageRotation
+var ParsePageSelection = shared.ParsePageSelection
+var ParseProtectionPermissions = shared.ParseProtectionPermissions
+var ParseVisualOptions = shared.ParseVisualOptions
+
+type ParteDeDivision = shared.ParteDeDivision
+
+var PartirPaginasPDF = shared.PartirPaginasPDF
+
+type PasadaDeGoma = shared.PasadaDeGoma
+
+var PasarAGrisesPDF = shared.PasarAGrisesPDF
+var PedirSello = shared.PedirSello
 
 type Permisos = shared.Permisos
 
 var PermisosTodos = shared.PermisosTodos
 
+type PlanchaDeTinta = shared.PlanchaDeTinta
+
+var PlantillaDesdeCampos = shared.PlantillaDesdeCampos
+
+type PlantillaPDF = shared.PlantillaPDF
+
+var PlantillasPDF = shared.PlantillasPDF
+var PonerEnLista = shared.PonerEnLista
+var PonerEscalaPaginaPDF = shared.PonerEscalaPaginaPDF
+var PonerImagenPDF = shared.PonerImagenPDF
+var PonerMultimediaPDF = shared.PonerMultimediaPDF
+var PonerPaginaDeIndicePDF = shared.PonerPaginaDeIndicePDF
+var PonerTextoPDF = shared.PonerTextoPDF
+
+type Portfolio = shared.Portfolio
 type PosicionCapa = shared.PosicionCapa
+type PosteoIndice = shared.PosteoIndice
 
-var (
-	PrepararArchivoPDF = shared.PrepararArchivoPDF
-	PrepararFirmaPDF   = shared.PrepararFirmaPDF
-)
+var PosterPDF = shared.PosterPDF
+var PrepararArchivoPDF = shared.PrepararArchivoPDF
+var PrepararFirmaPDF = shared.PrepararFirmaPDF
+var PrepararImprentaPDF = shared.PrepararImprentaPDF
 
-type (
-	PropuestaCampo            = shared.PropuestaCampo
-	ProtectionOperationResult = shared.ProtectionOperationResult
-)
+type ProblemaAccesible = shared.ProblemaAccesible
+type ProblemaDeImprenta = shared.ProblemaDeImprenta
+type Propiedad = shared.Propiedad
+type PropiedadesDeComentario = shared.PropiedadesDeComentario
+type PropuestaCampo = shared.PropuestaCampo
 
-var (
-	ProtegerConCertificadoPDF = shared.ProtegerConCertificadoPDF
-	ProtegerPDF               = shared.ProtegerPDF
-)
+var ProtectionOperationHeaders = shared.ProtectionOperationHeaders
 
+type ProtectionOperationResult = shared.ProtectionOperationResult
+
+var ProtegerConCertificadoPDF = shared.ProtegerConCertificadoPDF
+var ProtegerPDF = shared.ProtegerPDF
+var QueSeDescarta = shared.QueSeDescarta
+
+type QueSeImprime = shared.QueSeImprime
+
+var QuitarAccionesPDF = shared.QuitarAccionesPDF
 var QuitarAdjuntoPDF = shared.QuitarAdjuntoPDF
-
-// QuitarCapasPDF expone el motor compartido.
 var QuitarCapasPDF = shared.QuitarCapasPDF
+var QuitarMargenesBlancosPDF = shared.QuitarMargenesBlancosPDF
+var QuitarMultimediaPDF = shared.QuitarMultimediaPDF
 
 type ReadFailure = shared.ReadFailure
 
-var (
-	RecortarPDF              = shared.RecortarPDF
-	RedactarPDF              = shared.RedactarPDF
-	ReemplazarEnDocumentoPDF = shared.ReemplazarEnDocumentoPDF
-)
+var RecortarPDF = shared.RecortarPDF
 
+type Recuento = shared.Recuento
+
+var RedactarPDF = shared.RedactarPDF
+var RedactarPDFConOpciones = shared.RedactarPDFConOpciones
+var ReemplazarEnDocumentoPDF = shared.ReemplazarEnDocumentoPDF
+var ReemplazarPaginasPDF = shared.ReemplazarPaginasPDF
+
+type Reemplazo = shared.Reemplazo
 type RegionVisual = shared.RegionVisual
 
-var (
-	RellenarFormularioPDF    = shared.RellenarFormularioPDF
-	RestablecerFormularioPDF = shared.RestablecerFormularioPDF
-	RenderView               = shared.RenderView
-	ResponderAAnotacionPDF   = shared.ResponderAAnotacionPDF
-)
+var RellenarFormularioPDF = shared.RellenarFormularioPDF
+var RenderView = shared.RenderView
+var RenombrarCapaPDF = shared.RenombrarCapaPDF
 
-type (
-	Restablecimiento    = shared.Restablecimiento
-	ResultadoCompresion = shared.ResultadoCompresion
-	RevocacionEnLinea   = shared.RevocacionEnLinea
-)
+const RepartirDatos = shared.RepartirDatos
 
-var (
-	RotarPaginasPDF    = shared.RotarPaginasPDF
-	SanearMetadatosPDF = shared.SanearMetadatosPDF
-	SellarDocumentoPDF = shared.SellarDocumentoPDF
-)
+type RepasoDeOCR = shared.RepasoDeOCR
+
+var ResolucionDeImagen = shared.ResolucionDeImagen
+var ResponderAAnotacionPDF = shared.ResponderAAnotacionPDF
+var RestablecerFormularioPDF = shared.RestablecerFormularioPDF
+
+type Restablecimiento = shared.Restablecimiento
+type ResultadoCompresion = shared.ResultadoCompresion
+type ResultadoIndice = shared.ResultadoIndice
+
+var ResumirComentariosPDF = shared.ResumirComentariosPDF
+
+const ReunirDatos = shared.ReunirDatos
+
+var RevisarImprentaPDF = shared.RevisarImprentaPDF
+
+type RevocacionEnLinea = shared.RevocacionEnLinea
+
+const RevocacionRevocado = shared.RevocacionRevocado
+const RevocacionVigente = shared.RevocacionVigente
+
+var RotarPaginasPDF = shared.RotarPaginasPDF
+
+type RotulosDelDocumento = shared.RotulosDelDocumento
+
+var SanearMetadatosPDF = shared.SanearMetadatosPDF
+
+type SegmentoDeTrazado = shared.SegmentoDeTrazado
+
+var SeguirLaLista = shared.SeguirLaLista
+var SellarDocumentoPDF = shared.SellarDocumentoPDF
 
 type SelloLeido = shared.SelloLeido
 
-const (
-	SemillaCertificado = shared.SemillaCertificado
-	SemillaMotivo      = shared.SemillaMotivo
-	SemillaOtra        = shared.SemillaOtra
-	SemillaSello       = shared.SemillaSello
-	SemillaTipo        = shared.SemillaTipo
-)
+const SemillaCertificado = shared.SemillaCertificado
 
 type SemillaIncumplida = shared.SemillaIncumplida
 
-var ValidacionLargoPlazoPDF = shared.ValidacionLargoPlazoPDF
+const SemillaMotivo = shared.SemillaMotivo
+const SemillaOtra = shared.SemillaOtra
+const SemillaSello = shared.SemillaSello
+const SemillaTipo = shared.SemillaTipo
 
-var (
-	Summary               = shared.Summary
-	SuperponerTextoPDF    = shared.SuperponerTextoPDF
-	CambiarObjetoPDF      = shared.CambiarObjetoPDF
-	PonerImagenPDF        = shared.PonerImagenPDF
-	CambiarTextoPuestoPDF = shared.CambiarTextoPuestoPDF
-	PonerTextoPDF         = shared.PonerTextoPDF
-)
+var SepararTintasPDF = shared.SepararTintasPDF
+var SiguienteBates = shared.SiguienteBates
 
+const SinComentarios = shared.SinComentarios
+
+type SitioDeCampo = shared.SitioDeCampo
+type SitioDeDestino = shared.SitioDeDestino
+type SitioDeImprenta = shared.SitioDeImprenta
+type SitioDelCambio = shared.SitioDelCambio
+
+const SoloApaisadas = shared.SoloApaisadas
+const SoloImpares = shared.SoloImpares
+const SoloPagina = shared.SoloPagina
+const SoloPares = shared.SoloPares
+const SoloVerticales = shared.SoloVerticales
+
+var Summary = shared.Summary
+var SuperponerTextoPDF = shared.SuperponerTextoPDF
+
+type TamanoDePagina = shared.TamanoDePagina
 type TextSpan = shared.TextSpan
 
 var TextSpans = shared.TextSpans
+var TextoAPDF = shared.TextoAPDF
 
-type (
-	TextoReconocido = shared.TextoReconocido
-	TipoAnotacion   = shared.TipoAnotacion
-	TipoCampo       = shared.TipoCampo
-)
+type TextoDePagina = shared.TextoDePagina
+type TextoMarcado = shared.TextoMarcado
 
+var TextoMarcadoPDF = shared.TextoMarcadoPDF
+
+type TextoNuevo = shared.TextoNuevo
+
+var TextoPorPaginaPDF = shared.TextoPorPaginaPDF
+
+type TextoReconocido = shared.TextoReconocido
+
+const ThinLines = shared.ThinLines
+
+type TintaDeImprenta = shared.TintaDeImprenta
+type TintaQueViaja = shared.TintaQueViaja
+type TintasDeLaPagina = shared.TintasDeLaPagina
+type TipoAnotacion = shared.TipoAnotacion
+type TipoCampo = shared.TipoCampo
+
+var ToolFields = shared.ToolFields
 var ToolOperationHeaders = shared.ToolOperationHeaders
 
 type ToolOperationResult = shared.ToolOperationResult
 
-var (
-	UnlockWithCertificate = shared.UnlockWithCertificate
-	UploadedDocumentName  = shared.UploadedDocumentName
-)
+const TopeDePartes = shared.TopeDePartes
 
-const (
-	VeredictoIndeterminada = shared.VeredictoIndeterminada
-	VeredictoInvalida      = shared.VeredictoInvalida
-	VeredictoModificada    = shared.VeredictoModificada
-	VeredictoValida        = shared.VeredictoValida
-	RevocacionRevocado     = shared.RevocacionRevocado
-	RevocacionVigente      = shared.RevocacionVigente
-	XFADinamico            = shared.XFADinamico
-	XFAHibrido             = shared.XFAHibrido
-)
+type TramoDeRotulos = shared.TramoDeRotulos
+type TramoDeTexto = shared.TramoDeTexto
+type Transicion = shared.Transicion
+type TrozoRefluido = shared.TrozoRefluido
+
+var UnlockWithCertificate = shared.UnlockWithCertificate
+var UploadedDocumentName = shared.UploadedDocumentName
+var ValidacionLargoPlazoPDF = shared.ValidacionLargoPlazoPDF
+var VariasPorHojaPDF = shared.VariasPorHojaPDF
+
+const VeredictoIndeterminada = shared.VeredictoIndeterminada
+const VeredictoInvalida = shared.VeredictoInvalida
+const VeredictoModificada = shared.VeredictoModificada
+const VeredictoValida = shared.VeredictoValida
 
 var VerificarFirmaDeResumen = shared.VerificarFirmaDeResumen
 
+const VersionIndiceDeTexto = shared.VersionIndiceDeTexto
+
 type ViewResult = shared.ViewResult
+type ViewportDeMedida = shared.ViewportDeMedida
+type VistaDeTintas = shared.VistaDeTintas
+type VistaInicial = shared.VistaInicial
 
 const VisualCompareTimeout = shared.VisualCompareTimeout
+const XFADinamico = shared.XFADinamico
+const XFAHibrido = shared.XFAHibrido
 
-const (
-	PageInsertion   = shared.PageInsertion
-	PageCombination = shared.PageCombination
-	PageReversal    = shared.PageReversal
-	PageReplacement = shared.PageReplacement
-	PageOfContents  = shared.PageOfContents
-	PageInterleave  = shared.PageInterleave
-	PageSplit       = shared.PageSplit
-	PageSheets      = shared.PageSheets
-	PagePoster      = shared.PagePoster
-	PagePrint       = shared.PagePrint
-)
-
-type (
-	ZonaEncontrada   = shared.ZonaEncontrada
-	ZonasEncontradas = shared.ZonasEncontradas
-)
-
-type ComentariosImportados = shared.ComentariosImportados
-
-var (
-	ImportarComentariosPDF = shared.ImportarComentariosPDF
-	IsFormSheet            = shared.IsFormSheet
-	MaxFormDataBytes       = shared.MaxFormDataBytes
-)
-
-type (
-	AdondeLleva      = shared.AdondeLleva
-	CambiosDeEnlaces = shared.CambiosDeEnlaces
-	EnlaceCambiado   = shared.EnlaceCambiado
-	EnlaceNuevo      = shared.EnlaceNuevo
-)
-
-var (
-	CambiarEnlacesPDF  = shared.CambiarEnlacesPDF
-	ErrEnlaceImposible = shared.ErrEnlaceImposible
-	ErrSinDirecciones  = shared.ErrSinDirecciones
-)
-
-type ComentarioCambiado = shared.ComentarioCambiado
-
-var (
-	CambiarComentariosPDF  = shared.CambiarComentariosPDF
-	ErrComentarioBloqueado = shared.ErrComentarioBloqueado
-)
-
-type CampoCambiado = shared.CampoCambiado
-
-type FormatoPuesto = shared.FormatoPuesto
-
-type CuentaDeCampo = shared.CuentaDeCampo
-
-type AccionDeBoton = shared.AccionDeBoton
-
-var (
-	CambiarCamposPDF   = shared.CambiarCamposPDF
-	ErrNombreDeCampo   = shared.ErrNombreDeCampo
-	ErrCuentaEnCirculo = shared.ErrCuentaEnCirculo
-	ErrLargoDeCampo    = shared.ErrLargoDeCampo
-)
+type ZonaEncontrada = shared.ZonaEncontrada
+type ZonasEncontradas = shared.ZonasEncontradas

@@ -53,6 +53,9 @@ type ventana struct {
 	bandas [2]*reglaDelVisor
 	// ampliar es lo que recoge el recuadro que se dibuja para ampliar (ampliarrecuadro.go).
 	ampliar *tapaDeAmpliar
+	// ultimoDesplazado permite omitir el cálculo vertical cuando solo se desplaza en horizontal.
+	ultimoDesplazado fyne.Position
+	hayDesplazado    bool
 }
 
 // division es cómo se parte la vista.
@@ -84,6 +87,8 @@ type vistaDividida struct {
 	partes      [2]float32
 	separadores [2]*ui.Separador
 	repartida   *fyne.Container
+	// llevando evita cascadas recursivas de [Pantalla.llevar] al sincronizar cuatro ventanas.
+	llevando bool
 }
 
 func nuevaVistaDividida() vistaDividida {
@@ -186,22 +191,59 @@ func (p *Pantalla) aTodas() {
 	p.llevar()
 }
 
-// llevar pone la de su fila a su altura y la de su columna en su sitio a lo ancho.
+// llevar pone la de su fila a su altura y la de su columna en su sitio a lo ancho, sin disparar
+// otra ronda de [Pantalla.alDesplazar] ni repetir el barrido de páginas o lotes de dibujo.
 func (p *Pantalla) llevar() {
+	if p.llevando {
+		return
+	}
 	i := slices.Index(p.ventanas, p.ventana)
 	if p.division != enCuatro || len(p.ventanas) != 4 || i < 0 {
 		return
 	}
+	p.llevando = true
+	defer func() { p.llevando = false }()
 	en := p.desplazar.Offset
-	poner := func(v *ventana, a fyne.Position) {
-		if v.desplazar.Offset != a {
-			v.desplazar.ScrollToOffset(a)
-			p.con(v, p.alDesplazar) // moverla así no avisa
-		}
-	}
+	origenPagina := p.PaginaActual
 	fila, columna := p.ventanas[i^1], p.ventanas[i^2]
-	poner(fila, fyne.NewPos(fila.desplazar.Offset.X, en.Y))
-	poner(columna, fyne.NewPos(en.X, columna.desplazar.Offset.Y))
+	if fila.desplazar.Offset.Y != en.Y {
+		a := fyne.NewPos(fila.desplazar.Offset.X, en.Y)
+		fila.desplazar.ScrollToOffset(a)
+		fila.ultimoDesplazado, fila.hayDesplazado = a, true
+		antes := fila.PaginaActual
+		fila.PaginaActual = origenPagina
+		p.con(fila, func() {
+			p.refrescarReglas()
+			p.colocarGuias()
+			if p.enLaActiva() {
+				p.refrescarLupa()
+				p.marcosALaVista()
+			}
+			if fila.PaginaActual != antes {
+				p.refrescarPagina()
+				p.soltarLoLejano(fila.PaginaActual)
+			}
+			if p.enLaActiva() {
+				if marcaTexto(p.barra.Herramienta) {
+					p.pedirTramos(fila.PaginaActual)
+				}
+				p.pedirLoPuesto()
+			}
+		})
+	}
+	if columna.desplazar.Offset.X != en.X {
+		a := fyne.NewPos(en.X, columna.desplazar.Offset.Y)
+		columna.desplazar.ScrollToOffset(a)
+		columna.ultimoDesplazado, columna.hayDesplazado = a, true
+		p.con(columna, func() {
+			p.refrescarReglas()
+			p.colocarGuias()
+			if p.enLaActiva() {
+				p.refrescarLupa()
+				p.marcosALaVista()
+			}
+		})
+	}
 }
 
 // abrirVentana añade una que empieza donde está la activa.

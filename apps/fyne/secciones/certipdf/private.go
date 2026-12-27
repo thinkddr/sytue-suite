@@ -16,7 +16,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
 
 // pdfVista es un presentador y su control montados sobre el repositorio privado de
@@ -47,18 +46,10 @@ type pdfStorage struct {
 func newPDFStorage(suite *sesion.Suite, application fyne.App, window fyne.Window, translate *i18n.Translator) (*pdfStorage, error) {
 	host := &pdfStorage{suite: suite, aplicacion: application, ventana: window, traductor: translate}
 	texto := func(key string) string { return translate.T(key, nil) }
-	// El repositorio de Drive va sobre la bóveda directa cuando la web ya llevó
-	// ahí el Drive de esa persona, y si no, sobre Matrix como hasta ahora (ADR 0086).
+	// El repositorio de Drive va siempre sobre la bóveda directa (ADR 0086).
 	host.drive, host.errores = cifrado.NuevaAplicacionDrive(cifrado.AplicacionDriveConfig{
-		Matrix: cifrado.PrivateApplicationConfig[*privateDrive.Repository]{
-			Suite: suite, Application: application, Window: window, Product: "drive", Translate: texto,
-			Build: func(ctx context.Context, resources *cifrado.Resources[*mx.Client]) (cifrado.ApplicationPlan[*privateDrive.Repository], error) {
-				return cifrado.NewDriveApplicationPlan(ctx, resources, suite.URL("drive"), suite.URL("rooms"))
-			},
-			Mount: func(_ context.Context, resources *cifrado.Resources[*mx.Client], repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
-				return host.montar(resources, repository) //nolint:contextcheck // The presenter retains its own mounted lifetime, not this short mount request.
-			},
-		},
+		Suite:     suite,
+		Translate: texto,
 		MontarBoveda: func(_ context.Context, cuenta cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 			return host.montar(cuenta, repository) //nolint:contextcheck // The presenter retains its own mounted lifetime, not this short mount request.
 		},
@@ -179,7 +170,6 @@ func (h *pdfStorage) abrirFichero(ctx context.Context, ap api.Apertura) error {
 		}
 		return vista.control.abrirRuta(ctx, ap.Ref.Ruta, ap.Volver)
 	}
-	h.drive.Show()
 	return api.ErrPrivatePDFOperation
 }
 

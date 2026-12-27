@@ -25,6 +25,7 @@ import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import { EncryptedOfflineValues, type EncryptedOfflinePort } from '../encrypted-storage.js';
 import { VaultRecordMirror } from './record-mirror.js';
+import { RememberedUnlock } from './remembered-unlock.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
 import { PqcRuntime, prewarmClientCore, type PqcIdentityMaterial } from '../pqc/runtime.js';
 import { StorageJobs } from '../matrix/storage-jobs.js';
@@ -196,6 +197,11 @@ export interface PqVaultBootstrap {
   product: MatrixStorageProduct;
   id_origin: string;
   encryption: typeof pqVaultProfile;
+  /**
+   * La mitad de la SESIÓN con la que este equipo recuerda la bóveda abierta
+   * (`remembered-unlock.ts`, ADR 0098). Ausente en un BFF anterior: no se recuerda.
+   */
+  session_seal?: string;
 }
 
 export interface PqVaultStateResponse {
@@ -397,6 +403,7 @@ export async function fetchPqVaultBootstrap(options: {
     product: options.product,
     id_origin: data.id_origin,
     encryption: pqVaultProfile,
+    ...(typeof data.session_seal === 'string' ? { session_seal: data.session_seal } : {}),
   };
 }
 
@@ -835,6 +842,8 @@ export class PqVault {
   /** Lo ya visto de esta bóveda, en memoria y en el almacén cifrado del equipo. */
   private readonly mirrorStore: EncryptedOfflineValues;
   private mirror: VaultRecordMirror | undefined;
+  /** El secreto de esta bóveda, recordado en este equipo (ver `forgetUnlock`). */
+  private readonly remembered: RememberedUnlock;
   /** Registros abiertos del servidor y publicados en esta sesión (ver `activity`). */
   private readCount = 0;
   private writeCount = 0;
@@ -859,11 +868,13 @@ export class PqVault {
     signingKeyStatus?: PqVaultSigningKeyStatus | undefined;
     signingKeyCheck?: string | undefined;
     signingKey?: string | undefined;
+    remembered: RememberedUnlock;
   }) {
     this.signingKeyStatus = params.signingKeyStatus ?? 'missing';
     this.signingKeyCheck =
       this.signingKeyStatus === 'registered' ? undefined : params.signingKeyCheck;
     this.signingKey = params.signingKey ? encoder.encode(params.signingKey) : undefined;
+    this.remembered = params.remembered;
     this.scope = Object.freeze({ ...params.scope });
     this.idOrigin = params.idOrigin;
     this.vaultId = params.vaultId;
@@ -937,6 +948,15 @@ export class PqVault {
     return { read: this.readCount, written: this.writeCount };
   }
 
+  /**
+   * Olvida el desbloqueo recordado en este equipo (ADR 0098): la siguiente apertura
+   * vuelve a pasar por Sytue ID. Es para cerrar sesión; cerrar la bóveda no olvida
+   * nada, que si no cada carga de página volvería a pedirlo.
+   */
+  forgetUnlock(): Promise<void> {
+    return this.remembered.forget();
+  }
+
   /** Abre la bóveda PQ del usuario, creando e inscribiendo su identidad en el primer uso. */
   static async open(options: PqVaultOpenOptions): Promise<PqVault> {
     return PqVault.openInternal(options, false);
@@ -977,6 +997,32 @@ export class PqVault {
       wrap: wrapVaultInBridge,
     };
     options.signal?.throwIfAborted();
+    const readKeys = (header: string): Promise<Response> =>
+      f(`${base}/api/pq-vault/keys`, {
+        method: 'GET',
+        credentials: 'same-origin',
+        headers: { [storageScopeHeader]: header },
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+    // Con la organización ya sabida, los envoltorios se piden a la vez que el bootstrap y
+    // no detrás: es un viaje menos al abrir. El BFF contrasta el ámbito con la sesión, y
+    // abajo solo se usan si el bootstrap confirma ese mismo.
+    const early =
+      options.tenant === undefined
+        ? undefined
+        : {
+            header: encodeStorageScopeHeader({
+              tenant: options.tenant,
+              subject: options.actor,
+              product: options.product,
+            }),
+            response: undefined as Promise<Response> | undefined,
+          };
+    if (early) {
+      early.response = readKeys(early.header);
+      // Si el bootstrap falla antes, nadie la espera.
+      early.response.catch(() => {});
+    }
     const bootstrap = await fetchPqVaultBootstrap({
       basePath: base,
       product: options.product,
@@ -1008,6 +1054,28 @@ export class PqVault {
           },
         });
 
+    const remembered = new RememberedUnlock(
+      scope,
+      base,
+      bootstrap.session_seal,
+      options.offlinePort,
+    );
+    /** El secreto es el que dice ser: el núcleo saca de él la clave y el destinatario. */
+    const matches = async (
+      identity: Uint8Array,
+      found: { keyID: string; recipient: string },
+    ): Promise<boolean> => {
+      const pub = await core.invoke<{ profile: string; recipient: string; key_id: string }>({
+        operation: 'identity.public',
+        identity: identity.slice(),
+      });
+      return (
+        pub.profile === pqVaultProfile &&
+        pub.key_id === found.keyID &&
+        pub.recipient === found.recipient
+      );
+    };
+
     let identityBytes: Uint8Array | undefined;
     try {
       const bridgeOpts: UnlockBridgeOptions = {
@@ -1015,12 +1083,9 @@ export class PqVault {
         idOrigin: bootstrap.id_origin,
         subject: scope.subject,
       };
-      const keysRes = await f(`${base}/api/pq-vault/keys`, {
-        method: 'GET',
-        credentials: 'same-origin',
-        headers: { [storageScopeHeader]: scopeHeader },
-        ...(options.signal ? { signal: options.signal } : {}),
-      });
+      const keysRes = await (early?.response && early.header === scopeHeader
+        ? early.response
+        : readKeys(scopeHeader));
       if (!keysRes.ok)
         throw pqVaultUnavailable('keys_get', keysRes.status, await errorCode(keysRes));
       const state = (await keysRes.json()) as PqVaultStateResponse;
@@ -1042,7 +1107,30 @@ export class PqVault {
 
       let reset = forceReset;
       let opened: Awaited<ReturnType<PqVaultBridgePort['unwrap']>> | null = null;
-      if (!reset && Array.isArray(state.keys) && state.keys.length > 0 && state.vault_id) {
+      // Lo que recuerda este equipo, antes que el puente (ADR 0098): sin iframe y sin
+      // volver a Sytue ID. Vale solo para el envoltorio que hay ahora en el servidor.
+      const known = reset ? null : await remembered.read(state);
+      options.signal?.throwIfAborted();
+      if (known) {
+        identityBytes = encoder.encode(known.secret.identity);
+        if (await matches(identityBytes, known).catch(() => false)) {
+          opened = { ok: true, profile: pqVaultProfile, ...known };
+        } else {
+          identityBytes.fill(0);
+          identityBytes = undefined;
+          await remembered.forget();
+        }
+        options.signal?.throwIfAborted();
+      }
+      // El estado del servidor con el que se recordará lo que abra el puente.
+      let remember: PqVaultStateResponse | null = null;
+      if (
+        !opened &&
+        !reset &&
+        Array.isArray(state.keys) &&
+        state.keys.length > 0 &&
+        state.vault_id
+      ) {
         // Priorizar la clave activa si aparece en la lista.
         const ordered = [...state.keys].sort((a, b) =>
           a.key_id === state.active_key_id ? -1 : b.key_id === state.active_key_id ? 1 : 0,
@@ -1072,21 +1160,14 @@ export class PqVault {
             opened.error === 'wrong' ? seen : undefined,
           );
         secret = opened.secret;
-        identityBytes = encoder.encode(secret.identity);
-        // Verificar en el núcleo Go/Wasm que la identidad privada coincide con key_id y recipient.
-        const pub = await core.invoke<{ profile: string; recipient: string; key_id: string }>({
-          operation: 'identity.public',
-          identity: identityBytes.slice(),
-        });
-        if (
-          pub.profile !== pqVaultProfile ||
-          pub.key_id !== opened.keyID ||
-          pub.recipient !== opened.recipient
-        ) {
-          throw new PqVaultError('identity');
+        if (!identityBytes) {
+          identityBytes = encoder.encode(secret.identity);
+          // Verificar en el núcleo Go/Wasm que la identidad privada coincide con key_id y recipient.
+          if (!(await matches(identityBytes, opened))) throw new PqVaultError('identity');
+          remember = state;
         }
-        keyId = pub.key_id;
-        recipient = pub.recipient;
+        keyId = opened.keyID;
+        recipient = opened.recipient;
       } else if (options.existing) {
         throw new PqVaultError('missing');
       } else {
@@ -1189,6 +1270,7 @@ export class PqVault {
           )
             .destroy()
             .catch(() => {});
+        remember = saved;
         vaultId = saved.vault_id;
         keyId = created.key_id;
         recipient = created.recipient;
@@ -1201,6 +1283,8 @@ export class PqVault {
       // petición a Sytue ID ni trabajo ML-DSA-65 en el núcleo.
       const wantSigningKey = options.registerSigningKey !== false && !options.existing;
       if (!secret.signing_key && wantSigningKey) {
+        // El envoltorio cambia: lo de antes ya no vale, y se recuerda en la siguiente.
+        remember = null;
         secret = await addSigningKey({
           core,
           bridge,
@@ -1260,6 +1344,8 @@ export class PqVault {
       options.signal?.throwIfAborted();
       const keptIdentity = identityBytes;
       identityBytes = undefined;
+      // Sin esperarlo: recordar no es parte de abrir, y si falla se pregunta otra vez.
+      if (remember) void remembered.write(remember, keyId, secret);
       return new PqVault({
         scope,
         idOrigin: bootstrap.id_origin,
@@ -1276,6 +1362,7 @@ export class PqVault {
         signingKeyStatus: signing.status,
         signingKeyCheck: signing.check,
         signingKey: secret.signing_key,
+        remembered,
       });
     } catch (error) {
       identityBytes?.fill(0);
@@ -1699,15 +1786,24 @@ export class PqVault {
           signal,
         });
         if (!res.ok) throw await pqVaultFailure(res, 'erase');
-        const done = (await res.json()) as { version?: unknown; commits?: unknown };
+        const done = (await res.json()) as {
+          version?: unknown;
+          commits?: unknown;
+          source_retained?: unknown;
+        };
         if (
           typeof done.version !== 'number' ||
           !Array.isArray(done.commits) ||
-          done.commits.length !== commits.length
+          done.commits.length !== commits.length ||
+          (done.source_retained !== undefined &&
+            (typeof done.source_retained !== 'number' ||
+              !Number.isSafeInteger(done.source_retained) ||
+              done.source_retained < 0))
         )
           throw pqVaultUnavailable('erase', 'answer');
         this.writeCount += commits.length;
-        return done.version;
+        const sourceRetained = typeof done.source_retained === 'number' ? done.source_retained : 0;
+        return { version: done.version, ...(sourceRetained > 0 ? { sourceRetained } : {}) };
       },
       forget: (events) => mirror.erase(events),
     };

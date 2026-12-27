@@ -557,6 +557,8 @@ export const sv: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'Det finns redan ett objekt som heter ”{name}” i dess mapp.',
   'trash.restoreFailed': 'Det gick inte att återställa.',
   'trash.purged': '”{name}” har raderats permanent.',
+  'trash.purgeSourceRetained':
+    'Servern behåller fortfarande en del av den gamla kopian (till exempel om den delas eller har ändrats efter krypteringen).',
   'trash.purgeDenied': '”{name}” kan inte raderas',
   'trash.purgeFailed': 'Det gick inte att radera.',
   'trash.emptyAll': 'Töm papperskorgen',

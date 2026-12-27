@@ -287,8 +287,9 @@ func (e *PDFEnsamblador) recursosConFuente(pp *paginaPendiente, nombre pdfName, 
 	return e.recursosCon(pp, map[pdfName]pdfDict{"Font": {nombre: ref}})
 }
 
-// PaginasSinTexto dice qué páginas NO tienen ni una palabra, que es la señal de
-// que un documento está escaneado y necesita OCR.
+// PaginasSinTexto dice qué páginas necesitan OCR: las que no tienen ni una
+// palabra y los escaneos (imagen a media página o más) cuyo único texto es el
+// encabezado, el pie o el número de página en el margen.
 //
 // Se usa para ofrecer la herramienta solo donde sirve: proponer «reconocer
 // texto» sobre un documento que ya lo tiene es hacer trabajar al usuario para
@@ -297,11 +298,49 @@ func (d *PDFDoc) PaginasSinTexto() []int {
 	var out []int
 	for i := 0; i < d.NumPaginas(); i++ {
 		t, err := d.TextoDelContenido(i)
-		if err != nil || strings.TrimSpace(t) == "" {
+		if err != nil || strings.TrimSpace(t) == "" || len(t) <= 2*letrasDeCabecera && d.soloTextoEnElMargen(i) {
 			out = append(out, i)
 		}
 	}
 	return out
+}
+
+// soloTextoEnElMargen dice si la página es un escaneo (una imagen que cubre al
+// menos media hoja) sin capa de texto oculta y con todo su texto en los márgenes
+// superior o inferior (numeración, encabezado o pie).
+func (d *PDFDoc) soloTextoEnElMargen(i int) bool {
+	p, err := d.Pagina(i)
+	if err != nil || p.Alto <= 0 {
+		return false
+	}
+	if _, ya := d.sinCapaDeTexto(p); ya {
+		return false
+	}
+	imagenes, err := d.ImagenesColocadas(i)
+	if err != nil || !slices.ContainsFunc(imagenes, func(im ImagenColocada) bool {
+		return !tapaPoco(im.RectDePDF(0, 0, im.Ancho, im.Alto), p.Caja)
+	}) {
+		return false
+	}
+	letras, err := d.letrasDePagina(i)
+	if err != nil {
+		return false
+	}
+	base := matrizBase(p)
+	arriba, abajo := margenDePagina*p.Alto, (1-margenDePagina)*p.Alto
+	for _, l := range letras {
+		if strings.TrimSpace(l.texto) == "" {
+			continue
+		}
+		if l.invisible {
+			return false
+		}
+		c := cajaDeLoGirado(base, l.caja)
+		if c[3] > arriba && c[1] < abajo {
+			return false
+		}
+	}
+	return true
 }
 
 // --- La imagen que se reconoce -----------------------------------------------

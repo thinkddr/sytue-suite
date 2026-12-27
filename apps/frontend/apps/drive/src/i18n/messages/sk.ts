@@ -609,6 +609,8 @@ export const sk: AppCatalog<typeof en> = {
   'trash.restoreConflict': 'V jej priečinku už existuje položka s názvom „{name}“.',
   'trash.restoreFailed': 'Obnovenie sa nepodarilo.',
   'trash.purged': '„{name}“ bolo natrvalo odstránené.',
+  'trash.purgeSourceRetained':
+    'Server stále uchováva časť starej kópie (napríklad ak je zdieľaná alebo sa po zašifrovaní zmenila).',
   'trash.purgeDenied': '„{name}“ nemožno odstrániť',
   'trash.purgeFailed': 'Odstránenie sa nepodarilo.',
   'trash.emptyAll': 'Vyprázdniť kôš',

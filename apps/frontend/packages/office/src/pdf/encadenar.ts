@@ -80,6 +80,7 @@ const NADA_QUE_HACER = [
   'pdf_actions_none',
   'pdf_pages_none',
   'pdf_crop_none',
+  'pdf_no_fields',
 ];
 /** Las que reconoce el servicio en una petición (`maxPaginasPorOCR`). */
 export const PAGINAS_POR_OCR = 25;
@@ -88,14 +89,39 @@ const PIDEN_CLAVE = ['pdf_password_required', 'pdf_certificate_required'];
 const codigoDe = (e: unknown): string => (e instanceof ErrorPDF && e.codigo) || '';
 const texto = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** `tipo` es el de contenido de lo que ha salido: varias imágenes van en un ZIP. */
-export const convertidoDe = (op: string, datos: unknown, tipo: string): Convertido | undefined =>
-  op === 'exportar'
-    ? {
-        extension: tipo === 'application/zip' ? 'zip' : (datos as OpcionesDeExportar).formato,
-        tipo,
-      }
-    : undefined;
+/** `tipo` es el de contenido de lo que ha salido: varias imágenes van en un ZIP, y un formulario en su formato. */
+export const convertidoDe = (
+  op: string,
+  datos: unknown,
+  tipo: string,
+  campos?: Record<string, unknown>,
+): Convertido | undefined => {
+  if (op === 'exportar') {
+    return {
+      extension: tipo === 'application/zip' ? 'zip' : (datos as OpcionesDeExportar).formato,
+      tipo,
+    };
+  }
+  if (op === 'exportar-formulario') {
+    const base = tipo.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (base === 'application/vnd.adobe.xfdf') return { extension: 'xfdf', tipo };
+    if (base === 'application/vnd.fdf') return { extension: 'fdf', tipo };
+    if (base === 'application/json') return { extension: 'json', tipo };
+    if (base === 'text/csv') return { extension: 'csv', tipo: tipo || 'text/csv; charset=utf-8' };
+    const f = texto(campos?.formato).trim().toLowerCase();
+    switch (f) {
+      case 'fdf':
+        return { extension: 'fdf', tipo: tipo || 'application/vnd.fdf' };
+      case 'json':
+        return { extension: 'json', tipo: tipo || 'application/json' };
+      case 'csv':
+        return { extension: 'csv', tipo: tipo || 'text/csv; charset=utf-8' };
+      default:
+        return { extension: 'xfdf', tipo: tipo || 'application/vnd.adobe.xfdf' };
+    }
+  }
+  return undefined;
+};
 
 /** El de una ruta, sin carpetas ni «.pdf». */
 export const nombreSinPdf = (ruta: string): string =>
@@ -152,7 +178,7 @@ export async function encadenar<D>(o: {
       hasta.datos = r.datos;
       if (r.siguiente) hasta.numeros[i] = r.siguiente;
       if (op === 'archivo') delete hasta.avisos.pdfa;
-      const convertido = convertidoDe(op, paso.datos, r.tipo ?? '');
+      const convertido = convertidoDe(op, paso.datos, r.tipo ?? '', suyos);
       if (convertido) hasta.convertido = convertido;
       Object.assign(hasta.avisos, r.avisos);
     }
@@ -178,7 +204,14 @@ export async function encadenar<D>(o: {
       if (!(e instanceof ErrorPDF)) throw e;
       throw new ErrorPDF(e.message, e.codigo, e.estado, { ...e.detalles, paso: String(i) });
     }
-    if (paso.op === 'proteger') clave = texto(campos.usuario) || texto(campos.dueno);
+    if (
+      paso.op === 'proteger-certificado' ||
+      (paso.op === 'proteger' && texto(campos.certificados).trim() !== '')
+    ) {
+      clave = '';
+    } else if (paso.op === 'proteger') {
+      clave = texto(campos.usuario) || texto(campos.dueno);
+    }
     if (paso.op === 'desproteger') clave = '';
   }
   return hasta;

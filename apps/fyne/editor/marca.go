@@ -6,7 +6,6 @@ package editor
 import (
 	"context"
 	"image/color"
-	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -18,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -34,7 +34,7 @@ var FuentesDeTema = []string{
 // MaxNombreTema es el tope del nombre de la marca (`MAX_THEME_NAME`).
 const MaxNombreTema = 60
 
-var reHex = regexp.MustCompile(`^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
+var reHex = expresion.Perezosa(`^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$`)
 
 // NormalizarHex es `normalizeHex`: «#RRGGBB» en mayúsculas desde «#RGB», «RGB», «RRGGBB» o
 // «#RRGGBB»; false si no es un color.

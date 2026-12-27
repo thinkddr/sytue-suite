@@ -54,7 +54,7 @@ jobs:
           cd "$GITHUB_WORKSPACE/apps/fyne"
           go mod edit -replace "github.com/go-gl/glfw/v3.4/glfw=$RUNNER_TEMP/glfw"
           go build -tags "$TAGS" -o "$RUNNER_TEMP/app" "./$APP"
-          cp ../../sonda/recordar.go.txt ventana/recordar.go
+          (cd "$GITHUB_WORKSPACE" && git apply sonda/arreglo.patch)
           go build -tags "$TAGS" -o "$RUNNER_TEMP/fixed" "./$APP"
           swiftc -O -o "$RUNNER_TEMP/clic" "$GITHUB_WORKSPACE/sonda/clic.swift"
           swiftc -O -o "$RUNNER_TEMP/plana" "$GITHUB_WORKSPACE/sonda/plana.swift"
@@ -71,13 +71,17 @@ jobs:
           }
           nueva() { rm -rf "$HOME/Library/Preferences/fyne"; }
           "$RUNNER_TEMP/clic" modo 1920 1080
+          vieja() {
+            find "$HOME/Library/Preferences/fyne" -name preferences.json -exec perl -pi -e 's/("ventana_principal":").*?\}"/$1\{\\"x\\":8,\\"y\\":61,\\"situada\\":true,\\"ancho\\":1904,\\"alto\\":930,\\"maximizada\\":false}"/' {} \;
+            echo "--- old saved state"; grep -rhoE '"ventana_[a-z]+":"[^}]*}"' "$HOME/Library/Preferences/fyne" || true
+          }
           for accion in Fill Maximize; do
             defaults write -g AppleActionOnDoubleClick "$accion"
-            for v in app fixed; do
-              echo "########## action=$accion version=$v"
-              nueva; PROG="$RUNNER_TEMP/$v"
-              vez "first start, left filled by a double click" strip:0 save
-              vez "reopened 1" strip:0 strip:0 strip:0 bar:0 bar:0 save
-              vez "reopened 2" strip:0 strip:0
-            done
+            echo "########## action=$accion version=fixed"
+            nueva; PROG="$RUNNER_TEMP/fixed"
+            vez "first start, left filled by a double click" strip:0 save
+            vez "reopened 1" strip:0 strip:0 strip:0 bar:0 bar:0 save
+            vez "reopened 2" strip:0 strip:0 save
+            vieja
+            vez "with the state saved by the old version" strip:0 strip:0 strip:0
           done

@@ -88,5 +88,5 @@ for paso in args[2...] {
     let d = q.count > 1 ? CGFloat(Double(q[1])!) : 0, gap = q.count > 2 ? UInt32(q[2])! : 120
     let p = q[0] == "bar" ? CGPoint(x: a.minX + 300, y: a.minY + 58) : q[0] == "brand" ? CGPoint(x: a.minX + 120, y: a.minY + 58) : CGPoint(x: a.midX, y: a.minY + 12)
     doble(p, d, gap)
-    print(String(format: "== %@ before=%.0fx%.0f+%.0f+%.0f ->", paso, a.width, a.height, a.minX, a.minY), seguir(2.0))
+    print(String(format: "== %@ before=%.0fx%.0f+%.0f+%.0f ->", paso, a.width, a.height, a.minX, a.minY), seguir(4.0))
 }

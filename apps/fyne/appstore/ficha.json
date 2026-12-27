@@ -10,6 +10,7 @@
     "advertising": false,
     "alcoholTobaccoOrDrugUseOrReferences": "NONE",
     "contests": "NONE",
+    "datingAndRelationships": false,
     "gambling": false,
     "gamblingSimulated": "NONE",
     "gunsOrOtherWeapons": "NONE",
@@ -24,6 +25,7 @@
     "profanityOrCrudeHumor": "NONE",
     "sexualContentGraphicAndNudity": "NONE",
     "sexualContentOrNudity": "NONE",
+    "sharedLocation": false,
     "socialMedia": false,
     "socialMediaAgeRestricted": false,
     "unrestrictedWebAccess": false,
@@ -34,9 +36,9 @@
   },
   "revision": {
     "cuenta_de_prueba": true,
-    "notas": "1. PURPOSE AND AUDIENCE: Sytue is a European productivity suite for adults who use it on their own or inside an organisation. On the App Store it ships as seven apps sharing one Sytue ID account: Sytue One (the work suite, with its sections including Cast), Mail (with Contacts), Calendar, Notepads, Drive (files), Photos (gallery and photo backup) and Rooms (video calls).\n\n2. SETUP AND ACCESS: tap Sign in. The system browser opens https://id.sytue.eu; use the demo account in App Review Information > Sign-in Information, then return to the app. New users sign up at https://id.sytue.eu/signup or are invited by their organisation administrator. Account deletion is in the app: avatar menu > «Delete my account» (Spanish: «Borrar mi cuenta»), which opens https://id.sytue.eu/account/delete. Please use a disposable account to test deletion. The app is free: no in-app purchases, ads or purchase flow.\n\n3. EXTERNAL SERVICES: Sytue ID (sign-in, OAuth 2.0 with PKCE) and Sytue backend services hosted in the EU. Optional third-party providers are named in each app's notes below and are only used after the user enables them.\n\n4. REGIONAL DIFFERENCES: none in features; the same app and functionality ship in every territory where it is available. France is excluded from distribution for encryption export reasons. Language and date/number formats follow the device locale.\n\n5. CONTENT: users or their organisation provide documents, records and media. No licensed third-party film, music or news catalogue is bundled. Review samples should be developer-owned or synthetic.",
+    "notas": "1. PURPOSE AND AUDIENCE: Sytue is a European productivity suite open to any individual adult (public signup at https://id.sytue.eu/signup) or organisation — not restricted to internal company users. Consolidated to seven distinct App Store apps sharing one Sytue ID account: Sytue One (office, PDF, Cast, Bases and ERP), Mail (with Contacts), Calendar, Notepads, Drive (File Provider), Photos (PhotoKit backup) and Rooms (WebRTC meetings).\n\n2. SETUP AND ACCESS: tap Sign in. The system browser opens https://id.sytue.eu; use the demo account in App Review Information > Sign-in Information, then return to the app. New users sign up at https://id.sytue.eu/signup or are invited by their organisation administrator. Account deletion is in the app: avatar menu > «Delete my account» (Spanish: «Borrar mi cuenta»), which opens https://id.sytue.eu/account/delete. Please use a disposable account to test deletion. The app is free: no in-app purchases, ads or purchase flow.\n\n3. EXTERNAL SERVICES: Sytue ID (sign-in, OAuth 2.0 with PKCE) and Sytue backend services hosted in the EU. Optional third-party providers are named in each app's notes below and are only used after the user enables them.\n\n4. REGIONAL DIFFERENCES: none in features; the same app and functionality ship in every territory where it is available. France is excluded from distribution for encryption export reasons. Language and date/number formats follow the device locale.\n\n5. CONTENT: users or their organisation provide documents, records and media. No licensed third-party film, music or news catalogue is bundled. Review samples should be developer-owned or synthetic.",
     "notas_por_plataforma": {
-      "MAC_OS": "MAC APP STORE — sign-in and entitlements: Sign in opens the system browser at id.sytue.eu. After authentication the browser returns to the app through the app's own registered URL scheme (for example sytue-one://auth/callback; OAuth 2.0 for native apps, RFC 8252 §7.1, with PKCE S256), exactly as on iPhone and iPad. The app does not listen on any network port to sign in. Sytue Mail, Sytue Calendar and Sytue Notepads request only com.apple.security.network.client, never com.apple.security.network.server. network.server is requested only by Sytue One (Cast live broadcasts) and Sytue Rooms: their calls and live broadcasts use WebRTC, whose ICE transport binds local UDP sockets to receive audio and video while active. Those sockets are not a user-facing server and close when the session ends."
+      "MAC_OS": "MAC APP STORE — sign-in and entitlements: Sign in opens the system browser at id.sytue.eu. After authentication the browser returns to the app through the app's own registered URL scheme (for example sytue-one://auth/callback; OAuth 2.0 for native apps, RFC 8252 §7.1, with PKCE S256), exactly as on iPhone and iPad. The app does not listen on any network port to sign in. Sytue Mail, Sytue Calendar, Sytue Notepads, Sytue Drive and Sytue Photos request only com.apple.security.network.client, never com.apple.security.network.server. network.server is requested only by Sytue One (Cast live broadcasts) and Sytue Rooms: their calls and live broadcasts use WebRTC, whose ICE transport binds local UDP sockets to receive audio and video while active. Those sockets are not a user-facing server and close when the session ends."
     }
   },
   "apps": {

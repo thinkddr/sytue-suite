@@ -100,6 +100,9 @@ type App struct {
 	Yo         func() string
 	// vistos y distintos son los de recuerdos.go, de quien está dentro.
 	vistos, distintos []string
+	// Hub es la búsqueda federada de «Interacciones recientes» (interacciones.go); nil (la
+	// edición local), la sección no sale.
+	Hub BuscadorHub
 	// IA es quien rellena la ficha con el asistente «Rellenar» (Sytue AI o la IA de
 	// Sytue Office, `api.Asistente`); nil, no sale.
 	IA api.Asistente
@@ -209,6 +212,7 @@ func (a *App) repintar() { a.repintarPartes(Todo) }
 // en pantalla tal cual. Si la pantalla cambia de forma, se rehace entera.
 func (a *App) repintarPartes(partes Partes) {
 	a.volcar()
+	a.pedirInteracciones()
 	if a.raiz == nil {
 		return
 	}
@@ -325,6 +329,7 @@ func (a *App) enganchar() {
 	p.AlDuplicar = func(c api.Contact) { a.abrirFormularioCon(&c, true) }
 	p.AlNota = a.guardarNota
 	p.AlVerOrganizacion = a.verOrganizacion
+	p.AlAbrirInteraccion = a.abrirInteraccion
 	p.AlCrearEtiquetaPara = func(cs []api.Contact) { a.dialogoEtiqueta(nil, cs...) }
 	p.AlReunionATodos = func(sel []api.Contact) { a.reunirATodos(sel, "") }
 	p.AlReunionEtiqueta = func() {
@@ -620,6 +625,9 @@ func (a *App) conexion(hay bool) {
 		return
 	}
 	p.SinConexion = !hay
+	if hay && p.interacciones != nil && p.interacciones.estado == ui.EstadoError {
+		p.interacciones = nil // se piden otra vez al repintar
+	}
 	if !hay {
 		for _, d := range a.escrituras {
 			d.Cerrar()

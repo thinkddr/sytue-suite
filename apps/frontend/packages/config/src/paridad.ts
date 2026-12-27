@@ -315,7 +315,12 @@ export interface FuncionParidad {
 // «photos-albumes-papelera-y-repetidas-ampliados», «photos-editor-y-ficha-ampliados»,
 // «notes-varias-y-partes», «notes-editor-escritura» y «notes-encontrar-y-organizar» (veinte
 // funciones y cincuenta mejoras de Mail, Photos y Notepads), en las mismas condiciones.
-export const TOPE_DEUDA = { escritorio: 135, movil: 160 } as const;
+// 2026-12-27: +7 en las dos. NO son funciones nuevas: la web ya las tenía y este registro no
+// las nombraba, así que nadie las veía faltar en Fyne («mail-remitente-verificado»,
+// «contacts-interacciones», «office-enlaces-publicos», «calcus-vistas-de-filtro»,
+// «bases-conexiones», «rooms-ficha-de-persona» y «rooms-sonido-de-aviso»). El código de Fyne
+// llega con la entrada; falta la ventana real.
+export const TOPE_DEUDA = { escritorio: 142, movil: 167 } as const;
 
 /**
  * DÓNDE SE CIERRA LA DEUDA. Una sola sección y no tres cadenas: las tres que
@@ -1022,8 +1027,21 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     web: true,
     // 2026-11-11 (D-MAIL-06): la web las crea, edita y borra en Ajustes de Mail y las
     // inserta como texto plano desde el menú «Plantillas» del redactor; el servicio las
-    // guarda por cuenta (/api/v1/templates). Fyne aún no las tiene: ni el diálogo de
-    // Ajustes ni el menú del redactor. Los catálogos de Fyne ya llevan los textos.
+    // guarda por cuenta (/api/v1/templates).
+    // 2026-12-27: Fyne ya las tiene, en Ajustes y en el pie del redactor
+    // (`apps/mail/plantillas.go`), del servicio o de la bóveda. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'mail-remitente-verificado',
+    nombre: 'El lector dice si el remitente es quien dice ser (SPF, DKIM y DMARC)',
+    producto: 'mail',
+    web: true,
+    // 2026-12-27: «Verificado» junto a la dirección, o el aviso antes del cuerpo, con los mismos
+    // casos en las dos (`apps/mail/testdata/remitente-verificado.json`). El correo de la bóveda y
+    // el de cuentas externas no traen el resultado, tampoco en la web. Sin ventana real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -1465,6 +1483,18 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // 2026-12-21: la ficha dice además qué años cumple y cuánto falta. Mismos casos en
     // `ficha-ampliada.test.ts` y `contactos/entorno_test.go`; en Fyne, con sus tests del
     // driver y sus capturas en claro y oscuro a 1280 y a 390. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'contacts-interacciones',
+    nombre: 'Interacciones recientes: los últimos correos y eventos con la persona de la ficha',
+    producto: 'contacts',
+    web: true,
+    // 2026-12-27: de la búsqueda federada del Hub, solo al abrir la ficha y sin guardar nada.
+    // Mismos casos en las dos (`contactos/testdata/interacciones.json`). Sin ventana real ni
+    // teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -2199,6 +2229,31 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_AMBAS,
   },
   {
+    id: 'rooms-ficha-de-persona',
+    nombre:
+      'La ficha de una persona desde su avatar o su nombre: estado, correo, hora local, «Mensaje» y «Llamar»',
+    producto: 'rooms',
+    web: true,
+    // 2026-12-27: en el canal, el hilo y el panel de miembros. Las nativas mandan ya su zona
+    // horaria en la presencia; antes la borraban en cada latido y nadie veía su hora. Sin ventana
+    // real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'rooms-sonido-de-aviso',
+    nombre: 'Sonido al llegar un mensaje que no se está mirando, con su ajuste por dispositivo',
+    producto: 'rooms',
+    web: true,
+    // 2026-12-27: la regla pasa los mismos casos en las dos (`rooms/testdata/compartido.json`).
+    // Con la app detrás no suena donde ya lo hace el aviso del sistema (Windows y los teléfonos).
+    // Sin altavoz ni teléfono reales.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'rooms-voz-y-llamada',
     nombre:
       'Mensajes de voz, atajos de la llamada, pulsar para hablar, aviso de micrófono silenciado y duración de la llamada',
@@ -2398,6 +2453,18 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     deuda: DEUDA_AMBAS,
   },
   {
+    id: 'calcus-vistas-de-filtro',
+    nombre: 'Vistas de filtro personales, con nombre, que no cambian lo que ven los demás',
+    producto: 'sheets',
+    web: true,
+    // 2026-12-27: viven en el servicio, por persona y documento, y viajan entre la web y Fyne.
+    // Mismos casos en las dos (`calcus/testdata/vistas-filtro.json`). Sin ventana real ni
+    // teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
     id: 'calcus-revisar-el-libro',
     nombre:
       'Mostrar fórmulas, resaltar la fila y la columna activas, buscar en todo el libro, ir a especial, rastrear precedentes y dependientes, y ocultar y mostrar hojas',
@@ -2488,6 +2555,19 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     producto: 'slides',
     web: true,
     // 2026-12-22: el enlace solo admite https, http y mailto. Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'office-enlaces-publicos',
+    nombre:
+      'Enlaces públicos con caducidad y contraseña, y la vida máxima que fija la organización',
+    producto: 'docs',
+    web: true,
+    // 2026-12-27: en «Gestionar acceso» de Docus, Calcus y Diapos (`editor/compartir_enlaces.go`).
+    // Un documento de la bóveda no admite ni una ni otra, y el enlace no se crea antes que
+    // crearlo abierto. Sin ventana real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,
@@ -3012,6 +3092,19 @@ export const FUNCIONES_PARIDAD: FuncionParidad[] = [
     // salieron. Deshacer no pisa lo que otra persona cambió después; escribir en una
     // celda que otra persona ha cambiado, tampoco: se pregunta (`Choques.tsx`, `choque.go`).
     // Sin ventana real ni teléfono.
+    escritorio: 'planificado',
+    movil: 'planificado',
+    deuda: DEUDA_AMBAS,
+  },
+  {
+    id: 'bases-conexiones',
+    nombre:
+      'Conexiones de solo lectura: conceder una tabla o una vista a otro producto, cambiar el token y revocarla',
+    producto: 'bases',
+    web: true,
+    // 2026-12-27: en el menú de la base, solo para quien es su propietario; el token se enseña
+    // una vez. Una base privada no las tiene, porque quien lee es otro servicio. Sin ventana
+    // real ni teléfono.
     escritorio: 'planificado',
     movil: 'planificado',
     deuda: DEUDA_AMBAS,

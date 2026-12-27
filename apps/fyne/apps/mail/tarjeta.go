@@ -104,6 +104,8 @@ type TarjetaMensaje struct {
 	avisos *avisosTarjeta
 	// todas es el `aria-expanded` de «Ver todas las direcciones» (destinatarios.go).
 	todas bool
+	// verificacion es el `aria-expanded` del detalle de «Verificado» (autenticacion.go).
+	verificacion bool
 	// fallo es la franja de «No se ha podido cargar el mensaje entero» (cuerpo_fallido.go).
 	fallo      *fyne.Container
 	falloClave string
@@ -170,7 +172,11 @@ func (t *TarjetaMensaje) MouseOut() {
 
 // AccessibilityLabel es el remitente y la fecha, que es lo que lee la cabecera.
 func (t *TarjetaMensaje) AccessibilityLabel() string {
-	return NombreVisible(t.L.T, t.Mensaje.De) + " — " + FechaLarga(t.L.Locale, t.Mensaje.Recibido)
+	nombre := NombreVisible(t.L.T, t.Mensaje.De) + " — " + FechaLarga(t.L.Locale, t.Mensaje.Recibido)
+	if t.conInsignia() {
+		nombre += " — " + t.L.T.T("reader.senderVerified", nil)
+	}
+	return nombre
 }
 
 // AccessibilityRole: la cabecera de la tarjeta es un botón que despliega.
@@ -532,6 +538,8 @@ func (t *TarjetaMensaje) CreateRenderer() fyne.WidgetRenderer {
 		avisoIcon:   iconos.Trazo(iconos.Informacion, TallaGlifoLector, "text-subtle", v),
 		carga:       ui.NuevoEsqueleto(0, 0),
 		fileteAdj:   canvas.NewRectangle(tema.Color("border", v)),
+		escudo:      iconos.Trazo(iconos.Escudo, tallaInsignia, "success-text", v),
+		verificado:  ui.Texto("", tema.TextoXS, ui.Medio, tema.Color("success-text", v)),
 	}
 	r.botonCita = ui.NuevoBoton("", t.alternarCita).Con(ui.Fantasma, ui.TallaSM)
 	r.botonPlano = ui.NuevoBoton("", t.alternarPlano).Con(ui.Fantasma, ui.TallaSM)
@@ -620,8 +628,11 @@ type tarjetaRenderer struct {
 	avisos *avisosTarjeta
 	fallo  *fyne.Container
 	// flecha es «Ver todas las direcciones», al final de la línea de «Para».
-	flecha  *ui.BotonIcono
-	objetos []fyne.CanvasObject
+	flecha *ui.BotonIcono
+	// escudo y verificado son la insignia de detrás de la dirección (autenticacion.go).
+	escudo     *iconos.Dibujo
+	verificado *canvas.Text
+	objetos    []fyne.CanvasObject
 }
 
 // filaAdjunto es el enlace de un adjunto y sus acciones: «Ver», si se puede enseñar aquí, y
@@ -698,8 +709,15 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	y += tema.TextoRaiz.Linea
 	for i, l := range t.lineasCabecera() {
 		if i < len(r.sub) {
-			ui.Truncar(r.sub[i], l, tema.TextoSM, ui.Normal, max(derecha-x, 0))
+			cabe := derecha - x
+			if i == 0 {
+				cabe -= r.anchoInsignia()
+			}
+			ui.Truncar(r.sub[i], l, tema.TextoSM, ui.Normal, max(cabe, 0))
 			ui.ColocarTexto(r.sub[i], tema.TextoSM, x, y)
+			if i == 0 {
+				r.colocarInsignia(x+ui.Medir(r.sub[i].Text, tema.TextoSM, ui.Normal).Width, y)
+			}
 		}
 		y += tema.TextoSM.Linea
 	}
@@ -958,6 +976,7 @@ func (r *tarjetaRenderer) pintarCabecera(v tema.Variante) bool {
 			r.sub[i].Color = tema.Color("text-muted", v)
 		}
 	}
+	r.pintarInsignia(v)
 	r.pintarFlecha()
 	return cambio
 }
@@ -1100,6 +1119,7 @@ func (r *tarjetaRenderer) montar() {
 	for _, l := range r.sub {
 		r.objetos = append(r.objetos, l)
 	}
+	r.objetos = append(r.objetos, r.objetosInsignia()...)
 	r.objetos = append(r.objetos, r.flecha, r.botonPlano)
 	r.objetos = append(r.objetos, r.avisos.objetos()...)
 	if r.fallo != nil {

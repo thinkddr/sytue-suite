@@ -54,6 +54,7 @@ type grupoAjustes struct {
 var gruposAjustes = []grupoAjustes{
 	{titulo: "settings.writingTitle", filas: []entradaAjuste{
 		{"signature", "nav.signature", "settings.signatureDescription", "settings.edit"},
+		{"templates", "settings.templatesTitle", "settings.templatesDescription", "settings.manage"},
 		{"vacation", "nav.vacation", "settings.vacationDescription", "settings.edit"},
 		{"undo-send", "settings.undoSendTitle", "settings.undoSendDescription", ""},
 		{"reply", "settings.replyTitle", "settings.replyDescription", ""},

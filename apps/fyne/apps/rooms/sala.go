@@ -219,6 +219,12 @@ type Sala struct {
 	// Timbre hace sonar el de una llamada entrante por un directo y devuelve quien lo
 	// para (`llamada.SonarTimbre` con la tarjeta del sistema); nil, no suena.
 	Timbre func() (parar func())
+	// SonarAviso toca una vez el aviso de un mensaje (`llamada.SonarAviso`); nil, no suena
+	// ni se ofrece su ajuste. Ver sonidoaviso.go.
+	SonarAviso func()
+	// Directorio es la agenda de la organización, de donde sale el correo de la ficha de
+	// una persona (`api.Directorio.AgendaEntera`); nil, va sin correo.
+	Directorio func(context.Context) ([]api.Miembro, error)
 	// AvisarSistema saca el aviso del sistema operativo de una llamada entrante con la
 	// ventana sin foco (`escritorio.Avisar`); nil, no sale.
 	AvisarSistema func(titulo, cuerpo string)
@@ -397,6 +403,12 @@ type Sala struct {
 	// presencias es lo último que dijo el Hub de cada `sub`; pararPresencia, el sondeo.
 	presencias     map[string]api.Presencia
 	pararPresencia func()
+	// directorioOrg es la agenda ya pedida, por `sub` (nil: aún no), y persona, la última
+	// ficha abierta (para los guardianes).
+	directorioOrg map[string]api.Miembro
+	persona       *TarjetaPersona
+	// ultimoAviso es cuándo sonó el último mensaje: una ráfaga suena una vez.
+	ultimoAviso time.Time
 	// prefsAviso son las últimas guardadas y ajustesAviso el diálogo abierto.
 	prefsAviso   api.RoomsNotifyPrefs
 	ajustesAviso *AjustesAviso
@@ -456,6 +468,7 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		func(id string) { sa.Borrar(Mensaje{ID: id}) }, sa.repintarFilas)
 	sa.extras = &ExtrasFila{
 		AlCanal: sa.abrirCitado, AlElegir: sa.alternarElegido,
+		AlPersona:  sa.AbrirPersona,
 		Borrandose: sa.borrandose.Espera, AlDeshacer: func(id string) { sa.borrandose.Deshacer(id) },
 	}
 	p.Canal.Historial.Extras = sa.extras
@@ -1979,6 +1992,7 @@ func (sa *Sala) alLlegar(ev api.RoomsEvent) {
 	case "message", "message_edited", "message_deleted", "reaction", "call_started", "call_ended":
 		if ev.Type == "message" {
 			sa.subirSeguido(ev.Payload)
+			sa.sonarSiToca(ev)
 		}
 		if ev.Type == "call_started" || ev.Type == "call_ended" {
 			sa.alEmpezarOAcabarLlamada(ev.ChannelID, ev.Type == "call_started")
@@ -3932,7 +3946,7 @@ func (sa *Sala) nombresRoster() map[string]string {
 }
 
 func miembroDe(m api.RoomsMember) Miembro {
-	return Miembro{ID: m.Subject, Nombre: nombreDe(m.Name, m.Subject), Admin: m.Role == "admin", Externo: m.External, NombreSinCuenta: m.PlainName}
+	return Miembro{ID: m.Subject, Nombre: nombreDe(m.Name, m.Subject), Admin: m.Role == "admin", Externo: m.External, Pendiente: m.Pending, NombreSinCuenta: m.PlainName}
 }
 
 // pintarRoster lleva el roster a la cabecera y al panel.
@@ -4023,6 +4037,7 @@ func (sa *Sala) abrirMiembros() {
 			return &n, err
 		}, t.T("members.added", i18n.Vars{"name": m.Nombre}))
 	}
+	p.AlPersona = sa.AbrirPersona
 	if sa.denuncias() != nil {
 		p.Bloqueado = sa.bloqueado
 		p.AlDenunciar = func(m Miembro) { sa.AbrirDenuncia("", canal, m.ID, m.Nombre) }
@@ -4165,6 +4180,7 @@ func (sa *Sala) Olvidar() {
 	sa.mensajes = nil
 	// Lo del dispositivo es de cada persona: nada de la anterior se queda puesto.
 	sa.recordatorios, sa.respuestas = nil, nil
+	sa.directorioOrg, sa.persona, sa.ultimoAviso = nil, nil, time.Time{}
 	sa.extras.Recientes, sa.extras.desplegados = nil, nil
 	sa.soltarSeleccion()
 	sa.P.Canal.Compositor.ConCtrl = false

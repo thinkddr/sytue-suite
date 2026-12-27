@@ -1,0 +1,7 @@
+email
+JMAP
+PGP
+S/MIME
+Tölvupóstur
+merki
+síur

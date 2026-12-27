@@ -41,7 +41,10 @@ func TestAutorizarSalidaCancelaEsperaDePuertaBoveda(t *testing.T) {
 	esperando := make(chan struct{}, 1)
 	cancelado := make(chan struct{})
 	p1.cfg.SoloConBoton = true
-	p1.cfg.Dispatch = func(fn func()) { fn() }
+	// Lo de la interfaz corre en UN hilo, este, como con fyne.Do: hecho donde se pide, la
+	// puerta se pintaría a la vez desde la rutina que abre y desde VolverAEntrar.
+	interfaz := make(chan func(), 16)
+	p1.cfg.Dispatch = func(fn func()) { interfaz <- fn }
 	p1.cfg.Clave = func() []byte { return nil }
 	p1.cfg.SalidasSinClave = nil
 	p1.cfg.Entrar = func(ctx context.Context) error {
@@ -51,12 +54,14 @@ func TestAutorizarSalidaCancelaEsperaDePuertaBoveda(t *testing.T) {
 		return ctx.Err()
 	}
 	p1.Iniciar(t.Context())
-	deadline := time.Now().Add(3 * time.Second)
-	for p1.Estado() != BovedaEntrar && time.Now().Before(deadline) {
-		time.Sleep(time.Millisecond)
-	}
-	if p1.Estado() != BovedaEntrar {
-		t.Fatalf("estado inicial=%v, quería BovedaEntrar", p1.Estado())
+	tope := time.After(3 * time.Second)
+	for p1.Estado() != BovedaEntrar {
+		select {
+		case fn := <-interfaz:
+			fn()
+		case <-tope:
+			t.Fatalf("estado inicial=%v, quería BovedaEntrar", p1.Estado())
+		}
 	}
 
 	p1.VolverAEntrar()

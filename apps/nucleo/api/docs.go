@@ -929,6 +929,19 @@ type DocShare struct {
 	Role      string     `json:"role"`
 	Token     string     `json:"token,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	RevokedAt *time.Time `json:"revoked_at,omitempty"`
+	// AdjustedAt: cuándo el techo de la organización acortó su caducidad.
+	AdjustedAt *time.Time `json:"policy_adjusted_at,omitempty"`
+	// HasPassword: pide contraseña. Ni ella ni su hash salen nunca del servicio.
+	HasPassword bool `json:"has_password"`
+}
+
+// DocLinkPolicy es el techo de caducidad de los enlaces de la organización: MaxDays 0 es
+// sin techo. Adjusted solo viene al guardarlo: cuántos enlaces vivos caducan antes.
+type DocLinkPolicy struct {
+	MaxDays   int  `json:"max_days"`
+	CanManage bool `json:"can_manage"`
+	Adjusted  int  `json:"adjusted"`
 }
 
 // Sharing es lo que enseña «Gestionar acceso»: los permisos y los enlaces, como el GET
@@ -996,21 +1009,61 @@ func (d *Docs) Revoke(ctx context.Context, id, kind, principal string) error {
 }
 
 // CreateShare crea un enlace público con ese papel y lo devuelve CON su token, que es la
-// única vez que se ve.
-func (d *Docs) CreateShare(ctx context.Context, id, role string) (DocShare, error) {
+// única vez que se ve. `caduca` cero es el máximo de la organización y `clave` vacía, sin
+// contraseña.
+func (d *Docs) CreateShare(ctx context.Context, id, role string, caduca time.Time, clave string) (DocShare, error) {
 	if d == nil {
 		return DocShare{}, ErrPrivateDataOnly
 	}
 	if d.private != nil {
+		if !caduca.IsZero() || clave != "" { // esa vía no los lleva: antes no crearlo que crearlo abierto
+			return DocShare{}, ErrPrivateDataOnly
+		}
 		return d.private.CreateDocumentShare(ctx, id, role)
 	}
 	if d.privateMode || d.c == nil {
 		return DocShare{}, ErrPrivateDataOnly
 	}
+	cuerpo := map[string]string{"role": role}
+	if !caduca.IsZero() {
+		cuerpo["expires_at"] = caduca.UTC().Format(time.RFC3339)
+	}
+	if clave != "" {
+		cuerpo["password"] = clave
+	}
 	out, err := PostJSON[struct {
 		Share DocShare `json:"share"`
-	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/shares", map[string]string{"role": role})
+	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/shares", cuerpo)
 	return out.Share, err
+}
+
+// SetSharePassword pone o cambia la contraseña de un enlace; vacía, la quita.
+func (d *Docs) SetSharePassword(ctx context.Context, id, enlace, clave string) error {
+	return d.sinCuerpo(ctx, http.MethodPut, "/documents/"+url.PathEscape(id)+"/shares/"+url.PathEscape(enlace)+"/password",
+		map[string]string{"password": clave})
+}
+
+// LinkPolicy es el techo de caducidad de los enlaces de la organización.
+func (d *Docs) LinkPolicy(ctx context.Context) (DocLinkPolicy, error) {
+	if d == nil || d.privateMode || d.c == nil {
+		return DocLinkPolicy{}, ErrPrivateDataOnly
+	}
+	return JSON[DocLinkPolicy](ctx, d.c, Request{Path: "/link-policy"})
+}
+
+// SetLinkPolicy lo cambia, que solo puede quien administra la organización.
+func (d *Docs) SetLinkPolicy(ctx context.Context, dias int) (DocLinkPolicy, error) {
+	if d == nil || d.privateMode || d.c == nil {
+		return DocLinkPolicy{}, ErrPrivateDataOnly
+	}
+	datos, err := json.Marshal(map[string]int{"max_days": dias})
+	if err != nil {
+		return DocLinkPolicy{}, err
+	}
+	return JSON[DocLinkPolicy](ctx, d.c, Request{
+		Method: http.MethodPut, Path: "/link-policy", Body: datos,
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
 }
 
 // RevokeShare anula un enlace público.
@@ -1025,6 +1078,27 @@ func (d *Docs) RevokeShare(ctx context.Context, id, enlace string) error {
 		return ErrPrivateDataOnly
 	}
 	return d.sinCuerpo(ctx, http.MethodDelete, "/documents/"+url.PathEscape(id)+"/shares/"+url.PathEscape(enlace), nil)
+}
+
+// FilterViews son las vistas de filtro personales de quien pregunta en una hoja de cálculo
+// (`{views, active}`), o nil si no ha guardado ninguna. Van en crudo: el servicio las guarda
+// opacas y quien sabe leer sus criterios es Calcus.
+func (d *Docs) FilterViews(ctx context.Context, id string) (json.RawMessage, error) {
+	if d == nil || d.private != nil || d.privateMode || d.c == nil {
+		return nil, ErrPrivateDataOnly
+	}
+	out, err := JSON[struct {
+		State json.RawMessage `json:"state"`
+	}](ctx, d.c, Request{Path: "/documents/" + url.PathEscape(id) + "/filter-views"})
+	return out.State, err
+}
+
+// SaveFilterViews sustituye las vistas de filtro de quien llama (último gana).
+func (d *Docs) SaveFilterViews(ctx context.Context, id string, estado any) error {
+	if d == nil || d.private != nil {
+		return ErrPrivateDataOnly
+	}
+	return d.sinCuerpo(ctx, http.MethodPut, "/documents/"+url.PathEscape(id)+"/filter-views", map[string]any{"state": estado})
 }
 
 // DocComment es un comentario (domain.Comment). ParentID no vacío: es una respuesta.

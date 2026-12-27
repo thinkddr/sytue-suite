@@ -1,0 +1,397 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.rooms</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Rooms</name>
+  <summary>Channels, messages and team video calls, unified</summary>
+  <summary xml:lang="bg">Канали, съобщения и екипни видеоразговори, обединени</summary>
+  <summary xml:lang="cs">Kanály, zprávy a týmové videohovory na jednom místě</summary>
+  <summary xml:lang="da">Kanaler, beskeder og videoopkald for teamet, samlet</summary>
+  <summary xml:lang="de">Kanäle, Nachrichten und Team-Videoanrufe, vereint</summary>
+  <summary xml:lang="el">Κανάλια, μηνύματα και ομαδικές βιντεοκλήσεις, ενοποιημένα</summary>
+  <summary xml:lang="es">Canales, mensajes y videollamadas de equipo, unificados</summary>
+  <summary xml:lang="et">Kanalid, sõnumid ja meeskonna videokõned ühes kohas</summary>
+  <summary xml:lang="fi">Kanavat, viestit ja tiimin videopuhelut yhdessä</summary>
+  <summary xml:lang="fr">Canaux, messages et visioconférences d’équipe, réunis</summary>
+  <summary xml:lang="hr">Kanali, poruke i timski videopozivi, objedinjeni</summary>
+  <summary xml:lang="hu">Csatornák, üzenetek és csapat-videohívások egységesen</summary>
+  <summary xml:lang="is">Rásir, skilaboð og myndsímtöl teymisins, sameinuð</summary>
+  <summary xml:lang="it">Canali, messaggi e videochiamate di squadra, uniti</summary>
+  <summary xml:lang="lt">Kanalai, žinutės ir komandos vaizdo skambučiai vienoje vietoje</summary>
+  <summary xml:lang="lv">Kanāli, ziņojumi un komandas videozvani vienuviet</summary>
+  <summary xml:lang="nb">Kanaler, meldinger og videosamtaler for teamet, samlet</summary>
+  <summary xml:lang="nl">Kanalen, berichten en videogesprekken voor teams, samengebracht</summary>
+  <summary xml:lang="pl">Kanały, wiadomości i wideorozmowy zespołu w jednym</summary>
+  <summary xml:lang="pt">Canais, mensagens e videochamadas de equipa, unificados</summary>
+  <summary xml:lang="ro">Canale, mesaje și apeluri video de echipă, unificate</summary>
+  <summary xml:lang="sk">Kanály, správy a tímové videohovory na jednom mieste</summary>
+  <summary xml:lang="sl">Kanali, sporočila in videoklici ekipe, združeni</summary>
+  <summary xml:lang="sv">Kanaler, meddelanden och videosamtal för teamet, samlade</summary>
+  <description>
+    <p>Channels, messages and team video calls in one place.</p>
+    <p xml:lang="bg">Канали, съобщения и екипни видеоразговори на едно място.</p>
+    <p xml:lang="da">Kanaler, beskeder og videoopkald for teamet samlet ét sted.</p>
+    <p xml:lang="de">Kanäle, Nachrichten und Team-Videoanrufe an einem Ort.</p>
+    <p xml:lang="el">Κανάλια, μηνύματα και ομαδικές βιντεοκλήσεις σε ένα σημείο.</p>
+    <p xml:lang="es">Canales, mensajes y videollamadas de equipo en un solo sitio.</p>
+    <p xml:lang="fi">Kanavat, viestit ja tiimin videopuhelut yhdessä paikassa.</p>
+    <p xml:lang="fr">Canaux, messages et visioconférences d’équipe au même endroit.</p>
+    <p xml:lang="hr">Kanali, poruke i timski videopozivi na jednom mjestu.</p>
+    <p xml:lang="hu">Csatornák, üzenetek és csapat-videohívások egy helyen.</p>
+    <p xml:lang="is">Rásir, skilaboð og myndsímtöl teymisins á einum stað.</p>
+    <p xml:lang="it">Canali, messaggi e videochiamate di squadra in un unico posto.</p>
+    <p xml:lang="nb">Kanaler, meldinger og videosamtaler for teamet på ett sted.</p>
+    <p xml:lang="nl">Kanalen, berichten en videogesprekken voor teams op één plek.</p>
+    <p xml:lang="pl">Kanały, wiadomości i wideorozmowy zespołu w jednym miejscu.</p>
+    <p xml:lang="pt">Canais, mensagens e videochamadas de equipa num só lugar.</p>
+    <p xml:lang="ro">Canale, mesaje și apeluri video de echipă într-un singur loc.</p>
+    <p xml:lang="sl">Kanali, sporočila in videoklici ekipe na enem mestu.</p>
+    <p xml:lang="sv">Kanaler, meddelanden och videosamtal för teamet på ett ställe.</p>
+    <ul>
+      <li>Channels per team or project.</li>
+      <li xml:lang="bg">Канали по екип или проект.</li>
+      <li xml:lang="cs">Kanály podle týmu nebo projektu.</li>
+      <li xml:lang="da">Kanaler pr. team eller projekt.</li>
+      <li xml:lang="de">Kanäle pro Team oder Projekt.</li>
+      <li xml:lang="el">Κανάλια ανά ομάδα ή έργο.</li>
+      <li xml:lang="es">Canales por equipo o proyecto.</li>
+      <li xml:lang="et">Kanalid meeskonna või projekti kaupa.</li>
+      <li xml:lang="fi">Kanavat tiimeittäin tai projekteittain.</li>
+      <li xml:lang="fr">Des canaux par équipe ou par projet.</li>
+      <li xml:lang="hr">Kanali po timu ili projektu.</li>
+      <li xml:lang="hu">Csatornák csapatonként vagy projektenként.</li>
+      <li xml:lang="is">Rásir eftir teymum eða verkefnum.</li>
+      <li xml:lang="it">Canali per squadra o progetto.</li>
+      <li xml:lang="lt">Kanalai pagal komandą ar projektą.</li>
+      <li xml:lang="lv">Kanāli pa komandām vai projektiem.</li>
+      <li xml:lang="nb">Kanaler per team eller prosjekt.</li>
+      <li xml:lang="nl">Kanalen per team of project.</li>
+      <li xml:lang="pl">Kanały dla zespołów lub projektów.</li>
+      <li xml:lang="pt">Canais por equipa ou projeto.</li>
+      <li xml:lang="ro">Canale pe echipă sau proiect.</li>
+      <li xml:lang="sk">Kanály podľa tímu alebo projektu.</li>
+      <li xml:lang="sl">Kanali po ekipah ali projektih.</li>
+      <li xml:lang="sv">Kanaler per team eller projekt.</li>
+      <li>A video call embedded in every channel.</li>
+      <li xml:lang="bg">Видеоразговор, вграден във всеки канал.</li>
+      <li xml:lang="cs">Videohovor zabudovaný v každém kanálu.</li>
+      <li xml:lang="da">Et videoopkald indbygget i hver kanal.</li>
+      <li xml:lang="de">Videoanruf direkt in jedem Kanal.</li>
+      <li xml:lang="el">Βιντεοκλήση ενσωματωμένη σε κάθε κανάλι.</li>
+      <li xml:lang="es">Videollamada embebida en cada canal.</li>
+      <li xml:lang="et">Igasse kanalisse sisseehitatud videokõne.</li>
+      <li xml:lang="fi">Videopuhelu upotettuna jokaiseen kanavaan.</li>
+      <li xml:lang="fr">Une visioconférence intégrée à chaque canal.</li>
+      <li xml:lang="hr">Videopoziv ugrađen u svaki kanal.</li>
+      <li xml:lang="hu">Minden csatornába beépített videohívás.</li>
+      <li xml:lang="is">Myndsímtal innbyggt í hverja rás.</li>
+      <li xml:lang="it">Videochiamata integrata in ogni canale.</li>
+      <li xml:lang="lt">Vaizdo skambutis, įtaisytas kiekviename kanale.</li>
+      <li xml:lang="lv">Videozvans iebūvēts katrā kanālā.</li>
+      <li xml:lang="nb">En videosamtale innebygd i hver kanal.</li>
+      <li xml:lang="nl">Een videogesprek ingebouwd in elk kanaal.</li>
+      <li xml:lang="pl">Wideorozmowa wbudowana w każdy kanał.</li>
+      <li xml:lang="pt">Uma videochamada integrada em cada canal.</li>
+      <li xml:lang="ro">Un apel video integrat în fiecare canal.</li>
+      <li xml:lang="sk">Videohovor zabudovaný v každom kanáli.</li>
+      <li xml:lang="sl">Videoklic, vgrajen v vsak kanal.</li>
+      <li xml:lang="sv">Ett videosamtal inbyggt i varje kanal.</li>
+      <li>Mentions and notifications unified across the suite.</li>
+      <li xml:lang="bg">Споменавания и известия, обединени в целия пакет.</li>
+      <li xml:lang="cs">Zmínky a oznámení sjednocené v celé sadě.</li>
+      <li xml:lang="da">Omtaler og notifikationer samlet på tværs af pakken.</li>
+      <li xml:lang="de">Erwähnungen und Benachrichtigungen suiteweit vereinheitlicht.</li>
+      <li xml:lang="el">Αναφορές και ειδοποιήσεις ενοποιημένες σε όλη τη σουίτα.</li>
+      <li xml:lang="es">Menciones y notificaciones unificadas en la suite.</li>
+      <li xml:lang="et">Mainimised ja teavitused kogu komplektis ühtsed.</li>
+      <li xml:lang="fi">Maininnat ja ilmoitukset yhtenäisinä koko kokonaisuudessa.</li>
+      <li xml:lang="fr">Mentions et notifications unifiées dans toute la suite.</li>
+      <li xml:lang="hr">Spominjanja i obavijesti objedinjeni u cijelom paketu.</li>
+      <li xml:lang="hu">Említések és értesítések egységesen a teljes programcsomagban.</li>
+      <li xml:lang="is">Tilvísanir og tilkynningar sameinaðar í öllum pakkanum.</li>
+      <li xml:lang="it">Menzioni e notifiche unificate in tutta la suite.</li>
+      <li xml:lang="lt">Paminėjimai ir pranešimai, suvienodinti visame rinkinyje.</li>
+      <li xml:lang="lv">Pieminējumi un paziņojumi vienoti visā komplektā.</li>
+      <li xml:lang="nb">Omtaler og varsler samlet på tvers av pakken.</li>
+      <li xml:lang="nl">Vermeldingen en meldingen samengebracht in de hele suite.</li>
+      <li xml:lang="pl">Wzmianki i powiadomienia ujednolicone w całym pakiecie.</li>
+      <li xml:lang="pt">Menções e notificações unificadas em toda a suite.</li>
+      <li xml:lang="ro">Mențiuni și notificări unificate în toată suita.</li>
+      <li xml:lang="sk">Zmienky a upozornenia zjednotené v celom balíku.</li>
+      <li xml:lang="sl">Omembe in obvestila, poenotena v celotnem naboru.</li>
+      <li xml:lang="sv">Omnämnanden och aviseringar samlade i hela sviten.</li>
+      <li>Public and private channels in categories; direct messages and groups.</li>
+      <li xml:lang="bg">Публични и частни канали в категории; директни съобщения и групи.</li>
+      <li xml:lang="cs">Veřejné a soukromé kanály v kategoriích; přímé zprávy a skupiny.</li>
+      <li xml:lang="da">Offentlige og private kanaler i kategorier; direkte beskeder og grupper.</li>
+      <li xml:lang="de">Öffentliche und private Kanäle in Kategorien; Direktnachrichten und Gruppen.</li>
+      <li xml:lang="el">Δημόσια και ιδιωτικά κανάλια σε κατηγορίες· άμεσα μηνύματα και ομάδες.</li>
+      <li xml:lang="es">Canales públicos y privados en categorías; mensajes directos y grupos.</li>
+      <li xml:lang="et">Avalikud ja privaatsed kanalid kategooriates; otsesõnumid ja rühmad.</li>
+      <li xml:lang="fi">Julkiset ja yksityiset kanavat luokissa; yksityisviestit ja ryhmät.</li>
+      <li xml:lang="fr">Canaux publics et privés en catégories ; messages directs et groupes.</li>
+      <li xml:lang="hr">Javni i privatni kanali u kategorijama; izravne poruke i grupe.</li>
+      <li xml:lang="hu">Nyilvános és privát csatornák kategóriákban; közvetlen üzenetek és csoportok.</li>
+      <li xml:lang="is">Opnar rásir og einkarásir í flokkum; bein skilaboð og hópar.</li>
+      <li xml:lang="it">Canali pubblici e privati in categorie; messaggi diretti e gruppi.</li>
+      <li xml:lang="lt">Vieši ir privatūs kanalai kategorijose; tiesioginės žinutės ir grupės.</li>
+      <li xml:lang="lv">Publiski un privāti kanāli kategorijās; tiešie ziņojumi un grupas.</li>
+      <li xml:lang="nb">Offentlige og private kanaler i kategorier; direktemeldinger og grupper.</li>
+      <li xml:lang="nl">Openbare en privékanalen in categorieën; directe berichten en groepen.</li>
+      <li xml:lang="pl">Kanały publiczne i prywatne w kategoriach; wiadomości bezpośrednie i grupy.</li>
+      <li xml:lang="pt">Canais públicos e privados por categorias; mensagens diretas e grupos.</li>
+      <li xml:lang="ro">Canale publice și private pe categorii; mesaje directe și grupuri.</li>
+      <li xml:lang="sk">Verejné a súkromné kanály v kategóriách; priame správy a skupiny.</li>
+      <li xml:lang="sl">Javni in zasebni kanali v kategorijah; neposredna sporočila in skupine.</li>
+      <li xml:lang="sv">Offentliga och privata kanaler i kategorier; direktmeddelanden och grupper.</li>
+      <li>Threads, reactions, mentions, pins, saved messages and drafts.</li>
+      <li xml:lang="bg">Нишки, реакции, споменавания, закачени и запазени съобщения и чернови.</li>
+      <li xml:lang="cs">Vlákna, reakce, zmínky, připnuté a uložené zprávy a koncepty.</li>
+      <li xml:lang="da">Tråde, reaktioner, omtaler, fastgjorte og gemte beskeder og kladder.</li>
+      <li xml:lang="de">Stränge, Reaktionen, Erwähnungen, Angepinntes, Gespeichertes und Entwürfe.</li>
+      <li xml:lang="el">Νήματα, αντιδράσεις, αναφορές, καρφιτσωμένα και αποθηκευμένα μηνύματα και πρόχειρα.</li>
+      <li xml:lang="es">Hilos, reacciones, menciones, fijados, guardados y borradores.</li>
+      <li xml:lang="et">Lõimed, reaktsioonid, mainimised, kinnitatud ja salvestatud sõnumid ning mustandid.</li>
+      <li xml:lang="fi">Ketjut, reaktiot, maininnat, kiinnitetyt ja tallennetut viestit sekä luonnokset.</li>
+      <li xml:lang="fr">Fils, réactions, mentions, épinglés, enregistrés et brouillons.</li>
+      <li xml:lang="hr">Niti, reakcije, spominjanja, prikvačene i spremljene poruke te skice.</li>
+      <li xml:lang="hu">Szálak, reakciók, említések, kitűzött és mentett üzenetek, valamint piszkozatok.</li>
+      <li xml:lang="is">Þræðir, viðbrögð, tilvísanir, festingar, vistuð skilaboð og drög.</li>
+      <li xml:lang="it">Thread, reazioni, menzioni, fissati, salvati e bozze.</li>
+      <li xml:lang="lt">Gijos, reakcijos, paminėjimai, prisegtos ir išsaugotos žinutės bei juodraščiai.</li>
+      <li xml:lang="lv">Pavedieni, reakcijas, pieminējumi, piespraustie un saglabātie ziņojumi un melnraksti.</li>
+      <li xml:lang="nb">Tråder, reaksjoner, omtaler, festede og lagrede meldinger og utkast.</li>
+      <li xml:lang="nl">Gesprekken, reacties, vermeldingen, vastgezette en opgeslagen berichten en concepten.</li>
+      <li xml:lang="pl">Wątki, reakcje, wzmianki, przypięte i zapisane wiadomości oraz wersje robocze.</li>
+      <li xml:lang="pt">Conversas, reações, menções, mensagens afixadas e guardadas, e rascunhos.</li>
+      <li xml:lang="ro">Fire, reacții, mențiuni, mesaje fixate și salvate și ciorne.</li>
+      <li xml:lang="sk">Vlákna, reakcie, zmienky, pripnuté a uložené správy a koncepty.</li>
+      <li xml:lang="sl">Niti, odzivi, omembe, pripeta in shranjena sporočila ter osnutki.</li>
+      <li xml:lang="sv">Trådar, reaktioner, omnämnanden, fästa och sparade meddelanden och utkast.</li>
+      <li>Formatting with an “Aa” bar and shortcuts: bold, italic, code, quotes, lists and links.</li>
+      <li xml:lang="bg">Форматиране с лента „Aa“ и клавишни комбинации: удебелен шрифт, курсив, код, цитати, списъци и връзки.</li>
+      <li xml:lang="cs">Formátování s lištou „Aa“ a zkratkami: tučné písmo, kurzíva, kód, citace, seznamy a odkazy.</li>
+      <li xml:lang="da">Formatering med en “Aa”-bjælke og genveje: fed, kursiv, kode, citater, lister og links.</li>
+      <li xml:lang="de">Formatierung mit „Aa“-Leiste und Kurzbefehlen: fett, kursiv, Code, Zitate, Listen und Links.</li>
+      <li xml:lang="el">Μορφοποίηση με τη γραμμή «Aa» και συντομεύσεις: έντονα, πλάγια, κώδικας, παραθέσεις, λίστες και σύνδεσμοι.</li>
+      <li xml:lang="es">Formato con barra «Aa» y atajos: negrita, cursiva, código, citas, listas y enlaces.</li>
+      <li xml:lang="et">Vormindamine „Aa“-riba ja otseteedega: paks kiri, kaldkiri, kood, tsitaadid, loendid ja lingid.</li>
+      <li xml:lang="fi">Muotoilu ”Aa”-palkilla ja pikanäppäimillä: lihavointi, kursiivi, koodi, lainaukset, luettelot ja linkit.</li>
+      <li xml:lang="fr">Mise en forme avec la barre « Aa » et des raccourcis : gras, italique, code, citations, listes et liens.</li>
+      <li xml:lang="hr">Oblikovanje trakom „Aa” i prečacima: podebljano, kurziv, kod, citati, popisi i poveznice.</li>
+      <li xml:lang="hu">Formázás „Aa” sávval és billentyűparancsokkal: félkövér, dőlt, kód, idézetek, listák és hivatkozások.</li>
+      <li xml:lang="is">Snið með „Aa“-stiku og flýtileiðum: feitletrað, skáletrað, kóði, tilvitnanir, listar og tenglar.</li>
+      <li xml:lang="it">Formattazione con barra «Aa» e scorciatoie: grassetto, corsivo, codice, citazioni, elenchi e link.</li>
+      <li xml:lang="lt">Formatavimas su „Aa“ juosta ir sparčiaisiais klavišais: paryškinimas, kursyvas, kodas, citatos, sąrašai ir nuorodos.</li>
+      <li xml:lang="lv">Formatēšana ar joslu “Aa” un īsinājumtaustiņiem: treknraksts, slīpraksts, kods, citāti, saraksti un saites.</li>
+      <li xml:lang="nb">Formatering med en «Aa»-linje og snarveier: fet, kursiv, kode, sitater, lister og lenker.</li>
+      <li xml:lang="nl">Opmaak met een “Aa”-balk en sneltoetsen: vet, cursief, code, citaten, lijsten en links.</li>
+      <li xml:lang="pl">Formatowanie paskiem „Aa” i skrótami: pogrubienie, kursywa, kod, cytaty, listy i linki.</li>
+      <li xml:lang="pt">Formatação com a barra «Aa» e atalhos: negrito, itálico, código, citações, listas e ligações.</li>
+      <li xml:lang="ro">Formatare cu bara „Aa” și scurtături: aldin, cursiv, cod, citate, liste și linkuri.</li>
+      <li xml:lang="sk">Formátovanie s lištou „Aa“ a skratkami: tučné písmo, kurzíva, kód, citácie, zoznamy a odkazy.</li>
+      <li xml:lang="sl">Oblikovanje z vrstico »Aa« in bližnjicami: krepko, ležeče, koda, citati, seznami in povezave.</li>
+      <li xml:lang="sv">Formatering med ett ”Aa”-fält och genvägar: fetstil, kursiv, kod, citat, listor och länkar.</li>
+      <li>Attachments, images, GIFs and custom emoji; files from Drive.</li>
+      <li xml:lang="bg">Прикачени файлове, изображения, GIF и собствени емоджи; файлове от Drive.</li>
+      <li xml:lang="cs">Přílohy, obrázky, GIFy a vlastní emoji; soubory z Drive.</li>
+      <li xml:lang="da">Vedhæftede filer, billeder, GIF’er og egne emoji; filer fra Drive.</li>
+      <li xml:lang="de">Anhänge, Bilder, GIFs und eigene Emoji; Dateien aus Drive.</li>
+      <li xml:lang="el">Συνημμένα, εικόνες, GIF και προσαρμοσμένα emoji· αρχεία από το Drive.</li>
+      <li xml:lang="es">Adjuntos, imágenes, GIF y emoji personalizados; ficheros desde Drive.</li>
+      <li xml:lang="et">Manused, pildid, GIF-id ja kohandatud emotikonid; failid Drive’ist.</li>
+      <li xml:lang="fi">Liitteet, kuvat, GIFit ja omat emojit; tiedostot Drivesta.</li>
+      <li xml:lang="fr">Pièces jointes, images, GIF et emoji personnalisés ; fichiers depuis Drive.</li>
+      <li xml:lang="hr">Privici, slike, GIF-ovi i prilagođeni emotikoni; datoteke iz Drivea.</li>
+      <li xml:lang="hu">Mellékletek, képek, GIF-ek és egyéni emojik; fájlok a Drive-ból.</li>
+      <li xml:lang="is">Viðhengi, myndir, GIF og sérsniðin tjáningartákn; skrár úr Drive.</li>
+      <li xml:lang="it">Allegati, immagini, GIF ed emoji personalizzate; file da Drive.</li>
+      <li xml:lang="lt">Priedai, vaizdai, GIF ir nuosavi jaustukai; failai iš Drive.</li>
+      <li xml:lang="lv">Pielikumi, attēli, GIF un pielāgotas emocijzīmes; faili no Drive.</li>
+      <li xml:lang="nb">Vedlegg, bilder, GIF-er og egne emojier; filer fra Drive.</li>
+      <li xml:lang="nl">Bijlagen, afbeeldingen, GIF's en eigen emoji; bestanden uit Drive.</li>
+      <li xml:lang="pl">Załączniki, obrazy, GIF-y i własne emoji; pliki z Dysku.</li>
+      <li xml:lang="pt">Anexos, imagens, GIF e emojis personalizados; ficheiros do Drive.</li>
+      <li xml:lang="ro">Atașamente, imagini, GIF-uri și emoji personalizate; fișiere din Drive.</li>
+      <li xml:lang="sk">Prílohy, obrázky, GIF-y a vlastné emoji; súbory z Drive.</li>
+      <li xml:lang="sl">Priloge, slike, GIF-i in lastni čustvenčki; datoteke iz Drive.</li>
+      <li xml:lang="sv">Bilagor, bilder, GIF:ar och egna emojier; filer från Drive.</li>
+      <li>Scheduled meetings and invite links.</li>
+      <li xml:lang="bg">Планирани срещи и връзки за покана.</li>
+      <li xml:lang="cs">Plánované schůzky a odkazy s pozvánkou.</li>
+      <li xml:lang="da">Planlagte møder og invitationslinks.</li>
+      <li xml:lang="de">Geplante Besprechungen und Einladungslinks.</li>
+      <li xml:lang="el">Προγραμματισμένες συσκέψεις και σύνδεσμοι πρόσκλησης.</li>
+      <li xml:lang="es">Reuniones programadas y enlaces para invitar.</li>
+      <li xml:lang="et">Ajastatud koosolekud ja kutselingid.</li>
+      <li xml:lang="fi">Ajastetut kokoukset ja kutsulinkit.</li>
+      <li xml:lang="fr">Réunions programmées et liens d’invitation.</li>
+      <li xml:lang="hr">Zakazani sastanci i poveznice za pozivnice.</li>
+      <li xml:lang="hu">Ütemezett megbeszélések és meghívási hivatkozások.</li>
+      <li xml:lang="is">Tímasettir fundir og boðstenglar.</li>
+      <li xml:lang="it">Riunioni programmate e link di invito.</li>
+      <li xml:lang="lt">Suplanuoti susitikimai ir kvietimo nuorodos.</li>
+      <li xml:lang="lv">Ieplānotas sapulces un uzaicinājuma saites.</li>
+      <li xml:lang="nb">Planlagte møter og invitasjonslenker.</li>
+      <li xml:lang="nl">Geplande vergaderingen en uitnodigingslinks.</li>
+      <li xml:lang="pl">Zaplanowane spotkania i linki z zaproszeniem.</li>
+      <li xml:lang="pt">Reuniões agendadas e ligações de convite.</li>
+      <li xml:lang="ro">Întâlniri programate și linkuri de invitație.</li>
+      <li xml:lang="sk">Plánované stretnutia a odkazy s pozvánkou.</li>
+      <li xml:lang="sl">Načrtovani sestanki in povezave za povabilo.</li>
+      <li xml:lang="sv">Schemalagda möten och inbjudningslänkar.</li>
+      <li>Bots, webhooks and integrations with other tools.</li>
+      <li xml:lang="bg">Ботове, webhooks и интеграции с други инструменти.</li>
+      <li xml:lang="cs">Boti, webhooky a integrace s dalšími nástroji.</li>
+      <li xml:lang="da">Bots, webhooks og integrationer med andre værktøjer.</li>
+      <li xml:lang="de">Bots, Webhooks und Integrationen mit anderen Werkzeugen.</li>
+      <li xml:lang="el">Bots, webhooks και ενοποιήσεις με άλλα εργαλεία.</li>
+      <li xml:lang="es">Bots, webhooks e integraciones con otras herramientas.</li>
+      <li xml:lang="et">Botid, veebikonksud ja integratsioonid teiste tööriistadega.</li>
+      <li xml:lang="fi">Botit, webhookit ja integraatiot muihin työkaluihin.</li>
+      <li xml:lang="fr">Bots, webhooks et intégrations avec d’autres outils.</li>
+      <li xml:lang="hr">Botovi, webhookovi i integracije s drugim alatima.</li>
+      <li xml:lang="hu">Botok, webhookok és integrációk más eszközökkel.</li>
+      <li xml:lang="is">Vélmenni, vefkrókar og samþættingar við önnur verkfæri.</li>
+      <li xml:lang="it">Bot, webhook e integrazioni con altri strumenti.</li>
+      <li xml:lang="lt">Robotai, žiniatinklio kabliukai ir integracijos su kitais įrankiais.</li>
+      <li xml:lang="lv">Roboti, tīmekļa āķi un integrācijas ar citiem rīkiem.</li>
+      <li xml:lang="nb">Roboter, webhooks og integrasjoner med andre verktøy.</li>
+      <li xml:lang="nl">Bots, webhooks en integraties met andere tools.</li>
+      <li xml:lang="pl">Boty, webhooki i integracje z innymi narzędziami.</li>
+      <li xml:lang="pt">Bots, webhooks e integrações com outras ferramentas.</li>
+      <li xml:lang="ro">Boți, webhookuri și integrări cu alte instrumente.</li>
+      <li xml:lang="sk">Boty, webhooky a integrácie s ďalšími nástrojmi.</li>
+      <li xml:lang="sl">Roboti, spletni kavlji in integracije z drugimi orodji.</li>
+      <li xml:lang="sv">Bottar, webhooks och integrationer med andra verktyg.</li>
+      <li>Presence and custom status; per-channel notification settings.</li>
+      <li xml:lang="bg">Присъствие и персонализиран статус; настройки на известията за всеки канал.</li>
+      <li xml:lang="cs">Přítomnost a vlastní stav; nastavení oznámení pro každý kanál.</li>
+      <li xml:lang="da">Tilstedeværelse og brugerdefineret status; notifikationsindstillinger pr. kanal.</li>
+      <li xml:lang="de">Präsenz und eigener Status; Benachrichtigungen je Kanal nach Maß.</li>
+      <li xml:lang="el">Παρουσία και προσαρμοσμένη κατάσταση· ρυθμίσεις ειδοποιήσεων ανά κανάλι.</li>
+      <li xml:lang="es">Presencia y estado personalizado; avisos por canal a tu medida.</li>
+      <li xml:lang="et">Kohalolek ja kohandatud olek; teavitusseaded kanali kaupa.</li>
+      <li xml:lang="fi">Läsnäolo ja mukautettu tila; kanavakohtaiset ilmoitusasetukset.</li>
+      <li xml:lang="fr">Présence et statut personnalisé ; notifications par canal sur mesure.</li>
+      <li xml:lang="hr">Prisutnost i prilagođeni status; postavke obavijesti po kanalu.</li>
+      <li xml:lang="hu">Jelenlét és egyéni állapot; csatornánkénti értesítési beállítások.</li>
+      <li xml:lang="is">Viðvera og sérsniðin staða; tilkynningastillingar fyrir hverja rás.</li>
+      <li xml:lang="it">Presenza e stato personalizzato; avvisi per canale su misura.</li>
+      <li xml:lang="lt">Buvimo būsena ir pasirinktinė būsena; pranešimų nustatymai kiekvienam kanalui.</li>
+      <li xml:lang="lv">Klātbūtne un pielāgots statuss; paziņojumu iestatījumi katram kanālam.</li>
+      <li xml:lang="nb">Tilstedeværelse og egendefinert status; varslingsinnstillinger per kanal.</li>
+      <li xml:lang="nl">Aanwezigheid en aangepaste status; meldingsinstellingen per kanaal.</li>
+      <li xml:lang="pl">Obecność i własny status; ustawienia powiadomień dla każdego kanału.</li>
+      <li xml:lang="pt">Presença e estado personalizado; definições de notificação por canal.</li>
+      <li xml:lang="ro">Prezență și stare personalizată; setări de notificare pentru fiecare canal.</li>
+      <li xml:lang="sk">Prítomnosť a vlastný stav; nastavenia upozornení pre každý kanál.</li>
+      <li xml:lang="sl">Prisotnost in stanje po meri; nastavitve obvestil za vsak kanal.</li>
+      <li xml:lang="sv">Närvaro och anpassad status; aviseringsinställningar per kanal.</li>
+      <li>Real time over WebSocket, with reconnection and no lost messages.</li>
+      <li xml:lang="bg">Реално време през WebSocket, с повторно свързване и без изгубени съобщения.</li>
+      <li xml:lang="cs">Reálný čas přes WebSocket, s opětovným připojením a bez ztracených zpráv.</li>
+      <li xml:lang="da">Realtid over WebSocket, med genforbindelse og uden tabte beskeder.</li>
+      <li xml:lang="de">Echtzeit über WebSocket, mit Wiederverbindung ohne Nachrichtenverlust.</li>
+      <li xml:lang="el">Πραγματικός χρόνος μέσω WebSocket, με επανασύνδεση και χωρίς χαμένα μηνύματα.</li>
+      <li xml:lang="es">Tiempo real por WebSocket, con reconexión sin perder mensajes.</li>
+      <li xml:lang="et">Reaalaeg WebSocketi kaudu, taasühendamise ja kadumata sõnumitega.</li>
+      <li xml:lang="fi">Reaaliaikaisuus WebSocketin kautta, uudelleenyhdistyksellä ja ilman kadonneita viestejä.</li>
+      <li xml:lang="fr">Temps réel par WebSocket, avec reconnexion sans perdre de messages.</li>
+      <li xml:lang="hr">Stvarno vrijeme preko WebSocketa, s ponovnim povezivanjem i bez izgubljenih poruka.</li>
+      <li xml:lang="hu">Valós idő WebSocketen, újracsatlakozással és elveszett üzenetek nélkül.</li>
+      <li xml:lang="is">Rauntími yfir WebSocket, með endurtengingu og án glataðra skilaboða.</li>
+      <li xml:lang="it">Tempo reale via WebSocket, con riconnessione senza perdere messaggi.</li>
+      <li xml:lang="lt">Realusis laikas per WebSocket, su pakartotiniu prisijungimu ir be prarastų žinučių.</li>
+      <li xml:lang="lv">Reāllaiks ar WebSocket, ar atkārtotu savienošanu un bez pazaudētiem ziņojumiem.</li>
+      <li xml:lang="nb">Sanntid over WebSocket, med ny tilkobling og uten tapte meldinger.</li>
+      <li xml:lang="nl">Realtime via WebSocket, met opnieuw verbinden en zonder verloren berichten.</li>
+      <li xml:lang="pl">Czas rzeczywisty przez WebSocket, z ponownym łączeniem i bez utraconych wiadomości.</li>
+      <li xml:lang="pt">Tempo real sobre WebSocket, com religação e sem mensagens perdidas.</li>
+      <li xml:lang="ro">Timp real prin WebSocket, cu reconectare și fără mesaje pierdute.</li>
+      <li xml:lang="sk">Reálny čas cez WebSocket, s opätovným pripojením a bez stratených správ.</li>
+      <li xml:lang="sl">Realni čas prek WebSocket, s ponovno povezavo in brez izgubljenih sporočil.</li>
+      <li xml:lang="sv">Realtid över WebSocket, med återanslutning och utan förlorade meddelanden.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.rooms.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#ede9fe</color>
+    <color type="primary" scheme_preference="dark">#4c1d95</color>
+  </branding>
+  <categories>
+    <category>Network</category>
+    <category>Chat</category>
+    <category>VideoConference</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>chat</keyword>
+    <keyword>video</keyword>
+    <keyword>meeting</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-info">moderate</content_attribute>
+  </content_rating>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Rooms</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/rooms/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Rooms</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/rooms/capturas/mac-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Rooms</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/rooms/capturas/mac-3.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

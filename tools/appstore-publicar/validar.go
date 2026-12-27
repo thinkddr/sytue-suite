@@ -366,6 +366,12 @@ func (p *programa) validarComun(ficha map[string]any) {
 	if _, hay := ficha["ITSAppUsesNonExemptEncryption"]; (hay && ficha["ITSAppUsesNonExemptEncryption"] != nil) || strings.Contains(pyjson.Debe(ficha, false), "usesNonExemptEncryption") {
 		p.error("ficha.json: el cifrado no se declara desde aquí (apps/fyne/appstore/README.md, «Cifrado»)")
 	}
+	edades := appstore.Map(ficha["edades"])
+	for _, campo := range []string{"sharedLocation", "datingAndRelationships"} {
+		if _, esBool := edades[campo].(bool); !esBool {
+			p.error("ficha.json: edades.%s debe declararse como booleano (requisito App Store Connect)", campo)
+		}
+	}
 }
 
 // textoJSON es json.dumps(v, ensure_ascii=False) a efectos de buscar texto:

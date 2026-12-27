@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+name: sytue-photos
+base: core24
+adopt-info: sytue-photos
+grade: stable
+confinement: strict
+website: https://sytue.eu
+source-code: https://github.com/thinkddr/sytue-suite
+issues: https://github.com/thinkddr/sytue-suite/issues
+contact: https://sytue.eu
+
+platforms:
+  amd64:
+  arm64:
+
+apps:
+  sytue-photos:
+    command: bin/sytue-photos
+    desktop: usr/share/applications/eu.sytue.photos.desktop
+    extensions: [gnome]
+    plugs:
+      - network
+      - opengl
+      - password-manager-service
+      - home
+
+parts:
+  sytue-photos:
+    plugin: dump
+    source:
+      - on amd64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-photos-linux-tienda-amd64.tar.xz
+      - on arm64: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-photos-linux-tienda-arm64.tar.xz
+    source-checksum:
+      - on amd64: sha256/__SYTUE_SHA256_AMD64__
+      - on arm64: sha256/__SYTUE_SHA256_ARM64__
+    parse-info:
+      - usr/share/metainfo/eu.sytue.photos.metainfo.xml
+    override-build: |
+      install -Dm755 sytue-photos/bin/sytue-photos "$CRAFT_PART_INSTALL/bin/sytue-photos"
+      install -Dm644 sytue-photos/share/applications/eu.sytue.photos.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.photos.desktop"
+      install -Dm644 sytue-photos/share/icons/hicolor/512x512/apps/eu.sytue.photos.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.photos.png"
+      install -Dm644 sytue-photos/share/metainfo/eu.sytue.photos.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.photos.metainfo.xml"
+      craftctl set version="__SYTUE_VERSION__"

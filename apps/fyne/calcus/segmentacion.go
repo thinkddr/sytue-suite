@@ -156,16 +156,21 @@ func (l *Libro) Segmentar(col int, elegidos map[string]bool) bool {
 	if af == nil {
 		return false
 	}
-	var unicos []string
-	for _, e := range l.ValoresFiltro(col) {
-		unicos = append(unicos, e.Valor)
-	}
-	excl := excluidosDeSeleccion(unicos, elegidos)
-	nuevo := af.conExcluidos(col, excl)
+	nuevo := af.conExcluidos(col, l.fueraDeSeleccion(col, elegidos))
 	l.anotar()
 	l.h().filtro = nuevo
 	l.version++
 	return true
+}
+
+// fueraDeSeleccion son los valores de la columna que la tarjeta deja sin elegir.
+func (l *Libro) fueraDeSeleccion(col int, elegidos map[string]bool) []string {
+	valores := l.ValoresFiltro(col)
+	unicos := make([]string, 0, len(valores))
+	for _, e := range valores {
+		unicos = append(unicos, e.Valor)
+	}
+	return excluidosDeSeleccion(unicos, elegidos)
 }
 
 // ---- la de una tabla dinámica ----
@@ -735,6 +740,14 @@ func (r *tarjetaSegRenderer) filas(entradas []EntradaFiltro, encima int, arriba 
 // segmentar aplica la selección de una tarjeta, con el permiso del autofiltro si la hoja
 // está protegida (como `filterset`).
 func (c *Lienzo) segmentar(col int, elegidos map[string]bool) {
+	// Con una vista de filtro activa la tarjeta mueve LA VISTA, que solo la ve esta persona:
+	// ni el papel ni la protección tienen nada que decir.
+	if c.Libro.VistaActiva() != nil {
+		fuera := c.Libro.fueraDeSeleccion(col, elegidos)
+		c.Libro.editarVista(col, func(af *Autofiltro) *Autofiltro { return af.conExcluidos(col, fuera) })
+		c.trasVista()
+		return
+	}
 	if c.Rejilla.SoloLectura {
 		return
 	}

@@ -31,7 +31,8 @@ const distintos: string[] = [];
 // Todo lo que este generador escribe pasa por aquí: en `--comprobar`, compara.
 const writeFileSync = (f: string, contenido: string) => {
   if (!COMPROBAR) return escribirEnDisco(f, contenido);
-  if (!existsSync(f) || readFileSync(f, "utf8") !== contenido) distintos.push(f);
+  if (!existsSync(f) || readFileSync(f, "utf8") !== contenido)
+    distintos.push(f);
 };
 const quitar = (f: string) => {
   if (!COMPROBAR) return rmSync(f, { force: true });
@@ -98,7 +99,151 @@ const APPLE: Record<string, string> = {
   sv: "sv",
 };
 const APPSTORE = join(AQUI, "../appstore");
+const WINDOWS = join(AQUI, "../windows");
+const LINUX_METAINFO = join(AQUI, "../linux/metainfo");
 const NUCLEO = join(AQUI, "../../nucleo/i18n/locales");
+
+// Las siete apps publicadas en las tiendas de escritorio (Apple, Microsoft Store/WinGet,
+// Flathub y Snap): las de cmd/ que no van contenidas dentro de otra por `conjunto_apple`.
+const APPS_TIENDA_ESCRITORIO = [
+  "calendar",
+  "drive",
+  "hub",
+  "mail",
+  "notes",
+  "photos",
+  "rooms",
+] as const;
+
+const LINUX_CATEGORIAS: Record<string, string[]> = {
+  hub: ["Office", "Network"],
+  mail: ["Network", "Email", "Office"],
+  calendar: ["Office", "Calendar"],
+  notes: ["Office", "Utility"],
+  drive: ["Network", "FileTransfer", "Utility"],
+  photos: ["Graphics", "Photography", "Viewer"],
+  rooms: ["Network", "Chat", "VideoConference"],
+};
+
+const LINUX_BRANDING: Record<string, { light: string; dark: string }> = {
+  hub: { light: "#eef2ff", dark: "#1e293b" },
+  mail: { light: "#e0f2fe", dark: "#0c4a6e" },
+  calendar: { light: "#fef3c7", dark: "#78350f" },
+  notes: { light: "#fef9c3", dark: "#713f12" },
+  drive: { light: "#dcfce7", dark: "#14532d" },
+  photos: { light: "#fce7f3", dark: "#831843" },
+  rooms: { light: "#ede9fe", dark: "#4c1d95" },
+};
+
+const LINUX_OARS: Record<string, Record<string, string>> = {
+  hub: {
+    "social-chat": "intense",
+    "social-audio": "intense",
+    "social-info": "moderate",
+  },
+  mail: {
+    "social-chat": "moderate",
+  },
+  rooms: {
+    "social-chat": "intense",
+    "social-audio": "intense",
+    "social-info": "moderate",
+  },
+};
+
+const appIdDe = (app: string) =>
+  /^\s*ID\s*=\s*"([^"]+)"/m.exec(
+    readFileSync(join(AQUI, `../cmd/${app}/FyneApp.toml`), "utf8"),
+  )![1];
+
+const xmlEsc = (s: string) =>
+  s
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;");
+
+const sinPuntoFinal = (s: string) => s.trim().replace(/[.。]+$/, "");
+
+type PartesDescripcion = {
+  intro: string[];
+  puntos: string[];
+  cierre: string[];
+};
+
+const partirDescripcion = (texto: string): PartesDescripcion => {
+  const intro: string[] = [];
+  const puntos: string[] = [];
+  const cierre: string[] = [];
+  let vioPuntos = false;
+  for (const cruda of texto.split("\n")) {
+    const l = cruda.trim();
+    if (!l) continue;
+    if (l.startsWith("• ")) {
+      vioPuntos = true;
+      puntos.push(l.slice(2).trim());
+    } else if (!vioPuntos) {
+      intro.push(l);
+    } else {
+      cierre.push(l);
+    }
+  }
+  return { intro, puntos, cierre };
+};
+
+// AppStream 1.0 localiza cada <p> y cada <li> dentro de un único <ul> (sin repetir
+// <ul> por idioma ni poner xml:lang en <description> ni en <ul>).
+const descripcionAppStreamXML = (
+  trs: Record<string, TraduccionEscritorio>,
+  idiomas: string[],
+): string[] => {
+  const base = partirDescripcion(trs.en.larga);
+  const porIdioma = new Map<string, PartesDescripcion>();
+  for (const id of idiomas) {
+    if (id !== "en") porIdioma.set(id, partirDescripcion(trs[id].larga));
+  }
+  const lineas: string[] = ["  <description>"];
+  for (let i = 0; i < base.intro.length; i++) {
+    lineas.push(`    <p>${xmlEsc(base.intro[i])}</p>`);
+    for (const [id, p] of porIdioma) {
+      if (p.intro[i]) {
+        lineas.push(`    <p xml:lang="${id}">${xmlEsc(p.intro[i])}</p>`);
+      }
+    }
+  }
+  if (base.puntos.length > 0) {
+    lineas.push("    <ul>");
+    for (let i = 0; i < base.puntos.length; i++) {
+      lineas.push(`      <li>${xmlEsc(base.puntos[i])}</li>`);
+      for (const [id, p] of porIdioma) {
+        if (p.puntos.length === base.puntos.length && p.puntos[i]) {
+          lineas.push(`      <li xml:lang="${id}">${xmlEsc(p.puntos[i])}</li>`);
+        }
+      }
+    }
+    lineas.push("    </ul>");
+  }
+  for (let i = 0; i < base.cierre.length; i++) {
+    lineas.push(`    <p>${xmlEsc(base.cierre[i])}</p>`);
+    for (const [id, p] of porIdioma) {
+      if (p.cierre.length === base.cierre.length && p.cierre[i]) {
+        lineas.push(`    <p xml:lang="${id}">${xmlEsc(p.cierre[i])}</p>`);
+      }
+    }
+  }
+  lineas.push("  </description>");
+  return lineas;
+};
+
+type TraduccionEscritorio = {
+  corta: string;
+  larga: string;
+};
+const escritorioTraducciones: Record<
+  string,
+  Record<string, TraduccionEscritorio>
+> = {};
+for (const app of APPS_TIENDA_ESCRITORIO) escritorioTraducciones[app] = {};
 
 /** El nombre de cada servicio en el catálogo común (`LINKED_SERVICE_LABEL` de la web). */
 const SERVICIO: Record<string, string> = {
@@ -364,6 +509,155 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     if (!propios) writeFileSync(join(dirA, "description.txt"), larga + "\n");
     writeFileSync(join(dirA, "keywords.txt"), claves.join(",") + "\n");
   }
+}
+
+// ---- Tiendas de escritorio (Windows Store/WinGet y Linux Flathub/Snap AppStream)
+// Las siete apps de `APPS_TIENDA_ESCRITORIO` reutilizan exactamente el mismo catálogo
+// de 24 idiomas (y, para Sytue One, la descripción de conjunto de `appstore/hub/`).
+for (const [suite, play] of Object.entries(IDIOMAS)) {
+  const mod = await import(join(WWW, `${suite}.ts`));
+  const cat = Object.values(mod)[0] as Record<string, string>;
+  const t = (k: string) => cat[k]!.trim();
+  const nucleo: Record<string, string> = JSON.parse(
+    readFileSync(join(NUCLEO, `${suite}.json`), "utf8"),
+  );
+  for (const app of APPS_TIENDA_ESCRITORIO) {
+    const f = FICHAS[app];
+    const corta = f.corta.map(t).find((v) => [...v].length <= 80)!;
+    const entrada = f.entrada
+      ? t(f.entrada)
+      : [`product.${f.producto}.tagline`, `product.${f.producto}.blurb`]
+          .map(t)
+          .find((v) => v !== corta)!;
+    let larga = [
+      entrada,
+      "",
+      ...f.claves.map((k) => `• ${t(k)}`),
+      "",
+      t(CIERRE),
+    ].join("\n");
+    const appleLoc = APPLE[suite];
+    if (TEXTOS_PROPIOS_APPLE.has(app) && appleLoc) {
+      const fHub = join(APPSTORE, app, appleLoc, "description.txt");
+      if (existsSync(fHub)) larga = readFileSync(fHub, "utf8").trim();
+    }
+    escritorioTraducciones[app][suite] = { corta, larga };
+
+    const dirW = join(WINDOWS, app, play);
+    crearDirectorio(dirW);
+    const breve = nucleo[`app.${f.producto}.description`]?.trim() ?? "";
+    const delNombre = nombreApple(app).toLowerCase().split(/\s+/);
+    const etiquetas: string[] = [];
+    for (const c of [...SIGLAS[app], ...breve.split(/[^\p{L}\p{N}]+/u)]) {
+      const ya = etiquetas.some((x) => x.toLowerCase() === c.toLowerCase());
+      if ([...c].length < 3 && !SIGLAS[app].includes(c)) continue;
+      if (ya || delNombre.includes(c.toLowerCase())) continue;
+      if (etiquetas.length >= 7) break;
+      etiquetas.push(c);
+    }
+    writeFileSync(join(dirW, "title.txt"), nombreApple(app) + "\n");
+    writeFileSync(join(dirW, "short_description.txt"), corta + "\n");
+    writeFileSync(join(dirW, "description.txt"), larga + "\n");
+    writeFileSync(join(dirW, "keywords.txt"), etiquetas.join("\n") + "\n");
+  }
+}
+
+crearDirectorio(LINUX_METAINFO);
+for (const app of APPS_TIENDA_ESCRITORIO) {
+  const appid = appIdDe(app);
+  const titulo = nombreApple(app);
+  const trs = escritorioTraducciones[app];
+  const en = trs.en;
+  const colores = LINUX_BRANDING[app];
+  const oars = LINUX_OARS[app] ?? {};
+  const capturasDir = join(APPSTORE, app, "capturas");
+  const capturasMac = [1, 2, 3, 4]
+    .map((n) => `mac-${n}.png`)
+    .filter((n) => existsSync(join(capturasDir, n)));
+  const lineas: string[] = [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    "<!-- SPDX-License-Identifier: CC0-1.0 -->",
+    "<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->",
+    '<component type="desktop-application">',
+    `  <id>${appid}</id>`,
+    "  <metadata_license>CC0-1.0</metadata_license>",
+    "  <project_license>Apache-2.0</project_license>",
+    '  <developer id="eu.sytue">',
+    "    <name>Sytue Projects, S.L.</name>",
+    "  </developer>",
+    `  <name>${xmlEsc(titulo)}</name>`,
+    `  <summary>${xmlEsc(sinPuntoFinal(en.corta))}</summary>`,
+  ];
+  for (const suite of Object.keys(IDIOMAS)) {
+    if (suite === "en") continue;
+    lineas.push(
+      `  <summary xml:lang="${suite}">${xmlEsc(sinPuntoFinal(trs[suite].corta))}</summary>`,
+    );
+  }
+  lineas.push(...descripcionAppStreamXML(trs, Object.keys(IDIOMAS)));
+  lineas.push(`  <launchable type="desktop-id">${appid}.desktop</launchable>`);
+  lineas.push("  <branding>");
+  lineas.push(
+    `    <color type="primary" scheme_preference="light">${colores.light}</color>`,
+  );
+  lineas.push(
+    `    <color type="primary" scheme_preference="dark">${colores.dark}</color>`,
+  );
+  lineas.push("  </branding>");
+  lineas.push("  <categories>");
+  for (const c of LINUX_CATEGORIAS[app])
+    lineas.push(`    <category>${c}</category>`);
+  lineas.push("  </categories>");
+  lineas.push("  <keywords>");
+  for (const k of ["Sytue", ...SIGLAS[app]])
+    lineas.push(`    <keyword>${xmlEsc(k)}</keyword>`);
+  lineas.push("  </keywords>");
+  lineas.push('  <url type="homepage">https://sytue.eu</url>');
+  lineas.push('  <url type="help">https://sytue.eu</url>');
+  lineas.push(
+    '  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>',
+  );
+  lineas.push(
+    '  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>',
+  );
+  if (Object.keys(oars).length === 0) {
+    lineas.push('  <content_rating type="oars-1.1" />');
+  } else {
+    lineas.push('  <content_rating type="oars-1.1">');
+    for (const [clave, valor] of Object.entries(oars)) {
+      lineas.push(
+        `    <content_attribute id="${clave}">${valor}</content_attribute>`,
+      );
+    }
+    lineas.push("  </content_rating>");
+  }
+  lineas.push("  <supports>");
+  lineas.push("    <control>pointing</control>");
+  lineas.push("    <control>keyboard</control>");
+  lineas.push("    <control>touch</control>");
+  lineas.push("  </supports>");
+  lineas.push("  <requires>");
+  lineas.push('    <display_length compare="ge">360</display_length>');
+  lineas.push("  </requires>");
+  lineas.push("  <screenshots>");
+  capturasMac.forEach((fichero, idx) => {
+    const attr = idx === 0 ? ' type="default"' : "";
+    lineas.push(`    <screenshot${attr}>`);
+    lineas.push(`      <caption>${xmlEsc(titulo)}</caption>`);
+    lineas.push(
+      `      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/${app}/capturas/${fichero}</image>`,
+    );
+    lineas.push("    </screenshot>");
+  });
+  lineas.push("  </screenshots>");
+  lineas.push("  <releases>");
+  lineas.push('    <release version="4.3.0" date="2026-12-27" />');
+  lineas.push("  </releases>");
+  lineas.push("</component>");
+  writeFileSync(
+    join(LINUX_METAINFO, `${appid}.metainfo.xml`),
+    lineas.join("\n") + "\n",
+  );
 }
 
 // ------------------------------------------------------------ Seguridad de los datos
@@ -685,7 +979,8 @@ for (const app of Object.keys(FICHAS)) {
   const fuentes = [
     datos,
     ...conjuntoApple(app).map((s) => {
-      if (!DATOS[s]) throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
+      if (!DATOS[s])
+        throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
       return DATOS[s];
     }),
   ];

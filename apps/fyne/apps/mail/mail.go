@@ -95,6 +95,8 @@ type Mensaje struct {
 	// EnHilo es el `threadCount` del listado: cuántos mensajes tiene el hilo en TODA
 	// la cuenta, no en esta carpeta.
 	EnHilo int
+	// Autenticacion es lo que el MX comprobó del remitente (autenticacion.go).
+	Autenticacion Autenticacion
 }
 
 // FechaDeOrden es por lo que se ordena la lista, como en el servicio: la vuelta de

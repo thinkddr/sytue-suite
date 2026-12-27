@@ -1,0 +1,45 @@
+[
+  {
+    "nombre": "DMARC pasa: verificado",
+    "auth": { "spf": "pass", "dkim": "pass", "dmarc": "pass" },
+    "resumen": "verificado",
+    "detalle": "SPF pass · DKIM pass · DMARC pass"
+  },
+  {
+    "nombre": "SPF y DKIM sin DMARC no prueban nada: pueden ser de otro dominio",
+    "auth": { "spf": "pass", "dkim": "pass" },
+    "resumen": "",
+    "detalle": "SPF pass · DKIM pass"
+  },
+  {
+    "nombre": "DMARC falla aunque SPF pase: aviso",
+    "auth": { "spf": "pass", "dmarc": "fail" },
+    "resumen": "aviso",
+    "detalle": "SPF pass · DMARC fail"
+  },
+  {
+    "nombre": "sin DMARC, SPF dudoso y sin firma: aviso",
+    "auth": { "spf": "softfail" },
+    "resumen": "aviso",
+    "detalle": "SPF softfail"
+  },
+  {
+    "nombre": "sin DMARC, SPF y DKIM fallan: aviso",
+    "auth": { "spf": "fail", "dkim": "fail" },
+    "resumen": "aviso",
+    "detalle": "SPF fail · DKIM fail"
+  },
+  {
+    "nombre": "sin DMARC, SPF falla pero alguien firmó: nada",
+    "auth": { "spf": "fail", "dkim": "pass" },
+    "resumen": "",
+    "detalle": "SPF fail · DKIM pass"
+  },
+  {
+    "nombre": "un error del DNS no es un veredicto: nada",
+    "auth": { "spf": "temperror", "dmarc": "temperror" },
+    "resumen": "",
+    "detalle": "SPF temperror · DMARC temperror"
+  },
+  { "nombre": "sin comprobar: nada", "auth": {}, "resumen": "", "detalle": "" }
+]

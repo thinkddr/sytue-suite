@@ -399,6 +399,9 @@ func (p *Pantalla) menuDeBase() []fyne.CanvasObject {
 	if p.Elegir != nil {
 		menu = append(menu, ui.NuevoElementoMenu(p.t("import.open"), iconos.Subir, p.importarCSV))
 	}
+	if !p.SinServidor && p.abierta.tabla() != nil {
+		menu = append(menu, ui.NuevoElementoMenu(p.t("conn.open"), iconos.Enlace, func() { p.dialogoConexiones() }))
+	}
 	return append(menu, ui.NuevoSeparadorMenu(), borrar)
 }
 

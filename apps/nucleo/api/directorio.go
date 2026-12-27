@@ -56,8 +56,43 @@ type Miembro struct {
 // Agenda es la primera página de la agenda de la organización, de hasta `limite`
 // personas (el servicio admite 500).
 func (d *Directorio) Agenda(ctx context.Context, limite int) ([]Miembro, error) {
+	ms, _, err := d.pagina(ctx, limite, "")
+	return ms, err
+}
+
+// Las páginas que sigue AgendaEntera: 10 de 500, las mismas que `/api/directorio` de Rooms.
+const (
+	paginaAgenda  = 500
+	paginasAgenda = 10
+)
+
+// AgendaEntera sigue las páginas de la agenda hasta el tope, para que en una organización
+// mediana nadie se quede sin su ficha.
+func (d *Directorio) AgendaEntera(ctx context.Context) ([]Miembro, error) {
+	var todos []Miembro
+	cursor := ""
+	for range paginasAgenda {
+		ms, siguiente, err := d.pagina(ctx, paginaAgenda, cursor)
+		if err != nil {
+			return nil, err
+		}
+		todos = append(todos, ms...)
+		if siguiente == "" {
+			break
+		}
+		cursor = siguiente
+	}
+	return todos, nil
+}
+
+func (d *Directorio) pagina(ctx context.Context, limite int, cursor string) (ms []Miembro, siguiente string, err error) {
+	q := url.Values{"limit": {strconv.Itoa(limite)}}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
 	r, err := JSON[struct {
-		Items []Miembro `json:"items"`
-	}](ctx, d.c, Request{Path: "/directory", Query: url.Values{"limit": {strconv.Itoa(limite)}}})
-	return r.Items, err
+		Items     []Miembro `json:"items"`
+		Siguiente string    `json:"nextCursor"` //nolint:tagliatelle // lo emite Sytue ID así
+	}](ctx, d.c, Request{Path: "/directory", Query: q})
+	return r.Items, r.Siguiente, err
 }

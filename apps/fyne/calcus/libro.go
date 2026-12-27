@@ -102,6 +102,9 @@ type Libro struct {
 	// propietario quita una protección (`esPropietario` de la web). Un libro sin servicio
 	// es de quien lo tiene delante, así que el cero es «propietario».
 	ajeno bool
+	// vistas son las vistas de filtro personales de quien edita, que no son del libro: ni se
+	// guardan con él ni se deshacen (vistas_filtro.go). nil: no hay dónde guardarlas.
+	vistas *vistasFiltro
 	// sobre son las contraseñas de protección tecleadas que el servicio aún no ha
 	// recibido (`state/proteccion.ts` de la web): NUNCA entran en el modelo, viajan aparte
 	// con el guardado (Sobre).

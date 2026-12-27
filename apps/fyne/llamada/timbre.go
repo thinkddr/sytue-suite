@@ -52,13 +52,18 @@ func MuestraTimbre(i int) int16 {
 	if i < 0 || i >= muestrasTope {
 		return 0
 	}
-	t := float64(i%muestrasCadencia) / Muestreo
-	for _, n := range notasTimbre {
+	return pitidos(notasTimbre[:], volumenTimbre, float64(i%muestrasCadencia)/Muestreo)
+}
+
+// pitidos es el `pitido` de la web, escrito para el instante `t` (en segundos): un seno
+// por nota con su ataque y su caída, a esa ganancia de meseta.
+func pitidos(notas []notaTimbre, volumen, t float64) int16 {
+	for _, n := range notas {
 		x := t - n.empieza
 		if x < 0 || x >= n.dura {
 			continue
 		}
-		g := volumenTimbre
+		g := volumen
 		switch {
 		case x < ataqueTimbre:
 			g *= x / ataqueTimbre
@@ -70,10 +75,35 @@ func MuestraTimbre(i int) int16 {
 	return 0
 }
 
+// El aviso de un mensaje, `sonarAviso` de `lib/sonidoAviso.ts`: dos notas cortas
+// descendentes, más breves y más bajas que el timbre para que no se confundan.
+const (
+	// DuraAviso es lo que se tiene abierta la tarjeta: las notas acaban a los 0,28 s y el
+	// resto es silencio, para no cerrarla con la segunda todavía en su memoria.
+	DuraAviso = 600 * time.Millisecond
+	// volumenAviso es su ganancia en la web (0.08).
+	volumenAviso = 0.08
+)
+
+// notasAviso son el mi6 y el si5 de la web.
+var notasAviso = [...]notaTimbre{{1318.51, 0, 0.11}, {987.77, 0.12, 0.16}}
+
+var muestrasAviso = int(DuraAviso.Seconds() * Muestreo)
+
+// MuestraAviso es la muestra `i` del aviso a Muestreo: suena una vez y calla.
+func MuestraAviso(i int) int16 {
+	if i < 0 || i >= muestrasAviso {
+		return 0
+	}
+	return pitidos(notasAviso[:], volumenAviso, float64(i)/Muestreo)
+}
+
 // Timbre va dando el bitono a trozos, en el orden en que la tarjeta los pide.
 type Timbre struct {
 	mu  sync.Mutex
 	pos int
+	// aviso lo cambia por el de un mensaje, que suena una vez.
+	aviso bool
 }
 
 // Rellenar escribe en `pcm` las muestras siguientes y dice si queda timbre. Pasado el
@@ -81,11 +111,15 @@ type Timbre struct {
 func (t *Timbre) Rellenar(pcm []int16) (sigue bool) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	muestra, tope := MuestraTimbre, muestrasTope
+	if t.aviso {
+		muestra, tope = MuestraAviso, muestrasAviso
+	}
 	for k := range pcm {
-		pcm[k] = MuestraTimbre(t.pos + k)
+		pcm[k] = muestra(t.pos + k)
 	}
 	t.pos += len(pcm)
-	return t.pos < muestrasTope
+	return t.pos < tope
 }
 
 // SonarTimbre abre `d` solo para reproducir y hace sonar el timbre. Devuelve la función
@@ -98,7 +132,14 @@ func (t *Timbre) Rellenar(pcm []int16) (sigue bool) {
 //
 // Si la tarjeta no abre, no pasa nada: el aviso en pantalla ya está puesto, y una
 // llamada entrante no es el momento de enseñar un fallo de audio.
-func SonarTimbre(d Dispositivo) (parar func()) {
+func SonarTimbre(d Dispositivo) (parar func()) { return sonar(d, &Timbre{}) }
+
+// SonarAviso toca una vez el aviso de un mensaje por `d` y cierra la tarjeta al acabar.
+// Como el timbre, no espera a que abra y calla si no abre: el aviso en pantalla no
+// depende de esto.
+func SonarAviso(d Dispositivo) { sonar(d, &Timbre{aviso: true}) }
+
+func sonar(d Dispositivo, tb *Timbre) (parar func()) {
 	var (
 		mu     sync.Mutex
 		cerrar func()
@@ -115,7 +156,6 @@ func SonarTimbre(d Dispositivo) (parar func()) {
 		}
 	}
 	go func() {
-		var tb Timbre
 		c, err := d.Abrir(nil, func(pcm []int16) {
 			if !tb.Rellenar(pcm) {
 				// En otra rutina: cerrar la tarjeta desde su propia llamada de vuelta la

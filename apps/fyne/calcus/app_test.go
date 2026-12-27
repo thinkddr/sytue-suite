@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -47,6 +48,10 @@ type servicioHojas struct {
 	hilos      string
 	sinRed     bool // contesta 503 a todo
 	titulos    []string
+	// vistas es el estado de las vistas de filtro de quien llama (vacío: ninguna guardada), y
+	// sinVistas contesta 503 solo a su ruta.
+	vistas    string
+	sinVistas bool
 }
 
 func (s *servicioHojas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -56,7 +61,20 @@ func (s *servicioHojas) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
+	if s.sinVistas && strings.HasSuffix(r.URL.Path, "/filter-views") {
+		w.WriteHeader(http.StatusServiceUnavailable)
+		return
+	}
 	switch r.Method + " " + r.URL.Path {
+	case "GET /api/v1/documents/h1/filter-views":
+		_, _ = io.WriteString(w, `{"state":`+cmp.Or(s.vistas, "null")+`}`)
+	case "PUT /api/v1/documents/h1/filter-views":
+		var cuerpo struct {
+			State json.RawMessage `json:"state"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&cuerpo)
+		s.vistas = string(cuerpo.State)
+		w.WriteHeader(http.StatusNoContent)
 	case "GET /api/v1/documents/h1":
 		_, _ = io.WriteString(w, `{"document":{"id":"h1","kind":"spreadsheet","title":"Cuentas"},"role":"`+s.rol+`"}`)
 	case "GET /api/v1/documents/h1/state":

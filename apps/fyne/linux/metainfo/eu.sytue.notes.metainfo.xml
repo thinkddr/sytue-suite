@@ -1,0 +1,461 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.notes</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Notepads</name>
+  <summary>Everything you want to keep, in one place and in your hands</summary>
+  <summary xml:lang="bg">Всичко, което искате да запазите, на едно място и във ваши ръце</summary>
+  <summary xml:lang="cs">Vše, co chcete uchovat, na jednom místě a ve vašich rukou</summary>
+  <summary xml:lang="da">Alt, hvad du vil gemme, samlet ét sted og i dine hænder</summary>
+  <summary xml:lang="de">Alles, was Sie behalten wollen — an einem Ort und in Ihrer Hand</summary>
+  <summary xml:lang="el">Όλα όσα θέλετε να κρατήσετε, σε ένα σημείο και στα χέρια σας</summary>
+  <summary xml:lang="es">Todo lo que quieres conservar, en un sitio y en tus manos</summary>
+  <summary xml:lang="et">Kõik, mida soovite hoida, ühes kohas ja teie kätes</summary>
+  <summary xml:lang="fi">Kaikki, mitä haluat säilyttää, yhdessä paikassa ja omissa käsissäsi</summary>
+  <summary xml:lang="fr">Tout ce que vous voulez garder, au même endroit et entre vos mains</summary>
+  <summary xml:lang="hr">Sve što želite sačuvati, na jednom mjestu i u vašim rukama</summary>
+  <summary xml:lang="hu">Minden, amit meg szeretne őrizni, egy helyen és a saját kezében</summary>
+  <summary xml:lang="is">Allt sem þú vilt geyma, á einum stað og í þínum höndum</summary>
+  <summary xml:lang="it">Tutto ciò che vuoi conservare, in un posto e nelle tue mani</summary>
+  <summary xml:lang="lt">Viskas, ką norite išsaugoti, vienoje vietoje ir jūsų rankose</summary>
+  <summary xml:lang="lv">Viss, ko vēlaties saglabāt, vienuviet un jūsu rokās</summary>
+  <summary xml:lang="nb">Alt du vil ta vare på, samlet på ett sted og i dine hender</summary>
+  <summary xml:lang="nl">Alles wat je wilt bewaren, op één plek en in eigen hand</summary>
+  <summary xml:lang="pl">Wszystko, co chcesz zachować, w jednym miejscu i w Twoich rękach</summary>
+  <summary xml:lang="pt">Tudo o que quer guardar, num só lugar e nas suas mãos</summary>
+  <summary xml:lang="ro">Tot ce doriți să păstrați, într-un singur loc și în mâinile dumneavoastră</summary>
+  <summary xml:lang="sk">Všetko, čo chcete uchovať, na jednom mieste a vo vašich rukách</summary>
+  <summary xml:lang="sl">Vse, kar želite ohraniti, na enem mestu in v vaših rokah</summary>
+  <summary xml:lang="sv">Allt du vill spara, på ett ställe och i dina händer</summary>
+  <description>
+    <p>Notebooks that hold anything: text, files, events, whole documents.</p>
+    <p xml:lang="bg">Тетрадки, които побират всичко: текст, файлове, събития, цели документи.</p>
+    <p xml:lang="cs">Sešity, do kterých se vejde cokoli: text, soubory, události i celé dokumenty.</p>
+    <p xml:lang="da">Notesbøger, der kan rumme alt: tekst, filer, begivenheder, hele dokumenter.</p>
+    <p xml:lang="de">Notizbücher für alles: Text, Dateien, Termine, ganze Dokumente.</p>
+    <p xml:lang="el">Σημειωματάρια που χωρούν τα πάντα: κείμενο, αρχεία, συμβάντα, ολόκληρα έγγραφα.</p>
+    <p xml:lang="es">Cuadernos que guardan cualquier cosa: texto, ficheros, eventos, documentos enteros.</p>
+    <p xml:lang="et">Märkmikud, kuhu mahub kõik: tekst, failid, sündmused, terved dokumendid.</p>
+    <p xml:lang="fi">Muistikirjat, joihin mahtuu mitä tahansa: tekstiä, tiedostoja, tapahtumia, kokonaisia asiakirjoja.</p>
+    <p xml:lang="fr">Des carnets qui gardent tout : texte, fichiers, événements, documents entiers.</p>
+    <p xml:lang="hr">Bilježnice u koje stane sve: tekst, datoteke, događaji, cijeli dokumenti.</p>
+    <p xml:lang="hu">Jegyzetfüzetek, amelyekbe bármi belefér: szöveg, fájlok, események, teljes dokumentumok.</p>
+    <p xml:lang="is">Glósubækur sem rúma hvað sem er: texta, skrár, viðburði, heil skjöl.</p>
+    <p xml:lang="it">Taccuini che tengono di tutto: testo, file, eventi, documenti interi.</p>
+    <p xml:lang="lt">Užrašų knygelės, talpinančios bet ką: tekstą, failus, įvykius, ištisus dokumentus.</p>
+    <p xml:lang="lv">Piezīmju grāmatiņas, kurās ietilpst viss: teksts, faili, notikumi, veseli dokumenti.</p>
+    <p xml:lang="nb">Notatbøker som rommer alt: tekst, filer, hendelser, hele dokumenter.</p>
+    <p xml:lang="nl">Notitieboeken waar alles in past: tekst, bestanden, afspraken, hele documenten.</p>
+    <p xml:lang="pl">Notesy, które pomieszczą wszystko: tekst, pliki, wydarzenia, całe dokumenty.</p>
+    <p xml:lang="pt">Blocos de notas que guardam tudo: texto, ficheiros, eventos, documentos inteiros.</p>
+    <p xml:lang="ro">Carnete care cuprind orice: text, fișiere, evenimente, documente întregi.</p>
+    <p xml:lang="sk">Zošity, do ktorých sa zmestí čokoľvek: text, súbory, udalosti aj celé dokumenty.</p>
+    <p xml:lang="sl">Zvezki, v katere gre vse: besedilo, datoteke, dogodki, celotni dokumenti.</p>
+    <p xml:lang="sv">Anteckningsböcker som rymmer allt: text, filer, händelser, hela dokument.</p>
+    <ul>
+      <li>Nested notebooks, on a free canvas, in columns or as a list.</li>
+      <li xml:lang="bg">Вложени тетрадки върху свободно платно, в колони или като списък.</li>
+      <li xml:lang="cs">Vnořené sešity na volném plátně, ve sloupcích nebo jako seznam.</li>
+      <li xml:lang="da">Indlejrede notesbøger på et frit lærred, i kolonner eller som liste.</li>
+      <li xml:lang="de">Verschachtelte Notizbücher: freie Fläche, Spalten oder Liste.</li>
+      <li xml:lang="el">Ένθετα σημειωματάρια σε ελεύθερο καμβά, σε στήλες ή σε λίστα.</li>
+      <li xml:lang="es">Cuadernos anidados, en lienzo libre, en columnas o en lista.</li>
+      <li xml:lang="et">Pesastatud märkmikud vabal lõuendil, veergudes või loendina.</li>
+      <li xml:lang="fi">Sisäkkäiset muistikirjat vapaalla pohjalla, sarakkeissa tai luettelona.</li>
+      <li xml:lang="fr">Carnets imbriqués, en toile libre, en colonnes ou en liste.</li>
+      <li xml:lang="hr">Ugniježđene bilježnice na slobodnom platnu, u stupcima ili kao popis.</li>
+      <li xml:lang="hu">Egymásba ágyazott jegyzetfüzetek szabad vásznon, oszlopokban vagy listaként.</li>
+      <li xml:lang="is">Hreiðraðar glósubækur á frjálsum striga, í dálkum eða sem listi.</li>
+      <li xml:lang="it">Taccuini annidati, su tela libera, a colonne o a elenco.</li>
+      <li xml:lang="lt">Įdėtinės užrašų knygelės laisvoje drobėje, stulpeliuose arba sąraše.</li>
+      <li xml:lang="lv">Ligzdotas piezīmju grāmatiņas uz brīva audekla, kolonnās vai sarakstā.</li>
+      <li xml:lang="nb">Nestede notatbøker på et fritt lerret, i kolonner eller som liste.</li>
+      <li xml:lang="nl">Geneste notitieboeken, op een vrij canvas, in kolommen of als lijst.</li>
+      <li xml:lang="pl">Zagnieżdżone notesy na swobodnej tablicy, w kolumnach lub jako lista.</li>
+      <li xml:lang="pt">Blocos de notas encaixados, numa tela livre, em colunas ou em lista.</li>
+      <li xml:lang="ro">Carnete imbricate, pe o pânză liberă, în coloane sau ca listă.</li>
+      <li xml:lang="sk">Vnorené zošity na voľnom plátne, v stĺpcoch alebo ako zoznam.</li>
+      <li xml:lang="sl">Gnezdeni zvezki na prostem platnu, v stolpcih ali kot seznam.</li>
+      <li xml:lang="sv">Kapslade anteckningsböcker på en fri arbetsyta, i kolumner eller som lista.</li>
+      <li>Notes of any kind: text, to-dos, links, files, Calendar events, Docs documents.</li>
+      <li xml:lang="bg">Бележки от всякакъв вид: текст, задачи, връзки, файлове, събития от Calendar, документи от Docs.</li>
+      <li xml:lang="cs">Poznámky všeho druhu: text, úkoly, odkazy, soubory, události z Calendar, dokumenty z Docs.</li>
+      <li xml:lang="da">Noter af enhver art: tekst, opgaver, links, filer, begivenheder fra Calendar, dokumenter fra Docs.</li>
+      <li xml:lang="de">Notizen jeder Art: Text, Aufgaben, Links, Dateien, Kalendertermine, Docs-Dokumente.</li>
+      <li xml:lang="el">Σημειώσεις κάθε είδους: κείμενο, εργασίες, σύνδεσμοι, αρχεία, συμβάντα του Calendar, έγγραφα του Docs.</li>
+      <li xml:lang="es">Notas de cualquier tipo: texto, tareas, enlaces, ficheros, eventos de Calendar, documentos de Docs.</li>
+      <li xml:lang="et">Igasugused märkmed: tekst, ülesanded, lingid, failid, Calendari sündmused, Docsi dokumendid.</li>
+      <li xml:lang="fi">Kaikenlaisia muistiinpanoja: tekstiä, tehtäviä, linkkejä, tiedostoja, Calendarin tapahtumia, Docsin asiakirjoja.</li>
+      <li xml:lang="fr">Des notes de tout type : texte, tâches, liens, fichiers, événements d’Agenda, documents Docs.</li>
+      <li xml:lang="hr">Bilješke svih vrsta: tekst, zadaci, poveznice, datoteke, događaji iz Calendara, dokumenti iz Docsa.</li>
+      <li xml:lang="hu">Bármilyen jegyzet: szöveg, teendők, hivatkozások, fájlok, Calendar-események, Docs-dokumentumok.</li>
+      <li xml:lang="is">Glósur af öllu tagi: texti, verkefni, tenglar, skrár, viðburðir úr Calendar, skjöl úr Docs.</li>
+      <li xml:lang="it">Note di ogni tipo: testo, attività, link, file, eventi del calendario, documenti di Docs.</li>
+      <li xml:lang="lt">Bet kokie užrašai: tekstas, užduotys, nuorodos, failai, Calendar įvykiai, Docs dokumentai.</li>
+      <li xml:lang="lv">Jebkādas piezīmes: teksts, uzdevumi, saites, faili, Calendar notikumi, Docs dokumenti.</li>
+      <li xml:lang="nb">Notater av alle slag: tekst, oppgaver, lenker, filer, hendelser fra Calendar, dokumenter fra Docs.</li>
+      <li xml:lang="nl">Notities van elke soort: tekst, taken, links, bestanden, afspraken uit Calendar, documenten uit Docs.</li>
+      <li xml:lang="pl">Notatki każdego rodzaju: tekst, zadania, linki, pliki, wydarzenia z Kalendarza, dokumenty z Docs.</li>
+      <li xml:lang="pt">Notas de todo o tipo: texto, tarefas, ligações, ficheiros, eventos do Calendar, documentos do Docs.</li>
+      <li xml:lang="ro">Notițe de orice fel: text, sarcini, linkuri, fișiere, evenimente din Calendar, documente din Docs.</li>
+      <li xml:lang="sk">Poznámky každého druhu: text, úlohy, odkazy, súbory, udalosti z Calendar, dokumenty z Docs.</li>
+      <li xml:lang="sl">Zapiski vseh vrst: besedilo, opravila, povezave, datoteke, dogodki iz Calendar, dokumenti iz Docs.</li>
+      <li xml:lang="sv">Anteckningar av alla slag: text, uppgifter, länkar, filer, händelser från Calendar, dokument från Docs.</li>
+      <li>You decide what goes into search — and what never does.</li>
+      <li xml:lang="bg">Вие решавате какво влиза в търсенето — и какво никога.</li>
+      <li xml:lang="cs">Rozhodujete, co se dostane do vyhledávání — a co nikdy.</li>
+      <li xml:lang="da">Du bestemmer, hvad der kommer med i søgningen — og hvad der aldrig gør.</li>
+      <li xml:lang="de">Sie entscheiden, was in die Suche kommt — und was nie.</li>
+      <li xml:lang="el">Εσείς αποφασίζετε τι μπαίνει στην αναζήτηση — και τι ποτέ.</li>
+      <li xml:lang="es">Tú decides qué entra en la búsqueda, y qué no entra nunca.</li>
+      <li xml:lang="et">Teie otsustate, mis otsingusse jõuab — ja mis mitte kunagi.</li>
+      <li xml:lang="fi">Sinä päätät, mitä hakuun päätyy — ja mitä ei koskaan.</li>
+      <li xml:lang="fr">Vous décidez ce qui entre dans la recherche, et ce qui n’y entre jamais.</li>
+      <li xml:lang="hr">Vi odlučujete što ulazi u pretraživanje — i što nikad.</li>
+      <li xml:lang="hu">Ön dönti el, mi kerül a keresésbe — és mi soha.</li>
+      <li xml:lang="is">Þú ræður hvað fer í leitina — og hvað aldrei.</li>
+      <li xml:lang="it">Decidi tu che cosa entra nella ricerca, e che cosa non entra mai.</li>
+      <li xml:lang="lt">Jūs sprendžiate, kas patenka į paiešką — ir kas niekada.</li>
+      <li xml:lang="lv">Jūs izlemjat, kas nonāk meklēšanā — un kas nekad.</li>
+      <li xml:lang="nb">Du bestemmer hva som kommer med i søket — og hva som aldri gjør det.</li>
+      <li xml:lang="nl">Jij bepaalt wat in de zoekresultaten komt — en wat nooit.</li>
+      <li xml:lang="pl">To Ty decydujesz, co trafia do wyszukiwania — a co nigdy.</li>
+      <li xml:lang="pt">Decide o que entra na pesquisa — e o que nunca entra.</li>
+      <li xml:lang="ro">Dumneavoastră decideți ce intră în căutare — și ce nu intră niciodată.</li>
+      <li xml:lang="sk">Rozhodujete, čo sa dostane do vyhľadávania — a čo nikdy.</li>
+      <li xml:lang="sl">Vi odločate, kaj pride v iskanje — in kaj nikoli.</li>
+      <li xml:lang="sv">Du bestämmer vad som hamnar i sökningen — och vad som aldrig gör det.</li>
+      <li>Nested notebooks with icon and colour; three layouts: free, columns and list.</li>
+      <li xml:lang="bg">Вложени тетрадки с икона и цвят; три оформления: свободно, колони и списък.</li>
+      <li xml:lang="cs">Vnořené sešity s ikonou a barvou; tři rozvržení: volné, sloupce a seznam.</li>
+      <li xml:lang="da">Indlejrede notesbøger med ikon og farve; tre layout: frit, kolonner og liste.</li>
+      <li xml:lang="de">Verschachtelte Notizbücher mit Symbol und Farbe; drei Layouts: frei, Spalten und Liste.</li>
+      <li xml:lang="el">Ένθετα σημειωματάρια με εικονίδιο και χρώμα· τρεις διατάξεις: ελεύθερη, στήλες και λίστα.</li>
+      <li xml:lang="es">Cuadernos anidados con icono y color; tres disposiciones: libre, columnas y lista.</li>
+      <li xml:lang="et">Pesastatud märkmikud ikooni ja värviga; kolm paigutust: vaba, veerud ja loend.</li>
+      <li xml:lang="fi">Sisäkkäiset muistikirjat kuvakkeella ja värillä; kolme asettelua: vapaa, sarakkeet ja luettelo.</li>
+      <li xml:lang="fr">Carnets imbriqués avec icône et couleur ; trois dispositions : libre, colonnes et liste.</li>
+      <li xml:lang="hr">Ugniježđene bilježnice s ikonom i bojom; tri rasporeda: slobodni, stupci i popis.</li>
+      <li xml:lang="hu">Egymásba ágyazott jegyzetfüzetek ikonnal és színnel; három elrendezés: szabad, oszlopok és lista.</li>
+      <li xml:lang="is">Hreiðraðar glósubækur með tákni og lit; þrjú útlit: frjálst, dálkar og listi.</li>
+      <li xml:lang="it">Quaderni annidati con icona e colore; tre disposizioni: libera, colonne ed elenco.</li>
+      <li xml:lang="lt">Įdėtinės užrašų knygelės su piktograma ir spalva; trys išdėstymai: laisvas, stulpeliai ir sąrašas.</li>
+      <li xml:lang="lv">Ligzdotas piezīmju grāmatiņas ar ikonu un krāsu; trīs izkārtojumi: brīvs, kolonnas un saraksts.</li>
+      <li xml:lang="nb">Nestede notatbøker med ikon og farge; tre oppsett: fritt, kolonner og liste.</li>
+      <li xml:lang="nl">Geneste notitieboeken met pictogram en kleur; drie indelingen: vrij, kolommen en lijst.</li>
+      <li xml:lang="pl">Zagnieżdżone notesy z ikoną i kolorem; trzy układy: swobodny, kolumny i lista.</li>
+      <li xml:lang="pt">Blocos de notas encaixados com ícone e cor; três esquemas: livre, colunas e lista.</li>
+      <li xml:lang="ro">Carnete imbricate cu pictogramă și culoare; trei aspecte: liber, coloane și listă.</li>
+      <li xml:lang="sk">Vnorené zošity s ikonou a farbou; tri rozloženia: voľné, stĺpce a zoznam.</li>
+      <li xml:lang="sl">Gnezdeni zvezki z ikono in barvo; tri postavitve: prosta, stolpci in seznam.</li>
+      <li xml:lang="sv">Kapslade anteckningsböcker med ikon och färg; tre layouter: fri, kolumner och lista.</li>
+      <li>Twelve note types: text, tasks, links, colour, image and references to Drive, Docus, Calendar, Rooms and other notes.</li>
+      <li xml:lang="bg">Дванадесет вида бележки: текст, задачи, връзки, цвят, изображение и препратки към Drive, Docus, Calendar, Rooms и други бележки.</li>
+      <li xml:lang="cs">Dvanáct typů poznámek: text, úkoly, odkazy, barva, obrázek a odkazy na Drive, Docus, Calendar, Rooms a další poznámky.</li>
+      <li xml:lang="da">Tolv typer noter: tekst, opgaver, links, farve, billede og henvisninger til Drive, Docus, Calendar, Rooms og andre noter.</li>
+      <li xml:lang="de">Zwölf Notiztypen: Text, Aufgaben, Links, Farbe, Bild und Verweise auf Drive, Docus, Calendar, Rooms und andere Notizen.</li>
+      <li xml:lang="el">Δώδεκα τύποι σημειώσεων: κείμενο, εργασίες, σύνδεσμοι, χρώμα, εικόνα και αναφορές σε Drive, Docus, Calendar, Rooms και άλλες σημειώσεις.</li>
+      <li xml:lang="es">Doce tipos de nota: texto, tareas, enlaces, color, imagen y referencias a Drive, Docus, Calendar, Rooms y otras notas.</li>
+      <li xml:lang="et">Kaksteist märkmetüüpi: tekst, ülesanded, lingid, värv, pilt ning viited Drive’ile, Docusele, Calendarile, Roomsile ja teistele märkmetele.</li>
+      <li xml:lang="fi">Kaksitoista muistiinpanotyyppiä: teksti, tehtävät, linkit, väri, kuva sekä viittaukset Driveen, Docusiin, Calendariin, Roomsiin ja muihin muistiinpanoihin.</li>
+      <li xml:lang="fr">Douze types de notes : texte, tâches, liens, couleur, image et références vers Drive, Docus, Calendar, Rooms et d’autres notes.</li>
+      <li xml:lang="hr">Dvanaest vrsta bilješki: tekst, zadaci, poveznice, boja, slika i reference na Drive, Docus, Calendar, Rooms i druge bilješke.</li>
+      <li xml:lang="hu">Tizenkét jegyzettípus: szöveg, teendők, hivatkozások, szín, kép, valamint hivatkozások a Drive, Docus, Calendar, Rooms elemeire és más jegyzetekre.</li>
+      <li xml:lang="is">Tólf tegundir glósa: texti, verkefni, tenglar, litur, mynd og tilvísanir í Drive, Docus, Calendar, Rooms og aðrar glósur.</li>
+      <li xml:lang="it">Dodici tipi di nota: testo, attività, link, colore, immagine e riferimenti a Drive, Docus, Calendar, Rooms e altre note.</li>
+      <li xml:lang="lt">Dvylika užrašų tipų: tekstas, užduotys, nuorodos, spalva, vaizdas ir nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.</li>
+      <li xml:lang="lv">Divpadsmit piezīmju veidi: teksts, uzdevumi, saites, krāsa, attēls un atsauces uz Drive, Docus, Calendar, Rooms un citām piezīmēm.</li>
+      <li xml:lang="nb">Tolv typer notater: tekst, oppgaver, lenker, farge, bilde og henvisninger til Drive, Docus, Calendar, Rooms og andre notater.</li>
+      <li xml:lang="nl">Twaalf soorten notities: tekst, taken, links, kleur, afbeelding en verwijzingen naar Drive, Docus, Calendar, Rooms en andere notities.</li>
+      <li xml:lang="pl">Dwanaście typów notatek: tekst, zadania, linki, kolor, obraz i odwołania do Dysku, Docus, Kalendarza, Rooms i innych notatek.</li>
+      <li xml:lang="pt">Doze tipos de nota: texto, tarefas, ligações, cor, imagem e referências ao Drive, Docus, Calendar, Rooms e outras notas.</li>
+      <li xml:lang="ro">Douăsprezece tipuri de notițe: text, sarcini, linkuri, culoare, imagine și referințe către Drive, Docus, Calendar, Rooms și alte notițe.</li>
+      <li xml:lang="sk">Dvanásť typov poznámok: text, úlohy, odkazy, farba, obrázok a odkazy na Drive, Docus, Calendar, Rooms a ďalšie poznámky.</li>
+      <li xml:lang="sl">Dvanajst vrst zapiskov: besedilo, opravila, povezave, barva, slika in sklici na Drive, Docus, Calendar, Rooms in druge zapiske.</li>
+      <li xml:lang="sv">Tolv typer av anteckningar: text, uppgifter, länkar, färg, bild och referenser till Drive, Docus, Calendar, Rooms och andra anteckningar.</li>
+      <li>An editor with formatting (bold, lists, links) that saves when you leave.</li>
+      <li xml:lang="bg">Редактор с форматиране (удебелен шрифт, списъци, връзки), който запазва при излизане.</li>
+      <li xml:lang="cs">Editor s formátováním (tučné písmo, seznamy, odkazy), který ukládá při odchodu.</li>
+      <li xml:lang="da">En editor med formatering (fed, lister, links), der gemmer, når du går.</li>
+      <li xml:lang="de">Ein Editor mit Formatierung (fett, Listen, Links), der beim Verlassen speichert.</li>
+      <li xml:lang="el">Επεξεργαστής με μορφοποίηση (έντονα, λίστες, σύνδεσμοι) που αποθηκεύει όταν φεύγετε.</li>
+      <li xml:lang="es">Editor con formato (negrita, listas, enlaces) que guarda al salir.</li>
+      <li xml:lang="et">Vormindusega redaktor (paks kiri, loendid, lingid), mis salvestab lahkumisel.</li>
+      <li xml:lang="fi">Muotoiluja tukeva editori (lihavointi, luettelot, linkit), joka tallentaa, kun poistut.</li>
+      <li xml:lang="fr">Un éditeur avec mise en forme (gras, listes, liens) qui enregistre à la sortie.</li>
+      <li xml:lang="hr">Uređivač s oblikovanjem (podebljano, popisi, poveznice) koji sprema pri izlasku.</li>
+      <li xml:lang="hu">Formázást támogató szerkesztő (félkövér, listák, hivatkozások), amely kilépéskor ment.</li>
+      <li xml:lang="is">Ritill með sniði (feitletrun, listar, tenglar) sem vistar þegar þú ferð út.</li>
+      <li xml:lang="it">Un editor con formattazione (grassetto, elenchi, link) che salva all’uscita.</li>
+      <li xml:lang="lt">Rengyklė su formatavimu (paryškinimas, sąrašai, nuorodos), išsauganti išeinant.</li>
+      <li xml:lang="lv">Redaktors ar formatēšanu (treknraksts, saraksti, saites), kas saglabā, aizejot.</li>
+      <li xml:lang="nb">En redigerer med formatering (fet, lister, lenker) som lagrer når du går ut.</li>
+      <li xml:lang="nl">Een editor met opmaak (vet, lijsten, links) die opslaat als je weggaat.</li>
+      <li xml:lang="pl">Edytor z formatowaniem (pogrubienie, listy, linki), który zapisuje przy wyjściu.</li>
+      <li xml:lang="pt">Editor com formatação (negrito, listas, ligações) que guarda ao sair.</li>
+      <li xml:lang="ro">Un editor cu formatare (aldin, liste, linkuri) care salvează la ieșire.</li>
+      <li xml:lang="sk">Editor s formátovaním (tučné písmo, zoznamy, odkazy), ktorý ukladá pri odchode.</li>
+      <li xml:lang="sl">Urejevalnik z oblikovanjem (krepko, seznami, povezave), ki shrani ob izhodu.</li>
+      <li xml:lang="sv">En redigerare med formatering (fetstil, listor, länkar) som sparar när du lämnar.</li>
+      <li>Tags, pin, duplicate, move between notebooks, group and drag on the canvas.</li>
+      <li xml:lang="bg">Етикети, закачане, дублиране, преместване между тетрадки, групиране и плъзгане по платното.</li>
+      <li xml:lang="cs">Štítky, připnutí, duplikování, přesun mezi sešity, seskupování a přetahování na plátně.</li>
+      <li xml:lang="da">Tags, fastgør, dupliker, flyt mellem notesbøger, gruppér og træk rundt på lærredet.</li>
+      <li xml:lang="de">Schlagwörter, anheften, duplizieren, zwischen Notizbüchern verschieben, gruppieren und auf der Leinwand ziehen.</li>
+      <li xml:lang="el">Ετικέτες, καρφίτσωμα, αντιγραφή, μετακίνηση μεταξύ σημειωματαρίων, ομαδοποίηση και σύρσιμο στον καμβά.</li>
+      <li xml:lang="es">Etiquetas, fijar, duplicar, mover entre cuadernos, agrupar y arrastrar en el lienzo.</li>
+      <li xml:lang="et">Sildid, kinnitamine, dubleerimine, teisaldamine märkmike vahel, rühmitamine ja lohistamine lõuendil.</li>
+      <li xml:lang="fi">Tunnisteet, kiinnitys, monistus, siirto muistikirjojen välillä, ryhmittely ja vetäminen pohjalla.</li>
+      <li xml:lang="fr">Étiquettes, épingler, dupliquer, déplacer entre carnets, grouper et glisser sur le canevas.</li>
+      <li xml:lang="hr">Oznake, prikvačivanje, dupliciranje, premještanje među bilježnicama, grupiranje i povlačenje po platnu.</li>
+      <li xml:lang="hu">Címkék, rögzítés, duplikálás, áthelyezés jegyzetfüzetek között, csoportosítás és húzás a vásznon.</li>
+      <li xml:lang="is">Merki, festa, tvítaka, færa milli glósubóka, flokka og draga á striganum.</li>
+      <li xml:lang="it">Etichette, fissare, duplicare, spostare tra taccuini, raggruppare e trascinare sulla tela.</li>
+      <li xml:lang="lt">Žymos, prisegimas, dubliavimas, perkėlimas tarp užrašų knygelių, grupavimas ir tempimas drobėje.</li>
+      <li xml:lang="lv">Birkas, piespraušana, dublēšana, pārvietošana starp grāmatiņām, grupēšana un vilkšana uz audekla.</li>
+      <li xml:lang="nb">Tagger, fest, dupliser, flytt mellom notatbøker, grupper og dra rundt på lerretet.</li>
+      <li xml:lang="nl">Tags, vastpinnen, dupliceren, verplaatsen tussen notitieboeken, groeperen en slepen op het canvas.</li>
+      <li xml:lang="pl">Tagi, przypinanie, duplikowanie, przenoszenie między notesami, grupowanie i przeciąganie na tablicy.</li>
+      <li xml:lang="pt">Etiquetas, fixar, duplicar, mover entre blocos, agrupar e arrastar na tela.</li>
+      <li xml:lang="ro">Etichete, fixare, duplicare, mutare între carnete, grupare și tragere pe pânză.</li>
+      <li xml:lang="sk">Štítky, pripnutie, duplikovanie, presun medzi zošitmi, zoskupovanie a presúvanie na plátne.</li>
+      <li xml:lang="sl">Oznake, pripenjanje, podvajanje, premikanje med zvezki, združevanje in vlečenje po platnu.</li>
+      <li xml:lang="sv">Taggar, fäst, duplicera, flytta mellan anteckningsböcker, gruppera och dra på arbetsytan.</li>
+      <li>Visibility per notebook: private, personal, organisation or public link.</li>
+      <li xml:lang="bg">Видимост за всяка тетрадка: частна, лична, за организацията или с публична връзка.</li>
+      <li xml:lang="cs">Viditelnost pro každý sešit: soukromý, osobní, organizace nebo veřejný odkaz.</li>
+      <li xml:lang="da">Synlighed pr. notesbog: privat, personlig, organisation eller offentligt link.</li>
+      <li xml:lang="de">Sichtbarkeit pro Notizbuch: privat, persönlich, Organisation oder öffentlicher Link.</li>
+      <li xml:lang="el">Ορατότητα ανά σημειωματάριο: ιδιωτικό, προσωπικό, οργανισμού ή δημόσιος σύνδεσμος.</li>
+      <li xml:lang="es">Visibilidad por cuaderno: privado, personal, organización o enlace público.</li>
+      <li xml:lang="et">Nähtavus märkmiku kaupa: privaatne, isiklik, organisatsioon või avalik link.</li>
+      <li xml:lang="fi">Näkyvyys muistikirjoittain: yksityinen, henkilökohtainen, organisaatio tai julkinen linkki.</li>
+      <li xml:lang="fr">Visibilité par carnet : privé, personnel, organisation ou lien public.</li>
+      <li xml:lang="hr">Vidljivost po bilježnici: privatna, osobna, organizacijska ili javna poveznica.</li>
+      <li xml:lang="hu">Láthatóság jegyzetfüzetenként: privát, személyes, szervezeti vagy nyilvános hivatkozás.</li>
+      <li xml:lang="is">Sýnileiki fyrir hverja glósubók: einkamál, persónuleg, fyrirtæki eða opinber tengill.</li>
+      <li xml:lang="it">Visibilità per quaderno: privato, personale, organizzazione o link pubblico.</li>
+      <li xml:lang="lt">Matomumas kiekvienai užrašų knygelei: privati, asmeninė, organizacijos arba vieša nuoroda.</li>
+      <li xml:lang="lv">Redzamība katrai grāmatiņai: privāta, personiska, organizācijas vai publiska saite.</li>
+      <li xml:lang="nb">Synlighet per notatbok: privat, personlig, organisasjon eller offentlig lenke.</li>
+      <li xml:lang="nl">Zichtbaarheid per notitieboek: privé, persoonlijk, organisatie of openbare link.</li>
+      <li xml:lang="pl">Widoczność każdego notesu: prywatny, osobisty, organizacji lub publiczny link.</li>
+      <li xml:lang="pt">Visibilidade por bloco de notas: privado, pessoal, organização ou ligação pública.</li>
+      <li xml:lang="ro">Vizibilitate pe carnet: privat, personal, organizație sau link public.</li>
+      <li xml:lang="sk">Viditeľnosť pre každý zošit: súkromný, osobný, organizácia alebo verejný odkaz.</li>
+      <li xml:lang="sl">Vidnost za vsak zvezek: zasebno, osebno, organizacija ali javna povezava.</li>
+      <li xml:lang="sv">Synlighet per anteckningsbok: privat, personlig, organisation eller offentlig länk.</li>
+      <li>You decide which notebooks enter the suite search.</li>
+      <li xml:lang="bg">Вие решавате кои тетрадки влизат в търсенето на пакета.</li>
+      <li xml:lang="cs">Rozhodujete, které sešity se dostanou do vyhledávání v sadě.</li>
+      <li xml:lang="da">Du bestemmer, hvilke notesbøger der kommer med i pakkens søgning.</li>
+      <li xml:lang="de">Sie entscheiden, welche Notizbücher in die Suite-Suche eingehen.</li>
+      <li xml:lang="el">Εσείς αποφασίζετε ποια σημειωματάρια μπαίνουν στην αναζήτηση της σουίτας.</li>
+      <li xml:lang="es">Tú decides qué cuadernos entran en la búsqueda de la suite.</li>
+      <li xml:lang="et">Teie otsustate, millised märkmikud komplekti otsingusse jõuavad.</li>
+      <li xml:lang="fi">Sinä päätät, mitkä muistikirjat päätyvät kokonaisuuden hakuun.</li>
+      <li xml:lang="fr">Vous décidez quels carnets entrent dans la recherche de la suite.</li>
+      <li xml:lang="hr">Vi odlučujete koje bilježnice ulaze u pretraživanje paketa.</li>
+      <li xml:lang="hu">Ön dönti el, mely jegyzetfüzetek kerüljenek a programcsomag keresésébe.</li>
+      <li xml:lang="is">Þú ræður hvaða glósubækur fara í leit pakkans.</li>
+      <li xml:lang="it">Decidi tu quali quaderni entrano nella ricerca della suite.</li>
+      <li xml:lang="lt">Jūs sprendžiate, kurios užrašų knygelės patenka į rinkinio paiešką.</li>
+      <li xml:lang="lv">Jūs izlemjat, kuras grāmatiņas nonāk komplekta meklēšanā.</li>
+      <li xml:lang="nb">Du bestemmer hvilke notatbøker som kommer med i pakkens søk.</li>
+      <li xml:lang="nl">Jij bepaalt welke notitieboeken in de zoekfunctie van de suite komen.</li>
+      <li xml:lang="pl">To Ty decydujesz, które notesy trafiają do wyszukiwania w pakiecie.</li>
+      <li xml:lang="pt">Decide que blocos de notas entram na pesquisa da suite.</li>
+      <li xml:lang="ro">Dumneavoastră decideți ce carnete intră în căutarea suitei.</li>
+      <li xml:lang="sk">Rozhodujete, ktoré zošity sa dostanú do vyhľadávania v balíku.</li>
+      <li xml:lang="sl">Vi odločate, kateri zvezki pridejo v iskanje po naboru.</li>
+      <li xml:lang="sv">Du bestämmer vilka anteckningsböcker som kommer med i svitens sökning.</li>
+      <li>Backlinks: see which notes point to this one.</li>
+      <li xml:lang="bg">Обратни връзки: вижте кои бележки сочат към тази.</li>
+      <li xml:lang="cs">Zpětné odkazy: které poznámky odkazují na tuto.</li>
+      <li xml:lang="da">Tilbagelinks: se, hvilke noter der peger på denne.</li>
+      <li xml:lang="de">Rückverweise: sehen, welche Notizen auf diese zeigen.</li>
+      <li xml:lang="el">Αντίστροφοι σύνδεσμοι: δείτε ποιες σημειώσεις παραπέμπουν σε αυτή.</li>
+      <li xml:lang="es">Retroenlaces: ve qué notas apuntan a esta.</li>
+      <li xml:lang="et">Tagasilingid: millised märkmed sellele viitavad.</li>
+      <li xml:lang="fi">Paluulinkit: näe, mitkä muistiinpanot viittaavat tähän.</li>
+      <li xml:lang="fr">Rétroliens : voyez quelles notes pointent vers celle-ci.</li>
+      <li xml:lang="hr">Povratne poveznice: koje bilješke upućuju na ovu.</li>
+      <li xml:lang="hu">Visszahivatkozások: mely jegyzetek mutatnak erre.</li>
+      <li xml:lang="is">Baktenglar: sjáðu hvaða glósur vísa á þessa.</li>
+      <li xml:lang="it">Backlink: vedi quali note puntano a questa.</li>
+      <li xml:lang="lt">Atgalinės nuorodos: kurie užrašai nurodo į šį.</li>
+      <li xml:lang="lv">Atpakaļsaites: kuras piezīmes norāda uz šo.</li>
+      <li xml:lang="nb">Tilbakekoblinger: se hvilke notater som peker hit.</li>
+      <li xml:lang="nl">Terugverwijzingen: zie welke notities naar deze verwijzen.</li>
+      <li xml:lang="pl">Linki zwrotne: które notatki odsyłają do tej.</li>
+      <li xml:lang="pt">Retroligações: veja que notas apontam para esta.</li>
+      <li xml:lang="ro">Linkuri inverse: vedeți ce notițe trimit la aceasta.</li>
+      <li xml:lang="sk">Spätné odkazy: ktoré poznámky odkazujú na túto.</li>
+      <li xml:lang="sl">Povratne povezave: kateri zapiski kažejo na tega.</li>
+      <li xml:lang="sv">Bakåtlänkar: se vilka anteckningar som pekar hit.</li>
+      <li>Export a whole notebook to HTML, PDF, Markdown and more; import copies.</li>
+      <li xml:lang="bg">Експорт на цяла тетрадка в HTML, PDF, Markdown и други; импорт на копия.</li>
+      <li xml:lang="cs">Export celého sešitu do HTML, PDF, Markdown a dalších; import kopií.</li>
+      <li xml:lang="da">Eksportér en hel notesbog til HTML, PDF, Markdown og mere; importér kopier.</li>
+      <li xml:lang="de">Ein ganzes Notizbuch als HTML, PDF, Markdown und mehr exportieren; Kopien importieren.</li>
+      <li xml:lang="el">Εξαγωγή ολόκληρου σημειωματαρίου σε HTML, PDF, Markdown και άλλα· εισαγωγή αντιγράφων.</li>
+      <li xml:lang="es">Exporta un cuaderno entero a HTML, PDF, Markdown y más; importa copias.</li>
+      <li xml:lang="et">Terve märkmiku eksport HTML-, PDF-, Markdown- ja muudesse vormingutesse; koopiate import.</li>
+      <li xml:lang="fi">Vie koko muistikirja HTML-, PDF-, Markdown- ja muihin muotoihin; tuo kopioita.</li>
+      <li xml:lang="fr">Exportez un carnet entier en HTML, PDF, Markdown et plus ; importez des copies.</li>
+      <li xml:lang="hr">Izvoz cijele bilježnice u HTML, PDF, Markdown i druge formate; uvoz kopija.</li>
+      <li xml:lang="hu">Teljes jegyzetfüzet exportálása HTML, PDF, Markdown és más formátumba; másolatok importálása.</li>
+      <li xml:lang="is">Fluttu heila glósubók út í HTML, PDF, Markdown og fleira; fluttu inn afrit.</li>
+      <li xml:lang="it">Esporta un intero quaderno in HTML, PDF, Markdown e altro; importa copie.</li>
+      <li xml:lang="lt">Visos užrašų knygelės eksportavimas į HTML, PDF, Markdown ir kitus formatus; kopijų importavimas.</li>
+      <li xml:lang="lv">Visas grāmatiņas eksports uz HTML, PDF, Markdown un citiem formātiem; kopiju importēšana.</li>
+      <li xml:lang="nb">Eksporter en hel notatbok til HTML, PDF, Markdown og mer; importer kopier.</li>
+      <li xml:lang="nl">Een heel notitieboek exporteren naar HTML, PDF, Markdown en meer; kopieën importeren.</li>
+      <li xml:lang="pl">Eksport całego notesu do HTML, PDF, Markdown i innych formatów; import kopii.</li>
+      <li xml:lang="pt">Exportar um bloco de notas inteiro para HTML, PDF, Markdown e mais; importar cópias.</li>
+      <li xml:lang="ro">Exportul unui carnet întreg în HTML, PDF, Markdown și altele; importul de copii.</li>
+      <li xml:lang="sk">Export celého zošita do HTML, PDF, Markdown a ďalších; import kópií.</li>
+      <li xml:lang="sl">Izvoz celotnega zvezka v HTML, PDF, Markdown in drugo; uvoz kopij.</li>
+      <li xml:lang="sv">Exportera en hel anteckningsbok till HTML, PDF, Markdown med mera; importera kopior.</li>
+      <li>Share a note to a Rooms channel; drop or paste to create notes.</li>
+      <li xml:lang="bg">Споделяне на бележка в канал на Rooms; пускане или поставяне за създаване на бележки.</li>
+      <li xml:lang="cs">Sdílení poznámky do kanálu Rooms; přetažením nebo vložením vznikají poznámky.</li>
+      <li xml:lang="da">Del en note til en kanal i Rooms; slip eller indsæt for at oprette noter.</li>
+      <li xml:lang="de">Eine Notiz in einen Rooms-Kanal teilen; ablegen oder einfügen, um Notizen anzulegen.</li>
+      <li xml:lang="el">Κοινή χρήση σημείωσης σε κανάλι του Rooms· απόθεση ή επικόλληση για δημιουργία σημειώσεων.</li>
+      <li xml:lang="es">Comparte una nota a un canal de Rooms; suelta o pega para crear notas.</li>
+      <li xml:lang="et">Märkme jagamine Roomsi kanalisse; märkmete loomine lohistades või kleepides.</li>
+      <li xml:lang="fi">Jaa muistiinpano Roomsin kanavalle; pudota tai liitä luodaksesi muistiinpanoja.</li>
+      <li xml:lang="fr">Partagez une note vers un canal Rooms ; déposez ou collez pour créer des notes.</li>
+      <li xml:lang="hr">Dijeljenje bilješke u kanal Roomsa; ispuštanje ili lijepljenje za stvaranje bilješki.</li>
+      <li xml:lang="hu">Jegyzet megosztása Rooms-csatornán; jegyzetek létrehozása ráejtéssel vagy beillesztéssel.</li>
+      <li xml:lang="is">Deildu glósu í rás í Rooms; slepptu eða límdu til að búa til glósur.</li>
+      <li xml:lang="it">Condividi una nota in un canale di Rooms; trascina o incolla per creare note.</li>
+      <li xml:lang="lt">Užrašo bendrinimas Rooms kanale; užrašų kūrimas numetant arba įklijuojant.</li>
+      <li xml:lang="lv">Piezīmes kopīgošana Rooms kanālā; piezīmju izveide, nometot vai ielīmējot.</li>
+      <li xml:lang="nb">Del et notat til en kanal i Rooms; slipp eller lim inn for å lage notater.</li>
+      <li xml:lang="nl">Een notitie delen in een Rooms-kanaal; slepen of plakken om notities te maken.</li>
+      <li xml:lang="pl">Udostępnianie notatki na kanale Rooms; tworzenie notatek przez upuszczenie lub wklejenie.</li>
+      <li xml:lang="pt">Partilhar uma nota num canal do Rooms; largar ou colar para criar notas.</li>
+      <li xml:lang="ro">Partajarea unei notițe într-un canal Rooms; plasare sau lipire pentru a crea notițe.</li>
+      <li xml:lang="sk">Zdieľanie poznámky do kanála Rooms; presunutím alebo vložením vznikajú poznámky.</li>
+      <li xml:lang="sl">Deljenje zapiska v kanal Rooms; ustvarjanje zapiskov z vlečenjem ali lepljenjem.</li>
+      <li xml:lang="sv">Dela en anteckning till en kanal i Rooms; släpp eller klistra in för att skapa anteckningar.</li>
+      <li>Tables in the editor and Markdown shortcuts as you type: «- », «# », «&gt; » and «```».</li>
+      <li xml:lang="bg">Таблици в редактора и съкращения на Markdown при писане: „- “, „# “, „&gt; “ и „```“.</li>
+      <li xml:lang="cs">Tabulky v editoru a zkratky Markdown při psaní: „- “, „# “, „&gt; “ a „```“.</li>
+      <li xml:lang="da">Tabeller i editoren og Markdown-genveje, mens du skriver: “- ”, “# ”, “&gt; ” og “```”.</li>
+      <li xml:lang="de">Tabellen im Editor und Markdown-Kürzel beim Schreiben: «- », «# », «&gt; » und «```».</li>
+      <li xml:lang="el">Πίνακες στον επεξεργαστή και συντομεύσεις Markdown καθώς γράφετε: «- », «# », «&gt; » και «```».</li>
+      <li xml:lang="es">Tablas en el editor y atajos de Markdown al escribir: «- », «# », «&gt; » y «```».</li>
+      <li xml:lang="et">Tabelid redaktoris ja Markdowni otseteed kirjutamise ajal: „- “, „# “, „&gt; “ ja „```“.</li>
+      <li xml:lang="fi">Taulukot editorissa ja Markdown-pikakomennot kirjoittaessa: ”- ”, ”# ”, ”&gt; ” ja ”```”.</li>
+      <li xml:lang="fr">Tableaux dans l’éditeur et raccourcis Markdown en écrivant : « - », « # », « &gt; » et « ``` ».</li>
+      <li xml:lang="hr">Tablice u uređivaču i prečaci Markdowna pri pisanju: „- ”, „# ”, „&gt; ” i „```”.</li>
+      <li xml:lang="hu">Táblázatok a szerkesztőben és Markdown-rövidítések gépelés közben: „- ”, „# ”, „&gt; ” és „```”.</li>
+      <li xml:lang="is">Töflur í ritlinum og Markdown-flýtileiðir meðan þú skrifar: „- “, „# “, „&gt; “ og „```“.</li>
+      <li xml:lang="it">Tabelle nell’editor e scorciatoie Markdown mentre scrivi: «- », «# », «&gt; » e «```».</li>
+      <li xml:lang="lt">Lentelės rengyklėje ir Markdown spartieji keliai rašant: „- “, „# “, „&gt; “ ir „```“.</li>
+      <li xml:lang="lv">Tabulas redaktorā un Markdown saīsnes rakstīšanas laikā: “- ”, “# ”, “&gt; ” un “```”.</li>
+      <li xml:lang="nb">Tabeller i redigereren og Markdown-snarveier mens du skriver: «- », «# », «&gt; » og «```».</li>
+      <li xml:lang="nl">Tabellen in de editor en Markdown-snelkoppelingen tijdens het typen: “- ”, “# ”, “&gt; ” en “```”.</li>
+      <li xml:lang="pl">Tabele w edytorze i skróty Markdown podczas pisania: „- ”, „# ”, „&gt; ” i „```”.</li>
+      <li xml:lang="pt">Tabelas no editor e atalhos Markdown ao escrever: «- », «# », «&gt; » e «```».</li>
+      <li xml:lang="ro">Tabele în editor și scurtături Markdown în timp ce scrieți: „- ”, „# ”, „&gt; ” și „```”.</li>
+      <li xml:lang="sk">Tabuľky v editore a skratky Markdown pri písaní: „- “, „# “, „&gt; “ a „```“.</li>
+      <li xml:lang="sl">Tabele v urejevalniku in bližnjice Markdown med pisanjem: »- «, »# «, »&gt; « in »```«.</li>
+      <li xml:lang="sv">Tabeller i redigeraren och Markdown-genvägar medan du skriver: ”- ”, ”# ”, ”&gt; ” och ”```”.</li>
+      <li>Move a note to another notebook, export a single note and sort the notebook however you like.</li>
+      <li xml:lang="bg">Преместване на бележка в друга тетрадка, експорт на отделна бележка и подреждане на тетрадката по ваш избор.</li>
+      <li xml:lang="cs">Přesun poznámky do jiného sešitu, export jedné poznámky a řazení sešitu podle potřeby.</li>
+      <li xml:lang="da">Flyt en note til en anden notesbog, eksportér en enkelt note, og sortér notesbogen, som du vil.</li>
+      <li xml:lang="de">Eine Notiz in ein anderes Notizbuch verschieben, eine einzelne Notiz exportieren und das Notizbuch nach Wunsch sortieren.</li>
+      <li xml:lang="el">Μετακίνηση σημείωσης σε άλλο σημειωματάριο, εξαγωγή μίας σημείωσης και ταξινόμηση του σημειωματαρίου όπως θέλετε.</li>
+      <li xml:lang="es">Mueve una nota a otro cuaderno, exporta una sola nota y ordena el cuaderno como quieras.</li>
+      <li xml:lang="et">Märkme teisaldamine teise märkmikku, üksiku märkme eksport ja märkmiku sortimine soovitud viisil.</li>
+      <li xml:lang="fi">Siirrä muistiinpano toiseen muistikirjaan, vie yksittäinen muistiinpano ja lajittele muistikirja haluamallasi tavalla.</li>
+      <li xml:lang="fr">Déplacez une note vers un autre carnet, exportez une seule note et triez le carnet à votre guise.</li>
+      <li xml:lang="hr">Premještanje bilješke u drugu bilježnicu, izvoz jedne bilješke i sortiranje bilježnice po želji.</li>
+      <li xml:lang="hu">Jegyzet áthelyezése másik jegyzetfüzetbe, egyetlen jegyzet exportálása és a jegyzetfüzet tetszés szerinti rendezése.</li>
+      <li xml:lang="is">Færðu glósu í aðra glósubók, fluttu út staka glósu og raðaðu glósubókinni eins og þér hentar.</li>
+      <li xml:lang="it">Sposta una nota in un altro taccuino, esporta una singola nota e ordina il taccuino come vuoi.</li>
+      <li xml:lang="lt">Užrašo perkėlimas į kitą užrašų knygelę, vieno užrašo eksportavimas ir užrašų knygelės rikiavimas pagal poreikį.</li>
+      <li xml:lang="lv">Piezīmes pārvietošana uz citu grāmatiņu, vienas piezīmes eksports un grāmatiņas kārtošana pēc izvēles.</li>
+      <li xml:lang="nb">Flytt et notat til en annen notatbok, eksporter ett enkelt notat og sorter notatboken slik du vil.</li>
+      <li xml:lang="nl">Een notitie naar een ander notitieboek verplaatsen, één notitie exporteren en het notitieboek naar wens sorteren.</li>
+      <li xml:lang="pl">Przenoszenie notatki do innego notesu, eksport pojedynczej notatki i sortowanie notesu według uznania.</li>
+      <li xml:lang="pt">Mover uma nota para outro bloco de notas, exportar uma única nota e ordenar o bloco como quiser.</li>
+      <li xml:lang="ro">Mutarea unei notițe în alt carnet, exportul unei singure notițe și sortarea carnetului după preferință.</li>
+      <li xml:lang="sk">Presun poznámky do iného zošita, export jednej poznámky a triedenie zošita podľa potreby.</li>
+      <li xml:lang="sl">Premik zapiska v drug zvezek, izvoz posameznega zapiska in razvrščanje zvezka po želji.</li>
+      <li xml:lang="sv">Flytta en anteckning till en annan anteckningsbok, exportera en enskild anteckning och sortera anteckningsboken som du vill.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.notes.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#fef9c3</color>
+    <color type="primary" scheme_preference="dark">#713f12</color>
+  </branding>
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>notes</keyword>
+    <keyword>HTML</keyword>
+    <keyword>PDF</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Notepads</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/notes/capturas/mac-1.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

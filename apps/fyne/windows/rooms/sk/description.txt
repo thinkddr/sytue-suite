@@ -1,0 +1,15 @@
+
+
+• Kanály podľa tímu alebo projektu.
+• Videohovor zabudovaný v každom kanáli.
+• Zmienky a upozornenia zjednotené v celom balíku.
+• Verejné a súkromné kanály v kategóriách; priame správy a skupiny.
+• Vlákna, reakcie, zmienky, pripnuté a uložené správy a koncepty.
+• Formátovanie s lištou „Aa“ a skratkami: tučné písmo, kurzíva, kód, citácie, zoznamy a odkazy.
+• Prílohy, obrázky, GIF-y a vlastné emoji; súbory z Drive.
+• Plánované stretnutia a odkazy s pozvánkou.
+• Boty, webhooky a integrácie s ďalšími nástrojmi.
+• Prítomnosť a vlastný stav; nastavenia upozornení pre každý kanál.
+• Reálny čas cez WebSocket, s opätovným pripojením a bez stratených správ.
+
+Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

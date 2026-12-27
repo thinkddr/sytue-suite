@@ -74,6 +74,36 @@
     { "mayus": false, "ctrl": true, "conCtrl": true, "quiero": true },
     { "mayus": true, "ctrl": true, "conCtrl": true, "quiero": false }
   ],
+  "sonido": [
+    { "nombre": "un directo", "clase": "direct", "quiero": true },
+    { "nombre": "una mención o palabra clave en un canal", "personal": true, "quiero": true },
+    { "nombre": "un mensaje cualquiera de canal", "quiero": false },
+    { "nombre": "directos y menciones apagados, en un directo", "clase": "direct", "directos": false, "quiero": false },
+    { "nombre": "directos y menciones apagados, una mención", "personal": true, "directos": false, "quiero": false },
+    { "nombre": "el resto encendido", "resto": true, "quiero": true },
+    { "nombre": "el resto encendido en «Solo menciones»", "nivel": "mentions", "resto": true, "quiero": false },
+    { "nombre": "una mención en «Solo menciones»", "nivel": "mentions", "personal": true, "quiero": true },
+    { "nombre": "un directo en «Solo menciones»", "clase": "direct", "nivel": "mentions", "quiero": false },
+    { "nombre": "lo propio", "clase": "direct", "propio": true, "quiero": false },
+    { "nombre": "de alguien bloqueado", "clase": "direct", "bloqueado": true, "quiero": false },
+    { "nombre": "en «No molestar» o pausa", "clase": "direct", "silencio": true, "quiero": false },
+    { "nombre": "la tarjeta de una llamada", "clase": "direct", "tipo": "call", "quiero": false },
+    { "nombre": "un canal silenciado", "clase": "direct", "silenciado": true, "personal": true, "quiero": false },
+    { "nombre": "un canal sin avisos", "nivel": "none", "personal": true, "quiero": false },
+    { "nombre": "un canal que no se conoce", "sinCanal": true, "personal": true, "quiero": false },
+    { "nombre": "lo que ya se está viendo", "clase": "direct", "activo": true, "foco": true, "quiero": false },
+    { "nombre": "el canal abierto con la ventana detrás", "clase": "direct", "activo": true, "quiero": true },
+    { "nombre": "otro canal con la ventana delante", "clase": "direct", "foco": true, "quiero": true }
+  ],
+  "palabrasClave": [
+    { "texto": "El Despliegue ya está", "claves": ["despliegue"], "quiero": true },
+    { "texto": "¿despliegue?", "claves": [" Despliegue "], "quiero": true },
+    { "texto": "los despliegues", "claves": ["despliegue"], "quiero": false },
+    { "texto": "la_guardia de hoy", "claves": ["guardia"], "quiero": false },
+    { "texto": "año 2027", "claves": ["2027"], "quiero": true },
+    { "texto": "hola", "claves": ["", "  "], "quiero": false },
+    { "texto": "hola", "claves": [], "quiero": false }
+  ],
   "voz": {
     "pcm": [0, 1000, -1000, 32767],
     "wav": "UklGRiwAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQgAAAAAAOgDGPz/fw=="

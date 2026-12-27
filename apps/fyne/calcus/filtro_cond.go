@@ -326,7 +326,7 @@ func (l *Libro) PonerCondicionFiltro(col int, cond *CondFiltro) bool {
 
 // CondicionFiltro es la condición de esa columna del autofiltro de la hoja activa, o nil.
 func (l *Libro) CondicionFiltro(col int) *CondFiltro {
-	af := l.h().filtro
+	af := l.Autofiltro()
 	if af == nil {
 		return nil
 	}

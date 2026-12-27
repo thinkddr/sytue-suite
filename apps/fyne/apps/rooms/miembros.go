@@ -39,6 +39,8 @@ type Miembro struct {
 	ID, Nombre string
 	Admin      bool
 	Externo    bool
+	// Pendiente es que aún no ha aceptado la invitación: su avatar no abre ficha.
+	Pendiente bool
 	// Presencia es la que sabe el Hub; sin ella el avatar va sin punto.
 	Presencia ui.Presencia
 	// NombreSinCuenta es el de la persona cuando Nombre lleva su cuenta detrás («Luis ·
@@ -142,9 +144,11 @@ type PanelRoster struct {
 	AlQuitar func(Miembro)
 	// Denunciar y bloquear (ADR 0073): de CUALQUIERA sobre cualquier otra persona, no
 	// solo de quien gestiona. nil, sin esas entradas.
-	AlDenunciar     func(Miembro)
-	AlBloquear      func(Miembro)
-	Bloqueado       func(persona string) bool
+	AlDenunciar func(Miembro)
+	AlBloquear  func(Miembro)
+	Bloqueado   func(persona string) bool
+	// AlPersona abre la ficha de alguien desde su avatar (tarjetapersona.go); nil, no se pulsa.
+	AlPersona       func(a Autor, disparador fyne.CanvasObject)
 	AlRol           func(m Miembro, admin bool)
 	AlBuscarPersona func(q string)
 	AlCerrar        func()
@@ -336,6 +340,10 @@ func (p *PanelRoster) fila(m Miembro) fyne.CanvasObject {
 	}
 	f := NuevaFilaMiembro(m, yo, "", insignias)
 	f.Nombre = m.Nombre
+	if p.AlPersona != nil && !m.Pendiente && m.ID != "" {
+		f.RotuloPersona = t.T("person.openProfile", i18n.Vars{"name": m.Nombre})
+		f.AlPersona = func(d fyne.CanvasObject) { p.AlPersona(Autor{ID: m.ID, Nombre: m.NombreDePersona()}, d) }
+	}
 	if m.ID != p.Yo && (p.Gestiona || p.AlDenunciar != nil) {
 		f.Menu = func() []fyne.CanvasObject {
 			var out []fyne.CanvasObject
@@ -475,15 +483,19 @@ type FilaMiembro struct {
 	// Menu construye el «…»; nil, no hay.
 	Menu       func() []fyne.CanvasObject
 	RotuloMenu string
+	// AlPersona es lo que abre su avatar, con ese nombre accesible; nil, no se pulsa.
+	AlPersona     func(disparador fyne.CanvasObject)
+	RotuloPersona string
 
-	fondo   *canvas.Rectangle
-	avatar  *ui.Avatar
-	nombre  *canvas.Text
-	tu      *canvas.Text
-	cola    *canvas.Text
-	chapas  []*ui.Insignia
-	mas     *ui.BotonIcono
-	objetos []fyne.CanvasObject
+	sobreAvatar *botonPersona
+	fondo       *canvas.Rectangle
+	avatar      *ui.Avatar
+	nombre      *canvas.Text
+	tu          *canvas.Text
+	cola        *canvas.Text
+	chapas      []*ui.Insignia
+	mas         *ui.BotonIcono
+	objetos     []fyne.CanvasObject
 }
 
 var (
@@ -524,6 +536,11 @@ func (f *FilaMiembro) CreateRenderer() fyne.WidgetRenderer {
 		f.chapas = append(f.chapas, c)
 		f.objetos = append(f.objetos, c)
 	}
+	if f.AlPersona != nil {
+		f.sobreAvatar = nuevoBotonPersona(f.RotuloPersona, radioAvatarSM(), func() { f.AlPersona(f.sobreAvatar) })
+		f.sobreAvatar.AlCambiarEstado(f.Refresh) // la fila sigue «encima»
+		f.objetos = append(f.objetos, f.sobreAvatar)
+	}
 	if f.Menu != nil {
 		var menu *ui.Menu
 		f.mas = ui.NuevoBotonIcono(iconos.Ninguno, f.RotuloMenu, func() {
@@ -553,6 +570,10 @@ func (r *filaMiembroRenderer) Layout(t fyne.Size) {
 	m := ui.MedidaAvatar(ui.AvatarSM)
 	f.avatar.Move(fyne.NewPos(x, (t.Height-m.Height)/2))
 	f.avatar.Resize(m)
+	if f.sobreAvatar != nil {
+		f.sobreAvatar.Move(f.avatar.Position())
+		f.sobreAvatar.Resize(m)
+	}
 	x += m.Width + tema.Espacio(3)
 	der := t.Width - CanalonFilaHilo
 	if f.mas != nil {
@@ -591,7 +612,7 @@ func (r *filaMiembroRenderer) Refresh() {
 	f := r.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	f.fondo.FillColor = color.NRGBA{}
-	if f.Encima() && !f.Inerte {
+	if (f.Encima() || f.sobreAvatar != nil && f.sobreAvatar.Encima()) && !f.Inerte {
 		f.fondo.FillColor = tema.Color("bg-subtle", v)
 	}
 	f.fondo.Refresh()

@@ -191,3 +191,43 @@ func TestTimbreNoEsperaALaTarjeta(t *testing.T) {
 	close(d.espera)
 	esperar(t, d.cerrada, "parado antes de abrir, la tarjeta se queda abierta")
 }
+
+// El aviso de un mensaje son el mi6 (1319 Hz) hasta los 110 ms y el si5 (988 Hz) de 120 a
+// 280 ms, a 0,08: suena una vez, más bajo que el timbre, y la tarjeta se cierra sola.
+func TestElAvisoDeUnMensajeSonDosNotasYSeCalla(t *testing.T) {
+	ms := func(n int) int { return muestraEn(time.Duration(n) * time.Millisecond) }
+	hz := func(desde, hasta int) float64 {
+		cruces := 0
+		for i := ms(desde) + 1; i < ms(hasta); i++ {
+			if MuestraAviso(i-1) < 0 && MuestraAviso(i) >= 0 {
+				cruces++
+			}
+		}
+		return float64(cruces) / (float64(hasta-desde) / 1000)
+	}
+	if a, b := hz(10, 100), hz(130, 270); math.Abs(a-1318.51) > 20 || math.Abs(b-987.77) > 20 {
+		t.Errorf("suenan %.0f y %.0f Hz y son 1319 y 988", a, b)
+	}
+	tope := int16(math.Ceil(volumenAviso * math.MaxInt16))
+	for i := range 2 * muestrasAviso {
+		m := MuestraAviso(i)
+		if m > tope || m < -tope {
+			t.Fatalf("la muestra %d (%d) pasa del volumen de la web", i, m)
+		}
+		if i >= ms(280) && m != 0 {
+			t.Fatalf("pasadas las dos notas sigue sonando (muestra %d)", i)
+		}
+	}
+
+	d := nuevaTarjetaTimbre()
+	SonarAviso(d)
+	esperar(t, d.abierta, "el aviso no abre la tarjeta")
+	if d.capturado {
+		t.Fatal("el aviso abre el micrófono")
+	}
+	pcm := make([]int16, Tramo)
+	for range muestrasAviso/Tramo + 1 {
+		d.reproducir(pcm)
+	}
+	esperar(t, d.cerrada, "acabado el aviso la tarjeta sigue abierta")
+}

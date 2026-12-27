@@ -673,11 +673,9 @@ async function gestionCompacta(page, datos, ctx) {
   await page.keyboard.press('End');
   await page.keyboard.press('ArrowUp');
   await page.keyboard.press('Enter');
-  await page.waitForFunction(
-    (id) =>
-      document.getElementById(id)?.getAttribute('aria-label')?.includes('Vista del equipo 12'),
-    await selector.getAttribute('id'),
-  );
+  await page
+    .getByRole('button', { name: new RegExp(`^${es['view.list']}:.*Vista del equipo 12`) })
+    .waitFor();
   if (!(await selector.evaluate((el) => el === document.activeElement)))
     falla('teclado', ctx, 'elegir vista no devuelve el foco al selector');
   await selector.click();
@@ -953,10 +951,12 @@ try {
       if (await page.getByRole('button', { name: es[clave], exact: true }).count()) falla('lectura', 'menús', `${clave} aparece para un lector`);
     }
     // Cada ausencia se comprueba con el menú ya abierto: contar antes de que se pinte
-    // daría cero siempre, y un Escape anterior a su apertura no lo cerraría.
+    // daría cero siempre, y un Escape anterior a su apertura no lo cerraría. Abierto es con el
+    // foco dentro: se pinta un instante antes de atender al teclado.
     const abrirMenu = async (disparador) => {
       await disparador.click();
       await page.getByRole('menu').waitFor();
+      await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'menuitem');
     };
     const cerrarMenu = async () => {
       await page.keyboard.press('Escape');

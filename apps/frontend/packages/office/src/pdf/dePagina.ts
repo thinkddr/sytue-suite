@@ -52,7 +52,13 @@ export function useDePagina<T extends DePagina>(p: {
 }) {
   const { activa, contenido, paginaActual, leer, onNoLeido, aplicar } = p;
   const [leidos, setLeidos] = useState<Leidos<T>>({ del: null, paginas: new Map() });
-  const [elegidos, elegir] = useState<Elegidos | null>(null);
+  const [elegidos, setElegidos] = useState<Elegidos | null>(null);
+  // Se ha soltado después de empezar a guardar: al volver a leer la página, no se reelige.
+  const soltado = useRef(false);
+  const elegir = useCallback((e: Elegidos | null) => {
+    soltado.current = e === null;
+    setElegidos(e);
+  }, []);
   const actual = useRef({ contenido, activa });
   actual.current = { contenido, activa };
   // Lo leído, sin esperar a que se vuelva a pintar.
@@ -72,7 +78,7 @@ export function useDePagina<T extends DePagina>(p: {
     if (activa) return;
     elegir(null);
     terminar([]);
-  }, [activa]);
+  }, [activa, elegir]);
 
   const viejos = leidos.del !== contenido;
   useEffect(() => {
@@ -101,8 +107,8 @@ export function useDePagina<T extends DePagina>(p: {
       const espera = alLeer.current;
       const suyos = espera && nuevos.get(espera.pagina);
       const cuales = suyos ? espera.cuales(suyos) : [];
-      elegir(
-        espera && cuales.length > 0
+      setElegidos(
+        espera && cuales.length > 0 && !soltado.current
           ? { pagina: espera.pagina, ids: cuales.map((x) => x.id) }
           : null,
       );
@@ -131,6 +137,7 @@ export function useDePagina<T extends DePagina>(p: {
       pagina: number,
       cuales: (suyos: readonly T[]) => readonly T[],
     ): Promise<readonly T[] | null> => {
+      soltado.current = false;
       if (!(await aplicar(cuerpo, mensaje))) return null;
       if (!actual.current.activa) return []; // no se vuelve a leer
       return new Promise((listo) => {

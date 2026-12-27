@@ -227,6 +227,34 @@ type BasesAuditEntry struct {
 	At       time.Time       `json:"at"`
 }
 
+// BasesConsumers son los productos a los que se concede una conexión (`BASES_CONSUMERS`).
+// Solo Calcus lee una tabla entera; los demás, una vista.
+var BasesConsumers = []string{"calcus", "drive", "erp", "web"}
+
+// BasesConnection es una conexión de solo lectura hacia un consumidor. Token solo viene al
+// crearla o al rotarla: el servicio guarda su huella.
+type BasesConnection struct {
+	ID         string     `json:"id"`
+	TableID    string     `json:"table_id"`
+	ViewID     string     `json:"view_id,omitempty"`
+	Name       string     `json:"name"`
+	Consumer   string     `json:"consumer"`
+	Version    int        `json:"version"`
+	ExpiresAt  time.Time  `json:"expires_at"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	Reads      int64      `json:"reads"`
+	LastReadAt *time.Time `json:"last_read_at,omitempty"`
+	Token      string     `json:"token,omitempty"`
+}
+
+// BasesNewConnection es lo que se manda al crearla. ViewID vacío: la tabla entera.
+type BasesNewConnection struct {
+	Name     string `json:"name"`
+	ViewID   string `json:"view_id,omitempty"`
+	Days     int    `json:"days"`
+	Consumer string `json:"consumer"`
+}
+
 // BasesGrant es lo que se manda al conceder: a una persona por `Email`, a un grupo por
 // `PrincipalID`, a alguien de fuera por `Query` (su @usuario o su dirección).
 type BasesGrant struct {
@@ -722,6 +750,42 @@ func (b *Bases) RevokePermission(ctx context.Context, base, permiso string) erro
 		return b.private.RevokePermission(ctx, base, permiso)
 	}
 	return b.sinCuerpo(ctx, http.MethodDelete, "/bases/"+url.PathEscape(base)+"/permissions/"+url.PathEscape(permiso), nil)
+}
+
+// Las conexiones de solo lectura las concede el propietario. Una base privada no las tiene:
+// quien lee es otro servicio, y no puede abrirla.
+
+// ListConnections son las conexiones de la base, también las revocadas y caducadas.
+func (b *Bases) ListConnections(ctx context.Context, base string) ([]BasesConnection, error) {
+	if b.private != nil {
+		return nil, ErrPrivateBasesOperation
+	}
+	return basesJSON[[]BasesConnection](ctx, b, http.MethodGet, "/bases/"+url.PathEscape(base)+"/connections", nil)
+}
+
+// CreateConnection concede la lectura de una tabla, o de una vista, a un producto.
+func (b *Bases) CreateConnection(ctx context.Context, tabla string, c BasesNewConnection) (BasesConnection, error) {
+	if b.private != nil {
+		return BasesConnection{}, ErrPrivateBasesOperation
+	}
+	return basesJSON[BasesConnection](ctx, b, http.MethodPost, "/tables/"+url.PathEscape(tabla)+"/connections", c)
+}
+
+// RotateConnection cambia el token y lo devuelve: el anterior deja de valer en el acto.
+func (b *Bases) RotateConnection(ctx context.Context, conexion string) (string, error) {
+	if b.private != nil {
+		return "", ErrPrivateBasesOperation
+	}
+	r, err := basesJSON[BasesConnection](ctx, b, http.MethodPost, "/connections/"+url.PathEscape(conexion)+"/rotate", nil)
+	return r.Token, err
+}
+
+// RevokeConnection la cierra al instante.
+func (b *Bases) RevokeConnection(ctx context.Context, conexion string) error {
+	if b.private != nil {
+		return ErrPrivateBasesOperation
+	}
+	return b.sinCuerpo(ctx, http.MethodDelete, "/connections/"+url.PathEscape(conexion), nil)
 }
 
 // ListAudit es la traza de la base, de la más reciente a la más antigua (solo el

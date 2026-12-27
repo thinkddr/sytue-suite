@@ -1,0 +1,144 @@
+{
+  "leer": [
+    {
+      "nombre": "nada guardado",
+      "entra": null,
+      "sale": { "views": {}, "active": {} }
+    },
+    {
+      "nombre": "una lista no es el estado",
+      "entra": [1, 2],
+      "sale": { "views": {}, "active": {} }
+    },
+    {
+      "nombre": "se salta lo que no se entiende y se olvida la activa que no existe",
+      "entra": {
+        "views": {
+          "Hoja1": [
+            {
+              "id": "a",
+              "name": "Norte",
+              "excl": { "0": ["Sur", 3], "x": ["y"], "2": [] },
+              "cond": { "1": { "op": "blank" } }
+            },
+            { "id": "b", "name": "   " },
+            { "name": "sin id" },
+            null,
+            { "id": "c", "name": "X", "cond": { "1": { "op": "gt" } } }
+          ],
+          "Hoja2": "basura"
+        },
+        "active": { "Hoja1": "a", "Hoja2": "zzz" }
+      },
+      "sale": {
+        "views": {
+          "Hoja1": [
+            {
+              "id": "a",
+              "name": "Norte",
+              "excl": { "0": ["Sur"] },
+              "cond": { "1": { "op": "blank" } }
+            },
+            { "id": "c", "name": "X" }
+          ]
+        },
+        "active": { "Hoja1": "a" }
+      }
+    },
+    {
+      "nombre": "el nombre se corta a 60",
+      "entra": {
+        "views": {
+          "H": [
+            { "id": "a", "name": "1234567890123456789012345678901234567890123456789012345678901234" }
+          ]
+        }
+      },
+      "sale": {
+        "views": {
+          "H": [{ "id": "a", "name": "123456789012345678901234567890123456789012345678901234567890" }]
+        },
+        "active": {}
+      }
+    }
+  ],
+  "unir": [
+    {
+      "nombre": "mismo id, manda la base; las demás se añaden",
+      "base": {
+        "views": { "H": [{ "id": "a", "name": "De la base" }] },
+        "active": {}
+      },
+      "extra": {
+        "views": {
+          "H": [
+            { "id": "a", "name": "De fuera" },
+            { "id": "b", "name": "Nueva" }
+          ],
+          "Otra": [{ "id": "c", "name": "C" }]
+        },
+        "active": { "H": "b", "Otra": "c" }
+      },
+      "sale": {
+        "views": {
+          "H": [
+            { "id": "a", "name": "De la base" },
+            { "id": "b", "name": "Nueva" }
+          ],
+          "Otra": [{ "id": "c", "name": "C" }]
+        },
+        "active": { "H": "b", "Otra": "c" }
+      }
+    },
+    {
+      "nombre": "la activa de la base no la cambia la de fuera",
+      "base": {
+        "views": { "H": [{ "id": "a", "name": "A" }] },
+        "active": { "H": "a" }
+      },
+      "extra": {
+        "views": { "H": [{ "id": "b", "name": "B" }] },
+        "active": { "H": "b" }
+      },
+      "sale": {
+        "views": {
+          "H": [
+            { "id": "a", "name": "A" },
+            { "id": "b", "name": "B" }
+          ]
+        },
+        "active": { "H": "a" }
+      }
+    }
+  ],
+  "mover": [
+    {
+      "nombre": "insertar una columna en B empuja lo de B en adelante",
+      "desde": 1,
+      "cantidad": 1,
+      "sale": {
+        "id": "v1",
+        "name": "Mi vista",
+        "excl": { "0": ["a"], "3": ["b"], "4": ["c"] },
+        "cond": { "2": { "op": "gt", "a": "5" } }
+      }
+    },
+    {
+      "nombre": "borrar C se lleva su exclusión y lo de después retrocede",
+      "desde": 2,
+      "cantidad": -1,
+      "sale": {
+        "id": "v1",
+        "name": "Mi vista",
+        "excl": { "0": ["a"], "2": ["c"] },
+        "cond": { "1": { "op": "gt", "a": "5" } }
+      }
+    }
+  ],
+  "vista": {
+    "id": "v1",
+    "name": "Mi vista",
+    "excl": { "0": ["a"], "2": ["b"], "3": ["c"] },
+    "cond": { "1": { "op": "gt", "a": "5" } }
+  }
+}

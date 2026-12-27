@@ -254,6 +254,7 @@ func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 		}
 	}
 	l.f.nombres = moverNombres(l.f.nombres, h.nombre, l.f.hojas[0].nombre, d)
+	l.moverVistas(h.nombre, d)
 	l.restaurar(l.f)
 	l.trasEstructura(true)
 }
@@ -663,31 +664,41 @@ func moverAutofiltro(af *Autofiltro, vivo func(string) (string, bool), columna f
 	}
 	k, _ := formula.ParseRangeRef(r)
 	nuevo := &Autofiltro{Row: k.R1, C1: k.C1, C2: k.C2}
-	for clave, lista := range af.Excl {
+	nuevo.Excl, nuevo.Cond = moverCriterios(af.Excl, af.Cond, columna)
+	return nuevo
+}
+
+// moverCriterios es el de `refshift.ts`: los valores excluidos y las condiciones, por columna,
+// siguen a la suya; una borrada se lleva los que tuviera. Lo usan el autofiltro y las vistas
+// de filtro de cada persona, que no viven en el modelo.
+func moverCriterios(excl map[string][]string, cond map[string]CondFiltro, columna func(int) (int, bool)) (map[string][]string, map[string]CondFiltro) {
+	var excluidos map[string][]string
+	for clave, lista := range excl {
 		c, err := strconv.Atoi(clave)
 		if err != nil || len(lista) == 0 {
 			continue
 		}
 		if n, ok := columna(c); ok {
-			if nuevo.Excl == nil {
-				nuevo.Excl = map[string][]string{}
+			if excluidos == nil {
+				excluidos = map[string][]string{}
 			}
-			nuevo.Excl[strconv.Itoa(n)] = lista
+			excluidos[strconv.Itoa(n)] = lista
 		}
 	}
-	for clave, cond := range af.Cond {
+	var condiciones map[string]CondFiltro
+	for clave, una := range cond {
 		c, err := strconv.Atoi(clave)
 		if err != nil {
 			continue
 		}
 		if n, ok := columna(c); ok {
-			if nuevo.Cond == nil {
-				nuevo.Cond = map[string]CondFiltro{}
+			if condiciones == nil {
+				condiciones = map[string]CondFiltro{}
 			}
-			nuevo.Cond[strconv.Itoa(n)] = cond
+			condiciones[strconv.Itoa(n)] = una
 		}
 	}
-	return nuevo
+	return excluidos, condiciones
 }
 
 // moverIndice es el `mapPos` de `applyStructural`: dónde va una celda, o false si cae en

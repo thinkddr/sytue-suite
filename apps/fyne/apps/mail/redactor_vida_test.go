@@ -170,8 +170,10 @@ func TestGuardarUnRedactorCerradoNoCierraElSiguiente(t *testing.T) {
 	b.abrirRedactor(Borrador{Asunto: "Primer borrador"})
 	anterior := b.redaccion
 	var guardar func()
+	lanzar := b.Lanzar
 	b.Lanzar = func(f func()) { guardar = f }
 	b.guardarBorrador(anterior, false, true)
+	b.Lanzar = lanzar // el segundo redactor pide sus plantillas
 	b.cerrarGuardando(anterior)
 	b.abrirRedactor(Borrador{Asunto: "Segundo borrador"})
 	actual := b.redaccion

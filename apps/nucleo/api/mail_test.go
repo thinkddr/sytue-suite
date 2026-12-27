@@ -163,6 +163,7 @@ func TestLosCamposDeMailSonLosDelServicio(t *testing.T) {
 	for _, campo := range []string{
 		`json:"total_emails"`, `json:"unread_emails"`, `json:"role,omitempty"`, `json:"from_name,omitempty"`, `json:"preview,omitempty"`,
 		`json:"keywords,omitempty"`, `json:"has_attachment"`, `json:"received_at"`, `json:"message_id"`, `json:"in_reply_to,omitempty"`,
+		`json:"auth_spf,omitempty"`, `json:"auth_dkim,omitempty"`, `json:"auth_dmarc,omitempty"`,
 		`FlagSeen     = "\\Seen"`, `FlagFlagged  = "\\Flagged"`,
 	} {
 		if !strings.Contains(dominio, campo) {

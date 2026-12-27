@@ -1,0 +1,15 @@
+Kanali, sporočila in videoklici ekipe na enem mestu.
+
+• Kanali po ekipah ali projektih.
+• Videoklic, vgrajen v vsak kanal.
+• Omembe in obvestila, poenotena v celotnem naboru.
+• Javni in zasebni kanali v kategorijah; neposredna sporočila in skupine.
+• Niti, odzivi, omembe, pripeta in shranjena sporočila ter osnutki.
+• Oblikovanje z vrstico »Aa« in bližnjicami: krepko, ležeče, koda, citati, seznami in povezave.
+• Priloge, slike, GIF-i in lastni čustvenčki; datoteke iz Drive.
+• Načrtovani sestanki in povezave za povabilo.
+• Roboti, spletni kavlji in integracije z drugimi orodji.
+• Prisotnost in stanje po meri; nastavitve obvestil za vsak kanal.
+• Realni čas prek WebSocket, s ponovno povezavo in brez izgubljenih sporočil.
+
+Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

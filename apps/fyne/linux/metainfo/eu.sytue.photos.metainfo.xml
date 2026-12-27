@@ -1,0 +1,465 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.photos</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Photos</name>
+  <summary>Your photos, in order and to your taste, without leaving Europe</summary>
+  <summary xml:lang="bg">Вашите снимки, подредени и по ваш вкус, без да напускат Европа</summary>
+  <summary xml:lang="cs">Vaše fotky, v pořádku a podle vašeho vkusu, bez opuštění Evropy</summary>
+  <summary xml:lang="da">Dine fotos, i orden og efter din smag, uden at forlade Europa</summary>
+  <summary xml:lang="de">Ihre Fotos, geordnet und nach Ihrem Geschmack, ohne Europa zu verlassen</summary>
+  <summary xml:lang="el">Κάθε επεξεργασία είναι μια συνταγή: το πρωτότυπο δεν αγγίζεται ποτέ</summary>
+  <summary xml:lang="es">Tus fotos, ordenadas y a tu gusto, sin salir de Europa</summary>
+  <summary xml:lang="et">Teie fotod korras ja teie maitse järgi, ilma Euroopast lahkumata</summary>
+  <summary xml:lang="fi">Kuvasi järjestyksessä ja makusi mukaan, poistumatta Euroopasta</summary>
+  <summary xml:lang="fr">Vos photos, en ordre et à votre goût, sans quitter l’Europe</summary>
+  <summary xml:lang="hr">Vaše fotografije, složene i po vašem ukusu, bez napuštanja Europe</summary>
+  <summary xml:lang="hu">Az Ön fotói rendezetten és ízlése szerint, Európa elhagyása nélkül</summary>
+  <summary xml:lang="is">Myndasafn og myndvinnsla: frumritin í Drive, breytingarnar sem uppskrift</summary>
+  <summary xml:lang="it">Le tue foto, in ordine e a tuo gusto, senza lasciare l’Europa</summary>
+  <summary xml:lang="lt">Jūsų nuotraukos tvarkingos ir pagal jūsų skonį, neišvykstant iš Europos</summary>
+  <summary xml:lang="lv">Jūsu fotoattēli sakārtoti un pēc jūsu gaumes, nepametot Eiropu</summary>
+  <summary xml:lang="nb">Bildene dine, i orden og slik du vil ha dem, uten å forlate Europa</summary>
+  <summary xml:lang="nl">Je foto's, geordend en naar je eigen smaak, zonder Europa te verlaten</summary>
+  <summary xml:lang="pl">Twoje zdjęcia uporządkowane i po Twojemu, bez opuszczania Europy</summary>
+  <summary xml:lang="pt">As suas fotografias, organizadas e ao seu gosto, sem sair da Europa</summary>
+  <summary xml:lang="ro">Galerie și editor foto: originalele în Drive, editările ca rețetă</summary>
+  <summary xml:lang="sk">Vaše fotky v poriadku a podľa vášho vkusu, bez opustenia Európy</summary>
+  <summary xml:lang="sl">Vaše fotografije, urejene in po vašem okusu, ki ostanejo v Evropi</summary>
+  <summary xml:lang="sv">Dina foton, i ordning och som du vill ha dem, utan att lämna Europa</summary>
+  <description>
+    <p>Photo gallery and editor: your originals in Drive, your edits as a recipe.</p>
+    <p xml:lang="bg">Галерия и редактор на снимки: оригиналите в Drive, редакциите като рецепта.</p>
+    <p xml:lang="cs">Galerie a editor fotek: originály v Drive, úpravy jako recept.</p>
+    <p xml:lang="da">Fotogalleri og -editor: originalerne i Drive, redigeringerne som en opskrift.</p>
+    <p xml:lang="de">Fotogalerie und -editor: Ihre Originale in Drive, Ihre Bearbeitung als Rezept.</p>
+    <p xml:lang="el">Οι φωτογραφίες σας, τακτοποιημένες και όπως σας αρέσουν, χωρίς να φύγουν από την Ευρώπη.</p>
+    <p xml:lang="es">Galería y editor de fotos: tus originales en Drive, tus ajustes como receta.</p>
+    <p xml:lang="et">Fotogalerii ja -redaktor: originaalid Drive’is, muudatused retseptina.</p>
+    <p xml:lang="fi">Kuvagalleria ja -editori: alkuperäiset Drivessa, muokkaukset reseptinä.</p>
+    <p xml:lang="fr">Galerie et éditeur de photos : vos originaux dans Drive, vos réglages sous forme de recette.</p>
+    <p xml:lang="hr">Galerija i uređivač fotografija: izvornici u Driveu, izmjene kao recept.</p>
+    <p xml:lang="hu">Fotógaléria és -szerkesztő: az eredetik a Drive-ban, a szerkesztések receptként.</p>
+    <p xml:lang="is">Myndirnar þínar, í röð og reglu og eftir þínum smekk, án þess að fara frá Evrópu.</p>
+    <p xml:lang="it">Galleria ed editor di foto: i tuoi originali in Drive, le tue modifiche come ricetta.</p>
+    <p xml:lang="lt">Nuotraukų galerija ir redaktorius: originalai Drive, pakeitimai – kaip receptas.</p>
+    <p xml:lang="lv">Fotoattēlu galerija un redaktors: oriģināli Drive, labojumi kā recepte.</p>
+    <p xml:lang="nb">Bildegalleri og -redigering: originalene i Drive, redigeringene som en oppskrift.</p>
+    <p xml:lang="nl">Fotogalerij en -editor: je originelen in Drive, je bewerkingen als recept.</p>
+    <p xml:lang="pl">Galeria i edytor zdjęć: oryginały na Dysku, zmiany jako przepis.</p>
+    <p xml:lang="pt">Galeria e editor de fotografias: os originais no Drive, as edições como receita.</p>
+    <p xml:lang="ro">Fotografiile dumneavoastră, ordonate și pe gustul dumneavoastră, fără să părăsească Europa.</p>
+    <p xml:lang="sk">Galéria a editor fotiek: originály v Drive, úpravy ako recept.</p>
+    <p xml:lang="sl">Galerija in urejevalnik fotografij: izvirniki v Drive, urejanja kot recept.</p>
+    <p xml:lang="sv">Fotogalleri och bildredigerare: originalen i Drive, redigeringarna som ett recept.</p>
+    <ul>
+      <li>A timeline by month with search by name.</li>
+      <li xml:lang="bg">Хронология по месеци с търсене по име.</li>
+      <li xml:lang="cs">Časová osa po měsících s hledáním podle názvu.</li>
+      <li xml:lang="da">En tidslinje pr. måned med søgning efter navn.</li>
+      <li xml:lang="de">Eine Zeitleiste nach Monaten mit Suche nach Namen.</li>
+      <li xml:lang="el">Χρονολόγιο ανά μήνα με αναζήτηση κατά όνομα.</li>
+      <li xml:lang="es">Línea de tiempo por meses con búsqueda por nombre.</li>
+      <li xml:lang="et">Kuude kaupa ajajoon nimeotsinguga.</li>
+      <li xml:lang="fi">Kuukausittainen aikajana nimihaulla.</li>
+      <li xml:lang="fr">Une frise par mois avec recherche par nom.</li>
+      <li xml:lang="hr">Vremenska crta po mjesecima s pretraživanjem po nazivu.</li>
+      <li xml:lang="hu">Havonkénti idővonal név szerinti kereséssel.</li>
+      <li xml:lang="is">Tímalína eftir mánuðum með leit eftir nafni.</li>
+      <li xml:lang="it">Una linea del tempo per mesi con ricerca per nome.</li>
+      <li xml:lang="lt">Laiko juosta pagal mėnesius su paieška pagal pavadinimą.</li>
+      <li xml:lang="lv">Laika josla pa mēnešiem ar meklēšanu pēc nosaukuma.</li>
+      <li xml:lang="nb">En tidslinje per måned med søk etter navn.</li>
+      <li xml:lang="nl">Een tijdlijn per maand met zoeken op naam.</li>
+      <li xml:lang="pl">Oś czasu według miesięcy z wyszukiwaniem po nazwie.</li>
+      <li xml:lang="pt">Cronologia por mês com pesquisa por nome.</li>
+      <li xml:lang="ro">Cronologie pe luni cu căutare după nume.</li>
+      <li xml:lang="sk">Časová os po mesiacoch s hľadaním podľa názvu.</li>
+      <li xml:lang="sl">Časovnica po mesecih z iskanjem po imenu.</li>
+      <li xml:lang="sv">En tidslinje per månad med sökning på namn.</li>
+      <li>Albums with a cover; full-screen viewer.</li>
+      <li xml:lang="bg">Албуми с корица; преглед на цял екран.</li>
+      <li xml:lang="cs">Alba s obálkou; prohlížeč na celou obrazovku.</li>
+      <li xml:lang="da">Albummer med forsidebillede; fremviser i fuld skærm.</li>
+      <li xml:lang="de">Alben mit Titelbild; Vollbildansicht.</li>
+      <li xml:lang="el">Άλμπουμ με εξώφυλλο· προβολή σε πλήρη οθόνη.</li>
+      <li xml:lang="es">Álbumes con portada; visor a pantalla completa.</li>
+      <li xml:lang="et">Kaanepildiga albumid; täisekraanvaatur.</li>
+      <li xml:lang="fi">Albumit kansikuvineen; koko näytön katselu.</li>
+      <li xml:lang="fr">Albums avec couverture ; visionneuse plein écran.</li>
+      <li xml:lang="hr">Albumi s naslovnicom; preglednik preko cijelog zaslona.</li>
+      <li xml:lang="hu">Albumok borítóképpel; teljes képernyős megjelenítő.</li>
+      <li xml:lang="is">Albúm með forsíðumynd; skoðun á öllum skjánum.</li>
+      <li xml:lang="it">Album con copertina; visualizzatore a schermo intero.</li>
+      <li xml:lang="lt">Albumai su viršeliu; peržiūra visame ekrane.</li>
+      <li xml:lang="lv">Albumi ar vāku; pilnekrāna skatītājs.</li>
+      <li xml:lang="nb">Album med forsidebilde; visning i fullskjerm.</li>
+      <li xml:lang="nl">Albums met een omslag; viewer op volledig scherm.</li>
+      <li xml:lang="pl">Albumy z okładką; przeglądarka pełnoekranowa.</li>
+      <li xml:lang="pt">Álbuns com capa; visualizador em ecrã inteiro.</li>
+      <li xml:lang="ro">Albume cu copertă; vizualizator pe tot ecranul.</li>
+      <li xml:lang="sk">Albumy s obalom; prehliadač na celú obrazovku.</li>
+      <li xml:lang="sl">Albumi z naslovnico; pregledovalnik na celotnem zaslonu.</li>
+      <li xml:lang="sv">Album med omslag; helskärmsvisning.</li>
+      <li>An editor with light, colour, rotate, mirror and crop, in real time.</li>
+      <li xml:lang="bg">Редактор за светлина, цвят, завъртане, огледално обръщане и изрязване в реално време.</li>
+      <li xml:lang="cs">Editor světla, barev, otočení, zrcadlení a ořezu v reálném čase.</li>
+      <li xml:lang="da">En editor til lys, farve, rotation, spejling og beskæring, i realtid.</li>
+      <li xml:lang="de">Ein Editor mit Licht, Farbe, Drehen, Spiegeln und Zuschneiden, in Echtzeit.</li>
+      <li xml:lang="el">Επεξεργαστής για φως, χρώμα, περιστροφή, κατοπτρισμό και περικοπή, σε πραγματικό χρόνο.</li>
+      <li xml:lang="es">Editor con luz, color, giro, espejo y recorte, en tiempo real.</li>
+      <li xml:lang="et">Redaktor valguse, värvi, pööramise, peegeldamise ja kärpimise jaoks reaalajas.</li>
+      <li xml:lang="fi">Editori valolle, värille, kierrolle, peilaukselle ja rajaukselle reaaliajassa.</li>
+      <li xml:lang="fr">Un éditeur avec lumière, couleur, rotation, miroir et recadrage, en temps réel.</li>
+      <li xml:lang="hr">Uređivač svjetla, boje, zakretanja, zrcaljenja i obrezivanja u stvarnom vremenu.</li>
+      <li xml:lang="hu">Szerkesztő fényhez, színhez, forgatáshoz, tükrözéshez és vágáshoz, valós időben.</li>
+      <li xml:lang="is">Ritill fyrir birtu, lit, snúning, speglun og skurð, í rauntíma.</li>
+      <li xml:lang="it">Un editor con luce, colore, rotazione, specchio e ritaglio, in tempo reale.</li>
+      <li xml:lang="lt">Šviesos, spalvų, pasukimo, veidrodinio atvaizdo ir apkarpymo redaktorius realiuoju laiku.</li>
+      <li xml:lang="lv">Redaktors gaismai, krāsām, pagriešanai, spoguļošanai un apgriešanai reāllaikā.</li>
+      <li xml:lang="nb">Redigering av lys, farge, rotasjon, speiling og beskjæring, i sanntid.</li>
+      <li xml:lang="nl">Een editor voor licht, kleur, draaien, spiegelen en bijsnijden, in realtime.</li>
+      <li xml:lang="pl">Edytor światła, koloru, obrotu, odbicia i kadrowania w czasie rzeczywistym.</li>
+      <li xml:lang="pt">Editor de luz, cor, rotação, espelho e recorte, em tempo real.</li>
+      <li xml:lang="ro">Editor pentru lumină, culoare, rotire, oglindire și decupare, în timp real.</li>
+      <li xml:lang="sk">Editor svetla, farieb, otočenia, zrkadlenia a orezania v reálnom čase.</li>
+      <li xml:lang="sl">Urejevalnik svetlobe, barv, sukanja, zrcaljenja in obrezovanja v realnem času.</li>
+      <li xml:lang="sv">Redigering av ljus, färg, rotation, spegling och beskärning i realtid.</li>
+      <li>Every edit is a recipe: the original is never touched.</li>
+      <li xml:lang="bg">Всяка редакция е рецепта: оригиналът никога не се докосва.</li>
+      <li xml:lang="cs">Každá úprava je recept: originál zůstává nedotčený.</li>
+      <li xml:lang="da">Hver redigering er en opskrift: originalen røres aldrig.</li>
+      <li xml:lang="de">Jede Bearbeitung ist ein Rezept: das Original wird nie angetastet.</li>
+      <li xml:lang="el">Κάθε επεξεργασία είναι μια συνταγή: το πρωτότυπο δεν αγγίζεται ποτέ.</li>
+      <li xml:lang="es">La edición es una receta: el original no se toca nunca.</li>
+      <li xml:lang="et">Iga muudatus on retsept: originaali ei puudutata kunagi.</li>
+      <li xml:lang="fi">Jokainen muokkaus on resepti: alkuperäiseen ei koskaan kosketa.</li>
+      <li xml:lang="fr">Chaque retouche est une recette : l’original n’est jamais touché.</li>
+      <li xml:lang="hr">Svaka izmjena je recept: izvornik ostaje netaknut.</li>
+      <li xml:lang="hu">Minden szerkesztés egy recept: az eredetihez soha nem nyúlunk.</li>
+      <li xml:lang="is">Hver breyting er uppskrift: frumritið er aldrei snert.</li>
+      <li xml:lang="it">Ogni modifica è una ricetta: l’originale non si tocca mai.</li>
+      <li xml:lang="lt">Kiekvienas pakeitimas yra receptas: originalas niekada neliečiamas.</li>
+      <li xml:lang="lv">Katrs labojums ir recepte: oriģināls netiek aizskarts.</li>
+      <li xml:lang="nb">Hver redigering er en oppskrift: originalen røres aldri.</li>
+      <li xml:lang="nl">Elke bewerking is een recept: het origineel wordt nooit aangeraakt.</li>
+      <li xml:lang="pl">Każda zmiana to przepis: oryginał pozostaje nietknięty.</li>
+      <li xml:lang="pt">Cada edição é uma receita: o original nunca é alterado.</li>
+      <li xml:lang="ro">Fiecare editare este o rețetă: originalul nu este atins niciodată.</li>
+      <li xml:lang="sk">Každá úprava je recept: originál zostáva nedotknutý.</li>
+      <li xml:lang="sl">Vsako urejanje je recept: izvirnik ostane nedotaknjen.</li>
+      <li xml:lang="sv">Varje redigering är ett recept: originalet rörs aldrig.</li>
+      <li>A timeline grouped by month, with search by name and crisp thumbnails.</li>
+      <li xml:lang="bg">Хронология, групирана по месеци, с търсене по име и ясни миниатюри.</li>
+      <li xml:lang="cs">Časová osa seskupená po měsících, s hledáním podle názvu a ostrými miniaturami.</li>
+      <li xml:lang="da">En tidslinje grupperet efter måned, med søgning efter navn og skarpe miniaturer.</li>
+      <li xml:lang="de">Eine nach Monaten gruppierte Zeitleiste mit Namenssuche und scharfen Miniaturen.</li>
+      <li xml:lang="el">Χρονολόγιο ομαδοποιημένο ανά μήνα, με αναζήτηση κατά όνομα και καθαρές μικρογραφίες.</li>
+      <li xml:lang="es">Línea de tiempo agrupada por meses, con búsqueda por nombre y miniaturas nítidas.</li>
+      <li xml:lang="et">Kuude kaupa rühmitatud ajajoon nimeotsingu ja teravate pisipiltidega.</li>
+      <li xml:lang="fi">Kuukausittain ryhmitelty aikajana nimihaulla ja terävillä pikkukuvilla.</li>
+      <li xml:lang="fr">Une frise groupée par mois, avec recherche par nom et vignettes nettes.</li>
+      <li xml:lang="hr">Vremenska crta grupirana po mjesecima, s pretraživanjem po nazivu i oštrim minijaturama.</li>
+      <li xml:lang="hu">Havonként csoportosított idővonal név szerinti kereséssel és éles miniatűrökkel.</li>
+      <li xml:lang="is">Tímalína flokkuð eftir mánuðum, með leit eftir nafni og skörpum smámyndum.</li>
+      <li xml:lang="it">Una linea del tempo raggruppata per mesi, con ricerca per nome e miniature nitide.</li>
+      <li xml:lang="lt">Laiko juosta, sugrupuota pagal mėnesius, su paieška pagal pavadinimą ir ryškiomis miniatiūromis.</li>
+      <li xml:lang="lv">Laika josla, grupēta pa mēnešiem, ar meklēšanu pēc nosaukuma un asiem sīktēliem.</li>
+      <li xml:lang="nb">En tidslinje gruppert etter måned, med søk etter navn og skarpe miniatyrer.</li>
+      <li xml:lang="nl">Een tijdlijn gegroepeerd per maand, met zoeken op naam en scherpe miniaturen.</li>
+      <li xml:lang="pl">Oś czasu pogrupowana według miesięcy, z wyszukiwaniem po nazwie i ostrymi miniaturami.</li>
+      <li xml:lang="pt">Cronologia agrupada por mês, com pesquisa por nome e miniaturas nítidas.</li>
+      <li xml:lang="ro">Cronologie grupată pe luni, cu căutare după nume și miniaturi clare.</li>
+      <li xml:lang="sk">Časová os zoskupená po mesiacoch, s hľadaním podľa názvu a ostrými miniatúrami.</li>
+      <li xml:lang="sl">Časovnica, združena po mesecih, z iskanjem po imenu in ostrimi sličicami.</li>
+      <li xml:lang="sv">En tidslinje grupperad per månad, med sökning på namn och skarpa miniatyrer.</li>
+      <li>Albums: create, rename, pick a cover, add from the viewer and remove.</li>
+      <li xml:lang="bg">Албуми: създаване, преименуване, избор на корица, добавяне от прегледа и премахване.</li>
+      <li xml:lang="cs">Alba: vytvoření, přejmenování, výběr obálky, přidání z prohlížeče a odebrání.</li>
+      <li xml:lang="da">Albummer: opret, omdøb, vælg forsidebillede, tilføj fra fremviseren og fjern.</li>
+      <li xml:lang="de">Alben: anlegen, umbenennen, Titelbild wählen, aus der Ansicht hinzufügen und entfernen.</li>
+      <li xml:lang="el">Άλμπουμ: δημιουργία, μετονομασία, επιλογή εξωφύλλου, προσθήκη από την προβολή και αφαίρεση.</li>
+      <li xml:lang="es">Álbumes: crear, renombrar, elegir portada, añadir desde el visor y quitar.</li>
+      <li xml:lang="et">Albumid: loomine, ümbernimetamine, kaanepildi valimine, lisamine vaaturist ja eemaldamine.</li>
+      <li xml:lang="fi">Albumit: luo, nimeä uudelleen, valitse kansikuva, lisää katselusta ja poista.</li>
+      <li xml:lang="fr">Albums : créer, renommer, choisir la couverture, ajouter depuis la visionneuse et retirer.</li>
+      <li xml:lang="hr">Albumi: stvaranje, preimenovanje, odabir naslovnice, dodavanje iz preglednika i uklanjanje.</li>
+      <li xml:lang="hu">Albumok: létrehozás, átnevezés, borítókép választása, hozzáadás a megjelenítőből és eltávolítás.</li>
+      <li xml:lang="is">Albúm: búa til, endurnefna, velja forsíðumynd, bæta við úr skoðaranum og fjarlægja.</li>
+      <li xml:lang="it">Album: creare, rinominare, scegliere la copertina, aggiungere dal visualizzatore e rimuovere.</li>
+      <li xml:lang="lt">Albumai: kūrimas, pervardijimas, viršelio pasirinkimas, pridėjimas iš peržiūros ir šalinimas.</li>
+      <li xml:lang="lv">Albumi: izveide, pārdēvēšana, vāka izvēle, pievienošana no skatītāja un noņemšana.</li>
+      <li xml:lang="nb">Album: opprett, gi nytt navn, velg forsidebilde, legg til fra visningen og fjern.</li>
+      <li xml:lang="nl">Albums: aanmaken, hernoemen, omslag kiezen, toevoegen vanuit de viewer en verwijderen.</li>
+      <li xml:lang="pl">Albumy: tworzenie, zmiana nazwy, wybór okładki, dodawanie z przeglądarki i usuwanie.</li>
+      <li xml:lang="pt">Álbuns: criar, mudar o nome, escolher capa, adicionar a partir do visualizador e remover.</li>
+      <li xml:lang="ro">Albume: creare, redenumire, alegerea copertei, adăugare din vizualizator și eliminare.</li>
+      <li xml:lang="sk">Albumy: vytvorenie, premenovanie, výber obalu, pridanie z prehliadača a odstránenie.</li>
+      <li xml:lang="sl">Albumi: ustvarjanje, preimenovanje, izbira naslovnice, dodajanje iz pregledovalnika in odstranjevanje.</li>
+      <li xml:lang="sv">Album: skapa, byt namn, välj omslag, lägg till från visningen och ta bort.</li>
+      <li>An editor with four sliders (exposure, contrast, saturation, temperature), rotate and mirror.</li>
+      <li xml:lang="bg">Редактор с четири плъзгача (експозиция, контраст, наситеност, температура), завъртане и огледално обръщане.</li>
+      <li xml:lang="cs">Editor se čtyřmi posuvníky (expozice, kontrast, sytost, teplota), otočením a zrcadlením.</li>
+      <li xml:lang="da">En editor med fire skydere (eksponering, kontrast, mætning, temperatur), rotation og spejling.</li>
+      <li xml:lang="de">Ein Editor mit vier Reglern (Belichtung, Kontrast, Sättigung, Temperatur), Drehen und Spiegeln.</li>
+      <li xml:lang="el">Επεξεργαστής με τέσσερα ρυθμιστικά (έκθεση, αντίθεση, κορεσμός, θερμοκρασία), περιστροφή και κατοπτρισμό.</li>
+      <li xml:lang="es">Editor con cuatro deslizadores (exposición, contraste, saturación, temperatura), giro y espejo.</li>
+      <li xml:lang="et">Redaktor nelja liuguriga (säritus, kontrast, küllastus, temperatuur), pööramise ja peegeldamisega.</li>
+      <li xml:lang="fi">Editori neljällä liukusäätimellä (valotus, kontrasti, kylläisyys, lämpötila), kierrolla ja peilauksella.</li>
+      <li xml:lang="fr">Un éditeur à quatre curseurs (exposition, contraste, saturation, température), rotation et miroir.</li>
+      <li xml:lang="hr">Uređivač s četiri klizača (ekspozicija, kontrast, zasićenost, temperatura), zakretanjem i zrcaljenjem.</li>
+      <li xml:lang="hu">Szerkesztő négy csúszkával (expozíció, kontraszt, telítettség, színhőmérséklet), forgatással és tükrözéssel.</li>
+      <li xml:lang="is">Ritill með fjórum sleðum (lýsing, birtuskil, litmettun, litahiti), snúningi og speglun.</li>
+      <li xml:lang="it">Un editor con quattro cursori (esposizione, contrasto, saturazione, temperatura), rotazione e specchio.</li>
+      <li xml:lang="lt">Redaktorius su keturiais slankikliais (ekspozicija, kontrastas, sodrumas, temperatūra), pasukimu ir veidrodiniu atvaizdu.</li>
+      <li xml:lang="lv">Redaktors ar četriem slīdņiem (ekspozīcija, kontrasts, piesātinājums, temperatūra), pagriešanu un spoguļošanu.</li>
+      <li xml:lang="nb">En redigerer med fire glidebrytere (eksponering, kontrast, metning, temperatur), rotasjon og speiling.</li>
+      <li xml:lang="nl">Een editor met vier schuifregelaars (belichting, contrast, verzadiging, kleurtemperatuur), draaien en spiegelen.</li>
+      <li xml:lang="pl">Edytor z czterema suwakami (ekspozycja, kontrast, nasycenie, temperatura), obrotem i odbiciem.</li>
+      <li xml:lang="pt">Editor com quatro controlos deslizantes (exposição, contraste, saturação, temperatura), rotação e espelho.</li>
+      <li xml:lang="ro">Editor cu patru glisoare (expunere, contrast, saturație, temperatură), rotire și oglindire.</li>
+      <li xml:lang="sk">Editor so štyrmi posúvačmi (expozícia, kontrast, sýtosť, teplota), otočením a zrkadlením.</li>
+      <li xml:lang="sl">Urejevalnik s štirimi drsniki (osvetlitev, kontrast, nasičenost, temperatura), sukanjem in zrcaljenjem.</li>
+      <li xml:lang="sv">En redigerare med fyra reglage (exponering, kontrast, mättnad, temperatur), rotation och spegling.</li>
+      <li>Every edit is a recipe stored apart: the Drive original is never modified.</li>
+      <li xml:lang="bg">Всяка редакция е рецепта, съхранявана отделно: оригиналът в Drive никога не се променя.</li>
+      <li xml:lang="cs">Každá úprava je recept uložený zvlášť: originál v Drive se nikdy nemění.</li>
+      <li xml:lang="da">Hver redigering er en opskrift, der gemmes for sig: originalen i Drive ændres aldrig.</li>
+      <li xml:lang="de">Jede Bearbeitung ist ein separat gespeichertes Rezept: das Original in Drive wird nie verändert.</li>
+      <li xml:lang="el">Κάθε επεξεργασία είναι συνταγή που αποθηκεύεται χωριστά: το πρωτότυπο στο Drive δεν τροποποιείται ποτέ.</li>
+      <li xml:lang="es">La edición es una receta guardada aparte: el original de Drive no se modifica nunca.</li>
+      <li xml:lang="et">Iga muudatus on eraldi salvestatud retsept: Drive’i originaali ei muudeta kunagi.</li>
+      <li xml:lang="fi">Jokainen muokkaus on erikseen tallennettu resepti: Driven alkuperäistä ei koskaan muuteta.</li>
+      <li xml:lang="fr">Chaque retouche est une recette enregistrée à part : l’original de Drive n’est jamais modifié.</li>
+      <li xml:lang="hr">Svaka izmjena je recept spremljen zasebno: izvornik u Driveu nikad se ne mijenja.</li>
+      <li xml:lang="hu">Minden szerkesztés külön tárolt recept: a Drive-ban lévő eredeti soha nem módosul.</li>
+      <li xml:lang="is">Hver breyting er uppskrift sem geymd er sér: frumritinu í Drive er aldrei breytt.</li>
+      <li xml:lang="it">Ogni modifica è una ricetta salvata a parte: l’originale in Drive non viene mai modificato.</li>
+      <li xml:lang="lt">Kiekvienas pakeitimas yra atskirai saugomas receptas: originalas Drive niekada nekeičiamas.</li>
+      <li xml:lang="lv">Katrs labojums ir atsevišķi glabāta recepte: oriģināls Drive nekad netiek mainīts.</li>
+      <li xml:lang="nb">Hver redigering er en oppskrift som lagres for seg: originalen i Drive endres aldri.</li>
+      <li xml:lang="nl">Elke bewerking is een apart opgeslagen recept: het origineel in Drive verandert nooit.</li>
+      <li xml:lang="pl">Każda zmiana to przepis zapisany osobno: oryginał na Dysku nigdy się nie zmienia.</li>
+      <li xml:lang="pt">Cada edição é uma receita guardada à parte: o original no Drive nunca é modificado.</li>
+      <li xml:lang="ro">Fiecare editare este o rețetă stocată separat: originalul din Drive nu se modifică niciodată.</li>
+      <li xml:lang="sk">Každá úprava je recept uložený samostatne: originál v Drive sa nikdy nemení.</li>
+      <li xml:lang="sl">Vsako urejanje je recept, shranjen posebej: izvirnik v Drive se nikoli ne spremeni.</li>
+      <li xml:lang="sv">Varje redigering är ett recept som sparas separat: originalet i Drive ändras aldrig.</li>
+      <li>Full-resolution export, rendered on the server with the same formulas you saw.</li>
+      <li xml:lang="bg">Експорт в пълна резолюция, изчислен на сървъра със същите формули, които сте видели.</li>
+      <li xml:lang="cs">Export v plném rozlišení, vykreslený na serveru stejnými vzorci jako náhled.</li>
+      <li xml:lang="da">Eksport i fuld opløsning, beregnet på serveren med de samme formler, du så.</li>
+      <li xml:lang="de">Export in voller Auflösung, auf dem Server mit denselben Formeln gerechnet, die Sie gesehen haben.</li>
+      <li xml:lang="el">Εξαγωγή σε πλήρη ανάλυση, με απόδοση στον διακομιστή με τους ίδιους τύπους της προεπισκόπησης.</li>
+      <li xml:lang="es">Exportación a resolución completa, calculada en el servidor con las mismas fórmulas que ves.</li>
+      <li xml:lang="et">Eksport täislahutusega, renderdatud serveris samade valemitega nagu eelvaates.</li>
+      <li xml:lang="fi">Vienti täydellä resoluutiolla, renderöitynä palvelimella samoilla kaavoilla kuin esikatselussa.</li>
+      <li xml:lang="fr">Export en pleine résolution, calculé sur le serveur avec les mêmes formules que celles affichées.</li>
+      <li xml:lang="hr">Izvoz u punoj razlučivosti, iscrtan na poslužitelju istim formulama kao u pretpregledu.</li>
+      <li xml:lang="hu">Exportálás teljes felbontásban, a szerveren az előnézettel azonos képletekkel renderelve.</li>
+      <li xml:lang="is">Útflutningur í fullri upplausn, unninn á þjóninum með sömu formúlum og í forskoðuninni.</li>
+      <li xml:lang="it">Esportazione a piena risoluzione, calcolata sul server con le stesse formule che hai visto.</li>
+      <li xml:lang="lt">Eksportavimas visa raiška, atvaizduojamas serveryje tomis pačiomis formulėmis kaip peržiūroje.</li>
+      <li xml:lang="lv">Eksports pilnā izšķirtspējā, renderēts serverī ar tām pašām formulām kā priekšskatījumā.</li>
+      <li xml:lang="nb">Eksport i full oppløsning, beregnet på serveren med de samme formlene som i forhåndsvisningen.</li>
+      <li xml:lang="nl">Exporteren in volledige resolutie, op de server gerenderd met dezelfde formules als in het voorbeeld.</li>
+      <li xml:lang="pl">Eksport w pełnej rozdzielczości, renderowany na serwerze tymi samymi formułami co podgląd.</li>
+      <li xml:lang="pt">Exportação em resolução total, processada no servidor com as mesmas fórmulas da pré-visualização.</li>
+      <li xml:lang="ro">Export la rezoluție completă, randat pe server cu aceleași formule ca în previzualizare.</li>
+      <li xml:lang="sk">Export v plnom rozlíšení, vykreslený na serveri rovnakými vzorcami ako náhľad.</li>
+      <li xml:lang="sl">Izvoz v polni ločljivosti, upodobljen na strežniku z enakimi formulami kot v predogledu.</li>
+      <li xml:lang="sv">Export i full upplösning, renderad på servern med samma formler som i förhandsvisningen.</li>
+      <li>Trash with restore.</li>
+      <li xml:lang="bg">Кошче с възстановяване.</li>
+      <li xml:lang="cs">Koš s obnovením.</li>
+      <li xml:lang="da">Papirkurv med gendannelse.</li>
+      <li xml:lang="de">Papierkorb mit Wiederherstellung.</li>
+      <li xml:lang="el">Κάδος με επαναφορά.</li>
+      <li xml:lang="es">Papelera con restaurar.</li>
+      <li xml:lang="et">Taastamisvõimalusega prügikast.</li>
+      <li xml:lang="fi">Roskakori palautuksineen.</li>
+      <li xml:lang="fr">Corbeille avec restauration.</li>
+      <li xml:lang="hr">Smeće s vraćanjem.</li>
+      <li xml:lang="hu">Kuka visszaállítással.</li>
+      <li xml:lang="is">Rusl með endurheimt.</li>
+      <li xml:lang="it">Cestino con ripristino.</li>
+      <li xml:lang="lt">Šiukšlinė su atkūrimu.</li>
+      <li xml:lang="lv">Atkritne ar atjaunošanu.</li>
+      <li xml:lang="nb">Papirkurv med gjenoppretting.</li>
+      <li xml:lang="nl">Prullenbak met herstel.</li>
+      <li xml:lang="pl">Kosz z przywracaniem.</li>
+      <li xml:lang="pt">Lixo com restauro.</li>
+      <li xml:lang="ro">Coș cu restaurare.</li>
+      <li xml:lang="sk">Kôš s obnovením.</li>
+      <li xml:lang="sl">Koš z obnovitvijo.</li>
+      <li xml:lang="sv">Papperskorg med återställning.</li>
+      <li>Originals live in your Sytue Drive; derivatives are a regenerable cache.</li>
+      <li xml:lang="bg">Оригиналите са в Sytue Drive; производните са кеш, който може да се генерира отново.</li>
+      <li xml:lang="cs">Originály jsou ve vašem Sytue Drive; odvozené verze jsou obnovitelná mezipaměť.</li>
+      <li xml:lang="da">Originalerne ligger i dit Sytue Drive; afledte versioner er en cache, der kan genskabes.</li>
+      <li xml:lang="de">Die Originale liegen in Ihrem Sytue Drive; Ableitungen sind ein regenerierbarer Cache.</li>
+      <li xml:lang="el">Τα πρωτότυπα βρίσκονται στο Sytue Drive σας· τα παράγωγα είναι προσωρινή μνήμη που αναδημιουργείται.</li>
+      <li xml:lang="es">Los originales viven en tu Sytue Drive; las derivadas son caché regenerable.</li>
+      <li xml:lang="et">Originaalid asuvad teie Sytue Drive’is; tuletised on uuesti loodav vahemälu.</li>
+      <li xml:lang="fi">Alkuperäiset ovat Sytue Drivessasi; johdannaiset ovat uudelleen luotava välimuisti.</li>
+      <li xml:lang="fr">Les originaux vivent dans votre Sytue Drive ; les dérivés sont un cache régénérable.</li>
+      <li xml:lang="hr">Izvornici su u vašem Sytue Driveu; izvedenice su predmemorija koja se može ponovno stvoriti.</li>
+      <li xml:lang="hu">Az eredetik az Ön Sytue Drive-jában vannak; a származékok újragenerálható gyorsítótárat alkotnak.</li>
+      <li xml:lang="is">Frumritin eru í Sytue Drive-inu þínu; afleiddar útgáfur eru skyndiminni sem hægt er að endurgera.</li>
+      <li xml:lang="it">Gli originali vivono nel tuo Sytue Drive; i derivati sono una cache rigenerabile.</li>
+      <li xml:lang="lt">Originalai saugomi jūsų Sytue Drive; išvestinės versijos yra atkuriama talpykla.</li>
+      <li xml:lang="lv">Oriģināli atrodas jūsu Sytue Drive; atvasinājumi ir atjaunojama kešatmiņa.</li>
+      <li xml:lang="nb">Originalene ligger i Sytue Drive; avledede versjoner er en hurtigbuffer som kan gjenskapes.</li>
+      <li xml:lang="nl">De originelen staan in je Sytue Drive; afgeleide versies zijn een cache die opnieuw te maken is.</li>
+      <li xml:lang="pl">Oryginały są na Twoim Sytue Drive; wersje pochodne to pamięć podręczna, którą można odtworzyć.</li>
+      <li xml:lang="pt">Os originais ficam no seu Sytue Drive; os derivados são uma cache regenerável.</li>
+      <li xml:lang="ro">Originalele se află în Sytue Drive; derivatele sunt un cache care se poate regenera.</li>
+      <li xml:lang="sk">Originály sú vo vašom Sytue Drive; odvodené verzie sú obnoviteľná vyrovnávacia pamäť.</li>
+      <li xml:lang="sl">Izvirniki so v vašem Sytue Drive; izpeljanke so predpomnilnik, ki ga je mogoče znova ustvariti.</li>
+      <li xml:lang="sv">Originalen finns i din Sytue Drive; härledda versioner är en cache som kan återskapas.</li>
+      <li>EXIF data read from the file itself; everything in the European Union.</li>
+      <li xml:lang="bg">Данни EXIF, прочетени от самия файл; всичко в Европейския съюз.</li>
+      <li xml:lang="cs">Údaje EXIF čtené přímo ze souboru; vše v Evropské unii.</li>
+      <li xml:lang="da">EXIF-data læst fra selve filen; alt i Den Europæiske Union.</li>
+      <li xml:lang="de">EXIF-Daten direkt aus der Datei gelesen; alles in der Europäischen Union.</li>
+      <li xml:lang="el">Δεδομένα EXIF που διαβάζονται από το ίδιο το αρχείο· όλα στην Ευρωπαϊκή Ένωση.</li>
+      <li xml:lang="es">Datos EXIF leídos del propio fichero; todo en la Unión Europea.</li>
+      <li xml:lang="et">EXIF-andmed loetakse failist endast; kõik Euroopa Liidus.</li>
+      <li xml:lang="fi">EXIF-tiedot luetaan itse tiedostosta; kaikki Euroopan unionissa.</li>
+      <li xml:lang="fr">Données EXIF lues dans le fichier lui-même ; tout dans l’Union européenne.</li>
+      <li xml:lang="hr">Podaci EXIF čitaju se iz same datoteke; sve u Europskoj uniji.</li>
+      <li xml:lang="hu">Az EXIF-adatokat magából a fájlból olvassuk; minden az Európai Unióban.</li>
+      <li xml:lang="is">EXIF-gögn lesin úr skránni sjálfri; allt innan Evrópusambandsins.</li>
+      <li xml:lang="it">Dati EXIF letti dal file stesso; tutto nell’Unione europea.</li>
+      <li xml:lang="lt">EXIF duomenys skaitomi iš paties failo; viskas Europos Sąjungoje.</li>
+      <li xml:lang="lv">EXIF dati tiek nolasīti no paša faila; viss Eiropas Savienībā.</li>
+      <li xml:lang="nb">EXIF-data lest fra selve filen; alt i Den europeiske union.</li>
+      <li xml:lang="nl">EXIF-gegevens uit het bestand zelf gelezen; alles in de Europese Unie.</li>
+      <li xml:lang="pl">Dane EXIF odczytywane z samego pliku; wszystko w Unii Europejskiej.</li>
+      <li xml:lang="pt">Dados EXIF lidos do próprio ficheiro; tudo na União Europeia.</li>
+      <li xml:lang="ro">Date EXIF citite din fișierul însuși; totul în Uniunea Europeană.</li>
+      <li xml:lang="sk">Údaje EXIF čítané priamo zo súboru; všetko v Európskej únii.</li>
+      <li xml:lang="sl">Podatki EXIF, prebrani iz same datoteke; vse v Evropski uniji.</li>
+      <li xml:lang="sv">EXIF-data läses från själva filen; allt i Europeiska unionen.</li>
+      <li>Multiple selection by month: to a new album, to the trash or downloaded in one go.</li>
+      <li xml:lang="bg">Избор на няколко снимки по месец: в нов албум, в кошчето или изтегляне наведнъж.</li>
+      <li xml:lang="cs">Vícenásobný výběr po měsících: do nového alba, do koše nebo stažení najednou.</li>
+      <li xml:lang="da">Vælg flere efter måned: til et nyt album, til papirkurven eller download på én gang.</li>
+      <li xml:lang="de">Mehrfachauswahl nach Monat: in ein neues Album, in den Papierkorb oder auf einmal heruntergeladen.</li>
+      <li xml:lang="el">Πολλαπλή επιλογή ανά μήνα: σε νέο άλμπουμ, στον κάδο ή λήψη με μία κίνηση.</li>
+      <li xml:lang="es">Selección múltiple por mes: a un álbum nuevo, a la papelera o descargadas de una vez.</li>
+      <li xml:lang="et">Mitmikvalik kuu kaupa: uude albumisse, prügikasti või korraga allalaadimiseks.</li>
+      <li xml:lang="fi">Monivalinta kuukausittain: uuteen albumiin, roskakoriin tai ladattavaksi kerralla.</li>
+      <li xml:lang="fr">Sélection multiple par mois : vers un nouvel album, vers la corbeille ou téléchargées d’un coup.</li>
+      <li xml:lang="hr">Višestruki odabir po mjesecu: u novi album, u smeće ili preuzimanje odjednom.</li>
+      <li xml:lang="hu">Többszörös kijelölés hónaponként: új albumba, a kukába vagy egyszerre letöltve.</li>
+      <li xml:lang="is">Val á mörgum eftir mánuðum: í nýtt albúm, í ruslið eða niðurhal í einu.</li>
+      <li xml:lang="it">Selezione multipla per mese: in un nuovo album, nel cestino o scaricate in una volta.</li>
+      <li xml:lang="lt">Kelių nuotraukų pasirinkimas pagal mėnesį: į naują albumą, į šiukšlinę arba atsisiuntimas vienu kartu.</li>
+      <li xml:lang="lv">Vairāku attēlu atlase pa mēnešiem: uz jaunu albumu, uz atkritni vai lejupielāde vienā reizē.</li>
+      <li xml:lang="nb">Flervalg per måned: til et nytt album, til papirkurven eller last ned alt på én gang.</li>
+      <li xml:lang="nl">Meervoudige selectie per maand: naar een nieuw album, naar de prullenbak of in één keer downloaden.</li>
+      <li xml:lang="pl">Wielokrotny wybór według miesiąca: do nowego albumu, do kosza lub do pobrania za jednym razem.</li>
+      <li xml:lang="pt">Seleção múltipla por mês: para um álbum novo, para o lixo ou transferir de uma vez.</li>
+      <li xml:lang="ro">Selecție multiplă pe luni: într-un album nou, în coș sau descărcare dintr-odată.</li>
+      <li xml:lang="sk">Viacnásobný výber po mesiacoch: do nového albumu, do koša alebo stiahnutie naraz.</li>
+      <li xml:lang="sl">Večkratna izbira po mesecih: v nov album, v koš ali prenos naenkrat.</li>
+      <li xml:lang="sv">Markera flera per månad: till ett nytt album, till papperskorgen eller ladda ned alla på en gång.</li>
+      <li>Slideshow, full size, rotate from the viewer and cropping with a fixed ratio.</li>
+      <li xml:lang="bg">Слайдшоу, пълен размер, завъртане от прегледа и изрязване с фиксирано съотношение.</li>
+      <li xml:lang="cs">Prezentace, plná velikost, otočení z prohlížeče a ořez s pevným poměrem stran.</li>
+      <li xml:lang="da">Diasshow, fuld størrelse, rotation fra fremviseren og beskæring med fast forhold.</li>
+      <li xml:lang="de">Diashow, Originalgröße, Drehen im Betrachter und Zuschnitt mit festem Seitenverhältnis.</li>
+      <li xml:lang="el">Προβολή παρουσίασης, πλήρες μέγεθος, περιστροφή από την προβολή και περικοπή με σταθερή αναλογία.</li>
+      <li xml:lang="es">Pase automático, tamaño real, giro desde el visor y recorte con proporción fija.</li>
+      <li xml:lang="et">Slaidiseanss, täissuurus, pööramine vaaturist ja kärpimine fikseeritud kuvasuhtega.</li>
+      <li xml:lang="fi">Diaesitys, täysi koko, kierto katselusta ja rajaus kiinteällä kuvasuhteella.</li>
+      <li xml:lang="fr">Diaporama, taille réelle, rotation depuis la visionneuse et recadrage à proportion fixe.</li>
+      <li xml:lang="hr">Dijaprojekcija, puna veličina, zakretanje iz preglednika i obrezivanje s fiksnim omjerom.</li>
+      <li xml:lang="hu">Diavetítés, teljes méret, forgatás a megjelenítőből és vágás rögzített képaránnyal.</li>
+      <li xml:lang="is">Skyggnusýning, full stærð, snúningur úr skoðaranum og skurður með föstu hlutfalli.</li>
+      <li xml:lang="it">Presentazione, dimensione reale, rotazione dal visore e ritaglio con proporzione fissa.</li>
+      <li xml:lang="lt">Skaidrių peržiūra, visas dydis, pasukimas iš peržiūros ir apkarpymas fiksuotu santykiu.</li>
+      <li xml:lang="lv">Slaidrāde, pilns izmērs, pagriešana no skatītāja un apgriešana ar fiksētu malu attiecību.</li>
+      <li xml:lang="nb">Lysbildefremvisning, full størrelse, rotasjon fra visningen og beskjæring med fast forhold.</li>
+      <li xml:lang="nl">Diavoorstelling, volledige grootte, draaien vanuit de viewer en bijsnijden met vaste verhouding.</li>
+      <li xml:lang="pl">Pokaz slajdów, pełny rozmiar, obrót z przeglądarki i kadrowanie ze stałymi proporcjami.</li>
+      <li xml:lang="pt">Apresentação de diapositivos, tamanho real, rotação a partir do visualizador e recorte com proporção fixa.</li>
+      <li xml:lang="ro">Prezentare, dimensiune completă, rotire din vizualizator și decupare cu raport fix.</li>
+      <li xml:lang="sk">Prezentácia, plná veľkosť, otočenie z prehliadača a orezanie s pevným pomerom strán.</li>
+      <li xml:lang="sl">Diaprojekcija, polna velikost, sukanje iz pregledovalnika in obrezovanje s fiksnim razmerjem.</li>
+      <li xml:lang="sv">Bildspel, full storlek, rotation från visningen och beskärning med fast förhållande.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.photos.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#fce7f3</color>
+    <color type="primary" scheme_preference="dark">#831843</color>
+  </branding>
+  <categories>
+    <category>Graphics</category>
+    <category>Photography</category>
+    <category>Viewer</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>EXIF</keyword>
+    <keyword>album</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Photos</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/photos/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Photos</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/photos/capturas/mac-2.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

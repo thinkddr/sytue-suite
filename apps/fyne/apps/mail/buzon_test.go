@@ -37,6 +37,8 @@ import (
 // servicioFalso es el servidor de Mail en memoria. Apunta cada llamada para que el
 // guardián compruebe QUÉ se pidió, no solo qué se pintó.
 type servicioFalso struct {
+	plantillas     []api.MailTemplate
+	errPlantillas  error
 	carpetas       []api.Mailbox
 	paginas        map[string][]api.MailMessage // cursor → página
 	siguiente      map[string]string            // cursor → cursor de la siguiente

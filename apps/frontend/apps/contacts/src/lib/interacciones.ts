@@ -6,7 +6,8 @@
  * con esa persona, sacados de la búsqueda federada del Hub. Solo lectura: la
  * ficha no guarda nada de esto, lo pregunta cada vez que se abre.
  *
- * Funciones puras (sin red) para que el BFF y los tests compartan la regla.
+ * Funciones puras (sin red) para que el BFF y los tests compartan la regla. Las apps
+ * nativas tienen la suya (apps/fyne/contactos/interacciones.go), con los mismos casos.
  */
 import type { SearchResponse, SearchResult } from '@sytue/api-clients';
 import type { ProductKey } from '@sytue/config';

@@ -9,7 +9,10 @@ import "git.sytue.eu/sytue/one/apps/fyne/llamada"
 
 // Sistema es el hueco de js/wasm: miniaudio es cgo y ese destino no tiene tarjeta (ver
 // llamada_sin.go).
-type Sistema struct{ Micro, Altavoz string }
+type Sistema struct {
+	Micro, Altavoz string
+	Aviso          bool
+}
 
 var _ llamada.Dispositivo = Sistema{}
 

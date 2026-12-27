@@ -1,0 +1,17 @@
+# Flathub verified apps for eu.sytue (Sytue Projects, S.L.)
+# https://docs.flathub.org/docs/for-app-authors/verification
+# Paste the verification UUID from the Flathub Developer Portal under each app ID.
+
+# eu.sytue.one (Sytue One)
+
+# eu.sytue.mail (Sytue Mail)
+
+# eu.sytue.calendar (Sytue Calendar)
+
+# eu.sytue.notes (Sytue Notepads)
+
+# eu.sytue.drive (Sytue Drive)
+
+# eu.sytue.photos (Sytue Photos)
+
+# eu.sytue.rooms (Sytue Rooms)

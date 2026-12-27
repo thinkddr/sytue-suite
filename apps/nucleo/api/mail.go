@@ -93,6 +93,11 @@ type MailMessage struct {
 	// ordena las listas por ella (lo devuelto sube arriba, como en Gmail) y la fila la
 	// enseña en lugar de la llegada. Nil si no se pospuso o se trajo a mano.
 	UnsnoozedAt *time.Time `json:"unsnoozed_at,omitempty"`
+	// AuthSPF, AuthDKIM y AuthDMARC son lo que el MX comprobó del remitente al recibir
+	// («pass», «fail», «softfail»…); vacío, no se comprobó.
+	AuthSPF   string `json:"auth_spf,omitempty"`
+	AuthDKIM  string `json:"auth_dkim,omitempty"`
+	AuthDMARC string `json:"auth_dmarc,omitempty"`
 }
 
 // FechaDeOrden es por lo que el servicio ordena las listas: la vuelta de

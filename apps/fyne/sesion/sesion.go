@@ -1434,7 +1434,7 @@ func (s *Suite) latido(ctx context.Context) {
 	if s.latidoEnPausa() {
 		return // pasó al fondo mientras se preguntaba: no se publica
 	}
-	if nueva, err := s.Hub.PonerPresencia(ctx, estado, m.Texto); err == nil {
+	if nueva, err := s.Hub.PonerPresencia(ctx, estado, m.Texto, zonaPropia()); err == nil {
 		s.mu.Lock()
 		s.haciaDonde = nueva
 		s.mu.Unlock()

@@ -62,6 +62,8 @@ type redaccion struct {
 	formato  *ui.BotonIcono
 	adjuntar *ui.Boton
 	firmas   *ui.Boton
+	// plantillas es nil en un correo que no las tiene (plantillas.go).
+	plantillas *ui.Boton
 	// minimizada: el diálogo está guardado a un lado y al pie queda su pestaña (minimizar.go).
 	minimizada          bool
 	minimizar           *ui.Boton
@@ -311,6 +313,11 @@ func (b *Buzon) abrirRedactor(br Borrador) {
 		firmas.AlPulsar = func() { b.menuFirmas(rd).Mostrar(firmas) }
 		rd.firmas = firmas
 		izquierda = slices.Insert(izquierda, 2, fyne.CanvasObject(firmas))
+	}
+	// «Plantillas» va entre «Adjuntar» y las firmas, y se leen cada vez que se redacta.
+	if rd.plantillas = b.botonPlantillas(rd); rd.plantillas != nil {
+		izquierda = slices.Insert(izquierda, 2, fyne.CanvasObject(rd.plantillas))
+		b.leerPlantillas()
 	}
 	pie := &pieRedactor{
 		ancho: ancho, izquierda: izquierda, derecha: derecha, estirar: estirar,
@@ -794,7 +801,7 @@ func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
 	for _, x := range []*ui.Boton{rd.guardar, rd.enviar, rd.descartar, rd.minimizar} {
 		x.Refresh()
 	}
-	for _, x := range []*ui.Boton{rd.adjuntar, rd.firmas} {
+	for _, x := range []*ui.Boton{rd.adjuntar, rd.plantillas, rd.firmas} {
 		if x != nil {
 			x.Inerte = bloqueaHerr
 			x.Refresh()
@@ -1271,6 +1278,8 @@ func (b *Buzon) abrirAjuste(clave string) {
 	switch clave {
 	case "signature":
 		b.editarFirma()
+	case "templates":
+		b.verPlantillas()
 	case "scheduled":
 		b.verProgramados()
 	case "vacation":

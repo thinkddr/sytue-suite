@@ -1020,8 +1020,10 @@ type FilaMensaje struct {
 	hora           *canvas.Text
 	nombre         *canvas.Text
 	insignia       *ui.Insignia
-	cuerpo         *CuerpoRico
-	reacciones     []fyne.CanvasObject
+	// sobreAvatar y sobreNombre son los botones que abren la ficha del autor; nil, no hay.
+	sobreAvatar, sobreNombre *botonPersona
+	cuerpo                   *CuerpoRico
+	reacciones               []fyne.CanvasObject
 	// masReaccion es el «+» del final de las reacciones.
 	masReaccion *MasReaccion
 	objetos     []fyne.CanvasObject
@@ -1390,6 +1392,7 @@ func (f *FilaMensaje) CreateRenderer() fyne.WidgetRenderer {
 			f.insignia = ui.NuevaInsignia(f.T.T("message.bot", nil), ui.InsigniaNeutra)
 			f.objetos = append(f.objetos, f.insignia)
 		}
+		f.montarPersona()
 	}
 	f.montarLineaEnHilo()
 	if f.Mensaje.Prioridad != Normal && !f.EnHilo {
@@ -1539,6 +1542,7 @@ func (r *filaMensajeRenderer) Layout(t fyne.Size) {
 		anchoNombre := ui.Truncar(f.nombre, f.Mensaje.Autor.Nombre, tema.TextoSM, ui.SemiNegrita,
 			max(t.Width-canalon-nx, 0))
 		ui.ColocarTexto(f.nombre, tema.TextoSM, nx, y)
+		f.colocarPersona(fyne.NewPos(nx, y), anchoNombre)
 		nx += anchoNombre + HuecoNombre
 		if f.insignia != nil {
 			m := ui.MedidaInsignia(f.insignia.Texto)

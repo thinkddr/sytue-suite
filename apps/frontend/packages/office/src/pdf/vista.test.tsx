@@ -74,6 +74,8 @@ let formas = 1;
 let analisis: { num_imagenes: number; avisos: string[] };
 /** Lo que tarda en llegar el dibujo de las páginas. */
 let sinDibujo: Promise<void> | null = null;
+/** Lo que tardan en leerse los objetos. */
+let sinObjetos: Promise<void> | null = null;
 let falla = false;
 /** Sus destinos con nombre. */
 let destinos: DestinoConNombre[] = [];
@@ -108,7 +110,7 @@ beforeEach(() => {
   impreso = '';
   [sinReleer, pintadas] = [false, false];
   formas = 1;
-  sinDibujo = null;
+  [sinDibujo, sinObjetos] = [null, null];
   analisis = { num_imagenes: 2, avisos: ['avisoSubconjunto'] };
   falla = false;
   propuesta = { marcadores: [], de_etiquetas: false, leidas: 9 };
@@ -161,7 +163,8 @@ beforeEach(() => {
       return json({
         imagenes: [{ id: '7', pagina: 0, rect: [10, 10, 90, 90], ancho: 8, alto: 8 }],
       });
-    if (cuerpo.op === 'objetos')
+    if (cuerpo.op === 'objetos') {
+      if (sinObjetos) await sinObjetos;
       return json({
         objetos: Array.from({ length: formas }, (_, i) => ({
           id: `${i}`,
@@ -172,6 +175,7 @@ beforeEach(() => {
           grosor: 1,
         })),
       });
+    }
     if (cuerpo.op === 'textos')
       return json({
         textos: [
@@ -1975,6 +1979,58 @@ test('los objetos: con su herramienta, y lo que se escribe en la barra no se pie
   await hasta(() => !elegido(), 'que se suelte');
   await tecla('Escape');
   await hasta(() => !hay('[data-objeto]'), 'que se deje la herramienta');
+});
+
+// VISTO EN ROJO: Escape lo soltaba y, al acabar de leerse la página, volvía a estar elegido.
+test('lo que se suelta mientras se guarda o se vuelve a leer la página se queda suelto', async () => {
+  await abrir();
+  await pulsar(t('pdf.menu.organize'));
+  await pulsar(t('pdf.tool.objects'));
+  await hasta(() => hay('[data-objeto]'), 'los objetos');
+  const elegido = () => hay('[data-lo-elegido]');
+  const veces = (op: string) => pedidos.filter((x) => x.cuerpo.op === op).length;
+  /** Elige el objeto y le cambia el grosor. */
+  const cambiarlo = async (grosor: string) => {
+    document
+      .querySelector('[data-objeto]')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await hasta(elegido, 'lo elegido');
+    const campo = document.querySelector<HTMLInputElement>(
+      `input[aria-label="${t('drawing.prop.lineWidth')}"]`,
+    )!;
+    await escribir(campo, grosor);
+    campo.dispatchEvent(new Event('change', { bubbles: true }));
+  };
+  const retener = (): [Promise<void>, () => void] => {
+    let seguir!: () => void;
+    return [new Promise<void>((r) => (seguir = r)), () => seguir()];
+  };
+
+  // Mientras se vuelve a leer.
+  let [espera, seguir] = retener();
+  sinObjetos = espera;
+  let leidas = veces('objetos');
+  await cambiarlo('4');
+  await hasta(() => veces('objetos') > leidas, 'que se vuelva a leer');
+  expect(elegido()).toBe(true);
+  await tecla('Escape');
+  expect(elegido()).toBe(false);
+  seguir();
+  await tick(60);
+  expect([elegido(), hay('[data-objeto]')]).toEqual([false, true]);
+
+  // Y mientras se guarda.
+  [espera, seguir] = retener();
+  [sinObjetos, sinGuardarse] = [null, espera];
+  leidas = veces('objetos');
+  await cambiarlo('5');
+  await hasta(() => veces('editar-imagen') === 2, 'el cambio');
+  await tecla('Escape');
+  expect(elegido()).toBe(false);
+  seguir();
+  await hasta(() => veces('objetos') > leidas, 'que se vuelva a leer');
+  await tick(60);
+  expect([elegido(), hay('[data-objeto]')]).toEqual([false, true]);
 });
 
 test('una página con más formas de las que se dan lo dice', async () => {

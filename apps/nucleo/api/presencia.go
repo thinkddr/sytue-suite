@@ -40,6 +40,9 @@ type Presencia struct {
 	Estado   EstadoPresencia `json:"state"`
 	Mensaje  string          `json:"status,omitempty"`
 	UltimaEn time.Time       `json:"last_seen"`
+	// Zona es la zona IANA del dispositivo con el que late («Europe/Madrid»): de ella sale
+	// su hora local en la ficha de Rooms. Vacía si está desconectada o no la dice.
+	Zona string `json:"tz,omitempty"`
 }
 
 // MaxPresencias es el tope del Hub por consulta (`QueryPresence`: 200); de ahí para
@@ -79,11 +82,16 @@ func (h *Hub) presencias(ctx context.Context, subjects []string) ([]Presencia, e
 // PonerPresencia publica la propia y devuelve cada cuánto hay que repetirlo para no
 // caducar (Hub: PUT /presence). El Hub tiene la presencia en una clave con TTL, así que
 // quien deja de latir pasa a `offline` solo.
-func (h *Hub) PonerPresencia(ctx context.Context, e EstadoPresencia, mensaje string) (time.Duration, error) {
+//
+// `zona` es la zona IANA de este dispositivo, o "" si no se sabe. Va en TODOS los latidos:
+// cada uno reemplaza al anterior entero, así que uno sin ella borra la hora local que los
+// demás ven en la ficha de esta persona, también la que hubiera puesto la web.
+func (h *Hub) PonerPresencia(ctx context.Context, e EstadoPresencia, mensaje, zona string) (time.Duration, error) {
 	cuerpo, err := json.Marshal(struct {
 		State  EstadoPresencia `json:"state"`
 		Status string          `json:"status,omitempty"`
-	}{e, mensaje})
+		Zona   string          `json:"tz,omitempty"`
+	}{e, mensaje, zona})
 	if err != nil {
 		return 0, err
 	}

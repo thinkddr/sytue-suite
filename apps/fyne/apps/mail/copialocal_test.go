@@ -254,9 +254,9 @@ func TestLaCopiaSigueAlBorradorQueSustituyeElServicio(t *testing.T) {
 	s := servicioConTodas()
 	st := almacenDePrueba(t)
 	b, pendientes := buzonConCopia(t, s, st)
-	var colgadas []func()
-	b.Lanzar = func(f func()) { colgadas = append(colgadas, f) }
 	b.abrirRedactor(Borrador{Asunto: "Versión 1"})
+	var colgadas []func() // desde aquí: abrir el redactor también pide las plantillas
+	b.Lanzar = func(f func()) { colgadas = append(colgadas, f) }
 	rd := b.redaccion
 	rd.r.AlCambiar()
 	(*pendientes)[len(*pendientes)-1]() // autoguardado: copia y guardado en marcha

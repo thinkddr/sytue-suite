@@ -421,7 +421,7 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 	return &editor.Compartir{
 		T: a.T, Svc: a.portada.Svc, ID: id, Titulo: titulo,
 		Enlace: a.EnlaceDoc(id), EnlacePublico: a.EnlacePublico,
-		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio,
+		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio, Idioma: a.Idioma,
 	}
 }
 

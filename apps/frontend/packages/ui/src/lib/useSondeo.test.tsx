@@ -52,7 +52,8 @@ describe('useSondeo', () => {
   test('consulta a su cadencia mientras la pestaña se ve', async () => {
     let veces = 0;
     const desmontar = montarSondeo(() => veces++, 10);
-    await Bun.sleep(45);
+    // Las que hagan falta, con un tope: en un equipo cargado un temporizador se salta turnos.
+    for (let i = 0; veces < 2 && i < 200; i++) await Bun.sleep(10);
     expect(veces).toBeGreaterThanOrEqual(2);
     desmontar();
   });

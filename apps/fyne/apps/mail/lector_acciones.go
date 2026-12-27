@@ -76,8 +76,8 @@ func finalDeMaquina(m string) string {
 }
 
 // losAvisos son los de esta tarjeta desplegada, o nil: sus destinatarios enteros, si se han
-// pedido; que es la primera vez que escribe; los enlaces que mienten; el código que trae, y lo
-// encontrado con «Buscar en la conversación».
+// pedido; que es la primera vez que escribe; si el remitente es quien dice ser; los enlaces que
+// mienten; el código que trae, y lo encontrado con «Buscar en la conversación».
 func (t *TarjetaMensaje) losAvisos() *avisosTarjeta {
 	if !t.Expandida || t.L == nil {
 		return nil
@@ -91,50 +91,59 @@ func (t *TarjetaMensaje) losAvisos() *avisosTarjeta {
 	todas := t.todas && t.masDirecciones()
 	primera := l.PrimeraVez != nil && l.esElUltimo(t.Mensaje.ID) && l.PrimeraVez(t.Mensaje)
 	hallado := l.halladoEn(t.Mensaje.ID)
-	if !todas && !primera && len(c.Enganosos) == 0 && codigo == "" && len(hallado) == 0 {
+	remitente := t.Mensaje.Autenticacion.Resumen()
+	if !todas && !primera && remitente == SinResumen && len(c.Enganosos) == 0 && codigo == "" && len(hallado) == 0 {
 		t.avisos = nil
 		return nil
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	clave := fmt.Sprint(todas, primera, c.Enganosos, codigo, hallado, v)
+	clave := fmt.Sprint(todas, primera, remitente, t.verificacion, c.Enganosos, codigo, hallado, v)
 	if t.avisos != nil && t.avisos.clave == clave {
 		return t.avisos
 	}
 	a := &avisosTarjeta{clave: clave}
-	poner := func(o fyne.CanvasObject, alto func(float32) float32, suelto bool) {
-		a.bloques = append(a.bloques, bloqueAviso{o, alto, suelto})
-	}
-	ayuda := func(x *ui.AyudaEnLinea) {
-		poner(x, func(ancho float32) float32 { return ui.AltoAyudaEnLinea(x, ancho) }, false)
-	}
 	if todas {
 		d := nuevasDirecciones(t.direccionesEnteras())
-		poner(d.campo, d.alto, false)
+		a.poner(d.campo, d.alto, false)
 	}
 	if primera {
-		ayuda(ui.NuevaAyudaEnLinea(tr.T("firstTime.banner", i18n.Vars{"address": t.Mensaje.De[0].Correo})).ConTono(ui.AyudaInfo))
+		a.ayuda(ui.NuevaAyudaEnLinea(tr.T("firstTime.banner", i18n.Vars{"address": t.Mensaje.De[0].Correo})).ConTono(ui.AyudaInfo))
 	}
+	t.avisarRemitente(a, remitente)
 	if len(c.Enganosos) > 0 {
-		frases := make([]string, 0, len(c.Enganosos))
-		for _, e := range c.Enganosos {
-			frases = append(frases, tr.T("reader.deceptiveItem",
-				i18n.Vars{"shown": finalDeMaquina(e.Dice), "actual": finalDeMaquina(e.Lleva)}))
-		}
-		ayuda(ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
-			ConTono(ui.AyudaAviso).ConTitulo(tr.T("reader.deceptiveTitle", nil)))
+		a.ayuda(t.avisoEnganosos(c.Enganosos))
 	}
 	if codigo != "" {
 		copiar := ui.NuevoBoton(tr.T("reader.copyCode", i18n.Vars{"code": codigo}),
 			func() { l.AlCopiarCodigo(codigo) }).Con(ui.Secundario, ui.TallaSM)
 		copiar.Icono, copiar.TamIcono = iconos.Copias, TallaGlifoLector
-		poner(copiar, func(float32) float32 { return altoBotonCita() }, true)
+		a.poner(copiar, func(float32) float32 { return altoBotonCita() }, true)
 	}
 	if len(hallado) > 0 {
 		f := nuevosFragmentos(hallado, v)
-		poner(f, func(float32) float32 { return f.MinSize().Height }, false)
+		a.poner(f, func(float32) float32 { return f.MinSize().Height }, false)
 	}
 	t.avisos = a
 	return a
+}
+
+// avisoEnganosos nombra los enlaces que dicen una máquina y llevan a otra.
+func (t *TarjetaMensaje) avisoEnganosos(enlaces []EnlaceEnganoso) *ui.AyudaEnLinea {
+	frases := make([]string, 0, len(enlaces))
+	for _, e := range enlaces {
+		frases = append(frases, t.L.T.T("reader.deceptiveItem",
+			i18n.Vars{"shown": finalDeMaquina(e.Dice), "actual": finalDeMaquina(e.Lleva)}))
+	}
+	return ui.NuevaAyudaEnLinea(strings.Join(frases, " · ")).
+		ConTono(ui.AyudaAviso).ConTitulo(t.L.T.T("reader.deceptiveTitle", nil))
+}
+
+func (a *avisosTarjeta) poner(o fyne.CanvasObject, alto func(float32) float32, suelto bool) {
+	a.bloques = append(a.bloques, bloqueAviso{o, alto, suelto})
+}
+
+func (a *avisosTarjeta) ayuda(x *ui.AyudaEnLinea) {
+	a.poner(x, func(ancho float32) float32 { return ui.AltoAyudaEnLinea(x, ancho) }, false)
 }
 
 func (a *avisosTarjeta) alto(util float32) float32 {

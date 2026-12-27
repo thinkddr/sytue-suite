@@ -23,6 +23,9 @@ type ExtrasFila struct {
 	// Canales son los nombres que un `#canal` puede enlazar, y AlCanal abre el suyo.
 	Canales []string
 	AlCanal func(nombre string)
+	// AlPersona abre la ficha del autor bajo el avatar o el nombre pulsado
+	// (tarjetapersona.go); nil, ni uno ni otro se pulsan.
+	AlPersona func(a Autor, disparador fyne.CanvasObject)
 	// Recientes son sus emoji, el último usado primero.
 	Recientes []string
 	// Borrandose dice si un mensaje espera su plazo para borrarse, y AlDeshacer lo salva.

@@ -120,6 +120,9 @@ func (p *Pantalla) ficha() fyne.CanvasObject {
 	if t := p.mismaOrganizacion(c); t != nil {
 		piezas = append(piezas, ui.Espaciador(MargenTarjetaFicha), t)
 	}
+	if t := p.tarjetaInteracciones(v); t != nil {
+		piezas = append(piezas, ui.Espaciador(MargenTarjetaFicha), t)
+	}
 	cuerpo := ui.EnColumna(0, piezas...)
 	// `mx-auto w-full max-w-3xl p-*`: la ficha se centra y se acota. Con el hueco del «+»
 	// al final (`sytue-reserva-flotante` en ContactDetail.tsx): en escritorio flota sobre

@@ -141,7 +141,9 @@ func TestPegarUnaCapturaGrande(t *testing.T) {
 	}, notaTexto("a", "Obra", ""))
 	p.imagenDelPortapapeles = func(context.Context) ([]byte, error) { return b.Bytes(), nil }
 	p.pegarImagenEnCuerpo("a", editorNotas(t, "<p></p>"))
-	esperar(t, func() bool { return slices.Contains(falso.rutas(), "PUT /notes/a") })
+	// Reducir y volver a comprimir 1600×1000 de ruido con -race son diez segundos en un
+	// equipo libre, y más en el runner.
+	esperarDurante(t, 2*time.Minute, func() bool { return slices.Contains(falso.rutas(), "PUT /notes/a") })
 	datos, err := json.Marshal(falso.ultima(t, "PUT /notes/a")["data"])
 	if err != nil {
 		t.Fatal(err)

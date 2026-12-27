@@ -2,12 +2,15 @@
 // Ejecutar: `bun test`. Es el espejo de TestPasaCondicion de services/docs: si una
 // semántica cambia, cambia la otra.
 import { expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { CellValue } from '@sytue/formula';
 import type { FilterCondition, SheetAutoFilter } from '../src/editor/types';
 import {
   evalFilterColumn,
   filterViewsKey,
   hiddenByFilter,
+  mergeFilterViews,
   parseFilterViews,
   sanitizeFilterCond,
   sanitizeFilterConds,
@@ -16,7 +19,10 @@ import {
   toggleValue,
   viewFromFilter,
   withView,
+  type FilterView,
+  type FilterViewsState,
 } from '../src/editor/sheets/filtro';
+import { moverVista } from '../src/editor/sheets/refshift';
 
 const col = (...vs: CellValue[]) => vs.map((v) => ({ v }));
 const mixta = col(10, 20, 30, 'Sur', '', 40);
@@ -213,4 +219,32 @@ test('las vistas se guardan por usuario y documento, con tolerancia a basura', (
   ]);
   expect(ok.views['Hoja2']).toBeUndefined();
   expect(ok.active).toEqual({ Hoja1: 'a' }); // la activa que no existe se olvida
+});
+
+// Los mismos casos que lee la app nativa (apps/fyne/calcus/vistas_filtro_test.go): las vistas
+// viajan entre las dos, así que tienen que entenderlas igual.
+const compartidos = JSON.parse(
+  readFileSync(
+    join(import.meta.dir, '../../../../fyne/calcus/testdata/vistas-filtro.json'),
+    'utf8',
+  ),
+) as {
+  leer: { nombre: string; entra: unknown; sale: FilterViewsState }[];
+  unir: { nombre: string; base: unknown; extra: unknown; sale: FilterViewsState }[];
+  mover: { nombre: string; desde: number; cantidad: number; sale: FilterView }[];
+  vista: FilterView;
+};
+const leido = (x: unknown): FilterViewsState => parseFilterViews(JSON.stringify(x));
+
+test.each(compartidos.leer)('vistas, leer: $nombre', ({ entra, sale }) => {
+  expect(leido(entra)).toEqual(sale);
+});
+
+test.each(compartidos.unir)('vistas, unir: $nombre', ({ base, extra, sale }) => {
+  expect(mergeFilterViews(leido(base), leido(extra))).toEqual(sale);
+});
+
+test.each(compartidos.mover)('vistas, mover: $nombre', ({ desde, cantidad, sale }) => {
+  const d = { hoja: 'H', eje: 'columna' as const, desde, cantidad, tope: 16384 };
+  expect(moverVista(compartidos.vista, d)).toEqual(sale);
 });

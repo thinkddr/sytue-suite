@@ -183,8 +183,14 @@ func (c *Lienzo) formularioFiltro(f *formFiltro, rehacer, cerrar func()) fyne.Ca
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, filas...))
 }
 
-// ponerCondFiltro manda `filtercond` con la condición de la columna (nil la quita).
+// ponerCondFiltro manda `filtercond` con la condición de la columna (nil la quita), o la
+// pone en la vista de filtro activa, que solo la ve esta persona.
 func (c *Lienzo) ponerCondFiltro(col int, cond *CondFiltro) {
+	if c.Libro.VistaActiva() != nil {
+		c.Libro.editarVista(col, func(af *Autofiltro) *Autofiltro { return af.conCondicion(col, cond) })
+		c.trasVista()
+		return
+	}
 	b, _ := json.Marshal(map[string]any{"col": col, "cond": cond})
 	c.Mandar(CmdCondFiltro, string(b))
 }

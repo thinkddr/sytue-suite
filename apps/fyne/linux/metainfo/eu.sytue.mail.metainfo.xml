@@ -1,0 +1,501 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.mail</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Mail</name>
+  <summary>Private, European mail with no trackers and no ads</summary>
+  <summary xml:lang="bg">Лична, европейска поща без проследяване и без реклами</summary>
+  <summary xml:lang="cs">Soukromá evropská pošta bez sledování a bez reklam</summary>
+  <summary xml:lang="da">Privat, europæisk mail uden sporing og uden reklamer</summary>
+  <summary xml:lang="de">Private, europäische E-Mail — ohne Tracker und ohne Werbung</summary>
+  <summary xml:lang="el">Ιδιωτική, ευρωπαϊκή αλληλογραφία χωρίς ιχνηλάτες και χωρίς διαφημίσεις</summary>
+  <summary xml:lang="es">Correo privado y europeo, sin rastreadores ni publicidad</summary>
+  <summary xml:lang="et">Privaatne Euroopa e-post ilma jälgijate ja reklaamideta</summary>
+  <summary xml:lang="fi">Yksityinen, eurooppalainen sähköposti ilman seurantaa ja mainoksia</summary>
+  <summary xml:lang="fr">Une messagerie privée et européenne, sans traqueurs ni publicité</summary>
+  <summary xml:lang="hr">Privatna, europska e-pošta bez praćenja i bez oglasa</summary>
+  <summary xml:lang="hu">Privát, európai levelezés nyomkövetők és hirdetések nélkül</summary>
+  <summary xml:lang="is">Einkapóstur frá Evrópu, án rekjara og án auglýsinga</summary>
+  <summary xml:lang="it">Posta privata ed europea, senza tracker né pubblicità</summary>
+  <summary xml:lang="lt">Privatus europietiškas paštas be sekiklių ir be reklamų</summary>
+  <summary xml:lang="lv">Privāts Eiropas pasts bez izsekotājiem un reklāmām</summary>
+  <summary xml:lang="nb">Privat, europeisk e-post uten sporing og uten reklame</summary>
+  <summary xml:lang="nl">Privé, Europese e-mail zonder trackers en zonder advertenties</summary>
+  <summary xml:lang="pl">Prywatna, europejska poczta bez śledzenia i bez reklam</summary>
+  <summary xml:lang="pt">Correio privado e europeu, sem rastreadores nem publicidade</summary>
+  <summary xml:lang="ro">E-mail privat și european, fără trackere și fără reclame</summary>
+  <summary xml:lang="sk">Súkromná európska pošta bez sledovania a bez reklám</summary>
+  <summary xml:lang="sl">Zasebna, evropska e-pošta brez sledilnikov in brez oglasov</summary>
+  <summary xml:lang="sv">Privat, europeisk e-post utan spårare och utan reklam</summary>
+  <description>
+    <p>Private, European mail over JMAP — no trackers, no ads.</p>
+    <p xml:lang="bg">Лична, европейска поща по JMAP — без проследяване и без реклами.</p>
+    <p xml:lang="cs">Soukromá evropská pošta přes JMAP — bez sledování a bez reklam.</p>
+    <p xml:lang="da">Privat, europæisk mail over JMAP — uden sporing og uden reklamer.</p>
+    <p xml:lang="de">Private, europäische E-Mail über JMAP — ohne Tracker und Werbung.</p>
+    <p xml:lang="el">Ιδιωτική, ευρωπαϊκή αλληλογραφία μέσω JMAP — χωρίς ιχνηλάτες και χωρίς διαφημίσεις.</p>
+    <p xml:lang="es">Correo privado y europeo sobre JMAP, sin rastreadores ni publicidad.</p>
+    <p xml:lang="et">Privaatne Euroopa e-post üle JMAP-i — ilma jälgijate ja reklaamideta.</p>
+    <p xml:lang="fi">Yksityinen, eurooppalainen sähköposti JMAP:n kautta — ilman seurantaa ja mainoksia.</p>
+    <p xml:lang="fr">Messagerie privée et européenne en JMAP, sans traqueurs ni publicité.</p>
+    <p xml:lang="hr">Privatna, europska e-pošta preko JMAP-a — bez praćenja i bez oglasa.</p>
+    <p xml:lang="hu">Privát, európai levelezés JMAP-on keresztül — nyomkövetők és hirdetések nélkül.</p>
+    <p xml:lang="is">Einkapóstur frá Evrópu yfir JMAP — án rekjara og án auglýsinga.</p>
+    <p xml:lang="it">Posta privata ed europea su JMAP, senza tracker né pubblicità.</p>
+    <p xml:lang="lt">Privatus europietiškas paštas per JMAP — be sekiklių ir be reklamų.</p>
+    <p xml:lang="lv">Privāts Eiropas pasts ar JMAP — bez izsekotājiem un reklāmām.</p>
+    <p xml:lang="nb">Privat, europeisk e-post over JMAP — uten sporing og uten reklame.</p>
+    <p xml:lang="nl">Privé, Europese e-mail via JMAP — zonder trackers en zonder advertenties.</p>
+    <p xml:lang="pl">Prywatna, europejska poczta przez JMAP — bez śledzenia i bez reklam.</p>
+    <p xml:lang="pt">Correio privado e europeu sobre JMAP — sem rastreadores nem publicidade.</p>
+    <p xml:lang="ro">E-mail privat și european prin JMAP — fără trackere și fără reclame.</p>
+    <p xml:lang="sk">Súkromná európska pošta cez JMAP — bez sledovania a bez reklám.</p>
+    <p xml:lang="sl">Zasebna, evropska e-pošta prek JMAP — brez sledilnikov in brez oglasov.</p>
+    <p xml:lang="sv">Privat, europeisk e-post över JMAP — utan spårare och utan reklam.</p>
+    <ul>
+      <li>A fast inbox with threads, labels, filters and search.</li>
+      <li xml:lang="bg">Бърза пощенска кутия с нишки, етикети, филтри и търсене.</li>
+      <li xml:lang="cs">Rychlá schránka s vlákny, štítky, filtry a vyhledáváním.</li>
+      <li xml:lang="da">En hurtig indbakke med tråde, etiketter, filtre og søgning.</li>
+      <li xml:lang="de">Schneller Posteingang mit Threads, Labels, Filtern und Suche.</li>
+      <li xml:lang="el">Γρήγορα εισερχόμενα με νήματα, ετικέτες, φίλτρα και αναζήτηση.</li>
+      <li xml:lang="es">Bandeja rápida con hilos, etiquetas, filtros y búsqueda.</li>
+      <li xml:lang="et">Kiire postkast lõimede, siltide, filtrite ja otsinguga.</li>
+      <li xml:lang="fi">Nopea saapuneet-kansio ketjuilla, tunnisteilla, suodattimilla ja haulla.</li>
+      <li xml:lang="fr">Boîte de réception rapide : fils, libellés, filtres et recherche.</li>
+      <li xml:lang="hr">Brza ulazna pošta s nitima, oznakama, filtrima i pretraživanjem.</li>
+      <li xml:lang="hu">Gyors beérkező levelek szálakkal, címkékkel, szűrőkkel és kereséssel.</li>
+      <li xml:lang="is">Hraðvirkt innhólf með þráðum, merkjum, síum og leit.</li>
+      <li xml:lang="it">Casella veloce con conversazioni, etichette, filtri e ricerca.</li>
+      <li xml:lang="lt">Greita pašto dėžutė su gijomis, žymomis, filtrais ir paieška.</li>
+      <li xml:lang="lv">Ātra iesūtne ar pavedieniem, iezīmēm, filtriem un meklēšanu.</li>
+      <li xml:lang="nb">En rask innboks med tråder, etiketter, filtre og søk.</li>
+      <li xml:lang="nl">Een snelle inbox met gesprekken, labels, filters en zoeken.</li>
+      <li xml:lang="pl">Szybka skrzynka z wątkami, etykietami, filtrami i wyszukiwaniem.</li>
+      <li xml:lang="pt">Uma caixa de entrada rápida com conversas, etiquetas, filtros e pesquisa.</li>
+      <li xml:lang="ro">O căsuță rapidă cu conversații, etichete, filtre și căutare.</li>
+      <li xml:lang="sk">Rýchla schránka s vláknami, štítkami, filtrami a vyhľadávaním.</li>
+      <li xml:lang="sl">Hiter nabiralnik z nitmi, oznakami, filtri in iskanjem.</li>
+      <li xml:lang="sv">En snabb inkorg med trådar, etiketter, filter och sökning.</li>
+      <li>Attach files straight from Sytue Drive.</li>
+      <li xml:lang="bg">Прикачване на файлове направо от Sytue Drive.</li>
+      <li xml:lang="cs">Přílohy přímo ze Sytue Drive.</li>
+      <li xml:lang="da">Vedhæft filer direkte fra Sytue Drive.</li>
+      <li xml:lang="de">Dateien direkt aus Sytue Drive anhängen.</li>
+      <li xml:lang="el">Επισύναψη αρχείων απευθείας από το Sytue Drive.</li>
+      <li xml:lang="es">Adjunta archivos directamente desde Sytue Drive.</li>
+      <li xml:lang="et">Manused otse Sytue Drive’ist.</li>
+      <li xml:lang="fi">Liitä tiedostoja suoraan Sytue Drivesta.</li>
+      <li xml:lang="fr">Joignez des fichiers directement depuis Sytue Drive.</li>
+      <li xml:lang="hr">Prilaganje datoteka izravno iz Sytue Drivea.</li>
+      <li xml:lang="hu">Fájlok csatolása közvetlenül a Sytue Drive-ból.</li>
+      <li xml:lang="is">Hengdu við skrár beint úr Sytue Drive.</li>
+      <li xml:lang="it">Allega file direttamente da Sytue Drive.</li>
+      <li xml:lang="lt">Failų pridėjimas tiesiai iš Sytue Drive.</li>
+      <li xml:lang="lv">Failu pievienošana tieši no Sytue Drive.</li>
+      <li xml:lang="nb">Legg ved filer direkte fra Sytue Drive.</li>
+      <li xml:lang="nl">Voeg bestanden direct toe vanuit Sytue Drive.</li>
+      <li xml:lang="pl">Załączniki prosto z Sytue Drive.</li>
+      <li xml:lang="pt">Anexar ficheiros diretamente a partir do Sytue Drive.</li>
+      <li xml:lang="ro">Atașați fișiere direct din Sytue Drive.</li>
+      <li xml:lang="sk">Prílohy priamo zo Sytue Drive.</li>
+      <li xml:lang="sl">Pripenjanje datotek neposredno iz Sytue Drive.</li>
+      <li xml:lang="sv">Bifoga filer direkt från Sytue Drive.</li>
+      <li>Turn an email into a Calendar event.</li>
+      <li xml:lang="bg">Превръщане на имейл в събитие в Calendar.</li>
+      <li xml:lang="cs">Z e-mailu událost v Calendar.</li>
+      <li xml:lang="da">Gør en mail til en begivenhed i Calendar.</li>
+      <li xml:lang="de">Aus einer E-Mail einen Calendar-Termin machen.</li>
+      <li xml:lang="el">Μετατροπή ενός email σε συμβάν του Calendar.</li>
+      <li xml:lang="es">Convierte un correo en un evento de Calendar.</li>
+      <li xml:lang="et">E-kirjast Calendari sündmus.</li>
+      <li xml:lang="fi">Muuta sähköposti Calendarin tapahtumaksi.</li>
+      <li xml:lang="fr">Transformez un e-mail en évènement Calendar.</li>
+      <li xml:lang="hr">Pretvaranje e-poruke u događaj u Calendaru.</li>
+      <li xml:lang="hu">E-mail átalakítása Calendar-eseménnyé.</li>
+      <li xml:lang="is">Breyttu tölvupósti í viðburð í Calendar.</li>
+      <li xml:lang="it">Trasforma un’email in un evento di Calendar.</li>
+      <li xml:lang="lt">Laiško pavertimas Calendar įvykiu.</li>
+      <li xml:lang="lv">E-pasta ziņojuma pārvēršana par Calendar notikumu.</li>
+      <li xml:lang="nb">Gjør en e-post om til en hendelse i Calendar.</li>
+      <li xml:lang="nl">Maak van een e-mail een afspraak in Calendar.</li>
+      <li xml:lang="pl">Zamiana e-maila w wydarzenie w Kalendarzu.</li>
+      <li xml:lang="pt">Transformar um email num evento do Calendar.</li>
+      <li xml:lang="ro">Transformați un e-mail într-un eveniment în Calendar.</li>
+      <li xml:lang="sk">Z e-mailu udalosť v Calendar.</li>
+      <li xml:lang="sl">E-poštno sporočilo kot dogodek v Calendar.</li>
+      <li xml:lang="sv">Gör ett mejl till en händelse i Calendar.</li>
+      <li>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</li>
+      <li xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</li>
+      <li xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</li>
+      <li xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</li>
+      <li xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</li>
+      <li xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</li>
+      <li xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</li>
+      <li xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</li>
+      <li xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</li>
+      <li xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</li>
+      <li xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</li>
+      <li xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</li>
+      <li xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</li>
+      <li xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</li>
+      <li xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</li>
+      <li xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</li>
+      <li xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</li>
+      <li xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</li>
+      <li xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</li>
+      <li xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</li>
+      <li xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</li>
+      <li xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</li>
+      <li xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</li>
+      <li xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</li>
+      <li>Conversation threads with reading, reply and forward in one click.</li>
+      <li xml:lang="bg">Разговори в нишки с четене, отговор и препращане с едно щракване.</li>
+      <li xml:lang="cs">Konverzace ve vláknech se čtením, odpovědí a přeposláním na jedno kliknutí.</li>
+      <li xml:lang="da">Samtaletråde med læsning, svar og videresendelse med ét klik.</li>
+      <li xml:lang="de">Unterhaltungsstränge mit Lesen, Antworten und Weiterleiten in einem Klick.</li>
+      <li xml:lang="el">Νήματα συνομιλιών με ανάγνωση, απάντηση και προώθηση με ένα κλικ.</li>
+      <li xml:lang="es">Hilos de conversación con lectura, respuesta y reenvío en un clic.</li>
+      <li xml:lang="et">Vestluslõimed lugemise, vastamise ja edasisaatmisega ühe klõpsuga.</li>
+      <li xml:lang="fi">Keskusteluketjut, lukeminen, vastaaminen ja edelleenlähetys yhdellä napsautuksella.</li>
+      <li xml:lang="fr">Fils de conversation avec lecture, réponse et transfert en un clic.</li>
+      <li xml:lang="hr">Niti razgovora s čitanjem, odgovorom i prosljeđivanjem jednim klikom.</li>
+      <li xml:lang="hu">Beszélgetésszálak olvasással, válasszal és továbbítással egy kattintásra.</li>
+      <li xml:lang="is">Samtalsþræðir með lestri, svari og áframsendingu í einum smelli.</li>
+      <li xml:lang="it">Conversazioni in thread con lettura, risposta e inoltro in un clic.</li>
+      <li xml:lang="lt">Pokalbių gijos su skaitymu, atsakymu ir persiuntimu vienu spustelėjimu.</li>
+      <li xml:lang="lv">Sarunu pavedieni ar lasīšanu, atbildēšanu un pārsūtīšanu ar vienu klikšķi.</li>
+      <li xml:lang="nb">Samtaletråder med lesing, svar og videresending med ett klikk.</li>
+      <li xml:lang="nl">Gesprekken met lezen, beantwoorden en doorsturen in één klik.</li>
+      <li xml:lang="pl">Wątki rozmów z czytaniem, odpowiadaniem i przekazywaniem jednym kliknięciem.</li>
+      <li xml:lang="pt">Conversas agrupadas com leitura, resposta e reencaminhamento com um clique.</li>
+      <li xml:lang="ro">Conversații cu citire, răspuns și redirecționare dintr-un clic.</li>
+      <li xml:lang="sk">Konverzácie vo vláknach s čítaním, odpoveďou a preposlaním na jedno kliknutie.</li>
+      <li xml:lang="sl">Niti pogovorov z branjem, odgovorom in posredovanjem z enim klikom.</li>
+      <li xml:lang="sv">Konversationstrådar med läsning, svar och vidarebefordran med ett klick.</li>
+      <li>Folders, colour labels and search with operators (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="bg">Папки, цветни етикети и търсене с оператори (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="cs">Složky, barevné štítky a vyhledávání s operátory (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="da">Mapper, farvede etiketter og søgning med operatorer (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="de">Ordner, farbige Labels und Suche mit Operatoren (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="el">Φάκελοι, έγχρωμες ετικέτες και αναζήτηση με τελεστές (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="es">Carpetas, etiquetas de color y búsqueda con operadores (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="et">Kaustad, värvilised sildid ja operaatoritega otsing (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="fi">Kansiot, väritunnisteet ja haku operaattoreilla (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="fr">Dossiers, étiquettes de couleur et recherche avec opérateurs (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="hr">Mape, obojene oznake i pretraživanje s operatorima (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="hu">Mappák, színes címkék és keresés operátorokkal (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="is">Möppur, lituð merki og leit með virkjum (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="it">Cartelle, etichette colorate e ricerca con operatori (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="lt">Aplankai, spalvotos žymos ir paieška su operatoriais (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="lv">Mapes, krāsainas iezīmes un meklēšana ar operatoriem (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="nb">Mapper, fargede etiketter og søk med operatorer (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="nl">Mappen, gekleurde labels en zoeken met operatoren (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="pl">Foldery, kolorowe etykiety i wyszukiwanie z operatorami (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="pt">Pastas, etiquetas coloridas e pesquisa com operadores (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="ro">Dosare, etichete colorate și căutare cu operatori (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="sk">Priečinky, farebné štítky a vyhľadávanie s operátormi (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="sl">Mape, barvne oznake in iskanje z operatorji (from:, has:attachment, is:unread…).</li>
+      <li xml:lang="sv">Mappar, färgade etiketter och sökning med operatorer (from:, has:attachment, is:unread…).</li>
+      <li>Automatic rules that archive, label or move mail as it arrives.</li>
+      <li xml:lang="bg">Автоматични правила, които архивират, етикетират или преместват пощата при пристигане.</li>
+      <li xml:lang="cs">Automatická pravidla, která poštu při doručení archivují, označí štítkem nebo přesunou.</li>
+      <li xml:lang="da">Automatiske regler, der arkiverer, mærker eller flytter mail, når den ankommer.</li>
+      <li xml:lang="de">Automatische Regeln, die Post beim Eingang archivieren, kennzeichnen oder verschieben.</li>
+      <li xml:lang="el">Αυτόματοι κανόνες που αρχειοθετούν, βάζουν ετικέτα ή μετακινούν την αλληλογραφία κατά την άφιξη.</li>
+      <li xml:lang="es">Reglas automáticas que archivan, etiquetan o mueven el correo al llegar.</li>
+      <li xml:lang="et">Automaatsed reeglid, mis saabuva posti arhiveerivad, sildistavad või teisaldavad.</li>
+      <li xml:lang="fi">Automaattiset säännöt, jotka arkistoivat, merkitsevät tai siirtävät saapuvan postin.</li>
+      <li xml:lang="fr">Règles automatiques qui archivent, étiquettent ou déplacent le courrier à l’arrivée.</li>
+      <li xml:lang="hr">Automatska pravila koja poštu pri dolasku arhiviraju, označe ili premjeste.</li>
+      <li xml:lang="hu">Automatikus szabályok, amelyek érkezéskor archiválják, címkézik vagy áthelyezik a leveleket.</li>
+      <li xml:lang="is">Sjálfvirkar reglur sem setja póst í safn, merkja hann eða færa um leið og hann berst.</li>
+      <li xml:lang="it">Regole automatiche che archiviano, etichettano o spostano la posta in arrivo.</li>
+      <li xml:lang="lt">Automatinės taisyklės, kurios gaunamus laiškus archyvuoja, pažymi arba perkelia.</li>
+      <li xml:lang="lv">Automātiski noteikumi, kas ienākošos ziņojumus arhivē, iezīmē vai pārvieto.</li>
+      <li xml:lang="nb">Automatiske regler som arkiverer, merker eller flytter e-post når den kommer.</li>
+      <li xml:lang="nl">Automatische regels die e-mail bij binnenkomst archiveren, labelen of verplaatsen.</li>
+      <li xml:lang="pl">Automatyczne reguły, które archiwizują, oznaczają lub przenoszą pocztę zaraz po nadejściu.</li>
+      <li xml:lang="pt">Regras automáticas que arquivam, etiquetam ou movem o correio à chegada.</li>
+      <li xml:lang="ro">Reguli automate care arhivează, etichetează sau mută e-mailurile la sosire.</li>
+      <li xml:lang="sk">Automatické pravidlá, ktoré poštu pri doručení archivujú, označia štítkom alebo presunú.</li>
+      <li xml:lang="sl">Samodejna pravila, ki pošto ob prejemu arhivirajo, označijo ali premaknejo.</li>
+      <li xml:lang="sv">Automatiska regler som arkiverar, etiketterar eller flyttar mejl när de kommer.</li>
+      <li>Scheduled send and “Undo send”.</li>
+      <li xml:lang="bg">Планирано изпращане и „Отмяна на изпращането“.</li>
+      <li xml:lang="cs">Plánované odeslání a „Vrátit odeslání“.</li>
+      <li xml:lang="da">Planlagt afsendelse og “Fortryd afsendelse”.</li>
+      <li xml:lang="de">Zeitversetztes Senden und „Senden rückgängig“.</li>
+      <li xml:lang="el">Προγραμματισμένη αποστολή και «Αναίρεση αποστολής».</li>
+      <li xml:lang="es">Envío programado y «Deshacer envío».</li>
+      <li xml:lang="et">Ajastatud saatmine ja „Võta saatmine tagasi“.</li>
+      <li xml:lang="fi">Ajastettu lähetys ja ”Peru lähetys”.</li>
+      <li xml:lang="fr">Envoi programmé et « Annuler l’envoi ».</li>
+      <li xml:lang="hr">Zakazano slanje i „Poništi slanje”.</li>
+      <li xml:lang="hu">Ütemezett küldés és „Küldés visszavonása”.</li>
+      <li xml:lang="is">Tímasett sending og „Afturkalla sendingu“.</li>
+      <li xml:lang="it">Invio programmato e «Annulla invio».</li>
+      <li xml:lang="lt">Suplanuotas siuntimas ir „Atšaukti siuntimą“.</li>
+      <li xml:lang="lv">Ieplānota sūtīšana un “Atsaukt sūtīšanu”.</li>
+      <li xml:lang="nb">Planlagt sending og «Angre sending».</li>
+      <li xml:lang="nl">Gepland verzenden en “Verzenden ongedaan maken”.</li>
+      <li xml:lang="pl">Zaplanowane wysyłanie i „Cofnij wysłanie”.</li>
+      <li xml:lang="pt">Envio agendado e «Anular envio».</li>
+      <li xml:lang="ro">Trimitere programată și „Anulați trimiterea”.</li>
+      <li xml:lang="sk">Plánované odoslanie a „Vrátiť odoslanie“.</li>
+      <li xml:lang="sl">Načrtovano pošiljanje in »Razveljavi pošiljanje«.</li>
+      <li xml:lang="sv">Schemalagt skickande och ”Ångra skicka”.</li>
+      <li>Signatures, sender aliases and an automatic vacation reply.</li>
+      <li xml:lang="bg">Подписи, псевдоними на адреса и автоматичен отговор при отсъствие.</li>
+      <li xml:lang="cs">Podpisy, aliasy adres a automatická odpověď v nepřítomnosti.</li>
+      <li xml:lang="da">Signaturer, afsenderaliasser og automatisk fraværssvar.</li>
+      <li xml:lang="de">Signaturen, Adress-Aliasse und automatische Abwesenheitsantwort.</li>
+      <li xml:lang="el">Υπογραφές, ψευδώνυμα διεύθυνσης και αυτόματη απάντηση απουσίας.</li>
+      <li xml:lang="es">Firmas, alias de dirección y respuesta automática de vacaciones.</li>
+      <li xml:lang="et">Allkirjad, saatja aliased ja automaatne puhkusevastus.</li>
+      <li xml:lang="fi">Allekirjoitukset, lähettäjäaliakset ja automaattinen lomavastaus.</li>
+      <li xml:lang="fr">Signatures, alias d’adresse et réponse automatique d’absence.</li>
+      <li xml:lang="hr">Potpisi, pseudonimi adresa i automatski odgovor o odsutnosti.</li>
+      <li xml:lang="hu">Aláírások, feladói álnevek és automatikus szabadságüzenet.</li>
+      <li xml:lang="is">Undirskriftir, samnefni netfanga og sjálfvirkt fjarvistarsvar.</li>
+      <li xml:lang="it">Firme, alias dell’indirizzo e risposta automatica di assenza.</li>
+      <li xml:lang="lt">Parašai, adresų slapyvardžiai ir automatinis atsakymas atostogų metu.</li>
+      <li xml:lang="lv">Paraksti, adrešu aizstājvārdi un automātiska prombūtnes atbilde.</li>
+      <li xml:lang="nb">Signaturer, avsenderaliaser og automatisk fraværssvar.</li>
+      <li xml:lang="nl">Handtekeningen, afzenderaliassen en een automatisch afwezigheidsbericht.</li>
+      <li xml:lang="pl">Podpisy, aliasy adresów i automatyczna odpowiedź podczas nieobecności.</li>
+      <li xml:lang="pt">Assinaturas, aliases de endereço e resposta automática de ausência.</li>
+      <li xml:lang="ro">Semnături, aliasuri de expeditor și răspuns automat de absență.</li>
+      <li xml:lang="sk">Podpisy, aliasy adries a automatická odpoveď v neprítomnosti.</li>
+      <li xml:lang="sl">Podpisi, vzdevki naslovov in samodejni odgovor v odsotnosti.</li>
+      <li xml:lang="sv">Signaturer, avsändaralias och automatiskt frånvarosvar.</li>
+      <li>Shared and delegated mailboxes with read and send permissions.</li>
+      <li xml:lang="bg">Споделени и делегирани пощенски кутии с права за четене и изпращане.</li>
+      <li xml:lang="cs">Sdílené a delegované schránky s oprávněním ke čtení a odesílání.</li>
+      <li xml:lang="da">Delte og delegerede postkasser med rettigheder til at læse og sende.</li>
+      <li xml:lang="de">Geteilte und delegierte Postfächer mit Lese- und Senderechten.</li>
+      <li xml:lang="el">Κοινόχρηστα και εκχωρημένα γραμματοκιβώτια με δικαιώματα ανάγνωσης και αποστολής.</li>
+      <li xml:lang="es">Buzones compartidos y delegados con permisos de lectura y envío.</li>
+      <li xml:lang="et">Jagatud ja delegeeritud postkastid lugemis- ja saatmisõigustega.</li>
+      <li xml:lang="fi">Jaetut ja delegoidut postilaatikot luku- ja lähetysoikeuksin.</li>
+      <li xml:lang="fr">Boîtes partagées et déléguées avec droits de lecture et d’envoi.</li>
+      <li xml:lang="hr">Dijeljeni i delegirani sandučići s dopuštenjima za čitanje i slanje.</li>
+      <li xml:lang="hu">Megosztott és delegált postafiókok olvasási és küldési jogosultsággal.</li>
+      <li xml:lang="is">Sameiginleg og framseld pósthólf með heimildum til að lesa og senda.</li>
+      <li xml:lang="it">Caselle condivise e delegate con permessi di lettura e invio.</li>
+      <li xml:lang="lt">Bendrinamos ir deleguotos pašto dėžutės su skaitymo ir siuntimo teisėmis.</li>
+      <li xml:lang="lv">Kopīgotas un deleģētas pastkastes ar lasīšanas un sūtīšanas atļaujām.</li>
+      <li xml:lang="nb">Delte og delegerte postbokser med rettigheter til å lese og sende.</li>
+      <li xml:lang="nl">Gedeelde en gedelegeerde postvakken met lees- en verzendrechten.</li>
+      <li xml:lang="pl">Wspólne i delegowane skrzynki z uprawnieniami do odczytu i wysyłania.</li>
+      <li xml:lang="pt">Caixas de correio partilhadas e delegadas com permissões de leitura e envio.</li>
+      <li xml:lang="ro">Căsuțe partajate și delegate cu permisiuni de citire și trimitere.</li>
+      <li xml:lang="sk">Zdieľané a delegované schránky s oprávnením na čítanie a odosielanie.</li>
+      <li xml:lang="sl">Nabiralniki v skupni rabi in pooblaščeni nabiralniki z dovoljenji za branje in pošiljanje.</li>
+      <li xml:lang="sv">Delade och delegerade brevlådor med behörighet att läsa och skicka.</li>
+      <li>Rich-text composer with attachments from Sytue Drive without duplicating files.</li>
+      <li xml:lang="bg">Редактор с форматиран текст и прикачени файлове от Sytue Drive без дублиране.</li>
+      <li xml:lang="cs">Editor formátovaného textu s přílohami ze Sytue Drive bez duplikování souborů.</li>
+      <li xml:lang="da">Editor med formateret tekst og vedhæftede filer fra Sytue Drive uden kopier.</li>
+      <li xml:lang="de">Editor mit Rich-Text und Anhängen aus Sytue Drive, ohne Dateien zu duplizieren.</li>
+      <li xml:lang="el">Επεξεργαστής μορφοποιημένου κειμένου με συνημμένα από το Sytue Drive χωρίς διπλότυπα αρχεία.</li>
+      <li xml:lang="es">Redactor con formato enriquecido y adjuntos desde Sytue Drive sin duplicar ficheros.</li>
+      <li xml:lang="et">Vormindatud teksti koostaja, manused Sytue Drive’ist ilma faile dubleerimata.</li>
+      <li xml:lang="fi">Muotoillun tekstin editori ja liitteet Sytue Drivesta ilman tiedostojen kopiointia.</li>
+      <li xml:lang="fr">Éditeur de texte enrichi avec pièces jointes depuis Sytue Drive sans dupliquer les fichiers.</li>
+      <li xml:lang="hr">Uređivač oblikovanog teksta s privicima iz Sytue Drivea bez dupliciranja datoteka.</li>
+      <li xml:lang="hu">Formázott szöveges szerkesztő, mellékletek a Sytue Drive-ból fájlmásolatok nélkül.</li>
+      <li xml:lang="is">Ritill með sniðnum texta og viðhengjum úr Sytue Drive án afritunar skráa.</li>
+      <li xml:lang="it">Editor con formattazione e allegati da Sytue Drive senza duplicare i file.</li>
+      <li xml:lang="lt">Formatuoto teksto rengyklė su priedais iš Sytue Drive, nesukuriant failų kopijų.</li>
+      <li xml:lang="lv">Formatēta teksta redaktors ar pielikumiem no Sytue Drive bez failu dublēšanas.</li>
+      <li xml:lang="nb">Redigering med formatert tekst og vedlegg fra Sytue Drive uten å kopiere filer.</li>
+      <li xml:lang="nl">Opmaakeditor met bijlagen uit Sytue Drive zonder bestanden te dupliceren.</li>
+      <li xml:lang="pl">Edytor tekstu sformatowanego z załącznikami z Sytue Drive bez duplikowania plików.</li>
+      <li xml:lang="pt">Editor de texto formatado com anexos do Sytue Drive sem duplicar ficheiros.</li>
+      <li xml:lang="ro">Editor de text formatat cu atașamente din Sytue Drive fără duplicarea fișierelor.</li>
+      <li xml:lang="sk">Editor formátovaného textu s prílohami zo Sytue Drive bez duplikovania súborov.</li>
+      <li xml:lang="sl">Urejevalnik oblikovanega besedila s prilogami iz Sytue Drive brez podvajanja datotek.</li>
+      <li xml:lang="sv">Redigerare för formaterad text med bilagor från Sytue Drive utan att kopiera filer.</li>
+      <li>Remote content blocked by default: nobody learns when you open an email.</li>
+      <li xml:lang="bg">Външното съдържание е блокирано по подразбиране: никой не разбира кога отваряте имейл.</li>
+      <li xml:lang="cs">Vzdálený obsah je ve výchozím stavu blokovaný: nikdo se nedozví, kdy e-mail otevřete.</li>
+      <li xml:lang="da">Fjernindhold blokeret som standard: ingen får at vide, hvornår du åbner en mail.</li>
+      <li xml:lang="de">Externe Inhalte standardmäßig blockiert: niemand erfährt, wann Sie eine E-Mail öffnen.</li>
+      <li xml:lang="el">Το απομακρυσμένο περιεχόμενο αποκλείεται από προεπιλογή: δεν γνωστοποιείται πότε ανοίγετε ένα email.</li>
+      <li xml:lang="es">Contenido remoto bloqueado por defecto: nadie sabe cuándo abres un correo.</li>
+      <li xml:lang="et">Kaugsisu on vaikimisi blokeeritud: keegi ei saa teada, millal te e-kirja avate.</li>
+      <li xml:lang="fi">Etäsisältö on oletuksena estetty: kukaan ei saa tietää, milloin avaat sähköpostin.</li>
+      <li xml:lang="fr">Contenu distant bloqué par défaut : personne ne sait quand vous ouvrez un courriel.</li>
+      <li xml:lang="hr">Udaljeni sadržaj zadano je blokiran: nitko ne saznaje kada otvorite e-poruku.</li>
+      <li xml:lang="hu">A távoli tartalom alapértelmezésben tiltva: senki sem tudja meg, mikor nyit meg egy e-mailt.</li>
+      <li xml:lang="is">Ytra efni er sjálfgefið lokað: enginn fær að vita hvenær þú opnar tölvupóst.</li>
+      <li xml:lang="it">Contenuti remoti bloccati per impostazione predefinita: nessuno sa quando apri un’e-mail.</li>
+      <li xml:lang="lt">Nuotolinis turinys pagal numatytuosius nustatymus blokuojamas: niekas nesužino, kada atidarote laišką.</li>
+      <li xml:lang="lv">Attālais saturs pēc noklusējuma bloķēts: neviens neuzzina, kad atverat e-pasta ziņojumu.</li>
+      <li xml:lang="nb">Eksternt innhold blokkert som standard: ingen får vite når du åpner en e-post.</li>
+      <li xml:lang="nl">Externe inhoud standaard geblokkeerd: niemand komt te weten wanneer je een e-mail opent.</li>
+      <li xml:lang="pl">Treści zewnętrzne domyślnie blokowane: nikt nie dowie się, kiedy otwierasz e-mail.</li>
+      <li xml:lang="pt">Conteúdo remoto bloqueado por predefinição: ninguém fica a saber quando abre um email.</li>
+      <li xml:lang="ro">Conținutul extern este blocat implicit: nimeni nu află când deschideți un e-mail.</li>
+      <li xml:lang="sk">Vzdialený obsah je predvolene blokovaný: nikto sa nedozvie, kedy e-mail otvoríte.</li>
+      <li xml:lang="sl">Oddaljena vsebina je privzeto blokirana: nihče ne izve, kdaj odprete e-poštno sporočilo.</li>
+      <li xml:lang="sv">Fjärrinnehåll blockeras som standard: ingen får veta när du öppnar ett mejl.</li>
+      <li>Signed mail (PGP and S/MIME) recognised and flagged; TLS in transit.</li>
+      <li xml:lang="bg">Подписаната поща (PGP и S/MIME) се разпознава и отбелязва; TLS при пренос.</li>
+      <li xml:lang="cs">Podepsaná pošta (PGP a S/MIME) se rozpozná a označí; TLS při přenosu.</li>
+      <li xml:lang="da">Signeret mail (PGP og S/MIME) genkendes og markeres; TLS under overførsel.</li>
+      <li xml:lang="de">Signierte Post (PGP und S/MIME) wird erkannt und markiert; TLS beim Transport.</li>
+      <li xml:lang="el">Η υπογεγραμμένη αλληλογραφία (PGP και S/MIME) αναγνωρίζεται και επισημαίνεται· TLS κατά τη μεταφορά.</li>
+      <li xml:lang="es">Correo firmado (PGP y S/MIME) reconocido y señalado; TLS en tránsito.</li>
+      <li xml:lang="et">Allkirjastatud post (PGP ja S/MIME) tuvastatakse ja märgitakse; TLS edastamisel.</li>
+      <li xml:lang="fi">Allekirjoitettu posti (PGP ja S/MIME) tunnistetaan ja merkitään; TLS siirron aikana.</li>
+      <li xml:lang="fr">Courrier signé (PGP et S/MIME) reconnu et signalé ; TLS en transit.</li>
+      <li xml:lang="hr">Potpisana pošta (PGP i S/MIME) prepoznaje se i označava; TLS u prijenosu.</li>
+      <li xml:lang="hu">Az aláírt levelek (PGP és S/MIME) felismerése és jelölése; TLS átvitel közben.</li>
+      <li xml:lang="is">Undirritaður póstur (PGP og S/MIME) er greindur og merktur; TLS í flutningi.</li>
+      <li xml:lang="it">Posta firmata (PGP e S/MIME) riconosciuta e segnalata; TLS in transito.</li>
+      <li xml:lang="lt">Pasirašyti laiškai (PGP ir S/MIME) atpažįstami ir pažymimi; TLS perduodant.</li>
+      <li xml:lang="lv">Parakstīts pasts (PGP un S/MIME) tiek atpazīts un atzīmēts; TLS pārsūtīšanas laikā.</li>
+      <li xml:lang="nb">Signert e-post (PGP og S/MIME) gjenkjennes og merkes; TLS under overføring.</li>
+      <li xml:lang="nl">Ondertekende e-mail (PGP en S/MIME) herkend en gemarkeerd; TLS tijdens transport.</li>
+      <li xml:lang="pl">Podpisana poczta (PGP i S/MIME) rozpoznawana i oznaczana; TLS w transmisji.</li>
+      <li xml:lang="pt">Correio assinado (PGP e S/MIME) reconhecido e assinalado; TLS em trânsito.</li>
+      <li xml:lang="ro">E-mailurile semnate (PGP și S/MIME) sunt recunoscute și marcate; TLS în tranzit.</li>
+      <li xml:lang="sk">Podpísaná pošta (PGP a S/MIME) sa rozpozná a označí; TLS pri prenose.</li>
+      <li xml:lang="sl">Podpisana pošta (PGP in S/MIME) je prepoznana in označena; TLS med prenosom.</li>
+      <li xml:lang="sv">Signerad e-post (PGP och S/MIME) känns igen och markeras; TLS under överföring.</li>
+      <li>Access from Thunderbird, Outlook, Apple Mail or your phone too, with app passwords.</li>
+      <li xml:lang="bg">Достъп и от Thunderbird, Outlook, Apple Mail или телефона, с пароли за приложения.</li>
+      <li xml:lang="cs">Přístup i z Thunderbirdu, Outlooku, Apple Mail nebo telefonu, s hesly pro aplikace.</li>
+      <li xml:lang="da">Adgang også fra Thunderbird, Outlook, Apple Mail eller din telefon, med app-adgangskoder.</li>
+      <li xml:lang="de">Zugriff auch aus Thunderbird, Outlook, Apple Mail oder vom Handy, mit App-Passwörtern.</li>
+      <li xml:lang="el">Πρόσβαση και από Thunderbird, Outlook, Apple Mail ή το τηλέφωνό σας, με κωδικούς εφαρμογών.</li>
+      <li xml:lang="es">Acceso también desde Thunderbird, Outlook, Apple Mail o el móvil, con contraseñas de aplicación.</li>
+      <li xml:lang="et">Juurdepääs ka Thunderbirdist, Outlookist, Apple Mailist või telefonist rakenduseparoolidega.</li>
+      <li xml:lang="fi">Käyttö myös Thunderbirdista, Outlookista, Apple Mailista tai puhelimesta sovellussalasanoilla.</li>
+      <li xml:lang="fr">Accès aussi depuis Thunderbird, Outlook, Apple Mail ou le mobile, avec des mots de passe d’application.</li>
+      <li xml:lang="hr">Pristup i iz Thunderbirda, Outlooka, Apple Maila ili s telefona, uz zaporke aplikacija.</li>
+      <li xml:lang="hu">Hozzáférés Thunderbirdből, Outlookból, Apple Mailből vagy telefonról is, alkalmazásjelszavakkal.</li>
+      <li xml:lang="is">Aðgangur líka úr Thunderbird, Outlook, Apple Mail eða símanum, með forritalykilorðum.</li>
+      <li xml:lang="it">Accesso anche da Thunderbird, Outlook, Apple Mail o dal telefono, con password per app.</li>
+      <li xml:lang="lt">Prieiga ir iš Thunderbird, Outlook, Apple Mail ar telefono, naudojant programų slaptažodžius.</li>
+      <li xml:lang="lv">Piekļuve arī no Thunderbird, Outlook, Apple Mail vai tālruņa ar lietotņu parolēm.</li>
+      <li xml:lang="nb">Tilgang også fra Thunderbird, Outlook, Apple Mail eller telefonen, med app-passord.</li>
+      <li xml:lang="nl">Ook toegang via Thunderbird, Outlook, Apple Mail of je telefoon, met app-wachtwoorden.</li>
+      <li xml:lang="pl">Dostęp także z Thunderbirda, Outlooka, Apple Mail lub telefonu, z hasłami aplikacji.</li>
+      <li xml:lang="pt">Acesso também a partir do Thunderbird, Outlook, Apple Mail ou do telemóvel, com palavras-passe de aplicação.</li>
+      <li xml:lang="ro">Acces și din Thunderbird, Outlook, Apple Mail sau telefon, cu parole de aplicație.</li>
+      <li xml:lang="sk">Prístup aj z Thunderbirdu, Outlooku, Apple Mail alebo telefónu, s heslami aplikácií.</li>
+      <li xml:lang="sl">Dostop tudi iz Thunderbirda, Outlooka, Apple Mail ali telefona, z gesli za aplikacije.</li>
+      <li xml:lang="sv">Åtkomst även från Thunderbird, Outlook, Apple Mail eller telefonen, med applösenord.</li>
+      <li>Recipient chips with the Contacts address book one click away, and a warning if you say «attached» without attaching.</li>
+      <li xml:lang="bg">Адреси като етикети, с адресната книга на Contacts на едно щракване, и предупреждение, ако пишете „прикачено“, без да прикачите нищо.</li>
+      <li xml:lang="cs">Adresy jako štítky s adresářem Contacts na jedno kliknutí a upozornění, když napíšete „v příloze“ a nic nepřiložíte.</li>
+      <li xml:lang="da">Modtagere som chips med adressebogen i Contacts ét klik væk og en advarsel, hvis du skriver “vedhæftet” uden at vedhæfte noget.</li>
+      <li xml:lang="de">Adressen als Chips mit dem Adressbuch aus Contacts einen Klick entfernt, und Hinweis, wenn Sie «Anhang» schreiben, ohne etwas anzuhängen.</li>
+      <li xml:lang="el">Διευθύνσεις ως ετικέτες, με το βιβλίο διευθύνσεων του Contacts σε ένα κλικ, και προειδοποίηση αν γράψετε «συνημμένο» χωρίς να επισυνάψετε κάτι.</li>
+      <li xml:lang="es">Direcciones en fichas con la libreta de Contacts a un clic, y aviso si dices «adjunto» sin adjuntar.</li>
+      <li xml:lang="et">Saajad kiipidena, Contactsi aadressiraamat ühe klõpsu kaugusel ja hoiatus, kui kirjutate „manuses“, aga midagi ei lisa.</li>
+      <li xml:lang="fi">Vastaanottajat tunnistepaloina, Contactsin osoitekirja yhden napsautuksen päässä ja varoitus, jos kirjoitat ”liitteenä” liittämättä mitään.</li>
+      <li xml:lang="fr">Adresses en pastilles avec le carnet d’adresses de Contacts à un clic, et alerte si vous dites « ci-joint » sans rien joindre.</li>
+      <li xml:lang="hr">Adrese kao oznake, adresar Contactsa na jedan klik i upozorenje ako napišete „u privitku” bez privitka.</li>
+      <li xml:lang="hu">Címzettek címkeként, a Contacts címjegyzéke egy kattintásra, és figyelmeztetés, ha azt írja, „mellékelem”, de nem csatol semmit.</li>
+      <li xml:lang="is">Netföng sem merki, nafnaskrá Contacts í einum smelli og viðvörun ef þú skrifar „í viðhengi“ án þess að hengja neitt við.</li>
+      <li xml:lang="it">Indirizzi a pastiglie con la rubrica di Contacts a un clic, e avviso se dici «allegato» senza allegare.</li>
+      <li xml:lang="lt">Adresai kaip žymos, Contacts adresų knyga vienu spustelėjimu ir įspėjimas, jei parašote „prisegta“, bet nieko neprisegate.</li>
+      <li xml:lang="lv">Adresāti kā žetoni, Contacts adrešu grāmata viena klikšķa attālumā un brīdinājums, ja uzrakstāt “pielikumā”, bet neko nepievienojat.</li>
+      <li xml:lang="nb">Mottakere som brikker med adresseboken i Contacts ett klikk unna, og en advarsel hvis du skriver «vedlagt» uten å legge ved noe.</li>
+      <li xml:lang="nl">Ontvangers als chips met het adresboek van Contacts op één klik, en een waarschuwing als je “bijgevoegd” schrijft zonder iets bij te voegen.</li>
+      <li xml:lang="pl">Adresy jako znaczniki, książka adresowa Kontaktów o jedno kliknięcie i ostrzeżenie, jeśli napiszesz „w załączniku”, a nic nie dołączysz.</li>
+      <li xml:lang="pt">Endereços em etiquetas com o livro de endereços do Contacts à distância de um clique, e um aviso se escrever «em anexo» sem anexar nada.</li>
+      <li xml:lang="ro">Adrese afișate ca etichete, cu agenda din Contacts la un clic și un avertisment dacă scrieți „atașat” fără să atașați nimic.</li>
+      <li xml:lang="sk">Adresy ako štítky s adresárom Contacts na jedno kliknutie a upozornenie, keď napíšete „v prílohe“ a nič nepriložíte.</li>
+      <li xml:lang="sl">Naslovi kot oznake z imenikom Contacts na en klik in opozorilo, če napišete »v prilogi«, a ničesar ne pripnete.</li>
+      <li xml:lang="sv">Mottagare som brickor med adressboken i Contacts ett klick bort, och en varning om du skriver ”bifogat” utan att bifoga något.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.mail.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#e0f2fe</color>
+    <color type="primary" scheme_preference="dark">#0c4a6e</color>
+  </branding>
+  <categories>
+    <category>Network</category>
+    <category>Email</category>
+    <category>Office</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>email</keyword>
+    <keyword>JMAP</keyword>
+    <keyword>PGP</keyword>
+    <keyword>S/MIME</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">moderate</content_attribute>
+  </content_rating>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Mail</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/mail/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Mail</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/mail/capturas/mac-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Mail</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/mail/capturas/mac-3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Mail</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/mail/capturas/mac-4.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

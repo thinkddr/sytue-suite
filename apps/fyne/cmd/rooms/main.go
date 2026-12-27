@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	_ "time/tzdata" // la hora local de la ficha de una persona, también en Windows
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/app"
@@ -118,6 +119,7 @@ func main() {
 	// Server AI has no access to encrypted Rooms message content.
 	sala.Almacen = s.PorPersona()
 	sala.Presencias = s.Hub.Presencias
+	sala.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil).AgendaEntera
 	sala.PrefsAviso, sala.PonerPrefAviso = s.Hub.NotificationPrefs, s.Hub.SetNotificationPref
 	sala.Ficheros = content
 	// «Guardar en Drive»: el servicio no puede copiar lo que no puede leer. Se cifra aquí
@@ -151,6 +153,9 @@ func main() {
 		// elegido en «Dispositivos», que es por donde se va a oír la llamada.
 		sala.Timbre = func() func() {
 			return llamada.SonarTimbre(altavoz.Sistema{Altavoz: sala.AltavozElegido})
+		}
+		sala.SonarAviso = func() {
+			llamada.SonarAviso(altavoz.Sistema{Altavoz: sala.AltavozElegido, Aviso: true})
 		}
 		sala.AudioDe = func(micro, alt string) llamada.Dispositivo {
 			return altavoz.Sistema{Micro: micro, Altavoz: alt}

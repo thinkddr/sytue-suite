@@ -71,6 +71,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		c := contactos.NuevaApp(t, facade)
 		subject := resources.PrivateStorageScope().Subject
 		c.Directorio, c.Yo = api.NewDirectorio(s.URL("id"), resources.HTTP(), nil), func() string { return subject }
+		c.Hub = api.NewHub(s.URL("hub"), resources.HTTP(), nil) // «Interacciones recientes»
 		c.Apex = s.Apex()
 		c.Almacen = s.PorPersona() // el orden de la libreta, por persona
 		organization := resources.PrivateStorageScope().Tenant

@@ -88,7 +88,7 @@ func (b *Buzon) olvidarBuzon() {
 	b.carpetaID, b.etiquetaID, b.carpetaComp = "", "", ""
 	b.mensajes, b.resultados, b.hilo = nil, nil, nil
 	b.cursor, b.consulta, b.estadoDelta = "", "", ""
-	b.firma, b.principal, b.alias = "", "", nil
+	b.firma, b.principal, b.alias, b.plantillas = "", "", nil, nil
 	b.hiloPedido, b.buzonDelAviso, b.reabrir = "", "", ""
 	b.deltaEnCurso, b.otraVuelta, b.pidiendo, b.buscaMas = false, false, false, false
 	b.porRevisarDicho = false

@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
@@ -457,7 +458,11 @@ func TestDocsSharing(t *testing.T) {
 		case "GET /api/v1/documents/d1/permissions":
 			_, _ = io.WriteString(w, `{"permissions":[{"principal_kind":"user","principal_id":"ana@x.eu","role":"owner"},{"principal_kind":"tenant","principal_id":"","role":"viewer"}]}`)
 		case "GET /api/v1/documents/d1/shares":
-			_, _ = io.WriteString(w, `{"shares":[{"id":"s1","role":"viewer","expires_at":"2026-12-31T00:00:00Z"}]}`)
+			_, _ = io.WriteString(w, `{"shares":[{"id":"s1","role":"viewer","expires_at":"2026-12-31T00:00:00Z","policy_adjusted_at":"2026-12-01T00:00:00Z","has_password":true}]}`)
+		case "GET /api/v1/link-policy":
+			_, _ = io.WriteString(w, `{"max_days":30,"is_default":false,"can_manage":true}`)
+		case "PUT /api/v1/link-policy":
+			_, _ = io.WriteString(w, `{"max_days":7,"is_default":false,"can_manage":true,"adjusted":2}`)
 		case "POST /api/v1/documents/d1/shares":
 			w.WriteHeader(http.StatusCreated)
 			_, _ = io.WriteString(w, `{"share":{"id":"s2","role":"editor","token":"tok"}}`)
@@ -468,7 +473,8 @@ func TestDocsSharing(t *testing.T) {
 	defer srv.Close()
 	d, ctx := NewDocs(srv.URL, nil, nil), context.Background()
 	perms, links, err := d.Sharing(ctx, "d1")
-	if err != nil || len(perms) != 2 || perms[1].PrincipalKind != "tenant" || len(links) != 1 || links[0].ExpiresAt == nil {
+	if err != nil || len(perms) != 2 || perms[1].PrincipalKind != "tenant" || len(links) != 1 ||
+		links[0].ExpiresAt == nil || links[0].AdjustedAt == nil || !links[0].HasPassword {
 		t.Fatalf("Sharing: %+v %+v %v", perms, links, err)
 	}
 	if err := d.Grant(ctx, "d1", "user", "luis@x.eu", "editor"); err != nil {
@@ -477,9 +483,23 @@ func TestDocsSharing(t *testing.T) {
 	if err := d.Revoke(ctx, "d1", "tenant", ""); err != nil {
 		t.Fatal(err)
 	}
-	s, err := d.CreateShare(ctx, "d1", "editor")
+	s, err := d.CreateShare(ctx, "d1", "editor", time.Time{}, "")
 	if err != nil || s.Token != "tok" {
 		t.Fatalf("CreateShare: %+v %v", s, err)
+	}
+	// La caducidad viaja en UTC, sea cual sea la zona de quien la elige.
+	hasta := time.Date(2027, 1, 31, 23, 59, 59, 0, time.FixedZone("", 3600))
+	if _, err := d.CreateShare(ctx, "d1", "viewer", hasta, "larga y secreta"); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.SetSharePassword(ctx, "d1", "s1", ""); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := d.LinkPolicy(ctx); err != nil || p.MaxDays != 30 || !p.CanManage {
+		t.Fatalf("LinkPolicy: %+v %v", p, err)
+	}
+	if p, err := d.SetLinkPolicy(ctx, 7); err != nil || p.MaxDays != 7 || p.Adjusted != 2 {
+		t.Fatalf("SetLinkPolicy: %+v %v", p, err)
 	}
 	if err := d.RevokeShare(ctx, "d1", "s1"); err != nil {
 		t.Fatal(err)
@@ -490,6 +510,10 @@ func TestDocsSharing(t *testing.T) {
 		`PUT /api/v1/documents/d1/permissions? {"principal_id":"luis@x.eu","principal_kind":"user","role":"editor"}`,
 		"DELETE /api/v1/documents/d1/permissions?principal_id=&principal_kind=tenant ",
 		`POST /api/v1/documents/d1/shares? {"role":"editor"}`,
+		`POST /api/v1/documents/d1/shares? {"expires_at":"2027-01-31T22:59:59Z","password":"larga y secreta","role":"viewer"}`,
+		`PUT /api/v1/documents/d1/shares/s1/password? {"password":""}`,
+		"GET /api/v1/link-policy? ",
+		`PUT /api/v1/link-policy? {"max_days":7}`,
 		"DELETE /api/v1/documents/d1/shares/s1? ",
 	}
 	if !slices.Equal(vistos, quiero) {
@@ -500,14 +524,59 @@ func TestDocsSharing(t *testing.T) {
 			`idr.Get("/permissions", h.listPermissions)`, `idr.Put("/permissions", h.upsertPermission)`,
 			`idr.Delete("/permissions", h.revokePermission)`, `idr.Get("/shares", h.listShares)`,
 			`idr.Post("/shares", h.createShare)`, `idr.Delete("/shares/{linkId}", h.revokeShare)`,
+			`idr.Put("/shares/{linkId}/password", h.setSharePassword)`, `pr.Get("/api/v1/link-policy", h.verPoliticaEnlaces)`,
+			`Put("/api/v1/link-policy", h.guardarPoliticaEnlaces)`, `"share_password_invalid"`, `"share_expiry_too_far"`, `"share_expiry_past"`,
 		},
-		"services/docs/internal/http/permissions.go": {`"permissions": perms`, `"shares": links`, `"share": link`, `Query().Get("principal_kind")`},
+		"services/docs/internal/http/enlaces_politica.go": {`"max_days"`, `"can_manage"`, `"adjusted"`},
+		"services/docs/internal/http/permissions.go": {
+			`"permissions": perms`, `"shares": links`, `"share": link`, `Query().Get("principal_kind")`,
+			`json:"expires_at,omitempty"`, `json:"password,omitempty"`,
+		},
 	} {
 		fuente := webref.Read(t, fichero)
 		for _, l := range literales {
 			if !strings.Contains(fuente, l) {
 				t.Errorf("%s ya no dice %s: revisar Sharing/Grant/Revoke", fichero, l)
 			}
+		}
+	}
+}
+
+// TestDocsVistasDeFiltro: las vistas de filtro personales van y vienen enteras y en crudo, y
+// un documento privado no las tiene.
+func TestDocsVistasDeFiltro(t *testing.T) {
+	var cuerpo string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/documents/h1/filter-views" {
+			t.Errorf("ruta %s", r.URL.Path)
+		}
+		if r.Method == http.MethodPut {
+			b, _ := io.ReadAll(r.Body)
+			cuerpo = string(b)
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = io.WriteString(w, `{"state":{"views":{"H":[{"id":"a","name":"Mía"}]},"active":{}}}`)
+	}))
+	defer srv.Close()
+	d, ctx := NewDocs(srv.URL, nil, nil), context.Background()
+	crudo, err := d.FilterViews(ctx, "h1")
+	if err != nil || string(crudo) != `{"views":{"H":[{"id":"a","name":"Mía"}]},"active":{}}` {
+		t.Fatalf("FilterViews: %s %v", crudo, err)
+	}
+	if err := d.SaveFilterViews(ctx, "h1", crudo); err != nil {
+		t.Fatal(err)
+	}
+	if cuerpo != `{"state":`+string(crudo)+`}` {
+		t.Errorf("se guarda %s", cuerpo)
+	}
+	if _, err := (&Docs{privateMode: true}).FilterViews(ctx, "h1"); !errors.Is(err, ErrPrivateDataOnly) {
+		t.Errorf("privado: %v", err)
+	}
+	fuente := webref.Read(t, "services/docs/internal/http/handler.go")
+	for _, l := range []string{`idr.Get("/filter-views", h.getVistasFiltro)`, `idr.Put("/filter-views", h.putVistasFiltro)`} {
+		if !strings.Contains(fuente, l) {
+			t.Errorf("el servicio ya no dice %s", l)
 		}
 	}
 }

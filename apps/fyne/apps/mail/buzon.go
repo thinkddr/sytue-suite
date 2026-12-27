@@ -284,8 +284,10 @@ type Buzon struct {
 
 	// La identidad del redactor —firma y direcciones «De»— y el redactor abierto.
 	firma, principal string
-	alias            []string
-	redaccion        *redaccion
+	// plantillas son las de respuesta de la cuenta, para el menú del redactor (plantillas.go).
+	plantillas []api.MailTemplate
+	alias      []string
+	redaccion  *redaccion
 	// porAdjuntar son los ficheros que esperan a su tanda, y pararAdjuntar esa espera
 	// (AdjuntarANuevo).
 	porAdjuntar   []string
@@ -1593,6 +1595,7 @@ func MensajeDe(m api.MailMessage) Mensaje {
 		Leido: m.Has(api.MailFlagSeen), Destacado: m.Has(api.MailFlagFlagged),
 		Respondido: m.Has(api.MailFlagAnswered),
 		ConAdjunto: m.HasAttachment, EnHilo: m.ThreadCount,
+		Autenticacion: Autenticacion{SPF: m.AuthSPF, DKIM: m.AuthDKIM, DMARC: m.AuthDMARC},
 	}
 	if m.UnsnoozedAt != nil {
 		x.Vuelto = *m.UnsnoozedAt

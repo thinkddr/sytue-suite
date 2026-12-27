@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+#
+# Manifiesto Flathub de Sytue Drive (`eu.sytue.drive`).
+# `go run ./tools/tiendas-escritorio flathub` estampa versión y SHA-256 reales de cada release.
+app-id: eu.sytue.drive
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: sytue-drive
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: sytue-drive
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 sytue-drive/bin/sytue-drive /app/bin/sytue-drive
+      - install -Dm644 sytue-drive/share/applications/eu.sytue.drive.desktop /app/share/applications/eu.sytue.drive.desktop
+      - install -Dm644 sytue-drive/share/icons/hicolor/512x512/apps/eu.sytue.drive.png /app/share/icons/hicolor/512x512/apps/eu.sytue.drive.png
+      - install -Dm644 sytue-drive/share/metainfo/eu.sytue.drive.metainfo.xml /app/share/metainfo/eu.sytue.drive.metainfo.xml
+    sources:
+      - type: archive
+        only-arches:
+          - x86_64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-drive-linux-tienda-amd64.tar.xz
+        sha256: __SYTUE_SHA256_AMD64__
+        strip-components: 0
+      - type: archive
+        only-arches:
+          - aarch64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-drive-linux-tienda-arm64.tar.xz
+        sha256: __SYTUE_SHA256_ARM64__
+        strip-components: 0

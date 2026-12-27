@@ -93,16 +93,25 @@ func (b *Buzon) cuentasConAutorespuesta() []api.MailAlias {
 }
 
 // ajustesOcultos son las filas de la página que no se ofrecen: las de AjustesOcultos y,
-// con la respuesta por cuenta, «Vacaciones» mientras ninguna cuenta la tenga.
+// con la respuesta por cuenta, «Vacaciones» mientras ninguna cuenta la tenga; y
+// «Plantillas de respuesta» en un correo que no las tiene.
 func (b *Buzon) ajustesOcultos() map[string]bool {
-	if _, ok := b.S.(api.MailRespuestas); !ok || len(b.cuentasConAutorespuesta()) > 0 {
+	_, porCuenta := b.S.(api.MailRespuestas)
+	sinVacaciones := porCuenta && len(b.cuentasConAutorespuesta()) == 0
+	sinPlantillas := b.plantillasDe() == nil
+	if !sinVacaciones && !sinPlantillas {
 		return b.AjustesOcultos
 	}
 	m := maps.Clone(b.AjustesOcultos)
 	if m == nil {
 		m = map[string]bool{}
 	}
-	m["vacation"] = true
+	if sinVacaciones {
+		m["vacation"] = true
+	}
+	if sinPlantillas {
+		m["templates"] = true
+	}
 	return m
 }
 

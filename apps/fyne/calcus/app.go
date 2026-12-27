@@ -99,6 +99,8 @@ type abierto struct {
 	cambios, guardados uint64
 	// tit manda el título nuevo, tras su pausa o al salir.
 	tit editor.Renombrado
+	// vistas guarda las vistas de filtro personales, aparte del libro (vistas_filtro.go).
+	vistas vistasAbiertas
 	// cola son fotos del libro que van cada una en SU guardado, en orden y antes que lo
 	// que haya después: las de un cambio de estructura y lo pendiente de antes de él
 	// (`aparte`). ultimo es lo último que salió o entró en la cola, para no repetirlo.
@@ -375,7 +377,7 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 	return &editor.Compartir{
 		T: a.T, Svc: a.Svc, ID: id, Titulo: titulo,
 		Enlace: a.EnlaceDoc(id), EnlacePublico: a.EnlacePublico,
-		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio,
+		Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo, Dir: a.Directorio, Idioma: a.portada.Loc,
 	}
 }
 
@@ -417,20 +419,23 @@ func (ab *abierto) sinGuardar() uint64 {
 // ID, Debe y Volcar son [editor.PorGuardar].
 func (ab *abierto) ID() string { return ab.id }
 
-// Debe suma lo del libro y lo del título.
-func (ab *abierto) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() }
+// Debe suma lo del libro, lo del título y lo de las vistas de filtro.
+func (ab *abierto) Debe() uint64 { return ab.sinGuardar() + ab.tit.Debe() + ab.debeVistas() }
 
-// Volcar guarda el libro y el título.
+// Volcar guarda el libro, el título y las vistas de filtro.
 func (ab *abierto) Volcar() error {
-	var auto *editor.Autoguardado
+	var autos []*editor.Autoguardado
 	fyne.DoAndWait(func() {
 		if ab.sinGuardar() > 0 {
-			auto = ab.auto
+			autos = append(autos, ab.auto)
+		}
+		if ab.debeVistas() > 0 {
+			autos = append(autos, ab.vistas.auto)
 		}
 	})
 	var err error
-	if auto != nil {
-		err = auto.Volcar()
+	for _, auto := range autos {
+		err = errors.Join(err, auto.Volcar())
 	}
 	return errors.Join(err, ab.tit.Volcar())
 }
@@ -553,6 +558,7 @@ func (a *App) cargar(ab *abierto) {
 			},
 		})
 		ab.lz.Rejilla.PonerComentarios(hilos)
+		a.pedirVistas(ab)
 	})
 }
 

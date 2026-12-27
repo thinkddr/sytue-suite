@@ -114,7 +114,7 @@ ruta_absoluta() { # <ruta>
 
 plataforma="${1:-}"
 case "$plataforma" in
-linux | windows | macos | macappstore | android | ios) shift ;;
+linux | linux-tienda | windows | windows-tienda | macos | macappstore | android | ios) shift ;;
 # `iossimulator`: un .app para el Simulador de iOS SIN cuenta de Apple, para barridos y
 # pruebas de deep link. No se publica: firma ad hoc y sin perfil.
 iossimulator) shift ;;
@@ -128,7 +128,7 @@ nombre-movil) shift ;;
 # etiquetas de Go ahí (sin `tienda`, que añade la Mac App Store). Los usan tools/generar-xcode,
 # play/generar.ts, ci_scripts/ci_post_clone.sh y el test. `plist-tienda <app> <ios|macos>`
 # imprime lo que plist_apple escribe de esquemas, documentos y permisos en esas tiendas.
-nombre-apple | etiquetas-apple | plist-tienda) shift ;;
+nombre-apple | etiquetas-apple | plist-tienda | categoria-macos) shift ;;
 # Expone la copia de metadatos canónicos para probar el plist efectivo sin un Mac.
 cifrado-apple) shift ;;
 # `empaquetar.sh verificar <artefacto> <goarch>` expone SOLO el guardián de
@@ -189,7 +189,7 @@ mime-office) shift ;;
 # argumentos. Ver «LA FASE DE XCODE» más abajo.
 xcode) shift ;;
 *)
-  echo "uso: $0 {linux|windows|macos|macappstore|android|ios|iossimulator} [app...]" >&2
+  echo "uso: $0 {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|ios|iossimulator} [app...]" >&2
   echo "     $0 xcode   (solo desde una fase de Sytue.xcodeproj)" >&2
   echo "     $0 derechos-tienda <app|directorio> <equipo de Apple>" >&2
   echo "     $0 derechos-sesion <app|directorio> <equipo de Apple> <ios|developerid>" >&2
@@ -200,6 +200,7 @@ xcode) shift ;;
   echo "     $0 plist-simulador <app>" >&2
   echo "     $0 nombre-apple <app|directorio>" >&2
   echo "     $0 etiquetas-apple <app|directorio>" >&2
+  echo "     $0 categoria-macos <app|directorio>" >&2
   echo "     $0 plist-tienda <app> <ios|macos>" >&2
   echo "     $0 cifrado-apple <Info.plist canónico> <Info.plist del artefacto>" >&2
   echo "     $0 verificar <artefacto> <goarch>" >&2
@@ -213,26 +214,37 @@ xcode) shift ;;
   echo "     $0 integracion linux <app|directorio> <.desktop> <carpeta share>" >&2
   echo "     $0 integracion apple <app|directorio> <Info.plist> <carpeta de recursos>" >&2
   echo "     $0 paquetes" >&2
-  echo "     $0 publicables {linux|windows|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
+  echo "     $0 publicables {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
   echo "     $0 version-code <vX.Y.Z>" >&2
   echo "     $0 instalar-sh <nombre del bundle>" >&2
   exit 2
   ;;
 esac
-# Las tiendas de Apple (la App Store de iOS, su Simulador y la Mac App Store, por este guion
-# o por la fase de Xcode), donde una app puede llevar otras dentro (`conjunto_activo`, ver
-# «SYTUE ONE EN LAS TIENDAS DE APPLE»). Las órdenes que imprimen algo de esas tiendas —sus
-# derechos de sandbox, su refresco, su plist— también.
+# Las tiendas con agrupación en 7 apps (App Store de iOS, Mac App Store, Microsoft Store /
+# WinGet en Windows y Flathub / Snap en Linux), donde una app puede llevar otras dentro
+# (`conjunto_activo`, ver «SYTUE ONE EN LAS TIENDAS DE APPLE» y ADR 0099).
 tienda_apple=""
 case "$plataforma" in
-ios | iossimulator | macappstore | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
+ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
 esac
-# La Mac App Store es macOS con otra firma y otra caja: todo lo que dice `macos` vale.
+# La Mac App Store es macOS con otra firma y otra caja; windows-tienda y linux-tienda
+# empaquetan las siete apps por separado (una por paquete) con las secciones del conjunto.
 tienda=""
-if [ "$plataforma" = macappstore ]; then
+tienda_escritorio=""
+case "$plataforma" in
+macappstore)
   plataforma=macos
   tienda=si
-fi
+  ;;
+windows-tienda)
+  plataforma=windows
+  tienda_escritorio=si
+  ;;
+linux-tienda)
+  plataforma=linux
+  tienda_escritorio=si
+  ;;
+esac
 
 # --- Metadatos de cada app: UNA sola declaración, en su FyneApp.toml ----------
 # `fyne package` lee ese fichero él solo; aquí se leen las cosas que hacen falta
@@ -476,7 +488,9 @@ paquetes() {
 sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
   case "$1" in
   linux) printf 'linux-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
+  linux-tienda) printf 'linux-tienda-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
   windows) printf 'windows-amd64-installer.exe' ;;
+  windows-tienda) printf 'windows-tienda-amd64-installer.exe' ;;
   macos) printf 'macos-universal.dmg' ;;
   # En Android no hay bundles: `<bundle>` es la app. Lo que sale de aquí va SIN firmar
   # y release-mobile.yml lo publica firmado con la clave de subida, con el otro nombre.
@@ -1124,8 +1138,8 @@ if [ "$plataforma" = version-code ]; then
   exit $?
 fi
 if [ "$plataforma" = publicables ]; then
-  case "${1:-}" in linux | windows | macos | macappstore | android | android-sin-firmar | ios) ;; *)
-    echo "uso: $0 publicables {linux|windows|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
+  case "${1:-}" in linux | linux-tienda | windows | windows-tienda | macos | macappstore | android | android-sin-firmar | ios) ;; *)
+    echo "uso: $0 publicables {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
     exit 2
     ;;
   esac
@@ -1138,11 +1152,11 @@ if [ "$plataforma" = publicables ]; then
   # («syntax error near unexpected token `apps_moviles'», v3.6.24, build
   # 6ab6cbfb40438575afb17ba6). Lo vigila empaquetar-test.sh.
   lista=paquetes
-  case "$1" in android* | ios | macappstore) lista=apps_moviles ;; esac
-  # En las tiendas de Apple, las que van dentro de otra no salen solas (Docus y las demás
-  # van en Sytue One; ver «SYTUE ONE EN LAS TIENDAS DE APPLE»). Android, igual que siempre.
+  case "$1" in android* | ios | macappstore | windows-tienda | linux-tienda) lista=apps_moviles ;; esac
+  # En las tiendas con agrupación en 7 apps (Apple, Windows Store/WinGet, Flathub/Snap),
+  # las que van dentro de otra no salen solas. Android, igual que siempre.
   dentro=" "
-  case "$1" in ios | macappstore) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
+  case "$1" in ios | macappstore | windows-tienda | linux-tienda) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
   while read -r b _; do
     [ "$b" = demo ] && continue
     case "$dentro" in *" $b "*) continue ;; esac
@@ -1452,6 +1466,26 @@ nsis_integracion() { # <dir de la app> <appid> <nombre> <ejecutable>
 nsis_quitar_integracion() { # <dir de la app> <appid> <nombre> <ejecutable>
   printf '  Delete "$INSTDIR\\%s.png"\n' "$4"
   printf '  Delete "$SENDTO\\%s.lnk"\n' "$3"
+}
+
+# Bloque compartido de asociaciones de fichero, esquemas extra e integración en Windows
+# (reutilizado por los bundles de escritorio y los instaladores de Microsoft Store / WinGet).
+nsis_registro_app() { # <dir> <appid> <nombre> <ejecutable> <extensiones> <esquemas_extra>
+  local dir="$1" appid="$2" nombre="$3" ejecutable="$4" extensiones="$5" esquemas_extra="$6"
+  cat <<NSI
+$(nsis_abrir_con "$extensiones" "$appid" "$nombre" "$ejecutable")
+$(nsis_esquemas_extra "$esquemas_extra" "$appid" "$nombre" "$ejecutable")
+$(nsis_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+NSI
+}
+
+nsis_quitar_registro_app() { # <dir> <appid> <nombre> <ejecutable> <extensiones> <esquemas_extra>
+  local dir="$1" appid="$2" nombre="$3" ejecutable="$4" extensiones="$5" esquemas_extra="$6"
+  cat <<NSI
+$(nsis_quitar_abrir_con "$extensiones" "$appid" "$nombre")
+$(nsis_quitar_esquemas_extra "$esquemas_extra" "$appid" "$nombre")
+$(nsis_quitar_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+NSI
 }
 
 # LINUX. Lo que la app añade a su entrada del menú, y en la carpeta share/ del bundle lo que
@@ -2204,6 +2238,25 @@ if [ "$plataforma" = plist-tienda ]; then
   [ "$2" = macos ] || plist_refresco "$d" || exit 1
   valor="$(usos_apple "$2" "$d")" || exit 1
   while IFS= read -r o; do [ -z "$o" ] || printf 'uso %s\n' "${o%%=*}"; done <<<"$valor"
+  exit 0
+fi
+
+# Categoría de la Mac App Store para el Info.plist: debe coincidir con ficha.json
+# (`BUSINESS` en Rooms, Cast y ERP; `PRODUCTIVITY` en el resto) para evitar avisos al subir.
+categoria_macos() { # <dir de la app>
+  case "$(basename "$1")" in
+  rooms | cast | erp) printf '%s\n' "public.app-category.business" ;;
+  *) printf '%s\n' "public.app-category.productivity" ;;
+  esac
+}
+if [ "$plataforma" = categoria-macos ]; then
+  d="${1:?uso: $0 categoria-macos <app|directorio>}"
+  [ -d "$d" ] || d="$FYNE/$ARBOL/$1"
+  [ -f "$d/FyneApp.toml" ] || {
+    echo "::error::$1 no es una app de apps/fyne/$ARBOL con FyneApp.toml" >&2
+    exit 1
+  }
+  categoria_macos "$d"
   exit 0
 fi
 
@@ -3101,6 +3154,33 @@ compilar_mac() { # <salida> [--tags …]
   rm -f "$salida.arm64" "$salida.x86_64"
 }
 
+# Categoría freedesktop.org para .desktop y AppStream de Linux (Flathub y Snap).
+categoria_linux() { # <app>
+  case "$1" in
+  hub) printf '%s\n' "Office;Network;" ;;
+  mail) printf '%s\n' "Network;Email;Office;" ;;
+  calendar) printf '%s\n' "Office;Calendar;" ;;
+  notes) printf '%s\n' "Office;Utility;" ;;
+  drive) printf '%s\n' "Network;FileTransfer;Utility;" ;;
+  photos) printf '%s\n' "Graphics;Photography;Viewer;" ;;
+  rooms) printf '%s\n' "Network;Chat;VideoConference;" ;;
+  *) printf '%s\n' "Office;Utility;" ;;
+  esac
+}
+
+# Esquemas URL de las secciones contenidas cuando conjunto_activo está encendido
+# (`sytue-docs`, `sytue-sheets`… en Sytue One; `sytue-contacts` en Sytue Mail).
+esquemas_secciones() { # <dir de la app> -> esquemas separados por espacios
+  local ds d s
+  conjunto_activo "$1" || return 0
+  ds="$(con_secciones "$1")" || return 1
+  while IFS= read -r d; do
+    [ "$d" != "$1" ] || continue
+    s="$(metadato "$d" esquema)"
+    [ -z "$s" ] || printf '%s ' "$s"
+  done <<<"$ds"
+}
+
 # EL Info.plist DE macOS E iOS: lo que ni la CLI de Fyne ni Xcode escriben solos. Lo usan
 # el bucle de abajo y la fase de Xcode, y se puede repetir sobre el mismo plist (cada clave
 # se borra antes de escribirse: una compilación incremental de Xcode no lo regenera).
@@ -3135,7 +3215,7 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
   # `Set` falla si la clave no existe, y el plist de iOS no las trae.
   [ "$p" != macos ] || /usr/libexec/PlistBuddy \
     -c "Set :LSMinimumSystemVersion 13.0" \
-    -c "Set :LSApplicationCategoryType public.app-category.productivity" "$plist"
+    -c "Set :LSApplicationCategoryType $(categoria_macos "$dir")" "$plist"
   # Sytue One: el nombre de la tienda (`nombre_apple`) y no el `Name` del FyneApp.toml, que
   # es el que ponen la plantilla de la CLI y el PRODUCT_NAME de Xcode en el resto de apps.
   if conjunto_activo "$dir"; then
@@ -3789,8 +3869,10 @@ XML
         # `-trimpath` por GOFLAGS: `fyne build` solo lo añade con --release.
         # `-buildmode=pie` también (FYP-06): sin él, el ejecutable sale `Type: EXEC`, sin
         # ASLR. Lo comprueba verificar_pie al publicarlo.
+        etiquetas=()
+        [ -z "$tienda_escritorio" ] || etiquetas=(--tags "$(etiquetas_go "$dir")")
         CC="$CC_DESTINO" GOFLAGS="-trimpath -buildmode=pie$(goflags_oauth)" CGO_ENABLED=1 GOOS=linux GOARCH="$arch" \
-          compilar_fyne "$exe"
+          compilar_fyne "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       windows)
         # EXPORTADAS, no delante del `go build`: en Windows `fyne package`
@@ -3812,7 +3894,7 @@ XML
         # shellcheck disable=SC2030,SC2031 # a propósito: el subshell acota el export a esta app
         export CC="$CC_DESTINO" CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOFLAGS="$goflags_windows" \
           CGO_LDFLAGS="-L$ESCENARIO/gl-diferido ${CGO_LDFLAGS:-} -l:libssp.a -ldelayimp"
-        go build -tags "${ETIQUETAS_BASE:-goolm}" -trimpath -ldflags "-H windowsgui$(ldflags_oauth)" -o "$exe" .
+        go build -tags "$(etiquetas_go "$dir")" -trimpath -ldflags "-H windowsgui$(ldflags_oauth)" -o "$exe" .
         ;;
       macos)
         # La variante de la Mac App Store, con su etiqueta: sin actualizador propio y con
@@ -3822,7 +3904,9 @@ XML
         compilar_mac "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       esac
-      "$CLI" package --tags "${ETIQUETAS_BASE:-goolm}" "${comunes[@]}" --executable "$(basename "$exe")"
+      nombre_extra=()
+      [ -z "$tienda_escritorio" ] || ! conjunto_activo "$dir" || nombre_extra=(--name "$nombre")
+      "$CLI" package --tags "$(etiquetas_go "$dir")" "${comunes[@]}" ${nombre_extra[@]+"${nombre_extra[@]}"} --executable "$(basename "$exe")"
     )
     rm -f "$exe"
     ;;
@@ -3959,8 +4043,11 @@ XML
     # una sola clave y una segunda la pisaría. `%U` sirve para los dos, porque el gestor
     # de ficheros le pasa la ruta o `file://…`, y los dos los entiende `sesion`.
     # `%U` y no `%u`: con varios ficheros seleccionados, el gestor los pasa todos.
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
     sed -i.bak "s|^Exec=.*|Exec=$ejecutable %U|" "$entrada" && rm -f "$entrada.bak"
-    printf 'MimeType=x-scheme-handler/%s;%s%s\n' "$esquema" "$(for e in $esquemas_extra; do printf 'x-scheme-handler/%s;' "$e"; done)" \
+    printf 'MimeType=x-scheme-handler/%s;%s%s%s\n' "$esquema" \
+      "$(for e in $esquemas_sec; do printf 'x-scheme-handler/%s;' "$e"; done)" \
+      "$(for e in $esquemas_extra; do printf 'x-scheme-handler/%s;' "$e"; done)" \
       "$(printf '%s' "$tipos" | tr '\n' ';' | sed 's/;*$/;/;s/^;$//')" >>"$entrada"
     # El Makefile de la CLI no viaja: el bundle trae su `instalar.sh`, que no pide
     # `make` (no viene en muchos escritorios) y registra las catorce apps de una vez.
@@ -3999,17 +4086,45 @@ XML
         fi ;;
       *) echo "  glibc mínima: ${glibc#GLIBC_}" ;;
     esac
-    # AL BUNDLE, cada cosa donde la busca `instalar.sh`: el programa en bin/, su
-    # entrada del menú (con el esquema y los tipos de arriba) y su icono.
-    mkdir -p "$caja/sytue-$b/bin" "$caja/sytue-$b/share/applications" "$caja/sytue-$b/share/pixmaps"
-    cp "$binario" "$caja/sytue-$b/bin/$ejecutable"
-    cp "$entrada" "$caja/sytue-$b/share/applications/"
-    cp "$icono" "$caja/sytue-$b/share/pixmaps/"
-    if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
-      mkdir -p "$caja/sytue-$b/share/mime/packages"
-      mime_office >"$caja/sytue-$b/share/mime/packages/sytue-office.xml"
+    if [ -n "$tienda_escritorio" ]; then
+      # TIENDAS DE LINUX (Flathub y Snap): un paquete por app de las siete, con
+      # el .desktop nombrado por su AppStream RDNN (`eu.sytue.<app>.desktop`), el
+      # icono en hicolor/512x512/apps y el manifiesto AppStream MetaInfo.
+      raiz_t="$ESCENARIO/linux-tienda/$app/${PREFIJO}$app"
+      mkdir -p "$raiz_t/bin" "$raiz_t/share/applications" "$raiz_t/share/pixmaps" \
+        "$raiz_t/share/icons/hicolor/512x512/apps" "$raiz_t/share/metainfo"
+      cp "$binario" "$raiz_t/bin/$ejecutable"
+      desktop_t="$raiz_t/share/applications/$appid.desktop"
+      cp "$entrada" "$desktop_t"
+      sed -i.bak "s|^Name=.*|Name=$nombre|; s|^Icon=.*|Icon=$appid|" "$desktop_t" && rm -f "$desktop_t.bak"
+      grep -q '^Categories=' "$desktop_t" || printf 'Categories=%s\n' "$(categoria_linux "$app")" >>"$desktop_t"
+      grep -q '^StartupWMClass=' "$desktop_t" || printf 'StartupWMClass=%s\n' "$ejecutable" >>"$desktop_t"
+      cp "$dir/Icon.png" "$raiz_t/share/icons/hicolor/512x512/apps/$appid.png"
+      cp "$dir/Icon.png" "$raiz_t/share/pixmaps/$appid.png"
+      metainfo="$FYNE/linux/metainfo/$appid.metainfo.xml"
+      [ ! -f "$metainfo" ] || cp "$metainfo" "$raiz_t/share/metainfo/$appid.metainfo.xml"
+      if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
+        mkdir -p "$raiz_t/share/mime/packages"
+        mime_office >"$raiz_t/share/mime/packages/sytue-office.xml"
+      fi
+      desktop_integracion "$dir" "$desktop_t" "$raiz_t/share"
+      destino_t="$SALIDA/${PREFIJO}$app-$(sufijo linux-tienda)"
+      rm -f "$destino_t"
+      tar -C "$ESCENARIO/linux-tienda/$app" -cJf "$destino_t" "${PREFIJO}$app"
+      destino="$destino_t"
+    else
+      # AL BUNDLE, cada cosa donde la busca `instalar.sh`: el programa en bin/, su
+      # entrada del menú (con el esquema y los tipos de arriba) y su icono.
+      mkdir -p "$caja/sytue-$b/bin" "$caja/sytue-$b/share/applications" "$caja/sytue-$b/share/pixmaps"
+      cp "$binario" "$caja/sytue-$b/bin/$ejecutable"
+      cp "$entrada" "$caja/sytue-$b/share/applications/"
+      cp "$icono" "$caja/sytue-$b/share/pixmaps/"
+      if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
+        mkdir -p "$caja/sytue-$b/share/mime/packages"
+        mime_office >"$caja/sytue-$b/share/mime/packages/sytue-office.xml"
+      fi
+      desktop_integracion "$dir" "$caja/sytue-$b/share/applications/$(basename "$entrada")" "$caja/sytue-$b/share"
     fi
-    desktop_integracion "$dir" "$caja/sytue-$b/share/applications/$(basename "$entrada")" "$caja/sytue-$b/share"
     rm -rf "$reempaque"
     ;;
   macos | ios | iossimulator)
@@ -4210,7 +4325,97 @@ XML
   # ejecutable, así que sin instalador las apps no se pueden llamar entre sí. El del
   # bundle (NSIS, se arma después del bucle) pone todas las suyas; aquí se deja el
   # ejecutable en la caja y lo que el instalador hace con él, al instalar y al quitar.
-  if [ "$plataforma" = windows ]; then
+  if [ "$plataforma" = windows ] && [ -n "$tienda_escritorio" ]; then
+    # MICROSOFT STORE (Win32) Y WINGET: un instalador NSIS por cada una de las
+    # siete apps, firmado con Azure Artifact Signing, silencioso (`/S`) y con su
+    # entrada ARP completa en HKCU (`DisplayName`, `Publisher`, `DisplayVersion`,
+    # `UninstallString`, `QuietUninstallString`) para que Store y WinGet lo reconozcan.
+    caja_t="$ESCENARIO/windows-tienda/$app"
+    mkdir -p "$caja_t"
+    cp "$destino" "$caja_t/$ejecutable.exe"
+    opengl32_diferida "$caja_t/$ejecutable.exe" || exit 1
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
+    desinstalar="Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\$appid"
+    publicado_t="$SALIDA/${PREFIJO}$app-$(sufijo windows-tienda)"
+    rm -f "$publicado_t"
+    firmar_desinstalador=""
+    if [ -n "$FIRMAR_WIN" ]; then
+      bash "$FIRMAR_WIN" firmar "$caja_t/$ejecutable.exe"
+      firmar_desinstalador="!uninstfinalize 'bash \"$FIRMAR_WIN\" firmar \"%1\"' = 0"
+    fi
+    nsi_t="$caja_t/app.nsi"
+    cat >"$nsi_t" <<NSI
+Unicode true
+!include "MUI2.nsh"
+!include "LogicLib.nsh"
+!include "FileFunc.nsh"
+RequestExecutionLevel user
+ManifestDPIAware true
+SetCompressor /SOLID lzma
+Name "$nombre"
+OutFile "$publicado_t"
+InstallDir "\$LOCALAPPDATA\\Programs\\$nombre"
+InstallDirRegKey HKCU "$desinstalar" "InstallLocation"
+BrandingText "Sytue"
+$firmar_desinstalador
+!define MUI_ABORTWARNING
+!insertmacro MUI_PAGE_DIRECTORY
+!insertmacro MUI_PAGE_INSTFILES
+!insertmacro MUI_PAGE_FINISH
+!insertmacro MUI_UNPAGE_CONFIRM
+!insertmacro MUI_UNPAGE_INSTFILES
+!insertmacro MUI_LANGUAGE "English"
+!insertmacro MUI_LANGUAGE "Spanish"
+
+Section "Instalar"
+  SetOutPath "\$INSTDIR"
+  Delete "\$INSTDIR\\$ejecutable.exe.viejo"
+  Rename "\$INSTDIR\\$ejecutable.exe" "\$INSTDIR\\$ejecutable.exe.viejo"
+  File "/oname=$ejecutable.exe" "$caja_t/$ejecutable.exe"
+  Delete /REBOOTOK "\$INSTDIR\\$ejecutable.exe.viejo"
+  CreateShortCut "\$SMPROGRAMS\\$nombre.lnk" "\$INSTDIR\\$ejecutable.exe"
+$(for s in "$esquema" $esquemas_sec; do
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s" "" "URL:%s"\n' "$s" "$nombre"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s" "URL Protocol" ""\n' "$s"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s\\DefaultIcon" "" "$INSTDIR\\%s.exe,0"\n' "$s" "$ejecutable"
+      printf '  WriteRegStr HKCU "Software\\Classes\\%s\\shell\\open\\command" "" %s\n' "$s" "'\"\$INSTDIR\\$ejecutable.exe\" \"%1\"'"
+    done)
+$(nsis_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
+  WriteRegStr HKCU "Software\\Classes\\AppUserModelId\\$appid" "DisplayName" "$nombre"
+$(nsis_mesa "$ESCENARIO/mesa")
+  WriteRegStr HKCU "$desinstalar" "DisplayName" "$nombre"
+  WriteRegStr HKCU "$desinstalar" "Publisher" "Sytue Projects, S.L."
+  WriteRegStr HKCU "$desinstalar" "DisplayIcon" "\$INSTDIR\\$ejecutable.exe,0"
+  WriteRegStr HKCU "$desinstalar" "UninstallString" '"\$INSTDIR\\Desinstalar.exe"'
+  WriteRegStr HKCU "$desinstalar" "QuietUninstallString" '"\$INSTDIR\\Desinstalar.exe" /S'
+  WriteRegStr HKCU "$desinstalar" "DisplayVersion" "$version"
+  WriteRegStr HKCU "$desinstalar" "InstallLocation" "\$INSTDIR"
+  WriteRegStr HKCU "$desinstalar" "URLInfoAbout" "https://sytue.eu"
+  WriteRegDWORD HKCU "$desinstalar" "NoModify" 1
+  WriteRegDWORD HKCU "$desinstalar" "NoRepair" 1
+  WriteUninstaller "\$INSTDIR\\Desinstalar.exe"
+SectionEnd
+
+Section "Uninstall"
+  Delete "\$INSTDIR\\$ejecutable.exe"
+  Delete "\$INSTDIR\\$ejecutable.exe.viejo"
+  Delete "\$SMPROGRAMS\\$nombre.lnk"
+$(for s in "$esquema" $esquemas_sec; do
+      printf '  DeleteRegKey HKCU "Software\\Classes\\%s"\n' "$s"
+    done)
+  DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\$appid"
+$(nsis_quitar_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
+$(nsis_quitar_mesa)
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
+  Delete "\$INSTDIR\\Desinstalar.exe"
+  RMDir "\$INSTDIR"
+  DeleteRegKey HKCU "$desinstalar"
+SectionEnd
+NSI
+    makensis -V2 "$nsi_t"
+    [ -z "$FIRMAR_WIN" ] || bash "$FIRMAR_WIN" firmar "$publicado_t"
+    destino="$publicado_t"
+  elif [ "$plataforma" = windows ]; then
     cp "$destino" "$caja/$ejecutable.exe"
     # El que se publica es el que recompiló `fyne package`: se mira ese.
     opengl32_diferida "$caja/$ejecutable.exe" || exit 1
@@ -4244,9 +4449,7 @@ XML
   WriteRegStr HKCU "Software\\Classes\\$esquema" "URL Protocol" ""
   WriteRegStr HKCU "Software\\Classes\\$esquema\\DefaultIcon" "" "\$INSTDIR\\$ejecutable.exe,0"
   WriteRegStr HKCU "Software\\Classes\\$esquema\\shell\\open\\command" "" '"\$INSTDIR\\$ejecutable.exe" "%1"'
-$(nsis_abrir_con "$extensiones" "$appid" "$nombre" "$ejecutable")
-$(nsis_esquemas_extra "$esquemas_extra" "$appid" "$nombre" "$ejecutable")
-$(nsis_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+$(nsis_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
   ; LA AUMID: una app sin paquete no puede enseñar toasts con un identificador que
   ; Windows no conoce, y los avisos (los de Fyne y los que llevan clic en
   ; apps/nucleo/sistema/escritorio) usan el de la app. Es lo que registra también
@@ -4259,9 +4462,7 @@ NSI
   Delete "\$SMPROGRAMS\\$nombre.lnk"
   DeleteRegKey HKCU "Software\\Classes\\$esquema"
   DeleteRegKey HKCU "Software\\Classes\\AppUserModelId\\$appid"
-$(nsis_quitar_abrir_con "$extensiones" "$appid" "$nombre")
-$(nsis_quitar_esquemas_extra "$esquemas_extra" "$appid" "$nombre")
-$(nsis_quitar_integracion "$dir" "$appid" "$nombre" "$ejecutable")
+$(nsis_quitar_registro_app "$dir" "$appid" "$nombre" "$ejecutable" "$extensiones" "$esquemas_extra")
 NSI
   fi
 
@@ -4298,6 +4499,8 @@ case "$plataforma" in linux | windows | macos)
   for caja in "$ESCENARIO"/bundles/*/; do
     # La Mac App Store no lleva bundles: su .pkg por app ya está en `dist/`.
     [ -z "$tienda" ] || break
+    # Las tiendas de Windows y Linux tampoco llevan bundles: cada app ya está en `dist/`.
+    [ -z "$tienda_escritorio" ] || break
     caja="${caja%/}"
     b="$(basename "$caja")"
     nb="$(nombre_bundle "$b")"

@@ -4,6 +4,9 @@
 package notes
 
 import (
+	"os"
+	"os/exec"
+	"strings"
 	"testing"
 	"time"
 	_ "time/tzdata" // las zonas, también donde el sistema no las trae
@@ -19,14 +22,24 @@ import (
 // VISTO EN ROJO (America/Santiago, 6 de septiembre de 2026): el diario se abría titulado «5 de
 // septiembre», la flecha de «día siguiente» se quedaba en el 5 para siempre, y en el mes salía
 // dos veces el 5 con todos los demás corridos una columna.
+//
+// Corre en su propio proceso: time.Local es de todos, y cambiarlo aquí es una carrera con
+// cualquier temporizador que haya dejado otra prueba del paquete (-race, 2026-12-27).
 func TestUnDiaSinMedianocheEsEseDia(t *testing.T) {
+	const aparte = "SYTUE_PRUEBA_DIA_SIN_MEDIANOCHE"
+	if os.Getenv(aparte) == "" {
+		hijo := exec.CommandContext(t.Context(), os.Args[0], "-test.run=^TestUnDiaSinMedianocheEsEseDia$", "-test.v") //nolint:gosec // G204: este mismo binario de pruebas.
+		hijo.Env = append(os.Environ(), aparte+"=1")
+		if out, err := hijo.CombinedOutput(); err != nil || !strings.Contains(string(out), "--- PASS: TestUnDiaSinMedianocheEsEseDia") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return
+	}
 	zona, err := time.LoadLocation("America/Santiago")
 	if err != nil {
 		t.Fatal(err)
 	}
-	antes := time.Local
 	time.Local = zona
-	t.Cleanup(func() { time.Local = antes })
 
 	p, _ := montarCaptura(t, 1280, 900, "list")
 	abrir := func(dia string) {

@@ -1,0 +1,39 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+#
+# Manifiesto Flathub de Sytue Mail (`eu.sytue.mail`, con Contacts integrado).
+# `go run ./tools/tiendas-escritorio flathub` estampa versión y SHA-256 reales de cada release.
+app-id: eu.sytue.mail
+runtime: org.freedesktop.Platform
+runtime-version: "24.08"
+sdk: org.freedesktop.Sdk
+command: sytue-mail
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.freedesktop.Notifications
+modules:
+  - name: sytue-mail
+    buildsystem: simple
+    build-commands:
+      - install -Dm755 sytue-mail/bin/sytue-mail /app/bin/sytue-mail
+      - install -Dm644 sytue-mail/share/applications/eu.sytue.mail.desktop /app/share/applications/eu.sytue.mail.desktop
+      - install -Dm644 sytue-mail/share/icons/hicolor/512x512/apps/eu.sytue.mail.png /app/share/icons/hicolor/512x512/apps/eu.sytue.mail.png
+      - install -Dm644 sytue-mail/share/metainfo/eu.sytue.mail.metainfo.xml /app/share/metainfo/eu.sytue.mail.metainfo.xml
+    sources:
+      - type: archive
+        only-arches:
+          - x86_64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-mail-linux-tienda-amd64.tar.xz
+        sha256: __SYTUE_SHA256_AMD64__
+        strip-components: 0
+      - type: archive
+        only-arches:
+          - aarch64
+        url: https://github.com/thinkddr/sytue-suite/releases/download/v__SYTUE_VERSION__/sytue-mail-linux-tienda-arm64.tar.xz
+        sha256: __SYTUE_SHA256_ARM64__
+        strip-components: 0

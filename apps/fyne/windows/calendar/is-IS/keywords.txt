@@ -1,0 +1,5 @@
+CalDAV
+ICS
+Viðburðir
+áminningar
+boð

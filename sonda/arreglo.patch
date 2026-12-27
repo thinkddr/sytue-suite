@@ -1,0 +1,473 @@
+diff --git a/apps/fyne/ventana/recordar.go b/apps/fyne/ventana/recordar.go
+index 1d3a8b0ea7..57409c9ae0 100644
+--- a/apps/fyne/ventana/recordar.go
++++ b/apps/fyne/ventana/recordar.go
+@@ -44,6 +44,11 @@ const (
+ 	anchoAsa = 120
+ 	// ladoMinimo: por debajo, lo guardado no es de una ventana de verdad.
+ 	ladoMinimo = 80
++	// casiEntera: la ventana que ocupa esta parte del ancho y del alto del monitor ya no se
++	// distingue de una maximizada.
++	casiEntera = 0.95
++	// restaurada es la parte del monitor que ocupa esa ventana al dejar de estarlo.
++	restaurada = 0.8
+ )
+ 
+ // colocar dice dónde se abre una ventana que se quedó en `guardada`, con los monitores de
+@@ -60,7 +65,26 @@ func colocar(guardada Marco, monitores []Rect) (Marco, bool) {
+ 		m.Situada = false // sin saber dónde hay sitio, la pone el sistema
+ 		return m, true
+ 	}
+-	mejor, tiene := monitores[0], 0
++	mejor, tiene := suMonitor(m, monitores)
++	ancho, alto := mejor.unidades()
++	cabe := m.Ancho <= ancho && m.Alto <= alto
++	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
++	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
++		return m, true
++	}
++	if tiene == 0 {
++		return mejor.centrar(m), true
++	}
++	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
++	m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
++	m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
++	return m, true
++}
++
++// suMonitor es el monitor que más ventana tiene, y cuánta; si ninguno tiene nada o no se
++// sabe dónde está la ventana, el principal y cero.
++func suMonitor(m Marco, monitores []Rect) (mejor Rect, tiene int) {
++	mejor = monitores[0]
+ 	if m.Situada {
+ 		for _, r := range monitores {
+ 			if s := r.comun(m); s > tiene {
+@@ -68,21 +92,56 @@ func colocar(guardada Marco, monitores []Rect) (Marco, bool) {
+ 			}
+ 		}
+ 	}
+-	ancho, alto := mejor.unidades()
+-	cabe := m.Ancho <= ancho && m.Alto <= alto
+-	m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
+-	if !m.Situada || (cabe && tiene > 0 && seCoge(guardada, monitores)) {
+-		return m, true
++	return mejor, tiene
++}
++
++// llena dice si la ventana ocupa casi todo su monitor. macOS no siempre la da entonces por
++// maximizada: la que se agranda con «Rellenar» (el menú del botón verde, arrastrarla al
++// borde de arriba o, según los ajustes, el doble clic en la barra de título) no lo está.
++func llena(m Marco, monitores []Rect) bool {
++	if len(monitores) == 0 {
++		return false
+ 	}
+-	an, al, tit := mejor.pixeles(m.Ancho), mejor.pixeles(m.Alto), mejor.pixeles(altoTitulo)
+-	if tiene > 0 {
+-		m.X = min(max(m.X, mejor.X), mejor.X+mejor.Ancho-an)
+-		m.Y = min(max(m.Y, mejor.Y+tit), mejor.Y+mejor.Alto-al)
+-	} else {
+-		m.X = mejor.X + (mejor.Ancho-an)/2
+-		m.Y = mejor.Y + tit + (mejor.Alto-tit-al)/2
++	r, _ := suMonitor(m, monitores)
++	ancho, alto := r.unidades()
++	return m.Ancho >= ancho*casiEntera && m.Alto >= alto*casiEntera
++}
++
++// conVuelta le da a la ventana un tamaño al que volver al dejar de estar maximizada. La que
++// llena el monitor se abre maximizada, que se ve igual, y restaurada mide menos.
++//
++// Sin esto, el doble clic en la barra de título no hacía nada en macOS en la ventana que se
++// abría así: porque 1280×800 no cabía en la pantalla, o porque se guardó «rellenada».
++func conVuelta(m Marco, monitores []Rect) Marco {
++	if !llena(m, monitores) {
++		return m
+ 	}
+-	return m, true
++	r, _ := suMonitor(m, monitores)
++	ancho, alto := r.unidades()
++	m.Ancho, m.Alto, m.Maximizada = ancho*restaurada, alto*restaurada, true
++	if m.Situada {
++		m = r.centrar(m)
++	}
++	return m
++}
++
++// deFabrica es cómo se abre una ventana de tamaño `t` que nadie ha movido: recortada al
++// monitor principal si no cabe.
++func deFabrica(t fyne.Size, monitores []Rect) Marco {
++	m := Marco{Ancho: t.Width, Alto: t.Height}
++	if len(monitores) > 0 {
++		ancho, alto := monitores[0].unidades()
++		m.Ancho, m.Alto = min(m.Ancho, ancho), min(m.Alto, alto)
++	}
++	return conVuelta(m, monitores)
++}
++
++// centrar pone la ventana en medio del monitor, contando su título.
++func (r Rect) centrar(m Marco) Marco {
++	tit := r.pixeles(altoTitulo)
++	m.X = r.X + (r.Ancho-r.pixeles(m.Ancho))/2
++	m.Y = r.Y + tit + (r.Alto-tit-r.pixeles(m.Alto))/2
++	return m
+ }
+ 
+ // unidades es la ventana más grande que cabe, con su título.
+@@ -137,15 +196,16 @@ var recordadas = map[fyne.Window]*recordada{}
+ // `porDefecto`. Va en el sitio de `w.Resize`, antes de enseñarla. Se guarda al perder el
+ // foco y al cerrarla. En el móvil no hay ventana que mover y solo pone el tamaño.
+ func Recordar(w fyne.Window, clave string, porDefecto fyne.Size) {
+-	r := &recordada{clave: clave, ultima: Marco{Ancho: porDefecto.Width, Alto: porDefecto.Height}}
+ 	if a := fyne.CurrentApp(); a == nil || a.Driver().Device().IsMobile() {
+ 		w.Resize(porDefecto)
+ 		return
+ 	}
++	pantallas := monitores(w)
++	r := &recordada{clave: clave, ultima: deFabrica(porDefecto, pantallas)}
+ 	recordadas[w] = r
+ 	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(preferencia(clave))), &r.escrita)
+-	if m, ok := colocar(r.escrita, monitores(w)); ok {
+-		r.ultima, r.repuesta = m, true
++	if m, ok := colocar(r.escrita, pantallas); ok {
++		r.ultima, r.repuesta = conVuelta(m, pantallas), true
+ 	}
+ 	w.Resize(fyne.NewSize(r.ultima.Ancho, r.ultima.Alto))
+ 	if d, ok := w.(desktop.Window); ok && r.ultima.Situada {
+@@ -163,7 +223,8 @@ func PorDefecto(w fyne.Window, t fyne.Size) {
+ 		return
+ 	}
+ 	if r != nil {
+-		r.ultima.Ancho, r.ultima.Alto = t.Width, t.Height
++		r.ultima = deFabrica(t, monitores(w))
++		t = fyne.NewSize(r.ultima.Ancho, r.ultima.Alto)
+ 	}
+ 	w.Resize(t)
+ }
+@@ -186,7 +247,7 @@ func guardar(w fyne.Window) {
+ 	if !ok || w.FullScreen() {
+ 		return
+ 	}
+-	r.ultima = quedaAsi(r.ultima, ahora)
++	r.ultima = quedaAsi(r.ultima, ahora, monitores(w))
+ 	if r.ultima == r.escrita {
+ 		return
+ 	}
+@@ -198,10 +259,11 @@ func guardar(w fyne.Window) {
+ 	fyne.CurrentApp().Preferences().SetString(preferencia(r.clave), string(datos))
+ }
+ 
+-// quedaAsi es lo que se guarda: de una maximizada, solo que lo está. Sus medidas son las
+-// del monitor, y con ellas «Restaurar» la dejaría igual de grande.
+-func quedaAsi(antes, ahora Marco) Marco {
+-	if ahora.Maximizada {
++// quedaAsi es lo que se guarda: de una maximizada, o de una que llena el monitor, solo que
++// lo está. Sus medidas son las del monitor, y con ellas «Restaurar» la dejaría igual de
++// grande.
++func quedaAsi(antes, ahora Marco, monitores []Rect) Marco {
++	if ahora.Maximizada || llena(ahora, monitores) {
+ 		antes.Maximizada = true
+ 		return antes
+ 	}
+diff --git a/apps/fyne/ventana/recordar_test.go b/apps/fyne/ventana/recordar_test.go
+index cdf1d0e9d7..2392a87164 100644
+--- a/apps/fyne/ventana/recordar_test.go
++++ b/apps/fyne/ventana/recordar_test.go
+@@ -63,6 +63,54 @@ func TestLaVentanaQueSePuedeCogerSeQuedaDondeEstaba(t *testing.T) {
+ 	}
+ }
+ 
++// VISTO EN ROJO (26-12-2026) sin `conVuelta`. En un Mac con la pantalla de 1024×768, la
++// ventana de 1280×800 salía recortada a toda la pantalla y macOS la daba por maximizada: el
++// doble clic en la barra de título la encogía 20 puntos en vez de maximizarla.
++func TestLaQueLlenaLaPantallaTieneTamanoAlQueVolver(t *testing.T) {
++	pequena := Rect{X: 0, Y: 30, Ancho: 1024, Alto: 677, Escala: 1}
++	fabrica := fyne.NewSize(1280, 800)
++	guardada := func(m Marco, r Rect) Marco {
++		m, ok := colocar(m, []Rect{r})
++		if !ok {
++			t.Fatalf("no vale lo guardado: %+v", m)
++		}
++		return conVuelta(m, []Rect{r})
++	}
++	for nombre, c := range map[string]struct {
++		m  Marco
++		en Rect
++	}{
++		"la primera vez, y no cabe":           {deFabrica(fabrica, []Rect{pequena}), pequena},
++		"guardada ya con los 20 puntos menos": {guardada(Marco{X: 0, Y: 63, Situada: true, Ancho: 1004, Alto: 625}, pequena), pequena},
++		"guardada en un monitor más grande":   {guardada(Marco{X: 100, Y: 100, Situada: true, Ancho: 2200, Alto: 1200}, principal), principal},
++		"maximizada, y debajo igual de grande": {
++			guardada(Marco{X: 0, Y: 65, Situada: true, Ancho: 1440, Alto: 835, Maximizada: true}, principal), principal,
++		},
++	} {
++		if !c.m.Maximizada {
++			t.Errorf("%s: llena la pantalla y no se abre maximizada: %+v", nombre, c.m)
++		}
++		if ancho, alto := c.en.unidades(); c.m.Ancho > ancho*0.9 || c.m.Alto > alto*0.9 {
++			t.Errorf("%s: al restaurarla se queda casi igual: %+v en %+v", nombre, c.m, c.en)
++		}
++		if c.m.Situada && !entera(c.m, c.en) {
++			t.Errorf("%s: al restaurarla se sale de la pantalla: %+v en %+v", nombre, c.m, c.en)
++		}
++	}
++
++	// La que deja sitio se abre como siempre, y la que la persona hizo solo ancha también.
++	if m := deFabrica(fabrica, []Rect{aLaDcha}); m != (Marco{Ancho: 1280, Alto: 800}) {
++		t.Errorf("cabe de sobra y se abre en %+v", m)
++	}
++	ancha := Marco{X: 0, Y: 100, Situada: true, Ancho: 1440, Alto: 500}
++	if m := guardada(ancha, principal); m != ancha {
++		t.Errorf("la dejó en %+v y se abre en %+v", ancha, m)
++	}
++	if m := deFabrica(fabrica, nil); m != (Marco{Ancho: 1280, Alto: 800}) {
++		t.Errorf("sin saber qué monitores hay se abre en %+v", m)
++	}
++}
++
+ func TestLoQueNoSeSabeDeUnaVentana(t *testing.T) {
+ 	if m, ok := colocar(Marco{}, []Rect{principal}); ok {
+ 		t.Errorf("sin nada guardado se coloca en %+v en vez de salir como siempre", m)
+@@ -82,15 +130,32 @@ func TestLoQueNoSeSabeDeUnaVentana(t *testing.T) {
+ 
+ func TestDeUnaVentanaMaximizadaSeGuardaElTamanoDeAntes(t *testing.T) {
+ 	antes := Marco{X: 10, Y: 60, Situada: true, Ancho: 900, Alto: 600}
+-	queda := quedaAsi(antes, Marco{X: 0, Y: 25, Situada: true, Ancho: 1440, Alto: 850, Maximizada: true})
++	queda := quedaAsi(antes, Marco{X: 0, Y: 25, Situada: true, Ancho: 1440, Alto: 850, Maximizada: true}, nil)
+ 	if queda.Ancho != 900 || queda.X != 10 || !queda.Maximizada {
+ 		t.Errorf("al restaurarla se quedaría en %+v; quería la de antes, maximizada", queda)
+ 	}
+-	if queda = quedaAsi(queda, antes); queda.Maximizada {
++	if queda = quedaAsi(queda, antes, []Rect{principal}); queda.Maximizada {
+ 		t.Error("ya no está maximizada y se guarda que sí")
+ 	}
+ }
+ 
++// VISTO EN ROJO (27-12-2026) mirando solo `Maximizada`. Medido en un Mac de 1920×1080 con el
++// doble clic en «Rellenar»: la ventana quedaba a 1904×966 sin estar maximizada, se guardaba
++// ese tamaño como el suyo y, al volver a abrirla, el doble clic ya no hacía nada.
++func TestLaVentanaRellenadaNoSeGuardaComoSuTamano(t *testing.T) {
++	pantalla := []Rect{{X: 0, Y: 25, Ancho: 1920, Alto: 982, Escala: 1}}
++	antes := Marco{X: 320, Y: 92, Situada: true, Ancho: 1280, Alto: 800}
++	quiero := antes
++	quiero.Maximizada = true
++	if queda := quedaAsi(antes, Marco{X: 8, Y: 61, Situada: true, Ancho: 1904, Alto: 938}, pantalla); queda != quiero {
++		t.Errorf("rellenada se guarda %+v; quería %+v", queda, quiero)
++	}
++	mitad := Marco{X: 8, Y: 61, Situada: true, Ancho: 948, Alto: 938}
++	if queda := quedaAsi(antes, mitad, pantalla); queda != mitad {
++		t.Errorf("a media pantalla se guarda %+v; quería %+v", queda, mitad)
++	}
++}
++
+ // VISTO EN ROJO quitando de PorDefecto la comprobación de `repuesta`: el tamaño de Mail
+ // pisaba el que había elegido la persona.
+ func TestRecordarAbreComoLaDejoLaPersona(t *testing.T) {
+diff --git a/apps/fyne/ventana/ventana_glfw.go b/apps/fyne/ventana/ventana_glfw.go
+index 68a9e15e00..3e78933bd6 100644
+--- a/apps/fyne/ventana/ventana_glfw.go
++++ b/apps/fyne/ventana/ventana_glfw.go
+@@ -62,6 +62,7 @@ func seguir(w fyne.Window, r *recordada) {
+ 		if r.clave == Principal {
+ 			escritorio.FijarVentana(Nativa(w))
+ 		}
++		escritorio.ZoomAlDobleClic(Nativa(w))
+ 		if r.ultima.Maximizada {
+ 			gw.Maximize()
+ 		}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo.go b/apps/nucleo/sistema/escritorio/barratitulo.go
+index 0ce4b582c1..df5788cb08 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo.go
+@@ -62,3 +62,15 @@ func AlternarMaximizarVentana(ventana uintptr) {
+ 		alternarMaximizarVentana(ventana)
+ 	}
+ }
++
++// ZoomAlDobleClic hace que pulsar dos veces en la franja del sistema de la ventana nativa
++// `ventana` (la de los semáforos) haga siempre lo de Ventana → Zoom: maximizarla, o devolverla a su
++// tamaño (dueño, 2026-12-27). macOS haría lo que diga Ajustes del Sistema → Escritorio y
++// Dock, y con «Rellenar» la ventana se agranda y el segundo doble clic no la devuelve.
++//
++// Solo hace algo en macOS. Se llama una vez por ventana, desde el hilo de la interfaz.
++func ZoomAlDobleClic(ventana uintptr) {
++	if ventana != 0 {
++		zoomAlDobleClic(ventana)
++	}
++}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo_darwin.go b/apps/nucleo/sistema/escritorio/barratitulo_darwin.go
+index 25dc7df949..1d91654eda 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo_darwin.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo_darwin.go
+@@ -66,6 +66,57 @@ static void sytueAlternarMaximizar(uintptr_t w) {
+ 	}
+ }
+ 
++// Las ventanas en las que manda ZoomAlDobleClic. No las retiene.
++static NSHashTable *sytueConZoom;
++
++// Si el ratón está en la franja del sistema, fuera de los semáforos. A pantalla completa y en
++// las de tamaño fijo no hay zoom que hacer.
++static BOOL sytueEnLaFranja(NSWindow *win, NSPoint p) {
++	if ((win.styleMask & NSWindowStyleMaskFullScreen) != 0 || (win.styleMask & NSWindowStyleMaskResizable) == 0) {
++		return NO;
++	}
++	if (p.y < NSMaxY(win.contentLayoutRect)) {
++		return NO;
++	}
++	NSWindowButton semaforos[] = {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton};
++	for (int i = 0; i < 3; i++) {
++		NSButton *b = [win standardWindowButton:semaforos[i]];
++		if (b != nil && NSPointInRect(p, [b convertRect:b.bounds toView:nil])) {
++			return NO;
++		}
++	}
++	return YES;
++}
++
++// Se queda la segunda pulsación entera, al bajar y al soltar, antes de que la vea AppKit:
++// si no, haría además lo que digan los ajustes.
++static void sytueZoomAlDobleClic(uintptr_t w) {
++	if (![NSThread isMainThread]) {
++		dispatch_async(dispatch_get_main_queue(), ^{ sytueZoomAlDobleClic(w); });
++		return;
++	}
++	static dispatch_once_t una;
++	dispatch_once(&una, ^{
++		sytueConZoom = [[NSHashTable weakObjectsHashTable] retain];
++		__block BOOL nuestra = NO;
++		[NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp)
++		                                      handler:^NSEvent *(NSEvent *e) {
++			if (e.type == NSEventTypeLeftMouseUp) {
++				if (!nuestra) {
++					return e;
++				}
++				nuestra = NO;
++				[e.window performZoom:nil];
++				return nil;
++			}
++			nuestra = e.clickCount > 0 && e.clickCount % 2 == 0 && [sytueConZoom containsObject:e.window] &&
++			          sytueEnLaFranja(e.window, e.locationInWindow);
++			return nuestra ? nil : e;
++		}];
++	});
++	[sytueConZoom addObject:(NSWindow *)w];
++}
++
+ // Para el guardián, porque cgo no entra en un _test.go: una ventana sin enseñar y si
+ // lleva el título oculto. Se llaman FUERA del hilo principal, con este vaciando su cola
+ // (`bucleprincipal`); la cola es en serie, así que la lectura va detrás de `poner`.
+@@ -141,6 +192,25 @@ static double sytueAnchoVentanaPrueba(uintptr_t w) {
+ 	return r;
+ }
+ 
++// La segunda pulsación de un doble clic, a `x` puntos del borde izquierdo y `y` del de arriba.
++static void sytueDobleClicPrueba(uintptr_t w, double x, double y) {
++	dispatch_sync(dispatch_get_main_queue(), ^{
++		NSWindow *win = (NSWindow *)w;
++		NSEventType tipos[] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
++		for (int i = 0; i < 2; i++) {
++			[NSApp sendEvent:[NSEvent mouseEventWithType:tipos[i]
++			                                   location:NSMakePoint(x, win.frame.size.height - y)
++			                              modifierFlags:0
++			                                  timestamp:[[NSProcessInfo processInfo] systemUptime]
++			                               windowNumber:win.windowNumber
++			                                    context:nil
++			                                eventNumber:0
++			                                 clickCount:2
++			                                   pressure:1]];
++		}
++	});
++}
++
+ static void sytueCerrarVentanaPrueba(uintptr_t w) {
+ 	dispatch_sync(dispatch_get_main_queue(), ^{
+ 		[((NSWindow *)w) close];
+@@ -164,17 +234,23 @@ func alternarMaximizarVentana(w uintptr) {
+ 	C.sytueAlternarMaximizar(C.uintptr_t(w))
+ }
+ 
++func zoomAlDobleClic(w uintptr) { C.sytueZoomAlDobleClic(C.uintptr_t(w)) }
++
+ // ventanaPrueba, ventanaRedimensionablePrueba, hayPantalla, tituloOculto,
+-// ventanaMaximizada, anchoVentanaPrueba, cerrarVentanaPrueba y bucleprincipal solo las usa
+-// el guardián (barratitulo_darwin_test.go).
++// ventanaMaximizada, anchoVentanaPrueba, dobleClicPrueba, cerrarVentanaPrueba y
++// bucleprincipal solo las usa el guardián (barratitulo_darwin_test.go).
+ func ventanaPrueba() uintptr { return uintptr(C.sytueVentanaPrueba()) }
+ 
+ func ventanaRedimensionablePrueba() uintptr { return uintptr(C.sytueVentanaRedimensionablePrueba()) }
+ func hayPantalla() bool                     { return C.sytueHayPantalla() != 0 }
+ func tituloOculto(w uintptr) bool           { return C.sytueTituloOculto(C.uintptr_t(w)) != 0 }
+ func ventanaMaximizada(w uintptr) bool      { return C.sytueVentanaMaximizada(C.uintptr_t(w)) != 0 }
+-func anchoVentanaPrueba(w uintptr) float64  { return float64(C.sytueAnchoVentanaPrueba(C.uintptr_t(w))) }
+-func cerrarVentanaPrueba(w uintptr)         { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
+-func bucleprincipal()                       { C.CFRunLoopRun() }
++func anchoVentanaPrueba(w uintptr) float64 { return float64(C.sytueAnchoVentanaPrueba(C.uintptr_t(w))) }
++
++func dobleClicPrueba(w uintptr, x, y float64) {
++	C.sytueDobleClicPrueba(C.uintptr_t(w), C.double(x), C.double(y))
++}
++func cerrarVentanaPrueba(w uintptr) { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
++func bucleprincipal()               { C.CFRunLoopRun() }
+ 
+ func identificarVentana(uintptr, string) {}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo_darwin_test.go b/apps/nucleo/sistema/escritorio/barratitulo_darwin_test.go
+index 7503f39dba..3fbcc4f3f3 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo_darwin_test.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo_darwin_test.go
+@@ -69,3 +69,26 @@ func TestAlternarMaximizarVentanaEnMacOS(t *testing.T) {
+ 		t.Fatal("la ventana no volvió a su tamaño al segundo AlternarMaximizarVentana")
+ 	}
+ }
++
++// TestElDobleClicEnLaFranjaHaceZoom es el pedido del dueño (2026-12-27): en la franja de los
++// semáforos el doble clic hace lo de Ventana → Zoom aunque los ajustes digan otra cosa.
++func TestElDobleClicEnLaFranjaHaceZoom(t *testing.T) {
++	if !hayPantalla() {
++		t.Skip("sin pantalla activa para comprobar el zoom de NSWindow")
++	}
++	w := ventanaRedimensionablePrueba()
++	t.Cleanup(func() { cerrarVentanaPrueba(w) })
++	ZoomAlDobleClic(w)
++	ZoomAlDobleClic(w) // repetirlo no debe hacer zoom dos veces
++	ancho := anchoVentanaPrueba(w)
++	for _, quiero := range []bool{true, false, true} {
++		dobleClicPrueba(w, ancho/2, 14)
++		if ventanaMaximizada(w) != quiero {
++			t.Fatalf("tras el doble clic en la franja, maximizada=%v; quería %v", !quiero, quiero)
++		}
++	}
++	dobleClicPrueba(w, ancho/2, 100)
++	if !ventanaMaximizada(w) {
++		t.Error("el doble clic en el contenido también ha movido la ventana")
++	}
++}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo_otros.go b/apps/nucleo/sistema/escritorio/barratitulo_otros.go
+index 11d10ba4a1..a7dbf2b7c2 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo_otros.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo_otros.go
+@@ -13,3 +13,5 @@ func colorearBarraTitulo(uintptr, color.NRGBA, bool) {}
+ func identificarVentana(uintptr, string) {}
+ 
+ func alternarMaximizarVentana(uintptr) {}
++
++func zoomAlDobleClic(uintptr) {}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo_windows.go b/apps/nucleo/sistema/escritorio/barratitulo_windows.go
+index 004d55f16e..655e8861ee 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo_windows.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo_windows.go
+@@ -73,3 +73,5 @@ func alternarMaximizarVentana(hwnd uintptr) {
+ 	}
+ 	_, _, _ = procShowWindow.Call(hwnd, cmd)
+ }
++
++func zoomAlDobleClic(uintptr) {}
+diff --git a/apps/nucleo/sistema/escritorio/barratitulo_x11.go b/apps/nucleo/sistema/escritorio/barratitulo_x11.go
+index fe46707502..03be94e898 100644
+--- a/apps/nucleo/sistema/escritorio/barratitulo_x11.go
++++ b/apps/nucleo/sistema/escritorio/barratitulo_x11.go
+@@ -142,3 +142,5 @@ func identificarVentana(w uintptr, id string) {
+ func alternarMaximizarVentana(w uintptr) {
+ 	C.sytueAlternarMaximizar(C.ulong(w))
+ }
++
++func zoomAlDobleClic(uintptr) {}

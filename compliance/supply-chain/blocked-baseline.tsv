@@ -83,6 +83,7 @@ go.dev	services/pages/Dockerfile
 go.dev	services/rooms/Dockerfile
 go.dev	services/syerp/Dockerfile
 go.dev	services/syphotos/Dockerfile
+go.dev	deploy/todo-en-uno/Dockerfile
 go.dev	deploy/upstream-reconstruidas/crane/Dockerfile
 go.dev	deploy/upstream-reconstruidas/managed-postgres/Dockerfile
 go.dev	deploy/upstream-reconstruidas/prometheus-adapter/Dockerfile

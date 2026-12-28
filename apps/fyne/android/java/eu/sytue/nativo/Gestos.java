@@ -138,8 +138,20 @@ public final class Gestos {
         if (!aplicada.distinta(region)) {
             return;
         }
-        a.getWindow().setSystemGestureExclusionRects(region == null ? Collections.emptyList()
-                : Collections.singletonList(new Rect(region[0], region[1], region[2], region[3])));
+        // PhoneWindow.setSystemGestureExclusionRects llama a getViewRootImpl() y lanza
+        // IllegalStateException («view not added») si el DecorView aún no está adjunto a
+        // WindowManager (arranque antes del primer frame o al destruirse la actividad).
+        // No se memoriza `aplicada` para que el primer layout post-attach sí la aplique.
+        View vista = a.getWindow().getDecorView();
+        if (!vista.isAttachedToWindow()) {
+            return;
+        }
+        try {
+            a.getWindow().setSystemGestureExclusionRects(region == null ? Collections.emptyList()
+                    : Collections.singletonList(new Rect(region[0], region[1], region[2], region[3])));
+        } catch (IllegalStateException e) {
+            return;
+        }
         aplicada.recordar(region);
     }
 

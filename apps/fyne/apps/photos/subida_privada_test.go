@@ -6,6 +6,7 @@ package photos
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -151,6 +152,7 @@ func TestMotivoSubida(t *testing.T) {
 		cifrada: "gallery.uploadVaultLocked",
 		&api.Error{Status: http.StatusConflict, Body: `{"error":{"code":"name_conflict"}}`}: "",
 		errors.New("red"): "",
+		fmt.Errorf("%w: 503", api.ErrFusionEnCurso): "vault.releaseMerging",
 	} {
 		if got := motivoSubida(err); got != quiero {
 			t.Errorf("motivoSubida(%v) = %q, quiero %q", err, got, quiero)

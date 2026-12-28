@@ -1633,6 +1633,46 @@ test('la búsqueda se afina por tamaño y a la carpeta abierta', async () => {
   await hasta(() => filas(host).length === 2, 'otra vez las dos');
 });
 
+// VISTO EN ROJO (2026-12-28): «PDF» en una carpeta con los suyos en la segunda página decía
+// «Nada de este tipo en esta carpeta». Y si la página falla, no se pide en bucle.
+test('el filtro por tipo mira las páginas que faltan', async () => {
+  const { host } = await montar({
+    carpetas: ['/A'],
+    ficheros: { '/A/nota.txt': 'hola', '/A/plano.pdf': '%PDF-1.4' },
+    url: '/drive',
+  });
+  await hasta(() => filas(host).length === 1, 'la raíz');
+  const tipo = navegador.PrivateDriveBrowser.prototype; // la vista abre el suyo
+  const listar = tipo.list;
+  let sinRed = true;
+  let pedidas = 0;
+  tipo.list = async function (this: PrivateDriveBrowser, ruta, cursor, signal) {
+    if (ruta !== '/A') return listar.call(this, ruta, cursor, signal);
+    const { items } = await listar.call(this, ruta, undefined, signal);
+    const pdf = items.filter((x) => x.name.endsWith('.pdf'));
+    if (!cursor) return { items: items.filter((x) => !pdf.includes(x)), nextCursor: '2' };
+    pedidas += 1;
+    if (sinRed) throw new Error('sin red');
+    return { items: pdf };
+  };
+  try {
+    host.querySelector<HTMLElement>('[data-drive-fila][aria-label*="A"]')!.click();
+    boton(host, 'Abrir la carpeta A')?.click();
+    await hasta(() => filas(host).join() === 'nota.txt', 'la primera página');
+    expect(pedidas).toBe(0);
+    boton(host, 'PDF')!.click();
+    await hasta(() => boton(host, 'Cargar más'), 'el fallo, con su reintento');
+    expect(host.textContent).not.toContain('Nada de este tipo');
+    await new Promise((r) => setTimeout(r, 60));
+    expect(pedidas).toBe(1);
+    sinRed = false;
+    boton(host, 'Cargar más')!.click();
+    await hasta(() => filas(host).join() === 'plano.pdf', 'el PDF de la segunda página');
+  } finally {
+    tipo.list = listar;
+  }
+});
+
 test('«Qué ocupa más» y los duplicados: uno siempre se queda y se pregunta antes', async () => {
   const { host, pre } = await montar({
     carpetas: ['/A'],

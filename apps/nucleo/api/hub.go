@@ -342,6 +342,8 @@ type HubBusqueda struct {
 	Sources []HubOrigen `json:"sources"`
 	Total   int         `json:"total"`
 	HasMore bool        `json:"has_more"`
+	// Interpretado es lo que la IA entendió de la frase; nil, se buscó tal cual.
+	Interpretado *HubInterpretado `json:"interpreted"`
 }
 
 // Fallidos son los orígenes que no han contestado, en el orden en que los cuenta el Hub.
@@ -389,6 +391,11 @@ func (h *Hub) SearchDesde(ctx context.Context, texto string, limite, desde int) 
 type HubFiltro struct {
 	Origenes []string
 	Desde    time.Time
+	// Tipos («file», «message»…) y Hasta solo los deduce la IA (HubInterpretado.Filtro).
+	Tipos []string
+	Hasta time.Time
+	// IA pide al Hub que entienda la frase antes de buscarla (BuscarEntendiendo).
+	IA bool
 }
 
 // SearchCon es SearchDesde con filtros.
@@ -399,6 +406,15 @@ func (h *Hub) SearchCon(ctx context.Context, texto string, f HubFiltro, limite, 
 	}
 	if !f.Desde.IsZero() {
 		q.Set("from", f.Desde.UTC().Format(time.RFC3339))
+	}
+	if len(f.Tipos) > 0 {
+		q.Set("kinds", strings.Join(f.Tipos, ","))
+	}
+	if !f.Hasta.IsZero() {
+		q.Set("to", f.Hasta.UTC().Format(time.RFC3339))
+	}
+	if f.IA {
+		q.Set("ia", "1")
 	}
 	if limite > 0 {
 		q.Set("limit", strconv.Itoa(limite))

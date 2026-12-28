@@ -464,19 +464,24 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
       : [`product.${f.producto}.tagline`, `product.${f.producto}.blurb`]
           .map(t)
           .find((v) => v !== corta)!;
-    const larga = [
+    let larga = [
       entrada,
       "",
       ...f.claves.map((k) => `• ${t(k)}`),
       "",
       t(CIERRE),
     ].join("\n");
-    writeFileSync(join(dir, "title.txt"), nombre(app) + "\n");
+    const apple = APPLE[suite];
+    const propios = TEXTOS_PROPIOS_APPLE.has(app);
+    if (propios && apple) {
+      const fHub = join(APPSTORE, app, apple, "description.txt");
+      if (existsSync(fHub)) larga = readFileSync(fHub, "utf8").trim();
+    }
+    writeFileSync(join(dir, "title.txt"), nombreApple(app) + "\n");
     writeFileSync(join(dir, "short_description.txt"), corta + "\n");
     writeFileSync(join(dir, "full_description.txt"), larga + "\n");
 
     // ---- App Store: los mismos textos, con sus nombres y sus límites.
-    const apple = APPLE[suite];
     if (!apple) continue;
     const dirA = join(APPSTORE, app, apple);
     crearDirectorio(dirA);
@@ -488,7 +493,6 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
     const servicio = nucleo[SERVICIO[app] ?? ""]?.trim();
     const sub = [breve, corta, servicio].find((v) => v && [...v].length <= 30);
     const fsub = join(dirA, "subtitle.txt");
-    const propios = TEXTOS_PROPIOS_APPLE.has(app);
     if (propios) {
       // A mano: ver «SYTUE ONE EN LAS TIENDAS DE APPLE», arriba.
     } else if (sub) writeFileSync(fsub, sub.replace(/\.$/, "") + "\n");
@@ -853,7 +857,32 @@ const csv = (celdas: string[]) =>
     .map((c) => (/[",\n]/.test(c) ? `"${c.replaceAll('"', '""')}"` : c))
     .join(",");
 for (const app of Object.keys(FICHAS)) {
-  const datos = { ...CUENTA, ...DATOS[app] };
+  const datos: Record<string, Dato> = { ...CUENTA, ...DATOS[app] };
+  // En Android, igual que en Apple, Sytue One y Sytue Mail integran sus secciones
+  // (`conjunto_apple`), así que su «Seguridad de los datos» en Google Play suma lo que
+  // recoge cada sección contenida.
+  for (const s of conjuntoApple(app)) {
+    const extra = DATOS[s];
+    if (!extra) throw new Error(`${app}: ${s} (conjunto_apple) no tiene datos`);
+    for (const [r, d] of Object.entries(extra)) {
+      const prev = datos[r];
+      if (!prev) {
+        datos[r] = {
+          ...(d.efimero ? { efimero: true } : {}),
+          opcional: true,
+          para: [...d.para],
+        };
+      } else {
+        const para = [...prev.para];
+        for (const p of d.para) if (!para.includes(p)) para.push(p);
+        datos[r] = {
+          ...(prev.efimero && d.efimero ? { efimero: true } : {}),
+          ...(prev.opcional ? { opcional: true } : {}),
+          para,
+        };
+      }
+    }
+  }
   const filas = [
     [
       "Question ID (machine readable)",

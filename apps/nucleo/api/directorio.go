@@ -4,10 +4,12 @@
 package api
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"net/url"
 	"strconv"
+	"sync"
 )
 
 // Directorio es la puerta de Sytue ID para pasar de un correo a una persona de la PROPIA
@@ -39,6 +41,33 @@ func (d *Directorio) PorCorreo(ctx context.Context, email string) (Persona, erro
 // PorID es el camino de vuelta: de un `sub` ya guardado a su correo y su nombre.
 func (d *Directorio) PorID(ctx context.Context, id string) (Persona, error) {
 	return PostJSON[Persona](ctx, d.c, "/directory:resolve", map[string]string{"user_id": id})
+}
+
+// maxNombres es cuántas personas distintas resuelve [Directorio.Nombres] de una vez: el
+// directorio va una a una (`MAX_PERSONAS` de `api/audit.ts`).
+const maxNombres = 50
+
+// Nombres son los de esas personas por su `sub` —o su correo, si no tienen nombre—. Las
+// que el directorio no conoce no salen: quien pinta ya sabe qué poner sin nombre.
+func (d *Directorio) Nombres(ctx context.Context, ids []string) map[string]string {
+	ids = ids[:min(len(ids), maxNombres)]
+	nombres := make([]string, len(ids))
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Go(func() {
+			if p, err := d.PorID(ctx, id); err == nil {
+				nombres[i] = cmp.Or(p.Nombre, p.Email)
+			}
+		})
+	}
+	wg.Wait()
+	out := map[string]string{}
+	for i, n := range nombres {
+		if n != "" {
+			out[ids[i]] = n
+		}
+	}
+	return out
 }
 
 // Miembro es una persona de la agenda de la organización (`GET /directory`), con TODAS

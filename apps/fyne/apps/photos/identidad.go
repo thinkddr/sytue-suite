@@ -53,6 +53,7 @@ func (a *App) CambiarSesion(identidad string) {
 	a.pap, a.rep, a.enc = estadoPapelera{}, estadoRepetidas{}, estadoEncontradas{}
 	a.rec, a.pub, a.cmp = estadoRecuerdos{}, estadoPublico{}, estadoCompartidos{}
 	a.cif, a.sub = estadoCifradas{}, nil // la subida de la otra cuenta se corta con su vida
+	a.vaciarCola()
 	a.minisCif.poner(nil, galeriacifrada.Indice{})
 	a.aj = api.PhotosSettings{}
 	// La ronda de la cuenta anterior se corta con su vida; la de esta empieza al acabar
@@ -93,6 +94,7 @@ func (a *App) Cerrar() {
 	a.cerrada = true
 	a.gen++
 	a.cancelarVida()
+	a.vaciarCola()
 	if a.temporizado != nil {
 		a.temporizado.Stop()
 		a.temporizado = nil

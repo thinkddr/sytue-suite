@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue usa Face ID para desbloquear tu sesión al abrir la app.",
   "shell.lock.reason": "desbloquear tu sesión de Sytue",
   "shell.lock.reasonNotebook": "abrir tu cuaderno cifrado",
-  "shell.lock.rememberNotebook": "Recordar con {metodo} en este equipo",
   "shell.lock.signInBody": "Este equipo no puede comprobar que eres tú con la huella, la cara o su contraseña. Para abrir la app con el bloqueo puesto, inicia sesión con tu cuenta de Sytue.",
   "shell.lock.signInTitle": "Inicia sesión con tu cuenta de Sytue",
   "shell.lock.toggle": "Pedir {metodo} al abrir",

@@ -138,7 +138,7 @@ func (p *Pantalla) vistaDe(n api.Note) Nota {
 		return base
 	}
 	o := DeNota(p.editable(base))
-	o.Crudo = n
+	o.Crudo, o.porMigrar = n, base.porMigrar
 	return o
 }
 

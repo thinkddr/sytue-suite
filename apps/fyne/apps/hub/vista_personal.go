@@ -191,6 +191,17 @@ func (v *Vista) pedirBusqueda(ctx context.Context, termino string, f api.HubFilt
 	return v.hub.SearchDesde(ctx, termino, PorPaginaBusqueda, desde)
 }
 
+// pedirEntendiendo es la primera página: si lo escrito no encuentra nada, el Hub prueba a
+// entender la frase (api.BuscarEntendiendo). Un Hub que no sabe acotar tampoco entiende.
+func (v *Vista) pedirEntendiendo(ctx context.Context, termino string, f api.HubFiltro, literal bool, alEntender func()) (api.HubBusqueda, error) {
+	if _, sabe := v.hub.(buscadorConFiltro); literal || !sabe {
+		return v.pedirBusqueda(ctx, termino, f, 0)
+	}
+	return api.BuscarEntendiendo(termino, f, func(f api.HubFiltro) (api.HubBusqueda, error) {
+		return v.pedirBusqueda(ctx, termino, f, 0)
+	}, alEntender)
+}
+
 // conectarBusqueda conecta los filtros, las búsquedas recientes y «Copiar enlace».
 func (v *Vista) conectarBusqueda() {
 	b := v.buscar
@@ -205,6 +216,13 @@ func (v *Vista) conectarBusqueda() {
 		defer v.mu.Unlock()
 		v.ponerBusquedas(lista)
 		b.Refresh()
+	}
+	b.AlLiteral = func() {
+		v.mu.Lock()
+		termino := b.Termino
+		v.literalDe = termino
+		v.mu.Unlock()
+		b.AlBuscar(termino)
 	}
 	b.AlCopiarEnlace = v.copiarEnlace
 	v.actividad.AlCopiarEnlace = v.copiarEnlace
@@ -221,6 +239,7 @@ func (v *Vista) olvidarBusqueda() {
 	b := v.buscar
 	b.Termino, b.Items, b.Fallidos, b.Estado = "", nil, nil, Listo
 	b.HayMas, b.Paginas, b.SinNovedad = false, 0, false
+	b.Entendiendo, b.Entendido, v.literalDe = false, nil, ""
 	v.generacionBusqueda++
 	v.cargandoMasBusqueda = false
 }

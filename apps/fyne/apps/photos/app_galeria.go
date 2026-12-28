@@ -300,6 +300,9 @@ type subidaEnCurso struct {
 	hechas, total int
 	// parar deja acabar la foto en curso y no empieza otra. Lo lee quien sube.
 	parar atomic.Bool
+	// sinEmpezar son las fotos de las tandas que esperaban al parar: tampoco suben, y se
+	// cuentan con las que faltan.
+	sinEmpezar int
 }
 
 // encargoSubida es lo que se pide subir.
@@ -329,11 +332,17 @@ func (a *App) subirA(e encargoSubida) {
 	if len(fotos) == 0 {
 		return
 	}
-	if a.cli == nil || (!a.cli.CanImportPrivatePhotos() && a.Drive == nil) || a.sub != nil || a.reanudandoImportaciones || a.vida.Err() != nil {
+	if a.cli == nil || (!a.cli.CanImportPrivatePhotos() && a.Drive == nil) || a.vida.Err() != nil {
 		return
 	}
 	if fuera := len(e.rutas) - len(fotos); fuera > 0 {
 		a.avisar(ui.AvisoInfo, a.v.T.T("gallery.skippedFiles", i18n.Vars{"count": fuera}), "")
+	}
+	if a.sub != nil || a.reanudandoImportaciones {
+		// Detrás de la de ahora, como en la web: soltar o pegar más no pierde nada.
+		e.rutas = fotos
+		a.enCola, empieza = append(a.enCola, e), true
+		return
 	}
 	s := &subidaEnCurso{total: len(fotos)}
 	a.g.aviso, a.sub = "", s
@@ -359,9 +368,31 @@ func (a *App) subirA(e encargoSubida) {
 			}
 			a.sub = nil
 			a.subidaAcabada(e, s, res, ids)
+			a.siguienteTanda()
 			a.pintar()
 		})
 	})
+}
+
+// siguienteTanda empieza la primera de las que esperan, si nada la para.
+func (a *App) siguienteTanda() {
+	for len(a.enCola) > 0 && a.sub == nil && !a.reanudandoImportaciones {
+		e := a.enCola[0]
+		a.enCola = a.enCola[1:]
+		a.subirA(e)
+	}
+}
+
+// vaciarCola tira las tandas que esperan y dice cuántas fotos llevaban.
+func (a *App) vaciarCola() (fotos int) {
+	for _, e := range a.enCola {
+		fotos += len(e.rutas)
+		if e.alAcabar != nil {
+			e.alAcabar()
+		}
+	}
+	a.enCola = nil
+	return fotos
 }
 
 // fotosDeSubida son las rutas que la galería admite; si no hay ninguna, lo dice.
@@ -433,10 +464,12 @@ func (a *App) driveEnBoveda(vida context.Context) bool {
 	return motivoSubida(err) != "" || err == nil && nuevoDestinoDrive(drive, a.cli).privado()
 }
 
-// pararSubida es «Parar»: acaba la foto en curso y no empieza otra. Lo subido se queda.
+// pararSubida es «Parar»: acaba la foto en curso y no empieza otra, tampoco de las tandas
+// que esperan. Lo subido se queda.
 func (a *App) pararSubida() {
 	if a.sub != nil {
 		a.sub.parar.Store(true)
+		a.sub.sinEmpezar += a.vaciarCola()
 		a.pintar()
 	}
 }
@@ -466,8 +499,8 @@ func (a *App) subidaAcabada(e encargoSubida, s *subidaEnCurso, res resultadoSubi
 		}
 	}
 	res.album = e.album.ID != ""
-	if s.parar.Load() && s.hechas < s.total {
-		a.avisar(ui.AvisoInfo, a.v.T.T("gallery.uploadStopped", i18n.Vars{"done": s.hechas, "total": s.total}), "")
+	if total := s.total + s.sinEmpezar; s.parar.Load() && s.hechas < total {
+		a.avisar(ui.AvisoInfo, a.v.T.T("gallery.uploadStopped", i18n.Vars{"done": s.hechas, "total": total}), "")
 		if len(res.fallos)+len(res.sinGaleria)+len(res.cifradas) > 0 {
 			a.avisarSubida(s.hechas, res)
 		}
@@ -596,6 +629,10 @@ func nombresDeRutas(rutas []string) string {
 // arreglaría; y lo que quedó cifrado en el Drive privado tampoco.
 func (a *App) avisarSubida(total int, r resultadoSubida) {
 	switch {
+	case errors.Is(r.motivo, api.ErrFusionEnCurso):
+		// Con los nombres de las que esperan: sin ellos no se sabe cuáles faltan, y volver a
+		// subirlas todas las duplica.
+		a.avisar(ui.AvisoInfo, a.v.Traduce(claveFusion), a.v.T.T("gallery.uploadFailed", i18n.Vars{"name": nombresDeRutas(r.fallos)}))
 	case r.motivo != nil && r.album:
 		a.avisar(ui.AvisoPeligro, a.v.Traduce("album.uploadEncrypted"), "")
 	case r.motivo != nil:
@@ -624,9 +661,12 @@ func (a *App) avisarSubida(total int, r resultadoSubida) {
 //   - el Drive privado no se abrió en lo que se espera a que abra (hay que
 //     desbloquearlo arriba: la puerta de la bóveda dice qué le falta);
 //   - el del servidor contestó que ya no admite escrituras (pasó a la bóveda con la
-//     galería abierta, o no se pudo saber antes): al volver a añadirlas irán cifradas.
+//     galería abierta, o no se pudo saber antes): al volver a añadirlas irán cifradas;
+//   - la organización se está fusionando: hay que esperar, no es un fallo de las fotos.
 func motivoSubida(err error) string {
 	switch {
+	case errors.Is(err, api.ErrFusionEnCurso):
+		return claveFusion
 	case errors.Is(err, ErrDriveCifradoNoDisponible):
 		return "gallery.uploadVaultUnavailable"
 	case errors.Is(err, ErrDriveCifradoCerrado), api.EsUnidadCifrada(err):

@@ -583,30 +583,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.vaciar = nuevoBotonVaciar(b.T.T("purge.emptyFolder", nil), vaciar)
 	r.leerTodo = nuevoBotonLeerTodo(b.T.T("list.markAllRead", nil), leerTodo)
 	r.cabecera = nuevaCabeceraLista(b.encabezado(), r.conteo)
-	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
-	r.busqueda.Ancho = AnchoBusqueda
-	r.busqueda.AlCambiar(func(s string) {
-		if b.AlBuscar != nil {
-			b.AlBuscar(s)
-		}
-	})
-	// «Limpiar búsqueda»: un `Button` fantasma `sm` con el aspa de 16 como hijo (no
-	// `iconOnly`: lleva su `px-3`), que solo está con algo escrito.
-	r.limpiar = ui.NuevoBoton("", func() {
-		r.busqueda.PonerTexto("")
-		if b.AlBuscar != nil {
-			b.AlBuscar("")
-		}
-	}).Con(ui.Fantasma, ui.TallaSM)
-	r.limpiar.Rotulo, r.limpiar.Icono, r.limpiar.TamIcono = b.T.T("list.clearSearch", nil), iconos.Cerrar, 16
-	// «Opciones de búsqueda»: el embudo `iconOnly` que abre el panel. Va ANTES de
-	// «Limpiar» para no cambiar de sitio cuando este aparece al escribir.
-	r.opciones = botonIconoCabecera(b.T.T("list.searchOptions", nil), FiltroD, "", false, nil)
-	r.opciones.AlPulsar = func() { b.abrirOpcionesBusqueda(r.opciones) }
-	r.cerrarBusqueda = ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, b.T.T("list.closeSearch", nil), b.CerrarBusquedaMovil))
-	r.cerrarBusqueda.TamIcono = 18
-	r.cerrarBusqueda.Lado = ui.AltoCampo(ui.CampoMD)
-	r.cerrarBusqueda.Hide()
+	r.montarBusqueda()
 	r.seleccion = nuevaBarraSeleccion(b.T, b.Lote)
 	r.filtros = b.botonesFiltro()
 	filtrosObjs := make([]fyne.CanvasObject, len(r.filtros))
@@ -648,7 +625,10 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 			f.AlDesplazarV = func(e *fyne.ScrollEvent) { lista.ScrollToOffset(lista.GetScrollOffset() - e.Scrolled.DY) }
 			t := b.T
 			pie := nuevoPieLista(t.T("list.loadingMoreShort", nil), t.T("list.loadingMore", nil), t.T("common.loadMore", nil), func() {
-				if b.AlFinal != nil {
+				switch {
+				case b.FiltroTope && b.AlSeguirFiltro != nil:
+					b.AlSeguirFiltro() // otra tanda, y no una página por pulsación
+				case b.AlFinal != nil:
 					b.AlFinal()
 				}
 			}).ConFallo(t.T("list.loadMoreFailed", nil), t.T("common.retry", nil))
@@ -875,6 +855,35 @@ type bandejaRenderer struct {
 	anchoAltos float32
 	modoAltos  bool
 	altosAlDia bool
+}
+
+// montarBusqueda pone el buscador y sus botones: volver, las opciones y limpiar.
+func (r *bandejaRenderer) montarBusqueda() {
+	b := r.b
+	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
+	r.busqueda.Ancho = AnchoBusqueda
+	r.busqueda.AlCambiar(func(s string) {
+		if b.AlBuscar != nil {
+			b.AlBuscar(s)
+		}
+	})
+	// «Limpiar búsqueda»: un `Button` fantasma `sm` con el aspa de 16 como hijo (no
+	// `iconOnly`: lleva su `px-3`), que solo está con algo escrito.
+	r.limpiar = ui.NuevoBoton("", func() {
+		r.busqueda.PonerTexto("")
+		if b.AlBuscar != nil {
+			b.AlBuscar("")
+		}
+	}).Con(ui.Fantasma, ui.TallaSM)
+	r.limpiar.Rotulo, r.limpiar.Icono, r.limpiar.TamIcono = b.T.T("list.clearSearch", nil), iconos.Cerrar, 16
+	// «Opciones de búsqueda»: el embudo `iconOnly` que abre el panel. Va ANTES de
+	// «Limpiar» para no cambiar de sitio cuando este aparece al escribir.
+	r.opciones = botonIconoCabecera(b.T.T("list.searchOptions", nil), FiltroD, "", false, nil)
+	r.opciones.AlPulsar = func() { b.abrirOpcionesBusqueda(r.opciones) }
+	r.cerrarBusqueda = ui.EsAtras(ui.NuevoBotonIcono(iconos.ChevronIzquierda, b.T.T("list.closeSearch", nil), b.CerrarBusquedaMovil))
+	r.cerrarBusqueda.TamIcono = 18
+	r.cerrarBusqueda.Lado = ui.AltoCampo(ui.CampoMD)
+	r.cerrarBusqueda.Hide()
 }
 
 func (r *bandejaRenderer) celdas() int { return len(r.elementos) }
@@ -1144,8 +1153,10 @@ func (r *bandejaRenderer) actualizarCabecera() {
 	b := r.b
 	r.cabecera.Titulo = b.encabezado()
 	// El conteo solo se pinta con datos: durante la carga no hay nada que contar, y
-	// «0 conversaciones» mientras carga es información falsa.
-	hayConteo := b.Estado == Listo && len(b.Conversaciones) > 0
+	// «0 conversaciones» mientras carga es información falsa. Con un filtro que no deja
+	// ver nada se queda, a cero: sin su línea la franja subía 38 px bajo el cursor, y
+	// volver a pulsar en el mismo sitio ya no quitaba el filtro.
+	hayConteo := b.Estado == Listo && len(b.Conversaciones) > 0 || b.Estado == Vacio && b.Filtro != FiltroTodas
 	r.conteo.Texto = ""
 	if hayConteo {
 		r.conteo.Texto = b.conteo()
@@ -1216,9 +1227,12 @@ func (r *bandejaRenderer) Refresh() {
 		cambiar(r.objetos, r.esqueleto, nuevo)
 		r.esqueleto, r.compacta = nuevo, b.Compacta
 	}
-	verlo(r.esqueleto, b.Estado == Cargando)
+	// Un filtro que aún mira las páginas que faltan está cargando: «Nada de aquí cumple este
+	// filtro» se dice cuando ya se sabe.
+	cargando := b.Estado == Cargando || b.Estado == Vacio && b.CargandoMas
+	verlo(r.esqueleto, cargando)
 	verlo(r.cuerpo, b.Estado == Listo)
-	fin := b.Estado != Cargando && b.Estado != Listo
+	fin := !cargando && b.Estado != Listo
 	verlo(r.vacio, fin)
 	if fin {
 		r.ponerVacio()
@@ -1357,28 +1371,37 @@ func (r *bandejaRenderer) ponerVacio() {
 			titulo = t.T("category.emptyTitle", i18n.Vars{"category": catNombre})
 			desc = t.T("category.emptyDescription", nil)
 			marca = conIlustracion(iconos.TodoHecho)
-			accion = ui.NuevoBoton(t.T("category.backToPrimary", nil), func() { b.AlCategoria(CategoriaPrincipal) }).
-				Con(ui.Secundario, ui.TallaSM)
+			accion = b.salidaDelVacio("category.backToPrimary", func() { b.AlCategoria(CategoriaPrincipal) })
 			break
 		}
-		titulo = t.T("list.emptyTitle", i18n.Vars{"folder": b.nombre()})
-		desc = t.T("list.emptyDescription", nil)
-		redactar := true
-		if propio, hay := vaciosPorRol[b.Rol]; hay {
-			titulo, desc, redactar = t.T(propio.titulo, nil), t.T(propio.desc, nil), propio.redactar
-			marca = conIlustracion(propio.ilus)
-		}
-		if redactar && !b.SoloLectura {
-			boton := ui.NuevoBoton(t.T("nav.compose", nil), b.AlRedactar).Con(ui.Primario, ui.TallaSM)
-			boton.Icono = iconos.Mas // `leadingIcon={<Icon name="plus" />}`
-			accion = boton
-		}
+		titulo, desc, marca, accion = b.vacioDeCarpeta(marca)
 	case Cargando, Listo:
 	}
 	if nuevo := ponerEstado(r.vacio, &r.marcaVacio, titulo, desc, accion, marca); nuevo != r.vacio {
 		cambiar(r.objetos, r.vacio, nuevo)
 		r.vacio = nuevo
 	}
+}
+
+// vacioDeCarpeta es lo que dice una carpeta en la que no hay nada, sin filtro ni búsqueda.
+func (b *Bandeja) vacioDeCarpeta(marca marcaVacio) (titulo, desc string, _ marcaVacio, accion fyne.CanvasObject) {
+	t := b.T
+	titulo = t.T("list.emptyTitle", i18n.Vars{"folder": b.nombre()})
+	desc = t.T("list.emptyDescription", nil)
+	if b.FiltroTope && b.AlSeguirFiltro != nil { // quedan páginas: «estás al día» sería mentira
+		return titulo, desc, marca, b.salidaDelVacio("", nil)
+	}
+	redactar := true
+	if propio, hay := vaciosPorRol[b.Rol]; hay {
+		titulo, desc, redactar = t.T(propio.titulo, nil), t.T(propio.desc, nil), propio.redactar
+		marca = conIlustracion(propio.ilus)
+	}
+	if redactar && !b.SoloLectura {
+		boton := ui.NuevoBoton(t.T("nav.compose", nil), b.AlRedactar).Con(ui.Primario, ui.TallaSM)
+		boton.Icono = iconos.Mas // `leadingIcon={<Icon name="plus" />}`
+		accion = boton
+	}
+	return titulo, desc, marca, accion
 }
 
 // vaciosPorRol es el vacío de las carpetas que dicen algo propio al quedarse sin nada

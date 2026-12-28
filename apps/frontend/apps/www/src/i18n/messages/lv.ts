@@ -584,6 +584,8 @@ export const lv: AppCatalog<typeof en> = {
     'Vietējās lietotnes savienojas ar sytue.eu. Ja jūsu organizācijai ir sava instalācija, piesakieties pārlūkā tās domēnā: komplekts tīmeklī darbojas tāpat.',
   'downloads.yourSystem': 'Jūsu sistēma',
   'downloads.signInToGet': 'Pierakstieties, lai lejupielādētu',
+  'downloads.direct': 'Lejupielādēt {format}',
+  'downloads.checksums': 'Pārbaudīt SHA-256 kontrolsummas',
   'downloads.store': 'Skatīt: {format}',
   'downloads.soon': 'Drīzumā: {format}',
   'downloads.browser.text':
@@ -591,6 +593,7 @@ export const lv: AppCatalog<typeof en> = {
   'downloads.browser.link': 'atvērt Sytue One',
   'platform.macos.req': 'macOS 11 vai jaunāka · Apple Silicon un Intel',
   'platform.windows.req': 'Windows 10 vai jaunāka · 64 bitu',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bitu (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bitu',
   'platform.ios.req': 'iOS 14 vai jaunāka',
   'platform.android.req': 'Android 6.0 vai jaunāka',

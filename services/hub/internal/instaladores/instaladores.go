@@ -75,7 +75,7 @@ type Instalador struct {
 // Es LA MISMA que `NOMBRE_INSTALADOR` de apps/portal/src/lib/descargas.ts: la web y las
 // apps nativas ofrecen los mismos ficheros. Lo vigila `TestLaWebYElHubAceptanLoMismo`,
 // con los vectores de `nombres-instaladores.json`.
-var nombreInstalador = regexp.MustCompile(`^sytue-([a-z0-9]+)-(linux-(?:amd64|arm64)\.tar\.xz|windows-(?:amd64|arm64)-installer\.exe|macos-(?:universal|amd64|arm64)\.dmg)$`)
+var nombreInstalador = regexp.MustCompile(`^sytue-([a-z0-9]+)-(linux-(?:amd64|arm64)\.(?:tar\.xz|deb)|windows-(?:amd64|arm64)-installer\.exe|macos-(?:universal|amd64|arm64)\.dmg)$`)
 
 // arquitecturaDe es `arquitecturaDe` de apps/portal/src/lib/descargas.ts: el procesador
 // que dice el nombre que da empaquetar.sh, o "" si no lo dice.

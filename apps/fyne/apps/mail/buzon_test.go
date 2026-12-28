@@ -1106,3 +1106,18 @@ func TestTraeTuCorreoVaEnElPie(t *testing.T) {
 		t.Errorf("la pasarela no se consulta: %v", pedidos)
 	}
 }
+
+// TestLasFechasDeUnCorreoSonLasDeAqui: el servicio las manda en UTC, y «hoy a las 23:30» no
+// es la hora a la que llegó aquí.
+func TestLasFechasDeUnCorreoSonLasDeAqui(t *testing.T) {
+	llego := time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	m := MensajeDe(api.MailMessage{ID: "m1", ReceivedAt: llego, UnsnoozedAt: &llego})
+	for que, x := range map[string]time.Time{"recibido": m.Recibido, "vuelto": m.Vuelto} {
+		if !x.Equal(llego) || x.Location() != time.Local {
+			t.Errorf("%s: %v; quiero el mismo instante en la hora de aquí", que, x)
+		}
+	}
+	if !MensajeDe(api.MailMessage{ID: "m2"}).Recibido.IsZero() {
+		t.Error("sin fecha, sigue sin ella")
+	}
+}

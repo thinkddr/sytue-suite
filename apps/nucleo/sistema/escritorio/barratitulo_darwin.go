@@ -66,11 +66,55 @@ static void sytueAlternarMaximizar(uintptr_t w) {
 	}
 }
 
-static int sytueDobleClicRellena(void) {
-	@autoreleasepool {
-		NSString *accion = [[NSUserDefaults standardUserDefaults] stringForKey:@"AppleActionOnDoubleClick"];
-		return [accion isEqualToString:@"Fill"] ? 1 : 0;
+// Las ventanas en las que manda ZoomAlDobleClic. No las retiene.
+static NSHashTable *sytueConZoom;
+
+// Si el ratón está en la franja del sistema, fuera de los semáforos. A pantalla completa y en
+// las de tamaño fijo no hay zoom que hacer.
+static BOOL sytueEnLaFranja(NSWindow *win, NSPoint p) {
+	if ((win.styleMask & NSWindowStyleMaskFullScreen) != 0 || (win.styleMask & NSWindowStyleMaskResizable) == 0) {
+		return NO;
 	}
+	if (p.y < NSMaxY(win.contentLayoutRect)) {
+		return NO;
+	}
+	NSWindowButton semaforos[] = {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton};
+	for (int i = 0; i < 3; i++) {
+		NSButton *b = [win standardWindowButton:semaforos[i]];
+		if (b != nil && NSPointInRect(p, [b convertRect:b.bounds toView:nil])) {
+			return NO;
+		}
+	}
+	return YES;
+}
+
+// Se queda la segunda pulsación entera, al bajar y al soltar, antes de que la vea AppKit:
+// si no, haría además lo que digan los ajustes.
+static void sytueZoomAlDobleClic(uintptr_t w) {
+	if (![NSThread isMainThread]) {
+		dispatch_async(dispatch_get_main_queue(), ^{ sytueZoomAlDobleClic(w); });
+		return;
+	}
+	static dispatch_once_t una;
+	dispatch_once(&una, ^{
+		sytueConZoom = [[NSHashTable weakObjectsHashTable] retain];
+		__block BOOL nuestra = NO;
+		[NSEvent addLocalMonitorForEventsMatchingMask:(NSEventMaskLeftMouseDown | NSEventMaskLeftMouseUp)
+		                                      handler:^NSEvent *(NSEvent *e) {
+			if (e.type == NSEventTypeLeftMouseUp) {
+				if (!nuestra) {
+					return e;
+				}
+				nuestra = NO;
+				[e.window performZoom:nil];
+				return nil;
+			}
+			nuestra = e.clickCount > 0 && e.clickCount % 2 == 0 && [sytueConZoom containsObject:e.window] &&
+			          sytueEnLaFranja(e.window, e.locationInWindow);
+			return nuestra ? nil : e;
+		}];
+	});
+	[sytueConZoom addObject:(NSWindow *)w];
 }
 
 // Para el guardián, porque cgo no entra en un _test.go: una ventana sin enseñar y si
@@ -148,6 +192,25 @@ static double sytueAnchoVentanaPrueba(uintptr_t w) {
 	return r;
 }
 
+// La segunda pulsación de un doble clic, a `x` puntos del borde izquierdo y `y` del de arriba.
+static void sytueDobleClicPrueba(uintptr_t w, double x, double y) {
+	dispatch_sync(dispatch_get_main_queue(), ^{
+		NSWindow *win = (NSWindow *)w;
+		NSEventType tipos[] = {NSEventTypeLeftMouseDown, NSEventTypeLeftMouseUp};
+		for (int i = 0; i < 2; i++) {
+			[NSApp sendEvent:[NSEvent mouseEventWithType:tipos[i]
+			                                   location:NSMakePoint(x, win.frame.size.height - y)
+			                              modifierFlags:0
+			                                  timestamp:0
+			                               windowNumber:win.windowNumber
+			                                    context:nil
+			                                eventNumber:0
+			                                 clickCount:2
+			                                   pressure:1]];
+		}
+	});
+}
+
 static void sytueCerrarVentanaPrueba(uintptr_t w) {
 	dispatch_sync(dispatch_get_main_queue(), ^{
 		[((NSWindow *)w) close];
@@ -171,11 +234,11 @@ func alternarMaximizarVentana(w uintptr) {
 	C.sytueAlternarMaximizar(C.uintptr_t(w))
 }
 
-func dobleClicRellena() bool { return C.sytueDobleClicRellena() != 0 }
+func zoomAlDobleClic(w uintptr) { C.sytueZoomAlDobleClic(C.uintptr_t(w)) }
 
 // ventanaPrueba, ventanaRedimensionablePrueba, hayPantalla, tituloOculto,
-// ventanaMaximizada, anchoVentanaPrueba, cerrarVentanaPrueba y bucleprincipal solo las usa
-// el guardián (barratitulo_darwin_test.go).
+// ventanaMaximizada, anchoVentanaPrueba, dobleClicPrueba, cerrarVentanaPrueba y
+// bucleprincipal solo las usa el guardián (barratitulo_darwin_test.go).
 func ventanaPrueba() uintptr { return uintptr(C.sytueVentanaPrueba()) }
 
 func ventanaRedimensionablePrueba() uintptr { return uintptr(C.sytueVentanaRedimensionablePrueba()) }
@@ -183,7 +246,11 @@ func hayPantalla() bool                     { return C.sytueHayPantalla() != 0 }
 func tituloOculto(w uintptr) bool           { return C.sytueTituloOculto(C.uintptr_t(w)) != 0 }
 func ventanaMaximizada(w uintptr) bool      { return C.sytueVentanaMaximizada(C.uintptr_t(w)) != 0 }
 func anchoVentanaPrueba(w uintptr) float64  { return float64(C.sytueAnchoVentanaPrueba(C.uintptr_t(w))) }
-func cerrarVentanaPrueba(w uintptr)         { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
-func bucleprincipal()                       { C.CFRunLoopRun() }
+
+func dobleClicPrueba(w uintptr, x, y float64) {
+	C.sytueDobleClicPrueba(C.uintptr_t(w), C.double(x), C.double(y))
+}
+func cerrarVentanaPrueba(w uintptr) { C.sytueCerrarVentanaPrueba(C.uintptr_t(w)) }
+func bucleprincipal()               { C.CFRunLoopRun() }
 
 func identificarVentana(uintptr, string) {}

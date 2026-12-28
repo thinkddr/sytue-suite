@@ -26,6 +26,24 @@ func lectorEnVentana(t *testing.T, ancho float32) (*Lector, *lectorRenderer) {
 	return l, test.WidgetRenderer(l).(*lectorRenderer)
 }
 
+// TestElLectorCambiaDeBarraConLaVentana: al ensanchar la ventana (o girar el teléfono) con un
+// correo abierto y la lista sin poder cargar, la barra de arriba no salía y se quedaba la de
+// abajo, y al revés: quien cambia el tamaño recoloca, y la barra solo se elegía al repintar.
+func TestElLectorCambiaDeBarraConLaVentana(t *testing.T) {
+	b, w, _ := buzonConVentana(t, servicioDeEjemplo(), fyne.NewSize(390, 800))
+	b.Abrir(b.P.Bandeja.Conversaciones[0])
+	b.P.Refrescar()
+	r := test.WidgetRenderer(b.P.Lector).(*lectorRenderer)
+	b.P.Bandeja.Estado = Error
+	for _, ancho := range []float32{390, 1280, 700, 1024, 390} {
+		w.Resize(fyne.NewSize(ancho, 800))
+		arriba, abajo := r.barra.Visible(), r.dock != nil && r.dock.Visible()
+		if quiero := ancho >= ui.Estrecho; arriba != quiero || abajo == quiero {
+			t.Errorf("a %v: barra de arriba %v, muelle de abajo %v", ancho, arriba, abajo)
+		}
+	}
+}
+
 // TestElLectorDelTelefonoLlevaElCanalonDeLaLista: `px-4 py-4 sm:px-6 sm:py-5` en la
 // cabecera y `px-4 sm:px-6` en el hilo. Por debajo de `sm:` (640) el asunto, la barra y
 // las tarjetas empiezan a 16 del borde, como la lista; desde ahí, a 24 como estaban.

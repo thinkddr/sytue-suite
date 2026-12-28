@@ -154,7 +154,7 @@ func TestLoVueltoDePospuestosVaArribaConSuHoraDeVuelta(t *testing.T) {
 	if !f.Vuelta || f.Pospuesta {
 		t.Errorf("la fila de lo vuelto: vuelta %v, pospuesta %v", f.Vuelta, f.Pospuesta)
 	}
-	if want := FechaCorta("es", volvio, b.P.Bandeja.Ahora()); f.Fecha != want {
+	if want := FechaCorta("es", volvio.Local(), b.P.Bandeja.Ahora()); f.Fecha != want {
 		t.Errorf("la fila dice %q y no la hora de vuelta %q", f.Fecha, want)
 	}
 	if !strings.Contains(f.AccessibilityLabel(), "Pospuesto") {
@@ -168,7 +168,7 @@ func TestLoVueltoDePospuestosVaArribaConSuHoraDeVuelta(t *testing.T) {
 	// Lo que no se pospuso, con su llegada y sin reloj.
 	g := NuevaFilaConversacion()
 	b.P.Bandeja.rellenar(g, 1, cs[1])
-	if g.Vuelta || g.Fecha != FechaCorta("es", nuevo.ReceivedAt, b.P.Bandeja.Ahora()) {
+	if g.Vuelta || g.Fecha != FechaCorta("es", nuevo.ReceivedAt.Local(), b.P.Bandeja.Ahora()) {
 		t.Errorf("lo demás: vuelta %v, fecha %q", g.Vuelta, g.Fecha)
 	}
 

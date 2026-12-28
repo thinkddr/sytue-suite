@@ -818,7 +818,7 @@ func TestAnadirYBorrarRegistros(t *testing.T) {
 	if n := len(f.peticiones("PUT")); n != 0 || len(w.Canvas().Overlays().List()) != 0 {
 		t.Fatalf("guardar una ficha sin cambios escribe (%d) o no se cierra", n)
 	}
-	pulsar(t, w, "Fila 2")
+	pulsar(t, w, "Abrir la fila 2")
 	pulsar(t, w, "Borrar la fila 2")
 	if got := textos(w); !strings.Contains(got, "¿Borrar este registro?") || f.vio("DELETE /records/r002") {
 		t.Fatalf("borrar un registro pregunta antes:\n%s", got)
@@ -933,7 +933,7 @@ func TestQuienSoloLeeNoEdita(t *testing.T) {
 	}
 	cerrarMenus(w)
 	// La ficha se abre también para leer: sin campos que escribir ni botón de borrar.
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	capturar(t, w, "ficha-lector")
 	if got := textos(w); !strings.Contains(got, "Persona 1") || strings.Contains(got, "[Borrar la fila 1]") || strings.Contains(got, "[Guardar]") {
 		t.Errorf("la ficha de un lector no es solo de lectura:\n%s", got)

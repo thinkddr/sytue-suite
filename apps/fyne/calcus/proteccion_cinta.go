@@ -4,7 +4,9 @@
 package calcus
 
 import (
+	"cmp"
 	"encoding/json"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -14,6 +16,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // anchoPanelProteger es el `w-64` de los dos paneles de protección.
@@ -24,6 +29,31 @@ type formProteger struct {
 	clave                 string
 	sinSeleccion, formato bool
 	permisos              Proteccion
+	// concesiones son los rangos ya permitidos; ref, correo y fallo, lo que hay en su formulario.
+	concesiones        []concesionRango
+	ref, correo, fallo string
+	buscando           bool
+	// em es el panel que lo enseña: cada cambio lo rehace.
+	em *ui.Emergente
+}
+
+// concesionRango es `ConcesionRango`: este rango, esta persona.
+type concesionRango struct{ ref, sub, correo string }
+
+// rangosDeConcesiones los junta por referencia, en su orden, como `doProtect`.
+func rangosDeConcesiones(cs []concesionRango) []model.RangoEditable {
+	out := make([]model.RangoEditable, 0, len(cs))
+	for _, g := range cs {
+		i := slices.IndexFunc(out, func(r model.RangoEditable) bool { return r.Ref == g.ref })
+		if i < 0 {
+			i = len(out)
+			out = append(out, model.RangoEditable{Ref: g.ref})
+		}
+		if !slices.Contains(out[i].Users, g.sub) {
+			out[i].Users = append(out[i].Users, g.sub)
+		}
+	}
+	return out
 }
 
 // botonProtegerHoja es el escudo de `ProtectSheetMenu`, encendido con la hoja protegida.
@@ -97,6 +127,9 @@ func (lz *Lienzo) abrirProtegerHoja(c *editor.Contexto, disparador *editor.Boton
 			for _, pm := range Permisos {
 				p[pm.Clave] = *pm.Campo(&f.permisos)
 			}
+			if len(f.concesiones) > 0 {
+				p["ranges"] = rangosDeConcesiones(f.concesiones)
+			}
 			b, _ := json.Marshal(p)
 			c.Mandar(CmdProteger, string(b))
 			em.Cerrar()
@@ -106,10 +139,78 @@ func (lz *Lienzo) abrirProtegerHoja(c *editor.Contexto, disparador *editor.Boton
 			casilla("data.perm.selectCells", !f.sinSeleccion, func(si bool) { f.sinSeleccion = !si }),
 			casilla("data.perm.formatCells", f.formato, func(si bool) { f.formato = si }),
 			titulo("data.validation.allowAlso"),
-			recuadro(topeAlto(tema.Espacio(32), container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, permisos...))),
-			anchoEntero(proteger))
+			recuadro(topeAlto(tema.Espacio(32), container.New(ui.Columna{Hueco: tema.Espacio(0.5)}, permisos...))))
+		filas = append(append(filas, lz.camposRangos(c, f, func() {
+			f.em.Cerrar() // el de ahora: mientras se buscaba a la persona se ha podido rehacer
+			lz.abrirProtegerHoja(c, disparador, f)
+		})...), anchoEntero(proteger))
 	}
 	em = abrirEmergente(disparador, panel{ancho: anchoPanelProteger, hueco: tema.Espacio(1.5), filas: filas}.objeto())
+	f.em = em
+}
+
+// camposRangos es `RangosEditablesCampo`: a quién se le deja escribir qué celdas aunque estén
+// bloqueadas. La persona se pone por su correo y Sytue ID la traduce a su `sub`. Se definen al
+// proteger; cambiarlos es desproteger y volver a proteger, como en Excel.
+func (lz *Lienzo) camposRangos(c *editor.Contexto, f *formProteger, rehacer func()) []fyne.CanvasObject {
+	if lz.PersonaPorCorreo == nil {
+		return nil
+	}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	filas := []fyne.CanvasObject{ui.NuevoParrafo(c.Traducir("data.protect.ranges"), tema.TextoXS, ui.Medio, "text", v)}
+	for i, g := range f.concesiones {
+		quien := g.ref + " · " + g.correo
+		quitar := editor.NuevoBotonCinta(iconos.EdCerrar, c.Traducir("action.removeItem")+" "+quien, func() {
+			f.concesiones = slices.Delete(slices.Clone(f.concesiones), i, i+1)
+			rehacer()
+		})
+		filas = append(filas, container.New(fila{hueco: tema.Espacio(1)},
+			ui.NuevoParrafo(quien, tema.TextoXS, ui.Normal, "text", v).Recortado(1), container.New(ladoFijo{ladoBotonRegla}, quitar)))
+	}
+	var permitir *editor.BotonPequeno
+	apagado := func() bool {
+		return f.buscando || strings.TrimSpace(f.ref) == "" || strings.TrimSpace(f.correo) == ""
+	}
+	alDia := func() {
+		permitir.Inerte = apagado()
+		permitir.Refresh()
+	}
+	anadir := func() {
+		if apagado() {
+			return
+		}
+		if _, ok := formula.ParseRangeRef(f.ref); !ok {
+			f.fallo = "data.protect.rangeBad"
+			rehacer()
+			return
+		}
+		ref := strings.ReplaceAll(strings.ToUpper(strings.TrimSpace(f.ref)), "$", "")
+		f.buscando = true
+		alDia()
+		lz.PersonaPorCorreo(strings.TrimSpace(f.correo), func(p api.Persona, ok bool) {
+			f.buscando, f.fallo = false, ""
+			if ok {
+				f.concesiones = append(f.concesiones, concesionRango{ref: ref, sub: p.ID, correo: cmp.Or(p.Email, strings.TrimSpace(f.correo))})
+				f.ref, f.correo = "", ""
+			} else {
+				f.fallo = "data.protect.rangeUnknown"
+			}
+			if f.em.Abierto() { // si se ha cerrado mientras se buscaba, no se vuelve a abrir
+				rehacer()
+			}
+		})
+	}
+	permitir = botonPop(c.Traducir("data.protect.rangeAdd"), false, anadir)
+	permitir.Inerte = apagado()
+	rango := entradaPanel("B2:D10", f.ref, func(s string) { f.ref = s; alDia() }, anadir)
+	rango.Rotulo, rango.Ancho = c.Traducir("data.protect.rangeRef"), tema.Espacio(16)
+	correo := entradaPanel(c.Traducir("data.protect.rangePerson"), f.correo, func(s string) { f.correo = s; alDia() }, anadir)
+	correo.Rotulo = c.Traducir("data.protect.rangePerson")
+	filas = append(filas, container.New(fila{hueco: tema.Espacio(1), elastico: 1}, rango, correo), anchoEntero(permitir))
+	if f.fallo != "" {
+		filas = append(filas, ui.NuevoParrafo(c.Traducir(f.fallo), tema.TextoXS, ui.Normal, "danger-text", v))
+	}
+	return append(filas, meta(c.Traducir("data.protect.rangesHint"), v))
 }
 
 // abrirProtegerLibro es `ProtectWorkbookMenu`: proteger la estructura del libro, con

@@ -588,6 +588,8 @@ export const hr: AppCatalog<typeof en> = {
     'Izvorne aplikacije spajaju se na sytue.eu. Ako vaša organizacija ima vlastitu instalaciju, prijavite se u pregledniku na njezinoj domeni: paket na webu radi jednako.',
   'downloads.yourSystem': 'Vaš sustav',
   'downloads.signInToGet': 'Prijavite se za preuzimanje',
+  'downloads.direct': 'Preuzmi {format}',
+  'downloads.checksums': 'Provjeri SHA-256 kontrolne zbrojeve',
   'downloads.store': 'Pogledaj u trgovini {format}',
   'downloads.soon': 'Uskoro u trgovini {format}',
   'downloads.browser.text':
@@ -595,6 +597,7 @@ export const hr: AppCatalog<typeof en> = {
   'downloads.browser.link': 'otvorite Sytue One',
   'platform.macos.req': 'macOS 11 ili noviji · Apple Silicon i Intel',
   'platform.windows.req': 'Windows 10 ili noviji · 64-bitni',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bitni (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bitni',
   'platform.ios.req': 'iOS 14 ili noviji',
   'platform.android.req': 'Android 6.0 ili noviji',

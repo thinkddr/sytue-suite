@@ -142,11 +142,14 @@ func (lz *Lienzo) gestorTabla(c *editor.Contexto, t TablaFmt, rehacer func()) []
 		ui.NuevoParrafo(t.Range, tema.Texto2XS, ui.Normal, "text-subtle", v))
 	totales := ui.NuevaCasilla(c.Traducir("data.table.totalsRow"), func(bool) { mandar(CmdTablaTotales, "") })
 	totales.Marcada = t.TotalsRow
-	filas := []fyne.CanvasObject{
-		bloque(tema.Espacio(1.5), cab),
+	filas := []fyne.CanvasObject{bloque(tema.Espacio(1.5), cab)}
+	if e, ok := lz.Libro.externaDe(t.Name); ok {
+		filas = append(filas, bloque(tema.Espacio(1.5), lz.fichaExterna(e, v)))
+	}
+	filas = append(filas,
 		selectorEstiloTabla(c, t.Style, func(id string) { mandar(CmdTablaEstilo, id) }),
 		bloque(tema.Espacio(1.5), totales),
-	}
+	)
 	if t.TotalsRow && ancho > 0 {
 		opts := make([]editor.Opcion, len(FuncionesTotal))
 		for i, fn := range FuncionesTotal {
@@ -243,6 +246,7 @@ func (m *muestraTabla) CreateRenderer() fyne.WidgetRenderer {
 	r.fondo.CornerRadius, r.borde.CornerRadius = RadioMuestraTabla, RadioMuestraTabla
 	r.borde.StrokeWidth = 2 * tema.Borde // el trazo va centrado: el doble para 1 px por dentro
 	r.objetos = r.aro.Antes(r.fondo, r.franja, r.borde)
+	r.Refresh() // nace ya con su estado
 	return r
 }
 
@@ -279,7 +283,9 @@ func (r *muestraTablaRenderer) Refresh() {
 	}
 	r.aro.Pintar(v)
 	r.aro.Ver(r.m.Enfocado())
-	r.Layout(r.m.Size())
+	if s := r.m.Size(); s.Width > 0 { // sin tamaño todavía: la caja con borde saldría negativa
+		r.Layout(s)
+	}
 	for _, o := range r.objetos {
 		o.Refresh()
 	}

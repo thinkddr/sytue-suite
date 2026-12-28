@@ -60,9 +60,9 @@ type App struct {
 	// libreta (orden.go). Nil: por nombre, sin guardar.
 	Almacen Almacen
 	// ElegirFichero abre el selector de ficheros del sistema con esas extensiones y le
-	// pasa a `listo` lo leído, en el hilo de la interfaz. nil: no hay selector, y
-	// «Importar» sale apagado.
-	ElegirFichero func(extensiones []string, listo func(datos []byte))
+	// pasa a `listo` lo leído, o por qué no se ha podido leer, en el hilo de la interfaz.
+	// nil: no hay selector, y «Importar» sale apagado.
+	ElegirFichero func(extensiones []string, listo func(datos []byte, err error))
 	// Descargas guarda un fichero descargado. nil: la carpeta de descargas del
 	// sistema; el guardián lo cambia para no escribir en el disco.
 	Descargas func(nombre string, contenido []byte) error
@@ -1611,9 +1611,15 @@ func (a *App) elegirEImportar(extensiones []string, importar func(cargaContacts,
 		return
 	}
 	scope := a.capturar()
-	a.ElegirFichero(extensiones, func(datos []byte) {
-		if a.vigente(scope) {
+	a.ElegirFichero(extensiones, func(datos []byte, err error) {
+		switch {
+		case !a.vigente(scope):
+		case err == nil:
 			a.programarEn(scope, func(scope cargaContacts) { importar(scope, datos) })
+		case slices.Contains(extensiones, ".csv"):
+			a.avisar(ui.AvisoPeligro, "io.csvFailed", "io.csvFailedHint")
+		default:
+			a.avisar(ui.AvisoPeligro, "io.vcardReadFailed", "")
 		}
 	})
 }

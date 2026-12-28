@@ -222,12 +222,14 @@ type Nota struct {
 	Cancelada bool
 	// Traslados es cuántas veces ha pasado de un día al siguiente (`data.carry_count`).
 	Traslados int
-	Fijada    bool
-	Estados   []api.NoteState
-	Enlaces   []api.NoteLink
-	Adjuntos  []Adjunto
-	Tocada    time.Time
-	Creada    time.Time
+	// TrasladadaDe es el día para el que se previó la primera vez (`data.carried_from`).
+	TrasladadaDe string
+	Fijada       bool
+	Estados      []api.NoteState
+	Enlaces      []api.NoteLink
+	Adjuntos     []Adjunto
+	Tocada       time.Time
+	Creada       time.Time
 	// Crudo es la nota TAL COMO LLEGÓ del servicio. Toda escritura parte de aquí
 	// (`Crudo.Input()`) y no de los campos de arriba: el PUT del servicio SUSTITUYE, y
 	// armar el cuerpo con lo que la vista usa perdía `data`, los enlaces, la
@@ -236,6 +238,8 @@ type Nota struct {
 	// Papelera solo la llevan las notas de la papelera (`DeNotasPapelera`): de qué
 	// cuaderno vienen y cuándo se vaciarán solas. Nil en todas las demás.
 	Papelera *EnPapelera
+	// porMigrar: es de un cuaderno cifrado y aún tiene algo fuera del criptograma.
+	porMigrar bool
 }
 
 // EnPapelera es lo que la papelera sabe de una nota y el resto de vistas no: el título
@@ -254,7 +258,7 @@ func DeNota(n api.Note) Nota {
 		Contenido: n.Content, Cifrada: n.ContentCipher != "",
 		X: n.X, Y: n.Y, Col: n.Col, Posicion: n.Position, Ancho: n.Width,
 		Plegada: n.Collapsed, Marcada: n.Checked, Fijada: n.Pinned,
-		Estados: n.States, Enlaces: n.Links, Tocada: n.UpdatedAt, Creada: n.CreatedAt,
+		Estados: n.States, Enlaces: n.Links, Tocada: n.UpdatedAt.Local(), Creada: n.CreatedAt.Local(),
 		Crudo: n, Datos: n.Data,
 	}
 	if n.GroupID != nil {
@@ -262,7 +266,7 @@ func DeNota(n api.Note) Nota {
 	}
 	o.Icono, o.URL = datos(n.Data)
 	o.Cancelada = n.CancelledAt != nil
-	o.Traslados = trasladosDe(n.Data)
+	o.Traslados, o.TrasladadaDe = trasladosDe(n.Data), trasladadaDe(n.Data)
 	o.Adjuntos = adjuntosDe(n.Data)
 	o.Doc = LeerNota(o.Contenido)
 	adjuntos := o.Adjuntos
@@ -287,6 +291,18 @@ func trasladosDe(crudo json.RawMessage) int {
 		return 0
 	}
 	return int(f)
+}
+
+// trasladadaDe es ese día, AAAA-MM-DD, o vacío.
+func trasladadaDe(crudo json.RawMessage) string {
+	var m struct {
+		De any `json:"carried_from"`
+	}
+	if len(crudo) == 0 || json.Unmarshal(crudo, &m) != nil {
+		return ""
+	}
+	de, _ := m.De.(string)
+	return de
 }
 
 // DeNotas convierte la lista entera.

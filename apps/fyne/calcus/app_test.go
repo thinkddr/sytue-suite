@@ -13,9 +13,11 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/mobile"
@@ -189,6 +191,33 @@ func TestCalcusAbreEditaYGuardaEnElServicio(t *testing.T) {
 	ab.auto.Parar() // y el reloj que ha armado no sobrevive a la prueba
 	if err := a.guardar(ab); err != nil {
 		t.Fatalf("el segundo guardado choca con el primero: %v", err)
+	}
+}
+
+// TestCalcusMiraSuLlamada: la hoja del servicio pregunta a Rooms por la suya, y al volver deja de
+// preguntar.
+func TestCalcusMiraSuLlamada(t *testing.T) {
+	var pedidas []string
+	rooms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pedidas = append(pedidas, r.Method+" "+r.URL.Path)
+		_, _ = io.WriteString(w, `{"participants":[]}`)
+	}))
+	defer rooms.Close()
+	a := appDePrueba(t, &servicioHojas{rol: "editor", lamport: 1, hoja: `{"active":0,"sheets":[{"name":"Datos"}]}`})
+	var otra func()
+	a.Llamadas = &editor.Llamadas{
+		Rooms: api.NewRooms(rooms.URL, nil, rooms.Client()), Lanzar: a.lanzar,
+		Programar: func(_ time.Duration, f func()) { otra = f },
+	}
+	a.AbrirID("h1", "")
+	if ll := a.abierto.ctx.Llamada; ll == nil || !ll.Activa || !slices.Contains(pedidas, "GET /api/v1/rooms/by-source") {
+		t.Fatalf("la hoja no mira su llamada: %+v, %v", ll, pedidas)
+	}
+	a.Volver()
+	antes := len(pedidas)
+	otra()
+	if len(pedidas) != antes {
+		t.Error("cerrada la hoja sigue preguntando por su llamada")
 	}
 }
 

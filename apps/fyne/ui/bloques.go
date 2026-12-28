@@ -194,8 +194,8 @@ type FilaAuto struct {
 	Partir    bool
 	SaltoFila float32
 	Elastico  int
-	// Entre es `justify-between` y no `ml-auto`: lo empujado que baja a otra fila la empieza por
-	// la izquierda.
+	// Entre es `justify-between` y no `ml-auto`: lo que sobra en cada fila se reparte entre sus
+	// hijos, y el que baja solo a otra la empieza por la izquierda.
 	Entre bool
 	// AlFinal alinea todas las filas al final, también después de partir: las
 	// acciones de un diálogo conservan su alineación al bajar a otra fila.
@@ -334,19 +334,27 @@ func (f FilaAuto) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // altura y, centrados en vertical.
 func (f FilaAuto) colocarFila(objs []fyne.CanvasObject, desde, hasta int, y, ancho, alto float32) {
 	anchos := f.anchosFila(objs, desde, hasta, ancho)
+	hueco := f.Hueco
+	if n := hasta - desde; f.Entre && n > 1 {
+		libre := ancho
+		for _, w := range anchos {
+			libre -= w
+		}
+		hueco = max(hueco, libre/float32(n-1))
+	}
 	colocar := func(i int, x float32) float32 {
 		o, w := objs[i], anchos[i-desde]
 		h := f.altoHijo(o, w)
 		o.Resize(fyne.NewSize(w, h))
 		o.Move(fyne.NewPos(x, y+(alto-h)/2))
-		return x + w + f.Hueco
+		return x + w + hueco
 	}
 	x := float32(0)
 	// El `ml-auto` empuja solo en SU fila: las de después vuelven a empezar a la izquierda.
 	partir := hasta
 	if f.AlFinal {
 		partir = desde
-	} else if f.Derecha >= desde && f.Derecha < hasta && (!f.Entre || f.Derecha > desde || desde == 0) {
+	} else if f.Derecha >= desde && f.Derecha < hasta && !f.Entre {
 		partir = f.Derecha
 	}
 	for i := desde; i < partir; i++ {

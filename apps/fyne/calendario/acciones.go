@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 
@@ -141,12 +142,16 @@ func (a *App) abrirVistaRapida(o Ocurrencia, ancla fyne.CanvasObject) {
 			}
 		}
 	}
-	contenido := a.P.nuevaVistaRapida(o, a.miRespuesta(o), acciones)
+	// `max-h-[calc(100dvh-16px)] overflow-y-auto`: con la descripción larga, los invitados
+	// y las notas, en una ventana baja los botones quedaban fuera y no se alcanzaban.
+	contenido := container.New(altoDelContenido{}, container.NewVScroll(a.P.nuevaVistaRapida(o, a.miRespuesta(o), acciones)))
+	var sitio ui.SitioAncla
 	e = ui.MostrarEmergenteEn(c, contenido, rellenoRapida,
 		func(ventana, tam fyne.Size) (fyne.Position, fyne.Size) {
 			tam.Width = min(tam.Width, ventana.Width-2*MargenVistaRapida) // `max-w-[calc(100vw-16px)]`
-			pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(ancla)
-			return ColocarVistaRapida(pos, ancla.Size(), tam, ventana), tam
+			tam.Height = min(tam.Height, ventana.Height-2*MargenVistaRapida)
+			pos, mide := sitio.De(ancla)
+			return ColocarVistaRapida(pos, mide, tam, ventana), tam
 		})
 	e.AlRecogerse = func() {
 		if a.vista == e {

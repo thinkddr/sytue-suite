@@ -134,6 +134,7 @@ import {
   atajoDeSeleccion,
   atajoDeTriaje,
   pasoDelFiltroVacio,
+  POCOS_RESULTADOS,
   TOPE_PAGINAS_FILTRO,
   esDeImportante,
   tieneMasDestinatarios,
@@ -1903,18 +1904,23 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       ? quedanEnMezcla(mezcla)
       : Boolean(folderCursor);
   const cargandoMas = inSearch ? searchLoadingMore : loadingMore;
+  const cargandoLista = inSearch ? searching : loadingList || esperandoCarpeta;
   const [paginasFiltro, setPaginasFiltro] = useState(0);
   useEffect(() => {
     setPaginasFiltro(0);
     setMasFallido(false);
-  }, [filtro, viewKind, viewId, query, listTry, searchTry, ambito]);
-  const filtroSinNada =
-    (filtro !== 'todas' || ambito !== null) && conversations.length === 0 && hayMas && !masFallido;
+  }, [filtro, categoria, viewKind, viewId, query, listTry, searchTry, ambito]);
+  // Con filtro o sin él: «Social» en el teléfono decía que no había nada con el correo en la
+  // segunda página, y archivar la primera entera, que ya estabas al día.
+  const filtroSinNada = conversations.length === 0 && hayMas && !masFallido && !cargandoLista;
+  const pocasFiltradas =
+    (filtro !== 'todas' || ambito !== null || aplicarCategoriaMovil) &&
+    conversations.length < POCOS_RESULTADOS;
   const pasoFiltro = pasoDelFiltroVacio({ filtroSinNada, cargandoMas, paginas: paginasFiltro });
   useEffect(() => {
-    // Acotada a una carpeta la cuenta no se reinicia: con tres filas el final de la lista está
-    // siempre a la vista, y sin tope se traería la búsqueda entera.
-    if (pasoFiltro === 'reiniciar' && !ambito) setPaginasFiltro(0);
+    // Con tres filas el final de la lista está siempre a la vista: sin tope, tres destacados en
+    // un buzón enorme se traían la carpeta entera, y una búsqueda acotada, todo lo encontrado.
+    if (pasoFiltro === 'reiniciar' && !pocasFiltradas) setPaginasFiltro(0);
     if (pasoFiltro !== 'pedir') return;
     setPaginasFiltro((n) => n + 1);
     handleLoadMore();
@@ -1923,8 +1929,8 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const filtroEnTope = pasoFiltro === 'tope';
   /** La página siguiente al llegar al final de la lista, sin que nadie la pida. */
   function pedirMasSolo(): void {
-    if (masFallido || (ambito && paginasFiltro >= TOPE_PAGINAS_FILTRO)) return;
-    if (ambito && !cargandoMas) setPaginasFiltro((n) => n + 1);
+    if (masFallido || (pocasFiltradas && paginasFiltro >= TOPE_PAGINAS_FILTRO)) return;
+    if (pocasFiltradas && !cargandoMas) setPaginasFiltro((n) => n + 1);
     handleLoadMore();
   }
 
@@ -4585,7 +4591,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
                     ? handleLoadMore
                     : null
               }
-              loading={inSearch ? searching : loadingList || esperandoCarpeta}
+              loading={cargandoLista}
               // Si las CARPETAS no cargan, la lista también lo dice: en un teléfono el menú
               // lateral es un cajón cerrado y su aviso no se ve; la lista mostraba «No hay
               // correos en Correo», que es falso (medido el 2026-09-09 a 390 px).
@@ -4614,7 +4620,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
               hasMore={hayMas}
               loadingMore={cargandoMas}
               onLoadMore={() => {
-                if (ambito) setPaginasFiltro(0);
+                setPaginasFiltro(0);
                 handleLoadMore();
               }}
               onQueryChange={setQuery}

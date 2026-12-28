@@ -487,6 +487,33 @@ func TestElAvisoSeInsertaEnElDialogo(t *testing.T) {
 	}
 }
 
+// TestElDialogoDeDebajoSueltaElHuecoDelAviso: con un segundo diálogo delante, el aviso se va
+// con él, y el de debajo vuelve a su alto en vez de quedarse con la banda vacía.
+func TestElDialogoDeDebajoSueltaElHuecoDelAviso(t *testing.T) {
+	pila := pilaQueSeVacia(t)
+	w := test.NewTempWindow(t, container.NewStack(canvas.NewRectangle(tema.Color("bg", tema.Claro)), pila))
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(1280, 800))
+	d := NuevoDialogo("Reenviar", cuerpoDe(60))
+	d.Mostrar(w.Canvas())
+	t.Cleanup(d.Cerrar)
+	sin := d.Size().Height
+	pila.Notificar(NuevoAviso(AvisoPeligro, "Falta un destinatario", ""))
+	con := d.Size().Height
+	if con <= sin {
+		t.Fatalf("con el aviso el diálogo mide %v y sin él %v: el caso ya no se da", con, sin)
+	}
+	otro := NuevoDialogo("¿Descartar el borrador?", cuerpoDe(20))
+	otro.Mostrar(w.Canvas())
+	if h := d.Size().Height; h != sin {
+		t.Errorf("con otro diálogo delante el de debajo mide %v y sin aviso %v", h, sin)
+	}
+	otro.Cerrar()
+	if h := d.Size().Height; h != con {
+		t.Errorf("al volver a ser el de encima mide %v, y con el aviso %v", h, con)
+	}
+}
+
 // El aviso en el flujo del diálogo es accesible también con Tab, sin salir de él.
 func TestElAvisoParticipaEnElFocoDelDialogo(t *testing.T) {
 	pila := pilaQueSeVacia(t)

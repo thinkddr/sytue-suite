@@ -40,6 +40,16 @@ type almacenPhotos struct {
 	galeriaCifrada func(context.Context, bool) (*api.Drive, error)
 }
 
+// asistente es Sytue AI para describir fotos; nil, no se ofrece. Con repositorio todas son
+// privadas y la ficha no lo dice foto a foto: describirlas las sacaría del cifrado sin su
+// aviso (ADR 0098).
+func (a almacenPhotos) asistente(base string) api.Asistente {
+	if a.repository != nil {
+		return nil
+	}
+	return api.NewIA(base, a.cuenta.HTTP(), nil)
+}
+
 func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.Suite, translate *i18n.Translator, almacen almacenPhotos) (*photosPresenter, error) {
 	// Las escrituras de Photos por la API avisan a su widget (Suite.ClienteConAviso);
 	// las del Drive de la galería no: el servidor avisa al indexar (señal `datos`).
@@ -60,6 +70,7 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	presenter.Almacen = suite.PorPersona()
 	presenter.DriveDeSubida = almacen.driveDeSubida
 	presenter.GaleriaCifrada = almacen.galeriaCifrada
+	presenter.IA = almacen.asistente(suite.URL("ai"))
 	presenter.ClaveEnDispositivo = func() bool { return claveEnDispositivo(suite.Sesion) }
 	resources := almacen.cuenta
 	presenter.Directorio = api.NewDirectorio(suite.URL("id"), resources.HTTP(), nil)

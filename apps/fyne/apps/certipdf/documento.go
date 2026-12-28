@@ -249,18 +249,6 @@ func (d *Documento) RutaDe(f api.File) string {
 	return d.ruta[:i] + f.Name
 }
 
-// asistir keeps text and page images out of the legacy AI service when the
-// document came from private Drive, including requests queued before a UI change.
-func (d *Documento) asistir(ctx context.Context, client *api.IA, request api.PeticionIA) (string, error) {
-	if d == nil || client == nil {
-		return "", api.ErrPrivatePDFOperation
-	}
-	if err := d.pdf.CheckRemoteProcessing(ctx); err != nil {
-		return "", err
-	}
-	return client.Asistir(ctx, request)
-}
-
 // Versiones es una página del historial del documento en Drive, la actual primero.
 func (d *Documento) Versiones(ctx context.Context, cursor string) ([]api.DriveVersion, string, error) {
 	d.mu.Lock()

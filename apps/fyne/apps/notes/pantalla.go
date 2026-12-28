@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"encoding/json"
 	"math"
 	"net/url"
 	"slices"
@@ -225,9 +226,23 @@ type Pantalla struct {
 	// en Rooms» y los ficheros de Drive de la herramienta de enlaces (suite.go). Nil, no
 	// se ofrecen.
 	Suite *api.Elegir
-	// Recordar es lo que hace falta para abrir un cuaderno cifrado con Touch ID, Face ID
-	// o Windows Hello (recordar.go). Nil: no se ofrece, y todo queda como en la web.
+	// Llaves abre los cuadernos cifrados cuya contraseña ya se escribió una vez, aquí o en
+	// otro equipo (llaves.go). Nil: la contraseña se pide en cada apertura.
+	Llaves Llaves
+	// Recordar es de dónde sacar lo que se guardó con Touch ID antes de Llaves. Nil: nada.
 	Recordar *Recordador
+	// recien es la clave de un cuaderno que se está cifrando, hasta que se guarda.
+	recien atomic.Pointer[claveRecien]
+	// importando es que se está importando una copia, y volverAImportar la que quedó en no
+	// se sabe qué (importar_incierto.go); nil, ninguna. Se toca en el hilo de la interfaz.
+	importando      atomic.Bool
+	volverAImportar func()
+	// buscandoLlave es el cuaderno cuya clave se está pidiendo a la cuenta, y pideClave, el
+	// último diálogo de la contraseña.
+	buscandoLlave string
+	pideClave     *ui.Dialogo
+	// porCandado es el cuaderno que se abrió pulsando su candado (abrirYDesbloquear).
+	porCandado string
 	// Directorio traduce el correo con que se comparte al `sub` con que se guarda, y de
 	// vuelta para decir quién me compartió algo (compartidas.go). Nil: no se ofrece
 	// compartir con personas.
@@ -512,7 +527,7 @@ func (p *Pantalla) contenido(v tema.Variante) fyne.CanvasObject {
 	if p.vista != VistaCuaderno || p.activo.Crudo.DailyDate == "" {
 		p.diarioFuera()
 	}
-	return p.enSuSitio(p.paginaDeVista(v))
+	return p.conImportacionIncierta(p.enSuSitio(p.paginaDeVista(v)), v)
 }
 
 // paginaDeVista es lo que enseña la vista activa.
@@ -1187,17 +1202,7 @@ func (p *Pantalla) cargarCuadernos() {
 				}
 				p.activo = c
 				if changed {
-					p.cancelarMigracion()
-					p.creando = false
-					p.olvidarClaveActiva()
-					p.bloqueado = c.Cifrado
-					p.edicion = nil
-					p.lienzo.Editor = nil
-					raw := make([]api.Note, len(p.notas))
-					for i, n := range p.notas {
-						raw[i] = n.Crudo
-					}
-					p.notas = p.vistasDe(raw)
+					p.cifradoCambiado()
 				}
 			}
 		}
@@ -1255,7 +1260,7 @@ func (p *Pantalla) abrirCuaderno(c Cuaderno) {
 	p.bloqueado = c.Cifrado
 	p.notas, p.lienzo.Seleccionada = nil, ""
 	p.cuadernoLeido, p.llegada, p.lote, p.fueraDelTablero, p.propia = "", "", nil, false, sitioPropio{}
-	p.escribirAlLlegar = ""
+	p.escribirAlLlegar, p.porCandado = "", ""
 	p.engancharPeticion(c)
 	p.volverA, p.porVer, p.deVuelta = p.posiciones[c.ID], "", false
 	if p.desplazador != nil {
@@ -1285,8 +1290,15 @@ func (p *Pantalla) cargarNotas(c Cuaderno) {
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
+	// La clave de un cuaderno cifrado, a la vez que sus notas: se pinta abierto a la primera.
+	recoger := func() ([]byte, bool) { return nil, false }
+	if c.Cifrado {
+		recoger = p.llaveDelEquipo(ctx, c.ID, c.Crudo.Crypto)
+	}
 	lista, err := p.svc.ListNotes(ctx, c.ID)
+	llave, preguntar := recoger()
 	p.enHilo(func() {
+		defer clear(llave)
 		if p.activo.ID != c.ID || p.generacionCrypto() != generacion || p.cryptoEpoch != epoch {
 			return // se ha cambiado de cuaderno mientras llegaba: esto ya no vale
 		}
@@ -1298,6 +1310,7 @@ func (p *Pantalla) cargarNotas(c Cuaderno) {
 			p.Repintar()
 			return
 		}
+		p.abrirConLlave(llave, preguntar, c.Crudo.Crypto)
 		// Se convierten AQUÍ y no antes: si el cuaderno está abierto, con su clave.
 		p.notas = p.vistasDe(lista)
 		if p.clave != nil && !p.migrando {
@@ -1317,6 +1330,19 @@ func (p *Pantalla) cargarNotas(c Cuaderno) {
 			p.reintentarFallidos()
 		}
 	})
+}
+
+// abrirConLlave abre el cuaderno que está delante con la clave de este equipo. Sin ella la
+// busca en la cuenta, si merece la pena, o pide la contraseña.
+func (p *Pantalla) abrirConLlave(llave []byte, preguntar bool, crudo json.RawMessage) {
+	if llave != nil && p.bloqueado && bytes.Equal(p.activo.Crudo.Crypto, crudo) {
+		p.clave, p.bloqueado = bytes.Clone(llave), false
+	}
+	if p.bloqueado && preguntar {
+		p.buscarEnLaCuenta()
+	} else {
+		p.pedirSiHaceFalta()
+	}
 }
 
 func (p *Pantalla) cargarPapelera() {
@@ -1413,12 +1439,7 @@ func (p *Pantalla) enganchar() {
 	l.AlDia = p.abrirDia
 	// El candado del árbol abre el cuaderno y pide su contraseña (`onUnlock`), y el
 	// candado abierto del cuaderno activo lo bloquea al instante.
-	l.AlDesbloquear = func(c Cuaderno) {
-		if c.ID != p.activo.ID {
-			p.abrirCuaderno(c)
-		}
-		p.desbloquear()
-	}
+	l.AlDesbloquear = p.abrirYDesbloquear
 	l.AlBloquear = func(c Cuaderno) {
 		if c.ID == p.activo.ID && !p.bloqueado {
 			p.bloquear()

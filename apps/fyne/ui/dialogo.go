@@ -770,6 +770,7 @@ func (d *Dialogo) CambiarPie(pie fyne.CanvasObject) {
 }
 
 func (d *Dialogo) cambiado() {
+	d.refrescarBotones()
 	if d.r != nil {
 		d.r.rehacer()
 		d.r.Layout(d.Size())
@@ -1381,6 +1382,19 @@ func (r *dialogoRenderer) Refresh() {
 	r.titulo.Refresh()
 	if r.d.Cuerpo != nil {
 		r.d.Desplazador().Refresh()
+	}
+	r.d.refrescarBotones()
+}
+
+// refrescarBotones repinta el pie y la acción de la cabecera: quien apaga o enciende
+// «Guardar» y refresca el diálogo cuenta con que se vea. Solo se repintaba el cuerpo, y el
+// «Enviar» de una factura del ERP seguía con pinta de apagado después de un fallo.
+func (d *Dialogo) refrescarBotones() {
+	if d.Pie != nil {
+		d.Pie.Refresh()
+	}
+	if d.AccionCabecera != nil {
+		d.AccionCabecera.Refresh()
 	}
 }
 

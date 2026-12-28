@@ -85,7 +85,15 @@ type redaccion struct {
 	libreta        []EntradaLibreta
 	falloLibreta   bool
 	libretaAbierta *dialogoLibreta
+	// alEnviar y alSalir son los de una respuesta rápida, que se envía sin redactor a la
+	// vista (respuesta_rapida.go): de `r` solo existe el borrador, y ni el diálogo ni los
+	// botones. Nil, es un redactor.
+	alEnviar func(enviando bool)
+	alSalir  func()
 }
+
+// esRapida dice si se envía sin redactor.
+func (rd *redaccion) esRapida() bool { return rd.alSalir != nil }
 
 // cargarIdentidad pide la firma y las direcciones «De». Best-effort, como en la web:
 // sin ellas la bandeja sigue.
@@ -173,25 +181,34 @@ func (b *Buzon) empezar(br Borrador) {
 // responder es `handleReply`: con el cuerpo COMPLETO si ya se leyó —si no, la cita
 // saldría cortada en el extracto—.
 func (b *Buzon) responder(m Mensaje, modo Respuesta) {
+	b.responderCitando(m, modo, b.cuerpos[m.ID].Texto)
+}
+
+// responderCitando es responder con ese texto como cita: el cuerpo entero, o solo lo elegido.
+func (b *Buzon) responderCitando(m Mensaje, modo Respuesta, completo string) {
+	br, firma := b.respuestaA(m, modo, completo)
+	br.Cuerpo = ConFirma(br.Cuerpo, firma, false)
+	b.empezar(br)
+}
+
+// respuestaA es la respuesta a un mensaje, aún sin firmar, y la firma que lleva.
+func (b *Buzon) respuestaA(m Mensaje, modo Respuesta, completo string) (br Borrador, firma string) {
 	// Lo de una cuenta externa se contesta desde ella, que es a quien escribieron.
-	if b.responderExterno(m, modo) {
-		return
+	if a, ok := b.cuentaQueContesta(m); ok {
+		br = BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, a.Address, completo)
+		br.De, br.Cuenta = a.Address, a.InstanceID
+		return br, b.firmaDe("")
 	}
-	completo := ""
-	if c, ya := b.cuerpos[m.ID]; ya {
-		completo = c.Texto
-	}
-	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, b.principal, completo)
+	br = BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, b.principal, completo)
 	if de := b.deCompartido(); de != "" {
 		br.De = de
 	}
-	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
 	// El original de un buzón compartido es de otra cuenta: la marca en lote solo
 	// toca las propias y la flecha saldría aquí sin llegar al servidor.
 	if b.compartido != nil {
 		br.Responde = ""
 	}
-	b.empezar(br)
+	return br, b.firmaDe(br.De)
 }
 
 // abrirBorrador es `openDraft`: en Borradores, abrir una fila reabre el redactor con
@@ -481,6 +498,10 @@ func tipoPorExtension(nombre string) string {
 
 // cerrar retira el redactor sin más.
 func (b *Buzon) cerrar(rd *redaccion) {
+	if rd.esRapida() {
+		rd.alSalir()
+		return
+	}
 	if rd.pararAuto != nil {
 		rd.pararAuto()
 	}
@@ -655,7 +676,7 @@ func (b *Buzon) programarAutoguardado(rd *redaccion) {
 // redaccionVigente descarta eventos ya encolados de un diálogo retirado, incluso
 // cuando otro redactor se abrió en la misma cuenta.
 func (b *Buzon) redaccionVigente(rd *redaccion) bool {
-	return rd != nil && b.redaccion == rd && b.ctx != nil && b.ctx.Err() == nil
+	return rd != nil && (b.redaccion == rd || rd.esRapida()) && b.ctx != nil && b.ctx.Err() == nil
 }
 
 // direccionesLaxas lee lo escrito sin exigir que sea válido: un borrador puede estar a
@@ -785,6 +806,10 @@ func (b *Buzon) alGuardarBorrador() {
 }
 
 func (b *Buzon) pintarBotonesRedactor(rd *redaccion) {
+	if rd.esRapida() {
+		rd.alEnviar(rd.enviando)
+		return
+	}
 	sinConfirmar := rd.estaSinConfirmar()
 	parado := (rd.guardando && !rd.auto) || rd.preparando > 0
 	bloqueaHerr := rd.enviando || sinConfirmar || parado
@@ -936,7 +961,8 @@ func (b *Buzon) enviarPorServidor(rd *redaccion, br Borrador, de string, destino
 				b.avisarFusion()
 				return
 			}
-			if !b.quedaSinRed(rd, err) {
+			// Lo de una respuesta rápida sigue en su caja, no en una copia aparte.
+			if rd.esRapida() || !b.quedaSinRed(rd, err) {
 				b.avisarEnvio(err)
 			}
 			return

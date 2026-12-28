@@ -155,6 +155,7 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdListaPuntos, "list.bullet", f.Puntos, editor.ListaPuntos),
 			boton(iconos.EdListaNumeros, "list.number", f.Numeros, editor.ListaNumero),
 			botonCuerpo(c, iconos.EdChevronAbajo, "list.style", cuerpoLista),
+			boton(iconos.EdCasilla, "list.check", f.Casillas, editor.ListaCasillas).ConTrazo(editor.TrazoListaCasillas),
 			boton(iconos.EdMenosSangria, "indent.decrease", false, editor.MenosSangria),
 			boton(iconos.EdMasSangria, "indent.increase", false, editor.MasSangria),
 			botonOrdenar(c),
@@ -330,6 +331,7 @@ func (f *fichaEstilo) CreateRenderer() fyne.WidgetRenderer {
 	}
 	r.nombre = ui.Texto(f.nombre, sinInterlineado(tema.TextoXS), ui.Normal, tema.Color("text-subtle", v))
 	r.objs = r.aro.Antes(append(r.caja.Objetos(), r.muestra, r.nombre)...)
+	r.Refresh() // nace ya con su estado
 	return r
 }
 

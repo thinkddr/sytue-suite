@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue uses Face ID to unlock your session when you open the app.",
   "shell.lock.reason": "unlock your Sytue session",
   "shell.lock.reasonNotebook": "open your encrypted notebook",
-  "shell.lock.rememberNotebook": "Remember with {metodo} on this device",
   "shell.lock.signInBody": "This computer can't confirm it's you with a fingerprint, face or its password. To open the app with the lock on, sign in with your Sytue account.",
   "shell.lock.signInTitle": "Sign in with your Sytue account",
   "shell.lock.toggle": "Require {metodo} to open",

@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -166,7 +167,8 @@ func (a *App) sondear(ab *abierto) {
 				return
 			}
 			if errP == nil {
-				ab.presentes = otrasPersonas(miembros, a.actor)
+				ab.otros = otrasPersonas(miembros, a.actor)
+				a.ponerPresentes(ab)
 			}
 			if err == nil {
 				a.recibir(ab, ops)
@@ -177,16 +179,31 @@ func (a *App) sondear(ab *abierto) {
 
 var errNoPedida = errors.New("no se ha pedido en esta ronda")
 
-// otrasPersonas cuenta a los demás presentes, una vez por persona: dos pestañas de la
-// misma son una, y la conexión propia no cuenta.
-func otrasPersonas(miembros []api.DocMiembro, conn string) int {
-	vistas := map[string]bool{}
+// otrasPersonas son los demás presentes, una vez por persona: dos pestañas de la misma son
+// una, y la conexión propia no cuenta.
+func otrasPersonas(miembros []api.DocMiembro, conn string) []string {
+	var out []string
 	for _, m := range miembros {
-		if m.Conn != conn {
-			vistas[m.Sub] = true
+		if m.Conn != conn && !slices.Contains(out, m.Sub) {
+			out = append(out, m.Sub)
 		}
 	}
-	return len(vistas)
+	return out
+}
+
+// ponerPresentes lleva a la cabecera quién está dentro, con el nombre que se conozca.
+func (a *App) ponerPresentes(ab *abierto) {
+	lista := make([]editor.Presente, len(ab.otros))
+	for i, sub := range ab.otros {
+		lista[i] = editor.Presente{ID: sub, Nombre: ab.nombres[sub]}
+	}
+	if slices.Equal(lista, ab.ctx.Presentes) {
+		return
+	}
+	ab.ctx.Presentes = lista
+	if ab.marco != nil {
+		ab.marco.RefrescarCabecera()
+	}
 }
 
 // recibir es el reparto de `collab.ts` para un lote: las ops de la secuencia van a la
@@ -280,7 +297,7 @@ func (a *App) fusionar(ab *abierto) bool {
 func (a *App) loteCoedicion(ab *abierto, html string, n int) func() error {
 	co := ab.co
 	autoritativo := !co.Sincronizada()
-	nuevas := co.OpsLocales(html, ab.lamport, ab.presentes == 0)
+	nuevas := co.OpsLocales(html, ab.lamport, len(ab.otros) == 0)
 	ab.lamport += uint64(len(nuevas))
 	ab.pendientes = append(ab.pendientes, nuevas...)
 	ab.cuenta = max(ab.cuenta, co.Contador()) + 1
@@ -312,5 +329,5 @@ func (a *App) loteCoedicion(ab *abierto, html string, n int) func() error {
 // conCoedicion dice si este guardado va por la secuencia: con ella al día, o sin nadie
 // más para sembrarla. Si no, va por el registro con la comprobación de delante.
 func (ab *abierto) conCoedicion() bool {
-	return ab.co != nil && (ab.co.Sincronizada() || ab.presentes == 0)
+	return ab.co != nil && (ab.co.Sincronizada() || len(ab.otros) == 0)
 }

@@ -1367,6 +1367,7 @@ func (f *FilaLateral) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.titulo)
 	}
 	r.fondo.hacia(enTinta(fondo, f.Inerte), r.pintarFondo)
+	r.tenirIcono(texto)
 	return r
 }
 
@@ -1387,6 +1388,18 @@ type filaRenderer struct {
 	fondo transicion
 	// titulo es el `title` del carril plegado.
 	titulo *Pista
+}
+
+// tenirIcono: el icono de un destino sigue a la tinta del rótulo —atenuado en reposo, claro
+// al pasar y en el activo—, que es lo que hace `currentColor` en la web. Solo si es un icono
+// del menú: uno con color propio (el de un calendario, una estrella) no se toca. También al
+// nacer: el carril recién hecho salía con todos los iconos encendidos hasta que algo lo
+// repintaba.
+func (r *filaRenderer) tenirIcono(texto color.NRGBA) {
+	f := r.f
+	if d := iconos.De(f.Icono); d != nil && d.DelCarril() && f.Rama == nil && !f.Compacta {
+		d.TenirCon(enTinta(texto, f.Inerte))
+	}
 }
 
 func (r *filaRenderer) pintarFondo(c color.NRGBA) {
@@ -1533,12 +1546,7 @@ func (r *filaRenderer) Refresh() {
 	// La cara sigue al estado: el activo cambia de peso con la forma.
 	cara := f.metrica().peso.cara()
 	r.rotulo.FontSource, r.rotulo2.FontSource = cara, cara
-	// El icono de un destino sigue a la tinta del rótulo —atenuado en reposo, claro al
-	// pasar y en el activo—, que es lo que hace `currentColor` en la web. Solo si es un
-	// icono del menú: uno con color propio (el de un calendario, una estrella) no se toca.
-	if d := iconos.De(f.Icono); d != nil && d.DelCarril() && f.Rama == nil && !f.Compacta {
-		d.TenirCon(enTinta(texto, f.Inerte))
-	}
+	r.tenirIcono(texto)
 	r.rotulo.Refresh()
 	r.rotulo2.Color = r.rotulo.Color
 	r.rotulo2.Refresh()

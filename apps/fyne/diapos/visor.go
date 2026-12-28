@@ -515,7 +515,7 @@ func (e *Editor) guardarEnsayo(lleva map[string]time.Duration) {
 	}
 	e.ctx.Confirmar(e.zona, "action.save", "slides.rehearse.save", false, func() {
 		suyas := maps.Clone(lleva)
-		maps.DeleteFunc(suyas, func(id string, _ time.Duration) bool { return !e.Propietario && e.m.DiapoBloqueada(id) })
+		maps.DeleteFunc(suyas, func(id string, _ time.Duration) bool { return !e.autorizado() && e.m.DiapoBloqueada(id) })
 		e.cambiar(func() { aplicarEnsayo(e.m.Diapos, suyas) }, true)
 		e.refrescarCinta() // ya se puede elegir «con los tiempos ensayados»
 	}, editor.OpcionConfirmar{

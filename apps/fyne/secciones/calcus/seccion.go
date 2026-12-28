@@ -98,6 +98,12 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	c.EnlaceDoc = func(id string) string { return api.AppURL(s.Apex(), "sheets", org(), "edit?id="+url.QueryEscape(id)) }
 	c.EnlacePublico = func(token string) string { return api.AppURL(s.Apex(), "sheets", "", "s/"+url.PathEscape(token)) }
 	c.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil)
+	// «Llamar desde el documento», en la ventana de Rooms de la web: el título va a Rooms, así que solo
+	// con los documentos del servicio (los que tienen Destinos), no con la bóveda ni en local.
+	llamadas := &editor.Llamadas{
+		Rooms:   api.NewRooms(s.URL("rooms"), s.Sesion, nil),
+		Ventana: func(q string) string { return api.AppURL(s.Apex(), "rooms", "", "pip?"+q) },
+	}
 	c.Reclamos = s.Sesion.Reclamos // quién edita: sus rangos editables de una hoja protegida
 	// «Rellenar con IA» va en directo al servicio de IA, por el ingress que el chart abre
 	// a las apps nativas; la web pasa por su BFF, que solo reenvía.
@@ -127,13 +133,13 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
 	mount := func(_ cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
-		c.Drive = destinos
+		c.Drive, c.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setSheetsClient(facade)
 		c.Arrancar()
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(c.Objeto()),
 			Detach: func() {
-				c.Drive = nil
+				c.Drive, c.Llamadas = nil, nil
 				setSheetsClient(nil)
 			},
 		}
@@ -228,7 +234,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 }
 
 func vistaLocalCalcus(c *calcus.App, setSheetsClient func(*api.Docs)) cifrado.ApplicationView {
-	c.Drive = nil
+	c.Drive, c.Llamadas = nil, nil
 	setSheetsClient(nil)
 	if p := c.Portada(); p != nil {
 		p.Estado = editor.SinSesion
@@ -237,7 +243,7 @@ func vistaLocalCalcus(c *calcus.App, setSheetsClient func(*api.Docs)) cifrado.Ap
 	return cifrado.ApplicationView{
 		Object: c.Objeto(),
 		Detach: func() {
-			c.Drive = nil
+			c.Drive, c.Llamadas = nil, nil
 			setSheetsClient(nil)
 		},
 	}

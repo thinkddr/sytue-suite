@@ -131,7 +131,11 @@ func (e *panelEditar) cuerpo() fyne.CanvasObject {
 	a := e.analisis
 	var partes []fyne.CanvasObject
 	for _, aviso := range a.Avisos {
-		if clave := avisosDeEdicion[aviso]; clave != "" {
+		clave := avisosDeEdicion[aviso]
+		if aviso == "avisoSinTexto" && a.Imagenes == 0 {
+			clave = "pdf.edit.noText" // sin imágenes no es una escaneada: está en blanco, o es un dibujo
+		}
+		if clave != "" {
 			partes = append(partes, avisoAmbar(e.t(clave), ancho))
 		}
 	}

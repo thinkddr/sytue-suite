@@ -442,31 +442,38 @@ func tabsDocx(v string, izqPx float64, francesa bool) string {
 // tabuladorDocx es el w:defaultTabStop del documento: el tab-size del primer bloque que lo dice
 // (el importador lo pone igual en todos), en twips; "" si ninguno lo dice.
 func tabuladorDocx(bloques []xblock) string {
-	for _, blk := range bloques {
-		var cssDe []string
-		switch {
-		case blk.para != nil:
-			cssDe = append(cssDe, blk.para.css)
-		case blk.table != nil:
-			for _, fila := range blk.table.rows {
-				for _, c := range fila {
-					for _, p := range c.paras {
-						cssDe = append(cssDe, p.css)
-					}
-				}
-			}
-		}
-		for _, css := range cssDe {
-			for _, d := range declaracionesCSS(css) {
-				if d[0] == "tab-size" {
-					if px, ok := pxDeCSS(d[1], 12); ok && px > 0 {
-						return twips(px * 0.75)
-					}
+	for _, p := range parrafosDe(nil, bloques) {
+		for _, d := range declaracionesCSS(p.css) {
+			if d[0] == "tab-size" {
+				if px, ok := pxDeCSS(d[1], 12); ok && px > 0 {
+					return twips(px * 0.75)
 				}
 			}
 		}
 	}
 	return ""
+}
+
+// parrafosDe añade a out los párrafos de unos bloques en orden de lectura, con los de las celdas de
+// sus tablas y los de las tablas que haya dentro de ellas.
+func parrafosDe(out []*xpara, bloques []xblock) []*xpara {
+	for _, blk := range bloques {
+		if blk.para != nil {
+			out = append(out, blk.para)
+		}
+		if blk.table == nil {
+			continue
+		}
+		for _, fila := range blk.table.rows {
+			for i := range fila {
+				for j := range fila[i].paras {
+					out = append(out, &fila[i].paras[j])
+				}
+				out = parrafosDe(out, fila[i].bloques)
+			}
+		}
+	}
+	return out
 }
 
 // fuentesDocx son las fuentes con familia genérica que nombran los tramos, para fontTable.xml:
@@ -480,21 +487,9 @@ func fuentesDocx(bloques []xblock, notas []*xnote) map[string]string {
 			}
 		}
 	}
-	// La de la marca de un párrafo sin texto sale de su bloque (paraProps).
-	parrafo := func(p xpara) { anota(append(p.runs, xrun{}.conCSS(p.css, true))) }
-	for _, blk := range bloques {
-		if blk.para != nil {
-			parrafo(*blk.para)
-		}
-		if blk.table != nil {
-			for _, fila := range blk.table.rows {
-				for _, c := range fila {
-					for _, p := range c.paras {
-						parrafo(p)
-					}
-				}
-			}
-		}
+	for _, p := range parrafosDe(nil, bloques) {
+		// La de la marca de un párrafo sin texto sale de su bloque (paraProps).
+		anota(append(p.runs, xrun{}.conCSS(p.css, true)))
 	}
 	for _, n := range notas {
 		anota(n.runs)

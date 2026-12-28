@@ -96,6 +96,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	d.EnlaceDoc = func(id string) string { return api.AppURL(s.Apex(), "docs", org(), "edit?id="+url.QueryEscape(id)) }
 	d.EnlacePublico = func(token string) string { return api.AppURL(s.Apex(), "docs", "", "s/"+url.PathEscape(token)) }
 	d.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil)
+	// Las conexiones de la organización, para insertar un informe de Power BI.
+	d.Integraciones = api.NewIntegraciones(s.URL("integrations"), s.Sesion, nil)
+	// «Llamar desde el documento», en la ventana de Rooms de la web: el título va a Rooms, así que solo
+	// con los documentos del servicio (los que tienen Destinos), no con la bóveda ni en local.
+	llamadas := &editor.Llamadas{
+		Rooms:   api.NewRooms(s.URL("rooms"), s.Sesion, nil),
+		Ventana: func(q string) string { return api.AppURL(s.Apex(), "rooms", "", "pip?"+q) },
+	}
 	// El título es el NOMBRE del producto (FyneApp.toml, c.Nombre), y con un documento
 	// abierto su título, como Calcus y Diapos. Antes decía «Edit — Sytue Docus» también en
 	// la portada.
@@ -120,13 +128,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
 	mount := func(_ cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
-		d.Drive = destinos
+		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setDocsClient(facade)
 		d.Arrancar()
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
-				d.Drive = nil
+				d.Drive, d.Llamadas = nil, nil
 				setDocsClient(nil)
 			},
 		}
@@ -251,7 +259,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 }
 
 func vistaLocalDocus(d *docus.App, setDocsClient func(*api.Docs)) cifrado.ApplicationView {
-	d.Drive = nil
+	d.Drive, d.Llamadas = nil, nil
 	setDocsClient(nil)
 	if p := d.Portada(); p != nil {
 		p.Estado = editor.SinSesion
@@ -260,7 +268,7 @@ func vistaLocalDocus(d *docus.App, setDocsClient func(*api.Docs)) cifrado.Applic
 	return cifrado.ApplicationView{
 		Object: d.Objeto(),
 		Detach: func() {
-			d.Drive = nil
+			d.Drive, d.Llamadas = nil, nil
 			setDocsClient(nil)
 		},
 	}

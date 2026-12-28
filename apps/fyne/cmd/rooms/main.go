@@ -21,6 +21,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"time"
 	_ "time/tzdata" // la hora local de la ficha de una persona, también en Windows
 
 	"fyne.io/fyne/v2"
@@ -71,7 +72,11 @@ func main() {
 	// tras cada escritura de Rooms y con lo que traiga el WebSocket.
 	s.PublicadorWidget(s.FuenteWidget(t))
 	var secure *rooms.Cifrado
-	content := mx.NewRoomsService(base, func(ctx context.Context) (*mx.Client, error) { return secure.Cliente(ctx) })
+	// Los mensajes del primer canal se piden a la vez que se abre el dispositivo: esperan
+	// a que acabe, y así salen descifrados de una vez.
+	content := mx.NewRoomsService(base, func(ctx context.Context) (*mx.Client, error) {
+		return secure.ClienteAlAbrir(ctx, 10*time.Second)
+	})
 	sala := rooms.NuevaSala(p, content, "")
 	sala.AlCambiarDatos = s.AvisarWidget
 	store, storeErr := ajustes.Carpeta()

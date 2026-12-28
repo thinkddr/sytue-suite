@@ -507,6 +507,13 @@ func (p *Pantalla) avisoDe(op string, r api.PDFAplicado, mensaje string) string 
 	}
 	partes = append(partes, p.avisosDelCambio(r.Cabecera)...)
 	partes = append(partes, p.avisoDeLTV(r.Cabecera)...)
+	if s := p.avisoDelSello(r); s != "" {
+		if p.SelloDeTiempo == nil {
+			deCopia = s // ya dice dónde ha quedado
+		} else {
+			partes = append(partes, s)
+		}
+	}
 	if deCopia != "" {
 		partes = append(partes, deCopia)
 	}

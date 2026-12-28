@@ -100,6 +100,9 @@ type estadoCifradas struct {
 	// cargando: abriendo el Drive de la bóveda o leyendo su índice.
 	cargando bool
 	fallo    string
+	// enFusion: `fallo` es que la organización se está fusionando. No es de las fotos, así
+	// que se dice sin rojo.
+	enFusion bool
 	galeria  *galeriacifrada.Galeria
 	drive    *api.Drive
 	indice   galeriacifrada.Indice
@@ -357,7 +360,7 @@ func (a *App) recibirCifradas(leido estadoCifradas, err error, abrir bool, antes
 		if clave == "" {
 			clave = "gallery.encrypted.failed"
 		}
-		a.cif.fallo = a.v.Traduce(clave)
+		a.cif.fallo, a.cif.enFusion = a.v.Traduce(clave), clave == claveFusion
 	}
 	a.minisCif.poner(a.cif.galeria, a.cif.indice)
 	// La miniatura de lo que cambió (otra versión, una que faltaba) se vuelve a pedir, y la
@@ -531,6 +534,7 @@ func (a *App) datosCifradas() DatosCifradas {
 		Cerrada:  a.cif.cerrada,
 		Cargando: a.cif.cargando,
 		Fallo:    a.cif.fallo,
+		EnFusion: a.cif.enFusion,
 		Vacia:    a.cif.galeria != nil && len(a.cif.indice.Fotos) == 0,
 		AlAbrir: func() {
 			// Ya pedido, el botón se va y la sección dice «Descifrando…» mientras abre.
@@ -551,8 +555,10 @@ type DatosCifradas struct {
 	Cerrada bool
 	// Cargando: abriéndolo o leyendo el índice («Descifrando…»).
 	Cargando bool
-	// Fallo es por qué no se abrió o no se leyó.
-	Fallo string
+	// Fallo es por qué no se abrió o no se leyó; EnFusion, que basta con esperar a que
+	// acabe la fusión de la organización.
+	Fallo    string
+	EnFusion bool
 	// Vacia: el índice se leyó y no hay ninguna foto.
 	Vacia bool
 	// SinNota es que la nota de lo que no las incluye ya se cerró en este dispositivo;
@@ -609,7 +615,11 @@ func bloquesCifradas(v Vista, titulo string, d DatosCifradas, extra fyne.CanvasO
 	case d.Cargando:
 		estado = ParrafoEn(v.Traduce("gallery.encrypted.opening"), tema.TextoSM, ui.Normal, "text-muted", v.Variante)
 	case d.Fallo != "":
-		estado = ui.NuevoParrafo(d.Fallo, tema.TextoSM, ui.Normal, "danger-text", v.Variante)
+		tinta := "danger-text"
+		if d.EnFusion {
+			tinta = "text-muted"
+		}
+		estado = ui.NuevoParrafo(d.Fallo, tema.TextoSM, ui.Normal, tinta, v.Variante)
 	case d.Cerrada:
 	case d.Vacia:
 		vacio := ui.NuevoVacio(v.Traduce("gallery.encrypted.empty"), "")
@@ -655,13 +665,27 @@ func (a *App) escribirCifrada(escribir func(context.Context, *galeriacifrada.Gal
 				return
 			}
 			if err != nil {
-				a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+				a.avisarFalloCifrado(err)
 			} else if f.Fichero.ID != "" {
 				a.cambiarLista(func() { a.cambiarCifrada(f) })
 			}
 			a.pintar()
 		})
 	})
+}
+
+// claveFusion es lo que se dice, como la puerta de la bóveda, mientras la organización se
+// está fusionando y nada se puede escribir.
+const claveFusion = "vault.releaseMerging"
+
+// avisarFalloCifrado dice que no se pudo escribir en la bóveda; en plena fusión, que hay
+// que esperar, sin tono de error (el `avisoDeFallo` de la web).
+func (a *App) avisarFalloCifrado(err error) {
+	if errors.Is(err, api.ErrFusionEnCurso) {
+		a.avisar(ui.AvisoInfo, a.v.Traduce(claveFusion), "")
+		return
+	}
+	a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
 }
 
 // favoritaCifrada marca o desmarca una foto cifrada, solo en la bóveda.
@@ -720,7 +744,7 @@ func (a *App) albumCifradoCreado(album galeriacifrada.Album, foto galeriacifrada
 		}
 	}
 	if err != nil {
-		a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+		a.avisarFalloCifrado(err)
 	} else {
 		if foto.Fichero.ID != "" {
 			a.cambiarCifrada(foto)
@@ -762,7 +786,7 @@ func (a *App) escribirAlbumCifrado(escribir func(context.Context, *galeriacifrad
 				return
 			}
 			if err != nil {
-				a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+				a.avisarFalloCifrado(err)
 			} else {
 				listo()
 			}

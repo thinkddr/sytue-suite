@@ -30,6 +30,8 @@ func TestLoQueViajaConUnEnvio(t *testing.T) {
 			_, _ = io.WriteString(w, `{"count":4}`)
 		case "GET /api/v1/messages/m1/readers":
 			_, _ = io.WriteString(w, `{"readers":[{"subject":"u2","name":"Ada","read_at":"2026-09-23T10:00:00Z"}],"total":12}`)
+		case "GET /api/v1/channels/d1/receipts":
+			_, _ = io.WriteString(w, `{"receipts":[{"subject":"u2","name":"Ada","last_read_at":"2026-09-23T10:00:00Z"},{"subject":"u3"}]}`)
 		case "PUT /api/v1/messages/m1/card/0", "DELETE /api/v1/messages/m1/card/done":
 			_, _ = io.WriteString(w, `{"votes":[{"value":"0","count":3,"subs":["u1"]}]}`)
 		case "PATCH /api/v1/scheduled/p1":
@@ -101,6 +103,10 @@ func TestLoQueViajaConUnEnvio(t *testing.T) {
 	if err != nil || total != 12 || len(ls) != 1 || ls[0].Name != "Ada" || ls[0].ReadAt.IsZero() {
 		t.Errorf("lectores: %+v de %d, %v", ls, total, err)
 	}
+	rs, err := r.Receipts(ctx, "d1")
+	if err != nil || len(rs) != 2 || rs[0].Subject != "u2" || rs[0].LastReadAt == nil || rs[1].LastReadAt != nil {
+		t.Errorf("hasta cuándo han leído el directo: %+v, %v", rs, err)
+	}
 }
 
 // Los nombres de arriba son los del servicio: si cambian allí, esto se entera aquí.
@@ -137,6 +143,7 @@ func TestLosCamposDelEnvioSonLosDelServicio(t *testing.T) {
 	rutas := webref.Read(t, "services/rooms/internal/http/server.go")
 	for _, ruta := range []string{
 		`porMensaje.Post("/messages/{messageID}/ack", h.AckMessage)`, `porMensaje.Get("/messages/{messageID}/readers", h.MessageReaders)`,
+		`porCanal.Get("/channels/{channelID}/receipts", h.Receipts)`,
 		`porProgramado.Patch("/scheduled/{scheduledID}", h.UpdateScheduled)`,
 		`porMensaje.Put("/messages/{messageID}/card/{value}", h.SetCardVote)`,
 		`porMensaje.Delete("/messages/{messageID}/card/{value}", h.ClearCardVote)`,

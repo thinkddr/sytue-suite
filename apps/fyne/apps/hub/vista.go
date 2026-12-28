@@ -148,6 +148,8 @@ type Vista struct {
 	// anterior dejaría mudo el de la nueva hasta su plazo.
 	generacionBusqueda  int
 	cargandoMasBusqueda bool
+	// literalDe es la búsqueda para la que se pidieron las palabras exactas.
+	literalDe string
 
 	// personal es lo que la persona ha elegido en este equipo, y cuota pide el espacio de
 	// Drive (vista_personal.go). generacionAgenda sube en cada carga de la agenda: la de un
@@ -1025,17 +1027,24 @@ func (v *Vista) buscarTermino(termino string) {
 
 	v.mu.Lock()
 	v.generacionBusqueda++
-	gen, filtro := v.generacionBusqueda, v.buscar.filtro()
+	gen, filtro, literal := v.generacionBusqueda, v.buscar.filtro(), termino == v.literalDe
 	v.mu.Unlock()
 	v.enUI(func() {
 		if gen != v.generacionBusqueda {
 			return
 		}
 		v.buscar.Termino, v.buscar.Estado = termino, Cargando
+		v.buscar.Entendiendo, v.buscar.Entendido = false, nil
 		v.buscar.HayMas, v.buscar.Paginas, v.buscar.SinNovedad = false, 0, false
 		v.cargandoMasBusqueda = false
 	})
-	res, err := v.pedirBusqueda(ctx, termino, filtro, 0)
+	res, err := v.pedirEntendiendo(ctx, termino, filtro, literal, func() {
+		v.enUI(func() {
+			if gen == v.generacionBusqueda {
+				v.buscar.Entendiendo = true
+			}
+		})
+	})
 	v.enUI(func() {
 		if gen != v.generacionBusqueda {
 			return // otra búsqueda, o la misma con otros filtros, la ha adelantado
@@ -1044,6 +1053,7 @@ func (v *Vista) buscarTermino(termino string) {
 			v.ponerBusquedas(ConBusqueda(v.personal.Busquedas(), termino))
 		}
 		v.buscar.Items, v.buscar.Fallidos = res.Hits, res.Fallidos()
+		v.buscar.Entendiendo, v.buscar.Entendido = false, res.Interpretado
 		v.buscar.Total = TotalAMostrar(res, 1, res.Total, len(res.Hits))
 		v.buscar.Paginas = 1
 		v.buscar.HayMas = err == nil && HayMasBusqueda(res, 1)
@@ -1062,6 +1072,9 @@ func (v *Vista) cargarMasBusqueda() {
 	}
 	v.cargandoMasBusqueda = true
 	termino, paginas, gen, filtro := v.buscar.Termino, v.buscar.Paginas, v.generacionBusqueda, v.buscar.filtro()
+	if e := v.buscar.Entendido; e != nil {
+		termino, filtro = e.Text, e.Filtro() // más de lo mismo que se ve, no de la frase
+	}
 	v.mu.Unlock()
 
 	ctx, cancelar := context.WithTimeout(context.Background(), 20*time.Second)

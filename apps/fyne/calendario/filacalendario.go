@@ -66,6 +66,9 @@ type FilaCalendario struct {
 	Permiso string
 	// PermisoEditar tiñe la insignia como la de un writer.
 	PermisoEditar bool
+	// Titulo es lo que sale al dejar el ratón encima («Compartido por ana@…»). Vacío, el
+	// nombre si va cortado, que es el `title={c.displayName}` de la web.
+	Titulo string
 	// RotuloVer es el `aria-label` de la casilla, ya traducido.
 	RotuloVer string
 	// RotuloOpciones es el del kebab. Vacío: sin kebab (sin conexión, o compartido).
@@ -74,6 +77,8 @@ type FilaCalendario struct {
 	AlConmutar func()
 	// AlAbrirMenu despliega el menú «⋮» colgando del kebab, que es lo que recibe.
 	AlAbrirMenu func(disparador fyne.CanvasObject)
+
+	alPasar alPasar
 }
 
 var (
@@ -89,6 +94,7 @@ func NuevaFilaCalendario(nombre string, c color.NRGBA, marcada bool) *FilaCalend
 	// Pulsar conmuta la visibilidad: en la web la casilla va dentro de un `<label>` que
 	// ocupa toda la fila, así que pulsar el nombre también la marca.
 	f.AlPulsar = func() {
+		f.alPasar.cerrar()
 		if f.AlConmutar != nil {
 			f.AlConmutar()
 		}
@@ -253,6 +259,11 @@ func (r *filaCalRenderer) Refresh() {
 	if r.permiso != nil {
 		r.permiso.pintar(v, f.Encima())
 	}
+	titulo := f.Titulo
+	if titulo == "" {
+		titulo = siCortado(f.Nombre, r.nombre.Text)
+	}
+	r.objetos = f.alPasar.poner(r.objetos, f.Encima(), titulo, f.Size())
 }
 
 // insigniaPermiso es la píldora de «Compartidos conmigo»: `text-2xs rounded-full px-1.5

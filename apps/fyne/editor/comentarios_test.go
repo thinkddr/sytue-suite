@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -92,5 +93,56 @@ func TestElPanelDeComentariosSinRedNoEnvia(t *testing.T) {
 	c.pintarEnviar()
 	if c.Enviar.Inerte {
 		t.Error("con red y texto, «Comentar» tiene que encenderse")
+	}
+}
+
+// TestElHiloDeUnDibujoDiceASuQueSeñala: la forma o el punto, el aviso de que ya no existe —el
+// hilo se conserva— y el botón que lleva al dibujo, solo si sigue en el documento. Con la cita
+// delante, como la web; un hilo del texto no lleva nada de esto.
+func TestElHiloDeUnDibujoDiceASuQueSeñala(t *testing.T) {
+	test.NewTempApp(t)
+	estado := map[string][2]bool{"dib-1": {true, false}, "dib-2": {true, true}, "dib-3": {false, true}}
+	var ido string
+	c := NuevosComentarios(FuenteComentarios{
+		T:         func(clave string) string { return clave },
+		Dibujo:    func(a api.AnclaDibujo) (bool, bool) { return estado[a.Dibujo][0], estado[a.Dibujo][1] },
+		IrADibujo: func(id string) { ido = id },
+	})
+	for _, caso := range []struct{ ancla, quiero string }{
+		{`{"dibujo":"dib-1","nodo":"r","text":"Muelle"}`, "«Muelle» onShape goTo"},
+		{`{"dibujo":"dib-1","x":3,"y":4,"text":"3, 4"}`, "«3, 4» onPoint goTo"},
+		{`{"dibujo":"dib-2","nodo":"r","text":"Muelle"}`, "«Muelle» onShape orphan goTo"},
+		{`{"dibujo":"dib-3","nodo":"r","text":"Muelle"}`, "«Muelle» onShape orphan"},
+		{`{"mark":"ab12","text":"la cita"}`, "«la cita»"},
+	} {
+		c.lista = []api.DocComment{{ID: "a", AuthorName: "Ana", Body: "Más ancho", CreatedAt: time.Now(), Anchor: []byte(caso.ancla)}}
+		c.pintar()
+		c.Objeto().Resize(fyne.NewSize(AnchoPanel, 600))
+		var visto []string
+		var andar func(o fyne.CanvasObject)
+		andar = func(o fyne.CanvasObject) {
+			switch x := o.(type) {
+			case *canvas.Text:
+				if s := strings.TrimPrefix(x.Text, "drawing.comment."); s != x.Text || strings.HasPrefix(s, "«") {
+					visto = append(visto, s)
+				}
+			case *ui.Boton:
+				if s := strings.TrimPrefix(x.Texto, "drawing.comment."); s != x.Texto {
+					visto = append(visto, s)
+					x.Tapped(nil)
+				}
+			case *fyne.Container:
+				for _, h := range x.Objects {
+					andar(h)
+				}
+			}
+		}
+		andar(c.hilos)
+		if got := strings.Join(visto, " "); got != caso.quiero {
+			t.Errorf("%s:\n dice  %q\n quiero %q", caso.ancla, got, caso.quiero)
+		}
+	}
+	if ido != "dib-2" {
+		t.Errorf("el último botón lleva a %q", ido)
 	}
 }

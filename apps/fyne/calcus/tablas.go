@@ -476,7 +476,7 @@ func (l *Libro) CrearTabla(rango string, cabeceras bool, estilo string) (TablaFm
 		return TablaFmt{}, false // ancla fuera de la rejilla: no se crea una tabla fantasma
 	}
 	c2, f2 := min(r.C2, MaxColumnas-1), min(r.R2, MaxFilas-1)
-	t := TablaFmt{Name: nombreTablaLibre(l.NombresDeTabla()), Range: Ref(r.C1, r.R1) + ":" + Ref(c2, f2)}
+	t := TablaFmt{Name: l.tablaLibre(), Range: Ref(r.C1, r.R1) + ":" + Ref(c2, f2)}
 	if estilo != "" {
 		t.Style = estiloTablaDe(estilo).ID
 	}
@@ -506,7 +506,7 @@ func (l *Libro) CrearTabla(rango string, cabeceras bool, estilo string) (TablaFm
 }
 
 // QuitarTabla es `tabledel`: fuera la tabla i, y con ella el autofiltro si cubría justo
-// su cabecera.
+// su cabecera y su consulta si venía de fuera.
 func (l *Libro) QuitarTabla(i int) {
 	h := l.h()
 	if i < 0 || i >= len(h.tablas) {
@@ -517,6 +517,7 @@ func (l *Libro) QuitarTabla(i int) {
 		h.filtro.Row == r.R1 && h.filtro.C1 == r.C1 && h.filtro.C2 == r.C2 {
 		h.filtro = nil
 	}
+	h.externas = sinExterna(h.externas, h.tablas[i].Name)
 	l.cambiarTablas(slices.Delete(slices.Clone(h.tablas), i, i+1))
 }
 

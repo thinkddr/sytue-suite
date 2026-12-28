@@ -33,6 +33,7 @@ func (v *Vista) ConBuzon(b Buzon) *Vista {
 	v.avisos.AlDesmarcar = v.desmarcar
 	v.avisos.AlSilenciarComoEste = v.silenciarComoEste
 	v.avisos.AlSilenciar = v.silenciar
+	v.avisos.AlSilenciarFila = v.silenciarFila
 	v.avisos.AlCargarMas = v.cargarMas
 	v.avisos.AlReintentarReglas = func() {
 		v.mu.Lock()
@@ -258,8 +259,8 @@ func (v *Vista) desmarcar(n api.HubNotification) {
 
 // silenciarComoEste guarda la regla de «Qué quieres recibir» por tipo —origen y `kind`
 // = el tipo del aviso— y lo dice con un aviso flotante, como la web con su `status`.
-// Las reglas se releen al acabar: la de por tipo no tiene interruptor propio en esta
-// pantalla, pero el origen puede haber quedado entero en silencio por otro lado.
+// Las reglas se releen al acabar: su «Por tipo» de aquí abajo tiene que salir apagado, y
+// el origen puede haber quedado entero en silencio por otro lado.
 func (v *Vista) silenciarComoEste(n api.HubNotification) {
 	v.segundoPlano(func(ctx context.Context) {
 		_, err := v.buzon.SetNotificationPref(ctx, api.HubNotificationPref{Source: n.Source, Kind: n.Type, Muted: true})
@@ -290,7 +291,17 @@ func (v *Vista) silenciar(origen string, silenciar bool) {
 		return
 	}
 	antes := Silenciado(v.avisos.Reglas, origen)
-	v.avisos.Reglas = ConRegla(v.avisos.Reglas, origen, silenciar)
+	// Volver a permitir el origen se lleva sus contra-reglas de tipo, como el Hub: si
+	// quedaran, callarlo más tarde dejaría pasar esos tipos.
+	var contra []api.HubNotificationPref
+	if !silenciar {
+		contra = contraReglas(v.avisos.Reglas, origen)
+	}
+	reglas := v.avisos.Reglas
+	for _, p := range contra {
+		reglas = ConReglaDeTipo(reglas, origen, p.Kind, nil)
+	}
+	v.avisos.Reglas = ConRegla(reglas, origen, silenciar)
 	v.avisos.GuardandoRegla = conClave(v.avisos.GuardandoRegla, origen, true)
 	v.avisos.FalloRegla = conClave(v.avisos.FalloRegla, origen, false)
 	v.mu.Unlock()
@@ -299,7 +310,7 @@ func (v *Vista) silenciar(origen string, silenciar bool) {
 		_, err := v.buzon.SetNotificationPref(ctx, api.HubNotificationPref{Source: origen, Muted: silenciar})
 		v.enUI(func() {
 			if err != nil {
-				v.avisos.Reglas = ConRegla(v.avisos.Reglas, origen, antes)
+				v.avisos.Reglas = append(ConRegla(v.avisos.Reglas, origen, antes), contra...)
 				v.avisos.FalloRegla = conClave(v.avisos.FalloRegla, origen, true)
 			}
 			v.avisos.GuardandoRegla = conClave(v.avisos.GuardandoRegla, origen, false)

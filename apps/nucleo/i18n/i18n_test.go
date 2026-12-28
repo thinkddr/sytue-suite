@@ -330,6 +330,11 @@ func TestFormatTimeAgoCortaDondeLaWeb(t *testing.T) {
 			t.Errorf("FormatTimeAgo(en, hace %v) = %q, quiero %q", c.hace, got, c.quiero)
 		}
 	}
+	// La fecha corta es la del reloj de quien mira, no la de UTC con que llega del servicio.
+	madrid := time.FixedZone("+02", 2*3600)
+	if got := FormatTimeAgo("en", time.Date(2026, 9, 13, 23, 30, 0, 0, time.UTC), ahora.In(madrid)); got != "14 Sept" {
+		t.Errorf("a las 1:30 del 14 aquí dice %q", got)
+	}
 	// Un instante en el FUTURO cae en «ahora», igual que en la web: `seconds` sale
 	// negativo y entra por el primer corte. Decirlo aquí porque es fácil «arreglarlo»
 	// y dejar de parecerse a la referencia.

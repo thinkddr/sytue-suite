@@ -190,7 +190,8 @@ func (m *Modelo) Mover(desde, hasta int) bool {
 // en las cajas de la plantilla, y lo que no es texto (imagen, forma, gráfico…) se
 // conserva tal cual detrás. Cambiar la disposición no puede destruir una imagen.
 func (m *Modelo) AplicarDisposicion(i int, disp string, t func(string) string) {
-	if !m.valida(i) {
+	d := m.diseno(disp, t)
+	if !m.valida(i) || d == nil {
 		return
 	}
 	var textos, resto []Caja
@@ -201,14 +202,14 @@ func (m *Modelo) AplicarDisposicion(i int, disp string, t func(string) string) {
 			resto = append(resto, c)
 		}
 	}
-	nuevas := cajasDe(disp, t)
+	nuevas := marcadoresDe(*d)
 	for k := range nuevas {
 		if k < len(textos) {
 			nuevas[k].HTML = textos[k].HTML
 		}
 	}
 	// El reflujo puede tirar cajas de texto animadas: se renumera como la web.
-	m.Diapos[i].Cajas = NormalizarOrden(append(nuevas, resto...))
+	m.Diapos[i].Cajas, m.Diapos[i].Diseno = NormalizarOrden(append(nuevas, resto...)), d.ID
 }
 
 // temasValidos son los `id` de SLIDE_THEMES.

@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -69,6 +70,10 @@ type Lienzo struct {
 	// AlAviso enseña un aviso —«Se han quitado 3 duplicados»—, que en la web es un
 	// `notify` de la pila de avisos, con su tono. Lo pone quien monta el lienzo.
 	AlAviso func(tono ui.TonoAviso, titulo, detalle string)
+	// PersonaPorCorreo busca a alguien de la organización y lo entrega en el hilo de la
+	// interfaz, con ok=false si no lo hay: los rangos editables de una hoja protegida se
+	// conceden a un `sub`, no a un correo. nil (un fichero suelto): no se ofrecen.
+	PersonaPorCorreo func(correo string, listo func(p api.Persona, ok bool))
 	// tam es lo que ocupaba el libro tras el último cambio (siNoCabe), y perdidasDichas, que
 	// ya se ha avisado de lo que el fichero traía y no se guarda.
 	tam            int
@@ -81,6 +86,11 @@ type Lienzo struct {
 	// IA es la consulta a Sytue AI del relleno con IA; nil, sin servicio, y el botón no
 	// sale (la web sin `aiEnabled`).
 	IA ConsultaIA
+	// Externos es el servicio que guarda los orígenes de datos y les pregunta; nil, o el de
+	// unos documentos privados, y no hay datos de fuera que traer (externas_actualizar.go).
+	Externos *api.Docs
+	// actualizando dice que se están volviendo a pedir, y tiene apagados sus dos botones.
+	actualizando bool
 	// lanzar corre una consulta fuera del hilo de la interfaz; las pruebas la cambian por
 	// una llamada directa.
 	lanzar func(func())

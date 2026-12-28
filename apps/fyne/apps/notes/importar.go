@@ -37,7 +37,11 @@ const (
 
 // importar elige el fichero con el selector del sistema, lo lee y enseña su vista previa.
 func (p *Pantalla) importar() {
-	if p.svc == nil || !p.hayRed() {
+	if p.svc == nil || !p.hayRed() || p.importando.Load() {
+		return
+	}
+	if p.volverAImportar != nil { // antes hay que mirar qué quedó de la otra
+		p.avisar(ui.AvisoAdvertencia, p.tr.T("import.resultUnknown", nil), "")
 		return
 	}
 	p.iniciar(func() {
@@ -94,10 +98,8 @@ func (p *Pantalla) importar() {
 // dialogoImportar es el modal `lg` con el cuaderno tal como quedaría.
 func (p *Pantalla) dialogoImportar(volcado []byte, nombre string, vp api.VistaPreviaVolcado) {
 	p.dialogoImportarCon(vp, func() {
-		notaFuncion := p.confirmarImportacion
-		notaArgumento0, notaArgumento1 := volcado, nombre
-		p.iniciar(func() { notaFuncion(notaArgumento0, notaArgumento1) })
-	}, nil)
+		p.importarAparte(func() { p.confirmarImportacion(volcado, nombre, vp) })
+	}, p.dejarImportacion)
 }
 
 // dialogoImportarCon enseña la vista previa del cuaderno a importar y ejecuta `confirmar`
@@ -195,14 +197,15 @@ func (p *Pantalla) notasSoloLectura(notas []Nota, v tema.Variante) fyne.CanvasOb
 // confirmarImportacion crea el cuaderno, lo abre y dice cuántas entraron, y SIEMPRE cuántas
 // se quedaron fuera: una importación que se come notas en silencio deja un hueco que se
 // descubre semanas después.
-func (p *Pantalla) confirmarImportacion(volcado []byte, nombre string) {
+func (p *Pantalla) confirmarImportacion(volcado []byte, nombre string, vp api.VistaPreviaVolcado) {
 	ctx, cancelar := p.ctx()
 	defer cancelar()
 	r, err := p.svc.ImportNotebook(ctx, volcado, nombre)
 	if err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("import.failed", nil), "")
+		p.importacionFallida(err, func() { p.dialogoImportar(volcado, nombre, vp) })
 		return
 	}
+	p.enHilo(p.dejarImportacion)
 	p.cargarCuadernos()
 	p.enHilo(func() {
 		p.abrirCuaderno(DeCuaderno(r.Notebook))

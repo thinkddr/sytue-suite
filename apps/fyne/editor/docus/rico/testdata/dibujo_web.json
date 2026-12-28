@@ -1,0 +1,30 @@
+[
+ {
+  "escena": "{\"v\":1,\"ancho\":1280.5,\"alto\":801,\"titulo\":\"Plano «A» <1> & \\\"dos\\\" 'tres'\",\"descripcion\":\"Línea\",\"capas\":[{\"id\":\"capa1\",\"nombre\":\"Capa 1\",\"visible\":true,\"bloqueada\":false,\"nodos\":[{\"id\":\"n1\",\"tipo\":\"forma\",\"forma\":\"rect\",\"nombre\":\"Rectángulo 1\",\"x\":10,\"y\":20,\"w\":140,\"h\":90,\"texto\":\"Hola & <adiós>\"},{\"id\":\"n2\",\"tipo\":\"conector\",\"trazado\":\"curved\",\"desde\":{\"nodo\":\"n1\"},\"hasta\":{\"x\":500,\"y\":300},\"flechaFin\":true}]}]}",
+  "id": "dib-1a2b3c4d",
+  "respaldo": "data:image/png;base64,iVBORw0KGgo=",
+  "html": "<figure data-dibujo data-dibujo-id=\"dib-1a2b3c4d\" data-escena=\"{&quot;v&quot;:1,&quot;ancho&quot;:1280.5,&quot;alto&quot;:801,&quot;capas&quot;:[{&quot;id&quot;:&quot;capa1&quot;,&quot;nombre&quot;:&quot;Capa 1&quot;,&quot;visible&quot;:true,&quot;bloqueada&quot;:false,&quot;nodos&quot;:[{&quot;id&quot;:&quot;n1&quot;,&quot;tipo&quot;:&quot;forma&quot;,&quot;nombre&quot;:&quot;Rectángulo 1&quot;,&quot;forma&quot;:&quot;rect&quot;,&quot;x&quot;:10,&quot;y&quot;:20,&quot;w&quot;:140,&quot;h&quot;:90,&quot;texto&quot;:&quot;Hola &amp; &lt;adiós&gt;&quot;},{&quot;id&quot;:&quot;n2&quot;,&quot;tipo&quot;:&quot;conector&quot;,&quot;trazado&quot;:&quot;curved&quot;,&quot;desde&quot;:{&quot;nodo&quot;:&quot;n1&quot;},&quot;hasta&quot;:{&quot;x&quot;:500,&quot;y&quot;:300},&quot;flechaFin&quot;:true}]}],&quot;titulo&quot;:&quot;Plano «A» &lt;1&gt; &amp; \\&quot;dos\\&quot; &#39;tres&#39;&quot;,&quot;descripcion&quot;:&quot;Línea&quot;}\" contenteditable=\"false\" tabindex=\"0\" style=\"margin:1em auto;width:100%\"><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 1280.5 801\" width=\"100%\" style=\"display:block;height:auto\" role=\"img\" aria-label=\"Plano «A» &lt;1&gt; &amp; &quot;dos&quot; 'tres'\"><title>Plano «A» &lt;1&gt; &amp; &quot;dos&quot; 'tres'</title><desc>Línea</desc><g data-capa=\"capa1\" role=\"group\" aria-label=\"Capa 1\"><g data-id=\"n1\" transform=\"matrix(1 0 0 1 10 20)\"><title>Rectángulo 1</title><rect x=\"0\" y=\"0\" width=\"140\" height=\"90\" rx=\"6\" fill=\"currentColor\" fill-opacity=\"0.08\" stroke=\"currentColor\" stroke-opacity=\"0.5\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><text font-family=\"Inter, Helvetica, Arial, sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"currentColor\"><tspan x=\"70\" y=\"49.48\">Hola &amp; &lt;adiós&gt;</tspan></text></g><g data-id=\"n2\"><path d=\"M 150 104.17 C 310.42 104.17 360 221.67 500 300\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><path d=\"M 489.02 299.33 L 500 300 L 493.68 291\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></g></svg><img data-dibujo-respaldo hidden alt=\"Línea\" width=\"600\" height=\"375\" data-w=\"600\" data-h=\"375\" src=\"data:image/png;base64,iVBORw0KGgo=\"></figure>",
+  "svg": "Plano-A-1-dos-tres.svg"
+ },
+ {
+  "escena": "{\"v\":1,\"ancho\":640,\"alto\":400,\"capas\":[{\"id\":\"capa1\",\"nombre\":\"Capa 1\",\"visible\":true,\"bloqueada\":false,\"nodos\":[]}]}",
+  "id": "",
+  "respaldo": "",
+  "html": "<figure data-dibujo data-escena=\"{&quot;v&quot;:1,&quot;ancho&quot;:640,&quot;alto&quot;:400,&quot;capas&quot;:[{&quot;id&quot;:&quot;capa1&quot;,&quot;nombre&quot;:&quot;Capa 1&quot;,&quot;visible&quot;:true,&quot;bloqueada&quot;:false,&quot;nodos&quot;:[]}]}\" contenteditable=\"false\" tabindex=\"0\" style=\"margin:1em auto;width:100%\"><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 640 400\" width=\"100%\" style=\"display:block;height:auto\" role=\"img\" aria-label=\"Dibujo\"><g data-capa=\"capa1\" role=\"group\" aria-label=\"Capa 1\"></g></svg></figure>",
+  "svg": "dibujo.svg"
+ },
+ {
+  "escena": "{\"v\":1,\"ancho\":640,\"alto\":400,\"capas\":[{\"id\":\"capa1\",\"nombre\":\"Capa 1\",\"visible\":true,\"bloqueada\":false,\"nodos\":[]}]}",
+  "id": "d2",
+  "respaldo": "data:image/svg+xml;base64,AAAA",
+  "html": "<figure data-dibujo data-dibujo-id=\"d2\" data-escena=\"{&quot;v&quot;:1,&quot;ancho&quot;:640,&quot;alto&quot;:400,&quot;capas&quot;:[{&quot;id&quot;:&quot;capa1&quot;,&quot;nombre&quot;:&quot;Capa 1&quot;,&quot;visible&quot;:true,&quot;bloqueada&quot;:false,&quot;nodos&quot;:[]}]}\" contenteditable=\"false\" tabindex=\"0\" style=\"margin:1em auto;width:100%\"><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 640 400\" width=\"100%\" style=\"display:block;height:auto\" role=\"img\" aria-label=\"Dibujo\"><g data-capa=\"capa1\" role=\"group\" aria-label=\"Capa 1\"></g></svg></figure>",
+  "svg": "dibujo.svg"
+ },
+ {
+  "escena": "{\"v\":1,\"ancho\":10,\"alto\":0.4,\"capas\":[{\"id\":\"capa1\",\"nombre\":\"Capa 1\",\"visible\":true,\"bloqueada\":false,\"nodos\":[]}],\"titulo\":\"Solo título\"}",
+  "id": "d3",
+  "respaldo": "data:image/png;base64,iVBORw0KGgo=",
+  "html": "<figure data-dibujo data-dibujo-id=\"d3\" data-escena=\"{&quot;v&quot;:1,&quot;ancho&quot;:10,&quot;alto&quot;:1,&quot;capas&quot;:[{&quot;id&quot;:&quot;capa1&quot;,&quot;nombre&quot;:&quot;Capa 1&quot;,&quot;visible&quot;:true,&quot;bloqueada&quot;:false,&quot;nodos&quot;:[]}],&quot;titulo&quot;:&quot;Solo título&quot;}\" contenteditable=\"false\" tabindex=\"0\" style=\"margin:1em auto;width:100%\"><svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 10 1\" width=\"100%\" style=\"display:block;height:auto\" role=\"img\" aria-label=\"Solo título\"><title>Solo título</title><g data-capa=\"capa1\" role=\"group\" aria-label=\"Capa 1\"></g></svg><img data-dibujo-respaldo hidden alt=\"Solo título\" width=\"10\" height=\"1\" data-w=\"10\" data-h=\"1\" src=\"data:image/png;base64,iVBORw0KGgo=\"></figure>",
+  "svg": "Solo-titulo.svg"
+ }
+]

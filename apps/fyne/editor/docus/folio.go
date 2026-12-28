@@ -192,6 +192,13 @@ type Folio struct {
 	parpadeo     *fyne.Animation
 	porRaton     bool // el último clic ya colocó el cursor en MouseDown
 
+	// GuardarFichero deja en las descargas lo que se exporta aquí mismo (un dibujo); nil, no se
+	// ofrece.
+	GuardarFichero func(nombre string, datos []byte)
+	// ComentarDibujo manda un comentario anclado al dibujo con ese identificador; nil, no se
+	// ofrece.
+	ComentarDibujo func(id string, d destinoDibujo, cuerpo string, listo func(error))
+
 	hist    historial
 	cambios int
 
@@ -891,6 +898,7 @@ type pagina struct {
 	widget.BaseWidget
 	f                      *Folio
 	arrastrando, cancelado bool
+	enCasilla              bool // el ratón está sobre la casilla de una lista
 }
 
 // origen es la esquina de la caja de CONTENIDO del papel dentro de la página, en px de

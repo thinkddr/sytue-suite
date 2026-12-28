@@ -51,6 +51,8 @@ func (b *Buzon) Atajos(c fyne.Canvas) {
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: fyne.KeyModifierShortcutDefault}, func(s fyne.Shortcut) {
 		b.AtajoPersonalizado(s)
 	})
+	// Lo elegido de un correo. Con el foco en un campo, el atajo es del campo.
+	c.AddShortcut(&fyne.ShortcutCopy{}, func(fyne.Shortcut) { b.P.Lector.CopiarElegido() })
 }
 
 // Atajo atiende una tecla suelta. Devuelve si era suya.

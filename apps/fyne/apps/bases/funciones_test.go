@@ -369,7 +369,7 @@ func TestAbrirUnRegistroEnlazado(t *testing.T) {
 	f := nuevoFalso(2)
 	f.registros["t1"][0]["links"] = m{"emp": []string{"e1"}}
 	p, w := abrirCon(t, f, nil)
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	campoDeDialogo(t, w, "Nombre").PonerTexto("Ana")
 	capturar(t, w, "ficha-con-enlace")
 	pulsar(t, w, "Acme")
@@ -449,7 +449,7 @@ func TestElEnlaceDeUnaFicha(t *testing.T) {
 	if ta, re, ficha := RegistroDeEnlace(u); ta != tabla || re != reg || !ficha {
 		t.Errorf("%s abre %q, %q, ficha %v", enlace, ta, re, ficha)
 	}
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	pulsar(t, w, "Copiar enlace")
 	if got := fyne.CurrentApp().Clipboard().Content(); got != "https://bases.sytue.test/base/b1?table=t1&record=r001&open=record" || boton(w, "Copiado") == nil {
 		t.Errorf("se copia %q:\n%s", got, textos(w))
@@ -457,7 +457,7 @@ func TestElEnlaceDeUnaFicha(t *testing.T) {
 	// La edición local no tiene quien sirva ese enlace: no se ofrece.
 	p.SinServidor = true
 	p.ficha.cerrar()
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	if boton(w, "Copiar enlace") != nil {
 		t.Error("sin servidor se ofrece copiar un enlace que no abre nada")
 	}

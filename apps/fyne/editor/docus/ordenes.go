@@ -247,9 +247,10 @@ func (f *Folio) saltarA(l rico.Lugar, p int) {
 	f.enfocar()
 }
 
-// ---- la autocorrección al escribir ----
+// ---- el autoformato y la autocorrección al escribir ----
 
-// teclear es una tecla: escribe el carácter y, si toca, lo que la autocorrección pone en su
+// teclear es una tecla: si cierra una marca de Markdown, [Folio.autoformatear] se la queda; si
+// no, escribe el carácter y, si toca, lo que la autocorrección pone en su
 // lugar. Van en DOS pasos de deshacer: el primer Ctrl+Z devuelve lo tecleado. El texto de un
 // enlace es literal, y lo pegado no pasa por aquí. Las cajas de Diapos no corrigen.
 func (f *Folio) teclear(r rune) {
@@ -257,8 +258,11 @@ func (f *Folio) teclear(r rune) {
 	if f.anc.antes(q) {
 		q = f.anc
 	}
-	corrige := pref.Activa && f.ctx != nil && f.ctx.Tipo == editor.Documento && f.editable() && !f.rastreando()
-	if corrige {
+	corrige := f.ctx != nil && f.ctx.Tipo == editor.Documento && f.editable() && !f.rastreando()
+	if corrige && f.autoformatear(r) {
+		return
+	}
+	if corrige = corrige && pref.Activa; corrige {
 		_, _, _, enEnlace := f.edicion(q.b).Enlace(q.p)
 		corrige = !enEnlace
 	}

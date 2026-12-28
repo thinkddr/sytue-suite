@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
 // El lienzo de Calcus es el [editor.Lienzo] que el cromo aloja.
@@ -26,8 +27,8 @@ var _ editor.Lienzo = (*Lienzo)(nil)
 // índice de la hoja activa y, por hoja, su nombre, sus celdas, su formato de número,
 // su formato visual y sus paneles inmovilizados.
 //
-// Lo que NO está aquí —`externalTables`…— no es que se ignore: si aparece, el
-// documento se abre en SOLO LECTURA.
+// Lo que NO está aquí no es que se ignore: si aparece, el documento se abre en SOLO
+// LECTURA.
 // Ver Cargar.
 type modelo struct {
 	Active  int              `json:"active"`
@@ -69,10 +70,12 @@ type hoja struct {
 	HiddenRows  []analisis.Tramo     `json:"hiddenRows,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	HiddenCols  []analisis.Tramo     `json:"hiddenCols,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Los objetos de la hoja (`objetos.go` y `tablas.go`).
-	Sparklines []Minigrafico  `json:"sparklines,omitempty"`
-	Tables     []TablaFmt     `json:"tables,omitempty"`
-	Charts     []Grafico      `json:"charts,omitempty"`
-	Slicers    []Segmentacion `json:"slicers,omitempty"`
+	Sparklines []Minigrafico `json:"sparklines,omitempty"`
+	Tables     []TablaFmt    `json:"tables,omitempty"`
+	// Qué tablas vienen de fuera y con qué consulta (`externas.go`).
+	ExternalTables []consulta.TablaExterna `json:"externalTables,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Charts         []Grafico               `json:"charts,omitempty"`
+	Slicers        []Segmentacion          `json:"slicers,omitempty"`
 	// Las medidas personalizadas de la web (`colWidths`, `rowHeights`: px de maqueta), que
 	// la rejilla pinta y que se cambian arrastrando el borde de la cabecera.
 	ColWidths  map[string]float64 `json:"colWidths,omitempty"`  //nolint:tagliatelle // el nombre lo fija la web
@@ -119,6 +122,8 @@ type hojaLeida struct {
 	ColWidths   map[string]float64  `json:"colWidths"`  //nolint:tagliatelle // el nombre lo fija la web
 	RowHeights  map[string]float64  `json:"rowHeights"` //nolint:tagliatelle // el nombre lo fija la web
 	Merges      []string            `json:"merges"`
+	// ExternalTables se sanea en su paquete, y entendido mira que no pierda nada.
+	ExternalTables json.RawMessage `json:"externalTables"` //nolint:tagliatelle // el nombre lo fija la web
 }
 
 // Las únicas claves que este lienzo sabe leer. Cualquier otra en el JSON significa que
@@ -129,7 +134,7 @@ var (
 		"id": true, "rowIds": true, "rowBase": true, "colIds": true, "colBase": true,
 		"name": true, "tabColor": true, "hidden": true, "hideGrid": true, "hideHeadings": true, "cells": true, "formats": true, "styles": true, "freeze": true, "condFormats": true,
 		"validations": true, "autofilter": true, "protect": true, "rowGroups": true, "colGroups": true, "hiddenRows": true, "hiddenCols": true, "pivots": true, "scenarios": true,
-		"sparklines": true, "tables": true, "charts": true, "slicers": true, "colWidths": true, "rowHeights": true, "merges": true, "forma": true,
+		"sparklines": true, "tables": true, "charts": true, "slicers": true, "colWidths": true, "rowHeights": true, "merges": true, "forma": true, "externalTables": true,
 	}
 )
 
@@ -156,6 +161,8 @@ func (c *Lienzo) Objeto() fyne.CanvasObject { return c }
 //     negrita y cursiva alrededor de texto escapado— (ver `celdaEntendida`): un
 //     `<span>`, un `<br>` o una entidad que `stripHtml` no decodifica es algo que la
 //     web pinta de una manera y lee de otra, y reescribirlo sería adivinar;
+//   - una tabla de datos externos con algo que no saldría igual: su consulta es lo que
+//     permite volver a traerlos;
 //   - cualquier referencia fuera de los límites de Excel (`MaxColumnas` × `MaxFilas`,
 //     A..XFD × 1.048.576), que no es una celda que se pueda escribir.
 //
@@ -230,6 +237,9 @@ func entendido(contenido string, leidas []hojaLeida) bool {
 		}
 	}
 	for _, h := range leidas {
+		if !externasEntendidas(h.ExternalTables) {
+			return false
+		}
 		for ref, valor := range h.Cells {
 			if !celdaEntendida(valor) || !enLaRejilla(ref) {
 				return false
@@ -341,6 +351,7 @@ func cargarObjetos(dest *hojaLibro, h hojaLeida) {
 			dest.tablas = append(dest.tablas, *t)
 		}
 	}
+	dest.externas = consulta.SanearExternas(h.ExternalTables)
 	for _, cr := range h.Charts {
 		if g, ok := cr.sanear(); ok {
 			dest.graficos = append(dest.graficos, g)
@@ -514,6 +525,7 @@ func (h hojaLibro) serializar() hoja {
 	out.RowGroups, out.ColGroups, out.Pivots, out.Scenarios = h.grupFilas, h.grupCols, h.dinamicas, h.escenarios
 	out.HiddenRows, out.HiddenCols = h.ocultFilas, h.ocultCols
 	out.Sparklines, out.Tables, out.Charts, out.Slicers = h.minis, h.tablas, h.graficos, h.segs
+	out.ExternalTables = h.externas
 	out.ColWidths, out.RowHeights, out.Merges = h.anchos, h.altos, h.fusiones
 	out.Forma = h.forma()
 	return out

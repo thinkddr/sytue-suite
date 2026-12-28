@@ -313,13 +313,9 @@ func (sa *Sala) AbrirPersona(a Autor, disparador fyne.CanvasObject) {
 			})
 	}
 	if sa.Directorio != nil && sa.directorioOrg == nil {
-		pedir(sa, sa.Directorio, func(ms []api.Miembro, err error) {
+		sa.cargarDirectorio(func(err error) {
 			if err != nil {
 				return // la tarjeta vale sin correo, y la siguiente lo vuelve a pedir
-			}
-			sa.directorioOrg = make(map[string]api.Miembro, len(ms))
-			for _, m := range ms {
-				sa.directorioOrg[m.ID] = m
 			}
 			p.ponerFicha(sa.directorioOrg)
 			repintar()

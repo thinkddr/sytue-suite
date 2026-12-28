@@ -7,7 +7,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
@@ -120,10 +119,6 @@ func conMascara(mascara string, n float64) (texto, color string) {
 }
 
 var redondearJS = numfmt.RedondearJS
-
-// epocaFechas es el serial 0 del sistema de fechas 1900, el 31-12-1899: lo usa la
-// validación de fechas tecleadas.
-var epocaFechas = time.Date(1899, 12, 31, 0, 0, 0, 0, time.UTC)
 
 // ---- el formato visual ----
 

@@ -638,6 +638,8 @@ export const de: AppCatalog<typeof en> = {
     'Die nativen Anwendungen verbinden sich mit sytue.eu. Betreibt Ihre Organisation eine eigene Installation, melden Sie sich im Browser auf deren Domain an: Die Suite funktioniert im Web genauso.',
   'downloads.yourSystem': 'Ihr System',
   'downloads.signInToGet': 'Zum Herunterladen anmelden',
+  'downloads.direct': '{format} herunterladen',
+  'downloads.checksums': 'SHA-256-Prüfsummen überprüfen',
   // Sin Präposition: `{format}` es «App Store» o
   // «Google Play», y en alemán cada tienda pide una distinta —«im App Store» pero
   // «bei Google Play»—, así que ninguna plantilla con preposición vale para las dos.
@@ -648,6 +650,7 @@ export const de: AppCatalog<typeof en> = {
   'downloads.browser.link': 'Sytue One öffnen',
   'platform.macos.req': 'macOS 11 oder neuer · Apple Silicon und Intel',
   'platform.windows.req': 'Windows 10 oder neuer · 64 Bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 Bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 Bit',
   'platform.ios.req': 'iOS 14 oder neuer',
   'platform.android.req': 'Android 6.0 oder neuer',

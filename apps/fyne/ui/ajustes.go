@@ -337,6 +337,19 @@ func (r *marcoAjustesRenderer) Refresh() {
 	}
 	r.objetos = append(r.objetos, m.Secciones...)
 	r.Layout(m.Size())
+	refrescarHijos(m.Acciones)
+	refrescarHijos([]fyne.CanvasObject{m.Aviso})
+	refrescarHijos(m.Secciones)
+}
+
+// refrescarHijos repinta lo que un contenedor propio lleva dentro, como hace
+// `fyne.Container`: su Refresh es «cambió lo de dentro».
+func refrescarHijos(os []fyne.CanvasObject) {
+	for _, o := range os {
+		if o != nil {
+			o.Refresh()
+		}
+	}
 }
 
 // ---- La sección ----
@@ -512,4 +525,6 @@ func (r *seccionAjustesRenderer) Refresh() {
 		r.objetos = append(r.objetos, s.Cuerpo)
 	}
 	r.Layout(s.Size())
+	refrescarHijos(s.Acciones)
+	refrescarHijos([]fyne.CanvasObject{s.Cuerpo})
 }

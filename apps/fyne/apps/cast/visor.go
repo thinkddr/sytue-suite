@@ -11,6 +11,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -43,8 +44,10 @@ type Visor struct {
 	// Mando es el reproductor de un vídeo bajo demanda; nil, sin mandos de tiempo.
 	Mando Mando
 	// Directo pinta la marca «EN DIRECTO» y los espectadores en vez de la barra de tiempo.
-	Directo    bool
-	Viendo     int
+	Directo bool
+	Viendo  int
+	// SinSonido es que el directo está silenciado: no hay Mando que lo diga.
+	SinSonido  bool
 	AlAmpliar  func()
 	AlSilencio func()
 	// AlVelocidad abre el menú de velocidad y repetir («1×»); nil, sin menú (directo).
@@ -65,6 +68,8 @@ type Visor struct {
 	// AlDesdeInicio es «Empezar desde el principio», sobre el cuadro, cuando el vídeo
 	// sigue donde se dejó (reanudar.go); nil, no se ofrece.
 	AlDesdeInicio func()
+	// Retomado es desde dónde sigue el vídeo cuando se ofrece volver al principio.
+	Retomado time.Duration
 
 	// Capitulos son los de la descripción (marcas en la barra, anterior y siguiente);
 	// Tramo, el que se repite. AlCapitulo salta al anterior (−1) o al siguiente (1).
@@ -78,6 +83,10 @@ type Visor struct {
 	// AlCine entra y sale del modo cine (solo en ventana ancha); nil, sin botón.
 	AlCine func()
 	Cine   bool
+	// Ampliado es que está a pantalla completa (ampliado.go), y AlMover avisa del puntero
+	// sobre el vídeo (false, al salir de él).
+	Ampliado bool
+	AlMover  func(dentro bool)
 	// AlVolumen avisa de que se ha movido el volumen, para recordarlo.
 	AlVolumen func(float64)
 
@@ -122,7 +131,7 @@ func NuevoVisor(v Vista) *Visor {
 	x.barraCaja = container.New(&fondoBarraLayout{}, x.fondoBarra, x.lineaBarra, x.barra)
 	// Tocar el vídeo lo pausa o lo sigue, como en cualquier reproductor de teléfono (y
 	// como el clic sobre el <video> de la web).
-	x.toque = &toque{al: x.alternar}
+	x.toque = &toque{al: x.alternar, x: x}
 	x.toque.ExtendBaseWidget(x.toque)
 	x.frase = nuevaFrase()
 	x.raiz = container.New(&visorLayout{x: x}, x.fondo, x.imagen, x.toque, x.barraCaja, x.frase)
@@ -147,18 +156,32 @@ func (x *Visor) TieneImagen() bool { return x.imagen.Image != nil }
 // Aviso pone un mensaje encima del cuadro negro («procesando», «el directo no ha
 // empezado»). Vacío lo quita. `rueda` añade el indicador de trabajo.
 func (x *Visor) Aviso(texto string, rueda bool) {
+	if rueda {
+		x.ponerAviso(texto, ui.NuevaRuedaCon(ui.LadoRueda, tintaAvisoVisor), 0x80)
+		return
+	}
+	x.ponerAviso(texto, nil, 0xcc)
+}
+
+// Error es el aviso de que el vídeo no se puede reproducir, con su icono.
+func (x *Visor) Error(texto string) {
+	x.ponerAviso(texto, iconos.TrazoConTinta(iconos.Aviso, ui.LadoRueda, tintaAvisoVisor).Objeto(), 0xcc)
+}
+
+var tintaAvisoVisor = color.NRGBA{R: 255, G: 255, B: 255, A: 230}
+
+// ponerAviso lo pone sobre un velo (`bg-black/80`): debajo puede haber un fotograma claro.
+func (x *Visor) ponerAviso(texto string, encima fyne.CanvasObject, velo uint8) {
 	if x.aviso != nil {
 		x.raiz.Objects = sinObjeto(x.raiz.Objects, x.aviso)
 	}
 	x.aviso = nil
 	if texto != "" {
-		blanco := color.NRGBA{R: 255, G: 255, B: 255, A: 230}
-		p := ui.NuevoParrafoConTinta(texto, tema.TextoSM, ui.Medio, blanco)
-		hijos := []fyne.CanvasObject{}
-		if rueda {
-			hijos = append(hijos, ui.NuevaRuedaCon(ui.LadoRueda, blanco))
+		hijos := []fyne.CanvasObject{canvas.NewRectangle(color.NRGBA{A: velo})}
+		if encima != nil {
+			hijos = append(hijos, encima)
 		}
-		hijos = append(hijos, p)
+		hijos = append(hijos, ui.NuevoParrafoConTinta(texto, tema.TextoSM, ui.Medio, tintaAvisoVisor))
 		x.aviso = container.New(&avisoVisor{}, hijos...)
 		x.raiz.Objects = append(x.raiz.Objects, x.aviso)
 	}
@@ -215,7 +238,7 @@ func (x *Visor) Rehacer() {
 		b.Lado = ladoMando
 		return b
 	}
-	silencio := x.Mando != nil && x.Mando.Silenciado()
+	silencio := x.SinSonido || (x.Mando != nil && x.Mando.Silenciado())
 	glifoSil, rotuloSil := iconos.Voz, "player.mute"
 	if silencio {
 		glifoSil, rotuloSil = iconos.VozApagada, "player.unmute"
@@ -289,7 +312,7 @@ func (x *Visor) Rehacer() {
 		if volumen != nil {
 			derecha = append(derecha, volumen)
 		}
-		derecha = append(derecha, mando(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
+		derecha = append(derecha, x.botonAmpliar(mando))
 		hijos = append(hijos, derecha...)
 		x.barra.Objects = hijos
 		x.barra.Layout = &barraVisor{directo: true, derecha: len(derecha), volumen: volumen, alto: x.altoBarra()}
@@ -353,8 +376,17 @@ func (x *Visor) mandosDerecha(mando func(iconos.Icono, string, func(), bool) *ui
 		pip = mando(iconos.ImagenEnImagen, v.Traduce("player.pip"), x.AlPiP, true)
 		derecha = append(derecha, pip)
 	}
-	derecha = append(derecha, mando(iconos.Maximizar, v.Traduce("player.fullscreen"), x.AlAmpliar, x.AlAmpliar != nil))
+	derecha = append(derecha, x.botonAmpliar(mando))
 	return derecha, pip
+}
+
+// botonAmpliar entra en la pantalla completa y sale de ella.
+func (x *Visor) botonAmpliar(mando func(iconos.Icono, string, func(), bool) *ui.BotonIcono) *ui.BotonIcono {
+	icono, clave := iconos.Maximizar, "player.fullscreen"
+	if x.Ampliado {
+		icono, clave = iconos.Minimizar, "player.exitFullscreen"
+	}
+	return mando(icono, x.v.Traduce(clave), x.AlAmpliar, x.AlAmpliar != nil)
 }
 
 // rehacerInicio pone o quita «Empezar desde el principio» (el botón de arriba a la
@@ -368,6 +400,10 @@ func (x *Visor) rehacerInicio() {
 		return
 	}
 	b := ui.NuevoBoton(x.v.Traduce("player.restart"), x.AlDesdeInicio)
+	if x.Retomado > 0 {
+		// La web lo anuncia al empezar; aquí lo dice el botón que lo deshace.
+		b.Rotulo = x.v.Traduce("player.resumedAt", i18n.Vars{"time": Duracion(x.Retomado)}) + ". " + b.Texto
+	}
 	b.Variante, b.Icono, b.Talla = ui.Secundario, iconos.Rotar, ui.TallaSM
 	if (x.v.Ventana > 0 && x.v.Ventana < ui.CorteSM) || x.v.Movil || ui.EsTactil() {
 		// Por debajo de sm o con el dedo, un objetivo de 44 px como el `max-sm:h-11` de la web.
@@ -400,7 +436,25 @@ func (x *Visor) alternar() {
 type toque struct {
 	widget.BaseWidget
 	al func()
+	x  *Visor
 }
+
+var _ desktop.Hoverable = (*toque)(nil)
+
+func (t *toque) mover(dentro bool) {
+	if t.x != nil && t.x.AlMover != nil {
+		t.x.AlMover(dentro)
+	}
+}
+
+// MouseIn, MouseMoved y MouseOut despiertan los mandos de la pantalla completa.
+func (t *toque) MouseIn(*desktop.MouseEvent) { t.mover(true) }
+
+// MouseMoved es el puntero moviéndose sobre el vídeo.
+func (t *toque) MouseMoved(*desktop.MouseEvent) { t.mover(true) }
+
+// MouseOut es el puntero que se va, a la barra de mandos.
+func (t *toque) MouseOut() { t.mover(false) }
 
 func (t *toque) CreateRenderer() fyne.WidgetRenderer {
 	return widget.NewSimpleRenderer(canvas.NewRectangle(color.Transparent))
@@ -539,7 +593,7 @@ func (l *visorLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		radio := tema.Forma("radius-card")
 		// Por debajo de sm el vídeo va a sangre (`max-sm:*:rounded-none`); el resto
 		// conserva las esquinas de tarjeta, también al cambiar la forma abierto.
-		if (x.v.Ventana > 0 && x.v.Ventana < ui.CorteSM) || x.Cine {
+		if (x.v.Ventana > 0 && x.v.Ventana < ui.CorteSM) || x.Cine || x.Ampliado {
 			radio = 0
 		}
 		x.fondo.CornerRadius, x.imagen.CornerRadius = radio, radio
@@ -793,10 +847,12 @@ func (avisoVisor) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	alto := ui.AltoParrafo(texto, ancho)
 	y := (t.Height - alto) / 2
-	if len(objs) > 1 {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+	if len(objs) > 2 {
 		y -= (ui.LadoRueda + tema.Espacio(3)) / 2
-		objs[0].Move(fyne.NewPos((t.Width-ui.LadoRueda)/2, y))
-		objs[0].Resize(fyne.NewSize(ui.LadoRueda, ui.LadoRueda))
+		objs[1].Move(fyne.NewPos((t.Width-ui.LadoRueda)/2, y))
+		objs[1].Resize(fyne.NewSize(ui.LadoRueda, ui.LadoRueda))
 		y += ui.LadoRueda + tema.Espacio(3)
 	}
 	w := min(ui.Medir(texto.Texto, tema.TextoSM, ui.Medio).Width, ancho)

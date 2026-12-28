@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
@@ -373,7 +374,7 @@ func (lz *Lienzo) abrirMascara(c *editor.Contexto, disparador *editor.BotonCinta
 	filasPrevia := make([]fyne.CanvasObject, len(muestrasMascara))
 	for i, m := range muestrasMascara {
 		previa[i] = nuevaVistaPrevia(c.Traducir(m.clave), m.v)
-		filasPrevia[i] = previa[i]
+		filasPrevia[i] = previa[i].fila
 	}
 	repintar := func(texto string) {
 		t := strings.TrimSpace(texto)
@@ -404,53 +405,45 @@ func (lz *Lienzo) abrirMascara(c *editor.Contexto, disparador *editor.BotonCinta
 // vistaPrevia es una fila de la vista previa: el rótulo (`sytue-meta-dense`) y la
 // muestra con la máscara, en su color si la máscara lo pone.
 type vistaPrevia struct {
-	*fyne.Container
+	fila    *fyne.Container
 	v       float64
-	muestra *ui.Parrafo
+	muestra *canvas.Text
 }
 
 func nuevaVistaPrevia(rotulo string, v float64) *vistaPrevia {
 	tema0 := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p := &vistaPrevia{v: v, muestra: ui.NuevoParrafo("—", tema.TextoXS, ui.Normal, "text", tema0)}
-	p.Container = container.New(fila{hueco: tema.Espacio(2), elastico: 0}, ui.NuevoParrafo(rotulo, tema.Texto2XS, ui.Normal, "text-subtle", tema0), p.muestra)
+	p := &vistaPrevia{v: v, muestra: ui.Texto("—", tema.TextoXS, ui.Normal, tema.Color("text", tema0))}
+	p.fila = container.New(fila{hueco: tema.Espacio(2), elastico: 0}, ui.NuevoRotulo(rotulo, tema.Texto2XS, ui.Normal, "text-subtle"), p.muestra)
 	return p
 }
 
 func (p *vistaPrevia) poner(mascara string) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	p.muestra.Texto, p.muestra.Tinta = "—", tema.Color("text", v)
+	p.muestra.Text, p.muestra.Color = "—", tema.Color("text", v)
 	if mascara != "" {
 		texto, col := conMascara(mascara, p.v)
 		if texto != "" {
-			p.muestra.Texto = texto
+			p.muestra.Text = texto
 		}
 		if c, ok := editor.Hex(col); ok {
-			p.muestra.Tinta = c
+			p.muestra.Color = c
 		}
 	}
-	p.muestra.Refresh()
+	p.fila.Refresh() // recoloca: la muestra va a la derecha y cambia de ancho
 }
 
 // ---- Datos ----
 
 // cuerpoDatos es `DatosTab`, grupo a grupo y en su orden.
 //
-// Lo que este lienzo todavía no sabe hacer va APAGADO y no escondido: la cinta mide y se
-// ve como la de la web, y un botón que se pulsa y no hace nada es como se concluye que
-// la aplicación está rota.
-//
-// ponytail: los datos externos llegan con su parte del modelo (hoy, un libro que los
-// lleva se abre en solo lectura).
+// Lo que no se puede hacer ahora va APAGADO y no escondido: la cinta mide y se ve como la de
+// la web, y un botón que se pulsa y no hace nada es como se concluye que la aplicación está
+// rota.
 func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 	ro := c.SoloLectura
 	boton := func(i iconos.Ed, clave string, cmd editor.Comando, valor string) *editor.BotonCinta {
 		b := editor.NuevoBotonCinta(i, c.Traducir(clave), func() { c.Mandar(cmd, valor) })
 		b.Inerte = ro
-		return b
-	}
-	apagado := func(i iconos.Ed, clave string) *editor.BotonCinta {
-		b := editor.NuevoBotonCinta(i, c.Traducir(clave), nil)
-		b.Inerte = true
 		return b
 	}
 	var textoCols *editor.BotonCinta
@@ -479,7 +472,7 @@ func (lz *Lienzo) cuerpoDatos(c *editor.Contexto) fyne.CanvasObject {
 
 	return editor.Grupos(
 		editor.NuevoGrupo(c.Traducir("group.externalData"),
-			apagado(iconos.EdBaseDatos, "data.getExternal"), apagado(iconos.EdFiltro, "data.transform"),
+			lz.botonTraer(c), lz.botonTransformar(c),
 			act[0], act[1],
 		),
 		editor.SeparadorGrupos(),

@@ -237,7 +237,6 @@ export const is: Catalog = {
   'shell.lock.signInTitle': 'Skráðu þig inn með Sytue-reikningnum þínum',
   'shell.lock.signInBody':
     'Þetta tæki getur ekki staðfest að þetta sért þú með fingrafari, andliti eða lykilorði. Til að opna forritið með lásinn á skaltu skrá þig inn með Sytue-reikningnum þínum.',
-  'shell.lock.rememberNotebook': 'Muna með {metodo} á þessu tæki',
   'shell.documentsProvider.openApp': 'Opnaðu Sytue Drive til að sjá skrárnar þínar hér.',
   'shell.crash.notice': 'Síðast lokaðist {app} vegna villu.',
   'shell.crash.copy': 'Afrita skýrsluna',

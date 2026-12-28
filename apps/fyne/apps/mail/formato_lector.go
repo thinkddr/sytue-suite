@@ -24,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -234,6 +235,26 @@ func (b *Buzon) verImagenes(m Mensaje, siempre bool) {
 	b.P.Lector.Refresh()
 }
 
+// cidDe es el `Content-ID` que cita un `src` «cid:…».
+func cidDe(src string) string {
+	cid := strings.Trim(src[len("cid:"):], "<>")
+	if dec, err := url.PathUnescape(cid); err == nil {
+		cid = dec
+	}
+	return cid
+}
+
+// parteCID son los bytes de la parte que cita un `src` «cid:…»; nil si el mensaje no la trae.
+func parteCID(partes []eml.Adjunto, src string) []byte {
+	cid := cidDe(src)
+	for _, a := range partes {
+		if strings.EqualFold(strings.Trim(a.CID, "<>"), cid) {
+			return a.Datos
+		}
+	}
+	return nil
+}
+
 // imagenDe da la imagen de un `src` del cuerpo de m: una `cid:` de sus partes, una
 // `data:` incrustada rasterizada o una remota ya bajada (remotas: si se ven). Lo que
 // falta se pide y repinta al llegar.
@@ -242,21 +263,13 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 	srcTrim := strings.TrimSpace(src)
 	lower := strings.ToLower(srcTrim)
 	if strings.HasPrefix(lower, "cid:") {
-		cid := strings.Trim(srcTrim[len("cid:"):], "<>")
-		if dec, err := url.PathUnescape(cid); err == nil {
-			cid = dec
-		}
-		clave := m.ID + "\x00" + strings.ToLower(cid)
+		clave := m.ID + "\x00" + strings.ToLower(cidDe(srcTrim))
 		if im, ya := f.imagenes[clave]; ya {
 			return im
 		}
-		c := b.cuerpos[m.ID]
 		var im image.Image
-		for _, a := range c.Adjuntos {
-			if strings.EqualFold(strings.Trim(a.CID, "<>"), cid) {
-				im, _, _ = image.Decode(bytes.NewReader(a.Datos))
-				break
-			}
+		if datos := parteCID(b.cuerpos[m.ID].Adjuntos, srcTrim); datos != nil {
+			im, _, _ = image.Decode(bytes.NewReader(datos))
 		}
 		f.imagenes[clave] = im
 		return im
@@ -441,6 +454,7 @@ func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool)
 			l.AlAbrirEnlace(h)
 		}
 	}
+	t.prepararElector(f.prosa.Elegible())
 	// El saneado ya ha quitado los píxeles de seguimiento: si no hay más que eso, se
 	// avisa igual, pero sin un «Mostrar imágenes» que no enseñaría ninguna.
 	hay := len(RemotasDe(c.HTML)) > 0

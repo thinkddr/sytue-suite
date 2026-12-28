@@ -95,7 +95,7 @@ func (a *App) loQueSuena() (*video.Reproductor, escritorio.Medio) {
 	}
 	return r, escritorio.Medio{
 		Titulo: v.Title, Autor: v.Owner.Name,
-		Duracion: r.Duracion(), Posicion: r.Posicion(),
+		Duracion: r.Duracion(), Posicion: a.mandoDe(r).Posicion(),
 		Velocidad: r.Velocidad(),
 		// Acabado, el sistema seguiría contando más allá del final.
 		Pausado: r.Pausado() || r.Terminado(),

@@ -64,7 +64,7 @@ func TestGenerarManifiestosDeRelease(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), "ProductCode: eu.sytue.one") || !strings.Contains(string(raw), "Silent: /S") {
+	if !strings.Contains(string(raw), "InstallerType: nullsoft") || !strings.Contains(string(raw), "ProductCode: eu.sytue.one") || !strings.Contains(string(raw), "Silent: /S") {
 		t.Errorf("manifiesto WinGet incompleto:\n%s", string(raw))
 	}
 	flathubOne := filepath.Join(tmp, "flathub", "eu.sytue.one", "eu.sytue.one.yml")

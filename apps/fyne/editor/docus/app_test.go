@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -49,6 +50,8 @@ type servicioDocs struct {
 	copias int
 	// alGuardar corre antes de atender un guardado: la prueba que quiere uno que tarde.
 	alGuardar func()
+	// protegida rechaza los guardados: tocan una sección que solo editan otros.
+	protegida bool
 }
 
 func (s *servicioDocs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -87,6 +90,11 @@ func (s *servicioDocs) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/documents/d1/exports/b1":
 		_, _ = io.WriteString(w, "PK!")
 	case "POST /api/v1/documents/d1/ops":
+		if s.protegida {
+			w.WriteHeader(http.StatusForbidden)
+			_, _ = io.WriteString(w, `{"error":{"code":"protected","message":"no"}}`)
+			return
+		}
 		cuerpo, _ := io.ReadAll(r.Body)
 		s.ops = append(s.ops, string(cuerpo))
 		_, _ = io.WriteString(w, `{"seq":4}`)
@@ -303,8 +311,8 @@ func TestEscribirGuardaTrasLaPausa(t *testing.T) {
 func TestUnConflictoNoPisa(t *testing.T) {
 	s := &servicioDocs{rol: "owner", html: "<p>Hola</p>", miembros: `[{"conn":"web-1","sub":"ana"}]`}
 	a, f := abrirParaEscribir(t, s)
-	if a.abierto.presentes != 1 {
-		t.Fatalf("la presencia dice %d personas más", a.abierto.presentes)
+	if len(a.abierto.otros) != 1 {
+		t.Fatalf("la presencia dice que están %v", a.abierto.otros)
 	}
 	s.mu.Lock()
 	s.autor = "otra-pestaña"
@@ -318,6 +326,87 @@ func TestUnConflictoNoPisa(t *testing.T) {
 	}
 	if a.abierto.ctx.Guardado != editor.FalloAlGuardar {
 		t.Errorf("con conflicto el chip dice %v", a.abierto.ctx.Guardado)
+	}
+}
+
+// TestUnaSeccionProtegidaVuelveALoDelServidor: si lo escrito toca una sección que solo editan
+// otros, el servicio lo rechaza; se vuelve a lo suyo, se dice y se puede seguir guardando.
+func TestUnaSeccionProtegidaVuelveALoDelServidor(t *testing.T) {
+	s := &servicioDocs{rol: "editor", html: "<p>Hola</p>", protegida: true}
+	a, f := abrirParaEscribir(t, s)
+	f.escribir("!")
+	disparar(t)
+	avisos := a.avisos.Avisos()
+	if len(avisos) != 1 || avisos[0].Titulo != "doc.msg.sectionProtected" {
+		t.Fatalf("avisos: %+v", avisos)
+	}
+	if got := f.Serializar(); got != "<p>Hola</p>" || a.abierto.ctx.Guardado != editor.Limpio {
+		t.Errorf("queda %s, con el chip en %v", got, a.abierto.ctx.Guardado)
+	}
+	s.mu.Lock()
+	s.protegida = false
+	s.mu.Unlock()
+	f.escribir("?")
+	disparar(t)
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.ops) != 1 || a.abierto.ctx.Guardado != editor.Limpio {
+		t.Errorf("después no guarda: %d envíos, chip %v", len(s.ops), a.abierto.ctx.Guardado)
+	}
+}
+
+// TestElDocumentoMiraSuLlamada: al abrirlo, y una sola vez aunque se vuelva a leer; al cambiar de
+// documento se deja de mirar la del primero.
+func TestElDocumentoMiraSuLlamada(t *testing.T) {
+	a := appDePrueba(t, &servicioDocs{rol: "editor", html: "<p>Hola</p>"})
+	var pedidas []string
+	rooms := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		pedidas = append(pedidas, r.URL.Query().Get("ref_id"))
+		http.NotFound(w, r)
+	}))
+	defer rooms.Close()
+	var otra []func()
+	a.Llamadas = &editor.Llamadas{
+		Rooms: api.NewRooms(rooms.URL, nil, rooms.Client()), Lanzar: a.lanzar,
+		Programar: func(_ time.Duration, f func()) { otra = append(otra, f) },
+	}
+	a.AbrirID("d1", "")
+	if ab := a.abierto; ab.ctx.Llamada == nil || ab.ctx.Llamada.Activa || ab.ctx.Llamar == nil {
+		t.Fatalf("sin sala se puede llamar: %+v", ab.ctx.Llamada)
+	}
+	a.recargarPorRol(a.abierto)
+	if !slices.Equal(pedidas, []string{"d1"}) {
+		t.Errorf("mira %v", pedidas)
+	}
+	primera := otra[0]
+	a.AbrirID("d1", "")
+	primera()
+	if !slices.Equal(pedidas, []string{"d1", "d1"}) {
+		t.Errorf("cerrado el primero mira %v", pedidas)
+	}
+}
+
+// TestSeDiceSiSePierdenLosComentariosDelFichero: el documento se abre sin ellos, pero no en silencio.
+func TestSeDiceSiSePierdenLosComentariosDelFichero(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/comments/import") {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
+		_, _ = io.WriteString(w, `{"document":{"id":"d1","kind":"document","title":"Acta"},"role":"owner","seq":1}`)
+	}))
+	defer srv.Close()
+	a, _ := abrirParaEscribir(t, &servicioDocs{rol: "owner", html: "<p>Hola</p>"})
+	a.AbrirArchivo = &editor.AbrirArchivo{
+		Tipo: editor.Documento, Svc: api.NewDocs(srv.URL, sesionDe("yo"), srv.Client()), AbrirID: a.AbrirID,
+		AlFallar: func(_ string, err error) { t.Error(err) }, Lanzar: func(f func()) { f() },
+		Importar: func(context.Context, api.Apertura) (api.Importado, error) {
+			return api.Importado{Kind: api.DocText, Title: "Acta", Content: "<p>Hola</p>", Comments: []api.ImportadoComentario{{ID: "a", Text: "Ana: revisar"}}}, nil
+		},
+	}
+	a.AbrirArchivo.AbrirRuta("/tmp/Acta.docx")
+	if avisos := a.avisos.Avisos(); len(avisos) != 1 || avisos[0].Titulo != "import.comments.title" {
+		t.Errorf("avisos: %+v", avisos)
 	}
 }
 

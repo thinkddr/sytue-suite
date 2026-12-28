@@ -235,7 +235,6 @@ export const sk: Catalog = {
   'shell.lock.signInTitle': 'Prihláste sa účtom Sytue',
   'shell.lock.signInBody':
     'Toto zariadenie nedokáže odtlačkom prsta, tvárou ani heslom overiť, že ste to vy. Aby sa aplikácia so zapnutým zámkom otvorila, prihláste sa účtom Sytue.',
-  'shell.lock.rememberNotebook': 'Zapamätať pomocou {metodo} v tomto zariadení',
   'shell.documentsProvider.openApp': 'Otvorte Sytue Drive a uvidíte tu svoje súbory.',
   'shell.crash.notice': 'Naposledy sa aplikácia {app} zatvorila pre chybu.',
   'shell.crash.copy': 'Skopírovať hlásenie',

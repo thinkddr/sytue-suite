@@ -241,6 +241,10 @@ type Mensaje struct {
 	Tarjeta *Tarjeta
 	// Adjuntos son sus ficheros de Drive.
 	Adjuntos []Adjunto
+	// Visto es «Visto» o «Visto por N» bajo tu último mensaje de un directo (visto.go).
+	Visto string
+	// Plegado es que es de una persona bloqueada y Cuerpo dice eso, no lo que escribió.
+	Plegado bool
 }
 
 // AgruparCanales es `groupChannels` de `lib/categories.ts`, sección por sección.

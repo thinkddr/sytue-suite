@@ -65,7 +65,7 @@ func repartirCajasDiseno(d *Diseno, cs []Caja) {
 		switch {
 		case !esTexto:
 			decor = append(decor, c)
-		case enDecor[c.ID] && !enCajas[c.ID]:
+		case !enCajas[c.ID] && (enDecor[c.ID] || len(cajas) >= maxMarcadores):
 			decor = append(decor, c)
 		default:
 			cajas = append(cajas, c)

@@ -166,6 +166,16 @@ func TestLaFilaSeParteComoFlexWrap(t *testing.T) {
 	if b.Position() != fyne.NewPos(150, 0) {
 		t.Errorf("con Entre y sitio, b está en %v (toca 150,0)", b.Position())
 	}
+	// Con tres, lo que sobra va entre ellos; y los dos que bajan, uno a cada lado.
+	g.Layout(objs, fyne.NewSize(400, 20))
+	if b.Position().X != 150 || c.Position().X != 300 {
+		t.Errorf("con Entre, b en %v y c en %v (tocan 150 y 300)", b.Position(), c.Position())
+	}
+	largo := caja(240)
+	g.Layout([]fyne.CanvasObject{largo, b, c}, fyne.NewSize(250, 45))
+	if b.Position() != fyne.NewPos(0, 25) || c.Position() != fyne.NewPos(150, 25) {
+		t.Errorf("con Entre, abajo b en %v y c en %v (tocan 0,25 y 150,25)", b.Position(), c.Position())
+	}
 	// El elástico se lleva lo que sobra en su fila.
 	e := FilaAuto{Hueco: 10, Partir: true, Elastico: 2}
 	d := caja(40)

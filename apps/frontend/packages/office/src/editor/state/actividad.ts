@@ -4,7 +4,7 @@
  *
  * Actividad del documento (auditoría, solo el propietario): una línea por grupo de
  * operaciones, sin el contenido de lo escrito. Mismo texto que las apps nativas
- * (apps/nucleo/api/docs_auditoria.go, `Descripcion`).
+ * (apps/nucleo/api/docs_auditoria.go, `QueToco`).
  */
 import type { AuditEntry } from '../types';
 

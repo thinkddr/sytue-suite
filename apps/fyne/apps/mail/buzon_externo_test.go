@@ -207,7 +207,7 @@ func TestLaFranjaExternaPideVolverAIniciarSesion(t *testing.T) {
 // Responder a un mensaje externo sale de su cuenta, con su dirección como la que se
 // espera; «Redactar» con su carpeta a la vista, también. Las dos abren el redactor de
 // siempre con esa cuenta en el «De» (fase B, punto 6). VISTO EN ROJO (2026-11-06) sin
-// `responderExterno`: la respuesta salía del buzón de Sytue, a quien no le escribieron.
+// `cuentaQueContesta`: la respuesta salía del buzón de Sytue, a quien no le escribieron.
 func TestResponderAUnExternoSaleDeSuCuenta(t *testing.T) {
 	b, s := buzonConGmail(t)
 	b.ElegirExterna("nueva", "INBOX")

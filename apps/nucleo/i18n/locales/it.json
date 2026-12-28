@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue usa Face ID per sbloccare la tua sessione quando apri l’app.",
   "shell.lock.reason": "sbloccare la tua sessione Sytue",
   "shell.lock.reasonNotebook": "aprire il tuo quaderno cifrato",
-  "shell.lock.rememberNotebook": "Ricorda con {metodo} su questo dispositivo",
   "shell.lock.signInBody": "Questo dispositivo non può verificare che sei tu con impronta, volto o password. Per aprire l'app con il blocco attivo, accedi con il tuo account Sytue.",
   "shell.lock.signInTitle": "Accedi con il tuo account Sytue",
   "shell.lock.toggle": "Richiedi {metodo} all’apertura",

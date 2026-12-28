@@ -69,7 +69,7 @@ func TestNativeChannelsLoadWithoutAwaitingMatrixVerification(t *testing.T) {
 // TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo: el servicio cifrado de
 // producción (`mx.RoomsService`) ni pregunta al servidor, lo rechaza con
 // `mx.ErrUnsupported`, y la búsqueda acaba como con el 409 de
-// TestLaBusquedaConCifradoNoEsUnFallo: explicada, sin «Falló la búsqueda».
+// TestLaBusquedaConCifradoMiraEnElDispositivo, sin «Falló la búsqueda».
 // VISTO EN ROJO con rechazadoPorCifrado devolviendo siempre false.
 func TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo(t *testing.T) {
 	s := servicioConDos()
@@ -81,7 +81,7 @@ func TestLaBusquedaRechazadaPorElServicioCifradoNoEsUnFallo(t *testing.T) {
 	test.WidgetRenderer(l)
 	l.PonerConsulta("hola")
 	relojes[EsperaBusqueda]()
-	if !s.pidio("Search(hola)") || l.Estado != SinPermiso || l.textoEstado() == "Falló la búsqueda" {
+	if !s.pidio("Search(hola)") || l.Estado != Listo || !l.EnDispositivo || len(l.Mensajes) != 1 {
 		t.Errorf("mx.ErrUnsupported deja %v, %q (%v)", l.Estado, l.textoEstado(), s.llamadas)
 	}
 }

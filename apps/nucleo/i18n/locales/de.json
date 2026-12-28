@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue verwendet Face ID, um Ihre Sitzung beim Öffnen der App zu entsperren.",
   "shell.lock.reason": "Ihre Sytue-Sitzung entsperren",
   "shell.lock.reasonNotebook": "Ihr verschlüsseltes Notizbuch öffnen",
-  "shell.lock.rememberNotebook": "Auf diesem Gerät mit {metodo} merken",
   "shell.lock.signInBody": "Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass Sie es sind. Um die App mit aktivierter Sperre zu öffnen, melden Sie sich mit Ihrem Sytue-Konto an.",
   "shell.lock.signInTitle": "Mit Ihrem Sytue-Konto anmelden",
   "shell.lock.toggle": "{metodo} beim Öffnen verlangen",

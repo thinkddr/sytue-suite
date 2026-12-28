@@ -7,11 +7,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"image"
 	"image/jpeg"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -20,6 +22,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -292,4 +295,113 @@ func rotulosDeMandos(v Vista, d Visor) []string {
 		}
 	}
 	return out
+}
+
+// TestPreguntarPorUnaCifrada: a Sytue AI se le pregunta también por una foto de la bóveda
+// (ADR 0098). La ficha lleva el aviso de lo que se envía, abrirla no manda nada y, al
+// preguntar, viaja la foto reducida por el dispositivo y la pregunta: ni el nombre, ni el
+// identificador, ni nada pedido al servidor.
+//
+// VISTO EN ROJO (2026-12-28): con `fotoDelServidor` en preguntarFoto no se pregunta nada;
+// con `Vista(…, 0)` viajan 1.200 px; sin la nota, la ficha no dice qué se envía.
+func TestPreguntarPorUnaCifrada(t *testing.T) {
+	a, almacen, red := appConCifrada(t)
+	foto := a.cif.indice.Fotos[0]
+	almacen.contenido[foto.Fichero.ID] = jpegDePrueba(t, 1200, 800)
+	var pedidas []api.PeticionIA
+	a.IA = api.AsistenteFunc(func(_ context.Context, q api.PeticionIA) (string, error) {
+		pedidas = append(pedidas, q)
+		return " Un faro. ", nil
+	})
+	a.abrirEnGaleria(idDeLinea(foto.Fichero.ID))
+	ficha := func() []string {
+		f, _ := a.vis.foto()
+		return textosConDesplazamiento(FichaDelVisor(a.v, a.datosVisor(a.vis, f)))
+	}
+	textos := ficha()
+	for _, clave := range []string{"viewer.encryptedNote", "viewer.ask", "vault.aiNote"} {
+		if texto := a.v.Traduce(clave); texto == clave || !slices.Contains(textos, texto) {
+			t.Errorf("falta %s: %q", clave, textos)
+		}
+	}
+	a.describirFoto()
+	if len(pedidas) != 0 {
+		t.Fatalf("salió del cifrado sin pedirlo: %d", len(pedidas))
+	}
+
+	a.preguntarFoto("¿Qué se ve?")
+	if len(pedidas) != 1 || a.vis.respuesta != "Un faro." || !slices.Contains(ficha(), "Un faro.") {
+		t.Fatalf("peticiones = %d, respuesta = %q", len(pedidas), a.vis.respuesta)
+	}
+	img, _, err := image.DecodeConfig(bytes.NewReader(pedidas[0].Imagen))
+	if err != nil || img.Width != 512 || img.Height >= 512 {
+		t.Fatalf("imagen enviada = %dx%d, %v", img.Width, img.Height, err)
+	}
+	pedidas[0].Imagen = nil
+	if cuerpo := fmt.Sprintf("%+v", pedidas[0]); pedidas[0].Contexto != "¿Qué se ve?" ||
+		strings.Contains(cuerpo, foto.Fichero.ID) || strings.Contains(cuerpo, foto.Fichero.Name) {
+		t.Fatalf("la petición dice cuál es la foto: %s", cuerpo)
+	}
+	if p := red.pedidas(); slices.Contains(p, idDeLinea(foto.Fichero.ID)) {
+		t.Fatalf("se pidió la cifrada a la red: %q", p)
+	}
+}
+
+// TestLaRespuestaDeOtraFotoNoSePinta: si se pasa de foto con la pregunta en marcha, la
+// respuesta no aparece debajo de la siguiente.
+//
+// VISTO EN ROJO (2026-12-28): sin `enLaFoto`, «Un faro.» sale en la ficha de la otra.
+func TestLaRespuestaDeOtraFotoNoSePinta(t *testing.T) {
+	a, _, _ := appConCifrada(t)
+	a.IA = api.AsistenteFunc(func(context.Context, api.PeticionIA) (string, error) {
+		a.siguiente() // se pasa de foto mientras contesta
+		return "Un faro.", nil
+	})
+	a.abrirEnGaleria(idDeLinea(a.cif.indice.Fotos[0].Fichero.ID))
+	a.preguntarFoto("¿Qué se ve?")
+	if !enLaFoto(a.vis, "s2") || a.vis.respuesta != "" || a.vis.pensando {
+		t.Fatalf("respuesta = %q, pensando = %v", a.vis.respuesta, a.vis.pensando)
+	}
+}
+
+// TestUnaFusionNoEsUnFalloDeLasFotos: con la organización fusionándose, la bóveda no deja
+// escribir. Se dice como la puerta, sin rojo, y una subida nombra las que esperan.
+//
+// VISTO EN ROJO (2026-12-28): sin `ErrFusionEnCurso` en motivoSubida, la sección y la subida
+// dicen que no se pudo; sin el suyo en avisarFalloCifrado, también la favorita; y sin
+// `EnFusion`, el texto de la sección sale en rojo.
+func TestUnaFusionNoEsUnFalloDeLasFotos(t *testing.T) {
+	a, _, _ := appConCifrada(t)
+	fusion := fmt.Errorf("%w: 503", api.ErrFusionEnCurso)
+	quiero := a.v.Traduce("vault.releaseMerging")
+	if quiero == "vault.releaseMerging" {
+		t.Fatal("el texto no está en el catálogo")
+	}
+
+	a.avisarFalloCifrado(fusion)
+	if x := ultimoAviso(a); x.Titulo != quiero || x.Tono != ui.AvisoInfo {
+		t.Errorf("al escribir: %q, tono %v", x.Titulo, x.Tono)
+	}
+	a.avisarFalloCifrado(errors.New("red"))
+	if x := ultimoAviso(a); x.Titulo != a.v.Traduce("gallery.encrypted.actionFailed") || x.Tono != ui.AvisoPeligro {
+		t.Errorf("otro fallo: %q, tono %v", x.Titulo, x.Tono)
+	}
+
+	var res resultadoSubida
+	res.anotar("/fotos/IMG_7.jpg", fusion)
+	a.avisarSubida(1, res)
+	if x := ultimoAviso(a); x.Titulo != quiero || x.Tono != ui.AvisoInfo || !strings.Contains(x.Descripcion, "IMG_7.jpg") {
+		t.Errorf("al subir: %q · %q, tono %v", x.Titulo, x.Descripcion, x.Tono)
+	}
+
+	a.recibirCifradas(estadoCifradas{}, fusion, true, nil, a.gen)
+	var visto *ui.Parrafo
+	recorrer(a.seccionCifradas(), fyne.Position{}, func(o fyne.CanvasObject, _ fyne.Position) {
+		if p, ok := o.(*ui.Parrafo); ok && p.Texto == quiero {
+			visto = p
+		}
+	})
+	if visto == nil || visto.Tinta != tema.Color("text-muted", a.v.Variante) {
+		t.Errorf("la sección no lo dice, o lo dice en rojo: %+v", visto)
+	}
 }

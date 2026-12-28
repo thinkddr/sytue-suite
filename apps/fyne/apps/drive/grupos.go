@@ -105,19 +105,31 @@ var AltoRotuloTramo = ArribaRotuloTramo + tema.TextoXS.Linea + AbajoRotuloTramo
 // rotuloTramo es el `<h2>` de un tramo, alineado con el texto de las filas (el `px-3`
 // de la fila, dentro del de la lista).
 func rotuloTramo(texto string, v tema.Variante) fyne.CanvasObject {
-	ver := ui.NuevoVersal(texto, tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v))
-	return container.New(&enTramo{v: ver}, ver.Objetos()...)
+	return rotuloTramoCon(texto, CanalonLista, ArribaRotuloTramo, AltoRotuloTramo, v)
 }
 
-type enTramo struct{ v *ui.Versal }
+// rotuloEnRejilla es el de la cuadrícula: `pt-3 pb-2`, sin sangría.
+func rotuloEnRejilla(texto string, v tema.Variante) fyne.CanvasObject {
+	return rotuloTramoCon(texto, 0, arribaRotuloRejilla, altoRotuloRejilla, v)
+}
+
+func rotuloTramoCon(texto string, sangria, arriba, alto float32, v tema.Variante) fyne.CanvasObject {
+	ver := ui.NuevoVersal(texto, tema.TextoXS, ui.SemiNegrita, tema.Color("text-subtle", v))
+	return container.New(&enTramo{v: ver, sangria: sangria, arriba: arriba, alto: alto}, ver.Objetos()...)
+}
+
+type enTramo struct {
+	v                     *ui.Versal
+	sangria, arriba, alto float32
+}
 
 var _ fyne.Layout = (*enTramo)(nil)
 
 func (e *enTramo) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(CanalonLista+e.v.Ancho(), AltoRotuloTramo)
+	return fyne.NewSize(e.sangria+e.v.Ancho(), e.alto)
 }
 
 func (e *enTramo) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	e.v.Recortar(max(t.Width-2*CanalonLista, 0))
-	e.v.Colocar(CanalonLista, ArribaRotuloTramo)
+	e.v.Recortar(max(t.Width-2*e.sangria, 0))
+	e.v.Colocar(e.sangria, e.arriba)
 }

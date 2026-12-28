@@ -106,6 +106,9 @@ type Medio struct {
 // grande centrada; solo se escriben las banderas que se apartan del defecto. Si no cabe
 // en un guardado, se dice y no se inserta.
 func (e *Editor) NuevoMedio(m Medio) {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	src := OrigenMedio(m.Src)
 	if src == "" || (m.Tipo != "video" && m.Tipo != "audio") {
 		e.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, e.t("slides.msg.mediaFailed"), e.t("slides.msg.mediaFailed.detail")))

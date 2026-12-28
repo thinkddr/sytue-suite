@@ -17,6 +17,7 @@ test('solo se enlazan las plataformas publicadas', async () => {
   expect(porId.windows).toBe(
     'https://descargas.ejemplo/latest/sytue-one-windows-amd64-installer.exe',
   );
+  expect(porId.ubuntu).toBe('https://descargas.ejemplo/latest/sytue-one-linux-amd64.deb');
   expect(porId.linux).toBe('https://descargas.ejemplo/latest/sytue-one-linux-amd64.tar.xz');
   // macOS no está publicada: sin href, la tarjeta dice «próximamente».
   expect(porId.macos).toBe('');

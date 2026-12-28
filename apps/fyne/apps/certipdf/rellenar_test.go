@@ -1111,7 +1111,8 @@ func TestFranjasTactilesCamposYTextos(t *testing.T) {
 	if !franjaDe(w, p.t("pdf.block.hint.touch")) {
 		t.Errorf("la franja de textos en táctil no enseña %q", p.t("pdf.block.hint.touch"))
 	}
-	p.abrirPanel(PanelEditar)
+	fyne.DoAndWait(func() { p.abrirPanel(PanelEditar) })
+	hasta(t, func() bool { return !p.panel.editarP.cargando }) // antes solo dice que está mirando la página
 	var diceTactil bool
 	todos(p.panel.Objeto(), func(o fyne.CanvasObject) {
 		if q, ok := o.(*ui.Parrafo); ok && q.Texto == p.t("pdf.block.hint.touch") {

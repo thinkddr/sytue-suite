@@ -259,7 +259,7 @@ func (p *Pantalla) accionesFicha(c api.Contact) fyne.CanvasObject {
 		m.Rotulo = p.t("detail.moreActions", nil)
 		m.Mostrar(mas)
 	}
-	acciones = append(acciones, mas)
+	acciones = append(acciones, ui.NuevaPista(p.t("detail.moreActions", nil), mas))
 	flujo := container.New(ui.Flujo{Hueco: tema.Espacio(2)}, acciones...)
 	if p.Ventana > 0 && p.Ventana < ui.CorteSM {
 		flujo.Layout = ui.Flujo{Hueco: tema.Espacio(2), Ancho: p.anchoTarjeta()}
@@ -304,7 +304,12 @@ func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.Can
 			}
 		}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Comentario, 16))
 	}
-	botones = append(botones, ui.NuevoBoton(p.t("detail.copy", nil), func() {
+	// «Copiar» a secas no dice cuál de los dos: lo dice al pasar.
+	queCopia := p.t("detail.copyEmail", nil)
+	if correo == "" {
+		queCopia = p.t("detail.copyValue", i18n.Vars{"value": tel})
+	}
+	botones = append(botones, ui.NuevaPista(queCopia, ui.NuevoBoton(p.t("detail.copy", nil), func() {
 		if p.AlCopiar == nil {
 			return
 		}
@@ -313,7 +318,7 @@ func (p *Pantalla) barraAccionesRapidas(c api.Contact, v tema.Variante) fyne.Can
 		} else {
 			p.AlCopiar(tel, "detail.phoneCopied")
 		}
-	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Copias, 16))
+	}).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Copias, 16)))
 
 	relleno := tema.Espacio(2)
 	anchoFlujo := func() float32 { return max(p.anchoTarjeta()-2*relleno, 0) }

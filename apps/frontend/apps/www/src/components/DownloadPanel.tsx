@@ -14,17 +14,31 @@ import { useEffect, useState } from 'preact/hooks';
 import { Button, Card, CardBody } from '@sytue/ui';
 import { detectPlatform, type PlatformId } from '../lib/downloads';
 
+/** Enlace secundario dentro de una tarjeta (p. ej. ARM64 en Ubuntu/Linux). */
+export interface DownloadExtra {
+  label: string;
+  href: string;
+  /** Nombre accesible único para distinguir enlaces con distinto destino (WCAG 4.1.2). */
+  ariaLabel: string;
+}
+
 /** Una tarjeta de descarga, con todo su texto ya traducido. */
 export interface DownloadCard {
   id: PlatformId;
-  /** Plataforma (macOS, Windows…): marca, no se traduce. */
+  /** Plataforma (macOS, Windows, Ubuntu / Debian, Linux…): marca, no se traduce. */
   label: string;
   /** Requisito mínimo del sistema. */
   requirement: string;
   /** Texto del botón: descargar, ver en la tienda o «próximamente». */
   cta: string;
-  /** Vacío = la ficha de tienda aún no existe: el botón se muestra desactivado. */
+  /** Nombre accesible único del control principal (contiene el texto visible). */
+  ariaLabel: string;
+  /** Vacío = el binario o ficha aún no existe: el botón se muestra desactivado. */
   href: string;
+  /** True para binarios directos (añade el atributo HTML `download`). */
+  direct?: boolean;
+  /** Descargas alternativas de la misma plataforma (p. ej. ARM64). */
+  extras?: readonly DownloadExtra[];
 }
 
 export interface DownloadPanelProps {
@@ -51,31 +65,54 @@ function TargetCard({
   featured: boolean;
   featuredLabel: string;
 }) {
+  const extras = (card.extras ?? []).filter((e) => Boolean(e.href));
   return (
-    <Card class={featured ? 'border-border-strong h-full' : 'h-full'}>
-      <CardBody class="flex h-full flex-col gap-3">
-        <div class="flex items-baseline justify-between gap-2">
-          <p class="text-text font-semibold">{card.label}</p>
-          {featured ? (
-            <span class="text-primary-text text-xs font-semibold">{featuredLabel}</span>
-          ) : null}
-        </div>
-        <p class="text-text-muted text-sm">{card.requirement}</p>
-        <div class="mt-auto pt-1">
-          {card.href ? (
-            <a href={card.href} data-platform={card.id}>
-              <Button variant={featured ? 'primary' : 'secondary'} fullWidth>
+    <article class="h-full">
+      <Card class={featured ? 'border-border-strong h-full' : 'h-full'}>
+        <CardBody class="flex h-full flex-col gap-3">
+          <div class="flex items-baseline justify-between gap-2">
+            <h3 class="text-text font-semibold">{card.label}</h3>
+            {featured ? (
+              <span class="text-primary-text text-xs font-semibold">{featuredLabel}</span>
+            ) : null}
+          </div>
+          <p class="text-text-muted text-sm">{card.requirement}</p>
+          <div class="mt-auto flex flex-col gap-2 pt-1">
+            {card.href ? (
+              <Button
+                href={card.href}
+                {...(card.direct ? { download: true } : {})}
+                data-platform={card.id}
+                aria-label={card.ariaLabel}
+                variant={featured ? 'primary' : 'secondary'}
+                fullWidth
+              >
                 {card.cta}
               </Button>
-            </a>
-          ) : (
-            <Button variant="secondary" fullWidth disabled>
-              {card.cta}
-            </Button>
-          )}
-        </div>
-      </CardBody>
-    </Card>
+            ) : (
+              <Button variant="secondary" fullWidth disabled>
+                {card.cta}
+              </Button>
+            )}
+            {extras.length > 0 ? (
+              <div class="flex flex-wrap gap-x-3 gap-y-1">
+                {extras.map((extra) => (
+                  <a
+                    key={extra.href}
+                    href={extra.href}
+                    {...(card.direct ? { download: true } : {})}
+                    aria-label={extra.ariaLabel}
+                    class="text-primary-text sytue-focus-ring inline-flex min-h-[24px] items-center rounded text-xs font-medium hover:underline"
+                  >
+                    {extra.label}
+                  </a>
+                ))}
+              </div>
+            ) : null}
+          </div>
+        </CardBody>
+      </Card>
+    </article>
   );
 }
 
@@ -105,7 +142,7 @@ export default function DownloadPanel({ desktop, mobile, labels }: DownloadPanel
           {labels.desktopTitle}
         </h2>
         <p class="text-text-muted mt-2 text-base text-pretty">{labels.desktopBody}</p>
-        <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div class="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {byCurrentFirst(desktop).map(render)}
         </div>
       </section>

@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"os/exec"
+	"testing"
 )
 
 // Solo en escritorio: en el móvil y en el navegador no hay programas del sistema que
@@ -21,9 +22,18 @@ func lanzar(orden string, args ...string) error {
 	return lanzarConContexto(context.Background(), orden, args...)
 }
 
+// lanzarEnPruebas deja que una prueba lance un programa SUYO. Sin él, un `go test` no abre
+// nada: los espías de cada app se quitan al acabar la prueba, y la rutina que aún imprimía o
+// revelaba llegaba al `open` de verdad, con el visor de PDF y el Finder saltándole en la
+// cara a quien usa el equipo (2026-12-27).
+var lanzarEnPruebas bool
+
 func lanzarConContexto(ctx context.Context, orden string, args ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if testing.Testing() && !lanzarEnPruebas {
+		return ErrNoDisponible
 	}
 	return exec.CommandContext(context.WithoutCancel(ctx), orden, args...).Start() //nolint:gosec // G204: la ruta la ha validado local(); no hay intérprete de órdenes
 }

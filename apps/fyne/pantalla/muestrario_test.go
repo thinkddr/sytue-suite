@@ -252,6 +252,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoEditorPlano":               "editor interno de Entrada y AreaTexto, que salen en «campos»",
 	"NuevoEditorPlanoDesplazable":    "variante de NuevoEditorPlano",
 	"NuevoEditorPlanoMultilinea":     "variante de NuevoEditorPlano",
+	"NuevoElector":                   "capa transparente que elige texto sobre lo que pinta otro; sin él no se ve",
 	"NuevoEspaciado":                 "texto con espaciado de letra de las cabeceras de tabla; pieza interna",
 	"NuevoFlotante":                  "capa flotante genérica sobre la que van el menú y los globos",
 	"NuevoFondoAlPie":                "variante de NuevoLiso que en el teléfono sigue bajo la barra de inicio; la vigila la regla «banda» de los recorridos",

@@ -53,8 +53,7 @@ func (p *Pantalla) aMiUnidad() {
 	if p.explor.EnBusqueda || p.explor.Consulta != "" {
 		p.salirDeLaBusqueda()
 	}
-	p.seccion = MiUnidad
-	p.lateral.Activa = MiUnidad
+	p.entrarEn(MiUnidad)
 	p.explor.Fase = Cargando
 	p.explor.AlPrincipio()
 	p.Repintar()

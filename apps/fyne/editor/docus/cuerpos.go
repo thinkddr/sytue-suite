@@ -463,7 +463,7 @@ func cuerpoSimbolos(c *editor.Contexto, _ *Folio, cerrar func()) fyne.CanvasObje
 				x := casan[i]
 				fichas = append(fichas, botonDeCaracter(c, x, func() { poner(x) }))
 			}
-			var reparto fyne.Layout = &envuelta{ancho: AnchoCuerpo}
+			var reparto fyne.Layout = editor.Envuelta{Ancho: AnchoCuerpo}
 			if g == "espacios" {
 				reparto = ui.Columna{}
 			}

@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue avaa istuntosi lukituksen Face ID:llä, kun avaat sovelluksen.",
   "shell.lock.reason": "avata Sytue-istunnon lukitus",
   "shell.lock.reasonNotebook": "avata salatun muistikirjasi",
-  "shell.lock.rememberNotebook": "Muista {metodo}-toiminnolla tällä laitteella",
   "shell.lock.signInBody": "Tämä laite ei voi varmistaa henkilöllisyyttäsi sormenjäljellä, kasvoilla tai salasanalla. Avaa sovellus lukitus päällä kirjautumalla Sytue-tililläsi.",
   "shell.lock.signInTitle": "Kirjaudu Sytue-tililläsi",
   "shell.lock.toggle": "Vaadi {metodo} avattaessa",

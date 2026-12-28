@@ -597,6 +597,8 @@ export const en = {
     'The native applications connect to sytue.eu. If your organisation runs its own installation, sign in with the browser on its domain: the suite works the same on the web.',
   'downloads.yourSystem': 'Your system',
   'downloads.signInToGet': 'Sign in to download',
+  'downloads.direct': 'Download {format}',
+  'downloads.checksums': 'Verify SHA-256 checksums',
   'downloads.store': 'View on {format}',
   'downloads.soon': 'Coming soon on {format}',
   'downloads.browser.text':
@@ -604,6 +606,7 @@ export const en = {
   'downloads.browser.link': 'open Sytue One',
   'platform.macos.req': 'macOS 11 or later · Apple Silicon and Intel',
   'platform.windows.req': 'Windows 10 or later · 64-bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 or later',
   'platform.android.req': 'Android 6.0 or later',

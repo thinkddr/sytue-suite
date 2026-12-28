@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue gebruikt Face ID om je sessie te ontgrendelen wanneer je de app opent.",
   "shell.lock.reason": "je Sytue-sessie ontgrendelen",
   "shell.lock.reasonNotebook": "je versleutelde notitieboek openen",
-  "shell.lock.rememberNotebook": "Onthouden met {metodo} op dit apparaat",
   "shell.lock.signInBody": "Dit apparaat kan niet met vingerafdruk, gezicht of wachtwoord bevestigen dat jij het bent. Log in met je Sytue-account om de app met de vergrendeling aan te openen.",
   "shell.lock.signInTitle": "Log in met je Sytue-account",
   "shell.lock.toggle": "{metodo} vragen bij openen",

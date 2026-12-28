@@ -6,14 +6,13 @@ package calcus
 import (
 	"math"
 	"slices"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf16"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
 // # La validación de datos
@@ -48,8 +47,6 @@ var (
 	opsValidacion   = []string{"between", "notBetween", "eq", "ne", "gt", "lt", "ge", "le"}
 	reSepValores    = expresion.Perezosa(`[\n,]`)
 	reNoNumEstricto = expresion.Perezosa(`[^\d\s.,+-]`)
-	reNumSuelto     = expresion.Perezosa(`^[-+]?\d+(?:[.,]\d+)?$`)
-	reFechaES       = expresion.Perezosa(`^(\d{1,4})[/.-](\d{1,2})[/.-](\d{1,4})$`)
 )
 
 // validacionCruda es una DataValidation como llega.
@@ -190,40 +187,7 @@ func numeroEstricto(texto string) (float64, bool) {
 
 // fechaTecleada es `parseEsDate`: «dd/mm/aaaa» (con «/», «-» o «.»), «aaaa-mm-dd» o un
 // número suelto que ya es un serial; en el sistema de 1900 del motor.
-func fechaTecleada(texto string) (float64, bool) {
-	t := strings.TrimSpace(texto)
-	if t == "" {
-		return 0, false
-	}
-	if reNumSuelto.MatchString(t) {
-		return numeroTecleado(t)
-	}
-	m := reFechaES.FindStringSubmatch(t)
-	if m == nil {
-		return 0, false
-	}
-	n := func(s string) int { x, _ := strconv.Atoi(s); return x }
-	a, d := n(m[3]), n(m[1])
-	if len(m[1]) == 4 {
-		a, d = n(m[1]), n(m[3])
-	}
-	mes := n(m[2])
-	if a < 1900 || a > 9999 || mes < 1 || mes > 12 || d < 1 || d > 31 {
-		return 0, false
-	}
-	f := time.Date(a, time.Month(mes), d, 0, 0, 0, 0, time.UTC)
-	if f.Year() != a || int(f.Month()) != mes || f.Day() != d {
-		return 0, false // el 31 de febrero no existe
-	}
-	dias := int(math.Round(f.Sub(epocaFechas).Hours() / 24))
-	if dias < 1 {
-		return 0, false
-	}
-	if dias >= 60 {
-		dias++ // se salta el 29-2-1900 fantasma (serial 60)
-	}
-	return float64(dias), true
-}
+var fechaTecleada = consulta.Fecha
 
 // operando es `parseOperand`: una fecha en su serial; lo demás, número estricto.
 func operando(tipo, texto string) (float64, bool) {

@@ -41,7 +41,9 @@ type servicioFalso struct {
 	// lo que se restaura o se purga sale de ella, salvo los de atascados, que contestan 500.
 	papelera      []api.TrashItem
 	tandaPapelera int
-	atascados     map[string]bool
+	// fallarPapelera hace que GET /trash conteste 500.
+	fallarPapelera bool
+	atascados      map[string]bool
 	// fallarMiembros hace que poner una etiqueta en lote conteste 500.
 	fallarMiembros bool
 	// noVuelven es cuántos de los UID de un «Deshacer» (POST batch/restore) no vuelven:
@@ -63,6 +65,9 @@ type servicioFalso struct {
 	// cola es el trabajo que las filas lanzan al pintarse (enFondoFila), para correrlo
 	// fuera del relleno de la lista.
 	cola []func()
+	// tarjetaPerdida es el nombre de una tarjeta del `.vcf` que entra, pero cuya respuesta
+	// se pierde por el camino: contesta 502.
+	tarjetaPerdida string
 	// vcardsBorradas hace que el lote de vCard no traiga ninguna: las borraron desde
 	// otro dispositivo.
 	vcardsBorradas bool
@@ -90,6 +95,10 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.escrituras = append(s.escrituras, escritura{ruta, string(cuerpo)})
 	}
 	switch {
+	case s.tarjetaPerdida != "" && ruta == "POST /api/v1/address-books/l1/contacts" && strings.Contains(string(cuerpo), s.tarjetaPerdida):
+		s.contactos = append(s.contactos, persona("perdida", s.tarjetaPerdida))
+		w.WriteHeader(http.StatusBadGateway)
+		return
 	case strings.HasPrefix(ruta, "DELETE /api/v1/trash/"),
 		strings.HasPrefix(ruta, "POST /api/v1/contacts/") && strings.HasSuffix(ruta, "/restore") && !strings.Contains(ruta, "/batch/"):
 		id := strings.TrimSuffix(strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/api/v1/trash/"), "/api/v1/contacts/"), "/restore")
@@ -196,6 +205,10 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "GET /api/v1/address-books/l1/groups":
 		responder(map[string]any{"groups": []api.ContactGroup{{ID: "g1", Name: "Amigos", Members: []string{"u-bruno"}}}})
 	case "GET /api/v1/trash":
+		if s.fallarPapelera {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		tanda := s.papelera
 		if s.tandaPapelera > 0 {
 			tanda = tanda[:min(len(tanda), s.tandaPapelera)]

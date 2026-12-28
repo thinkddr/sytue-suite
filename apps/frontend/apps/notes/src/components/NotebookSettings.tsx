@@ -33,7 +33,7 @@ import type { NoteVisibility, Notebook, NotebookInput, NotebookLayout } from '@s
 import { PALETA_DE_USUARIO, appUrl, claveDeColorDeUsuario, colorDeUsuario } from '@sytue/config';
 import { useI18n } from '@sytue/i18n/preact';
 import type { T } from '../i18n/index.js';
-import type { NotesCrypto } from '../client/crypto.js';
+import type { ClaveConBytes, NotesCrypto } from '../client/crypto.js';
 import { Glyph, type GlyphName } from './glyphs.js';
 import { PassphraseDialog } from './PassphraseDialog.js';
 
@@ -44,7 +44,8 @@ interface Props {
   /** Cuaderno padre al crear (anidamiento). */
   parentId?: string | null;
   onClose: () => void;
-  onSave: (input: NotebookInput) => Promise<void>;
+  /** `clave`, si se acaba de cifrar con ella: para no volver a pedir la contraseña. */
+  onSave: (input: NotebookInput, clave?: ClaveConBytes) => Promise<void>;
   onDelete?: () => void;
   /** Archivar o devolver al árbol. Solo su dueño, y nunca un diario. */
   onArchive?: () => void;
@@ -100,6 +101,8 @@ export function NotebookSettings({
   const [indexable, setIndexable] = useState(notebook?.indexable ?? true);
   const [encrypted, setEncrypted] = useState(notebook?.encrypted ?? false);
   const [crypto, setCrypto] = useState<NotesCrypto | undefined>(notebook?.crypto);
+  // La del cifrado recién encendido, hasta que se guarda.
+  const claveNueva = useRef<ClaveConBytes | undefined>(undefined);
   const [pidiendoClave, setPidiendoClave] = useState(false);
   const [guardando, setGuardando] = useState(false);
 
@@ -109,6 +112,7 @@ export function NotebookSettings({
   useEffect(() => {
     if (cuadernoPrevio.current === notebook) return;
     cuadernoPrevio.current = notebook;
+    claveNueva.current = undefined; // ya se guardó con ella
     if (!notebook) return;
     setTitle(notebook.title ?? '');
     setEmoji(notebook.emoji ?? '');
@@ -131,6 +135,7 @@ export function NotebookSettings({
     if (!activar) {
       setEncrypted(false);
       setCrypto(undefined);
+      claveNueva.current = undefined;
       return;
     }
     setPidiendoClave(true);
@@ -139,18 +144,21 @@ export function NotebookSettings({
   const guardar = async () => {
     setGuardando(true);
     try {
-      await onSave({
-        parent_id: notebook?.parent_id ?? parentId ?? null,
-        title: title.trim(),
-        emoji,
-        color,
-        layout,
-        visibility,
-        indexable: encrypted ? false : indexable,
-        encrypted,
-        crypto: encrypted && crypto ? crypto : null,
-        room_id: notebook?.room_id ?? '',
-      });
+      await onSave(
+        {
+          parent_id: notebook?.parent_id ?? parentId ?? null,
+          title: title.trim(),
+          emoji,
+          color,
+          layout,
+          visibility,
+          indexable: encrypted ? false : indexable,
+          encrypted,
+          crypto: encrypted && crypto ? crypto : null,
+          room_id: notebook?.room_id ?? '',
+        },
+        claveNueva.current,
+      );
     } finally {
       setGuardando(false);
     }
@@ -359,7 +367,8 @@ export function NotebookSettings({
           t={t}
           modo="crear"
           onClose={() => setPidiendoClave(false)}
-          onKey={(_key, params) => {
+          onKey={(key, params, _destino, bytes) => {
+            claveNueva.current = { key, bytes };
             setCrypto(params);
             setEncrypted(true);
             setIndexable(false);

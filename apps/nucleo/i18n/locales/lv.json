@@ -365,7 +365,6 @@
   "shell.lock.faceIdUsage": "Sytue izmanto Face ID, lai atbloķētu jūsu sesiju, kad atverat lietotni.",
   "shell.lock.reason": "atbloķēt jūsu Sytue sesiju",
   "shell.lock.reasonNotebook": "atvērt jūsu šifrēto piezīmju grāmatiņu",
-  "shell.lock.rememberNotebook": "Atcerēties ar {metodo} šajā ierīcē",
   "shell.lock.signInBody": "Šī ierīce nevar ar pirkstu nospiedumu, seju vai paroli apstiprināt, ka tas esat jūs. Lai atvērtu lietotni ar ieslēgtu bloķēšanu, piesakieties ar savu Sytue kontu.",
   "shell.lock.signInTitle": "Piesakieties ar savu Sytue kontu",
   "shell.lock.toggle": "Atverot pieprasīt {metodo}",

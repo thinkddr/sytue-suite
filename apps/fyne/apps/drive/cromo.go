@@ -116,6 +116,8 @@ type CabeceraVista struct {
 	// conmutador: en la cuadrícula, que no tiene cabeceras de columna, y en la lista por
 	// debajo de 768, donde «Tamaño» y «Modificado» no se pintan. Nil: no se ofrece.
 	Orden fyne.CanvasObject
+	// Refrescar es «Actualizar», entre los dos. Nil: con el dedo se tira de la lista.
+	Refrescar fyne.CanvasObject
 	// Mas es el «⋯» de la derecha del todo; en dos filas baja junto al buscador, que
 	// arriba no quedaría sitio para la ruta. Nil: no lo hay.
 	Mas fyne.CanvasObject
@@ -143,6 +145,9 @@ func (c *CabeceraVista) Objeto(v tema.Variante) fyne.CanvasObject {
 	hijos = append(hijos, c.Acciones...)
 	if c.Orden != nil {
 		hijos = append(hijos, c.Orden)
+	}
+	if c.Refrescar != nil {
+		hijos = append(hijos, c.Refrescar)
 	}
 	if c.Conmutador != nil {
 		hijos = append(hijos, c.Conmutador)
@@ -183,7 +188,7 @@ func altoFila(hijos ...fyne.CanvasObject) float32 {
 
 func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	canalon := CanalonCabecera(c.Ventana)
-	hArriba := altoFila(c.Ruta, c.Orden, c.Conmutador)
+	hArriba := c.altoArriba()
 	hAbajo := altoFila(c.Acciones[0], c.Mas)
 
 	// Arriba, el conmutador en la tercera columna, pegado al canalón; el selector
@@ -193,10 +198,12 @@ func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	conmutador := c.Conmutador.MinSize().Width
 	x := ancho - canalon - conmutador
 	centrarEnLinea(c.Conmutador, x, y, conmutador, hArriba)
-	if c.Orden != nil {
-		w := c.Orden.MinSize().Width
-		x -= HuecoAcciones + w
-		centrarEnLinea(c.Orden, x, y, w, hArriba)
+	for _, o := range []fyne.CanvasObject{c.Refrescar, c.Orden} {
+		if o != nil {
+			w := o.MinSize().Width
+			x -= HuecoAcciones + w
+			centrarEnLinea(o, x, y, w, hArriba)
+		}
 	}
 	// `max-md:-ml-2`: el texto de la primera miga, y no su relleno, en el margen del buscador.
 	ruta := canalon - tema.Espacio(2)
@@ -214,6 +221,11 @@ func (c *CabeceraVista) colocarRejilla(ancho float32) {
 	centrarEnLinea(c.Acciones[0], canalon, y, max(derecha-canalon, 0), hAbajo)
 }
 
+// altoArriba es el de la primera de las dos filas.
+func (c *CabeceraVista) altoArriba() float32 {
+	return altoFila(c.Ruta, c.Orden, c.Refrescar, c.Conmutador)
+}
+
 // MinSize es el alto de las líneas que ocupa en el ancho de la última vez que se colocó
 // (o en el de la ventana, antes de la primera); el ancho lo pone la pantalla.
 func (c *CabeceraVista) MinSize([]fyne.CanvasObject) fyne.Size {
@@ -228,7 +240,7 @@ func (c *CabeceraVista) MinSize([]fyne.CanvasObject) fyne.Size {
 // con el ancho útil de la hoja en vez de conservar el de la ventana anterior.
 func (c *CabeceraVista) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
 	if c.enRejilla() {
-		return 2*RellenoYCabecera + altoFila(c.Ruta, c.Orden, c.Conmutador) + HuecoAcciones + altoFila(c.Acciones[0], c.Mas) + tema.Borde
+		return 2*RellenoYCabecera + c.altoArriba() + HuecoAcciones + altoFila(c.Acciones[0], c.Mas) + tema.Borde
 	}
 	lineas := c.lineas(ancho)
 	if len(lineas) == 0 {
@@ -266,6 +278,9 @@ func (c *CabeceraVista) lineas(ancho float32) []linea {
 	grupo := append([]fyne.CanvasObject{}, c.Acciones...)
 	if c.Orden != nil {
 		grupo = append(grupo, c.Orden)
+	}
+	if c.Refrescar != nil {
+		grupo = append(grupo, c.Refrescar)
 	}
 	if c.Conmutador != nil {
 		grupo = append(grupo, c.Conmutador)

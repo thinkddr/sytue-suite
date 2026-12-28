@@ -177,6 +177,8 @@ type Client struct {
 	stopRound  context.CancelFunc
 	roundDone  chan struct{}
 	lostErr    error
+	// receipts are the encrypted events already read (receipts.go).
+	receipts receipts
 }
 
 func newClient(cfg Config) (*Client, error) {
@@ -567,6 +569,7 @@ func (c *Client) closeStore() error {
 	c.stateMu.Lock()
 	defer c.stateMu.Unlock()
 	defer clear(c.master)
+	c.receipts.clear()
 	c.storageKeyDecoder.Reset()
 	if c.crypto != nil {
 		return c.crypto.Close()

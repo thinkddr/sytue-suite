@@ -598,6 +598,8 @@ export const nl: AppCatalog<typeof en> = {
     'De native apps maken verbinding met sytue.eu. Heeft je organisatie een eigen installatie, log dan in de browser in op haar domein: de suite werkt op het web precies hetzelfde.',
   'downloads.yourSystem': 'Je systeem',
   'downloads.signInToGet': 'Log in om te downloaden',
+  'downloads.direct': 'Download {format}',
+  'downloads.checksums': 'SHA-256-controlesommen verifiëren',
   'downloads.store': 'Bekijk in {format}',
   'downloads.soon': 'Binnenkort in {format}',
   'downloads.browser.text':
@@ -605,6 +607,7 @@ export const nl: AppCatalog<typeof en> = {
   'downloads.browser.link': 'open Sytue One',
   'platform.macos.req': 'macOS 11 of hoger · Apple Silicon en Intel',
   'platform.windows.req': 'Windows 10 of hoger · 64-bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 of hoger',
   'platform.android.req': 'Android 6.0 of hoger',

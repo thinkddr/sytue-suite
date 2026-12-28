@@ -49,6 +49,7 @@ func TestLaBarraAbreElMenuComoEnLaWeb(t *testing.T) {
 	}
 	tr := trInterno(t)
 	rotulo := func(c comando) string { return tr.T(c.clave, nil) }
+	desc := func(c comando) string { return tr.T(c.desc, nil) }
 	ids := func(cs []comando) string {
 		out := make([]string, 0, len(cs))
 		for _, c := range cs {
@@ -56,25 +57,26 @@ func TestLaBarraAbreElMenuComoEnLaWeb(t *testing.T) {
 		}
 		return strings.Join(out, ",")
 	}
-	if got := ids(filtrarComandos("titulo", rotulo)); got != "h1,h2,h3" {
+	// El índice, por lo que dice que hace («…a los títulos de la nota»), como en la web.
+	if got := ids(filtrarComandos("titulo", rotulo, desc)); got != "h1,h2,h3,indice" {
 		t.Errorf("«titulo» deja %s", got)
 	}
-	if got := ids(filtrarComandos("título ", rotulo)); got != "h1,h2,h3" {
+	if got := ids(filtrarComandos("título ", rotulo, desc)); got != "h1,h2,h3,indice" {
 		t.Errorf("«título » deja %s", got)
 	}
-	if got := ids(filtrarComandos("título 1", rotulo)); got != "h1" {
+	if got := ids(filtrarComandos("título 1", rotulo, desc)); got != "h1" {
 		t.Errorf("«título 1» deja %s", got)
 	}
-	if got := ids(filtrarComandos("lista numerada", rotulo)); got != "numeros" {
+	if got := ids(filtrarComandos("lista numerada", rotulo, desc)); got != "numeros" {
 		t.Errorf("«lista numerada» deja %s", got)
 	}
-	if got := ids(filtrarComandos("todo", rotulo)); got != "tarea" {
+	if got := ids(filtrarComandos("todo", rotulo, desc)); got != "tarea" {
 		t.Errorf("«todo» deja %s", got)
 	}
-	if got := ids(filtrarComandos("---", rotulo)); got != "regla" {
+	if got := ids(filtrarComandos("---", rotulo, desc)); got != "regla" {
 		t.Errorf("«---» deja %s", got)
 	}
-	if len(filtrarComandos("", rotulo)) != len(comandos) || len(filtrarComandos("zzz", rotulo)) != 0 {
+	if len(filtrarComandos("", rotulo, desc)) != len(comandos) || len(filtrarComandos("zzz", rotulo, desc)) != 0 {
 		t.Error("sin consulta salen todos y con una que no casa, ninguno")
 	}
 }

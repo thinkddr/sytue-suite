@@ -748,6 +748,16 @@ func (s *servidorBovedaSoloLectura) PQVaultRecords(ctx context.Context, scope st
 	return s.base.PQVaultRecords(ctx, scope, vaultID, after, limit)
 }
 
+// FindPQVaultRecord busca por transacción: leer un secreto con nombre (la clave de un
+// cuaderno) es leer.
+func (s *servidorBovedaSoloLectura) FindPQVaultRecord(ctx context.Context, scope storage.Scope, vaultID, transaction string) (api.PQVaultRecord, bool, error) {
+	finder, ok := s.base.(pqvault.RecordFinder)
+	if !ok {
+		return api.PQVaultRecord{}, false, pqvault.ErrNoFinder
+	}
+	return finder.FindPQVaultRecord(ctx, scope, vaultID, transaction)
+}
+
 func (s *servidorBovedaSoloLectura) ErasePQVault(context.Context, storage.Scope, api.PQVaultErase) (api.PQVaultErased, error) {
 	return api.PQVaultErased{}, ErrBovedaSoloLectura
 }

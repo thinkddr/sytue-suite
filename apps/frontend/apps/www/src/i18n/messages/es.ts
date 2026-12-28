@@ -605,6 +605,8 @@ export const es: AppCatalog<typeof en> = {
     'Las aplicaciones nativas se conectan a sytue.eu. Si tu organización tiene una instalación propia, entra con el navegador en su dominio: la suite funciona igual en la web.',
   'downloads.yourSystem': 'Tu sistema',
   'downloads.signInToGet': 'Inicia sesión para descargar',
+  'downloads.direct': 'Descargar {format}',
+  'downloads.checksums': 'Verificar sumas SHA-256',
   'downloads.store': 'Ver en {format}',
   'downloads.soon': 'Próximamente en {format}',
   'downloads.browser.text':
@@ -612,6 +614,7 @@ export const es: AppCatalog<typeof en> = {
   'downloads.browser.link': 'abrir Sytue One',
   'platform.macos.req': 'macOS 11 o posterior · Apple Silicon e Intel',
   'platform.windows.req': 'Windows 10 o posterior · 64 bits',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bits (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bits',
   'platform.ios.req': 'iOS 14 o posterior',
   'platform.android.req': 'Android 6.0 o posterior',

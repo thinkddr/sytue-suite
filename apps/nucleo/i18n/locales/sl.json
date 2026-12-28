@@ -369,7 +369,6 @@
   "shell.lock.faceIdUsage": "Sytue uporablja Face ID za odklepanje vaše seje, ko odprete aplikacijo.",
   "shell.lock.reason": "odkleniti vašo sejo Sytue",
   "shell.lock.reasonNotebook": "odpreti vaš šifrirani zvezek",
-  "shell.lock.rememberNotebook": "Zapomni si z {metodo} v tej napravi",
   "shell.lock.signInBody": "Ta naprava ne more s prstnim odtisom, obrazom ali geslom potrditi, da ste to vi. Za odpiranje aplikacije z vklopljenim zaklepanjem se prijavite s svojim računom Sytue.",
   "shell.lock.signInTitle": "Prijavite se s svojim računom Sytue",
   "shell.lock.toggle": "Ob odpiranju zahtevaj {metodo}",

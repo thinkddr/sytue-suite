@@ -363,7 +363,6 @@
   "shell.lock.faceIdUsage": "Sytue juża Face ID biex jiftaħ is-sessjoni tiegħek meta tiftaħ l-app.",
   "shell.lock.reason": "tiftaħ is-sessjoni tiegħek ta’ Sytue",
   "shell.lock.reasonNotebook": "tiftaħ in-notebook kriptat tiegħek",
-  "shell.lock.rememberNotebook": "Ftakar b’{metodo} fuq dan l-apparat",
   "shell.lock.signInBody": "Dan l-apparat ma jistax jikkonferma li int b'marka tas-swaba', wiċċ jew password. Biex tiftaħ l-app bil-lokk mixgħul, idħol bil-kont Sytue tiegħek.",
   "shell.lock.signInTitle": "Idħol bil-kont Sytue tiegħek",
   "shell.lock.toggle": "Itlob {metodo} meta tiftaħ",

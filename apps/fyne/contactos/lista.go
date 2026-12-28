@@ -579,6 +579,7 @@ func (p *Pantalla) ponerCabecera(f *FilaContacto, inicial string) {
 func (p *Pantalla) rellenarFila(f *FilaContacto, c api.Contact) {
 	f.Nombre = c.DisplayName()
 	f.Subtitulo = subtituloDe(c)
+	f.Resalte = LeerConsulta(p.Busqueda).texto
 	f.Destacado = p.Destacados[api.CleanUID(c.UID)]
 	f.Foto = nil
 	if p.FotoDe != nil {

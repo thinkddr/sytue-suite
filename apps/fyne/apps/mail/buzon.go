@@ -458,6 +458,11 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Lector.AlDarseDeBaja = b.darseDeBaja
 	p.Menu.AlRedactar, p.Bandeja.AlRedactar, p.Lector.AlRedactar = b.Redactar, b.Redactar, b.Redactar
 	p.Lector.AlResponder = b.responder
+	p.Lector.AlCitar = func(m Mensaje, texto string) { b.responderCitando(m, Responder, texto) }
+	p.Lector.AlEnviarRapida, p.Lector.AlResponderCon, p.Lector.AlDescartarRapida = b.enviarRapida, b.responderCon, b.descarteRapido
+	p.Lector.EsPropia = func(d string) bool {
+		return slices.ContainsFunc(b.direccionesPropias(), func(p string) bool { return mismaDireccion(p) == mismaDireccion(d) })
+	}
 	p.Lector.AlNavegar = b.moverCursor
 	p.Menu.AlAbrir = b.abrirAjuste
 	p.AlVolver = func() { b.cerrarHilo(); b.P.Refrescar() }
@@ -485,6 +490,7 @@ func NuevoBuzon(p *Pantalla, s Servicio) *Buzon {
 	p.Lector.AlTamano = b.ponerTamanoTexto
 	p.Lector.PrimeraVez = b.esPrimeraVez
 	p.Lector.AlAdjuntosDelHilo, p.Lector.AlCopiarConversacion = b.verAdjuntosDelHilo, b.copiarConversacion
+	p.Lector.AlImprimir = b.imprimirConversacion
 	p.Lector.AlEnlaces = b.verEnlaces
 	p.Lector.Importante, p.Lector.AlImportante = b.esImportante, b.marcarImportante
 	p.Lector.AlLimpiar = b.limpiarRemitente
@@ -1166,8 +1172,9 @@ func (b *Buzon) pintarLista() {
 	b.P.Bandeja.TotalNoLeidos = b.noLeidosVista(todas)
 	b.P.Bandeja.SinLeerCarpeta = b.sinLeerDeLaVista()
 	filtradas := todas
-	if b.P.Bandeja.ModoMovil && b.consulta == "" && b.rolVista() == "inbox" &&
-		!b.P.Bandeja.Filtro.cruzaCategorias() {
+	conCategoria := b.P.Bandeja.ModoMovil && b.consulta == "" && b.rolVista() == "inbox" &&
+		!b.P.Bandeja.Filtro.cruzaCategorias()
+	if conCategoria {
 		filtradas = FiltrarPorCategoria(todas, b.P.Bandeja.categoriaActiva(), b.hiloID)
 	}
 	b.P.Bandeja.Conversaciones = FiltrarConversaciones(filtradas, b.P.Bandeja.Filtro, b.hiloID)
@@ -1178,12 +1185,16 @@ func (b *Buzon) pintarLista() {
 	if len(b.P.Bandeja.Conversaciones) == 0 {
 		b.P.Bandeja.Estado = Vacio
 	}
-	// Un filtro que no deja ver NADA de lo cargado no tiene filas que lleguen al final
-	// de la lista, así que nadie pediría la página siguiente: se pide aquí, hasta
-	// TopePaginasFiltro seguidas; después el vacío ofrece «Cargar más». Igual una búsqueda
-	// acotada a su carpeta que deja ver pocas, aunque ahí lo ofrece el pie.
-	pocas := b.P.Bandeja.Estado == Vacio || acotada && len(b.P.Bandeja.Conversaciones) < pocosResultados
-	pedirMas := (b.P.Bandeja.Filtro != FiltroTodas || acotada) && pocas && b.P.Bandeja.HayMas
+	// Una lista sin NADA a la vista no tiene filas que lleguen al final, así que nadie pediría
+	// la página siguiente: se pide aquí, hasta TopePaginasFiltro seguidas; después el vacío
+	// ofrece «Cargar más». Con un filtro y sin él: «Social» en el teléfono decía que no había
+	// nada con el correo en la segunda página, y archivar la primera entera, que ya estabas
+	// al día. Igual con un filtro, una categoría o una búsqueda acotada que dejan ver pocas:
+	// el final está siempre a la vista, y sin el tope tres destacados en un buzón enorme se
+	// traían la carpeta entera. Ahí «Cargar más» lo ofrece el pie.
+	filtrada := acotada || conCategoria || b.P.Bandeja.Filtro != FiltroTodas
+	pocas := b.P.Bandeja.Estado == Vacio || filtrada && len(b.P.Bandeja.Conversaciones) < pocosResultados
+	pedirMas := pocas && b.P.Bandeja.HayMas
 	b.P.Bandeja.FiltroTope = pedirMas && !b.pidiendo && b.paginasFiltro >= TopePaginasFiltro
 	b.P.Bandeja.FalloMas, b.P.Bandeja.SinAutoPagina = b.falloMas, b.falloMas || pedirMas
 	b.pintarHilo()
@@ -1587,18 +1598,18 @@ func (b *Buzon) Parar() {
 
 // MensajeDe traduce un sobre del servicio a lo que pinta la pantalla. Es
 // `toEmailSummary` de `lib/mailrest.ts`: las marcas de IMAP pasan a ser estado y el
-// resto de keywords son ids de etiqueta.
+// resto de keywords son ids de etiqueta. Las fechas llegan en UTC y pasan a la hora de aquí.
 func MensajeDe(m api.MailMessage) Mensaje {
 	x := Mensaje{
 		ID: m.ID, MessageID: m.MessageID, HiloID: m.ThreadID, CarpetaID: m.MailboxID,
-		Asunto: m.Subject, Extracto: m.Preview, Recibido: m.ReceivedAt,
+		Asunto: m.Subject, Extracto: m.Preview, Recibido: m.ReceivedAt.Local(),
 		Leido: m.Has(api.MailFlagSeen), Destacado: m.Has(api.MailFlagFlagged),
 		Respondido: m.Has(api.MailFlagAnswered),
 		ConAdjunto: m.HasAttachment, EnHilo: m.ThreadCount,
 		Autenticacion: Autenticacion{SPF: m.AuthSPF, DKIM: m.AuthDKIM, DMARC: m.AuthDMARC},
 	}
 	if m.UnsnoozedAt != nil {
-		x.Vuelto = *m.UnsnoozedAt
+		x.Vuelto = m.UnsnoozedAt.Local()
 	}
 	if m.From != "" {
 		x.De = []Direccion{{Nombre: m.FromName, Correo: m.From}}

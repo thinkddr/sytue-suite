@@ -26,6 +26,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	motor "git.sytue.eu/sytue/one/apps/nucleo/pdf"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
@@ -304,6 +305,10 @@ func TestLosPasosDelTamanoYDeLaImprenta(t *testing.T) {
 	aplicarEl(t, a)
 	if sale() != nil || p.dialogo != a || !entradaDe(t, a, "Sangre (mm)").Invalida {
 		t.Error("vale una sangre que no hay")
+	}
+	// La marca se ve: se ponía después de repintar el número y el borde rojo no salía.
+	if mal := recorrido.SinRepintar(fyne.CurrentApp().Driver().CanvasForObject(entradaDe(t, a, "Sangre (mm)"))); len(mal) > 0 {
+		t.Errorf("la sangre corregida no se ve marcada: %v", mal)
 	}
 	entradaDe(t, a, "Sangre (mm)").PonerTexto("3")
 	if entradaDe(t, a, "Sangre (mm)").Invalida {

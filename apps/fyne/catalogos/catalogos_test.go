@@ -440,6 +440,27 @@ var literalesQueNoSonClaves = map[string]bool{
 	"offline.shared":            true,
 	"offline.key":               true,
 	"matrix.recovery":           true,
+	// El ejemplo de «ruta de los datos» de una API en Calcus (`calcus/traer_datos_pasos.go`):
+	// lo que se teclea, igual en todos los idiomas.
+	"data.items": true,
+}
+
+// tablaDeTiposDeAviso es la de «Por tipo» del Hub: qué tipos de aviso calla cada fila. Se
+// comparan con el `type` que llega y no se traducen; que sean los de la web lo mira
+// `TestLosTiposDeAvisosSonLosDeLaWeb`.
+const tablaDeTiposDeAviso = "apps/hub/avisos_tipos.go"
+
+// esTipoDeAviso: el campo `Tipos` de una fila o la tabla `TiposPartidos`. El resto de ese
+// fichero, sus rótulos incluidos, se mira como cualquier otro.
+func esTipoDeAviso(n ast.Node) bool {
+	switch n := n.(type) {
+	case *ast.KeyValueExpr:
+		campo, ok := n.Key.(*ast.Ident)
+		return ok && campo.Name == "Tipos"
+	case *ast.ValueSpec:
+		return n.Names[0].Name == "TiposPartidos"
+	}
+	return false
 }
 
 // clavesDelArbol recorre `apps/fyne` y devuelve cada literal con forma de clave con el
@@ -479,6 +500,9 @@ func clavesDelArbol(t *testing.T) []usoDeClave {
 		rel, _ := filepath.Rel("..", p)
 		rel = filepath.ToSlash(rel)
 		ast.Inspect(arbol, func(n ast.Node) bool {
+			if rel == tablaDeTiposDeAviso && esTipoDeAviso(n) {
+				return false
+			}
 			lit, ok := n.(*ast.BasicLit)
 			if !ok || lit.Kind != token.STRING {
 				return true

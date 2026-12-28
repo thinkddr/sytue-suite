@@ -101,8 +101,8 @@ func (b *Bandeja) irASitio(s sitioLista) {
 
 // ---- Buscar solo en esta carpeta ----
 
-// pocosResultados son los que no llenan la lista: por debajo, una búsqueda acotada pide más
-// páginas sola.
+// pocosResultados son los que no llenan la lista: por debajo, un filtro o una búsqueda acotada
+// piden más páginas solos, hasta el tope.
 const pocosResultados = 10
 
 // carpetaDeBusqueda es el nombre de la carpeta desde la que se busca, o vacío si no se puede

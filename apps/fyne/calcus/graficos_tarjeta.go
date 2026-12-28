@@ -687,6 +687,7 @@ func (b *botonTarjeta) CreateRenderer() fyne.WidgetRenderer {
 		glifo: iconos.TrazoEdConTinta(b.icono, iconoSM, b.tinta),
 	}
 	r.objetos = r.aro.Antes(append(r.caja.Objetos(), r.glifo.Objeto())...)
+	r.Refresh() // nace ya con su estado
 	return r
 }
 
@@ -718,7 +719,9 @@ func (r *botonTarjetaRenderer) Refresh() {
 	r.caja.Pintar(fondo, color.NRGBA{})
 	r.aro.Pintar(v)
 	r.aro.Ver(r.b.Enfocado())
-	r.Layout(r.b.Size())
+	if s := r.b.Size(); s.Width > 0 { // sin tamaño todavía: la caja con borde saldría negativa
+		r.Layout(s)
+	}
 }
 
 // ---- en el libro ----

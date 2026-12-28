@@ -79,9 +79,10 @@ func (f *formulario) abrirSelectorFecha(campo *ui.Entrada, previa func() time.Ti
 		}
 	}
 	pintar(valor, valor)
+	var sitio ui.SitioAncla
 	e = ui.MostrarEmergenteEn(c, caja, espacio3, func(ventana, tam fyne.Size) (fyne.Position, fyne.Size) {
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(campo)
-		return ui.ColocarPopover(abs, campo.Size(), tam, ventana), tam
+		abs, mide := sitio.De(campo)
+		return ui.ColocarPopover(abs, mide, tam, ventana), tam
 	})
 }
 

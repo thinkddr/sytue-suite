@@ -314,6 +314,7 @@ func (r *tarjetaRenderer) Refresh() {
 		r.linea.FillColor = r.t.colorFilete(v)
 		r.linea.Refresh()
 	}
+	refrescarHijos([]fyne.CanvasObject{r.t.Cuerpo})
 }
 
 // TonoSolido son los dos colores de `CardIcon`: el relleno SÓLIDO del color de grupo y

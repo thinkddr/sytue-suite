@@ -220,12 +220,13 @@ xcode) shift ;;
   exit 2
   ;;
 esac
-# Las tiendas con agrupación en 7 apps (App Store de iOS, Mac App Store, Microsoft Store /
-# WinGet en Windows y Flathub / Snap en Linux), donde una app puede llevar otras dentro
-# (`conjunto_activo`, ver «SYTUE ONE EN LAS TIENDAS DE APPLE» y ADR 0099).
+# Las tiendas con agrupación en 7 apps (App Store de iOS, Mac App Store, Google Play en
+# Android, Microsoft Store / WinGet en Windows y Flathub / Snap en Linux), donde una app
+# puede llevar otras dentro (`conjunto_activo`, ver «SYTUE ONE EN LAS TIENDAS DE APPLE» y
+# ADR 0099).
 tienda_apple=""
 case "$plataforma" in
-ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
+android | android-sin-firmar | ios | iossimulator | macappstore | windows-tienda | linux-tienda | xcode | plist-simulador | derechos-tienda | refresco-ios | nombre-apple | etiquetas-apple | plist-tienda) tienda_apple=si ;;
 esac
 # La Mac App Store es macOS con otra firma y otra caja; windows-tienda y linux-tienda
 # empaquetan las siete apps por separado (una por paquete) con las secciones del conjunto.
@@ -488,6 +489,7 @@ paquetes() {
 sufijo() { # <plataforma> -> lo que va detrás de `sytue-<bundle>-`
   case "$1" in
   linux) printf 'linux-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
+  deb) printf 'linux-%s.deb' "${LINUX_ARCH:-amd64}" ;;
   linux-tienda) printf 'linux-tienda-%s.tar.xz' "${LINUX_ARCH:-amd64}" ;;
   windows) printf 'windows-amd64-installer.exe' ;;
   windows-tienda) printf 'windows-tienda-amd64-installer.exe' ;;
@@ -1138,8 +1140,8 @@ if [ "$plataforma" = version-code ]; then
   exit $?
 fi
 if [ "$plataforma" = publicables ]; then
-  case "${1:-}" in linux | linux-tienda | windows | windows-tienda | macos | macappstore | android | android-sin-firmar | ios) ;; *)
-    echo "uso: $0 publicables {linux|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
+  case "${1:-}" in linux | deb | linux-tienda | windows | windows-tienda | macos | macappstore | android | android-sin-firmar | ios) ;; *)
+    echo "uso: $0 publicables {linux|deb|linux-tienda|windows|windows-tienda|macos|macappstore|android|android-sin-firmar|ios} [directorio]" >&2
     exit 2
     ;;
   esac
@@ -1153,10 +1155,11 @@ if [ "$plataforma" = publicables ]; then
   # 6ab6cbfb40438575afb17ba6). Lo vigila empaquetar-test.sh.
   lista=paquetes
   case "$1" in android* | ios | macappstore | windows-tienda | linux-tienda) lista=apps_moviles ;; esac
-  # En las tiendas con agrupación en 7 apps (Apple, Windows Store/WinGet, Flathub/Snap),
-  # las que van dentro de otra no salen solas. Android, igual que siempre.
+  # En todas las tiendas de aplicaciones (Apple, Google Play, Windows Store/WinGet,
+  # Flathub/Snap), las que van dentro de otra no salen solas. En Sytue Office (`cmd-local`)
+  # ninguna declara `conjunto_apple`, así que `contenidas_apple` sale vacío.
   dentro=" "
-  case "$1" in ios | macappstore | windows-tienda | linux-tienda) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
+  case "$1" in android* | ios | macappstore | windows-tienda | linux-tienda) dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1 ;; esac
   while read -r b _; do
     [ "$b" = demo ] && continue
     case "$dentro" in *" $b "*) continue ;; esac
@@ -2838,13 +2841,16 @@ if [ "$#" -gt 0 ]; then
     apps+=("$a")
   done
 else
-  # Sin nombrarlas, todas; en las tiendas de Apple, menos las que van dentro de otra.
+  # Sin nombrarlas, todas; en las tiendas con conjunto (Apple, Android, Windows/Linux),
+  # menos las que van dentro de otra (y sin `demo` en Android y tiendas de escritorio).
   dentro=" "
   [ -z "$tienda_apple" ] || dentro=" $(contenidas_apple | tr '\n' ' ')" || exit 1
   for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
     [ -f "$t" ] || continue
-    case "$dentro" in *" $(basename "$(dirname "$t")") "*) continue ;; esac
-    apps+=("$(basename "$(dirname "$t")")")
+    nombre_dir="$(basename "$(dirname "$t")")"
+    if [ "$nombre_dir" = demo ] && { [ "$plataforma" = android ] || [ -n "$tienda_escritorio" ]; }; then continue; fi
+    case "$dentro" in *" $nombre_dir "*) continue ;; esac
+    apps+=("$nombre_dir")
   done
 fi
 [ "${#apps[@]}" -gt 0 ] || {
@@ -3651,12 +3657,12 @@ for app in "${apps[@]}"; do
   con_secciones "$dir" >/dev/null || exit 1
   nombre_icono="$(nombre_movil "$dir")" # android:label, ver nombre_movil
   esquema="$(metadato "$dir" esquema)"
-  # Las apps con LLAMADAS (Rooms, y Cast al emitir) usan el micrófono: piden su permiso en Android y
-  # declaran para qué en el Info.plist, o macOS e iOS las matan al abrirlo. Solo ellas:
-  # un permiso que nadie usa está prohibido (encargo v4 §4).
-  llamadas="$(metadato "$dir" llamadas)"
-  # La imagen dentro de imagen de Android (Cast): el atributo va en el binario (apk_a_aab).
-  pip="$(metadato "$dir" imagenEnImagen)"
+  # Las apps con LLAMADAS (Rooms, y Sytue One por llevar Cast dentro) usan el micrófono:
+  # piden su permiso en Android y declaran para qué en el Info.plist, o macOS e iOS las
+  # matan al abrirlo. Solo ellas: un permiso que nadie usa está prohibido (encargo v4 §4).
+  llamadas="$(alguna_declara "$dir" llamadas)"
+  # La imagen dentro de imagen de Android (Cast, dentro de Sytue One): el atributo va en el binario (apk_a_aab).
+  pip="$(alguna_declara "$dir" imagenEnImagen)"
   # Las apps DUEÑAS DE UN HOST de la web (Rooms, `enlaces = "rooms"`): sus enlaces
   # https —el de una reunión, `rooms.<dominio>/?rooms=<id>`— abren la app en Android
   # (App Links, `autoVerify`) si el sitio publica su `assetlinks.json`. El dominio es
@@ -3692,7 +3698,8 @@ for app in "${apps[@]}"; do
   fi
   if [ "$app" = hub ] && [ "$ARBOL" != cmd-local ]; then
     servicio_avisos=si
-    permisos_extra+=(android.permission.FOREGROUND_SERVICE android.permission.FOREGROUND_SERVICE_SPECIAL_USE)
+    [ "$llamadas" = si ] || permisos_extra+=(android.permission.FOREGROUND_SERVICE)
+    permisos_extra+=(android.permission.FOREGROUND_SERVICE_SPECIAL_USE)
   fi
   [ -n "$appid" ] && [ -n "$nombre" ] || {
     echo "::error::apps/fyne/cmd/$app: FyneApp.toml sin ID o sin Name" >&2
@@ -3787,6 +3794,7 @@ for app in "${apps[@]}"; do
     # recompone el lienzo con size.Event: TODAS las apps conservan su actividad,
     # incluida una sin imagen en imagen, en vez de recrearla al girar.
     libname="$(printf '%s' "$nombre" | sed 's/[^a-zA-Z0-9]/_/g')"
+    esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
     sesion_queries=""
     sesion_components=""
     # Sytue Office no tiene sesión que compartir (PLAN-EDICION-LOCAL §7.2): sin broker. Lo
@@ -3832,7 +3840,7 @@ $1}
 			<action android:name="android.intent.action.VIEW" />
 			<category android:name="android.intent.category.DEFAULT" />
 			<category android:name="android.intent.category.BROWSABLE" />
-			<data android:scheme="$esquema" />$(android_esquemas_extra "$esquemas_extra")
+			<data android:scheme="$esquema" />$(android_esquemas_extra "$esquemas_extra$esquemas_sec")
 		</intent-filter>$(filtro_enlaces "$host_enlaces")$(filtro_documentos "$tipos")
 	</activity>
 
@@ -3871,7 +3879,7 @@ XML
         # ASLR. Lo comprueba verificar_pie al publicarlo.
         etiquetas=()
         [ -z "$tienda_escritorio" ] || etiquetas=(--tags "$(etiquetas_go "$dir")")
-        CC="$CC_DESTINO" GOFLAGS="-trimpath -buildmode=pie$(goflags_oauth)" CGO_ENABLED=1 GOOS=linux GOARCH="$arch" \
+        CC="$CC_DESTINO" GOFLAGS="-trimpath -buildmode=pie -ldflags=-s -ldflags=-w$(goflags_oauth)" CGO_ENABLED=1 GOOS=linux GOARCH="$arch" \
           compilar_fyne "$exe" ${etiquetas[@]+"${etiquetas[@]}"}
         ;;
       windows)
@@ -3887,14 +3895,15 @@ XML
         # trae `__stack_chk_fail` propio: sin libssp el enlazado de GLFW falla. El
         # nombre de fichero y no `-lssp`, porque `ld` preferiría `libssp.dll.a` y
         # el .exe pediría en Windows una libssp-0.dll que nadie instala.
-        # GOFLAGS también: la recompilación de `fyne package` solo pone -trimpath con
-        # --release, y es su binario el que se publica. Por eso los identificadores OAuth
-        # de Sytue Office van en GOFLAGS (los lee esa recompilación) y en la orden.
-        goflags_windows="-trimpath$(goflags_oauth)"
+        # GOFLAGS también: la recompilación de `fyne package` solo pone -trimpath y
+        # -s -w con --release, y es su binario el que se publica. Sin `-s -w`, los
+        # catorce .exe del bundle Sytue One pasan de 2 GiB sin comprimir y makensis
+        # falla con error #12345 (límite de mmap de 32 bits de NSIS).
+        goflags_windows="-trimpath -ldflags=-s -ldflags=-w$(goflags_oauth)"
         # shellcheck disable=SC2030,SC2031 # a propósito: el subshell acota el export a esta app
         export CC="$CC_DESTINO" CGO_ENABLED=1 GOOS=windows GOARCH=amd64 GOFLAGS="$goflags_windows" \
           CGO_LDFLAGS="-L$ESCENARIO/gl-diferido ${CGO_LDFLAGS:-} -l:libssp.a -ldelayimp"
-        go build -tags "$(etiquetas_go "$dir")" -trimpath -ldflags "-H windowsgui$(ldflags_oauth)" -o "$exe" .
+        go build -tags "$(etiquetas_go "$dir")" -trimpath -ldflags "-s -w -H windowsgui$(ldflags_oauth)" -o "$exe" .
         ;;
       macos)
         # La variante de la Mac App Store, con su etiqueta: sin actualizador propio y con
@@ -3931,6 +3940,9 @@ XML
     extra=()
     # `--certificate`: sin él la CLI deja CODE_SIGN_IDENTITY vacío en el proyecto que
     # genera. El perfil es el de ESTA app (su App ID), no uno para todas.
+    if [ "$plataforma" = android ] && conjunto_activo "$dir"; then
+      extra+=(--name "$nombre")
+    fi
     if [ "$plataforma" = ios ]; then
       perfil_ios="${SYTUE_IOS_PROFILE:-}"
       [ -n "$perfil_ios" ] || perfil_ios="$(bash "$AQUI/apple-firma.sh" perfil "$appid")" || exit 1
@@ -4508,6 +4520,80 @@ case "$plataforma" in linux | windows | macos)
     rm -rf "$publicado"
     case "$plataforma" in
     linux)
+      # Paquete nativo .deb para Ubuntu y Debian, con la misma disposición bajo /usr
+      # que instalar.sh aplica en su prefijo (binarios en /usr/bin, .desktop/iconos/MIME
+      # en /usr/share). Se construye antes de añadir instalar.sh para no incluirlo.
+      if command -v dpkg-deb >/dev/null 2>&1; then
+        deb_out="$SALIDA/sytue-$b-$(sufijo deb)"
+        deb_root="$(mktemp -d)"
+        mkdir -p "$deb_root/DEBIAN" "$deb_root/usr/bin" "$deb_root/usr/share/applications" "$deb_root/usr/share/pixmaps"
+        for exe in "$caja/sytue-$b"/bin/*; do
+          [ -f "$exe" ] || continue
+          install -m 0755 "$exe" "$deb_root/usr/bin/$(basename "$exe")"
+        done
+        for d in "$caja/sytue-$b"/share/applications/*.desktop; do
+          [ -f "$d" ] || continue
+          dn="$(basename "$d" .desktop)"
+          [ ! -f "$caja/sytue-$b/share/pixmaps/$dn.png" ] ||
+            install -m 0644 "$caja/sytue-$b/share/pixmaps/$dn.png" "$deb_root/usr/share/pixmaps/$dn.png"
+          sed -e 's|^Exec=|Exec=/usr/bin/|' -e "s|^Icon=.*|Icon=/usr/share/pixmaps/$dn.png|" "$d" \
+            >"$deb_root/usr/share/applications/$dn.desktop"
+          chmod 0644 "$deb_root/usr/share/applications/$dn.desktop"
+        done
+        for m in "$caja/sytue-$b"/share/kio/servicemenus/*.desktop; do
+          [ -f "$m" ] || continue
+          mn="$(basename "$m" .desktop)"
+          mkdir -p "$deb_root/usr/share/kio/servicemenus"
+          sed -e 's|^Exec=|Exec=/usr/bin/|' -e "s|^Icon=.*|Icon=/usr/share/pixmaps/$mn.png|" "$m" \
+            >"$deb_root/usr/share/kio/servicemenus/$mn.desktop"
+          chmod 0755 "$deb_root/usr/share/kio/servicemenus/$mn.desktop"
+        done
+        for sp in "$caja/sytue-$b"/share/krunner/dbusplugins/*.desktop "$caja/sytue-$b"/share/gnome-shell/search-providers/*.ini; do
+          [ -f "$sp" ] || continue
+          rel="${sp#"$caja/sytue-$b/"}"
+          mkdir -p "$deb_root/usr/$(dirname "$rel")"
+          sed 's|^Icon=\(.*\)|Icon=/usr/share/pixmaps/\1.png|' "$sp" >"$deb_root/usr/$rel"
+          chmod 0644 "$deb_root/usr/$rel"
+        done
+        for x in "$caja/sytue-$b"/share/mime/packages/*.xml; do
+          [ -f "$x" ] || continue
+          mkdir -p "$deb_root/usr/share/mime/packages"
+          install -m 0644 "$x" "$deb_root/usr/share/mime/packages/$(basename "$x")"
+        done
+        cat >"$deb_root/DEBIAN/control" <<CTL
+Package: sytue-$b
+Version: $version
+Section: utils
+Priority: optional
+Architecture: $arch
+Maintainer: Sytue Projects, S.L. <hola@sytue.eu>
+Homepage: https://sytue.eu
+Depends: libc6, libgl1, libx11-6, libxcursor1, libxrandr2, libxinerama1, libxi6, libxxf86vm1
+Recommends: wl-clipboard
+Description: $nb
+ Aplicaciones nativas de $nb para escritorio en Ubuntu y Debian.
+CTL
+        chmod 0644 "$deb_root/DEBIAN/control"
+        for hook in postinst postrm; do
+          cat >"$deb_root/DEBIAN/$hook" <<'HOOK'
+#!/bin/sh
+set -e
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications || true
+fi
+if command -v update-mime-database >/dev/null 2>&1; then
+  update-mime-database /usr/share/mime >/dev/null 2>&1 || true
+fi
+HOOK
+          chmod 0755 "$deb_root/DEBIAN/$hook"
+        done
+        # En contenedores con umask 0000, mkdir crea directorios 0777 y dpkg-deb exige 0755..0775.
+        find "$deb_root" -type d -exec chmod 0755 {} +
+        rm -f "$deb_out"
+        dpkg-deb --root-owner-group --build "$deb_root" "$deb_out" >/dev/null
+        rm -rf "$deb_root"
+        echo "✓ $deb_out: $nb (.deb)"
+      fi
       # Una carpeta `sytue-<bundle>/` con bin/, share/ y el instalador: se descomprime
       # donde sea y `./instalar.sh` (o `sudo ./instalar.sh`) lo registra todo.
       instalar_sh "$nb" >"$caja/sytue-$b/instalar.sh"

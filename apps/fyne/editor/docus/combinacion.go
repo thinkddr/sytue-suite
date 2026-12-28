@@ -34,6 +34,7 @@ const (
 	cmdOrigen     editor.Comando = "mergeSource" // valor: el origen en JSON, o "" para quitarlo
 	cmdCampo      editor.Comando = "mergeField"  // valor: el nombre del campo
 	cmdReemplazar editor.Comando = "mergeReplace"
+	cmdFormulario editor.Comando = "formField" // valor: el HTML del campo
 )
 
 // Anchos de los desplegables: `w-72`, `w-52` y `w-60`.
@@ -64,6 +65,14 @@ func (f *Folio) ordenCombinacion(c editor.Comando, valor string) bool {
 		e := f.edicion(f.cur.b)
 		e.InsertarCampoCombinacion(f.cur.p, valor)
 		f.irA(e.Lugar, f.cur.p+1)
+		f.reestructurado()
+	case cmdFormulario:
+		f.antesDeCambiar(false)
+		f.borrarSeleccion()
+		e := f.edicion(f.cur.b)
+		if e.InsertarCampoFormulario(f.cur.p, valor) {
+			f.irA(e.Lugar, f.cur.p+1)
+		}
 		f.reestructurado()
 	case cmdReemplazar:
 		o := f.doc.OrigenCombinacion()

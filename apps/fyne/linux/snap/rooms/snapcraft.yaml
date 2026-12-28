@@ -41,8 +41,9 @@ parts:
     parse-info:
       - usr/share/metainfo/eu.sytue.rooms.metainfo.xml
     override-build: |
-      install -Dm755 sytue-rooms/bin/sytue-rooms "$CRAFT_PART_INSTALL/bin/sytue-rooms"
-      install -Dm644 sytue-rooms/share/applications/eu.sytue.rooms.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.rooms.desktop"
-      install -Dm644 sytue-rooms/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png"
-      install -Dm644 sytue-rooms/share/metainfo/eu.sytue.rooms.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.rooms.metainfo.xml"
+      src=sytue-rooms; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-rooms "$CRAFT_PART_INSTALL/bin/sytue-rooms"
+      install -Dm644 "$src"/share/applications/eu.sytue.rooms.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.rooms.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.rooms.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.rooms.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.rooms.metainfo.xml"
       craftctl set version="__SYTUE_VERSION__"

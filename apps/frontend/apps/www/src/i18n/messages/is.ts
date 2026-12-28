@@ -570,6 +570,8 @@ export const is: AppCatalog<typeof en> = {
     'Innbyggðu forritin tengjast sytue.eu. Ef fyrirtækið þitt er með eigin uppsetningu skaltu skrá þig inn í vafranum á léni þess: svítan virkar eins á vefnum.',
   'downloads.yourSystem': 'Kerfið þitt',
   'downloads.signInToGet': 'Skráðu þig inn til að sækja',
+  'downloads.direct': 'Sækja {format}',
+  'downloads.checksums': 'Staðfesta SHA-256 gátsummur',
   'downloads.store': 'Skoða í {format}',
   'downloads.soon': 'Væntanlegt í {format}',
   'downloads.browser.text':
@@ -577,6 +579,7 @@ export const is: AppCatalog<typeof en> = {
   'downloads.browser.link': 'opna Sytue One',
   'platform.macos.req': 'macOS 11 eða nýrra · Apple Silicon og Intel',
   'platform.windows.req': 'Windows 10 eða nýrra · 64 bita',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bita (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bita',
   'platform.ios.req': 'iOS 14 eða nýrra',
   'platform.android.req': 'Android 6.0 eða nýrra',

@@ -237,7 +237,6 @@ export const lt: Catalog = {
   'shell.lock.signInTitle': 'Prisijunkite su savo Sytue paskyra',
   'shell.lock.signInBody':
     'Šis įrenginys negali piršto atspaudu, veidu ar slaptažodžiu patvirtinti, kad tai jūs. Kad atidarytumėte programą su įjungtu užraktu, prisijunkite su savo Sytue paskyra.',
-  'shell.lock.rememberNotebook': 'Įsiminti naudojant {metodo} šiame įrenginyje',
   'shell.documentsProvider.openApp': 'Atidarykite Sytue Drive, kad matytumėte savo failus čia.',
   'shell.crash.notice': 'Praėjusį kartą programa {app} užsidarė dėl klaidos.',
   'shell.crash.copy': 'Kopijuoti ataskaitą',

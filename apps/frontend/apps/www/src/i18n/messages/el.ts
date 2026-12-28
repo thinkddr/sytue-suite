@@ -623,6 +623,8 @@ export const el: AppCatalog<typeof en> = {
     'Οι εγγενείς εφαρμογές συνδέονται στο sytue.eu. Αν ο οργανισμός σας έχει δική του εγκατάσταση, συνδεθείτε από το πρόγραμμα περιήγησης στον τομέα του: η σουίτα λειτουργεί το ίδιο στο web.',
   'downloads.yourSystem': 'Το σύστημά σας',
   'downloads.signInToGet': 'Συνδεθείτε για λήψη',
+  'downloads.direct': 'Λήψη {format}',
+  'downloads.checksums': 'Επαλήθευση αθροισμάτων SHA-256',
   'downloads.store': 'Προβολή στο {format}',
   'downloads.soon': 'Σύντομα στο {format}',
   'downloads.browser.text':
@@ -630,6 +632,7 @@ export const el: AppCatalog<typeof en> = {
   'downloads.browser.link': 'ανοίξτε το Sytue One',
   'platform.macos.req': 'macOS 11 ή νεότερο · Apple Silicon και Intel',
   'platform.windows.req': 'Windows 10 ή νεότερα · 64 bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bit',
   'platform.ios.req': 'iOS 14 ή νεότερο',
   'platform.android.req': 'Android 6.0 ή νεότερο',

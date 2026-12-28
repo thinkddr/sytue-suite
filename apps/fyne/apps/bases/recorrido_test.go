@@ -153,7 +153,7 @@ func TestParidadMovilBases(t *testing.T) {
 	if _, esCol := bl.Layout.(ui.Columna); !esCol {
 		t.Errorf("a 390 px barraLectura debe apilarse en ui.Columna, layout=%T", bl.Layout)
 	}
-	pulsar(t, w2, "Fila 1")
+	pulsar(t, w2, "Abrir la fila 1")
 	var conFlujo, conBorde bool
 	enCapas(w2, func(o fyne.CanvasObject) {
 		switch x := o.(type) {

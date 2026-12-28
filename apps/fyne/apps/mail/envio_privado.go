@@ -290,7 +290,7 @@ func (b *Buzon) avisarEnvioTrasFusion(rd *redaccion, programado bool, cuando tim
 	b.cerrar(rd)
 	b.alGuardarBorrador()
 	if programado {
-		b.P.Avisar(ui.AvisoInfo, t.T("compose.scheduleAfterMerge", nil), FechaLarga(b.P.Locale, cuando))
+		b.P.Avisar(ui.AvisoInfo, t.T("compose.scheduleAfterMerge", nil), FechaLarga(b.P.Locale, cuando.Local()))
 		return
 	}
 	b.P.Avisar(ui.AvisoInfo, t.T("compose.sendAfterMerge", nil), "")
@@ -565,7 +565,7 @@ func (b *Buzon) alConfirmarEnvioPrivado(rd *redaccion, port api.PrivateMailOutbo
 	}
 	if state.programado {
 		b.cargarProgramados()
-		b.P.Avisar(ui.AvisoExito, t.T("compose.scheduled", nil), FechaLarga(b.P.Locale, status.ReleaseAt))
+		b.P.Avisar(ui.AvisoExito, t.T("compose.scheduled", nil), FechaLarga(b.P.Locale, status.ReleaseAt.Local()))
 		return
 	}
 	notice := ui.NuevoAviso(ui.AvisoExito, t.T("compose.sent", nil), "")

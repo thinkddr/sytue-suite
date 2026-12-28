@@ -109,6 +109,11 @@ type TarjetaMensaje struct {
 	// fallo es la franja de «No se ha podido cargar el mensaje entero» (cuerpo_fallido.go).
 	fallo      *fyne.Container
 	falloClave string
+	// elector deja elegir el cuerpo en texto y capaElector es lo que se coloca; elegidos son
+	// sus líneas (elegir_texto.go). Con formato, el elector es el de la prosa.
+	elector     *ui.Elector
+	capaElector fyne.CanvasObject
+	elegidos    textoDeTarjeta
 }
 
 var (
@@ -604,6 +609,9 @@ type tarjetaRenderer struct {
 	trozos, trozosCita []trozoPintado
 	lineas, lineasCita int
 	carga              *ui.Esqueleto
+	// texto y cita, con sus líneas repartidas: lo que se puede elegir.
+	texto, cita        string
+	enLineas, enCitada []string
 	// Los adjuntos: el filete, el rótulo en versalitas, una fila por adjunto (o la
 	// caja de «trae adjuntos») y la clave con la que se sabe si hay que rehacerlos.
 	fileteAdj *canvas.Rectangle
@@ -755,6 +763,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 	}
 	var zonas []zonaEnlace
 	letra := t.letra()
+	yTexto, yCita := y, float32(-1)
 	y, zonas = colocarTramos(r.parrafo, r.trozos, letra, r.lineas, x, y, zonas)
 	if r.fallo != nil {
 		h := franjaLayout{}.alto(r.fallo.Objects, util)
@@ -772,6 +781,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 			r.barraCita.Show()
 			r.barraCita.Move(fyne.NewPos(x, y))
 			r.barraCita.Resize(fyne.NewSize(barraCitaAncho, float32(r.lineasCita)*letra.Linea))
+			yCita = y
 			y, zonas = colocarTramos(r.citadas, r.trozosCita, letra, r.lineasCita, x+sangriaCita, y, zonas)
 		} else {
 			r.barraCita.Hide()
@@ -780,6 +790,7 @@ func (r *tarjetaRenderer) Layout(tam fyne.Size) {
 		r.barraCita.Hide()
 	}
 	t.zonas = zonas
+	r.colocarElector(fyne.NewPos(x, yTexto), yCita, fyne.NewSize(util, y-yTexto))
 	if r.carga.Visible() {
 		r.carga.Move(fyne.NewPos(x, y+tema.Espacio(3)))
 		r.carga.Resize(fyne.NewSize(util*0.6, esqueletoCuerpo))
@@ -1012,6 +1023,7 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	r.lineas = len(lineas)
 	r.parrafo, r.trozos, c2 = pintarTramos(r.parrafo, htmltext.TramosDeLineas(texto, lineas, enlazar), t.letra(), tintaCuerpo, v)
 	c3 = r.pintarCita(v, conCita, cita, citadas, enlazar)
+	r.texto, r.cita, r.enLineas, r.enCitada = texto, cita, lineas, citadas
 	verlo(r.carga, t.Expandida && cargando && t.Mensaje.Extracto != "")
 	clavePlano := "reader.viewPlain"
 	if t.plano {
@@ -1028,7 +1040,8 @@ func (r *tarjetaRenderer) pintarCuerpo(v tema.Variante) bool {
 	fallo := t.franjaDeFallo()
 	c6 := fallo != r.fallo
 	r.fallo = fallo
-	return c1 || c2 || c3 || c4 || c5 || c6
+	c7 := r.verElector(enlazar && len(lineas) > 0)
+	return c1 || c2 || c3 || c4 || c5 || c6 || c7
 }
 
 // pintarCita pone el botón de la cita con el rótulo de su estado y el galón que dice
@@ -1129,6 +1142,9 @@ func (r *tarjetaRenderer) montar() {
 	r.objetos = append(r.objetos, r.avisoIcon.Objeto())
 	for _, l := range r.aviso {
 		r.objetos = append(r.objetos, l)
+	}
+	if t := r.t; t.capaElector != nil {
+		r.objetos = append(r.objetos, t.capaElector) // debajo de las letras
 	}
 	for _, l := range r.parrafo {
 		r.objetos = append(r.objetos, l)

@@ -1,0 +1,40 @@
+[
+ {
+  "tipo": "text",
+  "nombre": "  Nombre completo ",
+  "marcador": "",
+  "html": "<span data-formfield=\"text\" data-name=\"Nombre completo\" data-placeholder=\"Texto\"></span>"
+ },
+ {
+  "tipo": "text",
+  "nombre": "A \"B\" <c> & d'e",
+  "marcador": " Tu <nombre> ",
+  "html": "<span data-formfield=\"text\" data-name=\"A &quot;B&quot; &lt;c&gt; &amp; d&#39;e\" data-placeholder=\"Tu &lt;nombre&gt;\"></span>"
+ },
+ {
+  "tipo": "checkbox",
+  "nombre": "Acepto",
+  "marcada": false,
+  "html": "<span data-formfield=\"checkbox\" contenteditable=\"false\" data-name=\"Acepto\" data-checked=\"0\"></span>"
+ },
+ {
+  "tipo": "checkbox",
+  "nombre": "Acepto",
+  "marcada": true,
+  "html": "<span data-formfield=\"checkbox\" contenteditable=\"false\" data-name=\"Acepto\" data-checked=\"1\"></span>"
+ },
+ {
+  "tipo": "select",
+  "nombre": "Talla",
+  "opciones": "S | M|L|| M ",
+  "marcador": "",
+  "html": "<span data-formfield=\"select\" contenteditable=\"false\" data-name=\"Talla\" data-options=\"S|M|L\" data-value=\"\" data-placeholder=\"Elegir…\"></span>"
+ },
+ {
+  "tipo": "select",
+  "nombre": "Talla",
+  "opciones": "\"grande\" | <x>",
+  "marcador": "Una",
+  "html": "<span data-formfield=\"select\" contenteditable=\"false\" data-name=\"Talla\" data-options=\"&quot;grande&quot;|&lt;x&gt;\" data-value=\"\" data-placeholder=\"Una\"></span>"
+ }
+]

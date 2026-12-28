@@ -183,8 +183,13 @@ func PantallaExplorar(v Vista, d Explorar) *fyne.Container {
 	}
 	directos, videos := Filtrar(d.Directos, d.Texto), Filtrar(d.Videos, d.Texto)
 	if len(directos)+len(videos) == 0 {
-		return Pagina(v, append(bloques, ui.Bloque{Obj: VacioIlustrado(v, iconos.VacioBusqueda,
-			v.Traduce("explore.noMatch", i18n.Vars{"query": d.Texto}), "", nil)})...)
+		bloques = append(bloques, ui.Bloque{Obj: VacioIlustrado(v, iconos.VacioBusqueda,
+			v.Traduce("explore.noMatch", i18n.Vars{"query": d.Texto}), "", nil)})
+		// Se busca en lo cargado: si quedan más, puede estar ahí. Sin el botón no había salida.
+		if d.HayMas {
+			bloques = append(bloques, ui.Bloque{Obj: botonMas(v, d.CargandoMas, d.AlMas)})
+		}
+		return Pagina(v, bloques...)
 	}
 	bloques = append(bloques, seccionVideos(v, v.Traduce("explore.live"), directos, d.AlAbrir)...)
 	bloques = append(bloques, seccionVideos(v, v.Traduce("explore.videos"), videos, d.AlAbrir)...)

@@ -26,13 +26,13 @@ import (
 // Tabla · (herramientas de tabla, con el cursor en una) · Imagen · Enlace · Elementos ·
 // Comentario.
 //
-// Formas, Gráfico y SmartArt van en `figuras.go`.
+// Formas, Gráfico y SmartArt van en `figuras.go`, y el editor de «Dibujo» en
+// `dibujoeditor.go`.
 //
-// El grupo «Formulario» (rellenar y ver respuestas) va en `formularios.go`.
+// El grupo «Formulario» (insertar los campos, rellenar y ver respuestas) va en `formularios.go`.
 //
 // ponytail: falta Power BI. El informe se conserva y se pinta como bloque atómico
-// (`rico/atomicos.go`); falta el diálogo que lo inserta. Del grupo «Formulario» faltan los
-// tres popovers que insertan campos nuevos (`CampoFieldPanel`).
+// (`rico/atomicos.go`); falta el diálogo que lo inserta.
 
 // MaxImagen es el tope de la web para una imagen del documento: la data: URL entera,
 // porque el documento viaja entero en cada guardado.
@@ -110,7 +110,10 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 	)
 	if f != nil {
 		grupos = append(grupos, grupoFormas(c, f, inerte), editor.SeparadorGrupos(), grupoGrafico(c, f, inerte), editor.SeparadorGrupos(),
-			grupoSmart(c, f, inerte), editor.SeparadorGrupos())
+			grupoSmart(c, f, inerte), editor.SeparadorGrupos(), grupoDibujo(c, f, inerte), editor.SeparadorGrupos())
+		if c.ConexionesPowerBI != nil {
+			grupos = append(grupos, grupoInforme(c), editor.SeparadorGrupos())
+		}
 	}
 	// Las herramientas de la imagen seleccionada, contextuales como las de tabla.
 	if f != nil && formato.Imagen {

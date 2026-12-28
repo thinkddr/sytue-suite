@@ -67,6 +67,7 @@ function montar(
   lista = convs,
   alFiltrar: (f: FiltroRapido) => void = () => {},
   alSeguir: (() => void) | null = null,
+  mas: { cargando?: boolean; leerTodo?: () => void } = {},
 ) {
   const host = document.createElement('div');
   document.body.appendChild(host);
@@ -86,7 +87,8 @@ function montar(
         query=""
         searchMode={false}
         hasMore={false}
-        loadingMore={false}
+        loadingMore={mas.cargando ?? false}
+        onMarkAllRead={mas.leerTodo ?? null}
         onLoadMore={nada}
         onQueryChange={nada}
         onSelect={nada}
@@ -190,4 +192,31 @@ test('en cuanto el filtro enseña algo, o no queda qué pedir, la cuenta vuelve 
       paginas: TOPE_PAGINAS_FILTRO,
     }),
   ).toBe('reiniciar');
+});
+
+// La línea del recuento envuelve a una segunda fila en la columna de 320 px. Al vaciarse la
+// lista se quitaba, la franja de filtros subía bajo el cursor y pulsar otra vez en el mismo
+// sitio ya no quitaba el filtro.
+test('un filtro sin nada que enseñar no quita la línea del recuento', () => {
+  const host = montar('destacadas', [], undefined, null, { leerTodo: () => {} });
+  expect(host.textContent).toContain('0 conversaciones');
+  expect(host.textContent).toContain('Marcar todo como leído');
+  document.body.innerHTML = '';
+});
+
+test('mientras el filtro mira las páginas que faltan, carga: no dice que no hay nada', () => {
+  const host = montar('destacadas', [], undefined, null, { cargando: true });
+  expect(host.textContent).not.toContain('Nada de aquí cumple este filtro');
+  expect(host.querySelector('[role="status"]')?.textContent).toContain('Cargando');
+  document.body.innerHTML = '';
+});
+
+test('sin filtro, una lista vacía con páginas por mirar ofrece seguir y no felicita', () => {
+  let seguir = 0;
+  const host = montar('todas', [], undefined, () => (seguir += 1));
+  act(() =>
+    [...host.querySelectorAll('button')].find((b) => b.textContent === 'Cargar más')?.click(),
+  );
+  expect(seguir).toBe(1);
+  document.body.innerHTML = '';
 });

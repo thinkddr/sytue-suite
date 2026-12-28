@@ -66,13 +66,15 @@ func TestLasSeccionesYaNoSeQuedanCargando(t *testing.T) {
 		}
 	}
 
+	p.entrarEn(Recientes)
 	p.cargadorDe(Recientes)()
-	if r := p.sec.recientes; r.Fase != Exito || len(r.Elementos) != 1 || !r.HayMas || r.Elementos[0].Ruta != "/Actas/acta.md" {
+	if r := p.explor; r.Fase != Exito || len(r.Elementos) != 1 || !r.HayMas || r.Elementos[0].Ruta != "/Actas/acta.md" {
 		t.Errorf("Recientes: %d %+v", r.Fase, r.Elementos)
 	}
 
+	p.entrarEn(Favoritos)
 	p.cargadorDe(Favoritos)()
-	if d := p.sec.destacados; d.Fase != Exito || len(d.Elementos) != 2 || d.Elementos[0].ID != "f2" || !d.Elementos[1].Carpeta {
+	if d := p.explor; d.Fase != Exito || len(d.Elementos) != 2 || d.Elementos[0].ID != "f2" || !d.Elementos[1].Carpeta {
 		t.Errorf("Destacados no conserva el orden del servicio: %+v", d.Elementos)
 	}
 
@@ -152,7 +154,8 @@ func TestLasSeccionesSePintan(t *testing.T) {
 	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro} {
 		for _, fase := range []Fase{Cargando, Exito, Vacia, Fallo, SinSesion, SinConexion} {
 			favs := map[string]bool{"f1": true}
-			vp := NuevaVistaPlana(tr, Recientes, favs)
+			vp := NuevoExplorador(tr)
+			vp.Plana, vp.Favoritos = Recientes, favs
 			vp.Fase, vp.Ventana, vp.HayMas = fase, 1280, true
 			vp.Elementos = []Elemento{{ID: "f1", Nombre: "acta.md", Tamano: 10, Ruta: "/Actas/acta.md"}}
 			c := NuevaVistaCompartido(tr)

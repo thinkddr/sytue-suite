@@ -782,3 +782,17 @@ func TestElBotonDeIconoDelCarrilLlevaElRellenoAmbar(t *testing.T) {
 		t.Error("fuera del carril el glifo también sale con el relleno ámbar")
 	}
 }
+
+// TestElIconoDelCarrilNaceConLaTintaDeSuRotulo: atenuado en reposo desde el primer pintado.
+//
+// VISTO EN ROJO (2026-12-28, con el recorrido): cada vez que el carril se rehacía, sus
+// iconos salían encendidos hasta pasar el ratón por encima o cambiar de sitio.
+func TestElIconoDelCarrilNaceConLaTintaDeSuRotulo(t *testing.T) {
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	d := iconos.Trazo(iconos.Papelera, 18, "sidebar-fg", v)
+	f := NuevaFilaLateral("Recibidos", d.Objeto(), nil)
+	test.WidgetRenderer(f)
+	if _, quiero := f.colores(v); d.Tinta() != quiero {
+		t.Errorf("el icono recién puesto va en %v y su rótulo en %v", d.Tinta(), quiero)
+	}
+}

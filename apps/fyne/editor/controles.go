@@ -5,9 +5,11 @@ package editor
 
 import (
 	"image/color"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
@@ -266,7 +268,8 @@ var (
 const ColumnasPaleta = 6
 
 // MuestraCinta es RibbonColorSwatch: el botón con el glifo y, debajo, la barrita del
-// color actual; al pulsarlo, la paleta.
+// color actual; al pulsarlo, la paleta. Sin icono, el color llena su sitio, como un
+// `<input type="color">`.
 type MuestraCinta struct {
 	activable
 
@@ -275,6 +278,9 @@ type MuestraCinta struct {
 	Color    string
 	Paleta   []string
 	AlElegir func(color string)
+	// Libre pone bajo la paleta un campo para escribir cualquier otro color: es lo que da el
+	// `<input type="color">` de la web y una paleta sola no.
+	Libre bool
 
 	ctx       *Contexto
 	emergente *ui.Emergente
@@ -307,23 +313,57 @@ func (m *MuestraCinta) abrir() {
 		m.emergente.Cerrar()
 		return
 	}
+	elegir := func(c string) {
+		m.emergente.Cerrar()
+		m.Color = c
+		m.Refresh()
+		if m.AlElegir != nil {
+			m.AlElegir(c)
+		}
+	}
 	celdas := make([]fyne.CanvasObject, len(m.Paleta))
 	for i, c := range m.Paleta {
 		nombre := m.ctx.Traducir("palette.color", i18n.Vars{"hex": c})
 		if c == "transparent" {
 			nombre = m.ctx.Traducir("palette.none")
 		}
-		celdas[i] = nuevaCeldaPaleta(c, nombre, c == m.Color, func() {
-			m.emergente.Cerrar()
-			m.Color = c
-			m.Refresh()
-			if m.AlElegir != nil {
-				m.AlElegir(c)
-			}
-		})
+		celdas[i] = nuevaCeldaPaleta(c, nombre, strings.EqualFold(c, m.Color), func() { elegir(c) })
 	}
 	m.paleta = &rejillaPaleta{celdas: celdas}
-	m.emergente = ui.MostrarEmergente(m, m.paleta, RellenoPaleta)
+	var cuerpo fyne.CanvasObject = m.paleta
+	if m.Libre {
+		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, m.paleta, m.campoLibre(elegir))
+	}
+	m.emergente = ui.MostrarEmergente(m, cuerpo, RellenoPaleta)
+}
+
+// campoLibre es el del color escrito, con o sin su `#`; Intro lo pone si es un color.
+func (m *MuestraCinta) campoLibre(elegir func(string)) *ui.Entrada {
+	e := ui.NuevaEntrada("#000000").Con(ui.CampoSM)
+	e.Rotulo, e.Ancho = m.Rotulo, MedidaPaleta(len(m.Paleta)).Width
+	if _, ok := Hex(m.Color); ok {
+		e.PonerTexto(strings.ToLower(m.Color))
+	}
+	escrito := func() string { return "#" + strings.TrimPrefix(strings.ToLower(strings.TrimSpace(e.Texto())), "#") }
+	e.AlCambiar(func(string) {
+		if _, ok := Hex(escrito()); ok && e.Invalida {
+			e.Invalida = false
+			e.Refresh()
+		}
+	})
+	e.AlTeclear = func(k *fyne.KeyEvent) bool {
+		if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
+			return false
+		}
+		if _, ok := Hex(escrito()); ok {
+			elegir(escrito())
+		} else {
+			e.Invalida = true
+			e.Refresh()
+		}
+		return true
+	}
+	return e
 }
 
 // CreateRenderer compone el aro, la caja, el glifo y la barrita.
@@ -333,12 +373,17 @@ func (m *MuestraCinta) CreateRenderer() fyne.WidgetRenderer {
 		m:       m,
 		aro:     ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
 		caja:    ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, tema.RadioSM),
-		glifo:   iconos.TrazoEd(m.Icono, IconoBotonCinta, "text-muted", v),
 		barrita: canvas.NewRectangle(color.NRGBA{}),
 	}
 	r.barrita.CornerRadius = 1
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.glifo.Objeto(), r.barrita)
+	if m.Icono != iconos.EdNinguno {
+		r.glifo = iconos.TrazoEd(m.Icono, IconoBotonCinta, "text-muted", v)
+		r.objetos = append(r.objetos, r.glifo.Objeto())
+	} else {
+		r.barrita.StrokeWidth, r.barrita.CornerRadius = tema.Borde, 3 // como las de la paleta
+	}
+	r.objetos = append(r.objetos, r.barrita)
 	r.Refresh()
 	return r
 }
@@ -347,7 +392,7 @@ type muestraCintaRenderer struct {
 	m       *MuestraCinta
 	aro     *ui.Aro
 	caja    *ui.Caja
-	glifo   *iconos.Dibujo
+	glifo   *iconos.Dibujo // nil sin icono
 	barrita *canvas.Rectangle
 	objetos []fyne.CanvasObject
 }
@@ -359,7 +404,13 @@ func (r *muestraCintaRenderer) Destroy()                     {}
 func (r *muestraCintaRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
-	r.glifo.Colocar((t.Width-IconoBotonCinta)/2, (t.Height-IconoBotonCinta)/2, IconoBotonCinta)
+	x, y := (t.Width-IconoBotonCinta)/2, (t.Height-IconoBotonCinta)/2
+	if r.glifo == nil {
+		r.barrita.Resize(fyne.NewSquareSize(IconoBotonCinta))
+		r.barrita.Move(fyne.NewPos(x, y))
+		return
+	}
+	r.glifo.Colocar(x, y, IconoBotonCinta)
 	r.barrita.Resize(fyne.NewSize(AnchoBarrita, AltoBarrita))
 	r.barrita.Move(fyne.NewPos((t.Width-AnchoBarrita)/2, t.Height-AbajoBarrita-AltoBarrita))
 }
@@ -379,8 +430,10 @@ func (r *muestraCintaRenderer) Refresh() {
 		fondo, tinta, barra = atenuar40(fondo), atenuar40(tinta), atenuar40(barra)
 	}
 	r.caja.Pintar(fondo, color.NRGBA{})
-	r.glifo.TenirCon(tinta)
-	r.barrita.FillColor = barra
+	if r.glifo != nil {
+		r.glifo.TenirCon(tinta)
+	}
+	r.barrita.FillColor, r.barrita.StrokeColor = barra, tema.Color("border", v)
 	r.barrita.Refresh()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.m.Enfocado())

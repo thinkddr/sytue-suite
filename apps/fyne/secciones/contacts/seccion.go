@@ -13,14 +13,8 @@ package contacts
 
 import (
 	"context"
-	"errors"
-	"log/slog"
 	"net/url"
-	"os"
-	"path/filepath"
 	"runtime"
-	"slices"
-	"strings"
 
 	"fyne.io/fyne/v2"
 
@@ -34,7 +28,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/vinculados"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateContacts "git.sytue.eu/sytue/one/apps/nucleo/contacts"
-	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
@@ -77,7 +70,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		organization := resources.PrivateStorageScope().Tenant
 		c.Org = func() string { return organization }
 		if runtime.GOOS != "js" {
-			c.ElegirFichero = elegirFichero
+			c.ElegirFichero = contactos.ElegirDelSistema
 		}
 		c.ConServiciosVinculados(vinculados.Nuevo(s, w, t, "contacts").Abrir)
 		// Private contacts are never sent to the server-side AI/import endpoint.
@@ -167,31 +160,4 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		Arrancar: private.Start,
 		Cerrar:   private.Close,
 	}, nil
-}
-
-// elegirFichero es App.ElegirFichero con el selector del sistema: se queda con el primer
-// fichero elegido de esas extensiones —el `accept` del `<input type="file">` de la web—
-// y le pasa su contenido a `listo` en el hilo de la interfaz. Cancelar no hace nada.
-func elegirFichero(extensiones []string, listo func(datos []byte)) {
-	go func() {
-		rutas, err := ficheros.Elegir()
-		if err != nil {
-			if !errors.Is(err, ficheros.ErrNoDisponible) {
-				slog.Warn("contacts: el selector de ficheros ha fallado", "error", err)
-			}
-			return
-		}
-		for _, r := range rutas {
-			if !slices.Contains(extensiones, strings.ToLower(filepath.Ext(r))) {
-				continue
-			}
-			datos, err := os.ReadFile(r)
-			if err != nil {
-				slog.Warn("contacts: no se puede leer el fichero elegido", "error", err)
-				return
-			}
-			fyne.Do(func() { listo(datos) })
-			return
-		}
-	}()
 }

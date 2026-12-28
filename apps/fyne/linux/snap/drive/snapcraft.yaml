@@ -37,8 +37,9 @@ parts:
     parse-info:
       - usr/share/metainfo/eu.sytue.drive.metainfo.xml
     override-build: |
-      install -Dm755 sytue-drive/bin/sytue-drive "$CRAFT_PART_INSTALL/bin/sytue-drive"
-      install -Dm644 sytue-drive/share/applications/eu.sytue.drive.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.drive.desktop"
-      install -Dm644 sytue-drive/share/icons/hicolor/512x512/apps/eu.sytue.drive.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.drive.png"
-      install -Dm644 sytue-drive/share/metainfo/eu.sytue.drive.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.drive.metainfo.xml"
+      src=sytue-drive; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-drive "$CRAFT_PART_INSTALL/bin/sytue-drive"
+      install -Dm644 "$src"/share/applications/eu.sytue.drive.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.drive.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.drive.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.drive.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.drive.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.drive.metainfo.xml"
       craftctl set version="__SYTUE_VERSION__"

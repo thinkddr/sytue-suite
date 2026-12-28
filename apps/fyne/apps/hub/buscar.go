@@ -184,6 +184,12 @@ type Buscar struct {
 	AlPonerRecientes func([]string)
 	// AlCopiarEnlace copia la dirección de un resultado; sin él no hay botón.
 	AlCopiarEnlace func(string)
+
+	// Entendiendo: lo escrito no encontró nada y se le está preguntando a la IA.
+	// Entendido es lo que dedujo de la frase; AlLiteral busca las palabras exactas.
+	Entendiendo bool
+	Entendido   *api.HubInterpretado
+	AlLiteral   func()
 }
 
 // AppsBuscables son los productos que el Hub sabe buscar: el `APPS_BUSCABLES` de
@@ -356,7 +362,11 @@ func (r *buscarRenderer) rehacer() {
 	case b.Termino == "":
 		r.previo = r.pista(v)
 	case b.Estado == Cargando:
-		r.previo = tope{AnchoParrafo, texto(t.T("search.busy", nil), tema.TextoBase)}
+		clave := "search.busy"
+		if b.Entendiendo {
+			clave = "search.ai.busy"
+		}
+		r.previo = tope{AnchoParrafo, texto(t.T(clave, nil), tema.TextoBase)}
 	case b.Estado == Fallo || b.Estado == SinConexion || b.Estado == Prohibido:
 		r.aviso = Aviso(t, v, b.Estado, textosBuscar, b.AlReintentar)
 	case len(b.Items) == 0:
@@ -369,42 +379,51 @@ func (r *buscarRenderer) rehacer() {
 		}
 		r.previo = previo
 	default:
-		// `flex flex-col gap-6`: el aviso, el «se muestran 20 de 143» y los grupos.
-		previo := col(HuecoResultados)
-		if c := r.avisoCaidos(v); c != nil {
-			previo.hijos = append(previo.hijos, c)
-		}
-		if b.Total > len(b.Items) {
-			previo.hijos = append(previo.hijos, texto(t.T("search.showing",
-				i18n.Vars{"count": len(b.Items), "total": b.Total}), tema.TextoSM))
-		}
-		if len(previo.hijos) > 0 {
-			r.previo = previo
-		}
-		rango := make(map[string]int, len(b.Items))
-		for i, h := range b.Items {
-			rango[claveHit(h)] = i
-		}
-		r.porRango = make([]*FilaResultado, len(b.Items))
-		for _, g := range PorOrigen(b.Items) {
-			r.grupos = append(r.grupos, r.grupoDe(v, g, rango))
-		}
-		// «Cargar más»: la misma consulta con una página más. El Hub es quien dice si
-		// quedan; el botón es el `Button variant="secondary" size="sm"` de la web.
-		if b.HayMas && b.AlCargarMas != nil {
-			r.mas = ui.NuevoBoton(t.T("search.loadMore", nil), func() {
-				if c := fyne.CurrentApp().Driver().CanvasForObject(b); c != nil && r.mas != nil &&
-					c.Focused() == fyne.Focusable(r.mas) {
-					b.focoEnMas = true
-				}
-				b.AlCargarMas()
-			}).Con(ui.Secundario, ui.TallaSM)
-			if b.SinNovedad {
-				r.sinNovedad = texto(t.T("search.loadMoreFailed", nil), tema.TextoSM)
-			}
-		}
+		r.resultados(v)
 	}
 	r.recomponer()
+}
+
+// resultados son lo entendido, los avisos, los grupos y «Cargar más».
+func (r *buscarRenderer) resultados(v tema.Variante) {
+	b, t := r.b, r.b.T
+	// `flex flex-col gap-6`: el aviso, el «se muestran 20 de 143» y los grupos.
+	previo := col(HuecoResultados)
+	if e := r.bandaEntendido(v); e != nil {
+		previo.hijos = append(previo.hijos, e)
+	}
+	if c := r.avisoCaidos(v); c != nil {
+		previo.hijos = append(previo.hijos, c)
+	}
+	if b.Total > len(b.Items) {
+		previo.hijos = append(previo.hijos, texto(t.T("search.showing",
+			i18n.Vars{"count": len(b.Items), "total": b.Total}), tema.TextoSM))
+	}
+	if len(previo.hijos) > 0 {
+		r.previo = previo
+	}
+	rango := make(map[string]int, len(b.Items))
+	for i, h := range b.Items {
+		rango[claveHit(h)] = i
+	}
+	r.porRango = make([]*FilaResultado, len(b.Items))
+	for _, g := range PorOrigen(b.Items) {
+		r.grupos = append(r.grupos, r.grupoDe(v, g, rango))
+	}
+	// «Cargar más»: la misma consulta con una página más. El Hub es quien dice si
+	// quedan; el botón es el `Button variant="secondary" size="sm"` de la web.
+	if b.HayMas && b.AlCargarMas != nil {
+		r.mas = ui.NuevoBoton(t.T("search.loadMore", nil), func() {
+			if c := fyne.CurrentApp().Driver().CanvasForObject(b); c != nil && r.mas != nil &&
+				c.Focused() == fyne.Focusable(r.mas) {
+				b.focoEnMas = true
+			}
+			b.AlCargarMas()
+		}).Con(ui.Secundario, ui.TallaSM)
+		if b.SinNovedad {
+			r.sinNovedad = texto(t.T("search.loadMoreFailed", nil), tema.TextoSM)
+		}
+	}
 }
 
 // pista es lo que se ve sin consulta: qué se puede buscar y lo buscado antes.

@@ -230,6 +230,7 @@ func (c *Contexto) AbrirPanel(p Panel) {
 		c.Panel = SinPanel
 	} else {
 		c.Panel = p
+		c.actividad = nil // cada vez que se abre, se vuelve a pedir
 	}
 	if ui.EsTactil() {
 		c.Ajustes = false

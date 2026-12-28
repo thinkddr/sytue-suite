@@ -394,7 +394,7 @@ func panelesDe(f *Folio, t func(string, i18n.Vars) string, loc i18n.Locale) func
 			return f.PanelRevision(t, loc)
 		case editor.PanelAccesibilidad:
 			return f.PanelAccesibilidad()
-		case editor.SinPanel, editor.PanelComentarios, editor.PanelIA:
+		case editor.SinPanel, editor.PanelComentarios, editor.PanelActividad, editor.PanelIA:
 		}
 		return nil
 	}

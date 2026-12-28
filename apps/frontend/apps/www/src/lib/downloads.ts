@@ -19,36 +19,46 @@ import type { ProductKey } from '@sytue/config';
 import { CATALOGO } from '@sytue/ui';
 
 /**
- * Base de descarga. VACÍA por defecto, y es deliberado: sin ella las tarjetas de
- * escritorio dicen «próximamente» en vez de enlazar a un fichero que no existe.
+ * Base pública de descarga de los instaladores directos (sin tiendas ni login).
  *
- * Antes apuntaba fija a `github.com/sytue-com/sytueOne/releases/latest/download`, y ahí
- * había DOS problemas encadenados. El primero, que no hay ninguna release publicada —ni
- * un solo tag `v*.*.*`, que es lo único que dispara el job `desktop-apps`—, así que los
- * tres botones daban 404. El segundo, más de fondo: ese repositorio es INTERNO, y un
- * visitante anónimo del sitio público no puede descargar de un repo privado ni aunque la
- * release exista. La base de descarga de un sitio público tiene que ser pública.
+ * Por defecto apunta a la última release pública de `thinkddr/sytue-suite`, donde
+ * `release-desktop.yml` (`solo_escritorio`) espeja los dos bundles directos
+ * (`sytue-one-*` y `sytue-drive-*`) en macOS (.dmg universal notarizado), Windows
+ * (.exe firmado), Ubuntu/Debian (.deb amd64/arm64) y Linux (.tar.xz amd64/arm64),
+ * además de sus sumas (`SHA256SUMS-escritorio`).
  *
- * Cuando haya binarios publicados en un destino accesible, se fija
- * PUBLIC_SYTUE_DOWNLOADS_BASE y los botones se encienden solos. Es el mismo criterio que
- * ya seguían las fichas de tienda y el APK: no enlazar a un asset que no existe.
+ * Puede sobreescribirse en build con `PUBLIC_SYTUE_DOWNLOADS_BASE` (p. ej. `/descargas`
+ * en desarrollo local o cadena vacía para desactivar las descargas).
  */
-const DOWNLOADS_BASE = import.meta.env.PUBLIC_SYTUE_DOWNLOADS_BASE ?? '';
+export const PUBLIC_DOWNLOADS_DEFAULT =
+  'https://github.com/thinkddr/sytue-suite/releases/latest/download';
+
+const DOWNLOADS_BASE = import.meta.env.PUBLIC_SYTUE_DOWNLOADS_BASE ?? PUBLIC_DOWNLOADS_DEFAULT;
 
 /**
  * Escritorio y móvil se separan en el TIPO, no en un booleano, porque su ficha
- * difiere de verdad: en escritorio el formato es un artefacto traducible
- * («Instalador .exe») y en móvil es el nombre de una tienda, que es marca.
+ * difiere de verdad: en escritorio el formato es un artefacto directo (`.dmg`,
+ * `.exe`, `.deb`, `.tar.xz`) y en móvil es el nombre de una tienda, que es marca.
  */
-export type DesktopId = 'macos' | 'windows' | 'linux';
+export type DesktopId = 'macos' | 'windows' | 'ubuntu' | 'linux';
 export type MobileId = 'ios' | 'android';
 export type PlatformId = DesktopId | MobileId;
+
+export interface SecondaryDownload {
+  /** Etiqueta técnica de la arquitectura/formato (`ARM64 (.deb)`). */
+  label: string;
+  href: string;
+}
 
 export interface DesktopTarget {
   id: DesktopId;
   /** Nombre de la plataforma: marca, no se traduce. */
   label: string;
+  /** Extensión/formato del instalador principal (`.dmg`, `.exe`, `.deb`, `.tar.xz`). */
+  format: string;
   href: string;
+  /** Descargas secundarias de la misma plataforma (p. ej. ARM64 en Ubuntu/Linux). */
+  extras?: readonly SecondaryDownload[];
 }
 
 export interface MobileTarget {
@@ -64,14 +74,9 @@ const asset = (file: string): string => (DOWNLOADS_BASE ? `${DOWNLOADS_BASE}/${f
 
 /**
  * Plataformas de escritorio realmente publicadas, separadas por comas
- * (`windows,linux`). Vacía ⇒ las tres, que es el comportamiento de siempre.
+ * (`windows,linux`). Vacía ⇒ todas, que es el comportamiento por defecto.
  *
- * Existe porque las plataformas no llegan a la vez: macOS necesita compilarse en
- * un Mac —Fyne enlaza contra Cocoa y no cruza-compila; hoy lo hace Codemagic— y
- * mientras no salga solo hay Windows y Linux. Sin esta lista habría que elegir entre
- * dejar las descargas apagadas del todo o encender un botón de macOS que da 404;
- * con ella se publica lo que hay y el resto sigue diciendo «próximamente», que
- * es lo que este fichero defiende desde el principio.
+ * Si se lista `linux`, también habilita `ubuntu` (`.deb` sale del mismo turno).
  */
 const PUBLISHED: readonly string[] = (import.meta.env.PUBLIC_SYTUE_DOWNLOADS_PLATFORMS ?? '')
   .split(',')
@@ -80,7 +85,14 @@ const PUBLISHED: readonly string[] = (import.meta.env.PUBLIC_SYTUE_DOWNLOADS_PLA
 
 /** URL del instalador de una plataforma, o '' si esa plataforma no se publica. */
 const platformAsset = (id: DesktopId, file: string): string =>
-  PUBLISHED.length === 0 || PUBLISHED.includes(id) ? asset(file) : '';
+  PUBLISHED.length === 0 ||
+  PUBLISHED.includes(id) ||
+  (id === 'ubuntu' && PUBLISHED.includes('linux'))
+    ? asset(file)
+    : '';
+
+/** Enlace al fichero de sumas SHA-256 de los instaladores directos. */
+export const CHECKSUMS_HREF: string = asset('SHA256SUMS-escritorio');
 
 /**
  * Nombre del fichero de un enlace ya compuesto, para que quien lo sirva pueda comprobar
@@ -190,16 +202,45 @@ export function appsDe(bundle: Bundle): readonly string[] {
   return bundle.apps.map(nombreDeApp);
 }
 
-/** Descargas de escritorio de UN producto. Vacías mientras no haya base pública. */
+/** Descargas directas de escritorio de UN bundle (macOS, Windows, Ubuntu/Debian, Linux). */
 export function desktopFor(slug: string): readonly DesktopTarget[] {
   return [
-    { id: 'macos', label: 'macOS', href: platformAsset('macos', `${slug}-macos-universal.dmg`) },
+    {
+      id: 'macos',
+      label: 'macOS',
+      format: '.dmg',
+      href: platformAsset('macos', `${slug}-macos-universal.dmg`),
+    },
     {
       id: 'windows',
       label: 'Windows',
+      format: '.exe',
       href: platformAsset('windows', `${slug}-windows-amd64-installer.exe`),
     },
-    { id: 'linux', label: 'Linux', href: platformAsset('linux', `${slug}-linux-amd64.tar.xz`) },
+    {
+      id: 'ubuntu',
+      label: 'Ubuntu / Debian',
+      format: '.deb',
+      href: platformAsset('ubuntu', `${slug}-linux-amd64.deb`),
+      extras: [
+        {
+          label: 'ARM64 (.deb)',
+          href: platformAsset('ubuntu', `${slug}-linux-arm64.deb`),
+        },
+      ],
+    },
+    {
+      id: 'linux',
+      label: 'Linux',
+      format: '.tar.xz',
+      href: platformAsset('linux', `${slug}-linux-amd64.tar.xz`),
+      extras: [
+        {
+          label: 'ARM64 (.tar.xz)',
+          href: platformAsset('linux', `${slug}-linux-arm64.tar.xz`),
+        },
+      ],
+    },
   ];
 }
 
@@ -245,6 +286,7 @@ export function detectPlatform(ua: string, maxTouchPoints = 0): PlatformId | nul
     return maxTouchPoints > 1 ? 'ios' : 'macos';
   }
   if (/windows/i.test(ua)) return 'windows';
+  if (/ubuntu|debian/i.test(ua)) return 'ubuntu';
   if (/linux|x11/i.test(ua)) return 'linux';
   return null;
 }

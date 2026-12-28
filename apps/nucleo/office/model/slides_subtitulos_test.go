@@ -108,11 +108,11 @@ func TestSubtitulosEntradaHostil(t *testing.T) {
 }
 
 func TestLimpiarVTTEIdioma(t *testing.T) {
-	if v, ok := limpiarVTT("\uFEFFWEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\nHi"); !ok || v != "WEBVTT\n\n00:00.000 --> 00:01.000\nHi" {
+	if v, ok := LimpiarVTT("\uFEFFWEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\nHi"); !ok || v != "WEBVTT\n\n00:00.000 --> 00:01.000\nHi" {
 		t.Errorf("BOM y saltos: %q %v", v, ok)
 	}
 	for _, malo := range []string{"", "WEBVTTX\n", "1\n00:00:01,000 --> 00:00:02,000\nx", "WEBVTT\n" + strings.Repeat("x", maxVTT)} {
-		if _, ok := limpiarVTT(malo); ok {
+		if _, ok := LimpiarVTT(malo); ok {
 			t.Errorf("%.20q no es WebVTT válido", malo)
 		}
 	}
@@ -132,8 +132,8 @@ func TestLimpiarVTTEIdioma(t *testing.T) {
 		{"es-XXXXXX", ""},
 		{"a-b-c-d-e", ""},
 	} {
-		if got := normalizarIdioma(c[0]); got != c[1] {
-			t.Errorf("normalizarIdioma(%q) = %q, quiero %q", c[0], got, c[1])
+		if got := NormalizarIdioma(c[0]); got != c[1] {
+			t.Errorf("NormalizarIdioma(%q) = %q, quiero %q", c[0], got, c[1])
 		}
 	}
 }

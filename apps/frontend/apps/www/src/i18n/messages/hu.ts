@@ -595,6 +595,8 @@ export const hu: AppCatalog<typeof en> = {
     'A natív alkalmazások a sytue.eu-hoz csatlakoznak. Ha a szervezetének saját telepítése van, jelentkezzen be böngészőben annak domainjén: a csomag a weben ugyanúgy működik.',
   'downloads.yourSystem': 'Az Ön rendszere',
   'downloads.signInToGet': 'Jelentkezzen be a letöltéshez',
+  'downloads.direct': '{format} letöltése',
+  'downloads.checksums': 'SHA-256 ellenőrzőösszegek ellenőrzése',
   'downloads.store': 'Megtekintés: {format}',
   'downloads.soon': 'Hamarosan: {format}',
   'downloads.browser.text':
@@ -602,6 +604,7 @@ export const hu: AppCatalog<typeof en> = {
   'downloads.browser.link': 'Sytue One megnyitása',
   'platform.macos.req': 'macOS 11 vagy újabb · Apple Silicon és Intel',
   'platform.windows.req': 'Windows 10 vagy újabb · 64 bites',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bites (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bites',
   'platform.ios.req': 'iOS 14 vagy újabb',
   'platform.android.req': 'Android 6.0 vagy újabb',

@@ -13,13 +13,11 @@ import (
 	_ "image/png"  // y los propios pueden ser PNG
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -35,8 +33,10 @@ func (a *App) AbrirVideo(id string) {
 	a.ruta = RutaVer
 	a.nuevaPantalla()
 	a.scroll.Offset = fyne.NewPos(0, 0)
-	a.ver = estadoVer{id: id, cargando: true, solo: a.seguido == id}
-	a.seguido = ""
+	// Al volver al mismo directo (AlVolver) sigue silenciado si lo estaba.
+	callado := a.ver.sinSonido && a.ver.id == id
+	a.ver = estadoVer{id: id, cargando: true, solo: a.seguido == id, inicio: a.empieza, sinSonido: callado}
+	a.seguido, a.empieza = "", 0
 	if a.apagado.final {
 		a.quitarApagado() // era el final del otro vídeo
 	}
@@ -75,39 +75,49 @@ func (a *App) refrescarVideo() {
 	if a.cli == nil {
 		return
 	}
-	gen, id, dentro, antes := a.gen, a.ver.id, a.dentro(), a.ver.video.Status
+	gen, id := a.gen, a.ver.id
+	pedir := a.ficha(id)
 	a.lanzar(func() {
 		c, fin := ctx()
 		defer fin()
-		var vid api.CastVideo
-		var err error
-		if dentro {
-			vid, err = a.cli.Video(c, id)
-		} else {
-			vid, err = a.cli.PublicVideo(c, id)
-		}
+		vid, err := pedir(c)
 		a.hilo(gen, func() {
-			if err != nil {
-				return
+			if err == nil {
+				a.llegaFicha(vid)
 			}
-			if vid.Status != antes && reproducible(vid.Status) {
-				a.AbrirVideo(id)
-				return
-			}
-			a.ver.video = vid
-			if vid.Live != nil {
-				a.ver.viendo = vid.Live.ViewersNow
-				if a.visor != nil {
-					a.visor.Viendo = vid.Live.ViewersNow
-					a.visor.Rehacer()
-				}
-			}
-			if vid.Status != antes {
-				a.prepararVisor(nil)
-			}
-			a.pintar()
 		})
 	})
+}
+
+// ficha es cómo se pide la de un vídeo: con sesión o sin ella.
+func (a *App) ficha(id string) func(context.Context) (api.CastVideo, error) {
+	pedir := a.cli.PublicVideo
+	if a.dentro() {
+		pedir = a.cli.Video
+	}
+	return func(c context.Context) (api.CastVideo, error) { return pedir(c, id) }
+}
+
+// llegaFicha pone al día la página con la ficha recién pedida.
+func (a *App) llegaFicha(vid api.CastVideo) {
+	antes := a.ver.video.Status
+	if vid.Status != antes && reproducible(vid.Status) {
+		a.empieza = a.ver.inicio
+		a.AbrirVideo(a.ver.id)
+		return
+	}
+	a.ver.video = vid
+	if vid.Live != nil {
+		a.ver.viendo = vid.Live.ViewersNow
+		if a.visor != nil {
+			a.visor.Viendo = vid.Live.ViewersNow
+			a.visor.Rehacer()
+		}
+	}
+	if vid.Status != antes {
+		a.prepararVisor(nil)
+	}
+	a.pintar()
 }
 
 func (a *App) pedirVideo() {
@@ -167,6 +177,10 @@ func (a *App) prepararVisor(errPlay error) {
 	vid, x := a.ver.video, a.visor
 	a.cargarPosterEnVisor(vid.PosterURL)
 	if !reproducible(vid.Status) {
+		if x.Directo {
+			x.Directo = false // ha terminado: ni «En directo» ni espectadores
+			x.Rehacer()
+		}
 		clave := map[string]string{
 			api.CastStatusUploading: "uploading", api.CastStatusProcessing: "processing",
 			api.CastStatusFailed: "failed", api.CastStatusScheduled: "scheduled", api.CastStatusEnded: "ended",
@@ -184,7 +198,7 @@ func (a *App) prepararVisor(errPlay error) {
 		return
 	}
 	if errPlay != nil || a.ver.play == nil {
-		x.Aviso(a.v.Traduce("player.error"), false)
+		x.Error(a.v.Traduce("player.error"))
 		return
 	}
 	if vid.EnDirecto() {
@@ -276,18 +290,22 @@ func (a *App) abrirReproductor(ruta string) {
 		go a.reloj(gen, a.pararReloj)
 		return
 	}
-	desde := a.prepararReanudo()
+	desde, delEnlace := a.prepararReanudo(), a.ver.inicio > 0
 	a.lanzar(func() {
 		f, r, err := a.abrirWebM(ruta)
+		if err == nil && delEnlace && r.Duracion() > 0 && desde >= r.Duracion() {
+			desde = 0 // el «?t=» de un enlace puede pasarse del final
+		}
 		if err == nil && desde > 0 {
 			// Antes de arrancar: el primer fotograma ya es el de donde se dejó.
 			r.Buscar(desde)
 		}
 		a.hilo(gen, func() {
 			if err != nil {
-				a.visor.Aviso(a.v.Traduce("player.error"), false)
+				a.visor.Error(a.v.Traduce("player.error"))
 				return
 			}
+			a.ver.va = desde
 			a.fuente, a.reproductor, a.ver.medida = f, r, f
 			a.aplicarGustos(r)
 			a.enchufar(r)
@@ -349,97 +367,18 @@ func (a *App) reloj(gen int, parar <-chan struct{}) {
 					a.visor.Avanzar()
 				}
 				a.anotarPosicion(false)
-				if r := a.deVer(); r != nil && !r.Pausado() {
-					a.alAvanzar(r)
-					a.reevaluarAuto()
+				if r := a.deVer(); r != nil {
+					a.mirarCarga(r)
+					if !r.Pausado() {
+						a.ver.va = r.Posicion()
+						a.alAvanzar(r)
+						a.reevaluarAuto()
+					}
 				}
 				a.actualizarMedios()
 			})
 		}
 	}
-}
-
-// verDirecto entra en la sala de LiveKit con el token de solo suscripción y pinta la
-// pista de vídeo del emisor.
-func (a *App) verDirecto() {
-	x := a.visor
-	x.Directo = true
-	x.Viendo = a.ver.viendo
-	x.Rehacer()
-	conn := a.ver.play.Live
-	if a.Conectar == nil || conn == nil {
-		x.Aviso(a.v.Traduce("live.error"), false)
-		return
-	}
-	x.Aviso(a.v.Traduce("live.connecting"), true)
-	gen := a.gen
-	a.lanzar(func() {
-		sala := &salaCompartida{}
-		o := llamada.Opciones{Micro: false, Audio: a.Audio}
-		o.AlFotograma = func() {
-			a.hilo(gen, func() {
-				if img := imagenDelEmisor(sala.leer()); img != nil {
-					a.visor.Aviso("", false)
-					a.visor.Imagen(img)
-				}
-			})
-		}
-		o.AlSalir = func(string) {
-			a.hilo(gen, func() { a.visor.Aviso(a.v.Traduce("watch.ended.title"), false) })
-		}
-		s, err := a.Conectar(conn.ServerURL, conn.Token, o)
-		sala.poner(s)
-		a.enLaInterfaz(func() {
-			if gen != a.gen {
-				// Se salió de la página mientras se conectaba: nadie la va a colgar.
-				if err == nil {
-					go s.Colgar()
-				}
-				return
-			}
-			if err != nil {
-				x.Aviso(a.v.Traduce("live.error"), false)
-				return
-			}
-			a.sala = s
-			x.Aviso(a.v.Traduce("live.waiting"), true)
-		})
-	})
-}
-
-// salaCompartida guarda la sala para el aviso de fotograma, que llega de las rutinas de
-// LiveKit y puede llegar antes de que Conectar haya devuelto.
-type salaCompartida struct {
-	mu sync.Mutex
-	s  Sala
-}
-
-func (c *salaCompartida) poner(s Sala) { c.mu.Lock(); c.s = s; c.mu.Unlock() }
-
-func (c *salaCompartida) leer() Sala {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.s
-}
-
-// imagenDelEmisor es el último fotograma de quien emite: su pantalla si la comparte,
-// si no su cámara. El egress y los demás espectadores no publican vídeo.
-func imagenDelEmisor(s Sala) image.Image {
-	if s == nil {
-		return nil
-	}
-	for _, p := range s.Participantes() {
-		if p.Yo {
-			continue
-		}
-		if p.Compartida != nil {
-			return p.Compartida
-		}
-		if p.Video != nil {
-			return p.Video
-		}
-	}
-	return nil
 }
 
 // salirDeVer suelta lo de la página de un vídeo: reproductor, sala y chat. El de la
@@ -561,6 +500,25 @@ func (a *App) irACapitulo(ms int64) {
 	a.visor.Avanzar()
 }
 
+// verDesde lleva el vídeo a un capítulo o a una marca, lo pone a sonar y sube la página
+// hasta él: quien la pulsa en un comentario está mirando mucho más abajo (`saltar` de
+// WatchApp.tsx).
+func (a *App) verDesde(ms int64) {
+	a.irACapitulo(ms)
+	if a.visor == nil || a.visor.Mando == nil {
+		return
+	}
+	if a.visor.Mando.Pausado() {
+		a.visor.alternar()
+	}
+	// En su ventana de imagen dentro de imagen ya se ve.
+	if a.pip == nil && a.scroll.Offset.Y > 0 {
+		a.scroll.ScrollToOffset(fyne.NewPos(0, 0))
+	}
+}
+
+func (a *App) verDesdeElMinuto(d time.Duration) { a.verDesde(d.Milliseconds()) }
+
 func (a *App) pantallaVer() fyne.CanvasObject {
 	e := a.ver
 	v := a.vistaDe(e.estadoCarga, e.video.ID == "", false, a.pedirVideo)
@@ -575,7 +533,8 @@ func (a *App) pantallaVer() fyne.CanvasObject {
 		Video:              vid,
 		Descargar:          e.play != nil && e.play.DownloadURL != "" && a.Guardar != nil,
 		DescripcionAbierta: e.descAbierta,
-		AlCapitulo:         a.irACapitulo,
+		AlDiapositiva:      a.irACapitulo,
+		AlCapitulo:         a.verDesde,
 		AlAlternarDescripcion: func() {
 			a.ver.descAbierta = !a.ver.descAbierta
 			a.pintar()
@@ -609,7 +568,7 @@ func (a *App) pantallaVer() fyne.CanvasObject {
 		},
 	}
 	if vid.Status == api.CastStatusReady && a.deVer() != nil {
-		d.Comentarios.AlMinuto, d.Comentarios.AlIr = a.ponerMinuto, a.irAlMinuto
+		d.Comentarios.AlMinuto, d.Comentarios.AlIr = a.ponerMinuto, a.verDesdeElMinuto
 	}
 	if a.conListas() {
 		d.Notas, d.EnDespues, d.AlDespues = a.datosNotas(), a.enDespues(vid.ID), func() { a.alternarDespues(vid) }
@@ -915,6 +874,17 @@ func (a *App) pedirComentarios(mas bool) {
 			a.pintar()
 		})
 	})
+}
+
+// comentarioMax son los caracteres que caben en un comentario (`MAX_CUERPO` de Comments.tsx).
+const comentarioMax = 2000
+
+// acortarComentario es el `maxLength` del campo: lo que no cabe no entra, en vez de que el
+// servicio rechace el comentario al enviarlo.
+func (a *App) acortarComentario(s string) {
+	if r := []rune(s); len(r) > comentarioMax {
+		a.comentario.PonerTextoAlFinal(string(r[:comentarioMax]))
+	}
 }
 
 func (a *App) comentar() {

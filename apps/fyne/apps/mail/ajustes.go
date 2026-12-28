@@ -416,8 +416,7 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 	if p.desplaza == nil {
 		p.desplaza = container.NewVScroll(marco)
 	} else {
-		p.desplaza.Content = marco
-		p.desplaza.Refresh()
+		ui.Reponer(p.desplaza, marco)
 	}
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), p.desplaza)
 }

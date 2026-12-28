@@ -361,7 +361,9 @@ func moverObjetos(h *hojaLibro, d formula.Desplazamiento) {
 	columna := func(c int) (int, bool) { return moverColumna(c, d) }
 	h.proteccion = moverRangos(h.proteccion, vivo)
 	moverEstructura(h, d, vivo)
+	antes := h.tablas
 	h.tablas = moverTablas(h.tablas, vivo)
+	seguirExternas(h, antes)
 	h.dinamicas = moverDinamicas(h, d, true)
 	if h.proteccion == nil || h.proteccion.AutoFilter {
 		h.filtro = moverAutofiltro(h.filtro, vivo, columna)

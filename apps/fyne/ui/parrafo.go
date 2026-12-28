@@ -4,7 +4,9 @@
 package ui
 
 import (
+	"cmp"
 	"image/color"
+	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -56,11 +58,26 @@ type Parrafo struct {
 	// en la web. Se busca línea a línea: un término partido entre dos líneas no se marca.
 	Consulta string
 	Resalte  color.NRGBA
+	// Trozos parte en trozos las líneas ya repartidas, y los que llevan `Al` se pulsan: el
+	// `<a>` o el `<button>` en mitad de un texto. Los de una línea, uno detrás de otro, son
+	// la línea entera. Nil, o una línea sin nada que pulsar: solo texto.
+	Trozos func(lineas []string) [][]TrozoDeParrafo
 
 	// token es el de NuevoParrafo, si se construyó con la variante EN VIGOR, y resuelta
 	// la Tinta que salió de él la última vez: ver seguirToken.
 	token    string
 	resuelta color.NRGBA
+}
+
+// TrozoDeParrafo es una parte de una línea de un párrafo.
+type TrozoDeParrafo struct {
+	Texto string
+	// Al es lo que hace al pulsarlo; nil, es texto como el de alrededor. Rotulo es su nombre
+	// accesible (vacío, el texto), Peso su letra y Subrayado si se ve subrayado siempre.
+	Al        func()
+	Rotulo    string
+	Peso      Peso
+	Subrayado bool
 }
 
 var (
@@ -182,8 +199,19 @@ type parrafoRenderer struct {
 	lineas  []*canvas.Text
 	rayas   []*canvas.Rectangle
 	marcas  []marcaParrafo
+	trozos  []trozoColocado
 	ancho   float32
 	objetos []fyne.CanvasObject
+}
+
+// trozoColocado es un trozo de una línea con lo que lleva delante: un `canvas.Text` o, si se
+// pulsa, un `Enlace`.
+type trozoColocado struct {
+	texto  *canvas.Text
+	enlace *Enlace
+	linea  int
+	x      float32
+	ancho  float32
 }
 
 // marcaParrafo es el fondo de un término buscado: en qué línea y entre qué runas.
@@ -199,10 +227,13 @@ func (r *parrafoRenderer) rehacer(ancho float32) {
 		return
 	}
 	r.ancho = ancho
-	r.lineas, r.rayas, r.marcas, r.objetos = nil, nil, nil, nil
+	// Los enlaces que siguen se conservan: rehechos, uno con el foco lo perdería al repintar.
+	antes := r.trozos
+	r.lineas, r.rayas, r.marcas, r.trozos, r.objetos = nil, nil, nil, nil, nil
+	lineas := LineasDe(r.t, ancho)
 	if r.t.Consulta != "" {
 		// Los fondos van primero: detrás del texto.
-		for i, l := range LineasDe(r.t, ancho) {
+		for i, l := range lineas {
 			for _, rg := range buscar.RangosDeConsulta([]rune(l), r.t.Consulta) {
 				fondo := canvas.NewRectangle(r.t.Resalte)
 				fondo.CornerRadius = tema.RadioSM
@@ -211,16 +242,50 @@ func (r *parrafoRenderer) rehacer(ancho float32) {
 			}
 		}
 	}
-	for _, l := range LineasDe(r.t, ancho) {
+	var trozos [][]TrozoDeParrafo
+	if r.t.Trozos != nil {
+		trozos = r.t.Trozos(lineas)
+	}
+	for i, l := range lineas {
 		c := Texto(l, r.t.Escalon, r.t.Peso, r.t.Tinta)
 		r.lineas = append(r.lineas, c)
-		r.objetos = append(r.objetos, c)
+		if i < len(trozos) && slices.ContainsFunc(trozos[i], func(t TrozoDeParrafo) bool { return t.Al != nil }) {
+			antes = r.trocear(i, trozos[i], antes) // en lugar de la línea, que solo sirve para medir
+		} else {
+			r.objetos = append(r.objetos, c)
+		}
 		if r.t.Tachado {
 			raya := canvas.NewRectangle(r.t.Tinta)
 			r.rayas = append(r.rayas, raya)
 			r.objetos = append(r.objetos, raya)
 		}
 	}
+}
+
+// trocear pone los trozos de una línea, cada uno donde acaba el anterior. Reutiliza los
+// enlaces de `antes`, en orden, y devuelve los que quedan por usar.
+func (r *parrafoRenderer) trocear(linea int, trozos []TrozoDeParrafo, antes []trozoColocado) []trozoColocado {
+	x := float32(0)
+	for _, t := range trozos {
+		p := trozoColocado{linea: linea, x: x}
+		if t.Al == nil {
+			p.texto, p.ancho = Texto(t.Texto, r.t.Escalon, r.t.Peso, r.t.Tinta), Medir(t.Texto, r.t.Escalon, r.t.Peso).Width
+			r.objetos = append(r.objetos, p.texto)
+		} else {
+			mismo := func(v trozoColocado) bool { return v.enlace != nil && v.enlace.Texto == t.Texto }
+			if i := slices.IndexFunc(antes, mismo); i >= 0 {
+				p.enlace, antes = antes[i].enlace, antes[i+1:]
+			} else {
+				p.enlace = NuevoEnlace(t.Texto, r.t.Escalon, t.Peso, "primary-text", nil)
+			}
+			p.enlace.AlPulsar, p.enlace.Subrayado, p.enlace.Nombre = t.Al, t.Subrayado, cmp.Or(t.Rotulo, t.Texto)
+			p.ancho = Medir(t.Texto, r.t.Escalon, t.Peso).Width
+			r.objetos = append(r.objetos, p.enlace)
+		}
+		r.trozos = append(r.trozos, p)
+		x += p.ancho
+	}
+	return antes
 }
 
 // MinSize declara el ancho solo si el párrafo lo trae puesto; el alto es el del reparto
@@ -257,6 +322,15 @@ func (r *parrafoRenderer) Layout(t fyne.Size) {
 		x := xLinea(m.linea) + Medir(string(texto[:m.a]), e, r.t.Peso).Width
 		m.r.Move(fyne.NewPos(x, float32(m.linea)*e.Linea))
 		m.r.Resize(fyne.NewSize(Medir(string(texto[m.a:m.b]), e, r.t.Peso).Width, e.Linea))
+	}
+	for _, p := range r.trozos {
+		x, y := xLinea(p.linea)+p.x, float32(p.linea)*e.Linea
+		if p.texto != nil {
+			ColocarTexto(p.texto, e, x, y)
+			continue
+		}
+		p.enlace.Move(fyne.NewPos(x, y))
+		p.enlace.Resize(fyne.NewSize(p.ancho+1, e.Linea)) // el píxel, para que no se recorte por un redondeo
 	}
 	for i, l := range r.lineas {
 		y := float32(i) * e.Linea

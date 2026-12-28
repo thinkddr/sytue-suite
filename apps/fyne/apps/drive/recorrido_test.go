@@ -21,6 +21,10 @@ import (
 func TestRecorridoConSesion(t *testing.T) {
 	secciones := servicioSecciones(t)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/v1/recent" && r.URL.Query().Get("cursor") != "" {
+			_, _ = io.WriteString(w, `{"items":[]}`) // el de las secciones da páginas sin fin
+			return
+		}
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/folders/raiz/children":
 			_, _ = io.WriteString(w, `{"folders":[{"id":"c1","name":"Actas","is_directory":true,"path":"/Actas"}],`+

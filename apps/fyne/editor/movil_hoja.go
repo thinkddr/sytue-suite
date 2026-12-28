@@ -603,18 +603,19 @@ func (d *DockMovil) pestanaParrafoMovil(refrescar func()) fyne.CanvasObject {
 	}
 	alineacion := RejillaMovil(len(alinLista), alinLista...)
 
-	listasItems := []fyne.CanvasObject{
+	filas := []fyne.CanvasObject{RejillaMovil(2,
 		btn(iconos.EdListaPuntos, "list.bullet", f.Puntos, ListaPuntos, ""),
 		btn(iconos.EdListaNumeros, "list.number", f.Numeros, ListaNumero, ""),
-	}
+	)}
 	if esDoc {
-		listasItems = append(listasItems,
-			btn(iconos.EdMenosSangria, "indent.decrease", false, MenosSangria, ""),
-			btn(iconos.EdMasSangria, "indent.increase", false, MasSangria, ""),
-		)
+		filas = append(filas,
+			btn(iconos.EdCasilla, "list.check", f.Casillas, ListaCasillas, ""), // a todo lo ancho: son impares
+			RejillaMovil(2, append([]fyne.CanvasObject{
+				btn(iconos.EdMenosSangria, "indent.decrease", false, MenosSangria, ""),
+				btn(iconos.EdMasSangria, "indent.increase", false, MasSangria, ""),
+			}, d.fichasDeDocumento("parrafo", d.CerrarHoja)...)...))
 	}
-	listasItems = append(listasItems, d.fichasDeDocumento("parrafo", d.CerrarHoja)...)
-	listas := RejillaMovil(2, listasItems...)
+	listas := container.New(ui.Columna{Hueco: tema.Espacio(2)}, filas...)
 
 	interl := RejillaMovil(4,
 		btn(iconos.EdNinguno, "1", false, Interlineado, "1"),
@@ -810,6 +811,10 @@ func (d *DockMovil) bloquesPanelesMasMovil(cerrar func()) []fyne.CanvasObject {
 	if c.Tipo == Documento {
 		paneles = append(paneles, NuevoBotonFichaMovil(iconos.EdAccesibilidad, c.Traducir("accessibility.title"),
 			c.Panel == PanelAccesibilidad, abrirPanel(PanelAccesibilidad)))
+	}
+	if c.Actividad != nil {
+		paneles = append(paneles, NuevoBotonFichaMovil(iconos.EdHistorial, c.Traducir("rail.activity.title"),
+			c.Panel == PanelActividad, abrirPanel(PanelActividad)))
 	}
 	if c.IA {
 		paneles = append(paneles, NuevoBotonFichaMovil(iconos.EdIA, c.Traducir("rail.ai.title"), c.Panel == PanelIA, abrirPanel(PanelIA)))

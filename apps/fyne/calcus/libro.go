@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/nombrehoja"
 )
@@ -176,6 +177,8 @@ type hojaLibro struct {
 	minis    []Minigrafico
 	graficos []Grafico
 	segs     []Segmentacion
+	// externas son las tablas que vienen de datos externos (`externalTables`, externas.go).
+	externas []consulta.TablaExterna
 	// anchos y altos son las medidas personalizadas de la web (`colWidths`, `rowHeights`):
 	// la rejilla las pinta (`geometria.go`) y se cambian a mano (`redimensionar.go`).
 	// Inmutables, así que la foto los comparte: cambiarlas es poner otro mapa.
@@ -212,6 +215,7 @@ func (h hojaLibro) clonar() hojaLibro {
 	h.condiciones, h.validaciones = slices.Clone(h.condiciones), slices.Clone(h.validaciones)
 	h.tablas, h.minis, h.graficos, h.segs = slices.Clone(h.tablas), slices.Clone(h.minis), slices.Clone(h.graficos), slices.Clone(h.segs)
 	h.dinamicas, h.escenarios = slices.Clone(h.dinamicas), slices.Clone(h.escenarios)
+	h.externas = slices.Clone(h.externas)
 	return h
 }
 

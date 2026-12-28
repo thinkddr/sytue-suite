@@ -79,33 +79,39 @@ type Panel struct {
 	// copia del servidor dentro de su bóveda, sin tocar el servidor), así que el
 	// paso no avisa de que habrá que volver a iniciar sesión.
 	SoltarSinIdentificar bool
-	Licencias            string
-	Base                 mx.Config
-	Login                func(context.Context, mx.Config) (*mx.Client, error)
-	Abrir                func(string) error
-	AlLista              func(context.Context)
-	AlEvento             func(mx.DecryptedEvent, error)
-	mu                   sync.RWMutex
-	client               *mx.Client
-	closing              <-chan struct{}
-	parent               context.Context
-	ctx                  context.Context
-	cancel               context.CancelFunc
-	generation           uint64
-	body, footer         *fyne.Container
-	emblema              *ui.EmblemaDesbloqueo
-	dialog               *ui.Dialogo
-	busy                 bool
-	status               mx.VerificationStatus
-	txn                  id.VerificationTransactionID
-	verifyUser           string
-	diag                 Diagnostico
-	comparison           string
-	verificationWaiting  bool
-	authWait             chan bool
-	workers              atomic.Pointer[PanelWorkers]
-	localWork            *offline.WorkGate
-	clients              map[*mx.Client]bool
+	// Discreto: la app se usa mientras el dispositivo se abre (Rooms), así que el
+	// panel no tapa nada al arrancar. Solo sale si la persona tiene que hacer algo, y
+	// entonces se quita solo en cuanto queda abierto (ADR 0100). Sin esto, el panel
+	// acompaña toda la apertura: es lo de las apps que sin él no tienen qué enseñar.
+	Discreto            bool
+	Licencias           string
+	Base                mx.Config
+	Login               func(context.Context, mx.Config) (*mx.Client, error)
+	Abrir               func(string) error
+	AlLista             func(context.Context)
+	AlEsperar           func() // la apertura no sigue sin la persona
+	AlEvento            func(mx.DecryptedEvent, error)
+	mu                  sync.RWMutex
+	client              *mx.Client
+	closing             <-chan struct{}
+	parent              context.Context
+	ctx                 context.Context
+	cancel              context.CancelFunc
+	generation          uint64
+	body, footer        *fyne.Container
+	emblema             *ui.EmblemaDesbloqueo
+	dialog              *ui.Dialogo
+	busy                bool
+	status              mx.VerificationStatus
+	txn                 id.VerificationTransactionID
+	verifyUser          string
+	diag                Diagnostico
+	comparison          string
+	verificationWaiting bool
+	authWait            chan bool
+	workers             atomic.Pointer[PanelWorkers]
+	localWork           *offline.WorkGate
+	clients             map[*mx.Client]bool
 
 	// entroSolo: el panel ya fue solo a Sytue ID a por la clave de desbloqueo (ver
 	// irSoloAEntrar). Una vez por inicio: si a la vuelta sigue sin ella, queda el botón.
@@ -118,6 +124,75 @@ type Panel struct {
 	dejarDeEsperar  context.CancelFunc
 	esperaCancelada bool
 	anadiendo       bool
+
+	// salioSolo: el panel lo sacó la app (ensenar) y no la persona, así que también
+	// se quita solo. conectoSolo: ya se fue una vez a conectar este dispositivo.
+	salioSolo, conectoSolo bool
+	// falloAlAbrir: lo guardado en este dispositivo no abrió (sin red, sobre todo). Se
+	// reintenta abrirlo, que no da de alta otro dispositivo como sí hace conectar.
+	falloAlAbrir bool
+	// abriendo se cierra cuando la apertura acaba, abra o no. Lo protege c.mu.
+	abriendo chan struct{}
+}
+
+// ClienteAlAbrir es Cliente para quien pide datos nada más arrancar: si el
+// dispositivo se está abriendo, espera a que acabe en vez de contestar que no hay, y
+// los mensajes salen ya descifrados de una vez. No espera más de `limite`, ni a la
+// persona: con eso llegará AlLista y se vuelve a pedir. Nunca desde el hilo de la
+// interfaz, que es donde acaba la apertura.
+func (c *Panel) ClienteAlAbrir(ctx context.Context, limite time.Duration) (*mx.Client, error) {
+	c.mu.RLock()
+	abriendo := c.abriendo
+	c.mu.RUnlock()
+	if abriendo != nil {
+		reloj := time.NewTimer(limite)
+		defer reloj.Stop()
+		select {
+		case <-abriendo:
+		case <-reloj.C:
+			c.acabarApertura() // que el siguiente no vuelva a esperar lo mismo
+		case <-ctx.Done():
+		}
+	}
+	return c.Cliente(ctx)
+}
+
+// Preparando dice si el dispositivo se está abriendo todavía, y por tanto lo que no se
+// lee puede leerse enseguida. En el hilo de la interfaz.
+func (c *Panel) Preparando() bool { return c.busy && !c.listo() }
+
+func (c *Panel) empezarApertura() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.abriendo == nil {
+		c.abriendo = make(chan struct{})
+	}
+}
+
+func (c *Panel) acabarApertura() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.abriendo != nil {
+		close(c.abriendo)
+		c.abriendo = nil
+	}
+}
+
+// ensenar saca el panel cuando hace falta la persona, si es Discreto y no está ya.
+func (c *Panel) ensenar() {
+	if !c.Discreto || c.dialog != nil {
+		return
+	}
+	c.AbrirPanel()
+	c.salioSolo = c.dialog != nil
+}
+
+// faltaLaPersona: la apertura se quedó a medias y sola no sigue.
+func (c *Panel) faltaLaPersona() {
+	c.ensenar()
+	if c.AlEsperar != nil {
+		c.AlEsperar()
+	}
 }
 
 func (c *Panel) Cliente(ctx context.Context) (*mx.Client, error) {
@@ -147,11 +222,14 @@ func (c *Panel) Iniciar(ctx context.Context, subject, tenant string) {
 	}
 	c.Base.Subject, c.Base.Tenant = subject, tenant
 	c.Base.VerificationCallbacks = c
-	c.entroSolo = false
+	c.entroSolo, c.conectoSolo, c.falloAlAbrir = false, false, false
+	c.empezarApertura()
 	c.generation++
 	generation := c.generation
 	c.busy = true
-	c.AbrirPanel() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	if !c.Discreto {
+		c.AbrirPanel() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	}
 	cfg := c.Base
 	c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
 		if err := c.esperarCierre(job); err != nil {
@@ -175,10 +253,18 @@ func (c *Panel) Iniciar(ctx context.Context, subject, tenant string) {
 			c.Base = cfg
 			c.busy = false
 			if err != nil {
-				if !errors.Is(err, mx.ErrLoginRequired) {
+				nuevo := errors.Is(err, mx.ErrLoginRequired)
+				c.falloAlAbrir = !nuevo
+				c.acabarApertura()
+				if !nuevo {
 					c.fallo()
 				}
 				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+				if nuevo {
+					c.conectarSolo() //nolint:contextcheck // Como conectar: vive con el ciclo del dispositivo (c.ctx).
+				} else {
+					c.faltaLaPersona() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+				}
 				return
 			}
 			c.instalar(client) //nolint:contextcheck // The UI installs future actions bound to the retained device lifetime.
@@ -310,9 +396,13 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 			if err != nil {
 				c.fallo()
 			}
+			c.acabarApertura()
 			c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 			c.lista()
 			c.irSoloAEntrar() //nolint:contextcheck // Como iniciarSesion: vive con el ciclo del dispositivo (c.ctx).
+			if !c.listo() {
+				c.faltaLaPersona() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+			}
 		})
 	})
 }
@@ -372,6 +462,10 @@ func (c *Panel) listo() bool {
 }
 
 func (c *Panel) lista() {
+	// Lo que salió solo se quita solo, salvo a mitad de comparar con otro dispositivo.
+	if c.listo() && c.salioSolo && c.comparison == "" && !c.verificationWaiting {
+		c.Ocultar()
+	}
 	if c.listo() && c.AlLista != nil {
 		c.AlLista(c.ctx)
 	}
@@ -418,6 +512,8 @@ func (c *Panel) Retire(ctx context.Context) error {
 func (c *Panel) cerrar(revoke bool) {
 	oldContext := c.ctx
 	c.generation++
+	c.acabarApertura()
+	c.salioSolo = false
 	if c.cancel != nil {
 		c.cancel()
 		c.cancel = nil
@@ -526,6 +622,7 @@ func (c *Panel) lienzo() fyne.Canvas {
 }
 
 func (c *Panel) AbrirPanel() {
+	c.salioSolo = false // lo pide la persona, o algo que tiene que ver ella
 	if c.dialog != nil {
 		c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 		return
@@ -644,6 +741,10 @@ func (c *Panel) pintar() {
 		c.footer.Add(c.botonDe("matrix.devices", ui.Secundario, c.dispositivos))
 		c.footer.Add(c.botonDe("matrix.notices", ui.Fantasma, c.licencias))
 		c.botonSoltarFuente()
+	case c.client == nil && c.falloAlAbrir:
+		c.ponerTexto(ui.DesbloqueoFallo, "matrix.failed")
+		c.footer.Add(c.boton("action.retry", c.reintentarAbrir))
+		c.footer.Add(c.botonDe("matrix.connect", ui.Secundario, c.conectar))
 	case c.client == nil:
 		c.footer.Add(c.boton("matrix.connect", c.conectar))
 	case c.diag.Paso == PasoDesbloquear || c.diag.Paso == PasoCrear:
@@ -652,18 +753,22 @@ func (c *Panel) pintar() {
 		c.footer.Add(c.boton("action.retry", c.Recuperar))
 		c.botonSoltarFuente()
 	default:
-		// La cuenta tiene una clave que nadie aquí abre: ni envoltorio, ni la copia de
-		// este dispositivo, ni una cuenta a medias que rehacer (Diagnosticar ya lo
-		// intentó). En Rooms la salida principal es empezar de cero, tras su
-		// confirmación; verificar desde otro dispositivo queda de segunda, como en la web.
-		c.ponerTexto(ui.DesbloqueoEspera, "matrix.unknownKey")
-		if c.status.HasIdentity && !c.nativeRecovery && c.Base.Bootstrap.StorageProduct == "" {
-			c.footer.Add(c.boton("matrix.reset", c.Restablecer))
-		}
-		c.botonSoltarFuente()
-		c.botonVerificar()
+		c.pintarClaveAjena()
 	}
 	c.actualizar()
+}
+
+// pintarClaveAjena es la cuenta con una clave que nadie aquí abre: ni envoltorio, ni la copia
+// de este dispositivo, ni una cuenta a medias que rehacer (Diagnosticar ya lo intentó). En
+// Rooms la salida principal es empezar de cero, tras su confirmación; verificar desde otro
+// dispositivo queda de segunda, como en la web.
+func (c *Panel) pintarClaveAjena() {
+	c.ponerTexto(ui.DesbloqueoEspera, "matrix.unknownKey")
+	if c.status.HasIdentity && !c.nativeRecovery && c.Base.Bootstrap.StorageProduct == "" {
+		c.footer.Add(c.boton("matrix.reset", c.Restablecer))
+	}
+	c.botonSoltarFuente()
+	c.botonVerificar()
 }
 
 // botonSoltarFuente ofrece «Vaciar y volver a los datos del servidor» en una app de
@@ -798,7 +903,8 @@ func (c *Panel) volverCon(entrar func(context.Context) error, anadiendo bool) {
 	soltarRegistro := registrarEsperaNavegador(c.CancelarEspera)
 	c.busy = true
 	c.anadiendo = anadiendo
-	c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	c.ensenar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	c.pintar()  //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 	c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
 		defer soltarRegistro()
 		stopJob := context.AfterFunc(job, dejar)
@@ -836,22 +942,58 @@ func (c *Panel) fallo() {
 	}
 }
 
+// conectarSolo da de alta este dispositivo sin esperar a que se pulse «Configurar este
+// dispositivo»: ya se entró en la suite y el servidor de Matrix entra con esa misma
+// sesión. Una vez por inicio; si no sale, queda el botón.
+func (c *Panel) conectarSolo() {
+	if !c.Discreto || c.conectoSolo {
+		return
+	}
+	c.conectoSolo = true
+	c.conectar()
+}
+
+// reintentarAbrir vuelve a abrir lo guardado en este dispositivo.
+func (c *Panel) reintentarAbrir() {
+	if c.busy || c.parent == nil || c.parent.Err() != nil {
+		return
+	}
+	c.Iniciar(c.parent, c.Base.Subject, c.Base.Tenant)
+}
+
 func (c *Panel) conectar() {
 	if c.busy || c.Login == nil {
 		return
 	}
-	c.busy = true
-	c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 	ctx, cfg, generation := c.ctx, c.Base, c.generation
+	// Se espera al navegador, y se puede dejar de esperar: CancelarEspera.
+	espera, dejar := context.WithCancel(ctx) //nolint:gosec // G118: lo llama la vuelta, CancelarEspera o cerrar.
+	c.mu.Lock()
+	c.dejarDeEsperar = dejar
+	c.esperaCancelada = false
+	c.mu.Unlock()
+	soltarRegistro := registrarEsperaNavegador(c.CancelarEspera)
+	c.busy = true
+	c.ensenar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+	c.pintar()  //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 	c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
+		defer soltarRegistro()
+		entrada, soltar := context.WithCancel(job)
+		defer soltar()
+		defer context.AfterFunc(espera, soltar)()
 		// Refresh the authenticated mapping before every login attempt.
-		bootstrap, err := c.Bootstrap(job)
+		bootstrap, err := c.Bootstrap(entrada)
 		cfg.Bootstrap = bootstrap
 		var client *mx.Client
 		if err == nil {
-			client, err = c.Login(job, cfg)
+			client, err = c.Login(entrada, cfg)
 		}
 		c.remember(client, worker)
+		c.mu.Lock()
+		cancelada := c.esperaCancelada && err != nil
+		c.dejarDeEsperar, c.esperaCancelada = nil, false
+		c.mu.Unlock()
+		dejar()
 		accepted := job.Err() == nil
 		fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 			if generation != c.generation || !accepted || !c.workCurrent(ctx, worker) {
@@ -862,10 +1004,14 @@ func (c *Panel) conectar() {
 			}
 			c.busy = false
 			if err != nil {
-				c.fallo()
-				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+				if !cancelada {
+					c.fallo()
+				}
+				c.pintar()         //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
+				c.faltaLaPersona() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 				return
 			}
+			c.falloAlAbrir = false
 			c.Base = cfg
 			c.instalar(client) //nolint:contextcheck // The UI installs future actions bound to the retained device lifetime.
 		})

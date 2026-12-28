@@ -105,11 +105,14 @@ func (p *PDF) localSign(ctx context.Context, fields map[string]string, parts []P
 	// El sello, de la autoridad que eligió la persona (P-05) o de la del despliegue
 	// (selloParaFirmar). Como en el servicio, con un fichero de certificado una autoridad
 	// caída no tumba la firma: sale sin sello y se dice en X-Sytue-Sello.
-	sellado := false
+	sellado, caido := false, false
 	if sello := p.selloParaFirmar(ctx); sello != nil && fields["sin_sello"] != "1" {
 		opts.Sello = func(resumen []byte) ([]byte, error) {
 			token, err := sello(resumen)
 			sellado = err == nil && len(token) > 0
+			// Una instalación sin autoridad no es una autoridad caída: eso se dijo antes.
+			var e *Error
+			caido = err != nil && (!errors.As(err, &e) || e.Code() != "pdf_timestamp_unconfigured")
 			return token, err
 		}
 	}
@@ -122,6 +125,9 @@ func (p *PDF) localSign(ctx context.Context, fields map[string]string, parts []P
 		response := localPDFResponse("application/pdf", out)
 		response.Cabecera.Set("X-Sytue-Firma-Anexada", strconv.FormatBool(appended))
 		response.Cabecera.Set("X-Sytue-Sello", map[bool]string{true: "si", false: "no"}[sellado])
+		if caido {
+			response.Cabecera.Set("X-Sytue-Sello-Fallido", "true")
+		}
 		return response, err
 	}, docs...)
 }

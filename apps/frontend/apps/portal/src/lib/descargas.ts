@@ -191,7 +191,7 @@ export function clasificar(nombre: string): Plataforma | null {
  * pasan los vectores de `nombres-instaladores.json`.
  */
 const NOMBRE_INSTALADOR =
-  /^sytue-([a-z0-9]+)-(linux-(?:amd64|arm64)\.tar\.xz|windows-(?:amd64|arm64)-installer\.exe|macos-(?:universal|amd64|arm64)\.dmg)$/;
+  /^sytue-([a-z0-9]+)-(linux-(?:amd64|arm64)\.(?:tar\.xz|deb)|windows-(?:amd64|arm64)-installer\.exe|macos-(?:universal|amd64|arm64)\.dmg)$/;
 
 /** «sytue-one-linux-amd64.tar.xz» → `amd64`. Lo dice el nombre que da empaquetar.sh. */
 export function arquitecturaDe(nombre: string): Arquitectura | null {

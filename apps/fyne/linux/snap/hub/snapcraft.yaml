@@ -41,8 +41,9 @@ parts:
     parse-info:
       - usr/share/metainfo/eu.sytue.one.metainfo.xml
     override-build: |
-      install -Dm755 sytue-hub/bin/sytue-hub "$CRAFT_PART_INSTALL/bin/sytue-hub"
-      install -Dm644 sytue-hub/share/applications/eu.sytue.one.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.one.desktop"
-      install -Dm644 sytue-hub/share/icons/hicolor/512x512/apps/eu.sytue.one.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.one.png"
-      install -Dm644 sytue-hub/share/metainfo/eu.sytue.one.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.one.metainfo.xml"
+      src=sytue-hub; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-hub "$CRAFT_PART_INSTALL/bin/sytue-hub"
+      install -Dm644 "$src"/share/applications/eu.sytue.one.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.one.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.one.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.one.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.one.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.one.metainfo.xml"
       craftctl set version="__SYTUE_VERSION__"

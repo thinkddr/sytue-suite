@@ -45,6 +45,8 @@ const (
 	ReenviarD = "M14.5 6l5 5-5 5M19.5 11H10a5.5 5.5 0 0 0-5.5 5.5V18"
 	// BajaD es `unsubscribe`.
 	BajaD = "M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Zm-1 2 9 6 9-6M4 4l16 16"
+	// ImprimirD es `print`, la impresora de «Imprimir» la conversación.
+	ImprimirD = "M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6z"
 	// FiltroD es `filter`, el embudo de «Opciones de búsqueda».
 	FiltroD = "M4 5h16l-6 6.5V19l-4-2v-5.5Z"
 	// SilenciarD es `mute`, la campana tachada de «Silenciar conversación».
@@ -108,7 +110,7 @@ var glifosPropios = map[string]string{
 	"star": EstrellaD, "archive": ArchivarD,
 	"unread": SinLeerD, "read": LeidoD, "folder": CarpetaD, "spam": SpamD, "outbox": BandejaSalidaD,
 	"paperclip": ClipD, "reply": ResponderD, "replyAll": ResponderTodosD,
-	"forward": ReenviarD, "unsubscribe": BajaD, "filter": FiltroD, "mute": SilenciarD,
+	"forward": ReenviarD, "unsubscribe": BajaD, "print": ImprimirD, "filter": FiltroD, "mute": SilenciarD,
 	"compose": RedactarD, "inboxTray": BandejaEntradaD,
 	"megaphone": MegafonoD, "newsletter": BoletinD,
 	"alignLeft": AlinearIzqD, "alignCenter": CentrarD, "alignRight": AlinearDerD, "alignJustify": JustificarD, "bulletList": VinetasD, "numberList": NumerosD, "indent": SangrarD, "outdent": DesangrarD, "rule": ReglaD, "clearFormat": QuitarFormatoD,

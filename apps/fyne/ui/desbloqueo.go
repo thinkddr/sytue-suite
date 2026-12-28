@@ -507,6 +507,7 @@ func (r *desbloqueoRenderer) rehacerFranja(v tema.Variante) {
 		piezas = append(piezas, container.New(fila, acciones...))
 	}
 	r.columna = container.New(Columna{Hueco: tema.Espacio(3)}, piezas...)
+	r.columna.Refresh() // los controles son los mismos de antes, con otra variante o apagados
 }
 
 // centroDesbloqueo coloca la tarjeta, su contenido y la nota: la tarjeta en el centro de la

@@ -237,7 +237,6 @@ export const nb: Catalog = {
   'shell.lock.signInTitle': 'Logg inn med Sytue-kontoen din',
   'shell.lock.signInBody':
     'Denne enheten kan ikke bekrefte at det er deg med fingeravtrykk, ansikt eller passord. Logg inn med Sytue-kontoen din for å åpne appen med låsen på.',
-  'shell.lock.rememberNotebook': 'Husk med {metodo} på denne enheten',
   'shell.documentsProvider.openApp': 'Åpne Sytue Drive for å se filene dine her.',
   'shell.crash.notice': 'Sist gang ble {app} lukket på grunn av en feil.',
   'shell.crash.copy': 'Kopier rapporten',

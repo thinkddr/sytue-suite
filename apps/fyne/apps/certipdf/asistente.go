@@ -162,6 +162,10 @@ func (a *panelAsistente) rehacer() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	ancho := anchoUtil()
 	partes := []fyne.CanvasObject{ui.NuevoParrafo(a.t("pdf.ai.hint"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho)}
+	// Con la IA que la persona eligió en su equipo (`Asistir`) avisa quien la conecta.
+	if p := a.l.pant; p != nil && p.Asistir == nil && sinServidor(p.doc) {
+		partes = append(partes, ui.AvisoIACifrada(a.t("vault.aiNote"), ancho, v))
+	}
 	if a.l.sinCapaDeTexto() {
 		partes = append(partes, a.cajaEscaneo(ancho))
 	}
@@ -300,24 +304,18 @@ func (a *panelAsistente) terminar(clave string, respuesta []ia.Bloque) {
 // enviar es la consulta en sí, en el modo calidad, que es el de la web.
 func (a *panelAsistente) enviar(contexto, instruccion, accion string) {
 	p := a.l.pant
-	if p == nil || (p.IA == nil && p.Asistir == nil) || p.doc == nil {
+	if p == nil || p.consulta() == nil || p.doc == nil {
 		a.terminar("pdf.ai.failed", nil)
 		return
 	}
-	doc, cliente, propio := p.doc, p.IA, p.Asistir
+	asistir := p.consulta()
 	go func() {
 		ctx, parar := context.WithTimeout(p.ctx, plazoIA)
 		defer parar()
 		peticion := api.PeticionIA{
 			Accion: accion, Instruccion: instruccion, Contexto: contexto, Tipo: "pdf", Modo: "calidad",
 		}
-		var texto string
-		var err error
-		if propio != nil {
-			texto, err = propio(ctx, peticion)
-		} else {
-			texto, err = doc.asistir(ctx, cliente, peticion)
-		}
+		texto, err := asistir(ctx, peticion)
 		texto = strings.TrimSpace(texto)
 		fyne.Do(func() {
 			defer p.avisarRed()
@@ -336,7 +334,7 @@ func (a *panelAsistente) enviar(contexto, instruccion, accion string) {
 // fotografía pesa varias veces menos que el PNG sin leerse peor.
 func (a *panelAsistente) leerEscaneo() {
 	p := a.l.pant
-	if a.ocupado || p == nil || p.doc == nil || (p.IA == nil && p.Asistir == nil) {
+	if a.ocupado || p == nil || p.doc == nil || p.consulta() == nil {
 		return
 	}
 	a.ocupado, a.error, a.respuesta = true, "", nil
@@ -347,19 +345,13 @@ func (a *panelAsistente) leerEscaneo() {
 		}
 	}
 	a.rehacer()
-	doc, cliente, propio := p.doc, p.IA, p.Asistir
+	doc, asistir := p.doc, p.consulta()
 	go func() {
 		leidas := make([]paginaLeida, 0, len(paginas))
 		for i, n := range paginas {
 			pct := int(math.Round(float64(i+1) / float64(len(paginas)) * 100))
 			fyne.Do(func() { a.leyendo = pct; a.rehacer() })
-			var texto string
-			if propio != nil {
-				texto = transcribirCon(p.ctx, doc, propio, n)
-			} else {
-				texto = transcribir(p.ctx, doc, cliente, n)
-			}
-			leidas = append(leidas, paginaLeida{pagina: n, texto: texto})
+			leidas = append(leidas, paginaLeida{pagina: n, texto: transcribir(p.ctx, doc, asistir, n)})
 		}
 		junto := juntar(leidas)
 		fyne.Do(func() {
@@ -374,22 +366,22 @@ func (a *panelAsistente) leerEscaneo() {
 	}()
 }
 
-// transcribir es la consulta de visión de UNA página. Lo que falle deja la página
-// vacía, que es lo que hace la web con una respuesta que no llega.
-func transcribir(ctx context.Context, doc *Documento, cliente *api.IA, n int) string {
-	if doc == nil || doc.pdf.CheckRemoteProcessing(ctx) != nil {
-		return ""
+// consulta es quien atiende al asistente: la IA que la persona eligió en su equipo o el
+// servicio de IA; nil sin ninguna. Con un PDF de la bóveda también (ADR 0098): el texto lo saca
+// este dispositivo y sale solo al pedirlo, con su aviso delante.
+func (p *Pantalla) consulta() func(context.Context, api.PeticionIA) (string, error) {
+	switch {
+	case p.Asistir != nil:
+		return p.Asistir
+	case p.IA != nil:
+		return p.IA.Asistir
 	}
-	return transcribirCon(ctx, doc, func(ctx context.Context, q api.PeticionIA) (string, error) {
-		return doc.asistir(ctx, cliente, q)
-	}, n)
+	return nil
 }
 
-// transcribirCon es transcribir con quien atiende la consulta ya elegido.
-func transcribirCon(ctx context.Context, doc *Documento, asistir func(context.Context, api.PeticionIA) (string, error), n int) string {
-	if doc == nil || asistir == nil {
-		return ""
-	}
+// transcribir es la consulta de visión de UNA página. Lo que falle deja la página
+// vacía, que es lo que hace la web con una respuesta que no llega.
+func transcribir(ctx context.Context, doc *Documento, asistir func(context.Context, api.PeticionIA) (string, error), n int) string {
 	ctx, parar := context.WithTimeout(ctx, plazoIA)
 	defer parar()
 	imgs, err := doc.Imagenes(ctx, n, n, 2)

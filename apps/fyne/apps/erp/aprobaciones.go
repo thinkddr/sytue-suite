@@ -494,6 +494,7 @@ func (p *Pantalla) resolverAprobacion(x api.ERPAprobacion, aprobar bool) {
 				p.enviarResolucion(x, false, motivo)
 			}
 		})
+	d.Titulo = p.t("approvals.rejectTitle")
 	d.RotuloCerrar = p.tr.T("ui.close", nil)
 	d.Mostrar(p.lienzo)
 }

@@ -188,10 +188,9 @@ func (i *iaActual) leer() func(context.Context, api.PeticionIA) (string, error) 
 	return i.f
 }
 
-// avisoIA es el aviso de primera vez (P-08): la barrera `CheckRemoteProcessing` de la
-// edición conectada impide mandar a un servicio el texto de un documento privado; aquí la
-// IA la eligió la persona, así que en vez de bloquear se le pregunta una vez por destino
-// si quiere enviarle el texto de sus PDF. La respuesta se recuerda en sus ajustes.
+// avisoIA es el aviso de primera vez (P-08): aquí la IA la eligió la persona, así que se le
+// pregunta una vez por destino si quiere enviarle el texto de sus PDF. La respuesta se
+// recuerda en sus ajustes. (La edición conectada avisa en el propio panel: ADR 0098.)
 type avisoIA struct {
 	l *local.App
 	w fyne.Window

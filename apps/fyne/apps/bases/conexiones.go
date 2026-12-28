@@ -249,7 +249,7 @@ func (f *formConexiones) objetoToken(aviso fyne.CanvasObject) fyne.CanvasObject 
 // «Token nuevo» y «Revocar», que bajan de línea si no caben.
 func (f *formConexiones) filaConexion(c api.BasesConnection, ancho float32, v tema.Variante) fyne.CanvasObject {
 	p := f.p
-	fecha := func(t time.Time) i18n.Vars { return i18n.Vars{"date": i18n.FormatDate(p.tr.Locale(), t)} }
+	fecha := func(t time.Time) i18n.Vars { return i18n.Vars{"date": i18n.FormatDate(p.tr.Locale(), t.Local())} }
 	estado, tono := estadoDeConexion(c, time.Now()), ui.InsigniaNeutra
 	if estado == "active" {
 		tono = ui.InsigniaExito

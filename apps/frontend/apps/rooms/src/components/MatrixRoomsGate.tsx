@@ -26,6 +26,7 @@ export function MatrixRoomsGate({
     () => ({
       bootstrap: matrixBootstrap,
       begin: beginMatrixSso,
+      autoBegin: true,
       session: roomsMatrixSessionAdapter,
       allowPeers: true,
       activate: (client) => {

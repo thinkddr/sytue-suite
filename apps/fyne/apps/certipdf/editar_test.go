@@ -111,3 +111,21 @@ func TestEditarVuelveAMirarAlCambiarDePagina(t *testing.T) {
 		t.Errorf("tras pasar a la 2 el análisis es de la %d (%v)", e.pagina, e.analisis != nil)
 	}
 }
+
+// TestSinImagenesNoEsUnaEscaneada: una página sin texto y sin imágenes está en blanco o es un
+// dibujo, y no se dice que está escaneada.
+func TestSinImagenesNoEsUnaEscaneada(t *testing.T) {
+	for imagenes, clave := range map[int]string{0: "pdf.edit.noText", 1: "pdf.edit.warn.noText"} {
+		e, w := panelEditarCon(t, &AnalisisEdicion{Imagenes: imagenes, Avisos: []string{"avisoSinTexto"}})
+		var avisos []string
+		todos(e.l.raiz, func(o fyne.CanvasObject) {
+			if x, ok := o.(*ui.Parrafo); ok && x.Tinta == tema.Color("warning-text", tema.Claro) {
+				avisos = append(avisos, x.Texto)
+			}
+		})
+		if len(avisos) != 1 || avisos[0] != e.t(clave) {
+			t.Errorf("con %d imágenes se avisa %q", imagenes, avisos)
+		}
+		w.Close()
+	}
+}

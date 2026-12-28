@@ -7,7 +7,8 @@ Copyright (c) 2026 Daniel Delgado Ramos
 
 Publicación en producción en **Microsoft Store** (paquete Win32 NSIS ya firmado con
 **Azure Artifact Signing**) y en **Windows Package Manager (`winget`)** con la misma
-agrupación de **siete aplicaciones** que en las tiendas de Apple:
+agrupación de **siete aplicaciones** que en Apple, Linux y Android ([ADR 0099](../../../docs/decisions.md#0099),
+[ADR 0101](../../../docs/decisions.md#0101)):
 
 | App            | `appid` (ARP `ProductCode`) | WinGet `PackageIdentifier` | Instalador NSIS firmado                             |
 | -------------- | --------------------------- | -------------------------- | --------------------------------------------------- |
@@ -45,8 +46,13 @@ Cada instalador que produce `apps/fyne/scripts/empaquetar.sh windows-tienda`:
   `bun apps/fyne/play/generar.ts` desde el catálogo de `www` (guardado en CI por
   `apps/frontend/apps/www/src/i18n/fichas-tiendas.test.ts`).
 - **Validación local/CI**: `go run ./tools/tiendas-escritorio validar`.
-- **Generación de manifiestos de release** (WinGet 1.9.0 + paquetes Partner Center Win32):
-  `gh workflow run tiendas-escritorio-publicar.yml --ref main -f modo=manifiestos -f ref=vX.Y.Z`.
+- **Generación automática al cortar versión**: `publicar-tiendas.yml` (encadenado por
+  `imagenes-produccion.yml` o con `make publicar-tiendas TAG=vX.Y.Z`) lanza
+  `tiendas-escritorio-publicar.yml` con `modo=todo`, que compila y firma los 7 NSIS, genera
+  `SHA256SUMS-tiendas`, produce los manifiestos WinGet 1.9.0 y los paquetes Partner Center Win32,
+  y refleja los 21 binarios públicos en la release `vX.Y.Z` de `thinkddr/sytue-suite`
+  (`SYTUE_SUITE_TOKEN`). Manual:
+  `gh workflow run tiendas-escritorio-publicar.yml --ref main -f modo=todo -f ref=vX.Y.Z`.
 - **Países**: todos salvo los excluidos en [`apps/fyne/scripts/paises.json`](../scripts/paises.json)
   (Francia, China continental y países sancionados por la UE).
 

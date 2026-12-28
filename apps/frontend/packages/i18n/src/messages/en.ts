@@ -263,7 +263,6 @@ export const en = {
   'shell.lock.signInTitle': 'Sign in with your Sytue account',
   'shell.lock.signInBody':
     "This computer can't confirm it's you with a fingerprint, face or its password. To open the app with the lock on, sign in with your Sytue account.",
-  'shell.lock.rememberNotebook': 'Remember with {metodo} on this device',
   'shell.documentsProvider.openApp': 'Open Sytue Drive to see your files here.',
   'shell.crash.notice': 'Last time, {app} closed because of an error.',
   'shell.crash.copy': 'Copy the report',

@@ -152,8 +152,7 @@ func (a *ArbolNotas) lista(v tema.Variante) fyne.CanvasObject {
 	if a.desplazado == nil {
 		a.desplazado = container.NewVScroll(dentro)
 	} else {
-		a.desplazado.Content = dentro
-		a.desplazado.Refresh()
+		ui.Reponer(a.desplazado, dentro)
 	}
 	return a.desplazado
 }

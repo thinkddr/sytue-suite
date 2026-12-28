@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -104,7 +105,7 @@ func (a *App) conListas() bool { return a.recuerda() && a.ver.video.Status == "r
 func (a *App) datosNotas() *Notas {
 	return &Notas{
 		Lista: a.todasLasNotas()[a.ver.id], Campo: a.nota, En: a.ver.notaEn, Cambiando: a.ver.notaCambia != "",
-		AlPoner: a.ponerNota, AlDejar: a.dejarNota, AlExportar: a.exportarNotas, AlIr: a.irAlMinuto,
+		AlPoner: a.ponerNota, AlDejar: a.dejarNota, AlExportar: a.exportarNotas, AlIr: a.verDesdeElMinuto,
 		AlCambiar: func(n Nota) {
 			en := time.Duration(n.S) * time.Second
 			a.ver.notaCambia, a.ver.notaEn = n.ID, &en
@@ -203,7 +204,7 @@ func (a *App) exportarNotas() {
 func (a *App) ponerMinuto() {
 	en, _ := a.comentario.Pegar("")
 	texto, r := Duracion(a.ahora()), []rune(a.comentario.Texto())
-	if en > 0 && r[en-1] != ' ' {
+	if en > 0 && !unicode.IsSpace(r[en-1]) {
 		texto = " " + texto
 	}
 	if en >= len(r) || r[en] != ' ' {

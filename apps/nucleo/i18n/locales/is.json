@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue notar Face ID til að aflæsa lotunni þinni þegar þú opnar forritið.",
   "shell.lock.reason": "aflæsa Sytue-lotunni þinni",
   "shell.lock.reasonNotebook": "opna dulkóðuðu minnisbókina þína",
-  "shell.lock.rememberNotebook": "Muna með {metodo} á þessu tæki",
   "shell.lock.signInBody": "Þetta tæki getur ekki staðfest að þetta sért þú með fingrafari, andliti eða lykilorði. Til að opna forritið með lásinn á skaltu skrá þig inn með Sytue-reikningnum þínum.",
   "shell.lock.signInTitle": "Skráðu þig inn með Sytue-reikningnum þínum",
   "shell.lock.toggle": "Krefjast {metodo} við opnun",

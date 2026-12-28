@@ -116,15 +116,8 @@ func (d *Documento) listaElegida(bloques []Bloque, desde, hasta int) *html.Node 
 		return nil
 	}
 	if li := bloques[desde].elementoDeLista(); li != nil {
-		l := li.Parent
-		if tieneAtributo(l, "data-checklist") {
-			quitarAtributo(l, "data-checklist")
-			for h := l.FirstChild; h != nil; h = h.NextSibling {
-				quitarAtributo(h, "data-checked")
-			}
-		}
-		l.Data, l.DataAtom = "ol", atom.Ol
-		return l
+		ponerClase(li.Parent, Numerada)
+		return li.Parent
 	}
 	var ps []*html.Node
 	for i := desde; i <= hasta; i++ {

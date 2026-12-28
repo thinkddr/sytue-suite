@@ -441,7 +441,7 @@ func (p *Pantalla) panelFormulario(v tema.Variante) fyne.CanvasObject {
 		datos := container.New(ui.Fila{Hueco: tema.Espacio(2)},
 			ui.NuevaInsignia(p.t("formlink.state."+estado), tono),
 			ui.NuevoRotulo(p.t("formlink.usage", i18n.Vars{"n": e.Responses, "max": e.MaxResponses}), tema.TextoSM, ui.Normal, "text"),
-			ui.NuevoRotulo(i18n.FormatDate(p.tr.Locale(), e.CreatedAt), tema.TextoSM, ui.Normal, "text-muted"))
+			ui.NuevoRotulo(i18n.FormatDate(p.tr.Locale(), e.CreatedAt.Local()), tema.TextoSM, ui.Normal, "text-muted"))
 		fila := []fyne.CanvasObject{datos}
 		if estado == "active" {
 			fila = append(fila, botonSM(p.t("formlink.revoke"), ui.Fantasma, func() { p.revocarEnlace(e.ID) }))

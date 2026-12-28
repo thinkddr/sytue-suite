@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 
+	officemodel "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -25,9 +26,10 @@ type slidesServidor struct {
 	dot        SlidesDot
 	lamport    uint64
 	ultimaOp   map[string]any
-	baseSeq    any  // el base_seq del último POST
-	escrituras int  // POST que sí escribieron (los parches rechazados no cuentan)
-	carrera    bool // el POST contesta 409: otro escribió entre la lectura y la escritura
+	baseSeq    any    // el base_seq del último POST
+	escrituras int    // POST que sí escribieron (los parches rechazados no cuentan)
+	proteccion string // el sobre de contraseñas del último POST, tal cual
+	carrera    bool   // el POST contesta 409: otro escribió entre la lectura y la escritura
 }
 
 func (f *slidesServidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -75,10 +77,11 @@ func (f *slidesServidor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// El guardado es condicional: base_seq es la seq que se cargó, y el servicio rechaza
 		// con 409 si otro escribió la clave después (ApplyOps con baseSeq).
 		var base struct {
-			BaseSeq any `json:"base_seq"`
+			BaseSeq    any             `json:"base_seq"`
+			Proteccion json.RawMessage `json:"proteccion"`
 		}
 		_ = json.Unmarshal(crudo, &base)
-		f.baseSeq = base.BaseSeq
+		f.baseSeq, f.proteccion = base.BaseSeq, string(base.Proteccion)
 		if f.carrera {
 			w.WriteHeader(http.StatusConflict)
 			_, _ = io.WriteString(w, `{"error":{"code":"stale_seq","message":"stale"}}`)
@@ -167,6 +170,21 @@ func TestSlidesGuardarPorElCaminoDeLaWeb(t *testing.T) {
 	}
 	if falso.escrituras != antes {
 		t.Error("ha escrito encima de un cambio ajeno")
+	}
+
+	// Las contraseñas de la protección van también con el registro entero, fuera de la op; y
+	// sin ellas no hay sobre.
+	falso.dot, falso.lamport = guardado.Dot, guardado.Lamport
+	if falso.proteccion != "" {
+		t.Errorf("sin contraseñas se ha mandado %s", falso.proteccion)
+	}
+	conClave := officemodel.ConProteccion(ctx, &officemodel.Proteccion{Clave: "vieja", Nuevas: map[string]string{officemodel.AmbitoDiapos: "nueva"}})
+	// El modelo es el mismo: una contraseña nueva sin más cambios también tiene que salir.
+	if _, err := s.Save(conClave, "d1", guardado, "gio-1", 2, guardado.Modelo); err != nil {
+		t.Fatal(err)
+	}
+	if falso.proteccion != `{"password":"vieja","new":{"diapos":"nueva"}}` {
+		t.Errorf("con el registro entero se ha mandado %s", falso.proteccion)
 	}
 
 	// La carrera de milisegundos entre mirar y escribir: la ve el servicio (409) y es el

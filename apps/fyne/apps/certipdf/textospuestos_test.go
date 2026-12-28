@@ -603,3 +603,30 @@ func unSelector(t *testing.T, o fyne.CanvasObject) *ui.Selector {
 	t.Helper()
 	return unoDe(t, o, func(*ui.Selector) bool { return true })
 }
+
+// En una página sin texto —escaneada, en blanco o de solo dibujos— no hay en qué pulsar, y la
+// franja lo dice; al pasar a una que sí tiene, deja de decirlo.
+func TestLaFranjaDiceQueNoHayTexto(t *testing.T) {
+	temaDeLaSuite()
+	const recursos = ` /MediaBox [0 0 600 800] /Resources << /Font << /F1 6 0 R >> >> >>`
+	flujo := func(s string) string { return fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(s), s) }
+	p, w, _, listo := abrirConMotor(t, pdftest.Minimo(t, `<< /Size 8 /Root 1 0 R >>`, []string{
+		`<< /Type /Catalog /Pages 2 0 R >>`,
+		`<< /Type /Pages /Kids [3 0 R 5 0 R] /Count 2 >>`,
+		`<< /Type /Page /Parent 2 0 R /Contents 4 0 R` + recursos,
+		flujo(`60 60 200 100 re S`),
+		`<< /Type /Page /Parent 2 0 R /Contents 7 0 R` + recursos,
+		`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>`,
+		flujo(`BT /F1 14 Tf 60 700 Td (Con texto) Tj ET`),
+	}))
+	pista := p.t("pdf.block.hint")
+	elegir(p, EditarTexto)
+	esperarQue(t, listo, "leer los textos", func() bool { return p.bloques.de[0] != nil && len(p.bloques.de[1]) > 0 })
+	if !franjaDe(w, pista+" "+p.t("pdf.edit.noText")) {
+		t.Error("no se dice que en la página no hay texto que editar")
+	}
+	fyne.DoAndWait(func() { p.IrA(2) })
+	if p.PaginaActual != 2 || !franjaDe(w, pista) {
+		t.Errorf("en la página %d, que tiene texto, la franja no es la de siempre", p.PaginaActual)
+	}
+}

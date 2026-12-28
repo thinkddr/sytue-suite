@@ -38,7 +38,7 @@ func TestLosComentariosDeUnRegistro(t *testing.T) {
 	f := nuevoFalso(3)
 	conHilo(f)
 	_, w := abrir(t, f)
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	pulsar(t, w, "Comentarios (2)")
 	got := textos(w)
 	for _, quiero := range []string{"Comentarios de Persona 1", "Bea", "<b>¿Está al día?</b>", "Sí", "[Responder]", "[Borrar comentario]"} {
@@ -94,7 +94,7 @@ func TestUnLectorLeeLosComentariosSinEscribir(t *testing.T) {
 	f.rol = api.BasesViewer
 	conHilo(f)
 	_, w := abrir(t, f)
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	pulsar(t, w, "Comentarios (2)")
 	got := textos(w)
 	if !strings.Contains(got, "¿Está al día?") || !strings.Contains(got, "Puedes leer los comentarios pero no escribir.") {
@@ -110,7 +110,7 @@ func TestUnComentaristaEscribeSinEditar(t *testing.T) {
 	f := nuevoFalso(2)
 	f.rol = api.BasesCommenter
 	_, w := abrir(t, f)
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	if strings.Contains(textos(w), "[Guardar]") {
 		t.Fatal("un comentarista edita el registro")
 	}

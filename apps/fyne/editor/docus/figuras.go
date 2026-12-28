@@ -317,7 +317,7 @@ func (p *panelFormas) pintar() {
 	}
 	objs := []fyne.CanvasObject{
 		ui.NuevoRotulo(c.Traducir(pista), tema.TextoXS, ui.Normal, "text-muted"),
-		container.New(&envuelta{hueco: tema.Espacio(0.5), ancho: anchoPanelFormas}, botones...),
+		container.New(editor.Envuelta{Hueco: tema.Espacio(0.5), Ancho: anchoPanelFormas}, botones...),
 	}
 	if p.editando {
 		relleno := editor.NuevaMuestraCinta(c, iconos.EdResaltado, c.Traducir("shape.fill"), p.cfg.Relleno, paletaRelleno,
@@ -542,6 +542,12 @@ func grupoSmart(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) *e
 		return nuevoPanelSmart(c, f)
 	}))
 	return editor.NuevoGrupo(c.Traducir("smartart.title"), b)
+}
+
+// grupoDibujo es `DibujoDocGroup`: abre el editor con el dibujo del cursor o con uno nuevo.
+func grupoDibujo(c *editor.Contexto, f *Folio, inerte func(*editor.BotonCinta) *editor.BotonCinta) fyne.CanvasObject {
+	return editor.NuevoGrupo(c.Traducir("drawing.title"),
+		inerte(editor.NuevoBotonCinta(iconos.EdDraw, c.Traducir("drawing.insertOrEdit"), f.AbrirDibujo)))
 }
 
 // anchoPanelSmart es `w-72`, sin el `p-2` del emergente.

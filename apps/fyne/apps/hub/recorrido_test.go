@@ -19,7 +19,9 @@ import (
 // cierra con Escape cada modal que se abre (ver `ui/recorrido`).
 func TestRecorridoConSesion(t *testing.T) {
 	// cmd/hub también monta la portada dentro de un desplazador vertical.
-	var portada fyne.CanvasObject = container.NewVScroll(lanzadorDePrueba(t))
+	l := lanzadorDePrueba(t)
+	l.AlOrdenar = func(OrdenDeApps) { l.Refresh() } // como la Vista
+	var portada fyne.CanvasObject = container.NewVScroll(l)
 	w := test.NewTempWindow(t, portada)
 	w.Resize(fyne.NewSize(1280, 800))
 	montaje.ComprobarRotacion(t, w, "hub", iconos.One, true)

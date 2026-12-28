@@ -369,7 +369,6 @@
   "shell.lock.faceIdUsage": "Sytue používa Face ID na odomknutie vašej relácie pri otvorení aplikácie.",
   "shell.lock.reason": "odomknúť vašu reláciu Sytue",
   "shell.lock.reasonNotebook": "otvoriť váš zašifrovaný zošit",
-  "shell.lock.rememberNotebook": "Zapamätať pomocou {metodo} v tomto zariadení",
   "shell.lock.signInBody": "Toto zariadenie nedokáže odtlačkom prsta, tvárou ani heslom overiť, že ste to vy. Aby sa aplikácia so zapnutým zámkom otvorila, prihláste sa účtom Sytue.",
   "shell.lock.signInTitle": "Prihláste sa účtom Sytue",
   "shell.lock.toggle": "Pri otvorení vyžadovať {metodo}",

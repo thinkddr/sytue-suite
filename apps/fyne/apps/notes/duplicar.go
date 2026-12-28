@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -210,6 +211,10 @@ func (p *Pantalla) duplicarCuaderno(c Cuaderno) {
 				p.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, t("notebook.duplicatedPartly", i18n.Vars{"count": fallidas}), ""))
 			default:
 				p.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, t("notebook.duplicated", nil), ""))
+			}
+			// La copia lleva la misma contraseña: si el original está abierto, sale abierta.
+			if params, ok := api.CryptoDe(copia.Crypto); ok && p.clave != nil && p.activo.ID == c.ID && bytes.Equal(copia.Crypto, p.activo.Crudo.Crypto) {
+				p.recien.Store(&claveRecien{sal: params.Salt, clave: bytes.Clone(p.clave)})
 			}
 			p.abrirCuaderno(DeCuaderno(copia))
 		})

@@ -315,7 +315,12 @@ func (p *Pantalla) pedirLoPuesto() {
 	}
 	// Lo que se escribe hay que volver a encontrarlo aunque ya se tenga otra.
 	if p.barra.Herramienta == EditarTexto || p.escribe != nil {
-		pedirPuestos(p, &p.bloques, "textos", p.seguirConLosTextos)
+		pedirPuestos(p, &p.bloques, "textos", func() {
+			p.seguirConLosTextos()
+			if p.conFranjaDeTextos() && p.sinTexto() {
+				p.Recomponer() // lo dice la franja
+			}
+		})
 	}
 }
 

@@ -386,7 +386,7 @@ func (b *buscador) resaltes(i int) map[string]string {
 // fijo dice si el hallazgo está en algo bloqueado para quien edita.
 func (b *buscador) fijo(h Hallazgo) bool {
 	m := b.e.m
-	if b.e.Propietario || !m.valida(h.Diapo) {
+	if b.e.autorizado() || !m.valida(h.Diapo) {
 		return false
 	}
 	return m.DiapoBloqueada(m.Diapos[h.Diapo].ID) || (h.Caja != "" && m.CajaBloqueada(h.Caja))

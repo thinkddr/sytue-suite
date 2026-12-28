@@ -251,7 +251,7 @@ func enUnParrafo(s string) string { return strings.Join(strings.Fields(s), " ") 
 // tarjeta es el `<a>` de una base: su nombre, cuándo se actualizó (y de qué organización
 // viene, si es de fuera) y el rol de quien mira.
 func (p *Pantalla) tarjeta(b api.BasesBase) *tarjetaBase {
-	detalle := p.t("bases.updated", i18n.Vars{"date": i18n.FormatDate(p.tr.Locale(), b.UpdatedAt)})
+	detalle := p.t("bases.updated", i18n.Vars{"date": i18n.FormatDate(p.tr.Locale(), b.UpdatedAt.Local())})
 	if b.HostOrg != "" {
 		detalle += " · " + p.t("bases.external", i18n.Vars{"org": b.HostOrg})
 	}

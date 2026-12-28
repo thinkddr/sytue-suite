@@ -9,8 +9,8 @@ import (
 	"strconv"
 	"strings"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
 // # El formato condicional
@@ -184,26 +184,9 @@ func numeroJS(v any) float64 {
 	return math.NaN()
 }
 
-var reNoNumerico = expresion.Perezosa(`[^0-9.,-]`)
-
-// numeroES es `parseEsNumber`: el número que escribió una persona en es-ES. Coma
+// numeroTecleado es `parseEsNumber`: el número que escribió una persona en es-ES. Coma
 // decimal si la hay; si no, punto decimal («1.234» se lee 1,234).
-func numeroTecleado(texto string) (float64, bool) {
-	limpio := reNoNumerico.ReplaceAllString(texto, "")
-	if limpio == "" || limpio == "-" {
-		return 0, false
-	}
-	if strings.LastIndex(limpio, ",") > strings.LastIndex(limpio, ".") {
-		limpio = strings.ReplaceAll(strings.ReplaceAll(limpio, ".", ""), ",", ".")
-	} else {
-		limpio = strings.ReplaceAll(limpio, ",", "")
-	}
-	n, err := strconv.ParseFloat(limpio, 64)
-	if err != nil || math.IsInf(n, 0) || math.IsNaN(n) {
-		return 0, false
-	}
-	return n, true
-}
+var numeroTecleado = consulta.Numero
 
 // cumple es `condMatches`: la regla de celda sobre su VALOR. Los errores y las celdas
 // vacías nunca cumplen.

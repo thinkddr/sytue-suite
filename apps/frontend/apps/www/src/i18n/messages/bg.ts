@@ -587,6 +587,8 @@ export const bg: AppCatalog<typeof en> = {
     'Нативните приложения се свързват със sytue.eu. Ако организацията ви има собствена инсталация, влезте през браузъра в нейния домейн: пакетът работи по същия начин в уеб.',
   'downloads.yourSystem': 'Вашата система',
   'downloads.signInToGet': 'Влезте, за да изтеглите',
+  'downloads.direct': 'Изтегляне ({format})',
+  'downloads.checksums': 'Проверка на SHA-256 суми',
   'downloads.store': 'Вижте в {format}',
   'downloads.soon': 'Скоро в {format}',
   'downloads.browser.text':
@@ -594,6 +596,7 @@ export const bg: AppCatalog<typeof en> = {
   'downloads.browser.link': 'отворете Sytue One',
   'platform.macos.req': 'macOS 11 или по-нова · Apple Silicon и Intel',
   'platform.windows.req': 'Windows 10 или по-нова · 64 бита',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 бита (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 бита',
   'platform.ios.req': 'iOS 14 или по-нова',
   'platform.android.req': 'Android 6.0 или по-нова',

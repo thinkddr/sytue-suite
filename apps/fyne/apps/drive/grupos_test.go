@@ -11,7 +11,6 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
-	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -92,35 +91,28 @@ func TestAgruparConservaElOrdenYOmiteLosTramosVacios(t *testing.T) {
 // rotulosDeTramo son los textos de los rótulos de tramo pintados, en orden.
 func rotulosDeTramo(o fyne.CanvasObject) []string {
 	var out []string
-	var andar func(fyne.CanvasObject)
-	andar = func(o fyne.CanvasObject) {
-		if s, ok := o.(*container.Scroll); ok {
-			andar(s.Content)
-			return
-		}
+	recorrer(o, func(o fyne.CanvasObject) {
 		c, ok := o.(*fyne.Container)
 		if !ok {
 			return
 		}
-		if _, ok := c.Layout.(*enTramo); ok {
-			var b strings.Builder
-			for _, l := range c.Objects {
-				b.WriteString(l.(*canvas.Text).Text)
-			}
-			out = append(out, b.String())
+		if _, ok := c.Layout.(*enTramo); !ok {
 			return
 		}
-		for _, h := range c.Objects {
-			andar(h)
+		var b strings.Builder
+		for _, l := range c.Objects {
+			b.WriteString(l.(*canvas.Text).Text)
 		}
-	}
-	andar(o)
+		out = append(out, b.String())
+	})
 	return out
 }
 
 // TestRecientesPintaLosRotulosDeSusTramos: «Recientes» lleva un rótulo por tramo con
 // algo, escrito como se escribe (sin versalitas desde el ADR 0092) y en el orden de los
-// tramos; «Destacados», ninguno.
+// tramos, en la lista y en la cuadrícula; «Favoritos», ninguno.
+//
+// VISTO EN ROJO (27-12-2026) sin `ajustarTramos` y sin los tramos de la cuadrícula.
 func TestRecientesPintaLosRotulosDeSusTramos(t *testing.T) {
 	ahora, local := jueves(t)
 	tr := traductor(t)
@@ -130,20 +122,22 @@ func TestRecientesPintaLosRotulosDeSusTramos(t *testing.T) {
 		{ID: "f3", Nombre: "viejo.txt", Tamano: 10, Modificado: local(2, 9, 0), Ruta: "/viejo.txt"},
 	}
 	for _, s := range []Seccion{Recientes, Favoritos} {
-		vp := NuevaVistaPlana(tr, s, map[string]bool{})
-		vp.Fase, vp.Ventana, vp.Ahora, vp.Elementos = Exito, 1280, ahora, els
-		w := test.NewWindow(vp.Objeto(tema.Claro))
-		w.Resize(fyne.NewSize(1020, 744))
-		got := rotulosDeTramo(w.Content())
-		w.Close()
-		var quiero []string
-		if s == Recientes {
-			for _, k := range []string{"recent.group.today", "recent.group.thisWeek", "recent.group.earlier"} {
-				quiero = append(quiero, tr.T(k, nil))
+		for _, rejilla := range []bool{false, true} {
+			e := NuevoExplorador(tr)
+			e.Plana, e.Rejilla, e.Fase, e.Ventana, e.Ahora, e.Elementos = s, rejilla, Exito, 1280, ahora, els
+			w := test.NewWindow(e.Objeto(tema.Claro))
+			w.Resize(fyne.NewSize(1020, 744))
+			got := rotulosDeTramo(w.Content())
+			w.Close()
+			var quiero []string
+			if s == Recientes {
+				for _, k := range []string{"recent.group.today", "recent.group.thisWeek", "recent.group.earlier"} {
+					quiero = append(quiero, tr.T(k, nil))
+				}
 			}
-		}
-		if !slices.Equal(got, quiero) {
-			t.Errorf("sección %d: rótulos %q, quiero %q", s, got, quiero)
+			if !slices.Equal(got, quiero) {
+				t.Errorf("sección %d, cuadrícula %v: rótulos %q, quiero %q", s, rejilla, got, quiero)
+			}
 		}
 	}
 }

@@ -190,6 +190,11 @@ func ParsearOrigen(texto string) Origen {
 func (e *Edicion) InsertarCampoCombinacion(pos int, campo string) {
 	span := elemento("span", xhtml.Attribute{Key: "data-mergefield", Val: campo}, xhtml.Attribute{Key: "contenteditable", Val: "false"})
 	span.AppendChild(&xhtml.Node{Type: xhtml.TextNode, Data: "«" + campo + "»"})
+	e.insertarFicha(pos, span)
+}
+
+// insertarFicha mete en pos una pieza en línea que se edita entera: UNA runa.
+func (e *Edicion) insertarFicha(pos int, span *xhtml.Node) {
 	pos = max(0, min(pos, len(e.runas)))
 	cadena := append(slices.Clip(fueraDeMarcador(e.hereda(pos))), span)
 	e.runas = slices.Insert(e.runas, pos, ObjetoRuna)

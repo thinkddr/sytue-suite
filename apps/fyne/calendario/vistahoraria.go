@@ -591,6 +591,8 @@ func (r *cabeceraHorariaRenderer) colocarDia(col *colDia, x, ancho, altoFila flo
 type botonIman struct {
 	widget.BaseWidget
 	p *Pantalla
+	// titulo es `grid.snapTitle`: «15 min» a secas no dice de qué son.
+	titulo alPasar
 
 	encima, enfocado bool
 }
@@ -602,7 +604,7 @@ var (
 )
 
 func nuevoBotonIman(p *Pantalla) *botonIman {
-	b := &botonIman{p: p}
+	b := &botonIman{p: p, titulo: alPasar{Abajo: true}}
 	b.ExtendBaseWidget(b)
 	return b
 }
@@ -613,6 +615,7 @@ func (b *botonIman) rotulo() string {
 
 // Tapped alterna 15 ↔ 30. Solo cambia cómo se imanta el arrastre siguiente.
 func (b *botonIman) Tapped(*fyne.PointEvent) {
+	b.titulo.cerrar()
 	if b.p.paso() == PasoIman {
 		b.p.pasoIman = PasoIman30
 	} else {
@@ -686,6 +689,7 @@ func (r *botonImanRenderer) Refresh() {
 	r.fondo.Refresh()
 	r.texto.Refresh()
 	r.aro.Ver(r.b.enfocado)
+	r.objetos = r.b.titulo.poner(r.objetos, r.b.encima, r.b.p.t("grid.snapTitle", i18n.Vars{"count": r.b.p.paso()}), r.b.Size())
 }
 
 // ---- El cuerpo: eje, columnas, bloques y arrastre ----
@@ -827,6 +831,7 @@ func (c *cuerpoArrastrable) Dragged(e *fyne.DragEvent) {
 		dia, m := c.localizar(ini)
 		c.arr = &arrastre{gesto: gestoCrear, dia: dia}
 		if b, ok := c.bloqueEn(ini); ok && !b.bl.Item.SoloLectura {
+			b.alPasar.cerrar()
 			a := &arrastre{dia: b.dia, o: b.bl.Item, desde: b.bl.Desde, col: b.bl.Col, cols: b.bl.Cols, bloque: b}
 			if b.Size().Height >= AltoConAsa && ini.Y >= b.Position().Y+b.Size().Height-AltoAsa {
 				a.gesto, a.hasta = gestoEstirar, b.bl.Hasta

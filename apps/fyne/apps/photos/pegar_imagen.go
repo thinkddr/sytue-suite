@@ -81,7 +81,7 @@ func (a *App) quitarLoMarcado() {
 // pegarImagen sube la imagen del portapapeles; en un álbum, entra en él. Sin imagen no pasa
 // nada: lo copiado puede ser cualquier cosa y no hay de qué avisar.
 func (a *App) pegarImagen() {
-	if !a.admiteSubir() || a.sub != nil {
+	if !a.admiteSubir() {
 		return
 	}
 	album, ahora := a.albumDeSubida(), time.Now()

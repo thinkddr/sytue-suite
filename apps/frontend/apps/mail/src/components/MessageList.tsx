@@ -577,7 +577,9 @@ export function MessageList({
           level={1}
           title={heading}
           actions={
-            !loading && count > 0 ? (
+            // Con un filtro que no deja ver nada la línea se queda, a cero: sin ella la franja
+            // de filtros subía bajo el cursor y pulsar otra vez en el mismo sitio ya no lo quitaba.
+            !loading && (count > 0 || filtro !== 'todas') ? (
               <span class="flex items-center gap-2">
                 {/* `sytue-meta`, que es el rol del dato accesorio (contadores), y NO
                     `text-header-fg`: ese token es el texto de la BANDA de cabecera, y el
@@ -918,7 +920,9 @@ export function MessageList({
         onScroll={recordarSitio}
       >
         {avisos}
-        {loading ? (
+        {/* Un filtro que aún mira las páginas que faltan está cargando: «Nada de aquí cumple
+            este filtro» se dice cuando ya se sabe. */}
+        {loading || (count === 0 && loadingMore) ? (
           <>
             <p class="sr-only" role="status">
               {t('list.loading')}
@@ -1025,19 +1029,34 @@ export function MessageList({
               description={t('category.emptyDescription')}
               spot="allDone"
               action={
-                <Button variant="secondary" size="sm" onClick={() => onCategoria('principal')}>
-                  {t('category.backToPrimary')}
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={onMasFiltro ?? (() => onCategoria('principal'))}
+                >
+                  {t(onMasFiltro ? 'common.loadMore' : 'category.backToPrimary')}
                 </Button>
               }
             />
           ) : (
             <EmptyState
               class="h-full"
-              title={vacioPropio ? t(vacioPropio.titulo) : t('list.emptyTitle', { folder: name })}
-              description={t(vacioPropio?.descripcion ?? 'list.emptyDescription')}
+              // Quedan páginas por mirar: «estás al día» sería mentira.
+              title={
+                vacioPropio && !onMasFiltro
+                  ? t(vacioPropio.titulo)
+                  : t('list.emptyTitle', { folder: name })
+              }
+              description={t(
+                (onMasFiltro ? undefined : vacioPropio?.descripcion) ?? 'list.emptyDescription',
+              )}
               spot={vacioPropio?.spot ?? 'emptyMail'}
               action={
-                vacioPropio?.redactar === false ? undefined : (
+                onMasFiltro ? (
+                  <Button variant="secondary" size="sm" onClick={onMasFiltro}>
+                    {t('common.loadMore')}
+                  </Button>
+                ) : vacioPropio?.redactar === false ? undefined : (
                   <Button
                     variant="primary"
                     size="sm"

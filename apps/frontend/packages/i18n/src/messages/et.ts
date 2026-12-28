@@ -238,7 +238,6 @@ export const et: Catalog = {
   'shell.lock.signInTitle': 'Logi sisse oma Sytue kontoga',
   'shell.lock.signInBody':
     'See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see olete teie. Et avada rakendus sisselülitatud lukuga, logige sisse oma Sytue kontoga.',
-  'shell.lock.rememberNotebook': 'Jäta meelde {metodo} abil selles seadmes',
   'shell.documentsProvider.openApp': 'Avage Sytue Drive, et näha siin oma faile.',
   'shell.crash.notice': 'Eelmisel korral suleti {app} vea tõttu.',
   'shell.crash.copy': 'Kopeeri raport',

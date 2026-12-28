@@ -145,8 +145,7 @@ func (q *VistaNube) cuerpo(v tema.Variante) fyne.CanvasObject {
 	if q.desplazable == nil {
 		q.desplazable = container.NewVScroll(contenido)
 	} else {
-		q.desplazable.Content = contenido
-		q.desplazable.Refresh()
+		ui.Reponer(q.desplazable, contenido)
 	}
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazable)
 }

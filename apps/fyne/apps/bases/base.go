@@ -69,6 +69,8 @@ type Base struct {
 	// la celda que se edita y lo desplazado no se pierden al guardar.
 	rejilla *rejilla
 	lado    *ui.DesplazaLado
+	// pegada es la barra de lo marcado con la rejilla debajo; nil, sin nada marcado.
+	pegada *barraPegada
 
 	// Lo que este dispositivo recuerda de la base y de la tabla abierta (recuerdos.go).
 	baseRec  recuerdosBase

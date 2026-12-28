@@ -8,7 +8,6 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
-	"net/http"
 	"net/url"
 	"strings"
 	"sync"
@@ -66,6 +65,8 @@ type App struct {
 	EnlacePublico func(token string) string
 	// Directorio resuelve a quién se comparte (ver editor.Compartir.Dir).
 	Directorio *api.Directorio
+	// Llamadas es «Llamar desde el documento»; nil, sin él.
+	Llamadas *editor.Llamadas
 	// carpeta es dónde se dejan las descargas; las pruebas la cambian por una temporal.
 	carpeta func() (string, error)
 	// AlTitulo avisa del título de la ventana: el del documento abierto, o vacío en la
@@ -205,8 +206,18 @@ func (a *App) editorDe(id, titulo string) *abierto {
 	ctx := &editor.Contexto{Tipo: editor.Hoja, Titulo: titulo, Estado: editor.Cargando, Zoom: 100, T: a.T}
 	libro := NuevoLibroCon([]string{a.T0("sheet.defaultName", i18n.Vars{"n": 1})}, 0)
 	lz := NuevoLienzo(libro)
-	lz.T, lz.IA = a.T, a.IA
+	lz.T, lz.IA, lz.Externos = a.T, a.IA, a.Svc
 	lz.AlAviso = func(tono ui.TonoAviso, t, d string) { a.avisos.Notificar(ui.NuevoAviso(tono, t, d)) }
+	if a.Directorio != nil && id != "" {
+		lz.PersonaPorCorreo = func(correo string, listo func(api.Persona, bool)) {
+			a.lanzar(func() {
+				c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+				defer cancelar()
+				p, err := a.Directorio.PorCorreo(c, correo)
+				fyne.Do(func() { listo(p, err == nil && p.ID != "") })
+			})
+		}
+	}
 	ctx.Lienzo = lz
 	delLienzo := panelesDe(lz, a.T) // «Buscar» en las celdas de la hoja
 	// «Nuevo hoja de cálculo» es el alta en blanco de la portada, y «Abrir un archivo»,
@@ -354,6 +365,9 @@ func (a *App) archivo(ab *abierto, escribe bool) {
 		srv.HacerCopia(api.Document{ID: ab.id, Kind: api.DocSheet, Title: ctx.Titulo}, a.guardarAntes(ab),
 			func(d api.Document) { a.AbrirID(d.ID, d.Title) }, listo)
 	}
+	ctx.PlantillaOrg = &editor.PlantillaOrg{
+		Servicio: srv, ID: ab.id, Idioma: string(a.portada.Loc), Antes: func() func() error { return a.guardarAntes(ab) },
+	}
 	a.Fichero.Enganchar(ctx, ab.id, func() func() error { return a.guardarAntes(ab) })
 	if escribe {
 		ctx.GuardarVersion = func(etiqueta string) { srv.GuardarVersion(ab.id, etiqueta) }
@@ -366,6 +380,7 @@ func (a *App) archivo(ab *abierto, escribe bool) {
 			srv.RestaurarVersion(ab.id, v, func() { a.lanzar(func() { a.cargar(ab) }) })
 		}
 	}
+	a.Llamadas.Enganchar(ctx, ab.id, func() bool { return a.abierto == ab })
 	if a.EnlaceDoc != nil {
 		ctx.Compartir = func(desde fyne.CanvasObject) { a.panelCompartir(ab.id, ctx.Titulo).Mostrar(desde) }
 	}
@@ -384,7 +399,7 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 // servicio son las acciones compartidas de los editores, con la pila de avisos de aquí.
 func (a *App) servicio() editor.Servicio {
 	return editor.Servicio{
-		Svc: a.Svc, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
+		Svc: a.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
 }
@@ -630,7 +645,9 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 		}
 	}
 	if rol == "owner" {
-		ctx.Actividad = func(listo func([]api.DocActividad, error)) { a.servicio().Actividad(ab.id, listo) }
+		ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+			a.servicio().Actividad(ab.id, antesDe, listo)
+		}
 	}
 	if !ctx.SoloLectura {
 		a.engancharGuardado(ab)
@@ -651,16 +668,15 @@ func (a *App) engancharGuardado(ab *abierto) {
 				ab.mu.Unlock()
 				switch {
 				case err != nil:
-					ab.ctx.Guardado = editor.FalloAlGuardar
+					ab.marco.PonerGuardado(editor.FalloAlGuardar)
 					if editor.Reintentable(err) {
 						ab.auto.En(editor.ReintentoMS * time.Millisecond)
 					}
 				case sucio:
-					ab.ctx.Guardado = editor.Sucio
+					ab.marco.PonerGuardado(editor.Sucio)
 				default:
-					ab.ctx.Guardado = editor.Limpio
+					ab.marco.PonerGuardado(editor.Limpio)
 				}
-				ab.marco.Recomponer()
 			})
 		},
 	}
@@ -726,8 +742,7 @@ func (a *App) guardar(ab *abierto) error {
 				ab.ultimo = modelo
 				ab.mu.Unlock()
 			}
-			ab.ctx.Guardado = editor.Guardando
-			ab.marco.Recomponer()
+			ab.marco.PonerGuardado(editor.Guardando)
 		})
 		ab.mu.Lock()
 		antes := ab.guardados
@@ -744,7 +759,7 @@ func (a *App) guardar(ab *abierto) error {
 		dot := api.DocDot{Actor: ab.actor, Counter: ab.contador}
 		ab.mu.Unlock()
 		nuevo, err := a.guardarModelo(ab, modelo, base, dot, sobre)
-		if codigo := rechazoProteccion(err); codigo != "" {
+		if codigo := editor.RechazoProteccion(err); codigo != "" {
 			a.adoptarServidor(ab, codigo)
 			return nil
 		}
@@ -775,19 +790,6 @@ func (a *App) guardarModelo(ab *abierto, modelo string, base api.DocContent, dot
 	defer cancelar()
 	c = model.ConProteccion(c, &sobre)
 	return a.Svc.SaveChecked(c, ab.id, ab.ctx.Tipo.ClaveContenido(), modelo, base, dot, false)
-}
-
-// rechazoProteccion es el código del 403 con el que el servidor rechaza un cambio por la
-// protección de hoja o libro («protected» o «protection_password»), o "" si no es eso.
-func rechazoProteccion(err error) string {
-	var e *api.Error
-	if !errors.As(err, &e) || e.Status != http.StatusForbidden {
-		return ""
-	}
-	if c := e.Code(); c == "protected" || c == "protection_password" {
-		return c
-	}
-	return ""
 }
 
 // adoptarServidor es el de `useDocument` de la web: el servidor rechazó el cambio por la

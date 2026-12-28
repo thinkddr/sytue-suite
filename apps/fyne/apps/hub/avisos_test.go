@@ -43,7 +43,8 @@ const (
 	// diez filas de interruptores de 22 (4+7+2+3+2 orígenes de dos en dos), cinco
 	// `gap-y-3` de 12 dentro de los grupos y cuatro `gap-6` de 24 entre ellos.
 	// Y la fila fija de Sytue ID: `gap-6` 24 + interruptor 22 + `gap-0.5` 2 (sin su nota).
-	altoReglasSinParrafo = 75 + 5*(16+12) + 10*22 + 5*12 + 4*24 + 24 + 22 + 2
+	// Bajo cada fila de interruptores, «Por tipo»: `gap-1` 4 + el botón `xs` de 24.
+	altoReglasSinParrafo = 75 + 5*(16+12) + 10*(22+4+24) + 5*12 + 4*24 + 24 + 22 + 2
 )
 
 func avisosDePrueba() []api.HubNotification {

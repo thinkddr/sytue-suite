@@ -205,7 +205,7 @@ const (
 )
 
 // Silenciado es el `silenciado` de la web: solo cuenta la regla del ORIGEN entero (sin
-// `kind`). Las de un tipo concreto las pone quien las pone, no esta pantalla.
+// `kind`). Las de un tipo las mira TipoSilenciado.
 func Silenciado(reglas []api.HubNotificationPref, origen string) bool {
 	for _, p := range reglas {
 		if p.Source == origen && p.Kind == "" && p.Muted {
@@ -304,7 +304,11 @@ type Avisos struct {
 	AlDesmarcar         func(api.HubNotification)
 	AlSilenciarComoEste func(api.HubNotification)
 	AlSilenciar         func(origen string, silenciar bool)
-	AlReintentar        func()
+	// AlSilenciarFila calla una parte de un origen («Por tipo»), y tiposAbiertos son los
+	// orígenes que la tienen desplegada. Cerrada de entrada: lo normal es callar entero.
+	AlSilenciarFila func(origen string, fila FilaDeTipos, silenciar bool)
+	tiposAbiertos   map[string]bool
+	AlReintentar    func()
 }
 
 var _ fyne.Widget = (*Avisos)(nil)
@@ -374,6 +378,7 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 		a:            a,
 		fondo:        ui.NuevoFondoSuite(tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
 		conmutadores: map[string]*ui.Conmutador{},
+		tipos:        map[string]*tiposDeOrigen{},
 
 		enlacesPliegue: map[string]*ui.Enlace{},
 	}
@@ -390,6 +395,9 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 			}
 		})
 		r.conmutadores[clave] = c
+		if ts := a.nuevosTipos(clave, nombre); ts != nil {
+			r.tipos[clave] = ts
+		}
 	}
 	nombreFijo := OrigenFijo
 	if p, ok := ProductoDe(OrigenFijo); ok {
@@ -458,6 +466,7 @@ type avisosRenderer struct {
 	tituloReglas *canvas.Text
 	textoReglas  *ui.Parrafo
 	conmutadores map[string]*ui.Conmutador
+	tipos        map[string]*tiposDeOrigen // «Por tipo» de cada origen (avisos_tipos.go)
 	// Lo de las reglas que cambia con su carga: los grupos visibles con su leyenda, los
 	// fantasmas (dos por origen) mientras cargan, el aviso con «Reintentar» si fallan y
 	// el texto de la fila cuyo guardado falló.
@@ -751,6 +760,7 @@ func (r *avisosRenderer) recomponer() {
 			if p := r.fallosFila[o]; p != nil {
 				r.objetos = append(r.objetos, p)
 			}
+			r.objetos = append(r.objetos, r.objetosDeTipos(o)...)
 		}
 	}
 	if r.conFijo() {
@@ -839,6 +849,7 @@ func (r *avisosRenderer) rehacerReglas(v tema.Variante) {
 				}
 				r.fallosFila[o] = ui.NuevoParrafo(t.T("inbox.prefsSaveError", nil), tema.TextoXS, ui.Normal, "danger-text", v)
 			}
+			r.rehacerTipos(o, v)
 		}
 	}
 	if r.cargaReglas != nil {
@@ -1188,7 +1199,7 @@ func (r *avisosRenderer) reglas(x, y, ancho float32, mover bool) float32 {
 }
 
 // celdaRegla coloca el interruptor de un origen (o su fantasma) con, debajo, el texto
-// de su guardado fallido, y devuelve lo que ocupa.
+// de su guardado fallido y su «Por tipo», y devuelve lo que ocupa.
 func (r *avisosRenderer) celdaRegla(o string, x, y, ancho float32, mover bool) float32 {
 	if f, ok := r.fantasmas[o]; ok {
 		if mover {
@@ -1215,7 +1226,7 @@ func (r *avisosRenderer) celdaRegla(o string, x, y, ancho float32, mover bool) f
 		}
 		alto += SangriaFalloRegla + h
 	}
-	return alto
+	return alto + r.colocarTipos(o, x, y+alto, ancho, mover)
 }
 
 // ---- La fila de aviso ----

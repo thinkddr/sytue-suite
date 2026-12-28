@@ -144,8 +144,7 @@ func (c *VistaCompartido) cuerpoRaices(v tema.Variante) fyne.CanvasObject {
 		if c.desplazable == nil {
 			c.desplazable = container.NewVScroll(contenido)
 		} else {
-			c.desplazable.Content = contenido
-			c.desplazable.Refresh()
+			ui.Reponer(c.desplazable, contenido)
 		}
 		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), c.desplazable)
 	}
@@ -172,8 +171,7 @@ func (c *VistaCompartido) lista(v tema.Variante, filas []fyne.CanvasObject) fyne
 	if c.desplazable == nil {
 		c.desplazable = container.NewVScroll(contenido)
 	} else {
-		c.desplazable.Content = contenido
-		c.desplazable.Refresh()
+		ui.Reponer(c.desplazable, contenido)
 	}
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), c.desplazable)
 }
@@ -201,7 +199,7 @@ func (c *VistaCompartido) filaRaiz(r api.Compartido) *FilaPlana {
 	el := deCompartido(r)
 	f := NuevaFilaPlana(r.Name)
 	f.Extension, f.Carpeta = Extension(r.Name), r.IsDir
-	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano}, false)
+	f.Meta = metaPlana(c.tr, c.loc, Elemento{Carpeta: r.IsDir, Tamano: el.Tamano})
 	if r.SharedBy != "" {
 		f.Meta += " · " + c.t("shared.sharedBy", i18n.Vars{"name": r.SharedBy})
 	}
@@ -224,7 +222,7 @@ func (c *VistaCompartido) filaRaiz(r api.Compartido) *FilaPlana {
 
 // metaCompartido es la de lo que hay dentro: sin ubicación, que ya la dicen las migas.
 func (c *VistaCompartido) metaCompartido(x api.Compartido) string {
-	return metaPlana(c.tr, c.loc, deCompartido(x), false)
+	return metaPlana(c.tr, c.loc, deCompartido(x))
 }
 
 // deCompartido lo convierte en un Elemento para reutilizar tamaño, fecha y tesela.

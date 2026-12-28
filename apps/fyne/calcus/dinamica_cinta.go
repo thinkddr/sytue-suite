@@ -69,24 +69,6 @@ func (lz *Lienzo) botonDinamica(c *editor.Contexto) *editor.BotonCinta {
 	return b
 }
 
-// botonesActualizar son «Actualizar» y «Actualizar todo» del grupo de datos externos.
-// Aquí solo actualizan tablas dinámicas: el ancla dentro de una, esa; todas, todas.
-//
-// ponytail: los datos externos todavía no llegan a este lienzo; cuando lleguen, estos
-// dos botones los actualizan también, como en la web.
-func (lz *Lienzo) botonesActualizar(c *editor.Contexto) [2]*editor.BotonCinta {
-	hay := len(lz.Libro.Dinamicas()) > 0
-	uno := editor.NuevoBotonCinta(iconos.EdActualizar, c.Traducir("data.refreshCurrent"), func() {
-		s := lz.Rejilla.sel
-		if d := lz.Libro.DinamicaEn(s.C, s.F); d != nil {
-			c.Mandar(CmdDinamicaAct, d.Name)
-		}
-	})
-	todos := editor.NuevoBotonCinta(iconos.EdActualizarTodo, c.Traducir("data.refreshAll"), func() { c.Mandar(CmdDinamicaAct, "") })
-	uno.Inerte, todos.Inerte = !hay || c.SoloLectura, !hay || c.SoloLectura
-	return [2]*editor.BotonCinta{uno, todos}
-}
-
 // borradorDinamica es `newPivotDraft`: una definición nueva con el destino dos columnas
 // a la derecha del origen.
 func borradorDinamica(origen string) analisis.Dinamica {

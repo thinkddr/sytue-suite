@@ -574,6 +574,8 @@ export const nb: AppCatalog<typeof en> = {
     'De innebygde appene kobler seg til sytue.eu. Har organisasjonen din en egen installasjon, logger du inn i nettleseren på domenet dens: pakken fungerer likt på nettet.',
   'downloads.yourSystem': 'Systemet ditt',
   'downloads.signInToGet': 'Logg på for å laste ned',
+  'downloads.direct': 'Last ned {format}',
+  'downloads.checksums': 'Verifiser SHA-256-sjekksummer',
   'downloads.store': 'Se i {format}',
   'downloads.soon': 'Kommer snart i {format}',
   'downloads.browser.text':
@@ -581,6 +583,7 @@ export const nb: AppCatalog<typeof en> = {
   'downloads.browser.link': 'åpne Sytue One',
   'platform.macos.req': 'macOS 11 eller nyere · Apple Silicon og Intel',
   'platform.windows.req': 'Windows 10 eller nyere · 64-bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 eller nyere',
   'platform.android.req': 'Android 6.0 eller nyere',

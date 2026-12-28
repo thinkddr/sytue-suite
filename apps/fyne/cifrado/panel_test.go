@@ -119,6 +119,24 @@ func esperarLibre(t *testing.T, c *Panel) {
 	t.Fatal("la operación no terminó")
 }
 
+// recibirAtendiendo espera a ese canal sin dejar de atender a la interfaz: en las pruebas, lo que un
+// hilo manda a la interfaz no corre hasta que la prueba sincroniza, y esperar a secas a algo
+// que depende de ello no acaba nunca.
+func recibirAtendiendo[T any](t *testing.T, canal <-chan T) T {
+	t.Helper()
+	tope := time.After(10 * time.Second)
+	for {
+		select {
+		case v := <-canal:
+			return v
+		case <-tope:
+			t.Fatal("no llegó lo que se esperaba")
+		case <-time.After(time.Millisecond):
+			fyne.DoAndWait(func() {})
+		}
+	}
+}
+
 // ADR 0084: ningún estado del panel enseña, pide ni deja copiar la clave de
 // recuperación, y ninguno pide una contraseña: sin clave de desbloqueo solo ofrece
 // volver a entrar en Sytue ID; una clave desconocida, solo verificar con otro
@@ -549,5 +567,105 @@ func TestPanelNotificarClaveYErrYaEntrando(t *testing.T) {
 	esperarLibre(t, c)
 	if got := avisos.Load(); got != 1 {
 		t.Fatalf("la revisión disparada por NotificarClave no se completó: avisos=%d", got)
+	}
+}
+
+// ADR 0100: en Rooms el dispositivo se abre sin tapar la app; se da de alta solo, una
+// vez, y el panel sale mientras se espera al navegador, que es cuando hay algo que
+// decir. Quien pide mensajes nada más arrancar espera a la apertura.
+func TestDiscretoNoTapaAlArrancarYSeConectaSoloUnaVez(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	defer c.Cerrar()
+	abrir, entradas := make(chan struct{}), make(chan struct{}, 4)
+	var pedidas atomic.Int32
+	c.Bootstrap = func(ctx context.Context) (mx.Bootstrap, error) {
+		if pedidas.Add(1) > 1 {
+			return mx.Bootstrap{}, nil // la de conectar
+		}
+		select {
+		case <-abrir:
+		case <-ctx.Done():
+		}
+		return mx.Bootstrap{}, mx.ErrLoginRequired
+	}
+	c.Login = func(ctx context.Context, _ mx.Config) (*mx.Client, error) {
+		entradas <- struct{}{}
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	fyne.DoAndWait(func() { c.Iniciar(t.Context(), "persona", "acme") })
+	fyne.DoAndWait(func() {
+		if c.dialog != nil || !c.Preparando() {
+			t.Error("al arrancar tapa la app, o no dice que se está abriendo")
+		}
+	})
+	pedido := make(chan error, 1)
+	go func() {
+		_, err := c.ClienteAlAbrir(t.Context(), time.Minute)
+		pedido <- err
+	}()
+	select {
+	case err := <-pedido:
+		t.Fatalf("no esperó a la apertura: %v", err)
+	case <-time.After(20 * time.Millisecond):
+	}
+	close(abrir)
+	if err := recibirAtendiendo(t, pedido); !errors.Is(err, mx.ErrLoginRequired) {
+		t.Fatalf("tras la apertura: %v", err)
+	}
+	recibirAtendiendo(t, entradas)
+	fyne.DoAndWait(func() { boton(t, c, "action.cancel").AlPulsar() })
+	esperarLibre(t, c)
+	fyne.DoAndWait(func() { boton(t, c, "matrix.connect") }) // y ya no va solo
+	if len(entradas) != 0 {
+		t.Fatal("volvió a conectar solo")
+	}
+}
+
+// Un fallo al abrir lo guardado (sin red) se reintenta sobre lo guardado: conectar daría
+// de alta otro dispositivo, que no lee los mensajes de antes.
+func TestDiscretoReintentaAbrirSinDarDeAltaOtroDispositivo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	defer c.Cerrar()
+	var pedidas atomic.Int32
+	c.Bootstrap = func(context.Context) (mx.Bootstrap, error) {
+		pedidas.Add(1)
+		return mx.Bootstrap{}, errors.New("artificial: sin red")
+	}
+	c.Login = func(context.Context, mx.Config) (*mx.Client, error) {
+		t.Error("dio de alta otro dispositivo")
+		return nil, errors.New("artificial")
+	}
+	fyne.DoAndWait(func() { c.Iniciar(t.Context(), "persona", "acme") })
+	esperarLibre(t, c)
+	fyne.DoAndWait(func() { boton(t, c, "action.retry").AlPulsar() })
+	esperarLibre(t, c)
+	if pedidas.Load() != 2 {
+		t.Fatalf("reintentos: %d", pedidas.Load())
+	}
+}
+
+// El panel que salió solo se quita solo al quedar abierto; el que abrió la persona, no.
+func TestDiscretoQuitaSoloLoQueSacoSolo(t *testing.T) {
+	c, _ := panelEn(t, 320)
+	c.Discreto = true
+	c.ctx = t.Context()
+	c.client = &mx.Client{}
+	defer func() { c.client = nil; c.Cerrar() }()
+	c.ensenar()
+	if c.dialog == nil {
+		t.Fatal("no salió")
+	}
+	c.status = mx.VerificationStatus{Verified: true}
+	c.lista()
+	if c.dialog != nil {
+		t.Fatal("abierto, y sigue tapando")
+	}
+	c.AbrirPanel()
+	c.lista()
+	if c.dialog == nil {
+		t.Fatal("cerró el que abrió la persona")
 	}
 }

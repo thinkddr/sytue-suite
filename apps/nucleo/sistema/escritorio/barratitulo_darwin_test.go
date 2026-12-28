@@ -69,3 +69,26 @@ func TestAlternarMaximizarVentanaEnMacOS(t *testing.T) {
 		t.Fatal("la ventana no volvió a su tamaño al segundo AlternarMaximizarVentana")
 	}
 }
+
+// TestElDobleClicEnLaFranjaHaceZoom es el pedido del dueño (2026-12-27): en la franja de los
+// semáforos el doble clic hace lo de Ventana → Zoom aunque los ajustes digan otra cosa.
+func TestElDobleClicEnLaFranjaHaceZoom(t *testing.T) {
+	if !hayPantalla() {
+		t.Skip("sin pantalla activa para comprobar el zoom de NSWindow")
+	}
+	w := ventanaRedimensionablePrueba()
+	t.Cleanup(func() { cerrarVentanaPrueba(w) })
+	ZoomAlDobleClic(w)
+	ZoomAlDobleClic(w) // repetirlo no debe hacer zoom dos veces
+	ancho := anchoVentanaPrueba(w)
+	for _, quiero := range []bool{true, false, true} {
+		dobleClicPrueba(w, ancho/2, 14)
+		if ventanaMaximizada(w) != quiero {
+			t.Fatalf("tras el doble clic en la franja, maximizada=%v; quería %v", !quiero, quiero)
+		}
+	}
+	dobleClicPrueba(w, ancho/2, 100)
+	if !ventanaMaximizada(w) {
+		t.Error("el doble clic en el contenido también ha movido la ventana")
+	}
+}

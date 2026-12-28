@@ -232,6 +232,8 @@ const (
 	// AumentarLetra y ReducirLetra suben o bajan un peldaño de `size` (Ctrl+Mayús+. y ,).
 	AumentarLetra Comando = "fontGrow"
 	ReducirLetra  Comando = "fontShrink"
+	// ListaCasillas pone o quita la lista de casillas (`canvas/casillas.ts`).
+	ListaCasillas Comando = "listCheck"
 	// OrdenarParrafos ordena los párrafos elegidos. Valor: «asc» o «desc».
 	OrdenarParrafos Comando = "sortParagraphs"
 	ColorTexto      Comando = "color"      // valor: `#rrggbb` de CONTENT_PALETTE
@@ -320,7 +322,8 @@ const (
 type Formato struct {
 	Negrita, Cursiva, Subrayado, Tachado bool
 	Alineacion                           Alineacion
-	Puntos, Numeros                      bool
+	// Casillas es una lista de casillas, que no cuenta como de Puntos.
+	Puntos, Numeros, Casillas bool
 	// Titulo es "p", "h1"…"h6", "blockquote" y, en Docus, "title" y "subtitle". Vacío
 	// cuenta como "p".
 	Titulo                      string
@@ -565,6 +568,10 @@ type Contexto struct {
 	// [Marco]; una pieza suelta puede encontrárselo nil y tiene que aguantarlo.
 	Refrescar func()
 
+	// RefrescarCabecera repinta SOLO la cabecera, para lo que cambia sin que nadie toque nada
+	// (ver [Marco.RefrescarCabecera]). También puede ser nil.
+	RefrescarCabecera func()
+
 	// RefrescarEstado repinta SOLO la barra de estado: es lo que pide el lienzo al
 	// desplazarse o al escribir, donde rehacer la cinta entera en cada tecla sobra.
 	// Lo pone el [Marco]; puede ser nil.
@@ -608,6 +615,11 @@ type Contexto struct {
 	Temas *TemasDoc
 	// Bloques es el grupo «Bloques» de la cinta (bloques reutilizables); nil, sin él.
 	Bloques *BloquesDoc
+	// ConexionesPowerBI trae las de la organización, para «Insertar informe de Power BI»; nil, sin él.
+	ConexionesPowerBI func(listo func([]api.OAuthInstance))
+	// PlantillaOrg son las entradas del menú «Archivo» de la biblioteca de plantillas de la
+	// organización; nil, sin ellas (plantilla_org.go).
+	PlantillaOrg *PlantillaOrg
 	// GuardarVersion guarda una versión con esa etiqueta, que puede ir vacía. La
 	// pregunta —opcional, como en la web— la hace la cinta (`preguntarVersion`).
 	GuardarVersion func(etiqueta string)
@@ -630,6 +642,13 @@ type Contexto struct {
 	RotuloGuardarFichero, RotuloGuardarComo string
 	// SinRed apaga lo que necesita el servicio (descargar, compartir, versiones).
 	SinRed bool
+	// Presentes son los demás que tienen el documento abierto: la fila de avatares de la
+	// cabecera.
+	Presentes []Presente
+	// Llamada es la de Rooms ligada al documento y Llamar la abre ([Llamadas.Enganchar]); nil, Rooms
+	// no está y el botón no sale.
+	Llamada *api.LlamadaDoc
+	Llamar  func()
 	// Paneles da el cuerpo de un panel del carril que el producto sabe llenar (Docus:
 	// buscar en el folio, el esquema, los comentarios). nil, o nil para un panel,
 	// deja el de por defecto. Se llama en cada recomposición: si el cuerpo tiene estado
@@ -646,10 +665,12 @@ type Contexto struct {
 	NuevoComentario  func()
 	Versiones        func(listo func([]api.DocVersion))
 	RestaurarVersion func(api.DocVersion)
-	// Actividad pide la auditoría del documento (quién cambió qué y cuándo) y llama a
-	// `listo` en el hilo de la interfaz. Solo el propietario la tiene —el servicio da 403
-	// al resto—, así que sin ella el chip «Actividad» no se enseña.
-	Actividad func(listo func([]api.DocActividad, error))
+	// Actividad pide una página de la auditoría del documento (quién cambió qué y cuándo),
+	// la de detrás de `antesDe` o la primera con 0, y llama a `listo` en el hilo de la
+	// interfaz. Solo el propietario la tiene —el servicio da 403 al resto—, así que sin ella
+	// ni el panel «Actividad» ni su chip se enseñan. actividad es el panel abierto.
+	Actividad func(antesDe int64, listo func(api.PaginaActividad, error))
+	actividad *panelActividad
 	// Compartir abre el panel de compartir colgado de `desde`, el botón pulsado.
 	Compartir func(desde fyne.CanvasObject)
 	// El control de cambios, el grupo «Revisión» de Colaboración (solo en Docus, como en
@@ -739,13 +760,15 @@ const (
 	PanelEsquema
 	PanelComentarios
 	PanelRevision
+	PanelActividad // solo del propietario (Contexto.Actividad)
 	PanelIA
 	PanelAccesibilidad // solo en Docus; va detrás del Esquema
 )
 
-// carril es la fila del carril: su icono y su clave de rótulo.
+// carrilItem es la fila del carril: su icono, la clave del nombre de su botón (el largo) y
+// la del título de la cabecera del panel (el corto), como `labelKey` y `titleKey`.
 type carrilItem struct {
-	p      Panel
-	icono  iconos.Ed
-	rotulo string
+	p              Panel
+	icono          iconos.Ed
+	rotulo, titulo string
 }

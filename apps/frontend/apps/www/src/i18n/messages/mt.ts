@@ -598,6 +598,8 @@ export const mt: AppCatalog<typeof en> = {
     'L-applikazzjonijiet nattivi jikkonnettjaw ma’ sytue.eu. Jekk l-organizzazzjoni tiegħek għandha installazzjoni tagħha, idħol mill-browser fid-dominju tagħha: is-suite taħdem l-istess fuq il-web.',
   'downloads.yourSystem': 'Is-sistema tiegħek',
   'downloads.signInToGet': 'Idħol biex tniżżel',
+  'downloads.direct': 'Niżżel {format}',
+  'downloads.checksums': 'Ivverifika s-somom SHA-256',
   'downloads.store': 'Ara fuq {format}',
   'downloads.soon': 'Dalwaqt fuq {format}',
   'downloads.browser.text':
@@ -605,6 +607,7 @@ export const mt: AppCatalog<typeof en> = {
   'downloads.browser.link': 'iftaħ Sytue One',
   'platform.macos.req': 'macOS 11 jew aktar ġdid · Apple Silicon u Intel',
   'platform.windows.req': 'Windows 10 jew aktar ġdid · 64-bit',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bit (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 jew aktar ġdid',
   'platform.android.req': 'Android 6.0 jew aktar ġdid',

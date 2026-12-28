@@ -766,6 +766,13 @@ func (p *Pantalla) enganchar() {
 	b.AlVista = p.IrA
 	b.AlNuevaFicha = func(m Modelo) { p.dejarFicha(func() { p.abrir(m); p.abrirFicha(nil, nil) }) }
 	b.AlCambiar = p.cambiarModulo
+	b.AlEncenderYAbrir = p.encenderYAbrir
+	b.AlSaldo = p.ponerSaldo
+	b.AlVerProductos = func() {
+		if m, hay := p.modeloVisible("producto"); hay {
+			p.Abrir(m)
+		}
+	}
 	b.AlConfigurar = func() { p.IrA(VistaAsistente) }
 	b.AlBanco = func() { p.IrA(VistaBanco) }
 	b.AlImportar = func() { p.AbrirImportarDesde() }

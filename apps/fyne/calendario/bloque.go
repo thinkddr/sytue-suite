@@ -81,6 +81,8 @@ type bloqueHorario struct {
 	bl        Bloque[Ocurrencia]
 	dia       int
 	sinTitulo string
+	// alPasar es el título entero al dejar el ratón encima, si va cortado.
+	alPasar alPasar
 
 	encima, enfocado bool
 }
@@ -99,6 +101,7 @@ func nuevoBloqueHorario(p *Pantalla, bl Bloque[Ocurrencia], dia int, sinTitulo s
 
 // Tapped abre la vista rápida: es el «clic sin mover» de la web.
 func (b *bloqueHorario) Tapped(*fyne.PointEvent) {
+	b.alPasar.cerrar()
 	if b.p.AlAbrirEvento != nil {
 		b.p.AlAbrirEvento(b.bl.Item, b)
 	}
@@ -310,6 +313,7 @@ func (r *bloqueRenderer) Refresh() {
 	r.rango.Refresh()
 	r.lugar.Refresh()
 	r.aro.Ver(r.b.enfocado)
+	r.objetos = r.b.alPasar.poner(r.objetos, r.b.encima, siCortado(r.b.titulo(), r.titulo.Text), r.b.Size())
 }
 
 // bloqueFantasma es `DragBlock`: `bg-surface border shadow-sm`, con la franja en el

@@ -28,12 +28,12 @@ import (
 
 // respuestas son ACTIONS: cada respuesta dice lo que HACE, con su aviso.
 var respuestas = []struct {
-	estado, clave, aviso string
-	variante             ui.Variante
+	estado, clave, pista, aviso string
+	variante                    ui.Variante
 }{
-	{api.InvitacionAceptada, "invitations.accept", "toast.invitationAccepted", ui.Primario},
-	{api.InvitacionQuiza, "invitations.tentative", "toast.invitationTentative", ui.Secundario},
-	{api.InvitacionRechazada, "invitations.decline", "toast.invitationDeclined", ui.Peligro},
+	{api.InvitacionAceptada, "invitations.accept", "invitations.acceptHint", "toast.invitationAccepted", ui.Primario},
+	{api.InvitacionQuiza, "invitations.tentative", "invitations.tentativeHint", "toast.invitationTentative", ui.Secundario},
+	{api.InvitacionRechazada, "invitations.decline", "invitations.declineHint", "toast.invitationDeclined", ui.Peligro},
 }
 
 // abrirInvitaciones abre la bandeja y la carga.
@@ -139,7 +139,8 @@ func (p *Pantalla) cuerpoInvitaciones(util float32, lista []api.Invitation, ocup
 			b := ui.NuevoBoton(p.t(r.clave, nil), func() { responder(inv, r.estado, r.aviso) }).Con(r.variante, ui.TallaSM)
 			b.Cargando = ocupada == inv.ID
 			b.Inerte = ocupada != ""
-			botones = append(botones, b)
+			// Al pasar, qué pasa con tu agenda: el `title={t(a.hint)}` de la web.
+			botones = append(botones, ui.NuevaPista(p.t(r.pista, nil), b))
 		}
 		contenido := container.New(ui.Columna{},
 			ui.NuevoParrafo(titulo, tema.TextoBase, ui.Medio, "text", v),

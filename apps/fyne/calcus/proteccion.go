@@ -5,7 +5,6 @@ package calcus
 
 import (
 	"encoding/json"
-	"maps"
 	"strings"
 	"time"
 
@@ -227,10 +226,7 @@ func (l *Libro) puedeQuitar(conClave bool, clave string) string {
 // presentarNueva es `presentarNueva`: la contraseña nueva de un ámbito sale en el
 // próximo guardado.
 func (l *Libro) presentarNueva(ambito, clave string) {
-	if l.sobre.Nuevas == nil {
-		l.sobre.Nuevas = map[string]string{}
-	}
-	l.sobre.Nuevas[ambito] = clave
+	l.sobre.PresentarNueva(ambito, clave)
 }
 
 // FijarAjeno dice que quien edita NO es el propietario del documento
@@ -241,21 +237,14 @@ func (l *Libro) FijarAjeno(ajeno bool) { l.ajeno = ajeno }
 // próximo guardado: model.ConProteccion lo adjunta al contexto y api.Docs lo manda
 // como `proteccion`, fuera de las operaciones.
 func (l *Libro) Sobre() model.Proteccion {
-	return model.Proteccion{Clave: l.sobre.Clave, Nuevas: maps.Clone(l.sobre.Nuevas)}
+	return l.sobre.Copia()
 }
 
 // OlvidarSobre es `olvidarProteccion`: el servidor ya tiene `enviado` (o lo rechazó) y
 // no se guarda ni un instante más. Lo tecleado DESPUÉS de mandarlo se queda para el
 // guardado siguiente.
 func (l *Libro) OlvidarSobre(enviado model.Proteccion) {
-	if l.sobre.Clave == enviado.Clave {
-		l.sobre.Clave = ""
-	}
-	for k, v := range enviado.Nuevas {
-		if l.sobre.Nuevas[k] == v {
-			delete(l.sobre.Nuevas, k)
-		}
-	}
+	l.sobre.Olvidar(enviado)
 }
 
 // FijarYo dice quién edita (su `sub`), como `fijarYo` de la web: las celdas de sus
@@ -338,7 +327,7 @@ var (
 		CmdDinamica: true, CmdDinamicaAct: true, CmdDinamicaQuitarla: true,
 		CmdObjetivo: true, CmdSolver: true, CmdTablaDatos: true, CmdEscAplicar: true, CmdEscInforme: true,
 		CmdRellenar: true, CmdTablaAnadir: true, CmdBloque: true, CmdLimpiarTexto: true, CmdAutosuma: true,
-		CmdPegadoEspecial: true, CmdSerie: true,
+		CmdPegadoEspecial: true, CmdSerie: true, CmdDatosExternos: true,
 	}
 	cmdsFormato = map[editor.Comando]bool{
 		CmdFormatoNum: true, CmdDecimales: true, CmdEstilo: true, CmdBordes: true, CmdQuitarEstil: true, CmdAlinear: true,

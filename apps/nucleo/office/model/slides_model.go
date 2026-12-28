@@ -272,6 +272,10 @@ func (m slidesModel) tintaInvertida(sl slideT) bool {
 	return invierteTinta(sl.Bg, th.Bg, th.Ink)
 }
 
+// Contraste es la razón de contraste WCAG entre dos colores (`contrastRatio`); falso si alguno
+// no es un color.
+func Contraste(a, b string) (float64, bool) { return contrasteWCAG(a, b) }
+
 // invierteTinta dice si, sobre ese fondo propio, el texto toma el fondo del tema.
 func invierteTinta(fondo, temaFondo, tinta string) bool {
 	conTinta, ok1 := contrasteWCAG(fondo, tinta)

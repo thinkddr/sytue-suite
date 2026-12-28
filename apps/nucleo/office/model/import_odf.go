@@ -543,11 +543,14 @@ read:
 		}
 		switch e := tok.(type) {
 		case xml.StartElement:
-			if e.Name.Local == "table-row" {
+			switch {
+			case e.Name.Local == "table-row":
 				if row := d.readODFRow(); len(row) > 0 {
 					t.rows = append(t.rows, row)
 				}
-			} else {
+			case esContenedorODS[e.Name.Local]:
+				// La fila de títulos que Writer repite en cada página y los grupos: sus filas son de la tabla.
+			default:
 				_ = d.dec.Skip()
 			}
 		case xml.EndElement:
@@ -581,6 +584,7 @@ func (d *odfDec) readODFRow() []xcell {
 					if blk.para != nil {
 						c.paras = append(c.paras, *blk.para)
 					}
+					c.paras = append(c.paras, parrafosDeTabla(blk.table)...) // como en .docx (readCell)
 				}
 				if len(c.paras) == 0 {
 					c.paras = []xpara{{}}
@@ -738,14 +742,5 @@ func odtRegions(files map[string][]byte) (header, footer string, firstDiff bool)
 
 // regionHTML lee el encabezado o el pie que acaba de abrirse como HTML en línea.
 func (d *odfDec) regionHTML(name string) string {
-	var paras []string
-	for _, blk := range d.readTextBlocks(name, "", 0) {
-		if blk.para == nil {
-			continue
-		}
-		if h := runsToHTML(blk.para.runs); h != "" {
-			paras = append(paras, h)
-		}
-	}
-	return strings.Join(paras, "<br>")
+	return textoEnLinea(d.readTextBlocks(name, "", 0))
 }

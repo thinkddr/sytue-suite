@@ -16,7 +16,6 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -78,28 +77,19 @@ func ids(els []Elemento) []string {
 // muerto— abre «Mi unidad» en ella, con las migas VERDADERAS (Proyectos › Actas) y no
 // colgada de la carpeta que se miraba.
 //
-// VISTO EN ROJO (2026-11-09, en el frontal): con el `!el.Carpeta &&` de vuelta en
-// `VistaPlana.fila`, la fila de la carpeta no tiene `AlAbrir` y el test lo dice.
+// VISTO EN ROJO (27-12-2026): sin el caso de la carpeta plana en `abrir`, las migas son
+// «Otra › Actas».
 func TestLaCarpetaPlanaAbreMiUnidad(t *testing.T) {
 	p := pantallaUbicacion(t)
 	p.explor.Ruta = []Elemento{{ID: "otra", Nombre: "Otra", Carpeta: true}}
-	p.seccion = Favoritos
+	p.entrarEn(Favoritos)
 	p.cargarDestacados()
-	d := p.sec.destacados
+	d := p.explor
 	if d.Fase != Exito || len(d.Elementos) != 1 || !d.Elementos[0].Carpeta {
 		t.Fatalf("Destacados: %d %+v", d.Fase, d.Elementos)
 	}
 
-	f := d.fila(d.Elementos[0])
-	if f.AlAbrir == nil {
-		t.Fatal("la carpeta de Destacados sigue sin abrir nada")
-	}
-	w := test.NewWindow(f)
-	defer w.Close()
-	w.Resize(fyne.NewSize(900, 57))
-	f.Resize(fyne.NewSize(900, 57))
-	// El NOMBRE, a la altura de la primera línea.
-	test.TapAt(f, fyne.NewPos(ui.MargenFila+ui.TeselaDrive+HuecoFilaPlana+4, 18))
+	d.AlAbrir(d.Elementos[0])
 	esperar()
 
 	if p.seccion != MiUnidad || p.lateral.Activa != MiUnidad {
@@ -121,14 +111,14 @@ func TestLaCarpetaPlanaAbreMiUnidad(t *testing.T) {
 // la carpeta se abre pero no hay nada marcado.
 func TestUbicacionMarcaElFicheroDeRecientes(t *testing.T) {
 	p := pantallaUbicacion(t)
-	p.seccion = Recientes
+	p.entrarEn(Recientes)
 	p.cargarRecientes()
-	r := p.sec.recientes
+	r := p.explor
 	if len(r.Elementos) != 1 {
 		t.Fatalf("Recientes: %+v", r.Elementos)
 	}
 	var mostrar *accionMenu
-	for _, a := range p.accionesPlano(r.Elementos[0], false) {
+	for _, a := range p.AccionesDe(r.Elementos[0], false, false) {
 		if a.texto == p.tr.T("action.showInFolder", nil) {
 			mostrar = &a
 		}
@@ -172,17 +162,22 @@ func TestUbicacionSinRedSoloConLaCarpetaGuardada(t *testing.T) {
 	mostrar := p.tr.T("action.showInFolder", nil)
 	tiene := func(a []accionMenu) bool { return slices.Contains(textos(a), mostrar) }
 
-	if !tiene(p.accionesPlano(fichero, false)) {
+	enRecientes := func(el Elemento, sinRed bool) []accionMenu {
+		p.entrarEn(Recientes)
+		defer p.entrarEn(MiUnidad)
+		return p.AccionesDe(el, sinRed, false)
+	}
+	if !tiene(enRecientes(fichero, false)) {
 		t.Error("con red no se ofrece")
 	}
-	if tiene(p.accionesPlano(fichero, true)) {
+	if tiene(enRecientes(fichero, true)) {
 		t.Error("sin red se ofrece una carpeta que no se ha visto nunca")
 	}
 	p.cargarCarpeta("c1")
-	if !tiene(p.accionesPlano(fichero, true)) {
+	if !tiene(enRecientes(fichero, true)) {
 		t.Error("sin red no se ofrece aunque su carpeta esté cargada")
 	}
-	if tiene(p.accionesPlano(Elemento{Nombre: "suelto.txt"}, false)) {
+	if tiene(enRecientes(Elemento{Nombre: "suelto.txt"}, false)) {
 		t.Error("un elemento sin id no tiene carpeta que buscar")
 	}
 

@@ -294,13 +294,14 @@ func (a *App) abrirRecordatorios(campana fyne.CanvasObject) {
 	a.recContenido = container.NewStack()
 	a.recPanel = &ui.Emergente{} // para que el primer pintado ya rellene el contenido
 	a.pintarPanelRecordatorios()
+	var sitio ui.SitioAncla
 	e := ui.MostrarEmergenteEn(lienzo, container.New(&anchoFijo{Ancho: AnchoPanelRecordatorios - 2*tema.Borde}, a.recContenido),
 		0, func(ventana, tam fyne.Size) (fyne.Position, fyne.Size) {
 			tam.Width = min(tam.Width, ventana.Width-2*MargenVistaRapida) // `max-w-[calc(100vw-16px)]`
-			pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(campana)
-			x := pos.X + campana.Size().Width - tam.Width // `right-0`
+			pos, mide := sitio.De(campana)
+			x := pos.X + mide.Width - tam.Width // `right-0`
 			x = max(MargenVistaRapida, min(x, ventana.Width-MargenVistaRapida-tam.Width))
-			return fyne.NewPos(x, pos.Y+campana.Size().Height+espacio2), tam
+			return fyne.NewPos(x, pos.Y+mide.Height+espacio2), tam
 		})
 	e.AlRecogerse = func() {
 		if a.recPanel == e {

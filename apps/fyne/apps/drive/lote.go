@@ -269,6 +269,11 @@ func (p *Pantalla) moverVarios(els []Elemento, destino string, hecho func(n int)
 	p.ancla = -1
 	p.enSegundoPlano(func() {
 		r, ok := porLotes(p, conID(els), func(ctx context.Context, el Elemento) error {
+			if de[el.ID] == "" {
+				// «Recientes», «Favoritos» y la búsqueda no dicen su carpeta: se pregunta antes
+				// de moverlo, o no habría a dónde deshacer. Sin respuesta se mueve igual.
+				_, de[el.ID], _ = p.dondeEsta(ctx, el)
+			}
 			return p.svc.Move(ctx, claseDe(el), el.ID, destino)
 		})
 		if !ok {
@@ -306,11 +311,7 @@ func (p *Pantalla) favoritosLote() {
 		if !ok {
 			return
 		}
-		enHilo(func() {
-			for _, el := range r.hechos {
-				p.favoritos[el.ID] = poner
-			}
-		})
+		enHilo(func() { p.ponerFavoritos(r.hechos, poner) })
 		clave := "files.favorite.removed"
 		if poner {
 			clave = "files.favorite.added"

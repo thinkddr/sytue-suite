@@ -138,9 +138,13 @@ func FiltrarPorTipo(els []Elemento, f FiltroTipo) []Elemento {
 func (e *Explorador) filtrando() bool { return e.Tipo != "" && e.Tipo != FiltroTodo }
 
 // Visibles es lo que se ve con el filtro puesto: todo, si no hay. Es lo que pintan la
-// lista y la rejilla y sobre lo que cuentan la selección y la vista previa.
+// lista y la rejilla y sobre lo que cuentan la selección y la vista previa. «Recientes» va
+// junto por tramos.
 func (e *Explorador) Visibles() []Elemento {
 	els := FiltrarPorTipo(e.Elementos, e.Tipo)
+	if e.Plana == Recientes {
+		return e.enTramos(els)
+	}
 	if !e.afinando() {
 		return els
 	}
@@ -312,7 +316,9 @@ func (e *Explorador) vacioFiltro(v tema.Variante) fyne.CanvasObject {
 	}
 	x := ui.NuevoVacio(e.t("files.type.empty"), "")
 	x.Ilustracion = ilustracion(iconos.VacioBusqueda, v)
-	if e.AlFiltrar != nil {
+	if e.HayMas && e.AlCargarMas != nil { // la página siguiente falló: aún no se sabe
+		x.Titulo, x.Accion = e.t("files.loadMoreFailed"), e.botonCargarMas()
+	} else if e.AlFiltrar != nil {
 		x.Accion = ui.NuevoBoton(e.t("files.type.all"), func() { e.AlFiltrar(FiltroTodo) }).Con(ui.Secundario, ui.TallaSM)
 	}
 	return centrar(x, v)

@@ -31,8 +31,8 @@ func (p *PDF) WithPrivateDrive(data DriveData) (*PDF, error) {
 
 // CheckRemoteProcessing rejects content processing outside the authorized
 // device for a private document. It never checks availability by sending data.
-// Local assistants must use their own authorized device executor instead of
-// the legacy service client passed to the native PDF assistant.
+// The assistant does not go through it: the device extracts the text and sends
+// it only when the person asks, with a notice next to the control (ADR 0098).
 func (p *PDF) CheckRemoteProcessing(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err

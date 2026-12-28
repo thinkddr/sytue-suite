@@ -240,3 +240,142 @@ func TestAbrirOtraSacaLaQueYaNoCumple(t *testing.T) {
 		t.Errorf("la que ya no es destacada sigue en la lista: %v", got)
 	}
 }
+
+// buzonDePaginas son cuatro páginas de 50: sin leer una de cada siete, ninguna destacada, un
+// adjunto en la tercera y uno de LinkedIn en la cuarta.
+func buzonDePaginas() *servicioFalso {
+	s := servicioDeEjemplo()
+	s.paginas, s.siguiente = map[string][]api.MailMessage{}, map[string]string{}
+	cursores := []string{"", "p1", "p2", "p3", ""}
+	for n := range 200 {
+		id := numero(n + 1)
+		m := sobre("m"+id, "h"+id, "in", "Asunto "+id, n%7 != 0, time.Duration(n)*time.Hour)
+		m.HasAttachment = n == 130
+		if n == 160 {
+			m.From = "aviso@linkedin.com"
+		}
+		c := cursores[n/50]
+		s.paginas[c] = append(s.paginas[c], m)
+		s.siguiente[c] = cursores[n/50+1]
+	}
+	return s
+}
+
+func centroDe(o fyne.CanvasObject) fyne.Position {
+	p, t := fyne.CurrentApp().Driver().AbsolutePositionForObject(o), o.Size()
+	return p.AddXY(t.Width/2, t.Height/2)
+}
+
+// TestElFiltroPuestoSeVeYNoSeMueve pulsa donde pulsa una persona, no el widget: el filtro
+// puesto se enciende y enseña su recuento, y otra pulsación en el MISMO sitio lo quita,
+// aunque no haya dejado ver nada.
+//
+// VISTO EN ROJO (2026-12-28): con la tira sin repintar a sus hijos, «No leídos» filtraba la
+// lista y se quedaba apagado y sin número; y sin la línea del recuento, el vacío de
+// «Destacados» subía la franja 38 px y la segunda pulsación caía fuera.
+func TestElFiltroPuestoSeVeYNoSeMueve(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	pintado := func(f *botonFiltro) (encendido bool, cuenta string) {
+		br := test.WidgetRenderer(f).(*botonFiltroRenderer)
+		_, _, _, a := br.fondo.FillColor.RGBA()
+		return a > 0, br.cuenta.Text
+	}
+	if _, n := pintado(r.filtros[0]); n == "" {
+		t.Error("«No leídos» no enseña su recuento")
+	}
+	for i, f := range filtrosDeLaFranja[:3] {
+		sitio := centroDe(r.filtros[i])
+		test.TapCanvas(w.Canvas(), sitio)
+		if b.P.Bandeja.Filtro != f {
+			t.Fatalf("pulsar el filtro %d deja puesto %d", f, b.P.Bandeja.Filtro)
+		}
+		if si, _ := pintado(r.filtros[i]); !si {
+			t.Errorf("el filtro %d está puesto y se ve apagado", f)
+		}
+		if d := centroDe(r.filtros[i]).Y - sitio.Y; d != 0 {
+			t.Errorf("al poner el filtro %d la franja se mueve %g px", f, d)
+		}
+		test.TapCanvas(w.Canvas(), sitio)
+		if b.P.Bandeja.Filtro != FiltroTodas {
+			t.Errorf("pulsar otra vez en el mismo sitio no quita el filtro %d", f)
+		}
+		if si, _ := pintado(r.filtros[i]); si {
+			t.Errorf("el filtro %d se ha quitado y sigue encendido", f)
+		}
+	}
+}
+
+// TestUnaCategoriaMiraLasPaginasQueFaltan: en el teléfono, «Social» busca más allá de la
+// primera página, y si se cansa ofrece seguir en vez de decir que no hay nada.
+//
+// VISTO EN ROJO (2026-12-28): solo pedían páginas los filtros rápidos, y «Social» decía «No
+// hay correos en Social» con uno de LinkedIn en la cuarta.
+func TestUnaCategoriaMiraLasPaginasQueFaltan(t *testing.T) {
+	s := buzonDePaginas()
+	b, w, _ := buzonConVentana(t, s, fyne.NewSize(390, 780))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	test.TapCanvas(w.Canvas(), centroDe(r.chipsCat[1]))
+	if got := hilos(b.P.Bandeja.Conversaciones); !slices.Equal(got, []string{"h161"}) {
+		t.Errorf("«Social» deja ver %v", got)
+	}
+
+	// Una carpeta sin fin: con una sola a la vista el final de la lista está siempre delante,
+	// y para igual en el tope.
+	s.siguiente["p3"] = "p3"
+	antes := s.pidio("Messages")
+	b.cargarLista()
+	w.Canvas().Capture()
+	if n := s.pidio("Messages") - antes; n != 1+TopePaginasFiltro {
+		t.Errorf("con una a la vista se piden %d páginas", n)
+	}
+	// Y sin nada de esa categoría, lo dice.
+	b.ElegirCategoria(CategoriaBoletines)
+	boton, ok := r.vacio.Accion.(*ui.Boton)
+	if !b.P.Bandeja.FiltroTope || !ok || boton.Texto != "Cargar más" {
+		t.Errorf("tras el tope no se ofrece seguir: tope %v, %#v", b.P.Bandeja.FiltroTope, r.vacio.Accion)
+	}
+}
+
+// TestArchivarLaPrimeraPaginaTraeLaSegunda: sin filtro también. Con la lista vacía y páginas
+// por pedir, no se dice que ya no queda correo.
+//
+// VISTO EN ROJO (2026-12-28): archivar los cincuenta de golpe dejaba «Estás al día» con
+// ciento cincuenta correos más en Recibidos.
+func TestArchivarLaPrimeraPaginaTraeLaSegunda(t *testing.T) {
+	s := buzonDePaginas()
+	b, _ := buzonDePrueba(t, s) // sin ventana: ninguna fila pide la página siguiente
+	b.Arrancar(context.Background())
+	if len(b.P.Bandeja.Conversaciones) != 50 {
+		t.Fatalf("la primera página son %d", len(b.P.Bandeja.Conversaciones))
+	}
+	b.mensajes = nil
+	b.pintarLista()
+	if b.P.Bandeja.Estado != Listo || len(b.P.Bandeja.Conversaciones) != 50 {
+		t.Errorf("tras vaciar la primera página: estado %v con %d", b.P.Bandeja.Estado, len(b.P.Bandeja.Conversaciones))
+	}
+}
+
+// TestMientrasElFiltroBuscaNoDiceQueNoHayNada: con una página en camino se ve que carga.
+//
+// VISTO EN ROJO (2026-12-28): decía «Nada de aquí cumple este filtro» mientras la pedía.
+func TestMientrasElFiltroBuscaNoDiceQueNoHayNada(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	var pendientes []func()
+	b.Lanzar = func(f func()) { pendientes = append(pendientes, f) }
+	b.ElegirFiltro(FiltroDestacadas)
+	if !b.P.Bandeja.CargandoMas || !r.esqueleto.Visible() || r.vacio.Visible() {
+		t.Errorf("buscando: cargando %v, esqueleto %v, vacío %v", b.P.Bandeja.CargandoMas, r.esqueleto.Visible(), r.vacio.Visible())
+	}
+	b.Lanzar = func(f func()) { f() }
+	for _, f := range pendientes {
+		f()
+	}
+	if r.esqueleto.Visible() || !r.vacio.Visible() {
+		t.Errorf("sin coincidencias: esqueleto %v, vacío %v", r.esqueleto.Visible(), r.vacio.Visible())
+	}
+}

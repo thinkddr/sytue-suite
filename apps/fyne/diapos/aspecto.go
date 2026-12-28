@@ -447,6 +447,12 @@ func (e *Editor) panelObjeto() fyne.CanvasObject {
 	default:
 		objs = append(objs, e.controlesDeCaja(*p)...)
 	}
+	return panelEnFila(objs...)
+}
+
+// panelEnFila es un panel de una sola fila que se parte: `flex flex-wrap items-center gap-x-4
+// gap-y-1 border-t px-3 py-1.5`.
+func panelEnFila(objs ...fyne.CanvasObject) fyne.CanvasObject {
 	cuerpo := container.New(&envuelto{lados: tema.Espacio(3), arriba: tema.Espacio(1.5)}, container.New(ui.FilaAuto{
 		Hueco: tema.Espacio(4), SaltoFila: tema.Espacio(1.5), Partir: true, Derecha: len(objs),
 	}, objs...))

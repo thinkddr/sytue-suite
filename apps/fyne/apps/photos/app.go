@@ -232,6 +232,8 @@ type App struct {
 	recetas recetasEnLote
 	// sub es la subida en marcha; nil, ninguna.
 	sub *subidaEnCurso
+	// enCola son las tandas pedidas con otra en marcha: suben detrás, en orden.
+	enCola []encargoSubida
 	// eligiendo es el diálogo de añadir fotos al álbum; nil, cerrado.
 	eligiendo *anyadirAlAlbum
 
@@ -651,8 +653,7 @@ func (a *App) pintar() {
 	if a.capaAnyadir.Visible() {
 		o = ui.ConReservaFlotante(o) // que el «+» no tape la última fila de fotos
 	}
-	a.scroll.Content = o
-	a.scroll.Refresh()
+	ui.Reponer(a.scroll, o)
 	a.pegar()
 	if a.vis != nil {
 		a.pintarVisor()

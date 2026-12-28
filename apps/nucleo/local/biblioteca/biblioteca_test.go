@@ -4,6 +4,7 @@
 package biblioteca
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
@@ -230,5 +231,22 @@ func TestPresentaciones(t *testing.T) {
 func TestProductoDesconocido(t *testing.T) {
 	if _, err := Abrir(t.TempDir(), "mail", yo); !errors.Is(err, ErrProducto) {
 		t.Fatal(err)
+	}
+}
+
+// TestComentarUnDibujoEnLocal: el ancla señala el dibujo y la forma, y se guarda con el
+// documento.
+func TestComentarUnDibujoEnLocal(t *testing.T) {
+	raiz := t.TempDir()
+	b := abrir(t, raiz, "docs")
+	d, _, _ := b.CreateDocumentFromSource(t.Context(), "", "x", "")
+	c, err := b.CreateDrawingDocumentComment(t.Context(), d.ID, "más grande", api.AnclaDeForma("dib-1", "n-2", "Caja"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := abrir(t, raiz, "docs").DocumentComments(t.Context(), d.ID, false)
+	var ancla api.AnclaDibujo
+	if err != nil || len(l) != 1 || l[0].ID != c.ID || json.Unmarshal(l[0].Anchor, &ancla) != nil || ancla.Dibujo != "dib-1" || ancla.Nodo != "n-2" {
+		t.Fatalf("comentarios: %+v, %v", l, err)
 	}
 }

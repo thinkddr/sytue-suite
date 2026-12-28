@@ -60,6 +60,11 @@ type FuenteComentarios struct {
 	Celda         func(api.AnclaCelda) string
 	IrACelda      func(api.AnclaCelda) bool
 	ResaltarCelda func(*api.AnclaCelda)
+	// En un texto, el hilo de un dibujo dice a qué señala: Dibujo da si el dibujo sigue en el
+	// documento y si lo señalado ya no existe —el hilo se conserva y se marca—; IrADibujo lleva
+	// a él. Nil en un editor sin dibujos.
+	Dibujo    func(api.AnclaDibujo) (figura, huerfano bool)
+	IrADibujo func(id string)
 	// AlCargar recibe cada lista recién pedida: la rejilla de Calcus marca con ella sus
 	// celdas comentadas.
 	AlCargar func([]api.DocComment)
@@ -295,6 +300,9 @@ func (c *Comentarios) hilo(r api.DocComment, respuestas []api.DocComment, v tema
 	} else if cita := r.AnchorText(); cita != "" {
 		filas = append(filas, ConArriba(tema.Espacio(1), citaComentario("«"+cita+"»", ancho, tinta)))
 	}
+	if d, ok := r.AnclaDibujo(); ok && c.f.Dibujo != nil {
+		filas = append(filas, ConArriba(tema.Espacio(1), c.anclaDibujo(d, ancho, tinta)))
+	}
 	filas = append(filas, ConArriba(tema.Espacio(1), cuerpoComentario(r.Body, ancho, tinta("text"))))
 
 	responder := ui.NuevoBoton(c.t("comments.reply"), func() {
@@ -395,6 +403,28 @@ func (c *Comentarios) botonCelda(a api.AnclaCelda) fyne.CanvasObject {
 	return container.New(sangradoIzq{tema.Espacio(2)}, b)
 }
 
+// anclaDibujo es `AnclaDibujo.tsx`: a qué señala el hilo de un dibujo, si ya no existe y, con
+// el dibujo en el documento, el botón que lleva a él.
+func (c *Comentarios) anclaDibujo(a api.AnclaDibujo, ancho float32, tinta func(string) color.NRGBA) fyne.CanvasObject {
+	figura, huerfano := c.f.Dibujo(a)
+	renglon := func(clave string) fyne.CanvasObject {
+		return container.New(textoFijo{e: tema.TextoXS}, ui.Texto(c.t(clave), tema.TextoXS, ui.Normal, tinta("text-muted")))
+	}
+	clave := "drawing.comment.onPoint"
+	if a.Nodo != "" {
+		clave = "drawing.comment.onShape"
+	}
+	filas := []fyne.CanvasObject{renglon(clave)}
+	if huerfano {
+		borde := ui.NuevaCaja(color.NRGBA{}, tinta("border"), tema.RadioSM).ConTrazo()
+		filas = append(filas, ui.DentroDeCaja(borde, ui.MargenXY(tema.Espacio(1)+tema.Borde, tema.Borde), renglon("drawing.comment.orphan")))
+	}
+	if figura && c.f.IrADibujo != nil {
+		filas = append(filas, ui.NuevoBoton(c.t("drawing.comment.goTo"), func() { c.f.IrADibujo(a.Dibujo) }).Con(ui.Fantasma, ui.TallaXS))
+	}
+	return container.New(Envuelta{Hueco: tema.Espacio(1.5), Ancho: ancho, Centrada: true}, filas...)
+}
+
 // sangradoIzq es el `-ml-2` de `TEXT_BTN_INICIO`: el botón de texto se mete en su propio
 // relleno para que el rótulo quede alineado con el texto del hilo.
 type sangradoIzq struct{ m float32 }
@@ -415,7 +445,7 @@ func (s sangradoIzq) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
 // `sytue-meta-dense`, alineados por la línea base (`items-baseline gap-2`).
 func (c *Comentarios) cabeceraComentario(x api.DocComment) fyne.CanvasObject {
 	nombre := ui.NuevoRotulo(x.Autor(), tema.TextoXS, ui.SemiNegrita, "text")
-	fecha := ui.NuevoRotulo(i18n.FormatDateTime(c.f.Loc, x.CreatedAt), tema.Texto2XS, ui.Normal, "text-subtle")
+	fecha := ui.NuevoRotulo(i18n.FormatDateTime(c.f.Loc, x.CreatedAt.Local()), tema.Texto2XS, ui.Normal, "text-subtle")
 	return container.New(ui.Fila{Hueco: tema.Espacio(2)}, nombre,
 		ConArriba(LineaBase(tema.TextoXS)-LineaBase(tema.Texto2XS), fecha))
 }

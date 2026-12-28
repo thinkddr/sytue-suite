@@ -64,7 +64,7 @@ func odtTextBody(title string, s *State, w *odtWriter, comments []Comment) strin
 			w.table(blk.table)
 		case blk.hr:
 			w.closeList()
-			w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{style: "HR"}) + `"/>`)
+			w.regla()
 		}
 	}
 	w.closeList()
@@ -77,6 +77,11 @@ func odtTextBody(title string, s *State, w *odtWriter, comments []Comment) strin
 		body = strings.Replace(body, "<office:text>", "<office:text><text:tracked-changes>"+w.changes.String()+"</text:tracked-changes>", 1)
 	}
 	return body
+}
+
+// regla escribe una raya horizontal: un párrafo vacío con borde.
+func (w *odtWriter) regla() {
+	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{style: "HR"}) + `"/>`)
 }
 
 func (w *odtWriter) block(p xpara) {
@@ -340,23 +345,42 @@ func (w *odtWriter) table(t *xtable) {
 				w.body.WriteString(` table:number-rows-spanned="` + strconv.Itoa(rs) + `"`)
 			}
 			w.body.WriteString(`>`)
-			if len(cell.paras) > 0 {
-				for _, p := range cell.paras {
-					if p.casilla != "" { // en una celda tampoco hay lista: la casilla, escrita
-						p = p.conCasillaEnTexto(marcaCasilla(p.casilla == "1"))
-					}
-					w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">`)
-					w.runs(&w.body, p.runs)
-					w.body.WriteString(`</text:p>`)
-				}
-			} else {
-				w.body.WriteString(`<text:p/>`)
-			}
+			w.contenidoDeCelda(cell)
 			w.body.WriteString(`</table:table-cell>`)
 		}
 		w.body.WriteString(`</table:table-row>`)
 	}
 	w.body.WriteString(`</table:table>`)
+}
+
+// contenidoDeCelda escribe los párrafos de una celda o, si lleva algo más, sus bloques: ODF admite
+// una tabla dentro de otra (table:table es contenido de texto de la celda).
+func (w *odtWriter) contenidoDeCelda(c xcell) {
+	if len(c.paras)+len(c.bloques) == 0 {
+		w.body.WriteString(`<text:p/>`)
+	}
+	for _, p := range c.paras {
+		w.parrafoDeCelda(p)
+	}
+	for _, blk := range c.bloques {
+		switch {
+		case blk.para != nil:
+			w.parrafoDeCelda(*blk.para)
+		case blk.table != nil:
+			w.table(blk.table)
+		case blk.hr:
+			w.regla()
+		}
+	}
+}
+
+func (w *odtWriter) parrafoDeCelda(p xpara) {
+	if p.casilla != "" { // en una celda tampoco hay lista: la casilla, escrita
+		p = p.conCasillaEnTexto(marcaCasilla(p.casilla == "1"))
+	}
+	w.body.WriteString(`<text:p text:style-name="` + w.paraStyle(xpara{align: p.align}) + `">`)
+	w.runs(&w.body, p.runs)
+	w.body.WriteString(`</text:p>`)
 }
 
 // --- registro de estilos automáticos ---

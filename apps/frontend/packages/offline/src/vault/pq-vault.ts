@@ -21,9 +21,16 @@ import {
   type MatrixStorageProduct,
   type MatrixStorageScope,
 } from '@sytue/config/matrix';
-import { codigoDeError } from '@sytue/api-clients/codigo-de-error';
 import { sessionOwnerHeader } from '@sytue/config/session-owner';
 import { EncryptedOfflineValues, type EncryptedOfflinePort } from '../encrypted-storage.js';
+import {
+  errorCode,
+  fetchPqVaultBootstrap,
+  normalizeBase,
+  PqVaultError,
+  pqVaultUnavailable,
+  type PqVaultExpect,
+} from './bootstrap.js';
 import { VaultRecordMirror } from './record-mirror.js';
 import { RememberedUnlock } from './remembered-unlock.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
@@ -52,55 +59,15 @@ import {
   type UnlockBridgeOptions,
 } from '../matrix/unlock-bridge.js';
 
-/**
- * `copy`: otro dispositivo está pasando el Drive de Matrix a la bóveda (tiene su
- * marca de copia en curso) y el servidor no deja publicar ni vaciar.
- * `changed`: se pidió vaciar la bóveda tal como se vio y ya no es esa; no se vació.
- */
-export type PqVaultReason =
-  | 'signin'
-  /**
-   * Sytue ID pide una identificación reciente (`vault_key_reauth`, ADR 0087): la
-   * clave de firma de esta bóveda sustituye a otra y eso solo vale tras volver a
-   * teclear la clave. Un inicio de sesión normal no basta: el relevo entrega el
-   * código con la sesión de antes y Sytue ID vuelve a contestar 403.
-   */
-  | 'reauth'
-  | 'wrong'
-  | 'identity'
-  | 'closed'
-  | 'account'
-  | 'busy'
-  | 'unavailable'
-  | 'copy'
-  | 'changed'
-  /**
-   * Vaciar que suelta la fuente (`release`, ADR 0091 D17) pide una identificación
-   * reciente (`insufficient_user_authentication`): no se soltó ni se vació nada. Se
-   * vuelve a entrar con `reauth=1` y se repite con la MISMA época.
-   */
-  | 'source_reauth'
-  /**
-   * La fuente ya no está en la época que se vio (`private_storage_release_stale`):
-   * otro dispositivo la soltó o empezó otra. No se soltó ni se vació nada.
-   */
-  | 'source_changed'
-  /**
-   * Una fusión tiene cerrada la organización (503 `private_storage_admission_closed`):
-   * el servicio no deja escribir en la bóveda. Al vaciar soltando la fuente (`release`,
-   * D17), no se soltó ni se vació nada; al publicar un registro, crear la bóveda,
-   * darle la clave de firma o retirar una marca de copia, no se escribió nada. La
-   * misma petición sirve cuando acabe. No es un fallo de nadie: antes salía como
-   * `unavailable` o `record.invalid` y la puerta enseñaba «no se pudieron abrir», en rojo.
-   */
-  | 'merging'
-  /**
-   * Eliminar definitivamente con la persona o su organización en retención legal
-   * (`legal_hold`): no se borró nada. El mensaje es el del servicio, para enseñarlo.
-   */
-  | 'held'
-  /** Con `existing`: la bóveda no existe todavía, y quien abre no puede crearla. */
-  | 'missing';
+export {
+  fetchPqVaultBootstrap,
+  PqVaultDisabledError,
+  PqVaultError,
+  pqVaultUnavailable,
+  type PqVaultBootstrap,
+  type PqVaultExpect,
+  type PqVaultReason,
+} from './bootstrap.js';
 
 /**
  * La fuente del Drive que suelta el mismo vaciado (ADR 0091, D17): la época que la
@@ -125,12 +92,6 @@ export interface PqVaultRelease {
   apart?: (signal?: AbortSignal) => Promise<'released' | 'reauth' | 'stale' | 'merging' | 'failed'>;
 }
 
-/** Lo que se vio de la bóveda: vaciarla solo vale si sigue así. */
-export interface PqVaultExpect {
-  vault_id: string;
-  version: number;
-}
-
 /**
  * La marca «copia en curso» de una bóveda (ADR 0086, «pasa Matrix a ella»): la
  * pone un cliente nativo mientras copia en ella el Drive de Matrix. Mientras está
@@ -144,64 +105,6 @@ export interface PqVaultCopyMarker {
   started_at: string;
   expires_at: string;
   active: boolean;
-}
-
-export class PqVaultError extends Error {
-  /**
-   * Qué petición falló y cómo (`signing_put_403_vault_key_proof`), para «Más
-   * información» y la consola: sin él, todo fallo de red de la bóveda era el mismo
-   * `vault.unavailable`. Solo lleva lo fijo del código: la petición, el estado HTTP
-   * y el código de error del servicio; nunca datos de la persona.
-   */
-  check?: string;
-  constructor(
-    readonly reason: PqVaultReason,
-    message?: string,
-    /**
-     * Con `wrong`, y en un vaciado confirmado que no llegó a vaciar porque hay que
-     * volver a entrar (`signin`, `reauth`, `source_reauth`): la bóveda tal como se
-     * vio, para que el vaciado que se repita a la vuelta vacíe solo esa.
-     */
-    readonly expect?: PqVaultExpect,
-  ) {
-    super(message ?? `pq_vault_${reason}`);
-    this.name = 'PqVaultError';
-  }
-}
-
-const checkToken = /[^a-z0-9_]+/gu;
-
-/** `unavailable` con el detalle de la petición que falló (ver `PqVaultError.check`). */
-export function pqVaultUnavailable(...parts: Array<string | number | undefined>): PqVaultError {
-  const error = new PqVaultError('unavailable');
-  const check = parts
-    .filter((p) => p !== undefined && p !== '')
-    .map((p) => String(p).toLowerCase().replace(checkToken, '_'))
-    .join('_')
-    .slice(0, 64);
-  if (check) error.check = check;
-  return error;
-}
-
-/** Señal de despliegue con `SYTUE_CIFRADO_E2E=desactivado` (sin cifrado E2E). */
-export class PqVaultDisabledError extends Error {
-  constructor() {
-    super('pq_vault_disabled');
-    this.name = 'PqVaultDisabledError';
-  }
-}
-
-export interface PqVaultBootstrap {
-  actor: string;
-  tenant: string;
-  product: MatrixStorageProduct;
-  id_origin: string;
-  encryption: typeof pqVaultProfile;
-  /**
-   * La mitad de la SESIÓN con la que este equipo recuerda la bóveda abierta
-   * (`remembered-unlock.ts`, ADR 0098). Ausente en un BFF anterior: no se recuerda.
-   */
-  session_seal?: string;
 }
 
 export interface PqVaultStateResponse {
@@ -319,14 +222,6 @@ function fromBase64(value: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-function normalizeBase(basePath: string | undefined): string {
-  if (!basePath || basePath === '/') return '';
-  // Sin regex: `/\/+$/` es cuadrático con muchas barras seguidas.
-  let end = basePath.length;
-  while (end > 0 && basePath.charCodeAt(end - 1) === 47) end--;
-  return basePath.slice(0, end);
-}
-
 async function computeRecordDigest(
   vaultId: string,
   input: StorageRecord,
@@ -366,47 +261,6 @@ async function importHmacKey(ownerKeyB64: string): Promise<CryptoKey> {
   }
 }
 
-/** Pide los metadatos de sesión + origen de Sytue ID al BFF de la app. */
-export async function fetchPqVaultBootstrap(options: {
-  basePath?: string | undefined;
-  product: MatrixStorageProduct;
-  actor: string;
-  tenant?: string | undefined;
-  signal?: AbortSignal | undefined;
-  fetchImpl?: typeof fetch | undefined;
-}): Promise<PqVaultBootstrap> {
-  const f = options.fetchImpl ?? fetch;
-  const base = normalizeBase(options.basePath);
-  const response = await f(`${base}/api/pq-vault/bootstrap`, {
-    method: 'GET',
-    credentials: 'same-origin',
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
-  if (!response.ok)
-    throw pqVaultUnavailable('bootstrap', response.status, await errorCode(response));
-  const data = (await response.json()) as Record<string, unknown>;
-  if (data.cifrado === 'desactivado') throw new PqVaultDisabledError();
-  if (
-    typeof data.actor !== 'string' ||
-    typeof data.tenant !== 'string' ||
-    data.actor !== options.actor ||
-    (options.tenant !== undefined && data.tenant !== options.tenant) ||
-    data.product !== options.product ||
-    typeof data.id_origin !== 'string' ||
-    data.encryption !== pqVaultProfile
-  ) {
-    throw new PqVaultError('identity');
-  }
-  return {
-    actor: data.actor,
-    tenant: data.tenant,
-    product: options.product,
-    id_origin: data.id_origin,
-    encryption: pqVaultProfile,
-    ...(typeof data.session_seal === 'string' ? { session_seal: data.session_seal } : {}),
-  };
-}
-
 /**
  * Lo visto de una bóveda que vuelve de fuera (la marca de un vaciado pendiente en
  * sessionStorage), si tiene la forma de `PqVaultExpect`; si no, `null`.
@@ -430,20 +284,6 @@ function copyMarker(state: PqVaultStateResponse): PqVaultCopyMarker | null {
   const copy = state.copy;
   if (!copy || typeof copy !== 'object' || typeof copy.id !== 'string' || !copy.id) return null;
   return copy;
-}
-
-/**
- * El código de error de una respuesta (el sobre de `platform/pkg/httpx` de
- * `services/drive` y Sytue ID, el `{"error":"…"}` del BFF o un `code` en la raíz), o "".
- * La regla es la de `codigoDeError`: aquí había una copia que tomaba el `error` de texto
- * antes que el `code` de la raíz, al revés que ella.
- */
-async function errorCode(res: Response): Promise<string> {
-  try {
-    return codigoDeError(await res.json()) ?? '';
-  } catch {
-    return '';
-  }
 }
 
 /** El texto con el que el servicio explica un rechazo (`{"error":{"message"}}`), si lo da. */
@@ -620,10 +460,21 @@ export function pqVaultUserID(scope: MatrixStorageScope): string {
 const ingressSecretName = /^org\.sytue\.ingress\.key\.v1\.([0-9a-f]{64})$/u;
 const maxIngressSecretBytes = 2048;
 
-function ingressSecretHex(name: string): string {
+/** Dónde vive un secreto con nombre dentro de la bóveda, y cuánto puede ocupar. */
+export interface VaultSecretRef {
+  transaction: string;
+  object: string;
+  maximum: number;
+}
+
+function ingressSecret(name: string): VaultSecretRef {
   const hex = ingressSecretName.exec(name)?.[1];
   if (!hex) throw new StorageRecordError();
-  return hex;
+  return {
+    transaction: `ingress_secret_${hex}`,
+    object: `ingress_${hex}`,
+    maximum: maxIngressSecretBytes,
+  };
 }
 
 function sameBytes(left: Uint8Array, right: Uint8Array): boolean {
@@ -1470,48 +1321,60 @@ export class PqVault {
   }
 
   /**
-   * Lee un secreto de entrada del correo guardado en la bóveda (ADR 0087): un
-   * registro `content` cifrado como los demás, escrito una sola vez con el
-   * identificador `ingress_secret_<id>`. `null` si no existe.
+   * Lee un secreto con nombre: un registro `content` cifrado como los demás, escrito una
+   * sola vez. `null` si no existe. Es Go `pqvault.leerSecreto`.
    */
-  async readIngressSecret(
-    name: string,
+  async readSecret(
+    ref: VaultSecretRef,
     signal?: AbortSignal,
   ): Promise<Uint8Array<ArrayBuffer> | null> {
-    const hex = ingressSecretHex(name);
-    const record = await this.recordTransport().find(`ingress_secret_${hex}`, signal);
+    const record = await this.recordTransport().find(ref.transaction, signal);
     if (!record) return null;
     if (
-      record.object_id !== `ingress_${hex}` ||
+      record.object_id !== ref.object ||
       record.revision_id !== 'v1' ||
       record.role !== 'content' ||
       (record.previous ?? []).length
     )
       throw new MatrixSecurityError('unverified');
-    return storageJSONBytes(record.payload, maxIngressSecretBytes);
+    return storageJSONBytes(record.payload, ref.maximum);
   }
 
   /**
-   * Guarda un secreto de entrada del correo. Es de una sola escritura: repetirla
-   * con los mismos bytes no hace nada; con otros, falla (nunca se sustituye una
-   * clave con la que ya se ha podido cifrar correo).
+   * Guarda un secreto con nombre. Es de una sola escritura: repetirla con los mismos
+   * bytes no hace nada; con otros, falla.
    */
-  async writeIngressSecret(name: string, value: Uint8Array, signal?: AbortSignal): Promise<void> {
-    const hex = ingressSecretHex(name);
-    if (value.byteLength > maxIngressSecretBytes) throw new StorageRecordError();
+  async writeSecret(ref: VaultSecretRef, value: Uint8Array, signal?: AbortSignal): Promise<void> {
+    if (value.byteLength > ref.maximum) throw new StorageRecordError();
     const records = this.recordTransport();
-    const record = createStorageRecord(this.scope, `ingress_${hex}`, 'v1', 'content', value);
+    const record = createStorageRecord(this.scope, ref.object, 'v1', 'content', value);
     try {
-      await records.transport.put(`ingress_secret_${hex}`, record, this.publicationTarget, signal);
+      await records.transport.put(ref.transaction, record, this.publicationTarget, signal);
     } catch (error) {
       // Un reintento tras una escritura que sí llegó choca con su propio cifrado:
       // vale si lo guardado es lo mismo.
-      const saved = await this.readIngressSecret(name, signal).catch(() => null);
+      const saved = await this.readSecret(ref, signal).catch(() => null);
       if (!saved) throw error;
       const same = sameBytes(saved, value);
       saved.fill(0);
       if (!same) throw error;
     }
+  }
+
+  /** Un secreto de entrada del correo (ADR 0087), o `null` si no existe. */
+  async readIngressSecret(
+    name: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array<ArrayBuffer> | null> {
+    return this.readSecret(ingressSecret(name), signal);
+  }
+
+  /**
+   * Guarda un secreto de entrada del correo: nunca se sustituye una clave con la que ya
+   * se ha podido cifrar correo.
+   */
+  async writeIngressSecret(name: string, value: Uint8Array, signal?: AbortSignal): Promise<void> {
+    await this.writeSecret(ingressSecret(name), value, signal);
   }
 
   private recordTransport(): {

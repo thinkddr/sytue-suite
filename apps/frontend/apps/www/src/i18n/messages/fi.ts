@@ -603,6 +603,8 @@ export const fi: AppCatalog<typeof en> = {
     'Natiivisovellukset muodostavat yhteyden osoitteeseen sytue.eu. Jos organisaatiollasi on oma asennus, kirjaudu selaimella sen verkkotunnuksessa: sovelluskokonaisuus toimii verkossa samalla tavalla.',
   'downloads.yourSystem': 'Järjestelmäsi',
   'downloads.signInToGet': 'Kirjaudu sisään ladataksesi',
+  'downloads.direct': 'Lataa {format}',
+  'downloads.checksums': 'Tarkista SHA-256-tarkistussummat',
   'downloads.store': 'Näytä kaupassa {format}',
   'downloads.soon': 'Tulossa kauppaan {format}',
   'downloads.browser.text':
@@ -610,6 +612,7 @@ export const fi: AppCatalog<typeof en> = {
   'downloads.browser.link': 'avaa Sytue One',
   'platform.macos.req': 'macOS 11 tai uudempi · Apple Silicon ja Intel',
   'platform.windows.req': 'Windows 10 tai uudempi · 64-bittinen',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bittinen (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bittinen',
   'platform.ios.req': 'iOS 14 tai uudempi',
   'platform.android.req': 'Android 6.0 tai uudempi',

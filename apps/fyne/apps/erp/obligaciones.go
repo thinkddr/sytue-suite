@@ -504,7 +504,7 @@ func (o *Obligaciones) cabecera(v tema.Variante, ancho float32) (fyne.CanvasObje
 	ics.ConIcono(iconos.Calendario, 14)
 	ics.MargenIcono = HuecoUno
 	ics.Inerte = o.AlICS == nil
-	der := []pieza{piezaDe(anio, ma), piezaDe(ics, ics.MinSize())}
+	der := []pieza{piezaDe(anio, ma), conTitulo(o.t("obligations.icsHint"), ics)}
 	if o.AlEditarPerfil != nil {
 		ed := ui.NuevoBoton(o.t("obligations.editProfile"), o.AlEditarPerfil).Con(ui.Fantasma, ui.TallaSM)
 		der = append(der, piezaDe(ed, ed.MinSize()))

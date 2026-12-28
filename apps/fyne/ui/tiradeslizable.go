@@ -65,7 +65,8 @@ type TiraDeslizable struct {
 	Relleno fyne.Size
 
 	desX         float32
-	paginaDebajo // lo que desplaza el arrastre vertical en curso
+	soloCorre    bool // el Refresh en curso solo la desplaza
+	paginaDebajo      // lo que desplaza el arrastre vertical en curso
 }
 
 // AnchoDifuminado es lo que mide el difuminado de cada lado de una tira que no cabe.
@@ -167,7 +168,10 @@ func (t *TiraDeslizable) mover(x float32) {
 	x = min(max(x, 0), max(t.AnchoContenido()-t.Size().Width, 0))
 	if x != t.desX {
 		t.desX = x
+		// Correrla no cambia lo que dice cada botón: se recolocan sin repintarlos uno a uno.
+		t.soloCorre = true
 		t.Refresh()
+		t.soloCorre = false
 	}
 }
 
@@ -343,7 +347,16 @@ func (r *tiraDeslizableRenderer) Objects() []fyne.CanvasObject {
 }
 
 func (r *tiraDeslizableRenderer) Destroy() {}
-func (r *tiraDeslizableRenderer) Refresh() { r.Layout(r.t.Size()) }
+
+// Refresh repinta también a los hijos, como `fyne.Container`: quien cambia el estado de un
+// botón y refresca la pantalla cuenta con que se vea. Solo los colocaba, y los filtros
+// rápidos de Mail filtraban la lista sin encenderse ni enseñar su recuento.
+func (r *tiraDeslizableRenderer) Refresh() {
+	if !r.t.soloCorre {
+		refrescarHijos(r.t.Objetos)
+	}
+	r.Layout(r.t.Size())
+}
 
 // difuminar pone los dos fundidos: cada uno solo si por su lado queda algo escondido.
 func (r *tiraDeslizableRenderer) difuminar(tam fyne.Size) {

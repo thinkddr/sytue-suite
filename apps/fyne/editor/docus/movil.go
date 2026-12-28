@@ -39,6 +39,7 @@ func (f *Folio) BotonesDockMovil(c *editor.Contexto) []fyne.CanvasObject {
 		editor.Divisor(),
 		c.Boton(iconos.EdListaPuntos, "list.bullet", fm.Puntos, editor.ListaPuntos),
 		c.Boton(iconos.EdListaNumeros, "list.number", fm.Numeros, editor.ListaNumero),
+		c.Boton(iconos.EdCasilla, "list.check", fm.Casillas, editor.ListaCasillas),
 		editor.Divisor(),
 		c.Boton(iconos.EdMenosSangria, "indent.decrease", false, editor.MenosSangria),
 		c.Boton(iconos.EdMasSangria, "indent.increase", false, editor.MasSangria),
@@ -193,6 +194,11 @@ func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 	}
 	numero := f.fichaCuerpo(c, iconos.EdNumeroPagina, "pagenum.format", cuerpoNumeroPagina, cerrar)
 	numero.Rotulo = c.Traducir("insert.pageNumber") // el nombre entero no cabe en media fila
+	dibujo := editor.NuevoBotonFichaMovil(iconos.EdDraw, c.Traducir("drawing.title"), false, func() {
+		cerrar() // antes: el editor se abre donde estaba la hoja
+		f.AbrirDibujo()
+	})
+	dibujo.Inerte = ro
 	fichas := []fyne.CanvasObject{
 		ficha(iconos.EdTabla, "insert.table", func() { c.Mandar(editor.InsertarTabla, "3x3") }),
 		ficha(iconos.EdImagen, "insert.image", elegirImg),
@@ -207,11 +213,15 @@ func (f *Folio) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canva
 		numero,
 		ficha(iconos.EdIndice, "ref.figureIndex", func() { c.Mandar(editor.IndiceDeLeyendas, "figura") }),
 		ficha(iconos.EdTabla, "ref.tableIndex", func() { c.Mandar(editor.IndiceDeLeyendas, "tabla") }),
+		dibujo,
 	}
 	columna := []fyne.CanvasObject{editor.RejillaMovil(2, fichas...)}
+	// A todo lo ancho: estos dos no caben en media fila.
 	if !f.Formato().EnTabla {
-		// A todo lo ancho: «Convertir texto en tabla» no cabe en media fila.
 		columna = append(columna, f.fichaCuerpo(c, iconos.EdTablaTexto, "table.fromText", cuerpoConvertir(editor.TextoATabla), cerrar))
+	}
+	if c.ConexionesPowerBI != nil {
+		columna = append(columna, f.fichaCuerpo(c, iconos.EdGrafico, "insert.powerBi", cuerpoInforme, cerrar))
 	}
 	return container.New(ui.Columna{Hueco: tema.Espacio(2)}, columna...)
 }

@@ -161,8 +161,7 @@ func (q *VistaEquipos) lista(v tema.Variante) fyne.CanvasObject {
 	if q.desplazable == nil {
 		q.desplazable = container.NewVScroll(marco)
 	} else {
-		q.desplazable.Content = marco
-		q.desplazable.Refresh()
+		ui.Reponer(q.desplazable, marco)
 	}
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazable)
 }
@@ -411,8 +410,7 @@ func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 	if q.desplazableDetalle == nil {
 		q.desplazableDetalle = container.NewVScroll(contenido)
 	} else {
-		q.desplazableDetalle.Content = contenido
-		q.desplazableDetalle.Refresh()
+		ui.Reponer(q.desplazableDetalle, contenido)
 	}
 	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazableDetalle)
 }

@@ -90,7 +90,7 @@ func (a *App) importarVCard(scope cargaContacts, datos []byte) {
 	}
 	fyne.Do(func() {
 		if a.vigente(scope) {
-			a.informarImportacion(scope, hechas, fallos, "io.noneImportedVcard")
+			a.informarImportacion(scope, hechas, fallos, true)
 		}
 	})
 }
@@ -126,25 +126,37 @@ func (a *App) importarCSV(scope cargaContacts, datos []byte) {
 			a.repintar()
 			return
 		}
-		a.informarImportacion(scope, n, omitidos, "io.noneImportedCsv")
+		a.informarImportacion(scope, n, omitidos, false)
 	})
 }
 
-// informarImportacion es `reportImport`: cuántos entraron (y cuántos se omitieron), o
-// que no entró ninguno y por qué. En el hilo de la interfaz.
-func (a *App) informarImportacion(scope cargaContacts, hechas, omitidas int, sinNinguno string) {
+// informarImportacion es `reportImport`: cuántos entraron y cuántos no, o que no entró
+// ninguno y por qué. Una tarjeta de un `.vcf` que falla no se «omitió»: puede haberse
+// perdido la respuesta y estar dentro, así que se dice «sin confirmar» y se vuelve a leer
+// la libreta, que es donde se ve. En el hilo de la interfaz.
+func (a *App) informarImportacion(scope cargaContacts, hechas, faltan int, vcard bool) {
 	p := a.Pantalla
 	p.ImportOcupado, p.Importando = false, ""
-	if hechas == 0 {
-		a.avisar(ui.AvisoPeligro, "io.noneImported", sinNinguno)
+	sinConfirmar := p.t("io.vcardUnconfirmed", i18n.Vars{"count": faltan})
+	entraron := p.t("io.imported", i18n.Vars{"count": hechas})
+	switch {
+	case hechas > 0 && faltan > 0 && vcard:
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, entraron, sinConfirmar))
+	case hechas > 0 && faltan > 0:
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, entraron, p.t("io.skipped", i18n.Vars{"count": faltan})))
+	case hechas > 0:
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, entraron, ""))
+	case faltan > 0 && vcard:
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, sinConfirmar, ""))
+	default:
+		porQue := "io.noneImportedCsv"
+		if vcard {
+			porQue = "io.noneImportedVcard"
+		}
+		a.avisar(ui.AvisoPeligro, "io.noneImported", porQue)
 		a.repintar()
 		return
 	}
-	d := ""
-	if omitidas > 0 {
-		d = p.t("io.skipped", i18n.Vars{"count": omitidas})
-	}
-	a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, p.t("io.imported", i18n.Vars{"count": hechas}), d))
 	if p.Activa != nil {
 		a.recargarEn(scope, *p.Activa)
 	}

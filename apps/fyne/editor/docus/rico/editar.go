@@ -820,44 +820,6 @@ func heredarMarcador(viejo, nuevo *html.Node) {
 	}
 }
 
-// AlternarLista mete el bloque en una lista —de viñetas, o numerada— o lo saca de ella.
-// En un elemento de una lista de la OTRA clase, cambia la clase de la lista entera.
-// ponytail: un navegador cambiaría solo ese elemento, partiendo la lista; aquí se cambia
-// entera, que es lo que casi siempre se quiere y no deja listas de un solo elemento.
-func (e *Edicion) AlternarLista(ordenada bool) (Lugar, bool) {
-	if e.EnRegion() {
-		return e.Lugar, false
-	}
-	e.celdaAParrafo()
-	if !e.cubre() || !partible[e.cont.DataAtom] {
-		return e.Lugar, false
-	}
-	etiqueta := map[bool]string{false: "ul", true: "ol"}[ordenada]
-	if li := e.cont; li.DataAtom == atom.Li {
-		if !deLista(li.Parent) {
-			return e.Lugar, false
-		}
-		if li.Parent.Data != etiqueta {
-			li.Parent.Data, li.Parent.DataAtom = etiqueta, atom.Lookup([]byte(etiqueta))
-			return e.Lugar, true
-		}
-		return sacarDeLista(li), true
-	}
-	viejo := e.cont
-	li := elemento("li")
-	heredarMarcador(viejo, li)
-	moverHijos(viejo, li)
-	if previa := viejo.PrevSibling; previa != nil && previa.Type == html.ElementNode && previa.Data == etiqueta && previa.Namespace == "" {
-		previa.AppendChild(li) // sigue la lista que tiene encima
-	} else {
-		lista := elemento(etiqueta)
-		lista.AppendChild(li)
-		viejo.Parent.InsertBefore(lista, viejo)
-	}
-	viejo.Parent.RemoveChild(viejo)
-	return Lugar{cont: li, primero: li.FirstChild, ultimo: li.LastChild}, true
-}
-
 // Fundir es Retroceso al principio del bloque i. Un título, una cita o un elemento de
 // lista vuelven a ser texto corriente; un párrafo se une al bloque de texto que tiene
 // encima (y si lo que tiene encima es una regla, la quita). Devuelve dónde queda el

@@ -133,6 +133,9 @@ func metadatos(fyne, appdir string) (*widget, error) {
 		return nil, errors.New("identificador o esquema de widget inválido")
 	}
 	producto := strings.TrimPrefix(esquema, "sytue-")
+	if rawConjunto, ok := desarrollo["conjunto_apple"].(string); ok && strings.TrimSpace(rawConjunto) != "" && producto != "" {
+		nombreApp = "Sytue " + strings.ToUpper(producto[:1]) + producto[1:]
+	}
 	acciones, err := accionesWidget(desarrollo, producto)
 	if err != nil {
 		return nil, err

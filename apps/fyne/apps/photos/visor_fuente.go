@@ -203,9 +203,9 @@ func (a *App) albumesCifradosDe(c galeriacifrada.Foto) ([]api.Album, map[string]
 
 // visorCifrada ajusta el visor a una foto cifrada: su favorita y sus álbumes se
 // escriben solo en el índice de la bóveda, «Editar» abre el editor cifrado, la papelera
-// es la de su Drive y lo que pasa por el servidor (Sytue AI, etiquetas, parecidas, cerca,
-// girar, el mapa, la galería del sistema) no se ofrece; la ficha dice por qué
-// (`gallery.encrypted.note`).
+// es la de su Drive y lo que pasa por el servidor (describir, etiquetas, parecidas, cerca,
+// girar, el mapa, la galería del sistema) no se ofrece; la ficha dice por qué. Preguntar por
+// ella sí, con el aviso de lo que se envía (ADR 0098).
 func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.Cifrada = true
 	d.Descripcion, d.Etiquetas, d.Accion = "", nil, nil
@@ -213,7 +213,10 @@ func (a *App) visorCifrada(d *Visor, f api.Photo) {
 	d.AlDescribir, d.AlGirar, d.AlBorrar, d.AlVerIA = nil, nil, nil, nil
 	d.AlEtiqueta, d.AlQuitarEtiqueta, d.AlBuscarEtiqueta = nil, nil, nil
 	d.AlParecidas, d.AlCerca, d.AlMapa = nil, nil, nil
-	d.AlPreguntar, d.AlEditarDesc, d.AlGuardarDesc = nil, nil, nil
+	d.AlEditarDesc, d.AlGuardarDesc = nil, nil
+	if a.IA == nil || a.cif.galeria == nil {
+		d.AlPreguntar = nil // «no está configurada» no es motivo para explicar qué se enviaría
+	}
 	d.AlSistema, d.ClaveSistema, d.AlCompartir = nil, "", nil // bajarDe: descifrada, solo donde la guarde la persona
 	d.AlEditar, d.AlMenuAlbumes, d.AlAnyadirA, d.AlNuevoAlbum, d.AlFavorita = nil, nil, nil, nil, nil
 	c, ok := a.cifradaDeLinea(f.ID)

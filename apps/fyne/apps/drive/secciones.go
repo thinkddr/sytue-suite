@@ -13,11 +13,9 @@ import (
 
 	"fyne.io/fyne/v2"
 
-	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/peticion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // # Las secciones del carril que no son «Mi unidad» ni la papelera
@@ -27,12 +25,11 @@ import (
 
 // secciones son las vistas de las secciones planas, creadas con la pantalla.
 type secciones struct {
-	recientes, destacados *VistaPlana
-	compartido            *VistaCompartido
-	servidor              *VistaServidor
-	documentos            *VistaDocumentos
-	equipos               *VistaEquipos
-	nube                  *VistaNube
+	compartido *VistaCompartido
+	servidor   *VistaServidor
+	documentos *VistaDocumentos
+	equipos    *VistaEquipos
+	nube       *VistaNube
 	// cursorRecientes es el de la página siguiente de «Recientes».
 	cursorRecientes string
 	// buscarDocs es el rebote del buscador de «Documentos».
@@ -41,17 +38,6 @@ type secciones struct {
 
 func (p *Pantalla) montarSecciones() {
 	s := &p.sec
-	s.recientes = NuevaVistaPlana(p.tr, Recientes, p.favoritos)
-	s.destacados = NuevaVistaPlana(p.tr, Favoritos, p.favoritos)
-	for _, vp := range []*VistaPlana{s.recientes, s.destacados} {
-		vp.AlAbrir = p.abrirPlano
-		vp.AlEstrella = p.estrellaPlana
-		vp.AlMenu = p.menuPlano
-	}
-	s.recientes.AlReintentar = p.reintentarCon(Recientes, func() { go p.cargarRecientes() })
-	s.destacados.AlReintentar = p.reintentarCon(Favoritos, func() { go p.cargarDestacados() })
-	s.recientes.AlCargarMas = p.masRecientes
-
 	s.compartido = NuevaVistaCompartido(p.tr)
 	c := s.compartido
 	c.AlReintentar = p.reintentarCon(CompartidoConmigo, func() { go p.cargarCompartido() })
@@ -96,15 +82,11 @@ func (p *Pantalla) reintentarCon(s Seccion, recargar func()) func() {
 
 func (p *Pantalla) faseDe(s Seccion) Fase {
 	switch s {
-	case Recientes:
-		return p.sec.recientes.Fase
-	case Favoritos:
-		return p.sec.destacados.Fase
 	case CompartidoConmigo:
 		return p.sec.compartido.Fase
 	case Documentos:
 		return p.sec.documentos.Fase
-	case MiUnidad:
+	case MiUnidad, Recientes, Favoritos:
 		return p.explor.Fase
 	case Papelera:
 		return p.papelera.Fase
@@ -116,22 +98,55 @@ func (p *Pantalla) faseDe(s Seccion) Fase {
 	return Cargando
 }
 
-// ---- «Recientes» y «Destacados» ----
+// ---- «Recientes» y «Favoritos» ----
 
 func (p *Pantalla) cargarRecientes() {
-	vp := p.sec.recientes
-	enHilo(func() { vp.Fase, vp.HayMas, vp.CargandoMas = Cargando, false, false; p.Repintar() })
+	p.cargarPlana(Recientes, func(ctx context.Context) (api.Compartidos, string, error) { return p.svc.Recent(ctx, "") })
+}
+
+func (p *Pantalla) cargarDestacados() {
+	p.cargarPlana(Favoritos, func(ctx context.Context) (api.Compartidos, string, error) {
+		items, err := p.svc.Favorites(ctx)
+		return items, "", err
+	})
+}
+
+// cargarPlana pide una de las dos y la pinta en el explorador, si es lo que se sigue
+// mirando cuando llega. Corre en su propia rutina.
+func (p *Pantalla) cargarPlana(s Seccion, pedir func(context.Context) (api.Compartidos, string, error)) {
+	epoca, e := p.epocaPlana.Add(1), p.explor
+	enHilo(func() {
+		if e.Plana != s {
+			return
+		}
+		e.Fase, e.HayMas, e.CargandoMas, e.MasFallida = Cargando, false, false, false
+		p.sec.cursorRecientes = ""
+		e.AlPrincipio()
+		p.Repintar()
+	})
 	if p.svc == nil {
 		return
 	}
 	ctx, cancelar := p.ctx()
 	defer cancelar()
-	items, cursor, err := p.svc.Recent(ctx, "")
+	items, cursor, err := pedir(ctx)
 	elementos := DePlanos(items)
 	enHilo(func() {
-		vp.Elementos, p.sec.cursorRecientes = elementos, cursor
-		vp.HayMas = err == nil && cursor != ""
-		vp.Fase = FaseDe(err, p.hayRed() || err == nil, len(elementos))
+		if e.Plana != s || p.epocaPlana.Load() != epoca {
+			return
+		}
+		e.Elementos, p.sec.cursorRecientes = elementos, cursor
+		e.HayMas = err == nil && cursor != ""
+		clear(e.Seleccion)
+		p.ancla = -1
+		if s == Favoritos {
+			// Todo lo listado lo es: así la estrella sale bien aunque la carga del conjunto
+			// no haya vuelto todavía.
+			for _, el := range elementos {
+				p.favoritos[el.ID] = true
+			}
+		}
+		e.Fase = FaseDe(err, p.hayRed() || err == nil, len(elementos))
 		p.Repintar()
 	})
 }
@@ -139,52 +154,34 @@ func (p *Pantalla) cargarRecientes() {
 // masRecientes pide la tanda siguiente. Un fallo no tumba lo ya pintado: se avisa y se
 // conserva el cursor para volver a intentarlo.
 func (p *Pantalla) masRecientes() {
-	vp := p.sec.recientes
-	if vp.CargandoMas || p.sec.cursorRecientes == "" || p.svc == nil {
+	e, cursor, epoca := p.explor, p.sec.cursorRecientes, p.epocaPlana.Load()
+	if e.CargandoMas || cursor == "" || p.svc == nil {
 		return
 	}
-	vp.CargandoMas = true
-	cursor := p.sec.cursorRecientes
-	p.Repintar()
+	e.CargandoMas, e.MasFallida = true, false
 	go func() {
+		// Aparte y no aquí: la lista lo pide mientras se pinta.
+		enHilo(p.Repintar)
 		ctx, cancelar := p.ctx()
 		defer cancelar()
 		items, sig, err := p.svc.Recent(ctx, cursor)
 		enHilo(func() {
-			vp.CargandoMas = false
+			if e.Plana != Recientes || p.epocaPlana.Load() != epoca {
+				return
+			}
+			e.CargandoMas = false
 			if err != nil {
+				e.MasFallida = true
 				p.avisar(ui.AvisoPeligro, p.tr.T("files.loadMoreFailed", nil), "")
 				p.Repintar()
 				return
 			}
-			vp.Elementos = append(vp.Elementos, DePlanos(items)...)
+			e.Elementos = append(e.Elementos, DePlanos(items)...)
 			p.sec.cursorRecientes = sig
-			vp.HayMas = sig != ""
+			e.HayMas = sig != ""
 			p.Repintar()
 		})
 	}()
-}
-
-func (p *Pantalla) cargarDestacados() {
-	vp := p.sec.destacados
-	enHilo(func() { vp.Fase = Cargando; p.Repintar() })
-	if p.svc == nil {
-		return
-	}
-	ctx, cancelar := p.ctx()
-	defer cancelar()
-	items, err := p.svc.Favorites(ctx)
-	elementos := DePlanos(items)
-	enHilo(func() {
-		vp.Elementos = elementos
-		// En «Destacados» todo lo listado es favorito: así la estrella sale bien aunque
-		// la carga del conjunto no haya vuelto todavía.
-		for _, el := range elementos {
-			p.favoritos[el.ID] = true
-		}
-		vp.Fase = FaseDe(err, p.hayRed() || err == nil, len(elementos))
-		p.Repintar()
-	})
 }
 
 // DePlanos convierte una lista del servicio en elementos SIN reordenarla: «Recientes» y
@@ -197,110 +194,6 @@ func DePlanos(c api.Compartidos) []Elemento {
 		out = append(out, e)
 	}
 	return out
-}
-
-// abrirPlano es la misma puerta que el explorador: en su app si la suite tiene una para
-// ese formato, y si no, se descarga. Que dependiera de por dónde se llegó sería un
-// comportamiento que nadie puede explicar.
-func (p *Pantalla) abrirPlano(el Elemento) {
-	if el.Carpeta {
-		p.abrirCarpetaLejana(el)
-		return
-	}
-	if p.enEquipo() {
-		p.abrirEnEquipo(el)
-		return
-	}
-	if p.abrirEnSuApp(el) {
-		return
-	}
-	if TipoVista(el, false) != "" {
-		p.pedirVista(el)
-		return
-	}
-	go p.descargar(el)
-}
-
-// estrellaPlana pone o quita la estrella. En «Destacados», quitarla retira la fila al
-// momento; si el servicio no la acepta, se vuelve a pedir la lista.
-func (p *Pantalla) estrellaPlana(el Elemento, quiere bool) {
-	vp := p.sec.destacados
-	enDestacados := p.seccion == Favoritos
-	if !quiere && enDestacados {
-		quedan := vp.Elementos[:0:0]
-		for _, x := range vp.Elementos {
-			if x.ID != el.ID {
-				quedan = append(quedan, x)
-			}
-		}
-		vp.Elementos = quedan
-		if len(quedan) == 0 {
-			vp.Fase = Vacia
-		}
-	}
-	p.favoritos[el.ID] = quiere
-	p.Repintar()
-	go func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		if err := p.svc.SetFavorite(ctx, claseDe(el), el.ID, quiere); err != nil {
-			enHilo(func() { p.favoritos[el.ID] = !quiere; p.Repintar() })
-			if !quiere && enDestacados {
-				p.cargarDestacados()
-			}
-			p.avisar(ui.AvisoPeligro, p.tr.T("files.favorite.failed", nil), "")
-		}
-	}()
-}
-
-// menuPlano es el «⋯» de «Recientes» y «Destacados»: `ActionsMenu` solo con descargar
-// —un fichero; una carpeta no se descarga desde aquí—, mostrar en su carpeta, compartir y
-// copiar el enlace. Sin
-// nada que ofrecer el menú no se abre, en vez de abrirse vacío.
-func (p *Pantalla) menuPlano(el Elemento, disparador fyne.CanvasObject) {
-	acciones := p.accionesPlano(el, p.sec.recientes.SinRed())
-	if len(acciones) == 0 {
-		return
-	}
-	m := ui.NuevoMenu(elementosMenu(acciones)...)
-	m.Rotulo = p.tr.T("action.menu", i18n.Vars{"name": el.Nombre})
-	m.Mostrar(disparador)
-}
-
-// accionesPlano son las acciones de `menuPlano`, puras para que el guardián las compare
-// sin abrir ningún menú. «Copiar enlace» sale con las mismas condiciones que en «Mi
-// unidad» (`AccionesDe`): no necesita red, y un fichero sin id no tiene enlace estable.
-// «Mostrar en su carpeta» sin red solo si esa carpeta está en la caché (`ubicable`).
-func (p *Pantalla) accionesPlano(el Elemento, sinRed bool) []accionMenu {
-	if p.enEquipo() {
-		return p.accionesPlanoEnEquipo(el)
-	}
-	var acciones []accionMenu
-	if !el.Carpeta {
-		acciones = append(acciones, accionMenu{
-			texto: p.tr.T("action.download", nil), cuerpo: glifoDescargar,
-			hacer: func() { go p.descargar(el) },
-		})
-	}
-	if p.ubicable(el, sinRed) {
-		acciones = append(acciones, accionMenu{
-			texto: p.tr.T("action.showInFolder", nil), cuerpo: glifoCarpeta,
-			hacer: func() { p.mostrarEnSuCarpeta(el) },
-		})
-	}
-	if !sinRed {
-		acciones = append(acciones, accionMenu{
-			texto: p.tr.T("action.shareLink", nil), cuerpo: glifoEnlace,
-			hacer: func() { p.pedirCompartir(el) },
-		})
-	}
-	if el.Carpeta || el.ID != "" {
-		acciones = append(acciones, accionMenu{
-			texto: p.tr.T("action.copyLink", nil), icono: iconos.Copias,
-			hacer: func() { p.copiarEnlace(el) },
-		})
-	}
-	return acciones
 }
 
 // ---- «Compartido conmigo» ----

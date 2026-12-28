@@ -81,6 +81,17 @@ apt_actualizar() {
   return 1
 }
 
+# Añadir una arquitectura foránea (p. ej. amd64 en un runner arm64) invalida la
+# marca `_APT_ACTUALIZADO`: sin volver a ejecutar `apt-get update`, `apt_instalar`
+# no encuentra paquetes `:amd64` si un perfil previo (`jdk`, `escritorio`) ya había
+# refrescado los índices solo para arm64 (incidente v4.4.0 en release-mobile).
+apt_anadir_arch() {
+  case " $(dpkg --print-foreign-architectures | tr '\n' ' ') " in
+    *" $1 "*) ;;
+    *) dpkg --add-architecture "$1"; _APT_ACTUALIZADO=0 ;;
+  esac
+}
+
 # The archive downloads need the same bounded retries as index refresh. APT
 # still verifies the distribution metadata and returns persistent failures.
 apt_instalar() {
@@ -577,7 +588,7 @@ instalar_android_sdk() {
   # Dentro de un contenedor binfmt_misc no está montado aunque el anfitrión lo tenga: lo
   # que vale es que el clang del NDK ARRANQUE, y eso se prueba abajo.
   if [ "$sistema" = Linux ] && [ "$(uname -m)" != x86_64 ]; then
-    case " $(dpkg --print-foreign-architectures | tr '\n' ' ') " in *" amd64 "*) ;; *) dpkg --add-architecture amd64 ;; esac
+    apt_anadir_arch amd64
     apt_actualizar
     apt_instalar -y -qq --no-install-recommends \
       libc6:amd64 libstdc++6:amd64 zlib1g:amd64 >/dev/null
@@ -830,7 +841,7 @@ instalar_escritorio_amd64() {
   esac
 
   echo "instalando sysroot y compilador cruzado Linux/amd64 para Fyne"
-  dpkg --add-architecture amd64
+  apt_anadir_arch amd64
   apt_actualizar
   apt_instalar -y -qq --no-install-recommends \
     gcc-x86-64-linux-gnu libc6-dev-amd64-cross \

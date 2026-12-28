@@ -4,7 +4,6 @@
 package diapos
 
 import (
-	"cmp"
 	"errors"
 	"image/color"
 	"slices"
@@ -21,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // # El lienzo de Diapos en el cromo del editor
@@ -138,12 +138,17 @@ type Editor struct {
 	Almacen Almacen
 
 	// Propietario dice si quien edita es el dueño de la presentación: solo él toca lo
-	// bloqueado (`esPropietario` de la web). Lo pone quien abre, ANTES de Cargar. La
-	// contraseña que también lo permite se presenta en la web: aquí no hay panel.
+	// bloqueado (`esPropietario` de la web), o quien presente la contraseña. Lo pone quien
+	// abre, ANTES de Cargar.
 	Propietario bool
+	// clave es la contraseña de la protección presentada en esta sesión (`claveRef`), y sobre
+	// lo tecleado que aún no tiene el servidor (proteger_panel.go). Ninguna de las dos entra en
+	// el modelo ni se guarda en el equipo.
+	clave string
+	sobre model.Proteccion
 	// base es el modelo tal como quedó tras el último cambio aceptado, para comparar lo
 	// bloqueado (`stateRef.current.model` de la web). Solo se lleva cuando hay algo que
-	// vigilar —protegida y sin ser el dueño—: copiar el modelo en cada letra de las notas
+	// vigilar —protegida y sin estar autorizado—: copiar el modelo en cada letra de las notas
 	// no se paga en las demás. ultimoAviso espacia el aviso de «bloqueado».
 	base        *Modelo
 	ultimoAviso time.Time
@@ -155,6 +160,11 @@ type Editor struct {
 	pincel *pincel
 	// pendiente es el campo del panel de abajo con algo escrito sin guardar (aspecto.go).
 	pendiente *campoCorto
+	// banda es la de «Editar patrón» con sus disposiciones, y claveBanda su forma (disenos.go).
+	banda      *bandaPatron
+	claveBanda string
+	// idiomaPista es lo escrito en «Idioma» del panel de subtítulos.
+	idiomaPista string
 	// busca es lo que el panel «Buscar» ha encontrado (buscar.go).
 	busca *buscador
 
@@ -170,6 +180,8 @@ type Editor struct {
 	// bytes y si pasaba de MaxMedioIncrustado (entonces sin leerlo). Sin él, el botón va
 	// apagado.
 	ElegirMedio func(listo func(nombre string, datos []byte, grande bool))
+	// ElegirSubtitulos es el selector del .vtt de un medio; sin él, «Añadir» va apagado.
+	ElegirSubtitulos func(listo func(nombre string, datos []byte))
 
 	// Cast, si no es nil, ofrece «Presentar con Cast» (ver cast.go).
 	Cast *Cast
@@ -509,7 +521,9 @@ func (e *Editor) Elegir(i int) {
 
 // NuevaDiapositiva es `addSlide`: detrás de la activa, con título y cuerpo.
 func (e *Editor) NuevaDiapositiva() {
-	e.cambiar(func() { e.activa = e.m.InsertarTras(e.activa, NuevaDiapo(DispTituloCuerpo, e.t)) }, true)
+	e.cambiar(func() {
+		e.activa = e.m.InsertarTras(e.activa, e.m.NuevaDiapoCon(e.m.disenoPorDefecto(e.activa, e.t), e.t))
+	}, true)
 }
 
 // InsertarBloque es `insertarBloque`: la diapositiva de un bloque reutilizable, detrás de
@@ -597,11 +611,14 @@ func (e *Editor) PonerTamano(t *Tamano) { e.cambiar(func() { e.m.PonerTamano(t) 
 
 // Los paneles de debajo del escenario (`bottom`).
 const (
-	abajoNotas   = "notes"
-	abajoAnim    = "anim"
-	abajoGrafico = "chart"
-	abajoSmart   = "smartart"
-	abajoObjeto  = "object"
+	abajoNotas      = "notes"
+	abajoAnim       = "anim"
+	abajoGrafico    = "chart"
+	abajoSmart      = "smartart"
+	abajoObjeto     = "object"
+	abajoProteger   = "protect"
+	abajoTema       = "theme"
+	abajoSubtitulos = "subs"
 )
 
 // alternarAbajo abre ese panel o, si ya estaba abierto, lo cierra: los botones de la
@@ -642,6 +659,9 @@ func (e *Editor) NuevaCajaTexto() {
 // NuevoGrafico es `addChartBox`: barras con los datos de arranque de la web, elegido y
 // con el panel de sus datos abierto.
 func (e *Editor) NuevoGrafico() {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	c := nuevaCaja(20, 18, 60, 64, "")
 	c.Tipo = "chart"
 	c.Grafico = &Grafico{Tipo: "bar", Rejilla: [][]string{
@@ -669,6 +689,9 @@ func (e *Editor) recomponer() {
 	e.confirmarAltAjeno()
 	e.confirmarPendiente()
 	// Lo elegido que ya no existe —se borró, se deshizo, cambió la disposición— se suelta.
+	if e.diseno != "" && e.m.indiceDiseno(e.diseno) < 0 {
+		e.diseno = "" // deshacer «Nueva disposición» mientras se edita: queda el patrón
+	}
 	if e.sel != "" && e.m.caja(e.objetivo(), e.sel) == nil {
 		e.sel, e.extra = "", nil
 	}
@@ -683,7 +706,7 @@ func (e *Editor) recomponer() {
 
 	objs := []fyne.CanvasObject{e.miniBarraConFondo()}
 	if e.patron {
-		objs = append(objs, e.bandaPatron())
+		objs = append(objs, e.bandaDelPatron())
 	}
 	if e.aviso != "" {
 		objs = append(objs, cartel(e.aviso))
@@ -720,24 +743,16 @@ func (e *Editor) controlesMiniBarra() []fyne.CanvasObject {
 	}
 	d := e.m.Diapos[e.activa]
 
-	temas := make([]editor.Opcion, 0, len(temasSelector)+len(e.m.Temas))
-	for _, o := range temasSelector {
-		temas = append(temas, editor.Opcion{Valor: o.ID, Rotulo: e.t(o.Clave)})
-	}
-	// Los temas propios de la presentación, tras los de serie (se crean y se editan en la web).
-	for _, p := range e.m.Temas {
-		if _, ok := e.m.temaPropio(p.ID); ok {
-			temas = append(temas, editor.Opcion{Valor: p.ID, Rotulo: cmp.Or(p.Nombre, p.ID)})
-		}
-	}
-	selTema := editor.NuevoSelectorCinta(e.t("slides.theme"), AnchoSelectorTema, temas, e.m.Tema,
-		func(v string) { e.cambiar(func() { e.m.PonerTema(v) }, true) })
+	selTema := editor.NuevoSelectorCinta(e.t("slides.theme"), AnchoSelectorTema, e.opcionesTema(), e.m.Tema, e.ElegirTema)
 	selTema.Inerte = ro
 
 	objs := []fyne.CanvasObject{
 		boton(iconos.EdCajaTexto, "slides.textBox", false, ro, e.NuevaCajaTexto),
-		boton(iconos.EdGrafico, "data.chart.insert", false, ro, e.NuevoGrafico),
 	}
+	if e.DisenoEditado() != "" { // una disposición solo lleva marcadores y formas
+		return append(append(objs, editor.Divisor(), selTema), e.controlesSeleccion()...)
+	}
+	objs = append(objs, boton(iconos.EdGrafico, "data.chart.insert", false, ro, e.NuevoGrafico))
 	if e.patron {
 		// En el patrón: el número de página, y ni notas ni animaciones, ni fondo,
 		// transición u «ocultar patrón», que son de cada diapositiva.
@@ -749,6 +764,7 @@ func (e *Editor) controlesMiniBarra() []fyne.CanvasObject {
 		editor.Divisor(),
 		boton(iconos.EdComentario, "slides.notes", e.abajo == abajoNotas, false, e.AlternarNotas),
 		boton(iconos.EdFlecha, "slides.animations.hint", e.abajo == abajoAnim, false, func() { e.alternarAbajo(abajoAnim) }),
+		boton(iconos.EdCandado, "slides.protect", e.abajo == abajoProteger, false, func() { e.alternarAbajo(abajoProteger) }),
 		editor.Divisor(),
 		selTema,
 	)
@@ -890,6 +906,12 @@ func (e *Editor) controlesSeleccion() []fyne.CanvasObject {
 			func(c string) { aplicar(func() { e.m.PonerTrazo(e.objetivo(), id, c) }) })
 		m.Inerte = ro
 		objs = append(objs, m)
+	case "media":
+		if !e.patron {
+			subs := editor.NuevoBotonCinta(iconos.EdLeyenda, e.t("slides.subs"), func() { e.alternarAbajo(abajoSubtitulos) })
+			subs.Activo = e.abajo == abajoSubtitulos
+			objs = append(objs, editor.Divisor(), subs)
+		}
 	case "chart":
 		if p.Grafico != nil {
 			ops := []editor.Opcion{
@@ -1532,97 +1554,3 @@ func (banda) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // colorLienzo es `--editor-canvas-bg`: el fondo sobre el que flota el papel. No es un
 // token de la paleta compartida, es del editor, y lo define [editor.ColorMesa].
 func colorLienzo(v tema.Variante) color.NRGBA { return editor.ColorMesa(v) }
-
-// ---- «Editar patrón» ----
-
-// bandaPatron es el aviso bajo la mini-barra mientras se edita el patrón: `bg-selected
-// border-b px-3 py-1 flex items-center justify-between gap-3`, con el texto `text-xs`
-// —que envuelve si no cabe— y «Cerrar patrón».
-type bandaPatron struct {
-	widget.BaseWidget
-	texto  string
-	cerrar *botonPanel
-}
-
-func (e *Editor) bandaPatron() *bandaPatron {
-	cerrar := nuevoBotonPanel(iconos.EdTic, e.t("slides.master.close"), e.t("slides.master.close"), e.CerrarPatron)
-	cerrar.Contorno = true
-	// Los campos van por variable, como en la web: el interpolador no vuelve a leer lo
-	// que sustituye, así que «{n}» llega literal al rótulo.
-	b := &bandaPatron{
-		texto:  e.ctx.Traducir("slides.master.banner", i18n.Vars{"fieldN": "{n}", "fieldTotal": "{total}"}),
-		cerrar: cerrar,
-	}
-	b.ExtendBaseWidget(b)
-	return b
-}
-
-func (b *bandaPatron) lineas(ancho float32) []string {
-	cabe := ancho - 2*tema.Espacio(3) - tema.Espacio(3) - b.cerrar.MinSize().Width
-	return ui.Lineas(b.texto, tema.TextoXS, ui.Normal, max(cabe, 1))
-}
-
-// alto es el de la banda con ese ancho: `py-1`, lo más alto entre el texto y el botón,
-// y el borde.
-func (b *bandaPatron) alto(ancho float32) float32 {
-	n := float32(len(b.lineas(ancho)))
-	return 2*tema.Espacio(1) + max(n*tema.TextoXS.Linea, b.cerrar.MinSize().Height) + tema.Borde
-}
-
-func (b *bandaPatron) MinSize() fyne.Size {
-	b.ExtendBaseWidget(b)
-	return fyne.NewSize(1, b.alto(b.Size().Width))
-}
-
-func (b *bandaPatron) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return &bandaPatronRenderer{
-		b:     b,
-		fondo: canvas.NewRectangle(tema.Color("selected", v)),
-		borde: canvas.NewRectangle(tema.Color("border", v)),
-	}
-}
-
-type bandaPatronRenderer struct {
-	b            *bandaPatron
-	fondo, borde *canvas.Rectangle
-	lineas       []*canvas.Text
-}
-
-func (r *bandaPatronRenderer) Layout(t fyne.Size) {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.Resize(t)
-	r.borde.Move(fyne.NewPos(0, t.Height-tema.Borde))
-	r.borde.Resize(fyne.NewSize(t.Width, tema.Borde))
-	dentro := t.Height - 2*tema.Espacio(1) - tema.Borde
-	ls := r.b.lineas(t.Width)
-	y := tema.Espacio(1) + (dentro-float32(len(ls))*tema.TextoXS.Linea)/2
-	r.lineas = r.lineas[:0]
-	for _, l := range ls {
-		tx := ui.Texto(l, tema.TextoXS, ui.Normal, tema.Color("text", v))
-		ui.ColocarTexto(tx, tema.TextoXS, tema.Espacio(3), y)
-		r.lineas = append(r.lineas, tx)
-		y += tema.TextoXS.Linea
-	}
-	m := r.b.cerrar.MinSize()
-	r.b.cerrar.Move(fyne.NewPos(t.Width-tema.Espacio(3)-m.Width, tema.Espacio(1)+(dentro-m.Height)/2))
-	r.b.cerrar.Resize(m)
-}
-
-func (r *bandaPatronRenderer) MinSize() fyne.Size { return r.b.MinSize() }
-func (r *bandaPatronRenderer) Objects() []fyne.CanvasObject {
-	objs := []fyne.CanvasObject{r.fondo, r.borde}
-	for _, l := range r.lineas {
-		objs = append(objs, l)
-	}
-	return append(objs, r.b.cerrar)
-}
-
-func (r *bandaPatronRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.fondo.FillColor = tema.Color("selected", v)
-	r.borde.FillColor = tema.Color("border", v)
-	r.Layout(r.b.Size())
-	canvas.Refresh(r.b)
-}
-func (r *bandaPatronRenderer) Destroy() {}

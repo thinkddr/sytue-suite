@@ -533,9 +533,11 @@ func (p *Pantalla) estrella(relleno bool, v tema.Variante) fyne.CanvasObject {
 	return Glifo(EstrellaD, ui.GlifoMenu, "sidebar-fg-muted", v).Objeto()
 }
 
+// contarDestacados cuenta los de la libreta ENTERA: es lo que enseña «Destacados» al
+// pulsarlo, y no cambia con lo que se escribe en el buscador.
 func (p *Pantalla) contarDestacados() int {
 	n := 0
-	for _, c := range p.Contactos {
+	for _, c := range p.Libreta {
 		if p.Destacados[api.CleanUID(c.UID)] {
 			n++
 		}

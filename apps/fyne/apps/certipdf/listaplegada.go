@@ -53,7 +53,7 @@ func (x *listaPlegada) enElPanel(ancho float32) fyne.CanvasObject {
 		x.vista = container.New(ui.Columna{})
 	}
 	x.leer()
-	x.rehacer()
+	x.componer()
 	return container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(anchoFijo{ancho: ancho}, x.vista))
 }
 
@@ -78,7 +78,16 @@ func (x *listaPlegada) leer() {
 	})
 }
 
+// rehacer la compone con el panel ya puesto. Al abrirse o cerrarse mide otra cosa, y sin recolocar
+// el panel entero la sección de debajo se quedaba encima de esta.
 func (x *listaPlegada) rehacer() {
+	x.componer()
+	if s := x.l.desplazador; s != nil {
+		ui.Reponer(s, s.Content)
+	}
+}
+
+func (x *listaPlegada) componer() {
 	x.mandos.empezar()
 	x.vista.Objects = []fyne.CanvasObject{x.cuerpo(anchoUtil() - 2*tema.Espacio(1))}
 	x.vista.Refresh()

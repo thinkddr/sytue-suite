@@ -5,6 +5,7 @@ package photos
 
 import (
 	"context"
+	"errors"
 	"image"
 	"maps"
 
@@ -114,6 +115,9 @@ func (a *App) guardarEdicionCifrada(e *estadoEditor) {
 			e.guardando = false
 			if err != nil {
 				e.aviso = a.v.Traduce("editor.saveFailed")
+				if errors.Is(err, api.ErrFusionEnCurso) {
+					e.aviso = a.v.Traduce(claveFusion)
+				}
 				a.pintarEditor()
 				return
 			}

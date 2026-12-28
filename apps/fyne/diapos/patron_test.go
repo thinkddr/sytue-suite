@@ -17,9 +17,9 @@ import (
 
 // TestElPatronSeEditaComoEnLaWeb: «Editar patrón» pone en el escenario las cajas del
 // patrón con sus campos sin sustituir, cierra el panel de abajo, cambia la mini-barra
-// (número de página sí; notas, animaciones, fondo y transición no) y enseña la banda
-// de 33 de alto (`border-b` + `py-1` + `h-6`), con «Cerrar patrón» de 24 pegado al
-// `px-3` de 12 (SlidesCanvas.tsx, rem 16).
+// (número de página sí; notas, animaciones, fondo y transición no) y enseña la banda:
+// `py-1` y `border-b`, el aviso arriba y debajo la barra de disposiciones con «Cerrar
+// patrón», de 24 y pegado al `px-3` de 12 (SlidesCanvas.tsx, rem 16).
 // Insertar, mover y borrar tocan el patrón y no la diapositiva; los conectores no
 // entran. Al cerrarlo, la diapositiva pinta el patrón con {n} ya sustituido.
 //
@@ -51,12 +51,17 @@ func TestElPatronSeEditaComoEnLaWeb(t *testing.T) {
 	if !ok {
 		t.Fatal("bajo la mini-barra va la banda del patrón")
 	}
-	if h := banda.Size().Height; h != 33 {
-		t.Errorf("la banda mide %v de alto y en la web 33", h)
+	texto := banda.fila.Objects[0].Size().Height
+	if h := banda.Size().Height; h != 4+texto+4+24+4+1 {
+		t.Errorf("la banda mide %v de alto, con %v de aviso", h, texto)
 	}
+	// La fila empieza en el `px-3`, así que el borde derecho del botón es el de la fila.
 	if pos, tam := banda.cerrar.Position(), banda.cerrar.Size(); tam.Height != 24 ||
-		pos.X+tam.Width != banda.Size().Width-12 || pos.Y != 4 {
+		!casi(float64(pos.X+tam.Width), float64(banda.Size().Width-24)) || pos.Y != texto+4 {
 		t.Errorf("«Cerrar patrón» en %v con %v", pos, tam)
+	}
+	if banda.nombre != nil || len(banda.acciones) != 1 {
+		t.Error("editando el patrón solo se puede crear una disposición")
 	}
 	if got := pixelEn(w, banda.cerrar, 0.5); !cerca(got, tema.Color("border", e.variante())) {
 		t.Errorf("el borde de «Cerrar patrón» pinta %v: la caja nació sin borde", got)

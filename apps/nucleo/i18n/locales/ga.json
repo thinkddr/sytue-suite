@@ -364,7 +364,6 @@
   "shell.lock.faceIdUsage": "Úsáideann Sytue Face ID chun do sheisiún a dhíghlasáil nuair a osclaíonn tú an aip.",
   "shell.lock.reason": "do sheisiún Sytue a dhíghlasáil",
   "shell.lock.reasonNotebook": "do leabhar nótaí criptithe a oscailt",
-  "shell.lock.rememberNotebook": "Cuimhnigh le {metodo} ar an ngléas seo",
   "shell.lock.signInBody": "Ní féidir leis an ngléas seo a dhearbhú gur tusa atá ann le méarlorg, aghaidh ná pasfhocal. Chun an aip a oscailt leis an nglas air, sínigh isteach le do chuntas Sytue.",
   "shell.lock.signInTitle": "Sínigh isteach le do chuntas Sytue",
   "shell.lock.toggle": "Iarr {metodo} ag oscailt",

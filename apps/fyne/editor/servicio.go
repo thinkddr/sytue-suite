@@ -23,7 +23,9 @@ import (
 // avisos de la web. Son las mismas para los tres editores; nacieron en Docus
 // (`docus.App`) y subieron aquí cuando Calcus las necesitó.
 type Servicio struct {
-	Svc   *api.Docs
+	Svc *api.Docs
+	// Dir pone nombre a los autores de la actividad; nil, sale el principio de su `sub`.
+	Dir   *api.Directorio
 	Plazo time.Duration
 	T     func(string, i18n.Vars) string
 	// Avisar enseña un aviso en la pila de la ventana; se llama en el hilo de la interfaz.
@@ -292,14 +294,18 @@ func (s Servicio) Versiones(id string, listo func([]api.DocVersion)) {
 	})
 }
 
-// Actividad pide la auditoría (solo el propietario); un fallo llega a `listo` como error,
-// que el desplegable dice, y no como una lista vacía.
-func (s Servicio) Actividad(id string, listo func([]api.DocActividad, error)) {
+// Actividad pide una página de la auditoría (solo el propietario) con los nombres de sus
+// autores; un fallo llega a `listo` como error, que el panel dice, y no como una lista
+// vacía.
+func (s Servicio) Actividad(id string, antesDe int64, listo func(api.PaginaActividad, error)) {
 	s.lanzar(func() {
 		c, cancelar := s.ctx()
 		defer cancelar()
-		es, err := s.Svc.Actividad(c, id, 0)
-		fyne.Do(func() { listo(es, err) })
+		pag, err := s.Svc.Actividad(c, id, antesDe)
+		if err == nil && s.Dir != nil {
+			pag.Nombres = s.Dir.Nombres(c, api.Autores(pag.Entradas))
+		}
+		fyne.Do(func() { listo(pag, err) })
 	})
 }
 

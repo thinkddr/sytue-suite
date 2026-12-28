@@ -7,6 +7,7 @@ package rooms
 
 import (
 	"context"
+	"errors"
 	"image"
 	_ "image/gif"  // las miniaturas de Drive son JPEG, PNG o GIF
 	_ "image/jpeg" // (ver `api.Drive.Thumbnail`)
@@ -14,6 +15,7 @@ import (
 	"io"
 	"math"
 	"mime"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
@@ -571,6 +573,10 @@ func (sa *Sala) adjuntosParaFila(m Mensaje, v *VistaAdjuntos) {
 // MaxAdjuntos es `MAX_ATTACHMENTS` de `lib/fileIds.ts`.
 const MaxAdjuntos = 10
 
+// MaxSubidaMB es `DEFAULT_MAX_ATTACHMENT_MB`: lo que pasa de ahí se dice aquí, sin gastar
+// la subida entera para recibir un 413.
+const MaxSubidaMB = 2048
+
 // maxImagenVisor es lo más que se lee del original de una imagen para verla grande
 // (FYC-02). Una foto de cámara cabe de sobra; lo que pase de aquí no se amplía.
 const maxImagenVisor = 64 << 20
@@ -594,9 +600,6 @@ type Pendiente struct {
 //
 // Cada ficha dice su porcentaje mientras sube, como el `progress` de XHR de la web.
 // Quitar una ficha a medio subir corta la subida.
-//
-// ponytail: sin el tope de 2 GB por fichero en el cliente: el que manda es el de Drive,
-// que contesta 413.
 func (sa *Sala) SubirDelEquipo() {
 	canal := sa.abierto
 	if canal == "" || sa.Ficheros == nil || sa.ElegirFicheros == nil {
@@ -621,8 +624,16 @@ func (sa *Sala) adjuntarRutas(ambito ambitoSubida, rutas []string) {
 		c.PonerAvisoComando(sa.P.T.T("composer.maxAttachments", i18n.Vars{"count": MaxAdjuntos}))
 	}
 	for _, ruta := range rutas[:max(0, min(len(rutas), sitio))] {
+		if fi, err := os.Stat(ruta); err == nil && fi.Size() > MaxSubidaMB<<20 {
+			sa.avisarDemasiadoGrande(c, filepath.Base(ruta))
+			continue
+		}
 		sa.subir(ambito, ruta)
 	}
+}
+
+func (sa *Sala) avisarDemasiadoGrande(c *Compositor, nombre string) {
+	c.PonerAvisoComando(sa.P.T.T("composer.fileTooLarge", i18n.Vars{"name": nombre, "max": MaxSubidaMB}))
 }
 
 // puedeSoltarAdjuntos dice si soltar ficheros adjunta algo: con un canal abierto, Drive
@@ -860,6 +871,10 @@ func (sa *Sala) subirDe(ambito ambitoSubida, nombre, tipo string, abrir func() (
 		ps := slices.Clone(c.Pendientes)
 		if err != nil {
 			ps[i].Fallido = true
+			var e *api.Error
+			if errors.As(err, &e) && e.Status == http.StatusRequestEntityTooLarge {
+				sa.avisarDemasiadoGrande(c, nombre)
+			}
 		} else {
 			subido = f.ID
 			ps[i].Nombre = f.Name

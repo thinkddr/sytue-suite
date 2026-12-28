@@ -952,5 +952,16 @@ func (p *Pantalla) franjaTextos() fyne.CanvasObject {
 	if ui.EsTactil() {
 		clave = "pdf.block.hint.touch"
 	}
-	return nuevaFranja("bg-subtle", "text", p.t(clave), p.anchoVentana, anadir)
+	texto := p.t(clave)
+	if p.sinTexto() {
+		texto += " " + p.t("pdf.edit.noText")
+	}
+	return nuevaFranja("bg-subtle", "text", texto, p.anchoVentana, anadir)
+}
+
+// sinTexto dice si la página que se mira se ha leído y no tiene en qué pulsar: escaneada, en
+// blanco o de solo dibujos. Si no se ha podido leer, ya lo dice el error.
+func (p *Pantalla) sinTexto() bool {
+	suyos, leida := p.bloques.de[p.PaginaActual-1]
+	return leida && len(suyos) == 0 && p.Error == ""
 }

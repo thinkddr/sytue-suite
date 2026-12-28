@@ -6,6 +6,7 @@ package ui
 import (
 	"fmt"
 	"os"
+	"reflect"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -74,6 +75,29 @@ func TestCapturasDelDesbloqueo(t *testing.T) {
 			w.Resize(tam.ventana)
 			guardarDialogoMovil(t, w.Canvas(), fmt.Sprintf("desbloqueo-franja-%s-%s", tam.nombre, tono))
 		}
+	}
+}
+
+// TestLaFranjaDelDesbloqueoRepintaSusBotones: los botones son los mismos de un estado a otro,
+// con otra variante. La tarjeta los repintaba y la franja no.
+func TestLaFranjaDelDesbloqueoRepintaSusBotones(t *testing.T) {
+	b := NuevoBoton("Reintentar", nil).Con(Primario, TallaMD)
+	d := muestrasDesbloqueo()["fallo"]
+	d.Franja = true
+	d.Con(b)
+	w := test.NewTempWindow(t, d)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(900, 300))
+	antes := w.Canvas().Capture()
+	b.Variante = Secundario
+	d.Refresh()
+	con := w.Canvas().Capture()
+	if reflect.DeepEqual(antes, con) {
+		t.Error("el botón cambia de variante y la franja sigue pintando la de antes")
+	}
+	b.Refresh()
+	if !reflect.DeepEqual(con, w.Canvas().Capture()) {
+		t.Error("la franja no ha dejado el botón como es")
 	}
 }
 

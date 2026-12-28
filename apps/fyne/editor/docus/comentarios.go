@@ -14,6 +14,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // El panel «Comentarios» es el de `editor` (comentarios.go), que Calcus también monta;
@@ -43,6 +45,8 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 			},
 			Resaltar:    ab.folio.ResaltarAncla,
 			QuitarAncla: ab.folio.QuitarAncla,
+			Dibujo:      ab.folio.EstadoAnclaDibujo,
+			IrADibujo:   ab.folio.IrADibujo,
 		})
 	}
 	return ab.comentarios.Objeto()
@@ -135,4 +139,60 @@ func (a *App) comentarAnclado(ab *abierto, cuerpo string) {
 			}
 		})
 	})
+}
+
+// ---- el ancla en un dibujo ----
+
+// comentarDibujo manda el comentario anclado a la forma o al punto (`onComentar` de
+// DibujoHost.tsx). El editor de dibujo sigue abierto: `listo` limpia su formulario o enseña
+// el fallo, y el panel de detrás se pone al día.
+func (a *App) comentarDibujo(ab *abierto, id string, d destinoDibujo, cuerpo string, listo func(error)) {
+	ancla := api.AnclaDePunto(id, d.X, d.Y)
+	if d.Nodo != "" {
+		ancla = api.AnclaDeForma(id, d.Nodo, d.Nombre)
+	}
+	a.lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+		defer cancelar()
+		_, err := a.Svc.CreateDrawingComment(c, ab.id, cuerpo, ancla)
+		fyne.Do(func() {
+			listo(err)
+			if err == nil && ab.comentarios != nil {
+				ab.comentarios.Recargar()
+			}
+		})
+	})
+}
+
+// EstadoAnclaDibujo dice si el dibujo del ancla sigue en el documento, y si sigue lo que
+// señala: `estadoAnclaDibujo` de la web.
+func (f *Folio) EstadoAnclaDibujo(a api.AnclaDibujo) (figura, huerfano bool) {
+	il := rico.DibujoPorID(f.bloques, a.Dibujo)
+	if il == nil {
+		return false, true
+	}
+	if a.Nodo == "" {
+		return true, false
+	}
+	e := escenaLeida(il.Atomico.Escena)
+	if e == nil {
+		return true, true
+	}
+	_, esta := escena.Buscar(e, a.Nodo)
+	return true, !esta
+}
+
+// IrADibujo deja el dibujo a media altura y lo selecciona, que aquí es enfocar la figura.
+func (f *Folio) IrADibujo(id string) {
+	for i, b := range f.bloques {
+		il := b.Ilustracion
+		if il == nil || il.Clase() != rico.ClaseDibujo || il.Atomico.ID != id || i >= len(f.cajas) {
+			continue
+		}
+		f.anc, f.cur = punto{i, 0}, punto{i, 1}
+		f.llevarAVista(f.cur)
+		f.enfocar()
+		f.pag.Refresh()
+		return
+	}
 }

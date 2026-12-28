@@ -141,6 +141,22 @@ func (r *Rooms) Readers(ctx context.Context, mensaje string) ([]RoomsReader, int
 	return out.Readers, out.Total, err
 }
 
+// RoomsReceipt es hasta cuándo ha leído un directo una de las OTRAS personas; sin LastReadAt,
+// no lo ha abierto nunca.
+type RoomsReceipt struct {
+	Subject    string     `json:"subject"`
+	Name       string     `json:"name,omitempty"`
+	LastReadAt *time.Time `json:"last_read_at,omitempty"`
+}
+
+// Receipts son los de un directo; en un canal el servicio contesta que no hay ninguno.
+func (r *Rooms) Receipts(ctx context.Context, canal string) ([]RoomsReceipt, error) {
+	out, err := JSON[struct {
+		Receipts []RoomsReceipt `json:"receipts"`
+	}](ctx, r.c, Request{Path: "/channels/" + url.PathEscape(canal) + "/receipts"})
+	return out.Receipts, err
+}
+
 // VoteCard marca (poner true) o retira un valor de la tarjeta de un mensaje —una opción
 // de la encuesta ("0".."9") o "done" en una tarea— y devuelve el recuento ya agregado.
 func (r *Rooms) VoteCard(ctx context.Context, mensaje, valor string, poner bool) ([]RoomsCardVote, error) {

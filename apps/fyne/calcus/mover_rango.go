@@ -152,9 +152,11 @@ func llevarObjetos(s, d *hojaLibro, k formula.Corte, destino formula.Rect, misma
 	s.validaciones, d.validaciones = llevar(s.validaciones, d.validaciones, k, misma,
 		func(x Validacion) string { return x.Rango },
 		func(x Validacion) Validacion { x.Rango = k.Corrido(x.Rango); return x })
+	tablas := s.tablas
 	s.tablas, d.tablas = llevar(s.tablas, d.tablas, k, misma,
 		func(x TablaFmt) string { return x.Range },
 		func(x TablaFmt) TablaFmt { x.Range = k.Corrido(x.Range); return x })
+	llevarExternas(s, d, tablas, misma)
 	// Lo que tapa una combinada no se ve: donde cae lo cortado no queda ninguna de antes.
 	u := fusionDe(destino)
 	d.fusiones = slices.DeleteFunc(slices.Clone(d.fusiones), func(m string) bool {

@@ -13,6 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -95,6 +96,35 @@ type Proteccion struct {
 	// Restaurando: la escritura es la restauración de una versión, que puede devolver las
 	// hojas gemelas que el libro tenía entonces. Lo pone el servicio (RestoreVersion).
 	Restaurando bool `json:"-"`
+}
+
+// Copia es el sobre de ahora, sin compartir las contraseñas nuevas: quien lo manda lo lee
+// fuera del hilo en que se siguen tecleando otras.
+func (p Proteccion) Copia() Proteccion {
+	return Proteccion{Clave: p.Clave, Nuevas: maps.Clone(p.Nuevas)}
+}
+
+// PresentarNueva es `presentarNueva` de la web: la contraseña nueva de un ámbito sale en el
+// próximo guardado.
+func (p *Proteccion) PresentarNueva(ambito, clave string) {
+	if p.Nuevas == nil {
+		p.Nuevas = map[string]string{}
+	}
+	p.Nuevas[ambito] = clave
+}
+
+// Olvidar es `olvidarProteccion`: el servidor ya tiene `enviado` (o lo rechazó) y no se
+// guarda ni un instante más. Lo tecleado DESPUÉS de mandarlo se queda para el guardado
+// siguiente.
+func (p *Proteccion) Olvidar(enviado Proteccion) {
+	if p.Clave == enviado.Clave {
+		p.Clave = ""
+	}
+	for k, v := range enviado.Nuevas {
+		if p.Nuevas[k] == v {
+			delete(p.Nuevas, k)
+		}
+	}
 }
 
 type ctxProteccion struct{}

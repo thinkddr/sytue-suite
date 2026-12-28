@@ -4,6 +4,7 @@
 package rico
 
 import (
+	"cmp"
 	"image/color"
 	"slices"
 	"strings"
@@ -134,6 +135,33 @@ func textoCampo(n *xhtml.Node) string {
 	}
 	ir(n, 0)
 	return strings.TrimSpace(b.String())
+}
+
+// HTML es `buildFormFieldHtml`: el campo como lo inserta la web, con lo escrito escapado. Uno
+// de texto nace vacío, y un desplegable sin elegir.
+func (c CampoFormulario) HTML() string {
+	nombre := escaparWeb.Replace(strings.TrimSpace(c.Nombre))
+	marcador := escaparWeb.Replace(strings.TrimSpace(c.Marcador))
+	switch c.Tipo {
+	case CampoCasilla:
+		return `<span data-formfield="checkbox" contenteditable="false" data-name="` + nombre + `" data-checked="` + cmp.Or(c.Valor, "0") + `"></span>`
+	case CampoDesplegable:
+		opciones := ParsearOpciones(strings.Join(c.Opciones, "|"))
+		return `<span data-formfield="select" contenteditable="false" data-name="` + nombre +
+			`" data-options="` + escaparWeb.Replace(strings.Join(opciones, "|")) + `" data-value="" data-placeholder="` + marcador + `"></span>`
+	}
+	return `<span data-formfield="text" data-name="` + nombre + `" data-placeholder="` + marcador + `"></span>`
+}
+
+// InsertarCampoFormulario mete en pos el campo que describe ese HTML ([CampoFormulario.HTML]).
+// Es una sola pieza. Devuelve false si no es un campo.
+func (e *Edicion) InsertarCampoFormulario(pos int, campo string) bool {
+	nodos, err := xhtml.ParseFragment(strings.NewReader(campo), cuerpo())
+	if err != nil || len(nodos) != 1 || tipoCampo(nodos[0]) == "" {
+		return false
+	}
+	e.insertarFicha(pos, nodos[0])
+	return true
 }
 
 // ParsearOpciones es `parseOptions`: «a | b | c» → [a b c], recortadas, sin vacías ni repetidas.

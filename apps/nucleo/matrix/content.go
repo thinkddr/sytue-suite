@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"sync"
 
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -131,8 +132,15 @@ func (c *Client) Read(ctx context.Context, reference EventRef) (DecryptedEvent, 
 	if err := c.requireEncrypted(ctx, reference.RoomID); err != nil {
 		return DecryptedEvent{}, err
 	}
-	return c.readEncryptedEvent(ctx, reference)
+	encrypted, err := c.fetchEncryptedEvent(ctx, reference)
+	if err != nil {
+		return DecryptedEvent{}, err
+	}
+	return c.openEncryptedEvent(ctx, reference, encrypted)
 }
+
+// parallelReads bounds the receipts of one page in flight at a time.
+const parallelReads = 8
 
 // ReadResult preserves the receipt order and isolates an unavailable or invalid
 // event from the rest of a page. An error never carries decrypted content.
@@ -143,8 +151,12 @@ type ReadResult struct {
 
 // ReadMany authenticates one bounded page in the same room. Like History, the
 // room's encryption state is fetched once while sync/binding changes are locked;
-// every receipt is still fetched, decrypted and device-verified independently.
-// No encryption state or trust decision is retained between calls.
+// every receipt is still decrypted and device-verified independently, and no
+// encryption state or trust decision is retained between calls.
+//
+// Receipts not read before (see receipts) are fetched in parallel: one request after
+// another made a page of 50 cost 50 round trips. Decryption keeps the page order, one
+// receipt at a time, as the SDK's ratchets and device store expect.
 func (c *Client) ReadMany(ctx context.Context, roomID string, references []EventRef) ([]ReadResult, error) {
 	if len(references) < 1 || len(references) > 100 {
 		return nil, errors.New("matrix: invalid receipt page size")
@@ -155,28 +167,52 @@ func (c *Client) ReadMany(ctx context.Context, roomID string, references []Event
 		return nil, err
 	}
 	results := make([]ReadResult, len(references))
+	fetched := make([]*event.Event, len(references))
+	slots := make(chan struct{}, parallelReads)
+	var pending sync.WaitGroup
 	for i, reference := range references {
 		if reference.RoomID != roomID {
 			results[i].Err = ErrIdentity
 			continue
 		}
-		results[i].Event, results[i].Err = c.readEncryptedEvent(ctx, reference)
+		if fetched[i] = c.receipts.get(reference); fetched[i] != nil {
+			continue
+		}
+		slots <- struct{}{}
+		pending.Go(func() {
+			defer func() { <-slots }()
+			fetched[i], results[i].Err = c.fetchEncryptedEvent(ctx, reference)
+		})
+	}
+	pending.Wait()
+	for i, reference := range references {
+		encrypted := fetched[i]
+		if encrypted == nil {
+			continue
+		}
+		wire := wireCopy(encrypted)
+		results[i].Event, results[i].Err = c.openEncryptedEvent(ctx, reference, encrypted)
+		if results[i].Err == nil {
+			c.receipts.put(reference, wire)
+		}
 	}
 	return results, nil
 }
 
-// The caller holds stateMu and has authenticated this room's encryption state.
-func (c *Client) readEncryptedEvent(ctx context.Context, reference EventRef) (DecryptedEvent, error) {
+// fetchEncryptedEvent only brings the opaque receipt; openEncryptedEvent decides
+// whether it is the one asked for. The caller holds stateMu.
+func (c *Client) fetchEncryptedEvent(ctx context.Context, reference EventRef) (*event.Event, error) {
 	if reference.EventID == "" {
-		return DecryptedEvent{}, ErrIdentity
+		return nil, ErrIdentity
 	}
 	if err := c.readReady(ctx); err != nil {
-		return DecryptedEvent{}, err
+		return nil, err
 	}
-	encrypted, err := c.cli.GetEvent(ctx, id.RoomID(reference.RoomID), id.EventID(reference.EventID))
-	if err != nil {
-		return DecryptedEvent{}, err
-	}
+	return c.cli.GetEvent(ctx, id.RoomID(reference.RoomID), id.EventID(reference.EventID))
+}
+
+// The caller holds stateMu and has authenticated this room's encryption state.
+func (c *Client) openEncryptedEvent(ctx context.Context, reference EventRef, encrypted *event.Event) (DecryptedEvent, error) {
 	if err := c.readReady(ctx); err != nil {
 		return DecryptedEvent{}, err
 	}

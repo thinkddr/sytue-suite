@@ -15,14 +15,17 @@ package recorrido
 
 import (
 	"fmt"
+	"image"
 	"os"
 	"reflect"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 )
 
@@ -35,6 +38,10 @@ type Informe struct {
 	Lista []string
 	// Panicos y SinCerrar dicen qué se pulsó, con su texto, para buscarlo.
 	Panicos, SinCerrar []string
+	// SinPintar es lo que cambió al pulsar sin repintarse (repintado.go); Tapados, lo que
+	// se ve y no recibe el toque; SinEfecto, lo que no cambió nada a la vista: puede ser una
+	// llamada al servicio o copiar al portapapeles, así que se enseña y no se da por fallo.
+	SinPintar, Tapados, SinEfecto []string
 }
 
 // ponytail: una sola capa de profundidad. Dentro de un modal no se pulsa nada (enviaría
@@ -44,10 +51,16 @@ type Informe struct {
 // Recorrer pulsa hasta `tope` cosas de la ventana, sin repetir ninguna. «Una» es su
 // tipo, su texto y cuántas iguales van antes: una pantalla que se reconstruye al volver a
 // ella trae widgets nuevos, y por puntero se pulsaría la misma pestaña sin fin.
-func Recorrer(w fyne.Window, tope int) Informe {
+func Recorrer(w fyne.Window, tope int) Informe { return recorrer(w, tope, 0) }
+
+// recorrer mira además la pantalla en las `mirar` primeras pulsaciones.
+func recorrer(w fyne.Window, tope, mirar int) Informe {
 	c := w.Canvas()
 	var inf Informe
 	vistos := map[string]bool{}
+	if mirar > 0 {
+		inf.mirar(c, "al abrir", nil)
+	}
 	for inf.Pulsados < tope {
 		o, tp, clave := siguiente(c.Content(), vistos)
 		if o == nil {
@@ -58,15 +71,29 @@ func Recorrer(w fyne.Window, tope int) Informe {
 		antes := len(c.Overlays().List())
 		que := describir(o)
 		inf.Lista = append(inf.Lista, que)
+		var era image.Image
+		if inf.Pulsados <= mirar {
+			asomar(c.Content(), o)
+			era = c.Capture()
+		}
 		if p := pulsar(tp); p != "" {
 			inf.Panicos = append(inf.Panicos, que+": "+p)
 			quitarEncima(c, antes)
 			continue
 		}
+		if inf.Pulsados <= mirar {
+			inf.mirar(c, que, era)
+		}
 		if len(c.Overlays().List()) <= antes {
 			continue
 		}
 		inf.Modales++
+		if dentroDeLasCapas() {
+			inf.dentro(c, que, clave, antes)
+			if len(c.Overlays().List()) <= antes {
+				continue
+			}
+		}
 		escape(c)
 		if len(c.Overlays().List()) > antes {
 			inf.SinCerrar = append(inf.SinCerrar, que+" abre "+nombre(c.Overlays().Top()))
@@ -76,8 +103,105 @@ func Recorrer(w fyne.Window, tope int) Informe {
 	return inf
 }
 
+// dentroDeLasCapas: con `SYTUE_REPASO=dentro` se pulsa también lo de dentro de cada diálogo y
+// de cada menú, que es donde están los ajustes. No va en la prueba de siempre: manda
+// formularios a medias, y el servicio falso de cada app no contesta a todo.
+func dentroDeLasCapas() bool { return os.Getenv("SYTUE_REPASO") == "dentro" }
+
+// dentro pulsa lo de la capa de arriba y mira tras cada pulsación. Si algo la cierra, se
+// vuelve a abrir desde `clave`, que es quien la abrió.
+func (i *Informe) dentro(c fyne.Canvas, abre, clave string, antes int) {
+	vistos := map[string]bool{}
+	for reabierta := 0; reabierta < 20; {
+		if len(c.Overlays().List()) <= antes {
+			reabierta++
+			tp := conClave(c.Content(), clave)
+			if tp == nil || pulsar(tp) != "" || len(c.Overlays().List()) <= antes {
+				return
+			}
+		}
+		o, tp, k := siguiente(c.Overlays().Top(), vistos)
+		if o == nil {
+			return
+		}
+		vistos[k] = true
+		que := abre + " › " + describir(o)
+		i.Lista = append(i.Lista, que)
+		asomar(c.Overlays().Top(), o)
+		era := c.Capture()
+		if p := pulsar(tp); p != "" {
+			i.Panicos = append(i.Panicos, que+": "+p)
+			quitarEncima(c, antes)
+			continue
+		}
+		i.mirar(c, que, era)
+		for n := 0; len(c.Overlays().List()) > antes+1 && n < 5; n++ {
+			escape(c)
+		}
+		quitarEncima(c, antes+1)
+	}
+}
+
+// asomar desplaza lo que contiene a `o` para que se vea: lo que cambia fuera de la vista no
+// cambia nada en la captura.
+func asomar(raiz, o fyne.CanvasObject) {
+	d := fyne.CurrentApp().Driver()
+	var ir func(fyne.CanvasObject) bool
+	ir = func(p fyne.CanvasObject) bool {
+		if p == o {
+			return true
+		}
+		if p == nil || !p.Visible() || !slices.ContainsFunc(hijos(p), ir) {
+			return false
+		}
+		if s, es := p.(*container.Scroll); es && s.Content != nil {
+			en := d.AbsolutePositionForObject(o).Subtract(d.AbsolutePositionForObject(s.Content))
+			s.ScrollToOffset(fyne.NewPos(max(en.X+o.Size().Width-s.Size().Width, 0), max(en.Y-(s.Size().Height-o.Size().Height)/2, 0)))
+			// Desplazarlo a mano avisa y esto no: lo que acompaña al contenido —las reglas de un
+			// PDF— se quedaba donde estaba y parecía un fallo de la app.
+			if s.OnScrolled != nil {
+				s.OnScrolled(s.Offset)
+			}
+		}
+		return true
+	}
+	ir(raiz)
+}
+
+// conClave es el pulsable de esa clave (ver `siguiente`), o nil.
+func conClave(raiz fyne.CanvasObject, clave string) (hallado fyne.Tappable) {
+	pulsables(raiz, func(_ fyne.CanvasObject, tp fyne.Tappable, k string) {
+		if k == clave {
+			hallado = tp
+		}
+	})
+	return hallado
+}
+
+// mirar apunta lo que se ve mal tras pulsar `que`. `era` es la pantalla de antes.
+func (i *Informe) mirar(c fyne.Canvas, que string, era image.Image) {
+	apuntar := func(donde *[]string, cosas []string) {
+		for _, x := range cosas {
+			if !slices.ContainsFunc(*donde, func(y string) bool { return strings.HasPrefix(y, x+" — ") }) {
+				*donde = append(*donde, x+" — "+que)
+			}
+		}
+	}
+	if era != nil && distintos(era, c.Capture()) == nil {
+		i.SinEfecto = append(i.SinEfecto, que)
+	}
+	apuntar(&i.SinPintar, SinRepintar(c))
+	apuntar(&i.Tapados, Tapados(c))
+}
+
 // Comprobar recorre la ventana y marca como error cada pánico y cada capa que no se
 // cierra con Escape. `testing.Verbose()` saca además lo pulsado, para ver qué se cubrió.
+//
+// Con `SYTUE_REPASO=1` mira también la pantalla tras cada pulsación (repintado.go); con
+// `SYTUE_REPASO=dentro`, además, pulsa lo de dentro de cada diálogo, y
+// `SYTUE_REPASO_TAM=390x844` elige la ventana. Es una herramienta y no parte de la prueba de
+// siempre: lo que llega de otra rutina entre dos capturas también se ve distinto, y hay que
+// mirar las imágenes (`SYTUE_REPASO_DIR`) para saber si es un fallo.
 func Comprobar(t testing.TB, w fyne.Window, tope int) Informe {
 	t.Helper()
 	if os.Getenv("SYTUE_SOLO_ROTACION") == "1" {
@@ -87,10 +211,27 @@ func Comprobar(t testing.TB, w fyne.Window, tope int) Informe {
 	if dir := os.Getenv("SYTUE_CAPTURAS_PLAY"); dir != "" {
 		return Retratar(t, w, dir, tope)
 	}
-	inf := Recorrer(w, tope)
+	mirar := 0
+	if os.Getenv("SYTUE_REPASO") != "" {
+		mirar = tope
+	}
+	var ancho, alto float32
+	if n, _ := fmt.Sscanf(os.Getenv("SYTUE_REPASO_TAM"), "%fx%f", &ancho, &alto); n == 2 {
+		w.Resize(fyne.NewSize(ancho, alto))
+	}
+	inf := recorrer(w, tope, mirar)
 	t.Log(inf.Resumen())
 	if testing.Verbose() {
 		t.Log(strings.Join(inf.Lista, " · "))
+	}
+	if mirar > 0 {
+		t.Log("sin efecto a la vista: " + strings.Join(inf.SinEfecto, " · "))
+	}
+	for _, p := range inf.SinPintar {
+		t.Error("cambia sin repintarse: " + p)
+	}
+	for _, p := range inf.Tapados {
+		t.Error("se ve y no recibe el toque: " + p)
 	}
 	for _, p := range inf.Panicos {
 		t.Error("pánico al pulsar " + p)
@@ -110,11 +251,19 @@ func (i Informe) Resumen() string {
 // siguiente es el ÚLTIMO pulsable visible aún sin pulsar, en el orden del árbol: la
 // navegación va antes que el contenido, así que con el último se recorre entera la
 // pantalla a la que se llega antes de saltar a la siguiente.
-func siguiente(raiz fyne.CanvasObject, vistos map[string]bool) (fyne.CanvasObject, fyne.Tappable, string) {
+func siguiente(raiz fyne.CanvasObject, vistos map[string]bool) (hallado fyne.CanvasObject, pulsable fyne.Tappable, clave string) {
+	pulsables(raiz, func(o fyne.CanvasObject, tp fyne.Tappable, k string) {
+		if !vistos[k] {
+			hallado, pulsable, clave = o, tp, k
+		}
+	})
+	return hallado, pulsable, clave
+}
+
+// pulsables recorre los pulsables visibles en el orden del árbol, cada uno con su clave: su
+// tipo, su texto y cuántos iguales van antes.
+func pulsables(raiz fyne.CanvasObject, cada func(o fyne.CanvasObject, tp fyne.Tappable, clave string)) {
 	veces := map[string]int{}
-	var hallado fyne.CanvasObject
-	var pulsable fyne.Tappable
-	var clave string
 	var ir func(fyne.CanvasObject)
 	ir = func(o fyne.CanvasObject) {
 		if o == nil || !o.Visible() {
@@ -124,10 +273,7 @@ func siguiente(raiz fyne.CanvasObject, vistos map[string]bool) (fyne.CanvasObjec
 			if d, es := o.(fyne.Disableable); !es || !d.Disabled() {
 				k := describir(o)
 				veces[k]++
-				k = fmt.Sprintf("%s#%d", k, veces[k])
-				if !vistos[k] {
-					hallado, pulsable, clave = o, tp, k
-				}
+				cada(o, tp, fmt.Sprintf("%s#%d", k, veces[k]))
 			}
 		}
 		for _, h := range hijos(o) {
@@ -135,7 +281,6 @@ func siguiente(raiz fyne.CanvasObject, vistos map[string]bool) (fyne.CanvasObjec
 		}
 	}
 	ir(raiz)
-	return hallado, pulsable, clave
 }
 
 func hijos(o fyne.CanvasObject) []fyne.CanvasObject {

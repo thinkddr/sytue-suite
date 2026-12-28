@@ -39,7 +39,7 @@ type rejillaRenderer struct {
 	lineas           []*canvas.Rectangle
 	glifos           []fyne.CanvasObject
 	titulos, numeros []*canvas.Text
-	abrir            []*ui.Boton
+	abrir, comentar  []*ui.Boton
 	// menus[col] es el botón ▾ de la cabecera de cada campo, con el menú de lo que se
 	// hace con él.
 	menus []*ui.BotonIcono
@@ -58,8 +58,11 @@ type rejillaRenderer struct {
 	masChips map[celda]*ui.Insignia
 	// otros[celda] es la marca de una celda en la que está otra persona: el recuadro y
 	// la etiqueta con su nombre.
-	otros   map[celda]*marcaPresente
-	objetos []fyne.CanvasObject
+	otros map[celda]*marcaPresente
+	// Las capas, de abajo arriba: lo que se desplaza, la cabecera y la primera columna. Las
+	// junta ordenar(), en objetos.
+	celdas, cabecera, primera, objetos []fyne.CanvasObject
+	fijas                              partesFijas
 
 	anchos       []float32
 	ancho0, alto float32
@@ -104,7 +107,8 @@ func (r *rejillaRenderer) armar() {
 	r.ancla = canvas.NewRectangle(color.Transparent)
 	r.resalte = canvas.NewRectangle(color.Transparent)
 	r.resalte.CornerRadius, r.resalte.StrokeWidth, r.resalte.StrokeColor = tema.RadioLG, tema.AnilloFoco, tema.Color("focus-ring", v)
-	r.objetos = append(r.marco.Objetos(), r.cabeza)
+	r.celdas = r.marco.Objetos()
+	r.cabecera, r.primera = []fyne.CanvasObject{r.cabeza}, nil
 
 	muestra := ui.NuevoBoton("", nil).Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Maximizar, 14)
 	muestra.SoloIcono = true
@@ -113,11 +117,12 @@ func (r *rejillaRenderer) armar() {
 
 	r.anchos = make([]float32, len(g.Campos))
 	r.titulos, r.glifos, r.menus = r.titulos[:0], r.glifos[:0], r.menus[:0]
+	r.armarAsas()
 	for i, c := range g.Campos {
 		glifo := iconos.Trazo(iconoDeTipo(c.Kind), ladoIconoCabeza, "text-muted", v).Objeto()
 		titulo := ui.Texto(c.Name, tema.TextoSM, ui.SemiNegrita, tinta)
 		r.glifos, r.titulos = append(r.glifos, glifo), append(r.titulos, titulo)
-		r.objetos = append(r.objetos, glifo, titulo)
+		r.cabecera = append(r.cabecera, glifo, titulo)
 		r.anchos[i] = ladoIconoCabeza + huecoCabeza + ui.Medir(c.Name, tema.TextoSM, ui.SemiNegrita).Width
 		if g.conMenu() {
 			// Un botón de verdad y no una zona pintada: Tab llega a él y el lector lo
@@ -125,7 +130,7 @@ func (r *rejillaRenderer) armar() {
 			menu := ui.NuevoBotonIcono(iconos.ChevronAbajo, g.t("field.actions", i18n.Vars{"name": c.Name}), func() { g.menuCampo(i) })
 			menu.Lado, menu.TamIcono = ladoMenuCampo, iconoMenuCampo
 			r.menus = append(r.menus, menu)
-			r.objetos = append(r.objetos, menu)
+			r.cabecera = append(r.cabecera, menu)
 			r.anchos[i] += huecoCabeza + ladoMenuCampo
 		}
 	}
@@ -133,17 +138,21 @@ func (r *rejillaRenderer) armar() {
 	if g.Ajustes != nil && !ui.EsTactil() { // con el dedo, lo mismo está en el menú
 		for i := range g.Campos {
 			x := nuevoTirador(func(dx float32) { r.tirar(i, dx) }, func() { g.Ajustes.alAncho(g.Campos[i].ID, g.Anchos[g.Campos[i].ID]) })
+			x.alDoble = func() { g.Ajustes.alAncho(g.Campos[i].ID, 0) }
 			r.tiradores = append(r.tiradores, x)
-			r.objetos = append(r.objetos, x)
+			r.cabecera = append(r.cabecera, x)
 		}
 	}
+	r.armarNuevo()
 
-	r.fondos, r.lineas, r.numeros, r.abrir, r.textos = r.fondos[:0], r.lineas[:0], r.numeros[:0], r.abrir[:0], r.textos[:0]
+	r.fondos, r.lineas, r.numeros, r.textos = r.fondos[:0], r.lineas[:0], r.numeros[:0], r.textos[:0]
+	r.abrir, r.comentar = r.abrir[:0], r.comentar[:0]
 	r.casillas = map[celda]fyne.CanvasObject{}
 	r.chips = map[celda][]*ui.Insignia{}
 	r.masChips = map[celda]*ui.Insignia{}
 	r.otros = map[celda]*marcaPresente{}
 	anchoNumero := r.armarFilas(tinta, apagada)
+	r.armarFijas()
 	for i := range r.anchos {
 		r.anchos[i] = min(max(r.anchos[i]+2*margenCelda, minCelda), maxCelda)
 		if px, hay := g.Anchos[g.Campos[i].ID]; hay {
@@ -151,16 +160,19 @@ func (r *rejillaRenderer) armar() {
 		}
 	}
 	r.ancho0 = g.xNumero() + anchoNumero + margenFila0
-	if g.AlAbrir != nil {
-		r.ancho0 += tema.Espacio(1) + r.ladoBoton
+	for _, hay := range []bool{g.AlAbrir != nil, g.AlComentar != nil} {
+		if hay {
+			r.ancho0 += tema.Espacio(1) + r.ladoBoton
+		}
 	}
 	r.ancho0 = max(r.ancho0, tema.Espacio(12))
-	r.objetos = append(r.objetos, r.ancla, r.anillo, r.resalte)
+	r.celdas = append(r.celdas, r.ancla, r.anillo)
 	r.conEditor = nil
 	if g.editando && g.editor != nil {
 		r.conEditor = g.editor
-		r.objetos = append(r.objetos, g.editor)
+		r.celdas = append(r.celdas, g.editor)
 	}
+	r.ordenar()
 	for fila := range g.Registros {
 		r.pintarFila(fila)
 	}
@@ -178,21 +190,21 @@ func (r *rejillaRenderer) armarFondos() {
 			fondo.BottomLeftCornerRadius, fondo.BottomRightCornerRadius = esquinaDentro, esquinaDentro
 		}
 		r.fondos = append(r.fondos, fondo)
-		r.objetos = append(r.objetos, fondo)
+		r.celdas = append(r.celdas, fondo)
 	}
 	r.rango = canvas.NewRectangle(tema.Color("selected", v))
-	r.objetos = append(r.objetos, r.rango)
+	r.celdas = append(r.celdas, r.rango)
 	r.grupos = r.grupos[:0]
 	for _, x := range g.Grupos {
 		cab := nuevaCabezaDeGrupo(g, x, v)
 		r.grupos = append(r.grupos, cab)
-		r.objetos = append(r.objetos, cab.fondo, cab.linea, cab.boton, cab.insignia, cab.cuenta)
+		r.celdas = append(r.celdas, cab.fondo, cab.linea, cab.insignia, cab.cuenta)
+		r.primera = append(r.primera, cab.boton)
 	}
 	r.marcar, r.marcarTodas = r.marcar[:0], nil
 	if g.AlMarcar != nil && len(g.Registros) > 0 {
 		r.marcarTodas = ui.NuevaCasilla(g.t("grid.selectAll"), func(si bool) { g.AlMarcarTodas(si) })
 		r.marcarTodas.SinEtiqueta = true
-		r.objetos = append(r.objetos, r.marcarTodas)
 	}
 }
 
@@ -206,19 +218,19 @@ func (r *rejillaRenderer) armarFilas(tinta, apagada color.NRGBA) float32 {
 		numero := ui.Texto(n, tema.TextoXS, ui.Normal, apagada)
 		anchoNumero = max(anchoNumero, ui.Medir(n, tema.TextoXS, ui.Normal).Width)
 		r.lineas, r.numeros = append(r.lineas, linea), append(r.numeros, numero)
-		r.objetos = append(r.objetos, linea, numero)
+		r.celdas, r.primera = append(r.celdas, linea), append(r.primera, numero)
 		if g.AlMarcar != nil {
 			x := ui.NuevaCasilla(g.t("grid.selectRow", i18n.Vars{"n": n}), func(bool) { g.AlMarcar(fila, g.mayus()) })
 			x.SinEtiqueta = true
 			r.marcar = append(r.marcar, x)
-			r.objetos = append(r.objetos, x)
+			r.primera = append(r.primera, x)
 		}
 		if g.AlAbrir != nil {
-			b := ui.NuevoBoton(g.t("grid.row", i18n.Vars{"n": n}), func() { g.AlAbrir(reg) }).
-				Con(ui.Fantasma, ui.TallaSM).ConIcono(iconos.Maximizar, 14)
-			b.SoloIcono = true
-			r.abrir = append(r.abrir, b)
-			r.objetos = append(r.objetos, b)
+			r.abrir = append(r.abrir, r.botonDeFila(g.t("grid.openRecord", i18n.Vars{"n": n}), iconos.Maximizar, func() { g.AlAbrir(reg) }))
+		}
+		if g.AlComentar != nil {
+			nombre := g.t("comments.open", i18n.Vars{"name": g.t("grid.row", i18n.Vars{"n": n})})
+			r.comentar = append(r.comentar, r.botonDeFila(nombre, iconos.Comentario, func() { g.AlComentar(reg) }))
 		}
 		textos := make([]*canvas.Text, len(g.Campos))
 		for col, c := range g.Campos {
@@ -226,14 +238,14 @@ func (r *rejillaRenderer) armarFilas(tinta, apagada color.NRGBA) float32 {
 			case c.Kind == api.BasesKindCheckbox:
 				o := casilla(reg.Data[c.ID] == true, v)
 				r.casillas[celda{fila, col}] = o
-				r.objetos = append(r.objetos, o)
+				r.celdas = append(r.celdas, o)
 			case conChips(c):
 				var ancho float32
 				piezas := g.piezas(reg, c)
 				for i, p := range piezas {
 					ch := ui.NuevaInsignia(p.texto, p.tono)
 					r.chips[celda{fila, col}] = append(r.chips[celda{fila, col}], ch)
-					r.objetos = append(r.objetos, ch)
+					r.celdas = append(r.celdas, ch)
 					if i > 0 {
 						ancho += huecoChips
 					}
@@ -242,19 +254,19 @@ func (r *rejillaRenderer) armarFilas(tinta, apagada color.NRGBA) float32 {
 				if len(piezas) > 1 {
 					mas := ui.NuevaInsignia("", ui.InsigniaNeutra)
 					r.masChips[celda{fila, col}] = mas
-					r.objetos = append(r.objetos, mas)
+					r.celdas = append(r.celdas, mas)
 				}
 				r.anchos[col] = max(r.anchos[col], ancho)
 			default:
 				completo := g.textoCelda(reg, c)
 				textos[col] = ui.Texto(completo, tema.TextoSM, ui.Normal, tintaDe(c, tinta, v))
-				r.objetos = append(r.objetos, textos[col])
+				r.celdas = append(r.celdas, textos[col])
 				r.anchos[col] = max(r.anchos[col], ui.Medir(completo, tema.TextoSM, ui.Normal).Width)
 			}
 			if quienes := g.Presentes[reg.ID+":"+c.ID]; len(quienes) > 0 {
 				m := nuevaMarcaPresente(strings.Join(quienes, ", "), v)
 				r.otros[celda{fila, col}] = m
-				r.objetos = append(r.objetos, m.recuadro, m.fondo, m.texto)
+				r.celdas = append(r.celdas, m.recuadro, m.fondo, m.texto)
 			}
 		}
 		r.textos = append(r.textos, textos)
@@ -288,6 +300,8 @@ func (r *rejillaRenderer) pintarFila(fila int) {
 	}
 	r.fondos[fila].FillColor = c
 	r.fondos[fila].Refresh()
+	r.fijas.fondos[fila].FillColor = opacoSobreHoja(c, v)
+	r.fijas.fondos[fila].Refresh()
 }
 
 // casilla es la casilla de una celda: se ve y no se pulsa (`pointer-events-none`); la
@@ -312,6 +326,9 @@ func (r *rejillaRenderer) MinSize() fyne.Size {
 	for _, a := range r.anchos {
 		ancho += a
 	}
+	if r.fijas.nuevo != nil {
+		ancho += anchoNuevo
+	}
 	return fyne.NewSize(ancho, r.g.altoCab()+float32(len(r.g.Registros))*r.alto+float32(len(r.g.Grupos))*altoGrupo())
 }
 
@@ -335,7 +352,7 @@ func (r *rejillaRenderer) cajaDe(c celda) (fyne.Position, fyne.Size) {
 
 func (r *rejillaRenderer) celdaEn(p fyne.Position) (celda, bool) {
 	fila, _ := r.g.enY(p.Y)
-	if fila < 0 || p.X < r.ancho0 {
+	if fila < 0 {
 		return celda{}, false
 	}
 	col, ok := r.columnaEn(p.X)
@@ -344,7 +361,7 @@ func (r *rejillaRenderer) celdaEn(p fyne.Position) (celda, bool) {
 
 // columnaEn es la columna de campos que hay a esa distancia del borde izquierdo.
 func (r *rejillaRenderer) columnaEn(px float32) (int, bool) {
-	if px < r.ancho0 {
+	if px < r.g.fijas.X+r.ancho0 { // la primera columna tapa lo que pasa por debajo
 		return 0, false
 	}
 	for col := range r.anchos {
@@ -367,6 +384,25 @@ func (r *rejillaRenderer) colocarFondos(interior, cab float32) {
 	}
 }
 
+// colocarPrimera coloca la primera columna de una fila: su casilla, su número y, pegados a la
+// derecha, sus botones.
+func (r *rejillaRenderer) colocarPrimera(fila int, y float32) {
+	if fila < len(r.marcar) {
+		r.marcar[fila].Move(fyne.NewPos(xMarcar(), y))
+		r.marcar[fila].Resize(fyne.NewSize(ladoMarcar(), r.alto))
+	}
+	ui.ColocarTexto(r.numeros[fila], tema.TextoXS, r.g.xNumero(), y+(r.alto-tema.TextoXS.Linea)/2)
+	x := r.ancho0 - margenFila0
+	for _, botones := range [][]*ui.Boton{r.comentar, r.abrir} { // de derecha a izquierda
+		if fila < len(botones) {
+			x -= r.ladoBoton
+			botones[fila].Move(fyne.NewPos(x, y+(r.alto-r.ladoBoton)/2))
+			botones[fila].Resize(fyne.NewSquareSize(r.ladoBoton))
+			x -= tema.Espacio(1)
+		}
+	}
+}
+
 func (r *rejillaRenderer) Layout(t fyne.Size) {
 	r.poner()
 	g := r.g
@@ -381,8 +417,6 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 	r.marco.Redimensionar(t)
 	r.resalte.Resize(t)
 	r.resalte.Hidden = !g.resaltada
-	r.cabeza.Move(fyne.NewPos(tema.Borde, tema.Borde))
-	r.cabeza.Resize(fyne.NewSize(interior, cab-tema.Borde))
 	r.colocarCabeza(cab)
 	yTexto := (r.alto - tema.TextoSM.Linea) / 2
 	r.colocarFondos(interior, cab)
@@ -392,16 +426,7 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 		r.fondos[fila].Resize(fyne.NewSize(interior, r.alto))
 		r.lineas[fila].Move(fyne.NewPos(tema.Borde, y))
 		r.lineas[fila].Resize(fyne.NewSize(interior, tema.Borde))
-		if fila < len(r.marcar) {
-			r.marcar[fila].Move(fyne.NewPos(xMarcar(), y))
-			r.marcar[fila].Resize(fyne.NewSize(ladoMarcar(), r.alto))
-		}
-		ui.ColocarTexto(r.numeros[fila], tema.TextoXS, g.xNumero(), y+(r.alto-tema.TextoXS.Linea)/2)
-		if fila < len(r.abrir) {
-			b := r.abrir[fila]
-			b.Move(fyne.NewPos(r.ancho0-margenFila0-r.ladoBoton, y+(r.alto-r.ladoBoton)/2))
-			b.Resize(fyne.NewSquareSize(r.ladoBoton))
-		}
+		r.colocarPrimera(fila, y)
 		for col, c := range g.Campos {
 			x, ancho := r.columna(col)
 			cd := celda{fila, col}
@@ -447,6 +472,8 @@ func (r *rejillaRenderer) Layout(t fyne.Size) {
 		g.editor.Move(fyne.NewPos(pos.X+tema.Espacio(1), pos.Y+(tam.Height-alto)/2))
 		g.editor.Resize(fyne.NewSize(max(tam.Width-2*tema.Espacio(1), 0), alto))
 	}
+	r.fijas.puestas = fyne.Position{} // se acaba de colocar todo sin desplazar
+	r.fijar()
 }
 
 // colocarCabeza pone el glifo de tipo, el nombre y el menú ▾ de cada campo en la cabecera.
@@ -491,6 +518,7 @@ func (r *rejillaRenderer) colocarCabeza(cab float32) {
 			r.tiradores[i].Resize(fyne.NewSize(anchoTirador, cab))
 		}
 	}
+	r.colocarNuevo(cab)
 }
 
 // colocarChips reserva un contador para las opciones que no caben.
@@ -730,13 +758,16 @@ type tiradorAncho struct {
 	widget.BaseWidget
 	alMover  func(dx float32)
 	alSoltar func()
-	fondo    *canvas.Rectangle
+	// alDoble es el doble clic: la columna vuelve a su ancho de siempre.
+	alDoble func()
+	fondo   *canvas.Rectangle
 }
 
 var (
-	_ fyne.Draggable     = (*tiradorAncho)(nil)
-	_ desktop.Cursorable = (*tiradorAncho)(nil)
-	_ desktop.Hoverable  = (*tiradorAncho)(nil)
+	_ fyne.Draggable      = (*tiradorAncho)(nil)
+	_ fyne.DoubleTappable = (*tiradorAncho)(nil)
+	_ desktop.Cursorable  = (*tiradorAncho)(nil)
+	_ desktop.Hoverable   = (*tiradorAncho)(nil)
 )
 
 func nuevoTirador(alMover func(float32), alSoltar func()) *tiradorAncho {
@@ -747,6 +778,8 @@ func nuevoTirador(alMover func(float32), alSoltar func()) *tiradorAncho {
 
 func (t *tiradorAncho) Dragged(e *fyne.DragEvent) { t.alMover(e.Dragged.DX) }
 func (t *tiradorAncho) DragEnd()                  { t.alSoltar() }
+
+func (t *tiradorAncho) DoubleTapped(*fyne.PointEvent) { t.alDoble() }
 
 // Cursor dice que ese borde se arrastra de lado.
 func (t *tiradorAncho) Cursor() desktop.Cursor { return desktop.HResizeCursor }

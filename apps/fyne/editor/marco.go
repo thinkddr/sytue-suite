@@ -135,7 +135,7 @@ func NuevoMarco(ctx *Contexto, r *Registro, alVolver func()) *Marco {
 		ctx.PonerModoLectura(false)
 	})
 	m.fabEditar.Hide()
-	ctx.RefrescarEstado = m.estado.Refresh
+	ctx.RefrescarEstado, ctx.RefrescarCabecera = m.estado.Refresh, m.RefrescarCabecera
 	m.recomponer()
 	return m
 }
@@ -145,6 +145,24 @@ func (m *Marco) DockMovil() *DockMovil { return m.dock }
 
 // AccessibilityRole lo anuncia como contenedor.
 func (m *Marco) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
+
+// RefrescarCabecera repinta la cabecera y la barra de estado sin rehacer la cinta ni los
+// paneles: es para lo que pasa solo (se guardó, entró alguien, empezó una llamada). Con
+// Recomponer, cada autoguardado plegaba la cinta desplegada y cerraba la paleta que se
+// tuviera abierta en ella.
+func (m *Marco) RefrescarCabecera() {
+	m.cabecera.Sincronizar()
+	m.cabecera.Refresh()
+	m.estado.Refresh()
+}
+
+// PonerGuardado cambia lo que dice el chip de guardado.
+func (m *Marco) PonerGuardado(g Guardado) {
+	if m.ctx.Guardado != g {
+		m.ctx.Guardado = g
+		m.RefrescarCabecera()
+	}
+}
 
 // Recomponer rehace las zonas que dependen del contexto y repinta.
 //
@@ -194,7 +212,7 @@ func (m *Marco) recomponer() {
 	if c.Panel != SinPanel {
 		for _, it := range itemsCarril {
 			if it.p == c.Panel {
-				m.panel = NuevoPanelLateral(c, c.Traducir(it.rotulo), cuerpoPanel(c, it.p), false)
+				m.panel = NuevoPanelLateral(c, c.Traducir(it.titulo), cuerpoPanel(c, it.p), false)
 				m.panel.conservarDesplazamiento(anteriorPanel)
 			}
 		}
@@ -524,6 +542,9 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 			return o
 		}
 	}
+	if p == PanelActividad && c.Actividad != nil {
+		return c.panelDeActividad()
+	}
 	var o fyne.CanvasObject
 	switch p {
 	case PanelBuscar:
@@ -532,7 +553,7 @@ func cuerpoPanel(c *Contexto, p Panel) fyne.CanvasObject {
 		o = ui.NuevoVacio(c.Traducir("rail.outline.title"), c.Traducir("outline.empty"))
 	case PanelComentarios:
 		o = ui.NuevoVacio(c.Traducir("rail.comments.title"), c.Traducir("comments.empty"))
-	case PanelRevision, PanelIA, PanelAccesibilidad, SinPanel:
+	case PanelRevision, PanelActividad, PanelIA, PanelAccesibilidad, SinPanel:
 		o = ui.NuevoVacio(c.Traducir("panel.soon.titulo"), c.Traducir("panel.soon.texto"))
 	}
 	// `p-3`: el panel ya no rellena por su cuenta, lo hace cada cuerpo.

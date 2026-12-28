@@ -421,13 +421,20 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 	if r.l.Resaltes != nil && !r.l.Patron {
 		resaltes = r.l.Resaltes(r.l.Indice)
 	}
-	patron := 0
-	if !r.l.Patron && r.l.Indice >= 0 && r.l.Indice < len(r.l.M.Diapos) {
-		patron = len(r.l.M.cajasPatron(r.l.Indice))
+	var (
+		patron  int // cuántas de las visibles son del patrón
+		lineas  []Conector
+		propias []Caja // a las que se atan: solo editando el diseño
+	)
+	if j := r.l.M.indiceDiseno(r.l.Diseno); r.l.Patron && j >= 0 {
+		propias, lineas = r.l.M.cajas(IndiceDiseno(j)), r.l.M.Patron.Disenos[j].Conectores
+		patron = len(visibles) - len(propias)
+	} else if !r.l.Patron && r.l.Indice >= 0 && r.l.Indice < len(r.l.M.Diapos) {
+		patron, lineas = len(r.l.M.cajasPatron(r.l.Indice)), r.l.M.ConectoresDiseno(r.l.Indice)
 	}
 	for n, c := range visibles {
-		if n == patron && patron > 0 {
-			r.lineasDelDiseno(o, sh, esc, v)
+		if n == patron {
+			r.lineasDelDiseno(lineas, propias, o, sh, esc, v)
 		}
 		if c.ID == r.l.Oculta && r.l.Oculta != "" {
 			continue
@@ -445,8 +452,8 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 		}
 		r.objetos = append(r.objetos, objs...)
 	}
-	if patron > 0 && patron >= len(visibles) {
-		r.lineasDelDiseno(o, sh, esc, v) // una diapositiva sin cajas propias
+	if patron >= len(visibles) {
+		r.lineasDelDiseno(lineas, propias, o, sh, esc, v) // una diapositiva sin cajas propias
 	}
 	r.conectores(o, sh, esc, v)
 }
@@ -481,13 +488,13 @@ func (r *lienzoRenderer) conectores(o fyne.Position, sh float32, esc fyne.Size, 
 	}
 }
 
-// lineasDelDiseno pinta las líneas de las formas del diseño de la diapositiva en curso.
-func (r *lienzoRenderer) lineasDelDiseno(o fyne.Position, sh float32, esc fyne.Size, v Visuales) {
-	con := r.l.M.ConectoresDiseno(r.l.Indice)
+// lineasDelDiseno pinta las líneas de las formas de un diseño: el de la diapositiva en curso o
+// el que se edita, que además trae las cajas a las que se atan.
+func (r *lienzoRenderer) lineasDelDiseno(con []Conector, cajas []Caja, o fyne.Position, sh float32, esc fyne.Size, v Visuales) {
 	if len(con) == 0 {
 		return
 	}
-	if svg := svgConectores(con, nil, float64(sh), hexDe(v.Tinta), "", ""); svg != nil {
+	if svg := svgConectores(con, cajas, float64(sh), hexDe(v.Tinta), "", ""); svg != nil {
 		r.objetos = append(r.objetos, colocado(iconos.DeSVG(svg, esc), o))
 	}
 }
@@ -499,7 +506,12 @@ func (l *Lienzo) cajasVisibles() []Caja {
 		if j := l.M.indiceDiseno(l.Diseno); j >= 0 {
 			var out []Caja
 			if !l.M.Patron.Disenos[j].SinPatron {
-				out = append(out, l.M.cajas(IndicePatron)...)
+				// El patrón, de contexto: atenuado (`opacity-40`) y sin poder tocarlo.
+				for _, c := range l.M.cajas(IndicePatron) {
+					tenue := OpacidadDe(c) * 0.4
+					c.Opacidad = &tenue
+					out = append(out, c)
+				}
 			}
 			return append(out, l.M.cajas(IndiceDiseno(j))...)
 		}
@@ -547,7 +559,7 @@ func (l *Lienzo) pintarCaja(c Caja, pos fyne.Position, tam fyne.Size, k float32,
 		}
 		return l.pintarSmart(c.Diagrama, vw, vh, pos, tam, k, v)
 	case "media":
-		return l.pintarMedio(c, vw, vh, pos, tam, k, v)
+		return append(l.pintarMedio(c, vw, vh, pos, tam, k, v), distintivoSubtitulos(c, pos, tam, k)...)
 	case "image":
 		if img, ok := imagenDe(c.Src); ok {
 			if r := RecorteDe(c); r != nil {
@@ -696,6 +708,23 @@ func (l *Lienzo) pintarMedio(c Caja, vw, vh float64, pos fyne.Position, tam fyne
 	g := iconos.TrazoEdConTinta(icono, ladoK, tenue)
 	g.Colocar(centro.X-ladoK/2, centro.Y-ladoK/2, ladoK)
 	return append(fuera, fondo, g.Objeto())
+}
+
+// distintivoSubtitulos es el cuadrito de la esquina de un medio con subtítulos: `absolute
+// right-1 bottom-1 rounded-sm bg-black/55 p-0.5 text-white`, con el icono de 14.
+func distintivoSubtitulos(c Caja, pos fyne.Position, tam fyne.Size, k float32) []fyne.CanvasObject {
+	if len(c.Pistas) == 0 {
+		return nil
+	}
+	lado, aire, borde := 14*k, tema.Espacio(0.5)*k, tema.Espacio(1)*k
+	fondo := canvas.NewRectangle(color.NRGBA{A: 140})
+	fondo.CornerRadius = tema.RadioSM * k
+	fondo.Resize(fyne.NewSquareSize(lado + 2*aire))
+	esquina := pos.AddXY(tam.Width-borde-lado-2*aire, tam.Height-borde-lado-2*aire)
+	fondo.Move(esquina)
+	g := iconos.TrazoEdConTinta(iconos.EdLeyenda, lado, color.NRGBA{R: 255, G: 255, B: 255, A: 255})
+	g.Colocar(esquina.X+aire, esquina.Y+aire, lado)
+	return []fyne.CanvasObject{fondo, g.Objeto()}
 }
 
 // marcador es lo que se pinta donde hay algo que este lienzo NO sabe dibujar —hoy, una

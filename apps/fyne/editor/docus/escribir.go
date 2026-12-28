@@ -462,7 +462,9 @@ func (f *Folio) Mandar(c editor.Comando, valor string) {
 		}
 		f.porBloques(a, b, func(_ rico.Bloque, e *rico.Edicion) bool { return e.CambiarTipo(valor) })
 	case editor.ListaPuntos, editor.ListaNumero:
-		f.listas(a, b, c == editor.ListaNumero)
+		f.listas(a, b, func(e *rico.Edicion) (rico.Lugar, bool) { return e.AlternarLista(c == editor.ListaNumero) })
+	case editor.ListaCasillas:
+		f.listaDeCasillas(a, b)
 	default:
 		if !f.herramienta(c, valor, a, b) {
 			f.otraOrden(c, valor)
@@ -596,7 +598,7 @@ func (f *Folio) volverA(lugares []rico.Lugar, a, b punto) {
 
 // listas mete los bloques en una lista, o los saca. Cada edición deja un lugar nuevo
 // para su bloque, que es por donde se encuentra después.
-func (f *Folio) listas(a, b punto, ordenada bool) {
+func (f *Folio) listas(a, b punto, hacer func(*rico.Edicion) (rico.Lugar, bool)) {
 	f.antesDeCambiar(false)
 	lugares := f.lugaresSeleccion(a, b)
 	var nuevos []rico.Lugar
@@ -606,7 +608,7 @@ func (f *Folio) listas(a, b punto, ordenada bool) {
 		if i < 0 {
 			continue
 		}
-		if n, ok := f.bloques[i].Editar().AlternarLista(ordenada); ok {
+		if n, ok := hacer(f.bloques[i].Editar()); ok {
 			nuevos = append(nuevos, n)
 		} else {
 			nuevos = append(nuevos, l)
@@ -711,7 +713,8 @@ func (f *Folio) Formato() editor.Formato {
 	case rico.Izquierda:
 	}
 	cur := f.edicion(f.cur.b)
-	out.Puntos, out.Numeros = cur.Lista() == "ul", cur.Lista() == "ol"
+	clase, enLista := cur.ClaseDeLista()
+	out.Puntos, out.Numeros, out.Casillas = enLista && clase == rico.Vinetas, enLista && clase == rico.Numerada, enLista && clase == rico.Casillas
 	out.EnTabla = f.bloques[f.cur.b].Celda != nil
 	out.Imagen = f.ImagenSeleccionada()
 	out.Titulo = cur.EstiloDeParrafo()
@@ -1064,6 +1067,7 @@ var (
 	_ desktop.Keyable     = (*pagina)(nil)
 	_ desktop.Mouseable   = (*pagina)(nil)
 	_ desktop.Cursorable  = (*pagina)(nil)
+	_ desktop.Hoverable   = (*pagina)(nil)
 	_ mobile.Keyboardable = (*pagina)(nil)
 	_ fyne.Accessible     = (*pagina)(nil)
 )
@@ -1090,7 +1094,23 @@ func (p *pagina) AccessibilityLabel() string {
 func (p *pagina) Keyboard() mobile.KeyboardType { return mobile.DefaultKeyboard }
 
 // Cursor es la «I» del texto.
-func (p *pagina) Cursor() desktop.Cursor { return desktop.TextCursor }
+func (p *pagina) Cursor() desktop.Cursor {
+	if p.enCasilla {
+		return desktop.PointerCursor
+	}
+	return desktop.TextCursor
+}
+
+// MouseIn y MouseMoved dicen si el ratón está en la casilla de una lista, que se pulsa.
+func (p *pagina) MouseIn(e *desktop.MouseEvent) { p.MouseMoved(e) }
+
+// MouseMoved es la de MouseIn.
+func (p *pagina) MouseMoved(e *desktop.MouseEvent) {
+	p.enCasilla = p.f.puedeMarcar() && p.f.casillaEn(e.Position) >= 0
+}
+
+// MouseOut no hace nada: el cursor ya es de otro.
+func (p *pagina) MouseOut() {}
 
 func (f *Folio) enfocar() {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(f.pag); c != nil && c.Focused() != f.pag {
@@ -1393,6 +1413,9 @@ func (f *Folio) atajo(s *desktop.CustomShortcut) {
 	mod := s.Modifier &^ fyne.KeyModifierShift
 	ext := s.Modifier&fyne.KeyModifierShift != 0
 	principal := mod == fyne.KeyModifierShortcutDefault
+	if (s.KeyName == fyne.KeyReturn || s.KeyName == fyne.KeyEnter) && f.marcarCasillas(mod) {
+		return
+	}
 	// Los de formato salen del registro común, como en la web: negrita, alinear, listas,
 	// títulos, sangría, super/subíndice, quitar formato y enlace.
 	if c, valor, ok := editor.ComandoDelAtajo(s); ok {
@@ -1491,7 +1514,7 @@ func (p *pagina) MouseDown(e *desktop.MouseEvent) {
 	f := p.f
 	f.enfocar()
 	f.porRaton = true
-	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) {
+	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) {
 		return
 	}
 	f.mover(f.enPunto(e.Position), e.Modifier&fyne.KeyModifierShift != 0)
@@ -1509,16 +1532,23 @@ func (p *pagina) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	f.enfocar()
-	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) {
+	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) {
 		return
 	}
 	f.mover(f.enPunto(e.Position), false)
 	f.hayObjetivo = false
 }
 
-// DoubleTapped selecciona la palabra.
+// DoubleTapped selecciona la palabra o, sobre un dibujo, abre su editor.
 func (p *pagina) DoubleTapped(e *fyne.PointEvent) {
 	f := p.f
+	if f.puedeMarcar() && f.casillaEn(e.Position) >= 0 {
+		return // cada clic ya la ha cambiado
+	}
+	if il := f.dibujoEn(e.Position); il != nil && f.editable() {
+		f.abrirDibujo(il)
+		return
+	}
 	q := f.enPunto(e.Position)
 	a := f.palabra(punto{q.b, q.p + 1}, -1)
 	b := f.palabra(punto{q.b, max(q.p-1, 0)}, 1)

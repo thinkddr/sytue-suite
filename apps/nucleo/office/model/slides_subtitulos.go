@@ -42,9 +42,9 @@ var (
 	reLangRegion  = expresion.Perezosa(`^(?:[A-Za-z]{2}|\d{3})$`)
 )
 
-// limpiarVTT es el .vtt sin BOM y con saltos de línea `\n`; ok=false si no es WebVTT
+// LimpiarVTT es el .vtt sin BOM y con saltos de línea `\n`; ok=false si no es WebVTT
 // (le falta la cabecera) o pasa del techo.
-func limpiarVTT(raw string) (string, bool) {
+func LimpiarVTT(raw string) (string, bool) {
 	t := strings.TrimPrefix(raw, "\uFEFF")
 	t = strings.ReplaceAll(strings.ReplaceAll(t, "\r\n", "\n"), "\r", "\n")
 	if !reCabeceraVTT.MatchString(t) || utf8.RuneCountInString(t) > maxVTT {
@@ -53,10 +53,10 @@ func limpiarVTT(raw string) (string, bool) {
 	return t, true
 }
 
-// normalizarIdioma es la forma canónica de una etiqueta de idioma (`es`, `en-GB`,
+// NormalizarIdioma es la forma canónica de una etiqueta de idioma (`es`, `en-GB`,
 // `zh-Hant-TW`: idioma en minúsculas, escritura con inicial y región en mayúsculas); ""
 // si no tiene forma de BCP 47.
-func normalizarIdioma(raw string) string {
+func NormalizarIdioma(raw string) string {
 	partes := strings.Split(strings.ReplaceAll(strings.TrimSpace(raw), "_", "-"), "-")
 	if len(partes) > 4 || !reLangPrimero.MatchString(partes[0]) {
 		return ""
@@ -85,8 +85,8 @@ func pistasValidas(in []slideTrack) []slideTrack {
 		if len(out) >= maxPistas {
 			break
 		}
-		lang, vtt := normalizarIdioma(t.Lang), ""
-		if v, ok := limpiarVTT(t.VTT); ok {
+		lang, vtt := NormalizarIdioma(t.Lang), ""
+		if v, ok := LimpiarVTT(t.VTT); ok {
 			vtt = v
 		}
 		if lang == "" || vtt == "" || vistas[lang] {
@@ -172,7 +172,7 @@ func (p *pptxDec) readTracks(refs []pptxTrackRef) []slideTrack {
 		p.vtt[r.rid] = true
 		lang := r.lang
 		if lang == "" {
-			lang = idiomaDeFichero(file)
+			lang = IdiomaDeFichero(file)
 		}
 		if lang == "" {
 			lang = p.idioma
@@ -192,11 +192,11 @@ var (
 	reLangDeRun     = expresion.Perezosa(`\blang="([A-Za-z]{2,3}(?:-[A-Za-z]{2,4})?)"`)
 )
 
-// idiomaDeFichero es el idioma que dice el nombre de un .vtt (`clip.es.vtt`,
+// IdiomaDeFichero es el idioma que dice el nombre de un .vtt (`clip.es.vtt`,
 // `captions_en-GB.vtt`); "" si no dice ninguno.
-func idiomaDeFichero(name string) string {
+func IdiomaDeFichero(name string) string {
 	if m := reLangDeFichero.FindStringSubmatch(path.Base(name)); m != nil {
-		return normalizarIdioma(m[1])
+		return NormalizarIdioma(m[1])
 	}
 	return ""
 }
@@ -204,7 +204,7 @@ func idiomaDeFichero(name string) string {
 // idiomaDeTexto es el idioma del primer texto con `lang` de una parte DrawingML.
 func idiomaDeTexto(raw []byte) string {
 	if m := reLangDeRun.FindSubmatch(raw); m != nil {
-		return normalizarIdioma(string(m[1]))
+		return NormalizarIdioma(string(m[1]))
 	}
 	return ""
 }
@@ -263,7 +263,7 @@ func pistasJunto(files map[string][]byte, medio, porDefecto string) []slideTrack
 		if len(raw) > 4*maxVTT {
 			continue
 		}
-		lang := idiomaDeFichero(name)
+		lang := IdiomaDeFichero(name)
 		if lang == "" {
 			lang = porDefecto
 		}

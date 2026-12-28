@@ -7,7 +7,6 @@ package ficheros
 
 import (
 	"context"
-	"os"
 	"path/filepath"
 )
 
@@ -15,7 +14,7 @@ import (
 // enseña el Finder, con un .localized dentro—, así que aquí no hay nada que consultar:
 // componerla es la respuesta correcta, no un atajo.
 func Carpeta() (string, error) {
-	casa, err := os.UserHomeDir()
+	casa, err := casaDeQuien()
 	if err != nil {
 		return "", err
 	}
@@ -25,7 +24,7 @@ func Carpeta() (string, error) {
 // CarpetaImagenes es «~/Pictures», por lo mismo que [Carpeta]. La fototeca de la app
 // Fotos NO es esta carpeta: a esa se llega con PhotoKit (`apps/nucleo/carrete`).
 func CarpetaImagenes() (string, error) {
-	casa, err := os.UserHomeDir()
+	casa, err := casaDeQuien()
 	if err != nil {
 		return "", err
 	}

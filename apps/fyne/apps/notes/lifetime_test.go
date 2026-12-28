@@ -101,9 +101,11 @@ func TestPresenterWatcherStopsWithoutWaitingForThirtySecondRetry(t *testing.T) {
 	if err := p.Join(deadline); err != nil {
 		t.Fatal("periodic capture worker survived detach", err)
 	}
+	// La primera vuelta de la cola pudo pedir el hilo antes de cerrar: eso sí vale.
+	antes := dispatched.Load()
 	p.red.Report(offline.Offline)
 	p.red.Report(offline.Online)
-	if dispatched.Load() != 0 {
+	if dispatched.Load() != antes {
 		t.Fatal("retired connectivity callback touched UI")
 	}
 }
@@ -255,8 +257,10 @@ func TestPrivateNotebookMigrationDrainsItsCurrentWorkPhase(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(work.Close)
-	p := &Pantalla{svc: api.NewNotes(server.URL, nil, server.Client()), Almacen: journal, Plazo: 30 * time.Second, lifetime: vidaPantalla{work: work, dispatch: func(fn func()) { fn() }, dispatchWait: func(fn func()) { fn() }}, activo: Cuaderno{ID: "c1", Cifrado: true}, clave: make([]byte, 32), notas: DeNotas([]api.Note{{ID: "n1", NotebookID: "c1", Kind: "text", Content: "<p>legacy inner encryption</p>"}})}
+	p := &Pantalla{svc: api.NewNotes(server.URL, nil, server.Client()), Almacen: journal, Plazo: 30 * time.Second, lifetime: vidaPantalla{work: work, dispatch: func(fn func()) { fn() }, dispatchWait: func(fn func()) { fn() }}, activo: Cuaderno{ID: "c1", Cifrado: true}, clave: make([]byte, 32)}
 	t.Cleanup(p.Cerrar)
+	// Como al abrir el cuaderno: lo que queda por migrar se ve al descifrar las notas.
+	p.notas = p.vistasDe([]api.Note{{ID: "n1", NotebookID: "c1", Kind: "text", Content: "<p>legacy inner encryption</p>"}})
 	p.migrarContenido()
 	select {
 	case <-started:

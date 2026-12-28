@@ -71,6 +71,9 @@ type barraEvento struct {
 	// ancla es el objeto que está en el lienzo: la propia barra o su envoltorio
 	// arrastrable, que es al que se pega la vista rápida.
 	ancla fyne.CanvasObject
+	// titulo es el resumen entero al dejar el ratón encima: cortado, o el del tramo que
+	// viene de la semana anterior, que no lleva texto.
+	titulo alPasar
 
 	encima, enfocada bool
 }
@@ -104,6 +107,7 @@ func nuevaBarraMes(m *Mes, t Tramo[Ocurrencia], rotulo, nombre string) (*barraEv
 
 // Tapped abre la vista rápida; el clic no baja a la celda (`stopPropagation`).
 func (b *barraEvento) Tapped(*fyne.PointEvent) {
+	b.titulo.cerrar()
 	if b.alPulsar != nil {
 		b.alPulsar(b.t.Item, b.ancla)
 	}
@@ -188,6 +192,11 @@ func (r *barraRenderer) Refresh() {
 	tachar(r.texto, r.b.t.Item)
 	r.texto.Refresh()
 	r.aro.Ver(r.b.enfocada)
+	visto := r.texto.Text
+	if r.texto.Hidden {
+		visto = ""
+	}
+	r.objetos = r.b.titulo.poner(r.objetos, r.b.encima, siCortado(r.b.rotulo, visto), r.b.Size())
 }
 
 // oscurecer es `filter: brightness(f)`: cada canal por el factor.

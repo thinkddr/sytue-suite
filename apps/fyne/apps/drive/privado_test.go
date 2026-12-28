@@ -70,7 +70,6 @@ func TestCerrarLaPantallaPrivadaBorraVistasYNoPermiteRefrescos(t *testing.T) {
 	}
 	p.explor.Elementos = []Elemento{{ID: "private", Nombre: "private data"}}
 	p.papelera.Elementos = []Elemento{{Nombre: "private trash"}}
-	p.sec.recientes.Elementos = []Elemento{{Nombre: "private recent"}}
 	p.sec.documentos.Documentos = []Documento{{}}
 	refresh := 0
 	p.RefrescarDatos = func(func()) { refresh++ }
@@ -78,7 +77,7 @@ func TestCerrarLaPantallaPrivadaBorraVistasYNoPermiteRefrescos(t *testing.T) {
 	p.Cerrar()
 	p.Recargar()
 	p.Repintar()
-	if refresh != 0 || len(p.explor.Elementos) != 0 || len(p.papelera.Elementos) != 0 || len(p.sec.recientes.Elementos) != 0 || len(p.sec.documentos.Documentos) != 0 || len(p.raiz.Objects) != 0 {
+	if refresh != 0 || len(p.explor.Elementos) != 0 || len(p.papelera.Elementos) != 0 || len(p.sec.documentos.Documentos) != 0 || len(p.raiz.Objects) != 0 {
 		t.Fatal("closed private presenter retained or rebuilt its view")
 	}
 	if w.Canvas().Overlays().Top() != nil || w.Canvas().Focused() != nil {

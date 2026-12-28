@@ -254,6 +254,7 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 		return
 	}
 	m.disparador = disparador
+	var sitio SitioAncla
 	// En el teléfono el menú es una HOJA inferior, como los diálogos (Dropdown.tsx,
 	// `useEnHoja`): el velo de los diálogos detrás, que también cierra al pulsarlo.
 	hoja := enHoja(c.Size())
@@ -274,13 +275,13 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 		if m.Ancla != nil {
 			ancla = m.Ancla
 		}
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(ancla)
+		abs, mide := sitio.De(ancla)
 		separacion := float32(SeparacionMenu)
 		if m.Separacion > 0 {
 			separacion = m.Separacion
 		}
 		// Lo que no cabe en el hueco se desplaza por dentro: el panel mide el hueco.
-		pos, tope := encajarMenu(abs, ancla.Size(), tam, ventana, m.AlInicio, m.Arriba, separacion)
+		pos, tope := encajarMenu(abs, mide, tam, ventana, m.AlInicio, m.Arriba, separacion)
 		visible := min(tam.Height, tope)
 		m.desplazado = min(m.desplazado, max(tam.Height-visible, 0))
 		return pos, fyne.NewSize(tam.Width, visible)

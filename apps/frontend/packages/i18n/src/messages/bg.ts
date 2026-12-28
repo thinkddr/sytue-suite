@@ -238,7 +238,6 @@ export const bg: Catalog = {
   'shell.lock.signInTitle': 'Влезте с профила си в Sytue',
   'shell.lock.signInBody':
     'Това устройство не може да потвърди, че сте вие, с пръстов отпечатък, лице или парола. За да отворите приложението със заключване, влезте с профила си в Sytue.',
-  'shell.lock.rememberNotebook': 'Запомняне с {metodo} на това устройство',
   'shell.documentsProvider.openApp': 'Отворете Sytue Drive, за да видите файловете си тук.',
   'shell.crash.notice': 'Последния път приложението {app} се затвори поради грешка.',
   'shell.crash.copy': 'Копиране на доклада',

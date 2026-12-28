@@ -168,6 +168,11 @@ type PDFPeticionFirma struct {
 	// en las pedidas, una firmada sin RutaFirmada se trae con [PDF.TraerFirmado].
 	Externo bool   `json:"external,omitempty"`
 	Nombre  string `json:"name,omitempty"`
+	// Cadena es la de varias personas en orden, y Turno su puesto en ella, desde 0. Caduca
+	// es cuándo deja de poder firmarse; nil, nunca.
+	Cadena string     `json:"chain,omitempty"`
+	Turno  int        `json:"step,omitempty"`
+	Caduca *time.Time `json:"expires_at,omitempty"`
 }
 
 // NombrePDF es el nombre del fichero de la petición, también sin ruta.
@@ -233,19 +238,6 @@ func (ps PDFPeticionesFirma) PendienteDe(ruta string) (PDFPeticionFirma, bool) {
 // PeticionesFirma lista las de quien llama.
 func (p *PDF) PeticionesFirma(ctx context.Context) (PDFPeticionesFirma, error) {
 	return JSON[PDFPeticionesFirma](ctx, p.motor, Request{Path: "/pdf/signature-requests"})
-}
-
-// PedirFirma pide a quien usa `email` (o un @usuario) que firme el PDF de `ruta`. Si es
-// de otra organización y no se confirmó, el servicio no crea nada y contesta con
-// [PDFFirmaDeFuera]; `confirmar` es el `confirm` que dio: la confirmación de que el PDF
-// sale por un enlace de Drive hacia ESA persona (ADR 0057).
-func (p *PDF) PedirFirma(ctx context.Context, ruta, email, mensaje, confirmar string) (PDFPeticionFirma, error) {
-	f, err := p.PorRuta(ctx, ruta)
-	if err != nil {
-		return PDFPeticionFirma{}, err
-	}
-	return PostJSON[PDFPeticionFirma](ctx, p.motor, "/pdf/signature-requests",
-		map[string]any{"file_id": f.ID, "path": ruta, "email": email, "message": mensaje, "confirm": confirmar})
 }
 
 // PDFFirmaDeFuera dice si [PDF.PedirFirma] se paró porque la persona es de otra

@@ -63,8 +63,14 @@ func AlternarMaximizarVentana(ventana uintptr) {
 	}
 }
 
-// DobleClicRellena dice si la persona tiene el doble clic en la barra de título de macOS en
-// «Rellenar» (Ajustes del Sistema → Escritorio y Dock). Ese gesto agranda la ventana sin
-// maximizarla, y a una ya maximizada no la devuelve a su tamaño. Siempre false en Windows,
-// Linux y el móvil.
-func DobleClicRellena() bool { return dobleClicRellena() }
+// ZoomAlDobleClic hace que pulsar dos veces en la franja del sistema de la ventana nativa
+// `ventana` (la de los semáforos) haga siempre lo de Ventana → Zoom: maximizarla, o
+// devolverla a su tamaño (dueño, 2026-12-27). macOS haría lo que diga Ajustes del Sistema →
+// Escritorio y Dock, y con «Rellenar» el segundo doble clic no la devuelve.
+//
+// Solo hace algo en macOS. Se llama una vez por ventana, desde el hilo de la interfaz.
+func ZoomAlDobleClic(ventana uintptr) {
+	if ventana != 0 {
+		zoomAlDobleClic(ventana)
+	}
+}

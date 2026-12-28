@@ -17,6 +17,9 @@ type Cifrado struct{}
 
 func (*Cifrado) siSinVerificar(error) {}
 
+// Preparando es el del panel de dispositivos: sin él, nada se está abriendo.
+func (*Cifrado) Preparando() bool { return false }
+
 // AbrirPanel es el del panel de dispositivos, que en la edición no existe.
 func (*Cifrado) AbrirPanel() {}
 

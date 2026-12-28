@@ -171,6 +171,11 @@ func pantallasLlenas(t *testing.T) map[string]fyne.CanvasObject {
 			a.Eligiendo, a.Elegidos = true, map[string]bool{"c0": true, "m": true}
 			a.Lote = &ResultadoDeLote{Fallidos: 2}
 		}),
+		"avisos-por-tipo": ponAvisos(func(a *Avisos) {
+			a.tiposAbiertos = map[string]bool{"mail": true, "rooms": true, "pages": true}
+			a.Reglas = []api.HubNotificationPref{{Source: "rooms", Muted: true}, {Source: "rooms", Kind: "rooms.mention"}}
+			a.FalloRegla = map[string]bool{"mail:messages": true}
+		}),
 		"avisos-buscando": ponAvisos(func(a *Avisos) { a.Consulta = "presupuesto" }),
 	}
 }

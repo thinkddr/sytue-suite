@@ -76,7 +76,8 @@ type Modelo struct {
 type Patron struct {
 	Cajas []Caja `json:"boxes"`
 	// Diseños de la presentación (`SlideLayout`): marcadores (`Cajas`) y formas propias (`Decor`).
-	Disenos []Diseno `json:"layouts,omitempty"`
+	// Vacía no es lo mismo que ausente: sin lista valen las tres de serie, y con una vacía ninguna.
+	Disenos []Diseno `json:"layouts,omitzero"`
 }
 
 // Diseno es `SlideLayout`: un nombre y los marcadores de posición —cajas de texto con su
@@ -162,7 +163,7 @@ type Caja struct {
 	AutoPlay  *bool  `json:"autoplay,omitempty"`
 	Bucle     *bool  `json:"loop,omitempty"`
 	Controles *bool  `json:"controls,omitempty"`
-	// Subtítulos WebVTT del medio (`SlideTrack`): aquí solo se conservan, no se pintan.
+	// Subtítulos WebVTT del medio (`SlideTrack`), ver subtitulos.go.
 	Pistas   []Pista   `json:"tracks,omitempty"`
 	Forma    string    `json:"shape,omitempty"`
 	Relleno  string    `json:"fill,omitempty"`

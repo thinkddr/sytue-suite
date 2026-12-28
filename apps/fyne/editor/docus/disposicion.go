@@ -158,7 +158,7 @@ func (p *panelMarca) pintar() {
 	}
 	objs := []fyne.CanvasObject{
 		ui.NuevoRotulo(c.Traducir("watermark.text"), tema.TextoXS, ui.Medio, "text-muted"),
-		container.New(&envuelta{hueco: tema.Espacio(1), ancho: AnchoPanelDecoracion}, presets...),
+		container.New(editor.Envuelta{Hueco: tema.Espacio(1), Ancho: AnchoPanelDecoracion}, presets...),
 		p.texto,
 		filaAjuste(c.Traducir("watermark.orientation"), container.New(ui.Fila{Hueco: tema.Espacio(1)}, orientacion...)),
 	}
@@ -266,7 +266,7 @@ func nuevoPanelBorde(c *editor.Contexto, f *Folio, cerrar func()) fyne.CanvasObj
 		})
 		cuerpo.Objects = []fyne.CanvasObject{
 			ui.NuevoRotulo(c.Traducir("border.presets"), tema.TextoXS, ui.Medio, "text-muted"),
-			container.New(&envuelta{hueco: tema.Espacio(1), ancho: AnchoPanelDecoracion}, presets...),
+			container.New(editor.Envuelta{Hueco: tema.Espacio(1), Ancho: AnchoPanelDecoracion}, presets...),
 			filaAjuste(c.Traducir("border.style"), estilo),
 			filaAjuste(c.Traducir("border.width"), grosor),
 			filaAjuste(c.Traducir("watermark.color"), color),
@@ -302,36 +302,4 @@ func (in *inicio) gruposDecoracion(c *editor.Contexto, f *Folio) (marca, borde, 
 	sel.Inerte = c.SoloLectura
 	return editor.NuevoGrupo(c.Traducir("watermark.group"), bm), editor.NuevoGrupo(c.Traducir("border.group"), bb),
 		editor.NuevoGrupo(c.Traducir("layout.columns"), sel)
-}
-
-// envuelta es `flex flex-wrap gap-N` en un ancho dado: los hijos a su medida, uno tras
-// otro, bajando de línea cuando no caben.
-type envuelta struct{ hueco, ancho float32 }
-
-func (e *envuelta) lineas(objs []fyne.CanvasObject, ancho float32) (pos []fyne.Position, alto float32) {
-	x, y, altoLinea := float32(0), float32(0), float32(0)
-	for _, o := range objs {
-		m := o.MinSize()
-		if x > 0 && x+m.Width > ancho {
-			x, y = 0, y+altoLinea+e.hueco
-			altoLinea = 0
-		}
-		pos = append(pos, fyne.NewPos(x, y))
-		x += m.Width + e.hueco
-		altoLinea = max(altoLinea, m.Height)
-	}
-	return pos, y + altoLinea
-}
-
-func (e *envuelta) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	_, alto := e.lineas(objs, e.ancho)
-	return fyne.NewSize(e.ancho, alto)
-}
-
-func (e *envuelta) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	pos, _ := e.lineas(objs, t.Width)
-	for i, o := range objs {
-		o.Move(pos[i])
-		o.Resize(o.MinSize())
-	}
 }

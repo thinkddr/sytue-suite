@@ -1093,11 +1093,16 @@ func (m *CastMedia) Read(p []byte) (int, error) {
 	}
 	n, err := m.cuerpo.Read(p[:min(int64(len(p)), m.fin-m.pos)])
 	m.pos += int64(n)
-	if errors.Is(err, io.EOF) {
+	switch {
+	case errors.Is(err, io.EOF):
 		m.cerrar()
 		if n > 0 || m.pos < m.tamano {
 			err = nil
 		}
+	case err != nil:
+		// Una conexión rota no se arregla leyendo más de ella: quien lo intente otra vez
+		// pide el tramo de nuevo desde donde se quedó.
+		m.cerrar()
 	}
 	return n, err
 }

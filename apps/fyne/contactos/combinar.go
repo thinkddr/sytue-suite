@@ -72,6 +72,7 @@ func (p *Pantalla) nuevaFusion(lienzo fyne.Canvas, superviviente api.Contact, ca
 	f.pie = container.New(ui.PieAcciones{})
 	f.buscador = ui.NuevaEntrada(p.t("merge.searchPlaceholder", nil))
 	f.buscador.Icono, f.buscador.Busqueda = iconos.Buscar, true
+	f.buscador.Rotulo = p.t("merge.searchLabel", nil)
 	f.buscador.AlCambiar(func(string) { f.pintar() })
 	f.d = ui.NuevoDialogo(p.t("merge.selectTitle", nil), f.cuerpo).Con(ui.DialogoMD, f.pie)
 	f.d.RotuloCerrar = p.t("ui.close", nil)

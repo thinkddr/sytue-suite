@@ -744,24 +744,13 @@ func (b *Buzon) redactarExterno() bool {
 	return true
 }
 
-// responderExterno es responder o reenviar un mensaje externo desde su cuenta, que es
-// a quien escribieron. `false` si el mensaje es de Sytue o la cuenta no envía.
-func (b *Buzon) responderExterno(m Mensaje, modo Respuesta) bool {
+// cuentaQueContesta es la cuenta externa desde la que se responde o reenvía un mensaje suyo,
+// que es a quien escribieron. Falso si es de Sytue, o si esa cuenta no puede enviar.
+func (b *Buzon) cuentaQueContesta(m Mensaje) (api.ExternalMailAccount, bool) {
 	o, ok := origenExterno(m.ID)
 	if !ok || b.CorreoExterno == nil {
-		return false
+		return api.ExternalMailAccount{}, false
 	}
 	a, ok := b.cuentaExterna(o.Cuenta)
-	if !ok || !a.Capabilities.Send {
-		return false
-	}
-	completo := ""
-	if c, ya := b.cuerpos[m.ID]; ya {
-		completo = c.Texto
-	}
-	br := BorradorDeRespuesta(b.P.T, b.P.Locale, m, modo, a.Address, completo)
-	br.Cuerpo = ConFirma(br.Cuerpo, b.firmaDe(br.De), false)
-	br.De, br.Cuenta = a.Address, a.InstanceID
-	b.empezar(br)
-	return true
+	return a, ok && a.Capabilities.Send
 }

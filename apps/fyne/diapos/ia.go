@@ -140,7 +140,10 @@ func (e *Editor) AplicarIA(respuesta string, reemplazar bool) string {
 			if len(d.Titulo) > 0 {
 				disp = DispTituloCuerpo
 			}
-			nueva := NuevaDiapo(disp, e.t)
+			if e.m.diseno(disp, e.t) == nil { // la presentación la ha borrado
+				disp = e.m.disenoPorDefecto(e.activa, e.t)
+			}
+			nueva := e.m.NuevaDiapoCon(disp, e.t)
 			var texto []int
 			for i, c := range nueva.Cajas {
 				if esTexto(c) {

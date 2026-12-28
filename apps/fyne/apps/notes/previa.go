@@ -70,10 +70,11 @@ func (p *Prosa) ponerEncima(si bool) {
 // MouseMoved abre la ficha del enlace a otra nota que hay bajo el puntero, tras el
 // retardo, y la cierra al salir de él.
 func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
+	href := p.enlaceEn(e.Position)
+	p.enEnlace = href != "" && p.AlEnlace != nil
 	if p.Previa == nil {
 		return
 	}
-	href := p.enlaceEn(e.Position)
 	if href == p.hrefPrevia {
 		return
 	}
@@ -96,6 +97,7 @@ func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
 
 // MouseOut cierra la ficha.
 func (p *Prosa) MouseOut() {
+	p.enEnlace = false
 	p.ponerEncima(false)
 	p.cerrarPrevia()
 	p.hrefPrevia = ""

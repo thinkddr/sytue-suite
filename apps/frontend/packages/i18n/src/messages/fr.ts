@@ -248,7 +248,6 @@ export const fr: Catalog = {
   'shell.lock.signInTitle': 'Connectez-vous avec votre compte Sytue',
   'shell.lock.signInBody':
     "Cet appareil ne peut pas confirmer votre identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connectez-vous avec votre compte Sytue.",
-  'shell.lock.rememberNotebook': 'Mémoriser avec {metodo} sur cet appareil',
   'shell.documentsProvider.openApp': 'Ouvrez Sytue Drive pour voir vos fichiers ici.',
   'shell.crash.notice': 'La dernière fois, l’application {app} s’est fermée à cause d’une erreur.',
   'shell.crash.copy': 'Copier le rapport',

@@ -119,7 +119,7 @@ func TestCrearUnCalendarioPideSuNombre(t *testing.T) {
 	guardar.Tapped(nil)
 	avisa := false
 	enCapas(w.Canvas(), func(o fyne.CanvasObject) {
-		if r, ok := o.(*ui.Rotulo); ok && r.Texto == a.P.t("calendar.nameRequired", nil) {
+		if r, ok := o.(*ui.Parrafo); ok && r.Texto == a.P.t("calendar.nameRequired", nil) {
 			avisa = true
 		}
 	})
@@ -487,7 +487,7 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			p.AlIrHoy = func() { pulsado = true }
 			cab := p.cabecera()
 			for _, o := range append(append([]fyne.CanvasObject{}, cab.Izquierda...), cab.Derecha...) {
-				switch b := o.(type) {
+				switch b := sinPista(o).(type) {
 				case *ui.BotonIcono:
 					b.Lado = ui.SueloTactilBarra // el suelo táctil de 44
 				case *pildoraNavegacion:
@@ -518,6 +518,10 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 					t.Errorf("%s a %g: el grupo izquierdo recorta %T", modo, ancho, o)
 				}
 			}
+			// Que «Buscar» vaya dentro de su pista no le quita acercarse al recibir el foco.
+			if sinPista(cab.Derecha[0]).(*ui.BotonIcono).AlEnfocar == nil {
+				t.Error("el foco no lleva la tira hasta Buscar")
+			}
 			grupoVista := cab.Derecha[len(cab.Derecha)-1].(*ui.Segmentado)
 			grupoVista.FocusGained()
 			if r.tira.Desplazamiento() <= 0 {
@@ -536,11 +540,11 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			// controles con las coordenadas de la tira que ya no está en el árbol.
 			cab.Resize(fyne.NewSize(1020, cab.AltoPara(1020)))
 			posHoy := pildora.Position()
-			buscar := cab.Derecha[0].(*ui.BotonIcono)
+			buscar := cab.Derecha[0]
 			posBuscar := buscar.Position()
 			grupoVista.AlEnfocar()
 			pildora.hoy.FocusGained()
-			buscar.FocusGained()
+			sinPista(buscar).(*ui.BotonIcono).FocusGained()
 			if pildora.Position() != posHoy || buscar.Position() != posBuscar {
 				t.Error("el foco mueve los controles de escritorio con el reparto de la tira móvil")
 			}

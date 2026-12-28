@@ -406,16 +406,21 @@ func capitalizar(s string) string {
 
 // cabecera arma la barra de control con sus dos grupos.
 func (p *Pantalla) cabecera() *CabeceraVista {
-	izquierda := []fyne.CanvasObject{
-		nuevaPildoraNavegacion(
-			p.t("header.today", nil), p.AlIrHoy,
-			p.t("nav.prev", nil), func() { p.navegar(-1) },
-			p.t("nav.next", nil), func() { p.navegar(1) },
-		),
-	}
+	nav := nuevaPildoraNavegacion(
+		p.t("header.today", nil), p.AlIrHoy,
+		p.t("nav.prev", nil), func() { p.navegar(-1) },
+		p.t("nav.next", nil), func() { p.navegar(1) },
+	)
+	// Cada uno dice su tecla, como el `title` de la web.
+	nav.hoy.pista = p.conTecla(nav.hoy.rotulo, "T")
+	nav.antes.pista = p.conTecla(nav.antes.rotulo, "P")
+	nav.despues.pista = p.conTecla(nav.despues.rotulo, "N")
+	izquierda := []fyne.CanvasObject{nav}
 
 	buscar := BotonIconoCabecera(iconos.Buscar, p.t("search.events", nil), p.AlBuscar)
 	buscar.TamIcono = 18 // `<Icon name="search" size={18} />`
+	conTecla := ui.NuevaPista(p.conTecla(buscar.Rotulo, "/"), buscar)
+	conTecla.Abajo = true
 
 	// «Invitaciones» lleva `users` y NO `bell`: la campana ya es el centro de
 	// recordatorios, que va justo a su izquierda, y dos campanas seguidas con
@@ -423,7 +428,7 @@ func (p *Pantalla) cabecera() *CabeceraVista {
 	invitaciones := nuevoBotonInvitaciones(p.t("header.invitations", nil), p.Invitaciones,
 		p.t("header.pending", i18n.Vars{"count": p.Invitaciones}), p.AlVerInvitaciones)
 
-	derecha := []fyne.CanvasObject{buscar, p.nuevaCampana(), invitaciones}
+	derecha := []fyne.CanvasObject{conTecla, p.nuevaCampana(), invitaciones}
 	if p.SinPersonas {
 		derecha = derecha[:2]
 	}

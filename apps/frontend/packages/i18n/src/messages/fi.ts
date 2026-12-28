@@ -238,7 +238,6 @@ export const fi: Catalog = {
   'shell.lock.signInTitle': 'Kirjaudu Sytue-tililläsi',
   'shell.lock.signInBody':
     'Tämä laite ei voi varmistaa henkilöllisyyttäsi sormenjäljellä, kasvoilla tai salasanalla. Avaa sovellus lukitus päällä kirjautumalla Sytue-tililläsi.',
-  'shell.lock.rememberNotebook': 'Muista {metodo}-toiminnolla tällä laitteella',
   'shell.documentsProvider.openApp': 'Avaa Sytue Drive, niin näet tiedostosi täällä.',
   'shell.crash.notice': '{app} sulkeutui viime kerralla virheen vuoksi.',
   'shell.crash.copy': 'Kopioi raportti',

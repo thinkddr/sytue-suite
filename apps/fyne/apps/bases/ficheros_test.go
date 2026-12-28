@@ -74,7 +74,7 @@ func TestSoltarFicherosLosAdjunta(t *testing.T) {
 	}
 
 	// En la ficha: lo soltado va a su registro, y cada fichero se baja y se borra.
-	pulsar(t, w, "Fila 1")
+	pulsar(t, w, "Abrir la fila 1")
 	p.Soltado(fyne.NewPos(10, 10), []fyne.URI{fichero(t, "foto.txt", "píxeles")})
 	capturar(t, w, "ficha-adjuntos")
 	if !strings.Contains(textos(w), "foto.txt") || len(f.peticiones("POST /records/r001/attachments")) != 1 {

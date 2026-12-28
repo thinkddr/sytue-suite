@@ -394,8 +394,11 @@ export function filtrarConversaciones(
   return convs.filter((c) => c.threadId === abierta || cumple(c));
 }
 
-/** Las páginas que un filtro sin coincidencias pide por su cuenta antes de parar. */
+/** Las páginas que un filtro con pocas coincidencias, o ninguna, pide solo antes de parar. */
 export const TOPE_PAGINAS_FILTRO = 5;
+
+/** Con menos, la lista no se llena y su final está siempre a la vista (`pocosResultados`). */
+export const POCOS_RESULTADOS = 10;
 
 /**
  * Qué hace la lista con un filtro rápido puesto, según lo que deja ver: `reiniciar`

@@ -608,6 +608,8 @@ export const lt: AppCatalog<typeof en> = {
     'Vietinės programos jungiasi prie sytue.eu. Jei jūsų organizacija turi nuosavą diegimą, prisijunkite naršyklėje jos domene: paketas žiniatinklyje veikia taip pat.',
   'downloads.yourSystem': 'Jūsų sistema',
   'downloads.signInToGet': 'Prisijunkite, kad atsisiųstumėte',
+  'downloads.direct': 'Atsisiųsti {format}',
+  'downloads.checksums': 'Patikrinti SHA-256 kontrolines sumas',
   'downloads.store': 'Žiūrėti: {format}',
   'downloads.soon': 'Netrukus: {format}',
   'downloads.browser.text':
@@ -615,6 +617,7 @@ export const lt: AppCatalog<typeof en> = {
   'downloads.browser.link': 'atidaryti Sytue One',
   'platform.macos.req': 'macOS 11 arba naujesnė · Apple Silicon ir Intel',
   'platform.windows.req': 'Windows 10 arba naujesnė · 64 bitų',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 bitų (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 bitų',
   'platform.ios.req': 'iOS 14 arba naujesnė',
   'platform.android.req': 'Android 6.0 arba naujesnė',

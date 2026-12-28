@@ -17,6 +17,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -42,6 +43,7 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 	var readDelay time.Duration
 	var unsupportedEncryption bool
 	var cancelRead context.CancelFunc
+	var eventsWaiting, mostWaiting atomic.Int32
 	readEvents := map[string]json.RawMessage{}
 	accountData := map[string]json.RawMessage{}
 	var backupVersion json.RawMessage
@@ -49,6 +51,13 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 	var rejectBackup bool
 	var crossSigning map[string]json.RawMessage
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Path, "/event/") {
+			// Counted before the lock below, which serves one request at a time.
+			waiting := eventsWaiting.Add(1)
+			defer eventsWaiting.Add(-1)
+			for seen := mostWaiting.Load(); waiting > seen && !mostWaiting.CompareAndSwap(seen, waiting); seen = mostWaiting.Load() {
+			}
+		}
 		mu.Lock()
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
@@ -319,7 +328,7 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 	}
 	mu.Lock()
 	t.Logf("50 encrypted receipts: encryption state=%d event=%d elapsed=%s (5ms/request)", encryptionReads, eventReads, time.Since(readStart))
-	if encryptionReads != 50 || eventReads != 50 {
+	if encryptionReads != 50 || eventReads != 50 || mostWaiting.Load() != 1 {
 		t.Fatalf("single receipt reference path changed: state=%d event=%d", encryptionReads, eventReads)
 	}
 	encryptionReads, eventReads = 0, 0
@@ -340,6 +349,9 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 	if encryptionReads != 1 || eventReads != 50 {
 		t.Fatalf("page repeated state or skipped authenticating receipts: state=%d event=%d", encryptionReads, eventReads)
 	}
+	if most := mostWaiting.Load(); most < 2 || most > parallelReads {
+		t.Fatalf("page receipts in flight at once: %d", most)
+	}
 	encryptionReads, eventReads = 0, 0
 	mu.Unlock()
 	service := NewRoomsService(nil, func(context.Context) (*Client, error) { return c, nil })
@@ -357,7 +369,8 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 		}
 	}
 	mu.Lock()
-	if encryptionReads != 1 || eventReads != 50 {
+	// The same page again: the encryption state is asked again, the receipts are not.
+	if encryptionReads != 1 || eventReads != 0 {
 		t.Fatalf("product adapter did not use the bounded page: state=%d event=%d", encryptionReads, eventReads)
 	}
 	readDelay = 0
@@ -408,6 +421,7 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 	unsupportedEncryption = false
 	readCtx, stopRead := context.WithCancel(t.Context())
 	defer stopRead()
+	c.receipts.clear()
 	cancelRead, encryptionReads, eventReads = stopRead, 0, 0
 	mu.Unlock()
 	results, readErr = c.ReadMany(readCtx, "!room:matrix.test", references)
@@ -420,7 +434,8 @@ func TestEncryptedSendAndAttachmentSurviveRestart(t *testing.T) {
 		}
 	}
 	mu.Lock()
-	if eventReads != 1 {
+	// Only what was already in flight: the other receipts are never requested.
+	if eventReads < 1 || eventReads > parallelReads {
 		t.Fatalf("cancellation fetched the rest of the page: %d", eventReads)
 	}
 	cancelRead = nil

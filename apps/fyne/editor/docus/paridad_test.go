@@ -9,6 +9,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
@@ -23,9 +24,7 @@ import (
 // una nueva obliga a anotarla.
 //
 // La medida busca el rótulo CONTENIDO en el nombre de algún control, así que un comando cuyo
-// rótulo es prefijo de otro pasa por tenerlo: «Insertar campo» (`formField`) lo da por
-// bueno «Insertar campo de combinación» de Correspondencia, aunque Docus no inserta campos de
-// formulario (`insertar.go`). La web mide igual y tiene el mismo punto ciego.
+// rótulo es prefijo de otro pasa por tenerlo. La web mide igual y tiene el mismo punto ciego.
 var pendientesDeParidad = map[string]string{
 	// Lo que la web solo pinta con algo seleccionado o en marcha.
 	"heading": "web: el estilo de párrafo se elige con las fichas de la galería de Estilos; ningún control lleva el rótulo «Estilo de párrafo»",
@@ -71,12 +70,8 @@ var pendientesDeParidad = map[string]string{
 	"moveSection":      "web: los botones de subir y bajar están en el panel Esquema",
 
 	// La brecha de verdad de la cinta nativa.
-	"bibSources": "el botón existe («Fuentes»), pero la web lo encuentra por su `title` («Gestionar fuentes bibliográficas») y los botones de la cinta nativa aún no tienen pista con un texto distinto de su nombre accesible",
-	// D-DOCU-04: el folio nativo ya entiende y pinta las listas de casillas, pero la cinta no los tiene aún.
-	"listCheck":          "la cinta nativa no crea ni quita listas de casillas (las lee y pinta, y Intro deja la nueva sin hacer)",
-	"markdownAutoformat": "el autoformato Markdown al escribir es solo de la web: el folio nativo no reconoce las marcas al teclear",
-	"powerBi":            "el folio nativo ya conserva y pinta el informe como bloque atómico (`rico/atomicos.go`), pero falta el diálogo que lo inserta",
-	"scriptsManage":      "los scripts de documento (administrar y ejecutar scripts) no tienen todavía control en la cinta nativa; llegaron a la web con el registro de comandos de scripts",
+	"bibSources":    "el botón existe («Fuentes»), pero la web lo encuentra por su `title` («Gestionar fuentes bibliográficas») y los botones de la cinta nativa aún no tienen pista con un texto distinto de su nombre accesible",
+	"scriptsManage": "los scripts de documento (administrar y ejecutar scripts) no tienen todavía control en la cinta nativa; llegaron a la web con el registro de comandos de scripts",
 }
 
 // traductorDeParidad es el catálogo real en español: la brecha se mide por el TEXTO del
@@ -98,6 +93,7 @@ func TestLaParidadDeLaCintaDeDocus(t *testing.T) {
 	ctx.T, ctx.Loc = traductorDeParidad(t), "es"
 	ctx.IA = true                      // con Sytue AI detrás: sin ella, Inicio no ofrece el Asistente (como la web)
 	ctx.Bloques = &editor.BloquesDoc{} // sin servicio: el desplegable sale, inerte
+	ctx.ConexionesPowerBI = func(func([]api.OAuthInstance)) {}
 	faltan := editor.ComandosSinControl(registroDocus("es"), ctx)
 	web := webref.SinControlEnLaWeb(t, office.Documento)
 	if p := editor.CotejarParidad(faltan, pendientesDeParidad, web); len(p) > 0 {

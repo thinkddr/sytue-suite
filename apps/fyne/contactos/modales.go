@@ -77,7 +77,7 @@ func (p *Pantalla) dialogoCumples(lienzo fyne.Canvas, cs []Cumpleanos, abrir fun
 	var cuerpo fyne.CanvasObject
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if len(cs) == 0 {
-		cuerpo = ui.NuevoParrafo(p.t("birthdays.empty", nil), tema.TextoSM, ui.Normal, "text-muted", v)
+		cuerpo = p.vacioEnDialogo("birthdays.empty", iconos.Calendario, v)
 	} else {
 		filas := make([]fyne.CanvasObject, 0, 2*len(cs))
 		for i, c := range cs {
@@ -221,7 +221,12 @@ type papelera struct {
 	// ninguna fila ni se cierra el diálogo.
 	entera accionPapelera
 
+	// deFila es el botón de cada fila que recibe el foco al empezar o dejar de preguntar.
+	deFila map[string]*ui.Boton
+
 	alRestaurar, alPurgar func(it api.TrashItem, listo func(error))
+	// alReintentar vuelve a pedir la papelera sin cerrar el diálogo.
+	alReintentar func()
 	// alEntera restaura o vacía la papelera entera, y vuelve a cargarla.
 	alEntera func(que accionPapelera)
 }
@@ -354,6 +359,16 @@ func avisoCentrado(texto string, v tema.Variante) fyne.CanvasObject {
 	return container.New(ui.Margen{Arr: RellenoAvisoDialogo, Abj: RellenoAvisoDialogo}, p)
 }
 
+// vacioEnDialogo es el `EmptyState compact` de un diálogo.
+func (p *Pantalla) vacioEnDialogo(clave string, icono iconos.Icono, v tema.Variante) *ui.Vacio {
+	x := ui.NuevoVacio(p.t(clave, nil), "")
+	x.Compacto = true
+	if icono != iconos.Ninguno {
+		x.Glifo = iconos.Trazo(icono, ui.LadoGlifoVacioCompacto, "text-subtle", v)
+	}
+	return x
+}
+
 func (x *papelera) pintar() {
 	p := x.p
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -367,9 +382,14 @@ func (x *papelera) pintar() {
 		hijos = []fyne.CanvasObject{container.New(ui.Margen{Arr: RellenoRuedaDialogo, Abj: RellenoRuedaDialogo},
 			container.NewCenter(rueda))}
 	case x.fallo:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.loadFailed", nil), v)}
+		fallo := p.vacioEnDialogo("trash.loadFailed", iconos.Ninguno, v)
+		fallo.Tono = ui.VacioError
+		if x.alReintentar != nil {
+			fallo.Accion = ui.NuevoBoton(p.t("common.retry", nil), x.alReintentar).Con(ui.Secundario, ui.TallaSM)
+		}
+		hijos = []fyne.CanvasObject{fallo}
 	case len(x.elementos) == 0:
-		hijos = []fyne.CanvasObject{avisoCentrado(p.t("trash.empty", nil), v)}
+		hijos = []fyne.CanvasObject{p.vacioEnDialogo("trash.empty", iconos.Papelera, v)}
 	default:
 		visibles := x.visibles()
 		filas := make([]fyne.CanvasObject, 0, len(visibles))
@@ -377,7 +397,7 @@ func (x *papelera) pintar() {
 			filas = append(filas, x.fila(it, v))
 		}
 		if len(filas) == 0 {
-			filas = []fyne.CanvasObject{avisoCentrado(p.t("merge.noMatches", nil), v)}
+			filas = []fyne.CanvasObject{p.vacioEnDialogo("merge.noMatches", iconos.Buscar, v)}
 		}
 		hijos = []fyne.CanvasObject{
 			// Parte de línea como el `<p>` de la web: en la hoja de 390 se salía del panel.
@@ -415,17 +435,14 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		si := boton("trash.confirmYes", ui.Peligro, func() { x.purgar(it) })
 		si.Cargando, si.Inerte = x.ocupado == it.ID, enVuelo && x.ocupado != it.ID
 		rotulo = ui.NuevoRotulo(p.t("trash.confirmPurge", nil), tema.TextoXS, ui.Normal, "text-muted")
-		acciones = []fyne.CanvasObject{
-			si,
-			boton("trash.confirmNo", ui.Secundario, func() { x.confirmado = ""; x.pintar() }),
-		}
+		acciones = []fyne.CanvasObject{si, boton("trash.confirmNo", ui.Secundario, func() { x.preguntar(it.ID, "") })}
+		x.enfocable(it.ID, si)
 	} else {
 		restaurar := boton("trash.restore", ui.Secundario, func() { x.restaurar(it) })
 		restaurar.Cargando, restaurar.Inerte = x.ocupado == it.ID, enVuelo && x.ocupado != it.ID
-		acciones = []fyne.CanvasObject{
-			restaurar,
-			boton("common.delete", ui.Fantasma, func() { x.confirmado = it.ID; x.pintar() }),
-		}
+		eliminar := boton("common.delete", ui.Fantasma, func() { x.preguntar(it.ID, it.ID) })
+		acciones = []fyne.CanvasObject{restaurar, eliminar}
+		x.enfocable(it.ID, eliminar)
 	}
 	hueco := tema.Espacio(1.5)
 	if x.lienzo != nil && x.lienzo.Size().Width < ui.Estrecho {
@@ -447,6 +464,23 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 	fila := container.New(filaEntre{}, persona,
 		container.New(filaCentradaHueco{Hueco: hueco}, acciones...))
 	return enCajaConBorde(fila, RellenoCajaPapelera, v)
+}
+
+// preguntar empieza a preguntar en la fila `id` (`confirmar` es ella) o lo deja («»), con
+// el foco en el botón que sigue: la fila se rehace, y sin esto se quedaba en el aire.
+func (x *papelera) preguntar(id, confirmar string) {
+	x.confirmado = confirmar
+	x.pintar()
+	if b := x.deFila[id]; b != nil && x.lienzo != nil {
+		ui.Enfocar(x.lienzo, b)
+	}
+}
+
+func (x *papelera) enfocable(id string, b *ui.Boton) {
+	if x.deFila == nil {
+		x.deFila = map[string]*ui.Boton{}
+	}
+	x.deFila[id] = b
 }
 
 func (x *papelera) restaurar(it api.TrashItem) {
@@ -618,6 +652,11 @@ func (a *App) verPapelera() *papelera {
 	}
 	x.alEntera = func(que accionPapelera) {
 		a.programarEn(scope, func(scope cargaContacts) { a.conPapeleraEntera(scope, x, que) })
+	}
+	x.alReintentar = func() {
+		x.cargando, x.fallo = true, false
+		x.pintar()
+		a.programarEn(scope, func(scope cargaContacts) { a.cargarPapelera(scope, x) })
 	}
 	x.pintarPie()
 	a.mostrarEscritura("papelera", x.d, lienzo)

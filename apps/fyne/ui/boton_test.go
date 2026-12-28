@@ -4,13 +4,16 @@
 package ui
 
 import (
+	"image"
 	"image/color"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -432,6 +435,69 @@ func TestElFantasmaDestructivoVaEnLaTintaDePeligro(t *testing.T) {
 		}
 		if c := contraste(tinta, pulsado); c < 4.5 {
 			t.Errorf("tema %v: apretado el rótulo queda a %.2f:1", v, c)
+		}
+	}
+}
+
+// TestElBotonMontadoSeRehaceSiCambiaLoQueLleva: el icono, la variante, «solo icono» y el
+// texto se tocan en un botón que ya está en pantalla.
+//
+// VISTO EN ROJO (2026-12-28): al pasar a secundario no ganaba el borde; al dejar de ser solo
+// icono seguía sin rótulo; un icono nuevo no salía; y con la caja del mismo ancho
+// —«Guardar» que pasa a «Guardado»— el texto se quedaba en el sitio del anterior.
+func TestElBotonMontadoSeRehaceSiCambiaLoQueLleva(t *testing.T) {
+	caja := fyne.NewSize(220, 32)
+	retrato := func(b *Boton) image.Image {
+		w := test.NewTempWindow(t, container.NewWithoutLayout(b))
+		w.SetPadded(false)
+		w.Resize(fyne.NewSize(240, 60))
+		b.Resize(caja)
+		return w.Canvas().Capture()
+	}
+	for nombre, c := range map[string]struct {
+		nace   func() *Boton
+		cambia func(*Boton)
+	}{
+		"variante": {
+			func() *Boton { return NuevoBoton("Añadir", nil).Con(Primario, TallaSM) },
+			func(b *Boton) { b.Variante = Secundario },
+		},
+		"solo icono": {
+			func() *Boton {
+				b := NuevoBoton("Llamar", nil).Con(Primario, TallaSM)
+				b.Icono, b.SoloIcono = iconos.Mas, true
+				return b
+			},
+			func(b *Boton) { b.SoloIcono = false },
+		},
+		"icono": {
+			func() *Boton { return NuevoBoton("Guardar", nil).Con(Secundario, TallaSM) },
+			func(b *Boton) { b.Icono = iconos.Mas },
+		},
+		"texto": {
+			func() *Boton { return NuevoBoton("Guardar", nil).Con(Secundario, TallaSM) },
+			func(b *Boton) { b.Texto = "Guardado hace un momento" },
+		},
+		"deja de cargar": {
+			func() *Boton {
+				b := NuevoBoton("Guardar", nil).Con(Secundario, TallaSM)
+				b.Icono, b.Cargando = iconos.Mas, true
+				return b
+			},
+			func(b *Boton) { b.Cargando = false },
+		},
+	} {
+		b := c.nace()
+		w := test.NewTempWindow(t, container.NewWithoutLayout(b))
+		w.SetPadded(false)
+		w.Resize(fyne.NewSize(240, 60))
+		b.Resize(caja)
+		c.cambia(b)
+		b.Refresh()
+		nuevo := c.nace()
+		c.cambia(nuevo)
+		if !reflect.DeepEqual(w.Canvas().Capture(), retrato(nuevo)) {
+			t.Errorf("%s: cambiado en pantalla no queda como uno que nace así", nombre)
 		}
 	}
 }

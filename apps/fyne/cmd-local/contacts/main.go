@@ -34,9 +34,7 @@ import (
 	"log/slog"
 	"os"
 	"path"
-	"path/filepath"
 	"runtime"
-	"slices"
 	"strings"
 	"time"
 
@@ -50,7 +48,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
-	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/exportar"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
@@ -253,39 +250,13 @@ func abrirLibreta(ctx context.Context, l *local.App, avance func(libreta.Avance)
 // no, abre el selector del sistema. Solo se toca en el hilo de la interfaz.
 type selector struct{ pendiente []byte }
 
-func (s *selector) elegir(extensiones []string, listo func(datos []byte)) {
+func (s *selector) elegir(extensiones []string, listo func(datos []byte, err error)) {
 	if datos := s.pendiente; datos != nil {
 		s.pendiente = nil
-		listo(datos)
+		listo(datos, nil)
 		return
 	}
-	elegirFichero(extensiones, listo)
-}
-
-// elegirFichero es el de la edición conectada: el selector del sistema, el primer
-// fichero de esas extensiones, y su contenido a `listo` en el hilo de la interfaz.
-func elegirFichero(extensiones []string, listo func(datos []byte)) {
-	go func() {
-		rutas, err := ficheros.Elegir()
-		if err != nil {
-			if !errors.Is(err, ficheros.ErrNoDisponible) {
-				slog.Warn("contacts: el selector de ficheros ha fallado", "error", err)
-			}
-			return
-		}
-		for _, r := range rutas {
-			if !slices.Contains(extensiones, strings.ToLower(filepath.Ext(r))) {
-				continue
-			}
-			datos, err := os.ReadFile(r)
-			if err != nil {
-				slog.Warn("contacts: no se puede leer el fichero elegido", "error", err)
-				return
-			}
-			fyne.Do(func() { listo(datos) })
-			return
-		}
-	}()
+	contactos.ElegirDelSistema(extensiones, listo)
 }
 
 // asistente es la IA de Ajustes como `api.Asistente`; nil si está apagada (y entonces el

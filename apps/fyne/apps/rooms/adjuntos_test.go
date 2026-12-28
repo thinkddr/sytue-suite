@@ -11,6 +11,7 @@ import (
 	"image/color"
 	"image/png"
 	"io"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -394,4 +395,44 @@ func TestAbrirSoloSiCasanElNombreYElTipo(t *testing.T) {
 			t.Errorf("%s: botón Abrir=%v, quiero %v", c.a.Nombre, hay, c.abre)
 		}
 	}
+}
+
+// Un fichero que no cabe se dice con su nombre y su límite: el que ya se ve aquí, sin gastar
+// la subida; el que rechaza Drive (413), además de con su ficha fallida.
+//
+// VISTO EN ROJO (2026-12-27): sin mirar el tamaño se sube entero, y sin mirar el 413 la
+// ficha falla sin decir por qué.
+func TestUnFicheroQueNoCabeLoDice(t *testing.T) {
+	sa, _ := salaDePrueba(t, servicioConDos())
+	fs := &subidaSinLeer{ficherosFalso: &ficherosFalso{}}
+	sa.Ficheros = fs
+	sa.Arrancar(context.Background())
+	c := sa.P.Canal.Compositor
+	dir := t.TempDir()
+	grande, justo := filepath.Join(dir, "copia.iso"), filepath.Join(dir, "acta.pdf")
+	for ruta, n := range map[string]int64{grande: MaxSubidaMB<<20 + 1, justo: 3} {
+		if err := os.WriteFile(ruta, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Truncate(ruta, n); err != nil { // disperso: no ocupa lo que dice
+			t.Fatal(err)
+		}
+	}
+	sa.adjuntarRutas(sa.ambitoAdjunto(), []string{grande})
+	if len(fs.llamadas) != 0 || len(c.Pendientes) != 0 || c.aviso != "«copia.iso» supera el límite de 2048 MB." {
+		t.Fatalf("de más del tope: %v, %+v, %q", fs.llamadas, c.Pendientes, c.aviso)
+	}
+	fs.err = &api.Error{Status: http.StatusRequestEntityTooLarge}
+	sa.adjuntarRutas(sa.ambitoAdjunto(), []string{justo})
+	if len(c.Pendientes) != 1 || !c.Pendientes[0].Fallido || c.aviso != "«acta.pdf» supera el límite de 2048 MB." {
+		t.Errorf("rechazado por Drive: %+v, %q", c.Pendientes, c.aviso)
+	}
+}
+
+// subidaSinLeer apunta la subida sin traerse el fichero a memoria: aquí puede ser de 2 GB.
+type subidaSinLeer struct{ *ficherosFalso }
+
+func (f *subidaSinLeer) UploadToChannel(_ context.Context, _, nombre, _ string, _ io.Reader, _ int64) (api.File, error) {
+	f.llamadas = append(f.llamadas, "subir "+nombre)
+	return api.File{ID: "f", Name: nombre}, f.err
 }

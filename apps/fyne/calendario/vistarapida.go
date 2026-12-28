@@ -253,8 +253,13 @@ func (p *Pantalla) detalleVistaRapida(o Ocurrencia, util float32, unirse func())
 		detalle = append(detalle, nuevoBotonUnirse(p.t("popover.join", nil), unirse))
 	}
 	if o.Event.Description != "" {
-		// `sytue-meta line-clamp-3 break-words`.
-		detalle = append(detalle, p.textoXSEnlazado(o.Event.Description, "text-subtle", util-SangriaDetalle, 3))
+		// `sytue-meta line-clamp-3 break-words`; con una dirección dentro, ocho líneas: el
+		// enlace de la reunión suele ir al final y con tres no se llegaba a ver.
+		lineas := 3
+		if llevaEnlaces(o.Event.Description) {
+			lineas = 8
+		}
+		detalle = append(detalle, p.textoXSEnlazado(o.Event.Description, "text-subtle", util-SangriaDetalle, lineas))
 	}
 	return detalle
 }
@@ -299,6 +304,23 @@ func (a *anchoFijo) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (a *anchoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	objs[0].Move(fyne.NewPos(0, 0))
+	objs[0].Resize(t)
+}
+
+// altoDelContenido es un desplazador que pide el alto de lo que lleva dentro: quien lo
+// coloca lo recorta si no cabe, y solo entonces se desplaza.
+type altoDelContenido struct{}
+
+func (altoDelContenido) MinSize(objs []fyne.CanvasObject) fyne.Size {
+	s, es := objs[0].(*container.Scroll)
+	if !es {
+		return objs[0].MinSize()
+	}
+	return s.Content.MinSize()
+}
+
+func (altoDelContenido) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)
 }

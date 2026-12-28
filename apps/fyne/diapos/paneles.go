@@ -96,6 +96,14 @@ func (e *Editor) panelDe() (clave string, hacer func() fyne.CanvasObject) {
 		return e.claveAnim(), e.panelAnim
 	case abajoObjeto:
 		return e.claveObjeto(), e.panelObjeto
+	case abajoProteger:
+		return e.claveProteger(), e.panelProteger
+	case abajoSubtitulos:
+		return e.claveSubtitulos(), e.panelSubtitulos
+	case abajoTema:
+		if e.m.temaElegido() != nil { // con uno de serie no hay nada que personalizar
+			return e.claveTema(), e.panelTema
+		}
 	}
 	return "", nil
 }
@@ -1112,10 +1120,21 @@ func nuevoBotonPanel(i iconos.Ed, texto, rotulo string, alPulsar func()) *botonP
 }
 
 func (b *botonPanel) lado() float32 {
+	if b.Icono == iconos.EdNinguno {
+		return 0
+	}
 	if b.Texto == "" {
 		return 16 // `size="md"`
 	}
 	return 14 // `size="sm"`
+}
+
+// hueco es el `gap-1` entre el icono y el rótulo: sin icono no hay.
+func (b *botonPanel) hueco() float32 {
+	if b.Icono == iconos.EdNinguno {
+		return 0
+	}
+	return tema.Espacio(1)
 }
 
 // MinSize: con texto, `px-2`, el icono, `gap-1` y el rótulo a 24 de alto; solo icono,
@@ -1125,7 +1144,7 @@ func (b *botonPanel) MinSize() fyne.Size {
 	if b.Texto == "" {
 		return fyne.NewSquareSize(ui.SueloTactil(ladoBotonFila))
 	}
-	ancho := 2*tema.Espacio(2) + b.lado() + tema.Espacio(1) + ui.Medir(b.Texto, tema.TextoXS, ui.Normal).Width
+	ancho := 2*tema.Espacio(2) + b.lado() + b.hueco() + ui.Medir(b.Texto, tema.TextoXS, ui.Normal).Width
 	if b.Contorno {
 		return fyne.NewSize(ui.SueloTactil(ancho+2*tema.Borde), ui.SueloTactil(tema.Espacio(6)))
 	}
@@ -1167,8 +1186,10 @@ func (b *botonPanel) CreateRenderer() fyne.WidgetRenderer {
 		b:     b,
 		aro:   ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
 		caja:  ui.NuevaCaja(color.NRGBA{}, bordeContorno(b.Contorno, v), tema.RadioSM),
-		glifo: iconos.TrazoEd(b.Icono, b.lado(), "text-muted", v),
 		texto: ui.Texto(b.Texto, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
+	}
+	if b.Icono != iconos.EdNinguno { // el catálogo no tiene ruta para «ninguno»
+		r.glifo = iconos.TrazoEd(b.Icono, b.lado(), "text-muted", v)
 	}
 	r.Refresh()
 	return r
@@ -1178,13 +1199,17 @@ type botonPanelRenderer struct {
 	b     *botonPanel
 	aro   *ui.Aro
 	caja  *ui.Caja
-	glifo *iconos.Dibujo
+	glifo *iconos.Dibujo // nil sin icono
 	texto *canvas.Text
 }
 
 func (r *botonPanelRenderer) MinSize() fyne.Size { return r.b.MinSize() }
 func (r *botonPanelRenderer) Objects() []fyne.CanvasObject {
-	return append(append(r.aro.Objetos(), r.caja.Objetos()...), r.glifo.Objeto(), r.texto)
+	objs := append(r.aro.Objetos(), r.caja.Objetos()...)
+	if r.glifo != nil {
+		objs = append(objs, r.glifo.Objeto())
+	}
+	return append(objs, r.texto)
 }
 func (r *botonPanelRenderer) Destroy() {}
 
@@ -1192,16 +1217,17 @@ func (r *botonPanelRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 	l := r.b.lado()
-	if r.b.Texto == "" {
-		r.glifo.Colocar((t.Width-l)/2, (t.Height-l)/2, l)
-		return
-	}
 	x := tema.Espacio(2)
 	if r.b.Contorno {
 		x += tema.Borde
 	}
-	r.glifo.Colocar(x, (t.Height-l)/2, l)
-	ui.ColocarTexto(r.texto, tema.TextoXS, x+l+tema.Espacio(1), (t.Height-tema.TextoXS.Linea)/2)
+	if r.b.Texto == "" {
+		x = (t.Width - l) / 2
+	}
+	if r.glifo != nil {
+		r.glifo.Colocar(x, (t.Height-l)/2, l)
+	}
+	ui.ColocarTexto(r.texto, tema.TextoXS, x+l+r.b.hueco(), (t.Height-tema.TextoXS.Linea)/2)
 }
 
 func (r *botonPanelRenderer) Refresh() {
@@ -1224,7 +1250,9 @@ func (r *botonPanelRenderer) Refresh() {
 		tinta.A = uint8(float32(tinta.A) * 0.3)
 	}
 	r.caja.Pintar(fondo, borde)
-	r.glifo.TenirCon(tinta)
+	if r.glifo != nil {
+		r.glifo.TenirCon(tinta)
+	}
 	r.texto.Color = tinta
 	r.texto.Refresh()
 	r.aro.Pintar(v)

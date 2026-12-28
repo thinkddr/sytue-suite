@@ -240,7 +240,6 @@ export const ga: Catalog = {
   'shell.lock.signInTitle': 'Sínigh isteach le do chuntas Sytue',
   'shell.lock.signInBody':
     'Ní féidir leis an ngléas seo a dhearbhú gur tusa atá ann le méarlorg, aghaidh ná pasfhocal. Chun an aip a oscailt leis an nglas air, sínigh isteach le do chuntas Sytue.',
-  'shell.lock.rememberNotebook': 'Cuimhnigh le {metodo} ar an ngléas seo',
   'shell.documentsProvider.openApp': 'Oscail Sytue Drive chun do chomhaid a fheiceáil anseo.',
   'shell.crash.notice': 'An uair dheireanach, dúnadh {app} de bharr earráide.',
   'shell.crash.copy': 'Cóipeáil an tuairisc',

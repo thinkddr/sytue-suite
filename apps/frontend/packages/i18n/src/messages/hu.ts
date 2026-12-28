@@ -240,7 +240,6 @@ export const hu: Catalog = {
   'shell.lock.signInTitle': 'Jelentkezzen be a Sytue-fiókjával',
   'shell.lock.signInBody':
     'Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy Ön az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezzen be a Sytue-fiókjával.',
-  'shell.lock.rememberNotebook': 'Megjegyzés ezen az eszközön ezzel: {metodo}',
   'shell.documentsProvider.openApp': 'Nyissa meg a Sytue Drive-ot, hogy itt lássa a fájljait.',
   'shell.crash.notice': 'Legutóbb a(z) {app} alkalmazás hiba miatt bezárult.',
   'shell.crash.copy': 'Jelentés másolása',

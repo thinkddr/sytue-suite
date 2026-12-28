@@ -29,7 +29,13 @@ import type {
   NotebookInput,
   NotebookLayout,
 } from '@sytue/api-clients';
-import { desempaquetar, empaquetar, type ClaroDeNota, type NotesCrypto } from './crypto.js';
+import {
+  desempaquetar,
+  empaquetar,
+  type ClaroDeNota,
+  type ClaveConBytes,
+  type NotesCrypto,
+} from './crypto.js';
 import { EncryptedBackupUnavailable, formatoImportable } from './onexGuard.js';
 import { conClientId } from './cola.js';
 
@@ -157,6 +163,8 @@ export interface DatosImportacionCifrada {
   descartadasPrevias: number;
   claveDestino: CryptoKey;
   cryptoDestino: NotesCrypto;
+  /** Los bytes de `claveDestino`, para el llavero; se borran al guardarlos. */
+  bytesDestino?: ClaveConBytes['bytes'];
 }
 
 /** Lo mínimo del cliente HTTP que necesita la importación cifrada. */

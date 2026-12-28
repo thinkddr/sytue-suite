@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue bruker Face ID til å låse opp økten din når du åpner appen.",
   "shell.lock.reason": "låse opp Sytue-økten din",
   "shell.lock.reasonNotebook": "åpne den krypterte notatboken din",
-  "shell.lock.rememberNotebook": "Husk med {metodo} på denne enheten",
   "shell.lock.signInBody": "Denne enheten kan ikke bekrefte at det er deg med fingeravtrykk, ansikt eller passord. Logg inn med Sytue-kontoen din for å åpne appen med låsen på.",
   "shell.lock.signInTitle": "Logg inn med Sytue-kontoen din",
   "shell.lock.toggle": "Krev {metodo} ved åpning",

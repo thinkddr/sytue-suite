@@ -79,6 +79,7 @@ func (a *App) abrirPiP() {
 	if a.pip != nil {
 		a.cerrarPiP(false) // la de otro vídeo: una sola a la vez
 	}
+	a.salirDeAmpliado(true) // a pantalla completa quedaría el cuadro negro sin su vídeo
 	w := fyne.CurrentApp().NewWindow(a.ver.video.Title)
 	if d, ok := w.(desktop.Window); ok {
 		d.RequestAlwaysOnTop()

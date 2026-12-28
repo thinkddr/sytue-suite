@@ -716,13 +716,14 @@ func (a *App) anadirPersona() {
 	})
 }
 
-// textoPersona: un 404 al compartir es «no hay nadie con ese @usuario».
+// textoPersona: un 404 al compartir, o un 400 si no llega a parecer un usuario o un correo,
+// es «no hay nadie que coincida», como en PeoplePicker.tsx.
 func (a *App) textoPersona(err error) string {
 	var e *api.Error
-	if errors.As(err, &e) && e.Status == 404 {
+	if errors.As(err, &e) && (e.Status == 404 || e.Status == 400) {
 		return a.v.Traduce("manage.people.notFound", i18n.Vars{"query": strings.TrimSpace(a.gPersona.Texto())})
 	}
-	return textoDeFallo(a.v, err)
+	return textoDeEsto(a.v, err, "manage.people.error")
 }
 
 func quitarPersona(ps []api.CastPerson, id string) []api.CastPerson {
@@ -867,7 +868,7 @@ func (a *App) pedirEmitir() {
 		clave, errClave := a.cli.StreamKey(c)
 		a.hilo(gen, func() {
 			if errClave != nil {
-				a.emi.errorClave = textoDeFallo(a.v, errClave)
+				a.emi.errorClave = textoDeEsto(a.v, errClave, "studio.unavailable")
 			} else {
 				a.emi.clave, a.emi.errorClave = &clave, ""
 			}

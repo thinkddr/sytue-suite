@@ -219,6 +219,9 @@ func TestAbrirGuardaLosComentariosDelFicheroAntesDeSembrar(t *testing.T) {
 	if len(abiertos) != 1 || len(pedidos) != 3 || !strings.Contains(pedidos[1], "POST /api/v1/documents/d9/comments/import") || !strings.Contains(pedidos[1], "Ana, 2026-09-30: revisar") {
 		t.Fatalf("abiertos %v, pedidos %v", abiertos, pedidos)
 	}
+	if a.PerdioComentarios("d9") {
+		t.Error("se han guardado y se dice que no")
+	}
 	siembra := pedidos[2]
 	if !strings.Contains(siembra, `data-comment-id=\"aa11\"`) || strings.Contains(siembra, "bb22") {
 		t.Errorf("la siembra tiene que llevar solo el mark guardado: %s", siembra)
@@ -228,6 +231,9 @@ func TestAbrirGuardaLosComentariosDelFicheroAntesDeSembrar(t *testing.T) {
 	a.AbrirRuta("/tmp/Acta.docx")
 	if len(abiertos) != 1 || strings.Contains(pedidos[len(pedidos)-1], "data-comment-id") {
 		t.Errorf("sin poder guardar los comentarios, no debe quedar ningún mark: abiertos %v, pedidos %v", abiertos, pedidos)
+	}
+	if !a.PerdioComentarios("d9") || a.PerdioComentarios("d9") {
+		t.Error("que se han perdido se dice, y una vez")
 	}
 }
 

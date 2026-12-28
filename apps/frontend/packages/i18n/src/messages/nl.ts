@@ -243,7 +243,6 @@ export const nl: Catalog = {
   'shell.lock.signInTitle': 'Log in met je Sytue-account',
   'shell.lock.signInBody':
     'Dit apparaat kan niet met vingerafdruk, gezicht of wachtwoord bevestigen dat jij het bent. Log in met je Sytue-account om de app met de vergrendeling aan te openen.',
-  'shell.lock.rememberNotebook': 'Onthouden met {metodo} op dit apparaat',
   'shell.documentsProvider.openApp': 'Open Sytue Drive om je bestanden hier te zien.',
   'shell.crash.notice': 'De vorige keer is {app} afgesloten door een fout.',
   'shell.crash.copy': 'Rapport kopiëren',

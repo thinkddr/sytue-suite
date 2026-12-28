@@ -145,6 +145,11 @@ func EngancharAtajos(c fyne.Canvas, runas, teclas func(func(*Pantalla))) {
 	c.AddShortcut(&fyne.ShortcutSelectAll{}, marcar)
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyA, Modifier: fyne.KeyModifierControl}, marcar)
 	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyA, Modifier: fyne.KeyModifierSuper}, marcar)
+	c.AddShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyR, Modifier: fyne.KeyModifierShortcutDefault}, func(fyne.Shortcut) {
+		if libre() {
+			teclas(func(p *Pantalla) { p.refrescar() })
+		}
+	})
 	// Copiar y pegar ficheros (portapapeles.go).
 	c.AddShortcut(&fyne.ShortcutPaste{}, func(fyne.Shortcut) {
 		if libre() {
@@ -162,10 +167,13 @@ func EngancharAtajos(c fyne.Canvas, runas, teclas func(func(*Pantalla))) {
 // comprueba quien llama). Devuelve si la tecla era suya.
 func (p *Pantalla) Atajo(r rune) bool { return p.atajo(teclaDeRuna(r)) }
 
-// AtajoTecla atiende una tecla suelta con nombre: Supr, Retroceso, F2 y Esc.
+// AtajoTecla atiende una tecla suelta con nombre: Supr, Retroceso, F2, Esc y F5.
 func (p *Pantalla) AtajoTecla(k *fyne.KeyEvent) bool {
 	if k == nil {
 		return false
+	}
+	if k.Name == fyne.KeyF5 {
+		return p.refrescar()
 	}
 	return p.atajo(string(k.Name))
 }
@@ -173,13 +181,17 @@ func (p *Pantalla) AtajoTecla(k *fyne.KeyEvent) bool {
 // AtajoMarcarTodo es ⌘/Ctrl+A.
 func (p *Pantalla) AtajoMarcarTodo() bool { return p.atajo(teclaMarcarTodo) }
 
-// atajo hace lo que dice la fila de la tecla. Solo en «Mi unidad», que es la pantalla
-// que en la web escucha el teclado (`FileBrowser`); sin red, solo las que no escriben.
+// soloEnCarpeta son las teclas que necesitan una carpeta abierta: en «Recientes» y
+// «Favoritos» no hay dónde subir ni crear, ni buscador.
+var soloEnCarpeta = map[accionAtajo]bool{atajoSubir: true, atajoNuevaCarpeta: true, atajoBuscar: true}
+
+// atajo hace lo que dice la fila de la tecla. Solo en el explorador, que es la pantalla
+// que en la web escucha el teclado; sin red, solo las que no escriben.
 // Devuelve si la tecla hizo algo: una que no aplica ahora (F2 sin un único elemento
 // marcado, Esc sin selección) sigue su camino, que puede ser de otro.
 func (p *Pantalla) atajo(tecla string) bool {
 	f, ok := filaDe(tecla)
-	if !ok || p.seccion != MiUnidad || (f.conRed && p.explor.SinRed()) {
+	if !ok || !p.atajoVale(f) {
 		return false
 	}
 	e := p.explor
@@ -223,6 +235,11 @@ func (p *Pantalla) atajo(tecla string) bool {
 		return false
 	}
 	return true
+}
+
+// atajoVale dice si esa fila se atiende en lo que se está viendo.
+func (p *Pantalla) atajoVale(f filaAtajo) bool {
+	return p.enExplorador() && (!f.conRed || !p.explor.SinRed()) && (!soloEnCarpeta[f.accion] || !p.explor.esPlana())
 }
 
 // papeleraPorTecla es Supr: lo marcado, o lo que tiene el foco, a la papelera.

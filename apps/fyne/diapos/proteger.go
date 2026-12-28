@@ -22,7 +22,7 @@ import (
 //   - `master`: patrón, diseños, tema, temas propios y tamaño del lienzo fijos.
 //   - Cambiar `protect` (o quitarlo) es también cambiar la protección.
 //
-// Gestionar la protección (bloquear, contraseña) es de la web: aquí no hay panel.
+// El panel que la gestiona está en proteger_panel.go.
 
 // Proteccion es `SlidesProtection`. Los dos booleanos van por puntero por lo mismo que
 // los de `Caja`: un `false` explícito se perdería con `omitempty` y `Fiel` tumbaría el
@@ -155,9 +155,13 @@ func (m *Modelo) clonar() *Modelo {
 // intentan el cambio una y otra vez, y el aviso sale una vez, no en cada paso.
 const esperaAviso = 1500 * time.Millisecond
 
+// autorizado dice si quien edita puede tocar lo bloqueado y la propia protección: su dueño, o
+// quien ha presentado la contraseña en esta sesión (`esPropietario() || conClave`).
+func (e *Editor) autorizado() bool { return e.Propietario || e.clave != "" }
+
 // vigilando dice si hay algo bloqueado que cuidar: presentación protegida y quien edita
-// no es su dueño.
-func (e *Editor) vigilando() bool { return !e.Propietario && e.m.Proteccion != nil }
+// no está autorizado.
+func (e *Editor) vigilando() bool { return !e.autorizado() && e.m.Proteccion != nil }
 
 // anotarBase guarda el modelo actual como el último aceptado, o lo suelta si no hay
 // nada que vigilar.
@@ -172,7 +176,7 @@ func (e *Editor) anotarBase() {
 // bloqueado, el modelo vuelve a como estaba (también lo que un arrastre movió en vivo),
 // la diapositiva activa con él, y se avisa. `activa` es la de antes del cambio.
 func (e *Editor) vetado(activa int) bool {
-	if e.base == nil || e.Propietario || !CambioProtegido(e.base, e.m) {
+	if e.base == nil || e.autorizado() || !CambioProtegido(e.base, e.m) {
 		e.anotarBase()
 		return false
 	}
@@ -180,6 +184,7 @@ func (e *Editor) vetado(activa int) bool {
 		*e.m = *c // en el sitio: el lienzo y quien guarda miran este mismo puntero
 	}
 	e.activa = max(0, min(activa, len(e.m.Diapos)-1))
+	e.clavePanel, e.claveBanda = "", "" // el control tocado enseña un valor que no se ha puesto
 	e.recomponer()
 	e.avisarProtegido()
 	return true
@@ -196,13 +201,13 @@ func (e *Editor) avisarProtegido() {
 // diapoFija dice si la diapositiva activa está bloqueada para quien edita. En el
 // patrón no cuenta: lo que se edita entonces es el marco.
 func (e *Editor) diapoFija() bool {
-	return !e.Propietario && !e.patron && e.m.valida(e.activa) && e.m.DiapoBloqueada(e.m.Diapos[e.activa].ID)
+	return !e.autorizado() && !e.patron && e.m.valida(e.activa) && e.m.DiapoBloqueada(e.m.Diapos[e.activa].ID)
 }
 
 // cajaFija dice si la caja `id` de lo que se edita está bloqueada para quien edita: por
 // ella misma, por su diapositiva o, en el patrón, por `master`.
 func (e *Editor) cajaFija(id string) bool {
-	if e.Propietario {
+	if e.autorizado() {
 		return false
 	}
 	if e.patron {

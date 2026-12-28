@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // App es Sytue Diapos entero: la portada con las presentaciones (`DocList.tsx` con
@@ -37,6 +38,8 @@ type App struct {
 	// el de la bóveda, ADR 0086); lo pone el binario al montar la cuenta del servicio.
 	// nil: la entrada no sale.
 	Drive *guardardrive.Destinos
+	// Llamadas es «Llamar desde el documento»; nil, sin él.
+	Llamadas *editor.Llamadas
 	// ElegirImagen y ElegirMedio son los selectores del sistema que se le pasan al
 	// editor: el de «Imagen» y el de «Subir fichero…» de Multimedia.
 	ElegirImagen func(listo func(datos []byte, jpeg bool))
@@ -91,6 +94,9 @@ type abierta struct {
 	// nuevos detrás deja el chip en «sin guardar», como la web («si se tecleó durante el
 	// vuelo, sigue dirty»).
 	cambios, guardados uint64
+	// sobre son las contraseñas de protección que lleva el guardado en marcha: se leen con el
+	// modelo, para que la de una protección recién puesta no salga antes que ella y se pierda.
+	sobre model.Proteccion
 	// tit manda el título nuevo, tras su pausa o al salir.
 	tit editor.Renombrado
 }
@@ -247,7 +253,7 @@ func (a *App) nueva(id, titulo string) *abierta {
 	ed := NuevoEditor(ctx)
 	ed.Idioma = a.Idioma
 	ed.Almacen = a.Almacen
-	ed.ElegirImagen, ed.ElegirMedio = a.ElegirImagen, a.ElegirMedio
+	ed.ElegirImagen, ed.ElegirMedio, ed.ElegirSubtitulos = a.ElegirImagen, a.ElegirMedio, ElegirSubtitulos
 	ctx.Lienzo = ed
 	ctx.Notificar = func(tono ui.TonoAviso, titulo string) { ed.Avisos().Notificar(ui.NuevoAviso(tono, titulo, "")) }
 	// El «Asistente» del carril: el panel de los editores sobre la presentación, si hay
@@ -321,17 +327,15 @@ func (a *App) AbrirID(id, titulo string) {
 			}
 			// Antes de cargar: el dueño toca lo bloqueado de una presentación protegida.
 			ab.ed.Propietario = ap.Rol == "owner"
-			a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error {
-				c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-				defer cancelar()
-				return ap.Doc.Guardar(c, modelo)
-			})
+			a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error { return a.guardarModelo(ab, modelo) })
 			if ap.Escribir {
 				ab.ctx.AlRenombrar = func(s string) { a.renombrar(ab, s) }
 			}
 			a.archivo(ab, id, ap.Escribir)
 			if ap.Rol == "owner" {
-				ab.ctx.Actividad = func(listo func([]api.DocActividad, error)) { a.servicio().Actividad(id, listo) }
+				ab.ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+					a.servicio().Actividad(id, antesDe, listo)
+				}
 			}
 			a.servicio().EngancharGuardarEnDrive(ab.ctx, editor.GuardarEnDrive{
 				Destinos: a.Drive, ID: id,
@@ -398,7 +402,11 @@ func (a *App) archivo(ab *abierta, id string, escribe bool) {
 		srv.HacerCopia(api.Document{ID: id, Kind: api.DocSlides, Title: ctx.Titulo}, a.guardarAntes(ab),
 			func(d api.Document) { a.AbrirID(d.ID, d.Title) }, listo)
 	}
+	ctx.PlantillaOrg = &editor.PlantillaOrg{
+		Servicio: srv, ID: id, Idioma: string(a.Idioma), Antes: func() func() error { return a.guardarAntes(ab) },
+	}
 	a.Fichero.Enganchar(ctx, id, func() func() error { return a.guardarAntes(ab) })
+	a.Llamadas.Enganchar(ctx, id, func() bool { return a.abierta == ab })
 	if escribe {
 		ctx.GuardarVersion = func(etiqueta string) { srv.GuardarVersion(id, etiqueta) }
 		ctx.RestaurarVersion = func(v api.DocVersion) {
@@ -428,7 +436,7 @@ func (a *App) panelCompartir(id, titulo string) *editor.Compartir {
 // servicio son las acciones compartidas de los editores, con la pila de avisos de aquí.
 func (a *App) servicio() editor.Servicio {
 	return editor.Servicio{
-		Svc: a.portada.Svc, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.Carpeta,
+		Svc: a.portada.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.Carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
 }
@@ -516,8 +524,8 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 			var modelo string
 			fyne.DoAndWait(func() {
 				modelo, antes, ab.guardados = ab.ed.Serializar(), ab.guardados, ab.cambios
-				ab.ctx.Guardado = editor.Guardando
-				ab.ctx.Refrescar()
+				ab.sobre = ab.ed.Sobre()
+				ab.marco.PonerGuardado(editor.Guardando)
 			})
 			return guardar(modelo)
 		},
@@ -527,16 +535,16 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 				case err != nil:
 					slog.Warn("diapos: no se pudo guardar", "error", err)
 					// Sigue pendiente: se reintenta solo, y al volver, descargar o cerrar.
-					ab.ctx.Guardado, ab.guardados = editor.FalloAlGuardar, antes
+					ab.guardados = antes
+					ab.marco.PonerGuardado(editor.FalloAlGuardar)
 					if editor.Reintentable(err) {
 						ab.auto.En(editor.ReintentoMS * time.Millisecond)
 					}
 				case ab.cambios > ab.guardados:
-					ab.ctx.Guardado = editor.Sucio
+					ab.marco.PonerGuardado(editor.Sucio)
 				default:
-					ab.ctx.Guardado = editor.Limpio
+					ab.marco.PonerGuardado(editor.Limpio)
 				}
-				ab.ctx.Refrescar()
 			})
 		},
 	}
@@ -547,6 +555,46 @@ func (a *App) poner(ab *abierta, titulo, contenido string, escribir bool, guarda
 	ab.ctx.Refrescar()
 }
 
+// guardarModelo manda la presentación con las contraseñas de su protección, que se olvidan al
+// llegar; si el servidor la rechaza por ella, se vuelve a lo que él tiene.
+func (a *App) guardarModelo(ab *abierta, modelo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	err := ab.doc.Guardar(model.ConProteccion(c, &ab.sobre), modelo)
+	if codigo := editor.RechazoProteccion(err); codigo != "" {
+		return a.adoptarServidor(ab, codigo)
+	}
+	if err == nil {
+		fyne.DoAndWait(func() { ab.ed.sobre.Olvidar(ab.sobre) })
+	}
+	return err
+}
+
+// adoptarServidor es el de `useDocument` de la web: el servidor rechazó el cambio por la
+// protección, así que lo que el lienzo enseña ya no es el documento. Se olvida la contraseña,
+// se vuelve a lo que tiene el servidor y se dice por qué. Si no se puede releer, el error deja
+// el cambio sin guardar y el siguiente intento lo vuelve a probar.
+func (a *App) adoptarServidor(ab *abierta, codigo string) error {
+	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+	defer cancelar()
+	contenido, err := ab.doc.Releer(c)
+	if err != nil {
+		return err
+	}
+	fyne.DoAndWait(func() {
+		if a.abierta == ab {
+			ab.ed.Adoptar(contenido)
+			ab.guardados = ab.cambios
+		}
+		titulo := "slides.msg.protected"
+		if codigo == "protection_password" {
+			titulo = "sheet.msg.wrongPassword"
+		}
+		a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.T(titulo, nil), a.T("sheet.msg.protectionDenied", nil)))
+	})
+	return nil
+}
+
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco
 // no se manda (`setTitle` hace lo mismo): el documento se queda con el que tenía.
 func (a *App) renombrar(ab *abierta, titulo string) {
@@ -554,7 +602,7 @@ func (a *App) renombrar(ab *abierta, titulo string) {
 		return
 	}
 	ab.ctx.Titulo = titulo
-	ab.ctx.Guardado = editor.Sucio
+	ab.marco.PonerGuardado(editor.Sucio)
 	ab.tit.Cambio(titulo)
 }
 

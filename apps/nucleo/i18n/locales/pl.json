@@ -369,7 +369,6 @@
   "shell.lock.faceIdUsage": "Sytue używa Face ID, aby odblokować Twoją sesję po otwarciu aplikacji.",
   "shell.lock.reason": "odblokować sesję Sytue",
   "shell.lock.reasonNotebook": "otworzyć Twój zaszyfrowany notatnik",
-  "shell.lock.rememberNotebook": "Zapamiętaj za pomocą {metodo} na tym urządzeniu",
   "shell.lock.signInBody": "To urządzenie nie może potwierdzić, że to ty, odciskiem palca, twarzą ani hasłem. Aby otworzyć aplikację z włączoną blokadą, zaloguj się kontem Sytue.",
   "shell.lock.signInTitle": "Zaloguj się kontem Sytue",
   "shell.lock.toggle": "Wymagaj {metodo} przy otwieraniu",

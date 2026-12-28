@@ -120,5 +120,6 @@ func destinoMedio(c Caja, dir string) (ruta string, web *url.URL, ok bool) {
 	if os.WriteFile(ruta, crudo, 0o600) != nil {
 		return "", nil, false
 	}
+	dejarSubtitulos(ruta, c.Pistas)
 	return ruta, nil, true
 }

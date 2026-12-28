@@ -118,6 +118,12 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		},
 	}
 	d.Directorio = api.NewDirectorio(s.URL("id"), s.Sesion, nil)
+	// «Llamar desde el documento», en la ventana de Rooms de la web: el título va a Rooms, así que solo
+	// con los documentos del servicio (los que tienen Destinos), no con la bóveda ni en local.
+	llamadas := &editor.Llamadas{
+		Rooms:   api.NewRooms(s.URL("rooms"), s.Sesion, nil),
+		Ventana: func(q string) string { return api.AppURL(s.Apex(), "rooms", "", "pip?"+q) },
+	}
 	// El título es el NOMBRE del producto, que es marca y no se traduce (c.Nombre, el de
 	// FyneApp.toml suelta), y con una presentación abierta su título.
 	d.AlTitulo = func(t string) {
@@ -144,13 +150,13 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
 	mount := func(_ cifrado.Cuenta, facade *api.Slides, destinos *guardardrive.Destinos) cifrado.ApplicationView {
-		d.Drive = destinos
+		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setSlidesClient(facade)
 		d.Arrancar()
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
-				d.Drive = nil
+				d.Drive, d.Llamadas = nil, nil
 				setSlidesClient(nil)
 			},
 		}
@@ -271,7 +277,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 }
 
 func vistaLocalDiapos(d *diapos.App, setSlidesClient func(*api.Slides)) cifrado.ApplicationView {
-	d.Drive = nil
+	d.Drive, d.Llamadas = nil, nil
 	setSlidesClient(nil)
 	if p := d.Portada(); p != nil {
 		p.Estado = editor.SinSesion
@@ -280,7 +286,7 @@ func vistaLocalDiapos(d *diapos.App, setSlidesClient func(*api.Slides)) cifrado.
 	return cifrado.ApplicationView{
 		Object: d.Objeto(),
 		Detach: func() {
-			d.Drive = nil
+			d.Drive, d.Llamadas = nil, nil
 			setSlidesClient(nil)
 		},
 	}

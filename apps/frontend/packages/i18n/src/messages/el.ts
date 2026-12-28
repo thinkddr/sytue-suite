@@ -245,7 +245,6 @@ export const el: Catalog = {
   'shell.lock.signInTitle': 'Σύνδεση με τον λογαριασμό σας στο Sytue',
   'shell.lock.signInBody':
     'Αυτή η συσκευή δεν μπορεί να επιβεβαιώσει ότι είστε εσείς με δακτυλικό αποτύπωμα, πρόσωπο ή κωδικό. Για να ανοίξετε την εφαρμογή με το κλείδωμα ενεργό, συνδεθείτε με τον λογαριασμό σας στο Sytue.',
-  'shell.lock.rememberNotebook': 'Απομνημόνευση με {metodo} σε αυτή τη συσκευή',
   'shell.documentsProvider.openApp': 'Ανοίξτε το Sytue Drive για να δείτε εδώ τα αρχεία σας.',
   'shell.crash.notice': 'Την τελευταία φορά, η εφαρμογή {app} έκλεισε λόγω σφάλματος.',
   'shell.crash.copy': 'Αντιγραφή αναφοράς',

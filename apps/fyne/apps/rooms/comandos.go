@@ -279,6 +279,7 @@ func (sa *Sala) olvidarCanal(id string) {
 			delete(sa.borradores, key)
 		}
 	}
+	sa.envios = slices.DeleteFunc(sa.envios, func(e *envio) bool { return e.mensaje.ChannelID == id })
 	if sa.canalHilo == id && sa.hilo != nil {
 		sa.hilo.Raiz, sa.hilo.Respuestas = Mensaje{}, nil
 		sa.restaurando = true

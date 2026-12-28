@@ -249,7 +249,6 @@ export const de: Catalog = {
   'shell.lock.signInTitle': 'Mit Ihrem Sytue-Konto anmelden',
   'shell.lock.signInBody':
     'Dieses Gerät kann nicht per Fingerabdruck, Gesicht oder Gerätepasswort bestätigen, dass Sie es sind. Um die App mit aktivierter Sperre zu öffnen, melden Sie sich mit Ihrem Sytue-Konto an.',
-  'shell.lock.rememberNotebook': 'Auf diesem Gerät mit {metodo} merken',
   'shell.documentsProvider.openApp': 'Öffnen Sie Sytue Drive, um Ihre Dateien hier zu sehen.',
   'shell.crash.notice': 'Beim letzten Mal wurde {app} wegen eines Fehlers beendet.',
   'shell.crash.copy': 'Bericht kopieren',

@@ -577,6 +577,8 @@ export const et: AppCatalog<typeof en> = {
     'Natiivsed rakendused ühenduvad aadressiga sytue.eu. Kui teie organisatsioonil on oma paigaldus, logige brauseris sisse selle domeenil: komplekt töötab veebis samamoodi.',
   'downloads.yourSystem': 'Teie süsteem',
   'downloads.signInToGet': 'Logi sisse allalaadimiseks',
+  'downloads.direct': 'Laadi alla {format}',
+  'downloads.checksums': 'Kontrolli SHA-256 kontrollsummasid',
   'downloads.store': 'Vaata poes {format}',
   'downloads.soon': 'Varsti poes {format}',
   'downloads.browser.text':
@@ -584,6 +586,7 @@ export const et: AppCatalog<typeof en> = {
   'downloads.browser.link': 'ava Sytue One',
   'platform.macos.req': 'macOS 11 või uuem · Apple Silicon ja Intel',
   'platform.windows.req': 'Windows 10 või uuem · 64-bitine',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bitine (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bitine',
   'platform.ios.req': 'iOS 14 või uuem',
   'platform.android.req': 'Android 6.0 või uuem',

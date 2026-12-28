@@ -95,11 +95,18 @@ func (sa *Sala) repintarPorBloqueo() {
 	sa.P.Canal.Historial.Refresh()
 }
 
+// MostrarPlegado enseña ese mensaje, y solo ese, en el canal y en el hilo abierto.
+func (sa *Sala) MostrarPlegado(m Mensaje) {
+	if sa.mostrados == nil {
+		sa.mostrados = map[string]bool{}
+	}
+	sa.mostrados[m.ID] = true
+	sa.repintarPorBloqueo()
+	sa.cargarHilo(false) // del hilo no se guarda lo que vino, solo lo que se pinta
+}
+
 // entradasModeracion son las del «…» de un mensaje AJENO y de una persona: denunciar
 // el mensaje, bloquear o desbloquear a su autor y, si está plegado, mostrarlo.
-//
-// ponytail: la web enseña «Mostrar» dentro del propio mensaje plegado; aquí va en su
-// menú. Pasa a la fila cuando el historial admita un control dentro del cuerpo.
 func (sa *Sala) entradasModeracion(m Mensaje, canal string) []fyne.CanvasObject {
 	if sa.denuncias() == nil || m.Autor.Bot || m.Autor.ID == sa.Yo || sa.Yo == "" {
 		return nil
@@ -107,13 +114,7 @@ func (sa *Sala) entradasModeracion(m Mensaje, canal string) []fyne.CanvasObject 
 	t := sa.P.T
 	out := []fyne.CanvasObject{ui.NuevoSeparadorMenu()}
 	if sa.plegado(m.Autor.ID, m.ID) {
-		out = append(out, ui.NuevoElementoMenu(t.T("block.show", nil), iconos.Ninguno, func() {
-			if sa.mostrados == nil {
-				sa.mostrados = map[string]bool{}
-			}
-			sa.mostrados[m.ID] = true
-			sa.repintarPorBloqueo()
-		}))
+		out = append(out, ui.NuevoElementoMenu(t.T("block.show", nil), iconos.Ninguno, func() { sa.MostrarPlegado(m) }))
 	}
 	denunciar := ui.NuevoElementoMenu(t.T("report.message", nil), iconos.Ninguno, func() {
 		sa.AbrirDenuncia(m.ID, "", "", m.Autor.Nombre)

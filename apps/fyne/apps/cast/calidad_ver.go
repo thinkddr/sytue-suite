@@ -338,7 +338,7 @@ func (a *App) ponerCalidad(q int) {
 		return
 	}
 	a.ver.cambiando = true
-	pos := viejo.Posicion()
+	pos := a.mandoDe(viejo).Posicion()
 	a.lanzar(func() {
 		f, r, err := a.abrirWebM(ruta)
 		if err == nil {
@@ -366,10 +366,12 @@ func (a *App) ponerCalidad(q int) {
 // relevar pone el reproductor nuevo en el sitio del viejo: mismo instante (lo que
 // avanzó mientras se abría el otro también), misma pausa, volumen y silencio.
 func (a *App) relevar(viejo *video.Reproductor, f *fuenteMedida, r *video.Reproductor, q int) {
-	pausado, silencio := viejo.Pausado(), viejo.Silenciado()
-	if ahora := viejo.Posicion(); !pausado {
+	iba := a.mandoDe(viejo)
+	pausado, silencio := iba.Pausado(), viejo.Silenciado()
+	if ahora := iba.Posicion(); !pausado {
 		r.Buscar(ahora)
 	}
+	a.soltarCorte() // si el viejo estaba cortado, el nuevo sigue por él
 	r.Silenciar(silencio)
 	vol := 1.0
 	if a.visor != nil {
@@ -406,7 +408,7 @@ func (a *App) enchufar(r *video.Reproductor) {
 	}
 	r.AlCambiar = func() {
 		a.enLaInterfaz(func() {
-			if a.esDeVer(r) {
+			if a.esDeVer(r) && !a.cortado(r) {
 				// Una vez por final: el aviso llega también al cambiar cualquier otra cosa.
 				if acabado := r.Terminado(); acabado != a.ver.acabado {
 					a.ver.acabado = acabado
@@ -434,7 +436,7 @@ func (a *App) enchufar(r *video.Reproductor) {
 func (a *App) conectar(r *video.Reproductor) {
 	enPiP := a.pip != nil && a.pip.r == r
 	if a.visor != nil && (!enPiP || (a.ruta == RutaVer && a.pip.id == a.ver.id)) {
-		a.visor.Mando = r
+		a.visor.Mando = a.mandoDe(r)
 		a.visor.Velocidad = r.Velocidad()
 		a.visor.Rehacer()
 	}
@@ -451,6 +453,7 @@ func (a *App) fotograma(r *video.Reproductor, img image.Image) {
 		a.visor.Imagen(img)
 	}
 	if a.esDeVer(r) {
+		a.volverDelCorte(r)
 		a.alAvanzar(r)
 	}
 }

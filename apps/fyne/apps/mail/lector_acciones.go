@@ -191,10 +191,10 @@ func (b *Buzon) copiarCodigo(codigo string) {
 // ---- El menú del pie ----
 
 // conMenu dice si este mensaje tiene algo que ofrecer en su «⋯». A uno de una cuenta externa
-// le quedan sus enlaces: su original no está en Sytue.
+// le quedan citar lo elegido y sus enlaces: su original no está en Sytue.
 func (t *TarjetaMensaje) conMenu() bool {
 	l := t.L
-	return l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil || l.AlEnlaces != nil
+	return l.AlCitar != nil || l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil || l.AlEnlaces != nil
 }
 
 // botonMenu es el «⋯» del pie. Va en el pie y no en la barra del lector porque es de UN
@@ -219,6 +219,9 @@ func (t *TarjetaMensaje) menuMensaje() *ui.Menu {
 	}
 	deMail := func(d string) func(string) *ui.ElementoMenu {
 		return func(texto string) *ui.ElementoMenu { return elementoGlifo(texto, d, false, nil) }
+	}
+	if c := t.elementoCitar(); c != nil {
+		els = append(els, c)
 	}
 	poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
 	poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))

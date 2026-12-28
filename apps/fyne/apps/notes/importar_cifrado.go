@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -201,7 +202,7 @@ func importarVolcadoCifrado(
 // importarCifrado pide la contraseña del volcado, lo descifra en local, deriva una
 // clave nueva para el cuaderno destino y enseña la vista previa antes de escribir nada.
 func (p *Pantalla) importarCifrado(vc volcadoCifrado) {
-	p.dialogoClave(false, nil, func(pass string) (func(bool), error) {
+	p.dialogoClave(false, func(pass string) (func(bool), error) {
 		claveOrigen, err := api.AbrirCifradoNotas(vc.crypto, pass)
 		if err != nil {
 			return nil, err
@@ -218,9 +219,10 @@ func (p *Pantalla) importarCifrado(vc volcadoCifrado) {
 				return
 			}
 			p.dialogoImportarCon(vp, func() {
-				p.iniciar(func() { p.confirmarImportacionCifrada(prep, claveDestino, nuevoCrypto) })
+				p.importarAparte(func() { p.confirmarImportacionCifrada(prep, claveDestino, nuevoCrypto) })
 			}, func() {
 				clear(claveDestino)
+				p.dejarImportacion()
 			})
 		}, nil
 	})
@@ -233,11 +235,15 @@ func (p *Pantalla) confirmarImportacionCifrada(prep preparadoCifrado, claveDesti
 	defer cancelar()
 	r, err := importarVolcadoCifrado(ctx, p.svc, prep, claveDestino, cryptoDestino)
 	if err != nil {
-		p.avisar(ui.AvisoPeligro, p.tr.T("import.failed", nil), "")
+		// Se vuelve por la contraseña: la clave preparada se borra al salir de aquí.
+		p.importacionFallida(err, func() { p.importarCifrado(prep.vc) })
 		return
 	}
+	p.enHilo(p.dejarImportacion)
 	p.cargarCuadernos()
+	recien := &claveRecien{sal: cryptoDestino.Salt, clave: bytes.Clone(claveDestino)}
 	p.enHilo(func() {
+		p.recien.Store(recien) // su contraseña se acaba de escribir para importarlo
 		p.abrirCuaderno(DeCuaderno(r.Notebook))
 		if r.Descartadas > 0 {
 			p.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, p.tr.T("import.someSkipped",

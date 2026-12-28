@@ -420,6 +420,7 @@ func (p *Pantalla) filaDe(c api.Calendar, compartido bool) *FilaCalendario {
 		}
 	}
 	if compartido {
+		f.Titulo = p.tituloDeFila(c)
 		// El permiso viene del servicio («reader» o «writer») y la web lo pinta con dos
 		// claves y dos tonos distintos.
 		if c.Permission == api.PermisoEditar {

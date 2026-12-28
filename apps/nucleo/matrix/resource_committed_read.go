@@ -65,8 +65,11 @@ func (r *ResourceRoom) readVerifiedResourceFrame(ctx context.Context, reference 
 		if err := c.requireEncrypted(bound, reference.RoomID); err != nil {
 			return err
 		}
-		var err error
-		value, err = c.readEncryptedEvent(bound, reference)
+		encrypted, err := c.fetchEncryptedEvent(bound, reference)
+		if err != nil {
+			return err
+		}
+		value, err = c.openEncryptedEvent(bound, reference, encrypted)
 		return err
 	}()
 	c.stateMu.RUnlock()

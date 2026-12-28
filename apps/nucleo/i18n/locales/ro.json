@@ -365,7 +365,6 @@
   "shell.lock.faceIdUsage": "Sytue folosește Face ID pentru a vă debloca sesiunea când deschideți aplicația.",
   "shell.lock.reason": "deblocarea sesiunii Sytue",
   "shell.lock.reasonNotebook": "deschide caietul dumneavoastră criptat",
-  "shell.lock.rememberNotebook": "Ține minte cu {metodo} pe acest dispozitiv",
   "shell.lock.signInBody": "Acest dispozitiv nu poate confirma identitatea dumneavoastră prin amprentă, față sau parolă. Pentru a deschide aplicația cu blocarea activă, conectați-vă cu contul Sytue.",
   "shell.lock.signInTitle": "Conectați-vă cu contul Sytue",
   "shell.lock.toggle": "Solicită {metodo} la deschidere",

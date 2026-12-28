@@ -321,8 +321,12 @@ func (a *App) fotoDeUnFicheroEn(scope cargaContacts, listo func(dataURI string))
 	if a.ElegirFichero == nil || !a.vigente(scope) {
 		return
 	}
-	a.ElegirFichero([]string{".jpg", ".jpeg", ".png", ".webp", ".gif"}, func(datos []byte) {
+	a.ElegirFichero([]string{".jpg", ".jpeg", ".png", ".webp", ".gif"}, func(datos []byte, err error) {
 		if !a.vigente(scope) {
+			return
+		}
+		if err != nil {
+			a.avisar(ui.AvisoPeligro, "photo.updateFailed", "photo.errorRead")
 			return
 		}
 		uri, err := FotoDeFichero(datos)

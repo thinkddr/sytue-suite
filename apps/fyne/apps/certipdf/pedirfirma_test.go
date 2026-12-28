@@ -128,7 +128,7 @@ func TestPedirFirmaDesdeElDialogo(t *testing.T) {
 	fyne.DoAndWait(func() { d = nuevoDialogoPedirFirma(p.dialogo); p.dialogo.pintar = d.vista })
 	hasta(t, func() bool { return d.cargadas && len(d.pedidas) == 1 })
 	fyne.DoAndWait(func() {
-		d.email.PonerTexto("irati@acme.eu")
+		d.firmantes[0].PonerTexto("irati@acme.eu")
 		d.mensaje.PonerTexto("antes del viernes")
 		d.enviar()
 	})
@@ -174,7 +174,7 @@ func TestPedirFirmaAFueraPreguntaAntes(t *testing.T) {
 	})
 	var d *dialogoPedirFirma
 	fyne.DoAndWait(func() { d = nuevoDialogoPedirFirma(p.dialogo); p.dialogo.pintar = d.vista })
-	fyne.DoAndWait(func() { d.email.PonerTexto("@leire"); d.enviar() })
+	fyne.DoAndWait(func() { d.firmantes[0].PonerTexto("@leire"); d.enviar() })
 	hasta(t, func() bool { return !d.enviando && d.fuera == "Leire" })
 	if d.hecho != "" || d.error != "" {
 		t.Fatalf("sin confirmar ya dice algo: %q %q", d.hecho, d.error)
@@ -283,7 +283,7 @@ func TestPedirFirmaConLasPiezasDeLaSuite(t *testing.T) {
 	for estado, tono := range map[string]ui.Tono{
 		api.PDFFirmaPendiente: ui.InsigniaInfo, api.PDFFirmaFirmada: ui.InsigniaExito,
 		api.PDFFirmaRechazada: ui.InsigniaPeligro, api.PDFFirmaCancelada: ui.InsigniaNeutra,
-		"en_espera": ui.InsigniaNeutra, "caducada": ui.InsigniaAviso,
+		api.PDFFirmaEnEspera: ui.InsigniaNeutra, api.PDFFirmaVencida: ui.InsigniaAviso,
 	} {
 		if got := tonoDeEstado(estado); got != tono {
 			t.Errorf("tonoDeEstado(%q) = %v, quiero %v", estado, got, tono)
@@ -307,11 +307,11 @@ func TestPedirFirmaConLasPiezasDeLaSuite(t *testing.T) {
 	fyne.DoAndWait(func() {
 		v := d.vista(ancho)
 		// El correo es `<Input>` md y el mensaje `<Textarea>`, a todo el ancho.
-		if got, quiero := d.email.MinSize().Height, ui.AltoCampo(ui.CampoMD); got != quiero {
+		if got, quiero := d.firmantes[0].MinSize().Height, ui.AltoCampo(ui.CampoMD); got != quiero {
 			t.Errorf("alto del correo = %v, quiero el de Input md %v", got, quiero)
 		}
-		if d.email.MinSize().Width != ancho || d.mensaje.MinSize().Width != ancho {
-			t.Errorf("campos a %v y %v, quiero %v", d.email.MinSize().Width, d.mensaje.MinSize().Width, ancho)
+		if d.firmantes[0].MinSize().Width != ancho || d.mensaje.MinSize().Width != ancho {
+			t.Errorf("campos a %v y %v, quiero %v", d.firmantes[0].MinSize().Width, d.mensaje.MinSize().Width, ancho)
 		}
 		// La pedida firmada lleva su insignia de éxito y «Abrir el firmado» es un botón
 		// fantasma xs.
@@ -333,7 +333,7 @@ func TestPedirFirmaConLasPiezasDeLaSuite(t *testing.T) {
 		}
 	})
 
-	fyne.DoAndWait(func() { d.email.PonerTexto("@leire"); d.enviar() })
+	fyne.DoAndWait(func() { d.firmantes[0].PonerTexto("@leire"); d.enviar() })
 	hasta(t, func() bool { return !d.enviando && d.fuera == "Leire" })
 	fyne.DoAndWait(func() {
 		avisos := deTipo[*ui.AyudaEnLinea](d.vista(ancho))
@@ -373,7 +373,7 @@ func TestConElDrivePrivadoNoSePideFirmaYSeDicePorQue(t *testing.T) {
 		p.abrirDialogo(DialogoPedirFirma)
 		d = nuevoDialogoPedirFirma(p.dialogo)
 		p.dialogo.pintar = d.vista
-		d.email.PonerTexto("irati@acme.eu")
+		d.firmantes[0].PonerTexto("irati@acme.eu")
 		d.enviar()
 	})
 	if !d.privado || d.enviando {

@@ -114,8 +114,8 @@ sumas() {
   # portátil (find/xargs de BSD, sin -printf ni -d) y corre en el CI (GNU), y el
   # listado es plano, de un solo directorio. `[ -f ]` deja fuera directorios que
   # se llamen como un instalador, que es lo que miraba `-type f`.
-  nombres="$(cd "$dir" && for f in *.dmg *-installer.exe *-linux-*.tar.xz; do
-    [ -f "$f" ] && printf '%s\n' "$f"
+  nombres="$(cd "$dir" && for f in *.dmg *-installer.exe *-linux-*.tar.xz *-linux-*.deb; do
+    if [ -f "$f" ]; then printf '%s\n' "$f"; fi
   done | LC_ALL=C sort)"
   [ -n "$nombres" ] || { echo "no hay ningún instalador en $dir" >&2; return 1; }
   printf '# sytue-instaladores 1\n# version: %s\n# commit: %s\n' "$version" "$commit"

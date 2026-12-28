@@ -7,6 +7,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -189,13 +190,16 @@ func (p *Pantalla) franjaPeticion() fyne.CanvasObject {
 // dialogoPedirFirma es `PedirFirma`: el correo, el mensaje, y cómo van las pedidas de
 // este documento.
 type dialogoPedirFirma struct {
-	a            *dialogoAbierto
-	email        *ui.Entrada
-	mensaje      *ui.AreaTexto
-	error, hecho string
-	enviando     bool
-	pedidas      []api.PDFPeticionFirma
-	cargadas     bool
+	a *dialogoAbierto
+	// firmantes son los campos de quienes firman, en su orden; siempre hay uno.
+	firmantes []*ui.Entrada
+	mensaje   *ui.AreaTexto
+	// caduca y recordar son los elegidos de `caducidades` y `recordatorios`.
+	caduca, recordar int
+	error, hecho     string
+	enviando         bool
+	pedidas          [][]api.PDFPeticionFirma
+	cargadas         bool
 	// privado: el PDF está en el Drive privado del dispositivo y no se puede pedir
 	// firma a nadie (ver arriba).
 	privado bool
@@ -207,13 +211,8 @@ type dialogoPedirFirma struct {
 func nuevoDialogoPedirFirma(a *dialogoAbierto) *dialogoPedirFirma {
 	// Los campos son los de la suite tal cual (`<Input>` y `<Textarea>` en un
 	// `FieldGroup`), no los compactos del resto de diálogos: así está la web.
-	d := &dialogoPedirFirma{a: a, email: ui.NuevaEntrada(""), privado: sinServidor(a.p.doc)}
-	d.email.AlCambiar(func(string) {
-		if d.fuera != "" {
-			d.fuera, d.confirmar = "", ""
-			d.a.rehacer()
-		}
-	})
+	d := &dialogoPedirFirma{a: a, privado: sinServidor(a.p.doc)}
+	d.firmantes = []*ui.Entrada{d.nuevoFirmante()}
 	d.mensaje = ui.NuevaAreaTexto("")
 	d.mensaje.Filas = 3
 	d.recargar()
@@ -233,11 +232,7 @@ func (d *dialogoPedirFirma) recargar() {
 		fyne.Do(func() {
 			d.cargadas, d.pedidas = true, nil
 			if err == nil {
-				for _, x := range ps.Pedidas {
-					if x.Ruta == doc.Ruta() {
-						d.pedidas = append(d.pedidas, x)
-					}
-				}
+				d.pedidas = ps.PedidasDe(doc.Ruta())
 			}
 			d.a.rehacer()
 		})
@@ -246,26 +241,34 @@ func (d *dialogoPedirFirma) recargar() {
 
 func (d *dialogoPedirFirma) enviar() {
 	doc := d.a.p.doc
-	email := strings.TrimSpace(d.email.Texto())
-	if doc == nil || email == "" || d.enviando || d.privado {
+	quienes := d.quienes()
+	if doc == nil || len(quienes) == 0 || d.enviando || d.privado {
 		return
 	}
 	d.enviando, d.error, d.hecho = true, "", ""
 	d.a.rehacer()
-	mensaje, confirmar, nombre := strings.TrimSpace(d.mensaje.Texto()), d.confirmar, cmp.Or(d.fuera, email)
+	pide := api.PDFPedirFirma{
+		Firmantes: quienes, Mensaje: strings.TrimSpace(d.mensaje.Texto()), Confirmar: d.confirmar,
+		CaducaDias: caducidades[d.caduca].dias, RecordarDias: recordatorios[d.recordar].dias,
+	}
+	nombre := cmp.Or(d.fuera, quienes[0])
 	go func() {
 		ctx, parar := context.WithTimeout(d.a.p.ctx, plazo)
 		defer parar()
-		_, err := doc.pdf.PedirFirma(ctx, doc.Ruta(), email, mensaje, confirmar)
+		err := doc.pdf.PedirFirma(ctx, doc.Ruta(), pide)
 		fyne.Do(func() {
 			d.enviando = false
 			if quien, conf, ok := api.PDFFirmaDeFuera(err); ok {
-				d.fuera, d.confirmar = cmp.Or(quien, email), conf
+				d.fuera, d.confirmar = cmp.Or(quien, quienes[0]), conf
 			} else if err != nil {
 				d.error = d.a.p.mensajeDeError(err, "pdf.error.apply")
 			} else {
-				d.hecho = d.a.p.tv("pdf.dialog.pedirFirma.sent", i18n.Vars{"name": nombre})
-				d.email.PonerTexto("")
+				clave := "pdf.dialog.pedirFirma.sent"
+				if len(quienes) > 1 {
+					clave = "pdf.dialog.pedirFirma.sentChain"
+				}
+				d.hecho = d.a.p.tv(clave, i18n.Vars{"name": nombre})
+				d.firmantes = []*ui.Entrada{d.nuevoFirmante()}
 				d.mensaje.PonerTexto("")
 				d.fuera, d.confirmar = "", ""
 				d.recargar()
@@ -330,7 +333,7 @@ func tonoDeEstado(estado string) ui.Tono {
 		return ui.InsigniaExito
 	case api.PDFFirmaRechazada:
 		return ui.InsigniaPeligro
-	case "caducada": // el barrido la deja así (mig. 0034); nucleo aún no tiene constante
+	case api.PDFFirmaVencida:
 		return ui.InsigniaAviso
 	default:
 		return ui.InsigniaNeutra
@@ -349,11 +352,12 @@ func (d *dialogoPedirFirma) vista(ancho float32) fyne.CanvasObject {
 			container.New(ui.Margen{Izq: ancho - fila.MinSize().Width}, fila))
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	d.email.Ancho, d.mensaje.Ancho = ancho, ancho
+	d.mensaje.Ancho = ancho
 	partes := []fyne.CanvasObject{
 		ui.NuevoParrafo(a.t("pdf.dialog.pedirFirma.help"), tema.TextoXS, ui.Normal, "text-muted", v).A(ancho),
-		ui.GrupoCampo(a.t("pdf.dialog.pedirFirma.email"), false, d.email, "", ""),
+		d.quienFirma(ancho),
 		ui.GrupoCampo(a.t("pdf.dialog.pedirFirma.message"), false, d.mensaje, "", ""),
+		d.plazos(ancho),
 	}
 	// El error y lo hecho son `FieldHint` de peligro y de éxito: con su icono, no solo
 	// con el color.
@@ -394,8 +398,8 @@ func (d *dialogoPedirFirma) vista(ancho float32) fyne.CanvasObject {
 	if d.cargadas && len(d.pedidas) == 0 {
 		lista = append(lista, notaDialogo(a.t("pdf.dialog.pedirFirma.none"), ancho))
 	}
-	for _, x := range d.pedidas {
-		lista = append(lista, d.fila(x))
+	for _, grupo := range d.pedidas {
+		lista = append(lista, d.grupo(grupo, ancho))
 	}
 	partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(3)},
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, lista...)))
@@ -404,7 +408,7 @@ func (d *dialogoPedirFirma) vista(ancho float32) fyne.CanvasObject {
 
 // fila es una pedida: a quién, cómo va (su insignia) y lo que se puede hacer con ella,
 // con los botones fantasma `xs` de la web.
-func (d *dialogoPedirFirma) fila(x api.PDFPeticionFirma) fyne.CanvasObject {
+func (d *dialogoPedirFirma) fila(x api.PDFPeticionFirma, enCadena bool, ancho float32) fyne.CanvasObject {
 	a := d.a
 	estado := ui.NuevaInsignia(a.t("pdf.signatureRequest.status."+x.Estado), tonoDeEstado(x.Estado))
 	acciones := []fyne.CanvasObject{estado}
@@ -431,7 +435,13 @@ func (d *dialogoPedirFirma) fila(x api.PDFPeticionFirma) fyne.CanvasObject {
 		boton("pdf.dialog.pedirFirma.cancel", func() { d.cancelar(id) })
 	}
 	derecha := container.New(filaCentrada{hueco: tema.Espacio(2)}, acciones...)
-	quien := ui.NuevoRotulo(x.CorreoDestino, tema.TextoXS, ui.Normal, "text")
+	texto := x.CorreoDestino
+	if enCadena {
+		texto = strconv.Itoa(x.Turno+1) + ". " + texto
+	}
+	quien := ui.NuevoRotulo(texto, tema.TextoXS, ui.Normal, "text")
+	quien.Truncar = true
+	cabe := min(ui.Medir(texto, tema.TextoXS, ui.Normal).Width, ancho-derecha.MinSize().Width-tema.Espacio(2))
 	// `items-center`: el correo a media altura de la insignia y los botones.
-	return container.NewBorder(nil, nil, container.NewCenter(quien), derecha)
+	return container.NewBorder(nil, nil, container.NewCenter(container.New(anchoFijo{ancho: cabe}, quien)), derecha)
 }

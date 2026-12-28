@@ -3716,6 +3716,15 @@ function OrganizePdfDialog({
       .map((x) => x.trim())
       .filter((x) => x !== '');
     const i = partes.indexOf(String(n));
+    if (i < 0 && elegida(n)) {
+      // Está dentro de un rango: se quita del rango, no se añade otra vez al final.
+      setPaginas(
+        expandirPaginas(paginas, total)
+          .filter((p) => p !== n)
+          .join(','),
+      );
+      return;
+    }
     if (i >= 0) partes.splice(i, 1);
     else partes.push(String(n));
     setPaginas(partes.join(','));

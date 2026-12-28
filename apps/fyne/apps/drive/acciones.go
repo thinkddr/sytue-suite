@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,9 +74,9 @@ func (p *Pantalla) AccionesDe(el Elemento, sinRed, favorito bool) []accionMenu {
 	add(el.Carpeta && el.ID != "" && !sinRed, accionMenu{texto: t("action.downloadZip"), cuerpo: glifoDescargar, hacer: func() {
 		go p.bajarZip(nil, []string{el.ID}, el.Nombre)
 	}})
-	// Solo en un resultado de búsqueda, que cruza el árbol: en una carpeta ya se está en
-	// la suya.
-	add(p.explor.EnBusqueda && p.ubicable(el, sinRed), accionMenu{texto: t("action.showInFolder"), cuerpo: glifoCarpeta, hacer: func() { p.mostrarEnSuCarpeta(el) }})
+	// Solo en lo que cruza el árbol —una búsqueda, «Recientes», «Favoritos»—: en una
+	// carpeta ya se está en la suya.
+	add(p.explor.conUbicacion() && p.ubicable(el, sinRed), accionMenu{texto: t("action.showInFolder"), cuerpo: glifoCarpeta, hacer: func() { p.mostrarEnSuCarpeta(el) }})
 	add(!sinRed, accionMenu{texto: t("action.rename"), cuerpo: glifoLapiz, hacer: func() { p.pedirRenombrar(el) }})
 	add(!sinRed, accionMenu{texto: t("action.move"), cuerpo: glifoMover, hacer: func() { p.pedirMover(el) }})
 	add(!sinRed, accionMenu{texto: t("action.copy"), cuerpo: glifoCopia, hacer: func() { go p.copiar(el) }})
@@ -89,6 +90,7 @@ func (p *Pantalla) AccionesDe(el Elemento, sinRed, favorito bool) []accionMenu {
 	// «Detalles» (detalles.go), detrás del historial como en la web. Lo reúne el servicio
 	// a partir del id: sin id no hay a quién preguntar, y sin red no hay servicio.
 	add(conDetalles(el, sinRed), accionMenu{texto: t("details.action"), icono: iconos.Informacion, hacer: func() { p.pedirDetalles(el) }})
+	add(p.puedeOrganizar(el, sinRed), accionMenu{texto: t("pdf.organize"), cuerpo: glifoCopia, hacer: func() { p.pedirOrganizar(el) }})
 	// «Abrir en Sytue PDF» va con el verbo del producto: ahí se ve, se anota, se rellena
 	// y se firma. El enlace lo arma `api.RutaDeApertura`, que es el de la web.
 	add(!sinRed && fichero && Extension(el.Nombre) == "pdf",
@@ -192,8 +194,8 @@ func (p *Pantalla) accionesMasLote() []accionMenu {
 			p.pedirRenombrarVarios(sel)
 		}},
 	}
-	// La carpeta nace en la que está abierta: en una búsqueda no se sabría dónde.
-	if !p.explor.EnBusqueda {
+	// La carpeta nace en la que está abierta: en lo que cruza el árbol no se sabría dónde.
+	if !p.explor.conUbicacion() {
 		out = append(out, accionMenu{texto: t("files.selection.newFolder"), cuerpo: glifoCarpeta, hacer: p.pedirCarpetaConSeleccion})
 	}
 	return out
@@ -561,15 +563,47 @@ func (p *Pantalla) alternarFavorito(el Elemento, quiere bool) {
 	if el.ID == "" {
 		return
 	}
-	p.favoritos[el.ID] = quiere
-	go func() {
+	p.ponerFavoritos([]Elemento{el}, quiere)
+	p.enSegundoPlano(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
 		if err := p.svc.SetFavorite(ctx, claseDe(el), el.ID, quiere); err != nil {
-			enHilo(func() { p.favoritos[el.ID] = !quiere })
+			enHilo(func() { p.ponerFavoritos([]Elemento{el}, !quiere) })
+			p.recargarFavoritos()
 			p.avisar(ui.AvisoPeligro, p.tr.T("files.favorite.failed", nil), "")
 		}
-	}()
+	})
+}
+
+// ponerFavoritos apunta la estrella y la enseña. En «Favoritos», lo que la pierde sale de la
+// lista. Se llama en la rutina de la interfaz.
+func (p *Pantalla) ponerFavoritos(els []Elemento, quiere bool) {
+	e := p.explor
+	fuera := map[string]bool{}
+	for _, el := range els {
+		p.favoritos[el.ID] = quiere
+		fuera[el.ID] = !quiere
+	}
+	if e.Plana == Favoritos && !quiere {
+		e.Elementos = slices.DeleteFunc(slices.Clone(e.Elementos), func(el Elemento) bool { return fuera[el.ID] })
+		for id := range fuera {
+			delete(e.Seleccion, id)
+		}
+		if e.Fase == Exito && len(e.Elementos) == 0 {
+			e.Fase = Vacia
+		}
+	}
+	p.Repintar()
+}
+
+// recargarFavoritos vuelve a pedir la lista si es lo que se mira: al quitar una estrella que
+// el servicio no aceptó, la fila ya se había ido. Corre fuera de la interfaz.
+func (p *Pantalla) recargarFavoritos() {
+	mirando := false
+	fyne.DoAndWait(func() { mirando = p.seccion == Favoritos })
+	if mirando {
+		p.cargarDestacados()
+	}
 }
 
 // cargarFavoritos trae los ids con estrella una vez: el menú dice «Añadir» o «Quitar»
@@ -588,6 +622,7 @@ func (p *Pantalla) cargarFavoritos() {
 		for _, x := range favs {
 			p.favoritos[x.ID] = true
 		}
+		p.Repintar() // la lista enseña la estrella junto al nombre
 	})
 }
 
@@ -633,7 +668,11 @@ func (p *Pantalla) org() string {
 func (p *Pantalla) recargarVista() {
 	var busqueda, enPapelera bool
 	var consulta, carpeta string
+	var plana func()
 	fyne.DoAndWait(func() {
+		if p.enExplorador() && p.explor.esPlana() {
+			plana = p.cargadorDe(p.seccion)
+		}
 		busqueda, consulta, carpeta = p.explor.EnBusqueda, strings.TrimSpace(p.explor.Consulta), p.carpetaActual()
 		enPapelera = p.seccion == Papelera
 	})
@@ -643,6 +682,11 @@ func (p *Pantalla) recargarVista() {
 	}
 	if busqueda {
 		p.ejecutarBusqueda(consulta)
+		return
+	}
+	if plana != nil {
+		plana()
+		p.cargarFijadas()
 		return
 	}
 	p.cargarCarpeta(carpeta)

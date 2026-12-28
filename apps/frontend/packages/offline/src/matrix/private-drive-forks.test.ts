@@ -65,6 +65,8 @@ async function two() {
     };
     const slow = first();
     await reached;
+    // «El último» lo dice la fecha: en el mismo milisegundo desempata el identificador.
+    for (const now = Date.now(); Date.now() === now;) await Bun.sleep(1);
     await second();
     go();
     await slow;

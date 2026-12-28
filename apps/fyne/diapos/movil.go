@@ -4,6 +4,8 @@
 package diapos
 
 import (
+	"cmp"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
@@ -53,10 +55,11 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	ro := c.SoloLectura
 	diapo := e.m.Diapos[e.activa]
 
-	dispBtns := make([]fyne.CanvasObject, 0, len(Disposiciones))
-	for _, d := range Disposiciones {
+	disenos := e.m.Disenos(e.t)
+	dispBtns := make([]fyne.CanvasObject, 0, len(disenos))
+	for _, d := range disenos {
 		id := d.ID
-		b := editor.NuevoBotonFichaMovil(iconos.EdNinguno, c.Traducir(d.Clave), false, func() {
+		b := editor.NuevoBotonFichaMovil(iconos.EdNinguno, cmp.Or(d.Nombre, id), diapo.Diseno == id, func() {
 			e.AplicarDisposicion(id)
 			cerrar()
 		})
@@ -79,11 +82,15 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 		fondos = append(fondos, m)
 	}
 
-	temas := make([]fyne.CanvasObject, 0, len(temasSelector))
-	for _, th := range temasSelector {
-		id := th.ID
-		b := editor.NuevoBotonFichaMovil(iconos.EdNinguno, c.Traducir(th.Clave), e.m.Tema == id, func() {
-			e.cambiar(func() { e.m.PonerTema(id) }, true)
+	opciones := e.opcionesTema()
+	temas := make([]fyne.CanvasObject, 0, len(opciones))
+	for _, o := range opciones {
+		id := o.Valor
+		b := editor.NuevoBotonFichaMovil(iconos.EdNinguno, o.Rotulo, e.m.Tema == id, func() {
+			if id == valorPersonalizar { // su panel está debajo de esta hoja
+				cerrar()
+			}
+			e.ElegirTema(id)
 		})
 		b.Inerte = ro
 		temas = append(temas, b)
@@ -130,6 +137,10 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 				cerrar()
 			}),
 			oculta,
+			editor.NuevoBotonFichaMovil(iconos.EdCandado, c.Traducir("slides.protect"), e.abajo == abajoProteger, func() {
+				cerrar()
+				e.alternarAbajo(abajoProteger)
+			}),
 		),
 	)...)
 }
@@ -149,6 +160,10 @@ func (e *Editor) fichasDeObjeto(c *editor.Contexto, cerrar func()) []fyne.Canvas
 		ficha(iconos.EdObjeto, "slides.object.format", e.abajo == abajoObjeto, false, func() { e.alternarAbajo(abajoObjeto) }),
 		ficha(iconos.EdBrocha, pincel, e.pincel != nil, false, func() { c.Mandar(editor.CopiarFormato, "") }),
 		ficha(iconos.EdCambiarImagen, "slides.bgImage", false, e.ElegirImagen == nil, func() { e.elegirImagen(e.ponerImagenFondo) }),
+	}
+	if e.medioElegido() != nil {
+		fichas = append(fichas, ficha(iconos.EdLeyenda, "slides.subs", e.abajo == abajoSubtitulos, false,
+			func() { e.alternarAbajo(abajoSubtitulos) }))
 	}
 	if e.m.Diapos[e.activa].ImagenFondo != "" {
 		fichas = append(fichas, ficha(iconos.EdCerrar, "slides.bgImage.remove", false, false, func() { e.ponerImagenFondo("") }))

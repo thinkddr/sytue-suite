@@ -4,6 +4,7 @@
 package diapos
 
 import (
+	"cmp"
 	"slices"
 	"strconv"
 	"strings"
@@ -58,10 +59,11 @@ func (e *Editor) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 
 	// Disposición: el selector hace de menú de comando; su primera opción es el rótulo
 	// y vuelve a ella tras aplicar una plantilla.
-	disposiciones := make([]editor.Opcion, 0, 1+len(Disposiciones))
+	disenos := e.m.Disenos(e.t)
+	disposiciones := make([]editor.Opcion, 0, 1+len(disenos))
 	disposiciones = append(disposiciones, editor.Opcion{Valor: "", Rotulo: c.Traducir("slides.layout.placeholder")})
-	for _, d := range Disposiciones {
-		disposiciones = append(disposiciones, editor.Opcion{Valor: d.ID, Rotulo: c.Traducir(d.Clave)})
+	for _, d := range disenos {
+		disposiciones = append(disposiciones, editor.Opcion{Valor: d.ID, Rotulo: cmp.Or(d.Nombre, d.ID)})
 	}
 	var disp *editor.SelectorCinta
 	disp = selector("slides.layout", anchoSelectorDisposicion, disposiciones, "", func(v string) {

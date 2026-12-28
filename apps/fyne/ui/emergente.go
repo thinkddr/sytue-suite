@@ -56,11 +56,9 @@ type Emergente struct {
 	desplazable bool
 	// aSangre es el panel de borde a borde de MostrarEmergenteASangre: sin esquinas.
 	aSangre bool
-	// disparador es de quien cuelga un popover; sitio y mide, dónde estaba la última vez que se
-	// le vio.
+	// disparador es de quien cuelga un popover.
 	disparador  fyne.CanvasObject
-	sitio       fyne.Position
-	mide        fyne.Size
+	sitio       SitioAncla
 	recortado   bool
 	desplaza    *container.Scroll
 	fluido      *fyne.Container
@@ -113,9 +111,26 @@ func ColocarPopover(disparador fyne.Position, tamDisparador, panel, ventana fyne
 	return fyne.NewPos(tope(x, panel.Width, ventana.Width), tope(y, panel.Height, ventana.Height))
 }
 
+// SitioAncla recuerda dónde estaba el control del que cuelga un panel abierto. La pantalla de
+// debajo se rehace con el panel puesto —llega un correo, pasa el minuto— y el control de antes
+// deja de estar en la ventana: la siguiente vez que se coloca, el menú saltaba a la esquina.
+type SitioAncla struct {
+	pos  fyne.Position
+	mide fyne.Size
+}
+
+// De es dónde está `o` en la ventana y lo que mide; si ya no está, dónde estuvo.
+func (a *SitioAncla) De(o fyne.CanvasObject) (fyne.Position, fyne.Size) {
+	// El origen es también lo que se contesta de uno que no está.
+	if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(o); !abs.IsZero() || a.mide.IsZero() {
+		a.pos, a.mide = abs, o.Size()
+	}
+	return a.pos, a.mide
+}
+
 // MostrarPopover despliega `contenido` como Popover.tsx. Ver el tipo.
 func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
-	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador, mide: disparador.Size()}
+	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador}
 	e.ExtendBaseWidget(e)
 	c := lienzoDe(disparador)
 	if c == nil {
@@ -129,11 +144,8 @@ func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 		tam.Width = max(min(tam.Width, disponible.Width-2*MargenVentana), 0)
 		interior := max(tam.Width-2*(tema.Borde+e.relleno), 0)
 		tam.Height = min(AltoA(contenido, interior)+2*(tema.Borde+e.relleno), max(disponible.Height-2*MargenVentana, 0))
-		// El origen es también lo que se contesta de uno que no está en la ventana.
-		if abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(e.disparador); !abs.IsZero() {
-			e.sitio, e.mide = abs, e.disparador.Size()
-		}
-		return ColocarPopover(e.sitio, e.mide, tam, disponible), tam
+		abs, mide := e.sitio.De(e.disparador)
+		return ColocarPopover(abs, mide, tam, disponible), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar
@@ -264,8 +276,8 @@ func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) 
 	}
 	e.capa = nuevaCapa(nuevoVeloCruzado(e.Cerrar), e, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
 		tam := MedidaEmergente(contenido, relleno)
-		abs := fyne.CurrentApp().Driver().AbsolutePositionForObject(disparador)
-		return ColocarEmergente(abs, disparador.Size(), tam, ventana), tam
+		abs, mide := e.sitio.De(disparador)
+		return ColocarEmergente(abs, mide, tam, ventana), tam
 	})
 	e.capa.sombra = NuevaSombra(tema.SombraMD, tema.RadioLG)
 	e.capa.alDescartar = e.Cerrar

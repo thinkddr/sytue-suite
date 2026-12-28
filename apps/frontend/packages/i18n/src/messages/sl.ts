@@ -236,7 +236,6 @@ export const sl: Catalog = {
   'shell.lock.signInTitle': 'Prijavite se s svojim računom Sytue',
   'shell.lock.signInBody':
     'Ta naprava ne more s prstnim odtisom, obrazom ali geslom potrditi, da ste to vi. Za odpiranje aplikacije z vklopljenim zaklepanjem se prijavite s svojim računom Sytue.',
-  'shell.lock.rememberNotebook': 'Zapomni si z {metodo} v tej napravi',
   'shell.documentsProvider.openApp': 'Odprite Sytue Drive, da boste tukaj videli svoje datoteke.',
   'shell.crash.notice': 'Zadnjič se je aplikacija {app} zaprla zaradi napake.',
   'shell.crash.copy': 'Kopiraj poročilo',

@@ -54,6 +54,10 @@ type Cabecera struct {
 	menu         *ui.Menu
 	// chip es el «Guardado hace 2 min»: abre el historial o, en error, reintenta.
 	chip *ChipGuardado
+	// presentes son los avatares de quien más tiene el documento abierto.
+	presentes *filaPresentes
+	// llamar es «Llamar desde el documento», o «Unirse a la llamada».
+	llamar *ui.Boton
 
 	// AlFormato, AlMas y HojaAbierta enlazan la cabecera móvil de 52 px con las hojas
 	// del dock móvil (`DockMovil`); las cablea NuevoMarco.
@@ -151,6 +155,10 @@ func NuevaCabecera(ctx *Contexto, alVolver func()) *Cabecera {
 	c.chip = &ChipGuardado{}
 	c.chip.AlPulsar = c.pulsarChip
 	c.chip.ExtendBaseWidget(c.chip)
+	c.presentes = nuevaFilaPresentes(ctx)
+	c.llamar = ui.NuevoBoton("", func() { ctx.Llamar() }).Con(ui.Fantasma, ui.TallaSM)
+	c.llamar.Glifo = iconos.TrazoEd(iconos.EdVideo, IconoBotonCinta, "primary-text", v)
+	c.llamar.TamIcono = IconoBotonCinta
 	c.Sincronizar()
 	return c
 }
@@ -260,6 +268,7 @@ func (c *Cabecera) Sincronizar() {
 	}
 	c.descargar.Refresh()
 	c.compartir.Refresh()
+	c.presentes.alDia()
 	c.marcarGuardado()
 }
 
@@ -442,7 +451,7 @@ func (r *cabeceraRenderer) Objects() []fyne.CanvasObject {
 		r.fondo, r.acento, r.linea, r.c.volver, r.c.marca.Objeto(), r.c.filete, r.c.titulo, r.c.chip,
 		r.c.deshacer, r.c.rehacer, r.c.comentarios, r.c.inspector,
 		r.c.vistaMovil, r.c.formatoMovil, r.c.presentar, r.c.mas,
-		r.c.compartir, r.c.descargar,
+		r.c.compartir, r.c.descargar, r.c.llamar, r.c.presentes,
 	}
 }
 
@@ -482,6 +491,8 @@ func (r *cabeceraRenderer) layoutMovil(t fyne.Size) {
 	r.c.formatoMovil.Hide()
 	r.c.presentar.Hide()
 	r.c.mas.Hide()
+	r.c.presentes.Hide()
+	r.c.llamar.Hide()
 
 	lado := max(ui.SueloTactil(LadoBotonCinta), LadoBotonMovil)
 	yBtn := (t.Height - tema.Borde - lado) / 2
@@ -629,6 +640,23 @@ func (r *cabeceraRenderer) layoutEscritorio(t fyne.Size) {
 		q.Resize(m)
 		der -= tema.Espacio(0.5)
 	}
+	// «Llamar» y, delante, los avatares, si caben.
+	r.c.ponerLlamar(t.Width)
+	for _, o := range []fyne.CanvasObject{r.c.llamar, r.c.presentes} {
+		m := o.MinSize()
+		if o == fyne.CanvasObject(r.c.llamar) && r.c.ctx.Llamada == nil {
+			continue
+		}
+		x := der - HuecoCabecera - m.Width
+		if m.Width == 0 || x < finChip {
+			o.Hide()
+			continue
+		}
+		o.Show()
+		o.Move(fyne.NewPos(x, (t.Height-tema.Borde-m.Height)/2))
+		o.Resize(m)
+		der = x
+	}
 }
 
 func (r *cabeceraRenderer) Refresh() {
@@ -640,6 +668,7 @@ func (r *cabeceraRenderer) Refresh() {
 	r.c.filete.FillColor = tema.Color("border", v)
 	r.c.marca.TenirCon(tema.Color("product-tile-ring", v))
 	r.c.descargar.Glifo.Tenir("primary-text", v)
+	r.c.llamar.Glifo.Tenir("primary-text", v)
 	if s := r.c.Size(); s.Width > 0 {
 		r.Layout(s) // el chip cambia de texto con el reloj, y en un móvil se recorta
 	}

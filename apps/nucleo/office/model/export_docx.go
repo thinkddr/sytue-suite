@@ -173,6 +173,18 @@ func (w *docxWriter) bloquesCuerpo(title string, blocks []xblock) {
 	if title != "" {
 		w.para(xpara{style: "Title", runs: []xrun{{text: title}}})
 	}
+	w.bloques(blocks)
+	if w.pending != "" { // un documento sin párrafos: los comentarios de punto van en uno propio
+		w.body.WriteString(`<w:p>` + w.pending + `</w:p>`)
+	} else if n := len(blocks); n > 0 && blocks[n-1].table != nil {
+		// Word exige un párrafo tras una tabla al final del cuerpo; entre tablas no hace falta, y
+		// uno vacío sin framePr partiría un marco con dos tablas seguidas.
+		w.body.WriteString(`<w:p/>`)
+	}
+}
+
+// bloques escribe los del cuerpo o los de una celda.
+func (w *docxWriter) bloques(blocks []xblock) {
 	for _, blk := range blocks {
 		switch {
 		case blk.para != nil:
@@ -182,13 +194,6 @@ func (w *docxWriter) bloquesCuerpo(title string, blocks []xblock) {
 		case blk.hr:
 			w.horizontalRule()
 		}
-	}
-	if w.pending != "" { // un documento sin párrafos: los comentarios de punto van en uno propio
-		w.body.WriteString(`<w:p>` + w.pending + `</w:p>`)
-	} else if n := len(blocks); n > 0 && blocks[n-1].table != nil {
-		// Word exige un párrafo tras una tabla al final del cuerpo; entre tablas no hace falta, y
-		// uno vacío sin framePr partiría un marco con dos tablas seguidas.
-		w.body.WriteString(`<w:p/>`)
 	}
 }
 
@@ -443,7 +448,7 @@ func (w *docxWriter) table(t *xtable) {
 }
 
 // celda escribe un w:tc: su tcPr (con el formato de css, el de la celda que la abarca si está
-// cubierta) y sus párrafos.
+// cubierta) y sus párrafos o, si lleva algo más, sus bloques.
 func (w *docxWriter) celda(cell xcell, css string, span int, vm string) {
 	tcW, resto := tcPrDocx(css)
 	if tcW == "" {
@@ -454,11 +459,16 @@ func (w *docxWriter) celda(cell xcell, css string, span int, vm string) {
 		w.body.WriteString(`<w:gridSpan w:val="` + strconv.Itoa(span) + `"/>`)
 	}
 	w.body.WriteString(vm + resto + `</w:tcPr>`)
-	if len(cell.paras) == 0 {
+	if len(cell.paras)+len(cell.bloques) == 0 {
 		w.body.WriteString(`<w:p/>`)
 	}
 	for _, p := range cell.paras {
 		w.para(p)
+	}
+	w.bloques(cell.bloques)
+	if n := len(cell.bloques); n > 0 && cell.bloques[n-1].table != nil {
+		// Word exige que una celda acabe en párrafo, como el cuerpo; aquí, en el marco de la tabla.
+		w.para(xpara{marco: marcoDeTabla(cell.bloques[n-1].table)})
 	}
 	w.body.WriteString(`</w:tc>`)
 }

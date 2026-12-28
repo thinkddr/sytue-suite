@@ -4,6 +4,7 @@
 package notes
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -1138,7 +1139,11 @@ func (p *Pantalla) guardarCuadernoCon(id string, in api.NotebookInput, fallo str
 		if c.ID == p.activo.ID {
 			// El MISMO cuaderno: se cambian sus ajustes sin volver a cargar sus notas,
 			// que es lo que hace la web (su efecto de carga mira `activo.id`).
+			cambia := c.Cifrado != p.activo.Cifrado || !bytes.Equal(c.Crudo.Crypto, p.activo.Crudo.Crypto)
 			p.activo = c
+			if cambia {
+				p.cifradoCambiado()
+			}
 			p.Repintar()
 			return
 		}
@@ -1161,7 +1166,7 @@ func (p *Pantalla) borrarCuaderno(c Cuaderno) {
 		p.avisar(ui.AvisoPeligro, p.tr.T("note.saveFailed", nil), p.motivo(err))
 		return
 	}
-	p.olvidarClave(c.ID) // su clave recordada ya no abre nada
+	p.olvidarRecordada(c.ID) // su clave recordada ya no abre nada
 	p.enHilo(func() {
 		if p.activo.ID == c.ID {
 			if p.edicion != nil {

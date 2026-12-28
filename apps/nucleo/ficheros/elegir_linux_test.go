@@ -39,6 +39,8 @@ func TestElSelectorFiltraPorLoQueSePide(t *testing.T) {
 // TestAbrirConEjecutaLaAplicacionElegida: la aplicación que se señaló recibe el fichero
 // como argumento; una que ya no está se dice, y no se ejecuta nada.
 func TestAbrirConEjecutaLaAplicacionElegida(t *testing.T) {
+	lanzarEnPruebas = true // el programa es el guion de abajo
+	t.Cleanup(func() { lanzarEnPruebas = false })
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	app := filepath.Join(dir, "autofirma")

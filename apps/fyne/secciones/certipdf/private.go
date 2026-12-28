@@ -62,8 +62,8 @@ func newPDFStorage(suite *sesion.Suite, application fyne.App, window fyne.Window
 
 // montar es el arranque real de la app: la pantalla de CertiPDF sobre la fachada
 // privada de Drive. Lo que sube va al repositorio cifrado y lo que transforma corre
-// en el dispositivo; el servicio de IA sólo recibe lo que la persona le escriba,
-// nunca el documento.
+// en el dispositivo; el servicio de IA recibe el texto —o las páginas de un escaneo— solo
+// cuando la persona le pregunta, sin el nombre ni el identificador del fichero (ADR 0098).
 func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
 	pdf, err := api.NewPDF(h.suite.URL("docs"), h.suite.URL("drive"), resources.HTTP(), nil).WithPrivateDrive(repository)
 	if err != nil {

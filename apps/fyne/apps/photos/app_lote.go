@@ -295,7 +295,7 @@ func (a *App) albumDeCifradas(al api.Album, dentro bool) {
 			cambiadas.poner(x)
 		}
 		return err
-	}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+	}, func(hechas, fallidas []api.Photo, motivo error, misma bool) {
 		a.ponerCifradas(g, cambiadas.lista)
 		if misma {
 			a.dejarMarcadas(append(suyas, idsDe(fallidas)...))
@@ -308,7 +308,7 @@ func (a *App) albumDeCifradas(al api.Album, dentro bool) {
 			a.avisar(ui.AvisoExito, texto, "")
 		}
 		if len(fallidas) > 0 {
-			a.avisar(ui.AvisoPeligro, a.v.Traduce("gallery.encrypted.actionFailed"), "")
+			a.avisarFalloCifrado(motivo)
 		}
 	})
 }

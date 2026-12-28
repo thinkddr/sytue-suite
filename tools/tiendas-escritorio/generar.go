@@ -53,7 +53,7 @@ func (p *programa) generarWinGet(o opcionesGenerar, sumas map[string]string) err
 			"# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json\n"+
 				"PackageIdentifier: %s\n"+
 				"PackageVersion: %s\n"+
-				"InstallerType: nsis\n"+
+				"InstallerType: nullsoft\n"+
 				"Scope: user\n"+
 				"InstallModes:\n"+
 				"  - silent\n"+

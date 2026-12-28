@@ -369,7 +369,6 @@
   "shell.lock.faceIdUsage": "Sytue naudoja Face ID, kad atrakintų jūsų seansą, kai atidarote programėlę.",
   "shell.lock.reason": "atrakinti jūsų „Sytue“ seansą",
   "shell.lock.reasonNotebook": "atidaryti jūsų užšifruotą užrašų knygelę",
-  "shell.lock.rememberNotebook": "Įsiminti naudojant {metodo} šiame įrenginyje",
   "shell.lock.signInBody": "Šis įrenginys negali piršto atspaudu, veidu ar slaptažodžiu patvirtinti, kad tai jūs. Kad atidarytumėte programą su įjungtu užraktu, prisijunkite su savo Sytue paskyra.",
   "shell.lock.signInTitle": "Prisijunkite su savo Sytue paskyra",
   "shell.lock.toggle": "Atidarant reikalauti {metodo}",

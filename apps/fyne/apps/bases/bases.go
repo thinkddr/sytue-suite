@@ -200,8 +200,16 @@ func (p *Pantalla) Repintar() {
 		p.raiz.Refresh()
 		return
 	}
+	antes, estaba := p.sitioDeLaRejilla()
 	p.scroll.Content = p.contenido()
 	p.scroll.Refresh()
+	// El `overflow-anchor` del navegador: lo que aparece encima de la tabla (la barra al marcar
+	// una fila) no corre las filas que se están mirando.
+	if ahora, sigue := p.sitioDeLaRejilla(); estaba && sigue && ahora != antes && p.abierta.rejilla.fijas.Y > 0 {
+		p.scroll.Offset.Y += ahora - antes
+		p.scroll.Refresh()
+	}
+	p.fijarRejilla()
 	p.ponerLote()
 }
 
@@ -232,6 +240,7 @@ func (p *Pantalla) marco() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	p.enLista = p.abierta == nil
 	p.scroll = container.NewVScroll(p.contenido())
+	p.scroll.OnScrolled = func(fyne.Position) { p.fijarRejilla() }
 	refresco := ui.RefrescarAlTirar(p.scroll, &ui.RefrescoLista{
 		Arriba: func() bool { return p.scroll.Offset.Y <= 0.5 },
 		Puede: func() bool {

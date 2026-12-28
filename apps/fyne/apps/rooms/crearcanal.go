@@ -156,6 +156,10 @@ func (c *CrearCanal) construir() {
 	}
 	c.nombre.Invalida = c.ErrorNombre != ""
 	c.publico.Marcada, c.privado.Marcada = !c.Privado, c.Privado
+	// Son los mismos de antes: sin esto, al elegir «Privado» se quedaban marcados los dos.
+	c.nombre.Refresh()
+	c.publico.Refresh()
+	c.privado.Refresh()
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	explicacion := func(clave string) fyne.CanvasObject {
 		return container.New(ui.Margen{Izq: SangriaRadio},

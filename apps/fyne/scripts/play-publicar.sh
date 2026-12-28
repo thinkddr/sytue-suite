@@ -4,7 +4,7 @@
 #
 # Sube a Google Play (Developer API v3) la ficha de cada app de apps/fyne/play/ y,
 # si se le da un directorio de AAB firmados, el AAB a la pista «internal», o promueve
-# los quince AAB ya presentes en internal a producción con una confirmación explícita.
+# los siete AAB ya presentes en internal a producción con una confirmación explícita.
 # Ver «Google Play: ficha y subida por la API» en docs/operations.md.
 #
 #   play-publicar.sh --seco [app...]          valida textos, imágenes y CSV; no llama a nadie
@@ -16,7 +16,7 @@
 #                                           consulta o completa internal sin subir otro AAB
 #   play-publicar.sh [--aab DIR] [app...]     ficha + imágenes + seguridad de los datos [+ AAB]
 #   play-publicar.sh --produccion --tag vX.Y.Z --estado draft|completed [--borrador-anterior vA.B.C]
-#                                           internal → production de las quince apps
+#                                           internal → production de las siete apps
 #
 # Credenciales: PLAY_CREDENCIALES es la RUTA de la clave JSON de la cuenta de servicio
 # (el workflow la escribe en $RUNNER_TEMP y la borra con un trap). La clave privada y el
@@ -61,8 +61,12 @@ while [ $# -gt 0 ]; do
   shift
 done
 apps=("$@")
-# Las quince de Play: cada cmd/ salvo la demostración.
-[ ${#apps[@]} -gt 0 ] || mapfile -t apps < <(cd "$AQUI/../cmd" && for d in */; do [ "$d" != demo/ ] && echo "${d%/}"; done)
+# Las siete apps publicables de Play (las mismas que Apple, Windows y Linux,
+# desde `empaquetar.sh publicables android` como fuente única).
+apps_publicables() {
+  bash "$AQUI/empaquetar.sh" publicables android | sed 's/^sytue-//; s/-android\.aab$//'
+}
+[ ${#apps[@]} -gt 0 ] || mapfile -t apps < <(apps_publicables)
 # El paquete es el ID de FyneApp.toml, el mismo que firma release-mobile.yml.
 paquete_de() { sed -n 's/^[[:space:]]*ID[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$AQUI/../cmd/$1/FyneApp.toml" | head -1; }
 [ -z "$borrador_anterior" ] || [ "$modo" = produccion ] || {
@@ -70,17 +74,17 @@ paquete_de() { sed -n 's/^[[:space:]]*ID[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\
 }
 
 # Producción no admite atajos ni una publicación parcial: solo la llamada manual del
-# workflow, con la frase de confirmación exacta, puede promover las quince apps. Los AAB
+# workflow, con la frase de confirmación exacta, puede promover las siete apps. Los AAB
 # se suben antes a internal por release-mobile.yml/play-publicar.yml y aquí se reutilizan.
 if [ "$modo" = produccion ]; then
   [ -z "$aab" ] || { echo "play-publicar: --produccion no acepta --aab; promueve el AAB ya verificado en internal" >&2; exit 2; }
-  [ "${PLAY_CONFIRMAR_PRODUCCION:-}" = "PUBLICAR_15_APPS" ] || {
-    echo "play-publicar: producción requiere PLAY_CONFIRMAR_PRODUCCION=PUBLICAR_15_APPS" >&2
+  [ "${PLAY_CONFIRMAR_PRODUCCION:-}" = "PUBLICAR_7_APPS" ] || {
+    echo "play-publicar: producción requiere PLAY_CONFIRMAR_PRODUCCION=PUBLICAR_7_APPS" >&2
     exit 2
   }
-  mapfile -t esperadas < <(cd "$AQUI/../cmd" && for d in */; do [ "$d" != demo/ ] && echo "${d%/}"; done)
-  if [ "${#esperadas[@]}" -ne 15 ] || [ "$(printf '%s\n' "${apps[@]}" | sort)" != "$(printf '%s\n' "${esperadas[@]}" | sort)" ]; then
-    echo "play-publicar: producción debe incluir exactamente las quince apps" >&2
+  mapfile -t esperadas < <(apps_publicables)
+  if [ "${#esperadas[@]}" -ne 7 ] || [ "$(printf '%s\n' "${apps[@]}" | sort)" != "$(printf '%s\n' "${esperadas[@]}" | sort)" ]; then
+    echo "play-publicar: producción debe incluir exactamente las siete apps" >&2
     exit 2
   fi
   case "$estado" in draft | completed) ;; *) echo "play-publicar: producción requiere --estado draft|completed explícito" >&2; exit 2 ;; esac

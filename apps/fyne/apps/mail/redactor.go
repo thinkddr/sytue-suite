@@ -1316,9 +1316,7 @@ func (r *Redactor) atajoCuerpo(s fyne.Shortcut) bool {
 // atajoEnviar es ⌘/Ctrl + Intro en cualquier campo (la web escucha `metaKey` y
 // `ctrlKey` a la vez). Fyne lo manda al campo enfocado como atajo, no como tecla.
 func (r *Redactor) atajoEnviar(s fyne.Shortcut) bool {
-	c, ok := s.(*desktop.CustomShortcut)
-	if !ok || r.AlEnviar == nil || (c.KeyName != fyne.KeyReturn && c.KeyName != fyne.KeyEnter) ||
-		c.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) == 0 {
+	if r.AlEnviar == nil || !esCtrlIntro(s) {
 		return false
 	}
 	r.AlEnviar()

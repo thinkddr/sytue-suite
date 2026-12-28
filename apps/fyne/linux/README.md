@@ -36,16 +36,21 @@ agrupación de **siete aplicaciones** que Apple y Windows:
 
 ### Flathub
 
+> **Política de IA generativa de Flathub.** Flathub prohíbe expresamente utilizar herramientas de IA
+> para generar/editar manifiestos o abrir/gestionar PRs en `flathub/flathub`
+> (<https://docs.flathub.org/docs/for-app-authors/requirements#generative-ai-policy>). Todos los pasos
+> siguientes debe realizarlos manualmente el titular.
+
 1. Iniciar sesión en [flathub.org](https://flathub.org/my-flathub) con la cuenta de GitHub de
    **Sytue Projects, S.L.**.
-2. Enviar las 7 PR iniciales a `flathub/flathub` (rama `new-pr`) usando los manifiestos generados
-   por `tiendas-escritorio-publicar.yml` (`modo=manifiestos`, `ref=vX.Y.Z`) tras publicar los
-   artefactos `linux-tienda` en la release pública de `thinkddr/sytue-suite`.
-3. Verificar el dominio `eu.sytue` en el Portal de Desarrolladores de Flathub: pegar los 7 tokens
+2. Comprobar que `tiendas-escritorio-publicar.yml` (`modo=todo`) haya reflejado los 14 tarballs
+   `linux-tienda` (`amd64` y `arm64`) y `SHA256SUMS-tiendas` en la release pública `vX.Y.Z` de
+   `thinkddr/sytue-suite`.
+3. Redactar/actualizar manualmente las 7 ramas y abrir las PRs contra `flathub/flathub` (rama `new-pr`
+   en el alta inicial, usando el runtime freedesktop vigente, p. ej. `org.freedesktop.Platform` `26.08`).
+4. Verificar el dominio `eu.sytue` en el Portal de Desarrolladores de Flathub: pegar los 7 tokens
    en [`apps/frontend/apps/www/public/.well-known/org.flathub.VerifiedApps.txt`](../../frontend/apps/www/public/.well-known/org.flathub.VerifiedApps.txt)
    y desplegar `www` (queda servido en `https://sytue.eu/.well-known/org.flathub.VerifiedApps.txt`).
-4. Guardar `FLATHUB_GITHUB_TOKEN` en GitHub Actions Secrets para actualizaciones automáticas con
-   `tiendas-escritorio-publicar.yml` (`modo=publicar-flathub`).
 
 ### Snap Store (Ubuntu App Center)
 

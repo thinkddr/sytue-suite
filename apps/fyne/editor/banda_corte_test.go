@@ -16,12 +16,23 @@ import (
 // estilos de Docus dejaba un retal de su cuarta ficha (auditoría del 2026-11-24).
 func TestLaBandaConMasAcabaEnUnControlEntero(t *testing.T) {
 	defer ui.TactilDePrueba(false)()
-	for _, ancho := range []float32{1280, 1100, 900} {
+	casos := []struct{ ancho, corrida float32 }{{1280, 0}, {1100, 0}, {900, 0}, {900, 45}, {900, 130}, {1100, 70}}
+	for _, caso := range casos {
+		ancho := caso.ancho
 		c, _ := cintaAncha(t, ancho)
 		if !c.mas.Visible() {
 			t.Fatalf("a %v no sale «Más»", ancho)
 		}
+		// Al correrla se corta por otro sitio: con el corte de antes, el control que entraba
+		// se quedaba a medias y no salía el que ya cabía.
+		c.banda.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(-caso.corrida, 0)})
+		if caso.corrida > 0 && c.banda.X() == 0 {
+			t.Fatalf("a %v la banda no se corre", ancho)
+		}
 		fin := c.banda.Size().Width
+		if quiere := c.corteEntero(c.anchoBanda); fin != quiere {
+			t.Errorf("a %v y corrida %v la banda acaba en %v; el último control que cabe, en %v", ancho, caso.corrida, fin, quiere)
+		}
 		if fin > ancho-c.anchoZonaMas()+0.5 {
 			t.Errorf("a %v la banda llega a %v y «Más» empieza en %v", ancho, fin, ancho-c.anchoZonaMas())
 		}

@@ -31,7 +31,8 @@ func TestCapturasDeLasVistas(t *testing.T) {
 	tr := traductor(t)
 	hoy := time.Date(2026, 9, 6, 9, 0, 0, 0, time.UTC)
 	favs := map[string]bool{"f2": true}
-	recientes := NuevaVistaPlana(tr, Recientes, favs)
+	recientes := NuevoExplorador(tr)
+	recientes.Plana, recientes.Favoritos, recientes.AlCambiarVista = Recientes, favs, func(bool) {}
 	// El 6 de septiembre de 2026 es domingo: los tres tramos de «Recientes» salen.
 	recientes.Fase, recientes.Ventana, recientes.Ahora = Exito, 1280, hoy
 	recientes.Elementos = []Elemento{

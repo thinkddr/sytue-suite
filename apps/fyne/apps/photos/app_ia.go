@@ -125,16 +125,23 @@ func (a *App) describirYGuardar(vida context.Context, id string) (string, []stri
 	return d, et, a.cli.SetDescription(c, id, d, et)
 }
 
+// ladoFotoIA es el de la miniatura que Sytue AI mira de las del servidor.
+const ladoFotoIA = 512
+
 // preguntarFoto es el `<form>` de «Pregunta sobre esta foto». La respuesta NO se guarda.
+//
+// Una cifrada la descifra y la reduce el dispositivo, y solo viaja esa imagen, sin nombre ni
+// identificador, cuando la persona pregunta (ADR 0098).
 func (a *App) preguntarFoto(pregunta string) {
 	e := a.vis
 	pregunta = strings.TrimSpace(pregunta)
-	if e == nil || pregunta == "" || e.pensando || a.cli == nil {
+	if e == nil || pregunta == "" || e.pensando {
 		return
 	}
-	// Una cifrada no pasa por Sytue AI (ADR 0086).
-	f, ok := e.fotoDelServidor()
-	if !ok {
+	f, ok := e.foto()
+	cifrada, esCifrada := a.cifradaDeLinea(f.ID)
+	galeria := a.cif.galeria
+	if !ok || (esCifrada && galeria == nil) || (!esCifrada && (EsCifrada(f.ID) || a.cli == nil)) {
 		return
 	}
 	if a.IA == nil {
@@ -148,11 +155,19 @@ func (a *App) preguntarFoto(pregunta string) {
 	a.enSesion(func(vida context.Context) {
 		c, fin := ctxIA(vida)
 		defer fin()
-		r, err := a.cli.Preguntar(c, a.IA, f.ID, pregunta, a.idioma())
+		var r string
+		var err error
+		if esCifrada {
+			r, err = api.PreguntarImagen(c, a.IA, func() ([]byte, error) {
+				return galeria.Vista(c, cifrada.Fichero, ladoFotoIA)
+			}, pregunta, a.idioma())
+		} else {
+			r, err = a.cli.Preguntar(c, a.IA, f.ID, pregunta, a.idioma())
+		}
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		a.hilo(gen, func() {
-			if a.vis != e {
-				return
+			if a.vis != e || !enLaFoto(e, f.ID) {
+				return // la respuesta es de otra foto
 			}
 			e.pensando, e.respuesta = false, r
 			if err != nil {

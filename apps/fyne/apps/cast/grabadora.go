@@ -111,8 +111,10 @@ func (a *App) montarGrabadora(paso pasoGrabar) *grabadora {
 	g.dlg.NoDescartable, g.dlg.RotuloCerrar, g.dlg.AlCerrar = true, a.v.Traduce("ui.close"), g.salir
 	g.pintar()
 	g.dlg.Mostrar(a.w.Canvas())
-	a.pedirAparatos(func() {
-		if a.grabadora == g {
+	gen := a.gen // cerrar la ventana no pasa por `salir`
+	a.pedirAparatos(func() bool { return a.grabadora == g && a.gen == gen }, func() {
+		// Grabando o revisando no se ve la lista: se repintará al volver a la antesala.
+		if g.paso == pasoAntesala {
 			g.pintar()
 		}
 	})

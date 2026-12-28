@@ -277,10 +277,11 @@ type EditorNota struct {
 	descartada *Pos
 	burbuja    *flotante
 	buscador   *buscadorNota
-	// simbolos es el último selector de símbolos abierto (simbolos.go) e insertando, el
-	// último menú «+» (insertar.go).
-	simbolos   *selectorSimbolos
-	insertando *ui.Emergente
+	// simbolos es el último selector de símbolos abierto, con su búsqueda (simbolos.go), e
+	// insertando, el último menú «+» (insertar.go).
+	simbolos      *selectorSimbolos
+	buscaSimbolos *ui.Entrada
+	insertando    *ui.Emergente
 	// enlaces es lo que ofrece «[[»: la búsqueda de la herramienta de enlaces, sin Drive.
 	// Sin ella (Mail, una nota compartida conmigo), «[[» es texto.
 	enlaces *busquedaEnlaces
@@ -889,6 +890,8 @@ func (e *EditorNota) tecla(k fyne.KeyName) {
 		return
 	}
 	switch k {
+	case fyne.KeyF10:
+		e.menuConTeclado()
 	case fyne.KeyLeft, fyne.KeyRight:
 		e.moverHorizontal(k == fyne.KeyRight)
 	case fyne.KeyUp, fyne.KeyDown:
@@ -1168,7 +1171,7 @@ func (e *EditorNota) atajo(s fyne.Shortcut) {
 	case *fyne.ShortcutRedo:
 		e.rehacerUno()
 	case *desktop.CustomShortcut:
-		if !e.pegarSinFormato(x) && !e.moverConModificador(x) {
+		if !e.pegarSinFormato(x) && !e.subirBajarBloque(x) && !e.moverConModificador(x) && !e.atajoDeFormato(x) {
 			e.atajoPropio(x)
 		}
 	}
@@ -2097,29 +2100,10 @@ func (r *zonaRenderer) seleccion(v tema.Variante) []fyne.CanvasObject {
 		return nil
 	}
 	a, b := z.e.seleccion()
-	tinte := velo(tema.Color("primary", v), 0.25)
+	tinte := ui.TinteElegido(v)
 	var out []fyne.CanvasObject
-	for _, l := range z.maq.Lineas {
-		if l.Bloque < a.B || l.Bloque > b.B {
-			continue
-		}
-		desde, hasta := l.Desde, l.Hasta
-		if l.Bloque == a.B {
-			desde = max(desde, a.O)
-		}
-		if l.Bloque == b.B {
-			hasta = min(hasta, b.O)
-		}
-		if hasta < desde || (hasta == desde && l.Bloque == b.B) {
-			continue
-		}
-		x0, x1 := l.XDe(desde), l.XDe(hasta)
-		// Lo seleccionado que sigue en la línea siguiente o en otro bloque se ve con un
-		// hueco al final, como el salto que el navegador pinta seleccionado.
-		if (Pos{l.Bloque, l.Hasta}).antes(b) {
-			x1 += z.e.letra.Escalon.Tam * 0.3
-		}
-		out = append(out, r.deLado.de(l, rect(tinte, z.pxIzq()+x0, PYZonaEd+l.Y, max(x1-x0, 0), l.Alto, 0))...)
+	for _, f := range z.maq.franjas(a, b, z.e.letra.Escalon.Tam*0.3) {
+		out = append(out, r.deLado.de(f.linea, rect(tinte, z.pxIzq()+f.x0, PYZonaEd+f.linea.Y, f.x1-f.x0, f.linea.Alto, 0))...)
 	}
 	return out
 }

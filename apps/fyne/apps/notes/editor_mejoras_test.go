@@ -160,8 +160,9 @@ func TestElFormatoQueSeEscribeSeDeshaceAlTexto(t *testing.T) {
 	}
 }
 
-// TestLosSimbolosSeEscribenYSeRecuerdan: el selector se recorre con las flechas, Intro
-// escribe el símbolo, y los recientes guardan los últimos dieciséis sin repetir.
+// TestLosSimbolosSeEscribenYSeRecuerdan: el selector se abre en su búsqueda, ↓ baja a la
+// rejilla, que se recorre con las flechas; Intro escribe el símbolo, y los recientes
+// guardan los últimos dieciséis sin repetir.
 func TestLosSimbolosSeEscribenYSeRecuerdan(t *testing.T) {
 	fyne.CurrentApp().Preferences().SetStringList(clavePrefSimbolos, nil)
 	t.Cleanup(func() { fyne.CurrentApp().Preferences().SetStringList(clavePrefSimbolos, nil) })
@@ -171,11 +172,24 @@ func TestLosSimbolosSeEscribenYSeRecuerdan(t *testing.T) {
 	w.Resize(fyne.NewSize(1000, 700))
 	w.Canvas().Focus(ed.Zona())
 	test.Tap(ed.botones["simbolos"])
-	s := ed.simbolos
-	if s == nil || w.Canvas().Focused() != fyne.Focusable(s) {
-		t.Fatal("el selector no se abre con el foco")
+	s, enBusqueda := ed.simbolos, w.Canvas().Focused()
+	if s == nil || enBusqueda == nil || enBusqueda == ed.Zona() {
+		t.Fatalf("el selector se abre con el foco en %T", enBusqueda)
+	}
+	// Sin usar ninguno, los más socorridos: la flecha, el primero.
+	if !slices.Equal(s.secciones[0].simbolos, frecuentesSimbolos) {
+		t.Errorf("sin recientes se ofrecen %v", s.secciones[0].simbolos)
+	}
+	enBusqueda.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	if w.Canvas().Focused() != fyne.Focusable(s) {
+		t.Fatalf("↓ en la búsqueda deja el foco en %T", w.Canvas().Focused())
+	}
+	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	if w.Canvas().Focused() != enBusqueda {
+		t.Errorf("↑ desde la primera fila deja el foco en %T", w.Canvas().Focused())
 	}
 	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyRight})
+	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyLeft})
 	s.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	if got := ed.HTML(); got != "<p>a→</p>" || w.Canvas().Focused() != ed.Zona() {
 		t.Fatalf("elegir → deja %q (foco en %T)", got, w.Canvas().Focused())
@@ -183,7 +197,7 @@ func TestLosSimbolosSeEscribenYSeRecuerdan(t *testing.T) {
 	if r := recientesSimbolos(); !slices.Equal(r, []string{"→"}) {
 		t.Fatalf("los recientes son %v", r)
 	}
-	todos := slices.Concat(CategoriasSimbolos[1].Simbolos, CategoriasSimbolos[3].Simbolos)
+	todos := dibujosDe(slices.Concat(CategoriasSimbolos[1].Simbolos, CategoriasSimbolos[3].Simbolos))
 	for _, x := range todos[:17] {
 		ed.insertarSimbolo(x)
 	}
@@ -193,7 +207,7 @@ func TestLosSimbolosSeEscribenYSeRecuerdan(t *testing.T) {
 		t.Fatalf("los recientes no son los dieciséis últimos sin repetir: %v", r)
 	}
 	// Y salen arriba del selector.
-	if secs := ed.seccionesSimbolos(); secs[0].titulo != ed.tr.T("editor.symbolsRecent", nil) {
+	if secs := ed.seccionesSimbolos(false); secs[0].titulo != ed.tr.T("editor.symbolsRecent", nil) {
 		t.Errorf("el primer apartado es %q", secs[0].titulo)
 	}
 }
@@ -307,6 +321,15 @@ func TestLaBarraDeTablaAgrupadaYConTab(t *testing.T) {
 	if got := ed.HTML(); !strings.Contains(got, `<th data-fondo="verde">a</th>`) {
 		t.Fatalf("el fondo de la celda deja %q", got)
 	}
+	// Quitarlo es «Sin fondo», como en la web, y no «Color por defecto».
+	test.Tap(ed.botones["fondoCelda"])
+	if es := elementosDelMenu(w); len(es) == 0 || es[0] != "Sin fondo" {
+		t.Errorf("el menú del fondo empieza por %q", es)
+	}
+	ed.reenfocar()
+	for _, o := range w.Canvas().Overlays().List() {
+		w.Canvas().Overlays().Remove(o)
+	}
 	if d := Leer(ed.HTML()); !d.Fiel() {
 		t.Fatalf("la tabla editada no es fiel: %s", d.HTML())
 	}
@@ -390,5 +413,21 @@ func TestLasAccionesDelBloque(t *testing.T) {
 	estado.insertarEspecial("HECHO", Tramo{Estado: "verde"})
 	if got := estado.HTML(); got != "<p>Va <span data-estado=\"verde\">HECHO</span> </p>" {
 		t.Errorf("la etiqueta de estado deja %q", got)
+	}
+}
+
+// TestLaCuentaDelBuscadorSePinta: la cuenta «1 de 3» ocupaba su sitio y contestaba al lector de
+// pantalla, pero no se pintaba: su tipo llevaba dentro el contenedor y Fyne solo pinta los
+// suyos. Se busca en lo que Fyne recorre al pintar.
+func TestLaCuentaDelBuscadorSePinta(t *testing.T) {
+	ed := editorNotas(t, "<p>Caja, caja y CAJA.</p>")
+	w := test.NewTempWindow(t, ed)
+	w.Resize(fyne.NewSize(900, 500))
+	ed.zona.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyF, Modifier: fyne.KeyModifierShortcutDefault})
+	ed.buscador.campo.PonerTexto("caja")
+	vista := false
+	recorrerInterno(ed, func(o fyne.CanvasObject) { vista = vista || o == fyne.CanvasObject(ed.buscador.cuenta) })
+	if !vista || ed.buscador.cuenta.Text != "1 de 3" || ed.buscador.cuenta.Size().Width == 0 {
+		t.Errorf("la cuenta %q no se pinta (se alcanza: %v, mide %v)", ed.buscador.cuenta.Text, vista, ed.buscador.cuenta.Size())
 	}
 }

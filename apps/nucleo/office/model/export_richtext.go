@@ -165,7 +165,11 @@ func (p xpara) plain() string {
 // con las vecinas; tras normalize las que quedan debajo de otra combinada llevan
 // covered y las coordenadas de su celda de origen.
 type xcell struct {
-	paras            []xpara
+	paras []xpara
+	// bloques es el contenido, en orden, de una celda que lleva algo más que párrafos (una tabla
+	// dentro, una regla); entonces paras va vacío. Solo en una exportación a DOCX u ODT, que lo
+	// admiten: en las demás, el texto de la tabla interior está en paras (rtBuilder.sinTablas).
+	bloques          []xblock
 	colspan, rowspan int
 	covered          bool
 	orow, ocol       int
@@ -276,6 +280,10 @@ type rtBuilder struct {
 	noteBodies map[*html.Node]bool
 	office     bool // exportación a OOXML/ODF (ver parseHTMLDoc)
 	imagenes   bool // exportación a PDF accesible: las imágenes viajan como imágenes
+	// sinTablas es estar donde no cabe una tabla: en una celda de un formato que no lleva una dentro
+	// de otra (PDF, Diapos) o en el encabezado o el pie (region). Su texto sale como párrafos, en
+	// orden de lectura.
+	sinTablas bool
 	// caja es el texto de una caja de diapositiva (bloquesDeCaja): sus índices, el estilo de sus
 	// tablas y la sangría de sus párrafos viajan también. sangria es la de los bloques en los que
 	// se está: el navegador sangra metiendo el párrafo en un <blockquote> con margen.
@@ -493,10 +501,11 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 		b.flush()
 		b.blocks = append(b.blocks, xblock{hr: true})
 	case atom.Table:
+		b.tabla(n, f)
+	case atom.Caption, atom.Td, atom.Th: // las celdas, solo con sinTablas: si no, las lee parseTable
 		b.flush()
-		if t := parseTable(n, b.depth, b); t != nil {
-			b.blocks = append(b.blocks, xblock{table: t})
-		}
+		b.children(n, b.heredado(n, f))
+		b.flush()
 	case atom.Figure:
 		if hasAttr(n, "data-dibujo") {
 			b.dibujo(n, f)
@@ -815,7 +824,29 @@ func svgTextoAlternativo(svg *html.Node) string {
 	return titulo
 }
 
-// parseTable extrae una tabla rectangular. Cada celda se reduce a sus párrafos.
+// tabla recorre una <table>. Su título (<caption>) sale delante como un párrafo, igual que al pegar
+// en Docus (rico/pegar.go).
+//
+// ponytail: en una caja de Diapos el título no sale: con otro párrafo, la tabla dejaría de ser una
+// tabla de PowerPoint (tablaDeCaja).
+func (b *rtBuilder) tabla(n *html.Node, f xrun) {
+	b.flush()
+	if b.sinTablas {
+		b.children(n, f)
+		b.flush()
+		return
+	}
+	for c := n.FirstChild; c != nil && !b.caja; c = c.NextSibling {
+		if c.DataAtom == atom.Caption {
+			b.element(c, f)
+		}
+	}
+	if t := parseTable(n, b.depth, b); t != nil {
+		b.blocks = append(b.blocks, xblock{table: t})
+	}
+}
+
+// parseTable extrae una tabla rectangular.
 // `depth` propaga la profundidad de recursión (tablas anidadas cuentan hacia el
 // tope maxWalkDepth para no desbordar la pila con entrada no confiable).
 func parseTable(n *html.Node, depth int, p *rtBuilder) *xtable {
@@ -840,7 +871,7 @@ func parseTable(n *html.Node, depth int, p *rtBuilder) *xtable {
 					}
 				}
 			default:
-				// caption/colgroup/col y demás no aportan celdas.
+				// colgroup/col y demás no aportan celdas; el caption lo pone rtBuilder.tabla.
 			}
 		}
 	}
@@ -872,13 +903,17 @@ func parseTableRow(tr *html.Node, depth int, p *rtBuilder) []xcell {
 	return row
 }
 
-// parseTableCell reduce una celda de tabla a sus párrafos (al menos uno).
+// parseTableCell lee una celda de tabla: sus párrafos (al menos uno) o, si en DOCX u ODT lleva algo
+// más, sus bloques. Una regla dentro de una celda no tiene texto y en los demás formatos no sale.
 // La celda hereda del cuerpo lo que cambia el mapeo (notas, exportación a OOXML/ODF, anclas de
 // comentario): una revisión o un comentario dentro de una tabla es igual de real.
 func parseTableCell(cell *html.Node, depth int, p *rtBuilder) xcell {
-	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco, caja: p.caja}
+	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco, caja: p.caja, sinTablas: !p.office}
 	cb.children(cell, cb.heredado(cell, xrun{}))
 	cb.flush()
+	if p.office && slices.ContainsFunc(cb.blocks, func(b xblock) bool { return b.para == nil }) {
+		return xcell{bloques: cb.blocks}
+	}
 	xc := xcell{}
 	for _, blk := range cb.blocks {
 		if blk.para != nil {
@@ -966,7 +1001,8 @@ func (b *rtBuilder) trackOf(n *html.Node) *xtrack {
 }
 
 // region saca del cuerpo el encabezado o el pie (div[data-doc-header|footer]) y los deja en
-// b.header y b.footer como UN párrafo en línea; las líneas de más se unen con saltos.
+// b.header y b.footer como UN párrafo en línea; las líneas de más, y las celdas de una tabla, se
+// unen con saltos.
 func (b *rtBuilder) region(n *html.Node, f xrun) bool {
 	var dst **xpara
 	switch {
@@ -991,7 +1027,7 @@ func (b *rtBuilder) region(n *html.Node, f xrun) bool {
 		return false
 	}
 	b.flush()
-	sub := &rtBuilder{office: true, depth: b.depth}
+	sub := &rtBuilder{office: true, depth: b.depth, sinTablas: true}
 	sub.open(xpara{})
 	sub.children(n, f)
 	sub.flush()

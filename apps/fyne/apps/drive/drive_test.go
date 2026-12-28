@@ -550,3 +550,19 @@ func TestElConmutadorDeVistaEsElSegmentadoDeLaSuite(t *testing.T) {
 		t.Error("en lista el conmutador no elige la lista")
 	}
 }
+
+// TestLasFechasDeDriveSonLasDeAqui: el servicio las manda en UTC; las de la lista y la de
+// purga se cuentan en la hora de quien mira.
+func TestLasFechasDeDriveSonLasDeAqui(t *testing.T) {
+	hecho := time.Date(2026, 12, 4, 23, 30, 0, 0, time.UTC)
+	p := DePapelera(api.DriveTrash{
+		RetentionSeconds: 3600,
+		Folders:          []api.Folder{{ID: "c", UpdatedAt: hecho, DeletedAt: &hecho}},
+		Files:            []api.File{{ID: "f", UpdatedAt: hecho, DeletedAt: &hecho}},
+	})
+	for _, e := range p {
+		if !e.Modificado.Equal(hecho) || e.Modificado.Location() != time.Local || e.Purga.Location() != time.Local {
+			t.Errorf("%s: modificado %v y purga %v; los quiero en la hora de aquí", e.ID, e.Modificado, e.Purga)
+		}
+	}
+}

@@ -992,17 +992,8 @@ func parseDocxPart(files map[string][]byte, part, elem string, hoja *docxHoja, p
 		}
 		id := attrLocal(se, "id")
 		blocks, _ := nd.readBlocks(elem)
-		var paras []string
-		for _, blk := range blocks {
-			if blk.para == nil {
-				continue
-			}
-			if h := runsToHTML(blk.para.runs); h != "" {
-				paras = append(paras, h)
-			}
-		}
-		if len(paras) > 0 {
-			out[id] = strings.Join(paras, "<br>")
+		if h := textoEnLinea(blocks); h != "" {
+			out[id] = h
 		}
 	}
 }
@@ -1627,6 +1618,25 @@ func (d *docxDec) readCell(col int) docxCell {
 			}
 		}
 	}
+}
+
+// textoEnLinea es el texto de unos bloques como HTML en línea, para donde el editor no admite
+// bloques (el encabezado, el pie, una nota): los párrafos, y los de las celdas de una tabla, unidos
+// con <br>.
+func textoEnLinea(blocks []xblock) string {
+	var lineas []string
+	for _, blk := range blocks {
+		paras := parrafosDeTabla(blk.table)
+		if blk.para != nil {
+			paras = []xpara{*blk.para}
+		}
+		for _, p := range paras {
+			if h := runsToHTML(p.runs); h != "" {
+				lineas = append(lineas, h)
+			}
+		}
+	}
+	return strings.Join(lineas, "<br>")
 }
 
 // parrafosDeTabla son los párrafos de una tabla, celda a celda: lo que cabe de una tabla anidada.

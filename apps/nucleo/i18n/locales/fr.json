@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue utilise Face ID pour déverrouiller votre session à l’ouverture de l’app.",
   "shell.lock.reason": "déverrouiller votre session Sytue",
   "shell.lock.reasonNotebook": "ouvrir votre carnet chiffré",
-  "shell.lock.rememberNotebook": "Mémoriser avec {metodo} sur cet appareil",
   "shell.lock.signInBody": "Cet appareil ne peut pas confirmer votre identité par empreinte, visage ou mot de passe. Pour ouvrir l'app avec le verrouillage activé, connectez-vous avec votre compte Sytue.",
   "shell.lock.signInTitle": "Connectez-vous avec votre compte Sytue",
   "shell.lock.toggle": "Demander {metodo} à l’ouverture",

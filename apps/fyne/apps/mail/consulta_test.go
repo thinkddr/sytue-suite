@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -203,5 +204,28 @@ func TestBuscarCorreosDeEstaPersona(t *testing.T) {
 	if b.P.Bandeja.Consulta != quiero || !b.P.Bandeja.Buscando || s.pidio("Search") != antes+1 {
 		t.Errorf("consulta %q (quiero %q), buscando=%v, búsquedas %d→%d",
 			b.P.Bandeja.Consulta, quiero, b.P.Bandeja.Buscando, antes, s.pidio("Search"))
+	}
+}
+
+// TestElPanelDeBusquedaEnsenaLosOperadores: quien los teclea los encuentra ahí, enteros y
+// dentro del panel, también en el teléfono, donde no hay ratón que parar encima.
+func TestElPanelDeBusquedaEnsenaLosOperadores(t *testing.T) {
+	for _, ventana := range []float32{320, 1280} {
+		_, r, w, _ := bandejaConPanel(t, "")
+		w.Resize(fyne.NewSize(ventana, 744))
+		p := r.b.abrirOpcionesBusqueda(r.opciones)
+		w.Canvas().Capture()
+		if !strings.Contains(p.operadores.Texto, "is:starred") {
+			t.Fatalf("no dice los operadores: %q", p.operadores.Texto)
+		}
+		d := fyne.CurrentApp().Driver()
+		arriba, abajo := d.AbsolutePositionForObject(p.operadores), d.AbsolutePositionForObject(p.buscar)
+		tam := p.operadores.Size()
+		if tam.Height < p.operadores.AltoPara(tam.Width) || arriba.X < 0 || arriba.X+tam.Width > ventana || arriba.Y+tam.Height > abajo.Y {
+			t.Errorf("a %v, los operadores van de %v a %v y «Buscar» está en %v", ventana, arriba, arriba.Add(tam), abajo)
+		}
+		if tam.Width > AnchoOpcionesBusqueda+0.5 {
+			t.Errorf("a %v, ensanchan el panel a %v", ventana, tam.Width)
+		}
 	}
 }

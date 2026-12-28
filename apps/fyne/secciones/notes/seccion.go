@@ -75,7 +75,7 @@ func montarNotepads(ctx context.Context, repository *notepadsRepository, tr *i18
 		return nil, err
 	}
 	p.AbrirCalendar = abrirCalendar
-	recordarConBiometria(p, tr)
+	recordadasConBiometria(p, tr)
 	return p, nil
 }
 
@@ -83,22 +83,22 @@ func montarNotepads(ctx context.Context, repository *notepadsRepository, tr *i18
 // «clientes nativos»): para la cuenta cuya fuente de Notes sigue `legacy`. Sin
 // almacén local: la cola y los borradores sin conexión son del diario cifrado, que
 // esta cuenta no usa.
-func montarNotepadsAPI(ctx context.Context, svc *api.Notes, tr *i18n.Translator, l i18n.Locale, red *offline.Monitor, win fyne.Window, abrirCalendar func(string)) *notes.Pantalla {
+func montarNotepadsAPI(ctx context.Context, svc *api.Notes, llaves notes.Llaves, tr *i18n.Translator, l i18n.Locale, red *offline.Monitor, win fyne.Window, abrirCalendar func(string)) *notes.Pantalla {
 	p := notes.NuevaPantallaConContexto(ctx, tr, l, svc, red, win)
 	p.AbrirCalendar = abrirCalendar
-	recordarConBiometria(p, tr)
+	p.Llaves = llaves
+	recordadasConBiometria(p, tr)
 	return p
 }
 
-// recordarConBiometria: abrir un cuaderno cifrado con Touch ID, Face ID o Windows
-// Hello, si el sistema los tiene (decisión del dueño, 2026-09-24): la clave
-// derivada, en el almacén seguro.
-func recordarConBiometria(p *notes.Pantalla, tr *i18n.Translator) {
+// recordadasConBiometria: lo que se guardó con Touch ID, Face ID o Windows Hello antes del
+// llavero de la suite (ADR 0100) se abre una última vez así y pasa a él.
+func recordadasConBiometria(p *notes.Pantalla, tr *i18n.Translator) {
 	if metodo, _ := escritorio.Biometria(); metodo != "" {
 		p.Recordar = &notes.Recordador{
-			Metodo: metodo, Motivo: tr.T("shell.lock.reasonNotebook", nil),
+			Motivo:    tr.T("shell.lock.reasonNotebook", nil),
 			Verificar: escritorio.Verificar,
-			Leer:      auth.LeerSecreto, Guardar: auth.GuardarSecreto, Borrar: auth.BorrarSecreto,
+			Leer:      auth.LeerSecreto, Borrar: auth.BorrarSecreto,
 		}
 	}
 }
@@ -198,7 +198,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			organization := cuenta.PrivateStorageScope().Tenant
 			svc := api.NewNotes(s.URL("notes"), cuenta.HTTP(), s.ClienteConAviso(cliente))
-			p := montarNotepadsAPI(cuenta.Context(), svc, tr, l, red, w, func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "calendar", organization, ruta) })
+			p := montarNotepadsAPI(cuenta.Context(), svc, cifrado.NuevasLlavesCuaderno(s, cuenta), tr, l, red, w, func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "calendar", organization, ruta) })
 			return vista(p, cuenta.Check), nil
 		},
 	})

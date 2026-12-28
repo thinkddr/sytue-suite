@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -121,6 +122,49 @@ func TestSala_PliegaLosMensajesDeUnaPersonaBloqueada(t *testing.T) {
 	propio := Mensaje{ID: "mio", Autor: Autor{ID: "yo", Nombre: "Yo"}}
 	if menu := rotulos(sa.menuDe(propio)); slices.Contains(menu, sa.P.T.T("report.message", nil)) {
 		t.Fatalf("un mensaje propio ofrece denunciarse: %v", menu)
+	}
+}
+
+// «Mostrar» está debajo del propio mensaje plegado, en el canal y en su hilo, y lo enseña en
+// los dos: sin él, leerlo era adivinar que está en el menú.
+//
+// VISTO EN ROJO (2026-12-28): sin el enlace no hay nada bajo el plegado, y sin volver a pedir
+// el hilo sus mensajes siguen plegados tras «Mostrar».
+func TestSala_MostrarDebajoDelMensajePlegado(t *testing.T) {
+	s := servicioConDos()
+	s.mensajes["c1"][0].ReplyCount = 1
+	s.hilo = api.RoomsThread{Root: s.mensajes["c1"][0], Replies: []api.RoomsMessage{{ID: "r1", AuthorSub: "ana", AuthorName: "Ana", Body: "y otra"}}}
+	sa, _ := salaDePrueba(t, s)
+	sa.S = &servicioModerador{servicioFalso: s, bloqueos: []api.RoomsBlock{{Subject: "ana", Name: "Ana"}}}
+	sa.Arrancar(context.Background())
+	enlace := func(h *Historial, id string) *ui.Enlace {
+		e := filaDe(t, h, id).enlaceCuerpo
+		if e == nil {
+			return nil
+		}
+		return &e.Enlace
+	}
+	canal := sa.P.Canal.Historial
+	canal.Refresh() // la fila guardada no pierde su «Mostrar» al repintar
+	e := enlace(canal, "m1")
+	if e == nil || e.Texto != sa.P.T.T("block.show", nil) || enlace(canal, "m4") != nil {
+		t.Fatalf("bajo el plegado hay %+v", e)
+	}
+	sa.AbrirHilo(mensajeDeLaLista(t, sa, "m1"))
+	r1 := filaDelHilo(t, sa.hilo, "r1").enlaceCuerpo
+	if !sa.hilo.Raiz.Plegado || r1 == nil {
+		t.Fatalf("en el hilo, la raíz es %q y la respuesta no ofrece «Mostrar»", sa.hilo.Raiz.Cuerpo)
+	}
+	test.Tap(r1)
+	if r := sa.hilo.Respuestas[0]; r.Cuerpo != "y otra" || !sa.hilo.Raiz.Plegado {
+		t.Errorf("tras «Mostrar» la respuesta se lee %q, y la raíz %q", r.Cuerpo, sa.hilo.Raiz.Cuerpo)
+	}
+	test.Tap(e)
+	if m := mensajeDeLaLista(t, sa, "m1"); m.Plegado || m.Cuerpo != "hola" || enlace(canal, "m1") != nil {
+		t.Errorf("tras «Mostrar», en el canal: %q", m.Cuerpo)
+	}
+	if sa.hilo.Raiz.Plegado {
+		t.Errorf("tras «Mostrar», en el hilo: %q", sa.hilo.Raiz.Cuerpo)
 	}
 }
 

@@ -62,6 +62,10 @@ func textosDe(o fyne.CanvasObject) []string {
 		fuera = append(fuera, textosDe(x.Cuerpo)...)
 	case *ui.Boton:
 		fuera = append(fuera, x.Texto)
+	case *ui.Pista:
+		fuera = append(fuera, textosDe(x.Hijo)...)
+	case *ui.Vacio:
+		fuera = append(append(fuera, x.Titulo, x.Descripcion), textosDe(x.Accion)...)
 	}
 	return fuera
 }

@@ -118,7 +118,7 @@ func visorDe(el Elemento, sinApp bool) string {
 
 // pedirVista abre la vista previa de un fichero de «Mi unidad», con los demás ficheros
 // que se ven en la carpeta para pasar de uno a otro: los del filtro puesto y en el orden
-// de la lista. Desde Recientes o Destacados el fichero no está en la carpeta y va solo.
+// de la lista, también en «Recientes» y «Favoritos».
 func (p *Pantalla) pedirVista(el Elemento) *vistaPrevia {
 	if p.svc == nil {
 		return nil

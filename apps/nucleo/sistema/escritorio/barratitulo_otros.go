@@ -14,4 +14,4 @@ func identificarVentana(uintptr, string) {}
 
 func alternarMaximizarVentana(uintptr) {}
 
-func dobleClicRellena() bool { return false }
+func zoomAlDobleClic(uintptr) {}

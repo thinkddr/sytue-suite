@@ -612,6 +612,8 @@ export const ga: AppCatalog<typeof en> = {
     'Ceanglaíonn na feidhmchláir dhúchasacha le sytue.eu. Má tá a suiteáil féin ag d’eagraíocht, sínigh isteach leis an mbrabhsálaí ar a fearann: oibríonn an sraith ar an gcaoi chéanna ar an ngréasán.',
   'downloads.yourSystem': 'Do chóras',
   'downloads.signInToGet': 'Sínigh isteach chun íoslódáil',
+  'downloads.direct': 'Íoslódáil {format}',
+  'downloads.checksums': 'Fíoraigh suimeanna SHA-256',
   'downloads.store': 'Féach ar {format}',
   'downloads.soon': 'Ar fáil go luath ar {format}',
   'downloads.browser.text':
@@ -619,6 +621,7 @@ export const ga: AppCatalog<typeof en> = {
   'downloads.browser.link': 'oscail Sytue One',
   'platform.macos.req': 'macOS 11 nó níos déanaí · Apple Silicon agus Intel',
   'platform.windows.req': 'Windows 10 nó níos déanaí · 64 giotán',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 giotán (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 giotán',
   'platform.ios.req': 'iOS 14 nó níos déanaí',
   'platform.android.req': 'Android 6.0 nó níos déanaí',

@@ -236,7 +236,6 @@ export const lv: Catalog = {
   'shell.lock.signInTitle': 'Piesakieties ar savu Sytue kontu',
   'shell.lock.signInBody':
     'Šī ierīce nevar ar pirkstu nospiedumu, seju vai paroli apstiprināt, ka tas esat jūs. Lai atvērtu lietotni ar ieslēgtu bloķēšanu, piesakieties ar savu Sytue kontu.',
-  'shell.lock.rememberNotebook': 'Atcerēties ar {metodo} šajā ierīcē',
   'shell.documentsProvider.openApp': 'Atveriet Sytue Drive, lai šeit redzētu savus failus.',
   'shell.crash.notice': 'Iepriekšējo reizi lietotne {app} aizvērās kļūdas dēļ.',
   'shell.crash.copy': 'Kopēt ziņojumu',

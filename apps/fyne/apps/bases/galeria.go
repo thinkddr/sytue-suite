@@ -114,7 +114,18 @@ func (p *Pantalla) tarjetaDeGaleria(v tema.Variante, r api.BasesRecord, que loDe
 	// El borde va ENCIMA: el `hover` del botón no lo tapa.
 	borde := canvas.NewRectangle(color.NRGBA{})
 	borde.CornerRadius, borde.StrokeWidth, borde.StrokeColor = tema.RadioLG, tema.Borde, tema.Color("border", v)
-	return container.NewStack(fondo, boton, borde)
+	return container.NewStack(fondo, container.New(ui.Pila{}, boton, p.pieDeGaleria(v, r, nombre)), borde)
+}
+
+// pieDeGaleria es lo que queda fuera del botón de la tarjeta (`px-3 pb-2`): quién más está en
+// el registro y, a la derecha, sus comentarios.
+func (p *Pantalla) pieDeGaleria(v tema.Variante, r api.BasesRecord, nombre string) fyne.CanvasObject {
+	fila := []fyne.CanvasObject{p.botonComentar(r, nombre)}
+	if quienes := p.enTarjeta(p.abierta, r.ID); len(quienes) > 0 {
+		fila = append([]fyne.CanvasObject{etiquetaPresentes(p.t("rt.inCell", i18n.Vars{"names": strings.Join(quienes, ", ")}), v)}, fila...)
+	}
+	return container.New(ui.Margen{Izq: margenGaleria, Der: margenGaleria, Abj: tema.Espacio(2)},
+		container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: len(fila) - 1}, fila...))
 }
 
 // portadaDeTarjeta es la miniatura a `aspect-[4/3] object-cover`, o el hueco

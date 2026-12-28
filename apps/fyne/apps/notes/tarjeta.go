@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -632,7 +633,12 @@ func (t *Tarjeta) cabecera(v tema.Variante) (izq []pieza, titulo fyne.CanvasObje
 	}
 	if t.nota.Traslados > 0 && !t.nota.Terminada() && t.anchoVentana() >= ui.CorteSM {
 		// `notes-carry` (`max-sm:hidden`): cuántas veces ha pasado de un día al siguiente.
-		der = append(der, pieza{lineaTok(t.tr.T("task.carried", i18n.Vars{"count": t.nota.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v), bajaGlifoTarjeta})
+		veces := lineaTok(t.tr.T("task.carried", i18n.Vars{"count": t.nota.Traslados}), tema.TextoXS, ui.Normal, "text-subtle", v)
+		if dia, err := time.Parse(time.DateOnly, t.nota.TrasladadaDe); err == nil {
+			// Al pasar, para qué día era.
+			veces = ui.NuevaPista(t.tr.T("task.carriedFrom", i18n.Vars{"date": i18n.FormatDate(t.tr.Locale(), dia)}), veces)
+		}
+		der = append(der, pieza{veces, bajaGlifoTarjeta})
 	}
 	if t.nota.Fijada {
 		// En una línea, en gris: la chincheta está, no llama.

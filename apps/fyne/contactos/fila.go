@@ -6,6 +6,8 @@ package contactos
 import (
 	"image"
 	"image/color"
+	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -15,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 )
 
 // La fila de un contacto NO es `ui.FilaLista`. Lo parecía, y hasta el 2026-09-22 lo era:
@@ -77,6 +80,8 @@ type FilaContacto struct {
 	RotuloCasilla string
 	// RotuloEstrella es el de la estrella («Destacar a …» o «Quitar a … de destacados»).
 	RotuloEstrella string
+	// Resalte es lo buscado, sin operadores: se marca donde sale en el nombre y debajo.
+	Resalte string
 
 	AlAbrir  func()
 	AlMarcar func()
@@ -98,6 +103,11 @@ type FilaContacto struct {
 	Cabecera string
 
 	encima, enfocada bool
+	// pista es el `title` del nombre y del correo, y cortado, si alguno no se lee entero:
+	// es cuando dice algo. Va en una caja de alto cero para no quitarle el `:hover` a la
+	// fila.
+	pista   *ui.Pista
+	cortado bool
 }
 
 var (
@@ -111,7 +121,7 @@ var (
 
 // NuevaFilaContacto crea una fila vacía, lista para reciclar.
 func NuevaFilaContacto() *FilaContacto {
-	f := &FilaContacto{}
+	f := &FilaContacto{pista: ui.NuevaPista("", canvas.NewRectangle(color.NRGBA{}))}
 	f.ExtendBaseWidget(f)
 	return f
 }
@@ -201,6 +211,7 @@ func (f *FilaContacto) Tapped(e *fyne.PointEvent) {
 	if f.Cabecera != "" {
 		return
 	}
+	f.pista.Cerrar()
 	if !f.OcultarCasilla {
 		// Con el dedo, 44 de ancho: el `pointer-coarse:p-3.5` de su `<label>`.
 		toque := (ui.SueloTactil(ui.LadoEleccion+2*ToqueCasilla) - ui.LadoEleccion) / 2
@@ -226,13 +237,20 @@ func (f *FilaContacto) TappedSecondary(*fyne.PointEvent) {
 }
 
 // MouseIn es el `hover:bg-bg-subtle`, que solo existe si la fila no está abierta.
-func (f *FilaContacto) MouseIn(*desktop.MouseEvent) { f.encima = true; f.Refresh() }
+func (f *FilaContacto) MouseIn(e *desktop.MouseEvent) {
+	f.encima = true
+	f.pista.Rotulo = f.AccessibilityLabel()
+	f.Refresh()
+	if f.cortado && !ui.EsTactil() {
+		f.pista.MouseIn(e)
+	}
+}
 
 // MouseMoved no hace nada: el estado lo fijan la entrada y la salida.
 func (f *FilaContacto) MouseMoved(*desktop.MouseEvent) {}
 
 // MouseOut devuelve la fila a su color de reposo.
-func (f *FilaContacto) MouseOut() { f.encima = false; f.Refresh() }
+func (f *FilaContacto) MouseOut() { f.encima = false; f.pista.Cerrar(); f.Refresh() }
 
 // ---- Teclado ----
 //
@@ -339,7 +357,7 @@ func (f *FilaContacto) CreateRenderer() fyne.WidgetRenderer {
 	r.casilla.SinEtiqueta = true
 	r.objetos = append([]fyne.CanvasObject{
 		r.base, r.velo, r.galon, r.fileteCab, r.casilla, r.avatar, r.nombre, r.subtitulo, r.estrella.Objeto(), r.boton,
-		r.cabecera,
+		r.cabecera, f.pista,
 	}, r.aro.Objetos()...)
 	r.Refresh()
 	return r
@@ -359,6 +377,8 @@ type filaContactoRenderer struct {
 	boton    *estrellaFila
 	aro      *ui.Aro
 	objetos  []fyne.CanvasObject
+	// marcas son los fondos de lo buscado, y conMarcas, `objetos` con ellos bajo el texto.
+	marcas, conMarcas []fyne.CanvasObject
 }
 
 func (r *filaContactoRenderer) MinSize() fyne.Size {
@@ -368,13 +388,20 @@ func (r *filaContactoRenderer) MinSize() fyne.Size {
 	return fyne.NewSize(r.f.inicioContenido(), MedidaFilaContacto(r.f.Subtitulo != "")+2*aireFila(r.f.EnHoja))
 }
 
-func (r *filaContactoRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *filaContactoRenderer) Destroy()                     {}
+func (r *filaContactoRenderer) Objects() []fyne.CanvasObject {
+	if len(r.marcas) > 0 {
+		return r.conMarcas
+	}
+	return r.objetos
+}
+func (r *filaContactoRenderer) Destroy() {}
 
 func (r *filaContactoRenderer) Layout(t fyne.Size) {
 	f := r.f
 	r.base.Resize(t)
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height)
+	r.marcas, f.cortado = nil, false
+	f.pista.Resize(fyne.NewSize(t.Width, 0))
 	if f.Cabecera != "" {
 		// Banda A–Z centrada en vertical con filete inferior sutil (28 px). Con «Agrupar por
 		// organización» es un nombre de empresa, que se trunca.
@@ -426,16 +453,55 @@ func (r *filaContactoRenderer) Layout(t fyne.Size) {
 		fyne.NewSize(max(derecha-inicio-2*ma, 0), max(altoBoton-2*ma, 0)))
 	ui.Truncar(r.nombre, f.Nombre, tema.TextoBase, ui.Medio, cabe)
 	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
+	r.marcar(r.nombre, f.Nombre, tema.TextoBase, ui.Medio, x, y)
 	if f.Subtitulo != "" {
 		ui.Truncar(r.subtitulo, f.Subtitulo, tema.TextoSM, ui.Normal, cabe)
 		ui.ColocarTexto(r.subtitulo, tema.TextoSM, x, y+tema.TextoBase.Linea)
+		r.marcar(r.subtitulo, f.Subtitulo, tema.TextoSM, ui.Normal, x, y+tema.TextoBase.Linea)
+	}
+	if len(r.marcas) > 0 {
+		r.conMarcas = slices.Insert(slices.Clone(r.objetos), 3, r.marcas...) // tras el velo y el galón
 	}
 	// Tras colocarlo: el aro abierto no enciende franjas que aún miden cero.
 	r.aro.Ver(f.enfocada)
 }
 
+// marcar pone el fondo de lo buscado (`Resaltado`) bajo cada trozo de `t`, ya truncado y
+// colocado en (x, y). De lo que se queda tras los puntos suspensivos no hay nada que marcar.
+func (r *filaContactoRenderer) marcar(t *canvas.Text, entero string, e tema.Escalon, p ui.Peso, x, y float32) {
+	if t.Text != entero {
+		r.f.cortado = true
+	}
+	if r.f.Resalte == "" {
+		return
+	}
+	visible := []rune(strings.TrimSuffix(t.Text, "…"))
+	for _, rg := range buscar.RangosDeConsulta([]rune(entero), r.f.Resalte) {
+		desde, hasta := rg[0], min(rg[1], len(visible))
+		if desde >= hasta {
+			continue
+		}
+		m := canvas.NewRectangle(colorResalte(tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+		m.CornerRadius = tema.RadioSM // `border-radius: 0.125rem`
+		m.Move(fyne.NewPos(x+ui.Medir(string(visible[:desde]), e, p).Width, y))
+		m.Resize(fyne.NewSize(ui.Medir(string(visible[desde:hasta]), e, p).Width, e.Linea))
+		r.marcas = append(r.marcas, m)
+	}
+}
+
+// colorResalte es el fondo de `.sytue-resalte`, el mismo que en Mail y Notes.
+func colorResalte(v tema.Variante) color.NRGBA {
+	if v == tema.Oscuro {
+		return color.NRGBA{R: 0x6b, G: 0x5d, A: 0xff}
+	}
+	return color.NRGBA{R: 0xff, G: 0xf3, B: 0xa3, A: 0xff}
+}
+
 func (r *filaContactoRenderer) Refresh() {
 	f := r.f
+	if f.pista.Rotulo != f.AccessibilityLabel() { // reciclada para otro contacto
+		f.pista.Cerrar()
+	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color("surface", v)
 	// El orden de la web: abierta gana, y el hover solo existe en la otra rama. La

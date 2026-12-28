@@ -4,7 +4,9 @@
 package erp
 
 import (
+	"math"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -19,7 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// # La cartera (`Cartera.tsx`, `vencimiento.ts` y el mayor de `Libro.tsx`)
+// # La cartera (`Cartera.tsx` y `vencimiento.ts`)
 //
 // Lo que se debe y a quién, y lo que falta en el almacén, sobre las lecturas del servicio
 // (`internal/http/cartera.go`), que cuentan TODO y no una página:
@@ -29,11 +31,7 @@ import (
 //     recordatorio de pago»;
 //   - la portada enseña la antigüedad de lo pendiente de cobro y los productos bajo su
 //     stock mínimo;
-//   - la ficha de un contacto lleva su estado de cuenta;
-//   - el sumas y saldos abre el mayor de una cuenta.
-//
-// La web pinta la antigüedad con barras y el estado de cuenta con su tabla; aquí van en
-// líneas de texto con las mismas cifras: es lo que falta medir en una ventana real.
+//   - la ficha de un contacto lleva su estado de cuenta.
 
 // ahora es el reloj con el que la lista y la ficha cuentan los días vencida. Variable
 // para que los guardianes de medidas, tomadas en la web con las facturas del arnés del
@@ -68,35 +66,93 @@ var rotulosTramo = map[string]string{
 	"61_90": "aging.days61to90", "mas_90": "aging.over90",
 }
 
-// cargarCartera pide la antigüedad de los cobros y los productos bajo mínimo, cada una
+// tonoTramo es el color de su barra (`TONO_TRAMO`): lo que aún no vence no alarma; lo más
+// viejo, sí.
+var tonoTramo = map[string]string{
+	"al_dia": "success", "1_30": "warning", "31_60": "warning", "61_90": "danger", "mas_90": "danger",
+}
+
+// Los dos lados de la antigüedad, como los llama el servicio.
+const (
+	SaldoCobros = "cobros"
+	SaldoPagos  = "pagos"
+)
+
+// MaxBajoMinimo son los productos que caben en su tarjeta; el resto, en su lista.
+const MaxBajoMinimo = 6
+
+// anchoDeTramo es la parte de la barra que llena un tramo, de 0 a 1: en tanto por ciento
+// entero y nunca menos del 2 %, que por debajo no se ve.
+func anchoDeTramo(centimos, total int64) float32 {
+	if total <= 0 || centimos <= 0 {
+		return 0
+	}
+	return max(2, float32(math.Round(float64(centimos)/float64(total)*100))) / 100
+}
+
+// cargarCartera pide la antigüedad de los saldos y los productos bajo mínimo, cada una
 // solo con sus modelos encendidos. Lo que falle no se pinta: la portada sigue sirviendo.
 func (p *Pantalla) cargarCartera() {
 	b := p.inicio
 	if p.svc == nil || b == nil {
 		return
 	}
-	conCobros := conFacturasVenta(p.Catalogo.Modulos, p.Catalogo.Activos)
-	conStock := modeloEncendido(p.Catalogo.Modulos, p.Catalogo.Activos, "producto") &&
-		modeloEncendido(p.Catalogo.Modulos, p.Catalogo.Activos, "existencia")
-	hoy := b.hoy().Format(time.DateOnly)
+	p.cargarSaldos()
+	if !modeloEncendido(p.Catalogo.Modulos, p.Catalogo.Activos, "producto") ||
+		!modeloEncendido(p.Catalogo.Modulos, p.Catalogo.Activos, "existencia") {
+		b.BajoMinimo = nil
+		return
+	}
 	p.fondo(func() {
 		ctx, cancelar := p.ctx()
 		defer cancelar()
-		var a *api.ERPAntiguedad
-		var bajo []api.ERPProductoBajoMinimo
-		if conCobros {
-			if r, err := p.svc.Antiguedad(ctx, "cobros", hoy); err == nil {
-				a = &r
-			}
-		}
-		if conStock {
-			bajo, _ = p.svc.BajoMinimo(ctx)
-		}
+		bajo, _ := p.svc.BajoMinimo(ctx)
 		enHilo(func() {
-			b.Antiguedad, b.BajoMinimo = a, bajo
+			b.BajoMinimo = bajo
 			p.Repintar()
 		})
 	})
+}
+
+// cargarSaldos pide la antigüedad del lado elegido, cobros o pagos.
+func (p *Pantalla) cargarSaldos() {
+	b := p.inicio
+	b.ConPagos = modeloEncendido(p.Catalogo.Modulos, p.Catalogo.Activos, api.ERPFacturaCompra)
+	if !b.ConPagos {
+		b.Saldo = SaldoCobros
+	}
+	if !conFacturasVenta(p.Catalogo.Modulos, p.Catalogo.Activos) || !p.PuedeLeer("facturacion") {
+		b.Antiguedad, b.CargandoSaldos = nil, false
+		return
+	}
+	lado, hoy := b.saldo(), b.hoy().Format(time.DateOnly)
+	b.CargandoSaldos = b.Antiguedad == nil
+	p.fondo(func() {
+		ctx, cancelar := p.ctx()
+		defer cancelar()
+		a, err := p.svc.Antiguedad(ctx, lado, hoy)
+		enHilo(func() {
+			if b.saldo() != lado {
+				return // ya se mira el otro lado
+			}
+			b.Antiguedad, b.CargandoSaldos = nil, false
+			if err == nil {
+				b.Antiguedad = &a
+			}
+			p.Repintar()
+		})
+	})
+}
+
+// ponerSaldo cambia entre lo pendiente de cobro y lo pendiente de pago.
+func (p *Pantalla) ponerSaldo(lado string) {
+	b := p.inicio
+	if p.svc == nil || b.saldo() == lado {
+		return
+	}
+	b.Saldo, b.Antiguedad = lado, nil
+	p.cargarSaldos()
+	p.Repintar()
 }
 
 // modeloEncendido dice si el modelo `clave` es de un módulo encendido.
@@ -109,79 +165,170 @@ func modeloEncendido(modulos []Modulo, activos []string, clave string) bool {
 	return false
 }
 
-// lineasAntiguedad son las líneas de la tarjeta: lo vencido y cada tramo con su importe.
-func (b *Bienvenida) lineasAntiguedad() []string {
-	a := b.Antiguedad
-	if a == nil {
-		return nil
+// saldo es el lado elegido de la antigüedad; sin elegir, los cobros.
+func (b *Bienvenida) saldo() string {
+	if b.Saldo == "" {
+		return SaldoCobros
 	}
-	if a.Total == 0 {
-		return []string{b.t("aging.none")}
-	}
-	out := []string{b.t("aging.overdue", i18n.Vars{"amount": i18n.FormatCurrency(b.loc, a.Vencido)})}
-	for _, tr := range a.Tramos {
-		out = append(out, b.t(rotulosTramo[tr.Tramo])+" — "+i18n.FormatCurrency(b.loc, tr.Centimos))
-	}
-	return out
+	return b.Saldo
 }
 
-// enlaceTramo es lo que hace pulsar la línea `i` de la antigüedad: enseñar sus facturas. La
-// primera es el total vencido, y un tramo a cero no tiene ninguna.
-func (b *Bienvenida) enlaceTramo(i int) (nombre string, al func()) {
-	if b.AlTramo == nil || b.Antiguedad == nil || i < 1 || i > len(b.Antiguedad.Tramos) {
-		return "", nil
+// conmutadorSaldos es el `SegmentedControl` «Por cobrar / Por pagar». Es el mismo widget de
+// una pintada a otra: rehacerlo le quitaría el foco a quien lo mueve con las flechas.
+func (b *Bienvenida) conmutadorSaldos() *ui.Segmentado {
+	if b.saldos == nil {
+		b.saldos = ui.NuevoSegmentado(b.t("aging.title"), []string{b.t("aging.receivables"), b.t("aging.payables")}, func(i int) {
+			if b.AlSaldo != nil {
+				b.AlSaldo([]string{SaldoCobros, SaldoPagos}[i])
+			}
+		})
 	}
-	tr := b.Antiguedad.Tramos[i-1]
-	if tr.Centimos == 0 {
+	b.saldos.Elegida = 0
+	if b.saldo() == SaldoPagos {
+		b.saldos.Elegida = 1
+	}
+	return b.saldos
+}
+
+// enlaceTramo es lo que hace pulsar un tramo: enseñar sus facturas. A cero no tiene ninguna.
+func (b *Bienvenida) enlaceTramo(tr api.ERPTramoAntiguedad) (nombre string, al func()) {
+	if b.AlTramo == nil || tr.Centimos == 0 {
 		return "", nil
 	}
 	return b.t("aging.show", i18n.Vars{"name": b.t(rotulosTramo[tr.Tramo])}), func() { b.AlTramo(tr.Tramo) }
 }
 
-// lineasBajoMinimo son los seis productos más apurados con su stock y su mínimo.
-func (b *Bienvenida) lineasBajoMinimo() []string {
-	out := make([]string, 0, min(len(b.BajoMinimo), 6))
-	for _, pr := range b.BajoMinimo[:min(len(b.BajoMinimo), 6)] {
+// tarjetaAntiguedad es `AntiguedadCartera`: el total vencido y una fila por tramo con su
+// barra y su importe, de los cobros o, con las facturas de proveedor encendidas, los pagos.
+func (b *Bienvenida) tarjetaAntiguedad(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
+	x0 := tema.Borde + TarjetaPX
+	dentro := max(ancho-2*x0, 0)
+	l := &lienzo{}
+	titulo := b.t("aging.title")
+	tt := ui.Texto(titulo, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
+	ui.Truncar(tt, titulo, tema.TextoXS, ui.Medio, dentro)
+	y, cabecera := x0, tema.TextoXS.Linea
+	if b.ConPagos {
+		// `flex-wrap justify-between gap-2`: el conmutador baja si no caben los dos.
+		s := b.conmutadorSaldos()
+		m := s.MinSize()
+		if ui.Medir(titulo, tema.TextoXS, ui.Medio).Width+HuecoDos+m.Width <= dentro {
+			cabecera = max(cabecera, m.Height)
+			l.poner(s, x0+dentro-m.Width, y, m.Width, m.Height)
+		} else {
+			l.poner(s, x0, y+cabecera+HuecoDos, min(m.Width, dentro), m.Height)
+			y += m.Height + HuecoDos
+			l.texto(tt, x0, x0)
+			tt = nil
+		}
+	}
+	if tt != nil {
+		l.texto(tt, x0, y+(cabecera-tema.TextoXS.Linea)/2)
+	}
+	y += cabecera + tema.Espacio(3)
+	a := b.Antiguedad
+	switch {
+	case a == nil:
+		alto, e := float32(7.5*tema.Rem), ui.NuevosBloquesEsqueleto()
+		l.poner(e.Con(e.BloqueFraccion(1, alto)), x0, y, dentro, alto)
+		return tarjetaEstirada(v, l, y+alto+x0)
+	case a.Total == 0:
+		x := ui.NuevoVacio(b.t("aging.none"), "")
+		x.Compacto = true
+		alto := ui.AltoA(x, dentro)
+		l.poner(x, x0, y, dentro, alto)
+		return tarjetaEstirada(v, l, y+alto+x0)
+	}
+	vencido := b.t("aging.overdue", i18n.Vars{"amount": i18n.FormatCurrency(b.loc, a.Vencido)})
+	tv := ui.Texto(vencido, tema.TextoSM, ui.Normal, tema.Color("text", v))
+	ui.Truncar(tv, vencido, tema.TextoSM, ui.Normal, dentro)
+	l.texto(tv, x0, y)
+	y += tema.TextoSM.Linea + tema.Espacio(3)
+	for i, tr := range a.Tramos {
+		if i > 0 {
+			y += HuecoDos
+		}
+		y += b.filaTramo(l, v, tr, a.Total, x0, y, dentro)
+	}
+	return tarjetaEstirada(v, l, y+x0)
+}
+
+// filaTramo es `grid-cols-[8rem_1fr_auto] items-center gap-2`: el tramo, su barra y su
+// importe. Devuelve lo que ocupa.
+func (b *Bienvenida) filaTramo(l *lienzo, v tema.Variante, tr api.ERPTramoAntiguedad, total int64, x, y, ancho float32) float32 {
+	rotulo, wRotulo := b.t(rotulosTramo[tr.Tramo]), min(8*tema.Rem, ancho)
+	alto := tema.TextoXS.Linea
+	nombre, al := b.enlaceTramo(tr)
+	if al != nil {
+		alto = ui.SueloTactil(24)
+	}
+	centro := func(h float32) float32 { return y + (alto-h)/2 }
+	if al != nil {
+		e := ui.NuevoEnlace(rotulo, tema.TextoXS, ui.Normal, "primary-text", al)
+		e.Nombre, e.Boton = nombre, true
+		l.poner(e, x, y, min(e.MinSize().Width, wRotulo), alto)
+	} else {
+		t := ui.Texto(rotulo, tema.TextoXS, ui.Normal, tema.Color("text-muted", v))
+		ui.Truncar(t, rotulo, tema.TextoXS, ui.Normal, wRotulo)
+		l.texto(t, x, centro(tema.TextoXS.Linea))
+	}
+	importe, wi := textoTabular(i18n.FormatCurrency(b.loc, tr.Centimos), tema.TextoXS, ui.Normal, tema.Color("text", v))
+	l.poner(importe, x+ancho-wi, centro(tema.TextoXS.Linea), wi, tema.TextoXS.Linea)
+	if w := ancho - wRotulo - wi - 2*HuecoDos; w > 0 {
+		h := tema.Espacio(2)
+		carril, lleno := canvas.NewRectangle(tema.Color("bg-subtle", v)), canvas.NewRectangle(tema.Color(tonoTramo[tr.Tramo], v))
+		carril.CornerRadius, lleno.CornerRadius = h/2, h/2
+		l.poner(carril, x+wRotulo+HuecoDos, centro(h), w, h)
+		l.poner(lleno, x+wRotulo+HuecoDos, centro(h), w*anchoDeTramo(tr.Centimos, total), h)
+	}
+	return alto
+}
+
+// tarjetaBajoMinimo es `BajoMinimo`: cuántos productos no llegan a su mínimo, los seis más
+// apurados con lo que hay y lo que debería haber, y «Ver todos (+N)» si hay más.
+func (b *Bienvenida) tarjetaBajoMinimo(v tema.Variante, ancho float32) (fyne.CanvasObject, float32) {
+	x0 := tema.Borde + TarjetaPX
+	dentro := max(ancho-2*x0, 0)
+	l := &lienzo{}
+	titulo, cuantos := b.t("stock.title"), strconv.Itoa(len(b.BajoMinimo))
+	mi := ui.MedidaInsignia(cuantos)
+	l.poner(ui.NuevaInsignia(cuantos, ui.InsigniaPeligro), x0+dentro-mi.Width, x0, mi.Width, mi.Height)
+	tt := ui.Texto(titulo, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
+	ui.Truncar(tt, titulo, tema.TextoXS, ui.Medio, max(dentro-mi.Width-HuecoDos, 0))
+	l.texto(tt, x0, x0+1.5) // `items-baseline`, como en tarjetaKPI
+	y := x0 + mi.Height + tema.Espacio(3)
+	// Los dos textos por su línea base, que son de distinto tamaño.
+	baja := ui.LineaBase(tema.TextoSM, ui.Normal) - ui.LineaBase(tema.TextoXS, ui.Normal)
+	for i, pr := range b.BajoMinimo[:min(len(b.BajoMinimo), MaxBajoMinimo)] {
+		if i > 0 {
+			l.poner(canvas.NewRectangle(tema.Color("border", v)), x0, y, dentro, tema.Borde)
+			y += tema.Borde
+		}
 		stock := pr.Stock
 		if pr.Unidad != "" {
 			stock += " " + pr.Unidad
 		}
-		out = append(out, pr.Nombre+" — "+b.t("stock.levels", i18n.Vars{"stock": stock, "min": pr.Minimo}))
+		niveles, wn := textoTabular(b.t("stock.levels", i18n.Vars{"stock": stock, "min": pr.Minimo}), tema.TextoXS, ui.Normal, tema.Color("text-muted", v))
+		y += tema.Espacio(1.5)
+		l.poner(niveles, x0+dentro-wn, y+baja, wn, tema.TextoXS.Linea)
+		t := ui.Texto(pr.Nombre, tema.TextoSM, ui.Normal, tema.Color("text", v))
+		ui.Truncar(t, pr.Nombre, tema.TextoSM, ui.Normal, max(dentro-wn-tema.Espacio(3), 0))
+		l.texto(t, x0, y)
+		y += tema.TextoSM.Linea + tema.Espacio(1.5)
 	}
-	return out
+	if resto := len(b.BajoMinimo) - MaxBajoMinimo; resto > 0 && b.AlVerProductos != nil {
+		y += HuecoDos
+		e := ui.NuevoEnlace(b.t("stock.more", i18n.Vars{"count": resto}), tema.TextoXS, ui.Medio, "primary-text", b.AlVerProductos)
+		e.Boton = true
+		l.poner(e, x0, y, min(e.MinSize().Width, dentro), tema.TextoXS.Linea)
+		y += tema.TextoXS.Linea
+	}
+	return tarjetaEstirada(v, l, y+x0)
 }
 
-// tarjetaLineas es una tarjeta de la portada con su título y líneas de texto, a lo ancho
-// asignado: la `Card p-4` de la web. El fondo se estira a la altura de la fila cuando va
-// lado a lado con otra tarjeta (`align-items: stretch`).
-//
-// `enlace` dice, si se da, qué línea se pulsa: su nombre accesible y lo que hace.
-func tarjetaLineas(v tema.Variante, titulo string, lineas []string, ancho float32, enlace func(i int) (nombre string, al func())) (fyne.CanvasObject, float32) {
-	dentro := max(ancho-2*tema.Borde-2*TarjetaPX, 0)
-	x0 := tema.Borde + TarjetaPX
-	l := &lienzo{}
-	tt := ui.Texto(titulo, tema.TextoXS, ui.Medio, tema.Color("text-muted", v))
-	ui.Truncar(tt, titulo, tema.TextoXS, ui.Medio, dentro)
-	y := x0
-	l.texto(tt, x0, y)
-	y += tema.TextoXS.Linea + TituloParteMB
-	for i, s := range lineas {
-		if enlace != nil {
-			if nombre, al := enlace(i); al != nil {
-				e := ui.NuevoEnlace(s, tema.TextoSM, ui.Normal, "primary-text", al)
-				e.Nombre = nombre
-				alto := ui.SueloTactil(tema.TextoSM.Linea)
-				l.poner(e, x0, y, min(e.MinSize().Width, dentro), alto)
-				y += alto + HuecoUno
-				continue
-			}
-		}
-		t := ui.Texto(s, tema.TextoSM, ui.Normal, tema.Color("text", v))
-		ui.Truncar(t, s, tema.TextoSM, ui.Normal, dentro)
-		l.texto(t, x0, y)
-		y += tema.TextoSM.Linea + HuecoUno
-	}
-	alto := y + TarjetaPX + tema.Borde
+// tarjetaEstirada pone la `Card p-4` detrás de lo colocado en `l`. El fondo se estira a la
+// altura de la fila cuando va lado a lado con otra (`align-items: stretch`).
+func tarjetaEstirada(v tema.Variante, l *lienzo, alto float32) (fyne.CanvasObject, float32) {
 	fondo, _ := fondoTarjeta(v, bordeTarjeta(v))
 	cuerpo, _ := l.objeto(alto)
 	return container.New(&tarjetaEstirable{fondo: fondo, contenido: cuerpo, alto: alto}, fondo, cuerpo), alto
@@ -206,9 +353,8 @@ func (e *tarjetaEstirable) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 // dos tarjetas y `>= 640px` (`sm:col-span-2` + 1 col en ErpApp.tsx), cada una se mide a
 // su ancho real; si solo hay una o `< 640px`, cada una ocupa todo `ancho`.
 func (b *Bienvenida) tarjetasCartera(v tema.Variante, ancho float32) []celdaRejilla {
-	lsAntig := b.lineasAntiguedad()
-	lsBajo := b.lineasBajoMinimo()
-	ladoALado := lsAntig != nil && len(lsBajo) > 0 && (b.Ventana == 0 || b.Ventana >= ui.CorteSM)
+	hayAntig, hayBajo := b.Antiguedad != nil || b.CargandoSaldos, len(b.BajoMinimo) > 0
+	ladoALado := hayAntig && hayBajo && (b.Ventana == 0 || b.Ventana >= ui.CorteSM)
 	wAntig, wBajo := ancho, ancho
 	if ladoALado {
 		wCol := max((ancho-2*HuecoTarjetas)/3, 0)
@@ -216,12 +362,12 @@ func (b *Bienvenida) tarjetasCartera(v tema.Variante, ancho float32) []celdaReji
 		wBajo = wCol
 	}
 	var out []celdaRejilla
-	if lsAntig != nil {
-		o, alto := tarjetaLineas(v, b.t("aging.title"), lsAntig, wAntig, b.enlaceTramo)
+	if hayAntig {
+		o, alto := b.tarjetaAntiguedad(v, wAntig)
 		out = append(out, celdaRejilla{o, alto})
 	}
-	if len(lsBajo) > 0 {
-		o, alto := tarjetaLineas(v, b.t("stock.title"), lsBajo, wBajo, nil)
+	if hayBajo {
+		o, alto := b.tarjetaBajoMinimo(v, wBajo)
 		out = append(out, celdaRejilla{o, alto})
 	}
 	return out
@@ -287,49 +433,6 @@ func (f *Ficha) botonRecordatorio() *ui.Boton {
 		return nil
 	}
 	return ui.NuevoBoton(f.t("remind.action"), f.AlRecordar).Con(ui.Secundario, ui.TallaSM).ConIcono(iconos.Campana, 14)
-}
-
-// lineasEstadoCuenta son las del estado de cuenta de un contacto: cada lado con sus
-// cifras y cada factura con su referencia, fecha, estado (o «Vencida · N d») e importe.
-func (f *Ficha) lineasEstadoCuenta() []string {
-	e := f.EstadoCuenta
-	if e == nil {
-		return nil
-	}
-	if len(e.Documentos) == 0 {
-		return []string{f.t("account.empty")}
-	}
-	dinero := func(c int64) string { return i18n.FormatCurrency(f.loc, c) }
-	lado := func(titulo string, r api.ERPResumenCuenta) string {
-		return titulo + ": " + strings.Join([]string{
-			f.t("account.invoiced") + " " + dinero(r.Facturado),
-			f.t("account.paid") + " " + dinero(r.Pagado),
-			f.t("account.pending") + " " + dinero(r.Pendiente),
-			f.t("account.overdue") + " " + dinero(r.Vencido),
-		}, " · ")
-	}
-	var out []string
-	if e.Ventas.Facturado != 0 {
-		out = append(out, lado(f.t("account.sales"), e.Ventas))
-	}
-	if e.Compras.Facturado != 0 {
-		out = append(out, lado(f.t("account.purchases"), e.Compras))
-	}
-	for _, d := range e.Documentos {
-		estado := d.Estado
-		if d.DiasVencida > 0 {
-			estado = f.tr.T("due.overdue", i18n.Vars{"n": d.DiasVencida})
-		}
-		ref := d.Ref
-		if ref == "" {
-			ref = SinValor
-		}
-		out = append(out, strings.Join([]string{ref, diaLegible(f.loc, diaDelLibro(d.Fecha)), estado, dinero(d.Total)}, " · "))
-	}
-	if e.Recortado {
-		out = append(out, f.t("account.truncated"))
-	}
-	return out
 }
 
 // columnasEstadoCuenta es el corte `grid-cols-2 sm:grid-cols-4` de `CifrasCuenta` en
@@ -456,6 +559,9 @@ func (f *Ficha) seccionEstadoCuenta(v tema.Variante) (fyne.CanvasObject, float32
 	dinero := func(c int64) string { return i18n.FormatCurrency(f.loc, c) }
 	for i, d := range e.Documentos {
 		estado, tono := d.Estado, ui.InsigniaNeutra
+		if f.EtiquetaEstado != nil {
+			estado = f.EtiquetaEstado(d.Modelo, d.Estado)
+		}
 		if d.DiasVencida > 0 {
 			estado, tono = f.tr.T("due.overdue", i18n.Vars{"n": d.DiasVencida}), ui.InsigniaPeligro
 		}
@@ -466,7 +572,14 @@ func (f *Ficha) seccionEstadoCuenta(v tema.Variante) (fyne.CanvasObject, float32
 		if i > 0 {
 			p.add(canvas.NewRectangle(tema.Color("border", v)), tema.Borde, 0)
 		}
-		fila, h := filaDocumentoCuenta(v, ref, diaLegible(f.loc, diaDelLibro(d.Fecha)), estado, tono, dinero(d.Total), ancho)
+		fecha := diaLegible(f.loc, diaDelLibro(d.Fecha))
+		fila, h := filaDocumentoCuenta(v, ref, fecha, estado, tono, dinero(d.Total), ancho)
+		if f.AlAbrirDocumento != nil {
+			fp := ui.NuevaFilaPulsable(strings.Join([]string{ref, fecha, estado, dinero(d.Total)}, " "), fila,
+				func() { f.AlAbrirDocumento(d.Modelo, d.ID) })
+			fp.SinRelleno = true
+			fila = fp
+		}
 		arriba := float32(0)
 		if i == 0 {
 			arriba = sep
@@ -488,7 +601,12 @@ func filaDocumentoCuenta(v tema.Variante, ref, fecha, estado string, tono ui.Ton
 		{ui.Texto(total, tema.TextoSM, ui.Normal, tema.Color("text", v)), ui.Medir(total, tema.TextoSM, ui.Normal).Width, tema.TextoSM.Linea, true},
 	}
 	an, al := medidasDe(ps)
-	pos, tam := Envolver(an, al, tema.Espacio(3), HuecoUno, max(ancho-2*HuecoUno, 0))
+	dentro := max(ancho-2*HuecoUno, 0)
+	pos, tam := Envolver(an, al, tema.Espacio(3), HuecoUno, dentro)
+	// El `mr-auto` del estado: el importe, si cabe en su renglón, va a la derecha.
+	if pos[3].X > 0 {
+		pos[3].X = dentro - an[3]
+	}
 	l := &lienzo{}
 	l.piezas(ps, pos, HuecoUno, tema.Espacio(1.5))
 	return l.objeto(tam.Height + 2*tema.Espacio(1.5))
@@ -608,73 +726,6 @@ func (p *Pantalla) dialogoRecordatorio(f *Ficha) {
 			}
 			enviar.Inerte = !datos.Disponible || !datos.Enviable
 			d.CambiarCuerpo(cuerpo())
-		})
-	})
-}
-
-// --- El mayor de una cuenta --------------------------------------------------------
-
-// lineasMayor son las del mayor: el saldo de entrada, cada apunte con el saldo que deja
-// y el de salida.
-func lineasMayor(tr *i18n.Translator, m api.ERPMayor) []string {
-	l := tr.Locale()
-	out := []string{tr.T("ledger.openingBalance", i18n.Vars{"amount": i18n.FormatCurrency(l, m.SaldoInicial)})}
-	for _, a := range m.Apuntes {
-		concepto := a.Concepto
-		if concepto == "" {
-			concepto = a.Ref
-		}
-		out = append(out, strings.Join([]string{
-			diaLegible(l, diaDelLibro(a.Fecha)), concepto, importeAsiento(a.Debe, l), importeAsiento(a.Haber, l),
-			i18n.FormatCurrency(l, a.Saldo),
-		}, " · "))
-	}
-	out = append(out, tr.T("ledger.closingBalance", i18n.Vars{"amount": i18n.FormatCurrency(l, m.SaldoFinal)}))
-	if m.Recortado {
-		out = append(out, tr.T("ai.truncated", nil))
-	}
-	return out
-}
-
-// verMayor abre el mayor de una cuenta en un diálogo, con el período del sumas y saldos.
-func (p *Pantalla) verMayor(cuenta string) {
-	if p.svc == nil || p.lienzo == nil || cuenta == "" {
-		return
-	}
-	corte := p.libro.corte()
-	desde, hasta := RangoDeCorte(corte, time.Now())
-	p.fondo(func() {
-		ctx, cancelar := p.ctx()
-		defer cancelar()
-		m, err := p.svc.Mayor(ctx, cuenta, desde, hasta)
-		enHilo(func() {
-			if err != nil {
-				p.avisar(ui.AvisoPeligro, MensajeDeError(err, p.tr))
-				return
-			}
-			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-			hijos := make([]fyne.CanvasObject, 0, len(m.Apuntes)+3)
-			for _, s := range lineasMayor(p.tr, m) {
-				hijos = append(hijos, ui.NuevoParrafo(s, tema.TextoSM, ui.Normal, "text", v))
-			}
-			var d *ui.Dialogo
-			cerrar := ui.NuevoBoton(p.t("action.close"), func() { d.Cerrar() })
-			exportar := ui.NuevoBoton(p.t("list.exportCsv"), func() {
-				p.bajarCSV("mayor-"+cuenta, corte, CSVDelMayor([]string{
-					p.t("ledger.date"), p.t("ledger.reference"), p.t("ledger.concept"),
-					p.t("ledger.debit"), p.t("ledger.credit"), p.t("balance.balance"),
-				}, m))
-			}).Con(ui.Secundario, ui.TallaMD).ConIcono(iconos.Descargar, 14)
-			// Recortado no es el mayor de la cuenta: se acorta el período y sale entero.
-			exportar.Inerte = m.Recortado || len(m.Apuntes) == 0
-			if m.Recortado {
-				hijos = append(hijos, ui.NuevoParrafo(p.t("ledger.exportShorter"), tema.TextoSM, ui.Normal, "text-muted", v))
-			}
-			d = ui.NuevoDialogo(p.tr.T("ledger.accountTitle", i18n.Vars{"account": cuenta}),
-				container.New(ui.Columna{Hueco: HuecoUno}, hijos...)).Con(ui.DialogoLG,
-				container.New(ui.Fila{Hueco: ui.HuecoPieDialogo}, exportar, cerrar))
-			d.RotuloCerrar = p.t("ui.close")
-			d.Mostrar(p.lienzo)
 		})
 	})
 }

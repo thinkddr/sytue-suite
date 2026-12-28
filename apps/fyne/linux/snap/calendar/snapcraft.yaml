@@ -37,8 +37,9 @@ parts:
     parse-info:
       - usr/share/metainfo/eu.sytue.calendar.metainfo.xml
     override-build: |
-      install -Dm755 sytue-calendar/bin/sytue-calendar "$CRAFT_PART_INSTALL/bin/sytue-calendar"
-      install -Dm644 sytue-calendar/share/applications/eu.sytue.calendar.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.calendar.desktop"
-      install -Dm644 sytue-calendar/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png"
-      install -Dm644 sytue-calendar/share/metainfo/eu.sytue.calendar.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.calendar.metainfo.xml"
+      src=sytue-calendar; [ -d "$src" ] || src=.
+      install -Dm755 "$src"/bin/sytue-calendar "$CRAFT_PART_INSTALL/bin/sytue-calendar"
+      install -Dm644 "$src"/share/applications/eu.sytue.calendar.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.calendar.desktop"
+      install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.calendar.png"
+      install -Dm644 "$src"/share/metainfo/eu.sytue.calendar.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.calendar.metainfo.xml"
       craftctl set version="__SYTUE_VERSION__"

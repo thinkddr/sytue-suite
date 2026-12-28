@@ -23,6 +23,7 @@ const UA = {
     'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Mobile Safari/537.36',
   windows:
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+  ubuntu: 'Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:124.0) Gecko/20100101 Firefox/124.0',
   linux:
     'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
 };
@@ -50,6 +51,7 @@ test('los que se identifican por su nombre no dependen del táctil', () => {
   expect(detectPlatform(UA.android, 5)).toBe('android');
   expect(detectPlatform(UA.windows, 0)).toBe('windows');
   expect(detectPlatform(UA.windows, 10)).toBe('windows'); // portátil táctil
+  expect(detectPlatform(UA.ubuntu, 0)).toBe('ubuntu');
   expect(detectPlatform(UA.linux, 0)).toBe('linux');
 });
 

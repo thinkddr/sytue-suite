@@ -238,7 +238,6 @@ export const pt: Catalog = {
   'shell.lock.signInTitle': 'Inicie sessão com a sua conta Sytue',
   'shell.lock.signInBody':
     'Este equipamento não consegue confirmar a sua identidade com impressão digital, rosto ou a palavra-passe do equipamento. Para abrir a app com o bloqueio ativo, inicie sessão com a sua conta Sytue.',
-  'shell.lock.rememberNotebook': 'Lembrar com {metodo} neste dispositivo',
   'shell.documentsProvider.openApp': 'Abra o Sytue Drive para ver aqui os seus ficheiros.',
   'shell.crash.notice': 'Da última vez, a aplicação {app} fechou devido a um erro.',
   'shell.crash.copy': 'Copiar o relatório',

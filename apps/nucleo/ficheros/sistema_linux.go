@@ -36,7 +36,7 @@ func CarpetaImagenes() (string, error) { return carpetaXDG("XDG_PICTURES_DIR", "
 // carpetaXDG resuelve una carpeta de xdg-user-dirs: la variable de entorno, la
 // configuración, y si no hay ninguna, `~/<porDefecto>`.
 func carpetaXDG(clave, porDefecto string) (string, error) {
-	casa, err := os.UserHomeDir()
+	casa, err := casaDeQuien()
 	if err != nil {
 		return "", err
 	}

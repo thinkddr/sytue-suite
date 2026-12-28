@@ -207,7 +207,7 @@ export function createHarness(
   options: {
     disabled?: boolean;
     bridgeMode?: 'ok' | 'signin' | 'wrong';
-    product?: 'drive' | 'mail';
+    product?: 'drive' | 'mail' | 'notes';
   } = {},
 ) {
   let vaultId = '';

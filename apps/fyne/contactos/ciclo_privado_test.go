@@ -47,15 +47,15 @@ func TestCerrarCancelaYEsperaTrabajoAdmitido(t *testing.T) {
 
 func TestSelectorDeIdentidadAnteriorNoIniciaImportacion(t *testing.T) {
 	a := NuevaApp(traductor(t), api.NewContacts("https://example.invalid", nil, nil))
-	var selected func([]byte)
-	a.ElegirFichero = func(_ []string, done func([]byte)) { selected = done }
+	var selected func([]byte, error)
+	a.ElegirFichero = func(_ []string, done func([]byte, error)) { selected = done }
 	called := make(chan struct{}, 1)
 	a.elegirEImportar([]string{".csv"}, func(cargaContacts, []byte) { called <- struct{}{} })
 	if selected == nil {
 		t.Fatal("no se abrió el selector")
 	}
 	a.Vaciar()
-	selected([]byte("old identity"))
+	selected([]byte("old identity"), nil)
 	a.Cerrar()
 	if err := a.Esperar(context.Background()); err != nil {
 		t.Fatal(err)
@@ -107,13 +107,13 @@ func TestVaciarDuranteTrabajoNoAdoptaIdentidadNueva(t *testing.T) {
 // clearing must retain the selector's original identity, not capture a new one.
 func TestImportacionEncoladaConservaIdentidadDelSelector(t *testing.T) {
 	a := NuevaApp(traductor(t), api.NewContacts("https://example.invalid", nil, nil))
-	var selected func([]byte)
+	var selected func([]byte, error)
 	var pending func()
-	a.ElegirFichero = func(_ []string, done func([]byte)) { selected = done }
+	a.ElegirFichero = func(_ []string, done func([]byte, error)) { selected = done }
 	a.enFondo = func(f func()) { pending = f }
 	called := false
 	a.elegirEImportar([]string{".csv"}, func(cargaContacts, []byte) { called = true })
-	selected([]byte("old identity"))
+	selected([]byte("old identity"), nil)
 	if pending == nil {
 		t.Fatal("no se encoló la importación")
 	}

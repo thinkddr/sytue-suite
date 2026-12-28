@@ -309,6 +309,8 @@ function fixture() {
     },
   };
   const mount = async (subject = data.actor, tenant = data.tenant) => {
+    // `unmount` la quita: sin volver a colgarla, `findButton` no ve lo que se pinta.
+    if (!root.isConnected) document.body.append(root);
     await act(() => {
       render(
         <ToastProvider>
@@ -469,6 +471,40 @@ test('an account without encryption gets a key wrapped BEFORE it is published, a
     expectNoKeyRendered();
   } finally {
     await f.unmount();
+  }
+});
+
+test('a new browser connects by itself once, and only then offers the button', async () => {
+  sessionStorage.clear();
+  const f = fixture();
+  let begun = 0;
+  f.host.open = () => Promise.reject(new MatrixSecurityError('login'));
+  f.host.begin = async () => {
+    begun++;
+    await Promise.resolve();
+  };
+  try {
+    // Without `autoBegin` (private storage) nothing leaves the page on its own.
+    await f.mount();
+    await until(() => findButton('matrix.connect')?.disabled === false);
+    expect(begun).toBe(0);
+    await f.unmount();
+
+    f.host.autoBegin = true;
+    await f.mount();
+    await until(() => begun === 1 && findButton('matrix.connect') !== undefined);
+    // Leaving: it waits, and does not offer the button it no longer needs.
+    await act(() => new Promise((done) => setTimeout(done, 20)));
+    expect(button('matrix.connect').disabled).toBe(true);
+    await f.unmount();
+
+    // Back without a device: going again would be a loop.
+    await f.mount();
+    await until(() => findButton('matrix.connect')?.disabled === false);
+    expect(begun).toBe(1);
+  } finally {
+    await f.unmount();
+    sessionStorage.clear();
   }
 });
 

@@ -200,7 +200,7 @@ func (p *Pantalla) accionesEtiqueta() fyne.CanvasObject {
 	b.AlPulsar = func() {
 		menuDe(b, rotulo, p.elementosEtiqueta()...)
 	}
-	return b
+	return ui.NuevaPista(rotulo, b)
 }
 
 // elementosLibreta son las opciones del menú de la libreta activa.
@@ -231,7 +231,7 @@ func (p *Pantalla) accionesLibreta() fyne.CanvasObject {
 	b.AlPulsar = func() {
 		menuDe(b, rotulo, p.elementosLibreta()...)
 	}
-	return b
+	return ui.NuevaPista(rotulo, b)
 }
 
 // elementosES son las opciones de orden e importar/exportar de la libreta.
@@ -341,5 +341,8 @@ func (p *Pantalla) botonMasLista() fyne.CanvasObject {
 	b.AlPulsar = func() {
 		menuDe(b, rotulo, p.elementosMasLista()...)
 	}
-	return b
+	if !b.SoloIcono {
+		return b // lleva la cuenta de lo importado, que ya se lee
+	}
+	return ui.NuevaPista(rotulo, b)
 }

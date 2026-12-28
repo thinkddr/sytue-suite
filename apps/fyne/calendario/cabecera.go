@@ -232,6 +232,9 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 				r.tira.Mostrar(objeto)
 			}
 		}
+		if p, es := objeto.(*ui.Pista); es {
+			objeto = p.Hijo // «Buscar» va dentro de la pista que dice su tecla
+		}
 		switch o := objeto.(type) {
 		case *ui.BotonIcono:
 			o.AlEnfocar = mostrar
@@ -692,6 +695,9 @@ type segmentoNavegacion struct {
 	alPulsar         func()
 	alEnfocar        func()
 	encima, enfocado bool
+	// pista es el `title=` del botón —«Siguiente (N)»—: las flechas son solo un glifo.
+	pista  string
+	titulo alPasar
 }
 
 var (
@@ -701,12 +707,13 @@ var (
 )
 
 func nuevoSegmentoNavegacion(rotulo string, icono iconos.Icono, lado int, alPulsar func()) *segmentoNavegacion {
-	s := &segmentoNavegacion{rotulo: rotulo, icono: icono, lado: lado, alPulsar: alPulsar}
+	s := &segmentoNavegacion{rotulo: rotulo, icono: icono, lado: lado, alPulsar: alPulsar, titulo: alPasar{Abajo: true}}
 	s.ExtendBaseWidget(s)
 	return s
 }
 
 func (s *segmentoNavegacion) Tapped(*fyne.PointEvent) {
+	s.titulo.cerrar()
 	if s.alPulsar != nil {
 		s.alPulsar()
 	}
@@ -825,4 +832,5 @@ func (r *segmentoNavegacionRenderer) Refresh() {
 		r.texto.Refresh()
 	}
 	r.aro.Ver(r.s.enfocado)
+	r.objetos = r.s.titulo.poner(r.objetos, r.s.encima, r.s.pista, r.s.Size())
 }

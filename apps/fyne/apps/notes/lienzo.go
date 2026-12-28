@@ -703,7 +703,7 @@ func igualTexto(a, b Nota) bool {
 func igualSitio(a, b Nota) bool {
 	return a.Grupo == b.Grupo && a.X == b.X && a.Y == b.Y && a.Col == b.Col && a.Posicion == b.Posicion &&
 		a.Ancho == b.Ancho && a.Plegada == b.Plegada && a.Marcada == b.Marcada && a.Cancelada == b.Cancelada &&
-		a.Traslados == b.Traslados && a.Fijada == b.Fijada && a.Tocada.Equal(b.Tocada) && a.Creada.Equal(b.Creada)
+		a.Traslados == b.Traslados && a.TrasladadaDe == b.TrasladadaDe && a.Fijada == b.Fijada && a.Tocada.Equal(b.Tocada) && a.Creada.Equal(b.Creada)
 }
 
 func igualCrudo(a, b api.Note) bool {

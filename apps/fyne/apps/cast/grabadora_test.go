@@ -6,6 +6,7 @@ package cast
 import (
 	"errors"
 	"image"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -423,4 +424,70 @@ func TestElNombreDeLaGrabacionValeEnCualquierDisco(t *testing.T) {
 	vaciar("imagen", func() bool { return g.previa.TieneImagen() })
 	g.a.Cerrar()
 	vaciar("que se suelte", func() bool { return d.abiertos() == [3]int{} })
+}
+
+// TestLoQueSeEnchufaSaleEnLaLista: con la antesala abierta, un micrófono recién enchufado
+// se puede elegir sin salir y volver; si se quita el elegido, vuelve el del sistema; y al
+// irse se deja de mirar.
+func TestLoQueSeEnchufaSaleEnLaLista(t *testing.T) {
+	a, w, vaciar, _ := conAparatos(t)
+	var mu sync.Mutex
+	enchufados := []camara.Dispositivo{{ID: "m1", Nombre: "Auriculares"}}
+	a.Microfonos = func() []camara.Dispositivo {
+		mu.Lock()
+		defer mu.Unlock()
+		return slices.Clone(enchufados)
+	}
+	poner := func(ds ...camara.Dispositivo) { mu.Lock(); enchufados = ds; mu.Unlock() }
+	var otraVuelta []func()
+	a.tras = func(d time.Duration, f func()) {
+		if d == ritmoAparatos {
+			otraVuelta = append(otraVuelta, f)
+		}
+	}
+	mirar := func() {
+		t.Helper()
+		vaciar("que se vaya a mirar otra vez", func() bool { return len(otraVuelta) == 1 })
+		f := otraVuelta[0]
+		otraVuelta = nil
+		f()
+	}
+	opciones := func() []string {
+		s, _ := primero(w.Content(), func(s *ui.Selector) bool { return s.Rotulo == a.v.Traduce("studio.browser.mic") })
+		if s == nil {
+			return nil
+		}
+		return s.Opciones
+	}
+	a.Ir(RutaEmitir)
+	vaciar("los aparatos", func() bool { return len(opciones()) == 2 && a.emi.directos != nil })
+
+	poner(camara.Dispositivo{ID: "m1", Nombre: "Auriculares"}, camara.Dispositivo{ID: "m2", Nombre: "Mesa USB"})
+	mirar()
+	vaciar("el recién enchufado", func() bool { return len(opciones()) == 3 })
+	a.aparatosDeEmitir().AlMicro("m2")
+
+	poner(camara.Dispositivo{ID: "m1", Nombre: "Auriculares"})
+	mirar()
+	vaciar("que se quite de la lista", func() bool { return len(opciones()) == 2 })
+	if a.microID != "" {
+		t.Errorf("sigue elegido %q, que ya no está", a.microID)
+	}
+
+	a.Ir(RutaInicio)
+	a.lanzar = func(f func()) { f() } // que lo que se mire esté en la cola antes que `paso`
+	mirar()
+	pasos := 0
+	var paso func()
+	paso = func() {
+		pasos++
+		if pasos < 4 {
+			a.enLaInterfaz(paso)
+		}
+	}
+	a.enLaInterfaz(paso)
+	vaciar("lo que quedaba", func() bool { return pasos == 4 })
+	if len(otraVuelta) != 0 {
+		t.Error("se siguen mirando los aparatos fuera de la antesala")
+	}
 }

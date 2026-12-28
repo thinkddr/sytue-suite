@@ -382,7 +382,7 @@ func FormatTimeAgo(l Locale, cuando, ahora time.Time) string {
 	} else if dias := redondear(float64(horas) / 24); dias < 7 {
 		return FormatRelativeTime(l, -dias, Dia)
 	}
-	return FormatDayMonth(l, cuando)
+	return FormatDayMonth(l, cuando.In(ahora.Location())) // el día de quien mira, no el de UTC
 }
 
 // WeekdaysNarrow son las INICIALES de esos siete días (`weekdayNarrowLabels`): lo que

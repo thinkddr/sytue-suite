@@ -586,6 +586,8 @@ export const sv: AppCatalog<typeof en> = {
     'De inbyggda apparna ansluter till sytue.eu. Har din organisation en egen installation loggar du in i webbläsaren på dess domän: sviten fungerar likadant på webben.',
   'downloads.yourSystem': 'Ditt system',
   'downloads.signInToGet': 'Logga in för att ladda ned',
+  'downloads.direct': 'Ladda ner {format}',
+  'downloads.checksums': 'Verifiera SHA-256-kontrollsummor',
   'downloads.store': 'Visa i {format}',
   'downloads.soon': 'Kommer snart till {format}',
   'downloads.browser.text':
@@ -593,6 +595,7 @@ export const sv: AppCatalog<typeof en> = {
   'downloads.browser.link': 'öppna Sytue One',
   'platform.macos.req': 'macOS 11 eller senare · Apple Silicon och Intel',
   'platform.windows.req': 'Windows 10 eller senare · 64-bitars',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bitars (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bitars',
   'platform.ios.req': 'iOS 14 eller senare',
   'platform.android.req': 'Android 6.0 eller senare',

@@ -152,7 +152,19 @@ type Lector struct {
 	Invitacion  func(m Mensaje) (inv *ResumenInvitacion, elegida string, sinAviso bool, enCamino string)
 	AlContestar func(m Mensaje, respuesta string)
 
-	AlResponder  func(Mensaje, Respuesta)
+	AlResponder func(Mensaje, Respuesta)
+	// AlCitar responde a un mensaje citando solo lo elegido de él (elegir_texto.go).
+	AlCitar func(Mensaje, string)
+	elector *ui.Elector // el que tiene la selección del hilo
+	// La respuesta rápida al pie del hilo (respuesta_rapida.go). AlEnviarRapida la manda:
+	// avisa de que está en ello y, si sale, de que ha salido. AlResponderCon abre el redactor
+	// con lo ya escrito y AlDescartarRapida ofrece deshacer. Nil las dos primeras: no se ofrece.
+	AlEnviarRapida    func(m Mensaje, modo Respuesta, texto string, enviando func(bool), salio func())
+	AlResponderCon    func(m Mensaje, modo Respuesta, escrito string)
+	AlDescartarRapida func(deshacer func())
+	// EsPropia dice si una dirección es de quien lee: en «A todos» no se nombra a sí mismo.
+	EsPropia     func(correo string) bool
+	rapidas      map[string]*rapidaAMedias
 	AlRedactar   func()
 	AlReintentar func()
 	// ATodos es «Respuesta por defecto: responder a todos» de Ajustes, y VaAMas dice si a
@@ -176,6 +188,7 @@ type Lector struct {
 	// Lo demás de «Más acciones». Nil, no se ofrece. RecordarEl es el recordatorio puesto en
 	// este hilo (recuerdame.go); cero, ninguno.
 	AlAdjuntosDelHilo, AlCopiarConversacion func()
+	AlImprimir                              func()
 	AlEnlaces                               func(Mensaje)
 	AlRecordar                              func(time.Time)
 	AlNoRecordar                            func()
@@ -307,6 +320,7 @@ func (x *Lector) CreateRenderer() fyne.WidgetRenderer {
 	x.desplaza = r.desplaza
 	r.desplaza.OnScrolled = func(fyne.Position) { r.tocado = true }
 	r.vacio = ui.NuevoVacio("", "")
+	r.rapida = nuevaRespuestaRapida(x)
 	x.r = r
 	r.Refresh()
 	return r
@@ -383,6 +397,8 @@ type lectorRenderer struct {
 	// barra son los botones de la cabecera y chips las etiquetas del hilo (nil sin
 	// ninguna); se rehacen solo cuando cambia su clave (ver `claveBarra`).
 	barra, chips *fyne.Container
+	// angosta es si la barra montada es la de abajo; Layout la cambia al cambiar de ancho.
+	angosta bool
 	// franjas son «Pospuesto hasta…» y «Silenciada» (posponer.go), entre la barra y
 	// los chips; se rehacen con la barra (el estado del hilo va en `claveBarra`).
 	franjas []*fyne.Container
@@ -421,6 +437,8 @@ type lectorRenderer struct {
 	medioVisto bool
 	// busca es la franja de «Buscar en la conversación»; nil, cerrada.
 	busca *franjaBuscar
+	// rapida es la respuesta rápida, lo último del hilo.
+	rapida *respuestaRapida
 }
 
 // MargenDelLector y RellenoDelLector son el `px-4 py-4 sm:px-6 sm:py-5` de la cabecera
@@ -543,6 +561,12 @@ func (r *lectorRenderer) Layout(t fyne.Size) {
 	ui.FondoHastaElPie(r.x, r.fondo, t)
 	if !r.x.abierto() {
 		centrarVacio(r.vacio, fyne.NewPos(0, 0), t)
+		return
+	}
+	// Al girar el teléfono o ensanchar la ventana, la barra es otra (la de arriba o el dock). La
+	// pantalla lo repinta con la lista, pero no si la lista ha fallado: se quedaba sin ninguna.
+	if r.objetos != nil && r.sinBarraSuperior() != r.angosta {
+		r.Refresh() // que acaba aquí otra vez, ya con la suya
 		return
 	}
 	margen, relleno := MargenDelLector(r.ventana()), RellenoDelLector(r.ventana())
@@ -687,6 +711,7 @@ func (r *lectorRenderer) montar() {
 func (r *lectorRenderer) ponerBarra() {
 	x := r.x
 	angosta := estrecha(x, r.ancho)
+	r.angosta = angosta
 	x.telefono = r.ventana() < ui.CorteSM
 	if k := x.claveBarra(angosta); k != r.clave || r.objetos == nil {
 		r.clave = k
@@ -783,6 +808,9 @@ func (r *lectorRenderer) rehacerHilo() {
 			t.EsUltimo = idx == 0 && !r.x.SoloLectura
 		}
 		r.rotularPlegar()
+		if len(c.Mensajes) > 0 {
+			r.rapida.poner(c.HiloID, c.Mensajes[0])
+		}
 		return
 	}
 	r.montarHilo(c)
@@ -945,12 +973,15 @@ func (h *hiloLayout) relleno() float32 {
 	return CuerpoLector
 }
 
-func (h *hiloLayout) sepEntre(prev fyne.CanvasObject) float32 {
+func (h *hiloLayout) sepEntre(prev, o fyne.CanvasObject) float32 {
 	if prev == nil {
 		return 0
 	}
 	if h.plana && prev == h.filaPlegar {
 		return tema.Espacio(1) // `pb-1` bajo «Expandir/Plegar todo» en móvil
+	}
+	if _, rapida := o.(*respuestaRapida); rapida {
+		return tema.Espacio(3) // su `mt-3`, también donde las tarjetas van pegadas
 	}
 	return h.hueco
 }
@@ -963,7 +994,10 @@ func (h *hiloLayout) MinSize(objs []fyne.CanvasObject) fyne.Size {
 		if tj, ok := o.(*TarjetaMensaje); ok && ancho > 0 {
 			tj.ancho = ancho
 		}
-		alto += h.sepEntre(prev) + o.MinSize().Height
+		if rr, ok := o.(*respuestaRapida); ok {
+			rr.ancho = ancho
+		}
+		alto += h.sepEntre(prev, o) + o.MinSize().Height
 		prev = o
 	}
 	return fyne.NewSize(2*h.margen, alto)
@@ -976,7 +1010,7 @@ func (h *hiloLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	y := h.relleno()
 	var prev fyne.CanvasObject
 	for _, o := range objs {
-		y += h.sepEntre(prev)
+		y += h.sepEntre(prev, o)
 		if tj, ok := o.(*TarjetaMensaje); ok {
 			tj.ancho = ancho // el alto depende del ancho: el cuerpo se reparte en líneas
 		}
@@ -985,6 +1019,10 @@ func (h *hiloLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 		if _, boton := o.(*ui.Boton); h.plana && (boton || o == h.filaPlegar) {
 			// `px-4 sm:px-0` para que «Expandir todo» no pegue al borde en tarjetas planas.
 			pad := tema.Espacio(4)
+			ox, ow = x+pad, max(ancho-2*pad, 0)
+		}
+		if _, rapida := o.(*respuestaRapida); rapida && h.plana {
+			pad := tema.Espacio(3) // `px-3 sm:px-0`
 			ox, ow = x+pad, max(ancho-2*pad, 0)
 		}
 		o.Move(fyne.NewPos(ox, y))

@@ -143,7 +143,10 @@ func (p *Pantalla) pedirMoverLote() {
 	if len(sel) == 0 {
 		return
 	}
-	s := p.enSuUnidad(&selectorCarpeta{p: p, lote: sel, aqui: p.rutaAqui()}, sel[0])
+	s := p.enSuUnidad(&selectorCarpeta{p: p, lote: sel}, sel[0])
+	if !p.explor.conUbicacion() { // lo de una búsqueda o «Recientes» no está en la carpeta abierta
+		s.aqui = p.rutaAqui()
+	}
 	p.abrirSelector(s, p.tr.T("files.batch.moveTitle", i18n.Vars{"count": len(sel)}))
 }
 

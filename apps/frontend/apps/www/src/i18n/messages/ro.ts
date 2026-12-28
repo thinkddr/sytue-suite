@@ -595,6 +595,8 @@ export const ro: AppCatalog<typeof en> = {
     'Aplicațiile native se conectează la sytue.eu. Dacă organizația dumneavoastră are o instalare proprie, autentificați-vă din browser pe domeniul ei: suita funcționează la fel pe web.',
   'downloads.yourSystem': 'Sistemul dumneavoastră',
   'downloads.signInToGet': 'Conectați-vă pentru a descărca',
+  'downloads.direct': 'Descarcă {format}',
+  'downloads.checksums': 'Verifică sumele SHA-256',
   'downloads.store': 'Vedeți în {format}',
   'downloads.soon': 'În curând în {format}',
   'downloads.browser.text':
@@ -602,6 +604,7 @@ export const ro: AppCatalog<typeof en> = {
   'downloads.browser.link': 'deschideți Sytue One',
   'platform.macos.req': 'macOS 11 sau mai nou · Apple Silicon și Intel',
   'platform.windows.req': 'Windows 10 sau mai nou · 64 de biți',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64 de biți (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64 de biți',
   'platform.ios.req': 'iOS 14 sau mai nou',
   'platform.android.req': 'Android 6.0 sau mai nou',

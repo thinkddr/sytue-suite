@@ -164,12 +164,20 @@ func (b *BotonArchivo) Menu() *ui.Menu {
 	m.Rotulo = b.Rotulo
 	m.Ancla = b.ancla
 	m.Separacion = tema.Espacio(1)
-	// `w-max max-w-[min(360px,90vw)] min-w-[220px]`, usando el panel común.
-	m.Ancho = min(ui.MedidaMenu(m, fyne.Size{}).Width, 360)
-	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(b); lienzo != nil {
-		m.Ancho = max(ui.MinAnchoMenu, min(m.Ancho, lienzo.Size().Width*0.9))
-	}
+	b.ajustarAncho(m)
 	return m
+}
+
+// ajustarAncho es `w-max max-w-[min(360px,90vw)] min-w-[220px]`, usando el panel común. Mide
+// el propio menú: un segundo [ui.NuevoMenu] con los mismos elementos se los quedaría, y ni
+// Escape ni elegir uno cerrarían este.
+func (b *BotonArchivo) ajustarAncho(m *ui.Menu) {
+	m.Ancho = 0
+	ancho := min(ui.MedidaMenu(m, fyne.Size{}).Width, 360)
+	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(b); lienzo != nil {
+		ancho = max(ui.MinAnchoMenu, min(ancho, lienzo.Size().Width*0.9))
+	}
+	m.Ancho = ancho
 }
 
 // descargasLocales son las que se escriben en el dispositivo, que Ribbon.tsx pone tras
@@ -197,6 +205,7 @@ func (b *BotonArchivo) abrir() {
 	}
 	b.menu = b.Menu()
 	b.menu.Mostrar(b)
+	b.ponerPlantillaOrg(b.menu)
 	b.Refresh()
 }
 

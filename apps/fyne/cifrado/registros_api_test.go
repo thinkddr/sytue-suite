@@ -9,6 +9,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -676,6 +677,16 @@ func (m *modoDePrueba) poner(modo string) {
 func suiteConCuenta(t *testing.T) *sesion.Suite {
 	t.Helper()
 	home := t.TempDir()
+	// La bóveda puede estar acabando de guardar su espejo cuando la prueba ya la ha cerrado, y
+	// t.TempDir borra una sola vez: «directory not empty», de vez en cuando.
+	t.Cleanup(func() {
+		for range 100 {
+			if os.RemoveAll(home) == nil {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	})
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(home, ".config"))
 	t.Setenv("XDG_CACHE_HOME", filepath.Join(home, ".cache"))

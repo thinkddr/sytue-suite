@@ -25,13 +25,15 @@ func elementoIcono(texto string, i iconos.Icono, f func()) *ui.ElementoMenu {
 	return e
 }
 
-// elementosDeLectura son buscar en la conversación, sus adjuntos, copiarla como texto y el
-// tamaño del cuerpo de los mensajes.
+// elementosDeLectura son imprimir la conversación, buscar en ella, sus adjuntos, copiarla como
+// texto y el tamaño del cuerpo de los mensajes.
 func (x *Lector) elementosDeLectura() []fyne.CanvasObject {
 	t := x.T
-	els := []fyne.CanvasObject{
-		elementoIcono(t.T("find.action", nil), iconos.Buscar, func() { x.AbrirBusqueda() }),
+	var els []fyne.CanvasObject
+	if x.AlImprimir != nil {
+		els = append(els, elementoGlifo(t.T("reader.print", nil), ImprimirD, false, x.AlImprimir))
 	}
+	els = append(els, elementoIcono(t.T("find.action", nil), iconos.Buscar, func() { x.AbrirBusqueda() }))
 	if x.AlAdjuntosDelHilo != nil &&
 		slices.ContainsFunc(x.Conversacion.Mensajes, func(m Mensaje) bool { return m.ConAdjunto }) {
 		els = append(els, elementoGlifo(t.T("reader.allAttachments", nil), ClipD, false, x.AlAdjuntosDelHilo))

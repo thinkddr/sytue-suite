@@ -815,3 +815,41 @@ func TestLasTransicionesDeColorLlevanLaCurvaDeLaHoja(t *testing.T) {
 		t.Errorf("a mitad de tiempo el hover va por %v: eso es la curva de Tailwind", m)
 	}
 }
+
+// TestElMenuAbiertoNoSaltaSiSuBotonSeRehace: la pantalla de debajo se repinta con el menú
+// puesto —llega un correo, pasa el minuto— y el botón del que colgaba ya no está.
+//
+// VISTO EN ROJO (2026-12-28, en la portada del Hub): el menú saltaba a la esquina.
+func TestElMenuAbiertoNoSaltaSiSuBotonSeRehace(t *testing.T) {
+	b := NuevoBoton("Más", nil)
+	b.Resize(fyne.NewSize(60, 32))
+	b.Move(fyne.NewPos(400, 200))
+	pantalla := container.NewWithoutLayout(b)
+	w := test.NewTempWindow(t, pantalla)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(900, 700))
+	for nombre, abrir := range map[string]func() (fyne.CanvasObject, func()){
+		"menú": func() (fyne.CanvasObject, func()) {
+			m := NuevoMenu(NuevoElementoMenu("Abrir", iconos.Ninguno, nil))
+			m.Mostrar(b)
+			return m, m.Cerrar
+		},
+		"emergente": func() (fyne.CanvasObject, func()) {
+			e := MostrarEmergente(b, fcanvas.NewText("x", color.Black), 8)
+			return e, e.Cerrar
+		},
+	} {
+		pantalla.Objects = []fyne.CanvasObject{b}
+		panel, cerrar := abrir()
+		antes := panel.Position()
+		if antes.X < 100 {
+			t.Fatalf("%s: no se ha colocado bajo su botón, está en %v", nombre, antes)
+		}
+		pantalla.Objects = nil
+		w.Canvas().Overlays().Top().Refresh()
+		if panel.Position() != antes {
+			t.Errorf("%s: salta de %v a %v", nombre, antes, panel.Position())
+		}
+		cerrar()
+	}
+}

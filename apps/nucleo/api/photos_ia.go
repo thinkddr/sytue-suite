@@ -125,6 +125,10 @@ func (p *Photos) verLaFoto(ctx context.Context, ia Asistente, id, accion, instru
 	if err != nil {
 		return "", err
 	}
+	return verImagen(ctx, ia, img, accion, instruccion, contexto, idioma)
+}
+
+func verImagen(ctx context.Context, ia Asistente, img []byte, accion, instruccion, contexto, idioma string) (string, error) {
 	return ia.Asistir(ctx, PeticionIA{
 		Accion: accion, Tipo: "photo", Instruccion: instruccion, Contexto: contexto,
 		Esfuerzo: "medium", Imagen: img, Idioma: idioma,
@@ -148,11 +152,22 @@ func (p *Photos) Describir(ctx context.Context, ia Asistente, id, idioma string)
 // Preguntar contesta una pregunta sobre la foto. La respuesta NO se guarda: es una
 // conversación sobre la foto, no un dato suyo.
 func (p *Photos) Preguntar(ctx context.Context, ia Asistente, id, pregunta, idioma string) (string, error) {
+	return PreguntarImagen(ctx, ia, func() ([]byte, error) { return p.miniatura(ctx, id) }, pregunta, idioma)
+}
+
+// PreguntarImagen es lo mismo con la foto que dé `leer`, en JPEG y ya reducida: la de la
+// bóveda, que el servidor no puede abrir (ADR 0098). No viaja nada más de ella, y solo se
+// llama a `leer` si la pregunta vale.
+func PreguntarImagen(ctx context.Context, ia Asistente, leer func() ([]byte, error), pregunta, idioma string) (string, error) {
 	pregunta = strings.TrimSpace(pregunta)
 	if pregunta == "" || utf8.RuneCountInString(pregunta) > TopePregunta {
 		return "", errors.New("api: la pregunta está vacía o es demasiado larga")
 	}
-	texto, err := p.verLaFoto(ctx, ia, id, "preguntar-foto", instruccionPreguntar, pregunta, idioma)
+	img, err := leer()
+	if err != nil {
+		return "", err
+	}
+	texto, err := verImagen(ctx, ia, img, "preguntar-foto", instruccionPreguntar, pregunta, idioma)
 	if err != nil {
 		return "", err
 	}

@@ -364,6 +364,11 @@ func (p *Pantalla) engancharFicha(f *Ficha) {
 	f.AlBorrar = func() { p.pedirBorrar(f) }
 	f.AlRestaurar = func() { p.restaurar(f) }
 	f.PuedeCrear = p.PuedeCrear
+	f.EtiquetaEstado = func(modelo, estado string) string {
+		m, _ := p.modeloPorClave(modelo)
+		return RotuloEstado(m, estado)
+	}
+	f.AlAbrirDocumento = p.abrirRegistro
 	f.AlConvertir = func() { p.convertir(f) }
 	f.AlDuplicar = func() {
 		if f.Registro != nil {
@@ -1414,8 +1419,58 @@ func (p *Pantalla) proximasObligaciones(ctx context.Context) []api.ERPObligacion
 	return lista[:min(MaxProximas, len(lista))]
 }
 
+// arrastradas son las áreas apagadas que se encenderían con `m`: las que necesita y las que
+// necesitan ellas, que es lo que hace el servicio.
+func arrastradas(m Modulo, modulos []Modulo, activos []string) []string {
+	vistas := map[string]bool{m.Clave: true}
+	var out []string
+	for pendientes := slices.Clone(m.Dependencias); len(pendientes) > 0; {
+		dep := pendientes[0]
+		pendientes = pendientes[1:]
+		if vistas[dep] {
+			continue
+		}
+		vistas[dep] = true
+		nombre := dep
+		if i := slices.IndexFunc(modulos, func(x Modulo) bool { return x.Clave == dep }); i >= 0 {
+			nombre = modulos[i].Etiqueta
+			pendientes = append(pendientes, modulos[i].Dependencias...)
+		}
+		if !slices.Contains(activos, dep) {
+			out = append(out, nombre)
+		}
+	}
+	return out
+}
+
+// encenderYAbrir abre un modelo de un área apagada. Encenderla la enciende para TODA la
+// organización, así que se pregunta antes y se dice qué más arrastra; y el modelo se abre
+// cuando el servicio ya la ha encendido, no antes.
+func (p *Pantalla) encenderYAbrir(area Modulo, modelo Modelo) {
+	if p.svc == nil || p.lienzo == nil {
+		return
+	}
+	mensaje := p.t("welcome.enableConfirmBody", i18n.Vars{"module": area.Etiqueta})
+	if deps := arrastradas(area, p.Catalogo.Modulos, p.Catalogo.Activos); len(deps) > 0 {
+		mensaje += " " + p.t("welcome.enableConfirmDeps", i18n.Vars{"deps": strings.Join(deps, ", ")})
+	}
+	cuerpo := ui.NuevoParrafo(mensaje, tema.TextoBase, ui.Normal, "text-muted", varianteActual())
+	var d *ui.Dialogo
+	d = ui.Confirmacion(p.t("welcome.enableConfirmTitle", i18n.Vars{"module": area.Etiqueta}), p.t("ui.cancel"), p.t("welcome.enable"), false, cuerpo,
+		func() { d.Cerrar() },
+		func() {
+			d.Cerrar()
+			p.cambiarModuloY(area, true, func() { p.Abrir(modelo) })
+		})
+	d.RotuloCerrar = p.t("ui.close")
+	d.Mostrar(p.lienzo)
+}
+
 // cambiarModulo enciende o apaga un área y avisa de lo que arrastró con ella.
-func (p *Pantalla) cambiarModulo(m Modulo, activo bool) {
+func (p *Pantalla) cambiarModulo(m Modulo, activo bool) { p.cambiarModuloY(m, activo, nil) }
+
+// cambiarModuloY es cambiarModulo y, si sale bien, `despues`.
+func (p *Pantalla) cambiarModuloY(m Modulo, activo bool, despues func()) {
 	if p.svc == nil {
 		return
 	}
@@ -1434,27 +1489,32 @@ func (p *Pantalla) cambiarModulo(m Modulo, activo bool) {
 			if f := p.inicio.Facturacion; !f.Cargando && f.Serie == nil {
 				p.cargarFacturacion()
 			}
-			nombres := func(claves []string) string {
-				out := make([]string, len(claves))
-				for i, c := range claves {
-					out[i] = c
-					for _, x := range p.Catalogo.Modulos {
-						if x.Clave == c {
-							out[i] = x.Etiqueta
-						}
-					}
-				}
-				return strings.Join(out, ", ")
-			}
+			// Y las tarjetas de la cartera, que salen y se van con sus áreas.
+			p.cargarCartera()
+			p.cargarPrevision()
 			switch {
 			case activo && len(res.Activados) > 0:
-				p.avisar(ui.AvisoInfo, p.t("modules.dependencyActivated", i18n.Vars{"module": m.Etiqueta, "deps": nombres(res.Activados)}))
+				p.avisar(ui.AvisoInfo, p.t("modules.dependencyActivated", i18n.Vars{"module": m.Etiqueta, "deps": p.nombresDeModulos(res.Activados)}))
 			case !activo && len(res.Desactivados) > 0:
-				p.avisar(ui.AvisoInfo, p.t("modules.dependencyDeactivated", i18n.Vars{"module": m.Etiqueta, "deps": nombres(res.Desactivados)}))
+				p.avisar(ui.AvisoInfo, p.t("modules.dependencyDeactivated", i18n.Vars{"module": m.Etiqueta, "deps": p.nombresDeModulos(res.Desactivados)}))
 			}
 			p.Repintar()
+			if despues != nil {
+				despues()
+			}
 		})
 	})
+}
+
+// nombresDeModulos son los nombres de esas áreas, separados por comas.
+func (p *Pantalla) nombresDeModulos(claves []string) string {
+	out := slices.Clone(claves)
+	for i, c := range claves {
+		if j := slices.IndexFunc(p.Catalogo.Modulos, func(x Modulo) bool { return x.Clave == c }); j >= 0 {
+			out[i] = p.Catalogo.Modulos[j].Etiqueta
+		}
+	}
+	return strings.Join(out, ", ")
 }
 
 // --- El asistente de arranque -----------------------------------------------------

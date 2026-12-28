@@ -113,7 +113,7 @@ func TestPedirFirmaTraduceLaRutaAlFichero(t *testing.T) {
 	}))
 	defer srv.Close()
 	p, ctx := NewPDF(srv.URL, srv.URL, nil, nil), context.Background()
-	if _, err := p.PedirFirma(ctx, "/PDF/a.pdf", "irati@acme.eu", "antes del viernes", ""); err != nil {
+	if err := p.PedirFirma(ctx, "/PDF/a.pdf", PDFPedirFirma{Firmantes: []string{"irati@acme.eu"}, Mensaje: "antes del viernes"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.EntregarFirma(ctx, "p1", "/PDF/a (firmado).pdf"); err != nil {
@@ -141,7 +141,7 @@ func TestPedirFirmaTraduceLaRutaAlFichero(t *testing.T) {
 	}
 
 	// De otra organización (ADR 0057): primero se pregunta, luego se comparte.
-	_, err = p.PedirFirma(ctx, "/PDF/a.pdf", "@leire", "", "")
+	err = p.PedirFirma(ctx, "/PDF/a.pdf", PDFPedirFirma{Firmantes: []string{"@leire"}})
 	nombre, confirmar, ok := PDFFirmaDeFuera(err)
 	if !ok || nombre != "Leire" || confirmar != "s-leire" {
 		t.Errorf("de fuera = %q %q %v (%v)", nombre, confirmar, ok, err)
@@ -149,7 +149,7 @@ func TestPedirFirmaTraduceLaRutaAlFichero(t *testing.T) {
 	if _, _, ok := PDFFirmaDeFuera(errors.New("otro")); ok {
 		t.Error("cualquier error parece de fuera")
 	}
-	if _, err := p.PedirFirma(ctx, "/PDF/a.pdf", "@leire", "", confirmar); err != nil {
+	if err := p.PedirFirma(ctx, "/PDF/a.pdf", PDFPedirFirma{Firmantes: []string{"@leire"}, Confirmar: confirmar}); err != nil {
 		t.Errorf("compartiendo: %v", err)
 	}
 	if a, err := p.AbrirFirma(ctx, "p2"); err != nil || a.Ruta != "/Sytue Docs/a.pdf" || a.NombrePDF() != "a.pdf" {

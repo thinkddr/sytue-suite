@@ -176,7 +176,7 @@ func Celda(c Campo, valor any, l i18n.Locale, etiquetas map[string]string) strin
 		}
 	case api.ERPFechaHora:
 		if t, err := time.Parse(time.RFC3339, texto(valor)); err == nil {
-			return i18n.FormatDateTime(l, t)
+			return i18n.FormatDateTime(l, t.Local()) // en la hora de quien mira, como el campo que lo edita
 		}
 	case api.ERPBooleano:
 		if si, ok := valor.(bool); ok && si {

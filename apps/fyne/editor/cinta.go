@@ -48,6 +48,10 @@ type Cinta struct {
 	avisoTira *fyne.Container
 	cuerpo    fyne.CanvasObject
 	banda     *ui.DesplazaLado
+	// anchoBanda y altoBanda son el sitio que tiene la banda, antes de recortarla (ver
+	// recortarBanda).
+	anchoBanda, altoBanda float32
+	recortando            bool
 
 	// «Más»: su botón, el separador que lo antecede y la banda desplegada, si lo está.
 	mas        *ChipCinta
@@ -71,6 +75,7 @@ func NuevaCinta(ctx *Contexto, r *Registro) *Cinta {
 	c.tira = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
 	c.avisoTira = ui.ConFundidos(c.tira, c.tira, "bg-subtle")
 	c.banda = ui.NuevoDesplazaLado(container.NewWithoutLayout(), 0, nil)
+	c.banda.AlDesplazar = c.recortarBanda
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	c.sepMas = canvas.NewRectangle(tema.Color("border", v))
 	c.mas = NuevoChipCinta(ctx.Traducir("ribbon.more"), ctx.Traducir("ribbon.moreHint"), c.alternarMas)
@@ -407,14 +412,26 @@ func (r *cintaRenderer) Layout(t fyne.Size) {
 		c.mas.Resize(m)
 	}
 	c.banda.Move(fyne.NewPos(0, tira))
-	c.banda.Resize(fyne.NewSize(max(ancho, 0), alto-tema.Borde))
-	if c.mas.Visible() {
-		// Con «Más», la banda acaba tras el último control que cabe ENTERO: cortada en
-		// `ancho`, la galería de estilos de Docus dejaba un retal de su cuarta ficha
-		// pegado a «Más» (auditoría del 2026-11-24).
-		if corte := c.corteEntero(ancho); corte > 0 && corte < ancho {
-			c.banda.Resize(fyne.NewSize(corte, alto-tema.Borde))
-		}
+	c.anchoBanda, c.altoBanda = max(ancho, 0), alto-tema.Borde
+	c.recortarBanda()
+}
+
+// recortarBanda le da su ancho a la banda. Con «Más» acaba tras el último control que cabe
+// ENTERO: cortada en `anchoBanda`, la galería de estilos de Docus dejaba un retal de su
+// cuarta ficha pegado a «Más» (auditoría del 2026-11-24). Se rehace al desplazarla: con el
+// corte de antes, el control que entraba salía a medias o no salía aunque cupiera.
+func (c *Cinta) recortarBanda() {
+	if c.recortando || c.compacta { // cambiarle el ancho también avisa; compacta no lleva «Más»
+		return
+	}
+	c.recortando = true
+	defer func() { c.recortando = false }()
+	c.banda.Resize(fyne.NewSize(c.anchoBanda, c.altoBanda))
+	if !c.mas.Visible() {
+		return
+	}
+	if corte := c.corteEntero(c.anchoBanda); corte > 0 && corte < c.anchoBanda {
+		c.banda.Resize(fyne.NewSize(corte, c.altoBanda))
 	}
 }
 

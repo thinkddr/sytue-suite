@@ -133,6 +133,9 @@ const ACCIONES_BOVEDA: readonly AccionAtajo[] = [
   'help',
 ];
 
+/** Con menos a la vista la lista no se llena: un filtro sigue mirando páginas. */
+const POCOS_VISIBLES = 50;
+
 const ROTULO_TIPO: Record<FiltroTipo, DriveMessageKey> = {
   todo: 'files.type.all',
   carpetas: 'files.type.folders',
@@ -337,7 +340,8 @@ function PrivateFilesContent({
   const [favoriteIds, setFavoriteIds] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState(false),
     [busy, setBusy] = useState(false),
-    [more, setMore] = useState(false);
+    [more, setMore] = useState(false),
+    [masFallido, setMasFallido] = useState(false);
   const [query, setQuery] = useState(''),
     [search, setSearch] = useState(''),
     [revision, setRevision] = useState(0);
@@ -527,6 +531,7 @@ function PrivateFilesContent({
     setFailed(false);
     fetchingRef.current = false;
     setMore(false);
+    setMasFallido(false);
     void (async () => {
       try {
         const favorites = await data.favorites(signal);
@@ -563,6 +568,7 @@ function PrivateFilesContent({
       return;
     fetchingRef.current = true;
     setMore(true);
+    setMasFallido(false);
     try {
       const page =
         section === 'recent'
@@ -573,7 +579,10 @@ function PrivateFilesContent({
         setCursor(page.nextCursor);
       }
     } catch {
-      if (!signal.aborted) toast.notify({ tone: 'danger', title: t('files.loadMoreFailed') });
+      if (!signal.aborted) {
+        setMasFallido(true); // no se pide sola otra vez: sin red sería un aviso tras otro
+        toast.notify({ tone: 'danger', title: t('files.loadMoreFailed') });
+      }
     } finally {
       if (!signal.aborted) {
         fetchingRef.current = false;
@@ -628,9 +637,15 @@ function PrivateFilesContent({
   // Un orden que no es el del servicio necesita la carpeta entera: con media carpeta,
   // «los más grandes» serían los más grandes de lo cargado. Son las filas de metadatos
   // del repositorio local (páginas de 500), no los ficheros.
+  //
+  // Y un filtro por tipo que deja ver pocas mira las páginas que faltan: decía «Nada de este
+  // tipo» con los PDF en la segunda. Con pocas filas la lista no desplaza, así que nadie las
+  // pediría.
+  const faltaMirar = tipo !== 'todo' && (visibles?.length ?? 0) < POCOS_VISIBLES;
   useEffect(() => {
-    if (ordena && cursor && !more && !esOrdenDelServicio(orden)) void loadMore();
-  }, [ordena, cursor, more, orden, loadMore]);
+    if (cursor && !more && !masFallido && (faltaMirar || (ordena && !esOrdenDelServicio(orden))))
+      void loadMore();
+  }, [ordena, cursor, more, masFallido, faltaMirar, orden, loadMore]);
   const filtrar = (f: FiltroTipo) => {
     setTipo(f);
     limpiarSeleccion();
@@ -2152,7 +2167,7 @@ function PrivateFilesContent({
             </Button>
           }
         />
-      ) : !items ? (
+      ) : !items || (visibles?.length === 0 && more) ? (
         // El esqueleto de la lista —el mismo de la Papelera y el que deja la bóveda al
         // abrir— y no un renglón con una rueda: así la lista no salta al llegar.
         <div role="status" aria-label={t('files.loading')}>
@@ -2217,14 +2232,23 @@ function PrivateFilesContent({
                   </Button>
                 ),
               }
-            : {
-                title: t('files.type.empty'),
-                action: (
-                  <Button variant="secondary" size="sm" onClick={() => filtrar('todo')}>
-                    {t('files.type.all')}
-                  </Button>
-                ),
-              })}
+            : cursor
+              ? {
+                  title: t('files.loadMoreFailed'),
+                  action: (
+                    <Button variant="secondary" size="sm" onClick={() => void loadMore()}>
+                      {t('files.loadMore')}
+                    </Button>
+                  ),
+                }
+              : {
+                  title: t('files.type.empty'),
+                  action: (
+                    <Button variant="secondary" size="sm" onClick={() => filtrar('todo')}>
+                      {t('files.type.all')}
+                    </Button>
+                  ),
+                })}
         />
       ) : vista === 'grid' ? (
         // La rejilla no se virtualiza (columnas fluidas por ancho): se pagina con un

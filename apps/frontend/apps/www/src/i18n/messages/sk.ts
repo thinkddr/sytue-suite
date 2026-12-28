@@ -581,6 +581,8 @@ export const sk: AppCatalog<typeof en> = {
     'Natívne aplikácie sa pripájajú k sytue.eu. Ak má vaša organizácia vlastnú inštaláciu, prihláste sa v prehliadači na jej doméne: balík funguje na webe rovnako.',
   'downloads.yourSystem': 'Váš systém',
   'downloads.signInToGet': 'Prihláste sa na stiahnutie',
+  'downloads.direct': 'Stiahnuť {format}',
+  'downloads.checksums': 'Overiť kontrolné súčty SHA-256',
   'downloads.store': 'Zobraziť v {format}',
   'downloads.soon': 'Čoskoro v {format}',
   'downloads.browser.text':
@@ -588,6 +590,7 @@ export const sk: AppCatalog<typeof en> = {
   'downloads.browser.link': 'otvoriť Sytue One',
   'platform.macos.req': 'macOS 11 alebo novší · Apple Silicon a Intel',
   'platform.windows.req': 'Windows 10 alebo novší · 64-bitový',
+  'platform.ubuntu.req': 'Ubuntu 22.04+ / Debian 12+ · 64-bitový (.deb)',
   'platform.linux.req': 'OpenGL 2.1 · 64-bitový',
   'platform.ios.req': 'iOS 14 alebo novší',
   'platform.android.req': 'Android 6.0 alebo novší',

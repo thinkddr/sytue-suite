@@ -19,6 +19,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -42,6 +43,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/documentos"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 	privateStorage "git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
@@ -142,28 +144,11 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			if err != nil {
 				return nil, err
 			}
-			// D7 fase 2: `account` es el cliente original sin envolver (para «Lo que sigue en
-			// el servidor», ServerItems/Revoke/Peticiones/Delete/Purge); `data` es la fachada
-			// privada de la bóveda (`WithPrivateData`) con aviso al widget.
-			account := api.NewDrive(s.URL("drive"), bound, nil)
-			data, err := account.WithPrivateData(repo)
+			screen, data, account, err := pantallaPrivada(ctx, s, tr, w, red, cliente, bound, repo)
 			if err != nil {
 				return nil, err
 			}
-			data = data.ConAviso(s.AvisarEscritura)
 			s.WidgetDesdeDrivePrivado(ctx, data, account)
-			// UI handlers acquire their request context from screen.Vida below.
-			screen := drive.NuevaPantalla(tr, data, red, w) //nolint:contextcheck // The presenter retains ctx as Vida; UI callbacks do not accept contexts.
-			screen.Cuenta = account
-			screen.Vida = ctx
-			screen.Almacen = s.PorPersona() // las carpetas fijadas en el menú, por persona
-			screen.Directorio = api.NewDirectorio(s.URL("id"), bound, cliente)
-			screen.Grupos = s.Sesion.Grupos
-			// «Combinar PDF» con la misma fachada privada que la pantalla: los PDF se
-			// leen del repositorio cifrado y se unen en el dispositivo, como en CertiPDF.
-			if pdf, err := api.NewPDF(s.URL("docs"), s.URL("drive"), bound, nil).WithPrivateDrive(repo); err == nil {
-				screen.ConPDF(pdf.ConAviso(s.AvisarEscritura))
-			}
 			integraciones := api.NewIntegraciones(s.URL("integrations"), bound, nil)
 			// Connections use consent; legacy server-side file import stays inactive.
 			screen.AutorizarApp = func(ctx context.Context, template, instance string) (string, error) {
@@ -559,6 +544,34 @@ func rutasLocales(uris []fyne.URI) []string {
 		}
 	}
 	return rutas
+}
+
+// pantallaPrivada monta la pantalla de una cuenta sobre su bóveda, con los servicios que usa.
+// Aparte de montar para que una prueba vea si falta alguno: Sytue AI faltó dos meses.
+//
+// D7 fase 2: `account` es el cliente original sin envolver (para «Lo que sigue en el
+// servidor», ServerItems/Revoke/Peticiones/Delete/Purge); `data`, la fachada privada de la
+// bóveda (`WithPrivateData`) con aviso al widget.
+func pantallaPrivada(ctx context.Context, s *sesion.Suite, tr *i18n.Translator, w fyne.Window, red *offline.Monitor, cliente *http.Client, bound api.Session, repo repositorioPrivado) (screen *drive.Pantalla, data, account *api.Drive, err error) {
+	data, account, err = clientesDrivePrivado(s.URL("drive"), bound, repo, s.AvisarEscritura)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	// UI handlers acquire their request context from screen.Vida below.
+	screen = drive.NuevaPantalla(tr, data, red, w) //nolint:contextcheck // The presenter retains ctx as Vida; UI callbacks do not accept contexts.
+	screen.Cuenta = account
+	screen.Vida = ctx
+	screen.Almacen = s.PorPersona() // las carpetas fijadas en el menú, por persona
+	screen.Directorio = api.NewDirectorio(s.URL("id"), bound, cliente)
+	screen.Grupos = s.Sesion.Grupos
+	// «Resumir»: el texto sale de la bóveda solo cuando la persona lo pide, con su aviso (ADR 0098).
+	screen.IA = api.NewIA(s.URL("ai"), bound, nil)
+	// «Combinar PDF» con la misma fachada privada que la pantalla: los PDF se leen del
+	// repositorio cifrado y se unen en el dispositivo, como en CertiPDF.
+	if pdf, err := api.NewPDF(s.URL("docs"), s.URL("drive"), bound, nil).WithPrivateDrive(repo); err == nil {
+		screen.ConPDF(pdf.ConAviso(s.AvisarEscritura))
+	}
+	return screen, data, account, nil
 }
 
 // clientesDrivePrivado construye los dos clientes de Drive de una pantalla montada sobre

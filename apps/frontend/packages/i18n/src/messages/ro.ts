@@ -238,7 +238,6 @@ export const ro: Catalog = {
   'shell.lock.signInTitle': 'Conectați-vă cu contul Sytue',
   'shell.lock.signInBody':
     'Acest dispozitiv nu poate confirma identitatea dumneavoastră prin amprentă, față sau parolă. Pentru a deschide aplicația cu blocarea activă, conectați-vă cu contul Sytue.',
-  'shell.lock.rememberNotebook': 'Ține minte cu {metodo} pe acest dispozitiv',
   'shell.documentsProvider.openApp': 'Deschideți Sytue Drive pentru a vă vedea fișierele aici.',
   'shell.crash.notice': 'Ultima dată, aplicația {app} s-a închis din cauza unei erori.',
   'shell.crash.copy': 'Copiază raportul',

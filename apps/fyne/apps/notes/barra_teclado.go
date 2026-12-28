@@ -44,6 +44,7 @@ func (z *zonaEdicion) vigilarTeclado() {
 	}
 	parar := make(chan struct{})
 	z.pararTeclado = parar
+	medir := ui.AltoTeclado // se lee aquí, en el hilo de la interfaz
 	go func() {
 		reloj := time.NewTicker(intervaloTeclado)
 		defer reloj.Stop()
@@ -53,7 +54,7 @@ func (z *zonaEdicion) vigilarTeclado() {
 				return
 			case <-reloj.C:
 			}
-			alto := ui.AltoTeclado(c)
+			alto := medir(c)
 			fyne.Do(func() {
 				if z.pararTeclado == parar { // si no, ha llegado tarde: ya no se escribe
 					z.e.ponerTeclado(alto)

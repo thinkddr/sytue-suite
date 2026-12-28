@@ -227,6 +227,7 @@ func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 	}
 	responder := x.botonResponder(x.principal(), ui.Primario, false)
 	responder.Talla = ui.TallaMD // `px-4` con el glifo de 16 y `min-h-11` del muelle
+	responder.AlPulsar = x.AbrirRapida
 	objs = append(objs, responder)
 	return container.New(filaDock{hueco: tema.Espacio(1), derecha: len(objs) - 1}, objs...)
 }

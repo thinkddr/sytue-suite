@@ -16,6 +16,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // carpetaDePrueba lleva lo visto a una carpeta temporal mientras dura el test.
@@ -208,6 +209,10 @@ func TestReanudarEnLaPaginaDelVideo(t *testing.T) {
 	}
 	if !a.visor.TieneInicio() {
 		t.Fatal("no ofrece empezar desde el principio")
+	}
+	sigue := a.v.Traduce("player.resumedAt", i18n.Vars{"time": Duracion(a.reproductor.Duracion())})
+	if r := a.visor.inicio.AccessibilityLabel(); r != sigue+". "+a.v.Traduce("player.restart") {
+		t.Errorf("el botón no dice desde dónde sigue: %q", r)
 	}
 	a.visor.DesdeInicio()
 	if a.visor.TieneInicio() {

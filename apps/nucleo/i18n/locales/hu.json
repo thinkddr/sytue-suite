@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "A Sytue a Face ID segítségével oldja fel a munkamenetét, amikor megnyitja az appot.",
   "shell.lock.reason": "a Sytue-munkamenet feloldása",
   "shell.lock.reasonNotebook": "a titkosított jegyzetfüzete megnyitása",
-  "shell.lock.rememberNotebook": "Megjegyzés ezen az eszközön ezzel: {metodo}",
   "shell.lock.signInBody": "Ez az eszköz nem tudja ujjlenyomattal, arccal vagy jelszóval megerősíteni, hogy Ön az. Az alkalmazás bekapcsolt zárral való megnyitásához jelentkezzen be a Sytue-fiókjával.",
   "shell.lock.signInTitle": "Jelentkezzen be a Sytue-fiókjával",
   "shell.lock.toggle": "{metodo} kérése megnyitáskor",

@@ -101,6 +101,9 @@ func (r *lectorRenderer) montarHilo(c Conversacion) {
 			r.ocultos[t.Mensaje.ID] = !t.Expandida
 		}
 	}
+	if len(c.Mensajes) > 0 {
+		r.rapida.poner(c.HiloID, c.Mensajes[0])
+	}
 	r.ponerPila()
 	if !r.tocado {
 		r.desplaza.ScrollToTop()
@@ -134,6 +137,9 @@ func (r *lectorRenderer) ponerPila() {
 			r.medio.IconoDetras, r.medio.TamIcono = iconos.ChevronAbajo, TallaGlifoLector
 			r.pila.Add(r.medio)
 		}
+	}
+	if r.x.hayRapida() {
+		r.pila.Add(r.rapida)
 	}
 }
 

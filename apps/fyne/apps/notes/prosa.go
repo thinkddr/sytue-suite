@@ -1207,6 +1207,11 @@ type Prosa struct {
 	// desplaza el bloque.
 	Pagina func() fyne.Scrollable
 	lados  ladosCodigo
+	// elector deja elegir texto (elegir.go) y capaElector es el objeto que se coloca; nil, no
+	// se elige. enEnlace, que el puntero está sobre uno: la mano del cursor.
+	elector     *ui.Elector
+	capaElector fyne.CanvasObject
+	enEnlace    bool
 }
 
 var (
@@ -1378,8 +1383,12 @@ func (p *Prosa) cabeceraEn(pos fyne.Position) *Caja {
 	return nil
 }
 
-// Cursor es el de texto cuando se puede escribir, como el `cursor-text` de la web.
+// Cursor es el de texto cuando se puede escribir, como el `cursor-text` de la web, y la mano
+// sobre un enlace que se puede seguir.
 func (p *Prosa) Cursor() desktop.Cursor {
+	if p.enEnlace {
+		return desktop.PointerCursor
+	}
 	if p.AlPulsar != nil {
 		return desktop.TextCursor
 	}
@@ -1443,6 +1452,13 @@ func (r *prosaRenderer) Layout(t fyne.Size) {
 		r.objetos = append(r.objetos, r.p.marca(t, v)...)
 	}
 	r.objetos = append(r.objetos, botones...)
+	if e := r.p.capaElector; e != nil {
+		// Lo primero: lo elegido se pinta debajo de las letras, y los botones quedan encima.
+		r.objetos = append([]fyne.CanvasObject{e}, r.objetos...)
+		e.Move(fyne.Position{})
+		e.Resize(t)
+		e.Refresh()
+	}
 }
 
 // Medidas del aviso de nota vacía: el lápiz de 16, `gap-2` hasta el texto y `-mx-2 px-2`

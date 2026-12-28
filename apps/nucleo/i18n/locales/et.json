@@ -361,7 +361,6 @@
   "shell.lock.faceIdUsage": "Sytue kasutab Face ID-d, et avada rakenduse käivitamisel teie seanss.",
   "shell.lock.reason": "avada oma Sytue seanss",
   "shell.lock.reasonNotebook": "avada oma krüpteeritud märkmik",
-  "shell.lock.rememberNotebook": "Jäta meelde {metodo} abil selles seadmes",
   "shell.lock.signInBody": "See seade ei saa sõrmejälje, näo ega parooliga kinnitada, et see olete teie. Et avada rakendus sisselülitatud lukuga, logige sisse oma Sytue kontoga.",
   "shell.lock.signInTitle": "Logi sisse oma Sytue kontoga",
   "shell.lock.toggle": "Nõua avamisel {metodo}",

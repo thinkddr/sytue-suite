@@ -509,9 +509,9 @@ func TestRecorridoConSesion(t *testing.T) {
 		a.Elegir = func() ([]string, error) { return nil, nil }
 		if play {
 			a.AbrirMedia = nil
-			// Los pósters llegan en segundo plano; como en cmd/cast, al llegar se repinta.
-			a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 		}
+		// Los pósters llegan en segundo plano; como en la app, al llegar se repinta.
+		a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 		a.Arrancar()
 		switch r {
 		case RutaGestionar:
@@ -535,8 +535,8 @@ func TestRecorridoConSesion(t *testing.T) {
 			w.Resize(fyne.NewSize(ventanaAncho, 2400))
 		} else {
 			recorrido.AMedida(w)
-			prepararPosters(w, a)
 		}
+		prepararPosters(w, a)
 		recorrido.Comprobar(t, w, 120)
 		a.Cerrar()
 	}
@@ -556,7 +556,9 @@ func TestRecorridoSinSesion(t *testing.T) {
 	entrar := 0
 	a.AlEntrar = func() { entrar++ }
 	a.Arrancar()
+	a.v.Teca.AlLlegar = func(string) { fyne.Do(a.Repintar) }
 	montaje.ComprobarRotacion(t, w, "cast/sin-sesion", iconos.Cast, false)
+	prepararPosters(w, a)
 	recorrido.Comprobar(t, w, 120)
 	a.Ir(RutaSubir)
 	test.Tap(buscarBoton(t, w, "Iniciar sesión"))

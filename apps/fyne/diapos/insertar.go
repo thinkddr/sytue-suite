@@ -156,6 +156,9 @@ func (e *Editor) NuevaForma(forma string) {
 // NuevoDiagrama es `addSmartArtBox`, con los elementos de arranque de su disposición en
 // el idioma de la sesión, y abre su panel.
 func (e *Editor) NuevoDiagrama(disp string) {
+	if e.soloTextoEnDiseno() {
+		return
+	}
 	e.abajo = abajoSmart
 	e.empujarCaja(Caja{ID: uuid(), Tipo: "smartart", X: 14, Y: 12, W: 72, H: 72, Diagrama: &Diagrama{
 		Disposicion: disp, Elementos: e.elementosDeArranque(disp),
@@ -192,7 +195,7 @@ func (e *Editor) elementosDeArranque(disp string) []Elemento {
 // hay, suelto en el centro, siempre con punta al final. En el patrón no hace nada: los
 // conectores son de las diapositivas.
 func (e *Editor) NuevoConector(tipo string) {
-	if e.patron {
+	if e.soloTextoEnDiseno() || e.patron {
 		return
 	}
 	elegidas := e.explicita()

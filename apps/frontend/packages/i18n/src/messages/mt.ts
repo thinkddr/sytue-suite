@@ -235,7 +235,6 @@ export const mt: Catalog = {
   'shell.lock.signInTitle': 'Idħol bil-kont Sytue tiegħek',
   'shell.lock.signInBody':
     "Dan l-apparat ma jistax jikkonferma li int b'marka tas-swaba', wiċċ jew password. Biex tiftaħ l-app bil-lokk mixgħul, idħol bil-kont Sytue tiegħek.",
-  'shell.lock.rememberNotebook': 'Ftakar b’{metodo} fuq dan l-apparat',
   'shell.documentsProvider.openApp': 'Iftaħ Sytue Drive biex tara l-fajls tiegħek hawn.',
   'shell.crash.notice': 'L-aħħar darba, l-app {app} ingħalqet minħabba żball.',
   'shell.crash.copy': 'Ikkopja r-rapport',

@@ -4,6 +4,7 @@
 package editor
 
 import (
+	"cmp"
 	"image/color"
 	"strings"
 	"time"
@@ -449,6 +450,7 @@ func (o *opcionBuscar) CreateRenderer() fyne.WidgetRenderer {
 		r.glifo = iconos.TrazoEd(o.Icono, ladoGlifoOpcion, "text-muted", v)
 		r.objs = append(r.objs, r.glifo.Objeto())
 	}
+	r.Refresh() // nace ya con su estado
 	return r
 }
 
@@ -507,7 +509,10 @@ func (r *opcionRenderer) Refresh() {
 // distinto: por eso el estado del puntero y del foco se leen desde fuera.
 type BotonPequeno struct {
 	widget.BaseWidget
-	Texto            string
+	Texto string
+	// Nombre es el accesible cuando el rótulo solo no dice de qué es («Automático»); vacío, el
+	// rótulo.
+	Nombre           string
 	Inerte, Pulsado  bool
 	AlPulsar         func()
 	Encima, Enfocado bool
@@ -588,8 +593,8 @@ func (b *BotonPequeno) TypedKey(e *fyne.KeyEvent) {
 	}
 }
 
-// AccessibilityLabel es el rótulo.
-func (b *BotonPequeno) AccessibilityLabel() string { return b.Texto }
+// AccessibilityLabel es el nombre que se le haya dado o, sin él, el rótulo.
+func (b *BotonPequeno) AccessibilityLabel() string { return cmp.Or(b.Nombre, b.Texto) }
 
 // AccessibilityRole lo anuncia como botón.
 func (b *BotonPequeno) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }

@@ -464,7 +464,7 @@ func (l *listaProgramados) filaRetenido(r privateMail.RetainedOutbound, v tema.V
 	if r.Situacion == privateMail.RetenidoEnviar {
 		col = append(col, container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
 			iconos.Trazo(iconos.Campana, 14, "text-subtle", v).Objeto(),
-			ui.NuevoRotulo(FechaLarga(loc, r.ReleaseAt), tema.TextoXS, ui.Normal, "text-subtle")))
+			ui.NuevoRotulo(FechaLarga(loc, r.ReleaseAt.Local()), tema.TextoXS, ui.Normal, "text-subtle")))
 	} else {
 		col = append(col, ui.NuevoParrafo(t.T(textoRetenido(r.Situacion), nil), tema.TextoXS, ui.Normal, "text-subtle", v).A(l.anchoTextoSeccion(acciones)))
 	}
@@ -524,7 +524,7 @@ func (l *listaProgramados) pedirEnvioRetenido(r privateMail.RetainedOutbound) {
 	if asunto == "" {
 		asunto = t.T("common.noSubject", nil)
 	}
-	texto := t.T("scheduled.retainedConfirmAt", i18n.Vars{"date": FechaLarga(loc, r.ReleaseAt)})
+	texto := t.T("scheduled.retainedConfirmAt", i18n.Vars{"date": FechaLarga(loc, r.ReleaseAt.Local())})
 	if !r.ReleaseAt.After(time.Now()) {
 		texto = t.T("scheduled.retainedConfirmNow", nil)
 	}
@@ -635,7 +635,7 @@ func (l *listaProgramados) fila(x api.MailScheduled) fyne.CanvasObject {
 		ui.NuevoParrafo(t.T("scheduled.recipients", i18n.Vars{"addresses": joinComa(x.Recipients)}), tema.TextoXS, ui.Normal, "text-subtle", v).Recortado(1),
 		container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
 			iconos.Trazo(iconos.Campana, 14, "text-subtle", v).Objeto(),
-			ui.NuevoRotulo(FechaLarga(loc, x.ReleaseAt), tema.TextoXS, ui.Normal, "text-subtle")))
+			ui.NuevoRotulo(FechaLarga(loc, x.ReleaseAt.Local()), tema.TextoXS, ui.Normal, "text-subtle")))
 	var cabeza []fyne.CanvasObject
 	cabeza = append(cabeza, texto)
 	sinRed := l.b.P.Bandeja.Estado == SinConexion

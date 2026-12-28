@@ -51,9 +51,15 @@ func NuevoCifrado(sala *Sala, service *api.Rooms, base mx.Config, abrir func(str
 		bootstrap = service.MatrixBootstrap
 	}
 	c.Panel = &cifrado.Panel{
-		Base: base, Abrir: abrir, Bootstrap: bootstrap,
+		Base: base, Abrir: abrir, Bootstrap: bootstrap, Discreto: true,
 		Custodio:   c.custodio(),
 		AlContexto: func(ctx context.Context) { sala.ctx = ctx },
+		AlEsperar: func() { // lo que decía «Desbloqueando…» ya no se está desbloqueando
+			if len(sala.mensajes) > 0 {
+				sala.pintarMensajes()
+				sala.P.Canal.Historial.Refresh()
+			}
+		},
 		Lienzo: func() fyne.Canvas {
 			if canvas := fyne.CurrentApp().Driver().CanvasForObject(sala.P.Objeto()); canvas != nil {
 				return canvas

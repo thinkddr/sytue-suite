@@ -4,21 +4,32 @@
 package drive
 
 import (
+	"bytes"
 	"context"
+	"io"
+	"strings"
+	"time"
+
+	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/portapapeles"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 // # Copiar y pegar ficheros con el Finder, el Explorador o Archivos
 //
 // Pegar es como soltarlos en la ventana: suben a la carpeta abierta, y una carpeta, entera.
+// Sin ficheros copiados, una captura sube como imagen y un texto abre el editor con él, sin
+// guardar nada todavía. Es el mismo orden que el `alPegar` de la web.
 // Copiar es solo de lo que ya está en este disco (Sytue Office): lo de la nube habría que
 // bajarlo antes, y para eso está «Copiar a…».
 
-// ficherosCopiados y ponerFicheros son las puertas al portapapeles, para las pruebas.
+// ficherosCopiados, imagenCopiada y ponerFicheros son las puertas al portapapeles, para las
+// pruebas.
 var (
 	ficherosCopiados = portapapeles.Ficheros
+	imagenCopiada    = portapapeles.ImagenPNG
 	ponerFicheros    = portapapeles.PonerFicheros
 )
 
@@ -27,17 +38,41 @@ func (p *Pantalla) PegarFicheros() {
 	if p.seccion != MiUnidad || p.explor.SinRed() {
 		return
 	}
-	carpeta := p.carpetaActual()
+	carpeta, ahora := p.carpetaActual(), time.Now()
 	p.enSegundoPlano(func() {
 		rutas := ficherosCopiados(p.vida())
+		var captura []byte
+		if len(rutas) == 0 {
+			captura, _ = imagenCopiada(p.vida()) // sin imagen, queda el texto
+		}
 		enHilo(func() {
-			// Si mientras tanto se ha ido a otra carpeta, ya no es ahí donde se pegó.
-			if p.carpetaActual() == carpeta {
+			// Si mientras tanto se ha ido a otra carpeta, ya no es ahí donde se pegó; y con
+			// algo encima (otro ⌘V ya abrió el editor), lo pegado es de quien esté encima.
+			if p.carpetaActual() != carpeta || p.seccion != MiUnidad || p.hayCapa() {
+				return
+			}
+			switch {
+			case len(rutas) > 0:
 				p.Subir(rutas)
+			case len(captura) > 0:
+				p.SubirEntradas([]Entrada{Fluido(p.nombreDeCaptura(ahora), int64(len(captura)), io.NopCloser(bytes.NewReader(captura)))})
+			default:
+				if texto := fyne.CurrentApp().Clipboard().Content(); strings.TrimSpace(texto) != "" {
+					p.pedirTexto(Elemento{}, strings.ReplaceAll(texto, "\r\n", "\n"))
+				}
 			}
 		})
 	})
 }
+
+// nombreDeCaptura lleva la hora: con uno fijo, la segunda captura sería una versión de la
+// primera. Sin los dos puntos, que Windows no admite en un nombre.
+func (p *Pantalla) nombreDeCaptura(cuando time.Time) string {
+	return p.tr.T("files.paste.capture", i18n.Vars{"date": cuando.Format("2006-01-02 15.04.05")}) + ".png"
+}
+
+// hayCapa es que hay un diálogo o un menú encima.
+func (p *Pantalla) hayCapa() bool { return p.win != nil && p.win.Canvas().Overlays().Top() != nil }
 
 // copiarFicheros deja esos elementos en el portapapeles del sistema. Dice si podía.
 func (p *Pantalla) copiarFicheros(els []Elemento) bool {

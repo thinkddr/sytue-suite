@@ -637,8 +637,17 @@ func (p *PilaAvisos) refrescar() {
 	defer p.muPintar.Unlock()
 	p.Refresh()
 	d := p.dialogoEncima()
-	if d != nil {
-		d.Refresh()
+	// Todos los diálogos y no solo el de encima: al ponerse otro delante, el de debajo deja
+	// de llevar los avisos y se quedaba con su hueco vacío (Mail, «¿Descartar el borrador?»
+	// sobre un reenvío con un aviso).
+	if c := lienzoDe(p); c != nil {
+		for _, o := range c.Overlays().List() {
+			if cp, es := o.(*capa); es {
+				if debajo, es := cp.panel.(*Dialogo); es {
+					debajo.Refresh()
+				}
+			}
+		}
 	}
 	if cp := p.capaEncima(); cp != nil && cp.panel != fyne.CanvasObject(d) {
 		cp.Refresh()

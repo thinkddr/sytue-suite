@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -233,6 +234,9 @@ func TestGuardarNoPliegaLaCinta(t *testing.T) {
 	c.mas.Tapped(nil)
 	for _, g := range []Guardado{Sucio, Guardando, FalloAlGuardar, Limpio} {
 		m.PonerGuardado(g)
+		// Sin hora de guardado el chip dice «Guardado» y no pasa solo a «hace 5 s»: en una máquina
+		// lenta el salto caía entre las dos capturas y parecía algo sin repintar (v4.5.0 en el CI).
+		m.cabecera.guardadoEn = time.Time{}
 		if c.desplegada == nil || !c.desplegada.Abierto() {
 			t.Fatalf("al pasar a %v se pliega la cinta", g)
 		}

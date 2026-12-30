@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // # Las herramientas de la hoja (`herramienta` de SheetCanvas.tsx)
@@ -42,7 +43,14 @@ const (
 	CmdMostrarFormulas  editor.Comando = "showformulas"
 	CmdCruz             editor.Comando = "crosshair"
 	CmdCuadricula       editor.Comando = "gridlines"
+	CmdImpresion        editor.Comando = "pagesetup"    // JSON de analisis.Impresion
+	CmdEncabezadoYPie   editor.Comando = "headerfooter" // JSON de analisis.EncabezadoHoja; null, los de serie
+	CmdSaltoFila        editor.Comando = "rowbreak"
+	CmdSaltoColumna     editor.Comando = "colbreak"
+	CmdQuitarSaltos     editor.Comando = "clearbreaks"
+	CmdVerSaltos        editor.Comando = "breakview"
 	CmdEncabezadosDeVer editor.Comando = "headings"
+	CmdImprimirRango    editor.Comando = "printselection"
 )
 
 // vistaPersonal es `VistaHoja`: lo que cada cual ve de la hoja, en su dispositivo. No es del
@@ -50,6 +58,7 @@ const (
 type vistaPersonal struct {
 	Formulas bool `json:"formulas,omitempty"`
 	Cruz     bool `json:"cruz,omitempty"`
+	Saltos   bool `json:"saltos,omitempty"`
 }
 
 // claveVista es su clave en el almacén de la persona.
@@ -281,13 +290,24 @@ func (c *Lienzo) mandarMirar(cmd editor.Comando, valor string) bool {
 		c.rastrear(cmd == CmdDependientes)
 	case CmdQuitarRastreo:
 		r.rastreo = nil
+	case CmdEvaluarFormula:
+		c.evaluarFormula()
 	case CmdIrAEspecial:
 		c.irAEspecial(valor)
+	case CmdInspeccion:
+		c.alternarInspeccion()
 	case CmdMostrarFormulas:
 		r.personal.Formulas = !r.personal.Formulas
 		r.personal.guardar()
 	case CmdCruz:
 		r.personal.Cruz = !r.personal.Cruz
+		r.personal.guardar()
+	case CmdImprimirRango:
+		if c.AlImprimirSeleccion != nil {
+			c.AlImprimirSeleccion(model.SeleccionImpresa{Hoja: c.Libro.Activa(), Rango: r.seleccionParaImprimir()})
+		}
+	case CmdVerSaltos:
+		r.personal.Saltos = !r.personal.Saltos
 		r.personal.guardar()
 	default:
 		return false
@@ -306,16 +326,7 @@ func (c *Lienzo) mandarHoja(cmd editor.Comando, valor string) bool {
 	rc := r.rect()
 	switch cmd {
 	case editor.CopiarFormato:
-		// Cargarla no cambia nada; pulsarla otra vez la suelta.
-		if r.brocha == nil {
-			r.brocha = l.FormatoDe(rc)
-		} else {
-			r.brocha = nil
-		}
-		r.Refresh()
-		if c.AlSeleccionar != nil {
-			c.AlSeleccionar()
-		}
+		c.cargarBrocha()
 	case CmdEstiloCelda:
 		if slices.Contains(EstilosCelda, valor) {
 			l.aplicar(l.ponerEstiloDeCelda(rc, valor, c.filasQueNoSeVen()))
@@ -336,8 +347,8 @@ func (c *Lienzo) mandarHoja(cmd editor.Comando, valor string) bool {
 		}
 	case CmdOrdenVarias:
 		c.ordenarVarias(valor)
-	case CmdSerie:
-		c.serie(valor)
+	case CmdDinamicaDetalle:
+		c.pedirDetalle()
 	case CmdCasilla:
 		l.PonerCasillas(rc, r.sel)
 		c.trasCambio()
@@ -351,9 +362,46 @@ func (c *Lienzo) mandarHoja(cmd editor.Comando, valor string) bool {
 		r.desX, r.desY = clampF(r.desX, 0, r.maxDesX()), clampF(r.desY, 0, r.maxDesY())
 		c.trasCambio()
 	default:
+		return c.mandarCalculos(cmd, valor) || c.mandarPapel(cmd, valor)
+	}
+	return true
+}
+
+// mandarCalculos son las que sacan datos de otros: con `valor`, lo hacen; sin él, preguntan.
+func (c *Lienzo) mandarCalculos(cmd editor.Comando, valor string) bool {
+	switch cmd {
+	case CmdSerie:
+		c.serie(valor)
+	case CmdRellenoRapido:
+		c.rellenoRapido()
+	case CmdAnalisisRapido:
+		c.analizar(valor)
+	case CmdConsolidar:
+		c.consolidar(valor)
+	case CmdPrevision:
+		c.prevision(valor)
+	case CmdFiltroAvanzado:
+		c.filtrarAvanzado(valor)
+	case CmdNombresDeSeleccion:
+		c.nombrarSeleccion(valor)
+	default:
 		return false
 	}
 	return true
+}
+
+// cargarBrocha se queda con el formato de lo elegido; pulsada otra vez, lo suelta. No cambia nada.
+func (c *Lienzo) cargarBrocha() {
+	r := c.Rejilla
+	if r.brocha == nil {
+		r.brocha = c.Libro.FormatoDe(r.rect())
+	} else {
+		r.brocha = nil
+	}
+	r.Refresh()
+	if c.AlSeleccionar != nil {
+		c.AlSeleccionar()
+	}
 }
 
 // aplicarBrocha pinta lo elegido y suelta la brocha: vale para una vez, como en Docus.
@@ -435,16 +483,24 @@ func (c *Lienzo) ordenarVarias(valor string) {
 	if !ok {
 		return
 	}
-	// Lo oculto a mano no se mueve de su sitio; lo que esconde un filtro, sí: el filtro va por
-	// valor y sigue ocultándolo donde caiga (como «Ordenar» de su desplegable).
-	desde := rc.R1
+	estilo, cabeza := l.estiloVisto(l.h()), 0
 	if o.Cabecera {
-		desde++
+		cabeza = 1
 	}
-	filas := visiblesEntre(desde, rc.R2, dentroDe(l.filasPlegadas()))
-	nuevas := filasOrdenadas(filas, o.Claves, l.Valor)
-	if !slices.Equal(filas, nuevas) {
-		l.aplicar(l.moverFilas(rc, nuevas, filas))
+	if o.Columnas {
+		cols := visiblesEntre(rc.C1+cabeza, rc.C2, c.colsQueNoSeVen())
+		nuevas := filasOrdenadas(cols, o.Claves, func(f, c int) formula.Value { return l.Valor(c, f) }, func(f, c int) estiloVisto { return estilo(c, f) })
+		if !slices.Equal(cols, nuevas) {
+			l.aplicar(l.moverColumnas(rc, nuevas, cols))
+		}
+	} else {
+		// Lo oculto a mano no se mueve de su sitio; lo que esconde un filtro, sí: el filtro va
+		// por valor y sigue ocultándolo donde caiga (como «Ordenar» de su desplegable).
+		filas := visiblesEntre(rc.R1+cabeza, rc.R2, dentroDe(l.filasPlegadas()))
+		nuevas := filasOrdenadas(filas, o.Claves, l.Valor, estilo)
+		if !slices.Equal(filas, nuevas) {
+			l.aplicar(l.moverFilas(rc, nuevas, filas))
+		}
 	}
 	r.elegir(rc)
 	c.trasCambio()
@@ -640,13 +696,17 @@ func (c *Lienzo) rastrear(deps bool) {
 // girados y los que ocupan varias líneas, en el mismo paso de deshacer que los puso: solo
 // crece, y solo donde hay texto.
 func (l *Libro) crecerPorTexto(c1, f1, c2, f2 int) {
-	h := l.h()
+	h, rejilla, crecen := l.h(), l.rejillaDe(), false
 	for f, alto := range l.altosDeTexto(formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}) {
 		if alto > l.MedidaDe(false, f) {
 			px := float64(min(AltoMax, alto))
 			h.altos = conMedidas(h.altos, []int{f}, &px, AltoCelda, AltoMax)
 			l.version++
+			crecen = true
 		}
+	}
+	if crecen {
+		l.seguirCeldas(rejilla, nil)
 	}
 }
 

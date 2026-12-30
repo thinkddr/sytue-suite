@@ -193,5 +193,71 @@ test('con la organización sabida, los envoltorios se piden una vez y sin espera
   expect(m.pedidas).toEqual(['GET keys']);
   soltar();
   (await abriendo).close();
-  expect(m.pedidas).toEqual(['GET keys', 'GET bootstrap']);
+  // Detrás va la cabeza del historial, que la app iba a pedir de todos modos (ADR 0105).
+  expect(m.pedidas).toEqual([
+    'GET keys',
+    'GET bootstrap',
+    expect.stringMatching(/^GET records\?vault_id=/u),
+  ]);
+});
+
+describe('la bóveda recordada abre sin esperar al núcleo (ADR 0105)', () => {
+  /** Un núcleo que contesta a `identity.public` lo que diga `publica`, y a lo demás lo suyo. */
+  const conNucleo = (publica: () => Promise<unknown>) => {
+    const base = createMockCore();
+    const estado = { cerrado: false };
+    const core = {
+      ...base,
+      invoke: (request: Record<string, unknown>) =>
+        request.operation === 'identity.public' ? publica() : base.invoke(request),
+      close: () => {
+        estado.cerrado = true;
+      },
+      closeAndDrain: async () => {},
+    } as unknown as PqcRuntime;
+    return { createCore: () => core, estado };
+  };
+
+  test('abre aunque el núcleo no haya arrancado todavía', async () => {
+    const m = montaje();
+    (await m.abrir()).close();
+    const nunca = conNucleo(() => new Promise(() => {}));
+    const vault = await m.abrir({ createCore: nunca.createCore });
+    expect(vault.isClosed).toBe(false);
+    expect(m.puente.unwrap).toBe(0);
+    vault.close();
+  });
+
+  test('si el núcleo dice después que la clave no es esa, se cierra y se olvida', async () => {
+    const m = montaje();
+    (await m.abrir()).close();
+    const otra = conNucleo(() =>
+      Promise.resolve({ profile: 'age-MLKEM768-X25519-v1', recipient: 'otro', key_id: 'otra' }),
+    );
+    const vault = await m.abrir({ createCore: otra.createCore });
+    expect(vault.isClosed).toBe(true);
+    (await m.abrir()).close();
+    expect(m.puente.unwrap).toBe(1);
+  });
+
+  test('que el núcleo no arranque no olvida nada', async () => {
+    const m = montaje();
+    (await m.abrir()).close();
+    const roto = conNucleo(() => Promise.reject(new Error('crypto_runtime_unavailable')));
+    (await m.abrir({ createCore: roto.createCore })).close();
+    (await m.abrir()).close();
+    expect(m.puente.unwrap).toBe(0);
+  });
+
+  test('la primera vez en un equipo sí espera a que el núcleo compruebe la clave', async () => {
+    const m = montaje();
+    (await m.abrir()).close();
+    const otra = conNucleo(() =>
+      Promise.resolve({ profile: 'age-MLKEM768-X25519-v1', recipient: 'otro', key_id: 'otra' }),
+    );
+    const fallo = await m
+      .abrir({ createCore: otra.createCore, offlinePort: encryptedStorageMemory().port })
+      .catch((e: unknown) => e);
+    expect((fallo as PqVaultError).reason).toBe('identity');
+  });
 });

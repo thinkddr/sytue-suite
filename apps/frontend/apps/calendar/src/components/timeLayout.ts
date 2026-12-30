@@ -95,3 +95,49 @@ export function layoutTimed<T extends Interval>(
   flush();
   return out;
 }
+
+// ---- El día del teléfono (`vistadiacompacta.go` en Fyne, con los mismos vectores) ----
+
+/** Un toque en un hueco crea en la media hora TOCADA: con el dedo no se afina a 15. */
+export const PASO_TOQUE = 30;
+
+/** La media hora que contiene el minuto tocado (hacia abajo), sin salirse del día. */
+export function minutoTocado(min: number): number {
+  const m = Math.floor(min / PASO_TOQUE) * PASO_TOQUE;
+  return Math.max(0, Math.min(DAY_MINUTES - PASO_TOQUE, m));
+}
+
+/** ¿Cubre el día entero? Con hora, pero en el teléfono va a la franja de arriba. */
+export function cubreElDia(iv: Interval): boolean {
+  return iv.startMin <= 0 && iv.endMin >= DAY_MINUTES;
+}
+
+/**
+ * Qué minuto poner arriba al enseñar un día, o null para dejar el desplazamiento.
+ *
+ * Lo que importa de hoy es AHORA; de otro día, sus eventos. Si ya se ve (`visible`), no se
+ * mueve nada: pasar de día con el dedo no da saltos. Si no, va arriba con una hora de
+ * margen; sin eventos ni ahora, `reserva` (una hora antes de la jornada, como en
+ * escritorio). `visible` null es la primera vez.
+ */
+export function encuadreDia(
+  bloques: readonly Interval[],
+  ahora: number | null,
+  visible: Interval | null,
+  reserva: number = 8 * 60,
+): number | null {
+  if (visible) {
+    const seVe =
+      ahora !== null
+        ? ahora >= visible.startMin && ahora < visible.endMin
+        : bloques.length === 0 ||
+          bloques.some((b) => b.startMin < visible.endMin && b.endMin > visible.startMin);
+    if (seVe) return null;
+  }
+  // Lo que viene de la noche anterior empieza a las 00:00 y no dice cuándo arranca el día.
+  const inicios = bloques.map((b) => b.startMin);
+  const delDia = inicios.filter((m) => m > 0);
+  const primero = delDia.length > 0 ? delDia : inicios;
+  const foco = ahora ?? (primero.length > 0 ? Math.min(...primero) : reserva);
+  return Math.max(0, foco - 60);
+}

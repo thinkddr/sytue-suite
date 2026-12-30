@@ -303,7 +303,7 @@ export const hu: AppCatalog<typeof en> = {
   'files.doc.created': 'A dokumentum létrejött.',
   'files.doc.createdWhere': 'Az oldalsávon, a „Dokumentumok” között találja.',
   'files.doc.failed': 'A dokumentumot nem sikerült létrehozni.',
-  'files.new.bases': 'Sytue Bases-nézet',
+  'files.new.bases': 'Sytue Dashboards-nézet',
   'files.bases.prompt':
     'Illessze be a Sytue Drive számára engedélyezett, csak olvasható kapcsolat tokenjét. A nézet CSV-ként kerül ebbe a mappába.',
   'files.bases.confirm': 'Exportálás ide',

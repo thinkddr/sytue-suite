@@ -78,6 +78,20 @@ export function remapConnectorIds(
   return connectors.map((c) => ({ ...c, from: remap(c.from), to: remap(c.to) }));
 }
 
+/** Los conectores de las cajas `quitadas`, que se han fundido en `a`, pasan a ella; el que las unía entre
+ *  sí se va. Pura + test. */
+export function reanclarConectores(
+  connectors: readonly SlideConnector[],
+  quitadas: ReadonlySet<string>,
+  a: string,
+): SlideConnector[] {
+  const mover = (e: ConnectorEnd): ConnectorEnd =>
+    e.boxId !== undefined && quitadas.has(e.boxId) ? { ...e, boxId: a } : e;
+  return connectors
+    .map((c) => ({ ...c, from: mover(c.from), to: mover(c.to) }))
+    .filter((c) => c.from.boxId !== a || c.to.boxId !== a);
+}
+
 /** Quita los conectores anclados a alguna caja ELIMINADA (borrar una forma borra
  *  sus conectores). Pura + test. */
 export function pruneConnectors(

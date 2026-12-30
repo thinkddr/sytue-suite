@@ -4,7 +4,6 @@
 package calendario
 
 import (
-	"context"
 	"net/url"
 	"strings"
 	"time"
@@ -109,17 +108,7 @@ func (a *App) AtenderEnlace(u *url.URL) {
 		return
 	}
 	if id, ok := api.LeerEvento(u); ok {
-		if a.Cal != nil {
-			a.lanzar(func(vida context.Context) {
-				ctx, parar := context.WithTimeout(vida, plazo)
-				defer parar()
-				ev, err := a.Cal.GetEvent(ctx, id)
-				if err != nil || ev.DTStart.IsZero() {
-					return
-				}
-				a.enUI(func() { a.irAlDia(inicioResultado(ev, p.zona())) })
-			})
-		}
+		a.abrirEvento(id, u.Query().Get("start"))
 		return
 	}
 	q := u.Query()

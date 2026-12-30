@@ -165,10 +165,6 @@ type Pantalla struct {
 	Autor string
 	// Idioma es el de la interfaz, con el que se lee en voz alta.
 	Idioma string
-	// callar para la lectura en voz alta en curso; lectura cuenta las lecturas, para
-	// que el final de una callada no dé por acabada la siguiente.
-	callar  func()
-	lectura int
 
 	doc        *Documento
 	claveUsada string
@@ -229,10 +225,14 @@ type Pantalla struct {
 	cajonPanelRef  *PanelLateral
 	imagenes       map[int]image.Image
 	viejas         map[int]image.Image // las de antes del último cambio, que se ven mientras llegan
+	chicas         map[int]image.Image // las de lejos que no caben: dibujoslejanos.go
+	encogiendo     bool
 	fallidas       map[int]bool
 	pidiendo       map[int]bool
 	escala         float64 // la escala a la que están pedidas las imágenes: escalaDe dice la de cada una
 	tanda          int     // cambia cuando se tiran y se piden otras
+	ctxTanda       context.Context
+	pararTanda     context.CancelFunc // nil si en esta tanda no se ha pedido nada
 	visor          *fyne.Container
 	raiz           *fyne.Container
 	// dudosas son las palabras que hay que repasar en la copia que se acaba de reconocer, y
@@ -607,12 +607,18 @@ func (p *Pantalla) montarHojas() {
 	p.desplazar.OnScrolled = func(fyne.Position) { p.con(v, p.alDesplazar) }
 }
 
-// imagenDe es el dibujo de la página `n`: el de ahora o, mientras no llega, el de antes.
+// imagenDe es el dibujo de la página `n`: el de ahora o, mientras no llega, el de antes o el pequeño.
 func (p *Pantalla) imagenDe(n int) image.Image {
 	if img := p.imagenes[n]; img != nil {
 		return img
 	}
-	return p.viejas[n]
+	if img := p.viejas[n]; img != nil {
+		return img
+	}
+	if img := p.chicas[n]; img != nil {
+		return img
+	}
+	return nil
 }
 
 // ponerDibujos lleva los que haya a las hojas y las miniaturas que se acaban de montar.
@@ -669,7 +675,7 @@ func (p *Pantalla) PonerContenido(c *Contenido) {
 		p.olvidarDibujos()
 	}
 	if !seParece {
-		p.viejas = nil
+		p.viejas, p.chicas = nil, nil
 		if v := p.tintas(); v != nil {
 			v.hojas = map[int]*hojaSeparada{}
 		}
@@ -710,6 +716,7 @@ func (p *Pantalla) ponerImagen(n int, img image.Image) {
 		p.imagenes[n] = img
 	}
 	delete(p.viejas, n)
+	delete(p.chicas, n)
 	p.enCada(func() {
 		for _, h := range p.hojas {
 			switch {

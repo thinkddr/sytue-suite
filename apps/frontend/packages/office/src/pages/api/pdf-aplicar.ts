@@ -448,14 +448,14 @@ async function operar(
     if (!cabecera.startsWith('data:image/') || !cabecera.includes(';base64')) {
       throw new Rechazo({ error: 'bad_image' }, 400);
     }
-    let binario: Uint8Array;
+    let binario: Uint8Array<ArrayBuffer>;
     try {
-      binario = Uint8Array.from(atob(cuerpo.imagen.slice(coma + 1)), (c) => c.charCodeAt(0));
+      binario = Uint8Array.fromBase64(cuerpo.imagen.slice(coma + 1));
     } catch {
       throw new Rechazo({ error: 'bad_image' }, 400);
     }
     const tipo = cabecera.slice('data:'.length, cabecera.indexOf(';'));
-    form.append('imagen', new Blob([binario.buffer as ArrayBuffer], { type: tipo }), 'imagen');
+    form.append('imagen', new Blob([binario], { type: tipo }), 'imagen');
   }
   // El fichero que se adjunta, o con el que se hace una marca de agua, llega en base64
   // dentro del JSON, como el `.p12`, y cuenta para el tope del cuerpo entero.

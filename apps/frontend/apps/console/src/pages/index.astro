@@ -6,10 +6,10 @@ import EstadoSeguridad from '../components/EstadoSeguridad';
 import PasswordPolicyCard from '../components/PasswordPolicyCard';
 import OrgDomainCard from '../components/OrgDomainCard';
 import OrgLogoCard from '../components/OrgLogoCard';
-import { OrgColorCard, OrgFormaCard } from '../components/OrgAppearanceCard';
+import { OrgColorCard } from '../components/OrgColorCard';
 import { requireSession, permsFromAccessToken } from '@sytue/auth/server';
 import { esCuentaPersonal } from '@sytue/auth';
-import { DEFAULT_COLOR, DEFAULT_FORMA } from '@sytue/ui';
+import { DEFAULT_COLOR } from '@sytue/ui';
 import { estadoSeguridad } from '../lib/estado-seguridad.js';
 import { buildSetupSteps, conPlazo, PLAZO_GUIA_MS } from '../lib/primeros-pasos.js';
 import { loadSetupSources } from '../lib/primeros-pasos-fuentes.js';
@@ -132,7 +132,6 @@ const t = useT(locale);
       logoHash={session.user.orgLogo ?? ''}
     />
     <OrgColorCard client:visible locale={locale} color={session.user.orgColor ?? DEFAULT_COLOR} />
-    <OrgFormaCard client:visible locale={locale} forma={session.user.orgForma ?? DEFAULT_FORMA} />
     {/* Ancla de «contraseñas» en el estado de seguridad. */}
     <div id="contrasenas" class="scroll-mt-4">
       <PasswordPolicyCard client:visible locale={locale} policy={policy} live={policyLive} />

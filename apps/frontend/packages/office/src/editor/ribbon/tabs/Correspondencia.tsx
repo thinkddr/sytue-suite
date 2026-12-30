@@ -7,23 +7,17 @@
  * mismo patrón que el resto del editor (BLUEPRINT.md §6.3): elementos HTML con
  * atributos data-* + comando + UI en el ribbon + un paso de GENERACIÓN.
  *
- * EL HTML ES EL MODELO, así que todo estado persistente vive EMBEBIDO en el
- * folio:
- *  - Origen de datos: <script type="application/json" data-sytue-mailmerge> con
- *    {fields, records}. Es texto crudo del <script>, así que al escribirlo se
- *    escapa «<» (→ <) para que ningún valor con «</script>» cierre el bloque
- *    (anti-XSS); JSON.parse lo revierte al leerlo.
- *  - Campos: marcador <span data-mergefield="X" contenteditable="false">«X»</span>
- *    insertado en el caret (mergeFieldHtml, fuente única del formato).
+ * EL HTML ES EL MODELO: el origen de datos va en una capa del folio y cada campo es su marcador
+ * <span data-mergefield="X" contenteditable="false">«X»</span> (mergeFieldHtml, fuente única del
+ * formato).
  *
- * La vista previa sustituye el texto MOSTRADO de cada marcador por el valor del
- * registro (textContent = sin XSS) y pone el folio en solo lectura para que esos
- * valores efímeros NUNCA se persistan (no se emite `input`); al salir se
- * restauran los marcadores. «Finalizar y combinar» genera una copia del cuerpo
- * por registro (substituteMergeFields, escapado) separadas por salto de página.
+ * La vista previa sustituye el texto MOSTRADO de cada marcador por el valor del registro y pone el
+ * folio en solo lectura para que esos valores efímeros NUNCA se persistan; al salir se restauran.
+ * «Finalizar y combinar» genera una copia del cuerpo por registro separadas por salto de página o,
+ * en un sobre o una hoja de etiquetas, uno por registro.
  *
- * La lógica no trivial (parseo del origen, sustitución) es pura y vive en
- * ../../mailmerge (con self-test); aquí solo el pegamento con el DOM y la UI.
+ * Lo que toca el folio está en ../../canvas/combinacion; lo puro, en ../../mailmerge y
+ * ../../papeleria. Aquí, la cinta.
  */
 import type { JSX } from 'preact';
 import { useT } from '../../context';
@@ -43,11 +37,15 @@ import {
 } from '../primitives';
 import { CLASE_POPOVER } from '../popovers';
 import {
-  escapeHtml,
-  mergeFieldHtml,
-  parseMergeSource,
-  substituteMergeFields,
-} from '../../mailmerge';
+  combinar,
+  escribirOrigen,
+  leerOrigen,
+  reemplazarPorCombinado,
+  salirDeVista,
+  verRegistro,
+} from '../../canvas/combinacion';
+import { escapeHtml, mergeFieldHtml, parseMergeSource } from '../../mailmerge';
+import { estiloDeImpresion, piezaDelFolio } from '../../papeleria';
 import type { MergeSource } from '../../mailmerge';
 import { editorT } from '../../../i18n';
 
@@ -75,55 +73,6 @@ const ACTION_CLASS =
 
 /* ---------- Pegamento con el folio (el HTML ES el modelo) ---------- */
 
-const MAILMERGE_SELECTOR = 'script[data-sytue-mailmerge]';
-const FIELD_SELECTOR = 'span[data-mergefield]';
-
-/** Salto de página reutilizado de Insertar (mismo markup que viaja al export). */
-const PAGE_BREAK_HTML =
-  '<div data-page-break="" contenteditable="false" ' +
-  'style="page-break-after:always;break-after:page;border-top:2px dashed #cbd5e1;margin:1.5em 0"></div>';
-
-/** El autosave escucha `input` en el root; las mutaciones manuales lo emiten. */
-function emitInput(root: HTMLElement): void {
-  root.dispatchEvent(new Event('input', { bubbles: true }));
-}
-
-/** Lee el origen embebido del folio; null si no hay o el JSON está corrupto. */
-function readMergeSource(root: HTMLElement | null): MergeSource | null {
-  const el = root?.querySelector(MAILMERGE_SELECTOR);
-  if (!el?.textContent) return null;
-  try {
-    const data = JSON.parse(el.textContent) as Partial<MergeSource>;
-    if (Array.isArray(data.fields) && Array.isArray(data.records)) {
-      return { fields: data.fields, records: data.records };
-    }
-  } catch {
-    /* JSON corrupto: se trata como «sin origen» */
-  }
-  return null;
-}
-
-/** Escribe (o reemplaza) el origen embebido y dispara el autosave. */
-function writeMergeSource(root: HTMLElement, source: MergeSource): void {
-  let el = root.querySelector(MAILMERGE_SELECTOR);
-  if (!el) {
-    el = document.createElement('script');
-    el.setAttribute('type', 'application/json');
-    el.setAttribute('data-sytue-mailmerge', '');
-    root.appendChild(el);
-  }
-  // Seguridad: el contenido de <script> es texto crudo; escapar «<» evita que un
-  // valor con «</script>» cierre el bloque (JSON.parse revierte < → «<»).
-  el.textContent = JSON.stringify(source).replace(/</g, '\\u003c');
-  emitInput(root);
-}
-
-/** Quita el origen embebido del folio. */
-function removeMergeSource(root: HTMLElement): void {
-  root.querySelectorAll(MAILMERGE_SELECTOR).forEach((el) => el.remove());
-  emitInput(root);
-}
-
 /** Inserta el marcador de un campo en el caret vivo del folio. */
 function insertMergeField(field: string): void {
   const root = getEditorRoot();
@@ -134,40 +83,6 @@ function insertMergeField(field: string): void {
   } catch {
     /* navegador sin soporte: no-op */
   }
-}
-
-/**
- * Vista previa: pinta en cada marcador el valor del registro (textContent = sin
- * XSS). No emite `input`: los valores son efímeros y no deben persistir.
- */
-function applyPreview(root: HTMLElement, record: Record<string, string>): void {
-  root.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((span) => {
-    const f = span.getAttribute('data-mergefield') ?? '';
-    span.textContent = record[f] ?? '';
-  });
-}
-
-/** Restaura los marcadores «Campo» y devuelve el folio a modo edición. */
-function exitPreview(root: HTMLElement | null): void {
-  if (!root) return;
-  root.querySelectorAll<HTMLElement>(FIELD_SELECTOR).forEach((span) => {
-    const f = span.getAttribute('data-mergefield') ?? '';
-    span.textContent = `«${f}»`;
-  });
-  root.contentEditable = 'true';
-}
-
-/**
- * Cuerpo combinado: una copia del folio (sin el origen embebido) por registro,
- * con los campos sustituidos (escapados) y separadas por salto de página.
- * ponytail: se repite el cuerpo ENTERO por registro (cabecera/pie/notas
- * incluidos), como Word; secciones por registro llegarían con la paginación real.
- */
-function buildMerged(root: HTMLElement, source: MergeSource): string {
-  const clone = root.cloneNode(true) as HTMLElement;
-  clone.querySelectorAll(MAILMERGE_SELECTOR).forEach((el) => el.remove());
-  const body = clone.innerHTML;
-  return source.records.map((r) => substituteMergeFields(body, r)).join(PAGE_BREAK_HTML);
 }
 
 /** Nombre de fichero saneado (mismo criterio que exportFilename de useDocument). */
@@ -206,7 +121,7 @@ function OrigenPopover({
       toast.notify({ tone: 'warning', title: t('merge.paste.hint') });
       return;
     }
-    writeMergeSource(root, parsed);
+    escribirOrigen(root, parsed);
     onChange(parsed);
     setText('');
     setOpen(false);
@@ -214,7 +129,7 @@ function OrigenPopover({
 
   const quitar = (): void => {
     const root = getEditorRoot();
-    if (root) removeMergeSource(root);
+    if (root) escribirOrigen(root, null);
     onChange(null);
     setText('');
     setOpen(false);
@@ -371,13 +286,15 @@ function FinalizarPopover({
   const exportar = (): void => {
     const root = getEditorRoot();
     if (!root || !source || total === 0) return;
-    const merged = buildMerged(root, source);
+    const merged = combinar(root, source);
+    const pieza = piezaDelFolio(root)?.pieza;
     // El idioma del fichero exportado es el de la interfaz que lo genera, no «es»
     // fijo: `lang` equivocado descoloca al lector de pantalla y a la corrección.
     const lang = document.documentElement.lang || 'en';
     const html =
       `<!doctype html><html lang="${escapeHtml(lang)}"><head><meta charset="utf-8"><title>` +
-      `${escapeHtml(ctx.title || t('merge.exportTitle'))}</title></head><body>${merged}</body></html>`;
+      `${escapeHtml(ctx.title || t('merge.exportTitle'))}</title>` +
+      `${pieza ? `<style>${estiloDeImpresion(pieza)}</style>` : ''}</head><body>${merged}</body></html>`;
     const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
     const a = document.createElement('a');
     a.href = url;
@@ -403,8 +320,7 @@ function FinalizarPopover({
     ) {
       return;
     }
-    root.innerHTML = buildMerged(root, source);
-    emitInput(root);
+    reemplazarPorCombinado(root, source);
     setOpen(false);
     onReplaced(); // el origen embebido se fue con la plantilla
   };
@@ -457,14 +373,14 @@ export function CorrespondenciaGroup({ ctx }: { ctx: EditorContext }): JSX.Eleme
   // Lee el origen embebido al montar y al re-aplicarse el contenido (carga,
   // adopción remota, restauración de versión).
   useEffect(() => {
-    setSource(readMergeSource(getEditorRoot()));
+    setSource(leerOrigen(getEditorRoot()));
   }, [ctx.contentEpoch]);
 
   // Si se cambia de pestaña (desmontaje) estando en vista previa, revertir para
   // no dejar el folio con valores efímeros ni en solo lectura.
   useEffect(
     () => () => {
-      if (previewRef.current !== null) exitPreview(getEditorRoot());
+      if (previewRef.current !== null) salirDeVista(getEditorRoot());
     },
     [previewRef],
   );
@@ -476,7 +392,7 @@ export function CorrespondenciaGroup({ ctx }: { ctx: EditorContext }): JSX.Eleme
     const root = getEditorRoot();
     if (!root || !source || total === 0) return;
     root.contentEditable = 'false'; // modo lectura: la vista previa no debe persistir
-    applyPreview(root, source.records[0]!);
+    verRegistro(root, source, 0);
     setPreview(0);
   };
 
@@ -484,12 +400,12 @@ export function CorrespondenciaGroup({ ctx }: { ctx: EditorContext }): JSX.Eleme
     const root = getEditorRoot();
     if (!root || !source) return;
     const clamped = Math.min(total - 1, Math.max(0, idx));
-    applyPreview(root, source.records[clamped]!);
+    verRegistro(root, source, clamped);
     setPreview(clamped);
   };
 
   const salir = (): void => {
-    exitPreview(getEditorRoot());
+    salirDeVista(getEditorRoot());
     setPreview(null);
   };
 
@@ -506,6 +422,11 @@ export function CorrespondenciaGroup({ ctx }: { ctx: EditorContext }): JSX.Eleme
             onAction={enterPreview}
           />
           <FinalizarPopover ctx={ctx} source={source} onReplaced={() => setSource(null)} />
+          <RibbonButton
+            commandId="envelopesLabels"
+            icon="envelope"
+            onAction={() => ctx.setUi({ papeleria: true })}
+          />
         </>
       ) : (
         <>

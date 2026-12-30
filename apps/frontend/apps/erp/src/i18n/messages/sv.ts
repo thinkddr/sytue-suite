@@ -248,7 +248,7 @@ export const sv: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Den åtgärden kan inte tillämpas på flera poster samtidigt.',
   'error.code.noIds': 'Välj minst en post.',
   'error.code.invalidBasesConnection':
-    'Den Sytue Bases-anslutningen gäller inte för ERP: den kan ha återkallats, ha gått ut eller tillhöra en annan produkt eller organisation.',
+    'Den Sytue Dashboards-anslutningen gäller inte för ERP: den kan ha återkallats, ha gått ut eller tillhöra en annan produkt eller organisation.',
   'error.code.attachmentType':
     'Ladda upp en PDF, en bild (JPEG, PNG eller WebP) eller XML-filen för en e-faktura.',
   'error.code.attachmentTooLarge': 'Filen är större än 10 MB.',

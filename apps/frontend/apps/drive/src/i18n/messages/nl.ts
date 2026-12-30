@@ -299,7 +299,7 @@ export const nl: AppCatalog<typeof en> = {
   'files.doc.created': 'Document gemaakt.',
   'files.doc.createdWhere': 'Je vindt het onder “Documenten”, in de zijbalk.',
   'files.doc.failed': 'Het document kon niet worden gemaakt.',
-  'files.new.bases': 'Sytue Bases-weergave',
+  'files.new.bases': 'Sytue Dashboards-weergave',
   'files.bases.prompt':
     'Plak het token van een alleen-lezenverbinding die aan Sytue Drive is verleend. De weergave wordt in deze map opgeslagen als CSV.',
   'files.bases.confirm': 'Hierheen exporteren',

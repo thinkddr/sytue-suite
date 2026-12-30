@@ -54,6 +54,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/hub"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -66,6 +67,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets/fuentes"
 )
+
+func init() { catalogos.Registrar("one", catalogos.Console, catalogos.Portal) }
 
 // Seccion es Sytue Hub suelto: la rejilla de Inicio con todo lo que la instalación
 // presenta, como siempre.
@@ -85,6 +88,7 @@ func Nueva(contenidos []string) conjunto.Seccion {
 		Traductor: traductor,
 		Widget:    widget,
 		Montar:    h.montar,
+		SinCuenta: enlocal.Ejecutar,
 	}
 }
 
@@ -349,6 +353,9 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		delSistema = append(delSistema, fyne.NewMenuItemSeparator(), alIniciarSesion(t, m, bandeja))
 		if !escritorio.DeTienda {
 			delSistema = append(delSistema, s.ElementoActualizar(t, bandeja))
+			if sola := s.ElementoActualizarSola(t, bandeja); sola != nil {
+				delSistema = append(delSistema, sola)
+			}
 		}
 		// «Pedir Touch ID al abrir» (o Windows Hello): bloquea la sesión de las trece.
 		if b := s.ElementoBloqueo(t, bandeja); b != nil {

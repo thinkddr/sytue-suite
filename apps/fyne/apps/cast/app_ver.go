@@ -789,7 +789,7 @@ func (a *App) preguntar(titulo, mensaje, verbo string, peligro bool, alAceptar f
 		alAceptar() // sin ventana (los guardianes) no hay a quién preguntar
 		return
 	}
-	ancho := ui.AnchoCuerpoTalla(ui.DialogoSM, a.w.Canvas().Size())
+	ancho := ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(a.w.Canvas()))
 	texto := ui.NuevoParrafo(mensaje, tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.625 * tema.TextoSM.Tam}, ui.Normal, "text", a.v.Variante)
 	var d *ui.Dialogo
 	d = ui.Confirmacion(titulo, a.v.Traduce("ui.cancel"), verbo, peligro, ui.AlAncho(ancho, texto),

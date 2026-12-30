@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
+	"git.sytue.eu/sytue/one/apps/nucleo/storage/records"
 	"git.sytue.eu/sytue/one/apps/nucleo/widgets"
 )
 
@@ -187,7 +188,7 @@ func Privados(producto string, c Comunes, datos any, url func(string) string, cu
 	case *api.Calendars:
 		switch producto {
 		case "calendar":
-			f = Calendar(c, d)
+			f = Calendar(c, d, api.NewAccount(url("id"), cuenta, nil))
 		case "one":
 			return Hub(c, api.NewHub(url("hub"), cuenta, nil), d, api.NewMail(url("mail"), cuenta, nil)), true
 		}
@@ -234,7 +235,7 @@ func noEnPrivado(err error) bool {
 	for _, e := range []error{
 		api.ErrPrivateBasesOperation, api.ErrPrivateCalendarOperation, api.ErrPrivateCastOperation,
 		api.ErrPrivateContactsOperation, api.ErrPrivateDataOnly, api.ErrPrivateERPOperation,
-		api.ErrPrivateNotesOperation, api.ErrPrivatePhotosOperation,
+		api.ErrPrivateNotesOperation, api.ErrPrivatePhotosOperation, records.ErrShared,
 	} {
 		if errors.Is(err, e) {
 			return true

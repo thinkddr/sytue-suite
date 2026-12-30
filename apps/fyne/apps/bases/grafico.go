@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -71,7 +72,7 @@ func barrasDe(reparto api.BasesField, suma string, registros []api.BasesRecord) 
 	orden := slices.Clone(reparto.Choices)
 	grupos := map[string][]api.BasesRecord{}
 	for _, r := range registros {
-		suyos := cadenasDe(r.Data[reparto.ID])
+		suyos := copiatabla.Cadenas(r.Data[reparto.ID])
 		if s, _ := r.Data[reparto.ID].(string); s != "" {
 			suyos = []string{s}
 		}

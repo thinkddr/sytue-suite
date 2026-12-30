@@ -66,8 +66,14 @@ type Elector struct {
 	Detras fyne.CanvasObject
 	// AlElegir avisa de que aquí empieza una selección, para quitar la que hubiera en otro.
 	AlElegir func(*Elector)
-	// Menu son los elementos del menú contextual; nil, no hay menú.
-	Menu func() []fyne.CanvasObject
+	// AlMover, si está, avisa de que un arrastre ha llevado más allá lo elegido.
+	AlMover func()
+	// EnlaceEn es el destino del enlace que hay en ese sitio, en las coordenadas de Detras, o
+	// vacío. Nil, el texto no tiene enlaces.
+	EnlaceEn func(fyne.Position) string
+	// Menu son los elementos del menú contextual, sabiendo sobre qué enlace se abre (vacío,
+	// ninguno); nil, no hay menú.
+	Menu func(enlace string) []fyne.CanvasObject
 
 	ancla, cur Punto
 	arrastre   bool
@@ -108,6 +114,9 @@ func NuevoElector(texto TextoElegible, detras fyne.CanvasObject) (*Elector, fyne
 
 // Hay dice si hay algo elegido.
 func (e *Elector) Hay() bool { return e.ancla != e.cur }
+
+// Puntos son dónde empezó lo elegido y hasta dónde llega, que puede ser hacia atrás.
+func (e *Elector) Puntos() (ancla, cur Punto) { return e.ancla, e.cur }
 
 func (e *Elector) rango() (Punto, Punto) {
 	if e.cur.Antes(e.ancla) {
@@ -188,15 +197,20 @@ func (e *Elector) Tapped(ev *fyne.PointEvent) {
 const holguraToques = 12
 
 // TappedSecondary abre el menú: clic derecho, o mantener pulsado. Con el dedo, fuera de lo
-// ya elegido, antes elige el párrafo; en el escritorio lo elegido se queda como estaba.
+// ya elegido, antes elige el párrafo —salvo sobre un enlace, que como en el navegador es del
+// enlace—; en el escritorio lo elegido se queda como estaba.
 func (e *Elector) TappedSecondary(ev *fyne.PointEvent) {
 	if e.Menu == nil {
 		return
 	}
-	if p, ok := e.Texto.PuntoEn(ev.Position); ok && EsTactil() && !e.dentro(p) {
+	enlace := ""
+	if e.EnlaceEn != nil {
+		enlace = e.EnlaceEn(e.enDetras(*ev).Position)
+	}
+	if p, ok := e.Texto.PuntoEn(ev.Position); ok && EsTactil() && enlace == "" && !e.dentro(p) {
 		e.Elegir(e.Texto.ParrafoEn(p))
 	}
-	els := e.Menu()
+	els := e.Menu(enlace)
 	c := fyne.CurrentApp().Driver().CanvasForObject(e.capa)
 	if len(els) == 0 || c == nil {
 		return
@@ -219,17 +233,26 @@ func (e *Elector) dentro(p Punto) bool {
 
 // Dragged elige desde donde empezó el arrastre hasta el puntero.
 func (e *electorDeRaton) Dragged(ev *fyne.DragEvent) {
+	en := ev.Position
+	if !ev.AbsolutePosition.IsZero() {
+		// La del evento cuenta desde donde estaba el texto al empezar, y si entretanto se
+		// desplaza ya no es esa.
+		en = ev.AbsolutePosition.Subtract(fyne.CurrentApp().Driver().AbsolutePositionForObject(e))
+	}
 	if !e.arrastre {
-		p, ok := e.Texto.PuntoEn(ev.Position.SubtractXY(ev.Dragged.DX, ev.Dragged.DY))
+		p, ok := e.Texto.PuntoEn(en.SubtractXY(ev.Dragged.DX, ev.Dragged.DY))
 		if !ok {
 			return
 		}
 		e.arrastre = true
 		e.Elegir(p, p)
 	}
-	if p, ok := e.Texto.PuntoEn(ev.Position); ok && p != e.cur {
+	if p, ok := e.Texto.PuntoEn(en); ok && p != e.cur {
 		e.cur = p
 		e.Refresh()
+		if e.AlMover != nil {
+			e.AlMover()
+		}
 	}
 }
 

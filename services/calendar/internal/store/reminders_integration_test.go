@@ -142,7 +142,7 @@ func TestDueRemindersInApp(t *testing.T) {
 	// A las +4h: due-a y due-b están vencidos; `future` no; other-user es de user-2.
 	now := base.Add(4 * time.Hour)
 	// user-1: exactamente 2 vencidos, del más reciente (due-b) al más antiguo.
-	due, err := st.ListDueReminders(ctx, "user-1", now, nil, 50)
+	due, err := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, nil, 50)
 	if err != nil {
 		t.Fatalf("ListDueReminders: %v", err)
 	}
@@ -154,30 +154,30 @@ func TestDueRemindersInApp(t *testing.T) {
 	}
 
 	// Keyset: página de 1 + continuación trae el siguiente y luego nada.
-	page1, _ := st.ListDueReminders(ctx, "user-1", now, nil, 1)
+	page1, _ := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, nil, 1)
 	if len(page1) != 1 || page1[0].UID != "due-b" {
 		t.Fatalf("página 1 = %+v", page1)
 	}
 	cur := &store.ReminderCursor{TriggerAt: page1[0].TriggerAt, ID: page1[0].ID}
-	page2, _ := st.ListDueReminders(ctx, "user-1", now, cur, 1)
+	page2, _ := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, cur, 1)
 	if len(page2) != 1 || page2[0].UID != "due-a" {
 		t.Fatalf("página 2 = %+v", page2)
 	}
 
 	// Descartar due-b lo oculta; queda solo due-a. Idempotente.
-	if err := st.DismissReminder(ctx, "user-1", due[0].ID); err != nil {
+	if err := st.DismissReminder(ctx, store.Persona{Sub: "user-1"}, due[0].ID); err != nil {
 		t.Fatalf("DismissReminder: %v", err)
 	}
-	if err := st.DismissReminder(ctx, "user-1", due[0].ID); err != nil {
+	if err := st.DismissReminder(ctx, store.Persona{Sub: "user-1"}, due[0].ID); err != nil {
 		t.Fatalf("DismissReminder (idempotente): %v", err)
 	}
-	after, _ := st.ListDueReminders(ctx, "user-1", now, nil, 50)
+	after, _ := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, nil, 50)
 	if len(after) != 1 || after[0].UID != "due-a" {
 		t.Fatalf("tras descartar due-b queda %+v, want solo due-a", after)
 	}
 
 	// Descartar un id ajeno/inexistente para el usuario => ErrNotFound.
-	if err := st.DismissReminder(ctx, "user-1", uuid.New()); !errors.Is(err, domain.ErrNotFound) {
+	if err := st.DismissReminder(ctx, store.Persona{Sub: "user-1"}, uuid.New()); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("dismiss de id inexistente = %v, want ErrNotFound", err)
 	}
 }
@@ -204,19 +204,19 @@ func TestSnoozeReminder(t *testing.T) {
 	if n, err := st.ClaimDueReminders(ctx, now, 50, noop); err != nil || n != 1 {
 		t.Fatalf("ClaimDueReminders = %d, %v; want 1", n, err)
 	}
-	due, err := st.ListDueReminders(ctx, "user-1", now, nil, 50)
+	due, err := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, nil, 50)
 	if err != nil || len(due) != 1 {
 		t.Fatalf("vencidos = %+v, %v", due, err)
 	}
 
 	hasta := now.Add(10 * time.Minute)
-	if err := st.SnoozeReminder(ctx, "user-1", due[0].ID, hasta); err != nil {
+	if err := st.SnoozeReminder(ctx, store.Persona{Sub: "user-1"}, due[0].ID, hasta); err != nil {
 		t.Fatalf("SnoozeReminder: %v", err)
 	}
-	if l, _ := st.ListDueReminders(ctx, "user-1", now, nil, 50); len(l) != 0 {
+	if l, _ := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, now, nil, 50); len(l) != 0 {
 		t.Fatalf("pospuesto y sigue en la campana: %+v", l)
 	}
-	if l, _ := st.ListDueReminders(ctx, "user-1", hasta, nil, 50); len(l) != 1 || !l[0].TriggerAt.Equal(hasta) {
+	if l, _ := st.ListDueReminders(ctx, store.Persona{Sub: "user-1"}, hasta, nil, 50); len(l) != 1 || !l[0].TriggerAt.Equal(hasta) {
 		t.Fatalf("a su nueva hora = %+v, want 1 con trigger %s", l, hasta)
 	}
 	if n, err := st.ClaimDueReminders(ctx, hasta, 50, noop); err != nil || n != 1 {
@@ -224,14 +224,14 @@ func TestSnoozeReminder(t *testing.T) {
 	}
 
 	// Otra persona del mismo tenant no lo pospone.
-	if err := st.SnoozeReminder(ctx, "user-2", due[0].ID, hasta); !errors.Is(err, domain.ErrNotFound) {
+	if err := st.SnoozeReminder(ctx, store.Persona{Sub: "user-2"}, due[0].ID, hasta); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("posponer el de otro = %v, want ErrNotFound", err)
 	}
 	// Descartado, ya no se pospone.
-	if err := st.DismissReminder(ctx, "user-1", due[0].ID); err != nil {
+	if err := st.DismissReminder(ctx, store.Persona{Sub: "user-1"}, due[0].ID); err != nil {
 		t.Fatalf("DismissReminder: %v", err)
 	}
-	if err := st.SnoozeReminder(ctx, "user-1", due[0].ID, hasta.Add(time.Hour)); !errors.Is(err, domain.ErrNotFound) {
+	if err := st.SnoozeReminder(ctx, store.Persona{Sub: "user-1"}, due[0].ID, hasta.Add(time.Hour)); !errors.Is(err, domain.ErrNotFound) {
 		t.Errorf("posponer uno descartado = %v, want ErrNotFound", err)
 	}
 }

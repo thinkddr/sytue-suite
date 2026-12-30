@@ -3,10 +3,17 @@
 
 package rico
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 const (
-	origenWeb = `<script type="application/json" data-sytue-mailmerge="">{"fields":["Nombre","Email"],` +
+	origenWeb = `<div data-sytue-mailmerge="{&quot;fields&quot;:[&quot;Nombre&quot;,&quot;Email&quot;],` +
+		`&quot;records&quot;:[{&quot;Nombre&quot;:&quot;Ana&quot;,&quot;Email&quot;:&quot;ana@x.eu&quot;},` +
+		`{&quot;Nombre&quot;:&quot;Luis&quot;,&quot;Email&quot;:&quot;luis@x.eu&quot;}]}" contenteditable="false" aria-hidden="true"></div>`
+	// La forma de antes, que se sigue leyendo.
+	origenAntes = `<script type="application/json" data-sytue-mailmerge="">{"fields":["Nombre","Email"],` +
 		`"records":[{"Nombre":"Ana","Email":"ana@x.eu"},{"Nombre":"Luis","Email":"luis@x.eu"}]}</script>`
 	campoWeb = `<span data-mergefield="Nombre" contenteditable="false">«Nombre»</span>`
 )
@@ -45,17 +52,23 @@ func TestParsearOrigenEsElDeLaWeb(t *testing.T) {
 // entiende y vuelve igual; el campo es UNA runa; y combinar sustituye cada marcador por su
 // valor, escapado, con un salto de página entre registros.
 func TestElOrigenYLosCamposDeLaWeb(t *testing.T) {
-	web := `<p>Hola ` + campoWeb + `.</p>` + origenWeb
-	d := Parse(web)
-	if !d.Editable() || d.HTML() != web {
-		t.Fatalf("la web no vuelve igual o no se edita (%v): %s", d.NoEntendido(), d.HTML())
+	var d *Documento
+	for _, web := range []string{origenWeb + `<p>Hola ` + campoWeb + `.</p>`, `<p>Hola ` + campoWeb + `.</p>` + origenAntes} {
+		d = Parse(web)
+		if !d.Editable() || d.HTML() != web || !d.Guardable() {
+			t.Fatalf("la web no vuelve igual o no se edita (%v): %s", d.NoEntendido(), d.HTML())
+		}
+		if bs := d.Bloques(); len(bs) != 1 || bs[0].Texto() != "Hola "+string(ObjetoRuna)+"." || bs[0].Tramos[1].Campo != "Nombre" {
+			t.Errorf("el campo: %+v", bs)
+		}
+		if o := d.OrigenCombinacion(); o == nil || len(o.Registros) != 2 || o.Registros[0]["Nombre"] != "Ana" || o.Registros[1]["Email"] != "luis@x.eu" {
+			t.Fatalf("el origen leído: %+v", o)
+		}
 	}
-	if b := d.Bloques()[0]; b.Texto() != "Hola "+string(ObjetoRuna)+"." || b.Tramos[1].Campo != "Nombre" {
-		t.Errorf("el campo: %q, %+v", b.Texto(), b.Tramos[1])
-	}
-	if o := d.OrigenCombinacion(); o == nil || len(o.Registros) != 2 || o.Registros[0]["Nombre"] != "Ana" {
-		t.Fatalf("el origen leído: %+v", o)
-	}
+	// El de antes pasa a su capa en cuanto se cambia.
+	d.PonerOrigen(&Origen{Campos: []string{"Email"}, Registros: []map[string]string{{"Email": `a<b>"c"`}}})
+	despues(t, "de script a capa", d, `<div data-sytue-mailmerge="{&quot;fields&quot;:[&quot;Email&quot;],&quot;records&quot;:[{&quot;Email&quot;:&quot;a&lt;b&gt;\&quot;c\&quot;&quot;}]}"`+
+		` contenteditable="false" aria-hidden="true"></div><p>Hola `+campoWeb+`.</p>`)
 
 	d = Parse(`<p>a</p>`)
 	abrir(t, d, 0).InsertarCampoCombinacion(1, "Nombre")
@@ -70,6 +83,26 @@ func TestElOrigenYLosCamposDeLaWeb(t *testing.T) {
 	}
 	d.PonerOrigen(nil)
 	if d.OrigenCombinacion() != nil || len(d.Bloques()) == 0 {
-		t.Error("quitar el origen deja el `<script>` fuera")
+		t.Error("quitar el origen deja su capa")
+	}
+}
+
+// TestUnOrigenQueNoSeEntiende: lo que no sea texto se lee vacío, y uno roto es como si no estuviera.
+func TestUnOrigenQueNoSeEntiende(t *testing.T) {
+	capa := func(json string) *Documento {
+		return Parse(`<div data-sytue-mailmerge="` + strings.ReplaceAll(json, `"`, "&quot;") + `" contenteditable="false" aria-hidden="true"></div><p>a</p>`)
+	}
+	o := capa(`{"fields":["A",3,"B"],"records":[{"A":1,"B":"b"},null,"x",{"A":"a"}]}`).OrigenCombinacion()
+	if o == nil || len(o.Campos) != 2 || len(o.Registros) != 4 || o.Registros[0]["A"] != "" || o.Registros[0]["B"] != "b" ||
+		len(o.Registros[1]) != 2 || o.Registros[3]["A"] != "a" {
+		t.Errorf("con valores que no son texto: %+v", o)
+	}
+	for _, roto := range []string{"", "{", "null", "[]", `{"fields":"A","records":[]}`, `{"fields":[]}`} {
+		if o := capa(roto).OrigenCombinacion(); o != nil {
+			t.Errorf("%q: %+v", roto, o)
+		}
+	}
+	if d := Parse(`<div data-sytue-mailmerge="{}" onclick="x"></div><p>a</p>`); d.Editable() {
+		t.Error("una capa con algo que no es suyo no se edita")
 	}
 }

@@ -40,7 +40,8 @@ import { abrirPaleta } from '@sytue/shell';
 import { docsT, type DocsKey } from '../i18n';
 // Alias: en este fichero `r` ya nombra la respuesta de varias llamadas al API.
 import { r as ruta } from '../lib/rutas';
-import { descargarBlob, nombreDePagina, paginaComoImagen } from './imagenes';
+import { descargarBlob, imprimirPdfBlob } from '../lib/blob';
+import { nombreDePagina, paginaComoImagen } from './imagenes';
 import { documentLocale, type Locale } from '@sytue/i18n';
 import { SE_ENSENAN, destinosEnOrden } from './destinos';
 import { comoSeEscribe, destinoEscrito } from './enlaces';
@@ -108,6 +109,7 @@ import {
   type Fragmento,
   type Pagina,
   type PeticionFirma,
+  textoParaLeer,
 } from './api';
 import {
   DialogosDelEditor,
@@ -199,7 +201,7 @@ import {
   type VistaPdf,
 } from './vista';
 import { conSuTrazo } from './trazoDeHerramienta';
-import { useLectura } from './lectura';
+import { useLectura } from '../voz/lectura';
 import type { VerSitio } from './leidoDelDocumento';
 import {
   acotarZoom,
@@ -212,11 +214,7 @@ import {
 import { comoSeAbre } from './comoSeAbre';
 import { CalibrarEscala } from './CalibrarEscala';
 import { Franja } from './Franja';
-import {
-  imprimirPdfBlob,
-  necesitaPdfParaImprimir,
-  type OpcionesDeImprimir,
-} from './ImprimirPaginas';
+import { necesitaPdfParaImprimir, type OpcionesDeImprimir } from './ImprimirPaginas';
 import {
   escalaDelPlano,
   escalaEfectivaDePagina,
@@ -1329,8 +1327,9 @@ export function PdfApp({
   useLayoutEffect(() => {
     if (enLasHojas !== 'mano') soltarComentarios();
   }, [enLasHojas, soltarComentarios]);
-  // No se cambia lo que no se ve: ir a uno o coger la goma los vuelve a enseñar.
-  useEffect(() => {
+  // No se cambia lo que no se ve: ir a uno o coger la goma los vuelve a enseñar. Antes de pintar:
+  // llegando después, desharía un «Ocultar» pulsado entretanto.
+  useLayoutEffect(() => {
     if (herramienta === 'goma' || comentariosElegidos.length > 0) setSinComentarios(false);
   }, [herramienta, comentariosElegidos, setSinComentarios]);
   useEffect(() => {
@@ -1838,9 +1837,15 @@ export function PdfApp({
     t,
     locale,
     declarado: contenido?.huella.Idioma,
-    pagina: paginaActual,
-    onTexto: () => cargarTexto(),
-    onIrA: (n) => irAPagina(n, true),
+    // Desde la página que se mira hasta el final: empezar por la 1 obligaría a escuchar todo lo
+    // ya leído para llegar a donde se va.
+    onTextos: async () => ({
+      textos: ((await cargarTexto()) ?? []).map((p) => textoParaLeer(p ?? [])),
+      desde: paginaActual - 1,
+    }),
+    onDice: (pagina, _, nueva) => nueva && irAPagina(pagina + 1, true),
+    // Un escaneo sin OCR no tiene nada que leer, y callarse se toma por un fallo.
+    onSinTexto: () => setAviso(t('pdf.speak.noText')),
     onAviso: setAviso,
   });
 
@@ -2278,7 +2283,7 @@ export function PdfApp({
   const vista = (
     <div
       data-suelo-tactil
-      class="sytue-sheet-corners bg-bg-subtle relative flex h-full min-h-0 flex-col overflow-hidden"
+      class="bg-bg-subtle relative flex h-full min-h-0 flex-col overflow-hidden"
     >
       {/* Lo que cambia sin que nadie lo pida: en qué página se está al desplazarse y que se
           trabaja en algo. Una región viva SIEMPRE presente —una que aparece con su texto ya

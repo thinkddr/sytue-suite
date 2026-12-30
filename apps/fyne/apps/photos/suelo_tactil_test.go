@@ -10,13 +10,23 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
-// hojas visita lo que no es un contenedor, con su sitio en la pantalla.
+// hojas visita lo que no es un contenedor, con su sitio en la pantalla. De la cabecera, lo
+// que lleva dentro: ella va de borde a borde.
 func hojas(o fyne.CanvasObject, en fyne.Position, ver func(fyne.CanvasObject, fyne.Position)) {
+	if cab, ok := o.(*ui.CabeceraApp); ok {
+		for _, h := range cab.Acciones {
+			if h.Visible() {
+				hojas(h, en.Add(h.Position()), ver)
+			}
+		}
+		return
+	}
 	c, ok := o.(*fyne.Container)
 	if !ok {
 		ver(o, en)
@@ -103,19 +113,22 @@ func TestElPanelDelEditorConElDedo(t *testing.T) {
 	t.Cleanup(ui.TactilDePrueba(true))
 	v := vistaDePrueba(t, nil)
 	v.Ventana = 360
-	for _, ia := range []bool{false, true} {
-		p := panelEditor(v, Editor{
-			Foto: fotosDePrueba(1)[0], Receta: api.RecetaVacia(), Recortando: true, PestanaIA: ia,
+	for _, pestana := range []pestana{pestanaDeAjustes, pestanaDeCapas, pestanaDeIA} {
+		d := Editor{
+			Foto: fotosDePrueba(1)[0], Receta: conCapasDePrueba(), Recortando: true, Pestana: pestana,
 			IAResultado: &api.EdicionIA{Explicacion: "Más luz y menos contraste."},
-		}).(*fyne.Container)
+		}
+		p := panelEditor(v, d).(*fyne.Container)
 		p.Resize(fyne.NewSize(360, ui.AltoA(p, 360)))
-		for _, b := range p.Objects[1:] { // las pestañas van a sangre
+		for _, b := range p.Objects {
 			sinDesbordes(t, "panel del editor", b, 360-RellenoPanel)
 		}
 		vistos := 0
-		hojas(p, fyne.Position{}, func(h fyne.CanvasObject, _ fyne.Position) {
+		pestanas := encabezadoDelPanel(v, d)
+		pestanas.Resize(fyne.NewSize(360, pestanas.MinSize().Height))
+		hojas(container.NewWithoutLayout(pestanas, p), fyne.Position{}, func(h fyne.CanvasObject, _ fyne.Position) {
 			switch h.(type) {
-			case *BotonEditor, *PestanaEditor, *Enlace:
+			case *BotonEditor, *filaArrastrable, *PestanaEditor, *Enlace:
 				vistos++
 				if alto := h.Size().Height; alto < ui.SueloTactilBarra {
 					t.Errorf("con el dedo un %T mide %v de alto", h, alto)
@@ -123,7 +136,7 @@ func TestElPanelDelEditorConElDedo(t *testing.T) {
 			}
 		})
 		if vistos < 5 {
-			t.Errorf("la pestaña de IA=%v solo tiene %d mandos", ia, vistos)
+			t.Errorf("la pestaña de IA=%v solo tiene %d mandos", pestana, vistos)
 		}
 	}
 }
@@ -214,20 +227,19 @@ func TestLoQueNoCargaSeDiceUnaVez(t *testing.T) {
 	}
 }
 
-// TestLosMandosDeLaPapeleraVanJuntos: «Restaurar todo» y «Vaciar la papelera» son un
-// grupo empujado a la derecha (`ml-auto flex flex-wrap gap-2`).
-//
-// ROJO DEDUCIDO con los dos sueltos en la fila: «Restaurar todo» iba pegado a la nav.
+// TestLosMandosDeLaPapeleraVanJuntos: en la cabecera, «Vaciar la papelera» —en peligro y
+// sin rellenar— y el «…» con «Restaurar todo».
 func TestLosMandosDeLaPapeleraVanJuntos(t *testing.T) {
 	v := vistaDePrueba(t, nil)
-	p := PantallaPapelera(v, Papelera{Fotos: fotosDePrueba(2), AlRestaurarTodo: func() {}})
-	p.Resize(fyne.NewSize(ventanaAncho, 1000))
-	fila := p.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
-	grupo := fila.Objects[len(fila.Objects)-1]
-	if botonCon(grupo, v.Traduce("trash.restoreAll")) == nil || botonCon(grupo, v.Traduce("trash.empty")) == nil {
-		t.Fatal("los dos mandos no van en el mismo grupo")
+	d := Papelera{Fotos: fotosDePrueba(2), AlRestaurarTodo: func() {}, AlVaciar: func() {}}
+	cab := cabeceraDeLaVista(v, func(v Vista) { PantallaPapelera(v, d) })
+	if len(cab.Acciones) != 2 {
+		t.Fatalf("la papelera lleva %d mandos en la cabecera y son dos", len(cab.Acciones))
 	}
-	if fin := grupo.Position().X + grupo.Size().Width; fin < fila.Size().Width-0.5 || fin > fila.Size().Width+0.5 {
-		t.Errorf("el grupo acaba en %v y la fila en %v", fin, fila.Size().Width)
+	if b, ok := cab.Acciones[0].(*ui.Boton); !ok || b.Texto != v.Traduce("trash.empty") || !b.Destructivo {
+		t.Errorf("el primero es %+v y es «Vaciar la papelera», en peligro", cab.Acciones[0])
+	}
+	if !slices.Contains(rotulosDelMenu(opcionesDePapelera(v, d)), v.Traduce("trash.restoreAll")) {
+		t.Error("el «…» no lleva «Restaurar todo»")
 	}
 }

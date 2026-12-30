@@ -14,7 +14,7 @@ import { ErrorPDF } from './api';
 import { FuenteContext, type FuentePdf } from './fuente';
 import { informeDeDatos, type InformeDeDatos, type PeticionDeDatos } from './hojas';
 import { loQueNoEntro, RepartirDatos, ReunirDatos } from './HojasDeDatos';
-import * as imagenes from './imagenes';
+import * as blob from '../lib/blob';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
@@ -23,7 +23,7 @@ let host: HTMLDivElement;
 let pedidos: PeticionDeDatos[];
 let informe: Partial<InformeDeDatos>;
 let contesta: (p: PeticionDeDatos) => string;
-const bajar = spyOn(imagenes, 'descargarBlob');
+const bajar = spyOn(blob, 'descargarBlob');
 // Todos los ficheros corren en el mismo proceso: sin reponerlo, los siguientes no descargan.
 afterAll(() => bajar.mockRestore());
 

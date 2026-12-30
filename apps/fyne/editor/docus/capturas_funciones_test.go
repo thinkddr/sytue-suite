@@ -29,10 +29,12 @@ const docDeFunciones = `<p style="font-size:28pt;font-weight:700">Memoria de la 
 	`<h1 id="alcance">Alcance de las obras</h1>` +
 	`<p style="border:1px solid #475569;padding:8px;background-color:#FEF3C7">Este párrafo va <span style="font-variant-caps:small-caps">en su caja</span>, con ` +
 	`<span style="text-transform:uppercase">mayúsculas</span> y <span style="letter-spacing:2px">aire entre letras</span>.</p>` +
+	`<p style="font-size:24px"><b><span style="text-shadow:2px 2px 3px #94A3B8">Sombra</span> <span style="color:#FFFFFF;-webkit-text-stroke:2px #2563EB">Contorno</span> <span style="text-shadow:0 0 6px #F97316">Resplandor</span></b></p>` +
 	`<h2>Salas</h2><ol style="list-style-type:lower-alpha"><li>Sala de reuniones con videollamada</li><li>Doce puestos nuevos</li></ol>` +
 	`<ol start="4" style="list-style-type:upper-roman"><li>Cocina</li><li>Terraza</li></ol>` +
 	`<h4>Un título de cuarto nivel</h4><p>Ver <a href="#alcance">el alcance</a> o <a href="https://sytue.eu">la web</a>.</p>` +
 	`<table><tbody><tr><td>Concepto</td><td>Importe</td></tr><tr><td>Pintura</td><td>1.200</td></tr><tr><td>Mobiliario</td><td>850</td></tr></tbody></table>` +
+	`<section data-sytue-seccion="firmas" data-sytue-puede="ana"><h2>Firmas</h2><p>Solo Ana puede cambiar estos dos párrafos, que llevan un filete al margen.</p><p>El resto se edita como siempre.</p></section>` +
 	`<h2>Calendario</h2><p>Las obras empiezan el 5 de octubre y terminan antes de Navidad. Cada fase se revisa con el equipo antes de seguir. ` +
 	`El reparto de los puestos se decide con la gente que los va a usar, y no antes.</p>` +
 	`<h5></h5><p style="color:#CBD5E1">Un texto que casi no se lee.</p><p><img src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" width="80" height="40"></p>`
@@ -235,6 +237,9 @@ func (c *camara) enElEscritorio() {
 	c.pulsar("format.changeCase")
 	c.foto("inicio-aspecto")
 	c.cerrar()
+	c.pulsar("format.textEffects")
+	c.foto("inicio-efectos")
+	c.cerrar()
 	c.cursorEn("Cocina", 2)
 	c.pulsar("list.style")
 	c.foto("inicio-lista")
@@ -264,6 +269,16 @@ func (c *camara) enElEscritorio() {
 	c.pulsar("table.fromText")
 	c.foto("insertar-a-tabla")
 	c.cerrar()
+	c.cursorEn("Las obras", 0)
+	c.pulsar("blocks.chart")
+	c.foto("insertar-grafico")
+	c.pulsar("chart.kind.doughnut")
+	c.pulsar("chart.labels")
+	c.foto("insertar-grafico-aspecto")
+	c.cerrar()
+	c.foto("grafico")
+	f.Mandar(editor.Deshacer, "")
+	f.Mandar(editor.Deshacer, "")
 	c.cinta(2)
 	c.pulsar("layout.custom")
 	c.foto("disposicion-papel")
@@ -274,6 +289,16 @@ func (c *camara) enElEscritorio() {
 	c.pulsar("autocorrect.title")
 	c.foto("revisar-autocorreccion")
 	c.cerrar()
+	c.cursorEn("Solo Ana", 2)
+	c.foto("seccion-ajena")
+	f.Ajeno = false // y como la ve su propietario
+	f.Editores = func(listo func([]Permitido)) {
+		listo([]Permitido{{ID: "ana", Nombre: "Ana Gil"}, {ID: "leo", Nombre: "Leo Ruiz"}, {ID: "legal", Nombre: "legal", Grupo: true}})
+	}
+	c.pulsar("section.protect")
+	c.foto("revisar-seccion")
+	c.cerrar()
+	f.Ajeno = true
 	c.cinta(5)
 	c.foto("vista")
 	f.AlternarConcentracion()
@@ -344,9 +369,12 @@ func (c *camara) enElTelefono() {
 		{"simbolos", "insert.symbol", cuerpoSimbolos},
 		{"lista", "list.style", cuerpoLista},
 		{"papel", "layout.custom", cuerpoPapel},
+		{"lineas", "lineNumbers.title", cuerpoLineas},
+		{"guiones", "hyphenation.title", cuerpoGuiones},
 		{"autocorreccion", "autocorrect.title", cuerpoAutocorreccion},
 		{"marcadores", "bookmark.title", cuerpoMarcadores},
 		{"pagina", "pagenum.format", cuerpoNumeroPagina},
+		{"seccion", "section.protect", cuerpoProtegerSeccion},
 	} {
 		abrirCuerpo(ctx, f, x.clave, x.cuerpo)
 		c.foto("dialogo-" + x.nombre)

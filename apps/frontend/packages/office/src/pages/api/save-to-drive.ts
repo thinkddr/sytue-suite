@@ -19,6 +19,10 @@
  * significaría cambiar el fichero de formato a espaldas de su dueño: se rechaza
  * con `unsupported_format` y la acción ni siquiera se ofrece en el editor.
  *
+ * LAS MACROS DE UN .XLSM no están en el documento: siguen en el fichero, y el servicio se
+ * las pone al libro exportado sin ejecutarlas (`POST /macros`). Si ya no se pueden
+ * conservar —se ha borrado una hoja que tenía código— no se escribe nada.
+ *
  * LA UNIDAD CIFRADA (ADR 0086). Si el Drive de la persona ya está en la bóveda
  * cifrada de extremo a extremo, Drive rechaza escribir desde el servidor (409
  * `private_storage_migration_required`): el servidor no puede dejar ahí un fichero
@@ -41,6 +45,7 @@ export const prerender = false;
 const FORMAT_BY_EXT: Record<string, string> = {
   docx: 'ooxml',
   xlsx: 'ooxml',
+  xlsm: 'ooxml',
   pptx: 'ooxml',
   odt: 'odf',
   ods: 'odf',
@@ -84,6 +89,21 @@ export const POST: APIRoute = async (ctx) => {
 
     const blob = await docs.createExport(id, format);
     const { bytes, contentType } = await docs.downloadExport(id, blob.id);
+    if (ext === 'xlsm') {
+      const form = new FormData();
+      form.append('file', new Blob([bytes]), file.name);
+      form.append('original', await drive.download(file.path), file.name);
+      const res = await fetch(`${docsBaseUrl()}/api/v1/macros`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${session.tokens.accessToken}` },
+        body: form,
+      });
+      if (res.status === 422) return json({ error: 'unsupported_format' }, 400);
+      if (!res.ok) return json({ error: 'save_failed' }, 502);
+      const tipo = res.headers.get('content-type') ?? '';
+      await drive.upload(file.path, await res.arrayBuffer(), tipo);
+      return json({ name: file.name, path: file.path });
+    }
     await drive.upload(file.path, bytes, blob.contentType || contentType);
     return json({ name: file.name, path: file.path });
   } catch (error) {

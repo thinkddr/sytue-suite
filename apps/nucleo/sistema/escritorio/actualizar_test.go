@@ -73,6 +73,14 @@ func TestLasHermanasDeWindowsSalenDeSusEntradasDeNSIS(t *testing.T) {
 		got[0].Destino != `C:\Users\Ada\AppData\Local\Programs\Sytue Mail\sytue-mail.exe` {
 		t.Errorf("hermanas = %+v", got)
 	}
+	// Sola se pone solo la de un bundle: la de la tienda de Windows tiene su propia clave.
+	entradas := []entradaNSIS{
+		{Clave: "eu.sytue.bundle.one", Carpeta: `C:\Users\Ada\AppData\Local\Programs\sytue one\`},
+		{Clave: "eu.sytue.mail", Carpeta: `C:\Users\Ada\AppData\Local\Programs\Sytue Mail`},
+	}
+	if !deUnBundle(hub, entradas) || deUnBundle(`C:\Users\Ada\AppData\Local\Programs\Sytue Mail\sytue-mail.exe`, entradas) || deUnBundle(`C:\suelta\sytue-hub.exe`, entradas) {
+		t.Error("se confunde cuál puso el instalador de un bundle")
+	}
 	if a := argsSilencio(); len(a) != 1 || a[0] != "/S" {
 		t.Errorf("el instalador de una hermana no va en silencio: %q", a)
 	}

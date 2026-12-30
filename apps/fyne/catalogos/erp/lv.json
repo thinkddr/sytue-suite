@@ -294,7 +294,7 @@
   "error.code.fourEyes": "Jūs nevarat apstiprināt dokumentu, ko izveidojāt pats vai kura apstiprināšanu pieprasījāt pats.",
   "error.code.importNotSimulable": "Šim failam nevar parādīt priekšskatījumu: simulēt var tikai CSV importu.",
   "error.code.invalidAction": "Šo darbību nevar piemērot vairākiem ierakstiem vienlaikus.",
-  "error.code.invalidBasesConnection": "Šis Sytue Bases savienojums nav derīgs ERP: iespējams, tas ir atsaukts, beidzies vai pieder citam produktam vai citai organizācijai.",
+  "error.code.invalidBasesConnection": "Šis Sytue Dashboards savienojums nav derīgs ERP: iespējams, tas ir atsaukts, beidzies vai pieder citam produktam vai citai organizācijai.",
   "error.code.invalidCsv": "Failu nevarēja nolasīt kā CSV.",
   "error.code.invalidIds": "Eksportēšanai atlasiet ne vairāk kā 500 ierakstu.",
   "error.code.invalidReport": "Šis pārskats nav derīgs.",

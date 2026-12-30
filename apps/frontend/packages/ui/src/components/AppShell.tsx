@@ -62,6 +62,11 @@ export interface AppShellProps {
   mobileCircularNav?: boolean;
   /** Icono alternativo para el botón de menú móvil cuando `mobileCircularNav` está activo. */
   mobileMenuIcon?: ComponentChildren;
+  /**
+   * Tirar hacia abajo desde lo alto refresca (`usePullToRefresh`). `false` en la app cuyo
+   * dedo en vertical ya hace otra cosa: en Calendar, el asa que cambia de vista.
+   */
+  pullToRefresh?: boolean;
   class?: string;
 }
 
@@ -101,12 +106,13 @@ export function AppShell({
   mobileTitleInList = false,
   mobileCircularNav,
   mobileMenuIcon,
+  pullToRefresh = true,
   class: cls,
 }: AppShellProps): JSX.Element {
   const enBarraUnica = useBarraUnica();
   const [open, setOpen] = useState(false);
   const hojaRef = useRef<HTMLDivElement>(null);
-  const refresco = usePullToRefresh(hojaRef);
+  const refresco = usePullToRefresh(hojaRef, { activo: pullToRefresh });
   const base = useId();
   const drawerId = `sytue-app-nav-${base}`;
   const toggleId = `sytue-app-menu-${base}`;
@@ -121,21 +127,15 @@ export function AppShell({
   const verDetalle = !secondaryPanel || detailOpen;
 
   return (
-    // El marco ocupa el viewport y NO hace scroll: solo los paneles internos
+    // La carcasa ocupa el viewport y NO hace scroll: solo los paneles internos
     // (lista y contenido) desplazan en su propio eje. overflow-hidden evita que
     // un contenido ancho empuje la pagina y "recorte" la sidebar lateralmente.
     // 100dvh y no h-screen (100vh): en Chrome Android 100vh es la altura CON la
     // barra de direcciones retraída, o sea más que la pantalla visible al cargar,
-    // y como el marco no desplaza, lo que sobra queda fuera y no se alcanza.
+    // y como la carcasa no desplaza, lo que sobra queda fuera y no se alcanza.
     // Es la unidad que ya usa AdminShell.
-    // `sytue-frame` y, más abajo, `sytue-sheet`: en la forma «Marco» la raíz pinta el
-    // marco de color y la columna del contenido es la hoja que flota dentro (en <768px,
-    // a sangre). En «Carril» las dos clases no hacen nada. tokens/appearance.css.
     <div
-      class={cx(
-        'sytue-frame bg-bg text-text flex h-[100dvh] min-w-0 flex-col overflow-hidden',
-        cls,
-      )}
+      class={cx('bg-bg text-text flex h-[100dvh] min-w-0 flex-col overflow-hidden', cls)}
       // El detalle a la vista (la ficha, el lector): en el teléfono el «+» flotante no se
       // pinta encima (BotonFlotante.tsx), como `detalleALaVista` en Fyne. Lo dice la shell,
       // que es quien sabe si el detalle ocupa la pantalla; el botón va fuera de ella.
@@ -173,7 +173,6 @@ export function AppShell({
                 // lo que se quería: el contenido no declara z, así que el de la
                 // sidebar (1030) le gana igual.
                 'max-md:fixed max-md:bottom-0 max-md:left-0',
-                'marco:max-md:overflow-hidden marco:max-md:rounded-r-2xl marco:max-md:shadow-2xl',
                 'z-[var(--z-sidebar)]',
                 open ? 'sytue-drawer-in' : 'max-md:hidden',
               )}
@@ -239,10 +238,6 @@ export function AppShell({
               menuIcon={mobileMenuIcon}
             />
           ) : null}
-          {/* La barra móvil pertenece al marco de color; la hoja empieza DEBAJO. Sus
-              esquinas las redondea lo de dentro (`sytue-sheet-corners`). En escritorio
-              panel y detalle comparten las esquinas; en móvil cada uno ocupa la hoja
-              entera, con sus dos esquinas superiores. */}
           <div ref={hojaRef} class="sytue-sheet relative flex min-h-0 min-w-0 flex-1">
             <IndicadorRefrescoTactil estado={refresco} />
             {secondaryPanel ? (
@@ -264,8 +259,7 @@ export function AppShell({
               class={cx(
                 // `relative`: bloque contenedor de lo que desplaza dentro. Ver la nota de
                 // AdminShell: sin él, un `sr-only` alargaba el documento bajo el armazón.
-                'sytue-sheet-corners relative min-w-0 flex-1 overflow-y-auto focus-visible:outline-none',
-                secondaryPanel && 'md:[--sytue-sheet-bl:0px] md:[--sytue-sheet-tl:0px]',
+                'relative min-w-0 flex-1 overflow-y-auto focus-visible:outline-none',
                 secondaryPanel && !verDetalle && 'max-md:hidden',
               )}
             >

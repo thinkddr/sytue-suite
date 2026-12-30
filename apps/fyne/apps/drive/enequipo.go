@@ -26,7 +26,7 @@ import (
 // Todo cuelga de un solo campo, `Pantalla.EnEquipo`: nil (el valor cero, el de la
 // edición conectada) es exactamente el comportamiento de siempre.
 
-// EnEquipo es lo que la edición local enchufa a la pantalla. Lo pone `cmd-local/drive`.
+// EnEquipo es lo que la edición local enchufa a la pantalla. Lo pone `local/apps/drive`.
 type EnEquipo struct {
 	// Abrir abre un fichero en SU app de Sytue Office o, si no hay, con la del sistema,
 	// directamente sobre el fichero del disco (DR-07). Se llama fuera de la interfaz.

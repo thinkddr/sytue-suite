@@ -394,6 +394,7 @@ func (r *barraSeleccionRenderer) montar() {
 	r.tira = ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaSM, 1).Height, HuecoBarraSeleccion, botones...)
 	r.tira.Difuminar = "bg-subtle"
 	r.objetos = []fyne.CanvasObject{r.fondo, r.filete, r.casilla, r.elegir, r.cuenta, r.divisor, r.tira, r.cerrar}
+	ui.DejarSubirTeclas(r.objetos...)
 }
 
 // seleccionPorEstado son las filas de «Seleccionar…»: su clave y qué conversaciones marca.

@@ -163,7 +163,7 @@ func (q *VistaEquipos) lista(v tema.Variante) fyne.CanvasObject {
 	} else {
 		ui.Reponer(q.desplazable, marco)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazable)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), q.desplazable)
 }
 
 // conAncho apunta el ancho al que se mide y se coloca lo de dentro de la sección: las
@@ -370,7 +370,7 @@ func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 	escribe := q.Abierta.PuedeEscribir() && !q.SinRed()
 	switch {
 	case q.FaseDetalle == Cargando:
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), container.NewVScroll(esqueletoFilas(q.t("team.loading"), canalonLista(q.Ventana))))
 	case q.Denegada:
 		x := ui.NuevoVacio(q.t("team.detail.deniedTitle"), q.t("team.detail.deniedBody"))
 		x.Ilustracion = iconos.Trazo(iconos.Aviso, 40, "danger-text", v).Objeto()
@@ -412,7 +412,7 @@ func (q *VistaEquipos) cuerpoDetalle(v tema.Variante) fyne.CanvasObject {
 	} else {
 		ui.Reponer(q.desplazableDetalle, contenido)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), q.desplazableDetalle)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), q.desplazableDetalle)
 }
 
 // filaContenido es un elemento de la unidad: el glifo de 22 en su caja de 31,5 (carpeta

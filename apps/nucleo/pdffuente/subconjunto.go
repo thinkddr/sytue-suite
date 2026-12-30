@@ -83,6 +83,9 @@ func (s *Subconjunto) Escribir(w Escritor) (int, error) {
 	if f.cursiva {
 		flags |= 64
 	}
+	if f.fija {
+		flags |= 1
+	}
 	stemV := 80 + (f.peso-400)/3
 	desc := w.Objeto(fmt.Sprintf("<< /Type /FontDescriptor /FontName /%s /Flags %d /FontBBox [%d %d %d %d] "+
 		"/ItalicAngle %s /Ascent %d /Descent %d /CapHeight %d /StemV %d /FontFile2 %d 0 R >>",

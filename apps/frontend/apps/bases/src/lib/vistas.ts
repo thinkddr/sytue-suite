@@ -113,6 +113,20 @@ export interface BorradorVista {
   orden: OrdenBorrador[];
 }
 
+/** Una condición guardada, como se escribe en un formulario. */
+export const borradorDeFiltro = (f: {
+  field: string;
+  op: string;
+  value?: unknown;
+}): FiltroBorrador => ({
+  campo: f.field,
+  op: f.op,
+  valor:
+    typeof f.value === 'string' || typeof f.value === 'number' || typeof f.value === 'boolean'
+      ? String(f.value)
+      : '',
+});
+
 /** El borrador de una vista guardada, para abrirla en el diálogo y editarla. */
 export function borradorDeVista(v: BasesView, campos: readonly BasesField[]): BorradorVista {
   // Lo de un campo borrado no se abre ni se reenvía: el servicio rechazaría la vista entera.
@@ -131,16 +145,7 @@ export function borradorDeVista(v: BasesView, campos: readonly BasesField[]): Bo
         ? camposDeFormulario(campos).map((c) => c.id)
         : (v.config.fields ?? []).filter(existe),
     obligatorios: [...(v.config.required ?? [])],
-    filtros: (v.config.filters ?? [])
-      .filter((f) => existe(f.field))
-      .map((f) => ({
-        campo: f.field,
-        op: f.op,
-        valor:
-          typeof f.value === 'string' || typeof f.value === 'number' || typeof f.value === 'boolean'
-            ? String(f.value)
-            : '',
-      })),
+    filtros: (v.config.filters ?? []).filter((f) => existe(f.field)).map(borradorDeFiltro),
     orden: (v.config.sort ?? [])
       .filter((o) => existe(o.field))
       .map((o) => ({ campo: o.field, dir: o.dir })),
@@ -297,6 +302,25 @@ function valorDeFiltro(
   return t === '' ? undefined : texto;
 }
 
+/** La condición que se envía, o `null` si lo escrito todavía no vale. */
+export function filtroDeBorrador(x: FiltroBorrador, campo: BasesField): BasesFilter | null {
+  const f = efectivo(campo);
+  if (!(operadoresDe(f) as readonly string[]).includes(x.op)) return null;
+  const valor = valorDeFiltro(f, x.op, x.valor);
+  if (valor === undefined) return null;
+  return { field: f.id, op: x.op, ...(valor === null ? {} : { value: valor }) };
+}
+
+/** Una condición nueva sobre `c`: con «es» si su tipo lo tiene; si no, con la primera suya. */
+export function filtroDe(c: BasesField): FiltroBorrador {
+  const ops = operadoresDe(c);
+  return {
+    campo: c.id,
+    op: ops.includes('eq') ? 'eq' : (ops[0] ?? ''),
+    valor: c.kind === 'checkbox' ? 'true' : '',
+  };
+}
+
 /**
  * La configuración que se envía al servicio, o `null` si el borrador no es válido todavía.
  * Lo que la vista lleva y su tipo admite viaja SIEMPRE: el servicio guarda la configuración
@@ -326,11 +350,9 @@ export function configDeBorrador(
   for (const x of b.filtros) {
     const elegido = campoDe(x.campo);
     if (!elegido) continue;
-    const f = efectivo(elegido);
-    if (!(operadoresDe(f) as readonly string[]).includes(x.op)) return null;
-    const valor = valorDeFiltro(f, x.op, x.valor);
-    if (valor === undefined) return null;
-    filtros.push({ field: f.id, op: x.op, ...(valor === null ? {} : { value: valor }) });
+    const f = filtroDeBorrador(x, elegido);
+    if (!f) return null;
+    filtros.push(f);
   }
   if (filtros.length > 0) cfg.filters = filtros.slice(0, MAX_FILTROS);
   // Ordenar dos veces por el mismo campo no dice nada: manda la primera.

@@ -64,9 +64,29 @@ type CabeceraVista struct {
 	// Izquierda son «Hoy» y las dos flechas; Derecha, lo que va tras el título.
 	Izquierda []fyne.CanvasObject
 	Derecha   []fyne.CanvasObject
+
+	// partida es que, aun por debajo de `md`, la barra se parte en filas: ver medirPara.
+	partida bool
 }
 
 var _ fyne.Widget = (*CabeceraVista)(nil)
+
+// anchoPartida y altoPartida son el hueco de una tableta o de un plegable abierto. En un
+// iPad de pie, con el menú al lado, quedan 574 para la barra: la tira de una fila dejaba el
+// conmutador de vista fuera de la pantalla, y ahí el alto sobra. Un teléfono tumbado es
+// igual de ancho, pero no tiene alto que dar.
+const (
+	anchoPartida float32 = 560
+	altoPartida  float32 = 480
+)
+
+// medirPara decide si la barra se parte, con lo que hay para ella y la vista de debajo.
+func (c *CabeceraVista) medirPara(t fyne.Size) {
+	c.partida = t.Width >= anchoPartida && t.Height >= altoPartida
+}
+
+// enTira es la fila única que se desliza (FILA_UNICA_EN_MOVIL de CalendarApp.tsx).
+func (c *CabeceraVista) enTira(ancho float32) bool { return ancho < ui.Estrecho && !c.partida }
 
 // NuevaCabeceraVista arma la barra.
 func NuevaCabeceraVista(titulo string, izquierda, derecha []fyne.CanvasObject) *CabeceraVista {
@@ -193,7 +213,7 @@ func (c *CabeceraVista) altoFila() float32 {
 // border-b)`. CalendarApp conserva una fila desplazable en móvil.
 func (c *CabeceraVista) AltoPara(ancho float32) float32 {
 	n := float32(1)
-	if ancho >= ui.Estrecho {
+	if !c.enTira(ancho) {
 		n = float32(len(c.filas(ancho - 2*cabeceraPX)))
 	}
 	alto := n*c.altoFila() + max(n-1, 0)*huecoFilas + 2*cabeceraPY + tema.Borde
@@ -207,7 +227,7 @@ func (r *cabeceraVistaRenderer) Layout(t fyne.Size) {
 	r.filete.Move(fyne.NewPos(0, t.Height-tema.Borde))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 	util := t.Width - 2*cabeceraPX
-	if t.Width < ui.Estrecho {
+	if r.c.enTira(t.Width) {
 		r.colocarMovil(t)
 		return
 	}
@@ -228,7 +248,7 @@ func (r *cabeceraVistaRenderer) crearTiraMovil() {
 	r.tira.AnchoPropio = true
 	for _, objeto := range objetos {
 		mostrar := func() {
-			if r.c.Size().Width < ui.Estrecho {
+			if r.c.enTira(r.c.Size().Width) {
 				r.tira.Mostrar(objeto)
 			}
 		}

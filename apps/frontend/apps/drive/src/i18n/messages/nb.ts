@@ -300,7 +300,7 @@ export const nb: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokumentet er opprettet.',
   'files.doc.createdWhere': 'Du finner det under «Dokumenter» i sidefeltet.',
   'files.doc.failed': 'Dokumentet kunne ikke opprettes.',
-  'files.new.bases': 'Sytue Bases-visning',
+  'files.new.bases': 'Sytue Dashboards-visning',
   'files.bases.prompt':
     'Lim inn tokenet til en skrivebeskyttet tilkobling som er gitt til Sytue Drive. Visningen lagres i denne mappen som CSV.',
   'files.bases.confirm': 'Eksporter hit',

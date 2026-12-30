@@ -73,8 +73,8 @@ func (c *Client) History(ctx context.Context, roomID, from string, limit int) (T
 
 func (c *Client) decryptedEvent(ctx context.Context, evt *event.Event) (DecryptedEvent, error) {
 	if locked, _ := ctx.Value(stateReadKey{}).(bool); !locked {
-		// Sync callbacks can run inside guardedSyncer's read lease or later from
-		// the SDK. Never wait on a writer while borrowing the outer sync read lock.
+		// Never wait on a writer here: the caller may be the sync response that holds
+		// the lock (its events go through liveLoop, which takes its own).
 		if !c.stateMu.TryRLock() {
 			return DecryptedEvent{}, ErrIdentity
 		}

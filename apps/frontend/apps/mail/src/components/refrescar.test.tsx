@@ -97,6 +97,9 @@ let pedidas: Record<string, number> = {};
 let recargada = false;
 /** Cuántas veces más ha de fallar /api/search antes de contestar. */
 let fallosBusqueda = 0;
+/** Cuántas veces más ha de fallar /api/mailboxes, y lo que espera antes de contestar. */
+let fallosBuzones = 0;
+let esperaBuzones: Promise<void> | null = null;
 const recargaOriginal = window.location.reload;
 
 beforeEach(() => {
@@ -104,6 +107,8 @@ beforeEach(() => {
   pedidas = {};
   recargada = false;
   fallosBusqueda = 0;
+  fallosBuzones = 0;
+  esperaBuzones = null;
   try {
     window.location.reload = () => {
       recargada = true;
@@ -118,6 +123,13 @@ beforeEach(() => {
     if (ruta === '/api/search' && fallosBusqueda > 0) {
       fallosBusqueda--;
       return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+    }
+    if (ruta === '/api/mailboxes') {
+      if (esperaBuzones) await esperaBuzones;
+      if (fallosBuzones > 0) {
+        fallosBuzones--;
+        return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+      }
     }
     const cuerpo: Record<string, unknown> = {
       '/api/mailboxes': { mailboxes: [{ id: 'in', name: 'Inbox', role: 'inbox', unread: 0 }] },
@@ -237,4 +249,60 @@ test('con la búsqueda en error, el gesto es su «Reintentar» y quita el aviso'
   await hasta(() => host.textContent?.includes('Nuevo') ?? false);
   expect(host.textContent).not.toContain('No se pudo cargar el correo');
   expect(pedidas['/api/search']).toBe(2);
+});
+
+// ---- La carga inicial: esperar por las carpetas no es no tener correo ----
+
+/** Apunta si en ALGÚN pintado la lista dijo que no hay correos. */
+function vigilarVacio(host: HTMLElement): () => boolean {
+  let visto = false;
+  const mirar = (): void => {
+    visto ||= host.textContent?.includes('No hay correos') ?? false;
+  };
+  mirar();
+  new MutationObserver(mirar).observe(host, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
+  return () => {
+    mirar();
+    return visto;
+  };
+}
+
+test('mientras llegan las carpetas la lista carga, no dice que no hay correos', async () => {
+  window.history.replaceState(null, '', '/mail/?thread=h-a');
+  let soltar = (): void => undefined;
+  esperaBuzones = new Promise((r) => {
+    soltar = r;
+  });
+  const host = montar();
+  const dijoVacio = vigilarVacio(host);
+  await hasta(() => (pedidas['/api/mailboxes'] ?? 0) === 1);
+  await new Promise((r) => setTimeout(r, 30));
+  expect(host.querySelector('[aria-busy="true"]')).not.toBeNull();
+  expect(dijoVacio()).toBe(false);
+
+  // Ni al llegar las carpetas, antes de que se pida la lista de Recibidos.
+  soltar();
+  await hasta(() => abierta(host) === 'A');
+  expect(dijoVacio()).toBe(false);
+});
+
+test('si las carpetas fallan se dice, y reintentar vuelve a cargar', async () => {
+  window.history.replaceState(null, '', '/mail/?thread=h-a');
+  fallosBuzones = 1;
+  const host = montar();
+  const dijoVacio = vigilarVacio(host);
+  await hasta(() => host.textContent?.includes('No se pudo cargar el correo') ?? false);
+
+  window.dispatchEvent(
+    new CustomEvent('sytue:refresh', {
+      cancelable: true,
+      detail: { esperar: () => undefined },
+    }),
+  );
+  await hasta(() => abierta(host) === 'A');
+  expect(dijoVacio()).toBe(false);
 });

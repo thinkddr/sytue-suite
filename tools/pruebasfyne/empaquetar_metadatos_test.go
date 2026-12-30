@@ -45,18 +45,21 @@ func TestEmpaquetarCadaAppDeclaraSusMetadatos(t *testing.T) {
 // `.desktop` y el `intent-filter`.
 func TestEmpaquetarTiposMIME(t *testing.T) {
 	casos := []struct{ app, quiero, mensaje string }{
-		{"docus", "application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
+		{"docus", "application/vnd.sytue.docus+zip\n" +
+			"application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
 			"application/vnd.openxmlformats-officedocument.wordprocessingml.template\n" +
 			"application/vnd.oasis.opendocument.text\n" +
 			"application/vnd.oasis.opendocument.text-template\n" +
-			"application/vnd.apple.pages", "empaquetar.sh tipos docus no da los cinco tipos de Docus"},
-		{"calcus", "application/vnd.apple.numbers\n" +
+			"application/vnd.apple.pages", "empaquetar.sh tipos docus no da los tipos de Docus"},
+		{"calcus", "application/vnd.sytue.calcus+zip\n" +
+			"application/vnd.apple.numbers\n" +
 			"application/vnd.oasis.opendocument.spreadsheet\n" +
 			"application/vnd.oasis.opendocument.spreadsheet-template\n" +
 			"application/vnd.ms-excel.sheet.macroEnabled.12\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet\n" +
 			"application/vnd.openxmlformats-officedocument.spreadsheetml.template", "Calcus no declara los tipos MIME de documentos y plantillas"},
-		{"diapos", "application/vnd.apple.keynote\n" +
+		{"diapos", "application/vnd.sytue.diapos+zip\n" +
+			"application/vnd.apple.keynote\n" +
 			"application/vnd.oasis.opendocument.presentation\n" +
 			"application/vnd.oasis.opendocument.presentation-template\n" +
 			"application/vnd.openxmlformats-officedocument.presentationml.template\n" +
@@ -111,7 +114,7 @@ func TestEmpaquetarDocumentosMac(t *testing.T) {
 			t.Errorf("el Info.plist de %s no declara el tipo %s", a, uti)
 		}
 	}
-	if n := empaquetarCuenta(empaquetarJunto(empaquetar(t, "documentos-mac", "diapos")), `LSHandlerRank string Owner$`); n != 4 {
+	if n := empaquetarCuenta(empaquetarJunto(empaquetar(t, "documentos-mac", "diapos")), `LSHandlerRank string Owner$`); n != 5 {
 		t.Errorf("los tipos de Diapos no van con LSHandlerRank Owner: no podría ser la predeterminada (%d)", n)
 	}
 	// Los de iWork se abren convertidos y no se guardan en su formato: se declaran para leer

@@ -15,6 +15,7 @@ import { Engine, FormulaError } from '@sytue/formula';
 import type { CellValue, TableArea } from '@sytue/formula';
 import {
   collectResolvableTables,
+  compilePivots,
   compileTables,
   expandRangeForEdit,
   resolveStructuredRef,
@@ -26,12 +27,16 @@ import {
 } from '../../src/editor/sheets/table';
 import type { TableTotalFn } from '../../src/editor/types';
 import { extractRefs, tableBracketAt } from '../../src/editor/sheets/formula-edit';
+import type { SheetPivot } from '../../src/editor/sheets/pivot';
+import { pivotChartData } from '../../src/editor/sheets/pivot-hoja';
 import {
+  formatCellValue,
   sanitizeChartSpec,
   sanitizeSparkline,
   sparklineGeom,
 } from '../../src/editor/sheets/format';
-import { chartView } from '../../src/editor/sheets/Chart';
+import type { TextosGrafico } from '../../src/editor/sheets/escena';
+import { chartView } from '../../src/editor/sheets/vistaGrafico';
 import type {
   ChartSpec,
   SheetData,
@@ -781,6 +786,15 @@ const valorHoja = (c: number, r: number): CellValue => {
   return v === undefined ? '' : aValor(v);
 };
 
+/** Los rótulos de un gráfico, fijos: los mismos en `vectores_test.go`. */
+export const TEXTOS_GRAFICO: TextosGrafico = {
+  otros: 'Otros',
+  sube: 'Sube',
+  baja: 'Baja',
+  total: 'Total',
+  acumulado: 'Acumulado',
+};
+
 const GRAFICOS: ChartSpec[] = [
   { id: 'g', type: 'bar', range: 'A1:C7' },
   { id: 'g', type: 'bar', range: 'A1:D7', stacked: true, labels: true },
@@ -811,9 +825,486 @@ const GRAFICOS: ChartSpec[] = [
   { id: 'g', type: 'bar', range: 'A1:C7', legend: 'none', colors: ['', '#0D9488'] },
   { id: 'g', type: 'pie', range: 'A1:A1' },
   { id: 'g', type: 'bar', range: 'H1:I3' },
+  // Apilados al 100 %: con un negativo, y el área y las barras.
+  { id: 'g', type: 'bar', range: 'A1:D7', stacked: true, percent: true, labels: true },
+  { id: 'g', type: 'hbar', range: 'A1:C5', stacked: true, percent: true },
+  { id: 'g', type: 'area', range: 'A1:D7', stacked: true, percent: true },
+  // Límites del eje: lo que se sale se corta en el borde.
+  { id: 'g', type: 'bar', range: 'A1:C7', min: 50, max: 160 },
+  { id: 'g', type: 'line', range: 'A1:C7', min: 75, max: 125, labels: true },
+  { id: 'g', type: 'area', range: 'A1:C7', max: 100 },
+  { id: 'g', type: 'hbar', range: 'A1:C7', max: 160, trend: 'linear', trendEq: true },
+  { id: 'g', type: 'scatter', range: 'E1:E7', min: 2, trend: 'linear', trendEq: true },
+  { id: 'g', type: 'line', range: 'A1:C7', min: 5000 },
+  // Escala logarítmica: ni el texto que cuenta 0 ni el negativo caben.
+  { id: 'g', type: 'line', range: 'A1:D7', log: true },
+  { id: 'g', type: 'bar', range: 'A1:C7', log: true, max: 2000 },
+  { id: 'g', type: 'hbar', range: 'A1:C7', log: true, min: 5 },
+  // Las otras tendencias, con su ecuación.
+  { id: 'g', type: 'line', range: 'C1:C7', trend: 'log', trendEq: true },
+  { id: 'g', type: 'line', range: 'C1:C7', trend: 'power', trendEq: true },
+  { id: 'g', type: 'line', range: 'C1:C7', trend: 'exp', trendEq: true },
+  { id: 'g', type: 'bar', range: 'A1:C7', trend: 'poly', trendOrder: 3, trendEq: true },
+  { id: 'g', type: 'scatter', range: 'E1:E7', trend: 'poly', trendOrder: 6, trendEq: true },
+  { id: 'g', type: 'line', range: 'A1:B7', trend: 'power', trendEq: true },
+  // Barras de error, de los cuatro modos.
+  { id: 'g', type: 'bar', range: 'A1:C7', errors: 'stderr' },
+  { id: 'g', type: 'line', range: 'A1:C7', errors: 'percent', errorValue: 10 },
+  { id: 'g', type: 'hbar', range: 'A1:C7', errors: 'stdev' },
+  { id: 'g', type: 'scatter', range: 'E1:E7', errors: 'fixed', errorValue: 0.5, max: 6 },
+  { id: 'g', type: 'combo', range: 'A1:D7', secondaryAxis: [2], errors: 'fixed', errorValue: 50 },
+  // Donde falta un número: un hueco, o una línea que lo salta.
+  { id: 'g', type: 'line', range: 'A1:C7', blanks: 'gap', labels: true, trend: 'linear' },
+  { id: 'g', type: 'line', range: 'A1:B7', blanks: 'span', min: 75, max: 160 },
+  { id: 'g', type: 'combo', range: 'A1:C7', blanks: 'gap', labels: true, errors: 'percent' },
+  { id: 'g', type: 'combo', range: 'A1:C7', blanks: 'span', lineSeries: [0] },
+  // El eje secundario, con sus propios límites y su escala.
+  { id: 'g', type: 'combo', range: 'A1:D7', secondaryAxis: [2], min: 0, secMin: 1, secMax: 9 },
+  { id: 'g', type: 'line', range: 'A1:C7', secondaryAxis: [1], secLog: true, secMax: 5000 },
+  // Tendencias prolongadas: hacia atrás solo caben media categoría y el cero de un logaritmo.
+  { id: 'g', type: 'line', range: 'A1:C7', trend: 'linear', trendForward: 2.5, trendBackward: 0.5 },
+  { id: 'g', type: 'bar', range: 'A1:B7', trend: 'poly', trendForward: 0.5, trendBackward: 3 },
+  { id: 'g', type: 'hbar', range: 'A1:B7', trend: 'exp', trendForward: 2, trendEq: true },
+  {
+    id: 'g',
+    type: 'scatter',
+    range: 'E1:E7',
+    trend: 'linear',
+    trendForward: 3,
+    trendBackward: 1.5,
+  },
+  { id: 'g', type: 'scatter', range: 'E1:E7', trend: 'log', trendForward: 1, trendBackward: 900 },
+  // Barras de error con cantidades de la hoja: una columna por serie, una celda para todas, por un
+  // lado, y por filas.
+  { id: 'g', type: 'bar', range: 'A1:C7', errors: 'custom', errorPlus: 'B2:C7', errorMinus: 'D2' },
+  { id: 'g', type: 'hbar', range: 'A1:C7', errors: 'custom', errorPlus: 'D2:D7' },
+  { id: 'g', type: 'line', range: 'A1:C7', errors: 'custom', errorMinus: 'D2:D4' },
+  {
+    id: 'g',
+    type: 'bar',
+    range: 'A1:D3',
+    byRow: true,
+    errors: 'custom',
+    errorPlus: 'B2:D3',
+    errorMinus: 'B4:D4',
+  },
+  // Las horizontales de una dispersión, solas y con las de pie.
+  { id: 'g', type: 'scatter', range: 'E1:E7', errorsX: 'percent', errorXValue: 20 },
+  { id: 'g', type: 'scatter', range: 'E1:E7', errorsX: 'stderr', errors: 'fixed', labels: true },
+  {
+    id: 'g',
+    type: 'scatter',
+    range: 'E1:E7',
+    errorsX: 'custom',
+    errorXPlus: 'D2:D7',
+    errorXMinus: 'D3',
+    errors: 'custom',
+    errorPlus: 'D2:D7',
+  },
+  // La tendencia y las barras de error de cada serie: la que no dice (`null`) lleva las del gráfico.
+  {
+    id: 'g',
+    type: 'line',
+    range: 'A1:D7',
+    trend: 'linear',
+    errors: 'percent',
+    seriesAnalysis: [null, { trend: 'poly', trendOrder: 3, trendEq: true, trendForward: 1.5 }, {}],
+  },
+  {
+    id: 'g',
+    type: 'bar',
+    range: 'A1:C7',
+    seriesAnalysis: [
+      { errors: 'custom', errorPlus: 'D2:D7' },
+      { trend: 'avg', trendPeriod: 3, errors: 'fixed', errorValue: 4 },
+    ],
+  },
+  {
+    id: 'g',
+    type: 'combo',
+    range: 'A1:C7',
+    secondaryAxis: [1],
+    seriesAnalysis: [null, { trend: 'exp', trendBackward: 0.5, errors: 'stdev' }],
+  },
+  {
+    id: 'g',
+    type: 'hbar',
+    range: 'A1:C7',
+    trend: 'linear',
+    trendForward: 4,
+    seriesAnalysis: [{ trend: 'log' }],
+  },
+  {
+    id: 'g',
+    type: 'scatter',
+    range: 'B1:D7',
+    errorsX: 'fixed',
+    seriesAnalysis: [
+      { trend: 'linear', trendForward: 2 },
+      { errorsX: 'percent', errorXValue: 10, errors: 'stderr' },
+    ],
+  },
+  // Apilado no lleva ninguna.
+  {
+    id: 'g',
+    type: 'bar',
+    range: 'A1:C7',
+    stacked: true,
+    seriesAnalysis: [{ trend: 'linear', errors: 'fixed' }],
+  },
+];
+
+/** Los datos de los tipos que calculan lo que pintan (`escenaEspecial.ts`). */
+const HOJA_ESPECIALES: ValorJSON[][] = [
+  // A–B cascada · C un histograma · D–F jerarquía · G–K cotización · L–P burbujas · Q–S cajas
+  [
+    'Paso',
+    'Importe',
+    'Altura',
+    'Zona',
+    'Ciudad',
+    'Ventas',
+    'Día',
+    'Abre',
+    'Alto',
+    'Bajo',
+    'Cierra',
+    'X',
+    'Norte',
+    'Clientes',
+    'Sur',
+    'Socios',
+    'Grupo',
+    'Uno',
+    'Dos',
+  ],
+  [
+    'Inicio',
+    100,
+    1.62,
+    'Norte',
+    'Bilbao',
+    120,
+    'Lunes',
+    10,
+    14,
+    9,
+    13,
+    1,
+    20,
+    5,
+    12,
+    3,
+    'A',
+    3,
+    21,
+  ],
+  ['Ventas', 60, 1.75, '', 'Oviedo', 45, 'Martes', 13, 15, 11, 11.5, 2, 35, 12, 18, 8, 'A', 5, 24],
+  [
+    'Costes',
+    -45,
+    1.7,
+    'Sur',
+    'Málaga',
+    80,
+    'Miércoles',
+    11.5,
+    12,
+    8,
+    8.5,
+    3.5,
+    28,
+    0,
+    40,
+    20,
+    'A',
+    7,
+    22,
+  ],
+  [
+    'Subtotal',
+    115,
+    1.81,
+    '',
+    'Cádiz',
+    33.5,
+    'Jueves',
+    8.5,
+    13,
+    8.5,
+    12,
+    4,
+    'n/d',
+    9,
+    22,
+    -4,
+    'A',
+    8,
+    30,
+  ],
+  [
+    'Impuestos',
+    -20,
+    'n/d',
+    '',
+    'Sevilla',
+    96,
+    'Viernes',
+    12,
+    'n/d',
+    11,
+    12,
+    6,
+    50,
+    30,
+    31,
+    11,
+    'A',
+    40,
+    23,
+  ],
+  ['Ventas', 25, 1.68, 'Este', '', 60, 'Lunes', 12, 18, 12, 17.25, 7, 44, 2, 9, 1, 'B', 12, 18],
+  [
+    'Final',
+    120,
+    1.59,
+    'Canarias',
+    'Las Palmas',
+    -5,
+    'Martes',
+    17,
+    19,
+    16,
+    16,
+    9,
+    61,
+    18,
+    27,
+    6,
+    'B',
+    15,
+    17,
+  ],
+  [
+    '',
+    0,
+    1.77,
+    'Baleares',
+    'Palma',
+    12,
+    'Jueves',
+    16,
+    16.5,
+    14,
+    14,
+    10,
+    12,
+    7,
+    33,
+    14,
+    'B',
+    13,
+    19.5,
+  ],
+];
+const valorEspecial = (c: number, r: number): CellValue => {
+  const v = HOJA_ESPECIALES[r]?.[c];
+  return v === undefined ? '' : aValor(v);
+};
+
+const ESPECIALES: ChartSpec[] = [
+  { id: 'g', type: 'waterfall', range: 'A1:B9' },
+  {
+    id: 'g',
+    type: 'waterfall',
+    range: 'A1:B8',
+    totals: [0, 3, 6],
+    labels: true,
+    xTitle: 'Paso',
+    colors: ['', '', '#7C3AED'],
+  },
+  { id: 'g', type: 'histogram', range: 'C1:C9', labels: true },
+  { id: 'g', type: 'histogram', range: 'C2:C9', bins: 3, grid: false },
+  { id: 'g', type: 'histogram', range: 'D1:D9' },
+  { id: 'g', type: 'pareto', range: 'A1:B9', labels: true },
+  { id: 'g', type: 'pareto', range: 'E1:F9', legend: 'right', yTitle: 'Ventas' },
+  { id: 'g', type: 'funnel', range: 'E1:F9', labels: true },
+  { id: 'g', type: 'funnel', range: 'D1:E9' },
+  { id: 'g', type: 'box', range: 'Q1:S9', labels: true },
+  { id: 'g', type: 'box', range: 'R1:S9', legend: 'top' },
+  { id: 'g', type: 'treemap', range: 'D1:F9', labels: true, w: 420, h: 300 },
+  { id: 'g', type: 'treemap', range: 'A1:B9', colors: ['#16A34A'] },
+  { id: 'g', type: 'treemap', range: 'F1:F9' },
+  { id: 'g', type: 'sunburst', range: 'D1:F9', w: 420, h: 420 },
+  { id: 'g', type: 'sunburst', range: 'E1:F2', labels: true },
+  { id: 'g', type: 'bubble', range: 'L1:P9', labels: true },
+  { id: 'g', type: 'bubble', range: 'L1:M9', xTitle: 'X', yTitle: 'Y' },
+  { id: 'g', type: 'stock', range: 'G1:K9' },
+  { id: 'g', type: 'stock', range: 'H1:K9', labels: true },
+  { id: 'g', type: 'stock', range: 'G1:I9' },
+  { id: 'g', type: 'pareto', range: 'A1:H2', byRow: true },
+];
+
+/** Tablas dinámicas ya escritas: lo que lee de ellas un gráfico dinámico. */
+/** `sangrias` es la del rótulo de cada fila: en el diseño compacto, su nivel. */
+const GRAFICOS_DINAMICOS: { pv: SheetPivot; hoja: ValorJSON[][]; sangrias?: number[] }[] = [
+  {
+    // Un filtro, dos niveles de filas y sus subtotales.
+    pv: {
+      name: 'TD1',
+      source: 'A1:F9',
+      anchor: 'B1',
+      range: 'B1:D9',
+      filters: [{ field: 3 }],
+      rows: [{ field: 0 }, { field: 1 }],
+      cols: [],
+      values: [{ field: 2, fn: 'sum' }],
+    },
+    hoja: [
+      ['', 'Año', '(Todos)'],
+      [],
+      ['', 'Zona', 'Ciudad', 'Suma de Ventas'],
+      ['', 'Norte', 'Bilbao', 120],
+      ['', '', 'Oviedo', 45.5],
+      ['', 'Total Norte', '', 165.5],
+      ['', 'Sur', 'Cádiz', ''],
+      ['', 'Total Sur', '', 0],
+      ['', 'Total general', '', 165.5],
+    ],
+  },
+  {
+    // Dos niveles de columnas con dos valores en cada una, sin total de filas.
+    pv: {
+      name: 'TD2',
+      source: 'A1:F9',
+      anchor: 'A1',
+      range: 'A1:I5',
+      rows: [{ field: 0 }],
+      cols: [{ field: 1 }, { field: 2 }],
+      values: [
+        { field: 3, fn: 'sum' },
+        { field: 4, fn: 'count' },
+      ],
+      grandRows: false,
+    },
+    hoja: [
+      ['', 2024, '', '', '', 'Total 2024', '', 'Total general', ''],
+      ['', 'T1', '', 'T2', '', '', '', '', ''],
+      ['Zona', 'Suma', 'Cuenta', 'Suma', 'Cuenta', 'Suma', 'Cuenta', 'Suma', 'Cuenta'],
+      ['Norte', 10, 1, 20.25, 2, 30.25, 3, 30.25, 3],
+      ['Sur', '', '', 7, 1, 7, 1, 7, 1],
+    ],
+  },
+  {
+    // Sin filas: todo es el total.
+    pv: {
+      name: 'TD3',
+      source: 'A1:F9',
+      anchor: 'A1',
+      range: 'A1:D3',
+      rows: [],
+      cols: [{ field: 1 }],
+      values: [{ field: 3, fn: 'sum' }],
+    },
+    hoja: [['Suma de Ventas', 'Mesas', 'Sillas', 'Total general'], [], ['Total general', 5, 6, 11]],
+  },
+  { pv: { name: 'TD4', source: 'A1:F9', anchor: 'A1', rows: [], cols: [], values: [] }, hoja: [] },
+  {
+    // Compacto: una sola columna de rótulos, el subtotal arriba y una fila en blanco por grupo.
+    pv: {
+      name: 'TD5',
+      source: 'F1:I9',
+      anchor: 'A1',
+      range: 'A1:B9',
+      rows: [{ field: 0 }, { field: 1 }],
+      cols: [],
+      values: [{ field: 2, fn: 'sum' }],
+      layout: 'compact',
+      subtotalsTop: true,
+      blank: true,
+    },
+    hoja: [
+      ['Etiquetas de fila', 'Suma de Ventas'],
+      ['Norte', 165.5],
+      ['Bilbao', 120],
+      ['Oviedo', 45.5],
+      [],
+      ['Sur', 7],
+      ['Cádiz', 7],
+      [],
+      ['Total general', 172.5],
+    ],
+    sangrias: [0, 0, 1, 1, 0, 0, 1, 0, 0],
+  },
+  {
+    // Esquema con el subtotal abajo: el grupo abre en una fila suya.
+    pv: {
+      name: 'TD6',
+      source: 'F1:I9',
+      anchor: 'A1',
+      range: 'A1:C6',
+      rows: [{ field: 0 }, { field: 1 }],
+      cols: [],
+      values: [{ field: 2, fn: 'sum' }],
+      layout: 'outline',
+      grandRows: false,
+    },
+    hoja: [
+      ['Zona', 'Ciudad', 'Suma de Ventas'],
+      ['Norte', '', ''],
+      ['', 'Bilbao', 120],
+      ['Total Norte', '', 120],
+      ['Sur', '', ''],
+      ['', 'Cádiz', 7],
+    ],
+  },
+];
+
+/** Los colores de una tabla dinámica: con estilo, con bandas de una y otra clase y sin nada. */
+const COLORES_DINAMICAS: SheetPivot[] = [
+  {
+    name: 'TD1',
+    source: 'F1:I9',
+    anchor: 'A1',
+    range: 'A1:D9',
+    filters: [{ field: 3 }],
+    rows: [{ field: 0 }, { field: 1 }],
+    cols: [{ field: 2 }],
+    values: [{ field: 2, fn: 'sum' }],
+    style: 'blue',
+    bandRows: true,
+  },
+  {
+    name: 'TD2',
+    source: 'F1:I9',
+    anchor: 'F1',
+    range: 'F1:J5',
+    rows: [{ field: 0 }, { field: 1 }],
+    cols: [],
+    values: [{ field: 2, fn: 'sum' }],
+    layout: 'compact',
+    bandCols: true,
+    grandRows: false,
+  },
+  {
+    name: 'TD3',
+    source: 'F1:I9',
+    anchor: 'A11',
+    range: 'A11:B14',
+    rows: [{ field: 0 }],
+    cols: [],
+    values: [{ field: 2, fn: 'sum' }],
+  },
 ];
 
 const SANEAR_GRAFICOS: unknown[] = [
+  { id: 'c', type: 'waterfall', range: 'A1:B9', totals: [3, 0, 3, -1, 2.5], bins: 4 },
+  { id: 'c', type: 'bar', range: 'A1:B9', totals: [1], bins: 4, pivot: 'TD1' },
+  { id: 'c', type: 'histogram', range: 'A1:B9', bins: 0.5, pivot: 'TD1' },
+  { id: 'c', type: 'histogram', range: 'A1:B9', bins: 250 },
+  { id: 'c', type: 'histogram', range: 'A1:B9', bins: 'muchos' },
+  { id: 'c', type: 'pie', range: 'A1:B9', pivot: '', sheet: '' },
+  { id: 'c', type: 'pie', range: 'A1:B9', sheet: 'Hoja 2' },
   { id: 'c1', type: 'bar', range: 'A1:B4', x: 10.6, y: -5 },
   {
     id: 'c',
@@ -843,6 +1334,62 @@ const SANEAR_GRAFICOS: unknown[] = [
     lineSeries: [2, 2, -1, 1.5, 30, 16384, 0],
     secondaryAxis: [],
   },
+  { id: 'c', type: 'bar', range: 'A1:C9', stacked: true, percent: true, min: 5, max: 5 },
+  { id: 'c', type: 'bar', range: 'A1:C9', percent: true, min: -2.5, max: 10, log: 'sí' },
+  { id: 'c', type: 'bar', range: 'A1:C9', min: 0, max: 100, log: true },
+  { id: 'c', type: 'bar', range: 'A1:C9', min: '1', max: null },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'poly', trendOrder: 9.7, trendPeriod: 3 },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'power', trendOrder: 3, trendEq: true },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'avg', trendPeriod: 500, trendEq: true },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'cúbica', trendEq: true },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'stderr', errorValue: 3 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'fixed', errorValue: 2.5 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'percent', errorValue: -1 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'otras', errorValue: 1 },
+  { id: 'c', type: 'bar', range: 'A1:C9', secMin: 1, secMax: 5, secLog: true },
+  {
+    id: 'c',
+    type: 'combo',
+    range: 'A1:C9',
+    secondaryAxis: [1],
+    secMin: 0,
+    secMax: 5,
+    secLog: true,
+  },
+  { id: 'c', type: 'combo', range: 'A1:C9', secondaryAxis: [1], secMin: 5, secMax: 2 },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'linear', trendForward: 2e9, trendBackward: -1 },
+  { id: 'c', type: 'bar', range: 'A1:C9', trend: 'avg', trendForward: 2, trendBackward: 1 },
+  { id: 'c', type: 'bar', range: 'A1:C9', trendForward: 2, trendBackward: 1 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'custom', errorPlus: 'D2:D9', errorValue: 3 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'custom', errorPlus: 'no', errorMinus: 7 },
+  { id: 'c', type: 'bar', range: 'A1:C9', errors: 'fixed', errorMinus: 'D2' },
+  { id: 'c', type: 'bar', range: 'A1:C9', errorsX: 'fixed', errorXValue: 2 },
+  { id: 'c', type: 'scatter', range: 'A1:C9', errorsX: 'fixed', errorXValue: 2, errorXPlus: 'D2' },
+  { id: 'c', type: 'scatter', range: 'A1:C9', errorsX: 'custom', errorXMinus: 'D2:D9' },
+  {
+    id: 'c',
+    type: 'bar',
+    range: 'A1:C9',
+    trend: 'linear',
+    seriesAnalysis: [
+      { trend: 'poly', trendOrder: 9, errors: 'custom', errorPlus: 'no', errorsX: 'fixed' },
+      7,
+      {},
+      null,
+      [],
+    ],
+  },
+  {
+    id: 'c',
+    type: 'scatter',
+    range: 'A1:C9',
+    seriesAnalysis: ['x', { errorsX: 'fixed', errorXValue: 2, title: 'x' }],
+  },
+  { id: 'c', type: 'bar', range: 'A1:C9', seriesAnalysis: [null] },
+  { id: 'c', type: 'bar', range: 'A1:C9', seriesAnalysis: { 0: { trend: 'linear' } } },
+  { id: 'c', type: 'line', range: 'A1:C9', blanks: 'gap' },
+  { id: 'c', type: 'line', range: 'A1:C9', blanks: 'zero' },
+  { id: 'c', type: 'bar', range: 'A1:C9', blanks: 'span' },
   { id: 'c', type: 'bogus', range: 'A1' },
   { id: 'c', type: 'bar', range: 'no-parsea' },
   null,
@@ -864,6 +1411,28 @@ const HOJA_OBJETOS: SheetData = {
   charts: [
     { id: 'g1', type: 'bar', range: 'B2:D6', x: 300, y: 40 },
     { id: 'g2', type: 'pie', range: 'F10:G10' },
+    // Sus datos están en otra hoja: allí no se ha movido nada.
+    { id: 'g3', type: 'pie', range: 'B2:D6', sheet: 'Ventas' },
+    // Las cantidades de sus barras de error se mueven con él; las que se quedan sin rango se van.
+    {
+      id: 'g4',
+      type: 'bar',
+      range: 'B2:B10',
+      errors: 'custom',
+      errorPlus: 'D2:D10',
+      errorMinus: 'C3',
+    },
+    { id: 'g5', type: 'scatter', range: 'B2:C10', errorsX: 'custom', errorXPlus: 'D3' },
+    {
+      id: 'g6',
+      type: 'scatter',
+      range: 'B2:C10',
+      seriesAnalysis: [
+        { errors: 'custom', errorPlus: 'D2:D10', errorMinus: 'C3' },
+        null,
+        { errorsX: 'custom', errorXPlus: 'D3', trend: 'linear' },
+      ],
+    },
   ],
   slicers: [
     { id: 's1', col: 1 },
@@ -978,6 +1547,12 @@ const HOJAS_AJENAS: SheetData[] = [
         values: [{ field: 0, fn: 'count' }],
       },
     ],
+    // Igual los gráficos: el de «Ventas» sigue a sus datos.
+    charts: [
+      { id: 'g1', type: 'bar', range: 'A2:B4', sheet: 'Ventas' },
+      { id: 'g2', type: 'bar', range: 'A1:A6' },
+      { id: 'g3', type: 'bar', range: 'A4:C6', sheet: 'Ventas', pivot: 'TD7' },
+    ],
   },
   {
     name: 'Protegida',
@@ -985,6 +1560,8 @@ const HOJAS_AJENAS: SheetData[] = [
     styles: { A2: { locked: false } },
     protect: {},
     validations: [{ range: 'C1', type: 'formula', formula: '=Ventas!$B$4>0' }],
+    // Sin el permiso de objetos no se toca.
+    charts: [{ id: 'g1', type: 'bar', range: 'A2:B4', sheet: 'Ventas' }],
     // Protegida, la que lee de «Ventas» también mueve su origen.
     pivots: [
       {
@@ -1110,6 +1687,15 @@ export function calcularVectores(): unknown {
         existentes,
         sale: uniqueTableName(existentes),
       })),
+      dinamicas: {
+        tablas: COLORES_DINAMICAS,
+        info: Array.from({ length: 14 }, (_, f) =>
+          Array.from({ length: 11 }, (_, c) => {
+            const i = tableCellInfo(compilePivots(COLORES_DINAMICAS), c, f);
+            return i ? [i.ct.table.style, i.role, ...(i.banded ? ['banda'] : [])].join(' ') : '';
+          }),
+        ),
+      },
       info: TABLAS_GEOMETRIA.flatMap((tablas) =>
         CELDAS_GEOMETRIA.map(([c, f]) => {
           const compiladas = compileTables(tablas);
@@ -1161,7 +1747,27 @@ export function calcularVectores(): unknown {
     },
     graficos: {
       hoja: HOJA_GRAFICOS,
-      vistas: GRAFICOS.map((spec) => ({ spec, sale: chartView(spec, valorHoja, 'Otros') })),
+      vistas: GRAFICOS.map((spec) => ({ spec, sale: chartView(spec, valorHoja, TEXTOS_GRAFICO) })),
+      especiales: {
+        hoja: HOJA_ESPECIALES,
+        vistas: ESPECIALES.map((spec) => ({
+          spec,
+          sale: chartView(spec, valorEspecial, TEXTOS_GRAFICO),
+        })),
+      },
+      dinamicos: GRAFICOS_DINAMICOS.map(({ pv, hoja, sangrias }) => {
+        const get = (c: number, r: number): CellValue => {
+          const x = hoja[r]?.[c];
+          return x === undefined ? '' : aValor(x);
+        };
+        const ver = (c: number, r: number): string => formatCellValue(get(c, r));
+        return {
+          pv,
+          hoja,
+          ...(sangrias && { sangrias }),
+          sale: pivotChartData(pv, get, ver, (_, r) => sangrias?.[r] ?? 0),
+        };
+      }),
       sanear: SANEAR_GRAFICOS.map((entrada) => ({ entrada, sale: sanitizeChartSpec(entrada) })),
     },
     moverObjetos: {
@@ -1201,8 +1807,8 @@ export function calcularVectores(): unknown {
       hojas: HOJAS_AJENAS,
       casos: HOJAS_AJENAS.flatMap((h, hoja) =>
         DESPLAZAMIENTOS_AJENOS.map((d) => {
-          const { cells, condFormats, validations, pivots } = moverReferenciasAjenas(h, d);
-          return { hoja, d, sale: { cells, condFormats, validations, pivots } };
+          const { cells, condFormats, validations, pivots, charts } = moverReferenciasAjenas(h, d);
+          return { hoja, d, sale: { cells, condFormats, validations, pivots, charts } };
         }),
       ),
     },

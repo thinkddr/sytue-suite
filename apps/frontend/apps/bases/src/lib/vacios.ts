@@ -17,7 +17,7 @@ export type EstadoVacio = 'sinTablas' | 'sinCampos' | 'sinRegistros' | 'sinResul
 
 /** El paso que ofrece cada estado. */
 export type AccionVacio =
-  'crearTabla' | 'importarCsv' | 'anadirCampo' | 'anadirRegistro' | 'verTodos';
+  'crearTabla' | 'importarCsv' | 'obtenerDatos' | 'anadirCampo' | 'anadirRegistro' | 'verTodos';
 
 export interface Permisos {
   /** Cambiar el esquema (tablas y campos): solo el propietario. */
@@ -46,7 +46,7 @@ export function vacioDe(estado: EstadoVacio, p: Permisos, busqueda = false): Vac
             icono: 'table',
             titulo: 'base.noTables',
             descripcion: 'base.noTables.owner',
-            acciones: ['crearTabla', 'importarCsv'],
+            acciones: ['crearTabla', 'importarCsv', 'obtenerDatos'],
           }
         : {
             icono: 'table',

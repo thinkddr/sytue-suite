@@ -42,37 +42,24 @@ const (
 	AltoFila float32 = 2 * 0.25 * tema.Rem
 )
 
-// La fila de List.tsx toma tres medidas y un radio de la FORMA (`--sytue-row-*` y
-// `--radius-row`, en theme.css). En Carril son las de siempre: una barra de 2 a la
-// izquierda, sin sangría y `py-2`. En Marco la fila es un píxel más alta por arriba y por
-// abajo y, elegida o bajo el cursor, un BLOQUE redondeado que se separa 6 de los bordes,
-// sin barra. El texto apenas se mueve: lo que entra de sangría sale de relleno
-// (`px-[calc(0.75rem − sangría)]`).
-//
-// Las comparten las tres filas que en la web son `ListItem`: esta, la de Sytue Contacts
-// y la de la bandeja de Sytue Mail.
+// Las tres filas que en la web son `ListItem` —esta, la de Sytue Contacts y la de la
+// bandeja de Sytue Mail— comparten la barra de la izquierda y el velo de la elegida.
 
 // BarraFila es `border-l-[length:var(--sytue-row-bar)]`.
 func BarraFila() float32 { return tema.Forma("row-bar") }
 
-// RellenoYFila es `py-[calc(0.5rem + var(--sytue-row-grow))]`.
-func RellenoYFila() float32 { return AltoFila + tema.Forma("row-grow") }
-
-// InicioFila es dónde empieza el contenido de la fila: la sangría, la barra y el relleno
-// que queda (`mx-[sangría]`, `border-l`, `px-[calc(0.75rem − sangría)]`).
+// InicioFila es dónde empieza el contenido de la fila: la barra y su relleno (`border-l`,
+// `px-3`).
 func InicioFila() float32 { return BarraFila() + MargenFila }
 
 // ColocarVeloFila coloca en una fila de ese tamaño el VELO —el fondo de la elegida o de
-// la que tiene el cursor— y la barra de la izquierda, con la sangría y el radio de la
-// forma. `alto` es el de la fila sin su filete de abajo, si lo lleva.
+// la que tiene el cursor— y la barra de la izquierda. `alto` es el de la fila sin su
+// filete de abajo, si lo lleva.
 func ColocarVeloFila(velo, barra *canvas.Rectangle, ancho, alto float32) {
-	sangria := tema.Forma("row-inset")
-	velo.Move(fyne.NewPos(sangria, 0))
-	velo.Resize(fyne.NewSize(max(ancho-2*sangria, 0), alto))
-	velo.CornerRadius = tema.Forma("radius-row")
-	barra.Move(fyne.NewPos(sangria, 0))
+	velo.Move(fyne.NewPos(0, 0))
+	velo.Resize(fyne.NewSize(ancho, alto))
+	barra.Move(fyne.NewPos(0, 0))
 	barra.Resize(fyne.NewSize(BarraFila(), alto))
-	barra.Hidden = BarraFila() <= 0
 }
 
 // TintaMeta es el token del dato accesorio de una fila (`.sytue-meta`: la hora, el tamaño,
@@ -101,7 +88,7 @@ func MedidaFilaLista(conSubtitulo bool, altoDelantero float32) float32 {
 	if conSubtitulo {
 		texto += tema.TextoSM.Linea
 	}
-	return 2*RellenoYFila() + max(texto, altoDelantero, MedidaEleccion("").Height)
+	return 2*AltoFila + max(texto, altoDelantero, MedidaEleccion("").Height)
 }
 
 // FilaLista es el `ListItem` de List.tsx.
@@ -302,7 +289,7 @@ func (r *filaListaRenderer) MinSize() fyne.Size {
 		if r.pSubtitulo != nil {
 			texto += AltoParrafo(r.pSubtitulo, w)
 		}
-		return fyne.NewSize(f.Envuelve, 2*RellenoYFila()+max(texto, f.altoDelantero(), MedidaEleccion("").Height))
+		return fyne.NewSize(f.Envuelve, 2*AltoFila+max(texto, f.altoDelantero(), MedidaEleccion("").Height))
 	}
 	alto := MedidaFilaLista(f.Subtitulo != "", f.altoDelantero())
 	return fyne.NewSize(BordeFila+2*MargenFila, alto)
@@ -631,7 +618,7 @@ func (f *FilaDrive) Lineas() int {
 // el ADR 0092. Con tres niveles la hoja es el lienzo, y el pelo salía cinco o seis
 // niveles más claro que en la web.
 func fileteFilaDrive(v tema.Variante) color.NRGBA {
-	return BordeConOpacidad("border", 0.6, tema.Color(FondoHoja(), v), v)
+	return BordeConOpacidad("border", 0.6, tema.Color(FondoHoja, v), v)
 }
 
 // CreateRenderer compone la fila.
@@ -639,7 +626,7 @@ func (f *FilaDrive) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &filaDriveRenderer{
 		f:         f,
-		base:      canvas.NewRectangle(tema.Color(FondoHoja(), v)),
+		base:      canvas.NewRectangle(tema.Color(FondoHoja, v)),
 		velo:      canvas.NewRectangle(color.NRGBA{}),
 		linea:     canvas.NewRectangle(fileteFilaDrive(v)),
 		tesela:    NuevaTeselaTipo(f.Extension, f.Carpeta, TeselaDrive),
@@ -854,7 +841,7 @@ func (r *filaDriveRenderer) Layout(t fyne.Size) {
 func (r *filaDriveRenderer) Refresh() {
 	f := r.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color(FondoHoja(), v)
+	r.base.FillColor = tema.Color(FondoHoja, v)
 	r.linea.FillColor = fileteFilaDrive(v)
 	for _, a := range r.anillo {
 		a.FillColor = tema.Color("primary", v)
@@ -1037,8 +1024,8 @@ func (c *CabeceraDrive) CreateRenderer() fyne.WidgetRenderer {
 	tinta := tema.Color("text-subtle", v)
 	r := &cabeceraDriveRenderer{
 		c:      c,
-		base:   canvas.NewRectangle(tema.Color(FondoHoja(), v)),
-		sombra: canvas.NewRectangle(BordeSobre("border", FondoHoja(), v)),
+		base:   canvas.NewRectangle(tema.Color(FondoHoja, v)),
+		sombra: canvas.NewRectangle(BordeSobre("border", FondoHoja, v)),
 		nombre: NuevoVersal(c.Nombre, tema.TextoXS, SemiNegrita, tinta),
 		tamano: NuevoVersal(c.Tamano, tema.TextoXS, SemiNegrita, tinta),
 		fecha:  NuevoVersal(c.Fecha, tema.TextoXS, SemiNegrita, tinta),
@@ -1149,8 +1136,8 @@ func (r *cabeceraDriveRenderer) Layout(t fyne.Size) {
 func (r *cabeceraDriveRenderer) Refresh() {
 	c := r.c
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.base.FillColor = tema.Color(FondoHoja(), v)
-	r.sombra.FillColor = BordeSobre("border", FondoHoja(), v)
+	r.base.FillColor = tema.Color(FondoHoja, v)
+	r.sombra.FillColor = BordeSobre("border", FondoHoja, v)
 	// `text-text-subtle` en reposo; la columna ordenada y la que está bajo el puntero,
 	// `text-text` (`activa ? 'text-text' : 'hover:text-text'`).
 	for campo, e := range map[string]*Versal{CampoNombre: r.nombre, CampoTamano: r.tamano, CampoModificado: r.fecha} {

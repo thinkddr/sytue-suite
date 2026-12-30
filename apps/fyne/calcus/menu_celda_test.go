@@ -80,7 +80,7 @@ func TestElClicDerechoEnUnaCeldaAbreSuMenu(t *testing.T) {
 		"Insertar fila encima", "Insertar fila debajo", "Insertar columna a la izquierda", "Insertar columna a la derecha",
 		"Eliminar filas", "Eliminar columnas", "Borrar contenido", "—",
 		"Ordenar de menor a mayor", "Ordenar de mayor a menor", "Ordenar por varias columnas", "—",
-		"Rellenar serie", "—", "Congelar hasta aquí",
+		"Análisis rápido", "Rellenar serie", "—", "Congelar hasta aquí",
 	}
 	if got := textosDe(m); strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Errorf("las opciones de la celda son\n%v\ny se esperaban\n%v", got, want)

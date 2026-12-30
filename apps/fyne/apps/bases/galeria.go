@@ -7,6 +7,7 @@ import (
 	"image"
 	"image/color"
 	_ "image/jpeg" // las miniaturas que sirve el servicio son JPEG
+	"maps"
 	"slices"
 	"strings"
 
@@ -142,6 +143,9 @@ func (p *Pantalla) portadaDeTarjeta(v tema.Variante, r api.BasesRecord, ancho fl
 				if p.abierta.portadas.recortadas == nil {
 					p.abierta.portadas.recortadas = map[portadaRecortada]image.Image{}
 				}
+				// Todas las tarjetas miden lo mismo: las de otro ancho son de antes de mover el
+				// borde de la ventana, y se quedaban una por cada píxel recorrido.
+				maps.DeleteFunc(p.abierta.portadas.recortadas, func(k portadaRecortada, _ image.Image) bool { return k.ancho != ancho })
 				rec = ui.RecorteRedondeadoArriba(img, tam.Width, tam.Height, tema.RadioLG)
 				p.abierta.portadas.recortadas[clave] = rec
 			}

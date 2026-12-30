@@ -56,15 +56,32 @@ func New(baseURL string, session Session, httpc *http.Client) *Client {
 // `context.Background()` (la carpeta de Windows, los instaladores del Hub) esperaba para
 // siempre a un servicio colgado (FYS-11). No es `Client.Timeout`, que cortaría también
 // una descarga larga que va llegando.
-var Transporte http.RoundTripper = func() http.RoundTripper {
+//
+// Una conexión HTTP/2 callada 30 s se comprueba con un ping, y sin respuesta en 5 se
+// cierra. Las que mueren sin avisar (el móvil pasa de la wifi a los datos) no se notaban:
+// lo siguiente que se pedía por ellas esperaba el minuto entero (ADR 0105). Son 30 porque
+// los flujos de avisos laten cada 20 o 25: con menos, en Android habría un ping de más
+// entre latidos, con la app en segundo plano.
+var Transporte http.RoundTripper = nuevoTransporte(30*time.Second, 5*time.Second)
+
+func nuevoTransporte(callada, ping time.Duration) http.RoundTripper {
 	base, ok := http.DefaultTransport.(*http.Transport)
 	if !ok {
 		return http.DefaultTransport
 	}
 	t := base.Clone()
 	t.ResponseHeaderTimeout = 60 * time.Second
+	t.HTTP2 = &http.HTTP2Config{SendPingTimeout: callada, PingTimeout: ping}
 	return t
-}()
+}
+
+// CerrarOciosas suelta las conexiones que nadie está usando: tras una suspensión de iOS
+// pueden estar muertas, y abrir otra cuesta menos que descubrirlo.
+func CerrarOciosas() {
+	for _, t := range []http.RoundTripper{Transporte, http.DefaultTransport} {
+		(&http.Client{Transport: t}).CloseIdleConnections()
+	}
+}
 
 // maxJSON acota la respuesta JSON que se decodifica: un servicio comprometido podía
 // mandar una sin fin y agotar la memoria de la app (FYS-11).

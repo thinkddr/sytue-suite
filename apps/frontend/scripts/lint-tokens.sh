@@ -44,7 +44,7 @@ clases_de_color() {
     grep -vE '^(fill|stroke)-(opacity|width|linecap|linejoin|rule|dasharray|dashoffset|miterlimit|none|current)$' |
     grep -vE '^(accent|caret)-(auto|current|transparent|inherit)$' |
     grep -vE '^decoration-(solid|double|dotted|dashed|wavy|auto|from-font|clone|slice|[0-9])' |
-    grep -vE '^(border-(top|right|bottom|left|collapse|color|width|style|radius|spacing|image)|text-(decoration|transform|indent|overflow|align|shadow|rendering)|outline-(color|style|width|offset)|accent-color|caret-color)(-|$)' |
+    grep -vE '^(border-(top|right|bottom|left|collapse|color|width|style|radius|spacing|image)|text-(decoration|transform|indent|overflow|align|shadow|rendering|underline)|outline-(color|style|width|offset)|accent-color|caret-color)(-|$)' |
     sort -u || true
 }
 

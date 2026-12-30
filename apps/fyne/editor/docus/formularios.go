@@ -291,11 +291,12 @@ func (f *Folio) tabCampo(atras bool) bool {
 	return true
 }
 
-// AcceptsTab es `fyne.Tabbable`: rellenando, Tab va de campo en campo mientras quede otro.
+// AcceptsTab es `fyne.Tabbable`: escribiendo, Tab es del texto (tecla_tab.go); rellenando, va de campo en
+// campo mientras quede otro.
 func (p *pagina) AcceptsTab() bool {
 	f := p.f
 	if !f.rellenando {
-		return false
+		return f.atiendeTab()
 	}
 	n := len(f.fichasCampo())
 	if f.mayus {

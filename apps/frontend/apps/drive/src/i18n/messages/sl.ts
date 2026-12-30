@@ -321,7 +321,7 @@ export const sl: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument je ustvarjen.',
   'files.doc.createdWhere': 'Najdete ga v »Dokumentih« v stranski vrstici.',
   'files.doc.failed': 'Dokumenta ni bilo mogoče ustvariti.',
-  'files.new.bases': 'Pogled Sytue Bases',
+  'files.new.bases': 'Pogled Sytue Dashboards',
   'files.bases.prompt':
     'Prilepite žeton povezave samo za branje, dodeljene za Sytue Drive. Pogled bo shranjen v to mapo kot CSV.',
   'files.bases.confirm': 'Izvozi sem',

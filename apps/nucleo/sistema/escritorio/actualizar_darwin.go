@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 func instalar(ctx context.Context, ruta string) error {
@@ -125,6 +127,23 @@ func instalarHermana(ctx context.Context, ruta, destino string) error {
 	return instalarEn(ctx, ruta, destino, nil)
 }
 
+func poner(ctx context.Context, ruta string, destinos []string) error {
+	var fallos []error
+	for _, d := range destinos {
+		fallos = append(fallos, instalarEn(ctx, ruta, d, nil))
+	}
+	return errors.Join(fallos...)
+}
+
+// destinoDe es el .app entero, si no lo puso la Mac App Store y su carpeta es de la persona.
+func destinoDe(exe string) (string, bool) {
+	bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	if !strings.HasSuffix(bundle, ".app") || InstaladaPorLaTienda(bundle) {
+		return "", false
+	}
+	return bundle, unix.Access(filepath.Dir(bundle), unix.W_OK) == nil && unix.Access(bundle, unix.W_OK) == nil
+}
+
 func ejecutar(ctx context.Context, prog string, args ...string) error {
 	salida, err := exec.CommandContext(ctx, prog, args...).CombinedOutput()
 	if err != nil {
@@ -145,4 +164,18 @@ func relanzar(bundle string) {
 	cmd := exec.CommandContext(context.Background(), "/bin/sh", "-c", `sleep 2; exec open "$0"`, bundle) //nolint:contextcheck // tiene que sobrevivir a esta app
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	_ = cmd.Start()
+}
+
+// volverAAbrir es [VolverAAbrir]: el `.app` entero, que es lo que LaunchServices sabe abrir.
+func volverAAbrir() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	bundle := filepath.Dir(filepath.Dir(filepath.Dir(exe)))
+	if !strings.HasSuffix(bundle, ".app") {
+		return ErrNoDisponible
+	}
+	relanzar(bundle)
+	return nil
 }

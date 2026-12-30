@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"strconv"
 	"strings"
 	"time"
@@ -27,49 +28,32 @@ type InformePDF struct {
 // ExportPDFAccesible genera el PDF/UA de un documento, hoja o presentación. idioma es el BCP 47
 // del documento («es», «el»…); vacío = «es».
 func ExportPDFAccesible(kind Kind, title, idioma string, s *State) ([]byte, InformePDF, error) {
-	d := pdfdoc.Nuevo(pdfdoc.Opciones{Titulo: title, Idioma: idioma, Fecha: time.Now()})
+	return ExportPDFAccesibleA(time.Now(), kind, title, idioma, s)
+}
+
+// ExportPDFAccesibleA lo fecha en ese momento, con la hora de quien lo pide: es la que sale en el
+// encabezado de una hoja.
+func ExportPDFAccesibleA(ahora time.Time, kind Kind, title, idioma string, s *State) ([]byte, InformePDF, error) {
+	if kind == KindPresentation {
+		return ExportPDFDiapos(title, idioma, ImpresionDiapos{}, s)
+	}
+	idioma = cmp.Or(idioma, "es")
+	d := pdfdoc.Nuevo(pdfdoc.Opciones{Titulo: title, Idioma: idioma, Fecha: ahora})
 	var inf InformePDF
 	switch kind {
 	case KindDocument:
-		if title != "" {
-			d.Parrafo(pdfdoc.Parrafo{Rol: "H1", Fragmentos: []pdfdoc.Fragmento{{Texto: title, Negrita: true}}, Tam: 22, Despues: 8})
-		}
-		uaBloques(d, documentBlocksPDF(s), &inf)
+		// Sin el título delante, como en los demás formatos: movería el texto de sus páginas. Va en los metadatos.
+		uaDocumento(d, documentoPDF(s), &inf)
 	case KindSpreadsheet:
-		if err := uaHoja(d, title, s); err != nil {
+		if err := uaHoja(d, idioma, sheetModelOrEmpty(s)); err != nil {
 			return nil, inf, err
 		}
-	case KindPresentation:
-		uaDiapositivas(d, title, s, &inf)
 	default:
 		return nil, inf, ErrInvalidKind
 	}
 	out, err := d.Bytes()
 	inf.ImagenesSinAlt, inf.Sustituidos = d.SinAlt(), d.Avisos()
 	return out, inf, err
-}
-
-// documentBlocksPDF es documentBlocks con las imágenes como imágenes.
-func documentBlocksPDF(s *State) []xblock {
-	if h := strings.TrimSpace(s.DocumentHTML()); h != "" {
-		if blk := parseHTMLDocCon(h, false, true).blocks; len(blk) > 0 {
-			return blk
-		}
-	}
-	return documentBlocks(KindDocument, s)
-}
-
-func uaBloques(d *pdfdoc.Doc, blocks []xblock, inf *InformePDF) {
-	for _, blk := range blocks {
-		switch {
-		case blk.para != nil:
-			uaParrafo(d, *blk.para, inf)
-		case blk.table != nil:
-			d.Tabla(uaTabla(d, blk.table, inf))
-		case blk.hr:
-			d.Regla()
-		}
-	}
 }
 
 var tamEncabezado = [...]float64{0, 20, 16, 14, 12, 12, 12}
@@ -115,13 +99,16 @@ func uaPartes(p xpara, inf *InformePDF) []pdfdoc.Bloque {
 			frs = nil
 		}
 	}
+	if soloEcuaciones(p.runs) {
+		return uaEcuaciones(p.runs, base.Alinear)
+	}
 	for _, r := range p.runs {
 		switch {
 		case r.image != nil:
 			if emb := r.image.embedded(); emb != nil {
 				vuelca()
 				out = append(out, pdfdoc.Bloque{Imagen: &pdfdoc.Imagen{
-					Datos: emb.data, Ancho: float64(emb.width) * 0.75, Alto: float64(emb.height) * 0.75,
+					Datos: hornear(emb.data, r.image.tono, r.image.recorte), Ancho: float64(emb.width) * 0.75, Alto: float64(emb.height) * 0.75,
 					Alt: r.image.alt, Alinear: base.Alinear,
 				}})
 			} else {
@@ -143,30 +130,18 @@ func uaPartes(p xpara, inf *InformePDF) []pdfdoc.Bloque {
 	return out
 }
 
-func uaParrafo(d *pdfdoc.Doc, p xpara, inf *InformePDF) {
-	if p.casilla != "" {
-		p = p.conCasillaEnTexto(marcaCasillaUA(p.casilla == "1"))
-	}
-	partes := uaPartes(p, inf)
-	if len(partes) == 0 {
-		d.Hueco(11 * 1.4) // el párrafo vacío del editor es un renglón en blanco
-		return
-	}
-	for i, b := range partes {
-		switch {
-		case b.Imagen != nil:
-			if err := d.Imagen(*b.Imagen); err != nil {
-				inf.ImagenesPerdidas++
-				if b.Imagen.Alt != "" { // lo único que se puede conservar de una imagen que no se incrusta
-					d.Parrafo(pdfdoc.Parrafo{Fragmentos: []pdfdoc.Fragmento{{Texto: "[" + b.Imagen.Alt + "]", Cursiva: true}}, Despues: 4})
-				}
-			}
-		case p.list != "" && i == 0:
-			d.ItemLista(p.level, p.list == "number", *b.Parrafo)
-		default:
-			d.Parrafo(*b.Parrafo)
+// uaEcuaciones son las de un párrafo que no lleva otra cosa: cada una en su renglón, dibujada y con lo
+// que se lee como texto alternativo.
+func uaEcuaciones(runs []xrun, alinear pdfdoc.Alineacion) []pdfdoc.Bloque {
+	out := make([]pdfdoc.Bloque, 0, len(runs))
+	for _, r := range runs {
+		if r.eq == "" {
+			continue
 		}
+		datos, ancho, alto, _ := imagenEcuacion(r)
+		out = append(out, pdfdoc.Bloque{Imagen: &pdfdoc.Imagen{Datos: datos, Ancho: ancho, Alto: alto, Alt: r.text, Alinear: alinear}})
 	}
+	return out
 }
 
 // marcaCasillaUA es la marca de una casilla en el PDF accesible: ☐ y ☑ no están en sus fuentes
@@ -178,101 +153,17 @@ func marcaCasillaUA(hecha bool) string {
 	return "□"
 }
 
-// uaTabla pasa la rejilla ya normalizada (con las celdas cubiertas marcadas) a pdfdoc.
-func uaTabla(_ *pdfdoc.Doc, t *xtable, inf *InformePDF) pdfdoc.Tabla {
-	out := pdfdoc.Tabla{Filas: make([][]pdfdoc.Celda, len(t.rows))}
-	for i, row := range t.rows {
-		out.Filas[i] = make([]pdfdoc.Celda, len(row))
-		for j, c := range row {
-			if c.covered {
-				out.Filas[i][j] = pdfdoc.Celda{Cubierta: true}
-				continue
-			}
-			cs, rs := c.span()
-			cel := pdfdoc.Celda{Encabezado: c.header, ColSpan: cs, RowSpan: rs}
-			for _, p := range c.paras {
-				if p.casilla != "" {
-					p = p.conCasillaEnTexto(marcaCasillaUA(p.casilla == "1"))
-				}
-				if p.list != "" { // ponytail: una lista dentro de una celda sale con su viñeta en el texto, sin L/LI
-					marca := "• "
-					if p.list == "number" {
-						marca = cmpOr(p.rotulo(), "-") + " "
-					}
-					p.runs = append([]xrun{{text: strings.Repeat("  ", p.level) + marca}}, p.runs...)
-					p.list = ""
-				}
-				cel.Bloques = append(cel.Bloques, uaPartes(p, inf)...)
-			}
-			out.Filas[i][j] = cel
-		}
+func uaParrafoDeCelda(p xpara, inf *InformePDF) []pdfdoc.Bloque {
+	if p.casilla != "" {
+		p = p.conCasillaEnTexto(marcaCasillaUA(p.casilla == "1"))
 	}
-	return out
-}
-
-func uaHoja(d *pdfdoc.Doc, title string, s *State) error {
-	rejillas, err := sheetGrids(sheetModelOrEmpty(s))
-	if err != nil {
-		return err
+	if p.list != "" { // ponytail: una lista dentro de una celda sale con su viñeta en el texto, sin L/LI
+		marca := "• "
+		if p.list == "number" {
+			marca = cmpOr(p.rotulo(), "-") + " "
+		}
+		p.runs = append([]xrun{{text: strings.Repeat("  ", p.level) + marca}}, p.runs...)
+		p.list = ""
 	}
-	if title != "" {
-		d.Parrafo(pdfdoc.Parrafo{Rol: "H1", Fragmentos: []pdfdoc.Fragmento{{Texto: title, Negrita: true}}, Tam: 20, Despues: 8})
-	}
-	for _, g := range rejillas {
-		d.Parrafo(pdfdoc.Parrafo{Rol: "H2", Fragmentos: []pdfdoc.Fragmento{{Texto: g.name, Negrita: true}}, Tam: 14, Despues: 4})
-		cols := 0
-		for _, row := range g.rows {
-			cols = max(cols, len(row))
-		}
-		if cols == 0 {
-			continue
-		}
-		filas := make([][]pdfdoc.Celda, len(g.rows))
-		for i, row := range g.rows {
-			filas[i] = make([]pdfdoc.Celda, cols)
-			for j := range cols {
-				txt := ""
-				if j < len(row) {
-					txt = row[j]
-				}
-				filas[i][j] = pdfdoc.Celda{Bloques: []pdfdoc.Bloque{{Parrafo: &pdfdoc.Parrafo{Fragmentos: []pdfdoc.Fragmento{{Texto: txt}}, Tam: 9}}}}
-			}
-		}
-		d.Tabla(pdfdoc.Tabla{Filas: filas})
-	}
-	return nil
-}
-
-func uaDiapositivas(d *pdfdoc.Doc, title string, s *State, inf *InformePDF) {
-	model := slidesModelOf(title, s)
-	if title != "" {
-		d.Parrafo(pdfdoc.Parrafo{Rol: "H1", Fragmentos: []pdfdoc.Fragmento{{Texto: title, Negrita: true}}, Tam: 22, Despues: 8})
-	}
-	for i, sl := range model.Slides {
-		if i > 0 {
-			d.NuevaPagina()
-		}
-		d.Parrafo(pdfdoc.Parrafo{Rol: "H2", Fragmentos: []pdfdoc.Fragmento{{Texto: "Diapositiva " + strconv.Itoa(i+1), Negrita: true}}, Tam: 16, Despues: 6})
-		for _, box := range sl.Boxes {
-			switch box.Kind {
-			case "image":
-				if emb := (&ximage{src: box.Src}).embedded(); emb != nil {
-					if d.Imagen(pdfdoc.Imagen{Datos: emb.data, Ancho: 360}) != nil {
-						inf.ImagenesPerdidas++
-					}
-				} else {
-					inf.ImagenesPerdidas++
-				}
-			case "shape":
-			default:
-				uaBloques(d, parseHTMLDocCon(box.HTML, false, true).blocks, inf)
-			}
-		}
-		if notes := strings.TrimSpace(sl.Notes); notes != "" {
-			d.Parrafo(pdfdoc.Parrafo{Fragmentos: []pdfdoc.Fragmento{{Texto: "Notas", Negrita: true}}, Despues: 2})
-			for _, line := range splitParagraphs(notes) {
-				d.Parrafo(pdfdoc.Parrafo{Fragmentos: []pdfdoc.Fragmento{{Texto: line, Cursiva: true}}, Despues: 2})
-			}
-		}
-	}
+	return uaPartes(p, inf)
 }

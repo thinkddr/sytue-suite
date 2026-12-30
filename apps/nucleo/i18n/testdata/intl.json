@@ -1279,6 +1279,48 @@
   ],
   "intl_fechas": {
     "en": {
+      "propios": {
+        "dia2_mes": [
+          "05 Jan",
+          "31 Mar",
+          "20 Sept",
+          "25 Dec",
+          "29 Feb",
+          "01 May",
+          "04 Jul",
+          "12 Oct"
+        ],
+        "dia_hora": [
+          "Mon 09:07",
+          "Tue 00:00",
+          "Sun 12:00",
+          "Fri 23:59",
+          "Thu 13:05",
+          "Sat 07:30",
+          "Sat 18:45",
+          "Wed 04:00"
+        ],
+        "dia_mes_hora": [
+          "Mon 5 Jan, 9:07",
+          "Tue 31 Mar, 0:00",
+          "Sun 20 Sept, 12:00",
+          "Fri 25 Dec, 23:59",
+          "Thu 29 Feb, 13:05",
+          "Sat 1 May, 7:30",
+          "Sat 4 Jul, 18:45",
+          "Wed 12 Oct, 4:00"
+        ],
+        "completa_hora": [
+          "Monday, 5 January 2026 at 09:07",
+          "Tuesday, 31 March 2026 at 00:00",
+          "Sunday, 20 September 2026 at 12:00",
+          "Friday, 25 December 2026 at 23:59",
+          "Thursday, 29 February 2024 at 13:05",
+          "Saturday, 1 May 1999 at 07:30",
+          "Saturday, 4 July 2026 at 18:45",
+          "Wednesday, 12 October 1492 at 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 Jan 2026",
         "31 Mar 2026",
@@ -1441,6 +1483,48 @@
       ]
     },
     "bg": {
+      "propios": {
+        "dia2_mes": [
+          "5 яну",
+          "31 март",
+          "20 сеп",
+          "25 дек",
+          "29 фев",
+          "1 май",
+          "4 юли",
+          "12 окт"
+        ],
+        "dia_hora": [
+          "пн, 09:07 ч.",
+          "вт, 00:00 ч.",
+          "нд, 12:00 ч.",
+          "пт, 23:59 ч.",
+          "чт, 13:05 ч.",
+          "сб, 07:30 ч.",
+          "сб, 18:45 ч.",
+          "ср, 04:00 ч."
+        ],
+        "dia_mes_hora": [
+          "пн, 5.01, 9:07",
+          "вт, 31.03, 0:00",
+          "нд, 20.09, 12:00",
+          "пт, 25.12, 23:59",
+          "чт, 29.02, 13:05",
+          "сб, 1.05, 7:30",
+          "сб, 4.07, 18:45",
+          "ср, 12.10, 4:00"
+        ],
+        "completa_hora": [
+          "понеделник, 5 януари 2026 г. в 9:07",
+          "вторник, 31 март 2026 г. в 0:00",
+          "неделя, 20 септември 2026 г. в 12:00",
+          "петък, 25 декември 2026 г. в 23:59",
+          "четвъртък, 29 февруари 2024 г. в 13:05",
+          "събота, 1 май 1999 г. в 7:30",
+          "събота, 4 юли 2026 г. в 18:45",
+          "сряда, 12 октомври 1492 г. в 4:00"
+        ]
+      },
       "fecha_dia2": [
         "05.01.2026 г.",
         "31.03.2026 г.",
@@ -1603,6 +1687,48 @@
       ]
     },
     "cs": {
+      "propios": {
+        "dia2_mes": [
+          "05. 1.",
+          "31. 3.",
+          "20. 9.",
+          "25. 12.",
+          "29. 2.",
+          "01. 5.",
+          "04. 7.",
+          "12. 10."
+        ],
+        "dia_hora": [
+          "po 9:07",
+          "út 0:00",
+          "ne 12:00",
+          "pá 23:59",
+          "čt 13:05",
+          "so 7:30",
+          "so 18:45",
+          "st 4:00"
+        ],
+        "dia_mes_hora": [
+          "po 5. 1. 9:07",
+          "út 31. 3. 0:00",
+          "ne 20. 9. 12:00",
+          "pá 25. 12. 23:59",
+          "čt 29. 2. 13:05",
+          "so 1. 5. 7:30",
+          "so 4. 7. 18:45",
+          "st 12. 10. 4:00"
+        ],
+        "completa_hora": [
+          "pondělí 5. ledna 2026 v 9:07",
+          "úterý 31. března 2026 v 0:00",
+          "neděle 20. září 2026 v 12:00",
+          "pátek 25. prosince 2026 v 23:59",
+          "čtvrtek 29. února 2024 v 13:05",
+          "sobota 1. května 1999 v 7:30",
+          "sobota 4. července 2026 v 18:45",
+          "středa 12. října 1492 v 4:00"
+        ]
+      },
       "fecha_dia2": [
         "05. 1. 2026",
         "31. 3. 2026",
@@ -1765,6 +1891,48 @@
       ]
     },
     "da": {
+      "propios": {
+        "dia2_mes": [
+          "05. jan.",
+          "31. mar.",
+          "20. sep.",
+          "25. dec.",
+          "29. feb.",
+          "01. maj",
+          "04. jul.",
+          "12. okt."
+        ],
+        "dia_hora": [
+          "man. 09.07",
+          "tirs. 00.00",
+          "søn. 12.00",
+          "fre. 23.59",
+          "tors. 13.05",
+          "lør. 07.30",
+          "lør. 18.45",
+          "ons. 04.00"
+        ],
+        "dia_mes_hora": [
+          "man. 5. jan., 9.07",
+          "tirs. 31. mar., 0.00",
+          "søn. 20. sep., 12.00",
+          "fre. 25. dec., 23.59",
+          "tors. 29. feb., 13.05",
+          "lør. 1. maj, 7.30",
+          "lør. 4. jul., 18.45",
+          "ons. 12. okt., 4.00"
+        ],
+        "completa_hora": [
+          "mandag den 5. januar 2026 kl. 09.07",
+          "tirsdag den 31. marts 2026 kl. 00.00",
+          "søndag den 20. september 2026 kl. 12.00",
+          "fredag den 25. december 2026 kl. 23.59",
+          "torsdag den 29. februar 2024 kl. 13.05",
+          "lørdag den 1. maj 1999 kl. 07.30",
+          "lørdag den 4. juli 2026 kl. 18.45",
+          "onsdag den 12. oktober 1492 kl. 04.00"
+        ]
+      },
       "fecha_dia2": [
         "05. jan. 2026",
         "31. mar. 2026",
@@ -1927,6 +2095,48 @@
       ]
     },
     "de": {
+      "propios": {
+        "dia2_mes": [
+          "05. Jan.",
+          "31. März",
+          "20. Sept.",
+          "25. Dez.",
+          "29. Feb.",
+          "01. Mai",
+          "04. Juli",
+          "12. Okt."
+        ],
+        "dia_hora": [
+          "Mo., 09:07",
+          "Di., 00:00",
+          "So., 12:00",
+          "Fr., 23:59",
+          "Do., 13:05",
+          "Sa., 07:30",
+          "Sa., 18:45",
+          "Mi., 04:00"
+        ],
+        "dia_mes_hora": [
+          "Mo., 5. Jan., 9:07",
+          "Di., 31. März, 0:00",
+          "So., 20. Sept., 12:00",
+          "Fr., 25. Dez., 23:59",
+          "Do., 29. Feb., 13:05",
+          "Sa., 1. Mai, 7:30",
+          "Sa., 4. Juli, 18:45",
+          "Mi., 12. Okt., 4:00"
+        ],
+        "completa_hora": [
+          "Montag, 5. Januar 2026 um 09:07",
+          "Dienstag, 31. März 2026 um 00:00",
+          "Sonntag, 20. September 2026 um 12:00",
+          "Freitag, 25. Dezember 2026 um 23:59",
+          "Donnerstag, 29. Februar 2024 um 13:05",
+          "Samstag, 1. Mai 1999 um 07:30",
+          "Samstag, 4. Juli 2026 um 18:45",
+          "Mittwoch, 12. Oktober 1492 um 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. Jan. 2026",
         "31. März 2026",
@@ -2089,6 +2299,48 @@
       ]
     },
     "el": {
+      "propios": {
+        "dia2_mes": [
+          "05 Ιαν",
+          "31 Μαρ",
+          "20 Σεπ",
+          "25 Δεκ",
+          "29 Φεβ",
+          "01 Μαΐ",
+          "04 Ιουλ",
+          "12 Οκτ"
+        ],
+        "dia_hora": [
+          "Δευ 9:07 π.μ.",
+          "Τρί 12:00 π.μ.",
+          "Κυρ 12:00 μ.μ.",
+          "Παρ 11:59 μ.μ.",
+          "Πέμ 1:05 μ.μ.",
+          "Σάβ 7:30 π.μ.",
+          "Σάβ 6:45 μ.μ.",
+          "Τετ 4:00 π.μ."
+        ],
+        "dia_mes_hora": [
+          "Δευ 5 Ιαν, 9:07 π.μ.",
+          "Τρί 31 Μαρ, 12:00 π.μ.",
+          "Κυρ 20 Σεπ, 12:00 μ.μ.",
+          "Παρ 25 Δεκ, 11:59 μ.μ.",
+          "Πέμ 29 Φεβ, 1:05 μ.μ.",
+          "Σάβ 1 Μαΐ, 7:30 π.μ.",
+          "Σάβ 4 Ιουλ, 6:45 μ.μ.",
+          "Τετ 12 Οκτ, 4:00 π.μ."
+        ],
+        "completa_hora": [
+          "Δευτέρα 5 Ιανουαρίου 2026 στις 9:07 π.μ.",
+          "Τρίτη 31 Μαρτίου 2026 στις 12:00 π.μ.",
+          "Κυριακή 20 Σεπτεμβρίου 2026 στις 12:00 μ.μ.",
+          "Παρασκευή 25 Δεκεμβρίου 2026 στις 11:59 μ.μ.",
+          "Πέμπτη 29 Φεβρουαρίου 2024 στις 1:05 μ.μ.",
+          "Σάββατο 1 Μαΐου 1999 στις 7:30 π.μ.",
+          "Σάββατο 4 Ιουλίου 2026 στις 6:45 μ.μ.",
+          "Τετάρτη 12 Οκτωβρίου 1492 στις 4:00 π.μ."
+        ]
+      },
       "fecha_dia2": [
         "05 Ιαν 2026",
         "31 Μαρ 2026",
@@ -2251,6 +2503,48 @@
       ]
     },
     "es": {
+      "propios": {
+        "dia2_mes": [
+          "05 ene",
+          "31 mar",
+          "20 sept",
+          "25 dic",
+          "29 feb",
+          "01 may",
+          "04 jul",
+          "12 oct"
+        ],
+        "dia_hora": [
+          "lun, 9:07",
+          "mar, 0:00",
+          "dom, 12:00",
+          "vie, 23:59",
+          "jue, 13:05",
+          "sáb, 7:30",
+          "sáb, 18:45",
+          "mié, 4:00"
+        ],
+        "dia_mes_hora": [
+          "lun, 5 ene, 9:07",
+          "mar, 31 mar, 0:00",
+          "dom, 20 sept, 12:00",
+          "vie, 25 dic, 23:59",
+          "jue, 29 feb, 13:05",
+          "sáb, 1 may, 7:30",
+          "sáb, 4 jul, 18:45",
+          "mié, 12 oct, 4:00"
+        ],
+        "completa_hora": [
+          "lunes, 5 de enero de 2026, 9:07",
+          "martes, 31 de marzo de 2026, 0:00",
+          "domingo, 20 de septiembre de 2026, 12:00",
+          "viernes, 25 de diciembre de 2026, 23:59",
+          "jueves, 29 de febrero de 2024, 13:05",
+          "sábado, 1 de mayo de 1999, 7:30",
+          "sábado, 4 de julio de 2026, 18:45",
+          "miércoles, 12 de octubre de 1492, 4:00"
+        ]
+      },
       "fecha_dia2": [
         "05 ene 2026",
         "31 mar 2026",
@@ -2413,6 +2707,48 @@
       ]
     },
     "et": {
+      "propios": {
+        "dia2_mes": [
+          "05. jaan",
+          "31. märts",
+          "20. sept",
+          "25. dets",
+          "29. veebr",
+          "01. mai",
+          "04. juuli",
+          "12. okt"
+        ],
+        "dia_hora": [
+          "E 09:07",
+          "T 00:00",
+          "P 12:00",
+          "R 23:59",
+          "N 13:05",
+          "L 07:30",
+          "L 18:45",
+          "K 04:00"
+        ],
+        "dia_mes_hora": [
+          "E, 5. jaan, 9:07",
+          "T, 31. märts, 0:00",
+          "P, 20. sept, 12:00",
+          "R, 25. dets, 23:59",
+          "N, 29. veebr, 13:05",
+          "L, 1. mai, 7:30",
+          "L, 4. juuli, 18:45",
+          "K, 12. okt, 4:00"
+        ],
+        "completa_hora": [
+          "esmaspäev, 5. jaanuar 2026, kell 09:07",
+          "teisipäev, 31. märts 2026, kell 00:00",
+          "pühapäev, 20. september 2026, kell 12:00",
+          "reede, 25. detsember 2026, kell 23:59",
+          "neljapäev, 29. veebruar 2024, kell 13:05",
+          "laupäev, 1. mai 1999, kell 07:30",
+          "laupäev, 4. juuli 2026, kell 18:45",
+          "kolmapäev, 12. oktoober 1492, kell 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. jaan 2026",
         "31. märts 2026",
@@ -2575,6 +2911,48 @@
       ]
     },
     "fi": {
+      "propios": {
+        "dia2_mes": [
+          "05.1.",
+          "31.3.",
+          "20.9.",
+          "25.12.",
+          "29.2.",
+          "01.5.",
+          "04.7.",
+          "12.10."
+        ],
+        "dia_hora": [
+          "ma 9.07",
+          "ti 0.00",
+          "su 12.00",
+          "pe 23.59",
+          "to 13.05",
+          "la 7.30",
+          "la 18.45",
+          "ke 4.00"
+        ],
+        "dia_mes_hora": [
+          "ma 5.1. klo 9.07",
+          "ti 31.3. klo 0.00",
+          "su 20.9. klo 12.00",
+          "pe 25.12. klo 23.59",
+          "to 29.2. klo 13.05",
+          "la 1.5. klo 7.30",
+          "la 4.7. klo 18.45",
+          "ke 12.10. klo 4.00"
+        ],
+        "completa_hora": [
+          "maanantai 5. tammikuuta 2026 klo 9.07",
+          "tiistai 31. maaliskuuta 2026 klo 0.00",
+          "sunnuntai 20. syyskuuta 2026 klo 12.00",
+          "perjantai 25. joulukuuta 2026 klo 23.59",
+          "torstai 29. helmikuuta 2024 klo 13.05",
+          "lauantai 1. toukokuuta 1999 klo 7.30",
+          "lauantai 4. heinäkuuta 2026 klo 18.45",
+          "keskiviikko 12. lokakuuta 1492 klo 4.00"
+        ]
+      },
       "fecha_dia2": [
         "05.1.2026",
         "31.3.2026",
@@ -2737,6 +3115,48 @@
       ]
     },
     "fr": {
+      "propios": {
+        "dia2_mes": [
+          "05 janv.",
+          "31 mars",
+          "20 sept.",
+          "25 déc.",
+          "29 févr.",
+          "01 mai",
+          "04 juil.",
+          "12 oct."
+        ],
+        "dia_hora": [
+          "lun. 09:07",
+          "mar. 00:00",
+          "dim. 12:00",
+          "ven. 23:59",
+          "jeu. 13:05",
+          "sam. 07:30",
+          "sam. 18:45",
+          "mer. 04:00"
+        ],
+        "dia_mes_hora": [
+          "lun. 5 janv., 9:07",
+          "mar. 31 mars, 0:00",
+          "dim. 20 sept., 12:00",
+          "ven. 25 déc., 23:59",
+          "jeu. 29 févr., 13:05",
+          "sam. 1 mai, 7:30",
+          "sam. 4 juil., 18:45",
+          "mer. 12 oct., 4:00"
+        ],
+        "completa_hora": [
+          "lundi 5 janvier 2026 à 09:07",
+          "mardi 31 mars 2026 à 00:00",
+          "dimanche 20 septembre 2026 à 12:00",
+          "vendredi 25 décembre 2026 à 23:59",
+          "jeudi 29 février 2024 à 13:05",
+          "samedi 1 mai 1999 à 07:30",
+          "samedi 4 juillet 2026 à 18:45",
+          "mercredi 12 octobre 1492 à 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 janv. 2026",
         "31 mars 2026",
@@ -2899,6 +3319,48 @@
       ]
     },
     "ga": {
+      "propios": {
+        "dia2_mes": [
+          "05 Ean",
+          "31 Márta",
+          "20 MFómh",
+          "25 Noll",
+          "29 Feabh",
+          "01 Beal",
+          "04 Iúil",
+          "12 DFómh"
+        ],
+        "dia_hora": [
+          "Luan 09:07",
+          "Máirt 00:00",
+          "Domh 12:00",
+          "Aoine 23:59",
+          "Déar 13:05",
+          "Sath 07:30",
+          "Sath 18:45",
+          "Céad 04:00"
+        ],
+        "dia_mes_hora": [
+          "Luan 5 Ean, 9:07",
+          "Máirt 31 Márta, 0:00",
+          "Domh 20 MFómh, 12:00",
+          "Aoine 25 Noll, 23:59",
+          "Déar 29 Feabh, 13:05",
+          "Sath 1 Beal, 7:30",
+          "Sath 4 Iúil, 18:45",
+          "Céad 12 DFómh, 4:00"
+        ],
+        "completa_hora": [
+          "Dé Luain 5 Eanáir 2026 ag 09:07",
+          "Dé Máirt 31 Márta 2026 ag 00:00",
+          "Dé Domhnaigh 20 Meán Fómhair 2026 ag 12:00",
+          "Dé hAoine 25 Nollaig 2026 ag 23:59",
+          "Déardaoin 29 Feabhra 2024 ag 13:05",
+          "Dé Sathairn 1 Bealtaine 1999 ag 07:30",
+          "Dé Sathairn 4 Iúil 2026 ag 18:45",
+          "Dé Céadaoin 12 Deireadh Fómhair 1492 ag 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 Ean 2026",
         "31 Márta 2026",
@@ -3061,6 +3523,48 @@
       ]
     },
     "hr": {
+      "propios": {
+        "dia2_mes": [
+          "05. sij",
+          "31. ožu",
+          "20. ruj",
+          "25. pro",
+          "29. velj",
+          "01. svi",
+          "04. srp",
+          "12. lis"
+        ],
+        "dia_hora": [
+          "pon 09:07",
+          "uto 00:00",
+          "ned 12:00",
+          "pet 23:59",
+          "čet 13:05",
+          "sub 07:30",
+          "sub 18:45",
+          "sri 04:00"
+        ],
+        "dia_mes_hora": [
+          "pon, 5. sij 9:07",
+          "uto, 31. ožu 0:00",
+          "ned, 20. ruj 12:00",
+          "pet, 25. pro 23:59",
+          "čet, 29. velj 13:05",
+          "sub, 1. svi 7:30",
+          "sub, 4. srp 18:45",
+          "sri, 12. lis 4:00"
+        ],
+        "completa_hora": [
+          "ponedjeljak, 5. siječnja 2026. u 09:07",
+          "utorak, 31. ožujka 2026. u 00:00",
+          "nedjelja, 20. rujna 2026. u 12:00",
+          "petak, 25. prosinca 2026. u 23:59",
+          "četvrtak, 29. veljače 2024. u 13:05",
+          "subota, 1. svibnja 1999. u 07:30",
+          "subota, 4. srpnja 2026. u 18:45",
+          "srijeda, 12. listopada 1492. u 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. sij 2026.",
         "31. ožu 2026.",
@@ -3223,6 +3727,48 @@
       ]
     },
     "hu": {
+      "propios": {
+        "dia2_mes": [
+          "jan. 05.",
+          "márc. 31.",
+          "szept. 20.",
+          "dec. 25.",
+          "febr. 29.",
+          "máj. 01.",
+          "júl. 04.",
+          "okt. 12."
+        ],
+        "dia_hora": [
+          "H 09:07",
+          "K 00:00",
+          "V 12:00",
+          "P 23:59",
+          "Cs 13:05",
+          "Szo 07:30",
+          "Szo 18:45",
+          "Sze 04:00"
+        ],
+        "dia_mes_hora": [
+          "jan. 5., H 9:07",
+          "márc. 31., K 0:00",
+          "szept. 20., V 12:00",
+          "dec. 25., P 23:59",
+          "febr. 29., Cs 13:05",
+          "máj. 1., Szo 7:30",
+          "júl. 4., Szo 18:45",
+          "okt. 12., Sze 4:00"
+        ],
+        "completa_hora": [
+          "2026. január 5., hétfő 9:07",
+          "2026. március 31., kedd 0:00",
+          "2026. szeptember 20., vasárnap 12:00",
+          "2026. december 25., péntek 23:59",
+          "2024. február 29., csütörtök 13:05",
+          "1999. május 1., szombat 7:30",
+          "2026. július 4., szombat 18:45",
+          "1492. október 12., szerda 4:00"
+        ]
+      },
       "fecha_dia2": [
         "2026. jan. 05.",
         "2026. márc. 31.",
@@ -3385,6 +3931,48 @@
       ]
     },
     "is": {
+      "propios": {
+        "dia2_mes": [
+          "05. jan.",
+          "31. mar.",
+          "20. sep.",
+          "25. des.",
+          "29. feb.",
+          "01. maí",
+          "04. júl.",
+          "12. okt."
+        ],
+        "dia_hora": [
+          "mán., 09:07",
+          "þri., 00:00",
+          "sun., 12:00",
+          "fös., 23:59",
+          "fim., 13:05",
+          "lau., 07:30",
+          "lau., 18:45",
+          "mið., 04:00"
+        ],
+        "dia_mes_hora": [
+          "mán., 5. jan., 9:07",
+          "þri., 31. mar., 0:00",
+          "sun., 20. sep., 12:00",
+          "fös., 25. des., 23:59",
+          "fim., 29. feb., 13:05",
+          "lau., 1. maí, 7:30",
+          "lau., 4. júl., 18:45",
+          "mið., 12. okt., 4:00"
+        ],
+        "completa_hora": [
+          "mánudagur, 5. janúar 2026 kl. 09:07",
+          "þriðjudagur, 31. mars 2026 kl. 00:00",
+          "sunnudagur, 20. september 2026 kl. 12:00",
+          "föstudagur, 25. desember 2026 kl. 23:59",
+          "fimmtudagur, 29. febrúar 2024 kl. 13:05",
+          "laugardagur, 1. maí 1999 kl. 07:30",
+          "laugardagur, 4. júlí 2026 kl. 18:45",
+          "miðvikudagur, 12. október 1492 kl. 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. jan. 2026",
         "31. mar. 2026",
@@ -3547,6 +4135,48 @@
       ]
     },
     "it": {
+      "propios": {
+        "dia2_mes": [
+          "05 gen",
+          "31 mar",
+          "20 set",
+          "25 dic",
+          "29 feb",
+          "01 mag",
+          "04 lug",
+          "12 ott"
+        ],
+        "dia_hora": [
+          "lun 09:07",
+          "mar 00:00",
+          "dom 12:00",
+          "ven 23:59",
+          "gio 13:05",
+          "sab 07:30",
+          "sab 18:45",
+          "mer 04:00"
+        ],
+        "dia_mes_hora": [
+          "lun 5 gen, 9:07",
+          "mar 31 mar, 0:00",
+          "dom 20 set, 12:00",
+          "ven 25 dic, 23:59",
+          "gio 29 feb, 13:05",
+          "sab 1 mag, 7:30",
+          "sab 4 lug, 18:45",
+          "mer 12 ott, 4:00"
+        ],
+        "completa_hora": [
+          "lunedì 5 gennaio 2026 alle ore 09:07",
+          "martedì 31 marzo 2026 alle ore 00:00",
+          "domenica 20 settembre 2026 alle ore 12:00",
+          "venerdì 25 dicembre 2026 alle ore 23:59",
+          "giovedì 29 febbraio 2024 alle ore 13:05",
+          "sabato 1 maggio 1999 alle ore 07:30",
+          "sabato 4 luglio 2026 alle ore 18:45",
+          "mercoledì 12 ottobre 1492 alle ore 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 gen 2026",
         "31 mar 2026",
@@ -3709,6 +4339,48 @@
       ]
     },
     "lt": {
+      "propios": {
+        "dia2_mes": [
+          "01-05",
+          "03-31",
+          "09-20",
+          "12-25",
+          "02-29",
+          "05-01",
+          "07-04",
+          "10-12"
+        ],
+        "dia_hora": [
+          "09:07, pr",
+          "00:00, an",
+          "12:00, sk",
+          "23:59, pn",
+          "13:05, kt",
+          "07:30, št",
+          "18:45, št",
+          "04:00, tr"
+        ],
+        "dia_mes_hora": [
+          "01-05, pr 9:07",
+          "03-31, an 0:00",
+          "09-20, sk 12:00",
+          "12-25, pn 23:59",
+          "02-29, kt 13:05",
+          "05-01, št 7:30",
+          "07-04, št 18:45",
+          "10-12, tr 4:00"
+        ],
+        "completa_hora": [
+          "2026 m. sausio 5 d., pirmadienis 09:07",
+          "2026 m. kovo 31 d., antradienis 00:00",
+          "2026 m. rugsėjo 20 d., sekmadienis 12:00",
+          "2026 m. gruodžio 25 d., penktadienis 23:59",
+          "2024 m. vasario 29 d., ketvirtadienis 13:05",
+          "1999 m. gegužės 1 d., šeštadienis 07:30",
+          "2026 m. liepos 4 d., šeštadienis 18:45",
+          "1492 m. spalio 12 d., trečiadienis 04:00"
+        ]
+      },
       "fecha_dia2": [
         "2026-01-05",
         "2026-03-31",
@@ -3871,6 +4543,48 @@
       ]
     },
     "lv": {
+      "propios": {
+        "dia2_mes": [
+          "05. janv.",
+          "31. marts",
+          "20. sept.",
+          "25. dec.",
+          "29. febr.",
+          "01. maijs",
+          "04. jūl.",
+          "12. okt."
+        ],
+        "dia_hora": [
+          "pirmd., 09:07",
+          "otrd., 00:00",
+          "svētd., 12:00",
+          "piektd., 23:59",
+          "ceturtd., 13:05",
+          "sestd., 07:30",
+          "sestd., 18:45",
+          "trešd., 04:00"
+        ],
+        "dia_mes_hora": [
+          "pirmd., 5. janv. 9:07",
+          "otrd., 31. marts 0:00",
+          "svētd., 20. sept. 12:00",
+          "piektd., 25. dec. 23:59",
+          "ceturtd., 29. febr. 13:05",
+          "sestd., 1. maijs 7:30",
+          "sestd., 4. jūl. 18:45",
+          "trešd., 12. okt. 4:00"
+        ],
+        "completa_hora": [
+          "pirmdiena, 2026. gada 5. janvāris 09:07",
+          "otrdiena, 2026. gada 31. marts 00:00",
+          "svētdiena, 2026. gada 20. septembris 12:00",
+          "piektdiena, 2026. gada 25. decembris 23:59",
+          "ceturtdiena, 2024. gada 29. februāris 13:05",
+          "sestdiena, 1999. gada 1. maijs 07:30",
+          "sestdiena, 2026. gada 4. jūlijs 18:45",
+          "trešdiena, 1492. gada 12. oktobris 04:00"
+        ]
+      },
       "fecha_dia2": [
         "2026. g. 05. janv.",
         "2026. g. 31. marts",
@@ -4033,6 +4747,48 @@
       ]
     },
     "mt": {
+      "propios": {
+        "dia2_mes": [
+          "Jan 05",
+          "Mar 31",
+          "Set 20",
+          "Diċ 25",
+          "Fra 29",
+          "Mej 01",
+          "Lul 04",
+          "Ott 12"
+        ],
+        "dia_hora": [
+          "Tne 09:07",
+          "Tli 00:00",
+          "Ħad 12:00",
+          "Ġim 23:59",
+          "Ħam 13:05",
+          "Sib 07:30",
+          "Sib 18:45",
+          "Erb 04:00"
+        ],
+        "dia_mes_hora": [
+          "Tne, 5 ta’ Jan 9:07",
+          "Tli, 31 ta’ Mar 0:00",
+          "Ħad, 20 ta’ Set 12:00",
+          "Ġim, 25 ta’ Diċ 23:59",
+          "Ħam, 29 ta’ Fra 13:05",
+          "Sib, 1 ta’ Mej 7:30",
+          "Sib, 4 ta’ Lul 18:45",
+          "Erb, 12 ta’ Ott 4:00"
+        ],
+        "completa_hora": [
+          "It-Tnejn, 5 ta’ Jannar 2026 09:07",
+          "It-Tlieta, 31 ta’ Marzu 2026 00:00",
+          "Il-Ħadd, 20 ta’ Settembru 2026 12:00",
+          "Il-Ġimgħa, 25 ta’ Diċembru 2026 23:59",
+          "Il-Ħamis, 29 ta’ Frar 2024 13:05",
+          "Is-Sibt, 1 ta’ Mejju 1999 07:30",
+          "Is-Sibt, 4 ta’ Lulju 2026 18:45",
+          "L-Erbgħa, 12 ta’ Ottubru 1492 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 Jan 2026",
         "31 Mar 2026",
@@ -4195,6 +4951,48 @@
       ]
     },
     "nb": {
+      "propios": {
+        "dia2_mes": [
+          "05. jan.",
+          "31. mars",
+          "20. sep.",
+          "25. des.",
+          "29. feb.",
+          "01. mai",
+          "04. juli",
+          "12. okt."
+        ],
+        "dia_hora": [
+          "man. kl. 09:07",
+          "tir. kl. 00:00",
+          "søn. kl. 12:00",
+          "fre. kl. 23:59",
+          "tor. kl. 13:05",
+          "lør. kl. 07:30",
+          "lør. kl. 18:45",
+          "ons. kl. 04:00"
+        ],
+        "dia_mes_hora": [
+          "man. 5. jan., 9:07",
+          "tir. 31. mars, 0:00",
+          "søn. 20. sep., 12:00",
+          "fre. 25. des., 23:59",
+          "tor. 29. feb., 13:05",
+          "lør. 1. mai, 7:30",
+          "lør. 4. juli, 18:45",
+          "ons. 12. okt., 4:00"
+        ],
+        "completa_hora": [
+          "mandag 5. januar 2026 kl. 09:07",
+          "tirsdag 31. mars 2026 kl. 00:00",
+          "søndag 20. september 2026 kl. 12:00",
+          "fredag 25. desember 2026 kl. 23:59",
+          "torsdag 29. februar 2024 kl. 13:05",
+          "lørdag 1. mai 1999 kl. 07:30",
+          "lørdag 4. juli 2026 kl. 18:45",
+          "onsdag 12. oktober 1492 kl. 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. jan. 2026",
         "31. mars 2026",
@@ -4357,6 +5155,48 @@
       ]
     },
     "nl": {
+      "propios": {
+        "dia2_mes": [
+          "05 jan",
+          "31 mrt",
+          "20 sep",
+          "25 dec",
+          "29 feb",
+          "01 mei",
+          "04 jul",
+          "12 okt"
+        ],
+        "dia_hora": [
+          "ma 09:07",
+          "di 00:00",
+          "zo 12:00",
+          "vr 23:59",
+          "do 13:05",
+          "za 07:30",
+          "za 18:45",
+          "wo 04:00"
+        ],
+        "dia_mes_hora": [
+          "ma 5 jan, 9:07",
+          "di 31 mrt, 0:00",
+          "zo 20 sep, 12:00",
+          "vr 25 dec, 23:59",
+          "do 29 feb, 13:05",
+          "za 1 mei, 7:30",
+          "za 4 jul, 18:45",
+          "wo 12 okt, 4:00"
+        ],
+        "completa_hora": [
+          "maandag 5 januari 2026 om 09:07",
+          "dinsdag 31 maart 2026 om 00:00",
+          "zondag 20 september 2026 om 12:00",
+          "vrijdag 25 december 2026 om 23:59",
+          "donderdag 29 februari 2024 om 13:05",
+          "zaterdag 1 mei 1999 om 07:30",
+          "zaterdag 4 juli 2026 om 18:45",
+          "woensdag 12 oktober 1492 om 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 jan 2026",
         "31 mrt 2026",
@@ -4519,6 +5359,48 @@
       ]
     },
     "pl": {
+      "propios": {
+        "dia2_mes": [
+          "05 sty",
+          "31 mar",
+          "20 wrz",
+          "25 gru",
+          "29 lut",
+          "01 maj",
+          "04 lip",
+          "12 paź"
+        ],
+        "dia_hora": [
+          "pon., 09:07",
+          "wt., 00:00",
+          "niedz., 12:00",
+          "pt., 23:59",
+          "czw., 13:05",
+          "sob., 07:30",
+          "sob., 18:45",
+          "śr., 04:00"
+        ],
+        "dia_mes_hora": [
+          "pon., 5 sty, 9:07",
+          "wt., 31 mar, 0:00",
+          "niedz., 20 wrz, 12:00",
+          "pt., 25 gru, 23:59",
+          "czw., 29 lut, 13:05",
+          "sob., 1 maj, 7:30",
+          "sob., 4 lip, 18:45",
+          "śr., 12 paź, 4:00"
+        ],
+        "completa_hora": [
+          "poniedziałek, 5 stycznia 2026 09:07",
+          "wtorek, 31 marca 2026 00:00",
+          "niedziela, 20 września 2026 12:00",
+          "piątek, 25 grudnia 2026 23:59",
+          "czwartek, 29 lutego 2024 13:05",
+          "sobota, 1 maja 1999 07:30",
+          "sobota, 4 lipca 2026 18:45",
+          "środa, 12 października 1492 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 sty 2026",
         "31 mar 2026",
@@ -4681,6 +5563,48 @@
       ]
     },
     "pt": {
+      "propios": {
+        "dia2_mes": [
+          "05/01",
+          "31/03",
+          "20/09",
+          "25/12",
+          "29/02",
+          "01/05",
+          "04/07",
+          "12/10"
+        ],
+        "dia_hora": [
+          "segunda, 09:07",
+          "terça, 00:00",
+          "domingo, 12:00",
+          "sexta, 23:59",
+          "quinta, 13:05",
+          "sábado, 07:30",
+          "sábado, 18:45",
+          "quarta, 04:00"
+        ],
+        "dia_mes_hora": [
+          "segunda, 5/01, 9:07",
+          "terça, 31/03, 0:00",
+          "domingo, 20/09, 12:00",
+          "sexta, 25/12, 23:59",
+          "quinta, 29/02, 13:05",
+          "sábado, 1/05, 7:30",
+          "sábado, 4/07, 18:45",
+          "quarta, 12/10, 4:00"
+        ],
+        "completa_hora": [
+          "segunda-feira, 5 de janeiro de 2026 às 09:07",
+          "terça-feira, 31 de março de 2026 às 00:00",
+          "domingo, 20 de setembro de 2026 às 12:00",
+          "sexta-feira, 25 de dezembro de 2026 às 23:59",
+          "quinta-feira, 29 de fevereiro de 2024 às 13:05",
+          "sábado, 1 de maio de 1999 às 07:30",
+          "sábado, 4 de julho de 2026 às 18:45",
+          "quarta-feira, 12 de outubro de 1492 às 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05/01/2026",
         "31/03/2026",
@@ -4843,6 +5767,48 @@
       ]
     },
     "ro": {
+      "propios": {
+        "dia2_mes": [
+          "05 ian.",
+          "31 mar.",
+          "20 sept.",
+          "25 dec.",
+          "29 feb.",
+          "01 mai",
+          "04 iul.",
+          "12 oct."
+        ],
+        "dia_hora": [
+          "lun. 09:07",
+          "mar. 00:00",
+          "dum. 12:00",
+          "vin. 23:59",
+          "joi 13:05",
+          "sâm. 07:30",
+          "sâm. 18:45",
+          "mie. 04:00"
+        ],
+        "dia_mes_hora": [
+          "lun., 5 ian., 9:07",
+          "mar., 31 mar., 0:00",
+          "dum., 20 sept., 12:00",
+          "vin., 25 dec., 23:59",
+          "joi, 29 feb., 13:05",
+          "sâm., 1 mai, 7:30",
+          "sâm., 4 iul., 18:45",
+          "mie., 12 oct., 4:00"
+        ],
+        "completa_hora": [
+          "luni, 5 ianuarie 2026 la 09:07",
+          "marți, 31 martie 2026 la 00:00",
+          "duminică, 20 septembrie 2026 la 12:00",
+          "vineri, 25 decembrie 2026 la 23:59",
+          "joi, 29 februarie 2024 la 13:05",
+          "sâmbătă, 1 mai 1999 la 07:30",
+          "sâmbătă, 4 iulie 2026 la 18:45",
+          "miercuri, 12 octombrie 1492 la 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 ian. 2026",
         "31 mar. 2026",
@@ -5005,6 +5971,48 @@
       ]
     },
     "sk": {
+      "propios": {
+        "dia2_mes": [
+          "05. 1.",
+          "31. 3.",
+          "20. 9.",
+          "25. 12.",
+          "29. 2.",
+          "01. 5.",
+          "04. 7.",
+          "12. 10."
+        ],
+        "dia_hora": [
+          "po 09:07",
+          "ut 00:00",
+          "ne 12:00",
+          "pi 23:59",
+          "št 13:05",
+          "so 07:30",
+          "so 18:45",
+          "st 04:00"
+        ],
+        "dia_mes_hora": [
+          "po 5. 1., 9:07",
+          "ut 31. 3., 0:00",
+          "ne 20. 9., 12:00",
+          "pi 25. 12., 23:59",
+          "št 29. 2., 13:05",
+          "so 1. 5., 7:30",
+          "so 4. 7., 18:45",
+          "st 12. 10., 4:00"
+        ],
+        "completa_hora": [
+          "pondelok 5. januára 2026 o 9:07",
+          "utorok 31. marca 2026 o 0:00",
+          "nedeľa 20. septembra 2026 o 12:00",
+          "piatok 25. decembra 2026 o 23:59",
+          "štvrtok 29. februára 2024 o 13:05",
+          "sobota 1. mája 1999 o 7:30",
+          "sobota 4. júla 2026 o 18:45",
+          "streda 12. októbra 1492 o 4:00"
+        ]
+      },
       "fecha_dia2": [
         "05. 1. 2026",
         "31. 3. 2026",
@@ -5167,6 +6175,48 @@
       ]
     },
     "sl": {
+      "propios": {
+        "dia2_mes": [
+          "05. jan.",
+          "31. mar.",
+          "20. sep.",
+          "25. dec.",
+          "29. feb.",
+          "01. maj",
+          "04. jul.",
+          "12. okt."
+        ],
+        "dia_hora": [
+          "pon., 09:07",
+          "tor., 00:00",
+          "ned., 12:00",
+          "pet., 23:59",
+          "čet., 13:05",
+          "sob., 07:30",
+          "sob., 18:45",
+          "sre., 04:00"
+        ],
+        "dia_mes_hora": [
+          "pon., 5. jan., 9:07",
+          "tor., 31. mar., 0:00",
+          "ned., 20. sep., 12:00",
+          "pet., 25. dec., 23:59",
+          "čet., 29. feb., 13:05",
+          "sob., 1. maj, 7:30",
+          "sob., 4. jul., 18:45",
+          "sre., 12. okt., 4:00"
+        ],
+        "completa_hora": [
+          "ponedeljek, 5. januar 2026 ob 09:07",
+          "torek, 31. marec 2026 ob 00:00",
+          "nedelja, 20. september 2026 ob 12:00",
+          "petek, 25. december 2026 ob 23:59",
+          "četrtek, 29. februar 2024 ob 13:05",
+          "sobota, 1. maj 1999 ob 07:30",
+          "sobota, 4. julij 2026 ob 18:45",
+          "sreda, 12. oktober 1492 ob 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05. jan. 2026",
         "31. mar. 2026",
@@ -5329,6 +6379,48 @@
       ]
     },
     "sv": {
+      "propios": {
+        "dia2_mes": [
+          "05 jan.",
+          "31 mars",
+          "20 sep.",
+          "25 dec.",
+          "29 feb.",
+          "01 maj",
+          "04 juli",
+          "12 okt."
+        ],
+        "dia_hora": [
+          "mån 09:07",
+          "tis 00:00",
+          "sön 12:00",
+          "fre 23:59",
+          "tors 13:05",
+          "lör 07:30",
+          "lör 18:45",
+          "ons 04:00"
+        ],
+        "dia_mes_hora": [
+          "mån 5 jan. 9:07",
+          "tis 31 mars 0:00",
+          "sön 20 sep. 12:00",
+          "fre 25 dec. 23:59",
+          "tors 29 feb. 13:05",
+          "lör 1 maj 7:30",
+          "lör 4 juli 18:45",
+          "ons 12 okt. 4:00"
+        ],
+        "completa_hora": [
+          "måndag 5 januari 2026 kl. 09:07",
+          "tisdag 31 mars 2026 kl. 00:00",
+          "söndag 20 september 2026 kl. 12:00",
+          "fredag 25 december 2026 kl. 23:59",
+          "torsdag 29 februari 2024 kl. 13:05",
+          "lördag 1 maj 1999 kl. 07:30",
+          "lördag 4 juli 2026 kl. 18:45",
+          "onsdag 12 oktober 1492 kl. 04:00"
+        ]
+      },
       "fecha_dia2": [
         "05 jan. 2026",
         "31 mars 2026",

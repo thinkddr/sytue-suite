@@ -25,15 +25,14 @@ import {
 import {
   AperturaDriveCifrado,
   MiniaturasCifradas,
-  abrirDriveCifrado,
   carpetaFotos,
   destinoCifrado,
-  driveEnBoveda,
   fotosCifradas,
   leerFotoCifrada,
   motivoDriveCifrado,
   nombreLibre,
 } from './driveCifrado.js';
+import { abrirDriveCifrado, driveEnBoveda } from '@sytue/shell/drive-boveda';
 import { subirFotos } from './subida.js';
 
 const original = globalThis.fetch;

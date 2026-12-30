@@ -26,7 +26,7 @@ import (
 //
 // Cuánto tarda dar de alta un contacto con 300, 2.000 y 20.000 en la libreta, importar
 // un CSV de 2.000 filas en una libreta vacía y leer la instantánea sin cambios, en el
-// almacén en claro de Sytue Office (como `cmd-local/contacts`). Los números están en
+// almacén en claro de Sytue Office (como `local/apps/contacts`). Los números están en
 // SYTUE-OFFICE.md («Pendiente», «Mail»):
 //
 //	go test -tags goolm -run '^$' -bench 'Alta|ImportarCSV|SnapshotSinCambios' -benchtime 10x ./contacts/

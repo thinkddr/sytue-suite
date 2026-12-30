@@ -22,6 +22,7 @@ import {
   cellText,
   dataQueryErrorMessage,
   errorMessageFrom,
+  kindOfSpec,
   parseConnection,
   parseConnections,
   parseExecuteResult,
@@ -31,6 +32,8 @@ import {
   resultToGrid,
   sanitizeExternalTable,
   sanitizeQuerySpec,
+  SQL_KINDS,
+  sslModes,
   type ConnectionForm,
   type QueryForm,
   type RestConnConfig,
@@ -591,4 +594,23 @@ test('connection_owner_only y can_edit: traduce el código e informa si la conex
   expect(canEditConnection(propia)).toBe(true);
   expect(canEditConnection(null)).toBe(false);
   expect(canEditConnection(undefined)).toBe(false);
+});
+
+test('cada base de datos manda su consulta con su clave y vuelve al formulario', () => {
+  for (const kind of SQL_KINDS) {
+    const spec = buildQuerySpec({ ...querySpecToForm({}, kind), sql: ' SELECT 1 ' });
+    expect(spec).toEqual({ [kind]: { sql: 'SELECT 1' } });
+    expect(sanitizeQuerySpec({ ...spec, otra: 1 })).toEqual(spec);
+    expect(kindOfSpec(spec!)).toBe(kind);
+    expect(querySpecToForm(spec!, kind).sql).toBe('SELECT 1');
+    expect(
+      parseConnections({ connections: [{ id: '1', name: 'BD', kind, config: {} }] })[0]?.kind,
+    ).toBe(kind);
+  }
+});
+
+test('los modos de cifrado que se ofrecen son los que admite cada motor', () => {
+  expect(sslModes('postgres')[0]).toBe('prefer');
+  expect(sslModes('mysql')).not.toContain('prefer');
+  expect(sslModes('sqlserver')[0]).toBe('require');
 });

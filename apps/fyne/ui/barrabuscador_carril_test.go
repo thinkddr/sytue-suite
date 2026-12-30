@@ -13,8 +13,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
-// TestElBuscadorDelCarrilEnfocadoSigueSiendoUnVelo: en el teléfono (y en Marco a
-// cualquier ancho) el buscador de la suite va sobre la barra de color, con el relleno en
+// TestElBuscadorDelCarrilEnfocadoSigueSiendoUnVelo: en el teléfono
+// el buscador de la suite va sobre la barra de color, con el relleno en
 // velo translúcido (`sidebar-field`). Enfocado, el aro RELLENO de siempre se veía entero
 // a través del velo y el campo quedaba como una píldora maciza del color de foco, con el
 // texto a ~1,3:1 (auditoría del 2026-11-24). El aro va abierto: dentro del campo sigue el

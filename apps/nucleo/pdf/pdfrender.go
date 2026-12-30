@@ -89,6 +89,9 @@ type OpcionesRender struct {
 	LineasFinas bool
 	// Sobreimpresion simula la sobreimpresión CMYK y de tintas directas (SepararTintasPDF).
 	Sobreimpresion bool
+	// SinPapel deja transparente lo que la página no pinta (RenderizarPaginaRGBA), en vez del blanco
+	// del papel: para quien quiere la silueta de lo pintado.
+	SinPapel bool
 
 	// trozo, si no está vacío, son los píxeles de la página que se quieren (RenderizarPaginaRGBA):
 	// los que saldrían pintándola entera —en un borde puede cambiar el redondeo—, sin pagar el resto.
@@ -658,7 +661,9 @@ func (d *PDFDoc) pintarPagina(i int, p PDFPagina, escala float64, opts OpcionesR
 	if r.sinSitio {
 		return d.pintarEnDos(i, p, escala, opts, r.dst.Rect)
 	}
-	r.sobrePapel()
+	if !opts.SinPapel {
+		r.sobrePapel()
+	}
 	return r.dst, nil
 }
 

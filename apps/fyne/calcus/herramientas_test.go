@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -38,6 +39,27 @@ type vectoresHerramientas struct {
 		Sale  string
 	} `json:"csv"` //nolint:tagliatelle // el nombre lo fija la web
 	Nombres []struct{ Base, Hoja, Sale string }
+
+	Analisis, Minigraficos, Dinamicas []casoAnalisis
+}
+
+// casoAnalisis es uno de «Análisis rápido»: Sale es lo que se escribe o por qué no se puede.
+type casoAnalisis struct {
+	Nombre          string
+	Numeros, Llenas []string
+	Sel             string
+	Topes           *struct{ Cols, Filas int }
+	Total, Side     string
+	Sale            any
+}
+
+func (x casoAnalisis) lector() lectorHoja {
+	return lectorHoja{
+		esNumero: func(c, f int) bool { return slices.Contains(x.Numeros, Ref(c, f)) },
+		vacia: func(c, f int) bool {
+			return !slices.Contains(x.Numeros, Ref(c, f)) && !slices.Contains(x.Llenas, Ref(c, f))
+		},
+	}
 }
 
 func leerHerramientas(t *testing.T) vectoresHerramientas {

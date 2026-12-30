@@ -184,7 +184,7 @@ test('Reciente: fijar guarda solo lo justo, y quitar se deshace', async () => {
       ],
     },
   });
-  await pintar(<Reciente locale="es" forma="carril" dueno={dueno} hrefDrive="https://d.test" />);
+  await pintar(<Reciente locale="es" dueno={dueno} hrefDrive="https://d.test" />);
   await pulsar(boton('Acciones de «Informe»'));
   await pulsar(boton('Fijar'));
   expect(JSON.stringify(leerRecientes(dueno).fijados)).not.toContain('secreto');

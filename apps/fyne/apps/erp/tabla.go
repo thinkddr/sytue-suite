@@ -543,9 +543,10 @@ func (r *ordenRenderer) Destroy()                     {}
 func (r *ordenRenderer) Layout(t fyne.Size) {
 	// El aro va a la caja del botón, con su `px-1` por los dos lados.
 	r.aro.Colocar(t)
-	r.rotulo.Colocar(BotonOrdenPX, 0)
+	y := (t.Height - tema.TextoXS.Linea) / 2
+	r.rotulo.Colocar(BotonOrdenPX, y)
 	x := BotonOrdenPX + r.rotulo.Ancho() + SeparaFlecha
-	ui.ColocarTexto(r.flecha, tema.TextoXS, x, 0)
+	ui.ColocarTexto(r.flecha, tema.TextoXS, x, y)
 }
 
 func (r *ordenRenderer) Refresh() {
@@ -679,8 +680,7 @@ func (f *filaCeldas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		// así que en una fila más alta baja la mitad de lo que crece. La cabecera, más
 		// baja que una fila, no crece y se queda donde está.
 		y := f.casillaY + max(t.Height-AltoFilaERP, 0)/2
-		f.casilla.Resize(fyne.NewSize(LadoCasillaNativa, LadoCasillaNativa))
-		f.casilla.Move(fyne.NewPos((f.anchos[0]-LadoCasillaNativa)/2, y))
+		ui.ColocarDiana(f.casilla, fyne.NewPos((f.anchos[0]-LadoCasillaNativa)/2, y), fyne.NewSize(LadoCasillaNativa, LadoCasillaNativa))
 	}
 	for _, p := range f.piezas {
 		px := p.px
@@ -692,8 +692,12 @@ func (f *filaCeldas) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 		if p.derecha {
 			x = f.xDe(p.col) + f.anchos[p.col] - px - m.Width
 		}
-		p.obj.Resize(fyne.NewSize(m.Width, p.alto))
-		p.obj.Move(fyne.NewPos(x, (t.Height-p.alto)/2))
+		alto := p.alto
+		if _, es := p.obj.(*BotonOrden); es { // en una tableta la tabla se ordena con el dedo
+			alto = ui.SueloTactil(alto)
+		}
+		p.obj.Resize(fyne.NewSize(m.Width, alto))
+		p.obj.Move(fyne.NewPos(x, (t.Height-alto)/2))
 	}
 	// Cuántas líneas tiene cada celda, para centrar su bloque.
 	porCol := map[int]int{}

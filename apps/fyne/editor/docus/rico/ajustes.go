@@ -8,6 +8,8 @@ import (
 	"strings"
 
 	"golang.org/x/net/html"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/tablas"
 )
 
 // Los ajustes de TABLA del panel «Ajustes» (`SeccionTabla` de `panels/SettingsPanel.tsx`):
@@ -42,7 +44,7 @@ func (t *Tabla) Bordes() bool {
 	}
 	c := t.Celdas[0].nodo
 	return declaracion(c, "border") != "none" && declaracion(c, "border-style") != "none" &&
-		declaracion(c, "border-top-style") != "none"
+		declaracion(c, "border-top") != "none" && declaracion(c, "border-top-style") != "none"
 }
 
 // PonerBordes pone o quita el `border: none` de todas las celdas (`aplicarBordes`).
@@ -52,16 +54,36 @@ func (t *Tabla) PonerBordes(visibles bool) {
 		v = ""
 	}
 	for _, c := range t.Celdas {
+		quitarDeclaraciones(c.nodo, esBorde)
 		ponerDeclaracion(c.nodo, "border", v)
+	}
+	if visibles {
+		repartirEstilo(t.nodo)
 	}
 }
 
-// CabeceraAlternada dice si la tabla lleva la marca de «Cabecera alternada».
-func (t *Tabla) CabeceraAlternada() bool { return t != nil && tieneAtributo(t.nodo, marcaCabecera) }
+// deCabecera es lo que en una tabla con estilo es la cabecera alternada.
+var deCabecera = []string{tablas.Encabezado, tablas.Filas}
+
+// CabeceraAlternada dice si la tabla lleva la marca de «Cabecera alternada» o, con estilo, sus partes.
+func (t *Tabla) CabeceraAlternada() bool {
+	if e := t.Estilo(); e.Hay() {
+		return !slices.ContainsFunc(deCabecera, func(p string) bool { return !e.Con(p) })
+	}
+	return t != nil && tieneAtributo(t.nodo, marcaCabecera)
+}
 
 // PonerCabeceraAlternada destaca la primera fila (negrita y fondo) y pone bandas en las
 // pares del resto, o lo quita todo (`aplicarCabecera`).
 func (t *Tabla) PonerCabeceraAlternada(activa bool) {
+	if e := t.Estilo(); e.Hay() {
+		for _, p := range deCabecera {
+			if e.Con(p) != activa {
+				t.PonerEstilo("parte:" + p)
+			}
+		}
+		return
+	}
 	for i, fila := range filasDe(t.nodo) {
 		fondo := ""
 		switch {

@@ -64,7 +64,7 @@ func TestCargaContactos(t *testing.T) {
 	)
 }
 
-// abrirContactosMidiendo es lo que hace `cmd-local/contacts` al arrancar, cronometrado:
+// abrirContactosMidiendo es lo que hace `local/apps/contacts` al arrancar, cronometrado:
 // el almacén, el repositorio y su catálogo, y las libretas con la primera página.
 func abrirContactosMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()

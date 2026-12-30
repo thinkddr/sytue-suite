@@ -808,6 +808,15 @@ export class PqVault {
     return this.remembered.forget();
   }
 
+  /**
+   * Empieza a leer lo que este equipo guarda de la bóveda y a preguntar qué hay de nuevo,
+   * sin esperar a que lo pida la app: lo primero que hace todo repositorio es recorrerla.
+   */
+  private warm(): void {
+    this.recordTransport();
+    this.mirror?.warm();
+  }
+
   /** Abre la bóveda PQ del usuario, creando e inscribiendo su identidad en el primer uso. */
   static async open(options: PqVaultOpenOptions): Promise<PqVault> {
     return PqVault.openInternal(options, false);
@@ -869,10 +878,26 @@ export class PqVault {
             }),
             response: undefined as Promise<Response> | undefined,
           };
+    const callSigningKey = (method: 'GET' | 'PUT', body?: unknown): Promise<Response> =>
+      f(`${base}/api/pq-vault/signing-key`, {
+        method,
+        credentials: 'same-origin',
+        ...(body
+          ? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+          : {}),
+        ...(options.signal ? { signal: options.signal } : {}),
+      });
+    // Quien firma (Mail) pregunta en cada apertura si su clave sigue siendo la activa: a la
+    // vez que lo demás, y no al final. Si entretanto cambió, el registro da 409 y se relee.
+    let signingKeys: Promise<Response> | undefined;
     if (early) {
       early.response = readKeys(early.header);
       // Si el bootstrap falla antes, nadie la espera.
       early.response.catch(() => {});
+      if (options.registerSigningKey === true && !options.existing && !forceReset) {
+        signingKeys = callSigningKey('GET');
+        signingKeys.catch(() => {});
+      }
     }
     const bootstrap = await fetchPqVaultBootstrap({
       basePath: base,
@@ -963,15 +988,11 @@ export class PqVault {
       const known = reset ? null : await remembered.read(state);
       options.signal?.throwIfAborted();
       if (known) {
+        // Sin esperar al núcleo (ADR 0105): solo se recuerda un secreto que el núcleo ya
+        // comprobó, y lo guardado va autenticado con la clave, el destinatario y el
+        // envoltorio exactos. Se vuelve a comprobar detrás, con la bóveda ya abierta.
         identityBytes = encoder.encode(known.secret.identity);
-        if (await matches(identityBytes, known).catch(() => false)) {
-          opened = { ok: true, profile: pqVaultProfile, ...known };
-        } else {
-          identityBytes.fill(0);
-          identityBytes = undefined;
-          await remembered.forget();
-        }
-        options.signal?.throwIfAborted();
+        opened = { ok: true, profile: pqVaultProfile, ...known };
       }
       // El estado del servidor con el que se recordará lo que abra el puente.
       let remember: PqVaultStateResponse | null = null;
@@ -1165,18 +1186,13 @@ export class PqVault {
                 scope,
                 signingKey: secret.signing_key,
                 handover: options.handover,
-                call: (method, body) =>
-                  f(`${base}/api/pq-vault/signing-key`, {
-                    method,
-                    credentials: 'same-origin',
-                    ...(body
-                      ? {
-                          headers: { 'content-type': 'application/json' },
-                          body: JSON.stringify(body),
-                        }
-                      : {}),
-                    ...(options.signal ? { signal: options.signal } : {}),
-                  }),
+                call: (method, body) => {
+                  const listed = method === 'GET' ? signingKeys : undefined;
+                  if (!listed) return callSigningKey(method, body);
+                  // Una sola vez: releer es preguntar de nuevo.
+                  signingKeys = undefined;
+                  return listed;
+                },
               }).catch((error: unknown): SigningKeyOutcome => ({
                 status: 'unavailable',
                 // Con el código fijo del fallo cuando lo hay (`signing_failed_crypto_rejected`):
@@ -1197,7 +1213,7 @@ export class PqVault {
       identityBytes = undefined;
       // Sin esperarlo: recordar no es parte de abrir, y si falla se pregunta otra vez.
       if (remember) void remembered.write(remember, keyId, secret);
-      return new PqVault({
+      const vault = new PqVault({
         scope,
         idOrigin: bootstrap.id_origin,
         vaultId,
@@ -1215,6 +1231,20 @@ export class PqVault {
         signingKey: secret.signing_key,
         remembered,
       });
+      if (known) {
+        vault.warm();
+        // Pedirlo arranca además el núcleo, que hará falta para lo primero que no esté ya
+        // en este equipo. Un «no» no debería poder darse: si se da, ni se usa ni se guarda.
+        void matches(keptIdentity, known).then(
+          async (ok) => {
+            if (ok) return;
+            vault.close();
+            await remembered.forget();
+          },
+          () => {}, // Se cerró antes, o el núcleo no arrancó: lo dirá quien lo use.
+        );
+      }
+      return vault;
     } catch (error) {
       identityBytes?.fill(0);
       lifetime.abort();
@@ -1434,6 +1464,8 @@ export class PqVault {
       signal?: AbortSignal,
     ): Promise<MatrixReference> => {
       assertOpen();
+      // Lo que se preguntó antes de publicar ya no es lo último.
+      this.mirror?.dropWarm();
       const res = await this.fetchImpl(`${this.base}/api/pq-vault/records`, {
         method: 'POST',
         credentials: 'same-origin',
@@ -1634,6 +1666,7 @@ export class PqVault {
           }
         }
         signal.throwIfAborted();
+        mirror.dropWarm();
         const res = await this.fetchImpl(`${this.base}/api/pq-vault/erase`, {
           method: 'POST',
           credentials: 'same-origin',

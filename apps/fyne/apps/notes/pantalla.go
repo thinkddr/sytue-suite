@@ -363,7 +363,7 @@ func nuevaPantalla(parent context.Context, work *colaNotas.LocalWork, tr *i18n.T
 	// Notepads es una libreta: marco, menú y barra en el fondo de la página, la hoja en
 	// blanco con su filete y los glifos de una sola tinta (el `data-cromo="papel"` de la
 	// web, ADR 0079). El cromo «papel» lo elige quien abre la ventana (`conjunto.Solo`,
-	// Sytue One, `cmd-local/notes`), no la pantalla: es de toda la app, y una sección no
+	// Sytue One, `local/apps/notes`), no la pantalla: es de toda la app, y una sección no
 	// toca el tema global.
 	p := &Pantalla{
 		svc: svc, tr: tr, loc: l, red: red, win: win,
@@ -1143,6 +1143,14 @@ func (p *Pantalla) ctx() (context.Context, context.CancelFunc) {
 // tenerlo no es estar desconectado.
 func (p *Pantalla) hayRed() bool {
 	return p.red == nil || p.red.State() != offline.Offline
+}
+
+// Recargar vuelve a leer los cuadernos y las etiquetas; el que está abierto sigue abierto.
+func (p *Pantalla) Recargar() {
+	if p.vigente() {
+		p.iniciar(p.cargarCuadernos)
+		p.iniciar(p.cargarEtiquetas)
+	}
 }
 
 // Arrancar hace la primera carga.

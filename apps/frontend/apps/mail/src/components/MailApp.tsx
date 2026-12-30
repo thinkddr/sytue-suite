@@ -328,12 +328,14 @@ function ToastBridge({ apiRef }: { apiRef: RefObject<ToastApi | null> }): null {
 
 function PrivateMailProvider({
   client,
+  nombre,
   children,
 }: {
   client: PrivateMailClient;
+  nombre: string;
   children: JSX.Element;
 }): JSX.Element {
-  const api = useMemo(() => createPrivateMailApi(client), [client]);
+  const api = useMemo(() => createPrivateMailApi(client, nombre), [client, nombre]);
   return <PrivateMailApiContext.Provider value={api}>{children}</PrivateMailApiContext.Provider>;
 }
 
@@ -355,7 +357,7 @@ export function MailApp(props: Props): JSX.Element {
       )}
     >
       {(client) => (
-        <PrivateMailProvider client={client}>
+        <PrivateMailProvider client={client} nombre={props.user.name}>
           <MailAppBody {...props} />
         </PrivateMailProvider>
       )}
@@ -426,7 +428,9 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
   const [anchorIndex, setAnchorIndex] = useState<number | null>(null);
   const [loadingBoxes, setLoadingBoxes] = useState(true);
   const [boxesError, setBoxesError] = useState(false);
-  const [loadingList, setLoadingList] = useState(false);
+  // Empieza cargando: entre elegir la primera carpeta y el efecto que pide su lista hay
+  // un pintado, y con `false` ese pintado decía «No hay correos».
+  const [loadingList, setLoadingList] = useState(true);
   const [listError, setListError] = useState(false);
   // Paginación keyset de la carpeta: cursor de la próxima página («» = no hay más).
   const [folderCursor, setFolderCursor] = useState('');
@@ -736,6 +740,11 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
         : selectedMailbox
           ? mailboxLabel(t, selectedMailbox.name, selectedMailbox.role)
           : '';
+  // Sin carpeta elegida todavía, lo que carga son las CARPETAS: la lista también espera
+  // por ellas. Recién abierta la bóveda descifrarlas tarda segundos, y decir «No hay
+  // correos» mientras tanto es falso.
+  const cargandoVista =
+    esperandoCarpeta || (viewKind === 'mailbox' && !selectedMailbox ? loadingBoxes : loadingList);
   // Una cuenta POP3 no tiene acciones en el proveedor: se lee, no se tría.
   const readOnly =
     Boolean(selectedShared) ||
@@ -1904,7 +1913,7 @@ function MailAppBody({ user, hubBaseUrl, idBaseUrl, locale }: Props): JSX.Elemen
       ? quedanEnMezcla(mezcla)
       : Boolean(folderCursor);
   const cargandoMas = inSearch ? searchLoadingMore : loadingMore;
-  const cargandoLista = inSearch ? searching : loadingList || esperandoCarpeta;
+  const cargandoLista = inSearch ? searching : cargandoVista;
   const [paginasFiltro, setPaginasFiltro] = useState(0);
   useEffect(() => {
     setPaginasFiltro(0);

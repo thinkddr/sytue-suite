@@ -1,0 +1,293 @@
+From 1430d828e1abe05bf9bca6414f5096acab1296cf Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 23:07:52 +0000
+Subject: [PATCH] perf(gl): do not paint the background over itself
+
+A window is usually a few full size rectangles of the background colour, one over the other, on a
+frame that has just been cleared with that colour. Each costs the GPU as much as the whole screen.
+While nothing else has been painted they are skipped, on desktop and mobile.
+
+The frame was also cleared with a colour up to two levels off, because 16 bit channels were divided
+by 255 * 255.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FMTESDjwEd6Z58pBiq
+---
+ FORK-NOTICE.md                            | 10 ++++
+ internal/driver/mobile/driver.go          |  5 +-
+ internal/driver/mobile/edge_bleed_test.go | 12 ++---
+ internal/painter/gl/draw.go               | 37 +++++++++++++
+ internal/painter/gl/gl.go                 |  2 +-
+ internal/painter/gl/painter.go            |  8 ++-
+ internal/painter/gl/programs_test.go      | 63 +++++++++++++++++++++++
+ 7 files changed, 124 insertions(+), 13 deletions(-)
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 71ebb45..0e2f69d 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -24,6 +24,16 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## The background is painted once (after v2.8.5-sytue.7)
++
++- **A rectangle of the background colour is not painted on a frame that is still blank**
++  (`internal/painter/gl`). A window is usually a few full size rectangles of that colour, one over the
++  other, on a frame that was cleared with it, and each costs the GPU as much as the whole screen. The first
++  thing that shows ends it, so what is painted over something else is always painted.
++- **The frame is cleared with the exact colour of the theme.** Upstream divides by 255 × 255 what goes
++  up to 65,535, so a light background came out up to two levels lighter than a rectangle of the same
++  colour. Mobile clears through the painter too, and no longer on its own.
++
+ ## Hiding what is hidden (after v2.8.5-sytue.7)
+ 
+ - **`Hide` on a canvas object that is already hidden does not ask for a frame**, and neither does moving
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index b62cad7..e950cca 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -478,10 +478,7 @@ func (d *driver) paintWindow(window fyne.Window, size fyne.Size) {
+ 
+ 	c.Painter().SetOutputSize(d.currentSize.WidthPx, d.currentSize.HeightPx)
+ 
+-	r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
+-	max16bit := float32(255 * 255)
+-	d.glctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+-	d.glctx.Clear(gl.ColorBufferBit)
++	c.Painter().Clear()
+ 
+ 	var bleed *painter.EdgeBleed
+ 	if c.edgeBleed {
+diff --git a/internal/driver/mobile/edge_bleed_test.go b/internal/driver/mobile/edge_bleed_test.go
+index b042ff3..ebab71c 100644
+--- a/internal/driver/mobile/edge_bleed_test.go
++++ b/internal/driver/mobile/edge_bleed_test.go
+@@ -12,16 +12,10 @@ import (
+ 	"fyne.io/fyne/v2/container"
+ 	"fyne.io/fyne/v2/driver/mobile"
+ 	"fyne.io/fyne/v2/internal"
+-	"fyne.io/fyne/v2/internal/driver/mobile/gl"
+ 	"fyne.io/fyne/v2/internal/painter"
+ 	pgl "fyne.io/fyne/v2/internal/painter/gl"
+ )
+ 
+-type noContext struct{ gl.Context }
+-
+-func (noContext) Clear(gl.Enum)                 {}
+-func (noContext) ClearColor(_, _, _, _ float32) {}
+-
+ type painted struct {
+ 	x, width       float32
+ 	clipX, clipEnd float32
+@@ -34,8 +28,12 @@ type recorder struct {
+ 	clipSize fyne.Size
+ 	seen     map[string]painted
+ 	name     map[fyne.CanvasObject]string
++	cleared  int
+ }
+ 
++// Clear is what tells the GL painter that it can skip the background.
++func (r *recorder) Clear() { r.cleared++ }
++
+ func (r *recorder) SetOutputSize(int, int) {}
+ func (r *recorder) StopClipping()          { r.clipPos, r.clipSize = fyne.Position{}, fyne.Size{} }
+ func (r *recorder) StartClipping(p fyne.Position, s fyne.Size) {
+@@ -66,12 +64,12 @@ func TestPaintWindow_EdgeBleed(t *testing.T) {
+ 	c.device.safeLeft, c.device.safeRight = 84, 0
+ 	defer func() { c.device.safeLeft = 0 }()
+ 	c.Resize(fyne.NewSize(678, 466))
+-	d.glctx = noContext{}
+ 
+ 	paint := func() map[string]painted {
+ 		r := &recorder{seen: map[string]painted{}, name: map[fyne.CanvasObject]string{bar: "bar", row: "row", card: "card"}}
+ 		c.SetPainter(r)
+ 		d.paintWindow(w, c.size)
++		assert.Equal(t, 1, r.cleared, "each frame is cleared by its painter")
+ 		return r.seen
+ 	}
+ 	seen := paint()
+diff --git a/internal/painter/gl/draw.go b/internal/painter/gl/draw.go
+index 29ffd75..f52c06d 100644
+--- a/internal/painter/gl/draw.go
++++ b/internal/painter/gl/draw.go
+@@ -412,7 +412,44 @@ func (p *painter) drawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, pos fyn
+ 	p.logError()
+ }
+ 
++// isBackground reports whether painting o on a blank frame would leave it as it is. Windows are
++// usually built from a few full size rectangles of the background colour, one over the other, and
++// each one costs the GPU as much as the whole screen.
++func (p *painter) isBackground(o fyne.CanvasObject) bool {
++	switch obj := o.(type) {
++	case fyne.Widget, *fyne.Container: // their objects are painted one by one after them
++		return true
++	case *paint.WideRectangle:
++		o = obj.Rectangle
++	}
++	rect, ok := o.(*canvas.Rectangle)
++	if !ok || rect.Painter != nil || paint.IsShadowVisible(rect.Shadow) {
++		return false
++	}
++	if rect.StrokeWidth != 0 && rect.StrokeColor != nil {
++		if _, _, _, a := rect.StrokeColor.RGBA(); a != 0 {
++			return false
++		}
++	}
++	if rect.FillColor == nil {
++		return true
++	}
++	r, g, b, a := rect.FillColor.RGBA()
++	if a == 0 {
++		return true
++	}
++	br, bg, bb, ba := p.background.RGBA()
++	return a == 0xffff && r == br && g == bg && b == bb && a == ba
++}
++
+ func (p *painter) drawObject(o fyne.CanvasObject, pos fyne.Position, frame fyne.Size, clip *internal.ClipItem) {
++	if p.blank {
++		if p.isBackground(o) {
++			return
++		}
++		p.blank = false
++	}
++
+ 	switch obj := o.(type) {
+ 	case *canvas.Blur:
+ 		p.drawBlur(obj, pos, frame)
+diff --git a/internal/painter/gl/gl.go b/internal/painter/gl/gl.go
+index e8f422f..06cafc6 100644
+--- a/internal/painter/gl/gl.go
++++ b/internal/painter/gl/gl.go
+@@ -10,7 +10,7 @@ import (
+ 
+ const (
+ 	floatSize = 4
+-	max16bit  = float32(255 * 255)
++	max16bit  = float32(0xffff)
+ )
+ 
+ // logGLError logs error in the GL renderer.
+diff --git a/internal/painter/gl/painter.go b/internal/painter/gl/painter.go
+index 649b270..a2a74dd 100644
+--- a/internal/painter/gl/painter.go
++++ b/internal/painter/gl/painter.go
+@@ -4,6 +4,7 @@ package gl
+ import (
+ 	"fmt"
+ 	"image"
++	"image/color"
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
+@@ -67,6 +68,9 @@ type painter struct {
+ 	maxTextureSize       int
+ 	clippedTextTextures  map[*canvas.Text]clippedTextTexture
+ 	viewportOffsetY      int // y of the viewport within the framebuffer (GL origin)
++
++	blank      bool        // nothing but the background has been painted since Clear
++	background color.Color // what Clear filled the frame with
+ }
+ 
+ // Declare conformity to Painter interface
+@@ -95,7 +99,9 @@ func (p *painter) Clear() {
+ 	if p.ctx == nil {
+ 		return
+ 	}
+-	r, g, b, a := theme.Color(theme.ColorNameBackground).RGBA()
++	p.background = theme.Color(theme.ColorNameBackground)
++	p.blank = true
++	r, g, b, a := p.background.RGBA()
+ 	p.ctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+ 	p.ctx.Clear(bitColorBuffer | bitDepthBuffer)
+ 	p.logError()
+diff --git a/internal/painter/gl/programs_test.go b/internal/painter/gl/programs_test.go
+index bbdeb4f..7a5a4cc 100644
+--- a/internal/painter/gl/programs_test.go
++++ b/internal/painter/gl/programs_test.go
+@@ -6,7 +6,11 @@ import (
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/container"
++	paint "fyne.io/fyne/v2/internal/painter"
+ 	"fyne.io/fyne/v2/test"
++	"fyne.io/fyne/v2/theme"
++	"fyne.io/fyne/v2/widget"
+ )
+ 
+ // fakeContext takes the calls that building a program and drawing a shape make.
+@@ -15,6 +19,7 @@ type fakeContext struct {
+ 
+ 	linked      int // programs linked so far
+ 	drawn       int
++	cleared     [4]float32
+ 	staleErrors int // errors left over from earlier calls, until read
+ }
+ 
+@@ -88,3 +93,61 @@ func TestProgramSpecs_NameAShader(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func (f *fakeContext) Clear(uint32) {}
++func (f *fakeContext) ClearColor(r, g, b, a float32) {
++	f.cleared = [4]float32{r, g, b, a}
++}
++
++func TestPainter_SkipsTheBackgroundOnABlankFrame(t *testing.T) {
++	test.NewTempApp(t)
++	test.ApplyTheme(t, lightBackground{test.Theme()})
++	ctx := &fakeContext{}
++	p := NewPainter(test.NewCanvas(), nil).(*painter)
++	p.ctx = ctx
++	p.programs = new(programSet)
++	background := theme.Color(theme.ColorNameBackground)
++	drawn := func(o fyne.CanvasObject) bool {
++		before := ctx.drawn
++		o.Resize(fyne.NewSize(10, 10))
++		p.drawObject(o, fyne.NewPos(0, 0), fyne.NewSize(100, 100), nil)
++		return ctx.drawn > before
++	}
++
++	p.Clear()
++	// What is skipped has to be the very colour the frame was cleared with.
++	r, g, b, a := getFragmentColor(background)
++	if want := [4]float32{r, g, b, a}; ctx.cleared != want {
++		t.Errorf("cleared with %v, a rectangle of that colour paints %v", ctx.cleared, want)
++	}
++	wide := &paint.WideRectangle{Rectangle: canvas.NewRectangle(background), Width: 20}
++	for i, o := range []fyne.CanvasObject{container.NewStack(), widget.NewLabel("text"), canvas.NewRectangle(background), wide, canvas.NewRectangle(color.Transparent), canvas.NewRectangle(background)} {
++		if drawn(o) {
++			t.Errorf("painted the background over itself (%d)", i)
++		}
++	}
++
++	stroked := canvas.NewRectangle(background)
++	stroked.StrokeWidth, stroked.StrokeColor = 1, color.Black
++	shadowed := canvas.NewRectangle(background)
++	shadowed.Shadow = canvas.Shadow{Color: color.Black, BlurRadius: 4}
++	for i, o := range []fyne.CanvasObject{stroked, shadowed, canvas.NewRectangle(color.Black), canvas.NewCircle(background), canvas.NewRectangle(color.NRGBA{A: 9})} {
++		p.Clear()
++		if !drawn(o) {
++			t.Errorf("did not paint something that shows (%d)", i)
++		}
++		if !drawn(canvas.NewRectangle(background)) {
++			t.Errorf("did not paint the background over something else (%d)", i)
++		}
++	}
++}
++
++// lightBackground has a background light enough for a rounding error to show.
++type lightBackground struct{ fyne.Theme }
++
++func (l lightBackground) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
++	if n == theme.ColorNameBackground {
++		return color.NRGBA{R: 0xf6, G: 0xc8, B: 0x40, A: 0xff}
++	}
++	return l.Theme.Color(n, v)
++}
+-- 
+2.43.0
+

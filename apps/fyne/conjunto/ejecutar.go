@@ -8,10 +8,11 @@ import (
 	"runtime"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/driver/desktop"
 
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -57,7 +58,16 @@ import (
 func Ejecutar(cfg Config) {
 	a := cfg.App
 	if a == nil {
-		a = app.New()
+		a = local.NuevaApp("")
+	}
+	// Sin cuenta de Sytue, las mismas apps sin ella (ADR 0116).
+	apps := make([]sincuenta.App, 0, 1+len(cfg.Secciones))
+	apps = append(apps, cfg.Principal.sinCuenta())
+	for _, sec := range cfg.Secciones {
+		apps = append(apps, sec.sinCuenta())
+	}
+	if sincuenta.CorrerVarias(a, apps...) {
+		return
 	}
 	a.Settings().SetTheme(tema.Sytue{})
 	h := nuevoAnfitrion(a)
@@ -349,7 +359,7 @@ func (h *anfitrion) cambiar(v *viva) {
 }
 
 // repintar vuelve a pintar la ventana entera si la sección que llega se vio por última
-// vez con otro aspecto (el tema, el color, la forma o, con el color «el de cada app», el
+// vez con otro aspecto (el tema, el color o, con el color «el de cada app», el
 // producto) o si el cromo no está pintado con el de ahora. Fuera del árbol, un cambio de
 // tema no le llega a nadie; `SetTheme` recorre el árbol de la ventana, como hace la
 // sesión cuando cambia la apariencia.
@@ -365,14 +375,14 @@ func (h *anfitrion) repintar(v *viva) {
 // aspecto es lo que decide cómo se pinta una sección: el de `ui.aparienciaVista` y, con el
 // color «el de cada app», el producto.
 type aspecto struct {
-	v            tema.Variante
-	color        string
-	marco, papel bool
-	app          string
+	v     tema.Variante
+	color string
+	papel bool
+	app   string
 }
 
 func aspectoDeAhora() aspecto {
-	a := aspecto{tema.De(fyne.CurrentApp().Settings().ThemeVariant()), tema.ColorElegido(), tema.EsMarco(), tema.EsPapel(), ""}
+	a := aspecto{tema.De(fyne.CurrentApp().Settings().ThemeVariant()), tema.ColorElegido(), tema.EsPapel(), ""}
 	if a.color == tokens.ColorDeCadaApp {
 		a.app = tema.AppElegida()
 	}

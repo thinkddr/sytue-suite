@@ -19,14 +19,7 @@ import {
   type ConsumerPrivateDrive,
   type OpenConsumerPrivateDriveOptions,
 } from '@sytue/offline/vault/drive';
-import { withBase } from '@sytue/ui';
-
-/** Prefijo BFF del portal para la bóveda de Drive (rutas solo GET). */
-export const RUTA_DRIVE_CIFRADO = '/api/drive-cifrado';
-
-/** Prefijo con `BASE_URL` (`/one/api/drive-cifrado`). */
-export const baseDelBffDrive = (): string =>
-  withBase(import.meta.env.BASE_URL ?? '/', RUTA_DRIVE_CIFRADO);
+import { baseDelBffDrive } from '@sytue/shell/drive-boveda';
 
 /** Límite por defecto de ficheros recientes, igual que `/api/recent?limit=20`. */
 const LIMITE_POR_DEFECTO = 20;

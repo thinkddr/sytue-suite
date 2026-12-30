@@ -1,0 +1,34 @@
+{
+"casos": [
+  { "nombre": "el nombre de pila", "filas": [["Ana García", "Ana"], ["Luis Pérez", ""], ["Marta Ruiz Gil", ""]], "sale": ["", "Luis", "Marta"] },
+  { "nombre": "con la cabecera escrita", "filas": [["Persona", "Apellido"], ["Ana García", "García"], ["Luis Pérez", ""]], "sale": ["", "", "Pérez"] },
+  { "nombre": "la inicial y el apellido", "filas": [["Ana García", "A. García"], ["Luis Pérez", ""], ["Óscar Núñez", ""]], "sale": ["", "L. Pérez", "Ó. Núñez"] },
+  { "nombre": "las iniciales", "filas": [["Ana García", "AG"], ["Luis Pérez", ""]], "sale": ["", "LP"] },
+  { "nombre": "de dos columnas", "filas": [["Ana", "García", "García, Ana"], ["Luis", "Pérez", ""]], "sale": ["", "Pérez, Luis"] },
+  { "nombre": "el correo", "filas": [["Ana", "García", "ana.garcia@acme.es"], ["Luis", "Núñez", ""]], "sale": ["", "luis.nunez@acme.es"] },
+  { "nombre": "el correo con letras que no son una base con su acento", "filas": [["Ana", "García", "ana.garcia@acme.es"], ["Eva", "Łoś", ""]], "sale": ["", "eva.los@acme.es"] },
+  { "nombre": "la inicial y el apellido, en minúsculas", "filas": [["Ana", "Gil", "agil"], ["Luis", "Ruiz", ""]], "sale": ["", "lruiz"] },
+  { "nombre": "el dominio", "filas": [["ana@acme.es", "acme.es"], ["luis@otra.org", ""], ["sin arroba", ""]], "sale": ["", "otra.org", ""] },
+  { "nombre": "una fecha del revés", "filas": [["2026-12-28", "28/12/2026"], ["2027-01-05", ""]], "sale": ["", "05/01/2027"] },
+  { "nombre": "las últimas cifras", "filas": [["ES12 3456 7890", "7890"], ["ES99 1111 2222", ""]], "sale": ["", "2222"] },
+  { "nombre": "un teléfono en grupos", "filas": [["600123456", "600 123 456"], ["611222333", ""], ["12", ""]], "sale": ["", "611 222 333", ""] },
+  { "nombre": "el prefijo de un código", "filas": [["MADRID", "MAD"], ["BARCELONA", ""]], "sale": ["", "BAR"] },
+  { "nombre": "en mayúsculas", "filas": [["ana garcía", "ANA GARCÍA"], ["luis pérez", ""]], "sale": ["", "LUIS PÉREZ"] },
+  { "nombre": "la primera en mayúscula", "filas": [["ANA", "Ana"], ["LUIS", ""]], "sale": ["", "Luis"] },
+  { "nombre": "entre paréntesis", "filas": [["Oficina (Nueva York)", "Nueva York"], ["Sede (Madrid)", ""]], "sale": ["", "Madrid"] },
+  { "nombre": "con texto fijo", "filas": [["Ana", "Hola, Ana"], ["Luis", ""]], "sale": ["", "Hola, Luis"] },
+  { "nombre": "el segundo ejemplo aclara", "filas": [["Ana García López", "López"], ["Luis Pérez", "Pérez"], ["Eva de la Torre", ""]], "sale": ["", "", "Torre"] },
+  { "nombre": "la extensión", "filas": [["informe.final.pdf", "pdf"], ["foto.jpeg", ""]], "sale": ["", "jpeg"] },
+  { "nombre": "una sola letra no es un patrón", "filas": [["Carlos", "Casa"], ["Luis", ""]], "sale": null },
+  { "nombre": "ejemplos que se contradicen", "filas": [["Ana", "x"], ["Luis", "y"], ["Eva", ""]], "sale": null },
+  { "nombre": "nada que rellenar", "filas": [["Ana", "Ana"]], "sale": null },
+  { "nombre": "sin ejemplos", "filas": [["Ana", ""]], "sale": null },
+  { "nombre": "un origen vacío se salta", "filas": [["Ana", "ANA"], ["", ""], ["Eva", ""]], "sale": ["", "", "EVA"] }
+],
+"zonas": [
+  { "hoja": ["......", ".XX...", ".X....", ".XX...", "......", ".X...."], "en": [3, 1], "es": [1, 1, 3, 3] },
+  { "hoja": ["XX", "XX"], "en": [0, 0], "es": [0, 0, 1, 1] },
+  { "hoja": ["X....", ".....", "...X.", "....X"], "en": [2, 2], "es": [2, 2, 4, 3] },
+  { "hoja": ["X..", "...", "..."], "en": [2, 2], "es": [2, 2, 2, 2] }
+]
+}

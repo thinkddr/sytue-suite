@@ -8,6 +8,8 @@ import {
   hashDeScript,
   sytueCsp,
   sytueServerIslands,
+  SYTUE_PERMISSIONS_POLICY,
+  SYTUE_PERMISSIONS_POLICY_DIAPOS,
   SYTUE_PERMISSIONS_POLICY_ROOMS,
   SYTUE_SECURITY_HEADERS,
 } from './astro-security.js';
@@ -62,6 +64,23 @@ describe('applySecurityHeaders', () => {
     expect(policy).toContain('usb=()');
     // El resto de superficies NO abren la cámara.
     expect(SYTUE_SECURITY_HEADERS['permissions-policy']).toContain('camera=()');
+  });
+
+  it('Diapos abre el micrófono a su propio origen y nada más', () => {
+    const cambiadas = SYTUE_PERMISSIONS_POLICY_DIAPOS.split(', ').filter(
+      (x) => !SYTUE_PERMISSIONS_POLICY.split(', ').includes(x),
+    );
+    expect(cambiadas).toEqual(['microphone=(self)']);
+    // Las cuatro apps de la ofimática comparten middleware: se concede solo a la que graba,
+    // y no a la pantalla WOPI, que se enmarca dentro de otra.
+    const fuente = readFileSync(
+      fileURLToPath(new URL('../../office/src/middleware.ts', import.meta.url)),
+      'utf8',
+    );
+    expect(fuente).toMatch(
+      /DIAPOS \? \{ 'permissions-policy': SYTUE_PERMISSIONS_POLICY_DIAPOS \} : \{\}/,
+    );
+    expect(fuente).toContain("import.meta.env.BASE_URL.startsWith('/diapos')");
   });
 
   it('no delega en el borde lo que puede emitir la aplicación', () => {

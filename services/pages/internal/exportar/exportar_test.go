@@ -7,6 +7,7 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -212,6 +213,16 @@ func TestGenerarReact(t *testing.T) {
 			t.Errorf("React: falta archivo obligatorio %q", esp)
 		}
 	}
+	// `npm run build` empieza por tsc, que con `noUnusedLocals` no deja pasar un React sin usar y que
+	// solo conoce `Buffer` y los .css con estos tipos. VISTO EN ROJO (2026-12-29): no compilaba.
+	for ruta, contenido := range archivos {
+		if c := string(contenido); strings.Contains(c, "import React") && !strings.Contains(c, "React.") {
+			t.Errorf("React: %s importa React y no lo usa", ruta)
+		}
+	}
+	if !strings.Contains(string(archivos["tsconfig.json"]), `"types": ["node", "vite/client"]`) {
+		t.Error("React: tsconfig.json no declara los tipos de Node y de Vite")
+	}
 }
 
 func TestGenerarNextjs(t *testing.T) {
@@ -257,7 +268,8 @@ func TestGenerarAstro(t *testing.T) {
 		}
 	}
 	paquete := string(archivos["package.json"])
-	for _, version := range []string{"\"astro\":\"7.3.3\"", "\"@astrojs/preact\":\"6.0.5\"", "\"preact\":\"10.29.8\""} {
+	for dependencia, clave := range map[string]string{"astro": "astro_version", "@astrojs/preact": "astro_preact_version", "preact": "preact_version"} {
+		version := fmt.Sprintf("%q:%q", dependencia, Tabla[clave])
 		if !strings.Contains(paquete, version) {
 			t.Errorf("Astro: package.json no está atado a la versión del lock %s: %s", version, paquete)
 		}
@@ -353,6 +365,10 @@ func TestGenerarWooCommerce(t *testing.T) {
 		if _, ok := archivos[esp]; !ok {
 			t.Errorf("WooCommerce: falta archivo obligatorio %q", esp)
 		}
+	}
+	// Una tienda al día con la 6 no se queda sin poder instalarlo porque salga otra WordPress.
+	if css := string(archivos["style.css"]); !strings.Contains(css, "Requires at least: "+Tabla["wordpress_minima_version"]) || !strings.Contains(css, "Tested up to: "+Tabla["wordpress_version"]) {
+		t.Errorf("WooCommerce: style.css no dice con qué WordPress vale:\n%s", css)
 	}
 }
 

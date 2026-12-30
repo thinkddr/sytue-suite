@@ -1,0 +1,4929 @@
+{
+  "deFabrica": {
+    "radio": 0.03,
+    "dureza": 0.4,
+    "opacidad": 1,
+    "flujo": 1,
+    "presion": false,
+    "mojado": false,
+    "pixel": false,
+    "simetria": 0,
+    "espejo": false,
+    "centro": [0.5, 0.5],
+    "angulo": 0,
+    "giro": 0
+  },
+  "puntas": [
+    {
+      "punta": {},
+      "mandos": {},
+      "queda": null,
+      "canales": []
+    },
+    {
+      "punta": {
+        "params": {
+          "redondez": 1,
+          "separa": 0
+        }
+      },
+      "mandos": {},
+      "queda": null,
+      "canales": []
+    },
+    {
+      "punta": {},
+      "mandos": {
+        "flujo": 0.5
+      },
+      "queda": {
+        "params": {
+          "flujo": 0.5
+        }
+      },
+      "canales": []
+    },
+    {
+      "punta": {},
+      "mandos": {
+        "presion": true
+      },
+      "queda": {
+        "varia": [
+          {
+            "que": "tamanyo",
+            "con": "presion",
+            "cuanto": 1
+          }
+        ]
+      },
+      "canales": ["presion"]
+    },
+    {
+      "punta": {
+        "params": {
+          "separa": 0.1,
+          "flujo": 0.6
+        },
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ],
+        "varia": [
+          {
+            "que": "angulo",
+            "con": "direccion",
+            "cuanto": 1
+          },
+          {
+            "que": "tamanyo",
+            "con": "lentitud",
+            "cuanto": 0.5
+          },
+          {
+            "que": "flujo",
+            "con": "presion",
+            "cuanto": 0.8
+          }
+        ]
+      },
+      "mandos": {
+        "flujo": 0.6
+      },
+      "queda": {
+        "params": {
+          "separa": 0.1,
+          "flujo": 0.6
+        },
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ],
+        "varia": [
+          {
+            "que": "angulo",
+            "con": "direccion",
+            "cuanto": 1
+          },
+          {
+            "que": "tamanyo",
+            "con": "lentitud",
+            "cuanto": 0.5
+          },
+          {
+            "que": "flujo",
+            "con": "presion",
+            "cuanto": 0.8
+          }
+        ]
+      },
+      "canales": ["presion", "velocidad"]
+    },
+    {
+      "punta": {
+        "params": {
+          "separa": 0.1,
+          "flujo": 0.6
+        },
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ],
+        "varia": [
+          {
+            "que": "angulo",
+            "con": "direccion",
+            "cuanto": 1
+          },
+          {
+            "que": "tamanyo",
+            "con": "lentitud",
+            "cuanto": 0.5
+          },
+          {
+            "que": "flujo",
+            "con": "presion",
+            "cuanto": 0.8
+          }
+        ]
+      },
+      "mandos": {
+        "flujo": 1,
+        "presion": true
+      },
+      "queda": {
+        "params": {
+          "separa": 0.1
+        },
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ],
+        "varia": [
+          {
+            "que": "angulo",
+            "con": "direccion",
+            "cuanto": 1
+          },
+          {
+            "que": "flujo",
+            "con": "presion",
+            "cuanto": 0.8
+          },
+          {
+            "que": "tamanyo",
+            "con": "presion",
+            "cuanto": 1
+          }
+        ]
+      },
+      "canales": ["presion"]
+    },
+    {
+      "punta": {},
+      "mandos": {
+        "mojado": true
+      },
+      "queda": {
+        "params": {
+          "mojado": 1
+        }
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "mojado": [0, 0, 1, 0.5]
+      },
+      "mandos": {
+        "mojado": true
+      },
+      "queda": {
+        "mojado": [0, 0, 1, 0.5]
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "mojado": [0, 0, 1, 0.5],
+        "params": {
+          "mojado": 1
+        }
+      },
+      "mandos": {},
+      "queda": null,
+      "canales": []
+    },
+    {
+      "punta": {},
+      "mandos": {
+        "pixel": true
+      },
+      "queda": {
+        "params": {
+          "pixel": 1,
+          "cuadrada": 1
+        }
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ]
+      },
+      "mandos": {
+        "pixel": true
+      },
+      "queda": {
+        "params": {
+          "pixel": 1
+        },
+        "dibujos": [
+          {
+            "serie": "tiza"
+          }
+        ]
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "otras": [
+          {
+            "varia": [
+              {
+                "que": "tono",
+                "con": "rueda",
+                "cuanto": 0.2
+              },
+              {
+                "que": "luz",
+                "con": "azar",
+                "cuanto": 0.2
+              },
+              {
+                "que": "dureza",
+                "con": "inclinacion",
+                "cuanto": 0
+              }
+            ]
+          }
+        ]
+      },
+      "mandos": {},
+      "queda": {
+        "otras": [
+          {
+            "varia": [
+              {
+                "que": "tono",
+                "con": "rueda",
+                "cuanto": 0.2
+              },
+              {
+                "que": "luz",
+                "con": "azar",
+                "cuanto": 0.2
+              },
+              {
+                "que": "dureza",
+                "con": "inclinacion",
+                "cuanto": 0
+              }
+            ]
+          }
+        ]
+      },
+      "canales": ["rueda"]
+    },
+    {
+      "punta": {
+        "params": {
+          "angulo": 170,
+          "redondez": 0.5
+        }
+      },
+      "mandos": {
+        "giro": 20
+      },
+      "queda": {
+        "params": {
+          "angulo": -170,
+          "redondez": 0.5
+        }
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "params": {
+          "redondez": 0.5
+        }
+      },
+      "mandos": {
+        "giro": -180
+      },
+      "queda": {
+        "params": {
+          "redondez": 0.5,
+          "angulo": -180
+        }
+      },
+      "canales": []
+    },
+    {
+      "punta": {
+        "params": {
+          "angulo": 45,
+          "redondez": 0.5
+        }
+      },
+      "mandos": {
+        "giro": -45
+      },
+      "queda": {
+        "params": {
+          "redondez": 0.5
+        }
+      },
+      "canales": []
+    }
+  ],
+  "trazos": [
+    {
+      "mandos": {},
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4
+      }
+    },
+    {
+      "mandos": {
+        "radio": 0.0123456,
+        "opacidad": 0.5
+      },
+      "queda": {
+        "radio": 0.0123,
+        "dureza": 0.4,
+        "params": {
+          "opacidad": 0.5
+        }
+      }
+    },
+    {
+      "mandos": {
+        "espejo": true,
+        "angulo": 30,
+        "centro": [0.2, 0.3]
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4
+      }
+    },
+    {
+      "mandos": {
+        "simetria": 3
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "simetria": 3
+        }
+      }
+    },
+    {
+      "mandos": {
+        "simetria": 1,
+        "espejo": true,
+        "angulo": 30,
+        "centro": [0.5, 0.3]
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "simetria": 1,
+          "espejo": 1,
+          "sangulo": 30,
+          "sy": 0.3
+        }
+      }
+    },
+    {
+      "mandos": {},
+      "color": {
+        "color": [1, 0, 0.25],
+        "mezcla": "multiplicar",
+        "protege": true
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "r": 1,
+          "b": 0.25,
+          "protege": 1
+        },
+        "mezcla": "multiplicar"
+      }
+    },
+    {
+      "mandos": {},
+      "color": {
+        "color": [0, 0, 0],
+        "arrastra": 0.5,
+        "ryb": true
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4
+      }
+    },
+    {
+      "mandos": {},
+      "color": {
+        "color": [0, 0, 1],
+        "brocha": 2,
+        "arrastra": 0.5,
+        "ryb": true
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "b": 1,
+          "brocha": 2,
+          "arrastra": 0.5,
+          "ryb": 1
+        }
+      }
+    },
+    {
+      "mandos": {},
+      "parecido": {
+        "tolerancia": 0,
+        "continuo": false,
+        "unido": true
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "tolerancia": 0
+        }
+      }
+    },
+    {
+      "mandos": {},
+      "parecido": {
+        "tolerancia": 0.2,
+        "continuo": true,
+        "unido": false
+      },
+      "queda": {
+        "radio": 0.03,
+        "dureza": 0.4,
+        "params": {
+          "tolerancia": 0.2,
+          "continuo": 1,
+          "suelto": 1
+        }
+      }
+    }
+  ],
+  "mas": [
+    {
+      "paso": {
+        "tipo": "pintura"
+      },
+      "trazo": {
+        "radio": 0.03,
+        "dureza": 0.5,
+        "linea": "VVVVVQ==",
+        "params": {
+          "r": 1
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura"
+      },
+      "trazo": {
+        "radio": 0.03,
+        "dureza": 0.5,
+        "linea": "VVVVVQ==",
+        "params": {
+          "r": 1
+        }
+      },
+      "punta": {
+        "params": {
+          "separa": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          },
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 2
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          },
+          {
+            "params": {
+              "flujo": 0.5
+            }
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.03,
+        "dureza": 0.5,
+        "linea": "VVVVVQ==",
+        "params": {
+          "r": 1
+        }
+      },
+      "punta": {
+        "params": {
+          "flujo": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          },
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 2
+          },
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 2
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          },
+          {
+            "params": {
+              "flujo": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.03,
+        "dureza": 0.5,
+        "linea": "VVVVVQ==",
+        "params": {
+          "r": 1
+        }
+      },
+      "punta": {
+        "params": {
+          "flujo": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          },
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 2
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          },
+          {
+            "params": {
+              "flujo": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "punta": {
+        "params": {
+          "separa": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            },
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2],
+              "punta": 1
+            }
+          ],
+          "puntas": [
+            {
+              "params": {
+                "separa": 0.5
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "punta": {
+        "params": {
+          "separa": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.5
+                  }
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "borra": [
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "punta": {
+        "params": {
+          "separa": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            },
+            "punta": 1
+          },
+          {
+            "radio": 0.02,
+            "dureza": 1,
+            "puntos": [0.1, 0.1, 0.2, 0.2],
+            "borrar": true,
+            "punta": 1
+          }
+        ],
+        "puntas": [
+          {
+            "params": {
+              "separa": 0.5
+            }
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "corte": {
+        "tipo": "compuesta"
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          },
+          {
+            "radio": 0.02,
+            "dureza": 1,
+            "puntos": [0.1, 0.1, 0.2, 0.2],
+            "borrar": true
+          }
+        ]
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "corte": {
+        "tipo": "radial",
+        "params": {
+          "x": 0.5,
+          "y": 0.5,
+          "rx": 0.2,
+          "ry": 0.2,
+          "angulo": 0,
+          "difuminado": 0.1
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ],
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ],
+          "invertida": true
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ],
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ],
+          "invertida": true
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "corte": {
+        "tipo": "radial",
+        "params": {
+          "x": 0.5,
+          "y": 0.5,
+          "rx": 0.2,
+          "ry": 0.2,
+          "angulo": 0,
+          "difuminado": 0.1
+        }
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.03,
+            "dureza": 0.5,
+            "linea": "VVVVVQ==",
+            "params": {
+              "r": 1
+            }
+          }
+        ],
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ],
+          "invertida": true
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ],
+          "invertida": true
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ],
+          "invertida": true
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "punta": {
+        "params": {
+          "separa": 0.5
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            },
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2],
+              "punta": 1
+            }
+          ],
+          "invertida": true,
+          "puntas": [
+            {
+              "params": {
+                "separa": 0.5
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ],
+          "params": {
+            "difuminado": 0.1
+          }
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            },
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2],
+              "borrar": true
+            }
+          ],
+          "params": {
+            "difuminado": 0.1
+          }
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "radial",
+          "params": {
+            "x": 0.5,
+            "y": 0.5,
+            "rx": 0.2,
+            "ry": 0.2,
+            "angulo": 0,
+            "difuminado": 0.1
+          }
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ],
+          "invertida": true
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "compuesta",
+              "partes": [
+                {
+                  "tipo": "radial",
+                  "params": {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "rx": 0.2,
+                    "ry": 0.2,
+                    "angulo": 0,
+                    "difuminado": 0.1
+                  }
+                },
+                {
+                  "tipo": "pincel",
+                  "trazos": [
+                    {
+                      "radio": 0.02,
+                      "dureza": 1,
+                      "puntos": [0.1, 0.1, 0.2, 0.2]
+                    }
+                  ],
+                  "op": "restar"
+                }
+              ],
+              "invertida": true
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "corte": {
+        "tipo": "luces",
+        "params": {
+          "min": 0.5,
+          "max": 1,
+          "suavidad": 0.1
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ],
+              "op": "restar"
+            },
+            {
+              "tipo": "compuesta",
+              "partes": [
+                {
+                  "tipo": "pincel",
+                  "trazos": [
+                    {
+                      "radio": 0.02,
+                      "dureza": 1,
+                      "puntos": [0.1, 0.1, 0.2, 0.2]
+                    }
+                  ]
+                },
+                {
+                  "tipo": "luces",
+                  "params": {
+                    "min": 0.5,
+                    "max": 1,
+                    "suavidad": 0.1,
+                    "original": 1
+                  },
+                  "op": "cortar"
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "compuesta",
+              "partes": [
+                {
+                  "tipo": "pincel",
+                  "trazos": [
+                    {
+                      "radio": 0.02,
+                      "dureza": 1,
+                      "puntos": [0.1, 0.1, 0.2, 0.2]
+                    }
+                  ]
+                },
+                {
+                  "tipo": "luces",
+                  "params": {
+                    "min": 0.5,
+                    "max": 1,
+                    "suavidad": 0.1,
+                    "original": 1
+                  },
+                  "op": "cortar"
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 1,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "corte": {
+        "tipo": "luces",
+        "params": {
+          "min": 0.5,
+          "max": 1,
+          "suavidad": 0.1
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "opacidad": 1,
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            {
+              "tipo": "compuesta",
+              "partes": [
+                {
+                  "tipo": "pincel",
+                  "trazos": [
+                    {
+                      "radio": 0.02,
+                      "dureza": 1,
+                      "puntos": [0.1, 0.1, 0.2, 0.2]
+                    },
+                    {
+                      "radio": 0.02,
+                      "dureza": 1,
+                      "puntos": [0.1, 0.1, 0.2, 0.2]
+                    }
+                  ]
+                },
+                {
+                  "tipo": "luces",
+                  "params": {
+                    "min": 0.5,
+                    "max": 1,
+                    "suavidad": 0.1,
+                    "original": 1
+                  },
+                  "op": "cortar"
+                }
+              ],
+              "op": "restar"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "siguen": [
+    {
+      "a": {
+        "tipo": "pintura",
+        "mascara": {
+          "tipo": "radial",
+          "params": {
+            "x": 0.5,
+            "y": 0.5,
+            "rx": 0.2,
+            "ry": 0.2,
+            "angulo": 0,
+            "difuminado": 0.1
+          }
+        }
+      },
+      "b": {
+        "tipo": "pintura"
+      },
+      "si": true
+    },
+    {
+      "a": {
+        "tipo": "pintura",
+        "mascara": {
+          "tipo": "radial",
+          "params": {
+            "x": 0.5,
+            "y": 0.5,
+            "rx": 0.2,
+            "ry": 0.2,
+            "angulo": 0,
+            "difuminado": 0.1
+          }
+        }
+      },
+      "b": {
+        "tipo": "pintura",
+        "mascara": {
+          "tipo": "radial",
+          "params": {
+            "x": 0.5,
+            "y": 0.5,
+            "rx": 0.2,
+            "ry": 0.2,
+            "angulo": 0,
+            "difuminado": 0.1
+          }
+        }
+      },
+      "si": true
+    },
+    {
+      "a": {
+        "tipo": "pintura"
+      },
+      "b": {
+        "tipo": "pintura",
+        "mascara": {
+          "tipo": "radial",
+          "params": {
+            "x": 0.5,
+            "y": 0.5,
+            "rx": 0.2,
+            "ry": 0.2,
+            "angulo": 0,
+            "difuminado": 0.1
+          }
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "pintura",
+        "bloqueo": true
+      },
+      "b": {
+        "tipo": "pintura"
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 0.4,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "nombre": "x",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "si": true
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": []
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ]
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 1,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ]
+        }
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": []
+            },
+            {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              },
+              "op": "cortar"
+            }
+          ]
+        }
+      },
+      "si": true
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "tono",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0.5,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        }
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar"
+      },
+      "b": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "antes",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        },
+        "edicion": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "opacidad": 1,
+              "valor": 0.5
+            }
+          }
+        ]
+      },
+      "b": {
+        "tipo": "antes",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "si": false
+    },
+    {
+      "a": {
+        "tipo": "antes",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 1,
+              "puntos": [0.1, 0.1, 0.2, 0.2]
+            }
+          ]
+        },
+        "edicion": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "opacidad": 1,
+              "valor": 0.5
+            }
+          }
+        ]
+      },
+      "b": {
+        "tipo": "antes",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        },
+        "edicion": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "opacidad": 1,
+              "valor": 0.5
+            }
+          }
+        ]
+      },
+      "si": true
+    }
+  ],
+  "puesto": {
+    "punta": {
+      "params": {
+        "separa": 0.1
+      }
+    },
+    "radio": 0.02,
+    "dureza": 0.7,
+    "color": [0.8, 0.1, 0.2],
+    "otro": [0, 0.5, 1],
+    "edicion": [
+      {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        }
+      }
+    ]
+  },
+  "deEntrada": {
+    "modo": 0,
+    "opacidad": 1,
+    "flujo": 1,
+    "mezcla": 0,
+    "presion": 0,
+    "mojado": 0,
+    "giro": 0,
+    "protege": 0,
+    "estabiliza": 0,
+    "cuanto": 0.3,
+    "simetria": 0,
+    "espejo": 0,
+    "sangulo": 0,
+    "sx": 0.5,
+    "sy": 0.5,
+    "fija": 0,
+    "carga": 1,
+    "limpia": 1,
+    "arrastra": 0.6,
+    "ryb": 0,
+    "debajo": 0,
+    "tolerancia": 0.12,
+    "continuo": 0,
+    "unido": 1,
+    "mira": 2,
+    "alterna": 0,
+    "antes": 0
+  },
+  "obras": [
+    {
+      "h": "pintar",
+      "op": {},
+      "alterna": false,
+      "mezcla": "multiplicar",
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2
+          },
+          "mezcla": "multiplicar"
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 1,
+        "flujo": 0.5
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1,
+            "flujo": 0.5,
+            "pixel": 1,
+            "cuadrada": 1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 1
+      },
+      "alterna": true,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1,
+            "pixel": 1,
+            "cuadrada": 1
+          }
+        },
+        "capa": {
+          "tipo": "relleno",
+          "params": {
+            "opacidad": 1,
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "mezcla": "borrar",
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": true
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 1,
+        "alterna": 1
+      },
+      "alterna": true,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "g": 0.5,
+            "b": 1
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1,
+            "pixel": 1,
+            "cuadrada": 1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 1,
+        "alterna": 2
+      },
+      "alterna": true,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1,
+            "pixel": 1,
+            "cuadrada": 1
+          }
+        },
+        "capa": {
+          "tipo": "antes",
+          "params": {
+            "opacidad": 1
+          },
+          "edicion": [
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.5
+              }
+            }
+          ],
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {},
+      "alterna": true,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 2,
+        "arrastra": 0.4,
+        "ryb": 1
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2,
+            "brocha": 1,
+            "arrastra": 0.4,
+            "ryb": 1
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 2,
+        "carga": 0,
+        "debajo": 1
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2,
+            "brocha": 2,
+            "arrastra": 0.6,
+            "debajo": 1
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 2,
+        "carga": 0,
+        "limpia": 0
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2,
+            "brocha": 3,
+            "arrastra": 0.6
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "modo": 3,
+        "tolerancia": 0.2,
+        "unido": 0
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "suelto": 1,
+            "tolerancia": 0.2
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "relleno",
+          "params": {
+            "opacidad": 1,
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2
+          },
+          "mezcla": "tono",
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "pintar",
+      "op": {
+        "protege": 1,
+        "opacidad": 0.5,
+        "simetria": 4,
+        "espejo": 1,
+        "sx": 0.25,
+        "sangulo": 30
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "opacidad": 0.5,
+            "simetria": 4,
+            "espejo": 1,
+            "sangulo": 30,
+            "sx": 0.25,
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2,
+            "protege": 1
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "borrar",
+      "op": {},
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "relleno",
+          "params": {
+            "opacidad": 1,
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "mezcla": "borrar",
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": true
+      }
+    },
+    {
+      "h": "borrar",
+      "op": {
+        "modo": 1,
+        "continuo": 1,
+        "opacidad": 0.5
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "opacidad": 0.5,
+            "continuo": 1,
+            "tolerancia": 0.12
+          }
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "relleno",
+          "params": {
+            "opacidad": 1,
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "mezcla": "borrar",
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": true
+      }
+    },
+    {
+      "h": "borrar",
+      "op": {
+        "modo": 2,
+        "simetria": 3
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0,
+          "dureza": 0
+        },
+        "punta": null,
+        "capa": {
+          "tipo": "relleno",
+          "params": {
+            "opacidad": 1,
+            "r": 0,
+            "g": 0,
+            "b": 0
+          },
+          "mezcla": "borrar",
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": true
+      }
+    },
+    {
+      "h": "borrar",
+      "op": {
+        "modo": 3
+      },
+      "alterna": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "antes",
+          "params": {
+            "opacidad": 1
+          },
+          "edicion": [
+            {
+              "tipo": "exposicion",
+              "params": {
+                "valor": 0.5
+              }
+            }
+          ],
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "h": "bote",
+      "op": {
+        "opacidad": 0.5,
+        "simetria": 3
+      },
+      "alterna": false,
+      "mezcla": "multiplicar",
+      "queda": {
+        "trazo": {
+          "radio": 0,
+          "dureza": 0,
+          "params": {
+            "opacidad": 0.5,
+            "r": 0.8,
+            "g": 0.1,
+            "b": 0.2
+          },
+          "mezcla": "multiplicar"
+        },
+        "punta": null,
+        "capa": {
+          "tipo": "pintura",
+          "params": {
+            "opacidad": 1
+          }
+        },
+        "quita": false
+      }
+    }
+  ],
+  "pintadas": [
+    {
+      "nombre": "sin nada elegido, encima de todas",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": -1,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "pintura",
+            "params": {
+              "opacidad": 1
+            },
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "en la elegida",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          },
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              },
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          },
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "encima de la elegida, que no es de pintura",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "pintura",
+            "params": {
+              "opacidad": 1
+            },
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          },
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "con algo seleccionado, en otra",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "seleccion": {
+        "tipo": "radial",
+        "params": {
+          "x": 0.5,
+          "y": 0.5,
+          "rx": 0.2,
+          "ry": 0.2,
+          "angulo": 0,
+          "difuminado": 0.1
+        }
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          },
+          {
+            "tipo": "pintura",
+            "params": {
+              "opacidad": 1
+            },
+            "mascara": {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "en la que se recortó igual",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "mascara": {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "seleccion": {
+        "tipo": "radial",
+        "params": {
+          "x": 0.5,
+          "y": 0.5,
+          "rx": 0.2,
+          "ry": 0.2,
+          "angulo": 0,
+          "difuminado": 0.1
+        }
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              },
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "mascara": {
+              "tipo": "radial",
+              "params": {
+                "x": 0.5,
+                "y": 0.5,
+                "rx": 0.2,
+                "ry": 0.2,
+                "angulo": 0,
+                "difuminado": 0.1
+              }
+            },
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "en una llena no caben más: otra",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "flujo": 0.01
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.02
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.03
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.04
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.05
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.06
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.07
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.08
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.09
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.1
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.11
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.12
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.13
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.14
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.15
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.16
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.17
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.18
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.19
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.2
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.21
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.22
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.23
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.24
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "flujo": 0.01
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.02
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.03
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.04
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.05
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.06
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.07
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.08
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.09
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.1
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.11
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.12
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.13
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.14
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.15
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.16
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.17
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.18
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.19
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.2
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.21
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.22
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.23
+                }
+              },
+              {
+                "params": {
+                  "flujo": 0.24
+                }
+              }
+            ]
+          },
+          {
+            "tipo": "pintura",
+            "params": {
+              "opacidad": 1
+            },
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "bloqueada: otra",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "bloqueo": true
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "pintura",
+        "params": {
+          "opacidad": 1
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "bloqueo": true
+          },
+          {
+            "tipo": "pintura",
+            "params": {
+              "opacidad": 1
+            },
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2],
+                "punta": 1
+              }
+            ],
+            "puntas": [
+              {
+                "params": {
+                  "separa": 0.1
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "borrar sin nada elegido",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": -1,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "borrar en la elegida",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            },
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "invertida": true,
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "borrar en una bloqueada",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            },
+            "bloqueo": true
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "fallo": "bloqueada"
+    },
+    {
+      "nombre": "borrar en el borrador, sigue",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "borrar en un borrador bloqueado: otro",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            "bloqueo": true
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            },
+            "bloqueo": true
+          },
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "borrar lo seleccionado de la foto",
+      "receta": {
+        "version": 1,
+        "pasos": []
+      },
+      "n": -1,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "seleccion": {
+        "tipo": "radial",
+        "params": {
+          "x": 0.5,
+          "y": 0.5,
+          "rx": 0.2,
+          "ry": 0.2,
+          "angulo": 0,
+          "difuminado": 0.1
+        }
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "compuesta",
+              "partes": [
+                {
+                  "tipo": "pincel",
+                  "trazos": [
+                    {
+                      "radio": 0.02,
+                      "dureza": 0.7,
+                      "puntos": [0.1, 0.1, 0.2, 0.2],
+                      "punta": 1
+                    }
+                  ],
+                  "puntas": [
+                    {
+                      "params": {
+                        "separa": 0.1
+                      }
+                    }
+                  ]
+                },
+                {
+                  "tipo": "radial",
+                  "params": {
+                    "x": 0.5,
+                    "y": 0.5,
+                    "rx": 0.2,
+                    "ry": 0.2,
+                    "angulo": 0,
+                    "difuminado": 0.1
+                  },
+                  "op": "cortar"
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "borrar la foto con un retoque elegido",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "dedo",
+            "params": {
+              "fuerza": 0.5
+            },
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "dedo",
+            "params": {
+              "fuerza": 0.5
+            },
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            }
+          },
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0,
+              "g": 0,
+              "b": 0
+            },
+            "mezcla": "borrar",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "borrar en una de pintura mirando la foto",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ]
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0,
+          "g": 0,
+          "b": 0
+        },
+        "mezcla": "borrar",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": true,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2],
+        "params": {
+          "tolerancia": 0.1
+        }
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "pintura",
+            "trazos": [
+              {
+                "radio": 0.02,
+                "dureza": 0.7,
+                "puntos": [0.1, 0.1, 0.2, 0.2]
+              }
+            ],
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "params": {
+                    "tolerancia": 0.1
+                  },
+                  "punta": 1
+                }
+              ],
+              "invertida": true,
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "volver a lo de antes",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "antes",
+        "params": {
+          "opacidad": 1
+        },
+        "edicion": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5
+            }
+          }
+        ],
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "antes",
+            "params": {
+              "opacidad": 1
+            },
+            "edicion": [
+              {
+                "tipo": "exposicion",
+                "params": {
+                  "valor": 0.5
+                }
+              }
+            ],
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 1
+    },
+    {
+      "nombre": "y otra vez, en la misma",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "antes",
+            "params": {
+              "opacidad": 1
+            },
+            "edicion": [
+              {
+                "tipo": "exposicion",
+                "params": {
+                  "valor": 0.5
+                }
+              }
+            ],
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "antes",
+        "params": {
+          "opacidad": 1
+        },
+        "edicion": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5
+            }
+          }
+        ],
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "antes",
+            "params": {
+              "opacidad": 1
+            },
+            "edicion": [
+              {
+                "tipo": "exposicion",
+                "params": {
+                  "valor": 0.5
+                }
+              }
+            ],
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 0
+    },
+    {
+      "nombre": "de otro color",
+      "receta": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          }
+        ]
+      },
+      "n": 0,
+      "punta": {
+        "params": {
+          "separa": 0.1
+        }
+      },
+      "capa": {
+        "tipo": "relleno",
+        "params": {
+          "opacidad": 1,
+          "r": 0.8,
+          "g": 0.1,
+          "b": 0.2
+        },
+        "mezcla": "tono",
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": []
+        }
+      },
+      "quita": false,
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.7,
+        "puntos": [0.1, 0.1, 0.2, 0.2]
+      },
+      "queda": {
+        "version": 1,
+        "pasos": [
+          {
+            "tipo": "exposicion",
+            "params": {
+              "valor": 0.5,
+              "opacidad": 1
+            }
+          },
+          {
+            "tipo": "relleno",
+            "params": {
+              "opacidad": 1,
+              "r": 0.8,
+              "g": 0.1,
+              "b": 0.2
+            },
+            "mezcla": "tono",
+            "mascara": {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.02,
+                  "dureza": 0.7,
+                  "puntos": [0.1, 0.1, 0.2, 0.2],
+                  "punta": 1
+                }
+              ],
+              "puntas": [
+                {
+                  "params": {
+                    "separa": 0.1
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      },
+      "en": 1
+    }
+  ],
+  "ajustes": [
+    {
+      "capa": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        }
+      },
+      "op": {},
+      "borrar": false,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1
+          }
+        },
+        "capa": {
+          "tipo": "exposicion",
+          "params": {
+            "valor": 0.5
+          },
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": false
+      }
+    },
+    {
+      "capa": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        }
+      },
+      "op": {
+        "opacidad": 0.5,
+        "flujo": 0.4,
+        "simetria": 3
+      },
+      "borrar": true,
+      "queda": {
+        "trazo": {
+          "radio": 0.02,
+          "dureza": 0.7,
+          "params": {
+            "opacidad": 0.5,
+            "simetria": 3
+          },
+          "borrar": true
+        },
+        "punta": {
+          "params": {
+            "separa": 0.1,
+            "flujo": 0.4
+          }
+        },
+        "capa": {
+          "tipo": "exposicion",
+          "params": {
+            "valor": 0.5
+          },
+          "mascara": {
+            "tipo": "pincel",
+            "trazos": []
+          }
+        },
+        "quita": false
+      }
+    }
+  ],
+  "enLaMascara": [
+    {
+      "paso": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.1,
+            "dureza": 1,
+            "puntos": [0.5, 0.5]
+          }
+        ]
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.5,
+        "params": {
+          "opacidad": 0.5
+        },
+        "puntos": [0.2, 0.2]
+      },
+      "queda": {
+        "tipo": "pintura",
+        "trazos": [
+          {
+            "radio": 0.1,
+            "dureza": 1,
+            "puntos": [0.5, 0.5]
+          }
+        ],
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.02,
+              "dureza": 0.5,
+              "params": {
+                "opacidad": 0.5
+              },
+              "puntos": [0.2, 0.2]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.1,
+              "dureza": 1,
+              "puntos": [0.5, 0.5]
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.5,
+        "params": {
+          "opacidad": 0.5
+        },
+        "puntos": [0.2, 0.2]
+      },
+      "punta": {
+        "params": {
+          "flujo": 0.4
+        }
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "pincel",
+          "trazos": [
+            {
+              "radio": 0.1,
+              "dureza": 1,
+              "puntos": [0.5, 0.5]
+            },
+            {
+              "radio": 0.02,
+              "dureza": 0.5,
+              "params": {
+                "opacidad": 0.5
+              },
+              "puntos": [0.2, 0.2],
+              "punta": 1
+            }
+          ],
+          "puntas": [
+            {
+              "params": {
+                "flujo": 0.4
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "paso": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.1,
+                  "dureza": 1,
+                  "puntos": [0.5, 0.5]
+                }
+              ]
+            },
+            {
+              "tipo": "lineal",
+              "op": "cortar",
+              "params": {
+                "x0": 0,
+                "y0": 0,
+                "x1": 1,
+                "y1": 1
+              }
+            }
+          ]
+        }
+      },
+      "trazo": {
+        "radio": 0.02,
+        "dureza": 0.5,
+        "params": {
+          "opacidad": 0.5
+        },
+        "puntos": [0.2, 0.2],
+        "borrar": true
+      },
+      "queda": {
+        "tipo": "exposicion",
+        "params": {
+          "valor": 0.5
+        },
+        "mascara": {
+          "tipo": "compuesta",
+          "partes": [
+            {
+              "tipo": "pincel",
+              "trazos": [
+                {
+                  "radio": 0.1,
+                  "dureza": 1,
+                  "puntos": [0.5, 0.5]
+                },
+                {
+                  "radio": 0.02,
+                  "dureza": 0.5,
+                  "params": {
+                    "opacidad": 0.5
+                  },
+                  "puntos": [0.2, 0.2],
+                  "borrar": true
+                }
+              ]
+            },
+            {
+              "tipo": "lineal",
+              "op": "cortar",
+              "params": {
+                "x0": 0,
+                "y0": 0,
+                "x1": 1,
+                "y1": 1
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "cogidos": [
+    {
+      "punta": {},
+      "pone": { "flujo": 1, "mojado": 0, "presion": 0, "giro": 0 },
+      "con": {},
+      "queda": {}
+    },
+    {
+      "punta": {
+        "params": { "flujo": 0.3, "separa": 0.2, "angulo": 20 },
+        "varia": [{ "que": "tamanyo", "con": "presion", "cuanto": 0.5 }],
+        "dibujos": [{ "serie": "hoja" }],
+        "otras": [{ "params": { "escala": 0.5 } }]
+      },
+      "pone": { "flujo": 0.3, "mojado": 0, "presion": 0, "giro": 0 },
+      "con": {},
+      "queda": {
+        "params": { "flujo": 0.3, "separa": 0.2, "angulo": 20 },
+        "varia": [{ "que": "tamanyo", "con": "presion", "cuanto": 0.5 }],
+        "dibujos": [{ "serie": "hoja" }],
+        "otras": [{ "params": { "escala": 0.5 } }]
+      }
+    },
+    {
+      "punta": {
+        "params": { "flujo": 0.3, "separa": 0.2, "angulo": 20 },
+        "varia": [{ "que": "tamanyo", "con": "presion", "cuanto": 0.5 }],
+        "dibujos": [{ "serie": "hoja" }],
+        "otras": [{ "params": { "escala": 0.5 } }]
+      },
+      "pone": { "flujo": 0.3, "mojado": 0, "presion": 0, "giro": 0 },
+      "con": { "flujo": 0.5, "giro": 15, "presion": 1 },
+      "queda": {
+        "params": { "flujo": 0.5, "separa": 0.2, "angulo": 35 },
+        "varia": [{ "que": "tamanyo", "con": "presion", "cuanto": 1 }],
+        "dibujos": [{ "serie": "hoja" }],
+        "otras": [{ "params": { "escala": 0.5 } }]
+      }
+    },
+    {
+      "punta": { "params": { "mojado": 1 } },
+      "pone": { "flujo": 1, "mojado": 1, "presion": 0, "giro": 0 },
+      "con": {},
+      "queda": { "params": { "mojado": 1 } }
+    },
+    {
+      "punta": { "mojado": [0, 0, 1, 1] },
+      "pone": { "flujo": 1, "mojado": 1, "presion": 0, "giro": 0 },
+      "con": {},
+      "queda": { "mojado": [0, 0, 1, 1] }
+    },
+    {
+      "punta": { "mojado": [0, 0, 1, 1] },
+      "pone": { "flujo": 1, "mojado": 1, "presion": 0, "giro": 0 },
+      "con": { "mojado": 0 },
+      "queda": {}
+    }
+  ]
+}

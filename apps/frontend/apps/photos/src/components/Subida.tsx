@@ -40,6 +40,33 @@ interface Progreso {
   parando?: boolean;
 }
 
+/** Las imágenes que se pegan en la página, ya con nombre; con `quieta`, no son para ella. */
+export function useImagenesPegadas(
+  t: T,
+  quieta: () => boolean,
+  alPegarlas: (imagenes: File[]) => void,
+): void {
+  const alPegar = useUltimo((e: ClipboardEvent) => {
+    if (enCampoDeTexto(e.target) || quieta()) return;
+    // Sin imagen en el portapapeles no se dice nada: Ctrl+V no era para esto.
+    const imagenes = Array.from(e.clipboardData?.files ?? []).filter(esImagen);
+    if (imagenes.length === 0) return;
+    e.preventDefault();
+    const ahora = new Date();
+    alPegarlas(
+      imagenes.map((f) => {
+        const nombre = nombreDePegada(f, ahora, (date) => t('gallery.pastedName', { date }));
+        return nombre === f.name ? f : new File([f], nombre, { type: f.type });
+      }),
+    );
+  });
+  useEffect(() => {
+    const oir = (e: ClipboardEvent) => alPegar.current(e);
+    window.addEventListener('paste', oir);
+    return () => window.removeEventListener('paste', oir);
+  }, [alPegar]);
+}
+
 export function useSubida({
   t,
   locale,
@@ -195,25 +222,7 @@ export function useSubida({
     subir(imagenes);
   };
 
-  const alPegar = useUltimo((e: ClipboardEvent) => {
-    if (quieta || enCampoDeTexto(e.target) || haySuperposicionAbierta()) return;
-    // Sin imagen en el portapapeles no se dice nada: Ctrl+V no era para esto.
-    const imagenes = Array.from(e.clipboardData?.files ?? []).filter(esImagen);
-    if (imagenes.length === 0) return;
-    e.preventDefault();
-    const ahora = new Date();
-    anyadir(
-      imagenes.map((f) => {
-        const nombre = nombreDePegada(f, ahora, (date) => t('gallery.pastedName', { date }));
-        return nombre === f.name ? f : new File([f], nombre, { type: f.type });
-      }),
-    );
-  });
-  useEffect(() => {
-    const oir = (e: ClipboardEvent) => alPegar.current(e);
-    window.addEventListener('paste', oir);
-    return () => window.removeEventListener('paste', oir);
-  }, [alPegar]);
+  useImagenesPegadas(t, () => quieta || haySuperposicionAbierta(), anyadir);
 
   return {
     subida,

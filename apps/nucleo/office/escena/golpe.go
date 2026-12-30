@@ -104,6 +104,9 @@ func (e *Escena) toca(n *Nodo, p Punto, tol float64) bool {
 	if poli := Poligono(n.Forma, n.W, n.H); poli != nil {
 		return dentroDe(q, poli) || distPolilinea(q, append(poli, poli[0])) <= tol
 	}
+	if cuerpo, _, ok := TrazadoDeForma(n.Forma, n.W, n.H); ok && cuerpo != "" {
+		return dentroDeForma(q, cuerpo, tol)
+	}
 	return q.X >= -tol && q.X <= n.W+tol && q.Y >= -tol && q.Y <= n.H+tol
 }
 

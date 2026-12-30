@@ -103,7 +103,7 @@ func TestOdpFormasListasYAnimaciones(t *testing.T) {
 	data := exportarOdp(t, jsonDe(t, m))
 	c := zipParts(t, data)["content.xml"]
 	for _, want := range []string{
-		"<draw:rect ", "<draw:ellipse ", "<draw:line ", `draw:type="right-arrow"`, `draw:type="isosceles-triangle"`,
+		"<draw:rect ", "<draw:ellipse ", "<draw:line draw:name=\"Línea ", "<draw:line draw:name=\"Flecha ", `draw:type="isosceles-triangle"`,
 		`draw:type="diamond"`, `draw:type="pentagon"`, `draw:type="hexagon"`, `draw:type="star5"`, `draw:type="non-primitive"`,
 		`draw:type="rectangular-callout"`,
 		`<text:list text:style-name="Lbullet"><text:list-item><text:p text:style-name="P1">uno</text:p></text:list-item>`,

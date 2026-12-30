@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -90,6 +91,7 @@ func reducirLetra(tam, pide, ancho float32) float32 {
 // imagen, y al desplazarse no se vuelve a girar nada.
 type contenidoGirado struct {
 	texto, icono, marca string
+	html                string // lleva la letra de sus trozos, que el texto no distingue
 	esc                 tema.Escalon
 	fuente              string
 	estilo              fyne.TextStyle
@@ -116,6 +118,7 @@ var (
 type textoGirado struct {
 	raster *canvas.Raster
 	que    contenidoGirado
+	trozos []trozoPintado
 	fuente fyne.Resource
 	tam    fyne.Size // sin girar
 }
@@ -157,8 +160,18 @@ func (g *textoGirado) generar(w, h int) image.Image {
 		objs = append(objs, i.raster)
 		x += (LadoIconoCond + HuecoIconoCond) * q.z
 	}
-	ui.ColocarTexto(t, q.esc, x, 0)
-	cont := container.NewWithoutLayout(append(objs, t)...)
+	if g.trozos == nil {
+		ui.ColocarTexto(t, q.esc, x, 0)
+		objs = append(objs, t)
+	} else {
+		celda := letraPintada{tam: q.esc.Tam, cara: g.fuente, estilo: q.estilo}
+		lineaCon(g.trozos, celda, q.esc.Linea, q.esc.Linea).colocar(x, 0, q.esc.Linea, func() *canvas.Text {
+			t := ui.Texto("", q.esc, ui.Normal, q.tinta)
+			objs = append(objs, t)
+			return t
+		})
+	}
+	cont := container.NewWithoutLayout(objs...)
 	cont.Resize(g.tam)
 	img := iconos.GirarImagen(ui.Instantanea(cont, float32(w)/g.raster.Size().Width), float64(-q.grados))
 	giradas[k] = img
@@ -174,27 +187,31 @@ func (cp *celdaPintada) velarBarra(primario color.NRGBA) {
 
 // pintarGirado centra en la caja de la celda su contenido girado, con su icono y su señal
 // delante, que ocupan `delante`.
-func (cp *celdaPintada) pintarGirado(q contenidoGirado, icono, senal string, delante, w, h float32) {
+func (cp *celdaPintada) pintarGirado(q contenidoGirado, trozos []trozoPintado, icono, senal string, delante, w, h float32) {
 	if f := cp.texto.FontSource; f != nil {
 		q.fuente = f.Name()
 	}
 	if icono != "" {
-		q.icono = svgIcono(icono)
+		q.icono = aspecto.SvgIcono(icono)
 	}
 	if senal != "" {
-		q.marca = svgSenal(senal, hexColor(q.tinta))
+		q.marca = aspecto.SvgSenal(senal, hexColor(q.tinta))
 	}
 	if cp.giro == nil {
 		cp.giro = nuevoTextoGirado()
 		cp.caja.objs = append(cp.caja.objs, cp.giro.raster)
 	}
 	g := cp.giro
-	tam := fyne.NewSize(medirCon(cp.texto, q.texto)+delante, q.esc.Linea)
+	largo := medirCon(cp.texto, q.texto)
+	if trozos != nil {
+		largo = anchoTrozos(trozos)
+	}
+	tam := fyne.NewSize(largo+delante, q.esc.Linea)
 	s, c := math.Sincos(float64(q.grados) * math.Pi / 180)
 	tw, th := float64(tam.Width), float64(tam.Height)
 	env := fyne.NewSize(float32(math.Abs(tw*c)+math.Abs(th*s)), float32(math.Abs(tw*s)+math.Abs(th*c)))
 	if g.que != q {
-		g.que, g.fuente, g.tam = q, cp.texto.FontSource, tam
+		g.que, g.trozos, g.fuente, g.tam = q, trozos, cp.texto.FontSource, tam
 		g.raster.Refresh()
 	}
 	g.raster.Move(fyne.NewPos((w-env.Width)/2, (h-env.Height)/2))

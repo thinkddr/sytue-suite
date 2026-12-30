@@ -44,6 +44,7 @@ import "image/color"
 type CapaSombra struct {
 	DesplX, DesplY float32
 	Desenfoque     float32 // el `blur-radius` de CSS, no la desviación típica
+	Extension      float32 // el `spread-radius`: lo que crece por cada lado, o mengua
 	Color          color.NRGBA
 }
 

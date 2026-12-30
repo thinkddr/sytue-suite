@@ -103,3 +103,27 @@ func (h *Handler) restoreVersion(w http.ResponseWriter, r *http.Request) {
 		Restored: true, Changed: res.Changed, Seq: res.Seq, Version: res.Version, Ops: res.Ops,
 	})
 }
+
+// maxComparar acota los dos documentos de una comparación, con sus imágenes dentro.
+const maxComparar = 32 << 20
+
+// compararDocumento — POST /documents/{id}/compare: el documento abierto con sus cambios marcados
+// respecto a una versión suya o a otro contenido. No escribe nada. Requiere rol editor.
+func (h *Handler) compararDocumento(w http.ResponseWriter, r *http.Request) {
+	subj, ok := subjectFrom(r)
+	if !ok {
+		httpx.Fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	var req domain.PeticionComparar
+	if err := httpx.DecodeJSONLimit(w, r, &req, maxComparar); err != nil {
+		httpx.Fail(w, r, err)
+		return
+	}
+	res, err := h.svc.Comparar(r.Context(), subj, docID(r), req, h.hydrateFromS3)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, res)
+}

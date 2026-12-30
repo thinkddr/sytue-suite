@@ -35,7 +35,7 @@ func almacenDeBasesEnDisco(t *testing.T) *almacen.Recursos {
 	return rec
 }
 
-// abrirBasesCon abre Bases como `cmd-local/bases` con cfg: el almacén de otro, otro
+// abrirBasesCon abre Bases como `local/apps/bases` con cfg: el almacén de otro, otro
 // Crypto sobre el mismo puerto u otro diario.
 func abrirBasesCon(t *testing.T, cfg bases.Config) *bases.Repository {
 	t.Helper()
@@ -138,7 +138,7 @@ func leerBases(t *testing.T, repo *bases.Repository) vistasDeBases {
 }
 
 // basesEnSQLite es el repositorio de Bases sobre la base SQLite de dir (local/tablas),
-// como lo abre cmd-local/bases.
+// como lo abre local/apps/bases.
 func basesEnSQLite(t *testing.T, dir string) *bases.Repository {
 	t.Helper()
 	repo, err := tablas.AbrirRepositorio(t.Context(), dir, "instalacion-1", tablas.Opciones{})

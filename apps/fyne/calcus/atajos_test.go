@@ -181,13 +181,14 @@ func TestLaHojaDeAtajosEsLaDeLaWeb(t *testing.T) {
 	if !slices.Equal(titulos, []string{"Moverse", "Seleccionar", "Editar"}) {
 		t.Errorf("grupos %v", titulos)
 	}
-	if filas != 32 {
-		t.Errorf("la hoja tiene %d filas y la de la web 32", filas)
+	if filas != 35 {
+		t.Errorf("la hoja tiene %d filas y la de la web 35", filas)
 	}
 	tr := func(k string) string { return c.t(k, nil) }
 	for combinacion, enLinux := range map[string]string{
 		"Shift+{space}": "Mayús+Espacio", "Ctrl+Shift+V": "Ctrl+Mayús+V", "Ctrl+D": "Ctrl+D", "Ctrl+;": "Ctrl+;",
 		"{delete}": "Supr", "Shift+{tab}": "Mayús+Tab", "Shift+F10": "Mayús+F10", "Alt+=": "Alt+=", "Control+Shift+5": "Ctrl+Mayús+5",
+		"Control+Q": "Ctrl+Q",
 	} {
 		if got := teclaDeHojaPara("linux", combinacion, tr); got != enLinux {
 			t.Errorf("%s se escribe %q; quiero %q", combinacion, got, enLinux)

@@ -1,0 +1,823 @@
+From dd37072ed3368c458e1ba4afa9a942f1d36e4624 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 16:56:00 +0000
+Subject: [PATCH] perf(lang): let Go drop unused methods, with the tag
+ no_text_template
+
+text/template can call any method by name, and so the linker keeps those of every
+type. With the tag, lang replaces the fields of a translation itself. On Linux the
+tray had the same effect, through D-Bus: a menu that is refreshed no longer links it.
+
+The translations of the toolkit are then parsed when their language is used.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FMTESDjwEd6Z58pBiq
+---
+ FORK-NOTICE.md                         |  23 +++
+ internal/driver/glfw/driver.go         |   5 +-
+ internal/driver/glfw/driver_desktop.go |   9 +-
+ internal/driver/glfw/tray_test.go      |  35 +++++
+ lang/engine_fields.go                  | 210 +++++++++++++++++++++++++
+ lang/engine_fields_test.go             |  33 ++++
+ lang/engine_template.go                |  79 ++++++++++
+ lang/engine_test.go                    | 105 +++++++++++++
+ lang/lang.go                           |  86 ++--------
+ menu.go                                |  12 +-
+ menu_tray_test.go                      |  33 ++++
+ 11 files changed, 545 insertions(+), 85 deletions(-)
+ create mode 100644 internal/driver/glfw/tray_test.go
+ create mode 100644 lang/engine_fields.go
+ create mode 100644 lang/engine_fields_test.go
+ create mode 100644 lang/engine_template.go
+ create mode 100644 lang/engine_test.go
+ create mode 100644 menu_tray_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 479c181..7f5f0f9 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -24,6 +24,29 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## Smaller binaries (after v2.8.5-sytue.6)
++
++- **Build tag `no_text_template`** (`lang/engine_fields.go`). Go drops the methods that an
++  application never uses, but not if something may call a method by name, and `text/template`
++  can. `lang` brings it into every application. With the tag, `lang` replaces the fields in
++  the translations itself: `{{.Name}}`, from a struct or a map, and `{{.}}`. Plurals and
++  `leftDelim`/`rightDelim` work. Conditions, pipes and calls do not: the text is returned as
++  it is, with an error in the log. Without the tag nothing changes.
++- With the tag, the translations of the toolkit are parsed per language, the first time that
++  one is used, and not all of them at start: 1.7 ms and 1 MB of allocations less.
++- **The tray, only for those who use it.** `Menu.Refresh` called the system tray driver, so
++  every application with a menu linked the D-Bus tray of Linux, which looks its methods up by
++  reflection and had the same effect. The driver now has `RefreshSystemTrayMenu(*fyne.Menu)`
++  in place of `SystemTrayMenu`; both are internal. An application with a tray keeps the larger
++  size on Linux.
++
++An application only gains if none of its other packages use `text/template`, `html/template`
++or `reflect.Value.MethodByName` with a name that is not a constant.
++
++Measured on Linux with `-s -w`: `cmd/hello` goes from 24.6 to 21.1 MB with the tag; a large
++application, whose own data was also reduced, from 71.7 to 61.1 MB. Both engines run the same
++tests. **Not tested** on macOS, iOS or Windows devices.
++
+ ## Pens, exact density and recent devices in v2.8.5-sytue.6
+ 
+ - **Pens** (`driver/mobile/pen.go`). An object that implements `mobile.PenTarget` gets the
+diff --git a/internal/driver/glfw/driver.go b/internal/driver/glfw/driver.go
+index 4d9cd3a..233d901 100644
+--- a/internal/driver/glfw/driver.go
++++ b/internal/driver/glfw/driver.go
+@@ -41,8 +41,9 @@ type gLDriver struct {
+ 
+ 	currentKeyModifiers fyne.KeyModifier // desktop driver only
+ 
+-	trayStart, trayStop func()     // shut down the system tray, if used
+-	systrayMenu         *fyne.Menu // cache the menu set so we know when to refresh
++	trayStart, trayStop func()           // shut down the system tray, if used
++	systrayMenu         *fyne.Menu       // cache the menu set so we know when to refresh
++	refreshTray         func(*fyne.Menu) // set once there is a tray menu
+ }
+ 
+ func (d *gLDriver) init() {
+diff --git a/internal/driver/glfw/driver_desktop.go b/internal/driver/glfw/driver_desktop.go
+index 5d7c01a..8d9d3d1 100644
+--- a/internal/driver/glfw/driver_desktop.go
++++ b/internal/driver/glfw/driver_desktop.go
+@@ -186,6 +186,7 @@ func itemForMenuItem(i *fyne.MenuItem, parent *systray.MenuItem) *systray.MenuIt
+ 
+ func (d *gLDriver) refreshSystray(m *fyne.Menu) {
+ 	d.systrayMenu = m
++	d.refreshTray = d.refreshSystray
+ 
+ 	systray.ResetMenu()
+ 	d.refreshSystrayMenu(m, nil)
+@@ -266,8 +267,12 @@ func (d *gLDriver) SetSystemTrayWindow(w fyne.Window) {
+ 	}
+ }
+ 
+-func (d *gLDriver) SystemTrayMenu() *fyne.Menu {
+-	return d.systrayMenu
++// RefreshSystemTrayMenu updates the tray if it shows this menu. It does not name the tray, see
++// systemTrayDriver in menu.go.
++func (d *gLDriver) RefreshSystemTrayMenu(m *fyne.Menu) {
++	if d.refreshTray != nil && m == d.systrayMenu {
++		d.refreshTray(m)
++	}
+ }
+ 
+ func (d *gLDriver) CurrentKeyModifiers() fyne.KeyModifier {
+diff --git a/internal/driver/glfw/tray_test.go b/internal/driver/glfw/tray_test.go
+new file mode 100644
+index 0000000..47ceb39
+--- /dev/null
++++ b/internal/driver/glfw/tray_test.go
+@@ -0,0 +1,35 @@
++//go:build !wasm && !test_web_driver
++
++package glfw
++
++import (
++	"testing"
++
++	"fyne.io/fyne/v2"
++
++	"github.com/stretchr/testify/assert"
++)
++
++// Only the menu that the tray shows is drawn again, and without a tray nothing is.
++func TestRefreshSystemTrayMenu(t *testing.T) {
++	shown, other := fyne.NewMenu("tray"), fyne.NewMenu("other")
++	var refreshed []*fyne.Menu
++	d := &gLDriver{}
++
++	d.RefreshSystemTrayMenu(shown) // no tray yet
++
++	d.systrayMenu = shown
++	d.refreshTray = func(m *fyne.Menu) { refreshed = append(refreshed, m) }
++	d.RefreshSystemTrayMenu(other)
++	assert.Empty(t, refreshed)
++
++	d.RefreshSystemTrayMenu(shown)
++	assert.Equal(t, []*fyne.Menu{shown}, refreshed)
++}
++
++// fyne.Menu.Refresh finds the driver by these methods: if one changes its name, the menu of
++// the tray would stop updating without an error.
++func TestDriverRefreshesTheTray(t *testing.T) {
++	_, ok := any(&gLDriver{}).(interface{ RefreshSystemTrayMenu(*fyne.Menu) })
++	assert.True(t, ok)
++}
+diff --git a/lang/engine_fields.go b/lang/engine_fields.go
+new file mode 100644
+index 0000000..0abad3f
+--- /dev/null
++++ b/lang/engine_fields.go
+@@ -0,0 +1,210 @@
++//go:build no_text_template
++
++package lang
++
++import (
++	"encoding/json"
++	"errors"
++	"fmt"
++	"reflect"
++	"strings"
++	"sync"
++
++	"github.com/nicksnyder/go-i18n/v2/i18n"
++	"golang.org/x/text/feature/plural"
++	"golang.org/x/text/language"
++
++	"fyne.io/fyne/v2"
++)
++
++// messages are the translations of one language, by ID.
++type messages map[string]*i18n.Message
++
++// fieldLocalizer looks messages up like i18n.Localizer, without its templates.
++type fieldLocalizer struct {
++	tag language.Tag
++}
++
++var (
++	localizer *fieldLocalizer
++
++	// added are the translations of the application.
++	added = map[language.Tag]messages{}
++	// builtIn are those of the toolkit. An application uses one or two of the languages, so
++	// each is parsed the first time that a message is looked up in it.
++	builtIn = map[language.Tag]func() messages{}
++)
++
++func addBuiltIn() error {
++	files, err := translations.ReadDir("translations")
++	if err != nil {
++		return err
++	}
++	for _, f := range files {
++		name := f.Name()
++		// Without data it only reads the language from the name.
++		file, err := i18n.ParseMessageFileBytes(nil, name, nil)
++		if err != nil {
++			return err
++		}
++		builtIn[file.Tag] = sync.OnceValue(func() messages {
++			data, err := translations.ReadFile("translations/" + name)
++			if err == nil {
++				file, err = i18n.ParseMessageFileBytes(data, name, nil)
++			}
++			if err != nil {
++				fyne.LogError("Error occurred loading built-in translations", err)
++				return nil
++			}
++			return byID(nil, file.Messages)
++		})
++		translated = append(translated, file.Tag)
++	}
++	updateLocalizer()
++	return nil
++}
++
++func addMessages(data []byte, name string) (language.Tag, error) {
++	f, err := i18n.ParseMessageFileBytes(data, name, map[string]i18n.UnmarshalFunc{"json": json.Unmarshal})
++	if err != nil {
++		return language.Und, err
++	}
++	added[f.Tag] = byID(added[f.Tag], f.Messages)
++	return f.Tag, nil
++}
++
++func byID(to messages, list []*i18n.Message) messages {
++	if to == nil {
++		to = make(messages, len(list))
++	}
++	for _, m := range list {
++		to[m.ID] = m
++	}
++	return to
++}
++
++// find returns the message of a language, or nil.
++func find(tag language.Tag, key string) *i18n.Message {
++	if m := added[tag][key]; m != nil {
++		return m
++	}
++	if load := builtIn[tag]; load != nil {
++		return load()[key]
++	}
++	return nil
++}
++
++// localize looks up a message, in the plural form of count unless it is nil. It looks in the
++// language, then in the default one, and then takes the fallback.
++func localize(key, fallback string, count *int, data []any) string {
++	var fields any
++	if len(data) > 0 {
++		fields = data[0]
++	} else if count != nil {
++		fields = map[string]any{"PluralCount": *count}
++	}
++
++	for _, tag := range []language.Tag{localizer.tag, translated[0]} {
++		if m := find(tag, key); m != nil {
++			if text := pluralForm(tag, m, count); text != "" {
++				return replaceFields(text, m.LeftDelim, m.RightDelim, fields)
++			}
++		}
++	}
++	return replaceFields(fallback, "", "", fields)
++}
++
++// pluralForm is the text of m for count things, or the one for other if it has no such form.
++func pluralForm(tag language.Tag, m *i18n.Message, count *int) string {
++	text := ""
++	if count != nil {
++		n := *count
++		if n < 0 {
++			n = -n
++		}
++		switch plural.Cardinal.MatchPlural(tag, n, 0, 0, 0, 0) {
++		case plural.Zero:
++			text = m.Zero
++		case plural.One:
++			text = m.One
++		case plural.Two:
++			text = m.Two
++		case plural.Few:
++			text = m.Few
++		case plural.Many:
++			text = m.Many
++		}
++	}
++	if text == "" {
++		text = m.Other
++	}
++	return text
++}
++
++var errUnsupported = errors.New("only fields such as {{.Name}} work with the build tag no_text_template")
++
++// replaceFields replaces each {{.Name}} of text with that field or key of data. A text with
++// anything else between the delimiters is returned as it is.
++func replaceFields(text, left, right string, data any) string {
++	if left == "" {
++		left = "{{"
++	}
++	if right == "" {
++		right = "}}"
++	}
++	if !strings.Contains(text, left) {
++		return text
++	}
++
++	out := &strings.Builder{}
++	for rest := text; ; {
++		before, action, found := strings.Cut(rest, left)
++		out.WriteString(before)
++		if !found {
++			return out.String()
++		}
++		var closed bool
++		action, rest, closed = strings.Cut(action, right)
++		name, isField := strings.CutPrefix(strings.TrimSpace(action), ".")
++		value, err := field(data, name)
++		if !closed || !isField {
++			err = errUnsupported
++		}
++		if err != nil {
++			fyne.LogError("Translation failure in "+text, err)
++			return text
++		}
++		fmt.Fprint(out, value)
++	}
++}
++
++// field returns an exported field of a struct or a key of a map.
++func field(data any, name string) (any, error) {
++	if strings.ContainsFunc(name, func(r rune) bool { return strings.ContainsRune(" .|()\"`", r) }) {
++		return nil, errUnsupported
++	}
++	v := reflect.ValueOf(data)
++	for v.Kind() == reflect.Pointer || v.Kind() == reflect.Interface {
++		v = v.Elem()
++	}
++	switch {
++	case name == "" && v.IsValid():
++		return v.Interface(), nil
++	case v.Kind() == reflect.Struct:
++		if f := v.FieldByName(name); f.IsValid() && f.CanInterface() {
++			return f.Interface(), nil
++		}
++	case v.Kind() == reflect.Map && v.Type().Key().Kind() == reflect.String:
++		if f := v.MapIndex(reflect.ValueOf(name).Convert(v.Type().Key())); f.IsValid() {
++			return f.Interface(), nil
++		}
++		return "<no value>", nil // as text/template does
++	}
++	return nil, fmt.Errorf("no field %q in %T", name, data)
++}
++
++// A utility for setting up languages - available to unit tests for overriding system
++func setupLang(lang string) {
++	_, i, _ := language.NewMatcher(translated).Match(language.Make(lang))
++	localizer = &fieldLocalizer{tag: translated[i]}
++}
+diff --git a/lang/engine_fields_test.go b/lang/engine_fields_test.go
+new file mode 100644
+index 0000000..0edc386
+--- /dev/null
++++ b/lang/engine_fields_test.go
+@@ -0,0 +1,33 @@
++//go:build no_text_template
++
++package lang
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++func TestReplaceFields_Unsupported(t *testing.T) {
++	data := map[string]any{"Name": "Ada"}
++	for _, text := range []string{
++		"{{if .Name}}x{{end}}", "{{.Name | len}}", "{{.Name.First}}", "{{Name}}", "{{.Name", "{{`x`}}", "{{len .Name}}", "{{/* .Name */}}",
++	} {
++		assert.Equal(t, text, replaceFields(text, "", "", data))
++	}
++	assert.Equal(t, "{{.Age}}", replaceFields("{{.Age}}", "", "", struct{ Name string }{"Ada"}))
++	assert.Equal(t, "{{.Name}}", replaceFields("{{.Name}}", "", "", nil))
++}
++
++// The toolkit's translations are parsed when they are needed.
++func BenchmarkAddBuiltIn(b *testing.B) {
++	orig := translated
++	defer func() { translated = orig }()
++	b.ReportAllocs()
++	for b.Loop() {
++		translated = translated[:1:1]
++		if err := addBuiltIn(); err != nil {
++			b.Fatal(err)
++		}
++	}
++}
+diff --git a/lang/engine_template.go b/lang/engine_template.go
+new file mode 100644
+index 0000000..d47c2cd
+--- /dev/null
++++ b/lang/engine_template.go
+@@ -0,0 +1,79 @@
++//go:build !no_text_template
++
++package lang
++
++import (
++	"encoding/json"
++	"log"
++	"strings"
++	"text/template"
++
++	"github.com/nicksnyder/go-i18n/v2/i18n"
++	"golang.org/x/text/language"
++
++	"fyne.io/fyne/v2"
++)
++
++var (
++	bundle    = newBundle()
++	localizer *i18n.Localizer
++)
++
++func newBundle() *i18n.Bundle {
++	b := i18n.NewBundle(language.English)
++	b.RegisterUnmarshalFunc("json", json.Unmarshal)
++	return b
++}
++
++func addBuiltIn() error { return AddTranslationsFS(translations, "translations") }
++
++func addMessages(data []byte, name string) (language.Tag, error) {
++	f, err := bundle.ParseMessageFileBytes(data, name)
++	if err != nil {
++		return language.Und, err
++	}
++	return f.Tag, nil
++}
++
++// localize looks up a message, in the plural form of count unless it is nil.
++func localize(key, fallback string, count *int, data []any) string {
++	conf := &i18n.LocalizeConfig{
++		DefaultMessage: &i18n.Message{
++			ID:    key,
++			Other: fallback,
++		},
++	}
++	if count != nil {
++		conf.PluralCount = *count
++	}
++	if len(data) > 0 {
++		conf.TemplateData = data[0]
++	}
++
++	ret, err := localizer.Localize(conf)
++	if err != nil {
++		fyne.LogError("Translation failure", err)
++
++		// ret can still have a fallback string even if err is set
++		if ret == "" {
++			return fallbackWithData(key, fallback, conf.TemplateData)
++		}
++	}
++	return ret
++}
++
++func fallbackWithData(key, fallback string, data any) string {
++	t, err := template.New(key).Parse(fallback)
++	if err != nil {
++		log.Println("Could not parse fallback template")
++		return fallback
++	}
++	str := &strings.Builder{}
++	_ = t.Execute(str, data)
++	return str.String()
++}
++
++// A utility for setting up languages - available to unit tests for overriding system
++func setupLang(lang string) {
++	localizer = i18n.NewLocalizer(bundle, lang)
++}
+diff --git a/lang/engine_test.go b/lang/engine_test.go
+new file mode 100644
+index 0000000..92fbeac
+--- /dev/null
++++ b/lang/engine_test.go
+@@ -0,0 +1,105 @@
++package lang
++
++import (
++	"encoding/json"
++	"os"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"fyne.io/fyne/v2"
++)
++
++// These tests run with and without the build tag no_text_template: both engines have to
++// give the same text.
++
++var readyAtStart bool
++
++func TestMain(m *testing.M) {
++	readyAtStart = localizer != nil
++	os.Exit(m.Run())
++}
++
++// An application that adds no translations still uses those of the toolkit.
++func TestReadyWithoutTranslationsOfTheApplication(t *testing.T) {
++	assert.True(t, readyAtStart)
++}
++
++func TestLocalize_Fields(t *testing.T) {
++	require.NoError(t, AddTranslations(fyne.NewStaticResource("en.json", []byte(`{
++		"engine.greeting": "Hello {{.Name}}",
++		"engine.delims": {"other": "Hello <<.Name>> {{x}}", "leftDelim": "<<", "rightDelim": ">>"},
++		"engine.nested": {"deep": "Down here"}
++	}`))))
++	setupLang("en")
++
++	type person struct{ Name string }
++	named := map[string]any{"Name": "Ada", "Age": 36}
++
++	assert.Equal(t, "Hello Ada", X("engine.greeting", "FAIL", person{"Ada"}))
++	assert.Equal(t, "Hello Ada", X("engine.greeting", "FAIL", &person{"Ada"}))
++	assert.Equal(t, "Hello Ada", X("engine.greeting", "FAIL", named))
++	assert.Equal(t, "Hello <no value>", X("engine.greeting", "FAIL", map[string]any{}))
++	assert.Equal(t, "Hello Ada {{x}}", X("engine.delims", "FAIL", named))
++	assert.Equal(t, "Down here", X("engine.nested.deep", "FAIL"))
++
++	assert.Equal(t, "Ada is 36 years, Ada", L("{{ .Name }} is {{.Age}} years, {{.Name}}", named))
++	assert.Equal(t, "One: thing", L("One: {{.}}", "thing"))
++	assert.Equal(t, "{ .Name }", L("{ .Name }", named))
++}
++
++func TestLocalizePlural_Forms(t *testing.T) {
++	require.NoError(t, AddTranslations(fyne.NewStaticResource("pl.json", []byte(`{
++		"engine.files": {
++			"one": "{{.PluralCount}} plik",
++			"few": "{{.PluralCount}} pliki",
++			"many": "{{.PluralCount}} plików",
++			"other": "{{.PluralCount}} pliku"
++		}
++	}`))))
++	setupLang("pl")
++	defer setupLang("en")
++
++	for count, want := range map[int]string{
++		0: "0 plików", 1: "1 plik", 3: "3 pliki", 5: "5 plików", 12: "12 plików", 22: "22 pliki", 25: "25 plików",
++	} {
++		assert.Equal(t, want, XN("engine.files", "FAIL", count))
++	}
++	assert.Equal(t, "Tuck", XN("engine.files.missing", "Tuck", 3))
++}
++
++func TestBuiltInTranslations_AllLanguages(t *testing.T) {
++	defer setupLang("en")
++	files, err := translations.ReadDir("translations")
++	require.NoError(t, err)
++	require.NotEmpty(t, files)
++
++	for _, f := range files {
++		data, err := translations.ReadFile("translations/" + f.Name())
++		require.NoError(t, err)
++		var raw map[string]any
++		require.NoError(t, json.Unmarshal(data, &raw))
++
++		name := f.Name()[len("base.") : len(f.Name())-len(".json")]
++		setupLang(name)
++		for key, value := range raw {
++			if forms, ok := value.(map[string]any); ok {
++				value = forms["other"]
++			}
++			assert.Equal(t, value, X(key, "FAIL"), "%s in %s", key, name)
++		}
++	}
++}
++
++// An application adds to the toolkit's translations and can replace them.
++func TestAddTranslations_OverBuiltIn(t *testing.T) {
++	require.NoError(t, AddTranslations(fyne.NewStaticResource("sv.json", []byte(`{"Cancel": "Nej tack"}`))))
++	setupLang("sv")
++	defer func() {
++		assert.NoError(t, AddTranslations(fyne.NewStaticResource("sv.json", []byte(`{"Cancel": "Avbryt"}`))))
++		setupLang("en")
++	}()
++	assert.Equal(t, "Nej tack", L("Cancel"))
++	assert.Equal(t, "Avsluta", L("Quit"))
++}
+diff --git a/lang/lang.go b/lang/lang.go
+index 4df575e..9bd78a8 100644
+--- a/lang/lang.go
++++ b/lang/lang.go
+@@ -26,20 +26,20 @@
+ // or use LocalizeKey (lang.X) with an explicit key, for example
+ // lang.X("label.description", "Description").
+ //
++// With the build tag no_text_template the messages can only contain fields, as in
++// "Hello {{.Name}}", and not the rest of the text/template syntax. That package calls methods
++// by name, so linking it keeps every exported method of the application in the binary:
++// without it applications are about 10% smaller.
++//
+ // Since 2.5
+ package lang
+ 
+ import (
+ 	"embed"
+-	"encoding/json"
+-	"log"
+-	"strings"
+ 	"sync"
+ 	"sync/atomic"
+-	"text/template"
+ 
+ 	"github.com/jeandeaual/go-locale"
+-	"github.com/nicksnyder/go-i18n/v2/i18n"
+ 
+ 	"fyne.io/fyne/v2"
+ 
+@@ -65,9 +65,6 @@ var (
+ 	// More info available on the `LocalizePluralKey` function.
+ 	XN = LocalizePluralKey
+ 
+-	bundle    *i18n.Bundle
+-	localizer *i18n.Localizer
+-
+ 	setupOnce sync.Once
+ 	retryOnce sync.Once
+ 
+@@ -92,28 +89,7 @@ func Localize(in string, data ...any) string {
+ // or as a map of string keys to any suitable value.
+ func LocalizeKey(key, fallback string, data ...any) string {
+ 	ensureLocalizer()
+-
+-	var d0 any
+-	if len(data) > 0 {
+-		d0 = data[0]
+-	}
+-
+-	ret, err := localizer.Localize(&i18n.LocalizeConfig{
+-		DefaultMessage: &i18n.Message{
+-			ID:    key,
+-			Other: fallback,
+-		},
+-		TemplateData: d0,
+-	})
+-	if err != nil {
+-		fyne.LogError("Translation failure", err)
+-
+-		// ret can still have a fallback string even if err is set
+-		if ret == "" {
+-			return fallbackWithData(key, fallback, d0)
+-		}
+-	}
+-	return ret
++	return localize(key, fallback, nil, data)
+ }
+ 
+ // LocalizePlural asks the translation engine to translate a string from one of a number of plural forms.
+@@ -131,29 +107,7 @@ func LocalizePlural(in string, count int, data ...any) string {
+ // or as a map of string keys to any suitable value.
+ func LocalizePluralKey(key, fallback string, count int, data ...any) string {
+ 	ensureLocalizer()
+-
+-	var d0 any
+-	if len(data) > 0 {
+-		d0 = data[0]
+-	}
+-
+-	ret, err := localizer.Localize(&i18n.LocalizeConfig{
+-		DefaultMessage: &i18n.Message{
+-			ID:    key,
+-			Other: fallback,
+-		},
+-		PluralCount:  count,
+-		TemplateData: d0,
+-	})
+-	if err != nil {
+-		fyne.LogError("Translation failure", err)
+-
+-		// ret can still have a fallback string even if err is set
+-		if ret == "" {
+-			return fallbackWithData(key, fallback, d0)
+-		}
+-	}
+-	return ret
++	return localize(key, fallback, &count, data)
+ }
+ 
+ // AddTranslations allows an app to load a bundle of translations.
+@@ -208,42 +162,22 @@ func AddTranslationsFS(fs embed.FS, dir string) (retErr error) {
+ }
+ 
+ func addLanguage(data []byte, name string) error {
+-	f, err := bundle.ParseMessageFileBytes(data, name)
++	tag, err := addMessages(data, name)
+ 	if err != nil {
+ 		return err
+ 	}
+ 
+-	translated = append(translated, f.Tag)
++	translated = append(translated, tag)
+ 	return nil
+ }
+ 
+ func init() {
+-	bundle = i18n.NewBundle(language.English)
+-	bundle.RegisterUnmarshalFunc("json", json.Unmarshal)
+-
+ 	translated = []language.Tag{language.Make(fallbackLang)} // the first item in this list will be the fallback if none match
+-	err := AddTranslationsFS(translations, "translations")
+-	if err != nil {
++	if err := addBuiltIn(); err != nil {
+ 		fyne.LogError("Error occurred loading built-in translations", err)
+ 	}
+ }
+ 
+-func fallbackWithData(key, fallback string, data any) string {
+-	t, err := template.New(key).Parse(fallback)
+-	if err != nil {
+-		log.Println("Could not parse fallback template")
+-		return fallback
+-	}
+-	str := &strings.Builder{}
+-	_ = t.Execute(str, data)
+-	return str.String()
+-}
+-
+-// A utility for setting up languages - available to unit tests for overriding system
+-func setupLang(lang string) {
+-	localizer = i18n.NewLocalizer(bundle, lang)
+-}
+-
+ // updateLocalizer Finds the closest translation from the user's locale list and sets it up
+ func updateLocalizer() {
+ 	setupOnce.Do(initRuntime)
+diff --git a/menu.go b/menu.go
+index 6cbbccf..8411a45 100644
+--- a/menu.go
++++ b/menu.go
+@@ -1,9 +1,13 @@
+ package fyne
+ 
++// systemTrayDriver is a driver that can show a menu in the system tray. It does not ask for
++// SetSystemTrayMenu: calling that method from here would link the tray into every application
++// that refreshes a menu and, on Linux, keep all their exported methods, because D-Bus looks
++// them up by reflection.
+ type systemTrayDriver interface {
+ 	Driver
+-	SetSystemTrayMenu(*Menu)
+-	SystemTrayMenu() *Menu
++	// RefreshSystemTrayMenu updates the tray if it shows this menu.
++	RefreshSystemTrayMenu(*Menu)
+ }
+ 
+ // Menu stores the information required for a standard menu.
+@@ -35,9 +39,7 @@ func (m *Menu) Refresh() {
+ 	}
+ 
+ 	if d, ok := CurrentApp().Driver().(systemTrayDriver); ok {
+-		if m == d.SystemTrayMenu() {
+-			d.SetSystemTrayMenu(m)
+-		}
++		d.RefreshSystemTrayMenu(m)
+ 	}
+ }
+ 
+diff --git a/menu_tray_test.go b/menu_tray_test.go
+new file mode 100644
+index 0000000..210c98e
+--- /dev/null
++++ b/menu_tray_test.go
+@@ -0,0 +1,33 @@
++package fyne
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++type trayDriver struct {
++	Driver
++	refreshed []*Menu
++}
++
++func (d *trayDriver) AllWindows() []Window          { return nil }
++func (d *trayDriver) RefreshSystemTrayMenu(m *Menu) { d.refreshed = append(d.refreshed, m) }
++
++type trayApp struct {
++	App
++	driver Driver
++}
++
++func (a *trayApp) Driver() Driver { return a.driver }
++
++func TestMenu_RefreshReachesTheTray(t *testing.T) {
++	previous := CurrentApp()
++	defer SetCurrentApp(previous)
++	d := &trayDriver{}
++	SetCurrentApp(&trayApp{driver: d})
++
++	m := NewMenu("tray")
++	m.Refresh()
++	assert.Equal(t, []*Menu{m}, d.refreshed)
++}
+-- 
+2.43.0
+

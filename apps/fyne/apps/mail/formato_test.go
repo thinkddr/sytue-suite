@@ -151,8 +151,8 @@ func TestElBorradorVuelveConSuFormato(t *testing.T) {
 	if !strings.Contains(r.rico.HTML(), tabla) {
 		t.Errorf("la tabla del borrador no vuelve entera: %q", r.rico.HTML())
 	}
-	// Por su texto es un `<div>` por renglón (HTMLDeTexto), que es lo que hace la web al
-	// reabrir CUALQUIER borrador (readDraft solo lee el texto).
+	// Por su texto es un `<div>` por renglón (HTMLDeTexto). Lo que pasa después al guardarlo,
+	// en TestElBorradorQueNoEsFielNoSePisa.
 	r = NuevoRedactor(traductor(t), "es", Borrador{Cuerpo: "Hola", HTML: `<p class="MsoNormal"><b>Hola</b></p>`}, nil, 600)
 	if got := r.rico.HTML(); strings.Contains(got, "<p") || strings.Contains(got, "<b>") || TextoDe(r.rico.Documento()) != "Hola" {
 		t.Errorf("un HTML que no se reescribe igual se abre para editarlo: %q", got)
@@ -193,8 +193,8 @@ func TestLaBarraMideLoDeLaWeb(t *testing.T) {
 	casi("x del separador", caja.Objects[2].Position().X+sep.Objects[0].Position().X, 64)
 	casi("alto del separador", sep.Objects[0].Size().Height, 20)
 	casi("alto de la barra con su pelo", r.barra.alto(r.ancho)+1, 67)
-	casi("renglón del cuerpo bajo la barra", r.cuerpo.Position().Y+anilloCuerpo+notes.PYZonaEd-(caja.Position().Y+67), 12)
-	casi("x del texto del cuerpo", r.cuerpo.Position().X+anilloCuerpo+notes.PXZonaEd, 4)
+	casi("renglón del cuerpo bajo la barra", r.cuerpo.Position().Y+notes.PYZonaEd-(caja.Position().Y+67), 12)
+	casi("x del texto del cuerpo", r.cuerpo.Position().X+notes.PXZonaEd, 4)
 
 	bm, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(360, 740))
 	bm.abrirRedactor(Borrador{Para: "grace@example.org"})
@@ -390,7 +390,7 @@ func TestElCuerpoSeDesplazaPasadoSuTope(t *testing.T) {
 		escribir(r, "renglón "+strconv.Itoa(i))
 		z.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
 	}
-	caja := r.cuerpo.Size().Height + 2*rellenoCuerpoY - 2*notes.PYZonaEd - 2*anilloCuerpo
+	caja := r.cuerpo.Size().Height + 2*rellenoCuerpoY - 2*notes.PYZonaEd
 	if d := caja - 360; d > 0.01 || d < -0.01 {
 		t.Errorf("el cuerpo mide %g y en la web %g", caja, float32(360))
 	}

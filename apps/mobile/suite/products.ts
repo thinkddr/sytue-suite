@@ -166,7 +166,7 @@ export const PRODUCTS: Product[] = [
   {
     key: "bases",
     appId: "eu.sytue.bases",
-    appName: "Sytue Bases",
+    appName: "Sytue Dashboards",
     host: "bases",
     scheme: "sytue-bases",
     icon: "bases",

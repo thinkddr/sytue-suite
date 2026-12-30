@@ -7,7 +7,6 @@ import (
 	"context"
 	"errors"
 	"image"
-	"maps"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -55,7 +54,7 @@ func (a *App) cargarEditorCifrado(e *estadoEditor) {
 	a.enSesion(func(vida context.Context) {
 		c, fin := context.WithTimeout(vida, PlazoSubida(f.Fichero.SizeBytes))
 		defer fin()
-		previa, err := previaCifrada(c, g, f.Fichero)
+		previa, entera, err := previaCifrada(c, g, f.Fichero)
 		//nolint:contextcheck // Sólo reconstruye UI; los eventos futuros capturan la vida de cuenta en enSesion.
 		a.hilo(gen, func() {
 			if a.ed != e {
@@ -66,31 +65,36 @@ func (a *App) cargarEditorCifrado(e *estadoEditor) {
 				a.pintarEditor()
 				return
 			}
-			e.original = previa
+			e.parteDe(previa, entera)
 			a.pintarEditor()
 		})
 	})
 }
 
-// previaCifrada es la foto descifrada, orientada por su EXIF y reducida a
-// [LadoPreviaCifrada].
-func previaCifrada(ctx context.Context, g *galeriacifrada.Galeria, f api.File) (image.Image, error) {
+// previaCifrada es la foto descifrada, orientada por su EXIF y reducida a [LadoPreviaCifrada], y lo
+// que mide entera.
+func previaCifrada(ctx context.Context, g *galeriacifrada.Galeria, f api.File) (*image.NRGBA, image.Point, error) {
 	datos, err := g.LeerOriginal(ctx, f, render.MaxOriginal)
 	if err != nil {
-		return nil, err
+		return nil, image.Point{}, err
 	}
 	defer clear(datos)
+	return deFichero(ctx, datos, LadoPreviaCifrada)
+}
+
+// deFichero es la foto de un fichero, orientada por su EXIF y sin pasar de ese lado, y lo que mide entera.
+func deFichero(ctx context.Context, datos []byte, lado int) (*image.NRGBA, image.Point, error) {
 	release, err := miniatura.TurnoConContexto(ctx)
 	if err != nil {
-		return nil, err
+		return nil, image.Point{}, err
 	}
 	defer release()
 	meta, _ := exif.Leer(datos) // sin EXIF no es un fallo
 	img, err := render.Imagen(ctx, datos, model.OrientacionDe(int(meta.Orientacion)), model.RecetaVacia())
 	if err != nil {
-		return nil, err
+		return nil, image.Point{}, err
 	}
-	return nrgba(miniatura.Reducir(img, LadoPreviaCifrada)), nil
+	return render.NRGBA(miniatura.Reducir(img, lado)), img.Bounds().Size(), nil
 }
 
 // guardarEdicionCifrada guarda la receta como versión nueva cifrada. Al volver, el
@@ -102,7 +106,7 @@ func (a *App) guardarEdicionCifrada(e *estadoEditor) {
 	}
 	e.guardando = true
 	a.pintarEditor()
-	receta, f, gen := recetaDeModelo(e.receta), *e.cifrada, a.gen
+	receta, f, gen := model.Receta(e.receta.Clonar()), *e.cifrada, a.gen
 	a.enSesion(func(vida context.Context) {
 		c, fin := context.WithTimeout(vida, PlazoSubida(f.Fichero.SizeBytes))
 		defer fin()
@@ -133,14 +137,4 @@ func (a *App) guardarEdicionCifrada(e *estadoEditor) {
 			a.avisar(ui.AvisoExito, a.v.Traduce("gallery.encrypted.saved"), "")
 		})
 	})
-}
-
-// recetaDeModelo pasa la receta del editor al modelo del motor de Photos: los mismos
-// pasos, en el mismo orden.
-func recetaDeModelo(r api.Receta) model.Receta {
-	m := model.Receta{Version: r.Version, Pasos: make([]model.Paso, 0, len(r.Pasos))}
-	for _, p := range r.Pasos {
-		m.Pasos = append(m.Pasos, model.Paso{Tipo: model.TipoPaso(p.Tipo), Params: maps.Clone(p.Params), Eje: p.Eje})
-	}
-	return m
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-// Command bases abre Sytue Bases —las tablas relacionales colaborativas del ADR 0068—
+// Command bases abre Sytue Dashboards —las tablas relacionales colaborativas del ADR 0068—
 // en una ventana de verdad.
 //
 // Es SU PROPIA aplicación, como en la web es su propio subdominio: un binario

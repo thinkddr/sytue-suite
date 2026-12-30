@@ -114,7 +114,7 @@ func (p *pildora) hora() string {
 // por debajo de 640 ya no es esta rejilla: es el mes del teléfono (vistamescompacta.go).
 func estrecha(o fyne.CanvasObject) bool {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
-		return c.Size().Width < ui.CorteSM
+		return ui.AreaUtil(c).Width < ui.CorteSM
 	}
 	return false
 }

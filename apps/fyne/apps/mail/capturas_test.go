@@ -519,6 +519,9 @@ func TestLasCapturasDeLasFuncionesNuevas(t *testing.T) {
 			{"movil", 390, 844, "claro"},
 			{"movil-oscuro", 390, 844, "oscuro"},
 		} {
+			if conRaza && v.nombre != "movil" {
+				continue
+			}
 			t.Run(e.nombre+"-"+v.nombre, func(t *testing.T) {
 				tema.Elegir(v.modo)
 				base := servicioConTodas()

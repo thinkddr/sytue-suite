@@ -5,6 +5,7 @@ package widgets
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -63,23 +64,42 @@ func entero(t *testing.T, s string) int64 {
 	return n
 }
 
+func zonaDe(t *testing.T, nombre string) *time.Location {
+	t.Helper()
+	zona, err := time.LoadLocation(nombre)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return zona
+}
+
+// rejillaDe es la rejilla vacía del mes «AAAA-MM»; nil sin él.
+func rejillaDe(t *testing.T, mes string) *CalendarGrid {
+	t.Helper()
+	if mes == "" {
+		return nil
+	}
+	ano, m, _ := strings.Cut(mes, "-")
+	return &CalendarGrid{Year: int(entero(t, ano)), Month: int(entero(t, m))}
+}
+
 func TestContratoComunConLosLectoresNativos(t *testing.T) {
 	cuenta := map[string]int{}
 	for _, c := range casosContrato(t) {
 		cuenta[c[0]]++
 		switch c[0] {
 		case "visible":
-			if len(c) != 14 {
+			if len(c) != 15 {
 				t.Fatalf("caso mal formado: %q", c)
 			}
-			e := Entorno{Epoca: c[2], Confirmada: c[3], Marca: c[4], Cerrada: c[5] == "1", Bloqueo: c[6] == "1"}
+			e := Entorno{Epoca: c[2], Confirmada: c[3], Marca: c[4], Cerrada: c[5] == "1", Bloqueo: c[6] == "1", Equipo: c[7]}
 			s := Snapshot{
-				Version: int(entero(t, c[7])), Product: "mail", Active: c[8] == "1", Generation: c[9],
-				UpdatedAt: entero(t, c[10]), ExpiresAt: entero(t, c[11]),
+				Version: int(entero(t, c[8])), Product: "mail", Active: c[9] == "1", Generation: c[10],
+				UpdatedAt: entero(t, c[11]), ExpiresAt: entero(t, c[12]),
 				Counters: []Counter{{Kind: "unread", Value: 3}},
 			}
-			if got := s.Visible(e, time.Unix(entero(t, c[12]), 0)); got != (c[13] == "1") {
-				t.Errorf("visible «%s»: %v, el contrato dice %s", c[1], got, c[13])
+			if got := s.Visible(e, time.Unix(entero(t, c[13]), 0)); got != (c[14] == "1") {
+				t.Errorf("visible «%s»: %v, el contrato dice %s", c[1], got, c[14])
 			}
 		case "rancio":
 			s := Snapshot{UpdatedAt: entero(t, c[2])}
@@ -95,10 +115,7 @@ func TestContratoComunConLosLectoresNativos(t *testing.T) {
 				t.Errorf("abrir «%s»: %v, el contrato dice %s", c[1], got, c[5])
 			}
 		case "vigente":
-			zona, err := time.LoadLocation(c[2])
-			if err != nil {
-				t.Fatal(err)
-			}
+			zona := zonaDe(t, c[2])
 			it := Item{Title: "x", StartAt: entero(t, c[3]), EndAt: entero(t, c[4]), AllDay: c[5] == "1"}
 			got := len(Vigentes([]Item{it}, "calendar", time.Unix(entero(t, c[6]), 0).In(zona))) == 1
 			if got != (c[7] == "1") {
@@ -146,11 +163,51 @@ func TestContratoComunConLosLectoresNativos(t *testing.T) {
 			if limpia, ok := SanitizeItem(it); !ok || limpia.Title != "x" || (limpia == it) != quiero {
 				t.Errorf("accion «%s»: SanitizeItem = %+v", c[1], limpia)
 			}
+		case "orden":
+			if len(c) != 6 {
+				t.Fatalf("caso mal formado: %q", c)
+			}
+			var filas []Item
+			for f := range strings.SplitSeq(c[4], ",") {
+				v := strings.Split(f, ":")
+				filas = append(filas, Item{Title: v[0], StartAt: entero(t, v[1]), EndAt: entero(t, v[2]), AllDay: v[3] == "1"})
+			}
+			got := ""
+			for _, it := range Vigentes(filas, "calendar", time.Unix(entero(t, c[3]), 0).In(zonaDe(t, c[2]))) {
+				got += it.Title
+			}
+			if got != c[5] {
+				t.Errorf("orden «%s»: %q, el contrato dice %q", c[1], got, c[5])
+			}
+		case "contador":
+			if len(c) != 7 {
+				t.Fatalf("caso mal formado: %q", c)
+			}
+			s := Snapshot{UpdatedAt: entero(t, c[4]), Counters: []Counter{{Kind: c[3], Value: 3}}}
+			got := len(s.ContadoresVigentes(time.Unix(entero(t, c[5]), 0).In(zonaDe(t, c[2])))) == 1
+			if got != (c[6] == "1") {
+				t.Errorf("contador «%s»: %v, el contrato dice %s", c[1], got, c[6])
+			}
+		case "mes":
+			if len(c) != 7 {
+				t.Fatalf("caso mal formado: %q", c)
+			}
+			s := Snapshot{Calendar: rejillaDe(t, c[4]), CalendarNext: rejillaDe(t, c[5])}
+			got := ""
+			if g := s.Rejilla(time.Unix(entero(t, c[3]), 0).In(zonaDe(t, c[2]))); g != nil {
+				got = fmt.Sprintf("%04d-%02d", g.Year, g.Month)
+			}
+			if got != c[6] {
+				t.Errorf("mes «%s»: %q, el contrato dice %q", c[1], got, c[6])
+			}
 		default:
 			t.Fatalf("tipo de caso desconocido: %q", c[0])
 		}
 	}
-	if cuenta["visible"] < 15 || cuenta["rancio"] < 4 || cuenta["abrir"] < 4 || cuenta["vigente"] < 10 || cuenta["ruta"] < 20 || cuenta["accion"] < 15 {
+	if cuenta["orden"] < 10 || cuenta["contador"] < 4 || cuenta["mes"] < 6 {
+		t.Fatalf("el contrato se ha quedado corto: %v", cuenta)
+	}
+	if cuenta["visible"] < 25 || cuenta["rancio"] < 4 || cuenta["abrir"] < 4 || cuenta["vigente"] < 10 || cuenta["ruta"] < 20 || cuenta["accion"] < 15 {
 		t.Fatalf("el contrato se ha quedado corto: %v", cuenta)
 	}
 }
@@ -170,6 +227,7 @@ func TestLosLectoresNativosDicenLasMismasConstantes(t *testing.T) {
 			regexp.MustCompile(`"route"`),
 			regexp.MustCompile(`"app_only"`),
 			regexp.MustCompile(`"ref", "action"`),
+			regexp.MustCompile(`"calendar_next"`),
 			regexp.MustCompile(`static let maxActions = ` + strconv.Itoa(MaxAcciones) + `\b`),
 			regexp.MustCompile(`static let maxZones = ` + strconv.Itoa(MaxZonas) + `\b`),
 			regexp.MustCompile(`static let maxSurfaces = ` + strconv.Itoa(MaxSuperficies) + `\b`),
@@ -193,6 +251,7 @@ func TestLosLectoresNativosDicenLasMismasConstantes(t *testing.T) {
 		},
 		fuenteJavaLector: {
 			regexp.MustCompile(`"route"`), regexp.MustCompile(`"app_only"`), regexp.MustCompile(`"ref", "action"`),
+			regexp.MustCompile(`"calendar_next"`),
 		},
 		pruebaSwift: {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato))), regexp.MustCompile(`"cola\.json"`)},
 		pruebaJava:  {regexp.MustCompile(regexp.QuoteMeta(filepath.Base(ficheroContrato))), regexp.MustCompile(`"cola\.json"`)},

@@ -14,6 +14,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
 // Exportadores de HOJA DE CÁLCULO (xlsx/ods) a partir del modelo doc:sheet del
@@ -34,15 +35,21 @@ type sheetModel struct {
 	Protect json.RawMessage `json:"protect,omitempty"`
 	// Lost es lo que traía el fichero y no se guarda (sheet_vista.go).
 	Lost []string `json:"lost,omitempty"`
+	// Macros: el fichero del que salió las tiene, y se le devuelven al guardar en él
+	// (macros_xlsm.go). CodeName es cómo se llama el libro en su código.
+	Macros   bool   `json:"macros,omitempty"`
+	CodeName string `json:"codeName,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// indiceTabla es, por hoja, su posición entre las `table:table` de un .ods leído (las hojas
 	// de escenario no son hojas del editor y se saltan).
 	indiceTabla []int
 }
 
 type sheetData struct {
-	Name    string                `json:"name"`
-	Cells   map[string]string     `json:"cells"`
-	Formats map[string]numFmtSpec `json:"formats"`
+	Name string `json:"name"`
+	// CodeName es cómo se llama la hoja en el código de las macros de su fichero (macros_xlsm.go).
+	CodeName string                `json:"codeName,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	Cells    map[string]string     `json:"cells"`
+	Formats  map[string]numFmtSpec `json:"formats"`
 	// TabColor es el color de la pestaña de la hoja (#RRGGBB); vacío = sin color.
 	TabColor string `json:"tabColor,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
 	// Hidden es una hoja oculta; HideGrid y HideHeadings esconden su cuadrícula y sus
@@ -50,8 +57,14 @@ type sheetData struct {
 	Hidden       bool `json:"hidden,omitempty"`
 	HideGrid     bool `json:"hideGrid,omitempty"`     //nolint:tagliatelle // el nombre lo fija la web
 	HideHeadings bool `json:"hideHeadings,omitempty"` //nolint:tagliatelle // el nombre lo fija la web
+	// Watches son las celdas de la ventana de inspección (sheet_vista.go).
+	Watches []string `json:"watches,omitempty"`
 	// Freeze son sus filas y columnas inmovilizadas (sheet_vista.go).
 	Freeze *paneles `json:"freeze,omitempty"`
+	// Split es la ventana dividida (sheet_vista.go); con algo inmovilizado no cuenta.
+	Split *analisis.Division `json:"split,omitempty"`
+	// Print es cómo se imprime (sheet_impresion.go).
+	Print *impresionHoja `json:"print,omitempty"`
 	// anclasHoja es la identidad de la hoja, de sus filas y de sus columnas (sheet_notas.go).
 	anclasHoja
 	objetosHoja
@@ -75,10 +88,19 @@ type sheetData struct {
 	// segXlsx son sus segmentadores tal como salen a Excel, solo al exportar a .xlsx
 	// (export_sheet_segmentadores.go).
 	segXlsx []segmentadorXlsx
+	escXlsx []escalaXlsx // y sus escalas de tiempo (sheet_escalas.go)
 	// calculo es la hoja dentro del motor, solo al exportar (formulas_calculo.go).
 	calculo *hojaCalculada
+	// otraHoja es otra del libro, con su cálculo, solo al exportar (sheet_graficos_ex.go).
+	otraHoja func(nombre string) (sheetData, bool)
 	// matrices es lo que falta por mirar de sus fórmulas, solo al importar.
 	matrices *matricesLeidas
+	// papel es lo que la hoja de un .xlsx dice de su impresión, solo al importar.
+	papel *papelXlsx
+	// titulos son las filas y columnas de cabecera de un .ods, solo al importar.
+	titulos rangoEditable
+	// saltosFilas y saltosCols son los saltos de página de un .ods, solo al importar.
+	saltosFilas, saltosCols []int
 }
 
 // primeraVisible es la hoja que se abre: la activa, o la primera sin ocultar.
@@ -196,6 +218,8 @@ type cellVal struct {
 	estilo           cellStyle
 	negrita, cursiva bool
 	alinear          string
+	// tramos son las partes de su texto con otra letra, si las lleva (sheet_tramos.go).
+	tramos []formula.TramoCelda
 }
 
 // stripHTML reduce el HTML de una celda a su texto en una línea y sin blancos en los extremos,
@@ -283,6 +307,7 @@ func sortedCells(sd sheetData) []cellVal {
 		partes := formula.LeerCelda(cellHTML)
 		c.negrita, c.cursiva, c.alinear = partes.Negrita, partes.Cursiva, partes.Alinear
 		c.estilo = sd.Styles[ref]
+		c.conTramos(cellHTML)
 		out = append(out, c)
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -306,7 +331,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 		model = &sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}}
 	}
 	model.listasAparte()
-	notas := notasDeComentarios(model, comments)
+	notas := notasDeComentarios(model, comments, true)
 
 	styles := newXlsxStyles()
 	files := map[string]string{
@@ -320,16 +345,19 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 	hojas := make([]string, len(model.Sheets))
 	eng, nombresHoja := motorDeExportar(model)
 	visible := model.primeraVisible()
+	model.codigosUnicos()
 	// Las dinámicas que salen, con su caché, y los segmentadores que las citan a ellas o a
 	// una tabla (export_sheet_segmentadores.go).
 	pivotes := planDePivotes(model)
 	segmentadores := planSegmentadores(model, pivotes)
+	escalas := planEscalas(model, pivotes)
 	for i, sd := range model.Sheets {
 		sd.sanearEsquema()
+		sd.Print = sd.Print.sana()
 		if notas != nil {
 			sd.notas = notas[i]
 		}
-		sd.segXlsx = segmentadores[i]
+		sd.segXlsx, sd.escXlsx = segmentadores[i], escalas[i]
 		n := i + 1
 		part := "xl/worksheets/sheet" + strconv.Itoa(n) + ".xml"
 		name := sd.Name
@@ -344,19 +372,23 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 			if eng != nil {
 				nombreMotor = nombresHoja[i]
 			}
-			sd.filtro = calcularFiltro(sd.AutoFilter, sd, eng, nombreMotor, filasDeTotales(sd))
+			sd.filtro = calcularFiltro(sd.AutoFilter, sd, eng, nombreMotor, filasDeTotales(sd)).conColores(sd.AutoFilter, styles)
 		}
+		conTablas := sd
+		conTablas.Cells = celdasConTablas(sd, false)
+		sd.calculo = calculoDe(eng, nombresHoja, i, conTablas, model.Sheets[i])
+		sd.otraHoja = model.hojaConCalculo(eng, nombresHoja, false)
 		obj := objetosXlsx(sd, name, &cuenta)
-		sd.Cells = celdasConTablas(sd, false)
-		sd.calculo = calculoDe(eng, nombresHoja, i, sd, model.Sheets[i])
+		sd.Cells = conTablas.Cells
 		filtroHoja := autoFilterHoja(sd)
 		if filtroHoja != "" {
 			basesDeFiltro.WriteString(baseDeFiltroXlsx(i, name, sd.filtro.ref))
 		}
+		basesDeFiltro.WriteString(sd.Print.nombresImpresionXlsx(i, name))
 		// La protección va justo tras los datos y antes de los escenarios y del autofiltro, en el
 		// orden del esquema.
 		proteccion := sheetProtectionXlsx(sd.Protect)
-		files[part] = strings.Replace(xlsxSheet(sd, styles), `</sheetData></worksheet>`, `</sheetData>`+proteccion+escenariosXlsx(sd)+filtroHoja+formatoHojaXlsx(sd, styles)+obj.colaHoja.String()+`</worksheet>`, 1)
+		files[part] = strings.Replace(xlsxSheet(sd, styles), `</sheetData></worksheet>`, `</sheetData>`+proteccion+escenariosXlsx(sd)+filtroHoja+formatoHojaXlsx(sd, styles)+sd.Print.paginaXlsx()+sd.Print.encabezadoXlsx()+sd.Print.saltosXlsx()+vigiladasXlsx(sd.Watches)+obj.colaHoja.String()+`</worksheet>`, 1)
 		maps.Copy(files, obj.partes)
 		for _, o := range obj.overrides {
 			overrides.WriteString(o)
@@ -388,6 +420,7 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 	files["xl/workbook.xml"] = xmlHeader +
 		`<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
+		libroDeMacrosXlsx(model.CodeName) +
 		workbookProtectionXlsx(model.Protect) +
 		vistaLibroXlsx(visible) +
 		`<sheets>` + sheetsXML.String() + `</sheets>` + nombresXlsx(model.Names, hojas, basesDeFiltro.String()) +
@@ -417,15 +450,22 @@ func buildXlsxComentado(s *State, comments []Comment) ([]byte, error) {
 
 	addXlsxPivots(files, pivotes, camposSegmentados(segmentadores))
 	cachesSegmentadoresXlsx(files, segmentadores)
+	cachesEscalasXlsx(files, escalas)
 	return zipPackage(files)
 }
 
-// tabColorXlsx es el `sheetPr` con el color de la pestaña (va antes que todo lo demás de la hoja).
-func tabColorXlsx(c string) string {
-	if c = colorHex(c); c == "" {
+// propiedadesHojaXlsx es el `sheetPr` con el color de la pestaña, el lado de los resúmenes y el
+// ajuste a página (va antes que todo lo demás de la hoja).
+func propiedadesHojaXlsx(sd sheetData) string {
+	x := ""
+	if c := colorHex(sd.TabColor); c != "" {
+		x = `<tabColor rgb="` + argb(c) + `"/>`
+	}
+	codigo := atributoCodigo(sd.CodeName)
+	if x += ladoResumenXlsx(sd.Summary) + sd.Print.ajusteXlsx(); x == "" && codigo == "" {
 		return ""
 	}
-	return `<sheetPr><tabColor rgb="` + argb(c) + `"/></sheetPr>`
+	return `<sheetPr` + codigo + `>` + x + `</sheetPr>`
 }
 
 // vistaLibroXlsx dice qué hoja se abre: sin ella Excel abre la primera, que puede estar oculta.
@@ -463,7 +503,7 @@ func xlsxSheet(sd sheetData, styles *xlsxStyles) string {
 	return xmlHeader +
 		`<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
-		tabColorXlsx(sd.TabColor) + vistaHojaXlsx(sd) + `<sheetFormatPr defaultColWidth="` + strconv.FormatFloat(anchoExcel(anchoSeriePx), 'f', -1, 64) +
+		propiedadesHojaXlsx(sd) + vistaHojaXlsx(sd) + `<sheetFormatPr defaultColWidth="` + strconv.FormatFloat(anchoExcel(anchoSeriePx), 'f', -1, 64) +
 		`" defaultRowHeight="` + strconv.FormatFloat(altoSeriePx*0.75, 'f', -1, 64) + `" customHeight="1"` + niveles(sd) + `/>` +
 		colsXlsx(sd) + `<sheetData>` + rows.String() + `</sheetData></worksheet>`
 }
@@ -491,7 +531,7 @@ func xlsxCell(sd sheetData, c cellVal, styles *xlsxStyles) string {
 	case c.isBool:
 		return `<c` + ref + sAttr + ` t="b"><v>` + unoOCero(strings.EqualFold(c.raw, "TRUE")) + `</v></c>`
 	default:
-		return `<c` + ref + sAttr + ` t="inlineStr"><is><t xml:space="preserve">` + xmlEscape(conEscapesOOXML(c.raw)) + `</t></is></c>`
+		return `<c` + ref + sAttr + ` t="inlineStr"><is>` + cadenaXlsx(c) + `</is></c>`
 	}
 }
 
@@ -558,7 +598,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 	if model == nil || len(model.Sheets) == 0 {
 		model = &sheetModel{Sheets: []sheetData{{Name: "Hoja1", Cells: map[string]string{}}}}
 	}
-	notas := notasDeComentarios(model, comments)
+	notas := notasDeComentarios(model, comments, false)
 	styles := newOdsStyles()
 	validaciones := &validacionesODS{}
 	media := map[string][]byte{}
@@ -577,6 +617,7 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 	primera := ""
 	for i, sd := range model.Sheets {
 		sd.sanearEsquema()
+		sd.Print = sd.Print.sana()
 		if notas != nil {
 			sd.notas = notas[i]
 		}
@@ -597,10 +638,13 @@ func odsBody(s *State, comments []Comment) (string, string, string, map[string][
 			sd.filtro = calcularFiltro(sd.AutoFilter, sd, eng, nombreMotor, filasDeTotales(sd))
 			model.Sheets[i].filtro = sd.filtro
 		}
-		marcos := marcosODS(sd, name, &objetos, media)
-		sd.Cells = celdasConTablas(sd, true)
-		sd.calculo = calculoDe(eng, nombresHoja, i, sd, model.Sheets[i])
-		body.WriteString(`<table:table table:name="` + xmlEscape(name) + `"` + styles.atributoPestana(sd.TabColor, sd.Hidden && i != visible) + atributosTablaODS(sd.Protect) + `>`)
+		conTablas := sd
+		conTablas.Cells = celdasConTablas(sd, true)
+		sd.calculo = calculoDe(eng, nombresHoja, i, conTablas, model.Sheets[i])
+		sd.otraHoja = model.hojaConCalculo(eng, nombresHoja, true)
+		marcos := marcosODS(sd, name, &objetos, media, styles)
+		sd.Cells = conTablas.Cells
+		body.WriteString(`<table:table table:name="` + xmlEscape(name) + `"` + styles.atributoPestana(sd.TabColor, sd.Hidden && i != visible, styles.maestraDe(sd.Print)) + sd.Print.areaODS(name) + atributosTablaODS(sd.Protect) + `>`)
 		odsTable(&body, sd, styles, marcos, validaciones.registrar(sd, name))
 		body.WriteString(colaTablaODS(sd, name, styles) + nombresODS(model.Names, name, name) + `</table:table>`)
 		hojasEscenarioODS(sd, nombresUsados, styles, &body)
@@ -649,9 +693,14 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 		}
 	}
 	cells = combinarODS(cells, sanearCombinadas(sd.Merges))
-	// Una celda que solo lleva el marco de un gráfico entra vacía en el recorrido.
+	// Una celda que solo lleva el marco de un gráfico entra vacía en el recorrido; la que ya está, aunque
+	// sea sin texto (con formato, una validación o tapada por una combinada), no.
+	puestas := map[[2]int]bool{}
+	for _, c := range cells {
+		puestas[[2]int{c.row, c.col}] = true
+	}
 	for pos := range marcos {
-		if _, hay := sd.Cells[A1Ref(pos[0], pos[1])]; !hay {
+		if !puestas[pos] {
 			cells = append(cells, cellVal{ref: A1Ref(pos[0], pos[1]), row: pos[0], col: pos[1], soloMarco: true})
 		}
 	}
@@ -669,18 +718,20 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 		maxCol = max(maxCol, i+1)
 	}
 	grupos := gruposAnidados(sd.RowGroups, maxFilasHoja)
-	maxCol = max(maxCol, ultimaDe(gruposAnidados(sd.ColGroups, maxColumnasHoja)), ultimaOculta(sd.HiddenCols, maxColumnasHoja))
+	maxCol = max(maxCol, ultimaDe(gruposAnidados(sd.ColGroups, maxColumnasHoja)), ultimaOculta(sd.HiddenCols, maxColumnasHoja), sd.Print.titulosDe(true).c2, ultimoSalto(sd.Print.saltos(true)))
 	pila := nuevaPilaODS(grupos, "table-row-group")
-	cs := cortesOcultas(cortes(grupos), sd.HiddenRows)
-	finGrupos := max(ultimaDe(grupos), ultimaOculta(sd.HiddenRows, maxFilasHoja))
+	titulos := titulosODS(sd.Print.titulosDe(false), grupos, "table-header-rows")
+	saltos := sd.Print.saltos(false)
+	cs := cortesDeSaltos(titulos.cortes(cortesOcultas(cortes(grupos), sd.HiddenRows)), saltos)
+	finGrupos := max(ultimaDe(grupos), ultimaOculta(sd.HiddenRows, maxFilasHoja), titulos.fin, ultimoSalto(saltos))
 	b.WriteString(columnasODS(sd, maxCol, styles))
 	altos := filasConAlto(sd)
 	i, k := 0, 0 // la celda y el alto por los que se va
 	prevRow := 0
 	vacias := func(desde, hasta int) { // filas vacías de serie, partidas donde cambia el esquema
 		for _, t := range trozos(desde, hasta, cs) {
-			pila.avanzar(t[0], b)
-			b.WriteString(`<table:table-row table:style-name="` + styles.estiloFila(altoSeriePx) + `"` + colapsoODS(sd.RowGroups, sd.HiddenRows, t[0]-1) +
+			titulos.avanzar(t[0], b, pila)
+			b.WriteString(`<table:table-row table:style-name="` + styles.estiloFila(altoSeriePx, slices.Contains(saltos, t[0])) + `"` + colapsoODS(sd.RowGroups, sd.HiddenRows, t[0]-1) +
 				` table:number-rows-repeated="` + strconv.Itoa(t[1]-t[0]+1) + `"/>`)
 		}
 	}
@@ -695,12 +746,12 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 		if row-prevRow > 1 {
 			vacias(prevRow+1, row-1)
 		}
-		pila.avanzar(row, b)
+		titulos.avanzar(row, b, pila)
 		alto := altoSeriePx
 		if px, ok := medidaValida(sd.RowHeights[strconv.Itoa(row-1)], maxAltoPx); ok {
 			alto = px
 		}
-		b.WriteString(`<table:table-row table:style-name="` + styles.estiloFila(alto) + `"` + colapsoODS(sd.RowGroups, sd.HiddenRows, row-1) + filtradaODS(sd, row) + `>`)
+		b.WriteString(`<table:table-row table:style-name="` + styles.estiloFila(alto, slices.Contains(saltos, row)) + `"` + colapsoODS(sd.RowGroups, sd.HiddenRows, row-1) + filtradaODS(sd, row) + `>`)
 		nextCol := 1
 		for ; i < len(cells) && cells[i].row == row; i++ {
 			if cells[i].col > nextCol {
@@ -708,12 +759,7 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 			}
 			celda := odsCell(sd, cells[i], styles)
 			if m := marcos[[2]int{cells[i].row, cells[i].col}]; m != "" {
-				// El marco va dentro de la celda, delante de su texto, como lo escribe Calc.
-				if cells[i].soloMarco {
-					celda = `<table:table-cell>` + m + `</table:table-cell>`
-				} else {
-					celda = strings.Replace(celda, `>`, `>`+m, 1)
-				}
+				celda = conMarcoODS(celda, m, cells[i].soloMarco)
 			}
 			b.WriteString(conAnotacionODS(celda, notas[cells[i].ref]))
 			nextCol = cells[i].col + 1
@@ -727,7 +773,20 @@ func odsTable(b *strings.Builder, sd sheetData, styles *odsStyles, marcos map[[2
 	if finGrupos > prevRow {
 		vacias(prevRow+1, finGrupos)
 	}
+	titulos.cerrar(b)
 	pila.cerrar(b)
+}
+
+// conMarcoODS mete un marco dentro de su celda, delante de su texto, como lo escribe Calc.
+func conMarcoODS(celda, marco string, sola bool) string {
+	if sola {
+		return `<table:table-cell>` + marco + `</table:table-cell>`
+	}
+	if vacia, ok := strings.CutSuffix(celda, `/>`); ok && strings.Count(celda, `<`) == 1 {
+		nombre, _, _ := strings.Cut(vacia[1:], ` `)
+		return vacia + `>` + marco + `</` + nombre + `>`
+	}
+	return strings.Replace(celda, `>`, `>`+marco, 1)
 }
 
 func odsCell(sd sheetData, c cellVal, styles *odsStyles) string {
@@ -775,7 +834,7 @@ func odsCell(sd sheetData, c cellVal, styles *odsStyles) string {
 		return `<table:table-cell` + attrs + ` office:value-type="boolean" office:boolean-value="` + valor + `"><text:p>` +
 			strings.ToUpper(valor) + `</text:p></table:table-cell>`
 	default:
-		return `<table:table-cell` + attrs + ` office:value-type="string">` + parrafosODS(c.raw) + `</table:table-cell>`
+		return `<table:table-cell` + attrs + ` office:value-type="string">` + styles.textoDeCelda(c) + `</table:table-cell>`
 	}
 }
 
@@ -786,12 +845,16 @@ var reEspaciosODF = expresion.Perezosa(`^ +|  +| +$`)
 func parrafosODS(t string) string {
 	var b strings.Builder
 	for l := range strings.SplitSeq(t, "\n") {
-		l = reEspaciosODF.ReplaceAllStringFunc(xmlEscape(l), func(e string) string {
-			return `<text:s text:c="` + strconv.Itoa(len(e)) + `"/>`
-		})
-		b.WriteString(`<text:p>` + strings.ReplaceAll(l, "\t", `<text:tab/>`) + `</text:p>`)
+		b.WriteString(`<text:p>` + espaciosODF(l) + `</text:p>`)
 	}
 	return b.String()
+}
+
+func espaciosODF(l string) string {
+	l = reEspaciosODF.ReplaceAllStringFunc(xmlEscape(l), func(e string) string {
+		return `<text:s text:c="` + strconv.Itoa(len(e)) + `"/>`
+	})
+	return strings.ReplaceAll(l, "\t", `<text:tab/>`)
 }
 
 // odfDataStyle genera el <number:*-style> ODF para el preset dado.
@@ -1100,6 +1163,9 @@ func htmlCelda(tag, texto string, p formula.PartesCelda) string {
 	}
 	if p.Negrita {
 		t = "<b>" + t + "</b>"
+	}
+	if ts := formula.TramosVistos(p.HTML(), texto); ts != nil {
+		t = formula.HTMLDeTramos("", ts)
 	}
 	abre := "<" + tag
 	if p.Alinear != "" {

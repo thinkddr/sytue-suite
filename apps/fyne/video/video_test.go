@@ -17,7 +17,7 @@ import (
 
 	"github.com/thesyncim/govpx"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // La fixture es un WebM de 2 s como los que deja el transcodificador, a escala: VP9 a
@@ -136,7 +136,7 @@ func primerFotograma(t *testing.T, w *WebM) image.Image {
 		if !ok {
 			t.Fatal("el primer bloque no da fotograma")
 		}
-		return llamada.ImagenI420(f)
+		return comun.ImagenI420(f)
 	}
 }
 
@@ -308,7 +308,7 @@ func (f *tarjetaFalsa) tramo() {
 	if pedir == nil {
 		return
 	}
-	out := make([]int16, llamada.Tramo)
+	out := make([]int16, comun.Tramo)
 	pedir(out)
 	f.mu.Lock()
 	f.sonado = append(f.sonado, out...)
@@ -339,7 +339,7 @@ func TestElRelojEsElAudio(t *testing.T) {
 	}
 	// Medio segundo de audio, tramo a tramo.
 	for range 25 {
-		esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= llamada.Tramo }, "PCM que sonar")
+		esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= comun.Tramo }, "PCM que sonar")
 		tarjeta.tramo()
 	}
 	if p := r.Posicion(); p != 500*time.Millisecond {
@@ -357,7 +357,7 @@ func TestElRelojEsElAudio(t *testing.T) {
 		t.Errorf("se ha enseñado un fotograma de %v con el reloj en 500 ms", ultimo)
 	}
 	pico := 0
-	for _, m := range tarjeta.sonado[llamada.Tramo*5:] {
+	for _, m := range tarjeta.sonado[comun.Tramo*5:] {
 		pico = max(pico, int(m), -int(m))
 	}
 	if pico < 1000 {
@@ -365,7 +365,7 @@ func TestElRelojEsElAudio(t *testing.T) {
 	}
 	r.Silenciar(true)
 	tarjeta.tramo()
-	for _, m := range tarjeta.sonado[len(tarjeta.sonado)-llamada.Tramo:] {
+	for _, m := range tarjeta.sonado[len(tarjeta.sonado)-comun.Tramo:] {
 		if m != 0 {
 			t.Fatal("silenciado y sigue sonando")
 		}
@@ -389,7 +389,7 @@ func TestElReproductorAVelocidadDoble(t *testing.T) {
 	r.PonerVelocidad(2)
 	r.Reproducir()
 	for range 25 {
-		esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= 3*llamada.Tramo }, "PCM que sonar")
+		esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= 3*comun.Tramo }, "PCM que sonar")
 		tarjeta.tramo()
 	}
 	if p := r.Posicion(); p != time.Second {
@@ -405,7 +405,7 @@ func TestElReproductorAVelocidadDoble(t *testing.T) {
 		t.Errorf("se ha enseñado un fotograma de %v con el reloj en 1 s", ultimo)
 	}
 	mu.Unlock()
-	sonado := tarjeta.sonado[llamada.Tramo*5:]
+	sonado := tarjeta.sonado[comun.Tramo*5:]
 	if hz := float64(cruces(sonado)) / (float64(len(sonado)) / 48000); hz < 420 || hz > 460 {
 		t.Errorf("a 2× el tono suena a %.0f Hz y es de 440", hz)
 	}
@@ -414,7 +414,7 @@ func TestElReproductorAVelocidadDoble(t *testing.T) {
 	if p := r.Posicion(); p != time.Second {
 		t.Errorf("al volver a 1× el reloj salta a %v", p)
 	}
-	esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= llamada.Tramo }, "PCM que sonar")
+	esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return len(r.pcm) >= comun.Tramo }, "PCM que sonar")
 	tarjeta.tramo()
 	if p := r.Posicion(); p != time.Second+20*time.Millisecond {
 		t.Errorf("un tramo a 1× tras el segundo deja el reloj en %v", p)
@@ -512,4 +512,45 @@ func TestUnWebMEnVP8SeReproduce(t *testing.T) {
 	if n < 7 || tam.Dx() != 160 || tam.Dy() != 120 {
 		t.Fatalf("VP8: %d fotogramas de %v", n, tam)
 	}
+}
+
+// sistemaCorto es un descodificador que da 300 ms de sonido y nada más.
+type sistemaCorto struct{ va time.Duration }
+
+func (s *sistemaCorto) Info() InfoSistema {
+	return InfoSistema{Duracion: 300 * time.Millisecond, ConAudio: true}
+}
+
+func (s *sistemaCorto) Siguiente() (Muestra, error) {
+	if s.va >= 300*time.Millisecond {
+		return Muestra{}, io.EOF
+	}
+	m := Muestra{Tiempo: s.va, PCM: make([]int16, comun.Tramo)}
+	s.va += 20 * time.Millisecond
+	return m, nil
+}
+
+func (s *sistemaCorto) Buscar(t time.Duration) (time.Duration, error) { s.va = t; return t, nil }
+func (s *sistemaCorto) Close() error                                  { return nil }
+
+// TestUnSonidoCortoNoSeAcabaAntesDeSonar: leído entero en pausa, sigue al principio; se acaba
+// cuando ha sonado.
+func TestUnSonidoCortoNoSeAcabaAntesDeSonar(t *testing.T) {
+	tarjeta := &tarjetaFalsa{}
+	r, err := NuevoDeSistema(&sistemaCorto{}, tarjeta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Arrancar()
+	defer r.Cerrar()
+	esperar(t, func() bool { r.mu.Lock(); defer r.mu.Unlock(); return r.finLectura }, "que se lea entero")
+	time.Sleep(50 * time.Millisecond)
+	if r.Terminado() || r.Posicion() != 0 {
+		t.Fatalf("en pausa y sin haber sonado: terminado=%v, en %v", r.Terminado(), r.Posicion())
+	}
+	r.Reproducir()
+	for range 15 {
+		tarjeta.tramo()
+	}
+	esperar(t, r.Terminado, "que se acabe al haber sonado")
 }

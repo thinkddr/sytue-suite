@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Þú getur ekki samþykkt skjal sem þú bjóst til eða baðst sjálf(ur) um samþykki fyrir.",
   "error.code.importNotSimulable": "Ekki er hægt að forskoða þessa skrá: aðeins er hægt að herma eftir CSV-innflutningi.",
   "error.code.invalidAction": "Ekki er hægt að beita þeirri aðgerð á margar færslur í einu.",
-  "error.code.invalidBasesConnection": "Sú tenging við Sytue Bases gildir ekki fyrir ERP: hún gæti hafa verið afturkölluð, runnið út eða tilheyrt annarri vöru eða öðru fyrirtæki.",
+  "error.code.invalidBasesConnection": "Sú tenging við Sytue Dashboards gildir ekki fyrir ERP: hún gæti hafa verið afturkölluð, runnið út eða tilheyrt annarri vöru eða öðru fyrirtæki.",
   "error.code.invalidCsv": "Ekki tókst að lesa skrána sem CSV.",
   "error.code.invalidIds": "Veldu að hámarki 500 færslur til útflutnings.",
   "error.code.invalidReport": "Sú skýrsla er ekki gild.",

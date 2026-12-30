@@ -166,6 +166,7 @@ func (b *Buzon) abrirLaRecordada() bool {
 	a, ok := aperturaRecordada(r, b.carpetas, arbol)
 	switch {
 	case !ok:
+		b.P.Bandeja.Estado = Vacio // ni una carpeta: no hay lista que esperar
 		return false
 	case a.Externa != nil:
 		b.abrirVistaExterna(*a.Externa)

@@ -19,6 +19,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -87,6 +88,8 @@ type celdaPintada struct {
 	// la primera dentro de `caja`, que recorta a la celda.
 	mas  []*canvas.Text
 	caja *recorte
+	// rayas son las de un subrayado doble o de contabilidad (`subrayado.go`).
+	rayas []*canvas.Rectangle
 }
 
 // nuevaCelda monta las primitivas de una celda; `rueda` es la de la rejilla, que el
@@ -163,7 +166,7 @@ var iconosCond = map[string]fyne.Resource{}
 func recursoIcono(icono string) fyne.Resource {
 	r, ok := iconosCond[icono]
 	if !ok {
-		r = fyne.NewStaticResource("cond-"+strings.ReplaceAll(icono, ":", "-")+".svg", []byte(svgIcono(icono)))
+		r = fyne.NewStaticResource("cond-"+strings.ReplaceAll(icono, ":", "-")+".svg", []byte(aspecto.SvgIcono(icono)))
 		iconosCond[icono] = r
 	}
 	return r
@@ -277,6 +280,7 @@ type rejillaRenderer struct {
 	marcosTabla       []*canvas.Rectangle // el contorno de cada tabla y el filo bajo su cabecera
 	flotantes         []fyne.CanvasObject // los gráficos y las segmentaciones (`z-10`)
 	rastreo           *rasterSVG          // las flechas de precedentes o dependientes (pintor_hoja.go)
+	paginas           paginasPintadas     // dónde corta cada página (saltos.go)
 	canal             canalPintado        // el canalón del esquema: ver esquema_pintor.go
 	objetos           []fyne.CanvasObject
 	ultimo            fyne.Size
@@ -349,6 +353,7 @@ func (rr *rejillaRenderer) recomponer() {
 	if rr.rastreo != nil {
 		o = append(o, rr.rastreo.raster)
 	}
+	o = append(o, rr.paginas.objetos()...)
 	o = append(o, rr.canal.cuerpo()...)
 	o = append(o, rr.flotantes...)
 	for _, cb := range rr.cabFilas {
@@ -386,6 +391,9 @@ func (rr *rejillaRenderer) Refresh() {
 		}
 		o.Refresh()
 	}
+	if rr.r.AlPintar != nil {
+		rr.r.AlPintar()
+	}
 }
 
 // vista es la geometría de un pintado: el zoom, lo inmovilizado y el desplazamiento.
@@ -403,6 +411,8 @@ type vista struct {
 	// cabW y cabH son lo que ocupan los números de fila y las letras de columna: 0 si la
 	// hoja no enseña los encabezados.
 	cabW, cabH float32
+	// quitaX y quitaY son lo que miden las cabeceras que no lleva su panel (`division.go`).
+	quitaX, quitaY float32
 	// fus son las combinadas que se miran al pintar: todas las de la hoja, o en Layout
 	// solo las que tocan la ventana (`fusionesEnVentana`).
 	fus []Fusion
@@ -466,6 +476,12 @@ func (v vista) ancho(c int) float32 { return v.cols.medida(c) * v.z }
 func (v vista) alto(f int) float32  { return v.filas.medida(f) * v.z }
 func (v vista) ox() float32         { return (v.cabW + v.cx) * v.z }
 func (v vista) oy() float32         { return (v.cabH + v.cy) * v.z }
+
+// flota es dónde cae en la pantalla un punto de lo que flota sobre la hoja, que cuenta desde la
+// esquina de las cabeceras.
+func (v vista) flota(x, y float32) fyne.Position {
+	return fyne.NewPos((x-v.quitaX)*v.z-v.desX, (y-v.quitaY)*v.z-v.desY)
+}
 
 // caja es lo que mide en pantalla la celda (c, f): la combinada entera si es su ancla, y
 // `cubierta` si la tapa una combinada, que entonces no se pinta.
@@ -533,7 +549,7 @@ func (rr *rejillaRenderer) Layout(t fyne.Size) {
 	rr.fondo.FillColor = FondoLienzo(v)
 	rr.fondo.Move(fyne.NewPos(0, 0))
 	rr.fondo.Resize(t)
-	rr.tablas, rr.minis = r.L.tablasActivas(), r.L.minigraficosPorCelda()
+	rr.tablas, rr.minis = append(r.L.tablasActivas(), aspecto.CompilarDinamicas(r.L.h().dinamicas)...), r.L.minigraficosPorCelda()
 	rr.marcas = r.L.marcasDeComentarios(r.comentarios)
 
 	cols := visibles(vw.fc, r.Cols, vw.cols.fila(vw.cols.puestoEn(vw.cols.borde(vw.fc)+r.desX)), vw.x, t.Width, vw.cols.oculta)
@@ -553,6 +569,7 @@ func (rr *rejillaRenderer) Layout(t fyne.Size) {
 	rr.pintarSeleccion(v, vw, t)
 	rr.pintarMarcosFx(vw)
 	rr.pintarRastreo(v, vw, t)
+	rr.pintarPaginas(v, vw, t)
 	rr.pintarAsa(v, vw)
 	rr.pintarTiradores(v)
 	rr.pintarBotonValores(v)
@@ -885,6 +902,18 @@ func (rr *rejillaRenderer) pintarCeldas(v tema.Variante, vw vista, cols, fils []
 	}
 }
 
+// papelDeTabla es el papel de una celda en su tabla; la tinta de la cabecera es la del estilo, si la
+// celda no fija otra.
+func papelDeTabla(info aspecto.InfoTabla, e *Estilo) string {
+	if info.Bandas != nil && info.Papel == papelTotal {
+		return papelCuerpo // el total general de una dinámica es una celda como las demás
+	}
+	if info.Papel == papelCabecera && e.Tinta == "" {
+		e.Tinta = estiloTablaDe(info.T.Style).TintaCab
+	}
+	return info.Papel
+}
+
 // pintarCelda es `cellStyle` + `cellStyleCss` + `cellHtml` de la web para UNA celda.
 func (rr *rejillaRenderer) pintarCelda(cp *celdaPintada, c, f int, vw vista, enRango bool, primario, fuerte color.NRGBA) {
 	r := rr.r
@@ -915,25 +944,21 @@ func (rr *rejillaRenderer) pintarCelda(cp *celdaPintada, c, f int, vw vista, enR
 
 	icono, senal := "", ""
 	if d != nil {
-		icono, senal = d.icono, d.marca
+		icono, senal = d.Icono, d.Senal
 	}
 	var papel string
 	if enTabla {
-		papel = info.papel
-		// La tinta de la cabecera es la del estilo de la tabla, si la celda no fija otra.
-		if papel == papelCabecera && e.Tinta == "" {
-			e.Tinta = estiloTablaDe(info.ct.t.Style).TintaCab
-		}
+		papel = papelDeTabla(info, &e)
 	}
-	if d != nil && d.tinta != "" && !r.resaltes[Celda{C: c, F: f}] {
+	if d != nil && d.Tinta != "" && !r.resaltes[Celda{C: c, F: f}] {
 		// El formato condicional gana al estilo y a la tabla, como su relleno; no a «Buscar».
-		e.Tinta = d.tinta
+		e.Tinta = d.Tinta
 	}
 	if r.L.Enlace(c, f) != "" {
 		// Enlace (`enlaces.go`): subrayado siempre, y el azul de la selección salvo que la
 		// celda ya traiga su tinta —la del usuario, la del condicional— o esté en «Buscar».
 		e.Subraya = true
-		if r.L.Estilo(c, f).Tinta == "" && (d == nil || d.tinta == "") && !r.resaltes[Celda{C: c, F: f}] {
+		if r.L.Estilo(c, f).Tinta == "" && (d == nil || d.Tinta == "") && !r.resaltes[Celda{C: c, F: f}] {
 			e.Tinta = hexColor(primario)
 		}
 	}
@@ -1074,27 +1099,44 @@ func tramosBorde(trazo string, b, x, y, w, h float32, horiz bool) []tramo {
 // es negativo, hacia la izquierda. Las posiciones van al décimo de porcentaje, como en
 // la web.
 func pintarBarra(rc *canvas.Rectangle, d *decoracion, x, y, w, h float32) {
-	if d == nil || d.barra == nil {
+	if d == nil || d.Barra == nil {
 		rc.Hide()
 		return
 	}
-	b := d.barra
-	col, ok := tokens.ParseColor(b.color)
+	col, ok := tokens.ParseColor(d.Barra.Color)
 	if !ok {
 		rc.Hide()
 		return
 	}
-	pct := func(n float64) float32 { return float32(redondearJS(min(max(n, 0), 100)*10)/10) / 100 }
-	eje := b.eje * 100
-	ini, fin := pct(eje), pct(eje+b.frac*(100-eje))
-	if b.neg {
-		ini, fin = pct(max(0, eje-b.frac*b.eje*100)), pct(eje)
-	}
+	a, b := d.Barra.Tramo()
+	ini, fin := float32(a), float32(b)
 	if fin <= ini {
 		rc.Hide()
 		return
 	}
 	caja(rc, col, x+ini*w, y, (fin-ini)*w, h)
+}
+
+// crudaALaVista es lo que se ve tal cual: con «Mostrar fórmulas», la suya; y en la imagen de un
+// panel, lo que se está tecleando en la celda activa (`division.go`).
+func (r *Rejilla) crudaALaVista(c, f int, papel string) (string, bool) {
+	if r.escrito != nil && c == r.sel.C && f == r.sel.F {
+		return *r.escrito, true
+	}
+	return r.formulaALaVista(c, f, papel)
+}
+
+// esconderLoDeMas quita las líneas, las rayas y el giro que dejó el texto de antes.
+func (cp *celdaPintada) esconderLoDeMas() {
+	for _, t := range cp.mas {
+		t.Hide()
+	}
+	for _, r := range cp.rayas {
+		r.Hide()
+	}
+	if cp.giro != nil {
+		cp.giro.raster.Hide()
+	}
 }
 
 // pintarTexto coloca el texto de la celda dentro de su caja de contenido: la de la celda
@@ -1104,16 +1146,11 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	r := rr.r
 	t := cp.texto
 	texto, tintaMascara := r.L.Pintura(c, f)
-	cruda, aLaVista := r.formulaALaVista(c, f, papel)
-	if aLaVista { // «Mostrar fórmulas»: tal cual, sin máscara ni iconos
+	cruda, aLaVista := r.crudaALaVista(c, f, papel)
+	if aLaVista { // tal cual, sin máscara ni iconos
 		texto, tintaMascara, icono, senal = cruda, "", "", ""
 	}
-	for _, t := range cp.mas {
-		t.Hide()
-	}
-	if cp.giro != nil {
-		cp.giro.raster.Hide()
-	}
+	cp.esconderLoDeMas()
 	if texto == "" && icono == "" && senal == "" {
 		cp.caja.Hide()
 		t.Hide() // también el texto: quien lo mire suelto no debe ver el de antes
@@ -1126,14 +1163,7 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	if aLaVista {
 		alinear = ""
 	}
-	// La tinta: la de la máscara (`[Rojo]`, un `<span>` dentro), si no la del estilo, y
-	// si no la del CONTENIDO —no la del tema: la celda es papel blanco en los dos—.
-	tinta := Tinta
-	for _, hex := range []string{e.Tinta, tintaMascara} {
-		if col, ok := tokens.ParseColor(hex); ok {
-			tinta = col
-		}
-	}
+	tinta := tintaDeCelda(e.Tinta, tintaMascara)
 	t.Color = tinta
 
 	margen := MargenCelda * z
@@ -1146,10 +1176,14 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 			delante += hueco
 		}
 	}
+	celda := letraPintada{tam: t.TextSize, cara: t.FontSource, estilo: t.TextStyle, tinta: tinta}
+	var trozos []trozoPintado
+	if !aLaVista && papel != papelTotal {
+		trozos = r.L.trozosDe(c, f, texto, e, celda, z)
+	}
 	if e.Reducir && !e.Ajustar {
-		if tam := reducirLetra(esc.Tam, medirCon(t, texto), anchoRelleno+tema.Borde*z-AireAjuste*z); tam < t.TextSize {
-			t.TextSize = tam
-		}
+		celda.reducir(texto, trozos, esc.Tam, anchoRelleno+tema.Borde*z-AireAjuste*z)
+		t.TextSize = celda.tam
 	}
 	// El texto va ENTERO dentro de la caja de relleno, que lo recorta (`overflow-hidden`
 	// recorta ahí, no en la de contenido): lo que desborda se corta a mitad de glifo.
@@ -1158,10 +1192,10 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	cp.caja.Show()
 	if e.Giro != 0 {
 		q := contenidoGirado{
-			texto: texto, esc: tema.Escalon{Tam: t.TextSize, Linea: esc.Linea}, estilo: t.TextStyle, tinta: tinta,
-			grados: e.Giro, z: z,
+			texto: texto, html: r.L.HTML(c, f), esc: tema.Escalon{Tam: t.TextSize, Linea: esc.Linea}, estilo: t.TextStyle,
+			tinta: tinta, grados: e.Giro, z: z,
 		}
-		cp.pintarGirado(q, icono, senal, delante, anchoRelleno, altoRelleno)
+		cp.pintarGirado(q, trozos, icono, senal, delante, anchoRelleno, altoRelleno)
 		return
 	}
 	// La sangría corre el lado al que se alinea el texto, como el `padding` de la web.
@@ -1169,25 +1203,49 @@ func (rr *rejillaRenderer) pintarTexto(cp *celdaPintada, c, f int, e Estilo, ico
 	if contenido -= sangria; alinear != "right" {
 		margen += sangria
 	}
-	lineas, aire := []string{texto}, float32(0)
+	aire := float32(0)
 	if e.Ajustar {
 		esc.Linea, aire = esc.Tam*interlineado, aireLineas*z
-		lineas = lineasAjustadas(texto, contenido-delante, func(s string) float32 { return medirCon(t, s) })
 	}
-	lx, ly := cp.colocarLineas(lineas, esc, e.Vertical, alinear, margen, contenido, delante, altoRelleno, aire)
+	lineas := lineasCon(texto, trozos, celda, esc, e.Ajustar, contenido-delante)
+	lx, ly := cp.colocarLineas(lineas, esc, e.Ajustar, e.Vertical, alinear, margen, contenido, delante, altoRelleno, aire)
 	px, py := x+lx, y+ly
-	if e.Superindice {
-		cp.subirSuperindice(esc.Tam * 0.3)
-	} else if t.TextSize < esc.Tam {
-		// La letra reducida descansa en la línea base que tendría entera.
-		entera, baseEntera := fyne.CurrentApp().Driver().RenderedTextSize("x", esc.Tam, t.TextStyle, t.FontSource)
-		menor, baseMenor := fyne.CurrentApp().Driver().RenderedTextSize("x", t.TextSize, t.TextStyle, t.FontSource)
-		t.Move(t.Position().AddXY(0, (menor.Height-entera.Height)/2+baseEntera-baseMenor))
+	if trozos == nil || e.Superindice || e.Subindice {
+		cp.asentar(e, esc.Tam)
 	}
+	cp.subrayar(e.Raya)
 	rr.pintarIconos(cp, icono, senal, px, py, esc.Linea, tinta, z)
 }
 
-func (cp *celdaPintada) subirSuperindice(subida float32) {
+// tintaDeCelda es la de la máscara (`[Rojo]`, un `<span>` dentro), si no la del estilo, y si no la del
+// CONTENIDO —no la del tema: la celda es papel blanco en los dos—.
+func tintaDeCelda(estilo, mascara string) color.NRGBA {
+	tinta := Tinta
+	for _, hex := range []string{estilo, mascara} {
+		if col, ok := tokens.ParseColor(hex); ok {
+			tinta = col
+		}
+	}
+	return tinta
+}
+
+// asentar pone el texto de cuerpo menor que el de su celda a su altura: el índice, por encima o por
+// debajo; la letra reducida, en la línea base que tendría entera.
+func (cp *celdaPintada) asentar(e Estilo, tam float32) {
+	t := cp.texto
+	switch {
+	case e.Superindice:
+		cp.subirTexto(tam * 0.3)
+	case e.Subindice:
+		cp.subirTexto(-tam * 0.2)
+	case t.TextSize < tam:
+		entera, baseEntera := fyne.CurrentApp().Driver().RenderedTextSize("x", tam, t.TextStyle, t.FontSource)
+		menor, baseMenor := fyne.CurrentApp().Driver().RenderedTextSize("x", t.TextSize, t.TextStyle, t.FontSource)
+		t.Move(t.Position().AddXY(0, (menor.Height-entera.Height)/2+baseEntera-baseMenor))
+	}
+}
+
+func (cp *celdaPintada) subirTexto(subida float32) {
 	cp.texto.Move(fyne.NewPos(cp.texto.Position().X, max(0, cp.texto.Position().Y-subida)))
 	for _, m := range cp.mas {
 		if m.Visible() {
@@ -1211,7 +1269,7 @@ func (rr *rejillaRenderer) vestirTexto(cp *celdaPintada, c, f int, e Estilo, pap
 		}
 	}
 	t.TextSize = esc.Tam
-	if e.Superindice {
+	if e.Superindice || e.Subindice {
 		t.TextSize = esc.Tam * 0.7
 	}
 	t.FontSource, t.TextStyle = caraCelda(e.Fuente, negrita, cursiva)
@@ -1256,13 +1314,13 @@ func (rr *rejillaRenderer) pintarIconos(cp *celdaPintada, icono, senal string, p
 		cp.senal = nuevoRasterSVG()
 		rr.recomponer()
 	}
-	cp.senal.poner(svgSenal(senal, hexColor(tinta)))
+	cp.senal.poner(aspecto.SvgSenal(senal, hexColor(tinta)))
 	cp.senal.raster.Move(fyne.NewPos(px, py))
 	cp.senal.raster.Resize(fyne.NewSize(lado, lado))
 	cp.senal.raster.Show()
 }
 
-// linea es el texto de la i-ésima línea que se ve, con la letra de la primera.
+// linea es el i-ésimo texto de la celda: una línea, o un trozo de ella con su letra.
 func (cp *celdaPintada) linea(i int) *canvas.Text {
 	if i == 0 {
 		return cp.texto
@@ -1272,9 +1330,7 @@ func (cp *celdaPintada) linea(i int) *canvas.Text {
 		cp.mas = append(cp.mas, t)
 		cp.caja.objs = append(cp.caja.objs, t)
 	}
-	t, de := cp.mas[i-1], cp.texto
-	t.Color, t.TextSize, t.FontSource, t.TextStyle = de.Color, de.TextSize, de.FontSource, de.TextStyle
-	return t
+	return cp.mas[i-1]
 }
 
 // colocarLineas pone las líneas del texto en la caja que las recorta y devuelve dónde empieza
@@ -1285,10 +1341,16 @@ func (cp *celdaPintada) linea(i int) *canvas.Text {
 // arriba, tras el `aire`; con él es un `flex` columna y el bloque se reparte según
 // `justify-content`, que con un hijo MÁS alto que la caja lo saca por arriba o por los dos
 // lados. Con dos líneas centradas en una fila de serie se ve la mitad de cada una.
-func (cp *celdaPintada) colocarLineas(lineas []string, esc tema.Escalon, vertical, alinear string,
+func (cp *celdaPintada) colocarLineas(lineas []lineaPintada, esc tema.Escalon, ajusta bool, vertical, alinear string,
 	margen, contenido, delante, alto, aire float32,
 ) (px, py float32) {
-	bloque := float32(len(lineas)) * esc.Linea
+	bloque, fija := float32(0), esc.Linea
+	for _, l := range lineas {
+		bloque += l.alto
+	}
+	if ajusta {
+		fija = 0
+	}
 	arriba := aire
 	switch vertical {
 	case "middle":
@@ -1296,18 +1358,21 @@ func (cp *celdaPintada) colocarLineas(lineas []string, esc tema.Escalon, vertica
 	case "bottom":
 		arriba = alto - bloque - aire
 	}
-	pintadas := 0
-	for i, linea := range lineas {
-		ly := arriba + float32(i)*esc.Linea
-		if ly+esc.Linea <= 0 || ly >= alto {
+	puestos, primera := 0, true
+	dame := func() *canvas.Text {
+		puestos++
+		return cp.linea(puestos - 1)
+	}
+	ly := arriba
+	for _, linea := range lineas {
+		if ly+linea.alto <= 0 || ly >= alto {
+			ly += linea.alto
 			continue // fuera de la caja: no se ve
 		}
-		lt := cp.linea(pintadas)
-		lt.Text = linea
 		lx := margen
 		// `text-align` solo mueve lo que cabe: una línea que desborda se alinea al
 		// principio, que es lo que hace el navegador.
-		if ancho := medirCon(lt, linea) + delante; ancho <= contenido {
+		if ancho := linea.ancho + delante; ancho <= contenido {
 			switch alinear {
 			case "center":
 				lx += (contenido - ancho) / 2
@@ -1315,14 +1380,13 @@ func (cp *celdaPintada) colocarLineas(lineas []string, esc tema.Escalon, vertica
 				lx += contenido - ancho
 			}
 		}
-		ui.ColocarTexto(lt, esc, lx+delante, ly)
-		lt.Show()
-		if pintadas == 0 {
-			px, py = lx, ly
+		linea.colocar(lx+delante, ly, fija, dame)
+		if primera {
+			px, py, primera = lx, ly, false
 		}
-		pintadas++
+		ly += linea.alto
 	}
-	if pintadas == 0 {
+	if puestos == 0 {
 		cp.texto.Hide()
 	}
 	return px, py
@@ -1349,11 +1413,12 @@ func escalonCelda(e Estilo, z float32) tema.Escalon {
 // pintarCabeceras coloca las bandas, con el tinte opaco y la arista azul de superficie-hoja.css.
 func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils []int) {
 	r := rr.r
-	if vw.cabH == 0 { // una hoja sin encabezados
-		for _, cb := range slices.Concat(rr.cabCols, rr.cabFilas, []*cabeceraPintada{rr.esquina}) {
-			cb.esconder()
-		}
-		return
+	// Sin encabezados, o en un panel que no los lleva.
+	if vw.cabH == 0 {
+		cols = nil
+	}
+	if vw.cabW == 0 {
+		fils = nil
 	}
 	c1, f1, c2, f2 := r.Rango()
 	ocultFilas, ocultCols := r.L.TramosOcultos()
@@ -1386,6 +1451,10 @@ func (rr *rejillaRenderer) pintarCabeceras(v tema.Variante, vw vista, cols, fils
 	}
 	for i := len(fils); i < len(rr.cabFilas); i++ {
 		rr.cabFilas[i].esconder()
+	}
+	if vw.cabH == 0 || vw.cabW == 0 {
+		rr.esquina.esconder()
+		return
 	}
 	rr.cabecera(rr.esquina, v, false, false, false, "", 0, vw.cy*vw.z, vw.ox(), altoCab, vw.z)
 	rr.esquina.marcarOcultas(false, false, v, 0, 0, 0, 0)
@@ -1621,19 +1690,15 @@ func (rr *rejillaRenderer) fondoCelda(c, f int, e Estilo, d *decoracion, enRango
 	fondo := Papel
 	info, enTabla := infoTablaEn(rr.tablas, c, f)
 	if enTabla {
-		et := estiloTablaDe(info.ct.t.Style)
-		switch {
-		case info.papel == papelCabecera:
-			fondo, _ = tokens.ParseColor(et.Cabecera)
-		case info.papel == papelTotal || info.banda:
-			fondo, _ = tokens.ParseColor(et.Banda)
+		if hex, _ := info.Colores(); hex != "" {
+			fondo, _ = tokens.ParseColor(hex)
 		}
 	}
 	if rell, ok := tokens.ParseColor(e.Relleno); ok {
 		fondo = rell
 	}
 	if d != nil {
-		if rell, ok := tokens.ParseColor(d.relleno); ok {
+		if rell, ok := tokens.ParseColor(d.Relleno); ok {
 			fondo = rell
 		}
 	}

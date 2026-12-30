@@ -50,6 +50,7 @@ export function montarHoja(
   cells: Record<string, string>,
   extra: Partial<SheetData> = {},
   idioma: Parameters<typeof docsT>[0] = 'es',
+  soloLectura = false,
 ): Lienzo {
   const t = docsT(idioma);
   let guardado: SheetModel | null = null;
@@ -93,7 +94,7 @@ export function montarHoja(
     sourceRef: '',
     esPropietario: false,
     cursorDots: { aPuntos: () => null, aOffsets: () => null },
-    soloLectura: false,
+    soloLectura,
     savingToDrive: false,
     saveToDrive: nadaAsync,
   } as unknown as EditorContext;

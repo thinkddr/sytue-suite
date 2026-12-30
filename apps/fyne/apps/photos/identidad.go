@@ -48,7 +48,7 @@ func (a *App) CambiarSesion(identidad string) {
 	a.vaciarFototecas()
 	a.albumes = nil
 	a.huellas.Clear()
-	a.ajustes, a.tomas = nil, nil
+	a.ajustes, a.tomas, a.pinceles = nil, nil, nil
 	a.g, a.alb, a.uno = estadoGaleria{}, estadoAlbumes{}, estadoAlbum{}
 	a.pap, a.rep, a.enc = estadoPapelera{}, estadoRepetidas{}, estadoEncontradas{}
 	a.rec, a.pub, a.cmp = estadoRecuerdos{}, estadoPublico{}, estadoCompartidos{}
@@ -60,7 +60,6 @@ func (a *App) CambiarSesion(identidad string) {
 	// aquella (finRondaCopia).
 	a.cop.progreso, a.cop.fallo, a.cop.subidas = nil, nil, 0
 	a.arrastrando = false
-	a.campoAlbum.PonerTexto("")
 	if a.w != nil {
 		c := a.w.Canvas()
 		for _, capa := range c.Overlays().List() {

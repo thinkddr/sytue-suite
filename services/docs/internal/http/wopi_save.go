@@ -124,6 +124,18 @@ func (h *Handler) wopiSave(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
 		return
 	}
+	// La narración de una presentación está en el fichero del host y no en lo que manda el
+	// editor, que solo la cita: se toma de ahí, o guardar la borraría.
+	if formato.LlevaMedios() && len(domain.MediosDe(kind, estado)) > 0 {
+		original, err := c.GetFile(r.Context(), req.Src, req.Token)
+		if err != nil {
+			httpx.Fail(w, r, httpx.ErrUnavailable.WithMessage("The file could not be downloaded."))
+			return
+		}
+		if imp, err := domain.Import(info.BaseFileName, original); err == nil {
+			estado.PonerMedios(imp.Media)
+		}
+	}
 	datos, _, _, err := domain.Export(kind, info.BaseFileName, estado, formato)
 	if err != nil {
 		httpx.Fail(w, r, httpx.ErrUnprocessable.WithMessage("The file could not be written."))

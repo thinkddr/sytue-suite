@@ -278,7 +278,7 @@ export const ga: AppCatalog<typeof en> = {
     'Ní féidir an gníomh sin a chur i bhfeidhm ar roinnt taifead ag an am céanna.',
   'error.code.noIds': 'Roghnaigh taifead amháin ar a laghad.',
   'error.code.invalidBasesConnection':
-    'Níl an nasc Sytue Bases sin bailí don ERP: b’fhéidir gur cúlghaireadh é, go bhfuil sé imithe in éag, nó gur le táirge nó eagraíocht eile é.',
+    'Níl an nasc Sytue Dashboards sin bailí don ERP: b’fhéidir gur cúlghaireadh é, go bhfuil sé imithe in éag, nó gur le táirge nó eagraíocht eile é.',
   'error.code.attachmentType': 'Uaslódáil PDF, íomhá (JPEG, PNG nó WebP) nó XML ríomhshonraisc.',
   'error.code.attachmentTooLarge': 'Tá an comhad níos mó ná 10 MB.',
   'error.code.aiUnavailable':

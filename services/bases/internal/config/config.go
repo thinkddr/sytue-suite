@@ -8,6 +8,7 @@
 package config
 
 import (
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"os"
@@ -52,6 +53,12 @@ type Config struct {
 	// comentarios y las menciones.
 	HubBaseURL        string
 	HubInternalSecret string
+	// SecretEncKey cifra (AES-256-GCM) las credenciales de los orígenes de datos externos.
+	// Vacía = sin cifrado: esos orígenes no se pueden guardar. En base64, 32 bytes.
+	SecretEncKey []byte
+	// IntegrationsURL es el Sytue Integration Gateway por dentro del clúster: el destino
+	// fijo de los orígenes que son una aplicación conectada.
+	IntegrationsURL string
 	// IDBaseURL es Sytue ID por dentro del clúster: de ahí salen el nombre de quien
 	// comenta y la persona detrás de una mención, con la sesión de quien pregunta.
 	IDBaseURL string
@@ -98,6 +105,7 @@ func Cargar() (Config, error) {
 		HubBaseURL:        l.GetDefault("HUB_BASE_URL", "http://hub:8092"),
 		HubInternalSecret: l.HubInternalSecret(base.Env),
 		IDBaseURL:         l.GetDefault("ID_BASE_URL", "http://id:8081"),
+		IntegrationsURL:   l.GetDefault("INTEGRATIONS_URL", "http://integrations:8093"),
 
 		S3: objectstore.Config{
 			Endpoint:  l.Get("S3_ENDPOINT"),
@@ -120,6 +128,9 @@ func Cargar() (Config, error) {
 	}
 	if err := l.Err(); err != nil {
 		return Config{}, fmt.Errorf("configuración: %w", err)
+	}
+	if cfg.SecretEncKey, err = base64.StdEncoding.DecodeString(l.Get("SECRET_ENC_KEY")); err != nil {
+		return Config{}, fmt.Errorf("SECRET_ENC_KEY: base64 inválido: %w", err)
 	}
 	if base.Env != pcfg.EnvDev && cfg.AltchaSecret == "" {
 		return Config{}, errors.New("BASES_ALTCHA_SECRET es obligatorio fuera de desarrollo")

@@ -132,9 +132,12 @@ func (b *Buzon) devolver(ctx context.Context, donde string, args []any, solo boo
 	return nil
 }
 
+// dondeVencidos lleva `pospuesto > 0` para que valga el índice de lo pospuesto.
+const dondeVencidos = "pospuesto > 0 AND pospuesto <= ?"
+
 // despertarPospuestos devuelve lo que ya ha vencido. Lo llama el bucle de Arrancar.
 func (b *Buzon) despertarPospuestos(ctx context.Context) {
-	_ = b.devolver(ctx, "pospuesto > 0 AND pospuesto <= ?", []any{time.Now().Unix()}, true)
+	_ = b.devolver(ctx, dondeVencidos, []any{time.Now().Unix()}, true)
 }
 
 // MuteThread silencia la conversación (lo que tenga en Recibidos se archiva) o deja de

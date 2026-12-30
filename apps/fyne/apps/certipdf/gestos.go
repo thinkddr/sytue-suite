@@ -103,7 +103,7 @@ func (h *Hoja) PonerSeleccion(cajas []CajaSVG) {
 	if h.r != nil {
 		h.r.rehacerSeleccion()
 		h.r.Layout(h.Size())
-		canvas.Refresh(h)
+		h.repintar()
 	}
 }
 
@@ -250,7 +250,7 @@ func (h *Hoja) refrescarPrevia() {
 	}
 	h.r.colocarPrevia()
 	h.r.previa.Refresh()
-	canvas.Refresh(h)
+	h.repintar()
 }
 
 // generarPrevia es el generador del raster de la previa.

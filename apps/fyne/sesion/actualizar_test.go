@@ -5,21 +5,34 @@ package sesion
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"crypto/sha256"
+	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -102,6 +115,7 @@ func TestElBundleSeBajaUnaVezParaTodasSusApps(t *testing.T) {
 	cache := t.TempDir()
 	t.Setenv("HOME", cache)
 	t.Setenv("XDG_CACHE_HOME", cache)
+	conClave(t, nil) // solo con la suma del Hub: lo de la firma, en TestLaPuestaSola
 	contenido := "el bundle publicado"
 	h := sha256.Sum256([]byte(contenido))
 	var peticiones atomic.Int32
@@ -121,6 +135,202 @@ func TestElBundleSeBajaUnaVezParaTodasSusApps(t *testing.T) {
 	})
 	if n := peticiones.Load(); n != 1 {
 		t.Errorf("el mismo bundle se ha bajado %d veces", n)
+	}
+}
+
+func conClave(t *testing.T, clave []byte) {
+	t.Helper()
+	antes := clavePublicacion
+	t.Cleanup(func() { clavePublicacion = antes })
+	clavePublicacion = func() []byte { return clave }
+}
+
+// TestLaPuestaSola: la actualización automática pone de una vez las apps de un bundle, sin
+// cerrar esta, y solo con el SHA256SUMS firmado de esa versión: ni sin clave, ni sin firma, ni
+// con otra suma toca nada.
+//
+// VISTO EN ROJO (2026-12-29): sin exigir la clave en ponerSola, se puso lo que decía el Hub.
+func TestLaPuestaSola(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("el paquete de prueba es el de Linux")
+	}
+	if _, err := exec.LookPath("xz"); err != nil {
+		t.Skip("sin xz no se puede hacer el paquete de prueba")
+	}
+	aparte(t)
+	raiz := t.TempDir()
+	t.Setenv("HOME", raiz)
+	t.Setenv("XDG_CACHE_HOME", raiz)
+	const fichero = "sytue-one-linux-amd64.tar.xz"
+	dentro := filepath.Join(raiz, "p", "sytue-one", "bin")
+	if err := os.MkdirAll(dentro, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, app := range []string{"hub", "mail"} {
+		if err := os.WriteFile(filepath.Join(dentro, "sytue-"+app), []byte(app+" nuevo"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	txz := filepath.Join(raiz, fichero)
+	if salida, err := exec.Command("tar", "-cJf", txz, "-C", filepath.Join(raiz, "p"), ".").CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v %s", err, salida)
+	}
+	paquete, err := os.ReadFile(txz)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := sha256.Sum256(paquete)
+	suma := hex.EncodeToString(h[:])
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.MarshalPKIXPublicKey(&k.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publica := pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: der})
+	firmar := func(sumas string) string {
+		h := sha256.Sum256([]byte(sumas))
+		sig, err := ecdsa.SignASN1(rand.Reader, k, h[:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		return base64.StdEncoding.EncodeToString(sig)
+	}
+	buenas := "# sytue-instaladores 1\n# version: v3.7.0\n" + suma + "  " + fichero + "\n"
+
+	for nombre, c := range map[string]struct {
+		clave        []byte
+		sumas, firma string
+		sePone       bool
+	}{
+		"firmado":        {publica, buenas, firmar(buenas), true},
+		"sin clave":      {nil, buenas, firmar(buenas), false},
+		"sin firma":      {publica, buenas, "", false},
+		"de otra":        {publica, buenas, firmar(buenas + "x"), false},
+		"otra versión":   {publica, strings.Replace(buenas, "3.7.0", "3.6.0", 1), firmar(strings.Replace(buenas, "3.7.0", "3.6.0", 1)), false},
+		"sin el nuestro": {publica, strings.Replace(buenas, "one", "drive", 1), firmar(strings.Replace(buenas, "one", "drive", 1)), false},
+	} {
+		t.Run(nombre, func(t *testing.T) {
+			conClave(t, c.clave)
+			var bajadas atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasSuffix(r.URL.Path, "/instaladores/sumas") {
+					_ = json.NewEncoder(w).Encode(map[string]string{"sumas": c.sumas, "firma": c.firma})
+					return
+				}
+				bajadas.Add(1)
+				_, _ = w.Write(paquete)
+			}))
+			defer srv.Close()
+			bin := t.TempDir()
+			hub, mail := filepath.Join(bin, "sytue-hub"), filepath.Join(bin, "sytue-mail")
+			for _, exe := range []string{hub, mail} {
+				if err := os.WriteFile(exe, []byte("viejo"), 0o755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			i := api.Instalador{App: "mail", Fichero: fichero, Version: "3.7.0", SHA256: suma, URL: srv.URL + "/b"}
+			propio := i
+			propio.App = "hub"
+			s := &Suite{compartida: &compartida{Hub: api.NewHub(srv.URL, nil, nil)}}
+			err := s.ponerSola(t.Context(), []Pendiente{{Instalador: i, Destino: mail}, {Instalador: propio}}, escritorio.Hermana{App: "hub", Destino: hub})
+			if (err == nil) != c.sePone {
+				t.Errorf("error %v; se pone %v", err, c.sePone)
+			}
+			if c.sePone {
+				antes := estaApp
+				t.Cleanup(func() { estaApp = antes })
+				estaApp = func() (escritorio.Hermana, bool) { return escritorio.Hermana{App: "hub", Destino: hub}, true }
+				var reabrir []bool
+				for _, p := range [][]Pendiente{{{Instalador: i, Destino: mail}}, {{Instalador: i, Destino: mail}, {Instalador: propio}}} {
+					s.ponerSiToca(&puestasSolas{}, "3.7.0", p, false, func(r bool) { reabrir = append(reabrir, r) })
+				}
+				if !slices.Equal(reabrir, []bool{false, true}) {
+					t.Errorf("ofrece volver a abrir %v; con solo una hermana no, y con esta app sí", reabrir)
+				}
+				bajadas.Add(-2)
+			}
+			for exe, quiero := range map[string]string{hub: "hub nuevo", mail: "mail nuevo"} {
+				if !c.sePone {
+					quiero = "viejo"
+				}
+				if b, _ := os.ReadFile(exe); string(b) != quiero {
+					t.Errorf("%s es %q; quiero %q", filepath.Base(exe), b, quiero)
+				}
+			}
+			if n := bajadas.Load(); c.sePone && n != 1 || !c.sePone && n != 0 {
+				t.Errorf("se ha bajado %d veces", n)
+			}
+		})
+	}
+}
+
+// TestCuandoSePoneSola: sola, salvo que esté apagado, la persona lo esté haciendo a mano, la app
+// no se pueda poner al día o esa versión ya haya fallado; y volver a abrir solo se ofrece si la
+// nueva es la de esta app.
+//
+// VISTO EN ROJO (2026-12-29): sin mirar ActualizarAMano, y ofreciendo volver a abrir siempre.
+func TestCuandoSePoneSola(t *testing.T) {
+	aparte(t)
+	conClave(t, nil) // ponerSola falla siempre, sin tocar la red: aquí se mide cuándo se intenta
+	antes := estaApp
+	t.Cleanup(func() { estaApp = antes })
+	sePuede := true
+	estaApp = func() (escritorio.Hermana, bool) { return escritorio.Hermana{App: "hub"}, sePuede }
+	s := &Suite{compartida: &compartida{}}
+	esta, hermana := []Pendiente{{Instalador: api.Instalador{App: "hub"}}}, []Pendiente{{Instalador: api.Instalador{App: "mail"}, Destino: "/b/sytue-mail"}}
+	intenta := func(aMano bool) bool {
+		p := &puestasSolas{}
+		if s.ponerSiToca(p, "3.7.0", esta, aMano, func(bool) { t.Error("dice que está puesta") }) {
+			t.Error("no queda nada que avisar, y ha fallado")
+		}
+		return p.fallida == "3.7.0"
+	}
+	if !intenta(false) {
+		t.Error("de fábrica no lo intenta")
+	}
+	if intenta(true) {
+		t.Error("buscando a mano la pone sin preguntar")
+	}
+	sePuede = false
+	if intenta(false) {
+		t.Error("lo intenta donde no se puede")
+	}
+	sePuede = true
+	if err := ajustes.Cambiar(func(a *ajustes.Ajustes) { a.ActualizarAMano = true }); err != nil {
+		t.Fatal(err)
+	}
+	if intenta(false) {
+		t.Error("apagado, lo intenta")
+	}
+	if !s.ponerSiToca(&puestasSolas{puesta: "3.7.0"}, "3.7.0", esta, false, nil) {
+		t.Error("ya puesta, la vuelve a ofrecer")
+	}
+	if s.ponerSiToca(&puestasSolas{puesta: "3.7.0"}, "3.7.0", hermana, false, nil) {
+		t.Error("la de una hermana cuenta como puesta por ser la de esta")
+	}
+}
+
+// TestLaPuestaSolaSeApaga: encendida mientras nadie la quite, y el elemento del menú la quita y
+// la vuelve a poner en los ajustes de la suite.
+func TestLaPuestaSolaSeApaga(t *testing.T) {
+	aparte(t)
+	test.NewTempApp(t)
+	tr, err := i18n.New("es", i18n.Common())
+	if err != nil {
+		t.Fatal(err)
+	}
+	item := elementoActualizarSola(tr, fyne.NewMenu(""))
+	if item.Label != "Actualizar automáticamente" || !item.Checked {
+		t.Errorf("de fábrica: %q %v", item.Label, item.Checked)
+	}
+	for _, encendida := range []bool{false, true} {
+		item.Action()
+		if item.Checked != encendida || ajustes.Leer().ActualizarAMano == encendida {
+			t.Errorf("quiero %v: marcado %v, ajustes %v", encendida, item.Checked, ajustes.Leer().ActualizarAMano)
+		}
 	}
 }
 

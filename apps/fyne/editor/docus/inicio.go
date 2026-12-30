@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -27,17 +28,6 @@ import (
 
 // Fuentes son las seis de la web, en su orden; «Times» se declara «Times New Roman».
 var Fuentes = []string{"Inter", "Arial", "Georgia", "Times New Roman", "Courier New", "JetBrains Mono"}
-
-// Tallas son los siete peldaños de `fontSize` con su rótulo en pt.
-var Tallas = []editor.Opcion{
-	{Valor: "1", Rotulo: "8"},
-	{Valor: "2", Rotulo: "10"},
-	{Valor: "3", Rotulo: "12"},
-	{Valor: "4", Rotulo: "14"},
-	{Valor: "5", Rotulo: "18"},
-	{Valor: "6", Rotulo: "24"},
-	{Valor: "7", Rotulo: "36"},
-}
 
 // Interlineados son los que admite `exec('lineHeight')`.
 var Interlineados = []float64{1, 1.15, 1.5, 2}
@@ -97,14 +87,10 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 	for i, n := range Fuentes {
 		opcionesFuente[i] = editor.Opcion{Valor: n, Rotulo: n}
 	}
-	talla := f.Tamano
-	if talla == "" {
-		talla = "3"
-	}
 	selFuente := editor.NuevoSelectorCinta(c.Traducir("font.family"), AnchoSelectorFuente, opcionesFuente, fuente,
 		func(v string) { c.Mandar(editor.Fuente, v) })
-	selTalla := editor.NuevoSelectorCinta(c.Traducir("font.size"), AnchoSelectorCorto, Tallas, talla,
-		func(v string) { c.Mandar(editor.Tamano, v) })
+	selTalla := editor.NuevoCampoTalla(c.Traducir("font.size"), editor.PuntosDeFormato(f.Tamano), c.Loc,
+		func(pt float64) { c.Mandar(editor.Tamano, editor.Talla(pt)) }).Inerte(c.SoloLectura)
 	colorTexto := editor.NuevaMuestraCinta(c, iconos.EdColorTexto, c.Traducir("format.textColor"), in.color, nil,
 		func(v string) { in.color = v; c.Mandar(editor.ColorTexto, v) })
 	resalte := editor.NuevaMuestraCinta(c, iconos.EdResaltado, c.Traducir("format.highlight"), in.resalte,
@@ -117,7 +103,7 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 	selInterl := editor.NuevoSelectorCinta(c.Traducir("paragraph.lineHeight"), AnchoSelectorCorto, interl, in.interlineado,
 		func(v string) { in.interlineado = v; c.Mandar(editor.Interlineado, v) })
 	if c.SoloLectura {
-		for _, s := range []*editor.SelectorCinta{selFuente, selTalla, selInterl} {
+		for _, s := range []*editor.SelectorCinta{selFuente, selInterl} {
 			s.Inerte = true
 		}
 		colorTexto.Inerte, resalte.Inerte = true, true
@@ -144,7 +130,7 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 			boton(iconos.EdLetraMenor, "format.fontShrink", false, editor.ReducirLetra),
 			colorTexto, resalte,
 			boton(iconos.EdSinFormato, "format.clear", false, editor.SinFormato),
-			botonBrocha(c, f.Brocha), botonMayusculas(c),
+			botonBrocha(c, f.Brocha), botonMayusculas(c), BotonEfectos(c, folioPuesto(c)),
 		),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.paragraph"),
@@ -162,7 +148,7 @@ func (in *inicio) cuerpo(c *editor.Contexto) fyne.CanvasObject {
 			selInterl,
 		),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.styles"), galeriaEstilos(c, titulo)),
+		editor.NuevoGrupo(c.Traducir("group.styles"), galeriaEstilos(c, titulo, f), botonEstilos(c)),
 	}
 	// «Asistente» abre el panel del carril, y solo si hay Sytue AI detrás
 	// (`ctx.aiEnabled`): sin ella, el botón sería un simulacro.
@@ -246,10 +232,19 @@ var estilosGaleria = []estiloGaleria{
 const AnchoGaleria = 23 * tema.Rem
 
 // galeriaEstilos es la tira de fichas, con la del cursor a la vista. El título y el subtítulo
-// van por `paragraphStyle`: `heading` lo comparte Diapos, que no los tiene.
-func galeriaEstilos(c *editor.Contexto, titulo string) fyne.CanvasObject {
+// van por `paragraphStyle`: `heading` lo comparte Diapos, que no los tiene. Detrás de los de siempre,
+// los propios del documento, los de carácter con el del cursor también pulsado.
+func galeriaEstilos(c *editor.Contexto, titulo string, f editor.Formato) fyne.CanvasObject {
 	hueco := tema.Espacio(0.5)
-	fichas := make([]fyne.CanvasObject, len(estilosGaleria))
+	todos, propios := slices.Clone(estilosGaleria), rico.LeerEstilos(f.Estilos)
+	for _, s := range propios {
+		if model.EsDeSiempre(s.ID) {
+			continue // cambia la muestra de su ficha, que ya está
+		}
+		l := letraDeEstiloPropio(propios, s.ID)
+		todos = append(todos, estiloGaleria{s.ID, s.Nombre, sinInterlineado(tema.TextoSM), l.peso, l.cursiva, "text"})
+	}
+	fichas := make([]fyne.CanvasObject, len(todos))
 	tira := container.NewHScroll(nil)
 	ver := func(i int) {
 		x := float32(i) * (AnchoFichaEstilo + hueco)
@@ -258,24 +253,42 @@ func galeriaEstilos(c *editor.Contexto, titulo string) fyne.CanvasObject {
 			tira.Refresh()
 		}
 	}
-	for i, e := range estilosGaleria {
-		orden := editor.Titulo
-		if e.valor == "title" || e.valor == "subtitle" {
+	for i, e := range todos {
+		if propios.De(e.valor) != nil && i < len(estilosGaleria) {
+			l := letraDeEstiloPropio(propios, e.valor)
+			e.peso, e.cursiva = l.peso, l.cursiva
+		}
+		orden, nombre := editor.Titulo, e.clave
+		if i < len(estilosGaleria) {
+			nombre = c.Traducir(e.clave)
+		}
+		if i >= len(estilosGaleria) || e.valor == "title" || e.valor == "subtitle" {
 			orden = editor.EstiloParrafo
 		}
-		nombre := c.Traducir(e.clave)
 		ficha := nuevaFichaEstilo(e, nombre, c.Traducir("style.apply", i18n.Vars{"name": nombre}),
-			titulo == e.valor, func() { c.Mandar(orden, e.valor) })
+			titulo == e.valor || f.EstiloTexto == e.valor, func() { c.Mandar(orden, e.valor) })
 		ficha.Inerte, ficha.alEnfocar = c.SoloLectura, func() { ver(i) }
+		if l := letraDeEstiloPropio(propios, e.valor); propios.De(e.valor) != nil && l.conTinta {
+			ficha.tinta = &l.tinta
+		}
 		fichas[i] = ficha
 	}
 	tira.Content = container.New(ui.Fila{Hueco: hueco}, fichas...)
 	tira.SetMinSize(fyne.NewSize(AnchoGaleria, AltoFichaEstilo))
 	tira.Resize(tira.MinSize())
-	if i := slices.IndexFunc(estilosGaleria, func(e estiloGaleria) bool { return e.valor == titulo }); i >= 0 {
+	if i := slices.IndexFunc(todos, func(e estiloGaleria) bool { return e.valor == titulo }); i >= 0 {
 		ver(i)
 	}
 	return tira
+}
+
+// botonEstilos abre el cuadro de los estilos propios.
+func botonEstilos(c *editor.Contexto) *editor.BotonCinta {
+	folio, _ := c.Lienzo.(*Folio)
+	var b *editor.BotonCinta
+	b = editor.NuevoBotonCinta(iconos.EdEstilos, c.Traducir("style.custom"), func() { abrirEstilos(c, folio, b) })
+	b.Inerte = c.SoloLectura || folio == nil
+	return b
 }
 
 func sinInterlineado(e tema.Escalon) tema.Escalon { return tema.Escalon{Tam: e.Tam, Linea: e.Tam} }
@@ -288,7 +301,7 @@ var (
 
 // fichaEstilo es StyleChip: `border-border h-11 w-[72px] rounded-sm border flex-col
 // items-center justify-center gap-0.5 hover:bg-bg-subtle aria-pressed:bg-selected
-// aria-pressed:border-transparent`, con «AaBb» en la letra del estilo y el nombre en
+// aria-pressed:border-primary`, con «AaBb» en la letra del estilo y el nombre en
 // `sytue-meta` truncado.
 type fichaEstilo struct {
 	botonPequeno
@@ -296,6 +309,9 @@ type fichaEstilo struct {
 	nombre    string
 	activa    bool
 	alEnfocar func()
+	// tinta es la de un estilo propio que dice su color: va sobre papel, que es blanco también en
+	// el tema oscuro.
+	tinta *color.NRGBA
 }
 
 // FocusGained trae a la vista la ficha a la que llega el tabulador.
@@ -329,8 +345,13 @@ func (f *fichaEstilo) CreateRenderer() fyne.WidgetRenderer {
 	if f.e.cursiva {
 		r.muestra.FontSource = tema.Cursiva
 	}
+	if f.tinta != nil {
+		r.papel = canvas.NewRectangle(rico.Papel)
+		r.papel.CornerRadius = tema.RadioSM
+		r.objs = append(r.objs, r.papel)
+	}
 	r.nombre = ui.Texto(f.nombre, sinInterlineado(tema.TextoXS), ui.Normal, tema.Color("text-subtle", v))
-	r.objs = r.aro.Antes(append(r.caja.Objetos(), r.muestra, r.nombre)...)
+	r.objs = r.aro.Antes(slices.Concat(r.caja.Objetos(), r.objs, []fyne.CanvasObject{r.muestra, r.nombre})...)
 	r.Refresh() // nace ya con su estado
 	return r
 }
@@ -340,6 +361,7 @@ type fichaRenderer struct {
 	caja            *ui.Caja
 	aro             *ui.Aro
 	muestra, nombre *canvas.Text
+	papel           *canvas.Rectangle
 	objs            []fyne.CanvasObject
 }
 
@@ -356,6 +378,10 @@ func (r *fichaRenderer) Layout(t fyne.Size) {
 	y := (t.Height - alto) / 2
 	wm := ui.Medir("AaBb", r.f.e.esc, r.f.e.peso).Width
 	ui.ColocarTexto(r.muestra, r.f.e.esc, (t.Width-wm)/2, y)
+	if r.papel != nil {
+		r.papel.Resize(fyne.NewSize(wm+2*tema.Espacio(1), r.f.e.esc.Linea+2*tema.Borde))
+		r.papel.Move(fyne.NewPos((t.Width-wm)/2-tema.Espacio(1), y-tema.Borde))
+	}
 	// `w-full truncate px-1 text-center`.
 	cabe := t.Width - 2*tema.Borde - 2*tema.Espacio(1)
 	wn := ui.Truncar(r.nombre, r.f.nombre, meta, ui.Normal, cabe)
@@ -367,10 +393,9 @@ func (r *fichaRenderer) Refresh() {
 	fondo, borde := tema.Color("surface", v), tema.Color("border", v)
 	switch {
 	case r.f.activa:
-		// `bg-selected` es translúcido: se aplana sobre la cinta, y el borde toma el
-		// mismo color (`aria-pressed:border-transparent`: no se ve).
+		// `bg-selected` es translúcido: se aplana sobre la cinta.
 		fondo = tokens.SobreSRGB(tema.Color("selected", v), tema.Color("surface", v))
-		borde = fondo
+		borde = tema.Color("primary", v)
 	case r.f.Encima && !r.f.Inerte:
 		fondo = tema.Color("bg-subtle", v)
 	}
@@ -378,6 +403,9 @@ func (r *fichaRenderer) Refresh() {
 	// Las dos tintas también, aquí y no solo al montar: si no, al cambiar de tema en
 	// caliente la galería de estilos se quedaba con el texto del tema anterior.
 	r.muestra.Color, r.nombre.Color = tema.Color(r.f.e.token, v), tema.Color("text-subtle", v)
+	if r.f.tinta != nil {
+		r.muestra.Color = *r.f.tinta
+	}
 	r.muestra.Refresh()
 	r.nombre.Refresh()
 	r.aro.Pintar(v)
@@ -459,6 +487,10 @@ func (in *inicio) cuerpoDisposicion(c *editor.Contexto) fyne.CanvasObject {
 		editor.NuevoGrupo(c.Traducir("layout.orientation"), vertical, apaisada),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("layout.size"), selTamano, botonCuerpo(c, iconos.EdTamanoPagina, "layout.custom", cuerpoPapel)),
+		editor.SeparadorGrupos(),
+		editor.NuevoGrupo(c.Traducir("layout.sectionBreak"), botonCuerpo(c, iconos.EdSaltoSeccion, "layout.sectionBreak", cuerpoSaltoDeSeccion),
+			botonCuerpo(c, iconos.EdNumerosDeLinea, "lineNumbers.title", cuerpoLineas),
+			botonCuerpo(c, iconos.EdGuiones, "hyphenation.title", cuerpoGuiones)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("layout.pageColor"), papel),
 		editor.SeparadorGrupos(),

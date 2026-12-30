@@ -755,3 +755,65 @@ test('otra pestaña que no sabía lo eliminado no estropea lo guardado en el dis
   expect(s.abiertas).toEqual([152]);
   nueva.close();
 });
+
+/* LA APERTURA ADELANTADA (`warm`, ADR 0105): lo del dispositivo y la cabeza, a la vez. */
+
+function espejoGuardado(s: ReturnType<typeof servidor>, store: MirrorStore): VaultRecordMirror {
+  return new VaultRecordMirror({
+    vaultId,
+    scope,
+    fetchPage: s.fetchPage,
+    open: s.open,
+    store,
+  });
+}
+
+test('adelantar la apertura pide la cabeza una vez, y el primer recorrido no la repite', async () => {
+  const s = servidor(150);
+  const guardado = almacen();
+  const antes = espejoGuardado(s, guardado);
+  await recorrer(antes);
+  await antes.flush();
+  antes.close();
+
+  const espejo = espejoGuardado(s, guardado);
+  s.pedidas.length = 0;
+  s.abiertas.length = 0;
+  espejo.warm();
+  // Sin esperar a nadie: la petición ya ha salido.
+  expect(s.pedidas).toEqual([null]);
+  expect(await recorrer(espejo)).toHaveLength(150);
+  expect(s.pedidas).toEqual([null]);
+  expect(s.abiertas).toEqual([]);
+  // La cabeza adelantada vale una vez: el siguiente recorrido vuelve a preguntar.
+  s.publicar();
+  expect((await recorrer(espejo))[0]).toBe(151);
+  expect(s.pedidas).toEqual([null, null]);
+  espejo.close();
+});
+
+test('lo que se publica después de adelantar la cabeza no se pierde de vista', async () => {
+  const s = servidor(20);
+  const espejo = espejoGuardado(s, almacen());
+  espejo.warm();
+  await Bun.sleep(1);
+  s.publicar();
+  espejo.dropWarm(); // Lo hace la bóveda antes de cada publicación.
+  expect((await recorrer(espejo))[0]).toBe(21);
+  espejo.close();
+});
+
+test('si la cabeza adelantada falla, el recorrido pregunta otra vez', async () => {
+  const s = servidor(20);
+  let fallos = 1;
+  const espejo = new VaultRecordMirror({
+    vaultId,
+    scope,
+    open: s.open,
+    fetchPage: (cursor, limit) =>
+      fallos-- > 0 ? Promise.reject(new Error('red')) : s.fetchPage(cursor, limit),
+  });
+  espejo.warm();
+  expect(await recorrer(espejo)).toHaveLength(20);
+  espejo.close();
+});

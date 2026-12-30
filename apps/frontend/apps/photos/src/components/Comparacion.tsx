@@ -2,16 +2,17 @@
  * SPDX-License-Identifier: Apache-2.0
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
- * Comparar lo editado con la foto sin ajustes de color: entera (se cambia una por otra) o
- * con una cortina que se arrastra. En las dos se conserva la geometría: recortada contra
- * sin recortar no se puede comparar nada.
+ * Comparar lo editado con la foto sin ajustes ni capas: entera (se cambia una por otra) o
+ * con una cortina que se arrastra. En las dos se conservan la geometría y el retoque:
+ * recortada contra sin recortar no se puede comparar nada.
  */
 import type { JSX } from 'preact';
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { Icon, IconButton, usePointerDrag } from '@sytue/ui';
-import { esDeColor, esDeGeometria } from '../editor/motor.js';
-import type { Receta } from '../editor/receta.js';
+import { tieneCapas } from '../editor/motor.js';
+import { sinCapas, type Receta } from '../editor/receta.js';
 import type { T } from '../i18n/index.js';
+import { andadoEn, cajaEnMesa } from '../lib/puntero.js';
 
 type Modo = 'original' | 'cortina' | null;
 
@@ -22,18 +23,17 @@ export function useComparacion(receta: Receta, recortando: boolean) {
   useEffect(() => {
     if (recortando) setElegido((m) => (m === 'cortina' ? null : m));
   }, [recortando]);
-  const hayColor = receta.pasos.some(esDeColor);
+  const hayColor = tieneCapas(receta);
   const modo = hayColor ? elegido : null;
   return {
     modo,
     posicion,
     setPosicion,
-    /** Sin ajustes de color las dos mitades serían la misma foto. */
+    /** Sin ajustes ni capas las dos mitades serían la misma foto. */
     hayColor,
     recortando,
     /** La receta que enseña el lienzo. */
-    vista: (r: Receta): Receta =>
-      modo === 'original' ? { ...r, pasos: r.pasos.filter(esDeGeometria) } : r,
+    vista: (r: Receta): Receta => (modo === 'original' ? sinCapas(r) : r),
     /** Encender una apaga la otra. */
     alternar: (m: Exclude<Modo, null>) => {
       if (!hayColor) return;
@@ -90,9 +90,9 @@ export function Cortina({
   }, [puesta, fuente]);
   const poner = (v: number) => c.setPosicion(Math.round(Math.max(0, Math.min(100, v))));
   const arrastre = usePointerDrag<number>({
-    onMove: ({ data, dxRaw }) => {
-      const ancho = lienzo.current?.getBoundingClientRect().width ?? 0;
-      if (ancho > 0) poner(data + (dxRaw / ancho) * 100);
+    onMove: ({ data, dxRaw, dyRaw }) => {
+      const caja = lienzo.current && cajaEnMesa(lienzo.current);
+      if (caja && caja.ancho > 0) poner(data + andadoEn(caja, dxRaw, dyRaw)[0] * 100);
     },
     onCancel: poner,
   });

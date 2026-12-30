@@ -29,6 +29,12 @@ async function pintar(imagen: Blob, lado: number): Promise<HTMLCanvasElement> {
   }
 }
 
+/** Los píxeles de una imagen, reducida a `lado` como mucho. */
+export async function planoDeImagen(imagen: Blob, lado: number): Promise<ImageData> {
+  const c = await pintar(imagen, lado);
+  return c.getContext('2d')!.getImageData(0, 0, c.width, c.height);
+}
+
 async function comoBlob(c: HTMLCanvasElement, tipo: string, calidad?: number): Promise<Blob> {
   const b = await new Promise<Blob | null>((ok) => c.toBlob(ok, tipo, calidad));
   if (!b) throw new Error('imagen_no_convertida');

@@ -1,0 +1,5646 @@
+{
+ "pasos": {
+  "afin": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "dx": [
+     -1,
+     1
+    ],
+    "dy": [
+     -1,
+     1
+    ],
+    "escala": [
+     0.05,
+     5
+    ],
+    "escalay": [
+     0.05,
+     5
+    ],
+    "fuera": [
+     0,
+     3
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "anclas": {
+   "params": {
+    "fuera": [
+     0,
+     3
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "antes": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "aplicar": {
+   "params": {
+    "encaje": [
+     0,
+     2
+    ],
+    "espacio": [
+     0,
+     3
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "bilateral": {
+   "params": {
+    "radio": [
+     0,
+     0.1
+    ],
+    "tolerancia": [
+     0.01,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "blancos": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "bordes": {
+   "params": {
+    "cantidad": [
+     0,
+     5
+    ],
+    "radio": [
+     0,
+     0.02
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "brillo": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "byn": {
+   "params": {
+    "azul": [
+     -2,
+     3
+    ],
+    "rojo": [
+     -2,
+     3
+    ],
+    "verde": [
+     -2,
+     3
+    ]
+   },
+   "opcionales": {
+    "amarillo": [
+     -1,
+     1
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "cian": [
+     -1,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "magenta": [
+     -1,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "campo": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "cizalla": {
+   "params": {
+    "fuera": [
+     0,
+     3
+    ],
+    "horizontal": [
+     -1,
+     1
+    ],
+    "vertical": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "claridad": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "clonar": {
+   "params": {
+    "dx": [
+     -1,
+     1
+    ],
+    "dy": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "escala": [
+     0.1,
+     10
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "giro": [
+     -180,
+     180
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "x": [
+     -1,
+     2
+    ],
+    "y": [
+     -1,
+     2
+    ]
+   }
+  },
+  "colorselectivo": {
+   "params": {
+    "amarillo": [
+     -1,
+     1
+    ],
+    "cian": [
+     -1,
+     1
+    ],
+    "gama": [
+     0,
+     8
+    ],
+    "magenta": [
+     -1,
+     1
+    ],
+    "negro": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "contraste": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "copia": {
+   "params": {
+    "ancho": [
+     0.0001,
+     100
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "estirar": [
+     0.05,
+     20
+    ],
+    "hueco": [
+     0,
+     2
+    ],
+    "inclinar": [
+     -75,
+     75
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "corregir": {
+   "params": {
+    "dx": [
+     -1,
+     1
+    ],
+    "dy": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "escala": [
+     0.1,
+     10
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "giro": [
+     -180,
+     180
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "solotextura": [
+     0,
+     1
+    ],
+    "transparente": [
+     0,
+     1
+    ],
+    "x": [
+     -1,
+     2
+    ],
+    "y": [
+     -1,
+     2
+    ]
+   }
+  },
+  "curvas": {
+   "params": {
+    "canal": [
+     0,
+     3
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "dedo": {
+   "params": {
+    "fuerza": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "deformar": {
+   "params": {
+    "cantidad": [
+     -1,
+     1
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "radio": [
+     0.001,
+     2
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "degradado": {
+   "params": {
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "b2": [
+     0,
+     1
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "g2": [
+     0,
+     1
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ],
+    "r2": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "desenfoque": {
+   "params": {
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "desenfoquelente": {
+   "params": {
+    "brillo": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "desenfoqueradial": {
+   "params": {
+    "cantidad": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     1
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "desentrelazar": {
+   "params": {
+    "modo": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "desplazar": {
+   "params": {
+    "dx": [
+     -0.5,
+     0.5
+    ],
+    "dy": [
+     -0.5,
+     0.5
+    ],
+    "fuera": [
+     0,
+     3
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "difundir": {
+   "params": {
+    "radio": [
+     0,
+     0.05
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "ecuaciones": {
+   "params": {
+    "fuera": [
+     0,
+     3
+    ],
+    "p1": [
+     -1,
+     1
+    ],
+    "p2": [
+     -1,
+     1
+    ],
+    "p3": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "enderezar": {
+   "params": {
+    "grados": [
+     -45,
+     45
+    ]
+   },
+   "opcionales": {}
+  },
+  "equilibrio": {
+   "params": {
+    "azul": [
+     -1,
+     1
+    ],
+    "rango": [
+     0,
+     2
+    ],
+    "rojo": [
+     -1,
+     1
+    ],
+    "verde": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "esfera": {
+   "params": {
+    "alabeo": [
+     -180,
+     180
+    ],
+    "cabeceo": [
+     -90,
+     90
+    ],
+    "giro": [
+     -180,
+     180
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "espejo": {
+   "params": {},
+   "opcionales": {}
+  },
+  "espejos": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "giro": [
+     -180,
+     180
+    ],
+    "numero": [
+     1,
+     24
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "exposicion": {
+   "params": {
+    "valor": [
+     -5,
+     5
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "extremo": {
+   "params": {
+    "modo": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     0.05
+    ],
+    "redondo": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "filtro": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "forma": {
+   "params": {
+    "alto": [
+     -40,
+     40
+    ],
+    "ancho": [
+     -40,
+     40
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "figura": [
+     0,
+     3
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "grosor": [
+     0,
+     4
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "bb": [
+     0,
+     1
+    ],
+    "borde": [
+     0,
+     1
+    ],
+    "bs": [
+     0,
+     1
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "gb": [
+     0,
+     1
+    ],
+    "gs": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "rb": [
+     0,
+     1
+    ],
+    "rs": [
+     0,
+     1
+    ],
+    "sombra": [
+     0,
+     1
+    ],
+    "sombraangulo": [
+     -180,
+     180
+    ],
+    "sombradistancia": [
+     0,
+     4
+    ],
+    "sombraradio": [
+     0,
+     2
+    ]
+   }
+  },
+  "frecuencias": {
+   "params": {
+    "cantidad": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "giro": {
+   "params": {
+    "grados": [
+     0,
+     270
+    ]
+   },
+   "opcionales": {}
+  },
+  "grano": {
+   "params": {
+    "tamanyo": [
+     1,
+     8
+    ],
+    "valor": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "encolor": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "grupo": {
+   "params": {},
+   "opcionales": {
+    "alta": [
+     0,
+     1
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "halos": {
+   "params": {
+    "amplitud": [
+     1,
+     180
+    ],
+    "cantidad": [
+     0,
+     1
+    ],
+    "tono": [
+     0,
+     360
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "iluminacion": {
+   "params": {
+    "ambiente": [
+     0,
+     1
+    ],
+    "ba": [
+     0,
+     1
+    ],
+    "brillo": [
+     1,
+     128
+    ],
+    "bs": [
+     0,
+     1
+    ],
+    "difusa": [
+     0,
+     2
+    ],
+    "especular": [
+     0,
+     2
+    ],
+    "ga": [
+     0,
+     1
+    ],
+    "gs": [
+     0,
+     1
+    ],
+    "ra": [
+     0,
+     1
+    ],
+    "rs": [
+     0,
+     1
+    ],
+    "textura": [
+     0,
+     5
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "imagen": {
+   "params": {
+    "ancho": [
+     0.0001,
+     100
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "estirar": [
+     0.05,
+     20
+    ],
+    "inclinar": [
+     -75,
+     75
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "motivo": [
+     0,
+     3
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "intensidad": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "invertir": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "lente": {
+   "params": {
+    "azulamarillo": [
+     -1,
+     1
+    ],
+    "distorsion": [
+     -1,
+     1
+    ],
+    "esquinas": [
+     -1,
+     1
+    ],
+    "rojocian": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "licuar": {
+   "params": {
+    "fuerza": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     14
+    ]
+   },
+   "opcionales": {
+    "dx": [
+     -1,
+     1
+    ],
+    "dy": [
+     -1,
+     1
+    ],
+    "malla": [
+     0,
+     2
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "perfil": [
+     0,
+     3
+    ]
+   }
+  },
+  "lienzo": {
+   "params": {
+    "alto": [
+     0,
+     80
+    ],
+    "ancho": [
+     0,
+     80
+    ],
+    "x": [
+     -40,
+     40
+    ],
+    "y": [
+     -40,
+     40
+    ]
+   },
+   "opcionales": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ]
+   }
+  },
+  "luces": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "lucesysombras": {
+   "params": {
+    "luces": [
+     -1,
+     1
+    ],
+    "radio": [
+     0,
+     0.1
+    ],
+    "rangoluces": [
+     0,
+     1
+    ],
+    "rangosombras": [
+     0,
+     1
+    ],
+    "sombras": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "lut": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "malla": {
+   "params": {
+    "columnas": [
+     2,
+     16
+    ],
+    "filas": [
+     2,
+     16
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "matriz": {
+   "params": {
+    "constante": [
+     -1,
+     1
+    ],
+    "tamanyo": [
+     0,
+     0.02
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "mediana": {
+   "params": {
+    "radio": [
+     0,
+     0.05
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "mezclador": {
+   "params": {
+    "azul": [
+     -2,
+     2
+    ],
+    "canal": [
+     1,
+     3
+    ],
+    "constante": [
+     -1,
+     1
+    ],
+    "rojo": [
+     -2,
+     2
+    ],
+    "verde": [
+     -2,
+     2
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "movimiento": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "neblina": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "distancia": [
+     0,
+     1
+    ],
+    "exposicion": [
+     -2,
+     2
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "negros": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "nitidez": {
+   "params": {
+    "cantidad": [
+     0,
+     5
+    ],
+    "radio": [
+     0,
+     0.02
+    ],
+    "umbral": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "niveles": {
+   "params": {
+    "blanco": [
+     0,
+     1
+    ],
+    "canal": [
+     0,
+     3
+    ],
+    "gamma": [
+     0.1,
+     10
+    ],
+    "negro": [
+     0,
+     1
+    ],
+    "salidablanco": [
+     0,
+     1
+    ],
+    "salidanegro": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "normales": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "fuerza": [
+     0,
+     4
+    ],
+    "invertirx": [
+     0,
+     1
+    ],
+    "invertiry": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "nubes": {
+   "params": {
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "octavas": [
+     1,
+     10
+    ],
+    "persistencia": [
+     0,
+     1
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ],
+    "semilla": [
+     0,
+     999
+    ],
+    "tamanyo": [
+     0.005,
+     2
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "ojosrojos": {
+   "params": {
+    "radio": [
+     0.001,
+     0.25
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "pasoalto": {
+   "params": {
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "perspectiva": {
+   "params": {
+    "horizontal": [
+     -1,
+     1
+    ],
+    "vertical": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {}
+  },
+  "pintura": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "pixelar": {
+   "params": {
+    "tamanyo": [
+     0.001,
+     0.2
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "planos": {
+   "params": {
+    "caras": [
+     1,
+     2
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "corta": [
+     0,
+     1
+    ],
+    "cuartos": [
+     0,
+     3
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "polar": {
+   "params": {
+    "modo": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "polvo": {
+   "params": {
+    "radio": [
+     0,
+     0.02
+    ],
+    "tolerancia": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "posterizar": {
+   "params": {
+    "niveles": [
+     2,
+     64
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "procedural": {
+   "params": {
+    "p1": [
+     -1,
+     1
+    ],
+    "p2": [
+     -1,
+     1
+    ],
+    "p3": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "profundidad": {
+   "params": {
+    "alto": [
+     0.001,
+     2
+    ],
+    "ancho": [
+     0.001,
+     2
+    ],
+    "angulo": [
+     -180,
+     180
+    ],
+    "difuminado": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     0.1
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "proyeccion": {
+   "params": {
+    "modo": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "alabeo": [
+     -180,
+     180
+    ],
+    "cabeceo": [
+     -90,
+     90
+    ],
+    "campo": [
+     10,
+     150
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "estirar": [
+     0.05,
+     20
+    ],
+    "giro": [
+     -180,
+     180
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "rampa": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "fin": [
+     0,
+     1
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "inicio": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     3
+    ],
+    "o0": [
+     0,
+     1
+    ],
+    "o1": [
+     0,
+     1
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "dx": [
+     -40,
+     41
+    ],
+    "dy": [
+     -40,
+     41
+    ],
+    "escala": [
+     0.002,
+     200
+    ],
+    "escalay": [
+     0.002,
+     200
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "recolorear": {
+   "params": {
+    "luminosidad": [
+     -1,
+     1
+    ],
+    "saturacion": [
+     0,
+     1
+    ],
+    "tono": [
+     0,
+     360
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "recorte": {
+   "params": {
+    "alto": [
+     0,
+     1
+    ],
+    "ancho": [
+     0,
+     1
+    ],
+    "x": [
+     0,
+     1
+    ],
+    "y": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {}
+  },
+  "relieve": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "cantidad": [
+     0,
+     5
+    ],
+    "radio": [
+     0,
+     0.02
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "rellenar": {
+   "params": {},
+   "opcionales": {
+    "opacidad": [
+     0,
+     1
+    ],
+    "semilla": [
+     0,
+     999
+    ]
+   }
+  },
+  "relleno": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "resplandor": {
+   "params": {
+    "cantidad": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     0.1
+    ],
+    "umbral": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "retoque": {
+   "params": {},
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "ruido": {
+   "params": {
+    "valor": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "color": [
+     0,
+     1
+    ],
+    "detalle": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "saturacion": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "semitono": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "suavidad": [
+     0,
+     1
+    ],
+    "tamanyo": [
+     0.002,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "encolor": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     2
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "separacion": {
+   "params": {
+    "metodo": [
+     0,
+     2
+    ],
+    "radio": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "tolerancia": [
+     0.01,
+     1
+    ],
+    "ver": [
+     0,
+     2
+    ]
+   }
+  },
+  "solarizar": {
+   "params": {
+    "umbral": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "sombras": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "tamanyo": {
+   "params": {
+    "alto": [
+     0.00005,
+     20000
+    ],
+    "ancho": [
+     0.00005,
+     20000
+    ],
+    "modo": [
+     0,
+     6
+    ]
+   },
+   "opcionales": {
+    "ppp": [
+     1,
+     9600
+    ]
+   }
+  },
+  "temperatura": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "texto": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "fuente": [
+     0,
+     2
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "tamanyo": [
+     0.0001,
+     20
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "bb": [
+     0,
+     1
+    ],
+    "borde": [
+     0,
+     1
+    ],
+    "bs": [
+     0,
+     1
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "gb": [
+     0,
+     1
+    ],
+    "gs": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "rb": [
+     0,
+     1
+    ],
+    "rs": [
+     0,
+     1
+    ],
+    "sombra": [
+     0,
+     1
+    ],
+    "sombraangulo": [
+     -180,
+     180
+    ],
+    "sombradistancia": [
+     0,
+     4
+    ],
+    "sombraradio": [
+     0,
+     2
+    ]
+   }
+  },
+  "textura": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "tinte": {
+   "params": {
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "tonos": {
+   "params": {
+    "rango": [
+     0,
+     2
+    ],
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "conserva": [
+     0,
+     1
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "tramado": {
+   "params": {
+    "modo": [
+     0,
+     1
+    ],
+    "tamanyo": [
+     0,
+     0.02
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "transparencia": {
+   "params": {
+    "modo": [
+     0,
+     3
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "trazado": {
+   "params": {
+    "ancho": [
+     0.000001,
+     100
+    ],
+    "x": [
+     -40,
+     41
+    ],
+    "y": [
+     -40,
+     41
+    ]
+   },
+   "opcionales": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "canales": [
+     1,
+     7
+    ],
+    "conescala": [
+     0,
+     1
+    ],
+    "cuadra": [
+     0,
+     1
+    ],
+    "detras": [
+     0,
+     1
+    ],
+    "espejoh": [
+     0,
+     1
+    ],
+    "espejov": [
+     0,
+     1
+    ],
+    "estirar": [
+     0.000001,
+     1000000
+    ],
+    "fase": [
+     -1000,
+     1000
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "grosor": [
+     0,
+     4
+    ],
+    "grueso": [
+     0.01,
+     100
+    ],
+    "hueco1": [
+     0,
+     1000
+    ],
+    "hueco2": [
+     0,
+     1000
+    ],
+    "hueco3": [
+     0,
+     1000
+    ],
+    "inclinar": [
+     -75,
+     75
+    ],
+    "inglete": [
+     1,
+     100
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "lado": [
+     0,
+     2
+    ],
+    "lb": [
+     0,
+     1
+    ],
+    "lg": [
+     0,
+     1
+    ],
+    "lgrueso": [
+     0.01,
+     100
+    ],
+    "lineatinta": [
+     0,
+     5
+    ],
+    "lr": [
+     0,
+     1
+    ],
+    "ltapa": [
+     0,
+     1
+    ],
+    "lx0": [
+     -10,
+     11
+    ],
+    "lx1": [
+     -10,
+     11
+    ],
+    "ly0": [
+     -10,
+     11
+    ],
+    "ly1": [
+     -10,
+     11
+    ],
+    "op": [
+     0,
+     3
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "parimpar": [
+     0,
+     1
+    ],
+    "punta1": [
+     0,
+     13
+    ],
+    "punta2": [
+     0,
+     13
+    ],
+    "puntafuera": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "raya1": [
+     0,
+     1000
+    ],
+    "raya2": [
+     0,
+     1000
+    ],
+    "raya3": [
+     0,
+     1000
+    ],
+    "remate": [
+     0,
+     2
+    ],
+    "talla1": [
+     0.1,
+     10
+    ],
+    "talla2": [
+     0.1,
+     10
+    ],
+    "tapa": [
+     0,
+     1
+    ],
+    "tinta": [
+     0,
+     5
+    ],
+    "union": [
+     0,
+     2
+    ],
+    "x0": [
+     -10,
+     11
+    ],
+    "x1": [
+     -10,
+     11
+    ],
+    "y0": [
+     -10,
+     11
+    ],
+    "y1": [
+     -10,
+     11
+    ]
+   }
+  },
+  "tsl": {
+   "params": {
+    "banda": [
+     0,
+     6
+    ],
+    "luminosidad": [
+     -1,
+     1
+    ],
+    "saturacion": [
+     -1,
+     1
+    ],
+    "tono": [
+     -180,
+     180
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "umbral": {
+   "params": {
+    "valor": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "vineta": {
+   "params": {
+    "radio": [
+     0,
+     1
+    ],
+    "suavidad": [
+     0,
+     1
+    ],
+    "valor": [
+     -1,
+     1
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "virado": {
+   "params": {
+    "balance": [
+     -1,
+     1
+    ],
+    "satluces": [
+     0,
+     1
+    ],
+    "satsombras": [
+     0,
+     1
+    ],
+    "tonoluces": [
+     0,
+     360
+    ],
+    "tonosombras": [
+     0,
+     360
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "voronoi": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "grosor": [
+     0,
+     0.05
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "tamanyo": [
+     0.002,
+     0.5
+    ]
+   },
+   "opcionales": {
+    "canales": [
+     1,
+     7
+    ],
+    "interior": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ "mascaras": {
+  "banda": {
+   "params": {
+    "cantidad": [
+     0,
+     20
+    ],
+    "fino": [
+     0,
+     0.05
+    ],
+    "grueso": [
+     0,
+     0.1
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "canal": {
+   "params": {
+    "canal": [
+     0,
+     11
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "color": {
+   "params": {
+    "amplitud": [
+     1,
+     180
+    ],
+    "suavidad": [
+     0,
+     1
+    ],
+    "tono": [
+     0,
+     360
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "compuesta": {
+   "params": {},
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "lineal": {
+   "params": {
+    "x0": [
+     -1,
+     2
+    ],
+    "x1": [
+     -1,
+     2
+    ],
+    "y0": [
+     -1,
+     2
+    ],
+    "y1": [
+     -1,
+     2
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "luces": {
+   "params": {
+    "max": [
+     0,
+     1
+    ],
+    "min": [
+     0,
+     1
+    ],
+    "suavidad": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "muestra": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "modelo": [
+     0,
+     4
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "suavidad": [
+     0,
+     1
+    ],
+    "tolerancia": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "pincel": {
+   "params": {},
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "difuminado": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "radial": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "difuminado": [
+     0,
+     1
+    ],
+    "rx": [
+     0.001,
+     2
+    ],
+    "ry": [
+     0.001,
+     2
+    ],
+    "x": [
+     -1,
+     2
+    ],
+    "y": [
+     -1,
+     2
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "silueta": {
+   "params": {
+    "luz": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "alcance": [
+     0,
+     1
+    ],
+    "alineacion": [
+     0,
+     2
+    ],
+    "alisado": [
+     0,
+     1
+    ],
+    "contorno": [
+     0,
+     1
+    ],
+    "crecer": [
+     -1,
+     1
+    ],
+    "densidad": [
+     0,
+     1
+    ],
+    "original": [
+     0,
+     1
+    ],
+    "rampa": [
+     -1,
+     1
+    ],
+    "redondo": [
+     0,
+     1
+    ],
+    "refinado": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ "efectos": {
+  "bisel": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "elevacion": [
+     0,
+     90
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     3
+    ],
+    "o0": [
+     0,
+     1
+    ],
+    "o1": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "profundidad": [
+     0,
+     5
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "invertir": [
+     0,
+     1
+    ],
+    "mezcla0": [
+     0,
+     40
+    ],
+    "mezcla1": [
+     0,
+     40
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  },
+  "colorencima": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {}
+  },
+  "contorno": {
+   "params": {
+    "alineacion": [
+     0,
+     2
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "o0": [
+     0,
+     1
+    ],
+    "o1": [
+     0,
+     1
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ],
+    "relleno": [
+     0,
+     2
+    ]
+   }
+  },
+  "degradadoencima": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b0": [
+     0,
+     1
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "g0": [
+     0,
+     1
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "modo": [
+     0,
+     3
+    ],
+    "o0": [
+     0,
+     1
+    ],
+    "o1": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r0": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ]
+   },
+   "opcionales": {
+    "dx": [
+     -1,
+     1
+    ],
+    "dy": [
+     -1,
+     1
+    ],
+    "escala": [
+     0.05,
+     5
+    ],
+    "escalay": [
+     0.05,
+     5
+    ]
+   }
+  },
+  "desenfoque": {
+   "params": {
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "conserva": [
+     0,
+     1
+    ]
+   }
+  },
+  "resplandor": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "intensidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "resplandorinterior": {
+   "params": {
+    "b": [
+     0,
+     1
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "centro": [
+     0,
+     1
+    ],
+    "intensidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "sombra": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "distancia": [
+     0,
+     4
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "calado": [
+     0,
+     1
+    ],
+    "intensidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "sombrainterior": {
+   "params": {
+    "angulo": [
+     -180,
+     180
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "distancia": [
+     0,
+     4
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "intensidad": [
+     0,
+     1
+    ]
+   }
+  },
+  "tresd": {
+   "params": {
+    "ambiente": [
+     0,
+     1
+    ],
+    "angulo": [
+     -180,
+     180
+    ],
+    "b": [
+     0,
+     1
+    ],
+    "brillo": [
+     1,
+     128
+    ],
+    "difusa": [
+     0,
+     2
+    ],
+    "elevacion": [
+     0,
+     90
+    ],
+    "especular": [
+     0,
+     2
+    ],
+    "g": [
+     0,
+     1
+    ],
+    "opacidad": [
+     0,
+     1
+    ],
+    "profundidad": [
+     0,
+     5
+    ],
+    "r": [
+     0,
+     1
+    ],
+    "radio": [
+     0,
+     2
+    ]
+   },
+   "opcionales": {
+    "angulo1": [
+     -180,
+     180
+    ],
+    "angulo2": [
+     -180,
+     180
+    ],
+    "b1": [
+     0,
+     1
+    ],
+    "b2": [
+     0,
+     1
+    ],
+    "ba": [
+     0,
+     1
+    ],
+    "bs": [
+     0,
+     1
+    ],
+    "elevacion1": [
+     0,
+     90
+    ],
+    "elevacion2": [
+     0,
+     90
+    ],
+    "g1": [
+     0,
+     1
+    ],
+    "g2": [
+     0,
+     1
+    ],
+    "ga": [
+     0,
+     1
+    ],
+    "gs": [
+     0,
+     1
+    ],
+    "r1": [
+     0,
+     1
+    ],
+    "r2": [
+     0,
+     1
+    ],
+    "ra": [
+     0,
+     1
+    ],
+    "rs": [
+     0,
+     1
+    ],
+    "suavizado": [
+     0,
+     1
+    ]
+   }
+  }
+ },
+ "mezclas": [
+  "multiplicar",
+  "trama",
+  "superponer",
+  "luzsuave",
+  "luzfuerte",
+  "luzlineal",
+  "sobreexponer",
+  "subexponer",
+  "oscurecer",
+  "aclarar",
+  "diferencia",
+  "exclusion",
+  "sumar",
+  "restar",
+  "tono",
+  "saturacion",
+  "color",
+  "luminosidad",
+  "quemalineal",
+  "colormasoscuro",
+  "colormasclaro",
+  "luzviva",
+  "luzfocal",
+  "mezcladura",
+  "dividir",
+  "media",
+  "negacion",
+  "reflejo",
+  "brillo",
+  "contranegado",
+  "borrar"
+ ],
+ "enteros": [
+  "canal",
+  "banda",
+  "rango",
+  "figura",
+  "fuente",
+  "niveles",
+  "modo",
+  "gama",
+  "alineacion",
+  "relleno",
+  "calado",
+  "centro",
+  "conserva",
+  "invertir",
+  "mezcla0",
+  "mezcla1",
+  "fuera",
+  "numero",
+  "octavas",
+  "semilla",
+  "redondo",
+  "encolor",
+  "invertirx",
+  "invertiry",
+  "motivo",
+  "espejoh",
+  "espejov",
+  "encaje",
+  "espacio",
+  "modelo",
+  "luz",
+  "canales",
+  "original",
+  "metodo",
+  "alta",
+  "ver",
+  "perfil",
+  "hueco",
+  "solotextura",
+  "transparente",
+  "cuadrada",
+  "pixel",
+  "texmodo",
+  "texinvertida",
+  "interpola",
+  "mismopaso",
+  "detras",
+  "simetria",
+  "espejo",
+  "continuo",
+  "suelto",
+  "protege",
+  "brocha",
+  "ryb",
+  "debajo",
+  "columnas",
+  "filas",
+  "caras",
+  "corta",
+  "cuartos",
+  "fijas",
+  "rejilla",
+  "plano",
+  "medios",
+  "partes1",
+  "partes2",
+  "partes3",
+  "clase1",
+  "clase2",
+  "clase3",
+  "clase4",
+  "cuadra",
+  "conescala",
+  "divisiones",
+  "estilo",
+  "extremo1",
+  "extremo2",
+  "izquierdas",
+  "lado",
+  "lados",
+  "lineatinta",
+  "nivel",
+  "parimpar",
+  "picos",
+  "porarco",
+  "proporcion",
+  "punta1",
+  "punta2",
+  "puntafuera",
+  "remate",
+  "suave",
+  "sueltas",
+  "tapon",
+  "tinta",
+  "union",
+  "tintaguias",
+  "tintacolumnas",
+  "tintamargenes",
+  "tintalineas",
+  "tintapartes",
+  "medida"
+ ],
+ "topes": {
+  "ancla": 1000,
+  "bytespunta": 8192,
+  "capturas": 16,
+  "curva": 16,
+  "curvas": 512,
+  "dibujos": 12,
+  "efectos": 24,
+  "estados": 32,
+  "etiqueta": 7,
+  "fotos": 16,
+  "fotosdentro": 3,
+  "guias": 100,
+  "ladopunta": 128,
+  "mascarasdentro": 5,
+  "momentos": 500,
+  "muestras": 16,
+  "niveles": 8,
+  "nombre": 80,
+  "nudos": 4000,
+  "otras": 4,
+  "paradas": 24,
+  "partes": 16,
+  "pasos": 256,
+  "pasosdehistoria": 4096,
+  "puntas": 24,
+  "puntos": 2000,
+  "selecciones": 32,
+  "texto": 500,
+  "textoqr": 2953,
+  "vistas": 32
+ },
+ "puntos": {
+  "anclas": {
+   "de": [
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ]
+   ],
+   "cuantas": [
+    1,
+    32
+   ]
+  },
+  "campo": {
+   "de": [
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     0,
+     0.1
+    ]
+   ],
+   "cuantas": [
+    1,
+    16
+   ]
+  },
+  "frecuencias": {
+   "de": [
+    [
+     -8192,
+     8192
+    ],
+    [
+     -8192,
+     8192
+    ],
+    [
+     0.5,
+     2000
+    ]
+   ],
+   "cuantas": [
+    0,
+    12
+   ]
+  },
+  "iluminacion": {
+   "de": [
+    [
+     0,
+     2
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     -40,
+     41
+    ],
+    [
+     0.01,
+     2
+    ],
+    [
+     1,
+     90
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     1
+    ],
+    [
+     0,
+     4
+    ]
+   ],
+   "cuantas": [
+    1,
+    8
+   ],
+   "enteros": [
+    0
+   ]
+  },
+  "matriz": {
+   "de": [
+    [
+     -100,
+     100
+    ]
+   ],
+   "cuantas": [
+    9,
+    25
+   ],
+   "justas": true
+  }
+ },
+ "pintura": {
+  "cambia": [
+   "tamanyo",
+   "acumula",
+   "dureza",
+   "flujo",
+   "redondez",
+   "angulo",
+   "x",
+   "y",
+   "tono",
+   "saturacion",
+   "luz",
+   "dibujo"
+  ],
+  "canales": [
+   "presion",
+   "velocidad",
+   "inclinacion",
+   "angulo",
+   "rotacion",
+   "rueda"
+  ],
+  "dentro": {
+   "acumula": [
+    0,
+    1
+   ],
+   "angulo": [
+    -180,
+    180
+   ],
+   "cuadrada": [
+    0,
+    1
+   ],
+   "detras": [
+    0,
+    1
+   ],
+   "dureza": [
+    0,
+    1
+   ],
+   "escala": [
+    0.05,
+    10
+   ],
+   "flujo": [
+    0,
+    1
+   ],
+   "interpola": [
+    0,
+    1
+   ],
+   "mismopaso": [
+    0,
+    1
+   ],
+   "mojado": [
+    0,
+    1
+   ],
+   "pixel": [
+    0,
+    1
+   ],
+   "redondez": [
+    0.01,
+    1
+   ],
+   "separa": [
+    0,
+    10
+   ],
+   "texescala": [
+    0.05,
+    10
+   ],
+   "texinvertida": [
+    0,
+    1
+   ],
+   "texmodo": [
+    0,
+    2
+   ]
+  },
+  "mandan": [
+   "azar",
+   "presion",
+   "velocidad",
+   "lentitud",
+   "inclinacion",
+   "angulo",
+   "rotacion",
+   "rueda",
+   "direccion",
+   "ciclo",
+   "distancia"
+  ],
+  "pincelada": {
+   "arrastra": [
+    0,
+    1
+   ],
+   "b": [
+    0,
+    1
+   ],
+   "brocha": [
+    0,
+    3
+   ],
+   "continuo": [
+    0,
+    1
+   ],
+   "debajo": [
+    0,
+    1
+   ],
+   "espejo": [
+    0,
+    1
+   ],
+   "g": [
+    0,
+    1
+   ],
+   "opacidad": [
+    0,
+    1
+   ],
+   "protege": [
+    0,
+    1
+   ],
+   "r": [
+    0,
+    1
+   ],
+   "ryb": [
+    0,
+    1
+   ],
+   "sangulo": [
+    -180,
+    180
+   ],
+   "simetria": [
+    0,
+    16
+   ],
+   "suelto": [
+    0,
+    1
+   ],
+   "sx": [
+    -1,
+    2
+   ],
+   "sy": [
+    -1,
+    2
+   ],
+   "tolerancia": [
+    0,
+    1
+   ]
+  },
+  "punta": {
+   "acumula": [
+    0,
+    1
+   ],
+   "angulo": [
+    -180,
+    180
+   ],
+   "cuadrada": [
+    0,
+    1
+   ],
+   "flujo": [
+    0,
+    1
+   ],
+   "interpola": [
+    0,
+    1
+   ],
+   "mojado": [
+    0,
+    1
+   ],
+   "pixel": [
+    0,
+    1
+   ],
+   "redondez": [
+    0.01,
+    1
+   ],
+   "separa": [
+    0,
+    10
+   ],
+   "texescala": [
+    0.05,
+    10
+   ],
+   "texinvertida": [
+    0,
+    1
+   ],
+   "texmodo": [
+    0,
+    2
+   ]
+  },
+  "sifalta": {
+   "acumula": 1,
+   "escala": 1,
+   "flujo": 1,
+   "redondez": 1,
+   "texescala": 1
+  },
+  "trazo": {
+   "continuo": [
+    0,
+    1
+   ],
+   "espejo": [
+    0,
+    1
+   ],
+   "opacidad": [
+    0,
+    1
+   ],
+   "sangulo": [
+    -180,
+    180
+   ],
+   "simetria": [
+    0,
+    16
+   ],
+   "suelto": [
+    0,
+    1
+   ],
+   "sx": [
+    -1,
+    2
+   ],
+   "sy": [
+    -1,
+    2
+   ],
+   "tolerancia": [
+    0,
+    1
+   ]
+  }
+ },
+ "ayudas": {
+  "abajo": [
+   0,
+   1
+  ],
+  "alabeo": [
+   -180,
+   180
+  ],
+  "angulo1": [
+   -180,
+   180
+  ],
+  "angulo2": [
+   -180,
+   180
+  ],
+  "angulo3": [
+   -180,
+   180
+  ],
+  "arriba": [
+   0,
+   1
+  ],
+  "cada1": [
+   0.0001,
+   2
+  ],
+  "cada2": [
+   0.0001,
+   2
+  ],
+  "cada3": [
+   0.0001,
+   2
+  ],
+  "centrox": [
+   -40,
+   41
+  ],
+  "centroy": [
+   -40,
+   41
+  ],
+  "columnas": [
+   1,
+   64
+  ],
+  "derecha": [
+   0,
+   1
+  ],
+  "elevacion": [
+   -90,
+   90
+  ],
+  "fijas": [
+   0,
+   1
+  ],
+  "filas": [
+   1,
+   64
+  ],
+  "izquierda": [
+   0,
+   1
+  ],
+  "medianil": [
+   0,
+   1
+  ],
+  "medida": [
+   0,
+   7
+  ],
+  "medios": [
+   1,
+   12
+  ],
+  "metros": [
+   0.000001,
+   1000000000
+  ],
+  "orientacion": [
+   -180,
+   180
+  ],
+  "origenx": [
+   -40,
+   41
+  ],
+  "origeny": [
+   -40,
+   41
+  ],
+  "partes1": [
+   1,
+   64
+  ],
+  "partes2": [
+   1,
+   64
+  ],
+  "partes3": [
+   1,
+   64
+  ],
+  "plano": [
+   0,
+   3
+  ],
+  "rejilla": [
+   0,
+   5
+  ],
+  "relleno": [
+   0,
+   1
+  ],
+  "tintacolumnas": [
+   0,
+   16777215
+  ],
+  "tintaguias": [
+   0,
+   16777215
+  ],
+  "tintalineas": [
+   0,
+   16777215
+  ],
+  "tintamargenes": [
+   0,
+   16777215
+  ],
+  "tintapartes": [
+   0,
+   16777215
+  ],
+  "velolineas": [
+   0,
+   1
+  ],
+  "velopartes": [
+   0,
+   1
+  ]
+ },
+ "vista": {
+  "giro": [
+   -180,
+   180
+  ],
+  "x": [
+   0,
+   1
+  ],
+  "y": [
+   0,
+   1
+  ],
+  "z": [
+   0.01,
+   1000
+  ]
+ },
+ "figuras": {
+  "": {
+   "parimpar": [
+    0,
+    1
+   ]
+  },
+  "bocadillo": {
+   "clase1": [
+    0,
+    3
+   ],
+   "clase2": [
+    0,
+    3
+   ],
+   "clase3": [
+    0,
+    3
+   ],
+   "clase4": [
+    0,
+    3
+   ],
+   "cola": [
+    0,
+    1
+   ],
+   "colaancho": [
+    0,
+    1
+   ],
+   "colafin": [
+    -1,
+    2
+   ],
+   "colax": [
+    0,
+    1
+   ],
+   "esquina1": [
+    0,
+    1
+   ],
+   "esquina2": [
+    0,
+    1
+   ],
+   "esquina3": [
+    0,
+    1
+   ],
+   "esquina4": [
+    0,
+    1
+   ],
+   "fijas": [
+    0,
+    1
+   ],
+   "sueltas": [
+    0,
+    1
+   ]
+  },
+  "bocadilloelipse": {
+   "cola": [
+    0,
+    1
+   ],
+   "colaancho": [
+    0,
+    180
+   ],
+   "colafin": [
+    -1,
+    2
+   ],
+   "colagiro": [
+    -90,
+    90
+   ],
+   "fijas": [
+    0,
+    1
+   ]
+  },
+  "compuesta": {},
+  "corazon": {
+   "lobulos": [
+    0,
+    1
+   ]
+  },
+  "elipse": {},
+  "engranaje": {
+   "agujero": [
+    0,
+    1
+   ],
+   "base": [
+    0,
+    1
+   ],
+   "curva": [
+    -1,
+    1
+   ],
+   "diente": [
+    0,
+    1
+   ],
+   "lados": [
+    3,
+    100
+   ],
+   "radio": [
+    0,
+    1
+   ]
+  },
+  "espiral": {
+   "arco": [
+    5,
+    270
+   ],
+   "caida": [
+    0,
+    0.95
+   ],
+   "divisiones": [
+    3,
+    100
+   ],
+   "estilo": [
+    0,
+    5
+   ],
+   "izquierdas": [
+    0,
+    1
+   ],
+   "picos": [
+    0,
+    1
+   ],
+   "porarco": [
+    0,
+    1
+   ],
+   "radio": [
+    0,
+    1
+   ],
+   "sesgo": [
+    -1,
+    1
+   ],
+   "tapon": [
+    0,
+    1
+   ],
+   "vueltas": [
+    0,
+    50
+   ]
+  },
+  "estrella": {
+   "derecha": [
+    -1,
+    1
+   ],
+   "izquierda": [
+    -1,
+    1
+   ],
+   "lados": [
+    3,
+    100
+   ],
+   "radio": [
+    0,
+    1
+   ],
+   "redondeo": [
+    0,
+    1
+   ],
+   "redondeo2": [
+    0,
+    1
+   ]
+  },
+  "estrellacuadrada": {
+   "corte": [
+    0,
+    1
+   ],
+   "lados": [
+    3,
+    100
+   ]
+  },
+  "estrelladoble": {
+   "lados": [
+    3,
+    100
+   ],
+   "radio": [
+    0,
+    1
+   ],
+   "radio2": [
+    0,
+    1
+   ]
+  },
+  "flecha": {
+   "cuerpo": [
+    0,
+    1
+   ],
+   "extremo1": [
+    0,
+    6
+   ],
+   "extremo2": [
+    0,
+    6
+   ],
+   "hondo1": [
+    -1,
+    1
+   ],
+   "hondo2": [
+    -1,
+    1
+   ],
+   "largo1": [
+    0,
+    4
+   ],
+   "largo2": [
+    0,
+    4
+   ],
+   "proporcion": [
+    0,
+    1
+   ]
+  },
+  "gato": {},
+  "gota": {
+   "bola": [
+    0,
+    1
+   ],
+   "curva": [
+    0,
+    1
+   ],
+   "doblez": [
+    -1,
+    1
+   ],
+   "fijas": [
+    0,
+    1
+   ],
+   "punta": [
+    0,
+    1
+   ]
+  },
+  "luna": {
+   "derecha": [
+    -1,
+    1
+   ],
+   "izquierda": [
+    -1,
+    1
+   ]
+  },
+  "nube": {
+   "lados": [
+    3,
+    100
+   ],
+   "radio": [
+    0,
+    1
+   ]
+  },
+  "poligono": {
+   "curva": [
+    -1,
+    1
+   ],
+   "lados": [
+    3,
+    100
+   ],
+   "suave": [
+    0,
+    1
+   ]
+  },
+  "qr": {
+   "nivel": [
+    0,
+    3
+   ]
+  },
+  "rectangulo": {
+   "clase1": [
+    0,
+    3
+   ],
+   "clase2": [
+    0,
+    3
+   ],
+   "clase3": [
+    0,
+    3
+   ],
+   "clase4": [
+    0,
+    3
+   ],
+   "esquina1": [
+    0,
+    1
+   ],
+   "esquina2": [
+    0,
+    1
+   ],
+   "esquina3": [
+    0,
+    1
+   ],
+   "esquina4": [
+    0,
+    1
+   ],
+   "fijas": [
+    0,
+    1
+   ],
+   "sueltas": [
+    0,
+    1
+   ]
+  },
+  "rombo": {
+   "medio": [
+    0,
+    1
+   ]
+  },
+  "rosquilla": {
+   "fin": [
+    -360,
+    360
+   ],
+   "inicio": [
+    -360,
+    360
+   ],
+   "radio": [
+    0,
+    1
+   ]
+  },
+  "segmento": {
+   "abajo": [
+    0,
+    1
+   ],
+   "arriba": [
+    0,
+    1
+   ],
+   "giro": [
+    -180,
+    180
+   ]
+  },
+  "tarta": {
+   "fin": [
+    -360,
+    360
+   ],
+   "inicio": [
+    -360,
+    360
+   ],
+   "radio": [
+    0,
+    1
+   ]
+  },
+  "trapecio": {
+   "derecha": [
+    0,
+    1
+   ],
+   "izquierda": [
+    0,
+    1
+   ]
+  },
+  "triangulo": {
+   "punta": [
+    0,
+    1
+   ]
+  }
+ },
+ "muestra": {
+  "modelo": [
+   0,
+   7
+  ],
+  "x": [
+   0,
+   1
+  ],
+  "y": [
+   0,
+   1
+  ]
+ }
+}

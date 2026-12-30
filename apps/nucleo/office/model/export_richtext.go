@@ -5,6 +5,7 @@ package model
 
 import (
 	"bytes"
+	"cmp"
 	"image"
 	_ "image/gif" // imágenes GIF embebidas en Office
 	"math"
@@ -16,7 +17,13 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/laminas"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/papeleria"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/tablas"
 )
 
 // Modelo intermedio rico para exportar un KindDocument con FIDELIDAD. El editor
@@ -41,12 +48,15 @@ type xrun struct {
 	color  string  // "RRGGBB" (sin #); "" = color por defecto
 	link   string  // href del enlace; "" = sin enlace; «#ancla» es un punto del documento (xpara.id)
 	brk    bool    // salto de línea duro (<br>); text se ignora
+	salto  bool    // con brk, uno de página de un .docx
 	field  string  // campo de página: "PAGE" o "NUMPAGES"; text lleva su valor en caché
 	pagina string  // formato y comienzo del campo PAGE («lower-roman 3»); "" = el corriente
 	track  *xtrack // revisión (control de cambios) a la que pertenece el tramo
 	mark   string  // id del comentario (<mark data-comment-id>) cuyo texto anclado incluye el tramo
 	raw    string  // HTML literal construido por el importador (imagen); text se ignora
 	image  *ximage // imagen embebida del editor; nunca se descarga una URL externa
+	eq     string  // LaTeX de una ecuación (ecuaciones.go); text es cómo se lee
+	aparte bool    // la ecuación va en su propio renglón
 	note   *xnote  // nota ligada a su llamada, no una lista ordinaria
 	lang   string  // idioma BCP 47 del tramo (atributo lang del HTML); "" = el del documento
 	// css son declaraciones de CSS que el importador ha calculado (tipografía, tamaño, fondo…);
@@ -62,9 +72,24 @@ type xrun struct {
 	fuente, generica, fondo, borde        string
 	tamPt, espaciado, posicion            float64
 	mayus, versalitas, oculto, sinB, sinI bool
+	// sinRaya, sinMayus, sinVersalitas y sinEspaciado son lo mismo de un tramo que quita lo que da su
+	// estilo propio; propio es el identificador de ese estilo de carácter (estilos_propios.go).
+	sinRaya, sinMayus, sinVersalitas, sinEspaciado bool
+	propio                                         string
+	// contorno y sombra son sus efectos de texto decorativo (efectos_dml.go).
+	contorno efectos.Contorno
+	sombra   efectos.Sombra
+	// raya es cómo es la de su subrayado, y tachadoDoble, que la de su tachado son dos (rayas_office.go).
+	raya         efectos.Raya
+	tachadoDoble bool
 	// pre es `white-space: pre-wrap` (o pre) en el bloque: los blancos y los tabuladores del texto
 	// son del documento y no se juntan (los de un .docx importado).
 	pre bool
+	// letra es el rPr de un .docx mientras se lee su párrafo, si lleva un cambio de formato sin aceptar.
+	letra *letraDeTramo
+	// era es, al exportar a .docx, el tramo antes del cambio de formato de `cambio`.
+	era    *xrun
+	cambio *xtrack
 }
 
 // xtrack es una revisión del control de cambios: la inserción («ins») o el borrado («del»)
@@ -72,11 +97,14 @@ type xrun struct {
 type xtrack struct {
 	kind, author string
 	ts           int64
+	movido       string // el nombre del movimiento, si ha cambiado de sitio (movido.go)
 }
 
 type xnote struct {
 	class string // footnote o endnote
 	runs  []xrun
+	// rotulo es lo que enseña su llamada.
+	rotulo string
 }
 
 type ximage struct {
@@ -86,6 +114,13 @@ type ximage struct {
 	// svg es la versión vectorial de un dibujo de Docus (saneada, con su escena): DOCX y ODT la
 	// llevan junto al PNG, que queda de respaldo para quien no pinte SVG.
 	svg []byte
+	// lamina es, en lugar de una imagen, una forma, un gráfico o un diagrama de Docus.
+	lamina *laminas.Lamina
+	// flota es el lado al que va con el texto alrededor: "left" o "right"; vacío, en su renglón.
+	flota string
+	// tono son sus correcciones y recorte, lo que se le quita; width y height son los de la entera.
+	tono    string
+	recorte slideCrop
 }
 
 type embeddedImage struct {
@@ -94,6 +129,8 @@ type embeddedImage struct {
 	width, height int
 }
 
+// embedded es la imagen tal cual, con las medidas de lo que se ve de ella.
+//
 // La validación es común a DOCX/ODF: solo PNG/JPEG/GIF embebidos, con cabecera
 // coherente con el MIME. DecodeConfig no descomprime todos los píxeles.
 func (img *ximage) embedded() *embeddedImage {
@@ -115,25 +152,32 @@ func (img *ximage) embedded() *embeddedImage {
 	if height <= 0 {
 		height = config.Height
 	}
+	width, height = img.recorte.aLaVista(width, height)
 	return &embeddedImage{ext: ext, data: data, width: min(width, 10000), height: min(height, 10000)}
 }
 
 // hasFmt indica si el run lleva algún formato de carácter (para omitir rPr/span).
 func (r xrun) hasFmt() bool {
-	return r.b || r.i || r.u || r.strike || r.color != "" || r.vert != ""
+	return r.b || r.i || r.u || r.strike || r.color != "" || r.vert != "" || r.propio != "" || r.sinB || r.sinI || r.sinRaya || r.contorno.Px > 0 || r.tipografiaODF() != ""
 }
 
 // xpara es un párrafo con estilo de bloque, alineación y (si aplica) lista.
 type xpara struct {
 	style string // "" | "Heading1".."Heading6" | "Quote" | "Title" | "Subtitle"
-	id    string // ancla del bloque: a la que apunta un enlace «#id»
-	align string // "" | "center" | "right" | "justify"
+	// propio es el identificador de su estilo propio (estilos_propios.go), o "": entonces css y align
+	// son, en una exportación, solo lo que el párrafo dice aparte de él.
+	propio string
+	id     string // ancla del bloque: a la que apunta un enlace «#id»
+	align  string // "" | "center" | "right" | "justify"
 	// sangria es el margen izquierdo del párrafo, en px; solo en una caja de Diapos (rtBuilder.caja).
 	sangria float64
-	list    string // "" | "bullet" | "number"
-	level   int    // nivel de anidamiento de lista (0-based)
-	runs    []xrun
-	css     string // style del bloque calculado por el importador (espaciado, sangrías, fondo…)
+	// margen es que lleva debajo el blanco de un <p> o del final de una lista; solo con rtBuilder.vista.
+	margen bool
+	list   string // "" | "bullet" | "number"
+	level  int    // nivel de anidamiento de lista (0-based)
+	runs   []xrun
+	track  *xtrack // el párrafo entero entra o sale (data-track-nodo)
+	css    string  // style del bloque calculado por el importador (espaciado, sangrías, fondo…)
 	// vineta es la viñeta propia de un elemento de lista importado («-»); "" es la del editor.
 	vineta string
 	// numeracion es el estilo de una lista numerada (apps/nucleo/office/numeracion); "" son cifras.
@@ -146,6 +190,12 @@ type xpara struct {
 	// marco es el CSS del marco de texto en el que va el párrafo (div[data-marco]); "" si no va en
 	// ninguno. Lo pone el importador de .docx (framePr) y lo lee la exportación (framePrDocx).
 	marco string
+	// recuadro y separa son del importador de .docx (cuadros_texto.go).
+	recuadro recuadroDocx
+	separa   bool
+	// era es el párrafo antes del cambio de formato sin aceptar de `cambio` (data-track-antes).
+	era    *xpara
+	cambio *xtrack
 }
 
 // text devuelve el texto plano concatenado del párrafo.
@@ -167,14 +217,15 @@ func (p xpara) plain() string {
 type xcell struct {
 	paras []xpara
 	// bloques es el contenido, en orden, de una celda que lleva algo más que párrafos (una tabla
-	// dentro, una regla); entonces paras va vacío. Solo en una exportación a DOCX u ODT, que lo
-	// admiten: en las demás, el texto de la tabla interior está en paras (rtBuilder.sinTablas).
+	// dentro, una regla); entonces paras va vacío. Solo en una exportación a DOCX, a ODT o al PDF
+	// de Docus: en las demás, el texto de la tabla interior está en paras (rtBuilder.sinTablas).
 	bloques          []xblock
 	colspan, rowspan int
 	covered          bool
 	orow, ocol       int
-	header           bool   // <th>
-	css              string // style de la celda calculado por el importador (bordes, fondo…)
+	track            *xtrack // la fila entera entra o sale: lo llevan todas sus celdas
+	header           bool    // <th>
+	css              string  // style de la celda calculado por el importador (bordes, fondo…)
 }
 
 // xtable es una tabla rectangular de celdas.
@@ -182,6 +233,12 @@ type xtable struct {
 	rows [][]xcell
 	cols int
 	css  string // style de la tabla calculado por el importador (ancho, sangría)
+	// pieza es la hoja de etiquetas o el sobre que dibuja la tabla, o nil (papeleria.go).
+	pieza *papeleria.Pieza
+	// estilo es el de tabla que lleva, o el valor cero (estilos_tabla.go).
+	estilo tablas.Estilo
+	// anchos son los de sus columnas, en px, cuando no los dicen sus celdas: los de una tabla de Impress.
+	anchos []float64
 }
 
 // xblock es un bloque de nivel documento: párrafo, tabla o regla horizontal.
@@ -189,18 +246,29 @@ type xblock struct {
 	para  *xpara
 	table *xtable
 	hr    bool
-	raw   string // HTML literal construido por el importador (sección de notas)
+	track *xtrack // la de una regla
+	cols  int     // cierra una sección de esas columnas (docx_columnas.go)
+	// seccion abre la sección protegida con ese identificador y finSeccion la cierra
+	// (secciones_texto.go).
+	seccion    string
+	finSeccion bool
+	hoja       int     // empieza esa sección con papel propio (hojas.go)
+	pagina     bool    // un salto de página (saltos_pagina.go)
+	portada    bool    // y el de la portada
+	raw        string  // HTML literal construido por el importador (sección de notas)
+	marco      *xmarco // el cuadro de texto en el que va o, en el importador, el que abre
 }
 
-// xdoc es un documento listo para exportar: el cuerpo y lo que en OOXML/ODF no va en él, el
-// encabezado y el pie (un único párrafo en línea, que es lo que el editor sabe editar) y si
-// la primera página lleva el encabezado vacío.
+// xdoc es un documento listo para exportar: el cuerpo y lo que en OOXML/ODF no va en él, sus hojas,
+// con el papel, los encabezados y los pies (cada uno, un único párrafo en línea, que es lo que el
+// editor sabe editar).
 type xdoc struct {
-	blocks         []xblock
-	header, footer *xpara
-	firstDiff      bool
-	pagina         *xpagina        // la capa data-sytue-page: tamaño, márgenes y color del papel
-	marks          map[string]bool // ids de los <mark data-comment-id> del cuerpo
+	blocks  []xblock
+	hojas   []xhoja // siempre hay una
+	estilos EstilosPropios
+	marca   *marcaDeAgua
+	borde   *bordeDePagina
+	marks   map[string]bool // ids de los <mark data-comment-id> del cuerpo
 	// Comentarios, ya repartidos por exportComments.
 	comments []xcomment
 	byMark   map[string][]int
@@ -209,12 +277,10 @@ type xdoc struct {
 
 // documentBlocks construye el modelo rico de un documento: del HTML del editor
 // (registro doc:html) si existe; si no, de los párrafos de texto plano (RGA).
-func documentBlocks(kind Kind, s *State) []xblock {
-	if kind == KindDocument {
-		if h := strings.TrimSpace(s.DocumentHTML()); h != "" {
-			if blk := parseHTMLBlocks(h); len(blk) > 0 {
-				return blk
-			}
+func documentBlocks(s *State) []xblock {
+	if h := strings.TrimSpace(s.DocumentHTML()); h != "" {
+		if blk := parseHTMLBlocks(h); len(blk) > 0 {
+			return blk
 		}
 	}
 	var out []xblock
@@ -236,12 +302,8 @@ func parseHTMLBlocks(fragment string) []xblock {
 // parseHTMLDoc parsea el HTML del editor. Con office, el de una exportación a OOXML/ODF,
 // las notas viajan con su llamada, el encabezado y el pie salen del cuerpo y el número de
 // página se vuelve campo; PDF y texto plano siguen viéndolo todo en el folio.
-func parseHTMLDoc(fragment string, office bool) xdoc { return parseHTMLDocCon(fragment, office, false) }
-
-// parseHTMLDocCon es parseHTMLDoc con imagenes: el PDF accesible quiere las imágenes (y la de
-// respaldo de un bloque Dibujo) con su texto alternativo, no un marcador de texto.
-func parseHTMLDocCon(fragment string, office, imagenes bool) xdoc {
-	return parseHTMLDocDe(fragment, &rtBuilder{office: office, imagenes: imagenes})
+func parseHTMLDoc(fragment string, office bool) xdoc {
+	return parseHTMLDocDe(fragment, &rtBuilder{office: office})
 }
 
 // parseHTMLDocDe es parseHTMLDoc con un constructor ya preparado.
@@ -255,12 +317,17 @@ func parseHTMLDocDe(fragment string, b *rtBuilder) xdoc {
 	if office {
 		b.marks = map[string]bool{}
 		b.notes, b.noteBodies = collectHTMLNotes(nodes)
+		soltarMovidos(nodes)
+	}
+	if !office {
+		nodes, _ = paraLeer(nodes)
 	}
 	for _, n := range nodes {
 		b.walk(n, xrun{})
 	}
 	b.flush()
-	return xdoc{blocks: b.blocks, header: b.header, footer: b.footer, firstDiff: b.firstDiff, pagina: b.pagina, marks: b.marks}
+	b.hoja()
+	return xdoc{blocks: b.blocks, hojas: b.hojas, estilos: b.estilos, marca: b.marca, borde: b.borde, marks: b.marks}
 }
 
 // rtBuilder acumula bloques mientras recorre el árbol HTML.
@@ -279,21 +346,29 @@ type rtBuilder struct {
 	notes      map[string]*xnote
 	noteBodies map[*html.Node]bool
 	office     bool // exportación a OOXML/ODF (ver parseHTMLDoc)
-	imagenes   bool // exportación a PDF accesible: las imágenes viajan como imágenes
+	// imagenes es la exportación a PDF accesible: las imágenes (y la de respaldo de un bloque Dibujo)
+	// viajan con su texto alternativo, y no como un marcador de texto, y los saltos de página también.
+	imagenes bool
 	// sinTablas es estar donde no cabe una tabla: en una celda de un formato que no lleva una dentro
-	// de otra (PDF, Diapos) o en el encabezado o el pie (region). Su texto sale como párrafos, en
+	// de otra (el PDF de Calcus, Diapos) o en el encabezado o el pie (region). Su texto sale como párrafos, en
 	// orden de lectura.
 	sinTablas bool
 	// caja es el texto de una caja de diapositiva (bloquesDeCaja): sus índices, el estilo de sus
 	// tablas y la sangría de sus párrafos viajan también. sangria es la de los bloques en los que
 	// se está: el navegador sangra metiendo el párrafo en un <blockquote> con margen.
-	caja      bool
-	sangria   float64
-	header    *xpara
-	footer    *xpara
-	firstDiff bool
-	pagina    *xpagina
-	marks     map[string]bool
+	caja    bool
+	sangria float64
+	// enCita es estar en un <blockquote> con sus propios párrafos.
+	enCita bool
+	// vista es, además, el texto de una caja para pintarlo como se ve (pdf_diapos.go): sus tramos y
+	// sus párrafos llevan todo su CSS.
+	vista   bool
+	hojas   []xhoja
+	estilos EstilosPropios
+	marca   *marcaDeAgua
+	borde   *bordeDePagina
+	marks   map[string]bool
+	track   *xtrack // la marca de elemento entero en la que se está
 }
 
 // listaNumerada es una lista ordenada abierta: su estilo y el número de su último elemento.
@@ -308,6 +383,9 @@ type xpagina struct {
 	ancho, alto float64
 	margenes    [4]float64 // top, right, bottom, left
 	color       string     // RRGGBB; "" es el blanco
+	lineas      numeracion.Lineas
+	idioma      string // el del documento, uno de los 26 de la suite; "", no lo dice
+	guiones     bool   // las palabras se dividen al final del renglón
 }
 
 // leerPagina lee la capa de la página; lo que no se entiende vale lo del editor (A4, 96 px).
@@ -330,6 +408,11 @@ func leerPagina(n *html.Node) *xpagina {
 	if c := strings.TrimPrefix(attr(n, "data-color"), "#"); len(c) == 6 && isHex(c) {
 		p.color = strings.ToUpper(c)
 	}
+	p.lineas = numeracion.LeerLineas(attr(n, atrLineas))
+	if l := attr(n, atrIdioma); i18n.IsLocale(l) {
+		p.idioma = l
+	}
+	p.guiones = attr(n, atrGuiones) == "auto"
 	return p
 }
 
@@ -355,7 +438,7 @@ func (b *rtBuilder) flush() {
 // para garantiza un párrafo abierto (uno plano si no hay ninguno).
 func (b *rtBuilder) para() *xpara {
 	if b.cur == nil {
-		b.cur = &xpara{marco: b.marco, sangria: b.sangria}
+		b.open(xpara{})
 	}
 	return b.cur
 }
@@ -366,7 +449,15 @@ func (b *rtBuilder) open(p xpara) {
 	if p.marco == "" {
 		p.marco = b.marco
 	}
-	p.sangria += b.sangria
+	if b.caja {
+		p.sangria += b.sangria
+	} else if b.office {
+		p.css = conMargenIzquierdo(p.css, b.sangria)
+	}
+	if b.enCita && p.style == "" && p.list == "" {
+		p.style = "Quote"
+	}
+	p.track = b.track
 	b.cur = &p
 }
 
@@ -423,12 +514,46 @@ func (b *rtBuilder) children(n *html.Node, f xrun) {
 	b.depth--
 }
 
-//nolint:gocyclo // dispatch de elementos HTML por etiqueta: ramificación inherente al mapeo
+// element recorre un elemento. Uno marcado entero (data-track-nodo) marca todo lo que lleva.
 func (b *rtBuilder) element(n *html.Node, f xrun) {
+	t := revisionDeNodo(n)
+	if t == nil {
+		b.elemento(n, f)
+		return
+	}
+	f = b.revisado(f, t)
+	antes := b.track
+	if b.office && n.DataAtom != atom.Img { // la imagen va en el párrafo de otros
+		b.track = t
+	}
+	b.elemento(n, f)
+	b.track = antes
+}
+
+// revisado es el tramo con esa revisión: la de Office o, en los demás formatos, la raya con la que
+// la pinta el editor.
+func (b *rtBuilder) revisado(f xrun, t *xtrack) xrun {
+	switch {
+	case b.office:
+		f.track = t
+	case t.kind == "ins":
+		f.u = true
+	default:
+		f.strike = true
+	}
+	return f
+}
+
+//nolint:gocyclo // dispatch de elementos HTML por etiqueta: ramificación inherente al mapeo
+func (b *rtBuilder) elemento(n *html.Node, f xrun) {
+	if n.Data == "math" {
+		b.deMath(n, f)
+		return
+	}
 	if l := strings.TrimSpace(attr(n, "lang")); l != "" {
 		f.lang = l
 	}
-	f.tam = tamanoCSS(n, f.tam)
+	f.tam = tamanoDeCSS(cssDeFont(n)+attr(n, "style"), f.tam)
 	switch n.DataAtom {
 	case atom.B, atom.Strong:
 		f.b = true
@@ -440,14 +565,14 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 		if t := b.trackOf(n); t != nil {
 			f.track = t // Word y LibreOffice ya pintan la inserción: no se subraya además
 		} else {
-			f.u = true
+			f.u, f.raya = true, efectos.LeerRaya(attr(n, "style"))
 		}
 		b.children(n, f)
 	case atom.S, atom.Strike, atom.Del:
 		if t := b.trackOf(n); t != nil {
 			f.track = t
 		} else {
-			f.strike = true
+			f.strike, f.tachadoDoble = true, esDoble(attr(n, "style"))
 		}
 		b.children(n, f)
 	case atom.A:
@@ -463,33 +588,17 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 	case atom.Img:
 		width := atoiDefault(attr(n, "data-w"), atoiDefault(attr(n, "width"), 0))
 		height := atoiDefault(attr(n, "data-h"), atoiDefault(attr(n, "height"), 0))
-		f.image = &ximage{src: attr(n, "src"), width: width, height: height, alt: attr(n, "alt")}
+		f.image = &ximage{src: attr(n, "src"), width: width, height: height, alt: attr(n, "alt"), flota: ladoDeImagen(n), tono: attr(n, "data-tone"), recorte: recorteDeDatos(attr(n, "data-crop"))}
 		b.para().runs = append(b.para().runs, f)
 	case atom.P, atom.Div, atom.Section, atom.Article:
-		if b.office && n.DataAtom == atom.Div && b.region(n, f) {
-			break
-		}
-		if n.FirstChild == nil && hasAttr(n, "data-bibliography") {
-			break // solo guarda las fuentes de las citas: no es un párrafo
-		}
-		b.parrafo(n, f)
+		b.contenedor(n, f)
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
 		lvl := int(n.Data[1] - '0')
-		b.open(xpara{style: "Heading" + strconv.Itoa(lvl), id: attr(n, "id"), align: styleAlign(n), css: b.cssBloque(n), sangria: b.sangriaPropia(n)})
+		b.open(b.bloque(n, xpara{style: "Heading" + strconv.Itoa(lvl), sangria: b.sangriaPropia(n)}, f))
 		b.children(n, b.heredado(n, f))
 		b.flush()
 	case atom.Blockquote:
-		if m := b.sangriaPropia(n); m > 0 {
-			b.flush()
-			b.sangria += m
-			b.children(n, f)
-			b.flush()
-			b.sangria -= m
-			break
-		}
-		b.open(xpara{style: "Quote", id: attr(n, "id"), align: styleAlign(n), css: b.cssBloque(n)})
-		b.children(n, b.heredado(n, f))
-		b.flush()
+		b.cita(n, f)
 	case atom.Ul, atom.Ol:
 		b.lista(n, f)
 	case atom.Li:
@@ -499,7 +608,7 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 			break // la raya de la sección de notas es del editor: las notas viajan con su llamada
 		}
 		b.flush()
-		b.blocks = append(b.blocks, xblock{hr: true})
+		b.blocks = append(b.blocks, xblock{hr: true, track: b.track})
 	case atom.Table:
 		b.tabla(n, f)
 	case atom.Caption, atom.Td, atom.Th: // las celdas, solo con sinTablas: si no, las lee parseTable
@@ -511,6 +620,10 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 			b.dibujo(n, f)
 			break
 		}
+		if l, ok := laminas.De(n); ok {
+			b.lamina(n, l, f)
+			break
+		}
 		b.children(n, f)
 	case atom.Head, atom.Script, atom.Style:
 		// Metadatos y contenido ejecutable nunca forman parte del documento.
@@ -519,18 +632,86 @@ func (b *rtBuilder) element(n *html.Node, f xrun) {
 	}
 }
 
+// cita recorre un <blockquote>: una cita, los párrafos de una cita o, si lo ha puesto el navegador, la
+// sangría de los suyos.
+func (b *rtBuilder) cita(n *html.Node, f xrun) {
+	m := b.sangriaPropia(n)
+	if m == 0 && !llevaBloques(n) {
+		b.open(b.bloque(n, xpara{style: "Quote"}, f))
+		b.children(n, b.heredado(n, f))
+		b.flush()
+		return
+	}
+	b.flush()
+	era, cambio := b.comoEra(n, f)
+	desde, enCita := len(b.blocks), b.enCita
+	b.sangria += m
+	b.enCita = enCita || m == 0 && !b.caja
+	b.children(n, f)
+	b.flush()
+	b.sangria -= m
+	b.enCita = enCita
+	if era != nil && len(b.blocks) == desde+1 && b.blocks[desde].para != nil {
+		p := b.blocks[desde].para
+		p.era, p.cambio = era, cambio
+	}
+}
+
+// contenedor es un párrafo o un <div>: las capas del editor no son texto, y las secciones y las columnas
+// se marcan alrededor de lo suyo.
+func (b *rtBuilder) contenedor(n *html.Node, f xrun) {
+	if esCapaEstilos(n) {
+		b.estilos = LeerEstilos(attr(n, AtributoEstilos))
+		return
+	}
+	if b.abrirHoja(n) || b.office && n.DataAtom == atom.Div && b.region(n, f) {
+		return
+	}
+	if n.FirstChild == nil && (hasAttr(n, "data-bibliography") || hasAttr(n, "data-sytue-mailmerge")) {
+		return // solo guarda las fuentes de las citas o el origen de la combinación: no es un párrafo
+	}
+	if (b.imagenes || b.office && b.depth == 0) && hasAttr(n, "data-page-break") {
+		if b.marco != "" { // un cuadro de texto no se parte
+			return
+		}
+		b.flush()
+		b.blocks = append(b.blocks, xblock{pagina: true, portada: saltoDePortada(n, b.blocks)})
+		return
+	}
+	if id := seccionDeNodo(n); b.office && id != "" {
+		b.flush()
+		b.blocks = append(b.blocks, xblock{seccion: id})
+		b.children(n, f)
+		b.flush()
+		b.blocks = append(b.blocks, xblock{finSeccion: true})
+		return
+	}
+	if cols := columnasDe(n); b.office && cols > 0 {
+		b.flush()
+		b.blocks = append(b.blocks, xblock{cols: 1})
+		b.children(n, f)
+		b.flush()
+		b.blocks = append(b.blocks, xblock{cols: cols})
+		return
+	}
+	b.parrafo(n, f)
+}
+
 // parrafo recorre un <p>. Uno con la letra de Título o de Subtítulo es ese estilo, y esa letra ya
 // no va aparte en él ni en sus tramos.
 func (b *rtBuilder) parrafo(n *html.Node, f xrun) {
-	estilo, css := "", attr(n, "style")
-	if n.DataAtom == atom.P {
-		estilo, css = estiloDeFirma(css)
+	p := b.bloque(n, xpara{sangria: b.sangriaPropia(n), margen: b.vista && n.DataAtom == atom.P}, f)
+	if raiz := b.estilos.Raiz(p.propio); raiz == "title" || raiz == "subtitle" {
+		p.style = estiloWord(raiz)
 	}
-	p := xpara{style: estilo, id: attr(n, "id"), align: styleAlign(n)}
-	if b.office {
-		p.css, f = css, f.conCSS(css, true)
+	if n.DataAtom == atom.P && p.propio == "" && !b.vista {
+		p.style, p.css = estiloDeFirma(attr(n, "style"))
 	}
-	p.sangria = b.sangriaPropia(n)
+	if b.office || b.vista {
+		f = f.conCSS(p.css, true)
+	} else {
+		f, p.css = b.heredado(n, f), ""
+	}
 	b.open(p)
 	b.children(n, f)
 	b.flush()
@@ -588,6 +769,15 @@ func (b *rtBuilder) enlace(n *html.Node, f xrun) {
 // tramo recorre un <span> o un <font>: su color y, en una exportación a OOXML, el resto de su
 // formato. El campo de página es el suyo.
 func (b *rtBuilder) tramo(n *html.Node, f xrun) {
+	if latex := attr(n, ecuacion.Atributo); latex != "" {
+		if b.office {
+			f = f.conCSS(attr(n, "style"), false)
+		} else if c := styleColor(n); c != "" {
+			f.color = c
+		}
+		b.tramoEcuacion(latex, attr(n, ecuacion.AtributoAparte) == ecuacion.AparteSi, f)
+		return
+	}
 	if b.office && hasAttr(n, "data-page-field") {
 		if v := numeracion.LeerPagina(attr(n, "data-page-field")).Valor(); v != "" {
 			f.field, f.pagina, f.text = "PAGE", v, nodeText(n) // con su formato es solo el número: «iii»
@@ -597,11 +787,14 @@ func (b *rtBuilder) tramo(n *html.Node, f xrun) {
 		b.para().runs = append(b.para().runs, pageFieldRuns(nodeText(n), f)...)
 		return
 	}
-	if c := styleColor(n); c != "" {
+	css := cssDeFont(n) + attr(n, "style")
+	if id := attr(n, AtributoEstilo); b.office && !b.vista && b.estilos.deCaracter(id) {
+		css, f = b.estilos.resto(id, css), f.conEstilo(b.estilos, id)
+	} else if c := styleColor(n); c != "" {
 		f.color = c
 	}
-	if b.office {
-		f = f.conCSS(attr(n, "style"), false)
+	if b.office || b.vista {
+		f = f.conCSS(css, false)
 	}
 	b.children(n, f)
 }
@@ -611,6 +804,7 @@ func (b *rtBuilder) tramo(n *html.Node, f xrun) {
 func (b *rtBuilder) indice(n *html.Node, f xrun) {
 	if n.DataAtom == atom.Sup {
 		if note := b.notes[attr(n, "data-footnote-ref")]; note != nil {
+			note.rotulo = cmp.Or(note.rotulo, strings.TrimSpace(nodeText(n)))
 			b.para().runs = append(b.para().runs, xrun{note: note, track: f.track, mark: f.mark})
 			return
 		}
@@ -647,6 +841,9 @@ func (b *rtBuilder) lista(n *html.Node, f xrun) {
 	b.vinetas = b.vinetas[:len(b.vinetas)-1]
 	b.listas = b.listas[:len(b.listas)-1]
 	b.flush()
+	if k := len(b.blocks) - 1; b.vista && k >= 0 && b.blocks[k].para != nil {
+		b.blocks[k].para.margen = true
+	}
 }
 
 // elementoLista abre el párrafo de un <li> con el tipo, el nivel y la viñeta de su lista.
@@ -672,10 +869,9 @@ func (b *rtBuilder) elementoLista(n *html.Node, f xrun) {
 		casilla = map[bool]string{false: "0", true: "1"}[attr(n, "data-checked") == "1"]
 		vineta = marcaCasilla(casilla == "1") // en Word, la casilla es la viñeta
 	}
-	b.open(xpara{
-		id: attr(n, "id"), list: kind, level: level, align: styleAlign(n), css: b.cssBloque(n), vineta: vineta, casilla: casilla,
-		numeracion: num.estilo, numero: max(num.n, 0),
-	})
+	b.open(b.bloque(n, xpara{
+		list: kind, level: level, vineta: vineta, casilla: casilla, numeracion: num.estilo, numero: max(num.n, 0),
+	}, f))
 	b.children(n, b.heredado(n, f))
 	b.flush()
 }
@@ -698,13 +894,25 @@ func (p xpara) conCasillaEnTexto(marca string) xpara {
 	return p
 }
 
-// cssBloque es el `style` de un bloque, que la exportación a OOXML lee para su pPr (pPrDocx). En
-// las demás (PDF, texto) no se usa: queda vacío.
-func (b *rtBuilder) cssBloque(n *html.Node) string {
-	if !b.office {
-		return ""
+// bloque es p con lo que dice el elemento n: su ancla, su estilo propio, su alineación y, en una
+// exportación a OOXML u ODF o con vista, el CSS que lee pPrDocx. En las demás (PDF, texto) no se usa.
+func (b *rtBuilder) bloque(n *html.Node, p xpara, f xrun) xpara {
+	p.era, p.cambio = b.comoEra(n, f)
+	p.id, p.align = attr(n, "id"), styleAlign(n)
+	if id := attr(n, AtributoEstilo); b.estilos.deParrafo(id) {
+		p.propio = id
 	}
-	return attr(n, "style")
+	if !b.office && !b.vista {
+		return p
+	}
+	p.css = attr(n, "style")
+	if p.propio != "" && !b.vista {
+		p.css, p.align = b.estilos.resto(p.propio, p.css), ""
+		if m := reTextAlign.FindStringSubmatch(p.css); m != nil {
+			p.align = m[1]
+		}
+	}
+	return p
 }
 
 // cssTabla es el `style` de una tabla o de una celda: lo leen la exportación a OOXML y la de una
@@ -716,40 +924,30 @@ func (b *rtBuilder) cssTabla(n *html.Node) string {
 	return attr(n, "style")
 }
 
-// sangriaPropia es el margen izquierdo de un bloque de una caja de Diapos, en px: el de
-// `margin-left` o el del `margin` entero, que es como sangra Chromium («margin: 0 0 0 40px»).
+// sangriaPropia es el margen izquierdo, en px, de un bloque de una caja de Diapos o de lo que mete Chromium
+// para sangrar. El de los demás bloques va en su CSS.
 func (b *rtBuilder) sangriaPropia(n *html.Node) float64 {
 	if !b.caja {
-		return 0
+		return SangriaDeCita(n)
 	}
-	out := 0.0
-	for _, d := range declaracionesCSS(attr(n, "style")) {
-		v := d[1]
-		switch d[0] {
-		case "margin-left":
-		case "margin":
-			f := strings.Fields(v)
-			v = f[min(len(f)-1, 1)]
-			if len(f) == 4 {
-				v = f[3]
-			}
-		default:
-			continue
-		}
-		num, _ := strings.CutSuffix(strings.TrimSpace(v), "px")
-		px, _ := strconv.ParseFloat(num, 64)
-		out = min(max(px, 0), 2000)
-	}
-	return out
+	return margenIzquierdo(n)
 }
 
 // heredado es el formato que un bloque da a su texto: lo heredable de su `style` (tipografía,
-// tamaño, color, negrita…), como en CSS. Solo en la exportación a OOXML.
+// tamaño, color, negrita…), como en CSS. En la exportación a OOXML, lo que su estilo propio no da
+// ya; en las demás, solo la letra de un estilo propio, que si no se perdería (el PDF).
 func (b *rtBuilder) heredado(n *html.Node, f xrun) xrun {
-	if !b.office {
-		return f
+	id := attr(n, AtributoEstilo)
+	switch propio := b.estilos.deParrafo(id); {
+	case b.office && propio && !b.vista:
+		return f.conCSS(b.estilos.resto(id, attr(n, "style")), true)
+	case b.office || b.vista:
+		return f.conCSS(attr(n, "style"), true)
+	case propio:
+		g := xrun{}.conCSS(attr(n, "style"), true)
+		f.b, f.i, f.u, f.strike, f.color = f.b || g.b, f.i || g.i, f.u || g.u, f.strike || g.strike, cmpOr(g.color, f.color)
 	}
-	return f.conCSS(attr(n, "style"), true)
+	return f
 }
 
 // dibujo vuelca un bloque «Dibujo» de Docus (<figure data-dibujo>): su imagen de respaldo PNG
@@ -853,7 +1051,7 @@ func parseTable(n *html.Node, depth int, p *rtBuilder) *xtable {
 	if depth >= maxWalkDepth {
 		return nil
 	}
-	t := &xtable{}
+	t := &xtable{estilo: tablas.Leer(attr(n, tablas.Atributo))}
 	var walkRows func(node *html.Node)
 	walkRows = func(node *html.Node) {
 		for c := node.FirstChild; c != nil; c = c.NextSibling {
@@ -881,18 +1079,30 @@ func parseTable(n *html.Node, depth int, p *rtBuilder) *xtable {
 	}
 	t.css = p.cssTabla(n)
 	t.normalize()
+	if pieza, ok := papeleria.DeTabla(n); ok && n.Parent == nil && !p.caja {
+		t.pieza = &pieza
+	}
 	return t
 }
 
 // parseTableRow extrae las celdas (<td>/<th>) de una fila <tr>.
 func parseTableRow(tr *html.Node, depth int, p *rtBuilder) []xcell {
 	var row []xcell
+	t := cmp.Or(revisionDeNodo(tr), p.track)
+	if t != nil && t.movido != "" { // una fila entra o sale: Word no la tiene movida
+		sin := *t
+		sin.movido, t = "", &sin
+	}
 	for cell := tr.FirstChild; cell != nil; cell = cell.NextSibling {
 		if cell.Type != html.ElementNode {
 			continue
 		}
 		if cell.DataAtom == atom.Td || cell.DataAtom == atom.Th {
-			xc := parseTableCell(cell, depth, p)
+			xc := parseTableCell(cell, depth, p, t)
+			if t == nil {
+				p.celdaDeAntes(cell, &xc, depth)
+			}
+			xc.track = t
 			xc.header = cell.DataAtom == atom.Th
 			xc.css = p.cssTabla(cell)
 			xc.colspan = atoiDefault(attr(cell, "colspan"), 1)
@@ -903,15 +1113,19 @@ func parseTableRow(tr *html.Node, depth int, p *rtBuilder) []xcell {
 	return row
 }
 
-// parseTableCell lee una celda de tabla: sus párrafos (al menos uno) o, si en DOCX u ODT lleva algo
-// más, sus bloques. Una regla dentro de una celda no tiene texto y en los demás formatos no sale.
+// parseTableCell lee una celda de tabla: sus párrafos (al menos uno) o, si en DOCX, en ODT o en el
+// PDF de Docus lleva algo más, sus bloques. Una regla dentro de una celda no tiene texto y en los demás formatos no sale.
 // La celda hereda del cuerpo lo que cambia el mapeo (notas, exportación a OOXML/ODF, anclas de
 // comentario): una revisión o un comentario dentro de una tabla es igual de real.
-func parseTableCell(cell *html.Node, depth int, p *rtBuilder) xcell {
-	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco, caja: p.caja, sinTablas: !p.office}
-	cb.children(cell, cb.heredado(cell, xrun{}))
+func parseTableCell(cell *html.Node, depth int, p *rtBuilder, t *xtrack) xcell {
+	cb := &rtBuilder{depth: depth + 1, notes: p.notes, office: p.office, marks: p.marks, imagenes: p.imagenes, marco: p.marco, caja: p.caja, vista: p.vista, estilos: p.estilos, sinTablas: !p.office}
+	var f xrun
+	if t != nil {
+		f = cb.revisado(f, t)
+	}
+	cb.children(cell, cb.heredado(cell, f))
 	cb.flush()
-	if p.office && slices.ContainsFunc(cb.blocks, func(b xblock) bool { return b.para == nil }) {
+	if p.office && slices.ContainsFunc(cb.blocks, func(b xblock) bool { return b.para == nil || p.imagenes && b.marco != nil }) {
 		return xcell{bloques: cb.blocks}
 	}
 	xc := xcell{}
@@ -997,52 +1211,67 @@ func (b *rtBuilder) trackOf(n *html.Node) *xtrack {
 		return nil
 	}
 	ts, _ := strconv.ParseInt(attr(n, "data-ts"), 10, 64)
-	return &xtrack{kind: n.Data, author: attr(n, "data-author"), ts: ts}
+	return &xtrack{kind: n.Data, author: attr(n, "data-author"), ts: ts, movido: attr(n, AtributoTrackMovido)}
 }
 
-// region saca del cuerpo el encabezado o el pie (div[data-doc-header|footer]) y los deja en
-// b.header y b.footer como UN párrafo en línea; las líneas de más, y las celdas de una tabla, se
-// unen con saltos.
+// region saca del cuerpo lo que en OOXML/ODF no va en él: el encabezado o el pie, que se queda en su hoja
+// como UN párrafo en línea (las líneas de más, y las celdas de una tabla, se unen con saltos), la capa de
+// la página y el marco de texto.
 func (b *rtBuilder) region(n *html.Node, f xrun) bool {
-	var dst **xpara
-	switch {
-	case hasAttr(n, "data-doc-header"):
-		dst = &b.header
-		b.firstDiff = hasAttr(n, "data-first-page-different")
-	case hasAttr(n, "data-doc-footer"):
-		dst = &b.footer
-	case hasAttr(n, "data-sytue-page"):
-		b.pagina = leerPagina(n)
+	if clase, variante, ok := regionDeNodo(n); ok {
+		b.flush()
+		h := b.hoja()
+		if h.regiones[clase][variante] == nil { // de dos iguales vale la primera
+			h.regiones[clase][variante] = b.textoDeRegion(n, f)
+			if variante == varNormal {
+				h.distinta[clase] = hasAttr(n, atrDistinta)
+			}
+		}
 		return true
+	}
+	switch {
+	case hasAttr(n, "data-sytue-page"):
+		b.hoja()
+		b.hojas[0].pagina = leerPagina(n)
+	case hasAttr(n, "data-sytue-watermark"):
+		b.marca = leerMarcaDeAgua(n)
+	case hasAttr(n, "data-sytue-page-border"):
+		b.borde = leerBordeDePagina(n)
 	case hasAttr(n, "data-marco"):
 		// Un marco de texto: sus párrafos llevan su framePr (framePrDocx); el div no es un párrafo.
 		b.flush()
-		fuera := b.marco
+		fuera, desde := b.marco, len(b.blocks)
 		b.marco = attr(n, "style")
 		b.children(n, f)
 		b.flush()
+		suyo := &xmarco{css: b.marco}
+		for i := desde; i < len(b.blocks); i++ {
+			b.blocks[i].marco = cmp.Or(b.blocks[i].marco, suyo)
+		}
 		b.marco = fuera
-		return true
 	default:
 		return false
 	}
-	b.flush()
-	sub := &rtBuilder{office: true, depth: b.depth, sinTablas: true}
+	return true
+}
+
+func (b *rtBuilder) textoDeRegion(n *html.Node, f xrun) *xpara {
+	sub := &rtBuilder{office: true, vista: b.vista, imagenes: b.imagenes, depth: b.depth, sinTablas: true, estilos: b.estilos}
 	sub.open(xpara{})
 	sub.children(n, f)
 	sub.flush()
-	p := &xpara{}
+	p := &xpara{align: styleAlign(n)}
 	for _, blk := range sub.blocks {
 		if blk.para == nil {
 			continue
 		}
+		p.align = cmp.Or(p.align, blk.para.align)
 		if len(p.runs) > 0 {
 			p.runs = append(p.runs, xrun{brk: true})
 		}
 		p.runs = append(p.runs, blk.para.runs...)
 	}
-	*dst = p
-	return true
+	return p
 }
 
 func attr(n *html.Node, key string) string {
@@ -1054,15 +1283,52 @@ func attr(n *html.Node, key string) string {
 	return ""
 }
 
-// tamanoCSS es el tamaño en px que el editor de Diapos pone a un tramo o a su párrafo, que
-// heredan sus tramos como en CSS; `heredado` si el elemento no dice uno.
-func tamanoCSS(n *html.Node, heredado float64) float64 {
-	if m := reCSSFontSizePx.FindStringSubmatch(attr(n, "style")); m != nil {
-		if v, err := strconv.ParseFloat(m[1], 64); err == nil && v > 0 && v < 1000 {
-			return v
-		}
+// cssDeFont es, como CSS, la letra y el tamaño de un <font>: lo que escriben otros programas y escribía el
+// navegador. Su color lo lee styleColor.
+func cssDeFont(n *html.Node) (css string) {
+	if n.DataAtom != atom.Font {
+		return ""
 	}
-	return heredado
+	if f := attr(n, "face"); f != "" && !strings.ContainsAny(f, ";{}") {
+		css = "font-family:" + f + ";"
+	}
+	if t := tallasDeFont[attr(n, "size")]; t != "" {
+		css += "font-size:" + t + ";"
+	}
+	return css
+}
+
+var tallasDeFont = map[string]string{
+	"1": "x-small", "2": "small", "3": "medium", "4": "large", "5": "x-large", "6": "xx-large", "7": "xxx-large",
+}
+
+// tamanoDeCSS es el tamaño en px que el editor de Diapos pone a un tramo o a su párrafo, que
+// heredan sus tramos como en CSS; `heredado` si el elemento no dice uno.
+func tamanoDeCSS(css string, heredado float64) float64 {
+	m := reCSSFontSize.FindStringSubmatch(css)
+	if m == nil {
+		return heredado
+	}
+	if px, ok := pxDePeldano[strings.ToLower(m[3])]; ok {
+		return px
+	}
+	v, err := strconv.ParseFloat(m[1], 64)
+	if err != nil {
+		return heredado
+	}
+	if strings.EqualFold(m[2], "pt") {
+		v *= 4.0 / 3
+	}
+	if v <= 0 || v >= 1000 {
+		return heredado
+	}
+	return v
+}
+
+// pxDePeldano son los peldaños de `execCommand('fontSize')`, lo que escribía la cinta de
+// Diapos hasta 2026-12-28, con lo que miden en el escenario.
+var pxDePeldano = map[string]float64{
+	"x-small": 10, "small": 13, "medium": 16, "large": 18, "x-large": 24, "xx-large": 32, "xxx-large": 48,
 }
 
 // styleAlign lee text-align del atributo style (o del atributo align).
@@ -1084,8 +1350,9 @@ func styleAlign(n *html.Node) string {
 var (
 	reTextAlign = expresion.Perezosa(`(?i)text-align\s*:\s*([a-z]+)`)
 	reCSSColor  = expresion.Perezosa(`(?i)(?:^|;)\s*color\s*:\s*([^;]+)`)
-	// reCSSFontSizePx es un font-size en px: el que escribe el editor de Diapos en un tramo.
-	reCSSFontSizePx = expresion.Perezosa(`(?i)(?:^|;)\s*font-size\s*:\s*(\d+(?:\.\d+)?)px`)
+	// reCSSFontSize es el font-size que escribe el editor de Diapos en un tramo: px, pt o un
+	// peldaño con nombre (Chrome escribe el mayor como `-webkit-xxx-large`).
+	reCSSFontSize = expresion.Perezosa(`(?i)(?:^|;)\s*font-size\s*:\s*(?:(\d+(?:\.\d+)?)(px|pt)|(?:-webkit-)?((?:x{1,3}-)?(?:small|large)|medium))\b`)
 )
 
 // styleColor lee un color de texto (#hex, rgb() o atributo color de <font>).
@@ -1140,4 +1407,20 @@ func isHex(s string) bool {
 func hexByte(v int) string {
 	const digits = "0123456789ABCDEF"
 	return string([]byte{digits[(v>>4)&0xF], digits[v&0xF]})
+}
+
+// ladoDeImagen es el lado al que flota una imagen: «cuadrado» y «estrecho» llevan el texto alrededor.
+func ladoDeImagen(n *html.Node) string {
+	switch lado := attr(n, "data-align"); attr(n, "data-wrap") {
+	case "square", "tight":
+		if lado != "right" {
+			lado = "left"
+		}
+		return lado
+	case "":
+		if lado = estiloCSS(attr(n, "style"))["float"]; lado == "left" || lado == "right" {
+			return lado
+		}
+	}
+	return ""
 }

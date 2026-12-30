@@ -1,26 +1,26 @@
-/**
- * «Un día como hoy»: las fotos de este mismo día en años anteriores, en una
- * tira sobre la galería.
+/*
+ * SPDX-License-Identifier: Apache-2.0
+ * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
+ *
+ * «Un día como hoy»: las fotos de este mismo día en años anteriores, en una tira baja
+ * sobre la galería, con una tarjeta por año.
  *
  * SE CALLA CUANDO NO HAY NADA, que es la mayoría de los días. Una sección con
  * un «no hay recuerdos» permanente ocupa sitio arriba del todo para no decir
  * nada, y acaba siendo lo primero que la gente aprende a ignorar.
+ *
+ * UNA TARJETA POR AÑO y no una tira de fotos por año: con tres años, el panel se comía dos
+ * tercios de la primera pantalla y la galería empezaba debajo del pliegue. Las fotos de ese
+ * año se ven al abrirla.
  *
  * SE PUEDE OCULTAR, y se recuerda. Un aniversario no siempre se quiere ver: si
  * alguien lo cierra hoy, no vuelve a salir hoy.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { Button, Icon, useAhora } from '@sytue/ui';
+import { Button, Dropdown, Icon, IconButton, MenuItem, useAhora } from '@sytue/ui';
 import type { Locale } from '@sytue/i18n';
-import {
-  recuerdos,
-  textoAlternativo,
-  urlDeFoto,
-  type Foto,
-  type Recuerdo,
-} from '../client/photosApi.js';
-import { proporcion } from '../lib/filas.js';
+import { recuerdos, urlDeFoto, type Foto, type Recuerdo } from '../client/photosApi.js';
 import { useT } from '../i18n/index.js';
 
 /** Clave del día, para que ocultar valga solo para hoy. */
@@ -79,72 +79,87 @@ export function Recuerdos({
 
   const hoy = ahora.getFullYear();
   return (
-    <section class="border-border mb-6 rounded-md border p-4" aria-label={t('memories.title')}>
-      <header class="mb-3 flex items-center gap-2">
-        <Icon name="clock" size={16} />
-        <h2 class="text-sm font-semibold">{t('memories.title')}</h2>
-        <Button variant="ghost" size="xs" class="ml-auto" onClick={ocultar}>
+    <section
+      class="mb-3 flex items-stretch gap-3"
+      aria-labelledby="photos-recuerdos"
+      data-recuerdos=""
+    >
+      <div class="flex w-24 shrink-0 flex-col items-start justify-center gap-1 sm:w-32">
+        <h2 id="photos-recuerdos" class="text-sm leading-tight font-semibold">
+          {t('memories.title')}
+        </h2>
+        <Button variant="ghost" size="xs" class="-ml-2" onClick={ocultar}>
           {t('memories.hide')}
         </Button>
-      </header>
-      {anyos.map((r) => (
-        <div key={r.year} class="mb-3 last:mb-0">
-          <div class="mb-1 flex flex-wrap items-center gap-x-2">
-            <p class="text-text-muted mr-auto text-xs">
-              {hoy - r.year === 1
-                ? t('memories.oneYear')
-                : t('memories.years', { count: hoy - r.year })}
-            </p>
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="play" />}
-              title={t('memories.play')}
-              // Una sola foto no es una presentación.
-              disabled={r.items.length < 2}
-              onClick={() => onAbrir(r.items, 0, true)}
-            >
-              <span class="max-sm:sr-only">{t('memories.play')}</span>
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              leadingIcon={<Icon name="album" />}
-              title={t('similar.saveAlbum')}
-              onClick={() => onGuardar(r.items)}
-            >
-              <span class="max-sm:sr-only">{t('similar.saveAlbum')}</span>
-            </Button>
-          </div>
-          {/* Tira horizontal: un recuerdo es para echar un vistazo, no para
-              recorrer una cuadrícula. Cada foto con su proporción, como en la
-              galería de debajo: mismo alto, el ancho que le toque.
-              `data-scroll-x` declara que la tira se desplaza de lado a propósito. */}
-          <ul data-scroll-x class="flex gap-2 overflow-x-auto pb-1">
-            {r.items.map((f, i) => (
-              <li key={f.id} class="shrink-0">
-                <button
-                  type="button"
-                  class="sytue-focus-ring block rounded-sm"
-                  onClick={() => onAbrir(r.items, i, false)}
-                  aria-label={textoAlternativo(f)}
+      </div>
+      {/* `data-scroll-x` declara que la tira se desplaza de lado a propósito. */}
+      <ul data-scroll-x class="flex min-w-0 [scrollbar-width:none] gap-1 overflow-x-auto">
+        {anyos.map((r) => {
+          const hace =
+            hoy - r.year === 1
+              ? t('memories.oneYear')
+              : t('memories.years', { count: hoy - r.year });
+          const portada = r.items[0]!;
+          return (
+            <li key={r.year} class="group relative h-24 w-40 shrink-0">
+              <button
+                type="button"
+                class="sytue-focus-ring-inset block h-full w-full overflow-hidden rounded-sm"
+                onClick={() => onAbrir(r.items, 0, false)}
+              >
+                <img
+                  src={urlDeFoto(portada, 'miniatura')}
+                  alt=""
+                  width={portada.width}
+                  height={portada.height}
+                  loading="lazy"
+                  decoding="async"
+                  class="bg-bg-subtle h-full w-full object-cover transition-transform duration-150 group-hover:scale-[1.02]"
+                />
+                {/* Negro al 60 % y blanco, literales: van sobre una foto, que no es del tema. */}
+                <span class="absolute inset-x-0 bottom-0 flex items-baseline justify-between gap-2 rounded-b-sm bg-black/60 px-2 py-1 text-xs text-white">
+                  <span class="truncate font-medium">{hace}</span>
+                  <span class="shrink-0 tabular-nums">
+                    {t('gallery.photoCount', { count: r.items.length })}
+                  </span>
+                </span>
+              </button>
+              <div class="absolute top-1 right-1">
+                <Dropdown
+                  label={hace}
+                  align="end"
+                  cierraAlElegir
+                  trigger={(props) => (
+                    <IconButton
+                      {...props}
+                      size="sm"
+                      tone="media"
+                      label={`${t('gallery.more')}: ${hace}`}
+                    >
+                      <Icon name="ellipsis" size={14} />
+                    </IconButton>
+                  )}
                 >
-                  <img
-                    src={urlDeFoto(f, 'miniatura')}
-                    alt={textoAlternativo(f)}
-                    width={f.width}
-                    height={f.height}
-                    loading="lazy"
-                    decoding="async"
-                    style={{ aspectRatio: proporcion(f) }}
-                    class="bg-bg-subtle h-24 w-auto max-w-none rounded-sm object-cover"
-                  />
-                </button>
-              </li>
-            ))}
-          </ul>
-        </div>
-      ))}
+                  <MenuItem
+                    icon={<Icon name="play" size={16} />}
+                    // Una sola foto no es una presentación.
+                    disabled={r.items.length < 2}
+                    onClick={() => onAbrir(r.items, 0, true)}
+                  >
+                    {t('memories.play')}
+                  </MenuItem>
+                  <MenuItem
+                    icon={<Icon name="album" size={16} />}
+                    onClick={() => onGuardar(r.items)}
+                  >
+                    {t('similar.saveAlbum')}
+                  </MenuItem>
+                </Dropdown>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </section>
   );
 }

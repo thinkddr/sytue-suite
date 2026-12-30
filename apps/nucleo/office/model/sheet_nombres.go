@@ -38,12 +38,12 @@ type xlsxDefinedName struct {
 
 // nombresDeXlsx convierte los <definedName> en nombres del editor. El localSheetId es
 // el índice de la hoja en <sheets>. Fuera los que Excel se reserva (`_xlnm.`: área de
-// impresión, títulos, la base del filtro…), que no son de la persona.
+// impresión, títulos, la base del filtro…) o pone él para sus gráficos, que no son de la persona.
 func nombresDeXlsx(defs []xlsxDefinedName, hojas []string) []definedName {
 	var out []definedName
 	for _, d := range defs {
 		ref := strings.TrimPrefix(strings.TrimSpace(d.Ref), "=")
-		if d.Name == "" || ref == "" || strings.HasPrefix(d.Name, "_xlnm.") {
+		if d.Name == "" || ref == "" || strings.HasPrefix(d.Name, "_xlnm.") || strings.HasPrefix(d.Name, prefijoNombreGrafico) {
 			continue
 		}
 		n := definedName{Name: d.Name, Ref: formulaDeXlsx(ref), Comment: d.Comment}

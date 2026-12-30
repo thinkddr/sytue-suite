@@ -38,6 +38,7 @@ import {
   caminoDeTrazo,
   pasarEnsayo,
   pasoAutomatico,
+  tiemposPorDiapo,
   type Ensayo,
   type TrazoLapiz,
 } from '../../src/editor/slides/presentar';
@@ -93,7 +94,7 @@ const SECCIONES: Record<string, (en: any) => unknown> = {
     const [uno, ...resto] = e.pasos;
     let en: Ensayo = { id: uno!.id, desde: uno!.ahora, ms: {} };
     for (const p of resto) en = pasarEnsayo(en, p.id, p.ahora);
-    return { ms: en.ms, slides: aplicarEnsayo(e.slides, en.ms) };
+    return { ms: en.ms, slides: aplicarEnsayo(e.slides, tiemposPorDiapo(en.ms)) };
   },
   lapiz: (e: TrazoLapiz) => caminoDeTrazo(e),
   deshacer: (e: { antes: SlidesModel; despues: SlidesModel; actual: SlidesModel }) => {

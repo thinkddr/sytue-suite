@@ -187,7 +187,7 @@ func CuerpoRecuento(ctx *Contexto, paginas int, documento Recuento, seleccion *R
 	})
 	// La tabla de la suite virtualiza el cuerpo y pide de mínimo una fila: aquí son
 	// cinco fijas y se ven enteras, sin desplazamiento dentro del diálogo.
-	alto := ui.AltoCabeceraTabla + float32(len(filas))*ui.AltoFilaTabla() + 2*tema.Borde
+	alto := ui.AltoCabeceraTabla + float32(len(filas))*ui.AltoFilaTabla + 2*tema.Borde
 	return container.New(ui.AltoFijo(alto), tabla)
 }
 

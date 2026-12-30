@@ -11,6 +11,8 @@ import (
 
 // Abrir una app otra vez le pasa sus enlaces a la copia viva y la trae, en vez de poner
 // otra sobre el mismo almacén.
+//
+// VISTO EN ROJO (2026-12-30) cerrando el enchufe en otra goroutine.
 func TestLaSegundaCopiaPasaSusEnlacesALaPrimera(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
 	id := "eu.sytue.office.prueba"
@@ -20,7 +22,7 @@ func TestLaSegundaCopiaPasaSusEnlacesALaPrimera(t *testing.T) {
 	}
 	enlaces := make(chan string, 2)
 	traida := make(chan struct{}, 1)
-	EscucharCopias(t.Context(), id, func(u *url.URL) { enlaces <- u.String() }, func() { traida <- struct{}{} })
+	cerrar := EscucharCopias(t.Context(), id, func(u *url.URL) { enlaces <- u.String() }, func() { traida <- struct{}{} })
 	if !CopiaViva(id) || !PasarAOtraCopia(id, []*url.URL{u}) {
 		t.Fatal("con copia viva, se le pasa")
 	}
@@ -36,5 +38,15 @@ func TestLaSegundaCopiaPasaSusEnlacesALaPrimera(t *testing.T) {
 	case <-traida:
 	case <-time.After(5 * time.Second):
 		t.Fatal("la copia viva no se ha enseñado")
+	}
+
+	// Al cerrarse deja de estar viva en el acto: la que se abra enseguida no se va.
+	cerrar()
+	for range 100 {
+		cerrar := EscucharCopias(t.Context(), id, func(*url.URL) {}, func() {})
+		cerrar()
+		if CopiaViva(id) {
+			t.Fatal("se ha cerrado y sigue pareciendo viva")
+		}
 	}
 }

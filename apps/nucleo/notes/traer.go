@@ -70,6 +70,7 @@ type CuadernoTraido struct {
 type Traidos struct {
 	cuadernos map[string]string
 	notas     map[string]bool
+	origenes  map[string]string
 	// FicheroDeDrive, si quien trae lo pone, es el enlace `file:///` al fichero de Drive
 	// de la misma copia que se llama así, donde ha quedado en este equipo ("" si no vino
 	// o vinieron varios con ese nombre): las notas que lo enlazaban apuntan a él.
@@ -81,6 +82,10 @@ func (t *Traidos) Cuaderno(origen string) (string, bool) {
 	id, ok := t.cuadernos[origen]
 	return id, ok && origen != ""
 }
+
+// Origen es el identificador que tenía en Sytue un cuaderno o una nota de aquí; vacío si no
+// vino de allí. Es lo que había al leer LoTraido.
+func (t *Traidos) Origen(id string) string { return t.origenes[id] }
 
 // LoTraido lee lo que ya se trajo: los cuadernos traídos que se ven y los orígenes de las
 // notas traídas que hay en cualquier cuaderno que se vea, también las que están en la
@@ -100,14 +105,14 @@ func (r *Repository) LoTraido(parent context.Context) (*Traidos, error) {
 		Notebook string `json:"notebook_id"`
 		Origen   string `json:"origen_sytue"`
 	}
-	t := &Traidos{cuadernos: map[string]string{}, notas: map[string]bool{}}
+	t := &Traidos{cuadernos: map[string]string{}, notas: map[string]bool{}, origenes: map[string]string{}}
 	err = r.eachRow(ctx, "notebook", func(raw []byte, estado string) error {
 		var f fila
 		if json.Unmarshal(raw, &f) != nil {
 			return ErrSource
 		}
 		if f.Origen != "" && estado == "live" && visibleNotebook(vivos, f.ID) {
-			t.cuadernos[f.Origen] = f.ID
+			t.cuadernos[f.Origen], t.origenes[f.ID] = f.ID, f.Origen
 		}
 		return nil
 	})
@@ -120,7 +125,7 @@ func (r *Repository) LoTraido(parent context.Context) (*Traidos, error) {
 			return ErrSource
 		}
 		if f.Origen != "" && visibleNotebook(vivos, f.Notebook) {
-			t.notas[f.Origen] = true
+			t.notas[f.Origen], t.origenes[f.ID] = true, f.Origen
 		}
 		return nil
 	})

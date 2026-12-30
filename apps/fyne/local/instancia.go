@@ -17,6 +17,8 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
 // # Una sola copia de cada app
@@ -104,12 +106,14 @@ func PasarAOtraCopia(id string, enlaces []*url.URL) bool {
 }
 
 // EscucharCopias atiende a las copias que se abran después: cada enlace que pasan llega
-// a enlace y cada «ábrete», a traer (los dos desde otra goroutine).
-func EscucharCopias(ctx context.Context, id string, enlace func(*url.URL), traer func()) {
+// a enlace y cada «ábrete», a traer (los dos desde otra goroutine). `cerrar` deja de escuchar
+// ANTES de volver: si se quedara para luego, quien abriese la app en ese instante la tomaría
+// por otra copia viva y se iría sin abrir nada.
+func EscucharCopias(ctx context.Context, id string, enlace func(*url.URL), traer func()) (cerrar func()) {
 	ruta, err := EnchufeDe(id)
 	if err != nil {
 		slog.Info("local: sin carpeta de caché no hay copia única", "error", err)
-		return
+		return func() {}
 	}
 	var cfg net.ListenConfig
 	l, err := cfg.Listen(ctx, "unix", ruta)
@@ -117,19 +121,14 @@ func EscucharCopias(ctx context.Context, id string, enlace func(*url.URL), traer
 		// Otra viva (y esta no debería estar aquí) o el socket de una que murió.
 		if c, e := llamarCopia(ctx, ruta); e == nil {
 			c.Close()
-			return
+			return func() {}
 		}
 		_ = os.Remove(ruta)
 		if l, err = cfg.Listen(ctx, "unix", ruta); err != nil {
 			slog.Info("local: no se ha podido abrir el enchufe de copia única", "error", err)
-			return
+			return func() {}
 		}
 	}
-	go func() {
-		<-ctx.Done()
-		l.Close()
-		_ = os.Remove(ruta)
-	}()
 	go func() {
 		for {
 			c, err := l.Accept()
@@ -154,6 +153,7 @@ func EscucharCopias(ctx context.Context, id string, enlace func(*url.URL), traer
 			}()
 		}
 	}()
+	return func() { _ = l.Close() } // quita también el fichero
 }
 
 // idDeCopia es el identificador con que la app busca su copia viva; "" en las pruebas
@@ -169,23 +169,35 @@ func idDeCopia(a fyne.App) string {
 	return id
 }
 
-// copiaUnica: si ya hay una copia viva de esta app, le pasa los enlaces y sale; si no,
-// escucha a las que vengan.
-func (l *App) copiaUnica(enlaces []*url.URL) {
+// idDeCopia es el de esta app. Una app de siempre que trabaja sin cuenta usa el de su par de
+// Sytue Office: abren los mismos almacenes, que no admiten dos escritores.
+func (l *App) idDeCopia() string {
 	id := idDeCopia(l.A)
+	if id == "" || !espacio.Incrustada() {
+		return id
+	}
+	for carpeta, producto := range AppsDeLaEdicion {
+		if producto == l.Producto {
+			return espacio.PrefijoID + carpeta
+		}
+	}
+	return ""
+}
+
+// copiaUnica: si ya hay una copia viva de esta app, le pasa los enlaces y dice que esta
+// sobra; si no, escucha a las que vengan.
+func (l *App) copiaUnica(enlaces []*url.URL) (sobra bool) {
+	id := l.idDeCopia()
 	if id == "" || Tactil() {
-		return
+		return false
 	}
 	if PasarAOtraCopia(id, enlaces) {
-		// La copia viva ya tiene lo que traía esta, y la app aún no ha abierto ventana ni
-		// almacén (lo hace al volver de Abrir).
-		os.Exit(0) //nolint:revive // deep-exit: esta copia sobra y no tiene nada que cerrar
+		return true
 	}
-	ctx, parar := context.WithCancel(context.Background())
-	l.AlCerrar(parar)
-	EscucharCopias(ctx, id,
+	l.AlCerrar(EscucharCopias(context.Background(), id,
 		func(u *url.URL) { fyne.Do(func() { l.recibir(u) }) },
-		func() { fyne.Do(l.traer) })
+		func() { fyne.Do(l.traer) }))
+	return false
 }
 
 // traer enseña la ventana de la app y le da el foco.

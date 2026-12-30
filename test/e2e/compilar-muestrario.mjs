@@ -4,9 +4,9 @@
 //
 //   bun run test/e2e/compilar-muestrario.mjs [destino]
 //   (por defecto, un directorio privado nuevo bajo el temporal del sistema: mkdtemp, 0700)
-//   → abrir <destino>/index.html?modo=dark&color=cobalto&forma=carril
+//   → abrir <destino>/index.html?modo=dark&color=cobalto
 //
-// No es un gate: el que monta todo en las 16 combinaciones del tema y vigila que no
+// No es un gate: el que monta todo en las 8 combinaciones del tema y vigila que no
 // falte ningún componente es `packages/ui/test/muestrario.test.tsx`. Esto es para
 // MIRARLO, y para ponerlo al lado del de Fyne (`SYTUE_MUESTRARIO=1` en `cmd/demo`).
 import { execFileSync } from "node:child_process";

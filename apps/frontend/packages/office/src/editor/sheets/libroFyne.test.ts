@@ -127,6 +127,20 @@ function libroWeb(): SheetModel {
           B4: { color: '#1B5E20', shrink: true },
         },
         freeze: { cols: 1, rows: 1 },
+        print: {
+          area: 'A1:B4',
+          rows: '1:1',
+          landscape: true,
+          margins: [12.5, 8, 12.5, 8],
+          fitH: 2,
+          rowBreaks: [4],
+          colBreaks: [2],
+          headerFooter: {
+            header: ['&BPérez && Hijos', '', '&D'],
+            even: { footer: ['&P', '', ''] },
+            first: {},
+          },
+        },
         colWidths: { '0': 140 },
         merges: ['A6:B6'],
         condFormats: [
@@ -146,11 +160,49 @@ function libroWeb(): SheetModel {
           },
           { range: 'E2:E9', values: ['80', '120'], formula: '=Ventas!$B$2:$B$3' },
         ],
+        figures: [
+          {
+            id: 'f-logo',
+            kind: 'image',
+            x: 400,
+            y: 24,
+            w: 120,
+            h: 60,
+            src: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAADUlEQVR42mP4z8AARAAI/gH/GcBr5wAAAABJRU5ErkJggg==',
+            alt: 'El logotipo',
+            link: 'https://example.org/',
+            crop: { t: 0.1, r: 0, b: 0, l: 0.25 },
+          },
+          {
+            id: 'f-nota',
+            kind: 'shape',
+            shape: 'rect',
+            x: 400,
+            y: 120,
+            w: 200,
+            h: 80,
+            rot: 15,
+            opacity: 0.8,
+            fill: '#FFFFFF',
+            stroke: '#94A3B8',
+            strokeWidth: 1,
+            text: 'Revisar\njunio',
+            size: 18,
+            bold: true,
+            align: 'left',
+            valign: 'top',
+          },
+        ],
         charts: [
           { id: 'g1', type: 'line', range: 'A1:B3', x: 300, y: 40, trend: 'avg', trendPeriod: 3 },
         ],
       },
-      { id: 'b3d0e2f4-5a6c-4e8f-9b1a-7c2d3e4f5a6b', name: 'Resumen', cells: { A1: '=Ventas!B4' } },
+      {
+        id: 'b3d0e2f4-5a6c-4e8f-9b1a-7c2d3e4f5a6b',
+        name: 'Resumen',
+        cells: { A1: '=Ventas!B4' },
+        split: { x: 192, col: 2, y: 96, row: 4 },
+      },
       {
         id: 'd4a1f6b8-1c2e-4a3b-8d5f-9e0a1b2c3d4e',
         name: 'Listas',
@@ -158,6 +210,50 @@ function libroWeb(): SheetModel {
         hideGrid: true,
         hideHeadings: true,
         cells: { A1: 'Enero', A2: 'Febrero' },
+      },
+      // Dos escalas de tiempo: la del autofiltro, con su «entre», y la de una tabla dinámica.
+      {
+        id: '0c5e7a92-3b4d-4f61-8a7e-1f2b3c4d5e6f',
+        name: 'Fechas',
+        cells: { A1: 'Día', B1: 'Total', A2: '46023', B2: '10', A3: '46113', B3: '20' },
+        formats: { A2: { id: 'date' }, A3: { id: 'date' } },
+        styles: { A1: { sup: true, u: true }, B1: { sub: true } },
+        rowGroups: [{ start: 1, end: 2, level: 1 }],
+        summary: { above: true },
+        autofilter: {
+          row: 0,
+          c1: 0,
+          c2: 1,
+          cond: { '0': { op: 'between', a: '01/01/2026', b: '31/03/2026' } },
+        },
+        pivots: [
+          {
+            name: 'Tabla1',
+            source: 'A1:B3',
+            anchor: 'E1',
+            rows: [
+              {
+                field: 0,
+                date: 'months',
+                when: { op: 'after', a: 46000 },
+              },
+            ],
+            cols: [{ field: 1, calc: [{ name: 'Neto', formula: "='10'-'20'" }] }],
+            values: [{ field: 1, fn: 'sum' }],
+            dateFilters: [{ field: 0, from: 46023, to: 46112 }],
+            layout: 'outline',
+            subtotalsTop: true,
+            repeat: true,
+            blank: true,
+            style: 'green',
+            bandRows: true,
+            bandCols: true,
+          },
+        ],
+        slicers: [
+          { id: 'e-filtro', col: 0, dates: 'quarters', x: 40, y: 160 },
+          { id: 'e-tabla', col: 0, pivot: 'Tabla1', dates: 'months', x: 440, y: 160 },
+        ],
       },
     ],
     names: [{ name: 'Total', ref: 'Ventas!$B$4' }],
@@ -180,7 +276,7 @@ describe('el libro de ida y vuelta con Calcus de Fyne', () => {
     expect(s.colIds?.length).toBeGreaterThan(0);
     expect(s.cells.C5).toBe('=SUM(C2:C4)');
     expect(libro.names?.[0]?.ref).toBe('Ventas!$C$5');
-    expect(libro.sheets.map((h) => h.forma)).toEqual([2, undefined, undefined]);
+    expect(libro.sheets.map((h) => h.forma)).toEqual([2, undefined, undefined, 4]);
     // «Resumen» sigue mirando el total de «Ventas», que ha bajado una fila y se ha
     // corrido una columna; antes se quedaba en B4, que ya era otra celda.
     expect(libro.sheets[1]!.cells.A1).toBe('=Ventas!C5');

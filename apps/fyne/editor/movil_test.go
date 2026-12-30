@@ -65,7 +65,7 @@ func TestDockMovilYFabLecturaEnTelefonoVertical(t *testing.T) {
 		t.Fatal("en <768 px el dock inferior móvil debe estar visible")
 	}
 	if !m.dock.btnFormato.Acento || !m.dock.btnInsertar.Acento {
-		t.Fatal("los disparadores A y + del dock móvil deben ir teñidos con acento primary-text")
+		t.Fatal("los disparadores A y + del dock móvil deben llevar el acento")
 	}
 	if m.dock.btnFormato.Size().Height < 44 || m.dock.btnInsertar.Size().Height < 44 || m.cabecera.mas.Size().Height < 44 {
 		t.Fatalf("los disparadores móviles deben medir ≥44 dp: fmt=%v ins=%v mas=%v",

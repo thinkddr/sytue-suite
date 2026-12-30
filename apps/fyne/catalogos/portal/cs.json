@@ -366,11 +366,7 @@
     "other": "Přizpůsobit · {count} skrytých"
   },
   "launcher.disabled": "Vypnuto",
-  "launcher.greeting.afternoon": "Dobré odpoledne",
-  "launcher.greeting.evening": "Dobrý večer",
-  "launcher.greeting.morning": "Dobré ráno",
   "launcher.heading": "Vaše aplikace",
-  "launcher.more": "Další",
   "launcher.noActivity": "Žádná nedávná aktivita",
   "launcher.orgOnlyHelp": "Další informace",
   "launcher.orgOnlyHelpAria": "Další informace: {name}",

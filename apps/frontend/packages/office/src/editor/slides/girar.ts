@@ -72,7 +72,7 @@ export function anguloDelPuntero(
  * es alrededor del centro, se recoloca la caja para que la esquina opuesta —la superior
  * izquierda, girada— no se mueva: es lo que hace PowerPoint. Sin giro coincide con el
  * redimensionado de siempre. `ancho`/`alto` son los px del lienzo (100 %); `min`, el
- * lado mínimo en %.
+ * lado mínimo en %. Con `proporcion` (alto entre ancho, en px), el alto sale del ancho.
  */
 export function redimensionarGirada(
   o: { x: number; y: number; w: number; h: number; rot?: number },
@@ -81,11 +81,14 @@ export function redimensionarGirada(
   ancho: number,
   alto: number,
   min = 4,
+  proporcion?: number,
 ): { x: number; y: number; w: number; h: number } {
   const g = giroDe(o);
   const local = aplicar(girar(-g), { x: dxPx, y: dyPx });
   const wPx = Math.max((min / 100) * ancho, (o.w / 100) * ancho + local.x);
-  const hPx = Math.max((min / 100) * alto, (o.h / 100) * alto + local.y);
+  const hPx = proporcion
+    ? wPx * proporcion
+    : Math.max((min / 100) * alto, (o.h / 100) * alto + local.y);
   // Esquina superior izquierda girada, en px: es la que se queda quieta.
   const w0 = (o.w / 100) * ancho;
   const h0 = (o.h / 100) * alto;
@@ -102,4 +105,17 @@ export function redimensionarGirada(
     w: r((wPx / ancho) * 100),
     h: r((hPx / alto) * 100),
   };
+}
+
+/** Cambia en (dw, dh) % del lienzo los lados de una caja girada, que es lo que hace Mayús +
+ *  flecha: crece por los suyos, y la esquina opuesta se queda quieta como al arrastrar. */
+export function crecerGirada(
+  o: { x: number; y: number; w: number; h: number; rot?: number },
+  dw: number,
+  dh: number,
+  ancho: number,
+  alto: number,
+): { x: number; y: number; w: number; h: number } {
+  const d = aplicar(girar(giroDe(o)), { x: (dw / 100) * ancho, y: (dh / 100) * alto });
+  return redimensionarGirada(o, d.x, d.y, ancho, alto);
 }

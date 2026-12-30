@@ -14,7 +14,7 @@ func TestColocarBloque(t *testing.T) {
 	const bloque = `{"cells":{"B2":"Concepto","C2":"Importe","B3":"Uno","C3":"10","B4":"Total","C4":"=SUM(C3:C3)"},
 "formats":{"C3":{"id":"number","decimals":2}},
 "styles":{"B2":{"fill":"#1F2937","color":"#FFFFFF","tema":"acento"},"C2":{"tema":"acento"}},
-"charts":[{"type":"bar","range":"B2:C3","title":"Ventas"}]}`
+"charts":[{"type":"bar","range":"B2:C3","title":"Ventas","errors":"custom","errorPlus":"C2:C3","errorMinus":"C3"}]}`
 	if !l.ColocarBloque(bloque, 3, 5) { // esquina B2 → D6
 		t.Fatal("un bloque válido se coloca")
 	}
@@ -44,7 +44,7 @@ func TestColocarBloque(t *testing.T) {
 		t.Errorf("el formato de número viaja: %+v", fm)
 	}
 	gs := l.h().graficos
-	if len(gs) != 1 || gs[0].Range != "D6:E7" || gs[0].ID == "" {
+	if len(gs) != 1 || gs[0].Range != "D6:E7" || gs[0].ErrorPlus != "E6:E7" || gs[0].ErrorMinus != "E7:E7" || gs[0].ID == "" {
 		t.Errorf("el gráfico sigue a sus celdas: %+v", gs)
 	}
 	if got := l.Crudo(0, 0); got != "antes" {

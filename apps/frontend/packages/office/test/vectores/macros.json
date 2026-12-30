@@ -166,6 +166,60 @@
       "valor": "alternar"
     },
     {
+      "nombre": "efecto de texto de la galería",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "textEffect",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "red-outline"
+    },
+    {
+      "nombre": "efecto suelto con su color, en Diapos",
+      "kind": "presentation",
+      "editor": "presentation",
+      "cmd": "textEffect",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "glow:#2563EB"
+    },
+    {
+      "nombre": "efecto de texto inválido",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "textEffect",
+      "soloLectura": false,
+      "esperado": "valor",
+      "valor": "outline:red;x"
+    },
+    {
+      "nombre": "raya del subrayado",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "underlineStyle",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "wavy"
+    },
+    {
+      "nombre": "color de la raya, en Diapos",
+      "kind": "presentation",
+      "editor": "presentation",
+      "cmd": "underlineStyle",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "color:#2563EB"
+    },
+    {
+      "nombre": "raya inventada",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "underlineStyle",
+      "soloLectura": false,
+      "esperado": "valor",
+      "valor": "zigzag"
+    },
+    {
       "nombre": "bloque válido",
       "kind": "document",
       "editor": "document",
@@ -740,6 +794,33 @@
       "soloLectura": false,
       "esperado": "valor",
       "valor": "zigzag"
+    },
+    {
+      "nombre": "estilo de tabla",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "tableStyle",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "media-blue"
+    },
+    {
+      "nombre": "una parte del estilo de tabla, en Diapos",
+      "kind": "presentation",
+      "editor": "presentation",
+      "cmd": "tableStyle",
+      "soloLectura": false,
+      "esperado": null,
+      "valor": "parte:total"
+    },
+    {
+      "nombre": "estilo de tabla inventado",
+      "kind": "document",
+      "editor": "document",
+      "cmd": "tableStyle",
+      "soloLectura": false,
+      "esperado": "valor",
+      "valor": "media-fucsia"
     }
   ]
 }

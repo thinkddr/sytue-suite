@@ -95,9 +95,20 @@ func (x *xlsxStyles) numFmtID(code string) int {
 	return id
 }
 
+// subrayadoXlsx es el `u` de una fuente; sin `val`, la raya simple.
+func subrayadoXlsx(st cellStyle) string {
+	switch {
+	case !st.U:
+		return ""
+	case slices.Contains(subrayadosDeCelda, st.UL):
+		return `<u val="` + st.UL + `"/>`
+	}
+	return `<u/>`
+}
+
 func fuenteXlsx(c cellVal) string {
 	st := c.estilo
-	if !c.negrita && !c.cursiva && st.Font == "" && st.Size == 0 && st.Color == "" && !st.U && !st.S && !st.Sup {
+	if !c.negrita && !c.cursiva && st.Font == "" && st.Size == 0 && st.Color == "" && !st.U && !st.S && !st.Sup && !st.Sub {
 		return ""
 	}
 	var b strings.Builder
@@ -111,11 +122,11 @@ func fuenteXlsx(c cellVal) string {
 	if st.S {
 		b.WriteString(`<strike/>`)
 	}
-	if st.U {
-		b.WriteString(`<u/>`)
-	}
+	b.WriteString(subrayadoXlsx(st))
 	if st.Sup {
 		b.WriteString(`<vertAlign val="superscript"/>`)
+	} else if st.Sub {
+		b.WriteString(`<vertAlign val="subscript"/>`)
 	}
 	tam := 11
 	if st.Size > 0 {

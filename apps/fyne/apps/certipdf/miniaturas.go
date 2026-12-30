@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+	"weak"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -158,7 +159,20 @@ type filaMiniaturaRenderer struct {
 	dibujo *canvas.Raster
 	numero *tabular
 
+	// hecha es la miniatura, y de cuál se ha hecho.
 	hecha image.Image
+	de    any
+}
+
+// queImagen dice si dos dibujos son el mismo sin quedarse con ninguno, que son 20 MB; nil es que no se sabe.
+func queImagen(img image.Image) any {
+	switch m := img.(type) {
+	case *image.RGBA:
+		return weak.Make(m)
+	case *image.NRGBA:
+		return weak.Make(m)
+	}
+	return nil
 }
 
 // generar remuestrea el dibujo de la hoja a la miniatura, por dentro del borde.
@@ -167,9 +181,11 @@ func (r *filaMiniaturaRenderer) generar(w, h int) image.Image {
 	if img == nil || w <= 0 || h <= 0 {
 		return image.NewNRGBA(image.Rect(0, 0, max(w, 1), max(h, 1)))
 	}
-	if r.hecha != nil && r.hecha.Bounds().Dx() == w && r.hecha.Bounds().Dy() == h {
+	de := queImagen(img)
+	if r.hecha != nil && de != nil && r.de == de && r.hecha.Bounds().Dx() == w && r.hecha.Bounds().Dy() == h {
 		return r.hecha
 	}
+	r.de = de
 	r.hecha = RecortarPagina(img, float64(anchoMiniatura), float64(altoMiniatura(r.f.pagina)), w, h)
 	return r.hecha
 }
@@ -218,7 +234,6 @@ func (r *filaMiniaturaRenderer) Refresh() {
 	r.fondo.Pintar(fondo, anillo)
 	r.papel.Pintar(ColorPapel, tema.Color("border", v))
 	r.numero.Tenir(tema.Color("text", v))
-	r.hecha = nil
 	r.dibujo.Refresh()
 	r.aro.Pintar(v)
 	r.aro.Ver(r.f.Enfocado())

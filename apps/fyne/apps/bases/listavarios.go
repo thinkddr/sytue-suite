@@ -14,6 +14,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/buscar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -47,7 +48,7 @@ func (p *Pantalla) nuevaListaDeVarios(campo api.BasesField, r api.BasesRecord) *
 	l := &listaDeVarios{p: p, b: p.abierta, campo: campo, marcados: map[string]bool{}, buscar: ui.NuevoBuscador(rotulo)}
 	l.buscar.Rotulo = rotulo
 	l.buscar.AlCambiar(func(string) { l.repintar() })
-	elegidos := cadenasDe(r.Data[campo.ID])
+	elegidos := copiatabla.Cadenas(r.Data[campo.ID])
 	if campo.Kind == api.BasesKindLink {
 		elegidos = r.Links[campo.ID]
 	}

@@ -25,7 +25,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -37,17 +36,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/diapos"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/diapos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+func init() { catalogos.Registrar("slides", catalogos.Docs) }
 
 // Seccion es Sytue Diapos.
 var Seccion = conjunto.Seccion{
@@ -63,7 +68,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Diapos entre la ventana y la barra.
@@ -143,16 +149,25 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	}
 	// «Insertar → Imagen» y «Multimedia → Subir fichero…»: el selector de ficheros del
 	// SISTEMA (elegirImagen, elegirMedio).
-	d.ElegirImagen = elegirImagen
+	d.ElegirImagen = editor.ElegirImagen
 	d.ElegirMedio = elegirMedio
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
-	mount := func(_ cifrado.Cuenta, facade *api.Slides, destinos *guardardrive.Destinos) cifrado.ApplicationView {
+	mount := func(cuenta cifrado.Cuenta, facade *api.Slides, destinos *guardardrive.Destinos) cifrado.ApplicationView {
 		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setSlidesClient(facade)
 		d.Arrancar()
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "slides", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Documentos(ctx, e, "slides", facade.Docs())
+			},
+			AlCopiar: d.Portada().Cargar,
+		})
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
@@ -301,26 +316,6 @@ func importarAperturaDiapos(ctx context.Context, s *sesion.Suite, ap api.Apertur
 		return biblioteca.Importar(nombre, datos, false)
 	}
 	return s.Importar(ctx, ap)
-}
-
-// elegirImagen es «Insertar → Imagen»: el selector de ficheros del SISTEMA
-// (`ficheros.Elegir`), el mismo con el que CertiPDF abre del disco; la web dice
-// `accept="image/*"`.
-//
-// En el móvil `ficheros.Elegir` es el selector del sistema que pone la sesión
-// (`anfitrion/elegir_movil.go`), con lo elegido ya copiado a una ruta.
-func elegirImagen(listo func([]byte, bool)) {
-	editor.ElegirDelSistema(func(rutas []string) {
-		ext := strings.ToLower(filepath.Ext(rutas[0]))
-		if !slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif", ".webp"}, ext) {
-			return
-		}
-		datos, err := os.ReadFile(rutas[0]) //nolint:gosec // G304: la ruta la ha elegido la persona en el diálogo del sistema
-		if err != nil {
-			return
-		}
-		listo(datos, ext == ".jpg" || ext == ".jpeg")
-	})
 }
 
 // elegirMedio es «Multimedia → Subir fichero…»: un audio o un vídeo pequeño, que se

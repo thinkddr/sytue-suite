@@ -174,6 +174,29 @@ func (b *buzonPorTipo) SetNotificationPref(ctx context.Context, p api.HubNotific
 	return out, err
 }
 
+// VISTO EN ROJO: la bandeja nacía con las reglas «listas» hasta que arrancaba la rutina que las
+// pide. Lo que se callaba en ese hueco lo borraba la carga al llegar (ci-mobile, con el runner
+// ocupado: «tras fallar uno de los dos quedan []»).
+func TestLasReglasNoSalenListasAntesDePedirlas(t *testing.T) {
+	d := &buzonDoble{items: avisosDePrueba(), flujo: make(chan api.HubNotification)}
+	v := NuevaVista(traductor(t), nil, time.Date(2026, 9, 21, 12, 0, 0, 0, time.UTC)).ConBuzon(d)
+	for range 2 { // también al volver, con las de la vez anterior
+		v.abrirBandeja()
+		v.mu.Lock()
+		carga := v.avisos.CargaReglas
+		v.mu.Unlock()
+		if carga != ReglasCargando {
+			t.Fatal("recién abierta, la bandeja da por cargadas las reglas y deja tocar los interruptores")
+		}
+		esperar(t, "la carga", func() bool {
+			v.mu.Lock()
+			defer v.mu.Unlock()
+			return v.avisos.CargaReglas == ReglasListas
+		})
+		v.cerrarBandeja()
+	}
+}
+
 // TestCallarPorTipoLlegaAlHub: una fila guarda cada uno de sus tipos y, si alguno falla,
 // solo ese vuelve a su sitio y la fila lo dice; permitir el origen se lleva lo contrario.
 func TestCallarPorTipoLlegaAlHub(t *testing.T) {

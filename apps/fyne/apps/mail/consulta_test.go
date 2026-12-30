@@ -99,7 +99,7 @@ func bandejaConPanel(t *testing.T, consulta string) (*Bandeja, *bandejaRenderer,
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	r := test.WidgetRenderer(b).(*bandejaRenderer)
 	if consulta != "" {
 		r.busqueda.PonerTexto(consulta)
@@ -122,7 +122,7 @@ func TestElPanelDeBusquedaComponeYLanzaLaConsulta(t *testing.T) {
 	}
 	// Con «Limpiar» a la vista, todo cabe en la franja: el campo encoge.
 	fin := r.limpiar.Position().X + r.limpiar.Size().Width
-	if dentro := ui.AnchoPanelBase - tema.Borde; fin > dentro-MargenBusqueda+0.5 {
+	if dentro := ui.AnchoPanel - tema.Borde; fin > dentro-MargenBusqueda+0.5 {
 		t.Errorf("la franja se sale: «Limpiar» acaba en %v y el panel en %v", fin, dentro-MargenBusqueda)
 	}
 	if r.opciones.Position().X <= r.busqueda.Position().X+r.busqueda.Size().Width {

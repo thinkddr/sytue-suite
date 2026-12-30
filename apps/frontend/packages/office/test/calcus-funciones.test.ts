@@ -10,8 +10,10 @@
 import { describe, expect, test } from 'bun:test';
 import { Engine, FormulaError, type CellValue } from '@sytue/formula/motor';
 import v from './vectores/calcus-funciones.json';
-import { chartView, discontinuo } from '../src/editor/sheets/Chart';
-import { celdasEspeciales, vecinaEspecial } from '../src/editor/sheets/especial';
+import { discontinuo } from '../src/editor/sheets/escena';
+import { chartView } from '../src/editor/sheets/vistaGrafico';
+import { TEXTOS_GRAFICO } from './vectores/calcus';
+import { celdasEspeciales, ultimaCelda, vecinaEspecial } from '../src/editor/sheets/especial';
 import { estadisticasDeColumna } from '../src/editor/sheets/estadisticas';
 import {
   altoGirado,
@@ -21,6 +23,7 @@ import {
   saneaBorde,
 } from '../src/editor/sheets/formatoHoja';
 import {
+  origenGrafico,
   A1,
   buildCondDecor,
   parseRangeRef,
@@ -43,13 +46,36 @@ import {
   rellenarSerie,
 } from '../src/editor/sheets/operaciones';
 import { moverRango } from '../src/editor/sheets/mover-rango';
+import {
+  type CambioFigura,
+  medidasImagen,
+  nuevaForma,
+  sanitizeFigure,
+  tintaDe,
+} from '../src/editor/sheets/figuras';
 import { conForma } from '../src/editor/sheets/forma';
-import { filasOrdenadas, pareceCabecera, saneaOrden } from '../src/editor/sheets/ordenar';
+import {
+  condicionDe,
+  limitesDe,
+  paginaDe,
+  periodoDe,
+  tramoDe,
+  tramoDeCondicion,
+} from '../src/editor/sheets/escalaTiempo';
+import type { PivotDate } from '../src/editor/sheets/pivot';
+import {
+  filasOrdenadas,
+  listaSugerida,
+  loQueHay,
+  pareceCabecera,
+  saneaOrden,
+} from '../src/editor/sheets/ordenar';
 import { operarCelda, saneaPegado, type Operacion } from '../src/editor/sheets/pegado';
 import { esPeriodo, tramoDePeriodo } from '../src/editor/sheets/periodos';
 import { conHojaOculta, conHojaVisible } from '../src/editor/sheets/pestana';
 import { dependientes, precedentes } from '../src/editor/sheets/rastreo';
 import { sinCola } from '../src/editor/sheets/rejilla';
+import { posicionTras, type EjeHoja } from '../src/editor/sheets/seguir';
 import {
   saneaSerie,
   serieSugerida,
@@ -62,9 +88,13 @@ import type {
   CellStyle,
   ChartTrend,
   DataValidation,
+  FilterCondition,
   SheetData,
+  SheetFigure,
+  SlideShape,
   SheetModel,
 } from '../src/editor/types';
+import { redimensionarGirada } from '../src/editor/slides/girar';
 import type { ClaseEspecial } from '../src/editor/sheets/especial';
 
 const rango = (s: string): RangeRect => parseRangeRef(s)!;
@@ -122,7 +152,9 @@ describe('vectores compartidos con la app nativa', () => {
           filas.map((_, i) => i),
           claves,
           (c, r) => filas[r]![c]!,
+          (c, r) => (x as { estilos?: CellStyle[][] }).estilos?.[r]?.[c],
         ),
+        x.nota,
       ).toEqual(x.sale);
     }
     for (const x of v.cabeceras) {
@@ -140,6 +172,31 @@ describe('vectores compartidos con la app nativa', () => {
       keys: [{ col: 1 }, { col: 0, desc: true }],
     });
     expect(saneaOrden({ header: true, keys: [{ col: 9 }] }, rc)).toBeNull();
+    // Una columna puede ir una vez por cada color; de izquierda a derecha las claves son filas.
+    const rojo = { by: 'fill', color: '#FF0000' };
+    expect(
+      saneaOrden(
+        { across: true, keys: [{ col: 9, ...rojo }, { col: 9 }, { col: 9, ...rojo }] },
+        rc,
+      ),
+    ).toEqual({
+      header: false,
+      across: true,
+      keys: [{ col: 9, by: 'fill', color: '#ff0000' }, { col: 9 }],
+    });
+  });
+
+  test('lo que hay en una columna y la lista que se sugiere', () => {
+    const celdas = ['mar', '', 'Lun', 'lun '].map((v) => ({ v, style: { fill: '#FF0000' } }));
+    expect(loQueHay(celdas)).toEqual({
+      valores: ['mar', 'Lun'],
+      fill: ['#ff0000'],
+      color: [],
+      icon: [],
+    });
+    const dias = ['lun', 'mar', 'mié'];
+    expect(listaSugerida(['mar', 'Lun'], [['ene'], dias])).toEqual(dias);
+    expect(listaSugerida(['Alta', 'Baja'], [dias])).toEqual(['Alta', 'Baja']);
   });
 
   test('una columna entera no arrastra un millón de celdas vacías', () => {
@@ -152,17 +209,38 @@ describe('vectores compartidos con la app nativa', () => {
   test('ir a especial', () => {
     const h = v.especialesHoja;
     for (const x of v.especiales) {
-      const sale = celdasEspeciales(
-        h.cells,
-        rango(h.rango),
-        x.clase as ClaseEspecial,
-        (c, r) => h.errores.includes(A1(c, r)),
-        (c, r) => (x.saltar as string[]).includes(A1(c, r)),
-      );
+      const sale = celdasEspeciales(h.cells, rango(h.rango), x.clase as ClaseEspecial, {
+        esError: (c, r) => h.errores.includes(A1(c, r)),
+        saltar: (c, r) => (x.saltar as string[]).includes(A1(c, r)),
+        zonas: [],
+        noValida: () => false,
+        activa: { c: 0, r: 0 },
+      });
       expect(sale.map((p) => A1(p.c, p.r))).toEqual(x.sale);
+    }
+    const m = v.especialesMas;
+    for (const x of m.casos) {
+      const sale = celdasEspeciales(m.cells, rango(m.rango), x.clase as ClaseEspecial, {
+        esError: () => false,
+        saltar: () => false,
+        zonas: m.zonas.map(rango),
+        noValida: (c, r) => m.noValidas.includes(A1(c, r)),
+        activa: celda(m.activa),
+      });
+      expect([x.clase, ...sale.map((p) => A1(p.c, p.r))]).toEqual([x.clase, ...x.sale]);
     }
     for (const x of v.vecinas)
       expect(vecinaEspecial(x.celdas.map(celda), celda(x.desde), x.dir as 1 | -1)).toBe(x.sale);
+  });
+
+  test('la última celda', () => {
+    for (const x of v.ultimas) {
+      const p = ultimaCelda(x.hoja as unknown as SheetData, {
+        col: (c) => (x.colsOcultas ?? []).includes(c),
+        fila: (r) => (x.filasOcultas ?? []).includes(r),
+      });
+      expect(A1(p.c, p.r), x.nota).toBe(x.sale);
+    }
   });
 
   test('operar al pegar y transponer una fórmula', () => {
@@ -195,7 +273,10 @@ describe('vectores compartidos con la app nativa', () => {
   test('la tendencia pintada en cada tipo de gráfico', () => {
     for (const x of v.graficos) {
       const get = motorDe(hojaDe({ cells: x.cells }));
-      const vista = chartView(sanitizeChartSpec(x.spec)!, get, 'Otros', (n) => `T ${n}`);
+      const vista = chartView(sanitizeChartSpec(x.spec)!, get, {
+        ...TEXTOS_GRAFICO,
+        tendencia: (n) => `T ${n}`,
+      });
       const trazos = vista.scene.marks.flatMap((m) =>
         m.k === 'path'
           ? [
@@ -311,6 +392,11 @@ describe('los cambios de la hoja, enteros', () => {
     }
   });
 
+  test('de dónde salen los datos de un gráfico', () => {
+    for (const x of v.origenesGrafico)
+      expect(origenGrafico(x.texto, x.hojas, x.activa) as unknown, x.texto).toEqual(x.sale);
+  });
+
   test('cortar y pegar es mover', () => {
     for (const x of v.cortes) {
       const libro = { active: 0, ...x.libro } as unknown as SheetModel;
@@ -404,6 +490,61 @@ describe('los cambios de la hoja, enteros', () => {
       const ajenas = Object.keys(sale.sheets[0]!).filter((k) => !anterior.has(k));
       expect([x.nota, ajenas.length > 0]).toEqual([x.nota, x.sale > 0]);
       if (x.sale === 0) expect(JSON.stringify(sale)).toBe(JSON.stringify(m));
+    }
+  });
+
+  test('las figuras de una hoja', () => {
+    for (const x of v.figuras.casos)
+      expect([x.nota, sanitizeFigure(x.entra)] as unknown).toEqual([x.nota, x.sale]);
+    for (const x of v.figuras.tintas)
+      expect([x.nota, tintaDe(x as CambioFigura as SheetFigure)]).toEqual([x.nota, x.sale]);
+    for (const [nw, nh, w, h] of v.figuras.imagenes)
+      expect(medidasImagen(nw!, nh!)).toEqual({ w: w!, h: h! });
+    for (const x of v.figuras.nuevas) {
+      const { id, ...f } = nuevaForma(x.que as SlideShape, 40, 24);
+      expect(id).not.toBe('');
+      expect(f as unknown).toEqual(x.sale);
+    }
+    for (const x of v.figuras.tamanos) {
+      const o = { x: 10, y: 20, w: 100, h: 50, rot: x.giro };
+      const r = redimensionarGirada(o, x.mueve[0]!, x.mueve[1]!, 100, 100, 8, x.proporcion);
+      expect([x.nota, r.x, r.y, r.w, r.h]).toEqual([x.nota, ...x.sale]);
+    }
+  });
+
+  test('lo que flota sigue a la celda que tiene debajo', () => {
+    for (const x of v.seguir) {
+      const eje = (e: { medidas: Record<string, number>; ocultas: number[] }): EjeHoja => ({
+        origen: x.origen,
+        mide: (i) => (e.ocultas.includes(i) ? 0 : (e.medidas[i] ?? x.serie)),
+      });
+      expect([x.nota, posicionTras(x.p, eje(x.antes), eje(x.despues), x.d)]).toEqual([
+        x.nota,
+        x.sale,
+      ]);
+    }
+  });
+
+  test('la escala de tiempo', () => {
+    for (const x of v.escala.periodos) {
+      const nivel = x.nivel as PivotDate;
+      const i = periodoDe(nivel, x.dia);
+      const { from, to } = tramoDe(nivel, i);
+      expect([x.nivel, x.dia, i, from, to]).toEqual([x.nivel, x.dia, x.sale, ...x.tramo]);
+      expect([x.nivel, x.dia, paginaDe(nivel, i)]).toEqual([x.nivel, x.dia, x.pagina]);
+    }
+    for (const x of v.escala.condiciones)
+      expect(condicionDe({ from: x.tramo[0]!, to: x.tramo[1]! }, x.horas) as unknown).toEqual(
+        x.sale,
+      );
+    for (const x of v.escala.tramos) {
+      const sale = tramoDeCondicion(x.cond as FilterCondition);
+      expect(sale && [sale.from, sale.to]).toEqual(x.sale);
+    }
+    for (const x of v.escala.limites) {
+      const sale = limitesDe(x.valores);
+      expect(sale && [sale.from, sale.to]).toEqual(x.sale);
+      expect(sale?.horas ?? false).toBe(x.horas);
     }
   });
 

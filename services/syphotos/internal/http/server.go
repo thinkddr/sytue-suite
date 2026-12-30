@@ -6,6 +6,7 @@ package http
 import (
 	"context"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -56,9 +57,22 @@ type Deps struct {
 // otro es volver al OOM.
 const MaxDerivadasSimultaneas = 2
 
+// plazoDeExportar: la foto entera con su receta. Reducir el ruido, dar claridad y enfocar 24
+// Mpx son unos 10 s de CPU en el equipo de pruebas, y se hacen de una en una: con los 30 s de
+// las demás, exportar una edición con varias capas acababa en un 504.
+const plazoDeExportar = 2 * time.Minute
+
+// plazoDe es el plazo de las peticiones que tardan más que las demás; cero, el de siempre.
+func plazoDe(r *http.Request) time.Duration {
+	if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/api/v1/assets/") && strings.HasSuffix(r.URL.Path, "/export") {
+		return plazoDeExportar
+	}
+	return 0
+}
+
 // NewRouter construye el router completo de Sytue Photos.
 func NewRouter(d Deps) http.Handler {
-	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: 30 * time.Second})
+	r := httpx.NewRouter(httpx.RouterOptions{RequestTimeout: 30 * time.Second, RequestTimeoutFor: plazoDe})
 	httpx.MountHealth(r, d.Cfg.Version, 3*time.Second, d.ReadyCheckers...)
 
 	h := &Handlers{

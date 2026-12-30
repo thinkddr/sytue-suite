@@ -68,6 +68,7 @@ func (l *Libro) PonerMedidas(col bool, indices []int, p medidaPedida) bool {
 	if mismasMedidas(medidas, nuevas) {
 		return false
 	}
+	rejilla := l.rejillaDe()
 	l.anotar()
 	l.version++
 	if col {
@@ -75,6 +76,7 @@ func (l *Libro) PonerMedidas(col bool, indices []int, p medidaPedida) bool {
 	} else {
 		h.altos = nuevas
 	}
+	l.seguirCeldas(rejilla, nil)
 	return true
 }
 
@@ -201,8 +203,9 @@ func (c *Lienzo) pedirMedida(ctx *editor.Contexto, cmd editor.Comando) {
 	if lienzo == nil {
 		return
 	}
-	ui.Pregunta(ctx.Traducir(clave), strconv.FormatFloat(float64(actual), 'f', -1, 32),
-		ctx.Traducir("ui.cancel"), ctx.Traducir("ui.save"), ctx.Traducir("ui.required"), func(v string) {
+	ui.PreguntaCon(ctx.Traducir(clave), strconv.FormatFloat(float64(actual), 'f', -1, 32),
+		ctx.Traducir("ui.cancel"), ctx.Traducir("ui.save"), ctx.Traducir("ui.required"),
+		ui.OpcionesPregunta{Lienzo: ui.AreaUtil(lienzo)}, func(v string) {
 			if strings.TrimSpace(v) != "" {
 				ctx.Mandar(cmd, v)
 			}

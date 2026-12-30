@@ -265,6 +265,9 @@ func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente str
 	if imp.CopiaAparte() {
 		fuente = ""
 	}
+	if fuente != "" {
+		imp = imp.Anclado()
+	}
 	doc, creado, err := a.Svc.CreateDesde(ctx, imp.Kind, imp.Title, fuente)
 	if err != nil {
 		return api.Document{}, err
@@ -283,6 +286,11 @@ func (a *AbrirArchivo) importar(ctx context.Context, ap api.Apertura, fuente str
 			anclados = nil
 			a.sinComentarios.Store(doc.ID, true)
 		}
+	}
+	// Los medios, también antes: el contenido los cita, y una presentación que ha perdido la voz
+	// al abrirla no se distingue de una que no la tenía.
+	if err := a.Svc.SubirMedios(ctx, doc.ID, imp.Media); err != nil {
+		return api.Document{}, err
 	}
 	imp.Content = imp.ContenidoConMarks(anclados)
 	if imp.Content != "" {

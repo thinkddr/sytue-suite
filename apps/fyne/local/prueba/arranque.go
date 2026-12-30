@@ -4,7 +4,7 @@
 // Package prueba monta el `main` de verdad de una app de Sytue Office en el driver de
 // pruebas de Fyne, recién instalada, para los guardianes de la edición
 // (apps/fyne/PLAN-EDICION-LOCAL.md §8.1). Solo lo importan los `_test.go` de
-// `cmd-local/*`: ningún binario de la edición lo enlaza
+// `cmd-local/*` y de `cmd/*`: ningún binario de la edición lo enlaza
 // (TestLasAppsLocalesNoEnlazanCifradoNiMatrix, en `local`).
 package prueba
 
@@ -49,6 +49,87 @@ var Espera = 1500 * time.Millisecond
 //
 // Con SYTUE_ARRANQUE_CAPTURAS=<carpeta>, deja allí la captura de la pantalla inicial.
 func Arrancar(t *testing.T, app string, principal func()) {
+	t.Helper()
+	arrancar(t, app, principal)
+	for _, d := range carpetasConectadas(t) {
+		if _, err := os.Stat(d); err == nil {
+			t.Errorf("%s: escribe en %s, que es de la edición conectada", app, d)
+		}
+	}
+}
+
+// ArrancarSinCuenta es [Arrancar] para el `main` de una app de siempre (`cmd/*`), que recién
+// instalada trabaja sin cuenta (ADR 0116): lo mismo —ni una conexión, el portero a cargo de
+// la red, su pantalla pintada, sus datos en su sitio— y, además, que abrió sin cuenta y no
+// dejó rastro de sesión. De la suite solo puede haber creado la carpeta de los ajustes, al
+// mirar si ya se había entrado alguna vez.
+func ArrancarSinCuenta(t *testing.T, app string, principal func()) {
+	t.Helper()
+	t.Cleanup(func() { espacio.Incrustar()() }) // lo que main puso
+	arrancar(t, app, principal)
+	if !espacio.Incrustada() {
+		t.Errorf("%s: recién instalada no abre sin cuenta", app)
+	}
+	for _, d := range carpetasConectadas(t) {
+		if es, _ := os.ReadDir(d); len(es) > 0 {
+			t.Errorf("%s: sin cuenta escribe %s en %s, que es de la sesión de la suite", app, es[0].Name(), d)
+		}
+	}
+}
+
+// ArrancarConjuntoSinCuenta es [ArrancarSinCuenta] para un binario que lleva cuantas apps
+// dentro (las tiendas de Apple, `conjunto`): además de la principal, abre cada una, comprueba
+// que pinta su pantalla sin intentar ninguna conexión, la cierra y la vuelve a abrir.
+func ArrancarConjuntoSinCuenta(t *testing.T, app string, cuantas int, principal func()) {
+	t.Helper()
+	t.Cleanup(func() { local.PonerAppsDentro(nil); api.EnElConjunto = nil })
+	ArrancarSinCuenta(t, app, principal)
+	apps := local.AppsDentro()
+	if len(apps) != cuantas+1 {
+		t.Fatalf("%s: lleva %d apps dentro; quiero %d", app, len(apps)-1, cuantas)
+	}
+	t.Cleanup(red.VigilarDePrueba(func(i red.Intento) {
+		t.Errorf("%s: intenta una conexión: %+v", app, i)
+	}))
+	ventanas := func() []fyne.Window { return slices.Clone(fyne.CurrentApp().Driver().AllWindows()) }
+	for _, x := range apps[1:] {
+		for vez := range 2 {
+			antes := ventanas()
+			if err := x.Abrir(""); err != nil {
+				t.Fatalf("%s: %v", x.Marca.Clave(), err)
+			}
+			time.Sleep(Espera / 5)
+			nuevas := slices.DeleteFunc(ventanas(), func(w fyne.Window) bool { return slices.Contains(antes, w) })
+			if len(nuevas) != 1 {
+				t.Fatalf("%s: a la vez %d abre %d ventanas", x.Marca.Clave(), vez+1, len(nuevas))
+			}
+			foto := nuevas[0].Canvas().Capture()
+			if dir := os.Getenv("SYTUE_ARRANQUE_CAPTURAS"); dir != "" {
+				guardar(t, filepath.Join(dir, app+"-"+x.Marca.Clave()+".png"), foto)
+			}
+			if n := colores(foto); n < 4 {
+				t.Errorf("%s: no pinta nada (%d colores en %v)", x.Marca.Clave(), n, foto.Bounds().Size())
+			}
+			nuevas[0].Close()
+		}
+	}
+}
+
+// carpetasConectadas son las de la suite con cuenta: sus ajustes y su caché.
+func carpetasConectadas(t *testing.T) []string {
+	t.Helper()
+	config, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache, err := os.UserCacheDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return []string{filepath.Join(config, "sytue"), filepath.Join(cache, "sytue")}
+}
+
+func arrancar(t *testing.T, app string, principal func()) {
 	t.Helper()
 	casa, err := os.MkdirTemp("", "sytue-office-"+app+"-")
 	if err != nil {
@@ -140,7 +221,7 @@ func Arrancar(t *testing.T, app string, principal func()) {
 		t.Errorf("%s: recién instalada intenta una conexión: %+v", app, i)
 	}
 	comprobarPortero(t, app)
-	comprobarCarpetas(t, app, casa, config, cache)
+	comprobarCarpetas(t, app, casa, config)
 }
 
 // comprobarPortero: la red del proceso, a cargo del portero (lo que no pase por él falla
@@ -155,15 +236,10 @@ func comprobarPortero(t *testing.T, app string) {
 	}
 }
 
-// comprobarCarpetas es R-CONVIVE: nada en las carpetas de la edición conectada, lo de la
-// edición donde va y, sin configurar nada, ningún secreto guardado.
-func comprobarCarpetas(t *testing.T, app, casa, config, cache string) {
+// comprobarCarpetas es R-CONVIVE: lo de la edición donde va y, sin configurar nada, ningún
+// secreto guardado.
+func comprobarCarpetas(t *testing.T, app, casa, config string) {
 	t.Helper()
-	for _, d := range []string{filepath.Join(config, "sytue"), filepath.Join(cache, "sytue")} {
-		if _, err := os.Stat(d); err == nil {
-			t.Errorf("%s: escribe en %s, que es de la edición conectada", app, d)
-		}
-	}
 	for _, d := range []string{filepath.Join(config, espacio.Carpeta), filepath.Join(casa, espacio.CarpetaDatos)} {
 		if fi, err := os.Stat(d); err != nil || !fi.IsDir() {
 			t.Errorf("%s: no está %s: %v", app, d, err)

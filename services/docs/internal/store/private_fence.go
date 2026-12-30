@@ -20,7 +20,7 @@ var errOfficeStateMissing = errors.New("docs: owner state must be committed befo
 // entire S3 effect, paired with the source capture's exclusive side.
 func (s *Store) WithLegacyOfficeObjectWrite(ctx context.Context, key string, write func() error) error {
 	parts := strings.SplitN(key, "/", 4)
-	if len(parts) != 4 || parts[0] != "docs" || parts[2] != "snapshots" && parts[2] != "exports" || parts[3] == "" {
+	if len(parts) != 4 || parts[0] != "docs" || parts[2] != "snapshots" && parts[2] != "exports" && parts[2] != "media" || parts[3] == "" {
 		return pg.ErrPrivateStorageScope
 	}
 	return s.WithLegacyDocumentEffect(ctx, parts[1], write)

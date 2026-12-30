@@ -29,9 +29,20 @@ const maxPixeles = 16_000_000
 // SinAlt, para que quien exporta pueda avisar.
 type Imagen struct {
 	Datos       []byte  // PNG, JPEG o GIF
+	Lamina      *Lamina // en lugar de Datos
 	Ancho, Alto float64 // puntos; 0 = tamaño natural a 96 ppp
 	Alt         string
 	Alinear     Alineacion
+	Flota       Flota   // en un renglón, a un lado del texto
+	Baja        float64 // en un renglón, lo que queda por debajo de la línea base
+}
+
+// Lamina es una imagen vectorial: los operadores y los rótulos de un Dibujo. Al encogerla, encoge
+// también su texto.
+type Lamina struct {
+	Operadores  string
+	Rotulos     []Rotulo
+	Ancho, Alto float64 // lo que mide sin encoger
 }
 
 type imgUsada struct {
@@ -95,12 +106,8 @@ func aRGB(img image.Image) (rgb, alfa []byte) {
 	return rgb, nil
 }
 
-// escribirImagenes emite los XObject y devuelve el diccionario /XObject de los recursos.
-func (d *Doc) escribirImagenes(s *salida) string {
-	if len(d.ordenImg) == 0 {
-		return ""
-	}
-	var refs []string
+// escribirImagenes emite los XObject y devuelve sus entradas en los recursos.
+func (d *Doc) escribirImagenes(s *salida) (refs []string) {
 	for _, im := range d.ordenImg {
 		base := "/Type /XObject /Subtype /Image /Width " + strconv.Itoa(im.w) + " /Height " + strconv.Itoa(im.h) + " /BitsPerComponent 8"
 		cs := " /ColorSpace /DeviceRGB"
@@ -119,45 +126,74 @@ func (d *Doc) escribirImagenes(s *salida) string {
 		}
 		refs = append(refs, "/"+im.nombre+" "+strconv.Itoa(im.obj)+" 0 R")
 	}
-	return " /XObject << " + strings.Join(refs, " ") + " >>"
+	return refs
 }
 
 // imagenLay es una imagen ya dimensionada, lista para colocar.
 type imagenLay struct {
 	im     *imgUsada
+	lamina *Lamina // en lugar de im
 	w, h   float64
 	alt    string
 	figura *Elem
 	alinea Alineacion
+	flota  Flota
+	baja   float64
 }
 
-// maquetarImagen dimensiona la imagen para que quepa en ancho × alto máximos, sin deformarla,
-// y crea su Figure (con /Alt) bajo padre si tiene texto alternativo.
+// maquetarImagen dimensiona la imagen y crea su Figure bajo padre.
 func (d *Doc) maquetarImagen(padre *Elem, img Imagen, ancho, alto float64) (*imagenLay, error) {
-	im, err := d.imagen(img.Datos)
-	if err != nil {
-		return nil, err
+	l, err := d.medirImagen(img, ancho, alto)
+	if err == nil {
+		l.figurar(d, padre, true)
+	}
+	return l, err
+}
+
+// AdmiteImagen dice si esos datos se pueden incrustar.
+func (d *Doc) AdmiteImagen(datos []byte) bool {
+	_, err := d.imagen(datos)
+	return err == nil
+}
+
+// medirImagen dimensiona la imagen para que quepa en ancho × alto máximos, sin deformarla.
+func (d *Doc) medirImagen(img Imagen, ancho, alto float64) (*imagenLay, error) {
+	var im *imgUsada
+	var propioW, propioH float64
+	if img.Lamina != nil {
+		propioW, propioH = img.Lamina.Ancho, img.Lamina.Alto
+	} else {
+		var err error
+		if im, err = d.imagen(img.Datos); err != nil {
+			return nil, err
+		}
+		propioW, propioH = float64(im.w)*0.75, float64(im.h)*0.75
 	}
 	w, h := img.Ancho, img.Alto
 	switch {
 	case w <= 0 && h <= 0:
-		w, h = float64(im.w)*0.75, float64(im.h)*0.75
+		w, h = propioW, propioH
 	case w <= 0:
-		w = h * float64(im.w) / float64(im.h)
+		w = h * propioW / propioH
 	case h <= 0:
-		h = w * float64(im.h) / float64(im.w)
+		h = w * propioH / propioW
 	}
-	if k := min(1, ancho/w, alto/h); k < 1 {
-		w, h = w*k, h*k
-	}
-	l := &imagenLay{im: im, w: w, h: h, alt: strings.TrimSpace(img.Alt), alinea: img.Alinear}
-	if l.alt != "" {
-		l.figura = d.nuevo("Figure", padre, true)
+	k := min(1, ancho/w, alto/h)
+	w, h = w*k, h*k
+	return &imagenLay{im: im, lamina: img.Lamina, w: w, h: h, alt: strings.TrimSpace(img.Alt), alinea: img.Alinear, flota: img.Flota, baja: img.Baja * k}, nil
+}
+
+// figurar crea la Figure de la imagen (con /Alt) bajo padre si tiene texto alternativo; eager, como en
+// nuevo.
+func (l *imagenLay) figurar(d *Doc, padre *Elem, eager bool) {
+	switch {
+	case d.mudo: // es un adorno: ni figura ni aviso
+	case l.alt != "":
+		l.figura = d.nuevo("Figure", padre, eager)
 		l.figura.alt = l.alt
-	} else {
+	default:
 		d.sinAlt++
 	}
-	return l, nil
 }
 
 // SinAlt cuenta las imágenes escritas como artefacto por no tener texto alternativo.
@@ -165,6 +201,10 @@ func (d *Doc) SinAlt() int { return d.sinAlt }
 
 // dibujarImagen coloca la imagen con su esquina superior izquierda en (x, ysup).
 func (d *Doc) dibujarImagen(l *imagenLay, x, ysup float64) {
+	if l.lamina != nil {
+		d.dibujarLamina(l, x, ysup)
+		return
+	}
 	op := fmt.Sprintf("q %s 0 0 %s %s %s cm /%s Do Q\n", ftoa(l.w), ftoa(l.h), ftoa(x), ftoa(ysup-l.h), l.im.nombre)
 	if l.figura != nil {
 		d.abrirMC(l.figura)
@@ -172,6 +212,20 @@ func (d *Doc) dibujarImagen(l *imagenLay, x, ysup float64) {
 		return
 	}
 	d.artefacto(func(b *strings.Builder) { b.WriteString(op) })
+}
+
+func (d *Doc) dibujarLamina(l *imagenLay, x, ysup float64) {
+	if l.figura == nil && !d.mudo {
+		d.Adorno(func() { d.dibujarLamina(l, x, ysup) })
+		return
+	}
+	f := l.figura
+	if f == nil {
+		f = &Elem{Tipo: "Figure"} // de un adorno, no va a ningún sitio
+	}
+	d.abrirMC(f)
+	d.operar(l.lamina.Operadores, l.lamina.Rotulos, x, ysup, l.w/l.lamina.Ancho, f)
+	d.cerrarMC()
 }
 
 // Imagen escribe una imagen en el flujo del documento, en su propio bloque.
@@ -195,4 +249,13 @@ func (d *Doc) Imagen(img Imagen) error {
 	d.dibujarImagen(l, x, d.y)
 	d.y -= l.h + 6
 	return nil
+}
+
+// MedidasImagen es lo que mide una imagen, en píxeles, si se puede incrustar.
+func MedidasImagen(datos []byte) (w, h float64, err error) {
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(datos))
+	if err != nil || cfg.Width <= 0 || cfg.Height <= 0 {
+		return 0, 0, fmt.Errorf("%w: cabecera o tamaño", ErrImagen)
+	}
+	return float64(cfg.Width), float64(cfg.Height), nil
 }

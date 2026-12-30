@@ -85,7 +85,7 @@
 // # Comprobar un NIF-IVA en VIES (vies.go)
 //
 // No es una ruta: la pantalla lo pide directamente (`Pantalla.ComprobarVIES`, que pone
-// cmd-local/erp) y solo cuando la persona pulsa «Comprobar en VIES». Sale el prefijo y
+// local/apps/erp) y solo cuando la persona pulsa «Comprobar en VIES». Sale el prefijo y
 // el número al servicio de la Comisión Europea por el permiso puntual del portero
 // (propósito `vies`); lo contestado se enseña junto a lo propuesto y no cambia nada.
 //

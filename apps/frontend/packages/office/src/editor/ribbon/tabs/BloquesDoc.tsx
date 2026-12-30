@@ -21,9 +21,11 @@ import { useT } from '../../context';
 import { useRef, useState } from 'preact/hooks';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
 import { getEditorRoot } from '../../canvas/exec';
+import { GaleriaFormas } from '../../GaleriaFormas';
 import { EditorIcon } from '../../icons';
 import {
   CONTENT_PALETTE,
+  RibbonButton,
   RibbonColorSwatch,
   RibbonGroup,
   RibbonSelect,
@@ -33,22 +35,29 @@ import {
   FIELD_CLASS as RIBBON_FIELD,
   useBloqueado,
 } from '../primitives';
-import type { SlideChartType } from '../../types';
+import { AspectoDelGrafico } from '../../slides/AspectoDelGrafico';
+import type { CambioDeGrafico } from '../../slides/AspectoDelGrafico';
+import {
+  claseDeGrafico,
+  CLASES_DE_GRAFICO,
+  ROTULO_DE_CLASE,
+  tipoDeClase,
+} from '../../slides/grafico';
+import type { ClaseGrafico } from '../../slides/grafico';
+import type { EditorContext } from '../../types';
 import {
   chartFigureHtml,
   chartSvg,
-  DOC_CHART_TYPES,
-  DOC_SHAPES,
-  newChartGrid,
-  parseChartGrid,
-  sanitizeChartType,
+  atributosDeGrafico,
+  leerGrafico,
+  nuevoGrafico,
   sanitizeShapeConfig,
   sanitizeSize,
-  serializeChartGrid,
   shapeFigureHtml,
   shapeSvg,
+  formaNueva,
 } from '../../docblocks';
-import type { DocShapeConfig } from '../../docblocks';
+import type { DocChart, DocShapeConfig } from '../../docblocks';
 
 // El anillo canónico vive en `@sytue/ui/styles.css` (.sytue-focus-ring): una sola
 // definición para toda la suite, en vez de la copia que cada fichero perdía a su manera.
@@ -136,7 +145,7 @@ export const insertBlock = (
 
 /* ---------- Grupo «Formas» ---------- */
 
-export function FormasDocGroup(): JSX.Element {
+export function FormasDocGroup({ ctx }: { ctx: EditorContext }): JSX.Element {
   const bloqueado = useBloqueado('figure');
   const t = useT();
   const { open, setOpen, rootRef } = usePopover();
@@ -196,7 +205,7 @@ export function FormasDocGroup(): JSX.Element {
 
   /** Inserta una forma por defecto en el caret y pasa a modo edición. */
   const insert = (shape: DocShapeConfig['shape']): void => {
-    const next = sanitizeShapeConfig({ shape });
+    const next = formaNueva(shape);
     const id = tmpId();
     const fig = insertBlock(capturedRef.current, shapeFigureHtml(next, id), id);
     if (!fig) return;
@@ -228,43 +237,17 @@ export function FormasDocGroup(): JSX.Element {
         </button>
 
         {open && (
-          <div
-            role="group"
-            aria-label={t('blocks.shapes')}
-            class={`${POPOVER_SHELL} left-0 w-64 p-2`}
-          >
+          <div role="group" aria-label={t('blocks.shapes')} class={`${POPOVER_SHELL} left-0 p-2`}>
             <p class="text-text-muted m-0 mb-1 text-xs">
               {editing ? t('shape.editHint') : t('shape.pickHint')}
             </p>
-            <div class="grid grid-cols-6 gap-0.5">
-              {DOC_SHAPES.map((s) => {
-                const active = editing && cfg.shape === s.id;
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    class={
-                      'inline-flex h-8 w-8 items-center justify-center rounded-sm ' +
-                      (active
-                        ? 'bg-selected text-text'
-                        : 'text-text-muted hover:bg-bg-subtle hover:text-text') +
-                      ' ' +
-                      FOCUS_RING
-                    }
-                    aria-label={
-                      editing
-                        ? t('shape.changeTo', { kind: t(s.labelKey).toLowerCase() })
-                        : t('shape.insert', { kind: t(s.labelKey).toLowerCase() })
-                    }
-                    title={t(s.labelKey)}
-                    aria-pressed={active}
-                    onClick={() => onShape(s.id)}
-                  >
-                    <EditorIcon name={s.id} />
-                  </button>
-                );
-              })}
-            </div>
+            <GaleriaFormas
+              activa={editing ? cfg.shape : undefined}
+              rotulo={(kind) =>
+                t(editing ? 'shape.changeTo' : 'shape.insert', { kind: kind.toLowerCase() })
+              }
+              onElegir={onShape}
+            />
 
             {editing && (
               <div class="mt-2 flex flex-col gap-1.5">
@@ -276,6 +259,7 @@ export function FormasDocGroup(): JSX.Element {
                     color={cfg.fill}
                     palette={FILL_PALETTE}
                     onPick={(c) => update({ fill: c })}
+                    degradados
                   />
                   <RibbonColorSwatch
                     icon="textColor"
@@ -327,6 +311,13 @@ export function FormasDocGroup(): JSX.Element {
           </div>
         )}
       </div>
+      <RibbonButton
+        commandId="insertTextBox"
+        icon="textBox"
+        active={ctx.fmt.textBox !== ''}
+        disabled={ctx.fmt.textBox !== ''}
+        onAction={() => ctx.exec('insertTextBox')}
+      />
     </RibbonGroup>
   );
 }
@@ -335,33 +326,38 @@ export function FormasDocGroup(): JSX.Element {
 
 const CHART_MAX_ROWS = 60;
 const CHART_MAX_COLS = 12;
-const CHART_TYPE_OPTIONS = DOC_CHART_TYPES.map((t) => ({ value: t.id, label: t.label }));
 
 export function GraficoDocGroup(): JSX.Element {
   const bloqueado = useBloqueado('grafico');
   const t = useT();
   const { open, setOpen, rootRef } = usePopover();
   const [editing, setEditing] = useState(false);
-  const [type, setType] = useState<SlideChartType>('bar');
-  const [grid, setGrid] = useState<string[][]>(() => newChartGrid());
+  const [chart, setChart] = useState<DocChart>(() => nuevoGrafico('bar'));
+  const { grid } = chart;
   const figRef = useRef<HTMLElement | null>(null);
   const capturedRef = useRef<Range | null>(null);
 
   /** Re-hornea la figura activa (data-* fuente de verdad + SVG) y emite input. */
-  const rebake = (fig: HTMLElement, t: SlideChartType, g: string[][]): void => {
+  const rebake = (fig: HTMLElement, c: DocChart): void => {
     const root = getEditorRoot();
     if (!root || !root.contains(fig)) return;
-    fig.setAttribute('data-chart-type', t);
-    fig.setAttribute('data-chart-grid', serializeChartGrid(g));
-    fig.innerHTML = chartSvg(t, g);
+    for (const [k, v] of Object.entries(atributosDeGrafico(c))) {
+      if (v === undefined) fig.removeAttribute(k);
+      else fig.setAttribute(k, v);
+    }
+    fig.innerHTML = chartSvg(c);
     root.dispatchEvent(new Event('input', { bubbles: true }));
   };
 
-  const update = (t: SlideChartType, g: string[][]): void => {
-    setType(t);
-    setGrid(g);
-    if (figRef.current) rebake(figRef.current, t, g);
+  /** Cambia el gráfico; lo que llega como `undefined` se quita. */
+  const update = (cambio: CambioDeGrafico): void => {
+    const c = Object.fromEntries(
+      Object.entries({ ...chart, ...cambio }).filter(([, v]) => v !== undefined),
+    ) as unknown as DocChart;
+    setChart(c);
+    if (figRef.current) rebake(figRef.current, c);
   };
+  const setGrid = (g: string[][]): void => update({ grid: g });
 
   const openPanel = (): void => {
     if (open) {
@@ -373,8 +369,7 @@ export function GraficoDocGroup(): JSX.Element {
     capturedRef.current = root ? captureRange(root) : null;
     figRef.current = fig;
     if (fig) {
-      setType(sanitizeChartType(fig.getAttribute('data-chart-type')));
-      setGrid(parseChartGrid(fig.getAttribute('data-chart-grid')));
+      setChart(leerGrafico((a) => fig.getAttribute(a)));
       setEditing(true);
     } else {
       setEditing(false);
@@ -383,45 +378,37 @@ export function GraficoDocGroup(): JSX.Element {
   };
 
   /** Inserta un gráfico por defecto en el caret y pasa a modo edición. */
-  const insert = (t: SlideChartType): void => {
-    const g = newChartGrid();
+  const insert = (clase: ClaseGrafico): void => {
+    const c = nuevoGrafico(clase);
     const id = tmpId();
-    const fig = insertBlock(capturedRef.current, chartFigureHtml(t, g, id), id);
+    const fig = insertBlock(capturedRef.current, chartFigureHtml(c, id), id);
     if (!fig) return;
     figRef.current = fig;
-    setType(t);
-    setGrid(g);
+    setChart(c);
     setEditing(true);
   };
 
   const setCell = (r: number, c: number, val: string): void =>
-    update(
-      type,
+    setGrid(
       grid.map((row, ri) => (ri === r ? row.map((cell, ci) => (ci === c ? val : cell)) : row)),
     );
 
   const cols = grid[0]?.length ?? 1;
   const addRow = (): void => {
     if (grid.length >= CHART_MAX_ROWS) return;
-    update(type, [...grid, Array.from({ length: cols }, () => '')]);
+    setGrid([...grid, Array.from({ length: cols }, () => '')]);
   };
   const addCol = (): void => {
     if (cols >= CHART_MAX_COLS) return;
-    update(
-      type,
-      grid.map((r) => [...r, '']),
-    );
+    setGrid(grid.map((r) => [...r, '']));
   };
   const delRow = (): void => {
     if (grid.length <= 2) return; // deja cabecera + una fila de datos
-    update(type, grid.slice(0, -1));
+    setGrid(grid.slice(0, -1));
   };
   const delCol = (): void => {
     if (cols <= 2) return; // deja rótulos + una serie
-    update(
-      type,
-      grid.map((r) => r.slice(0, -1)),
-    );
+    setGrid(grid.map((r) => r.slice(0, -1)));
   };
 
   return (
@@ -449,13 +436,18 @@ export function GraficoDocGroup(): JSX.Element {
               class={`${POPOVER_SHELL} left-0 w-80 max-w-[calc(100vw-16px)] p-2`}
             >
               <label class="text-text-muted mb-1.5 flex items-center justify-between gap-2 text-xs">
-                Tipo
+                {t('chart.field.type')}
                 <RibbonSelect
                   label={t('chart.type')}
                   width={140}
-                  value={type}
-                  options={CHART_TYPE_OPTIONS}
-                  onSelect={(v) => update(sanitizeChartType(v), grid)}
+                  value={claseDeGrafico(chart)}
+                  options={CLASES_DE_GRAFICO.map((k) => ({
+                    value: k,
+                    label: t(ROTULO_DE_CLASE[k]),
+                  }))}
+                  onSelect={(v) =>
+                    update({ variant: undefined, ...tipoDeClase(v as ClaseGrafico) })
+                  }
                 />
               </label>
               <p class="sytue-meta-dense m-0 mb-1">{t('chart.data.hint')}</p>
@@ -524,6 +516,9 @@ export function GraficoDocGroup(): JSX.Element {
                   <EditorIcon name="plus" size="md" />
                 </button>
               </div>
+              <div class="-mx-3 mt-1.5">
+                <AspectoDelGrafico chart={chart} onChange={update} />
+              </div>
             </div>
           ) : (
             <div
@@ -533,15 +528,15 @@ export function GraficoDocGroup(): JSX.Element {
             >
               <p class="text-text-muted m-0 mb-1.5 text-xs">{t('blocks.shape.chooseType')}</p>
               <div class="flex flex-col gap-1">
-                {DOC_CHART_TYPES.map((t) => (
+                {CLASES_DE_GRAFICO.map((k) => (
                   <button
-                    key={t.id}
+                    key={k}
                     type="button"
                     class={`border-border bg-surface text-text hover:bg-bg-subtle flex items-center gap-2 rounded-sm border px-2 py-1.5 text-left text-xs ${FOCUS_RING}`}
-                    onClick={() => insert(t.id)}
+                    onClick={() => insert(k)}
                   >
                     <EditorIcon name="chart" size="md" />
-                    {t.label}
+                    {t(ROTULO_DE_CLASE[k])}
                   </button>
                 ))}
               </div>

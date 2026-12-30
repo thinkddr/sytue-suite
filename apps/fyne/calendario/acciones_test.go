@@ -691,18 +691,19 @@ func TestLaGestionDeRecursosDaDeAltaEditaYDaDeBaja(t *testing.T) {
 	// panel en (280,54.40625), nombre a 497.375 del borde; aforo y ubicación
 	// en columnas de 329 desde x=25 y x=366; correo a 702.875 del borde. Con el
 	// diálogo del 2026-10-15 el panel sigue en el tope y lo de dentro sube 20: la
-	// cabecera mide 61 (no 73) y el cuerpo empieza con `pt-3` (no `pt-5`).
+	// cabecera mide 61 (no 73) y el cuerpo empieza con `pt-3` (no `pt-5`). Y 3,125 más, medido
+	// el 2026-12-29: el titular de la ayuda (`text-sm`) ocupa 18 y no los 21,125 de su bloque.
 	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
 	panel := abs(g.d)
 	casi := func(a, b float32) bool { return a-b < 1 && b-a < 1 }
-	if d := abs(g.nombre).Y - panel.Y; !casi(d, 477.375) {
-		t.Errorf("el nombre está a %v del panel y en la web a 477,375", d)
+	if d := abs(g.nombre).Y - panel.Y; !casi(d, 474.25) {
+		t.Errorf("el nombre está a %v del panel y en la web a 474,25", d)
 	}
 	if x, x2, an := abs(g.aforo).X-panel.X, abs(g.lugar).X-panel.X, g.aforo.Size().Width; !casi(x, 25) || !casi(x2, 366) || !casi(an, 329) {
 		t.Errorf("aforo en %v (%v de ancho) y ubicación en %v; en la web 25, 329 y 366", x, an, x2)
 	}
-	if d := abs(g.correo).Y - panel.Y; !casi(d, 682.875) {
-		t.Errorf("el correo está a %v del panel y en la web a 682,875", d)
+	if d := abs(g.correo).Y - panel.Y; !casi(d, 679.75) {
+		t.Errorf("el correo está a %v del panel y en la web a 679,75", d)
 	}
 
 	g.enviar()

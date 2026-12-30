@@ -50,7 +50,7 @@ func esSeccionIndice(n *xhtml.Node) bool {
 // marca ni se ancla nada (`rangoEnCuerpo`).
 func enSeccion(n *xhtml.Node) bool {
 	for p := n; p != nil; p = p.Parent {
-		if p.DataAtom == atom.Section {
+		if p.DataAtom == atom.Section && !esProtegida(p) {
 			return true
 		}
 	}

@@ -22,7 +22,8 @@ import { ORDENES_FOTOS, type OrdenFotos } from '../lib/ordenFotos.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
 import type { T } from '../i18n/index.js';
 
-const ROTULO = {
+/** Cómo se llama cada orden de las fotos de un álbum. */
+export const ROTULO_ORDEN = {
   anyadidas: 'album.sort.added',
   nuevas: 'album.sort.newest',
   antiguas: 'album.sort.oldest',
@@ -66,7 +67,7 @@ export function HerramientasDeAlbum({
         >
           {ORDENES_FOTOS.map((o) => (
             <option key={o} value={o}>
-              {t(ROTULO[o])}
+              {t(ROTULO_ORDEN[o])}
             </option>
           ))}
         </Select>

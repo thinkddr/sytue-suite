@@ -14,8 +14,7 @@
 }
 .erp-workspace #erp-cajon {
   padding: 1.25rem 1rem;
-  /* Es un cajón SOBRE el contenido, también en escritorio: conserva su fondo aunque la
-     forma «Marco» deje ver el marco a través de los menús laterales de su carcasa. */
+  /* Es un cajón SOBRE el contenido, también en escritorio: su fondo es suyo. */
   background-color: var(--sytue-sidebar-bg);
 }
 /* El menú de módulos es un cajón también en escritorio: lo que tiene debajo es contenido,
@@ -92,20 +91,14 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0 1rem;
+  padding: 0 0.875rem;
   max-width: 25rem;
-  border: 1px solid var(--sytue-border-subtle);
-  background: var(--sytue-surface-raised);
-  border-radius: var(--radius-full);
+  border: 1px solid var(--sytue-border-strong);
+  background: var(--sytue-surface);
+  border-radius: var(--radius-md);
   transition:
     border-color 140ms var(--ease-standard),
     box-shadow 140ms var(--ease-standard);
-}
-[data-forma='carril'] .erp-tpv-search {
-  padding: 0 0.875rem;
-  border-color: var(--sytue-border-strong);
-  background: var(--sytue-surface);
-  border-radius: var(--radius-md);
 }
 .erp-tpv-search:focus-within {
   border-color: var(--sytue-primary);
@@ -129,16 +122,13 @@
   color: var(--sytue-primary-text);
   padding: 0.5rem 0.875rem;
   border: 1px solid var(--sytue-border);
-  border-radius: var(--radius-full);
+  border-radius: var(--radius-sm);
   font-weight: 600;
   white-space: nowrap;
   flex-shrink: 0;
   transition:
     background-color 120ms var(--ease-standard),
     border-color 120ms var(--ease-standard);
-}
-[data-forma='carril'] .erp-tpv-categories button {
-  border-radius: var(--radius-sm);
 }
 @media (hover: hover) {
   .erp-tpv-categories button:hover:not([aria-pressed='true']) {
@@ -526,11 +516,8 @@
     place-items: center;
     width: 2.75rem;
     min-height: 2.75rem;
-    /* Radio y estados son tokens de FORMA (`--sytue-rail-*`, en tokens/appearance.css).
-       En «Carril», lo de siempre: velo en reposo y el activo, un cuadro macizo con el
-       icono del color. En «Marco», el carril es parte del marco: reposo sin fondo, y el
-       activo, un velo con el icono blanco y el RELLENO ámbar —lo que dice «estás
-       aquí»: aquí no hay rótulo que poner en negrita—. */
+    /* Los estados son tokens (`--sytue-rail-*`, en tokens/appearance.css): velo en
+       reposo y el activo, un cuadro macizo con el icono del color. */
     border-radius: var(--radius-nav);
     --sytue-glyph-fill: var(--sytue-rail-item-fill);
     background: var(--sytue-rail-item-bg);
@@ -543,20 +530,6 @@
     --sytue-glyph-fill: var(--sytue-sidebar-indicator);
     background: var(--sytue-rail-active-bg);
     color: var(--sytue-rail-active-fg);
-  }
-  /* «ESTÁS AQUÍ», en un carril de solo iconos: una barra del indicador a PLENA opacidad
-     en el borde del carril (el botón mide 44 px, centrado en los 72). El relleno del
-     icono no basta —se pinta al 34 % y hay iconos sin formas cerradas— y aquí no hay
-     rótulo que poner en negrita. Su ancho es un token de forma: 3 px en «Marco» y 0 en
-     «Carril», donde el activo ya es un cuadro macizo. */
-  .erp-rail-action[aria-current='page']::before {
-    content: '';
-    position: absolute;
-    inset-block: 0.5rem;
-    inset-inline-start: -0.875rem;
-    width: var(--sytue-rail-indicator);
-    border-radius: var(--radius-pill);
-    background: var(--sytue-sidebar-indicator);
   }
   .erp-rail-count {
     position: absolute;

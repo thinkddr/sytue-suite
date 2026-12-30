@@ -499,6 +499,25 @@ func TestCerrarSinPoderGuardarAvisaYLaSegundaCierra(t *testing.T) {
 	}
 }
 
+// Lo que se manda antes de la pausa —al cerrar, al irse la app al fondo— no lo vuelve a mandar el
+// autoguardado que quedara armado.
+//
+// VISTO EN ROJO: fallaba el primero y, al vencer la pausa, salía otro.
+func TestMandarYaDesarmaElAutoguardado(t *testing.T) {
+	p, falso := pantallaDeNotas(t, notaDe("n1", "Compra", "<p>leche</p>"))
+	n, _ := p.nota("n1")
+	p.abrirEditor(n)
+	falso.alPedir(func(string, string, map[string]any) int { return http.StatusBadGateway })
+	teclear(p.edicion.editor.zona, "s")
+	pausa := time.Now().Add(EsperaDeAutoguardado(p.edicion.sucioDesde, time.Now()) + 300*time.Millisecond)
+	p.GuardarYa()
+	apuntes := p.apuntes
+	esperar(t, func() bool { return time.Now().After(pausa) })
+	if p.apuntes != apuntes {
+		t.Errorf("el autoguardado lo ha mandado %d veces más", p.apuntes-apuntes)
+	}
+}
+
 // Con el texto en el diario del equipo se puede cerrar aunque el servicio no conteste: sale al
 // volver. Y no se queda preguntándose a sí misma.
 func TestCerrarConElTextoEnElDiarioCierra(t *testing.T) {

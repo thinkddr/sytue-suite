@@ -5,8 +5,12 @@ package model
 
 import (
 	"encoding/json"
+	"reflect"
+	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Exportación a ODF (.ods) de los objetos de una hoja, en lo que escribe LibreOffice:
@@ -43,23 +47,29 @@ func pulgadas(px float64) string {
 	return strconv.FormatFloat(px/96, 'f', 4, 64) + "in"
 }
 
-// marcosODS son los `draw:frame` de los gráficos por celda (fila y columna 1-based),
+// marcosODS son los `draw:frame` de los gráficos y las figuras por celda (fila y columna 1-based),
 // y los objetos incrustados que hay que añadir al paquete.
-func marcosODS(sd sheetData, hoja string, n *int, media map[string][]byte) map[[2]int]string {
+func marcosODS(sd sheetData, hoja string, n *int, media map[string][]byte, styles *odsStyles) map[[2]int]string {
 	out := map[[2]int]string{}
+	rejilla := geometriaDe(sd)
 	for i, g := range sd.Charts {
+		datos, suya, ok := sd.datosDe(g, hoja)
+		if !ok {
+			continue // la hoja de sus datos ya no está
+		}
 		*n++
 		obj := "Object " + strconv.Itoa(*n)
-		media[obj+"/content.xml"] = []byte(graficoODS(sd, g, hoja))
+		media[obj+"/content.xml"] = []byte(graficoODS(datos, g, suya))
 		x, y := g.posicion()
 		w, h := g.area()
-		col, fila := int(x)/anchoCeldaPx, int(y)/altoCeldaPx
+		col, fila, dx, dy := rejilla.celda(x, y)
 		celda := [2]int{fila + 1, col + 1}
-		out[celda] += `<draw:frame draw:z-index="` + strconv.Itoa(i) + `" draw:name="` + xmlEscape("Gráfico "+strconv.Itoa(i+1)) +
-			`" svg:width="` + pulgadas(w) + `" svg:height="` + pulgadas(h) + `" svg:x="` + pulgadas(x-float64(col*anchoCeldaPx)) +
-			`" svg:y="` + pulgadas(y-float64(fila*altoCeldaPx)) + `"><draw:object xlink:href="./` + obj +
+		out[celda] += `<draw:frame draw:z-index="` + strconv.Itoa(len(sd.Figures)+i) + `" draw:name="` + xmlEscape("Gráfico "+strconv.Itoa(i+1)) +
+			`" svg:width="` + pulgadas(w) + `" svg:height="` + pulgadas(h) + `" svg:x="` + pulgadas(dx) +
+			`" svg:y="` + pulgadas(dy) + `"><draw:object xlink:href="./` + obj +
 			`" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>` + xmlEscape(g.ID) + `</svg:desc></draw:frame>`
 	}
+	styles.figurasODS(sd, media, out)
 	return out
 }
 
@@ -135,26 +145,52 @@ func rangosODS(hojas []sheetData) string {
 	return `<table:database-ranges>` + b.String() + `</table:database-ranges>`
 }
 
+// propioODS es lo que ODF no sabe decir de un gráfico: el que calcula lo que pinta sale como el
+// de siempre que más se le parece, y lo suyo va en un atributo que LibreOffice ignora.
+type propioODS struct {
+	Type   string   `json:"type"`
+	Totals []int    `json:"totals,omitempty"`
+	Bins   int      `json:"bins,omitempty"`
+	Colors []string `json:"colors,omitempty"`
+	analisisGrafico
+}
+
+// propiosODS son los atributos del `chart:chart` con eso y con la tabla dinámica que pinta,
+// que se dice como la dice LibreOffice.
+func propiosODS(sd sheetData, g sheetChart) string {
+	out := ""
+	if graficosEx[g.Type].forma != "" || !reflect.ValueOf(g.analisisGrafico).IsZero() {
+		j, _ := json.Marshal(propioODS{g.Type, g.Totals, g.Bins, g.Colors, g.analisisGrafico})
+		out = ` xmlns:sytue="` + nsSytue + `" sytue:chart="` + xmlEscape(string(j)) + `"`
+	}
+	if slices.ContainsFunc(sd.Pivots, func(p pivotSpec) bool { return g.Pivot != "" && p.Name == g.Pivot }) {
+		out += ` xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" loext:data-pilot-source="` + xmlEscape(g.Pivot) + `"`
+	}
+	return out
+}
+
 // graficoODS es el documento de un gráfico incrustado.
 //
 //nolint:gocyclo,gocognit // una rama por forma de gráfico, como en DrawingML
 func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 	r, _ := leerRango(g.Range)
-	esTexto := func(fila, col int) bool {
-		raw := stripHTML(sd.Cells[A1Ref(fila, col)])
-		if raw == "" || strings.HasPrefix(raw, "=") {
-			return false
+	cats, series := lecturaClasica(sd, g)
+	propio := propiosODS(sd, g)
+	g = g.clasico()
+	if g.Type == "stock" {
+		if len(series) < 3 {
+			g.Type = "line"
+		} else {
+			// ODF las quiere en este orden: apertura, mínimo, máximo y cierre.
+			k := len(series) - 3
+			series[k], series[k+1] = series[k+1], series[k]
 		}
-		_, err := strconv.ParseFloat(raw, 64)
-		return err != nil
 	}
-	cats, series := seriesDeGrafico(r, g.ByRow, esTexto)
-	if len(series) > len(coloresSerie) {
-		series = series[:len(coloresSerie)]
-	}
+	velas := g.Type == "stock" && len(series) == 4
 	clase := map[string]string{
 		"bar": "chart:bar", "hbar": "chart:bar", "line": "chart:line", "area": "chart:area", "combo": "chart:bar",
 		"pie": "chart:circle", "donut": "chart:ring", "scatter": "chart:scatter", "radar": "chart:filled-radar",
+		"bubble": "chart:bubble", "stock": "chart:stock",
 	}[g.Type]
 	w, h := g.area()
 	var est, cuerpo strings.Builder
@@ -164,7 +200,17 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 	if g.Type == "pie" || g.Type == "donut" {
 		est.WriteString(` chart:angle-offset="90"`)
 	}
-	est.WriteString(`/></style:style>`)
+	if velas {
+		est.WriteString(` chart:japanese-candle-stick="true"`)
+	}
+	if g.porcentual() {
+		est.WriteString(` chart:percentage="true"`)
+	}
+	if aspecto.AdmiteHuecos(g.Type) {
+		est.WriteString(` chart:treat-empty-cells="` + huecosODS[g.Blanks] + `"`)
+	}
+	estAnalisis, enSerie := estilosAnalisisODS(g, len(series), hoja)
+	est.WriteString(`/></style:style>` + estAnalisis)
 	etiqueta := ""
 	if g.Labels {
 		etiqueta = ` chart:data-label-number="value"`
@@ -188,7 +234,7 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 	if g.Type == "combo" && len(g.LineSeries) == 0 {
 		linea[len(series)-1] = true
 	}
-	cuerpo.WriteString(`<chart:chart svg:width="` + pulgadas(w) + `" svg:height="` + pulgadas(h) + `" chart:class="` + clase + `">`)
+	cuerpo.WriteString(`<chart:chart svg:width="` + pulgadas(w) + `" svg:height="` + pulgadas(h) + `" chart:class="` + clase + `"` + propio + `>`)
 	if g.Title != "" {
 		cuerpo.WriteString(`<chart:title><text:p>` + xmlEscape(g.Title) + `</text:p></chart:title>`)
 	}
@@ -218,16 +264,16 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 	}
 	if g.Type != "pie" && g.Type != "donut" {
 		cuerpo.WriteString(`<chart:axis chart:dimension="x" chart:name="primary-x">` + titulo(g.XTitle))
-		if cats != nil && g.Type != "scatter" {
+		if cats != nil && g.Type != "scatter" && g.Type != "bubble" {
 			cuerpo.WriteString(`<chart:categories table:cell-range-address="` + xmlEscape(cats.refODS(hoja)) + `"/>`)
 		}
-		cuerpo.WriteString(`</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y">` + titulo(g.YTitle))
+		cuerpo.WriteString(`</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="ey">` + titulo(g.YTitle))
 		if g.Grid == nil || *g.Grid {
 			cuerpo.WriteString(`<chart:grid chart:class="major"/>`)
 		}
 		cuerpo.WriteString(`</chart:axis>`)
 		if conSec {
-			cuerpo.WriteString(`<chart:axis chart:dimension="y" chart:name="secondary-y"/>`)
+			cuerpo.WriteString(`<chart:axis chart:dimension="y" chart:name="secondary-y" chart:style-name="ey2"/>`)
 		}
 	} else if cats != nil {
 		cuerpo.WriteString(`<chart:axis chart:dimension="x" chart:name="primary-x"><chart:categories table:cell-range-address="` +
@@ -250,6 +296,12 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 				claseSerie = "chart:line"
 			}
 		}
+		if g.Type == "stock" {
+			trazo = `draw:stroke="none"`
+			if !velas && k == 2 { // el cierre
+				trazo = `draw:stroke="none" draw:fill-color="` + strings.ToLower(g.color(0)) + `"`
+			}
+		}
 		if g.Type == "scatter" {
 			trazo = `draw:stroke="none" draw:fill-color="` + color + `" svg:stroke-color="` + color + `"`
 		}
@@ -258,8 +310,12 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 			est.WriteString(` chart:symbol-type="automatic"`)
 		}
 		est.WriteString(`/><style:graphic-properties ` + trazo + `/></style:style>`)
+		valores := s.valores
+		if s.tamano != nil {
+			valores = *s.tamano
+		}
 		cuerpo.WriteString(`<chart:series chart:style-name="` + nombre + `" chart:values-cell-range-address="` +
-			xmlEscape(s.valores.refODS(hoja)) + `" chart:class="` + claseSerie + `"`)
+			xmlEscape(valores.refODS(hoja)) + `" chart:class="` + claseSerie + `"`)
 		if s.nombre != nil {
 			cuerpo.WriteString(` chart:label-cell-address="` + xmlEscape(s.nombre.refODS(hoja)) + `"`)
 		}
@@ -270,6 +326,13 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 		if g.Type == "scatter" && cats != nil {
 			cuerpo.WriteString(`<chart:domain table:cell-range-address="` + xmlEscape(cats.refODS(hoja)) + `"/>`)
 		}
+		if g.Type == "bubble" { // sus valores son el tamaño; la Y y la X van aparte, por ese orden
+			cuerpo.WriteString(`<chart:domain table:cell-range-address="` + xmlEscape(s.valores.refODS(hoja)) + `"/>`)
+			if cats != nil {
+				cuerpo.WriteString(`<chart:domain table:cell-range-address="` + xmlEscape(cats.refODS(hoja)) + `"/>`)
+			}
+		}
+		cuerpo.WriteString(enSerie[k])
 		if g.Type == "pie" || g.Type == "donut" {
 			n := s.valores.r2 - s.valores.r1 + s.valores.c2 - s.valores.c1 + 1
 			for i := range n {
@@ -281,6 +344,13 @@ func graficoODS(sd sheetData, g sheetChart, hoja string) string {
 			}
 		}
 		cuerpo.WriteString(`</chart:series>`)
+	}
+	if velas {
+		for k, x := range []string{"gain", "loss"} {
+			est.WriteString(`<style:style style:name="` + x + `" style:family="chart"><style:graphic-properties draw:stroke="none" draw:fill="solid" draw:fill-color="` +
+				strings.ToLower(g.color(k)) + `"/></style:style>`)
+			cuerpo.WriteString(`<chart:stock-` + x + `-marker chart:style-name="` + x + `"/>`)
+		}
 	}
 	cuerpo.WriteString(`<chart:wall/><chart:floor/></chart:plot-area></chart:chart>`)
 	return xmlHeader + `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +

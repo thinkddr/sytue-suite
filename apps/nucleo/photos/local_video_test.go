@@ -26,7 +26,7 @@ import (
 )
 
 // fototecaConAlmacen es abrirLocal con el almacén a mano (para compactar y mirar sus
-// objetos) y LiberarAlPurgar, como `cmd-local/photos`.
+// objetos) y LiberarAlPurgar, como `local/apps/photos`.
 func fototecaConAlmacen(t *testing.T, dir string) (*almacen.Recursos, *photos.Repository, *api.Photos, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "photos", "instalacion-1")

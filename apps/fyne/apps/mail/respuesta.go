@@ -57,10 +57,11 @@ type Borrador struct {
 }
 
 // ConContenido dice si hay algo que perder: sin nada escrito, cerrar no guarda ni
-// pregunta (`hasContent`).
+// pregunta (`hasContent`). Un cuerpo vaciado deja su `<br/>`: de su HTML solo cuenta una
+// imagen, que no tiene texto.
 func (b Borrador) ConContenido() bool {
 	propia := mismaDireccion(b.CopiaPropia)
-	return strings.TrimSpace(b.Asunto+b.Cuerpo+b.HTML) != "" || len(b.Adjuntos) > 0 || len(b.Drive) > 0 ||
+	return strings.TrimSpace(b.Asunto+b.Cuerpo) != "" || strings.Contains(b.HTML, "<img") || len(b.Adjuntos) > 0 || len(b.Drive) > 0 ||
 		slices.ContainsFunc(slices.Concat(fichasDe(b.Para), fichasDe(b.Cc), fichasDe(b.Cco)),
 			func(f string) bool { return propia == "" || correoDe(f) != propia })
 }
@@ -73,12 +74,7 @@ var (
 )
 
 // direccionDeCampo es `addressToField`: «Nombre <a@b>» o «a@b».
-func direccionDeCampo(d Direccion) string {
-	if n := espaciosFuera(d.Nombre); n != "" {
-		return n + " <" + d.Correo + ">"
-	}
-	return d.Correo
-}
+func direccionDeCampo(d Direccion) string { return conNombre(espaciosFuera(d.Nombre), d.Correo) }
 
 // cita es `quotedBody`: la cabecera de atribución —UNA cadena del catálogo, porque el
 // orden «fecha / quién / escribió» cambia entre lenguas— y el cuerpo con «> » por

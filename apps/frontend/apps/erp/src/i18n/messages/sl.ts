@@ -268,7 +268,7 @@ export const sl: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Tega dejanja ni mogoče uporabiti na več zapisih hkrati.',
   'error.code.noIds': 'Izberite vsaj en zapis.',
   'error.code.invalidBasesConnection':
-    'Ta povezava s Sytue Bases ne velja za ERP: morda je bila preklicana, je potekla ali pripada drugemu izdelku ali drugi organizaciji.',
+    'Ta povezava s Sytue Dashboards ne velja za ERP: morda je bila preklicana, je potekla ali pripada drugemu izdelku ali drugi organizaciji.',
   'error.code.attachmentType': 'Naložite PDF, sliko (JPEG, PNG ali WebP) ali XML e-računa.',
   'error.code.attachmentTooLarge': 'Datoteka je večja od 10 MB.',
   'error.code.aiUnavailable': 'Sytue AI trenutno ni na voljo. Poskusite znova čez trenutek.',

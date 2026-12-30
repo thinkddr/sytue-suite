@@ -81,7 +81,7 @@ func TestFuenteBasesDeLosInformes(t *testing.T) {
 		t.Errorf("guardar un secreto que no es de conexión: %d", c)
 	}
 	if lecturas.Load() != antes {
-		t.Error("un secreto que no es token de conexión salió hacia Sytue Bases")
+		t.Error("un secreto que no es token de conexión salió hacia Sytue Dashboards")
 	}
 	// Ni uno que Bases rechaza (revocado, de otro producto o de otra organización).
 	revocada.Store(true)
@@ -121,10 +121,10 @@ func TestFuenteBasesDeLosInformes(t *testing.T) {
 	// organización, no suyo, y Bases no puede decidir por él.
 	antes = lecturas.Load()
 	if tabla := datos("luis", miembro); tabla.Error == "" || len(tabla.Filas) != 0 || tabla.Procedencia != nil {
-		t.Errorf("un miembro lee la vista de Sytue Bases: %+v", tabla)
+		t.Errorf("un miembro lee la vista de Sytue Dashboards: %+v", tabla)
 	}
 	if lecturas.Load() != antes {
-		t.Error("la petición de un miembro llegó a Sytue Bases")
+		t.Error("la petición de un miembro llegó a Sytue Dashboards")
 	}
 
 	// Revocar en Bases corta aquí en la siguiente lectura: no hay caché.

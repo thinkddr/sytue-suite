@@ -79,7 +79,7 @@ func (a *App) abrirInvitaciones() {
 		})
 	}
 	pintar = func() {
-		cuerpo.Objects = []fyne.CanvasObject{a.P.cuerpoInvitaciones(anchoUtilFormulario(lienzo.Size()), lista, ocupada, responder)}
+		cuerpo.Objects = []fyne.CanvasObject{a.P.cuerpoInvitaciones(anchoUtilFormulario(ui.AreaUtil(lienzo)), lista, ocupada, responder)}
 		cuerpo.Refresh()
 		if arriba := lienzo.Overlays().Top(); arriba != nil {
 			arriba.Refresh()
@@ -173,8 +173,19 @@ func (c *centrado) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	return objs[0].MinSize().AddWidthHeight(0, 2*c.Y)
 }
 
+// AltoCon es el alto con el párrafo repartido a ese ancho.
+func (c *centrado) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
+	return ui.AltoA(objs[0], ancho) + 2*c.Y
+}
+
 func (c *centrado) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	m := objs[0].MinSize()
+	if par, es := objs[0].(*ui.Parrafo); es {
+		// Un párrafo sin ancho puesto no tiene mínimo: se centraba su esquina y la frase
+		// salía por la derecha.
+		par.Alineacion = fyne.TextAlignCenter
+		m = fyne.NewSize(t.Width, ui.AltoParrafo(par, t.Width))
+	}
 	objs[0].Move(fyne.NewPos((t.Width-m.Width)/2, (t.Height-m.Height)/2))
 	objs[0].Resize(m)
 }

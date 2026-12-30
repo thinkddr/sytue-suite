@@ -21,8 +21,45 @@ export const FUENTES: readonly string[] = [
   'JetBrains Mono',
 ];
 
-/** Escala `fontSize` de execCommand, la única que `exec('size')` admite. */
-export const TALLAS: readonly string[] = ['1', '2', '3', '4', '5', '6', '7'];
+/** Lo que mide en puntos cada peldaño de `fontSize` de execCommand, del «1» al «7». */
+const PELDANOS = [8, 10, 12, 14, 18, 24, 36];
+
+/** Los tamaños de letra que se ofrecen, en puntos. Se puede escribir cualquier otro. */
+export const PUNTOS: readonly number[] = [
+  8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72,
+];
+const PUNTOS_MAX = 400;
+
+/** Un tamaño escrito por una persona («10,5», «12 pt») en puntos, de medio en medio; o null. */
+export function leerPuntos(texto: string, max = PUNTOS_MAX): number | null {
+  const m = /^\s*(\d{1,3}(?:[.,]\d+)?)\s*(?:pt)?\s*$/i.exec(texto);
+  const n = m ? Math.round(Number(m[1]!.replace(',', '.')) * 2) / 2 : 0;
+  return n >= 1 && n <= max ? n : null;
+}
+
+/**
+ * Los puntos de un valor de `exec('size')`: un peldaño («1»…«7», lo que hay en documentos y
+ * macros de antes) o puntos («10.5pt»). null si no es ninguno.
+ */
+export function puntosDeTalla(v: string): number | null {
+  if (/^[1-7]$/.test(v)) return PELDANOS[Number(v) - 1]!;
+  return /^\d{1,3}(?:\.5)?pt$/.test(v) ? leerPuntos(v) : null;
+}
+
+/**
+ * El tamaño de al lado: Ctrl+Mayús+. sube uno y Ctrl+Mayús+, baja uno. Por la lista de
+ * `PUNTOS` y, fuera de ella, de diez en diez hacia arriba y de uno en uno hacia abajo.
+ * Indeterminado («») cuenta como 12. La app nativa hace lo mismo (`docus.PasoDeTalla`).
+ */
+export function pasoDeTalla(actual: string, dir: 1 | -1): string {
+  const pt = puntosDeTalla(actual) ?? 12;
+  const tope = PUNTOS[PUNTOS.length - 1]!;
+  let sig: number;
+  if (dir > 0) sig = PUNTOS.find((p) => p > pt) ?? Math.floor(pt / 10) * 10 + 10;
+  else if (pt > tope) sig = Math.max(tope, Math.ceil(pt / 10) * 10 - 10);
+  else sig = PUNTOS.findLast((p) => p < pt) ?? Math.ceil(pt) - 1;
+  return `${Math.min(PUNTOS_MAX, Math.max(1, sig))}pt`;
+}
 
 /** Interlineados admitidos por `exec('lineHeight')`. */
 export const INTERLINEADOS: readonly string[] = ['1', '1.15', '1.5', '2'];

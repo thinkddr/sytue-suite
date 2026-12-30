@@ -33,18 +33,13 @@ const (
 // dentro, uno debajo de otro.
 func Pagina(v Vista, bloques ...ui.Bloque) *fyne.Container {
 	fondo := canvas.NewRectangle(tema.Color("bg", v.Variante))
-	// El papel ya lo pinta Armazon. Un `bg` opaco aquí tapaba la hoja traslúcida
-	// de Marco y dejaba Cast con una segunda superficie dentro de ella.
-	if tema.EsMarco() {
-		fondo.FillColor = transparente()
-	}
 	ventana := v.Ventana
 	if ventana <= 0 {
 		ventana = 1280
 	}
 	// La cabecera de la página (`Cabecera`, el primer bloque) va A SANGRE arriba, de
 	// borde a borde de la columna, como la de Mail o Drive: dentro de la caja centrada
-	// era una franja blanca suelta sobre el gris de Carril (auditoría del 2026-11-24).
+	// era una franja blanca suelta sobre el gris del lienzo (auditoría del 2026-11-24).
 	if len(bloques) > 0 {
 		if c, es := bloques[0].Obj.(*ui.CabeceraApp); es {
 			return container.New(&marco{ventana: ventana, cabecera: true}, fondo, c, ui.PilaBloques(bloques[1:]...))
@@ -264,7 +259,9 @@ func CuerpoDeEstado(v Vista, vacio *ui.Vacio) fyne.CanvasObject {
 		return Vacio(v, iconos.Candado, v.Traduce("errors.forbidden.title"), v.Traduce("errors.forbidden.description"), nil)
 	case SinSesion:
 		entrar := ui.NuevoBoton(v.Traduce("account.signIn"), v.AlEntrar).Con(ui.Primario, ui.TallaSM)
-		return Vacio(v, iconos.Video, v.Traduce("account.signedOutTitle"), v.Traduce("account.signedOutDescription"), entrar)
+		e := Vacio(v, iconos.Video, v.Traduce("account.signedOutTitle"), v.Traduce("account.signedOutDescription"), entrar)
+		e.AccionSecundaria = ui.BotonSinCuenta(ui.TallaSM)
+		return e
 	}
 	return nil
 }

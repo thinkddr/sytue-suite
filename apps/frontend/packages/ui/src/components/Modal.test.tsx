@@ -183,6 +183,26 @@ test('en el teléfono todo diálogo es una hoja anclada abajo, centrado o latera
   }
 });
 
+test('con `tallOnPhone`, la hoja del teléfono va a toda la altura y el contenido la llena', () => {
+  for (const alto of [false, true]) {
+    enHost((host) => {
+      render(
+        <Modal open onClose={() => {}} title="Redactar" tallOnPhone={alto}>
+          <textarea id="mensaje" />
+        </Modal>,
+        host,
+      );
+      const dialogo = document.querySelector('[role="dialog"]') as HTMLDivElement;
+      const cuerpo = dialogo.querySelector('[data-sytue-dialog-body]') as HTMLDivElement;
+      // De serie, la hoja se ajusta a lo que lleva dentro.
+      expect(dialogo.classList.contains('max-md:h-full')).toBe(alto);
+      expect(cuerpo.classList.contains('max-md:flex-col')).toBe(alto);
+      // En escritorio no cambia nada: ninguna altura sin su `max-md:`.
+      expect(dialogo.classList.contains('h-full')).toBe(false);
+    });
+  }
+});
+
 test('en el teléfono el pie pone sus acciones a todo el ancho, de dos en dos', () => {
   enHost((host) => {
     render(

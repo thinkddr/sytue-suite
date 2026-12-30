@@ -48,7 +48,7 @@ func TestLaBarraSueltaNoCambia(t *testing.T) {
 	if m.lateral != nil || m.inferior != nil || b.botonMarca != nil || b.DisparadorMarca() != nil {
 		t.Fatal("una barra suelta lleva navegación o una marca que se pulsa")
 	}
-	if len(b.montado.Objects) != m.contenido+len(m.marco.delante())+2 {
+	if len(b.montado.Objects) != m.contenido+2 {
 		t.Fatalf("el montaje suelto tiene %d objetos", len(b.montado.Objects))
 	}
 	if p := contenido.Position(); p.X != 0 || p.Y != b.MinSize().Height || contenido.Size().Width != 1280 {
@@ -70,14 +70,14 @@ func TestLaBarraDeUnConjuntoCambiaDeSeccion(t *testing.T) {
 	t.Cleanup(parar)
 	inicio := canvas.NewRectangle(color.NRGBA{})
 	montarConjunto(t, b, inicio, 1280)
-	b.ConSinSesionPropia().ConHojaASangre()
+	b.ConSinSesionPropia()
 	b.CederAtajoSi(func() bool { return true })
 
 	b.CambiarProducto(iconos.Docs)
 	if b.marca.producto != iconos.Docs || tema.AppElegida() != "docs" || b.tituloApp.Text != iconos.Docs.NombreCorto() {
 		t.Fatalf("la barra no ha pasado a Docs: marca %v, app %q", b.marca.producto, tema.AppElegida())
 	}
-	if b.sinSesionPropia || b.hojaASangre || b.buscador.alAtajoSi != nil || b.atajosDeApp != nil {
+	if b.sinSesionPropia || b.buscador.alAtajoSi != nil || b.atajosDeApp != nil {
 		t.Fatal("lo que configuró la sección anterior sigue puesto")
 	}
 	docs := canvas.NewRectangle(color.NRGBA{})
@@ -92,8 +92,8 @@ func TestLaBarraDeUnConjuntoCambiaDeSeccion(t *testing.T) {
 	}
 }
 
-// TestLaNavegacionDelConjuntoApartaElContenido: el carril va a la izquierda desde 768 y la
-// hoja empieza en su borde; por debajo se esconde y las pestañas van abajo.
+// TestLaNavegacionDelConjuntoApartaElContenido: el carril va a la izquierda desde 768 y el
+// contenido empieza en su borde; por debajo se esconde y las pestañas van abajo.
 func TestLaNavegacionDelConjuntoApartaElContenido(t *testing.T) {
 	b, parar := BarraSuiteDePrueba(traductorPrueba(t), iconos.One)
 	t.Cleanup(parar)

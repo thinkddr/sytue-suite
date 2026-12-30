@@ -99,45 +99,41 @@ func TestFyneNoTieneSelectorDeApps(t *testing.T) {
 
 // NINGUNA FRANJA CLARA entre la barra única y el contenido (dueño, 2026-11-07: «evita al
 // 100 % franjas blancas que queden feas»; el precedente es la de 44 px que la web tuvo
-// entre la topbar y el cajón). En Marco y en Carril, en claro y en oscuro, con la hoja y
-// con el cajón abierto: bajo la barra, en los dos bordes y en el centro, cada píxel claro
-// tiene que ser el de la barra o el de lo que sigue debajo (la hoja, el contenido).
+// entre la topbar y el cajón). En claro y en oscuro, con el contenido y con
+// el cajón abierto: bajo la barra, en los dos bordes y en el centro, cada píxel claro
+// tiene que ser el de la barra o el de lo que sigue debajo.
 //
 // VISTO EN ROJO separando 12 px el contenido de la barra móvil del armazón: sale la banda
-// del fondo de la página entre la barra de color y el contenido, en Carril claro.
+// del fondo de la página entre la barra de color y el contenido, en claro.
 func TestLaBarraUnicaNoDejaFranjasClaras(t *testing.T) {
 	defer TactilDePrueba(true)()
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirForma("") })
-	for _, forma := range []string{"marco", "carril"} {
-		for _, modo := range []string{"claro", "oscuro"} {
-			tema.ElegirForma(forma)
-			tema.Elegir(modo)
-			for _, cajon := range []bool{false, true} {
-				a := NuevoArmazon(contenidoDePrueba())
-				a.Menu, a.Titulo, a.CajonAbierto = NuevoLateral("Menú", nil), "Bandeja", cajon
-				b, parar := BarraSuiteDePrueba(traductorPrueba(t), iconos.Mail)
-				w := test.NewWindow(b.Montar(a))
-				w.SetPadded(false)
-				w.Resize(fyne.NewSize(390, 500))
-				img := w.Canvas().Capture()
-				k := float32(img.Bounds().Dx()) / 390
-				alto := AltoBarraSuite()
-				for _, x := range []float32{2, 195, 387} {
-					barra := px(img, int(x*k), int((alto-3)*k))
-					debajo := px(img, int(x*k), int((alto+40)*k))
-					for _, dy := range []float32{1, 5, 10, 15} {
-						p := px(img, int(x*k), int((alto+dy)*k))
-						if luminancia(p) < 0.72 || cercaDe(p, barra, 14) || cercaDe(p, debajo, 14) {
-							continue
-						}
-						t.Errorf("%s/%s cajón=%v: banda clara en (%v,%v) %v entre la barra %v y lo de debajo %v",
-							forma, modo, cajon, x, alto+dy, p, barra, debajo)
-						break
+	t.Cleanup(func() { tema.Elegir("") })
+	for _, modo := range []string{"claro", "oscuro"} {
+		tema.Elegir(modo)
+		for _, cajon := range []bool{false, true} {
+			a := NuevoArmazon(contenidoDePrueba())
+			a.Menu, a.Titulo, a.CajonAbierto = NuevoLateral("Menú", nil), "Bandeja", cajon
+			b, parar := BarraSuiteDePrueba(traductorPrueba(t), iconos.Mail)
+			w := test.NewWindow(b.Montar(a))
+			w.SetPadded(false)
+			w.Resize(fyne.NewSize(390, 500))
+			img := w.Canvas().Capture()
+			k := float32(img.Bounds().Dx()) / 390
+			alto := AltoBarraSuite()
+			for _, x := range []float32{2, 195, 387} {
+				barra := px(img, int(x*k), int((alto-3)*k))
+				debajo := px(img, int(x*k), int((alto+40)*k))
+				for _, dy := range []float32{1, 5, 10, 15} {
+					p := px(img, int(x*k), int((alto+dy)*k))
+					if luminancia(p) < 0.72 || cercaDe(p, barra, 14) || cercaDe(p, debajo, 14) {
+						continue
 					}
+					t.Errorf("%s cajón=%v: banda clara en (%v,%v) %v entre la barra %v y lo de debajo %v", modo, cajon, x, alto+dy, p, barra, debajo)
+					break
 				}
-				w.Close()
-				parar()
 			}
+			w.Close()
+			parar()
 		}
 	}
 }

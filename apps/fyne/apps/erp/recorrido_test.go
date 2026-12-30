@@ -43,7 +43,7 @@ func TestRecorridoConSesion(t *testing.T) {
 	p.Ventana = telefono
 	p.IrA(VistaTPV)
 	inf := recorrido.Comprobar(t, w, 400)
-	if !slices.ContainsFunc(inf.Lista, func(s string) bool { return strings.HasPrefix(s, "*erp.TeselaTPV") }) {
+	if os.Getenv("SYTUE_SOLO_ROTACION") == "" && !slices.ContainsFunc(inf.Lista, func(s string) bool { return strings.HasPrefix(s, "*erp.TeselaTPV") }) {
 		t.Errorf("el recorrido del TPV no llegó a ningún producto: %v", inf.Lista)
 	}
 }

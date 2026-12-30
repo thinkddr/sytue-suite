@@ -51,7 +51,7 @@ var Productos = []Producto{
 	{Marca: iconos.Cast, Nombre: "Sytue Cast"},
 	{Marca: iconos.ERP, Nombre: "Sytue ERP"},
 	{Marca: iconos.Pages, Nombre: "Sytue Webs"},
-	{Marca: iconos.Bases, Nombre: "Sytue Bases"},
+	{Marca: iconos.Bases, Nombre: "Sytue Dashboards"},
 	{Marca: iconos.Cloud, Nombre: "Sytue DevX"},
 	{Marca: iconos.Console, Nombre: "Sytue Admin"},
 	{Marca: iconos.ID, Nombre: "Sytue ID"},

@@ -81,21 +81,30 @@ func (t *TarjetaMensaje) avisoRemitenteDudoso() *ui.AyudaEnLinea {
 		i18n.Vars{"domain": dominioDelRemitente(t.Mensaje)})).ConTono(ui.AyudaAviso)
 }
 
-// botonVerificado enseña u oculta el detalle: con el dedo no hay `title` que lo diga.
-func (t *TarjetaMensaje) botonVerificado() *ui.Boton {
-	b := ui.NuevoBoton(t.L.T.T("reader.senderVerified", nil), t.alternarVerificacion).Con(ui.Fantasma, ui.TallaSM)
-	b.Icono, b.TamIcono, b.IconoDetras = iconos.Escudo, TallaGlifoLector, iconos.ChevronAbajo
+// tamanoVerificado es el escudo y el galón de 12, y altoVerificado la línea en la que va.
+const tamanoVerificado float32 = 12
+
+var altoVerificado = tema.TextoBase.Linea
+
+// botonVerificado enseña u oculta el detalle: con el dedo no hay `title` que lo diga. Es una
+// línea discreta: lo que hay que mirar es el aviso de cuando algo va mal.
+func (t *TarjetaMensaje) botonVerificado() *enlaceSuave {
+	galon := iconos.ChevronAbajo
 	if t.verificacion {
-		b.IconoDetras = iconos.ChevronArriba
+		galon = iconos.ChevronArriba
 	}
-	return b
+	rotulo := t.L.T.T("reader.senderVerified", nil)
+	return nuevoEnlaceSuave(&enlaceSuave{
+		texto: rotulo, tinta: "success-text", tamano: tamanoVerificado, alto: altoVerificado, galon: galon,
+		glifo: iconos.Trazo(iconos.Escudo, tamanoVerificado, "success-text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())),
+	}, rotulo, t.alternarVerificacion)
 }
 
 // avisarRemitente pone lo que haya que decir del remitente; sin base para ello, nada.
 func (t *TarjetaMensaje) avisarRemitente(a *avisosTarjeta, r ResumenRemitente) {
 	switch r {
 	case RemitenteVerificado:
-		a.poner(t.botonVerificado(), func(float32) float32 { return altoBotonCita() }, true)
+		a.poner(t.botonVerificado(), func(float32) float32 { return altoVerificado }, true)
 		if t.verificacion {
 			a.ayuda(t.detalleVerificado())
 		}
@@ -161,8 +170,8 @@ func (r *tarjetaRenderer) colocarInsignia(x, y float32) {
 	}
 	verlo(r.verificado, !r.t.plana()) // sin lienzo todavía, Refresh lo da por un teléfono
 	x += tema.Espacio(2)
-	r.escudo.Colocar(x, y+(tema.TextoSM.Linea-tallaInsignia)/2, tallaInsignia)
-	ui.ColocarTexto(r.verificado, tema.TextoXS, x+tallaInsignia+huecoInsignia, y+(tema.TextoSM.Linea-tema.TextoXS.Linea)/2)
+	r.escudo.Colocar(x, y+(tema.TextoXS.Linea-tallaInsignia)/2, tallaInsignia)
+	ui.ColocarTexto(r.verificado, tema.TextoXS, x+tallaInsignia+huecoInsignia, y)
 }
 
 func (r *tarjetaRenderer) objetosInsignia() []fyne.CanvasObject {

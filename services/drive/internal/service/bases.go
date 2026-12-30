@@ -34,7 +34,7 @@ import (
 
 // ErrConexionBases: el token no es de conexión, o Bases lo rechaza (revocado, caducado, de
 // otro producto o de otra organización).
-var ErrConexionBases = errors.New("drive: la conexión de Sytue Bases no es válida para Sytue Drive")
+var ErrConexionBases = errors.New("drive: la conexión de Sytue Dashboards no es válida para Sytue Drive")
 
 // Topes de UNA exportación.
 const (
@@ -62,7 +62,7 @@ func nombreDeExportacion(p basesconn.Procedencia) string {
 		n = n[:len(n)-t]
 	}
 	if n == "" {
-		n = "Sytue Bases"
+		n = "Sytue Dashboards"
 	}
 	return n + ".csv"
 }
@@ -102,7 +102,7 @@ func (s *Service) ExportarVistaDeBases(ctx context.Context, folderID uuid.UUID, 
 	// una exportación que no sabe de dónde viene. Una sola transacción pide pasar el `tx`
 	// por createFileTx.
 	if err := s.team.GuardarProcedencia(ctx, f.ID, f.Version, p.Source, detalle, ownerSub); err != nil {
-		log.From(ctx).Error("drive: exportación de Sytue Bases sin procedencia", "file", f.ID, "error", err)
+		log.From(ctx).Error("drive: exportación de Sytue Dashboards sin procedencia", "file", f.ID, "error", err)
 		return domain.File{}, store.Procedencia{}, err
 	}
 	return f, p, nil

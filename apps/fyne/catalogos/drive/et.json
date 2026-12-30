@@ -223,7 +223,7 @@
     "other": "Teisaldamist ei õnnestunud lõpetada; {count} üksust oli juba teisaldatud."
   },
   "files.new": "Uus",
-  "files.new.bases": "Sytue Basesi vaade",
+  "files.new.bases": "Sytue Dashboardsi vaade",
   "files.new.document": "Dokument",
   "files.new.folder": "Kaust",
   "files.new.presentation": "Esitlus",

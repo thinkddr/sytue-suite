@@ -6,18 +6,15 @@ package diapos
 import (
 	"encoding/json"
 	"image/color"
-	"math"
-	"slices"
 	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
-	"fyne.io/fyne/v2/driver/desktop"
-	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -43,23 +40,11 @@ var (
 	// sus controles ya miden 44), `max-h-52` los otros dos.
 	altoMaxGrafico       = tema.Espacio(44)
 	altoMaxGraficoTactil = tema.Espacio(60)
-	altoMaxPanel         = tema.Espacio(52)
 	// La celda de la tabla: `h-6 min-h-[24px] w-20 px-1 text-xs`, con `p-0.5` alrededor.
-	anchoCelda    = tema.Espacio(20)
-	altoCelda     = float32(24)
-	margenCelda   = tema.Espacio(0.5)
-	botonPanelXS  = float32(24)     // `h-6 min-h-[24px]` de los botones de pie
-	ladoBotonFila = tema.Espacio(6) // `h-6 w-6` de los botones de una fila (24)
+	anchoCelda  = tema.Espacio(20)
+	altoCelda   = float32(24)
+	margenCelda = tema.Espacio(0.5)
 )
-
-// campoCelda son las medidas del `<input>` de una celda o de un elemento, escrito a
-// mano en la web con `border-border rounded-sm border text-xs`.
-func campoCelda(alto, margenX float32) ui.CampoPropio {
-	return ui.CampoPropio{
-		MargenX: margenX, MargenY: (alto - 2*tema.Borde - tema.TextoXS.Linea) / 2,
-		Texto: tema.TextoXS, Borde: "border",
-	}
-}
 
 // cambiarLigero es `cambiar` para lo que se TECLEA en un panel: el escenario y las
 // miniaturas se ponen al día, pero el panel no se rehace y el campo no pierde el foco.
@@ -135,26 +120,9 @@ type armazonPanel struct {
 func (a armazonPanel) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
 	h := float32(0)
 	for _, o := range objs[2:] {
-		h += altoEnPanel(o, ancho)
+		h += editor.AltoEnPanel(o, ancho)
 	}
 	return min(h+tema.Borde, a.tope)
-}
-
-// altoEnPanel es lo que pide una pieza a ese ancho (0, sin saberlo); lo que se desplaza, lo
-// que pide su contenido.
-func altoEnPanel(o fyne.CanvasObject, ancho float32) float32 {
-	if d, ok := o.(*container.Scroll); ok {
-		if c, ok := d.Content.(*fyne.Container); ok && ancho > 0 {
-			if en, ok := c.Layout.(*envuelto); ok {
-				en.ancho = ancho
-			}
-		}
-		return d.Content.MinSize().Height
-	}
-	if ancho > 0 {
-		return ui.AltoA(o, ancho)
-	}
-	return o.MinSize().Height
 }
 
 func (a armazonPanel) MinSize(objs []fyne.CanvasObject) fyne.Size {
@@ -231,7 +199,7 @@ func nuevaCabeceraPanel(titulo, pista string, arriba float32, v tema.Variante) *
 type filaPie struct{ divisor fyne.CanvasObject }
 
 func (filaPie) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, tema.Borde+2*tema.Espacio(1)+ui.SueloTactil(botonPanelXS))
+	return fyne.NewSize(0, tema.Borde+2*tema.Espacio(1)+ui.SueloTactil(editor.AltoBotonPanel))
 }
 
 func (f filaPie) Layout(objs []fyne.CanvasObject, t fyne.Size) {
@@ -310,7 +278,7 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 			if c < len(fila) {
 				valor = fila[c]
 			}
-			campo := ui.NuevaEntrada("").ConPropia(campoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
+			campo := ui.NuevaEntrada("").ConPropia(editor.CampoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
 			campo.Ancho, campo.Radio = anchoCelda, tema.RadioSM
 			campo.PonerTexto(valor)
 			campo.SoloLectura(ro)
@@ -333,15 +301,15 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 		// En el teléfono el aspecto son dos filas de 44: fijo, llenaba él solo el panel y de la
 		// tabla no se veía ni una celda. Con el dedo corren juntos.
 		s := container.NewVScroll(nil)
-		s.Content = container.New(&envuelto{}, container.New(pilaPanel{}, e.aspectoDelGrafico(*p),
+		s.Content = container.New(&editor.Envuelto{}, container.New(pilaPanel{}, e.aspectoDelGrafico(*p),
 			ui.NuevoDesplazaLado(datos, 0, func() fyne.Scrollable { return s })))
 		tope, cuerpo = altoMaxGraficoTactil, s
 	} else {
 		cuerpo = container.New(pilaPanel{}, e.aspectoDelGrafico(*p), container.NewScroll(datos))
 	}
 	filas := len(p.Grafico.Rejilla)
-	boton := func(i iconos.Ed, texto, rotulo string, inerte bool, f func()) *botonPanel {
-		b := nuevoBotonPanel(i, texto, e.t(rotulo), func() { e.cambiar(f, true) })
+	boton := func(i iconos.Ed, texto, rotulo string, inerte bool, f func()) *editor.BotonPanel {
+		b := editor.NuevoBotonPanel(i, texto, e.t(rotulo), func() { e.cambiar(f, true) })
 		b.Inerte = inerte || ro
 		return b
 	}
@@ -355,94 +323,23 @@ func (e *Editor) panelGrafico() fyne.CanvasObject {
 	return e.armazon(tope, e.t("slides.chartData"), e.t("slides.chart.hint"), cuerpo, pie)
 }
 
-// anchoTituloGrafico es el `w-40` del campo del título.
-var anchoTituloGrafico = tema.Espacio(40)
-
-// coloresGraficoMax son las muestras de color que se enseñan.
-const coloresGraficoMax = 12
-
 // aspectoDelGrafico es `AspectoDelGrafico`: título, leyenda, etiquetas y colores.
 func (e *Editor) aspectoDelGrafico(c Caja) fyne.CanvasObject {
-	id, g := c.ID, c.Grafico
-	poner := func(f func(g *Grafico)) func() {
-		return func() {
+	id := c.ID
+	objs := editor.AspectoDeGrafico(e.ctx, c.Grafico, func(tecleando bool, f func(*Grafico)) {
+		poner := func() {
 			if g := e.m.grafico(e.objetivo(), id); g != nil {
 				f(g)
 			}
 		}
-	}
-	titulo := ui.NuevaEntrada("").ConPropia(campoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
-	titulo.Rotulo, titulo.Ancho, titulo.Radio = e.t("chart.field.title"), anchoTituloGrafico, tema.RadioSM
-	titulo.PonerTexto(g.Titulo)
-	titulo.SoloLectura(e.ctx.SoloLectura)
-	titulo.AlCambiar(func(s string) {
-		r := []rune(s)
-		s = string(r[:min(len(r), tituloGraficoMax)])
-		e.cambiarEnPanel("grafico:"+id, poner(func(g *Grafico) { g.Titulo = s }))
-	})
-	sitios := []editor.Opcion{
-		{Valor: "", Rotulo: e.t("chart.legend.none")},
-		{Valor: "bottom", Rotulo: e.t("chart.legend.bottom")},
-		{Valor: "right", Rotulo: e.t("chart.legend.right")},
-	}
-	leyenda := e.selectorPanel(e.t("chart.legend"), anchoNativo(sitios), sitios, g.Leyenda, false,
-		func(v string) { e.cambiar(poner(func(g *Grafico) { g.Leyenda = v }), true) })
-	etiquetas := ui.NuevaCasilla(e.t("chart.labels"), func(v bool) {
-		e.cambiar(poner(func(g *Grafico) { g.Etiquetas = siCierto(v) }), true)
-	})
-	etiquetas.Marcada, etiquetas.Escalon = cierto(g.Etiquetas), tema.TextoXS
-	if e.ctx.SoloLectura {
-		etiquetas.Disable()
-	}
-	objs := make([]fyne.CanvasObject, 0, 3+coloresGraficoMax+1)
-	objs = append(objs, campoRotulado(e.t("chart.field.title"), titulo), campoRotulado(e.t("chart.legend"), leyenda), etiquetas)
-
-	// En un circular cada color es de una porción; en los demás, de una serie.
-	nombres, series := datosGrafico(g)
-	if g.Tipo != "pie" {
-		nombres = nil
-		for _, s := range series {
-			nombres = append(nombres, s.Nombre)
+		if tecleando {
+			e.cambiarEnPanel("grafico:"+id, poner)
+			return
 		}
-	}
-	muestras := make([]fyne.CanvasObject, 0, coloresGraficoMax+1)
-	for k, n := range nombres[:min(len(nombres), coloresGraficoMax)] {
-		if n == "" {
-			n = strconv.Itoa(k + 1)
-		}
-		m := editor.NuevaMuestraCinta(e.ctx, iconos.EdRect, e.ctx.Traducir("chart.series.color", i18n.Vars{"name": n}),
-			ColorDeSerie(g, k), editor.PaletaContenido, func(hex string) { e.cambiar(poner(func(g *Grafico) { ponerColorDeSerie(g, k, hex) }), true) })
-		m.Inerte = e.ctx.SoloLectura
-		muestras = append(muestras, m)
-	}
-	if len(g.Colores) > 0 {
-		auto := nuevoBotonPanel(iconos.EdDeshacer, e.t("chart.series.auto"), e.t("chart.series.auto"),
-			func() { e.cambiar(poner(func(g *Grafico) { g.Colores = nil }), true) })
-		auto.Inerte = e.ctx.SoloLectura
-		muestras = append(muestras, auto)
-	}
-	objs = append(objs, muestras...)
+		e.cambiar(poner, true)
+	})
 	return container.New(ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1)},
 		container.New(ui.FilaAuto{Hueco: tema.Espacio(2), SaltoFila: tema.Espacio(1), Partir: true, Derecha: len(objs)}, objs...))
-}
-
-// ponerColorDeSerie cambia el color de la serie o porción `k`; el de su puesto no se escribe.
-func ponerColorDeSerie(g *Grafico, k int, hex string) {
-	lista := slices.Clone(g.Colores)
-	for len(lista) <= k {
-		lista = append(lista, "")
-	}
-	if hex == seriesGrafico[k%len(seriesGrafico)] {
-		hex = ""
-	}
-	lista[k] = hex
-	for len(lista) > 0 && lista[len(lista)-1] == "" {
-		lista = lista[:len(lista)-1]
-	}
-	if len(lista) == 0 {
-		lista = nil
-	}
-	g.Colores = lista
 }
 
 // rejillaCeldas es la `<table class="border-collapse">` con `p-0.5` en cada celda.
@@ -505,8 +402,8 @@ func (e *Editor) panelSmart() fyne.CanvasObject {
 	n := len(d.Elementos)
 	var filas []fyne.CanvasObject
 	for i, el := range d.Elementos {
-		boton := func(ic iconos.Ed, rotulo string, inerte bool, f func()) *botonPanel {
-			b := nuevoBotonPanel(ic, "", e.ctx.Traducir(rotulo, i18n.Vars{"n": i + 1}), func() { e.cambiar(f, true) })
+		boton := func(ic iconos.Ed, rotulo string, inerte bool, f func()) *editor.BotonPanel {
+			b := editor.NuevoBotonPanel(ic, "", e.ctx.Traducir(rotulo, i18n.Vars{"n": i + 1}), func() { e.cambiar(f, true) })
 			b.Inerte = inerte || ro
 			return b
 		}
@@ -524,7 +421,7 @@ func (e *Editor) panelSmart() fyne.CanvasObject {
 			)
 			sangria = float32(nivel) * 14 // `marginLeft: level * 14px`
 		}
-		campo := ui.NuevaEntrada(e.t("slides.smartart.itemText")).ConPropia(campoCelda(ui.SueloTactil(tema.Espacio(7)), tema.Espacio(1.5)))
+		campo := ui.NuevaEntrada(e.t("slides.smartart.itemText")).ConPropia(editor.CampoCelda(ui.SueloTactil(tema.Espacio(7)), tema.Espacio(1.5)))
 		campo.Radio = tema.RadioSM
 		campo.PonerTexto(el.Texto)
 		campo.SoloLectura(ro)
@@ -543,14 +440,14 @@ func (e *Editor) panelSmart() fyne.CanvasObject {
 	lista := container.NewScroll(container.New(&rellenoCuerpo{
 		arriba: tema.Espacio(1), abajo: tema.Espacio(1), lados: tema.Espacio(2),
 	}, container.New(&columnaFilas{}, filas...)))
-	mas := nuevoBotonPanel(iconos.EdMas, e.t("slides.smartart.item"), e.t("slides.smartart.addItem"),
+	mas := editor.NuevoBotonPanel(iconos.EdMas, e.t("slides.smartart.item"), e.t("slides.smartart.addItem"),
 		func() { e.cambiar(func() { e.m.AñadirElemento(e.objetivo(), id) }, true) })
 	mas.Inerte = ro
 	pista := "smartart.hint.items"
 	if jerarquia {
 		pista = "smartart.hint.hierarchy"
 	}
-	return e.armazon(altoMaxPanel, e.t("slides.smartart.items"), e.t(pista), lista, e.pie(mas))
+	return e.armazon(editor.AltoMaxPanel, e.t("slides.smartart.items"), e.t(pista), lista, e.pie(mas))
 }
 
 // filaElemento es `flex items-center gap-1 py-0.5`: los botones de antes, el campo
@@ -622,21 +519,19 @@ func (columnaFilas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // rotuloCaja es `boxLabel`: el nombre de una caja en el panel de animaciones y en el
 // `aria-label` de su marco.
 func (e *Editor) rotuloCaja(c Caja) string {
-	if c.Tipo == "shape" {
-		for _, f := range formasUI {
-			if f.ID == c.Forma {
-				return e.t(f.Clave)
-			}
+	t := strings.Join(strings.Fields(htmltext.Text(c.HTML)), " ")
+	if alt := rotuloAlt(c); t == "" && alt != "" {
+		return alt
+	}
+	if c.Tipo == "shape" && t == "" {
+		if f, ok := editor.FormaDe(c.Forma); ok {
+			return e.t(f.Clave)
 		}
 		return e.t("slides.box.shape")
 	}
-	if alt := rotuloAlt(c); alt != "" {
-		return alt
-	}
-	if !esTexto(c) {
+	if !esTexto(c) && c.Tipo != "shape" {
 		return e.t(claveDe(c))
 	}
-	t := strings.Join(strings.Fields(htmltext.Text(c.HTML)), " ")
 	switch r := []rune(t); {
 	case len(r) == 0:
 		return e.t("slides.textBox")
@@ -690,7 +585,6 @@ func (e *Editor) efectosDe(cat Categoria) []editor.Opcion {
 // Medidas de los `<select>` del panel: `h-6 rounded-sm border px-1 text-xs`, el del
 // efecto `w-28` y el del disparador `w-32`.
 var (
-	altoSelectPanel    = tema.Espacio(6)
 	anchoSelectEfecto  = tema.Espacio(28)
 	anchoSelectDisparo = tema.Espacio(32)
 )
@@ -701,8 +595,23 @@ var (
 // navegador; aquí van con la caja y el chevrón del selector de la cinta.
 func (e *Editor) selectorPanel(rotulo string, ancho float32, ops []editor.Opcion, valor string, inerte bool, f func(string)) *editor.SelectorCinta {
 	s := editor.NuevoSelectorCinta(rotulo, ancho, ops, valor, f)
-	s.Alto, s.Inerte = altoSelectPanel, inerte || e.ctx.SoloLectura
+	s.Alto, s.Inerte = editor.AltoSelectPanel, inerte || e.ctx.SoloLectura
 	return s
+}
+
+// piezas hace los controles que el panel comparte con Calcus.
+func (e *Editor) piezas() editor.PanelObjeto {
+	return editor.PanelObjeto{
+		Contexto: e.ctx,
+		T:        func(clave string) string { return e.t(clave) }, Idioma: e.Idioma, SoloLectura: e.ctx.SoloLectura,
+		Pendiente: func(c *editor.CampoCorto, si bool) {
+			if si {
+				e.pendiente = c
+			} else if e.pendiente == c {
+				e.pendiente = nil
+			}
+		},
+	}
 }
 
 // claveAnim es la forma del panel: la secuencia con sus rótulos, la caja elegida y los tiempos
@@ -714,7 +623,7 @@ func (e *Editor) claveAnim() string {
 	d := e.m.Diapos[e.activa]
 	partes := []string{
 		"anim", d.ID, e.sel, strconv.Itoa(int(e.catAnim)), d.Transicion, strconv.FormatBool(e.ctx.SoloLectura),
-		comoJSON(d.TransicionMS), comoJSON(d.Avance),
+		comoJSON(d.TransicionMS), comoJSON(d.Avance), comoJSON(d.Narracion),
 	}
 	for _, c := range d.Cajas {
 		if as := AnimsDe(c); len(as) > 0 || c.ID == e.sel {
@@ -744,8 +653,14 @@ func (e *Editor) tiemposDeDiapo(d Diapo) fyne.CanvasObject {
 		e.campoSegundos(e.t("slides.transition.duration"), e.t("slides.transition.duration"), trans, transicionMax,
 			d.Transicion == "" || d.Transicion == "none",
 			poner(func(d *Diapo, ms int) { d.TransicionMS = tiempoOpcional(float64(ms)) })),
-		e.campoSegundos(e.t("slides.advance"), e.t("slides.advance"), int(redondoJS(avance*1000)), avanceMax*1000, false,
+		e.campoSegundos(e.t("slides.advance"), e.t("slides.advance"), int(dibujo.Redondo(avance*1000)), avanceMax*1000, false,
 			poner(func(d *Diapo, ms int) { d.Avance = tiempoOpcional(float64(ms) / 1000) })),
+	}
+	if _, ok := NarracionDe(d); ok {
+		// Se graba en la web, en la propia presentación; quitarla se puede en los dos sitios.
+		b := ui.NuevoBoton(e.t("slides.narration.remove"), func() { poner(func(d *Diapo, _ int) { quitarNarracion(d) })(0) })
+		b.Inerte = e.ctx.SoloLectura
+		fila = append(fila, b.Con(ui.Fantasma, ui.TallaSM))
 	}
 	return container.New(ui.Margen{Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1)},
 		container.New(ui.FilaAuto{Hueco: tema.Espacio(4), SaltoFila: tema.Espacio(1), Partir: true, Derecha: 2}, fila...))
@@ -782,14 +697,14 @@ func (e *Editor) panelAnim() fyne.CanvasObject {
 			Izq: tema.Espacio(3), Der: tema.Espacio(3), Arr: tema.Espacio(1), Abj: tema.Espacio(1),
 		}, container.New(ui.FilaAuto{Hueco: tema.Espacio(1.5), SaltoFila: tema.Espacio(1.5), Partir: true, Derecha: 3},
 			ui.NuevoParrafo(para, tema.Texto2XS, ui.Normal, "text-muted", e.variante()).A(ui.Medir(para, tema.Texto2XS, ui.Normal).Width),
-			e.selectorPanel(e.t("slides.effect.categoryAdd"), anchoNativo(cats), cats, strconv.Itoa(int(e.catAnim)), false,
+			e.selectorPanel(e.t("slides.effect.categoryAdd"), editor.AnchoNativo(cats), cats, strconv.Itoa(int(e.catAnim)), false,
 				func(s string) {
 					if n, err := strconv.Atoi(s); err == nil && n >= 0 && n < len(clavesCategoria) {
 						e.catAnim = Categoria(n) //nolint:gosec // G115: acotado a las cuatro categorías
 						e.recomponer()
 					}
 				}),
-			e.selectorPanel(e.t("slides.effect.toAdd"), anchoNativo(añadir), añadir, "", false,
+			e.selectorPanel(e.t("slides.effect.toAdd"), editor.AnchoNativo(añadir), añadir, "", false,
 				func(s string) {
 					if s != "" {
 						e.cambiar(func() { e.m.AñadirAnim(e.activa, id, s) }, true)
@@ -813,22 +728,11 @@ func (e *Editor) panelAnim() fyne.CanvasObject {
 		for i, pl := range plan {
 			filas = append(filas, e.filaAnim(i, len(plan), pl, cajas[pl.Caja]))
 		}
-		partes = append(partes, container.NewVScroll(container.New(&envuelto{
-			lados: tema.Espacio(2), arriba: tema.Espacio(1),
+		partes = append(partes, container.NewVScroll(container.New(&editor.Envuelto{
+			Lados: tema.Espacio(2), Arriba: tema.Espacio(1),
 		}, container.New(columnaFilas{}, filas...))))
 	}
-	return e.armazon(altoMaxPanel, e.t("slides.animations"), e.t("slides.anim.legend"), container.New(pilaPanel{}, partes...), nil)
-}
-
-// anchoNativo es el ancho de un `<select>` sin `w-*`: el de su opción más larga más la
-// flecha, los `px-1` y el borde. Medido en el arnés con el español: 82 el de categoría
-// («Movimiento») y 100 el de añadir («Añadir efecto…»); los dos son su rótulo + 32.
-func anchoNativo(ops []editor.Opcion) float32 {
-	var m float32
-	for _, o := range ops {
-		m = max(m, ui.Medir(o.Rotulo, tema.TextoXS, ui.Normal).Width)
-	}
-	return float32(math.Round(float64(m))) + 32
+	return e.armazon(editor.AltoMaxPanel, e.t("slides.animations"), e.t("slides.anim.legend"), container.New(pilaPanel{}, partes...), nil)
 }
 
 // pilaPanel apila las piezas de un panel a su alto; la última se queda con lo que sobre.
@@ -837,7 +741,7 @@ type pilaPanel struct{}
 func (pilaPanel) AltoCon(objs []fyne.CanvasObject, ancho float32) float32 {
 	h := float32(0)
 	for _, o := range objs {
-		h += altoEnPanel(o, ancho)
+		h += editor.AltoEnPanel(o, ancho)
 	}
 	return h
 }
@@ -881,8 +785,8 @@ func (e *Editor) filaAnim(i, n int, pl Planeada, c Caja) fyne.CanvasObject {
 		{Valor: "with", Rotulo: e.t("slides.anim.withPrev")},
 		{Valor: "after", Rotulo: e.t("slides.anim.afterPrev")},
 	}
-	boton := func(ic iconos.Ed, clave string, inerte bool, f func()) *botonPanel {
-		b := nuevoBotonPanel(ic, "", e.ctx.Traducir(clave, i18n.Vars{"label": rotulo}), func() { e.cambiar(f, true) })
+	boton := func(ic iconos.Ed, clave string, inerte bool, f func()) *editor.BotonPanel {
+		b := editor.NuevoBotonPanel(ic, "", e.ctx.Traducir(clave, i18n.Vars{"label": rotulo}), func() { e.cambiar(f, true) })
 		b.Inerte = inerte || e.ctx.SoloLectura
 		return b
 	}
@@ -965,7 +869,7 @@ func (filaSecuencia) lineas(objs []fyne.CanvasObject, ancho float32) [][]int {
 }
 
 func (filaSecuencia) alto(objs []fyne.CanvasObject) float32 {
-	h := altoSelectPanel
+	h := editor.AltoSelectPanel
 	for _, o := range objs {
 		h = max(h, o.MinSize().Height)
 	}
@@ -1085,186 +989,4 @@ func (l *etiquetaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if tx, ok := objs[n].(*canvas.Text); ok {
 		ui.ColocarTexto(tx, l.e, tema.Borde+tema.Espacio(1), tema.Borde)
 	}
-}
-
-// ---- el botón de los paneles ----
-
-// botonPanel es el botón de un panel: `text-text-muted hover:bg-bg-subtle rounded-sm`,
-// con texto (`h-6 min-h-[24px] gap-1 px-2 text-xs`, icono `sm`) o solo icono (`h-6 w-6`,
-// icono `md`), y `disabled:opacity-30`.
-//
-// Contorno es la variante de «Cerrar patrón»: `h-6 border border-border bg-surface
-// text-text hover:bg-bg-subtle`, sin el `min-h-[24px]` (21 de alto).
-type botonPanel struct {
-	widget.BaseWidget
-	Icono    iconos.Ed
-	Texto    string
-	Rotulo   string
-	AlPulsar func()
-	Inerte   bool
-	Contorno bool
-	encima   bool
-	enfocado bool
-}
-
-var (
-	_ fyne.Tappable     = (*botonPanel)(nil)
-	_ fyne.Focusable    = (*botonPanel)(nil)
-	_ desktop.Hoverable = (*botonPanel)(nil)
-)
-
-func nuevoBotonPanel(i iconos.Ed, texto, rotulo string, alPulsar func()) *botonPanel {
-	b := &botonPanel{Icono: i, Texto: texto, Rotulo: rotulo, AlPulsar: alPulsar}
-	b.ExtendBaseWidget(b)
-	return b
-}
-
-func (b *botonPanel) lado() float32 {
-	if b.Icono == iconos.EdNinguno {
-		return 0
-	}
-	if b.Texto == "" {
-		return 16 // `size="md"`
-	}
-	return 14 // `size="sm"`
-}
-
-// hueco es el `gap-1` entre el icono y el rótulo: sin icono no hay.
-func (b *botonPanel) hueco() float32 {
-	if b.Icono == iconos.EdNinguno {
-		return 0
-	}
-	return tema.Espacio(1)
-}
-
-// MinSize: con texto, `px-2`, el icono, `gap-1` y el rótulo a 24 de alto; solo icono,
-// el `h-6 w-6`. Con el dedo, 44: lo pone `data-suelo-tactil` en la web.
-func (b *botonPanel) MinSize() fyne.Size {
-	b.ExtendBaseWidget(b)
-	if b.Texto == "" {
-		return fyne.NewSquareSize(ui.SueloTactil(ladoBotonFila))
-	}
-	ancho := 2*tema.Espacio(2) + b.lado() + b.hueco() + ui.Medir(b.Texto, tema.TextoXS, ui.Normal).Width
-	if b.Contorno {
-		return fyne.NewSize(ui.SueloTactil(ancho+2*tema.Borde), ui.SueloTactil(tema.Espacio(6)))
-	}
-	return fyne.NewSize(ui.SueloTactil(ancho), ui.SueloTactil(botonPanelXS))
-}
-
-func (b *botonPanel) Tapped(*fyne.PointEvent) {
-	if !b.Inerte && b.AlPulsar != nil {
-		b.AlPulsar()
-	}
-}
-
-func (b *botonPanel) MouseIn(*desktop.MouseEvent)    { b.encima = true; b.Refresh() }
-func (b *botonPanel) MouseMoved(*desktop.MouseEvent) {}
-func (b *botonPanel) MouseOut()                      { b.encima = false; b.Refresh() }
-func (b *botonPanel) FocusGained()                   { b.enfocado = true; b.Refresh() }
-func (b *botonPanel) FocusLost()                     { b.enfocado = false; b.Refresh() }
-func (b *botonPanel) TypedRune(r rune) {
-	if r == ' ' {
-		b.Tapped(nil)
-	}
-}
-
-func (b *botonPanel) TypedKey(ev *fyne.KeyEvent) {
-	if ui.SubirEscape(b, ev) { // Escape y «atrás» son del diálogo de encima
-		return
-	}
-	if ev.Name == fyne.KeyReturn || ev.Name == fyne.KeyEnter {
-		b.Tapped(nil)
-	}
-}
-
-func (b *botonPanel) AccessibilityLabel() string             { return b.Rotulo }
-func (b *botonPanel) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
-
-func (b *botonPanel) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &botonPanelRenderer{
-		b:     b,
-		aro:   ui.NuevoAro(tema.RadioSM, ui.SinHueco, v),
-		caja:  ui.NuevaCaja(color.NRGBA{}, bordeContorno(b.Contorno, v), tema.RadioSM),
-		texto: ui.Texto(b.Texto, tema.TextoXS, ui.Normal, tema.Color("text-muted", v)),
-	}
-	if b.Icono != iconos.EdNinguno { // el catálogo no tiene ruta para «ninguno»
-		r.glifo = iconos.TrazoEd(b.Icono, b.lado(), "text-muted", v)
-	}
-	r.Refresh()
-	return r
-}
-
-type botonPanelRenderer struct {
-	b     *botonPanel
-	aro   *ui.Aro
-	caja  *ui.Caja
-	glifo *iconos.Dibujo // nil sin icono
-	texto *canvas.Text
-}
-
-func (r *botonPanelRenderer) MinSize() fyne.Size { return r.b.MinSize() }
-func (r *botonPanelRenderer) Objects() []fyne.CanvasObject {
-	objs := append(r.aro.Objetos(), r.caja.Objetos()...)
-	if r.glifo != nil {
-		objs = append(objs, r.glifo.Objeto())
-	}
-	return append(objs, r.texto)
-}
-func (r *botonPanelRenderer) Destroy() {}
-
-func (r *botonPanelRenderer) Layout(t fyne.Size) {
-	r.aro.Colocar(t)
-	r.caja.Redimensionar(t)
-	l := r.b.lado()
-	x := tema.Espacio(2)
-	if r.b.Contorno {
-		x += tema.Borde
-	}
-	if r.b.Texto == "" {
-		x = (t.Width - l) / 2
-	}
-	if r.glifo != nil {
-		r.glifo.Colocar(x, (t.Height-l)/2, l)
-	}
-	ui.ColocarTexto(r.texto, tema.TextoXS, x+l+r.b.hueco(), (t.Height-tema.TextoXS.Linea)/2)
-}
-
-func (r *botonPanelRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := color.NRGBA{}
-	if r.b.encima && !r.b.Inerte {
-		fondo = tema.Color("bg-subtle", v)
-		if r.b.Texto == "" {
-			fondo = tema.Color("selected", v) // `hover:bg-selected` en los de fila
-		}
-	}
-	tinta, borde := tema.Color("text-muted", v), color.NRGBA{}
-	if r.b.Contorno {
-		tinta, borde = tema.Color("text", v), tema.Color("border", v)
-		if !r.b.encima {
-			fondo = tema.Color("surface", v)
-		}
-	}
-	if r.b.Inerte {
-		tinta.A = uint8(float32(tinta.A) * 0.3)
-	}
-	r.caja.Pintar(fondo, borde)
-	if r.glifo != nil {
-		r.glifo.TenirCon(tinta)
-	}
-	r.texto.Color = tinta
-	r.texto.Refresh()
-	r.aro.Pintar(v)
-	r.aro.Ver(r.b.enfocado)
-	r.Layout(r.b.Size())
-}
-
-// bordeContorno es el borde con el que nace la caja del botón: `ui.Caja` decide al nacer
-// si lo pinta, así que el de «Contorno» tiene que llevarlo desde el principio.
-func bordeContorno(contorno bool, v tema.Variante) color.NRGBA {
-	if contorno {
-		return tema.Color("border", v)
-	}
-	return color.NRGBA{}
 }

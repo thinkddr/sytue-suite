@@ -127,7 +127,7 @@ func tomarAcciones(ctx context.Context, v View) (validas []Accion, habia bool, e
 	if err != nil {
 		return nil, true, err
 	}
-	if !v.scope.vigente(entorno) || cola.Generation != entorno.Epoca {
+	if !v.scope.vigente(entorno) || cola.Generation != v.scope.generation {
 		return nil, true, nil
 	}
 	now := time.Now()
@@ -176,7 +176,7 @@ func reencolar(ctx context.Context, v View, pendientes []Accion) error {
 	if !v.scope.vigente(entorno) {
 		return ErrPrivate
 	}
-	return anadirACola(v.bundle, v.seccion, entorno.Epoca, pendientes)
+	return anadirACola(v.bundle, v.seccion, v.scope.generation, pendientes)
 }
 
 // PedirAccion es lo que hace un lector al pulsar, y es SOLO para tests (de este paquete y

@@ -5,6 +5,7 @@ package ui
 
 import (
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/driver/mobile"
 	"fyne.io/fyne/v2/widget"
@@ -42,6 +43,9 @@ type pulsable struct {
 	// enfocar un botón recortado (la banda de la cinta). Mismo nombre que en Boton.
 	AlEnfocar   func()
 	mostrarFoco func()
+	// SubeTeclas deja que las letras que el control no usa lleguen a la ventana
+	// ([SubirRuna]), como en Eleccion. Ver [DejarSubirTeclas].
+	SubeTeclas bool
 
 	encima, pulsado, enfocado bool
 	// pista es la ayuda que envuelve al control, para abrirla con el teclado.
@@ -145,8 +149,11 @@ func (p *pulsable) FocusLost() {
 
 // TypedRune activa con Espacio, que es la tecla que llega como runa y no como tecla.
 func (p *pulsable) TypedRune(r rune) {
-	if r == ' ' {
+	switch {
+	case r == ' ':
 		p.activar()
+	case p.SubeTeclas:
+		SubirRuna(p.lienzo(), r)
 	}
 }
 
@@ -190,13 +197,57 @@ func SubirTecla(c fyne.Canvas, e *fyne.KeyEvent) {
 // decidiendo (por ejemplo, ignorarla con un diálogo abierto).
 //
 // No la usa `pulsable` por defecto: subir TODAS las letras de todos los botones cambia
-// lo que hace cada pantalla, y quien la quiera la pide.
+// lo que hace cada pantalla, y quien la quiera la pide (SubeTeclas, DejarSubirTeclas).
 func SubirRuna(c fyne.Canvas, r rune) {
 	if c == nil {
 		return
 	}
 	if f := c.OnTypedRune(); f != nil {
 		f(r)
+	}
+}
+
+// DejarSubirTeclas enciende SubeTeclas en los controles que haya en `objs`: botones,
+// filas y acciones del menú lateral y lo que embeba `Pulsable`, también dentro de un
+// contenedor, un desplazador o una tira. Lo pide la app con atajos de una letra para lo
+// que se queda con el foco sin escribir (una carpeta, «Filtros»); en lo que no sabe subir
+// no hace nada.
+func DejarSubirTeclas(objs ...fyne.CanvasObject) {
+	for _, o := range objs {
+		switch x := o.(type) {
+		case nil:
+		case *fyne.Container:
+			DejarSubirTeclas(x.Objects...)
+		case *container.Scroll:
+			DejarSubirTeclas(x.Content)
+		case interface{ subirTeclas() }:
+			x.subirTeclas()
+		}
+	}
+}
+
+func (p *pulsable) subirTeclas()   { p.SubeTeclas = true }
+func (b *Boton) subirTeclas()      { b.SubeTeclas = true }
+func (b *BotonIcono) subirTeclas() { b.SubeTeclas = true }
+
+func (t *TiraDeslizable) subirTeclas() { DejarSubirTeclas(t.Objetos...) }
+
+func (l *Lateral) subirTeclas() { DejarSubirTeclas(l.Cabecera, l.Cuerpo, l.Pie) }
+
+func (s *SeccionLateral) subirTeclas() {
+	s.SubeTeclas = true
+	DejarSubirTeclas(s.Delantero)
+	DejarSubirTeclas(s.Acciones...)
+	DejarSubirTeclas(s.Filas...)
+}
+
+func (f *FilaLateral) subirTeclas() {
+	f.SubeTeclas = true
+	if f.Accion != nil {
+		f.Accion.SubeTeclas = true
+	}
+	if f.Rama != nil {
+		DejarSubirTeclas(f.Rama.Pliegue)
 	}
 }
 
@@ -267,6 +318,9 @@ type Pulsable = pulsable
 
 // Encima es `:hover`: el puntero está sobre el widget.
 func (p *pulsable) Encima() bool { return p.encima }
+
+// Pulsado es `:active`: el botón del ratón sigue abajo.
+func (p *pulsable) Pulsado() bool { return p.pulsado }
 
 // Enfocado es `:focus-visible`. Fyne solo da el foco por teclado, así que la
 // distinción del navegador se cumple sola.

@@ -346,7 +346,7 @@ export const en = {
   'files.doc.created': 'Document created.',
   'files.doc.createdWhere': 'You have it in “Documents”, in the sidebar.',
   'files.doc.failed': 'The document could not be created.',
-  'files.new.bases': 'Sytue Bases view',
+  'files.new.bases': 'Sytue Dashboards view',
   'files.bases.prompt':
     'Paste the token of a read-only connection granted to Sytue Drive. The view will be saved in this folder as a CSV file.',
   'files.bases.confirm': 'Export here',

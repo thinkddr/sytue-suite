@@ -139,7 +139,7 @@ func TestUbicacionMarcaElFicheroDeRecientes(t *testing.T) {
 	if e.Marcados() != 1 || !e.Seleccion["f1"] {
 		t.Errorf("lo marcado es %v y debía ser solo acta.md", e.Seleccion)
 	}
-	if orden := e.EnOrden(); p.ancla < 0 || orden[p.ancla].ID != "f1" {
+	if orden := e.Visibles(); p.ancla < 0 || orden[p.ancla].ID != "f1" {
 		t.Errorf("el ancla (%d) no está en acta.md: Mayús + clic seguiría desde otro", p.ancla)
 	}
 	if e.AVista != "" {

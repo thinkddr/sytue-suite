@@ -58,7 +58,7 @@ function Rooms() {
   const [abierto, setAbierto] = useState(false);
   return (
     <SytueShell currentApp="rooms" user={user} hubBaseUrl={hub} accessToken="x" locale={locale}>
-      <div class="sytue-frame sytue-safe-workspace flex h-[calc(100dvh-var(--spacing-topbar))]">
+      <div class="sytue-safe-workspace flex h-[calc(100dvh-var(--spacing-topbar))]">
         <BarraMovil
           soloEnLaTopbar
           menu={{ id: 'm', controla: 'c', abierto, alPulsar: () => setAbierto(!abierto) }}

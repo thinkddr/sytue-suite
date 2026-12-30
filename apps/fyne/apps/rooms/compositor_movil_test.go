@@ -84,51 +84,41 @@ func TestElCompositorConFormatoMantieneEnviarVisible(t *testing.T) {
 	}
 }
 
-// A 1024 el canal queda entre el menú y el hilo. Marco deja además 10 a la
-// derecha de la hoja; Carril va a sangre. Los dos compositores deben reservar la
+// A 1024 el canal queda entre el menú y el hilo, a sangre por la derecha. Los dos compositores deben reservar la
 // altura táctil real dentro de sus padres, conservando ambos laterales visibles.
 func TestElCanalEntreDosLateralesReservaElCompositor(t *testing.T) {
 	antes := tactilEnCompositor
 	tactilEnCompositor = func() bool { return true }
 	t.Cleanup(func() { tactilEnCompositor = antes })
-	for _, forma := range []struct {
-		nombre string
-		borde  float32
-	}{{"marco", 10}, {"carril", 0}} {
-		t.Run(forma.nombre, func(t *testing.T) {
-			tema.ElegirForma(forma.nombre)
-			t.Cleanup(tema.FormaDeLosGuardianes)
-			sa, _, w := salaEn(t, servicioConHilo(), 1024)
-			sa.Arrancar(context.Background())
-			sa.P.Canal.Compositor.FormatoVisible = true
-			sa.P.Canal.Compositor.Refresh()
-			sa.AbrirHilo(sa.P.Canal.Historial.Mensajes[3])
-			c, h := sa.P.Canal.Compositor, sa.hilo.Compositor
-			sa.P.Canal.Refresh()
-			marco, canal, menu, hilo := sa.P.armazon, sa.P.Canal, sa.P.armazon.Menu, sa.hilo
-			if !menu.Visible() || !hilo.Visible() || !c.Visible() || !h.Visible() || canal.Derecho != hilo || menu.Size().Width != tema.AnchoLateral || hilo.Size().Width != AnchoPanelDerecho {
-				t.Fatal("el caso perdió uno de los dos laterales o de los compositores")
-			}
-			if canal.Position().X != menu.Position().X+menu.Size().Width || canal.Position().X+canal.Size().Width != marco.Size().Width-forma.borde {
-				t.Fatalf("la hoja no ocupa lo que deja el menú y el borde: menú=%v/%v, canal=%v/%v, marco=%v", menu.Position(), menu.Size(), canal.Position(), canal.Size(), marco.Size())
-			}
-			if got, quiero := c.Size().Width, canal.Size().Width-hilo.Size().Width; got != quiero || hilo.Position().X != got || hilo.Position().X+hilo.Size().Width != canal.Size().Width {
-				t.Fatalf("el canal y el hilo no comparten el ancho de su padre: compositor=%v, hilo=%v/%v, padre=%v", c.Size(), hilo.Position(), hilo.Size(), canal.Size())
-			}
-			for _, comp := range []*Compositor{c, h} {
-				if comp.Size().Height != comp.Medida().Height {
-					t.Errorf("el padre reserva %v y el compositor necesita %v", comp.Size().Height, comp.Medida().Height)
-				}
-				comprobarBarraCompositor(t, comp, true)
-			}
-			antesAlto := h.Size().Height
-			h.PonerAvisoComando("Un aviso del comando")
-			if h.Size().Height <= antesAlto || h.Size().Height != h.Medida().Height {
-				t.Errorf("el hilo no reacciona a AlCambiarAlto: antes=%v, ahora=%v, medida=%v", antesAlto, h.Size().Height, h.Medida().Height)
-			}
-			capturarCompositor(t, w, "compositor-dos-laterales-1024-"+forma.nombre)
-		})
+	sa, _, w := salaEn(t, servicioConHilo(), 1024)
+	sa.Arrancar(context.Background())
+	sa.P.Canal.Compositor.FormatoVisible = true
+	sa.P.Canal.Compositor.Refresh()
+	sa.AbrirHilo(sa.P.Canal.Historial.Mensajes[3])
+	c, h := sa.P.Canal.Compositor, sa.hilo.Compositor
+	sa.P.Canal.Refresh()
+	marco, canal, menu, hilo := sa.P.armazon, sa.P.Canal, sa.P.armazon.Menu, sa.hilo
+	if !menu.Visible() || !hilo.Visible() || !c.Visible() || !h.Visible() || canal.Derecho != hilo || menu.Size().Width != tema.AnchoLateral || hilo.Size().Width != AnchoPanelDerecho {
+		t.Fatal("el caso perdió uno de los dos laterales o de los compositores")
 	}
+	if canal.Position().X != menu.Position().X+menu.Size().Width || canal.Position().X+canal.Size().Width != marco.Size().Width {
+		t.Fatalf("el canal no ocupa lo que deja el menú: menú=%v/%v, canal=%v/%v, marco=%v", menu.Position(), menu.Size(), canal.Position(), canal.Size(), marco.Size())
+	}
+	if got, quiero := c.Size().Width, canal.Size().Width-hilo.Size().Width; got != quiero || hilo.Position().X != got || hilo.Position().X+hilo.Size().Width != canal.Size().Width {
+		t.Fatalf("el canal y el hilo no comparten el ancho de su padre: compositor=%v, hilo=%v/%v, padre=%v", c.Size(), hilo.Position(), hilo.Size(), canal.Size())
+	}
+	for _, comp := range []*Compositor{c, h} {
+		if comp.Size().Height != comp.Medida().Height {
+			t.Errorf("el padre reserva %v y el compositor necesita %v", comp.Size().Height, comp.Medida().Height)
+		}
+		comprobarBarraCompositor(t, comp, true)
+	}
+	antesAlto := h.Size().Height
+	h.PonerAvisoComando("Un aviso del comando")
+	if h.Size().Height <= antesAlto || h.Size().Height != h.Medida().Height {
+		t.Errorf("el hilo no reacciona a AlCambiarAlto: antes=%v, ahora=%v, medida=%v", antesAlto, h.Size().Height, h.Medida().Height)
+	}
+	capturarCompositor(t, w, "compositor-dos-laterales-1024")
 }
 
 func comprobarBarraCompositor(t *testing.T, c *Compositor, tactil bool) {

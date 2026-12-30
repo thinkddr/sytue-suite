@@ -478,8 +478,7 @@ func TestDispositivosSegurosCancelaAntesDeLiberarElProveedor(t *testing.T) {
 
 func TestDispositivosSegurosTemaYPresenciaConservanPasoPeticionYResultado(t *testing.T) {
 	tema.Elegir("claro")
-	tema.ElegirForma("carril")
-	t.Cleanup(func() { tema.Elegir(""); tema.FormaDeLosGuardianes() })
+	t.Cleanup(func() { tema.Elegir("") })
 	peticion, liberar := make(chan context.Context, 1), make(chan struct{})
 	var once sync.Once
 	t.Cleanup(func() { once.Do(func() { close(liberar) }) })
@@ -499,7 +498,6 @@ func TestDispositivosSegurosTemaYPresenciaConservanPasoPeticionYResultado(t *tes
 	}
 	revision := v.controlClientes.revision
 	tema.Elegir("oscuro")
-	tema.ElegirForma("marco")
 	v.RefrescarSesionClientesExternos() // AlCambiar también avisa de tema y presencia.
 	fyne.DoAndWait(func() {})
 	d := v.controlClientes.pantalla
@@ -511,7 +509,7 @@ func TestDispositivosSegurosTemaYPresenciaConservanPasoPeticionYResultado(t *tes
 		t.Fatal("un repintado canceló la petición")
 	default:
 	}
-	if r.clave.variante != tema.Oscuro || !r.clave.marco {
+	if r.clave.variante != tema.Oscuro {
 		t.Fatal("el cuerpo mantuvo su identidad visual anterior")
 	}
 	var circulo *canvas.Circle

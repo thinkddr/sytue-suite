@@ -32,7 +32,7 @@ import (
 // token sellado por sitio y decidir qué hace una publicación cuando la conexión ya no vale.
 
 var errConexionBases = httpx.NewError(http.StatusUnprocessableEntity, "bases_connection_invalid",
-	"That Sytue Bases connection is not valid for Sytue Webs: it may be revoked, expired, granted to another product or to another organisation.")
+	"That Sytue Dashboards connection is not valid for Sytue Webs: it may be revoked, expired, granted to another product or to another organisation.")
 
 // clienteBases habla con Sytue Bases por dentro del clúster.
 var clienteBases = &http.Client{Timeout: 15 * time.Second}
@@ -52,7 +52,7 @@ type tablaDeBases struct {
 func aTablaDeSitio(l *basesconn.Lectura) (tablaDeBases, error) {
 	if len(l.Columns) == 0 || len(l.Columns) > ir.Limites.ColumnasTabla || len(l.Rows) > ir.Limites.FilasTabla {
 		return tablaDeBases{}, httpx.NewError(http.StatusUnprocessableEntity, "bases_view_too_large",
-			fmt.Sprintf("The view has %d columns and %d rows; a site table holds up to %d columns and %d rows. Narrow the view in Sytue Bases.",
+			fmt.Sprintf("The view has %d columns and %d rows; a site table holds up to %d columns and %d rows. Narrow the view in Sytue Dashboards.",
 				len(l.Columns), len(l.Rows), ir.Limites.ColumnasTabla, ir.Limites.FilasTabla))
 	}
 	out := tablaDeBases{Caption: l.Provenance.ViewName, Header: make([]string, len(l.Columns)), Rows: make([][]string, len(l.Rows)), Provenance: l.Provenance}
@@ -73,7 +73,7 @@ func aTablaDeSitio(l *basesconn.Lectura) (tablaDeBases, error) {
 func (h *Handlers) tablaDesdeBases(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	if !esAdmin(r) {
-		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Se requiere rol admin para traer datos de Sytue Bases a un sitio"))
+		httpx.Fail(w, r, httpx.ErrForbidden.WithMessage("Se requiere rol admin para traer datos de Sytue Dashboards a un sitio"))
 		return
 	}
 	id, err := idSitio(r)
@@ -112,8 +112,8 @@ func (h *Handlers) tablaDesdeBases(w http.ResponseWriter, r *http.Request) {
 			httpx.Fail(w, r, errConexionBases)
 			return
 		}
-		log.From(r.Context()).Warn("pages: Sytue Bases no contesta", "error", err)
-		httpx.Fail(w, r, httpx.NewError(http.StatusBadGateway, "bases_unavailable", "Sytue Bases is not available right now."))
+		log.From(r.Context()).Warn("pages: Sytue Dashboards no contesta", "error", err)
+		httpx.Fail(w, r, httpx.NewError(http.StatusBadGateway, "bases_unavailable", "Sytue Dashboards is not available right now."))
 		return
 	}
 	out, err := aTablaDeSitio(l)

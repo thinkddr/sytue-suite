@@ -14,12 +14,12 @@ import { ErrorPDF, type OpcionesDeExportar, type Pagina } from './api';
 import { PasoContext } from './camposDeDialogo';
 import { ExportarA, PasoDeExportar } from './ExportarA';
 import { fuenteDelServidor, type FuentePdf } from './fuente';
-import * as imagenes from './imagenes';
+import * as blob from '../lib/blob';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const t = docsT('es');
-const bajar = spyOn(imagenes, 'descargarBlob');
+const bajar = spyOn(blob, 'descargarBlob');
 const fetchOriginal = globalThis.fetch;
 let pedidos: unknown[][];
 let contesta: () => Promise<Blob>;

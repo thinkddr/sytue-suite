@@ -1401,7 +1401,7 @@ func (r *tarjetaRenderer) pintarFondo(v tema.Variante) {
 // veloLibreta es la tinta del texto con ese alfa, ya compuesta sobre la hoja: oscurece el
 // papel en claro y lo aclara en oscuro.
 func veloLibreta(alfa float64, v tema.Variante) color.NRGBA {
-	return tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), alfa), tema.Color(ui.FondoHoja(), v))
+	return tokens.SobreSRGB(tokens.ConAlfa(tema.Color("text", v), alfa), tema.Color(ui.FondoHoja, v))
 }
 
 const (

@@ -14,7 +14,7 @@ func TestAuthorizationIntentRejectsAdoptionBeforeAcquisitionAndABA(t *testing.T)
 	a, b := scopedTokens("ada", "first"), scopedTokens("grace", "second")
 	s := NewSession(a, nil, nil)
 	ctx := s.WithAuthorizationIntent(context.Background())
-	s.PonerApariencia("graphite", "round")
+	s.PonerColorDeOrg("graphite")
 	if !RequestAuthorizationIntent(ctx).Current() {
 		t.Fatal("appearance retired an authorization intent")
 	}

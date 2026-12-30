@@ -39,6 +39,7 @@ func (r *tarjetaRenderer) verElector(si bool) bool {
 	nuevo := si && t.elector == nil
 	if nuevo {
 		t.elector, t.capaElector = ui.NuevoElector(&t.elegidos, t)
+		t.elector.EnlaceEn = t.enlaceEn
 		t.prepararElector(t.elector)
 	}
 	if t.capaElector != nil {
@@ -47,16 +48,19 @@ func (r *tarjetaRenderer) verElector(si bool) bool {
 	return nuevo
 }
 
-// colocarElector lo pone sobre el cuerpo y, desplegada, la cita (yCita; negativa, plegada).
-func (r *tarjetaRenderer) colocarElector(p fyne.Position, yCita float32, tam fyne.Size) {
+// colocarElector lo pone sobre el cuerpo, su firma y, desplegada, la cita (yCita; negativa, plegada).
+func (r *tarjetaRenderer) colocarElector(p fyne.Position, yFirma, yCita float32, tam fyne.Size) {
 	t := r.t
 	if t.capaElector == nil || !t.capaElector.Visible() {
 		return
 	}
-	t.elegidos = textoDeTarjeta{letra: t.letra(), origen: p}
-	t.elegidos.poner(r.texto, r.enLineas, p.X, p.Y)
+	t.elegidos = textoDeTarjeta{origen: p}
+	t.elegidos.poner(r.texto, r.enLineas, t.letra(), p.X, p.Y)
+	if len(r.enFirma) > 0 {
+		t.elegidos.poner(r.textoFirma, r.enFirma, t.letraFirma(), p.X, yFirma)
+	}
 	if yCita >= 0 {
-		t.elegidos.poner(r.cita, r.enCitada, p.X+sangriaCita, yCita)
+		t.elegidos.poner(r.cita, r.enCitada, t.letra(), p.X+sangriaCita, yCita)
 	}
 	t.capaElector.Move(p)
 	t.capaElector.Resize(tam)
@@ -66,7 +70,7 @@ func (r *tarjetaRenderer) colocarElector(p fyne.Position, yCita float32, tam fyn
 // prepararElector engancha el menú y la selección única del hilo a un Elector.
 func (t *TarjetaMensaje) prepararElector(e *ui.Elector) {
 	e.AlElegir = t.L.empiezaSeleccion
-	e.Menu = func() []fyne.CanvasObject { return t.menuDeTexto(e) }
+	e.Menu = func(enlace string) []fyne.CanvasObject { return t.menuDeTexto(e, enlace) }
 }
 
 // empiezaSeleccion quita la selección que hubiera en otro mensaje.
@@ -92,10 +96,16 @@ func (x *Lector) CopiarElegido() bool {
 // copiarElegido es la puerta al portapapeles; las pruebas la cierran.
 var copiarElegido = portapapeles.CopiarConFormato
 
-// menuDeTexto es el menú del texto: copiar, elegir todo y responder citando lo elegido.
-func (t *TarjetaMensaje) menuDeTexto(e *ui.Elector) []fyne.CanvasObject {
+// menuDeTexto es el menú del texto: copiar el enlace de debajo, copiar, elegir todo y responder
+// citando lo elegido.
+func (t *TarjetaMensaje) menuDeTexto(e *ui.Elector, enlace string) []fyne.CanvasObject {
 	tr := t.L.T
 	var els []fyne.CanvasObject
+	if enlace != "" {
+		if els = t.menuDeEnlace(enlace); len(els) > 0 {
+			els = append(els, ui.NuevoSeparadorMenu())
+		}
+	}
 	if e.Hay() {
 		els = append(els, ui.NuevoElementoMenu(tr.T("editor.copy", nil), iconos.Ninguno, func() { t.L.CopiarElegido() }))
 	}
@@ -129,6 +139,7 @@ func (t *TarjetaMensaje) elementoCitar() *ui.ElementoMenu {
 // `original[i]` está dónde cae la letra i en el texto entero; tiene una más, el final.
 type lineaElegible struct {
 	x, y     float32
+	letra    tema.Escalon
 	letras   []rune
 	original []int
 }
@@ -137,8 +148,7 @@ type lineaElegible struct {
 // del texto entero —no de la línea pintada—: así lo elegido aguanta un cambio de ancho, y
 // lo que se copia es lo que decía el correo y no cómo se ha repartido.
 type textoDeTarjeta struct {
-	texto  []rune
-	letra  tema.Escalon
+	textoPlano
 	lineas []lineaElegible
 	// origen es la esquina del Elector en la tarjeta.
 	origen fyne.Position
@@ -148,14 +158,14 @@ var _ ui.TextoElegible = (*textoDeTarjeta)(nil)
 
 // poner añade las líneas repartidas de `texto`, colocadas desde (x, y) y separadas por el
 // alto de la letra. Repartir solo toca los blancos: las demás letras van en su orden.
-func (x *textoDeTarjeta) poner(texto string, lineas []string, px, py float32) {
+func (x *textoDeTarjeta) poner(texto string, lineas []string, letra tema.Escalon, px, py float32) {
 	if len(x.texto) > 0 {
 		x.texto = append(x.texto, '\n')
 	}
 	k := len(x.texto)
 	x.texto = append(x.texto, []rune(texto)...)
 	for i, l := range lineas {
-		li := lineaElegible{x: px, y: py + float32(i)*x.letra.Linea, letras: []rune(l)}
+		li := lineaElegible{x: px, y: py + float32(i)*letra.Linea, letra: letra, letras: []rune(l)}
 		li.original = make([]int, 0, len(li.letras)+1)
 		for _, r := range li.letras {
 			if !unicode.IsSpace(r) {
@@ -177,7 +187,7 @@ func (x *textoDeTarjeta) ancho(l lineaElegible, n int) float32 {
 	if n <= 0 {
 		return 0
 	}
-	return ui.Medir(string(l.letras[:n]), x.letra, ui.Normal).Width
+	return ui.Medir(string(l.letras[:n]), l.letra, ui.Normal).Width
 }
 
 // PuntoEn es la letra más cercana de la línea más cercana.
@@ -185,7 +195,7 @@ func (x *textoDeTarjeta) PuntoEn(p fyne.Position) (ui.Punto, bool) {
 	p = p.Add(x.origen)
 	mejor, dist := -1, float32(0)
 	for i, l := range x.lineas {
-		d := max(l.y-p.Y, p.Y-l.y-x.letra.Linea, 0)
+		d := max(l.y-p.Y, p.Y-l.y-l.letra.Linea, 0)
 		if mejor < 0 || d < dist {
 			mejor, dist = i, d
 		}
@@ -209,9 +219,38 @@ func (x *textoDeTarjeta) PuntoEn(p fyne.Position) (ui.Punto, bool) {
 	return ui.Punto{O: l.original[lo]}, true
 }
 
+// Franjas son las líneas de `a` a `b`; la que sigue en la siguiente, con el hueco del salto.
+func (x *textoDeTarjeta) Franjas(a, b ui.Punto) []ui.Franja {
+	var out []ui.Franja
+	for _, l := range x.lineas {
+		n := len(l.letras)
+		i, j := 0, n
+		for i < n && l.original[i] < a.O {
+			i++
+		}
+		for j > i && l.original[j] > b.O {
+			j--
+		}
+		if l.original[n] < a.O || l.original[0] >= b.O || (n > 0 && i == j) {
+			continue
+		}
+		x0, x1 := x.ancho(l, i), x.ancho(l, j)
+		if l.original[n] < b.O {
+			x1 += l.letra.Tam * 0.3
+		}
+		out = append(out, ui.Franja{
+			Pos: fyne.NewPos(l.x+x0, l.y).Subtract(x.origen), Tam: fyne.NewSize(x1-x0, l.letra.Linea),
+		})
+	}
+	return out
+}
+
+// textoPlano es un texto sin formato: lo que se elige en él sin saber dónde se pinta.
+type textoPlano struct{ texto []rune }
+
 // PalabraEn es la palabra de ese punto: lo que hay entre dos blancos, sin los signos de los
 // lados.
-func (x *textoDeTarjeta) PalabraEn(p ui.Punto) (ui.Punto, ui.Punto) {
+func (x *textoPlano) PalabraEn(p ui.Punto) (ui.Punto, ui.Punto) {
 	esDe := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r) }
 	a := min(p.O, len(x.texto))
 	if a == len(x.texto) || !esDe(x.texto[a]) {
@@ -231,7 +270,7 @@ func (x *textoDeTarjeta) PalabraEn(p ui.Punto) (ui.Punto, ui.Punto) {
 }
 
 // ParrafoEn va de salto a salto de línea.
-func (x *textoDeTarjeta) ParrafoEn(p ui.Punto) (ui.Punto, ui.Punto) {
+func (x *textoPlano) ParrafoEn(p ui.Punto) (ui.Punto, ui.Punto) {
 	a := min(p.O, len(x.texto))
 	b := a
 	for a > 0 && x.texto[a-1] != '\n' {
@@ -244,41 +283,15 @@ func (x *textoDeTarjeta) ParrafoEn(p ui.Punto) (ui.Punto, ui.Punto) {
 }
 
 // Extremos son los del texto entero.
-func (x *textoDeTarjeta) Extremos() (ui.Punto, ui.Punto) {
+func (x *textoPlano) Extremos() (ui.Punto, ui.Punto) {
 	return ui.Punto{}, ui.Punto{O: len(x.texto)}
 }
 
-// Franjas son las líneas de `a` a `b`; la que sigue en la siguiente, con el hueco del salto.
-func (x *textoDeTarjeta) Franjas(a, b ui.Punto) []ui.Franja {
-	var out []ui.Franja
-	for _, l := range x.lineas {
-		n := len(l.letras)
-		i, j := 0, n
-		for i < n && l.original[i] < a.O {
-			i++
-		}
-		for j > i && l.original[j] > b.O {
-			j--
-		}
-		if l.original[n] < a.O || l.original[0] >= b.O || (n > 0 && i == j) {
-			continue
-		}
-		x0, x1 := x.ancho(l, i), x.ancho(l, j)
-		if l.original[n] < b.O {
-			x1 += x.letra.Tam * 0.3
-		}
-		out = append(out, ui.Franja{
-			Pos: fyne.NewPos(l.x+x0, l.y).Subtract(x.origen), Tam: fyne.NewSize(x1-x0, x.letra.Linea),
-		})
-	}
-	return out
-}
-
-// TextoEntre es el trozo del correo tal como venía.
-func (x *textoDeTarjeta) TextoEntre(a, b ui.Punto) string {
+// TextoEntre es el trozo tal como venía.
+func (x *textoPlano) TextoEntre(a, b ui.Punto) string {
 	i, j := min(a.O, len(x.texto)), min(b.O, len(x.texto))
 	return string(x.texto[i:max(i, j)])
 }
 
 // HTMLEntre: el texto no tiene formato.
-func (x *textoDeTarjeta) HTMLEntre(_, _ ui.Punto) string { return "" }
+func (x *textoPlano) HTMLEntre(_, _ ui.Punto) string { return "" }

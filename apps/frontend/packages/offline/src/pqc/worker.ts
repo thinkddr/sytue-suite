@@ -324,8 +324,9 @@ host.onmessage = (event): void => {
         wasm_sha256?: unknown;
         runtime_sha256?: unknown;
       } | null;
+      // Los de la página son del núcleo de la bóveda (`pageClientCoreDigests`).
       const digests =
-        bootstrap.module === 'core' &&
+        bootstrap.module === vaultCoreModule &&
         pinned &&
         typeof pinned === 'object' &&
         typeof pinned.wasm_sha256 === 'string' &&

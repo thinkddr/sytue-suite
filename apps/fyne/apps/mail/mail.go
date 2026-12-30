@@ -266,7 +266,8 @@ func espaciosFuera(s string) string {
 	return s[i:j]
 }
 
-// FechaCorta es `shortDate`: hoy la hora, este año el día y el mes, y si no, con año.
+// FechaCorta es `shortDate`: hoy la hora, este año el día y el mes, y si no, con año. El
+// día va a dos cifras («09 sept»), que es lo que alinea la columna de la bandeja.
 // `ahora` se pasa para que el guardián no dependa del reloj.
 func FechaCorta(l i18n.Locale, cuando, ahora time.Time) string {
 	if cuando.IsZero() {
@@ -278,25 +279,26 @@ func FechaCorta(l i18n.Locale, cuando, ahora time.Time) string {
 	case ca == cb && ma == mb && da == db:
 		return i18n.FormatTime(l, cuando)
 	case ca == cb:
-		return i18n.FormatDayMonth(l, cuando)
+		return i18n.FormatDayMonthTwoDigit(l, cuando)
 	}
-	return i18n.FormatDate(l, cuando)
+	return i18n.FormatDateShortMonth(l, cuando)
 }
 
 // FechaLarga es `fullDate`: el `title` de la fecha de una fila y la cabecera de la
-// cita al responder.
+// cita al responder. «11 de septiembre de 2026 a las 5:30»: con el mes entero, que es lo
+// que la web le pide a Intl (`dateStyle: 'long'`).
 func FechaLarga(l i18n.Locale, cuando time.Time) string {
 	if cuando.IsZero() {
 		return ""
 	}
-	return i18n.FormatDateTime(l, cuando)
+	return i18n.FormatDateTimeLong(l, cuando)
 }
 
 // FechaLargaConHace es la fecha larga de la cabecera de un mensaje y, si es de la
-// última semana, cuánto hace, como Gmail: «4 dic 2026, 0:14 (hace 2 días)». «Hace 3 h»
-// se lee de un vistazo; echar la cuenta desde la fecha, no. Más atrás va la fecha
-// sola, que es donde `i18n.FormatTimeAgo` deja de contar. Es `fechaLargaConHace` de la
-// web.
+// última semana, cuánto hace, como Gmail: «4 de diciembre de 2026 a las 0:14 (hace 2
+// días)». «Hace 3 h» se lee de un vistazo; echar la cuenta desde la fecha, no. Más atrás
+// va la fecha sola, que es donde `i18n.FormatTimeAgo` deja de contar. Es
+// `fechaLargaConHace` de la web.
 func FechaLargaConHace(l i18n.Locale, cuando, ahora time.Time) string {
 	larga := FechaLarga(l, cuando)
 	if larga == "" || cuando.After(ahora) {

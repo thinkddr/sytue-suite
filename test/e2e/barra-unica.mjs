@@ -2,7 +2,7 @@
 // LA BARRA ÚNICA DEL TELÉFONO en las diecinueve superficies, con sus marcos reales y el
 // CSS que genera Tailwind, sin servidor (banco: packages/shell/test/barra-unica-banco.tsx).
 //
-// Por superficie, ancho (320, 390, 767), tema (claro, oscuro) y forma (Marco, Carril),
+// Por superficie, ancho (320, 390, 767), tema (claro, oscuro),
 // en tres estados —en reposo, con el cajón abierto y con la suite desplegada— afirma:
 //   · una sola barra arriba (ni la de 44 de antes ni otra cabecera de app encima);
 //   · nada desborda (`scrollWidth <= clientWidth`);
@@ -19,10 +19,10 @@
 //   BARRA_UNICA_CSS=$S/b.css BARRA_UNICA_JS=$S/b.js BARRA_UNICA_OUT=$S/out node test/e2e/barra-unica.mjs
 //
 // VISTO EN ROJO: con una banda blanca de 14 px sobre la hoja (oscuro: «banda clara entre
-// la barra y el contenido»), y sin la regla del lienzo de «Carril» en appearance.css
+// la barra y el contenido»), y sin la regla del lienzo de appearance.css
 // («el fondo de la página asoma claro al estirarla»).
 //
-// APPS, ANCHOS, TEMAS y FORMAS acotan la pasada (listas separadas por comas).
+// APPS, ANCHOS y TEMAS acotan la pasada (listas separadas por comas).
 // Playwright sale de test/e2e/node_modules en el CI y, en local, del global
 // (NODE_PATH=/opt/node22/lib/node_modules): no es una dependencia nueva.
 import { createRequire } from "node:module";
@@ -68,7 +68,6 @@ const APPS = lista(
 );
 const ANCHOS = lista("ANCHOS", "320,390,767").map(Number);
 const TEMAS = lista("TEMAS", "light,dark");
-const FORMAS = lista("FORMAS", "marco,carril");
 const SEGURA = 47; // la zona segura superior de un iPhone con isla
 
 let fallos = 0;
@@ -144,7 +143,7 @@ const API = {
 
 const browser = await chromium.launch();
 
-async function abrir({ app, w, tema, forma, l = "es" }) {
+async function abrir({ app, w, tema, l = "es" }) {
   const movil = w < 768;
   const ctx = await browser.newContext({
     viewport: { width: w, height: 700 },
@@ -157,15 +156,14 @@ async function abrir({ app, w, tema, forma, l = "es" }) {
   const page = await ctx.newPage();
   await page.clock.setFixedTime(new Date("2026-11-06T19:36:00+01:00"));
   await page.addInitScript(
-    ([t, f]) => {
+    (t) => {
       try {
         localStorage.setItem("sytue-theme", t);
-        localStorage.setItem("sytue-forma", f);
       } catch {
         // sin almacenamiento, lo de por defecto
       }
     },
-    [tema, forma],
+    tema,
   );
   const errores = [];
   page.on("pageerror", (e) => errores.push(e.message));
@@ -175,7 +173,7 @@ async function abrir({ app, w, tema, forma, l = "es" }) {
     if (u.origin + u.pathname === base) {
       return route.fulfill({
         contentType: "text/html",
-        body: `<!doctype html><html lang="${l}" class="h-full" data-theme="${tema}" ${forma === "carril" ? 'data-forma="carril"' : ""} data-color="app" data-app="${app}"><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body class="bg-bg text-text h-full antialiased"></body></html>`,
+        body: `<!doctype html><html lang="${l}" class="h-full" data-theme="${tema}" data-color="app" data-app="${app}"><head><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"></head><body class="bg-bg text-text h-full antialiased"></body></html>`,
       });
     }
     const p = u.pathname;
@@ -239,8 +237,7 @@ async function franjas(page, estado) {
             ?.map(Number);
           if (m && (m[3] ?? 1) > 0.5) fondos.push(m);
         }
-        // Dentro del contenido (en «Carril» no hay hoja y el contenido va sobre el
-        // fondo de la página), el fondo de la página es el del contenido.
+        // Dentro del contenido, que va sobre el fondo de la página, el fondo de la página es el del contenido.
         const e0 = document.elementFromPoint(x, y);
         if (e0?.closest("main, .sytue-sheet")) {
           const m = getComputedStyle(document.body)
@@ -303,120 +300,118 @@ async function franjas(page, estado) {
   );
 }
 
-for (const forma of FORMAS) {
-  for (const tema of TEMAS) {
-    for (const app of APPS) {
-      for (const w of ANCHOS) {
-        const { page, ctx, errores } = await abrir({ app, w, tema, forma });
-        const nombre = `${app}-${w}-${tema === "light" ? "claro" : "oscuro"}-${forma}`;
-        // La zona segura de un iPhone: la barra la rellena por arriba.
-        await page.addStyleTag({
-          content: `:root{--sytue-safe-top:${SEGURA}px}`,
+for (const tema of TEMAS) {
+  for (const app of APPS) {
+    for (const w of ANCHOS) {
+      const { page, ctx, errores } = await abrir({ app, w, tema });
+      const nombre = `${app}-${w}-${tema === "light" ? "claro" : "oscuro"}`;
+      // La zona segura de un iPhone: la barra la rellena por arriba.
+      await page.addStyleTag({
+        content: `:root{--sytue-safe-top:${SEGURA}px}`,
+      });
+      await page.waitForTimeout(100);
+      const m = await page.evaluate(() => ({
+        ancho: document.documentElement.scrollWidth,
+        barras: [
+          ...document.querySelectorAll(
+            'header[role="banner"], .sytue-mobilebar',
+          ),
+        ].filter(
+          (e) =>
+            getComputedStyle(e).display !== "none" &&
+            e.getBoundingClientRect().height > 0,
+        ).length,
+      }));
+      exigir(m.ancho <= w, `${nombre}: desborda (${m.ancho})`);
+      // El nombre de marca de la barra cabe ENTERO (a 320, «CertiPDF», «Contacts»,
+      // «Notepads»…): sin «…».
+      const titulo = await page.evaluate(() => {
+        const el = document.querySelector(
+          'header[role="banner"] [data-marca-app] + div > span',
+        );
+        if (!el || getComputedStyle(el).display === "none") return null;
+        return {
+          texto: el.textContent,
+          cabe: el.scrollWidth <= el.clientWidth,
+        };
+      });
+      exigir(
+        w >= 768 || !titulo || titulo.cabe,
+        `${nombre}: «${titulo?.texto}» no cabe en la barra`,
+      );
+      exigir(w >= 768 || m.barras === 1, `${nombre}: ${m.barras} barras`);
+      for (const f of await franjas(page, `${nombre} reposo`))
+        exigir(false, f);
+      if (w === 390) {
+        await page.screenshot({
+          path: join(out, `${nombre}.png`),
+          clip: { x: 0, y: 0, width: w, height: 240 },
         });
-        await page.waitForTimeout(100);
-        const m = await page.evaluate(() => ({
-          ancho: document.documentElement.scrollWidth,
-          barras: [
-            ...document.querySelectorAll(
-              'header[role="banner"], .sytue-mobilebar',
-            ),
-          ].filter(
-            (e) =>
-              getComputedStyle(e).display !== "none" &&
-              e.getBoundingClientRect().height > 0,
-          ).length,
-        }));
-        exigir(m.ancho <= w, `${nombre}: desborda (${m.ancho})`);
-        // El nombre de marca de la barra cabe ENTERO (a 320, «CertiPDF», «Contacts»,
-        // «Notepads»…): sin «…».
-        const titulo = await page.evaluate(() => {
+      }
+      // El cajón.
+      const menu = page
+        .locator('header[role="banner"] button[aria-controls]')
+        .first();
+      if (w < 768 && (await menu.count()) && (await menu.isVisible())) {
+        await menu.click();
+        await page.waitForTimeout(350);
+        for (const f of await franjas(page, `${nombre} cajón`))
+          exigir(false, f);
+        if (w === 390)
+          await page.screenshot({
+            path: join(out, `${nombre}-cajon.png`),
+            clip: { x: 0, y: 0, width: w, height: 360 },
+          });
+        await menu.click().catch(() => {});
+        await page.keyboard.press("Escape");
+        await page.waitForTimeout(250);
+      }
+      // La suite desplegada. La entrada es el ÚLTIMO botón de la cara de la app (el
+      // avatar, en el sitio del de siempre), y se busca por ese sitio y no por su
+      // nombre: desde que el selector de apps está a la vista en esa cara (decisión
+      // del dueño, 2026-11-08), «Sytue One — aplicaciones…» y «Sytue: aplicaciones,
+      // búsqueda…» empiezan igual, y `aria-label^="Sytue"` pulsaba el selector. Con
+      // él la suite no se desplegaba y todas las superficies daban «sin su marca».
+      const entrada = page
+        .locator(
+          'header[role="banner"] button[aria-expanded="false"]:visible',
+        )
+        .last();
+      if (w < 768 && (await entrada.isVisible().catch(() => false))) {
+        await entrada.click();
+        await page.waitForTimeout(250);
+        for (const f of await franjas(page, `${nombre} suite`))
+          exigir(false, f);
+        const s = await page.evaluate(() => {
           const el = document.querySelector(
-            'header[role="banner"] [data-marca-app] + div > span',
+            'header[role="banner"] .sytue-esquina-marca',
           );
-          if (!el || getComputedStyle(el).display === "none") return null;
+          const svg = el?.querySelector("svg, img");
+          const r = svg?.getBoundingClientRect();
           return {
-            texto: el.textContent,
-            cabe: el.scrollWidth <= el.clientWidth,
+            marca: Boolean(r && r.width > 10 && r.width < 200),
+            texto: el?.innerText ?? "",
           };
         });
         exigir(
-          w >= 768 || !titulo || titulo.cabe,
-          `${nombre}: «${titulo?.texto}» no cabe en la barra`,
+          s.marca && !s.texto.includes("data:"),
+          `${nombre}: el selector de apps sin su marca`,
         );
-        exigir(w >= 768 || m.barras === 1, `${nombre}: ${m.barras} barras`);
-        for (const f of await franjas(page, `${nombre} reposo`))
-          exigir(false, f);
-        if (w === 390) {
+        const ancho = await page.evaluate(
+          () => document.documentElement.scrollWidth,
+        );
+        exigir(ancho <= w, `${nombre} suite: desborda (${ancho})`);
+        if (w === 390)
           await page.screenshot({
-            path: join(out, `${nombre}.png`),
-            clip: { x: 0, y: 0, width: w, height: 240 },
+            path: join(out, `${nombre}-suite.png`),
+            clip: { x: 0, y: 0, width: w, height: 160 },
           });
-        }
-        // El cajón.
-        const menu = page
-          .locator('header[role="banner"] button[aria-controls]')
-          .first();
-        if (w < 768 && (await menu.count()) && (await menu.isVisible())) {
-          await menu.click();
-          await page.waitForTimeout(350);
-          for (const f of await franjas(page, `${nombre} cajón`))
-            exigir(false, f);
-          if (w === 390)
-            await page.screenshot({
-              path: join(out, `${nombre}-cajon.png`),
-              clip: { x: 0, y: 0, width: w, height: 360 },
-            });
-          await menu.click().catch(() => {});
-          await page.keyboard.press("Escape");
-          await page.waitForTimeout(250);
-        }
-        // La suite desplegada. La entrada es el ÚLTIMO botón de la cara de la app (el
-        // avatar, en el sitio del de siempre), y se busca por ese sitio y no por su
-        // nombre: desde que el selector de apps está a la vista en esa cara (decisión
-        // del dueño, 2026-11-08), «Sytue One — aplicaciones…» y «Sytue: aplicaciones,
-        // búsqueda…» empiezan igual, y `aria-label^="Sytue"` pulsaba el selector. Con
-        // él la suite no se desplegaba y todas las superficies daban «sin su marca».
-        const entrada = page
-          .locator(
-            'header[role="banner"] button[aria-expanded="false"]:visible',
-          )
-          .last();
-        if (w < 768 && (await entrada.isVisible().catch(() => false))) {
-          await entrada.click();
-          await page.waitForTimeout(250);
-          for (const f of await franjas(page, `${nombre} suite`))
-            exigir(false, f);
-          const s = await page.evaluate(() => {
-            const el = document.querySelector(
-              'header[role="banner"] .sytue-esquina-marca',
-            );
-            const svg = el?.querySelector("svg, img");
-            const r = svg?.getBoundingClientRect();
-            return {
-              marca: Boolean(r && r.width > 10 && r.width < 200),
-              texto: el?.innerText ?? "",
-            };
-          });
-          exigir(
-            s.marca && !s.texto.includes("data:"),
-            `${nombre}: el selector de apps sin su marca`,
-          );
-          const ancho = await page.evaluate(
-            () => document.documentElement.scrollWidth,
-          );
-          exigir(ancho <= w, `${nombre} suite: desborda (${ancho})`);
-          if (w === 390)
-            await page.screenshot({
-              path: join(out, `${nombre}-suite.png`),
-              clip: { x: 0, y: 0, width: w, height: 160 },
-            });
-        }
-        // Los errores de datos de las apps sin todas sus respuestas simuladas no son de
-        // la barra: se dicen, sin contar como fallo.
-        if (errores.length && w === 390)
-          console.log(`  (aviso) ${nombre}: ${errores[0]}`);
-        await ctx.close();
       }
+      // Los errores de datos de las apps sin todas sus respuestas simuladas no son de
+      // la barra: se dicen, sin contar como fallo.
+      if (errores.length && w === 390)
+        console.log(`  (aviso) ${nombre}: ${errores[0]}`);
+      await ctx.close();
     }
   }
 }

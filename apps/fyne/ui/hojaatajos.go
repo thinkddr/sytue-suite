@@ -39,7 +39,7 @@ type GrupoDeAtajos struct {
 // MostrarHojaAtajos abre la hoja sobre el lienzo: un diálogo `md` con los grupos y el
 // botón `cerrar` («Cerrar», ya traducido) en el pie. Devuelve el diálogo.
 func MostrarHojaAtajos(lienzo fyne.Canvas, titulo, cerrar string, grupos []GrupoDeAtajos) *Dialogo {
-	ancho := AnchoCuerpoTalla(DialogoMD, fyne.NewSize(lienzo.Size().Width, 0))
+	ancho := AnchoCuerpoTalla(DialogoMD, fyne.NewSize(AreaUtil(lienzo).Width, 0))
 	columna := ColumnaTeclasAtajos(grupos, ancho)
 	secciones := make([]fyne.CanvasObject, 0, len(grupos))
 	for _, g := range grupos {

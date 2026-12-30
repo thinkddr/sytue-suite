@@ -149,8 +149,8 @@ func (h *Hub) Contadores(ctx context.Context) (HubContadores, error) {
 // y no en la query, así que no hay que rehacer la URL cuando caduca ni acaba en el log
 // de acceso de ningún proxy.
 //
-// Solo se miran los eventos `notification`. El `ready` del saludo trae el contador
-// inicial, que quien llama ya pide por `Unread`, y los `: keep-alive` son comentarios.
+// Solo se miran los eventos `notification`. El contador inicial que trae el `ready` del
+// saludo ya lo pide quien llama por `Unread`, y los `: keep-alive` son comentarios.
 func (h *Hub) StreamNotifications(ctx context.Context, cada func(HubNotification)) error {
 	return h.Escuchar(ctx, cada, nil)
 }
@@ -166,6 +166,10 @@ const EventoAvatar = "avatar"
 // {"producto": "<producto>"}, el esquema de la app sin `sytue-` (ProductoDeDatos).
 const EventoDatos = "datos"
 
+// EventoListo es el saludo del flujo: ya se está suscrito, y lo que cambie desde aquí
+// llega. Si no es el primero, lo que cambió con el flujo caído no lo ha dicho nadie.
+const EventoListo = "ready"
+
 // ProductoDeDatos saca el producto del `data` de EventoDatos; "" si no lo trae.
 func ProductoDeDatos(datos string) string {
 	var d struct {
@@ -178,7 +182,8 @@ func ProductoDeDatos(datos string) string {
 }
 
 // Escuchar es StreamNotifications con los eventos de ESTADO además de los avisos:
-// `alEstado` recibe el nombre (`avatar`, `datos`) y el `data` en crudo. nil, no se miran.
+// `alEstado` recibe el nombre (`ready`, `avatar`, `datos`) y el `data` en crudo. nil, no
+// se miran.
 func (h *Hub) Escuchar(ctx context.Context, cada func(HubNotification), alEstado func(evento, datos string)) error {
 	resp, err := h.c.Do(ctx, Request{
 		Path:   "/notifications/stream",
@@ -195,7 +200,7 @@ func (h *Hub) Escuchar(ctx context.Context, cada func(HubNotification), alEstado
 			if datos != "" && json.Unmarshal([]byte(datos), &n) == nil {
 				cada(n)
 			}
-		case (evento == EventoAvatar || evento == EventoDatos) && alEstado != nil:
+		case (evento == EventoAvatar || evento == EventoDatos || evento == EventoListo) && alEstado != nil:
 			alEstado(evento, datos)
 		}
 	})

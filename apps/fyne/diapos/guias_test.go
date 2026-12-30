@@ -100,7 +100,7 @@ func TestGuiasAlRedimensionarLeenAltDeLaPulsacion(t *testing.T) {
 		e, _, _ := montar(t, fuente)
 		e.SeleccionarSolo("a")
 		e.capa.alt = !alt
-		a := asaDe(t, e, true)
+		a := asaDe(t, e, gestoTamano)
 		var mod fyne.KeyModifier
 		if alt {
 			mod = fyne.KeyModifierAlt

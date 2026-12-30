@@ -4,10 +4,14 @@
 package rico
 
 import (
+	"encoding/json"
+	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -115,22 +119,22 @@ func TestBorrarConElModoEncendido(t *testing.T) {
 }
 
 // TestAceptarYRechazarComoLaWeb: `listTrackedChanges`, `accept/rejectTrackedChanges` y
-// `resolveTrackedChange` sobre el mismo documento. Solo cuentan las marcas de texto llano,
-// como el `[^<]*` de `scanTrackMarks`; un `<ins>` sin `data-track` no es un cambio.
+// `resolveTrackedChange` sobre el mismo documento. Una marca con
+// formato dentro cuenta como las demás; un `<ins>` sin `data-track` no es un cambio.
 func TestAceptarYRechazarComoLaWeb(t *testing.T) {
 	const doc = `<p>a<ins` + marcaAna + `>b</ins><del` + marcaLuis + `>c</del>` +
 		`<ins data-track="" data-ts="x"><b>n</b></ins></p>`
 	cs := Parse(doc).Cambios()
-	if len(cs) != 2 || !cs[0].Insercion || cs[0].Autor != "Ana" || cs[0].Texto != "b" || cs[0].TS != 5 ||
-		cs[1].Insercion || cs[1].Autor != "Luis" || cs[1].Texto != "c" {
+	if len(cs) != 3 || cs[2].Texto != "n" || cs[0].Clase != model.MarcaInsercion || cs[0].Autor != "Ana" || cs[0].Texto != "b" || cs[0].TS != 5 ||
+		cs[1].Clase != model.MarcaBorrado || cs[1].Autor != "Luis" || cs[1].Texto != "c" {
 		t.Fatalf("los cambios: %+v", cs)
 	}
 	for _, c := range []struct {
 		aceptar bool
 		quiero  string
 	}{
-		{true, `<p>ab<ins data-track="" data-ts="x"><b>n</b></ins></p>`},
-		{false, `<p>ac<ins data-track="" data-ts="x"><b>n</b></ins></p>`},
+		{true, `<p>ab<b>n</b></p>`},
+		{false, `<p>ac</p>`},
 	} {
 		d := Parse(doc)
 		if !d.Resolver(c.aceptar) || d.HTML() != c.quiero {
@@ -145,8 +149,8 @@ func TestAceptarYRechazarComoLaWeb(t *testing.T) {
 		t.Fatal("resolver uno dice si lo había")
 	}
 	despues(t, "aceptar un borrado", d, `<p>a<ins`+marcaAna+`>b</ins><ins data-track="" data-ts="x"><b>n</b></ins></p>`)
-	if b := d.Bloques()[0]; len(d.Cambios()) != 1 {
-		t.Errorf("queda un cambio: %+v", d.Cambios())
+	if b := d.Bloques()[0]; len(d.Cambios()) != 2 {
+		t.Errorf("quedan dos cambios: %+v", d.Cambios())
 	} else if desde, hasta, ok := b.Donde(d.Cambios()[0]); !ok || desde != 1 || hasta != 2 {
 		t.Errorf("el cambio está en [%d, %d) (%v) y es [1, 2)", desde, hasta, ok)
 	}
@@ -170,5 +174,117 @@ func TestLaMarcaNuevaEsLaDeTrackAttrs(t *testing.T) {
 	}
 	if !d.Guardable() {
 		t.Errorf("la marca nueva no se puede guardar: %v", d.NoEntendido())
+	}
+}
+
+// TestLasMarcasDeLaComparacion recorre los vectores de la comparación de documentos con las tres
+// clases de marca: el documento comparado se puede editar, sus cambios son los mismos que en la web
+// y, resueltos, dejan un documento que también se edita.
+func TestLasMarcasDeLaComparacion(t *testing.T) {
+	datos, err := os.ReadFile("../../../../frontend/packages/office/test/vectores/docus-comparar.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v struct {
+		Casos []struct {
+			Nombre, Original, Sale string
+			Cambios                []model.ClaseMarca
+		} `json:"casos"`
+	}
+	if err := json.Unmarshal(datos, &v); err != nil || len(v.Casos) == 0 {
+		t.Fatalf("sin vectores: %v", err)
+	}
+	for _, c := range v.Casos {
+		t.Run(c.Nombre, func(t *testing.T) {
+			d := Parse(c.Sale)
+			if !d.Editable() || Parse(d.HTML()).HTML() != d.HTML() {
+				t.Fatalf("no se puede editar: %v", d.NoEntendido())
+			}
+			cs := d.Cambios()
+			var clases []model.ClaseMarca
+			for _, x := range cs {
+				clases = append(clases, x.Clase)
+				hay := false
+				for _, b := range d.Bloques() {
+					_, _, ok := b.Donde(x)
+					hay = hay || ok
+				}
+				if !hay {
+					t.Errorf("%s «%s» no está en ningún bloque", x.Clase, x.Texto)
+				}
+			}
+			if !slices.Equal(clases, c.Cambios) {
+				t.Errorf("los cambios: %v, y son %v", clases, c.Cambios)
+			}
+			for _, aceptar := range []bool{true, false} {
+				r := Parse(c.Sale)
+				if r.Resolver(aceptar) != (len(cs) > 0) || len(r.Cambios()) != 0 || !r.Editable() {
+					t.Errorf("resolver (aceptar %v): %s", aceptar, r.HTML())
+				}
+				if otra := Parse(r.HTML()); !otra.Editable() {
+					t.Errorf("lo resuelto no se edita: %v", otra.NoEntendido())
+				}
+			}
+		})
+	}
+}
+
+// TestLoMovidoSeResuelveEntero: desde cualquiera de sus marcas, y dos movimientos seguidos no se funden.
+func TestLoMovidoSeResuelveEntero(t *testing.T) {
+	const doc = `<p>Fijo <ins data-track="" data-author-id="a" data-track-movido="m1">uno</ins><ins data-track="" data-author-id="a" data-track-movido="m2">dos</ins></p>` +
+		`<p data-track-nodo="del" data-author-id="a" data-track-movido="m1">uno</p><p data-track-nodo="del" data-author-id="a" data-track-movido="m2">dos</p>`
+	for i, quiero := range []string{"m2", "m1", "m2", "m1"} {
+		d := Parse(doc)
+		cs := d.Cambios()
+		if len(cs) != 4 || !cs[i].Movido {
+			t.Fatalf("los cambios: %+v", cs)
+		}
+		if !d.ResolverCambio(i, true) || len(d.Cambios()) != 2 || strings.Count(d.HTML(), quiero) != 2 {
+			t.Errorf("la %d deja %s", i, d.HTML())
+		}
+	}
+	d := Parse(doc)
+	e := abrir(t, d, 0)
+	e.fundirPistas()
+	e.reescribir()
+	if d.HTML() != Parse(doc).HTML() {
+		t.Errorf("se han fundido: %s", d.HTML())
+	}
+}
+
+// TestUnaMarcaDeElementoSeLeeConCuidado: sus atributos son de un documento compartido.
+func TestUnaMarcaDeElementoSeLeeConCuidado(t *testing.T) {
+	for html, editable := range map[string]bool{
+		`<p data-track-nodo="ins" data-author="Ana" data-author-id="ana" data-ts="5" data-track-color="2">a</p>`: true,
+		`<p data-track-nodo="otra">a</p>`:                                                  false,
+		`<p data-author="Ana">a</p>`:                                                       false,
+		`<p data-track-nodo="ins" data-track-color="9">a</p>`:                              false,
+		`<p data-track-antes="&lt;h1&gt;&lt;/h1&gt;">a</p>`:                                true,
+		`<p data-track-antes="&lt;h1 data-raro=&quot;1&quot;&gt;&lt;/h1&gt;">a</p>`:        false,
+		`<p data-track-antes="suelto">a</p>`:                                               false,
+		`<ul><li data-track-antes="&lt;li value=&quot;3&quot;&gt;&lt;/li&gt;">a</li></ul>`: true,
+	} {
+		if d := Parse(html); d.Editable() != editable {
+			t.Errorf("%s: %v (%v)", html, d.Editable(), d.NoEntendido())
+		}
+	}
+
+	d := Parse(`<p data-track-antes="&lt;h1&gt;&lt;/h1&gt;">uno dos</p>`)
+	if b := d.Bloques()[0]; b.Base.Pista.Clase != model.MarcaFormato || b.Base.Subrayado {
+		t.Errorf("la marca va aparte de la letra: %+v", b.Base)
+	}
+	if _, ok := abrir(t, d, 0).Partir(3); !ok || len(d.Cambios()) != 1 {
+		t.Errorf("Intro no repite el formato de antes: %s", d.HTML())
+	}
+	d.Resolver(false)
+	if d.HTML() != `<h1>uno</h1><p>&nbsp;dos</p>` {
+		t.Errorf("rechazarlo después de partir: %s", d.HTML())
+	}
+
+	// Aceptar que se ha borrado todo deja un párrafo donde escribir.
+	d = Parse(`<p data-track-nodo="del">a</p>`)
+	d.Resolver(true)
+	if d.HTML() != "<p><br></p>" {
+		t.Errorf("un folio sin nada: %q", d.HTML())
 	}
 }

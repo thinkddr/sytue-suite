@@ -1,6 +1,7 @@
 {
   "document": [
     "allCaps",
+    "doubleStrike",
     "editLink",
     "heading",
     "imageAlign",
@@ -10,6 +11,7 @@
     "imageRemoveCrop",
     "imageWrap",
     "letterSpacing",
+    "linkHeaders",
     "listStart",
     "mergeFinish",
     "mergeNextRecord",
@@ -21,6 +23,7 @@
     "paragraphStyle",
     "removeLink",
     "smallCaps",
+    "suppressLineNumbers",
     "tableCellBg",
     "tableCellValign",
     "tableColLeft",
@@ -34,7 +37,15 @@
     "tableRowBelow",
     "tableSort",
     "tableSplitCell",
-    "tableToText"
+    "tableStyle",
+    "tableToText",
+    "textBoxAlign",
+    "textBoxBorder",
+    "textBoxFill",
+    "textBoxMove",
+    "textBoxRemove",
+    "textBoxWidth",
+    "underlineStyle"
   ],
   "spreadsheet": [
     "aiPanel",
@@ -46,6 +57,7 @@
     "scenreport",
     "scenupdate",
     "showsheet",
+    "pivotdetail",
     "sparkdel",
     "tabledel",
     "tablestyle",
@@ -57,6 +69,7 @@
   ],
   "presentation": [
     "aiPanel",
+    "doubleStrike",
     "iafill",
     "tableCellBg",
     "tableCellValign",
@@ -71,6 +84,8 @@
     "tableRowBelow",
     "tableSort",
     "tableSplitCell",
-    "tableToText"
+    "tableStyle",
+    "tableToText",
+    "underlineStyle"
   ]
 }

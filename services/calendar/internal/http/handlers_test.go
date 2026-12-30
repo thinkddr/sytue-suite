@@ -30,6 +30,8 @@ import (
 // fakeService implementa calendarService con salidas y errores programables por
 // método. Registra la última entrada relevante para aserciones.
 type fakeService struct {
+	gotDias int
+
 	objects []domain.CalendarObject
 
 	ensureCal domain.Calendar
@@ -112,6 +114,7 @@ type fakeService struct {
 	dueReminders []store.DueReminder
 	dueErr       error
 	gotDueSub    string
+	gotCorreo    string
 	gotDueBefore *store.ReminderCursor
 
 	gotIMIP string
@@ -354,19 +357,24 @@ func (f *fakeService) RecibirRespuesta(ctx context.Context, remitente, ics strin
 	return f.imipErr
 }
 
-func (f *fakeService) DueReminders(_ context.Context, ownerSub string, _ time.Time, before *store.ReminderCursor, _ int) ([]store.DueReminder, error) {
-	f.gotDueSub = ownerSub
+func (f *fakeService) DueReminders(_ context.Context, quien store.Persona, _ time.Time, before *store.ReminderCursor, _ int) ([]store.DueReminder, error) {
+	f.gotDueSub, f.gotCorreo = quien.Sub, quien.Email
 	f.gotDueBefore = before
 	return f.dueReminders, f.dueErr
 }
 
-func (f *fakeService) DismissReminder(_ context.Context, ownerSub string, id uuid.UUID) error {
-	f.gotDismissSub, f.gotDismissID = ownerSub, id
+func (f *fakeService) UpcomingReminders(_ context.Context, quien store.Persona, _ time.Time, dias int) ([]store.DueReminder, error) {
+	f.gotDueSub, f.gotCorreo, f.gotDias = quien.Sub, quien.Email, dias
+	return f.dueReminders, f.dueErr
+}
+
+func (f *fakeService) DismissReminder(_ context.Context, quien store.Persona, id uuid.UUID) error {
+	f.gotDismissSub, f.gotCorreo, f.gotDismissID = quien.Sub, quien.Email, id
 	return f.dismissErr
 }
 
-func (f *fakeService) SnoozeReminder(_ context.Context, ownerSub string, id uuid.UUID, minutes int) (time.Time, error) {
-	f.gotDismissSub, f.gotDismissID, f.gotSnoozeMin = ownerSub, id, minutes
+func (f *fakeService) SnoozeReminder(_ context.Context, quien store.Persona, id uuid.UUID, minutes int) (time.Time, error) {
+	f.gotDismissSub, f.gotCorreo, f.gotDismissID, f.gotSnoozeMin = quien.Sub, quien.Email, id, minutes
 	return time.Date(2026, 11, 30, 10, 10, 0, 0, time.UTC), f.snoozeErr
 }
 
@@ -1106,6 +1114,9 @@ func TestListDueRemindersOK(t *testing.T) {
 	if _, ok := m["reminders"]; !ok {
 		t.Errorf("falta 'reminders': %v", m)
 	}
+	if f.gotCorreo != "u@ex.com" {
+		t.Errorf("correo = %q: sin él no salen los de los calendarios que le han compartido", f.gotCorreo)
+	}
 	if f.gotDueSub != "user-1" {
 		t.Errorf("ownerSub = %q, want user-1 (self)", f.gotDueSub)
 	}
@@ -1128,6 +1139,24 @@ func TestListDueRemindersBadCursor(t *testing.T) {
 	newHandlers(&fakeService{}).ListDueReminders(rec, req(http.MethodGet, "/?cursor=@@notbase64@@", "", authClaims(), nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("code = %d, want 400", rec.Code)
+	}
+}
+
+// Los próximos son los de quien pregunta, hasta 30 días y no más.
+func TestListUpcomingReminders(t *testing.T) {
+	for consulta, quiero := range map[string]struct{ estado, dias int }{
+		"/": {http.StatusOK, 30}, "/?days=7": {http.StatusOK, 7},
+		"/?days=31": {http.StatusBadRequest, 0}, "/?days=0": {http.StatusBadRequest, 0}, "/?days=x": {http.StatusBadRequest, 0},
+	} {
+		f := &fakeService{dueReminders: []store.DueReminder{{ID: uuid.New(), Summary: "Dentista"}}}
+		rec := httptest.NewRecorder()
+		newHandlers(f).ListUpcomingReminders(rec, req(http.MethodGet, consulta, "", authClaims(), nil))
+		if rec.Code != quiero.estado || f.gotDias != quiero.dias {
+			t.Errorf("%s: %d con %d días, quiero %d con %d", consulta, rec.Code, f.gotDias, quiero.estado, quiero.dias)
+		}
+		if quiero.estado == http.StatusOK && (f.gotDueSub == "" || f.gotCorreo == "" || !strings.Contains(rec.Body.String(), "Dentista")) {
+			t.Errorf("%s: para %q contesta %s", consulta, f.gotDueSub, rec.Body)
+		}
 	}
 }
 

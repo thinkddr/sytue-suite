@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -229,15 +230,66 @@ func TestLaRespuestaRapidaPreguntaPorLosDeFuera(t *testing.T) {
 	}
 }
 
-// TestConLaBovedaLaRespuestaRapidaVaAlRedactor: allí se pide el permiso de cada envío.
-func TestConLaBovedaLaRespuestaRapidaVaAlRedactor(t *testing.T) {
-	s := &privateDraftService{servicioFalso: servicioConTodas(), port: &draftRevisionUIProbe{}}
+// TestLaRespuestaRapidaSaleConLaBoveda: se pide el permiso y sale sin redactor, como en la web,
+// con «Deshacer».
+//
+// VISTO EN ROJO: abría el redactor.
+func TestLaRespuestaRapidaSaleConLaBoveda(t *testing.T) {
+	probe := &outgoingUIProbe{queued: true}
+	b, x, c := hiloConRapida(t, conBoveda(probe), fyne.NewSize(1280, 744))
+	escribirRapida(t, x, c, "En privado")
+	test.Tap(x.enviar)
+	if len(probe.inputs) != 0 {
+		t.Fatal("sale sin pedir el permiso")
+	}
+	pulsarEnDialogo(t, b, c, "common.cancel")
+	if x.est.texto != "En privado" || b.redaccion != nil || len(probe.inputs) != 0 {
+		t.Fatalf("cancelar el permiso: caja %+v, enviados %d", *x.est, len(probe.inputs))
+	}
+	test.Tap(x.enviar)
+	pulsarEnDialogo(t, b, c, "privateMail.smtpConsentConfirm")
+	if len(probe.commits) != 1 || b.redaccion != nil || x.est.texto != "" || !strings.Contains(string(probe.inputs[0].MIME), "En privado") {
+		t.Fatalf("confirmados %d, redactor %v, caja %+v", len(probe.commits), b.redaccion != nil, *x.est)
+	}
+	if !probe.inputs[0].ReleaseAt.After(time.Now()) {
+		t.Error("sale sin la ventana de deshacer")
+	}
+}
+
+// TestLaRespuestaRapidaAMediasPasaAlRedactor: sin saber si salió, otra pulsación en la caja
+// sería otro envío. El redactor la reintenta con la misma operación.
+func TestLaRespuestaRapidaAMediasPasaAlRedactor(t *testing.T) {
+	probe := &outgoingUIProbe{loseACK: true}
+	b, x, c := hiloConRapida(t, conBoveda(probe), fyne.NewSize(1280, 744))
+	escribirRapida(t, x, c, "En privado")
+	test.Tap(x.enviar)
+	pulsarEnDialogo(t, b, c, "privateMail.smtpConsentConfirm")
+	rd := b.redaccion
+	if rd == nil || !rd.estaSinConfirmar() || rd.enviar.Texto != b.P.T.T("common.retry", nil) || !strings.HasPrefix(rd.r.B.Cuerpo, "En privado") || x.est.texto != "" {
+		t.Fatalf("redactor %v, caja %+v", rd != nil, *x.est)
+	}
+	b.enviar(rd, avisosVistos{})
+	if len(probe.inputs) != 1 || len(probe.commits) != 2 || probe.commits[0] != probe.commits[1] || b.redaccion != nil {
+		t.Errorf("preparados %d, confirmados %v", len(probe.inputs), probe.commits)
+	}
+}
+
+// TestLaRespuestaRapidaRechazadaSigueEnSuCaja: no salió, así que lo escrito no se mueve y lo que
+// el núcleo devolvió a Borradores se quita.
+func TestLaRespuestaRapidaRechazadaSigueEnSuCaja(t *testing.T) {
+	probe := &outgoingUIProbe{rechazo: &api.Error{Status: 422}}
+	s := conBoveda(probe)
 	b, x, c := hiloConRapida(t, s, fyne.NewSize(1280, 744))
 	escribirRapida(t, x, c, "En privado")
 	test.Tap(x.enviar)
-	if s.pidio("Send") != 0 || b.redaccion == nil || !strings.HasPrefix(b.redaccion.r.B.Cuerpo, "En privado") || x.est.texto != "" {
-		t.Errorf("envíos %d, redactor %v, caja %+v", s.pidio("Send"), b.redaccion != nil, *x.est)
+	pulsarEnDialogo(t, b, c, "privateMail.smtpConsentConfirm")
+	if b.redaccion != nil || x.est.texto != "En privado" || x.est.enviando || len(probe.cancels) != 1 || s.pidio("Delete") != 1 {
+		t.Errorf("redactor %v, caja %+v, cancelados %d, borrados %d", b.redaccion != nil, *x.est, len(probe.cancels), s.pidio("Delete"))
 	}
+}
+
+func conBoveda(probe *outgoingUIProbe) *privateOutgoingUIService {
+	return &privateOutgoingUIService{privateDraftService: &privateDraftService{servicioFalso: servicioConTodas(), port: &draftRevisionUIProbe{}}, outbox: probe}
 }
 
 // TestEscapeEnLaRespuestaRapida: vacía, la pliega; con algo escrito, ni se pierde ni se cierra

@@ -74,7 +74,7 @@ func TestLasFuncionesNuevasVanYVuelvenDeXlsx(t *testing.T) {
 }
 
 // TestLasFuncionesNuevasEnOds: lo mismo con lo que ODF sabe decir en content.xml. La cuadrícula y
-// los encabezados (que en ODF son de la ventana, no de la hoja) y la tendencia no viajan.
+// los encabezados (que en ODF son de la ventana, no de la hoja) no viajan.
 func TestLasFuncionesNuevasEnOds(t *testing.T) {
 	var quiero sheetModel
 	_ = json.Unmarshal([]byte(libroConFunciones), &quiero)

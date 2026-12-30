@@ -106,6 +106,7 @@ type panelAjustes struct {
 	tr                         func(string) string
 	pasos                      []*pasoAjuste
 	bordes, cabecera, anchoAut *ui.Conmutador
+	flujo                      []ajusteDeFlujo
 	parrafo, tabla             fyne.CanvasObject
 	borde                      func() // relee el borde y el fondo del párrafo
 	pista                      *ui.Rotulo
@@ -142,6 +143,13 @@ func nuevoPanelAjustes(f *Folio, t func(string, i18n.Vars) string) *panelAjustes
 		}
 		filas = append(filas, p.filaPaso(s))
 	}
+	p.flujo = p.ajustesDeFlujo()
+	conmutadores := container.New(ui.Columna{Hueco: tema.Espacio(2)})
+	for _, a := range p.flujo {
+		conmutadores.Add(a.mando)
+	}
+	filas = append(filas, titulo("settings.flow"),
+		container.New(layout.NewCustomPaddedLayout(0, 0, tema.Espacio(2), tema.Espacio(2)), conmutadores))
 	// `sytue-meta px-3 pt-2`
 	p.pista = ui.NuevoRotulo(p.tr("settings.paragraph.hint"), tema.TextoXS, ui.Normal, "text-muted")
 	p.pista.Truncar = true
@@ -172,6 +180,52 @@ func nuevoPanelAjustes(f *Folio, t func(string, i18n.Vars) string) *panelAjustes
 	// `pb-3`, con su propio desplazamiento: el panel puede ser más alto que la pantalla.
 	p.objeto = container.NewVScroll(container.New(layout.NewCustomPaddedLayout(0, tema.Espacio(3), 0, 0), p.cuerpo))
 	return p
+}
+
+// ajusteDeFlujo es un interruptor de «Paginación»: lo que Word llama «Líneas y saltos de página».
+type ajusteDeFlujo struct {
+	mando *ui.Conmutador
+	leer  func(rico.Reparto) bool
+}
+
+func (p *panelAjustes) ajustesDeFlujo() []ajusteDeFlujo {
+	uno := func(clave string, leer func(rico.Reparto) bool, si, no string, props ...string) ajusteDeFlujo {
+		c := ui.NuevoConmutador(p.tr(clave), nil)
+		c.Escalon = tema.TextoSM
+		c.AlCambiar = func(v bool) {
+			p.f.ponerFlujo(leer, v, map[bool]string{true: si, false: no}[v], props...)
+			p.refrescar()
+		}
+		return ajusteDeFlujo{mando: c, leer: leer}
+	}
+	return []ajusteDeFlujo{
+		uno("settings.flow.keepNext", func(r rico.Reparto) bool { return r.Siguiente }, "avoid", "auto", "break-after"),
+		uno("settings.flow.keepLines", func(r rico.Reparto) bool { return r.Juntas }, "avoid", "auto", "break-inside"),
+		uno("settings.flow.pageBreakBefore", func(r rico.Reparto) bool { return r.Antes }, "page", "auto", "break-before"),
+		uno("settings.flow.widowControl", func(r rico.Reparto) bool { return !r.Sueltas }, "2", "1", "orphans", "widows"),
+		uno("settings.flow.noHyphens", func(r rico.Reparto) bool { return r.Enteras }, "manual", "auto", "hyphens"),
+	}
+}
+
+// ponerFlujo deja encendida o no una de esas opciones en los bloques de la selección. Lo que ya hace el
+// párrafo solo (un título va con lo que le sigue) o su estilo no se escribe.
+func (f *Folio) ponerFlujo(leer func(rico.Reparto) bool, quiere bool, valor string, props ...string) {
+	if _, ok := f.bloqueAjustes(); !ok || !f.editable() {
+		return
+	}
+	a, b := f.orden()
+	f.porBloques(a, b, func(_ rico.Bloque, e *rico.Edicion) bool {
+		hecho := false
+		for _, v := range []string{"", valor} {
+			for _, prop := range props {
+				hecho = e.PonerBloque(prop, v) || hecho
+			}
+			if leer(e.Reparto()) == quiere {
+				break
+			}
+		}
+		return hecho
+	})
 }
 
 // filaPaso es `Stepper`: la etiqueta a la izquierda y −, la entrada y + a la derecha.
@@ -266,6 +320,15 @@ func (p *panelAjustes) refrescar() {
 			} else {
 				bt.Disable()
 			}
+		}
+	}
+	dice := b.Reparto()
+	for _, a := range p.flujo {
+		a.mando.Encendido = hay && a.leer(dice)
+		if puede {
+			a.mando.Enable()
+		} else {
+			a.mando.Disable()
 		}
 	}
 	if hay {

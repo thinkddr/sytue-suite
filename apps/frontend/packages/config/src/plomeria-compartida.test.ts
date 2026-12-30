@@ -85,6 +85,13 @@ const REGLAS: Regla[] = [
     excepciones: {},
   },
   {
+    // Seis apps escribían a mano cómo se abre el Drive cifrado de la persona, y no hacían lo
+    // mismo: una abría su propia bóveda y otra no la cerraba al cerrar sesión (ADR 0105).
+    marcador: "'/api/drive-cifrado'",
+    usa: "`abrirDriveCifrado`, `driveEnBoveda` o `baseDelBffDrive` de '@sytue/shell/drive-boveda'",
+    excepciones: {},
+  },
+  {
     marcador: 'function pickRequest',
     usa: "`crearProxyDeAsistente` de '@sytue/ai/astro'",
     excepciones: {

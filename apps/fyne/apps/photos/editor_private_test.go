@@ -75,7 +75,7 @@ func TestPrivateEditorReopensAndRetriesExactAttemptAfterLostACK(t *testing.T) {
 	if application.ed.cargando || application.ed.original == nil {
 		t.Fatal("private editor did not load authenticated preview")
 	}
-	application.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	application.girarMarco(90)
 	application.guardarEdicion()
 	if application.ed.pendiente == nil || !application.ed.sucia() || application.ed.editable() {
 		t.Fatal("unacknowledged editor attempt became replaceable")
@@ -86,7 +86,7 @@ func TestPrivateEditorReopensAndRetriesExactAttemptAfterLostACK(t *testing.T) {
 	if e.base != base || !e.sucia() || e.pendiente == nil || !e.receta.Igual(data.current) {
 		t.Fatal("reopen rebuilt the attempt from accepted state", e.base, e.receta)
 	}
-	application.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	application.girarMarco(90)
 	application.deshacerEditor()
 	e.mandos[api.PasoContraste].Poner(.5)
 	if !e.receta.Igual(data.current) {
@@ -114,11 +114,11 @@ func TestPrivateEditorRequiresAuthenticatedPreviewBeforeSaving(t *testing.T) {
 	if application.ed.editable() {
 		t.Fatal("failed preview admitted editing without an observed base")
 	}
-	application.anyadirPaso(api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	application.girarMarco(90)
 	if application.ed.sucia() {
 		t.Fatal("failed preview accepted an edit")
 	}
-	application.ed.receta = conPaso(application.ed.receta, api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}})
+	application.ed.historial = historialDe(conPaso(application.ed.receta, api.PasoReceta{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}}))
 	application.guardarEdicion()
 	if writes != 0 || len(service.vistas()) != 0 {
 		t.Fatal("failed preview published or reached HTTP", writes, service.vistas())

@@ -4,9 +4,12 @@
 package model
 
 import (
+	"cmp"
 	"math"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 )
 
 // El formato del editor hacia WordprocessingML: lo inverso de import_docx_formato.go. El
@@ -34,10 +37,11 @@ func declaracionesCSS(css string) [][2]string {
 			out = append(out, [2]string{k, v})
 		}
 	}
-	return out
+	return bordesPorLado(out)
 }
 
-// familiaDeCSS es la primera familia de un font-family y su genérica, si la lista acaba en una.
+// familiaDeCSS es la primera familia de un font-family y su genérica, si la lista acaba en una. Solo una
+// genérica no es una fuente que se pueda nombrar en Word: viene sin nombre.
 func familiaDeCSS(v string) (nombre, generica string) {
 	partes := strings.Split(v, ",")
 	limpia := func(s string) string { return strings.Trim(strings.TrimSpace(s), `"'`) }
@@ -45,8 +49,8 @@ func familiaDeCSS(v string) (nombre, generica string) {
 	if g := strings.ToLower(limpia(partes[len(partes)-1])); docxGenericas[g] != "" && len(partes) > 1 {
 		generica = g
 	}
-	if len(partes) == 1 && docxGenericas[strings.ToLower(nombre)] != "" {
-		return "", "" // solo una genérica: no es una fuente que se pueda nombrar en Word
+	if g := strings.ToLower(nombre); len(partes) == 1 && docxGenericas[g] != "" {
+		return "", g
 	}
 	return nombre, generica
 }
@@ -123,13 +127,26 @@ func (r xrun) conCSS(css string, bloque bool) xrun {
 		case "font-style":
 			r.i, r.sinI = v == "italic" || v == "oblique", v == "normal"
 		case "text-transform":
-			r.mayus = v == "uppercase"
+			r.mayus, r.sinMayus = v == "uppercase", v == "none"
 		case "font-variant", "font-variant-caps":
-			r.versalitas = strings.Contains(v, "small-caps")
+			r.versalitas, r.sinVersalitas = strings.Contains(v, "small-caps"), v == "normal"
 		case "letter-spacing":
-			if pt, ok := ptDeCSS(v, r.tamPt); ok {
-				r.espaciado = pt
+			if pt, ok := ptDeCSS(v, r.tamPt); ok || v == "normal" {
+				r.espaciado, r.sinEspaciado = pt, pt == 0
 			}
+		case "text-decoration", "text-decoration-line":
+			// La raya de un bloque pinta todo su texto.
+			if strings.Contains(v, "underline") {
+				r.u, r.raya = true, efectos.LeerRaya(css)
+			}
+			if strings.Contains(v, "line-through") {
+				r.strike, r.tachadoDoble = true, esDoble(css)
+			}
+			r.sinRaya = v == "none"
+		case efectos.PropContorno:
+			r.contorno, _ = efectos.LeerContorno(v)
+		case efectos.PropSombra:
+			r.sombra, _ = efectos.LeerSombra(v)
 		case "white-space":
 			r.pre = strings.HasPrefix(v, "pre") || v == "break-spaces"
 		}
@@ -139,9 +156,6 @@ func (r xrun) conCSS(css string, bloque bool) xrun {
 		switch k {
 		case "background-color":
 			r.fondo = normalizeColor(v)
-		case "text-decoration", "text-decoration-line":
-			r.u = r.u || strings.Contains(v, "underline")
-			r.strike = r.strike || strings.Contains(v, "line-through")
 		case "vertical-align":
 			switch v {
 			case "super":
@@ -192,6 +206,9 @@ func twips(pt float64) string { return strconv.Itoa(int(math.Round(pt * 20))) }
 //nolint:gocyclo // una rama por propiedad de rPr: la ramificación ES la tabla
 func rPrDocx(r xrun, enlace bool) string {
 	var b strings.Builder
+	if r.propio != "" {
+		b.WriteString(`<w:rStyle w:val="` + idWord(r.propio) + `"/>`)
+	}
 	if r.fuente != "" {
 		f := xmlEscape(r.fuente)
 		b.WriteString(`<w:rFonts w:ascii="` + f + `" w:hAnsi="` + f + `" w:eastAsia="` + f + `" w:cs="` + f + `"/>`)
@@ -208,13 +225,12 @@ func rPrDocx(r xrun, enlace bool) string {
 	case r.sinI:
 		b.WriteString(`<w:i w:val="0"/><w:iCs w:val="0"/>`)
 	}
-	if r.mayus {
-		b.WriteString(`<w:caps/>`)
-	} else if r.versalitas {
-		b.WriteString(`<w:smallCaps/>`)
-	}
-	if r.strike {
-		b.WriteString(`<w:strike/>`)
+	b.WriteString(interruptorDocx("caps", r.mayus, r.sinMayus))
+	b.WriteString(interruptorDocx("smallCaps", r.versalitas && !r.mayus, r.sinVersalitas))
+	if r.strike && r.tachadoDoble {
+		b.WriteString(`<w:dstrike/>`)
+	} else {
+		b.WriteString(interruptorDocx("strike", r.strike, r.sinRaya))
 	}
 	if r.oculto {
 		b.WriteString(`<w:vanish/>`)
@@ -225,7 +241,7 @@ func rPrDocx(r xrun, enlace bool) string {
 	case enlace:
 		b.WriteString(`<w:color w:val="0563C1"/>`) // el azul de los enlaces de Word, si el texto no trae el suyo
 	}
-	if r.espaciado != 0 {
+	if r.espaciado != 0 || r.sinEspaciado {
 		b.WriteString(`<w:spacing w:val="` + twips(r.espaciado) + `"/>`)
 	}
 	if r.posicion != 0 {
@@ -236,7 +252,9 @@ func rPrDocx(r xrun, enlace bool) string {
 		b.WriteString(`<w:sz w:val="` + hp + `"/><w:szCs w:val="` + hp + `"/>`)
 	}
 	if r.u || enlace {
-		b.WriteString(`<w:u w:val="single"/>`)
+		b.WriteString(subrayadoDocx(r.raya))
+	} else if r.sinRaya {
+		b.WriteString(`<w:u w:val="none"/>`)
 	}
 	if bdr := bordeDocx("bdr", r.borde); bdr != "" {
 		b.WriteString(bdr)
@@ -250,7 +268,18 @@ func rPrDocx(r xrun, enlace bool) string {
 	case "sub":
 		b.WriteString(`<w:vertAlign w:val="subscript"/>`)
 	}
-	return b.String()
+	return b.String() + efectosW14(r)
+}
+
+// interruptorDocx es una propiedad de sí o no: puesta, quitada a propósito o sin decir.
+func interruptorDocx(nombre string, si, no bool) string {
+	switch {
+	case si:
+		return `<w:` + nombre + `/>`
+	case no:
+		return `<w:` + nombre + ` w:val="0"/>`
+	}
+	return ""
 }
 
 // bordeDocx es un borde de CSS («1px solid #RRGGBB») como el elemento de OOXML `nombre`; "" si
@@ -298,9 +327,11 @@ var docxRellenosInv = map[string]string{"dot": "dot", "hyphen": "hyphen", "under
 // antes (pStyle, numPr) y después (jc) de lo de aquí, así que se devuelven por partes.
 //
 //nolint:gocyclo,gocognit // una rama por propiedad de CSS: la ramificación ES la tabla
-func pPrDocx(css string, lista bool) (medio, sangria string) {
+func pPrDocx(css, marco string, lista bool) (medio, sangria string) {
 	var bordes [4]string
-	var fondo, paradas string
+	var paradas, enteras string
+	delCuadro, fondo := leerMarco(marco).bordesDocx() // los del párrafo van encima
+	var suyo docxMarco                                // el fondo y el relleno del párrafo
 	var antes, despues, linea, regla, izq, der, primera string
 	izqPx, primeraPx := 0.0, 0.0
 	letra := 12.0
@@ -345,8 +376,11 @@ func pPrDocx(css string, lista bool) (medio, sangria string) {
 			}
 		case "background-color":
 			if c := normalizeColor(v); c != "" {
+				suyo.fondo = c
 				fondo = `<w:shd w:val="clear" w:color="auto" w:fill="` + c + `"/>`
 			}
+		case "padding":
+			suyo.relleno = margenesCSS(v, [4]float64{})
 		case "border-top", "border-right", "border-bottom", "border-left":
 			i := map[string]int{"border-top": 0, "border-right": 1, "border-bottom": 2, "border-left": 3}[k]
 			bordes[i] = v
@@ -354,6 +388,10 @@ func pPrDocx(css string, lista bool) (medio, sangria string) {
 			bordes = [4]string{v, v, v, v}
 		case "--sytue-tabs":
 			paradas = v
+		case propGuiones:
+			if v == "manual" || v == "none" {
+				enteras = `<w:suppressAutoHyphens/>`
+			}
 		}
 	}
 	tabs := ""
@@ -361,18 +399,22 @@ func pPrDocx(css string, lista bool) (medio, sangria string) {
 		tabs = tabsDocx(paradas, izqPx, primeraPx < 0)
 	}
 	var b strings.Builder
-	if bordes != [4]string{} {
+	if bordes == [4]string{} && delCuadro == [4]string{} && suyo.relleno != [4]float64{} {
+		delCuadro, _ = suyo.bordesDocx() // sin borde, el relleno va en uno del color del fondo
+	}
+	if bordes != [4]string{} || delCuadro != [4]string{} {
 		var pb strings.Builder
 		for i, lado := range []string{"top", "left", "bottom", "right"} {
 			// El orden de CT_PBdr es top, left, bottom, right.
-			pb.WriteString(bordeDocx(lado, bordes[[]int{0, 3, 2, 1}[i]]))
+			k := []int{0, 3, 2, 1}[i]
+			pb.WriteString(cmp.Or(conEspacio(bordeDocx(lado, bordes[k]), suyo.relleno[k]), delCuadro[k]))
 		}
 		if pb.Len() > 0 {
 			b.WriteString(`<w:pBdr>` + pb.String() + `</w:pBdr>`)
 		}
 	}
 	b.WriteString(fondo)
-	b.WriteString(tabs)
+	b.WriteString(tabs + enteras)
 	if antes != "" || despues != "" || linea != "" {
 		b.WriteString(`<w:spacing`)
 		if antes != "" {
@@ -606,53 +648,50 @@ func tblPrDocx(css string) (ancho, jc, sangria string) {
 // framePrDocx es el framePr de un párrafo que va en un marco de texto (div[data-marco]): lo inverso
 // de docxMarco.css, de modo que la vuelta escriba el mismo CSS. Flotando, el texto lo rodea
 // (wrap around), a la izquierda en su posición desde el margen o a la derecha; si no flota, va en
-// su renglón (notBeside). La posición vertical es la del texto, donde está.
-func framePrDocx(css string) string {
+// su renglón (notBeside). La posición vertical es la del texto, donde está o lo que baje de ahí. Word no
+// mide desde la derecha: a uno separado de ese margen le hace falta el ancho del texto.
+func framePrDocx(css string, texto float64) string {
 	if css == "" {
 		return ""
 	}
-	var flota string
-	var ancho, izq, der, bajo float64
-	centrado := false
-	for _, d := range declaracionesCSS(css) {
-		px, _ := pxDeCSS(d[1], 12)
-		switch d[0] {
-		case "float":
-			flota = strings.ToLower(d[1])
-		case "width":
-			ancho = px
-		case "margin-left":
-			izq, centrado = px, d[1] == "auto"
-		case "margin-right":
-			der = px
-		case "margin-bottom":
-			bajo = px
-		}
-	}
+	m := leerMarco(css).porDentro()
 	tw := func(px float64) string { return twips(px * 0.75) }
 	out := `<w:framePr`
-	if ancho > 0 {
-		out += ` w:w="` + tw(ancho) + `"`
+	if c := m.capital; c != (Capital{}) {
+		out += ` w:dropCap="` + c.Modo + `" w:lines="` + strconv.Itoa(c.Renglones) + `"`
+		if m.der > 0 {
+			out += ` w:hSpace="` + tw(m.der) + `"`
+		}
+		return out + ` w:wrap="around" w:vAnchor="text" w:hAnchor="` + map[string]string{CapitalEnTexto: "text", CapitalEnMargen: "page"}[c.Modo] + `"/>`
 	}
-	espacio := der
+	if m.ancho > 0 {
+		out += ` w:w="` + tw(m.ancho) + `"`
+	}
+	espacio := m.der
 	switch {
-	case flota == "right":
+	case m.flota == "right" && m.der > 0 && m.ancho > 0 && texto > 0:
+		out += ` w:wrap="around" w:hAnchor="margin" w:x="` + tw(texto-m.der-m.ancho) + `"`
+		espacio = m.izq
+	case m.flota == "right":
 		out += ` w:wrap="around" w:hAnchor="margin" w:xAlign="right"`
-		espacio = izq
-	case centrado:
+		espacio = m.izq
+	case m.centrado:
 		out += ` w:wrap="notBeside" w:hAnchor="margin" w:xAlign="center"`
 		espacio = 0
-	case flota == "left":
-		out += ` w:wrap="around" w:hAnchor="margin" w:x="` + tw(izq) + `"`
+	case m.flota == "left":
+		out += ` w:wrap="around" w:hAnchor="margin" w:x="` + tw(m.izq) + `"`
 	default:
-		out += ` w:wrap="notBeside" w:hAnchor="margin" w:x="` + tw(izq) + `"`
+		out += ` w:wrap="notBeside" w:hAnchor="margin" w:x="` + tw(m.izq) + `"`
 		espacio = 0
 	}
 	if espacio > 0 {
 		out += ` w:hSpace="` + tw(espacio) + `"`
 	}
-	if bajo > 0 {
-		out += ` w:vSpace="` + tw(bajo) + `"`
+	if m.bajo > 0 {
+		out += ` w:vSpace="` + tw(m.bajo) + `"`
 	}
-	return out + ` w:vAnchor="text" w:y="0"/>`
+	if m.flota == "" {
+		m.arriba = 0
+	}
+	return out + ` w:vAnchor="text" w:y="` + tw(math.Max(m.arriba, 0)) + `"/>`
 }

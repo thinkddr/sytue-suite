@@ -140,7 +140,7 @@ func (d *dialogoRecuento) tabla(ancho float32) fyne.CanvasObject {
 		}
 		return num(filas[i].de(suyo))
 	})
-	alto := ui.AltoCabeceraTabla + float32(len(filas))*ui.AltoFilaTabla() + 2*tema.Borde
+	alto := ui.AltoCabeceraTabla + float32(len(filas))*ui.AltoFilaTabla + 2*tema.Borde
 	return container.New(anchoFijo{ancho: ancho}, container.New(ui.AltoFijo(alto), tabla))
 }
 

@@ -41,6 +41,14 @@ type patronRango struct {
 	Meses  []string     `json:"meses"`
 }
 
+// formatoPropio es un patrón con los meses y los días de la semana, de lunes a domingo, tal
+// y como salen EN él; vacíos si no los lleva.
+type formatoPropio struct {
+	Partes []parteFecha `json:"partes"`
+	Meses  []string     `json:"meses"`
+	Dias   [7]string    `json:"dias"`
+}
+
 type formatoFecha struct {
 	Fecha []parteFecha `json:"fecha"`
 	Hora  []parteFecha `json:"hora"`
@@ -69,6 +77,9 @@ type formatoFecha struct {
 	DiaMes      []parteFecha `json:"dia_mes"`
 	MesesDiaMes []string     `json:"meses_dia_mes"`
 	DiasLargos  [7]string    `json:"dias_largos"`
+	// Propios son los formatos con su patrón, sus meses y sus días en un solo sitio (ver
+	// PROPIOS en gen-i18n.ts): los de Sytue Mail.
+	Propios map[string]formatoPropio `json:"propios"`
 	// FechaDia2 es el patrón de `{ day: '2-digit', month: 'short', year: 'numeric' }`
 	// y MesesDia2 sus meses. Tiene vector propio y no se deriva de Fecha rellenando el
 	// día porque en alemán y en letón el patrón entero es otro (medido, ver
@@ -228,6 +239,31 @@ func FormatDateShortMonth(l Locale, t time.Time) string {
 	f.Meses = f.MesesDia2
 	return componer(f.FechaDia2, f, t)
 }
+
+// propio compone uno de los formatos de Propios.
+func propio(l Locale, nombre string, t time.Time) string {
+	f := fechas.de(l)
+	p := f.Propios[nombre]
+	f.Meses, f.Dias = p.Meses, p.Dias
+	return componer(p.Partes, f, t)
+}
+
+// FormatDayMonthTwoDigit es `{ day: '2-digit', month: 'short' }`: «09 sept», «09 Sept». Es
+// la fecha de una fila de la bandeja de Sytue Mail (`shortDate`) dentro del año en curso;
+// con año es FormatDateShortMonth.
+func FormatDayMonthTwoDigit(l Locale, t time.Time) string { return propio(l, "dia2_mes", t) }
+
+// FormatWeekdayTime es `{ weekday: 'short', hour: 'numeric', minute: '2-digit' }`: «mar,
+// 8:00». Es la fecha de cada opción de «Posponer» en Sytue Mail.
+func FormatWeekdayTime(l Locale, t time.Time) string { return propio(l, "dia_hora", t) }
+
+// FormatWeekdayDayMonthTime es la misma con el día y el mes: «mar, 8 sept, 8:00», los
+// atajos de «Programar envío».
+func FormatWeekdayDayMonthTime(l Locale, t time.Time) string { return propio(l, "dia_mes_hora", t) }
+
+// FormatFullDateTime es `{ dateStyle: 'full', timeStyle: 'short' }`: «martes, 8 de
+// septiembre de 2026, 8:00», cuándo es una invitación. Sin hora es FormatFullDate.
+func FormatFullDateTime(l Locale, t time.Time) string { return propio(l, "completa_hora", t) }
 
 // FormatDateLong es `toLocaleDateString(tag, { day: 'numeric', month: 'long', year:
 // 'numeric' })`: «4 de mayo de 1990», «4 May 1990», «1990. május 4.». Es el cumpleaños

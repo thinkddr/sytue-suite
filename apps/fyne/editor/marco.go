@@ -4,6 +4,8 @@
 package editor
 
 import (
+	"image/color"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
@@ -19,7 +21,7 @@ import (
 )
 
 // Marco es la rejilla de zonas del editor (`EditorLayout.tsx`): cabecera · cinta ·
-// [franja de aviso] · [carril | panel | lienzo | ajustes] · barra de estado.
+// [franja de aviso] · [mandos de la voz] · [carril | panel | lienzo | ajustes] · barra de estado.
 //
 // Es la única pieza con estado propio: sabe qué zonas hay montadas y las recompone
 // cuando el contexto cambia. Todo lo demás lee del contexto y se pinta.
@@ -31,6 +33,7 @@ type Marco struct {
 	cabecera  *Cabecera
 	cinta     *Cinta
 	franja    *ui.FranjaSoloLectura
+	mandos    FranjaDeLienzo // los de la voz, mientras se lee
 	carril    *Carril
 	estado    *BarraEstado
 	dock      *DockMovil
@@ -207,6 +210,11 @@ func (m *Marco) recomponer() {
 		}
 	}
 
+	m.mandos = nil
+	if l, ok := c.Lienzo.(LienzoDeDocumento); ok {
+		m.mandos = l.Franja()
+	}
+
 	anteriorPanel, anteriorAjustes := m.panel, m.ajustes
 	m.panel = nil
 	if c.Panel != SinPanel {
@@ -278,12 +286,12 @@ func (m *Marco) MinSize() fyne.Size {
 // CreateRenderer compone el fondo y las zonas.
 func (m *Marco) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	return &marcoRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v))}
+	return &marcoRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v)), pie: canvas.NewRectangle(color.Transparent)}
 }
 
 type marcoRenderer struct {
-	m     *Marco
-	fondo *canvas.Rectangle
+	m          *Marco
+	fondo, pie *canvas.Rectangle
 }
 
 func (r *marcoRenderer) MinSize() fyne.Size { return r.m.MinSize() }
@@ -292,9 +300,12 @@ func (r *marcoRenderer) Objects() []fyne.CanvasObject {
 	if r.m.cubre != nil {
 		return []fyne.CanvasObject{r.fondo, r.m.cubre}
 	}
-	objs := []fyne.CanvasObject{r.fondo, r.m.cabecera, r.m.cinta}
+	objs := []fyne.CanvasObject{r.fondo, r.pie, r.m.cabecera, r.m.cinta}
 	if r.m.franja != nil {
 		objs = append(objs, r.m.franja)
+	}
+	if r.m.mandos != nil {
+		objs = append(objs, r.m.mandos)
 	}
 	objs = append(objs, r.m.carril)
 	if r.m.panel != nil {
@@ -385,10 +396,35 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 	if m.franja != nil {
 		y = banda(m.franja, y, m.franja.MinSize().Height)
 	}
+	if m.mandos != nil {
+		y = banda(m.mandos, y, m.mandos.AltoPara(t.Width))
+	}
 
 	altoCentro := max(t.Height-y-altoEstado, 0)
 	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado)
 	r.colocarCentro(t, y, altoCentro, estrecho)
+	r.colocarPie(t, altoEstado > 0)
+}
+
+// LienzoConPie es el que, cuando llega al borde de abajo, dice con qué color sigue bajo la
+// barra de inicio del teléfono.
+type LienzoConPie interface{ FondoPie() color.NRGBA }
+
+// colocarPie pinta lo que el sistema se queda abajo cuando no hay barra de estado ni dock
+// que lo haga: en un teléfono tumbado y en la lectura.
+func (r *marcoRenderer) colocarPie(t fyne.Size, hayBarra bool) {
+	alto := ui.PieSeguro(r.m)
+	if hayBarra || alto <= 0 {
+		r.pie.Hide()
+		return
+	}
+	r.pie.FillColor = tema.Color("surface", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	if l, es := r.m.ctx.Lienzo.(LienzoConPie); es && r.m.centro != nil && r.m.centro.Visible() {
+		r.pie.FillColor = l.FondoPie()
+	}
+	r.pie.Move(fyne.NewPos(0, t.Height))
+	r.pie.Resize(fyne.NewSize(t.Width, alto))
+	r.pie.Show()
 }
 
 func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32, ocultarCarril bool) {

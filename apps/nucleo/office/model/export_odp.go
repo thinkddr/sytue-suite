@@ -5,10 +5,13 @@ package model
 
 import (
 	"cmp"
+	"fmt"
 	"maps"
 	"math"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // Exportador .odp (OASIS ODF 1.3) del modelo doc:slides: la misma fidelidad que el
@@ -24,7 +27,8 @@ import (
 //     atributo propio (`sytue:transition`), que cualquier otro lector ignora.
 //   - Animaciones: el árbol `anim:par` de ODF, con los mismos pasos y grupos que
 //     animSteps y los presets `ooo-*` que LibreOffice reconoce.
-//   - Medios: `draw:plugin` con su póster, enlazado o incrustado en `Media/`.
+//   - Medios: `draw:plugin` con su póster, enlazado o incrustado en `Media/`. ODF no sabe
+//     recortarlos: lo que se quita de cada punta va en dos `draw:param` propios.
 //   - Conectores: `draw:connector`, anclados a la forma por su punto de unión.
 //
 // El lienzo mide lo mismo que el del .pptx (13,333 in de ancho): 1 px del escenario del
@@ -40,7 +44,7 @@ var odpPuntoUnion = map[string]string{"top": "0", "right": "1", "bottom": "2", "
 // odpShapeTypes son las geometrías ODF de las formas que no son ni rectángulo, ni
 // elipse ni línea.
 var odpShapeTypes = map[string]string{
-	"arrow": "right-arrow", "triangle": "isosceles-triangle", "diamond": "diamond",
+	"triangle": "isosceles-triangle", "diamond": "diamond",
 	"pentagon": "pentagon", "hexagon": "hexagon", "star": "star5",
 	"callout": "rectangular-callout",
 }
@@ -87,7 +91,9 @@ type odpBuild struct {
 	headSty       map[string]string // firma de título → estilo, por fichero
 	fondos        map[string]string // imagen de fondo → sus atributos en la página (slides_odf.go)
 	defs          string            // los trazos y las imágenes de fondo que usa la presentación
+	degradados    map[string]bool   // los de sus formas
 	nObj          int               // gráficos incrustados
+	nC            int               // comentarios escritos
 	// invertida dice si la diapositiva que se escribe lleva la tinta invertida
 	// (TintaSobreFondoPropio); alguna, si la lleva cualquiera de la presentación.
 	invertida, alguna bool
@@ -133,7 +139,7 @@ func odpIDAttrs(n int) string { return `xml:id="` + odpID(n) + `" draw:id="` + o
 
 // odpPackage devuelve los estilos automáticos y el cuerpo de content.xml, el styles.xml
 // completo y los binarios incrustados.
-func odpPackage(title string, s *State) (styles, body, stylesDoc string, media map[string][]byte) {
+func odpPackage(title string, s *State, comments []Comment) (styles, body, stylesDoc string, media map[string][]byte) {
 	m := slidesModelOf(title, s)
 	b := &odpBuild{model: m, th: m.theme(), media: map[string][]byte{}, total: len(m.Slides)}
 	b.font = b.th.Font
@@ -195,19 +201,24 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 	}
 	var out strings.Builder
 	out.WriteString(`<office:presentation>`)
+	hilos := m.comentariosDe(comments, true)
 	for i, sl := range m.Slides {
 		b.invertida = m.tintaInvertida(sl)
 		dp := b.pageStyle(&st, sl)
 		maestra := cmp.Or(b.maestras[sl.Layout], "Default")
-		out.WriteString(`<draw:page draw:name="Diapositiva ` + strconv.Itoa(i+1) + `" draw:master-page-name="` + xmlEscape(maestra) + `"` + b.layoutAttr(sl.Layout))
+		out.WriteString(`<draw:page draw:name="` + paginaODP + strconv.Itoa(i+1) + `" draw:master-page-name="` + xmlEscape(maestra) + `"` + b.layoutAttr(sl.Layout))
 		if dp != "" {
 			out.WriteString(` draw:style-name="` + dp + `"`)
 		}
+		if sl.Section != "" {
+			out.WriteString(` sytue:section="` + xmlEscape(sl.Section) + `"`)
+		}
 		out.WriteString(`>`)
-		shapes, ids := b.boxes(sl.Boxes, w, &st, false)
+		cajas := sl.conNarracion(s.medios)
+		shapes, ids := b.boxes(cajas, w, &st, false)
 		out.WriteString(shapes)
 		out.WriteString(b.connectors(sl, ids, &st))
-		out.WriteString(odpTiming(sl.Boxes, ids))
+		out.WriteString(odpTiming(cajas, ids))
 		if strings.TrimSpace(sl.Notes) != "" {
 			out.WriteString(`<presentation:notes><draw:frame presentation:class="notes" svg:x="2.1cm" svg:y="14.107cm" ` +
 				`svg:width="16.799cm" svg:height="13.364cm"><draw:text-box>`)
@@ -216,13 +227,13 @@ func odpPackage(title string, s *State) (styles, body, stylesDoc string, media m
 			}
 			out.WriteString(`</draw:text-box></draw:frame></presentation:notes>`)
 		}
-		out.WriteString(`</draw:page>`)
+		out.WriteString(b.comentariosODP(hilos[i]) + `</draw:page>`)
 	}
 	b.invertida = false
-	out.WriteString(`</office:presentation>`)
+	out.WriteString(m.pasesODP() + `</office:presentation>`)
 	maps.Copy(b.media, w.media)
 	maps.Copy(b.media, mw.media)
-	return w.styles.String() + st.String(), out.String(), stylesDoc, b.media
+	return w.styles.String() + st.String(), out.String(), conDegradadosODF(stylesDoc, b.degradados), b.media
 }
 
 // --- Cajas ---
@@ -238,21 +249,11 @@ func (b *odpBuild) boxes(boxes []slideBox, w *odtWriter, st *strings.Builder, fi
 		n := b.idN + 1
 		switch box.Kind {
 		case "image":
-			name, ok := b.imgs[box.Src]
+			name, ok := b.imagen(box.Src)
 			if !ok {
-				ext, data, valid := decodeDataURL(box.Src)
-				if !valid {
-					continue
-				}
-				b.imgN++
-				name = "Pictures/img" + strconv.Itoa(b.imgN) + "." + ext
-				b.media[name] = data
-				if b.imgs == nil {
-					b.imgs = map[string]string{}
-				}
-				b.imgs[box.Src] = name
+				continue
 			}
-			x = `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `>` +
+			x = `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + adornoODP(box) + ` ` + b.pos(box) + `>` +
 				`<draw:image xlink:href="` + name + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` +
 				odpAlt(box) + `</draw:frame>`
 		case "media":
@@ -278,51 +279,106 @@ func (b *odpBuild) boxes(boxes []slideBox, w *odtWriter, st *strings.Builder, fi
 	return out.String(), ids
 }
 
+// imagen guarda una imagen en el paquete, una vez aunque se repita, y da su ruta.
+func (b *odpBuild) imagen(src string) (string, bool) {
+	if name, ok := b.imgs[src]; ok {
+		return name, true
+	}
+	ext, data, ok := imagenParaOffice(src)
+	if !ok {
+		return "", false
+	}
+	b.imgN++
+	name := "Pictures/img" + strconv.Itoa(b.imgN) + "." + ext
+	b.media[name] = data
+	if b.imgs == nil {
+		b.imgs = map[string]string{}
+	}
+	b.imgs[src] = name
+	return name, true
+}
+
 // shape es una forma con su relleno, su trazo y su texto.
 func (b *odpBuild) shape(n int, box slideBox, w *odtWriter, st *strings.Builder, fields bool) string {
+	if box.esLinea() {
+		return b.linea(n, box, w, st, fields)
+	}
+	cab := ` draw:style-name="` + b.estiloForma(box, st, "middle", "0.127cm", "0.254cm", "") + `" ` + odpIDAttrs(n) + adornoODP(box) + ` `
+	return b.geometria(box, cab, odpAlt(box)+b.parrafos(w, bloquesDeForma(box, b.tinta()), fields))
+}
+
+// estiloForma escribe el estilo gráfico de una forma —su relleno, su trazo, cómo va su texto y, en
+// `extra`, lo que haga falta de más— y da su nombre.
+func (b *odpBuild) estiloForma(box slideBox, st *strings.Builder, valign, arriba, lado, extra string) string {
 	b.nG++
 	sty := "gr" + strconv.Itoa(b.nG)
 	var gp strings.Builder
-	if c := shapeColor(box.Fill, shapeFillDefault); c != "" && box.Shape != "line" {
-		gp.WriteString(`draw:fill="solid" draw:fill-color="#` + c + `" `)
-	} else {
-		gp.WriteString(`draw:fill="none" `)
+	if box.Shape == "line" {
+		box.Fill = "transparent"
 	}
+	if b.degradados == nil {
+		b.degradados = map[string]bool{}
+	}
+	gp.WriteString(rellenoFormaODF(box.Fill, b.degradados))
 	if c := shapeColor(box.Stroke, shapeStrokeDefault); c != "" {
 		gp.WriteString(b.trazoODP(c, box.StrokeWidth, box.Dash))
 	} else {
 		gp.WriteString(`draw:stroke="none" `)
 	}
-	gp.WriteString(aspectoODP(box))
+	gp.WriteString(aspectoODP(box) + extra)
 	st.WriteString(`<style:style style:name="` + sty + `" style:family="graphic" style:parent-style-name="` + b.padre() + `">` +
-		`<style:graphic-properties ` + gp.String() + `draw:textarea-vertical-align="middle" draw:auto-grow-height="false" ` +
-		`fo:padding-top="0.127cm" fo:padding-bottom="0.127cm" fo:padding-left="0.254cm" fo:padding-right="0.254cm" fo:wrap-option="wrap"/></style:style>`)
-	head := ` draw:style-name="` + sty + `" ` + odpIDAttrs(n) + ` `
-	switch box.Shape {
-	case "line":
-		return `<draw:line` + head + `svg:x1="` + cmStr(box.X/100*b.pw) + `" svg:y1="` + cmStr(box.Y/100*b.ph) +
-			`" svg:x2="` + cmStr((box.X+box.W)/100*b.pw) + `" svg:y2="` + cmStr((box.Y+box.H)/100*b.ph) + `"><text:p/></draw:line>`
-	case "ellipse":
-		return `<draw:ellipse` + head + b.pos(box) + `>` + b.paras(w, box.HTML, fields) + `</draw:ellipse>`
+		`<style:graphic-properties ` + gp.String() + `draw:textarea-vertical-align="` + valign + `" draw:auto-grow-height="false" ` +
+		`fo:padding-top="` + arriba + `" fo:padding-bottom="` + arriba + `" fo:padding-left="` + lado + `" fo:padding-right="` + lado + `" fo:wrap-option="wrap"/></style:style>`)
+	return sty
+}
+
+// geometria es el elemento de una forma: los atributos `head` y, dentro, su texto ya escrito.
+func (b *odpBuild) geometria(box slideBox, head, texto string) string {
+	if box.Shape == "ellipse" {
+		return `<draw:ellipse` + head + b.pos(box) + `>` + texto + `</draw:ellipse>`
 	}
-	geom := ""
+	geom, lienzo := "", "21600 21600"
 	if typ := odpShapeTypes[box.Shape]; typ != "" {
 		geom = `draw:type="` + typ + `"`
 	} else if box.Shape == "cylinder" {
 		geom = odpCylinder
+	} else if escena.ConTrazado(box.Shape) {
+		geom, lienzo = b.geometriaCatalogo(box)
 	}
 	if geom != "" {
-		return `<draw:custom-shape` + head + b.pos(box) + `>` + b.paras(w, box.HTML, fields) +
-			`<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" ` + geom + `/></draw:custom-shape>`
+		return `<draw:custom-shape` + head + b.pos(box) + `>` + texto +
+			`<draw:enhanced-geometry svg:viewBox="0 0 ` + lienzo + `" ` + geom + `/></draw:custom-shape>`
 	}
-	return `<draw:rect` + head + b.pos(box) + `>` + b.paras(w, box.HTML, fields) + `</draw:rect>`
+	return `<draw:rect` + head + b.pos(box) + `>` + texto + `</draw:rect>`
+}
+
+// geometriaCatalogo es la de una forma del catálogo —el nombre con el que LibreOffice guarda las de Office,
+// que es con el que la devuelve a un `.pptx`, y su trazado, en milésimas de centímetro— o la de una libre.
+func (b *odpBuild) geometriaCatalogo(box slideBox) (geom, lienzo string) {
+	w, h, tipo, ajustes := math.Round(box.W*b.pw*10), math.Round(box.H*b.ph*10), "ooxml-"+escena.SinAjustes(box.Shape), ""
+	if escena.EsAjustada(box.Shape) {
+		ajustes = ` draw:modifiers="` + strings.Trim(fmt.Sprint(escena.AjustesDe(box.Shape)), "[]") + `"`
+	}
+	if escena.EsLibre(box.Shape) {
+		w, h, tipo = ladoLibre, ladoLibre, "non-primitive"
+	}
+	cuerpo, lineas, _ := escena.TrazadoJusto(box.Shape, w, h)
+	var tramos []string
+	if cuerpo != "" {
+		tramos = append(tramos, cuerpo+" N")
+	}
+	if lineas != "" {
+		tramos = append(tramos, "F "+lineas+" N")
+	}
+	return `draw:type="` + tipo + `"` + ajustes + ` draw:enhanced-path="` + strings.Join(tramos, " ") + `"`,
+		strconv.Itoa(int(w)) + " " + strconv.Itoa(int(h))
 }
 
 // mediaFrame es un vídeo o un audio: el objeto multimedia de ODF con su póster. "" si
 // el origen no vale (ni data:URL de audio/vídeo ni URL http/https).
 func (b *odpBuild) mediaFrame(n int, box slideBox, st *strings.Builder) string {
 	var href string
-	if ext, _, data, ok := decodeMediaDataURL(box.Src); ok {
+	if ext, _, data, ok := box.medioIncrustado(); ok {
 		b.medN++
 		href = "Media/media" + strconv.Itoa(b.medN) + "." + ext
 		b.media[href] = data
@@ -347,8 +403,33 @@ func (b *odpBuild) mediaFrame(n int, box slideBox, st *strings.Builder) string {
 		`<draw:plugin xlink:href="` + xmlEscape(href) + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" ` +
 		`draw:mime-type="application/vnd.sun.star.media"><draw:param draw:name="Loop" draw:value="` + strconv.FormatBool(box.Loop) + `"/>` +
 		`<draw:param draw:name="Mute" draw:value="false"/><draw:param draw:name="VolumeDB" draw:value="0"/>` +
-		b.trackElems(box) + `</draw:plugin>` +
+		paramRecorte(paramRecorteIni, box.TrimStart) + paramRecorte(paramRecorteFin, box.TrimEnd) +
+		paramNarracionODP(box) + b.trackElems(box) + `</draw:plugin>` +
 		`<draw:image xlink:href="` + poster + `" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
+}
+
+// Los `draw:param` con los segundos que no se reproducen de cada punta.
+const (
+	paramRecorteIni = "SytueTrimStart"
+	paramRecorteFin = "SytueTrimEnd"
+)
+
+// paramNarracion es el `draw:param` de la narración, con sus milisegundos. ODF no la distingue de
+// otro audio: en LibreOffice es uno que empieza con la diapositiva y se ve al presentar.
+const paramNarracion = "SytueNarration"
+
+func paramNarracionODP(box slideBox) string {
+	if box.narracion == nil {
+		return ""
+	}
+	return `<draw:param draw:name="` + paramNarracion + `" draw:value="` + strconv.Itoa(box.narracion.duracion()) + `"/>`
+}
+
+func paramRecorte(nombre string, s float64) string {
+	if s = SegundosDeRecorte(s); s == 0 {
+		return ""
+	}
+	return `<draw:param draw:name="` + nombre + `" draw:value="` + strconv.FormatFloat(s, 'f', -1, 64) + `"/>`
 }
 
 // trackElems son los subtítulos de un medio: ODF no tiene pistas de texto, así que cada
@@ -379,15 +460,20 @@ func (b *odpBuild) trackElems(box slideBox) string {
 // editor (44/30/24 pt); el resto hereda los 20 pt del estilo «standard». Con `fields`
 // (la maestra), {n} y {total} salen como campos.
 func (b *odpBuild) paras(w *odtWriter, htmlStr string, fields bool) string {
+	return b.parrafos(w, bloquesDeCaja(htmlStr), fields)
+}
+
+// parrafos son los párrafos ODF de unos bloques ya leídos.
+func (b *odpBuild) parrafos(w *odtWriter, blocks []xblock, fields bool) string {
 	w.body.Reset()
 	w.lists, w.inItem = nil, false
 	n := 0
-	for _, blk := range bloquesDeCaja(htmlStr) {
+	for _, blk := range blocks {
 		if blk.para == nil {
 			continue
 		}
 		n++
-		p := *blk.para
+		p := paraODP(*blk.para)
 		switch {
 		case p.list == "" && headingLevel(p.style) > 0:
 			w.closeList()
@@ -446,28 +532,32 @@ func (b *odpBuild) listItem(w *odtWriter, p xpara) {
 	if w.inItem {
 		w.body.WriteString(`</text:list-item>`)
 	}
-	w.body.WriteString(`<text:list-item><text:p text:style-name="` + b.listParaStyle(w, p.align) + `">`)
-	w.runs(&w.body, p.runs)
+	w.body.WriteString(`<text:list-item><text:p text:style-name="` + b.listParaStyle(w, p) + `">`)
+	w.runs(w.body, p.runs)
 	w.body.WriteString(`</text:p>`)
 	w.inItem = true
 }
 
-func (b *odpBuild) listParaStyle(w *odtWriter, align string) string {
-	return w.paraStyle(xpara{align: align})
+func (b *odpBuild) listParaStyle(w *odtWriter, p xpara) string {
+	return w.paraStyle(xpara{align: p.align, css: p.css, list: p.list})
 }
 
 // headStyle es el estilo de un título: tamaño del editor, negrita y alineación.
 func (b *odpBuild) headStyle(w *odtWriter, p xpara) string {
-	sig := p.style + "|" + p.align
+	directo := formatoDirectoODF(p)
+	sig := p.style + "|" + p.align + "|" + directo
 	if name, ok := b.headSty[sig]; ok {
 		return name
 	}
 	b.nH++
 	name := "SH" + strconv.Itoa(b.nH)
 	b.headSty[sig] = name
-	para := ""
 	if a := odfAlign(p.align); a != "" {
-		para = `<style:paragraph-properties fo:text-align="` + a + `"/>`
+		directo = strings.TrimSpace(`fo:text-align="` + a + `" ` + directo)
+	}
+	para := ""
+	if directo != "" {
+		para = `<style:paragraph-properties ` + directo + `/>`
 	}
 	w.styles.WriteString(`<style:style style:name="` + name + `" style:family="paragraph">` + para +
 		`<style:text-properties fo:font-size="` + strconv.Itoa(slideRunSize(p.style)/100) + `pt" fo:font-weight="bold"/></style:style>`)
@@ -477,7 +567,7 @@ func (b *odpBuild) headStyle(w *odtWriter, p xpara) string {
 // runs escribe los tramos de un párrafo; con `fields`, {n} y {total} salen como campos
 // (que heredan el formato del tramo).
 func (b *odpBuild) runs(w *odtWriter, runs []xrun, fields bool) {
-	dst := &w.body
+	dst := w.body
 	if !fields {
 		w.runs(dst, runs)
 		return
@@ -513,6 +603,19 @@ func (b *odpBuild) runs(w *odtWriter, runs []xrun, fields bool) {
 
 // --- Diapositiva: fondo, patrón visible y transición ---
 
+// efectosODP son las transiciones del editor con los tipos de SMIL que usa LibreOffice.
+var efectosODP = map[string]string{
+	"fade":    `smil:type="fade" smil:subtype="crossfade" `,
+	"slide":   `smil:type="pushWipe" smil:subtype="fromRight" `,
+	"wipe":    `smil:type="barWipe" smil:subtype="leftToRight" smil:direction="reverse" `,
+	"cover":   `smil:type="slideWipe" smil:subtype="fromRight" `,
+	"uncover": `smil:type="slideWipe" smil:subtype="fromRight" smil:direction="reverse" `,
+	"split":   `smil:type="barnDoorWipe" smil:subtype="vertical" `,
+	"box":     `smil:type="irisWipe" smil:subtype="rectangle" `,
+	// ODF no tiene morph: fundido para quien no lo entiende, y la marca propia.
+	"morph": `smil:type="fade" smil:subtype="crossfade" sytue:transition="morph" `,
+}
+
 // pageStyle es el estilo `drawing-page` de una diapositiva; "" si no se sale de lo
 // normal (fondo del tema, patrón visible, sin transición).
 func (b *odpBuild) pageStyle(st *strings.Builder, sl slideT) string {
@@ -525,15 +628,12 @@ func (b *odpBuild) pageStyle(st *strings.Builder, sl slideT) string {
 	if sl.HideMaster {
 		p.WriteString(`presentation:background-objects-visible="false" `)
 	}
+	if sl.Hidden {
+		p.WriteString(`presentation:visibility="hidden" `)
+	}
 	vel := `presentation:transition-speed="` + velocidadODP(sl) + `" `
-	switch sl.Transition {
-	case "fade":
-		p.WriteString(vel + `smil:type="fade" smil:subtype="crossfade" `)
-	case "slide":
-		p.WriteString(vel + `smil:type="pushWipe" smil:subtype="fromRight" `)
-	case "morph":
-		// ODF no tiene morph: fundido para quien no lo entiende, y la marca propia.
-		p.WriteString(vel + `smil:type="fade" smil:subtype="crossfade" sytue:transition="morph" `)
+	if efecto := efectosODP[sl.Transition]; efecto != "" {
+		p.WriteString(vel + efecto)
 	}
 	p.WriteString(avanceODP(sl))
 	if p.Len() == 0 {
@@ -621,7 +721,7 @@ func secs(ms int) string {
 // odpTiming es el árbol de animaciones de una diapositiva; "" si no tiene animaciones
 // ni medios que arranquen solos.
 func odpTiming(boxes []slideBox, ids []int) string {
-	steps := timedSteps(boxes, ids)
+	steps, conVoz := timedSteps(boxes, ids), efectosConVoz(boxes, ids)
 	var auto []int
 	for i, bx := range boxes {
 		if bx.Kind == "media" && bx.Autoplay && ids[i] != 0 {
@@ -635,17 +735,10 @@ func odpTiming(boxes []slideBox, ids []int) string {
 	b.WriteString(`<anim:par smil:dur="indefinite" smil:restart="never" presentation:node-type="timing-root">` +
 		`<anim:seq smil:dur="indefinite" presentation:node-type="main-sequence">`)
 	if len(auto) > 0 {
-		b.WriteString(`<anim:par smil:begin="0s" smil:fill="hold"><anim:par smil:begin="0s" smil:fill="hold">`)
-		for k, id := range auto {
-			node := "with-previous"
-			if k == 0 {
-				node = "after-previous"
-			}
-			b.WriteString(`<anim:par smil:begin="0s" smil:fill="hold" presentation:node-type="` + node +
-				`" presentation:preset-class="media-call" presentation:preset-id=""><anim:command smil:dur="0.001s" smil:fill="hold" ` +
-				`smil:targetElement="` + odpID(id) + `" anim:command="play"/></anim:par>`)
-		}
-		b.WriteString(`</anim:par></anim:par>`)
+		b.WriteString(solosODP(auto, conVoz, ids))
+	}
+	if conVoz != nil {
+		steps = nil
 	}
 	for _, st := range steps {
 		b.WriteString(`<anim:par smil:begin="next" smil:fill="hold">`)
@@ -665,9 +758,9 @@ func odpTiming(boxes []slideBox, ids []int) string {
 						node = "on-click"
 					}
 				}
-				x, dur := odpEffect(r.anim, ids[r.box], node)
-				b.WriteString(x)
-				longest = max(longest, dur)
+				retardo := retardoAnim(r.anim)
+				b.WriteString(odpEffect(r.anim, ids[r.box], node, retardo))
+				longest = max(longest, retardo+efectoDe(r.anim).dur)
 			}
 			b.WriteString(`</anim:par>`)
 			delay += longest
@@ -678,18 +771,32 @@ func odpTiming(boxes []slideBox, ids []int) string {
 	return b.String()
 }
 
-// odpEffect es el `anim:par` de un efecto con sus comportamientos y lo que dura (ms).
+// solosODP es el primer paso de una diapositiva con medios que se reproducen solos y, con ellos, las
+// animaciones que se enseñaron hablando.
+func solosODP(auto []int, conVoz []efectoConVoz, ids []int) string {
+	var b strings.Builder
+	b.WriteString(`<anim:par smil:begin="0s" smil:fill="hold"><anim:par smil:begin="0s" smil:fill="hold">`)
+	for k, id := range auto {
+		node := "with-previous"
+		if k == 0 {
+			node = "after-previous"
+		}
+		b.WriteString(`<anim:par smil:begin="0s" smil:fill="hold" presentation:node-type="` + node +
+			`" presentation:preset-class="media-call" presentation:preset-id=""><anim:command smil:dur="0.001s" smil:fill="hold" ` +
+			`smil:targetElement="` + odpID(id) + `" anim:command="play"/></anim:par>`)
+	}
+	for _, e := range conVoz {
+		b.WriteString(odpEffect(e.anim, ids[e.box], "with-previous", e.en))
+	}
+	b.WriteString(`</anim:par></anim:par>`)
+	return b.String()
+}
+
+// odpEffect es el `anim:par` de un efecto con sus comportamientos, que empieza a los `retardo` ms.
 // Duraciones y desplazamientos son los del .pptx (effectXML), de modo que se ven igual.
-func odpEffect(a slideAnim, id int, node string) (string, int) {
+func odpEffect(a slideAnim, id int, node string, retardo int) string {
 	tgt := ` smil:targetElement="` + odpID(id) + `"`
-	fx, ok := animFxOf[a.Type]
-	if !ok { // trayectoria
-		fx = animFx{class: "path", dur: motionDurMS}
-	}
-	if d := duracionAnim(a); d > 0 && fx.dur > 0 {
-		fx.dur = d
-	}
-	retardo := retardoAnim(a)
+	fx := efectoDe(a)
 	set := func(val string, atMS int) string {
 		return `<anim:set smil:begin="` + secs(atMS) + `" smil:dur="0.001s" smil:fill="hold"` + tgt +
 			` smil:attributeName="visibility" smil:to="` + val + `"/>`
@@ -747,7 +854,7 @@ func odpEffect(a slideAnim, id int, node string) (string, int) {
 		sub = ` presentation:preset-sub-type="` + sub + `"`
 	}
 	return `<anim:par smil:begin="` + secs(retardo) + `" smil:fill="hold" presentation:node-type="` + node + `" presentation:preset-class="` + class +
-		`" presentation:preset-id="` + preset + `"` + sub + `>` + beh + `</anim:par>`, retardo + fx.dur
+		`" presentation:preset-id="` + preset + `"` + sub + `>` + beh + `</anim:par>`
 }
 
 // --- Estilos y maestra (styles.xml) ---
@@ -756,6 +863,9 @@ func odpEffect(a slideAnim, id int, node string) (string, int) {
 // trazo, con el margen interior de un cuadro de texto de PowerPoint.
 // odpMarcoInvertido es Sytue_20_marco colgado de odpTintaInvertida.
 const odpMarcoInvertido = "Sytue_20_marco_20_invertido"
+
+// odpFlecha es la punta de un conector y de una flecha.
+const odpFlecha = `<draw:marker draw:name="Sytue_20_flecha" svg:viewBox="0 0 20 30" svg:d="m10 0-10 30h20z"/>`
 
 const odpFrameStyle = `<style:style style:name="Sytue_20_marco" style:family="graphic" style:parent-style-name="standard">` +
 	`<style:graphic-properties draw:fill="none" draw:stroke="none" draw:textarea-vertical-align="top" draw:auto-grow-height="false" ` +
@@ -770,6 +880,7 @@ const odpStylesNS = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:
 	`xmlns:xlink="http://www.w3.org/1999/xlink" ` +
 	`xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" ` +
 	`xmlns:smil="urn:oasis:names:tc:opendocument:xmlns:smil-compatible:1.0" ` +
+	`xmlns:loext="urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0" ` +
 	`xmlns:sytue="` + odpNSSytue + `"`
 
 // estiloInvertido es el estilo común odpTintaInvertida, si alguna diapositiva lo usa.
@@ -793,7 +904,7 @@ func (b *odpBuild) stylesXML(autoStyles, masterShapes, maestrasDiseno string) st
 		`<style:style style:name="standard" style:family="graphic"><style:graphic-properties draw:fill="none" draw:stroke="none"/>` +
 		`<style:text-properties style:font-name="` + font + `" fo:font-size="20pt" fo:color="#` + ink + `" fo:language="es" fo:country="ES"/></style:style>` +
 		b.estiloInvertido() +
-		`<draw:marker draw:name="Sytue_20_flecha" svg:viewBox="0 0 20 30" svg:d="m10 0-10 30h20z"/>` + b.defs +
+		odpFlecha + b.defs +
 		odpListStyles(b.font) + b.layoutStyles() +
 		`</office:styles><office:automatic-styles>` +
 		`<style:page-layout style:name="PL1"><style:page-layout-properties fo:page-width="` + cmStr(b.pw) + `" fo:page-height="` + cmStr(b.ph) +
@@ -881,7 +992,15 @@ func (b *odpBuild) themeName() string {
 	return ` style:display-name="` + xmlEscape(b.th.Name) + `"`
 }
 
-// odpAlt es el texto alternativo de una imagen en su marco: `svg:title`, como el de las
+// adornoODP es la marca de adorno de un objeto, como la escribe LibreOffice desde la 7.5.
+func adornoODP(box slideBox) string {
+	if !box.adorno() {
+		return ""
+	}
+	return ` loext:decorative="true"`
+}
+
+// odpAlt es el texto alternativo de un objeto en su marco: `svg:title`, como el de las
 // imágenes del .odt (export_odt.go), que es lo que LibreOffice enseña como «Texto
 // alternativo»; "" si no lleva.
 func odpAlt(box slideBox) string {

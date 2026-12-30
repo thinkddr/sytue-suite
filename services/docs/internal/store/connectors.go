@@ -11,8 +11,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
+	"git.sytue.eu/sytue/one/platform/pkg/connectors"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
-	"git.sytue.eu/sytue/one/services/docs/internal/connectors"
 	"git.sytue.eu/sytue/one/services/docs/internal/domain"
 )
 

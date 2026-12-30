@@ -1,0 +1,19 @@
+{
+  "_": "Recortar un vídeo o un audio: los segundos que se guardan de cada punta y el tramo que suena.",
+  "segundos": [
+    { "de": 1.5, "a": 1.5 },
+    { "de": 0.0004, "a": 0 },
+    { "de": 2.34567, "a": 2.346 },
+    { "de": 0, "a": 0 },
+    { "de": -3, "a": 0 },
+    { "de": 1e9, "a": 86400 }
+  ],
+  "tramos": [
+    { "ini": 0, "fin": 0, "dura": 20, "de": 0, "a": 20 },
+    { "ini": 3, "fin": 0, "dura": 20, "de": 3, "a": 20 },
+    { "ini": 0, "fin": 5, "dura": 20, "de": 0, "a": 15 },
+    { "ini": 2.5, "fin": 4.25, "dura": 20, "de": 2.5, "a": 15.75 },
+    { "ini": 12, "fin": 8, "dura": 20, "de": 0, "a": 20 },
+    { "ini": 30, "fin": 0, "dura": 20, "de": 0, "a": 20 }
+  ]
+}

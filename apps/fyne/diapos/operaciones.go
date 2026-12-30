@@ -131,7 +131,7 @@ func (m *Modelo) Duplicar(i int) (int, error) {
 	}
 	src := m.Diapos[i]
 	copia := src
-	copia.ID = uuid()
+	copia.ID, copia.Seccion = uuid(), "" // la sección empieza en la original
 	ids := make(map[string]string, len(src.Cajas))
 	copia.Cajas = make([]Caja, len(src.Cajas))
 	for k, c := range src.Cajas {
@@ -170,19 +170,7 @@ func (m *Modelo) Eliminar(i int) bool {
 	if len(m.Diapos) <= 1 || !m.valida(i) {
 		return false
 	}
-	m.Diapos = slices.Delete(m.Diapos, i, i+1)
-	return true
-}
-
-// Mover es `reorderSlides`: lleva la diapositiva `desde` a la posición `hasta`.
-// Devuelve si ha cambiado algo.
-func (m *Modelo) Mover(desde, hasta int) bool {
-	if !m.valida(desde) || !m.valida(hasta) || desde == hasta {
-		return false
-	}
-	d := m.Diapos[desde]
-	m.Diapos = slices.Delete(m.Diapos, desde, desde+1)
-	m.Diapos = slices.Insert(m.Diapos, hasta, d)
+	m.quitarDiapo(i)
 	return true
 }
 
@@ -241,9 +229,7 @@ func (m *Modelo) PonerTransicion(i int, tr string) {
 	if !m.valida(i) {
 		return
 	}
-	switch tr {
-	case "fade", "slide", "morph":
-	default:
+	if !slices.ContainsFunc(transiciones, func(o struct{ ID, Clave string }) bool { return o.ID == tr }) {
 		tr = "none"
 	}
 	m.Diapos[i].Transicion = tr

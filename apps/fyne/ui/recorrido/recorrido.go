@@ -42,6 +42,8 @@ type Informe struct {
 	// se ve y no recibe el toque; SinEfecto, lo que no cambió nada a la vista: puede ser una
 	// llamada al servicio o copiar al portapapeles, así que se enseña y no se da por fallo.
 	SinPintar, Tapados, SinEfecto []string
+	// SinParar es lo que se pinta sin que nada cambie (sinparar.go).
+	SinParar []string
 }
 
 // ponytail: una sola capa de profundidad. Dentro de un modal no se pulsa nada (enviaría
@@ -58,6 +60,7 @@ func recorrer(w fyne.Window, tope, mirar int) Informe {
 	c := w.Canvas()
 	var inf Informe
 	vistos := map[string]bool{}
+	inf.sinParar(c, "al abrir")
 	if mirar > 0 {
 		inf.mirar(c, "al abrir", nil)
 	}
@@ -81,6 +84,7 @@ func recorrer(w fyne.Window, tope, mirar int) Informe {
 			quitarEncima(c, antes)
 			continue
 		}
+		inf.sinParar(c, que)
 		if inf.Pulsados <= mirar {
 			inf.mirar(c, que, era)
 		}
@@ -178,24 +182,30 @@ func conClave(raiz fyne.CanvasObject, clave string) (hallado fyne.Tappable) {
 	return hallado
 }
 
-// mirar apunta lo que se ve mal tras pulsar `que`. `era` es la pantalla de antes.
-func (i *Informe) mirar(c fyne.Canvas, que string, era image.Image) {
-	apuntar := func(donde *[]string, cosas []string) {
-		for _, x := range cosas {
-			if !slices.ContainsFunc(*donde, func(y string) bool { return strings.HasPrefix(y, x+" — ") }) {
-				*donde = append(*donde, x+" — "+que)
-			}
+// apuntar añade a `donde` cada cosa que no estuviera ya, con lo que se había pulsado.
+func apuntar(donde *[]string, cosas []string, que string) {
+	for _, x := range cosas {
+		if !slices.ContainsFunc(*donde, func(y string) bool { return strings.HasPrefix(y, x+" — ") }) {
+			*donde = append(*donde, x+" — "+que)
 		}
 	}
+}
+
+func (i *Informe) sinParar(c fyne.Canvas, que string) {
+	fyne.DoAndWait(func() { apuntar(&i.SinParar, SinParar(c), que) })
+}
+
+// mirar apunta lo que se ve mal tras pulsar `que`. `era` es la pantalla de antes.
+func (i *Informe) mirar(c fyne.Canvas, que string, era image.Image) {
 	if era != nil && distintos(era, c.Capture()) == nil {
 		i.SinEfecto = append(i.SinEfecto, que)
 	}
-	apuntar(&i.SinPintar, SinRepintar(c))
-	apuntar(&i.Tapados, Tapados(c))
+	apuntar(&i.SinPintar, SinRepintar(c), que)
+	apuntar(&i.Tapados, Tapados(c), que)
 }
 
 // Comprobar recorre la ventana y marca como error cada pánico y cada capa que no se
-// cierra con Escape. `testing.Verbose()` saca además lo pulsado, para ver qué se cubrió.
+// cierra con Escape, y lo que se pinta sin parar. `testing.Verbose()` saca además lo pulsado, para ver qué se cubrió.
 //
 // Con `SYTUE_REPASO=1` mira también la pantalla tras cada pulsación (repintado.go); con
 // `SYTUE_REPASO=dentro`, además, pulsa lo de dentro de cada diálogo, y
@@ -232,6 +242,9 @@ func Comprobar(t testing.TB, w fyne.Window, tope int) Informe {
 	}
 	for _, p := range inf.Tapados {
 		t.Error("se ve y no recibe el toque: " + p)
+	}
+	for _, p := range inf.SinParar {
+		t.Error("se pinta sin parar: " + p)
 	}
 	for _, p := range inf.Panicos {
 		t.Error("pánico al pulsar " + p)

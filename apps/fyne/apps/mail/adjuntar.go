@@ -154,6 +154,9 @@ func (b *Buzon) leerRutas(rd *redaccion, rutas []string, reducir bool) {
 			}), "")
 		}
 		b.avisarFuera(l.fuera)
+		if rd.siguiente != nil {
+			b.cerrarGuardando(rd) // otro correo esperaba a que acabara la lectura
+		}
 	})
 }
 

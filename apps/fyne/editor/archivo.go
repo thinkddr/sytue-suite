@@ -175,19 +175,22 @@ func (b *BotonArchivo) ajustarAncho(m *ui.Menu) {
 	m.Ancho = 0
 	ancho := min(ui.MedidaMenu(m, fyne.Size{}).Width, 360)
 	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(b); lienzo != nil {
-		ancho = max(ui.MinAnchoMenu, min(ancho, lienzo.Size().Width*0.9))
+		ancho = max(ui.MinAnchoMenu, min(ancho, ui.AreaUtil(lienzo).Width*0.9))
 	}
 	m.Ancho = ancho
 }
 
-// descargasLocales son las que se escriben en el dispositivo, que Ribbon.tsx pone tras
-// OFFICE_EXPORTS: el CSV de la hoja activa (Calcus), las notas del orador (Diapos) y el
-// texto sin formato (Docus). No se
-// apagan sin red: no la necesitan.
+// descargasLocales son las propias de cada producto, que Ribbon.tsx pone tras OFFICE_EXPORTS:
+// «Imprimir la presentación» (Diapos) y las que se escriben en el dispositivo —el CSV de la hoja
+// activa (Calcus), las notas del orador (Diapos) y el texto sin formato (Docus)—, que no se apagan
+// sin red: no la necesitan.
 func (b *BotonArchivo) descargasLocales(item func(string, bool, func(), ...i18n.Vars) *ui.ElementoMenu) []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	if b.ctx.DescargarCSV != nil {
 		out = append(out, item("file.downloadCsv", false, b.ctx.DescargarCSV))
+	}
+	if b.ctx.Tipo == Presentacion && b.ctx.Imprimir != nil {
+		out = append(out, item("slides.print", b.ctx.SinRed || b.ctx.Exportando != "", b.ctx.Imprimir))
 	}
 	if b.ctx.DescargarNotas != nil {
 		out = append(out, item("file.downloadNotes", false, b.ctx.DescargarNotas))

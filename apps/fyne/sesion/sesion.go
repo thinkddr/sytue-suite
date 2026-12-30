@@ -129,6 +129,9 @@ type compartida struct {
 	epocaSesion string
 	// widgets es lo de los widgets nativos de esta app (widgets.go).
 	widgets widgetsSuite
+	// recordatorios son los que esta app deja puestos en el sistema (recordatorios.go); nil en
+	// la que no tiene.
+	recordatorios atomic.Pointer[recordatorios]
 	// fallos es el informe que dejó la última caída de esta app (fallos.go).
 	fallos fallos
 	// despertar es el registro de esta app en el Hub para el aviso silencioso de iOS
@@ -146,6 +149,8 @@ type compartida struct {
 	alCambiar   []func(Estado)
 	// alVolver y alFondo son los apuntados a la vida de la app (primerplano.go).
 	alVolver, alFondo []func()
+	// alDatos son las pantallas apuntadas a los cambios de su producto (datos.go).
+	alDatos []*oyenteDatos
 	// alDormir y alDespertar, los de la vida del equipo (suspension.go).
 	alDormir, alDespertar []func()
 	// principal son los receptores del producto del binario, y secciones los de cada
@@ -244,13 +249,11 @@ type Estado struct {
 	// Color es el color de la suite EN VIGOR: el que eligió la persona o, si no ha
 	// elegido, el de su organización; sin ambos, el de cada app.
 	Color string
-	// Forma es la forma en vigor, igual: "carril", o "" y "marco" para la de la casa.
-	Forma string
-	// ColorPropio y FormaPropia son lo que eligió LA PERSONA; "" es que no ha elegido y
+	// ColorPropio es el que eligió LA PERSONA; "" es que no ha elegido y
 	// sigue a su organización. ConOrganizacion dice si hay organización a la que seguir:
 	// una cuenta personal no tiene quien fije nada, y sin sesión tampoco.
-	ColorPropio, FormaPropia string
-	ConOrganizacion          bool
+	ColorPropio     string
+	ConOrganizacion bool
 	// ColorOrg es el color que fija la organización; sin elegir, el de cada app. Es el de la
 	// muestra de «Organización» en el selector.
 	ColorOrg string
@@ -274,7 +277,8 @@ func Abrir(a fyne.App, apex string) *Suite {
 	if apex == "" {
 		apex = api.ApexProd
 	}
-	prepararCasa()           // en Android, antes de leer nada de disco
+	prepararCasa() // en Android, antes de leer nada de disco
+	quitarAvisosEIrse(a.Metadata().ID)
 	sistema.PonerHoraLocal() // en un teléfono, antes de enseñar ninguna hora
 	// Lo primero después: si algo de lo que sigue se cae, que quede escrito (fallos.go).
 	caidas := prepararFallosDe(a)
@@ -467,19 +471,15 @@ func (s *Suite) Estado() Estado {
 }
 
 func (s *Suite) estado() Estado {
-	color, forma := s.apariencia(s.visto.Ajustes)
-	colorOrg, _ := s.Sesion.Apariencia()
 	return Estado{
 		Sujeto:           s.Sesion.Subject(),
 		GeneracionSesion: s.generacionSesion,
 		EpocaSesion:      s.epocaSesion,
 		Tema:             s.visto.Tema,
-		Color:            color,
-		Forma:            forma,
+		Color:            s.color(s.visto.Ajustes),
 		ColorPropio:      s.visto.Color,
-		FormaPropia:      s.visto.Forma,
 		ConOrganizacion:  s.Sesion.Subject() != "" && !s.Sesion.EsCuentaPersonal(),
-		ColorOrg:         cmp.Or(colorOrg, tokens.ColorDeCadaApp),
+		ColorOrg:         cmp.Or(s.Sesion.ColorDeOrg(), tokens.ColorDeCadaApp),
 		Idioma:           s.visto.Idioma,
 		Presencia:        s.presencia,
 		Mensaje:          s.mensaje,
@@ -1312,28 +1312,23 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 	s.avisar()
 }
 
-// apariencia son el color y la forma EN VIGOR: lo que eligió la persona y, si no ha
-// elegido, lo de su organización, que llega con la sesión (reclamos `org_color` y
-// `org_forma` del ID token). Sin ambos, el color de cada app y la forma de la casa.
-// Es la misma cuenta que hace la web con sus dos cookies de organización.
-func (s *Suite) apariencia(a ajustes.Ajustes) (colorSuite, forma string) {
-	colorSuite, forma = a.Color, a.Forma
-	if s.Sesion != nil {
-		orgColor, orgForma := s.Sesion.Apariencia()
-		colorSuite, forma = cmp.Or(colorSuite, orgColor), cmp.Or(forma, orgForma)
+// color es el color EN VIGOR: el que eligió la persona y, si no ha elegido, el de su
+// organización, que llega con la sesión (reclamo `org_color` del ID token). Sin ambos, el
+// de cada app. Es la misma cuenta que hace la web con su cookie de organización.
+func (s *Suite) color(a ajustes.Ajustes) string {
+	if s.Sesion == nil {
+		return cmp.Or(a.Color, tokens.ColorDeCadaApp)
 	}
-	return cmp.Or(colorSuite, tokens.ColorDeCadaApp), forma
+	return cmp.Or(a.Color, s.Sesion.ColorDeOrg(), tokens.ColorDeCadaApp)
 }
 
-// elegirApariencia pone el tema, el color y la forma en vigor —y el «más contraste» que
-// pida el sistema, como hace el navegador con `prefers-contrast`— y dice si ha cambiado
-// algo.
+// elegirApariencia pone el tema y el color en vigor —y el «más contraste» que pida el
+// sistema, como hace el navegador con `prefers-contrast`— y dice si ha cambiado algo.
 func (s *Suite) elegirApariencia(a ajustes.Ajustes) bool {
-	colorSuite, forma := s.apariencia(a)
 	// Todos, siempre: con `||` un cambio de tema se saltaría los demás.
-	cambiaTema, cambiaColor, cambiaForma := tema.Elegir(a.Tema), tema.ElegirColor(colorSuite), tema.ElegirForma(forma)
+	cambiaTema, cambiaColor := tema.Elegir(a.Tema), tema.ElegirColor(s.color(a))
 	cambiaContraste := tema.ElegirMasContraste(sistema.MasContraste())
-	return cambiaTema || cambiaColor || cambiaForma || cambiaContraste
+	return cambiaTema || cambiaColor || cambiaContraste
 }
 
 // repintar aplica la apariencia y, si ha cambiado, refresca todos los lienzos.
@@ -1505,4 +1500,5 @@ func (s *Suite) aplicarSesionCerrada(ctx context.Context) {
 	s.mu.Unlock()
 	s.repintar(visto) // sin sesión no hay organización que diga color ni forma
 	s.avisar()
+	s.quitarRecordatoriosDeOtras()
 }

@@ -34,12 +34,7 @@ import (
 type Sugerencia struct{ Nombre, Correo string }
 
 // Ficha es cómo entra en el campo: «Nombre <correo>» o el correo solo.
-func (s Sugerencia) Ficha() string {
-	if s.Nombre != "" {
-		return s.Nombre + " <" + s.Correo + ">"
-	}
-	return s.Correo
-}
+func (s Sugerencia) Ficha() string { return conNombre(s.Nombre, s.Correo) }
 
 // Buscador es lo que el autocompletado le pide a Contacts. Lo cumple *api.Contacts.
 type Buscador interface {
@@ -270,12 +265,8 @@ func (c *CampoDirecciones) teclaSugerencias(k *fyne.KeyEvent) bool {
 // elegir es `choose`: la sugerencia entra como ficha y el campo queda listo para la
 // siguiente dirección, con el foco donde estaba.
 func (c *CampoDirecciones) elegir(s Sugerencia) {
-	fichas, _ := PartirDirecciones(c.Valor)
 	c.cerrarSugerencias()
-	c.editor.OnChanged = nil
-	c.editor.PonerTexto("")
-	c.editor.AlCambiar(c.teclear)
-	c.cambiar(UnirDireccionesCampo(append(fichas, s.Ficha()), ""))
+	c.anadir([]string{s.Ficha()}, "")
 	if c.Buscar != nil {
 		c.Buscar("")
 	}

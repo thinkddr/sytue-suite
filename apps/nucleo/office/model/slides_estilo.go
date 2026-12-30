@@ -184,16 +184,6 @@ func atributosVolteoDML(b slideBox) string {
 	return s
 }
 
-// sombraDML es la sombra de la suite —4 px hacia abajo, 8 de difuminado, la tinta al 35 %—,
-// que gira con la caja; "" si no lleva.
-func sombraDML(b slideBox) string {
-	if !b.Shadow {
-		return ""
-	}
-	return `<a:effectLst><a:outerShdw blurRad="101600" dist="50800" dir="5400000" algn="t" rotWithShape="1">` +
-		`<a:srgbClr val="0A0A0A"><a:alpha val="35000"/></a:srgbClr></a:outerShdw></a:effectLst>`
-}
-
 // atributosTextoDML son la alineación vertical y los márgenes de `a:bodyPr` de una caja de
 // texto; "" si son los de serie.
 func atributosTextoDML(b slideBox) string {
@@ -233,24 +223,41 @@ func srcRectDML(c slideCrop) string {
 	return s + `/>`
 }
 
-// blipDML es el `a:blip` de una imagen con la opacidad de su caja.
-func blipDML(embed string, o float64) string {
-	if o >= 1 {
+// blipDML es el `a:blip` de una imagen con la opacidad de su caja y sus correcciones.
+func blipDML(embed string, o float64, tono string) string {
+	dentro := tonoDML(tono)
+	if o < 1 {
+		dentro = `<a:alphaModFix amt="` + strconv.Itoa(int(math.Round(o*100000))) + `"/>` + dentro
+	}
+	if dentro == "" {
 		return `<a:blip r:embed="` + embed + `"/>`
 	}
-	return `<a:blip r:embed="` + embed + `"><a:alphaModFix amt="` + strconv.Itoa(int(math.Round(o*100000))) + `"/></a:blip>`
+	return `<a:blip r:embed="` + embed + `">` + dentro + `</a:blip>`
 }
 
-// cNvPr es el `p:cNvPr` de una caja, con el enlace web que se abre al pulsarla si lo lleva.
-// `extra` son más atributos, con su espacio delante.
-func cNvPr(id int, nombre, extra string, b slideBox, rels *relSet) string {
+// adornoDML es la marca de adorno de un objeto, como la escribe PowerPoint desde 2019.
+const adornoDML = `<a:extLst><a:ext uri="{C183D7F6-B498-43B3-948B-1728B52AA6E4}">` +
+	`<adec:decorative xmlns:adec="http://schemas.microsoft.com/office/drawing/2017/decorative" val="1"/></a:ext></a:extLst>`
+
+// cNvPr es el `p:cNvPr` de una caja: su texto alternativo en `descr` (lo que PowerPoint enseña y
+// lee como tal) o su marca de adorno, y el enlace web que se abre al pulsarla si lo lleva.
+func cNvPr(id int, nombre string, b slideBox, rels *relSet) string {
 	sid := strconv.Itoa(id)
-	cab := `<p:cNvPr id="` + sid + `" name="` + nombre + ` ` + sid + `"` + extra
-	href := htmltext.EnlaceWeb(b.Link)
-	if href == "" || rels == nil {
+	cab := `<p:cNvPr id="` + sid + `" name="` + nombre + ` ` + sid + `"`
+	if alt := altDiapo(b.Alt); alt != "" {
+		cab += ` descr="` + xmlEscape(alt) + `"`
+	}
+	dentro := ""
+	if href := htmltext.EnlaceWeb(b.Link); href != "" && rels != nil {
+		dentro = `<a:hlinkClick r:id="` + rels.add(relHyperlink, href, "External") + `"/>`
+	}
+	if b.adorno() {
+		dentro += adornoDML
+	}
+	if dentro == "" {
 		return cab + `/>`
 	}
-	return cab + `><a:hlinkClick r:id="` + rels.add(relHyperlink, href, "External") + `"/></p:cNvPr>`
+	return cab + `>` + dentro + `</p:cNvPr>`
 }
 
 // fondoDML es el `p:bg` de una diapositiva: su imagen, su color o "" si usa el del tema. La
@@ -297,8 +304,9 @@ func recorteParaCubrir(data []byte, proporcion float64) (slideCrop, bool) {
 
 // lineaDML es lo que dice un `a:ln` de su aspecto, además del color.
 type lineaDML struct {
-	w    float64 // en EMU; 0 = no lo dice
-	raya string
+	w              float64 // en EMU; 0 = no lo dice
+	raya           string
+	principio, fin bool // si llevan punta
 }
 
 // poner deja en un trazo su grosor (en px del escenario) y su tipo.

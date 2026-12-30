@@ -23,7 +23,11 @@ import (
 	xhtml "golang.org/x/net/html"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/papeleria"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/tablas"
 )
 
 // Importador clean-room: el REVERSO del exportador (export.go). Abre ficheros
@@ -65,10 +69,16 @@ type ImportResult struct {
 	// delante (recortarLibro). Como una plantilla, abrirlo crea un documento aparte que NO se
 	// ancla al fichero: guardar no puede sobrescribir el original con la copia recortada.
 	Truncated bool `json:"truncated,omitempty"`
-	// Lost es lo que traía el fichero y el modelo no guarda (macros, imágenes, impresión:
+	// Lost es lo que traía el fichero y el modelo no guarda (macros, imágenes:
 	// sheet_vista.go). También se abre como copia aparte, sin anclar: guardar encima del
 	// original lo borraría.
 	Lost []string `json:"lost,omitempty"`
+	// Media son los audios de la narración de una presentación, que el contenido cita por su
+	// id: quien crea el documento los guarda con él (slides_narracion.go).
+	Media []Medio `json:"media,omitempty"`
+	// Macros: lo único que falta son las macros de un .xlsm, y al guardar en ese mismo fichero se
+	// le devuelven ([ConMacrosDe]): se puede anclar a él.
+	Macros bool `json:"macros,omitempty"`
 }
 
 // Import detecta el formato por extensión (con respaldo por firma/magic),
@@ -102,8 +112,17 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 	f := detectFormat(filename, data)
 	// El presupuesto corta la conversión en cuanto lo convertido ya no puede caber (ver
 	// import_presupuesto.go): antes que cualquier error de lectura, que el corte provoca.
-	p := &presupuesto{}
+	var medios []Medio
+	var hilos []ImportedComment
+	p := &presupuesto{medios: &medios}
+	if comments {
+		p.comentarios = &hilos
+	}
 	kind, content, imported, err := convert(f, data, comments, locale, p)
+	if len(hilos) > 0 {
+		rotularDiapos(hilos, locale)
+		imported = hilos
+	}
 	if p.agotado() {
 		err = ErrDemasiadoGrande
 	}
@@ -141,10 +160,11 @@ func importar(filename string, data []byte, comments bool, locale string) (*Impo
 	if err != nil {
 		return nil, err
 	}
+	perdidas := perdidasDelLibro(kind, content)
 	return &ImportResult{
 		Kind: kind, Title: title, Content: content, Comments: imported,
 		Template: esPlantillaDeOficina(filename, data), Hashes: hashes, Truncated: recortado,
-		Lost: perdidasDelLibro(kind, content),
+		Lost: perdidas, Macros: !recortado && devolverMacros(filename, content, perdidas), Media: citados(medios, content),
 	}, nil
 }
 
@@ -276,7 +296,7 @@ func extFormat(filename string) srcFormat {
 	switch strings.ToLower(path.Ext(filename)) {
 	case ".docx":
 		return fmtDocx
-	case ".xlsx", ".xlsm": // sin sus macros, y se dice (sheet_vista.go)
+	case ".xlsx", ".xlsm": // sus macros se quedan en el fichero (macros_xlsm.go)
 		return fmtXlsx
 	case ".pptx":
 		return fmtPptx
@@ -499,13 +519,26 @@ func blocksToHTML(blocks []xblock) string {
 			ls.item(*blk.para)
 		case blk.para != nil:
 			ls.closeAll()
-			b.WriteString(paraToHTML(*blk.para))
+			for _, p := range conFigurasAparte(*blk.para) {
+				if p.raw != "" {
+					b.WriteString(p.raw)
+				} else {
+					b.WriteString(paraToHTML(*p.para))
+				}
+			}
 		case blk.table != nil:
 			ls.closeAll()
 			b.WriteString(tableToHTML(blk.table))
 		case blk.hr:
 			ls.closeAll()
-			b.WriteString("<hr>")
+			b.WriteString("<hr" + atributosDeRevision(blk.track) + ">")
+		case blk.pagina:
+			ls.closeAll()
+			if blk.portada {
+				b.WriteString(HTMLSaltoDePortada)
+			} else {
+				b.WriteString(htmlSaltoPagina)
+			}
 		case blk.raw != "":
 			ls.closeAll()
 			b.WriteString(blk.raw)
@@ -617,7 +650,10 @@ func (s *listStack) item(p xpara) {
 			valor = ` value="` + strconv.Itoa(l.n) + `"`
 		}
 	}
-	s.b.WriteString("<li" + anclaBloque(p) + valor + estiloBloque(p) + ">")
+	pintar := func(p xpara) string {
+		return "<li" + anclaBloque(p) + valor + estiloBloque(p) + ">" + runsToHTML(p.runs) + "</li>"
+	}
+	s.b.WriteString("<li" + anclaBloque(p) + valor + estiloBloque(p) + atributosDeRevision(p.track) + atributosDeFormato(p, pintar) + ">")
 	s.b.WriteString(runsToHTML(p.runs))
 	s.inLI = true
 }
@@ -660,6 +696,7 @@ func (s *listStack) closeAll() {
 
 // paraToHTML emite un párrafo/título/cita con su alineación.
 func paraToHTML(p xpara) string {
+	marcas := atributosDeRevision(p.track) + atributosDeFormato(p, paraToHTML)
 	tag := "p"
 	for _, f := range firmas {
 		if f.estilo == p.style {
@@ -675,7 +712,7 @@ func paraToHTML(p xpara) string {
 	if inner == "" && p.css != "" {
 		inner = "<br>" // la línea vacía de un fichero ocupa su alto, como en el editor
 	}
-	return "<" + tag + anclaBloque(p) + estiloBloque(p) + ">" + inner + "</" + tag + ">"
+	return "<" + tag + anclaBloque(p) + estiloBloque(p) + marcas + ">" + inner + "</" + tag + ">"
 }
 
 // escaparAtributo escapa el valor de un atributo como lo serializa el navegador (innerHTML): la
@@ -699,6 +736,18 @@ func estiloBloque(p xpara) string {
 	if a := cssAlign(p.align); a != "" {
 		st = strings.TrimPrefix(st+";text-align:"+a, ";")
 	}
+	return atributoEstilo(p.propio) + atributoStyle(st)
+}
+
+// atributoEstilo es el atributo que dice qué estilo propio lleva un bloque o un tramo.
+func atributoEstilo(id string) string {
+	if id == "" {
+		return ""
+	}
+	return " " + AtributoEstilo + `="` + id + `"`
+}
+
+func atributoStyle(st string) string {
 	if st == "" {
 		return ""
 	}
@@ -722,7 +771,12 @@ func runsToHTML(runs []xrun) string {
 	runs = agruparCampos(runs)
 	for i := 0; i < len(runs); i++ {
 		r := runs[i]
-		if r.mark != "" || r.track != nil {
+		if r.track != nil && r.mark == "" && r.raw != "" && revisionEnSuElemento(r) {
+			etiqueta, resto, _ := strings.Cut(r.raw, " ")
+			b.WriteString(etiqueta + atributosDeRevision(r.track) + " " + resto)
+			continue
+		}
+		if r.mark != "" || r.track != nil && !deLetra(r) && !revisionEnSuElemento(r) {
 			n := agrupado(&b, runs[i:])
 			i += n - 1
 			continue
@@ -746,31 +800,47 @@ func runsToHTML(runs []xrun) string {
 			b.WriteString(r.raw)
 			continue
 		}
-		t := html.EscapeString(r.text)
-		if st := estiloTramo(r); st != "" {
-			t = `<span style="` + escaparAtributo.Replace(st) + `">` + t + "</span>"
-		}
-		if r.vert != "" {
-			t = "<" + r.vert + ">" + t + "</" + r.vert + ">"
-		}
-		if r.strike {
-			t = "<s>" + t + "</s>"
-		}
-		if r.u {
-			t = "<u>" + t + "</u>"
-		}
-		if r.i {
-			t = "<em>" + t + "</em>"
-		}
-		if r.b {
-			t = "<strong>" + t + "</strong>"
-		}
-		if r.link != "" && enlaceSeguro(r.link) {
-			t = `<a href="` + html.EscapeString(r.link) + `">` + t + "</a>"
-		}
-		b.WriteString(t)
+		b.WriteString(letraHTML(r))
 	}
 	return b.String()
+}
+
+// letraHTML es un tramo de texto con su formato.
+func letraHTML(r xrun) string {
+	t := html.EscapeString(r.text)
+	if r.eq != "" {
+		t = `<span` + atributosDeRevision(r.track) + strings.TrimPrefix(ecuacion.HTML(r.eq, r.aparte, ""), `<span`)
+	} else if r.track != nil {
+		// La marca va pegada al texto y el formato, por fuera: con un elemento dentro, ni el
+		// panel de revisión la cuenta ni se puede aceptar.
+		t = trackOpen(r.track) + t + "</" + r.track.kind + ">"
+	}
+	if atr := atributoEstilo(r.propio) + atributoStyle(estiloTramo(r)); atr != "" {
+		t = "<span" + atr + ">" + t + "</span>"
+	}
+	if r.vert != "" {
+		t = "<" + r.vert + ">" + t + "</" + r.vert + ">"
+	}
+	if r.strike {
+		doble := efectos.Raya{}
+		if r.tachadoDoble {
+			doble.Clase = efectos.RayaDoble
+		}
+		t = "<s" + atributoStyle(doble.CSS()) + ">" + t + "</s>"
+	}
+	if r.u {
+		t = "<u" + atributoStyle(r.raya.CSS()) + ">" + t + "</u>"
+	}
+	if r.i {
+		t = "<em>" + t + "</em>"
+	}
+	if r.b {
+		t = "<strong>" + t + "</strong>"
+	}
+	if r.link != "" && enlaceSeguro(r.link) {
+		t = `<a href="` + html.EscapeString(r.link) + `">` + t + "</a>"
+	}
+	return t
 }
 
 // estiloTramo es el CSS en línea de un tramo: su color y lo que calculó el importador.
@@ -781,15 +851,17 @@ func estiloTramo(r xrun) string {
 	return strings.TrimSuffix("color:#"+r.color+";"+r.css, ";")
 }
 
+// esPlano dice si el tramo es solo texto.
+func esPlano(r xrun) bool {
+	return r.field == "" && !r.brk && r.raw == "" && r.eq == "" && r.image == nil && r.note == nil && r.link == ""
+}
+
 // agruparCampos funde «Página » + PAGE + « de » + NUMPAGES en UN campo: el del editor es la
 // frase entera («Página 1 de 5», en el idioma de quien lo abre) y la vista reescribe todo su
 // texto, así que la palabra de delante tiene que ir dentro o saldría duplicada.
 // ponytail: «la palabra de delante» es la última del texto previo si este acaba en espacio;
 // «de» es el único literal que se admite entre los dos campos.
 func agruparCampos(runs []xrun) []xrun {
-	plano := func(r xrun) bool {
-		return r.field == "" && !r.brk && r.raw == "" && r.image == nil && r.note == nil && r.link == ""
-	}
 	var out []xrun
 	for i := 0; i < len(runs); i++ {
 		r := runs[i]
@@ -801,13 +873,13 @@ func agruparCampos(runs []xrun) []xrun {
 			// Con su formato, el campo del editor es solo el número: ni la palabra de delante va
 			// dentro ni tiene sitio para el total, que no se trae.
 			out = append(out, r)
-			if i+2 < len(runs) && plano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
+			if i+2 < len(runs) && esPlano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
 				i += 2
 			}
 			continue
 		}
 		g := xrun{field: "PAGE", text: "1"}
-		if n := len(out); n > 0 && plano(out[n-1]) && strings.HasSuffix(out[n-1].text, " ") {
+		if n := len(out); n > 0 && esPlano(out[n-1]) && strings.HasSuffix(out[n-1].text, " ") {
 			t := strings.TrimRight(out[n-1].text, " ")
 			if k := strings.LastIndexByte(t, ' ') + 1; k < len(t) {
 				g.text = t[k:] + " 1"
@@ -817,7 +889,7 @@ func agruparCampos(runs []xrun) []xrun {
 				}
 			}
 		}
-		if i+2 < len(runs) && plano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
+		if i+2 < len(runs) && esPlano(runs[i+1]) && runs[i+2].field == "NUMPAGES" {
 			g.text += runs[i+1].text + "1"
 			i += 2
 		}
@@ -826,13 +898,26 @@ func agruparCampos(runs []xrun) []xrun {
 	return out
 }
 
+// revisionEnSuElemento dice si el tramo es una imagen o una ecuación: entra o sale entera, y lo dice ella,
+// que un <ins> con un elemento dentro ni se cuenta ni se puede aceptar.
+func revisionEnSuElemento(r xrun) bool {
+	return r.eq != "" || strings.HasPrefix(r.raw, "<img ") || strings.HasPrefix(r.raw, "<span "+ecuacion.Atributo)
+}
+
+// deLetra dice si el tramo es solo texto, con su formato.
+func deLetra(r xrun) bool {
+	return r.field == "" && !r.brk && r.raw == "" && r.eq == "" && r.text != ""
+}
+
 // agrupado escribe la racha de tramos que empieza en runs[0] y comparten su comentario (un
-// <mark>) o su revisión (un <ins>/<del>), y dice cuántos tramos ha gastado. El comentario
-// envuelve a la revisión.
+// <mark>) o su revisión (un <ins>/<del> con lo que no es texto: un salto, una nota), y dice
+// cuántos tramos ha gastado. El comentario envuelve a la revisión.
 func agrupado(b *strings.Builder, runs []xrun) int {
 	r := runs[0]
 	n := 1
-	same := func(x xrun) bool { return x.mark == r.mark && (r.mark != "" || x.track != nil && *x.track == *r.track) }
+	same := func(x xrun) bool {
+		return x.mark == r.mark && (r.mark != "" || x.track != nil && *x.track == *r.track && !deLetra(x) && !revisionEnSuElemento(x))
+	}
 	for n < len(runs) && same(runs[n]) {
 		n++
 	}
@@ -857,17 +942,29 @@ func agrupado(b *strings.Builder, runs []xrun) int {
 // de origen, el id del autor es su nombre y el color sale de él con el mismo hash que
 // tokens.Persona (31·h + unidad UTF-16, módulo 6).
 func trackOpen(t *xtrack) string {
-	var h uint32
-	for _, u := range utf16.Encode([]rune(t.author)) {
-		h = h*31 + uint32(u)
-	}
+	return "<" + t.kind + " data-track" + autoriaDeRevision(t) +
+		` style="--sytue-track:var(--sytue-avatar-` + strconv.Itoa(colorDeAutor(t.author)) + `)">`
+}
+
+func autoriaDeRevision(t *xtrack) string {
 	ts := ""
 	if t.ts != 0 {
 		ts = ` data-ts="` + strconv.FormatInt(t.ts, 10) + `"`
 	}
+	movido := ""
+	if t.movido != "" {
+		movido = " " + AtributoTrackMovido + `="` + html.EscapeString(t.movido) + `"`
+	}
 	a := html.EscapeString(t.author)
-	return "<" + t.kind + ` data-track data-author="` + a + `" data-author-id="` + a + `"` + ts +
-		` style="--sytue-track:var(--sytue-avatar-` + strconv.Itoa(int(h%6)+1) + `)">`
+	return ` data-author="` + a + `" data-author-id="` + a + `"` + ts + movido
+}
+
+func colorDeAutor(autor string) int {
+	var h uint32
+	for _, u := range utf16.Encode([]rune(autor)) {
+		h = h*31 + uint32(u)
+	}
+	return int(h%6) + 1
 }
 
 // parseTrackTime lee la fecha de una revisión (OOXML la da con zona, ODF sin ella: UTC) en
@@ -886,30 +983,40 @@ func parseTrackTime(s string) int64 {
 func tableToHTML(t *xtable) string {
 	var b strings.Builder
 	b.WriteString("<table")
+	if t.pieza != nil {
+		b.WriteString(` ` + papeleria.Atributo + `="` + t.pieza.String() + `"`)
+	}
+	if t.estilo.Hay() {
+		b.WriteString(` ` + tablas.Atributo + `="` + t.estilo.String() + `"`)
+	}
 	if t.css != "" {
 		b.WriteString(` style="` + escaparAtributo.Replace(t.css) + `"`)
 	}
 	b.WriteString("><tbody>")
-	for _, row := range t.rows {
-		b.WriteString("<tr>")
+	for i, row := range t.rows {
+		b.WriteString("<tr" + atributosDeRevision(revisionDeFila(row)))
+		if t.pieza != nil {
+			b.WriteString(` style="` + t.pieza.EstiloFila(i) + `"`)
+		}
+		b.WriteString(">")
 		for _, c := range row {
 			if c.covered {
 				continue
 			}
-			b.WriteString("<td")
+			abre := "<td"
 			cs, rs := c.span()
 			if cs > 1 {
-				b.WriteString(` colspan="` + strconv.Itoa(cs) + `"`)
+				abre += ` colspan="` + strconv.Itoa(cs) + `"`
 			}
 			if rs > 1 {
-				b.WriteString(` rowspan="` + strconv.Itoa(rs) + `"`)
+				abre += ` rowspan="` + strconv.Itoa(rs) + `"`
 			}
-			if c.css != "" {
-				b.WriteString(` style="` + escaparAtributo.Replace(c.css) + `"`)
+			abre += atributoStyle(c.css)
+			b.WriteString(abre)
+			if len(c.paras) == 1 && esTextoSuelto(c.paras[0]) {
+				b.WriteString(atributosDeFormato(c.paras[0], func(p xpara) string { return abre + ">" + runsToHTML(p.runs) + "</td>" }))
 			}
-			b.WriteString(">")
-			b.WriteString(celdaHTML(c.paras))
-			b.WriteString("</td>")
+			b.WriteString(">" + celdaHTML(c.paras) + "</td>")
 		}
 		b.WriteString("</tr>")
 	}
@@ -917,10 +1024,15 @@ func tableToHTML(t *xtable) string {
 	return b.String()
 }
 
+// esTextoSuelto dice si un párrafo no lleva formato propio, ni lo llevaba antes de su cambio de formato.
+func esTextoSuelto(p xpara) bool {
+	return p.css == "" && p.id == "" && p.propio == "" && p.style == "" && p.list == "" && p.align == "" && (p.era == nil || esTextoSuelto(*p.era))
+}
+
 // celdaHTML es el contenido de una celda: el texto suelto si es un párrafo sin formato propio
 // (lo que escribe el editor), y si no, sus párrafos como bloques, cada uno con su estilo.
 func celdaHTML(paras []xpara) string {
-	if len(paras) == 1 && paras[0].css == "" && paras[0].id == "" && paras[0].style == "" && paras[0].list == "" && paras[0].align == "" {
+	if len(paras) == 1 && paras[0].track == nil && esTextoSuelto(paras[0]) {
 		return runsToHTML(paras[0].runs)
 	}
 	blocks := make([]xblock, len(paras))

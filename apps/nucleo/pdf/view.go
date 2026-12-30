@@ -8,6 +8,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"image"
 	"math"
 	"strconv"
 	"strings"
@@ -90,22 +91,51 @@ func renderOptions(fields map[string]string) (OpcionesRender, string, error) {
 	}, format, err
 }
 
-// RenderView preserves the studio's SVG, PNG and JSON-batch formats without I/O.
-// Cancellation is checked between pages and before publishing any derived data.
-// It draws the pages as shown (see Vista): a dynamic XFA form, its laid-out pages.
-func RenderView(ctx context.Context, doc *PDFDoc, fields map[string]string) (ViewResult, error) {
+// viewRequest is the document those fields ask to see, as shown (see Vista): a dynamic XFA form, its
+// laid-out pages.
+func viewRequest(ctx context.Context, doc *PDFDoc, fields map[string]string) (*PDFDoc, OpcionesRender, string, error) {
 	if err := ctx.Err(); err != nil {
-		return ViewResult{}, err
+		return nil, OpcionesRender{}, "", err
 	}
 	if s := strings.TrimSpace(fields["firma"]); s != "" { // la versión que se firmó con ella
 		signed, err := doc.versionPedida(s)
 		if err != nil {
-			return ViewResult{}, err
+			return nil, OpcionesRender{}, "", err
 		}
 		doc = signed
 	}
-	doc = doc.Vista()
 	opts, format, err := renderOptions(fields)
+	return doc.Vista(), opts, format, err
+}
+
+// RenderImages is the PNG batch of RenderView without the PNG, for whoever draws it in this same process:
+// encoding a page of text and decoding it again took three times as long as drawing it. The images
+// belong to the caller; a page that could not be drawn is not there.
+func RenderImages(ctx context.Context, doc *PDFDoc, fields map[string]string) (map[int]*image.RGBA, error) {
+	doc, opts, _, err := viewRequest(ctx, doc, fields)
+	if err != nil {
+		return nil, err
+	}
+	indices, err := viewBatchIndices(fields["paginas"], doc.NumPaginas(), "png")
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int]*image.RGBA, len(indices))
+	for _, index := range indices {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if img, err := doc.RenderizarPaginaRGBA(index, opts); err == nil {
+			out[index+1] = img
+		}
+	}
+	return out, ctx.Err()
+}
+
+// RenderView preserves the studio's SVG, PNG and JSON-batch formats without I/O.
+// Cancellation is checked between pages and before publishing any derived data.
+func RenderView(ctx context.Context, doc *PDFDoc, fields map[string]string) (ViewResult, error) {
+	doc, opts, format, err := viewRequest(ctx, doc, fields)
 	if err != nil {
 		return ViewResult{}, err
 	}

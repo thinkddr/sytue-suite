@@ -38,8 +38,13 @@ export function leerParadas(valor: string): Parada[] {
 export function quitarTabulaciones(html: string): string {
   if (!html.includes(VIVO)) return html;
   const doc = new DOMParser().parseFromString(html, 'text/html');
-  doc.querySelectorAll(`[${VIVO}]`).forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
+  sinTabulaciones(doc);
   return doc.body.innerHTML;
+}
+
+/** Lo mismo sobre un árbol suelto. */
+export function sinTabulaciones(raiz: ParentNode): void {
+  raiz.querySelectorAll(`[${VIVO}]`).forEach((n) => n.replaceWith(...Array.from(n.childNodes)));
 }
 
 /** El relleno del hueco, como fondo del envoltorio: puntos, guiones o raya. */

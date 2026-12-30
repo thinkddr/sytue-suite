@@ -74,6 +74,7 @@ type segmentadorXlsx struct {
 	tabID         int
 	pivotCacheID  int
 	seleccionados []bool
+	conDatos      []bool // de un campo agrupado, qué grupos tienen algo; nil, todos
 }
 
 func (s segmentadorXlsx) deTabla() bool { return s.dinamica == "" }
@@ -97,12 +98,15 @@ func planSegmentadores(m *sheetModel, pivotes []pivotePlaneado) [][]segmentadorX
 			if len(out[i]) >= maxSegmentadores {
 				break
 			}
+			if sl.Dates != "" {
+				continue // una escala de tiempo (sheet_escalas.go)
+			}
 			var s segmentadorXlsx
 			var ok bool
 			if sl.Pivot == "" {
 				s, ok = segmentadorDeTablaXlsx(sd, sl, ids)
 			} else {
-				s, ok = segmentadorDeDinamicaXlsx(i, sl, pivotes)
+				s, ok = segmentadorDeDinamicaXlsx(sd, i, sl, pivotes)
 			}
 			if !ok {
 				continue
@@ -129,35 +133,36 @@ func segmentadorDeTablaXlsx(sd sheetData, sl sheetSlicer, ids []int) (segmentado
 		cols := columnasDeTabla(sd, t, r)
 		s := segmentadorXlsx{fuente: cols[col-r.c1], tablaID: ids[k], columna: col - r.c1 + 1}
 		// Sin posición, a la derecha de la tabla, como la deja Excel.
-		s.x, s.y = float64(r.c2+1)*anchoCeldaPx, float64(r.r1-1)*altoCeldaPx
+		s.x, s.y = geometriaDe(sd).px(r.c2+1, r.r1-1, 0, 0)
 		return s, true
 	}
 	return segmentadorXlsx{}, false
 }
 
 // segmentadorDeDinamicaXlsx es el de un campo de una dinámica de la hoja que se exporta.
-func segmentadorDeDinamicaXlsx(hoja int, sl sheetSlicer, pivotes []pivotePlaneado) (segmentadorXlsx, bool) {
+func segmentadorDeDinamicaXlsx(sd sheetData, hoja int, sl sheetSlicer, pivotes []pivotePlaneado) (segmentadorXlsx, bool) {
 	for _, pv := range pivotes {
 		if pv.hoja != hoja || pv.p.Name != sl.Pivot || sl.Col < 0 || sl.Col >= len(pv.names) {
 			continue
 		}
-		_, keys := distinctItems(pv.cols[sl.Col])
-		var ocultos []string
+		campo, ocultos := sl.Col, []string(nil)
 		for _, f := range slices.Concat(pv.p.Rows, pv.p.Cols, pv.p.Filters, pv.p.HiddenFilters) {
-			if f.Field == sl.Col {
-				ocultos = append(ocultos, f.Hidden...)
+			if pv.campos[f.Field].base == sl.Col { // el campo, o la primera de sus agrupaciones
+				campo, ocultos = f.Field, f.Hidden
+				break
 			}
 		}
-		marcados := make([]bool, len(keys))
-		for x, k := range keys {
+		c := pv.campos[campo]
+		marcados := make([]bool, len(c.claves))
+		for x, k := range c.claves {
 			marcados[x] = !containsStr(ocultos, k)
 		}
 		s := segmentadorXlsx{
-			fuente: pv.names[sl.Col], dinamica: pv.p.Name, campo: sl.Col, tabID: hoja + 1,
-			pivotCacheID: pv.cacheID, seleccionados: marcados,
+			fuente: c.nombre, dinamica: pv.p.Name, campo: campo, tabID: hoja + 1,
+			pivotCacheID: pv.cacheID, seleccionados: marcados, conDatos: c.conDatos,
 		}
 		if r1, _, _, c2, ok := parseA1Range(strings.ToUpper(pv.p.Range)); ok {
-			s.x, s.y = float64(c2+1)*anchoCeldaPx, float64(r1-1)*altoCeldaPx
+			s.x, s.y = geometriaDe(sd).px(c2+1, r1-1, 0, 0)
 		}
 		return s, true
 	}
@@ -228,55 +233,78 @@ func listasSegmentadoresXlsx(segs []segmentadorXlsx, cuenta *contadorObjetos, p 
 
 // anclasSegmentadoresXlsx son las anclas del dibujo de la hoja: una tarjeta por
 // segmentador en su posición, dentro del mc:AlternateContent que escribe Excel.
-func anclasSegmentadoresXlsx(segs []segmentadorXlsx, primerID int) string {
+func anclasSegmentadoresXlsx(segs []segmentadorXlsx, primerID int, rejilla *geometriaHoja) string {
 	var b strings.Builder
 	for i, s := range segs {
 		requiere, ns := "sle15", nsSle15
 		if !s.deTabla() {
 			requiere, ns = "sle", nsSle
 		}
-		col, fila := int(s.x)/anchoCeldaPx, int(s.y)/altoCeldaPx
-		b.WriteString(`<mc:AlternateContent xmlns:mc="` + nsMC + `"><mc:Choice xmlns:` + requiere + `="` + ns + `" Requires="` + requiere + `">` +
-			`<xdr:oneCellAnchor><xdr:from><xdr:col>` + strconv.Itoa(col) + `</xdr:col><xdr:colOff>` +
-			strconv.FormatInt(pxAEmu(s.x-float64(col*anchoCeldaPx)), 10) + `</xdr:colOff><xdr:row>` + strconv.Itoa(fila) +
-			`</xdr:row><xdr:rowOff>` + strconv.FormatInt(pxAEmu(s.y-float64(fila*altoCeldaPx)), 10) + `</xdr:rowOff></xdr:from>` +
-			`<xdr:ext cx="` + strconv.FormatInt(pxAEmu(anchoTarjetaPx), 10) + `" cy="` + strconv.FormatInt(pxAEmu(altoTarjetaPx), 10) + `"/>` +
-			`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="` + strconv.Itoa(primerID+i) + `" name="` +
-			xmlEscape(s.nombre) + `"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
-			`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="` + nsSle + `">` +
-			`<sle:slicer xmlns:sle="` + nsSle + `" name="` + xmlEscape(s.nombre) + `"/></a:graphicData></a:graphic>` +
-			`</xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></mc:Choice><mc:Fallback/></mc:AlternateContent>`)
+		b.WriteString(tarjetaXlsx(requiere, ns, nsSle, "slicer", s.nombre, primerID+i, rejilla.anclaDeUnaCelda(s.x, s.y, anchoTarjetaPx, altoTarjetaPx)))
 	}
 	return b.String()
+}
+
+// tarjetaXlsx es una tarjeta del dibujo —un segmentador o una escala de tiempo— dentro del
+// mc:AlternateContent que escribe Excel. `ancla` es su ancla abierta.
+func tarjetaXlsx(requiere, ns, uri, elemento, nombre string, id int, ancla string) string {
+	prefijo := "sle"
+	if elemento != "slicer" {
+		prefijo = requiere
+	}
+	return `<mc:AlternateContent xmlns:mc="` + nsMC + `"><mc:Choice xmlns:` + requiere + `="` + ns + `" Requires="` + requiere + `">` + ancla +
+		`<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="` + strconv.Itoa(id) + `" name="` + xmlEscape(nombre) +
+		`"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>` +
+		`<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="` + uri + `">` +
+		`<` + prefijo + `:` + elemento + ` xmlns:` + prefijo + `="` + uri + `" name="` + xmlEscape(nombre) + `"/></a:graphicData></a:graphic>` +
+		`</xdr:graphicFrame><xdr:clientData/></xdr:oneCellAnchor></mc:Choice><mc:Fallback/></mc:AlternateContent>`
+}
+
+// cachesLibro son las cachés que se añaden al libro: sus relaciones, sus tipos y el nombre
+// definido `#N/A` que Excel escribe por cada una.
+type cachesLibro struct{ rels, tipos, nombres strings.Builder }
+
+func (c *cachesLibro) parte(files map[string]string, ruta, contenido, tipo, id, relacion, nombre string) {
+	files[ruta] = contenido
+	c.rels.WriteString(`<Relationship Id="` + id + `" Type="` + relacion + `" Target="` + strings.TrimPrefix(ruta, "xl/") + `"/>`)
+	c.tipos.WriteString(`<Override PartName="/` + ruta + `" ContentType="` + tipo + `"/>`)
+	c.nombres.WriteString(`<definedName name="` + xmlEscape(nombre) + `">#N/A</definedName>`)
+}
+
+// alLibro las cita desde el libro, con sus `<ext>` en el extLst, que cierra el libro.
+func (c *cachesLibro) alLibro(files map[string]string, ext string) {
+	wb := files["xl/workbook.xml"]
+	if strings.Contains(wb, "</definedNames>") {
+		wb = strings.Replace(wb, "</definedNames>", c.nombres.String()+"</definedNames>", 1)
+	} else {
+		wb = strings.Replace(wb, "<calcPr ", "<definedNames>"+c.nombres.String()+"</definedNames><calcPr ", 1)
+	}
+	if strings.HasSuffix(wb, "</extLst></workbook>") {
+		wb = strings.TrimSuffix(wb, "</extLst></workbook>")
+	} else {
+		wb = strings.TrimSuffix(wb, "</workbook>") + "<extLst>"
+	}
+	files["xl/workbook.xml"] = wb + ext + "</extLst></workbook>"
+	files["xl/_rels/workbook.xml.rels"] = strings.Replace(files["xl/_rels/workbook.xml.rels"], "</Relationships>", c.rels.String()+"</Relationships>", 1)
+	files["[Content_Types].xml"] = strings.Replace(files["[Content_Types].xml"], "</Types>", c.tipos.String()+"</Types>", 1)
 }
 
 // cachesSegmentadoresXlsx añade al libro las cachés de los segmentadores: sus partes, sus
 // relaciones, sus tipos, sus `Slicer_*` y las listas del extLst del libro. Va DESPUÉS de
 // addXlsxPivots: el extLst cierra el libro, tras las <pivotCaches>.
 func cachesSegmentadoresXlsx(files map[string]string, plan [][]segmentadorXlsx) {
-	var rels, tipos, nombres, deDinamica, deTabla strings.Builder
-	n := 0
-	for _, segs := range plan {
-		for _, s := range segs {
-			n++
-			k := strconv.Itoa(n)
-			ruta := "xl/slicerCaches/slicerCache" + k + ".xml"
-			files[ruta] = cacheSegmentadorXlsx(s)
-			id := "rIdSc" + k
-			rels.WriteString(`<Relationship Id="` + id + `" Type="` + relSlicerCch + `" Target="slicerCaches/slicerCache` + k + `.xml"/>`)
-			tipos.WriteString(`<Override PartName="/` + ruta + `" ContentType="` + ctSlicerCch + `"/>`)
-			nombres.WriteString(`<definedName name="` + xmlEscape(s.cache) + `">#N/A</definedName>`)
-			if s.deTabla() {
-				deTabla.WriteString(`<x14:slicerCache r:id="` + id + `"/>`)
-			} else {
-				deDinamica.WriteString(`<x14:slicerCache r:id="` + id + `"/>`)
-			}
+	var c cachesLibro
+	var ext, deDinamica, deTabla strings.Builder
+	for n, s := range slices.Concat(plan...) {
+		k := strconv.Itoa(n + 1)
+		id := "rIdSc" + k
+		c.parte(files, "xl/slicerCaches/slicerCache"+k+".xml", cacheSegmentadorXlsx(s), ctSlicerCch, id, relSlicerCch, s.cache)
+		if s.deTabla() {
+			deTabla.WriteString(`<x14:slicerCache r:id="` + id + `"/>`)
+		} else {
+			deDinamica.WriteString(`<x14:slicerCache r:id="` + id + `"/>`)
 		}
 	}
-	if n == 0 {
-		return
-	}
-	var ext strings.Builder
 	if deDinamica.Len() > 0 {
 		ext.WriteString(`<ext uri="` + uriCachesDinamica + `" xmlns:x14="` + nsX14 + `"><x14:slicerCaches>` + deDinamica.String() + `</x14:slicerCaches></ext>`)
 	}
@@ -284,15 +312,9 @@ func cachesSegmentadoresXlsx(files map[string]string, plan [][]segmentadorXlsx) 
 		ext.WriteString(`<ext uri="` + uriCachesTabla + `" xmlns:x15="` + nsX15 + `"><x15:slicerCaches xmlns:x14="` + nsX14 + `">` +
 			deTabla.String() + `</x15:slicerCaches></ext>`)
 	}
-	wb := files["xl/workbook.xml"]
-	if strings.Contains(wb, "</definedNames>") {
-		wb = strings.Replace(wb, "</definedNames>", nombres.String()+"</definedNames>", 1)
-	} else {
-		wb = strings.Replace(wb, "<calcPr ", "<definedNames>"+nombres.String()+"</definedNames><calcPr ", 1)
+	if ext.Len() > 0 {
+		c.alLibro(files, ext.String())
 	}
-	files["xl/workbook.xml"] = strings.Replace(wb, "</workbook>", "<extLst>"+ext.String()+"</extLst></workbook>", 1)
-	files["xl/_rels/workbook.xml.rels"] = strings.Replace(files["xl/_rels/workbook.xml.rels"], "</Relationships>", rels.String()+"</Relationships>", 1)
-	files["[Content_Types].xml"] = strings.Replace(files["[Content_Types].xml"], "</Types>", tipos.String()+"</Types>", 1)
 }
 
 // cacheSegmentadorXlsx es la parte de la caché de un segmentador.
@@ -311,6 +333,9 @@ func cacheSegmentadorXlsx(s segmentadorXlsx) string {
 		b.WriteString(`<i x="` + strconv.Itoa(x) + `"`)
 		if sel {
 			b.WriteString(` s="1"`)
+		}
+		if len(s.conDatos) > x && !s.conDatos[x] {
+			b.WriteString(` nd="1"`)
 		}
 		b.WriteString(`/>`)
 	}

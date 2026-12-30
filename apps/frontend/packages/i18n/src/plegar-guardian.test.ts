@@ -34,6 +34,8 @@ const REGLAS: { nombre: string; re: RegExp; usa: string; excepciones: Record<str
     excepciones: {
       'packages/i18n/src/plegar.ts': 'es la regla',
       'packages/api-clients/src/contacts/index.ts': 'slug ASCII de una libreta, no un buscador',
+      'packages/office/src/editor/estilosPropios.ts':
+        'identificador ASCII de un estilo, el que lleva en Word: conserva las mayúsculas',
       'apps/portal/src/components/Onboarding.tsx': 'slug ASCII de la organización, no un buscador',
       'apps/calendar/src/pages/api/calendars.ts': 'segmento CalDAV ASCII, no un buscador',
       'apps/notes/src/client/enlaces.ts':

@@ -333,7 +333,7 @@ export const ga: AppCatalog<typeof en> = {
   'files.doc.created': 'Cruthaíodh an doiciméad.',
   'files.doc.createdWhere': 'Tá sé agat faoi “Doiciméid” sa bharra taoibh.',
   'files.doc.failed': 'Níorbh fhéidir an doiciméad a chruthú.',
-  'files.new.bases': 'Amharc Sytue Bases',
+  'files.new.bases': 'Amharc Sytue Dashboards',
   'files.bases.prompt':
     'Greamaigh comhartha naisc inléite amháin a deonaíodh do Sytue Drive. Sábhálfar an t-amharc san fhillteán seo mar CSV.',
   'files.bases.confirm': 'Easpórtáil anseo',

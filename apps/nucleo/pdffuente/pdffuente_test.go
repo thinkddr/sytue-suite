@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -15,6 +14,8 @@ import (
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/sfnt"
 	"golang.org/x/image/math/fixed"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/fuentes"
 )
 
 // Alfabetos de los 24 idiomas oficiales de la UE (más allá de ASCII): lo que la pila
@@ -64,25 +65,22 @@ func TestFigtreeNoTraeGriegoNiCirilico(t *testing.T) {
 	}
 }
 
-// The embedded PDF faces retain the exact shared suite font bytes.
-func TestFigtreeIgualQueLaDelNucleo(t *testing.T) {
-	for _, n := range []string{"Regular", "Bold", "Italic", "BoldItalic"} {
-		aqui, err := datos.ReadFile("datos/Figtree-" + n + ".ttf")
-		if err != nil {
-			t.Fatal(err)
+// La letra fija avanza lo que la Courier New, con todas las escrituras de la Unión, y lo dice su
+// descriptor.
+func TestFijaAvanzaComoLaCourier(t *testing.T) {
+	f := Fija()
+	for _, r := range "aWi.0ñΩЖ—{" {
+		if g := f.Glifo(r); g == 0 || f.Avance(g) != 600 {
+			t.Errorf("%q: glifo %d, avance %d; quería 600", r, g, f.Avance(g))
 		}
-		fuera, err := os.ReadFile("../fuentes/Figtree-" + n + ".ttf")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if !bytes.Equal(aqui, fuera) {
-			t.Errorf("Figtree-%s.ttf difiere de apps/nucleo/fuentes", n)
-		}
+	}
+	if !f.fija || Pila(false, false)[0].fija {
+		t.Error("isFixedPitch mal leído")
 	}
 }
 
 func TestRechazaLoQueNoSePuedeIncrustar(t *testing.T) {
-	d, _ := datos.ReadFile("datos/Figtree-Regular.ttf")
+	d := fuentes.Figtree(false, false)
 	if len(Pila(false, false)[0].tablas["OS/2"]) < 10 {
 		t.Skip("sin OS/2")
 	}

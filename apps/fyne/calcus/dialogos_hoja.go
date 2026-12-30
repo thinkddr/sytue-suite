@@ -15,7 +15,6 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
-	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
@@ -37,12 +36,17 @@ type cuadro struct {
 	lz      *Lienzo
 	d       *ui.Dialogo
 	cuerpo  *fyne.Container
-	aceptar *ui.Boton
+	aceptar *ui.Boton // con acción
+	cerrar  *ui.Boton // solo de mirar
 }
 
 // abrirCuadro abre un formulario; `hacer` se llama al aceptar, ya cerrado. Sin él es solo de
 // mirar y el pie lleva «Cerrar». nil si el lienzo no está en ninguna ventana.
 func (c *Lienzo) abrirCuadro(titulo, aceptar string, hacer func(), filas ...fyne.CanvasObject) *cuadro {
+	return c.abrirCuadroDe(ui.DialogoSM, titulo, aceptar, hacer, filas...)
+}
+
+func (c *Lienzo) abrirCuadroDe(talla ui.TallaDialogo, titulo, aceptar string, hacer func(), filas ...fyne.CanvasObject) *cuadro {
 	cv := fyne.CurrentApp().Driver().CanvasForObject(c)
 	if cv == nil {
 		return nil
@@ -51,12 +55,13 @@ func (c *Lienzo) abrirCuadro(titulo, aceptar string, hacer func(), filas ...fyne
 	cerrar := func() { q.d.Cerrar() }
 	pie := container.New(ui.PieAcciones{Hueco: tema.Espacio(2)})
 	if hacer == nil {
-		pie.Objects = []fyne.CanvasObject{ui.NuevoBoton(c.t("action.close", nil), cerrar)}
+		q.cerrar = ui.NuevoBoton(c.t("action.close", nil), cerrar)
+		pie.Objects = []fyne.CanvasObject{q.cerrar}
 	} else {
 		q.aceptar = ui.NuevoBoton(c.t(aceptar, nil), func() { cerrar(); hacer() })
 		pie.Objects = []fyne.CanvasObject{ui.NuevoBoton(c.t("action.cancel", nil), cerrar).Con(ui.Fantasma, ui.TallaMD), q.aceptar}
 	}
-	q.d = ui.NuevoDialogo(c.t(titulo, nil), q.cuerpo).Con(ui.DialogoSM, pie)
+	q.d = ui.NuevoDialogo(c.t(titulo, nil), q.cuerpo).Con(talla, pie)
 	q.d.RotuloCerrar = c.t("ui.close", nil)
 	q.d.Mostrar(cv)
 	return q
@@ -140,75 +145,6 @@ func (c *Lienzo) cuadroPegado() {
 		ui.GrupoCampo(c.t("sheet.paste.op", nil), false, sel, "", ""),
 		casillaDeCuadro(c.t("sheet.paste.transpose", nil), false, func(si bool) { o.Transponer = si }),
 	)
-}
-
-// ---- ordenar por varias columnas ----
-
-func (c *Lienzo) cuadroOrden(rc formula.Rect) {
-	l := c.Libro
-	cabecera := pareceCabecera(rc, l.Valor)
-	claves := []claveOrden{{Col: min(max(c.Rejilla.sel.C, rc.C1), rc.C2)}}
-	rotulo := func(col int) string {
-		letra := c.t("common.columnN", i18n.Vars{"n": formula.NumToCol(col)})
-		if titulo := formula.Display(l.Valor(col, rc.R1)); cabecera && titulo != "" {
-			return titulo + " (" + letra + ")"
-		}
-		return letra
-	}
-	var q *cuadro
-	var filas func() []fyne.CanvasObject
-	rehacer := func() { q.rehacer(filas()...) }
-	filas = func() []fyne.CanvasObject {
-		out := []fyne.CanvasObject{casillaDeCuadro(c.t("sheet.sort.header", nil), cabecera, func(si bool) { cabecera = si; rehacer() })}
-		libres := columnasLibres(rc, claves, -1)
-		for i, k := range claves {
-			nombre := c.t("sheet.sort.then", nil)
-			if i == 0 {
-				nombre = c.t("sheet.sort.by", nil)
-			}
-			cols := columnasLibres(rc, claves, i)
-			columna := ui.NuevoSelector(mapear(cols, rotulo), func(j int) { claves[i].Col = cols[j]; rehacer() })
-			columna.Elegida = slices.Index(cols, k.Col)
-			columna.Rotulo = nombre + ": " + c.t("common.column", nil)
-			sentido := ui.NuevoSelector([]string{c.t("query.sort.asc", nil), c.t("query.sort.desc", nil)}, func(j int) { claves[i].Desc = j == 1 })
-			sentido.Rotulo, sentido.Ancho = nombre+": "+c.t("pivot.order", nil), anchoSentido
-			if k.Desc {
-				sentido.Elegida = 1
-			}
-			linea := []fyne.CanvasObject{columna, sentido}
-			if len(claves) > 1 {
-				linea = append(linea, ui.NuevoBotonIcono(iconos.Cerrar, c.t("sheet.sort.removeLevel", i18n.Vars{"n": i + 1}), func() {
-					claves = slices.Delete(slices.Clone(claves), i, i+1)
-					rehacer()
-				}))
-			}
-			out = append(out, container.New(ui.Columna{Hueco: huecoOpcion},
-				ui.NuevoRotulo(nombre, tema.TextoSM, ui.SemiNegrita, "text"),
-				container.New(filaElastica{hueco: tema.Espacio(2)}, linea...)))
-		}
-		if len(libres) > 0 && len(claves) < maxClaves {
-			mas := ui.NuevoBoton(c.t("query.addLevel", nil), func() { claves = append(slices.Clone(claves), claveOrden{Col: libres[0]}); rehacer() }).
-				Con(ui.Secundario, ui.TallaMD)
-			mas.Icono = iconos.Mas
-			out = append(out, container.New(ui.Fila{}, mas))
-		}
-		return out
-	}
-	q = c.abrirCuadro("sheet.sortMulti", "action.apply", func() {
-		c.mandar(CmdOrdenVarias, ordenFilas{Cabecera: cabecera, Claves: claves})
-	}, filas()...)
-}
-
-// columnasLibres son las del rango por las que aún no se ordena, y la del nivel `mio`: una
-// columna no se repite, que por ella ya está ordenado.
-func columnasLibres(rc formula.Rect, claves []claveOrden, mio int) []int {
-	var out []int
-	for col := rc.C1; col <= rc.C2; col++ {
-		if i := slices.IndexFunc(claves, func(k claveOrden) bool { return k.Col == col }); i < 0 || i == mio {
-			out = append(out, col)
-		}
-	}
-	return out
 }
 
 // filaElastica es `flex items-center` con el primero en `min-w-0 flex-1`: cede ancho si los

@@ -223,7 +223,7 @@
     "other": "Flytten kunde inte slutföras; {count} objekt hade redan flyttats."
   },
   "files.new": "Ny",
-  "files.new.bases": "Sytue Bases-vy",
+  "files.new.bases": "Sytue Dashboards-vy",
   "files.new.document": "Dokument",
   "files.new.folder": "Mapp",
   "files.new.presentation": "Presentation",

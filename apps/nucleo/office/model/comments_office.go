@@ -45,6 +45,9 @@ type ImportedComment struct {
 	Resolved bool   `json:"resolved,omitempty"`
 	// Cell es la celda de un comentario de una hoja (sheet_notas.go); solo en las raíces.
 	Cell *CeldaComentario `json:"cell,omitempty"`
+	// Slide es la diapositiva de uno de una presentación (slides_comentarios.go); también, solo en
+	// las raíces.
+	Slide string `json:"slide,omitempty"`
 }
 
 // commentText antepone la autoría original al cuerpo: «Nombre, fecha: texto».
@@ -97,6 +100,7 @@ func importedComments(raw []*rawComment) []ImportedComment {
 	for _, c := range raw {
 		ids[c.key] = c.id
 	}
+	delete(ids, "") // uno sin nombre no tiene respuestas: sería la respuesta de sí mismo
 	out := make([]ImportedComment, 0, len(raw))
 	for _, c := range raw {
 		body := strings.Join(c.paras, "\n")

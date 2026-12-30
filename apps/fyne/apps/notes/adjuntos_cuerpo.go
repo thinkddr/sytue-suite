@@ -93,7 +93,12 @@ func (e *EditorNota) InsertarAdjunto(a Adjunto) {
 // (fotos.go); lo que no es un adjunto, o no se puede leer, no tiene imagen.
 func imagenesDeAdjuntos(lista func() []Adjunto) func(src string) image.Image {
 	var mu sync.Mutex
-	hechas := map[string]image.Image{}
+	// Por lo que lleva dentro y no solo por su id: un dibujo se puede cambiar (dibujo.go).
+	type hecha struct {
+		datos string
+		im    image.Image
+	}
+	hechas := map[string]hecha{}
 	return func(src string) image.Image {
 		id, ok := IDDeAdjunto(src)
 		if !ok {
@@ -101,15 +106,15 @@ func imagenesDeAdjuntos(lista func() []Adjunto) func(src string) image.Image {
 		}
 		mu.Lock()
 		defer mu.Unlock()
-		if im, ok := hechas[id]; ok {
-			return im
-		}
 		as := lista()
 		i := slices.IndexFunc(as, func(a Adjunto) bool { return a.ID == id })
 		if i < 0 {
 			// Todavía no está (se acaba de poner y la nota aún no ha vuelto con él): no se
-			// apunta, para que se vea en cuanto llegue.
-			return nil
+			// apunta, para que se vea en cuanto llegue. Uno que se ha ido se sigue viendo.
+			return hechas[id].im
+		}
+		if h, ok := hechas[id]; ok && h.datos == as[i].DataURL {
+			return h.im
 		}
 		var im image.Image
 		if esImagenEnLinea(as[i]) {
@@ -117,7 +122,7 @@ func imagenesDeAdjuntos(lista func() []Adjunto) func(src string) image.Image {
 				im = f
 			}
 		}
-		hechas[id] = im
+		hechas[id] = hecha{as[i].DataURL, im}
 		return im
 	}
 }

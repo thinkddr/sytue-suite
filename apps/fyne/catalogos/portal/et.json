@@ -352,11 +352,7 @@
     "other": "Kohanda · {count} peidetud"
   },
   "launcher.disabled": "Keelatud",
-  "launcher.greeting.afternoon": "Tere päevast",
-  "launcher.greeting.evening": "Tere õhtust",
-  "launcher.greeting.morning": "Tere hommikust",
   "launcher.heading": "Teie rakendused",
-  "launcher.more": "Veel",
   "launcher.noActivity": "Hiljutist tegevust pole",
   "launcher.orgOnlyHelp": "Lisateave",
   "launcher.orgOnlyHelpAria": "Lisateave: {name}",

@@ -27,7 +27,7 @@ var registradas = map[string]Fabrica{
 		return conModo("bases", c, url, s, Bases(c, api.NewBases(url("bases"), s, nil)))
 	},
 	"calendar": func(c Comunes, url func(string) string, s api.Session) widgets.Fuente {
-		return conModo("calendar", c, url, s, Calendar(c, api.NewCalendars(url("calendar"), s, nil)))
+		return conModo("calendar", c, url, s, Calendar(c, api.NewCalendars(url("calendar"), s, nil), api.NewAccount(url("id"), s, nil)))
 	},
 	"cast": func(c Comunes, url func(string) string, s api.Session) widgets.Fuente {
 		cl := api.NewCast(url("cast"), s, nil)

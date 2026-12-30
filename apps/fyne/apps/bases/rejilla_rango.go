@@ -9,6 +9,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 )
 
 // El rango de celdas de la rejilla: marcarlo con Mayús (flechas o clic), copiarlo, vaciarlo
@@ -64,7 +65,7 @@ func (g *rejilla) textoParaCopiar(c celda) string {
 	case api.BasesKindAttachment:
 		return strings.Join(nombresDeAdjuntos(r, campo), ", ")
 	case api.BasesKindMultiselect:
-		return strings.Join(cadenasDe(r.Data[campo.ID]), ", ")
+		return strings.Join(copiatabla.Cadenas(r.Data[campo.ID]), ", ")
 	}
 	return textoDeValor(r.Data[campo.ID])
 }

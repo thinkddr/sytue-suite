@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 )
 
 // Exportador clean-room a formatos ofimáticos ABIERTOS:
@@ -35,8 +36,9 @@ func Export(kind Kind, title string, state *State, format BlobFormat) (data []by
 }
 
 // ExportWithComments es Export con los comentarios del documento (doc_comments), que DOCX y
-// ODT llevan en su parte propia con el ancla y el hilo, y XLSX y ODS como la nota de la celda
-// a la que se anclan (sheet_notas.go); los demás formatos no los llevan.
+// ODT llevan en su parte propia con el ancla y el hilo, XLSX y ODS como la nota de la celda
+// a la que se anclan (sheet_notas.go) y PPTX y ODP como los de la diapositiva
+// (slides_comentarios.go); los demás formatos no los llevan.
 func ExportWithComments(kind Kind, title string, state *State, format BlobFormat, comments []Comment) (data []byte, contentType, ext string, err error) {
 	if !format.Valid() {
 		return nil, "", "", ErrInvalidFormat
@@ -98,6 +100,10 @@ func exportHTML(kind Kind, title string, s *State) (string, error) {
 	if kind == KindDocument {
 		b.WriteString(estilosDeListaHTML(s.DocumentHTML()))
 	}
+	if strings.Contains(s.DocumentHTML(), efectos.PropContorno) || kind == KindPresentation {
+		// Como en el editor (superficies.css): el contorno de una letra, por debajo de su relleno.
+		b.WriteString(`<style>[style*="` + efectos.PropContorno + `"]{paint-order:stroke fill}</style>`)
+	}
 	b.WriteString("</head><body>\n")
 	// El HTML del editor se sanea TAMBIÉN al salir: lo guardado antes de sanear al
 	// guardar puede no estarlo, y este fichero lo abre quien lo descarga o lo ve por un
@@ -109,7 +115,7 @@ func exportHTML(kind Kind, title string, s *State) (string, error) {
 	} else if kind == KindPresentation {
 		slidesHTML(&b, title, s)
 	} else if body := SanearHTML(strings.TrimSpace(s.DocumentHTML())); kind == KindDocument && body != "" {
-		b.WriteString(body)
+		b.WriteString(conMathML(htmlParaLeer(body)))
 		b.WriteString("\n")
 	} else {
 		for _, para := range splitParagraphs(s.PlainText()) {
@@ -133,6 +139,8 @@ var (
 
 var (
 	reDibujo       = expresion.Perezosa(`(?is)<figure\b[^>]*\bdata-dibujo\b[^>]*>.*?</figure>`)
+	reLamina       = expresion.Perezosa(`(?is)<figure\b[^>]*\bdata-(?:shape|chart|smartart)\b[^>]*>.*?</figure>`)
+	reLaminaAlt    = expresion.Perezosa(`(?is)\baria-label="([^"]*)"`)
 	reDibujoDesc   = expresion.Perezosa(`(?is)<desc>(.*?)</desc>`)
 	reDibujoTitulo = expresion.Perezosa(`(?is)<title>(.*?)</title>`)
 )
@@ -150,6 +158,12 @@ func htmlToParagraphs(fragment string) []string {
 			}
 		}
 		return "<p>[dibujo]</p>"
+	})
+	fragment = reLamina.ReplaceAllStringFunc(fragment, func(fig string) string {
+		if m := reLaminaAlt.FindStringSubmatch(fig); len(m) > 1 && strings.TrimSpace(m[1]) != "" {
+			return "<p>[" + strings.TrimSpace(m[1]) + "]</p>"
+		}
+		return "<p>[figura]</p>"
 	})
 	// Un elemento de una lista de casillas sale como tarea de Markdown (GFM): «- [x] hecho».
 	fragment = reCasilla.ReplaceAllStringFunc(fragment, func(li string) string {
@@ -179,7 +193,7 @@ func documentHTMLParagraphs(kind Kind, s *State) []string {
 	if strings.TrimSpace(s.DocumentHTML()) == "" {
 		return nil
 	}
-	return htmlToParagraphs(s.DocumentHTML())
+	return htmlToParagraphs(htmlParaLeer(s.DocumentHTML()))
 }
 
 // exportOOXML construye un paquete OPC mínimo (ECMA-376) para el tipo dado.
@@ -192,7 +206,7 @@ func exportOOXML(kind Kind, title string, s *State, comments []Comment) ([]byte,
 		buf, err := buildXlsxComentado(s, comments)
 		return buf, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx", err
 	case KindPresentation:
-		buf, err := buildPptx(title, s)
+		buf, err := buildPptx(title, s, comments)
 		return buf, "application/vnd.openxmlformats-officedocument.presentationml.presentation", "pptx", err
 	default:
 		return nil, "", "", ErrInvalidKind
@@ -211,14 +225,14 @@ func exportODF(kind Kind, title string, s *State, comments []Comment) ([]byte, s
 		w := newODTWriter()
 		body = odtTextBody(title, s, w, comments)
 		styles = w.styles.String()
-		stylesDoc = w.stylesDoc
+		stylesDoc = conDegradadosODF(w.stylesDoc, w.degradados)
 		media = w.media
 	case KindSpreadsheet:
 		mimetype, ext = "application/vnd.oasis.opendocument.spreadsheet", "ods"
 		styles, body, stylesDoc, media = odsBody(s, comments)
 	case KindPresentation:
 		mimetype, ext = "application/vnd.oasis.opendocument.presentation", "odp"
-		styles, body, stylesDoc, media = odpPackage(title, s)
+		styles, body, stylesDoc, media = odpPackage(title, s, comments)
 	default:
 		return nil, "", "", ErrInvalidKind
 	}

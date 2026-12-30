@@ -10,6 +10,7 @@ import type { CSSProperties, RefObject } from 'preact';
 import { useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { useUltimo } from '@sytue/ui';
 import { executeEditingCommand } from '@sytue/ui/browser/editing';
+import { cursorEnPunto } from '../cursorEnPunto';
 import type { docsT } from '../i18n';
 import type { Pagina } from './api';
 import {
@@ -317,11 +318,9 @@ export function EditorDeTexto(p: {
 /** Pone el cursor donde se ha pulsado; falso si no cae en el campo. */
 function alPunto(el: HTMLElement, punto: Borrador['punto']): boolean {
   if (!punto) return false;
-  const p = document.caretPositionFromPoint?.(punto.x, punto.y);
-  const r = p ? null : document.caretRangeFromPoint?.(punto.x, punto.y);
-  const nodo = p?.offsetNode ?? r?.startContainer;
-  if (!nodo || !el.contains(nodo)) return false;
-  document.getSelection()?.collapse(nodo, p?.offset ?? r?.startOffset ?? 0);
+  const p = cursorEnPunto(punto.x, punto.y);
+  if (!p || !el.contains(p.nodo)) return false;
+  document.getSelection()?.collapse(p.nodo, p.en);
   return true;
 }
 

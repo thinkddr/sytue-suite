@@ -132,8 +132,15 @@ func (c *Cinta) Alto(ancho float32) float32 {
 // un panel de los suyos —una paleta, una lista— no reconstruye, y no la pliega.
 func (c *Cinta) Reconstruir() {
 	c.plegarMas()
+	viejo := campoTallaEn(c.cuerpo, (*CampoTalla).escribiendo)
 	c.reconstruir()
 	c.Refresh()
+	if viejo == nil {
+		return
+	}
+	if nuevo := campoTallaEn(c.cuerpo, func(*CampoTalla) bool { return true }); nuevo != nil {
+		nuevo.seguir(viejo)
+	}
 }
 
 func (c *Cinta) reconstruir() {
@@ -204,6 +211,9 @@ func seguirFoco(o fyne.CanvasObject, mostrar func(fyne.CanvasObject)) {
 		for _, h := range x.Controles {
 			seguirFoco(h, mostrar)
 		}
+	case *CampoTalla:
+		x.mostrar = func() { mostrar(x) }
+		seguirFoco(x.flecha, mostrar)
 	case interface{ pulsableDeCinta() *ui.Pulsable }:
 		p := x.pulsableDeCinta()
 		previo := p.AlEnfocar
@@ -233,7 +243,7 @@ func (c *Cinta) alternarMas() {
 	if lienzo == nil || len(vis) == 0 || vis[c.activa].Cuerpo == nil {
 		return
 	}
-	ancho := lienzo.Size().Width
+	ancho := ui.AreaUtil(lienzo).Width
 	estrecha := ancho < ui.CorteMD
 	cuerpo := vis[c.activa].Cuerpo(c.ctx)
 	objs := objetosDeBanda(cuerpo)
@@ -461,6 +471,13 @@ func (c *Cinta) corteEntero(hasta float32) float32 {
 		case *Grupo:
 			for _, n := range h.Controles {
 				ir(n, x)
+			}
+			return
+		case *container.Scroll: // la galería de estilos: entera o, si no, las fichas que caben
+			if fin := x + h.Size().Width; fin <= limite {
+				corte = max(corte, fin)
+			} else {
+				ir(h.Content, x)
 			}
 			return
 		}

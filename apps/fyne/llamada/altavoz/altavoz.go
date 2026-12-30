@@ -33,7 +33,7 @@ import (
 
 	"github.com/gen2brain/malgo"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // Sistema es la tarjeta del sistema. Micro y Altavoz son los dispositivos elegidos
@@ -45,7 +45,7 @@ type Sistema struct {
 	Aviso bool
 }
 
-var _ llamada.Dispositivo = Sistema{}
+var _ comun.Dispositivo = Sistema{}
 
 // Abrir abre el micrófono y el altavoz por omisión en un solo dispositivo dúplex, a 48
 // kHz mono en tramos de 20 ms. Un micrófono sin permiso hace fallar esto, y la llamada
@@ -115,7 +115,7 @@ func abrirMiniaudio(capturado, reproducir func([]int16), s Sistema, tipo malgo.D
 	}
 
 	var mu sync.Mutex
-	entrada, salida := make([]int16, 0, llamada.Tramo), make([]int16, llamada.Tramo)
+	entrada, salida := make([]int16, 0, comun.Tramo), make([]int16, comun.Tramo)
 	dev, err := malgo.InitDevice(ctx.Context, cfg, malgo.DeviceCallbacks{
 		Data: func(out, in []byte, marcos uint32) {
 			mu.Lock()
@@ -158,8 +158,8 @@ func configMiniaudio(s Sistema, tipo malgo.DeviceType) (malgo.ContextConfig, mal
 	sesion := malgo.IOSSessionCategoryPlayAndRecord
 	cfg := malgo.DefaultDeviceConfig(tipo)
 	cfg.Capture.DeviceID, cfg.Playback.DeviceID = idDe(s.Micro), idDe(s.Altavoz)
-	cfg.SampleRate = llamada.Muestreo
-	cfg.PeriodSizeInFrames = llamada.Tramo
+	cfg.SampleRate = comun.Muestreo
+	cfg.PeriodSizeInFrames = comun.Tramo
 	cfg.Capture.Format, cfg.Capture.Channels = malgo.FormatS16, 1
 	cfg.Playback.Format, cfg.Playback.Channels = malgo.FormatS16, 1
 	if tipo == malgo.Playback {

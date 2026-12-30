@@ -26,12 +26,14 @@ type adjuntoDelHilo struct {
 }
 
 // adjuntosVistos son los de un mensaje leído que se enseñan: sin las firmas de sobre ni las
-// imágenes que ya se ven en su cuerpo.
+// imágenes que ya se ven en su cuerpo (`partesALaVista`).
 func adjuntosVistos(c Cuerpo, conFormato bool) []AdjuntoVisible {
 	if conFormato && c.HTML != "" {
-		return VisiblesEnHTML(c.Adjuntos, c.HTML)
+		return VisiblesEnHTML(c.Adjuntos, c.tal())
 	}
-	return Visibles(c.Adjuntos)
+	return slices.DeleteFunc(Visibles(c.Adjuntos), func(a AdjuntoVisible) bool {
+		return conFormato && c.Texto != "" && esFotoEnLinea(a.Adjunto)
+	})
 }
 
 // verAdjuntosDelHilo abre el diálogo y lee los mensajes que falten.

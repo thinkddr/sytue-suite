@@ -3,7 +3,11 @@
 
 package photos
 
-import "math"
+import (
+	"math"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/visores"
+)
 
 // barrasHistograma son las del histograma del editor.
 const barrasHistograma = 64
@@ -15,24 +19,24 @@ type Histograma struct {
 	Sombras, Luces int
 }
 
-// histograma cuenta píxeles RGBA por su luminancia Rec.709, la misma del motor. La web lo
-// hace igual (`editor/histograma.ts`), con los mismos casos (`testdata/histograma.json`).
-func histograma(pix []uint8) Histograma {
-	var h Histograma
-	total := 0
-	for i := 0; i+3 < len(pix); i += 4 {
-		l := 0.2126*float64(pix[i]) + 0.7152*float64(pix[i+1]) + 0.0722*float64(pix[i+2])
-		// Los pesos suman 1 con el error de la coma flotante: sin la holgura, un gris de 252
-		// da 251,999… y cae en la barra de al lado.
-		h.Barras[min(barrasHistograma-1, int((l+1e-9)/4))]++
-		total++
-	}
-	if total == 0 {
+// histograma es el de la luz de lo contado. La web lo hace igual (`editor/histograma.ts`), con los
+// mismos casos (`testdata/histograma.json`).
+func histograma(n *visores.Cuenta) (h Histograma) {
+	h.Barras = enBarras(&n.Canales[visores.Luz])
+	if n.Pixeles == 0 {
 		return h
 	}
-	tanto := func(n int) int { return int(math.Floor(float64(n)*100/float64(total) + 0.5)) }
+	tanto := func(hay int) int { return int(math.Floor(float64(hay)*100/float64(n.Pixeles) + 0.5)) }
 	h.Sombras, h.Luces = tanto(h.Barras[0]), tanto(h.Barras[barrasHistograma-1])
 	return h
+}
+
+// enBarras junta los tonos de cuatro en cuatro: así una foto pequeña no sale a dientes.
+func enBarras(tonos *[256]int) (barras [barrasHistograma]int) {
+	for v, hay := range tonos {
+		barras[v*barrasHistograma/256] += hay
+	}
+	return barras
 }
 
 // ajusteAutomatico propone exposición y contraste para esas barras: lleva la mitad de los

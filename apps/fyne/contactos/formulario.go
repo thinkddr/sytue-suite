@@ -1167,7 +1167,7 @@ type parResponsive struct {
 }
 
 func (p *parResponsive) enDos() bool {
-	return p.lienzo == nil || p.lienzo.Size().Width == 0 || p.lienzo.Size().Width >= ui.CorteSM
+	return p.lienzo == nil || ui.AreaUtil(p.lienzo).Width == 0 || ui.AreaUtil(p.lienzo).Width >= ui.CorteSM
 }
 
 func (p *parResponsive) MinSize(objs []fyne.CanvasObject) fyne.Size {

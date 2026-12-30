@@ -59,6 +59,7 @@ const rename = await import('../src/pages/api/rename');
 const star = await import('../src/pages/api/star');
 const create = await import('../src/pages/api/create');
 const abrirDeDrive = await import('../src/pages/open-from-drive');
+const guardarEnDrive = await import('../src/pages/api/save-to-drive');
 const ai = await (async () => {
   const anterior = process.env.SYTUE_AI_URL;
   process.env.SYTUE_AI_URL = 'http://ai.test';
@@ -270,6 +271,16 @@ const VIAS: Via[] = [
     conId: 'query',
   },
   {
+    nombre: 'POST /api/versions (comparar)',
+    handler: versions.POST!,
+    metodo: 'POST',
+    ruta: `/api/versions?id=${ID}&compare=1`,
+    cuerpo: '{"html":"<p>a</p>","other":"<p>b</p>"}',
+    sube: ['POST', new RegExp(`^/documents/${ID}/compare$`)],
+    escribe: true,
+    conId: 'query',
+  },
+  {
     nombre: 'POST /api/versions (restaurar)',
     handler: versions.POST!,
     metodo: 'POST',
@@ -476,6 +487,29 @@ describe('hacia el servicio solo va el token de la sesión', () => {
     for (const l of llamadas) {
       expect(l.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
       expect(l.headers.get('cookie')).toBeNull();
+    }
+  });
+  test('lo elegido de una hoja y la hora de quien lo pide llegan al servicio; lo raro, no', async () => {
+    respuesta = (l) =>
+      l.method === 'POST'
+        ? new Response(JSON.stringify({ export: { id: OTRO, format: 'pdf' } }), { status: 201 })
+        : new Response('PDF', { status: 200 });
+    const pide = async (cuerpo: string): Promise<number> => {
+      llamadas = [];
+      const ruta = `/api/export?id=${ID}&utc_offset=120`;
+      return (await exportar.POST!(ctxDe('POST', ruta, cuerpo))).status;
+    };
+    const buena = '{"format":"pdf","selection":{"sheet":1,"range":"B:D"}}';
+    expect(await pide(buena)).toBe(200);
+    expect(llamadas[0]!.url).toEndWith(`/documents/${ID}/exports?utc_offset=120`);
+    expect(JSON.parse(String(llamadas[0]!.body))).toEqual(JSON.parse(buena));
+    for (const mala of [
+      '{"format":"ooxml","selection":{"sheet":1,"range":"B:D"}}',
+      '{"format":"pdf","selection":{"sheet":"1","range":"B:D"}}',
+      '{"format":"pdf","selection":null}',
+    ]) {
+      expect(await pide(mala)).toBe(400);
+      expect(llamadas).toHaveLength(0);
     }
   });
   test('GET /api/collab compone la URL con el token de la sesión y el id validado', async () => {
@@ -914,7 +948,12 @@ describe('abrir desde Drive', () => {
       created_at: '2026-10-16T00:00:00Z',
       updated_at: '2026-10-16T00:00:00Z',
     };
-    const abrirCon = async (extra: { truncated?: boolean; lost?: string[] }) => {
+    const abrirCon = async (extra: {
+      truncated?: boolean;
+      lost?: string[];
+      macros?: boolean;
+      content?: string;
+    }) => {
       llamadas = [];
       respuesta = (l) => {
         const json = (cuerpo: unknown, status = 200) =>
@@ -954,7 +993,80 @@ describe('abrir desde Drive', () => {
     // Tampoco uno que traía algo que aquí no se guarda: guardar encima lo borraría.
     const conMacros = await abrirCon({ lost: ['macros'] });
     expect(conMacros['source_ref']).toBeUndefined();
+    // Si solo faltan las macros y se le pueden devolver al guardar, sí se ancla, y ya no son una pérdida.
+    const libro = '{"active":0,"lost":["macros"],"macros":true,"sheets":[]}';
+    const devueltas = await abrirCon({ lost: ['macros'], macros: true, content: libro });
+    expect(devueltas['source_ref']).toBe(`drive:${ID}`);
+    const siembra = llamadas.find((l) => l.url.endsWith(`/documents/${ID}/ops`))!;
+    expect((JSON.parse(String(siembra.body)) as { ops: { value: string }[] }).ops[0]!.value).toBe(
+      '{"active":0,"macros":true,"sheets":[]}',
+    );
+    expect((await abrirCon({ truncated: true, lost: ['macros'] }))['source_ref']).toBeUndefined();
     const entero = await abrirCon({});
     expect(entero['source_ref']).toBe(`drive:${ID}`);
+  });
+});
+
+/* Las macros de un .xlsm no están en el documento: siguen en el fichero de Drive, y el servicio se
+ * las pone al libro exportado antes de escribirlo encima. */
+describe('guardar en Drive un .xlsm', () => {
+  const guardar = async (nombre: string, macros: number): Promise<Response> => {
+    llamadas = [];
+    const fichero = {
+      id: ID,
+      folder_id: OTRO,
+      name: nombre,
+      path: `/${nombre}`,
+      size_bytes: 3,
+      content_type: 'application/octet-stream',
+      version: 1,
+    };
+    const json = (cuerpo: unknown) =>
+      new Response(JSON.stringify(cuerpo), { headers: { 'content-type': 'application/json' } });
+    respuesta = (l) => {
+      if (l.url.endsWith('/macros')) {
+        return new Response('con macros', { status: macros, headers: { 'content-type': 'xlsm' } });
+      }
+      if (l.url.includes('/folders/root')) return json({ id: OTRO, name: '', is_root: true });
+      if (l.url.includes('/children')) return json({ folders: [], files: [fichero] });
+      if (l.url.includes(`/files/${ID}/content`)) return new Response('original');
+      if (l.url.includes(`/files/${ID}`)) return json(fichero);
+      if (l.url.includes('/exports/')) return new Response('exportado');
+      if (l.url.endsWith('/exports')) {
+        return json({ export: { id: OTRO, format: 'ooxml', content_type: 'xlsx', size_bytes: 9 } });
+      }
+      if (l.url.includes(`/documents/${ID}`)) {
+        return json({ document: { id: ID, kind: 'spreadsheet', source_ref: `drive:${ID}` } });
+      }
+      return json(fichero);
+    };
+    return (guardarEnDrive.POST as Handler)(ctxDe('POST', `/api/save-to-drive?id=${ID}`));
+  };
+  const subida = () => llamadas.find((l) => l.method === 'POST' && l.url.includes('/files?'));
+  const texto = async (x: unknown) => new Response(x as BodyInit).text();
+
+  test('se sube con las suyas', async () => {
+    expect((await guardar('ventas.xlsm', 200)).status).toBe(200);
+    const pedida = llamadas.find((l) => l.url === 'http://docs.test/api/v1/macros')!;
+    expect(pedida.headers.get('authorization')).toBe(`Bearer ${TOKEN}`);
+    const form = pedida.body as FormData;
+    expect(await (form.get('file') as File).text()).toBe('exportado');
+    expect(await (form.get('original') as File).text()).toBe('original');
+    expect(await texto(subida()!.body)).toBe('con macros');
+    expect(subida()!.headers.get('content-type')).toBe('xlsm');
+  });
+
+  test('si no se pueden conservar, no se escribe y se dice', async () => {
+    const res = await guardar('ventas.xlsm', 422);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'unsupported_format' });
+    expect(subida()).toBeUndefined();
+    expect((await guardar('ventas.xlsm', 500)).status).toBe(502);
+    expect(subida()).toBeUndefined();
+  });
+
+  test('un .xlsx se sube tal cual', async () => {
+    expect((await guardar('ventas.xlsx', 500)).status).toBe(200);
+    expect(await texto(subida()!.body)).toBe('exportado');
   });
 });

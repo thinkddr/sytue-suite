@@ -12,7 +12,6 @@ import (
 	"runtime"
 	"strings"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/conversor"
 )
 
@@ -25,8 +24,8 @@ import (
 // (un proceso aparte, nunca enlazado), y lo que entra en la fototeca o en la nota es ese
 // JPEG:
 //
-//  1. el del propio sistema (`carrete.Convertir`: Image I/O en iOS y macOS, el
-//     decodificador de Android 9+), que conserva EXIF y GPS;
+//  1. el del propio sistema (Image I/O en iOS y macOS, `ajpeg`; el decodificador de
+//     Android 9+, `carrete`), que conserva EXIF y GPS;
 //  2. en macOS sin ese puente, `sips` (viene con el sistema);
 //  3. en Linux, `heif-convert` (libheif-examples) si está instalado;
 //  4. y si no, el `ffmpeg` que la persona tenga (el mismo que busca Cast,
@@ -54,7 +53,7 @@ var buscarEjecutable = exec.LookPath
 func HayConversorHEIC() bool {
 	switch runtime.GOOS {
 	case "ios", "android":
-		return carrete.Disponible()
+		return sistemaConvierte()
 	case "darwin":
 		if _, err := buscarEjecutable("sips"); err == nil {
 			return true
@@ -71,7 +70,7 @@ func HayConversorHEIC() bool {
 // Convertir deja en un temporal la foto HEIC de ruta en JPEG y dice dónde; `limpiar` lo
 // borra y hay que llamarla también con error.
 func Convertir(ctx context.Context, ruta string) (string, func(), error) {
-	if jpeg, limpiar, err := carrete.Convertir(ctx, ruta); err == nil {
+	if jpeg, limpiar, err := convertirSistema(ctx, ruta); err == nil {
 		return jpeg, limpiar, nil
 	} else if limpiar != nil {
 		limpiar()

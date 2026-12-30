@@ -184,19 +184,21 @@ var AlEscribir func(c fyne.Canvas)
 
 // avisarEscritura es la llamada a AlEscribir desde un campo que acaba de recibir el foco.
 func avisarEscritura(o fyne.CanvasObject) {
+	SeguirTeclado(o)
+	if c := lienzoDe(o); c != nil && esMovil() && AlEscribir != nil {
+		AlEscribir(c)
+	}
+}
+
+// SeguirTeclado apoya el diálogo de encima sobre el teclado del teléfono
+// (dialogo_teclado.go). Los campos de `ui` lo piden solos al recibir el foco; un editor de
+// una app, que no pasa por ellos, lo llama en su FocusGained.
+func SeguirTeclado(o fyne.CanvasObject) {
 	if !esMovil() {
 		return
 	}
-	c := lienzoDe(o)
-	if c == nil {
-		return
-	}
-	// La hoja del diálogo de encima se apoya sobre el teclado (dialogo_teclado.go).
-	if dialogoArriba(c) != nil {
+	if c := lienzoDe(o); c != nil && dialogoArriba(c) != nil {
 		seguirTeclado(c)
-	}
-	if f := AlEscribir; f != nil {
-		f(c)
 	}
 }
 

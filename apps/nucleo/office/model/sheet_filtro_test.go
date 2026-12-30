@@ -8,6 +8,7 @@ import (
 	"encoding/xml"
 	"os"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -142,17 +143,69 @@ func TestLosValoresExcluidosVuelvenDeXlsx(t *testing.T) {
 	}
 }
 
-// TestUnFiltroPorColorNoRompeElXlsx: el color no tiene equivalente (pide un dxf); la
-// columna sale sin criterio y el libro se abre.
-func TestUnFiltroPorColorNoRompeElXlsx(t *testing.T) {
-	libro := strings.Replace(libroConFiltro, `"cond":{"1":{"op":"gt","a":"100"}}`, `"cond":{"1":{"op":"fill","color":"#ff0000"}}`, 1)
-	files, _ := xlsxDeFiltro(t, libro)
-	hoja := string(files["xl/worksheets/sheet1.xml"])
-	if strings.Contains(hoja, `colId="1"`) {
-		t.Errorf("el color no debería exportarse:\n%s", hoja)
+// TestElFiltroPorLoQueSeVe: el color —el puesto a mano o el de una regla— y el icono esconden sus
+// filas también en el fichero, salen como los guarda Excel y vuelven.
+func TestElFiltroPorLoQueSeVe(t *testing.T) {
+	const libro = `{"active":0,"sheets":[{"name":"H","cells":{"A1":"n","A2":"1","A3":"7","A4":"9","A5":"5"},"styles":{"A2":{"fill":"#ff0000","color":"#0000ff"},"A4":{"fill":"#ff0000"}},` +
+		`"condFormats":[{"range":"A2:A5","op":"gt","value":"8","fill":"#00FF00"},{"range":"A2:A5","kind":"iconSet","op":"gt","value":"","icons":"arrows"}],` +
+		`"autofilter":{"row":0,"c1":0,"c2":0,"cond":{"0":COND}}}]}`
+	for _, x := range []struct {
+		cond    filterCond
+		xml     string
+		ocultas []int
+	}{
+		{filterCond{Op: "fill", Color: "#ff0000"}, `<colorFilter dxfId="`, []int{3, 4, 5}},
+		{filterCond{Op: "fill", Color: "#00ff00"}, `<colorFilter dxfId="`, []int{2, 3, 5}},
+		{filterCond{Op: "fontColor", Color: "#0000ff"}, `cellColor="0"/>`, []int{3, 4, 5}},
+		{filterCond{Op: "icon", Icon: "arrows:2"}, `<iconFilter iconSet="3Arrows" iconId="2"/>`, []int{2, 5}},
+		{filterCond{Op: "icon", Icon: "arrows:1"}, `<iconFilter iconSet="3Arrows" iconId="1"/>`, []int{2, 3, 4}},
+	} {
+		cond, _ := json.Marshal(x.cond)
+		doc := strings.Replace(libro, "COND", string(cond), 1)
+		files, data := xlsxDeFiltro(t, doc)
+		hoja := string(files["xl/worksheets/sheet1.xml"])
+		if !strings.Contains(hoja, x.xml) {
+			t.Errorf("%s: no sale %s:\n%s", cond, x.xml, hoja)
+		}
+		for f := 2; f <= 5; f++ {
+			if got := strings.Contains(hoja, `<row r="`+strconv.Itoa(f)+`" hidden="1">`); got != slices.Contains(x.ocultas, f) {
+				t.Errorf("%s: fila %d oculta=%v", cond, f, got)
+			}
+		}
+		_, vuelta, err := importXlsx(data, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if af := filtroDe(t, vuelta); af == nil || af.Cond["0"] != x.cond {
+			t.Errorf("%s: vuelve como %+v", cond, af)
+		}
+		res, err := Import("libro.xlsx", data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if g := parseSheetModelJSON(t, res.Content).Sheets[0].Forma; (g == FormaHoja) != (x.cond.Op == "icon") {
+			t.Errorf("%s: forma %d", cond, g)
+		}
 	}
-	if !strings.Contains(hoja, `<autoFilter ref="A1:C7">`) {
-		t.Errorf("el autofiltro debería salir igual:\n%s", hoja)
+}
+
+// TestLosIconosDeExcelQueNoSonDeTres: los de cuatro y de cinco caen en el tercio que les toca.
+func TestLosIconosDeExcelQueNoSonDeTres(t *testing.T) {
+	for _, x := range [][3]string{
+		{"3Arrows", "0", "arrows:0"},
+		{"4Arrows", "1", "arrows:0"},
+		{"5ArrowsGray", "3", "arrows:1"},
+		{"5ArrowsGray", "4", "arrows:2"},
+		{"4TrafficLights", "3", "traffic:2"},
+		{"3Symbols2", "2", "symbols:2"},
+		{"3Stars", "2", ""},
+		{"3Arrows", "3", ""},
+		{"NoIcons", "0", ""},
+		{"3Arrows", "", ""},
+	} {
+		if got := iconoDeXlsx(x[0], x[1]); got != x[2] {
+			t.Errorf("%s %s = %q; quiero %q", x[0], x[1], got, x[2])
+		}
 	}
 }
 

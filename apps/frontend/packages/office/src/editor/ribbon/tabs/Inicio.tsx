@@ -8,7 +8,7 @@
  * reflejando ctx.fmt (getFormatState) vía aria-pressed / value.
  */
 import type { JSX } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import type { DocsKey } from '../../../i18n';
 import type { EditorContext } from '../../types';
@@ -16,10 +16,18 @@ import { useT } from '../../context';
 import { EditorIcon } from '../../icons';
 import { alternarBrocha, brochaArmada, desarmarBrocha, oirBrocha } from '../../brocha';
 import { MODOS_MAYUSCULAS, type ModoMayusculas } from '../../mayusculas';
+import {
+  esEstiloBase,
+  estiloPorId,
+  leerEstilos,
+  valorDeEstilo,
+  type EstiloPropio,
+} from '../../estilosPropios';
 import { useDesborda } from '../banda';
-import { FUENTES } from '../../valores';
+import { FUENTES, puntosDeTalla } from '../../valores';
 import { RibbonPopover } from '../emergente';
 import { AspectoDeTexto, ListaCuerpo } from '../docus/cuerpos';
+import { EfectosButton } from '../EfectosDeTexto';
 import {
   CONTENT_PALETTE,
   HIGHLIGHT_PALETTE,
@@ -28,6 +36,7 @@ import {
   RibbonColorSwatch,
   RibbonGroup,
   RibbonSelect,
+  RibbonTalla,
   RibbonSeparator,
   useBloqueado,
   usePopover,
@@ -109,20 +118,6 @@ function OrdenarParrafosMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
  *  «Times New Roman» para coincidir con queryCommandValue('fontName')). */
 const FONT_OPTIONS = FUENTES.map((f) => ({ value: f, label: f }));
 
-/** Tallas en pt ↔ escala '1'..'7' de execCommand (§3.2, normativo).
- *  ponytail: la tarea pedía 8..96, pero exec('size') solo admite los 7 peldaños
- *  de execCommand('fontSize'); tallas intermedias y >36 pt cuando exec migre a
- *  un modelo de Range propio. */
-const SIZE_OPTIONS = [
-  { value: '1', label: '8' },
-  { value: '2', label: '10' },
-  { value: '3', label: '12' },
-  { value: '4', label: '14' },
-  { value: '5', label: '18' },
-  { value: '6', label: '24' },
-  { value: '7', label: '36' },
-];
-
 /** Interlineados admitidos por exec('lineHeight') (§2). El separador decimal lo
  *  pone el locale (coma en es/fr/de/it, punto en en), no una etiqueta fija. */
 const LINE_HEIGHTS = [1, 1.15, 1.5, 2];
@@ -161,15 +156,27 @@ const STYLE_ITEMS_DOC: StyleItem[] = [
   ...STYLE_ITEMS.slice(4),
 ];
 
+/** La letra de la muestra de un estilo propio. Si dice su color va sobre papel, que es blanco
+ *  también en el tema oscuro. */
+function letraDeMuestra(es: readonly EstiloPropio[], id: string): Record<string, string> {
+  const v = (prop: string): string => valorDeEstilo(es, id, prop);
+  return {
+    fontWeight: v('font-weight'),
+    fontStyle: v('font-style'),
+    textDecoration: v('text-decoration'),
+    ...(v('color') ? { color: v('color'), backgroundColor: '#ffffff' } : {}),
+  };
+}
+
 /** Ficha de la galería: previsualización tipográfica + nombre del estilo. */
 function StyleChip(props: {
-  item: StyleItem;
+  item: Pick<StyleItem, 'value' | 'previewClass'> & { letra?: Record<string, string> };
+  name: string;
   ctx: EditorContext;
   active: boolean;
   onApply: (value: string) => void;
 }): JSX.Element {
-  const { item } = props;
-  const name = props.ctx.t(item.nameKey);
+  const { item, name } = props;
   const bloqueado = useBloqueado('heading');
   return (
     <div class="relative w-[72px] shrink-0 snap-start">
@@ -205,7 +212,13 @@ function StyleChip(props: {
           (bloqueado ? ' opacity-40' : '')
         }
       >
-        AaBb
+        {item.letra ? (
+          <span class="rounded-sm px-1 py-0.5" style={item.letra}>
+            AaBb
+          </span>
+        ) : (
+          'AaBb'
+        )}
       </span>
     </div>
   );
@@ -321,11 +334,11 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
     if (!g || !ficha) return;
     const x = ficha.offsetLeft - g.offsetLeft;
     if (x < g.scrollLeft || x + ficha.offsetWidth > g.scrollLeft + g.clientWidth) g.scrollLeft = x;
-  }, [fmt.heading]);
+  }, [fmt.heading, fmt.textStyle, fmt.styles]);
+  const propios = useMemo(() => leerEstilos(fmt.styles), [fmt.styles]);
 
   /* Los selects reflejan fmt si hay coincidencia; si es indeterminado, el valor por defecto. */
   const fontValue = FONT_OPTIONS.some((o) => o.value === fmt.font) ? fmt.font : 'Inter';
-  const sizeValue = /^[1-7]$/.test(fmt.size) ? fmt.size : '3';
 
   return (
     <>
@@ -356,12 +369,11 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           width={128}
           onSelect={(v) => exec('font', v)}
         />
-        <RibbonSelect
+        <RibbonTalla
           commandId="size"
-          value={sizeValue}
-          options={SIZE_OPTIONS}
-          width={64}
-          onSelect={(v) => exec('size', v)}
+          value={puntosDeTalla(fmt.size)}
+          locale={ctx.locale}
+          onSelect={(pt) => exec('size', `${pt}pt`)}
         />
         <RibbonButton
           commandId="bold"
@@ -438,6 +450,7 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           <>
             <BrochaButton />
             <CambiarMayusculasMenu ctx={ctx} />
+            <EfectosButton ctx={ctx} />
           </>
         )}
       </RibbonGroup>
@@ -558,7 +571,12 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
               {(ctx.kind === 'document' ? STYLE_ITEMS_DOC : STYLE_ITEMS).map((item) => (
                 <StyleChip
                   key={item.value}
-                  item={item}
+                  item={
+                    estiloPorId(propios, item.value)
+                      ? { ...item, letra: letraDeMuestra(propios, item.value) }
+                      : item
+                  }
+                  name={t(item.nameKey)}
                   ctx={ctx}
                   active={fmt.heading === item.value}
                   onApply={(v) =>
@@ -566,7 +584,30 @@ export function InicioTab({ ctx }: { ctx: EditorContext }): JSX.Element {
                   }
                 />
               ))}
+              {propios
+                .filter((s) => !esEstiloBase(s.id))
+                .map((s) => (
+                  <StyleChip
+                    key={s.id}
+                    item={{
+                      value: s.id,
+                      previewClass: 'text-sm text-text',
+                      letra: letraDeMuestra(propios, s.id),
+                    }}
+                    name={s.name}
+                    ctx={ctx}
+                    active={fmt.heading === s.id || fmt.textStyle === s.id}
+                    onApply={(v) => exec('paragraphStyle', v)}
+                  />
+                ))}
             </div>
+            {ctx.kind === 'document' && (
+              <RibbonButton
+                commandId="customStyles"
+                icon="customStyles"
+                onAction={() => ctx.setUi({ estilos: true })}
+              />
+            )}
           </RibbonGroup>
         </>
       )}

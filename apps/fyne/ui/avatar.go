@@ -97,13 +97,7 @@ type Avatar struct {
 	// Cuadrado pinta el avatar como un cuadrado redondeado (squircle, radio 26 %, estilos
 	// modernized) con una sola inicial centrada cuando no hay Foto.
 	Cuadrado bool
-	// Redondo conserva el círculo incluso en Marco (p. ej. el avatar de cuenta en la barra).
-	Redondo bool
 }
-
-// formaCuadrada dice si la caja del avatar se pinta en squircle: siempre con Cuadrado, y
-// por defecto en Marco (estilos modernized) salvo que Redondo pida círculo explícito.
-func (a *Avatar) formaCuadrada() bool { return a.Cuadrado || (tema.EsMarco() && !a.Redondo) }
 
 // Proporciones del modo Logo y Cuadrado (paridad con Avatar.tsx).
 const (
@@ -383,7 +377,7 @@ func FormaPresencia(p Presencia, s float32) (pos fyne.Position, tam fyne.Size, r
 }
 
 func (r *avatarRenderer) Layout(t fyne.Size) {
-	cuadrado := r.a.formaCuadrada()
+	cuadrado := r.a.Cuadrado
 	p := pxAvatar[r.a.Talla]
 	if r.a.Cuadrado && t.Width > 0 && t.Height > 0 {
 		p = min(t.Width, t.Height)
@@ -456,7 +450,7 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 // desaparecer es `Show`/`Hide`, no rehacer el renderer.
 func (r *avatarRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cuadrado := r.a.formaCuadrada()
+	cuadrado := r.a.Cuadrado
 	r.circulo.FillColor = ColorAvatar(r.a.Nombre, v)
 	if r.a.Cuadrado {
 		r.iniciales.Text = InicialSola(r.a.Nombre)

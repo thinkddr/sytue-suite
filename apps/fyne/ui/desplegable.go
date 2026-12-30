@@ -170,10 +170,10 @@ var rellenoHojaMenu = tema.Espacio(2)
 // un ancho puesto a mano.
 func anchoEnHoja(disparador fyne.CanvasObject) float32 {
 	c := lienzoDe(disparador)
-	if c == nil || !enHoja(c.Size()) {
+	if c == nil || !enHoja(AreaUtil(c)) {
 		return 0
 	}
-	return max(c.Size().Width-2*(tema.Borde+rellenoHojaMenu), 0)
+	return max(AreaUtil(c).Width-2*(tema.Borde+rellenoHojaMenu), 0)
 }
 
 // FraccionAltoHojaMenu es su `max-h-[80dvh]`.
@@ -257,7 +257,7 @@ func (m *Menu) Mostrar(disparador fyne.CanvasObject) {
 	var sitio SitioAncla
 	// En el teléfono el menú es una HOJA inferior, como los diálogos (Dropdown.tsx,
 	// `useEnHoja`): el velo de los diálogos detrás, que también cierra al pulsarlo.
-	hoja := enHoja(c.Size())
+	hoja := enHoja(AreaUtil(c))
 	velo := nuevoVeloCruzado(m.Descartar)
 	if hoja {
 		velo = NuevoVelo(true, m.Descartar)
@@ -657,6 +657,10 @@ type ElementoMenu struct {
 	// el MISMO dibujo, y lo apagaría dos veces.
 	apagado    *iconos.Dibujo
 	tintaGlifo color.NRGBA
+	// Nota es lo que va al otro extremo de la fila, en pequeño y `text-subtle`: la fecha de
+	// cada opción de «Posponer» de Sytue Mail (`justify-between gap-4` de
+	// PosponerMenu.tsx). También se lee en voz alta, tras el Texto.
+	Nota string
 	// TintaTic es el token del tic de Marcada. Vacío: el del rótulo, que es el de la
 	// presencia; las etiquetas de Mail lo piden en `primary-text`.
 	TintaTic string
@@ -700,8 +704,11 @@ func (e *ElementoMenu) AcceptsTab() bool {
 
 // AccessibilityLabel es el Rotulo si lo hay, y si no el texto escrito.
 func (e *ElementoMenu) AccessibilityLabel() string {
-	if e.Rotulo != "" {
+	switch {
+	case e.Rotulo != "":
 		return e.Rotulo
+	case e.Nota != "":
+		return e.Texto + " " + e.Nota
 	}
 	return e.Texto
 }
@@ -746,10 +753,16 @@ func MedidaElementoMenu(e *ElementoMenu) fyne.Size {
 	if e.Marcada {
 		ancho += e.tamTic() + huecoElemento
 	}
+	if e.Nota != "" {
+		ancho += huecoNota + Medir(e.Nota, tema.TextoSM, Normal).Width
+	}
 	// Con el dedo, 44 como un botón (`pointer-coarse:min-h-[max(44px,2.75rem)]` de
 	// MenuItem): medían 33 y 26.
 	return fyne.NewSize(ancho+2*m.Width, sueloTactil(esc.Linea+2*m.Height))
 }
+
+// huecoNota es el `gap-4` entre el rótulo y su Nota.
+var huecoNota = tema.Espacio(4)
 
 // TamTicMenu es el `<Icon name="check" size={16} />` del ítem marcado, y LadoPuntoMenu
 // el `h-2.5 w-2.5` del punto de presencia.
@@ -837,6 +850,10 @@ func (e *ElementoMenu) CreateRenderer() fyne.WidgetRenderer {
 		r.objetos = append(r.objetos, r.tic.Objeto())
 	}
 	r.objetos = append(r.objetos, r.rotulo)
+	if e.Nota != "" {
+		r.nota = Texto(e.Nota, tema.TextoSM, Normal, r.tintaNota(v))
+		r.objetos = append(r.objetos, r.nota)
+	}
 	return r
 }
 
@@ -935,10 +952,11 @@ type elementoRenderer struct {
 	fondo    transicion // `transition-colors duration-150` de MenuItem
 	ico, tic *iconos.Dibujo
 	// propio dice que el glifo es el `Glifo` de quien llama y no se tiñe.
-	propio  bool
-	punto   *canvas.Rectangle
-	rotulo  *canvas.Text
-	objetos []fyne.CanvasObject
+	propio bool
+	punto  *canvas.Rectangle
+	// nota es la Nota, o nil.
+	rotulo, nota *canvas.Text
+	objetos      []fyne.CanvasObject
 }
 
 func (r *elementoRenderer) MinSize() fyne.Size { return MedidaElementoMenu(r.e) }
@@ -966,25 +984,20 @@ func (r *elementoRenderer) Layout(t fyne.Size) {
 		x += d + huecoElemento
 	}
 	ColocarTexto(r.rotulo, esc, x, (t.Height-esc.Linea)/2)
+	fin := t.Width - m.Width
 	if r.tic != nil {
 		// Al final de la fila estirada, que es donde lo deja el `flex-1` del rótulo.
 		tic := r.e.tamTic()
-		r.tic.Colocar(t.Width-m.Width-tic, (t.Height-tic)/2, tic)
+		r.tic.Colocar(fin-tic, (t.Height-tic)/2, tic)
+		fin -= tic + huecoElemento
 	}
-}
-
-func radioElementoMenu() float32 {
-	if tema.EsMarco() {
-		return tema.RadioLG
+	if r.nota != nil {
+		ColocarTexto(r.nota, tema.TextoSM, fin-r.nota.MinSize().Width, (t.Height-tema.TextoSM.Linea)/2)
 	}
-	return tema.RadioMD
 }
 
 func (r *elementoRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := radioElementoMenu()
-	r.caja.CambiarRadio(radio)
-	r.aro.CambiarRadio(radio)
 	fondo, texto, icono := r.e.colores(v)
 	r.fondo.hacia(fondo, r.pintarFondo)
 	r.aro.Pintar(v)
@@ -992,6 +1005,10 @@ func (r *elementoRenderer) Refresh() {
 	r.rotulo.Text = r.e.Texto
 	r.rotulo.Color = texto
 	r.rotulo.Refresh()
+	if r.nota != nil {
+		r.nota.Text, r.nota.Color = r.e.Nota, r.tintaNota(v)
+		r.nota.Refresh()
+	}
 	switch {
 	case r.propio:
 		r.e.apagarGlifo(v)
@@ -1008,6 +1025,11 @@ func (r *elementoRenderer) Refresh() {
 }
 
 func (r *elementoRenderer) pintarFondo(c color.NRGBA) { r.caja.Pintar(c, color.NRGBA{}) }
+
+// tintaNota es el `text-text-subtle` de la Nota, apagada con el resto del ítem.
+func (r *elementoRenderer) tintaNota(v tema.Variante) color.NRGBA {
+	return atenuar(tema.Color("text-subtle", v), r.e.Inerte, tema.Color("menu-surface", v))
+}
 
 // tintaTic es el color del tic: el de TintaTic, o el del rótulo si no hay.
 func (r *elementoRenderer) tintaTic(texto color.NRGBA) color.NRGBA {

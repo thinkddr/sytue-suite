@@ -74,6 +74,8 @@ export function seleccionEntera(
 export type AtajoHoja =
   | 'rellenarAbajo'
   | 'rellenarDerecha'
+  | 'rellenoRapido'
+  | 'analisisRapido'
   | 'hoy'
   | 'fila'
   | 'columna'
@@ -188,6 +190,10 @@ export function atajoDeHoja(e: PulsacionHoja, zona: ZonaMenu = 'celdas'): AtajoH
     if (e.shiftKey && !ctrl) return 'fila';
     return null;
   }
+  // Con Control también en el Mac: ⌘Q cierra el programa.
+  if (e.ctrlKey && !e.metaKey && !e.shiftKey && e.key.toLowerCase() === 'q') {
+    return 'analisisRapido';
+  }
   if (!ctrl) return null;
   if (zona !== 'celdas' && e.key === '+') return 'insertar';
   if (zona !== 'celdas' && e.key === '-') return 'eliminar';
@@ -197,6 +203,7 @@ export function atajoDeHoja(e: PulsacionHoja, zona: ZonaMenu = 'celdas'): AtajoH
   const k = e.key.toLowerCase();
   if (k === 'd') return 'rellenarAbajo';
   if (k === 'r') return 'rellenarDerecha';
+  if (k === 'e') return 'rellenoRapido';
   if (k === 'g') return 'irA';
   return null;
 }
@@ -238,6 +245,7 @@ export const GRUPOS_HOJA: { titulo: DocsKey; filas: FilaAtajo[] }[] = [
       { teclas: ['{esc}'], descripcion: 'sheet.shortcuts.escape' },
       { teclas: ['Ctrl+G', 'F5'], descripcion: 'sheet.shortcuts.goTo' },
       { teclas: ['Ctrl+{pageDown}', 'Ctrl+{pageUp}'], descripcion: 'sheet.shortcuts.sheets' },
+      { teclas: ['F6', 'Shift+F6'], descripcion: 'shortcut.nextPane' },
     ],
   },
   {
@@ -257,6 +265,8 @@ export const GRUPOS_HOJA: { titulo: DocsKey; filas: FilaAtajo[] }[] = [
       { teclas: ['Ctrl++', 'Ctrl+-'], descripcion: 'sheet.shortcuts.insertDelete' },
       { teclas: ['Ctrl+D'], descripcion: 'sheet.shortcuts.fillDown' },
       { teclas: ['Ctrl+R'], descripcion: 'sheet.shortcuts.fillRight' },
+      { teclas: ['Ctrl+E'], descripcion: 'sheet.flashFill' },
+      { teclas: ['Control+Q'], descripcion: 'sheet.quick' },
       { teclas: ['Ctrl+;'], descripcion: 'sheet.shortcuts.today' },
       { teclas: ['Alt+='], descripcion: 'sheet.autosum' },
       {
@@ -288,10 +298,6 @@ export function teclaDeHoja(combinacion: string, t: DocsT, mac: boolean = esMac(
     const clave = NOMBRES[m];
     return clave ? t(clave) : m;
   });
-  if (conNombres.startsWith('Control+')) {
-    const resto = conNombres.slice('Control+'.length);
-    return mac ? `⌃${resto.replace(/Shift\+/g, '⇧')}` : textoAtajo(`Ctrl+${resto}`, t, false);
-  }
   return textoAtajo(conNombres, t, mac);
 }
 

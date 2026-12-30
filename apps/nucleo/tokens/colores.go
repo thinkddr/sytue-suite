@@ -36,7 +36,7 @@ import (
 //go:embed colors.css
 var coloresCSS string
 
-// aparienciaCSS es la hoja de la FORMA (copia de branding/tokens/appearance.css): el
+// aparienciaCSS es la hoja del CARRIL (copia de branding/tokens/appearance.css): el
 // carril de color del menú lateral. La web la carga después de colors.css y aquí se lee
 // igual, encima. De ella solo cuentan los bloques de tokens; sus reglas de clase
 // (`.bg-sidebar { … }`) son cascada del navegador, y lo que hacen allí —cambiar el
@@ -58,7 +58,7 @@ const (
 
 const variantes = int(Translucent) + 1
 
-// juego son las paletas de UN color y UNA forma de la suite en sus tres apariencias:
+// juego son las paletas de UN color de la suite en sus tres apariencias:
 // las crudas, las que devuelve `Color` (con los bordes aplanados) y el índice inverso de
 // esos bordes.
 type juego struct {
@@ -67,12 +67,10 @@ type juego struct {
 }
 
 // pedido es lo que decide qué bloques de la hoja valen, además del tema: el color de la
-// suite (`data-color`, ADR 0071; "" es el de la casa), el producto de la app (`data-app`,
-// que solo cuenta con el color «el de cada app») y la forma (`data-forma`; Marco es la
-// hoja sin atributo y Carril, la que se elige).
+// suite (`data-color`, ADR 0071; "" es el de la casa) y el producto de la app (`data-app`,
+// que solo cuenta con el color «el de cada app»).
 type pedido struct {
 	color, app string
-	carril     bool
 	// papel es el cromo «papel» (`data-cromo='papel'`): lo elige la app, no la persona.
 	papel bool
 	// masContraste es el `prefers-contrast: more` de la web: lo pide la persona al
@@ -84,8 +82,8 @@ type pedido struct {
 // el binario no arranca: mejor eso que un color transparente pintado en silencio, que es
 // como falla un `var()` sin definir en CSS.
 //
-// De entrada se lee SOLO lo de la casa —su color y su forma—, que es lo que ve quien no
-// ha elegido nada; cada otro color, forma o producto, la primera vez que se pide. Leerlos
+// De entrada se lee SOLO lo de la casa, que es lo que ve quien no
+// ha elegido nada; cada otro color o producto, la primera vez que se pide. Leerlos
 // todos al arrancar costaba 50 ms en cada una de las catorce apps (medido el 2026-10-05,
 // seis juegos), y que todos se dejan leer lo vigila TestTodosLosJuegosDeLaHojaSeLeen.
 // `paletas` son las de la casa.
@@ -108,7 +106,7 @@ var (
 	juegos = map[pedido]*juego{}
 	// enVigor es el juego con el que se pinta; nil hasta el primer color. Atómico: lo
 	// cambia el vigilante de los ajustes compartidos (otra app de la suite puede cambiar
-	// el color o la forma) y lo leen los renderers.
+	// el color) y lo leen los renderers.
 	enVigor atomic.Pointer[juego]
 )
 
@@ -155,9 +153,6 @@ func casa() *juego {
 // color de producto de la app que se está usando (`[data-color='app']` con `data-app`).
 const ColorDeCadaApp = "app"
 
-// FormaCarril es la forma que se elige; cualquier otro valor es Marco, la de la casa.
-const FormaCarril = "carril"
-
 // CromoPapel es el cromo que elige una app que es una libreta (Sytue Notepads): marco,
 // menú y barra en el fondo de la página, con la tinta del texto (ADR 0079). Cualquier
 // otro valor es el cromo de color de la suite.
@@ -199,16 +194,6 @@ func AppElegida() string {
 	return eleccion.app
 }
 
-// ElegirForma fija la forma de la suite: "carril", o cualquier otra cosa —"" y "marco"
-// incluidos— para Marco, la de la casa. Devuelve si ha cambiado algo, como ElegirColor.
-func ElegirForma(nombre string) bool {
-	eleccion.Lock()
-	defer eleccion.Unlock()
-	antes := eleccion.pedido
-	eleccion.carril = nombre == FormaCarril
-	return ponerEnVigor(antes)
-}
-
 // ElegirCromo fija el cromo: "papel", o cualquier otra cosa —"" incluido— para el de
 // color de la suite. Lo dice la app una vez, al arrancar, como ElegirApp; devuelve si ha
 // cambiado algo.
@@ -247,13 +232,6 @@ func EsPapel() bool {
 	return eleccion.papel
 }
 
-// EsCarril dice si la forma en vigor es Carril. Si no, es Marco.
-func EsCarril() bool {
-	eleccion.Lock()
-	defer eleccion.Unlock()
-	return eleccion.carril
-}
-
 // ColorElegido es el color de la suite en vigor: uno de los que declara la hoja, o ""
 // si es el de la casa.
 func ColorElegido() string {
@@ -274,7 +252,7 @@ func enLaHoja(p pedido) pedido {
 	return p
 }
 
-// Huella identifica lo elegido en vigor —color, forma, cromo y contraste—: con dos
+// Huella identifica lo elegido en vigor —color, cromo y contraste—: con dos
 // huellas iguales todo se pinta igual. Se compara con ==.
 type Huella struct{ j *juego }
 
@@ -349,10 +327,10 @@ func Names() []string {
 }
 
 // Las expresiones de leer la hoja se compilan al usarlas por primera vez ([expresion.Perezosa]):
-// con las paletas y las formas generadas, el arranque no lee ninguna hoja, y compilarlas
+// con las paletas y las medidas generadas, el arranque no lee ninguna hoja, y compilarlas
 // todas en el `init` eran ~0,2 ms y 600 asignaciones de cada app.
 var (
-	reSelectorTema = expresion.Perezosa(`\[data-(theme|color|app|forma|cromo)=["']([a-z]+)["']\]`)
+	reSelectorTema = expresion.Perezosa(`\[data-(theme|color|app|cromo)=["']([a-z]+)["']\]`)
 	reComentario   = expresion.Perezosa(`(?s)/\*.*?\*/`)
 	reDecl         = expresion.Perezosa(`(?s)--sytue-([a-z0-9-]+)\s*:\s*(.*?);`)
 	reVar          = expresion.Perezosa(`var\(--sytue-([a-z0-9-]+)\)`)
@@ -443,7 +421,7 @@ func normalizar(css string) string {
 	return reSelectorTema.ReplaceAllString(css, "[data-$1='$2']")
 }
 
-// limpiasEmbebidas guarda normalizadas las dos hojas embebidas: cada color, forma o
+// limpiasEmbebidas guarda normalizadas las dos hojas embebidas: cada color o
 // producto que se pide por primera vez las necesita, y normalizarlas eran 2,7 ms.
 var limpiasEmbebidas struct {
 	sync.Mutex
@@ -468,8 +446,7 @@ func normalizada(css string) string {
 	return l
 }
 
-// parseCrudasDe lee las tres paletas de un pedido (el cero es el color y la forma de la
-// casa).
+// parseCrudasDe lee las tres paletas de un pedido (el cero es el color de la casa).
 //
 // Las hojas se apilan como en el navegador. `:root` y `[data-theme='dark']` pesan lo
 // mismo, así que gana la regla que llega después: el `:root` de la SEGUNDA hoja pisa al
@@ -487,11 +464,6 @@ func normalizada(css string) string {
 // Con el color «el de cada app» hay un bloque más de dos atributos, el del producto
 // (`[data-color='app'][data-app='mail']`), que solo trae su rampa del primario: `app` es
 // su clave, y vacía —o sin bloque en la hoja— deja la rampa de la casa.
-//
-// LA FORMA es el tercer eje (`data-forma`). Sus bloques van al final de appearance.css y
-// solo declaran lo suyo —el ítem activo del menú, el marco y la hoja—: Marco es
-// `:root:not([data-forma='carril'])`, con su añadido del traslúcido, y Carril,
-// `[data-forma='carril']`.
 func parseCrudasDe(apertura string, p pedido, hojas ...string) ([variantes]map[string]color.NRGBA, error) {
 	var out [variantes]map[string]color.NRGBA
 	limpias := make([]string, len(hojas))
@@ -508,9 +480,8 @@ func parseCrudasDe(apertura string, p pedido, hojas ...string) ([variantes]map[s
 	for i, bloque := range []string{"", apertura, traslucidoElegido} {
 		decl, err := apilar(limpias, bloque, delColor, delApp)
 		if err == nil {
-			apilarForma(decl, limpias, p.carril, bloque == traslucidoElegido)
 			if p.masContraste {
-				apilarMasContraste(decl, limpias, p.carril, bloque == traslucidoElegido)
+				apilarMasContraste(decl, limpias, bloque == traslucidoElegido)
 			}
 			if p.papel {
 				apilarBloque(decl, limpias, cromoPapel)
@@ -569,37 +540,24 @@ func apilar(hojas []string, bloque, delColor, delApp string) (map[string]string,
 	return decl, nil
 }
 
-// Las puertas de la forma en appearance.css.
-const (
-	formaMarco           = ":root:not([data-forma='carril']) {"
-	formaMarcoTraslucido = "[data-theme='translucent']:not([data-forma='carril']) {"
-	formaCarril          = "[data-forma='carril'] {"
-)
-
 // La puerta del cromo «papel». En la hoja pesa tres atributos para ganar al carril de cada
-// color en cualquier tema, y por eso aquí va la ÚLTIMA: después de la forma.
+// color en cualquier tema, y por eso aquí va la ÚLTIMA.
 const cromoPapel = ":root[data-cromo='papel']:is([data-theme], :not([data-theme])) {"
 
 // Las puertas de «más contraste» (`@media (prefers-contrast: more)`), al final de
-// colors.css y tras la forma en appearance.css. Pesan tres atributos, como el cromo
-// «papel», y van antes que él en la cascada: por eso aquí se apilan después de la forma y
-// antes del papel. El navegador las abre dentro de su `@media`; aquí, al pedirlas.
+// colors.css y de appearance.css. Pesan tres atributos, como el cromo
+// «papel», y van antes que él en la cascada: por eso aquí se apilan antes del papel. El navegador las abre dentro de su `@media`; aquí, al pedirlas.
 const (
-	masContraste                = ":root:is([data-theme], :not([data-theme])):is([data-color], :not([data-color])) {"
-	masContrasteTraslucido      = ":root[data-theme='translucent']:is([data-color], :not([data-color])) {"
-	masContrasteMarcoTraslucido = ":root[data-theme='translucent']:not([data-forma='carril']) {"
+	masContraste           = ":root:is([data-theme], :not([data-theme])):is([data-color], :not([data-color])) {"
+	masContrasteTraslucido = ":root[data-theme='translucent']:is([data-color], :not([data-color])) {"
 )
 
-// apilarMasContraste añade los bloques de «más contraste» que valen para la forma y el
-// tema: el común, y en el traslúcido los que lo vuelven opaco.
-func apilarMasContraste(decl map[string]string, hojas []string, carril, traslucido bool) {
+// apilarMasContraste añade los bloques de «más contraste» que valen para el tema: el
+// común, y en el traslúcido el que lo vuelve opaco.
+func apilarMasContraste(decl map[string]string, hojas []string, traslucido bool) {
 	apilarBloque(decl, hojas, masContraste)
-	if !traslucido {
-		return
-	}
-	apilarBloque(decl, hojas, masContrasteTraslucido)
-	if !carril {
-		apilarBloque(decl, hojas, masContrasteMarcoTraslucido)
+	if traslucido {
+		apilarBloque(decl, hojas, masContrasteTraslucido)
 	}
 }
 
@@ -608,26 +566,6 @@ func apilarBloque(decl map[string]string, hojas []string, apertura string) {
 	for _, css := range hojas {
 		reasignado, _ := declaraciones(css, apertura)
 		maps.Copy(decl, reasignado)
-	}
-}
-
-// apilarForma añade a lo ya apilado los bloques de la forma, que van los últimos.
-func apilarForma(decl map[string]string, hojas []string, carril, traslucido bool) {
-	bloques := make([]string, 0, 2)
-	switch {
-	case carril:
-		bloques = append(bloques, formaCarril)
-	case traslucido:
-		bloques = append(bloques, formaMarco, formaMarcoTraslucido)
-	default:
-		bloques = append(bloques, formaMarco)
-	}
-	for _, css := range hojas {
-		for _, b := range bloques {
-			// Solo appearance.css los trae: en las demás hojas no es un error.
-			reasignado, _ := declaraciones(css, b)
-			maps.Copy(decl, reasignado)
-		}
 	}
 }
 

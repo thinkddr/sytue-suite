@@ -4,10 +4,13 @@
 package model
 
 import (
-	"bytes"
 	"encoding/xml"
+	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Importadores OASIS ODF (.odt/.ods/.odp) -> modelos del editor. Reverso de
@@ -43,13 +46,26 @@ func importOdtComments(data []byte, comments bool, p *presupuesto) (Kind, string
 
 // odfStyleInfo resume el formato de un estilo automático ODF.
 type odfStyleInfo struct {
-	run    xrun   // formato de carácter (familia text)
-	align  string // alineación (familia paragraph)
-	hr     bool   // párrafo-regla (border-bottom)
-	quote  bool   // hereda del estilo de cita de LibreOffice
-	fill   string // relleno #RRGGBB (familia graphic)
-	stroke string // trazo #RRGGBB (familia graphic)
-	margen string // margen izquierdo del párrafo, como lo dice el estilo
+	run   xrun   // formato de carácter (familia text)
+	align string // alineación (familia paragraph)
+	hr    bool   // párrafo-regla (border-bottom)
+	quote bool   // hereda del estilo de cita de LibreOffice
+	padre string // el estilo común del que cuelga
+	// sinB y sinI quitan a propósito la negrita o la cursiva que daría el estilo común.
+	sinB, sinI bool
+	fill       string // relleno #RRGGBB (familia graphic)
+	stroke     string // trazo #RRGGBB (familia graphic)
+	margen     string // margen izquierdo del párrafo, como lo dice el estilo
+	cols       int    // columnas (familia section)
+	// maestra es la página maestra que aplica (nil si no dice nada), numero, desde dónde cuenta, y salta,
+	// que empieza página.
+	maestra *string
+	numero  string
+	salto   string // su fo:break-before
+	// saltaTras dice que detrás acaba su página, y ancla, que es el de un párrafo que solo está para
+	// anclar un cuadro de texto o un salto (cuadros_odf.go).
+	saltaTras, ancla bool
+	linea            int // el número con el que empieza la cuenta de los renglones; 0, no lo dice
 }
 
 // parseODFStyles lee <office:automatic-styles> a un mapa nombre->formato.
@@ -57,9 +73,10 @@ func parseODFStyles(content []byte) map[string]odfStyleInfo {
 	out := map[string]odfStyleInfo{}
 	var doc struct {
 		Styles []struct {
-			Name      string `xml:"name,attr"`
-			Family    string `xml:"family,attr"`
-			Parent    string `xml:"parent-style-name,attr"`
+			Name      string  `xml:"name,attr"`
+			Family    string  `xml:"family,attr"`
+			Parent    string  `xml:"parent-style-name,attr"`
+			Maestra   *string `xml:"master-page-name,attr"`
 			TextProps struct {
 				FontWeight  string `xml:"font-weight,attr"`
 				FontStyle   string `xml:"font-style,attr"`
@@ -67,17 +84,23 @@ func parseODFStyles(content []byte) map[string]odfStyleInfo {
 				LineThrough string `xml:"text-line-through-style,attr"`
 				Color       string `xml:"color,attr"`
 				Position    string `xml:"text-position,attr"`
+				Letra       string `xml:"font-size,attr"`
 			} `xml:"text-properties"`
 			ParaProps struct {
 				TextAlign    string `xml:"text-align,attr"`
 				BorderBottom string `xml:"border-bottom,attr"`
 				MarginLeft   string `xml:"margin-left,attr"`
+				Renglon      string `xml:"line-height,attr"`
+				Linea        string `xml:"line-number,attr"`
+				empiezaODF
 			} `xml:"paragraph-properties"`
+			TableProps   empiezaODF `xml:"table-properties"`
 			GraphicProps struct {
 				Fill        string `xml:"fill-color,attr"`
 				FillType    string `xml:"fill,attr"`
 				StrokeColor string `xml:"stroke-color,attr"`
 			} `xml:"graphic-properties"`
+			SectionProps odfColumnas `xml:"section-properties"`
 		} `xml:"automatic-styles>style"`
 	}
 	if xml.Unmarshal(content, &doc) != nil {
@@ -99,12 +122,46 @@ func parseODFStyles(content []byte) map[string]odfStyleInfo {
 		info.align = odfAlignToInternal(s.ParaProps.TextAlign)
 		info.margen = s.ParaProps.MarginLeft
 		info.hr = strings.Contains(s.ParaProps.BorderBottom, "solid")
-		info.quote = s.Parent == odfQuoteStyle
+		info.quote, info.padre = s.Parent == odfQuoteStyle, s.Parent
+		info.sinB, info.sinI = s.TextProps.FontWeight == "normal", s.TextProps.FontStyle == "normal"
 		info.fill = normalizeColor(s.GraphicProps.Fill)
 		info.stroke = normalizeColor(s.GraphicProps.StrokeColor)
+		info.cols = s.SectionProps.n()
+		info.maestra = s.Maestra
+		info.ancla = s.TextProps.Letra == "1pt" && s.ParaProps.Renglon == "1pt"
+		info.numero = cmpOr(s.ParaProps.Numero, s.TableProps.Numero)
+		info.salto = cmpOr(s.ParaProps.Salto, s.TableProps.Salto)
+		info.saltaTras = s.ParaProps.Tras == "page"
+		info.linea = atoiDefault(s.ParaProps.Linea, 0)
 		out[s.Name] = info
 	}
 	return out
+}
+
+// empiezaODF es cómo empieza un párrafo o una tabla: si salta de página y con qué número.
+type empiezaODF struct {
+	Numero string `xml:"page-number,attr"`
+	Salto  string `xml:"break-before,attr"`
+	Tras   string `xml:"break-after,attr"`
+}
+
+// odfColumnas son las columnas de una sección o de una página (style:columns, §17.12).
+type odfColumnas struct {
+	Columnas struct {
+		N string `xml:"column-count,attr"`
+	} `xml:"columns"`
+}
+
+// n son las columnas, hasta las que sabe el editor.
+func (c odfColumnas) n() int { return min(maxColumnas, max(1, atoiDefault(c.Columnas.N, 1))) }
+
+// enColumnas pone el cuerpo en las columnas de su página, si las tiene y ninguna sección dice las
+// suyas.
+func enColumnas(blocks []xblock, n int) []xblock {
+	if n < 2 || len(blocks) == 0 || slices.ContainsFunc(blocks, func(b xblock) bool { return strings.HasPrefix(b.raw, abreColumnas) }) {
+		return blocks
+	}
+	return append(append([]xblock{abrirColumnas(n)}, blocks...), cerrarColumnas)
 }
 
 // odfQuoteStyle es el estilo de cita de LibreOffice: su nombre interno no se traduce.
@@ -125,7 +182,7 @@ func odfAlignToInternal(a string) string {
 // parseODTBody recorre <office:text> reconstruyendo bloques de documento.
 func parseODTBody(content []byte, styles map[string]odfStyleInfo, files map[string][]byte, comments bool, p *presupuesto) ([]xblock, []*rawComment) {
 	dec := p.decodificador(content)
-	d := &odfDec{dec: dec, styles: styles, listSty: parseODFListStyles(content), files: files, doc: true}
+	d := &odfDec{dec: dec, styles: styles, listSty: parseODFListStyles(content), files: files, doc: true, propios: leerPropiosODF(files["styles.xml"], content)}
 	if comments {
 		d.cm = newODFComments(content)
 	}
@@ -136,17 +193,23 @@ func parseODTBody(content []byte, styles map[string]odfStyleInfo, files map[stri
 			return nil, nil
 		}
 		if se, ok := tok.(xml.StartElement); ok && se.Name.Local == "text" {
-			blocks := d.readTextBlocks("text", "", 0)
-			header, footer, firstDiff := odtRegions(files)
-			if header != "" {
-				first := ""
-				if firstDiff {
-					first = " data-first-page-different"
-				}
-				blocks = append([]xblock{{raw: `<div data-doc-header` + first + ` style="` + docHeaderStyle + `">` + header + `</div>`}}, blocks...)
+			d.hojas = leerHojasODF(files)
+			if d.propios.algunoDivide() {
+				d.hojas.guiones.divide, d.hojas.idioma = map[string]bool{}, d.propios.idiomaODF()
 			}
-			if footer != "" {
-				blocks = append(blocks, xblock{raw: `<div data-doc-footer style="` + docFooterStyle + `">` + footer + `</div>`})
+			blocks := append(d.readTextBlocks("text", "", 0), d.cuadros...) // los que se quedaran sin párrafo
+			d.hojas.sinNumeros(blocks)
+			d.hojas.guiones.sinGuiones(blocks)
+			capa := d.hojas.capaPagina()
+			if pieza := piezaDe(blocks); pieza != nil {
+				capa, blocks = pieza.CapaPagina(), sinFinDePieza(blocks)
+			}
+			blocks = d.hojas.cuerpo(blocks, p)
+			if capa != "" {
+				blocks = append([]xblock{{raw: capa}}, blocks...)
+			}
+			if capa := CapaEstilos(d.propios.estilosPropios()); capa != "" {
+				blocks = append([]xblock{{raw: capa}}, blocks...)
 			}
 			if sec := footnotesSection(d.notes); sec != "" {
 				blocks = append(blocks, xblock{raw: sec})
@@ -157,16 +220,28 @@ func parseODTBody(content []byte, styles map[string]odfStyleInfo, files map[stri
 }
 
 type odfDec struct {
-	dec     *xml.Decoder
-	styles  map[string]odfStyleInfo
-	listSty map[string][]string  // <text:list-style> -> tipo de lista por nivel
-	files   map[string][]byte    // partes del paquete (para los medios embebidos)
-	notes   []string             // notas al pie citadas, en orden de llamada
-	depth   int                  // profundidad de recursión (listas/spans/tablas anidados)
-	doc     bool                 // texto, no presentación: los campos de página son campos
-	changes map[string]odfChange // text:changed-region por id (control de cambios)
-	cm      *odfComments         // comentarios del fichero, si se piden
-	track   *xtrack              // inserción abierta entre text:change-start y text:change-end
+	dec       *xml.Decoder
+	styles    map[string]odfStyleInfo
+	listSty   map[string][]string  // <text:list-style> -> tipo de lista por nivel
+	files     map[string][]byte    // partes del paquete (para los medios embebidos)
+	notes     []string             // notas al pie citadas, en orden de llamada
+	depth     int                  // profundidad de recursión (listas/spans/tablas anidados)
+	doc       bool                 // texto, no presentación: los campos de página son campos
+	changes   map[string]odfChange // text:changed-region por id (control de cambios)
+	cm        *odfComments         // comentarios del fichero, si se piden
+	track     *xtrack              // inserción abierta entre text:change-start y text:change-end
+	protegida bool                 // se está dentro de un text:section protegido
+	columnas  bool                 // se está dentro de un text:section con columnas
+	propios   odfPropios           // los estilos comunes del autor (estilos_propios_odf.go)
+	parrafo   string               // el estilo propio del párrafo en curso, o ""
+	indice    bool                 // se está dentro de un índice: sus enlaces van a marcas que no se leen
+	hojas     *hojasODF            // las del cuerpo de un texto (hojas_odf.go); nil en lo demás
+	enCelda   bool                 // se está dentro de una tabla o de un cuadro, donde no empieza ninguna
+	cuadros   []xblock             // los cuadros de texto que ancla el párrafo que se lee (cuadros_odf.go)
+	enCuadro  bool                 // se está dentro de uno
+	trasSalto bool                 // lo último ha sido un salto de los que van detrás de su párrafo
+	graficos  map[string]estiloGraficoODF
+	numero    numeracion.Pagina // el formato y el comienzo del número de página, en un encabezado o un pie
 	// paginaW y paginaH son el ancho y el alto de la diapositiva en cm: las cajas de una
 	// presentación van en % de ellos.
 	paginaW, paginaH float64
@@ -205,29 +280,46 @@ func (d *odfDec) readTextBlocks(until, list string, depth int) []xblock {
 		case xml.StartElement:
 			switch t.Name.Local {
 			case "h":
+				blocks = append(blocks, d.empiezaHoja(t)...)
 				lvl := atoiDefault(attrLocal(t, "outline-level"), 1)
 				if lvl < 1 || lvl > 6 {
 					lvl = 1
 				}
 				p := xpara{style: "Heading" + strconv.Itoa(lvl), align: d.paraAlign(t)}
-				p.runs = d.readRuns("h", xrun{})
+				p.runs = d.conPropio(t, &p, "h")
+				d.darFormato(t, &p)
 				pp := p
-				blocks = append(blocks, xblock{para: &pp})
+				blocks = d.conCuadros(blocks, xblock{para: &pp}, "")
 			case "p":
-				blocks = append(blocks, d.readODFPara(t, list, depth))
+				blocks = append(blocks, d.empiezaHoja(t)...)
+				blocks = d.conCuadros(blocks, d.readODFPara(t, list, depth), attrLocal(t, "style-name"))
 			case "list":
 				kind := d.listKind(attrLocal(t, "style-name"), depth+1, list)
 				d.descend(func() { blocks = append(blocks, d.readTextBlocks("list", kind, depth+1)...) })
 			case "list-item":
 				d.descend(func() { blocks = append(blocks, d.readTextBlocks("list-item", list, depth)...) })
 			case "table":
+				blocks = append(blocks, d.empiezaHoja(t)...)
 				d.descend(func() {
-					if tbl := d.readODFTable(); tbl != nil {
+					if tbl := d.readODFTable(t); tbl != nil {
 						blocks = append(blocks, xblock{table: tbl})
 					}
 				})
 			case "tracked-changes":
 				d.readChanges()
+			case "frame": // anclado a la página: su cuadro va con el párrafo siguiente
+				if pieza, aparte := d.readODFImage(t); pieza != "" {
+					blocks = append(blocks, xblock{para: &xpara{runs: []xrun{{raw: pieza, aparte: aparte}}}})
+				}
+			case "section":
+				d.descend(func() { blocks = append(blocks, d.readODFSection(t, list, depth)...) })
+			case "table-of-content", "illustration-index", "table-index", "object-index", "user-index", "alphabetical-index", "bibliography",
+				"index-body", "index-title":
+				// Un índice de Writer: su texto es del documento, como el de Word.
+				fuera := d.indice
+				d.indice = true
+				d.descend(func() { blocks = append(blocks, d.readTextBlocks(t.Name.Local, list, depth)...) })
+				d.indice = fuera
 			default:
 				_ = d.dec.Skip()
 			}
@@ -239,23 +331,49 @@ func (d *odfDec) readTextBlocks(until, list string, depth int) []xblock {
 	}
 }
 
+// readODFSection lee los bloques de un <text:section>. Una protegida del cuerpo es una sección
+// protegida del editor (secciones_texto.go), y una con columnas, sus columnas.
+func (d *odfDec) readODFSection(t xml.StartElement, list string, depth int) []xblock {
+	protegidaFuera, columnasFuera := d.protegida, d.columnas
+	protegida := depth == 0 && !d.protegida && attrLocal(t, "protected") == "true"
+	cols := d.styles[attrLocal(t, "style-name")].cols
+	conColumnas := depth == 0 && !d.columnas && cols > 1
+	d.protegida, d.columnas = d.protegida || protegida, d.columnas || conColumnas
+	blocks := d.readTextBlocks("section", list, depth)
+	d.protegida, d.columnas = protegidaFuera, columnasFuera
+	if conColumnas && len(blocks) > 0 {
+		blocks = append(append([]xblock{abrirColumnas(cols)}, blocks...), cerrarColumnas)
+	}
+	if protegida {
+		blocks = append(append([]xblock{{seccion: idDeSeccion(attrLocal(t, "name"))}}, blocks...), xblock{finSeccion: true})
+	}
+	return blocks
+}
+
 // readODFPara lee un <text:p>: de una lista, una regla horizontal, una cita o un párrafo.
 func (d *odfDec) readODFPara(t xml.StartElement, list string, depth int) xblock {
 	info := d.styles[attrLocal(t, "style-name")]
-	runs := d.readRuns("p", xrun{})
+	p := xpara{align: info.align}
+	if list != "" {
+		p.list, p.level = list, depth-1
+	}
+	p.runs = d.conPropio(t, &p, "p")
+	ecuacionesEnLinea(p.runs)
 	switch {
 	case list != "":
-		return xblock{para: &xpara{list: list, level: depth - 1, align: info.align, runs: runs}}
-	case info.hr && len(runs) == 0:
+		p.style = ""
+		d.darFormato(t, &p)
+		return xblock{para: &p}
+	case info.hr && len(p.runs) == 0:
 		return xblock{hr: true}
 	}
-	p := xpara{align: info.align, runs: runs}
 	if m := d.pxODP(info.margen); m > 0 { // solo en una presentación (d.paginaW)
-		p.css = "margin-left:" + numeroXML(redondeo(m, 1)) + "px"
+		p.css = conDeclaracion(p.css, "margin-left", numeroXML(redondeo(m, 1))+"px")
 	}
 	if info.quote || attrLocal(t, "style-name") == odfQuoteStyle {
 		p.style = "Quote"
 	}
+	d.darFormato(t, &p)
 	return xblock{para: &p}
 }
 
@@ -276,7 +394,7 @@ func (d *odfDec) readRuns(until string, f xrun) []xrun {
 		}
 		switch t := tok.(type) {
 		case xml.CharData:
-			if s := string(t); s != "" {
+			if s := reWS.ReplaceAllString(string(t), " "); s != "" { // los del texto son text:s y text:tab
 				r := f
 				r.text, r.track, r.mark = s, d.track, d.cm.current()
 				d.cm.quote(r.mark, s)
@@ -289,11 +407,10 @@ func (d *odfDec) readRuns(until string, f xrun) []xrun {
 					out = append(out, r)
 				}
 			case "span":
-				nf := applyODFStyle(f, d.styles[attrLocal(t, "style-name")])
+				nf := d.tramoPropio(t, f)
 				d.descend(func() { out = append(out, d.readRuns("span", nf)...) })
 			case "a":
-				nf := f
-				nf.link = attrLocal(t, "href")
+				nf := d.enlaceODF(t, f)
 				d.descend(func() { out = append(out, d.readRuns("a", nf)...) })
 			case "note": // <text:note>: nota al pie/final, con su texto dentro
 				if txt := d.readODFNote(); txt != "" {
@@ -302,10 +419,12 @@ func (d *odfDec) readRuns(until string, f xrun) []xrun {
 					r.raw = footnoteMarkerClass(len(d.notes), attrLocal(t, "note-class"))
 					out = append(out, r)
 				}
+			case "custom-shape", "rect", "ellipse", "circle", "line", "g":
+				out = append(out, d.figuraODF(t, f)...)
 			case "frame": // <draw:frame> anclado al párrafo: imagen embebida
-				if img := d.readODFImage(t); img != "" {
+				if pieza, aparte := d.readODFImage(t); pieza != "" {
 					r := f
-					r.raw = img
+					r.raw, r.aparte, r.track = pieza, aparte, d.track
 					out = append(out, r)
 				}
 			case "line-break":
@@ -332,6 +451,14 @@ func (d *odfDec) readRuns(until string, f xrun) []xrun {
 	}
 }
 
+// enlaceODF es el formato de lo que hay dentro de un <text:a>.
+func (d *odfDec) enlaceODF(t xml.StartElement, f xrun) xrun {
+	if href := attrLocal(t, "href"); !d.indice || !strings.HasPrefix(href, "#") {
+		f.link = href
+	}
+	return f
+}
+
 // marker resuelve los elementos que no son texto: las marcas de revisión, los campos de
 // número y total de páginas y los comentarios. Consume el elemento entero.
 func (d *odfDec) marker(t xml.StartElement, f xrun) (xrun, bool) {
@@ -346,7 +473,7 @@ func (d *odfDec) marker(t xml.StartElement, f xrun) (xrun, bool) {
 		return d.changeRun(t, f)
 	default:
 		defer func() { _ = d.dec.Skip() }()
-		return d.pageField(t.Name.Local, f)
+		return d.pageField(t, f)
 	}
 	return f, false
 }
@@ -356,6 +483,7 @@ func (d *odfDec) marker(t xml.StartElement, f xrun) (xrun, bool) {
 type odfChange struct {
 	track xtrack
 	text  string
+	pieza string // la imagen o la ecuación que es todo lo borrado
 }
 
 // readChanges lee <text:tracked-changes> (recién abierto) a d.changes. // ponytail: del
@@ -388,13 +516,16 @@ func (d *odfDec) readChanges() {
 				para.Reset()
 				for _, r := range d.readRuns("p", xrun{}) {
 					para.WriteString(r.text)
+					cur.pieza = r.raw
 				}
 				paras = append(paras, para.String())
 			}
 		case xml.EndElement:
 			switch t.Name.Local {
 			case "changed-region":
-				cur.text = strings.Join(paras, " ")
+				if cur.text = strings.Join(paras, " "); cur.text != "" {
+					cur.pieza = ""
+				}
 				d.changes[id] = cur
 			case "tracked-changes":
 				return
@@ -433,9 +564,9 @@ func (d *odfDec) changeRun(t xml.StartElement, f xrun) (xrun, bool) {
 	case t.Name.Local == "change-start" && c.track.kind == "ins":
 		tr := c.track
 		d.track = &tr
-	case t.Name.Local == "change" && c.track.kind == "del" && c.text != "":
+	case t.Name.Local == "change" && c.track.kind == "del" && c.text+c.pieza != "":
 		tr := c.track
-		f.text, f.track = c.text, &tr
+		f.text, f.raw, f.track = c.text, c.pieza, &tr
 		return f, true
 	}
 	return f, false
@@ -443,14 +574,22 @@ func (d *odfDec) changeRun(t xml.StartElement, f xrun) (xrun, bool) {
 
 // pageField es el campo de número o total de páginas: de patrón en una presentación, de
 // documento en un texto; en el cuerpo de una diapositiva no es nada.
-func (d *odfDec) pageField(name string, f xrun) (xrun, bool) {
+func (d *odfDec) pageField(t xml.StartElement, f xrun) (xrun, bool) {
+	name := t.Name.Local
 	switch {
 	case d.master:
 		f.text = map[string]string{"page-number": "{n}", "page-count": "{total}"}[name]
 	case !d.doc:
 		return f, false
 	case name == "page-number":
+		n := d.numero
+		if v := attrLocal(t, "num-format"); v != "" || n.Formato == "" {
+			n.Formato, n.Desde = formatoDeODF(v), max(1, n.Desde)
+		}
 		f.field, f.text = "PAGE", "1"
+		if n.Valor() != "" { // con su formato es solo el número: «iii»
+			f.pagina, f.text = n.Valor(), n.Escrito(1)
+		}
 	default:
 		f.field, f.text = "NUMPAGES", "1"
 	}
@@ -488,17 +627,31 @@ func (d *odfDec) readODFNote() string {
 // readODFImage lee un <draw:frame> de un párrafo y devuelve su imagen embebida
 // como <img> con data:URL, o "" si el marco no lleva imagen (formas, objetos
 // OLE). Consume el marco entero.
-func (d *odfDec) readODFImage(se xml.StartElement) string {
+//
+// Un marco con una fórmula es una ecuación, y no se mira más.
+func (d *odfDec) readODFImage(se xml.StartElement) (pieza string, aparte bool) {
 	w := cmToPx(parseLenCm(attrLocal(se, "width")))
 	h := cmToPx(parseLenCm(attrLocal(se, "height")))
 	src, alt := "", ""
 	var svg []byte
-	fin := func() string {
+	latex, grafico := "", ""
+	fin := func() (string, bool) {
+		if grafico != "" {
+			return grafico, false
+		}
+		if latex != "" {
+			return ecuacion.HTML(latex, aparte, ""), aparte
+		}
 		// Un dibujo exportado por Sytue (SVG con su escena + PNG de respaldo) vuelve como dibujo.
 		if fig := dibujoDesdeSVG(svg, src, w, h, alt); fig != "" {
-			return fig
+			return fig, false
 		}
-		return imgTag(src, w, h)
+		m := d.graficoODF(attrLocal(se, "style-name"))
+		var recorte *slideCrop
+		if c := recorteDeDatos(strings.ReplaceAll(m["crop"], " ", ",")); c != (slideCrop{}) {
+			recorte = &c
+		}
+		return imagenDocus(src, w, h, alt, tonoDeODF(func(a string) string { return m[a] }), recorte), false
 	}
 	for {
 		tok, err := d.dec.Token()
@@ -516,6 +669,14 @@ func (d *odfDec) readODFImage(se xml.StartElement) string {
 					src = dataURLFromZip(href, d.files)
 				}
 				_ = d.dec.Skip()
+			case "object":
+				grafico, latex, aparte = d.objetoODF(t)
+			case "text-box":
+				if d.hojas == nil { // un encabezado, una nota
+					_ = d.dec.Skip()
+					continue
+				}
+				d.leerCuadro(se)
 			case "title":
 				alt = d.readTextOf("title")
 			default:
@@ -533,8 +694,9 @@ func (d *odfDec) readODFImage(se xml.StartElement) string {
 func cmToPx(cm float64) int { return int(cm/2.54*96 + 0.5) }
 
 // readODFTable lee una <table:table> a un xtable (celdas = sus párrafos).
-func (d *odfDec) readODFTable() *xtable {
-	t := &xtable{}
+func (d *odfDec) readODFTable(se xml.StartElement) *xtable {
+	t := &xtable{css: d.propios.cssTablaODF(attrLocal(se, "style-name"))}
+	var anchos []float64
 read:
 	for {
 		tok, err := d.dec.Token()
@@ -545,9 +707,12 @@ read:
 		case xml.StartElement:
 			switch {
 			case e.Name.Local == "table-row":
-				if row := d.readODFRow(); len(row) > 0 {
+				if row := d.readODFRow(anchos); len(row) > 0 {
 					t.rows = append(t.rows, row)
 				}
+			case e.Name.Local == "table-column" && len(anchos) < maxColumnasODF:
+				anchos = append(anchos, d.propios.anchosODF(e)...)
+				_ = d.dec.Skip()
 			case esContenedorODS[e.Name.Local]:
 				// La fila de títulos que Writer repite en cada página y los grupos: sus filas son de la tabla.
 			default:
@@ -563,11 +728,18 @@ read:
 		return nil
 	}
 	t.normalize()
+	t.anchos = anchos
+	t.vestir(estiloDeTablaODF(se))
+	t.deImportada(piezaDeNombre(attrLocal(se, "name")))
 	return t
 }
 
-func (d *odfDec) readODFRow() []xcell {
+// readODFRow lee una fila; anchos son los de las columnas de la tabla.
+func (d *odfDec) readODFRow(anchos []float64) []xcell {
 	var row []xcell
+	col := 0
+	defer func(fuera bool) { d.enCelda = fuera }(d.enCelda)
+	d.enCelda = true
 	for {
 		tok, err := d.dec.Token()
 		if err != nil {
@@ -575,11 +747,17 @@ func (d *odfDec) readODFRow() []xcell {
 		}
 		switch e := tok.(type) {
 		case xml.StartElement:
+			desde := min(col, len(anchos))
+			switch e.Name.Local {
+			case "table-cell", "covered-table-cell":
+				col += min(max(atoiDefault(attrLocal(e, "number-columns-repeated"), 1), 1), maxColumnasODF)
+			}
 			if e.Name.Local == "table-cell" {
 				c := xcell{
 					colspan: atoiDefault(attrLocal(e, "number-columns-spanned"), 1),
 					rowspan: atoiDefault(attrLocal(e, "number-rows-spanned"), 1),
 				}
+				c.css = d.propios.cssCeldaODF(attrLocal(e, "style-name"), anchos[desde:min(desde+max(c.colspan, 1), len(anchos))])
 				for _, blk := range d.readTextBlocks("table-cell", "", 0) {
 					if blk.para != nil {
 						c.paras = append(c.paras, *blk.para)
@@ -701,46 +879,4 @@ func parseODFListStyles(content []byte) map[string][]string {
 		}
 	}
 	return out
-}
-
-// odtRegions lee el encabezado y el pie de la primera página maestra de styles.xml, cada uno
-// como HTML en línea (los párrafos de más, unidos con <br>), y si la primera página lleva
-// un encabezado propio vacío (style:header-first), que es «primera página distinta».
-// ponytail: una sola página maestra; pares/impares y encabezados de primera página con
-// texto no se leen.
-func odtRegions(files map[string][]byte) (header, footer string, firstDiff bool) {
-	styles := files["styles.xml"]
-	if len(styles) == 0 {
-		return "", "", false
-	}
-	d := &odfDec{dec: xml.NewDecoder(bytes.NewReader(styles)), styles: parseODFStyles(styles), files: files, doc: true}
-	inMaster := false
-	for {
-		tok, err := d.dec.Token()
-		if err != nil {
-			return header, footer, firstDiff
-		}
-		switch t := tok.(type) {
-		case xml.StartElement:
-			switch name := t.Name.Local; {
-			case name == "master-page":
-				inMaster = true
-			case inMaster && name == "header":
-				header = d.regionHTML(name)
-			case inMaster && name == "footer":
-				footer = d.regionHTML(name)
-			case inMaster && name == "header-first":
-				firstDiff = d.regionHTML(name) == ""
-			}
-		case xml.EndElement:
-			if t.Name.Local == "master-page" {
-				return header, footer, firstDiff
-			}
-		}
-	}
-}
-
-// regionHTML lee el encabezado o el pie que acaba de abrirse como HTML en línea.
-func (d *odfDec) regionHTML(name string) string {
-	return textoEnLinea(d.readTextBlocks(name, "", 0))
 }

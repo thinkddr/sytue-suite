@@ -17,7 +17,7 @@ import (
 
 // recorrerAlbumes baja por los contenedores y devuelve, en orden, los títulos de las
 // tarjetas de álbum, las insignias y los selectores que encuentra.
-func recorrerAlbumes(o fyne.CanvasObject) (titulos []string, insignias []*ui.Insignia, selectores []*ui.Selector) {
+func recorrerAlbumes(o fyne.CanvasObject) (titulos []string, insignias []*ui.Insignia) {
 	var bajar func(fyne.CanvasObject)
 	bajar = func(o fyne.CanvasObject) {
 		switch x := o.(type) {
@@ -30,12 +30,10 @@ func recorrerAlbumes(o fyne.CanvasObject) (titulos []string, insignias []*ui.Ins
 			}
 		case *ui.Insignia:
 			insignias = append(insignias, x)
-		case *ui.Selector:
-			selectores = append(selectores, x)
 		}
 	}
 	bajar(o)
-	return titulos, insignias, selectores
+	return titulos, insignias
 }
 
 func albumesDePrueba() []api.Album {
@@ -57,13 +55,13 @@ func TestTarjetaAlbumDiceSiEstaCompartido(t *testing.T) {
 	al := albumesDePrueba()[1]
 
 	con := TarjetaAlbum(v, al, nil).(*fyne.Container)
-	_, insignias, _ := recorrerAlbumes(con)
+	_, insignias := recorrerAlbumes(con)
 	if len(insignias) != 1 || insignias[0].Texto != "Compartido" {
 		t.Fatalf("la tarjeta de un álbum compartido lleva %v insignias; quiero «Compartido»", len(insignias))
 	}
 	al.Shared = false
 	sin := TarjetaAlbum(v, al, nil).(*fyne.Container)
-	if _, insignias, _ := recorrerAlbumes(sin); len(insignias) != 0 {
+	if _, insignias := recorrerAlbumes(sin); len(insignias) != 0 {
 		t.Errorf("un álbum sin enlace lleva %d insignias", len(insignias))
 	}
 
@@ -81,13 +79,15 @@ func TestTarjetaAlbumDiceSiEstaCompartido(t *testing.T) {
 	}
 }
 
-// TestAlbumesSeOrdenanComoSeElige: «Ordenar por» reordena las tarjetas y avisa del
-// orden elegido; con un solo álbum no aparece.
+// TestAlbumesSeOrdenanComoSeElige: el orden reordena las tarjetas y, en el «…», marca el
+// puesto y avisa del elegido.
 func TestAlbumesSeOrdenanComoSeElige(t *testing.T) {
 	test.NewTempApp(t)
 	v := vistaDePrueba(t, nil)
 	lista := albumesDePrueba()
 
+	var elegido OrdenAlbum
+	alOrdenar := func(o OrdenAlbum) { elegido = o }
 	casos := map[OrdenAlbum][]string{
 		"":                 {"Zoo", "Boda", "Ávila"},
 		OrdenAlbumReciente: {"Zoo", "Boda", "Ávila"},
@@ -95,30 +95,30 @@ func TestAlbumesSeOrdenanComoSeElige(t *testing.T) {
 		OrdenAlbumCuenta:   {"Boda", "Ávila", "Zoo"},
 	}
 	for o, quiero := range casos {
-		titulos, _, sels := recorrerAlbumes(PantallaAlbumes(v, Albumes{Lista: lista, Orden: o}))
-		if !slices.Equal(titulos, quiero) {
+		if titulos, _ := recorrerAlbumes(PantallaAlbumes(v, Albumes{Lista: lista, Orden: o})); !slices.Equal(titulos, quiero) {
 			t.Errorf("orden %q: %v, quiero %v", o, titulos, quiero)
 		}
-		if len(sels) != 1 {
-			t.Fatalf("orden %q: %d selectores", o, len(sels))
+		marcados := []string{}
+		for _, e := range opcionesDeAlbumes(v, Albumes{Orden: o, AlOrdenar: alOrdenar}, true) {
+			if x, es := e.(*ui.ElementoMenu); es && x.Marcada {
+				marcados = append(marcados, x.Texto)
+			}
 		}
-		if sels[0].Rotulo != "Ordenar por" || sels[0].Valor() != v.Traduce("albums.sort."+string(ordenOReciente(o))) {
-			t.Errorf("orden %q: el selector se llama %q y marca %q", o, sels[0].Rotulo, sels[0].Valor())
+		if want := []string{v.Traduce("albums.sort." + string(ordenOReciente(o)))}; !slices.Equal(marcados, want) {
+			t.Errorf("orden %q: el menú marca %q y es %q", o, marcados, want)
 		}
 	}
 
-	var elegido OrdenAlbum
-	_, _, sels := recorrerAlbumes(PantallaAlbumes(v, Albumes{Lista: lista, AlOrdenar: func(o OrdenAlbum) { elegido = o }}))
-	if want := []string{"Modificados recientemente", "Nombre", "Más fotos"}; !slices.Equal(sels[0].Opciones, want) {
-		t.Errorf("opciones %v, quiero %v", sels[0].Opciones, want)
+	opciones := opcionesDeAlbumes(v, Albumes{AlOrdenar: alOrdenar}, true)
+	if want := []string{"Ordenar por", "Modificados recientemente", "Nombre", "Más fotos"}; !slices.Equal(rotulosDelMenu(opciones), want) {
+		t.Errorf("opciones %v, quiero %v", rotulosDelMenu(opciones), want)
 	}
-	sels[0].AlElegir(2)
+	opciones[len(opciones)-1].(*ui.ElementoMenu).AlPulsar()
 	if elegido != OrdenAlbumCuenta {
 		t.Errorf("elegir «Más fotos» avisa con %q", elegido)
 	}
-
-	if _, _, sels := recorrerAlbumes(PantallaAlbumes(v, Albumes{Lista: lista[:1]})); len(sels) != 0 {
-		t.Error("con un solo álbum no hay nada que ordenar y sale el selector")
+	if got := opcionesDeAlbumes(v, Albumes{AlOrdenar: alOrdenar}, false); len(got) != 0 {
+		t.Error("con un solo álbum no hay nada que ordenar y el menú lo ofrece")
 	}
 }
 

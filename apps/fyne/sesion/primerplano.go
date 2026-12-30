@@ -5,10 +5,10 @@ package sesion
 
 import (
 	"runtime"
-	"runtime/debug"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
@@ -68,6 +68,7 @@ func (s *Suite) repartir(vuelve bool) {
 	quienes := append([]func(){}, lista...)
 	s.mu.Unlock()
 	if vuelve && s.PausaEnFondo() {
+		api.CerrarOciosas() // antes que nadie pida nada: suspendida, pudieron morir
 		select {
 		case s.senalVuelta() <- struct{}{}:
 		default: // ya había una vuelta sin atender
@@ -80,11 +81,11 @@ func (s *Suite) repartir(vuelve bool) {
 	for _, f := range quienes {
 		f()
 	}
-	if !vuelve && runtime.GOOS == "ios" {
-		// Tras soltar cachés en los ganchos de AlFondo (p. ej. sombras), devolvemos
-		// páginas ociosas al sistema antes de la suspensión para rebajar Jetsam.
-		runtime.GC()
-		debug.FreeOSMemory()
+	if vuelve {
+		s.datosPendientes()
+	}
+	if !vuelve {
+		sistema.SoltarMemoria() // lo último: alguno acaba de vaciar lo suyo
 	}
 }
 

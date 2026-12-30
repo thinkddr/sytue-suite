@@ -7,26 +7,36 @@
  * versión nueva cifrada: el original sigue en el historial de versiones de Drive.
  */
 import type { JSX } from 'preact';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Button, cx, Icon, Modal, Spinner, useAvisoAlSalir, useConfirm, useToast } from '@sytue/ui';
+import { useEffect, useMemo, useState } from 'preact/hooks';
+import {
+  Button,
+  Icon,
+  Modal,
+  Spinner,
+  useAvisoAlSalir,
+  useConfirm,
+  useToast,
+  useUltimo,
+} from '@sytue/ui';
 import { translate, type Locale } from '@sytue/i18n';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import { MAXIMO_A_LA_VISTA } from '../client/driveCifrado.js';
 import type { FotoDeGaleria } from '../client/galeriaCifrada.js';
+import { galeriaDeLaBoveda, type GaleriaAbierta } from '../client/galeriaDelEditor.js';
 import type { Foto } from '../client/photosApi.js';
-import { aplicarColorCPU, aplicarGeometria, esDeGeometria } from '../editor/motor.js';
+import { cargarLetra } from '../editor/encima.js';
+import { pintarParaGuardar } from '../editor/motor.js';
+import { conPPP } from '../editor/nucleo.js';
 import type { Receta } from '../editor/receta.js';
 import { posicionVisor } from '../lib/posicionVisor.js';
 import { useT } from '../i18n/index.js';
 import type { AccionesCifradas, GaleriaCifradaViva } from './FotosCifradas.js';
-import { Cortina, MandosDeComparar, useComparacion } from './Comparacion.js';
-import { SobreElLienzo, useRecorte } from './MarcoDelRecorte.js';
-import {
-  MandosDeHistorial,
-  PanelDeAjustes,
-  useAtajosDeEdicion,
-  useHistorial,
-} from './PanelDeAjustes.js';
+import { MandosDeComparar } from './Comparacion.js';
+import { MesaDeEdicion } from './MesaDeEdicion.js';
+import { MandosDeHistorial } from './PanelDeAjustes.js';
+import { useHistorial } from './useHistorial.js';
+import { pppDe } from './useMarco.js';
+import { useMesa } from './useMesa.js';
 import { Visor } from './Visor.js';
 
 /** Lado del lienzo de la vista previa del editor; guardar usa la foto entera. */
@@ -123,7 +133,9 @@ export function VisorCifrado({
         locale={locale}
         persona={persona}
         nombre={foto.entrada.nombre || foto.nombre}
+        tomada={foto.entrada.tomada}
         original={suya.blob}
+        viva={viva}
         alCancelar={() => setEditando(false)}
         alGuardar={async (editada) => {
           try {
@@ -203,30 +215,6 @@ export function VisorCifrado({
   );
 }
 
-/** La geometría de la receta sobre una imagen, reducida a `lado` como mucho. */
-function geometriaDe(bm: ImageBitmap, receta: Receta, lado = Infinity): HTMLCanvasElement {
-  const escala = Math.min(1, lado / Math.max(bm.width, bm.height));
-  return aplicarGeometria(
-    bm,
-    Math.max(1, Math.round(bm.width * escala)),
-    Math.max(1, Math.round(bm.height * escala)),
-    receta,
-  );
-}
-
-/** El color de la receta sobre `lienzo`, en su sitio. */
-function pintarColor(lienzo: HTMLCanvasElement, receta: Receta): HTMLCanvasElement {
-  const ctx = lienzo.getContext('2d')!;
-  const img = ctx.getImageData(0, 0, lienzo.width, lienzo.height);
-  aplicarColorCPU(img, receta);
-  ctx.putImageData(img, 0, 0);
-  return lienzo;
-}
-
-/** Pinta la receta sobre una imagen: geometría y luego color, con el motor del editor. */
-export const pintarReceta = (bm: ImageBitmap, receta: Receta, lado = Infinity) =>
-  pintarColor(geometriaDe(bm, receta, lado), receta);
-
 /**
  * El editor de una foto cifrada: los mandos del editor de la galería, todo en el
  * navegador. Guardar pinta la foto entera y la sube como versión nueva del mismo fichero.
@@ -235,7 +223,9 @@ export function EditorCifrado({
   locale,
   persona,
   nombre,
+  tomada,
   original,
+  viva,
   alGuardar,
   alCancelar,
 }: {
@@ -243,7 +233,10 @@ export function EditorCifrado({
   /** De quién son los filtros propios. */
   persona: string;
   nombre: string;
+  tomada?: string;
   original: Blob;
+  /** La galería de la que salen las otras fotos que se le pongan. */
+  viva: GaleriaAbierta;
   alGuardar: (editada: Blob) => Promise<void>;
   alCancelar: () => void;
 }): JSX.Element {
@@ -252,26 +245,14 @@ export function EditorCifrado({
   const { receta } = h;
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [enderezando, setEnderezando] = useState(false);
-  const contenedor = useRef<HTMLDivElement>(null);
-  // Solo se rehace con la geometría: mover un deslizador repinta el color sobre ella.
-  const claveGeometria = JSON.stringify(receta.pasos.filter(esDeGeometria));
-  const fuente = useMemo(
-    () => bitmap && geometriaDe(bitmap, receta, LADO_PREVIA),
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- la clave resume lo que mira
-    [bitmap, claveGeometria],
-  );
-  const recorte = useRecorte(contenedor, fuente, h.cambiar);
-  const comparacion = useComparacion(receta, recorte.recortando);
   // La que no se pudo abrir, y las veces que se ha vuelto a intentar.
   const [fallida, setFallida] = useState(false);
   const [intento, setIntento] = useState(0);
   const { confirmar, dialogo: dialogoConfirmar } = useConfirm();
   const sucia = receta.pasos.length > 0;
-  useAvisoAlSalir(sucia);
   const salir = async () => {
     if (
-      sucia &&
+      (sucia || mesa.deFrente?.sucia) &&
       !(await confirmar({
         mensaje: t('editor.leaveConfirm'),
         confirmLabel: t('editor.leave'),
@@ -302,39 +283,49 @@ export function EditorCifrado({
     };
   }, [original, intento]);
 
-  const sinColor = comparacion.modo === 'original';
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- `vista` solo mira el modo
-  const vista = useMemo(() => comparacion.vista(receta), [receta, sinColor]);
-
-  useEffect(() => {
-    const caja = contenedor.current;
-    if (!fuente || !caja) return;
-    const lienzo = document.createElement('canvas');
-    lienzo.width = fuente.width;
-    lienzo.height = fuente.height;
-    lienzo.getContext('2d')!.drawImage(fuente, 0, 0);
-    pintarColor(lienzo, vista);
-    lienzo.className = 'block max-h-[55dvh] max-w-full';
-    lienzo.setAttribute('role', 'img');
-    lienzo.setAttribute('aria-label', nombre);
-    caja.replaceChildren(lienzo);
-  }, [fuente, vista, nombre]);
-
+  /** La foto con esa edición, en un fichero. */
+  const enFichero = async (r: Receta): Promise<Blob> => {
+    await Promise.all(r.pasos.filter((p) => p.tipo === 'texto').map(cargarLetra));
+    const lienzo = await pintarParaGuardar(bitmap!, r);
+    const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.92));
+    if (!blob) throw new Error('sin fichero');
+    const ppp = pppDe(r);
+    if (ppp <= 0) return blob;
+    const bytes = await conPPP(new Uint8Array(await blob.arrayBuffer()), ppp);
+    return new Blob([bytes.slice()], { type: blob.type });
+  };
   const guardar = async () => {
     if (!bitmap || guardando || !sucia) return;
     setGuardando(true);
     try {
-      const lienzo = pintarReceta(bitmap, receta);
-      const blob = await new Promise<Blob | null>((ok) => lienzo.toBlob(ok, 'image/jpeg', 0.92));
-      if (blob) await alGuardar(blob);
+      await alGuardar(await enFichero(receta));
+    } catch {
+      mesa.setAviso(t('editor.saveFailed'));
     } finally {
       setGuardando(false);
     }
   };
-  useAtajosDeEdicion(h, recorte, {
+  const abierta = useUltimo(viva);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- `t` es otra en cada pintado y dice lo mismo
+  const galeria = useMemo(() => galeriaDeLaBoveda(t, () => abierta.current), [locale, abierta]);
+  const deLaFoto = {
+    guarda: false,
+    crear: async (r: Receta) => {
+      const blob = await enFichero(r);
+      const suyo = nombre.replace(/\.[^.]*$/, '');
+      await viva.subir(new File([blob], `${suyo}.jpg`, { type: blob.type }), tomada);
+    },
+  };
+  const mesa = useMesa({
+    t,
+    persona,
+    h,
+    bitmap,
+    galeria,
+    lado: LADO_PREVIA,
     guardar: () => void guardar(),
-    comparar: () => comparacion.alternar('original'),
   });
+  useAvisoAlSalir(sucia || mesa.deFrente?.sucia === true);
 
   return (
     <Modal
@@ -350,7 +341,7 @@ export function EditorCifrado({
           <Button
             variant="primary"
             leadingIcon={<Icon name="save" />}
-            disabled={!bitmap || guardando || !sucia}
+            disabled={!bitmap || guardando || !sucia || mesa.deFrente !== null}
             onClick={() => void guardar()}
           >
             {t('gallery.encrypted.saveVersion')}
@@ -358,49 +349,37 @@ export function EditorCifrado({
         </>
       }
     >
-      <div class="flex flex-col gap-4 md:flex-row">
-        <div class="flex min-h-48 min-w-0 flex-1 items-center justify-center">
-          {fallida ? (
-            <div role="alert" class="flex flex-col items-center gap-3 text-sm">
-              <p>{t('editor.loadFailed')}</p>
-              <Button variant="secondary" size="sm" onClick={() => setIntento((n) => n + 1)}>
-                {translate(locale, 'action.retry')}
-              </Button>
-            </div>
-          ) : bitmap ? null : (
-            <Spinner label={t('editor.loading')} />
-          )}
-          {/* La caja mide lo que el lienzo: las fracciones del recorte salen de ella. */}
-          <div
-            class={cx('relative', recorte.recortando && 'cursor-crosshair touch-none select-none')}
-            {...recorte.gestos}
-          >
-            <div ref={contenedor} />
-            <Cortina t={t} c={comparacion} fuente={fuente} />
-            <SobreElLienzo t={t} recorte={recorte} cuadricula={enderezando} />
-          </div>
-        </div>
-        {/* Sin foto no hay nada que ajustar: el panel se ve, y apagado. */}
-        <div
-          inert={!bitmap}
-          class={cx('flex flex-col gap-3 md:w-72 md:shrink-0', !bitmap && 'opacity-50')}
-        >
-          <div class="flex gap-1">
-            <MandosDeHistorial t={t} h={h} />
-            <MandosDeComparar t={t} c={comparacion} />
-          </div>
-          <PanelDeAjustes
+      <div class="border-border flex flex-col overflow-hidden rounded-md border md:h-[65dvh]">
+        <div class="border-border flex shrink-0 justify-end gap-1 border-b p-1">
+          <MandosDeComparar t={t} c={mesa.comparacion} />
+          <MandosDeHistorial
             t={t}
-            locale={locale}
-            persona={persona}
-            h={h}
-            recorte={recorte}
-            fuente={fuente}
-            vista={vista}
-            alEnderezar={setEnderezando}
+            h={mesa.h}
+            abierto={mesa.panel === 'historial'}
+            alAbrir={mesa.alternarHistorial}
           />
-          <p class="text-text-muted text-xs">{t('gallery.encrypted.editHint')}</p>
         </div>
+        <MesaDeEdicion
+          t={t}
+          locale={locale}
+          persona={persona}
+          nombre={nombre}
+          mesa={mesa}
+          deLaFoto={deLaFoto}
+          espera={
+            fallida ? (
+              <div role="alert" class="flex flex-col items-center gap-3 text-sm">
+                <p>{t('editor.loadFailed')}</p>
+                <Button variant="secondary" size="sm" onClick={() => setIntento((n) => n + 1)}>
+                  {translate(locale, 'action.retry')}
+                </Button>
+              </div>
+            ) : (
+              <Spinner label={t('editor.loading')} />
+            )
+          }
+          pie={<p class="text-text-muted text-xs">{t('gallery.encrypted.editHint')}</p>}
+        />
       </div>
       {dialogoConfirmar}
     </Modal>

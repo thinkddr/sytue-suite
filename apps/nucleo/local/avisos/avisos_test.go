@@ -76,6 +76,40 @@ func TestReprogramar(t *testing.T) {
 	}
 }
 
+// Lo que ya sonó no se quita del sistema —borraría de la pantalla un aviso sin leer— y se
+// recuerda un día, para que nadie avise otra vez de lo mismo por otro camino.
+func TestLoQueYaSonoSeRecuerdaUnDia(t *testing.T) {
+	ahora := time.Date(2026, 11, 23, 9, 0, 0, 0, time.UTC)
+	ruta := filepath.Join(t.TempDir(), "avisos.json")
+	s := &sistemaPorEtiqueta{sistemaDePrueba{programados: map[string]Aviso{}}}
+	a := Abrir(ruta, s)
+	if err := a.Reprogramar("calendar", []Aviso{{Clave: "e1", ID: "ab12", Titulo: "Dentista", Cuando: ahora.Add(time.Hour)}}, ahora); err != nil {
+		t.Fatal(err)
+	}
+	if !EstaPuesto(ruta, "ab12", ahora) || EstaPuesto(ruta, "cd34", ahora) {
+		t.Error("lo programado no consta, o consta lo que no está")
+	}
+	for _, c := range []struct {
+		pasan  time.Duration
+		quiero bool
+	}{{2 * time.Hour, true}, {26 * time.Hour, false}} {
+		if err := a.Reprogramar("calendar", nil, ahora.Add(c.pasan)); err != nil {
+			t.Fatal(err)
+		}
+		if len(s.cancelados) != 0 || EstaPuesto(ruta, "ab12", ahora.Add(c.pasan)) != c.quiero {
+			t.Errorf("a las %v: quitados %v, puesto %v", c.pasan, s.cancelados, !c.quiero)
+		}
+	}
+}
+
+// sistemaPorEtiqueta devuelve la etiqueta como identificador, como los de verdad.
+type sistemaPorEtiqueta struct{ sistemaDePrueba }
+
+func (s *sistemaPorEtiqueta) Programar(etiqueta string, a Aviso) (string, error) {
+	_, err := s.sistemaDePrueba.Programar(etiqueta, a)
+	return etiqueta, err
+}
+
 // Nunca más de Maximo: iOS no guarda más.
 func TestMaximo(t *testing.T) {
 	ahora := time.Now()

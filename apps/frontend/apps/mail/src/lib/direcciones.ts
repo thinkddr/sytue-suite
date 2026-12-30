@@ -44,6 +44,15 @@ export function leerDireccion(ficha: string): { nombre: string; correo: string }
   return { nombre: '', correo: ficha.trim() };
 }
 
+/** Dirección formateada para el campo Para/CC del compositor: "Nombre <a@b>" o "a@b". */
+export function addressToField(a: { name?: string | undefined; email: string }): string {
+  const nombre = a.name?.trim();
+  if (!nombre) return a.email;
+  // «Pérez, Ana» va entre comillas, o la coma partiría la dirección en dos.
+  const seguro = /[,;]/.test(nombre) ? `"${nombre.replaceAll('"', '')}"` : nombre;
+  return `${seguro} <${a.email}>`;
+}
+
 export const tieneFormaDeCorreo = (s: string): boolean =>
   /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(s);
 

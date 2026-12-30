@@ -151,6 +151,48 @@ test('álbumes: fijar arriba y buscar sin tildes', async () => {
   expect(titulos()).toEqual(['2']);
 });
 
+test('álbumes: ordenar va en el menú, se marca el puesto y cambia la lista', async () => {
+  servicio.contesta = (metodo, ruta) =>
+    ruta.endsWith('/albums') && metodo === 'GET'
+      ? { items: [album('1', 'Zamora', 2), album('2', 'Alpes', 9)] }
+      : {};
+  await montar(<Albums {...suyo} />);
+  const titulos = () =>
+    [...document.querySelectorAll<HTMLElement>('main a[href*="album?id="]')].map((a) =>
+      new URLSearchParams(a.getAttribute('href')!.split('?')[1]).get('id')!,
+    );
+  await pulsar(t('gallery.options'));
+  const orden = (o: 'recent' | 'title' | 'count') =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]')].find(
+      (x) => x.textContent === t(`albums.sort.${o}`),
+    );
+  expect(document.querySelector('[role="group"]')?.getAttribute('aria-label')).toBe(
+    t('albums.sort.label'),
+  );
+  expect(orden('recent')?.getAttribute('aria-checked')).toBe('true');
+  await pulsar(orden('title'));
+  expect(titulos()).toEqual(['2', '1']);
+  // Marcar no recoge el menú: se prueban varios órdenes mirando la lista.
+  expect(orden('title')?.getAttribute('aria-checked')).toBe('true');
+});
+
+test('álbumes: el «+» pregunta el título y crea', async () => {
+  servicio.contesta = (metodo, ruta) =>
+    ruta.endsWith('/albums')
+      ? metodo === 'POST'
+        ? 'falla'
+        : { items: [album('1', 'Alpes')] }
+      : {};
+  await montar(<Albums {...suyo} />);
+  await pulsar(t('albums.new'));
+  await responder('  Lisboa ', t('albums.create'));
+  expect(servicio.pedidos.filter((p) => p.metodo === 'POST').map((p) => p.cuerpo)).toEqual([
+    { title: 'Lisboa' },
+  ]);
+  // Sin servicio se puede volver a intentar.
+  expect(mando(t('albums.new')).hasAttribute('disabled')).toBe(false);
+});
+
 test('el álbum: la vuelta del editor enfoca la foto; buscar y ordenar cambian el visor', async () => {
   servicio.contesta = (_, ruta) =>
     ruta.endsWith('/assets')

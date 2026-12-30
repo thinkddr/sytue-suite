@@ -352,11 +352,7 @@
     "other": "Προσαρμογή · {count} κρυφές"
   },
   "launcher.disabled": "Απενεργοποιημένο",
-  "launcher.greeting.afternoon": "Καλό απόγευμα",
-  "launcher.greeting.evening": "Καλησπέρα",
-  "launcher.greeting.morning": "Καλημέρα",
   "launcher.heading": "Οι εφαρμογές σας",
-  "launcher.more": "Περισσότερα",
   "launcher.noActivity": "Καμία πρόσφατη δραστηριότητα",
   "launcher.orgOnlyHelp": "Μάθετε περισσότερα",
   "launcher.orgOnlyHelpAria": "Μάθετε περισσότερα: {name}",

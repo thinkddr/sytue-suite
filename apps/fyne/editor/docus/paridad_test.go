@@ -36,6 +36,13 @@ var pendientesDeParidad = map[string]string{
 	"imageRemoveCrop": "web: ídem imageAlign",
 	"imageWrap":       "web: ídem imageAlign",
 
+	"textBoxAlign":  "web: lo que se cambia de un cuadro de texto sale solo con el cursor en uno",
+	"textBoxBorder": "web: ídem textBoxAlign",
+	"textBoxFill":   "web: ídem textBoxAlign",
+	"textBoxMove":   "web: el cuadro se arrastra por su tirador, en la página",
+	"textBoxRemove": "web: ídem textBoxAlign",
+	"textBoxWidth":  "web: ídem textBoxAlign",
+
 	"mergeFinish":     "web: la navegación y el cierre de la combinación salen solo con una combinación en marcha (datos cargados)",
 	"mergeNextRecord": "web: ídem mergeFinish",
 	"mergePrevRecord": "web: ídem mergeFinish",
@@ -52,25 +59,30 @@ var pendientesDeParidad = map[string]string{
 	"tableRowAbove":   "web: ídem tableCellBg",
 	"tableRowBelow":   "web: ídem tableCellBg",
 	"tableSplitCell":  "web: ídem tableCellBg",
+	"tableStyle":      "web: ídem tableCellBg",
 
 	"tableHeader": "web: ídem tableCellBg",
 	"tableSort":   "web: ídem tableCellBg",
 	"tableToText": "web: ídem tableCellBg",
 
+	"linkHeaders": "web: sale solo con el cursor en una sección que no es la primera",
+
 	// Lo que las dos llevan dentro de un desplegable, que la medida no abre.
-	"allCaps":          "web: en el desplegable de «Aa», con las transformaciones de mayúsculas",
-	"smallCaps":        "web: ídem allCaps",
-	"letterSpacing":    "web: ídem allCaps",
-	"listStart":        "web: en el desplegable de los estilos de lista",
-	"paragraphBorder":  "web: en Ajustes y en el desplegable de bordes del párrafo",
-	"paragraphShading": "web: ídem paragraphBorder",
-	"paragraphStyle":   "web: Título y Subtítulo son fichas de la galería de Estilos, como heading",
-	"editLink":         "web: «Insertar enlace» pasa a editarlo con el cursor en uno",
-	"removeLink":       "web: ídem editLink",
-	"moveSection":      "web: los botones de subir y bajar están en el panel Esquema",
+	"allCaps":             "web: en el desplegable de «Aa», con las transformaciones de mayúsculas",
+	"smallCaps":           "web: ídem allCaps",
+	"letterSpacing":       "web: ídem allCaps",
+	"underlineStyle":      "web: en el desplegable de los efectos de texto",
+	"doubleStrike":        "web: ídem underlineStyle",
+	"listStart":           "web: en el desplegable de los estilos de lista",
+	"paragraphBorder":     "web: en Ajustes y en el desplegable de bordes del párrafo",
+	"paragraphShading":    "web: ídem paragraphBorder",
+	"paragraphStyle":      "web: Título y Subtítulo son fichas de la galería de Estilos, como heading",
+	"editLink":            "web: «Insertar enlace» pasa a editarlo con el cursor en uno",
+	"removeLink":          "web: ídem editLink",
+	"moveSection":         "web: los botones de subir y bajar están en el panel Esquema",
+	"suppressLineNumbers": "web: la casilla «Sin números en este párrafo» está en el desplegable de los números de línea",
 
 	// La brecha de verdad de la cinta nativa.
-	"bibSources":    "el botón existe («Fuentes»), pero la web lo encuentra por su `title` («Gestionar fuentes bibliográficas») y los botones de la cinta nativa aún no tienen pista con un texto distinto de su nombre accesible",
 	"scriptsManage": "los scripts de documento (administrar y ejecutar scripts) no tienen todavía control en la cinta nativa; llegaron a la web con el registro de comandos de scripts",
 }
 

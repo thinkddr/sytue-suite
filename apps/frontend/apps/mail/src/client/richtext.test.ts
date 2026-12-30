@@ -50,6 +50,22 @@ test('los estilos en línea de la lista blanca se conservan', () => {
   expect(html).toContain('font-family: Georgia, serif');
 });
 
+// VISTO EN ROJO: «Precio» a secas. El navegador escribe `<font>` al elegir color, tipografía o
+// tamaño en el redactor, y el saneado lo desenvolvía: se veía al escribir y no salía.
+test('el color, la tipografía y el tamaño elegidos salen en el correo', () => {
+  expect(
+    sanitizeHtml('<font color="#b91c1c" face="Georgia, serif" size="5"><b>Precio</b></font>'),
+  ).toBe(
+    '<span style="color: #b91c1c; font-family: Georgia, serif; font-size: 18pt"><b>Precio</b></span>',
+  );
+  // Lo que traiga en `style` manda, y nada se cuela por un atributo.
+  expect(
+    sanitizeHtml('<font color="red;position:fixed" size="+9" style="color: blue">x</font>'),
+  ).not.toMatch(/position:|size/);
+  expect(sanitizeHtml('<font face="url(https://x.example/a)">x</font>')).not.toContain('url(');
+  expect(sanitizeHtml('<p color="red">x</p>')).toBe('<p>x</p>');
+});
+
 test('una imagen https o cid pasa; el resto se descarta ENTERA', () => {
   expect(sanitizeHtml('<img src="https://x.example/a.png" alt="a">')).toContain('src="https://');
   expect(sanitizeHtml('<img src="cid:logo@sytue">')).toContain('cid:logo@sytue');

@@ -30,40 +30,45 @@ import {
   useLongPress,
   usePrompt,
   useToast,
-  withBase,
 } from '@sytue/ui';
-import { rutaDeLogin } from '@sytue/auth/client';
 import { translate, type Locale } from '@sytue/i18n';
-import { bridgeHandoffKey } from '@sytue/offline/vault';
-import { FranjaDelDiarioDeDrive, avisoDeFallo, textosDelDiario } from '@sytue/shell/vault';
 import {
   abrirDriveCifrado,
-  AperturaDriveCifrado,
   driveEnBoveda,
+  entrarSolo,
+  urlDeDesbloqueo,
+} from '@sytue/shell/drive-boveda';
+import { FranjaDelDiarioDeDrive, avisoDeFallo, textosDelDiario } from '@sytue/shell/vault';
+import {
+  AperturaDriveCifrado,
   MAXIMO_A_LA_VISTA,
   MiniaturasCifradas,
+  destinoCifrado,
+  motivoDriveCifrado,
   type DriveCifrado,
   type EstadoDriveCifrado,
   type MotivoDriveCifrado,
 } from '../client/driveCifrado.js';
 import {
   GaleriaCifrada,
+  juntar,
   type AlbumCifrado,
   type EntradaFoto,
   type FotoDeGaleria,
   type IndiceCifrado,
 } from '../client/galeriaCifrada.js';
 import { TOPE_DESCARGA } from '../lib/descargaEnLote.js';
+import { descargarBlob } from '../lib/descargar.js';
 import { estiloDeTesela } from '../lib/filas.js';
 import { useT } from '../i18n/index.js';
 import { apuntado, apuntar } from '../lib/personal.js';
 import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
-import { descargarBlob } from './Visor.js';
 
 const DEPS_DRIVE_CIFRADO = {
   enBoveda: (actor: string, tenant: string | undefined, signal: AbortSignal) =>
     driveEnBoveda(actor, tenant, undefined, signal),
   abrir: (actor: string, tenant: string | undefined) => abrirDriveCifrado({ actor, tenant }),
+  entrarSolo: () => entrarSolo(),
 };
 
 /** Cuántas entradas que faltan se reconstruyen por apertura (cada una descifra el original). */
@@ -88,6 +93,8 @@ export function useDriveCifrado(
   deps: {
     enBoveda: (actor: string, tenant: string | undefined, signal: AbortSignal) => Promise<boolean>;
     abrir: (actor: string, tenant: string | undefined) => Promise<DriveCifrado>;
+    /** Va a por la clave que falta (una vez) y dice si se ha ido. */
+    entrarSolo?: () => boolean;
   } = DEPS_DRIVE_CIFRADO,
 ) {
   const [enBoveda, setEnBoveda] = useState(false);
@@ -104,8 +111,12 @@ export function useDriveCifrado(
     void deps.enBoveda(actor, tenant, vida.signal).then((si) => {
       if (vida.signal.aborted) return;
       setEnBoveda(si);
-      // Lo que cuenta un fallo es el estado (`fase: 'fallo'`), no esta promesa.
-      if (si) void apertura.abrir().catch(() => {});
+      // Lo que cuenta un fallo es el estado (`fase: 'fallo'`), no esta promesa. Si lo que
+      // falta es la clave, se va a por ella sin pedir nada, como Drive y Mail (ADR 0105).
+      if (si)
+        void apertura.abrir().catch((error: unknown) => {
+          if (!vida.signal.aborted && motivoDriveCifrado(error) === 'entrar') deps.entrarSolo?.();
+        });
     });
     return () => {
       vida.abort();
@@ -258,6 +269,15 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
   }, [galeria, cola, cifrado.version]);
 
   const pedir = useCallback((fotos: readonly FotoDeGaleria[]) => cola?.pedir(fotos), [cola]);
+  const reponer = useCallback((fotos: readonly FotoDeGaleria[]) => {
+    setIndice((i) => {
+      if (!i) return i;
+      const estan = new Set(i.fotos.map((f) => f.id));
+      const todas = [...i.fotos, ...fotos.filter((f) => !estan.has(f.id))];
+      todas.sort((a, b) => Date.parse(b.entrada.tomada) - Date.parse(a.entrada.tomada));
+      return { ...i, fotos: todas };
+    });
+  }, []);
 
   return {
     abierta: drive !== null,
@@ -288,33 +308,28 @@ export function useGaleriaCifrada(cifrado: DriveCifradoVivo) {
       setIndice((i) => (i ? { ...i, fotos: i.fotos.filter((f) => !ids.has(f.id)) } : i));
     }, []),
     /** Las que han vuelto de la papelera, a su sitio por fecha. */
-    reponer: useCallback((fotos: readonly FotoDeGaleria[]) => {
-      setIndice((i) => {
-        if (!i) return i;
-        const estan = new Set(i.fotos.map((f) => f.id));
-        const todas = [...i.fotos, ...fotos.filter((f) => !estan.has(f.id))];
-        todas.sort((a, b) => Date.parse(b.entrada.tomada) - Date.parse(a.entrada.tomada));
-        return { ...i, fotos: todas };
-      });
-    }, []),
+    reponer,
+    /** Sube una más, y la pone en la lista. */
+    subir: useCallback(
+      async (fichero: File, tomada?: string): Promise<FotoDeGaleria> => {
+        if (!drive || !galeria) throw new Error('galeria_cerrada');
+        let fila: Record<string, unknown> = {};
+        let entrada: EntradaFoto | null = null;
+        await destinoCifrado(drive, async (suya, contenido) => {
+          fila = tomada ? { ...suya, created_at: tomada } : suya;
+          // Sin ella la foto está subida igual: se rehace al volver a leer la galería.
+          entrada = await galeria.indexar(fila, contenido);
+        }).subir(fichero);
+        const foto = juntar(fila, entrada);
+        reponer([foto]);
+        return foto;
+      },
+      [drive, galeria, reponer],
+    ),
   };
 }
 
 export type GaleriaCifradaViva = ReturnType<typeof useGaleriaCifrada>;
-
-/**
- * Volver a entrar para desbloquear la bóveda, con la vuelta del puente si la hay. La
- * ruta la escribe `rutaDeLogin`, como en la puerta de la bóveda: esta era una copia a
- * mano de aquella que la guardia de @sytue/auth no veía. El prefijo sigue siendo el de
- * `withBase`, que es el que ya tenía.
- */
-function urlDeEntrar(): string {
-  const ruta = rutaDeLogin(window.location.pathname + window.location.search, {
-    desbloquear: true,
-    clavePuente: bridgeHandoffKey(),
-  });
-  return withBase(import.meta.env.BASE_URL, ruta);
-}
 
 export function MotivoDeDriveCifrado({
   locale,
@@ -343,7 +358,7 @@ export function MotivoDeDriveCifrado({
               : t('gallery.encrypted.failed')}
       </span>
       {motivo === 'entrar' ? (
-        <Button size="sm" onClick={() => window.location.assign(urlDeEntrar())}>
+        <Button size="sm" onClick={() => window.location.assign(urlDeDesbloqueo())}>
           {t('gallery.encrypted.signIn')}
         </Button>
       ) : (

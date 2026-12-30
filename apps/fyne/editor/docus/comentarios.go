@@ -13,13 +13,12 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // El panel «Comentarios» es el de `editor` (comentarios.go), que Calcus también monta;
-// aquí queda lo propio del folio: el ancla `<mark data-comment-id>` y las menciones.
+// aquí queda lo propio del folio: el ancla `<mark data-comment-id>`.
 
 // Los nombres de antes, que el panel de revisión y otros siguen usando.
 var (
@@ -38,11 +37,8 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 	if ab.comentarios == nil {
 		ab.comentarios = editor.NuevosComentarios(editor.FuenteComentarios{
 			T: a.t, Loc: a.loc, Svc: a.Svc, ID: ab.id, Lanzar: a.lanzar, Plazo: a.Plazo, Avisos: a.avisos,
-			SinRed: func() bool { return ab.ctx.SinRed },
-			Menciones: func(area *ui.AreaTexto) (fyne.CanvasObject, func(string)) {
-				m := nuevasMenciones(a, area)
-				return m.caja, m.cambio
-			},
+			SinRed:      func() bool { return ab.ctx.SinRed },
+			Dir:         a.Directorio,
 			Resaltar:    ab.folio.ResaltarAncla,
 			QuitarAncla: ab.folio.QuitarAncla,
 			Dibujo:      ab.folio.EstadoAnclaDibujo,
@@ -63,7 +59,7 @@ func (f *Folio) Anclar(id string) string {
 	if !f.haySeleccion() || cita == "" || !f.editable() {
 		return ""
 	}
-	f.porBloques(a, b, func(bl rico.Bloque, e *rico.Edicion) bool {
+	f.enBloques(a, b, func() {}, func(bl rico.Bloque, e *rico.Edicion) bool { // no es un cambio de formato
 		i := rico.Indice(f.bloques, bl.Lugar)
 		desde, hasta := 0, e.Largo()
 		if i == a.b {
@@ -115,30 +111,22 @@ func (a *App) comentarAnclado(ab *abierto, cuerpo string) {
 	_, _ = rand.Read(b)
 	marca := hex.EncodeToString(b)
 	cita := ab.folio.Anclar(marca)
-	a.lanzar(func() {
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
+	a.nuevoComentario(ab).Mandar(func(c context.Context) error {
 		var err error
 		if cita != "" {
 			_, err = a.Svc.CreateAnchoredComment(c, ab.id, cuerpo, marca, cita)
 		} else {
 			_, err = a.Svc.CreateComment(c, ab.id, "", cuerpo)
 		}
-		fyne.Do(func() {
-			if err != nil {
-				ab.folio.QuitarAncla(marca)
-				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("comments.addError"), ""))
-				return
-			}
-			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, a.t("comments.added"), ""))
-			// Se abre el panel para ver el hilo recién creado.
-			ab.ctx.Panel = editor.PanelComentarios
-			ab.marco.Recomponer()
-			if ab.comentarios != nil {
-				ab.comentarios.Recargar()
-			}
-		})
-	})
+		return err
+	}, func() { ab.folio.QuitarAncla(marca) })
+}
+
+func (a *App) nuevoComentario(ab *abierto) editor.NuevoComentario {
+	return editor.NuevoComentario{
+		Ctx: ab.ctx, Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo,
+		Recomponer: ab.marco.Recomponer, Panel: func() *editor.Comentarios { return ab.comentarios },
+	}
 }
 
 // ---- el ancla en un dibujo ----

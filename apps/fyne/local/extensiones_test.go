@@ -24,7 +24,7 @@ func TestLasAppsDeOfficeDeclaranSusFormatos(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		principal, err := os.ReadFile(filepath.Join("..", "cmd-local", dir, "main.go"))
+		principal, err := os.ReadFile(filepath.Join("apps", dir, "ejecutar.go"))
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -48,7 +48,7 @@ func TestCuerpoDeConexion(t *testing.T) {
 			`{"name":"BD","kind":"postgres","config":{"host":"db.test","database":"v","user":"u"}}`,
 		},
 		{
-			"Sytue Bases",
+			"Sytue Dashboards",
 			FormConexion{Clase: "bases", Nombre: "CRM", Secreto: " sbc_inventado "},
 			`{"name":"CRM","kind":"bases","config":{},"credentials":{"secret":"sbc_inventado"}}`,
 		},
@@ -94,6 +94,8 @@ func TestSpecDelFormulario(t *testing.T) {
 		{FormConsulta{Clase: "rest", Metodo: "GET"}, `{"rest":{}}`},
 		{FormConsulta{Clase: "postgres", SQL: " SELECT 1 "}, `{"postgres":{"sql":"SELECT 1"}}`},
 		{FormConsulta{Clase: "postgres", SQL: " "}, ""},
+		{FormConsulta{Clase: "mysql", SQL: "SELECT 1"}, `{"mysql":{"sql":"SELECT 1"}}`},
+		{FormConsulta{Clase: "sqlserver", SQL: "SELECT 1"}, `{"sqlserver":{"sql":"SELECT 1"}}`},
 		{FormConsulta{Clase: "bases"}, `{"bases":{}}`},
 		{FormConsulta{Clase: "gateway", Conjunto: "users"}, `{"gateway":{"spec":{"dataset":"users"}}}`},
 		{FormConsulta{Clase: "gateway"}, ""},

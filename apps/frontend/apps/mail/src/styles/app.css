@@ -109,6 +109,12 @@
   box-shadow: none;
 }
 
+/* El cuerpo del redactor es un lienzo y no un campo: quien dice dónde está el teclado es el
+   cursor. Fuera de capa, como `.sytue-campo-paleta`, para ganarle al aro global. */
+.sytue-mail-lienzo:focus-visible {
+  box-shadow: none;
+}
+
 @media (max-width: 767.98px) {
   .sytue-mail-row-unread:not([aria-selected='true'])::before {
     display: none;

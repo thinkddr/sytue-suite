@@ -179,8 +179,7 @@ async function usar(clave: DocsKey, grupo = ''): Promise<void> {
 const dialogo = (): HTMLElement | null =>
   [...document.querySelectorAll<HTMLElement>('[role="dialog"]')].at(-1) ?? null;
 
-const cinta = (visor: HTMLElement) =>
-  visor.querySelector<HTMLElement>('.sytue-sheet-corners .sytue-sheet-corners')!;
+const cinta = (visor: HTMLElement) => visor.querySelector<HTMLElement>('[data-cinta]')!;
 
 test('todo lo que se puede pulsar en la cinta se encuentra por su nombre', async () => {
   const visor = await abrir();

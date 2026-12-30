@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Los VECTORES COMPARTIDOS con la web: `packages/office/test/vectores/calcus.json`, que
@@ -24,15 +25,6 @@ const rutaVectores = "../../frontend/packages/office/test/vectores/calcus.json"
 
 type vectores struct {
 	Tablas struct {
-		Sanear []struct {
-			Entrada json.RawMessage
-			Sale    json.RawMessage
-		}
-		Totales []struct {
-			Fn      string
-			Valores []json.RawMessage
-			Sale    json.RawMessage
-		}
 		Cabeceras []struct {
 			Entrada []string
 			Sale    []string
@@ -41,16 +33,6 @@ type vectores struct {
 			Existentes []string
 			Sale       string
 		} `json:"nombreLibre"` //nolint:tagliatelle // el nombre lo fija la web
-		Info []struct {
-			Tablas []TablaFmt
-			C, F   int
-			Sale   *struct {
-				Tabla int
-				Papel string
-				Banda bool
-				Col   int
-			}
-		}
 		Crecer []struct {
 			Tabla TablaFmt
 			C, F  int
@@ -95,17 +77,6 @@ type vectores struct {
 				Rect       struct{ C1, R1, C2, R2 int }
 				ColorIndex int `json:"colorIndex"` //nolint:tagliatelle // el nombre lo fija la web
 			}
-		}
-	}
-	Graficos struct {
-		Hoja   [][]json.RawMessage
-		Vistas []struct {
-			Spec json.RawMessage
-			Sale json.RawMessage
-		}
-		Sanear []struct {
-			Entrada json.RawMessage
-			Sale    json.RawMessage
 		}
 	}
 	Funciones struct {
@@ -157,23 +128,6 @@ type vectores struct {
 			Sale  json.RawMessage
 		}
 	} `json:"renombrarHoja"` //nolint:tagliatelle // el nombre lo fija la web
-	Minigraficos struct {
-		Geometria []struct {
-			Valores []float64
-			Tipo    string
-			Sale    struct {
-				Points [][2]float64
-				Bars   []struct {
-					X, Y, W, H float64
-					Neg        bool
-				}
-			}
-		}
-		Sanear []struct {
-			Entrada json.RawMessage
-			Sale    *Minigrafico
-		}
-	}
 }
 
 func leerVectores(t *testing.T) vectores {
@@ -220,25 +174,6 @@ func valorDe(raw json.RawMessage) formula.Value {
 
 func TestVectoresDeTablas(t *testing.T) {
 	v := leerVectores(t)
-	for _, c := range v.Tablas.Sanear {
-		var crudo tablaCruda
-		var got *TablaFmt
-		if json.Unmarshal(c.Entrada, &crudo) == nil {
-			got = crudo.sanear()
-		}
-		if !reflect.DeepEqual(comoJSON(t, got), crudoJSON(c.Sale)) {
-			t.Errorf("sanitizeTable(%s) = %v, la web dice %s", c.Entrada, comoJSON(t, got), c.Sale)
-		}
-	}
-	for _, c := range v.Tablas.Totales {
-		vals := make([]formula.Value, len(c.Valores))
-		for i, raw := range c.Valores {
-			vals[i] = valorDe(raw)
-		}
-		if got, want := valorTotal(c.Fn, vals), valorDe(c.Sale); !reflect.DeepEqual(got, want) {
-			t.Errorf("tableTotalValue(%s, %v) = %#v, la web dice %#v", c.Fn, vals, got, want)
-		}
-	}
 	for _, c := range v.Tablas.Cabeceras {
 		if got := nombresCabecera(c.Entrada); !reflect.DeepEqual(got, c.Sale) {
 			t.Errorf("uniqueHeaderNames(%q) = %q, la web dice %q", c.Entrada, got, c.Sale)
@@ -249,29 +184,8 @@ func TestVectoresDeTablas(t *testing.T) {
 			t.Errorf("uniqueTableName(%q) = %q, la web dice %q", c.Existentes, got, c.Sale)
 		}
 	}
-	for _, c := range v.Tablas.Info {
-		compiladas := compilarTablas(c.Tablas)
-		info, ok := infoTablaEn(compiladas, c.C, c.F)
-		if ok != (c.Sale != nil) {
-			t.Errorf("tableCellInfo(%v, %d, %d): ¿en tabla? %v, la web dice %v", c.Tablas, c.C, c.F, ok, c.Sale != nil)
-			continue
-		}
-		if !ok {
-			continue
-		}
-		i := -1
-		for k, ct := range compiladas {
-			if ct.t.Name == info.ct.t.Name && ct.t.Range == info.ct.t.Range {
-				i = k
-			}
-		}
-		if i != c.Sale.Tabla || info.papel != c.Sale.Papel || info.banda != c.Sale.Banda || info.col != c.Sale.Col {
-			t.Errorf("tableCellInfo(%v, %d, %d) = tabla %d %s banda %v col %d, la web dice %+v",
-				c.Tablas, c.C, c.F, i, info.papel, info.banda, info.col, *c.Sale)
-		}
-	}
 	for _, c := range v.Tablas.Crecer {
-		ct, _ := compilarTabla(c.Tabla)
+		ct, _ := aspecto.CompilarTabla(c.Tabla)
 		r, ok := crecerPorEdicion(ct, c.C, c.F, MinColumnas-1, MinFilas-1) // los topes con los que calcus.ts saca los vectores (25, 99)
 		if ok != (c.Sale != nil) || (ok && (r.C1 != c.Sale.C1 || r.R1 != c.Sale.R1 || r.C2 != c.Sale.C2 || r.R2 != c.Sale.R2)) {
 			t.Errorf("expandRangeForEdit(%s, %d, %d) = %v %v, la web dice %v", c.Tabla.Range, c.C, c.F, r, ok, c.Sale)
@@ -344,158 +258,8 @@ func TestVectoresDeEstructuradas(t *testing.T) {
 	}
 }
 
-func TestVectoresDeMinigraficos(t *testing.T) {
-	v := leerVectores(t)
-	for _, c := range v.Minigraficos.Geometria {
-		g := geometriaMinigrafico(c.Valores, c.Tipo)
-		if len(g.Puntos) != len(c.Sale.Points) || len(g.Barras) != len(c.Sale.Bars) {
-			t.Errorf("sparklineGeom(%v, %s) = %+v, la web dice %+v", c.Valores, c.Tipo, g, c.Sale)
-			continue
-		}
-		for i, p := range g.Puntos {
-			if p != c.Sale.Points[i] {
-				t.Errorf("sparklineGeom(%v, %s) punto %d = %v, la web dice %v", c.Valores, c.Tipo, i, p, c.Sale.Points[i])
-			}
-		}
-		for i, b := range g.Barras {
-			w := c.Sale.Bars[i]
-			if b != (barraMini{X: w.X, Y: w.Y, W: w.W, H: w.H, Neg: w.Neg}) {
-				t.Errorf("sparklineGeom(%v, %s) barra %d = %+v, la web dice %+v", c.Valores, c.Tipo, i, b, w)
-			}
-		}
-	}
-	for _, c := range v.Minigraficos.Sanear {
-		var crudo minigraficoCrudo
-		m, ok := Minigrafico{}, false
-		if json.Unmarshal(c.Entrada, &crudo) == nil {
-			m, ok = crudo.sanear()
-		}
-		if ok != (c.Sale != nil) || (ok && m != *c.Sale) {
-			t.Errorf("sanitizeSparkline(%s) = %+v %v, la web dice %+v", c.Entrada, m, ok, c.Sale)
-		}
-	}
-}
-
-// aJSON es la marca con las claves de `ChartMark`: solo las que tiene su clase.
-func (m marca) aJSON() map[string]any {
-	o := map[string]any{"k": m.K}
-	opc := func() {
-		if m.Op != 0 {
-			o["op"] = m.Op
-		}
-		if m.Stroke != "" {
-			o["stroke"] = m.Stroke
-		}
-		if m.SW != 0 {
-			o["sw"] = m.SW
-		}
-		if m.Title != "" {
-			o["title"] = m.Title
-		}
-	}
-	switch m.K {
-	case "rect":
-		o["x"], o["y"], o["w"], o["h"], o["fill"] = m.X, m.Y, m.W, m.H, m.Fill
-		if m.Title != "" {
-			o["title"] = m.Title
-		}
-	case "path":
-		o["d"], o["fill"] = m.D, m.Fill
-		opc()
-		if m.Round {
-			o["round"] = true
-		}
-	case "circle":
-		o["cx"], o["cy"], o["r"], o["fill"] = m.CX, m.CY, m.R, m.Fill
-		opc()
-	case "line":
-		o["x1"], o["y1"], o["x2"], o["y2"], o["stroke"] = m.X1, m.Y1, m.X2, m.Y2, m.Stroke
-	default:
-		o["x"], o["y"], o["text"], o["size"], o["fill"], o["anchor"] = m.X, m.Y, m.Text, m.Size, m.Fill, m.Anchor
-	}
-	return o
-}
-
-func TestVectoresDeGraficos(t *testing.T) {
-	v := leerVectores(t)
-	get := func(c, f int) formula.Value {
-		if f < len(v.Graficos.Hoja) && c < len(v.Graficos.Hoja[f]) {
-			return valorDe(v.Graficos.Hoja[f][c])
-		}
-		return ""
-	}
-	for _, c := range v.Graficos.Vistas {
-		var crudo graficoCrudo
-		if err := json.Unmarshal(c.Spec, &crudo); err != nil {
-			t.Fatal(err)
-		}
-		g, ok := crudo.sanear()
-		if !ok {
-			t.Fatalf("el gráfico %s no se sanea", c.Spec)
-		}
-		vista := verGrafico(g, get, "Otros", nil, nil)
-		marcas := make([]any, len(vista.Escena.Marcas))
-		for i, m := range vista.Escena.Marcas {
-			marcas[i] = m.aJSON()
-		}
-		leyenda := make([]any, len(vista.Leyenda))
-		for i, it := range vista.Leyenda {
-			leyenda[i] = map[string]any{"name": it.Nombre, "color": it.Color}
-		}
-		series := vista.Series
-		if series == nil {
-			series = []string{}
-		}
-		got := map[string]any{
-			"scene":  map[string]any{"w": vista.Escena.W, "h": vista.Escena.H, "marks": marcas},
-			"legend": leyenda, "seriesNames": series, "empty": vista.Vacio,
-		}
-		want, _ := crudoJSON(c.Sale).(map[string]any)
-		gotJ, _ := comoJSON(t, got).(map[string]any)
-		if reflect.DeepEqual(gotJ, want) {
-			continue
-		}
-		// Se dice la primera diferencia, que es la que sirve.
-		t.Errorf("chartView(%s) no da la escena de la web", c.Spec)
-		for _, k := range []string{"legend", "seriesNames", "empty"} {
-			if !reflect.DeepEqual(gotJ[k], want[k]) {
-				t.Errorf("  %s: %v\n  la web: %v", k, gotJ[k], want[k])
-			}
-		}
-		ge, _ := gotJ["scene"].(map[string]any)
-		we, _ := want["scene"].(map[string]any)
-		if ge["w"] != we["w"] || ge["h"] != we["h"] {
-			t.Errorf("  viewBox %v×%v, la web %v×%v", ge["w"], ge["h"], we["w"], we["h"])
-		}
-		gm, _ := ge["marks"].([]any)
-		wm, _ := we["marks"].([]any)
-		for i := range max(len(gm), len(wm)) {
-			var a, b any
-			if i < len(gm) {
-				a = gm[i]
-			}
-			if i < len(wm) {
-				b = wm[i]
-			}
-			if !reflect.DeepEqual(a, b) {
-				t.Errorf("  marca %d (de %d/%d):\n    aquí:   %v\n    la web: %v", i, len(gm), len(wm), a, b)
-				break
-			}
-		}
-	}
-	for _, c := range v.Graficos.Sanear {
-		var crudo graficoCrudo
-		var got any
-		if json.Unmarshal(c.Entrada, &crudo) == nil {
-			if g, ok := crudo.sanear(); ok {
-				got = g
-			}
-		}
-		if !reflect.DeepEqual(comoJSON(t, got), crudoJSON(c.Sale)) {
-			t.Errorf("sanitizeChartSpec(%s) = %v, la web dice %s", c.Entrada, comoJSON(t, got), c.Sale)
-		}
-	}
-}
+// textosDePrueba son los `TEXTOS_GRAFICO` de la web.
+var textosDePrueba = textosGrafico{Otros: "Otros", Sube: "Sube", Baja: "Baja", Total: "Total", Acumulado: "Acumulado"}
 
 func TestVectoresDeMoverObjetos(t *testing.T) {
 	v := leerVectores(t)
@@ -509,7 +273,7 @@ func TestVectoresDeMoverObjetos(t *testing.T) {
 		cargarAnalisis(&h, leida)
 		h.filtro = leida.Autofilter.sanear()
 		for _, cr := range leida.CondFormats {
-			if r, ok := cr.sanear(); ok {
+			if r, ok := cr.Sanear(); ok {
 				h.condiciones = append(h.condiciones, r)
 			}
 		}
@@ -578,7 +342,7 @@ func TestVectoresDeReferenciasAjenas(t *testing.T) {
 		}
 		moverReferenciasAjenas(&l.f.hojas[1], d)
 		h := l.f.hojas[1].serializar()
-		got := hoja{Cells: h.Cells, CondFormats: h.CondFormats, Validations: h.Validations, Pivots: h.Pivots}
+		got := hoja{Cells: h.Cells, CondFormats: h.CondFormats, Validations: h.Validations, Pivots: h.Pivots, Charts: h.Charts}
 		m, _ := comoJSON(t, got).(map[string]any)
 		delete(m, "name")
 		if want := crudoJSON(c.Sale); !reflect.DeepEqual(m, want) {
@@ -599,7 +363,11 @@ func TestVectoresDeRenombrarHoja(t *testing.T) {
 		lz := libroDePrueba(t, string(v.Libro))
 		lz.Libro.Renombrar(0, c.Nuevo)
 		quiere, _ := crudoJSON(c.Sale).(map[string]any)
-		if got := crudoJSON(json.RawMessage(lz.Serializar())); !reflect.DeepEqual(got, any(quiere)) {
+		got, _ := crudoJSON(json.RawMessage(lz.Serializar())).(map[string]any)
+		for _, h := range got["sheets"].([]any) {
+			delete(h.(map[string]any), "forma") // la pone el guardado (forma.ts), no `renombrarHoja`
+		}
+		if !reflect.DeepEqual(got, quiere) {
 			t.Errorf("Renombrar a %q:\n  aquí:   %v\n  la web: %v", c.Nuevo, got, quiere)
 		}
 	}

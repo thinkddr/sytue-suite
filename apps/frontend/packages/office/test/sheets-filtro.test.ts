@@ -74,6 +74,20 @@ test('entre admite los extremos al revés; «no entre» ignora el texto', () => 
   ]);
 });
 
+test('por el icono del formato condicional; uno que no existe no vale', () => {
+  const celdas = ['arrows:2', 'arrows:1', undefined].map((icon) => ({
+    v: 1,
+    style: icon ? { icon } : undefined,
+  }));
+  expect(pasa({ op: 'icon', icon: 'arrows:2' }, celdas)).toEqual([true, false, false]);
+  expect(sanitizeFilterCond({ op: 'icon', icon: 'arrows:2', color: '#ff0000' })).toEqual({
+    op: 'icon',
+    icon: 'arrows:2',
+  });
+  expect(sanitizeFilterCond({ op: 'icon', icon: 'arrows:3' })).toBeNull();
+  expect(sanitizeFilterCond({ op: 'icon' })).toBeNull();
+});
+
 test('contiene, vacías y no vacías', () => {
   expect(pasa({ op: 'contains', a: 'u' })).toEqual([false, false, false, true, false, false]);
   expect(pasa({ op: 'blank' })).toEqual([false, false, false, false, true, false]);

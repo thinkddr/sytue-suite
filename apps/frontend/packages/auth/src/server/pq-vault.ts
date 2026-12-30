@@ -101,7 +101,7 @@ async function selloDeSesion(
       ]),
     ),
   );
-  return btoa(String.fromCharCode(...new Uint8Array(sello)));
+  return new Uint8Array(sello).toBase64();
 }
 
 /**

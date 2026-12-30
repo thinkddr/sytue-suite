@@ -11,8 +11,11 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // diapoDe arma un modelo de una diapositiva con esas cajas.
@@ -52,7 +55,7 @@ func TestLasFormasSonElSVGDeLaWeb(t *testing.T) {
 		"star", "cylinder", "callout",
 	}
 	for _, f := range formas {
-		svg := svgForma(Caja{Forma: f}, 200, 100)
+		svg := dibujo.Forma{Forma: f}.SVG(200, 100)
 		if !strings.HasPrefix(string(svg), "<svg") {
 			t.Fatalf("%s: SVG raro: %s", f, svg)
 		}
@@ -79,6 +82,42 @@ func TestLasFormasSonElSVGDeLaWeb(t *testing.T) {
 	}
 }
 
+// TestLasPuntasDeUnaLinea: con una línea elegida, un botón por extremo; con las dos puntas se
+// pinta y se guarda como en la web.
+func TestLasPuntasDeUnaLinea(t *testing.T) {
+	e, _, w := montar(t, `{"slides":[{"id":"a","boxes":[{"id":"l","x":10,"y":10,"w":40,"h":20,"kind":"shape","shape":"line","html":""}]}]}`)
+	e.SeleccionarSolo("l")
+	pulsa := func(rotulo string) bool {
+		t.Helper()
+		for _, b := range buscar[*editor.BotonCinta](w.Canvas().Content()) {
+			if b.AccessibilityLabel() == rotulo {
+				test.Tap(b)
+				return true
+			}
+		}
+		return false
+	}
+	if !pulsa(e.t("connector.arrowStart")) || !pulsa(e.t("connector.arrowEnd")) {
+		t.Fatal("no están los botones de las puntas")
+	}
+	guarda(t, "linea-dos-puntas.png", w.Canvas().Capture())
+	if c := comoJSON(e.m.Diapos[0].Cajas[0]); !strings.Contains(c, `"shape":"arrow"`) || !strings.Contains(c, `"startArrow":true`) {
+		t.Errorf("queda %s", c)
+	}
+	en := pintaDiapo(t, e.m, "puntas.png")
+	// Caja de 384×108 en (96, 54): las puntas abren hasta 12 px de cada extremo.
+	for _, x := range []float32{98 + 10, 478 - 10} {
+		if c := en(x, 108-6); !cerca(c, tinta) {
+			t.Errorf("en x=%v no hay punta: %v", x, c)
+		}
+	}
+	pulsa(e.t("connector.arrowStart"))
+	pulsa(e.t("connector.arrowEnd"))
+	if c := comoJSON(e.m.Diapos[0].Cajas[0]); !strings.Contains(c, `"shape":"line"`) || strings.Contains(c, "startArrow") {
+		t.Errorf("sin puntas queda %s", c)
+	}
+}
+
 // TestLasMarcasBonitasSonLasDeLaHoja: `niceTicks` con sus casos del borde.
 func TestLasMarcasBonitasSonLasDeLaHoja(t *testing.T) {
 	casos := []struct {
@@ -92,8 +131,8 @@ func TestLasMarcasBonitasSonLasDeLaHoja(t *testing.T) {
 		{5, 5, []float64{0, 2, 4, 6}},
 	}
 	for _, c := range casos {
-		if got := marcasBonitas(c.lo, c.hi).Marcas; !slices.Equal(got, c.quiero) {
-			t.Errorf("marcasBonitas(%v, %v) = %v, quiero %v", c.lo, c.hi, got, c.quiero)
+		if got := figuras.Marcas(c.lo, c.hi).Marcas; !slices.Equal(got, c.quiero) {
+			t.Errorf("Marcas(%v, %v) = %v, quiero %v", c.lo, c.hi, got, c.quiero)
 		}
 	}
 	if n, _, ok := figuras.Celda("1.234,5"); !ok || n != 1234.5 {
@@ -110,12 +149,12 @@ func TestElGraficoDeArranqueEsElDeLaWeb(t *testing.T) {
 	g := &Grafico{Tipo: "bar", Rejilla: [][]string{
 		{"", "Serie 1"}, {"Ene", "10"}, {"Feb", "15"}, {"Mar", "7"}, {"Abr", "12"},
 	}}
-	rotulos, series := datosGrafico(g)
+	rotulos, series := figuras.Datos(g.Rejilla)
 	if !slices.Equal(rotulos, []string{"Ene", "Feb", "Mar", "Abr"}) || len(series) != 1 ||
 		series[0].Nombre != "Serie 1" || !slices.Equal(series[0].Valores, []float64{10, 15, 7, 12}) {
 		t.Fatalf("datos = %v %+v", rotulos, series)
 	}
-	escritos := escenaDeGrafico(g, 576, 345.6).rotulos("#0A0A0A")
+	escritos := figuras.EscenaDeGrafico(g, 576, 345.6).Rotulos("#0A0A0A")
 	textos := make([]string, 0, len(escritos))
 	for _, r := range escritos {
 		textos = append(textos, r.Texto)
@@ -153,19 +192,5 @@ func TestElDiagramaRepartelosNodos(t *testing.T) {
 	a, b, c := n[0], n[1], n[2]
 	if math.Abs((a.X+a.W/2)-((b.X+b.W/2+c.X+c.W/2)/2)) > 0.01 || b.Y <= a.Y {
 		t.Errorf("A no está centrado encima de sus hijos: %+v %+v %+v", a, b, c)
-	}
-}
-
-// TestElConectorSaleDelBordeQueMira: un recto entre dos cajas en fila sale por el
-// borde derecho de la primera y entra por el izquierdo de la segunda.
-func TestElConectorSaleDelBordeQueMira(t *testing.T) {
-	a := rectC{0, 0, 100, 50}
-	b := rectC{300, 0, 100, 50}
-	r := rutaConector(extremoC{rect: &a}, extremoC{rect: &b}, "straight")
-	if r.d != "M 100 25 L 300 25" {
-		t.Errorf("ruta = %q", r.d)
-	}
-	if r.final.ang != 0 || math.Abs(r.inicio.ang-math.Pi) > 1e-9 {
-		t.Errorf("ángulos de las puntas: inicio %v, final %v", r.inicio.ang, r.final.ang)
 	}
 }

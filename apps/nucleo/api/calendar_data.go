@@ -75,6 +75,12 @@ type CalendarSerieData interface {
 	DividirSerie(ctx context.Context, calendario, uid string, ocurrencia time.Time, recorte string, in EventInput) (Event, error)
 }
 
+// CalendarProximosData son los recordatorios que vienen (UpcomingReminders). Una fachada
+// privada sin él sigue fallando cerrada.
+type CalendarProximosData interface {
+	UpcomingReminders(ctx context.Context, dias int) ([]Reminder, error)
+}
+
 // CalendarFiltroData es la búsqueda de eventos con calendario y tramo
 // (SearchEventsFiltrada). Una fachada privada sin él sigue fallando cerrada.
 type CalendarFiltroData interface {

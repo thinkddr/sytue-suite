@@ -48,6 +48,8 @@ type servicioFalso struct {
 	alEscuchar     func(llegar func()) // lo que «llega» por el flujo de Llegadas
 	errBuscar      error
 	errLista       error
+	errCambios     error
+	cambiados      []api.MailMessage // lo que trae el delta
 	errTriaje      error
 	errMover       error // solo MoveMany: lo que falla después de crear una regla
 	baja           api.MailBaja
@@ -159,7 +161,7 @@ func (s *servicioFalso) Quota(context.Context) (api.MailQuota, error) {
 
 func (s *servicioFalso) Changes(context.Context, string) (api.MailCambios, error) {
 	s.apuntar("Changes")
-	return api.MailCambios{State: "s1"}, nil
+	return api.MailCambios{State: "s1", Changed: s.cambiados}, s.errCambios
 }
 
 func (s *servicioFalso) MoveMany(_ context.Context, ids []string, carpeta string) error {
@@ -267,6 +269,9 @@ func (s *servicioFalso) CancelOutbound(_ context.Context, id string) error {
 
 func (s *servicioFalso) Schedule(_ context.Context, de string, dest []string, _ []byte, cuando time.Time) (api.MailEnvio, error) {
 	s.apuntar("Schedule", append([]string{de, cuando.UTC().Format(time.RFC3339)}, dest...)...)
+	if s.errEnvio != nil {
+		return api.MailEnvio{}, s.errEnvio
+	}
 	return api.MailEnvio{Status: "scheduled", ID: "p1", ReleaseAt: cuando}, nil
 }
 
@@ -895,19 +900,25 @@ func TestElCuerpoRespetaLosSaltos(t *testing.T) {
 	}
 }
 
-// TestElEsqueletoMideLaFila ata el esqueleto al literal de la web. Estuvo en 83 aquí
-// después de que la web lo corrigiera a 83, porque nadie lo comparaba.
+// TestElEsqueletoMideLaFila ata el esqueleto a la fila que va a venir, aquí y en la web.
+//
+// VISTO EN ROJO con los 83 y 51 de cuando el triaje reservaba su línea y, en el teléfono, con la
+// fila del escritorio: la lista saltaba al llegar los datos.
 func TestElEsqueletoMideLaFila(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/apps/mail/src/components/MessageList.tsx")
-	m := regexp.MustCompile(`compacta \? 'h-\[([0-9.]+)px\]' : 'h-\[([0-9.]+)px\]'`).FindStringSubmatch(fuente)
+	m := regexp.MustCompile(`compacta \? 'h-\[([0-9.]+)px\] max-md:h-\[([0-9.]+)px\]' : 'h-\[([0-9.]+)px\] max-md:h-([0-9]+)'`).FindStringSubmatch(fuente)
 	if m == nil {
 		t.Fatal("MessageList.tsx ya no escribe el alto del esqueleto como h-[Npx]: hay que rehacer el espejo")
 	}
-	if m[2] != "83" || AltoEsqueleto != 83 {
-		t.Errorf("la web pinta el esqueleto a %spx y aquí a %v", m[2], AltoEsqueleto)
+	for i, alto := range []float32{AltoFilaCompacta, altoFilaMovilCompacta, AltoFilaConversacion(), AltoFilaMovil / tema.Espacio(1)} {
+		if m[i+1] != strconv.Itoa(int(alto+0.5)) {
+			t.Errorf("la web pinta el esqueleto a %s y la fila mide %v (caso %d)", m[i+1], alto, i)
+		}
 	}
-	if m[1] != "51" || AltoFilaCompacta != 51 {
-		t.Errorf("la web pinta el esqueleto compacto a %spx y aquí a %v", m[1], AltoFilaCompacta)
+	for i, alto := range []float32{AltoFilaConversacion(), AltoFilaCompacta, AltoFilaMovil, altoFilaMovilCompacta} {
+		if e := nuevoEsqueleto("", i%2 == 1, i > 1); e.MinSize().Height != FilasEsqueleto*alto {
+			t.Errorf("las filas del caso %d piden %v y las de verdad %v", i, e.MinSize().Height, FilasEsqueleto*alto)
+		}
 	}
 	if AltoEsqueleto != AltoFilaConversacion() {
 		t.Errorf("el esqueleto mide %v y la fila %v: el layout salta al llegar los datos", AltoEsqueleto, AltoFilaConversacion())
@@ -921,7 +932,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 		`<Skeleton height="12px" width="([0-9.]+)px" />\s*` +
 		`</div>\s*` +
 		`<Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\s*` +
-		`\{compacta \? null : <Skeleton height="12px" width="([0-9.]+)%" class="mt-2" />\}`).FindStringSubmatch(fuente)
+		`\{compacta \? null : \(\s*<Skeleton height="12px" width="([0-9.]+)%" class="mt-2 max-md:hidden" />\s*\)\}`).FindStringSubmatch(fuente)
 	if barras == nil {
 		t.Fatal("MessageList.tsx ya no pinta la meta en la línea del remitente del esqueleto: hay que rehacer el espejo")
 	}
@@ -934,7 +945,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 	}
 	l1p, meta, l2p, l3p := num(barras[1])/100, num(barras[2]), num(barras[3])/100, num(barras[4])/100
 
-	e := nuevoEsqueleto("Cargando conversaciones…", false)
+	e := nuevoEsqueleto("Cargando conversaciones…", false, false)
 	const ancho float32 = 600
 	e.Resize(fyne.NewSize(ancho, FilasEsqueleto*AltoEsqueleto))
 	if e.MinSize().Height != FilasEsqueleto*AltoEsqueleto {
@@ -953,7 +964,7 @@ func TestElEsqueletoMideLaFila(t *testing.T) {
 	for i := range FilasEsqueleto {
 		f := objs[6*i : 6*i+6]
 		avatar, l1, me, l2, l3 := f[0], f[1], f[2], f[3], f[4]
-		if avatar.Size() != ui.MedidaAvatar(ui.AvatarMD) {
+		if avatar.Size() != ui.MedidaAvatar(ui.AvatarSM) {
 			t.Errorf("fila %d: el avatar mide %v", i, avatar.Size())
 		}
 		x := l1.Position().X
@@ -1119,5 +1130,42 @@ func TestLasFechasDeUnCorreoSonLasDeAqui(t *testing.T) {
 	}
 	if !MensajeDe(api.MailMessage{ID: "m2"}).Recibido.IsZero() {
 		t.Error("sin fecha, sigue sin ella")
+	}
+}
+
+// TestElEsqueletoDelTelefonoEsElDelTelefono: la bandeja que carga en el teléfono lleva el avatar
+// cuadrado de 40 donde irá el de verdad. VISTO EN ROJO: salía el del escritorio.
+func TestElEsqueletoDelTelefonoEsElDelTelefono(t *testing.T) {
+	b := NuevaBandeja(traductor(t), "es")
+	b.Estado = Cargando
+	w := test.NewTempWindow(t, b)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 744))
+	b.ModoMovil = true
+	b.Refresh()
+	if !b.r.esqueleto.Visible() {
+		t.Fatal("no se ve el esqueleto")
+	}
+	a := test.WidgetRenderer(b.r.esqueleto).Objects()[0].(*canvas.Rectangle)
+	if a.Size() != fyne.NewSquareSize(40) || a.Position().X != margenFilaMovil || a.CornerRadius != 0.26*40 {
+		t.Errorf("el avatar mide %v, está a %v y lleva una esquina de %v", a.Size(), a.Position().X, a.CornerRadius)
+	}
+}
+
+type servicioConNombres struct{ *servicioFalso }
+
+func (servicioConNombres) NombreDe(direccion string) string {
+	return map[string]string{"ada@example.org": "Ada Lovelace", "ventas@example.org": "Ventas"}[direccion]
+}
+
+// Con varias cuentas propias (Sytue Office), cada una firma con su nombre.
+//
+// VISTO EN ROJO: el correo de Sytue Office salía sin nombre desde cualquiera.
+func TestCadaCuentaPropiaFirmaConSuNombre(t *testing.T) {
+	b, _ := buzonDePrueba(t, servicioConNombres{servicioDeEjemplo()})
+	for de, nombre := range map[string]string{"ada@example.org": "Ada Lovelace", "ventas@example.org": "Ventas", "otra@example.org": ""} {
+		if _, s, _, err := b.componer(Borrador{De: de, Para: "luis@obra.example"}, false); err != nil || s.DeNombre != nombre {
+			t.Errorf("desde %s firma %q: %v", de, s.DeNombre, err)
+		}
 	}
 }

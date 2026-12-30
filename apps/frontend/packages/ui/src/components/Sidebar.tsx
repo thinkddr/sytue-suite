@@ -313,11 +313,10 @@ export function SidebarItem({
     </>
   );
   const className = cx(
-    // Radio, relleno y barra de señal son tokens de FORMA: píldora sin barra en «Marco»,
-    // radio 9 con la barra ámbar en «Carril» (theme.css, «Tokens de forma»).
-    // El PESO va en cada estado y no aquí: el del ítem activo es un token de forma, y dos
+    // Radio, relleno y barra de señal son tokens (theme.css, «Tokens de forma»).
+    // El PESO va en cada estado y no aquí: el del ítem activo es un token, y dos
     // utilidades de `font-weight` en el mismo elemento se resolverían por el orden de la hoja.
-    'rounded-nav relative flex items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-base marco:max-md:rounded-full pointer-coarse:min-h-[max(44px,2.75rem)]',
+    'rounded-nav relative flex items-center gap-2 px-[var(--sytue-nav-pad)] py-2 text-base pointer-coarse:min-h-[max(44px,2.75rem)]',
     'transition-colors duration-150 focus-visible:outline-none',
     // El anillo del CROMO, no el global: sobre el carril el primario de foco no se
     // ve, y ahí el token es blanco.
@@ -332,8 +331,6 @@ export function SidebarItem({
         ? // La barra ámbar de 3px del item activo (docs/design.md §3.2): el velo blanco
           // solo se distingue del carril por un paso de tono, y la barra es lo que dice
           // «estás aquí» de un vistazo.
-          // En «Marco» no hay barra: «estás aquí» lo dicen el velo y la NEGRITA
-          // (`--sytue-nav-active-weight`: 650 en Marco, 500 en Carril).
           'sytue-nav-current bg-sidebar-active text-sidebar-active-fg [font-weight:var(--sytue-nav-active-weight)] before:bg-indicator before:absolute before:top-2 before:bottom-2 before:left-0 before:w-[var(--sytue-nav-indicator)] before:rounded-full before:content-[""]'
         : // En reposo, atenuado: sobre el carril todo es blanco, y si los ítems fueran
           // tan blancos como el activo, a este solo lo delataría el velo.

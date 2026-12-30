@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"io"
 	"maps"
 	"net/http"
@@ -80,15 +82,15 @@ func (p *PDF) Motor(ctx context.Context, ruta string, campos map[string]string, 
 // compartido: una A4 a ×2 son 8 MiB de mapa de bits mientras se dibuja.
 const PDFMaxPNGPorLote = localpdf.MaxPNGViewPages
 
-// RenderPNG dibuja un LOTE de páginas («1-4») RASTERIZADAS. Devuelve número de página →
-// PNG; una página que el motor no supo dibujar no está en el mapa, y el lote sigue.
+// Dibujar dibuja un LOTE de páginas («1-4») RASTERIZADAS. Devuelve número de página → imagen, que es
+// de quien llama; una página que el motor no supo dibujar no está en el mapa, y el lote sigue.
 //
 // Es la salida para quien no tiene un motor de SVG con texto detrás: el SVG de
 // [PDF.Render] lleva el texto como `<text>`, y el pintor de Fyne no lo dibuja. `escala`
 // 1 son 72 ppp, o sea un píxel por punto: para pintar a píxel de dispositivo se pide el
 // zoom por la escala de la pantalla.
-func (p *PDF) RenderPNG(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error) {
-	return p.renderPNG(ctx, doc, map[string]string{"paginas": paginas, "clave": clave}, escala)
+func (p *PDF) Dibujar(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string) (map[int]image.Image, error) {
+	return p.dibujar(ctx, doc, map[string]string{"paginas": paginas, "clave": clave}, escala)
 }
 
 // PDFComoSeVe es lo que quien mira ha elegido ver; a cero, el documento tal cual.
@@ -98,8 +100,8 @@ type PDFComoSeVe struct {
 	LineasFinas bool
 }
 
-// RenderPNGComo es [PDF.RenderPNG] como lo ve quien mira.
-func (p *PDF) RenderPNGComo(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string, como PDFComoSeVe) (map[int][]byte, error) {
+// DibujarComo es [PDF.Dibujar] como lo ve quien mira.
+func (p *PDF) DibujarComo(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string, como PDFComoSeVe) (map[int]image.Image, error) {
 	campos := map[string]string{"paginas": paginas, "clave": clave}
 	if como.SinComentarios {
 		campos["anotaciones"] = string(localpdf.ComentariosOcultos)
@@ -107,16 +109,19 @@ func (p *PDF) RenderPNGComo(ctx context.Context, doc PDFFichero, paginas string,
 	if como.LineasFinas {
 		campos["lineas"] = localpdf.ThinLines
 	}
-	return p.renderPNG(ctx, doc, campos, escala)
+	return p.dibujar(ctx, doc, campos, escala)
 }
 
-// RenderPNGFirmado es [PDF.RenderPNG] del documento como estaba al ponerle la firma n, desde uno.
-func (p *PDF) RenderPNGFirmado(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string, firma int) (map[int][]byte, error) {
-	return p.renderPNG(ctx, doc, map[string]string{"paginas": paginas, "clave": clave, "firma": strconv.Itoa(firma)}, escala)
+// DibujarFirmado es [PDF.Dibujar] del documento como estaba al ponerle la firma n, desde uno.
+func (p *PDF) DibujarFirmado(ctx context.Context, doc PDFFichero, paginas string, escala float64, clave string, firma int) (map[int]image.Image, error) {
+	return p.dibujar(ctx, doc, map[string]string{"paginas": paginas, "clave": clave, "firma": strconv.Itoa(firma)}, escala)
 }
 
-func (p *PDF) renderPNG(ctx context.Context, doc PDFFichero, campos map[string]string, escala float64) (map[int][]byte, error) {
+func (p *PDF) dibujar(ctx context.Context, doc PDFFichero, campos map[string]string, escala float64) (map[int]image.Image, error) {
 	campos["escala"], campos["formato"] = strconv.FormatFloat(escala, 'f', -1, 64), "png"
+	if p.drive.data != nil {
+		return p.dibujarAqui(ctx, doc, campos)
+	}
 	r, err := p.Motor(ctx, "/pdf/render", campos, nil, doc)
 	if err != nil {
 		return nil, err
@@ -127,17 +132,15 @@ func (p *PDF) renderPNG(ctx context.Context, doc PDFFichero, campos map[string]s
 	if err := json.Unmarshal(r.Datos, &lote); err != nil {
 		return nil, fmt.Errorf("api: el lote de páginas no es JSON: %w", err)
 	}
-	out := make(map[int][]byte, len(lote.Paginas))
+	out := make(map[int]image.Image, len(lote.Paginas))
 	for n, b64 := range lote.Paginas {
 		i, err := strconv.Atoi(n)
 		if err != nil {
 			continue
 		}
-		png, err := base64.StdEncoding.DecodeString(b64)
-		if err != nil {
-			continue
+		if img, err := png.Decode(base64.NewDecoder(base64.StdEncoding, strings.NewReader(b64))); err == nil {
+			out[i] = img
 		}
-		out[i] = png
 	}
 	return out, nil
 }

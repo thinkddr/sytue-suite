@@ -352,11 +352,7 @@
     "other": "Aanpassen · {count} verborgen"
   },
   "launcher.disabled": "Uitgeschakeld",
-  "launcher.greeting.afternoon": "Goedemiddag",
-  "launcher.greeting.evening": "Goedenavond",
-  "launcher.greeting.morning": "Goedemorgen",
   "launcher.heading": "Je apps",
-  "launcher.more": "Meer",
   "launcher.noActivity": "Geen recente activiteit",
   "launcher.orgOnlyHelp": "Meer informatie",
   "launcher.orgOnlyHelpAria": "Meer informatie over {name}",

@@ -137,7 +137,9 @@ func (b *Buzon) renombrarBusqueda(consulta string) {
 	}
 	cuerpo := ui.GrupoCampo(t.T("common.name", nil), false, nombre, consulta, "")
 	d = ui.NuevoDialogo(t.T("savedSearch.rename", nil), cuerpo).
-		Con(ui.DialogoSM, ui.NuevoBoton(t.T("common.save", nil), guardar).Con(ui.Primario, ui.TallaMD))
+		Con(ui.DialogoSM, container.New(ui.PieAcciones{},
+			ui.NuevoBoton(t.T("common.cancel", nil), func() { d.Cerrar() }).Con(ui.Fantasma, ui.TallaMD),
+			ui.NuevoBoton(t.T("common.save", nil), guardar).Con(ui.Primario, ui.TallaMD)))
 	d.RotuloCerrar = t.T("ui.close", nil)
 	d.Mostrar(lienzo)
 	lienzo.Focus(nombre)

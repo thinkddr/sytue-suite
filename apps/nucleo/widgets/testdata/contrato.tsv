@@ -1,8 +1,9 @@
 # Contrato del snapshot de los widgets nativos (formato 3): los mismos casos los
 # corren Go (contrato_test.go), Java (WidgetSnapshotPrueba.java) y Swift
 # (SnapshotTests.swift). Columnas separadas por tabuladores; «-» es la cadena vacía.
-# visible  caso  epoca  confirmada  marca  cerrada  bloqueo  version  active  generation  updated_at  expires_at  now  esperado
-#   (producto «mail» y un contador «unread» de 3; el contenido lo prueba cada lector)
+# visible  caso  epoca  confirmada  marca  cerrada  bloqueo  equipo  version  active  generation  updated_at  expires_at  now  esperado
+#   (producto «mail» y un contador «unread» de 3; el contenido lo prueba cada lector.
+#   `equipo` es la época de `equipo.epoca`, sin cuenta: si la hay, solo vale lo suyo)
 # rancio   caso  updated_at  now  esperado
 # vigente  caso  zona  start_at  end_at  all_day  now  esperado
 #   (producto «calendar»; el día completo es flotante: medianoche UTC)
@@ -15,26 +16,41 @@
 #   (lo que una fila deja pedir desde el widget, ADR 0096; «-» es sin el campo. Un snapshot
 #   con una fila de acción inválida no se enseña. La cola que escriben los lectores está en
 #   cola.json, byte a byte)
-visible	valido	e1	m1	m1	0	0	3	1	e1	1792500000	1792500120	1792500000	1
-visible	24h justas	e1	m1	m1	0	0	3	1	e1	1792500000	1792586400	1792500000	1
-visible	24h y 1 s	e1	m1	m1	0	0	3	1	e1	1792500000	1792586401	1792500000	0
-visible	visto al ultimo segundo	e1	m1	m1	0	0	3	1	e1	1792500000	1792586400	1792586399	1
-visible	visto a las 24h	e1	m1	m1	0	0	3	1	e1	1792500000	1792586400	1792586400	0
-visible	caducado	e1	m1	m1	0	0	3	1	e1	1792500000	1792500000	1792500000	0
-visible	formato v2	e1	m1	m1	0	0	2	1	e1	1792500000	1792500120	1792500000	0
-visible	formato v4	e1	m1	m1	0	0	4	1	e1	1792500000	1792500120	1792500000	0
-visible	inactivo	e1	m1	m1	0	0	3	0	e1	1792500000	1792500120	1792500000	0
-visible	otra epoca	e1	m1	m1	0	0	3	1	e0	1792500000	1792500120	1792500000	0
-visible	sin epoca	-	m1	m1	0	0	3	1	-	1792500000	1792500120	1792500000	0
-visible	renovado: otra marca confirmada	e1	m2	m2	0	0	3	1	e1	1792500000	1792500120	1792500000	1
-visible	sin confirmar	e1	m0	m1	0	0	3	1	e1	1792500000	1792500120	1792500000	0
-visible	sin marca	e1	-	-	0	0	3	1	e1	1792500000	1792500120	1792500000	0
-visible	cerrada	e1	m1	m1	1	0	3	1	e1	1792500000	1792500120	1792500000	0
-visible	bloqueo	e1	m1	m1	0	1	3	1	e1	1792500000	1792500120	1792500000	0
-visible	reloj 5 s por delante	e1	m1	m1	0	0	3	1	e1	1792500005	1792500120	1792500000	1
-visible	del futuro	e1	m1	m1	0	0	3	1	e1	1792500006	1792500120	1792500000	0
-visible	sin fecha	e1	m1	m1	0	0	3	1	e1	0	1792500120	1792500000	0
-visible	caduca antes de escribirse	e1	m1	m1	0	0	3	1	e1	1792500000	1792499999	1792499990	0
+# orden    caso  zona  now  filas  esperado
+#   (producto «calendar»; cada fila es letra:start_at:end_at:all_day y lo esperado, las
+#   letras que quedan en su orden: por día —lo que ya empezó cuenta como de hoy— y, dentro
+#   del día, primero lo que tiene hora y después lo de día completo o de 24 h o más)
+# contador caso  zona  kind  updated_at  now  esperado
+#   («events» son los eventos de hoy: solo se enseña el día en que se publicó)
+# mes      caso  zona  now  calendar  calendar_next  esperado
+#   (qué rejilla se pinta, la que es del mes de `now`; «-», ninguna: el mes sin puntos)
+visible	valido	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792500120	1792500000	1
+visible	24h justas	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792586400	1792500000	1
+visible	24h y 1 s	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792586401	1792500000	0
+visible	visto al ultimo segundo	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792586400	1792586399	1
+visible	visto a las 24h	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792586400	1792586400	0
+visible	caducado	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792500000	1792500000	0
+visible	formato v2	e1	m1	m1	0	0	-	2	1	e1	1792500000	1792500120	1792500000	0
+visible	formato v4	e1	m1	m1	0	0	-	4	1	e1	1792500000	1792500120	1792500000	0
+visible	inactivo	e1	m1	m1	0	0	-	3	0	e1	1792500000	1792500120	1792500000	0
+visible	otra epoca	e1	m1	m1	0	0	-	3	1	e0	1792500000	1792500120	1792500000	0
+visible	sin epoca	-	m1	m1	0	0	-	3	1	-	1792500000	1792500120	1792500000	0
+visible	renovado: otra marca confirmada	e1	m2	m2	0	0	-	3	1	e1	1792500000	1792500120	1792500000	1
+visible	sin confirmar	e1	m0	m1	0	0	-	3	1	e1	1792500000	1792500120	1792500000	0
+visible	sin marca	e1	-	-	0	0	-	3	1	e1	1792500000	1792500120	1792500000	0
+visible	cerrada	e1	m1	m1	1	0	-	3	1	e1	1792500000	1792500120	1792500000	0
+visible	bloqueo	e1	m1	m1	0	1	-	3	1	e1	1792500000	1792500120	1792500000	0
+visible	reloj 5 s por delante	e1	m1	m1	0	0	-	3	1	e1	1792500005	1792500120	1792500000	1
+visible	del futuro	e1	m1	m1	0	0	-	3	1	e1	1792500006	1792500120	1792500000	0
+visible	sin fecha	e1	m1	m1	0	0	-	3	1	e1	0	1792500120	1792500000	0
+visible	caduca antes de escribirse	e1	m1	m1	0	0	-	3	1	e1	1792500000	1792499999	1792499990	0
+visible	sin cuenta	-	-	-	0	0	q1	3	1	q1	1792500000	1792500120	1792500000	1
+visible	sin cuenta: ni cierre ni bloqueo	e1	m0	m1	1	1	q1	3	1	q1	1792500000	1792500120	1792500000	1
+visible	sin cuenta: lo de la cuenta	e1	m1	m1	0	0	q1	3	1	e1	1792500000	1792500120	1792500000	0
+visible	con cuenta: lo de este equipo	e1	m1	m1	0	0	-	3	1	q1	1792500000	1792500120	1792500000	0
+visible	sin cuenta: otra epoca	-	-	-	0	0	q2	3	1	q1	1792500000	1792500120	1792500000	0
+visible	sin cuenta: epoca ilegible	e1	m1	m1	0	0	?	3	1	e1	1792500000	1792500120	1792500000	0
+visible	sin cuenta: caducado	-	-	-	0	0	q1	3	1	q1	1792500000	1792500000	1792500000	0
 rancio	recien	1792500000	1792500000	0
 rancio	14 min 59 s	1792500000	1792500899	0
 rancio	15 min	1792500000	1792500900	1
@@ -104,3 +120,23 @@ accion	un espacio	a 7	complete	0
 accion	una comilla	a"7	complete	0
 accion	no ascii	ñ1	complete	0
 accion	marcador de cifrado con igual	enc:v1:abc=	complete	0
+orden	las vacaciones en curso no tapan la reunion	Europe/Madrid	1793953800	v:1793577600:1794614400:1,r:1793955600:1793959200:0	rv
+orden	en un dia, primero lo que tiene hora	Europe/Madrid	1793953800	f:1793923200:1794009600:1,r:1793955600:1793959200:0,m:1794038400:1794042000:0	rfm
+orden	lo de hoy antes que lo de manana	Europe/Madrid	1793953800	v:1793577600:1794614400:1,m:1794038400:1794042000:0	vm
+orden	en curso antes que lo siguiente	Europe/Madrid	1793953800	r:1793955600:1793959200:0,c:1793952000:1793955600:0	cr
+orden	un congreso de varios dias es como uno de dia completo	Europe/Madrid	1793953800	g:1793779200:1794157200:0,r:1793955600:1793959200:0	rg
+orden	una guardia de noche no es de varios dias	Europe/Madrid	1793953800	n:1793912400:1793959200:0,r:1793955600:1793959200:0	nr
+orden	al dia siguiente se reordena	Europe/Madrid	1794006005	r:1793955600:1793959200:0,v:1793577600:1794614400:1,m:1794038400:1794042000:0	mv
+orden	dia completo flotante al oeste	America/New_York	1793926800	f:1793923200:1794009600:1,h:1793930400:1793934000:0,m:1793973600:1793977200:0	hmf
+orden	a igual inicio, el que antes acaba	Europe/Madrid	1793953800	a:1793955600:1793962800:0,b:1793955600:1793959200:0	ba
+orden	sin fechas, al final del dia	Europe/Madrid	1793953800	s:0:0:0,r:1793955600:1793959200:0,m:1794038400:1794042000:0	rsm
+contador	eventos de hoy, el mismo dia	Europe/Madrid	events	1794005400	1794005999	1
+contador	eventos de hoy, pasada la medianoche	Europe/Madrid	events	1794005400	1794006000	0
+contador	la medianoche es la local	America/New_York	events	1794005400	1794009600	1
+contador	los demas no caducan al cambiar de dia	Europe/Madrid	unread	1794005400	1794038400	1
+mes	el mes en curso	Europe/Madrid	1796079599	2026-11	2026-12	2026-11
+mes	el dia 1, el siguiente	Europe/Madrid	1796079600	2026-11	2026-12	2026-12
+mes	el dia 1, sin el siguiente	Europe/Madrid	1796079600	2026-11	-	-
+mes	el cambio de mes es el local	America/New_York	1796079600	2026-11	2026-12	2026-11
+mes	de diciembre a enero	Europe/Madrid	1798758000	2026-12	2027-01	2027-01
+mes	sin rejilla	Europe/Madrid	1793953800	-	-	-

@@ -25,7 +25,7 @@
  * tres bandas de lo propio con lo último del servidor (./fusion.ts).
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { descargarExport } from '../exportName';
+import { descargarExport, imprimirExport } from '../exportName';
 import { useToast } from '@sytue/ui';
 import { currentConnectivity } from '@sytue/offline';
 import { useT } from '../context';
@@ -38,9 +38,11 @@ import type {
   CursorDots,
   CursorPos,
   DocStateResponse,
+  EditorContext,
   ExportFormat,
   Peer,
   PeerCursor,
+  PartePdf,
   SaveState,
   SequencedOp,
   VersionItem,
@@ -49,10 +51,11 @@ import { startCollab, type CollabHandle } from './collab';
 import { fijarPropietario, fijarYo, olvidarProteccion, sobreProteccion } from './proteccion';
 import { cabeEnUnLote, claveLww, CoEdicion } from './coedicion';
 import { CoedicionModelo, mismoContenido, type Registro } from './fusion';
+import type { ComentarioImportado } from '../../lib/comentarios-importados';
 import type { OpRGA } from './rga';
 import { hacerCopia } from '../../lib/copia';
 import { esAnclaDeBoveda } from './anclaDrive';
-import { driveEnBoveda } from './driveEnBoveda';
+import { calentarDriveCifrado, driveEnBoveda } from '@sytue/shell/drive-boveda';
 import type * as ModuloDriveCifradoNs from './driveCifrado';
 import type { LineasDelDiario } from '@sytue/shell/vault';
 
@@ -131,6 +134,8 @@ export interface UseDocumentResult {
   savingToDrive: boolean;
   /** Devuelve lo editado al fichero de Drive del que salió (nueva versión allí). */
   saveToDrive: () => Promise<void>;
+  /** Abre el Drive cifrado antes de que se pulse «Guardar en Drive»; sin él, nada. */
+  prepareDrive: () => void;
   /** El Drive de quien edita está en la bóveda (ADR 0086): se guarda cifrando aquí. */
   driveCifrado: boolean;
   title: string;
@@ -150,6 +155,7 @@ export interface UseDocumentResult {
   sendCursor: (pos: CursorPos) => void;
   comments: CommentItem[];
   addComment: (body: string, anchor?: unknown) => Promise<void>;
+  importComments: (comments: readonly ComentarioImportado[]) => Promise<void>;
   resolveComment: (id: string, resolved: boolean) => Promise<void>;
   removeComment: (id: string) => Promise<void>;
   versions: VersionItem[];
@@ -160,7 +166,8 @@ export interface UseDocumentResult {
   applyTheme: (themeId: string, brandVersion?: number) => Promise<void>;
   /** Diff de lo que cambiaría un tema, sin escribir; null si no se pudo calcular. */
   previewTheme: (themeId: string, brandVersion?: number) => Promise<TemaPrevia | null>;
-  exportAs: (format: ExportFormat, plantilla?: boolean) => Promise<void>;
+  exportAs: EditorContext['exportAs'];
+  print: EditorContext['print'];
   /** «Hacer una copia»: guarda lo que haya en cola y crea la copia; devuelve su id. */
   makeCopy: (title: string) => Promise<string>;
 }
@@ -961,6 +968,20 @@ export function useDocument(
     [eid, refreshComments],
   );
 
+  const importComments = useCallback(
+    async (comments: readonly ComentarioImportado[]): Promise<void> => {
+      requireOnline();
+      const res = await fetch(`/api/comments-import?id=${eid}`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ comments }),
+      });
+      if (!res.ok) throw new Error(`comments-import ${res.status}`);
+      await refreshComments();
+    },
+    [eid, refreshComments],
+  );
+
   const resolveComment = useCallback(
     async (id: string, resolved: boolean): Promise<void> => {
       requireOnline();
@@ -1128,20 +1149,30 @@ export function useDocument(
   /* --- Exportación: los callers no hacen .catch → el error se resuelve aquí con
      toast (nunca lanza, para que el estado «generando…» de la cabecera cierre). --- */
 
-  const exportAs = useCallback(
-    async (format: ExportFormat, plantilla = false): Promise<void> => {
+  const conLoGuardado = useCallback(
+    async (exportar: () => Promise<void>): Promise<void> => {
       try {
         requireOnline();
         // Guardar lo pendiente ANTES de exportar: el backend materializa desde el
         // estado del servidor, así que un autosave en cola dejaría el fichero viejo/vacío.
         clearTimeout(saveTimerRef.current);
         await doSave();
-        await descargarExport(eid, title, kindRef.current, format, plantilla);
+        await exportar();
       } catch {
         toast.notify({ tone: 'danger', title: t('doc.msg.exportFailed') });
       }
     },
-    [eid, title, doSave, toast, t],
+    [doSave, toast, t],
+  );
+  const exportAs = useCallback(
+    (format: ExportFormat, plantilla = false, parte?: PartePdf): Promise<void> =>
+      conLoGuardado(() => descargarExport(eid, title, kindRef.current, format, plantilla, parte)),
+    [eid, title, conLoGuardado],
+  );
+  const print = useCallback(
+    (parte?: PartePdf): Promise<void> =>
+      conLoGuardado(() => imprimirExport(eid, title, kindRef.current, parte)),
+    [eid, title, conLoGuardado],
   );
 
   useEffect(() => {
@@ -1274,6 +1305,10 @@ export function useDocument(
    * 409 `drive_private_vault` (el Drive pasó a la bóveda), o el ancla ya es de la
    * bóveda, o no hay ancla y el Drive está en la bóveda, lo hace el navegador.
    */
+  const prepareDrive = useCallback((): void => {
+    if (driveCifrado) calentarDriveCifrado(userId, tenant);
+  }, [driveCifrado, userId, tenant]);
+
   const saveToDrive = useCallback(async (): Promise<void> => {
     if (!sourceRef && !driveCifrado) return;
     setSavingToDrive(true);
@@ -1292,10 +1327,11 @@ export function useDocument(
           });
           return;
         }
-        const { error } =
-          res.status === 409
-            ? ((await res.json().catch(() => ({}))) as { error?: string })
-            : { error: undefined };
+        const { error } = (await res.json().catch(() => ({}))) as { error?: string };
+        if (error === 'unsupported_format') {
+          toast.notify({ tone: 'warning', title: t('doc.msg.saveToDriveUnsupported') });
+          return;
+        }
         if (error !== 'drive_private_vault') throw new Error(`save-to-drive ${res.status}`);
       }
       await guardarCifrado();
@@ -1544,6 +1580,7 @@ export function useDocument(
     sendCursor,
     comments,
     addComment,
+    importComments,
     resolveComment,
     removeComment,
     versions,
@@ -1553,6 +1590,7 @@ export function useDocument(
     applyTheme,
     previewTheme,
     exportAs,
+    print,
     makeCopy,
     /** No vacío si el documento salió de un fichero de Sytue Drive. */
     sourceRef,
@@ -1567,6 +1605,7 @@ export function useDocument(
     edicionPedida,
     savingToDrive,
     saveToDrive,
+    prepareDrive,
     driveCifrado,
   };
 }

@@ -47,8 +47,8 @@ import { diasParaPurga } from '../lib/plazoPapelera.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { BarraDeLote, MandoDeLote } from './Lote.js';
 import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
-import { Marco, PAGINA } from './Marco.js';
-import { Nav } from './Nav.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
+import { MenuDeOpciones } from './MenuDeOpciones.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
 export const Trash = conAvisos(Papelera);
@@ -207,42 +207,47 @@ function Papelera({
   const vaciandoTodo = confirmando === 'todas';
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('nav.trash')}>
-      <div class={cx(PAGINA, 'flex h-full flex-col')}>
-        <div class="flex flex-wrap items-center gap-2">
-          <Nav t={t} locale={locale} activa="trash" />
-          {fotos && fotos.length > 0 ? (
-            <span class="mb-4 ml-auto flex flex-wrap gap-2">
-              {seleccion === null ? (
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={t('nav.trash')}
+      activa="trash"
+      cabecera={
+        <Cabecera
+          titulo={t('nav.trash')}
+          acciones={
+            fotos && fotos.length > 0 ? (
+              <>
                 <Button
-                  variant="ghost"
+                  variant="danger-ghost"
                   size="sm"
-                  leadingIcon={<Icon name="check" />}
-                  onClick={() => empezar()}
+                  leadingIcon={<Icon name="trash" />}
+                  onClick={() => setConfirmando('todas')}
                 >
-                  {t('gallery.select')}
+                  {t('trash.empty')}
                 </Button>
-              ) : null}
-              <Button
-                variant="secondary"
-                size="sm"
-                leadingIcon={<Icon name="undo" />}
-                disabled={restaurando}
-                onClick={() => void volverTodas()}
-              >
-                {t('trash.restoreAll')}
-              </Button>
-              <Button
-                variant="danger"
-                size="sm"
-                leadingIcon={<Icon name="trash" />}
-                onClick={() => setConfirmando('todas')}
-              >
-                {t('trash.empty')}
-              </Button>
-            </span>
-          ) : null}
-        </div>
+                <MenuDeOpciones rotulo={t('gallery.options')}>
+                  {seleccion === null ? (
+                    <MenuItem icon={<Icon name="check" size={16} />} onClick={() => empezar()}>
+                      {t('gallery.select')}
+                    </MenuItem>
+                  ) : null}
+                  <MenuItem
+                    icon={<Icon name="undo" size={16} />}
+                    disabled={restaurando}
+                    onClick={() => void volverTodas()}
+                  >
+                    {t('trash.restoreAll')}
+                  </MenuItem>
+                </MenuDeOpciones>
+              </>
+            ) : null
+          }
+        />
+      }
+    >
+      <div class={cx(PAGINA, 'flex min-h-full flex-col')}>
         {seleccion !== null && fotos ? (
           <BarraDeLote
             t={t}

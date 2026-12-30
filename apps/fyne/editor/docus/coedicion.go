@@ -39,13 +39,17 @@ const (
 // iniciarCoedicion arma la secuencia desde el estado que se acaba de leer y echa a andar
 // el sondeo. Corre en el hilo de la interfaz.
 func (a *App) iniciarCoedicion(ab *abierto, cont api.DocContent) {
-	ab.co = coedicion.Nueva(a.actor, coedicion.ElementosDeEstado(cont.Elementos), cont.Value)
+	ab.co = nil
+	if a.Svc.Coedita() {
+		ab.co = coedicion.Nueva(a.actor, coedicion.ElementosDeEstado(cont.Elementos), cont.Value)
+		ab.co.FijarContador(ab.cuenta)
+	}
 	ab.lamport, ab.seq = cont.MaxLamport, cont.Seq
-	ab.co.FijarContador(ab.cuenta)
 	ab.folio.AlCursor = func(editado bool) { a.cursorMovido(ab, editado) }
 	a.sondear(ab) // ya: la presencia dice si se puede sembrar antes del primer guardado
 	a.programarSondeo(ab)
-	if a.EnVivo {
+	// Sin servicio no hay a quién llamar, y se reintentaba cada medio minuto con la CPU despierta.
+	if a.EnVivo && a.Svc.HayCanal() {
 		a.abrirCanal(ab)
 	}
 }
@@ -245,11 +249,13 @@ func (a *App) recibir(ab *abierto, ops []api.DocOpSecuenciada) {
 			}
 		}
 	}
-	if anular {
-		ab.co.Anular()
+	if ab.co != nil {
+		if anular {
+			ab.co.Anular()
+		}
+		ab.co.Recibir(chars)
 	}
-	ab.co.Recibir(chars)
-	if !a.fusionar(ab) && registro != nil && !ab.co.Sincronizada() && a.sinNadaPropio(ab) && registro.Lamport > ab.base.Lamport {
+	if !a.fusionar(ab) && registro != nil && (ab.co == nil || !ab.co.Sincronizada()) && a.sinNadaPropio(ab) && registro.Lamport > ab.base.Lamport {
 		// LWW de toda la vida: lo del otro es más nuevo y aquí no hay nada que perder.
 		registro.MaxLamport = ab.lamport
 		ab.base, ab.conflicto = *registro, false

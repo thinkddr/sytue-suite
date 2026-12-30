@@ -19,6 +19,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EditorContext } from '../types';
 import type { DocsKey } from '../../i18n';
 import { Toolbar, useFitInViewport, useMobileBack } from '@sytue/ui';
+import { CorreccionesImagen } from '../CorreccionesImagen';
 import { EditorIcon } from '../icons';
 import {
   IMAGE_WRAPS,
@@ -28,7 +29,8 @@ import {
   type ImageWrap,
 } from '../images';
 import { getEditorRoot } from './exec';
-import { margenesPagina } from '../pagedecor';
+import { paginaActual } from './ordenesDeSeccion';
+import { margenesPagina, medidasPagina } from '../pagedecor';
 import { applyImage, readModel, removeImage, setSelectedImage, writeModel } from './imageDom';
 
 // El anillo canónico vive en `@sytue/ui/styles.css` (.sytue-focus-ring): una sola
@@ -88,6 +90,7 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
   // ensombrecería la `t` de traducción de arriba (trampa repetida en este repo).
   const [, setTick] = useState(0);
   const [cropOpen, setCropOpen] = useState(false);
+  const [tonoAbierto, setTonoAbierto] = useState(false);
   const [altOpen, setAltOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   useFitInViewport(toolbarRef, sel !== null, { vertical: true });
@@ -104,6 +107,7 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
     setSel(null);
     setSelectedImage(null);
     setCropOpen(false);
+    setTonoAbierto(false);
     setAltOpen(false);
     document.dispatchEvent(new Event('selectionchange'));
   };
@@ -111,10 +115,11 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
 
   /** Ancho útil del folio (px de maqueta): tope de la redimensión. */
   const maxWidth = (): number => {
-    const page = getEditorRoot();
-    if (!page) return 2000;
-    const [, derecho, , izquierdo] = margenesPagina(ctx.pageSetup);
-    return Math.max(MIN_SIZE, page.clientWidth - derecho - izquierdo);
+    if (!getEditorRoot()) return 2000;
+    // A lo ancho del texto de su sección.
+    const pagina = paginaActual(ctx, sel ?? undefined);
+    const [, derecho, , izquierdo] = margenesPagina(pagina);
+    return Math.max(MIN_SIZE, medidasPagina(pagina).w - derecho - izquierdo);
   };
 
   /* Selección por clic, arrastre de imágenes absolutas y recolocación. */
@@ -377,6 +382,16 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
           </button>
           <button
             type="button"
+            class={BTN_CLASS}
+            aria-label={t('image.tone')}
+            title={t('image.tone')}
+            aria-pressed={tonoAbierto}
+            onClick={() => setTonoAbierto((v) => !v)}
+          >
+            <EditorIcon name="imageTone" />
+          </button>
+          <button
+            type="button"
             class={
               'text-text-muted hover:bg-bg-subtle hover:text-text aria-pressed:bg-selected aria-pressed:text-text inline-flex h-7 items-center rounded-sm px-1.5 text-xs ' +
               FOCUS_RING
@@ -431,6 +446,21 @@ export function ImageOverlay({ ctx }: { ctx: EditorContext }): JSX.Element | nul
               {t('image.crop.reset')}
             </button>
           </div>
+        )}
+
+        {tonoAbierto && (
+          <CorreccionesImagen
+            tone={model.tone}
+            onChange={(tone) => {
+              applyImage(sel, { tone });
+              setTick((n) => n + 1);
+            }}
+            campo={SEL_CLASS}
+            boton={
+              'text-text-muted hover:bg-bg-subtle hover:text-text inline-flex h-7 items-center rounded-sm px-1.5 text-xs disabled:opacity-40 ' +
+              FOCUS_RING
+            }
+          />
         )}
 
         {altOpen && (

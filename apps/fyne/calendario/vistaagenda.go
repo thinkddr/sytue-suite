@@ -230,25 +230,21 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 func (p *Pantalla) listaAgenda() fyne.CanvasObject {
 	grupos := p.porDia(p.consultaAgenda)
 	if len(grupos) == 0 {
-		options := p.Refresco
-		options.Arriba = func() bool { return true }
 		filtrando := strings.TrimSpace(p.consultaAgenda) != "" || p.filtroAgenda != ""
-		return ui.RefrescarAlTirar(p.agendaVacia(filtrando), &options)
+		return p.agendaVacia(filtrando)
 	}
 	a := &agendaVirtual{p: p, grupos: grupos, hechos: map[int]*grupoAgenda{}, desde: -1, anchoHora: p.anchoHoraAgenda(grupos)}
 	a.c = container.New(a)
 	// Con el hueco del «+» flotante al final: el último día se baja por encima de él
 	// (`sytue-reserva-flotante` en la agenda de CalendarGrid.tsx).
 	scroll, lista := desplazable(ui.ConReservaFlotante(a.c))
-	a.s = scroll
+	a.s, p.agendaDesplaz = scroll, scroll
 	scroll.OnScrolled = func(fyne.Position) { a.alDesplazar() }
 	// No se llama a `a.ponerVentana()` aquí: el desplazable aún mide 0 y usaría el alto
 	// entero de la ventana (montando días de más que `Layout` tiraría en el acto) y el
 	// `ThemeOverride` de `desplazable` registraría sus primitivas antes de soltarlos.
 	// El primer `Layout` monta los días exactos con el alto real del desplazable.
-	options := p.Refresco
-	options.Arriba = func() bool { return scroll.Offset.Y <= 0.5 }
-	return ui.RefrescarAlTirar(lista, &options)
+	return lista
 }
 
 // agendaVirtual es la columna de días de la agenda con solo los días que se ven y uno
@@ -1104,7 +1100,7 @@ func (r *filaAgendaRenderer) Layout(t fyne.Size) {
 // los cortes `sm:` de la hoja. Sin ventana —recién construido—, cero.
 func ventanaDe(o fyne.CanvasObject) float32 {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(o); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 0
 }

@@ -97,10 +97,9 @@ func OpcionesDePosponer(ahora time.Time) []OpcionPosponer {
 	return out
 }
 
-// FechaDeOpcion es la fecha corta junto a cada opción: «mar 17 nov, 8:00».
-func FechaDeOpcion(l i18n.Locale, d time.Time) string {
-	return i18n.FormatWeekdayDayMonthShort(l, d) + ", " + i18n.FormatTime(l, d)
-}
+// FechaDeOpcion es la fecha corta junto a cada opción (`fechaCorta` de PosponerMenu.tsx):
+// «mar, 8:00». Ninguna pasa del lunes que viene, así que el día de la semana basta.
+func FechaDeOpcion(l i18n.Locale, d time.Time) string { return i18n.FormatWeekdayTime(l, d) }
 
 // posponedor es el del servicio, o nil donde no se pospone (el modo privado).
 func (b *Buzon) posponedor() Posponedor {
@@ -143,9 +142,8 @@ func (b *Buzon) posponer(c Conversacion, hasta time.Time) {
 		return p.SnoozeThread(ctx, hilo, hasta)
 	}, func(sn api.MailSnooze, err error) {
 		if err != nil {
-			if !cambiaFecha && vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
+			if !cambiaFecha {
+				b.devolverALaVista(vista, antes, antesR, idsDe([]Conversacion{c}))
 			}
 			clave := "snooze.failed"
 			switch {
@@ -154,7 +152,7 @@ func (b *Buzon) posponer(c Conversacion, hasta time.Time) {
 			case errors.Is(err, api.ErrSnoozeInvalido):
 				clave = "snooze.invalid"
 			}
-			b.avisar(ui.AvisoPeligro, clave, nil)
+			b.avisarFallo(err, clave, nil)
 			return
 		}
 		b.refrescarContadores()
@@ -190,11 +188,11 @@ func (b *Buzon) deshacerPosponer(hilo string) {
 		return struct{}{}, p.UnsnoozeThread(ctx, hilo)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "snooze.unsnoozeFailed", nil)
+			b.avisarFallo(err, "snooze.unsnoozeFailed", nil)
 			return
 		}
 		delete(b.vuelven, hilo)
-		b.Refrescar()
+		b.cargarLista()
 		b.refrescarContadores()
 		b.avisar(ui.AvisoExito, "triage.undone", nil)
 	})
@@ -218,11 +216,10 @@ func (b *Buzon) quitarPosposicion(c Conversacion) {
 		return struct{}{}, p.UnsnoozeThread(ctx, hilo)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			if enPospuestos && vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
+			if enPospuestos {
+				b.devolverALaVista(vista, antes, antesR, idsDe([]Conversacion{c}))
 			}
-			b.avisar(ui.AvisoPeligro, "snooze.unsnoozeFailed", nil)
+			b.avisarFallo(err, "snooze.unsnoozeFailed", nil)
 			return
 		}
 		delete(b.vuelven, hilo)
@@ -258,11 +255,10 @@ func (b *Buzon) silenciar(c Conversacion, silenciar bool) {
 		return p.MuteThread(ctx, hilo, silenciar)
 	}, func(archivados int, err error) {
 		if err != nil {
-			if silenciar && enEntrada && vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
+			if silenciar && enEntrada {
+				b.devolverALaVista(vista, antes, antesR, idsDe([]Conversacion{c}))
 			}
-			b.avisar(ui.AvisoPeligro, "mute.failed", nil)
+			b.avisarFallo(err, "mute.failed", nil)
 			return
 		}
 		b.refrescarContadores()
@@ -303,13 +299,13 @@ func (b *Buzon) deshacerSilenciar(hilo string, devolver bool, ids []string, entr
 		return struct{}{}, nil
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "mute.failed", nil)
+			b.avisarFallo(err, "mute.failed", nil)
 			return
 		}
 		if b.hiloID == hilo {
 			b.P.Lector.Silenciada = false
 		}
-		b.Refrescar()
+		b.cargarLista()
 		b.refrescarContadores()
 	})
 }
@@ -349,7 +345,9 @@ func (b *Buzon) cargarVuelven() {
 		for _, sn := range l {
 			b.vuelven[sn.ThreadID] = sn.Until
 		}
-		b.pintarLista()
+		if b.hayLista() { // si aún carga o falló, la pinta quien la traiga
+			b.pintarLista()
+		}
 	})
 }
 
@@ -416,8 +414,9 @@ func (x *Lector) fechasDelMenu(ahora time.Time, elegida func(time.Time), otra fu
 	opciones := OpcionesDePosponer(ahora.In(time.Local))
 	els := make([]fyne.CanvasObject, 0, len(opciones)+1)
 	for _, o := range opciones {
-		els = append(els, ui.NuevoElementoMenu(x.T.T(o.Clave, nil)+" · "+FechaDeOpcion(x.Locale, o.Cuando), iconos.Ninguno,
-			func() { elegida(o.Cuando) }))
+		e := ui.NuevoElementoMenu(x.T.T(o.Clave, nil), iconos.Ninguno, func() { elegida(o.Cuando) })
+		e.Nota = FechaDeOpcion(x.Locale, o.Cuando)
+		els = append(els, e)
 	}
 	return append(els, ui.NuevoElementoMenu(x.T.T("snooze.custom", nil), iconos.Ninguno, otra))
 }
@@ -450,12 +449,12 @@ func (x *Lector) elegirFechaDePosponer() {
 		return
 	}
 	conv := x.Conversacion
-	x.elegirFecha("snooze.customTitle", "snooze.confirm", "", func(cuando time.Time) { x.Acciones.Posponer(conv, cuando) })
+	x.elegirFecha("snooze.customTitle", "snooze.confirm", "snooze.dateTime", nil, func(cuando time.Time) { x.Acciones.Posponer(conv, cuando) })
 }
 
 // elegirFecha pide una fecha y una hora futuras (las de posponer y las de «Recordármelo»);
-// `explica`, si no está vacía, va encima del campo.
-func (x *Lector) elegirFecha(titulo, confirmar, explica string, elegida func(time.Time)) {
+// `rotulo` es el del campo, y `encima`, si no es nil, lo que va antes de él, con qué cerrar.
+func (x *Lector) elegirFecha(titulo, confirmar, rotulo string, encima func(cerrar func()) []fyne.CanvasObject, elegida func(time.Time)) {
 	c := fyne.CurrentApp().Driver().CanvasForObject(x)
 	if c == nil {
 		return
@@ -463,23 +462,19 @@ func (x *Lector) elegirFecha(titulo, confirmar, explica string, elegida func(tim
 	t := x.T
 	campo := nuevoCampoCuando(aLas(time.Now().AddDate(0, 0, 1), horaManana))
 	grupo := func(err string) fyne.CanvasObject {
-		return ui.GrupoCampo(t.T("snooze.dateTime", nil), false, campo.objeto(), "", err)
+		return ui.GrupoCampo(t.T(rotulo, nil), false, campo.objeto(), "", err)
 	}
-	hijos := func(err string) []fyne.CanvasObject {
-		if explica == "" {
-			return []fyne.CanvasObject{grupo(err)}
-		}
-		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-		return []fyne.CanvasObject{ui.NuevoParrafo(t.T(explica, nil), tema.TextoSM, ui.Normal, "text-muted", v).
-			A(AnchoCuerpoDialogo(ui.DialogoSM, c.Size().Width)), grupo(err)}
-	}
-	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(4)}, hijos("")...)
 	var d *ui.Dialogo
+	var antes []fyne.CanvasObject
+	if encima != nil {
+		antes = encima(func() { d.Cerrar() })
+	}
+	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(4)}, append(antes[:len(antes):len(antes)], grupo(""))...)
 	d = ui.Confirmacion(t.T(titulo, nil), t.T("common.cancel", nil), t.T(confirmar, nil),
 		false, cuerpo, nil, func() {
 			cuando, ok := campo.leer()
 			if !ok || !FechaDePosponerValida(cuando, time.Now()) {
-				cuerpo.Objects = hijos(t.T("snooze.invalid", nil))
+				cuerpo.Objects[len(antes)] = grupo(t.T("snooze.invalid", nil))
 				cuerpo.Refresh()
 				d.Recolocar()
 				return

@@ -13,10 +13,11 @@ import (
 
 // El ESQUEMA de una hoja de Calcus (`SheetData.rowGroups` y `colGroups`, `SheetGroup` de
 // `types.ts`): grupos de filas o columnas, anidados por nivel (1 = el más externo), con el
-// resumen justo DESPUÉS del detalle (end+1) y un «colapsado» por grupo. Excel y LibreOffice
-// lo guardan de otra manera: Excel, como un `outlineLevel` por fila o columna y los ocultos
-// con `hidden`; ODF, como `table:table-row-group` y `table:table-column-group` anidados con
-// `table:display`. Aquí se traducen en los dos sentidos.
+// resumen justo DESPUÉS del detalle (end+1) o, si lo dice `summary`, justo ANTES (start-1), y un
+// «colapsado» por grupo. Excel y LibreOffice lo guardan de otra manera: Excel, como un
+// `outlineLevel` por fila o columna, los ocultos con `hidden` y el lado del resumen en
+// `outlinePr`; ODF, que no tiene dónde decir ese lado, como `table:table-row-group` y
+// `table:table-column-group` anidados con `table:display`. Aquí se traducen en los dos sentidos.
 
 const (
 	maxNivelEsquema  = 7
@@ -30,15 +31,17 @@ const (
 // son esquema pero se escriben por el mismo sitio: Excel las guarda como `hidden="1"` sin
 // `outlineLevel`, y ODF como `table:visibility="collapse"` fuera de un grupo.
 type esquemaHoja struct {
-	RowGroups  []sheetGroup     `json:"rowGroups,omitempty"`  //nolint:tagliatelle // el nombre lo fija el editor
-	ColGroups  []sheetGroup     `json:"colGroups,omitempty"`  //nolint:tagliatelle // el nombre lo fija el editor
-	HiddenRows []analisis.Tramo `json:"hiddenRows,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
-	HiddenCols []analisis.Tramo `json:"hiddenCols,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	RowGroups  []sheetGroup              `json:"rowGroups,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	ColGroups  []sheetGroup              `json:"colGroups,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	Summary    *analisis.PosicionResumen `json:"summary,omitempty"`
+	HiddenRows []analisis.Tramo          `json:"hiddenRows,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
+	HiddenCols []analisis.Tramo          `json:"hiddenCols,omitempty"` //nolint:tagliatelle // el nombre lo fija el editor
 }
 
 // sanearEsquema deja el esquema y las ocultas de una hoja como los dejaría el editor.
 func (e *esquemaHoja) sanearEsquema() {
 	e.RowGroups, e.ColGroups = sanearGrupos(e.RowGroups, maxFilasHoja), sanearGrupos(e.ColGroups, maxColumnasHoja)
+	e.Summary = e.Summary.Para(len(e.RowGroups) > 0, len(e.ColGroups) > 0)
 	e.HiddenRows = analisis.RecortarTramos(e.HiddenRows, maxFilasHoja)
 	e.HiddenCols = analisis.RecortarTramos(e.HiddenCols, maxColumnasHoja)
 	if len(e.HiddenRows) == 0 {
@@ -149,15 +152,33 @@ func nivelMaximo(gs []sheetGroup) int {
 	return n
 }
 
-// unidadesDeResumen son las unidades de resumen (end+1) de los grupos colapsados: Excel las
-// marca con `collapsed="1"`.
-func resumenColapsado(gs []sheetGroup, u int) bool {
-	for _, g := range gs {
-		if g.Collapsed && g.End+1 == u {
-			return true
-		}
+// resumenDe es la unidad de resumen de un grupo; -1 si la hoja no tiene ninguna antes.
+func resumenDe(g sheetGroup, antes bool) int {
+	if antes {
+		return g.Start - 1
 	}
-	return false
+	return g.End + 1
+}
+
+// resumenColapsado dice si la unidad es el resumen de un grupo colapsado: Excel la marca con
+// `collapsed="1"`.
+func resumenColapsado(gs []sheetGroup, u int, antes bool) bool {
+	return slices.ContainsFunc(gs, func(g sheetGroup) bool { return g.Collapsed && resumenDe(g, antes) == u })
+}
+
+// ladoResumenXlsx es el `outlinePr` de la hoja; "" si es el de siempre.
+func ladoResumenXlsx(p *analisis.PosicionResumen) string {
+	x := ""
+	if p.Arriba() {
+		x += ` summaryBelow="0"`
+	}
+	if p.Izquierda() {
+		x += ` summaryRight="0"`
+	}
+	if x == "" {
+		return ""
+	}
+	return `<outlinePr` + x + `/>`
 }
 
 // filasDeEsquema son las filas (1-based) que hay que escribir aunque estén vacías: las de
@@ -168,8 +189,8 @@ func filasDeEsquema(sd sheetData) []int {
 		for u := g.Start; u <= g.End && len(set) < maxFilasEsquema; u++ {
 			set[u+1] = true
 		}
-		if g.Collapsed && g.End+2 <= maxFilasHoja {
-			set[g.End+2] = true
+		if u := resumenDe(g, sd.Summary.Arriba()); g.Collapsed && u >= 0 && u < maxFilasHoja {
+			set[u+1] = true
 		}
 	}
 	// Las ocultas a mano también: una fila vacía que no se escribe no puede ir oculta.
@@ -191,7 +212,7 @@ func filasDeEsquema(sd sheetData) []int {
 // atributosEsquemaFila son los atributos de `<row>` del esquema: nivel, oculta y colapsada.
 func atributosEsquemaFila(sd sheetData, fila int) (nivel int, oculta, colapsada bool) {
 	nivel, _ = nivelDe(sd.RowGroups, fila-1)
-	return nivel, ocultaUnidad(sd.RowGroups, sd.HiddenRows, fila-1), resumenColapsado(sd.RowGroups, fila-1)
+	return nivel, ocultaUnidad(sd.RowGroups, sd.HiddenRows, fila-1), resumenColapsado(sd.RowGroups, fila-1, sd.Summary.Arriba())
 }
 
 // colsXlsx es el `<cols>` de la hoja: una entrada por tramo de columnas contiguas con el
@@ -208,10 +229,11 @@ func colsXlsx(sd sheetData) string {
 		cols[i] = col{ancho: w}
 	}
 	for _, g := range sanearGrupos(sd.ColGroups, maxColumnasHoja) {
-		for u := g.Start; u <= g.End+1 && u < maxColumnasHoja; u++ {
+		resumen := resumenDe(g, sd.Summary.Izquierda())
+		for u := max(min(g.Start, resumen), 0); u <= max(g.End, resumen) && u < maxColumnasHoja; u++ {
 			c := cols[u]
 			c.nivel, c.oculta = nivelDe(sd.ColGroups, u)
-			c.colapsada = resumenColapsado(sd.ColGroups, u)
+			c.colapsada = resumenColapsado(sd.ColGroups, u, sd.Summary.Izquierda())
 			cols[u] = c
 		}
 	}

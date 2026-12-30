@@ -1,0 +1,197 @@
+[
+  {
+    "inner": "5 4 45",
+    "bevel": "",
+    "interior": "5 4 45",
+    "bisel": "",
+    "sombras": [
+      {
+        "dx": 2.83,
+        "dy": 2.83,
+        "sigma": 2.5,
+        "color": "#000000",
+        "alfa": 0.5,
+        "canto": false
+      }
+    ]
+  },
+  {
+    "inner": "9 0 0",
+    "bevel": "",
+    "interior": "9 0 0",
+    "bisel": "",
+    "sombras": [
+      {
+        "dx": 0,
+        "dy": 0,
+        "sigma": 4.5,
+        "color": "#000000",
+        "alfa": 0.5,
+        "canto": false
+      }
+    ]
+  },
+  {
+    "inner": "05 04 045",
+    "bevel": "circle 6",
+    "interior": "5 4 45",
+    "bisel": "circle 6",
+    "sombras": [
+      {
+        "dx": 2.83,
+        "dy": 2.83,
+        "sigma": 2.5,
+        "color": "#000000",
+        "alfa": 0.5,
+        "canto": false
+      },
+      {
+        "dx": 3,
+        "dy": 3,
+        "sigma": 3,
+        "color": "#FFFFFF",
+        "alfa": 0.6,
+        "canto": true
+      },
+      {
+        "dx": -3,
+        "dy": -3,
+        "sigma": 3,
+        "color": "#000000",
+        "alfa": 0.45,
+        "canto": true
+      }
+    ]
+  },
+  {
+    "inner": "",
+    "bevel": "angle 6",
+    "interior": "",
+    "bisel": "angle 6",
+    "sombras": [
+      {
+        "dx": 6,
+        "dy": 6,
+        "sigma": 0.5,
+        "color": "#FFFFFF",
+        "alfa": 0.6,
+        "canto": true
+      },
+      {
+        "dx": -6,
+        "dy": -6,
+        "sigma": 0.5,
+        "color": "#000000",
+        "alfa": 0.45,
+        "canto": true
+      }
+    ]
+  },
+  {
+    "inner": "",
+    "bevel": "circle 1",
+    "interior": "",
+    "bisel": "circle 1",
+    "sombras": [
+      {
+        "dx": 0.5,
+        "dy": 0.5,
+        "sigma": 0.5,
+        "color": "#FFFFFF",
+        "alfa": 0.6,
+        "canto": true
+      },
+      {
+        "dx": -0.5,
+        "dy": -0.5,
+        "sigma": 0.5,
+        "color": "#000000",
+        "alfa": 0.45,
+        "canto": true
+      }
+    ]
+  },
+  {
+    "inner": "0 6 270",
+    "bevel": "angle 40",
+    "interior": "0 6 270",
+    "bisel": "angle 40",
+    "sombras": [
+      {
+        "dx": 0,
+        "dy": -6,
+        "sigma": 0,
+        "color": "#000000",
+        "alfa": 0.5,
+        "canto": false
+      },
+      {
+        "dx": 40,
+        "dy": 40,
+        "sigma": 3.33,
+        "color": "#FFFFFF",
+        "alfa": 0.6,
+        "canto": true
+      },
+      {
+        "dx": -40,
+        "dy": -40,
+        "sigma": 3.33,
+        "color": "#000000",
+        "alfa": 0.45,
+        "canto": true
+      }
+    ]
+  },
+  {
+    "inner": "60 60 359",
+    "bevel": "",
+    "interior": "60 60 359",
+    "bisel": "",
+    "sombras": [
+      {
+        "dx": 59.99,
+        "dy": -1.05,
+        "sigma": 30,
+        "color": "#000000",
+        "alfa": 0.5,
+        "canto": false
+      }
+    ]
+  },
+  {
+    "inner": "0 0 0",
+    "bevel": "circle 0",
+    "interior": "",
+    "bisel": "",
+    "sombras": []
+  },
+  {
+    "inner": "61 4 45",
+    "bevel": "round 6",
+    "interior": "",
+    "bisel": "",
+    "sombras": []
+  },
+  {
+    "inner": "5 4 360",
+    "bevel": "angle 41",
+    "interior": "",
+    "bisel": "",
+    "sombras": []
+  },
+  {
+    "inner": "5 4",
+    "bevel": "circle",
+    "interior": "",
+    "bisel": "",
+    "sombras": []
+  },
+  {
+    "inner": "-1 4 45",
+    "bevel": "circle 6.5",
+    "interior": "",
+    "bisel": "",
+    "sombras": []
+  }
+]

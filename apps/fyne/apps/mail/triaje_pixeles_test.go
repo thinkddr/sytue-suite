@@ -9,9 +9,11 @@ import (
 	"image/png"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -33,40 +35,57 @@ func bandejaConTriaje(t *testing.T, etiquetas []Etiqueta) (*Bandeja, fyne.Window
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	w.Canvas().Capture()
 	return b, w
 }
 
-// TestLaTiraDeTriajeRelevaAlExtracto: al pasar por encima, el extracto se aparta y en
-// su tira de 24 aparecen los cinco botones de Recibidos —destacar, leído, archivar,
-// papelera, spam— de 24 × 24 con el `gap-0.5`, empezando donde empieza el texto. Y
-// pasar del hueco de la fila a uno de sus botones NO la apaga.
+// TestElTriajeFlotaSobreElRemitente: al pasar por encima salen los cinco botones de
+// Recibidos —destacar, leído, archivar, papelera, spam— de 24 × 24 con el `gap-0.5`, en una
+// caja centrada en la línea del remitente y pegada al margen derecho. Las tres líneas de
+// texto se quedan donde estaban: antes el extracto se escondía para dejarles sitio y no se
+// podía leer justo la fila que se estaba mirando. Y pasar del hueco de la fila a uno de sus
+// botones NO la apaga.
 //
 // VISTO EN ROJO (2026-09-23): con un `ui.Boton` que no avisa a su fila, el
 // `MouseOut` que la fila recibe al entrar el puntero en el botón esconde la tira
-// entera, y el botón se queda sin poder pulsarse.
-func TestLaTiraDeTriajeRelevaAlExtracto(t *testing.T) {
+// entera, y el botón se queda sin poder pulsarse. Y (2026-12-29) con la tira en la línea
+// del extracto: «la línea 3 no se ve».
+func TestElTriajeFlotaSobreElRemitente(t *testing.T) {
 	b, _ := bandejaConTriaje(t, nil)
 	f := primeraFila(t, b)
 	r := test.WidgetRenderer(f).(*filaRenderer)
-	if r.extracto.Visible() == false || visibles(r.triaje) != 0 {
-		t.Fatalf("en reposo: extracto %v y %d botones", r.extracto.Visible(), visibles(r.triaje))
+	lineas := func() (p [3]fyne.Position) {
+		for i, l := range []*canvas.Text{r.nombre, r.asunto, r.extracto} {
+			if !l.Visible() || l.Text == "" {
+				t.Errorf("la línea %d no se ve", i+1)
+			}
+			p[i] = l.Position()
+		}
+		return p
+	}
+	reposo := lineas()
+	if visibles(r.triaje) != 0 {
+		t.Fatalf("en reposo hay %d botones", visibles(r.triaje))
 	}
 
 	f.MouseIn(nil)
-	if r.extracto.Visible() || visibles(r.triaje) != 5 {
-		t.Fatalf("encima: extracto %v y %d botones; tenían que ser 5 y el extracto fuera", r.extracto.Visible(), visibles(r.triaje))
+	if visibles(r.triaje) != 5 {
+		t.Fatalf("encima hay %d botones y tenían que ser 5", visibles(r.triaje))
 	}
-	xTexto := float32(xTextoMedido - 260) // el carril del menú mide 260
-	yTira := RellenoFila + tema.TextoBase.Linea + tema.TextoSM.Linea + HuecoLineas
-	x := xTexto
+	if got := lineas(); got != reposo {
+		t.Errorf("al pasar por encima el texto pasa de %v a %v", reposo, got)
+	}
+	// La caja: borde 1 + `px-0.5` a cada lado de los cinco botones, contra el `px-3`.
+	const ancho = 5*24 + 4*2 + 2*2 + 2
+	x := f.Size().Width - MargenFila - ancho + 1 + 2
+	y := RellenoFila + (tema.TextoBase.Linea-24)/2
 	for _, bt := range r.triaje {
 		if !bt.Visible() {
 			continue
 		}
-		if p, s := bt.Position().Add(r.tira.Position()), bt.Size(); p.X != x || p.Y != yTira || s.Width != 24 || s.Height != 24 {
-			t.Errorf("el botón %q está en %v con %v; tocaba (%v, %v) y 24 × 24", bt.Rotulo, p, s, x, yTira)
+		if p, s := bt.Position().Add(r.tira.Position()), bt.Size(); p.X != x || p.Y != y || s.Width != 24 || s.Height != 24 {
+			t.Errorf("el botón %q está en %v con %v; tocaba (%v, %v) y 24 × 24", bt.Rotulo, p, s, x, y)
 		}
 		x += 24 + HuecoTriaje
 	}
@@ -86,8 +105,55 @@ func TestLaTiraDeTriajeRelevaAlExtracto(t *testing.T) {
 		t.Error("al llegar al botón, la tira se ha escondido")
 	}
 	primero.MouseOut()
-	if visibles(r.triaje) != 0 || !r.extracto.Visible() {
+	if visibles(r.triaje) != 0 || r.tira.Visible() {
 		t.Error("al salir del todo, la tira sigue puesta")
+	}
+}
+
+// TestLasMarcasDeLaFilaVanDondeEnLaWeb: tras el remitente, a `gap-1.5`, la de importante y
+// la pastilla del número (18 de lado, con su filete); a la derecha la chincheta, la flecha,
+// la estrella de 15 y la fecha, en ese orden. El nombre cede el sitio y se trunca.
+//
+// VISTO EN ROJO (2026-12-29) con todas las marcas detrás del nombre, a 4, y el número
+// suelto: la estrella quedaba en 212 y tocaba en 346.
+func TestLasMarcasDeLaFilaVanDondeEnLaWeb(t *testing.T) {
+	c := ejemplo()[0]
+	c.Importante, c.Respondida, c.Destacada, c.Total = true, true, true, 3
+	f := NuevaFilaConversacion()
+	f.Fijada = true
+	f.Poner(c, "Sofía Nogueira", "Calendario de despliegues", "11 sept")
+	const ancho float32 = 420
+	f.Resize(fyne.NewSize(ancho, AltoFilaConversacion()))
+	r := test.WidgetRenderer(f).(*filaRenderer)
+	f.Refresh()
+
+	x := r.nombre.Position().X + ui.Medir("Sofía Nogueira", tema.TextoBase, r.peso()).Width + 6
+	if got := r.importante.Objeto().Position().X; got != x {
+		t.Errorf("la marca de importante está en %v y tocaba en %v", got, x)
+	}
+	x += 14 + 6
+	caja := r.cajaCuantos.Objetos()[0]
+	if p, s := caja.Position(), caja.Size(); p.X != x || s != fyne.NewSize(18, 18) {
+		t.Errorf("la pastilla del número está en %v con %v; tocaba x=%v y 18 × 18", p, s, x)
+	}
+	x = r.fecha.Position().X
+	for _, m := range []struct {
+		nombre string
+		o      fyne.CanvasObject
+		talla  float32
+	}{{"la estrella", r.estrella.Objeto(), 15}, {"la flecha", r.respondida.Objeto(), 14}, {"la chincheta", r.chincheta.Objeto(), 14}} {
+		x -= 6 + m.talla
+		if d := m.o.Position().X - x; d > 0.01 || d < -0.01 {
+			t.Errorf("%s está en %v y tocaba en %v", m.nombre, m.o.Position().X, x)
+		}
+	}
+	// Con un nombre que no cabe, la pastilla queda a `gap-1.5` + `pl-2` de la chincheta.
+	f.Poner(c, strings.Repeat("Sofía Nogueira ", 6), "Calendario de despliegues", "11 sept")
+	if fin := caja.Position().X + 18; fin > x-14+0.01 {
+		t.Errorf("la pastilla acaba en %v y la chincheta empieza en %v: se pisan", fin, x)
+	}
+	if v := tema.De(fyne.CurrentApp().Settings().ThemeVariant()); r.filete.FillColor != tema.Color("border-subtle", v) {
+		t.Errorf("el filete es %v y la web pinta `border-subtle`", r.filete.FillColor)
 	}
 }
 
@@ -101,9 +167,9 @@ func visibles(bs []*botonTriaje) int {
 	return n
 }
 
-// TestUnaFilaConEtiquetasCrece: los chips van debajo de la tira, con el `gap-0.5` y el
+// TestUnaFilaConEtiquetasCrece: los chips van debajo del extracto, con el `gap-0.5` y el
 // `mt-0.5`, y la fila crece lo que miden (16,03 de chip: `text-2xs leading-tight`,
-// `py-px` y el borde). Sin etiquetas sigue en los 75,75 medidos.
+// `py-px` y el borde). Sin etiquetas mide lo de siempre.
 func TestUnaFilaConEtiquetasCrece(t *testing.T) {
 	obra := Etiqueta{ID: "e1", Nombre: "Obra", Color: "teal"}
 	cs := ejemplo()
@@ -114,7 +180,7 @@ func TestUnaFilaConEtiquetasCrece(t *testing.T) {
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	w.Canvas().Capture()
 	w.Canvas().Capture()
 
@@ -298,7 +364,7 @@ func TestLoQueNoCabeSeDesplazaYNoSeEsconde(t *testing.T) {
 	})
 	barra.Cuantas = 3
 	rb := test.WidgetRenderer(barra).(*barraSeleccionRenderer)
-	barra.Resize(fyne.NewSize(ui.AnchoPanelBase, AltoBarraSeleccion))
+	barra.Resize(fyne.NewSize(ui.AnchoPanel, AltoBarraSeleccion))
 	rb.Layout(barra.Size())
 	if len(rb.acciones) != 7 || rb.tira.AnchoContenido() <= rb.tira.Size().Width {
 		t.Fatalf("la barra: %d acciones, %g en %g", len(rb.acciones), rb.tira.AnchoContenido(), rb.tira.Size().Width)

@@ -7,8 +7,7 @@
  * ser el bloque contenedor de lo que lleva dentro: un `sr-only` es `position: absolute`,
  * y sin un ancestro posicionado se ancla al DOCUMENTO en el sitio que ocuparía sin
  * desplazar. Medido en la v3.11.0 a 1280×800: el documento crecía 315 px en Sytue Admin
- * y 674 en Mi cuenta, y en la forma «Marco» se veía el fondo de la página bajo el marco,
- * con las tarjetas cortadas por el borde de la hoja.
+ * y 674 en Mi cuenta.
  *
  * happy-dom no maqueta, así que aquí se vigila la condición —que cada panel que desplaza
  * esté posicionado— y la medida en píxeles la da el barrido de capturas.

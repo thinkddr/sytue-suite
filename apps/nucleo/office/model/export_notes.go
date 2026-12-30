@@ -41,12 +41,14 @@ func (w *docxWriter) noteParts() (map[string]string, string) {
 // sus notas a las partes semánticas del formato, sin cambiar los otros destinos.
 func officeDocument(s *State, comments []Comment) xdoc {
 	if h := strings.TrimSpace(s.DocumentHTML()); h != "" {
-		if d := parseHTMLDoc(h, true); len(d.blocks) > 0 || d.header != nil || d.footer != nil {
+		if d := parseHTMLDoc(h, true); len(d.blocks) > 0 || d.conRegiones() {
 			d.comments, d.byMark, d.points = exportComments(comments, d.marks)
+			d.conPaginaDePieza()
+			d.blocks = sinSaltosDeMas(d.blocks)
 			return d
 		}
 	}
-	d := xdoc{blocks: documentBlocks(KindDocument, s)}
+	d := xdoc{blocks: documentBlocks(s), hojas: []xhoja{{desde: -1}}}
 	d.comments, d.byMark, d.points = exportComments(comments, nil)
 	return d
 }

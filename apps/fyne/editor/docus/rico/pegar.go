@@ -496,7 +496,7 @@ func imagenPegada(n *html.Node) *html.Node {
 }
 
 // neutras son las propiedades de letra cuyo valor de fábrica no dice nada.
-var neutras = map[string]string{"font-variant": "normal", "text-transform": "none", "letter-spacing": "normal"}
+var neutras = map[string]string{"font-variant": "normal", "text-transform": "none", "letter-spacing": "normal", "text-shadow": "none"}
 
 // conEstilo le pone a `nuevo` las declaraciones del `style` de `fuente` que se entienden y
 // se pintan; las demás (`mso-*`, márgenes, lo que solo se ignora) se quedan fuera.

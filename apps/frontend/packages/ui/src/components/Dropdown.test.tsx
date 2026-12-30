@@ -52,6 +52,21 @@ test('dentro de un <dialog>, el panel va al diálogo y no queda debajo', async (
   dialogo.remove();
 });
 
+// VISTO EN ROJO (2026-12-29): con la capa de los menús salía detrás del diálogo que lo abre.
+test('dentro de un Modal de la casa sube a su capa', async () => {
+  for (const [atributo, capa] of [
+    ['data-suelto', 'var(--z-dropdown)'],
+    ['aria-modal', 'var(--z-modal)'],
+  ] as const) {
+    const modal = document.body.appendChild(document.createElement('div'));
+    modal.setAttribute(atributo, 'true');
+    const menu = await abrirEn(modal.appendChild(document.createElement('div')));
+    expect(menu?.style.zIndex).toBe(capa);
+    render(null, modal.firstElementChild!);
+    modal.remove();
+  }
+});
+
 /** Menú de idiomas como el de www: 26 enlaces, uno marcado como actual. */
 async function abrirIdiomas(host: HTMLElement): Promise<HTMLElement> {
   const nombres = ['English', 'Dansk', 'Deutsch', 'Español', 'Eesti', 'Nederlands', 'Svenska'];

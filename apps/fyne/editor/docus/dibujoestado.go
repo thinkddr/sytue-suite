@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
@@ -125,6 +126,10 @@ type estadoDibujo struct {
 	grosorLapiz float64
 	marco       *escena.Rect
 	gesto       *gestoDibujo
+	// enTirador es el tirador amarillo que mueven las flechas, y deTirador, su objeto. Sin
+	// ninguno, las flechas mueven el objeto.
+	enTirador asaDibujo
+	deTirador string
 }
 
 func nuevoEstadoDibujo(inicial *escena.Escena, tr func(string, ...i18n.Vars) string) *estadoDibujo {
@@ -184,13 +189,20 @@ var clavesTipo = map[herramienta]string{
 	herrLinea: "slides.shape.line", herrFlecha: "slides.shape.arrow", herrTexto: "drawing.tool.text",
 }
 
+// claveDe es la clave del rótulo de una herramienta, también si es una forma de la galería.
+func claveDe(h herramienta) string {
+	if c := clavesTipo[h]; c != "" {
+		return c
+	}
+	f, _ := editor.FormaDe(string(h))
+	return f.Clave
+}
+
 // rotuloTipo es qué es ese objeto («Rectángulo»).
 func (d *estadoDibujo) rotuloTipo(n *escena.Nodo) string {
 	switch n.Tipo {
 	case escena.Forma:
-		if c := clavesTipo[herramienta(n.Forma)]; c != "" {
-			return d.tr(c)
-		}
+		return d.tr(claveDe(herramienta(n.Forma)))
 	case escena.Texto:
 		return d.tr("drawing.tool.text")
 	case escena.Linea:
@@ -309,6 +321,116 @@ func (d *estadoDibujo) cajaConAsas() (escena.Rect, bool) {
 	return escena.CajaMundo(d.escena(), v.Nodo.ID)
 }
 
+// asaPuesta es una de las que se ven, y dónde; las amarillas llevan el ajuste que mueven (`tirador0`).
+type asaPuesta struct {
+	asa asaDibujo
+	en  escena.Punto
+}
+
+const tirador = "tirador"
+
+// asas son las del único elegido: primero las amarillas de su forma, que van encima.
+func (d *estadoDibujo) asas() []asaPuesta {
+	c, ok := d.cajaConAsas()
+	if !ok {
+		return nil
+	}
+	var out []asaPuesta
+	if v, _ := d.unico(); v.Nodo.Tipo == escena.Forma {
+		for _, t := range escena.TiradoresDe(v.Nodo.Forma, c.W, c.H) {
+			out = append(out, asaPuesta{asaDibujo(tirador + strconv.Itoa(t.N)), escena.Punto{X: c.X + t.X, Y: c.Y + t.Y}})
+		}
+	}
+	for _, a := range asasDibujo {
+		out = append(out, asaPuesta{a, a.en(c)})
+	}
+	return out
+}
+
+// amarillas son los tiradores de la forma elegida, por su orden.
+func (d *estadoDibujo) amarillas() []asaPuesta {
+	if d.herr != herrSeleccionar {
+		return nil
+	}
+	return slices.DeleteFunc(d.asas(), func(a asaPuesta) bool { return !strings.HasPrefix(string(a.asa), tirador) })
+}
+
+// conTeclado es el tirador que mueven las flechas, si sigue a la vista.
+func (d *estadoDibujo) conTeclado() (asaPuesta, bool) {
+	if v, ok := d.unico(); ok && d.enTirador != "" && v.Nodo.ID == d.deTirador {
+		for _, a := range d.amarillas() {
+			if a.asa == d.enTirador {
+				return a, true
+			}
+		}
+	}
+	return asaPuesta{}, false
+}
+
+// tiradorJunto es el que va detrás del que tiene el teclado o, con paso -1, delante; antes del
+// primero está el objeto, sin tirador. Falso si por ese lado no queda nada.
+func (d *estadoDibujo) tiradorJunto(paso int) (asaDibujo, bool) {
+	as, i := d.amarillas(), -1
+	if a, ok := d.conTeclado(); ok {
+		i = slices.Index(as, a)
+	}
+	switch i += paso; {
+	case len(as) == 0 || i < -1 || i >= len(as):
+		return "", false
+	case i == -1:
+		return "", true
+	}
+	return as[i].asa, true
+}
+
+// pasarDeTirador lleva el teclado al de al lado. Dice si lo había.
+func (d *estadoDibujo) pasarDeTirador(paso int) bool {
+	a, ok := d.tiradorJunto(paso)
+	if ok {
+		d.enTirador, d.deTirador = a, d.seleccion()[0]
+	}
+	return ok
+}
+
+// empujarTirador mueve v unidades por su eje el que tiene el teclado. Dice si hay alguno.
+func (d *estadoDibujo) empujarTirador(v float64) bool {
+	a, ok := d.conTeclado()
+	if !ok {
+		return false
+	}
+	caja, _ := d.cajaConAsas()
+	g := &gestoDibujo{base: d.presente, id: d.deTirador, asa: a.asa, caja: caja}
+	e := g.conAsa(escena.Punto{X: a.en.X + v, Y: a.en.Y + v})
+	// En su tope no cambia nada, y no abre un paso del historial.
+	antes, _ := escena.Buscar(d.presente, g.id)
+	if ahora, _ := escena.Buscar(e, g.id); ahora.Nodo.Forma != antes.Nodo.Forma {
+		d.aplicar(e)
+	}
+	return true
+}
+
+// conAsa es la escena con el asa del gesto llevada hasta p: la caja estirada o, con una amarilla, su
+// forma retocada.
+func (g *gestoDibujo) conAsa(p escena.Punto) *escena.Escena {
+	x, ajuste := strings.CutPrefix(string(g.asa), tirador)
+	if !ajuste {
+		return escena.Redimensionar(g.base, g.id, g.asa.caja(g.caja, p))
+	}
+	n, _ := strconv.Atoi(x)
+	return escena.Actualizar(g.base, g.id, func(nodo *escena.Nodo) {
+		for _, t := range escena.TiradoresDe(nodo.Forma, g.caja.W, g.caja.H) {
+			if t.N == n {
+				en := p.X - g.caja.X
+				if t.EnAlto {
+					en = p.Y - g.caja.Y
+				}
+				nodo.Forma = escena.MoverTirador(nodo.Forma, n, g.caja.W, g.caja.H, en)
+				return
+			}
+		}
+	})
+}
+
 // ---- crear ----
 
 // capaDestino es la activa o, si ya no está, la de más arriba.
@@ -322,7 +444,7 @@ func (d *estadoDibujo) capaDestino(e *escena.Escena) *escena.Capa {
 // nodoNuevo es el objeto de una herramienta entre dos puntos o, sin arrastrar, de su tamaño
 // por defecto con el centro en el primero.
 func (d *estadoDibujo) nodoNuevo(h herramienta, e *escena.Escena, a, b escena.Punto) *escena.Nodo {
-	rotulo := d.tr(clavesTipo[h])
+	rotulo := d.tr(claveDe(h))
 	n := &escena.Nodo{ID: escena.NuevoID(e, "n"), Nombre: nombreConOrdinal(rotulo, e)}
 	arrastrado := math.Hypot(b.X-a.X, b.Y-a.Y) >= umbralArrastre
 	if h == herrLinea || h == herrFlecha {
@@ -333,7 +455,7 @@ func (d *estadoDibujo) nodoNuevo(h herramienta, e *escena.Escena, a, b escena.Pu
 		n.X1, n.Y1, n.X2, n.Y2 = entero(a.X), entero(a.Y), entero(b.X), entero(b.Y)
 		return n
 	}
-	w, alto := float64(anchoObjeto), float64(altoObjeto)
+	w, alto := escena.CajaDeForma(string(h), anchoObjeto, altoObjeto)
 	if h == herrTexto {
 		alto = altoObjetoTexto
 	}
@@ -385,6 +507,7 @@ func (d *estadoDibujo) conTrazo(g *gestoDibujo, puntos []float64) *escena.Escena
 // la hay, y `sumar`, Mayús o Ctrl/Cmd.
 func (d *estadoDibujo) pulsar(p escena.Punto, asa asaDibujo, tol float64, sumar bool) {
 	d.cancelar()
+	d.enTirador = ""
 	base := d.presente
 	g := &gestoDibujo{desde: p, base: base, herr: d.herr}
 	d.gesto = g
@@ -446,7 +569,7 @@ func (d *estadoDibujo) arrastrar(p escena.Punto, tol float64) {
 	case "crear":
 		d.borrador = escena.Agregar(g.base, d.capaDestino(g.base).ID, d.nodoNuevo(g.herr, g.base, g.desde, p))
 	case "asa":
-		d.borrador = escena.Redimensionar(g.base, g.id, g.asa.caja(g.caja, p))
+		d.borrador = g.conAsa(p)
 	case "marco":
 		r := escena.Rect{X: min(g.desde.X, p.X), Y: min(g.desde.Y, p.Y), W: math.Abs(p.X - g.desde.X), H: math.Abs(p.Y - g.desde.Y)}
 		d.marco = &r
@@ -485,13 +608,16 @@ func (d *estadoDibujo) cancelar() bool {
 	return habia
 }
 
-// soltarAlgo es Escape: el gesto a medias, la herramienta armada y la selección, en ese orden.
-// Dice si había algo que soltar.
+// soltarAlgo es Escape: el gesto a medias, la herramienta armada, el tirador del teclado y la
+// selección, en ese orden. Dice si había algo que soltar.
 func (d *estadoDibujo) soltarAlgo() bool {
+	_, enTirador := d.conTeclado()
 	switch {
 	case d.cancelar():
 	case d.herr != herrSeleccionar:
 		d.herr = herrSeleccionar
+	case enTirador:
+		d.enTirador = ""
 	case len(d.seleccion()) > 0:
 		d.sel = nil
 	default:

@@ -45,22 +45,17 @@ export function Shell({ user, hubBaseUrl, locale, puedeAdmin, children }: ShellP
       accessToken={getAccessToken}
     >
       <ComandosDelPortal locale={locale} puedeAdmin={puedeAdmin} />
-      {/* Landmark main + destino del skip-link de la shell. En la forma «Carril» los dos
-          envoltorios son display:contents y no alteran el layout del lanzador; en
-          «Marco» son el marco de color y la hoja que flota dentro
-          (tokens/appearance.css). */}
+      {/* Landmark main + destino del skip-link de la shell. */}
       <main
         ref={mainRef}
         id="contenido"
         tabIndex={-1}
-        class="sytue-frame sytue-frame-page sytue-safe-workspace focus-visible:outline-none"
+        class="sytue-safe-workspace focus-visible:outline-none"
       >
         <IndicadorRefrescoTactil estado={refresco} fijo />
-        <div class="sytue-sheet sytue-sheet-page">
-          <MatrixStorageGate actor={user.id} tenant={user.tenant} locale={locale} product="hub">
-            {children}
-          </MatrixStorageGate>
-        </div>
+        <MatrixStorageGate actor={user.id} tenant={user.tenant} locale={locale} product="hub">
+          {children}
+        </MatrixStorageGate>
       </main>
     </SytueShell>
   );

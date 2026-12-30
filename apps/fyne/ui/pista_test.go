@@ -313,3 +313,28 @@ func TestLaPistaSinPortalExplicitamenteUsaElDeLaPantalla(t *testing.T) {
 		t.Errorf("al cerrar quedaron %d objetos en el portal", len(portal.Objects))
 	}
 }
+
+// Un botón con Ayuda enseña su pista al pasar por encima o al enfocarlo, sin que nadie lo
+// envuelva; sin Ayuda, ninguna.
+func TestLaAyudaDeUnBoton(t *testing.T) {
+	b := NuevoBoton("Archivar", nil).Con(Fantasma, TallaSM)
+	w := test.NewTempWindow(t, b)
+	w.Canvas().Focus(b)
+	if b.pista != nil {
+		t.Fatal("sin Ayuda no hay pista")
+	}
+	w.Canvas().Unfocus()
+	antes := b.MinSize()
+	b.Ayuda = "Archivar (E)"
+	w.Canvas().Focus(b)
+	if b.pista == nil || !b.pista.Abierta() || b.pista.Rotulo != "Archivar (E)" {
+		t.Fatalf("con el foco, la pista es %+v", b.pista)
+	}
+	if b.MinSize() != antes {
+		t.Errorf("la pista cambia lo que mide el botón: %v y %v", antes, b.MinSize())
+	}
+	w.Canvas().Unfocus()
+	if b.pista.Abierta() {
+		t.Error("al perder el foco sigue abierta")
+	}
+}

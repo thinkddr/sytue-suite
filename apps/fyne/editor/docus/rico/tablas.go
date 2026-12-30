@@ -69,6 +69,7 @@ func (d *Documento) OrdenarTabla(c *Celda, desc bool, tipo TipoDeOrden, cabecera
 	for _, i := range orden {
 		padre.InsertBefore(filas[i], ref)
 	}
+	repartirEstilo(c.Tabla.nodo)
 	return d.primeroDesde(c.nodo)
 }
 
@@ -377,7 +378,7 @@ func (e *Edicion) partirPor(sep rune) [][]*html.Node {
 		for b > a && blanco(e.runas[b-1]) {
 			b--
 		}
-		out = append(out, construir(e.runas[a:b], e.cadenas[a:b]))
+		out = append(out, construir(duros(e.runas[a:b]), e.cadenas[a:b]))
 		ini = i + 1
 	}
 	return out
@@ -422,6 +423,10 @@ func (t *Tabla) ConSusBordes() bool { return t != nil && declaracion(t.nodo, "bo
 // Propia es la caja que dice el `style` de la celda: sus bordes y su relleno. `rellena` dice
 // si lleva relleno propio.
 func (c *Celda) Propia() (caja Caja, rellena bool) {
-	caja.leer(atributo(c.nodo, "style"), estiloBase.Tamano)
-	return caja, declaracion(c.nodo, "padding") != ""
+	return c.caja(), declaracion(c.nodo, "padding") != ""
+}
+
+func (c *Celda) caja() (out Caja) {
+	out.leer(atributo(c.nodo, "style"), estiloBase.Tamano)
+	return out
 }

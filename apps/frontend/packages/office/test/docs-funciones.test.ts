@@ -35,7 +35,10 @@ const { buildBibliographyList, citationText, entryHtml } =
   await import('../src/editor/bibliography');
 const { nombreDeMarcador } = await import('../src/editor/canvas/marcadores');
 const { escribirFuentes, leerFuentes } = await import('../src/editor/fuentes');
+const { hex } = await import('../src/editor/efectos');
 const { exec, setEditorRoot } = await import('../src/editor/canvas/exec');
+const { efectosDelCursor, letraAparte, ponerLetraAparte, rayasDelCursor } =
+  await import('../src/editor/canvas/ordenes');
 const { hayHistoria, moverHistoria, olvidarHistoria } =
   await import('../src/editor/canvas/historia');
 const { rangosDeExpresion } = await import('../src/editor/panels/SearchPanel');
@@ -247,6 +250,112 @@ describe('los comandos sobre el folio', () => {
     expect(f.innerHTML).toBe('<p>uno <b>dos</b> tres</p>');
   });
 
+  // El contorno no se mira aquí: happy-dom no conoce `-webkit-text-stroke`.
+  test('un efecto de texto se pone de una vez y se quita sin dejar rastro', () => {
+    const f = montar('<p>uno <b>dos</b> tres</p>');
+    elegir(f.querySelector('b')!.firstChild!);
+    const con = unPaso(f, () => exec('textEffect', 'blue-shadow'));
+    expect(con).toMatch(
+      /^<p>uno <b><span style="color: ?#2563EB; ?text-shadow: ?2px 2px 0 #94A3B8;?">dos<\/span><\/b> tres<\/p>$/i,
+    );
+    expect(efectosDelCursor()).toEqual({
+      muestra: 'blue-shadow',
+      outline: 'transparent',
+      shadow: '#94A3B8',
+      glow: 'transparent',
+    });
+    exec('textEffect', 'glow:#2563EB');
+    expect(efectosDelCursor()).toMatchObject({
+      muestra: '',
+      shadow: 'transparent',
+      glow: '#2563EB',
+    });
+    exec('textEffect', 'none');
+    expect(f.innerHTML).toBe('<p>uno <b>dos</b> tres</p>');
+  });
+
+  test('la raya de un trozo se cambia sin tocar la de lo demás', () => {
+    const f = montar('<p>uno <u>dos <b>tres</b> más</u></p>');
+    const tres = f.querySelector('b')!.firstChild!;
+    elegir(tres, tres, 0, 2);
+    const con = unPaso(f, () => exec('underlineStyle', 'wavy'));
+    expect(con).toBe(
+      '<p>uno <u>dos </u><b><u style="text-decoration-style: wavy;">tr</u><u>es</u></b><u> más</u></p>',
+    );
+    exec('underlineStyle', 'color:#dc2626');
+    expect(rayasDelCursor()).toEqual({ clase: 'wavy', color: '#DC2626', tachadoDoble: false });
+    exec('underlineStyle', 'inventada');
+    exec('underlineStyle', 'color:');
+    exec('underlineStyle', 'single');
+    expect(f.innerHTML).toBe('<p>uno <u>dos </u><b><u>tr</u><u>es</u></b><u> más</u></p>');
+  });
+
+  test('una raya subraya lo que no lo estaba, y el tachado doble se pone y se quita', () => {
+    const f = montar('<p>uno <s>dos</s></p>');
+    const uno = f.querySelector('p')!.firstChild!;
+    elegir(uno, uno, 0, 3);
+    exec('underlineStyle', 'thick');
+    expect(f.innerHTML).toBe(
+      '<p><u style="text-decoration-thickness: 0.15em;">uno</u> <s>dos</s></p>',
+    );
+    const dos = f.querySelector('s')!.firstChild!;
+    elegir(dos, dos, 0, 3);
+    exec('doubleStrike');
+    expect(f.querySelector('s')!.getAttribute('style')).toBe('text-decoration-style: double;');
+    expect(rayasDelCursor().tachadoDoble).toBe(true);
+    exec('doubleStrike');
+    expect(f.querySelector('s')).toBeNull();
+  });
+
+  test('la brocha lleva la raya, y la quita al pintar con una corriente', () => {
+    const f = montar('<p><u style="text-decoration-style: dotted;">uno</u> <u>dos</u></p>');
+    const [uno, dos] = Array.from(f.querySelectorAll('u'), (u) => u.firstChild!);
+    elegir(uno!, uno!, 0, 3);
+    const llevado = letraAparte();
+    expect(llevado).toEqual({ u: 'text-decoration-style: dotted;' });
+    elegir(dos!, dos!, 0, 3);
+    const lisa = letraAparte();
+    ponerLetraAparte(llevado);
+    expect(f.querySelectorAll('u')[1]!.getAttribute('style')).toBe(
+      'text-decoration-style: dotted;',
+    );
+    ponerLetraAparte(lisa);
+    expect(f.querySelectorAll('u')[1]!.hasAttribute('style')).toBe(false);
+  });
+
+  test('quitar el efecto de una palabra la deja como el resto, y no en blanco sobre blanco', () => {
+    const f = montar(
+      '<p><span style="color: #ffffff; text-shadow: 2px 2px 3px #0a0a0a">uno dos</span></p>',
+    );
+    const t = f.querySelector('span')!.firstChild!;
+    elegir(t, t, 4, 7);
+    exec('textEffect', 'none');
+    const dos = f.querySelector<HTMLElement>('span span')!;
+    expect(dos.textContent).toBe('dos');
+    expect(dos.style.color).not.toMatch(/^(#ffffff|rgb\(255, 255, 255\)|)$/i);
+    expect(dos.getAttribute('style')).toMatch(/text-shadow: ?none/);
+  });
+
+  test('la brocha lleva versalitas, espaciado y efectos, y los quita al pintar con texto liso', () => {
+    const f = montar(
+      '<p><span style="letter-spacing: 2px; text-shadow: 2px 2px 0 #94A3B8;">uno</span> dos</p>',
+    );
+    const uno = f.querySelector('span')!.firstChild!;
+    elegir(uno, uno, 0, 3);
+    const llevado = letraAparte();
+    expect(llevado).toEqual({ 'letter-spacing': '2px', 'text-shadow': '2px 2px 0 #94A3B8' });
+    const dos = f.firstChild!.lastChild!;
+    elegir(dos, dos, 1, 4);
+    ponerLetraAparte(llevado);
+    const puesto = f.querySelector<HTMLElement>('p > span:last-child')!;
+    expect(puesto.textContent).toBe('dos');
+    expect(puesto.style.letterSpacing).toBe('2px');
+    expect(puesto.style.textShadow).toBe('2px 2px 0 #94A3B8');
+    elegir(uno, uno, 0, 3);
+    ponerLetraAparte({});
+    expect(f.firstElementChild!.childNodes[0]!.nodeType).toBe(Node.TEXT_NODE);
+  });
+
   test('borde y sombreado de párrafo se ponen y se quitan', () => {
     const f = montar('<p>uno</p><p>dos</p>');
     cursorEn(f.firstChild!.firstChild!, 1);
@@ -265,6 +374,49 @@ describe('los comandos sobre el folio', () => {
     exec('paragraphBorder', 'none');
     exec('paragraphShading', '');
     expect(p.getAttribute('style')).toBeNull();
+  });
+
+  test('el estilo de una tabla se pone, sigue a sus filas y se quita', () => {
+    const f = montar(
+      '<table><tbody>' +
+        '<tr style="background-color: rgb(226, 232, 240)"><td style="background-color: #123456"><span style="color: #ffffff">a</span></td><td>b</td></tr>' +
+        '<tr><td>c</td><td style="width: 20%">d</td></tr></tbody></table>',
+    );
+    const tabla = f.querySelector('table')!;
+    const de = (prop: 'backgroundColor' | 'color'): string[] =>
+      Array.from(tabla.rows).map((r) => hex(r.cells[0]!.style[prop]));
+    cursorEn(tabla.rows[1]!.cells[0]!.firstChild!, 0);
+    const limpia = '<td>c</td><td style="width: 20%;">d</td>';
+    exec('tableStyle', 'media-fucsia');
+    exec('tableStyle', 'parte:total'); // sin estilo no hay partes
+    expect(tabla.dataset['estiloTabla']).toBeUndefined();
+
+    unPaso(f, () => exec('tableStyle', 'media-blue'));
+    expect(tabla.dataset['estiloTabla']).toBe('media-blue encabezado filas');
+    expect(de('backgroundColor')).toEqual(['2563EB', 'EFF6FF']);
+    expect(de('color')).toEqual(['FFFFFF', '']);
+    expect(tabla.rows[0]!.getAttribute('style')).toBeNull();
+    expect(tabla.querySelector('span')?.getAttribute('style')).toBeNull();
+    expect(tabla.rows[1]!.cells[1]!.style.width).toBe('20%');
+
+    exec('tableCellBg', '#FEF08A');
+    unPaso(f, () => exec('tableRowAbove'));
+    // La fila nueva es la primera de abajo, y el fondo puesto a mano sigue en su celda.
+    expect(de('backgroundColor')).toEqual(['2563EB', 'EFF6FF', 'FEF08A']);
+    expect(tabla.rows[1]!.cells[0]!.style.borderTopWidth).toBe('1px');
+    exec('tableStyle', 'parte:filas');
+    expect(de('backgroundColor')).toEqual(['2563EB', '', 'FEF08A']);
+    exec('tableStyle', 'parte:total');
+    expect(tabla.dataset['estiloTabla']).toBe('media-blue encabezado total');
+    expect(tabla.rows[2]!.cells[0]!.style.borderTopWidth).toBe('2px');
+    exec('tableDelRow');
+    exec('tableStyle', 'lineas-red');
+    expect(tabla.dataset['estiloTabla']).toBe('lineas-red encabezado total');
+
+    unPaso(f, () => exec('tableStyle', 'none'));
+    expect(tabla.dataset['estiloTabla']).toBeUndefined();
+    expect(tabla.querySelector('[style*="border"], [style*="color"]')).toBeNull();
+    expect(tabla.rows[1]!.innerHTML.replace('20%"', '20%;"')).toContain(limpia);
   });
 
   test('ordenar la tabla mueve filas enteras y deja la cabecera', () => {

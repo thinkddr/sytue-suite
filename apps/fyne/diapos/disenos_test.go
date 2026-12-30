@@ -102,8 +102,8 @@ func TestEditarUnaDisposicionDesdeLaBanda(t *testing.T) {
 			t.Error("en una disposición no entran gráficos ni diagramas, y se dice")
 		}
 		banda := e.bandaDelPatron()
-		banda.nombre.campo.PonerTexto("Comparar")
-		banda.nombre.confirmar()
+		banda.nombre.Campo.PonerTexto("Comparar")
+		banda.nombre.Confirmar()
 		if e.m.diseno(DispDosColumnas, e.t).Nombre != "Comparar" || e.bandaDelPatron() != banda {
 			t.Error("cambiar el nombre no rehace la banda")
 		}

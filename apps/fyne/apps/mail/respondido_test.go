@@ -195,12 +195,12 @@ func TestLaFilaRespondidaEnseñaLaFlecha(t *testing.T) {
 	f.Poner(c, "Sofía Nogueira Paz", "Calendario de despliegues", "11 sept")
 	w := test.NewWindow(f)
 	t.Cleanup(w.Close)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, AltoFilaConversacion()))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, AltoFilaConversacion()))
 	r := test.WidgetRenderer(f).(*filaRenderer)
 	if !r.respondida.Objeto().Visible() {
 		t.Error("la flecha de respondido no se ve")
 	}
-	if !strings.HasSuffix(f.AccessibilityLabel(), "Respondido") {
+	if !strings.HasSuffix(f.AccessibilityLabel(), "Respondido. 11 sept") {
 		t.Errorf("el nombre accesible no dice que está respondida: %q", f.AccessibilityLabel())
 	}
 

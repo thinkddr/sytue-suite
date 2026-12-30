@@ -36,8 +36,10 @@ import (
 	"fyne.io/fyne/v2"
 
 	mailUI "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/mail"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -46,6 +48,8 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
+
+func init() { catalogos.Registrar("mail", catalogos.Mail) }
 
 // Seccion es Sytue Mail.
 var Seccion = conjunto.Seccion{
@@ -57,7 +61,8 @@ var Seccion = conjunto.Seccion{
 		// publicar tras cada escritura de Mail y con lo que traiga el vivo del buzón.
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // Ventana de Mail: la medida en la web (1280×744), no la de 1280×800 del resto de la

@@ -33,10 +33,10 @@ import {
 const DOCK_BTN =
   'inline-flex shrink-0 items-center justify-center rounded-md ' +
   'min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] ' +
-  'text-text-muted transition-colors duration-150 motion-reduce:transition-none ' +
-  'hover:bg-bg-subtle hover:text-text ' +
-  'aria-pressed:bg-selected aria-pressed:text-text ' +
+  'transition-colors duration-150 motion-reduce:transition-none ' +
   'disabled:pointer-events-none disabled:opacity-40 sytue-focus-ring';
+/** Una tinta y un fondo por estado: con dos clases del mismo tipo manda el orden de la hoja, no el de aquí. */
+const DOCK_REPOSO = 'hover:bg-bg-subtle hover:text-text ';
 
 function DockButton(props: {
   icon: EditorIconName;
@@ -51,10 +51,11 @@ function DockButton(props: {
       type="button"
       class={cx(
         DOCK_BTN,
-        props.accent && !props.active && 'text-text',
-        props.accent &&
-          props.active &&
-          'bg-primary text-on-primary hover:bg-primary hover:text-on-primary',
+        props.active
+          ? props.accent
+            ? 'bg-primary text-on-primary'
+            : 'bg-selected text-text'
+          : DOCK_REPOSO + (props.accent ? 'text-text' : 'text-text-muted'),
       )}
       aria-label={props.label}
       title={props.label}

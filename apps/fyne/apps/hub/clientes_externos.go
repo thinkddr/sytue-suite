@@ -237,7 +237,6 @@ type claveClientesExternos struct {
 	estado                              Estado
 	estrecha                            bool
 	variante                            tema.Variante
-	marco                               bool
 	color                               string
 	correo                              string
 	coordenadas                         api.Coordenadas
@@ -324,7 +323,7 @@ func (r *clientesExternosRenderer) rehacer() {
 	clave := claveClientesExternos{
 		revision: d.revision, paso: d.Paso, plataforma: d.Plataforma,
 		estado: d.Estado, estrecha: d.Ancho() < ui.CorteSM,
-		variante: v, marco: tema.EsMarco(), color: tema.ColorElegido(),
+		variante: v, color: tema.ColorElegido(),
 		correo: d.Correo, coordenadas: d.Coordenadas,
 		creando: d.Cliente.Creando, fallo: d.Cliente.Fallo, tieneClave: d.Cliente.Clave != "", abierto: d.Cliente.Abierto,
 		clienteReauth: d.Cliente.PideVolverAEntrar,

@@ -23,25 +23,26 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	hayVistaRapida = func() bool { return false } // lo mismo en todos los sistemas, y sin abrir nada
 	os.Exit(m.Run())
 }
 
-// Contratos CSS actuales con raíz 16: fila = 2×py-2 + 22 + 18 + gap-0.5 + 24 + border-b;
+// Contratos CSS actuales con raíz 16: fila = 2×py-2 + 22 + 18 + gap-0.5 + 13×1,375 + border-b
+// (medida en Chromium; eran 83 mientras el triaje reservaba una tira de 24 en la 3.ª línea);
 // panel 20rem menos 1 de borde; SectionHeader min-h-12 sin borde; búsqueda Input 36 + py-1.5.
 // Texto x = 260 + border-l-2 + px-3 + 6 (punto) + gap-1.5 (6) + 32 (AvatarSM) + gap-3 (12) = 330.
 // Lateral 260 menos 32 de px-4 y 1 de borde; fila py-2 + 22 = 38.
 // Los literales vienen de las clases web, sin consultar los medidores nativos.
 const (
-	filaMedida       = 83  // li de conversación
-	panelMedido      = 319 // la `section` de dentro del panel de 320
-	cabeceraMedida   = 48  // SectionHeader (`min-h-12`, sin borde inferior)
-	busquedaMedida   = 48  // la franja del buscador (`py-1.5` + Input 36, sin borde)
-	xTextoMedido     = 330 // dónde empieza el remitente, contando desde x = 260
-	yLista           = 152 // dónde empieza la lista bajo cabecera y búsqueda, dentro de la ventana
-	filaLateral      = 38  // una carpeta del menú
-	anchoUtilLateral = 228 // lo que le queda a una fila dentro del carril de 260, que ya no lleva filete
+	filaMedida       = 76.875 // li de conversación
+	panelMedido      = 280    // la `section` de dentro de ResizablePanel.tsx
+	cabeceraMedida   = 48     // SectionHeader (`min-h-12`, sin borde inferior)
+	busquedaMedida   = 48     // la franja del buscador (`py-1.5` + Input 36, sin borde)
+	xTextoMedido     = 330    // dónde empieza el remitente, contando desde x = 260
+	yLista           = 152    // dónde empieza la lista bajo cabecera y búsqueda, dentro de la ventana
+	filaLateral      = 38     // una carpeta del menú
+	anchoUtilLateral = 228    // lo que le queda a una fila dentro del carril de 260, que ya no lleva filete
 )
 
 // hijos baja un nivel en el árbol de pintado. Fyne no expone un recorrido, así que
@@ -91,7 +92,7 @@ func reloj() func() time.Time {
 }
 
 // TestLaFilaMideLoQueLaWeb es el guardián de la fila: la medida DECLARADA y la que
-// pide Fyne, contra los 75,75 del DOM de producción.
+// pide Fyne, contra lo que dan las clases de MessageList.tsx.
 func TestLaFilaMideLoQueLaWeb(t *testing.T) {
 	if got := AltoFilaConversacion(); got != filaMedida {
 		t.Errorf("AltoFilaConversacion = %v, y en producción la fila mide %v", got, filaMedida)
@@ -104,7 +105,7 @@ func TestLaFilaMideLoQueLaWeb(t *testing.T) {
 	// Y el bloque de texto es el que manda, no el avatar: si algún día el avatar
 	// creciera, la fila tiene que seguir midiendo lo que mide su texto.
 	if AltoTextoFila <= ui.MedidaAvatar(ui.AvatarSM).Height {
-		t.Errorf("el bloque de texto (%v) ya no es más alto que el avatar (%v): el 83 sale de otro sitio",
+		t.Errorf("el bloque de texto (%v) ya no es más alto que el avatar (%v): el alto sale de otro sitio",
 			AltoTextoFila, ui.MedidaAvatar(ui.AvatarSM).Height)
 	}
 }
@@ -122,7 +123,7 @@ func TestLaFilaPintaDondeLaWeb(t *testing.T) {
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	// El lienzo tiene que estar pintado para que el `widget.List` monte sus filas.
 	w.Canvas().Capture()
 
@@ -190,7 +191,7 @@ func TestLaListaNoMeteHuecoEntreFilas(t *testing.T) {
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	w.Canvas().Capture()
 
 	var ys []float32
@@ -234,7 +235,7 @@ func TestLaBandejaTieneSusSeisEstados(t *testing.T) {
 		}
 		w := test.NewWindow(b)
 		w.SetPadded(false)
-		w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+		w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 		w.Canvas().Capture()
 		firma := huella(t, b)
 		if otro, ya := vistos[firma]; ya {

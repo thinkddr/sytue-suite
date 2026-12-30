@@ -5,7 +5,7 @@
  * «Copiar formato» (la brocha de Inicio › Fuente), como en un procesador de textos:
  *
  *  1. Con el cursor o la selección en un texto, se pulsa la brocha: se lleva el formato de
- *     carácter de ese punto (negrita…, fuente, talla, color, resaltado) y queda armada
+ *     carácter de ese punto (negrita…, fuente, talla, color, resaltado, efectos) y queda armada
  *     (el botón pulsado y el puntero de copiar sobre el folio).
  *  2. Lo siguiente que se seleccione con el ratón (arrastrar, doble clic) recibe ese
  *     formato y la brocha se desarma. Un clic suelto no la gasta: es colocar el cursor

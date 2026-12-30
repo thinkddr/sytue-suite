@@ -102,5 +102,10 @@ func desgemelarHojas(m *sheetModel) {
 				m.Sheets[i].Pivots[j].SourceSheet = n
 			}
 		}
+		for j := range m.Sheets[i].Charts {
+			if n, ok := cambio[m.Sheets[i].Charts[j].Sheet]; ok {
+				m.Sheets[i].Charts[j].Sheet = n
+			}
+		}
 	}
 }

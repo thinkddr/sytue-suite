@@ -16,31 +16,16 @@ import (
 
 // TestElBotonFlotanteEsUnMasRedondoEnTodosLosAnchos es el contrato que pidió producto el
 // 2026-11-25 (BotonFlotante.test.tsx en la web): la acción de crear es un «+» REDONDO de
-// 56 que flota a 16 de la esquina de abajo a la derecha EN TODOS LOS ANCHOS —dentro de la
-// hoja: en «Marco» y desde 768, 10 más—. Era cuadrado con la esquina de los botones y
+// 56 que flota a 16 de la esquina de abajo a la derecha EN TODOS LOS ANCHOS. Era cuadrado con la esquina de los botones y
 // `md:hidden`: desde 768 no se veía.
 func TestElBotonFlotanteEsUnMasRedondoEnTodosLosAnchos(t *testing.T) {
-	forma := "carril"
-	if tema.EsMarco() {
-		forma = "marco"
-	}
-	t.Cleanup(func() { tema.ElegirForma(forma) })
 	fab := NuevoBotonFlotante("Crear evento", nil)
 	capa := container.New(CapaFlotante{}, fab)
-	for _, c := range []struct {
-		forma  string
-		ancho  fyne.Size
-		margen float32
-	}{
-		{"marco", fyne.NewSize(390, 844), 16},
-		{"marco", fyne.NewSize(1280, 800), 26},
-		{"carril", fyne.NewSize(1280, 800), 16},
-	} {
-		tema.ElegirForma(c.forma)
-		ancho := c.ancho
+	const margen = 16
+	for _, ancho := range []fyne.Size{fyne.NewSize(390, 844), fyne.NewSize(1280, 800)} {
 		capa.Resize(fyne.NewSize(0, 0))
 		capa.Resize(ancho)
-		quiero := fyne.NewPos(ancho.Width-c.margen-56, ancho.Height-c.margen-56)
+		quiero := fyne.NewPos(ancho.Width-margen-56, ancho.Height-margen-56)
 		if !fab.Visible() || fab.Position() != quiero || fab.Size() != fyne.NewSize(56, 56) {
 			t.Errorf("a %v: visible %v en %v de %v; quiero %v de 56×56",
 				ancho, fab.Visible(), fab.Position(), fab.Size(), quiero)

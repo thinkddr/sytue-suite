@@ -22,7 +22,7 @@ var (
 
 // NuevaApp crea la app de Fyne de una app de Sytue Office: la de `app.NewWithID(id)`, o
 // con id vacío la de `app.New()` (el identificador del FyneApp.toml). Cada `main` de
-// `cmd-local` la pide aquí y no a Fyne, para que la prueba de arranque
+// `cmd-local`, y los de `cmd` que abren sin cuenta, la piden aquí y no a Fyne, para que la prueba de arranque
 // (`local/prueba.Arrancar`) monte ESE `main` en el driver de pruebas de Fyne.
 func NuevaApp(id string) fyne.App {
 	appMu.Lock()

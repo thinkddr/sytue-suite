@@ -27,10 +27,16 @@
 "widgets.recent" = "Recientes";
 "widgets.albums" = "Álbumes";
 "widgets.noEventsToday" = "Nada en la agenda para hoy.";
+"widgets.noUpcoming" = "No hay eventos próximos";
+"widgets.events" = "Eventos de hoy";
+"widgets.withEvents" = "Con eventos";
+"widgets.toSign" = "Por firmar";
 "widgets.greetingMorning" = "Buenos días";
 "widgets.greetingAfternoon" = "Buenas tardes";
 "widgets.greetingEvening" = "Buenas noches";
 "widgets.complete" = "Completar";
+"widgets.sampleMeeting" = "Reunión de equipo";
+"widgets.sampleLunch" = "Comida";
 "app.bases.description" = "Tablas relacionales colaborativas";
 "app.sheets.description" = "Hojas de cálculo";
 "app.calendar.description" = "Eventos, recordatorios e invitaciones";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotos, álbumes y edición";
 "app.rooms.description" = "Canales, mensajes y llamadas";
 "dataflow.item.files" = "Archivos";
-"dataflow.item.events" = "Calendario";
 "dataflow.item.documents" = "Documentos";
 "dataflow.item.contacts" = "Contactos";
 "widgets.updatedAgo" = "Actualizado %@";

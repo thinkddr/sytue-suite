@@ -89,6 +89,7 @@ type xlsxEstilos struct {
 	dxfFill, dxfTinta []string
 	tema              []string
 	indices           []string
+	base              fuenteDeXlsx // la letra de serie del libro
 	// desde1904: el libro cuenta los días desde 1904, como los de Excel para Mac de antes.
 	desde1904 bool
 }
@@ -351,7 +352,7 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 	if len(st.Fuentes) > 0 {
 		base = st.Fuentes[0]
 	}
-	tamBase := tamanoFuente(base)
+	e.base = base
 	for i, xf := range st.Xfs {
 		if i >= maxEstilosHoja {
 			break
@@ -359,21 +360,7 @@ func parseXlsxStyles(data, tema []byte) *xlsxEstilos {
 		x := xlsxXf{num: numFmtSpecFor(xf.NumFmtID, custom[xf.NumFmtID])}
 		if n, err := strconv.Atoi(xf.FontID); err == nil && n > 0 && n < len(st.Fuentes) {
 			f := st.Fuentes[n]
-			x.negrita, x.cursiva = activo(f.B), activo(f.I)
-			x.estilo.S = activo(f.Strike)
-			x.estilo.U = f.U != nil && f.U.Val != "none"
-			x.estilo.Sup = f.VertAlign.Val == "superscript"
-			if t := tamanoFuente(f); t != 0 && t != tamBase {
-				x.estilo.Size = min(96, max(6, t))
-			}
-			for _, fam := range fuentesDelEditor {
-				if strings.EqualFold(f.Name.Val, fam) && !strings.EqualFold(f.Name.Val, base.Name.Val) {
-					x.estilo.Font = fam
-				}
-			}
-			if c := e.resolver(f.Color); c != "" && c != "#000000" {
-				x.estilo.Color = c
-			}
+			x.negrita, x.cursiva, x.estilo = e.letra(f)
 		}
 		if n, err := strconv.Atoi(xf.FillID); err == nil && n >= 0 && n < len(st.Rellenos) {
 			x.estilo.Fill = e.relleno(st.Rellenos[n].P, st.Rellenos[n].G)
@@ -448,6 +435,41 @@ func (e *xlsxEstilos) borde(t, r, b, l ladoXlsx) cellBorder {
 	bd.L, bd.LS, bd.LC = lado(l)
 	return bd
 }
+
+// letra es lo que el editor guarda de una fuente: la negrita y la cursiva, que van en el HTML de la
+// celda, y el resto, sin lo que es de serie en el libro.
+func (e *xlsxEstilos) letra(f fuenteDeXlsx) (negrita, cursiva bool, st cellStyle) {
+	st.S, st.U = activo(f.Strike), f.U != nil && f.U.Val != "none"
+	if st.U && slices.Contains(subrayadosDeCelda, f.U.Val) {
+		st.UL = f.U.Val
+	}
+	st.Sup, st.Sub = f.VertAlign.Val == "superscript", f.VertAlign.Val == "subscript"
+	var base fuenteDeXlsx
+	if e != nil {
+		base = e.base
+	}
+	if t := tamanoFuente(f); t != 0 && t != tamanoFuente(base) {
+		st.Size = tamanoDeCelda(float64(t))
+	}
+	if !strings.EqualFold(f.Name.Val, base.Name.Val) {
+		st.Font = fuenteDelEditor(f.Name.Val)
+	}
+	if c := e.resolver(f.Color); c != "#000000" {
+		st.Color = c
+	}
+	return activo(f.B), activo(f.I), st
+}
+
+// tamBase es el cuerpo de serie del libro.
+func (e *xlsxEstilos) tamBase() float64 {
+	if e == nil {
+		return tamSerieXlsx
+	}
+	return float64(cmp.Or(tamanoFuente(e.base), tamSerieXlsx))
+}
+
+// tamSerieXlsx es el cuerpo de serie de Excel.
+const tamSerieXlsx = 11
 
 func tamanoFuente(f fuenteDeXlsx) int {
 	v, err := strconv.ParseFloat(f.Sz.Val, 64)

@@ -261,7 +261,7 @@ func (a *App) Arrastrando(encima bool) {
 
 // soltado recibe los ficheros soltados sobre la ventana: la zona de soltar de la web.
 func (a *App) soltado(_ fyne.Position, uris []fyne.URI) {
-	if !a.admiteSubir() {
+	if a.ed == nil && !a.admiteSubir() {
 		return
 	}
 	rutas := make([]string, 0, len(uris))
@@ -269,6 +269,10 @@ func (a *App) soltado(_ fyne.Position, uris []fyne.URI) {
 		if u.Scheme() == "file" {
 			rutas = append(rutas, u.Path())
 		}
+	}
+	if a.ed != nil { // en el editor se ponen encima de la foto
+		a.ponerFicheros(rutas)
+		return
 	}
 	a.subirA(encargoSubida{rutas: rutas, album: a.albumDeSubida()})
 }
@@ -720,9 +724,18 @@ func carpetaFotosEn(vida context.Context, drive *api.Drive) (string, error) {
 // sus metadatos donde el sistema sabe hacerlo, como en la copia de seguridad; si no, sube
 // tal cual y queda en Drive ([ErrNoIndexable]).
 func (a *App) subirUna(vida context.Context, d *destinoDrive, ruta string) (id string, err error) {
+	s, d, err := a.subirFichero(vida, d, ruta)
+	if err != nil {
+		return "", err
+	}
+	return d.apuntar(vida, s.ID)
+}
+
+// subirFichero es subirUna sin indexarla: qué ha quedado en Drive y en cuál.
+func (a *App) subirFichero(vida context.Context, d *destinoDrive, ruta string) (s Subido, _ *destinoDrive, err error) {
 	if d == nil {
 		if d, err = a.destinoSubida(vida); err != nil {
-			return "", err
+			return s, nil, err
 		}
 	}
 	nombre, tipo := filepath.Base(ruta), tipoDe(ruta)
@@ -734,11 +747,8 @@ func (a *App) subirUna(vida context.Context, d *destinoDrive, ruta string) (id s
 			nombre = strings.TrimSuffix(nombre, filepath.Ext(nombre)) + ".jpg"
 		}
 	}
-	s, err := d.Subir(vida, ruta, nombre, tipo)
-	if err != nil {
-		return "", err
-	}
-	return d.apuntar(vida, s.ID)
+	s, err = d.Subir(vida, ruta, nombre, tipo)
+	return s, d, err
 }
 
 // ---- Los recuerdos ----

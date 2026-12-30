@@ -17,6 +17,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 
+	"git.sytue.eu/sytue/one/apps/fyne/lectura"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
@@ -37,48 +38,46 @@ type vozDePrueba struct {
 func ponerVozDePrueba(t *testing.T, voces ...string) *vozDePrueba {
 	t.Helper()
 	v := &vozDePrueba{}
-	a, b, c := hablar, hablarCon, vocesDelSistema
-	t.Cleanup(func() { hablar, hablarCon, vocesDelSistema = a, b, c })
-	hablarCon = func(texto, idioma, nombre string, velocidad float64, fin func()) (func(), error) {
+	a, b, c := lectura.HablarCon, lectura.Voces, lectura.FraseImposible
+	t.Cleanup(func() { lectura.HablarCon, lectura.Voces, lectura.FraseImposible = a, b, c })
+	lectura.HablarCon = func(texto, idioma, nombre string, velocidad float64, fin func()) (func(), error) {
 		v.idiomas = append(v.idiomas, idioma)
 		v.dicho, v.con, v.quien, v.fin = append(v.dicho, texto), append(v.con, velocidad), append(v.quien, nombre), fin
 		return func() { v.calladas++ }, nil
 	}
-	hablar = func(texto, idioma string, fin func()) (func(), error) { return hablarCon(texto, idioma, "", 1, fin) }
-	vocesDelSistema = func(string) []string { return voces }
+	lectura.Voces = func(string) []string { return voces }
+	lectura.FraseImposible = 0 // aquí ninguna tarda lo que tarda una voz
 	return v
 }
+
+func conVoces(p *Pantalla) bool { _, _, seSabe := p.lee.Quien(); return seSabe }
 
 func TestLaLecturaSePausaYSigueYElVisorVaConElla(t *testing.T) {
 	v := ponerVozDePrueba(t, "Mónica", "Jorge")
 	a := memoriaDePrueba{}
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(3, "Una frase corta."), func(p *Pantalla) { p.Almacen = a })
 	p.leer()
-	hasta(t, func() bool { return len(v.dicho) == 1 && p.lee.conVoces })
-	acaba := func() {
-		p.lee.rapidas = 0 // aquí ninguna tarda lo que tarda una voz
-		v.fin()
-	}
-	acaba()
+	hasta(t, func() bool { return len(v.dicho) == 1 && conVoces(p) })
+	v.fin()
 	if len(v.dicho) != 2 || p.PaginaActual != 2 {
 		t.Fatalf("tras la primera página ha dicho %q y se ve la %d", v.dicho, p.PaginaActual)
 	}
-	p.pausarLectura(true)
+	p.lee.Pausar(true)
 	v.fin() // callarla también avisa de que ha acabado
-	if v.calladas != 1 || len(v.dicho) != 2 || !p.lee.pausa || p.franjaLectura() == nil {
+	if v.calladas != 1 || len(v.dicho) != 2 || !p.lee.EnPausa() || p.franjaLectura() == nil {
 		t.Errorf("en pausa ha callado %d veces y dicho %q", v.calladas, v.dicho)
 	}
-	p.pausarLectura(false)
+	p.lee.Pausar(false)
 	if len(v.dicho) != 3 || v.dicho[2] != v.dicho[1] {
 		t.Errorf("al seguir no repite la frase: %q", v.dicho)
 	}
-	p.ajustarVoz(1.5, "Jorge")
+	p.lee.Ajustar(lectura.Ajustes{Velocidad: 1.5, Voz: "Jorge"})
 	if v.con[len(v.con)-1] != 1.5 || v.quien[len(v.quien)-1] != "Jorge" || a[claveVoz] != `{"velocidad":1.5,"voz":"Jorge"}` {
 		t.Errorf("lee a %v con %q y guarda %s", v.con, v.quien, a[claveVoz])
 	}
-	acaba()
-	acaba()
-	if p.lee.enMarcha() || p.barra.Leyendo || p.franjaLectura() != nil {
+	v.fin()
+	v.fin()
+	if p.lee.EnMarcha() || p.barra.Leyendo || p.franjaLectura() != nil {
 		t.Error("al acabar el documento la lectura sigue en marcha")
 	}
 	// La próxima vez, con la misma voz.
@@ -95,7 +94,7 @@ func TestLaLecturaSePausaYSigueYElVisorVaConElla(t *testing.T) {
 func TestSeLeeEnElIdiomaDelDocumento(t *testing.T) {
 	hay := map[string][]string{"es": {"Mónica", "Jorge"}, "de-DE": {"Anna", "Markus"}}
 	v := ponerVozDePrueba(t)
-	vocesDelSistema = func(i string) []string { return hay[i] }
+	lectura.Voces = func(i string) []string { return hay[i] }
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(1, "Una frase corta."), func(p *Pantalla) {
 		p.Almacen = memoriaDePrueba{claveVoz: `{"velocidad":1,"voz":"Jorge"}`}
 	})
@@ -113,9 +112,10 @@ func TestSeLeeEnElIdiomaDelDocumento(t *testing.T) {
 		p.Contenido.Huella.Idioma = c.declara
 		n := len(v.dicho)
 		p.leer()
-		hasta(t, func() bool { return len(v.dicho) > n && p.lee.conVoces })
-		if v.idiomas[n] != c.idioma || v.quien[n] != c.quien || !slices.Equal(p.lee.voces, c.voces) || p.lee.falta != c.falta {
-			t.Errorf("%q: lee en %q con %q, de %q", c.declara, v.idiomas[n], v.quien[n], p.lee.voces)
+		hasta(t, func() bool { return len(v.dicho) > n && conVoces(p) })
+		voces, falta, _ := p.lee.Quien()
+		if v.idiomas[n] != c.idioma || v.quien[n] != c.quien || !slices.Equal(voces, c.voces) || falta != c.falta {
+			t.Errorf("%q: lee en %q con %q, de %q", c.declara, v.idiomas[n], v.quien[n], voces)
 		}
 		if dice := p.franjaLectura().(*franja).texto; strings.Contains(dice, p.tv("pdf.speak.noVoice", i18n.Vars{"language": "Gaeilge"})) != c.falta {
 			t.Errorf("%q: la franja dice %q", c.declara, dice)
@@ -128,15 +128,16 @@ func TestSeLeeEnElIdiomaDelDocumento(t *testing.T) {
 // documento entero de golpe.
 func TestUnaVozQueNoSuenaSePara(t *testing.T) {
 	v := ponerVozDePrueba(t)
+	lectura.FraseImposible = time.Minute
 	p, _, _ := abrirDeVerdad(t, paginasDeTexto(8, "Una frase corta."))
 	p.leer()
 	hasta(t, func() bool { return len(v.dicho) > 0 })
 	for range 5 {
-		if p.lee.enMarcha() {
+		if p.lee.EnMarcha() {
 			v.fin()
 		}
 	}
-	if p.lee.enMarcha() || p.Aviso != p.t("pdf.speak.unsupported") || p.PaginaActual > 3 {
+	if p.lee.EnMarcha() || p.Aviso != p.t("pdf.speak.unsupported") || p.PaginaActual > 3 {
 		t.Errorf("va por la %d y dice %q", p.PaginaActual, p.Aviso)
 	}
 }

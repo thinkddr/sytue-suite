@@ -263,7 +263,7 @@ func (r *estadoRenderer) poner(v tema.Variante) {
 
 func (r *estadoRenderer) Layout(t fyne.Size) {
 	r.fondo.Move(fyne.NewPos(0, 0))
-	r.fondo.Resize(t)
+	ui.FondoHastaElPie(r.b, r.fondo, t)
 	r.linea.Move(fyne.NewPos(0, 0))
 	r.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 

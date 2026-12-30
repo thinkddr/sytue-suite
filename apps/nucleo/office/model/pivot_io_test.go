@@ -182,6 +182,25 @@ func TestLaDinamicaVaYVuelveEnOdsSinPerder(t *testing.T) {
 	}
 }
 
+// conParte es el paquete con lo que casa con re en esa parte cambiado por `por`.
+func conParte(t *testing.T, data []byte, parte string, re *regexp.Regexp, por string) []byte {
+	t.Helper()
+	files, err := readZip(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	partes := map[string]string{}
+	for k, v := range files {
+		partes[k] = string(v)
+	}
+	partes[parte] = re.ReplaceAllLiteralString(partes[parte], por)
+	otro, err := zipPackage(partes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return otro
+}
+
 // guardarMuestra deja el fichero donde diga SYTUE_MUESTRAS, para abrirlo con
 // LibreOffice o Excel.
 func guardarMuestra(t *testing.T, nombre string, data []byte) {
@@ -217,24 +236,6 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 			t.Errorf("se reconstruye sin el filtro oculto: %s", b)
 		}
 	}
-	quitar := func(t *testing.T, data []byte, parte string, re *regexp.Regexp) []byte {
-		t.Helper()
-		files, err := readZip(data)
-		if err != nil {
-			t.Fatal(err)
-		}
-		partes := map[string]string{}
-		for k, v := range files {
-			partes[k] = string(v)
-		}
-		partes[parte] = re.ReplaceAllString(partes[parte], "")
-		otro, err := zipPackage(partes)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return otro
-	}
-
 	xlsx, err := buildXlsx(s)
 	if err != nil {
 		t.Fatal(err)
@@ -252,7 +253,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 	if got := dinamicasDe(t, modelo); !reflect.DeepEqual(got, quiero) {
 		t.Errorf("vuelve distinta de .xlsx:\n%v\n%v", got, quiero)
 	}
-	_, modelo, err = importXlsx(quitar(t, xlsx, "xl/pivotTables/pivotTable1.xml", regexp.MustCompile(`<extLst>.*</extLst>`)), nil)
+	_, modelo, err = importXlsx(conParte(t, xlsx, "xl/pivotTables/pivotTable1.xml", regexp.MustCompile(`<extLst>.*</extLst>`), ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -274,7 +275,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 	if got := dinamicasDe(t, modelo); !reflect.DeepEqual(got, quiero) {
 		t.Errorf("vuelve distinta de .ods:\n%v\n%v", got, quiero)
 	}
-	_, modelo, err = importOds(quitar(t, ods, "content.xml", regexp.MustCompile(` xmlns:sy="[^"]*" sy:pivot="[^"]*"`)), nil)
+	_, modelo, err = importOds(conParte(t, ods, "content.xml", regexp.MustCompile(` xmlns:sy="[^"]*" sy:pivot="[^"]*"`), ""), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

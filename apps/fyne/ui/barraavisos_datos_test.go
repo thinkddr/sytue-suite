@@ -53,3 +53,40 @@ func TestLaSenalDeCambiosLlegaAlWidget(t *testing.T) {
 		t.Fatalf("la señal de cambios cuenta como aviso: %d sin leer", n)
 	}
 }
+
+// TestElFlujoQueVuelveAvisaALaPantalla: tras un corte, lo que cambió entretanto no lo ha
+// dicho nadie: la barra se lo dice a la pantalla abierta (Suite.FlujoReabierto). El primer
+// saludo no: la pantalla acaba de cargar. VISTO EN ROJO sin EventoListo en `api.Escuchar`
+// (no llega nunca) y sin `saludado` (llega con el primero).
+func TestElFlujoQueVuelveAvisaALaPantalla(t *testing.T) {
+	hub := &hubDeMentira{enviar: make(chan string), conexion: make(chan struct{}, 4)}
+	srv := httptest.NewServer(hub)
+	t.Cleanup(srv.Close)
+
+	s := suiteConSesion(t)
+	s.Hub = api.NewHub(srv.URL, sesionDePrueba{}, nil)
+	a := nuevoAvisosBarra(traductorPrueba(t), s)
+	if a.alReabrir == nil {
+		t.Fatal("la barra de una suite no dice que el flujo ha vuelto")
+	}
+	var mu sync.Mutex
+	vueltas := 0
+	a.alReabrir = func() { mu.Lock(); vueltas++; mu.Unlock() }
+	cuantas := func() int { mu.Lock(); defer mu.Unlock(); return vueltas }
+	saludada := func() bool { a.mu.Lock(); defer a.mu.Unlock(); return a.saludado }
+	t.Cleanup(a.parar)
+	a.sesionCambio(s.Estado())
+	esperarConexion(t, hub)
+	esperar(t, saludada)
+	if !saludada() {
+		t.Fatal("el saludo del flujo no llega a la barra")
+	}
+	if n := cuantas(); n != 0 {
+		t.Fatalf("el primer saludo cuenta como una vuelta (%d)", n)
+	}
+	srv.CloseClientConnections() // el corte
+	esperar(t, func() bool { return cuantas() > 0 })
+	if n := cuantas(); n != 1 {
+		t.Fatalf("el flujo que vuelve avisó %d veces y es una", n)
+	}
+}

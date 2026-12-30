@@ -26,6 +26,7 @@ import (
 	"fmt"
 	"image"
 	"image/color"
+	"image/draw"
 	_ "image/gif" // registra el decodificador GIF en image.Decode/DecodeConfig
 	"image/jpeg"
 	"image/png"
@@ -39,6 +40,8 @@ import (
 	// miniaturas se siguen codificando en JPEG/PNG (x/image no trae codificador WebP
 	// y AVIF no tiene decodificador en el módulo).
 	_ "golang.org/x/image/webp"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 // ErrMedioNoSoportado se devuelve cuando el origen no se puede decodificar, no
@@ -281,15 +284,15 @@ func sobreBlanco(src *image.NRGBA) *image.NRGBA {
 // imagen y el resultado tiene aliasing visible. La velocidad de un filtro que
 // no filtra no es una ventaja.
 func Reducir(src image.Image, maxLado int) *image.NRGBA {
-	return escalar(src, maxLado, xdraw.CatmullRom)
+	return escalar(src, maxLado, reescalar.Escalar)
 }
 
 // escalar es el motor común de Reducir y Cascada.
-func escalar(src image.Image, maxLado int, k xdraw.Interpolator) *image.NRGBA {
+func escalar(src image.Image, maxLado int, k func(draw.Image, image.Image, image.Rectangle)) *image.NRGBA {
 	b := src.Bounds()
 	dw, dh := Dimensiones(b.Dx(), b.Dy(), maxLado)
 	dst := image.NewNRGBA(image.Rect(0, 0, dw, dh))
-	k.Scale(dst, dst.Bounds(), src, b, xdraw.Src, nil)
+	k(dst, src, b)
 	return dst
 }
 
@@ -327,9 +330,9 @@ func Cascada(src image.Image, lados []int) map[int]*image.NRGBA {
 		// Umbral 2×: por debajo de esa proporción el bilineal ya mira suficiente
 		// vecindario. Por encima, empieza a saltarse píxeles y aparece el
 		// aliasing que CatmullRom evita.
-		k := xdraw.Interpolator(xdraw.CatmullRom)
+		k := reescalar.Escalar
 		if mayor < lado*2 {
-			k = xdraw.BiLinear
+			k = reescalar.Bilineal
 		}
 		img := escalar(actual, lado, k)
 		out[lado] = img

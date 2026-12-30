@@ -7,6 +7,8 @@ import (
 	"image"
 	"image/color"
 	"math"
+	"slices"
+	"strconv"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -14,8 +16,10 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/widget"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
@@ -56,6 +60,7 @@ var (
 	_ fyne.Draggable      = (*lienzoDibujo)(nil)
 	_ fyne.Focusable      = (*lienzoDibujo)(nil)
 	_ fyne.Shortcutable   = (*lienzoDibujo)(nil)
+	_ fyne.Tabbable       = (*lienzoDibujo)(nil)
 	_ fyne.Accessible     = (*lienzoDibujo)(nil)
 	_ desktop.Mouseable   = (*lienzoDibujo)(nil)
 	_ desktop.Hoverable   = (*lienzoDibujo)(nil)
@@ -111,12 +116,11 @@ func (l *lienzoDibujo) asaEn(p fyne.Position) asaDibujo {
 		r = max(r, min(ui.SueloTactilBarra/2, float32(min(caja.W, caja.H))*k/4))
 	}
 	mejor, dist := asaDibujo(""), float32(math.MaxFloat32)
-	for _, a := range asasDibujo {
-		q := a.en(caja)
-		dx, dy := float32(q.X)*k-p.X, float32(q.Y)*k-p.Y
+	for _, a := range l.d.asas() {
+		dx, dy := float32(a.en.X)*k-p.X, float32(a.en.Y)*k-p.Y
 		// Las de una caja pequeña se pisan con el dedo: manda la más cercana.
 		if d := dx*dx + dy*dy; max(dx, -dx) <= r && max(dy, -dy) <= r && d < dist {
-			mejor, dist = a, d
+			mejor, dist = a.asa, d
 		}
 	}
 	return mejor
@@ -242,6 +246,7 @@ func (l *lienzoDibujo) FocusGained() { l.enfocado = true; l.Refresh() }
 
 func (l *lienzoDibujo) FocusLost() {
 	l.enfocado = false
+	l.d.enTirador = ""
 	l.d.cancelar()
 	l.Refresh()
 }
@@ -259,7 +264,36 @@ func (l *lienzoDibujo) TypedRune(r rune) {
 	l.cambio()
 }
 
+// pasoDeTab es hacia dónde lleva el tabulador ahora: con Mayús, hacia atrás.
+func pasoDeTab() int {
+	if ui.MayusculasPulsadas() {
+		return -1
+	}
+	return 1
+}
+
+// AcceptsTab: el tabulador pasa por los tiradores amarillos de la forma elegida, como en la web,
+// y sale del lienzo cuando no quedan.
+func (l *lienzoDibujo) AcceptsTab() bool {
+	_, ok := l.d.tiradorJunto(pasoDeTab())
+	return ok
+}
+
+// teclaDeTirador es el tabulador entre los tiradores y las flechas que mueven el que tiene el
+// teclado. Falso si la tecla no era para ellos.
+func (l *lienzoDibujo) teclaDeTirador(tecla fyne.KeyName) bool {
+	if tecla == fyne.KeyTab {
+		return l.d.pasarDeTirador(pasoDeTab())
+	}
+	v, ok := dibujo.PasoTirador(tecla, ui.MayusculasPulsadas())
+	return ok && l.d.empujarTirador(v/float64(l.escala()))
+}
+
 func (l *lienzoDibujo) TypedKey(ev *fyne.KeyEvent) {
+	if l.teclaDeTirador(ev.Name) {
+		l.cambio()
+		return
+	}
 	paso := 1.0
 	if ui.MayusculasPulsadas() {
 		paso = 10
@@ -278,8 +312,8 @@ func (l *lienzoDibujo) TypedKey(ev *fyne.KeyEvent) {
 	case fyne.KeyReturn, fyne.KeyEnter:
 		l.d.colocarEnCentro()
 	default:
-		// Escape suelta lo que haya a medias: el gesto, la herramienta y la selección, en ese
-		// orden. Sin nada que soltar, es del diálogo.
+		// Escape suelta lo que haya a medias: el gesto, la herramienta, el tirador y la
+		// selección, en ese orden. Sin nada que soltar, es del diálogo.
 		if !ui.EsCierre(ev) || !l.d.soltarAlgo() {
 			ui.SubirEscape(l, ev)
 			return
@@ -330,6 +364,10 @@ func (l *lienzoDibujo) AccessibilityLabel() string {
 			nombres = append(nombres, l.d.nombreDe(v.Nodo))
 		}
 	}
+	if a, ok := l.d.conTeclado(); ok {
+		n, _ := strconv.Atoi(strings.TrimPrefix(string(a.asa), tirador))
+		nombres = append(nombres, l.d.tr("slides.shape.adjust", i18n.Vars{"n": n + 1}))
+	}
 	return l.rotulo + ": " + strings.Join(nombres, ", ")
 }
 
@@ -344,10 +382,6 @@ func (l *lienzoDibujo) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r := &lienzoDibujoRenderer{l: l, aro: ui.NuevoAro(0, ui.SinHueco, v).Abierto(), fondo: canvas.NewRectangle(color.NRGBA{}), imagen: &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScaleSmooth}, marco: canvas.NewRectangle(color.NRGBA{})}
 	r.fondo.StrokeWidth, r.marco.StrokeWidth = tema.Borde, 1
-	for i := range r.asas {
-		r.asas[i] = canvas.NewRectangle(color.NRGBA{})
-		r.asas[i].StrokeWidth = grosorMarcoDibujo
-	}
 	r.Refresh()
 	return r
 }
@@ -360,7 +394,7 @@ type lienzoDibujoRenderer struct {
 	// marcos son los de lo elegido, uno por objeto; se guardan de un repintado al siguiente
 	// porque cada uno es una textura.
 	marcos []*ui.BordeDiscontinuo
-	asas   [8]*canvas.Rectangle
+	asas   []*canvas.Rectangle
 	marco  *canvas.Rectangle
 	objs   []fyne.CanvasObject
 
@@ -403,16 +437,25 @@ func (r *lienzoDibujoRenderer) Refresh() {
 		r.marcos[i].Resize(fyne.NewSize(max(float32(c.W)*k, 0)+2*m, max(float32(c.H)*k, 0)+2*m))
 		r.objs = append(r.objs, r.marcos[i])
 	}
-	if c, ok := l.d.cajaConAsas(); ok {
-		for i, a := range asasDibujo {
-			q := a.en(c)
-			lado := ladoAsaDibujo + grosorMarcoDibujo // el trazo del SVG va a caballo del borde
-			o := r.asas[i]
-			o.FillColor, o.StrokeColor = tema.Color("surface", v), primario
-			o.Move(fyne.NewPos(float32(q.X)*k-lado/2, float32(q.Y)*k-lado/2))
-			o.Resize(fyne.NewSquareSize(lado))
-			r.objs = append(r.objs, o)
+	asas := l.d.asas()
+	conTeclado, _ := l.d.conTeclado()
+	for i, a := range slices.Backward(asas) { // las primeras, encima
+		for len(r.asas) < len(asas) {
+			r.asas = append(r.asas, canvas.NewRectangle(color.NRGBA{}))
 		}
+		lado := ladoAsaDibujo + grosorMarcoDibujo // el trazo del SVG va a caballo del borde
+		o := r.asas[i]
+		o.FillColor, o.StrokeColor, o.CornerRadius = tema.Color("surface", v), primario, 0
+		o.StrokeWidth = grosorMarcoDibujo
+		if strings.HasPrefix(string(a.asa), tirador) {
+			o.FillColor, o.StrokeColor, o.CornerRadius = tema.Color("card-solid-amber", v), tema.Color("on-card-solid-amber", v), lado/2
+		}
+		if a.asa == conTeclado.asa { // el del teclado, con un aro del color del foco
+			o.StrokeColor, o.StrokeWidth = primario, 2*grosorMarcoDibujo
+		}
+		o.Move(fyne.NewPos(float32(a.en.X)*k-lado/2, float32(a.en.Y)*k-lado/2))
+		o.Resize(fyne.NewSquareSize(lado))
+		r.objs = append(r.objs, o)
 	}
 	if m := l.d.marco; m != nil {
 		r.marco.StrokeColor, r.marco.FillColor = primario, conAlfa(primario, 0.1)

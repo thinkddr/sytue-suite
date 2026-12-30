@@ -72,6 +72,8 @@ type App struct {
 	// AlTitulo avisa del título de la ventana: el del documento abierto, o vacío en la
 	// portada.
 	AlTitulo func(string)
+	// ElegirImagen es el selector del sistema con el que se inserta una imagen en la hoja.
+	ElegirImagen editor.SelectorImagen
 	// IA es la consulta a Sytue AI del relleno con IA. nil: el botón no sale.
 	IA ConsultaIA
 	// Reclamos dice quién ha entrado: su `sub` desbloquea las celdas de sus rangos
@@ -206,7 +208,7 @@ func (a *App) editorDe(id, titulo string) *abierto {
 	ctx := &editor.Contexto{Tipo: editor.Hoja, Titulo: titulo, Estado: editor.Cargando, Zoom: 100, T: a.T}
 	libro := NuevoLibroCon([]string{a.T0("sheet.defaultName", i18n.Vars{"n": 1})}, 0)
 	lz := NuevoLienzo(libro)
-	lz.T, lz.IA, lz.Externos = a.T, a.IA, a.Svc
+	lz.T, lz.IA, lz.Externos, lz.ElegirImagen = a.T, a.IA, a.Svc, a.ElegirImagen
 	lz.AlAviso = func(tono ui.TonoAviso, t, d string) { a.avisos.Notificar(ui.NuevoAviso(tono, t, d)) }
 	if a.Directorio != nil && id != "" {
 		lz.PersonaPorCorreo = func(correo string, listo func(api.Persona, bool)) {
@@ -268,7 +270,7 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 		lz := ab.lz
 		ab.comentarios = editor.NuevosComentarios(editor.FuenteComentarios{
 			T: a.t, Loc: a.portada.Loc, Svc: a.Svc, ID: ab.id, Lanzar: a.lanzar, Plazo: a.Plazo,
-			Avisos: a.avisos, SinRed: func() bool { return ab.ctx.SinRed },
+			Avisos: a.avisos, SinRed: func() bool { return ab.ctx.SinRed }, Dir: a.Directorio,
 			Celda: func(x api.AnclaCelda) string {
 				ref := lz.Libro.RefDeAncla(x)
 				if ref == "" || a.T == nil {
@@ -287,23 +289,17 @@ func (a *App) panelComentarios(ab *abierto) fyne.CanvasObject {
 // comentar crea un hilo nuevo con ese cuerpo, pegado a la celda del ancla, y abre el panel
 // para verlo.
 func (a *App) comentar(ab *abierto, cuerpo string, celda api.AnclaCelda) {
-	a.lanzar(func() {
-		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
-		defer cancelar()
+	a.nuevoComentario(ab).Mandar(func(c context.Context) error {
 		_, err := a.Svc.CreateCellComment(c, ab.id, cuerpo, celda)
-		fyne.Do(func() {
-			if err != nil {
-				a.avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, a.t("comments.addError"), ""))
-				return
-			}
-			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, a.t("comments.added"), ""))
-			ab.ctx.Panel = editor.PanelComentarios
-			ab.marco.Recomponer()
-			if ab.comentarios != nil {
-				ab.comentarios.Recargar() // y con la lista, la marca de la celda
-			}
-		})
-	})
+		return err
+	}, nil)
+}
+
+func (a *App) nuevoComentario(ab *abierto) editor.NuevoComentario {
+	return editor.NuevoComentario{
+		Ctx: ab.ctx, Avisos: a.avisos, Lanzar: a.lanzar, Plazo: a.Plazo,
+		Recomponer: ab.marco.Recomponer, Panel: func() *editor.Comentarios { return ab.comentarios },
+	}
 }
 
 // PonerAbrir engancha «Abrir un archivo» —el del menú Archivo y el de la portada— con lo
@@ -359,6 +355,7 @@ func (a *App) archivo(ab *abierto, escribe bool) {
 		srv.GuardarLocal(nombreCSV(api.NombreDescarga(ctx.Titulo), ab.lz.Libro.Hoja()), ab.lz.Libro.CSV())
 	}
 	ctx.Imprimir = func() { a.exportar(ab, editor.FormatoImprimir) }
+	ab.lz.AlImprimirSeleccion = func(que model.SeleccionImpresa) { a.imprimirSeleccion(ab, que) }
 	ctx.Versiones = func(listo func([]api.DocVersion)) { srv.Versiones(ab.id, listo) }
 	// «Hacer una copia», con cualquier papel, como la web: guarda lo pendiente y la abre.
 	ctx.HacerCopia = func(listo func()) {
@@ -478,6 +475,22 @@ func (a *App) exportarCon(ab *abierto, formato string, plantilla bool) {
 	descargar(ab.id, ab.ctx.Titulo, editor.Hoja, formato, antes, func() {
 		ab.ctx.Exportando = ""
 		ab.marco.Recomponer()
+	})
+}
+
+// imprimirSeleccion compone aquí el PDF de esa parte del libro, como está ahora mismo, y se lo pasa
+// al sistema: vale sin red y no pide guardar.
+func (a *App) imprimirSeleccion(ab *abierto, que model.SeleccionImpresa) {
+	ab.lz.guardarEdicion()
+	contenido, titulo, idioma := ab.lz.Serializar(), ab.ctx.Titulo, string(a.portada.Loc)
+	a.lanzar(func() {
+		datos, err := model.PDFDeSeleccionDe(time.Now(), titulo, idioma, contenido, que)
+		if err == nil {
+			err = editor.ImprimirDatos(api.ExportFilename(titulo, api.DocSheet, "pdf"), datos)
+		}
+		if err != nil {
+			fyne.Do(func() { a.Avisar(a.T0("doc.msg.exportFailed", nil), "") })
+		}
 	})
 }
 
@@ -616,13 +629,8 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 		// Como en Docus, el texto se pregunta en un diálogo; y como en Excel y en la web, el
 		// comentario va pegado a la celda activa, que se toma ANTES de preguntar.
 		ctx.NuevoComentario = func() {
-			lienzo := fyne.CurrentApp().Driver().CanvasForObject(ab.marco)
-			if lienzo == nil {
-				return
-			}
 			celda := ab.lz.AnclaActiva()
-			ui.Pregunta(a.t("comments.newPrompt"), "", a.t("ui.cancel"), a.t("ui.save"), a.t("ui.required"),
-				func(cuerpo string) { a.comentar(ab, cuerpo, celda) }).Mostrar(lienzo)
+			a.nuevoComentario(ab).Preguntar(ab.marco, func(cuerpo string) { a.comentar(ab, cuerpo, celda) })
 		}
 	}
 	if escribe {

@@ -40,6 +40,18 @@ func estadoPlataforma(e Estado) Estado {
 	return e
 }
 
+// huboCuenta le pregunta al broker, que es quien guarda la sesión de toda la suite: su
+// generación no sirve, porque la tiene desde que existe. Un broker de una versión anterior
+// no lo dice, y entonces —como con cualquier fallo— se da por que sí la hubo: la app abre
+// con cuenta, y su página ofrece seguir sin ella.
+func huboCuenta(e Estado) bool {
+	if habilitada, err := sistema.SesionAndroidHabilitada(); err == nil && !habilitada {
+		return e.Sesion != ""
+	}
+	texto, err := sistema.EstadoSesionAndroid()
+	return err != nil || cuentaEnBroker(texto)
+}
+
 func abrirCerrojoSesion() (*os.File, bool, error) {
 	habilitada, err := sistema.SesionAndroidHabilitada()
 	if err != nil || !habilitada {

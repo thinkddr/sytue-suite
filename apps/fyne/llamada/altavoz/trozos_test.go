@@ -6,7 +6,7 @@ package altavoz
 import (
 	"testing"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 // De tramos de 512 (CoreAudio) a los de 960 que come la llamada, sin perder ni repetir
@@ -18,7 +18,7 @@ func TestLosTrozosDeLaTarjeta(t *testing.T) {
 	sig := int16(0)
 	tr := &trozos{
 		capturado: func(p []int16) {
-			if len(p) != llamada.Tramo {
+			if len(p) != comun.Tramo {
 				t.Fatalf("tramo de %d", len(p))
 			}
 			capturado = append(capturado, p...)
@@ -37,7 +37,7 @@ func TestLosTrozosDeLaTarjeta(t *testing.T) {
 		}
 		tr.capturar(in)
 	}
-	if len(capturado) != 6*llamada.Tramo {
+	if len(capturado) != 6*comun.Tramo {
 		t.Fatalf("de 13×512 (6 tramos y 896 de resto) salen %d muestras", len(capturado))
 	}
 	for i, v := range capturado {

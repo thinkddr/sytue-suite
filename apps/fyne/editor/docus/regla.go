@@ -231,17 +231,49 @@ func (r *Regla) CreateRenderer() fyne.WidgetRenderer {
 type reglaRenderer struct {
 	r    *Regla
 	objs []fyne.CanvasObject
+	// hecha es de lo que salieron `objs`.
+	hecha medidasRegla
+}
+
+// medidasRegla es todo lo que decide el fondo, las rayas y los números de la regla.
+type medidasRegla struct {
+	tam               fyne.Size
+	margen, ancho, cm float32
 }
 
 func (rr *reglaRenderer) MinSize() fyne.Size           { return rr.r.MinSize() }
 func (rr *reglaRenderer) Objects() []fyne.CanvasObject { return rr.objs }
 func (rr *reglaRenderer) Destroy()                     {}
 
-// Layout reconstruye la regla entera: son unas cincuenta primitivas y cambian con el
-// párrafo del cursor.
+// Layout coloca los marcadores y, si han cambiado sus medidas, rehace las rayas y los números.
+//
+// Rehacerlos siempre pintaba la ventana sin parar: Fyne vuelve a colocar un widget en cuanto le ve
+// un objeto nuevo, y aquí eso daba otros cincuenta objetos nuevos y refrescaba los marcadores, que
+// piden otro fotograma. Con un documento abierto y nadie tocándolo, la CPU no descansaba nunca.
 func (rr *reglaRenderer) Layout(t fyne.Size) {
 	r := rr.r
 	ancho, cm := r.anchoYCm()
+	if m := (medidasRegla{t, r.Margen, ancho, cm}); m != rr.hecha || rr.objs == nil {
+		rr.rehacer(t, ancho, cm)
+		rr.hecha = m
+	}
+	// Los marcadores: una caja de 14 × 9 centrada en su x, arriba o abajo.
+	z := t.Width / ancho
+	s := sangrias{r.Izq, r.Primera, r.Der}
+	for i, m := range r.marcadores {
+		x := acotar(xMarcador(i, r.Margen, ancho, s), 0, ancho)
+		y := AltoRegla - altoMarcador
+		if i == marcaPrimera {
+			y = 0
+		}
+		m.Move(fyne.NewPos((x-anchoMarcador/2)*z, y*z))
+		m.Resize(fyne.NewSize(anchoMarcador*z, altoMarcador*z))
+	}
+}
+
+// rehacer compone la regla entera: son unas cincuenta primitivas.
+func (rr *reglaRenderer) rehacer(t fyne.Size, ancho, cm float32) {
+	r := rr.r
 	z := t.Width / ancho
 	rect := func(c color.Color, x, y, w, h float32) {
 		o := canvas.NewRectangle(c)
@@ -272,18 +304,7 @@ func (rr *reglaRenderer) Layout(t fyne.Size) {
 		n.Resize(n.MinSize())
 		rr.objs = append(rr.objs, n)
 	}
-
-	// Los marcadores: una caja de 14 × 9 centrada en su x, arriba o abajo.
-	s := sangrias{r.Izq, r.Primera, r.Der}
-	for i, m := range r.marcadores {
-		x := acotar(xMarcador(i, r.Margen, ancho, s), 0, ancho)
-		y := AltoRegla - altoMarcador
-		if i == marcaPrimera {
-			y = 0
-		}
-		m.Move(fyne.NewPos((x-anchoMarcador/2)*z, y*z))
-		m.Resize(fyne.NewSize(anchoMarcador*z, altoMarcador*z))
-		m.Refresh()
+	for _, m := range r.marcadores {
 		rr.objs = append(rr.objs, m)
 	}
 }
@@ -427,6 +448,10 @@ func (mr *marcadorRenderer) Refresh() {
 }
 
 func (rr *reglaRenderer) Refresh() {
+	rr.hecha = medidasRegla{} // la letra o los colores pueden ser otros
 	rr.Layout(rr.r.Size())
+	for _, m := range rr.r.marcadores {
+		m.Refresh()
+	}
 	canvas.Refresh(rr.r)
 }

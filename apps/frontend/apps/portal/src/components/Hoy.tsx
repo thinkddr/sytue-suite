@@ -64,7 +64,7 @@ const SIN_AGENDA: Agenda = { eventos: null, total: 0, parcial: false };
 const FILA = 'hover:bg-bg-subtle focus-visible:bg-bg-subtle transition-colors duration-150';
 const PIE = cx(
   FILA,
-  'border-border text-text marco:py-2 flex items-center gap-3 border-t px-4 py-2.5 text-sm',
+  'border-border text-text flex items-center gap-3 border-t px-4 py-2.5 text-sm',
   'pointer-coarse:min-h-[max(44px,2.75rem)]',
 );
 /** Rooms, para decir su nombre en vez de una dirección. */

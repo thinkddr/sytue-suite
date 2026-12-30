@@ -23,6 +23,7 @@ import (
 	"github.com/emersion/go-imap/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/invitacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	portero "git.sytue.eu/sytue/one/apps/nucleo/local/red"
 )
@@ -385,7 +386,7 @@ func TestBajaDeListas(t *testing.T) {
 	}
 }
 
-const invitacion = `From: Luis <luis@ejemplo.eu>
+const correoInvitacion = `From: Luis <luis@ejemplo.eu>
 To: ana@ejemplo.eu
 Subject: Invitación: Revisión
 Message-ID: <inv@ejemplo.eu>
@@ -424,7 +425,7 @@ END:VCALENDAR
 func TestInvitacionSeContestaConReply(t *testing.T) {
 	ctx := context.Background()
 	si, ss := nuevoIMAP(t), nuevoSMTP(t)
-	si.entregar(t, "INBOX", invitacion)
+	si.entregar(t, "INBOX", correoInvitacion)
 	b := abrir(t, si, ss)
 	if err := b.Sincronizar(ctx); err != nil {
 		t.Fatal(err)
@@ -471,7 +472,7 @@ func TestLaInvitacionDeOutlookLlevaSuHora(t *testing.T) {
 			"SUMMARY:Revisión\nORGANIZER:mailto:luis@ejemplo.eu\nEND:VEVENT\nEND:VCALENDAR\n", "\n", "\r\n"))
 	}
 	for _, zona := range []string{"America/New_York", "Eastern Standard Time"} {
-		inv, err := decodificarInvitacion(ics(zona))
+		inv, err := invitacion.Decodificar(ics(zona))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -737,4 +738,19 @@ func TestEnvioSinReclamarNoRevienta(t *testing.T) {
 	ctx, cancelar := context.WithCancel(context.Background())
 	cancelar()
 	b.enviarUno(ctx, envio{id: "1", cuenta: "nadie"})
+}
+
+func TestElNombreDeCadaCuenta(t *testing.T) {
+	b := abrir(t, nuevoIMAP(t), nuevoSMTP(t))
+	c := b.reg.lista()[0]
+	c.Nombre = "Ana Ruiz"
+	if err := b.reg.poner(c); err != nil {
+		t.Fatal(err)
+	}
+	if n := b.NombreDe("ANA@ejemplo.eu"); n != "Ana Ruiz" {
+		t.Errorf("%q", n)
+	}
+	if n := b.NombreDe("otra@ejemplo.eu"); n != "" {
+		t.Errorf("una dirección ajena se llama %q", n)
+	}
 }

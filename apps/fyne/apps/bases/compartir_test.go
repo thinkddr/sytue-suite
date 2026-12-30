@@ -14,6 +14,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
@@ -161,26 +162,21 @@ func TestLosEnlacesPublicosDeUnFormulario(t *testing.T) {
 	}
 }
 
-// La caja de los enlaces públicos no tiene fondo en la web (`border rounded-lg`): en
-// Marco es la hoja, no el gris de la página.
-// VISTO EN ROJO (2026-11-06): pintaba "bg" y salía gris dentro de la hoja blanca.
+// La caja de los enlaces públicos no tiene fondo en la web (`border rounded-lg`): es el de
+// la página.
 func TestLosEnlacesPublicosVanSobreLaHoja(t *testing.T) {
-	forma, cromo := "carril", ""
-	if tema.EsMarco() {
-		forma = "marco"
-	}
+	cromo := ""
 	if tema.EsPapel() {
 		cromo = tema.CromoPapel
 	}
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() { tema.ElegirForma(forma); tema.ElegirCromo(cromo) })
+	t.Cleanup(func() { tema.ElegirCromo(cromo) })
 	f := nuevoFalso(1)
 	f.vistas["t1"] = []m{{"id": "vf", "table_id": "t1", "name": "Alta", "kind": "form", "config": m{"fields": []string{"nom"}}}}
 	p, w := abrir(t, f)
 	elegir(t, w, "Vistas", "Alta · Formulario")
 	fondo := p.panelFormulario(tema.Claro).(*fyne.Container).Objects[0].(*canvas.Rectangle)
-	if quiero := tema.Color("sheet-bg", tema.Claro); fondo.FillColor != quiero {
+	if quiero := tema.Color(ui.FondoHoja, tema.Claro); fondo.FillColor != quiero {
 		t.Errorf("la caja de enlaces pinta %v; quiero la hoja, %v", fondo.FillColor, quiero)
 	}
 }

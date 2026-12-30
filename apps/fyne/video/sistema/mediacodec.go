@@ -114,10 +114,7 @@ func muestraDeJava(b []byte) (video.Muestra, error) {
 		if len(d) != ny+2*nc {
 			return video.Muestra{}, fmt.Errorf("sistema: fotograma de MediaCodec de %d bytes para %d×%d", len(d), a, c)
 		}
-		return video.Muestra{Tiempo: t, Imagen: &image.YCbCr{
-			Y: d[:ny:ny], Cb: d[ny : ny+nc : ny+nc], Cr: d[ny+nc : ny+2*nc : ny+2*nc],
-			YStride: a, CStride: cw, SubsampleRatio: image.YCbCrSubsampleRatio420, Rect: image.Rect(0, 0, a, c),
-		}}, nil
+		return video.Muestra{Tiempo: t, Imagen: imagenI420(d, a, c)}, nil
 	case javaSonido:
 		if a < 0 || len(d) != 2*a {
 			return video.Muestra{}, fmt.Errorf("sistema: sonido de MediaCodec de %d bytes para %d muestras", len(d), a)
@@ -129,4 +126,15 @@ func muestraDeJava(b []byte) (video.Muestra, error) {
 		return video.Muestra{Tiempo: t, PCM: pcm}, nil
 	}
 	return video.Muestra{}, fmt.Errorf("sistema: muestra de MediaCodec de tipo %d", tipo)
+}
+
+// imagenI420 es la imagen de unos planos I420 seguidos y sin relleno, sin copiarlos: quien
+// llama ya ha mirado que d mide lo justo.
+func imagenI420(d []byte, ancho, alto int) *image.YCbCr {
+	cw := (ancho + 1) / 2
+	ny, nc := ancho*alto, cw*((alto+1)/2)
+	return &image.YCbCr{
+		Y: d[:ny:ny], Cb: d[ny : ny+nc : ny+nc], Cr: d[ny+nc : ny+2*nc : ny+2*nc],
+		YStride: ancho, CStride: cw, SubsampleRatio: image.YCbCrSubsampleRatio420, Rect: image.Rect(0, 0, ancho, alto),
+	}
 }

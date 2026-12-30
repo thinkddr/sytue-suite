@@ -9,6 +9,7 @@ package domain
 import shared "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 
 var A1Ref = shared.A1Ref
+var AbsorberLetra = shared.AbsorberLetra
 
 const AccionPlantillaMarcada = shared.AccionPlantillaMarcada
 const AccionPlantillaPublicada = shared.AccionPlantillaPublicada
@@ -33,6 +34,18 @@ var AplicarSecciones = shared.AplicarSecciones
 var AplicarSecuencia = shared.AplicarSecuencia
 var AplicarTema = shared.AplicarTema
 var AplicarTemaBloque = shared.AplicarTemaBloque
+
+const AtributoEstilo = shared.AtributoEstilo
+const AtributoEstilos = shared.AtributoEstilos
+const AtributoPortada = shared.AtributoPortada
+const AtributoTrack = shared.AtributoTrack
+const AtributoTrackAntes = shared.AtributoTrackAntes
+const AtributoTrackColor = shared.AtributoTrackColor
+const AtributoTrackMovido = shared.AtributoTrackMovido
+const AtributoTrackNodo = shared.AtributoTrackNodo
+
+type AutorDeMarcas = shared.AutorDeMarcas
+
 var BinarySourceID = shared.BinarySourceID
 
 const BinarySourceKind = shared.BinarySourceKind
@@ -40,17 +53,30 @@ const BinarySourceKind = shared.BinarySourceKind
 type Blob = shared.Blob
 type BlobFormat = shared.BlobFormat
 
+var BloqueDe = shared.BloqueDe
+var CSSDeEstilo = shared.CSSDeEstilo
 var CaducidadDeEnlace = shared.CaducidadDeEnlace
 
 type Cambio = shared.Cambio
 type CambioTema = shared.CambioTema
 
+var CapaEstilos = shared.CapaEstilos
+
+type Capital = shared.Capital
+
+const CapitalEnMargen = shared.CapitalEnMargen
+const CapitalEnTexto = shared.CapitalEnTexto
+
+var CargarMedios = shared.CargarMedios
 var CatalogoTemas = shared.CatalogoTemas
 
 type CeldaComentario = shared.CeldaComentario
 
 var CellA1 = shared.CellA1
 var CellKey = shared.CellKey
+var ClaseDeMarca = shared.ClaseDeMarca
+
+type ClaseMarca = shared.ClaseMarca
 
 const ClaveDeEnlaceMax = shared.ClaveDeEnlaceMax
 const ClaveDeEnlaceMin = shared.ClaveDeEnlaceMin
@@ -67,10 +93,17 @@ var ComandoDeScript = shared.ComandoDeScript
 
 type Comment = shared.Comment
 
+var ComoCapital = shared.ComoCapital
 var ComoPlantilla = shared.ComoPlantilla
+
+type Comparacion = shared.Comparacion
+
+var CompararHTML = shared.CompararHTML
+var ConMacrosDe = shared.ConMacrosDe
 var ConProteccion = shared.ConProteccion
 var ContentKey = shared.ContentKey
 var ContentOp = shared.ContentOp
+var Contraste = shared.Contraste
 var CopiaSecuencia = shared.CopiaSecuencia
 
 type CreateCommentParams = shared.CreateCommentParams
@@ -79,8 +112,15 @@ type CreateDocumentParams = shared.CreateDocumentParams
 const CuotaEjecucionesOrgHora = shared.CuotaEjecucionesOrgHora
 const CuotaEjecucionesUsuarioHora = shared.CuotaEjecucionesUsuarioHora
 const CuotaMsUsuarioHora = shared.CuotaMsUsuarioHora
+const DeCaracter = shared.DeCaracter
+const DeParrafo = shared.DeParrafo
 
+var DeSiempre = shared.DeSiempre
 var DecidirCuota = shared.DecidirCuota
+
+type DeclaracionCSS = shared.DeclaracionCSS
+
+var DesarmarSangria = shared.DesarmarSangria
 var DocPropKey = shared.DocPropKey
 
 type Document = shared.Document
@@ -109,6 +149,9 @@ var ErrInvalidFormat = shared.ErrInvalidFormat
 var ErrInvalidKind = shared.ErrInvalidKind
 var ErrInvalidOp = shared.ErrInvalidOp
 var ErrInvalidRole = shared.ErrInvalidRole
+var ErrMacros = shared.ErrMacros
+var ErrMedioNoValido = shared.ErrMedioNoValido
+var ErrMediosLlenos = shared.ErrMediosLlenos
 var ErrMiniaturaTipo = shared.ErrMiniaturaTipo
 var ErrNativo = shared.ErrNativo
 var ErrNativoFuturo = shared.ErrNativoFuturo
@@ -124,7 +167,9 @@ var ErrSource = shared.ErrSource
 var ErrStaleSeq = shared.ErrStaleSeq
 var ErrTechoInvalido = shared.ErrTechoInvalido
 var ErrTitleRequired = shared.ErrTitleRequired
+var EsDeSiempre = shared.EsDeSiempre
 var EsNativo = shared.EsNativo
+var EsXlsm = shared.EsXlsm
 var EscribirNativo = shared.EscribirNativo
 
 const EstadoAprobada = shared.EstadoAprobada
@@ -141,9 +186,20 @@ type EstadoProteccion = shared.EstadoProteccion
 
 const EstadoRechazada = shared.EstadoRechazada
 
+type EstiloPropio = shared.EstiloPropio
+
+var EstilosBase = shared.EstilosBase
+var EstilosDe = shared.EstilosDe
+
+type EstilosPropios = shared.EstilosPropios
+
 var Export = shared.Export
 var ExportPDFAccesible = shared.ExportPDFAccesible
+var ExportPDFAccesibleA = shared.ExportPDFAccesibleA
+var ExportPDFDiapos = shared.ExportPDFDiapos
+var ExportReparto = shared.ExportReparto
 var ExportWithComments = shared.ExportWithComments
+var ExtensionDeMedio = shared.ExtensionDeMedio
 var ExtensionNativa = shared.ExtensionNativa
 var ExtraerBloque = shared.ExtraerBloque
 
@@ -154,20 +210,27 @@ const FormatHTML = shared.FormatHTML
 var FormatMarkKey = shared.FormatMarkKey
 
 const FormatMarkdown = shared.FormatMarkdown
+const FormatMedia = shared.FormatMedia
 const FormatODF = shared.FormatODF
 const FormatOOXML = shared.FormatOOXML
 const FormatPDF = shared.FormatPDF
+
+var FormatoDeBloque = shared.FormatoDeBloque
+
 const FormatoNativo = shared.FormatoNativo
 const GraciaEnlacesDias = shared.GraciaEnlacesDias
+const HTMLSaltoDePortada = shared.HTMLSaltoDePortada
 
 var HashClave = shared.HashClave
 var HashClaveDeEnlace = shared.HashClaveDeEnlace
 var HashCodigoScript = shared.HashCodigoScript
 var HashToken = shared.HashToken
+var IDDeMedio = shared.IDDeMedio
 
 const IDTemaMarca = shared.IDTemaMarca
 const IDTemaPapel = shared.IDTemaPapel
 
+var IdiomaDeFichero = shared.IdiomaDeFichero
 var Import = shared.Import
 var ImportLocalized = shared.ImportLocalized
 
@@ -176,8 +239,10 @@ type ImportResult = shared.ImportResult
 var ImportWithComments = shared.ImportWithComments
 
 type ImportedComment = shared.ImportedComment
+type ImpresionDiapos = shared.ImpresionDiapos
 type InformePDF = shared.InformePDF
 
+var InicialCapital = shared.InicialCapital
 var IsNullJSON = shared.IsNullJSON
 
 type Kind = shared.Kind
@@ -189,8 +254,12 @@ var KindNativo = shared.KindNativo
 const KindPresentation = shared.KindPresentation
 const KindSpreadsheet = shared.KindSpreadsheet
 
+var LeerEstilos = shared.LeerEstilos
 var LeerNativo = shared.LeerNativo
+var LetraComun = shared.LetraComun
+var LetraDeTramos = shared.LetraDeTramos
 var LettersToColumn = shared.LettersToColumn
+var LimpiarVTT = shared.LimpiarVTT
 
 type ListFilter = shared.ListFilter
 type ListScope = shared.ListScope
@@ -199,8 +268,14 @@ type LogoMarca = shared.LogoMarca
 type ManifiestoScript = shared.ManifiestoScript
 
 const ManifiestoVersion = shared.ManifiestoVersion
+const MarcaBorrado = shared.MarcaBorrado
+const MarcaFormato = shared.MarcaFormato
+const MarcaInsercion = shared.MarcaInsercion
 
 type MarcaOrg = shared.MarcaOrg
+
+var Marcas = shared.Marcas
+
 type Materialized = shared.Materialized
 
 const MaxAmbitoScript = shared.MaxAmbitoScript
@@ -208,10 +283,15 @@ const MaxCodigoScript = shared.MaxCodigoScript
 const MaxComandosScript = shared.MaxComandosScript
 const MaxContenidoSembrado = shared.MaxContenidoSembrado
 const MaxImportBytes = shared.MaxImportBytes
+const MaxMedio = shared.MaxMedio
+const MaxMediosDocumento = shared.MaxMediosDocumento
 const MaxNativo = shared.MaxNativo
 const MaxNombreScript = shared.MaxNombreScript
 const MaxSourceRowBytes = shared.MaxSourceRowBytes
 
+type Medio = shared.Medio
+
+var MediosDe = shared.MediosDe
 var MimeNativo = shared.MimeNativo
 var Miniatura = shared.Miniatura
 
@@ -223,6 +303,9 @@ type Nativo = shared.Nativo
 var NewService = shared.NewService
 var NewState = shared.NewState
 var NewToken = shared.NewToken
+var NombreDeEstilo = shared.NombreDeEstilo
+var NormalizarIdioma = shared.NormalizarIdioma
+var NuevoMedio = shared.NuevoMedio
 
 type Op = shared.Op
 
@@ -236,10 +319,16 @@ const OpSet = shared.OpSet
 
 var OpTema = shared.OpTema
 
+type OpcionesComparar = shared.OpcionesComparar
+
 const OpsPorDefecto = shared.OpsPorDefecto
+
+var PDFDeSeleccion = shared.PDFDeSeleccion
+var PDFDeSeleccionDe = shared.PDFDeSeleccionDe
 
 type PaginaAuditoria = shared.PaginaAuditoria
 
+var PaginasDeHoja = shared.PaginasDeHoja
 var ParseA1 = shared.ParseA1
 var ParseCellKey = shared.ParseCellKey
 var ParseManifiesto = shared.ParseManifiesto
@@ -247,8 +336,11 @@ var PartitionSourceRow = shared.PartitionSourceRow
 var PatchSourceRow = shared.PatchSourceRow
 
 type Permission = shared.Permission
+type PeticionComparar = shared.PeticionComparar
 type PlantillaOrg = shared.PlantillaOrg
 type PoliticaEnlaces = shared.PoliticaEnlaces
+
+var PonerEstilos = shared.PonerEstilos
 
 const PrefijoPlantillaOrg = shared.PrefijoPlantillaOrg
 
@@ -264,6 +356,8 @@ const PrincipalUser = shared.PrincipalUser
 
 var ProductKind = shared.ProductKind
 
+const PropCapital = shared.PropCapital
+
 type Proteccion = shared.Proteccion
 
 var ProteccionDe = shared.ProteccionDe
@@ -278,11 +372,19 @@ var RangosConcedidos = shared.RangosConcedidos
 
 type RangosEditables = shared.RangosEditables
 
+var RastrearFormato = shared.RastrearFormato
+var ReaplicarEstilos = shared.ReaplicarEstilos
 var RedactarEstado = shared.RedactarEstado
 var RedactarOps = shared.RedactarOps
 var RedactarValor = shared.RedactarValor
 
 type Register = shared.Register
+
+const RenglonesMaxCapital = shared.RenglonesMaxCapital
+const RenglonesMinCapital = shared.RenglonesMinCapital
+const RepartoNotas = shared.RepartoNotas
+
+type RepartoPDF = shared.RepartoPDF
 
 const ResDenegado = shared.ResDenegado
 const ResEjecutando = shared.ResEjecutando
@@ -293,6 +395,7 @@ const ResTiempo = shared.ResTiempo
 
 var ResolveRole = shared.ResolveRole
 var ResolveShare = shared.ResolveShare
+var ResolverMarca = shared.ResolverMarca
 
 type RestoreResult = shared.RestoreResult
 type ResultadoProteccion = shared.ResultadoProteccion
@@ -310,6 +413,7 @@ const RoleViewer = shared.RoleViewer
 var SanearContenido = shared.SanearContenido
 var SanearHTML = shared.SanearHTML
 var SanearOps = shared.SanearOps
+var SangriaDeCita = shared.SangriaDeCita
 
 type SaveSnapshotParams = shared.SaveSnapshotParams
 
@@ -321,7 +425,9 @@ type Script = shared.Script
 
 var SecuenciaDeJSON = shared.SecuenciaDeJSON
 var SecuenciaJSON = shared.SecuenciaJSON
+var SegundosDeRecorte = shared.SegundosDeRecorte
 
+type SeleccionImpresa = shared.SeleccionImpresa
 type SequencedOp = shared.SequencedOp
 type Service = shared.Service
 type ShareLink = shared.ShareLink
@@ -359,10 +465,12 @@ const TechoEnlacesPorDefecto = shared.TechoEnlacesPorDefecto
 type TemaComun = shared.TemaComun
 
 var TemaPorID = shared.TemaPorID
+var TintaDeForma = shared.TintaDeForma
 
 const TintaLegible = shared.TintaLegible
 
 var TintaSobreFondoPropio = shared.TintaSobreFondoPropio
+var TipoDeMedio = shared.TipoDeMedio
 
 type TitleCursor = shared.TitleCursor
 
@@ -386,3 +494,5 @@ type Version = shared.Version
 type VersionPlantilla = shared.VersionPlantilla
 type VersionScript = shared.VersionScript
 type VersionVector = shared.VersionVector
+
+var VestirDeSiempre = shared.VestirDeSiempre

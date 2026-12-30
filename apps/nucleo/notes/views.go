@@ -260,7 +260,7 @@ func (r *Repository) ListReminders(parent context.Context) ([]api.NoteReminder, 
 	if err != nil {
 		return nil, err
 	}
-	out := []api.NoteReminder{}
+	out, ahora := []api.NoteReminder{}, time.Now()
 	err = r.eachLiveJSON(ctx, "reminder", func(raw []byte) error {
 		var reminder struct {
 			api.NoteReminder
@@ -275,6 +275,14 @@ func (r *Repository) ListReminders(parent context.Context) ([]api.NoteReminder, 
 			return nil
 		}
 		reminder.NotebookID = note.NotebookID
+		reminder.WaitsDone = note.Kind == "todo" && !note.Checked
+		// Aquí no hay servicio que lo pase a la siguiente vez cuando suena, como hace el de
+		// Notepads (store.ReclamarRecordatorios): se da ya la que toca.
+		if reminder.RRule != "" && !reminder.WaitsDone && !reminder.DueAt.After(ahora) {
+			if sig, ok := (model.Repeticion{Vence: reminder.DueAt, Inicio: reminder.DTStart, Regla: reminder.RRule, Zona: reminder.TZID}).Siguiente(ahora); ok {
+				reminder.DueAt = sig
+			}
+		}
 		out = append(out, reminder.NoteReminder)
 		return nil
 	})

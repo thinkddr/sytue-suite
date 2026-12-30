@@ -9,6 +9,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,7 +71,7 @@ func TestLaTablaMideLoQueDicenSusClases(t *testing.T) {
 	// `border-b` del `tr`. 10 × 2 + 16 + 1, con la raíz de 16 de theme.css.
 	exacto(t, "alto de cabecera", AltoCabeceraTabla, 10*2+16+1)
 	// `td`: `px-3 py-2.5 text-base` (caja 1,375rem = 22) + `border-b`.
-	exacto(t, "alto de fila", AltoFilaTabla(), 10*2+22+1)
+	exacto(t, "alto de fila", AltoFilaTabla, 10*2+22+1)
 	// La celda de «sin resultados»: `px-3 py-10 text-center`.
 	exacto(t, "alto del vacío", AltoVacio, 40*2+22)
 	// `w-10` de la columna de casillas y `px-3` de toda celda.
@@ -78,8 +79,8 @@ func TestLaTablaMideLoQueDicenSusClases(t *testing.T) {
 	exacto(t, "margen de celda", MargenCelda, 12)
 
 	tb := tablaDeMuestra(3)
-	if got := nuevaFilaTabla(tb).MinSize().Height; got != AltoFilaTabla() {
-		t.Errorf("MinSize de la fila = %v y la medida declarada es %v: hay dos cuentas", got, AltoFilaTabla())
+	if got := nuevaFilaTabla(tb).MinSize().Height; got != AltoFilaTabla {
+		t.Errorf("MinSize de la fila = %v y la medida declarada es %v: hay dos cuentas", got, AltoFilaTabla)
 	}
 	if got := nuevaCabeceraTabla(tb).MinSize().Height; got != AltoCabeceraTabla {
 		t.Errorf("MinSize de la cabecera = %v y la declarada es %v", got, AltoCabeceraTabla)
@@ -207,14 +208,10 @@ func TestLasClasesDeLasQueSalenLosNumerosSiguenAHI(t *testing.T) {
 		{"la celda de «sin resultados»", "apps/frontend/packages/ui/src/components/Table.tsx", "px-3 py-10 text-center"},
 		{"el separador de fila", "apps/frontend/packages/ui/src/components/Table.tsx", "border-border-subtle border-b"},
 		{"el contenedor de la tabla", "apps/frontend/packages/ui/src/components/Table.tsx", "rounded-lg border"},
-		// El ListItem de List.tsx. Sus tres medidas dependen de la FORMA (tokens
-		// `--sytue-row-*` de theme.css): en Carril, que es la que pintan las nativas,
-		// la barra mide 2, la sangría 0 y el relleno extra 0, así que son los 2, 12 y 8
-		// de siempre (`border-l-2 px-3 py-2`). En Marco: sin barra, 6 de sangría y un
-		// píxel más arriba y abajo.
-		{"la fila de lista", "apps/frontend/packages/ui/src/components/List.tsx", "gap-3 border-l-[length:var(--sytue-row-bar)] text-base"},
-		{"el relleno de la fila de lista", "apps/frontend/packages/ui/src/components/List.tsx", "px-[calc(0.75rem-var(--sytue-row-inset))] py-[calc(0.5rem+var(--sytue-row-grow))]"},
-		{"la barra de fila en Carril", "apps/frontend/packages/config/src/theme.css", "--sytue-row-bar: 2px;"},
+		// El ListItem de List.tsx: la barra de 2 (`--sytue-row-bar` de theme.css) y su
+		// `px-3 py-2`, 12 y 8.
+		{"la fila de lista", "apps/frontend/packages/ui/src/components/List.tsx", "gap-3 border-l-[length:var(--sytue-row-bar)] px-3 py-2 text-base"},
+		{"la barra de fila", "apps/frontend/packages/config/src/theme.css", "--sytue-row-bar: 2px;"},
 		{"la fila seleccionada", "apps/frontend/packages/ui/src/components/List.tsx", "border-l-primary bg-selected"},
 		// La fila del explorador: `px-3 py-2` con tesela de 36, que NO es lo anterior.
 		{"la fila de Drive", "apps/frontend/apps/drive/src/components/FileBrowser.tsx", "border-b px-3 py-2"},
@@ -387,7 +384,7 @@ func TestLaFilaDeDriveMide53YNoEsLaDeListTsx(t *testing.T) {
 	exacto(t, "alto sin el hairline", AltoFilaDrive, 52)
 	exacto(t, "alto con el hairline", MedidaFilaDrive(), 53)
 	// Y no coincide con ninguna de las otras dos.
-	if MedidaFilaDrive() == AltoFilaTabla() {
+	if MedidaFilaDrive() == AltoFilaTabla {
 		t.Error("la fila de Drive mide lo mismo que la de la tabla: una de las dos está mal")
 	}
 	if MedidaFilaDrive() == MedidaFilaLista(true, 0) {
@@ -450,44 +447,28 @@ func TestLaCabeceraDeDriveMide36(t *testing.T) {
 	}
 }
 
-// TestLaListaDeDrivePintaSobreLaHoja: la cabecera de columnas y las filas son la hoja,
-// como `bg-[var(--sytue-sheet-bg)]` en la web, y no una franja de otro tono dentro de ella.
+// TestLaListaDeDrivePintaSobreElLienzo: la cabecera de columnas y las filas son la zona de
+// trabajo (`bg-bg` en la web), y no una franja de otro tono dentro de ella: ni el papel
+// (`surface`: una banda blanca, la lista tratada como tarjeta) ni el cromo (`frame-bg`).
 //
-// Qué tono la delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
-// zona de trabajo, y lo que no es son el papel (`surface`: una banda blanca, la lista
-// tratada como tarjeta) y el marco (`frame-bg`). En el Marco de color del traslúcido la
-// hoja es la superficie elevada, y ahí lo que se cuela es el `bg` a secas, que es un token
-// que existe siempre y con el que sobre papel no se nota nada.
-//
-// VISTO EN ROJO (2026-11-06): las dos pintaban `bg`, que es lo que caza el caso
-// traslúcido; pintando `surface` o `frame-bg` fallan los dos.
-func TestLaListaDeDrivePintaSobreLaHoja(t *testing.T) {
-	tema.ElegirForma("marco")
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
-	for _, c := range []struct {
-		modo, cromo string
-		v           tema.Variante
-		noEs        []string
-	}{
-		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
-		{"traslucido", "", tema.Translucido, []string{"bg"}},
-	} {
-		tema.Elegir(c.modo)
-		tema.ElegirCromo(c.cromo)
-		hoja := tema.Color("sheet-bg", c.v)
-		for _, otro := range c.noEs {
-			if hoja == tema.Color(otro, c.v) {
-				t.Fatalf("%s, cromo %q: la hoja y `%s` son del mismo color: la prueba no mira nada", c.modo, c.cromo, otro)
-			}
+// VISTO EN ROJO (2026-12-06) pintando `surface` o `frame-bg`.
+func TestLaListaDeDrivePintaSobreElLienzo(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo("") })
+	tema.Elegir("claro")
+	tema.ElegirCromo(tema.CromoPapel)
+	lienzo := tema.Color(FondoHoja, tema.Claro)
+	for _, otro := range []string{"surface", "frame-bg"} {
+		if lienzo == tema.Color(otro, tema.Claro) {
+			t.Fatalf("la zona de trabajo y `%s` son del mismo color: la prueba no mira nada", otro)
 		}
-		cab := NuevaCabeceraDrive("Nombre", "Tamaño", "Modificado")
-		if got := test.WidgetRenderer(cab).(*cabeceraDriveRenderer).base.FillColor; got != color.Color(hoja) {
-			t.Errorf("%s, cromo %q: la cabecera de columnas pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
-		}
-		fila := NuevaFilaDrive("a.txt", "txt")
-		if got := test.WidgetRenderer(fila).(*filaDriveRenderer).base.FillColor; got != color.Color(hoja) {
-			t.Errorf("%s, cromo %q: la fila pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
-		}
+	}
+	cab := NuevaCabeceraDrive("Nombre", "Tamaño", "Modificado")
+	if got := test.WidgetRenderer(cab).(*cabeceraDriveRenderer).base.FillColor; got != color.Color(lienzo) {
+		t.Errorf("la cabecera de columnas pinta %v y la zona de trabajo es %v", got, lienzo)
+	}
+	fila := NuevaFilaDrive("a.txt", "txt")
+	if got := test.WidgetRenderer(fila).(*filaDriveRenderer).base.FillColor; got != color.Color(lienzo) {
+		t.Errorf("la fila pinta %v y la zona de trabajo es %v", got, lienzo)
 	}
 }
 
@@ -976,7 +957,7 @@ func BenchmarkTablaPintada(b *testing.B) {
 // 51 en vez de 43, es que el relleno del tema se ha colado otra vez.
 func TestLasFilasDeLaTablaVanPEGADAS(t *testing.T) {
 	tb := tablaDeMuestra(3)
-	alto := AltoCabeceraTabla + 3*AltoFilaTabla() + 2*tema.Borde
+	alto := AltoCabeceraTabla + 3*AltoFilaTabla + 2*tema.Borde
 	tb.Resize(fyne.NewSize(400, alto))
 	img := pinta(t, 400, alto+10, tb)
 
@@ -998,9 +979,9 @@ func TestLasFilasDeLaTablaVanPEGADAS(t *testing.T) {
 		t.Fatalf("se han encontrado %d hairlines de fila y tiene que haber al menos 2", len(lineas))
 	}
 	separacion := float32(lineas[1]-lineas[0]) / escala
-	if d := math.Abs(float64(separacion - AltoFilaTabla())); d > float64(1/escala) {
+	if d := math.Abs(float64(separacion - AltoFilaTabla)); d > float64(1/escala) {
 		t.Errorf("entre dos filas hay %v px y `py-2.5 text-base` con su hairline son %v"+
-			" (¿ha vuelto el relleno del tema, que son %v?)", separacion, AltoFilaTabla(), (tema.Sytue{}).Size(temafyne.SizeNamePadding))
+			" (¿ha vuelto el relleno del tema, que son %v?)", separacion, AltoFilaTabla, (tema.Sytue{}).Size(temafyne.SizeNamePadding))
 	}
 }
 
@@ -1024,7 +1005,7 @@ func TestBancoVisual(t *testing.T) {
 	})
 	tb.Ordenada, tb.Marcada = "nombre", func(f int) bool { return f == 1 }
 	tb.AlMarcar, tb.Resumen = func(int) {}, []string{"Total", "", "1.650,50 €"}
-	tb.Resize(fyne.NewSize(460, AltoCabeceraTabla+3*AltoFilaTabla()+AltoFilaTabla()+2))
+	tb.Resize(fyne.NewSize(460, AltoCabeceraTabla+3*AltoFilaTabla+AltoFilaTabla+2))
 	tb.Move(fyne.NewPos(20, 20))
 
 	lista := NuevaFilaLista("Ana Martínez", "Revisión del contrato marco")
@@ -1152,5 +1133,25 @@ func TestElGlifoDelVacioEsTextSubtle(t *testing.T) {
 	}
 	if rojo > 0 || bueno == 0 {
 		t.Errorf("el glifo del vacío pinta %d píxeles rojos y %d en `text-subtle`", rojo, bueno)
+	}
+}
+
+// TestElParrafoDelVacioNoAcabaEnUnaPalabraSuelta es el `text-pretty` de EmptyState.tsx, con los
+// cortes MEDIDOS en Chrome a 384.
+//
+// VISTO EN ROJO con el reparto codicioso: «nuevo.» se quedaba sola.
+func TestElParrafoDelVacioNoAcabaEnUnaPalabraSuelta(t *testing.T) {
+	v := NuevoVacio("x", "Elige un correo de la lista para leerlo aquí o empieza uno nuevo.")
+	if l := v.lineas(800); !slices.Equal(l, []string{"Elige un correo de la lista para leerlo aquí o empieza", "uno nuevo."}) {
+		t.Errorf("sale %q", l)
+	}
+	// Ni baja una palabra que no cabe con la última, ni deja vacía la de encima.
+	for _, x := range []string{"aaaaaaaa bbbbbbbb", "a bbbbbbbbbbbb cccccccccccc"} {
+		cabe := Medir("bbbbbbbbbbbbbb", tema.TextoBase, Normal).Width
+		for _, l := range RepartirBonito(x, tema.TextoBase, Normal, cabe) {
+			if l == "" || Medir(l, tema.TextoBase, Normal).Width > cabe {
+				t.Errorf("%q: la línea %q no vale", x, l)
+			}
+		}
 	}
 }

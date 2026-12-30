@@ -10,10 +10,10 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/widget"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // activable es la cáscara de los controles de esta cinta: `ui.Pulsable` —puntero,
@@ -55,9 +55,11 @@ type BotonCinta struct {
 	// TintaReposo sustituye el token de reposo (`text-muted`) cuando el botón lleva acento
 	// propio (p. ej. `primary-text` en «Presentar» de la cabecera móvil o «✓» en Calcus).
 	TintaReposo string
-	// Acento pinta el botón como los mandos `A` y `+` del dock móvil: `primary-text` en
+	// Acento pinta el botón como los mandos `A` y `+` del dock móvil: la tinta del texto en
 	// reposo y `primary` con tinta `on-primary` cuando está activo.
 	Acento bool
+	// Flecha es el «▾» de un botón partido: `w-5`, más estrecho que los demás.
+	Flecha bool
 	// LadoMin fija un suelo mínimo explícito en píxeles de CSS (p. ej. 44 en el cromo móvil
 	// por debajo de `md`, tanto con ratón como con el dedo).
 	LadoMin float32
@@ -81,6 +83,9 @@ func (b *BotonCinta) medida() fyne.Size {
 	m := MedidaBotonCinta()
 	if b.LadoMin > m.Width {
 		return fyne.NewSize(b.LadoMin, b.LadoMin)
+	}
+	if b.Flecha && !ui.EsTactil() {
+		m.Width = tema.Espacio(5)
 	}
 	return m
 }
@@ -117,12 +122,12 @@ func (b *BotonCinta) CreateRenderer() fyne.WidgetRenderer {
 
 // colores son las tres reglas de `BOTON_DE_BARRA`: reposo sin fondo y tinta apagada,
 // `hover:bg-bg-subtle hover:text-text`, `aria-pressed:bg-selected aria-pressed:text-text`
-// y `disabled:opacity-40`. Con `Acento` aplica el par `primary-text` / `primary` + `on-primary`.
+// y `disabled:opacity-40`. Con `Acento` aplica el par `text` / `primary` + `on-primary`.
 func (b *BotonCinta) colores(v tema.Variante) (fondo, trazo color.NRGBA) {
 	tinta := b.TintaReposo
 	if tinta == "" {
 		if b.Acento {
-			tinta = "primary-text"
+			tinta = "text"
 		} else {
 			tinta = "text-muted"
 		}
@@ -649,25 +654,6 @@ func RotuloEnBase(r figuras.Rotulo, pos fyne.Position, k float32, tinta color.NR
 	t.Move(fyne.NewPos(x, pos.Y+float32(r.Y)*k-ascenso*tam))
 	t.Resize(t.MinSize())
 	return t
-}
-
-// FormasUI son SLIDE_SHAPES (y DOC_SHAPES, que es el mismo juego): la forma, su rótulo y su icono (el id es el nombre del
-// icono en la web), en el orden de «Insertar».
-var FormasUI = []struct {
-	ID, Clave string
-	Icono     iconos.Ed
-}{
-	{"rect", "slides.shape.rect", iconos.EdRect},
-	{"ellipse", "slides.shape.ellipse", iconos.EdElipse},
-	{"line", "slides.shape.line", iconos.EdLinea},
-	{"arrow", "slides.shape.arrow", iconos.EdFlecha},
-	{"triangle", "slides.shape.triangle", iconos.EdTriangulo},
-	{"diamond", "slides.shape.diamond", iconos.EdRombo},
-	{"pentagon", "slides.shape.pentagon", iconos.EdPentagono},
-	{"hexagon", "slides.shape.hexagon", iconos.EdHexagono},
-	{"star", "slides.shape.star", iconos.EdEstrella},
-	{"cylinder", "slides.shape.cylinder", iconos.EdCilindro},
-	{"callout", "slides.shape.callout", iconos.EdBocadillo},
 }
 
 // TextoNodoSmart es el `foreignObject` de un nodo: `flex items-center`, el relleno del nodo,

@@ -32,8 +32,8 @@ export const RECORRIDO_TOQUE = 6;
 export const VENTANA_VELOCIDAD = 100;
 /**
  * Lo más que estira la hoja por debajo del mes: tirar del asa hacia abajo con la rejilla
- * entera no refresca nunca (eso es de la lista); la hoja cede con resistencia, como la
- * goma del desplazamiento de iOS, y al soltar vuelve.
+ * entera no lleva a ninguna vista; la hoja cede con resistencia, como la goma del
+ * desplazamiento de iOS, y al soltar vuelve.
  */
 export const ESTIRON_MAX = 48;
 
@@ -135,10 +135,14 @@ export function posicionTrasPaso(pos: PosicionAsa, paso: number): PosicionAsa {
   return POSICIONES[i]!;
 }
 
-/** La posición que enseña una vista en el teléfono; el día y los varios días no tienen asa. */
+/**
+ * La posición que enseña una vista en el teléfono; los varios días no tienen asa. El DÍA es
+ * la hoja plegada a la semana, como la semana: cambia lo de debajo, sus horas en vez de su
+ * lista.
+ */
 export function posicionDeVista(mode: ViewMode): PosicionAsa | null {
   if (mode === 'month') return 'mes';
-  if (mode === 'week') return 'semana';
+  if (mode === 'week' || mode === 'day') return 'semana';
   if (mode === 'agenda') return 'agenda';
   return null;
 }

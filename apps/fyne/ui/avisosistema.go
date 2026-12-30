@@ -4,11 +4,17 @@
 package ui
 
 import (
+	"net/url"
+	"runtime"
 	"strings"
+	"time"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -24,7 +30,7 @@ import (
 // por D-Bus en Linux y `Notification.Builder` por JNI en Android. Ninguna regla nuestra
 // baja ahí.
 //
-// # Las tres reglas, y por qué cada una
+// # Las cinco reglas, y por qué cada una
 //
 //  1. **Solo lo que no está leído.** Un aviso que el Hub ya marca como leído llegó por
 //     otra pantalla; repetirlo en el escritorio es ruido sin información.
@@ -46,7 +52,12 @@ import (
 //     lo que no es suyo, porque las demás apps, en cuanto se van, Android las mata.
 //     ponytail: si la app del aviso sigue viva en ese momento, suena dos veces (la suya
 //     y la del Hub); Android no deja a una app saber qué otras corren. Se quita cuando
-//     el Hub pueda preguntar a las demás, como hace el enchufe en escritorio.
+//     el Hub pueda preguntar a las demás, como hace el enchufe en escritorio. Con los
+//     recordatorios ya no pasa: ver la regla 5.
+//  5. **Un recordatorio, una vez.** Calendar y Notepads dejan los suyos puestos en el sistema
+//     para que suenen con todo cerrado (sesion/recordatorios.go), y el Hub avisa de los
+//     mismos a la misma hora. El que ya está puesto no se repite, sea quien sea el que
+//     pregunta. Los dos llevan la misma clave ([claveDeAviso]).
 //
 // El **número sobre el icono** —el Dock, el lanzador— lo decide [insigniaDe] y lo pone
 // `nucleo/sistema/escritorio`, que dice en qué sistemas llega de verdad.
@@ -165,6 +176,10 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 	if ya || (callar != nil && callar()) {
 		return
 	}
+	clave := claveDeAviso(n)
+	if esRecordatorio(n.Type) && a.yaPuesto != nil && a.yaPuesto(n.Source, clave) {
+		return // regla 5
+	}
 	// El texto es el del Hub, ya recortado por el servicio: el asunto de un correo o el
 	// principio de un comentario, nunca el cuerpo entero ni un documento.
 	m := app.Metadata()
@@ -173,8 +188,9 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 	reunion := a.reunionDe(n)
 	if err := avisarSistema(escritorio.Aviso{
 		ID: m.ID, Nombre: m.Name, Esquema: m.Custom["esquema"], Titulo: titulo, Cuerpo: cuerpo,
+		Clave: clave, Canal: a.canalDe(productoDeID(m.ID), n),
 		// Con la app ya cerrada no hay `AlPulsar` que llamar: el aviso lleva su destino.
-		Destino:  escritorio.DestinoDe(n.ID, n.Source, n.URL),
+		Destino:  escritorio.DestinoDe(n.ID, n.Source, destinoDe(n)),
 		AlPulsar: func() { fyne.Do(func() { a.pulsar(n) }) },
 		Acciones: a.accionesDe(n, reunion != ""),
 		AlActuar: func(id, texto string) { fyne.Do(func() { a.actuar(n, id, texto, reunion) }) },
@@ -183,8 +199,117 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 	}
 }
 
-// avisarSistema es quien saca el aviso de verdad; los guardianes lo sustituyen.
-var avisarSistema = escritorio.Avisar
+// Las puertas al sistema; los guardianes las sustituyen.
+var (
+	avisarSistema        = escritorio.Avisar
+	retirarSistema       = escritorio.Retirar
+	permisoDeAvisos      = escritorio.PermisoDeAvisos
+	abrirAjustesDeAvisos = escritorio.AbrirAjustesDeAvisos
+)
+
+func esRecordatorio(tipo string) bool {
+	return tipo == tipoRecordatorio || strings.HasPrefix(tipo, "notes.reminder.")
+}
+
+// claveDeAviso es con la que el aviso está en el sistema. La de un recordatorio es la que usa
+// su app al dejarlo puesto. Un servicio que aún no mande `at` da un aviso como los demás.
+func claveDeAviso(n api.HubNotification) string {
+	if inicio, err := time.Parse(time.RFC3339, n.Params["start"]); err == nil && esRecordatorio(n.Type) {
+		if n.Type == tipoRecordatorio {
+			id, ok := eventoDe(n)
+			if toca, err := time.Parse(time.RFC3339, n.Params["at"]); ok && err == nil {
+				return avisos.IDDeEvento(id, inicio, toca)
+			}
+		} else if id := notaDe(n); id != "" {
+			return avisos.IDDeNota(id, inicio)
+		}
+	}
+	return escritorio.ClaveDeAviso("hub", n.ID)
+}
+
+func notaDe(n api.HubNotification) string {
+	u, err := url.Parse(n.URL)
+	if err != nil {
+		return ""
+	}
+	q := u.Query()
+	if id := q.Get("note"); id != "" {
+		return id
+	}
+	return q.Get("shared")
+}
+
+// destinoDe es la dirección del aviso. La de un recordatorio dice además de qué repetición
+// es: sin ella, Calendar solo sabría abrir el evento del que salió la serie.
+func destinoDe(n api.HubNotification) string {
+	u, err := url.Parse(n.URL)
+	if err != nil || n.URL == "" || n.Type != tipoRecordatorio || n.Params["start"] == "" {
+		return n.URL
+	}
+	q := u.Query()
+	q.Set("start", n.Params["start"])
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+// canalDe es la clase del aviso, que en Android se silencia por separado: los recordatorios,
+// que suenan, y en el Hub cada producto, que avisa por todos.
+func (a *avisosBarra) canalDe(propio string, n api.HubNotification) escritorio.Canal {
+	if esRecordatorio(n.Type) {
+		return avisos.CanalRecordatorios(a.t.T("shell.os.reminders", nil))
+	}
+	if p, ok := iconos.ProductoDe(n.Source); ok && propio == productoHub && n.Source != productoHub {
+		return escritorio.Canal{ID: "sytue-" + p.Clave(), Nombre: p.Nombre()}
+	}
+	return escritorio.Canal{}
+}
+
+// retirar quita del sistema los avisos de `ns`, que ya no hacen falta: se han leído aquí, en
+// la web o en otro aparato. Con `soloAnunciados`, los que ha puesto este proceso; sin él,
+// también los que dejó uno anterior, menos en Windows, donde cada vez cuesta un PowerShell.
+func (a *avisosBarra) retirar(soloAnunciados bool, ns ...api.HubNotification) {
+	soloAnunciados = soloAnunciados || runtime.GOOS == "windows"
+	var claves []string
+	a.mu.Lock()
+	for _, n := range ns {
+		if a.retirados[n.ID] || (soloAnunciados && !a.anunciados[n.ID]) {
+			continue
+		}
+		a.retirados[n.ID] = true
+		claves = append(claves, claveDeAviso(n))
+	}
+	a.mu.Unlock()
+	if len(claves) > 0 {
+		_ = retirarSistema(fyne.CurrentApp().Metadata().ID, claves...)
+	}
+}
+
+// mirarPermiso pregunta al sistema si esta app puede avisar, para decirlo en el panel: con
+// el permiso negado no sale nada y nadie sabría por qué.
+func (a *avisosBarra) mirarPermiso() {
+	negado := permisoDeAvisos() == escritorio.PermisoNegado
+	a.mu.Lock()
+	cambia := a.negado != negado
+	a.negado = negado
+	a.mu.Unlock()
+	if cambia {
+		a.refrescar()
+	}
+}
+
+// filaPermiso dice que los avisos están desactivados y lleva a donde se activan.
+func (a *avisosBarra) filaPermiso() fyne.CanvasObject {
+	m := fyne.CurrentApp().Metadata()
+	f := NuevaFilaLista(a.t.T("shell.os.notificationsOff", i18n.Vars{"app": m.Name}), "")
+	f.Fondo = "surface-raised"
+	f.Envuelve = AnchoAvisos
+	f.Meta = a.t.T("shell.os.settings", nil)
+	f.AlPulsar = func() {
+		a.menu.Cerrar()
+		_ = abrirAjustesDeAvisos(m.ID)
+	}
+	return f
+}
 
 // abiertaEn es la pregunta de la regla 4 en esta plataforma. En el móvil no se puede
 // hacer y se contesta «abierta», que deja callado al Hub: mejor un aviso que falta que

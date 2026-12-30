@@ -33,3 +33,17 @@ func TestElEstiloDelTextoDeUnaCajaPasaAOtra(t *testing.T) {
 		t.Errorf("lo que no se entiende se ha tocado: %s", got)
 	}
 }
+
+// Una raya que no es la corriente va en su propio elemento, y lo demás del texto, en el de siempre.
+func TestLaRayaDeUnaCajaPasaAOtra(t *testing.T) {
+	est, _ := EstiloDelTexto(`<p><b><s><u style="text-decoration-style: wavy;">uno</u></s></b></p>`)
+	con, ok := ConEstiloDelTexto(`<p>dos <u style="text-decoration-style: dotted;">tres</u></p>`, est)
+	const suyo = `<span style="font-weight: bold; text-decoration-line: line-through;"><u style="text-decoration-style: wavy;">`
+	if quiero := `<p>` + suyo + `dos </u></span>` + suyo + `tres</u></span></p>`; !ok || con != quiero {
+		t.Errorf("sale %s\n quiero %s", con, quiero)
+	}
+	liso, _ := EstiloDelTexto(`<p>liso</p>`)
+	if got, _ := ConEstiloDelTexto(con, liso); got != `<p>dos tres</p>` {
+		t.Errorf("la raya se quita: %s", got)
+	}
+}

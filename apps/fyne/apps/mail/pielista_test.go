@@ -59,7 +59,7 @@ func TestElPieDeLaListaDiceQueHayMas(t *testing.T) {
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	w.Canvas().Capture()
 
 	pie, y, fin := pieALaVista(b)

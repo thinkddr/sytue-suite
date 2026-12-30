@@ -288,6 +288,10 @@ func (c *camara) enElEscritorio() {
 	c.foto("mensaje-entrada")
 	c.cinta(1)
 	c.foto("datos")
+	c.ir("B2:C5")
+	c.pulsar("sheet.quick")
+	c.foto("analisis-rapido")
+	c.cerrar()
 	c.ir("A1:G5")
 	c.pulsar("sheet.sortMulti")
 	c.foto("ordenar-varias")
@@ -299,6 +303,9 @@ func (c *camara) enElEscritorio() {
 	c.ir("C3")
 	c.pulsar("sheet.colStats")
 	c.foto("estadisticas")
+	c.cerrar()
+	c.pulsar("sheet.consolidate")
+	c.foto("consolidar")
 	c.cerrar()
 	c.ir("E3")
 	c.pulsar("data.validation")
@@ -317,6 +324,10 @@ func (c *camara) enElEscritorio() {
 	c.pulsar("sheet.trace.dependents")
 	c.foto("rastreo-dependientes")
 	c.pulsar("sheet.trace.clear")
+	c.ir("G6")
+	c.pulsar("sheet.evaluate")
+	c.foto("evaluar-formula")
+	c.cerrar()
 	c.pulsar("sheet.goToSpecial")
 	c.foto("ir-a-especial")
 	c.cerrar()
@@ -336,6 +347,19 @@ func (c *camara) enElEscritorio() {
 	c.foto("vista-sin-cuadricula")
 	c.pulsar("sheet.gridlines")
 	c.pulsar("sheet.headings")
+	c.pulsar("sheet.print.setup")
+	c.foto("configurar-impresion")
+	c.cerrar()
+	lz.Mandar(CmdImpresion, `{"area":"A1:G6","rows":"1:1","landscape":true,"fitH":2,"margins":[12,8,12,8]}`)
+	c.pulsar("sheet.print.setup")
+	c.foto("configurar-impresion-a-medida")
+	c.cerrar()
+	lz.Mandar(CmdEncabezadoYPie, `{"header":["&BPérez && Hijos","","&D"],"footer":["","Página &P de &N",""],"first":{"header":["","&B&14Presupuesto",""]}}`)
+	c.pulsar("sheet.hf.title")
+	c.foto("encabezado-y-pie")
+	c.cerrar()
+	lz.Libro.Deshacer()
+	lz.Libro.Deshacer()
 	lz.Pestanas.AbrirMenuHoja(0)
 	c.foto("menu-pestana")
 	c.cerrar()
@@ -351,6 +375,13 @@ func (c *camara) enElEscritorio() {
 	lz.busqueda.IrACoincidencia(2)
 	c.buscar("partida")
 	c.foto("buscar-libro")
+	c.cinta(2)
+	c.pulsar("blocks.shapes")
+	c.foto("formas")
+	c.cerrar()
+	lz.ponerFigura(nuevaForma("cloud", 300, 90))
+	ctx.Refrescar()
+	c.foto("forma-elegida")
 }
 
 // pulsarPestana manda por el menú de la pestaña activa.
@@ -409,6 +440,12 @@ func (c *camara) enElTelefono() {
 		{CmdEstadisticas, "estadisticas"},
 		{CmdIrAEspecial, "ir-a-especial"},
 		{CmdMostrarHoja, "mostrar-hoja"},
+		{CmdImpresion, "configurar-impresion"},
+		{CmdEncabezadoYPie, "encabezado-y-pie"},
+		{CmdConsolidar, "consolidar"},
+		{CmdPrevision, "prevision"},
+		{CmdFiltroAvanzado, "filtro-avanzado"},
+		{CmdNombresDeSeleccion, "nombres-desde-seleccion"},
 	} {
 		c.ir("B2")
 		if x.cmd == CmdOrdenVarias {
@@ -418,11 +455,19 @@ func (c *camara) enElTelefono() {
 		c.foto(x.nombre)
 		c.cerrar()
 	}
+	c.ir("Obras!G6")
+	lz.Mandar(CmdEvaluarFormula, "")
+	c.foto("evaluar-formula")
+	c.cerrar()
 	c.ir("Obras!A1")
 	ctx.Mandar(CmdIrAEspecial, "formula")
 	c.foto("recorrido")
 	lz.recorrer(nil)
 	c.ir("G6")
+	lz.Mandar(CmdInspeccion, "")
+	lz.vigilarSeleccion()
+	c.foto("inspeccion")
+	lz.Mandar(CmdInspeccion, "")
 	lz.Mandar(CmdPrecedentes, "")
 	c.foto("rastreo")
 	ctx.AbrirPanel(editor.PanelBuscar)

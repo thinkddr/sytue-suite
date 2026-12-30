@@ -12,6 +12,7 @@ if (typeof document === 'undefined') GlobalRegistrator.register();
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
+import { act } from 'preact/test-utils';
 import { ToastProvider } from '@sytue/ui';
 import type { DocKind, DocumentMeta } from '@sytue/api-clients';
 import { docsT } from '../../i18n';
@@ -101,6 +102,7 @@ function makeCtx(
     cursorDots: { aPuntos: () => null, aOffsets: () => null },
     comments: [],
     addComment: async () => undefined,
+    importComments: async () => undefined,
     resolveComment: async () => undefined,
     removeComment: async () => undefined,
     versions: [],
@@ -109,6 +111,7 @@ function makeCtx(
     restoreVersion: async () => undefined,
     applyTheme: async () => undefined,
     exportAs: async () => undefined,
+    print: async () => undefined,
     saveNow: () => undefined,
     sourceRef: '',
     soloLectura: overrides.soloLectura ?? false,
@@ -116,6 +119,53 @@ function makeCtx(
     saveToDrive: async () => undefined,
   };
 }
+
+/** Las tintas (`text-…` de color) y los fondos sin variante de un botón. */
+const TINTAS = /^text-(text|text-muted|primary-text|on-primary)$/;
+const colores = (b: Element): string[] =>
+  [...b.classList].filter((c) => TINTAS.test(c) || c.startsWith('bg-')).sort();
+
+describe('una tinta por botón', () => {
+  // Con `text-text-muted` y `text-primary-text` a la vez mandaba el orden de la hoja de estilos, y
+  // «Presentar», «A» y «+» salían en gris; la app nativa los pintaba bien.
+  test('cabecera y barra inferior no llevan dos colores que compitan', () => {
+    for (const kind of ['document', 'spreadsheet', 'presentation'] as const) {
+      for (const mobileSheet of [null, 'format'] as const) {
+        const h = crearHost();
+        const ctx = makeCtx(kind, { ui: { mobileSheet } });
+        void act(() => {
+          render(
+            <EditorI18nCtx.Provider value={ctx.t}>
+              <EditorCtx.Provider value={ctx}>
+                <ToastProvider>
+                  <EditorHeader ctx={ctx} />
+                  <MobileEditorChrome ctx={ctx} />
+                </ToastProvider>
+              </EditorCtx.Provider>
+            </EditorI18nCtx.Provider>,
+            h,
+          );
+        });
+        const botones = [...h.querySelectorAll('header button, [role="toolbar"] button')];
+        expect(botones.length).toBeGreaterThan(5);
+        for (const b of botones) {
+          const tintas = colores(b).filter((c) => TINTAS.test(c));
+          expect(`${b.getAttribute('aria-label')}: ${tintas.slice(1).join(' ')}`).toBe(
+            `${b.getAttribute('aria-label')}: `,
+          );
+        }
+        const formato = [...h.querySelectorAll('[role="toolbar"] button')].find(
+          (b) => b.getAttribute('aria-label') === ctx.t('mobile.format'),
+        )!;
+        expect(colores(formato)).toEqual(
+          mobileSheet === 'format' ? ['bg-primary', 'text-on-primary'] : ['text-text'],
+        );
+        render(null, h);
+        h.remove();
+      }
+    }
+  });
+});
 
 describe('Sytue Office móvil (web)', () => {
   test('la cabecera móvil expone Deshacer, Rehacer, Vista móvil y Más en Docus', () => {

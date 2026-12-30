@@ -4,6 +4,7 @@
 package escena
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"io"
@@ -123,6 +124,12 @@ func color(v any) string {
 	return strings.ToLower(s)
 }
 
+// rellenoDe es un color o un degradado.
+func rellenoDe(v any) string {
+	s, _ := v.(string)
+	return cmp.Or(color(v), strings.ToLower(SanearDegradado(s)))
+}
+
 // EsColor dice si s es `#RRGGBB`, la única forma de color de una escena.
 func EsColor(s string) bool {
 	if len(s) != 7 || s[0] != '#' {
@@ -182,7 +189,7 @@ func estiloDe(v any) *Estilo {
 	if !ok {
 		return nil
 	}
-	e := Estilo{Relleno: color(o["relleno"]), Trazo: color(o["trazo"]), Discontinuo: o["discontinuo"] == true}
+	e := Estilo{Relleno: rellenoDe(o["relleno"]), Trazo: color(o["trazo"]), Discontinuo: o["discontinuo"] == true}
 	if _, ok := numero(o["grosor"]); ok {
 		g := acotado(o["grosor"], 0, 0, 64)
 		e.Grosor = &g
@@ -293,7 +300,9 @@ func (l *lector) nodo(v any, prof int) *Nodo {
 	}
 	switch n.Tipo {
 	case Forma:
-		n.Forma = validoO(o["forma"], formasValidas, "rect")
+		if n.Forma, _ = o["forma"].(string); !ConTrazado(n.Forma) {
+			n.Forma = validoO(o["forma"], formasValidas, "rect")
+		}
 	case Texto:
 		if al, _ := o["alinear"].(string); al == "middle" || al == "end" {
 			n.Alinear = al

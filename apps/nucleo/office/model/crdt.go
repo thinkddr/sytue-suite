@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"sort"
 	"unicode/utf8"
@@ -179,11 +180,24 @@ type State struct {
 	Elements []Element `json:"elements"`
 	// Registers son los valores LWW por clave (celdas, formato, propiedades).
 	Registers map[string]Register `json:"registers"`
+	// medios son los que cita el documento, para exportarlo (PonerMedios). No se guardan.
+	medios map[string]Medio
 }
 
 // NewState crea un estado CRDT vacío.
 func NewState() *State {
 	return &State{Registers: make(map[string]Register)}
+}
+
+// Clone es una copia con la que trabajar sin tocar el original. Los valores se comparten: son JSON
+// ya escrito, y aplicar una operación los sustituye, no los cambia.
+func (s *State) Clone() *State {
+	c := *s
+	c.Extensions, c.Elements, c.Registers = maps.Clone(s.Extensions), slices.Clone(s.Elements), maps.Clone(s.Registers)
+	if c.Registers == nil {
+		c.Registers = make(map[string]Register)
+	}
+	return &c
 }
 
 // StateFromJSON deserializa un estado consolidado (snapshot inline).
@@ -213,7 +227,57 @@ func (s *State) JSON() (json.RawMessage, error) {
 // Apply integra una operación en el estado. Es idempotente y conmutativo:
 // aplicar la misma operación dos veces, o en distinto orden que otra réplica,
 // converge al mismo estado (propiedad CRDT). Devuelve true si el estado cambió.
-func (s *State) Apply(op Op) (bool, error) {
+//
+// Busca el carácter recorriendo la secuencia: para muchas operaciones seguidas, [State.EnLote].
+func (s *State) Apply(op Op) (bool, error) { return (&Lote{s: s, sueltas: -1}).Apply(op) }
+
+// Lote aplica muchas operaciones seguidas a un estado, que mientras tanto no toca nadie más.
+type Lote struct {
+	s *State
+	// por es dónde está cada carácter; se hace cuando ya se han buscado unos cuantos.
+	por     map[Dot]int
+	sueltas int
+}
+
+// busquedasSinIndice son las que cuestan menos que hacer el índice de un documento largo.
+const busquedasSinIndice = 8
+
+// EnLote da lo mismo que Apply operación a operación. Meter las 40.000 letras de un documento
+// recién importado con Apply recorría cada vez todas las anteriores: 1,4 segundos.
+func (s *State) EnLote() *Lote { return &Lote{s: s} }
+
+// donde es la posición del carácter d en la secuencia, o -1.
+func (l *Lote) donde(d Dot) int {
+	if l.por == nil && l.sueltas >= busquedasSinIndice {
+		l.por = make(map[Dot]int, len(l.s.Elements))
+		for i := range l.s.Elements {
+			if _, ya := l.por[l.s.Elements[i].Dot]; !ya {
+				l.por[l.s.Elements[i].Dot] = i
+			}
+		}
+	}
+	if l.por != nil {
+		if i, ok := l.por[d]; ok {
+			return i
+		}
+		return -1
+	}
+	if l.sueltas >= 0 {
+		l.sueltas++
+	}
+	return slices.IndexFunc(l.s.Elements, func(e Element) bool { return e.Dot == d })
+}
+
+func (l *Lote) poner(e Element) {
+	if l.por != nil {
+		l.por[e.Dot] = len(l.s.Elements)
+	}
+	l.s.Elements = append(l.s.Elements, e)
+}
+
+// Apply es [State.Apply].
+func (l *Lote) Apply(op Op) (bool, error) {
+	s := l.s
 	if err := op.validarForma(); err != nil {
 		return false, err
 	}
@@ -223,34 +287,27 @@ func (s *State) Apply(op Op) (bool, error) {
 
 	switch op.Kind {
 	case OpInsert:
-		// Idempotencia: ignorar si el Dot ya existe.
-		for i := range s.Elements {
-			if s.Elements[i].Dot == op.Dot {
-				return false, nil
-			}
+		if l.donde(op.Dot) >= 0 {
+			return false, nil // idempotencia: ese Dot ya existe
 		}
 		after := Dot{}
 		if op.After != nil {
 			after = *op.After
 		}
-		s.Elements = append(s.Elements, Element{
-			Dot: op.Dot, After: after, Value: op.Value, Lamport: op.Lamport,
-		})
+		l.poner(Element{Dot: op.Dot, After: after, Value: op.Value, Lamport: op.Lamport})
 		return true, nil
 
 	case OpDelete:
-		for i := range s.Elements {
-			if s.Elements[i].Dot == *op.Target {
-				if s.Elements[i].Deleted {
-					return false, nil // ya borrado: idempotente
-				}
-				s.Elements[i].Deleted = true
-				return true, nil
+		if i := l.donde(*op.Target); i >= 0 {
+			if s.Elements[i].Deleted {
+				return false, nil // ya borrado: idempotente
 			}
+			s.Elements[i].Deleted = true
+			return true, nil
 		}
 		// Tombstone de un elemento aún no visto: lo registramos como ya borrado
 		// para mantener convergencia si el insert llega después.
-		s.Elements = append(s.Elements, Element{Dot: *op.Target, Deleted: true})
+		l.poner(Element{Dot: *op.Target, Deleted: true})
 		return true, nil
 
 	case OpSet:

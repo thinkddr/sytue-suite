@@ -14,7 +14,6 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import {
   Badge,
   Button,
-  Checkbox,
   DURACION_DESHACER,
   EmptyState,
   enTandas,
@@ -44,8 +43,8 @@ import { mejorDeGrupo } from '../lib/mejorRepetida.js';
 import { claveDeGrupo, conDescarte, leerTextos, useApunte } from '../lib/personal.js';
 import { Comparar } from './Comparar.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
-import { Marco, PAGINA } from './Marco.js';
-import { Nav } from './Nav.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
+import { Marcable, MenuDeOpciones } from './MenuDeOpciones.js';
 import { EsqueletoDuplicadas } from './Esqueletos.js';
 
 export const Duplicadas = conAvisos(Repetidas);
@@ -178,27 +177,36 @@ function Repetidas({
   };
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={t('dup.title')}>
-      <div class={cx(PAGINA, 'flex h-full flex-col')}>
-        <Nav t={t} locale={locale} activa="duplicates" />
-        <header class="mb-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <h1 class="text-lg font-semibold">{t('dup.title')}</h1>
-            {ajustes?.canManageAiBatch ? (
-              <Checkbox
-                class="text-xs"
-                label={t('aiBatch.excludeOrg')}
-                checked={ajustes.excludeAiBatch}
-                disabled={guardandoAjustes}
-                onChange={(e) => void cambiarExclusionLote(e.currentTarget.checked)}
-              />
-            ) : null}
-          </div>
-          <p class="text-text-muted mt-1 max-w-2xl text-sm">{t('dup.explain')}</p>
-          {ajustes?.excludeAiBatch ? (
-            <p class="text-text-muted mt-1 text-xs">{t('aiBatch.excludedHint')}</p>
-          ) : null}
-        </header>
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={t('dup.title')}
+      activa="duplicates"
+      cabecera={
+        <Cabecera
+          titulo={t('dup.title')}
+          acciones={
+            ajustes?.canManageAiBatch ? (
+              <MenuDeOpciones rotulo={t('gallery.options')}>
+                <Marcable
+                  puesta={ajustes.excludeAiBatch}
+                  disabled={guardandoAjustes}
+                  onClick={() => void cambiarExclusionLote(!ajustes.excludeAiBatch)}
+                >
+                  {t('aiBatch.excludeOrg')}
+                </Marcable>
+              </MenuDeOpciones>
+            ) : null
+          }
+        />
+      }
+    >
+      <div class={cx(PAGINA, 'flex min-h-full flex-col')}>
+        <p class="text-text-muted mb-4 max-w-2xl text-sm">{t('dup.explain')}</p>
+        {ajustes?.excludeAiBatch ? (
+          <p class="text-text-muted mb-4 text-xs">{t('aiBatch.excludedHint')}</p>
+        ) : null}
         {fallo !== null ? (
           <FalloDeCarga locale={locale} fallo={fallo} alReintentar={cargar} />
         ) : recibidos === null ? (

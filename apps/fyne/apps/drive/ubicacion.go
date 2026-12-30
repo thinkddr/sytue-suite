@@ -170,7 +170,7 @@ func (p *Pantalla) aplicarMarca(pedida, id string) {
 		return
 	}
 	p.alLlegar = marcaPendiente{}
-	for i, el := range p.explor.EnOrden() {
+	for i, el := range p.explor.Visibles() {
 		if el.ID == m.id {
 			p.explor.Seleccion[m.id] = true
 			p.ancla = i

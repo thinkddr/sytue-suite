@@ -12,11 +12,12 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // Los otros dos controles de `ribbon/primitives.tsx`: el selector compacto y la muestra
@@ -100,8 +101,13 @@ type SelectorCinta struct {
 	// de Diapos miden `h-6`.
 	Alto     float32
 	AlElegir func(valor string)
+	// SoloFlecha deja del selector el chevrón y la lista: es la flecha de un CampoTalla, que
+	// pinta la caja y el valor.
+	SoloFlecha bool
 
-	menu *ui.Menu
+	// ancla es debajo de qué se abre la lista; nil, del propio selector.
+	ancla fyne.CanvasObject
+	menu  *ui.Menu
 }
 
 var _ fyne.Widget = (*SelectorCinta)(nil)
@@ -129,6 +135,9 @@ func (s *SelectorCinta) MinSize() fyne.Size {
 // controlado de Preact con un valor que no está entre sus opciones queda con
 // `selectedIndex = -1`, en blanco, y no enseña la primera.
 func (s *SelectorCinta) rotuloActual() string {
+	if s.SoloFlecha {
+		return ""
+	}
 	for _, o := range s.Opciones {
 		if o.Valor == s.Valor {
 			return o.Rotulo
@@ -161,6 +170,10 @@ func (s *SelectorCinta) abrir() {
 	}
 	s.menu = ui.NuevoMenu(elems...)
 	s.menu.AlInicio, s.menu.Rotulo = true, s.Rotulo
+	if s.ancla != nil {
+		s.menu.Mostrar(s.ancla)
+		return
+	}
 	s.menu.Mostrar(s)
 }
 
@@ -242,6 +255,9 @@ func (r *selectorCintaRenderer) Refresh() {
 	if r.s.Inerte {
 		fondo, borde, tinta, chevron = atenuar40(fondo), atenuar40(borde), atenuar40(tinta), atenuar40(chevron)
 	}
+	if r.s.SoloFlecha {
+		fondo, borde = color.NRGBA{}, color.NRGBA{}
+	}
 	r.caja.Pintar(fondo, borde)
 	r.valor.Color = tinta
 	r.valor.Refresh()
@@ -268,7 +284,7 @@ var (
 const ColumnasPaleta = 6
 
 // MuestraCinta es RibbonColorSwatch: el botón con el glifo y, debajo, la barrita del
-// color actual; al pulsarlo, la paleta. Sin icono, el color llena su sitio, como un
+// color actual; al pulsarlo, la paleta y, debajo, cualquier otro color. Sin icono, el color llena su sitio, como un
 // `<input type="color">`.
 type MuestraCinta struct {
 	activable
@@ -278,13 +294,17 @@ type MuestraCinta struct {
 	Color    string
 	Paleta   []string
 	AlElegir func(color string)
-	// Libre pone bajo la paleta un campo para escribir cualquier otro color: es lo que da el
-	// `<input type="color">` de la web y una paleta sola no.
-	Libre bool
+	// Degradados es que da el relleno de una forma, que también puede ser un degradado.
+	Degradados bool
 
 	ctx       *Contexto
 	emergente *ui.Emergente
 	paleta    *rejillaPaleta
+	recientes *rejillaPaleta // nil si no los hay
+	gotas     *ui.BotonIcono // nil con el dedo
+	// degradados son hacia dónde pueden ir y extremos, los campos del que lleva.
+	degradados *rejillaPaleta
+	extremos   []*ui.Entrada
 }
 
 var _ fyne.Widget = (*MuestraCinta)(nil)
@@ -317,52 +337,44 @@ func (m *MuestraCinta) abrir() {
 		m.emergente.Cerrar()
 		m.Color = c
 		m.Refresh()
+		if _, ok := NormalizarHex(c); ok && !m.deLaPaleta(c) {
+			recordarColor(c)
+		}
 		if m.AlElegir != nil {
 			m.AlElegir(c)
 		}
 	}
 	celdas := make([]fyne.CanvasObject, len(m.Paleta))
 	for i, c := range m.Paleta {
-		nombre := m.ctx.Traducir("palette.color", i18n.Vars{"hex": c})
-		if c == "transparent" {
-			nombre = m.ctx.Traducir("palette.none")
-		}
-		celdas[i] = nuevaCeldaPaleta(c, nombre, strings.EqualFold(c, m.Color), func() { elegir(c) })
+		celdas[i] = nuevaCeldaPaleta(c, m.nombreDeColor(c), strings.EqualFold(c, m.Color), func() { elegir(c) })
 	}
 	m.paleta = &rejillaPaleta{celdas: celdas}
-	var cuerpo fyne.CanvasObject = m.paleta
-	if m.Libre {
-		cuerpo = container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, m.paleta, m.campoLibre(elegir))
+	m.recientes, m.gotas = nil, nil
+	cuerpo := append([]fyne.CanvasObject{m.paleta}, m.masColores(elegir)...)
+	if m.Degradados {
+		cuerpo = append(cuerpo, m.seccionDegradados(elegir)...)
 	}
-	m.emergente = ui.MostrarEmergente(m, cuerpo, RellenoPaleta)
+	m.emergente = ui.MostrarEmergente(m, container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, cuerpo...), RellenoPaleta)
+}
+
+func (m *MuestraCinta) nombreDeColor(c string) string {
+	if c == "transparent" {
+		return m.ctx.Traducir("palette.none")
+	}
+	return m.ctx.Traducir("palette.color", i18n.Vars{"hex": c})
 }
 
 // campoLibre es el del color escrito, con o sin su `#`; Intro lo pone si es un color.
 func (m *MuestraCinta) campoLibre(elegir func(string)) *ui.Entrada {
-	e := ui.NuevaEntrada("#000000").Con(ui.CampoSM)
-	e.Rotulo, e.Ancho = m.Rotulo, MedidaPaleta(len(m.Paleta)).Width
-	if _, ok := Hex(m.Color); ok {
-		e.PonerTexto(strings.ToLower(m.Color))
-	}
-	escrito := func() string { return "#" + strings.TrimPrefix(strings.ToLower(strings.TrimSpace(e.Texto())), "#") }
-	e.AlCambiar(func(string) {
-		if _, ok := Hex(escrito()); ok && e.Invalida {
-			e.Invalida = false
-			e.Refresh()
+	suyo, _ := NormalizarHex(escena.ColorMedio(m.Color))
+	e := campoDePaleta(m.ctx.Traducir("palette.more"), suyo, func(s string) bool {
+		hex, ok := NormalizarHex(s)
+		if ok {
+			elegir(hex)
 		}
+		return ok
 	})
-	e.AlTeclear = func(k *fyne.KeyEvent) bool {
-		if k.Name != fyne.KeyReturn && k.Name != fyne.KeyEnter {
-			return false
-		}
-		if _, ok := Hex(escrito()); ok {
-			elegir(escrito())
-		} else {
-			e.Invalida = true
-			e.Refresh()
-		}
-		return true
-	}
+	e.Ancho = MedidaPaleta(len(m.Paleta)).Width
 	return e
 }
 
@@ -422,7 +434,7 @@ func (r *muestraCintaRenderer) Refresh() {
 		fondo, tinta = tema.Color("bg-subtle", v), tema.Color("text", v)
 	}
 	// 'transparent' se pinta neutra para que la barrita no desaparezca.
-	barra, ok := Hex(r.m.Color)
+	barra, ok := Hex(escena.ColorMedio(r.m.Color))
 	if !ok {
 		barra = tema.Color("border", v)
 	}
@@ -497,13 +509,16 @@ func (c *celdaPaleta) MinSize() fyne.Size {
 
 func (c *celdaPaleta) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	relleno, hay := Hex(c.hex)
+	relleno, hay := Hex(escena.ColorMedio(c.hex))
 	r := &celdaRenderer{
 		c:    c,
 		aro:  ui.NuevoAro(3, ui.SinHueco, v),
 		caja: ui.NuevaCaja(relleno, tema.Color("border", v), 3),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
+	if r.degradado = dibujoDegradado(c.hex, LadoMuestra-2*tema.Borde); r.degradado != nil {
+		r.objetos = append(r.objetos, r.degradado.Objeto())
+	}
 	if !hay {
 		// `linear-gradient(to top right, transparent 44%, danger 44% 56%, transparent
 		// 56%)` sobre `inset-0.5`: una banda de un 12 % del recorrido, de esquina a
@@ -537,7 +552,9 @@ type celdaRenderer struct {
 	caja     *ui.Caja
 	diagonal *canvas.Line
 	tic      *iconos.Dibujo
-	objetos  []fyne.CanvasObject
+	// degradado va por encima de la caja, dentro de su borde.
+	degradado *iconos.Dibujo
+	objetos   []fyne.CanvasObject
 }
 
 func (r *celdaRenderer) MinSize() fyne.Size           { return r.c.MinSize() }
@@ -553,6 +570,11 @@ func (r *celdaRenderer) Layout(t fyne.Size) {
 		r.diagonal.Position2 = fyne.NewPos(t.Width-d, d)
 		lado := t.Width - 2*d
 		r.diagonal.StrokeWidth = 0.12 * lado * 1.41421356
+	}
+	if r.degradado != nil {
+		o := r.degradado.Objeto()
+		o.Resize(fyne.NewSquareSize(t.Width - 2*tema.Borde))
+		o.Move(fyne.NewSquareOffsetPos(tema.Borde))
 	}
 	if r.tic != nil {
 		r.tic.Colocar((t.Width-14)/2, (t.Height-14)/2, 14)

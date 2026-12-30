@@ -227,7 +227,7 @@ func (b *Buzon) marcarConvsY(cs []Conversacion, marca string, poner bool, fallo 
 		if err != nil {
 			b.marcar(ids, marca, false)
 			b.marcar(tenian, marca, true)
-			b.avisar(ui.AvisoPeligro, fallo, nil)
+			b.avisarFallo(err, fallo, nil)
 		} else if marca == api.MailFlagSeen {
 			// SOLO con «leído»: es la única marca que mueve el número del lateral.
 			b.refrescarContadoresDe(ids)
@@ -254,6 +254,18 @@ func (b *Buzon) quitarDeLaVista(cs []Conversacion) (antes, antesR []api.MailMess
 	}
 	b.P.Bandeja.Marcadas = map[string]bool{}
 	return antes, antesR
+}
+
+// devolverALaVista deshace quitarDeLaVista cuando el servicio dice que no: vuelve SOLO lo
+// que se quitó, entre los mismos vecinos. Poner la lista de antes entera se llevaba lo
+// llegado mientras tanto y traía de vuelta lo que otra acción ya había sacado.
+func (b *Buzon) devolverALaVista(vista int, antes, antesR []api.MailMessage, ids []string) {
+	if vista != b.vista {
+		return
+	}
+	b.mensajes = devolverASuSitio(b.mensajes, antes, ids)
+	b.resultados = devolverASuSitio(b.resultados, antesR, ids)
+	b.pintarLista()
 }
 
 // siguienteTrasQuitar es `conversacionTrasQuitar` de la web: si la abierta se va, la que
@@ -324,11 +336,8 @@ func (b *Buzon) moverConvs(cs []Conversacion, dest Carpeta) {
 		return struct{}{}, b.S.MoveMany(ctx, ids, dest.ID)
 	}, func(_ struct{}, err error) {
 		if err != nil {
-			if vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
-			}
-			b.avisar(ui.AvisoPeligro, "error.move", i18n.Vars{"folder": carpeta})
+			b.devolverALaVista(vista, antes, antesR, ids)
+			b.avisarFallo(err, "error.move", i18n.Vars{"folder": carpeta})
 			b.recargarTrasFallo(len(cs), err)
 			return
 		}
@@ -407,7 +416,7 @@ func (b *Buzon) devolverACarpetas(ctx context.Context, origenes map[string][]str
 // trasDeshacer avisa de cómo fue un «Deshacer» y vuelve a pedir lo que se ve.
 func (b *Buzon) trasDeshacer(err error) {
 	if err != nil {
-		b.avisar(ui.AvisoPeligro, "error.undoMove", nil)
+		b.avisarFallo(err, "error.undoMove", nil)
 	} else {
 		b.avisar(ui.AvisoExito, "triage.undone", nil)
 	}
@@ -475,11 +484,8 @@ func (b *Buzon) bloquear(c Conversacion, spam Carpeta) {
 		return f.ID, nil
 	}, func(id string, err error) {
 		if err != nil {
-			if vista == b.vista {
-				b.mensajes, b.resultados = antes, antesR
-				b.pintarLista()
-			}
-			b.avisar(ui.AvisoPeligro, "reader.blockFailed", nil)
+			b.devolverALaVista(vista, antes, antesR, ids)
+			b.avisarFallo(err, "reader.blockFailed", nil)
 			return
 		}
 		b.refrescarContadores()
@@ -568,6 +574,7 @@ func (b *Buzon) purgar(cs []Conversacion, d *ui.Dialogo, boton *ui.Boton) {
 			return
 		}
 		b.quitarYAvanzar(cs)
+		b.pintarLista() // el sitio de la lista se apunta sobre lo que queda
 		b.avisar(ui.AvisoExito, "purge.done", i18n.Vars{"count": hechos})
 		// Y se recarga: es lo que refresca el medidor de espacio, que es por lo que
 		// casi todo el mundo llega hasta aquí. Recargar suelta la conversación abierta:
@@ -647,7 +654,7 @@ func (b *Buzon) darseDeBaja(m Mensaje) {
 		l.DandoDeBaja = false
 		switch {
 		case err != nil || estado == api.BajaFallida:
-			b.avisar(ui.AvisoPeligro, "reader.unsubscribeFailed", nil)
+			b.avisarFallo(err, "reader.unsubscribeFailed", nil)
 		case estado == api.BajaEnviada:
 			l.Baja = false
 			b.avisar(ui.AvisoExito, "reader.unsubscribeSent", nil)

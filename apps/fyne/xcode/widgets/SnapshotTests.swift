@@ -17,6 +17,7 @@ struct SnapshotContractTests {
         defer { try? manager.removeItem(at: root) }
         let marker = root.appendingPathComponent("sesion.marca")
         let epochFile = root.appendingPathComponent("sesion.epoca")
+        let deviceFile = root.appendingPathComponent("equipo.epoca")
         let preferences = root.appendingPathComponent("ajustes.json")
         let snapshot = root.appendingPathComponent("widgets/eu.sytue.rooms.json")
         let now: Int64 = 1_800_000_000
@@ -106,6 +107,7 @@ struct SnapshotContractTests {
             try writeEpoch(epoch, confirmed: "opaque-revision")
             try Data("{}".utf8).write(to: preferences, options: .atomic)
             try? manager.removeItem(at: root.appendingPathComponent("sesion-0123.cerrada"))
+            try? manager.removeItem(at: deviceFile)
             try write(valid)
         }
         func load() -> SytueWidgetSnapshot? {
@@ -135,14 +137,14 @@ struct SnapshotContractTests {
                 switch c[0] {
                 case "visible":
                     let entorno = SytueWidgetEntorno(epoca: field(c[2]), confirmada: field(c[3]), marca: field(c[4]),
-                                                     cerrada: c[5] == "1", bloqueo: c[6] == "1")
+                                                     cerrada: c[5] == "1", bloqueo: c[6] == "1", equipo: field(c[7]))
                     let object: [String: Any] = [
-                        "version": int(c[7]), "product": "mail", "active": c[8] == "1", "generation": field(c[9]),
-                        "updated_at": int(c[10]), "expires_at": int(c[11]), "counters": [["kind": "unread", "value": 3]],
+                        "version": int(c[8]), "product": "mail", "active": c[9] == "1", "generation": field(c[10]),
+                        "updated_at": int(c[11]), "expires_at": int(c[12]), "counters": [["kind": "unread", "value": 3]],
                     ]
                     let decoded = try JSONDecoder().decode(SytueWidgetSnapshot.self,
                                                            from: JSONSerialization.data(withJSONObject: object))
-                    require(decoded.isVisible(product: "mail", entorno: entorno, now: int(c[12])) == (c[13] == "1"),
+                    require(decoded.isVisible(product: "mail", entorno: entorno, now: int(c[13])) == (c[14] == "1"),
                             "contract visible: " + c[1])
                 case "rancio":
                     let object: [String: Any] = [
@@ -198,16 +200,56 @@ struct SnapshotContractTests {
                     let entorno = SytueWidgetEntorno(epoca: "e1", confirmada: "m1", marca: "m1", cerrada: false, bloqueo: false)
                     require(decoded.isVisible(product: "notes", entorno: entorno, now: 1_792_500_000) == (c[4] == "1"),
                             "contract action: " + c[1])
+                case "orden", "contador", "mes":
+                    var zone = Calendar(identifier: .gregorian)
+                    guard let tz = TimeZone(identifier: c[2]) else { return require(false, "known zone " + c[2]) }
+                    zone.timeZone = tz
+                    var object: [String: Any] = [
+                        "version": 3, "product": "calendar", "active": true, "generation": "g",
+                        "updated_at": now, "expires_at": now + 60, "counters": [[String: Any]](),
+                    ]
+                    func decode() throws -> SytueWidgetSnapshot {
+                        try JSONDecoder().decode(SytueWidgetSnapshot.self, from: JSONSerialization.data(withJSONObject: object))
+                    }
+                    func date(_ value: String) -> Date { Date(timeIntervalSince1970: TimeInterval(int(value))) }
+                    if c[0] == "orden" {
+                        object["items"] = c[4].components(separatedBy: ",").map { row -> [String: Any] in
+                            let v = row.components(separatedBy: ":")
+                            return ["title": v[0], "start_at": int(v[1]), "end_at": int(v[2]), "all_day": v[3] == "1"]
+                        }
+                        let order = SytueWidgetTimeline.currentItems(try decode(), at: date(c[3]), calendar: zone).map { $0.title }.joined()
+                        require(order == field(c[5]), "contract order: " + c[1] + ": " + order)
+                    } else if c[0] == "contador" {
+                        object["updated_at"] = int(c[4])
+                        object["counters"] = [["kind": c[3], "value": 3]]
+                        require((SytueWidgetTimeline.currentCounters(try decode(), at: date(c[5]), calendar: zone).count == 1) == (c[6] == "1"),
+                                "contract counter: " + c[1])
+                    } else {
+                        for (key, month) in [("calendar", field(c[4])), ("calendar_next", field(c[5]))] where !month.isEmpty {
+                            object[key] = ["year": int(String(month.prefix(4))), "month": int(String(month.suffix(2)))]
+                        }
+                        let grid = SytueWidgetTimeline.grid(try decode(), at: date(c[3]), calendar: zone)
+                        require((grid.map { String(format: "%04d-%02d", $0.year, $0.month) } ?? "") == field(c[6]), "contract month: " + c[1])
+                    }
                 default:
                     require(false, "unknown contract case " + c[0])
                 }
             }
             require((counts["visible"] ?? 0) >= 15 && (counts["rancio"] ?? 0) >= 4 && (counts["abrir"] ?? 0) >= 4
                         && (counts["vigente"] ?? 0) >= 10
-                        && (counts["ruta"] ?? 0) >= 20 && (counts["accion"] ?? 0) >= 15,
+                        && (counts["ruta"] ?? 0) >= 20 && (counts["accion"] ?? 0) >= 15
+                        && (counts["orden"] ?? 0) >= 10 && (counts["contador"] ?? 0) >= 4 && (counts["mes"] ?? 0) >= 6,
                     "the contrato.tsv cases are all there")
         }
 
+        try reset()
+        var nextMonth = valid
+        nextMonth["calendar_next"] = ["year": 2027, "month": 2, "busy_days": [3]]
+        try write(nextMonth)
+        require(load()?.calendar_next?.busyDays == [3], "the next month's grid is accepted")
+        nextMonth["calendar_next"] = ["year": 2027, "month": 2, "busy_days": [30]]
+        try write(nextMonth)
+        require(load() == nil, "the next month's grid is checked like this month's")
         try reset()
         require(load()?.counters.first?.value == 3, "current bounded counter is visible")
         let instant = Date(timeIntervalSince1970: TimeInterval(now))
@@ -313,6 +355,27 @@ struct SnapshotContractTests {
         try reset()
         try Data("{\"bloqueo\":true}".utf8).write(to: preferences, options: .atomic)
         require(load() == nil, "OS unlock preference keeps widget private")
+        // Sin cuenta (ADR 0116): con `equipo.epoca` solo vale lo publicado con ella, sin
+        // sesión ni marca; lo de la cuenta deja de enseñarse aunque su sesión siga ahí.
+        try reset()
+        let device = "00112233445566778899aabbccddeeff"
+        try Data((device + "\n").utf8).write(to: deviceFile, options: .atomic)
+        require(load() == nil, "without account, the account's snapshot is hidden")
+        var own = valid
+        own["generation"] = device
+        try write(own)
+        require(load() != nil, "without account, this device's snapshot is shown")
+        try manager.removeItem(at: marker)
+        try manager.removeItem(at: epochFile)
+        require(load() != nil, "without account there is no session to confirm")
+        try Data(device.utf8).write(to: deviceFile, options: .atomic)
+        require(load() == nil, "a malformed device epoch stays private")
+        try manager.removeItem(at: deviceFile)
+        require(load() == nil, "with neither epoch nothing is shown")
+        try reset()
+        try write(own)
+        require(load() == nil, "with an account, this device's snapshot is hidden")
+        try reset()
         try Data("{\"bloqueo\":0}".utf8).write(to: preferences, options: .atomic)
         require(load() == nil, "invalid lock preference stays private")
         try Data("not-json".utf8).write(to: preferences, options: .atomic)
@@ -511,6 +574,26 @@ struct SnapshotContractTests {
         require(SytueWidgetTimeline.rereadDate(now: start) == start.addingTimeInterval(900), "reread without expiry")
         require(SytueWidgetTimeline.rereadDate(now: start, expiry: start.addingTimeInterval(600)) == start.addingTimeInterval(600),
                 "never reread after the expiry")
+        // La muestra de la galería la valida la misma regla que lo publicado, en cualquier
+        // día del mes, y nunca cambia lo que enseña el widget de verdad.
+        let sampleEntorno = SytueWidgetEntorno(epoca: "sample", confirmada: "m", marca: "m", cerrada: false, bloqueo: false)
+        for product in ["one", "mail", "calendar", "contacts", "notes", "rooms", "drive", "docs", "sheets", "slides", "bases", "photos",
+                        "cast", "pdf", "erp"] {
+            for days in 0..<31 {
+                let day = start.addingTimeInterval(TimeInterval(days * 86400))
+                let sample = SytueWidgetTimeline.sample(product: product, now: day, calendar: utc) { $0 }
+                require(sample?.isVisible(product: product, entorno: sampleEntorno, now: Int64(day.timeIntervalSince1970)) == true,
+                        "the gallery sample is a valid snapshot: \(product), day \(days)")
+                guard product == "calendar" else { continue }
+                require(SytueWidgetTimeline.currentItems(sample, at: day, calendar: utc).count == 2
+                            && SytueWidgetTimeline.grid(sample, at: day, calendar: utc)?.busyDays.isEmpty == false,
+                        "the calendar sample has events and busy days, day \(days)")
+            }
+        }
+        require(SytueWidgetTimeline.sample(product: "demo", now: start, calendar: utc) { $0 } == nil, "no sample for an unknown product")
+        require(SytueWidgetTimeline.blankDates(now: start, calendar: utc)
+                    == [start, utc.startOfDay(for: start).addingTimeInterval(86400), utc.startOfDay(for: start).addingTimeInterval(172800)],
+                "without data, today still moves at midnight")
         require(SytueWidgetTimeline.plan(for: .protected, now: start, calendar: utc) == .protected(retry: start.addingTimeInterval(300)),
                 "a protected read retries in 5 min")
         try reset()

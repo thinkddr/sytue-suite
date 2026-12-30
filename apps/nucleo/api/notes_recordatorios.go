@@ -9,6 +9,8 @@ import (
 	"net/http"
 	"net/url"
 	"time"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/notes/model"
 )
 
 // NoteReminder es MI recordatorio en una nota (`domain.Reminder` de services/notes). DueAt
@@ -22,6 +24,32 @@ type NoteReminder struct {
 	RRule      string    `json:"rrule,omitempty"`
 	AfterDays  int       `json:"after_days,omitempty"`
 	TZID       string    `json:"tzid"`
+	// DTStart es el primer vencimiento, del que cuenta RRule. Vacío en un servicio que
+	// todavía no lo dice.
+	DTStart time.Time `json:"dtstart,omitzero"`
+	// WaitsDone: es de una tarea sin hacer, y la siguiente vez no se sabe hasta que se
+	// complete.
+	WaitsDone bool `json:"waits_done,omitempty"`
+}
+
+// Vencimientos son las veces que suena en (desde, hasta]: la que toca y, si repite por
+// calendario, las siguientes. Es lo que el dispositivo deja puesto en el sistema.
+func (r NoteReminder) Vencimientos(desde, hasta time.Time) []time.Time {
+	repeticion := model.Repeticion{Vence: r.DueAt, Inicio: r.DTStart, Regla: r.RRule, Zona: r.TZID}
+	expande := r.RRule != "" && !r.WaitsDone && !r.DTStart.IsZero()
+	vence, hay := r.DueAt, true
+	if expande && !vence.After(desde) {
+		vence, hay = repeticion.Siguiente(desde)
+	}
+	var out []time.Time
+	for hay && vence.After(desde) && !vence.After(hasta) {
+		out = append(out, vence)
+		if !expande {
+			break
+		}
+		vence, hay = repeticion.Siguiente(vence)
+	}
+	return out
 }
 
 // Repite dice si vuelve a sonar.

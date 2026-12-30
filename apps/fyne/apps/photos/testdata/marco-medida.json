@@ -1,0 +1,164 @@
+{
+  "foto": {
+    "ancho": 4000,
+    "alto": 3000
+  },
+  "lados": [
+    {
+      "nombre": "el ancho, y el alto se queda",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "lado": "w",
+      "px": 2000,
+      "proporcion": null,
+      "fuera": false,
+      "resultado": {
+        "x": 0.25,
+        "y": 0,
+        "w": 0.5,
+        "h": 1
+      }
+    },
+    {
+      "nombre": "con proporción, el otro lado la sigue",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "lado": "h",
+      "px": 1500,
+      "proporcion": 1.3333333333333333,
+      "fuera": false,
+      "resultado": {
+        "x": 0.25,
+        "y": 0.25,
+        "w": 0.5,
+        "h": 0.5
+      }
+    },
+    {
+      "nombre": "no pasa de lo que mide la foto",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "lado": "w",
+      "px": 8000,
+      "proporcion": null,
+      "fuera": false,
+      "resultado": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      }
+    },
+    {
+      "nombre": "con proporción, hasta donde caben los dos",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "lado": "w",
+      "px": 8000,
+      "proporcion": 1,
+      "fuera": false,
+      "resultado": {
+        "x": 0.125,
+        "y": 0,
+        "w": 0.75,
+        "h": 1
+      }
+    },
+    {
+      "nombre": "junto al borde se aparta de él",
+      "marco": {
+        "x": 0.8,
+        "y": 0,
+        "w": 0.2,
+        "h": 0.2
+      },
+      "lado": "w",
+      "px": 2000,
+      "proporcion": null,
+      "fuera": false,
+      "resultado": {
+        "x": 0.5,
+        "y": 0,
+        "w": 0.5,
+        "h": 0.2
+      }
+    },
+    {
+      "nombre": "fuera de la foto, a los dos lados",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "lado": "w",
+      "px": 8000,
+      "proporcion": null,
+      "fuera": true,
+      "resultado": {
+        "x": -0.5,
+        "y": 0,
+        "w": 2,
+        "h": 1
+      }
+    }
+  ],
+  "encogidas": [
+    {
+      "nombre": "la foto entera",
+      "marco": {
+        "x": 0,
+        "y": 0,
+        "w": 1,
+        "h": 1
+      },
+      "resultado": 0.6666666666666666
+    },
+    {
+      "nombre": "dentro de ella",
+      "marco": {
+        "x": 0.2,
+        "y": 0.2,
+        "w": 0.4,
+        "h": 0.4
+      },
+      "resultado": 0.6666666666666666
+    },
+    {
+      "nombre": "asoma por los dos lados",
+      "marco": {
+        "x": -0.5,
+        "y": 0,
+        "w": 2,
+        "h": 1
+      },
+      "resultado": 0.4
+    },
+    {
+      "nombre": "manda lo que más asoma",
+      "marco": {
+        "x": -0.25,
+        "y": -0.5,
+        "w": 1.5,
+        "h": 2.5
+      },
+      "resultado": 0.2857142857142857
+    }
+  ]
+}

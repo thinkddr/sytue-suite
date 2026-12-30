@@ -12,10 +12,18 @@
  * cambiar las hojas (alta, baja, nombre), las tablas o sus encabezados (el resolutor de
  * `Tabla[Columna]` ya no daría lo mismo). Puro, sin DOM: lo prueban los tests.
  */
-import { Engine, numToCol } from '@sytue/formula/motor';
-import type { SheetAutoFilter, SheetData, SheetModel } from '../types';
-import { hiddenByFilter } from './filtro';
-import { formatCellValue, rawText, textoLiteral } from './format';
+import { Engine, numToCol, type CellValue } from '@sytue/formula/motor';
+import type { CondRule, SheetAutoFilter, SheetData, SheetModel } from '../types';
+import { serialDeHoy } from './atajosHoja';
+import { hiddenByFilter, type EstiloVisto } from './filtro';
+import {
+  buildCondDecor,
+  formatCellValue,
+  rawText,
+  shiftRefs,
+  textoLiteral,
+  type CellDecor,
+} from './format';
 import { defineNames } from './nombres';
 import { spanUnits } from './ocultas';
 import { hiddenUnits } from './outline';
@@ -55,25 +63,72 @@ export function cellText(engine: Engine, sheetName: string, c: number, r: number
   return formatCellValue(engine.getValue(sheetName, A1(c, r)));
 }
 
+/** ¿El valor de una regla de fórmula dispara? TRUE o número no nulo (criterio Excel). */
+export function isTruthy(v: CellValue): boolean {
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'number') return v !== 0;
+  return false;
+}
+
+/** Lo que el formato condicional le pone a cada celda de la hoja. Las reglas de FÓRMULA las
+ *  evalúa el motor sin escribirlas en ninguna celda (`evaluate`): no tocan el valor ni el rango
+ *  usado de la hoja. */
+export function decorDe(
+  s: Pick<SheetData, 'name'>,
+  reglas: readonly CondRule[],
+  engine: Engine,
+): Map<string, CellDecor> {
+  const get = (c: number, r: number): CellValue => engine.getValue(s.name, A1(c, r));
+  const evalFormula = (formula: string, dc: number, dr: number): boolean => {
+    const shifted = shiftRefs(formula.startsWith('=') ? formula : `=${formula}`, dc, dr);
+    return isTruthy(engine.evaluate(s.name, shifted));
+  };
+  return buildCondDecor(reglas, get, evalFormula, serialDeHoy(new Date()));
+}
+
+/** Los colores y el icono que se VEN en una celda, que son por los que se filtra y se ordena: el
+ *  color del formato condicional si lo hay y, si no, el puesto a mano. Los de una escala de color no
+ *  cuentan, que casi cada celda tiene el suyo. Las reglas no se evalúan hasta la primera
+ *  pregunta. */
+export function estiloVisto(
+  s: Pick<SheetData, 'name' | 'styles' | 'condFormats'>,
+  engine: Engine,
+): (c: number, r: number) => EstiloVisto | undefined {
+  const reglas = (s.condFormats ?? []).filter((x) => x.kind !== 'colorScale');
+  if (reglas.length === 0) return (c, r) => s.styles?.[A1(c, r)];
+  let decor: Map<string, CellDecor> | undefined;
+  return (c, r) => {
+    decor ??= decorDe(s, reglas, engine);
+    const ref = A1(c, r);
+    const d = decor.get(ref);
+    if (!d?.fill && !d?.textColor && !d?.icon) return s.styles?.[ref];
+    return {
+      ...s.styles?.[ref],
+      ...(d.fill ? { fill: d.fill } : {}),
+      ...(d.textColor ? { color: d.textColor } : {}),
+      ...(d.icon ? { icon: d.icon } : {}),
+    };
+  };
+}
+
 /** Filas ocultas por el autofiltro: una fila del cuerpo se oculta si en ALGUNA columna
  *  filtrada no pasa (valor excluido o condición; intersección, criterio Excel). Las filas
  *  `protect` (p. ej. las de totales de una tabla) nunca se ocultan. */
 export function filteredRows(
   af: SheetAutoFilter | undefined,
   engine: Engine,
-  sheetName: string,
+  s: Pick<SheetData, 'name' | 'styles' | 'condFormats'>,
   protect?: ReadonlySet<number>,
-  styles?: SheetData['styles'],
 ): Set<number> {
   // Los valores excluidos y las condiciones (sheets/filtro.ts) se evalúan juntos. Hasta la
   // última fila usada: debajo todo está vacío, y la hoja llega al millón.
   return hiddenByFilter(
     af,
     {
-      value: (c, r) => engine.getValue(sheetName, A1(c, r)),
-      style: (c, r) => styles?.[A1(c, r)],
+      value: (c, r) => engine.getValue(s.name, A1(c, r)),
+      style: estiloVisto(s, engine),
     },
-    engine.usedRange(sheetName).maxRow + 1,
+    engine.usedRange(s.name).maxRow + 1,
     protect,
   );
 }
@@ -120,9 +175,7 @@ function ocultasDe(
   }
   const totals = new Set<number>();
   for (const ct of compileTables(s.tables ?? [])) if (ct.totals) totals.add(ct.rect.r2);
-  const filtrado = s.autofilter
-    ? filteredRows(s.autofilter, engine, s.name, totals, s.styles)
-    : new Set<number>();
+  const filtrado = s.autofilter ? filteredRows(s.autofilter, engine, s, totals) : new Set<number>();
   const firma =
     manual.size === 0 && filtrado.size === 0
       ? ''

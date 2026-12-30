@@ -232,7 +232,7 @@ func (l *App) exportarAbierto(w fyne.Window) {
 		go func() {
 			ctx, parar := context.WithTimeout(context.Background(), time.Hour)
 			defer parar()
-			err := os.MkdirAll(destino, 0o700)
+			err := os.MkdirAll(destino, 0o700) //nolint:gosec // G703: la carpeta la elige la persona en el diálogo
 			if err == nil {
 				err = f(ctx, destino)
 			}

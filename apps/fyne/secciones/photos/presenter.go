@@ -13,6 +13,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
@@ -20,6 +21,8 @@ import (
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
@@ -38,6 +41,8 @@ type almacenPhotos struct {
 	// galeriaCifrada, solo por la API: el Drive de la bóveda para la galería cifrada
 	// (photos.App.GaleriaCifrada).
 	galeriaCifrada func(context.Context, bool) (*api.Drive, error)
+	// alFrente dice si Photos es la sección que se ve; nil, siempre.
+	alFrente func() bool
 }
 
 // asistente es Sytue AI para describir fotos; nil, no se ofrece. Con repositorio todas son
@@ -68,6 +73,7 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	presenter := photos.Nueva(client, view, window)
 	presenter.Drive = drive
 	presenter.Almacen = suite.PorPersona()
+	presenter.RutaPinceles = func() (string, error) { return photos.RutaPinceles(suite.PorPersona().Persona()) }
 	presenter.DriveDeSubida = almacen.driveDeSubida
 	presenter.GaleriaCifrada = almacen.galeriaCifrada
 	presenter.IA = almacen.asistente(suite.URL("ai"))
@@ -115,6 +121,15 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	presenter.PausaEnFondo = runtime.GOOS == "ios"
 	presenter.CambiarSesion(almacen.identity.Issuer + "\x00" + almacen.identity.Subject + "\x00" + almacen.identity.Organization)
 	presenter.Arrancar()
+	// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+	subida.Ofrecer(subida.Oferta{
+		App: application, Ventana: window, Idioma: translate.Locale(), Producto: "photos", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+		AlFrente: almacen.alFrente,
+		Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+			return subir.Fotos(ctx, e, client, presenter.DestinoDelEquipo())
+		},
+		AlCopiar: presenter.RecargarGaleria,
+	})
 	return &photosPresenter{app: presenter, client: client, repository: almacen.repository, resources: resources}, nil
 }
 

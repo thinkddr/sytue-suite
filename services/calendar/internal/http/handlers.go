@@ -57,9 +57,10 @@ type calendarService interface {
 	FreeBusy(ctx context.Context, ownerSub string, from, to time.Time) ([]domain.FreeBusyPeriod, error)
 	SuggestSlots(ctx context.Context, users []string, from, to time.Time, dur time.Duration, loc *time.Location, wh domain.WorkingHours, limit int) ([]domain.FreeSlot, error)
 
-	DueReminders(ctx context.Context, ownerSub string, now time.Time, before *store.ReminderCursor, limit int) ([]store.DueReminder, error)
-	DismissReminder(ctx context.Context, ownerSub string, id uuid.UUID) error
-	SnoozeReminder(ctx context.Context, ownerSub string, id uuid.UUID, minutes int) (time.Time, error)
+	DueReminders(ctx context.Context, quien store.Persona, now time.Time, before *store.ReminderCursor, limit int) ([]store.DueReminder, error)
+	UpcomingReminders(ctx context.Context, quien store.Persona, now time.Time, dias int) ([]store.DueReminder, error)
+	DismissReminder(ctx context.Context, quien store.Persona, id uuid.UUID) error
+	SnoozeReminder(ctx context.Context, quien store.Persona, id uuid.UUID, minutes int) (time.Time, error)
 	EventICS(ctx context.Context, ev domain.Event) (string, error)
 	AmendRecurrence(ctx context.Context, calendarID uuid.UUID, uid string, recurrenceID time.Time, mode string, expectETag uuid.UUID) (domain.CalendarObject, error)
 
@@ -151,6 +152,13 @@ func subject(r *http.Request) (string, bool) {
 func userEmail(r *http.Request) string {
 	claims, _ := authn.FromContext(r.Context())
 	return claims.Email
+}
+
+// persona es quien pregunta por sus recordatorios: su sujeto y el correo de su token, que
+// es por lo que se le comparte un calendario.
+func persona(r *http.Request) (store.Persona, bool) {
+	sub, ok := subject(r)
+	return store.Persona{Sub: sub, Email: userEmail(r)}, ok
 }
 
 // parseUUID extrae y valida el UUID del parámetro de ruta "id".
@@ -899,19 +907,63 @@ func (h *Handlers) ImportInvitation(w http.ResponseWriter, r *http.Request) {
 // reminderDTO es la vista JSON de un recordatorio vencido (sin fugas de
 // tenant/owner). Deep-link: el cliente lleva al usuario al evento por su dtstart.
 type reminderDTO struct {
-	ID        uuid.UUID `json:"id"`
-	EventID   uuid.UUID `json:"event_id"`
-	UID       string    `json:"uid"`
-	Summary   string    `json:"summary"`
-	DTStart   time.Time `json:"dtstart"`
-	TriggerAt time.Time `json:"trigger_at"`
-	Action    string    `json:"action"`
+	// ID falta en las repeticiones de una serie que aún no están en la cola: se avisan,
+	// pero no hay nada que descartar ni posponer todavía.
+	ID        *uuid.UUID `json:"id,omitempty"`
+	EventID   uuid.UUID  `json:"event_id"`
+	UID       string     `json:"uid"`
+	Summary   string     `json:"summary"`
+	Location  string     `json:"location,omitempty"`
+	AllDay    bool       `json:"all_day,omitempty"`
+	DTStart   time.Time  `json:"dtstart"`
+	TriggerAt time.Time  `json:"trigger_at"`
+	Action    string     `json:"action"`
+}
+
+func reminderDTOs(rems []store.DueReminder) []reminderDTO {
+	out := make([]reminderDTO, 0, len(rems))
+	for _, rem := range rems {
+		dto := reminderDTO{
+			EventID: rem.EventID, UID: rem.UID, Summary: rem.Summary, Location: rem.Location, AllDay: rem.AllDay,
+			DTStart: rem.DTStart, TriggerAt: rem.TriggerAt, Action: rem.Action,
+		}
+		if rem.ID != uuid.Nil {
+			dto.ID = &rem.ID
+		}
+		out = append(out, dto)
+	}
+	return out
+}
+
+// ListUpcomingReminders lista los recordatorios del usuario que sonarán en los próximos
+// ?days días (por defecto y como máximo 30), del más cercano al más lejano.
+func (h *Handlers) ListUpcomingReminders(w http.ResponseWriter, r *http.Request) {
+	quien, ok := persona(r)
+	if !ok {
+		httpx.Fail(w, r, httpx.ErrUnauthorized)
+		return
+	}
+	dias := service.MaxDiasProximos
+	if v := r.URL.Query().Get("days"); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > service.MaxDiasProximos {
+			httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Invalid days."))
+			return
+		}
+		dias = n
+	}
+	rems, err := h.svc.UpcomingReminders(r.Context(), quien, time.Now(), dias)
+	if err != nil {
+		fail(w, r, err)
+		return
+	}
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"reminders": reminderDTOs(rems)})
 }
 
 // ListDueReminders lista los recordatorios vencidos y no descartados del usuario
 // (entrega in-app), keyset por ?cursor y ?limit (por defecto 50, máx 100).
 func (h *Handlers) ListDueReminders(w http.ResponseWriter, r *http.Request) {
-	sub, ok := subject(r)
+	quien, ok := persona(r)
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
@@ -927,30 +979,23 @@ func (h *Handlers) ListDueReminders(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Invalid cursor."))
 		return
 	}
-	rems, err := h.svc.DueReminders(r.Context(), sub, time.Now(), before, limit)
+	rems, err := h.svc.DueReminders(r.Context(), quien, time.Now(), before, limit)
 	if err != nil {
 		fail(w, r, err)
 		return
-	}
-	out := make([]reminderDTO, 0, len(rems))
-	for _, rem := range rems {
-		out = append(out, reminderDTO{
-			ID: rem.ID, EventID: rem.EventID, UID: rem.UID, Summary: rem.Summary,
-			DTStart: rem.DTStart, TriggerAt: rem.TriggerAt, Action: rem.Action,
-		})
 	}
 	next := ""
 	if len(rems) == limit && limit > 0 {
 		last := rems[len(rems)-1]
 		next = encodeReminderCursor(last.TriggerAt, last.ID)
 	}
-	httpx.JSON(w, r, http.StatusOK, map[string]any{"reminders": out, "next_cursor": next})
+	httpx.JSON(w, r, http.StatusOK, map[string]any{"reminders": reminderDTOs(rems), "next_cursor": next})
 }
 
 // DismissReminder descarta un recordatorio in-app del usuario (mutacion por POST,
 // CSRF-safe). Idempotente; 404 si no es del usuario.
 func (h *Handlers) DismissReminder(w http.ResponseWriter, r *http.Request) {
-	sub, ok := subject(r)
+	quien, ok := persona(r)
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
@@ -960,7 +1005,7 @@ func (h *Handlers) DismissReminder(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("Invalid reminder id."))
 		return
 	}
-	if err := h.svc.DismissReminder(r.Context(), sub, id); err != nil {
+	if err := h.svc.DismissReminder(r.Context(), quien, id); err != nil {
 		fail(w, r, err)
 		return
 	}
@@ -976,7 +1021,7 @@ type snoozeReq struct {
 // sale de la campana y vuelve a sonar dentro de `minutes`. 404 si no es del usuario
 // o ya se descartó; 400 fuera de [1, 1440] minutos. Devuelve cuándo vuelve.
 func (h *Handlers) SnoozeReminder(w http.ResponseWriter, r *http.Request) {
-	sub, ok := subject(r)
+	quien, ok := persona(r)
 	if !ok {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
@@ -995,7 +1040,7 @@ func (h *Handlers) SnoozeReminder(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage("A reminder can be snoozed for 1 to 1440 minutes."))
 		return
 	}
-	until, err := h.svc.SnoozeReminder(r.Context(), sub, id, req.Minutes)
+	until, err := h.svc.SnoozeReminder(r.Context(), quien, id, req.Minutes)
 	if err != nil {
 		fail(w, r, err)
 		return

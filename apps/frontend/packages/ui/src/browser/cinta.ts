@@ -3,7 +3,7 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Grabar un `MediaStream` en este equipo con el `MediaRecorder` del navegador: el mensaje
- * de voz de Rooms y la grabación de pantalla y cámara de Cast.
+ * de voz de Rooms, la grabación de pantalla y cámara de Cast y la narración de Diapos.
  *
  * El flujo pasa a ser de la cinta, y la cinta lo SUELTA siempre —cámara, micrófono y
  * pantalla—: al terminar, al descartar, si no llega a arrancar y si falla a medias. Que
@@ -14,6 +14,9 @@ export interface Cinta {
   terminar: () => Promise<Blob>;
   /** Para, suelta y lo tira. */
   descartar: () => void;
+  /** Deja de grabar sin parar: lo que pase hasta `seguir` no queda. */
+  pausar: () => void;
+  seguir: () => void;
 }
 
 export interface OpcionesDeCinta {
@@ -72,6 +75,13 @@ export function grabarFlujo(flujo: MediaStream, o: OpcionesDeCinta = {}): Cinta 
       pedida = true;
       if (cinta.state !== 'inactive') cinta.stop();
       soltar();
+    },
+    // En otro estado `MediaRecorder` lanza, y no hay nada que pausar ni que seguir.
+    pausar() {
+      if (cinta.state === 'recording') cinta.pause();
+    },
+    seguir() {
+      if (cinta.state === 'paused') cinta.resume();
     },
   };
 }

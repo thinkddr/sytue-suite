@@ -98,6 +98,11 @@ func (h *Handler) createDocument(w http.ResponseWriter, r *http.Request) {
 	// «abrir con Sytue Docs»): crearle otro sería duplicar el original y romper la
 	// idempotencia que da el índice único de la migración 0006.
 	if sourceRef == "" && h.drive != nil {
+		// El fichero de una copia lleva dentro la voz del original.
+		if err := h.cargarMedios(r.Context(), sem.mediosDe, req.Kind, estado, formatoNativo); err != nil {
+			fail(w, r, err)
+			return
+		}
 		ref, tituloFinal, err := h.crearFicheroEnDrive(r, req.Kind, titulo, estado)
 		switch {
 		case errors.Is(err, drive.ErrUnidadCifrada):
@@ -123,6 +128,12 @@ func (h *Handler) createDocument(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		fail(w, r, err)
 		return
+	}
+	if creado {
+		if err := h.copiarMedios(r, sem, doc, subj); err != nil {
+			fail(w, r, err)
+			return
+		}
 	}
 	if sem.usoDoc != "" && creado {
 		if err := h.plantillasOrg.RegistrarUsoPlantillaOrg(r.Context(), sem.usoDoc, subj.Sub, sem.usoVersion); err != nil {

@@ -291,7 +291,7 @@ var appearanceCSS string
 var themeInitJS string
 
 // El IdP consume el mismo radio de botón que la web y las apps nativas.
-var radioControl = tokens.MedidaEnForma("radius-control", false)
+var radioControl = tokens.MedidaDeForma("radius-control")
 
 // loginCSS conserva la estructura propia del IdP y toma los colores de la suite.
 // El bloque completo entra en la CSP por su hash, igual que las otras hojas del IdP.

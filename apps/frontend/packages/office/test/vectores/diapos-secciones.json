@@ -1,0 +1,197 @@
+{
+  "comentario": "VECTORES COMPARTIDOS de las secciones de una presentación: los prueban la web (test/slides-secciones.test.ts, sobre slides/secciones.ts) y la app nativa (apps/fyne/diapos/secciones_test.go). Cada diapositiva es «id» o «id=Sección» si la empieza. 'op' es mover [desde, hasta], borrar [i], poner [i, nombre] (la predeterminada es «Pred»), quitar [i], quitarTodas [] o moverSeccion [i, paso].",
+  "casos": [
+    {
+      "nombre": "sin secciones, mover no marca nada",
+      "antes": ["a", "b", "c"],
+      "op": "mover",
+      "args": [0, 2],
+      "despues": ["b", "c", "a"]
+    },
+    {
+      "nombre": "dentro de su sección, sin tocar la marca",
+      "antes": ["a=A", "b", "c", "d=D"],
+      "op": "mover",
+      "args": [1, 2],
+      "despues": ["a=A", "c", "b", "d=D"]
+    },
+    {
+      "nombre": "la que lleva la marca la cede a la siguiente",
+      "antes": ["a=A", "b", "c", "d=D"],
+      "op": "mover",
+      "args": [0, 2],
+      "despues": ["b=A", "c", "a", "d=D"]
+    },
+    {
+      "nombre": "al principio de todas pasa a empezar la primera",
+      "antes": ["a=A", "b", "c=C", "d"],
+      "op": "mover",
+      "args": [3, 0],
+      "despues": ["d=A", "a", "b", "c=C"]
+    },
+    {
+      "nombre": "al principio de la suya pasa a empezarla",
+      "antes": ["a=A", "b=B", "c", "d"],
+      "op": "mover",
+      "args": [3, 1],
+      "despues": ["a=A", "d=B", "b", "c"]
+    },
+    {
+      "nombre": "delante de la de otra se queda al final de la anterior",
+      "antes": ["a=A", "b=B", "c=C", "d"],
+      "op": "mover",
+      "args": [3, 1],
+      "despues": ["a=A", "d", "b=B", "c=C"]
+    },
+    {
+      "nombre": "hacia abajo entra en la siguiente",
+      "antes": ["a=A", "b", "c=C", "d"],
+      "op": "mover",
+      "args": [1, 2],
+      "despues": ["a=A", "c=C", "b", "d"]
+    },
+    {
+      "nombre": "al final entra en la última",
+      "antes": ["a=A", "b", "c=C"],
+      "op": "mover",
+      "args": [0, 2],
+      "despues": ["b=A", "c=C", "a"]
+    },
+    {
+      "nombre": "la única de su sección se la lleva por delante",
+      "antes": ["a=A", "b=B", "c=C"],
+      "op": "mover",
+      "args": [1, 2],
+      "despues": ["a=A", "c=C", "b"]
+    },
+    {
+      "nombre": "borrar la marcada la cede",
+      "antes": ["a=A", "b", "c=C"],
+      "op": "borrar",
+      "args": [0],
+      "despues": ["b=A", "c=C"]
+    },
+    {
+      "nombre": "borrar la única de una sección la quita",
+      "antes": ["a=A", "b=B", "c=C"],
+      "op": "borrar",
+      "args": [1],
+      "despues": ["a=A", "c=C"]
+    },
+    {
+      "nombre": "borrar otra no toca las marcas",
+      "antes": ["a=A", "b", "c=C"],
+      "op": "borrar",
+      "args": [1],
+      "despues": ["a=A", "c=C"]
+    },
+    {
+      "nombre": "la primera que se añade deja las de delante en la predeterminada",
+      "antes": ["a", "b", "c"],
+      "op": "poner",
+      "args": [1, " Datos "],
+      "despues": ["a=Pred", "b=Datos", "c"]
+    },
+    {
+      "nombre": "en la primera diapositiva no hace falta predeterminada",
+      "antes": ["a", "b"],
+      "op": "poner",
+      "args": [0, "Todo"],
+      "despues": ["a=Todo", "b"]
+    },
+    {
+      "nombre": "sobre una que ya empieza, la renombra",
+      "antes": ["a=A", "b=B"],
+      "op": "poner",
+      "args": [1, "Nueva"],
+      "despues": ["a=A", "b=Nueva"]
+    },
+    {
+      "nombre": "sin nombre no hace nada",
+      "antes": ["a", "b"],
+      "op": "poner",
+      "args": [1, "  "],
+      "despues": ["a", "b"]
+    },
+    {
+      "nombre": "quitar une a la anterior",
+      "antes": ["a=A", "b=B", "c"],
+      "op": "quitar",
+      "args": [1],
+      "despues": ["a=A", "b", "c"]
+    },
+    {
+      "nombre": "la primera no se quita si hay más",
+      "antes": ["a=A", "b=B"],
+      "op": "quitar",
+      "args": [0],
+      "despues": ["a=A", "b=B"]
+    },
+    {
+      "nombre": "la única se quita",
+      "antes": ["a=A", "b"],
+      "op": "quitar",
+      "args": [0],
+      "despues": ["a", "b"]
+    },
+    {
+      "nombre": "quitarlas todas",
+      "antes": ["a=A", "b", "c=C"],
+      "op": "quitarTodas",
+      "args": [],
+      "despues": ["a", "b", "c"]
+    },
+    {
+      "nombre": "subir una sección entera",
+      "antes": ["a=A", "b", "c=C", "d", "e=E"],
+      "op": "moverSeccion",
+      "args": [2, -1],
+      "despues": ["c=C", "d", "a=A", "b", "e=E"]
+    },
+    {
+      "nombre": "bajar una sección entera",
+      "antes": ["a=A", "b", "c=C", "d", "e=E"],
+      "op": "moverSeccion",
+      "args": [2, 1],
+      "despues": ["a=A", "b", "e=E", "c=C", "d"]
+    },
+    {
+      "nombre": "la primera no sube",
+      "antes": ["a=A", "b=B"],
+      "op": "moverSeccion",
+      "args": [0, -1],
+      "despues": ["a=A", "b=B"]
+    },
+    {
+      "nombre": "la última no baja",
+      "antes": ["a=A", "b=B"],
+      "op": "moverSeccion",
+      "args": [1, 1],
+      "despues": ["a=A", "b=B"]
+    },
+    {
+      "nombre": "delante de las que no tienen sección no se sube",
+      "antes": ["a", "b=B"],
+      "op": "moverSeccion",
+      "args": [1, -1],
+      "despues": ["a", "b=B"]
+    }
+  ],
+  "listas": [
+    { "diapos": ["a", "b"], "secciones": [] },
+    {
+      "diapos": ["a=A", "b", "c=C"],
+      "secciones": [
+        ["A", 0, 2],
+        ["C", 2, 1]
+      ]
+    },
+    {
+      "diapos": ["a", "b=B", "c"],
+      "secciones": [
+        ["", 0, 1],
+        ["B", 1, 2]
+      ]
+    }
+  ]
+}

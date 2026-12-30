@@ -108,11 +108,15 @@ func (c *Lienzo) opcionesContextuales(zona int) []opcionCtx {
 		ops = append(ops, filas...)
 		ops = append(ops, borrarFilas, borrar)
 	default:
+		if l.DinamicaEn(r.sel.C, r.sel.F) != nil {
+			ops = append(ops, cmd("pivot.detail", CmdDinamicaDetalle, ""), cmd("pivot.group", CmdDinamicaAgrupar, ""),
+				cmd("slides.ungroup", CmdDinamicaSoltar, ""), separadorCtx)
+		}
 		ops = append(ops, filas...)
 		ops = append(ops, cols...)
 		ops = append(ops, borrarFilas, borrarCols, borrar)
 		ops = append(ops, ordenar...)
-		ops = append(ops, separadorCtx, cmd("sheet.series", CmdSerie, ""))
+		ops = append(ops, separadorCtx, cmd("sheet.quick", CmdAnalisisRapido, ""), cmd("sheet.series", CmdSerie, ""))
 	}
 	return append(ops, separadorCtx, c.opcionFijar(zona, c1, f1))
 }

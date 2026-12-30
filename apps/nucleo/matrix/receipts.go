@@ -43,7 +43,7 @@ func (r *receipts) get(reference EventRef) *event.Event {
 	return nil
 }
 
-// put takes a wireCopy made before the event was opened.
+// put takes the event as it came: what is opened is a wireCopy.
 func (r *receipts) put(reference EventRef, wire *event.Event) {
 	if len(wire.Content.VeryRaw) == 0 || len(wire.Content.VeryRaw) > maxReceiptBytes {
 		return

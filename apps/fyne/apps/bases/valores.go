@@ -211,21 +211,6 @@ func textoDeCelda(r api.BasesRecord, campo api.BasesField, etiquetas map[string]
 	return textoVisible(campo, r.Data[campo.ID], idioma)
 }
 
-// cadenasDe son los valores de una celda de selección múltiple, o nada.
-func cadenasDe(valor any) []string {
-	if ya, ok := valor.([]string); ok { // armado aquí y no llegado en JSON
-		return ya
-	}
-	lista, _ := valor.([]any)
-	out := make([]string, 0, len(lista))
-	for _, x := range lista {
-		if s, ok := x.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
 // efectivo es el campo tal como se filtra, se ordena y se agrega: una fórmula se comporta
 // como el tipo de su resultado, y un campo con formato como el número o el texto que
 // guarda (`lib/formulas.ts`, y `Campo.Efectivo` en el servicio).

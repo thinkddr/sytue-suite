@@ -54,6 +54,8 @@ type comando struct {
 	desc string
 	// tinte es el color del dibujo, en los paneles: el del panel que ponen.
 	tinte string
+	// propio: `clave` y `desc` son de textosDibujo y no del catálogo de la web, que no lo tiene.
+	propio bool
 	// dato es el que escribe en una plantilla (plantillas.go): «date» pone `{{date}}`.
 	dato string
 }
@@ -81,6 +83,7 @@ var comandos = []comando{
 	{id: "columnas2", clave: "editor.columns2", desc: "editor.columnsDesc", alias: []string{"columns", "layout", "2"}, glifo: ColumnasD},
 	{id: "columnas3", clave: "editor.columns3", desc: "editor.columnsDesc", alias: []string{"columns", "layout", "3"}, glifo: ColumnasD},
 	{id: "imagen", clave: "editor.image", desc: "editor.imageDesc", alias: []string{"image", "img", "picture"}, icono: iconos.Imagen, puntos: true},
+	{id: "dibujo", clave: textoDibujo, desc: textoQueHace, propio: true, alias: []string{"draw", "sketch", "ink"}, icono: iconos.Lapiz, puntos: true},
 	{id: "archivo", clave: "editor.file", desc: "editor.fileDesc", alias: []string{"file", "attach"}, glifo: FicheroD, puntos: true},
 	{id: "regla", clave: "editor.divider", desc: "editor.hrDesc", alias: []string{"hr", "divider", "---"}, pista: "---", icono: iconos.Menos},
 	{id: "estado", clave: "editor.status", desc: "editor.statusDesc", alias: []string{"status", "lozenge"}, glifo: EstadoD, puntos: true},
@@ -239,13 +242,20 @@ type sugerencia struct {
 
 func (e *EditorNota) rotuloComando(c comando) string {
 	if c.puntos {
-		return e.tr.T(c.clave, nil) + "…"
+		return e.textoComando(c, c.clave) + "…"
 	}
-	return e.tr.T(c.clave, nil)
+	return e.textoComando(c, c.clave)
+}
+
+func (e *EditorNota) textoComando(c comando, clave string) string {
+	if c.propio {
+		return textosDibujo.En(e.tr.Locale(), clave)
+	}
+	return e.tr.T(clave, nil)
 }
 
 // descComando es la línea que dice qué hace.
-func (e *EditorNota) descComando(c comando) string { return e.tr.T(c.desc, nil) }
+func (e *EditorNota) descComando(c comando) string { return e.textoComando(c, c.desc) }
 
 // filaComando es su fila en los dos menús, el de «/» y el de «+».
 func (e *EditorNota) filaComando(c comando, elegir func()) sugerencia {
@@ -265,6 +275,8 @@ func (e *EditorNota) comandoDisponible(c comando) bool {
 		return e.gente != nil
 	case "imagen", "archivo":
 		return e.AlAdjuntar != nil
+	case "dibujo":
+		return e.AlDibujar != nil
 	case "indice":
 		return e.URLPropia != nil
 	case "dato":
@@ -283,7 +295,7 @@ type disparo struct {
 
 // disparoEnCursor es el disparador («/», «[[» o «@») que hay justo antes del cursor.
 func (e *EditorNota) disparoEnCursor() (disparo, bool) {
-	if e.haySeleccion() || len(e.doc.Bloques) == 0 {
+	if e.DeCorreo || e.haySeleccion() || len(e.doc.Bloques) == 0 {
 		return disparo{}, false
 	}
 	b := e.bloqueActual()
@@ -594,24 +606,30 @@ func (e *EditorNota) aplicarComando(c comando) {
 		e.desplegar(func() { e.abrirSimbolos(e.anclaCursor()) })
 	case "emoji":
 		e.desplegar(func() { e.abrirEmoji(e.anclaCursor()) })
-	case "columnas2", "columnas3":
-		n := 2
-		if c.id == "columnas3" {
-			n = 3
-		}
-		e.hacer(func() {
-			if e.haySeleccion() {
-				e.cur = e.doc.Borrar(a, b)
-			}
-			e.cur = e.doc.InsertarColumnas(e.cur, n)
-			e.ancla = e.cur
-		})
+	case "columnas2":
+		e.insertarColumnas(2)
+	case "columnas3":
+		e.insertarColumnas(3)
 	case "imagen", "archivo":
 		llamar1(e.AlAdjuntar, c.id == "imagen")
+	case "dibujo":
+		llamar0(e.AlDibujar)
 	default: // tarea, vinetas, numeros, regla y tabla se llaman igual que su orden
 		e.Orden(c.id, "")
 	}
 	e.Refresh()
+}
+
+// insertarColumnas pone ese número de columnas, pisando lo seleccionado.
+func (e *EditorNota) insertarColumnas(n int) {
+	a, b := e.seleccion()
+	e.hacer(func() {
+		if e.haySeleccion() {
+			e.cur = e.doc.Borrar(a, b)
+		}
+		e.cur = e.doc.InsertarColumnas(e.cur, n)
+		e.ancla = e.cur
+	})
 }
 
 // ahoraEditor es el reloj de «Fecha de hoy»; las pruebas lo fijan.

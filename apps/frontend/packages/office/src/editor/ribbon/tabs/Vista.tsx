@@ -64,6 +64,66 @@ function MostrarDeHoja(): JSX.Element {
   );
 }
 
+/** Cómo sale la hoja en papel, y mandarla a imprimir. */
+function ImprimirHoja({ ctx }: { ctx: EditorContext }): JSX.Element {
+  const [, setTick] = useState(0);
+  useEffect(() => subscribeSheetState(() => setTick((n) => n + 1)), []);
+  const st = readSheetState();
+  return (
+    <>
+      <RibbonSeparator />
+      <RibbonGroup label={ctx.t('pdf.menu.print')}>
+        <RibbonButton
+          commandId="pagesetup"
+          icon="pageSetup"
+          onAction={() => dispatchSheetCommand('pagesetup')}
+        />
+        <RibbonButton
+          commandId="headerfooter"
+          icon="header"
+          onAction={() => dispatchSheetCommand('headerfooter')}
+        />
+        <RibbonButton
+          commandId="rowbreak"
+          icon="rowBreak"
+          active={st?.breaks.row ?? false}
+          onAction={() => dispatchSheetCommand('rowbreak')}
+        />
+        <RibbonButton
+          commandId="colbreak"
+          icon="colBreak"
+          active={st?.breaks.col ?? false}
+          onAction={() => dispatchSheetCommand('colbreak')}
+        />
+        <RibbonButton
+          commandId="clearbreaks"
+          icon="clearBreaks"
+          disabled={!st?.breaks.any}
+          onAction={() => dispatchSheetCommand('clearbreaks')}
+        />
+        <RibbonButton
+          commandId="breakview"
+          icon="breakView"
+          active={st?.breakView ?? false}
+          onAction={() => dispatchSheetCommand('breakview')}
+        />
+        <RibbonButton
+          commandId="print"
+          icon="print"
+          disabled={ctx.connection === 'offline'}
+          onAction={() => dispatchSheetCommand('print')}
+        />
+        <RibbonButton
+          commandId="printselection"
+          icon="printSelection"
+          disabled={ctx.connection === 'offline'}
+          onAction={() => dispatchSheetCommand('printselection')}
+        />
+      </RibbonGroup>
+    </>
+  );
+}
+
 /* ---------- Zoom (§6.3: presets; el rango lo fija canvas/metrics) ---------- */
 
 /* El suelo y el techo son los del deslizador de la barra de estado y los del
@@ -211,10 +271,26 @@ export function VistaTab({ ctx }: { ctx: EditorContext }): JSX.Element {
         )}
         {ctx.kind === 'document' && (
           <RibbonButton
+            commandId="hiddenMarks"
+            icon="hiddenMarks"
+            active={ctx.ui.marcas ?? false}
+            onAction={() => ctx.setUi({ marcas: !ctx.ui.marcas })}
+          />
+        )}
+        {ctx.kind === 'document' && (
+          <RibbonButton
             commandId="focusMode"
             icon="focusMode"
             active={ctx.ui.concentracion ?? false}
             onAction={() => ctx.setUi({ concentracion: !ctx.ui.concentracion })}
+          />
+        )}
+        {ctx.kind === 'presentation' && (
+          <RibbonButton
+            commandId="esquema"
+            icon="outline"
+            active={ctx.ui.esquema ?? false}
+            onAction={() => ctx.setUi({ esquema: !ctx.ui.esquema })}
           />
         )}
         {ctx.kind === 'spreadsheet' && <MostrarDeHoja />}
@@ -232,6 +308,8 @@ export function VistaTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           onAction={() => ctx.setUi({ atajos: true })}
         />
       </RibbonGroup>
+
+      {ctx.kind === 'spreadsheet' && <ImprimirHoja ctx={ctx} />}
 
       <RibbonSeparator />
 

@@ -163,7 +163,7 @@ type Historial struct {
 	pildora *PildoraCargando
 	// velo funde con el papel lo que se ha desplazado bajo la cabecera: sin él, con la
 	// lista algo más larga que la ventana, quedaba un retal de la ilustración del inicio
-	// del canal pegado a la cabecera, que en Carril es casi del color del papel
+	// del canal pegado a la cabecera, que es casi del color del papel
 	// (auditoría del 2026-11-24). Solo se ve si hay algo desplazado arriba.
 	velo *canvas.LinearGradient
 	// salto es el botón flotante «Saltar a no leído», con su `shadow-sm`.

@@ -45,6 +45,12 @@ spec:
             # desarrollo: sin ella el servicio no arranca (config.go).
             - name: BASES_ALTCHA_SECRET
               valueFrom: { secretKeyRef: { name: {{ .Values.secrets.existingSecret }}, key: {{ .Values.secrets.altchaKey }} } }
+            # Cifra las credenciales de los orígenes de datos externos (ADR 0103). `optional`:
+            # sin ella el servicio arranca y solo rechaza guardar credenciales.
+            - name: SECRET_ENC_KEY
+              valueFrom: { secretKeyRef: { name: {{ .Values.secrets.existingSecret }}, key: {{ .Values.secrets.encKey }}, optional: true } }
+            # Las aplicaciones conectadas (pasarela de integraciones), por dentro del clúster.
+            - { name: INTEGRATIONS_URL, value: {{ .Values.config.integrationsUrl | default (printf "http://%s-integrations" .Release.Name) | quote }} }
             # Comentarios y menciones (bases-2): el aviso va al centro de notificaciones del
             # Hub con el secreto interno que genera el umbrella, el enlace lleva el host de
             # la web y el nombre de quien comenta sale de Sytue ID por dentro del clúster.

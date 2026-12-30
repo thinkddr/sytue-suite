@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"cmp"
 	"encoding/json"
 	"image/color"
 	"slices"
@@ -21,6 +22,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -56,7 +58,7 @@ type formTabla struct {
 func (lz *Lienzo) botonTabla(c *editor.Contexto) *editor.BotonCinta {
 	var b *editor.BotonCinta
 	b = editor.NuevoBotonCinta(iconos.EdTabla, c.Traducir("data.table.format"), func() {
-		f := &formTabla{rango: "A1:D10", estilo: EstilosTabla[0].ID, cabeceras: true}
+		f := &formTabla{rango: "A1:D10", estilo: aspecto.EstilosTabla[0].ID, cabeceras: true}
 		if lz.Estado().Tabla == nil {
 			f.rango = lz.Estado().Seleccion // prellena con la selección
 		}
@@ -151,8 +153,8 @@ func (lz *Lienzo) gestorTabla(c *editor.Contexto, t TablaFmt, rehacer func()) []
 		bloque(tema.Espacio(1.5), totales),
 	)
 	if t.TotalsRow && ancho > 0 {
-		opts := make([]editor.Opcion, len(FuncionesTotal))
-		for i, fn := range FuncionesTotal {
+		opts := make([]editor.Opcion, len(aspecto.FuncionesTotal))
+		for i, fn := range aspecto.FuncionesTotal {
 			opts[i] = editor.Opcion{Valor: fn.Valor, Rotulo: c.Traducir(fn.Clave)}
 		}
 		lista := make([]fyne.CanvasObject, 0, 2)
@@ -202,8 +204,8 @@ func (b bordeArribaDe) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // selectorEstiloTabla es `StylePicker`: el rótulo y las cinco muestras.
 func selectorEstiloTabla(c *editor.Contexto, actual string, elegir func(string)) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	muestras := make([]fyne.CanvasObject, len(EstilosTabla))
-	for i, e := range EstilosTabla {
+	muestras := make([]fyne.CanvasObject, len(aspecto.EstilosTabla))
+	for i, e := range aspecto.EstilosTabla {
 		m := nuevaMuestraTabla(e, c.Traducir("common.styleN", i18n.Vars{"label": c.Traducir(e.Clave)}), func() { elegir(e.ID) })
 		m.Elegida = e.ID == actual
 		muestras[i] = m
@@ -221,11 +223,11 @@ func selectorEstiloTabla(c *editor.Contexto, actual string, elegir func(string))
 //	  <span class="absolute inset-x-0 top-2 bottom-0" style="background: band">
 type muestraTabla struct {
 	ui.Pulsable
-	estilo  EstiloTabla
+	estilo  aspecto.EstiloTabla
 	Elegida bool
 }
 
-func nuevaMuestraTabla(e EstiloTabla, nombre string, alPulsar func()) *muestraTabla {
+func nuevaMuestraTabla(e aspecto.EstiloTabla, nombre string, alPulsar func()) *muestraTabla {
 	m := &muestraTabla{estilo: e}
 	m.Nombre, m.AlPulsar = nombre, alPulsar
 	m.ExtendBaseWidget(m)
@@ -299,7 +301,7 @@ type formMini struct{ rango, tipo, color string }
 func (lz *Lienzo) botonMinigrafico(c *editor.Contexto) *editor.BotonCinta {
 	var b *editor.BotonCinta
 	b = editor.NuevoBotonCinta(iconos.EdGrafico, c.Traducir("data.sparkline.insert"), func() {
-		lz.abrirMinigrafico(c, b, &formMini{rango: lz.Estado().Seleccion, tipo: "line", color: ColoresMinigrafico[0]})
+		lz.abrirMinigrafico(c, b, &formMini{rango: lz.Estado().Seleccion, tipo: "line", color: aspecto.ColoresMinigrafico[0]})
 	})
 	b.Inerte = c.SoloLectura
 	return b
@@ -351,8 +353,8 @@ func (lz *Lienzo) abrirMinigrafico(c *editor.Contexto, disparador *editor.BotonC
 	rango.PonerTexto(f.rango)
 	rango.AlCambiar(func(s string) { f.rango = s })
 	rango.AlTeclear = alIntro(insertar)
-	tipos := make([]editor.Opcion, len(TiposMinigrafico))
-	for i, t := range TiposMinigrafico {
+	tipos := make([]editor.Opcion, len(aspecto.TiposMinigrafico))
+	for i, t := range aspecto.TiposMinigrafico {
 		tipos[i] = editor.Opcion{Valor: t.Valor, Rotulo: c.Traducir(t.Clave)}
 	}
 	tipo := editor.NuevoSelectorCinta(c.Traducir("chart.field.type"), anchoSelectorMini, tipos, f.tipo, func(s string) { f.tipo = s })
@@ -366,7 +368,7 @@ func (lz *Lienzo) abrirMinigrafico(c *editor.Contexto, disparador *editor.BotonC
 	filas = append(filas,
 		bloque(tema.Espacio(1.5), conEtiqueta(c.Traducir("data.sparkline.range"), rango)),
 		bloque(tema.Espacio(1.5), tipo),
-		bloque(tema.Espacio(2), muestras(ColoresMinigrafico, f.color, c.Traducir("palette.colorLabel"), func(hex string) { f.color = hex; rehacer() })),
+		bloque(tema.Espacio(2), muestras(aspecto.ColoresMinigrafico, f.color, c.Traducir("palette.colorLabel"), func(hex string) { f.color = hex; rehacer() })),
 		bloque(tema.Espacio(2), ui.NuevoParrafo(aviso, tema.Texto2XS, ui.Normal, "text-subtle", v)),
 		anchoEntero(boton),
 	)
@@ -401,19 +403,25 @@ func alIntro(f func()) func(*fyne.KeyEvent) bool {
 
 // ---- gráficos ----
 
-// formGrafico es el de `ChartMenu`: rango y tipo.
-type formGrafico struct{ rango, tipo string }
+// formGrafico es el de `ChartMenu`: rango y tipo. Con la celda en una tabla dinámica, el
+// gráfico es de esa tabla.
+type formGrafico struct{ rango, tipo, dinamica string }
 
 func (lz *Lienzo) botonGrafico(c *editor.Contexto) *editor.BotonCinta {
 	var b *editor.BotonCinta
 	b = editor.NuevoBotonCinta(iconos.EdGrafico, c.Traducir("data.chart.insert"), func() {
-		lz.abrirGrafico(c, b, &formGrafico{rango: lz.Estado().Seleccion, tipo: "bar"})
+		f := &formGrafico{rango: lz.Estado().Seleccion, tipo: "bar"}
+		if p := lz.Libro.DinamicaEn(lz.Rejilla.sel.C, lz.Rejilla.sel.F); p != nil {
+			f.dinamica, f.rango = p.Name, cmp.Or(p.Range, p.Anchor)
+		}
+		lz.abrirGrafico(c, b, f)
 	})
 	b.Inerte = c.SoloLectura
 	return b
 }
 
-// abrirGrafico es `ChartMenu`: el rango (prellenado con la selección) y el tipo.
+// abrirGrafico es `ChartMenu`: el rango (prellenado con la selección), de esta hoja o de
+// otra, y el tipo.
 func (lz *Lienzo) abrirGrafico(c *editor.Contexto, disparador *editor.BotonCinta, f *formGrafico) {
 	var em *ui.Emergente
 	rehacer := func() {
@@ -421,34 +429,44 @@ func (lz *Lienzo) abrirGrafico(c *editor.Contexto, disparador *editor.BotonCinta
 		lz.abrirGrafico(c, disparador, f)
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	origen := func(s string) (rango, hoja string, ok bool) {
+		return origenGrafico(s, lz.Libro.Hojas(), lz.Libro.Hoja())
+	}
 	insertar := func() {
-		if _, ok := formula.ParseRangeRef(f.rango); !ok {
+		rango, hoja, ok := origen(f.rango)
+		if !ok {
 			return
 		}
-		b, _ := json.Marshal(map[string]any{"type": f.tipo, "range": strings.TrimSpace(f.rango)})
+		b, _ := json.Marshal(map[string]any{"type": f.tipo, "range": rango, "sheet": hoja, "pivot": f.dinamica})
 		c.Mandar(CmdGrafico, string(b))
 		em.Cerrar()
 	}
 	rango := ui.NuevaEntrada("").ConPropia(campoPanel)
 	rango.PonerTexto(f.rango)
 	rango.AlCambiar(func(s string) {
-		_, antes := formula.ParseRangeRef(f.rango)
+		_, _, antes := origen(f.rango)
 		f.rango = s
-		if _, ahora := formula.ParseRangeRef(s); ahora != antes {
+		if _, _, ahora := origen(s); ahora != antes {
 			rehacer()
 		}
 	})
 	rango.AlTeclear = alIntro(insertar)
-	tipos := make([]editor.Opcion, len(TiposGrafico))
-	for i, t := range TiposGrafico {
-		tipos[i] = editor.Opcion{Valor: t.Valor, Rotulo: c.Traducir(t.Clave)}
+	datos := conEtiqueta(c.Traducir("data.chart.range"), rango)
+	if f.dinamica != "" {
+		datos = ui.NuevoParrafo(c.Traducir("chart.fromPivot", i18n.Vars{"name": f.dinamica}), tema.Texto2XS, ui.Normal, "text-muted", v)
 	}
-	_, valido := formula.ParseRangeRef(f.rango)
+	var tipos []editor.Opcion
+	for _, t := range aspecto.TiposGrafico {
+		if f.dinamica == "" || slices.Contains(aspecto.TiposGraficoDinamico, t.Valor) {
+			tipos = append(tipos, editor.Opcion{Valor: t.Valor, Rotulo: c.Traducir(t.Clave)})
+		}
+	}
+	_, _, valido := origen(f.rango)
 	boton := botonPop(c.Traducir("action.insert"), false, insertar)
 	boton.Inerte = !valido || c.SoloLectura
 	em = abrirEmergente(disparador, panel{ancho: anchoPanelMini, filas: []fyne.CanvasObject{
 		bloque(tema.Espacio(1), ui.NuevoParrafo(c.Traducir("data.chart.insert"), tema.TextoXS, ui.Medio, "text", v)),
-		bloque(tema.Espacio(1.5), conEtiqueta(c.Traducir("data.chart.range"), rango)),
+		bloque(tema.Espacio(1.5), datos),
 		bloque(tema.Espacio(2), editor.NuevoSelectorCinta(c.Traducir("chart.type"), anchoSelectorMini, tipos, f.tipo,
 			func(s string) { f.tipo = s })),
 		anchoEntero(boton),
@@ -466,6 +484,7 @@ type formSegmentacion struct {
 	rango    string
 	dinamica string
 	campo    int
+	escala   bool // una regla de fechas, y no la lista de valores
 }
 
 func (lz *Lienzo) botonSegmentacion(c *editor.Contexto) *editor.BotonCinta {
@@ -537,6 +556,9 @@ func (lz *Lienzo) abrirSegmentacion(c *editor.Contexto, disparador *editor.Boton
 		if conDinamica {
 			pedido = map[string]any{"pivot": d.Name, "col": f.campo}
 		}
+		if f.escala {
+			pedido["dates"] = "months"
+		}
 		b, _ := json.Marshal(pedido)
 		c.Mandar(CmdSegAnadir, string(b))
 		em.Cerrar()
@@ -586,10 +608,18 @@ func (lz *Lienzo) abrirSegmentacion(c *editor.Contexto, disparador *editor.Boton
 			func(s string) { f.campo, _ = strconv.Atoi(s); rehacer() })
 		filas = append(filas, bloque(tema.Espacio(2), conEtiqueta(c.Traducir("common.field"), sel)))
 	}
+	con, explica := "", "data.slicer.explain"
+	if f.escala {
+		con, explica = "dates", "timeline.explain"
+	}
+	modo := editor.NuevoSelectorCinta(c.Traducir("timeline.filterWith"), anchoSelectorSegmentacion, []editor.Opcion{
+		{Valor: "", Rotulo: c.Traducir("timeline.values")}, {Valor: "dates", Rotulo: c.Traducir("timeline.title")},
+	}, con, func(s string) { f.escala = s == "dates"; rehacer() })
 	boton := botonPop(c.Traducir("action.insert"), false, crear)
 	boton.Inerte = !puede || c.SoloLectura
 	filas = append(filas,
-		bloque(tema.Espacio(2), ui.NuevoParrafo(c.Traducir("data.slicer.explain"), tema.Texto2XS, ui.Normal, "text-subtle", v)),
+		bloque(tema.Espacio(2), conEtiqueta(c.Traducir("timeline.filterWith"), modo)),
+		bloque(tema.Espacio(2), ui.NuevoParrafo(c.Traducir(explica), tema.Texto2XS, ui.Normal, "text-subtle", v)),
 		anchoEntero(boton))
 	em = abrirEmergente(disparador, panel{ancho: anchoPanelTabla, filas: filas}.objeto())
 }

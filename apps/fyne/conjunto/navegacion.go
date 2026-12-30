@@ -40,12 +40,10 @@ import (
 
 // Medidas del carril: las del ERP (apps/erp/carril.go), medidas en la web.
 const (
-	anchoCarril      float32 = 4.5 * tema.Rem   // `width: 4.5rem`
-	carrilPY         float32 = 1.5 * tema.Rem   // `padding-block: 1.5rem`
-	huecoCarril      float32 = 0.625 * tema.Rem // `gap: 0.625rem`
-	ladoAccion       float32 = 2.75 * tema.Rem  // 44: también el suelo táctil
-	indicadorCarrilX float32 = -0.875 * tema.Rem
-	indicadorCarrilY float32 = 0.5 * tema.Rem
+	anchoCarril float32 = 4.5 * tema.Rem   // `width: 4.5rem`
+	carrilPY    float32 = 1.5 * tema.Rem   // `padding-block: 1.5rem`
+	huecoCarril float32 = 0.625 * tema.Rem // `gap: 0.625rem`
+	ladoAccion  float32 = 2.75 * tema.Rem  // 44: también el suelo táctil
 	// anchoSeparador es la raya entre Inicio y las secciones.
 	anchoSeparador float32 = 1.5 * tema.Rem
 )
@@ -160,7 +158,7 @@ func (n *navegacion) menu() *fyne.Menu {
 
 func (n *navegacion) armarCarril() fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	fondo := canvas.NewRectangle(fondoCarril(v))
+	fondo := canvas.NewRectangle(tema.Color("rail", v))
 	separador := canvas.NewRectangle(tema.Color("sidebar-border", v))
 	hijos := make([]fyne.CanvasObject, 0, 2+len(n.destinos))
 	hijos = append(hijos, fondo, separador)
@@ -178,15 +176,6 @@ func (n *navegacion) armarCarril() fyne.CanvasObject {
 	desplaza := container.NewVScroll(columna)
 	ui.RevelarFocoEnScroll(desplaza, columna)
 	return container.New(vistaCarril{}, desplaza)
-}
-
-// fondoCarril: en Carril, el del carril; en Marco no lleva, que el carril es parte del
-// marco (`.sytue-frame .bg-rail`).
-func fondoCarril(v tema.Variante) color.NRGBA {
-	if tema.EsMarco() {
-		return color.NRGBA{}
-	}
-	return tema.Color("rail", v)
 }
 
 // vistaCarril conserva el ancho del carril y deja recorrer las acciones con poco alto.
@@ -212,7 +201,7 @@ func (l *columnaCarril) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (l *columnaCarril) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	l.fondo.FillColor = fondoCarril(v)
+	l.fondo.FillColor = tema.Color("rail", v)
 	l.fondo.Refresh()
 	l.fondo.Move(fyne.Position{})
 	l.fondo.Resize(t)
@@ -269,15 +258,11 @@ func (l *filaPestanas) MinSize(objs []fyne.CanvasObject) fyne.Size {
 
 func (l *filaPestanas) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	token := "rail"
-	if tema.EsMarco() {
-		token = "frame-from"
-	}
-	l.fondo.FillColor = tema.Color(token, v)
+	l.fondo.FillColor = tema.Color("rail", v)
 	l.fondo.Refresh()
 	l.fondo.Move(fyne.Position{})
 	l.fondo.Resize(fyne.NewSize(t.Width, t.Height+ui.PieSeguro(l.fondo)))
-	l.filete.FillColor = ui.BordeSobre("sidebar-border", token, v)
+	l.filete.FillColor = ui.BordeSobre("sidebar-border", "rail", v)
 	l.filete.Refresh()
 	l.filete.Move(fyne.Position{})
 	l.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
@@ -417,14 +402,12 @@ func (a *accionSeccion) CreateRenderer() fyne.WidgetRenderer {
 		a:      a,
 		aro:    ui.NuevoAroCon(aro, radio, ui.SinHueco, v),
 		caja:   ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radio),
-		barra:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, 0),
 		placa:  canvas.NewRectangle(color.NRGBA{}),
 		dibujo: iconos.Marca(a.destino.marca, a.ladoMarca(), v),
 		rotulo: ui.Texto(a.destino.nombre, tema.TextoXS, ui.Normal, color.NRGBA{}),
 	}
 	r.placa.CornerRadius = tema.RadioMD
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.barra.Objetos()...)
 	r.objetos = append(r.objetos, r.placa, r.dibujo.Objeto(), r.rotulo)
 	r.Refresh() // regla 7 de `ui.go`
 	return r
@@ -434,7 +417,6 @@ type accionRenderer struct {
 	a       *accionSeccion
 	aro     *ui.Aro
 	caja    *ui.Caja
-	barra   *ui.Caja // «estás aquí» del carril en Marco
 	placa   *canvas.Rectangle
 	dibujo  *iconos.Dibujo
 	rotulo  *canvas.Text
@@ -454,10 +436,6 @@ func (r *accionRenderer) Layout(t fyne.Size) {
 	case enCarril:
 		r.caja.Redimensionar(t)
 		marca = fyne.NewPos((t.Width-lado)/2, (t.Height-lado)/2)
-		// La barra va FUERA de la acción, en el borde del carril.
-		ancho := tema.Forma("rail-indicator")
-		ui.MoverCaja(r.barra, fyne.NewPos(indicadorCarrilX, indicadorCarrilY),
-			fyne.NewSize(ancho, max(t.Height-2*indicadorCarrilY, 0)))
 	case enPestanas:
 		// La píldora de la activa, detrás de la marca (la de Material y la de iOS 26), y
 		// el rótulo justo debajo, centrados JUNTOS en la barra: con la píldora a 6 de
@@ -527,14 +505,6 @@ func (r *accionRenderer) Refresh() {
 	r.aro.Pintar(v)
 	r.caja.CambiarRadio(radio) // también en pestañas: fueron píldora hasta el 2026-12-20
 	r.caja.Pintar(fondo, color.NRGBA{})
-	// Sin ancho tampoco tiene color: a un rectángulo de ancho 0 el pintor de GL le deja
-	// una raya (ver `barraActiva` en ui/menu.go).
-	indicador := color.NRGBA{}
-	if a.forma == enCarril && a.Activa && tema.Forma("rail-indicator") > 0 {
-		indicador = tema.Color("sidebar-indicator", v)
-	}
-	r.barra.CambiarRadio(tema.Forma("rail-indicator") / 2)
-	r.barra.Pintar(indicador, color.NRGBA{})
 	// La placa blanca, como la de la marca de la barra: con el color «el de cada app»
 	// el carril es del color de la tesela y sin ella se fundiría.
 	r.placa.FillColor = tema.Color("neutral-0", v)

@@ -149,8 +149,6 @@ export const suiteApex: string = resolveSuiteApex();
  * importar nada: por eso allí el nombre está repetido, y `init.test.ts` los compara.
  */
 export const ORG_COLOR_COOKIE = 'sytue-color-org';
-/** Y la de su forma («Marco» o «Carril»): el mismo camino y el mismo motivo. */
-export const ORG_FORMA_COOKIE = 'sytue-forma-org';
 
 /** Subdominios canónicos de la suite en el entorno actual (ver CONVENTIONS §1). */
 const at = (sub: string): string => `https://${sub}.${suiteApex}`;

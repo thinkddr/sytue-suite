@@ -713,6 +713,22 @@ describe('ocultar los comentarios', () => {
     expect(document.querySelector('[data-comentario][aria-pressed="true"]') === null).toBe(true);
   });
 
+  // VISTO EN ROJO (2026-12-30): con la máquina ocupada, elegir uno los volvía a enseñar después de
+  // haber pulsado «Ocultar».
+  test('ocultarlos nada más elegir uno los oculta', async () => {
+    await abrir();
+    await pulsar(t('ribbon.tab.view'));
+    const uno = document.querySelector('[data-comentario]')!;
+    uno.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    // Solo microtareas: ya está pintado como elegido y no ha pasado ni un fotograma.
+    for (let i = 0; i < 50 && !hay('[data-comentario][aria-pressed="true"]'); i++)
+      await Promise.resolve();
+    expect(hay('[data-comentario][aria-pressed="true"]')).toBe(true);
+    await pulsar(t('comments.hide'));
+    await hasta(() => ultimo() === 'comentarios-ocultos', 'el dibujo sin ellos');
+    expect(comentarios()).toBe(0);
+  });
+
   test('lo que se estaba dibujando al ocultarlos no vale', async () => {
     await abrir();
     let llega = () => undefined as void;
@@ -2261,10 +2277,19 @@ describe('lo que se mide en la pantalla', () => {
   test('con el teclado se pone, se mueve y se quita', async () => {
     document.documentElement.lang = 'es';
     await conReglas('cm');
+    // Quién tiene el foco en el momento en que aparece, que es cuando ya se puede pulsar otra tecla.
+    // VISTO EN ROJO (2026-12-30): llegaba después de pintar y, con la máquina ocupada, tarde.
+    let alAparecer: Element | null = null;
+    const mira = new MutationObserver(() => {
+      if (guias().length > 0) alAparecer ??= document.activeElement;
+    });
+    mira.observe(document.body, { childList: true, subtree: true });
     (regla('x') as HTMLButtonElement).click();
-    await tick(60);
+    await hasta(() => alAparecer, 'la guía');
+    mira.disconnect();
     // En medio de lo que se ve de la página: de 200 a 800.
     expect(guias()).toEqual(['1 x 10,58 cm']);
+    expect(alAparecer as Element | null).toBe(guia());
     expect(document.activeElement).toBe(guia());
     expect(guia().getAttribute('aria-label')).toBe(t('pdf.guide.x'));
     const tecla = async (key: string, shiftKey = false) => {

@@ -66,7 +66,7 @@ func TestLasRegionesVanEnElMargen(t *testing.T) {
 
 // TestEscribirEnElEncabezado: «Encabezado» lo crea y lleva el cursor dentro; ahí Intro no
 // parte nada y un título no se aplica; «Número de página» deja el campo; y «Primera página
-// distinta» lo esconde y saca el cursor de él.
+// distinta» lo cambia por el de la primera, y el cursor pasa a ese.
 func TestEscribirEnElEncabezado(t *testing.T) {
 	f := folioCon(t, `<p>cuerpo</p>`)
 	f.Mandar(editor.InsertarEncabezado, "")
@@ -84,9 +84,17 @@ func TestEscribirEnElEncabezado(t *testing.T) {
 		t.Errorf("el encabezado:\n  hay     %s\n  quería  %s", got, quiero)
 	}
 	f.Mandar(editor.PrimeraPaginaDistinta, "")
-	if !f.bloques[0].Oculta || f.deTexto(0) || f.enRegion() {
-		t.Errorf("escondido, el encabezado no admite el cursor: %v", f.cur)
+	if !f.bloques[0].Oculta || f.deTexto(0) {
+		t.Errorf("con una sola página, el corriente no se ve: %+v", f.bloques[0])
 	}
+	if !f.enRegion() || f.bloques[f.cur.b].DeRegion.Cual() != "first" {
+		t.Errorf("el cursor pasa al de la primera página: %v", f.cur)
+	}
+	f.Mandar(editor.PrimeraPaginaDistinta, "")
+	if f.cur.b != 0 || f.bloques[0].Oculta {
+		t.Errorf("y al quitarlo vuelve al corriente: %v", f.cur)
+	}
+	f.Mandar(editor.PrimeraPaginaDistinta, "")
 	if !strings.Contains(f.Serializar(), `data-first-page-different=""`) {
 		t.Errorf("«Primera página distinta» no se guarda: %s", f.Serializar())
 	}

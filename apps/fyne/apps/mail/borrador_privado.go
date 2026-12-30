@@ -27,7 +27,6 @@ type privateDraftEditor struct {
 	closeAfter, discardEdits, notifySaved bool
 	// remade: lo escrito ya se ha vuelto a preparar una vez (resultadoBorradorPrivado).
 	remade        bool
-	next          *Borrador
 	outgoing      *privateOutgoingEditor
 	avisoAlCerrar func()
 }
@@ -99,6 +98,9 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 	state.closeAfter = state.closeAfter || yCerrar
 	state.notifySaved = state.notifySaved || yCerrar
 	if rd.guardando {
+		// Ya no es solo el automático: quien espera a que se cierre ve girar el botón.
+		rd.auto = rd.auto && !state.closeAfter
+		b.pintarBotonesRedactor(rd)
 		return
 	}
 	if state.port == nil {
@@ -110,6 +112,7 @@ func (b *Buzon) guardarBorradorPrivado(rd *redaccion, silencioso, yCerrar bool) 
 			b.terminarBorradorPrivado(rd)
 			return
 		}
+		rd.r.soltarOriginal()
 		de, _, raw, err := b.componer(rd.r.B, true)
 		if err != nil {
 			if !silencioso || state.closeAfter {
@@ -218,14 +221,10 @@ func (b *Buzon) terminarBorradorPrivado(rd *redaccion) {
 	} else if state.notifySaved {
 		b.avisar(ui.AvisoExito, "compose.draftSaved", nil)
 	}
-	next := state.next
 	if state.discardEdits {
 		b.borrarBorrador(rd.r.B.ID) // descartar es no querer lo escrito, tampoco lo ya guardado
 	}
 	b.cerrar(rd)
-	if next != nil {
-		b.abrirRedactor(*next)
-	}
 }
 
 // cerrarBorradorPrivado waits for the retained attempt. An explicit footer

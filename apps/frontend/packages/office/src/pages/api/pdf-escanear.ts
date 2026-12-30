@@ -183,9 +183,7 @@ function deDataURL(url: string): { datos: Uint8Array<ArrayBuffer>; tipo: string 
   const m = /^data:([^;,]+);base64,(.+)$/s.exec(url);
   if (!m?.[1] || !m[2] || !TIPOS.test(m[1])) return null;
   try {
-    const bin = atob(m[2]);
-    const datos = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) datos[i] = bin.charCodeAt(i);
+    const datos = Uint8Array.fromBase64(m[2]);
     return datos.byteLength > 0 ? { datos, tipo: m[1] } : null;
   } catch {
     // base64 mal formado: es un error de quien sube, no del servicio.

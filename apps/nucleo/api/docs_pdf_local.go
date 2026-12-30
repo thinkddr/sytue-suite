@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"image"
 	"net/http"
 	"strconv"
 	"time"
@@ -273,6 +274,29 @@ func (p *PDF) localView(ctx context.Context, route string, fields map[string]str
 		return PDFRespuesta{}, err
 	}
 	return response, nil
+}
+
+// dibujarAqui es el lote de imágenes con el motor de este proceso: sin PNG ni base64 de por medio.
+func (p *PDF) dibujarAqui(ctx context.Context, doc PDFFichero, campos map[string]string) (map[int]image.Image, error) {
+	parsed, err := p.readLocalPDFs(ctx, campos["clave"], doc)
+	if err != nil {
+		return nil, err
+	}
+	imgs, err := localpdf.RenderImages(ctx, parsed[0], campos)
+	if err != nil {
+		if cancelled := ctx.Err(); cancelled != nil {
+			return nil, cancelled
+		}
+		return nil, localFailure(localpdf.DescribeOperationError(err))
+	}
+	if err := p.authorizeLocalPDF(ctx); err != nil {
+		return nil, err
+	}
+	out := make(map[int]image.Image, len(imgs))
+	for n, img := range imgs {
+		out[n] = img
+	}
+	return out, nil
 }
 
 func (p *PDF) localForm(ctx context.Context, fields map[string]string, parts []PDFParte, docs ...PDFFichero) (PDFRespuesta, error) {

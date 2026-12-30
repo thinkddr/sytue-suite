@@ -21,7 +21,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
-	"git.sytue.eu/sytue/one/apps/nucleo/sistema/voz"
 )
 
 /*
@@ -42,7 +41,7 @@ func (p *Pantalla) Abrir(doc *Documento) {
 	if p.PreguntarSiHayRespuestas(func() { p.Abrir(doc) }) {
 		return
 	}
-	if p.callar != nil {
+	if p.barra.Leyendo {
 		p.Callar()
 	}
 	p.dejarDocumento()
@@ -204,15 +203,30 @@ func (p *Pantalla) lasQueSeVen() (desde, hasta int) {
 	return desde, hasta
 }
 
-// pedirLote es `pedirLote`: dibuja las páginas desde `desde` hasta `desde+3` que falten.
-// Una página que el motor no supo dibujar no se reintenta sin fin: se marca y la hoja
-// enseña el hueco.
+// pedirLote es `pedirLote`: dibuja las páginas desde `desde` hasta `desde+3` que falten, o menos si
+// pesan mucho.
 func (p *Pantalla) pedirLote(desde int) {
+	p.pedirHasta(desde, desde+min(paginasLote-1, p.alcance(desde)))
+}
+
+// pedirCerca pide la página que se lee, la de antes y las de después que tocan.
+func (p *Pantalla) pedirCerca(n int) {
+	if p.Contenido == nil {
+		return
+	}
+	a := p.alcance(n)
+	p.pedirHasta(max(1, n-1), n+min(a, paginasAntes))
+	p.pedirHasta(n+paginasAntes, n+a)
+}
+
+// pedirHasta dibuja las que falten de esas. Una página que el motor no supo dibujar no se reintenta
+// sin fin: se marca y la hoja enseña el hueco.
+func (p *Pantalla) pedirHasta(desde, hasta int) {
 	doc := p.doc
 	if doc == nil || p.Contenido == nil {
 		return
 	}
-	hasta := min(desde+paginasLote-1, p.Contenido.Total)
+	hasta = min(hasta, p.Contenido.Total)
 	var faltan []int
 	for n := desde; n <= hasta; n++ {
 		if p.imagenes[n] == nil && !p.fallidas[n] && !p.pidiendo[n] {
@@ -228,16 +242,19 @@ func (p *Pantalla) pedirLote(desde int) {
 	escala, tanda, como := p.escalaDe(faltan[0]), p.tanda, p.comoSeVe()
 	if i := slices.IndexFunc(faltan, func(n int) bool { return p.escalaDe(n) != escala }); i > 0 {
 		faltan = faltan[:i]
-		defer p.pedirLote(desde)
+		defer p.pedirHasta(desde, hasta)
 	}
 	for _, n := range faltan {
 		p.pidiendo[n] = true
 	}
+	if p.pararTanda == nil {
+		p.ctxTanda, p.pararTanda = context.WithCancel(p.ctx)
+	}
+	ctx, parar := context.WithTimeout(p.ctxTanda, plazo)
 	go func() {
-		ctx, parar := context.WithTimeout(p.ctx, plazo)
 		defer parar()
 		imgs, err := doc.Vistas(ctx, faltan[0], faltan[len(faltan)-1], escala, como)
-		fyne.Do(func() {
+		fyne.Do(func() { //nolint:contextcheck // Lo que se pide al repintar es de la pantalla, no de estos dibujos.
 			defer p.avisarRed()
 			if p.doc != doc || p.tanda != tanda {
 				return
@@ -257,6 +274,7 @@ func (p *Pantalla) pedirLote(desde int) {
 				}
 				p.ponerImagen(n, img)
 			}
+			p.encogerLoLejano()
 		})
 	}()
 }
@@ -765,67 +783,6 @@ func (p *Pantalla) estadoDeError(err error) editor.Estado {
 		return editor.SinPermiso
 	}
 	return editor.Error
-}
-
-// leer es «Leer en voz alta» (`leerEnVozAlta` de la web): desde la página que se mira
-// hasta el final —empezar por la 1 obligaría a escuchar lo ya leído—, con la voz del
-// sistema en el idioma de la interfaz (una voz inglesa leyendo español no se entiende).
-// Pulsado otra vez, calla. Sin voz en el sistema lo DICE (`pdf.speak.unsupported`), y
-// un escaneo sin OCR, que no hay texto (`pdf.speak.noText`): callarse se leería como
-// que el botón está roto.
-func (p *Pantalla) leer() {
-	if p.callar != nil {
-		p.Callar()
-		return
-	}
-	p.barra.Leyendo = true
-	p.Recomponer()
-	desde := p.PaginaActual
-	p.cargarTexto(func(paginas [][]Fragmento) {
-		var trozos []string
-		for _, frags := range paginas[min(max(desde-1, 0), len(paginas)):] {
-			if t := TextoParaLeer(frags); t != "" {
-				trozos = append(trozos, t)
-			}
-		}
-		if len(trozos) == 0 {
-			p.barra.Leyendo, p.Aviso, p.Error = false, p.t("pdf.speak.noText"), ""
-			p.Recomponer()
-			return
-		}
-		p.lectura++
-		esta := p.lectura
-		callar, err := p.leerPorFrases(paginas, desde, func() {
-			fyne.Do(func() {
-				// Solo si es ESTA lectura la que acaba: callar y volver a pulsar deja
-				// otra en marcha que no se puede dar por terminada.
-				if p.callar != nil && p.lectura == esta {
-					p.callar, p.barra.Leyendo = nil, false
-					p.Recomponer()
-				}
-			})
-		})
-		if err != nil {
-			p.barra.Leyendo, p.Aviso, p.Error = false, p.t("pdf.speak.unsupported"), ""
-			p.Recomponer()
-			return
-		}
-		p.callar = callar
-	})
-}
-
-// hablar es la voz del sistema; las pruebas la cambian por una que no suena.
-var hablar = voz.Leer
-
-// Callar para la lectura en voz alta, si la hay. Al cambiar de documento o cerrar la
-// ventana TIENE que callarse: la voz del sistema seguiría leyendo sobre otra cosa.
-func (p *Pantalla) Callar() {
-	p.apuntarSitio()
-	if p.callar != nil {
-		p.callar()
-	}
-	p.callar, p.barra.Leyendo = nil, false
-	p.Recomponer()
 }
 
 // Cargar deja la pantalla en «cargando» mientras llega un documento nuevo.

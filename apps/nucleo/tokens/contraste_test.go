@@ -9,57 +9,51 @@ import (
 )
 
 // TestMasContrasteResuelveElBloqueDeLaHoja: con «más contraste» (el `prefers-contrast:
-// more` de la web) los tokens salen del bloque de la hoja, en cada color, forma y tema:
+// more` de la web) los tokens salen del bloque de la hoja, en cada color y tema:
 // todo borde es el contorno de control, el texto sutil es el atenuado, el velo de los
-// diálogos tapa más que el de siempre y, en el traslúcido, la superficie, el carril y la
-// hoja de Marco son opacos. Sin pedirlo, la paleta es la de siempre.
+// diálogos tapa más que el de siempre y, en el traslúcido, la superficie y el carril
+// son opacos. Sin pedirlo, la paleta es la de siempre.
 //
 // Visto en ROJO sin apilar el bloque (ElegirMasContraste no cambia nada) y con el
 // traslúcido apilado en todos los temas (el claro se queda con la superficie elevada).
 func TestMasContrasteResuelveElBloqueDeLaHoja(t *testing.T) {
-	t.Cleanup(func() { ElegirMasContraste(false); ElegirColor(""); ElegirForma(""); ElegirApp("") })
+	t.Cleanup(func() { ElegirMasContraste(false); ElegirColor(""); ElegirApp("") })
 	temas := map[string]Variant{"claro": Light, "oscuro": Dark, "traslúcido": Translucent}
 	for _, color := range []string{"", "cobalto", ColorDeCadaApp} {
-		for _, forma := range []string{"", FormaCarril} {
-			ElegirColor(color)
-			ElegirApp("mail")
-			ElegirForma(forma)
-			ElegirMasContraste(false)
-			normal := vigente()
-			if !ElegirMasContraste(true) {
-				t.Fatalf("%q/%q: ElegirMasContraste(true) no cambia nada", color, forma)
+		ElegirColor(color)
+		ElegirApp("mail")
+		ElegirMasContraste(false)
+		normal := vigente()
+		if !ElegirMasContraste(true) {
+			t.Fatalf("%q: ElegirMasContraste(true) no cambia nada", color)
+		}
+		if !EsMasContraste() {
+			t.Fatal("EsMasContraste no dice lo elegido")
+		}
+		for nombre, v := range temas {
+			donde := color + "/" + nombre
+			for _, borde := range []string{"border", "border-subtle"} {
+				if Color(borde, v) != Color("border-strong", v) {
+					t.Errorf("%s: --sytue-%s = %v, no el contorno de control %v", donde, borde, Color(borde, v), Color("border-strong", v))
+				}
 			}
-			if !EsMasContraste() {
-				t.Fatal("EsMasContraste no dice lo elegido")
+			if Color("text-subtle", v) != Color("text-muted", v) {
+				t.Errorf("%s: el texto sutil no es el atenuado", donde)
 			}
-			for nombre, v := range temas {
-				donde := color + "/" + forma + "/" + nombre
-				for _, borde := range []string{"border", "border-subtle"} {
-					if Color(borde, v) != Color("border-strong", v) {
-						t.Errorf("%s: --sytue-%s = %v, no el contorno de control %v", donde, borde, Color(borde, v), Color("border-strong", v))
-					}
+			if a, antes := Crudo("overlay", v).A, normal.crudas[v]["overlay"].A; a <= antes {
+				t.Errorf("%s: el velo no tapa más (alfa %d, antes %d)", donde, a, antes)
+			}
+			if normal.paletas[v]["border"] == normal.paletas[v]["border-strong"] {
+				t.Errorf("%s: sin pedirlo, el borde ya era el contorno de control", donde)
+			}
+			opacos := []string{"surface", "bg-subtle", "topbar-bg", "header-bg", "sidebar-bg", "rail"}
+			for _, n := range opacos {
+				c, antes := Crudo(n, v), normal.crudas[v][n]
+				if v == Translucent && c.A != 0xff {
+					t.Errorf("%s: --sytue-%s sigue siendo velo (alfa %d)", donde, n, c.A)
 				}
-				if Color("text-subtle", v) != Color("text-muted", v) {
-					t.Errorf("%s: el texto sutil no es el atenuado", donde)
-				}
-				if a, antes := Crudo("overlay", v).A, normal.crudas[v]["overlay"].A; a <= antes {
-					t.Errorf("%s: el velo no tapa más (alfa %d, antes %d)", donde, a, antes)
-				}
-				if normal.paletas[v]["border"] == normal.paletas[v]["border-strong"] {
-					t.Errorf("%s: sin pedirlo, el borde ya era el contorno de control", donde)
-				}
-				opacos := []string{"surface", "bg-subtle", "topbar-bg", "header-bg", "sidebar-bg", "rail"}
-				if forma == "" {
-					opacos = append(opacos, "sheet-bg")
-				}
-				for _, n := range opacos {
-					c, antes := Crudo(n, v), normal.crudas[v][n]
-					if v == Translucent && c.A != 0xff {
-						t.Errorf("%s: --sytue-%s sigue siendo velo (alfa %d)", donde, n, c.A)
-					}
-					if v != Translucent && c != antes {
-						t.Errorf("%s: --sytue-%s cambia fuera del traslúcido: %v → %v", donde, n, antes, c)
-					}
+				if v != Translucent && c != antes {
+					t.Errorf("%s: --sytue-%s cambia fuera del traslúcido: %v → %v", donde, n, antes, c)
 				}
 			}
 		}
@@ -72,7 +66,7 @@ func TestMasContrasteResuelveElBloqueDeLaHoja(t *testing.T) {
 func TestElBloqueDeMasContrasteEstaEnLaHoja(t *testing.T) {
 	for hoja, aperturas := range map[string][]string{
 		"colors.css":     {masContraste, masContrasteTraslucido},
-		"appearance.css": {masContrasteTraslucido, masContrasteMarcoTraslucido},
+		"appearance.css": {masContrasteTraslucido},
 	} {
 		css := normalizar(map[string]string{"colors.css": coloresCSS, "appearance.css": aparienciaCSS}[hoja])
 		for _, a := range aperturas {

@@ -14,14 +14,10 @@ import type { DocsT } from '../i18n';
 import type { Pagina } from './api';
 import { CopiaDePagina } from './CopiaDePagina';
 import { pixelEnPuntos } from './mapa';
-import { comoClip, fotograma } from './efectosDePagina';
+import { correrEfecto, menosMovimiento } from './efectosDePagina';
 
 /** Tras pasar con la rueda, una calma: el panel táctil manda decenas de giros por gesto. */
 const CALMA_DE_RUEDA = 350;
-
-/** Quien pide menos movimiento no ve los efectos, y las páginas no pasan solas. */
-export const menosMovimiento = (): boolean =>
-  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 
 export function Presentacion({
   t,
@@ -61,31 +57,15 @@ export function Presentacion({
   useLayoutEffect(() => {
     const tr = p?.transicion;
     const capa = (k: number | null) =>
-      raiz.current?.querySelector<HTMLElement>(`[data-capa="${k}"]`)?.style;
+      raiz.current?.querySelector<HTMLElement>(`[data-capa="${k}"]`);
     const [entra, sale] = [capa(n), capa(seVa)];
     if (seVa === null || !tr?.segundos || !entra || !sale) return;
-    const dura = tr.segundos * 1000;
-    const empieza = performance.now();
-    let id = 0;
-    const pintar = () => {
-      const va = Math.min(1, (performance.now() - empieza) / dura);
-      const f = fotograma(tr, va);
-      const mover = ({ dx, dy, escala }: typeof f.entra) =>
-        `translate(${dx * 100}%, ${dy * 100}%) scale(${escala})`;
-      entra.transform = mover(f.entra);
-      sale.transform = mover(f.sale);
-      entra.opacity = String(f.opacidad);
-      entra.clipPath = f.recorte ? comoClip(f.recorte, innerWidth, innerHeight) : '';
-      sale.zIndex = f.saleDelante ? '1' : '';
-      if (va < 1) id = requestAnimationFrame(pintar);
-      else setSeVa(null);
-    };
-    pintar();
-    return () => {
-      cancelAnimationFrame(id);
-      for (const e of [entra, sale])
-        Object.assign(e, { transform: '', opacity: '', clipPath: '', zIndex: '' });
-    };
+    return correrEfecto(
+      tr,
+      { entra, sale },
+      () => ({ ancho: innerWidth, alto: innerHeight }),
+      () => setSeVa(null),
+    );
   }, [n, seVa, p]);
 
   const siguiente = useUltimo(() => ir(n + 1));

@@ -33,7 +33,7 @@ func TestElZoomMovilRedibujaElFolioSinRedimensionar(t *testing.T) {
 		caja := f.Size()
 		f.ctx.PonerZoom(25)
 		r := test.WidgetRenderer(f.pag).(*paginaRenderer)
-		if got, want := r.papel.Size().Width, AnchoPagina/4; math.Abs(float64(got-want)) > .02 {
+		if got, want := r.papeles[0].papel.Size().Width, AnchoPagina/4; math.Abs(float64(got-want)) > .02 {
 			t.Errorf("a%g el zoom dice25%% pero el papel pinta%gpx; debe pintar%g", ancho, got, want)
 		}
 		if f.Size() != caja {

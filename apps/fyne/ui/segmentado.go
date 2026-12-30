@@ -607,12 +607,6 @@ func (r *segmentadoRenderer) Layout(t fyne.Size) {
 }
 
 func (s *Segmentado) radios(m medidaSegmento) (carril, opcion float32) {
-	// En Marco, la esquina de control también en fila (`marco:rounded-control`): fue una
-	// píldora hasta el 2026-12-20 (docs/design.md §4.3).
-	if tema.EsMarco() {
-		r := tema.Forma("radius-control")
-		return r, r
-	}
 	if s.Talla == SegmentoSM {
 		return tema.RadioMD, tema.Forma("radius-control")
 	}

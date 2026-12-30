@@ -153,7 +153,7 @@ func (p *Panel) boton(s string, f func()) *ui.Boton {
 
 func (p *Panel) eleccion(titulo, descripcion string, f func()) *ui.TarjetaEleccion {
 	c := ui.NuevaTarjetaEleccion(titulo, descripcion, f)
-	c.Inerte, c.Densa, c.Ancho = p.ocupado, true, max(180, min(584, p.lienzo.Size().Width-48))
+	c.Inerte, c.Densa, c.Ancho = p.ocupado, true, max(180, min(584, ui.AreaUtil(p.lienzo).Width-48))
 	return c
 }
 

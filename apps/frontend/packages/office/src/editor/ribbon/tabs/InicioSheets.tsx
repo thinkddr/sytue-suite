@@ -32,6 +32,7 @@ import {
   RibbonColorSwatch,
   RibbonGroup,
   RibbonSelect,
+  RibbonTalla,
   RibbonSeparator,
   usePopover,
   POPOVER_SHELL,
@@ -48,7 +49,6 @@ import {
 import {
   COND_OPS,
   FONT_FAMILIES,
-  FONT_SIZES,
   MAX_SANGRIA,
   NUMFMT_PRESETS,
   cellStyleCss,
@@ -57,6 +57,7 @@ import {
 import { DEFINICION_ESTILO, ESTILOS_CELDA, type LadosBorde } from '../../sheets/formatoHoja';
 import { PERIODOS, type Periodo } from '../../sheets/periodos';
 import { formatWithMask, formulaDeRegla } from '../../sheets/numfmt-mask';
+import type { IdComando } from '../../comandos';
 import type { DocsKey } from '../../../i18n';
 import { TemaGroup } from '../TemaGroup';
 
@@ -110,13 +111,14 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           options={FONT_FAMILIES}
           onSelect={(v) => setStyle({ font: v })}
         />
-        <RibbonSelect
+        <RibbonTalla
           commandId="style"
           label={t('font.size')}
-          width={56}
-          value={String(style.size ?? 11)}
-          options={FONT_SIZES}
-          onSelect={(v) => setStyle({ size: Number(v) })}
+          value={style.size ?? 11}
+          locale={ctx.locale}
+          max={96}
+          enteros
+          onSelect={(size) => setStyle({ size })}
         />
         <RibbonButton
           commandId="bold"
@@ -137,6 +139,13 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           active={style.u ?? false}
           onAction={() => setStyle({ u: !style.u })}
         />
+        <MasOpciones
+          commandId="style"
+          mas={t('format.underlineStyle')}
+          opciones={SUBRAYADO_OPCIONES}
+          puesta={style.u ? (style.ul ?? 'single') : undefined}
+          onSelect={(ul) => setStyle({ u: true, ul })}
+        />
         <RibbonButton
           commandId="style"
           icon="strike"
@@ -149,7 +158,14 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           icon="superscript"
           label={t('format.superscript')}
           active={style.sup ?? false}
-          onAction={() => setStyle({ sup: !style.sup })}
+          onAction={() => setStyle({ sup: !style.sup, sub: null })}
+        />
+        <RibbonButton
+          commandId="style"
+          icon="subscript"
+          label={t('format.subscript')}
+          active={style.sub ?? false}
+          onAction={() => setStyle({ sub: !style.sub, sup: null })}
         />
         <RibbonColorSwatch
           commandId="style"
@@ -237,7 +253,12 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           label={t('sheet.merge.center')}
           onAction={() => dispatchSheetCommand('merge', 'center')}
         />
-        <MergeMenu />
+        <MasOpciones
+          commandId="merge"
+          mas={t('sheet.merge.more')}
+          opciones={MERGE_OPCIONES}
+          onSelect={(v) => dispatchSheetCommand('merge', v)}
+        />
       </RibbonGroup>
 
       <RibbonSeparator />
@@ -264,9 +285,22 @@ export function InicioSheetsTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   );
 }
 
-/* ---------- Combinar: el botón combina y centra; el «▾», las otras tres ---------- */
+/* ---------- El «▾» de un botón: subrayar de otra manera, combinar sin centrar… ---------- */
 
-const MERGE_OPCIONES: { value: string; labelKey: DocsKey; icon: EditorIconName }[] = [
+interface OpcionDeMenu {
+  value: string;
+  labelKey: DocsKey;
+  icon: EditorIconName;
+}
+
+const SUBRAYADO_OPCIONES: OpcionDeMenu[] = [
+  { value: 'single', labelKey: 'format.underline', icon: 'underline' },
+  { value: 'double', labelKey: 'format.underline.double', icon: 'underline' },
+  { value: 'singleAccounting', labelKey: 'format.underline.accounting', icon: 'underline' },
+  { value: 'doubleAccounting', labelKey: 'format.underline.doubleAccounting', icon: 'underline' },
+];
+
+const MERGE_OPCIONES: OpcionDeMenu[] = [
   { value: 'center', labelKey: 'sheet.merge.center', icon: 'merge' },
   { value: 'merge', labelKey: 'sheet.merge', icon: 'merge' },
   { value: 'content', labelKey: 'sheet.merge.content', icon: 'merge' },
@@ -278,11 +312,19 @@ const MERGE_OPCIONES: { value: string; labelKey: DocsKey; icon: EditorIconName }
 const MENU_ITEM =
   'text-text hover:bg-bg-subtle flex h-8 w-full items-center gap-2 rounded-sm px-2 text-left ' +
   'pointer-coarse:h-auto pointer-coarse:min-h-[max(44px,2.75rem)] ' +
-  'text-sm disabled:pointer-events-none disabled:opacity-40 ' +
+  'text-sm aria-pressed:bg-selected disabled:pointer-events-none disabled:opacity-40 ' +
   FOCUS_RING;
 
-function MergeMenu(): JSX.Element {
-  const bloqueado = useBloqueado('merge');
+function MasOpciones(props: {
+  commandId: IdComando;
+  /** El nombre del «▾» y de su panel. */
+  mas: string;
+  opciones: OpcionDeMenu[];
+  /** La que está puesta, si se marca alguna. */
+  puesta?: string | undefined;
+  onSelect: (value: string) => void;
+}): JSX.Element {
+  const bloqueado = useBloqueado(props.commandId);
   const t = useT();
   const { open, setOpen, rootRef } = usePopover();
   return (
@@ -295,8 +337,8 @@ function MergeMenu(): JSX.Element {
           'hover:bg-bg-subtle hover:text-text aria-expanded:bg-selected aria-expanded:text-text ' +
           FOCUS_RING
         }
-        aria-label={t('sheet.merge.more')}
-        title={t('sheet.merge.more')}
+        aria-label={props.mas}
+        title={props.mas}
         aria-haspopup="true"
         aria-expanded={open}
         disabled={bloqueado}
@@ -308,16 +350,17 @@ function MergeMenu(): JSX.Element {
       {open && (
         // Grupo de botones y no `role="menu"`, como los demás popovers de la cinta: un menú
         // ARIA promete flechas, Inicio/Fin y foco itinerante, y aquí se recorre con Tab.
-        <div role="group" aria-label={t('group.merge')} class={`${POPOVER_SHELL} left-0 w-56 p-1`}>
-          {MERGE_OPCIONES.map((o) => (
+        <div role="group" aria-label={props.mas} class={`${POPOVER_SHELL} left-0 w-56 p-1`}>
+          {props.opciones.map((o) => (
             <button
               key={o.value}
               type="button"
               class={MENU_ITEM}
+              aria-pressed={props.puesta === undefined ? undefined : props.puesta === o.value}
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => {
                 setOpen(false);
-                dispatchSheetCommand('merge', o.value);
+                props.onSelect(o.value);
               }}
             >
               <EditorIcon name={o.icon} />

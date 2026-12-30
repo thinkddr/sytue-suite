@@ -16,7 +16,7 @@
 // pantallas medidas traen respuestas 403 del servicio. Eso NO invalida las medidas de
 // cromo —menú, cabecera, filtros, estado vacío, que es lo que se pinta igual—, pero
 // quiere decir que **no hay ni una fila de tabla real medida**: el alto de fila sale de
-// `ui.AltoFilaTabla()`, que es de hoja y ya tiene su propio guardián.
+// `ui.AltoFilaTabla`, que es de hoja y ya tiene su propio guardián.
 //
 // # NO HAY UNA PANTALLA POR MÓDULO
 //

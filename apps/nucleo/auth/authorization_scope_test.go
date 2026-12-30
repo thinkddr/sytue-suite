@@ -36,7 +36,7 @@ func TestAuthorizationScopeRejectsHeaderReplacementAndABA(t *testing.T) {
 	if RequestAuthorizationScope(ctx) != scope || RequestAuthorizationScope(context.Background()) != nil {
 		t.Fatal("opaque scope was not carried only by its request context")
 	}
-	session.PonerApariencia("graphite", "round")
+	session.PonerColorDeOrg("graphite")
 	if !scope.Current("Bearer " + token) {
 		t.Fatal("appearance changed the authorization identity")
 	}

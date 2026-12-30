@@ -1,0 +1,172 @@
+{
+  "nombres": ["Página", "Páginas", "Fecha", "Hora", "Libro", "Hoja"],
+  "zonas": [
+    {
+      "nota": "campos",
+      "crudo": "&A   &P / &N",
+      "sana": "&A   &P / &N",
+      "texto": "[Hoja]   [Página] / [Páginas]"
+    },
+    {
+      "nota": "todos los campos",
+      "crudo": "&D &T &F",
+      "sana": "&D &T &F",
+      "texto": "[Fecha] [Hora] [Libro]"
+    },
+    {
+      "nota": "un & de verdad",
+      "crudo": "Pérez && Hijos",
+      "sana": "Pérez && Hijos",
+      "texto": "Pérez & Hijos"
+    },
+    {
+      "nota": "en negrita y cursiva desde el principio",
+      "crudo": "&B&ITotal",
+      "sana": "&B&ITotal",
+      "texto": "Total",
+      "b": true,
+      "i": true
+    },
+    {
+      "nota": "solo una parte en negrita",
+      "crudo": "Total &Bneto&B final",
+      "sana": "Total &Bneto&B final",
+      "texto": "Total [b]neto[b] final"
+    },
+    {
+      "nota": "la negrita y la cursiva de una fuente, y la fuente fuera",
+      "crudo": "&\"Arial,Bold Italic\"Sytue&\"Arial,Regular\" One",
+      "sana": "&B&ISytue&B&I One",
+      "texto": "Sytue[b][i] One",
+      "b": true,
+      "i": true
+    },
+    {
+      "nota": "la negrita de un Excel en español",
+      "crudo": "&\"-,Negrita\"Sytue",
+      "sana": "&BSytue",
+      "texto": "Sytue",
+      "b": true
+    },
+    {
+      "nota": "tamaño y color",
+      "crudo": "&14&Kff0000Rojo",
+      "sana": "&14&KFF0000Rojo",
+      "texto": "[14][#FF0000]Rojo"
+    },
+    {
+      "nota": "una cifra tras el tamaño lleva un espacio",
+      "crudo": "&12 2026",
+      "sana": "&12 2026",
+      "texto": "[12] 2026"
+    },
+    {
+      "nota": "un color del tema es negro",
+      "crudo": "&K01+000Tema",
+      "sana": "Tema",
+      "texto": "Tema"
+    },
+    {
+      "nota": "subrayado, doble y tachado",
+      "crudo": "&Uuno&U &Edos&E &Stres&S",
+      "sana": "&Uuno&U &Udos&U &Stres",
+      "texto": "uno[u] [u]dos[u] [s]tres",
+      "u": true
+    },
+    {
+      "nota": "el número de página con una suma",
+      "crudo": "&P+1 &P-2",
+      "sana": "&P+1 &P-2",
+      "texto": "[Página]+1 [Página]-2"
+    },
+    {
+      "nota": "una imagen, un superíndice y un & suelto, fuera",
+      "crudo": "&Gm&X2&X &",
+      "sana": "m2 ",
+      "texto": "m2 "
+    },
+    {
+      "nota": "dos renglones, sin controles",
+      "crudo": "uno\r\ndos\ttres\u0001",
+      "sana": "uno\ndos tres",
+      "texto": "uno\ndos tres"
+    },
+    {
+      "nota": "códigos que no cambian nada",
+      "crudo": "&B&B&12&12a&B",
+      "sana": "&12a",
+      "texto": "[12]a"
+    },
+    { "nota": "en blanco", "crudo": "  \n&B ", "sana": "", "texto": "" },
+    {
+      "nota": "un tamaño que no existe",
+      "crudo": "&0a&999b",
+      "sana": "ab",
+      "texto": "ab"
+    }
+  ],
+  "textos": [
+    {
+      "nota": "los campos, en cualquier caja",
+      "texto": "[página] de [PÁGINAS]",
+      "zona": "&P de &N"
+    },
+    {
+      "nota": "corchetes que no son un campo",
+      "texto": "[Anexo] [] [[Hoja]",
+      "zona": "[Anexo] [] [&A"
+    },
+    {
+      "nota": "un & y una cifra tras el tamaño",
+      "texto": "[12]2026 & [500]",
+      "zona": "&12 2026 && [500]"
+    },
+    {
+      "nota": "lo de los botones, delante",
+      "texto": "a[b]b",
+      "b": true,
+      "u": true,
+      "zona": "&B&Ua&Bb"
+    },
+    { "nota": "color", "texto": "[#00ff7f]x", "zona": "&K00FF7Fx" },
+    { "nota": "nada", "texto": "", "b": true, "zona": "" }
+  ],
+  "sanear": [
+    {
+      "nota": "lo de serie no se guarda",
+      "v": { "footer": ["", "&A   &P / &N", ""] },
+      "sano": null
+    },
+    { "nota": "en blanco sí: no sale nada", "v": {}, "sano": {} },
+    { "nota": "cualquier cosa", "v": "x", "sano": null },
+    {
+      "nota": "tipos y sitios de más",
+      "v": { "header": [1, "a", null, "b"], "footer": "x", "otro": 1 },
+      "sano": { "header": ["", "a", ""] }
+    },
+    {
+      "nota": "la primera, en blanco, y las pares",
+      "v": {
+        "header": ["a", "", ""],
+        "first": { "header": [] },
+        "even": { "footer": ["", "", "&P"] }
+      },
+      "sano": {
+        "header": ["a", "", ""],
+        "first": {},
+        "even": { "footer": ["", "", "&P"] }
+      }
+    },
+    {
+      "nota": "una primera que no es nada",
+      "v": { "header": ["a"], "first": 3, "even": null },
+      "sano": { "header": ["a", "", ""] }
+    }
+  ],
+  "largo": {
+    "nota": "las tres juntas no pasan de 240: se corta por el final y sin partir un código",
+    "trozo": "&&ñ𝄞",
+    "veces": 40,
+    "largos": [200, 40, 0]
+  }
+}

@@ -42,7 +42,7 @@ func TestRecordatoriosPorRESTLlegaALaColaYConservaLosAjenos(t *testing.T) {
 	if got, err := svc.EventReminders(ctx, ev); err != nil || !reflect.DeepEqual(got, []int{15}) {
 		t.Fatalf("EventReminders tras crear = %v, %v; quiero [15]", got, err)
 	}
-	vencidos, err := svc.DueReminders(ctx, ownerSub, inicio, nil, 50)
+	vencidos, err := svc.DueReminders(ctx, store.Persona{Sub: ownerSub}, inicio, nil, 50)
 	if err != nil || len(vencidos) != 1 || !vencidos[0].TriggerAt.Equal(inicio.Add(-15*time.Minute)) {
 		t.Fatalf("la cola no ve el recordatorio creado por REST: %v %+v", err, vencidos)
 	}
@@ -67,7 +67,7 @@ func TestRecordatoriosPorRESTLlegaALaColaYConservaLosAjenos(t *testing.T) {
 	if got, _ := svc.EventReminders(ctx, ev); !reflect.DeepEqual(got, []int{60}) {
 		t.Fatalf("EventReminders tras editar = %v; quiero [60]", got)
 	}
-	vencidos, err = svc.DueReminders(ctx, ownerSub, inicio, nil, 50)
+	vencidos, err = svc.DueReminders(ctx, store.Persona{Sub: ownerSub}, inicio, nil, 50)
 	if err != nil || len(vencidos) != 2 {
 		t.Fatalf("la cola tras editar: %v %+v (quiero el de 60 min y el de correo)", err, vencidos)
 	}

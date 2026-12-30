@@ -67,7 +67,7 @@ func TestLaMarcaDeFormaAlJuntarParches(t *testing.T) {
 			t.Errorf("%s: forma %v, quiere %v", x.Nota, g, quiero)
 		}
 		// La que ya hay no se quita ni se baja: la puede haber puesto una versión posterior.
-		if g := formasDe(t, aplicarT(t, con(x.Hoja, `"forma":3,`), celda))[0]; g != 3.0 {
+		if g := formasDe(t, aplicarT(t, con(x.Hoja, `"forma":3,`), celda))[0]; g != max(3, x.Sale) {
 			t.Errorf("%s: la forma 3 pasa a %v", x.Nota, g)
 		}
 	}

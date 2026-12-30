@@ -208,8 +208,24 @@ func rasterizaCon(svg []byte, w, h int, impares []int) *image.NRGBA {
 		icono.SVGPaths[i].DrawTransformed(trazador, 1, icono.Transform)
 	}
 
+	return sinPremultiplicar(rgba)
+}
+
+// sinPremultiplicar es `rgba` con el color suelto de su opacidad: lo mismo que da `draw.Draw`, que
+// para esta pareja no tiene atajo y pregunta punto a punto. En un icono casi todo es
+// transparente u opaco, y eso se copia tal cual.
+func sinPremultiplicar(rgba *image.RGBA) *image.NRGBA {
 	out := image.NewNRGBA(rgba.Bounds())
-	draw.Draw(out, rgba.Bounds(), rgba, rgba.Bounds().Min, draw.Src)
+	copy(out.Pix, rgba.Pix)
+	for i := 3; i < len(out.Pix); i += 4 {
+		a := uint32(out.Pix[i])
+		if a == 0 || a == 0xff {
+			continue
+		}
+		for k := i - 3; k < i; k++ {
+			out.Pix[k] = uint8(uint32(out.Pix[k]) * 0x101 * 0xffff / (a * 0x101) >> 8 & 0xff)
+		}
+	}
 	return out
 }
 

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	officemodel "git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -275,6 +276,9 @@ func TestDocsComentarios(t *testing.T) {
 	if _, err := d.CreateCellComment(ctx, "d1", "Revisa", AnclaCelda{Hoja: "h:Datos", Fila: "t4", Col: "t1", Text: "B5"}); err != nil {
 		t.Fatalf("crear en una celda: %v", err)
 	}
+	if _, err := d.CreateSlideComment(ctx, "d1", "Más grande", AnclaDiapo{Diapo: "s3", Text: "Diapositiva 3"}); err != nil {
+		t.Fatalf("crear en una diapositiva: %v", err)
+	}
 	if err := d.ResolveComment(ctx, "d1", "c1", true); err != nil {
 		t.Fatalf("resolver: %v", err)
 	}
@@ -286,11 +290,23 @@ func TestDocsComentarios(t *testing.T) {
 		`POST /api/v1/documents/d1/comments? {"body":"Sí","parent_id":"c1"}`,
 		`POST /api/v1/documents/d1/comments? {"anchor":{"mark":"m7","text":"la cita"},"body":"Ojo"}`,
 		`POST /api/v1/documents/d1/comments? {"anchor":{"hoja":"h:Datos","fila":"t4","col":"t1","text":"B5"},"body":"Revisa"}`,
+		`POST /api/v1/documents/d1/comments? {"anchor":{"slide":"s3","text":"Diapositiva 3"},"body":"Más grande"}`,
 		`PUT /api/v1/documents/d1/comments/c1/resolve? {"resolved":true}`,
 		"DELETE /api/v1/documents/d1/comments/c2? ",
 	}
 	if !slices.Equal(visto, quiero) {
 		t.Errorf("peticiones:\n%q\nquiero:\n%q", visto, quiero)
+	}
+}
+
+func TestElAnclaDeDiapositivaDeUnComentario(t *testing.T) {
+	for _, mala := range []string{``, `null`, `{"text":"x"}`, `{"slide":""}`, `{"slide":3}`, `{"hoja":"h"}`} {
+		if a, ok := (DocComment{Anchor: json.RawMessage(mala)}).AnclaDiapo(); ok {
+			t.Errorf("%s se lee como %+v", mala, a)
+		}
+	}
+	if a, ok := (DocComment{Anchor: json.RawMessage(`{"slide":"s3","text":"Diapositiva 3"}`)}).AnclaDiapo(); !ok || a != (AnclaDiapo{"s3", "Diapositiva 3"}) {
+		t.Errorf("se lee %+v, %v", a, ok)
 	}
 }
 
@@ -602,7 +618,14 @@ func TestDocsExportPDFSimplePideAccessibleFalse(t *testing.T) {
 	if _, err := d.Export(context.Background(), "d1", "pdf"); err != nil {
 		t.Fatal(err)
 	}
-	if len(cuerpos) != 2 || cuerpos[0] != `{"format":"pdf","accessible":false}` || cuerpos[1] != `{"format":"pdf"}` {
+	if _, err := d.ExportPDFReparto(context.Background(), "d1", officemodel.ImpresionDiapos{Reparto: "6"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := d.ExportPDFReparto(context.Background(), "d1", officemodel.ImpresionDiapos{Ocultas: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(cuerpos) != 4 || cuerpos[0] != `{"format":"pdf","accessible":false}` || cuerpos[1] != `{"format":"pdf"}` ||
+		cuerpos[2] != `{"format":"pdf","layout":"6"}` || cuerpos[3] != `{"format":"pdf","hidden":true}` {
 		t.Errorf("cuerpos = %q", cuerpos)
 	}
 }

@@ -284,7 +284,7 @@ export const fr: AppCatalog<typeof en> = {
     'Cette action ne peut pas s’appliquer à plusieurs enregistrements à la fois.',
   'error.code.noIds': 'Sélectionnez au moins un enregistrement.',
   'error.code.invalidBasesConnection':
-    'Cette connexion Sytue Bases n’est pas valable pour l’ERP : elle a peut-être été révoquée, a expiré ou appartient à un autre produit ou à une autre organisation.',
+    'Cette connexion Sytue Dashboards n’est pas valable pour l’ERP : elle a peut-être été révoquée, a expiré ou appartient à un autre produit ou à une autre organisation.',
   'error.code.attachmentType':
     'Importez un PDF, une image (JPEG, PNG ou WebP) ou le XML d’une facture électronique.',
   'error.code.attachmentTooLarge': 'Le fichier dépasse 10 Mo.',

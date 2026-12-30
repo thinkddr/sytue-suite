@@ -9,7 +9,6 @@ import (
 
 	"fyne.io/fyne/v2"
 
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -31,12 +30,6 @@ func (w ventanaSeguraNotes) Canvas() fyne.Canvas { return w.lienzo }
 
 func TestLaRotacionDeNotesMideLaHojaDentroDelAreaSegura(t *testing.T) {
 	t.Cleanup(ui.TactilDePrueba(true))
-	original := "carril"
-	if tema.EsMarco() {
-		original = "marco"
-	}
-	t.Cleanup(func() { tema.ElegirForma(original) })
-	tema.ElegirForma("marco")
 	p, w := montarCaptura(t, 390, 844, "list")
 	c := &lienzoSeguroNotes{Canvas: w.Canvas(), tam: fyne.NewSize(390, 844)}
 	p.win = ventanaSeguraNotes{Window: w, lienzo: c}

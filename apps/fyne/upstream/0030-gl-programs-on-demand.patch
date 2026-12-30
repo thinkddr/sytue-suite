@@ -1,0 +1,1193 @@
+From 3b89dbc6b1052e602fc0779da1eb75b0279bd4b1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 20:23:57 +0000
+Subject: [PATCH] perf(painter): build each GL program the first time it is
+ used
+
+The GL painters compiled all ten shader programs when a window opened. Most
+apps draw with four of them (textures, rectangles, round rectangles and
+lines), and every program costs start-up time and driver memory for as long
+as the context lives: with Mesa's software driver about 6 ms and 1.5 MB each.
+
+useProgram builds a program the first time something is drawn with it, from
+one table that the desktop, embedded systems, web and mobile painters now
+share. On mobile, Init still builds the texture program, so a context that is
+not usable yet is found there as before. A program that fails to build while
+drawing leaves out that shape and is tried again on the next frame, and one
+that was cut short by iOS moving to the background is not kept.
+
+createProgramFromSource now clears the GL errors left by earlier drawing,
+which release builds never read. One of them would have failed a good program
+built in the middle of a frame, as it could already do to an app's shader.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FMTESDjwEd6Z58pBiq
+---
+ internal/painter/gl/draw.go                  | 138 +++++++++++--------
+ internal/painter/gl/gl_core.go               |  76 +---------
+ internal/painter/gl/gl_es.go                 |  76 +---------
+ internal/painter/gl/gl_gomobile.go           | 118 +++++-----------
+ internal/painter/gl/gl_gomobile_init_test.go |  78 +++++++++--
+ internal/painter/gl/gl_wasm.go               |  76 +---------
+ internal/painter/gl/painter.go               |  81 ++++-------
+ internal/painter/gl/programs.go              |  95 +++++++++++++
+ internal/painter/gl/programs_test.go         |  90 ++++++++++++
+ internal/painter/gl/shaders.go               |   3 +
+ internal/painter/gl/shaders_es.go            |   3 +
+ 11 files changed, 422 insertions(+), 412 deletions(-)
+ create mode 100644 internal/painter/gl/programs.go
+ create mode 100644 internal/painter/gl/programs_test.go
+
+diff --git a/internal/painter/gl/draw.go b/internal/painter/gl/draw.go
+index e2d32aa..29ffd75 100644
+--- a/internal/painter/gl/draw.go
++++ b/internal/painter/gl/draw.go
+@@ -109,20 +109,23 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 	points[4], points[9] = points[9], points[4]
+ 	points[14], points[19] = points[19], points[14]
+ 
+-	p.ctx.UseProgram(p.blurProgram.ref)
+-	p.updateBuffer(p.blurProgram.buff, points)
+-	p.UpdateVertexArray(p.blurProgram, "vert", 3, 5, 0)
+-	p.UpdateVertexArray(p.blurProgram, "vertTexCoord", 2, 5, 3)
++	program, ok := p.useProgram(programBlur)
++	if !ok {
++		return
++	}
++	p.updateBuffer(program.buff, points)
++	p.UpdateVertexArray(program, "vert", 3, 5, 0)
++	p.UpdateVertexArray(program, "vertTexCoord", 2, 5, 3)
+ 
+ 	p.ctx.BlendFunc(one, oneMinusSrcAlpha)
+ 	p.logError()
+ 
+ 	cornerRadius := fyne.Min(paint.GetMaximumRadius(b.Size()), b.CornerRadius)
+-	p.SetUniform1f(p.blurProgram, "cornerRadius", roundToPixel(cornerRadius*p.pixScale, 1.0))
+-	p.SetUniform2f(p.blurProgram, "size", float32(bw), float32(bh))
++	p.SetUniform1f(program, "cornerRadius", roundToPixel(cornerRadius*p.pixScale, 1.0))
++	p.SetUniform2f(program, "size", float32(bw), float32(bh))
+ 
+-	p.SetUniform1f(p.blurProgram, "radius", kernelRadius)
+-	p.SetUniform1f(p.blurProgram, "sampleScale", sampleScale)
++	p.SetUniform1f(program, "radius", kernelRadius)
++	p.SetUniform1f(program, "sampleScale", sampleScale)
+ 
+ 	// Bind kernel texture to unit 1.
+ 	p.ctx.ActiveTexture(texture1)
+@@ -133,13 +136,13 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 	p.ctx.BindTexture(texture2D, p.blurSnapTex)
+ 
+ 	// Set sampler uniforms.
+-	p.SetUniform1i(p.blurProgram, "tex", 0)
+-	p.SetUniform1i(p.blurProgram, "kernelTex", 1)
++	p.SetUniform1i(program, "tex", 0)
++	p.SetUniform1i(program, "kernelTex", 1)
+ 
+ 	// Horizontal Blur
+ 	// Draw horizontal blur over the background. Use gl: one, gl: zero to replace the screen content.
+ 	p.ctx.BlendFunc(one, zero)
+-	p.SetUniform2f(p.blurProgram, "direction", 1.0/float32(bw), 0.0)
++	p.SetUniform2f(program, "direction", 1.0/float32(bw), 0.0)
+ 
+ 	p.ctx.DrawArrays(triangleStrip, 0, 4)
+ 
+@@ -150,7 +153,7 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 	// Draw vertical blur using the horizontally-blurred texture.
+ 	// Use one, zero since it replaces the exact same rect we just copied from.
+ 	p.ctx.BlendFunc(one, zero)
+-	p.SetUniform2f(p.blurProgram, "direction", 0.0, 1.0/float32(bh))
++	p.SetUniform2f(program, "direction", 0.0, 1.0/float32(bh))
+ 
+ 	p.ctx.DrawArrays(triangleStrip, 0, 4)
+ 	p.logError()
+@@ -158,11 +161,13 @@ func (p *painter) drawBlur(b *canvas.Blur, pos fyne.Position, frame fyne.Size) {
+ 
+ func (p *painter) drawCircle(circle *canvas.Circle, pos fyne.Position, frame fyne.Size) {
+ 	radius := paint.GetMaximumRadius(circle.Size())
+-	program := p.roundRectangleProgram
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecSquareCoords(pos, circle, frame, circle.Shadow)
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programRoundRectangle)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -233,20 +238,23 @@ func (p *painter) drawLine(line *canvas.Line, pos fyne.Position, frame fyne.Size
+ 		return
+ 	}
+ 	points, halfWidth, feather := p.lineCoords(pos, line.Position1, line.Position2, line.StrokeWidth, 0.5, frame)
+-	p.ctx.UseProgram(p.lineProgram.ref)
+-	p.updateBuffer(p.lineProgram.buff, points)
+-	p.UpdateVertexArray(p.lineProgram, "vert", 2, 4, 0)
+-	p.UpdateVertexArray(p.lineProgram, "normal", 2, 4, 2)
++	program, ok := p.useProgram(programLine)
++	if !ok {
++		return
++	}
++	p.updateBuffer(program.buff, points)
++	p.UpdateVertexArray(program, "vert", 2, 4, 0)
++	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+ 
+ 	p.ctx.BlendFunc(srcAlpha, oneMinusSrcAlpha)
+ 	p.logError()
+ 
+ 	r, g, b, a := getFragmentColor(line.StrokeColor)
+-	p.SetUniform4f(p.lineProgram, "color", r, g, b, a)
++	p.SetUniform4f(program, "color", r, g, b, a)
+ 
+-	p.SetUniform1f(p.lineProgram, "lineWidth", halfWidth)
++	p.SetUniform1f(program, "lineWidth", halfWidth)
+ 
+-	p.SetUniform1f(p.lineProgram, "feather", feather)
++	p.SetUniform1f(program, "feather", feather)
+ 
+ 	p.ctx.DrawArrays(triangles, 0, 6)
+ 	p.logError()
+@@ -259,8 +267,10 @@ func (p *painter) drawBezierCurve(bezierCurve *canvas.BezierCurve, pos fyne.Posi
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoords(pos, bezierCurve, frame, 0.0, canvas.Shadow{})
+-	program := p.bezierCurveProgram
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programBezierCurve)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -324,8 +334,10 @@ func (p *painter) drawArbitraryPolygon(polygon *canvas.ArbitraryPolygon, pos fyn
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
+-	program := p.arbitraryPolygonProgram
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programArbitraryPolygon)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -460,13 +472,8 @@ func (p *painter) shaderProgram(shader *canvas.Shader) (*shaderState, bool) {
+ 	}
+ 
+ 	state := &shaderState{
+-		program: programState{
+-			ref:        ref,
+-			buff:       p.createBuffer(16),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		},
+-		valid: true,
++		program: p.newProgramState(ref, 16),
++		valid:   true,
+ 	}
+ 	p.shaderPrograms[shader.Name] = state
+ 	return state, true
+@@ -565,16 +572,17 @@ func (p *painter) drawOblong(obj fyne.CanvasObject, fill, stroke color.Color, st
+ 	}
+ 
+ 	roundedCorners := topRightRadius != 0 || topLeftRadius != 0 || bottomRightRadius != 0 || bottomLeftRadius != 0
+-	var program programState
++	id := programRectangle
+ 	if roundedCorners {
+-		program = p.roundRectangleProgram
+-	} else {
+-		program = p.rectangleProgram
++		id = programRoundRectangle
+ 	}
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoords(pos, obj, frame, aspect, shadow)
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(id)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -661,8 +669,10 @@ func (p *painter) drawPolygon(polygon *canvas.RegularPolygon, pos fyne.Position,
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoords(pos, polygon, frame, 0.0, canvas.Shadow{})
+-	program := p.polygonProgram
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programPolygon)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -719,8 +729,10 @@ func (p *painter) drawArc(arc *canvas.Arc, pos fyne.Position, frame fyne.Size) {
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoords(pos, arc, frame, 0.0, canvas.Shadow{})
+-	program := p.arcProgram
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programArc)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -779,7 +791,6 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos fyne.Position, frame
+ 	size := ellipse.Size()
+ 	radiusX := size.Width / 2
+ 	radiusY := size.Height / 2
+-	program := p.ellipseProgram
+ 
+ 	// when rotated, the ellipse needs more space
+ 	// add half the difference between width and height as padding
+@@ -795,7 +806,10 @@ func (p *painter) drawEllipse(ellipse *canvas.Ellipse, pos fyne.Position, frame
+ 
+ 	// Vertex: BEG
+ 	bounds, points := p.vecRectCoordsWithPad(pos, ellipse, frame, -xPad, -yPad, ellipse.Shadow)
+-	p.ctx.UseProgram(program.ref)
++	program, ok := p.useProgram(programEllipse)
++	if !ok {
++		return
++	}
+ 	p.updateBuffer(program.buff, points)
+ 	p.UpdateVertexArray(program, "vert", 2, 4, 0)
+ 	p.UpdateVertexArray(program, "normal", 2, 4, 2)
+@@ -936,15 +950,18 @@ func (p *painter) drawTextureRegion(texture Texture, pos fyne.Position, size, fr
+ 	points, insets := p.rectCoords(size, pos, frame, canvas.ImageFillStretch, 1, 0)
+ 	inner, _ := rectInnerCoords(size, pos, canvas.ImageFillStretch, 1)
+ 
+-	p.ctx.UseProgram(p.program.ref)
+-	p.updateBuffer(p.program.buff, points)
+-	p.UpdateVertexArray(p.program, "vert", 3, 5, 0)
+-	p.UpdateVertexArray(p.program, "vertTexCoord", 2, 5, 3)
++	program, ok := p.useProgram(programSimple)
++	if !ok {
++		return
++	}
++	p.updateBuffer(program.buff, points)
++	p.UpdateVertexArray(program, "vert", 3, 5, 0)
++	p.UpdateVertexArray(program, "vertTexCoord", 2, 5, 3)
+ 
+-	p.SetUniform1f(p.program, "cornerRadius", 0)
+-	p.SetUniform2f(p.program, "size", inner.Width*p.pixScale, inner.Height*p.pixScale)
+-	p.SetUniform4f(p.program, "inset", insets[0], insets[1], insets[2], insets[3])
+-	p.SetUniform1f(p.program, "alpha", 1.0)
++	p.SetUniform1f(program, "cornerRadius", 0)
++	p.SetUniform2f(program, "size", inner.Width*p.pixScale, inner.Height*p.pixScale)
++	p.SetUniform4f(program, "inset", insets[0], insets[1], insets[2], insets[3])
++	p.SetUniform1f(program, "alpha", 1.0)
+ 
+ 	p.ctx.BlendFunc(one, oneMinusSrcAlpha)
+ 	p.logError()
+@@ -979,18 +996,21 @@ func (p *painter) drawTextureWithDetails(o fyne.CanvasObject, creator func(canva
+ 	points, insets := p.rectCoords(size, pos, frame, fill, aspect, pad)
+ 	inner, _ := rectInnerCoords(size, pos, fill, aspect)
+ 
+-	p.ctx.UseProgram(p.program.ref)
+-	p.updateBuffer(p.program.buff, points)
+-	p.UpdateVertexArray(p.program, "vert", 3, 5, 0)
+-	p.UpdateVertexArray(p.program, "vertTexCoord", 2, 5, 3)
++	program, ok := p.useProgram(programSimple)
++	if !ok {
++		return
++	}
++	p.updateBuffer(program.buff, points)
++	p.UpdateVertexArray(program, "vert", 3, 5, 0)
++	p.UpdateVertexArray(program, "vertTexCoord", 2, 5, 3)
+ 
+ 	// Set corner radius and texture size in pixels
+ 	cornerRadius = fyne.Min(paint.GetMaximumRadius(size), cornerRadius)
+-	p.SetUniform1f(p.program, "cornerRadius", cornerRadius*p.pixScale)
+-	p.SetUniform2f(p.program, "size", inner.Width*p.pixScale, inner.Height*p.pixScale)
+-	p.SetUniform4f(p.program, "inset", insets[0], insets[1], insets[2], insets[3]) // texture coordinate insets (minX, minY, maxX, maxY)
++	p.SetUniform1f(program, "cornerRadius", cornerRadius*p.pixScale)
++	p.SetUniform2f(program, "size", inner.Width*p.pixScale, inner.Height*p.pixScale)
++	p.SetUniform4f(program, "inset", insets[0], insets[1], insets[2], insets[3]) // texture coordinate insets (minX, minY, maxX, maxY)
+ 
+-	p.SetUniform1f(p.program, "alpha", alpha)
++	p.SetUniform1f(program, "alpha", alpha)
+ 
+ 	p.ctx.BlendFunc(one, oneMinusSrcAlpha)
+ 	p.logError()
+diff --git a/internal/painter/gl/gl_core.go b/internal/painter/gl/gl_core.go
+index e363014..498ee68 100644
+--- a/internal/painter/gl/gl_core.go
++++ b/internal/painter/gl/gl_core.go
+@@ -70,6 +70,12 @@ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
+ 
+ func resetCompiledPrograms() {}
+ 
++func (p *painter) programBuilt() bool { return true }
++
++func (p *painter) programFailed(err error) {
++	panic(err)
++}
++
+ func (p *painter) Init() {
+ 	p.ctx = &coreContext{}
+ 	err := gl.Init()
+@@ -82,75 +88,7 @@ func (p *painter) Init() {
+ 	gl.Disable(gl.DEPTH_TEST)
+ 	gl.Enable(gl.BLEND)
+ 	p.logError()
+-	p.program = programState{
+-		ref:        p.createProgram("simple"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.blurProgram = programState{
+-		ref:        p.createProgram("blur"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.lineProgram = programState{
+-		ref:        p.createProgram("line"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.rectangleProgram = programState{
+-		ref:        p.createProgram("rectangle"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.roundRectangleProgram = programState{
+-		ref:        p.createProgram("round_rectangle"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.polygonProgram = programState{
+-		ref:        p.createProgram("polygon"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arcProgram = programState{
+-		ref:        p.createProgram("arc"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.bezierCurveProgram = programState{
+-		ref:        p.createProgram("bezier_curve"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arbitraryPolygonProgram = programState{
+-		ref:        p.createProgram("arbitrary_polygon"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.ellipseProgram = programState{
+-		ref:        p.createProgram("ellipse"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
++	p.programs = new(programSet)
+ }
+ 
+ type coreContext struct{}
+diff --git a/internal/painter/gl/gl_es.go b/internal/painter/gl/gl_es.go
+index 4576dd0..590f88d 100644
+--- a/internal/painter/gl/gl_es.go
++++ b/internal/painter/gl/gl_es.go
+@@ -70,6 +70,12 @@ var textureFilterToGL = [...]int32{gl.LINEAR, gl.NEAREST, gl.LINEAR}
+ 
+ func resetCompiledPrograms() {}
+ 
++func (p *painter) programBuilt() bool { return true }
++
++func (p *painter) programFailed(err error) {
++	panic(err)
++}
++
+ func (p *painter) Init() {
+ 	p.ctx = &esContext{}
+ 	err := gl.Init()
+@@ -82,75 +88,7 @@ func (p *painter) Init() {
+ 	gl.Disable(gl.DEPTH_TEST)
+ 	gl.Enable(gl.BLEND)
+ 	p.logError()
+-	p.program = programState{
+-		ref:        p.createProgram("simple_es"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.blurProgram = programState{
+-		ref:        p.createProgram("blur_es"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.lineProgram = programState{
+-		ref:        p.createProgram("line_es"),
+-		buff:       p.createBuffer(24),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.rectangleProgram = programState{
+-		ref:        p.createProgram("rectangle_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.roundRectangleProgram = programState{
+-		ref:        p.createProgram("round_rectangle_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.polygonProgram = programState{
+-		ref:        p.createProgram("polygon_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arcProgram = programState{
+-		ref:        p.createProgram("arc_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.bezierCurveProgram = programState{
+-		ref:        p.createProgram("bezier_curve_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arbitraryPolygonProgram = programState{
+-		ref:        p.createProgram("arbitrary_polygon_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.ellipseProgram = programState{
+-		ref:        p.createProgram("ellipse_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
++	p.programs = new(programSet)
+ }
+ 
+ type esContext struct{}
+diff --git a/internal/painter/gl/gl_gomobile.go b/internal/painter/gl/gl_gomobile.go
+index e9ba3e6..6249783 100644
+--- a/internal/painter/gl/gl_gomobile.go
++++ b/internal/painter/gl/gl_gomobile.go
+@@ -57,14 +57,14 @@ type (
+ 	Uniform gl.Uniform
+ )
+ 
+-// maxInitFailures is how many times in a row the shaders may fail to build before Init
+-// gives up. A failure is nearly always transient on mobile (iOS moving to the background
+-// or tearing the context down mid-Init): the next foreground paint retries. Only one
+-// that keeps happening is a real fault, and only that one stops the app.
++// maxInitFailures is how many times in a row the shaders may fail to build before the
++// painter gives up. A failure is nearly always transient on mobile (iOS moving to the
++// background or tearing the context down mid-frame): the next foreground paint retries.
++// Only one that keeps happening is a real fault, and only that one stops the app.
+ const maxInitFailures = 3
+ 
+ var (
+-	compiled          []programState // avoid multiple compilations with the re-used mobile GUI context
++	compiled          *programSet // avoid multiple compilations with the re-used mobile GUI context
+ 	initFailures      int
+ 	noBuffer          = Buffer{}
+ 	noProgram         = Program{}
+@@ -80,52 +80,6 @@ func resetCompiledPrograms() {
+ 	compiled = nil
+ }
+ 
+-// clearGLErrors reads the error flags GL keeps until they are read. The loop is bounded:
+-// a lost context can report an error forever.
+-func clearGLErrors(ctx context) {
+-	for range 8 {
+-		if ctx.GetError() == 0 {
+-			return
+-		}
+-	}
+-}
+-
+-func (p *painter) tryCompileMobilePrograms() ([]programState, error) {
+-	specs := []struct {
+-		name    string
+-		bufSize int
+-	}{
+-		{"simple_es", 20},
+-		{"blur_es", 20},
+-		{"line_es", 24},
+-		{"rectangle_es", 16},
+-		{"round_rectangle_es", 16},
+-		{"polygon_es", 16},
+-		{"arc_es", 16},
+-		{"bezier_curve_es", 16},
+-		{"arbitrary_polygon_es", 16},
+-		{"ellipse_es", 16},
+-	}
+-	progs := make([]programState, len(specs))
+-	for i, spec := range specs {
+-		vertexSrc, fragmentSrc := shaderSourceNamed(spec.name)
+-		if vertexSrc == nil {
+-			panic("shader not found: " + spec.name)
+-		}
+-		ref, err := p.createProgramFromSource(vertexSrc, fragmentSrc)
+-		if err != nil {
+-			return nil, err
+-		}
+-		progs[i] = programState{
+-			ref:        ref,
+-			buff:       p.createBuffer(spec.bufSize),
+-			uniforms:   make(map[string]*uniformState),
+-			attributes: make(map[string]Attribute),
+-		}
+-	}
+-	return progs, nil
+-}
+-
+ func (p *painter) Init() {
+ 	rawCtx, ok := p.contextProvider.Context().(gl.Context)
+ 	if !ok || rawCtx == nil {
+@@ -140,42 +94,44 @@ func (p *painter) Init() {
+ 	}
+ 	p.blurSnapTexValid = false   // reset on context recreation; old texture IDs are no longer valid
+ 	p.blurKernelTexValid = false // kernel texture must also be re-created
+-	// Release builds never read GL errors (logError), so one left over from earlier
+-	// calls on this context would make the link check below fail a good program.
+-	clearGLErrors(p.ctx)
+ 	p.glctx().Disable(gl.DepthTest)
+ 	p.glctx().Enable(gl.Blend)
+ 	if compiled == nil {
+-		progs, err := p.tryCompileMobilePrograms()
+-		if err != nil {
+-			// If iOS entered background mid-Init, GL calls return 0; abort cleanly
+-			// so the next foreground paint retries Init instead of panicking.
+-			backgrounded := p.ctx.GetInteger(maxTextureSizeParam) == 0
+-			p.ctx = nil
+-			if backgrounded {
+-				return
+-			}
+-			initFailures++
+-			if initFailures >= maxInitFailures {
+-				panic(err)
+-			}
+-			log.Println("Fyne: the GL shaders failed to build, retrying on the next frame:", err)
+-			return
+-		}
+-		compiled = progs
++		compiled = new(programSet)
++	}
++	p.programs = compiled
++	// Text and images need this one, so build it now: if the context is not usable yet,
++	// abort cleanly and let the next foreground paint retry Init.
++	if _, ok := p.useProgram(programSimple); !ok {
++		p.ctx = nil
++		p.programs = nil
++	}
++}
++
++// programBuilt reports whether a program that was built without errors can be kept. It
++// cannot when iOS moved to the background after the link: its buffer was never created.
++func (p *painter) programBuilt() bool {
++	if p.ctx.GetInteger(maxTextureSizeParam) == 0 {
++		return false
+ 	}
+ 	initFailures = 0
++	return true
++}
+ 
+-	p.program = compiled[0]
+-	p.blurProgram = compiled[1]
+-	p.lineProgram = compiled[2]
+-	p.rectangleProgram = compiled[3]
+-	p.roundRectangleProgram = compiled[4]
+-	p.polygonProgram = compiled[5]
+-	p.arcProgram = compiled[6]
+-	p.bezierCurveProgram = compiled[7]
+-	p.arbitraryPolygonProgram = compiled[8]
+-	p.ellipseProgram = compiled[9]
++// programFailed takes note of a program that could not be built. The frame goes on
++// without what it draws, and the next one tries again.
++func (p *painter) programFailed(err error) {
++	if p.ctx.GetInteger(maxTextureSizeParam) == 0 {
++		return // iOS is moving to the background, where GL calls return 0. Coming back repaints.
++	}
++	initFailures++
++	if initFailures >= maxInitFailures {
++		panic(err)
++	}
++	log.Println("Fyne: a GL shader failed to build, retrying on the next frame:", err)
++	if c, ok := p.canvas.(interface{ SetDirty() }); ok {
++		c.SetDirty()
++	}
+ }
+ 
+ type mobileContext struct {
+diff --git a/internal/painter/gl/gl_gomobile_init_test.go b/internal/painter/gl/gl_gomobile_init_test.go
+index 10da6d1..8aade6d 100644
+--- a/internal/painter/gl/gl_gomobile_init_test.go
++++ b/internal/painter/gl/gl_gomobile_init_test.go
+@@ -18,6 +18,8 @@ type fakeMobileGL struct {
+ 	staleErrors   int  // errors left over from earlier calls, until read
+ 	failingLinks  int  // link checks to fail before they pass
+ 	dropOnFailure bool // the worker drops GL calls from a failed link on (iOS backgrounded)
++	dropOnBuffer  bool // the same, from the creation of a buffer on
++	created       int  // programs created so far
+ }
+ 
+ func (f *fakeMobileGL) GetInteger(gl.Enum) int { return f.maxTexture }
+@@ -28,19 +30,27 @@ func (f *fakeMobileGL) GetError() gl.Enum {
+ 	}
+ 	return 0
+ }
+-func (f *fakeMobileGL) Disable(gl.Enum)                     {}
+-func (f *fakeMobileGL) Enable(gl.Enum)                      {}
+-func (f *fakeMobileGL) CreateShader(gl.Enum) gl.Shader      { return gl.Shader{Value: 1} }
+-func (f *fakeMobileGL) ShaderSource(gl.Shader, string)      {}
+-func (f *fakeMobileGL) CompileShader(gl.Shader)             {}
+-func (f *fakeMobileGL) GetShaderInfoLog(gl.Shader) string   { return "" }
+-func (f *fakeMobileGL) GetShaderi(gl.Shader, gl.Enum) int   { return gl.True }
+-func (f *fakeMobileGL) CreateProgram() gl.Program           { return gl.Program{Init: true, Value: 1} }
++func (f *fakeMobileGL) Disable(gl.Enum)                   {}
++func (f *fakeMobileGL) Enable(gl.Enum)                    {}
++func (f *fakeMobileGL) CreateShader(gl.Enum) gl.Shader    { return gl.Shader{Value: 1} }
++func (f *fakeMobileGL) ShaderSource(gl.Shader, string)    {}
++func (f *fakeMobileGL) CompileShader(gl.Shader)           {}
++func (f *fakeMobileGL) GetShaderInfoLog(gl.Shader) string { return "" }
++func (f *fakeMobileGL) GetShaderi(gl.Shader, gl.Enum) int { return gl.True }
++func (f *fakeMobileGL) CreateProgram() gl.Program {
++	f.created++
++	return gl.Program{Init: true, Value: 1}
++}
+ func (f *fakeMobileGL) AttachShader(gl.Program, gl.Shader)  {}
+ func (f *fakeMobileGL) LinkProgram(gl.Program)              {}
+ func (f *fakeMobileGL) GetProgramInfoLog(gl.Program) string { return "" }
+ func (f *fakeMobileGL) UseProgram(gl.Program)               {}
+-func (f *fakeMobileGL) CreateBuffer() gl.Buffer             { return gl.Buffer{Value: 1} }
++func (f *fakeMobileGL) CreateBuffer() gl.Buffer {
++	if f.dropOnBuffer {
++		f.maxTexture = 0
++	}
++	return gl.Buffer{Value: 1}
++}
+ func (f *fakeMobileGL) BindBuffer(gl.Enum, gl.Buffer)       {}
+ func (f *fakeMobileGL) BufferData(gl.Enum, []byte, gl.Enum) {}
+ func (f *fakeMobileGL) GetProgrami(gl.Program, gl.Enum) int {
+@@ -128,3 +138,53 @@ func TestMobileInit_PersistentShaderFailureStillPanics(t *testing.T) {
+ 	}()
+ 	p.Init()
+ }
++
++func TestMobileInit_BuildsOnlyTheProgramEveryWindowUses(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096}
++	p := newInitPainter(t, ctx)
++	p.Init()
++	if ctx.created != 1 {
++		t.Fatalf("Init built %d programs, want only the one for text and images", ctx.created)
++	}
++	other := NewPainter(test.NewCanvas(), &fakeContextProvider{ctx: ctx}).(*painter)
++	other.Init()
++	if ctx.created != 1 {
++		t.Fatal("a second window on the same context built its programs again")
++	}
++}
++
++func TestMobileUseProgram_FailureWhileDrawingRetries(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096}
++	p := newInitPainter(t, ctx)
++	p.Init()
++
++	ctx.failingLinks = 1
++	if _, ok := p.useProgram(programArc); ok {
++		t.Fatal("a program that failed to link was handed out")
++	}
++	if !p.IsInitialized() {
++		t.Fatal("one program that failed undid the whole painter")
++	}
++	if _, ok := p.useProgram(programArc); !ok {
++		t.Fatal("the next frame did not build the program again")
++	}
++}
++
++func TestMobileUseProgram_BackgroundedAfterTheLinkIsNotKept(t *testing.T) {
++	ctx := &fakeMobileGL{maxTexture: 4096}
++	p := newInitPainter(t, ctx)
++	p.Init()
++
++	ctx.dropOnBuffer = true
++	if _, ok := p.useProgram(programArc); ok {
++		t.Fatal("kept a program whose buffer was never created")
++	}
++	ctx.maxTexture, ctx.dropOnBuffer = 4096, false // back in the foreground
++	created := ctx.created
++	if _, ok := p.useProgram(programArc); !ok || ctx.created != created+1 {
++		t.Fatal("coming back did not build the program again")
++	}
++	if initFailures != 0 {
++		t.Fatalf("counted %d failures while backgrounded, want none", initFailures)
++	}
++}
+diff --git a/internal/painter/gl/gl_wasm.go b/internal/painter/gl/gl_wasm.go
+index 6c749e3..6205538 100644
+--- a/internal/painter/gl/gl_wasm.go
++++ b/internal/painter/gl/gl_wasm.go
+@@ -62,81 +62,19 @@ var (
+ 
+ func resetCompiledPrograms() {}
+ 
++func (p *painter) programBuilt() bool { return true }
++
++func (p *painter) programFailed(err error) {
++	panic(err)
++}
++
+ func (p *painter) Init() {
+ 	p.ctx = &xjsContext{}
+ 	p.maxTextureSize = p.ctx.GetInteger(maxTextureSizeParam)
+ 	gl.Disable(gl.DEPTH_TEST)
+ 	gl.Enable(gl.BLEND)
+ 	p.logError()
+-	p.program = programState{
+-		ref:        p.createProgram("simple_es"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.blurProgram = programState{
+-		ref:        p.createProgram("blur_es"),
+-		buff:       p.createBuffer(20),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.lineProgram = programState{
+-		ref:        p.createProgram("line_es"),
+-		buff:       p.createBuffer(24),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.rectangleProgram = programState{
+-		ref:        p.createProgram("rectangle_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.roundRectangleProgram = programState{
+-		ref:        p.createProgram("round_rectangle_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.polygonProgram = programState{
+-		ref:        p.createProgram("polygon_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arcProgram = programState{
+-		ref:        p.createProgram("arc_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.bezierCurveProgram = programState{
+-		ref:        p.createProgram("bezier_curve_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.arbitraryPolygonProgram = programState{
+-		ref:        p.createProgram("arbitrary_polygon_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
+-
+-	p.ellipseProgram = programState{
+-		ref:        p.createProgram("ellipse_es"),
+-		buff:       p.createBuffer(16),
+-		uniforms:   make(map[string]*uniformState),
+-		attributes: make(map[string]Attribute),
+-	}
++	p.programs = new(programSet)
+ }
+ 
+ type xjsContext struct{}
+diff --git a/internal/painter/gl/painter.go b/internal/painter/gl/painter.go
+index 64c4597..649b270 100644
+--- a/internal/painter/gl/painter.go
++++ b/internal/painter/gl/painter.go
+@@ -50,53 +50,35 @@ func NewPainter(c fyne.Canvas, ctx driver.WithContext) Painter {
+ }
+ 
+ type painter struct {
+-	canvas                  fyne.Canvas
+-	ctx                     context
+-	contextProvider         driver.WithContext
+-	program                 programState
+-	blurProgram             programState
+-	lineProgram             programState
+-	rectangleProgram        programState
+-	roundRectangleProgram   programState
+-	polygonProgram          programState
+-	arcProgram              programState
+-	bezierCurveProgram      programState
+-	arbitraryPolygonProgram programState
+-	ellipseProgram          programState
+-	shaderPrograms          map[string]*shaderState // lazily compiled programs for user shaders, keyed by Shader.Name
+-	texScale                float32
+-	pixScale                float32 // pre-calculate scale*texScale for each draw
+-	blurSnapTex             Texture // cached texture for GPU-side blur snapshot
+-	blurSnapTexValid        bool    // whether blurSnapTex has been allocated
+-	blurSnapW, blurSnapH    int     // size of blurSnapTex in pixels
+-	blurKernelTex           Texture // cached 1D kernel texture on GPU
+-	blurKernelTexValid      bool    // whether blurKernelTex has been allocated
+-	blurKernelRadius        float32 // radius the current kernel texture was built for
+-	fbHeight                int     // current framebuffer height in pixels
+-	maxTextureSize          int
+-	clippedTextTextures     map[*canvas.Text]clippedTextTexture
+-	viewportOffsetY         int // y of the viewport within the framebuffer (GL origin)
++	canvas               fyne.Canvas
++	ctx                  context
++	contextProvider      driver.WithContext
++	programs             *programSet             // nil until Init, then built as they are needed
++	shaderPrograms       map[string]*shaderState // lazily compiled programs for user shaders, keyed by Shader.Name
++	texScale             float32
++	pixScale             float32 // pre-calculate scale*texScale for each draw
++	blurSnapTex          Texture // cached texture for GPU-side blur snapshot
++	blurSnapTexValid     bool    // whether blurSnapTex has been allocated
++	blurSnapW, blurSnapH int     // size of blurSnapTex in pixels
++	blurKernelTex        Texture // cached 1D kernel texture on GPU
++	blurKernelTexValid   bool    // whether blurKernelTex has been allocated
++	blurKernelRadius     float32 // radius the current kernel texture was built for
++	fbHeight             int     // current framebuffer height in pixels
++	maxTextureSize       int
++	clippedTextTextures  map[*canvas.Text]clippedTextTexture
++	viewportOffsetY      int // y of the viewport within the framebuffer (GL origin)
+ }
+ 
+ // Declare conformity to Painter interface
+ var _ Painter = (*painter)(nil)
+ 
+ func (p *painter) IsInitialized() bool {
+-	return p.ctx != nil && p.program.uniforms != nil
++	return p.ctx != nil && p.programs != nil
+ }
+ 
+ func (p *painter) ResetContext() {
+ 	p.ctx = nil
+-	p.program = programState{}
+-	p.blurProgram = programState{}
+-	p.lineProgram = programState{}
+-	p.rectangleProgram = programState{}
+-	p.roundRectangleProgram = programState{}
+-	p.polygonProgram = programState{}
+-	p.arcProgram = programState{}
+-	p.bezierCurveProgram = programState{}
+-	p.arbitraryPolygonProgram = programState{}
+-	p.ellipseProgram = programState{}
++	p.programs = nil
+ 	p.shaderPrograms = nil
+ 	p.blurSnapTex = noTexture
+ 	p.blurSnapTexValid = false
+@@ -288,27 +270,14 @@ func (p *painter) compileShader(source string, shaderType uint32) (Shader, error
+ 	return shader, nil
+ }
+ 
+-func (p *painter) createProgram(shaderFilename string) Program {
+-	// Why a switch over a filename?
+-	// Because this allows for a minimal change, once we reach Go 1.16 and use go:embed instead of
+-	// fyne bundle.
+-	vertexSrc, fragmentSrc := shaderSourceNamed(shaderFilename)
+-	if vertexSrc == nil {
+-		panic("shader not found: " + shaderFilename)
+-	}
+-
+-	prog, err := p.createProgramFromSource(vertexSrc, fragmentSrc)
+-	if err != nil {
+-		panic(err)
+-	}
+-
+-	return prog
+-}
+-
+ // createProgramFromSource compiles and links the given vertex and fragment shader sources
+-// into a program. Unlike createProgram it returns an error rather than panicking, so it is
+-// safe to use with application supplied shader source that may fail to compile.
++// into a program. It returns an error rather than panicking, so it is safe to use with
++// application supplied shader source that may fail to compile.
+ func (p *painter) createProgramFromSource(vertexSrc, fragmentSrc []byte) (Program, error) {
++	// Release builds never read GL errors (logError), so one left over from earlier
++	// drawing would make the check at the end fail a good program.
++	clearGLErrors(p.ctx)
++
+ 	vertShader, err := p.compileShader(string(vertexSrc), vertexShader)
+ 	if err != nil {
+ 		return noProgram, err
+diff --git a/internal/painter/gl/programs.go b/internal/painter/gl/programs.go
+new file mode 100644
+index 0000000..8cb0e29
+--- /dev/null
++++ b/internal/painter/gl/programs.go
+@@ -0,0 +1,95 @@
++package gl
++
++// programID names one of the programs that draw Fyne's own shapes.
++type programID int
++
++const (
++	programSimple programID = iota // textures: text, images, rasters and gradients
++	programBlur
++	programLine
++	programRectangle
++	programRoundRectangle
++	programPolygon
++	programArc
++	programBezierCurve
++	programArbitraryPolygon
++	programEllipse
++
++	programCount
++)
++
++// programSpecs has the shader each program is built from, without the suffix of the
++// embedded systems versions, and how many floats the vertices of one shape take.
++var programSpecs = [programCount]struct {
++	shader  string
++	bufSize int
++}{
++	programSimple:           {"simple", 20},
++	programBlur:             {"blur", 20},
++	programLine:             {"line", 24},
++	programRectangle:        {"rectangle", 16},
++	programRoundRectangle:   {"round_rectangle", 16},
++	programPolygon:          {"polygon", 16},
++	programArc:              {"arc", 16},
++	programBezierCurve:      {"bezier_curve", 16},
++	programArbitraryPolygon: {"arbitrary_polygon", 16},
++	programEllipse:          {"ellipse", 16},
++}
++
++// programSet holds the programs built so far on one GL context.
++type programSet [programCount]programState
++
++// useProgram makes a program the current one, building it the first time something is
++// drawn with it. Most apps draw with four of the ten, and each one that is built costs
++// time at startup and about 1.5MB of driver memory for as long as the context lives.
++//
++// It reports false when the program could not be built this time, which only happens on
++// mobile (see programFailed). The caller has nothing to draw with then.
++func (p *painter) useProgram(id programID) (programState, bool) {
++	state := &p.programs[id]
++	if state.uniforms == nil {
++		built, err := p.buildProgram(id)
++		if err != nil {
++			p.programFailed(err)
++			return programState{}, false
++		}
++		if !p.programBuilt() {
++			return programState{}, false
++		}
++		*state = built
++	}
++	p.ctx.UseProgram(state.ref)
++	return *state, true
++}
++
++func (p *painter) buildProgram(id programID) (programState, error) {
++	spec := programSpecs[id]
++	vertexSrc, fragmentSrc := shaderSourceNamed(spec.shader + shaderSuffix)
++	if vertexSrc == nil {
++		panic("shader not found: " + spec.shader + shaderSuffix)
++	}
++	ref, err := p.createProgramFromSource(vertexSrc, fragmentSrc)
++	if err != nil {
++		return programState{}, err
++	}
++	return p.newProgramState(ref, spec.bufSize), nil
++}
++
++func (p *painter) newProgramState(ref Program, bufSize int) programState {
++	return programState{
++		ref:        ref,
++		buff:       p.createBuffer(bufSize),
++		uniforms:   make(map[string]*uniformState),
++		attributes: make(map[string]Attribute),
++	}
++}
++
++// clearGLErrors reads the error flags GL keeps until they are read. The loop is bounded:
++// a lost context can report an error forever.
++func clearGLErrors(ctx context) {
++	for range 8 {
++		if ctx.GetError() == 0 {
++			return
++		}
++	}
++}
+diff --git a/internal/painter/gl/programs_test.go b/internal/painter/gl/programs_test.go
+new file mode 100644
+index 0000000..bbdeb4f
+--- /dev/null
++++ b/internal/painter/gl/programs_test.go
+@@ -0,0 +1,90 @@
++package gl
++
++import (
++	"image/color"
++	"testing"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/test"
++)
++
++// fakeContext takes the calls that building a program and drawing a shape make.
++type fakeContext struct {
++	context
++
++	linked      int // programs linked so far
++	drawn       int
++	staleErrors int // errors left over from earlier calls, until read
++}
++
++func (f *fakeContext) GetError() uint32 {
++	if f.staleErrors > 0 {
++		f.staleErrors--
++		return 0x0502 // GL_INVALID_OPERATION
++	}
++	return 0
++}
++func (f *fakeContext) GetInteger(uint32) int                           { return 4096 }
++func (f *fakeContext) CreateShader(uint32) Shader                      { return noShader }
++func (f *fakeContext) ShaderSource(Shader, string)                     {}
++func (f *fakeContext) CompileShader(Shader)                            {}
++func (f *fakeContext) GetShaderInfoLog(Shader) string                  { return "" }
++func (f *fakeContext) GetShaderi(Shader, uint32) int                   { return 1 }
++func (f *fakeContext) CreateProgram() Program                          { return noProgram }
++func (f *fakeContext) AttachShader(Program, Shader)                    {}
++func (f *fakeContext) LinkProgram(Program)                             { f.linked++ }
++func (f *fakeContext) GetProgramInfoLog(Program) string                { return "" }
++func (f *fakeContext) GetProgrami(Program, uint32) int                 { return 1 }
++func (f *fakeContext) UseProgram(Program)                              {}
++func (f *fakeContext) CreateBuffer() Buffer                            { return noBuffer }
++func (f *fakeContext) BindBuffer(uint32, Buffer)                       {}
++func (f *fakeContext) BufferData(uint32, []float32, uint32)            {}
++func (f *fakeContext) BufferSubData(uint32, []float32)                 {}
++func (f *fakeContext) GetAttribLocation(Program, string) (a Attribute) { return a }
++func (f *fakeContext) EnableVertexAttribArray(Attribute)               {}
++func (f *fakeContext) GetUniformLocation(Program, string) (u Uniform)  { return u }
++func (f *fakeContext) Uniform1f(Uniform, float32)                      {}
++func (f *fakeContext) Uniform2f(Uniform, float32, float32)             {}
++func (f *fakeContext) Uniform4f(Uniform, float32, float32, float32, float32) {
++}
++func (f *fakeContext) VertexAttribPointerWithOffset(Attribute, int, uint32, bool, int, int) {}
++func (f *fakeContext) BlendFunc(uint32, uint32)                                             {}
++func (f *fakeContext) DrawArrays(uint32, int, int)                                          { f.drawn++ }
++
++func TestPainter_BuildsAProgramTheFirstTimeItDrawsWithIt(t *testing.T) {
++	ctx := &fakeContext{}
++	p := NewPainter(test.NewCanvas(), nil).(*painter)
++	p.ctx = ctx
++	p.programs = new(programSet)
++	draw := func(o fyne.CanvasObject) {
++		o.Resize(fyne.NewSize(10, 10))
++		p.drawObject(o, fyne.NewPos(0, 0), fyne.NewSize(100, 100), nil)
++	}
++
++	draw(canvas.NewRectangle(color.Black))
++	if ctx.linked != 1 {
++		t.Fatalf("a rectangle built %d programs, want only its own", ctx.linked)
++	}
++
++	// Release builds never read GL errors, so drawing can leave some behind.
++	ctx.staleErrors = 3
++	draw(canvas.NewCircle(color.Black))
++	draw(canvas.NewRectangle(color.Black))
++	draw(canvas.NewCircle(color.Black))
++	if ctx.linked != 2 {
++		t.Fatalf("two kinds of shape built %d programs, want one each", ctx.linked)
++	}
++	if ctx.drawn != 4 {
++		t.Fatalf("drew %d shapes, want all 4", ctx.drawn)
++	}
++}
++
++func TestProgramSpecs_NameAShader(t *testing.T) {
++	for id, spec := range programSpecs {
++		vert, frag := shaderSourceNamed(spec.shader + shaderSuffix)
++		if vert == nil || frag == nil || spec.bufSize == 0 {
++			t.Errorf("program %d has no shader or no buffer: %+v", id, spec)
++		}
++	}
++}
+diff --git a/internal/painter/gl/shaders.go b/internal/painter/gl/shaders.go
+index 4fe21c5..f0c65b7 100644
+--- a/internal/painter/gl/shaders.go
++++ b/internal/painter/gl/shaders.go
+@@ -8,6 +8,9 @@ import (
+ 	"fyne.io/fyne/v2/canvas"
+ )
+ 
++// shaderSuffix ends the names of the shaders of this build target.
++const shaderSuffix = ""
++
+ var (
+ 	//go:embed shaders/blur.frag
+ 	shaderBlurFrag []byte
+diff --git a/internal/painter/gl/shaders_es.go b/internal/painter/gl/shaders_es.go
+index 335ecd0..592da13 100644
+--- a/internal/painter/gl/shaders_es.go
++++ b/internal/painter/gl/shaders_es.go
+@@ -8,6 +8,9 @@ import (
+ 	"fyne.io/fyne/v2/canvas"
+ )
+ 
++// shaderSuffix ends the names of the shaders of this build target.
++const shaderSuffix = "_es"
++
+ var (
+ 	//go:embed shaders/blur_es.frag
+ 	shaderBluresFrag []byte
+-- 
+2.43.0
+

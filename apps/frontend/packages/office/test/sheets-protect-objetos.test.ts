@@ -34,6 +34,7 @@ const DE_DATOS =
 const PERMITIDOS: Record<string, string> = {
   nameset: 'los nombres son del LIBRO; el lienzo mira la protección al reescribir fórmulas',
   namedel: 'idem nameset',
+  namesfrom: 'idem nameset: solo añade nombres',
 };
 
 test('los comandos de datos que escriben celdas están vetados en hoja protegida', () => {

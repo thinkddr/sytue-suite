@@ -881,11 +881,6 @@ func (v *Vista) cargarCuenta() {
 	v.cargarAccesosConexiones(ctx, r)
 	v.cargarPrimerosPasos(ctx, r)
 	v.enUI(func() {
-		// El de pila: lo primero del nombre visible, como `index.astro` cuando la
-		// sesión no trae `given_name`.
-		if partes := strings.Fields(r.Name); len(partes) > 0 {
-			v.lanzador.Nombre = partes[0]
-		}
 		v.lanzador.PuedeAdmin = r.PuedeAdministrar()
 		apagados := make(map[string]bool, len(SoloOrganizaciones))
 		for _, clave := range SoloOrganizaciones {

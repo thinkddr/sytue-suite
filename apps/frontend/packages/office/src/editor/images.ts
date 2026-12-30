@@ -18,6 +18,7 @@
  * Ejecutar el self-test: cd apps/frontend && bun test packages/office/test/docs-images.test.ts
  */
 
+import { filtroDe, sanearCorreccion } from '@sytue/escena';
 import type { DocsKey } from '../i18n';
 
 /** Ajuste de texto de la imagen (paridad Word). */
@@ -49,6 +50,8 @@ export interface ImageModel {
   x?: number;
   y?: number;
   src?: string;
+  /** Brillo, contraste y recolorear (`correccion.ts` de @sytue/escena). */
+  tone?: string | undefined;
 }
 
 /** Ajustes de texto ofrecidos por la UI (fuente única id → CLAVE del catálogo).
@@ -145,6 +148,8 @@ export const parseImageModel = (get: (name: string) => string | null | undefined
   if (isAbsoluteWrap(wrap) && x !== undefined) model.x = x;
   if (isAbsoluteWrap(wrap) && y !== undefined) model.y = y;
   if (src) model.src = src;
+  const tone = sanearCorreccion(get('data-tone'));
+  if (tone) model.tone = tone;
   return model;
 };
 
@@ -160,6 +165,7 @@ export const imageDataAttrs = (m: ImageModel): Record<string, string> => {
   if (m.w !== undefined) a['data-w'] = String(r2(m.w));
   if (m.h !== undefined) a['data-h'] = String(r2(m.h));
   if (hasCrop(m.crop)) a['data-crop'] = `${m.crop.t},${m.crop.r},${m.crop.b},${m.crop.l}`;
+  if (m.tone) a['data-tone'] = m.tone;
   if (isAbsoluteWrap(m.wrap)) {
     if (m.x !== undefined) a['data-x'] = String(r2(m.x));
     if (m.y !== undefined) a['data-y'] = String(r2(m.y));
@@ -203,6 +209,9 @@ export const computeImageStyle = (m: ImageModel): Record<string, string> => {
     band.l = m.crop.l * w;
     style.clipPath = `inset(${px(band.t)} ${px(band.r)} ${px(band.b)} ${px(band.l)})`;
   }
+
+  const filtro = filtroDe(m.tone);
+  if (filtro !== '') style.filter = filtro;
 
   // Separación del modo (positiva) por lado; el recorte la ajusta después.
   const gap = { t: 0, r: 0, b: 0, l: 0 };

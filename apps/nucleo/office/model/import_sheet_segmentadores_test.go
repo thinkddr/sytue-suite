@@ -114,7 +114,7 @@ func TestImportaSegmentadoresDeExcel(t *testing.T) {
 	if tabla.Col != 1 || tabla.Pivot != "" {
 		t.Errorf("segmentador de tabla = %+v, quiero col 1 (Producto)", tabla)
 	}
-	if tabla.X == nil || *tabla.X != 8*anchoCeldaPx || *tabla.Y != 2*altoCeldaPx {
+	if tabla.X == nil || *tabla.X != anchoCabeceraPx+8*anchoCeldaPx || *tabla.Y != 3*altoCeldaPx {
 		t.Errorf("posición de la tarjeta = %v,%v", tabla.X, tabla.Y)
 	}
 	if din.Col != 0 || din.Pivot != "Dinamica1" {

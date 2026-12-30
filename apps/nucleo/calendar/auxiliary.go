@@ -59,49 +59,13 @@ func (r *Repository) Invitations(ctx context.Context, pending bool) ([]api.Invit
 	return result, nil
 }
 
-func (r *Repository) Reminders(ctx context.Context) ([]api.Reminder, error) {
-	s, err := r.Snapshot(ctx)
-	if err != nil {
-		return nil, err
-	}
-	now := time.Now().UTC()
-	result := []api.Reminder{}
-	for _, row := range s.RowsOf("reminder") {
-		if s.Deleted(row) {
-			continue
-		}
-		var value struct {
-			api.Reminder
-			Owner     string     `json:"owner_sub"`
-			Dismissed *time.Time `json:"dismissed_at"`
-		}
-		if json.Unmarshal(row.JSON, &value) != nil {
-			return nil, model.ErrSnapshot
-		}
-		if value.Owner != r.scope.Subject || value.Dismissed != nil || value.TriggerAt.After(now) || !value.TriggerAt.After(now.Add(-24*time.Hour)) {
-			continue
-		}
-		if _, err := findEvent(s, value.EventID); err != nil {
-			continue
-		}
-		result = append(result, value.Reminder)
-	}
-	slices.SortFunc(result, func(a, b api.Reminder) int {
-		if n := b.TriggerAt.Compare(a.TriggerAt); n != 0 {
-			return n
-		}
-		return strings.Compare(b.ID, a.ID)
-	})
-	if len(result) > 50 {
-		result = result[:50]
-	}
-	return result, nil
-}
-
 func (r *Repository) DismissReminder(ctx context.Context, id string) error {
 	_, err := r.mutate(ctx, "dismiss_reminder", id, func(s *model.Snapshot) (model.Aggregate, error) {
 		row, ok := s.Row("reminder", id)
 		if !ok {
+			if a, es, err := r.tocarSerie(s, id, time.Time{}); es || err != nil {
+				return a, err
+			}
 			return model.Aggregate{}, missing()
 		}
 		var rel struct {
@@ -143,6 +107,9 @@ func (r *Repository) SnoozeReminder(ctx context.Context, id string, minutes int)
 	_, err := r.mutate(ctx, "snooze_reminder", map[string]any{"id": id, "minutes": minutes}, func(s *model.Snapshot) (model.Aggregate, error) {
 		row, ok := s.Row("reminder", id)
 		if !ok {
+			if a, es, err := r.tocarSerie(s, id, until); es || err != nil {
+				return a, err
+			}
 			return model.Aggregate{}, missing()
 		}
 		var rel struct {

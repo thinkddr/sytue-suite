@@ -10,9 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
-	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Marcos y cuadros de texto (framePr, §17.3.1.11; wp:anchor con wps:txbx, §20.4.2.3; VML w:pict con
@@ -29,17 +26,58 @@ import (
 
 // docxMarco es la forma de un marco, de la que sale su CSS (y a la que vuelve la exportación).
 type docxMarco struct {
-	flota          string // left, right o "" (en su renglón: wrap notBeside o topAndBottom)
-	ancho          float64
-	izq, der, bajo float64 // márgenes en px: la posición a la izquierda y las distancias al texto
-	centrado       bool
+	flota                  string  // left, right o "" (en su renglón: wrap notBeside o topAndBottom)
+	ancho                  float64 // el de fuera, con su relleno y su borde; 0, lo que haya
+	arriba, izq, der, bajo float64 // márgenes en px: la posición a la izquierda y las distancias al texto
+	centrado               bool
+	borde                  string     // «1px solid #64748b», o "" si no lleva
+	fondo                  string     // «RRGGBB»
+	relleno                [4]float64 // px: arriba, derecha, abajo, izquierda
+	capital                Capital    // el de una letra capital (capital.go)
 }
 
-// css es el estilo del <div data-marco>, siempre en el mismo orden y en twips enteros (un cuadro
-// anclado se mide en EMU): la exportación lo escribe en twips, y la vuelta tiene que dar lo mismo.
+// leerMarco es lo inverso de css.
+func leerMarco(css string) docxMarco {
+	var m docxMarco
+	ds := leerCSS(css)
+	px := func(prop string) float64 {
+		v, _ := valorCSS(ds, prop)
+		n, _ := pxDeCSS(v, 12)
+		return n
+	}
+	if v, _ := valorCSS(ds, "float"); strings.EqualFold(v, "left") || strings.EqualFold(v, "right") {
+		m.flota = strings.ToLower(v)
+	}
+	izq, _ := valorCSS(ds, "margin-left")
+	m.centrado = m.flota == "" && strings.EqualFold(izq, "auto")
+	m.ancho = max(px("width"), 0)
+	m.arriba, m.izq, m.der, m.bajo = px("margin-top"), px("margin-left"), px("margin-right"), px("margin-bottom")
+	if v, ok := valorCSS(ds, "border"); ok {
+		if grosor, _, _ := bordeCSS(map[string]string{"border": v}, "top"); grosor > 0 {
+			m.borde = strings.ToLower(v)
+		}
+	}
+	fondo, _ := valorCSS(ds, "background-color")
+	m.fondo = normalizeColor(fondo)
+	relleno, _ := valorCSS(ds, "padding")
+	m.relleno = margenesCSS(relleno, [4]float64{})
+	capital, _ := valorCSS(ds, PropCapital)
+	m.capital = ComoCapital(capital)
+	return m
+}
+
+// grosor es el de su borde, en px.
+func (m docxMarco) grosor() float64 {
+	n, _, _ := bordeCSS(map[string]string{"border": m.borde}, "top")
+	return n
+}
+
+// css es el estilo del <div data-marco>, siempre en el mismo orden, acabado en «;» como el de la web y
+// en twips enteros (un cuadro anclado se mide en EMU): la exportación lo escribe en twips, y la vuelta
+// tiene que dar lo mismo.
 func (m docxMarco) css() string {
 	twip := func(px float64) float64 { return math.Round(px*15) / 15 }
-	m.ancho, m.izq, m.der, m.bajo = twip(m.ancho), twip(m.izq), twip(m.der), twip(m.bajo)
+	m.ancho, m.arriba, m.izq, m.der, m.bajo = twip(m.ancho), twip(m.arriba), twip(m.izq), twip(m.der), twip(m.bajo)
 	var css docxCSS
 	if m.flota != "" {
 		css.add("float", m.flota)
@@ -58,30 +96,58 @@ func (m docxMarco) css() string {
 			css.add("margin-right", docxNum(m.der)+"px")
 		}
 	}
+	if m.arriba != 0 {
+		css.add("margin-top", docxNum(m.arriba)+"px")
+	}
 	if m.bajo != 0 {
 		css.add("margin-bottom", docxNum(m.bajo)+"px")
 	}
-	return css.String()
+	css.add("border", m.borde)
+	if m.fondo != "" {
+		css.add("background-color", "#"+strings.ToLower(m.fondo))
+	}
+	css.add("padding", pxAbreviado(m.relleno))
+	css.add(PropCapital, m.capital.String())
+	if css.b.Len() == 0 {
+		return ""
+	}
+	return css.String() + ";"
+}
+
+// pxAbreviado escribe cuatro lados en px como los abrevia CSS; "" si son todos cero.
+func pxAbreviado(v [4]float64) string {
+	if v == [4]float64{} {
+		return ""
+	}
+	var twips [4]*float64
+	for i, px := range v {
+		n := px * 15
+		twips[i] = &n
+	}
+	return cssRelleno(twips)
 }
 
 // abrirMarco es el principio del bloque de un marco.
 func abrirMarco(css string) xblock {
-	return xblock{raw: `<div data-marco="" style="` + escaparAtributo.Replace(css) + `">`}
+	return xblock{raw: `<div data-marco="" style="` + escaparAtributo.Replace(css) + `">`, marco: &xmarco{css: css}}
 }
 
 var cerrarMarco = xblock{raw: "</div>"}
 
 // juntarMarcos junta dos marcos seguidos iguales en uno: es lo que hace Word con los párrafos
-// seguidos de mismo marco (§17.3.1.11), y lo que volvería de exportar dos cuadros iguales.
+// seguidos de mismo marco (§17.3.1.11). Los que separa la exportación siguen siendo dos.
 func juntarMarcos(blocks []xblock) []xblock {
 	out := blocks[:0:0]
 	ultimo := "" // el principio del último marco abierto
 	for i := 0; i < len(blocks); i++ {
 		b := blocks[i]
-		if strings.HasPrefix(b.raw, "<div data-marco") {
+		if b.marco != nil {
 			ultimo = b.raw
 		}
-		if b.raw == cerrarMarco.raw && i+1 < len(blocks) && blocks[i+1].raw == ultimo {
+		if b.para != nil && b.para.separa && i > 0 && blocks[i-1].raw == cerrarMarco.raw && i+1 < len(blocks) && blocks[i+1].marco != nil {
+			continue
+		}
+		if b.raw == cerrarMarco.raw && i+1 < len(blocks) && blocks[i+1].raw == ultimo && !blocks[i+1].marco.suyo {
 			i++ // ni el cierre ni el nuevo principio
 			continue
 		}
@@ -109,6 +175,10 @@ func (h *docxHoja) marcoCSS(t xml.StartElement) (string, docxAncla) {
 		return "", docxAncla{}
 	}
 	m := docxMarco{ancho: w / 15, bajo: num("vSpace") / 15}
+	if c := (Capital{capitular, int(num("lines"))}); c == ComoCapital(c.String()) && c.Renglones > 0 {
+		m = docxMarco{flota: "left", der: num("hSpace") / 15, capital: c}
+		return m.css(), docxAncla{} // lo que mide la del margen lo dice su letra: deCapital
+	}
 	m.flota, m.centrado = ladoDeMarco(xAlign, wrap), xAlign == "center" && m.ancho > 0
 	espacio := num("hSpace") / 15
 	switch {
@@ -123,7 +193,11 @@ func (h *docxHoja) marcoCSS(t xml.StartElement) (string, docxAncla) {
 		}
 		if m.flota != "" {
 			m.der = espacio
+			m.aLaDerecha(m.izq, h.anchoTexto/15, espacio)
 		}
+	}
+	if vAnchor == "text" && yAlign == "" {
+		m.bajar(y / 15)
 	}
 	var a docxAncla
 	if m.flota == "" {
@@ -135,6 +209,28 @@ func (h *docxHoja) marcoCSS(t xml.StartElement) (string, docxAncla) {
 		}
 	}
 	return m.css(), a
+}
+
+// aLaDerecha pasa el cuadro que está a x del margen a flotar por la derecha si cae en esa mitad del
+// texto, separado de su margen lo que lo estaba y del texto lo que diga dist.
+func (m *docxMarco) aLaDerecha(x, texto, dist float64) {
+	if m.ancho > 0 && texto > 0 && x+m.ancho/2 > texto/2 {
+		m.flota, m.izq, m.der = "right", dist, 0
+		if d := texto - x - m.ancho; d >= 1 {
+			m.der = d
+		}
+	}
+}
+
+// bajadaMax es lo más que baja un cuadro desde el párrafo al que va, en px: más lejos, los dos no caben
+// en la misma página.
+const bajadaMax = 900
+
+// bajar deja y px por debajo de su sitio uno que flota.
+func (m *docxMarco) bajar(y float64) {
+	if m.flota != "" && y > 0 {
+		m.arriba = math.Min(y, bajadaMax)
+	}
 }
 
 // marcoNeutro dice si un framePr es el que Pages pone en pPrDefault: sin ancho ni alto, a la
@@ -165,6 +261,7 @@ type docxAncla struct {
 	distIzq, distDer float64 // distL y distR, en px
 	distBajo         float64
 	conX             bool
+	detras           bool // detrás del texto
 }
 
 // enPagina dice si la posición vertical viene dada respecto a la página o a sus márgenes (no
@@ -187,6 +284,7 @@ type docxCaja struct {
 	ancho, alto float64
 	anclado     bool
 	marco       string // CSS ya calculado cuando viene de w:framePr
+	forma       docxForma
 	bloques     []xblock
 }
 
@@ -196,6 +294,7 @@ func (d *docxDec) leerAncla(t xml.StartElement, a *docxAncla, anclado, enH, enV 
 	switch t.Name.Local {
 	case "anchor":
 		*anclado = true
+		a.detras = verdadero(attrLocal(t, "behindDoc"))
 		a.distIzq, a.distDer, a.distBajo = emu(attrLocal(t, "distL")), emu(attrLocal(t, "distR")), emu(attrLocal(t, "distB"))
 	case "positionH":
 		*enH = true
@@ -228,6 +327,7 @@ type docxVML struct {
 	ancho, alto    float64
 	anclado        bool
 	ox, oy, cw, ch float64 // coordorigin y coordsize de un <v:group>
+	pinta          docxForma
 }
 
 // leerFormaVML lee el atributo style (y coordsize/coordorigin en un <v:group>) de una forma VML.
@@ -301,7 +401,10 @@ func elementoVML(t xml.StartElement, forma, grupo *docxVML, enVML *bool, leidas 
 		*grupo = leerFormaVML(t, docxVML{})
 	case "shape", "rect", "roundrect", "oval":
 		*forma = leerFormaVML(t, *grupo)
+		forma.pinta = formaVML(t)
 		*enVML = true
+	case "stroke", "textbox":
+		forma.pinta.detalleVML(t)
 	case "wrap":
 		aplicarWrapVML(t, &forma.ancla)
 		aplicarWrapVML(t, &grupo.ancla)
@@ -395,21 +498,19 @@ func parVML(s string) (float64, float64) {
 // cuadroCSS es el CSS del marco de un cuadro de texto anclado de ancho anchoPx. Con enParalelo
 // (dos cuadros que comparten banda vertical en columnas distintas), flota a su lado aunque su
 // posición vertical venga dada respecto a la página.
-func (d *docxDec) cuadroCSS(a docxAncla, anchoPx float64, enParalelo bool) string {
+func (d *docxDec) cuadroCSS(a docxAncla, anchoPx float64, enParalelo bool, forma docxForma) string {
 	h := d.h()
-	x := a.x
-	if a.desde == "page" || a.desde == "leftMargin" {
-		x -= h.margenIzq / 15
-	}
 	texto := h.anchoTexto / 15
+	x := h.xEnTexto(a, texto)
 	if texto > 0 {
 		// Una caja más ancha que el texto (la de una plantilla de maquetación de Pages, que
 		// ocupa la página) se queda en su ancho, y dentro de la página.
-		anchoPx = math.Min(anchoPx, texto)
+		anchoPx = anchoCabe(anchoPx, texto)
 		x = math.Max(-h.margenIzq/15, math.Min(x, texto-anchoPx))
 	}
 	m := docxMarco{ancho: anchoPx}
-	derecha := a.alinea == "right" || a.alinea == "outside" || a.alinea == "" && a.conX && texto > 0 && x+anchoPx/2 > texto/2
+	aMano := a.alinea == "" && a.conX && texto > 0 && x+anchoPx/2 > texto/2
+	derecha := aMano || slices.Contains([]string{"right", "outside"}, a.alinea)
 	switch {
 	case a.alinea == "center":
 		m.centrado = anchoPx > 0
@@ -423,6 +524,9 @@ func (d *docxDec) cuadroCSS(a docxAncla, anchoPx float64, enParalelo bool) strin
 		if a.ajuste != "wrapNone" {
 			m.izq = a.distIzq
 		}
+		if d := texto - x - anchoPx; aMano && d >= 1 {
+			m.der = d
+		}
 	default:
 		m.flota, m.izq = "left", x
 		if a.ajuste != "wrapNone" {
@@ -432,7 +536,21 @@ func (d *docxDec) cuadroCSS(a docxAncla, anchoPx float64, enParalelo bool) strin
 	if a.ajuste != "wrapNone" {
 		m.bajo = a.distBajo
 	}
-	return m.css()
+	if a.alineaV == "" && !a.enPagina() {
+		m.bajar(a.y)
+	}
+	return forma.en(m).css()
+}
+
+// xEnTexto es su desplazamiento desde el margen izquierdo del texto, que mide eso; todo en px.
+func (h *docxHoja) xEnTexto(a docxAncla, texto float64) float64 {
+	switch a.desde {
+	case "page", "leftMargin":
+		return a.x - h.margenIzq/15
+	case "rightMargin":
+		return a.x + texto
+	}
+	return a.x
 }
 
 func (a docxAncla) enRenglon() bool {
@@ -452,11 +570,7 @@ func (h *docxHoja) xEnPagina(a docxAncla, anchoPx float64) float64 {
 	case "right", "outside":
 		return texto - anchoPx
 	}
-	x := a.x
-	if a.desde == "page" || a.desde == "leftMargin" {
-		x -= h.margenIzq / 15
-	}
-	return x
+	return h.xEnTexto(a, texto)
 }
 
 // yEnPagina es la coordenada vertical del cuadro desde el borde superior de la página, en px.
@@ -543,16 +657,28 @@ func (d *docxDec) bloquesDeCaja(c docxCaja, enParalelo bool) []xblock {
 	}
 	css := c.marco
 	if c.anclado {
-		css = d.cuadroCSS(c.ancla, c.ancho, enParalelo)
+		css = d.cuadroCSS(c.ancla, c.ancho, enParalelo, c.forma)
+	} else if css == "" && c.forma.pinta() { // en su renglón
+		css = c.forma.en(docxMarco{ancho: anchoCabe(c.ancho, d.h().anchoTexto/15)}).css()
 	}
 	if css == "" {
 		return c.bloques
 	}
 	out := make([]xblock, 0, len(c.bloques)+2)
-	out = append(out, abrirMarco(css))
+	abre := abrirMarco(css)
+	abre.marco.suyo = c.forma.pinta()
+	out = append(out, abre)
 	out = append(out, c.bloques...)
 	out = append(out, cerrarMarco)
 	return out
+}
+
+// anchoCabe es el ancho de una caja sin pasar del texto; 0 es que no se sabe.
+func anchoCabe(px, texto float64) float64 {
+	if texto > 0 {
+		return math.Min(px, texto)
+	}
+	return px
 }
 
 // bloquesDeCajas convierte una lista de cajas en sus bloques, ordenándolas si son varias.
@@ -620,65 +746,4 @@ func bloqueConContenido(b xblock) bool {
 		}
 	}
 	return false
-}
-
-var (
-	rePgSz      = expresion.Perezosa(`<(?:\w+:)?pgSz\b[^>]*>`)
-	rePgMar     = expresion.Perezosa(`<(?:\w+:)?pgMar\b[^>]*>`)
-	reSectPr    = expresion.Perezosa(`<(?:\w+:)?sectPr\b`)
-	rePgNumType = expresion.Perezosa(`<(?:\w+:)?pgNumType\b[^>]*>`)
-	reAttrNum   = expresion.Perezosa(`(?:\w+:)?(fmt|start)="(\w+)"`)
-	reAttrW     = expresion.Perezosa(`(?:\w+:)?(w|h|left|right|top)="(-?\d+(?:\.\d+)?)"`)
-)
-
-// numeroDePagina es el formato y el comienzo del número de página de la última sección
-// (w:pgNumType). Lo que el editor no tiene («1-A», letras) son cifras.
-func numeroDePagina(doc []byte) numeracion.Pagina {
-	p := numeracion.PaginaCorriente
-	secciones := reSectPr.FindAllIndex(doc, -1)
-	if len(secciones) == 0 {
-		return p
-	}
-	tag := rePgNumType.Find(doc[secciones[len(secciones)-1][0]:])
-	for _, m := range reAttrNum.FindAllSubmatch(tag, -1) {
-		switch v := string(m[2]); string(m[1]) {
-		case "fmt":
-			if v == "lowerRoman" || v == "upperRoman" {
-				p.Formato = strings.TrimSuffix(v, "Roman") + "-roman"
-			}
-		case "start":
-			if n, err := strconv.Atoi(v); err == nil && n >= 0 && n <= 9999 {
-				p.Desde = n
-			}
-		}
-	}
-	return p
-}
-
-// seccionDe lee de document.xml, antes de recorrerlo, el tamaño de página y los márgenes de la
-// última sección (los de todo el documento salvo saltos de sección), en twips: un cuadro anclado a
-// la página se coloca desde el margen, y su sección va al final.
-func seccionDe(doc []byte) (anchoPag, altoPag, izq, der, arriba float64) {
-	atributos := func(tag []byte) map[string]float64 {
-		out := map[string]float64{}
-		for _, m := range reAttrW.FindAllSubmatch(tag, -1) {
-			n, _ := strconv.ParseFloat(string(m[2]), 64)
-			out[string(m[1])] = n
-		}
-		return out
-	}
-	altoPag = 15840
-	if t := rePgSz.FindAll(doc, -1); len(t) > 0 {
-		a := atributos(t[len(t)-1])
-		anchoPag = a["w"]
-		if a["h"] > 0 {
-			altoPag = a["h"]
-		}
-	}
-	izq, der, arriba = 1440, 1440, 1440
-	if t := rePgMar.FindAll(doc, -1); len(t) > 0 {
-		a := atributos(t[len(t)-1])
-		izq, der, arriba = math.Abs(a["left"]), math.Abs(a["right"]), math.Abs(a["top"])
-	}
-	return anchoPag, altoPag, izq, der, arriba
 }

@@ -93,7 +93,8 @@ func (s *anclasStore) CreateComment(ctx context.Context, p domain.CreateCommentP
 
 // Un comentario de una celda de un .xlsx/.ods se guarda anclado a su celda con la identidad de
 // su fila y de su columna (`{hoja, fila, col, text}`), la que sigue a la celda si se insertan
-// filas. Un ancla de celda con una fila que no es un id se queda en el texto citado.
+// filas. Un ancla de celda con una fila que no es un id se queda en el texto citado. Y el de una
+// diapositiva traída de otra presentación, a ella.
 func TestImportarComentariosDeCeldasLosAnclaASuCelda(t *testing.T) {
 	fs := &anclasStore{fakeStore: &fakeStore{doc: ownedDoc()}}
 	h := newHandler(fs.fakeStore)
@@ -101,15 +102,16 @@ func TestImportarComentariosDeCeldasLosAnclaASuCelda(t *testing.T) {
 	cuerpo := `{"comments":[
 		{"id":"aa","text":"Ana: ¿Cifra?","quote":"B4","cell":{"hoja":"h:Ventas","fila":"t3","col":"t1","text":"B4"}},
 		{"id":"bb","parent_id":"aa","text":"Bea: Sí","quote":"B4"},
-		{"id":"cc","text":"mala","quote":"C1","cell":{"hoja":"h:Ventas","fila":"<script>","col":"t2","text":"C1"}}]}`
+		{"id":"cc","text":"mala","quote":"C1","cell":{"hoja":"h:Ventas","fila":"<script>","col":"t2","text":"C1"}},
+		{"id":"dd","text":"Ana: Más grande","quote":"Diapositiva 3","slide":"s3"}]}`
 	rq := req(t, "POST", "/v1/documents/d1/comments/import", ownerClaims(), map[string]string{"id": "d1"}, cuerpo)
 	rec := httptest.NewRecorder()
 	h.importComments(rec, rq)
 	if rec.Code != http.StatusCreated {
 		t.Fatalf("respuesta: %d %s", rec.Code, rec.Body)
 	}
-	quiero := []string{`{"col":"t1","fila":"t3","hoja":"h:Ventas","text":"B4"}`, `{"text":"C1"}`, `{"text":"B4"}`}
-	if len(fs.anclas) != 3 {
+	quiero := []string{`{"col":"t1","fila":"t3","hoja":"h:Ventas","text":"B4"}`, `{"text":"C1"}`, `{"slide":"s3","text":"Diapositiva 3"}`, `{"text":"B4"}`}
+	if len(fs.anclas) != 4 {
 		t.Fatalf("anclas = %v", fs.anclas)
 	}
 	for i, w := range quiero {

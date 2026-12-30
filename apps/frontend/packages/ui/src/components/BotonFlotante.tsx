@@ -51,15 +51,12 @@ export interface BotonFlotanteProps {
 
 /**
  * La esquina: `right-4` y `bottom-4`, o el borde seguro si es mayor (la barra de gestos
- * de iOS lo tapaba a medias), DENTRO de la hoja: en «Marco» la hoja flota a
- * `--sytue-sheet-gap` del borde (10 px desde 768; 0 en «Carril» y en el teléfono), y sin
- * sumarlo el botón quedaba a caballo entre la hoja y el marco, medio fundido con un marco
- * que es del mismo color que él. `z-20` por encima del contenido y por debajo del cajón
+ * de iOS lo tapaba a medias). `z-20` por encima del contenido y por debajo del cajón
  * del teléfono (`z-sidebar`), los menús, los diálogos y los avisos.
  */
 const ESQUINA = cx(
-  'right-[calc(max(1rem,var(--sytue-safe-right,0px))+var(--sytue-sheet-gap,0px))]',
-  'bottom-[calc(max(1rem,var(--sytue-safe-bottom,0px))+var(--sytue-sheet-gap,0px))] z-20',
+  'right-[max(1rem,var(--sytue-safe-right,0px))]',
+  'bottom-[max(1rem,var(--sytue-safe-bottom,0px))] z-20',
   'max-md:[body:has([data-sytue-detalle])_&]:hidden',
 );
 

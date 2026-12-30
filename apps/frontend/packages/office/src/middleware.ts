@@ -26,6 +26,7 @@ import {
   middlewareDeIdioma,
   middlewareDeOrganizacion,
 } from '@sytue/config/astro-middleware';
+import { SYTUE_PERMISSIONS_POLICY_DIAPOS } from '@sytue/config/astro-security';
 import { appDomains } from '@sytue/config';
 import { serverEnv } from '@sytue/auth/server';
 import { bff, docsBaseUrl, hubBaseUrl, toBffContext } from './lib/auth.js';
@@ -45,6 +46,9 @@ const cerrada = (): Readonly<Record<string, string>> =>
     conectar: origen(docsBaseUrl(), 'wss'),
     imagenes: origen(appDomains.drive),
   });
+
+/** ¿Es la app de Diapos la que monta este middleware? Es la única que graba (la narración). */
+const DIAPOS = import.meta.env.BASE_URL.startsWith('/diapos');
 
 /**
  * Hosts que pueden enmarcar la pantalla WOPI (`/wopi/editor`).
@@ -80,7 +84,8 @@ export const onRequest = sequence(
     sinOrg: ['s', 'wopi', 'edit', 'open-from-drive', 'pdf', 'trash'],
   }),
   middlewareDeIdioma((context) => {
-    if (!context.url.pathname.startsWith('/wopi/')) return {};
+    if (!context.url.pathname.startsWith('/wopi/'))
+      return DIAPOS ? { 'permissions-policy': SYTUE_PERMISSIONS_POLICY_DIAPOS } : {};
     const marcos = hostsQuePuedenEnmarcar(context.url.hostname.toLowerCase());
     return {
       // La misma CSP cerrada, con la única diferencia de quién puede enmarcarla.

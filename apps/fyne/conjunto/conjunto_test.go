@@ -131,7 +131,7 @@ func TestElNombreDeLaVentanaEsElDelFyneAppToml(t *testing.T) {
 	if got := nombreDe(appConNombre{a, "Sytue Bases (pruebas)"}, sec); got != "Sytue Bases (pruebas)" {
 		t.Errorf("con FyneApp.toml, %q", got)
 	}
-	if got := nombreDe(appConNombre{a, ""}, sec); got != "Sytue Bases" {
+	if got := nombreDe(appConNombre{a, ""}, sec); got != "Sytue Dashboards" {
 		t.Errorf("sin FyneApp.toml, %q; quiero el de la marca", got)
 	}
 }

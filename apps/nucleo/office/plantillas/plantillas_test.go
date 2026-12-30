@@ -17,12 +17,52 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
+// todosLosTextos lee los de todos los idiomas, que fuera de las pruebas no se leen juntos.
+func todosLosTextos(t *testing.T) map[string]map[string]string {
+	t.Helper()
+	if err := cargarIndice(); err != nil {
+		t.Fatal(err)
+	}
+	r := map[string]map[string]string{}
+	for idioma, leer := range textos {
+		m, err := leer()
+		if err != nil {
+			t.Fatal(err)
+		}
+		r[idioma] = m
+	}
+	return r
+}
+
+// Pedir la galería en un idioma lee ese y el inglés, y no los veintiséis.
+//
+// VISTO EN ROJO leyéndolos todos en cargarIndice.
+func TestSoloSeLeenLosIdiomasPedidos(t *testing.T) {
+	todosLosTextos(t)
+	originales := maps.Clone(textos)
+	t.Cleanup(func() { textos = originales })
+	leidos := map[string]bool{}
+	for idioma, leer := range originales {
+		textos[idioma] = func() (map[string]string, error) { leidos[idioma] = true; return leer() }
+	}
+	for _, pide := range []func() error{
+		func() error { _, err := Listar("es-ES"); return err },
+		func() error { _, err := ListarBloques(model.KindDocument, "es"); return err },
+		func() error { _, _, err := Generar("carta", "es"); return err },
+	} {
+		if err := pide(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if quiere := map[string]bool{"es": true, "en": true}; !maps.Equal(leidos, quiere) {
+		t.Errorf("se han leído %v, y solo hacían falta %v", leidos, quiere)
+	}
+}
+
 // Los idiomas de la galería son los del editor: los importa el catálogo de la web.
 // Un idioma nuevo allí sin textos aquí caería al inglés sin que nadie lo viera.
 func TestLosIdiomasSonLosDelEditor(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	indice := webref.Read(t, "apps/frontend/packages/office/src/i18n/index.ts")
 	coincidencias := regexp.MustCompile(`from '\./messages/([a-z]+)'`).FindAllStringSubmatch(indice, -1)
 	web := make([]string, 0, len(coincidencias))
@@ -49,9 +89,7 @@ func TestCadaPlantillaTieneMiniatura(t *testing.T) {
 
 // Cada idioma tiene EXACTAMENTE las claves del inglés, y ninguna vacía.
 func TestCadaIdiomaTieneLasClavesDelIngles(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	base := textos[idiomaBase]
 	for idioma, m := range textos {
 		for k := range base {
@@ -71,9 +109,7 @@ func TestCadaIdiomaTieneLasClavesDelIngles(t *testing.T) {
 // nombre o la descripción de la galería): una clave huérfana es texto que se
 // traduce veintiséis veces para nada.
 func TestHuecosYTextosCasan(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	usadas := map[string]bool{}
 	for _, p := range catalogo {
 		usadas[p.clave+".nombre"], usadas[p.clave+".descripcion"] = true, true
@@ -115,9 +151,7 @@ func TestHuecosYTextosCasan(t *testing.T) {
 // Cada plantilla, en cada idioma, sale como un contenido que el editor carga y
 // que el exportador sabe escribir (es lo que se deja en la unidad al crear).
 func TestCadaPlantillaSaleValidaEnTodosLosIdiomas(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	for idioma := range textos {
 		lista, err := Listar(idioma)
 		if err != nil || len(lista) != len(catalogo) {
@@ -217,14 +251,11 @@ func comprobarModelo(t *testing.T, donde string, kind model.Kind, contenido stri
 // El texto se escapa: lo que una traducción traiga de HTML sale como texto, y una
 // comilla no rompe el JSON de una hoja.
 func TestElTextoSeEscapa(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
-	trampa := maps.Clone(textos[idiomaBase])
+	trampa := maps.Clone(todosLosTextos(t)[idiomaBase])
 	trampa["carta.asunto"] = `<img src=x onerror=alert(1)>`
 	trampa["presupuesto.titulo"] = `"comillas" y \barra`
 	trampa["gastos.cat_viajes"] = `a "b" <c>`
-	textos["zz"] = trampa
+	textos["zz"] = func() (map[string]string, error) { return trampa, nil }
 	t.Cleanup(func() { delete(textos, "zz") })
 
 	_, carta, err := Generar("carta", "zz")
@@ -290,9 +321,7 @@ func TestSinEmojis(t *testing.T) {
 // cambie un byte, en los veintiséis idiomas. Si alguno cambiara, crear un documento desde
 // esa plantilla lo guardaría distinto de como se generó.
 func TestLasPlantillasPasanElSaneadoSinCambiarUnByte(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	vistas := 0
 	for _, idioma := range slices.Sorted(maps.Keys(textos)) {
 		lista, err := Listar(idioma)

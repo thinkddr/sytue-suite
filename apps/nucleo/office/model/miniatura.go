@@ -12,11 +12,12 @@
 //     (pdfraster.go): encabezados, listas, tablas e imágenes con la letra de la marca,
 //     la misma maquetación que la descarga en PDF. Solo los primeros bloques: para la
 //     franja superior de la primera página no hace falta maquetar un libro entero.
-//   - La HOJA y la PRESENTACIÓN se dibujan aquí, directamente en un mapa de bits: el
-//     PDF de una hoja es una tabla en un folio y el de una presentación, su texto en
-//     orden de lectura; ninguno de los dos se parece a lo que la persona ve en Calcus
-//     o en Diapos. Una rejilla con cabeceras de fila y columna, y la diapositiva con su
-//     fondo, sus formas, sus imágenes y su texto en su sitio, sí.
+//   - La HOJA y la PRESENTACIÓN se dibujan aquí, directamente en un mapa de bits. El PDF
+//     de una hoja es una tabla en un folio, que no se parece a lo que la persona ve en
+//     Calcus; una rejilla con cabeceras de fila y columna, sí. De la diapositiva salen su
+//     fondo, sus formas, sus imágenes y su texto en su sitio.
+//     ponytail: desde que el PDF de una presentación es la diapositiva entera
+//     (pdf_diapos.go), su miniatura podría salir de él, como la del documento.
 //
 // La letra es la de los PDF (pdffuente: Figtree y, de reserva, Liberation Sans para el
 // griego y el cirílico), así que una miniatura en búlgaro no sale con cuadros vacíos.
@@ -45,6 +46,7 @@ import (
 	"golang.org/x/image/vector"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdfdoc"
 	"git.sytue.eu/sytue/one/apps/nucleo/pdffuente"
 )
@@ -103,12 +105,9 @@ func Miniatura(kind Kind, s *State) ([]byte, error) {
 
 func miniaturaDocumento(s *State) (*image.RGBA, error) {
 	d := pdfdoc.Nuevo(pdfdoc.Opciones{})
-	bloques := documentBlocksPDF(s)
-	if len(bloques) > miniaturaMaxBloques {
-		bloques = bloques[:miniaturaMaxBloques]
-	}
-	var inf InformePDF
-	uaBloques(d, bloques, &inf)
+	x := documentoPDF(s)
+	x.blocks = x.blocks[:min(len(x.blocks), miniaturaMaxBloques)]
+	uaDocumento(d, x, &InformePDF{})
 	pdf, err := d.Bytes()
 	if err != nil {
 		return nil, err
@@ -331,7 +330,7 @@ func miniaturaDiapositiva(s *State) *image.RGBA {
 		if _, datos, ok := decodeDataURL(src); ok {
 			recorte, _ = recorteParaCubrir(datos, float64(MiniaturaAncho)/float64(alto))
 		}
-		dibujarRecorte(img, src, recorte, 1, 0, 0, MiniaturaAncho, float64(alto))
+		dibujarRecorte(img, src, "", recorte, 1, 0, 0, MiniaturaAncho, float64(alto))
 	}
 	var cajas []slideBox
 	if m.Master != nil && !sl.HideMaster {
@@ -357,7 +356,7 @@ func dibujarCaja(img *image.RGBA, caras *pilaCaras, b slideBox, w, h float64, ti
 	switch b.Kind {
 	case "image":
 		recorte, _ := recorteCaja(b)
-		if !dibujarRecorte(img, b.Src, recorte, opaca, x, y, cw, ch) {
+		if !dibujarRecorte(img, b.Src, b.Tone, recorte, opaca, x, y, cw, ch) {
 			rellenarRect(img, x, y, cw, ch, slidesTintaNo)
 		}
 		return
@@ -457,12 +456,12 @@ func escribirCaja(img *image.RGBA, caras *pilaCaras, htmlStr string, x, y, w, h,
 // dibujarImagen pinta una imagen embebida (data: URL) estirada a la caja, como el
 // escenario. Una URL externa no se descarga nunca: false y la caja sale como marcador.
 func dibujarImagen(img *image.RGBA, src string, x, y, w, h float64) bool {
-	return dibujarRecorte(img, src, slideCrop{}, 1, x, y, w, h)
+	return dibujarRecorte(img, src, "", slideCrop{}, 1, x, y, w, h)
 }
 
-// dibujarRecorte es dibujarImagen con lo que queda de la imagen tras su recorte y con la opacidad
-// de su caja.
-func dibujarRecorte(img *image.RGBA, src string, c slideCrop, opaca, x, y, w, h float64) bool {
+// dibujarRecorte es dibujarImagen con sus correcciones, lo que queda tras su recorte y la opacidad de
+// su caja.
+func dibujarRecorte(img *image.RGBA, src, tono string, c slideCrop, opaca, x, y, w, h float64) bool {
 	_, datos, ok := decodeDataURL(src)
 	if !ok {
 		return false
@@ -474,6 +473,9 @@ func dibujarRecorte(img *image.RGBA, src string, c slideCrop, opaca, x, y, w, h 
 	src2, _, err := image.Decode(bytes.NewReader(datos))
 	if err != nil {
 		return false
+	}
+	if t, ok := escena.LeerCorreccion(tono); ok {
+		src2 = t.Corregir(src2)
 	}
 	dst := image.Rect(int(math.Round(x)), int(math.Round(y)), int(math.Round(x+w)), int(math.Round(y+h)))
 	zona := src2.Bounds()

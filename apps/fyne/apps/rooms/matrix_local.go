@@ -6,7 +6,7 @@
 package rooms
 
 // Sytue Office no tiene el cifrado de extremo a extremo de la suite: sus cuentas Matrix
-// van sin cifrar por `nucleo/local/chat` y `cmd-local/rooms` deja `Sala.Cifrado` en nil.
+// van sin cifrar por `nucleo/local/chat` y `local/apps/rooms` deja `Sala.Cifrado` en nil.
 // Esto es lo que la pantalla compartida nombra de matrix.go, sin el panel de dispositivos
 // (`cifrado`), la sesión de la suite, el cliente de Matrix ni `nucleo/auth`, que con él
 // entrarían en el binario (TestLasAppsLocalesNoEnlazanCifradoNiMatrix y

@@ -300,7 +300,7 @@
   "error.code.fourEyes": "Nemůžete schválit dokument, který jste sami vytvořili nebo jehož schválení jste sami požadovali.",
   "error.code.importNotSimulable": "Tento soubor nelze zobrazit v náhledu: simulovat lze jen importy CSV.",
   "error.code.invalidAction": "Tuto akci nelze použít na více záznamů najednou.",
-  "error.code.invalidBasesConnection": "Toto připojení k Sytue Bases pro ERP neplatí: mohlo být odvoláno, vypršet nebo patřit jinému produktu či jiné organizaci.",
+  "error.code.invalidBasesConnection": "Toto připojení k Sytue Dashboards pro ERP neplatí: mohlo být odvoláno, vypršet nebo patřit jinému produktu či jiné organizaci.",
   "error.code.invalidCsv": "Soubor se nepodařilo přečíst jako CSV.",
   "error.code.invalidIds": "Vyberte k exportu nejvýše 500 záznamů.",
   "error.code.invalidReport": "Tento přehled není platný.",

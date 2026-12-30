@@ -360,6 +360,62 @@ func TestUnaConfirmacionNuevaCancelaLaPendiente(t *testing.T) {
 	}
 }
 
+// TestElDialogoAltoLlenaElTelefono: con AltoEnTelefono la hoja llega hasta su aire de arriba
+// y el cuerpo recibe lo que sobra; en escritorio sigue ajustándose a lo que lleva dentro.
+func TestElDialogoAltoLlenaElTelefono(t *testing.T) {
+	for _, caso := range []struct {
+		lienzo fyne.Size
+		lleno  bool
+	}{{fyne.NewSize(390, 744), true}, {fyne.NewSize(1280, 744), false}} {
+		w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+		w.Resize(caso.lienzo)
+		cuerpo := cuerpoDe(120)
+		d := NuevoDialogo("Nuevo mensaje", cuerpo).Con(DialogoLG, NuevoBoton("Enviar", nil))
+		natural := MedidaDialogo(d, caso.lienzo).Height
+		d.AltoEnTelefono = true
+		d.Mostrar(w.Canvas())
+		quiere, sobra := natural, float32(0)
+		if caso.lleno {
+			quiere = caso.lienzo.Height - HuecoHoja
+			sobra = quiere - natural
+		}
+		casi(t, "la hoja mide", d.Size().Height, quiere)
+		casi(t, "y el cuerpo", cuerpo.Size().Height, 120+sobra)
+		var avisos []float32
+		d.AlTeclado = func(alto float32) { avisos = append(avisos, alto) }
+		d.ponerTeclado(w.Canvas(), 300)
+		if caso.lleno {
+			casi(t, "con el teclado, la hoja se apoya encima", d.Size().Height, quiere-300)
+		}
+		d.ponerTeclado(w.Canvas(), 0)
+		d.ponerTeclado(w.Canvas(), 0)
+		if !slices.Equal(avisos, []float32{300, 0}) {
+			t.Errorf("el teclado sale y se va: ha avisado de %v", avisos)
+		}
+		d.Cerrar()
+	}
+}
+
+// TestElCampoEnfocadoAlAbrirQuedaALaVista: si el primer campo de un cuerpo largo cae debajo
+// del pie, el diálogo se abre desplazado hasta él, como hace `focus()` en el navegador. Era
+// «Plantillas de respuesta» de Mail: se escribía en un campo que no se veía.
+func TestElCampoEnfocadoAlAbrirQuedaALaVista(t *testing.T) {
+	w := test.NewTempWindow(t, fcanvas.NewRectangle(tema.Color("bg", tema.Claro)))
+	w.Resize(fyne.NewSize(1280, 688))
+	campo := &campoDePrueba{Boton{Texto: "Horario de atención"}}
+	campo.ExtendBaseWidget(campo)
+	d := NuevoDialogo("Plantillas", container.New(Columna{}, cuerpoDe(700), campo, cuerpoDe(100)))
+	d.Mostrar(w.Canvas())
+	defer d.Cerrar()
+	s := d.Desplazador()
+	dr := fyne.CurrentApp().Driver()
+	arriba := dr.AbsolutePositionForObject(campo).Y - dr.AbsolutePositionForObject(s).Y
+	if arriba < 0 || arriba+campo.Size().Height > s.Size().Height {
+		t.Errorf("el campo enfocado va de %g a %g y del cuerpo se ven %g: está fuera de la vista",
+			arriba, arriba+campo.Size().Height, s.Size().Height)
+	}
+}
+
 // TestElFocoVuelveAlCerrar: sin esto, cerrar un diálogo deja el teclado en ninguna
 // parte y el siguiente Tab empieza por el principio de la pantalla.
 func TestElFocoVuelveAlCerrar(t *testing.T) {

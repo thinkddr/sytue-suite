@@ -1427,6 +1427,251 @@
         "avance": 0
       },
       "sale": null
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [1200.4, 4500]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": { "ms": 1200, "slide": 0, "step": 1, "en": 1200 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [1200.4, 4500]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 1,
+        "avance": -1
+      },
+      "sale": { "ms": 3300, "slide": 0, "step": 2, "en": 4500 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [1200.4, 4500]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 2,
+        "avance": -1
+      },
+      "sale": { "ms": 1500, "slide": 1, "step": 0 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 3,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [1200, 4500]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 2,
+        "avance": -1
+      },
+      "sale": { "ms": 0, "slide": 1, "step": 0 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [0, 4500]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": { "ms": 0, "slide": 0, "step": 1 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [4500, 1200]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": { "ms": 2000, "slide": 0, "step": 1 }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "x",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "",
+                "anims": [
+                  { "type": "fade", "order": 1 },
+                  { "type": "fade-out", "order": 2 }
+                ]
+              }
+            ],
+            "advance": 6,
+            "narration": {
+              "media": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "type": "audio/mp4",
+              "ms": 6000,
+              "steps": [1200]
+            }
+          },
+          { "id": "b", "boxes": [] }
+        ],
+        "slide": 0,
+        "step": 0,
+        "avance": -1
+      },
+      "sale": { "ms": 2000, "slide": 0, "step": 1 }
     }
   ],
   "ensayo": [
@@ -1487,6 +1732,62 @@
             "id": "c",
             "boxes": [],
             "advance": 3
+          }
+        ]
+      }
+    },
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": []
+          },
+          {
+            "id": "b",
+            "boxes": []
+          }
+        ],
+        "pasos": [
+          {
+            "id": "a",
+            "ahora": 0
+          },
+          {
+            "id": "b",
+            "ahora": 4000
+          },
+          {
+            "id": "a\n2",
+            "ahora": 6000
+          },
+          {
+            "id": "b\n2",
+            "ahora": 13000
+          },
+          {
+            "id": "",
+            "ahora": 13500
+          }
+        ]
+      },
+      "sale": {
+        "ms": {
+          "a": 4000,
+          "b": 2000,
+          "a\n2": 7000,
+          "b\n2": 500
+        },
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [],
+            "advance": 7
+          },
+          {
+            "id": "b",
+            "boxes": [],
+            "advance": 2
           }
         ]
       }
@@ -1879,6 +2180,49 @@
     }
   ],
   "buscar": [
+    {
+      "en": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "q",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>x, <span data-sytue-eq=\"x+1\" contenteditable=\"false\">x+1</span>, x</p>"
+              }
+            ]
+          }
+        ],
+        "consulta": "x",
+        "por": "y"
+      },
+      "sale": {
+        "hallazgos": [
+          { "slide": 0, "box": "q", "desde": 0, "hasta": 1 },
+          { "slide": 0, "box": "q", "desde": 3, "hasta": 4 },
+          { "slide": 0, "box": "q", "desde": 8, "hasta": 9 }
+        ],
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "q",
+                "x": 10,
+                "y": 10,
+                "w": 30,
+                "h": 20,
+                "html": "<p>y, <span data-sytue-eq=\"x+1\" contenteditable=\"false\">x+1</span>, y</p>"
+              }
+            ]
+          }
+        ]
+      }
+    },
     {
       "en": {
         "slides": [

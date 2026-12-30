@@ -8,14 +8,13 @@ import (
 	"strings"
 	"testing"
 
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // TestLaTarjetaDesplegadaEnseñaElCCYLaCCO: como `ThreadMessage` de la web, el CC
 // tiene su línea bajo el «Para» —sin él no se sabe a quién llega «Responder a
-// todos»— y la CCO solo sale si el sobre la trae. Cada línea suma un `text-sm` al
-// alto de la cabecera; una lista vacía no deja hueco.
+// todos»— y la CCO solo sale si el sobre la trae. Cada línea suma un `text-xs
+// leading-5` al alto de la cabecera (`Destinatarios` de MessageReader.tsx); una lista vacía no deja hueco.
 func TestLaTarjetaDesplegadaEnseñaElCCYLaCCO(t *testing.T) {
 	tr := traductor(t)
 	l := NuevoLector(tr, "es")
@@ -39,8 +38,8 @@ func TestLaTarjetaDesplegadaEnseñaElCCYLaCCO(t *testing.T) {
 	if got := sin.lineasCabecera(); len(got) != 2 || strings.HasPrefix(got[len(got)-1], "CC") {
 		t.Errorf("sin CC ni CCO la cabecera pinta %q", got)
 	}
-	if d := con.altoCabecera() - sin.altoCabecera(); d != 2*tema.TextoSM.Linea {
-		t.Errorf("CC y CCO suman %v al alto de la cabecera; deberían sumar dos líneas text-sm (%v)", d, 2*tema.TextoSM.Linea)
+	if d := con.altoCabecera() - sin.altoCabecera(); d != 2*letraDestinatarios.Linea {
+		t.Errorf("CC y CCO suman %v al alto de la cabecera; deberían sumar dos líneas `leading-5` (%v)", d, 2*letraDestinatarios.Linea)
 	}
 
 	// Plegada sigue siendo el extracto, con o sin destinatarios en copia.

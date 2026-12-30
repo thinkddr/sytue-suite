@@ -57,22 +57,15 @@ var (
 	BajoLineaFolioEsqueleto          = tema.Espacio(3)
 )
 
-// Los colores locales de `editor.css` que el esqueleto comparte con el lienzo: el papel
-// es blanco en los dos temas y la mesa tiene su propio gris. No son tokens de la suite.
-var (
-	// PapelEditor es `--editor-page-bg`.
-	PapelEditor = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}
-	// MesaClara y MesaOscura son `--editor-canvas-bg` en los dos temas.
-	MesaClara  = color.NRGBA{R: 0xE9, G: 0xE6, B: 0xDD, A: 0xFF}
-	MesaOscura = color.NRGBA{R: 0x18, G: 0x1A, B: 0x1C, A: 0xFF}
-)
+// PapelEditor es `--editor-page-bg`, blanco en los dos temas.
+var PapelEditor = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0xFF}
 
 // ColorMesa es `--editor-canvas-bg` en esa variante.
 func ColorMesa(v tema.Variante) color.NRGBA {
 	if v == tema.Oscuro {
-		return MesaOscura
+		return tema.Color("surface-sunken", v)
 	}
-	return MesaClara
+	return tema.Color("neutral-150", v)
 }
 
 // AnchoFolioEsqueleto es `w-[min(70%,720px)]` sobre la mesa de ese ancho.

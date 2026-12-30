@@ -20,7 +20,14 @@ class Falsa extends EventTarget {
     if (!arranca) throw new Error('no arranca');
     this.state = 'recording';
   }
+  pause(): void {
+    this.state = 'paused';
+  }
+  resume(): void {
+    this.state = 'recording';
+  }
   trozo(texto: string): void {
+    if (this.state === 'paused') return;
     this.dispatchEvent(Object.assign(new Event('dataavailable'), { data: new Blob([texto]) }));
   }
   stop(): void {
@@ -55,6 +62,22 @@ test('terminar entrega lo grabado y suelta los dispositivos', async () => {
   const b = await c.terminar();
   expect(await b.text()).toBe('uno fin');
   expect(b.type).toStartWith('video/webm');
+  expect(sueltas).toBe(2);
+});
+
+test('en pausa no graba, y se puede terminar sin seguir', async () => {
+  const c = grabarFlujo(flujo);
+  c.seguir(); // grabando ya: nada
+  ultima.trozo('uno ');
+  c.pausar();
+  ultima.trozo('esto no ');
+  c.seguir();
+  ultima.trozo('dos ');
+  c.pausar();
+  c.pausar();
+  expect(sueltas).toBe(0);
+  expect(await (await c.terminar()).text()).toBe('uno dos fin');
+  c.seguir(); // terminada: nada
   expect(sueltas).toBe(2);
 });
 

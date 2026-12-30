@@ -746,7 +746,15 @@ func (c porCerrar) Volcar() error {
 	defer fin.Stop()
 	for {
 		var siguiente <-chan struct{}
-		p.enHiloEsperar(func() { siguiente = p.enCamino() })
+		p.enHiloEsperar(func() {
+			// Con el texto ya en el diario, su envío lo lanza quien vigilaba el diario, y puede no
+			// haber llegado: sin mandarlo aquí parecía que no quedaba nada, y el cierre volvía a
+			// preguntar al verlo salir.
+			if s := p.edicion; s != nil && s.esperaDurable && s.durable != nil && !abierto(s.durable.Done()) {
+				p.guardarEdicion(s)
+			}
+			siguiente = p.enCamino()
+		})
 		if siguiente == nil {
 			break
 		}

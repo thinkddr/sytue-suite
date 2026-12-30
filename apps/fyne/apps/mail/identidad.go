@@ -38,6 +38,8 @@ func (b *Buzon) CambiarSesion(ctx context.Context, identidad string) {
 			br := rd.r.B
 			pendiente.borrador, pendiente.envioIncierto = &br, rd.enviando
 			pendiente.privado = rd.privado
+			rd.siguiente = nil // era para esta sesión
+			//nolint:contextcheck // Sin `siguiente`, cerrar no abre otro redactor.
 			b.cerrar(rd) // No intenta guardar con la nueva sesión ya adoptada.
 		}
 		if c := b.correoAbierto; c != nil {
@@ -77,7 +79,7 @@ func (b *Buzon) CambiarSesion(ctx context.Context, identidad string) {
 			b.correoAbierto, b.cerrarCorreoExterno = c, c.cerrar
 			c.d.Mostrar(b.P.Lienzo())
 			//nolint:contextcheck // «Autorizar» deriva su espera de c.ctx, recién derivado de la vida del buzón.
-			c.pintar()
+			c.reanudar()
 		}
 	}
 }
@@ -88,7 +90,7 @@ func (b *Buzon) olvidarBuzon() {
 	b.carpetaID, b.etiquetaID, b.carpetaComp = "", "", ""
 	b.mensajes, b.resultados, b.hilo = nil, nil, nil
 	b.cursor, b.consulta, b.estadoDelta = "", "", ""
-	b.firma, b.principal, b.alias, b.plantillas = "", "", nil, nil
+	b.firma, b.principal, b.nombre, b.alias, b.plantillas = "", "", "", nil, nil
 	b.hiloPedido, b.buzonDelAviso, b.reabrir = "", "", ""
 	b.deltaEnCurso, b.otraVuelta, b.pidiendo, b.buscaMas = false, false, false, false
 	b.porRevisarDicho = false
@@ -107,7 +109,7 @@ func (b *Buzon) olvidarBuzon() {
 	m.Carpetas, m.Etiquetas, m.Compartidos = nil, nil, nil
 	m.CarpetaID, m.EtiquetaID, m.CompartidoID = "", "", ""
 	m.EstadoCarpetas, m.EstadoCuota = SinPermiso, Vacio
-	m.CuotaFraccion, m.CuotaPorcentaje, m.CuotaUso, m.CuotaNota = 0, "", "", ""
+	m.CuotaFraccion, m.CuotaPorcentaje, m.CuotaUso, m.CuotaDe, m.CuotaNota = 0, "", "", "", ""
 	b.P.Bandeja.Conversaciones = nil
 	b.P.Bandeja.ConteosFiltro = nil
 	b.P.Bandeja.Marcadas = make(map[string]bool)

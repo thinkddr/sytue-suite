@@ -19,7 +19,7 @@ import (
 // `content` y sin el de `arguments`.
 func TestElToastLlevaSusBotonesEscapados(t *testing.T) {
 	const enlace = "sytue-mail:/_aviso?clave=ab&ruta=%2Fmail"
-	guion := guionToast("eu.sytue.mail", enlace, "Título", "Cuerpo",
+	guion := guionToast("eu.sytue.mail", "", enlace, "Título", "Cuerpo",
 		Accion{ID: "archivar", Titulo: `Arxiva l’e-mail"/><action content='`},
 		Accion{ID: "", Titulo: "Sin identificador"},
 		Accion{ID: "leer", Titulo: "Marcar <leído> & ya"},
@@ -56,7 +56,7 @@ func TestElToastLlevaSusBotonesEscapados(t *testing.T) {
 			t.Errorf("el botón %d es %+v y no %q", i, a, quiero[i])
 		}
 	}
-	if g := guionToast("x", enlace, "a", "b"); strings.Contains(g, "<actions") {
+	if g := guionToast("x", "", enlace, "a", "b"); strings.Contains(g, "<actions") {
 		t.Error("un aviso sin botones lleva la caja de los botones")
 	}
 }

@@ -14,7 +14,7 @@ import (
 	domain "git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 )
 
-// Los MISMOS vectores que apps/frontend/apps/photos/src/editor/motor.test.ts:
+// Los MISMOS vectores que apps/frontend/apps/photos/src/editor/capas.test.ts:
 // si un lado cambia una fórmula, el otro lo delata.
 
 func pixel(t *testing.T, img image.Image, x, y int) (uint8, uint8, uint8) {
@@ -44,14 +44,14 @@ func receta(pasos ...domain.Paso) domain.Receta {
 }
 
 func TestColor_exposicionDoblaLaLuz(t *testing.T) {
-	out := AplicarReceta(uno(color.NRGBA{64, 64, 64, 255}),
+	out := AplicarReceta(t.Context(), uno(color.NRGBA{64, 64, 64, 255}),
 		receta(domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 1}}))
 	r, _, _ := pixel(t, out, 0, 0)
 	cerca(t, "exposición +1 sobre 64", r, 128)
 }
 
 func TestColor_contrasteNoMueveElGrisMedio(t *testing.T) {
-	out := AplicarReceta(uno(color.NRGBA{191, 64, 128, 255}),
+	out := AplicarReceta(t.Context(), uno(color.NRGBA{191, 64, 128, 255}),
 		receta(domain.Paso{Tipo: domain.PasoContraste, Params: map[string]float64{"valor": 1}}))
 	r, g, b := pixel(t, out, 0, 0)
 	cerca(t, "contraste +1, rojo", r, 255)
@@ -60,7 +60,7 @@ func TestColor_contrasteNoMueveElGrisMedio(t *testing.T) {
 }
 
 func TestColor_saturacionMenosUnoDejaGrisRec709(t *testing.T) {
-	out := AplicarReceta(uno(color.NRGBA{230, 51, 26, 255}),
+	out := AplicarReceta(t.Context(), uno(color.NRGBA{230, 51, 26, 255}),
 		receta(domain.Paso{Tipo: domain.PasoSaturacion, Params: map[string]float64{"valor": -1}}))
 	r, g, b := pixel(t, out, 0, 0)
 	quiero := a8(luminancia(230.0/255, 51.0/255, 26.0/255))
@@ -71,7 +71,7 @@ func TestColor_saturacionMenosUnoDejaGrisRec709(t *testing.T) {
 }
 
 func TestColor_temperaturaCalidaSubeRojoBajaAzul(t *testing.T) {
-	out := AplicarReceta(uno(color.NRGBA{128, 128, 128, 255}),
+	out := AplicarReceta(t.Context(), uno(color.NRGBA{128, 128, 128, 255}),
 		receta(domain.Paso{Tipo: domain.PasoTemperatura, Params: map[string]float64{"valor": 1}}))
 	r, g, b := pixel(t, out, 0, 0)
 	if r <= 128 || g != 128 || b >= 128 {
@@ -80,7 +80,7 @@ func TestColor_temperaturaCalidaSubeRojoBajaAzul(t *testing.T) {
 }
 
 func TestColor_seRecortaAlFinalNoEntrePasos(t *testing.T) {
-	out := AplicarReceta(uno(color.NRGBA{128, 128, 128, 255}), receta(
+	out := AplicarReceta(t.Context(), uno(color.NRGBA{128, 128, 128, 255}), receta(
 		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 2}},
 		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": -2}},
 	))
@@ -96,7 +96,7 @@ func TestGeometria_recorteGiroYEspejoEnOrden(t *testing.T) {
 	src.Set(0, 0, color.NRGBA{255, 0, 0, 255})
 	src.Set(1, 0, color.NRGBA{0, 0, 255, 255})
 
-	out := AplicarReceta(src, receta(domain.Paso{
+	out := AplicarReceta(t.Context(), src, receta(domain.Paso{
 		Tipo:   domain.PasoRecorte,
 		Params: map[string]float64{"x": 0.5, "y": 0, "ancho": 0.5, "alto": 1},
 	}))
@@ -107,7 +107,7 @@ func TestGeometria_recorteGiroYEspejoEnOrden(t *testing.T) {
 		t.Fatalf("la mitad derecha era azul")
 	}
 
-	out = AplicarReceta(src, receta(
+	out = AplicarReceta(t.Context(), src, receta(
 		domain.Paso{Tipo: domain.PasoGiro, Params: map[string]float64{"grados": 90}},
 		domain.Paso{Tipo: domain.PasoEspejo, Eje: "v"},
 	))
@@ -121,12 +121,12 @@ func TestGeometria_recorteGiroYEspejoEnOrden(t *testing.T) {
 
 func TestReceta_vaciaDevuelveLaMismaImagen(t *testing.T) {
 	src := uno(color.NRGBA{1, 2, 3, 255})
-	if AplicarReceta(src, domain.RecetaVacia()) != image.Image(src) {
+	if AplicarReceta(t.Context(), src, domain.RecetaVacia()) != image.Image(src) {
 		t.Fatal("la receta vacía debe devolver la imagen sin copiar")
 	}
 }
 
-// Las medidas de una foto enderezada son las del navegador (`editor/motor.test.ts`):
+// Las medidas de una foto enderezada son las del navegador (`editor/ajustes.test.ts`):
 // los mismos casos, que viven con la app nativa.
 func TestCajaEnderezada(t *testing.T) {
 	datos, err := os.ReadFile("../../../fyne/apps/photos/testdata/enderezar.json")
@@ -156,11 +156,11 @@ func TestEnderezar(t *testing.T) {
 	paso := func(g float64) domain.Receta {
 		return receta(domain.Paso{Tipo: domain.PasoEnderezar, Params: map[string]float64{"grados": g}})
 	}
-	if AplicarReceta(blanca, paso(0)) != image.Image(blanca) {
+	if AplicarReceta(t.Context(), blanca, paso(0)) != image.Image(blanca) {
 		t.Fatal("a 0 grados no es la misma imagen")
 	}
-	for _, g := range []float64{-15, -7.5, 0.5, 3, 15} {
-		out := AplicarReceta(blanca, paso(g))
+	for _, g := range []float64{-45, -15, -7.5, 0.5, 3, 15, 31, 45} {
+		out := AplicarReceta(t.Context(), blanca, paso(g))
 		b := out.Bounds()
 		for y := range b.Dy() {
 			for x := range b.Dx() {
@@ -174,15 +174,15 @@ func TestEnderezar(t *testing.T) {
 	mitad := image.NewNRGBA(image.Rect(0, 0, 100, 100))
 	draw.Draw(mitad, mitad.Rect, image.White, image.Point{}, draw.Src)
 	draw.Draw(mitad, image.Rect(0, 0, 100, 50), image.NewUniform(color.NRGBA{255, 0, 0, 255}), image.Point{}, draw.Src)
-	out := AplicarReceta(mitad, paso(10))
+	out := AplicarReceta(t.Context(), mitad, paso(10))
 	b := out.Bounds()
 	_, izq, _ := pixel(t, out, 2, b.Dy()/2)
 	_, der, _ := pixel(t, out, b.Dx()-3, b.Dy()/2)
 	if izq != 255 || der != 0 {
 		t.Fatalf("gira al revés: verde a la izquierda %d y a la derecha %d", izq, der)
 	}
-	if paso(15).Valida() != nil || paso(-15).Valida() != nil || paso(15.1).Valida() == nil {
-		t.Fatal("el rango no es -15..15")
+	if paso(45).Valida() != nil || paso(-45).Valida() != nil || paso(45.1).Valida() == nil {
+		t.Fatal("el rango no es -45..45")
 	}
 }
 
@@ -203,7 +203,7 @@ func TestSinEnderezarNadaCambia(t *testing.T) {
 		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 0.3}},
 		domain.Paso{Tipo: domain.PasoTemperatura, Params: map[string]float64{"valor": -0.4}},
 	)
-	out := AplicarReceta(img, r).(*image.NRGBA)
+	out := AplicarReceta(t.Context(), img, r).(*image.NRGBA)
 	h, err := r.Huella()
 	if err != nil {
 		t.Fatal(err)

@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 
+	"git.sytue.eu/sytue/one/apps/fyne/lectura"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/voz"
 )
 
@@ -29,9 +30,9 @@ import (
 func TestLeerEnVozAltaUsaLaVozDelSistema(t *testing.T) {
 	var leido, idioma string
 	callada := false
-	antes := hablar
-	defer func() { hablar = antes }()
-	hablar = func(texto, id string, _ func()) (func(), error) {
+	antes := lectura.HablarCon
+	defer func() { lectura.HablarCon = antes }()
+	lectura.HablarCon = func(texto, id, _ string, _ float64, _ func()) (func(), error) {
 		leido, idioma = texto, id
 		return func() { callada = true }, nil
 	}
@@ -52,7 +53,7 @@ func TestLeerEnVozAltaUsaLaVozDelSistema(t *testing.T) {
 		t.Error("pulsar otra vez no calla")
 	}
 
-	hablar = func(string, string, func()) (func(), error) { return nil, voz.ErrNoDisponible }
+	lectura.HablarCon = func(string, string, string, float64, func()) (func(), error) { return nil, voz.ErrNoDisponible }
 	p.leer()
 	if p.barra.Leyendo || p.Aviso != "Este navegador no sabe leer en voz alta." {
 		t.Errorf("sin voz queda Leyendo=%v y el aviso %q", p.barra.Leyendo, p.Aviso)

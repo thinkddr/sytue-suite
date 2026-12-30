@@ -143,7 +143,7 @@ func tablaDeMuestra(t consulta.Tabla, tope int, ancho float32) fyne.CanvasObject
 	}
 	tabla := ui.NuevaTabla(cols, func() int { return len(g) - 1 }, func(f, c int) string { return strings.Join(strings.Fields(g[f+1][c]), " ") })
 	tabla.Vacia = ""
-	alto := min(ui.AltoCabeceraTabla+float32(max(len(g)-1, 1))*ui.AltoFilaTabla(), altoDeVista)
+	alto := min(ui.AltoCabeceraTabla+float32(max(len(g)-1, 1))*ui.AltoFilaTabla, altoDeVista)
 	v := varianteActual()
 	return ui.DentroDeCaja(ui.NuevaCaja(color.NRGBA{}, tema.Color("border", v), tema.RadioMD).ConTrazo(), ui.MargenXY(tema.Borde, tema.Borde),
 		container.New(ui.AltoFijo(alto), container.NewHScroll(ui.AlAncho(total, tabla))))

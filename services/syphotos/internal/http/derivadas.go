@@ -67,8 +67,14 @@ func (h *Handlers) Derivada(w http.ResponseWriter, r *http.Request) {
 	}
 	// Se comprueba el activo ANTES de tocar el almacén: es lo que decide si esta
 	// persona puede ver esta foto, y la clave del objeto no lleva esa
-	// información.
-	a, err := h.store.Activo(r.Context(), id, sub(r))
+	// información. El original se sirve también desde la papelera: es lo que
+	// pinta el editor de otra foto que la lleva puesta, y hasta que se vacíe se
+	// sigue exportando con ella.
+	buscar := h.store.Activo
+	if r.URL.Query().Get("f") == huellaVacia {
+		buscar = h.store.ActivoConservado
+	}
+	a, err := buscar(r.Context(), id, sub(r))
 	if err != nil {
 		httpx.Fail(w, r, traducir(err))
 		return

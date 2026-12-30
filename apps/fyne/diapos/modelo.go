@@ -37,6 +37,9 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // STAGE_W de SlidesCanvas.tsx: el ancho del sistema de coordenadas interno del
@@ -70,6 +73,12 @@ type Modelo struct {
 	// Proteccion es `protect`: lo bloqueado de la presentación (ver proteger.go). nil =
 	// sin proteger.
 	Proteccion *Proteccion `json:"protect,omitempty"`
+	// Pases son las presentaciones personalizadas (pases.go).
+	Pases []Pase `json:"shows,omitempty"`
+	// Numeros y Total solo los lleva una presentación personalizada mientras se presenta: el
+	// número de cada diapositiva en la entera y cuántas tiene, para los campos del patrón.
+	Numeros []int `json:"-"`
+	Total   int   `json:"-"`
 }
 
 // Patron es `SlideMaster`.
@@ -133,6 +142,21 @@ type Diapo struct {
 	TransicionMS *float64 `json:"transitionMs,omitempty"`
 	// Avance son los segundos ensayados de la diapositiva para el avance automático.
 	Avance *float64 `json:"advance,omitempty"`
+	// Seccion es el nombre de la sección que EMPIEZA en esta diapositiva (ver secciones.go).
+	Seccion string `json:"section,omitempty"`
+	// Narracion es la voz de la diapositiva (ver narracion.go).
+	Narracion *Narracion `json:"narration,omitempty"`
+}
+
+// Narracion es `SlideNarration`: el medio del documento con la voz de la diapositiva, su tipo, lo
+// que dura (ms) y en qué momento (ms) se enseñó cada paso de sus animaciones al grabarla. El audio
+// no va en el modelo.
+type Narracion struct {
+	Medio string   `json:"media"`
+	Tipo  string   `json:"type"`
+	MS    *float64 `json:"ms,omitempty"`
+	// Pasos los graba la web; aquí se reproducen (PasoAutomatico).
+	Pasos []float64 `json:"steps,omitempty"`
 }
 
 // Caja es `SlideBox`: x/y/w/h en % del lienzo (0..100).
@@ -154,15 +178,21 @@ type Caja struct {
 	// la web lo emite siempre, también vacío.
 	HTML string `json:"html"`
 	Src  string `json:"src,omitempty"`
-	// Texto alternativo de una imagen (`alt`, WCAG 1.1.1): lo que el lector de pantalla
-	// dice de ella. Sin el campo, una presentación con imágenes descritas en la web se
-	// abriría de solo lectura (Fiel).
-	Alt       string `json:"alt,omitempty"`
-	TipoMedio string `json:"mediaType,omitempty"`
-	Cartel    string `json:"poster,omitempty"`
-	AutoPlay  *bool  `json:"autoplay,omitempty"`
-	Bucle     *bool  `json:"loop,omitempty"`
-	Controles *bool  `json:"controls,omitempty"`
+	// Texto alternativo de una imagen, un gráfico, un diagrama o una forma (`alt`, WCAG
+	// 1.1.1): lo que el lector de pantalla dice de ella. Sin el campo, una presentación con
+	// imágenes descritas en la web se abriría de solo lectura (Fiel).
+	Alt string `json:"alt,omitempty"`
+	// Decorativa: es un adorno y no hay que describirla.
+	Decorativa *bool  `json:"decorative,omitempty"`
+	TipoMedio  string `json:"mediaType,omitempty"`
+	Cartel     string `json:"poster,omitempty"`
+	AutoPlay   *bool  `json:"autoplay,omitempty"`
+	Bucle      *bool  `json:"loop,omitempty"`
+	Controles  *bool  `json:"controls,omitempty"`
+	// Segundos que no se reproducen del principio y del final del medio: el fichero se queda
+	// entero (`trimStart` y `trimEnd`, RecorteDeMedio).
+	QuitaInicio *float64 `json:"trimStart,omitempty"`
+	QuitaFin    *float64 `json:"trimEnd,omitempty"`
 	// Subtítulos WebVTT del medio (`SlideTrack`), ver subtitulos.go.
 	Pistas   []Pista   `json:"tracks,omitempty"`
 	Forma    string    `json:"shape,omitempty"`
@@ -190,22 +220,25 @@ type Caja struct {
 	// Grosor (px del escenario) y Raya ('dash', 'dot', 'dashDot') del trazo de una forma.
 	Grosor *float64 `json:"strokeWidth,omitempty"`
 	Raya   string   `json:"dash,omitempty"`
+	// PuntaInicio es la punta del principio de una línea; la del final la hace flecha.
+	PuntaInicio *bool `json:"startArrow,omitempty"`
 	// Vertical ('middle', 'bottom') y Margen (px) del texto dentro de su caja.
 	Vertical string   `json:"valign,omitempty"`
 	Margen   *float64 `json:"pad,omitempty"`
 	// Opacidad (0..1) y Sombra de la caja entera.
 	Opacidad *float64 `json:"opacity,omitempty"`
 	Sombra   *bool    `json:"shadow,omitempty"`
+	// Resplandor («8 #2563EB»), Suave, los bordes suaves en px, Reflejo («55 4»), Interior, la sombra por dentro
+	// («5 4 45»), y Bisel («circle 6»), de una imagen o una forma.
+	Resplandor string  `json:"glow,omitempty"`
+	Suave      float64 `json:"soft,omitempty"`
+	Reflejo    string  `json:"reflect,omitempty"`
+	Interior   string  `json:"inner,omitempty"`
+	Bisel      string  `json:"bevel,omitempty"`
 	// Recorte es lo que se quita de cada lado de la imagen; el original se queda entero.
-	Recorte *RecorteImagen `json:"crop,omitempty"`
-}
-
-// RecorteImagen es `ImageCrop`: qué fracción de la imagen se quita por cada lado (0..0,9).
-type RecorteImagen struct {
-	T float64 `json:"t"`
-	R float64 `json:"r"`
-	B float64 `json:"b"`
-	L float64 `json:"l"`
+	Recorte *dibujo.Recorte `json:"crop,omitempty"`
+	// Tono son las correcciones de la imagen: brillo, contraste y recolorear (escena.Correccion).
+	Tono string `json:"tone,omitempty"`
 }
 
 // Pista es `SlideTrack`: un subtítulo WebVTT de un vídeo o un audio, con su idioma (BCP 47)
@@ -218,27 +251,11 @@ type Pista struct {
 	Defecto  *bool  `json:"default,omitempty"`
 }
 
-// Conector es `SlideConnector`.
-type Conector struct {
-	ID          string  `json:"id"`
-	Trazado     string  `json:"kind"`
-	Desde       Extremo `json:"from"`
-	Hasta       Extremo `json:"to"`
-	PuntaInicio *bool   `json:"startArrow,omitempty"`
-	PuntaFin    *bool   `json:"endArrow,omitempty"`
-	Trazo       string  `json:"stroke,omitempty"`
-	// Grosor y Raya, como los de una forma.
-	Grosor *float64 `json:"strokeWidth,omitempty"`
-	Raya   string   `json:"dash,omitempty"`
-}
-
-// Extremo es `ConnectorEnd`: anclado a una caja o punto libre en % del lienzo.
-type Extremo struct {
-	Caja    string   `json:"boxId,omitempty"`
-	Anclaje string   `json:"anchor,omitempty"`
-	X       *float64 `json:"x,omitempty"`
-	Y       *float64 `json:"y,omitempty"`
-}
+// Conector es `SlideConnector` y Extremo, uno de sus dos `ConnectorEnd`.
+type (
+	Conector = figuras.Conector
+	Extremo  = figuras.Extremo
+)
 
 // Anim es `SlideAnim`.
 type Anim struct {
@@ -270,18 +287,7 @@ type Elemento struct {
 }
 
 // Grafico es `SlideChart`: tipo y rejilla de texto crudo por filas.
-type Grafico struct {
-	Tipo    string     `json:"type"`
-	Rejilla [][]string `json:"grid"`
-	// Variante es 'barh' (barras tumbadas), 'area' o 'doughnut' (anillo): un aspecto de su
-	// tipo, para que quien no la conozca pinte el tipo.
-	Variante string `json:"variant,omitempty"`
-	Titulo   string `json:"title,omitempty"`
-	// Leyenda es 'bottom' o 'right'; ausente = sin leyenda.
-	Leyenda   string   `json:"legend,omitempty"`
-	Etiquetas *bool    `json:"labels,omitempty"`
-	Colores   []string `json:"colors,omitempty"`
-}
+type Grafico = figuras.Grafico
 
 // Leer decodifica el contenido del registro `doc:slides`.
 //
@@ -430,9 +436,13 @@ func (m *Modelo) cajasPatron(i int) []Caja {
 	if diseno != nil {
 		cajas = append(slices.Clone(cajas), diseno.Decor...)
 	}
+	n, total := i+1, len(m.Diapos)
+	if i < len(m.Numeros) {
+		n, total = m.Numeros[i], m.Total
+	}
 	fuera := make([]Caja, len(cajas))
 	for j, c := range cajas {
-		c.HTML = SustituirCampos(c.HTML, i+1, len(m.Diapos))
+		c.HTML = SustituirCampos(c.HTML, n, total)
 		fuera[j] = c
 	}
 	return fuera

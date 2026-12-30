@@ -15,10 +15,18 @@ import (
 	"time"
 )
 
+// conProgramasFingidos deja que la prueba lance programas: son guiones suyos.
+func conProgramasFingidos(t *testing.T) {
+	t.Helper()
+	lanzarEnPruebas = true
+	t.Cleanup(func() { lanzarEnPruebas = false })
+}
+
 // TestElSelectorFiltraPorLoQueSePide es el `accept` de la web: con un zenity fingido que
 // apunta sus argumentos, ElegirConTipos le pasa el filtro con esas extensiones —y solo
 // esas— y devuelve la ruta que el selector escribe.
 func TestElSelectorFiltraPorLoQueSePide(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	guion := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + apunte + "; done\necho /home/ana/datos.xfdf\n"
@@ -39,8 +47,7 @@ func TestElSelectorFiltraPorLoQueSePide(t *testing.T) {
 // TestAbrirConEjecutaLaAplicacionElegida: la aplicación que se señaló recibe el fichero
 // como argumento; una que ya no está se dice, y no se ejecuta nada.
 func TestAbrirConEjecutaLaAplicacionElegida(t *testing.T) {
-	lanzarEnPruebas = true // el programa es el guion de abajo
-	t.Cleanup(func() { lanzarEnPruebas = false })
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	app := filepath.Join(dir, "autofirma")
@@ -95,6 +102,7 @@ func TestElRecorteVaAlPortapapeles(t *testing.T) {
 // TestElegirCarpetaPideUnaCarpetaAZenity: el selector se abre en modo carpeta y lo que
 // escribe es la ruta, limpia; cancelar (salir con 1) es nada, sin error.
 func TestElegirCarpetaPideUnaCarpetaAZenity(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	guion := "#!/bin/sh\nfor a in \"$@\"; do echo \"$a\" >> " + apunte + "; done\necho /home/ana/Proyecto/\n"
@@ -121,6 +129,7 @@ func TestElegirCarpetaPideUnaCarpetaAZenity(t *testing.T) {
 
 // TestElegirCarpetaConKdialog: en KDE, `--getexistingdirectory`.
 func TestElegirCarpetaConKdialog(t *testing.T) {
+	conProgramasFingidos(t)
 	dir := t.TempDir()
 	apunte := filepath.Join(dir, "apunte")
 	guion := "#!/bin/sh\necho \"$*\" > " + apunte + "\necho /home/ana/Fotos\n"

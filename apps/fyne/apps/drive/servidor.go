@@ -239,7 +239,7 @@ func (s *VistaServidor) bloqueItem(it api.ServerItem, v tema.Variante) fyne.Canv
 		partes = append(partes, container.New(ui.Margen{Izq: sangria, Der: ui.MargenFila, Abj: tema.Espacio(1)}, s.filaShare(sh, v)))
 	}
 
-	linea := canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color(ui.FondoHoja(), v), v))
+	linea := canvas.NewRectangle(ui.BordeConOpacidad("border", 0.6, tema.Color(ui.FondoHoja, v), v))
 	partes = append(partes, container.New(ui.Margen{Arr: tema.Espacio(1)}, container.New(ui.AltoFijo(tema.Borde), linea)))
 	return container.New(ui.Columna{}, partes...)
 }

@@ -16,8 +16,6 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
-	"golang.org/x/text/collate"
-	"golang.org/x/text/language"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
@@ -26,6 +24,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Autofiltro es `SheetAutoFilter`: la fila de cabecera con los desplegables, las
@@ -167,8 +166,8 @@ func (l *Libro) OrdenarFiltro(col int, desc bool) bool {
 // a la de los botones hasta la última con algo en sus columnas. f2 ≤ f1: nada.
 func cuerpoDelFiltro(tablas []tablaCompilada, af *Autofiltro, celdas iter.Seq[Celda]) (f1, f2 int) {
 	for _, ct := range tablas {
-		if ct.cab && ct.rect.R1 == af.Row && ct.rect.C1 == af.C1 && ct.rect.C2 == af.C2 {
-			return ct.cuerpo1, ct.cuerpo2
+		if ct.Cab && ct.Rect.R1 == af.Row && ct.Rect.C1 == af.C1 && ct.Rect.C2 == af.C2 {
+			return ct.Cuerpo1, ct.Cuerpo2
 		}
 	}
 	f2 = af.Row
@@ -247,8 +246,8 @@ func (l *Libro) filtradasDe(i int) []int {
 	}
 	totales := map[int]bool{}
 	for _, ct := range compilarTablas(h.tablas) {
-		if ct.tot {
-			totales[ct.rect.R2] = true
+		if ct.Tot {
+			totales[ct.Rect.R2] = true
 		}
 	}
 	ocultas := map[int]bool{}
@@ -284,14 +283,20 @@ func (l *Libro) ocultarExcluidas(h *hojaLibro, af *Autofiltro, fin int, ocultar 
 // ocultarPorCondicion marca las filas del cuerpo que no pasan la condición de una columna
 // (filtro_cond.go).
 func (l *Libro) ocultarPorCondicion(h *hojaLibro, af *Autofiltro, fin int, ocultar func(int)) {
+	estilo := l.estiloVisto(h)
 	for clave, cond := range af.Cond {
 		c, err := strconv.Atoi(clave)
 		if err != nil || c < af.C1 || c > af.C2 || fin <= af.Row+1 {
 			continue
 		}
+		porLoVisto := cond.Op == "fill" || cond.Op == "fontColor" || cond.Op == "icon"
 		cuerpo := make([]celdaFiltro, 0, fin-af.Row-1)
 		for f := af.Row + 1; f < fin; f++ {
-			cuerpo = append(cuerpo, celdaFiltro{v: l.motor.ValueAt(h.nombre, c, f), estilo: h.estilos[Celda{C: c, F: f}]})
+			x := celdaFiltro{v: l.motor.ValueAt(h.nombre, c, f)}
+			if porLoVisto {
+				x.estilo = estilo(c, f)
+			}
+			cuerpo = append(cuerpo, x)
 		}
 		for i, pasa := range evaluarFiltro(cond, cuerpo) {
 			if !pasa {
@@ -301,57 +306,53 @@ func (l *Libro) ocultarPorCondicion(h *hojaLibro, af *Autofiltro, fin int, ocult
 	}
 }
 
-// EntradaFiltro es `SlicerEntry`: un valor distinto de la columna y si está excluido.
-type EntradaFiltro struct {
-	Valor string
-	// Rotulo es lo que se enseña si no es el valor: los elementos de una tabla dinámica,
-	// que se guardan por su clave. Vacío, el valor (o «(Vacías)» si es "").
-	Rotulo string
-	Oculto bool
+// estiloVisto da el estilo de una celda de la hoja con los colores y el icono que se VEN, que son
+// por los que se filtra y se ordena: el color del formato condicional si lo hay y, si no, el
+// puesto a mano.
+// Los de una escala de color no cuentan, que casi cada celda tiene el suyo. Las reglas no se
+// evalúan hasta la primera pregunta, y leen el motor directamente: el filtro corre dentro de
+// Valor.
+func (l *Libro) estiloVisto(h *hojaLibro) func(c, f int) estiloVisto {
+	reglas := slices.DeleteFunc(slices.Clone(h.condiciones), func(r aspecto.Regla) bool { return r.Clase == "colorScale" })
+	var mapa map[Celda]*decoracion
+	return func(c, f int) estiloVisto {
+		k := Celda{C: c, F: f}
+		e := estiloVisto{Estilo: h.estilos[k]}
+		if len(reglas) == 0 {
+			return e
+		}
+		if mapa == nil {
+			uc, uf := usadoDe(h)
+			valor := func(c, f int) formula.Value { return l.motor.ValueAt(h.nombre, c, f) }
+			mapa = aspecto.Condicionales(l.motor, h.nombre, reglas, valor, max(uc, 0)+1, max(uf, 0)+1, serialDeHoy())
+		}
+		if d := mapa[k]; d != nil {
+			e.Relleno, e.Tinta, e.icono = cmp.Or(d.Relleno, e.Relleno), cmp.Or(d.Tinta, e.Tinta), d.Icono
+		}
+		return e
+	}
 }
 
-// ordenEs es el `localeCompare(b, 'es', { numeric: true })` de la web.
-var ordenEs = collate.New(language.Spanish, collate.Numeric)
-
-// ValoresFiltro es `filterEntries` + `slicerEntries`: los valores distintos del cuerpo
-// de la columna, en orden es-ES numérico y con «(Vacías)» —el texto vacío— al final.
-//
-// ponytail: `collate` no es seguro entre rutinas; basta porque solo lo usa el hilo de
-// la interfaz. Si se llama desde otra, un colador por llamada.
+// ValoresFiltro son los valores distintos del cuerpo de la columna, como los enseñan el
+// desplegable y la segmentación.
 func (l *Libro) ValoresFiltro(col int) []EntradaFiltro {
 	af := l.Autofiltro()
 	if af == nil {
 		return nil
 	}
-	excl := af.Excl[strconv.Itoa(col)]
-	var out []EntradaFiltro
-	ocultos, vistos := conjuntoDe(excl), map[string]bool{}
+	return aspecto.EntradasFiltro(l.columnaFiltrada(col), func(i int) string {
+		f := af.Row + 1 + i
+		s, _ := textoConFormato(l.Valor(col, f), l.formatoDe(Celda{C: col, F: f}))
+		return s
+	}, af.Excl[strconv.Itoa(col)])
+}
+
+// columnaFiltrada son los valores de una columna del autofiltro, sin su cabecera.
+func (l *Libro) columnaFiltrada(col int) (out []formula.Value) {
 	_, ultima := l.Usado()
-	for f := af.Row + 1; f <= min(ultima, MaxFilas-1); f++ {
-		v := l.Valor(col, f)
-		t := formula.Display(v)
-		if vistos[t] {
-			continue
-		}
-		vistos[t] = true
-		en := EntradaFiltro{Valor: t, Oculto: ocultos[t]}
-		// Se agrupan por su valor y se leen como en la hoja: una fecha, como fecha.
-		if visto, _ := textoConFormato(v, l.formatoDe(Celda{C: col, F: f})); t != "" && visto != t {
-			en.Rotulo = visto
-		}
-		out = append(out, en)
+	for f := l.Autofiltro().Row + 1; f <= min(ultima, MaxFilas-1); f++ {
+		out = append(out, l.Valor(col, f))
 	}
-	slices.SortStableFunc(out, func(a, b EntradaFiltro) int {
-		switch {
-		case a.Valor == b.Valor:
-			return 0
-		case a.Valor == "":
-			return 1
-		case b.Valor == "":
-			return -1
-		}
-		return ordenEs.CompareString(a.Valor, b.Valor)
-	})
 	return out
 }
 
@@ -447,7 +448,7 @@ func (c *Lienzo) abrirFiltroCon(col int, nombrando bool) {
 	ancho := ui.MedidaEmergente(desp, 0).Width
 	// El emergente cuelga a `mt-1` de su disparador; este va a `mt-0.5`, así que el
 	// ancla se queda corta en la diferencia.
-	c.anclaFiltro.Move(fyne.NewPos(c.Rejilla.vista().x(col), c.Barra.Alto()+pos.Y))
+	c.anclaFiltro.Move(c.enLienzo(fyne.NewPos(c.Rejilla.vista().x(col), pos.Y)))
 	c.anclaFiltro.Resize(fyne.NewSize(ancho, tam.Height-(ui.SeparacionEmergente-SeparacionValores)))
 	emergente = ui.MostrarEmergente(c.anclaFiltro, desp, 0)
 	if cv := fyne.CurrentApp().Driver().CanvasForObject(c); nombre != nil && cv != nil {

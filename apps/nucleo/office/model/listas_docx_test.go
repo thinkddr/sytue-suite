@@ -160,9 +160,10 @@ func TestDocxNumeroDePaginaIdaYVuelta(t *testing.T) {
 	if partes, _ := idaYVueltaDocx(t, "", pie("", "Página 1 de 2")); strings.Contains(partes["word/document.xml"], "pgNumType") {
 		t.Error("la numeración corriente no lleva pgNumType")
 	}
-	// Solo cuenta la última sección, que es la que se lee: la portada en romanos no manda.
-	if p := numeroDePagina([]byte(`<w:sectPr><w:pgNumType w:fmt="lowerRoman"/></w:sectPr><w:sectPr><w:pgSz w:w="1"/></w:sectPr>`)); p.Valor() != "" {
-		t.Errorf("la numeración de otra sección: %+v", p)
+	// Cada hoja, con la suya: la portada en romanos no manda en lo demás.
+	g := gruposDocx(seccionesDocx([]byte(`<w:sectPr><w:pgNumType w:fmt="lowerRoman"/></w:sectPr><w:sectPr><w:pgSz w:w="1"/></w:sectPr>`)))
+	if len(g) != 2 || g[0].formato != "lower-roman" || g[1].formato != "decimal" {
+		t.Errorf("la numeración de otra sección: %+v", g)
 	}
 }
 

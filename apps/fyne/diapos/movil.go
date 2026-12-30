@@ -10,13 +10,18 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-var _ editor.ProveedorMovil = (*Editor)(nil)
+var (
+	_ editor.ProveedorMovil  = (*Editor)(nil)
+	_ editor.LienzoConFichas = (*Editor)(nil)
+	_ editor.LienzoConVista  = (*Editor)(nil)
+)
 
 // BotonesDockMovil aporta formato rápido, alineación, caja de texto, formato del objeto,
 // nueva diapositiva y notas para el dock móvil de Diapos (paridad con `MobileFormatDock.tsx`; «Presentar» vive
@@ -145,6 +150,19 @@ func (e *Editor) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	)...)
 }
 
+// FichasMovil es [editor.LienzoConFichas]: los efectos del texto de la caja en la que se escribe
+// y, en «Más», la vista de esquema.
+func (e *Editor) FichasMovil(pestana string, cerrar func()) []fyne.CanvasObject {
+	switch pestana {
+	case "texto":
+		return []fyne.CanvasObject{docus.FichaEfectos(e.ctx, e.Folio(), cerrar)}
+	case "mas":
+		return []fyne.CanvasObject{editor.NuevoBotonFichaMovil(iconos.EdEsquema, e.t("slides.outline.view"), e.esquema,
+			func() { cerrar(); e.AlternarEsquema() })}
+	}
+	return nil
+}
+
 // fichasDeObjeto son el formato del objeto elegido, copiarlo y la imagen de fondo.
 func (e *Editor) fichasDeObjeto(c *editor.Contexto, cerrar func()) []fyne.CanvasObject {
 	ficha := func(ic iconos.Ed, clave string, activa, inerte bool, f func()) fyne.CanvasObject {
@@ -187,18 +205,29 @@ func (e *Editor) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 	img := ficha(iconos.EdImagen, "insert.image", e.pedirImagen)
 	img.Inerte = ro || e.ElegirImagen == nil
 
-	nFormas := min(8, len(formasUI))
-	formas := make([]fyne.CanvasObject, 0, nFormas)
-	for _, sh := range formasUI[:nFormas] {
-		id := sh.ID
-		b := editor.NuevoBotonCinta(sh.Icono, c.Traducir(sh.Clave), func() {
-			e.NuevaForma(id)
-			cerrar()
-		})
-		b.LadoMin = editor.LadoBotonMovil
-		b.Inerte = ro
-		formas = append(formas, b)
-	}
+	// Pregunta el nombre: la hoja se cierra antes, para que el diálogo no quede debajo.
+	seccion := editor.NuevoBotonFichaMovil(iconos.EdSeccionDiapos, c.Traducir("slides.section.add"), false, func() {
+		cerrar()
+		e.NombrarSeccion(e.activa)
+	})
+	seccion.Inerte = ro || e.patron
+	reutil := editor.NuevoBotonFichaMovil(iconos.EdReutilizar, c.Traducir("slides.reuse"), false, func() {
+		cerrar()
+		e.ReutilizarDiapositivas()
+	})
+	reutil.Inerte = ro || e.patron
+
+	// Tiene su cuadro, que se abre donde estaba la hoja.
+	ecuacion := editor.NuevoBotonFichaMovil(iconos.EdEcuacion, c.Traducir("insert.equation"), false, func() {
+		cerrar()
+		e.Ecuacion()
+	})
+	ecuacion.Inerte = ro
+
+	formas := editor.GaleriaFormas{Movil: true, Inerte: ro, AlElegir: func(id string) {
+		e.NuevaForma(id)
+		cerrar()
+	}}
 
 	smarts := make([]fyne.CanvasObject, 0, len(disposicionesSmartUI))
 	for _, sm := range disposicionesSmartUI {
@@ -210,13 +239,15 @@ func (e *Editor) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Canv
 		editor.RejillaMovil(2,
 			ficha(iconos.EdDiapoNueva, "slides.new", e.NuevaDiapositiva),
 			ficha(iconos.EdCopiar, "slides.duplicate", e.Duplicar),
+			reutil,
+			seccion,
 			ficha(iconos.EdCajaTexto, "slides.textBox", e.NuevaCajaTexto),
 			img,
 			ficha(iconos.EdGrafico, "data.chart.insert", e.NuevoGrafico),
+			ecuacion,
 			ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
 		),
-		editor.SeccionHojaMovil(c.Traducir("slides.box.shape")),
-		editor.RejillaMovilAuto(editor.LadoBotonMovil, formas...),
+		formas.Pintar(c),
 		editor.SeccionHojaMovil(c.Traducir("slides.box.smartart")),
 		editor.RejillaMovil(2, smarts...),
 	)

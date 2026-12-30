@@ -106,7 +106,7 @@ func TestOfficeTrackedChangesRoundTrip(t *testing.T) {
 				}
 				debeContener(t, "ida y vuelta", res.Content,
 					`<ins data-track data-author="Lucía Prieto" data-author-id="Lucía Prieto" data-ts="1790000000000" style="--sytue-track:var(--sytue-avatar-`,
-					`un párrafo <strong>nuevo</strong></ins>`,
+					`un párrafo </ins><strong><ins data-track `, `>nuevo</ins></strong>`,
 					`<del data-track data-author="Lucía Prieto" data-author-id="Lucía Prieto" data-ts="1790000300000"`, `>el resto</del>.`)
 				state = stateWithContent(t, "doc:html", res.Content)
 			}

@@ -26,25 +26,23 @@ import (
 // # Por qué esta fila no es `ui.FilaLista`
 //
 // `ui.FilaLista` ES el `ListItem` de la suite y está clavado: 33,25 sin subtítulo, 49
-// con él y 54 con avatar md. La fila de Sytue Mail mide **75,75** porque su
-// «subtítulo» son DOS bloques apilados —el asunto y una tira de 24 donde se relevan el
-// extracto y el triaje— más el `gap-0.5` entre ellos. Usar el `ListItem` genérico aquí
-// daría 54: 21,75 px menos por fila, o sea una pantalla y media de desvío en cincuenta
-// correos.
+// con él y 54 con avatar md. El «subtítulo» de Sytue Mail son DOS líneas —el asunto y el
+// extracto— más el `gap-0.5` entre ellas, y encima lleva el triaje, los chips y el gesto
+// de deslizar. Lo compartido —avatar, casilla, truncado, colocación del texto— se importa.
 //
 // Es la misma distinción que el paquete `ui` ya hace entre `FilaLista` y `FilaDrive`.
-// Lo compartido —avatar, casilla, truncado, colocación del texto— se importa.
 //
-// # Las medidas, del DOM de producción (1280×800, rem 14)
+// # Las medidas, de las clases de MessageList.tsx (medidas en Chromium con raíz 16)
 //
-//	li            75,75 × 279, `padding 7px 10.5px`, `border-b` de 1, `border-l-2`
-//	delantero     casilla 16 · gap-1 · punto 8 · gap-1 · avatar 40 = 72, y el texto
-//	              empieza en x = 260 + 2 + 12 + 72 + 12 = 358 (raíz actual 16)
-//	texto         19,25 (remitente) + 15,75 (asunto) + 1,75 (gap-0.5) + 24 (tira)
-//	              = 60,75, que ES el alto de contenido: 60,75 + 14 + 1 = 75,75
-//	fecha         en la línea del remitente, a la derecha (`ml-auto pl-2`), y el
-//	              clip en la del asunto (`gap-2`): no hay columna de meta, como en
-//	              Proton o Apple Mail, y la columna de texto llega al margen
+//	li            76,875 de alto: `py-2` (16) + texto (59,875) + `border-b` de 1
+//	delantero     punto 6 · gap-1.5 · avatar 32 con la casilla encima, y `gap-3`
+//	texto         22 (remitente) + 18 (asunto) + 2 (gap-0.5) + 17,875 (extracto,
+//	              `text-[13px] leading-snug`)
+//	marcas        tras el remitente, a `gap-1.5`: importante 14 y la pastilla del nº; a
+//	              la derecha (`ms-auto pl-2`): chincheta, respondida, estrella y fecha
+//	triaje        flota centrado en la línea del remitente (`absolute top-1/2 right-0
+//	              -translate-y-1/2`) y la tapa por la derecha: no reserva sitio, y el
+//	              asunto y el extracto no se mueven ni se esconden nunca
 const (
 	// MargenFila es `px-3` y RellenoFila es `py-2`.
 	MargenFila  float32 = 3 * 0.25 * tema.Rem
@@ -55,44 +53,41 @@ const (
 	HuecoDelantero float32 = 1.5 * 0.25 * tema.Rem
 	// PuntoSinLeer es el `h-1.5 w-1.5` (6 px) del punto de no leído.
 	PuntoSinLeer float32 = 1.5 * 0.25 * tema.Rem
-	// TiraAcciones es el `h-6 min-h-[24px]` donde se relevan el extracto y el triaje.
-	// Es un PÍXEL literal de la hoja (`min-h-[24px]`), no un paso de la escala.
-	TiraAcciones float32 = 24
-	// HuecoLineas es el `gap-0.5` entre el asunto y la tira.
+	// HuecoLineas es el `gap-0.5` entre el asunto y el extracto.
 	HuecoLineas float32 = 0.5 * 0.25 * tema.Rem
-	// HuecoFecha es el `pl-2` que separa la fecha del remitente, y HuecoClip el
+	// HuecoMarcas es el `gap-1.5` de la línea del remitente y HuecoGrupo el `pl-2` con el
+	// que el grupo de la derecha se separa además de lo de la izquierda.
+	HuecoMarcas float32 = 1.5 * 0.25 * tema.Rem
+	HuecoGrupo  float32 = 2 * 0.25 * tema.Rem
+	// HuecoReloj es el `gap-1` entre el reloj de «Pospuesto» y su fecha, y HuecoClip el
 	// `gap-2` entre el asunto y el clip.
-	HuecoFecha float32 = 2 * 0.25 * tema.Rem
+	HuecoReloj float32 = 1 * 0.25 * tema.Rem
 	HuecoClip  float32 = 2 * 0.25 * tema.Rem
-	// TallaClip es el `size={14}` del clip de adjunto, y TallaEstrella el `size={16}`
-	// de la estrella que acompaña al remitente.
-	TallaClip     float32 = 14
-	TallaEstrella float32 = 16
-	// TallaRespondida es el `size={14}` de la flecha de «respondido», junto a la
-	// estrella: discreta, como la de Apple Mail.
-	TallaRespondida float32 = 14
-	// TallaRelojFila es el `size={14}` del reloj de una fila de «Pospuestos».
-	TallaRelojFila float32 = 14
+	// TallaMarca es el `size={14}` de las marcas de la fila —importante, chincheta,
+	// respondida, reloj y clip—, y TallaEstrella el `size={15}` de la estrella.
+	TallaMarca    float32 = 14
+	TallaEstrella float32 = 15
 )
+
+// escalonExtracto es el del extracto: `text-[13px] leading-snug`.
+var escalonExtracto = tema.Escalon{Tam: tema.TextoSM.Tam, Linea: 1.375 * tema.TextoSM.Tam}
 
 // AltoTextoFila es el bloque de tres líneas: es lo que decide el alto de la fila, y no
-// el avatar (40) ni la casilla.
-var AltoTextoFila = tema.TextoBase.Linea + tema.TextoSM.Linea + HuecoLineas + TiraAcciones
+// el avatar (32) ni la casilla.
+var AltoTextoFila = tema.TextoBase.Linea + tema.TextoSM.Linea + HuecoLineas + escalonExtracto.Linea
 
-// AltoFilaConversacion es 83 en Carril. Es la única cuenta: el `MinSize()` del
-// renderer la llama y el guardián compara contra ella Y contra los píxeles. Es una
-// función porque el relleno de la fila es de la FORMA (`ui.RellenoYFila`): en Marco la
-// fila de `ListItem` mide un píxel más por arriba y por abajo.
+// AltoFilaConversacion es 76,875. Es la única cuenta: el `MinSize()` del renderer la llama
+// y el guardián compara contra ella Y contra los píxeles.
 func AltoFilaConversacion() float32 {
-	return 2*ui.RellenoYFila() + max(AltoTextoFila, ui.MedidaAvatar(ui.AvatarSM).Height) + tema.Borde
+	return 2*ui.AltoFila + max(AltoTextoFila, ui.MedidaAvatar(ui.AvatarSM).Height) + tema.Borde
 }
 
-// AltoFilaCompacta y altoFilaMovilCompacta son las de la densidad compacta (`h-[51px]` de
-// MessageList.tsx): sin el extracto y con menos aire, para ver más de un vistazo.
-const (
-	AltoFilaCompacta      float32 = 51
-	altoFilaMovilCompacta float32 = 56
-)
+// AltoFilaCompacta y altoFilaMovilCompacta son las de la densidad compacta: sin el
+// extracto y con menos aire (`py-1!`), para ver más de un vistazo. La de escritorio son 49.
+var AltoFilaCompacta = 2*tema.Espacio(1) + tema.TextoBase.Linea + tema.TextoSM.Linea + tema.Borde
+
+// La del teléfono, sin sus `py-3` y con `py-1.5`.
+var altoFilaMovilCompacta = AltoFilaMovil - 2*tema.Espacio(1.5)
 
 // ahorroCompacta es lo que mide de menos una fila en la densidad compacta.
 func ahorroCompacta(movil bool) float32 {
@@ -103,11 +98,13 @@ func ahorroCompacta(movil bool) float32 {
 }
 
 // Las acciones de triaje de la fila (`RowAction` de MessageList.tsx): botones
-// fantasma de SOLO ICONO en talla `xs` —24, el suelo de WCAG 2.5.8—, glifo de 16 y
-// `gap-0.5` entre ellos, dentro de la tira de 24 donde se relevan con el extracto.
+// fantasma de SOLO ICONO en talla `xs` —24, el suelo de WCAG 2.5.8—, glifo de 15 y
+// `gap-0.5` entre ellos, dentro de la caja que flota sobre la línea del remitente, con su
+// `px-0.5`.
 const (
 	HuecoTriaje      float32 = 0.5 * 0.25 * tema.Rem
-	TallaGlifoTriaje float32 = 16
+	RellenoTriaje    float32 = 0.5 * 0.25 * tema.Rem
+	TallaGlifoTriaje float32 = 15
 	// altoTiraConChips es el `gap-0.5` de la columna más el `mt-0.5` de los chips.
 	altoTiraConChips float32 = 2 * HuecoLineas
 	// rellenoChipArriba es `py-px`: un píxel literal, no un paso de la escala.
@@ -187,7 +184,7 @@ func ColocarChips(chips []Etiqueta, ancho float32) (pos []fyne.Position, anchos 
 
 // AltoFilaCon es el alto de una fila con sus chips a ese ancho de columna de texto: la
 // fila de siempre y, si hay etiquetas, el `gap-0.5`, el `mt-0.5` y las líneas de chips.
-// Sin etiquetas es exactamente AltoFilaConversacion, los 83 medidos.
+// Sin etiquetas es exactamente AltoFilaConversacion.
 func AltoFilaCon(chips []Etiqueta, anchoTexto float32) float32 {
 	if len(chips) == 0 {
 		return AltoFilaConversacion()
@@ -198,21 +195,31 @@ func AltoFilaCon(chips []Etiqueta, anchoTexto float32) float32 {
 
 // Medidas de la fila móvil de dos líneas (estilo modernized, <768).
 const (
-	AltoFilaMovil        float32 = 72
-	margenFilaMovil      float32 = 16
-	huecoAvatarMovil     float32 = 14
-	tallaEstrellaMovil   float32 = 18
-	ladoBotonEstrella    float32 = 34
-	altoCajaCuantosMovil float32 = 18
-	minAnchoCuantosMovil float32 = 18
-	padXCuantosMovil     float32 = 5
+	margenFilaMovil    float32 = 16
+	huecoAvatarMovil   float32 = 14
+	tallaEstrellaMovil float32 = 18
+	ladoBotonEstrella  float32 = 34
 )
 
 var (
-	tallaRemitenteMovil = tema.Escalon{Tam: 15.5, Linea: 20}
-	tallaAsuntoMovil    = tema.Escalon{Tam: 14.5, Linea: 20}
+	tallaRemitenteMovil = tema.Escalon{Tam: 15.5, Linea: 15.5 * 1.3} // `leading-[1.3]`
+	tallaAsuntoMovil    = tema.Escalon{Tam: 14.5, Linea: 20}         // la línea la da la estrella: 44 con `-my-3`
 	tallaFechaMovil     = tema.Escalon{Tam: 13, Linea: 17}
-	tallaCuantosMovil   = tema.Escalon{Tam: 11, Linea: 14}
+)
+
+// AltoFilaMovil son 64,15: `py-3` y las dos líneas, sin hueco entre ellas.
+var AltoFilaMovil = 2*tema.Espacio(3) + tallaRemitenteMovil.Linea + tallaAsuntoMovil.Linea
+
+// La pastilla del número de mensajes: `h-[18px] min-w-[18px] border px-1 text-[11px]
+// font-semibold`, con la esquina de `rounded-control` y, en el teléfono, de 5.
+const (
+	ladoCuantos       float32 = 18
+	radioCuantosMovil float32 = 5
+)
+
+var (
+	rellenoCuantos = tema.Espacio(1) + tema.Borde
+	escalonCuantos = tema.Escalon{Tam: 11, Linea: 14}
 )
 
 func ladoAvatarMovil() float32 { return ui.MedidaAvatar(ui.AvatarMD).Width }
@@ -221,7 +228,7 @@ func anchoTextoMovil(anchoFila float32) float32 {
 	return max(anchoFila-2*margenFilaMovil-ladoAvatarMovil()-huecoAvatarMovil, 0)
 }
 
-// AltoFilaMovilCon es el alto de una fila móvil (72 dp sin chips).
+// AltoFilaMovilCon es el alto de una fila móvil (64,15 sin chips).
 func AltoFilaMovilCon(chips []Etiqueta, anchoFila float32) float32 {
 	if len(chips) == 0 {
 		return AltoFilaMovil
@@ -287,7 +294,7 @@ type FilaConversacion struct {
 	// lleva el mismo reloj, pero en el color de cualquier fecha, porque ya no espera.
 	Vuelta bool
 	// VueltaTexto lo dice con palabras al lector de pantalla («Pospuesto · volvió
-	// el…»): el reloj solo se ve.
+	// el…», o «Pospuesto hasta el…» si aún espera): el reloj solo se ve.
 	VueltaTexto string
 	// Abierta es la conversación que el lector está enseñando (`aria-selected`).
 	Abierta bool
@@ -330,6 +337,8 @@ type FilaConversacion struct {
 	// Fijada lleva la chincheta, y FijadaTexto lo dice al lector de pantalla.
 	Fijada      bool
 	FijadaTexto string
+	// pista es el `title` del botón del triaje señalado (ver botonTriaje.ayudar).
+	pista *ui.Pista
 	// ImportanteTexto dice al lector de pantalla lo que enseña el icono de persona.
 	ImportanteTexto string
 
@@ -346,6 +355,15 @@ type FilaConversacion struct {
 	// al pasar el ratón por encima (`group-hover/avatar` de MessageList.tsx).
 	sobreAvatar  bool
 	dentroAvatar int
+
+	// EsCursor es la fila del cursor del teclado, la única en el recorrido del tabulador, y
+	// AlMover recibe ↑ ↓ Inicio Fin (teclado_lista.go).
+	EsCursor bool
+	AlMover  func(fyne.KeyName)
+	// alTocar avisa de que el ratón se la ha quedado, antes de enfocarla.
+	alTocar          func()
+	enfocada, sinAro bool
+	focoDentro       int // la casilla o un botón del triaje
 
 	// Estado del gesto horizontal táctil (`useDeslizarFila`).
 	arrastrando bool
@@ -426,15 +444,17 @@ func (f *FilaConversacion) Tapped(e *fyne.PointEvent) {
 		}
 		return
 	}
+	f.enfocarConClic()
 	if f.AlAbrir != nil {
 		f.AlAbrir()
 	}
 }
 
 // TappedSecondary es la pulsación larga táctil (`onLongPress`): conmuta la selección
-// de la fila sin abrir la conversación.
+// de la fila sin abrir la conversación. El botón derecho del ratón llega por aquí mismo y
+// no marca nada, como en la web.
 func (f *FilaConversacion) TappedSecondary(*fyne.PointEvent) {
-	if f.ConCasilla && f.AlMarcar != nil {
+	if esTactil() && f.ConCasilla && f.AlMarcar != nil {
 		f.AlMarcar()
 	}
 }
@@ -581,7 +601,8 @@ func (f *FilaConversacion) encimaAvatar() bool { return f.sobreAvatar || f.dentr
 // el puntero en la casilla superpuesta.
 type casillaFila struct {
 	ui.Eleccion
-	fila *FilaConversacion
+	fila     *FilaConversacion
+	enfocada bool
 }
 
 var _ desktop.Hoverable = (*casillaFila)(nil)
@@ -602,8 +623,8 @@ func (c *casillaFila) MouseIn(e *desktop.MouseEvent) { c.Eleccion.MouseIn(e); c.
 
 func (c *casillaFila) MouseOut() { c.Eleccion.MouseOut(); c.fila.pasarAvatar(-1) }
 
-// AccessibilityLabel es lo que la web anuncia: el prefijo de no leído, el remitente y
-// el asunto. Sin el prefijo, un lector de pantalla no distingue leído de no leído,
+// AccessibilityLabel es lo que la web anuncia: el prefijo de no leído, el remitente, el
+// asunto y, detrás, lo que en pantalla solo dicen un número, un glifo o la fecha. Sin el prefijo, un lector de pantalla no distingue leído de no leído,
 // porque en pantalla eso lo dice el PESO de la letra y un punto de color.
 func (f *FilaConversacion) AccessibilityLabel() string {
 	s := ""
@@ -621,8 +642,22 @@ func (f *FilaConversacion) AccessibilityLabel() string {
 	if f.Conv.Respondida && f.RespondidaTexto != "" {
 		s += ". " + f.RespondidaTexto
 	}
-	if f.Vuelta && f.VueltaTexto != "" {
+	if t := f.T; t != nil {
+		if f.Conv.Total > 1 {
+			s += ". " + t.T("list.messagesInThread", i18n.Vars{"count": f.Conv.Total})
+		}
+		if f.Conv.Destacada {
+			s += ". " + t.T("action.starred", nil)
+		}
+		if f.Conv.ConAdjunto {
+			s += ". " + t.T("list.attachment", nil)
+		}
+	}
+	switch {
+	case (f.Vuelta || f.Pospuesta) && f.VueltaTexto != "":
 		s += ". " + f.VueltaTexto
+	case f.Fecha != "":
+		s += ". " + f.Fecha
 	}
 	return s
 }
@@ -644,6 +679,7 @@ type botonTriaje struct {
 	d       string
 	relleno bool
 	token   string
+	conFoco bool
 }
 
 var _ desktop.Hoverable = (*botonTriaje)(nil)
@@ -663,10 +699,45 @@ func nuevoBotonTriaje(f *FilaConversacion, d string, relleno bool, token string,
 }
 
 // MouseIn le avisa a la fila antes de encender su propio velo.
-func (b *botonTriaje) MouseIn(e *desktop.MouseEvent) { b.Boton.MouseIn(e); b.fila.pasar(1) }
+func (b *botonTriaje) MouseIn(e *desktop.MouseEvent) {
+	b.Boton.MouseIn(e)
+	b.fila.pasar(1)
+	b.ayudar(true)
+}
 
 // MouseOut, igual al salir.
-func (b *botonTriaje) MouseOut() { b.Boton.MouseOut(); b.fila.pasar(-1) }
+func (b *botonTriaje) MouseOut() {
+	b.Boton.MouseOut()
+	b.ayudar(false)
+	b.fila.pasar(-1)
+}
+
+// Tapped cierra la pista: ya se ha elegido, y la fila puede irse con ella abierta.
+func (b *botonTriaje) Tapped(e *fyne.PointEvent) {
+	b.ayudar(false)
+	b.Boton.Tapped(e)
+}
+
+// ayudar enseña o quita el `title` del botón. La pista es una por fila y se coloca bajo el
+// botón señalado, no alrededor: la tira solo sabe de botones. Sin portal no sale, que la
+// recortaría la lista.
+func (b *botonTriaje) ayudar(si bool) {
+	p := b.fila.pista
+	if p == nil {
+		return
+	}
+	p.Cerrar()
+	p.Hide()
+	if p.Portal = ui.PortalDePistas(b); !si || p.Portal == nil || b.Rotulo == "" {
+		return
+	}
+	d := fyne.CurrentApp().Driver()
+	p.Rotulo = b.Rotulo
+	p.Move(d.AbsolutePositionForObject(b).Subtract(d.AbsolutePositionForObject(b.fila)))
+	p.Resize(b.Size())
+	p.Show()
+	p.MouseIn(nil) // con su retardo
+}
 
 // botonEstrellaFila es el botón interactivo de estrella a la derecha de la línea 2 en la
 // fila móvil estilo modernized (alterna destacado sin abrir la conversación).
@@ -748,18 +819,14 @@ func (r *botonEstrellaFilaRenderer) Refresh() {
 // CreateRenderer compone la fila con primitivas y widgets de la suite.
 func (f *FilaConversacion) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	cajaCuantos := canvas.NewRectangle(color.NRGBA{})
-	cajaCuantos.StrokeWidth = tema.Borde
-	cajaCuantos.StrokeColor = tema.Color("border-strong", v)
-	cajaCuantos.CornerRadius = 5
-	cajaCuantos.Hidden = true
 	selAvatar := canvas.NewRectangle(tema.Color("primary", v))
 	selAvatar.CornerRadius = ladoAvatarMovil() * 0.26
 	selAvatar.Hidden = true
 	checkSel := iconos.Trazo(iconos.Tic, 20, "on-primary", v)
 	checkSel.Ver(false)
 	r := &filaRenderer{
-		f: f,
+		aro: ui.NuevoAro(esquinaFila, ui.SinHueco, v).Abierto(),
+		f:   f,
 		// Franja de gesto horizontal (`List.tsx`): detrás del cuerpo de la fila.
 		fondoDeslizar: canvas.NewRectangle(color.NRGBA{}),
 		textoDeslizar: ui.Texto("", tema.TextoSM, ui.SemiNegrita, tema.Color("text", v)),
@@ -775,23 +842,27 @@ func (f *FilaConversacion) CreateRenderer() fyne.WidgetRenderer {
 		velo:         canvas.NewRectangle(color.NRGBA{}),
 		galon:        canvas.NewRectangle(color.NRGBA{}),
 		barraSinLeer: canvas.NewRectangle(color.NRGBA{}),
-		filete:       canvas.NewRectangle(tema.Color("border", v)),
-		cajaCuantos:  cajaCuantos,
+		aroAvatar:    canvas.NewCircle(color.NRGBA{}),
+		filete:       canvas.NewRectangle(tema.Color("border-subtle", v)),
+		cajaCuantos:  ui.NuevaCaja(tema.Color("surface-sunken", v), tema.Color("border-subtle", v), tema.Forma("radius-control")).ConTrazo(),
 		selAvatar:    selAvatar,
 		checkSel:     checkSel,
 		punto:        canvas.NewCircle(color.NRGBA{}),
 		avatar:       ui.NuevoAvatar(""),
 		nombre:       ui.Texto("", tema.TextoBase, ui.Normal, tema.Color("text", v)),
 		asunto:       ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-muted", v)),
-		extracto:     ui.Texto("", tema.TextoSM, ui.Normal, tema.Color("text-subtle", v)),
+		extracto:     ui.Texto("", escalonExtracto, ui.Normal, tema.Color("text-subtle", v)),
 		fecha:        ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
-		cuantos:      ui.Texto("", tema.TextoXS, ui.Normal, tema.Color("text-subtle", v)),
+		cuantos:      ui.Texto("", escalonCuantos, ui.SemiNegrita, tema.Color("text-muted", v)),
 		estrella:     GlifoRelleno(EstrellaD, TallaEstrella, "warning-text", v),
-		respondida:   Glifo(ResponderD, TallaRespondida, "text-subtle", v),
-		clip:         Glifo(ClipD, TallaClip, "text-subtle", v),
-		reloj:        Glifo(RelojD, TallaRelojFila, "primary-text", v),
-		chincheta:    Glifo(ChinchetaD, TallaRespondida, "text-subtle", v),
-		importante:   iconos.Trazo(iconos.UsuarioVisto, TallaRespondida, "primary-text", v),
+		respondida:   Glifo(ResponderD, TallaMarca, "text-subtle", v),
+		clip:         Glifo(ClipD, TallaMarca, "text-subtle", v),
+		reloj:        Glifo(RelojD, TallaMarca, "primary-text", v),
+		chincheta:    Glifo(ChinchetaD, TallaMarca, "text-subtle", v),
+		importante:   iconos.Trazo(iconos.UsuarioVisto, TallaMarca, "primary-text", v),
+		cajaTriaje:   ui.NuevaCaja(tema.Color("surface-raised", v), tema.Color("border-subtle", v), tema.Forma("radius-control")),
+		// `shadow-[var(--shadow-sm)]`: la del token, no la de la utilidad.
+		sombraTriaje: ui.NuevaSombra(tema.SombraSM, tema.Forma("radius-control")),
 	}
 	r.avatar.Talla = ui.AvatarSM
 	r.casilla = nuevaCasillaFila(f)
@@ -826,11 +897,14 @@ func (f *FilaConversacion) CreateRenderer() fyne.WidgetRenderer {
 		botones = append(botones, b)
 	}
 	r.tira = ui.NuevaTiraDeslizable(LadoBotonTriaje, HuecoTriaje, botones...)
+	r.tira.Relleno = fyne.NewSize(RellenoTriaje, 0)
 	r.tira.AlDesplazarV = func(e *fyne.ScrollEvent) {
 		if f.AlDesplazarV != nil {
 			f.AlDesplazarV(e)
 		}
 	}
+	f.pista = ui.NuevaPista("", canvas.NewRectangle(color.Transparent))
+	f.pista.Hide()
 	r.montar()
 	r.Refresh()
 	return r
@@ -848,16 +922,20 @@ type chipFila struct {
 
 type filaRenderer struct {
 	f                                       *FilaConversacion
+	aro                                     *ui.Aro
 	fondoDeslizar                           *canvas.Rectangle
 	textoDeslizar                           *canvas.Text
 	glifoDeslizar                           [4]*iconos.Dibujo // 0 archive, 1 trash, 2 read, 3 unread
 	glifoActivo                             int
 	base, velo, galon, barraSinLeer, filete *canvas.Rectangle
-	cajaCuantos, selAvatar                  *canvas.Rectangle
+	cajaCuantos, cajaTriaje                 *ui.Caja
+	sombraTriaje                            *ui.Sombra
+	selAvatar                               *canvas.Rectangle
 	checkSel                                *iconos.Dibujo
 	punto                                   *canvas.Circle
 	casilla                                 *casillaFila
 	avatar                                  *ui.Avatar
+	aroAvatar                               *canvas.Circle // `ring-1 ring-border-subtle`, en escritorio
 	nombre, asunto, extracto                *canvas.Text
 	fecha, cuantos                          *canvas.Text
 	estrella, respondida                    *iconos.Dibujo
@@ -881,26 +959,33 @@ type marcaFila struct {
 // montar arma la lista de objetos en el orden en que se pintan. Se rehace cuando
 // cambia el número de chips o de marcas de lo buscado, que es lo variable de la fila.
 func (r *filaRenderer) montar() {
+	f := r.f
 	r.objetos = []fyne.CanvasObject{
 		r.fondoDeslizar,
 		r.glifoDeslizar[0].Objeto(), r.glifoDeslizar[1].Objeto(), r.glifoDeslizar[2].Objeto(), r.glifoDeslizar[3].Objeto(),
 		r.textoDeslizar,
 		r.base, r.velo, r.galon, r.barraSinLeer, r.punto,
-		r.avatar, r.selAvatar, r.checkSel.Objeto(), r.casilla,
+		// La casilla, DEBAJO del avatar: en la fila del cursor está siempre, para que el
+		// tabulador llegue a ella, y solo se ve cuando el avatar se quita.
+		r.casilla, r.aroAvatar, r.avatar, r.selAvatar, r.checkSel.Objeto(),
 	}
 	// Los fondos de lo buscado, detrás del texto.
 	for _, m := range r.marcas {
 		r.objetos = append(r.objetos, m.r)
 	}
 	r.objetos = append(r.objetos,
-		r.nombre, r.cajaCuantos, r.cuantos, r.respondida.Objeto(), r.estrella.Objeto(),
-		r.asunto, r.extracto, r.fecha, r.reloj.Objeto(), r.clip.Objeto(), r.chincheta.Objeto(), r.importante.Objeto(), r.btnEstrella,
-		r.filete, r.tira,
+		r.nombre, r.asunto, r.extracto, r.fecha, r.respondida.Objeto(), r.estrella.Objeto(),
+		r.reloj.Objeto(), r.clip.Objeto(), r.chincheta.Objeto(), r.importante.Objeto(), r.btnEstrella,
+		r.filete,
 	)
+	r.objetos = append(append(r.objetos, r.cajaCuantos.Objetos()...), r.cuantos)
 	for _, c := range r.chips {
 		r.objetos = append(r.objetos, c.caja.Objetos()...)
 		r.objetos = append(r.objetos, c.punto, c.nombre)
 	}
+	r.objetos = append(r.objetos, r.aro.Objetos()...)
+	// El triaje, encima de todo (`z-10`): tapa la fecha y las marcas.
+	r.objetos = append(append(append(r.objetos, r.sombraTriaje.Objeto()), r.cajaTriaje.Objetos()...), f.pista, r.tira)
 }
 
 // MinSize es la que decide el alto de TODAS las filas del `widget.List`: la lista toma
@@ -913,28 +998,62 @@ func (r *filaRenderer) MinSize() fyne.Size {
 func (r *filaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *filaRenderer) Destroy()                     {}
 
-// anchoMarcas es lo que ocupan, a la derecha del remitente, las marcas que lleve la fila.
-func (r *filaRenderer) anchoMarcas() float32 {
-	f, reservado := r.f, float32(0)
+// colocarRemitente reparte la línea del remitente: el nombre truncado, la marca de
+// importante y la pastilla del número a `gap-1.5`, y a la derecha (`ms-auto pl-2`) la
+// chincheta, la flecha, la estrella y la fecha, con su reloj si es la de vuelta.
+func (r *filaRenderer) colocarRemitente(x, y, disponible float32) {
+	f, linea := r.f, tema.TextoBase.Linea
+	enLinea := func(alto float32) float32 { return y + (linea-alto)/2 }
+	fin := x + disponible - ui.Medir(f.Fecha, tema.TextoXS, r.pesoSegundo()).Width
+	ui.ColocarTexto(r.fecha, tema.TextoXS, fin, enLinea(tema.TextoXS.Linea))
 	if f.conReloj() {
-		reservado += TallaRelojFila + tema.Espacio(1)
+		fin -= HuecoReloj + TallaMarca
+		r.reloj.Colocar(fin, enLinea(TallaMarca), TallaMarca)
+	}
+	for _, m := range []struct {
+		hay   bool
+		d     *iconos.Dibujo
+		talla float32
+	}{
+		{f.Conv.Destacada, r.estrella, TallaEstrella},
+		{f.Conv.Respondida, r.respondida, TallaMarca},
+		{f.Fijada, r.chincheta, TallaMarca},
+	} {
+		if m.hay {
+			fin -= HuecoMarcas + m.talla
+			m.d.Colocar(fin, enLinea(m.talla), m.talla)
+		}
+	}
+	libre := fin - HuecoGrupo - HuecoMarcas - x
+	if f.Conv.Importante {
+		libre -= HuecoMarcas + TallaMarca
 	}
 	if f.Conv.Total > 1 {
-		reservado += tema.Espacio(1) + ui.Medir(r.cuantos.Text, tema.TextoXS, ui.Normal).Width
+		libre -= HuecoMarcas + r.anchoCuantos()
 	}
-	if f.Conv.Respondida {
-		reservado += tema.Espacio(1) + TallaRespondida
-	}
-	if f.Conv.Destacada {
-		reservado += tema.Espacio(1) + TallaEstrella
-	}
-	if f.Fijada {
-		reservado += tema.Espacio(1) + TallaRespondida
-	}
+	x0 := x
+	x += ui.Truncar(r.nombre, f.Remitente, tema.TextoBase, r.peso(), max(libre, 0)) + HuecoMarcas
+	ui.ColocarTexto(r.nombre, tema.TextoBase, x0, y)
+	r.colocarMarcas(r.nombre, tema.TextoBase, r.peso(), x0, y)
 	if f.Conv.Importante {
-		reservado += tema.Espacio(1) + TallaRespondida
+		r.importante.Colocar(x, enLinea(TallaMarca), TallaMarca)
+		x += TallaMarca + HuecoMarcas
 	}
-	return reservado
+	if f.Conv.Total > 1 {
+		r.colocarCuantos(x, enLinea(ladoCuantos))
+	}
+}
+
+// anchoCuantos y colocarCuantos son la pastilla del número de mensajes.
+func (r *filaRenderer) anchoCuantos() float32 {
+	return max(ui.Medir(r.cuantos.Text, escalonCuantos, ui.SemiNegrita).Width+2*rellenoCuantos, ladoCuantos)
+}
+
+func (r *filaRenderer) colocarCuantos(x, y float32) {
+	ancho := r.anchoCuantos()
+	ui.MoverCaja(r.cajaCuantos, fyne.NewPos(x, y), fyne.NewSize(ancho, ladoCuantos))
+	texto := ui.Medir(r.cuantos.Text, escalonCuantos, ui.SemiNegrita).Width
+	ui.ColocarTexto(r.cuantos, escalonCuantos, x+(ancho-texto)/2, y+(ladoCuantos-escalonCuantos.Linea)/2)
 }
 
 func (r *filaRenderer) Layout(t fyne.Size) {
@@ -954,9 +1073,10 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	r.base.Move(fyne.NewPos(dx, 0))
 	// El `border-b` va DENTRO de la caja (`box-sizing: border-box`), y el `border-l`
 	// ocupa su ancho a la izquierda. El velo y la barra, con la sangría y el radio de
-	// la forma.
-	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
-	r.filete.Move(fyne.NewPos(dx, t.Height-tema.Borde))
+	// la forma. El filete (`after:inset-x-0`) y la barra cuentan desde dentro del `border-l`.
+	r.filete.Resize(fyne.NewSize(max(t.Width-ui.BarraFila(), 0), tema.Borde))
+	r.filete.Move(fyne.NewPos(dx+ui.BarraFila(), t.Height-tema.Borde))
+	r.colocarAro(fyne.NewPos(dx, 0), fyne.NewSize(t.Width, contenido))
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, contenido)
 	if dx != 0 {
 		r.velo.Move(r.velo.Position().Add(fyne.NewPos(dx, 0)))
@@ -964,7 +1084,7 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	// Barra izquierda de 2,5 dp para no leídos (paridad con `.sytue-mail-row-unread::before`).
 	r.barraSinLeer.CornerRadius = 1.25
-	r.barraSinLeer.Move(fyne.NewPos(dx+3, 10))
+	r.barraSinLeer.Move(fyne.NewPos(dx+ui.BarraFila()+3, 10))
 	r.barraSinLeer.Resize(fyne.NewSize(2.5, max(contenido-20, 0)))
 
 	// Delantero (`MessageList.tsx`): punto de 6 px · gap-1.5 · avatar `sm` (32 px) con la
@@ -977,6 +1097,8 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	r.avatar.Talla = ui.AvatarSM
 	r.avatar.Resize(lado)
 	r.avatar.Move(fyne.NewPos(x, centro(lado.Height)))
+	r.aroAvatar.Resize(lado.AddWidthHeight(2*tema.Borde, 2*tema.Borde))
+	r.aroAvatar.Move(fyne.NewPos(x-tema.Borde, centro(lado.Height)-tema.Borde))
 	posCas, medCas := f.zonaAvatar(t)
 	r.casilla.Resize(medCas)
 	r.casilla.Move(fyne.NewPos(dx+posCas.X, posCas.Y))
@@ -987,79 +1109,37 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	// con chips. La fecha y el clip van dentro, cada uno en su línea.
 	derecha := dx + t.Width - MargenFila
 	disponible := max(derecha-x, 0)
-	anchoFecha := ui.Medir(f.Fecha, tema.TextoXS, r.pesoSegundo()).Width
 	_, _, altoChips := ColocarChips(f.Chips, disponible)
 	bloque := AltoTextoFila
 	if f.Compacta {
-		bloque -= HuecoLineas + TiraAcciones
+		bloque = tema.TextoBase.Linea + tema.TextoSM.Linea
 	}
 	if len(f.Chips) > 0 {
 		bloque += altoTiraConChips + altoChips
 	}
 	y := centro(bloque)
-	// El remitente comparte línea con el contador de mensajes del hilo y la estrella,
-	// los dos `shrink-0`: se reservan a la derecha y el nombre se trunca con el resto.
-	// La fecha es `ml-auto shrink-0 pl-2`: se pega a la derecha de la línea.
-	reservado := anchoFecha + HuecoFecha + r.anchoMarcas()
-	anchoNombre := ui.Truncar(r.nombre, f.Remitente, tema.TextoBase, r.peso(), disponible-reservado)
-	ui.ColocarTexto(r.nombre, tema.TextoBase, x, y)
-	r.colocarMarcas(r.nombre, tema.TextoBase, r.peso(), x, y)
-	nx := x + anchoNombre + tema.Espacio(1) // `gap-1` de la línea del remitente
-	if f.Conv.Importante {
-		r.importante.Colocar(nx, y+(tema.TextoBase.Linea-TallaRespondida)/2, TallaRespondida)
-		nx += TallaRespondida + tema.Espacio(1)
-	}
-	if f.Conv.Total > 1 {
-		ui.ColocarTexto(r.cuantos, tema.TextoXS, nx, y+(tema.TextoBase.Linea-tema.TextoXS.Linea)/2)
-		nx += ui.Medir(r.cuantos.Text, tema.TextoXS, ui.Normal).Width + tema.Espacio(1)
-	}
-	// La flecha de «respondido» va antes que la estrella, como en la web.
-	if f.Conv.Respondida {
-		r.respondida.Colocar(nx, y+(tema.TextoBase.Linea-TallaRespondida)/2, TallaRespondida)
-		nx += TallaRespondida + tema.Espacio(1)
-	}
-	if f.Conv.Destacada {
-		r.estrella.Colocar(nx, y+(tema.TextoBase.Linea-TallaEstrella)/2, TallaEstrella)
-		nx += TallaEstrella + tema.Espacio(1)
-	}
-	if f.Fijada {
-		r.chincheta.Colocar(nx, y+(tema.TextoBase.Linea-TallaRespondida)/2, TallaRespondida)
-	}
-	ui.ColocarTexto(r.fecha, tema.TextoXS, derecha-anchoFecha, y+(tema.TextoBase.Linea-tema.TextoXS.Linea)/2)
-	if f.conReloj() {
-		// `inline-flex items-center gap-1`: el reloj de 14 a la izquierda de la fecha.
-		r.reloj.Colocar(derecha-anchoFecha-tema.Espacio(1)-TallaRelojFila,
-			y+(tema.TextoBase.Linea-TallaRelojFila)/2, TallaRelojFila)
-	}
+	r.colocarRemitente(x, y, disponible)
+	r.colocarTriaje(derecha, y+(tema.TextoBase.Linea-AltoTriaje)/2, disponible)
 	y += tema.TextoBase.Linea
 
 	// El asunto es `flex-1 truncate` y el clip, `shrink-0` a su derecha.
 	anchoAsunto := disponible
 	if f.Conv.ConAdjunto {
-		anchoAsunto -= TallaClip + HuecoClip
-		r.clip.Colocar(derecha-TallaClip, y+(tema.TextoSM.Linea-TallaClip)/2, TallaClip)
+		anchoAsunto -= TallaMarca + HuecoClip
+		r.clip.Colocar(derecha-TallaMarca, y+(tema.TextoSM.Linea-TallaMarca)/2, TallaMarca)
 	}
 	ui.Truncar(r.asunto, f.Asunto, tema.TextoSM, r.pesoSegundo(), max(anchoAsunto, 0))
 	ui.ColocarTexto(r.asunto, tema.TextoSM, x, y)
 	r.colocarMarcas(r.asunto, tema.TextoSM, r.pesoSegundo(), x, y)
-	if f.Compacta {
-		// Sin tercera línea, el triaje se releva con el asunto, centrado en su línea.
-		r.colocarTriaje(x, y+(tema.TextoSM.Linea-TiraAcciones)/2, anchoAsunto)
-		if len(f.Chips) > 0 {
-			r.colocarChips(x, y+tema.TextoSM.Linea+altoTiraConChips, disponible)
-		}
-		return
+	y += tema.TextoSM.Linea
+
+	if !f.Compacta {
+		y += HuecoLineas
+		ui.Truncar(r.extracto, f.extracto(), escalonExtracto, ui.Normal, disponible)
+		ui.ColocarTexto(r.extracto, escalonExtracto, x, y)
+		r.colocarMarcas(r.extracto, escalonExtracto, ui.Normal, x, y)
+		y += escalonExtracto.Linea
 	}
-	y += tema.TextoSM.Linea + HuecoLineas
-
-	// El extracto va CENTRADO en la tira de 24, que es donde se releva con los botones
-	// de triaje al pasar por encima.
-	ui.Truncar(r.extracto, f.extracto(), tema.TextoSM, ui.Normal, disponible)
-	ui.ColocarTexto(r.extracto, tema.TextoSM, x, y+(TiraAcciones-tema.TextoSM.Linea)/2)
-	r.colocarMarcas(r.extracto, tema.TextoSM, ui.Normal, x, y+(TiraAcciones-tema.TextoSM.Linea)/2)
-	r.colocarTriaje(x, y, disponible)
-	y += TiraAcciones
-
 	if len(f.Chips) > 0 {
 		r.colocarChips(x, y+altoTiraConChips, disponible)
 	}
@@ -1072,6 +1152,7 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 	f := r.f
 	dx := f.desplazaX
 	r.colocarDeslizar(t, dx, t.Height)
+	r.colocarAro(fyne.NewPos(dx, 0), t)
 	r.base.Move(fyne.NewPos(dx, 0))
 	r.base.Resize(t)
 	ui.ColocarVeloFila(r.velo, r.galon, t.Width, t.Height)
@@ -1081,11 +1162,7 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 	}
 
 	lado := ladoAvatarMovil()
-	alto := AltoFilaMovil
-	if f.Compacta {
-		alto = altoFilaMovilCompacta
-	}
-	ay := (alto - lado) / 2
+	ay := (t.Height - lado) / 2 // `items-center`, también con chips
 	r.avatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
 	r.avatar.Resize(fyne.NewSize(lado, lado))
 	r.selAvatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
@@ -1097,8 +1174,7 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 	derecha := dx + t.Width - margenFilaMovil
 	disponible := max(derecha-x, 0)
 	_, _, altoChips := ColocarChips(f.Chips, disponible)
-	const huecoDosLineas float32 = 4
-	bloque := tallaRemitenteMovil.Linea + huecoDosLineas + tallaAsuntoMovil.Linea
+	bloque := tallaRemitenteMovil.Linea + tallaAsuntoMovil.Linea
 	if len(f.Chips) > 0 {
 		bloque += tema.Espacio(1) + altoChips
 	}
@@ -1109,48 +1185,40 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 	metaX := derecha - anchoFecha
 	ui.ColocarTexto(r.fecha, tallaFechaMovil, metaX, y+(tallaRemitenteMovil.Linea-tallaFechaMovil.Linea)/2)
 	if f.conReloj() {
-		metaX -= 4 + TallaRelojFila
-		r.reloj.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaRelojFila)/2, TallaRelojFila)
+		metaX -= 4 + TallaMarca
+		r.reloj.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaMarca)/2, TallaMarca)
 	}
 	if f.Conv.ConAdjunto {
-		metaX -= 6 + TallaClip
-		r.clip.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaClip)/2, TallaClip)
+		metaX -= 6 + TallaMarca
+		r.clip.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaMarca)/2, TallaMarca)
 	}
 	if f.Conv.Respondida {
-		metaX -= 6 + TallaRespondida
-		r.respondida.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaRespondida)/2, TallaRespondida)
+		metaX -= 6 + TallaMarca
+		r.respondida.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaMarca)/2, TallaMarca)
 	}
 	if f.Fijada {
-		metaX -= 6 + TallaRespondida
-		r.chincheta.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaRespondida)/2, TallaRespondida)
+		metaX -= 6 + TallaMarca
+		r.chincheta.Colocar(metaX, y+(tallaRemitenteMovil.Linea-TallaMarca)/2, TallaMarca)
 	}
 
 	libreNombre := max(metaX-8-x, 0)
-	var anchoCaja float32
 	if f.Conv.Total > 1 {
-		anchoCaja = max(ui.Medir(r.cuantos.Text, tallaCuantosMovil, ui.SemiNegrita).Width+2*padXCuantosMovil, minAnchoCuantosMovil)
-		libreNombre = max(libreNombre-anchoCaja-6, 0)
+		libreNombre = max(libreNombre-r.anchoCuantos()-HuecoMarcas, 0)
 	}
 	if f.Conv.Importante {
-		libreNombre = max(libreNombre-TallaRespondida-6, 0)
+		libreNombre = max(libreNombre-TallaMarca-6, 0)
 	}
 	anchoNombre := ui.Truncar(r.nombre, f.Remitente, tallaRemitenteMovil, r.peso(), libreNombre)
 	ui.ColocarTexto(r.nombre, tallaRemitenteMovil, x, y)
 	r.colocarMarcas(r.nombre, tallaRemitenteMovil, r.peso(), x, y)
 	if f.Conv.Importante {
-		r.importante.Colocar(x+anchoNombre+6, y+(tallaRemitenteMovil.Linea-TallaRespondida)/2, TallaRespondida)
-		anchoNombre += 6 + TallaRespondida
+		r.importante.Colocar(x+anchoNombre+6, y+(tallaRemitenteMovil.Linea-TallaMarca)/2, TallaMarca)
+		anchoNombre += 6 + TallaMarca
 	}
 	if f.Conv.Total > 1 {
-		bx := x + anchoNombre + 6
-		by := y + (tallaRemitenteMovil.Linea-altoCajaCuantosMovil)/2
-		r.cajaCuantos.Move(fyne.NewPos(bx, by))
-		r.cajaCuantos.Resize(fyne.NewSize(anchoCaja, altoCajaCuantosMovil))
-		r.cajaCuantos.CornerRadius = 5
-		wNum := ui.Medir(r.cuantos.Text, tallaCuantosMovil, ui.SemiNegrita).Width
-		ui.ColocarTexto(r.cuantos, tallaCuantosMovil, bx+(anchoCaja-wNum)/2, by+(altoCajaCuantosMovil-tallaCuantosMovil.Linea)/2)
+		r.colocarCuantos(x+anchoNombre+HuecoMarcas, y+(tallaRemitenteMovil.Linea-ladoCuantos)/2)
 	}
-	y += tallaRemitenteMovil.Linea + huecoDosLineas
+	y += tallaRemitenteMovil.Linea
 
 	// Línea 2: asunto truncado + botón interactivo de estrella alineado a la derecha.
 	anchoAsunto := disponible
@@ -1173,7 +1241,7 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 // colocarMarcas pone los fondos de lo buscado bajo `t`, ya truncado y colocado en (x, y)
 // con su escalón y su peso: cada uno bajo su trozo de la línea. Lo que se queda detrás de
 // los puntos suspensivos no se ve, y su fondo tampoco; uno partido por el corte se marca
-// hasta él. El extracto se aparta al pasar por encima, y sus fondos con él.
+// hasta él.
 func (r *filaRenderer) colocarMarcas(t *canvas.Text, e tema.Escalon, p ui.Peso, x, y float32) {
 	visible := []rune(strings.TrimSuffix(t.Text, "…"))
 	for _, m := range r.marcas {
@@ -1226,13 +1294,19 @@ func colorResalte(v tema.Variante) color.NRGBA {
 	return color.NRGBA{R: 0xff, G: 0xf3, B: 0xa3, A: 0xff}
 }
 
-// colocarTriaje pone la tira de triaje: sus botones, de izquierda a derecha con su
-// `gap-0.5`, en `max-w-full overflow-x-auto` sin barra. Con seis acciones en un panel
-// de 280 el último no cabe: se recorta y se alcanza con el gesto o el tabulador, como
-// en la web.
-func (r *filaRenderer) colocarTriaje(x, y, disponible float32) {
-	r.tira.Move(fyne.NewPos(x, y))
-	r.tira.Resize(fyne.NewSize(max(disponible, 0), LadoBotonTriaje))
+// AltoTriaje es la caja del triaje: los botones de 24 y su filete.
+var AltoTriaje = LadoBotonTriaje + 2*tema.Borde
+
+// colocarTriaje pone la caja del triaje contra el margen derecho (`right-0`), del ancho de
+// sus botones y sin pasar de la columna (`max-w-full overflow-x-auto` sin barra): lo que no
+// cabe se recorta y se alcanza con el gesto o el tabulador, como en la web.
+func (r *filaRenderer) colocarTriaje(derecha, y, disponible float32) {
+	ancho := min(r.tira.AnchoContenido()+2*tema.Borde, disponible)
+	pos, tam := fyne.NewPos(derecha-ancho, y), fyne.NewSize(ancho, AltoTriaje)
+	r.sombraTriaje.Ajustar(pos, tam, tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	ui.MoverCaja(r.cajaTriaje, pos, tam)
+	r.tira.Move(pos.AddXY(tema.Borde, tema.Borde))
+	r.tira.Resize(fyne.NewSize(max(ancho-2*tema.Borde, 0), LadoBotonTriaje))
 	r.tira.Refresh()
 }
 
@@ -1324,7 +1398,7 @@ func (r *filaRenderer) pintarFondo(v tema.Variante) {
 	case f.Marcada:
 		r.velo.FillColor = tema.Color("selected", v)
 		r.galon.FillColor = color.NRGBA{}
-	case f.encima() && !f.Movil:
+	case (f.encima() || f.aroVisible()) && !f.Movil:
 		r.velo.FillColor = tema.Color("bg-subtle", v)
 		r.galon.FillColor = color.NRGBA{}
 	default:
@@ -1335,29 +1409,23 @@ func (r *filaRenderer) pintarFondo(v tema.Variante) {
 
 func (r *filaRenderer) pintarMovil(v tema.Variante) {
 	f := r.f
-	r.asunto.Show()
 	r.nombre.TextSize = tallaRemitenteMovil.Tam
 	r.asunto.TextSize = tallaAsuntoMovil.Tam
 	r.asunto.FontSource = ui.Normal.Cara()
 	r.fecha.TextSize = tallaFechaMovil.Tam
-	r.cuantos.TextSize = tallaCuantosMovil.Tam
-	r.cuantos.FontSource = ui.SemiNegrita.Cara()
-	r.cuantos.Color = tema.Color("text-muted", v)
 	r.filete.Hide()
 	r.barraSinLeer.Hide()
 	r.punto.Hide()
 	r.casilla.Hide()
 	r.extracto.Hide()
-	r.tira.Hide()
+	r.verTriaje(false)
 	r.estrella.Ver(false)
-	r.cajaCuantos.FillColor = color.NRGBA{}
-	r.cajaCuantos.StrokeColor = tema.Color("border-strong", v)
-	r.cajaCuantos.StrokeWidth = tema.Borde
-	r.cajaCuantos.CornerRadius = 5
-	verlo(r.cajaCuantos, f.Conv.Total > 1)
+	r.cajaCuantos.CambiarRadio(radioCuantosMovil)
+	r.cajaCuantos.Pintar(color.NRGBA{}, tema.Color("border-strong", v))
 	r.selAvatar.FillColor = tema.Color("primary", v)
 	r.checkSel.Tenir("on-primary", v)
 	verlo(r.avatar, !f.Marcada)
+	r.aroAvatar.Hide()
 	verlo(r.selAvatar, f.Marcada)
 	r.checkSel.Ver(f.Marcada)
 	r.btnEstrella.Destacada = f.Conv.Destacada
@@ -1376,28 +1444,25 @@ func (r *filaRenderer) pintarEscritorio(v tema.Variante) {
 	r.nombre.TextSize = tema.TextoBase.Tam
 	r.asunto.TextSize = tema.TextoSM.Tam
 	r.fecha.TextSize = tema.TextoXS.Tam
-	r.cuantos.TextSize = tema.TextoXS.Tam
-	r.cuantos.FontSource = ui.Normal.Cara()
 	r.filete.Show()
 	r.barraSinLeer.Show()
 	r.punto.Show()
-	r.tira.Show()
-	r.cajaCuantos.Hide()
+	r.extracto.Hidden = f.Compacta
+	r.cajaCuantos.CambiarRadio(tema.Forma("radius-control"))
+	r.cajaCuantos.Pintar(tema.Color("surface-sunken", v), tema.Color("border-subtle", v))
 	r.selAvatar.Hide()
 	r.checkSel.Ver(false)
 	r.btnEstrella.Hide()
 	// Casilla superpuesta sobre el avatar (`MessageList.tsx`): visible al estar marcada,
 	// con selección activa o al pasar el ratón sobre el avatar (en táctil, avatar en reposo
 	// y tocar el avatar o pulsación larga inician la selección).
-	mostrarCasilla := f.ConCasilla && (f.Marcada || f.SeleccionActiva || (!esTactil() && f.encimaAvatar()))
+	mostrarCasilla := f.ConCasilla && (f.Marcada || f.SeleccionActiva || r.casilla.enfocada || (!esTactil() && f.encimaAvatar()))
 	verlo(r.avatar, !mostrarCasilla)
-	verlo(r.casilla, mostrarCasilla)
+	r.aroAvatar.FillColor = tokens.Crudo("border-subtle", v)
+	verlo(r.aroAvatar, !mostrarCasilla)
+	verlo(r.casilla, mostrarCasilla || f.ConCasilla && f.EsCursor && !esTactil())
+	r.casilla.EnElRecorrido(f.EsCursor)
 	r.estrella.Ver(f.Conv.Destacada)
-	// El extracto se aparta al pasar por encima AUNQUE no haya tira que poner
-	// (`group-hover:opacity-0` no mira si hay acciones): así lo hace la web en un buzón
-	// compartido.
-	verlo(r.extracto, !f.encima() && !f.Compacta)
-	verlo(r.asunto, !f.Compacta || !f.encima() || f.Acciones == nil)
 	r.pintarTriaje(v)
 }
 
@@ -1405,7 +1470,7 @@ func (r *filaRenderer) Refresh() {
 	f := r.f
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	r.base.FillColor = tema.Color("surface", v)
-	r.filete.FillColor = tema.Color("border", v)
+	r.filete.FillColor = tema.Color("border-subtle", v) // `after:bg-border-subtle`
 	r.pintarFondo(v)
 
 	tinta, tintaSub := tema.Color("text", v), tema.Color("text-muted", v)
@@ -1432,7 +1497,8 @@ func (r *filaRenderer) Refresh() {
 	if f.Conv.Total > 1 {
 		r.cuantos.Text = numero(f.Conv.Total)
 	}
-	r.cuantos.Color = tema.Color("text-subtle", v)
+	r.cuantos.Color = tema.Color("text-muted", v)
+	r.cajaCuantos.Ver(f.Conv.Total > 1)
 
 	r.punto.FillColor = color.NRGBA{}
 	r.barraSinLeer.FillColor = color.NRGBA{}
@@ -1447,7 +1513,7 @@ func (r *filaRenderer) Refresh() {
 	if f.Avatar != "" {
 		r.avatar.Nombre = f.Avatar
 	}
-	r.avatar.Foto, r.avatar.Logo, r.avatar.Cuadrado = f.Logo, true, f.Movil || tema.EsMarco()
+	r.avatar.Foto, r.avatar.Logo, r.avatar.Cuadrado = f.Logo, true, f.Movil
 	r.casilla.Marcada = f.Marcada
 	if f.T != nil {
 		r.casilla.Etiqueta = f.T.T("list.selectConversation", i18n.Vars{"subject": f.Asunto})
@@ -1482,12 +1548,24 @@ func (r *filaRenderer) Refresh() {
 	if tam := r.f.Size(); tam.Width > 0 {
 		r.Layout(tam)
 	}
+	r.aro.Pintar(v)
+	r.aro.Ver(f.aroVisible())
 }
 
-// pintarTriaje decide qué botones de la tira se ven y con qué nombre.
+// verTriaje enseña o esconde la caja del triaje entera.
+func (r *filaRenderer) verTriaje(si bool) {
+	verlo(r.sombraTriaje.Objeto(), si)
+	r.cajaTriaje.Ver(si)
+	verlo(r.tira, si)
+}
+
+// pintarTriaje decide si la caja del triaje se ve, qué botones lleva y con qué nombre. Con
+// el dedo no sale (`pointer-coarse:hidden`): ahí están el gesto y la barra del lector.
 func (r *filaRenderer) pintarTriaje(v tema.Variante) {
 	f, a := r.f, r.f.Acciones
-	hay := func(h func(Conversacion)) bool { return a != nil && h != nil && f.T != nil && f.encima() }
+	hay := func(h func(Conversacion)) bool {
+		return a != nil && h != nil && f.T != nil && (f.encima() || f.conFoco()) && !esTactil()
+	}
 	var ver [8]bool
 	var rotulos [8]string
 	if a != nil && f.T != nil {
@@ -1504,11 +1582,15 @@ func (r *filaRenderer) pintarTriaje(v tema.Variante) {
 			t.T("action.spam", nil), t.T("action.notSpam", nil),
 		}
 	}
+	alguno := false
 	for i, b := range r.triaje {
 		b.Rotulo, b.Texto = rotulos[i], rotulos[i]
 		b.Glifo.Tenir(b.token, v)
 		verlo(b, ver[i])
+		alguno = alguno || ver[i]
 	}
+	r.cajaTriaje.Pintar(tema.Color("surface-raised", v), tema.Color("border-subtle", v))
+	r.verTriaje(alguno)
 }
 
 // pintarDeslizar pinta el color, el glifo y el rótulo de la franja que se descubre al
@@ -1610,10 +1692,6 @@ func esTactil() bool {
 	return ui.EsTactil()
 }
 
-// AnchoIlustracionVacio es el `size = 160` por defecto de `<Illustration>`: el
-// ancho máximo del spot dentro del `max-w-[200px]` de EmptyState. Hoja.
-const AnchoIlustracionVacio float32 = 160
-
 // marcaVacio es la ilustración de un estado vacío y la variante con la que se pintó.
 // La variante va dentro porque `iconos.Pintar` resuelve los tokens al construir: un
 // spot hecho en claro se queda en claro aunque el tema cambie, así que cambiar de
@@ -1651,18 +1729,23 @@ func ilustracionDeEstado(e Estado) marcaVacio {
 // Se rehace y no se muta porque `ui.Vacio` arma sus `Objects()` en CreateRenderer:
 // ponerle una acción a uno ya montado deja el botón fuera de su layout y Fyne lo
 // pinta en la esquina superior izquierda del panel. Se vio en la captura del lector.
-func ponerEstado(viejo *ui.Vacio, marca *marcaVacio, titulo, desc string, accion fyne.CanvasObject, quiere marcaVacio) *ui.Vacio {
+func ponerEstado(viejo *ui.Vacio, marca *marcaVacio, titulo, desc string, accion fyne.CanvasObject, quiere marcaVacio, segunda ...fyne.CanvasObject) *ui.Vacio {
+	var otra fyne.CanvasObject
+	if len(segunda) > 0 {
+		otra = segunda[0]
+	}
 	if quiere.hay {
 		quiere.v = tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	}
 	if viejo != nil && viejo.Titulo == titulo && viejo.Descripcion == desc && *marca == quiere &&
-		(viejo.Accion == nil) == (accion == nil) && textoDeAccion(viejo.Accion) == textoDeAccion(accion) {
+		(viejo.Accion == nil) == (accion == nil) && textoDeAccion(viejo.Accion) == textoDeAccion(accion) &&
+		textoDeAccion(viejo.AccionSecundaria) == textoDeAccion(otra) {
 		return viejo
 	}
 	v := ui.NuevoVacio(titulo, desc)
-	v.Accion = accion
+	v.Accion, v.AccionSecundaria = accion, otra
 	if quiere.hay {
-		v.Ilustracion = iconos.Pintar(quiere.ilus, quiere.v).A(AnchoIlustracionVacio).Objeto()
+		v.Ilustracion = iconos.Pintar(quiere.ilus, quiere.v).A(ui.LadoSpotVacio).Objeto()
 	}
 	*marca = quiere
 	return v
@@ -1682,7 +1765,7 @@ func textoDeAccion(o fyne.CanvasObject) string {
 // que el centrado lo pone quien lo coloca, igual que en la web lo pone el contenedor.
 //
 // Si con la ilustración no cabe, va sin ella: en un móvil apaisado (390 de alto) el
-// spot de 128 empujaba «Redactar» fuera de la pantalla, y el botón es lo que hace
+// spot empujaba «Redactar» fuera de la pantalla, y el botón es lo que hace
 // falta; el dibujo solo acompaña. La web aquí recorta, que es peor.
 func centrarVacio(v *ui.Vacio, pos fyne.Position, tam fyne.Size) {
 	if il := v.Ilustracion; il != nil {

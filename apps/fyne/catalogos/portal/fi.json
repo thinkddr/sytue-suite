@@ -352,11 +352,7 @@
     "other": "Mukauta · {count} piilotettua"
   },
   "launcher.disabled": "Poistettu käytöstä",
-  "launcher.greeting.afternoon": "Hyvää iltapäivää",
-  "launcher.greeting.evening": "Hyvää iltaa",
-  "launcher.greeting.morning": "Hyvää huomenta",
   "launcher.heading": "Sovelluksesi",
-  "launcher.more": "Lisää",
   "launcher.noActivity": "Ei viimeaikaista toimintaa",
   "launcher.orgOnlyHelp": "Lue lisää",
   "launcher.orgOnlyHelpAria": "Lue lisää: {name}",

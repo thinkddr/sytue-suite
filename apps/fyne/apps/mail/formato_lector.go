@@ -4,7 +4,7 @@
 package mail
 
 import (
-	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"image"
@@ -12,20 +12,24 @@ import (
 	_ "image/jpeg" // las imágenes de los correos
 	_ "image/png"  // las imágenes de los correos
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
-	_ "golang.org/x/image/bmp"  // imágenes BMP incrustadas o remotas
-	_ "golang.org/x/image/webp" // imágenes WebP de boletines modernos
+	_ "github.com/gen2brain/avif" // imágenes AVIF, como la vista previa de Drive
+	_ "golang.org/x/image/bmp"    // imágenes BMP incrustadas o remotas
+	_ "golang.org/x/image/webp"   // imágenes WebP de boletines modernos
 	"golang.org/x/net/html"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 )
 
 // # El lector con formato (M-16) y las invitaciones (M-17)
@@ -35,8 +39,8 @@ import (
 //
 // Con formato, el HTML del correo pasa por el saneador de la web (`SanearHTML`: lista
 // blanca de etiquetas y estilos, enlaces solo http(s)/mailto, imágenes solo `https:` y
-// `cid:`) y se pinta con el modelo de Notepads (`notes.Leer` y `notes.Prosa`), el mismo
-// que ya pinta lo pegado en el redactor. Las imágenes `cid:` salen de las partes del
+// `cid:`) y se pinta con la prosa de Notepads (`notes.LeerCorreo` y `notes.Prosa`), con las
+// cajas, las tablas y los colores del correo. Las imágenes `cid:` salen de las partes del
 // propio mensaje; las REMOTAS están bloqueadas por defecto (`reader.remoteContentBlocked`)
 // y se cargan por mensaje («Mostrar imágenes») o para siempre por remitente. Si el
 // correo trae además su propia parte de texto, «Ver como texto sin formato» cambia la
@@ -134,9 +138,14 @@ func (b *Buzon) ConFormato() *Buzon {
 	l := b.P.Lector
 	l.Imagen = b.imagenDe
 	if b.proveedorImagenesRemotas() != nil {
-		l.ImagenesVisibles, l.AlVerImagenes = b.imagenesVisibles, b.verImagenes
+		b.engancharImagenes()
 	}
 	return b
+}
+
+func (b *Buzon) engancharImagenes() {
+	l := b.P.Lector
+	l.ImagenesVisibles, l.AlVerImagenes, l.Confiable = b.imagenesVisibles, b.verImagenes, b.remitenteConfiable
 }
 
 // ConImagenesRemotas engancha el proveedor de imágenes remotas del lector con formato
@@ -144,7 +153,7 @@ func (b *Buzon) ConFormato() *Buzon {
 func (b *Buzon) ConImagenesRemotas(r ImagenesRemotas) *Buzon {
 	b.formato().remotas = r
 	if r != nil && b.P.Lector.Imagen != nil {
-		b.P.Lector.ImagenesVisibles, b.P.Lector.AlVerImagenes = b.imagenesVisibles, b.verImagenes
+		b.engancharImagenes()
 	}
 	return b
 }
@@ -174,10 +183,10 @@ func (b *Buzon) formato() *estadoFormato {
 func (b *Buzon) conFormatoCuerpo(id string, c Cuerpo, htmlOriginal string) Cuerpo {
 	if b.P.Lector.Imagen != nil && strings.TrimSpace(htmlOriginal) != "" {
 		if saneado := SanearHTMLLectura(htmlOriginal); tieneContenidoVisibleHTML(saneado) {
-			c.HTML = saneado
+			c.HTML, c.original, c.medios = saneado, htmlOriginal, mediosDe(htmlOriginal)
 		}
 	}
-	if b.Invitaciones != nil {
+	if b.Invitaciones != nil && !esExterno(id) { // lo de una cuenta externa no es de este buzón
 		for _, a := range c.Adjuntos {
 			if t := strings.ToLower(a.Tipo); t == "text/calendar" || t == "application/ics" {
 				b.pedirInvitacion(id)
@@ -188,6 +197,24 @@ func (b *Buzon) conFormatoCuerpo(id string, c Cuerpo, htmlOriginal string) Cuerp
 	return c
 }
 
+// maquetaPropia y reQueNoche son MAQUETA_PROPIA y SOPORTA_TEMA_OSCURO de MessageReader.tsx: si
+// el correo trae sus colores, que están pensados para un papel blanco, y si trae los suyos de
+// noche.
+var maquetaPropia = expresion.Perezosa(`(?i)<(?:table|body)\b|bgcolor\s*=|(?:background|color)\s*:`)
+
+// tal es el HTML como vino: el que se pinta, y en el que se mira si una parte ya se ve dentro.
+func (c Cuerpo) tal() string { return cmp.Or(c.original, c.HTML) }
+
+// documento es el cuerpo con formato, con sus cajas, para leerlo en ese medio; y las imágenes
+// remotas que lleva ahí, que no siempre son las de papel: una `@media` esconde y enseña.
+func (c Cuerpo) documento(medio medioLectura) (d *notes.Documento, remotas []string) {
+	h := c.tal()
+	saneado := sanearParaPantalla(h, medio)
+	return notes.LeerCorreo(saneado, notes.OpcionesCorreo{
+		ColoresPropios: maquetaPropia.MatchString(h), TemaOscuro: reQueNoche.MatchString(h),
+	}), RemotasDe(saneado)
+}
+
 func remitente(m Mensaje) string {
 	if len(m.De) == 0 {
 		return ""
@@ -195,15 +222,22 @@ func remitente(m Mensaje) string {
 	return strings.ToLower(strings.TrimSpace(m.De[0].Correo))
 }
 
+// remitenteConfiable es el de confianzaImagenes.ts: en spam o con la autenticación en contra,
+// el `From` es justo lo que no se cree. Ahí la confianza ni se ofrece ni se aplica: confiar en
+// «boletin@tienda.eu» no le abre las imágenes a quien lo suplanta.
+func (b *Buzon) remitenteConfiable(m Mensaje) bool {
+	return strings.Contains(remitente(m), "@") && !b.enSpam() && m.Autenticacion.Resumen() != RemitenteDudoso
+}
+
 func (b *Buzon) imagenesVisibles(m Mensaje) bool {
 	f := b.formato()
 	if f.verMensaje[m.ID] {
 		return true
 	}
-	d := remitente(m)
-	if d == "" {
+	if !b.remitenteConfiable(m) {
 		return false
 	}
+	d := remitente(m)
 	if ri := b.proveedorImagenesRemotas(); ri != nil && !f.preguntados[d] {
 		f.preguntados[d] = true
 		pedir(b, func(ctx context.Context) (bool, error) { return ri.RemitenteConfiado(ctx, d), nil }, func(si bool, _ error) {
@@ -217,22 +251,33 @@ func (b *Buzon) imagenesVisibles(m Mensaje) bool {
 	return f.confiados[d]
 }
 
+// verImagenes enseña las de este mensaje o, con siempre, las de su remitente: se apunta al
+// momento y, si no se puede guardar, se quita y se dice.
 func (b *Buzon) verImagenes(m Mensaje, siempre bool) {
 	f := b.formato()
-	f.verMensaje[m.ID] = true
 	clear(f.fallidas)
-	if d := remitente(m); siempre && d != "" {
-		f.confiados[d] = true
-		if ri := b.proveedorImagenesRemotas(); ri != nil {
-			pedir(b, func(ctx context.Context) (struct{}, error) { return struct{}{}, ri.ConfiarRemitente(ctx, d) }, func(_ struct{}, err error) {
-				if err == nil {
-					b.avisar(ui.AvisoExito, "reader.trustedSenderAdded", i18n.Vars{"address": d})
-				}
-			})
-		}
+	repintar := func() {
+		b.P.Lector.VersionImagenes++
+		b.P.Lector.Refresh()
 	}
-	b.P.Lector.VersionImagenes++
-	b.P.Lector.Refresh()
+	ri := b.proveedorImagenesRemotas()
+	if !siempre || ri == nil || !b.remitenteConfiable(m) {
+		f.verMensaje[m.ID] = true
+		repintar()
+		return
+	}
+	d := remitente(m)
+	f.confiados[d] = true
+	repintar()
+	pedir(b, func(ctx context.Context) (struct{}, error) { return struct{}{}, ri.ConfiarRemitente(ctx, d) }, func(_ struct{}, err error) {
+		if err != nil {
+			delete(f.confiados, d)
+			repintar()
+			b.avisarFallo(err, "error.trustedSender", nil)
+			return
+		}
+		b.avisar(ui.AvisoExito, "reader.trustedSenderAdded", i18n.Vars{"address": d})
+	})
 }
 
 // cidDe es el `Content-ID` que cita un `src` «cid:…».
@@ -255,36 +300,32 @@ func parteCID(partes []eml.Adjunto, src string) []byte {
 	return nil
 }
 
-// imagenDe da la imagen de un `src` del cuerpo de m: una `cid:` de sus partes, una
+// imagenDe da la imagen de un `src` del cuerpo de m: una de sus partes, por número
+// (srcDeParte) o por `cid:`, una
 // `data:` incrustada rasterizada o una remota ya bajada (remotas: si se ven). Lo que
 // falta se pide y repinta al llegar.
 func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 	f := b.formato()
 	srcTrim := strings.TrimSpace(src)
 	lower := strings.ToLower(srcTrim)
-	if strings.HasPrefix(lower, "cid:") {
-		clave := m.ID + "\x00" + strings.ToLower(cidDe(srcTrim))
-		if im, ya := f.imagenes[clave]; ya {
-			return im
-		}
-		var im image.Image
-		if datos := parteCID(b.cuerpos[m.ID].Adjuntos, srcTrim); datos != nil {
-			im, _, _ = image.Decode(bytes.NewReader(datos))
-		}
-		f.imagenes[clave] = im
-		return im
-	}
-	if strings.HasPrefix(lower, "data:") {
-		clave := m.ID + "\x00" + srcTrim
-		if im, ya := f.imagenes[clave]; ya {
-			return im
-		}
-		var im image.Image
-		if datos, ok := imagenDeDatosLectura(srcTrim); ok {
-			im, _, _ = image.Decode(bytes.NewReader(datos))
-		}
-		f.imagenes[clave] = im
-		return im
+	switch adjuntos := b.cuerpos[m.ID].Adjuntos; {
+	case strings.HasPrefix(srcTrim, prefijoParte):
+		return f.incrustada(m.ID+"\x00"+srcTrim, func() []byte {
+			i, err := strconv.Atoi(strings.TrimPrefix(srcTrim, prefijoParte))
+			if err != nil || i < 0 || i >= len(adjuntos) {
+				return nil
+			}
+			return adjuntos[i].Datos
+		})
+	case strings.HasPrefix(lower, "cid:"):
+		return f.incrustada(m.ID+"\x00"+strings.ToLower(cidDe(srcTrim)), func() []byte { return parteCID(adjuntos, srcTrim) })
+	case strings.HasPrefix(lower, "data:image/svg+xml"):
+		return f.vectorial(srcTrim)
+	case strings.HasPrefix(lower, "data:"):
+		return f.incrustada(m.ID+"\x00"+srcTrim, func() []byte {
+			datos, _ := imagenDeDatosLectura(srcTrim)
+			return datos
+		})
 	}
 	if !remotas || !strings.HasPrefix(lower, "https://") {
 		return nil
@@ -302,8 +343,7 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 		if err != nil {
 			return nil, err
 		}
-		im, _, err := image.Decode(bytes.NewReader(datos))
-		return im, err
+		return miniatura.Decodificar(datos)
 	}, func(im image.Image, err error) {
 		delete(f.pedidas, srcTrim)
 		if err == nil && im != nil {
@@ -317,7 +357,34 @@ func (b *Buzon) imagenDe(m Mensaje, src string, remotas bool) image.Image {
 	return nil
 }
 
-// RemotasDe son las imágenes `https:` que cita un HTML (ya saneado).
+// incrustada da una imagen que viene en el propio mensaje, leyéndola solo la primera vez; nil si
+// no está o no se entiende.
+func (f *estadoFormato) incrustada(clave string, datos func() []byte) image.Image {
+	im, ya := f.imagenes[clave]
+	if !ya {
+		if d := datos(); d != nil {
+			im, _ = miniatura.Decodificar(d) // no descomprime la que no cabría en memoria
+		}
+		f.imagenes[clave] = im
+	}
+	return im
+}
+
+// vectorial da un SVG de una `data:`, leyéndolo solo la primera vez.
+func (f *estadoFormato) vectorial(src string) image.Image {
+	im, ya := f.imagenes[src]
+	if !ya {
+		if datos, enLinea, ok := svgDeDatos(src); ok {
+			if svg, ok := notes.LeerSVG(datos, enLinea); ok {
+				im = svg
+			}
+		}
+		f.imagenes[src] = im
+	}
+	return im
+}
+
+// RemotasDe son las imágenes `https:` que cita un HTML (ya saneado): las suyas y las de sus fondos.
 func RemotasDe(h string) []string {
 	var out []string
 	z := html.NewTokenizer(strings.NewReader(h))
@@ -327,11 +394,11 @@ func RemotasDe(h string) []string {
 			return out
 		case html.StartTagToken, html.SelfClosingTagToken:
 			t := z.Token()
-			if t.Data != "img" {
-				continue
-			}
 			for _, a := range t.Attr {
-				if a.Key == "src" && strings.HasPrefix(strings.ToLower(strings.TrimSpace(a.Val)), "https://") {
+				switch {
+				case a.Key == "style":
+					out = append(out, remotasDeEstilo(a.Val)...)
+				case a.Key == "src" && t.Data == "img" && esRemota(a.Val):
 					out = append(out, strings.TrimSpace(a.Val))
 				}
 			}
@@ -353,7 +420,10 @@ func (b *Buzon) pedirInvitacion(id string) {
 			return nil, err
 		}
 		return &r, nil
-	}, func(r *ResumenInvitacion, _ error) {
+	}, func(r *ResumenInvitacion, err error) {
+		if err != nil {
+			delete(f.invitaciones, id) // se vuelve a pedir al releer el mensaje
+		}
 		if r != nil {
 			f.invitaciones[id] = r
 			b.P.Lector.Refresh()
@@ -363,7 +433,12 @@ func (b *Buzon) pedirInvitacion(id string) {
 
 // invitacionDe es lo que la tarjeta de m enseña de su invitación: el resumen, la
 // respuesta elegida, si falló el aviso y la que está en camino.
+//
+// En spam no hay: ahí no se ofrece actuar sobre lo que mande quien sea.
 func (b *Buzon) invitacionDe(m Mensaje) (inv *ResumenInvitacion, elegida string, sinAviso bool, enCamino string) {
+	if b.enSpam() {
+		return nil, "", false, ""
+	}
 	f := b.formato()
 	return f.invitaciones[m.ID], f.contestadas[m.ID], f.sinAviso[m.ID], f.contestando
 }
@@ -421,13 +496,14 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 		return nil
 	}
 	visibles := l.ImagenesVisibles != nil && l.ImagenesVisibles(t.Mensaje)
-	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino, l.Tamano)
+	medio := medioLectura{ancho: t.anchoUtilCuerpo(t.anchoMedido), oscuro: tema.De(fyne.CurrentApp().Settings().ThemeVariant()) == tema.Oscuro}
+	clave := fmt.Sprint(len(c.HTML), conHTML, visibles, l.VersionImagenes, inv != nil, elegida, sinAviso, enCamino, l.Tamano, medio.respuestas(c.medios))
 	if t.fmtc != nil && t.fmtc.clave == clave {
 		return t.fmtc
 	}
 	f := &formatoTarjeta{clave: clave}
 	if conHTML {
-		t.montarProsa(f, c, visibles)
+		t.montarProsa(f, c, visibles, medio)
 	}
 	if inv != nil {
 		f.invitacion, f.respuestas = t.tarjetaInvitacion(inv, elegida, sinAviso, enCamino)
@@ -437,15 +513,14 @@ func (t *TarjetaMensaje) conFormato() *formatoTarjeta {
 }
 
 // montarProsa pone en f el cuerpo HTML, y el aviso de las imágenes si están bloqueadas.
-func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool) {
+func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool, medio medioLectura) {
 	l := t.L
 	m := t.Mensaje
-	d := notes.Leer(c.HTML)
+	d, remotas := c.documento(medio)
 	d.Imagenes = func(src string) image.Image { return l.Imagen(m, src, visibles) }
 	f.prosa = notes.NuevaProsa(d)
-	if t.escala() != 1 {
-		// Los títulos y el código conservan su tamaño: es la letra del texto corrido.
-		f.prosa.Letra = &notes.Letra{Escalon: t.letra(), Tinta: "text"}
+	if e := t.escala(); e != 1 {
+		f.prosa.Letra = &notes.Letra{Escalon: tema.TextoBase, Tinta: "text", Factor: e}
 	}
 	// La rueda vertical sobre un `<pre>` que se desplaza de lado es del hilo.
 	f.prosa.Pagina = l.pagina
@@ -454,14 +529,20 @@ func (t *TarjetaMensaje) montarProsa(f *formatoTarjeta, c Cuerpo, visibles bool)
 			l.AlAbrirEnlace(h)
 		}
 	}
+	f.prosa.AlPasarEnlace = l.verDestino
 	t.prepararElector(f.prosa.Elegible())
+	f.prosa.Enlaces = t.enlacesConTeclado(func() float32 { return f.prosa.Position().Y })
 	// El saneado ya ha quitado los píxeles de seguimiento: si no hay más que eso, se
 	// avisa igual, pero sin un «Mostrar imágenes» que no enseñaría ninguna.
-	hay := len(RemotasDe(c.HTML)) > 0
+	hay := len(remotas) > 0
 	f.remotas = !visibles && (hay || c.Rastreadores > 0)
 	if f.remotas && hay && l.AlVerImagenes != nil {
 		f.ver = ui.NuevoBoton(l.T.T("reader.remoteContentShow", nil), func() { l.AlVerImagenes(m, false) }).Con(ui.Secundario, ui.TallaSM)
-		f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
+		if !l.SoloLectura && l.Confiable != nil && l.Confiable(m) {
+			f.siempre = ui.NuevoBoton(l.T.T("reader.remoteContentAlways", nil), func() { l.AlVerImagenes(m, true) }).Con(ui.Fantasma, ui.TallaSM)
+			// El rótulo no repite la dirección, que está en la cabecera; al oírlo, sí.
+			f.siempre.Rotulo = l.T.T("reader.remoteContentAlwaysFor", i18n.Vars{"address": remitente(m)})
+		}
 	}
 }
 
@@ -490,7 +571,7 @@ func (f *formatoTarjeta) altoBotonesImagenes(util float32) float32 {
 }
 
 func (f *formatoTarjeta) imagenesEnDos(util float32) bool {
-	return f.ver.MinSize().Width+tema.Espacio(2)+f.siempre.MinSize().Width > util
+	return f.siempre != nil && f.ver.MinSize().Width+tema.Espacio(2)+f.siempre.MinSize().Width > util
 }
 
 // altoTarjetaInvitacion es el alto de la invitación a ese ancho: la fecha larga se
@@ -537,15 +618,17 @@ func (t *TarjetaMensaje) medidaFormato(f *formatoTarjeta, util float32) (aviso [
 // Devuelve dónde empiezan las líneas de texto (si no hay prosa).
 func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
 	if f.ver != nil {
-		mv, ms := f.ver.MinSize(), f.siempre.MinSize()
+		mv := f.ver.MinSize()
 		f.ver.Move(fyne.NewPos(x, y))
 		f.ver.Resize(fyne.NewSize(mv.Width, altoBotonCita()))
-		if f.imagenesEnDos(util) {
-			f.siempre.Move(fyne.NewPos(x, y+altoBotonCita()+tema.Espacio(2)))
-		} else {
-			f.siempre.Move(fyne.NewPos(x+mv.Width+tema.Espacio(2), y))
+		if f.siempre != nil {
+			p := fyne.NewPos(x+mv.Width+tema.Espacio(2), y)
+			if f.imagenesEnDos(util) {
+				p = fyne.NewPos(x, y+altoBotonCita()+tema.Espacio(2))
+			}
+			f.siempre.Move(p)
+			f.siempre.Resize(fyne.NewSize(min(f.siempre.MinSize().Width, util), altoBotonCita()))
 		}
-		f.siempre.Resize(fyne.NewSize(min(ms.Width, util), altoBotonCita()))
 		y += f.altoBotonesImagenes(util)
 	}
 	if f.invitacion != nil {
@@ -565,7 +648,10 @@ func (f *formatoTarjeta) colocar(x, y, util float32) float32 {
 func (f *formatoTarjeta) objetos() []fyne.CanvasObject {
 	var out []fyne.CanvasObject
 	if f.ver != nil {
-		out = append(out, f.ver, f.siempre)
+		out = append(out, f.ver)
+	}
+	if f.siempre != nil {
+		out = append(out, f.siempre)
 	}
 	if f.invitacion != nil {
 		out = append(out, f.invitacion)
@@ -640,18 +726,24 @@ func (t *TarjetaMensaje) tarjetaInvitacion(inv *ResumenInvitacion, elegida strin
 	return ui.DentroDeCaja(caja, ui.MargenXY(margenInvitacion, margenInvitacion), container.New(ui.Columna{Hueco: tema.Espacio(1)}, filas...)), respuestas
 }
 
-// cuandoInvitacion es `cuando` de la web: la fecha larga y, si es de día entero, «Todo
-// el día»; si no, con la hora de fin.
+// cuandoInvitacion es `cuando` de la web: la fecha entera, con su día de la semana, y si es
+// de día entero, «Todo el día» sin hora; si no, hasta cuándo: la hora, o la fecha y la hora
+// si acaba otro día.
 func cuandoInvitacion(tr *i18n.Translator, l i18n.Locale, inv *ResumenInvitacion) string {
 	if inv.Inicio.IsZero() {
 		return ""
 	}
 	if inv.TodoElDia {
-		return FechaLarga(l, inv.Inicio) + " · " + tr.T("reader.invite.allDay", nil)
+		return i18n.FormatFullDate(l, inv.Inicio) + " · " + tr.T("reader.invite.allDay", nil)
 	}
-	s := FechaLarga(l, inv.Inicio.In(time.Local))
-	if !inv.Fin.IsZero() {
-		s += "–" + inv.Fin.In(time.Local).Format("15:04")
+	inicio := inv.Inicio.In(time.Local)
+	s := i18n.FormatFullDateTime(l, inicio)
+	if inv.Fin.IsZero() {
+		return s
 	}
-	return s
+	fin := inv.Fin.In(time.Local)
+	if fin.Year() == inicio.Year() && fin.YearDay() == inicio.YearDay() {
+		return s + "–" + i18n.FormatTime(l, fin)
+	}
+	return s + "–" + i18n.FormatDateTime(l, fin)
 }

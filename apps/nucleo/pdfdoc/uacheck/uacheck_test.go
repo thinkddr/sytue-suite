@@ -110,6 +110,21 @@ func bateria(t *testing.T) map[string]*pdfdoc.Doc {
 		d.Parrafo(pdfdoc.Parrafo{Fragmentos: txt(strings.Repeat("Дълъг текст на няколко страници. ", 6)), Despues: 6})
 	}
 	out["largo"] = d
+
+	d = nuevo("Notas", "es")
+	nota := func(n string) pdfdoc.NotaFlujo {
+		return pdfdoc.NotaFlujo{BloqueCuadro: pdfdoc.BloqueCuadro{Parrafo: pdfdoc.Parrafo{Fragmentos: txt("La nota " + n), Tam: 10}, Interlinea: 1.5, Etiqueta: n}}
+	}
+	llama := pdfdoc.BloqueFlujo{BloqueCuadro: pdfdoc.BloqueCuadro{Interlinea: 1.5, Parrafo: pdfdoc.Parrafo{Tam: 12, Fragmentos: []pdfdoc.Fragmento{
+		{Texto: "Una"}, {Texto: "1", Indice: 1, Nota: 1}, {Texto: " y otra"}, {Texto: "2", Indice: 1, Nota: 2},
+	}}}}
+	final := nota("2")
+	final.Final = true
+	d.Flujo(pdfdoc.Flujo{
+		Secciones: []pdfdoc.SeccionFlujo{{Folio: pdfdoc.Folio{Ancho: 400, Alto: 300, Arriba: 40, Derecha: 40, Abajo: 40, Izquierda: 40}}},
+		Bloques:   []pdfdoc.BloqueFlujo{llama}, Notas: []pdfdoc.NotaFlujo{nota("1"), final},
+	})
+	out["notas"] = d
 	return out
 }
 
@@ -220,6 +235,13 @@ func TestElVerificadorSeQuejaDeCadaIncumplimiento(t *testing.T) {
 		}},
 		{"tipo no estándar", "listas", "no estándar", func(t *testing.T, b []byte) []byte { return estropear(t, b, cambiar("/S /LBody", "/S /Cuerpo")) }},
 		{"anidación inválida", "listas", "no admite hijos", func(t *testing.T, b []byte) []byte { return estropear(t, b, cambiar("/S /LI ", "/S /P ")) }},
+		{"nota sin ID", "notas", "Note sin un /ID", func(t *testing.T, b []byte) []byte { return estropear(t, b, cambiar(" /ID (nota-1)", "")) }},
+		{"dos notas con el mismo ID", "notas", "Note sin un /ID", func(t *testing.T, b []byte) []byte {
+			return estropear(t, b, cambiar(" /ID (nota-2)", " /ID (nota-1)"))
+		}},
+		{"nota fuera del árbol", "notas", "Note sin un /ID", func(t *testing.T, b []byte) []byte {
+			return estropear(t, b, cambiar("/IDTree << /Names [(nota-1) ", "/IDTree << /Names [(nota-9) "))
+		}},
 		{"sin Tabs", "titulos", "/Tabs", func(t *testing.T, b []byte) []byte { return estropear(t, b, cambiar("/Tabs /S", "/Tabx /S")) }},
 	} {
 		t.Run(c.nombre, func(t *testing.T) {

@@ -29,7 +29,7 @@ import (
 
 const sujeto = "instalacion-1"
 
-// comoLaApp pone a repo lo que le pone `cmd-local/bases`: la actividad junto a la base
+// comoLaApp pone a repo lo que le pone `local/apps/bases`: la actividad junto a la base
 // y soltar los adjuntos borrados.
 func comoLaApp(repo *bases.Repository, dir string) *bases.Repository {
 	repo.Actividad = bases.NuevaActividad(filepath.Join(dir, bases.FicheroActividad))

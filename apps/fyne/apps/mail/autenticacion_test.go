@@ -47,12 +47,21 @@ func abrirCon(t *testing.T, spf, dkim, dmarc string) (*Buzon, func(string) bool,
 				return x.Texto == texto
 			case *ui.AyudaEnLinea:
 				return x.Cuerpo == texto
+			case *enlaceSuave:
+				return x.texto == texto
 			}
 			return false
 		})) > 0
 	}
 	return b, hay, func(rotulo string) {
 		t.Helper()
+		for _, o := range recorrido.Buscar(w.Content(), func(o fyne.CanvasObject) bool {
+			e, es := o.(*enlaceSuave) // el detalle de «Verificado» no es un botón: es una línea discreta
+			return es && e.texto == rotulo
+		}) {
+			o.(*enlaceSuave).AlPulsar()
+			return
+		}
 		x := ofrece(w, rotulo)
 		if x == nil {
 			t.Fatalf("no se ofrece «%s»", rotulo)

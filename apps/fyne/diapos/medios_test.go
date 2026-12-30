@@ -206,3 +206,77 @@ func TestElMedioIncrustadoNoEligeNiDondeNiComoSeAbre(t *testing.T) {
 		t.Errorf("en la carpeta de los medios hay %d ficheros y se han dejado dos", len(dentro))
 	}
 }
+
+// TestRecortarUnMedioDesdeSuPanel: lo que se quita de cada punta se escribe en segundos, es un
+// paso de deshacer y no toca el fichero.
+func TestRecortarUnMedioDesdeSuPanel(t *testing.T) {
+	const src = "data:audio/webm;base64,SUQzBAA="
+	e, _, w := montar(t, `{"slides":[{"id":"a","boxes":[{"id":"v","x":10,"y":10,"w":40,"h":20,"kind":"media","html":"","mediaType":"audio","src":"`+src+`"}]}]}`)
+	e.SeleccionarSolo("v")
+	e.abajo = abajoObjeto
+	e.recomponer()
+	campo := func(rotulo string) *ui.Entrada {
+		t.Helper()
+		for _, c := range buscar[*ui.Entrada](w.Canvas().Content()) {
+			if c.AccessibilityLabel() == rotulo {
+				return c
+			}
+		}
+		t.Fatalf("no está el campo %q", rotulo)
+		return nil
+	}
+	guarda(t, "recortar-medio.png", w.Canvas().Capture())
+	for rotulo, valor := range map[string]string{"Quitar del principio (s)": "1,5", "Quitar del final (s)": "2.25"} {
+		c := campo(rotulo)
+		w.Canvas().Focus(c)
+		c.PonerTexto(valor)
+		w.Canvas().Unfocus()
+	}
+	c := e.m.Diapos[0].Cajas[0]
+	if ini, fin := RecorteDeMedio(c); ini != 1.5 || fin != 2.25 || c.Src != src {
+		t.Errorf("el recorte es %v–%v y el fichero %q", ini, fin, c.Src)
+	}
+	e.Deshacer(false)
+	e.Deshacer(false)
+	if c := e.m.Diapos[0].Cajas[0]; c.QuitaInicio != nil || c.QuitaFin != nil {
+		t.Error("deshacer no quita el recorte")
+	}
+}
+
+// TestUnMedioRecortadoSeAbreEnSuPagina: de lo que dice el documento solo entran en la página
+// números y texto escapado; sin recorte, el fichero de siempre.
+func TestUnMedioRecortadoSeAbreEnSuPagina(t *testing.T) {
+	dir := t.TempDir()
+	c := Caja{ID: "v", Tipo: "media", TipoMedio: "video", Src: "data:video/webm;base64,AA==", QuitaInicio: puntero(1.5), QuitaFin: puntero(2.0)}
+	c.Pistas = []Pista{{Idioma: `es"><script>`, Etiqueta: `</video><script>alert(1)</script>`, VTT: "WEBVTT\n"}}
+	medio, _, ok := destinoMedio(c, dir)
+	if !ok {
+		t.Fatal("no se escribe el medio")
+	}
+	ruta, ok := paginaRecortada(c, medio, nil, dir)
+	if !ok || filepath.Dir(ruta) != dir || filepath.Ext(ruta) != ".html" {
+		t.Fatalf("la página está en %q", ruta)
+	}
+	crudo, err := os.ReadFile(ruta)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, quiero := range []string{`src="` + filepath.Base(medio) + `"`, "ini = 1.5,", "fin = 2,", "bucle = false;", `src="data:text/vtt;base64,V0VCVlRUCg=="`} {
+		if !strings.Contains(strings.Join(strings.Fields(string(crudo)), " "), quiero) {
+			t.Errorf("a la página le falta %s:\n%s", quiero, crudo)
+		}
+	}
+	if n := strings.Count(string(crudo), "<script>"); n != 1 {
+		t.Errorf("la página lleva %d guiones: el del documento ha entrado", n)
+	}
+	enlazado := Caja{Tipo: "media", TipoMedio: "audio", Src: `https://example.eu/a.mp3?x="><script>`, QuitaFin: puntero(1.0)}
+	_, web, _ := destinoMedio(enlazado, dir)
+	ruta, ok = paginaRecortada(enlazado, "", web, dir)
+	crudo, _ = os.ReadFile(ruta)
+	if !ok || !strings.Contains(string(crudo), `<video id="m" src="https://example.eu/a.mp3?x=&#34;&gt;&lt;script&gt;"`) || strings.Count(string(crudo), "<script>") != 1 {
+		t.Errorf("la del enlazado:\n%s", crudo)
+	}
+	if _, ok := paginaRecortada(Caja{Tipo: "media", Src: c.Src}, medio, nil, dir); ok {
+		t.Error("sin recorte no hace falta página")
+	}
+}

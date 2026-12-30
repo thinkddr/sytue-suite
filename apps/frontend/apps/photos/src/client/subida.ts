@@ -21,7 +21,8 @@
 import { withBase } from '@sytue/ui';
 import { ERROR_DRIVE_CIFRADO } from '../lib/unidadCifrada.js';
 import { FotoEnElDiario, motivoDriveCifrado, type MotivoDriveCifrado } from './driveCifrado.js';
-import { ErrorDeFotos, indexar, type Foto } from './photosApi.js';
+import type { Receta } from '../editor/receta.js';
+import { ErrorDeFotos, guardarReceta, indexar, type Foto } from './photosApi.js';
 
 /** Carpeta del Drive donde van los originales que se suben desde aquí. */
 export const CARPETA_FOTOS = '/Fotos';
@@ -45,6 +46,11 @@ async function subirADrive(f: File): Promise<string> {
       body: f,
     },
   );
+  return idDeDrive(res);
+}
+
+/** El id del fichero nuevo, de lo que contesta el BFF. */
+async function idDeDrive(res: Response): Promise<string> {
   if (res.status === 409) {
     const cuerpo = (await res.json().catch(() => null)) as { error?: unknown } | null;
     if (cuerpo?.error === ERROR_DRIVE_CIFRADO) throw new DriveEnBoveda();
@@ -54,6 +60,23 @@ async function subirADrive(f: File): Promise<string> {
   // Sin id no hay qué indexar: el BFF contestó algo que no es lo pactado (502).
   if (!id) throw new ErrorDeFotos(502);
   return id;
+}
+
+/**
+ * Pone en la galería otra foto con el mismo original y esa edición. El fichero lo copia Drive
+ * junto al de ella, y le pone él el nombre.
+ */
+export async function otraFotoCon(driveFileId: string, receta: Receta): Promise<Foto> {
+  const res = await fetch(
+    withBase(
+      import.meta.env.BASE_URL,
+      `/api/drive-copiar?file_id=${encodeURIComponent(driveFileId)}`,
+    ),
+    { method: 'POST', credentials: 'include' },
+  );
+  const foto = await indexar(await idDeDrive(res));
+  await guardarReceta(foto.id, receta);
+  return foto;
 }
 
 /** El 409 del BFF que dice que el Drive de esta persona está en la bóveda. */

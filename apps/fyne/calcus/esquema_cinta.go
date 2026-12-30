@@ -41,7 +41,7 @@ var funcionesSubtotal = []struct{ valor, clave string }{
 	{"max", "query.agg.max"},
 }
 
-// grupoEsquema son los cinco botones del grupo, como los de la web.
+// grupoEsquema son los botones del grupo, como los de la web.
 func (lz *Lienzo) grupoEsquema(c *editor.Contexto) []fyne.CanvasObject {
 	boton := func(i iconos.Ed, clave, eje, op string) *editor.BotonCinta {
 		valor := `{"axis":"` + eje + `","op":"` + op + `"}`
@@ -54,11 +54,18 @@ func (lz *Lienzo) grupoEsquema(c *editor.Contexto) []fyne.CanvasObject {
 		lz.abrirSubtotales(c, sub, &formSubtotal{rango: rangoTexto(lz.Rejilla), grupo: "0", fn: "sum"})
 	})
 	sub.Inerte = c.SoloLectura
+	donde := lz.Libro.LadoResumen()
+	encima := boton(iconos.EdResumenEncima, "sheet.outline.above", "row", "side")
+	encima.Activo, encima.Inerte = donde.Arriba(), encima.Inerte || len(lz.Libro.GruposFilas()) == 0
+	izquierda := boton(iconos.EdResumenIzquierda, "sheet.outline.left", "col", "side")
+	izquierda.Activo, izquierda.Inerte = donde.Izquierda(), izquierda.Inerte || len(lz.Libro.GruposCols()) == 0
 	return []fyne.CanvasObject{
 		boton(iconos.EdAgruparFilas, "data.groupRows", "row", "group"),
 		boton(iconos.EdDesagruparFilas, "data.ungroupRows", "row", "ungroup"),
 		boton(iconos.EdAgruparCols, "data.groupCols", "col", "group"),
 		boton(iconos.EdDesagruparCols, "data.ungroupCols", "col", "ungroup"),
+		boton(iconos.EdEsquemaAuto, "sheet.autoOutline", "row", "auto"),
+		encima, izquierda,
 		sub,
 	}
 }

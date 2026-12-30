@@ -228,7 +228,7 @@ function BarraDeLaSuite({
           <OfflineStatus compacto class="md:hidden" />
           <VaultStatusButton status={boveda} />
           <NotificationCenter />
-          <span class="bg-chrome-divider marco:invisible mx-1 h-6 w-px" aria-hidden="true" />
+          <span class="bg-chrome-divider mx-1 h-6 w-px" aria-hidden="true" />
           <AccountMenu />
         </>
       }

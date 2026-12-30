@@ -1,0 +1,474 @@
+{
+  "_": "Vectores COMPARTIDOS de en qué páginas sale una hoja. Los leen la web (test/sheets-paginas.test.ts, contra sheets/paginas.ts) y el servicio (apps/nucleo/office/model/sheet_paginas_test.go). `cajas` son [x, y, ancho, alto] en px desde A1 de lo que flota sobre la hoja; `esperado.areas` null = nada que imprimir. Filas y columnas, desde 1.",
+  "casos": [
+    {
+      "nota": "vacía",
+      "hoja": {
+        "cells": {}
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": null
+      }
+    },
+    {
+      "nota": "sin decir nada: a una página de ancho y las que hagan falta de alto",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "H90": "x"
+        }
+      },
+      "esperado": {
+        "escala": 0.8562992125984251,
+        "areas": [
+          {
+            "filas": [
+              [1, 47],
+              [48, 90]
+            ],
+            "cols": [[1, 8]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "a tamaño real se parte también a lo ancho",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "H90": "x"
+        },
+        "print": {
+          "scale": 100
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 40],
+              [41, 80],
+              [81, 90]
+            ],
+            "cols": [
+              [1, 6],
+              [7, 8]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "saltos de fila y de columna",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "F20": "x"
+        },
+        "print": {
+          "rowBreaks": [5, 12],
+          "colBreaks": [4]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 4],
+              [5, 11],
+              [12, 20]
+            ],
+            "cols": [
+              [1, 3],
+              [4, 6]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "un salto no corta antes de lo que ya cortaba, y sigue contando desde él",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "C100": "x"
+        },
+        "print": {
+          "scale": 100,
+          "rowBreaks": [30]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 29],
+              [30, 69],
+              [70, 100]
+            ],
+            "cols": [[1, 3]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "el salto de una fila oculta vale para la primera que se ve",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "C20": "x"
+        },
+        "hiddenRows": [
+          {
+            "start": 4,
+            "end": 6
+          }
+        ],
+        "print": {
+          "rowBreaks": [6]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 4],
+              [8, 20]
+            ],
+            "cols": [[1, 3]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "un salto antes de lo primero que se ve no corta",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "C20": "x"
+        },
+        "hiddenRows": [
+          {
+            "start": 0,
+            "end": 2
+          }
+        ],
+        "print": {
+          "rowBreaks": [3, 4]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [[4, 20]],
+            "cols": [[1, 3]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "los saltos cuentan en las páginas pedidas",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "H90": "x"
+        },
+        "print": {
+          "fitW": 1,
+          "fitH": 1,
+          "rowBreaks": [31, 61],
+          "colBreaks": [5]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 30],
+              [31, 60],
+              [61, 90]
+            ],
+            "cols": [
+              [1, 4],
+              [5, 8]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "títulos que se repiten",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "J120": "x"
+        },
+        "print": {
+          "scale": 100,
+          "rows": "1:2",
+          "cols": "A:A"
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 40],
+              [41, 78],
+              [79, 116],
+              [117, 120]
+            ],
+            "cols": [
+              [1, 6],
+              [7, 10]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "varias áreas, y una de columnas enteras",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "J60": "x"
+        },
+        "print": {
+          "area": "B2:C50,E:F",
+          "rowBreaks": [10]
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [2, 9],
+              [10, 49],
+              [50, 50]
+            ],
+            "cols": [[2, 3]]
+          },
+          {
+            "filas": [
+              [1, 9],
+              [10, 49],
+              [50, 60]
+            ],
+            "cols": [[5, 6]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "apaisado, A3 y márgenes estrechos",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "T80": "x"
+        },
+        "print": {
+          "landscape": true,
+          "paper": "A3",
+          "margins": [19, 6.4, 19, 6.4],
+          "scale": 100
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 40],
+              [41, 80]
+            ],
+            "cols": [
+              [1, 16],
+              [17, 20]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "medidas propias y un grupo contraído",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "H60": "x"
+        },
+        "colWidths": {
+          "0": 300,
+          "2": 50.5
+        },
+        "rowHeights": {
+          "0": 80,
+          "10": 545
+        },
+        "rowGroups": [
+          {
+            "start": 20,
+            "end": 29,
+            "level": 1,
+            "collapsed": true
+          }
+        ],
+        "print": {
+          "scale": 90
+        }
+      },
+      "esperado": {
+        "escala": 0.9,
+        "areas": [
+          {
+            "filas": [
+              [1, 31],
+              [32, 60]
+            ],
+            "cols": [
+              [1, 5],
+              [6, 8]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "una fila más alta que la página se corta en ella",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "B6": "x"
+        },
+        "rowHeights": {
+          "2": 545
+        },
+        "print": {
+          "scale": 300
+        }
+      },
+      "esperado": {
+        "escala": 3,
+        "areas": [
+          {
+            "filas": [
+              [1, 2],
+              [3, 3],
+              [4, 6]
+            ],
+            "cols": [[1, 2]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "lo pintado, lo combinado y las tablas también salen; un estilo que no se ve, no",
+      "hoja": {
+        "cells": {
+          "A1": "x"
+        },
+        "styles": {
+          "B45": {
+            "fill": "#FEF08A"
+          },
+          "C200": {
+            "bold": true
+          }
+        },
+        "merges": ["A50:D52"],
+        "tables": [
+          {
+            "name": "T",
+            "range": "A60:B70"
+          }
+        ],
+        "print": {
+          "scale": 100
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 40],
+              [41, 70]
+            ],
+            "cols": [[1, 4]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "lo que flota alarga la hoja",
+      "hoja": {
+        "cells": {
+          "A1": "x"
+        },
+        "colWidths": {
+          "1": 200
+        },
+        "print": {
+          "scale": 100
+        }
+      },
+      "cajas": [[250, 900, 300, 200]],
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [
+              [1, 40],
+              [41, 46]
+            ],
+            "cols": [[1, 5]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "una celda que solo lleva formato no cuenta",
+      "hoja": {
+        "cells": {
+          "A1": "x",
+          "B90": "<b></b>"
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [[1, 1]],
+            "cols": [[1, 1]]
+          }
+        ]
+      }
+    },
+    {
+      "nota": "nada escrito y un área pedida",
+      "hoja": {
+        "cells": {},
+        "print": {
+          "area": "A1:B3"
+        }
+      },
+      "esperado": {
+        "escala": 1,
+        "areas": [
+          {
+            "filas": [[1, 3]],
+            "cols": [[1, 2]]
+          }
+        ]
+      }
+    }
+  ]
+}

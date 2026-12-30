@@ -79,6 +79,14 @@ struct SytueWidgetConfiguration {
         return URL(string: scheme + ":" + route)
     }
 
+    // Abrir la app desde el fondo del widget: Calendar, en el día de `date`.
+    func openRoute(at date: Date) -> URL? {
+        guard let open = actions["open"] else { return nil }
+        let day = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: date)
+        guard let y = day.year, let m = day.month, let d = day.day else { return open }
+        return dayRoute(year: y, month: m, day: d) ?? open
+    }
+
     var productSymbol: String { SytueWidgetPalette.symbol(for: product) }
 
     private var directory: URL? {
@@ -251,6 +259,15 @@ private enum SytueWidgetDates {
         format(date, template: "EEEE").localizedUppercase
     }
 
+    // El día entero para VoiceOver: «martes, 29 de diciembre».
+    static func spokenDay(_ date: Date) -> String {
+        format(date, template: "EEEEdMMMM")
+    }
+
+    static func spokenDay(year: Int, month: Int, day: Int) -> String {
+        Calendar(identifier: .gregorian).date(from: DateComponents(year: year, month: month, day: day)).map(spokenDay) ?? "\(day)"
+    }
+
     static func shortDayHeader(for date: Date) -> String {
         format(date, template: "EEEEdMMM")
     }
@@ -313,6 +330,16 @@ private enum SytueWidgetDates {
         guard epoch > 0 else { return "" }
         let date = Date(timeIntervalSince1970: TimeInterval(epoch))
         return Calendar.autoupdatingCurrent.isDate(date, inSameDayAs: reference) ? time(date) : format(date, template: "dMMM")
+    }
+
+    // Cuándo es una fila que no es de Calendar: su hora o su fecha y, si solo tiene día (el
+    // vencimiento de una tarea de ERP), «Hoy», «Mañana» o el día.
+    static func rowTime(_ item: SytueWidgetItem, reference: Date) -> String {
+        guard item.isAllDay, item.startAt > 0 else { return compactTimestamp(item.startAt, reference: reference) }
+        let calendar = Calendar.autoupdatingCurrent
+        let day = floatingDay(item.startAt, calendar: calendar)
+        let offset = dayOffset(day, from: reference, calendar: calendar)
+        return offset == 0 ? NSLocalizedString("widgets.today", comment: "") : relativeDay(day, offset: offset)
     }
 
     // «hace 2 h» (K5, H2 y el «Actualizado hace X»). Lo que llega del futuro (un reloj
@@ -391,8 +418,11 @@ private enum SytueWidgetDates {
     }
 
     static func monthLayout(for date: Date) -> MonthLayout {
-        var calendar = Calendar.autoupdatingCurrent
+        // Gregoriano aunque el teléfono use otro calendario, como la rejilla que publica Go.
+        var calendar = Calendar(identifier: .gregorian)
         calendar.locale = .autoupdatingCurrent
+        calendar.timeZone = .autoupdatingCurrent
+        calendar.firstWeekday = Calendar.autoupdatingCurrent.firstWeekday
         let comps = calendar.dateComponents([.year, .month, .day], from: date)
         let year = comps.year ?? 2026
         let month = comps.month ?? 1
@@ -454,6 +484,15 @@ struct SytueWidgetEntry: TimelineEntry {
             .map { pending.contains($0.refText) ? $0.markedDone() : $0 }
     }
 
+    // Los contadores y la rejilla del mes que valen a la fecha de ESTA entrada.
+    var counters: [SytueWidgetCounter] {
+        SytueWidgetTimeline.currentCounters(snapshot, at: date, calendar: .autoupdatingCurrent)
+    }
+
+    var calendar: SytueWidgetCalendar? {
+        SytueWidgetTimeline.grid(snapshot, at: date, calendar: .autoupdatingCurrent)
+    }
+
     var relevance: TimelineEntryRelevance? {
         snapshot.map { TimelineEntryRelevance(score: SytueWidgetTimeline.relevance($0, at: date, calendar: .autoupdatingCurrent)) }
     }
@@ -478,12 +517,20 @@ struct SytueWidgetProvider: TimelineProvider {
     var configuration = SytueWidgetConfiguration()
 
     func placeholder(in context: Context) -> SytueWidgetEntry {
-        SytueWidgetEntry(date: Date(), snapshot: nil)
+        sample(at: Date())
+    }
+
+    // La muestra de la galería y del marcador (que WidgetKit pinta sin textos): inventada.
+    private func sample(at date: Date) -> SytueWidgetEntry {
+        SytueWidgetEntry(date: date, snapshot: SytueWidgetTimeline.sample(product: configuration.product, now: date,
+                                                                          calendar: .autoupdatingCurrent) {
+            NSLocalizedString($0, comment: "")
+        })
     }
 
     func getSnapshot(in context: Context, completion: @escaping (SytueWidgetEntry) -> Void) {
         let date = Date()
-        guard !context.isPreview else { return completion(SytueWidgetEntry(date: date, snapshot: nil)) }
+        guard !context.isPreview else { return completion(sample(at: date)) }
         let reading = configuration.reading(at: date)
         completion(SytueWidgetEntry(date: date, snapshot: reading.snapshot, isProtected: reading.isProtected))
     }
@@ -507,17 +554,21 @@ struct SytueWidgetProvider: TimelineProvider {
             let entries = dates.map { entryDate in
                 SytueWidgetEntry(date: entryDate, snapshot: snapshot, pending: pending,
                                  canvas: canvas.flatMap { entryDate < $0.validUntil ? $0 : nil })
-            } + [SytueWidgetEntry(date: expiry, snapshot: nil)]
+            } + blank(from: expiry)
             completion(Timeline(entries: entries, policy: .after(SytueWidgetTimeline.rereadDate(now: date, expiry: expiry))))
         case .protected(let retry):
             // No es «no hay datos»: con el teléfono bloqueado el contenedor no se lee. Nada
             // de entrada vacía de 24 h; se vuelve a pedir en 5 min.
-            completion(Timeline(entries: [SytueWidgetEntry(date: date, snapshot: nil, isProtected: true)],
-                                policy: .after(retry)))
+            completion(Timeline(entries: blank(from: date, isProtected: true), policy: .after(retry)))
         case .empty:
-            completion(Timeline(entries: [SytueWidgetEntry(date: date, snapshot: nil)],
-                                policy: .after(SytueWidgetTimeline.rereadDate(now: date))))
+            completion(Timeline(entries: blank(from: date), policy: .after(SytueWidgetTimeline.rereadDate(now: date))))
         }
+    }
+
+    // Sin datos, pero con el día al día (SytueWidgetTimeline.blankDates).
+    private func blank(from date: Date, isProtected: Bool = false) -> [SytueWidgetEntry] {
+        SytueWidgetTimeline.blankDates(now: date, calendar: .autoupdatingCurrent)
+            .map { SytueWidgetEntry(date: $0, snapshot: nil, isProtected: isProtected) }
     }
 }
 
@@ -552,6 +603,30 @@ private struct SytueWidgetAccentable: ViewModifier {
 private extension View {
     func sytueAccentable(_ enabled: Bool = true) -> some View {
         modifier(SytueWidgetAccentable(accented: enabled))
+    }
+
+    func sytueFont(_ size: CGFloat, _ weight: Font.Weight, digits: Bool = false) -> some View {
+        modifier(SytueScaledFont(size: size, weight: weight, digits: digits))
+    }
+}
+
+// La letra redondeada de horas, pastillas e insignias, más pequeña que cualquier estilo del
+// sistema: mide lo mismo que siempre con el texto de serie y crece con el del teléfono. La
+// rejilla del mes no la usa: sus celdas tienen el tamaño fijo.
+private struct SytueScaledFont: ViewModifier {
+    @ScaledMetric private var size: CGFloat
+    let weight: Font.Weight
+    let digits: Bool
+
+    init(size: CGFloat, weight: Font.Weight, digits: Bool) {
+        _size = ScaledMetric(wrappedValue: size, relativeTo: .caption2)
+        self.weight = weight
+        self.digits = digits
+    }
+
+    func body(content: Content) -> some View {
+        let font = Font.system(size: size, weight: weight, design: .rounded)
+        content.font(digits ? font.monospacedDigit() : font)
     }
 }
 
@@ -667,7 +742,7 @@ private struct SytueCounterChip: View {
             Image(systemName: SytueWidgetPalette.symbol(for: counter.kind == "unread" ? "mail" : "calendar"))
                 .font(.system(size: 9, weight: .bold))
             Text(counter.value, format: .number.notation(.compactName))
-                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .sytueFont(10.5, .bold)
                 .lineLimit(1)
         }
         .foregroundStyle(brand)
@@ -693,7 +768,7 @@ private struct SytueLiveBadge: View {
                 .fill(SytueWidgetPalette.live)
                 .frame(width: 6, height: 6)
             Text(count, format: .number)
-                .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                .sytueFont(10.5, .bold)
                 .lineLimit(1)
         }
         .foregroundStyle(SytueWidgetPalette.live)
@@ -718,9 +793,7 @@ private struct SytuePill: View {
 
     var body: some View {
         text
-            .font(monospaced
-                ? Font.system(size: 9.5, weight: .semibold, design: .rounded).monospacedDigit()
-                : Font.system(size: 9.5, weight: .bold, design: .rounded))
+            .sytueFont(9.5, monospaced ? .semibold : .bold, digits: monospaced)
             .foregroundStyle(foreground)
             .lineLimit(1)
             .padding(.horizontal, 5)
@@ -887,17 +960,37 @@ private struct SytueCalendarMonthGridView: View {
     var compact = false
     // C6: a dónde lleva cada día (año, mes, día); solo con Link, del mediano para arriba.
     var dayLink: ((Int, Int, Int) -> URL?)? = nil
+    @Environment(\.redactionReasons) private var redaction
+
+    // Lo que dice VoiceOver de un día: su fecha y, si se puede enseñar, que tiene algo.
+    private func spoken(_ layout: SytueWidgetDates.MonthLayout, _ day: Int, isBusy: Bool) -> Text {
+        let name = Text(verbatim: SytueWidgetDates.spokenDay(year: layout.year, month: layout.month, day: day))
+        guard isBusy, !redaction.contains(.privacy) else { return name }
+        return name + Text(verbatim: ", ") + Text(LocalizedStringKey("widgets.withEvents"))
+    }
 
     var body: some View {
-        let layout = SytueWidgetDates.monthLayout(for: date)
-        let matchingSnapshot = calendarData.flatMap { cal in
-            (cal.year == layout.year && cal.month == layout.month) ? cal : nil
+        if dayLink == nil {
+            // En el pequeño los días no se pulsan: un solo elemento con hoy, no 31 números.
+            let today = Calendar(identifier: .gregorian).component(.day, from: date)
+            grid.accessibilityElement(children: .ignore)
+                .accessibilityLabel(spoken(SytueWidgetDates.monthLayout(for: date), today,
+                                           isBusy: calendarData?.busyDays.contains(today) == true))
+        } else {
+            grid
         }
-        let busySet = Set(matchingSnapshot?.busyDays ?? [])
-        let dayColors = matchingSnapshot?.dayColors ?? [:]
-        let cellSize: CGFloat = compact ? 15 : 18
+    }
 
-        VStack(alignment: .leading, spacing: compact ? 2 : 3) {
+    private var grid: some View {
+        // `calendarData` ya es la del mes de `date` (SytueWidgetTimeline.grid).
+        let layout = SytueWidgetDates.monthLayout(for: date)
+        let busySet = Set(calendarData?.busyDays ?? [])
+        let dayColors = calendarData?.dayColors ?? [:]
+        let cellSize: CGFloat = compact ? 15 : 18
+        // Un mes de seis semanas, algo más junto: en el pequeño y el mediano no cabía.
+        let spacing: CGFloat = (compact ? 2 : 3) - (layout.weeks.count > 5 ? 1 : 0)
+
+        return VStack(alignment: .leading, spacing: spacing) {
             HStack(spacing: 0) {
                 ForEach(Array(layout.weekdayHeaders.enumerated()), id: \.offset) { column, symbol in
                     Text(symbol)
@@ -907,6 +1000,7 @@ private struct SytueCalendarMonthGridView: View {
                         .frame(maxWidth: .infinity)
                 }
             }
+            .accessibilityHidden(true)
             ForEach(Array(layout.weeks.enumerated()), id: \.offset) { _, week in
                 HStack(spacing: 0) {
                     ForEach(Array(week.enumerated()), id: \.offset) { column, day in
@@ -925,6 +1019,9 @@ private struct SytueCalendarMonthGridView: View {
                                     brand: brand,
                                     compact: compact
                                 )
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel(spoken(layout, day, isBusy: busySet.contains(day)))
+                                .accessibilityAddTraits(day == layout.todayDay ? .isSelected : [])
                             }
                             .frame(maxWidth: .infinity)
                         }
@@ -963,32 +1060,27 @@ private struct SytueCalendarDayCell: View {
         return isWeekend ? .secondary : .primary
     }
 
+    // El punto va DENTRO de la celda, debajo del número: en una línea aparte, un mes de cinco
+    // o seis semanas no cabía en el alto del widget. Hoy, en el compacto, sin punto.
     var body: some View {
-        VStack(spacing: 1) {
-            ZStack {
-                if isToday {
-                    Circle()
-                        .fill(brand)
-                        .frame(width: cellSize, height: cellSize)
-                        .sytueAccentable()
-                }
-                Text("\(day)")
-                    .font(.system(size: compact ? 9.5 : 10.5, weight: isToday ? .bold : (isBusy ? .semibold : .regular), design: .rounded))
-                    .foregroundStyle(numberColor)
+        ZStack {
+            if isToday {
+                Circle()
+                    .fill(brand)
+                    .frame(width: cellSize, height: cellSize)
+                    .sytueAccentable()
             }
-            .frame(height: cellSize)
-            if !compact {
+            Text("\(day)")
+                .font(.system(size: compact ? 9.5 : 10.5, weight: isToday ? .bold : (isBusy ? .semibold : .regular), design: .rounded))
+                .foregroundStyle(numberColor)
+        }
+        .frame(maxWidth: .infinity, minHeight: cellSize, maxHeight: cellSize)
+        .overlay(alignment: .bottom) {
+            if isBusy && !(isToday && compact) {
                 Circle()
-                    .fill(isBusy ? dotColor : Color.clear)
-                    .frame(width: 3.5, height: 3.5)
+                    .fill(isToday ? Color.white : dotColor)
+                    .frame(width: compact ? 3 : 3.5, height: compact ? 3 : 3.5)
                     .privacySensitive()
-            } else if isBusy && !isToday {
-                Circle()
-                    .fill(dotColor)
-                    .frame(width: 3, height: 3)
-                    .privacySensitive()
-            } else {
-                Color.clear.frame(width: 3, height: 3)
             }
         }
         .opacity(isPast ? 0.45 : 1)
@@ -1063,14 +1155,14 @@ private struct SytueCalendarEventRow: View {
                         if isNext {
                             // C5: «Siguiente», donde cabe (grande y XL).
                             Text(LocalizedStringKey("widgets.next"))
-                                .font(.system(size: 8.5, weight: .bold, design: .rounded))
+                                .sytueFont(8.5, .bold)
                                 .textCase(.uppercase)
                                 .foregroundStyle(accent)
                                 .lineLimit(1)
                                 .sytueAccentable()
                         }
                         when(timeLabel, ongoing: ongoing)
-                            .font(.system(size: 10, weight: .medium, design: .rounded))
+                            .sytueFont(10, .medium)
                             .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .multilineTextAlignment(.trailing)
@@ -1078,7 +1170,7 @@ private struct SytueCalendarEventRow: View {
                 } else if !item.badgeText.isEmpty && timeLabel.isEmpty {
                     // La insignia es la hora de inicio: con la línea de la hora debajo, sobra.
                     Text(item.badgeText)
-                        .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+                        .sytueFont(9.5, .semibold)
                         .foregroundStyle(accent)
                         .padding(.horizontal, 5)
                         .padding(.vertical, 2)
@@ -1186,8 +1278,12 @@ private struct SytueProductItemRow: View {
         (item.isUnread && product != "photos") || isLive
     }
 
-    private var urgentBadge: Bool {
-        item.badgeText == "LIVE" || item.badgeText == "FIRMAR"
+    // Los marcadores de Go no se enseñan tal cual: «DIR» (una carpeta de Drive) es su icono y
+    // «FIRMAR» (CertiPDF), «Por firmar» en el idioma del teléfono.
+    private var toSign: Bool { item.badgeText == "FIRMAR" }
+    private var badge: Text? {
+        if toSign { return Text(LocalizedStringKey("widgets.toSign")) }
+        return item.badgeText.isEmpty || item.badgeText == "DIR" ? nil : Text(item.badgeText)
     }
 
     private var monogram: String {
@@ -1299,7 +1395,7 @@ private struct SytueProductItemRow: View {
     @ViewBuilder private func trailingTime(_ text: String) -> some View {
         if !text.isEmpty {
             Text(text)
-                .font(.system(size: 10, weight: .medium, design: .rounded))
+                .sytueFont(10, .medium)
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
@@ -1327,22 +1423,22 @@ private struct SytueProductItemRow: View {
         } else if product == "cast" && SytueRowKind.isDuration(item.badgeText) {
             // K6: la duración como en un reproductor.
             SytuePill(text: Text(item.badgeText), foreground: .white, background: Color.black.opacity(0.75), monospaced: true)
-        } else if !item.badgeText.isEmpty && product != "notes" && !(product == "contacts" && item.badgeText.count <= 2) {
-            Text(item.badgeText)
-                .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                .foregroundStyle(urgentBadge ? Color.white : accent)
+        } else if let badge, product != "notes" && !(product == "contacts" && item.badgeText.count <= 2) {
+            badge
+                .sytueFont(9.5, .bold)
+                .foregroundStyle(toSign ? Color.white : accent)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(urgentBadge ? Color(red: 0.86, green: 0.18, blue: 0.22) : accent.opacity(0.14))
+                .background(toSign ? Color(red: 0.86, green: 0.18, blue: 0.22) : accent.opacity(0.14))
                 .clipShape(Capsule())
-                .sytueAccentable(urgentBadge)
+                .sytueAccentable(toSign)
         } else if product == "cast" {
             // K5: sin la línea de debajo, cuándo va a la derecha.
             if !showSubtitle {
                 trailingTime(relativeTime)
             }
         } else {
-            trailingTime(SytueWidgetDates.compactTimestamp(item.startAt, reference: referenceDate))
+            trailingTime(SytueWidgetDates.rowTime(item, reference: referenceDate))
         }
     }
 
@@ -1545,7 +1641,7 @@ private struct SytueCanvasView<Native: View>: View {
         case "route":
             link(zone.route.flatMap { configuration.actions[$0] }, zone)
         default:
-            link(configuration.actions["open"], zone)
+            link(configuration.openRoute(at: Date()), zone)
         }
     }
 
@@ -1557,6 +1653,24 @@ private struct SytueCanvasView<Native: View>: View {
     }
 
     private var hitArea: some View { Color.clear.contentShape(Rectangle()) }
+}
+
+// Las filas que caben, de `most` a una: el alto cambia con el teléfono, con el tamaño del
+// texto y con la línea de «Actualizado hace X», y las que sobraban empujaban el resto fuera
+// del widget. `content` recibe cuántas enseñar.
+private struct SytueFittingRows<Content: View>: View {
+    let most: Int
+    @ViewBuilder let content: (Int) -> Content
+
+    var body: some View {
+        if #available(iOSApplicationExtension 16.0, macOSApplicationExtension 13.0, *) {
+            ViewThatFits(in: .vertical) {
+                ForEach(Array((1...max(1, most)).reversed()), id: \.self) { content($0) }
+            }
+        } else {
+            content(most)
+        }
+    }
 }
 
 struct SytueWidgetView: View {
@@ -1576,11 +1690,11 @@ struct SytueWidgetView: View {
     }
 
     private var storagePercent: Int64? {
-        entry.snapshot?.counters.first(where: { $0.kind == "storage_percent" })?.value
+        entry.counters.first(where: { $0.kind == "storage_percent" })?.value
     }
 
     private var nonStorageCounters: [SytueWidgetCounter] {
-        (entry.snapshot?.counters ?? []).filter { $0.kind != "storage_percent" }
+        entry.counters.filter { $0.kind != "storage_percent" }
     }
 
     // K7: cuántos directos enseña Cast.
@@ -1593,13 +1707,13 @@ struct SytueWidgetView: View {
     // eventos de hoy.
     private var hubChips: [SytueWidgetCounter] {
         ["unread", "events"].compactMap { kind in
-            entry.snapshot?.counters.first(where: { $0.kind == kind })
+            entry.counters.first(where: { $0.kind == kind })
         }
     }
 
     // Los eventos de hoy de One; sin el contador (Calendar no contestó), no se sabe.
     private var eventsToday: Int64? {
-        entry.snapshot?.counters.first(where: { $0.kind == "events" })?.value
+        entry.counters.first(where: { $0.kind == "events" })?.value
     }
 
     // H6: en One, del mediano para arriba, el saludo en vez del nombre de la app.
@@ -1627,9 +1741,11 @@ struct SytueWidgetView: View {
                 }
             } else if liveCount > 0 {
                 SytueLiveBadge(count: liveCount)
-            } else if let badgeCounter = nonStorageCounters.first {
+            } else if let badgeCounter = entry.counters.first(where: { ["unread", "pending"].contains($0.kind) }) {
+                // Solo lo que pide atención: un número sin rótulo no dice si son archivos,
+                // notas o canales, y parecía un aviso.
                 Text(badgeCounter.value, format: .number.notation(.compactName))
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .sytueFont(10.5, .bold)
                     .foregroundStyle(configuration.brandColor)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -1637,6 +1753,8 @@ struct SytueWidgetView: View {
                     .clipShape(Capsule())
                     .sytueAccentable()
                     .privacySensitive()
+                    .accessibilityLabel(badgeCounter.accessibleLabel)
+                    .accessibilityValue(badgeCounter.accessibleValue)
             }
             if showActions {
                 SytueQuickActionsBar(configuration: configuration, iconOnly: true)
@@ -1672,7 +1790,7 @@ struct SytueWidgetView: View {
             HStack(alignment: .top, spacing: 4) {
                 VStack(alignment: .leading, spacing: -2) {
                     Text(SytueWidgetDates.weekdayTitle(for: entry.date))
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .sytueFont(10.5, .bold)
                         .foregroundStyle(configuration.brandColor)
                         .lineLimit(1)
                         .minimumScaleFactor(0.7)
@@ -1687,18 +1805,19 @@ struct SytueWidgetView: View {
                     .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
                     .accessibilityHidden(true)
             }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(items.prefix(2).enumerated()), id: \.offset) { index, item in
-                    SytueCalendarEventRow(
-                        item: item,
-                        brand: configuration.brandColor,
-                        referenceDate: entry.date,
-                        showSubtitle: false,
-                        isNext: index == next
-                    )
+            SytueFittingRows(most: min(2, items.count)) { limit in
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(Array(items.prefix(limit).enumerated()), id: \.offset) { index, item in
+                        SytueCalendarEventRow(
+                            item: item,
+                            brand: configuration.brandColor,
+                            referenceDate: entry.date,
+                            showSubtitle: false,
+                            isNext: index == next
+                        )
+                    }
                 }
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
@@ -1720,7 +1839,7 @@ struct SytueWidgetView: View {
             }
             SytueCalendarMonthGridView(
                 date: entry.date,
-                calendarData: entry.snapshot?.calendar,
+                calendarData: entry.calendar,
                 brand: configuration.brandColor,
                 compact: true
             )
@@ -1728,9 +1847,38 @@ struct SytueWidgetView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    // Con datos y sin eventos lo dice; sin datos (sin sesión, caducado, bloqueado), qué es la
+    // app, igual en los tres casos (ADR 0078).
+    private var calendarEmpty: some View {
+        Text(LocalizedStringKey(entry.snapshot == nil ? configuration.descriptionKey : "widgets.noUpcoming"))
+            .font(.caption)
+            .foregroundStyle(.secondary)
+            .lineLimit(3)
+            .privacySensitive(entry.snapshot != nil)
+    }
+
+    // Los eventos, cada uno con su Link (del mediano para arriba).
+    private func calendarRows(_ items: [SytueWidgetItem], most: Int, spacing: CGFloat, showSubtitle: Bool) -> some View {
+        let next = SytueWidgetDates.nextIndex(in: items, at: entry.date)
+        return SytueFittingRows(most: min(most, items.count)) { limit in
+            VStack(alignment: .leading, spacing: spacing) {
+                ForEach(Array(items.prefix(limit).enumerated()), id: \.offset) { index, item in
+                    SytueRowLink(destination: configuration.route(for: item)) {
+                        SytueCalendarEventRow(
+                            item: item,
+                            brand: configuration.brandColor,
+                            referenceDate: entry.date,
+                            showSubtitle: showSubtitle,
+                            isNext: index == next
+                        )
+                    }
+                }
+            }
+        }
+    }
+
     private var calendarMedium: some View {
         let items = entry.items
-        let next = SytueWidgetDates.nextIndex(in: items, at: entry.date)
         return HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(SytueWidgetDates.monthTitle(for: entry.date))
@@ -1740,7 +1888,7 @@ struct SytueWidgetView: View {
                     .sytueAccentable()
                 SytueCalendarMonthGridView(
                     date: entry.date,
-                    calendarData: entry.snapshot?.calendar,
+                    calendarData: entry.calendar,
                     brand: configuration.brandColor,
                     compact: true,
                     dayLink: dayLink
@@ -1764,33 +1912,10 @@ struct SytueWidgetView: View {
                 }
 
                 if !items.isEmpty {
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(Array(items.prefix(3).enumerated()), id: \.offset) { index, item in
-                            SytueRowLink(destination: configuration.route(for: item)) {
-                                SytueCalendarEventRow(
-                                    item: item,
-                                    brand: configuration.brandColor,
-                                    referenceDate: entry.date,
-                                    showSubtitle: false,
-                                    isNext: index == next
-                                )
-                            }
-                        }
-                    }
-                } else if let counters = entry.snapshot?.counters, !counters.isEmpty {
-                    Spacer(minLength: 0)
-                    HStack(spacing: 12) {
-                        ForEach(Array(counters.prefix(2)), id: \.kind) { counter in
-                            SytueWidgetCounterView(counter: counter, brand: configuration.brandColor)
-                        }
-                    }
-                    Spacer(minLength: 0)
+                    calendarRows(items, most: 3, spacing: 5, showSubtitle: false)
                 } else {
                     Spacer(minLength: 0)
-                    Text(LocalizedStringKey(configuration.descriptionKey))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(3)
+                    calendarEmpty
                     Spacer(minLength: 0)
                 }
             }
@@ -1801,7 +1926,6 @@ struct SytueWidgetView: View {
 
     private var calendarLarge: some View {
         let items = entry.items
-        let next = SytueWidgetDates.nextIndex(in: items, at: entry.date)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 SytueWidgetIcon(configuration: configuration)
@@ -1818,47 +1942,23 @@ struct SytueWidgetView: View {
             }
             SytueCalendarMonthGridView(
                 date: entry.date,
-                calendarData: entry.snapshot?.calendar,
+                calendarData: entry.calendar,
                 brand: configuration.brandColor,
                 compact: false,
                 dayLink: dayLink
             )
             Divider()
             if !items.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(Array(items.prefix(4).enumerated()), id: \.offset) { index, item in
-                        SytueRowLink(destination: configuration.route(for: item)) {
-                            SytueCalendarEventRow(
-                                item: item,
-                                brand: configuration.brandColor,
-                                referenceDate: entry.date,
-                                showSubtitle: true,
-                                isNext: index == next
-                            )
-                        }
-                    }
-                }
-            } else if let counters = entry.snapshot?.counters, !counters.isEmpty {
-                HStack(spacing: 16) {
-                    ForEach(Array(counters.prefix(3)), id: \.kind) { counter in
-                        SytueWidgetCounterView(counter: counter, brand: configuration.brandColor)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
+                calendarRows(items, most: 5, spacing: 6, showSubtitle: true)
             } else {
-                Text(LocalizedStringKey(configuration.descriptionKey))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2)
+                calendarEmpty
             }
-            Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var calendarExtraLarge: some View {
         let items = entry.items
-        let next = SytueWidgetDates.nextIndex(in: items, at: entry.date)
         return HStack(alignment: .top, spacing: 18) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -1873,7 +1973,7 @@ struct SytueWidgetView: View {
                 }
                 SytueCalendarMonthGridView(
                     date: entry.date,
-                    calendarData: entry.snapshot?.calendar,
+                    calendarData: entry.calendar,
                     brand: configuration.brandColor,
                     compact: false,
                     dayLink: dayLink
@@ -1888,29 +1988,10 @@ struct SytueWidgetView: View {
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if !items.isEmpty {
-                    ForEach(Array(items.prefix(6).enumerated()), id: \.offset) { index, item in
-                        SytueRowLink(destination: configuration.route(for: item)) {
-                            SytueCalendarEventRow(
-                                item: item,
-                                brand: configuration.brandColor,
-                                referenceDate: entry.date,
-                                showSubtitle: true,
-                                isNext: index == next
-                            )
-                        }
-                    }
-                } else if let counters = entry.snapshot?.counters, !counters.isEmpty {
-                    HStack(spacing: 16) {
-                        ForEach(Array(counters.prefix(3)), id: \.kind) { counter in
-                            SytueWidgetCounterView(counter: counter, brand: configuration.brandColor)
-                        }
-                    }
+                    calendarRows(items, most: 8, spacing: 7, showSubtitle: true)
                 } else {
-                    Text(LocalizedStringKey(configuration.descriptionKey))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    calendarEmpty
                 }
-                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -1980,7 +2061,7 @@ struct SytueWidgetView: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
                 if let title = group.title {
                     Text(LocalizedStringKey(title))
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .sytueFont(10, .bold)
                         .textCase(.uppercase)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -2025,9 +2106,9 @@ struct SytueWidgetView: View {
                 SytueStorageBarView(percent: pct, brand: configuration.brandColor, compact: true)
             }
             if !items.isEmpty {
-                rowList(rowGroups(items, limit: storagePercent != nil ? 1 : 2, headers: false, notes: false),
-                        spacing: 4, showSubtitle: false, links: false)
-                Spacer(minLength: 0)
+                SytueFittingRows(most: storagePercent != nil ? 1 : 2) { limit in
+                    rowList(rowGroups(items, limit: limit, headers: false, notes: false), spacing: 4, showSubtitle: false, links: false)
+                }
             } else if let counter = nonStorageCounters.first {
                 Spacer(minLength: 0)
                 SytueWidgetCounterView(counter: counter, brand: configuration.brandColor)
@@ -2060,9 +2141,9 @@ struct SytueWidgetView: View {
                 SytueStorageBarView(percent: pct, brand: configuration.brandColor, compact: true)
             }
             if !items.isEmpty {
-                rowList(rowGroups(items, limit: storagePercent != nil ? 2 : 3, headers: false),
-                        spacing: 4, showSubtitle: items.count <= 2, links: true)
-                Spacer(minLength: 0)
+                SytueFittingRows(most: storagePercent != nil ? 2 : 3) { limit in
+                    rowList(rowGroups(items, limit: limit, headers: false), spacing: 4, showSubtitle: items.count <= 2, links: true)
+                }
             } else if !nonStorageCounters.isEmpty {
                 Spacer(minLength: 0)
                 HStack(alignment: .top, spacing: 14) {
@@ -2102,8 +2183,9 @@ struct SytueWidgetView: View {
             }
             if !items.isEmpty {
                 Divider()
-                rowList(rowGroups(items, limit: 6, headers: true), spacing: 6, showSubtitle: true, links: true)
-                Spacer(minLength: 0)
+                SytueFittingRows(most: 6) { limit in
+                    rowList(rowGroups(items, limit: limit, headers: true), spacing: 6, showSubtitle: true, links: true)
+                }
             } else if entry.snapshot == nil || (nonStorageCounters.isEmpty && storagePercent == nil) {
                 Spacer(minLength: 0)
                 SytueEmptyStateView(configuration: configuration)
@@ -2140,12 +2222,14 @@ struct SytueWidgetView: View {
 
             VStack(alignment: .leading, spacing: 6) {
                 if !items.isEmpty {
-                    rowList(rowGroups(items, limit: 6, headers: true), spacing: 6, showSubtitle: true, links: true)
+                    SytueFittingRows(most: 6) { limit in
+                        rowList(rowGroups(items, limit: limit, headers: true), spacing: 6, showSubtitle: true, links: true)
+                    }
                 } else {
                     Spacer(minLength: 0)
                     SytueEmptyStateView(configuration: configuration)
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
@@ -2242,19 +2326,22 @@ struct SytueWidgetView: View {
     @ViewBuilder private var accessoryContent: some View {
         switch family {
         case .accessoryInline:
-            if configuration.product == "calendar",
-               let current = entry.items.first(where: { SytueWidgetDates.isOngoing($0, at: entry.date) }) {
-                // C8: lo que está en curso, «Ahora · título».
-                Label(NSLocalizedString("widgets.now", comment: "") + " · " + current.title,
-                      systemImage: configuration.productSymbol)
-                    .privacySensitive()
+            if configuration.product == "calendar" {
+                if let item = SytueWidgetDates.featured(in: entry.items, at: entry.date) {
+                    // C8: lo que está en curso, «Ahora · título»; si no, la hora del siguiente.
+                    let time = SytueWidgetDates.isOngoing(item, at: entry.date)
+                        ? NSLocalizedString("widgets.now", comment: "")
+                        : SytueWidgetDates.itemTime(startAt: item.startAt, endAt: 0, isAllDay: item.isAllDay, reference: entry.date)
+                    Label(time.isEmpty ? item.title : time + " · " + item.title, systemImage: configuration.productSymbol)
+                        .privacySensitive()
+                } else {
+                    Label(entry.snapshot == nil ? configuration.name : NSLocalizedString("widgets.noUpcoming", comment: ""),
+                          systemImage: configuration.productSymbol)
+                }
             } else if let firstItem = entry.items.first {
-                let time = configuration.product == "calendar"
-                    ? SytueWidgetDates.itemTime(startAt: firstItem.startAt, endAt: 0, isAllDay: firstItem.isAllDay, reference: entry.date)
-                    : ""
-                Label(time.isEmpty ? firstItem.title : time + " · " + firstItem.title, systemImage: configuration.productSymbol)
+                Label(firstItem.title, systemImage: configuration.productSymbol)
                     .privacySensitive()
-            } else if let counter = entry.snapshot?.counters.first {
+            } else if let counter = entry.counters.first {
                 Label {
                     if counter.kind == "storage_percent" {
                         Text(Double(counter.value) / 100, format: .percent.precision(.fractionLength(0)))
@@ -2294,7 +2381,7 @@ struct SytueWidgetView: View {
                                 .font(.system(size: 18, weight: .bold, design: .rounded))
                         }
                     }
-                } else if let counter = entry.snapshot?.counters.first, counter.kind == "storage_percent" {
+                } else if let counter = entry.counters.first, counter.kind == "storage_percent" {
                     // La cuota es una proporción: un anillo, no un «87» suelto.
                     Gauge(value: Double(counter.value), in: 0...100) {
                         Image(systemName: configuration.productSymbol)
@@ -2303,7 +2390,7 @@ struct SytueWidgetView: View {
                     }
                     .gaugeStyle(.accessoryCircularCapacity)
                     .privacySensitive()
-                } else if let counter = entry.snapshot?.counters.first {
+                } else if let counter = entry.counters.first {
                     VStack(spacing: 1) {
                         Image(systemName: configuration.productSymbol)
                             .font(.system(size: 11, weight: .semibold))
@@ -2347,7 +2434,9 @@ struct SytueWidgetView: View {
                         .lineLimit(1)
                         .privacySensitive()
                 }
-            } else if let counter = entry.snapshot?.counters.first {
+            } else if configuration.product == "calendar" && entry.snapshot != nil {
+                Text(LocalizedStringKey("widgets.noUpcoming")).font(.caption).lineLimit(2)
+            } else if let counter = entry.counters.first {
                 SytueWidgetCounterView(counter: counter, brand: configuration.brandColor, compact: true)
             } else {
                 SytueWidgetActionLabel(action: "open").font(.caption)
@@ -2388,16 +2477,28 @@ struct SytueWidgetView: View {
         }
     }
 
-    // A dónde lleva tocar el widget entero. En el pequeño y en la pantalla de bloqueo no
-    // hay Link por fila: Calendar lleva al día del siguiente evento (lo que enseña es su
-    // agenda), y el resto, si enseña una sola fila, a ese elemento; con más, a la app.
+    // La fila que manda en el toque donde no hay Link por fila (el pequeño y la pantalla de
+    // bloqueo): en Calendar, el evento que se enseña; en el resto, su única fila, si solo hay
+    // una.
+    private var tapItem: SytueWidgetItem? {
+        guard configuration.product == "calendar" else { return entry.items.count == 1 ? entry.items.first : nil }
+        #if os(iOS)
+        if #available(iOSApplicationExtension 16.0, *) {
+            if family == .accessoryCircular { return SytueWidgetDates.nextToday(in: entry.items, at: entry.date) }
+            if [.accessoryRectangular, .accessoryInline].contains(family) {
+                return SytueWidgetDates.featured(in: entry.items, at: entry.date)
+            }
+        }
+        #endif
+        return entry.items.first
+    }
+
+    // A dónde lleva tocar el widget entero: a `tapItem` o, si no hay, a la app; Calendar, a
+    // hoy, que es lo que enseña (la app se quedaba en el día que tuviera abierto).
     private var tapRoute: URL? {
         let conLinks = [.systemMedium, .systemLarge].contains(family) || isExtraLarge
-        if !conLinks, let first = entry.items.first, let route = configuration.route(for: first),
-           configuration.product == "calendar" || entry.items.count == 1 {
-            return route
-        }
-        return configuration.actions["open"]
+        if !conLinks, let item = tapItem, let route = configuration.route(for: item) { return route }
+        return configuration.openRoute(at: entry.date)
     }
 
     @ViewBuilder var body: some View {

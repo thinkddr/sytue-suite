@@ -785,7 +785,7 @@ func (f *formulario) revisarChoques() {
 // ancho es el de la ventana, que es lo que miran los cortes `sm:` de la hoja.
 func (f *formulario) ventana() float32 {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(f.cuerpo); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 1280
 }

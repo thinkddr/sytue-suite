@@ -23,13 +23,13 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui/recorrido"
 )
 
-// TestElMuestrarioPintaTodasLasSecciones pinta cada sección en las 16 combinaciones del
-// tema —2 colores × 4 modos × 2 formas, las del muestrario de la web— con el pintor de
+// TestElMuestrarioPintaTodasLasSecciones pinta cada sección en las 8 combinaciones del
+// tema —2 colores × 4 modos, las del muestrario de la web— con el pintor de
 // software, sin servidor gráfico: el lienzo mide lo que dice, el fondo es el `bg` del
 // modo, la sección tiene algo encima del fondo y las de capa abren su capa.
 //
 // Con `SYTUE_CAPTURAS=/dir` deja `<combinación>/<sección>.png` de cada una, con el nombre
-// de combinación de la web (`cobalto-dark-carril`): es la cámara para revisar la paridad
+// de combinación de la web (`cobalto-dark`): es la cámara para revisar la paridad
 // con la web sin ventana, una carpeta al lado de la otra.
 func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	destino := os.Getenv("SYTUE_CAPTURAS")
@@ -37,13 +37,9 @@ func TestElMuestrarioPintaTodasLasSecciones(t *testing.T) {
 	t.Cleanup(func() {
 		tema.Elegir("")
 		tema.ElegirColor("")
-		tema.FormaDeLosGuardianes()
 	})
 	for _, comb := range combinacionesDelBarrido() {
 		v := comb.Aplicar()
-		if marco := comb.Forma == "marco"; tema.EsMarco() != marco {
-			t.Fatalf("%s: la forma en vigor no es la de la combinación", comb.Nombre())
-		}
 		for _, clave := range Secciones() {
 			img := pintarSeccion(t, comb.Nombre(), clave, v)
 			if destino != "" {
@@ -79,8 +75,8 @@ func TestElMuestrarioVaEnSuIdiomaTambienEnElCatalogoComun(t *testing.T) {
 	}
 }
 
-// combinacionesDelBarrido son las 16; con `-race`, una por modo que alterna color y
-// forma, así cada valor de cada eje sigue pasando por todas las secciones (ver conRaza).
+// combinacionesDelBarrido son las 8; con `-race`, una por modo que alterna el color,
+// así cada valor de cada eje sigue pasando por todas las secciones (ver conRaza).
 func combinacionesDelBarrido() []Combinacion {
 	todas := Combinaciones()
 	if !conRaza {
@@ -88,7 +84,7 @@ func combinacionesDelBarrido() []Combinacion {
 	}
 	var out []Combinacion
 	for i, m := range modosMuestrario {
-		c := Combinacion{coloresMuestrario[i%2], m, formasMuestrario[(i/2)%2]}
+		c := Combinacion{coloresMuestrario[i%2], m}
 		if !slices.Contains(todas, c) {
 			panic("combinación fuera del recorrido: " + c.Nombre())
 		}
@@ -97,8 +93,8 @@ func combinacionesDelBarrido() []Combinacion {
 	return out
 }
 
-// pintarSeccion monta la sección `clave` en la variante `v` (con el color y la forma ya
-// aplicados), la captura y comprueba lo que toda sección tiene que cumplir.
+// pintarSeccion monta la sección `clave` en la variante `v` (con el color ya
+// aplicado), la captura y comprueba lo que toda sección tiene que cumplir.
 func pintarSeccion(t *testing.T, comb, clave string, v tema.Variante) image.Image {
 	t.Helper()
 	contenido, abrir, ok := Muestrario(clave, v)
@@ -138,7 +134,7 @@ func pintarSeccion(t *testing.T, comb, clave string, v tema.Variante) image.Imag
 	return img
 }
 
-// TestLasCombinacionesSonLasDeLaWeb: los mismos 2 × 4 × 2 ejes, con los nombres de la web
+// TestLasCombinacionesSonLasDeLaWeb: los mismos 2 × 4 ejes, con los nombres de la web
 // para las capturas, y cada eje llega de verdad a lo que se pinta.
 //
 // VISTO EN ROJO quitando `tema.ElegirColor` de `Aplicar`: «petroleo y cobalto pintan el
@@ -147,34 +143,33 @@ func TestLasCombinacionesSonLasDeLaWeb(t *testing.T) {
 	t.Cleanup(func() {
 		tema.Elegir("")
 		tema.ElegirColor("")
-		tema.FormaDeLosGuardianes()
 	})
 	combs := Combinaciones()
-	if len(combs) != 16 {
-		t.Fatalf("hay %d combinaciones y son 2 colores × 4 modos × 2 formas", len(combs))
+	if len(combs) != 8 {
+		t.Fatalf("hay %d combinaciones y son 2 colores × 4 modos", len(combs))
 	}
 	nombres := map[string]bool{}
 	for _, c := range combs {
 		nombres[c.Nombre()] = true
 	}
-	for _, n := range []string{"petroleo-light-marco", "cobalto-dark-carril", "petroleo-translucent-marco", "cobalto-system-carril"} {
+	for _, n := range []string{"petroleo-light", "cobalto-dark", "petroleo-translucent", "cobalto-system"} {
 		if !nombres[n] {
 			t.Errorf("falta la combinación %q, el nombre que le da la web", n)
 		}
 	}
-	if len(nombres) != 16 {
+	if len(nombres) != 8 {
 		t.Errorf("las combinaciones repiten nombre: %d distintos", len(nombres))
 	}
 	primario := map[string][4]uint8{}
 	for _, color := range coloresMuestrario {
-		v := Combinacion{color, "claro", "marco"}.Aplicar()
+		v := Combinacion{color, "claro"}.Aplicar()
 		primario[color] = enNRGBA(image.NewUniform(tema.Color("primary", v)), 0, 0)
 	}
 	if primario["petroleo"] == primario["cobalto"] {
 		t.Errorf("petroleo y cobalto pintan el mismo primary %v: el color no llega a los tokens", primario["petroleo"])
 	}
-	if v := (Combinacion{"petroleo", "oscuro", "carril"}).Aplicar(); v != tema.Oscuro || tema.EsMarco() {
-		t.Errorf("oscuro y carril dan la variante %v con marco=%v", v, tema.EsMarco())
+	if v := (Combinacion{"petroleo", "oscuro"}).Aplicar(); v != tema.Oscuro {
+		t.Errorf("oscuro da la variante %v", v)
 	}
 }
 
@@ -254,6 +249,7 @@ var fueraDelMuestrario = map[string]string{
 	"NuevoEditorPlanoMultilinea":     "variante de NuevoEditorPlano",
 	"NuevoElector":                   "capa transparente que elige texto sobre lo que pinta otro; sin él no se ve",
 	"NuevoEspaciado":                 "texto con espaciado de letra de las cabeceras de tabla; pieza interna",
+	"NuevosEnlacesDeTexto":           "capa sin aspecto que pone en el tabulador los enlaces de un texto que pinta otro",
 	"NuevoFlotante":                  "capa flotante genérica sobre la que van el menú y los globos",
 	"NuevoFondoAlPie":                "variante de NuevoLiso que en el teléfono sigue bajo la barra de inicio; la vigila la regla «banda» de los recorridos",
 	"NuevoFondoSuite":                "fondo del modo traslúcido de una ventana entera; sale en las capturas de cada app",

@@ -38,7 +38,7 @@ func TestMain(m *testing.M) {
 	}
 	a := test.NewApp()
 	a.Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	código := m.Run()
 	a.Quit()
 	os.Exit(código)

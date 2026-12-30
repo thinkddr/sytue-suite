@@ -47,7 +47,10 @@ func (d *dispositivo) abrir() *Vault {
 	if err != nil {
 		d.t.Fatal(err)
 	}
-	d.t.Cleanup(vault.Close)
+	d.t.Cleanup(func() {
+		vault.Close()
+		vault.guardarEspejo() // cerrada no guarda nada: espera al guardado en curso, que aún escribe en la carpeta
+	})
 	// Lo del disco, ya cargado, antes de contar nada.
 	vault.espejo.mu.Lock()
 	defer vault.espejo.mu.Unlock()

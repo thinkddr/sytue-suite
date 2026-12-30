@@ -29,13 +29,9 @@ import (
 //	cuenta   18 × 18, 4,8 por fuera de la esquina de arriba a la derecha; la cifra, de
 //	         11/600, centrada a lo ancho y con su caja de línea (16,5) ARRIBA
 //
-// El radio y los estados son tokens de FORMA (`--radius-nav` y `--sytue-rail-*`, de
-// appearance.css). En Marco el carril es parte del marco: icono sin fondo en reposo y, en
-// el activo, un velo y una BARRA ámbar a plena opacidad en el borde del carril
-// (`--sytue-rail-indicator`, 3 px), que es lo que dice «estás aquí» donde no hay rótulo
-// que poner en negrita: el relleno del icono se pinta al 34 % y no llega a 3:1, y hay
-// iconos sin formas cerradas. En Carril, cada icono sobre su velo y el activo en un
-// cuadro macizo con el icono del color, sin barra.
+// El radio y los estados son tokens (`--radius-nav` y `--sytue-rail-*`, de
+// appearance.css): cada icono sobre su velo y el activo en un cuadro macizo con el icono
+// del color.
 const (
 	// AnchoCarril es el `width: 4.5rem` del `<nav>` y CarrilPY su `padding-block: 1.5rem`.
 	AnchoCarril float32 = 4.5 * tema.Rem
@@ -51,16 +47,7 @@ const (
 	LadoCuentaCarril  float32 = 1.125 * tema.Rem
 	FueraCuentaCarril float32 = 0.3 * tema.Rem
 	CuentaCarrilPX    float32 = 0.2 * tema.Rem
-	// IndicadorCarrilX es el `inset-inline-start: -0.875rem` de la barra de «estás
-	// aquí» —el borde del carril, que deja 14 a cada lado de la acción— e
-	// IndicadorCarrilY su `inset-block: 0.5rem`.
-	IndicadorCarrilX float32 = -0.875 * tema.Rem
-	IndicadorCarrilY float32 = 0.5 * tema.Rem
 )
-
-// anchoIndicadorCarril es el `--sytue-rail-indicator` de la forma en vigor: 3 en Marco y
-// 0 en Carril, donde el activo ya es un cuadro macizo.
-func anchoIndicadorCarril() float32 { return tema.Forma("rail-indicator") }
 
 // EscalonCuentaCarril es el `font-size: 0.6875rem` de la cuenta con el `line-height: 1.5`
 // que hereda del documento: 11 sobre 16,5.
@@ -119,11 +106,9 @@ func (a *AccionCarril) CreateRenderer() fyne.WidgetRenderer {
 		// El aro del carril es el suyo (`--sytue-focus-ring` dentro de `bg-rail`).
 		aro:   ui.NuevoAroCon("sidebar-focus", radio, ui.SinHueco, v),
 		caja:  ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, radio),
-		barra: ui.NuevaCaja(color.NRGBA{}, color.NRGBA{}, anchoIndicadorCarril()/2),
 		icono: iconos.Trazo(a.Icono, LadoIconoCarril, "sidebar-fg", v),
 	}
 	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.barra.Objetos()...)
 	r.objetos = append(r.objetos, r.icono.Objeto())
 	if a.Contador > 0 {
 		r.cuenta = ui.NuevaCaja(tema.Color("danger", v), color.NRGBA{}, tema.RadioPill)
@@ -141,7 +126,6 @@ type accionCarrilRenderer struct {
 	a       *AccionCarril
 	aro     *ui.Aro
 	caja    *ui.Caja
-	barra   *ui.Caja // «estás aquí»: el `::before` de la activa
 	icono   *iconos.Dibujo
 	cuenta  *ui.Caja
 	cifra   *canvas.Text
@@ -156,9 +140,6 @@ func (r *accionCarrilRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
 	r.caja.Redimensionar(t)
 	r.icono.Colocar((t.Width-LadoIconoCarril)/2, (t.Height-LadoIconoCarril)/2, LadoIconoCarril)
-	// La barra va FUERA de la acción, en el borde del carril, como la cuenta sobresale.
-	ui.MoverCaja(r.barra, fyne.NewPos(IndicadorCarrilX, IndicadorCarrilY),
-		fyne.NewSize(anchoIndicadorCarril(), max(t.Height-2*IndicadorCarrilY, 0)))
 	if r.cuenta == nil {
 		return
 	}
@@ -177,20 +158,9 @@ func (r *accionCarrilRenderer) Layout(t fyne.Size) {
 func (r *accionCarrilRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	fondo, tinta, relleno := r.a.colores(v)
-	radio := tema.Forma("radius-nav") // la forma se cambia en caliente
-	r.aro.CambiarRadio(radio)
 	r.aro.Ver(r.a.Enfocado())
 	r.aro.Pintar(v)
-	r.caja.CambiarRadio(radio)
 	r.caja.Pintar(fondo, color.NRGBA{})
-	// Sin ancho tampoco tiene color: a un rectángulo de ancho 0 el pintor de GL le deja
-	// una raya (ver `barraActiva` en menu.go).
-	indicador := color.NRGBA{}
-	if r.a.Activa && anchoIndicadorCarril() > 0 {
-		indicador = tema.Color("sidebar-indicator", v)
-	}
-	r.barra.CambiarRadio(anchoIndicadorCarril() / 2) // `rounded-pill`
-	r.barra.Pintar(indicador, color.NRGBA{})
 	r.icono.TenirCon(tinta)
 	r.icono.Acento(relleno)
 	if r.cuenta != nil {
@@ -207,10 +177,9 @@ type CarrilIconos struct {
 	Arriba, Abajo []*AccionCarril
 }
 
-// Objeto arma el carril. En Carril pinta su fondo; en Marco deja ver el marco, que ya es
-// de su color (`.sytue-frame .bg-rail` en appearance.css).
+// Objeto arma el carril.
 func (c *CarrilIconos) Objeto(v tema.Variante) fyne.CanvasObject {
-	fondo := canvas.NewRectangle(colorFondoCarril(v))
+	fondo := canvas.NewRectangle(tema.Color("rail", v))
 	hijos := make([]fyne.CanvasObject, 0, 1+len(c.Arriba)+len(c.Abajo))
 	hijos = append(hijos, fondo)
 	for _, a := range append(append([]*AccionCarril{}, c.Arriba...), c.Abajo...) {
@@ -224,13 +193,6 @@ func (c *CarrilIconos) Objeto(v tema.Variante) fyne.CanvasObject {
 	desplaza := container.NewVScroll(contenido)
 	ui.RevelarFocoEnScroll(desplaza, contenido)
 	return container.New(viewportCarril{}, desplaza)
-}
-
-func colorFondoCarril(v tema.Variante) color.NRGBA {
-	if tema.EsMarco() {
-		return color.NRGBA{}
-	}
-	return tema.Color("rail", v)
 }
 
 // El carril conserva su ancho y permite recorrer todas las acciones con poco alto.
@@ -264,7 +226,7 @@ func (l *columnaCarril) MinSize(objs []fyne.CanvasObject) fyne.Size {
 }
 
 func (l *columnaCarril) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	l.fondo.FillColor = colorFondoCarril(tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
+	l.fondo.FillColor = tema.Color("rail", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	l.fondo.Refresh()
 	objs[0].Move(fyne.NewPos(0, 0))
 	objs[0].Resize(t)

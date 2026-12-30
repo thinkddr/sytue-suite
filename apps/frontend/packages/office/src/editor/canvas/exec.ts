@@ -12,21 +12,54 @@ import { rangos } from '@sytue/i18n';
 import { EMPTY_FORMAT } from '../types';
 import type { EditorCommand, FormatState } from '../types';
 import {
+  ATRIBUTO_ESTILO,
+  estiloDeBloque,
+  estiloPorId,
+  estilosCrudos,
+  estilosDe,
+  leerEstilos,
+} from '../estilosPropios';
+import {
   editingCommandEnabled,
   editingCommandState,
   editingCommandValue,
   executeEditingCommand,
 } from '@sytue/ui/browser/editing';
+import { saneaHtmlDeDocumento } from '@sytue/ui';
+import { ECUACION } from '../ecuaciones';
 import { recordStep } from '../macros';
-import { conDeshacer, hayHistoria, moverHistoria, olvidarHistoria } from './historia';
-import { estiloDeParrafo, ordenDeDocumento } from './ordenes';
+import { pasoDeTalla, puntosDeTalla } from '../valores';
+import { formatearEcuacion } from './ecuaciones';
+import { estiloDeTextoDelCursor, quitarEstiloDeTexto } from './estilos';
+import { olvidarFormatos, rastrearFormato } from './formatoRastreado';
 import {
-  acceptTrackedChanges,
+  conDeshacer,
+  enElMismoPaso,
+  hayHistoria,
+  moverHistoria,
+  olvidarHistoria,
+} from './historia';
+import { repartirEstiloDeTabla } from './estiloDeTabla';
+import { esperarLetra, olvidarEspera, ponerTamano, tamanoEnEspera } from './letra';
+import {
+  estiloDeParrafo,
+  letraAparte,
+  ordenDeDocumento,
+  ponerLetraAparte,
+  type LetraAparte,
+} from './ordenes';
+import { huellaDeCuadro } from './cuadros';
+import { huellaDeSeccion } from './ordenesDeSeccion';
+import { sangrar } from './sangria';
+import {
   deletionHtml,
+  esInsercionDe,
   insertionHtml,
-  rejectTrackedChanges,
+  listTrackedChanges,
+  marcarNodo,
   resolveTrackedChange,
   type TrackAuthor,
+  type TrackedChange,
 } from '../trackchanges';
 import { getSelectedImage } from './imageDom';
 import { cambioDeMayusculas, esModoMayusculas, type ModoMayusculas } from '../mayusculas';
@@ -66,6 +99,8 @@ export function setEditorRoot(el: HTMLElement | null): void {
   if (el === root) return;
   root = el;
   olvidarHistoria(el); // ni sus nodos
+  olvidarFormatos();
+  olvidarEspera();
   savedRange = null; // un Range del root anterior ya no vale
   if (el) {
     // Estilos como CSS inline y párrafo <p> por defecto (§3, obligatorio).
@@ -332,14 +367,54 @@ export function blocksInSelection(): HTMLElement[] {
   return single ? [single] : [];
 }
 
+/** Lo que miden en la pantalla los siete peldaños de `fontSize`, en px. */
+const PX_DE_PELDANO = [10, 13, 16, 18, 24, 32, 48];
+
+/** ¿Es el texto de una diapositiva? Allí un píxel del escenario ES un punto del `.pptx`. */
+const enDiapositiva = (): boolean => root?.closest('.sytue-slidebox') != null;
+
 /**
- * El peldaño de `fontSize` («1»…«7») de al lado: Ctrl+Mayús+. sube uno y Ctrl+Mayús+,
- * baja uno, como en Word y Docs de Google, sin pasar de los extremos. Indeterminado («»)
- * cuenta como la talla normal, «3». La app nativa hace lo mismo (`docus.pasoDeTalla`).
+ * El tamaño de letra donde está la selección, como valor de `exec('size')`. Un documento de
+ * antes trae peldaños (`medium`), que se siguen llamando por su número.
  */
-export function pasoDeTalla(actual: string, dir: 1 | -1): string {
-  const n = /^[1-7]$/.test(actual) ? Number(actual) : 3;
-  return String(Math.min(7, Math.max(1, n + dir)));
+function tallaActual(): string {
+  const espera = tamanoEnEspera();
+  if (espera) return espera.replace(/px$/, 'pt');
+  const n = rangoVivo()?.startContainer;
+  const el = n instanceof Element ? n : n?.parentElement;
+  const px = el ? parseFloat(getComputedStyle(el).fontSize) : NaN;
+  if (!(px > 0)) return editingCommandValue('fontSize');
+  const peldano = PX_DE_PELDANO.indexOf(px) + 1;
+  if (enDiapositiva()) return `${Math.round(px * 2) / 2}pt`;
+  return peldano > 0 ? String(peldano) : `${Math.round(px * 1.5) / 2}pt`;
+}
+
+/** `exec('size')`: un peldaño lo pone el navegador; unos puntos, a mano (canvas/letra.ts). */
+function ponerTalla(valor: string): void {
+  const rootEl = root;
+  const pt = puntosDeTalla(valor);
+  if (!rootEl || pt === null) return;
+  olvidarEspera();
+  if (!valor.endsWith('pt')) {
+    cmd('fontSize', valor);
+    return;
+  }
+  const range = selectionRange();
+  if (!range) return;
+  const tamano = `${pt}${enDiapositiva() ? 'px' : 'pt'}`;
+  const cambiar = (r: Range, alFinal: boolean): void =>
+    conDeshacer(rootEl, () => {
+      const hecho = ponerTamano(r, tamano);
+      if (!hecho) return;
+      if (alFinal) hecho.collapse(false);
+      const sel = document.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(hecho);
+      savedRange = hecho.cloneRange();
+      dispatchInput();
+    });
+  if (range.collapsed) esperarLetra(rootEl, tamano, (escrito) => cambiar(escrito, true));
+  else cambiar(range, false);
 }
 
 /**
@@ -408,11 +483,12 @@ type TableCommand =
   | 'tableDelCol'
   | 'tableDelete';
 
-/* Capas decorativas del folio: marca de agua y borde de página (pagedecor.ts).
+/* Capas del folio: marca de agua, borde y ajustes de página (pagedecor.ts) y estilos propios.
  * Van como primer hijo, fuera del flujo y contenteditable=false: nunca son
  * vecinos de caret válidos ni cuentan como «contenido» del documento. */
-const DECOR_LAYER_SEL = '[data-sytue-watermark],[data-sytue-page-border]';
-const CONTENT_CHILD_SEL = ':scope > :not([data-sytue-watermark]):not([data-sytue-page-border])';
+const CAPAS = ['watermark', 'page-border', 'page', 'styles'].map((c) => `[data-sytue-${c}]`);
+const DECOR_LAYER_SEL = CAPAS.join(',');
+const CONTENT_CHILD_SEL = `:scope > ${CAPAS.map((c) => `:not(${c})`).join('')}`;
 
 /** Elimina la tabla entera dejando el caret en un vecino de CONTENIDO y el folio
  *  con al menos un párrafo editable. Ignora las capas decorativas (que no son
@@ -491,6 +567,7 @@ function tableOp(command: TableCommand): void {
       removeTable(table);
       break;
   }
+  repartirEstiloDeTabla(table);
   dispatchInput();
 }
 
@@ -559,6 +636,7 @@ function mergeCells(): void {
   }
   anchor.rowSpan = rect.r1 - rect.r0 + 1;
   anchor.colSpan = rect.c1 - rect.c0 + 1;
+  repartirEstiloDeTabla(table);
   placeCaretIn(anchor);
   dispatchInput();
 }
@@ -594,6 +672,7 @@ function splitCell(): void {
       rowEl.insertBefore(fresh, rowEl.cells[domIdx] ?? null);
     }
   }
+  repartirEstiloDeTabla(table);
   placeCaretIn(anchor);
   dispatchInput();
 }
@@ -647,7 +726,6 @@ const PLAIN_COMMANDS: Partial<Record<EditorCommand, string>> = {
 /** Comandos 1:1 con execCommand que exigen valor (fuente, talla, color, imagen). */
 const VALUE_COMMANDS: Partial<Record<EditorCommand, string>> = {
   font: 'fontName',
-  size: 'fontSize',
   color: 'foreColor',
   insertImage: 'insertImage',
 };
@@ -665,7 +743,57 @@ export function exec(command: EditorCommand, value?: string): void {
   }
   if (!root) return;
   recordStep('document', command, value); // no-op salvo grabación de macro activa
-  ejecutar(command, value);
+  if (DE_FORMATO.has(command)) conFormatoRastreado(() => ejecutar(command, value));
+  else ejecutar(command, value);
+}
+
+/** Las que cambian el formato y no el texto: con el control de cambios encendido dejan su marca. Las
+ *  listas no están: mueven el párrafo dentro de otro elemento. */
+const DE_FORMATO: ReadonlySet<EditorCommand> = new Set<EditorCommand>([
+  'bold',
+  'italic',
+  'underline',
+  'strike',
+  'superscript',
+  'subscript',
+  'font',
+  'size',
+  'fontGrow',
+  'fontShrink',
+  'color',
+  'highlight',
+  'clearFormat',
+  'alignLeft',
+  'alignCenter',
+  'alignRight',
+  'alignJustify',
+  'indent',
+  'outdent',
+  'lineHeight',
+  'heading',
+  'paragraphStyle',
+  'smallCaps',
+  'allCaps',
+  'letterSpacing',
+  'textEffect',
+  'underlineStyle',
+  'doubleStrike',
+  'paragraphBorder',
+  'paragraphShading',
+]);
+
+/** Corre un cambio de formato y, con el control de cambios encendido, marca los bloques que cambia. */
+export function conFormatoRastreado(hacer: () => void): void {
+  const rootEl = root;
+  if (!rootEl || !rastreo) {
+    hacer();
+    return;
+  }
+  const antes = rootEl.cloneNode(true) as HTMLElement;
+  hacer();
+  if (antes.isEqualNode(rootEl)) return;
+  enElMismoPaso(rootEl, () => rastrearFormato(antes, rootEl, currentAuthor(), Date.now()));
+  dispatchInput();
 }
 
 /** exec sin grabar: los pasos internos de un comando compuesto («Copiar formato») no son
@@ -680,29 +808,49 @@ function ejecutar(command: EditorCommand, value?: string): void {
     return;
   }
 
+  if (formatearEcuacion(command, value)) return;
+
   // Modo de markup del comando (ver SEMANTIC_INLINE): se deja puesto a propósito.
   const plain = PLAIN_COMMANDS[command];
   cmd('styleWithCSS', plain !== undefined && SEMANTIC_INLINE.has(plain) ? 'false' : 'true');
 
   if (plain) {
+    if ((command === 'indent' || command === 'outdent') && sangrarParrafos(command === 'indent'))
+      return;
+    // El navegador quita la letra de un estilo de carácter, pero no el estilo.
+    if (command === 'clearFormat') {
+      quitarEstiloDeTexto();
+      conDeshacer(root, () => ponerLetraAparte({}));
+    }
     cmd(plain);
     return;
   }
   const withValue = VALUE_COMMANDS[command];
+  if (command === 'insertImage' && value && rastreo) {
+    insertarImagenRastreada(value);
+    return;
+  }
   if (withValue) {
     if (value) cmd(withValue, value);
     return;
   }
 
   switch (command) {
+    case 'size':
+      if (value) ponerTalla(value);
+      break;
     case 'highlight': {
       const colour = value || 'transparent'; // 'transparent' retira el resaltado
       if (!cmd('hiliteColor', colour)) cmd('backColor', colour); // fallback (§3.1)
       break;
     }
     case 'heading': {
-      // Quitar «Título» o «Subtítulo» es también quitar su letra, y eso no lo hace formatBlock.
-      if (blocksInSelection().some(estiloDeParrafo)) {
+      // Quitar «Título», «Subtítulo» o un estilo propio es también quitar su letra, y poner uno de
+      // siempre que el documento cambia, darle la suya: eso no lo hace formatBlock.
+      if (
+        estiloPorId(estilosDe(root), value || 'p') ||
+        blocksInSelection().some((b) => b.hasAttribute(ATRIBUTO_ESTILO) || estiloDeParrafo(b))
+      ) {
         conDeshacer(root, () => ordenDeDocumento(command, value));
         break;
       }
@@ -729,10 +877,9 @@ function ejecutar(command: EditorCommand, value?: string): void {
     }
     case 'fontGrow':
     case 'fontShrink': {
-      // Sin talla única bajo el cursor (una selección con dos) se parte de la normal.
-      const actual = editingCommandValue('fontSize');
+      const actual = tallaActual();
       const siguiente = pasoDeTalla(actual, command === 'fontGrow' ? 1 : -1);
-      if (siguiente !== actual) cmd('fontSize', siguiente);
+      if (siguiente !== actual) ponerTalla(siguiente);
       break;
     }
     case 'changeCase':
@@ -744,6 +891,18 @@ function ejecutar(command: EditorCommand, value?: string): void {
     default: // los que tocan el DOM a mano: un paso de deshacer cada uno
       conDeshacer(root, () => aMano(command, value));
   }
+}
+
+/** La sangría de los párrafos y el nivel de los elementos de una lista. La del texto de una diapositiva, no. */
+function sangrarParrafos(mas: boolean): boolean {
+  const rootEl = root;
+  const bloques = blocksInSelection();
+  const rango = rangoVivo();
+  if (!rootEl || !rango || enDiapositiva() || bloques.length === 0) return false;
+  conDeshacer(rootEl, () => {
+    if (sangrar(bloques, mas, rango, rootEl)) dispatchInput();
+  });
+  return true;
 }
 
 /** Los comandos hechos con Range y no con execCommand. */
@@ -951,12 +1110,14 @@ export interface FormatoDeCaracter {
   subscript: boolean;
   /** `fontName` tal cual lo da el navegador; '' si no lo sabe. */
   font: string;
-  /** Peldaño '1'..'7' de `fontSize`; '' si no es ninguno. */
+  /** Valor de `exec('size')`; '' si no se sabe. */
   size: string;
   /** Color del texto como `rgb(r, g, b)`; '' si no lo sabe. */
   color: string;
   /** Resaltado como `rgb(r, g, b)`; '' sin resaltado. */
   highlight: string;
+  /** Versalitas, mayúsculas, espaciado y efectos. */
+  aparte?: LetraAparte;
 }
 
 type Marca = 'bold' | 'italic' | 'underline' | 'strike' | 'superscript' | 'subscript';
@@ -1010,11 +1171,12 @@ function leerFormatoDeCaracter(): FormatoDeCaracter {
     superscript: editingCommandState('superscript'),
     subscript: editingCommandState('subscript'),
     font: editingCommandValue('fontName'),
-    size: editingCommandValue('fontSize'),
+    size: tallaActual(),
     color: normalizarColor(editingCommandValue('foreColor')),
     highlight: normalizarColor(
       editingCommandValue('hiliteColor') || editingCommandValue('backColor'),
     ),
+    aparte: letraAparte(),
   };
 }
 
@@ -1031,13 +1193,17 @@ export function copiarFormato(): FormatoDeCaracter | null {
  * false si no hay texto seleccionado (no hay dónde pintar).
  */
 export function pegarFormato(formato: FormatoDeCaracter): boolean {
-  if (!root) return false;
+  const rootEl = root;
+  if (!rootEl) return false;
   restoreSelection();
   const range = selectionRange();
   if (!range || range.collapsed) return false;
   // Sin grabar: la macro no sabría reproducir «el formato de lo que se copió entonces».
-  ejecutar('clearFormat');
-  for (const [c, v] of pasosDeFormato(formato, leerFormatoDeCaracter())) ejecutar(c, v);
+  conFormatoRastreado(() => {
+    ejecutar('clearFormat');
+    for (const [c, v] of pasosDeFormato(formato, leerFormatoDeCaracter())) ejecutar(c, v);
+    conDeshacer(rootEl, () => ponerLetraAparte(formato.aparte ?? {}));
+  });
   return true;
 }
 
@@ -1198,7 +1364,8 @@ function formatoDelTexto(): FormatState {
     return { ...EMPTY_FORMAT, imageSelected };
   }
   const block = qcv('formatBlock').toLowerCase();
-  const bloque = closestInRoot(sel.anchorNode, 'p');
+  const bloque = closestInRoot(sel.anchorNode, 'p,h1,h2,h3,h4,h5,h6,blockquote,li');
+  const styles = estilosCrudos(rootEl);
   const casillas = elementoDeCasilla(rootEl, sel.anchorNode) !== null;
   const align: FormatState['align'] = qcs('justifyCenter')
     ? 'center'
@@ -1213,16 +1380,22 @@ function formatoDelTexto(): FormatState {
     underline: qcs('underline'),
     strike: qcs('strikeThrough'),
     font: qcv('fontName').replace(/["']/g, ''),
-    size: qcv('fontSize'),
+    size: tallaActual(),
     align,
     bullet: qcs('insertUnorderedList') && !casillas,
     number: qcs('insertOrderedList'),
     checklist: casillas,
-    heading: /^(h[1-6]|blockquote)$/.test(block)
-      ? (block as FormatState['heading'])
-      : (bloque && estiloDeParrafo(bloque)) || 'p',
+    heading: bloque?.hasAttribute(ATRIBUTO_ESTILO)
+      ? estiloDeBloque(leerEstilos(styles), bloque)
+      : /^(h[1-6]|blockquote)$/.test(block)
+        ? block
+        : (bloque && estiloDeParrafo(bloque)) || 'p',
+    styles,
+    textStyle: styles && estiloDeTextoDelCursor(),
     link: closestInRoot(sel.anchorNode, 'a[href]')?.getAttribute('href') ?? '',
     inTable: closestInRoot(sel.anchorNode, 'table') !== null,
+    section: huellaDeSeccion(),
+    textBox: huellaDeCuadro(),
     imageSelected,
     canUndo: qce('undo') || hayHistoria(rootEl),
     canRedo: qce('redo') || hayHistoria(rootEl, true),
@@ -1290,8 +1463,8 @@ export function removeCommentMark(markId: string): void {
 // caret lo salta). Las marcas contiguas del mismo autor se funden EN EL SITIO
 // (coalesceMark: mueve hijos, O(1)) para no reserializar el bloque en cada tecla
 // (evita O(n²) en párrafos largos). Cada operación emite `input` (autosave).
-// Consolidar las marcas (aceptar/rechazar) es resolveTrackedChanges, cáscara
-// sobre los helpers PUROS y probados accept/rejectTrackedChanges (trackchanges.ts).
+// Consolidar las marcas (aceptar/rechazar) es resolveTrackedChanges, sobre las
+// funciones de trackchanges.ts.
 //
 // La fusión viva de coalesceMark es el espejo O(1) de mergeAdjacentTrackMarks (su
 // especificación PURA, cubierta por test/trackchanges.test.ts); teclear→<ins> y
@@ -1301,9 +1474,8 @@ export function removeCommentMark(markId: string): void {
 // detalle; un e2e de navegador queda como follow-up.
 //
 // ponytail: MVP de teclear + borrar + pegar TEXTO. Siguen como follow-up (sin
-// romper nada, solo sin rastrear): Intro/partir párrafos, formato mientras se
-// rastrea, IME/composición, pegar con formato/imágenes y deshacer nativo (estas
-// mutaciones por Range no entran en la pila de undo del navegador).
+// romper nada, solo sin rastrear): Intro/partir párrafos, listas y sangría,
+// IME/composición y pegar con formato/imágenes.
 
 let trackAuthor: TrackAuthor | null = null;
 
@@ -1312,7 +1484,17 @@ export function setTrackAuthor(author: TrackAuthor | null): void {
   trackAuthor = author;
 }
 
-function currentAuthor(): TrackAuthor {
+let rastreo = false;
+
+/** Si el folio está en control de cambios (lo dice PageCanvas): lo que no pasa por `beforeinput` —una
+ *  ecuación, una imagen— lo mira aquí para marcarse. */
+export function setRastreo(on: boolean): void {
+  rastreo = on;
+}
+export const rastreando = (): boolean => rastreo;
+
+/** De quién son las marcas que se escriben ahora. */
+export function currentAuthor(): TrackAuthor {
   return trackAuthor ?? { name: 'Autor', id: 'anon' };
 }
 
@@ -1349,12 +1531,13 @@ function ownInsAt(node: Node | null): HTMLElement | null {
   return ins && ins.dataset.authorId === currentAuthor().id ? ins : null;
 }
 
-/** Marca de rastreo hermana contigua del mismo tipo (tagName) y autor, o null. */
-function adjacentTrackMark(node: ChildNode | null, tag: string, id: string): HTMLElement | null {
+/** Marca de rastreo hermana contigua del mismo tipo (tagName), autor y movimiento, o null. */
+function adjacentTrackMark(node: ChildNode | null, el: HTMLElement): HTMLElement | null {
   return node instanceof HTMLElement &&
-    node.tagName === tag &&
+    node.tagName === el.tagName &&
     node.hasAttribute('data-track') &&
-    (node.dataset.authorId ?? '') === id
+    (node.dataset.authorId ?? '') === (el.dataset.authorId ?? '') &&
+    (node.dataset.trackMovido ?? '') === (el.dataset.trackMovido ?? '')
     ? node
     : null;
 }
@@ -1365,14 +1548,13 @@ function adjacentTrackMark(node: ChildNode | null, tag: string, id: string): HTM
  * nodo de texto, que sobrevive al traslado). Devuelve la marca superviviente.
  */
 function coalesceMark(el: HTMLElement): HTMLElement {
-  const id = el.dataset.authorId ?? '';
-  const prev = adjacentTrackMark(el.previousSibling, el.tagName, id);
+  const prev = adjacentTrackMark(el.previousSibling, el);
   if (prev) {
     while (el.firstChild) prev.appendChild(el.firstChild);
     el.remove();
     el = prev;
   }
-  const next = adjacentTrackMark(el.nextSibling, el.tagName, id);
+  const next = adjacentTrackMark(el.nextSibling, el);
   if (next) {
     while (next.firstChild) el.appendChild(next.firstChild);
     next.remove();
@@ -1473,6 +1655,14 @@ function deleteLiveRange(range: Range, backward: boolean): void {
     return;
   }
 
+  const piezas = [...root.querySelectorAll<HTMLElement>(`${ECUACION},img`)].filter((el) =>
+    range.intersectsNode(el),
+  );
+  if (piezas.length > 0) {
+    borrarConPiezas(range, piezas, backward);
+    return;
+  }
+
   // ponytail: si el rango cruza párrafos, range.toString() aplana el salto y
   // deleteContents funde los bloques: el texto se conserva (envuelto en un <del>)
   // pero el cambio de estructura NO queda rastreado (es irrechazable). Follow-up:
@@ -1493,43 +1683,110 @@ function deleteLiveRange(range: Range, backward: boolean): void {
   dispatchInput();
 }
 
-/**
- * Consolida (accept=true) o descarta (accept=false) TODAS las marcas de rastreo
- * del folio de una vez: reescribe su HTML con el helper PURO correspondiente y
- * emite `input` (autosave). Devuelve si algo cambió (para un aviso veraz). No-op
- * si no hay folio o no había marcas. ponytail: resuelve el documento entero;
- * resolver solo la marca bajo el caret queda como follow-up. Nota: el swap de
- * innerHTML no entra en la pila de undo nativa (por eso la UI pide confirmación).
- */
-export function resolveTrackedChanges(accept: boolean): boolean {
-  const rootEl = root;
-  if (!rootEl) return false;
-  const next = (accept ? acceptTrackedChanges : rejectTrackedChanges)(rootEl.innerHTML);
-  if (next === rootEl.innerHTML) return false; // sin marcas que resolver
-  rootEl.innerHTML = next;
-  savedRange = null; // el Range guardado ya no describe el DOM reescrito
+/** Borra (rastreado) lo elegido, que lleva esas ecuaciones o imágenes: el texto de entre ellas, como
+ *  siempre, y cada una, marcada entera, que de un `<del>` no vuelven: solo guarda texto. */
+function borrarConPiezas(range: Range, piezas: HTMLElement[], backward: boolean): void {
+  const textos = [
+    range.cloneRange(),
+    ...piezas.map((el) => {
+      const r = range.cloneRange();
+      r.setStartAfter(el);
+      return r;
+    }),
+  ];
+  piezas.forEach((el, i) => textos[i]!.setEndBefore(el));
+  const pasos = textos.flatMap((r, i) => [
+    () => deleteLiveRange(r, backward),
+    ...piezas.slice(i, i + 1).map((el) => () => borrarPieza(el, backward)),
+  ]);
+  // El último en irse es el del lado en el que se queda el cursor.
+  (backward ? pasos.reverse() : pasos).forEach((paso) => paso());
   dispatchInput();
-  return true;
+}
+
+/** Marca una ecuación o una imagen como borrada, o la quita si la puso el mismo autor, y deja el
+ *  cursor al lado. */
+export function borrarPieza(el: HTMLElement, backward: boolean): void {
+  const caret = document.createRange();
+  if (backward) caret.setStartBefore(el);
+  else caret.setStartAfter(el);
+  caret.collapse(true);
+  if (esInsercionDe(el, currentAuthor())) el.remove();
+  else if (el.getAttribute('data-track-nodo') !== 'del')
+    marcarNodo(el, 'del', currentAuthor(), Date.now());
+  applyRange(caret);
+}
+
+/** `insertImage` con el control de cambios: la imagen entra marcada entera. */
+function insertarImagenRastreada(src: string): void {
+  const rootEl = root;
+  const donde = selectionRange()?.cloneRange();
+  if (!rootEl || !donde) return;
+  conDeshacer(rootEl, () => {
+    const img = document.createElement('img');
+    img.setAttribute('src', src);
+    marcarNodo(img, 'ins', currentAuthor(), Date.now());
+    const sitio = sitioRastreado(donde);
+    sitio.insertNode(img);
+    if (img.nextSibling instanceof HTMLBRElement && !img.nextSibling.nextSibling)
+      img.nextSibling.remove(); // el de un párrafo vacío
+    sitio.setStartAfter(img);
+    sitio.collapse(true);
+    applyRange(sitio);
+    dispatchInput();
+  });
+}
+
+/** Borra (rastreado) lo elegido y devuelve dónde se queda el cursor, fuera de cualquier marca de
+ *  texto: la que lo rodee se parte en dos. Es donde entra lo que no es texto. */
+export function sitioRastreado(range: Range): Range {
+  if (!range.collapsed) {
+    deleteLiveRange(range, false);
+    range = selectionRange()?.cloneRange() ?? range;
+    range.collapse(false);
+  }
+  const marca = closestInRoot(range.startContainer, 'ins[data-track],del[data-track]');
+  if (!marca) return range;
+  range.setEndAfter(marca);
+  const resto = range.extractContents();
+  const sitio = document.createRange();
+  sitio.setStartAfter(marca);
+  sitio.collapse(true);
+  if (resto.textContent) {
+    marca.after(resto);
+    sitio.setStartAfter(marca);
+    sitio.collapse(true);
+  }
+  if (!marca.textContent) marca.remove();
+  return sitio;
 }
 
 /**
- * Consolida (accept) o descarta UNA sola marca rastreada por su índice de documento
- * —el ordinal de listTrackedChanges, que coincide con el de
- * querySelectorAll('ins[data-track],del[data-track]')— reescribiendo el HTML del
- * folio con el helper PURO y emitiendo `input` (autosave). Devuelve si algo cambió
- * (el panel de revisión lo usa para encadenar cambios). Como el swap de innerHTML no
- * entra en el deshacer nativo, se descarta el caret guardado (igual que
- * resolveTrackedChanges). ponytail: reescribe el folio entero por marca; sobra para
- * una revisión real (pocos clics). Si un folio-libro lo hiciera notar, resolver el
- * <ins>/<del> in situ por índice.
+ * Acepta (accept=true) o rechaza las marcas del control de cambios de `cuales` —las del folio
+ * entero, si no se dice— como un solo paso de deshacer, y emite `input` (autosave). Devuelve si
+ * había alguna (para un aviso veraz).
  */
-export function resolveTrackedChangeAt(index: number, accept: boolean): boolean {
+export function resolveTrackedChanges(accept: boolean, cuales?: TrackedChange[]): boolean {
   const rootEl = root;
   if (!rootEl) return false;
-  const next = resolveTrackedChange(rootEl.innerHTML, index, accept);
-  if (next === rootEl.innerHTML) return false; // índice fuera de rango: sin cambios
-  rootEl.innerHTML = next;
-  savedRange = null; // el Range guardado ya no describe el DOM reescrito
-  dispatchInput();
+  const marcas = cuales ?? listTrackedChanges(rootEl);
+  if (marcas.length === 0) return false;
+  conDeshacer(rootEl, () => {
+    marcas.forEach((m) => resolveTrackedChange(m, accept));
+    olvidarFormatos();
+    savedRange = null; // lo que señalaba puede haberse ido
+    dispatchInput();
+  });
   return true;
+}
+
+/** Deja en el folio el resultado de una comparación (`comparar.go`), como un paso de deshacer. */
+export function ponerComparacion(html: string): void {
+  const rootEl = root;
+  if (!rootEl) return;
+  conDeshacer(rootEl, () => {
+    rootEl.innerHTML = saneaHtmlDeDocumento(html) || '<p><br></p>';
+    savedRange = null;
+    dispatchInput();
+  });
 }

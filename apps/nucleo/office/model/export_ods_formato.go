@@ -23,11 +23,18 @@ type odsStyles struct {
 	// nombrados son los estilos con nombre (styles.xml): LibreOffice solo resuelve ahí los de
 	// formato condicional.
 	nombrados strings.Builder
-	n         int
+	// paginas y maestras son cómo se imprime cada hoja (sheet_impresion.go).
+	paginas, maestras strings.Builder
+	n                 int
+	// figuras escribe las formas y las imágenes de las hojas (sheet_figuras_ods.go); rayas y
+	// flecha son los trazos discontinuos y la punta que usan.
+	figuras *odpBuild
+	rayas   map[string]bool
+	flecha  bool
 }
 
 func newOdsStyles() *odsStyles {
-	return &odsStyles{seen: map[string]string{}, datos: map[string]string{}, cf: map[string]string{}}
+	return &odsStyles{seen: map[string]string{}, datos: map[string]string{}, cf: map[string]string{}, rayas: map[string]bool{}}
 }
 
 func (o *odsStyles) estiloDatos(spec numFmtSpec) string {
@@ -128,14 +135,9 @@ func (o *odsStyles) styleFor(c cellVal) string {
 	if st.Size > 0 {
 		textoP.WriteString(` fo:font-size="` + strconv.Itoa(st.Size) + `pt"`)
 	}
-	if st.U {
-		textoP.WriteString(` style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color"`)
-	}
-	if st.S {
-		textoP.WriteString(` style:text-line-through-style="solid"`)
-	}
-	if st.Sup {
-		textoP.WriteString(` style:text-position="super 58%"`)
+	textoP.WriteString(rayasODS(st.U, st.S, st.Sup, st.Sub))
+	if st.subrayadoDoble() {
+		textoP.WriteString(` style:text-underline-type="double"`)
 	}
 	datos := ""
 	if c.fmt != nil {
@@ -447,24 +449,32 @@ func formatosCondicionalesODS(sd sheetData, hoja string, styles *odsStyles) stri
 // documentoEstilosODS es styles.xml de una hoja: el estilo «Default» y los que lleva el
 // formato condicional; "" si no hace falta.
 func (o *odsStyles) documentoEstilos() string {
-	if o.nombrados.Len() == 0 {
+	dibujo := o.definicionesFiguras()
+	if o.nombrados.Len() == 0 && o.maestras.Len() == 0 && dibujo == "" {
 		return ""
+	}
+	if dibujo != "" {
+		dibujo = `<style:style style:name="standard" style:family="graphic"/>` + dibujo
 	}
 	return xmlHeader + `<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" ` +
-		`office:version="1.3"><office:styles><style:style style:name="Default" style:family="table-cell"/>` +
-		o.nombrados.String() + `</office:styles></office:document-styles>`
+		`xmlns:draw="` + nsDrawO + `" xmlns:svg="` + nsSvgO + `" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ` +
+		`office:version="1.3"><office:styles><style:style style:name="Default" style:family="table-cell"/>` + dibujo +
+		o.nombrados.String() + `</office:styles>` + o.paginasODS() + `</office:document-styles>`
 }
 
 // atributoPestana es el estilo de tabla de una hoja con el color de su pestaña
-// (`tableooo:tab-color`, el que escribe y lee LibreOffice) y si está oculta, como atributo de
-// `table:table`; "" si la hoja no lleva ninguno de los dos.
-func (o *odsStyles) atributoPestana(pestana string, oculta bool) string {
+// (`tableooo:tab-color`, el que escribe y lee LibreOffice), si está oculta y su página maestra,
+// como atributo de `table:table`; "" si la hoja no lleva nada de eso.
+func (o *odsStyles) atributoPestana(pestana string, oculta bool, maestra string) string {
 	c := strings.ToLower(colorHex(pestana))
-	if c == "" && !oculta {
+	if c == "" && !oculta && maestra == "" {
 		return ""
 	}
-	clave := "ta:" + c + ":" + unoOCero(oculta)
+	clave := "ta:" + c + ":" + unoOCero(oculta) + ":" + maestra
+	if maestra != "" {
+		maestra = ` style:master-page-name="` + maestra + `"`
+	}
 	if c != "" {
 		c = ` tableooo:tab-color="` + c + `"`
 	}
@@ -473,33 +483,36 @@ func (o *odsStyles) atributoPestana(pestana string, oculta bool) string {
 		o.n++
 		n = "ta" + strconv.Itoa(o.n)
 		o.seen[clave] = n
-		o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table"><style:table-properties table:display="` + strconv.FormatBool(!oculta) + `"` + c + `/></style:style>`)
+		o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table"` + maestra + `><style:table-properties table:display="` + strconv.FormatBool(!oculta) + `"` + c + `/></style:style>`)
 	}
 	return ` table:style-name="` + n + `"`
 }
 
-// estiloColumna y estiloFila son los estilos de columna y de fila de un tamaño en px.
-func (o *odsStyles) estiloColumna(px float64) string {
-	clave := "co:" + strconv.FormatFloat(px, 'f', 2, 64)
+// estiloColumna y estiloFila son los estilos de columna y de fila de un tamaño en px; con `salto`,
+// la que empieza página.
+func (o *odsStyles) estiloColumna(px float64, salto bool) string {
+	corte := corteODS(salto)
+	clave := "co:" + corte + strconv.FormatFloat(px, 'f', 2, 64)
 	if n, ok := o.seen[clave]; ok {
 		return n
 	}
 	o.n++
 	n := "co" + strconv.Itoa(o.n)
 	o.seen[clave] = n
-	o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table-column"><style:table-column-properties fo:break-before="auto" style:column-width="` + pulgadas(px) + `"/></style:style>`)
+	o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table-column"><style:table-column-properties fo:break-before="` + corte + `" style:column-width="` + pulgadas(px) + `"/></style:style>`)
 	return n
 }
 
-func (o *odsStyles) estiloFila(px float64) string {
-	clave := "ro:" + strconv.FormatFloat(px, 'f', 2, 64)
+func (o *odsStyles) estiloFila(px float64, salto bool) string {
+	corte := corteODS(salto)
+	clave := "ro:" + corte + strconv.FormatFloat(px, 'f', 2, 64)
 	if n, ok := o.seen[clave]; ok {
 		return n
 	}
 	o.n++
 	n := "ro" + strconv.Itoa(o.n)
 	o.seen[clave] = n
-	o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table-row"><style:table-row-properties fo:break-before="auto" style:row-height="` + pulgadas(px) +
+	o.defs.WriteString(`<style:style style:name="` + n + `" style:family="table-row"><style:table-row-properties fo:break-before="` + corte + `" style:row-height="` + pulgadas(px) +
 		`" style:use-optimal-row-height="false"/></style:style>`)
 	return n
 }
@@ -517,16 +530,19 @@ func columnasODS(sd sheetData, maxCol int, styles *odsStyles) string {
 	}
 	grupos := gruposAnidados(sd.ColGroups, maxColumnasHoja)
 	pila := nuevaPilaODS(grupos, "table-column-group")
-	cs := cortesOcultas(cortes(grupos), sd.HiddenCols)
+	titulos := titulosODS(sd.Print.titulosDe(true), grupos, "table-header-columns")
+	saltos := sd.Print.saltos(true)
+	cs := cortesDeSaltos(titulos.cortes(cortesOcultas(cortes(grupos), sd.HiddenCols)), saltos)
 	for c := 1; c <= maxCol; {
 		w, j := ancho(c), c
 		for j < maxCol && ancho(j+1) == w && !slices.Contains(cs, j+1) {
 			j++
 		}
-		pila.avanzar(c, &b)
-		b.WriteString(`<table:table-column table:style-name="` + styles.estiloColumna(w) + `"` + colapsoODS(sd.ColGroups, sd.HiddenCols, c-1) + ` table:number-columns-repeated="` + strconv.Itoa(j-c+1) + `"/>`)
+		titulos.avanzar(c, &b, pila)
+		b.WriteString(`<table:table-column table:style-name="` + styles.estiloColumna(w, slices.Contains(saltos, c)) + `"` + colapsoODS(sd.ColGroups, sd.HiddenCols, c-1) + ` table:number-columns-repeated="` + strconv.Itoa(j-c+1) + `"/>`)
 		c = j + 1
 	}
+	titulos.cerrar(&b)
 	pila.cerrar(&b)
 	return b.String()
 }

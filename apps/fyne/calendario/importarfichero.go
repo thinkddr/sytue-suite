@@ -238,7 +238,7 @@ func (a *App) avisarImportados(nuevos, yaEstaban, fallidos int) {
 func (a *App) guardarImportados(destino string, eventos []EventoDeFichero, uno func(), listo func(nuevos, yaEstaban int, fallidos []EventoDeFichero)) {
 	importar := a.ImportarObjeto
 	if importar == nil {
-		importar = func(ctx context.Context, cal, ics string) (bool, error) { return importarPorAPI(ctx, a.Cal, cal, ics) }
+		importar = func(ctx context.Context, cal, ics string) (bool, error) { return ImportarPorAPI(ctx, a.Cal, cal, ics) }
 	}
 	a.lanzar(func(vida context.Context) {
 		ya := make(chan struct{}, len(eventos))
@@ -256,14 +256,14 @@ func (a *App) guardarImportados(destino string, eventos []EventoDeFichero, uno f
 	})
 }
 
-// importarPorAPI crea por la API del servicio lo que trae un VCALENDAR de un solo UID. El
+// ImportarPorAPI crea por la API del servicio lo que trae un VCALENDAR de un solo UID. El
 // maestro va con ese UID: si ya está (409), no se toca nada.
 //
 // La API no crea excepciones de una serie, así que cada una se quita del maestro (EXDATE)
 // y entra como evento suelto. Su UID sale del de la serie y de la fecha que sustituye: al
 // reintentar tras un corte no se duplica. Si alguna no entra, se quita también la serie:
 // a medias parecería importada y le faltaría una reunión.
-func importarPorAPI(ctx context.Context, cals *api.Calendars, cal, ics string) (yaEstaba bool, err error) {
+func ImportarPorAPI(ctx context.Context, cals *api.Calendars, cal, ics string) (yaEstaba bool, err error) {
 	obj, err := ical.DecodeCalendarObject(ics, "")
 	if err != nil {
 		return false, err

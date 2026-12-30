@@ -25,18 +25,20 @@ import type { DocsKey } from '../../i18n';
 import { EXPORT_FORMATS } from '../types';
 import type { EditorContext, ExportFormat, SaveState } from '../types';
 
-const ICON_BTN =
-  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm text-text-muted ' +
+const ICON_BTN_BASE =
+  'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-sm ' +
   'hover:bg-bg-subtle hover:text-text ' +
   'sytue-focus-ring';
+const ICON_BTN = `${ICON_BTN_BASE} text-text-muted`;
 
-const MOBILE_HEADER_BTN =
+const MOBILE_HEADER_BTN_BASE =
   'inline-flex shrink-0 items-center justify-center rounded-md ' +
   'min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] ' +
-  'text-text-muted hover:bg-bg-subtle hover:text-text ' +
+  'hover:bg-bg-subtle hover:text-text ' +
   'aria-pressed:bg-selected aria-pressed:text-text ' +
   'disabled:pointer-events-none disabled:opacity-40 ' +
   'transition-colors duration-150 motion-reduce:transition-none sytue-focus-ring';
+const MOBILE_HEADER_BTN = `${MOBILE_HEADER_BTN_BASE} text-text-muted`;
 
 /** El chip de guardado: texto apagado como siempre, y ahora botón (historial o
  *  reintento) con su hover, su foco y su diana táctil.
@@ -245,7 +247,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
   const peers = ctx.peers.slice(0, 4);
 
   return (
-    <header class="sytue-editor-header sytue-sheet-corners border-border bg-surface flex h-[var(--editor-header-h)] shrink-0 items-center gap-2 border-b px-3 [--sytue-sheet-bl:0px] [--sytue-sheet-br:0px] max-md:gap-1 max-md:px-1.5">
+    <header class="sytue-editor-header border-border bg-surface flex h-[var(--editor-header-h)] shrink-0 items-center gap-2 border-b px-3 max-md:gap-1 max-md:px-1.5">
       <a
         href={ctx.volverA ? driveFolderUrl(ctx.volverA) : appUrl('one')}
         aria-label={ctx.volverA ? t('pdf.backToDrive') : t('header.back')}
@@ -295,7 +297,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
           {ctx.kind === 'presentation' && (
             <button
               type="button"
-              class={`${ICON_BTN} text-primary-text`}
+              class={`${ICON_BTN_BASE} text-primary-text`}
               aria-label={t('slides.present')}
               title={t('slides.present')}
               onMouseDown={(e) => e.preventDefault()}
@@ -384,10 +386,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         ) : (
           <button
             type="button"
-            class={cx(
-              MOBILE_HEADER_BTN,
-              ctx.ui?.mobileSheet === 'format' && 'bg-selected text-text',
-            )}
+            class={MOBILE_HEADER_BTN}
             aria-label={t('mobile.format')}
             title={t('mobile.format')}
             aria-pressed={ctx.ui?.mobileSheet === 'format'}
@@ -420,7 +419,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
         {ctx.kind === 'presentation' && (
           <button
             type="button"
-            class={cx(MOBILE_HEADER_BTN, 'text-primary-text')}
+            class={`${MOBILE_HEADER_BTN_BASE} text-primary-text`}
             aria-label={t('slides.present')}
             title={t('slides.present')}
             onMouseDown={(e) => e.preventDefault()}
@@ -432,7 +431,7 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
 
         <button
           type="button"
-          class={cx(MOBILE_HEADER_BTN, ctx.ui?.mobileSheet === 'more' && 'bg-selected text-text')}
+          class={MOBILE_HEADER_BTN}
           aria-label={t('mobile.more')}
           title={t('mobile.more')}
           aria-pressed={ctx.ui?.mobileSheet === 'more'}
@@ -509,9 +508,9 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       <button
         type="button"
         class={cx(
-          ICON_BTN,
+          ICON_BTN_BASE,
           'max-lg:hidden',
-          ctx.ui?.panel === 'comentarios' && 'bg-selected text-text',
+          ctx.ui?.panel === 'comentarios' ? 'bg-selected text-text' : 'text-text-muted',
         )}
         aria-label={t('rail.comments')}
         title={t('rail.comments')}
@@ -527,9 +526,9 @@ export function EditorHeader({ ctx }: { ctx: EditorContext }): JSX.Element {
       <button
         type="button"
         class={cx(
-          ICON_BTN,
+          ICON_BTN_BASE,
           'max-lg:hidden',
-          ctx.ui?.settingsOpen === true && 'bg-selected text-text',
+          ctx.ui?.settingsOpen === true ? 'bg-selected text-text' : 'text-text-muted',
         )}
         aria-label={t('view.settingsPanel')}
         title={t('view.settingsPanel')}

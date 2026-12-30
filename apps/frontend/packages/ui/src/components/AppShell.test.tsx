@@ -123,7 +123,7 @@ test('con pendientes la hamburguesa lleva el punto y su nombre lo dice', () => {
   expect(boton.className.split(' ')).toContain('relative');
   const punto = boton.querySelector('[data-aviso-nav]')!;
   expect(punto.getAttribute('aria-hidden')).toBe('true');
-  // El color de señal: el primario desaparecía sobre el marco de color de «Marco».
+  // El color de señal: el primario desaparecía sobre la barra de color.
   expect(punto.className).toContain('bg-indicator');
   // Sin aviso, ni punto ni nombre propio.
   const sin = barra(

@@ -451,10 +451,6 @@ export const de: AppCatalog<typeof en> = {
   'orgColor.description':
     'Die Farbe der Suite: Leisten, Schaltflächen und Links in allen Apps. Jede Person kann im Kontomenü ihre eigene wählen; diese sieht, wer nicht gewählt hat.',
   'orgColor.error': 'Die Farbe konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',
-  'orgForma.title': 'Form der Organisation',
-  'orgForma.description':
-    'Die Form der Suite: „Rahmen“, bei dem Leiste und Menü einen farbigen Rahmen um den Inhalt bilden, oder „Schiene“, bei der nur das Seitenmenü die Farbe trägt. Jede Person kann im Kontomenü ihre eigene wählen; diese sehen alle, die keine gewählt haben.',
-  'orgForma.error': 'Die Form konnte nicht gespeichert werden. Bitte versuchen Sie es erneut.',
   'logo.title': 'Logo der Organisation',
   'logo.description':
     'Ersetzt die Marke von Sytue in der oberen Leiste aller Anwendungen. Ohne eigenes Logo erscheint unseres in einer Farbe Ihrer Organisation.',

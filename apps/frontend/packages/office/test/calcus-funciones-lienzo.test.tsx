@@ -25,6 +25,7 @@ import {
   readSheetState,
   type SheetCommand,
 } from '../src/editor/sheets/mando';
+import { filteredRows } from '../src/editor/sheets/motor-vivo';
 import { cargarRegion } from '../src/editor/sheets/numfmt-mask';
 import { getSearchTarget } from '../src/editor/sheets/search';
 import { SheetCanvas } from '../src/editor/sheets/SheetCanvas';
@@ -193,6 +194,128 @@ describe('cada cambio es UN paso de deshacer', () => {
   });
 });
 
+describe('ordenar por color, por lista y de izquierda a derecha', () => {
+  const tareas = {
+    A1: 'Tarea',
+    B1: 'Urgencia',
+    C1: 'Horas',
+    A2: 'uno',
+    B2: 'Baja',
+    C2: '3',
+    A3: 'dos',
+    B3: 'Alta',
+    C3: '9',
+    A4: 'tres',
+    B4: 'Media',
+    C4: '5',
+  };
+  const pon = (rotulo: string, valor: string): void => {
+    const el = document.querySelector<HTMLSelectElement | HTMLTextAreaElement>(
+      `[aria-label="${rotulo}"]`,
+    )!;
+    act(() => {
+      el.value = valor;
+      el.dispatchEvent(new Event(el.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+    });
+  };
+  const boton = (texto: string): HTMLElement =>
+    [...document.querySelectorAll<HTMLElement>('button, label')].find(
+      (x) => x.textContent?.trim() === texto,
+    )!;
+  const columnaA = (): (string | undefined)[] => ['A2', 'A3', 'A4'].map((r) => hoja().cells[r]);
+
+  test('el cuadro: por una lista escrita y por el color de una regla', () => {
+    const h = montar(
+      libro(tareas, {
+        condFormats: [{ range: 'C2:C4', op: 'gt', value: '4', fill: '#bbf7d0' }],
+      }),
+    );
+    marcar(h, 'A1', 'C4');
+    mandar('sortmulti');
+    pon('Ordenar por: Columna', '1');
+    pon('Ordenar por: Según', 'list');
+    const lista = 'Ordenar por: Elementos en su orden, uno por línea';
+    const area = document.querySelector<HTMLTextAreaElement>(`[aria-label="${lista}"]`)!;
+    expect(area.value).toBe('Baja\nAlta\nMedia');
+    pon(lista, 'Alta\nMedia\n\nBaja');
+    act(() => boton('Aplicar').click());
+    expect(columnaA()).toEqual(['dos', 'tres', 'uno']);
+
+    mandar('sortmulti');
+    pon('Ordenar por: Columna', '2');
+    pon('Ordenar por: Según', 'fill');
+    pon('Ordenar por: Orden', 'desc');
+    act(() => boton('Aplicar').click());
+    expect(columnaA()).toEqual(['uno', 'dos', 'tres']);
+  });
+
+  test('por el icono de una regla: se ordena y se filtra', () => {
+    const h = montar(
+      libro(tareas, {
+        condFormats: [{ range: 'C2:C4', op: 'gt', value: '', kind: 'iconSet', icons: 'traffic' }],
+        autofilter: { row: 0, c1: 0, c2: 2 },
+      }),
+    );
+    const muestra = (nombre: string): HTMLElement =>
+      document.querySelector<HTMLElement>(`[role="radio"][aria-label="${nombre}"]`)!;
+    marcar(h, 'A1', 'C4');
+    mandar('sortmulti');
+    pon('Ordenar por: Columna', '2');
+    pon('Ordenar por: Según', 'icon');
+    expect(muestra('Círculo rojo').getAttribute('aria-checked')).toBe('true');
+    act(() => muestra('Círculo verde').click());
+    act(() => boton('Aplicar').click());
+    expect(columnaA()).toEqual(['dos', 'uno', 'tres']);
+
+    act(() =>
+      h
+        .querySelectorAll<HTMLElement>('button[aria-label="Filtro de la columna C"]')
+        .item(0)
+        .click(),
+    );
+    act(() => boton('Filtrar por condición…').click());
+    pon('Filtrar por condición…', 'icon');
+    expect(boton('Aplicar').hasAttribute('disabled')).toBe(true);
+    act(() => muestra('Círculo ámbar').click());
+    act(() => boton('Aplicar').click());
+    expect(hoja().autofilter?.cond).toEqual({ '2': { op: 'icon', icon: 'traffic:1' } });
+    const e = new Engine({ sheets: ['H'] });
+    for (const [ref, x] of Object.entries(hoja().cells)) e.setCell('H', ref, x);
+    const ocultas = filteredRows(hoja().autofilter, e, { ...hoja(), name: 'H' });
+    expect([...ocultas].sort((a, b) => a - b)).toEqual([1, 2]);
+  });
+
+  test('de izquierda a derecha: las fórmulas van con su columna y lo oculto se queda', () => {
+    const cells = { A1: '1', B1: '2', C1: '3', A2: '=A1*2', B2: '=B1*2', C2: '=C1*2' };
+    const h = montar(
+      libro(cells, {
+        styles: { C1: { fill: '#FF0000' } },
+        hiddenCols: [{ start: 1, end: 1 }],
+      }),
+    );
+    marcar(h, 'A1', 'C2');
+    mandar('sortmulti', '{"across":true,"keys":[{"col":0,"desc":true}]}');
+    expect(hoja().cells).toEqual({ ...cells, A1: '3', C1: '1' });
+    expect(hoja().styles).toEqual({ A1: { fill: '#FF0000' } });
+    deshacer(h);
+    expect(hoja().cells).toEqual(cells);
+  });
+
+  test('en una hoja protegida se mueven columnas si se puede ordenar', () => {
+    const across = '{"across":true,"keys":[{"col":0,"desc":true}]}';
+    const h = montar(libro({ A1: '1', B1: '2', A2: 'x' }, { protect: {} }));
+    marcar(h, 'A1', 'B2');
+    mandar('sortmulti', across);
+    expect(guardados).toBe(0);
+    const g = montar(libro({ A1: '1', B1: '2', A2: 'x' }, { protect: { sort: true } }));
+    marcar(g, 'A1', 'B2');
+    mandar('sortmulti', across);
+    expect(hoja().cells).toEqual({ A1: '2', B1: '1', B2: 'x' });
+    mandar('sortmulti');
+    expect(boton('Ordenar de izquierda a derecha')).toBeDefined();
+  });
+});
+
 describe('la hoja protegida', () => {
   test('ni series, ni estilos, ni casillas en celdas bloqueadas', () => {
     const h = montar(libro({ A1: '1' }, { protect: {} }));
@@ -239,6 +362,10 @@ describe('la hoja protegida', () => {
     pulsar(celda(h, 'B1'));
     mandar('traceprec');
     expect(h.querySelector('[data-rastreo]')).toBeNull();
+    // La última celda, con algo elegido o sin ello, y sin barra: no hay nada que recorrer.
+    mandar('gotospecial', 'last');
+    expect(readSheetState()!.selection).toBe('B2');
+    expect(h.textContent).not.toContain('1 de 1');
     // Es vista de quien mira: el documento no cambia.
     expect(guardados).toBe(0);
   });
@@ -449,6 +576,16 @@ describe('la marca para las nativas sin actualizar', () => {
     mandar('style', '{"indent":1}');
     expect(guardado!.sheets.map((s) => s.forma)).toEqual([2, undefined]);
   });
+});
+
+test('el subíndice quita al superíndice, se ve y sube la forma', () => {
+  const h = montar(libro({ A1: 'CO2' }, { styles: { A1: { sup: true } } }));
+  expect(celda(h, 'A1').querySelector('sup')?.textContent).toBe('CO2');
+  pulsar(celda(h, 'A1'));
+  mandar('style', '{"sub":true,"sup":null}');
+  expect(hoja()).toMatchObject({ styles: { A1: { sub: true } }, forma: 4 });
+  expect(celda(h, 'A1').querySelector('sup')).toBeNull();
+  expect(celda(h, 'A1').querySelector('sub')?.textContent).toBe('CO2');
 });
 
 describe('fallos que ya estaban', () => {

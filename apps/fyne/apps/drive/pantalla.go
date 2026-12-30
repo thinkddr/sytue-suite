@@ -309,7 +309,7 @@ func (p *Pantalla) Cerrar() {
 	clear(p.favoritos)
 	clear(p.pidiendo)
 	p.taxonomia = nil
-	clear(p.explor.Miniaturas)
+	p.explor.Miniaturas.Vaciar()
 	p.sec.compartido.Raices, p.sec.compartido.Raiz, p.sec.compartido.Carpeta = nil, nil, nil
 	p.sec.servidor.Items, p.sec.servidor.Abiertas, p.sec.servidor.Contenido = nil, nil, nil
 	p.sec.servidor.Fallo, p.sec.servidor.FalloDentro, p.sec.servidor.CursorDentro = false, false, ""
@@ -510,7 +510,7 @@ func (p *Pantalla) Repintar() {
 	// desplazador y la lista del explorador, y los dos buscadores. Un buscador suelto
 	// volvería con el mismo tamaño y sin colocar por dentro, o sea sin su caja.
 	e := p.explor
-	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.listaFranja, e.buscador, p.papelera.buscador)
+	soltarArboles(viejos, p.raiz, e.desplazable, e.filasObj, e.buscador, p.papelera.buscador)
 }
 
 // soltarArboles es `ui.SoltarArboles`; el guardián de la memoria retenida lo cambia para
@@ -914,7 +914,6 @@ func (p *Pantalla) enganchar() {
 	e.AlMover = p.pedirMover
 	e.AlMoverA = func(origenes []Elemento, destino Elemento) { p.moverArrastrando(origenes, destino) }
 	e.AlSacar = p.sacar
-	e.Miniaturas = map[string]image.Image{}
 	e.AlMiniatura = p.pedirMiniatura
 	e.AlSubir = p.elegirYSubir
 	e.AlCargarMas = p.cargarMas
@@ -1236,7 +1235,7 @@ func (p *Pantalla) marcar(id string) {
 	e := p.explor
 	// La serie es la que se VE: con la franja de carpetas, primero sus teselas y después
 	// la lista (`posicionEnLista` e `idsDelRango` de teselas.ts).
-	enOrden := e.EnOrden()
+	enOrden := e.Visibles()
 	switch i := indiceDe(enOrden, id); {
 	case id == "":
 		clear(e.Seleccion)
@@ -1254,7 +1253,7 @@ func (p *Pantalla) marcar(id string) {
 // deja (`marcarAlPasar` en FileList). En la cuadrícula, que salta filas, marca el tramo.
 func (p *Pantalla) ampliar(de, a Elemento) {
 	e := p.explor
-	enOrden := e.EnOrden()
+	enOrden := e.Visibles()
 	i, j := indiceDe(enOrden, de.ID), indiceDe(enOrden, a.ID)
 	if de.ID == "" || a.ID == "" || i < 0 || j < 0 {
 		return
@@ -1899,7 +1898,7 @@ func (p *Pantalla) pedirMiniatura(el Elemento) {
 // todas las que lleguen en la misma vuelta de la rutina de la interfaz: una carpeta de
 // fotos repintaba la cuadrícula entera por cada una.
 func (p *Pantalla) llegaMiniatura(id string, img image.Image) {
-	p.explor.Miniaturas[id] = img
+	p.explor.Miniaturas.Poner(id, img)
 	if !p.explor.Rejilla || p.repintePendiente {
 		return
 	}

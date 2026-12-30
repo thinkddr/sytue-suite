@@ -9,9 +9,13 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -116,6 +120,76 @@ func (c *Client) Send(ctx context.Context, n Notification) error {
 	return c.post(ctx, "/internal/notifications", n)
 }
 
+// ErrRechazado es el Hub diciendo que ese aviso está mal (400, 413, 422): repetirlo da lo
+// mismo, y quien lo guarda en una cola tiene que soltarlo.
+var ErrRechazado = errors.New("hubnotify: el Hub no admite el aviso")
+
+// esperasDeEntrega es lo que se espera antes de cada reintento de Entregar: lo que tarda
+// en volver un Hub que se está desplegando o una conexión cortada.
+var esperasDeEntrega = []time.Duration{500 * time.Millisecond, 3 * time.Second}
+
+// Entregar es Send con un par de reintentos y devolviendo el error: para los avisos que
+// alguien ESPERA a una hora (un recordatorio) y que no tienen otra forma de salir. Quien
+// lo llama decide qué hacer si no llega; SendAsync, en cambio, lo pierde y lo apunta.
+func (c *Client) Entregar(ctx context.Context, n Notification) error {
+	err := c.Send(ctx, n)
+	for _, espera := range esperasDeEntrega {
+		if err == nil || errors.Is(err, ErrRechazado) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(espera):
+		}
+		err = c.Send(ctx, n)
+	}
+	return err
+}
+
+// enParalelo es cuántos avisos de un lote van a la vez al Hub.
+const enParalelo = 8
+
+// EntregarTodos entrega un lote y devuelve, por su posición, los que no han llegado y
+// merece la pena repetir. Un aviso que el Hub no admite se apunta y se suelta. Si el Hub
+// está caído, el lote no espera a los reintentos de cada uno: al primero que falla, los
+// que quedan se devuelven sin intentarlos.
+func (c *Client) EntregarTodos(ctx context.Context, avisos []Notification) []int {
+	if c == nil || len(avisos) == 0 {
+		return nil
+	}
+	var (
+		mu         sync.Mutex
+		pendientes []int
+		caido      atomic.Bool
+		wg         sync.WaitGroup
+	)
+	turno := make(chan struct{}, enParalelo)
+	for i, n := range avisos {
+		turno <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-turno }()
+			if !caido.Load() {
+				err := c.Entregar(ctx, n)
+				if err == nil {
+					return
+				}
+				log.From(ctx).Warn("hubnotify: aviso sin entregar", "error", err, "source", n.Source, "type", n.Type)
+				if errors.Is(err, ErrRechazado) {
+					return
+				}
+				caido.Store(true)
+			}
+			mu.Lock()
+			pendientes = append(pendientes, i)
+			mu.Unlock()
+		})
+	}
+	wg.Wait()
+	slices.Sort(pendientes)
+	return pendientes
+}
+
 // EventoAvatar es el evento de estado que manda Sytue ID cuando alguien cambia o
 // quita su foto. Datos: {"version": "<avatar_version>"}, vacía si ya no tiene foto.
 // Las barras de la suite (web y Fyne) lo escuchan en el flujo de la campana y
@@ -186,7 +260,10 @@ func (c *Client) postLee(ctx context.Context, ruta string, v, out any) error {
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 400 {
+	switch {
+	case resp.StatusCode == http.StatusBadRequest, resp.StatusCode == http.StatusRequestEntityTooLarge, resp.StatusCode == http.StatusUnprocessableEntity:
+		return fmt.Errorf("%w: HTTP %d", ErrRechazado, resp.StatusCode)
+	case resp.StatusCode >= 400:
 		return fmt.Errorf("hubnotify: hub respondió HTTP %d", resp.StatusCode)
 	}
 	if out != nil {

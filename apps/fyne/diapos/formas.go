@@ -4,11 +4,15 @@
 package diapos
 
 import (
-	"fmt"
-	"strings"
+	"image/color"
+
+	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // # Las formas, los gráficos, los diagramas y los conectores son el MISMO SVG
@@ -20,93 +24,50 @@ import (
 // de la de la web con el tiempo. El texto va aparte (`oksvg` no pinta `<text>`): lo
 // coloca el lienzo con `canvas.Text` en la línea base que el SVG le habría dado.
 
-// Colores de contenido por defecto de una forma: SHAPE_FILL y SHAPE_STROKE.
-const (
-	rellenoForma = "#475569" // CONTENT_PALETTE[1]
-	trazoForma   = "#0A0A0A" // CONTENT_PALETTE[0]
-)
-
 var n2 = figuras.N2
 
-// colorSVG es el color de un atributo `fill`/`stroke`: el hex tal cual y, para
-// 'transparent' (sin relleno), `none`, que es lo que `oksvg` entiende. Lo que no sea un
-// hex de contenido cae al de por defecto, como hace el saneado de la web al leer.
-func colorSVG(c, porDefecto string) string {
-	if c == "transparent" {
-		return "none"
-	}
-	if _, ok := editor.Hex(c); ok {
-		return c
-	}
-	return porDefecto
+// formaDe es la forma de una caja, para dibujarla.
+func formaDe(c Caja) dibujo.Forma {
+	return dibujo.Forma{Forma: c.Forma, Relleno: c.Relleno, Trazo: c.Trazo, Raya: c.Raya, Grosor: c.Grosor, PuntaInicio: cierto(c.PuntaInicio)}
 }
 
-// cabeceraSVG abre el `<svg>` con el viewBox en px de la caja.
-func cabeceraSVG(b *strings.Builder, w, h float64) {
-	fmt.Fprintf(b, `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %s %s" width="%s" height="%s">`,
-		n2(w), n2(h), n2(w), n2(h))
+// ---- el texto de una forma (slides/textoForma.ts) ----
+
+// htmlFormaVacia es lo que hay en una forma vacía al empezar a escribir en ella.
+const htmlFormaVacia = `<p style="text-align:center"><br></p>`
+
+// rellenoForma es el de una forma que no dice el suyo (`SHAPE_FILL`).
+const rellenoForma = "#475569"
+
+func esLinea(c Caja) bool { return c.Tipo == "shape" && (c.Forma == "line" || c.Forma == "arrow") }
+
+// seEscribe dice si en la caja se escribe: las de texto y cualquier forma que no sea una línea.
+func seEscribe(c Caja) bool { return esTexto(c) || c.Tipo == "shape" && !esLinea(c) }
+
+// tintaDe es la del texto de la caja que no dice la suya: la de la diapositiva o, en una forma
+// sobre cuyo relleno no se lee, blanca o negra.
+func tintaDe(c Caja, tinta color.NRGBA) color.NRGBA {
+	if c.Tipo != "shape" {
+		return tinta
+	}
+	relleno := c.Relleno
+	if relleno == "" {
+		relleno = rellenoForma
+	}
+	if t, ok := editor.Hex(model.TintaDeForma(relleno, hexDe(tinta))); ok {
+		return t
+	}
+	return tinta
 }
 
-// trazoSVG son los atributos del trazo de una forma o de un conector: color, grosor y, si
-// no es continuo, sus rayas.
-func trazoSVG(color string, grosor float64, raya string) string {
-	a := `stroke="` + color + `" stroke-width="` + n2(grosor) + `"`
-	if r := RayasDe(raya, grosor); r != "" {
-		a += ` stroke-dasharray="` + r + `"`
+// textoDeForma es el texto de una forma, encima de ella: gira con ella y se transparenta, y ni se
+// voltea ni da sombra. En el reflejo sale también, debajo del suyo.
+func (l *Lienzo) textoDeForma(c Caja, pos fyne.Position, tam fyne.Size, k float32, v Visuales) []fyne.CanvasObject {
+	if c.Tipo != "shape" || textoPlano(c.HTML) == "" {
+		return nil
 	}
-	return a
-}
-
-// cabo es el remate de un trazo abierto: un extremo redondeado se comería los huecos de uno
-// discontinuo.
-func cabo(raya string) string {
-	if RayasDe(raya, 1) != "" {
-		return "butt"
-	}
-	return "round"
-}
-
-// svgForma es `FormaSvg`: el SVG de la forma en una caja de w×h px del escenario. Un borde
-// más grueso que el de serie mete el dibujo hacia dentro, para no salirse de la caja.
-func svgForma(c Caja, w, h float64) []byte {
-	relleno := colorSVG(c.Relleno, rellenoForma)
-	color := colorSVG(c.Trazo, trazoForma)
-	grosor := GrosorDe(c.Grosor, grosorDeSerie(c.Forma))
-	trazo := trazoSVG(color, grosor, c.Raya)
-	e := margenDeTrazo(grosor)
-	iw, ih := max(1, w-2*e), max(1, h-2*e)
-	var b strings.Builder
-	cabeceraSVG(&b, w, h)
-	if pts := figuras.Vertices(c.Forma, iw, ih); len(pts) > 0 {
-		for i := range pts {
-			pts[i].X, pts[i].Y = pts[i].X+e, pts[i].Y+e
-		}
-		fmt.Fprintf(&b, `<polygon points="%s" fill="%s" %s stroke-linejoin="round"/>`, figuras.PuntosSVG(pts), relleno, trazo)
-	} else {
-		switch c.Forma {
-		case "cylinder":
-			d := figuras.MedidasCilindro(iw, ih)
-			fmt.Fprintf(&b, `<g transform="translate(%s %s)">`, n2(e), n2(e))
-			fmt.Fprintf(&b, `<path d="%s" fill="%s" %s stroke-linejoin="round"/>`, d.Cuerpo(), relleno, trazo)
-			fmt.Fprintf(&b, `<path d="%s" fill="none" %s stroke-linecap="round"/></g>`, d.Costura(), trazo)
-		case "ellipse":
-			fmt.Fprintf(&b, `<ellipse cx="%s" cy="%s" rx="%s" ry="%s" fill="%s" %s/>`,
-				n2(w/2), n2(h/2), n2(max(1, iw/2-1)), n2(max(1, ih/2-1)), relleno, trazo)
-		case "line", "arrow":
-			x0, k := max(2, grosor/2), max(1, grosor/3)
-			fmt.Fprintf(&b, `<line x1="%s" y1="%s" x2="%s" y2="%s" %s stroke-linecap="%s"/>`,
-				n2(x0), n2(h/2), n2(w-x0), n2(h/2), trazo, cabo(c.Raya))
-			if c.Forma == "arrow" {
-				fmt.Fprintf(&b, `<path d="M%s %s L%s %s L%s %s" fill="none" %s stroke-linecap="round" stroke-linejoin="round"/>`,
-					n2(w-x0-12*k), n2(h/2-7*k), n2(w-x0), n2(h/2), n2(w-x0-12*k), n2(h/2+7*k), trazoSVG(color, grosor, ""))
-			}
-		default:
-			fmt.Fprintf(&b, `<rect x="%s" y="%s" width="%s" height="%s" fill="%s" %s/>`,
-				n2(1+e), n2(1+e), n2(max(1, iw-2)), n2(max(1, ih-2)), relleno, trazo)
-		}
-	}
-	b.WriteString(`</svg>`)
-	return []byte(b.String())
+	v.Tinta = tintaDe(c, v.Tinta)
+	return dibujo.Aplicar(l.pintarTexto(c, pos, tam, k, v), pos, tam, dibujo.Aspecto{Giro: GiroDe(c), Reflejo: escena.SanearReflejo(c.Reflejo), Opacidad: OpacidadDe(c), K: k})
 }
 
 // punto es un punto del escenario, en px.

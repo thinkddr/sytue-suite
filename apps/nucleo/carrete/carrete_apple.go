@@ -16,10 +16,9 @@ package carrete
 
 /*
 #cgo CFLAGS: -x objective-c -fobjc-arc
-#cgo LDFLAGS: -framework Foundation -framework Photos -framework ImageIO -framework CoreGraphics -framework Network
+#cgo LDFLAGS: -framework Foundation -framework Photos -framework Network
 #import <Foundation/Foundation.h>
 #import <Photos/Photos.h>
-#import <ImageIO/ImageIO.h>
 #import <Network/Network.h>
 #include <stdatomic.h>
 #include <stdlib.h>
@@ -185,36 +184,6 @@ static char *sytue_carrete_copiar(const char *id, const char *destino) {
 	}
 }
 
-// Pasa la foto de `origen` (HEIC, WebP, AVIF, RAW) a JPEG en `destino` con ImageIO, que
-// lleva con ella sus propiedades: EXIF, GPS y la orientación (los píxeles no se giran).
-// Es lo que hace el iPhone al pasar fotos a un ordenador. NULL si ha ido bien.
-static char *sytue_carrete_convertir(const char *origen, const char *destino) {
-	@autoreleasepool {
-		NSString *rutaDe = origen ? [NSString stringWithUTF8String:origen] : nil;
-		NSString *rutaA = destino ? [NSString stringWithUTF8String:destino] : nil;
-		if (!rutaDe || !rutaA) return strdup("ruta no válida");
-		NSURL *de = [NSURL fileURLWithPath:rutaDe];
-		NSURL *a = [NSURL fileURLWithPath:rutaA];
-		CGImageSourceRef src = CGImageSourceCreateWithURL((__bridge CFURLRef)de, NULL);
-		if (!src) return strdup("no se puede abrir la foto");
-		if (CGImageSourceGetCount(src) == 0) {
-			CFRelease(src);
-			return strdup("la foto no tiene imagen");
-		}
-		CGImageDestinationRef dst = CGImageDestinationCreateWithURL((__bridge CFURLRef)a, CFSTR("public.jpeg"), 1, NULL);
-		if (!dst) {
-			CFRelease(src);
-			return strdup("no se puede escribir el JPEG");
-		}
-		NSDictionary *opciones = @{(__bridge NSString *)kCGImageDestinationLossyCompressionQuality: @0.92};
-		CGImageDestinationAddImageFromSource(dst, src, 0, (__bridge CFDictionaryRef)opciones);
-		bool ok = CGImageDestinationFinalize(dst);
-		CFRelease(dst);
-		CFRelease(src);
-		return ok ? NULL : strdup("no se ha podido escribir el JPEG");
-	}
-}
-
 // 1 si la red de ahora es «cara» (datos móviles, el punto de acceso de un iPhone) o
 // está en «Modo de datos reducidos». Lo dice el primer aviso del monitor de rutas; sin
 // él en dos segundos, se da por cara: no se gastan datos por no saber.
@@ -296,12 +265,14 @@ import (
 	"path/filepath"
 	"sync"
 	"unsafe"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/ajpeg"
 )
 
 // # iOS y macOS: PhotoKit
 //
-// La fototeca de la app Fotos, la misma API en los dos; ImageIO para pasar a JPEG y el
-// monitor de rutas de Network para saber si la red es de pago. El texto con que se pide permiso
+// La fototeca de la app Fotos, la misma API en los dos, y el monitor de rutas de
+// Network para saber si la red es de pago. El texto con que se pide permiso
 // (NSPhotoLibraryUsageDescription y NSPhotoLibraryAddUsageDescription) y, en macOS, el
 // derecho `personal-information.photos-library` los pone `empaquetar.sh` SOLO en las
 // apps con `fototeca = "si"`: sin la clave del Info.plist, el sistema mata la app al
@@ -361,21 +332,10 @@ func abrir(_ context.Context, e Elemento) (string, func(), error) {
 	return ruta, limpiar, nil
 }
 
-func convertir(_ context.Context, ruta string) (string, func(), error) {
-	dir, err := os.MkdirTemp("", "sytue-convertida-*")
-	if err != nil {
-		return "", func() {}, err
-	}
-	limpiar := func() { _ = os.RemoveAll(dir) }
-	destino := filepath.Join(dir, "foto.jpg")
-	o, d := C.CString(ruta), C.CString(destino)
-	defer C.free(unsafe.Pointer(o))
-	defer C.free(unsafe.Pointer(d))
-	if motivo := C.sytue_carrete_convertir(o, d); motivo != nil {
-		defer C.free(unsafe.Pointer(motivo))
-		return "", limpiar, errors.New("carrete: " + C.GoString(motivo))
-	}
-	return destino, limpiar, nil
+// convertir es de su propio paquete: no necesita PhotoKit, y quien solo quiere convertir una
+// foto no tiene por qué enlazarlo.
+func convertir(ctx context.Context, ruta string) (string, func(), error) {
+	return ajpeg.Convertir(ctx, ruta)
 }
 
 func redMedida() bool { return C.sytue_carrete_medida() != 0 }

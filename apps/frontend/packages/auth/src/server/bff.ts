@@ -16,7 +16,7 @@
  *   POST /auth/refresh    -> refresca tokens si procede
  *   GET  /auth/avatar     -> la foto propia de Sytue ID, pedida con el token
  */
-import { ORG_COLOR_COOKIE, ORG_FORMA_COOKIE } from '@sytue/config';
+import { ORG_COLOR_COOKIE } from '@sytue/config';
 import { isSessionGeneration, sessionChangedHeader } from '@sytue/config/session-owner';
 import { translate } from '@sytue/i18n';
 import { idiomaDeLaPeticion, paginaDeAviso } from './pagina-aviso.js';
@@ -163,14 +163,10 @@ export function createBff(opts: BffOptions) {
   };
 
   const escribirApariencia = (ctx: BffContext, session: SytueSession): void => {
-    // La apariencia de la organización, al lado y legible: un eje por cookie.
-    for (const [cookie, valor] of [
-      [ORG_COLOR_COOKIE, session.user.orgColor],
-      [ORG_FORMA_COOKIE, session.user.orgForma],
-    ] as const) {
-      if (valor) ctx.cookies.set(cookie, valor, { ...cookieAttrs, httpOnly: false });
-      else ctx.cookies.delete(cookie, clearAttrs);
-    }
+    // El color de la organización, al lado y legible.
+    const color = session.user.orgColor;
+    if (color) ctx.cookies.set(ORG_COLOR_COOKIE, color, { ...cookieAttrs, httpOnly: false });
+    else ctx.cookies.delete(ORG_COLOR_COOKIE, clearAttrs);
   };
 
   // Borra la cookie de dominio emitida por versiones anteriores. Las nuevas

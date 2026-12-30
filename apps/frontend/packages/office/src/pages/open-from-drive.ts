@@ -41,6 +41,7 @@ import {
   rutaImportarComentarios,
   type Convertido,
 } from '../lib/comentarios-importados';
+import { guardarImportados } from '../lib/medios';
 
 export const prerender = false;
 
@@ -142,17 +143,24 @@ export const GET: APIRoute = async (ctx) => {
       template?: boolean;
       truncated?: boolean;
       lost?: string[];
+      macros?: boolean;
     };
     // UN ARCHIVO RECORTADO TAMPOCO SE ANCLA. Si no cabe entero en un documento (.xlsx, .ods,
     // .docx o .pptx), el servicio lo abre con la parte inicial que cabe y un aviso delante
     // (`truncated`). Esa copia es un documento aparte: anclada, «Guardar en Drive»
     // sobrescribiría el fichero entero con la copia recortada. Ni uno que traía cosas que el
-    // modelo no guarda (`lost`: macros, imágenes, ajustes de impresión): las borraría.
+    // modelo no guarda (`lost`: macros, imágenes): las borraría. Las macros de un .xlsm sí se le
+    // pueden devolver al guardar (`macros`, api/save-to-drive.ts), si es lo único que falta.
     const nueva =
       esPlantilla ||
       converted.template === true ||
       converted.truncated === true ||
-      (converted.lost?.length ?? 0) > 0;
+      ((converted.lost?.length ?? 0) > 0 && converted.macros !== true);
+    // Anclado, ya no son una pérdida (`Importado.Anclado` de la nativa). Dentro de un texto JSON
+    // las comillas van escapadas: esa clave solo puede ser la del libro.
+    if (!nueva && converted.macros) {
+      converted.content = (converted.content ?? '').replace('"lost":["macros"],', '');
+    }
     // El título de un documento nacido de una plantilla no lleva la extensión.
     const titulo = nueva ? meta.name.replace(/\.[^.]+$/, '') : meta.name;
 
@@ -184,6 +192,26 @@ export const GET: APIRoute = async (ctx) => {
         if (!res.ok) throw new Error('comments');
         return ((await res.json()) as { anchored?: string[] }).anchored ?? [];
       }));
+    }
+    // La voz de la narración, también antes de sembrar. Si no se puede guardar no se abre: el
+    // documento queda vacío y la próxima vez se intenta otra vez, mientras que sin ella
+    // «Guardar en Drive» escribiría el fichero sin la voz que tenía.
+    if (doc.created && converted.media?.length) {
+      const mudas = await guardarImportados(converted.media, async (audio) => {
+        const res = await fetch(
+          `${docsBaseUrl()}/api/v1/documents/${encodeURIComponent(doc.id)}/media`,
+          {
+            method: 'POST',
+            headers: {
+              authorization: `Bearer ${token}`,
+              'content-type': 'application/octet-stream',
+            },
+            body: audio,
+          },
+        );
+        if (!res.ok) throw new Error('media');
+      });
+      if (mudas.length > 0) return ctx.redirect(backToList('open_failed'));
     }
     if (doc.created && content) {
       const seed = await fetch(

@@ -17,6 +17,24 @@ import (
 var errPayloadTooLarge = httpx.NewError(http.StatusRequestEntityTooLarge, "payload_too_large",
 	"The file is larger than the maximum allowed size.")
 
+// leerFormulario lee un multipart con hasta `tope` bytes de ficheros. Si no puede, contesta ella
+// —con `ayuda`, si lo que llega no es un formulario— y devuelve false.
+func leerFormulario(w http.ResponseWriter, r *http.Request, tope int64, ayuda string) bool {
+	// Cota dura del cuerpo (ficheros + framing multipart) para no agotar memoria.
+	const framingMargin = 1 << 20
+	r.Body = http.MaxBytesReader(w, r.Body, tope+framingMargin)
+	err := r.ParseMultipartForm(domain.MaxImportBytes) //nolint:gosec // G120: el cuerpo ya está acotado por http.MaxBytesReader (línea anterior)
+	if err == nil {
+		return true
+	}
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		httpx.Fail(w, r, errPayloadTooLarge)
+	} else {
+		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(ayuda))
+	}
+	return false
+}
+
 // importDocument convierte un fichero ofimático subido (multipart/form-data,
 // campo "file") al modelo inicial de un documento nuevo: {kind, title, content}.
 // Es una conversión PURA: no toca la base de datos ni exige tenant; el cliente
@@ -27,16 +45,7 @@ func (h *Handler) importDocument(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
 	}
-	// Cota dura del cuerpo (fichero + framing multipart) para no agotar memoria.
-	const framingMargin = 1 << 20
-	r.Body = http.MaxBytesReader(w, r.Body, domain.MaxImportBytes+framingMargin)
-	//nolint:gosec // G120: el cuerpo ya está acotado por http.MaxBytesReader (línea anterior)
-	if err := r.ParseMultipartForm(domain.MaxImportBytes); err != nil {
-		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
-			httpx.Fail(w, r, errPayloadTooLarge)
-			return
-		}
-		httpx.Fail(w, r, httpx.ErrBadRequest.WithMessage(`Send the file as multipart/form-data in the "file" field.`))
+	if !leerFormulario(w, r, domain.MaxImportBytes, `Send the file as multipart/form-data in the "file" field.`) {
 		return
 	}
 	defer func() {

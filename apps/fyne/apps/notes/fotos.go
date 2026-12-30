@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // LAS FOTOS DE UNA NOTA. La de un teléfono tiene doce millones de puntos: descodificarla y
@@ -148,6 +149,9 @@ var memoria struct {
 	sync.Mutex
 	fotos []*fotoAdjunta
 }
+
+// Las que se están viendo las tiene además la pantalla: esas se quedan.
+func init() { sistema.AlSoltarMemoria(olvidarTodasLasFotos) }
 
 // fotoDe es la foto de un adjunto, o nil si no es una imagen que se pueda enseñar.
 func fotoDe(a Adjunto) *fotoAdjunta {

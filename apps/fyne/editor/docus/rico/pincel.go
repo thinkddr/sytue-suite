@@ -10,6 +10,8 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 )
 
 // # El estilo del texto entero de una caja
@@ -43,6 +45,9 @@ var (
 )
 
 const decoracion = "text-decoration-line"
+
+// lineaDe es la de cada etiqueta que, en un [EstiloTexto], va aparte con su raya.
+var lineaDe = map[string]string{"u": "underline", "s": "line-through"}
 
 // nodosDe son los elementos y los textos con algo escrito, en el orden del documento.
 func nodosDe(raiz *html.Node) (elementos, textos []*html.Node) {
@@ -87,7 +92,7 @@ func EstiloDelTexto(fuente string) (EstiloTexto, bool) {
 		return EstiloTexto{}, false
 	}
 	var est EstiloTexto
-	subrayado, tachado := false, false
+	var lineas lineasDeTexto
 	poner := ponerSiFalta // gana lo más cercano a la letra
 	for e := textos[0].Parent; e != nil && e != raiz; e = e.Parent {
 		propio := map[string]string{}
@@ -99,8 +104,7 @@ func EstiloDelTexto(fuente string) (EstiloTexto, bool) {
 		if esMarca && marca[0] == decoracion {
 			deco += marca[1]
 		}
-		subrayado = subrayado || strings.Contains(deco, "underline")
-		tachado = tachado || strings.Contains(deco, "line-through")
+		lineas.leer(deco, efectos.LeerRaya(atributo(e, "style")).CSS())
 		for _, k := range propsDeLetra {
 			poner(&est.Letra, k, propio[k])
 		}
@@ -119,9 +123,26 @@ func EstiloDelTexto(fuente string) (EstiloTexto, bool) {
 			}
 		}
 	}
-	lineas := strings.TrimSpace(map[bool]string{true: "underline "}[subrayado] + map[bool]string{true: "line-through"}[tachado])
-	poner(&est.Letra, decoracion, lineas)
+	poner(&est.Letra, decoracion, strings.TrimSpace(map[bool]string{true: "underline "}[lineas.subrayado]+map[bool]string{true: "line-through"}[lineas.tachado]))
+	poner(&est.Letra, "u", lineas.rayaU)
+	poner(&est.Letra, "s", lineas.rayaS)
 	return est, true
+}
+
+// lineasDeTexto son el subrayado y el tachado que se van encontrando, cada uno con su raya.
+type lineasDeTexto struct {
+	subrayado, tachado bool
+	rayaU, rayaS       string
+}
+
+// leer añade lo que dice un elemento de más afuera; lo ya puesto manda.
+func (l *lineasDeTexto) leer(deco, raya string) {
+	if !l.subrayado && strings.Contains(deco, "underline") {
+		l.subrayado, l.rayaU = true, raya
+	}
+	if !l.tachado && strings.Contains(deco, "line-through") {
+		l.tachado, l.rayaS = true, raya
+	}
 }
 
 // ConEstiloDelTexto pone `est` en todo el texto de `fuente`; lo que no lleva el origen se
@@ -155,13 +176,21 @@ func ConEstiloDelTexto(fuente string, est EstiloTexto) (string, bool) {
 	if len(est.Letra) > 0 {
 		_, textos := nodosDe(d.raiz)
 		for _, t := range textos {
-			span := &html.Node{Type: html.ElementNode, Data: "span", DataAtom: atom.Span}
-			for _, l := range est.Letra {
-				ponerDeclaracion(span, l[0], l[1])
-			}
+			span := elemento("span")
 			t.Parent.InsertBefore(span, t)
 			t.Parent.RemoveChild(t)
-			span.AppendChild(t)
+			dentro := span
+			for _, l := range est.Letra {
+				if linea, ok := lineaDe[l[0]]; ok { // su raya solo manda en un elemento suyo
+					ponerDeclaracion(span, decoracion, strings.TrimSpace(strings.Replace(declaracion(span, decoracion), linea, "", 1)))
+					suyo := elemento(l[0], html.Attribute{Key: "style", Val: l[1]})
+					dentro.AppendChild(suyo)
+					dentro = suyo
+					continue
+				}
+				ponerDeclaracion(span, l[0], l[1])
+			}
+			dentro.AppendChild(t)
 		}
 	}
 	if nuevo := d.cuerpoHTML(); Parse(nuevo).Guardable() {
@@ -172,7 +201,7 @@ func ConEstiloDelTexto(fuente string, est EstiloTexto) (string, bool) {
 
 func quitarEstiloDeLetra(e *html.Node) {
 	if atributo(e, "style") != "" {
-		for _, k := range append([]string{decoracion, "text-decoration"}, propsDeLetra...) {
+		for _, k := range append([]string{decoracion, "text-decoration", "text-decoration-style", "text-decoration-color", "text-decoration-thickness"}, propsDeLetra...) {
 			ponerDeclaracion(e, k, "")
 		}
 	}

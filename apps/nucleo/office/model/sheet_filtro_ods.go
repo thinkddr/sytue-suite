@@ -15,7 +15,7 @@ import (
 // los botones de filtro y un `table:filter` de condiciones unidas por «y». ODF (y Calc) solo
 // sabe una operación para todo el filtro, así que las condiciones que Excel resuelve con «o»
 // por columna (fuera de un intervalo) o que no tienen operador (por encima de la media, por
-// color) no se escriben. Una lista de valores excluidos son tantas condiciones «distinto de»
+// color o por icono) no se escriben, aunque sus filas sí llegan ocultas. Una lista de valores excluidos son tantas condiciones «distinto de»
 // como excluidos.
 
 // condicionODS es un `table:filter-condition`.

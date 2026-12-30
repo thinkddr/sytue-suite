@@ -27,6 +27,9 @@ type BotonEditor struct {
 	// Glifo va delante del rótulo, de LadoGlifo de lado y con Hueco hasta él.
 	Glifo            fyne.CanvasObject
 	LadoGlifo, Hueco float32
+	// Dibujo va encima del rótulo, a todo lo ancho, de AltoDibujo de alto y con Hueco hasta él.
+	Dibujo           fyne.CanvasObject
+	AltoDibujo       float32
 	Escalon          tema.Escalon
 	Peso             ui.Peso
 	MargenX, MargenY float32
@@ -72,10 +75,18 @@ func (b *BotonEditor) MinSize() fyne.Size {
 	if b.Glifo != nil {
 		ancho += b.LadoGlifo + b.Hueco
 	}
-	return fyne.NewSize(ancho, ui.SueloTactil(b.Escalon.Linea+2*(b.MargenY+tema.Borde)))
+	return fyne.NewSize(ancho, ui.SueloTactil(b.conDibujo()+b.Escalon.Linea+2*(b.MargenY+tema.Borde)))
 }
 
-// CreateRenderer: el aro de foco, la caja, el glifo y el rótulo.
+// conDibujo es lo que baja el rótulo por el que lleve encima.
+func (b *BotonEditor) conDibujo() float32 {
+	if b.Dibujo == nil {
+		return 0
+	}
+	return b.AltoDibujo + b.Hueco
+}
+
+// CreateRenderer: el aro de foco, la caja, el glifo, el dibujo y el rótulo.
 func (b *BotonEditor) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	// La caja se construye YA con su borde: `ui.Caja` decide al nacer si lleva uno, y
@@ -87,6 +98,9 @@ func (b *BotonEditor) CreateRenderer() fyne.WidgetRenderer {
 	objs := append(b.aro.Objetos(), b.caja.Objetos()...)
 	if b.Glifo != nil {
 		objs = append(objs, b.Glifo)
+	}
+	if b.Dibujo != nil {
+		objs = append(objs, b.Dibujo)
 	}
 	r := &botonEditorRenderer{b: b, objs: append(objs, b.texto)}
 	r.Refresh()
@@ -114,7 +128,12 @@ func (r *botonEditorRenderer) Layout(t fyne.Size) {
 	}
 	// `truncate`: «Damero (transparente)» no cabe en media columna de 20rem.
 	ui.Truncar(b.texto, b.Rotulo, b.Escalon, b.Peso, t.Width-x-tema.Borde-b.MargenX)
-	ui.ColocarTexto(b.texto, b.Escalon, x, (t.Height-b.Escalon.Linea)/2)
+	y := (t.Height - b.conDibujo() - b.Escalon.Linea) / 2
+	if b.Dibujo != nil {
+		b.Dibujo.Move(fyne.NewPos(x, y))
+		b.Dibujo.Resize(fyne.NewSize(max(0, t.Width-2*x), b.AltoDibujo))
+	}
+	ui.ColocarTexto(b.texto, b.Escalon, x, y+b.conDibujo())
 }
 
 func (r *botonEditorRenderer) Refresh() {

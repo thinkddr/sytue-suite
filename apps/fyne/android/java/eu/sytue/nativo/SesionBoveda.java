@@ -62,6 +62,11 @@ final class SesionBoveda {
     }
 
     synchronized String generacion() { return estado.optString("generacion"); }
+    /** Si alguna vez se guardó una sesión, también cerrada: sin ninguna, las apps abren sin cuenta (ADR 0116). */
+    synchronized boolean conCuenta() {
+        JSONObject cuentas = estado.optJSONObject("cuentas");
+        return cuentas == null || cuentas.length() > 0;
+    }
     synchronized String epoca() { return estado.optString("epoca"); }
     synchronized boolean bloqueo() { return estado.optBoolean("bloqueo", true); }
     synchronized boolean driveDesactivado() throws JSONException {

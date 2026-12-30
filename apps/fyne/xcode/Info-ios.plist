@@ -19,16 +19,17 @@
 	<key>CFBundleShortVersionString</key><string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key><string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>ITSAppUsesNonExemptEncryption</key><false/>
+	<key>CADisableMinimumFrameDurationOnPhone</key><true/>
 	<key>CFBundleDisplayName</key><string>$(PRODUCT_NAME)</string>
 	<key>LSRequiresIPhoneOS</key><true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key><true/>
 	<key>UIApplicationSceneManifest</key><dict>
 		<key>UIApplicationSupportsMultipleScenes</key><false/>
 	</dict>
+	<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 	<key>UIFileSharingEnabled</key><true/>
 	<key>UILaunchScreen</key><dict/>
 	<key>UIRequiredDeviceCapabilities</key><array><string>arm64</string></array>
-	<key>UIRequiresFullScreen</key><true/>
 	<key>UISupportedInterfaceOrientations</key><array>
 		<string>UIInterfaceOrientationPortrait</string>
 		<string>UIInterfaceOrientationLandscapeLeft</string>

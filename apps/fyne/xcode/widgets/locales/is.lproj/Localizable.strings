@@ -27,10 +27,16 @@
 "widgets.recent" = "Nýlegt";
 "widgets.albums" = "Albúm";
 "widgets.noEventsToday" = "Ekkert á dagskrá í dag.";
+"widgets.noUpcoming" = "Engir viðburðir framundan";
+"widgets.events" = "Viðburðir í dag";
+"widgets.withEvents" = "Með viðburðum";
+"widgets.toSign" = "Til undirritunar";
 "widgets.greetingMorning" = "Góðan daginn";
 "widgets.greetingAfternoon" = "Góðan dag";
 "widgets.greetingEvening" = "Gott kvöld";
 "widgets.complete" = "Lokið";
+"widgets.sampleMeeting" = "Teymisfundur";
+"widgets.sampleLunch" = "Hádegismatur";
 "app.bases.description" = "Sameiginlegar venslatöflur";
 "app.sheets.description" = "Töflureiknar";
 "app.calendar.description" = "Viðburðir, áminningar og boð";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Myndir, albúm og myndvinnsla";
 "app.rooms.description" = "Rásir, skilaboð og símtöl";
 "dataflow.item.files" = "Skrár";
-"dataflow.item.events" = "Dagatal";
 "dataflow.item.documents" = "Skjöl";
 "dataflow.item.contacts" = "Tengiliðir";
 "widgets.updatedAgo" = "Uppfært %@";

@@ -17,82 +17,74 @@ import (
 
 func TestLaRotacionDelLateralAlcanzaElUltimoDestinoConGestoYTeclado(t *testing.T) {
 	defer TactilDePrueba(true)()
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		filas := make([]fyne.CanvasObject, 20)
-		pulsados, enfocados := 0, 0
-		for i := range filas {
-			filas[i] = NuevaFilaLateral(fmt.Sprint(i), nil, func() { pulsados++ })
+	filas := make([]fyne.CanvasObject, 20)
+	pulsados, enfocados := 0, 0
+	for i := range filas {
+		filas[i] = NuevaFilaLateral(fmt.Sprint(i), nil, func() { pulsados++ })
+	}
+	ultimo := filas[len(filas)-1].(*FilaLateral)
+	ultimo.AlEnfocar = func() { enfocados++ }
+	menu := NuevoLateral("Destinos", container.New(Columna{}, filas...)).ConCabecera(NuevoBoton("Crear", nil))
+	menu.Pie = NuevoBoton("Cuenta", nil)
+	w := test.NewTempWindow(t, menu)
+	w.SetPadded(false)
+	for _, tam := range []fyne.Size{{Width: 260, Height: 700}, {Width: 260, Height: 240}, {Width: 260, Height: 320}, {Width: 260, Height: 700}} {
+		w.Resize(tam)
+		r := test.WidgetRenderer(menu).(*lateralRenderer)
+		s := r.desplaza
+		w.Canvas().Unfocus()
+		s.ScrollToTop()
+		s.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -10000)})
+		controlEnViewportLateral(t, ultimo, s)
+		test.Tap(ultimo)
+		if pulsados == 0 {
+			t.Fatal("el gesto alcanza el destino pero no permite activarlo")
 		}
-		ultimo := filas[len(filas)-1].(*FilaLateral)
-		ultimo.AlEnfocar = func() { enfocados++ }
-		menu := NuevoLateral("Destinos", container.New(Columna{}, filas...)).ConCabecera(NuevoBoton("Crear", nil))
-		menu.Pie = NuevoBoton("Cuenta", nil)
-		w := test.NewTempWindow(t, menu)
-		w.SetPadded(false)
-		for _, tam := range []fyne.Size{{Width: 260, Height: 700}, {Width: 260, Height: 240}, {Width: 260, Height: 320}, {Width: 260, Height: 700}} {
-			w.Resize(tam)
-			r := test.WidgetRenderer(menu).(*lateralRenderer)
-			s := r.desplaza
-			w.Canvas().Unfocus()
-			s.ScrollToTop()
-			s.Scrolled(&fyne.ScrollEvent{Scrolled: fyne.NewDelta(0, -10000)})
-			controlEnViewportLateral(t, ultimo, s)
-			test.Tap(ultimo)
-			if pulsados == 0 {
-				t.Fatal("el gesto alcanza el destino pero no permite activarlo")
-			}
-			w.Canvas().Unfocus()
-			s.ScrollToTop()
-			antes := enfocados
-			w.Canvas().Focus(ultimo)
-			controlEnViewportLateral(t, ultimo, s)
-			if enfocados != antes+1 {
-				t.Fatal("instalar el revelador pierde o duplica AlEnfocar")
-			}
-			menu.Refresh()
-			controlEnViewportLateral(t, ultimo, s)
-			controlEnViewportLateral(t, menu.Cabecera, menu)
-			controlEnViewportLateral(t, menu.Pie, menu)
-			if ultimo.Size().Height < 44 {
-				t.Fatalf("el lateral encoge los blancos táctiles: forma %s, ventana %v, fila %v", forma, tam, ultimo.Size())
-			}
+		w.Canvas().Unfocus()
+		s.ScrollToTop()
+		antes := enfocados
+		w.Canvas().Focus(ultimo)
+		controlEnViewportLateral(t, ultimo, s)
+		if enfocados != antes+1 {
+			t.Fatal("instalar el revelador pierde o duplica AlEnfocar")
+		}
+		menu.Refresh()
+		controlEnViewportLateral(t, ultimo, s)
+		controlEnViewportLateral(t, menu.Cabecera, menu)
+		controlEnViewportLateral(t, menu.Pie, menu)
+		if ultimo.Size().Height < 44 {
+			t.Fatalf("el lateral encoge los blancos táctiles: forma , ventana %v, fila %v", tam, ultimo.Size())
 		}
 	}
 }
 
 func TestLaRotacionConservaElSueloTactilDeTodasLasFilasDelLateral(t *testing.T) {
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	for _, forma := range []string{"marco", "carril"} {
-		for _, tactil := range []bool{false, true} {
-			for _, caso := range []struct {
-				nombre    string
-				configura func(*FilaLateral)
-				alto      float32
-			}{
-				{"destino", func(*FilaLateral) {}, 38},
-				{"compacta", func(f *FilaLateral) { f.Compacta = true }, 30},
-				{"plegada", func(f *FilaLateral) { f.Plegada = true }, 38},
-				{"rama", func(f *FilaLateral) { f.Rama = &RamaLateral{} }, 22},
-			} {
-				t.Run(fmt.Sprintf("%s/tactil=%t/%s", forma, tactil, caso.nombre), func(t *testing.T) {
-					t.Cleanup(TactilDePrueba(tactil))
-					tema.ElegirForma(forma)
-					fila := NuevaFilaLateral("Destino", nil, nil)
-					caso.configura(fila)
-					w := test.NewTempWindow(t, container.New(Columna{}, fila))
-					w.SetPadded(false)
-					w.Resize(fyne.NewSize(260, 120))
-					quiero := caso.alto
-					if tactil {
-						quiero = 44
-					}
-					if minimo, colocado := fila.MinSize().Height, fila.Size().Height; minimo != quiero || colocado != quiero {
-						t.Fatalf("fila de %v px mínimos y %v px colocados; debe medir %v px", minimo, colocado, quiero)
-					}
-				})
-			}
+	for _, tactil := range []bool{false, true} {
+		for _, caso := range []struct {
+			nombre    string
+			configura func(*FilaLateral)
+			alto      float32
+		}{
+			{"destino", func(*FilaLateral) {}, 38},
+			{"compacta", func(f *FilaLateral) { f.Compacta = true }, 30},
+			{"plegada", func(f *FilaLateral) { f.Plegada = true }, 38},
+			{"rama", func(f *FilaLateral) { f.Rama = &RamaLateral{} }, 22},
+		} {
+			t.Run(fmt.Sprintf("tactil=%t/%s", tactil, caso.nombre), func(t *testing.T) {
+				t.Cleanup(TactilDePrueba(tactil))
+				fila := NuevaFilaLateral("Destino", nil, nil)
+				caso.configura(fila)
+				w := test.NewTempWindow(t, container.New(Columna{}, fila))
+				w.SetPadded(false)
+				w.Resize(fyne.NewSize(260, 120))
+				quiero := caso.alto
+				if tactil {
+					quiero = 44
+				}
+				if minimo, colocado := fila.MinSize().Height, fila.Size().Height; minimo != quiero || colocado != quiero {
+					t.Fatalf("fila de %v px mínimos y %v px colocados; debe medir %v px", minimo, colocado, quiero)
+				}
+			})
 		}
 	}
 }

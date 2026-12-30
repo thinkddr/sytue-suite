@@ -11,21 +11,29 @@ import {
   conFiltro,
   conGrados,
   conValor,
-  deshacer,
   DESLIZADORES,
-  editar,
   FILTROS,
   filtroDe,
   girada,
-  historialDe,
   pegarAjustes,
   recetaPendiente,
-  rehacer,
-  restablecer,
   valorDe,
   type Deslizador,
 } from './ajustes.js';
-import { cajaEnderezada } from './motor.js';
+import {
+  deshacer,
+  editar,
+  historialDe,
+  irA,
+  lineaDe,
+  otroFuturo,
+  rehacer,
+  restablecer,
+  sePuedeDeshacer,
+  sePuedeRehacer,
+} from './historial.js';
+import { sinNucleo } from './cambioDeMarco.js';
+import { cajaEnderezada } from './transformacion.js';
 import { recetaVacia, validaReceta, type Paso, type Receta } from './receta.js';
 
 /** «giro:90» → el paso. */
@@ -62,6 +70,8 @@ for (const c of edicion.historial)
       if (orden === 'deshacer') h = deshacer(h);
       else if (orden === 'rehacer') h = rehacer(h);
       else if (orden === 'restablecer') h = restablecer(h);
+      else if (orden.startsWith('ir:')) h = irA(h, Number(orden.slice(3)));
+      else if (orden.startsWith('otro:')) h = otroFuturo(h, Number(orden.slice(5)));
       else {
         const p = paso(orden);
         h = editar(
@@ -73,8 +83,27 @@ for (const c of edicion.historial)
       }
     }
     expect(h.receta).toEqual(receta(c.quedan));
-    expect(h.deshechos).toHaveLength(c.rehacibles);
+    const linea = lineaDe(h);
+    const donde = linea.findIndex((m) => m.id === h.ahora);
+    expect([donde, linea.length - 1 - donde]).toEqual([c.deshacibles, c.rehacibles]);
+    expect([sePuedeDeshacer(h), sePuedeRehacer(h)]).toEqual([c.deshacibles > 0, c.rehacibles > 0]);
   });
+
+// VISTO EN ROJO (2026-12-29): se deshacían los dos de una vez.
+test('dos recortes son dos cambios, aunque en la receta queden en uno', () => {
+  const foto = [400, 300] as const;
+  let h = historialDe(receta([]));
+  const recortar = (x: number, y: number, ancho: number, alto: number): void => {
+    h = editar(h, sinNucleo({ receta: h.receta }, foto, { que: 'ventana', x, y, ancho, alto })!);
+  };
+  recortar(0, 0, 200, 150);
+  const primero = h.receta;
+  recortar(10, 10, 100, 100);
+  expect(h.receta.pasos).toHaveLength(1);
+  h = deshacer(h);
+  expect(h.receta).toEqual(primero);
+  expect(deshacer(h).receta.pasos).toEqual([]);
+});
 
 test('un cambio de varios pasos se deshace y se rehace de una vez', () => {
   const antes = receta(['giro:90', 'exposicion:0.3']);
@@ -82,9 +111,10 @@ test('un cambio de varios pasos se deshace y se rehace de una vez', () => {
   h = editar(h, conValor(h.receta, 'saturacion', 0.5));
   h = editar(h, girada(h.receta));
   h = deshacer(h);
-  // El giro y el retoque son de un paso; el filtro, no: vuelve a la exposición de antes.
   h = deshacer(h);
-  expect(DESLIZADORES.map((d) => valorDe(h.receta, d))).toEqual([0.1, 0.2, 0, 0]);
+  // El retoque se deshace hasta lo que ponía el filtro, no hasta quitarlo.
+  expect(filtroDe(h.receta)).toBe('vivido');
+  expect(deshacer(h).receta).toEqual(antes);
   h = deshacer(editar(historialDe(antes), conFiltro(antes, 'vivido')));
   expect(h.receta).toEqual(antes);
   expect(filtroDe(rehacer(h).receta)).toBe('vivido');

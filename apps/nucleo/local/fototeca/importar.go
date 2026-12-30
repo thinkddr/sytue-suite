@@ -203,7 +203,7 @@ func (f *Fototeca) derivar(ctx context.Context, cargar func(context.Context) ([]
 		return nil, err
 	}
 	d := &derivadasNuevas{receta: huella, subidas: map[model.Variante]*subida{}}
-	err = photos.DerivarVariantes(ctx, cargar, model.OrientacionDe(fila.Orientation), receta, png, func(v model.Variante, formato string, datos []byte) error {
+	err = photos.DerivarVariantes(f.conFotos(ctx), cargar, model.OrientacionDe(fila.Orientation), receta, png, func(v model.Variante, formato string, datos []byte) error {
 		s, err := f.subirBytes(ctx, datos)
 		if err != nil {
 			return err

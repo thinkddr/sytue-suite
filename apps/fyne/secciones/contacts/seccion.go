@@ -23,14 +23,20 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/contactos"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/contacts"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/vinculados"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateContacts "git.sytue.eu/sytue/one/apps/nucleo/contacts"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
+
+func init() { catalogos.Registrar("contacts", catalogos.Contacts) }
 
 // Seccion es Sytue Contacts.
 var Seccion = conjunto.Seccion{
@@ -42,7 +48,8 @@ var Seccion = conjunto.Seccion{
 		// conexión: lo que enseña tiene que ser lo que hay en el servicio.
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // traductor carga el catálogo de Contacts en el idioma de la suite.
@@ -86,6 +93,15 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			pendingNuevo = false
 			c.PedirNuevo()
 		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: t.Locale(), Producto: "contacts", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+			AlFrente: cx.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Contactos(ctx, e, facade)
+			},
+			AlCopiar: c.Recargar,
+		})
 		return cifrado.ApplicationView{Object: c.Objeto(), Detach: func() {
 			c.Cerrar()
 			if current == c {

@@ -15,8 +15,12 @@ const PROPIETARIO = { esquema: true, escribir: true };
 const EDITOR = { esquema: false, escribir: true };
 const LECTOR = { esquema: false, escribir: false };
 
-test('una base sin tablas: crear o importar para el propietario, nada para los demás', () => {
-  expect(vacioDe('sinTablas', PROPIETARIO).acciones).toEqual(['crearTabla', 'importarCsv']);
+test('una base sin tablas: crear, importar o traer datos el propietario, nada para los demás', () => {
+  expect(vacioDe('sinTablas', PROPIETARIO).acciones).toEqual([
+    'crearTabla',
+    'importarCsv',
+    'obtenerDatos',
+  ]);
   expect(vacioDe('sinTablas', PROPIETARIO).descripcion).toBe('base.noTables.owner');
   for (const rol of [EDITOR, LECTOR]) {
     expect(vacioDe('sinTablas', rol).acciones).toEqual([]);

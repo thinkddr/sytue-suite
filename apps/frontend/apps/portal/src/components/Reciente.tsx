@@ -26,7 +26,6 @@ import {
   SectionHeader,
   Skeleton,
   useToast,
-  type ThemeForma,
 } from '@sytue/ui';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { OpcionesDriveReciente } from '../client/driveReciente.js';
@@ -46,7 +45,6 @@ import {
   despuesDePintar,
   mezclarRecientesConPrivados,
   nombresEnDispositivo,
-  recientesVisibles,
   sinProductoEnDispositivo,
 } from '../lib/reciente.js';
 import { r } from '../lib/rutas.js';
@@ -60,13 +58,11 @@ export type CargadorDriveBoveda = (
 
 export function Reciente({
   locale,
-  forma,
   dueno,
   hrefDrive,
   cargarDriveBoveda,
 }: {
   locale: Locale;
-  forma: ThemeForma;
   dueno: Dueno;
   hrefDrive: string;
   /** Sustituible en pruebas; por defecto carga el módulo diferido con `import()`. */
@@ -199,8 +195,7 @@ export function Reciente({
   const v = componerRecientes(recent ?? [], mios);
   const filas = [
     ...v.fijados.map((x) => ({ x, fijado: true })),
-    // En «Marco», solo las tres últimas: el resto está en «Ver todo».
-    ...recientesVisibles(v.resto.slice(0, CABEN), forma).map((x) => ({ x, fijado: false })),
+    ...v.resto.slice(0, CABEN).map((x) => ({ x, fijado: false })),
   ];
 
   return (
@@ -338,7 +333,7 @@ function Fila({
     <li class="flex items-start">
       <a
         href={item.url}
-        class="hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken marco:py-2 flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-4 transition-colors"
+        class="hover:bg-bg-subtle focus-visible:bg-bg-subtle active:bg-surface-sunken flex min-w-0 flex-1 items-start gap-3 py-3 pr-2 pl-4 transition-colors"
       >
         {/* La tesela del producto y no un punto de su color: el punto no decía nada —cuatro
             verdes seguidos— y la tesela es la misma del conmutador, así que se reconoce de
@@ -377,7 +372,7 @@ function Fila({
         align="end"
         label={rotulo}
         trigger={(p) => (
-          <span class="marco:mt-1.5 mt-2.5 mr-2 pointer-coarse:mr-0">
+          <span class="mt-2.5 mr-2 pointer-coarse:mr-0">
             <IconButton {...p} size="sm" label={rotulo}>
               <Icon name="ellipsis" />
             </IconButton>

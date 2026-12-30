@@ -502,8 +502,9 @@ func (s *Service) load(ctx context.Context, docID string, hydrate func(ctx conte
 		if err != nil {
 			return nil, 0, err
 		}
+		lote := base.EnLote()
 		for _, so := range more {
-			if _, err := base.Apply(so.Op); err != nil {
+			if _, err := lote.Apply(so.Op); err != nil {
 				return nil, 0, err
 			}
 		}

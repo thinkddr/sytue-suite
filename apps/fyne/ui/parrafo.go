@@ -60,7 +60,7 @@ type Parrafo struct {
 	Resalte  color.NRGBA
 	// Trozos parte en trozos las líneas ya repartidas, y los que llevan `Al` se pulsan: el
 	// `<a>` o el `<button>` en mitad de un texto. Los de una línea, uno detrás de otro, son
-	// la línea entera. Nil, o una línea sin nada que pulsar: solo texto.
+	// la línea entera. Nil, o una línea sin nada que pulsar ni subrayar: solo texto.
 	Trozos func(lineas []string) [][]TrozoDeParrafo
 
 	// token es el de NuevoParrafo, si se construyó con la variante EN VIGOR, y resuelta
@@ -72,7 +72,8 @@ type Parrafo struct {
 // TrozoDeParrafo es una parte de una línea de un párrafo.
 type TrozoDeParrafo struct {
 	Texto string
-	// Al es lo que hace al pulsarlo; nil, es texto como el de alrededor. Rotulo es su nombre
+	// Al es lo que hace al pulsarlo; nil, es texto como el de alrededor, y con Subrayado se
+	// subraya. Rotulo es su nombre
 	// accesible (vacío, el texto), Peso su letra y Subrayado si se ve subrayado siempre.
 	Al        func()
 	Rotulo    string
@@ -249,7 +250,7 @@ func (r *parrafoRenderer) rehacer(ancho float32) {
 	for i, l := range lineas {
 		c := Texto(l, r.t.Escalon, r.t.Peso, r.t.Tinta)
 		r.lineas = append(r.lineas, c)
-		if i < len(trozos) && slices.ContainsFunc(trozos[i], func(t TrozoDeParrafo) bool { return t.Al != nil }) {
+		if i < len(trozos) && slices.ContainsFunc(trozos[i], func(t TrozoDeParrafo) bool { return t.Al != nil || t.Subrayado }) {
 			antes = r.trocear(i, trozos[i], antes) // en lugar de la línea, que solo sirve para medir
 		} else {
 			r.objetos = append(r.objetos, c)
@@ -270,6 +271,7 @@ func (r *parrafoRenderer) trocear(linea int, trozos []TrozoDeParrafo, antes []tr
 		p := trozoColocado{linea: linea, x: x}
 		if t.Al == nil {
 			p.texto, p.ancho = Texto(t.Texto, r.t.Escalon, r.t.Peso, r.t.Tinta), Medir(t.Texto, r.t.Escalon, r.t.Peso).Width
+			p.texto.TextStyle.Underline = t.Subrayado
 			r.objetos = append(r.objetos, p.texto)
 		} else {
 			mismo := func(v trozoColocado) bool { return v.enlace != nil && v.enlace.Texto == t.Texto }

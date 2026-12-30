@@ -44,10 +44,10 @@ function montar(): { tema: () => Tema; desmontar: () => void } {
 const deLaOrg = (clave: string, valor: string): void => localStorage.setItem(clave, valor);
 
 function limpiar(): void {
-  for (const clave of ['sytue-color', 'sytue-color-org', 'sytue-forma', 'sytue-forma-org']) {
+  for (const clave of ['sytue-color', 'sytue-color-org']) {
     localStorage.removeItem(clave);
   }
-  for (const attr of ['data-color', 'data-forma']) document.documentElement.removeAttribute(attr);
+  document.documentElement.removeAttribute('data-color');
 }
 
 test('sin elección se aplica el color de cada app y se conserva el petróleo explícito', () => {
@@ -97,24 +97,6 @@ test('quien no ha elegido sigue a su organización; quien elige, manda; y puede 
     expect([tema().color, tema().colorChoice]).toEqual(['cobalto', null]);
     expect(document.documentElement.getAttribute('data-color')).toBe('cobalto');
     expect(localStorage.getItem('sytue-color')).toBeNull();
-  } finally {
-    desmontar();
-    limpiar();
-  }
-});
-
-test('la forma va por la misma regla que el color', () => {
-  limpiar();
-  deLaOrg('sytue-forma-org', 'carril');
-  const { tema, desmontar } = montar();
-  try {
-    expect([tema().forma, tema().formaChoice, tema().orgForma]).toEqual(['carril', null, 'carril']);
-    act(() => tema().setForma('marco'));
-    expect([tema().forma, tema().formaChoice]).toEqual(['marco', 'marco']);
-    expect(document.documentElement.hasAttribute('data-forma')).toBe(false);
-    act(() => tema().setForma(null));
-    expect([tema().forma, tema().formaChoice]).toEqual(['carril', null]);
-    expect(document.documentElement.getAttribute('data-forma')).toBe('carril');
   } finally {
     desmontar();
     limpiar();

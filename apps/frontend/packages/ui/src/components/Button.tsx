@@ -71,7 +71,7 @@ const base =
   // salía por los DOS lados de la pantalla (va centrada) y el principio no se alcanzaba
   // ni desplazando. No lleva `min-w-0`: en una fila que no envuelve los botones siguen
   // sin encoger, como siempre, y una barra con desplazamiento sigue desplazando.
-  // `rounded-control`: 4 px en «Marco» y «Carril», compartidos por toda la suite.
+  // `rounded-control`: 4 px, compartidos por toda la suite.
   'inline-flex max-w-full items-center justify-center whitespace-nowrap rounded-control font-semibold ' +
   'transition-colors duration-150 ease-[var(--ease-standard)] select-none ' +
   'focus-visible:outline-none ' +

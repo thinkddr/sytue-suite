@@ -63,6 +63,7 @@ func (l *Libro) Ocultar(valor string, c1, f1, c2, f2 int) (cambio, todas bool) {
 	if len(nuevos) == 0 {
 		nuevos = nil // vacío es «nada oculto»: no se guarda
 	}
+	rejilla := l.rejillaDe()
 	l.anotar()
 	l.version++
 	if req.Axis == "col" {
@@ -70,6 +71,7 @@ func (l *Libro) Ocultar(valor string, c1, f1, c2, f2 int) (cambio, todas bool) {
 	} else {
 		h.ocultFilas = nuevos
 	}
+	l.seguirCeldas(rejilla, nil)
 	return true, false
 }
 

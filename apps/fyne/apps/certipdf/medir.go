@@ -552,7 +552,7 @@ func (p *Pantalla) franjaMedir() fyne.CanvasObject {
 	if p.medir.todasLasPaginas {
 		alcance = 1
 	}
-	selectorAlcance := selectorDeFranja(
+	selectorAlcance := ui.NuevoSelectorDeFranja(
 		p.t("pdf.measure.scale"),
 		[]string{p.t("pdf.measure.perPage"), p.t("pdf.measure.allPages")},
 		alcance,
@@ -620,7 +620,7 @@ func (p *Pantalla) franjaCalibrar() fyne.CanvasObject {
 	p.medir.campoCalib = campo
 
 	idxUnidad := max(slices.Index(unidadesCalibrar, cmp.Or(p.medir.calibUnidad, "m")), 0)
-	selUnidad := selectorDeFranja(p.t("pdf.measure.unit"), unidadesCalibrar, idxUnidad, func(i int) {
+	selUnidad := ui.NuevoSelectorDeFranja(p.t("pdf.measure.unit"), unidadesCalibrar, idxUnidad, func(i int) {
 		p.medir.calibUnidad = unidadesCalibrar[i]
 	})
 	grupoLargo := container.New(filaCentrada{hueco: tema.Espacio(1.5)},

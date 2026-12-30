@@ -386,7 +386,7 @@ func EnlaceAFichero(raw string) bool {
 
 // EsquemaDeNotepads es el esquema de Notepads en la edición local, con el que enlaza sus notas. Es
 // `espacio.Esquema("notes")`, que aquí no se importa porque este paquete lo usa también el servicio;
-// que sigan siendo el mismo lo guarda una prueba de cmd-local/notes.
+// que sigan siendo el mismo lo guarda una prueba de local/apps/notes.
 const EsquemaDeNotepads = "sytueoffice-notes"
 
 // EnlaceANotaLocal dice si raw es el enlace a una nota de la edición local, el `urlDeNota` de la web

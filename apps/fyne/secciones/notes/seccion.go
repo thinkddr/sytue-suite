@@ -31,17 +31,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/notes"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/vinculados"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
+
+func init() { catalogos.Registrar("notes", catalogos.Notes) }
 
 // Seccion es Sytue Notepads.
 var Seccion = conjunto.Seccion{
@@ -53,7 +59,8 @@ var Seccion = conjunto.Seccion{
 		// y se vuelve a publicar tras cada escritura de Notepads.
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // traductor es el catálogo de Notepads sobre el común, en el idioma de la suite.
@@ -131,6 +138,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// solo se usa el monitor (el contenido va cifrado por el repositorio del dispositivo
 	// verificado); con la cuenta en la API, el cliente es el de la web.
 	red, cliente := s.Conexion("notes")
+	s.ConRecordatorios(tr, false)
 
 	// El presentador privado en curso y el enlace que llegó antes de montarse: se
 	// atiende al montar, como las props `notebookInicial`/`vinculoInicial` de la isla.
@@ -148,8 +156,8 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// vista engancha lo común de las dos formas de montar: la suite, los servicios
 	// vinculados y el enlace que llegó antes de montarse. Lo de la barra (⌘K y los
 	// atajos de «?») lo pone Montada.Barra con la pantalla en curso.
-	vista := func(p *notes.Pantalla, check func(context.Context) error) cifrado.ApplicationView {
-		p.VincularAutorizacionSuite(s.Sesion.WithAuthorizationIntent, check)
+	vista := func(p *notes.Pantalla, cuenta cifrado.Cuenta, svc *api.Notes) cifrado.ApplicationView {
+		p.VincularAutorizacionSuite(s.Sesion.WithAuthorizationIntent, cuenta.Check)
 		// Las páginas del proveedor sin copiarlas ni convertirlas a notas nativas.
 		p.ConServiciosVinculados(vinculados.Nuevo(s, w, tr, "notes").Abrir)
 		current = p
@@ -160,6 +168,15 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 		p.Anotar(anotar)
 		anotar = ""
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: l, Producto: "notes", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Cuadernos(ctx, e, svc)
+			},
+			AlCopiar: p.Recargar,
+		})
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
@@ -183,14 +200,17 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				organization := repository.PrivateStorageScope().Tenant
 				// El widget lee este repositorio mientras esté montado: el servidor de esta
 				// cuenta está congelado desde que pasó a Matrix (ADR 0078).
-				if facade, err := api.NewNotes(s.URL("notes"), resources.HTTP(), nil).WithPrivateData(repository); err == nil {
-					s.WidgetDesdeRegistrosPrivados(resources.Context(), resources.HTTP(), facade)
+				facade, err := api.NewNotes(s.URL("notes"), resources.HTTP(), nil).WithPrivateData(repository)
+				if err != nil {
+					return cifrado.ApplicationView{}, err
 				}
+				s.WidgetDesdeRegistrosPrivados(resources.Context(), resources.HTTP(), facade)
+				recordar(resources.Context(), s, tr, facade, true)
 				p, err := montarNotepads(ctx, repository, tr, l, red, w, func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "calendar", organization, ruta) }) //nolint:contextcheck // The presenter retains its own mounted lifetime; future gestures must not inherit the mount request.
 				if err != nil {
 					return cifrado.ApplicationView{}, err
 				}
-				return vista(p, resources.Check), nil
+				return vista(p, resources, facade), nil
 			},
 		},
 		Soltar: cifrado.SoltarEn(s.URL("notes")),
@@ -198,8 +218,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		API: func(cuenta cifrado.Cuenta) (cifrado.ApplicationView, error) {
 			organization := cuenta.PrivateStorageScope().Tenant
 			svc := api.NewNotes(s.URL("notes"), cuenta.HTTP(), s.ClienteConAviso(cliente))
+			recordar(cuenta.Context(), s, tr, svc, false)
 			p := montarNotepadsAPI(cuenta.Context(), svc, cifrado.NuevasLlavesCuaderno(s, cuenta), tr, l, red, w, func(ruta string) { _ = api.AbrirEn(a, s.Apex(), "calendar", organization, ruta) })
-			return vista(p, cuenta.Check), nil
+			return vista(p, cuenta, svc), nil
 		},
 	})
 	// Soltar texto o un enlace sobre el cuaderno crea la nota, como en la web.

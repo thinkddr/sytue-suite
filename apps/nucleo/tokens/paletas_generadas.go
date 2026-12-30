@@ -6,7 +6,7 @@
 
 package tokens
 
-const huellaGenerada uint64 = 0x10db3e4d0bd477a4
+const huellaGenerada uint64 = 0x249ea8268d21ef70
 
 var coloresGenerados = []string{"app", "cobalto"}
 
@@ -78,8 +78,6 @@ var tokensGenerados = [...]tokenGenerado{
 	{"danger-text", [len(pedidosGenerados)][variantes]uint32{{0xa3342aff, 0xf08f84ff, 0x962b22ff}, {0xa3342aff, 0xf08f84ff, 0x962b22ff}}},
 	{"focus-ring", [len(pedidosGenerados)][variantes]uint32{{0x0f7680ff, 0x7fd3d8ff, 0x0c636bff}, {0x0f7680ff, 0x7fd3d8ff, 0x0c636bff}}},
 	{"frame-bg", [len(pedidosGenerados)][variantes]uint32{{0xeaecedff, 0x101517ff, 0xe5e7e8ff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},
-	{"frame-from", [len(pedidosGenerados)][variantes]uint32{{0x0c5f68ff, 0x0d2a2eff, 0x09545cff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},
-	{"frame-to", [len(pedidosGenerados)][variantes]uint32{{0x0c5f68ff, 0x0d2a2eff, 0x09545cff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},
 	{"glyph-fill", [len(pedidosGenerados)][variantes]uint32{{0x0f7680ff, 0x3cc4ccff, 0x0f7680ff}, {0x0f7680ff, 0x3cc4ccff, 0x0f7680ff}}},
 	{"header-bg", [len(pedidosGenerados)][variantes]uint32{{0xf5f7f8ff, 0x161b1dff, 0xeff1f2ff}, {0xf5f7f8ff, 0x161b1dff, 0xeff1f2ff}}},
 	{"header-fg", [len(pedidosGenerados)][variantes]uint32{{0x0f1d20ff, 0xe5ebecff, 0x0f1d20ff}, {0x0f1d20ff, 0xe5ebecff, 0x0f1d20ff}}},
@@ -189,14 +187,13 @@ var tokensGenerados = [...]tokenGenerado{
 	{"rail-800", [len(pedidosGenerados)][variantes]uint32{{0x0a4a50ff, 0x0a4a50ff, 0x0a4a50ff}, {0x0a4a50ff, 0x0a4a50ff, 0x0a4a50ff}}},
 	{"rail-900", [len(pedidosGenerados)][variantes]uint32{{0x083b40ff, 0x083b40ff, 0x083b40ff}, {0x083b40ff, 0x083b40ff, 0x083b40ff}}},
 	{"rail-950", [len(pedidosGenerados)][variantes]uint32{{0x04262aff, 0x04262aff, 0x04262aff}, {0x04262aff, 0x04262aff, 0x04262aff}}},
-	{"rail-active-bg", [len(pedidosGenerados)][variantes]uint32{{0xffffff24, 0x7fd3d829, 0xffffff24}, {0xffffffff, 0x1d2224ff, 0xffffffff}}},
-	{"rail-active-fg", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0xffffffff, 0xffffffff}, {0x0f1d20ff, 0xe5ebecff, 0x0f1d20ff}}},
-	{"rail-item-bg", [len(pedidosGenerados)][variantes]uint32{{0x00000000, 0x00000000, 0x00000000}, {0x00000000, 0x00000000, 0x00000000}}},
-	{"rail-item-fill", [len(pedidosGenerados)][variantes]uint32{{0x00000000, 0x00000000, 0x00000000}, {0x00000000, 0x00000000, 0x00000000}}},
-	{"rail-item-hover", [len(pedidosGenerados)][variantes]uint32{{0xffffff14, 0xffffff0f, 0xffffff14}, {0x0f1d200d, 0xe5ebec0d, 0x0f1d200d}}},
+	{"rail-active-bg", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0x3cc4ccff, 0xffffffff}, {0x0f7680ff, 0x3cc4ccff, 0x0f7680ff}}},
+	{"rail-active-fg", [len(pedidosGenerados)][variantes]uint32{{0x0c5f68ff, 0x04161aff, 0x0c5f68ff}, {0xffffffff, 0x04161aff, 0xffffffff}}},
+	{"rail-item-bg", [len(pedidosGenerados)][variantes]uint32{{0xffffff14, 0xffffff0f, 0xffffff14}, {0x0f1d200d, 0xe5ebec0d, 0x0f1d200d}}},
+	{"rail-item-fill", [len(pedidosGenerados)][variantes]uint32{{0xffd45eff, 0xffd45eff, 0xffd45eff}, {0x0f7680ff, 0x3cc4ccff, 0x0f7680ff}}},
+	{"rail-item-hover", [len(pedidosGenerados)][variantes]uint32{{0xffffff24, 0x7fd3d829, 0xffffff24}, {0xffffffff, 0x1d2224ff, 0xffffffff}}},
 	{"selected", [len(pedidosGenerados)][variantes]uint32{{0x0f768029, 0x3cc4cc29, 0x0f768029}, {0x0f768029, 0x3cc4cc29, 0x0f768029}}},
 	{"selected-active", [len(pedidosGenerados)][variantes]uint32{{0x0f76803d, 0x3cc4cc3d, 0x0f76803d}, {0x0f76803d, 0x3cc4cc3d, 0x0f76803d}}},
-	{"sheet-bg", [len(pedidosGenerados)][variantes]uint32{{0xf5f7f8ff, 0x161b1dff, 0xf8fafbff}, {0xf5f7f8ff, 0x161b1dff, 0xeff1f2ff}}},
 	{"sidebar-active-bg", [len(pedidosGenerados)][variantes]uint32{{0xffffff24, 0x7fd3d829, 0xffffff24}, {0xffffffff, 0x1d2224ff, 0xffffffff}}},
 	{"sidebar-active-fg", [len(pedidosGenerados)][variantes]uint32{{0xffffffff, 0xffffffff, 0xffffffff}, {0x0f1d20ff, 0xe5ebecff, 0x0f1d20ff}}},
 	{"sidebar-bg", [len(pedidosGenerados)][variantes]uint32{{0x0c5f68ff, 0x0d2a2eff, 0x09545cff}, {0xeaecedff, 0x101517ff, 0xe5e7e8ff}}},

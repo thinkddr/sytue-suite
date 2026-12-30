@@ -18,26 +18,33 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/cast"
 	"git.sytue.eu/sytue/one/apps/fyne/apps/photos"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/altavoz"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada/camara"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/cast"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCast "git.sytue.eu/sytue/one/apps/nucleo/cast"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
 // anchoInicial es el ancho con el que Cast calcula su primera rejilla.
 const anchoInicial = 1280
+
+func init() { catalogos.Registrar("cast", catalogos.Cast) }
 
 // Seccion es Sytue Cast.
 var Seccion = conjunto.Seccion{
@@ -49,7 +56,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // extensionesOriginal son las que Cast acepta al subir (api.CastExtensionesOriginal),
@@ -215,6 +223,19 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			pendiente = nil
 			p.AbrirEnlace(u)
 		}
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "cast", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(_ context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Videos(e, facade)
+			},
+			AlCopiar: func() {
+				if p.Ruta() == cast.RutaGestionar {
+					p.Recargar()
+				}
+			},
+		})
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {

@@ -126,7 +126,9 @@ func TestLaAyudaEnLineaCuentaSusLineas(t *testing.T) {
 	}
 	// Con titular, el `mt-1` y la línea del titular se suman.
 	conTitulo := NuevaAyudaEnLinea("Se borra en 30 días.").ConTitulo("Papelera")
-	quiere := AltoAyudaEnLinea(corto, ancho) + MargenTitulo + relajado.Linea
+	// El titular lleva la línea de su `text-sm` (18), no la relajada del bloque: medido en la
+	// web, el cuerpo empieza 22 px por debajo de donde empieza el titular.
+	quiere := AltoAyudaEnLinea(corto, ancho) + MargenTitulo + 18
 	if a := AltoAyudaEnLinea(conTitulo, ancho); a != quiere {
 		t.Errorf("con titular mide %g y tenía que medir %g (una línea más y el `mt-1`)", a, quiere)
 	}

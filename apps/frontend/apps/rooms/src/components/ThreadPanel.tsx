@@ -392,7 +392,7 @@ export function ThreadPanel({
 
   return (
     <aside
-      class="sytue-sheet-corners border-border bg-surface marco:overflow-clip flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)] md:[--sytue-sheet-bl:0px] md:[--sytue-sheet-tl:0px]"
+      class="border-border bg-surface flex h-full w-full shrink-0 flex-col border-l md:w-[var(--rooms-rhs-width)]"
       aria-label={t('thread.title')}
     >
       {/* Cabecera del hilo con el acento sólido del producto (bg-header), a juego

@@ -11,7 +11,7 @@ import (
 )
 
 // FechaRevision es la fecha de la última revisión autoritativa de versiones (§9.4, IR-25).
-const FechaRevision = "2026-09-30"
+const FechaRevision = "2026-12-29"
 
 // CaducidadDias es el plazo máximo (90 días) antes de exigir revisión obligatoria de versiones.
 const CaducidadDias = 90
@@ -19,39 +19,46 @@ const CaducidadDias = 90
 // Tabla define las versiones exactas y autoritativas de dependencias y herramientas para cada destino.
 // Ningún fichero de especificación (fichas/*.md) o plantilla puede escribir versiones crudas; deben
 // usar marcadores {{v.<clave>}}.
+//
+// Las de los proyectos que se compilan van en la última estable, y se cambian compilando lo que sale
+// de `Generar` (`npm install && npm run build`, `go build`). Las de una tienda no se instalan con el
+// tema: `woocommerce_version` y `wordpress_minima_version` son la mínima con la que vale, y
+// `wordpress_version` y `prestashop_version`, hasta cuál se declara que vale.
 var Tabla = map[string]string{
 	"shopify_theme_version":       "1.0.0",
-	"shopify_cli_version":         "3.68.0",
-	"shopify_theme_check_version": "2.18.0",
+	"shopify_cli_version":         "5.2.9",
+	"shopify_theme_check_version": "4.2.0",
 	// Estas tres versiones se reflejan desde el catálogo/bun.lock del frontal.
 	// Se fijan sin rangos en los ZIP generados para que la exportación sea
 	// reproducible y no cambie al instalarla semanas después.
-	"astro_version":                  "7.3.3",
-	"astro_preact_version":           "6.0.5",
-	"preact_version":                 "10.29.8",
-	"react_version":                  "19.0.0",
-	"react_dom_version":              "19.0.0",
-	"vite_version":                   "6.2.0",
-	"vite_plugin_react_version":      "4.3.4",
-	"typescript_version":             "5.7.3",
-	"types_react_version":            "19.0.10",
-	"types_react_dom_version":        "19.0.4",
-	"types_node_version":             "22.13.5",
-	"nextjs_version":                 "15.2.0",
-	"tailwindcss_version":            "4.0.9",
-	"woocommerce_version":            "9.6.0",
-	"woocommerce_theme_version":      "1.0.0",
-	"wordpress_version":              "6.7.2",
-	"prestashop_version":             "8.2.0",
+	"astro_version":             "7.5.2",
+	"astro_preact_version":      "6.1.7",
+	"preact_version":            "11.3.0",
+	"react_version":             "19.3.1",
+	"react_dom_version":         "19.3.1",
+	"vite_version":              "8.4.6",
+	"vite_plugin_react_version": "6.4.0",
+	"typescript_version":        "7.1.2",
+	"types_react_version":       "19.3.4",
+	"types_react_dom_version":   "19.3.0",
+	"types_node_version":        "26.6.12",
+	"nextjs_version":            "16.5.3",
+	"tailwindcss_version":       "4.3.5",
+	"woocommerce_version":       "9.6.0",
+	"woocommerce_theme_version": "1.0.0",
+	"wordpress_minima_version":  "6.7.2",
+	"wordpress_version":         "7.2",
+	// La última de la 8: con la 9 el tema padre es Hummingbird 2, y hay que probarlo en una tienda.
+	"prestashop_version":             "8.2.9",
 	"prestashop_theme_version":       "1.0.0",
-	"prestashop_hummingbird_version": "1.0.0",
-	"shopware_version":               "6.6.9",
-	"magento_version":                "2.4.7",
-	"bigcommerce_stencil_version":    "7.0.0",
-	"flutter_version":                "3.29.0",
-	"compose_version":                "1.7.8",
+	"prestashop_hummingbird_version": "1.0.1",
+	"shopware_version":               "6.7.17.1",
+	"magento_version":                "2.4.9",
+	"bigcommerce_stencil_version":    "10.2.2",
+	"flutter_version":                "3.50.4",
+	"compose_version":                "1.13.1",
 	"swiftui_version":                "6.0",
-	"fyne_version":                   "2.5.4",
+	"fyne_version":                   "2.8.5",
 }
 
 var reMarcador = regexp.MustCompile(`\{\{v\.([a-zA-Z0-9_-]+)\}\}`)

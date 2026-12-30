@@ -189,7 +189,7 @@ func (e *Editor) panelSubtitulos() fyne.CanvasObject {
 		if ro {
 			defecto.Disable()
 		}
-		quitar := nuevoBotonPanel(iconos.EdPapelera, "", e.ctx.Traducir("slides.subs.remove", i18n.Vars{"lang": idioma}),
+		quitar := editor.NuevoBotonPanel(iconos.EdPapelera, "", e.ctx.Traducir("slides.subs.remove", i18n.Vars{"lang": idioma}),
 			func() { e.ponerPistas(id, SinPista(pistas, idioma)) })
 		quitar.Inerte = ro
 		filas = append(filas, container.New(ui.FilaAuto{Hueco: tema.Espacio(2), Derecha: 1}, rotulo, defecto, quitar))
@@ -201,7 +201,7 @@ func (e *Editor) panelSubtitulos() fyne.CanvasObject {
 		arriba: tema.Espacio(1), abajo: tema.Espacio(1), lados: tema.Espacio(3),
 	}, container.New(&columnaFilas{}, filas...)))
 
-	campo := ui.NuevaEntrada("").ConPropia(campoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
+	campo := ui.NuevaEntrada("").ConPropia(editor.CampoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
 	campo.Rotulo, campo.Ancho, campo.Radio = e.t("slides.subs.lang"), tema.Espacio(20), tema.RadioSM
 	if e.idiomaPista == "" {
 		e.idiomaPista = strings.ToLower(string(e.Idioma))
@@ -209,12 +209,12 @@ func (e *Editor) panelSubtitulos() fyne.CanvasObject {
 	campo.PonerTexto(e.idiomaPista)
 	campo.AlCambiar(func(s string) { e.idiomaPista = s })
 	campo.Inerte(ro)
-	mas := nuevoBotonPanel(iconos.EdMas, e.t("slides.subs.add"), e.t("slides.subs.add"), func() {
+	mas := editor.NuevoBotonPanel(iconos.EdMas, e.t("slides.subs.add"), e.t("slides.subs.add"), func() {
 		e.ElegirSubtitulos(func(nombre string, datos []byte) { e.añadirSubtitulos(id, nombre, datos) })
 	})
 	mas.Inerte = ro || e.ElegirSubtitulos == nil
 	return e.armazon(altoMaxGrafico, e.t("slides.subs"), e.t("slides.subs.hint"), lista,
-		e.pie(campoRotulado(e.t("slides.subs.lang"), campo), mas))
+		e.pie(editor.CampoRotulado(e.t("slides.subs.lang"), campo), mas))
 }
 
 // ---- al presentar ----

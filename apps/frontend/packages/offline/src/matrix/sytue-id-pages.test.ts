@@ -1947,6 +1947,28 @@ describe('direct post-quantum vault (ADR 0086)', () => {
     });
   });
 
+  // VISTO EN ROJO con la lista de antes: `rooms` y `one` se quedaban en `false`, y en su
+  // host «Guardar en mi Drive» y los recientes de la portada no podían abrir el Drive.
+  test('todas las apps que usan el Drive cifrado lo abren en su host, y ninguna lo crea', () => {
+    const reglas = load(fakeWindow(), 'comun.js', 'bridge.js');
+    for (const host of [
+      'photos',
+      'mail',
+      'docus',
+      'calcus',
+      'diapos',
+      'certipdf',
+      'rooms',
+      'one',
+    ]) {
+      const origen = `https://${host}.sytue.eu`;
+      expect([host, reglas.productOpenAllowed(origen, 'drive')]).toEqual([host, true]);
+      expect([host, reglas.productAllowed(origen, 'drive')]).toEqual([host, false]);
+    }
+    for (const host of ['calendar', 'contacts', 'cast', 'web', 'www', 'account'])
+      expect(reglas.productOpenAllowed(`https://${host}.sytue.eu`, 'drive')).toBe(false);
+  });
+
   test('Docus, Calcus y Diapos, en su host, abren la bóveda de Drive para guardar documentos, pero no la crean', async () => {
     const reglas = load(fakeWindow(), 'comun.js', 'bridge.js');
     const e2eOpen = reglas.productOpenAllowed;

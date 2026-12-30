@@ -10,28 +10,40 @@
  *
  *   · Forma:   <figure data-shape data-shape-type data-w data-h data-fill
  *              data-stroke data-text> con la forma SVG + texto opcional.
- *   · Gráfico: <figure data-chart data-chart-type data-chart-grid> con la mini
- *              tabla de datos serializada + el gráfico SVG (barras/líneas/circular).
+ *   · Gráfico: <figure data-chart data-chart-type data-chart-grid> con la mini tabla de
+ *              datos serializada + el gráfico SVG. Su aspecto va en data-chart-variant,
+ *              -title, -legend, -labels y -colors, que solo están si no son los de siempre.
  *
  * La geometría NO se reimplementa: las formas reutilizan slides/shapes.ts
- * (polígonos + cilindro) y el mismo trazado de núcleo (rect/elipse/línea/flecha)
- * que el render de diapositivas; los gráficos reutilizan extractChartData +
- * niceTicks de sheets/Chart.tsx (interpretación del rango + escala «bonita»).
+ * (polígonos, cilindro y catálogo) y el mismo trazado de núcleo (rect/elipse/línea/flecha)
+ * que el render de diapositivas; los gráficos, su escena (slides/grafico.ts).
  * Módulo puro (sin Preact ni DOM): el self-test lo cubre con bun
  * (test/docs-blocks.test.ts).
  */
-import type { ChartData } from './sheets/Chart';
-import { extractChartData, niceTicks } from './sheets/Chart';
+import { cajaDeForma, defsDegradado, pinturaDe, sanearDegradado, soloLineas } from '@sytue/escena';
+import type { ChartMark } from './sheets/escena';
+import { claveDeForma, formaDe } from './formas';
+import { tintaDeForma } from './slides/textoForma';
 import {
   cylinderBodyPath,
   cylinderDims,
   cylinderSeamPath,
   polygonAttr,
   polygonPoints,
+  trazadoDeForma,
 } from './slides/shapes';
-import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from './ribbon/primitives';
-import type { SlideChartType, SlideShape } from './types';
-import { editorT, type DocsKey } from '../i18n';
+import {
+  CHART_MUTED,
+  claseDeGrafico,
+  escenaDeGrafico,
+  ROTULO_DE_CLASE,
+  tipoDeClase,
+  tituloDeGrafico,
+} from './slides/grafico';
+import type { ClaseGrafico } from './slides/grafico';
+import { CONTENT_PALETTE } from './ribbon/primitives';
+import type { SlideChart, SlideChartType, SlideChartVariant, SlideShape } from './types';
+import { editorT } from '../i18n';
 
 /* ---------- escape para inyección segura en HTML/SVG (anti-XSS) ---------- */
 
@@ -51,29 +63,11 @@ const cpx = (n: number): number => Math.round(n * 100) / 100;
 
 /* ---------- Formas ---------- */
 
-/** Formas ofrecidas por el ribbon (id = nombre del icono; mismo juego que slides). */
-export const DOC_SHAPES: readonly { id: SlideShape; labelKey: DocsKey }[] = [
-  { id: 'rect', labelKey: 'slides.shape.rect' },
-  { id: 'ellipse', labelKey: 'slides.shape.ellipse' },
-  { id: 'line', labelKey: 'slides.shape.line' },
-  { id: 'arrow', labelKey: 'slides.shape.arrow' },
-  { id: 'triangle', labelKey: 'slides.shape.triangle' },
-  { id: 'diamond', labelKey: 'slides.shape.diamond' },
-  { id: 'pentagon', labelKey: 'slides.shape.pentagon' },
-  { id: 'hexagon', labelKey: 'slides.shape.hexagon' },
-  { id: 'star', labelKey: 'slides.shape.star' },
-  { id: 'cylinder', labelKey: 'slides.shape.cylinder' },
-  { id: 'callout', labelKey: 'slides.shape.callout' },
-];
-const SHAPE_IDS = new Set<SlideShape>(DOC_SHAPES.map((s) => s.id));
-
 /** Relleno/borde por defecto: contorno de tinta sin relleno (sobrio y con el
  *  texto siempre legible; el usuario elige un relleno cuando lo necesite). */
 const DEFAULT_FILL = 'transparent';
 const DEFAULT_STROKE = CONTENT_PALETTE[0]; // #0A0A0A tinta
-/** Tinta del texto dentro de la forma.
- *  ponytail: siempre tinta; con un relleno oscuro el usuario elige un relleno
- *  claro para que se lea (v1). Auto-contraste = upgrade. */
+/** Tinta del texto dentro de la forma, si se lee sobre su relleno (`tintaDeForma`). */
 const SHAPE_TEXT = CONTENT_PALETTE[0];
 
 /** Tamaño por defecto y límites (px de maqueta) de una forma redimensionable. */
@@ -86,9 +80,9 @@ export interface DocShapeConfig {
   shape: SlideShape;
   w: number;
   h: number;
-  /** Relleno #RRGGBB de CONTENT_PALETTE o 'transparent'. */
+  /** Relleno #RRGGBB o 'transparent'. */
   fill: string;
-  /** Borde/trazo #RRGGBB de CONTENT_PALETTE. */
+  /** Borde/trazo #RRGGBB. */
   stroke: string;
   /** Texto centrado opcional dentro de la forma. */
   text: string;
@@ -96,17 +90,19 @@ export interface DocShapeConfig {
 
 /** Normaliza una forma cualquiera a una válida ('rect' por defecto). */
 export const sanitizeShape = (raw: string | null | undefined): SlideShape =>
-  SHAPE_IDS.has(raw as SlideShape) ? (raw as SlideShape) : 'rect';
+  formaDe(raw)?.id ?? 'rect';
 
-/** Relleno válido: un hex de CONTENT_PALETTE o 'transparent'; si no, el defecto. */
+/** Los de la paleta y los que trae una forma de otro programa. */
+const esColor = (raw: string | null | undefined): raw is string =>
+  /^#[0-9a-f]{6}$/i.test(raw ?? '');
+
+/** Relleno válido: un #RRGGBB, un degradado o 'transparent'; si no, el defecto. */
 export const sanitizeFill = (raw: string | null | undefined): string =>
-  raw === 'transparent' || (CONTENT_PALETTE as readonly string[]).includes(raw ?? '')
-    ? (raw as string)
-    : DEFAULT_FILL;
+  raw === 'transparent' || esColor(raw) ? raw : (sanearDegradado(raw) ?? DEFAULT_FILL);
 
-/** Borde válido: un hex de CONTENT_PALETTE; si no, el defecto. */
+/** Borde válido: un #RRGGBB; si no, el defecto. */
 export const sanitizeStroke = (raw: string | null | undefined): string =>
-  (CONTENT_PALETTE as readonly string[]).includes(raw ?? '') ? (raw as string) : DEFAULT_STROKE;
+  esColor(raw) ? raw : DEFAULT_STROKE;
 
 /** Tamaño válido en px (entero acotado); NaN/fuera de rango → el defecto dado. */
 export const sanitizeSize = (raw: string | number | null | undefined, fallback: number): number => {
@@ -131,15 +127,23 @@ export const sanitizeShapeConfig = (raw: {
   text: typeof raw.text === 'string' ? raw.text : '',
 });
 
+/** Una forma recién puesta, con la proporción que le toca; la que solo son líneas, sin relleno. */
+export const formaNueva = (shape: SlideShape): DocShapeConfig =>
+  sanitizeShapeConfig({
+    shape,
+    ...cajaDeForma(shape, DEFAULT_SHAPE_W, DEFAULT_SHAPE_H),
+    ...(soloLineas(shape) ? { fill: 'transparent' } : {}),
+  });
+
 /** Capa de texto centrado (foreignObject) sobre la forma; '' = sin capa. */
-const shapeTextSvg = (text: string, w: number, h: number): string => {
+const shapeTextSvg = (text: string, w: number, h: number, fill: string): string => {
   if (text.trim() === '') return '';
   const fs = clamp(Math.min(h * 0.16, w * 0.1), 9, 28);
   const style =
     `box-sizing:border-box;width:100%;height:100%;display:flex;align-items:center;` +
     `justify-content:center;text-align:center;padding:6px 10px;` +
     `font-family:var(--font-sans,Inter,sans-serif);font-size:${cpx(fs)}px;font-weight:500;` +
-    `line-height:1.2;color:${SHAPE_TEXT};overflow:hidden;word-break:break-word`;
+    `line-height:1.2;color:${tintaDeForma(fill, SHAPE_TEXT)};overflow:hidden;word-break:break-word`;
   return (
     `<foreignObject x="0" y="0" width="${cpx(w)}" height="${cpx(h)}">` +
     `<div xmlns="http://www.w3.org/1999/xhtml" style="${style}">${esc(text)}</div>` +
@@ -151,6 +155,11 @@ const shapeTextSvg = (text: string, w: number, h: number): string => {
  *  poligonal/cilindro de slides/shapes.ts y el mismo trazado de núcleo que el
  *  render de diapositivas (rect/elipse/línea/flecha). Puro + test. */
 const shapeGeometrySvg = (cfg: DocShapeConfig): string => {
+  const defs = cfg.shape === 'line' || cfg.shape === 'arrow' ? '' : defsDegradado(cfg.fill);
+  return defs + contornoSvg({ ...cfg, fill: pinturaDe(cfg.fill) });
+};
+
+const contornoSvg = (cfg: DocShapeConfig): string => {
   const { shape, w, h, fill, stroke } = cfg;
   const poly = polygonPoints(shape, w, h);
   if (poly.length > 0) {
@@ -166,6 +175,14 @@ const shapeGeometrySvg = (cfg: DocShapeConfig): string => {
       `stroke-linejoin="round"/>` +
       `<path d="${cylinderSeamPath(cyl)}" fill="none" stroke="${stroke}" stroke-width="2" ` +
       `stroke-linecap="round"/>`
+    );
+  }
+  const catalogo = trazadoDeForma(shape, w, h);
+  if (catalogo) {
+    const trazo = `stroke="${stroke}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"`;
+    return (
+      (catalogo.cuerpo && `<path d="${catalogo.cuerpo}" fill="${fill}" ${trazo}/>`) +
+      (catalogo.lineas && `<path d="${catalogo.lineas}" fill="none" ${trazo}/>`)
     );
   }
   if (shape === 'ellipse') {
@@ -196,10 +213,11 @@ export const shapeSvg = (cfg: DocShapeConfig): string => {
   const w = cpx(cfg.w);
   const h = cpx(cfg.h);
   const t = editorT();
-  const clave = DOC_SHAPES.find((s) => s.id === cfg.shape)?.labelKey;
-  const label = clave ? t(clave) : t('shape.generic');
+  const label = t(claveDeForma(cfg.shape));
   const text =
-    cfg.shape === 'line' || cfg.shape === 'arrow' ? '' : shapeTextSvg(cfg.text, cfg.w, cfg.h);
+    cfg.shape === 'line' || cfg.shape === 'arrow'
+      ? ''
+      : shapeTextSvg(cfg.text, cfg.w, cfg.h, cfg.fill);
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="100%" ` +
     `preserveAspectRatio="none" style="display:block;width:100%;height:auto" role="img" ` +
@@ -226,17 +244,8 @@ export const shapeFigureHtml = (cfg: DocShapeConfig, tmpId?: string): string => 
 
 /* ---------- Gráficos ---------- */
 
-/** Tipos ofrecidos (MVP: los tres de sheets/Chart.tsx). */
-export const DOC_CHART_TYPES: readonly { id: SlideChartType; label: string }[] = [
-  { id: 'bar', label: 'Barras' },
-  { id: 'line', label: 'Líneas' },
-  { id: 'pie', label: 'Circular' },
-];
-const CHART_TYPE_IDS = new Set<SlideChartType>(['bar', 'line', 'pie']);
-
-/** Normaliza un tipo cualquiera a uno válido ('bar' por defecto). */
-export const sanitizeChartType = (raw: string | null | undefined): SlideChartType =>
-  CHART_TYPE_IDS.has(raw as SlideChartType) ? (raw as SlideChartType) : 'bar';
+/** Un gráfico del folio es uno de diapositiva, y se pinta con su misma escena. */
+export type DocChart = SlideChart;
 
 /** Datos de arranque: 1.ª fila cabecera, 1.ª columna rótulos (como slides). */
 export const DEFAULT_CHART_GRID: readonly (readonly string[])[] = [
@@ -278,207 +287,118 @@ export const parseChartGrid = (raw: string | null | undefined): string[][] => {
   return rows.map((r) => Array.from({ length: cols }, (_, c) => r[c] ?? ''));
 };
 
-/* Colores del gráfico: mismo subconjunto AA de CONTENT_PALETTE que sheets/Chart.tsx
- * (≥3:1 sobre blanco, orden fijo), replicado aquí porque sheets no lo exporta. */
-const CHART_SERIES: readonly string[] = [
-  CONTENT_PALETTE[8], // azul
-  CONTENT_PALETTE[5], // rojo
-  CONTENT_PALETTE[7], // verde
-  CONTENT_PALETTE[9], // violeta
-  CONTENT_PALETTE[6], // ámbar
-  CONTENT_PALETTE[10], // rosa
-  CONTENT_PALETTE[11], // verde azulado
-];
-const CHART_MUTED = CONTENT_PALETTE[1];
-const CHART_AXIS = CONTENT_PALETTE[2];
-const CHART_GRID = HIGHLIGHT_PALETTE[6]; // #E2E8F0 hairlines
-const CHART_NUM = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
-
 /** Ancho/alto del lienzo del gráfico (viewBox); la figura se pinta a width:100%. */
 const CHART_W = 480;
 const CHART_H = 300;
 
-/** Texto crudo de celda → número (es-ES: coma decimal) o texto. Puro.
- *  (Replica parseChartCell de slides: 5 líneas frente a importar SlidesCanvas.) */
-const parseChartCell = (raw: string): number | string => {
-  const t = raw.trim();
-  if (t === '' || /[a-zA-Z]/.test(t)) return t;
-  const s = (t.includes(',') ? t.replace(/\./g, '').replace(',', '.') : t).replace(/%/g, '');
-  const n = Number(s);
-  return Number.isFinite(n) ? n : t;
+/** Uno recién puesto. */
+export const nuevoGrafico = (clase: ClaseGrafico): DocChart => ({
+  ...tipoDeClase(clase),
+  grid: newChartGrid(),
+});
+
+/** Los atributos `data-*` de la figura (fuente de verdad) menos los que no lleva. */
+export const atributosDeGrafico = (c: DocChart): Record<string, string | undefined> => ({
+  'data-chart-type': c.type,
+  'data-chart-grid': serializeChartGrid(c.grid),
+  'data-chart-variant': claseDeGrafico(c) === c.type ? undefined : c.variant,
+  'data-chart-title': tituloDeGrafico(c) || undefined,
+  'data-chart-legend': c.legend,
+  'data-chart-labels': c.labels ? '' : undefined,
+  'data-chart-colors': c.colors?.some((x) => x !== '') ? c.colors.join(',') : undefined,
+});
+
+/** Lee el gráfico de una figura, tolerante con lo que no conoce. */
+export const leerGrafico = (attr: (nombre: string) => string | null): DocChart => {
+  const crudo = attr('data-chart-type');
+  const type: SlideChartType = crudo === 'line' || crudo === 'pie' ? crudo : 'bar';
+  const variant = attr('data-chart-variant') as SlideChartVariant | null;
+  const legend = attr('data-chart-legend');
+  const title = tituloDeGrafico({ title: attr('data-chart-title') ?? '' });
+  const colors = (attr('data-chart-colors') ?? '')
+    .split(',')
+    .slice(0, CHART_MAX_ROWS)
+    .map((c) => (esColor(c) ? c : ''));
+  return {
+    type,
+    grid: parseChartGrid(attr('data-chart-grid')),
+    ...(variant && claseDeGrafico({ type, variant }) === variant && { variant }),
+    ...(title && { title }),
+    ...((legend === 'bottom' || legend === 'right') && { legend }),
+    ...(attr('data-chart-labels') !== null && { labels: true as const }),
+    ...(colors.some((c) => c !== '') && { colors }),
+  };
 };
 
-/** Interpreta la rejilla como un rango de sheets (reusa extractChartData), con la 1.ª fila
- *  siempre de cabecera, como dice su editor. Puro. */
-export const docChartData = (grid: string[][]): ChartData => {
-  const rows = grid.length;
-  const cols = grid.reduce((m, r) => Math.max(m, r.length), 0);
-  if (rows === 0 || cols === 0) return { labels: [], series: [] };
-  return extractChartData(
-    { c1: 0, r1: 0, c2: cols - 1, r2: rows - 1 },
-    (c, r) => parseChartCell(grid[r]?.[c] ?? ''),
-    false,
-    true, // «1.ª fila: cabecera (nombra las series)»
-  );
-};
-
-/** Recorta un rótulo a `max` caracteres con elipsis. */
-const cut = (t: string, max: number): string => (t.length > max ? `${t.slice(0, max - 1)}…` : t);
-
-/** Cuerpo SVG (cadena) de barras/líneas: comparten eje Y «bonito» (niceTicks). */
-const cartesianBody = (type: 'bar' | 'line', data: ChartData): string => {
-  const series = data.series.slice(0, CHART_SERIES.length);
-  const pad = { l: 44, r: 10, t: 12, b: 26 };
-  const plotL = pad.l;
-  const plotT = pad.t;
-  const plotW = Math.max(1, CHART_W - pad.l - pad.r);
-  const plotH = Math.max(1, CHART_H - pad.t - pad.b);
-  const font = 12;
-  const all = series.flatMap((s) => s.values);
-  const sc =
-    type === 'bar'
-      ? niceTicks(Math.min(0, ...all), Math.max(0, ...all))
-      : niceTicks(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1);
-  const yOf = (v: number): number => plotT + ((sc.max - v) / (sc.max - sc.min || 1)) * plotH;
-  const n = Math.max(1, data.labels.length);
-  const slot = plotW / n;
-  const xStep = Math.ceil(n / Math.max(1, Math.floor(plotW / (font * 4))));
-  const out: string[] = [];
-
-  // Retícula + rótulos del eje Y.
-  for (const t of sc.ticks) {
-    out.push(
-      `<line x1="${plotL}" x2="${CHART_W - pad.r}" y1="${cpx(yOf(t))}" y2="${cpx(yOf(t))}" ` +
-        `stroke="${CHART_GRID}" stroke-width="1" shape-rendering="crispEdges"/>`,
-      `<text x="${plotL - 4}" y="${cpx(yOf(t))}" dy="0.32em" text-anchor="end" ` +
-        `font-size="${font}" fill="${CHART_MUTED}">${esc(CHART_NUM.format(t))}</text>`,
-    );
-  }
-
-  if (type === 'bar') {
-    const group = slot * 0.72;
-    const bw = group / Math.max(1, series.length);
-    const y0 = yOf(0);
-    series.forEach((s, k) => {
-      s.values.forEach((v, i) => {
-        const yv = yOf(v);
-        out.push(
-          `<rect x="${cpx(plotL + i * slot + (slot - group) / 2 + k * bw + 1)}" ` +
-            `y="${cpx(Math.min(yv, y0))}" width="${cpx(Math.max(1, bw - 2))}" ` +
-            `height="${cpx(Math.abs(yv - y0))}" fill="${CHART_SERIES[k] ?? CHART_AXIS}" ` +
-            `shape-rendering="crispEdges"><title>${esc(`${data.labels[i] ?? ''} — ${s.name}: ${CHART_NUM.format(v)}`)}</title></rect>`,
-        );
-      });
-    });
-  } else {
-    series.forEach((s, k) => {
-      const color = CHART_SERIES[k] ?? CHART_AXIS;
-      const d = s.values
-        .map((v, i) => `${i === 0 ? 'M' : 'L'}${cpx(plotL + slot * (i + 0.5))} ${cpx(yOf(v))}`)
-        .join('');
-      out.push(
-        `<path d="${d}" fill="none" stroke="${color}" stroke-width="2" ` +
-          `stroke-linecap="round" stroke-linejoin="round"/>`,
+/** Una marca de la escena como cadena, igual que la pinta `MarcasSvg`. */
+const marcaSvg = (m: ChartMark): string => {
+  const titulo = 'title' in m && m.title ? `<title>${esc(m.title)}</title>` : '';
+  const opacidad = 'op' in m && m.op !== undefined ? ` fill-opacity="${cpx(m.op)}"` : '';
+  const trazo =
+    'stroke' in m && m.stroke && m.k !== 'line'
+      ? ` stroke="${m.stroke}" stroke-width="${cpx(m.sw ?? 1)}"`
+      : '';
+  switch (m.k) {
+    case 'rect':
+      return (
+        `<rect x="${cpx(m.x)}" y="${cpx(m.y)}" width="${cpx(m.w)}" height="${cpx(m.h)}" ` +
+        `fill="${m.fill}" shape-rendering="crispEdges">${titulo}</rect>`
       );
-    });
-  }
-
-  // Línea base del eje X + rótulos de categoría.
-  const baseY = cpx(type === 'bar' ? yOf(0) : plotT + plotH);
-  out.push(
-    `<line x1="${plotL}" x2="${CHART_W - pad.r}" y1="${baseY}" y2="${baseY}" ` +
-      `stroke="${CHART_AXIS}" stroke-width="1" shape-rendering="crispEdges"/>`,
-  );
-  data.labels.forEach((t, i) => {
-    if (i % xStep === 0 && t !== '') {
-      out.push(
-        `<text x="${cpx(plotL + slot * (i + 0.5))}" y="${cpx(CHART_H - pad.b / 2 + font * 0.3)}" ` +
-          `text-anchor="middle" font-size="${font}" fill="${CHART_MUTED}">${esc(cut(t, 9))}</text>`,
+    case 'path':
+      return (
+        `<path d="${m.d}" fill="${m.fill}"${opacidad}${trazo}${m.round ? ' stroke-linecap="round"' : ''} ` +
+        `stroke-linejoin="round">${titulo}</path>`
       );
-    }
-  });
-  return out.join('');
+    case 'circle':
+      return (
+        `<circle cx="${cpx(m.cx)}" cy="${cpx(m.cy)}" r="${cpx(m.r)}" fill="${m.fill}"${opacidad}${trazo}>` +
+        `${titulo}</circle>`
+      );
+    case 'line':
+      return (
+        `<line x1="${cpx(m.x1)}" y1="${cpx(m.y1)}" x2="${cpx(m.x2)}" y2="${cpx(m.y2)}" ` +
+        `stroke="${m.stroke}" stroke-width="1" shape-rendering="crispEdges"/>`
+      );
+    default:
+      return (
+        `<text x="${cpx(m.x)}" y="${cpx(m.y)}" text-anchor="${m.anchor}" font-size="${cpx(m.size)}" ` +
+        `fill="${m.fill}">${esc(m.text)}</text>`
+      );
+  }
 };
 
-/** Cuerpo SVG (cadena) del circular: sectores de la 1.ª serie (valores > 0). */
-const pieBody = (data: ChartData): string => {
-  const vals = data.series[0]?.values ?? [];
-  const parts = data.labels
-    .map((name, i) => ({
-      name,
-      value: Math.max(0, vals[i] ?? 0),
-      color: CHART_SERIES[i % CHART_SERIES.length]!,
-    }))
-    .filter((p) => p.value > 0);
-  const total = parts.reduce((sum, p) => sum + p.value, 0) || 1;
-  const cx = CHART_W / 2;
-  const cy = CHART_H / 2;
-  const r = Math.max(1, Math.min(CHART_W, CHART_H) / 2 - 12);
-  let a = -Math.PI / 2;
-  const out: string[] = [];
-  for (const p of parts) {
-    const frac = p.value / total;
-    const a1 = a + frac * 2 * Math.PI;
-    const tip = esc(`${p.name}: ${CHART_NUM.format(p.value)} (${CHART_NUM.format(frac * 100)} %)`);
-    if (frac > 0.9995) {
-      out.push(
-        `<circle cx="${cpx(cx)}" cy="${cpx(cy)}" r="${cpx(r)}" fill="${p.color}" ` +
-          `stroke="#FFFFFF" stroke-width="1.5"><title>${tip}</title></circle>`,
-      );
-    } else {
-      const x0 = cpx(cx + r * Math.cos(a));
-      const y0 = cpx(cy + r * Math.sin(a));
-      const x1 = cpx(cx + r * Math.cos(a1));
-      const y1 = cpx(cy + r * Math.sin(a1));
-      out.push(
-        `<path d="M${cpx(cx)} ${cpx(cy)}L${x0} ${y0}A${cpx(r)} ${cpx(r)} 0 ${frac > 0.5 ? 1 : 0} 1 ${x1} ${y1}Z" ` +
-          `fill="${p.color}" stroke="#FFFFFF" stroke-width="1.5" stroke-linejoin="round"><title>${tip}</title></path>`,
-      );
-    }
-    a = a1;
-  }
-  return out.join('');
-};
-
-/**
- * SVG (cadena) del gráfico para el tipo y la rejilla dados. Reutiliza
- * extractChartData/niceTicks (no los duplica). Sin datos numéricos devuelve un
- * SVG con un aviso sobrio. Puro y exportado para el self-test.
- */
-export const chartSvg = (type: SlideChartType, grid: string[][]): string => {
-  const data = docChartData(grid);
-  const pieVals = type === 'pie' ? (data.series[0]?.values ?? []) : [];
-  const empty =
-    data.labels.length === 0 ||
-    data.series.length === 0 ||
-    (type === 'pie' && !pieVals.some((v) => v > 0));
-  const label = `Gráfico de ${type === 'bar' ? 'barras' : type === 'line' ? 'líneas' : 'sectores'}`;
-  const header =
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CHART_W} ${CHART_H}" width="100%" ` +
-    `style="display:block;width:100%;height:auto" role="img" aria-label="${esc(label)}">`;
-  if (empty) {
-    return (
-      `${header}<text x="${CHART_W / 2}" y="${CHART_H / 2}" text-anchor="middle" ` +
-      `dominant-baseline="middle" fill="${CHART_MUTED}" ` +
-      `font-family="var(--font-sans,Inter,sans-serif)" font-size="14">` +
-      `Sin datos numéricos: edita los datos del gráfico</text></svg>`
-    );
-  }
-  return `${header}${type === 'pie' ? pieBody(data) : cartesianBody(type, data)}</svg>`;
-};
-
-/**
- * HTML del bloque de gráfico para INSERTAR en el folio: figura contenteditable=false
- * con el tipo + la rejilla serializada en `data-*` (fuente de verdad) y el SVG
- * horneado. Escapa los datos del usuario (anti-XSS). `tmpId` marca la figura recién
- * insertada para re-localizarla. Puro y exportado para el self-test.
- */
-export const chartFigureHtml = (type: SlideChartType, grid: string[][], tmpId?: string): string => {
-  const tmp = tmpId ? ` data-blk-tmp="${esc(tmpId)}"` : '';
-  const style = 'display:block;margin:1em auto;width:480px;max-width:100%';
+/** SVG (cadena) del gráfico: la escena de `slides/grafico.ts`, o un aviso si no hay datos. */
+export const chartSvg = (chart: DocChart): string => {
+  const t = editorT();
+  const { marcas, vacio } = escenaDeGrafico(chart, CHART_W, CHART_H);
+  const titulo = tituloDeGrafico(chart);
+  const aria = t('slides.chart.aria', { kind: t(ROTULO_DE_CLASE[claseDeGrafico(chart)]) });
   return (
-    `<figure data-chart data-chart-type="${esc(type)}" ` +
-    `data-chart-grid="${esc(serializeChartGrid(grid))}"${tmp} contenteditable="false" ` +
-    `style="${style}">${chartSvg(type, grid)}</figure>`
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${CHART_W} ${CHART_H}" width="100%" ` +
+    `style="display:block;width:100%;height:auto" role="img" ` +
+    `aria-label="${esc(titulo === '' ? aria : `${aria}: ${titulo}`)}">` +
+    (vacio
+      ? `<text x="${CHART_W / 2}" y="${CHART_H / 2}" text-anchor="middle" ` +
+        `dominant-baseline="middle" fill="${CHART_MUTED}" ` +
+        `font-family="var(--font-sans,Inter,sans-serif)" font-size="14">` +
+        `${esc(t('slides.chart.noData'))}</text>`
+      : marcas.map(marcaSvg).join('')) +
+    `</svg>`
+  );
+};
+
+/**
+ * HTML del bloque de gráfico para INSERTAR en el folio: figura contenteditable=false con su
+ * configuración en `data-*` y el SVG horneado. Escapa los datos del usuario (anti-XSS). `tmpId`
+ * marca la figura recién insertada para re-localizarla.
+ */
+export const chartFigureHtml = (chart: DocChart, tmpId?: string): string => {
+  const tmp = tmpId ? ` data-blk-tmp="${esc(tmpId)}"` : '';
+  const atributos = Object.entries(atributosDeGrafico(chart))
+    .map(([k, v]) => (v === undefined ? '' : ` ${k}="${esc(v)}"`))
+    .join('');
+  return (
+    `<figure data-chart${atributos}${tmp} contenteditable="false" ` +
+    `style="display:block;margin:1em auto;width:480px;max-width:100%">${chartSvg(chart)}</figure>`
   );
 };

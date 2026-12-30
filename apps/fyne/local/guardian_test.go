@@ -20,6 +20,8 @@ var prohibidos = []string{
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado",
 	"git.sytue.eu/sytue/one/apps/nucleo/matrix",
 	"git.sytue.eu/sytue/one/apps/fyne/sesion",
+	// Copiar a la cuenta lo de este equipo: la edición no tiene cuenta.
+	"git.sytue.eu/sytue/one/apps/fyne/subida",
 	// Las llamadas: con `edicionlocal`, `apps/fyne/llamada` es solo su API vacía
 	// (llamada_sin.go), y lo que no puede entrar son sus medios.
 	"github.com/livekit/",
@@ -76,11 +78,16 @@ func TestLasAppsLocalesNoEnlazanCifradoNiMatrix(t *testing.T) {
 	}
 }
 
-// TestLosMainLocalesNoAbrenSesion: ningún `cmd-local/*` importa `sesion`, `auth` ni
-// `cifrado`: la cáscara es `local`, y sin login no hay sesión que abrir.
+// TestLosMainLocalesNoAbrenSesion: ni `cmd-local/*` ni el código de sus apps
+// (`local/apps/*`) importan `sesion`, `auth` ni `cifrado`: la cáscara es `local`, y sin
+// login no hay sesión que abrir. Las apps de siempre abren esas mismas apps sin cuenta.
 func TestLosMainLocalesNoAbrenSesion(t *testing.T) {
 	ficheros, _ := filepath.Glob(filepath.Join("..", "cmd-local", "*", "*.go"))
-	for _, f := range ficheros {
+	apps, _ := filepath.Glob(filepath.Join("apps", "*", "*.go"))
+	if len(ficheros) == 0 || len(apps) == 0 {
+		t.Fatalf("%d ficheros en cmd-local y %d en local/apps", len(ficheros), len(apps))
+	}
+	for _, f := range append(ficheros, apps...) {
 		src, err := os.ReadFile(f)
 		if err != nil {
 			t.Fatal(err)

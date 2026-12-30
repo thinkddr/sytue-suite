@@ -15,9 +15,8 @@ import (
 )
 
 // En el teléfono, lo que llega abajo pinta también la barra de inicio, y ningún mando
-// baja con ello: la hoja del armazón, el cajón con su velo y el fondo de una pantalla.
+// baja con ello: el cajón con su velo y el fondo de una pantalla.
 func TestElFondoLlegaAlBordeDeLaPantalla(t *testing.T) {
-	enMarco(t)
 	t.Cleanup(TactilDePrueba(true))
 	t.Cleanup(PieDePrueba(34))
 	fondo := NuevoFondoAlPie("surface")
@@ -39,32 +38,29 @@ func TestElFondoLlegaAlBordeDeLaPantalla(t *testing.T) {
 	r := test.WidgetRenderer(a).(*armazonRenderer)
 	rect := test.WidgetRenderer(fondo).(*lisoRenderer).rect
 	bajo("el fondo de la pantalla", rect, fondo.Position().Y, 852+34)
-	bajo("la hoja", r.marco.hoja, 0, 852+34)
 	bajo("la pantalla", fondo, 0, 852)
 
 	a.AbrirCajon()
 	a.Refresh()
 	bajo("el velo del cajón", r.velo, 0, 852+34)
-	bajo("el fondo del cajón", r.fondoCajon.liso, 0, 852+34)
+	bajo("el fondo del cajón", r.base, 0, 852+34)
 	bajo("el menú", menu, 0, 852)
 	bajo("el borde del cajón", r.bordeCajon, 0, 852+34)
 	a.moverCajonEnVivo() // y mientras se desliza, que es otra colocación
 	bajo("el borde del cajón al deslizarlo", r.bordeCajon, 0, 852+34)
-	bajo("el fondo del cajón al deslizarlo", r.fondoCajon.liso, 0, 852+34)
+	bajo("el fondo del cajón al deslizarlo", r.base, 0, 852+34)
 
-	// En ancho la hoja de Marco se separa del borde: no hay nada que prolongar.
+	// En ancho —una tableta— el contenido también llega abajo, y su fondo con él.
 	a.CerrarCajon()
 	w.Resize(fyne.NewSize(1024, 768))
-	if rect.Size() != fondo.Size() {
-		t.Errorf("en ancho el fondo mide %v y su pantalla %v", rect.Size(), fondo.Size())
+	if quiero := fondo.Size().AddWidthHeight(0, 34); rect.Size() != quiero {
+		t.Errorf("en ancho el fondo mide %v y tiene que cubrir también el pie, %v", rect.Size(), quiero)
 	}
 }
 
-// En Carril el menú de cada app pinta lo suyo y acaba donde sus mandos: hasta el borde
-// baja la base del cajón, del mismo color.
-func TestLaBaseDelCajonDeCarrilLlegaAlBorde(t *testing.T) {
-	tema.ElegirForma("carril")
-	t.Cleanup(tema.FormaDeLosGuardianes)
+// El menú de cada app pinta lo suyo y acaba donde sus mandos: hasta el borde baja la base
+// del cajón, del mismo color.
+func TestLaBaseDelCajonLlegaAlBorde(t *testing.T) {
 	t.Cleanup(TactilDePrueba(true))
 	t.Cleanup(PieDePrueba(34))
 	a := NuevoArmazon(contenidoDePrueba())

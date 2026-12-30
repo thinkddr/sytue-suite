@@ -8,6 +8,7 @@ import (
 	"strconv"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 )
 
 // «Copiar formato» (la brocha) y «Cambiar mayúsculas y minúsculas» de Inicio › Fuente,
@@ -15,7 +16,7 @@ import (
 //
 // La brocha:
 //  1. Pulsada con el cursor o una selección en un texto, copia el formato de CARÁCTER de
-//     su principio (negrita…, fuente, tamaño, color, resalte) y queda armada: el botón
+//     su principio (negrita…, fuente, tamaño, color, resalte, efectos) y queda armada: el botón
 //     sale pulsado.
 //  2. Lo siguiente que se seleccione con el puntero (arrastrar, doble clic, un tirador en
 //     el móvil) lo recibe, y la brocha se desarma. Un clic suelto no la gasta.
@@ -91,7 +92,18 @@ func propsDeBrocha(e rico.Estilo) [][2]string {
 	if e.Fondo.A > 0 {
 		out = append(out, [2]string{"background-color", rgbCSS(e.Fondo)})
 	}
-	return out
+	versalitas, mayusculas, espaciado := "normal", "none", "normal"
+	if e.Versalitas {
+		versalitas = "small-caps"
+	}
+	if e.Mayusculas {
+		mayusculas = "uppercase"
+	}
+	if e.Espaciado != 0 {
+		espaciado = pxTexto(e.Espaciado)
+	}
+	return append(out, [2]string{"font-variant", versalitas}, [2]string{"text-transform", mayusculas}, [2]string{"letter-spacing", espaciado},
+		[2]string{efectos.PropContorno, e.Contorno.CSS()}, [2]string{efectos.PropSombra, e.Sombra.CSS()})
 }
 
 // rgbCSS escribe un color como lo serializa el navegador: `rgb(r, g, b)`, o `rgba(…)` si

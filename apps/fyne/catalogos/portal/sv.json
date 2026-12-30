@@ -352,11 +352,7 @@
     "other": "Anpassa · {count} dolda"
   },
   "launcher.disabled": "Inaktiverad",
-  "launcher.greeting.afternoon": "God eftermiddag",
-  "launcher.greeting.evening": "God kväll",
-  "launcher.greeting.morning": "God morgon",
   "launcher.heading": "Dina appar",
-  "launcher.more": "Mer",
   "launcher.noActivity": "Ingen aktivitet ännu",
   "launcher.orgOnlyHelp": "Läs mer",
   "launcher.orgOnlyHelpAria": "Läs mer om {name}",

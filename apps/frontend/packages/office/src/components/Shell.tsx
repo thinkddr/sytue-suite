@@ -33,27 +33,17 @@ export function Shell({ user, hubBaseUrl, locale, producto = 'docs', children }:
       accessToken={getAccessToken}
       locale={locale}
     >
-      {/* Landmark main + destino del skip-link de la shell. En la forma «Carril» el
-          envoltorio de hoja es display:contents y no altera el layout de la página (lista o
-          editor a viewport). En «Marco» son el marco y la hoja con la separación común de
-          toda la suite (`--sytue-sheet-gap`, tokens/appearance.css). */}
+      {/* Landmark main + destino del skip-link de la shell. */}
       <main
         ref={mainRef}
         id="contenido"
         tabIndex={-1}
-        class="sytue-frame sytue-frame-page sytue-safe-workspace focus-visible:outline-none"
+        class="sytue-safe-workspace focus-visible:outline-none"
       >
         <IndicadorRefrescoTactil estado={refresco} fijo />
-        <div class="sytue-sheet sytue-sheet-page">
-          <MatrixStorageGate
-            actor={user.id}
-            tenant={user.tenant}
-            locale={locale}
-            product={producto}
-          >
-            {children}
-          </MatrixStorageGate>
-        </div>
+        <MatrixStorageGate actor={user.id} tenant={user.tenant} locale={locale} product={producto}>
+          {children}
+        </MatrixStorageGate>
       </main>
     </SytueShell>
   );

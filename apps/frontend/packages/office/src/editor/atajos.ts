@@ -12,8 +12,11 @@
  * Van en window y no en el folio para que respondan también con el foco en la cinta
  * o en un panel.
  *
- * Se dejan pasar los del navegador que no compiten (Ctrl+P imprime, y aquí no hay
- * nada mejor todavía) y los del folio (B/I/U, deshacer nativo).
+ * Ctrl/⌘+P, en Diapos, abre «Imprimir la presentación»: el navegador imprimiría la pantalla,
+ * con una sola diapositiva y el editor alrededor.
+ *
+ * Se dejan pasar los del navegador que no compiten (en Docus y Calcus, Ctrl+P es suyo) y los
+ * del folio (B/I/U, deshacer nativo).
  *
  * Es un hook aparte de EditorApp para que el ENGANCHE se pueda probar sin montar el
  * editor entero (atajos.test.tsx): probar solo `zoomDeAtajo` dejaba sin vigilar el
@@ -28,6 +31,8 @@ import type { EditorUi } from './types';
 export function useAtajosDelEditor(
   saveNow: () => void,
   setUiState: Dispatch<StateUpdater<EditorUi>>,
+  /** Hay un diálogo propio para imprimir (Diapos con red). */
+  imprime = false,
 ): void {
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
@@ -54,6 +59,9 @@ export function useAtajosDelEditor(
       if (key === 's') {
         event.preventDefault();
         saveNow();
+      } else if (key === 'p' && !event.shiftKey && imprime) {
+        event.preventDefault();
+        setUiState((prev) => ({ ...prev, imprimir: true }));
       } else if (key === 'f' && !event.shiftKey) {
         event.preventDefault();
         setUiState((prev) => ({ ...prev, panel: 'buscar' }));
@@ -72,5 +80,5 @@ export function useAtajosDelEditor(
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [saveNow, setUiState]);
+  }, [saveNow, setUiState, imprime]);
 }

@@ -77,7 +77,8 @@ func TestCadaAppDeclaraElEsquemaDeSuProducto(t *testing.T) {
 // tienen que decir lo mismo y no se leen entre sí:
 //
 //   - `FyneApp.toml`, `extensiones`: lo que el empaquetado declara al sistema;
-//   - `api.Extensiones`: lo que la web abre en ese producto;
+//   - `api.ExtensionesOffice`: lo que la web abre en ese producto y su formato propio de
+//     cuando se trabaja sin cuenta (ADR 0116);
 //   - que el `main` llame a `AceptarFicheros`: sin eso la app se ofrece para un `.docx`
 //     y, al elegirla, lo ignora.
 //
@@ -106,8 +107,8 @@ func TestCadaAppDeclaraLasExtensionesDeSuProducto(t *testing.T) {
 			t.Errorf("cmd/%s declara %q y no llama a AceptarFicheros: se ofrecería y no abriría nada", dir, declaradas)
 		case declaradas != "":
 			declaran++
-			if quiero := strings.Join(api.Extensiones(clave), ","); declaradas != quiero {
-				t.Errorf("cmd/%s declara %q y la web abre %q en %s", dir, declaradas, quiero, clave)
+			if quiero := strings.Join(api.ExtensionesOffice(clave), ","); declaradas != quiero {
+				t.Errorf("cmd/%s declara %q y le tocan %q en %s", dir, declaradas, quiero, clave)
 			}
 		}
 	}

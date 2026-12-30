@@ -460,6 +460,8 @@ func MedidaDialogo(d *Dialogo, lienzo fyne.Size) fyne.Size {
 	alto := tema.Borde + abajo + altoCabecera(d, ancho, lienzo) + altoPieDialogo(d.Pie, util, hoja) + d.altoCuerpo(util) + d.altoAvisos(util, lienzo)
 	switch {
 	case lienzo.Height <= 0:
+	case hoja && d.AltoEnTelefono:
+		alto = lienzo.Height - HuecoHoja
 	case hoja:
 		alto = min(alto, lienzo.Height-HuecoHoja)
 	case d.Colocacion == DialogoDerecha:
@@ -512,6 +514,8 @@ type Dialogo struct {
 	// AlCerrar es `onClose`: lo llaman el velo, Escape y el aspa. Mostrar lo rellena
 	// con Cerrar si viene a nil, así que un diálogo corriente funciona sin tocarlo.
 	AlCerrar func()
+	// AlCerrado avisa de que ya se ha cerrado, por donde haya sido.
+	AlCerrado func()
 	// AlPulsarAspa es `onCloseButtonClick`: SOLO el aspa, si viene. Existe para el
 	// redactor de Sytue Mail —clic fuera y Escape autoguardan, el aspa pregunta— y
 	// ningún otro diálogo de la suite lo necesita.
@@ -522,6 +526,14 @@ type Dialogo struct {
 	// NoDescartable es `dismissable={false}`: el clic en el velo deja de cerrar.
 	// Escape y el aspa siguen pidiendo el cierre; en la web también.
 	NoDescartable bool
+	// AltoEnTelefono es `tallOnPhone`: la hoja a toda la altura aunque el contenido pida
+	// menos, para donde se viene a escribir (el redactor de Mail). El cuerpo recibe el hueco
+	// que sobra y es cosa suya llenarlo.
+	AltoEnTelefono bool
+	// AlTeclado se llama con lo que tapa el teclado del teléfono, después de apoyar la hoja en
+	// él y de traer a la vista el control enfocado: el diálogo no sabe dónde está el cursor de
+	// un editor que se desplaza por dentro. nil, a nadie.
+	AlTeclado func(alto float32)
 	// Foco es dónde cae el foco al abrir. Vacío: el primer Campo del cuerpo y, si no
 	// hay ninguno, el aspa.
 	Foco fyne.Focusable
@@ -793,8 +805,8 @@ func (d *Dialogo) ALaDerecha() *Dialogo {
 	return d
 }
 
-// radio es el `rounded-card` del panel: el de las tarjetas de la forma (14 en Carril, 16
-// en Marco), centrado o lateral. Era `rounded-xl` (20), la superficie más redonda de la
+// radio es el `rounded-card` del panel: el de las tarjetas (8), centrado
+// o lateral. Era `rounded-xl` (20), la superficie más redonda de la
 // suite. En la hoja es el mismo, pero solo arriba (ver `Layout`).
 func (d *Dialogo) radio(fyne.Size) float32 { return tema.Forma("radius-card") }
 
@@ -843,7 +855,7 @@ func (d *Dialogo) Mostrar(c fyne.Canvas) {
 	//
 	// ponytail: una ventana que se ensancha con la hoja abierta deja la tarjeta sin
 	// sombra hasta el siguiente diálogo; crearla en `Layout` si alguna vez se nota.
-	if !enHoja(c.Size()) {
+	if !enHoja(AreaUtil(c)) {
 		d.capa.sombra = NuevaSombra(tema.SombraXL, d.radio(c.Size())).SinInterior()
 	}
 	d.capa.alDescartar = d.Descartar
@@ -865,6 +877,9 @@ func (d *Dialogo) Mostrar(c fyne.Canvas) {
 		d.aspa.enfocarSinAro(c)
 	default:
 		enfocar(c, f)
+		// `focus()` del navegador trae el campo a la vista: el primero de un cuerpo largo
+		// («Nombre», en las plantillas de Mail) queda debajo del pie si no se desplaza.
+		MostrarFoco(d.Desplazador(), c, 0)
 	}
 	// `sytue-modal-in`: 180 ms desde `translateY(10px) scale(.98)` y transparente, con la
 	// opacidad de GRUPO del panel entero (ver fundido.go). La hoja sube desde abajo
@@ -896,6 +911,9 @@ func (d *Dialogo) Cerrar() {
 	d.capa, d.previo = nil, nil
 	if c != nil && dialogoArriba(c) == nil {
 		detenerSeguimientoTeclado(c)
+	}
+	if d.AlCerrado != nil {
+		d.AlCerrado()
 	}
 }
 

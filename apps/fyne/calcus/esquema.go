@@ -10,6 +10,7 @@ import (
 	"maps"
 	"math"
 	"slices"
+	"strings"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -25,13 +26,16 @@ import (
 
 // Los comandos del esquema, con el nombre y el valor de la web.
 const (
-	CmdEsquema  editor.Comando = "outline"  // JSON {axis, op, start?, end?, level?}
+	CmdEsquema  editor.Comando = "outline"  // JSON {axis, op, start?, end?, level?}; {op:"auto"}, el de las fórmulas
 	CmdSubtotal editor.Comando = "subtotal" // JSON {range, groupCol, fn, cols?, remove?}
 )
 
 // GruposFilas y GruposCols son el esquema de la hoja activa.
 func (l *Libro) GruposFilas() []analisis.Grupo { return l.h().grupFilas }
 func (l *Libro) GruposCols() []analisis.Grupo  { return l.h().grupCols }
+
+// LadoResumen es dónde está el de cada grupo; nil, debajo y a la derecha.
+func (l *Libro) LadoResumen() *analisis.PosicionResumen { return l.h().resumen }
 
 // ColumnasOcultas son las del detalle de un grupo de columnas contraído y las ocultas a
 // mano; nil si ninguna.
@@ -122,7 +126,7 @@ type peticionEsquema struct {
 }
 
 // Esquema es el comando `outline`: agrupa o desagrupa las filas o columnas del rango,
-// contrae o expande un grupo, enseña hasta un nivel o lo quita todo. Devuelve si cambió
+// contrae o expande un grupo, enseña hasta un nivel, pasa los resúmenes al otro lado o lo quita todo. Devuelve si cambió
 // algo; `sinRango` dice que se pidió agrupar una sola fila o columna, que no agrupa nada
 // y la web lo avisa.
 func (l *Libro) Esquema(valor string, c1, f1, c2, f2 int) (cambio, sinRango bool) {
@@ -153,6 +157,14 @@ func (l *Libro) Esquema(valor string, c1, f1, c2, f2 int) (cambio, sinRango bool
 		nuevos = analisis.HastaNivel(grupos, n)
 	case "toggle":
 		nuevos = analisis.Conmutar(grupos, enteroJS(req.Start), enteroJS(req.End), enteroJS(req.Level))
+	case "side":
+		if len(grupos) == 0 {
+			return false, false
+		}
+		l.anotar()
+		l.version++
+		h.resumen = h.resumen.AlOtroLado(req.Axis == "col").Para(len(h.grupFilas) > 0, len(h.grupCols) > 0)
+		return true, false
 	default:
 		return false, false
 	}
@@ -166,7 +178,41 @@ func (l *Libro) Esquema(valor string, c1, f1, c2, f2 int) (cambio, sinRango bool
 	} else {
 		h.grupFilas = nuevos
 	}
+	h.resumen = h.resumen.Para(len(h.grupFilas) > 0, len(h.grupCols) > 0)
 	return true, false
+}
+
+// EsquemaAutomatico pone el que se ve en las fórmulas, en lugar del que hubiera; false si no se ve
+// ninguno.
+func (l *Libro) EsquemaAutomatico() bool {
+	h := l.h()
+	var formulas []analisis.FormulaDeEsquema
+	for k, html := range h.celdas {
+		if !esFormula(html) {
+			continue
+		}
+		x := analisis.FormulaDeEsquema{C: k.C, F: k.F}
+		for _, r := range formula.ExtractRefs(textoPlano(html)) {
+			if r.Hoja == "" || strings.EqualFold(r.Hoja, h.nombre) {
+				x.Refs = append(x.Refs, r.Rect)
+			}
+		}
+		formulas = append(formulas, x)
+	}
+	filas, cols, donde := analisis.EsquemaAutomatico(formulas)
+	if len(filas)+len(cols) == 0 {
+		return false
+	}
+	l.anotar()
+	l.version++
+	h.grupFilas, h.grupCols, h.resumen = nil, nil, donde // vacío es «sin esquema»: no se guarda
+	if len(filas) > 0 {
+		h.grupFilas = filas
+	}
+	if len(cols) > 0 {
+		h.grupCols = cols
+	}
+	return true
 }
 
 // peticionSubtotal es el valor del comando `subtotal`.
@@ -269,6 +315,7 @@ func (l *Libro) aplicarSubtotales(res analisis.ResultadoSubtotal) {
 	if len(res.Grupos) > 0 {
 		h.grupFilas = res.Grupos // el subtotal DEFINE el esquema de filas
 	}
+	h.resumen = h.resumen.Para(false, len(h.grupCols) > 0) // y va debajo de lo que suma
 	l.restaurar(l.f)
 }
 
@@ -277,10 +324,16 @@ func (c *Lienzo) mandarEsquema(cmd editor.Comando, valor string, c1, f1, c2, f2 
 	r := c.Rejilla
 	switch cmd {
 	case CmdEsquema:
+		var req peticionEsquema
+		if json.Unmarshal([]byte(valor), &req) == nil && req.Op == "auto" {
+			hay := c.Libro.EsquemaAutomatico()
+			if !hay && c.AlAviso != nil {
+				c.AlAviso(ui.AvisoInfo, c.t("sheet.autoOutline", nil), c.t("sheet.autoOutline.none", nil))
+			}
+			return hay
+		}
 		cambio, sinRango := c.Libro.Esquema(valor, c1, f1, c2, f2)
 		if sinRango && c.AlAviso != nil {
-			var req peticionEsquema
-			_ = json.Unmarshal([]byte(valor), &req)
 			det := "sheet.msg.pickRange.rows"
 			if req.Axis == "col" {
 				det = "sheet.msg.pickRange.cols"

@@ -139,6 +139,31 @@ func javaPropia(vm *C.JavaVM, ctx uintptr) ejecutorJava {
 }
 
 func init() {
+	avisoPuestoEnOtraApp = func(paquete, clave string) (puesto bool) {
+		_ = sistema.Java(func(env jni.Env, ctx jni.Object) error {
+			cls, err := sistema.CargarClase(env, ctx, "eu.sytue.nativo.AvisosPuestos")
+			if err != nil {
+				return err
+			}
+			puesto, err = jni.CallStaticBooleanMethod(env, cls,
+				jni.GetStaticMethodID(env, cls, "tiene", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;)Z"),
+				jni.Value(ctx), jni.Value(jni.JavaString(env, paquete)), jni.Value(jni.JavaString(env, clave)))
+			return err
+		})
+		return puesto
+	}
+	quitarAvisosDeOtraApp = func(paquete string) {
+		_ = sistema.Java(func(env jni.Env, ctx jni.Object) error {
+			cls, err := sistema.CargarClase(env, ctx, "eu.sytue.nativo.AvisosPuestos")
+			if err != nil {
+				return err
+			}
+			_, err = jni.CallStaticBooleanMethod(env, cls,
+				jni.GetStaticMethodID(env, cls, "quitar", "(Landroid/content/Context;Ljava/lang/String;)Z"),
+				jni.Value(ctx), jni.Value(jni.JavaString(env, paquete)))
+			return err
+		})
+	}
 	// One releva la señal de cambios a la app cerrada (relevo.go). Sin datos: solo el
 	// paquete, que RelevoWidgets.avisar comprueba contra la lista cerrada y su firma.
 	relevarWidget = func(paquete string) {

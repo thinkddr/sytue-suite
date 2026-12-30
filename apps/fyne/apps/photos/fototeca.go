@@ -7,14 +7,14 @@ import (
 	"bytes"
 	"context"
 	"image"
-	"image/draw"
 	_ "image/jpeg" // las variantes salen en JPEG, salvo que la original fuera PNG
 	_ "image/png"
 	"slices"
 	"sync"
 
 	"fyne.io/fyne/v2"
-	xdraw "golang.org/x/image/draw"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 // # Por qué una galería no puede usar `canvas.Image`, medido
@@ -526,7 +526,7 @@ func recortarYEscalar(crudas []byte, w, h int, radio float32) *image.RGBA {
 	}
 	rec := recorteCover(src.Bounds(), w, h)
 	dst := image.NewRGBA(image.Rect(0, 0, w, h))
-	escalador(rec, w, h).Scale(dst, dst.Bounds(), src, rec, draw.Src, nil)
+	reescalar.Escalar(dst, src, rec) // sin búfer, ni escaladores guardados por tamaño
 	redondear(dst, radio)
 	return dst
 }
@@ -553,38 +553,6 @@ func recortarYEscalar(crudas []byte, w, h int, radio float32) *image.RGBA {
 // Cuesta 8,67 ms contra 3,11 (medido en el piloto, fuente de 512 px). Se paga: desde
 // que la tesela se prepara en segundo plano, esos milisegundos no congelan nada, y
 // este producto no puede permitirse que una foto con una verja salga con muaré.
-//
-// El `Scaler` se REUTILIZA por tamaño: con él la misma llamada baja a 7,33 ms y, sobre
-// todo, de 6,7 MB de reservas a 40 KB. Veinticuatro teselas por pantalla eran 160 MB
-// de basura por pantallazo.
-func escalador(origen image.Rectangle, w, h int) xdraw.Scaler {
-	k := claveEscalador{origen.Dx(), origen.Dy(), w, h}
-	muEscaladores.Lock()
-	defer muEscaladores.Unlock()
-	if s, ok := escaladores[k]; ok {
-		return s
-	}
-	// ponytail: se vacía entero al pasar del tope en vez de expulsar el más viejo.
-	// Los tamaños distintos que hay en una sesión son un puñado —las variantes del
-	// servicio por las dos o tres anchuras de tesela—, así que el tope no se toca
-	// salvo al arrastrar el borde de la ventana, y ahí volver a construirlos cuesta
-	// microsegundos.
-	if len(escaladores) >= topeEscaladores {
-		clear(escaladores)
-	}
-	s := xdraw.CatmullRom.NewScaler(w, h, origen.Dx(), origen.Dy())
-	escaladores[k] = s
-	return s
-}
-
-type claveEscalador struct{ sw, sh, dw, dh int }
-
-const topeEscaladores = 32
-
-var (
-	muEscaladores sync.Mutex
-	escaladores   = map[claveEscalador]xdraw.Scaler{}
-)
 
 // recorteCover es el rectángulo de la fuente que el navegador enseña con
 // `object-fit: cover`: el mayor con la proporción de la caja, centrado.

@@ -6,6 +6,7 @@ package consulta
 import (
 	"encoding/json"
 	"math"
+	"slices"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
@@ -13,11 +14,20 @@ import (
 
 // Los tipos de origen (`ConnKind`).
 const (
-	OrigenREST     = "rest"
-	OrigenPostgres = "postgres"
-	OrigenPasarela = "gateway"
-	OrigenBases    = "bases"
+	OrigenREST      = "rest"
+	OrigenPostgres  = "postgres"
+	OrigenMySQL     = "mysql"
+	OrigenSQLServer = "sqlserver"
+	OrigenPasarela  = "gateway"
+	OrigenBases     = "bases"
 )
+
+// OrigenesSQL son las bases de datos a las que se les manda un SELECT (`SQL_KINDS`):
+// comparten formulario y consulta, y la clave de la consulta es la del tipo.
+var OrigenesSQL = []string{OrigenPostgres, OrigenMySQL, OrigenSQLServer}
+
+// EsSQL dice si ese origen es una de ellas.
+func EsSQL(clase string) bool { return slices.Contains(OrigenesSQL, clase) }
 
 // TablaExterna es `ExternalTable`: une una tabla con formato de la hoja con la conexión y
 // la consulta que la llenaron. Los datos siguen en las celdas, y la credencial la guarda el
@@ -36,12 +46,27 @@ type TablaExterna struct {
 	Procedencia *Procedencia `json:"provenance,omitempty"`
 }
 
-// Spec es `ExtQuerySpec`: qué se pide al origen. Solo uno de los cuatro.
+// Spec es `ExtQuerySpec`: qué se pide al origen. Solo uno de ellos.
 type Spec struct {
-	Rest     *Rest     `json:"rest,omitempty"`
-	Postgres *Postgres `json:"postgres,omitempty"`
-	Pasarela *Pasarela `json:"gateway,omitempty"`
-	Bases    *Bases    `json:"bases,omitempty"`
+	Rest      *Rest     `json:"rest,omitempty"`
+	Postgres  *Postgres `json:"postgres,omitempty"`
+	MySQL     *Postgres `json:"mysql,omitempty"`
+	SQLServer *Postgres `json:"sqlserver,omitempty"`
+	Pasarela  *Pasarela `json:"gateway,omitempty"`
+	Bases     *Bases    `json:"bases,omitempty"`
+}
+
+// sql es la parte de la consulta que le toca a una base de datos; nil si no lo es.
+func (s *Spec) sql(clase string) **Postgres {
+	switch clase {
+	case OrigenPostgres:
+		return &s.Postgres
+	case OrigenMySQL:
+		return &s.MySQL
+	case OrigenSQLServer:
+		return &s.SQLServer
+	}
+	return nil
 }
 
 // Rest es una petición a una API.
@@ -55,7 +80,7 @@ type Rest struct {
 	Raiz string `json:"root_path,omitempty"`
 }
 
-// Postgres es una sentencia SELECT.
+// Postgres es una sentencia SELECT, para cualquiera de las bases de datos.
 type Postgres struct {
 	SQL        string `json:"sql"`
 	Parametros []any  `json:"params,omitempty"`
@@ -75,10 +100,13 @@ func (s Spec) Clase() string {
 	switch {
 	case s.Bases != nil:
 		return OrigenBases
-	case s.Postgres != nil:
-		return OrigenPostgres
 	case s.Pasarela != nil:
 		return OrigenPasarela
+	}
+	for _, c := range OrigenesSQL {
+		if *s.sql(c) != nil {
+			return c
+		}
 	}
 	return OrigenREST
 }
@@ -138,22 +166,29 @@ func SanearSpec(crudo json.RawMessage) (Spec, bool) {
 			return Spec{}, false
 		}
 		return Spec{Pasarela: &Pasarela{Spec: g}}, true
-	case esObjeto(o["postgres"]):
-		p := objetoDe(o["postgres"])
+	}
+	for _, clase := range OrigenesSQL {
+		if !esObjeto(o[clase]) {
+			continue
+		}
+		p := objetoDe(o[clase])
 		sql, _ := textoDe(p["sql"])
 		if blanco(sql) {
 			return Spec{}, false
 		}
-		out := &Postgres{SQL: sql}
+		q := &Postgres{SQL: sql}
 		lista, _ := listaDe(p["params"])
 		for _, c := range lista {
 			var v any
 			if !esObjeto(c) && json.Unmarshal(c, &v) == nil { // solo escalares
-				out.Parametros = append(out.Parametros, v)
+				q.Parametros = append(q.Parametros, v)
 			}
 		}
-		return Spec{Postgres: out}, true
-	case esObjeto(o["rest"]):
+		var out Spec
+		*out.sql(clase) = q
+		return out, true
+	}
+	if esObjeto(o["rest"]) {
 		r := objetoDe(o["rest"])
 		out := &Rest{Parametros: textosDe(r["query"]), Cabeceras: textosDe(r["headers"]), Cuerpo: r["body"]}
 		if m, _ := textoDe(r["method"]); m == "POST" {

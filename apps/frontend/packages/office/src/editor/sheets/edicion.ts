@@ -8,14 +8,8 @@
  */
 import { entradaDeCelda, textoParaEditar } from '@sytue/formula/ligero';
 import type { NumFmt } from '../types';
-import {
-  escapeHtml,
-  parseCell,
-  rawText,
-  renderCellHtml,
-  stripHtml,
-  type CellParts,
-} from './format';
+import { escapeHtml, parseCell, rawText, renderCellHtml, stripHtml } from './format';
+import { conTexto, htmlDeTramos, leerTramos } from './tramos';
 import { regionHoja } from './numfmt-mask';
 
 /** El texto de una celda como se edita, en la celda y en la barra de fórmulas. */
@@ -41,24 +35,24 @@ export interface CeldaEscrita {
 
 function escribir(
   texto: string,
-  sobre: CellParts,
+  sobre: string,
   antes: string,
   fmt: NumFmt | undefined,
   año = new Date().getFullYear(),
 ): CeldaEscrita {
   const e = entradaDeCelda(texto, { raw: rawText(antes), formato: fmt }, regionHoja(), año);
-  const html = renderCellHtml({ ...sobre, inner: escapeHtml(e.raw) });
+  const html = conTexto(sobre, e.raw);
   return e.formato && html !== '' ? { html, formato: e.formato } : { html };
 }
 
-/** Lo que queda al escribir `texto` en una celda que tiene `antes`, con la negrita y la
+/** Lo que queda al escribir `texto` en una celda que tiene `antes`, con la letra y la
  *  alineación de esta. */
 export const escribirTexto = (
   texto: string,
   antes: string,
   fmt: NumFmt | undefined,
   año?: number,
-): CeldaEscrita => escribir(texto, parseCell(antes), antes, fmt, año);
+): CeldaEscrita => escribir(texto, antes, antes, fmt, año);
 
 /** Lo que queda al confirmar la edición de una celda, con el HTML que había en ella. */
 export function escribirHtml(
@@ -70,12 +64,18 @@ export function escribirHtml(
   const p = parseCell(html);
   // Los navegadores escriben un salto como `<br>` o abriendo un bloque, y dejan uno de más al
   // final para que se vea el cursor.
-  const texto = stripHtml(p.inner.replace(/(?<!^)<(?:div|p)\b[^>]*>/gi, '\n'))
-    .replace(/\u00a0/g, ' ')
-    .replace(/\n$/, '');
+  p.inner = p.inner
+    .replace(/(?<!^)<(?:div|p)\b[^>]*>/gi, '\n')
+    .replace(/<\/?(?:div|p)\b[^>]*>/gi, '')
+    .replace(/\u00a0/g, ' ');
+  const texto = stripHtml(p.inner).replace(/\n$/, '');
   if (texto.trim() === '') return { html: '' };
   // Una fórmula lleva dentro los colores de sus referencias: vale su texto.
   if (texto.trimStart().startsWith('=')) return escribirTexto(texto, antes, fmt, año);
-  if (/<(?!\/?(?:br|div|p)\b)[a-z]/i.test(p.inner)) return { html }; // un trozo en negrita
-  return escribir(texto, p, antes, fmt, año);
+  if (/<(?!br\b)[a-z]/i.test(p.inner)) {
+    // Un trozo en negrita. Lo que no es de `tramos.ts` se guarda como está.
+    const { tramos, entendida } = leerTramos(renderCellHtml(p));
+    return { html: entendida ? conTexto(htmlDeTramos(p.align, tramos), texto) : html };
+  }
+  return escribir(texto, renderCellHtml({ ...p, inner: escapeHtml(texto) }), antes, fmt, año);
 }

@@ -412,16 +412,16 @@ func TestLaBusquedaDiceQueFaltaUnaLetra(t *testing.T) {
 // TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante: a 390 de ancho —el teléfono
 // medido el 2026-10-04— la cabecera conserva una fila de 53 y desplaza de lado,
 // el menú se va a un cajón que saca la hamburguesa, y abajo a la derecha está el botón
-// flotante de «Crear evento» en `primary`. En la SEMANA: el mes, por debajo de 640, es
-// el mes del teléfono, sin cabecera de vista ni botón flotante (vistamescompacta_test.go).
+// flotante de «Crear evento» en `primary`. En los VARIOS DÍAS: las demás vistas, por debajo
+// de 640, son el mes del teléfono, sin cabecera de vista (vistamescompacta_test.go).
 func TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante(t *testing.T) {
 	a, w := appConVentana(t, &escrituras{})
 	// Como en la captura de producción: sin invitaciones pendientes, que meten su
 	// insignia dentro del botón y lo ensanchan.
 	a.P.Invitaciones = 0
-	// El día: por debajo de 640 el mes, la semana y la agenda son el mes del teléfono, sin
+	// Los varios días: por debajo de 640 las demás vistas son el mes del teléfono, sin
 	// cabecera de vista (vistamescompacta.go).
-	a.P.Vista = VistaDia
+	a.P.Vista = VistaDias
 	a.pintar()
 	w.Resize(fyne.NewSize(390, 740))
 	var cab *CabeceraVista
@@ -829,7 +829,7 @@ func TestElAsistenteDiceCuandoNoEntiende(t *testing.T) {
 func TestEnElTelefonoElAroDelConmutadorSeVeEntero(t *testing.T) {
 	a, w := appConVentana(t, &escrituras{})
 	a.P.Invitaciones = 0
-	a.P.Vista = VistaDia
+	a.P.Vista = VistaDias
 	a.pintar()
 	w.Resize(fyne.NewSize(390, 740))
 	var cab *CabeceraVista

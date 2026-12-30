@@ -24,6 +24,7 @@
 //
 //	<raíz>/<producto>/<id>.json              documento, estado y comentarios
 //	<raíz>/<producto>/<id>.versiones/<v>.json una versión guardada
+//	<raíz>/<producto>/<id>.medios/<huella>   un audio de su narración (medios.go)
 //
 // Un documento puede estar además anclado a un fichero del disco (`.docus`, `.docx`…):
 // ver fichero.go. Papelera, copias, plantillas, temas y bloques, en opcionales.go.
@@ -57,8 +58,9 @@ import (
 )
 
 var (
-	_ api.DocsData   = (*Biblioteca)(nil)
-	_ api.SlidesData = (*Biblioteca)(nil)
+	_ api.DocsData     = (*Biblioteca)(nil)
+	_ api.DocsRepartos = (*Biblioteca)(nil)
+	_ api.SlidesData   = (*Biblioteca)(nil)
 )
 
 // ErrProducto: el producto no es uno de los tres de la ofimática.
@@ -86,8 +88,11 @@ type Biblioteca struct {
 	mu   sync.Mutex
 	docs map[string]*registro
 	// ops es el diario de esta sesión, para DocumentOpsSince. No se guarda: sin
-	// coedición nadie más lo pide, y el estado ya las lleva aplicadas.
-	ops map[string][]api.DocOpSecuenciada
+	// coedición nadie más lo pide, y el estado ya las lleva aplicadas. De cada registro solo
+	// queda la última: lleva el documento entero, y una tarde escribiendo son cientos.
+	ops map[string][]opDiario
+	// cargado es el único documento con el estado en memoria.
+	cargado *registro
 	// ultimo es el último documento cuyo contenido se leyó o se guardó: el que está
 	// abierto en el editor, para «Guardar en la nube».
 	ultimo string
@@ -96,15 +101,23 @@ type Biblioteca struct {
 	ficheros sync.Mutex
 }
 
+type opDiario struct {
+	api.DocOpSecuenciada
+
+	clave string
+}
+
 type registro struct {
-	Formato     int              `json:"formato"`
-	Documento   api.Document     `json:"documento"`
+	Formato   int          `json:"formato"`
+	Documento api.Document `json:"documento"`
+	// Estado solo está al leer y al escribir el fichero: en memoria, el de cada documento de la
+	// biblioteca sumaba lo que ocupan todos juntos.
 	Estado      json.RawMessage  `json:"estado,omitempty"`
 	Comentarios []api.DocComment `json:"comentarios,omitempty"`
 	// Fichero es el fichero del disco al que está anclado (fichero.go); nil si ninguno.
-	Fichero   *Fichero             `json:"fichero,omitempty"`
-	estado    *model.State         // cargado a demanda
-	versiones map[string]versionEn // índice cargado a demanda
+	Fichero   *Fichero                  `json:"fichero,omitempty"`
+	estado    *model.State              // cargado a demanda (estadoDe)
+	versiones map[string]api.DocVersion // índice cargado a demanda
 }
 
 type versionEn struct {
@@ -140,7 +153,7 @@ func Abrir(raiz, producto string, p Persona) (*Biblioteca, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
-	b := &Biblioteca{dir: dir, tipo: tipo, persona: p, docs: map[string]*registro{}, ops: map[string][]api.DocOpSecuenciada{}}
+	b := &Biblioteca{dir: dir, tipo: tipo, persona: p, docs: map[string]*registro{}, ops: map[string][]opDiario{}}
 	entradas, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
@@ -159,6 +172,7 @@ func Abrir(raiz, producto string, p Persona) (*Biblioteca, error) {
 			// Un fichero que no se entiende no tumba la biblioteca: se deja donde está.
 			continue
 		}
+		r.Estado = nil
 		b.docs[r.Documento.ID] = &r
 	}
 	return b, nil
@@ -196,33 +210,76 @@ func (b *Biblioteca) vivo(id string) (*registro, error) {
 	return r, nil
 }
 
-func (r *registro) cargarEstado() (*model.State, error) {
-	if r.estado != nil {
-		return r.estado, nil
+// estadoDe es el estado del documento, que se lee del disco al pedirlo. Con b.mu.
+func (b *Biblioteca) estadoDe(r *registro) (*model.State, error) {
+	if r.estado == nil {
+		raw, err := b.leerEstado(r)
+		if err != nil {
+			return nil, err
+		}
+		s, err := model.StateFromJSON(raw)
+		if err != nil {
+			return nil, err
+		}
+		sinSecuencia(s, r.Documento.Kind)
+		r.estado = s
 	}
-	if len(r.Estado) == 0 {
-		r.estado = model.NewState()
-		return r.estado, nil
+	b.soloCargado(r)
+	return r.estado, nil
+}
+
+// soloCargado suelta el estado del documento que se usaba antes que r: todo cambio se escribe en
+// el momento, así que está en su fichero.
+func (b *Biblioteca) soloCargado(r *registro) {
+	if b.cargado != nil && b.cargado != r {
+		b.cargado.estado = nil
 	}
-	s, err := model.StateFromJSON(r.Estado)
+	b.cargado = r
+}
+
+// leerEstado es el estado tal como está en el fichero del documento.
+func (b *Biblioteca) leerEstado(r *registro) (json.RawMessage, error) {
+	raw, err := os.ReadFile(b.ruta(r.Documento.ID))
 	if err != nil {
 		return nil, err
 	}
-	r.estado = s
-	return s, nil
+	var en struct {
+		Estado json.RawMessage `json:"estado"`
+	}
+	if err := json.Unmarshal(raw, &en); err != nil {
+		return nil, fmt.Errorf("biblioteca: %s ilegible: %w", r.Documento.ID, err)
+	}
+	return en.Estado, nil
 }
+
+// sinSecuencia quita la secuencia letra a letra de la coedición, con todo lo borrado. En el
+// equipo no coedita nadie más y ocupa 250 veces lo que el texto: uno de 36.000 letras eran 9 MB,
+// que se escribían enteros en cada pausa. Manda el registro, que se guarda siempre a la vez.
+func sinSecuencia(s *model.State, tipo api.DocKind) {
+	if _, ok := s.Registers[api.DocContentKey(tipo)]; ok {
+		s.Elements = nil
+	}
+}
+
+// SoloUnEscritor es [api.DocsSoloData].
+func (b *Biblioteca) SoloUnEscritor() {}
 
 // guardar escribe el registro entero con temporal y renombrado. Con b.mu.
 func (b *Biblioteca) guardar(r *registro) error {
-	if r.estado != nil {
-		raw, err := r.estado.JSON()
-		if err != nil {
-			return err
-		}
-		r.Estado = raw
-	}
 	r.Formato = formatoRegistro
-	raw, err := json.MarshalIndent(r, "", " ")
+	sale := *r
+	var err error
+	if r.estado != nil {
+		sale.Estado, err = r.estado.JSON()
+	} else {
+		// Cambia el título o un comentario de un documento sin abrir: su estado sigue igual. Si no
+		// se puede leer no se escribe nada, que sería dejarlo vacío.
+		sale.Estado, err = b.leerEstado(r)
+	}
+	if err != nil {
+		return err
+	}
+	raw, err := json.MarshalIndent(&sale, "", " ")
 	if err != nil {
 		return err
 	}
@@ -330,11 +387,12 @@ func (b *Biblioteca) CreateDocumentFromSource(ctx context.Context, kind api.DocK
 	r := &registro{Documento: api.Document{
 		ID: uuid.NewString(), Kind: kind, Title: titulo, OwnerSub: b.persona.ID,
 		CreatedAt: ahora, UpdatedAt: ahora, SourceRef: fuente,
-	}}
+	}, estado: model.NewState()}
 	if err := b.guardar(r); err != nil {
 		return api.Document{}, false, err
 	}
 	b.docs[r.Documento.ID] = r
+	b.soloCargado(r)
 	return r.Documento, true, nil
 }
 
@@ -388,9 +446,9 @@ func Importar(nombre string, datos []byte, comentarios bool) (api.Importado, err
 	if err != nil {
 		return api.Importado{}, err
 	}
-	out := api.Importado{Kind: api.DocKind(res.Kind), Title: res.Title, Content: res.Content, Template: res.Template, Truncated: res.Truncated, Lost: res.Lost}
+	out := api.Importado{Kind: api.DocKind(res.Kind), Title: res.Title, Content: res.Content, Template: res.Template, Truncated: res.Truncated, Lost: res.Lost, Media: res.Media, Macros: res.Macros}
 	for _, c := range res.Comments {
-		ic := api.ImportadoComentario{ID: c.ID, ParentID: c.ParentID, Text: c.Text, Quote: c.Quote, Anchored: c.Anchored, Resolved: c.Resolved}
+		ic := api.ImportadoComentario{ID: c.ID, ParentID: c.ParentID, Text: c.Text, Quote: c.Quote, Anchored: c.Anchored, Resolved: c.Resolved, Slide: c.Slide}
 		if c.Cell != nil {
 			ic.Cell = &api.ImportadoCelda{Hoja: c.Cell.Hoja, Fila: c.Cell.Fila, Col: c.Cell.Col, Text: c.Cell.Text}
 		}
@@ -442,6 +500,8 @@ func (b *Biblioteca) ImportComments(_ context.Context, id string, comentarios []
 			datos = map[string]string{"mark": c.ID, "text": recortar(c.Quote, maxCitaImportada)}
 		case c.Cell != nil:
 			datos = ancla.DeCelda(c.Cell.Hoja, c.Cell.Fila, c.Cell.Col, c.Cell.Text)
+		case c.Slide != "":
+			datos = ancla.DeDiapo(c.Slide, c.Quote)
 		}
 		var anchor json.RawMessage
 		if datos != nil {
@@ -514,7 +574,7 @@ func (b *Biblioteca) contenido(id, clave string) (api.DocContent, error) {
 		return api.DocContent{}, err
 	}
 	b.ultimo = id
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
 	if err != nil {
 		return api.DocContent{}, err
 	}
@@ -544,24 +604,18 @@ func (b *Biblioteca) aplicar(id string, ops []model.Op, actor string, baseSeq in
 	if comprobar && baseSeq > 0 && r.Documento.Seq > baseSeq {
 		return 0, &api.Error{Status: http.StatusConflict, URL: "/documents/" + id + "/ops"}
 	}
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
 	if err != nil {
 		return 0, err
 	}
 	// Se trabaja sobre una copia: si una op falla, el documento queda como estaba.
-	raw, err := st.JSON()
-	if err != nil {
-		return 0, err
-	}
-	copia, err := model.StateFromJSON(raw)
-	if err != nil {
-		return 0, err
-	}
+	copia := st.Clone()
+	lote := copia.EnLote()
 	if actor == "" {
 		actor = b.persona.ID
 	}
 	seq := r.Documento.Seq
-	var diario []api.DocOpSecuenciada
+	var diario []opDiario
 	for _, op := range ops {
 		if op.Dot.Actor == "" {
 			op.Dot.Actor = actor
@@ -572,7 +626,7 @@ func (b *Biblioteca) aplicar(id string, ops []model.Op, actor string, baseSeq in
 		if op.Dot.Counter == 0 {
 			op.Dot.Counter = op.Lamport
 		}
-		if _, err := copia.Apply(op); err != nil {
+		if _, err := lote.Apply(op); err != nil {
 			return 0, err
 		}
 		seq++
@@ -581,7 +635,7 @@ func (b *Biblioteca) aplicar(id string, ops []model.Op, actor string, baseSeq in
 		if err != nil {
 			return 0, err
 		}
-		diario = append(diario, api.DocOpSecuenciada{Seq: seq, Actor: op.Dot.Actor, Op: rawOp})
+		diario = append(diario, opDiario{api.DocOpSecuenciada{Seq: seq, Actor: op.Dot.Actor, Op: rawOp}, op.Key})
 	}
 	antes, antesSeq, antesFecha := r.estado, r.Documento.Seq, r.Documento.UpdatedAt
 	r.estado = copia
@@ -591,7 +645,9 @@ func (b *Biblioteca) aplicar(id string, ops []model.Op, actor string, baseSeq in
 		r.estado, r.Documento.Seq, r.Documento.UpdatedAt = antes, antesSeq, antesFecha
 		return 0, err
 	}
-	b.ops[id] = append(b.ops[id], diario...)
+	b.ops[id] = append(slices.DeleteFunc(b.ops[id], func(vieja opDiario) bool {
+		return vieja.clave != "" && slices.ContainsFunc(diario, func(nueva opDiario) bool { return nueva.clave == vieja.clave })
+	}), diario...)
 	return seq, nil
 }
 
@@ -625,33 +681,10 @@ func (b *Biblioteca) SaveDocumentContent(_ context.Context, id, clave, valor str
 	return b.aplicar(id, ops, dot.Actor, baseSeq, true)
 }
 
-// SaveDocumentCoedition escribe las operaciones por carácter y el registro que las acompaña.
-func (b *Biblioteca) SaveDocumentCoedition(_ context.Context, id, clave, valor string, dot api.DocDot, lamport uint64, autoritativo bool, chars []coedicion.Op) (int64, error) {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if dot.Actor == "" {
-		dot.Actor = b.persona.ID
-	}
-	ops := make([]model.Op, 0, len(chars)+2)
-	for _, c := range chars {
-		raw, err := json.Marshal(c)
-		if err != nil {
-			return 0, err
-		}
-		var op model.Op
-		if err := json.Unmarshal(raw, &op); err != nil {
-			return 0, err
-		}
-		if op.Lamport == 0 {
-			op.Lamport = max(lamport, 1)
-		}
-		ops = append(ops, op)
-	}
-	reg, err := opsDeRegistro(clave, valor, dot, lamport, autoritativo)
-	if err != nil {
-		return 0, err
-	}
-	return b.aplicar(id, append(ops, reg...), dot.Actor, 0, false)
+// SaveDocumentCoedition guarda el texto y no la secuencia por carácter, que aquí no lee nadie (ver
+// sinSecuencia).
+func (b *Biblioteca) SaveDocumentCoedition(ctx context.Context, id, clave, valor string, dot api.DocDot, lamport uint64, _ bool, _ []coedicion.Op) (int64, error) {
+	return b.SaveDocumentContent(ctx, id, clave, valor, dot, lamport, true, 0)
 }
 
 // Ultimo devuelve el documento abierto más reciente (id y título); "" si ninguno.
@@ -674,7 +707,7 @@ func (b *Biblioteca) DocumentOpsSince(_ context.Context, id string, desde int64)
 	var out []api.DocOpSecuenciada
 	for _, op := range b.ops[id] {
 		if op.Seq > desde {
-			out = append(out, op)
+			out = append(out, op.DocOpSecuenciada)
 		}
 	}
 	return out, nil
@@ -737,11 +770,11 @@ func (b *Biblioteca) SaveDocumentChecked(_ context.Context, id, clave, valor str
 }
 
 // cargarVersiones lee el índice de versiones de r. Con b.mu.
-func (b *Biblioteca) cargarVersiones(r *registro) (map[string]versionEn, error) {
+func (b *Biblioteca) cargarVersiones(r *registro) (map[string]api.DocVersion, error) {
 	if r.versiones != nil {
 		return r.versiones, nil
 	}
-	r.versiones = map[string]versionEn{}
+	r.versiones = map[string]api.DocVersion{}
 	dir := b.rutaVersiones(r.Documento.ID)
 	entradas, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -760,7 +793,7 @@ func (b *Biblioteca) cargarVersiones(r *registro) (map[string]versionEn, error) 
 		}
 		var v versionEn
 		if json.Unmarshal(raw, &v) == nil && v.Version.ID != "" {
-			r.versiones[v.Version.ID] = v
+			r.versiones[v.Version.ID] = v.Version // el contenido, al restaurarla: cada una es el documento entero
 		}
 	}
 	return r.versiones, nil
@@ -780,7 +813,7 @@ func (b *Biblioteca) DocumentVersions(_ context.Context, id string) ([]api.DocVe
 	}
 	out := make([]api.DocVersion, 0, len(vs))
 	for _, v := range vs {
-		out = append(out, v.Version)
+		out = append(out, v)
 	}
 	slices.SortFunc(out, func(a, c api.DocVersion) int {
 		if x := c.CreatedAt.Compare(a.CreatedAt); x != 0 {
@@ -799,7 +832,7 @@ func (b *Biblioteca) CreateDocumentVersion(_ context.Context, id, label string) 
 	if err != nil {
 		return api.DocVersion{}, err
 	}
-	st, err := r.cargarEstado()
+	st, err := b.estadoDe(r)
 	if err != nil {
 		return api.DocVersion{}, err
 	}
@@ -819,7 +852,7 @@ func (b *Biblioteca) CreateDocumentVersion(_ context.Context, id, label string) 
 	if err := EscribirAtomico(filepath.Join(b.rutaVersiones(id), v.Version.ID+".json"), enc); err != nil {
 		return api.DocVersion{}, err
 	}
-	vs[v.Version.ID] = v
+	vs[v.Version.ID] = v.Version
 	return v.Version, nil
 }
 
@@ -831,26 +864,14 @@ func (b *Biblioteca) RestoreDocumentVersion(_ context.Context, id, version strin
 	if err != nil {
 		return err
 	}
-	vs, err := b.cargarVersiones(r)
-	if err != nil {
-		return err
-	}
-	v, ok := vs[version]
-	if !ok {
-		return noEncontrado(id)
-	}
-	snap, err := model.StateFromJSON(v.Estado)
-	if err != nil {
-		return err
-	}
-	st, err := r.cargarEstado()
-	if err != nil {
-		return err
-	}
 	clave := api.DocContentKey(r.Documento.Kind)
-	var valor string
-	if reg, ok := snap.Registers[clave]; ok {
-		_ = json.Unmarshal(reg.Value, &valor)
+	valor, err := b.contenidoDeVersion(r, id, version)
+	if err != nil {
+		return err
+	}
+	st, err := b.estadoDe(r)
+	if err != nil {
+		return err
 	}
 	lam := st.Lamport + 1
 	ops, err := opsDeRegistro(clave, valor, api.DocDot{Actor: b.persona.ID, Counter: lam}, lam, r.Documento.Kind == api.DocText)
@@ -861,21 +882,67 @@ func (b *Biblioteca) RestoreDocumentVersion(_ context.Context, id, version strin
 	return err
 }
 
-// ExportDocument exporta a formato con `office/model`, como el servicio.
-func (b *Biblioteca) ExportDocument(_ context.Context, id, formato string, plantilla bool, accesible *bool) ([]byte, error) {
+// DocumentVersionContent es el contenido del documento en una de sus versiones.
+func (b *Biblioteca) DocumentVersionContent(_ context.Context, id, version string) (string, error) {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	r, err := b.vivo(id)
 	if err != nil {
-		b.mu.Unlock()
-		return nil, err
+		return "", err
 	}
-	st, err := r.cargarEstado()
+	return b.contenidoDeVersion(r, id, version)
+}
+
+func (b *Biblioteca) contenidoDeVersion(r *registro, id, version string) (string, error) {
+	vs, err := b.cargarVersiones(r)
 	if err != nil {
-		b.mu.Unlock()
-		return nil, err
+		return "", err
 	}
-	raw, err := st.JSON()
-	titulo, kind := r.Documento.Title, model.Kind(r.Documento.Kind)
+	if _, ok := vs[version]; !ok {
+		return "", noEncontrado(id)
+	}
+	enc, err := os.ReadFile(filepath.Join(b.rutaVersiones(id), version+".json"))
+	if err != nil {
+		return "", err
+	}
+	var v versionEn
+	if err := json.Unmarshal(enc, &v); err != nil {
+		return "", err
+	}
+	snap, err := model.StateFromJSON(v.Estado)
+	if err != nil {
+		return "", err
+	}
+	return snap.ContentString(api.DocContentKey(r.Documento.Kind)), nil
+}
+
+// porExportar es la copia de un documento que se convierte fuera del cerrojo.
+type porExportar struct {
+	kind           model.Kind
+	titulo, idioma string
+	estado         *model.State
+	comentarios    []model.Comment
+}
+
+func (b *Biblioteca) porExportar(id string) (porExportar, error) {
+	out, raw, err := b.leerPorExportar(id)
+	if err == nil {
+		out.estado, err = model.StateFromJSON(raw)
+	}
+	return out, err
+}
+
+func (b *Biblioteca) leerPorExportar(id string) (porExportar, []byte, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	r, err := b.vivo(id)
+	if err != nil {
+		return porExportar{}, nil, err
+	}
+	st, err := b.estadoDe(r)
+	if err != nil {
+		return porExportar{}, nil, err
+	}
 	comentarios := make([]model.Comment, 0, len(r.Comentarios))
 	for _, c := range r.Comentarios {
 		var padre *string
@@ -885,29 +952,43 @@ func (b *Biblioteca) ExportDocument(_ context.Context, id, formato string, plant
 		}
 		comentarios = append(comentarios, model.Comment{ID: c.ID, DocumentID: id, ParentID: padre, AuthorSub: c.AuthorSub, AuthorName: c.AuthorName, Anchor: c.Anchor, Body: c.Body, Resolved: c.Resolved, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt})
 	}
-	idioma := cmp.Or(b.Idioma, "es")
-	b.mu.Unlock()
-	if err != nil {
-		return nil, err
-	}
-	// La conversión, fuera del cerrojo y sobre una copia del estado.
-	copia, err := model.StateFromJSON(raw)
+	raw, err := st.JSON()
+	return porExportar{
+		kind: model.Kind(r.Documento.Kind), titulo: r.Documento.Title, idioma: cmp.Or(b.Idioma, "es"), comentarios: comentarios,
+	}, raw, err
+}
+
+// ExportDocument exporta a formato con `office/model`, como el servicio.
+func (b *Biblioteca) ExportDocument(_ context.Context, id, formato string, plantilla bool, accesible *bool) ([]byte, error) {
+	doc, err := b.porExportar(id)
 	if err != nil {
 		return nil, err
 	}
 	f := model.BlobFormat(formato)
 	if f == model.FormatPDF && !plantilla && (accesible == nil || *accesible) {
-		datos, _, err := model.ExportPDFAccesible(kind, titulo, idioma, copia)
+		datos, _, err := model.ExportPDFAccesible(doc.kind, doc.titulo, doc.idioma, doc.estado)
 		return datos, err
 	}
-	datos, _, _, err := model.ExportWithComments(kind, titulo, copia, f, comentarios)
+	if err := model.CargarMedios(doc.kind, doc.estado, f, b.lectorDeMedios(id)); err != nil {
+		return nil, err
+	}
+	datos, _, _, err := model.ExportWithComments(doc.kind, doc.titulo, doc.estado, f, doc.comentarios)
 	if err != nil {
 		return nil, err
 	}
 	if plantilla {
-		datos, _, _, err = model.ComoPlantilla(kind, f, datos)
+		datos, _, _, err = model.ComoPlantilla(doc.kind, f, datos)
 	}
 	return datos, err
+}
+
+// ExportarReparto exporta una presentación a PDF con lo elegido ([model.ImpresionDiapos]).
+func (b *Biblioteca) ExportarReparto(_ context.Context, id string, que model.ImpresionDiapos) ([]byte, error) {
+	doc, err := b.porExportar(id)
+	if err != nil {
+		return nil, err
+	}
+	return model.ExportReparto(doc.kind, doc.titulo, doc.idioma, que, doc.estado)
 }
 
 // DocumentSharing: nada compartido en local.
@@ -975,6 +1056,15 @@ func (b *Biblioteca) CreateAnchoredDocumentComment(_ context.Context, id, cuerpo
 
 // CreateCellDocumentComment añade un comentario anclado a una celda.
 func (b *Biblioteca) CreateCellDocumentComment(_ context.Context, id, cuerpo string, a api.AnclaCelda) (api.DocComment, error) {
+	raw, err := json.Marshal(a)
+	if err != nil {
+		return api.DocComment{}, err
+	}
+	return b.crearComentario(id, "", cuerpo, raw)
+}
+
+// CreateSlideDocumentComment añade un comentario anclado a una diapositiva.
+func (b *Biblioteca) CreateSlideDocumentComment(_ context.Context, id, cuerpo string, a api.AnclaDiapo) (api.DocComment, error) {
 	raw, err := json.Marshal(a)
 	if err != nil {
 		return api.DocComment{}, err

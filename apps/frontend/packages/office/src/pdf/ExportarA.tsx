@@ -32,7 +32,7 @@ import {
 import { mensajeDeError } from './errores';
 import type { FuentePdf } from './fuente';
 import type { Aplicar } from './Paneles';
-import { descargarBlob } from './imagenes';
+import { descargarBlob } from '../lib/blob';
 import { paginasPedidas } from './visor';
 
 type Formato = OpcionesDeExportar['formato'];

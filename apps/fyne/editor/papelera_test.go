@@ -140,15 +140,6 @@ func TestLaPapeleraVaEnLaCabecera(t *testing.T) {
 // junto a la papelera, parta o no; por debajo se pliega con su lema y la papelera
 // conserva su blanco táctil. En los dos casos, también al volver de un ancho al otro.
 func TestElTituloDeCalcusCabeCompletoJuntoALaPapelera(t *testing.T) {
-	marco := tema.EsMarco()
-	tema.ElegirForma("marco")
-	t.Cleanup(func() {
-		if marco {
-			tema.ElegirForma("marco")
-		} else {
-			tema.ElegirForma("carril")
-		}
-	})
 	defer ui.TactilDePrueba(true)()
 	for _, loc := range []i18n.Locale{"es", "fi"} {
 		t.Run(string(loc), func(t *testing.T) {

@@ -258,8 +258,7 @@ func (p *Pantalla) alDesplazar() {
 		centro := en.Y + p.desplazar.Size().Height/2
 		if h := hojaEn(p.hojas, centro, p.PaginaActual); h != nil {
 			n := h.Numero()
-			p.pedirLote(max(1, n-1))
-			p.pedirLote(min(p.Contenido.Total, n+paginasAntes))
+			p.pedirCerca(n)
 			if n != p.PaginaActual {
 				p.PaginaActual = n
 				p.refrescarPagina()
@@ -352,18 +351,6 @@ func (p *Pantalla) marcosALaVista() {
 	for _, h := range p.hojas {
 		if h.marco != nil {
 			h.marco.opcionesALaVista()
-		}
-	}
-}
-
-// soltarLoLejano tira lo pintado de las páginas que ya no están cerca: es una copia de su dibujo,
-// y se vuelve a hacer al llegar a ellas.
-func (p *Pantalla) soltarLoLejano(n int) {
-	for _, h := range p.hojas {
-		if d := h.Numero() - n; d > 2*paginasLote || -d > 2*paginasLote {
-			h.mu.Lock()
-			h.hecha = nil
-			h.mu.Unlock()
 		}
 	}
 }
@@ -581,10 +568,7 @@ func (p *Pantalla) ponerZoomY(z float64, volver func()) {
 // redibujar vuelve a pedir la vista; lo que hay en las hojas se queda hasta que llega.
 func (p *Pantalla) redibujar() {
 	p.olvidarDibujos()
-	p.enCada(func() {
-		p.pedirLote(max(1, p.PaginaActual-1))
-		p.pedirLote(min(p.Contenido.Total, p.PaginaActual+paginasAntes))
-	})
+	p.enCada(func() { p.pedirCerca(p.PaginaActual) })
 	p.seguirTintas()
 }
 
@@ -594,9 +578,20 @@ func (p *Pantalla) olvidarDibujos() {
 		p.viejas = map[int]image.Image{}
 	}
 	maps.Copy(p.viejas, p.imagenes)
-	p.imagenes, p.fallidas, p.pidiendo = map[int]image.Image{}, map[int]bool{}, map[int]bool{}
+	p.imagenes, p.fallidas = map[int]image.Image{}, map[int]bool{}
 	p.escala = 0
+	p.pararDibujos()
+}
+
+// pararDibujos deja de dibujar lo que viene de camino. Antes se acababa y se tiraba: al ampliar varias
+// veces seguidas, o cerrar a mitad, se hacían enteras páginas de decenas de megas que nadie iba a ver.
+func (p *Pantalla) pararDibujos() {
 	p.tanda++
+	p.pidiendo = map[int]bool{}
+	if p.pararTanda != nil {
+		p.pararTanda()
+		p.pararTanda = nil
+	}
 }
 
 // escalaDeDibujo es a cuántos píxeles por punto se piden las páginas que lo admiten.

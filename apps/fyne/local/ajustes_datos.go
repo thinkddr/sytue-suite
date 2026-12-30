@@ -129,7 +129,7 @@ func (l *App) textoCifrado(r discocifrado.Resultado) string {
 // mismo con que escucha su copia única (instancia.go), que sin metadatos de empaquetado
 // es el de la app.
 func (l *App) carpetaPropia() string {
-	return strings.TrimPrefix(idDeCopia(l.A), espacio.PrefijoID)
+	return strings.TrimPrefix(l.idDeCopia(), espacio.PrefijoID)
 }
 
 // otrasApps son las demás apps de la edición, por su carpeta.

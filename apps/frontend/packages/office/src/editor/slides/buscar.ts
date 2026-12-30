@@ -12,12 +12,13 @@
  * los casos de test/vectores/diapos-funciones.json).
  */
 import { matchIndices, type MatchOptions } from '../canvas/exec';
+import { ATRIBUTO_ECUACION } from '../ecuaciones';
 import type { Slide, SlideBox } from '../types';
 
 /** Etiquetas que cortan el texto: lo de antes y lo de después no son la misma línea. */
 const CORTE =
   /^<\/?(?:p|div|h[1-6]|li|ul|ol|table|thead|tbody|tfoot|tr|td|th|blockquote|pre|br|hr)\b/i;
-const TROZO = /<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|</g;
+export const TROZO = /<(?:"[^"]*"|'[^']*'|[^>"'])*>|[^<]+|</g;
 const ENTIDADES: Readonly<Record<string, string>> = {
   amp: '&',
   lt: '<',
@@ -67,12 +68,14 @@ function trocear(html: string): { trozos: Trozo[]; texto: string } {
 /** El texto de un HTML, con un salto entre párrafos, celdas y líneas. */
 export const textoDeHtml = (html: string): string => trocear(html).texto;
 
-/** Cambia `[desde, hasta)` del texto de un HTML por `por`, con el formato de su primera letra. */
+/** Cambia `[desde, hasta)` del texto de un HTML por `por`, con el formato de su primera letra. Una
+ *  ecuación se queda como está: lo que se lee de ella sale de su LaTeX. */
 export function sustituirEnHtml(html: string, desde: number, hasta: number, por: string): string {
   let pendiente: string | null = por;
   return trocear(html)
-    .trozos.map(({ crudo, texto, en }) => {
+    .trozos.map(({ crudo, texto, en }, i, todos) => {
       if (texto === null || en >= hasta || en + texto.length <= desde) return crudo;
+      if (todos[i - 1]?.crudo.includes(ATRIBUTO_ECUACION)) return crudo;
       const nuevo =
         texto.slice(0, Math.max(0, desde - en)) + (pendiente ?? '') + texto.slice(hasta - en);
       pendiente = null;

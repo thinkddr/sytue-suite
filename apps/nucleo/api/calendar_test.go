@@ -252,8 +252,9 @@ func TestLosCamposDeCalendarSonLosDelServicio(t *testing.T) {
 		// Los recordatorios del evento: en el cuerpo, y en la respuesta del evento suelto.
 		"Reminders *[]int `json:\"reminders\"`", "Reminders []int `json:\"reminders\"`", `eventConRecordatorios{Event: ev, Reminders: rec}`,
 		// El recordatorio vencido, con los nombres de reminderDTO.
-		"EventID   uuid.UUID `json:\"event_id\"`", "Summary   string    `json:\"summary\"`",
-		"DTStart   time.Time `json:\"dtstart\"`", "TriggerAt time.Time `json:\"trigger_at\"`", `"reminders": out`,
+		"EventID   uuid.UUID  `json:\"event_id\"`", "Summary   string     `json:\"summary\"`",
+		"Location  string     `json:\"location,omitempty\"`", "AllDay    bool       `json:\"all_day,omitempty\"`",
+		"DTStart   time.Time  `json:\"dtstart\"`", "TriggerAt time.Time  `json:\"trigger_at\"`", `"reminders": reminderDTOs(rems)`,
 	} {
 		if !strings.Contains(manejadores, literal) {
 			t.Errorf("services/calendar/internal/http/handlers.go ya no dice %s", literal)
@@ -263,7 +264,7 @@ func TestLosCamposDeCalendarSonLosDelServicio(t *testing.T) {
 	for _, ruta := range []string{
 		`"/calendars"`, `"/calendars/{id}/instances"`, `"/calendars/{id}/events"`, `api.Delete("/events/{id}"`, `api.Put("/events/{id}"`,
 		`api.Get("/events/{id}"`, `api.Get("/invitations"`, `api.Post("/invitations/{id}/respond"`,
-		`api.Get("/reminders/due"`, `api.Post("/reminders/{id}/dismiss"`, `api.Get("/calendars/shared-with-me"`,
+		`api.Get("/reminders/due"`, `api.Get("/reminders/upcoming"`, `api.Post("/reminders/{id}/dismiss"`, `api.Get("/calendars/shared-with-me"`,
 	} {
 		if !strings.Contains(rutas, ruta) {
 			t.Errorf("services/calendar ya no monta %s", ruta)

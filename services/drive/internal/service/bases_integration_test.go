@@ -58,7 +58,7 @@ func TestExportarVistaDeBases(t *testing.T) {
 		}
 	}
 	if lecturas.Load() != 0 {
-		t.Error("un secreto que no es token de conexión salió hacia Sytue Bases")
+		t.Error("un secreto que no es token de conexión salió hacia Sytue Dashboards")
 	}
 	// Otra organización con el mismo token: Bases la rechaza (el de mentira, como el de verdad).
 	if _, _, err := svc.ExportarVistaDeBases(tenancy.Into(context.Background(), tenancy.Tenant{Slug: "globex"}), root.ID, tokenDeBases, "gus"); !errors.Is(err, ErrConexionBases) {

@@ -27,10 +27,16 @@
 "widgets.recent" = "Nedavno";
 "widgets.albums" = "Albumi";
 "widgets.noEventsToday" = "Za danes ni nič na sporedu.";
+"widgets.noUpcoming" = "Ni prihajajočih dogodkov";
+"widgets.events" = "Današnji dogodki";
+"widgets.withEvents" = "Z dogodki";
+"widgets.toSign" = "Za podpis";
 "widgets.greetingMorning" = "Dobro jutro";
 "widgets.greetingAfternoon" = "Dober dan";
 "widgets.greetingEvening" = "Dober večer";
 "widgets.complete" = "Dokončaj";
+"widgets.sampleMeeting" = "Sestanek ekipe";
+"widgets.sampleLunch" = "Kosilo";
 "app.bases.description" = "Skupne relacijske tabele";
 "app.sheets.description" = "Preglednice";
 "app.calendar.description" = "Dogodki, opomniki in povabila";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotografije, albumi in urejanje";
 "app.rooms.description" = "Kanali, sporočila in klici";
 "dataflow.item.files" = "Datoteke";
-"dataflow.item.events" = "Koledar";
 "dataflow.item.documents" = "Dokumenti";
 "dataflow.item.contacts" = "Stiki";
 "widgets.updatedAgo" = "Posodobljeno %@";

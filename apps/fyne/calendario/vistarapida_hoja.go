@@ -59,7 +59,7 @@ func (a *App) abrirVistaRapidaHoja(c fyne.Canvas, o Ocurrencia) {
 	}
 	pie := container.New(pieLayout, pieObjs...)
 	d = ui.NuevoDialogo(resumenDe(o, p.t("event.untitled", nil)), nil).Con(ui.DialogoSM, pie)
-	ancho := ui.AnchoCuerpoDialogo(d, c.Size())
+	ancho := ui.AnchoCuerpoDialogo(d, ui.AreaUtil(c))
 	hijos := []fyne.CanvasObject{container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, p.detalleHoja(o, ancho, v)...)}
 	if inv := p.seccionInvitados(o.Event, ancho, tema.TextoSM); inv != nil {
 		hijos = append(hijos, inv)

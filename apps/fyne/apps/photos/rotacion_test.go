@@ -16,6 +16,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 var rotacionesPhotos = []fyne.Size{
@@ -72,8 +73,8 @@ func TestElEditorSeAdaptaAlGirarSinPerderLaEdicion(t *testing.T) {
 	a.AbrirEditor(fotosDePrueba(1)[0], "")
 	t.Cleanup(a.cerrarEditor)
 	e := a.ed
-	e.cargando, e.original = false, bandas(80, 60)
-	e.receta = conValor(e.receta, api.PasoContraste, 0.3)
+	e.cargando, e.original = false, render.NRGBA(bandas(80, 60))
+	e.historial = e.editar(conValor(e.receta, api.PasoContraste, 0.3), "")
 	e.peticion.PonerTexto("Un poco más de luz")
 	peticion, lienzo := e.peticion, e.lienzo
 	for i, tam := range rotacionesPhotos {
@@ -158,7 +159,7 @@ func TestLosMandosDelEditorSeAlcanzanTrasGirar(t *testing.T) {
 			Foto: fotosDePrueba(1)[0], Sucia: true,
 			AlVolver: func() { vueltas++ }, AlGuardar: func() { guardados++ },
 		})
-		cab.Resize(fyne.NewSize(tam.Width-2*RellenoVisorX, ui.SueloTactil(LadoMandoVisor)))
+		cab.Resize(fyne.NewSize(tam.Width-2*rellenoCabecera(tam.Width < ui.CorteMD), ui.SueloTactil(LadoMandoVisor)))
 		var objetos []fyne.CanvasObject
 		tira, desliza := cab.(*ui.TiraDeslizable)
 		if desliza {

@@ -48,6 +48,7 @@ func (z *zonaEdicion) vigilarTeclado() {
 	go func() {
 		reloj := time.NewTicker(intervaloTeclado)
 		defer reloj.Stop()
+		ultimo := float32(-1)
 		for {
 			select {
 			case <-parar:
@@ -55,6 +56,10 @@ func (z *zonaEdicion) vigilarTeclado() {
 			case <-reloj.C:
 			}
 			alto := medir(c)
+			if alto == ultimo {
+				continue // sin cambios no se despierta al hilo de la interfaz, diez veces por segundo
+			}
+			ultimo = alto
 			fyne.Do(func() {
 				if z.pararTeclado == parar { // si no, ha llegado tarde: ya no se escribe
 					z.e.ponerTeclado(alto)

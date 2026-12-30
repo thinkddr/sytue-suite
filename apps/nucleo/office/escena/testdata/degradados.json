@@ -1,0 +1,246 @@
+{
+  "buenos": [
+    {
+      "v": "linear:0:#2563EB@0,#7C3AED@100",
+      "texto": "linear:0:#2563EB@0,#7C3AED@100",
+      "medio": "#514FEC",
+      "pintura": "url(#dg1b557f15)",
+      "defs": "<defs><linearGradient id=\"dg1b557f15\" x1=\"0\" y1=\"0.5\" x2=\"1\" y2=\"0.5\"><stop offset=\"0%\" stop-color=\"#2563EB\"/><stop offset=\"100%\" stop-color=\"#7C3AED\"/></linearGradient></defs>",
+      "pdf": "<< /ShadingType 2 /Coords [0 0.5 1 0.5] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0.145 0.388 0.922] /C1 [0.486 0.227 0.929] /N 1 >>] /Bounds [] /Encode [0 1] >> >>"
+    },
+    {
+      "v": "linear:45:#ffffff@0,#2563eb@100",
+      "texto": "linear:45:#FFFFFF@0,#2563EB@100",
+      "medio": "#92B1F5",
+      "pintura": "url(#dg9879f789)",
+      "defs": "<defs><linearGradient id=\"dg9879f789\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#2563EB\"/></linearGradient></defs>",
+      "pdf": "<< /ShadingType 2 /Coords [0 0 1 1] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.145 0.388 0.922] /N 1 >>] /Bounds [] /Encode [0 1] >> >>"
+    },
+    {
+      "v": "linear:90:#0A0A0A@20,#FFFFFF@80",
+      "texto": "linear:90:#0A0A0A@20,#FFFFFF@80",
+      "medio": "#858585",
+      "pintura": "url(#dg38eb8316)",
+      "defs": "<defs><linearGradient id=\"dg38eb8316\" x1=\"0.5\" y1=\"0\" x2=\"0.5\" y2=\"1\"><stop offset=\"20%\" stop-color=\"#0A0A0A\"/><stop offset=\"80%\" stop-color=\"#FFFFFF\"/></linearGradient></defs>",
+      "pdf": "<< /ShadingType 2 /Coords [0.5 0 0.5 1] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0.039 0.039 0.039] /C1 [0.039 0.039 0.039] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [0.039 0.039 0.039] /C1 [1 1 1] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [1 1 1] /N 1 >>] /Bounds [0.2 0.8] /Encode [0 1 0 1 0 1] >> >>"
+    },
+    {
+      "v": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "texto": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "medio": "#A96E1F",
+      "pintura": "url(#dgfcb10172)",
+      "defs": "<defs><linearGradient id=\"dgfcb10172\" x1=\"1.1022\" y1=\"0.7192\" x2=\"-0.1022\" y2=\"0.2808\"><stop offset=\"0%\" stop-color=\"#DC2626\"/><stop offset=\"50%\" stop-color=\"#D97706\"/><stop offset=\"50%\" stop-color=\"#D97706\"/><stop offset=\"100%\" stop-color=\"#16A34A\"/></linearGradient></defs>",
+      "pdf": "<< /ShadingType 2 /Coords [1.1022 0.7192 -0.1022 0.2808] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0.863 0.149 0.149] /C1 [0.851 0.467 0.024] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [0.851 0.467 0.024] /C1 [0.086 0.639 0.29] /N 1 >>] /Bounds [0.5] /Encode [0 1 0 1] >> >>"
+    },
+    {
+      "v": "linear:315:#16A34A@100,#DC2626@0",
+      "texto": "linear:315:#DC2626@0,#16A34A@100",
+      "medio": "#796538",
+      "pintura": "url(#dg69b5c801)",
+      "defs": "<defs><linearGradient id=\"dg69b5c801\" x1=\"0\" y1=\"1\" x2=\"1\" y2=\"0\"><stop offset=\"0%\" stop-color=\"#DC2626\"/><stop offset=\"100%\" stop-color=\"#16A34A\"/></linearGradient></defs>",
+      "pdf": "<< /ShadingType 2 /Coords [0 1 1 0] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [0.863 0.149 0.149] /C1 [0.086 0.639 0.29] /N 1 >>] /Bounds [] /Encode [0 1] >> >>"
+    },
+    {
+      "v": "radial:#FFFFFF@0,#2563EB@100",
+      "texto": "radial:#FFFFFF@0,#2563EB@100",
+      "medio": "#92B1F5",
+      "pintura": "url(#dg1abd36e2)",
+      "defs": "<defs><radialGradient id=\"dg1abd36e2\" cx=\"0.5\" cy=\"0.5\" r=\"0.7071\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#2563EB\"/></radialGradient></defs>",
+      "pdf": "<< /ShadingType 3 /Coords [0.5 0.5 0 0.5 0.5 0.7071] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.145 0.388 0.922] /N 1 >>] /Bounds [] /Encode [0 1] >> >>"
+    },
+    {
+      "v": "radial:#FFFFFF@0,#2563EB@33,#0A0A0A@100",
+      "texto": "radial:#FFFFFF@0,#2563EB@33,#0A0A0A@100",
+      "medio": "#405FA3",
+      "pintura": "url(#dg1fec6f40)",
+      "defs": "<defs><radialGradient id=\"dg1fec6f40\" cx=\"0.5\" cy=\"0.5\" r=\"0.7071\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"33%\" stop-color=\"#2563EB\"/><stop offset=\"100%\" stop-color=\"#0A0A0A\"/></radialGradient></defs>",
+      "pdf": "<< /ShadingType 3 /Coords [0.5 0.5 0 0.5 0.5 0.7071] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.145 0.388 0.922] /N 1 >> << /FunctionType 2 /Domain [0 1] /C0 [0.145 0.388 0.922] /C1 [0.039 0.039 0.039] /N 1 >>] /Bounds [0.33] /Encode [0 1 0 1] >> >>"
+    }
+  ],
+  "malos": [
+    "",
+    "#2563EB",
+    "transparent",
+    "linear:45:#2563EB@0",
+    "linear:360:#2563EB@0,#7C3AED@100",
+    "linear:-5:#2563EB@0,#7C3AED@100",
+    "linear:#2563EB@0,#7C3AED@100",
+    "radial:#2563EB@0,#7C3AED@101",
+    "radial:#2563EB@0,url(x)@100",
+    "radial:#2563EB@0,#7C3AED@100,",
+    "radial:#000000@0,#000001@10,#000002@20,#000003@30,#000004@40,#000005@50,#000006@60,#000007@70,#000008@80,#000009@90,#000000@100"
+  ],
+  "orientar": [
+    {
+      "relleno": "#2563EB",
+      "hacia": "0",
+      "sale": "linear:0:#2563EB@0,#A8C1F7@100"
+    },
+    {
+      "relleno": "#2563EB",
+      "hacia": "45",
+      "sale": "linear:45:#2563EB@0,#A8C1F7@100"
+    },
+    {
+      "relleno": "#2563EB",
+      "hacia": "-45",
+      "sale": "linear:315:#2563EB@0,#A8C1F7@100"
+    },
+    {
+      "relleno": "#2563EB",
+      "hacia": "radial",
+      "sale": "radial:#2563EB@0,#A8C1F7@100"
+    },
+    {
+      "relleno": "#facc15",
+      "hacia": "0",
+      "sale": "linear:0:#FACC15@0,#FDEBA1@100"
+    },
+    {
+      "relleno": "#facc15",
+      "hacia": "45",
+      "sale": "linear:45:#FACC15@0,#FDEBA1@100"
+    },
+    {
+      "relleno": "#facc15",
+      "hacia": "-45",
+      "sale": "linear:315:#FACC15@0,#FDEBA1@100"
+    },
+    {
+      "relleno": "#facc15",
+      "hacia": "radial",
+      "sale": "radial:#FACC15@0,#FDEBA1@100"
+    },
+    {
+      "relleno": "#FFFFFF",
+      "hacia": "0",
+      "sale": "linear:0:#FFFFFF@0,#999999@100"
+    },
+    {
+      "relleno": "#FFFFFF",
+      "hacia": "45",
+      "sale": "linear:45:#FFFFFF@0,#999999@100"
+    },
+    {
+      "relleno": "#FFFFFF",
+      "hacia": "-45",
+      "sale": "linear:315:#FFFFFF@0,#999999@100"
+    },
+    {
+      "relleno": "#FFFFFF",
+      "hacia": "radial",
+      "sale": "radial:#FFFFFF@0,#999999@100"
+    },
+    {
+      "relleno": "transparent",
+      "hacia": "0",
+      "sale": "linear:0:#475569@0,#B5BBC3@100"
+    },
+    {
+      "relleno": "transparent",
+      "hacia": "45",
+      "sale": "linear:45:#475569@0,#B5BBC3@100"
+    },
+    {
+      "relleno": "transparent",
+      "hacia": "-45",
+      "sale": "linear:315:#475569@0,#B5BBC3@100"
+    },
+    {
+      "relleno": "transparent",
+      "hacia": "radial",
+      "sale": "radial:#475569@0,#B5BBC3@100"
+    },
+    {
+      "relleno": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "hacia": "0",
+      "sale": "linear:0:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100"
+    },
+    {
+      "relleno": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "hacia": "45",
+      "sale": "linear:45:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100"
+    },
+    {
+      "relleno": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "hacia": "-45",
+      "sale": "linear:315:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100"
+    },
+    {
+      "relleno": "linear:200:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100",
+      "hacia": "radial",
+      "sale": "radial:#DC2626@0,#D97706@50,#D97706@50,#16A34A@100"
+    }
+  ],
+  "extremos": [
+    ["linear:0:#ABCDEF@0,#7C3AED@100", "linear:0:#2563EB@0,#ABCDEF@100"],
+    ["linear:45:#ABCDEF@0,#2563EB@100", "linear:45:#FFFFFF@0,#ABCDEF@100"],
+    ["linear:90:#ABCDEF@20,#FFFFFF@80", "linear:90:#0A0A0A@20,#ABCDEF@80"],
+    [
+      "linear:200:#ABCDEF@0,#D97706@50,#D97706@50,#16A34A@100",
+      "linear:200:#DC2626@0,#D97706@50,#D97706@50,#ABCDEF@100"
+    ],
+    ["linear:315:#ABCDEF@0,#16A34A@100", "linear:315:#DC2626@0,#ABCDEF@100"],
+    ["radial:#ABCDEF@0,#2563EB@100", "radial:#FFFFFF@0,#ABCDEF@100"],
+    [
+      "radial:#ABCDEF@0,#2563EB@33,#0A0A0A@100",
+      "radial:#FFFFFF@0,#2563EB@33,#ABCDEF@100"
+    ]
+  ],
+  "escena": {
+    "v": 1,
+    "ancho": 200,
+    "alto": 120,
+    "titulo": "Degradado",
+    "capas": [
+      {
+        "id": "c",
+        "nombre": "Capa",
+        "visible": true,
+        "bloqueada": false,
+        "nodos": [
+          {
+            "id": "n0",
+            "tipo": "forma",
+            "forma": "rect",
+            "x": 10,
+            "y": 10,
+            "w": 50,
+            "h": 40,
+            "estilo": {
+              "relleno": "linear:45:#ffffff@0,#2563eb@100"
+            },
+            "texto": "Hola"
+          },
+          {
+            "id": "n1",
+            "tipo": "forma",
+            "forma": "star",
+            "x": 70,
+            "y": 10,
+            "w": 50,
+            "h": 40,
+            "estilo": {
+              "relleno": "linear:45:#ffffff@0,#2563eb@100",
+              "grosor": 0
+            }
+          },
+          {
+            "id": "n2",
+            "tipo": "forma",
+            "forma": "heart",
+            "x": 130,
+            "y": 10,
+            "w": 50,
+            "h": 40,
+            "estilo": {
+              "relleno": "radial:#FFFFFF@0,#2563EB@100"
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" xmlns:xlink=\"http://www.w3.org/1999/xlink\" viewBox=\"0 0 200 120\" width=\"200\" height=\"120\" role=\"img\" aria-label=\"Degradado\"><title>Degradado</title><g data-capa=\"c\" role=\"group\" aria-label=\"Capa\"><g data-id=\"n0\" transform=\"matrix(1 0 0 1 10 10)\"><defs><linearGradient id=\"dg9879f789\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#2563EB\"/></linearGradient></defs><rect x=\"0\" y=\"0\" width=\"50\" height=\"40\" rx=\"6\" fill=\"url(#dg9879f789)\" stroke=\"currentColor\" stroke-opacity=\"0.5\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/><text font-family=\"Inter, Helvetica, Arial, sans-serif\" font-size=\"14\" text-anchor=\"middle\" fill=\"currentColor\"><tspan x=\"25\" y=\"24.48\">Hola</tspan></text></g><g data-id=\"n1\" transform=\"matrix(1 0 0 1 70 10)\"><defs><linearGradient id=\"dg9879f789\" x1=\"0\" y1=\"0\" x2=\"1\" y2=\"1\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#2563EB\"/></linearGradient></defs><polygon points=\"25,2 30.68,13.88 46.87,14.44 34.19,22.34 38.52,34.56 25,27.56 11.48,34.56 15.81,22.34 3.13,14.44 19.32,13.88\" fill=\"url(#dg9879f789)\" stroke=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g><g data-id=\"n2\" transform=\"matrix(1 0 0 1 130 10)\"><defs><radialGradient id=\"dg1abd36e2\" cx=\"0.5\" cy=\"0.5\" r=\"0.7071\"><stop offset=\"0%\" stop-color=\"#FFFFFF\"/><stop offset=\"100%\" stop-color=\"#2563EB\"/></radialGradient></defs><path d=\"M 25 11 C 20.4 2 2 2 2 12.8 C 2 23.6 15.8 30.8 25 38 C 34.2 30.8 48 23.6 48 12.8 C 48 2 29.6 2 25 11 Z\" fill=\"url(#dg1abd36e2)\" stroke=\"currentColor\" stroke-opacity=\"0.5\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/></g></g></svg>",
+  "pagina": "%PDF-1.4\n%âãÏÓ\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 150 90] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /ExtGState << /G0 7 0 R /G1 8 0 R >> /Shading << /D1 << /ShadingType 2 /Coords [0 0 1 1] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.145 0.388 0.922] /N 1 >>] /Bounds [] /Encode [0 1] >> >> /D2 << /ShadingType 3 /Coords [0.5 0.5 0 0.5 0.5 0.7071] /ColorSpace /DeviceRGB /Extend [true true] /Function << /FunctionType 3 /Domain [0 1] /Functions [<< /FunctionType 2 /Domain [0 1] /C0 [1 1 1] /C1 [0.145 0.388 0.922] /N 1 >>] /Bounds [] /Encode [0 1] >> >> >> >> >>\nendobj\n4 0 obj\n<< /Length 987 >>\nstream\nq 0.75 0 0 -0.75 0 90 cm\nq\n1 0 0 1 10 10 cm\nq\n/G1 gs\n6 0 m\n44 0 l\n47.314 0 50 2.686 50 6 c\n50 34 l\n50 37.314 47.314 40 44 40 c\n6 40 l\n2.686 40 0 37.314 0 34 c\n0 6 l\n0 2.686 2.686 0 6 0 c\nh\nW n\n50 0 0 40 0 0 cm\n/D1 sh\nQ\nq\n/G1 gs\n0 0 0 RG\n1.5 w\n1 J 1 j\n6 0 m\n44 0 l\n47.314 0 50 2.686 50 6 c\n50 34 l\n50 37.314 47.314 40 44 40 c\n6 40 l\n2.686 40 0 37.314 0 34 c\n0 6 l\n0 2.686 2.686 0 6 0 c\nh\nS\nQ\nq\n/G0 gs\n0 0 0 rg\nBT\n/F1 14 Tf\n1 0 0 -1 10.608 24.48 Tm\n(Hola) Tj\nET\nQ\nQ\nq\n1 0 0 1 70 10 cm\nq\n/G1 gs\n25 2 m\n30.678 13.884 l\n46.874 14.438 l\n34.187 22.336 l\n38.519 34.562 l\n25 27.56 l\n11.481 34.562 l\n15.813 22.336 l\n3.126 14.438 l\n19.322 13.884 l\nh\nW n\n43.748 0 0 32.562 3.126 2 cm\n/D1 sh\nQ\nQ\nq\n1 0 0 1 130 10 cm\nq\n/G1 gs\n25 11 m\n20.4 2 2 2 2 12.8 c\n2 23.6 15.8 30.8 25 38 c\n34.2 30.8 48 23.6 48 12.8 c\n48 2 29.6 2 25 11 c\nh\nW n\n46 0 0 36 2 2 cm\n/D2 sh\nQ\nq\n/G1 gs\n0 0 0 RG\n1.5 w\n1 J 1 j\n25 11 m\n20.4 2 2 2 2 12.8 c\n2 23.6 15.8 30.8 25 38 c\n34.2 30.8 48 23.6 48 12.8 c\n48 2 29.6 2 25 11 c\nh\nS\nQ\nQ\nQ\nendstream\nendobj\n5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n7 0 obj\n<< /Type /ExtGState /ca 1 /CA 1 >>\nendobj\n8 0 obj\n<< /Type /ExtGState /ca 1 /CA 0.5 >>\nendobj\n9 0 obj\n<< /Producer (Sytue Docus) /Title (Degradado) >>\nendobj\nxref\n0 10\n0000000000 65535 f \n0000000015 00000 n \n0000000064 00000 n \n0000000121 00000 n \n0000000819 00000 n \n0000001857 00000 n \n0000001954 00000 n \n0000002056 00000 n \n0000002106 00000 n \n0000002158 00000 n \ntrailer\n<< /Size 10 /Root 1 0 R /Info 9 0 R >>\nstartxref\n2222\n%%EOF\n"
+}

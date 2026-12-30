@@ -829,16 +829,10 @@ function ErpAppInterna({
         accessToken={getAccessToken}
         locale={locale}
       >
-        {/* `sytue-frame` y, envolviendo al `main`, `sytue-sheet`: el marco de color y la
-            hoja de la forma «Marco», como en AppShell (tokens/appearance.css). El `main`
-            desplaza por dentro de la hoja, que recorta las esquinas. En «Carril» las dos
-            clases no hacen nada.
-
-            El alto es el de la ventana MENOS la barra superior, como en AppShell. Era
-            `h-full`, el alto entero del documento: la carcasa medía 56 px de más, el
-            documento desplazaba esos 56 px y el borde inferior de la hoja quedaba fuera
-            de la vista. */}
-        <div class="erp-workspace sytue-frame sytue-safe-workspace flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0">
+        {/* El alto es el de la ventana MENOS la barra superior, como en AppShell. Era
+            `h-full`, el alto entero del documento: la carcasa medía 56 px de más y el
+            documento desplazaba esos 56 px. */}
+        <div class="erp-workspace sytue-safe-workspace flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0">
           {cajon ? (
             // EMPIEZA BAJO LA TOPBAR, no en el borde de la pantalla: con `inset-0`
             // el velo taparía el buscador, el selector de apps y la cuenta de la
@@ -995,22 +989,11 @@ function ErpAppInterna({
             t={t}
           />
 
-          {/* La hoja lleva el `main` y, a su lado, la FICHA del registro abierto: es
-              contenido, no cromo, y fuera de la hoja quedaba a sangre sobre el marco. */}
-          <div class="sytue-sheet flex min-h-0 min-w-0 flex-1">
+          {/* El `main` y, a su lado, la FICHA del registro abierto. */}
+          <div class="flex min-h-0 min-w-0 flex-1">
             {/* `relative`: bloque contenedor de lo que desplaza dentro, como el `main` de
                 AdminShell y AppShell. */}
-            {/* Las esquinas de la hoja las redondea lo de dentro (ver AppShell): el `main`,
-                todas; con la ficha abierta a su lado (≥768px), solo las de la izquierda. */}
-            <main
-              class={cx(
-                'erp-main sytue-sheet-corners relative min-h-0 min-w-0 flex-1 overflow-auto',
-                ficha &&
-                  modelo &&
-                  vista === 'modelo' &&
-                  'md:[--sytue-sheet-br:0px] md:[--sytue-sheet-tr:0px]',
-              )}
-            >
+            <main class="erp-main relative min-h-0 min-w-0 flex-1 overflow-auto">
               {moduloDelAviso && permisos?.administrador ? (
                 <FranjaPeticion
                   endpoint={`/api/edit-requests?modulo=${encodeURIComponent(moduloDelAviso)}`}
@@ -2143,7 +2126,7 @@ export function Lista({
               aria-label={t('list.searchPlaceholder')}
               // `pointer-coarse:min-h-…`: con el dedo, 44 como «Descargar» y «Nuevo» a su
               // lado (el suelo de los campos de Form.tsx); se quedaba en 32.
-              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle marco:border-border-subtle marco:bg-surface-raised w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full pointer-coarse:min-h-[max(44px,2.75rem)]"
+              class="sytue-focus-ring border-border bg-surface text-text placeholder-text-subtle w-44 rounded-md border py-1.5 pr-3 pl-8 text-sm max-sm:w-full pointer-coarse:min-h-[max(44px,2.75rem)]"
             />
           </span>
 
@@ -3883,7 +3866,7 @@ function aCuerpo(modelo: Modelo, valores: Record<string, string>): Record<string
 
 const CLASE_PANEL_FICHA = cx(
   // Las esquinas de la DERECHA de la hoja (en <768px va fija encima y no toca ninguna).
-  'sytue-side-panel sytue-sheet-corners [--sytue-sheet-bl:0px] [--sytue-sheet-tl:0px] max-md:[--sytue-sheet-tr:0px]',
+  'sytue-side-panel',
   'border-border bg-surface w-full max-w-md shrink-0 overflow-auto border-l',
   // EN MÓVIL, ENCIMA Y A PANTALLA COMPLETA. Al lado de la lista, en 375 px
   // los dos quedaban aplastados: una tabla ilegible junto a un formulario

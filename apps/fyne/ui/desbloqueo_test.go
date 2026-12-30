@@ -50,8 +50,7 @@ func TestCapturasDelDesbloqueo(t *testing.T) {
 		t.Skip("sin SYTUE_CAPTURAS")
 	}
 	t.Setenv("SYTUE_CAPTURA_DIALOGOS", destino)
-	t.Cleanup(func() { tema.ElegirForma(""); tema.Elegir("") })
-	tema.ElegirForma("carril")
+	t.Cleanup(func() { tema.Elegir("") })
 	for _, tam := range []struct {
 		nombre  string
 		ventana fyne.Size

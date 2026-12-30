@@ -6,8 +6,12 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"encoding/xml"
+	"maps"
 	"reflect"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -24,7 +28,8 @@ func presentacionConTodo() slidesModel {
 				HTML:  `<p style="text-align:justify">E = mc<sup>2</sup> y H<sub>2</sub>O</p><p style="margin-left:40px">sangrado</p>`,
 				Anims: []slideAnim{{Type: "fade", Order: 1, Dur: 900, Delay: 300}, {Type: "motion-right", Order: 2, Trigger: "after", Delay: 1000}},
 			},
-			{ID: "s1b2", X: 50, Y: 5, W: 20, H: 20, Kind: "shape", Shape: "arrow", Fill: "#DC2626", Stroke: "#2563EB", StrokeWidth: 6, Dash: "dash", FlipH: true, Shadow: true, Opacity: num(0.4), HTML: "<p>forma</p>"},
+			// El alto de la caja de una flecha no se ve ni viaja: vuelve el de serie, que es el que lleva.
+			{ID: "s1b2", X: 50, Y: 5, W: 20, H: 4.444, Kind: "shape", Shape: "arrow", Stroke: "#2563EB", StrokeWidth: 6, Dash: "dash", FlipH: true, Shadow: true, Opacity: num(0.4), HTML: "<p>forma</p>"},
 			{ID: "s1b3", X: 50, Y: 50, W: 20, H: 20, Kind: "image", Src: onePxPNG, Link: "mailto:hola@sytue.eu", FlipV: true, Opacity: num(0.75), Crop: &slideCrop{T: 0.1, R: 0.2, B: 0.05, L: 0.25}},
 			{ID: "s1b4", X: 5, Y: 60, W: 30, H: 20, Kind: "text", HTML: "<p>abajo</p>", VAlign: "bottom", Opacity: num(0.5), Shadow: true},
 			{ID: "s1b5", X: 75, Y: 60, W: 20, H: 20, Kind: "shape", Shape: "rect", Fill: "#16A34A", Stroke: "#0A0A0A", StrokeWidth: 0.5, Dash: "dashDot", HTML: "<p></p>"},
@@ -136,6 +141,9 @@ func TestDiaposFuncionesVanYVuelvenEnOdp(t *testing.T) {
 		}
 	}
 	redondas(got)
+	quiero.Slides[0].Boxes[1].H = 4.4
+	// En ODF una flecha no se voltea: va de un extremo al otro, que es lo mismo que girarla.
+	quiero.Slides[0].Boxes[1].FlipH, quiero.Slides[0].Boxes[1].Rot = false, 180
 	for i := range quiero.Slides {
 		igualDiapositiva(t, "odp", quiero.Slides[i], got.Slides[i])
 	}
@@ -159,7 +167,7 @@ func TestDiaposTablaVaYVuelve(t *testing.T) {
 		estilo []string
 	}{
 		{"t.pptx", datos, []string{"background:#2563EB", "background:#FED7AA", "vertical-align:middle", "width:30%"}},
-		{"t.odp", exportarOdp(t, jsonDe(t, m)), nil},
+		{"t.odp", exportarOdp(t, jsonDe(t, m)), []string{"background-color:#2563EB", "background-color:#FED7AA", "vertical-align:middle", "width:30%"}},
 	} {
 		got := reimportar(t, f.nombre, f.datos).Slides[0].Boxes
 		if len(got) != 1 || got[0].Kind != "text" || got[0].Link != "https://sytue.eu/" {
@@ -169,6 +177,33 @@ func TestDiaposTablaVaYVuelve(t *testing.T) {
 			if !strings.Contains(got[0].HTML, s) {
 				t.Errorf("%s: falta %q en %s", f.nombre, s, got[0].HTML)
 			}
+		}
+	}
+}
+
+// Las columnas de una tabla de .odp miden lo que en el lienzo, también en el fichero, y la que viene con
+// todas iguales no dice ancho.
+func TestDiaposAnchosDeColumnaEnODP(t *testing.T) {
+	caja := func(primera, segunda string) string {
+		return `<table><tbody><tr><td` + primera + `>a</td><td` + segunda + `>b</td><td>c</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table>`
+	}
+	for _, c := range []struct {
+		html          string
+		anchos        []string // en el fichero, en puntos: la caja mide 480
+		vuelve, falta string
+	}{
+		{caja(` style="width:50%"`, ` style="width:20%"`), []string{"240pt", "96pt", "144pt"}, "width:50%", ""},
+		{caja("", ""), []string{"160pt"}, "", "width:"},
+	} {
+		m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{{ID: "t", X: 10, Y: 10, W: 50, H: 40, Kind: "text", HTML: c.html}}}}}
+		datos := exportarOdp(t, jsonDe(t, m))
+		x := zipParts(t, datos)["content.xml"]
+		for _, a := range c.anchos {
+			mustContain(t, "content.xml", x, `style:column-width="`+a+`"`)
+		}
+		got := reimportar(t, "t.odp", datos).Slides[0].Boxes[0].HTML
+		if !strings.Contains(got, c.vuelve) || c.falta != "" && strings.Contains(got, c.falta) {
+			t.Errorf("vuelve %s", got)
 		}
 	}
 }
@@ -285,5 +320,75 @@ func TestDiaposLoNuevoRespetaLaProteccion(t *testing.T) {
 		if _, err := s.clonar(t).escribe(conCampo("s2", c), false, Proteccion{}); err != nil {
 			t.Errorf("%s en una diapositiva libre: %v", c, err)
 		}
+	}
+}
+
+// Cada transición del editor vuelve igual de los dos formatos, también con su duración propia.
+func TestDiaposTransicionesIdaYVuelta(t *testing.T) {
+	quiero := append(slices.Sorted(maps.Keys(efectosPptx)), "morph")
+	m := slidesModel{}
+	for i, tr := range quiero {
+		m.Slides = append(m.Slides, slideT{
+			ID: "s" + strconv.Itoa(i), Transition: tr, TransitionMS: float64(100 * i * (i % 2)),
+			Boxes: []slideBox{{ID: "b", X: 5, Y: 5, W: 90, H: 20, Kind: "text", HTML: "<p>x</p>"}},
+		})
+	}
+	for _, formato := range []BlobFormat{FormatOOXML, FormatODF} {
+		data, _, _, err := Export(KindPresentation, "", stateWithContent(t, "doc:slides", jsonDe(t, m)), formato)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Import(map[BlobFormat]string{FormatOOXML: "a.pptx", FormatODF: "a.odp"}[formato], data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var vuelta slidesModel
+		if err := json.Unmarshal([]byte(res.Content), &vuelta); err != nil {
+			t.Fatal(err)
+		}
+		for i, tr := range quiero {
+			if got := vuelta.Slides[i]; got.Transition != tr || got.TransitionMS != m.Slides[i].TransitionMS {
+				t.Errorf("%s: %q (%v ms) vuelve como %q (%v ms)", formato, tr, m.Slides[i].TransitionMS, got.Transition, got.TransitionMS)
+			}
+		}
+	}
+}
+
+// Las ocultas salían a la vista de todos en PowerPoint, y las secciones no existían.
+func TestDiaposOcultasYSeccionesIdaYVuelta(t *testing.T) {
+	caja := []slideBox{{ID: "b", X: 5, Y: 5, W: 90, H: 20, Kind: "text", HTML: "<p>x</p>"}}
+	m := slidesModel{Slides: []slideT{
+		{ID: "a", Boxes: caja, Section: `Inicio & "cierre"`},
+		{ID: "b", Boxes: caja, Hidden: true},
+		{ID: "c", Boxes: caja, Section: "Datos", HideMaster: true, Hidden: true},
+		{ID: "d", Boxes: caja},
+	}}
+	for formato, nombre := range map[BlobFormat]string{FormatOOXML: "a.pptx", FormatODF: "a.odp"} {
+		data, _, _, err := Export(KindPresentation, "", stateWithContent(t, "doc:slides", jsonDe(t, m)), formato)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := Import(nombre, data)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var vuelta slidesModel
+		if err := json.Unmarshal([]byte(res.Content), &vuelta); err != nil {
+			t.Fatal(err)
+		}
+		for i, q := range m.Slides {
+			if g := vuelta.Slides[i]; g.Hidden != q.Hidden || g.Section != q.Section || g.HideMaster != q.HideMaster {
+				t.Errorf("%s, %d: oculta %v, sección %q, patrón oculto %v; quiero %v, %q, %v", nombre, i,
+					g.Hidden, g.Section, g.HideMaster, q.Hidden, q.Section, q.HideMaster)
+			}
+		}
+	}
+	// Con las primeras sin sección, PowerPoint sigue teniendo todas repartidas.
+	m.Slides[0].Section = ""
+	if x := seccionesPptx(m.Slides); strings.Count(x, "<p14:section ") != 2 || strings.Count(x, "<p14:sldId ") != 4 || xml.Unmarshal([]byte(strings.ReplaceAll(x, "p:", "")), new(xnode)) != nil {
+		t.Error(x)
+	}
+	if seccionesPptx([]slideT{{ID: "a"}, {ID: "b"}}) != "" {
+		t.Error("sin secciones no se escribe la extensión")
 	}
 }

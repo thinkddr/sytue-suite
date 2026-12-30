@@ -29,9 +29,10 @@ import type {
   BorderStroke,
   CellBorder,
   CellStyle,
+  ChartAnalysis,
+  ChartErrors,
   ChartLegend,
   ChartSpec,
-  ChartTrend,
   CondIconSet,
   CondKind,
   CondOp,
@@ -50,6 +51,9 @@ import { extractRefs } from './formula-edit';
 import { reglaVista, regionHoja } from './numfmt-mask';
 import { esPeriodo, tramoDePeriodo } from './periodos';
 import { AIRE_LINEAS, INTERLINEADO, MAX_COLS } from './rejilla';
+import { admiteHuecos } from './ejeGrafico';
+import { ERRORES, conCantidad } from './errores';
+import { MAX_GRADO, MIN_GRADO, TENDENCIAS } from './tendencia';
 import { editorT, type DocsKey, type DocsT } from '../../i18n';
 
 /* ---------- HTML de celda (formato en línea: alineación → negrita → cursiva) ----------
@@ -115,6 +119,16 @@ const ALIGN_RE = /^<div style="text-align:\s*(center|right);?">([\s\S]*)<\/div>$
 const B_RE = /^<b>([\s\S]*)<\/b>$/i;
 const I_RE = /^<i>([\s\S]*)<\/i>$/i;
 
+/** ¿Es una sola etiqueta la que envuelve? En «<b>uno</b> dos <b>tres</b>» son dos, y la celda no va
+ *  toda en negrita. */
+function envuelve(dentro: string, etiqueta: string): boolean {
+  if (!dentro.includes('<')) return true;
+  const bajo = dentro.toLowerCase();
+  const cierra = bajo.indexOf(`</${etiqueta}>`);
+  const abre = bajo.indexOf(`<${etiqueta}>`);
+  return cierra < 0 || (abre >= 0 && abre < cierra);
+}
+
 export function parseCell(html: string): CellParts {
   let inner = html.trim();
   let align: CellParts['align'] = '';
@@ -125,13 +139,13 @@ export function parseCell(html: string): CellParts {
   }
   let b = false;
   m = B_RE.exec(inner);
-  if (m) {
+  if (m && envuelve(m[1] ?? '', 'b')) {
     b = true;
     inner = (m[1] ?? '').trim();
   }
   let i = false;
   m = I_RE.exec(inner);
-  if (m) {
+  if (m && envuelve(m[1] ?? '', 'i')) {
     i = true;
     inner = (m[1] ?? '').trim();
   }
@@ -425,7 +439,7 @@ export function condFill(
 }
 
 /** Solo #RRGGBB (lo que ofrece la paleta): nada raro acaba en el style inline. */
-function isHexColor(text: string): boolean {
+export function isHexColor(text: string): boolean {
   return /^#[0-9a-fA-F]{6}$/.test(text);
 }
 
@@ -893,12 +907,13 @@ function iconInner(set: CondIconSet, level: number): string {
   return `<path d="M2 3.5h8L6 9.5Z" fill="${col}"/>`;
 }
 
-/** SVG string (12×12) de un icono de conjunto para incrustar en la celda. */
-export function iconSetSvg(icon: string): string {
+/** SVG string (12×12) de un icono de conjunto para incrustar en la celda; `suelto`, sin el
+ *  hueco que lo separa del valor. */
+export function iconSetSvg(icon: string, suelto = false): string {
   const [set, lvlRaw] = icon.split(':');
   const level = clampNum(Math.trunc(Number(lvlRaw)), 0, 2);
   const s = set === 'traffic' || set === 'symbols' ? set : 'arrows';
-  return `<svg viewBox="0 0 12 12" width="12" height="12" style="display:inline-block;vertical-align:-1px;margin-right:3px" aria-hidden="true">${iconInner(
+  return `<svg viewBox="0 0 12 12" width="12" height="12" style="display:inline-block;vertical-align:-1px${suelto ? '' : ';margin-right:3px'}" aria-hidden="true">${iconInner(
     s,
     level,
   )}</svg>`;
@@ -1212,7 +1227,7 @@ export function validationLabel(v: DataValidation, t: DocsT): string {
 
 /* ---------- Gráficos (fase Visual): saneado del ChartSpec persistido ---------- */
 
-const CHART_TYPES: readonly ChartSpec['type'][] = [
+export const CHART_TYPES: readonly ChartSpec['type'][] = [
   'bar',
   'hbar',
   'line',
@@ -1222,6 +1237,28 @@ const CHART_TYPES: readonly ChartSpec['type'][] = [
   'donut',
   'radar',
   'combo',
+  'waterfall',
+  'histogram',
+  'pareto',
+  'funnel',
+  'box',
+  'treemap',
+  'sunburst',
+  'bubble',
+  'stock',
+];
+
+/** Los que puede pintar un gráfico dinámico: los que salen de rótulos y series. Excel no
+ *  deja los demás. */
+export const PIVOT_CHART_TYPES: readonly ChartSpec['type'][] = [
+  'bar',
+  'hbar',
+  'line',
+  'area',
+  'combo',
+  'pie',
+  'donut',
+  'radar',
 ];
 
 /** Índices de serie saneados: enteros ≥0 y por debajo del límite de columnas de la
@@ -1234,16 +1271,123 @@ function cleanSeriesIdx(raw: unknown): number[] | undefined {
   return out.length > 0 ? out : undefined;
 }
 
-/** Tope de x/y de la tarjeta de gráfico sobre la rejilla (px de maqueta @100%;
- *  la rejilla 26×100 mide 2536×2424, así la tarjeta nunca queda fuera). */
-export const CHART_POS_MAX = 2200;
+/** Tope de x/y de lo que flota sobre la rejilla, en px de maqueta @100%: la hoja más larga con
+ *  altos de serie cabe entera. */
+export const CHART_POS_MAX = 100_000;
 
 /** Topes del tamaño del área de un gráfico (px de maqueta). */
 export const CHART_SIZE_MIN = 120;
 export const CHART_SIZE_MAX = 1400;
 
 const CHART_LEGENDS: readonly ChartLegend[] = ['bottom', 'top', 'right', 'none'];
-const CHART_TRENDS: readonly ChartTrend[] = ['linear', 'avg', 'exp'];
+
+const finito = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+
+/** Los límites y la escala de un eje, saneados. Dos límites que no dejan nada en medio no valen,
+ *  ni en la logarítmica uno que no sea positivo. */
+function cleanAxisLimits(
+  min: unknown,
+  max: unknown,
+  log: unknown,
+): { min?: number; max?: number; log?: true } {
+  const out: { min?: number; max?: number; log?: true } = {};
+  if (log === true) out.log = true;
+  const vale = (v: unknown): v is number => finito(v) && (!out.log || v > 0);
+  if (vale(min)) out.min = min;
+  if (vale(max) && !(out.min !== undefined && max <= out.min)) out.max = max;
+  return out;
+}
+
+/** Unas barras de error saneadas: las de valores propios necesitan el rango de algún lado. */
+function cleanChartErrors(
+  tipo: unknown,
+  cantidad: unknown,
+  mas: unknown,
+  menos: unknown,
+): { errors: ChartErrors; errorValue?: number; errorPlus?: string; errorMinus?: string } | null {
+  const errors = ERRORES.find((x) => x === tipo);
+  if (!errors) return null;
+  if (errors === 'custom') {
+    const rango = (v: unknown): v is string => typeof v === 'string' && parseRangeRef(v) !== null;
+    if (!rango(mas) && !rango(menos)) return null;
+    return {
+      errors,
+      ...(rango(mas) && { errorPlus: mas }),
+      ...(rango(menos) && { errorMinus: menos }),
+    };
+  }
+  return {
+    errors,
+    ...(conCantidad(errors) && finito(cantidad) && cantidad > 0 && { errorValue: cantidad }),
+  };
+}
+
+/** Lo más que se prolonga una tendencia: con fechas en las equis son días. */
+const MAX_PROLONGAR = 1_000_000;
+
+/** La tendencia y las barras de error saneadas: las del gráfico o las de una serie. */
+function cleanAnalysis(c: ChartAnalysis, type: ChartSpec['type'] | undefined): ChartAnalysis {
+  const out: ChartAnalysis = {};
+  if (c.trend && TENDENCIAS.includes(c.trend)) {
+    out.trend = c.trend;
+    if (c.trend === 'avg' && finito(c.trendPeriod))
+      out.trendPeriod = clampNum(Math.trunc(c.trendPeriod), 2, 99);
+    if (c.trend === 'poly' && finito(c.trendOrder))
+      out.trendOrder = clampNum(Math.trunc(c.trendOrder), MIN_GRADO, MAX_GRADO);
+    if (c.trend !== 'avg') {
+      if (c.trendEq === true) out.trendEq = true;
+      for (const k of ['trendForward', 'trendBackward'] as const)
+        if (finito(c[k]) && c[k] > 0) out[k] = Math.min(c[k], MAX_PROLONGAR);
+    }
+  }
+  Object.assign(out, cleanChartErrors(c.errors, c.errorValue, c.errorPlus, c.errorMinus));
+  const x =
+    type === 'scatter'
+      ? cleanChartErrors(c.errorsX, c.errorXValue, c.errorXPlus, c.errorXMinus)
+      : null;
+  if (x) {
+    out.errorsX = x.errors;
+    if (x.errorValue !== undefined) out.errorXValue = x.errorValue;
+    if (x.errorPlus !== undefined) out.errorXPlus = x.errorPlus;
+    if (x.errorMinus !== undefined) out.errorXMinus = x.errorMinus;
+  }
+  return out;
+}
+
+/** Las de cada serie que lleva las suyas, como mucho 26, sin los huecos del final; undefined si no
+ *  queda ninguna. */
+function cleanSeriesAnalysis(
+  v: unknown,
+  type: ChartSpec['type'] | undefined,
+): (ChartAnalysis | null)[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = v
+    .slice(0, 26)
+    .map((a: unknown) =>
+      a && typeof a === 'object' && !Array.isArray(a) ? cleanAnalysis(a, type) : null,
+    );
+  while (out.length > 0 && out[out.length - 1] === null) out.pop();
+  return out.length > 0 ? out : undefined;
+}
+
+/** Los ejes de valores, la tendencia, las barras de error y los huecos de un gráfico, saneados. */
+function cleanChartAnalysis(c: Partial<ChartSpec>): Partial<ChartSpec> {
+  const out: Partial<ChartSpec> = {
+    ...cleanAxisLimits(c.min, c.max, c.log),
+    ...cleanAnalysis(c, c.type),
+  };
+  if (cleanSeriesIdx(c.secondaryAxis)) {
+    const { min, max, log } = cleanAxisLimits(c.secMin, c.secMax, c.secLog);
+    if (min !== undefined) out.secMin = min;
+    if (max !== undefined) out.secMax = max;
+    if (log) out.secLog = true;
+  }
+  const deSeries = cleanSeriesAnalysis(c.seriesAnalysis, c.type);
+  if (deSeries) out.seriesAnalysis = deSeries;
+  if (c.type && admiteHuecos(c.type) && (c.blanks === 'gap' || c.blanks === 'span'))
+    out.blanks = c.blanks;
+  return out;
+}
 
 /** Título de eje saneado: texto recortado a 80 caracteres; undefined si queda vacío. */
 function cleanAxisTitle(v: unknown): string | undefined {
@@ -1292,6 +1436,7 @@ export function sanitizeChartSpec(raw: unknown): ChartSpec | null {
   if (typeof c.h === 'number' && Number.isFinite(c.h)) out.h = clampChartSize(c.h);
   if (c.byRow === true) out.byRow = true;
   if (c.stacked === true) out.stacked = true;
+  if (c.stacked === true && c.percent === true) out.percent = true;
   if (typeof c.legend === 'string' && CHART_LEGENDS.includes(c.legend) && c.legend !== 'bottom')
     out.legend = c.legend;
   if (c.labels === true) out.labels = true;
@@ -1302,12 +1447,36 @@ export function sanitizeChartSpec(raw: unknown): ChartSpec | null {
   if (yTitle) out.yTitle = yTitle;
   const colors = cleanSeriesColors(c.colors);
   if (colors) out.colors = colors;
-  if (c.trend && CHART_TRENDS.includes(c.trend)) {
-    out.trend = c.trend;
-    if (c.trend === 'avg' && typeof c.trendPeriod === 'number' && Number.isFinite(c.trendPeriod))
-      out.trendPeriod = clampNum(Math.trunc(c.trendPeriod), 2, 99);
-  }
+  Object.assign(out, cleanChartAnalysis(c));
+  const totals = c.type === 'waterfall' ? cleanSeriesIdx(c.totals) : undefined;
+  if (totals) out.totals = totals;
+  if (c.type === 'histogram' && typeof c.bins === 'number' && Number.isFinite(c.bins))
+    out.bins = clampNum(Math.trunc(c.bins), 1, 100);
+  if (typeof c.pivot === 'string' && c.pivot !== '' && PIVOT_CHART_TYPES.includes(c.type))
+    out.pivot = c.pivot;
+  if (typeof c.sheet === 'string' && c.sheet !== '') out.sheet = c.sheet;
   return out;
+}
+
+/**
+ * De dónde salen los datos de un gráfico, tal como se escribe: «A1:C9» o, si están en otra
+ * hoja, «Ventas!A1:C9» (también con el `=` y los `$` de Excel). null si no es un rango o esa
+ * hoja no existe. La hoja propia (`activa`) se guarda sin nombre.
+ */
+export function origenGrafico(
+  texto: string,
+  hojas: readonly string[],
+  activa: string,
+): { range: string; sheet?: string } | null {
+  const t = texto.trim().replace(/^=/, '');
+  const corte = t.lastIndexOf('!');
+  const range = t.slice(corte + 1);
+  if (!parseRangeRef(range)) return null;
+  if (corte < 0) return { range };
+  const escrita = t.slice(0, corte).replace(/^'(.*)'$/, (_, n: string) => n.replace(/''/g, "'"));
+  const sheet = hojas.find((h) => h.toLowerCase() === escrita.toLowerCase());
+  if (sheet === undefined) return null;
+  return sheet === activa ? { range } : { range, sheet };
 }
 
 /* ---------- Ordenación (comando Ordenar de la pestaña Datos) ---------- */
@@ -1453,11 +1622,6 @@ export const FONT_FAMILIES: { value: string; label: string }[] = Object.keys(FON
   (f) => ({ value: f, label: f }),
 );
 
-/** Tallas en pt para el RibbonSelect (estilo de celda, sin el tope de execCommand). */
-export const FONT_SIZES: { value: string; label: string }[] = [
-  8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 36, 48, 72,
-].map((n) => ({ value: String(n), label: String(n) }));
-
 /** Color de los bordes manuales que no traen el suyo: la tinta fuerte del PAPEL
  *  (`--editor-grid-edge`, superficie-hoja.css), la misma del filo de lo inmovilizado. Las
  *  celdas son blancas en los dos temas, y con `--sytue-border-strong`, que es del tema, en
@@ -1538,9 +1702,14 @@ export function sanitizeCellStyle(raw: unknown): CellStyle | null {
   }
   if (isHex(s['color'])) out.color = s['color'];
   if (isHex(s['fill'])) out.fill = s['fill'];
-  if (s['u'] === true) out.u = true;
+  if (s['u'] === true) {
+    out.u = true;
+    const ul = SUBRAYADOS.find((x) => x === s['ul']);
+    if (ul) out.ul = ul;
+  }
   if (s['s'] === true) out.s = true;
   if (s['sup'] === true) out.sup = true;
+  else if (s['sub'] === true) out.sub = true;
   if (s['valign'] === 'top' || s['valign'] === 'middle' || s['valign'] === 'bottom') {
     out.valign = s['valign'];
   }
@@ -1568,6 +1737,13 @@ export function mergeCellStyle(
   return sanitizeCellStyle({ ...base, ...patch });
 }
 
+/** Las rayas de un subrayado que no son la simple. */
+export const SUBRAYADOS = ['double', 'singleAccounting', 'doubleAccounting'] as const;
+
+/** ¿Es doble su subrayado? Entonces el tachado va por dentro, en un `<s>`: en CSS las rayas de un
+ *  mismo elemento son todas iguales. */
+export const rayaDoble = (s: CellStyle): boolean => !!s.u && !!s.ul?.startsWith('double');
+
 /**
  * CellStyle → propiedades CSS para el div de la celda (camelCase, Preact). NO
  * incluye el relleno (`background`): lo gestiona el lienzo junto a la selección
@@ -1583,8 +1759,16 @@ export function cellStyleCss(style: CellStyle, derecha = false): Record<string, 
   if (style.font && style.font in FONT_STACKS) css['fontFamily'] = FONT_STACKS[style.font]!;
   if (typeof style.size === 'number') css['fontSize'] = `${style.size}pt`;
   if (style.color) css['color'] = style.color;
-  const deco = [style.u ? 'underline' : '', style.s ? 'line-through' : ''].filter(Boolean);
+  const doble = rayaDoble(style);
+  const deco = [style.u ? 'underline' : '', style.s && !doble ? 'line-through' : ''].filter(
+    Boolean,
+  );
   if (deco.length) css['textDecorationLine'] = deco.join(' ');
+  if (doble) css['textDecorationStyle'] = 'double';
+  if (style.u && style.ul?.endsWith('Accounting')) {
+    css['textUnderlineOffset'] = '0.25em'; // por debajo de la «g» y de la «p», sin cortarse en ellas
+    css['textDecorationSkipInk'] = 'none';
+  }
   if (style.wrap) {
     css['whiteSpace'] = 'pre-wrap'; // con los saltos y los espacios que se escribieron
     css['wordBreak'] = 'break-word';

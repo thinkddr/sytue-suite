@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Du kan inte godkänna ett dokument som du själv har skapat eller själv har begärt godkännande för.",
   "error.code.importNotSimulable": "Filen kan inte förhandsgranskas: bara CSV-importer kan simuleras.",
   "error.code.invalidAction": "Den åtgärden kan inte tillämpas på flera poster samtidigt.",
-  "error.code.invalidBasesConnection": "Den Sytue Bases-anslutningen gäller inte för ERP: den kan ha återkallats, ha gått ut eller tillhöra en annan produkt eller organisation.",
+  "error.code.invalidBasesConnection": "Den Sytue Dashboards-anslutningen gäller inte för ERP: den kan ha återkallats, ha gått ut eller tillhöra en annan produkt eller organisation.",
   "error.code.invalidCsv": "Filen kunde inte läsas som CSV.",
   "error.code.invalidIds": "Välj högst 500 poster att exportera.",
   "error.code.invalidReport": "Den rapporten är inte giltig.",

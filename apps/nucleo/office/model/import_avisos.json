@@ -1,5 +1,6 @@
 {
   "en": {
+    "diapositiva": "Slide {n}",
     "tipo.pages": ".pages document",
     "tipo.numbers": ".numbers spreadsheet",
     "tipo.key": ".key presentation",
@@ -18,6 +19,7 @@
     "texto.recortado_archivo": "This file does not fit whole in a document, so it has been opened trimmed. This is a separate copy: the original has not been changed, and nothing you save here changes it. To see it in full, download it and open it in the application that created it."
   },
   "es": {
+    "diapositiva": "Diapositiva {n}",
     "tipo.pages": "documento .pages",
     "tipo.numbers": "hoja .numbers",
     "tipo.key": "presentación .key",
@@ -36,6 +38,7 @@
     "texto.recortado_archivo": "Este archivo no cabe entero en un documento, así que se ha abierto recortado. Es una copia aparte: el original no se ha modificado y lo que guardes aquí no lo cambia. Para verlo entero, descárgalo y ábrelo con la aplicación con la que se creó."
   },
   "de": {
+    "diapositiva": "Folie {n}",
     "tipo.pages": ".pages-Dokument",
     "tipo.numbers": ".numbers-Tabelle",
     "tipo.key": ".key-Präsentation",
@@ -54,6 +57,7 @@
     "texto.recortado_archivo": "Diese Datei passt nicht vollständig in ein Dokument und wurde daher gekürzt geöffnet. Dies ist eine separate Kopie: Das Original wurde nicht verändert, und was Sie hier speichern, ändert es nicht. Um sie vollständig zu sehen, laden Sie sie herunter und öffnen Sie sie in der Anwendung, mit der sie erstellt wurde."
   },
   "fr": {
+    "diapositiva": "Diapositive {n}",
     "tipo.pages": "document .pages",
     "tipo.numbers": "feuille de calcul .numbers",
     "tipo.key": "présentation .key",
@@ -72,6 +76,7 @@
     "texto.recortado_archivo": "Ce fichier ne tient pas en entier dans un document : il a donc été ouvert tronqué. C'est une copie à part : l'original n'a pas été modifié et ce que vous enregistrez ici ne le change pas. Pour le voir en entier, téléchargez-le et ouvrez-le avec l'application qui l'a créé."
   },
   "it": {
+    "diapositiva": "Diapositiva {n}",
     "tipo.pages": "documento .pages",
     "tipo.numbers": "foglio di calcolo .numbers",
     "tipo.key": "presentazione .key",
@@ -90,6 +95,7 @@
     "texto.recortado_archivo": "Questo file non entra per intero in un documento, quindi è stato aperto ridotto. È una copia a parte: l'originale non è stato modificato e ciò che salvi qui non lo cambia. Per vederlo per intero, scaricalo e aprilo con l'applicazione con cui è stato creato."
   },
   "pt": {
+    "diapositiva": "Diapositivo {n}",
     "tipo.pages": "documento .pages",
     "tipo.numbers": "folha de cálculo .numbers",
     "tipo.key": "apresentação .key",
@@ -108,6 +114,7 @@
     "texto.recortado_archivo": "Este ficheiro não cabe inteiro num documento, por isso foi aberto truncado. É uma cópia à parte: o original não foi alterado e o que guardar aqui não o altera. Para o ver inteiro, transfira-o e abra-o com a aplicação com que foi criado."
   },
   "nl": {
+    "diapositiva": "Dia {n}",
     "tipo.pages": ".pages-document",
     "tipo.numbers": ".numbers-spreadsheet",
     "tipo.key": ".key-presentatie",
@@ -126,6 +133,7 @@
     "texto.recortado_archivo": "Dit bestand past niet in zijn geheel in één document en is daarom ingekort geopend. Dit is een aparte kopie: het origineel is niet gewijzigd en wat je hier opslaat, verandert het niet. Download het en open het in de toepassing waarmee het is gemaakt om het volledig te zien."
   },
   "pl": {
+    "diapositiva": "Slajd {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "arkusz .numbers",
     "tipo.key": "prezentacja .key",
@@ -144,6 +152,7 @@
     "texto.recortado_archivo": "Ten plik nie mieści się w całości w jednym dokumencie, dlatego otwarto go w skróconej wersji. To osobna kopia: oryginał nie został zmieniony, a to, co tu zapiszesz, go nie zmienia. Aby zobaczyć go w całości, pobierz go i otwórz w aplikacji, w której został utworzony."
   },
   "sv": {
+    "diapositiva": "Bild {n}",
     "tipo.pages": ".pages-dokument",
     "tipo.numbers": ".numbers-kalkylblad",
     "tipo.key": ".key-presentation",
@@ -162,6 +171,7 @@
     "texto.recortado_archivo": "Den här filen ryms inte i sin helhet i ett dokument, så den har öppnats förkortad. Det här är en separat kopia: originalet har inte ändrats och det du sparar här ändrar det inte. Ladda ned den och öppna den i programmet den skapades i för att se den i sin helhet."
   },
   "da": {
+    "diapositiva": "Dias {n}",
     "tipo.pages": ".pages-dokument",
     "tipo.numbers": ".numbers-regneark",
     "tipo.key": ".key-præsentation",
@@ -180,6 +190,7 @@
     "texto.recortado_archivo": "Denne fil kan ikke være i ét dokument i sin helhed, så den er åbnet afkortet. Det er en separat kopi: originalen er ikke ændret, og det, du gemmer her, ændrer den ikke. Hent den, og åbn den i det program, den blev oprettet i, for at se den i sin helhed."
   },
   "nb": {
+    "diapositiva": "Lysbilde {n}",
     "tipo.pages": ".pages-dokument",
     "tipo.numbers": ".numbers-regneark",
     "tipo.key": ".key-presentasjon",
@@ -198,6 +209,7 @@
     "texto.recortado_archivo": "Denne filen får ikke plass i sin helhet i ett dokument, så den er åpnet avkortet. Dette er en egen kopi: originalen er ikke endret, og det du lagrer her, endrer den ikke. For å se den i sin helhet, last den ned og åpne den i programmet den ble laget i."
   },
   "fi": {
+    "diapositiva": "Dia {n}",
     "tipo.pages": ".pages-asiakirja",
     "tipo.numbers": ".numbers-laskentataulukko",
     "tipo.key": ".key-esitys",
@@ -216,6 +228,7 @@
     "texto.recortado_archivo": "Tämä tiedosto ei mahdu kokonaan yhteen asiakirjaan, joten se avattiin lyhennettynä. Tämä on erillinen kopio: alkuperäistä ei ole muutettu, eikä mikään tänne tallentamasi muuta sitä. Jos haluat nähdä sen kokonaan, lataa se ja avaa se sovelluksella, jolla se luotiin."
   },
   "is": {
+    "diapositiva": "Glæra {n}",
     "tipo.pages": ".pages-skjal",
     "tipo.numbers": ".numbers-töflureiknir",
     "tipo.key": ".key-kynning",
@@ -234,6 +247,7 @@
     "texto.recortado_archivo": "Þessi skrá kemst ekki öll fyrir í einu skjali og var því opnuð stytt. Þetta er sérstakt afrit: frumritinu hefur ekki verið breytt og það sem þú vistar hér breytir því ekki. Til að sjá hana alla skaltu sækja hana og opna í forritinu sem hún var búin til í."
   },
   "ga": {
+    "diapositiva": "Sleamhnán {n}",
     "tipo.pages": "doiciméad .pages",
     "tipo.numbers": "scarbhileog .numbers",
     "tipo.key": "cur i láthair .key",
@@ -252,6 +266,7 @@
     "texto.recortado_archivo": "Ní féidir an comhad seo a chur ina iomláine i ndoiciméad amháin, mar sin osclaíodh é giorraithe. Cóip ar leith í seo: níor athraíodh an bunleagan agus ní athraíonn aon rud a shábhálann tú anseo é. Chun é a fheiceáil ina iomláine, íoslódáil é agus oscail é leis an bhfeidhmchlár inar cruthaíodh é."
   },
   "mt": {
+    "diapositiva": "Slajd {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "spreadsheet .numbers",
     "tipo.key": "preżentazzjoni .key",
@@ -270,6 +285,7 @@
     "texto.recortado_archivo": "Dan il-fajl ma jidħolx kollu f'dokument wieħed, għalhekk infetaħ imqassar. Din hija kopja separata: l-oriġinal ma nbidilx u dak li ssalva hawn ma jbiddlux. Biex tarah kollu, niżżlu u iftħu bl-applikazzjoni li biha nħoloq."
   },
   "cs": {
+    "diapositiva": "Snímek {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "tabulka .numbers",
     "tipo.key": "prezentace .key",
@@ -288,6 +304,7 @@
     "texto.recortado_archivo": "Tento soubor se nevejde celý do jednoho dokumentu, a proto byl otevřen zkrácený. Jde o samostatnou kopii: originál nebyl změněn a nic, co zde uložíte, ho nezmění. Chcete-li ho vidět celý, stáhněte si ho a otevřete v aplikaci, ve které byl vytvořen."
   },
   "sk": {
+    "diapositiva": "Snímka {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "tabuľka .numbers",
     "tipo.key": "prezentácia .key",
@@ -306,6 +323,7 @@
     "texto.recortado_archivo": "Tento súbor sa nezmestí celý do jedného dokumentu, preto bol otvorený skrátený. Ide o samostatnú kópiu: originál sa nezmenil a nič, čo tu uložíte, ho nezmení. Ak ho chcete vidieť celý, stiahnite si ho a otvorte v aplikácii, v ktorej bol vytvorený."
   },
   "hr": {
+    "diapositiva": "Slajd {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "proračunska tablica .numbers",
     "tipo.key": "prezentacija .key",
@@ -324,6 +342,7 @@
     "texto.recortado_archivo": "Ova datoteka ne stane cijela u jedan dokument pa je otvorena skraćena. Ovo je zasebna kopija: izvornik nije promijenjen i ono što ovdje spremite ne mijenja ga. Da biste je vidjeli cijelu, preuzmite je i otvorite u aplikaciji u kojoj je stvorena."
   },
   "sl": {
+    "diapositiva": "Diapozitiv {n}",
     "tipo.pages": "dokument .pages",
     "tipo.numbers": "preglednica .numbers",
     "tipo.key": "predstavitev .key",
@@ -342,6 +361,7 @@
     "texto.recortado_archivo": "Ta datoteka ne gre v celoti v en dokument, zato je bila odprta skrajšana. To je ločena kopija: izvirnik ni bil spremenjen in kar shranite tukaj, ga ne spremeni. Če jo želite videti v celoti, jo prenesite in odprite v aplikaciji, v kateri je bila ustvarjena."
   },
   "bg": {
+    "diapositiva": "Слайд {n}",
     "tipo.pages": "документ .pages",
     "tipo.numbers": "електронна таблица .numbers",
     "tipo.key": "презентация .key",
@@ -360,6 +380,7 @@
     "texto.recortado_archivo": "Този файл не се побира цял в един документ, затова е отворен съкратен. Това е отделно копие: оригиналът не е променен и нищо, което запазите тук, не го променя. За да го видите целия, изтеглете го и го отворете с приложението, в което е създаден."
   },
   "lt": {
+    "diapositiva": "Skaidrė {n}",
     "tipo.pages": ".pages dokumentas",
     "tipo.numbers": ".numbers skaičiuoklė",
     "tipo.key": ".key pateiktis",
@@ -378,6 +399,7 @@
     "texto.recortado_archivo": "Šis failas visas netelpa į vieną dokumentą, todėl jis atidarytas sutrumpintas. Tai atskira kopija: originalas nepakeistas, o tai, ką čia išsaugosite, jo nekeičia. Norėdami pamatyti visą, atsisiųskite jį ir atidarykite programa, kuria jis buvo sukurtas."
   },
   "lv": {
+    "diapositiva": "{n}. slaids",
     "tipo.pages": ".pages dokuments",
     "tipo.numbers": ".numbers izklājlapa",
     "tipo.key": ".key prezentācija",
@@ -396,6 +418,7 @@
     "texto.recortado_archivo": "Šis fails pilnībā neietilpst vienā dokumentā, tāpēc tas atvērts saīsināts. Šī ir atsevišķa kopija: oriģināls nav mainīts, un tas, ko šeit saglabājat, to nemaina. Lai to redzētu pilnībā, lejupielādējiet to un atveriet ar lietotni, kurā tas tika izveidots."
   },
   "el": {
+    "diapositiva": "Διαφάνεια {n}",
     "tipo.pages": "έγγραφο .pages",
     "tipo.numbers": "υπολογιστικό φύλλο .numbers",
     "tipo.key": "παρουσίαση .key",
@@ -414,6 +437,7 @@
     "texto.recortado_archivo": "Αυτό το αρχείο δεν χωρά ολόκληρο σε ένα έγγραφο, γι' αυτό άνοιξε περικομμένο. Είναι ξεχωριστό αντίγραφο: το πρωτότυπο δεν έχει αλλάξει και ό,τι αποθηκεύσετε εδώ δεν το αλλάζει. Για να το δείτε ολόκληρο, κατεβάστε το και ανοίξτε το με την εφαρμογή με την οποία δημιουργήθηκε."
   },
   "ro": {
+    "diapositiva": "Diapozitivul {n}",
     "tipo.pages": "document .pages",
     "tipo.numbers": "foaie de calcul .numbers",
     "tipo.key": "prezentare .key",
@@ -432,6 +456,7 @@
     "texto.recortado_archivo": "Acest fișier nu încape în întregime într-un document, așa că a fost deschis trunchiat. Este o copie separată: originalul nu a fost modificat, iar ce salvați aici nu îl schimbă. Pentru a-l vedea în întregime, descărcați-l și deschideți-l cu aplicația cu care a fost creat."
   },
   "hu": {
+    "diapositiva": "{n}. dia",
     "tipo.pages": ".pages-dokumentum",
     "tipo.numbers": ".numbers-táblázat",
     "tipo.key": ".key-bemutató",
@@ -450,6 +475,7 @@
     "texto.recortado_archivo": "Ez a fájl nem fér el teljes egészében egy dokumentumban, ezért rövidítve nyílt meg. Ez egy különálló másolat: az eredeti nem változott, és amit itt ment, az nem módosítja. A teljes megtekintéséhez töltse le, és nyissa meg azzal az alkalmazással, amellyel készült."
   },
   "et": {
+    "diapositiva": "Slaid {n}",
     "tipo.pages": ".pages-dokument",
     "tipo.numbers": ".numbers-arvutustabel",
     "tipo.key": ".key-esitlus",

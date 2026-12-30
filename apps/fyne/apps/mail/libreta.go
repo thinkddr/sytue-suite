@@ -120,6 +120,7 @@ type dialogoLibreta struct {
 	anadir    *ui.Boton
 	marcados  map[string]Sugerencia
 	orden     []string // el orden en que se marcaron
+	filas     []*filaLibreta
 	altoLista float32
 }
 
@@ -176,7 +177,21 @@ func (g *dialogoLibreta) alternar(s Sugerencia) {
 		g.marcados[k] = s
 		g.orden = append(g.orden, k)
 	}
-	g.pintar()
+	// Solo las casillas: rehacer la lista la devolvía arriba y le quitaba el foco.
+	for _, f := range g.filas {
+		if strings.EqualFold(f.s.Correo, k) {
+			_, f.casilla.Marcada = g.marcados[k]
+			f.Refresh()
+		}
+	}
+	g.pintarAnadir()
+}
+
+// pintarAnadir pone al día el botón, que cuenta los marcados.
+func (g *dialogoLibreta) pintarAnadir() {
+	g.anadir.Texto = g.b.P.T.T("compose.addressBookAdd", i18n.Vars{"count": len(g.orden)})
+	g.anadir.Inerte = len(g.orden) == 0
+	g.anadir.Refresh()
 }
 
 func (g *dialogoLibreta) elegir() {
@@ -197,9 +212,8 @@ func (g *dialogoLibreta) elegir() {
 func (g *dialogoLibreta) pintar() {
 	t, l := g.b.P.T, g.b.P.Locale
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	g.anadir.Texto = t.T("compose.addressBookAdd", i18n.Vars{"count": len(g.orden)})
-	g.anadir.Inerte = len(g.orden) == 0
-	g.anadir.Refresh()
+	g.pintarAnadir()
+	g.filas = nil
 
 	var dentro fyne.CanvasObject
 	switch {
@@ -231,7 +245,7 @@ func (g *dialogoLibreta) pintar() {
 			}
 			_, marcado := g.marcados[strings.ToLower(s.Correo)]
 			f := nuevaFilaLibreta(s, marcado, func() { g.alternar(s) })
-			objs = append(objs, f)
+			objs, g.filas = append(objs, f), append(g.filas, f)
 			alto += f.MinSize().Height
 		}
 		lista := container.NewVScroll(container.New(ui.Columna{}, objs...))

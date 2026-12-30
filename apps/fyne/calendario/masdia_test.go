@@ -46,7 +46,7 @@ func TestElMasDelMesDespliegaElDiaYNoCrea(t *testing.T) {
 	// Alta para que en la semana quepan los cuatro carriles de la web (la barra y tres
 	// píldoras) y el «+N más»: con menos alto se ven menos y el número sube (CAL-08).
 	w.Resize(fyne.NewSize(1024, 1000))
-	m := vista.(*container.ThemeOverride).Content.(*container.Scroll).Content.(*Mes)
+	m := loDelMes(vista).Content.(*container.Scroll).Content.(*Mes)
 	r := test.WidgetRenderer(m).(*mesRenderer)
 	var celda *celdaMes
 	for _, c := range r.celdas {

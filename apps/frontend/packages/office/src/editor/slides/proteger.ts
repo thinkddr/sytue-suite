@@ -13,6 +13,7 @@
  *   - Cambiar `protect` (o quitarlo) es también cambiar la protección.
  */
 import type { Slide, SlideBox, SlidesModel, SlidesProtection } from '../types';
+import { conSeccion } from './secciones';
 
 /** Lo que cuenta de `protect` al comparar: sin `hasPassword`, que fija el servidor. */
 export function sanitizeSlidesProtection(raw: unknown): SlidesProtection | undefined {
@@ -56,6 +57,10 @@ export function alternarId(lista: string[] | undefined, id: string): string[] | 
   return next.length > 0 ? next : undefined;
 }
 
+/** Lo que fija bloquear una diapositiva, comparable: entera menos su sección, que es de la
+ *  presentación (la marca cambia de diapositiva al mover o borrar otras). */
+const contenido = (s: Slide): string => canonico(conSeccion(s, undefined));
+
 /** Lo que `master` fija, comparable. */
 const marco = (m: SlidesModel): string =>
   canonico({ master: m.master, theme: m.theme, themes: m.themes, size: m.size });
@@ -88,7 +93,7 @@ export function cambioProtegido(prev: SlidesModel, next: SlidesModel): boolean {
     const antes = prev.slides.find((s) => s.id === id);
     if (!antes) continue; // no hay nada que fijar
     const ahora = nuevas.get(id);
-    if (ahora?.length !== 1 || canonico(ahora[0]) !== canonico(antes)) return true;
+    if (ahora?.length !== 1 || contenido(ahora[0]!) !== contenido(antes)) return true;
   }
   const antesCajas = cajasPorId(prev);
   const ahoraCajas = cajasPorId(next);
@@ -118,7 +123,7 @@ export function conBloqueadoOriginal(next: SlidesModel, original: SlidesModel | 
   for (const id of p.slides ?? []) {
     const o = original.slides.find((s) => s.id === id);
     if (o && next.slides.filter((s) => s.id === id).length === 1)
-      cambia((s) => (s.id === id ? o : s));
+      cambia((s) => (s.id === id ? conSeccion(o, s.section) : s));
   }
   for (const id of p.boxes ?? []) {
     const o = original.slides.flatMap((s) => s.boxes).find((b) => b.id === id);

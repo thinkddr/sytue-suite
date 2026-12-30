@@ -300,7 +300,7 @@ export const is: AppCatalog<typeof en> = {
   'files.doc.created': 'Skjalið var búið til.',
   'files.doc.createdWhere': 'Þú finnur það undir „Skjöl“ í hliðarstikunni.',
   'files.doc.failed': 'Ekki tókst að búa til skjalið.',
-  'files.new.bases': 'Yfirlit úr Sytue Bases',
+  'files.new.bases': 'Yfirlit úr Sytue Dashboards',
   'files.bases.prompt':
     'Límdu tóka skrifvarinnar tengingar sem veitt var Sytue Drive. Yfirlitið verður vistað í þessari möppu sem CSV.',
   'files.bases.confirm': 'Flytja út hingað',

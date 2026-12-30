@@ -15,6 +15,8 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/traidos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // Docus, Calcus y Diapos: traer cada fichero de `docs/documents` sin repetirlo
@@ -88,7 +90,7 @@ func productoDeDocumento(ruta string) (string, bool) {
 
 // origenDeDocumento es el origen (`SourceRef`) de un documento traído: su ruta en la
 // copia. Con él se reconoce aunque se pierda la memoria.
-func origenDeDocumento(ruta string) string { return "sytue:" + ruta }
+func origenDeDocumento(ruta string) string { return traidos.PrefijoOrigen + ruta }
 
 // documento trae el fichero e de la copia a b. Si ya se trajo (la memoria, o su origen):
 // igual, o de una copia más vieja, se deja; cambiado en Sytue, entra como versión nueva
@@ -101,7 +103,7 @@ func (r *repartidor) documento(b *biblioteca.Biblioteca, producto string, e entr
 		return docNuevo, err
 	}
 	nombre := path.Base(e.ruta)
-	huella := huellaCorta(datos)
+	huella := traidos.HuellaCorta(datos)
 	apuntar := func(id string) error {
 		a, err := r.huellaDeDocumento(b, id)
 		if err == nil {
@@ -168,7 +170,7 @@ func (r *repartidor) huellaDeDocumento(b *biblioteca.Biblioteca, id string) (str
 	if err != nil {
 		return "", err
 	}
-	return huellaCorta([]byte(c.Value)), nil
+	return traidos.HuellaCorta([]byte(c.Value)), nil
 }
 
 // importarDocumento crea en b un documento con lo del fichero, con sus comentarios, y
@@ -194,7 +196,9 @@ func (r *repartidor) importarDocumento(b *biblioteca.Biblioteca, nombre string, 
 	if contenido == "" {
 		return doc.ID, nil
 	}
-	_, err = b.SaveDocumentContent(r.ctx, doc.ID, api.DocContentKey(imp.Kind), contenido, api.DocDot{}, 1, false, doc.Seq)
+	if err = guardarMedios(r.ctx, b, doc.ID, imp.Media); err == nil {
+		_, err = b.SaveDocumentContent(r.ctx, doc.ID, api.DocContentKey(imp.Kind), contenido, api.DocDot{}, 1, false, doc.Seq)
+	}
 	if err != nil {
 		_ = b.DeleteDocument(r.ctx, doc.ID)
 	}
@@ -231,6 +235,9 @@ func (r *repartidor) ponerAlDia(b *biblioteca.Biblioteca, d api.Document, nombre
 			contenido = imp.ContenidoConMarks(append(conocidos, anclados...))
 		}
 	}
+	if err := guardarMedios(r.ctx, b, d.ID, imp.Media); err != nil {
+		return err
+	}
 	reloj := antes.MaxLamport + 1
 	_, err = b.SaveDocumentContent(r.ctx, d.ID, clave, contenido, api.DocDot{Counter: reloj}, reloj, imp.Kind == api.DocText, antes.Seq)
 	if err != nil {
@@ -238,6 +245,16 @@ func (r *repartidor) ponerAlDia(b *biblioteca.Biblioteca, d api.Document, nombre
 	}
 	_, err = b.CreateDocumentVersion(r.ctx, d.ID, "De Sytue ("+cmp.Or(r.copia, r.hoy)+")")
 	return err
+}
+
+// guardarMedios guarda en el documento id la narración que cita el contenido que se le va a poner.
+func guardarMedios(ctx context.Context, b *biblioteca.Biblioteca, id string, medios []model.Medio) error {
+	for _, m := range medios {
+		if err := b.GuardarMedio(ctx, id, m); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // comentariosNuevos son, de los comentarios de un fichero, los que el documento id aún

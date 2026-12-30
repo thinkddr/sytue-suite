@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/autorizacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
+	"git.sytue.eu/sytue/one/apps/nucleo/photos/puntas"
 )
 
 // # La app viva
@@ -55,7 +56,7 @@ import (
 // navegación: ver `abrirEditor`.
 type Ruta uint8
 
-// Las nueve. Las cinco primeras van en el mismo orden que las pestañas de la nav.
+// Las seis primeras van en el mismo orden que las secciones del carril.
 const (
 	RutaFotos Ruta = iota
 	RutaFavoritas
@@ -94,9 +95,11 @@ type App struct {
 	w   fyne.Window
 	v   Vista
 
-	// anyadir es «Añadir fotos», el «+» flotante de la galería (`BotonFlotante` en
-	// PhotosApp.tsx), en todos los anchos; capaAnyadir lo coloca y se esconde fuera de la
-	// galería y sin sesión.
+	lapiz deLapiz // el del editor (lapiz.go)
+
+	// anyadir es el «+» flotante (`BotonFlotante` en la web), en todos los anchos: añadir
+	// fotos en la galería y en un álbum, y crear uno en «Álbumes». capaAnyadir lo coloca y
+	// se esconde en las demás páginas y sin sesión.
 	anyadir     *ui.BotonFlotante
 	capaAnyadir *fyne.Container
 
@@ -133,6 +136,12 @@ type App struct {
 	// Elegir abre el selector de ficheros del sistema y devuelve lo elegido. nil: no
 	// hay selector, y «Añadir fotos» solo admite soltar.
 	Elegir func() ([]string, error)
+	// ElegirDelEditor es el de lo que se trae al editor: una tabla de color (`.cube`…) o una selección. nil, el del
+	// sistema.
+	ElegirDelEditor func() ([]string, error)
+	// RutaPinceles es el fichero de los pinceles de quien ha entrado ([RutaPinceles]). nil: valen
+	// mientras no se cierre la app.
+	RutaPinceles func() (string, error)
 	// ImportarVideo mete en la fototeca un VÍDEO elegido con «Añadir fotos» o soltado en
 	// la ventana (Sytue Office: copiado, con su duración y su póster, FO-09); con él,
 	// «Añadir fotos» y soltar admiten además los vídeos de `carrete.TipoDe`. nil, como en
@@ -210,11 +219,15 @@ type App struct {
 	// espera es el retardo de la búsqueda; cero en los guardianes.
 	espera time.Duration
 
-	raiz        *fyne.Container
+	raiz *fyne.Container
+	// arm es el armazón de la suite —carril, barra del teléfono— y encima, la caja de la
+	// cabecera de la vista, quieta sobre el desplazamiento.
+	arm         *ui.Armazon
+	encima      *fyne.Container
+	carril      carrilPuesto
 	scroll      *container.Scroll
 	buscador    *ui.Entrada
 	recientes   ui.Sugerencias // las búsquedas recientes, bajo él (recientes.go)
-	campoAlbum  *ui.Entrada
 	ruta        Ruta
 	corte       int
 	gen         int
@@ -263,6 +276,8 @@ type App struct {
 	ed  *estadoEditor
 	peg estadoPegado
 	rec estadoRecuerdos
+	// pinceles son los que se ha hecho quien edita (pinceles.go).
+	pinceles puntas.Biblioteca
 	// tomas son los ajustes de la toma ya leídos de los originales; el cero, que no los trae.
 	tomas map[string]exif.Toma
 	// cif es la galería cifrada (galeria_cifrada.go); minisCif descifra sus miniaturas
@@ -332,6 +347,8 @@ type estadoAlbumes struct {
 	montones [][]api.Photo
 	buscando bool
 	creando  bool
+	// organizando: se ha pedido «Organizar con IA» en el «…» y se ve su sección.
+	organizando bool
 	// org es «Organizar con IA» (organizar.go).
 	org estadoOrganizar
 }
@@ -404,16 +421,6 @@ func Nueva(cli *api.Photos, v Vista, w fyne.Window) *App {
 	}
 	a.vida, a.cancelarVida = context.WithCancel(context.Background())
 	a.prepararBuscador()
-	// Albums.tsx usa el `Input` de la casa en su talla `md`, del alto de su botón. Era un
-	// `<input>` a mano, 28 px junto a un botón de 32.
-	a.campoAlbum = ui.NuevaEntrada(v.Traduce("albums.title"))
-	a.campoAlbum.AlTeclear = func(e *fyne.KeyEvent) bool {
-		if e.Name == fyne.KeyReturn || e.Name == fyne.KeyEnter {
-			a.crearAlbum(a.campoAlbum.Texto())
-			return true
-		}
-		return false
-	}
 	a.campoBuscarAlbum = a.nuevoBuscadorDe("albums.search")
 	a.campoEnAlbum = a.nuevoBuscadorDe("album.search")
 	a.campoEnCifrado = a.nuevoBuscadorDe("album.search")
@@ -430,7 +437,11 @@ func Nueva(cli *api.Photos, v Vista, w fyne.Window) *App {
 	a.capaAnyadir = container.New(ui.CapaFlotante{}, a.anyadir)
 	a.capaAnyadir.Hide()
 	// La pila de avisos es HERMANA del contenido, no una capa (ver ui/aviso.go).
-	a.raiz = container.New(&raizLayout{a: a}, refresco, a.peg.capa, a.capaAnyadir, a.avisos)
+	a.encima = container.NewStack()
+	// Lo pegado va entre las fotos y la cabecera: al salir por arriba pasa por debajo.
+	hoja := container.New(&hojaLayout{}, refresco, a.peg.capa, a.encima)
+	a.arm = ui.NuevoArmazon(hoja)
+	a.raiz = container.New(&raizLayout{a: a}, a.arm, a.capaAnyadir, a.avisos)
 	a.corte = claseVentana(v.Ventana)
 	// El tema se cambia en caliente desde el menú de cuenta (o desde otra app de la
 	// suite): las pantallas de Photos se arman con colores ya resueltos, así que hay que
@@ -589,8 +600,11 @@ func (a *App) AlVolver() {
 	}
 }
 
-// irSeccion es lo que hace una pestaña de la nav.
-func (a *App) irSeccion(s Seccion) { a.Ir(Ruta(s)) }
+// irSeccion es lo que hace un destino del carril, que en el teléfono es un cajón.
+func (a *App) irSeccion(s Seccion) {
+	a.arm.CerrarCajon()
+	a.Ir(Ruta(s))
+}
 
 // hilo lleva `f` al hilo de la interfaz si la generación no ha cambiado: una respuesta
 // que llega después de cambiar de pantalla es de otra pantalla y se tira.
@@ -624,7 +638,7 @@ func (a *App) pintar() {
 		a.pub.teca.Olvidar()
 		a.pub.grande.Olvidar()
 	}
-	a.peg.pila = nil
+	a.peg.pila, a.encima.Objects = nil, nil
 	var o fyne.CanvasObject
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:
@@ -653,6 +667,9 @@ func (a *App) pintar() {
 	if a.capaAnyadir.Visible() {
 		o = ui.ConReservaFlotante(o) // que el «+» no tape la última fila de fotos
 	}
+	a.ponerCarril()
+	a.encima.Refresh()
+	a.arm.Contenido.Refresh() // la cabecera nueva puede medir otra cosa
 	ui.Reponer(a.scroll, o)
 	a.pegar()
 	if a.vis != nil {
@@ -660,26 +677,100 @@ func (a *App) pintar() {
 	}
 	if a.ed != nil {
 		a.pintarEditor()
+		if x := a.ed.otras.eligiendo; x != nil {
+			x.pintar()
+		}
 	}
 	if a.eligiendo != nil {
 		a.eligiendo.pintar()
 	}
 }
 
-// ponerAnyadir enseña el «+» de «Añadir fotos» donde la web lo pinta —la galería y sus
-// favoritas, con sesión— y lo apaga mientras sube algo, como lo estaba el botón de la
-// barra.
-func (a *App) ponerAnyadir() {
-	ver := (a.ruta == RutaFotos || a.ruta == RutaFavoritas) && a.vistaDe(a.g.estadoCarga, false, false).Estado != SinSesion
-	if ver {
-		a.capaAnyadir.Show()
-	} else {
-		a.capaAnyadir.Hide()
+// carrilPuesto es con qué se armó el carril: cada página que llega repinta, y rehacerlo
+// con el cajón abierto le quitaría el foco a quien lo recorre.
+type carrilPuesto struct {
+	activa   Seccion
+	variante tema.Variante
+	visible  bool
+}
+
+// seccionActiva es la del carril en la que cae la página; un álbum es de «Álbumes».
+func (a *App) seccionActiva() Seccion {
+	switch a.ruta {
+	case RutaFotos, RutaFavoritas, RutaAlbumes, RutaCompartidos, RutaRepetidas, RutaPapelera:
+		return Seccion(a.ruta)
+	case RutaAlbum:
+		return SecAlbumes
+	case RutaCompartido:
+		return SecCompartidos
+	case RutaParecidas, RutaCerca, RutaPublica:
 	}
-	if inerte := a.sub != nil || a.reanudandoImportaciones; inerte != a.anyadir.Inerte {
-		a.anyadir.Inerte = inerte
+	return SecFotos
+}
+
+// ponerCarril enseña el carril con la sección de ahora. El álbum de un enlace no lo lleva:
+// se ve sin sesión.
+func (a *App) ponerCarril() {
+	c := carrilPuesto{activa: a.seccionActiva(), variante: a.v.Variante, visible: a.ruta != RutaPublica}
+	if c == a.carril {
+		return
+	}
+	a.carril = c
+	a.arm.Menu, a.arm.Titulo = nil, ""
+	if c.visible {
+		a.arm.Menu, a.arm.Titulo = Lateral(a.v, c.activa, a.irSeccion), tituloDeSeccion(a.v, c.activa)
+	}
+	a.arm.Refresh()
+}
+
+// hojaLayout pone la cabecera de la vista arriba y, debajo, el desplazamiento y lo que se
+// le pega.
+type hojaLayout struct{ cabecera cabeceraEncima }
+
+func (l *hojaLayout) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize(0, 0) }
+
+func (l *hojaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
+	encima, h := objs[2], float32(0)
+	if c, es := encima.(*fyne.Container); es && len(c.Objects) > 0 {
+		h = l.cabecera.alto(c.Objects[0], t.Width)
+	}
+	encima.Move(fyne.NewPos(0, 0))
+	encima.Resize(fyne.NewSize(t.Width, h))
+	for _, o := range objs[:2] {
+		o.Move(fyne.NewPos(0, h))
+		o.Resize(fyne.NewSize(t.Width, max(t.Height-h, 0)))
+	}
+}
+
+// ponerAnyadir enseña el «+» flotante donde la web lo pinta, con lo que añade en cada
+// página: fotos en la galería, un álbum en «Álbumes» y fotos al álbum en el suyo.
+func (a *App) ponerAnyadir() {
+	clave, al, inerte := "", a.elegirFicheros, a.sub != nil || a.reanudandoImportaciones
+	switch a.ruta {
+	case RutaFotos, RutaFavoritas:
+		if a.vistaDe(a.g.estadoCarga, false, false).Estado != SinSesion {
+			clave = "gallery.add"
+		}
+	case RutaAlbumes:
+		if a.vistaDe(a.alb.estadoCarga, false, false).Estado != SinSesion {
+			clave, al, inerte = "albums.new", a.nuevoAlbum, a.alb.creando
+		}
+	case RutaAlbum:
+		if a.uno.fotos != nil {
+			clave, al, inerte = "album.addPhotos", a.anyadirDesdeElAlbum, false
+		}
+	case RutaCompartidos, RutaRepetidas, RutaPapelera, RutaParecidas, RutaCerca, RutaPublica, RutaCompartido:
+	}
+	if clave == "" {
+		a.capaAnyadir.Hide()
+		return
+	}
+	a.capaAnyadir.Show()
+	if rotulo := a.v.Traduce(clave); a.anyadir.Nombre != rotulo || a.anyadir.Inerte != inerte {
+		a.anyadir.Nombre, a.anyadir.Inerte = rotulo, inerte
 		a.anyadir.Refresh()
 	}
+	a.anyadir.AlPulsar = al
 }
 
 // vistaDe decide en cuál de los seis estados está una pantalla.
@@ -688,6 +779,7 @@ func (a *App) vistaDe(e estadoCarga, sinDatos, vacia bool) Vista {
 	v.AlEntrar = a.AlEntrar
 	v.Desplaza = a.scroll
 	v.AlReintentar = a.reintentar
+	v.AlCabecera = func(c *ui.CabeceraApp) { a.encima.Objects = []fyne.CanvasObject{c} }
 	switch {
 	case e.fallo != nil && sinDatos:
 		v.Estado = estadoDeFallo(e.fallo)
@@ -780,13 +872,12 @@ func (a *App) datosGaleria() (Vista, Galeria) {
 	}
 	consulta, ampliar := sinResultados(g.texto, esperando, len(linea), g.fallo != nil, len(g.tambien))
 	d := Galeria{
-		Grupos:   Agrupar(linea, a.comoSeVe().Agrupar, a.v.T),
-		Buscador: a.buscador,
-		Busqueda: g.texto,
-		Anyos:    a.anyos,
-		Desde:    g.desde,
-		AlSaltar: a.saltarA,
-		Ver:      a.comoSeVe(),
+		Grupos:      Agrupar(linea, a.comoSeVe().Agrupar, a.v.T),
+		Buscador:    a.buscador,
+		Busqueda:    g.texto,
+		Desde:       g.desde,
+		AlRecientes: func() { a.saltarA("") },
+		Ver:         a.comoSeVe(),
 		AlVer: func(cambio func(*ComoSeVe)) {
 			a.guardarComoSeVe(cambio)
 			a.pintar()
@@ -819,6 +910,12 @@ func (a *App) datosGaleria() (Vista, Galeria) {
 		AlSalir:          a.salirDeSeleccion,
 		AlAlternarMes:    a.alternarMes,
 		Afuera:           func() fyne.Scrollable { return a.scroll },
+	}
+	if haySaltos(a.anyos) {
+		d.AlSaltar = a.abrirSaltos
+	}
+	if !ui.EsTactil() {
+		d.AlAtajos = a.verAtajos
 	}
 	a.contarGrupos(d.Grupos)
 	d.Lote = a.loteDeGaleria(linea)
@@ -1210,6 +1307,10 @@ func (r *raizLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	go fyne.Do(func() {
 		a.scroll.Refresh()
 		a.quizaMas()
+		// El buscador de la cabecera llena el ancho del teléfono.
+		if a.v.Ventana < ui.CorteMD {
+			a.pintar()
+		}
 		// Las capas fijan el ancho al que medir sus párrafos y mandos. También se
 		// actualizan entre dos anchos del mismo corte (320 ↔ 568, por ejemplo).
 		if a.vis != nil {

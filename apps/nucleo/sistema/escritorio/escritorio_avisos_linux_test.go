@@ -26,16 +26,25 @@ type servidorAvisos struct {
 	hints    map[string]dbus.Variant
 	// capacidades es lo que dice saber hacer; sin nada, solo enseñar texto.
 	capacidades []string
+	// sustituye y cerrado son lo último que se le pidió sustituir y cerrar.
+	sustituye, cerrado uint32
+}
+
+func (s *servidorAvisos) CloseNotification(n uint32) *dbus.Error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.cerrado = n
+	return nil
 }
 
 func (s *servidorAvisos) GetCapabilities() ([]string, *dbus.Error) { return s.capacidades, nil }
 
-func (s *servidorAvisos) Notify(_ string, _ uint32, _, _, _ string, acciones []string,
+func (s *servidorAvisos) Notify(_ string, sustituye uint32, _, _, _ string, acciones []string,
 	hints map[string]dbus.Variant, _ int32,
 ) (uint32, *dbus.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.acciones, s.hints = acciones, hints
+	s.acciones, s.hints, s.sustituye = acciones, hints, sustituye
 	return 7, nil
 }
 
@@ -167,5 +176,42 @@ func TestContestarEnElAvisoDePlasma(t *testing.T) {
 	_ = servidor.Emit(avisosRuta, avisosNombre+".ActionInvoked", uint32(7), "leida")
 	if got, _ := espera(hecho); got != [2]string{"leida", ""} {
 		t.Fatalf("el botón ha hecho %q", got)
+	}
+}
+
+// Un aviso con clave se sustituye al ponerlo otra vez y se cierra al retirarlo; retirar uno
+// que no está no pide nada.
+func TestUnAvisoConClaveSeSustituyeYSeRetira(t *testing.T) {
+	servidor := busPropio(t)
+	falso := &servidorAvisos{}
+	if err := servidor.Export(falso, avisosRuta, avisosNombre); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := servidor.RequestName(avisosNombre, 0); err != nil {
+		t.Fatal(err)
+	}
+	app, err := dbus.Connect(os.Getenv("DBUS_SESSION_BUS_ADDRESS"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer app.Close()
+	a := Aviso{ID: "eu.sytue.pruebas", Nombre: "Sytue", Titulo: "Comité", Clave: "ab12"}
+	for _, quiero := range []uint32{0, 7} {
+		if err := avisarEn(app, a); err != nil {
+			t.Fatal(err)
+		}
+		falso.mu.Lock()
+		if falso.sustituye != quiero {
+			t.Errorf("sustituye al %d, no al %d", falso.sustituye, quiero)
+		}
+		falso.mu.Unlock()
+	}
+	if err := retirarPor(app, a.ID, []string{"cd34", "ab12"}); err != nil {
+		t.Fatal(err)
+	}
+	falso.mu.Lock()
+	defer falso.mu.Unlock()
+	if falso.cerrado != 7 {
+		t.Errorf("se cierra el %d", falso.cerrado)
 	}
 }

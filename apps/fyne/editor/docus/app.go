@@ -8,6 +8,7 @@ package docus
 // Declararlo portado sería fingir cobertura.
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -230,6 +231,7 @@ func (a *App) Volver() {
 // soltar deja el documento abierto con lo que quede por guardar, su título incluido, guardándose:
 // salir no es perderlo.
 func (a *App) soltar() {
+	CallarVoz()
 	if a.abierto != nil {
 		a.cierre.Soltar(a.abierto)
 	}
@@ -237,7 +239,10 @@ func (a *App) soltar() {
 
 // AntesDeCerrar guarda lo que falte antes de cerrar la ventana y dice si ya se puede
 // ([editor.Cierre.Antes]).
-func (a *App) AntesDeCerrar(seguir func()) bool { return a.cierre.Antes(seguir) }
+func (a *App) AntesDeCerrar(seguir func()) bool {
+	CallarVoz()
+	return a.cierre.Antes(seguir)
+}
 
 // titulo pasa el título a la ventana, si alguien escucha.
 func (a *App) titulo(s string) {
@@ -374,9 +379,17 @@ func (a *App) cargar(ab *abierto) {
 			return
 		}
 		ab.base = cont
+		ab.base.Elementos = nil // la secuencia la lleva `co`: su JSON ocupa cien veces el texto
 		ctx.Titulo = doc.Title
 		a.titulo(doc.Title)
-		ab.folio.Autor = autor
+		ab.folio.Autor, ab.folio.Ajeno = autor, rol != "owner"
+		ab.folio.AvisarAjena = func() {
+			a.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, a.t("doc.msg.sectionProtected"), a.t("section.protect.blocked")))
+		}
+		if rol == "owner" {
+			ab.folio.Editores = func(listo func([]Permitido)) { a.editores(ab.id, listo) }
+			ab.folio.PorCorreo = a.personaPorCorreo
+		}
 		// Se escribe con permiso Y si el folio entiende el documento entero; si no, se
 		// lee, y la franja dice por qué. El título se deja cambiar con permiso: no toca
 		// el contenido.
@@ -415,6 +428,7 @@ func (a *App) cargar(ab *abierto) {
 				ab.marco.Recomponer()
 			}
 			ctx.ResolverCambios = ab.folio.ResolverCambios
+			ctx.Comparar = a.comparador(ab)
 		}
 		// Descargar y guardar versión: con cualquier papel se descarga (la web lo deja al
 		// lector); una versión la guarda quien escribe (el servicio pide editor).
@@ -471,6 +485,52 @@ func (a *App) cargar(ab *abierto) {
 	})
 }
 
+// editores busca a las personas y los grupos que editan el documento, para «Proteger sección».
+func (a *App) editores(id string, listo func([]Permitido)) {
+	a.lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+		defer cancelar()
+		permisos, _, err := a.Svc.Sharing(c, id)
+		if err != nil {
+			return // quedan quienes ya figuran, y añadir por correo
+		}
+		var ids []string
+		for _, p := range permisos {
+			if p.Role == "editor" && p.PrincipalKind == "user" {
+				ids = append(ids, p.PrincipalID)
+			}
+		}
+		var nombres map[string]string
+		if a.Directorio != nil {
+			nombres = a.Directorio.Nombres(c, ids)
+		}
+		out := make([]Permitido, 0, len(permisos))
+		for _, p := range permisos {
+			switch {
+			case p.Role != "editor":
+			case p.PrincipalKind == "user":
+				out = append(out, Permitido{ID: p.PrincipalID, Nombre: nombres[p.PrincipalID]})
+			case p.PrincipalKind == "group":
+				out = append(out, Permitido{ID: p.PrincipalID, Nombre: p.PrincipalID, Grupo: true})
+			}
+		}
+		fyne.Do(func() { listo(out) })
+	})
+}
+
+func (a *App) personaPorCorreo(correo string, listo func(Permitido, bool)) {
+	if a.Directorio == nil || correo == "" {
+		listo(Permitido{}, false)
+		return
+	}
+	a.lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
+		defer cancelar()
+		p, err := a.Directorio.PorCorreo(c, correo)
+		fyne.Do(func() { listo(Permitido{ID: p.ID, Nombre: cmp.Or(p.Nombre, p.Email)}, err == nil && p.ID != "") })
+	})
+}
+
 // configurarComentario permite comentar a quien tiene ese papel, con la selección como ancla.
 func (a *App) configurarComentario(ab *abierto, rol string) {
 	ctx := ab.ctx
@@ -478,12 +538,7 @@ func (a *App) configurarComentario(ab *abierto, rol string) {
 		// Como la web: el texto se pregunta en un diálogo y, con selección, el
 		// comentario se ancla a ella con un `<mark data-comment-id>`.
 		ctx.NuevoComentario = func() {
-			lienzo := fyne.CurrentApp().Driver().CanvasForObject(ab.marco)
-			if lienzo == nil {
-				return
-			}
-			ui.Pregunta(a.t("comments.newPrompt"), "", a.t("ui.cancel"), a.t("ui.save"), a.t("ui.required"),
-				func(cuerpo string) { a.comentarAnclado(ab, cuerpo) }).Mostrar(lienzo)
+			a.nuevoComentario(ab).Preguntar(ab.marco, func(cuerpo string) { a.comentarAnclado(ab, cuerpo) })
 		}
 		if a.Svc.GuardaComentariosDeDibujos() {
 			ab.folio.ComentarDibujo = func(id string, d destinoDibujo, cuerpo string, listo func(error)) {
@@ -742,6 +797,19 @@ func (a *App) servicio() editor.Servicio {
 		Svc: a.Svc, Dir: a.Directorio, Plazo: a.Plazo, T: a.T, Lanzar: a.lanzar, Carpeta: a.carpeta,
 		Avisar: func(tono ui.TonoAviso, titulo string) { a.avisos.Notificar(ui.NuevoAviso(tono, titulo, "")) },
 	}
+}
+
+// comparador es lo que «Comparar documentos» necesita de este documento.
+func (a *App) comparador(ab *abierto) *editor.Comparador {
+	c := &editor.Comparador{
+		Servicio: a.servicio(), ID: ab.id,
+		Ahora: func() (string, string) { return ab.folio.doc.HTML(), ab.folio.autor().Nombre },
+		Poner: ab.folio.PonerComparacion,
+	}
+	if a.AbrirArchivo != nil {
+		c.Importar, c.Elegir = a.AbrirArchivo.Importar, a.AbrirArchivo.Elegir
+	}
+	return c
 }
 
 // restaurarVersion devuelve el documento a esa versión y lo vuelve a leer. No destruye

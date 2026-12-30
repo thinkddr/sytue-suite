@@ -331,6 +331,18 @@ export function consumerPrivateDriveFailure(error: unknown): ConsumerPrivateDriv
   return 'failed';
 }
 
+const motivos = {
+  signin: 'entrar',
+  pending: 'pendiente',
+  merging: 'fusion',
+  failed: 'fallo',
+} as const satisfies Record<ConsumerPrivateDriveFailure, string>;
+
+/** `consumerPrivateDriveFailure` con los nombres que usan las apps. */
+export type MotivoDeDrive = (typeof motivos)[ConsumerPrivateDriveFailure];
+export const motivoDeDrive = (error: unknown): MotivoDeDrive =>
+  motivos[consumerPrivateDriveFailure(error)];
+
 /**
  * El diario de Drive de este dispositivo, visto desde una app que consume el Drive: lo
  * que la última reanudación dejó sin subir y por qué (`pendientes`, `uploadFailed`),

@@ -21,4 +21,15 @@ test('«PDF accesible» apagado solo viaja con el PDF; encendido no añade nada'
   expect(cuerpoExport('pdf', false, true)).toEqual({ format: 'pdf' });
   expect(cuerpoExport('pdf', false, false)).toEqual({ format: 'pdf', accessible: false });
   expect(cuerpoExport('ooxml', true, false)).toEqual({ format: 'ooxml', template: true });
+  const selection = { sheet: 1, range: 'B:D' };
+  expect(cuerpoExport('pdf', false, true, { selection })).toEqual({ format: 'pdf', selection });
+});
+
+test('el reparto de una presentación solo viaja con el PDF', () => {
+  expect(cuerpoExport('pdf', false, true, { layout: '6' })).toEqual({ format: 'pdf', layout: '6' });
+  expect(cuerpoExport('odf', false, true, { layout: '6' })).toEqual({ format: 'odf' });
+  expect(cuerpoExport('pdf', false, true, { hidden: true })).toEqual({
+    format: 'pdf',
+    hidden: true,
+  });
 });

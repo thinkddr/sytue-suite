@@ -15,15 +15,19 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/ventana"
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/firma"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/novedades"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -45,6 +49,12 @@ import (
 // cuenta así —una entrada por cada app que lleva un bundle, con el fichero de ese
 // bundle (services/hub/internal/instaladores)—, de modo que aquí se sigue eligiendo por
 // app y lo único nuevo es no bajar el mismo bundle una vez por cada una.
+//
+// Y lo pone SOLO, si la persona no lo ha apagado en el menú de la bandeja (ActualizarSola): al
+// ver una versión nueva la baja, la comprueba y la deja puesta sin cerrar nada, y ofrece
+// volver a abrir. Donde no se puede (una app instalada en una carpeta del sistema) o falla, se
+// avisa y se pone con un clic, como siempre. Sin la firma de la publicación no se pone nada
+// solo. Lo mismo sin cuenta: `nucleo/local/novedades`.
 
 // cadaCuanto es cada cuánto vuelve a mirar el Hub residente, que puede pasar semanas
 // abierto en la bandeja.
@@ -55,6 +65,12 @@ var errSuma = errors.New("sesion: el instalador bajado no tiene la suma publicad
 
 // errSumaFirmada es que la suma que da el Hub no es la del SHA256SUMS firmado.
 var errSumaFirmada = errors.New("sesion: el instalador no está en el SHA256SUMS firmado de su versión, o con otra suma")
+
+// clavePublicacion es la embebida; las pruebas ponen la suya.
+var clavePublicacion = firma.Publica
+
+// estaApp es la de este proceso; las pruebas ponen la suya.
+var estaApp = escritorio.EstaApp
 
 // conFirma comprueba, con la clave de publicación embebida, que el SHA256SUMS firmado
 // es de la versión del instalador y le da a ese fichero la misma suma que el Hub. Así
@@ -132,6 +148,37 @@ func elegirActualizacion(lista []api.Instalador, arq, app, actual string) (api.I
 // copia nueva que se abre sola, termina el trabajo. Una hermana que falla no para a las
 // demás; lo que haya fallado vuelve junto.
 func (s *Suite) Actualizar(ctx context.Context, pendientes []Pendiente) error {
+	return s.actualizar(ctx, pendientes, func(ctx context.Context, ruta string, p Pendiente) error {
+		if p.Destino != "" {
+			return escritorio.InstalarHermana(ctx, ruta, p.Destino)
+		}
+		err := escritorio.Instalar(ctx, ruta)
+		if err == nil {
+			fyne.Do(s.app.Quit)
+		}
+		return err
+	})
+}
+
+// ponerSola es [Suite.Actualizar] sin nadie delante: no enseña nada ni cierra ninguna app. Las
+// de un mismo bundle se ponen de una vez.
+func (s *Suite) ponerSola(ctx context.Context, pendientes []Pendiente, esta escritorio.Hermana) error {
+	if clavePublicacion() == nil {
+		return errors.New("sesion: sin la clave de publicación no se instala nada solo")
+	}
+	destinos := map[string][]string{}
+	for _, p := range pendientes {
+		destinos[p.Fichero] = append(destinos[p.Fichero], cmp.Or(p.Destino, esta.Destino))
+	}
+	return s.actualizar(ctx, pendientes, func(ctx context.Context, ruta string, p Pendiente) error {
+		ds := destinos[p.Fichero]
+		delete(destinos, p.Fichero)
+		return escritorio.Poner(ctx, ruta, ds)
+	})
+}
+
+// actualizar baja y comprueba lo de cada pendiente, y se lo da a poner.
+func (s *Suite) actualizar(ctx context.Context, pendientes []Pendiente, poner func(ctx context.Context, ruta string, p Pendiente) error) error {
 	base, err := os.UserCacheDir()
 	if err != nil {
 		return err
@@ -139,7 +186,7 @@ func (s *Suite) Actualizar(ctx context.Context, pendientes []Pendiente) error {
 	dir := filepath.Join(base, "sytue", "actualizaciones")
 	// LA FIRMA. Con clave embebida, sin SHA256SUMS firmado no se instala nada. Sin
 	// ella (hasta que la publicación firme), se sigue con la suma del Hub y se dice.
-	pub := firma.Publica()
+	pub := clavePublicacion()
 	var (
 		sumas []byte
 		sig   string
@@ -168,15 +215,9 @@ func (s *Suite) Actualizar(ctx context.Context, pendientes []Pendiente) error {
 			b.ruta, b.err = bajarComprobado(ctx, s.Hub, p.Instalador, dir)
 			bajados[p.Fichero] = b
 		}
-		ruta, err := b.ruta, b.err
-		switch {
-		case err != nil:
-		case p.Destino != "":
-			err = escritorio.InstalarHermana(ctx, ruta, p.Destino)
-		default:
-			if err = escritorio.Instalar(ctx, ruta); err == nil {
-				fyne.Do(s.app.Quit)
-			}
+		err := b.err
+		if err == nil {
+			err = poner(ctx, b.ruta, p)
 		}
 		if err != nil {
 			fallos = append(fallos, fmt.Errorf("%s: %w", p.App, err))
@@ -214,14 +255,16 @@ func bajarComprobado(ctx context.Context, hub *api.Hub, i api.Instalador, dir st
 }
 
 // ElementoActualizar es «Buscar actualizaciones» para el menú de la bandeja. Lo mira
-// también al arrancar y cada doce horas; si hay versión nueva, lo avisa en el sistema
-// (pulsar el aviso la instala) y el elemento pasa a «Actualizar a la versión X».
+// también al arrancar y cada doce horas; si hay versión nueva, la pone sola (ponerSiToca) y el
+// elemento pasa a «Volver a abrir en la versión X», o lo avisa en el sistema (pulsar el aviso
+// la instala) y pasa a «Actualizar a la versión X».
 func (s *Suite) ElementoActualizar(t *i18n.Translator, menu *fyne.Menu) *fyne.MenuItem {
 	item := fyne.NewMenuItem(t.T("shell.update.check", nil), nil)
 	nombre := s.app.Metadata().Name
 	var (
 		mu      sync.Mutex
 		avisada string // la versión de la que ya se ha avisado, para no repetirlo
+		solo    puestasSolas
 	)
 	instalar := func(pendientes []Pendiente) {
 		go func() {
@@ -251,6 +294,21 @@ func (s *Suite) ElementoActualizar(t *i18n.Translator, menu *fyne.Menu) *fyne.Me
 		default:
 			// La versión que se enseña es la de la última: esta app si tiene, o una hermana.
 			version := pendientes[len(pendientes)-1].Version
+			if s.ponerSiToca(&solo, version, pendientes, aMano, func(reabrir bool) {
+				alPulsar := func() {}
+				if reabrir {
+					alPulsar = func() { fyne.Do(s.reabrir) }
+					fyne.Do(func() {
+						item.Label = fmt.Sprintf(novedades.Texto(t.Locale(), novedades.TxReabrir), version)
+						item.Action = s.reabrir
+						menu.Refresh()
+					})
+				}
+				s.avisarSistema(t.T("shell.update.available", i18n.Vars{"app": nombre}),
+					fmt.Sprintf(novedades.Texto(t.Locale(), novedades.TxPuesta), version), alPulsar)
+			}) {
+				return
+			}
 			fyne.Do(func() {
 				item.Label = t.T("shell.update.install", i18n.Vars{"version": version})
 				item.Action = func() { instalar(pendientes) }
@@ -282,6 +340,75 @@ func (s *Suite) ElementoActualizar(t *i18n.Translator, menu *fyne.Menu) *fyne.Me
 			time.Sleep(cadaCuanto)
 		}
 	}()
+	return item
+}
+
+// puestasSolas es lo que ha pasado con las versiones que se ponen solas.
+type puestasSolas struct {
+	mu      sync.Mutex
+	puesta  string // la que ya está puesta: esta app corre aún la de antes
+	fallida string // la que no se dejó: se avisa, y se pone con un clic
+}
+
+// ponerSiToca pone sola esa versión si esta app se puede poner al día, la persona no lo ha
+// apagado ni la está buscando a mano, y no ha fallado ya. Dice si no queda nada que avisar; a
+// `hecho`, una vez, si hay que volver a abrir esta app o eran solo las hermanas.
+func (s *Suite) ponerSiToca(p *puestasSolas, version string, pendientes []Pendiente, aMano bool, hecho func(reabrir bool)) bool {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	esta, sePuede := estaApp()
+	propia := slices.ContainsFunc(pendientes, func(q Pendiente) bool { return q.Destino == "" })
+	switch {
+	case propia && p.puesta == version:
+		return true
+	case !sePuede || aMano || p.fallida == version || ajustes.Leer().ActualizarAMano:
+		return false
+	}
+	// Con su propio plazo: el de buscar no da para bajar un instalador.
+	ctx, parar := context.WithTimeout(context.Background(), time.Hour)
+	defer parar()
+	if err := s.ponerSola(ctx, pendientes, esta); err != nil {
+		slog.Warn("sesion: la versión nueva no se ha podido poner sola", "error", err)
+		p.fallida = version
+		return false
+	}
+	p.puesta = version
+	hecho(propia)
+	return true
+}
+
+// reabrir cierra la app, guardando lo que haya a medias, y la abre otra vez: ya con la
+// versión nueva.
+func (s *Suite) reabrir() {
+	ventana.Saliendo()(func() {
+		if err := escritorio.VolverAAbrir(); err != nil {
+			slog.Info("sesion: la app no se puede volver a abrir sola", "error", err)
+			return
+		}
+		s.app.Quit()
+	})
+}
+
+// ElementoActualizarSola es «Actualizar automáticamente» para el menú de la bandeja, junto a
+// «Buscar actualizaciones»; nil donde la app no se puede poner al día sola.
+func (s *Suite) ElementoActualizarSola(t *i18n.Translator, menu *fyne.Menu) *fyne.MenuItem {
+	if _, ok := estaApp(); !ok || clavePublicacion() == nil {
+		return nil
+	}
+	return elementoActualizarSola(t, menu)
+}
+
+func elementoActualizarSola(t *i18n.Translator, menu *fyne.Menu) *fyne.MenuItem {
+	item := fyne.NewMenuItem(novedades.Texto(t.Locale(), novedades.TxSola), nil)
+	item.Checked = !ajustes.Leer().ActualizarAMano
+	item.Action = func() {
+		if err := ajustes.Cambiar(func(a *ajustes.Ajustes) { a.ActualizarAMano = item.Checked }); err != nil {
+			slog.Warn("sesion: no se ha podido cambiar la actualización automática", "error", err)
+			return
+		}
+		item.Checked = !item.Checked
+		menu.Refresh()
+	}
 	return item
 }
 

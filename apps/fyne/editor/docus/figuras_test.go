@@ -15,9 +15,12 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/software"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/laminas"
 )
 
 // capturaFolio pinta el folio y devuelve la imagen y cómo pasar de px del contenido del
@@ -51,7 +54,7 @@ func capturaFolio(t *testing.T, f *Folio, variable string) (image.Image, func(x,
 func TestLaFormaSeInsertaCambiaYSePinta(t *testing.T) {
 	f := folioCon(t, `<p>Hola</p>`)
 	f.anc, f.cur = punto{0, 4}, punto{0, 4}
-	fo := rico.SanearForma("ellipse", "", "", "", "", "")
+	fo := laminas.SanearForma("ellipse", "", "", "", "", "")
 	f.Mandar(cmdFigura, fo.HTML("Forma elipse"))
 	if il := f.figuraActiva("shape"); il == nil || f.figuraActiva("chart") != nil {
 		t.Fatalf("tras insertarla, la forma es la activa y no hay gráfico: %s", f.Serializar())
@@ -69,11 +72,11 @@ func TestLaFormaSeInsertaCambiaYSePinta(t *testing.T) {
 			fig = &f.cajas[i]
 		}
 	}
-	if fig == nil || fig.alto != rico.AltoForma {
+	if fig == nil || fig.alto != laminas.AltoForma {
 		t.Fatalf("la caja de la figura: %+v", fig)
 	}
 	// El centro lleva el texto: se mira a un cuarto del ancho, dentro de la elipse.
-	x, y := en(fig.izq+(fig.ancho-rico.AnchoForma)/2+rico.AnchoForma/4, fig.y+rico.AltoForma/2)
+	x, y := en(fig.izq+(fig.ancho-laminas.AnchoForma)/2+laminas.AnchoForma/4, fig.y+laminas.AltoForma/2)
 	if r, g, b, _ := img.At(x, y).RGBA(); r>>8 > 0x40 || g>>8 < 0x50 || g>>8 > 0x70 || b>>8 < 0xd0 {
 		t.Errorf("dentro de la elipse, en (%d, %d), hay %v y es el azul del relleno (caja %+v)", x, y, img.At(x, y), *fig)
 	}
@@ -84,7 +87,9 @@ func TestLaFormaSeInsertaCambiaYSePinta(t *testing.T) {
 func TestElGraficoSeInsertaYSePinta(t *testing.T) {
 	f := folioCon(t, `<p>Hola</p>`)
 	f.anc, f.cur = punto{0, 4}, punto{0, 4}
-	f.Mandar(cmdFigura, rico.Grafico{Tipo: "bar", Rejilla: rico.RejillaInicial()}.HTML())
+	g := laminas.GraficoNuevo("bar")
+	g.Titulo = "Ventas"
+	f.Mandar(cmdFigura, laminas.HTMLDeGrafico(&g, laminas.TextosGrafico{}))
 	if f.figuraActiva("chart") == nil {
 		t.Fatalf("el gráfico no queda activo: %s", f.Serializar())
 	}
@@ -94,7 +99,7 @@ func TestElGraficoSeInsertaYSePinta(t *testing.T) {
 			textos = append(textos, tx.Text)
 		}
 	}
-	for _, quiero := range []string{"15", "Ene", "Abr"} {
+	for _, quiero := range []string{"Ventas", "15", "Ene", "Abr"} {
 		if !strings.Contains(strings.Join(textos, "|"), quiero) {
 			t.Errorf("falta el rótulo %q: %v", quiero, textos)
 		}
@@ -108,11 +113,42 @@ func TestElGraficoSeInsertaYSePinta(t *testing.T) {
 	}
 	// La segunda barra (Feb, 15) llega arriba del todo: su centro, a media altura del
 	// área de trazado, es azul. 480 de ancho: la figura entra entera en el folio.
-	w := float32(rico.AnchoGrafico)
-	hueco := (w - 44 - 10) / 4
-	x, y := en(c.izq+(c.ancho-w)/2+44+hueco*1.5, c.y+12+(300-12-26)/2)
+	w := float32(laminas.AnchoGrafico)
+	hueco := (w - 38 - 6) / 4
+	x, y := en(c.izq+(c.ancho-w)/2+38+hueco*1.5, c.y+300/2)
 	if r, g, b, _ := img.At(x, y).RGBA(); r>>8 > 0x40 || b>>8 < 0xd0 || g>>8 > 0x70 {
 		t.Errorf("en la barra de febrero hay %v y es azul", img.At(x, y))
+	}
+}
+
+// TestElAspectoDelGraficoSeCambiaEnSuPanel: cada mando rehornea la figura activa en su sitio.
+func TestElAspectoDelGraficoSeCambiaEnSuPanel(t *testing.T) {
+	f := folioCon(t, `<p>Hola</p>`)
+	f.anc, f.cur = punto{0, 4}, punto{0, 4}
+	p := &panelGrafico{c: f.ctx, g: laminas.GraficoNuevo("bar"), cuerpo: container.NewVBox(), ancho: &anchoFijo{}}
+	p.mandar()
+	p.editando = true
+	p.pintar()
+	var casilla *ui.Eleccion
+	var campos []*ui.Entrada
+	for _, o := range piezasDe(p.cuerpo) {
+		switch x := o.(type) {
+		case *ui.Eleccion:
+			casilla = x
+		case *ui.Entrada:
+			campos = append(campos, x)
+		}
+	}
+	if casilla == nil || len(campos) != 5*2+1 {
+		t.Fatalf("el panel lleva %d campos y casilla %v", len(campos), casilla != nil)
+	}
+	test.Type(campos[len(campos)-1], "Ventas")
+	casilla.Tapped(nil)
+	h := f.Serializar()
+	for _, quiero := range []string{`data-chart-title="Ventas"`, `data-chart-labels=""`} {
+		if strings.Count(h, "<figure") != 1 || !strings.Contains(h, quiero) {
+			t.Errorf("falta %q en %s", quiero, h)
+		}
 	}
 }
 
@@ -122,7 +158,7 @@ func TestElGraficoSeInsertaYSePinta(t *testing.T) {
 func TestElSmartArtSeInsertaYSePinta(t *testing.T) {
 	f := folioCon(t, `<p>Hola</p>`)
 	f.anc, f.cur = punto{0, 4}, punto{0, 4}
-	sa := rico.SmartArt{Disposicion: "process", Elementos: rico.ElementosIniciales("process")}
+	sa := laminas.SmartArt{Disposicion: "process", Elementos: laminas.ElementosIniciales("process")}
 	f.Mandar(cmdFigura, sa.HTML("Diagrama proceso", "Vacío"))
 	if f.figuraActiva("smartart") == nil || f.figuraActiva("shape") != nil {
 		t.Fatalf("el diagrama no queda activo: %s", f.Serializar())
@@ -144,7 +180,7 @@ func TestElSmartArtSeInsertaYSePinta(t *testing.T) {
 		}
 	}
 	for _, c := range f.cajas {
-		if c.b.Tipo == rico.Figura && c.alto != 170*c.ancho/rico.AnchoSmart {
+		if c.b.Tipo == rico.Figura && c.alto != 170*c.ancho/laminas.AnchoSmart {
 			t.Errorf("el proceso mide %v de alto en %v de ancho y es 170/640 del ancho", c.alto, c.ancho)
 		}
 	}

@@ -276,10 +276,10 @@ func TestElValorDelDlEmpiezaDondeLaWeb(t *testing.T) {
 
 // TestLaEstrellaDeLaFichaNoTieneFondo: el `FavoriteToggle` no es un botón secundario;
 // no lleva `bg-surface`, así que dentro de su borde se ve lo que la ficha tiene detrás,
-// que en Carril es el lienzo (`bg`).
+// que es el lienzo (`bg`).
 func TestLaEstrellaDeLaFichaNoTieneFondo(t *testing.T) {
 	// En oscuro `bg` (#161b1d) y `surface` (#1d2224) quedan a siete niveles: pintar
-	// `surface` en el botón falla. El claro, y la hoja de Marco, los mira la prueba de abajo.
+	// `surface` en el botón falla. El claro lo mira la prueba de abajo.
 	tema.Elegir("oscuro")
 	t.Cleanup(func() { tema.Elegir("") })
 	lienzo, superficie := tema.Color("bg", tema.Oscuro), tema.Color("surface", tema.Oscuro)
@@ -299,54 +299,37 @@ func TestLaEstrellaDeLaFichaNoTieneFondo(t *testing.T) {
 	}
 }
 
-// TestLaEstrellaDejaVerLaHoja: sin fondo, dentro del borde se ve la hoja, que es donde
-// ContactDetail.tsx pone la cabecera de la ficha (el `main` de AppShell no lleva fondo,
-// y la tarjeta blanca empieza más abajo, con los datos); y el borde es `border` sobre ella.
+// TestLaEstrellaDejaVerLaZonaDeTrabajo: sobre papel, dentro del borde se ve el lienzo
+// (`bg`), que es donde ContactDetail.tsx pone la cabecera de la ficha (el `main` de
+// AppShell no lleva fondo, y la tarjeta blanca empieza más abajo, con los datos); y el
+// borde es `border` sobre él. Lo que la delataría es el papel (`surface`) —el relleno de
+// un botón secundario: un cuadro blanco entre los botones de la cabecera— y el cromo
+// (`frame-bg`).
 //
-// Qué relleno la delataría depende del cromo. Sobre papel la hoja ES el lienzo (`bg`), la
-// zona de trabajo, y lo que no es son el papel (`surface`) —el relleno de un botón
-// secundario: un cuadro blanco entre los botones de la cabecera— y el marco
-// (`frame-bg`). En el Marco de color del traslúcido la hoja es la superficie elevada, y
-// ahí lo que se cuela es un `bg` a secas, que sobre papel no se nota.
-//
-// VISTO EN ROJO (2026-11-06): la estrella pintaba `bg`, entonces el gris del marco, y
-// salía un cuadro gris en una ficha que era blanca. Es lo que hoy caza el caso
-// traslúcido, y solo él.
-//
-// VISTO EN ROJO (2026-12-06): con el relleno en `surface` o en `frame-bg` fallan los dos
-// casos, por dentro y en el borde.
+// VISTO EN ROJO (2026-12-06): con el relleno en `surface` o en `frame-bg` falla, por
+// dentro y en el borde.
 //
 // Desde el 2026-12-13 la estrella es una caja hueca (ConTrazo) y no una pintada del color
-// de la hoja, así que las dos pruebas la ponen sobre lo que tiene detrás en la ficha.
+// del lienzo, así que las dos pruebas la ponen sobre lo que tiene detrás en la ficha.
 // VISTO EN ROJO otra vez ese día, con el relleno en `surface` y en `frame-bg`.
-func TestLaEstrellaDejaVerLaHoja(t *testing.T) {
-	tema.ElegirForma("marco")
-	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo(""); tema.FormaDeLosGuardianes() })
-	for _, c := range []struct {
-		modo, cromo string
-		v           tema.Variante
-		noEs        []string
-	}{
-		{"claro", tema.CromoPapel, tema.Claro, []string{"surface", "frame-bg"}},
-		{"traslucido", "", tema.Translucido, []string{"bg"}},
-	} {
-		tema.Elegir(c.modo)
-		tema.ElegirCromo(c.cromo)
-		hoja := tema.Color("sheet-bg", c.v)
-		for _, otro := range c.noEs {
-			if mismoColor(hoja, tema.Color(otro, c.v)) {
-				t.Fatalf("%s, cromo %q: la hoja y `%s` deberían ser distintos", c.modo, c.cromo, otro)
-			}
+func TestLaEstrellaDejaVerLaZonaDeTrabajo(t *testing.T) {
+	t.Cleanup(func() { tema.Elegir(""); tema.ElegirCromo("") })
+	tema.Elegir("claro")
+	tema.ElegirCromo(tema.CromoPapel)
+	lienzo := tema.Color(ui.FondoHoja, tema.Claro)
+	for _, otro := range []string{"surface", "frame-bg"} {
+		if mismoColor(lienzo, tema.Color(otro, tema.Claro)) {
+			t.Fatalf("la zona de trabajo y `%s` deberían ser distintas", otro)
 		}
-		b := nuevoBotonEstrella(false, "Destacar", nil)
-		img := pintarObjeto(t, container.NewStack(canvas.NewRectangle(hoja), b), fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
-		mitad := int(LadoEstrellaFicha / 2)
-		if got := px(img, 4, mitad); !mismoColor(got, hoja) {
-			t.Errorf("%s, cromo %q: dentro del borde se pinta %v y la hoja es %v", c.modo, c.cromo, got, hoja)
-		}
-		if got, quiero := px(img, mitad, 0), ui.BordeSobre("border", "sheet-bg", c.v); !mismoColor(got, quiero) {
-			t.Errorf("%s, cromo %q: el borde de arriba es %v y es `border` sobre la hoja (%v)", c.modo, c.cromo, got, quiero)
-		}
+	}
+	b := nuevoBotonEstrella(false, "Destacar", nil)
+	img := pintarObjeto(t, container.NewStack(canvas.NewRectangle(lienzo), b), fyne.NewSize(LadoEstrellaFicha, LadoEstrellaFicha))
+	mitad := int(LadoEstrellaFicha / 2)
+	if got := px(img, 4, mitad); !mismoColor(got, lienzo) {
+		t.Errorf("dentro del borde se pinta %v y la zona de trabajo es %v", got, lienzo)
+	}
+	if got, quiero := px(img, mitad, 0), ui.BordeSobre("border", ui.FondoHoja, tema.Claro); !mismoColor(got, quiero) {
+		t.Errorf("el borde de arriba es %v y es `border` sobre la zona de trabajo (%v)", got, quiero)
 	}
 }
 

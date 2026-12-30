@@ -268,7 +268,7 @@ export const cs: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Tuto akci nelze použít na více záznamů najednou.',
   'error.code.noIds': 'Vyberte alespoň jeden záznam.',
   'error.code.invalidBasesConnection':
-    'Toto připojení k Sytue Bases pro ERP neplatí: mohlo být odvoláno, vypršet nebo patřit jinému produktu či jiné organizaci.',
+    'Toto připojení k Sytue Dashboards pro ERP neplatí: mohlo být odvoláno, vypršet nebo patřit jinému produktu či jiné organizaci.',
   'error.code.attachmentType':
     'Nahrajte PDF, obrázek (JPEG, PNG nebo WebP) nebo XML elektronické faktury.',
   'error.code.attachmentTooLarge': 'Soubor je větší než 10 MB.',

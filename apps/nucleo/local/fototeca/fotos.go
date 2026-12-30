@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
+	photorender "git.sytue.eu/sytue/one/apps/nucleo/photos/render"
 )
 
 // columnasFoto son las de una fila de fotos, en el orden de leerFoto.
@@ -336,18 +337,18 @@ func (f *Fototeca) copiarOriginal(ctx context.Context, x foto, out io.Writer) er
 	return ErrNotFound
 }
 
-// leerOriginal lee entero el original de x, de hasta tope bytes.
-func (f *Fototeca) leerOriginal(ctx context.Context, x foto, tope int64) ([]byte, error) {
-	if x.fila.Bytes > tope {
+// leerOriginal lee entero el original de x, si no pasa de [photorender.MaxOriginal].
+func (f *Fototeca) leerOriginal(ctx context.Context, x foto) ([]byte, error) {
+	if x.fila.Bytes > photorender.MaxOriginal {
 		return nil, model.ErrInvalidInput
 	}
 	if x.ruta != "" && x.fila.PurgedAt == nil {
-		return photos.LeerExterno(ctx, x.ruta, x.fila.Bytes, x.huella, tope)
+		return photos.LeerExterno(ctx, x.ruta, x.fila.Bytes, x.huella, photorender.MaxOriginal)
 	}
 	if !x.retenido || x.fila.PurgedAt != nil {
 		return nil, ErrNotFound
 	}
-	datos, err := f.leerObjeto(ctx, x.huella, tope)
+	datos, err := f.leerObjeto(ctx, x.huella, photorender.MaxOriginal)
 	if errors.Is(err, errDemasiado) {
 		err = model.ErrInvalidInput
 	}

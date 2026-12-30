@@ -145,6 +145,12 @@ func autorizar(ctx context.Context, tx pgx.Tx, a domain.Actor, baseID, tabla str
 	if !domain.Permite(rol, acc) {
 		return domain.ErrSinPermiso
 	}
+	if acc == domain.AccEscribirReg && tabla != "" {
+		// Solo corta si falla: una fila escrita también avisa a quienes ven la base.
+		if err := noAlimentada(ctx, tx, a, tabla); err != nil {
+			return err
+		}
+	}
 	if domain.Escribe(acc) {
 		// Lo que se escribe en una base lo ven su propietario y las personas con permiso:
 		// les llega la señal de cambios (ADR 0078), como al dueño de un calendario. Una

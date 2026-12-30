@@ -181,6 +181,7 @@ func seCoge(m Marco, monitores []Rect) bool {
 // recordada es una ventana que se recuerda.
 type recordada struct {
 	clave string
+	donde string // la preferencia en que se guarda
 	// ultima es lo último que se sabe de ella (al principio, lo guardado o lo de por
 	// defecto) y escrita lo que hay en las preferencias.
 	ultima, escrita Marco
@@ -201,9 +202,12 @@ func Recordar(w fyne.Window, clave string, porDefecto fyne.Size) {
 		return
 	}
 	pantallas := monitores(w)
-	r := &recordada{clave: clave, ultima: deFabrica(porDefecto, pantallas)}
+	r := &recordada{clave: clave, donde: preferencia(clave), ultima: deFabrica(porDefecto, pantallas)}
+	if v, ok := w.(interface{ DeApp() string }); ok && v.DeApp() != "" {
+		r.donde += "_" + v.DeApp() // varias apps en un binario (conjunto)
+	}
 	recordadas[w] = r
-	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(preferencia(clave))), &r.escrita)
+	_ = json.Unmarshal([]byte(fyne.CurrentApp().Preferences().String(r.donde)), &r.escrita)
 	if m, ok := colocar(r.escrita, pantallas); ok {
 		r.ultima, r.repuesta = conVuelta(m, pantallas), true
 	}
@@ -256,7 +260,7 @@ func guardar(w fyne.Window) {
 		return
 	}
 	r.escrita = r.ultima
-	fyne.CurrentApp().Preferences().SetString(preferencia(r.clave), string(datos))
+	fyne.CurrentApp().Preferences().SetString(r.donde, string(datos))
 }
 
 // quedaAsi es lo que se guarda: de una maximizada, o de una que llena el monitor, solo que

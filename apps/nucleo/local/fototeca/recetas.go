@@ -106,7 +106,7 @@ func (f *Fototeca) previaSinEditar(ctx context.Context, x foto) (io.ReadCloser, 
 	}
 	png := salidaPNG(x.fila)
 	return storage.PipeRead(ctx, nil, func(ctx context.Context, out io.Writer) error {
-		return photos.PreviaSinEditar(ctx, out, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x, photorender.MaxOriginal) }, model.OrientacionDe(x.fila.Orientation), png)
+		return photos.PreviaSinEditar(ctx, out, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x) }, model.OrientacionDe(x.fila.Orientation), png)
 	}), nil
 }
 
@@ -146,8 +146,16 @@ func (f *Fototeca) Export(ctx context.Context, id, format string) (io.ReadCloser
 		return nil, err
 	}
 	return storage.PipeRead(ctx, nil, func(ctx context.Context, out io.Writer) error {
-		return photorender.Exportar(ctx, out, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x, photorender.MaxOriginal) }, model.OrientacionDe(x.fila.Orientation), receta, format)
+		return photorender.Exportar(f.conFotos(ctx), out, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x) }, model.OrientacionDe(x.fila.Orientation), receta, format)
 	}), nil
+}
+
+// conFotos deja pintar en una receta otras fotos de esta fototeca.
+func (f *Fototeca) conFotos(ctx context.Context) context.Context {
+	return photos.ConOtrasFotos(ctx, func(ctx context.Context, id string) (model.AssetRow, func(context.Context) ([]byte, error), error) {
+		x, err := f.unaFoto(ctx, f.db, id)
+		return x.fila, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x) }, err
+	})
 }
 
 // LeerReceta es la receta guardada de la foto (la vacía, sin editar).
@@ -198,7 +206,7 @@ func (f *Fototeca) GuardarRecetaDesde(ctx context.Context, id string, receta api
 		if err := f.aMedias(ctx, id, string(codificada), base); err != nil {
 			return "", err
 		}
-		if d, err = f.derivar(ctx, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x, photorender.MaxOriginal) }, x.fila, r, salidaPNG(x.fila)); err != nil {
+		if d, err = f.derivar(ctx, func(ctx context.Context) ([]byte, error) { return f.leerOriginal(ctx, x) }, x.fila, r, salidaPNG(x.fila)); err != nil {
 			return "", err
 		}
 		defer d.tirar()

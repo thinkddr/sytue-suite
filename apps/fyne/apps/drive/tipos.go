@@ -245,7 +245,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if e.Ventana > 0 && e.Ventana < ui.CorteSM {
 		tira := ui.NuevaTiraDeslizable(ui.MedidaBoton("", ui.TallaXS, 0).Height, HuecoFiltros, botones...)
 		tira.AnchoPropio = true
-		tira.Difuminar = ui.FondoHojaEn(v)
+		tira.Difuminar = ui.FondoHoja
 		// La franja se rehace al filtrar, con una tira nueva: sin esto, «Vídeo y audio»
 		// desaparecía detrás del difuminado justo al elegirlo.
 		tira.Elegido = elegido
@@ -258,7 +258,7 @@ func (e *Explorador) franjaFiltros(v tema.Variante) fyne.CanvasObject {
 	if afinar := e.filaAfinar(); afinar != nil {
 		contenido = container.New(ui.Columna{Hueco: tema.Espacio(2)}, afinar, contenido)
 	}
-	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja(), v))
+	fondo := canvas.NewRectangle(tema.Color(ui.FondoHoja, v))
 	return container.New(&filaFiltros{ventana: e.Ventana, contenido: contenido}, fondo, contenido)
 }
 

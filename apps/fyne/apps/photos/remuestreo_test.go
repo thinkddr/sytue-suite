@@ -11,6 +11,8 @@ import (
 	"testing"
 
 	xdraw "golang.org/x/image/draw"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 // # Qué algoritmo remuestrea una FOTO, y cuánto cuesta. Medido, no supuesto
@@ -69,7 +71,7 @@ func desviacion(m *image.RGBA) float64 {
 // lo que se pinta y no una copia suya.
 func escalarDeLaFototeca(src *image.RGBA, lado int) *image.RGBA {
 	dst := image.NewRGBA(image.Rect(0, 0, lado, lado))
-	escalador(src.Bounds(), lado, lado).Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	reescalar.Escalar(dst, src, src.Bounds())
 	return dst
 }
 

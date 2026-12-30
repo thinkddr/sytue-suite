@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
@@ -98,7 +99,7 @@ func (lz *Lienzo) nuevoTraer() *traerDatos {
 	c1, f1, _, _ := lz.Rejilla.Rango()
 	x := &traerDatos{
 		controlesDatos: controlesDatos{lz: lz, piezas: map[string]fyne.CanvasObject{}}, svc: lz.Externos, tr: tr,
-		destino: textoRango(Celda{C: c1, F: f1}, Celda{C: c1, F: f1}), estilo: EstilosTabla[0].ID,
+		destino: textoRango(Celda{C: c1, F: f1}, Celda{C: c1, F: f1}), estilo: aspecto.EstilosTabla[0].ID,
 	}
 	x.asistente = ui.NuevoAsistente(tr)
 	x.asistente.AlCambiar = func(n int) { x.paso = n; x.pintar() }
@@ -209,7 +210,7 @@ func (x *traerDatos) buscar() {
 // elegir cambia de origen y olvida la consulta del anterior.
 func (x *traerDatos) elegir(eleccion string) {
 	x.eleccion = eleccion
-	x.conexion = consulta.FormConexion{Clase: x.clase(), Auth: consulta.AuthOAuth, ClaveEn: "header", Cifrado: consulta.ModosCifrado[0]}
+	x.conexion = consulta.FormConexion{Clase: x.clase(), Auth: consulta.AuthOAuth, ClaveEn: "header", Cifrado: consulta.ModosCifrado(x.clase())[0]}
 	x.guardadas, x.consejo, x.renovando, x.secreto = nil, nil, false, ""
 	x.cargar(consulta.Guardada{})
 	if c := x.enUso(); c != nil {
@@ -398,7 +399,7 @@ func (x *traerDatos) probar() {
 	s, ok := x.que.Spec()
 	if !ok {
 		clave := "extdata.advice.incomplete.fields"
-		if c.Clase == consulta.OrigenPostgres {
+		if consulta.EsSQL(c.Clase) {
 			clave = "extdata.advice.incomplete.sql"
 		}
 		x.consejo = &consejoDatos{x.lz.t("extdata.advice.incomplete.title", nil), x.lz.t(clave, nil), consulta.ArregloConsulta}

@@ -8,14 +8,14 @@
  * Fyne (`apps/fyne/pantalla/muestrario.go`) lado a lado. Es el criterio de salida de F0
  * del roadmap: el catálogo renderiza todos los componentes en todos los temas.
  *
- * Los ejes del tema —2 colores × 4 modos × 2 formas— NO van aquí: son atributos de
+ * Los ejes del tema —2 colores × 4 modos— NO van aquí: son atributos de
  * `<html>`, y este módulo pinta lo mismo con cualquiera de ellos. Los pone la página
  * (`muestrario-pagina.tsx`, con los mandos de `useTheme`) o el test, que recorre las
- * 16 combinaciones (`muestrario.test.tsx`).
+ * 8 combinaciones (`muestrario.test.tsx`).
  *
  * El guardián de `muestrario.test.tsx` exige que cada componente exportado salga aquí
  * como `<Nombre` (o en su lista de exclusiones, con el motivo): uno nuevo que nadie
- * enseña es uno que nadie revisa en oscuro ni en carril.
+ * enseña es uno que nadie revisa en oscuro.
  *
  * Importa SOLO de `../src/index.js`: lo que se enseña es la API pública, no un módulo
  * interno que las apps no pueden usar. Los textos son de muestra y van tal cual, como
@@ -129,22 +129,20 @@ import type {
 export const MODOS = ['light', 'dark', 'translucent', 'system'] as const;
 /** «El de cada app» no es UN color: se revisa en las apps, no en el catálogo. */
 export const COLORES = ['petroleo', 'cobalto'] as const;
-export const FORMAS = ['marco', 'carril'] as const;
 
 export interface Combinacion {
   modo: (typeof MODOS)[number];
   color: (typeof COLORES)[number];
-  forma: (typeof FORMAS)[number];
 }
 
-/** Las 2 × 4 × 2 = 16, en el orden en que se recorren. */
+/** Las 2 × 4 = 8, en el orden en que se recorren. */
 export const COMBINACIONES: readonly Combinacion[] = COLORES.flatMap((color) =>
-  MODOS.flatMap((modo) => FORMAS.map((forma) => ({ modo, color, forma }))),
+  MODOS.map((modo) => ({ modo, color })),
 );
 
 /** El nombre de una combinación: el de su captura y el de su `?` en la página. */
-export function nombreDe({ modo, color, forma }: Combinacion): string {
-  return `${color}-${modo}-${forma}`;
+export function nombreDe({ modo, color }: Combinacion): string {
+  return `${color}-${modo}`;
 }
 
 /**
@@ -897,9 +895,7 @@ function Navegacion() {
               (nombre) => ({ clave: nombre, nombre, onIr: nada }),
             )}
           />
-          {/* En «Marco» la barra del teléfono es parte del marco (transparente, texto
-              del cromo): fuera de él se leía blanco sobre blanco. */}
-          <div class="sytue-frame overflow-hidden rounded-lg">
+          <div class="overflow-hidden rounded-lg">
             <BarraMovil
               menu={{
                 id: 'm-menu',

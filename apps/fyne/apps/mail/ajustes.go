@@ -418,7 +418,7 @@ func (p *PaginaAjustes) Objeto(v tema.Variante) fyne.CanvasObject {
 	} else {
 		ui.Reponer(p.desplaza, marco)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), p.desplaza)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), p.desplaza)
 }
 
 // Boton es el botón de una fila, por su clave (nil si no está montada).
@@ -454,7 +454,7 @@ type listaAjustes struct{ filas []*filaAjuste }
 func (l *listaAjustes) AltoCon(_ []fyne.CanvasObject, ancho float32) float32 {
 	alto := -2 * tema.Espacio(2)
 	for _, f := range l.filas {
-		alto += f.medir(ancho)
+		alto += f.filete() + f.medir(ancho)
 	}
 	return alto
 }
@@ -471,12 +471,21 @@ func (l *listaAjustes) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 			f.linea.Move(fyne.NewPos(0, y))
 			f.linea.Resize(fyne.NewSize(t.Width, tema.Borde))
 		}
+		y += f.filete()
 		f.colocar(0, y, t.Width, h)
 		y += h
 	}
 }
 
-// altoFila mide una fila a ese ancho interior y decide si el botón va al lado.
+// filete es lo que suma el `divide-y`: es un borde, no una raya sobre el relleno.
+func (f *filaAjuste) filete() float32 {
+	if f.linea == nil {
+		return 0
+	}
+	return tema.Borde
+}
+
+// medir mide una fila a ese ancho interior, sin su filete, y decide si el botón va al lado.
 func (f *filaAjuste) medir(ancho float32) float32 {
 	b := f.medidaControl(ancho)
 	f.apilada = f.debajo || ancho-b.Width-tema.Espacio(4) < BaseTextoFilaAjuste
@@ -654,10 +663,8 @@ func (b *Buzon) elegirAjuste(clave, valor string) {
 	case "reply":
 		b.guardarAqui(ClaveRespuesta, valor)
 		b.ponerRespuestaPorDefecto()
-		return
 	case "self-copy":
 		b.guardarAqui(ClaveCopiaParaMi, valor)
-		return
 	case "text-size":
 		n, _ := strconv.Atoi(valor)
 		b.ponerTamanoTexto(n)

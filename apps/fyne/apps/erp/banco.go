@@ -235,7 +235,7 @@ func (b *Banco) plegado(v tema.Variante, clave, titulo string, ancho float32, cu
 	ms := s.MinSize()
 	interior := ancho - 2*tema.Borde
 	l := &lienzo{}
-	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), tema.Color("border", v), radioTarjeta())
+	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja, v), tema.Color("border", v), radioTarjeta())
 	l.caja(caja, 0, 0)
 	l.poner(s, tema.Borde, tema.Borde, interior, ms.Height)
 	alto := tema.Borde + ms.Height

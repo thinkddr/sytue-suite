@@ -24,8 +24,7 @@
 import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterAll, describe, expect, test } from 'bun:test';
 import { render } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
-import { UMBRAL_ACTUALIZAR, usePullToRefresh } from '@sytue/ui';
+import { useEffect, useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 // `useT` no es un hook: devuelve el traductor ya atado a un idioma.
 import { useT as traductor } from '../i18n/index.js';
@@ -68,12 +67,11 @@ interface Llamadas {
   mover: number[];
   abrir: string[];
   posicion: PosicionAsa[];
-  refrescos: number;
 }
 
 /** El mes con su cursor en estado (como CalendarApp) y las llamadas apuntadas. */
 function montar(over: Partial<MesCompactoProps> & { inicial?: Date } = {}) {
-  const ll: Llamadas = { elegir: [], mover: [], abrir: [], posicion: [], refrescos: 0 };
+  const ll: Llamadas = { elegir: [], mover: [], abrir: [], posicion: [] };
   // Lo que cambia desde FUERA del mes: un atajo global (`n`, `p`, `t`) o el selector de
   // vista del cajón (`m`, `w`, `a`), que mueve el asa.
   const fuera = { cursor: (_: Date): void => {}, posicion: (_: PosicionAsa): void => {} };
@@ -84,15 +82,8 @@ function montar(over: Partial<MesCompactoProps> & { inicial?: Date } = {}) {
       fuera.cursor = setCursor;
       fuera.posicion = setPosicion;
     }, []);
-    // El tirar para refrescar de AppShell, alrededor como en la app.
-    const hojaRef = useRef<HTMLDivElement>(null);
-    usePullToRefresh(hojaRef, {
-      alActualizar: () => {
-        ll.refrescos++;
-      },
-    });
     return (
-      <div ref={hojaRef}>
+      <div>
         <MesCompacto
           t={t}
           locale="es"
@@ -155,25 +146,6 @@ function puntero(el: Element, tipo: string, x: number, pointerType: string, y = 
   act(() => {
     el.dispatchEvent(e);
   });
-}
-
-/** Un toque de un dedo (los TouchEvent que escucha `usePullToRefresh`). */
-function toque(el: Element, tipo: 'touchstart' | 'touchmove' | 'touchend', y: number): Event {
-  const punto = { identifier: 1, clientX: 195, clientY: y };
-  const ev = new Event(tipo, { bubbles: true, cancelable: tipo === 'touchmove' });
-  Object.defineProperty(ev, 'touches', { value: tipo === 'touchend' ? [] : [punto] });
-  Object.defineProperty(ev, 'changedTouches', { value: [punto] });
-  act(() => {
-    el.dispatchEvent(ev);
-  });
-  return ev;
-}
-
-/** Un tirón hacia abajo con el dedo desde `el`, de sobra para refrescar. */
-function tirarAbajo(el: Element, soltar = true): void {
-  toque(el, 'touchstart', 300);
-  for (let i = 1; i <= 4; i++) toque(el, 'touchmove', 300 + ((UMBRAL_ACTUALIZAR + 60) * i) / 4);
-  if (soltar) toque(el, 'touchend', 300 + UMBRAL_ACTUALIZAR + 60);
 }
 
 /** Arrastra el asa en vertical: de y=300 a y=300+dy en pasos de `paso` ms. */
@@ -445,64 +417,65 @@ describe('el mes compacto', () => {
   });
 });
 
-/*
- * EL ASA Y TIRAR PARA REFRESCAR NO SE PISAN. Un gesto que empieza en la hoja (asa,
- * iniciales, rejilla) es del asa o del deslizar; refresca solo la lista de debajo, en lo
- * alto. Vistos en ROJO sin `data-sin-refresco` en la hoja (tirar desde un día refrescaba),
- * sin `alturaVisible` (en el mes el asa no cedía al tirar hacia abajo) y sin
- * `data-gesto-en-curso` (un segundo dedo en la lista refrescaba con el asa agarrada).
- */
-describe('el asa y tirar para refrescar', () => {
-  test('desde el asa: es del asa, nunca refresca', () => {
-    const m = montar();
-    // El dedo llega al asa como puntero y como toque: el puntero la arrastra, el toque
-    // no lo recoge el refresco.
-    puntero(m.asa(), 'pointerdown', 195, 'touch', 300, 1000);
-    tirarAbajo(m.asa(), false);
-    puntero(m.asa(), 'pointermove', 195, 'touch', 348, 1100);
-    // En el mes no hay adónde bajar: la hoja cede con resistencia (264 + 24).
-    expect(m.hoja().style.height).toBe('288px');
-    toque(m.asa(), 'touchend', 348);
-    puntero(m.asa(), 'pointerup', 195, 'touch', 348, 1400);
-    expect(m.ll.refrescos).toBe(0);
-    // Al soltar vuelve a su sitio, en el mes.
-    expect(m.hoja().style.height).toBe('264px');
-    expect(m.ll.posicion).toEqual([]);
+describe('el día del teléfono', () => {
+  test('la hoja plegada a la semana y, debajo, las horas en vez de la lista', () => {
+    const conmutado: true[] = [];
+    const m = montar({
+      posicion: 'semana',
+      horario: <p data-horas>horas</p>,
+      onConmutarHoras: () => conmutado.push(true),
+    });
+    expect(m.dias()).toHaveLength(7);
+    expect(m.asa().getAttribute('aria-valuetext')).toBe('Día');
+    expect(m.host.querySelector('[data-horas]')).not.toBeNull();
+    expect(m.host.querySelector('section ul')).toBeNull();
+    expect(m.host.querySelector('section h2')!.textContent).toBe('viernes, 6 de noviembre de 2026');
+    // El botón del título vuelve a la lista: a la semana.
+    const boton = m.host.querySelector<HTMLButtonElement>('section h2 + button')!;
+    expect(boton.getAttribute('aria-label')).toBe('Semana');
+    act(() => boton.click());
+    expect(conmutado).toEqual([true]);
+    // Y el asa sigue siendo la de la semana: un toque va al mes.
+    act(() => m.asa().click());
+    expect(m.ll.posicion).toEqual(['mes']);
     m.fin();
   });
 
-  test('desde la rejilla (un día, las iniciales): nunca refresca', () => {
-    const m = montar();
-    tirarAbajo(m.dia(13));
-    tirarAbajo(m.host.querySelector('[aria-hidden="true"].h-6') ?? m.dia(2));
-    expect(m.ll.refrescos).toBe(0);
+  test('en la lista, el botón del título abre las horas de ESE día', () => {
+    const m = montar({ onConmutarHoras: () => {} });
+    const boton = m.host.querySelector<HTMLButtonElement>('section h2 + button')!;
+    expect(boton.getAttribute('aria-label')).toBe('Ver el día 6 de noviembre');
     m.fin();
+    // Sin quien conmute, no hay botón.
+    const sin = montar();
+    expect(sin.host.querySelector('section h2 + button')).toBeNull();
+    sin.fin();
   });
 
-  test('desde la lista en lo alto: refresca, y el asa no se mueve', async () => {
-    const m = montar();
-    tirarAbajo(m.host.querySelector('section h2')!);
-    expect(m.ll.refrescos).toBe(1);
-    expect(m.hoja().style.height).toBe('264px');
-    expect(m.asa().getAttribute('aria-valuetext')).toBe('Mes');
-    // En la agenda, igual desde su lista (tras recogerse el disco del refresco anterior).
-    await new Promise((r) => setTimeout(r, 300));
-    act(() => m.fuera.posicion('agenda'));
-    tirarAbajo(m.host.querySelector('[data-agenda]')!);
-    expect(m.ll.refrescos).toBe(2);
-    m.fin();
+  test('un día vacío lo dice a quien no lo ve, y con error el panel va en su sitio', () => {
+    const horario = <p data-horas>horas</p>;
+    const vacio = montar({ posicion: 'semana', horario, inicial: new Date(2026, 10, 7) });
+    expect(vacio.host.querySelector('section .sr-only')!.textContent).toBe(
+      'No hay eventos este día',
+    );
+    vacio.fin();
+    const roto = montar({ posicion: 'semana', horario, panel: <p data-panel>error</p> });
+    expect(roto.host.querySelector('[data-panel]')).not.toBeNull();
+    expect(roto.host.querySelector('[data-horas]')).toBeNull();
+    roto.fin();
   });
+});
 
-  test('con el asa agarrada, un segundo dedo en la lista no refresca', async () => {
-    const m = montar();
-    puntero(m.asa(), 'pointerdown', 195, 'touch', 300, 1000);
-    expect(m.asa().hasAttribute('data-gesto-en-curso')).toBe(true);
-    tirarAbajo(m.host.querySelector('section h2')!);
-    expect(m.ll.refrescos).toBe(0);
-    puntero(m.asa(), 'pointerup', 195, 'touch', 300, 1100);
-    expect(m.asa().hasAttribute('data-gesto-en-curso')).toBe(false);
-    tirarAbajo(m.host.querySelector('section h2')!);
-    expect(m.ll.refrescos).toBe(1);
-    m.fin();
-  });
+// Calendar no tira para refrescar (2026-12-29): el dedo en vertical es del asa. Que el gesto
+// esté apagado lo afirman `usePullToRefresh.test.tsx` y el banco e2e (test/e2e/mes-movil.mjs).
+// VISTO EN ROJO sin `alturaVisible`: el asa no cedía.
+test('en el mes, tirar del asa hacia abajo estira la hoja con resistencia y vuelve', () => {
+  const m = montar();
+  arrastrarAsa(m.asa(), 48, 100, false);
+  // En el mes no hay adónde bajar: la hoja cede (264 + 24).
+  expect(m.hoja().style.height).toBe('288px');
+  puntero(m.asa(), 'pointerup', 195, 'touch', 348, 1700);
+  expect(m.hoja().style.height).toBe('264px');
+  expect(m.ll.posicion).toEqual([]);
+  m.fin();
 });

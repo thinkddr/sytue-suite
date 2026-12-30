@@ -5,8 +5,11 @@
 // Ejecuta un script en todos los workspaces con concurrencia acotada, para evitar picos
 // de RAM.
 //
-// `build` y `typecheck` van primero por los paquetes compartidos (en el orden topológico
-// de `packages/*`) y después por las aplicaciones. `test` no necesita orden: los paquetes
+// `build` y `typecheck` compilan antes los paquetes compartidos con `bun run build`, que es
+// un solo `tsc -b`: saca el orden de las `references` de cada `tsconfig.lib.json`, compila
+// en paralelo y se salta lo que no ha cambiado (1,6 s en limpio y 0,1 s sin cambios; los
+// trece `tsc -p` que había tardaban 2,7 s siempre). Comprueba los tipos igual que `--noEmit`
+// y deja en `dist` los `.d.ts` que leen las apps. `test` no necesita orden: los paquetes
 // ya están construidos. `bun run --filter '*' test` lo respetaba igualmente y la pasada
 // esperaba dos minutos a `offline` antes de empezar con ninguna app. `bun run --parallel`
 // tampoco sirve: lanza los treinta a la vez y descarta los argumentos (el `--timeout`).
@@ -39,6 +42,9 @@ function defaultConcurrency() {
   return Math.max(1, Math.min(cap, availableParallelism()));
 }
 
+/** ¿Lo compila `bun run build`? Entonces no hay que lanzarlo aparte. */
+const esBiblioteca = ({ dir }) => existsSync(join(dir, 'tsconfig.lib.json'));
+
 /** Los workspaces de un grupo (`packages` o `apps`) que tienen este script. */
 function conScript(grupo) {
   const raiz = join(feRoot, grupo);
@@ -66,14 +72,16 @@ if (esTest) {
     .map((t) => ({ ...t, peso: ficherosDePrueba(t) }))
     .sort((a, b) => b.peso - a.peso);
 } else {
-  // Paquetes compartidos primero, en orden de dependencias.
-  const proc = Bun.spawnSync(
-    [process.execPath, 'run', '--filter', './packages/*', script, ...extraArgs],
-    { cwd: feRoot, stdout: 'inherit', stderr: 'inherit' },
-  );
+  // Sin `extraArgs`: son para las apps (`--timings` es de Astro y `tsc` no lo conoce).
+  const proc = Bun.spawnSync([process.execPath, 'run', 'build'], {
+    cwd: feRoot,
+    stdout: 'inherit',
+    stderr: 'inherit',
+  });
   if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1);
-  // Las aplicaciones dependen solo de packages/*, ya compilados.
-  targets = conScript('apps');
+  // Lo demás depende solo de esas bibliotecas, ya compiladas. `office` no emite: su
+  // `typecheck` es como el de una app.
+  targets = [...conScript('packages').filter((t) => !esBiblioteca(t)), ...conScript('apps')];
 }
 
 const concurrency = defaultConcurrency();

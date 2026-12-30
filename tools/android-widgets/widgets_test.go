@@ -118,6 +118,73 @@ func TestElManifiestoYElCatalogoDeUnCaso(t *testing.T) {
 	}
 }
 
+// TestElReceptorOyeLoQueCambiaLoPintado: sin estos avisos, un cambio de hora, de zona o de
+// idioma dejaba el widget con el día y los textos de antes hasta el siguiente repintado.
+// Los mismos que entiende WidgetSnapshot.cambiaLoPintado, y el receptor sigue sin exportar.
+func TestElReceptorOyeLoQueCambiaLoPintado(t *testing.T) {
+	base := t.TempDir()
+	fyne := arbolDeJuguete(t, filepath.Join(base, "arbol"))
+	o := montar(t, filepath.Join(base, "raiz"), fyne, casos["legado"])
+	t.Setenv(variableAAPT2, "1")
+	o.aapt2, o.salida, o.errores = os.Args[0], &bytes.Buffer{}, &bytes.Buffer{}
+	if err := preparar(o); err != nil {
+		t.Fatal(err)
+	}
+	raiz, err := xmlpy.Leer(filepath.Join(o.apkRoot, "AndroidManifest.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	receptor := con(raiz.Primero("application"), "receiver", "eu.sytue.nativo.Widgets")
+	if atributo(receptor, "exported") != "false" {
+		t.Error("el receptor de los widgets se exporta")
+	}
+	java, err := os.ReadFile(filepath.Join("..", "..", "apps", "fyne", "android", "java", "eu", "sytue", "nativo", "WidgetSnapshot.java"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	filtro := receptor.Primero("intent-filter")
+	for _, accion := range []string{"TIME_SET", "TIMEZONE_CHANGED", "LOCALE_CHANGED"} {
+		accion = "android.intent.action." + accion
+		if con(filtro, "action", accion) == nil {
+			t.Errorf("el receptor no declara %s", accion)
+		}
+		if !strings.Contains(string(java), `"`+accion+`".equals(accion)`) {
+			t.Errorf("WidgetSnapshot.cambiaLoPintado no conoce %s", accion)
+		}
+	}
+}
+
+// TestLaMuestraDelSelectorEsLaDelProducto: una sola, con el nombre que lleva
+// sytue_widget_info.xml, y en Calendar la de los dos eventos.
+func TestLaMuestraDelSelectorEsLaDelProducto(t *testing.T) {
+	info, err := os.ReadFile(filepath.Join("..", "..", "apps", "fyne", "android", "res", "xml", "sytue_widget_info.xml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if quiero := `android:previewLayout="@layout/` + strings.TrimSuffix(muestra, ".xml") + `"`; !strings.Contains(string(info), quiero) {
+		t.Errorf("sytue_widget_info.xml sin %s", quiero)
+	}
+	for producto, quiero := range map[string]string{"calendar": muestraCalendar, "mail": muestra} {
+		res := filepath.Join(t.TempDir(), "res")
+		if err := copiarArbol(filepath.Join("..", "..", "apps", "fyne", "android", "res"), res); err != nil {
+			t.Fatal(err)
+		}
+		esperada, err := os.ReadFile(filepath.Join(res, "layout", quiero))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := elegirMuestra(res, producto); err != nil {
+			t.Fatal(err)
+		}
+		if queda, _ := os.ReadFile(filepath.Join(res, "layout", muestra)); !bytes.Equal(queda, esperada) {
+			t.Errorf("%s no enseña %s", producto, quiero)
+		}
+		if _, err := os.Stat(filepath.Join(res, "layout", muestraCalendar)); err == nil {
+			t.Errorf("%s: se queda %s", producto, muestraCalendar)
+		}
+	}
+}
+
 // --- Los componentes del widget con la app cerrada --------------------------
 
 func manifiestoFondo(t *testing.T) (*xmlpy.Elemento, *xmlpy.Elemento) {

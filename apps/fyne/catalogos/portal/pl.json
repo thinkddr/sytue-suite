@@ -366,11 +366,7 @@
     "other": "Dostosuj · {count} ukrytej"
   },
   "launcher.disabled": "Wyłączona",
-  "launcher.greeting.afternoon": "Dzień dobry",
-  "launcher.greeting.evening": "Dobry wieczór",
-  "launcher.greeting.morning": "Dzień dobry",
   "launcher.heading": "Twoje aplikacje",
-  "launcher.more": "Więcej",
   "launcher.noActivity": "Brak ostatniej aktywności",
   "launcher.orgOnlyHelp": "Dowiedz się więcej",
   "launcher.orgOnlyHelpAria": "Dowiedz się więcej: {name}",

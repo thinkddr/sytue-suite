@@ -591,6 +591,39 @@ func TestLasBusquedasGuardadasTienenNombre(t *testing.T) {
 	}
 }
 
+// TestLaBusquedaGuardadaQueSeVeVaMarcada: `active={activa === q}`, y al salir de ella, no.
+// VISTO EN ROJO: ninguna se marcaba nunca.
+func TestLaBusquedaGuardadaQueSeVeVaMarcada(t *testing.T) {
+	b, w, _ := ventanaConTodas(t, servicioConTodas())
+	b.guardarBusquedas(Busquedas{Guardadas: []string{"is:unread", "from:ana"}})
+	marcadas := func() (out []string) {
+		recorrer(b.P.armazon.Menu, func(o fyne.CanvasObject) {
+			if s, es := o.(*ui.SeccionLateral); es && s.Titulo == b.P.T.T("list.savedSearches", nil) {
+				for _, f := range s.Filas {
+					if x := f.(*ui.FilaLateral); x.Activa {
+						out = append(out, x.Rotulo)
+					}
+				}
+			}
+		})
+		return out
+	}
+	b.buscarYa("from:ana")
+	igual(t, "buscándola", marcadas(), []string{"from:ana"})
+	b.Buscar("")
+	igual(t, "al dejarla", marcadas(), []string(nil))
+
+	b.renombrarBusqueda("from:ana")
+	c := ofrece(w, b.P.T.T("common.cancel", nil))
+	if c == nil || c.Variante != ui.Fantasma {
+		t.Fatal("el diálogo del nombre no lleva «Cancelar»")
+	}
+	c.AlPulsar()
+	if hayDialogo(w.Canvas(), b.P.T.T("savedSearch.rename", nil)) {
+		t.Error("«Cancelar» no lo cierra")
+	}
+}
+
 func TestIrA(t *testing.T) {
 	b, w, _ := ventanaConTodas(t, servicioConTodas())
 	b.guardarBusquedas(Busquedas{Guardadas: []string{"from:ana"}})

@@ -223,7 +223,7 @@
     "other": "Az áthelyezést nem sikerült befejezni; {count} elem már át lett helyezve."
   },
   "files.new": "Új",
-  "files.new.bases": "Sytue Bases-nézet",
+  "files.new.bases": "Sytue Dashboards-nézet",
   "files.new.document": "Dokumentum",
   "files.new.folder": "Mappa",
   "files.new.presentation": "Bemutató",

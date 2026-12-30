@@ -66,7 +66,8 @@ export function Buscador({
   };
   return (
     <div
-      class="relative mb-4 ml-auto min-w-0 flex-1 sm:w-64 sm:flex-none"
+      // En el teléfono, el ancho de la fila menos el canalón y el menú: son los dos solos.
+      class="relative w-[calc(100vw-5.25rem)] min-w-0 md:w-64"
       onFocusIn={() => {
         setEnfocado(true);
         setCerrada(false);

@@ -47,6 +47,18 @@ func hermanasNSIS(exe string, entradas []entradaNSIS, ejecutables func(carpeta s
 	return out
 }
 
+// deUnBundle dice si `exe` está en la carpeta de un BUNDLE de la suite, con su instalador.
+func deUnBundle(exe string, entradas []entradaNSIS) bool {
+	propia := exe[:max(strings.LastIndexAny(exe, `\/`), 0)]
+	for _, e := range entradas {
+		if strings.HasPrefix(e.Clave, "eu.sytue.bundle.") && e.Carpeta != "" &&
+			strings.EqualFold(strings.TrimRight(e.Carpeta, `\/`), propia) {
+			return true
+		}
+	}
+	return false
+}
+
 // argsSilencio son los argumentos del instalador de NSIS para ponerse al día sin
 // asistente. La carpeta no hace falta: la recuerda el propio instalador.
 func argsSilencio() []string { return []string{"/S"} }

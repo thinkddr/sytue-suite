@@ -113,7 +113,9 @@ export function ShareLanding({ user, hubBaseUrl, locale }: Props): JSX.Element {
       accessToken={getAccessToken}
       locale={locale}
     >
-      <div class="mx-auto flex h-[calc(100dvh-var(--spacing-topbar))] w-full max-w-xl flex-col gap-4 overflow-y-auto p-6">
+      {/* `relative`: el «Cargando…» para lectores de pantalla es `absolute` y, sin él, se sale
+          del panel que desplaza y alarga la página. */}
+      <div class="relative mx-auto flex h-[calc(100dvh-var(--spacing-topbar))] w-full max-w-xl flex-col gap-4 overflow-y-auto p-6">
         {/* Con la sesión caída, compartir no es «No se pudo»: lo dice este aviso. */}
         <AvisoDeSesion locale={locale} />
         <div>

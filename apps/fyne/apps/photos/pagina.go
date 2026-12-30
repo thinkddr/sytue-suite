@@ -16,9 +16,9 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
-// ---- La navegación de las seis pestañas ----
+// ---- La navegación ----
 
-// Seccion es una pestaña de la nav, en el orden de Nav.tsx.
+// Seccion es un destino del carril, en el orden de Nav.tsx.
 type Seccion uint8
 
 // Las seis.
@@ -39,20 +39,6 @@ const (
 // (`TestElGlifoDeRepetidasEsElDeNavTsx`), que lo compara con el `.tsx` de verdad.
 const glifoRepetidas = "M8 8h12v12H8zM4 16V4h12"
 
-// Las medidas de la nav, de Nav.tsx: `h-8` de alto, `gap-1` entre pestañas, `px-2` de
-// relleno y `gap-1.5` entre el icono y el rótulo. El alto es `h-8` y no `py-1` a
-// propósito: con el relleno la pestaña medía 23 px, por debajo de los 24×24 que pide
-// WCAG 2.5.8 para lo que se toca con el dedo, y son las cinco rutas de la app.
-//
-// Medido en producción a 1280: la nav entera son 407,25×28 y cada pestaña, 28 de alto.
-const (
-	AltoPestanaNav = 8 * 0.25 * tema.Rem
-	HuecoNav       = 1 * 0.25 * tema.Rem
-	RellenoPestana = 2 * 0.25 * tema.Rem
-	HuecoIconoNav  = 1.5 * 0.25 * tema.Rem
-	IconoNav       = float32(16)
-)
-
 var clavesNav = [...]string{
 	SecFotos: "nav.photos", SecFavoritas: "nav.favorites", SecAlbumes: "nav.albums",
 	// Del catálogo COMÚN: «Compartido conmigo» es el mismo rótulo en Notepads.
@@ -64,194 +50,6 @@ var iconosNav = [...]iconos.Icono{
 	SecFotos: iconos.Imagen, SecFavoritas: iconos.Corazon, SecAlbumes: iconos.Album,
 	SecCompartidos: iconos.Usuarios,
 	SecRepetidas:   iconos.Ninguno, SecPapelera: iconos.Papelera,
-}
-
-// PestanaNav es una de las cinco. Pinta lo suyo y no `ui.Boton` ni `ui.Pestana`: el
-// botón no tiene `leadingIcon` todavía (está en los huecos medidos) y la pestaña de
-// `ui` es la de una barra con subrayado, que es otra pieza. Esta es un ancla con fondo
-// al estar activa, que es lo que pinta Nav.tsx. Puntero, pulsación y teclado son los
-// de `ui.Pulsable`.
-type PestanaNav struct {
-	ui.Pulsable
-
-	Rotulo string
-	Icono  iconos.Icono
-	// Propio es la `d` de un glifo de la app, cuando el icono no está en el catálogo
-	// compartido. Manda sobre Icono.
-	Propio string
-	Activa bool
-	// SoloIcono pinta solo el icono, centrado en su relleno; el rótulo sigue siendo el
-	// nombre accesible. Es la pestaña inactiva del teléfono (ver Nav).
-	SoloIcono bool
-}
-
-var _ fyne.Widget = (*PestanaNav)(nil)
-
-// NuevaPestanaNav crea la pestaña.
-func NuevaPestanaNav(rotulo string, ic iconos.Icono, activa bool, alPulsar func()) *PestanaNav {
-	p := &PestanaNav{Rotulo: rotulo, Icono: ic, Activa: activa}
-	p.AlPulsar = alPulsar
-	p.ExtendBaseWidget(p)
-	return p
-}
-
-// AccessibilityRole: en la web es un `<a>`, y Fyne tiene el rol.
-func (p *PestanaNav) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleLink }
-
-// AccessibilityLabel es el rótulo.
-func (p *PestanaNav) AccessibilityLabel() string { return p.Rotulo }
-
-// pesoPestana es `font-medium` en la activa y normal en las demás.
-func (p *PestanaNav) pesoPestana() ui.Peso {
-	if p.Activa {
-		return ui.Medio
-	}
-	return ui.Normal
-}
-
-// MedidaPestanaNav es lo que ocupa: relleno, icono, hueco y rótulo (solo el relleno y el
-// icono si va SoloIcono). En táctil cumple el suelo de 44 px (`pointer-coarse:min-h-[44px]`
-// en Nav.tsx).
-func MedidaPestanaNav(p *PestanaNav) fyne.Size {
-	alto := ui.SueloTactil(AltoPestanaNav)
-	if p.SoloIcono {
-		return fyne.NewSize(2*RellenoPestana+IconoNav, alto)
-	}
-	ancho := 2*RellenoPestana + IconoNav + HuecoIconoNav +
-		ui.Medir(p.Rotulo, tema.TextoSM, p.pesoPestana()).Width
-	return fyne.NewSize(ancho, alto)
-}
-
-// CreateRenderer arma la pestaña.
-func (p *PestanaNav) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &pestanaNavRenderer{p: p}
-	r.caja = ui.NuevaCaja(p.fondo(v), color.NRGBA{}, tema.RadioSM)
-	if p.Propio != "" {
-		r.icono = iconos.TrazoDeRuta(p.Propio, IconoNav, p.tinta(v))
-	} else {
-		r.icono = iconos.TrazoConTinta(p.Icono, IconoNav, p.tinta(v))
-	}
-	r.texto = ui.Texto(p.Rotulo, tema.TextoSM, p.pesoPestana(), p.tinta(v))
-	r.aro = ui.NuevoAro(tema.RadioSM, ui.SinHueco, v).Abierto()
-	r.objetos = append(r.aro.Objetos(), r.caja.Objetos()...)
-	r.objetos = append(r.objetos, r.icono.Objeto(), r.texto)
-	r.Refresh()
-	return r
-}
-
-// fondo es `bg-selected` en la activa y `hover:bg-bg-subtle` en las demás.
-func (p *PestanaNav) fondo(v tema.Variante) color.NRGBA {
-	if p.Activa {
-		return tema.Color("selected", v)
-	}
-	if p.Encima() {
-		return tema.Color("bg-subtle", v)
-	}
-	return color.NRGBA{}
-}
-
-// tinta es `text-primary-text` en la activa, `text-text-muted` en las demás y
-// `text-text` al pasar por encima.
-func (p *PestanaNav) tinta(v tema.Variante) color.NRGBA {
-	if p.Activa {
-		return tema.Color("primary-text", v)
-	}
-	if p.Encima() { // `hover:text-text` de la inactiva
-		return tema.Color("text", v)
-	}
-	return tema.Color("text-muted", v)
-}
-
-type pestanaNavRenderer struct {
-	p       *PestanaNav
-	caja    *ui.Caja
-	icono   *iconos.Dibujo
-	texto   *canvas.Text
-	aro     *ui.Aro
-	objetos []fyne.CanvasObject
-}
-
-func (r *pestanaNavRenderer) MinSize() fyne.Size           { return MedidaPestanaNav(r.p) }
-func (r *pestanaNavRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *pestanaNavRenderer) Destroy()                     {}
-
-func (r *pestanaNavRenderer) Layout(t fyne.Size) {
-	ui.MoverCaja(r.caja, fyne.NewPos(0, 0), t)
-	r.aro.Colocar(t)
-	r.aro.Ver(r.p.Enfocado())
-	if r.p.SoloIcono {
-		r.icono.Colocar((t.Width-IconoNav)/2, (t.Height-IconoNav)/2, IconoNav)
-		r.texto.Hide()
-		return
-	}
-	r.texto.Show()
-	r.icono.Colocar(RellenoPestana, (t.Height-IconoNav)/2, IconoNav)
-	ui.ColocarTexto(r.texto, tema.TextoSM,
-		RellenoPestana+IconoNav+HuecoIconoNav, (t.Height-tema.TextoSM.Linea)/2)
-}
-
-func (r *pestanaNavRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(r.p.fondo(v), color.NRGBA{})
-	r.icono.TenirCon(r.p.tinta(v))
-	r.texto.Color = r.p.tinta(v)
-	r.texto.Refresh()
-	r.aro.Pintar(v)
-	r.Layout(r.p.Size())
-}
-
-// Nav son las seis pestañas de Sytue Fotos: todas con icono y rótulo en todos los anchos
-// (Nav.tsx). Por debajo de `sm` (640 px) van en una `ui.TiraDeslizable` con fundido sobre
-// el fondo (`bg`) y suelo táctil de 44 px.
-func Nav(v Vista, activa Seccion, alIr func(Seccion)) *fyne.Container {
-	hijos := make([]fyne.CanvasObject, 0, len(clavesNav))
-	for s := range clavesNav {
-		sec := Seccion(s)
-		if v.SinServidor && sec == SecCompartidos {
-			continue
-		}
-		p := NuevaPestanaNav(v.Traduce(clavesNav[s]), iconosNav[s], sec == activa, func() {
-			if alIr != nil {
-				alIr(sec)
-			}
-		})
-		if sec == SecRepetidas {
-			p.Propio = glifoRepetidas
-		}
-		hijos = append(hijos, p)
-	}
-	if v.Ventana >= ui.CorteSM {
-		return container.New(ui.Fila{Hueco: HuecoNav}, hijos...)
-	}
-	tira := ui.NuevaTiraDeslizable(ui.SueloTactil(AltoPestanaNav), HuecoNav, hijos...)
-	tira.AnchoPropio = true
-	tira.Difuminar = ui.FondoHojaEn(v.Variante)
-	for _, o := range hijos {
-		if p, ok := o.(*PestanaNav); ok {
-			p.AlEnfocar = func() { tira.Mostrar(p) }
-			if p.Activa {
-				// En Papelera o Repetidas, la pestaña de la sección en que se está quedaba
-				// fuera, al otro lado del difuminado: nada decía dónde se estaba.
-				tira.Elegido = p
-			}
-		}
-	}
-	return container.New(tiraMinimo{tira}, tira)
-}
-
-// tiraMinimo envuelve una TiraDeslizable en un contenedor que declara su ancho natural
-// en MinSize para que `ui.FilaAuto{Partir: true}` (como la cabecera de Papelera) la
-// aparte en su propia fila y luego la encoja al ancho útil (`min-w-0`), como `desliza`.
-type tiraMinimo struct{ t *ui.TiraDeslizable }
-
-func (m tiraMinimo) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(m.t.AnchoContenido(), m.t.MinSize().Height)
-}
-
-func (tiraMinimo) Layout(objs []fyne.CanvasObject, t fyne.Size) {
-	objs[0].Move(fyne.NewPos(0, 0))
-	objs[0].Resize(t)
 }
 
 // deslizable es `overflow-x-auto [scrollbar-width:none]`: la fila se desplaza de lado
@@ -281,7 +79,7 @@ func (desliza) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // `ui` pinta el borde DEBAJO del relleno y con un relleno transparente se vería entero.
 func recuadro(v Vista, fondo, borde string, radio float32, m ui.Margen, hijo fyne.CanvasObject) *fyne.Container {
 	if fondo == "" {
-		fondo = ui.FondoHoja()
+		fondo = ui.FondoHoja
 	}
 	var b color.NRGBA
 	if borde != "" {
@@ -307,54 +105,51 @@ func recuadroCon(fondo, borde color.NRGBA, radio float32, m ui.Margen, hijo fyne
 	return ui.DentroDeCaja(caja, m, hijo)
 }
 
-// Pagina es el marco de las nueve páginas con sesión: fondo, la caja centrada con su
-// `px`/`py` y dentro la nav y los bloques.
-//
-// `galeria` elige la caja: la línea de tiempo usa `max-w-screen-2xl lg:px-8` y las
-// demás `max-w-7xl px-4`.
-func Pagina(v Vista, activa Seccion, alIr func(Seccion), galeria bool, bloques ...ui.Bloque) *fyne.Container {
-	todos := append([]ui.Bloque{{Obj: Nav(v, activa, alIr), Margen: SeparacionBloque}}, bloques...)
-	return Envolver(v, galeria, ui.PilaBloques(todos...))
-}
-
-// Envolver pone el fondo de la ventana y centra una caja de contenido. Es lo que en la
-// web va dentro de la hoja del AppShell (Marco.tsx), así que el fondo es el de la hoja y
-// no `bg` a secas: sobre papel valen lo mismo, pero donde la hoja lleva su propio color
-// (el Marco de color del traslúcido) la página saldría de otro gris que ella.
+// Envolver pone el fondo de la página y la caja de contenido de una vista, como el `main`
+// del AppShell en la web.
 func Envolver(v Vista, galeria bool, dentro *fyne.Container) *fyne.Container {
-	return envolverSobre(v, ui.FondoHoja(), galeria, dentro)
+	margen := margenDePagina(v.Ventana, galeria)
+	return envolverSobre(v, ui.FondoHoja, &marco{
+		caja:   func(hoja float32) (x, ancho float32) { return margen, max(hoja-2*margen, 0) },
+		arriba: MargenPaginaArriba, abajo: MargenPaginaAbajo,
+		hoja: ui.AnchoHoja(ventanaDe(v), ui.AnchoMenu(false), 0),
+	}, dentro)
 }
 
-// envolverSobre es Envolver con otro fondo: `/p/{token}` no lleva AppShell ni hoja y
-// pinta el `bg-bg` del `<body>`.
-func envolverSobre(v Vista, token string, galeria bool, dentro *fyne.Container) *fyne.Container {
-	fondo := canvas.NewRectangle(tema.Color(token, v.Variante))
-	ventana := v.Ventana
-	if ventana <= 0 {
-		ventana = AnchoMaximoGaleria
+// envolverPublica es la de `/p/{token}`: no lleva AppShell ni hoja, pinta el `bg-bg` del
+// `<body>` y centra su caja.
+func envolverPublica(v Vista, dentro *fyne.Container) *fyne.Container {
+	return envolverSobre(v, "bg", &marco{
+		caja: CajaPublica, arriba: MargenPaginaAbajo, abajo: MargenPaginaAbajo, hoja: ventanaDe(v),
+	}, dentro)
+}
+
+// ventanaDe es la de la vista; sin ella (los guardianes que no la dicen), la de escritorio.
+func ventanaDe(v Vista) float32 {
+	if v.Ventana <= 0 {
+		return ui.CorteXL
 	}
-	return container.New(&marco{galeria: galeria, dentro: dentro, ventana: ventana}, fondo, dentro)
+	return v.Ventana
 }
 
-// marco centra la caja de contenido con el `py-6` arriba y abajo.
+func envolverSobre(v Vista, token string, m *marco, dentro *fyne.Container) *fyne.Container {
+	m.dentro = dentro
+	return container.New(m, canvas.NewRectangle(tema.Color(token, v.Variante)), dentro)
+}
+
+// marco coloca la caja de contenido con su relleno de arriba y de abajo.
 //
 // Su alto depende del ancho —cuántas columnas caben—, y `MinSize` no lo recibe: por eso
-// recuerda el de la última vez que se colocó, que es el de la ventana. Quien lo mete en
+// recuerda el de la última vez que se colocó, que es el de la hoja. Quien lo mete en
 // un desplazamiento vuelve a refrescarlo cuando la ventana cambia (ver `raizLayout`).
 type marco struct {
-	galeria bool
-	dentro  *fyne.Container
-	ventana float32
+	caja          func(hoja float32) (x, ancho float32)
+	arriba, abajo float32
+	dentro        *fyne.Container
+	hoja          float32
 }
 
 var _ fyne.Layout = (*marco)(nil)
-
-func (m *marco) caja(ventana float32) (x, ancho float32) {
-	if m.galeria {
-		return CajaGaleria(ventana)
-	}
-	return CajaPagina(ventana)
-}
 
 func (m *marco) altoDentro(ancho float32) float32 { return ui.AltoA(m.dentro, ancho) }
 
@@ -362,18 +157,18 @@ func (m *marco) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	if len(objs) < 2 {
 		return fyne.NewSize(0, 0)
 	}
-	_, ancho := m.caja(m.ventana)
-	return fyne.NewSize(0, m.altoDentro(ancho)+2*MargenPaginaY)
+	_, ancho := m.caja(m.hoja)
+	return fyne.NewSize(0, m.altoDentro(ancho)+m.arriba+m.abajo)
 }
 
 func (m *marco) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	if len(objs) < 2 {
 		return
 	}
-	m.ventana = t.Width
+	m.hoja = t.Width
 	objs[0].Resize(t)
 	x, ancho := m.caja(t.Width)
-	objs[1].Move(fyne.NewPos(x, MargenPaginaY))
+	objs[1].Move(fyne.NewPos(x, m.arriba))
 	objs[1].Resize(fyne.NewSize(ancho, m.altoDentro(ancho)))
 }
 

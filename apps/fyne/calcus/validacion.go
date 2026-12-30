@@ -12,6 +12,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
@@ -443,21 +444,7 @@ func (l *Libro) rechazaEnConTitulo(hoja, c, f int, texto string) (titulo, msg st
 		if !ok {
 			return true
 		}
-		ff := v.Formula
-		if !strings.HasPrefix(ff, "=") {
-			ff = "=" + ff
-		}
-		movida := formula.ShiftRefs(ff, c-r.C1, f-r.R1)
-		aparte, nombre := conCandidato(), l.f.hojas[hoja].nombre
-		_ = aparte.motor.SetCell(nombre, celdaApoyo, movida)
-		res, _ := aparte.motor.GetValue(nombre, celdaApoyo)
-		switch x := res.(type) {
-		case bool:
-			return x
-		case float64:
-			return x != 0
-		}
-		return false
+		return aspecto.Evaluar(conCandidato().motor, l.f.hojas[hoja].nombre, v.Formula, c-r.C1, f-r.R1)
 	}
 	valor := formula.TextoDeLiteral(texto)
 	if strings.HasPrefix(texto, "=") { // de una fórmula se mira su resultado
@@ -473,12 +460,12 @@ func (l *Libro) rechazaEnConTitulo(hoja, c, f int, texto string) (titulo, msg st
 // estricta se marca en rojo. Las fórmulas no se miran, como en la web.
 func (l *Libro) marcaInvalida(c, f int) bool {
 	v := l.validacionEn(c, f)
-	if v == nil || v.Estrict {
-		return false
-	}
-	html := l.HTML(c, f)
-	if html == "" || esFormula(html) {
-		return false
-	}
-	return !v.cumple(textoLiteral(html), nil)
+	return v != nil && !v.Estrict && l.noCumple(c, f)
+}
+
+// noCumple dice si en la celda hay un dato escrito a mano que no cumple su validación, sea o no
+// estricta.
+func (l *Libro) noCumple(c, f int) bool {
+	v, html := l.validacionEn(c, f), l.HTML(c, f)
+	return v != nil && html != "" && !esFormula(html) && !v.cumple(textoLiteral(html), nil)
 }

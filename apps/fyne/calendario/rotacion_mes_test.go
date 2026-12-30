@@ -42,7 +42,7 @@ func TestElMesConservaLasSeisSemanasAlGirar(t *testing.T) {
 			abierto := ""
 			p.AlCrearEvento = func(d time.Time) { creado = d }
 			p.AlAbrirEvento = func(o Ocurrencia, _ fyne.CanvasObject) { abierto = o.Event.ID }
-			vista := p.vista().(*container.ThemeOverride)
+			vista := loDelMes(p.vista())
 			s := vista.Content.(*container.Scroll)
 			m := s.Content.(*Mes)
 			for _, ventana := range []fyne.Size{

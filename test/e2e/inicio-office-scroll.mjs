@@ -310,92 +310,89 @@ export async function pruebasDeInicio(
       SOLO.includes(p.id) ||
       (p.id === "certipdf" && SOLO.includes("portada")),
   )) {
-    for (const forma of ["marco", "carril"]) {
-      for (const width of [1280, 360]) {
-        const movil = width === 360;
-        const id = `${producto.id}-inicio-${forma}-${width}`;
-        const contexto = await navegador.newContext({
-          viewport: { width, height: 800 },
-          hasTouch: movil,
-          isMobile: movil,
-          locale: IDIOMA,
+    for (const width of [1280, 360]) {
+      const movil = width === 360;
+      const id = `${producto.id}-inicio-${width}`;
+      const contexto = await navegador.newContext({
+        viewport: { width, height: 800 },
+        hasTouch: movil,
+        isMobile: movil,
+        locale: IDIOMA,
+      });
+      await contexto.addInitScript(() => {
+        localStorage.setItem("sytue-theme", "light");
+      });
+      const page = await contexto.newPage();
+      const cdp = movil ? await contexto.newCDPSession(page) : null;
+      if (cdp) {
+        await cdp.send("Emulation.setTouchEmulationEnabled", {
+          enabled: true,
+          maxTouchPoints: 1,
         });
-        await contexto.addInitScript((forma) => {
-          localStorage.setItem("sytue-forma", forma);
-          localStorage.setItem("sytue-theme", "light");
-        }, forma);
-        const page = await contexto.newPage();
-        const cdp = movil ? await contexto.newCDPSession(page) : null;
-        if (cdp) {
-          await cdp.send("Emulation.setTouchEmulationEnabled", {
-            enabled: true,
-            maxTouchPoints: 1,
+      }
+      try {
+        const cursores = await simularInicio(page, producto);
+        const ruta =
+          producto.kind === "pdf"
+            ? "/dev/pdf?portada=1&shell=1"
+            : `/dev/inicio?kind=${producto.kind}`;
+        await page.goto(`${BASE}${ruta}&lang=${IDIOMA}`, { timeout: 120000 });
+        await page.locator("main h1").waitFor({ timeout: 60000 });
+        if (movil)
+          await page.addStyleTag({
+            content: ":root { --sytue-safe-bottom: 20px !important; }",
           });
-        }
-        try {
-          const cursores = await simularInicio(page, producto);
-          const ruta =
-            producto.kind === "pdf"
-              ? "/dev/pdf?portada=1&shell=1"
-              : `/dev/inicio?kind=${producto.kind}`;
-          await page.goto(`${BASE}${ruta}&lang=${IDIOMA}`, { timeout: 120000 });
-          await page.locator("main h1").waitFor({ timeout: 60000 });
-          if (movil)
-            await page.addStyleTag({
-              content: ":root { --sytue-safe-bottom: 20px !important; }",
-            });
-          const primero = page.locator(
-            `main a:has([title="${nombre(1, producto.kind === "pdf")}"])`,
+        const primero = page.locator(
+          `main a:has([title="${nombre(1, producto.kind === "pdf")}"])`,
+        );
+        await primero.waitFor({ timeout: 30000 });
+        await comprobarDocumento(page);
+        if (!(await localizarScroll(page)))
+          throw new Error("el título no pertenece a una página desplazable");
+        if (!(await gestoUnificado(page, cdp, primero)))
+          throw new Error(
+            "desplazar Recientes deja inmóviles la cabecera y Crear",
           );
-          await primero.waitFor({ timeout: 30000 });
+        await recorrerCatalogo(page, cdp, producto, cursores);
+        await page.screenshot({ path: `${OUT}/${id}-final.png` });
+        if (movil) {
+          await page.setViewportSize({ width: 800, height: 360 });
           await comprobarDocumento(page);
-          if (!(await localizarScroll(page)))
-            throw new Error("el título no pertenece a una página desplazable");
-          if (!(await gestoUnificado(page, cdp, primero)))
-            throw new Error(
-              "desplazar Recientes deja inmóviles la cabecera y Crear",
-            );
           await recorrerCatalogo(page, cdp, producto, cursores);
-          await page.screenshot({ path: `${OUT}/${id}-final.png` });
-          if (movil && forma === "marco") {
-            await page.setViewportSize({ width: 800, height: 360 });
-            await comprobarDocumento(page);
-            await recorrerCatalogo(page, cdp, producto, cursores);
-            await page.screenshot({ path: `${OUT}/${id}-girado.png` });
-          }
-          // Control negativo: la MISMA medición debe rechazar Recientes aislado.
-          if (producto.id === "docus" && forma === "marco" && !movil) {
-            await page.locator("[data-inicio-scroll]").evaluate((el) => {
-              el.scrollTop = 0;
-            });
-            await page
-              .locator('section[aria-labelledby="docs-heading"]')
-              .evaluate((el) => {
-                Object.assign(el.style, {
-                  height: "240px",
-                  maxHeight: "240px",
-                  overflowY: "auto",
-                  flex: "none",
-                });
-              });
-            await primero.waitFor();
-            if (await gestoUnificado(page, cdp, primero))
-              throw new Error(
-                "el control negativo no detecta el scroll aislado",
-              );
-          }
-          ok(
-            id,
-            `${movil ? "gesto táctil CDP" : "rueda"} desplaza toda la página; último reciente accesible${producto.kind === "pdf" ? "" : ", tres páginas y DOM virtualizado"}`,
-          );
-        } catch (error) {
-          falla("scroll", id, String(error.message).slice(0, 220));
-          await page
-            .screenshot({ path: `${OUT}/${id}-error.png` })
-            .catch(() => undefined);
-        } finally {
-          await contexto.close();
+          await page.screenshot({ path: `${OUT}/${id}-girado.png` });
         }
+        // Control negativo: la MISMA medición debe rechazar Recientes aislado.
+        if (producto.id === "docus" && !movil) {
+          await page.locator("[data-inicio-scroll]").evaluate((el) => {
+            el.scrollTop = 0;
+          });
+          await page
+            .locator('section[aria-labelledby="docs-heading"]')
+            .evaluate((el) => {
+              Object.assign(el.style, {
+                height: "240px",
+                maxHeight: "240px",
+                overflowY: "auto",
+                flex: "none",
+              });
+            });
+          await primero.waitFor();
+          if (await gestoUnificado(page, cdp, primero))
+            throw new Error(
+              "el control negativo no detecta el scroll aislado",
+            );
+        }
+        ok(
+          id,
+          `${movil ? "gesto táctil CDP" : "rueda"} desplaza toda la página; último reciente accesible${producto.kind === "pdf" ? "" : ", tres páginas y DOM virtualizado"}`,
+        );
+      } catch (error) {
+        falla("scroll", id, String(error.message).slice(0, 220));
+        await page
+          .screenshot({ path: `${OUT}/${id}-error.png` })
+          .catch(() => undefined);
+      } finally {
+        await contexto.close();
       }
     }
   }

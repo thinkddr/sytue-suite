@@ -179,6 +179,10 @@ func (f *Folio) apuntar(foto paso, escribir bool) {
 
 // cambiado se llama tras cada edición: remaqueta, lleva el cursor a la vista y avisa.
 func (f *Folio) cambiado() {
+	if !f.respetaAjenas() {
+		f.soltarAjena()
+		return
+	}
 	f.cambios++
 	f.palabrasValidas = false
 	f.remaquetar()
@@ -199,6 +203,7 @@ func (f *Folio) cambiado() {
 // abierta ya no vale.
 func (f *Folio) reestructurado() {
 	f.ed = nil
+	f.doc.VestirDeSiempre(f.esAjena)
 	f.cambiado()
 }
 
@@ -269,15 +274,20 @@ func (f *Folio) escribir(texto string) {
 		if trozo == "" {
 			continue
 		}
-		if e := f.edicion(f.cur.b); f.rastreando() {
-			e.InsertarRastreado(f.cur.p, trozo, f.autor(), sello())
-		} else {
-			e.Sustituir(f.cur.p, f.cur.p, trozo)
-		}
-		f.cur.p += utf8.RuneCountInString(trozo)
-		f.anc = f.cur
+		f.meter(trozo)
 	}
 	f.cambiado()
+}
+
+// meter pone un texto de una línea en el cursor, que queda detrás.
+func (f *Folio) meter(texto string) {
+	if e := f.edicion(f.cur.b); f.rastreando() {
+		e.InsertarRastreado(f.cur.p, texto, f.autor(), sello())
+	} else {
+		e.Sustituir(f.cur.p, f.cur.p, texto)
+	}
+	f.cur.p += utf8.RuneCountInString(texto)
+	f.anc = f.cur
 }
 
 // partir es Intro: el bloque se parte en dos y el cursor va al principio del nuevo.
@@ -380,9 +390,8 @@ func (f *Folio) suprimir() {
 		return
 	}
 	f.antesDeCambiar(false)
-	aqui := f.bloques[f.cur.b].Lugar
-	if _, _, ok := f.doc.Unir(f.bloques, f.cur.b+1); ok {
-		f.irA(aqui, f.cur.p)
+	if l, en, ok := f.doc.Suprimir(f.bloques, f.cur.b); ok {
+		f.irA(l, en)
 		f.reestructurado()
 		return
 	}
@@ -443,7 +452,7 @@ func (f *Folio) Mandar(c editor.Comando, valor string) {
 	case editor.Fuente:
 		f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "font-family", familiaCSS(valor)) })
 	case editor.Tamano:
-		f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "font-size", tamanoCSS(valor)) })
+		f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "font-size", f.tamanoCSS(valor)) })
 	case editor.ColorTexto:
 		f.porTramos(func(e *rico.Edicion, d, h int) { e.PonerPropiedad(d, h, "color", colorCSS(valor)) })
 	case editor.Resaltado:
@@ -478,7 +487,7 @@ func (f *Folio) otraOrden(c editor.Comando, valor string) {
 	if f.enRegion() && !soloEnLinea[c] {
 		return // lo que mete bloques partiría la región
 	}
-	for _, hacer := range []func(editor.Comando, string) bool{f.ordenImagen, f.regiones, f.ordenDecoracion, f.ordenFigura, f.ordenBloque, f.ordenDeDocumento, f.ordenBibliografia, f.ordenCombinacion, f.referencias, f.indicesYLeyendas, f.insertar} {
+	for _, hacer := range []func(editor.Comando, string) bool{f.ordenImagen, f.ordenDeRegion, f.ordenDecoracion, f.ordenFigura, f.ordenBloque, f.ordenDeDocumento, f.ordenBibliografia, f.ordenCombinacion, f.referencias, f.indicesYLeyendas, f.insertar} {
 		if hacer(c, valor) {
 			return
 		}
@@ -521,9 +530,21 @@ func (f *Folio) porTramos(hacer func(e *rico.Edicion, desde, hasta int)) {
 		f.programarFormato()
 		return
 	}
+	marcar := f.vigilarFormato()
 	f.tramos(func(i, d, h int) { hacer(f.edicion(i), d, h) })
 	f.ed = nil
+	marcar()
 	f.cambiado()
+}
+
+// vigilarFormato mira cómo está el documento y devuelve lo que hay que correr cuando se haya cambiado
+// el formato: con el control de cambios encendido marca los bloques que han cambiado.
+func (f *Folio) vigilarFormato() func() {
+	if !f.rastreando() {
+		return func() {}
+	}
+	antes := f.doc.HTML()
+	return func() { f.doc.RastrearFormato(antes, f.autor(), sello()) }
 }
 
 // marcar pone o quita una marca en toda la selección a la vez: si la lleva TODO, se
@@ -540,6 +561,11 @@ func (f *Folio) marcar(m rico.Marca) {
 
 // porBloques aplica un cambio de párrafo a cada bloque tocado por la selección.
 func (f *Folio) porBloques(a, b punto, hacer func(bl rico.Bloque, e *rico.Edicion) bool) {
+	f.enBloques(a, b, f.vigilarFormato(), hacer)
+}
+
+// enBloques es porBloques con lo que hay que correr si ha cambiado algo.
+func (f *Folio) enBloques(a, b punto, alCambiar func(), hacer func(bl rico.Bloque, e *rico.Edicion) bool) {
 	f.antesDeCambiar(false)
 	lugares := f.lugaresSeleccion(a, b)
 	cambio := false
@@ -552,6 +578,7 @@ func (f *Folio) porBloques(a, b punto, hacer func(bl rico.Bloque, e *rico.Edicio
 		f.hist.atras = f.hist.atras[:len(f.hist.atras)-1]
 		return
 	}
+	alCambiar()
 	f.volverA(lugares, a, b)
 }
 
@@ -617,13 +644,13 @@ func (f *Folio) listas(a, b punto, hacer func(*rico.Edicion) (rico.Lugar, bool))
 	f.volverA(nuevos, a, b)
 }
 
-// sangrar es «Aumentar/Disminuir sangría»: 40 px de `margin-left` por paso, el que usa
-// el navegador.
-//
-// ponytail: dentro de una lista la web ANIDA el elemento en otra lista; aquí cambia su
-// margen. Se ve igual de sangrado, pero la numeración no reinicia. Relevar anidando.
+// sangrar es «Aumentar/Disminuir sangría»: un elemento de una lista cambia de nivel, y un párrafo mueve
+// su `margin-left` 40 px, los que usa el navegador.
 func (f *Folio) sangrar(a, b punto, mas bool) {
 	f.porBloques(a, b, func(bl rico.Bloque, e *rico.Edicion) bool {
+		if e.EnLista() && !e.EnRegion() {
+			return e.CambiarNivel(mas)
+		}
 		actual := bl.Base.MargenIzq
 		nuevo := actual - PasoSangria
 		if mas {
@@ -662,6 +689,9 @@ func (f *Folio) sangrarConRegla(izq, primera, der float32, nuevoPaso bool) bool 
 	if !cambio {
 		return false
 	}
+	if f.rastreando() {
+		f.doc.RastrearFormato(foto.html, f.autor(), sello())
+	}
 	if nuevoPaso {
 		f.apuntar(foto, false)
 	}
@@ -679,10 +709,10 @@ const PasoSangria float32 = 40
 // folio es el vacío, como `getFormatState` cuando la selección no está en el lienzo.
 func (f *Folio) Formato() editor.Formato {
 	if !f.conCursor || !f.deTexto(f.cur.b) {
-		return editor.Formato{PuedeDeshacer: len(f.hist.atras) > 0, PuedeRehacer: len(f.hist.adelante) > 0, Brocha: f.brocha != nil}
+		return editor.Formato{PuedeDeshacer: len(f.hist.atras) > 0, PuedeRehacer: len(f.hist.adelante) > 0, Brocha: f.brocha != nil, Seccion: f.huellaDeSeccion()}
 	}
 	a, b := f.orden()
-	out := editor.Formato{PuedeDeshacer: len(f.hist.atras) > 0, PuedeRehacer: len(f.hist.adelante) > 0, Brocha: f.brocha != nil}
+	out := editor.Formato{PuedeDeshacer: len(f.hist.atras) > 0, PuedeRehacer: len(f.hist.adelante) > 0, Brocha: f.brocha != nil, Seccion: f.huellaDeSeccion()}
 	tiene := func(m rico.Marca) bool {
 		if !f.haySeleccion() {
 			return f.edicion(f.cur.b).Tiene(f.cur.p, f.cur.p, m)
@@ -702,7 +732,7 @@ func (f *Folio) Formato() editor.Formato {
 	if a.b != b.b {
 		est = e.Formato(a.p, f.largo(a.b))
 	}
-	out.Fuente, out.Tamano = est.Familia, pasoDeTamano(est.Tamano)
+	out.Fuente, out.Tamano = est.Familia, f.talla(est.Tamano)
 	switch f.bloques[f.cur.b].Base.Alineacion {
 	case rico.Centro:
 		out.Alineacion = editor.Centro
@@ -717,7 +747,9 @@ func (f *Folio) Formato() editor.Formato {
 	out.Puntos, out.Numeros, out.Casillas = enLista && clase == rico.Vinetas, enLista && clase == rico.Numerada, enLista && clase == rico.Casillas
 	out.EnTabla = f.bloques[f.cur.b].Celda != nil
 	out.Imagen = f.ImagenSeleccionada()
+	out.Cuadro = f.cuadroDelCursor()
 	out.Titulo = cur.EstiloDeParrafo()
+	out.Estilos, out.EstiloTexto = f.doc.EstilosCrudos(), f.estiloDeTexto()
 	if out.EnTabla {
 		out.Cabecera = f.bloques[f.cur.b].Celda.Tabla.ConCabecera()
 	}
@@ -837,12 +869,45 @@ func (f *Folio) enMaqueta(mx, my float32) punto {
 	if r := f.regionEn(my); r >= 0 {
 		return f.enLineas(r, mx, my)
 	}
+	if len(f.hojas) > 0 {
+		if b := f.alPie(f.hojaEn(my), my); b >= 0 {
+			return f.enLineas(b, mx, my)
+		}
+	}
+	cuadro := f.cuadroEn(mx, my) // antes de llevarla al texto: su relleno puede ser lo último de la página
+	my = f.enTexto(my)
+	return f.enLineas(f.bloqueEn(mx, my, cuadro), mx, my)
+}
+
+// cuadroEn es el cuadro de texto que está ahí, o nil.
+func (f *Folio) cuadroEn(mx, my float32) *recuadroMaq {
+	for i := range f.cajas {
+		if q := f.cajas[i].recuadro; q != nil && q.cuadro != nil && mx >= q.x && mx < q.x+q.ancho && my >= q.y && my < q.y+q.alto {
+			return q
+		}
+	}
+	return nil
+}
+
+// bloqueEn es el bloque de la corriente que está ahí, o el más cercano que admite el cursor. Con un
+// cuadro de texto, uno de los suyos; sin él, los del que flota no cuentan.
+func (f *Folio) bloqueEn(mx, my float32, cuadro *recuadroMaq) int {
+	aparte := func(i int) bool {
+		c := &f.cajas[i]
+		if c.aparte || c.b.Region != "" {
+			return true
+		}
+		if cuadro != nil {
+			return c.recuadro != cuadro
+		}
+		return c.recuadro.flota()
+	}
 	b := len(f.cajas) - 1
-	for b > 0 && f.cajas[b].b.Region != "" {
+	for b > 0 && aparte(b) {
 		b--
 	}
 	for i, c := range f.cajas {
-		if c.b.Region != "" || c.colDer != 0 && (mx < c.colIzq || mx >= c.colDer) {
+		if aparte(i) || c.colDer != 0 && (mx < c.colIzq || mx >= c.colDer) {
 			continue // fuera de la corriente, o en otra columna
 		}
 		bajo := c.y + c.alto
@@ -857,13 +922,13 @@ func (f *Folio) enMaqueta(mx, my float32) punto {
 	if t := f.cajas[b].tabla; t != nil {
 		b = f.enCelda(t.celdaEn(mx, my), my, b)
 	}
-	for (!f.deTexto(b) || f.cajas[b].b.Region != "") && b < len(f.cajas)-1 {
+	for (!f.deTexto(b) || aparte(b)) && b < len(f.cajas)-1 {
 		b++
 	}
-	for (!f.deTexto(b) || f.cajas[b].b.Region != "") && b > 0 {
+	for (!f.deTexto(b) || aparte(b)) && b > 0 {
 		b--
 	}
-	return f.enLineas(b, mx, my)
+	return b
 }
 
 // enLineas es el punto del bloque b más cercano a (mx, my): la línea de la altura y la
@@ -989,7 +1054,7 @@ func (f *Folio) textoDocumento() string {
 		if s.Len() > 0 {
 			s.WriteByte('\n')
 		}
-		s.WriteString(strings.NewReplacer("\u00a0", " ", string(rico.ObjetoRuna), "").Replace(b.Texto()))
+		s.WriteString(strings.ReplaceAll(b.TextoLeido(0, f.largo(i)), "\u00a0", " "))
 	}
 	return s.String()
 }
@@ -1005,16 +1070,15 @@ func (f *Folio) textoSeleccionado() string {
 		if !f.deTexto(i) {
 			continue
 		}
-		runas := []rune(f.bloques[i].Texto())
-		desde, hasta := 0, len(runas)
+		desde, hasta := 0, f.largo(i)
 		if i == a.b {
-			desde = min(a.p, len(runas))
+			desde = a.p
 		}
 		if i == b.b {
-			hasta = min(b.p, len(runas))
+			hasta = b.p
 		}
-		// Como texto, una imagen no se lleva: se queda fuera, igual que en la web.
-		s.WriteString(strings.NewReplacer(" ", " ", string(rico.ObjetoRuna), "").Replace(string(runas[desde:max(desde, hasta)])))
+		// Como texto, una imagen no se lleva —igual que en la web—, y una ecuación, como se lee.
+		s.WriteString(strings.ReplaceAll(f.bloques[i].TextoLeido(desde, hasta), "\u00a0", " "))
 	}
 	return s.String()
 }
@@ -1095,7 +1159,7 @@ func (p *pagina) Keyboard() mobile.KeyboardType { return mobile.DefaultKeyboard 
 
 // Cursor es la «I» del texto.
 func (p *pagina) Cursor() desktop.Cursor {
-	if p.enCasilla {
+	if p.enCasilla || p.enTirador {
 		return desktop.PointerCursor
 	}
 	return desktop.TextCursor
@@ -1107,6 +1171,7 @@ func (p *pagina) MouseIn(e *desktop.MouseEvent) { p.MouseMoved(e) }
 // MouseMoved es la de MouseIn.
 func (p *pagina) MouseMoved(e *desktop.MouseEvent) {
 	p.enCasilla = p.f.puedeMarcar() && p.f.casillaEn(e.Position) >= 0
+	p.enTirador = p.f.enTiradorCuadro(e.Position)
 }
 
 // MouseOut no hace nada: el cursor ya es de otro.
@@ -1127,7 +1192,7 @@ func (f *Folio) enfocar() {
 // da un solo paso al final, y ahí el cursor se ve.
 func (p *pagina) FocusGained() {
 	f := p.f
-	f.enfocado, f.caretVisible, f.conCursor = true, true, true
+	f.enfocado, f.caretVisible, f.conCursor, f.suelta = true, true, true, false
 	if f.parpadeo == nil && !ui.MenosMovimiento() {
 		f.parpadeo = fyne.NewAnimation(2*PausaParpadeo, func(v float32) {
 			if ver := v < 0.5 || v == 1; ver != f.caretVisible && f.enfocado {
@@ -1181,6 +1246,7 @@ func (p *pagina) FocusLost() {
 
 // TypedRune escribe.
 func (p *pagina) TypedRune(r rune) {
+	p.f.suelta = false
 	if r == ' ' && p.f.rellenando {
 		p.f.activarCampo(p.f.campoFoco) // Espacio activa el campo enfocado, como Intro
 		return
@@ -1210,7 +1276,10 @@ func (p *pagina) TypedKey(e *fyne.KeyEvent) {
 	if f.teclaRellenar(e) {
 		return
 	}
+	f.suelta = e.Name == fyne.KeyEscape
 	switch e.Name {
+	case fyne.KeyTab:
+		f.teclaTab(ext)
 	case fyne.KeyEscape:
 		p.CancelarArrastre()
 		switch {
@@ -1235,6 +1304,10 @@ func (p *pagina) TypedKey(e *fyne.KeyEvent) {
 		}
 		f.cambiarMayusculas(string(rico.SiguienteModoMayusculas(f.textoSeleccionado())))
 	case fyne.KeyReturn, fyne.KeyEnter:
+		if _, ok := f.ecuacionElegida(); ok && !ext {
+			abrirEcuacion(f.ctx, f) // sin esto, la borraría
+			return
+		}
 		f.intro()
 	case fyne.KeyLeft:
 		if f.haySeleccion() && !ext {
@@ -1282,22 +1355,28 @@ func siguienteDesde(c caja, l linea) int {
 	return -1
 }
 
-// paso mueve una runa, saltando de bloque en los extremos.
+// paso mueve una runa, saltando de bloque en los extremos. De un encabezado o un pie no se sale, ni se
+// entra en él desde el texto.
 func (f *Folio) paso(q punto, d int) punto {
+	region, antes := f.bloques[q.b].DeRegion, q
 	q.p += d
+	saltar := func(i int) bool { return !f.deTexto(i) || f.bloques[i].DeRegion != region }
 	switch {
 	case q.p < 0 && q.b > 0:
 		q.b--
-		for q.b > 0 && !f.deTexto(q.b) {
+		for q.b > 0 && saltar(q.b) {
 			q.b--
 		}
 		q.p = f.largo(q.b)
 	case q.p > f.largo(q.b) && q.b < len(f.bloques)-1:
 		q.b++
-		for q.b < len(f.bloques)-1 && !f.deTexto(q.b) {
+		for q.b < len(f.bloques)-1 && saltar(q.b) {
 			q.b++
 		}
 		q.p = 0
+	}
+	if f.bloques[q.b].DeRegion != region {
+		return antes
 	}
 	// En los extremos del documento no hay bloque al que saltar: se queda en el borde,
 	// no una runa fuera.
@@ -1343,25 +1422,7 @@ func (f *Folio) vertical(abajo, ext bool, salto float32) {
 	if !f.hayObjetivo {
 		f.xObjetivo, f.hayObjetivo = x, true
 	}
-	// Una línea: medio renglón por fuera de la del cursor cae en la de al lado.
-	dest := y - 4 - salto
-	if abajo {
-		dest = y + alto + 4 + salto
-	}
-	q := f.enMaqueta(f.xObjetivo, dest)
-	// En la última línea de una celda, la de al lado está pasado su relleno y su borde: se
-	// busca allí, fuera de la celda.
-	if c := f.cajas[f.cur.b]; c.tabla != nil && q.b == f.cur.b && lineaDe(c, q.p).desde == lineaDe(c, f.cur.p).desde {
-		for _, cm := range c.tabla.celdas {
-			if cm.c == c.b.Celda {
-				borde := cm.y - 1
-				if abajo {
-					borde = cm.y + cm.h + 1
-				}
-				q = f.enMaqueta(f.xObjetivo, borde)
-			}
-		}
-	}
+	q := f.renglonDeAlLado(y, alto, abajo, salto)
 	switch {
 	case q == f.cur && !abajo:
 		q = punto{f.cur.b, 0} // ya en la primera línea: al principio
@@ -1371,6 +1432,30 @@ func (f *Folio) vertical(abajo, ext bool, salto float32) {
 	objetivo := f.xObjetivo
 	f.mover(q, ext)
 	f.xObjetivo, f.hayObjetivo = objetivo, true
+}
+
+// renglonDeAlLado es el punto del renglón de encima o de debajo del cursor, que está en [y, y+alto). Se
+// aleja hasta salir del suyo: entre los dos puede haber un margen, el relleno de una celda o de un cuadro
+// de texto, o una imagen. Si no hay más, el del cursor.
+func (f *Folio) renglonDeAlLado(y, alto float32, abajo bool, salto float32) punto {
+	c := f.cajas[f.cur.b]
+	for lejos := salto + 4; lejos < salto+AltoPagina; lejos += 4 {
+		dest := y - lejos
+		if abajo {
+			dest = y + alto + lejos
+		}
+		if !c.aparte { // lo que sigue en la otra página, sin su hueco
+			dest = f.sinHuecos(y, dest)
+		}
+		q := f.enMaqueta(f.xObjetivo, dest)
+		if f.bloques[q.b].DeRegion != f.bloques[f.cur.b].DeRegion {
+			continue // de un encabezado no se sale con las flechas, ni se entra
+		}
+		if q.b != f.cur.b || lineaDe(c, q.p).desde != lineaDe(c, f.cur.p).desde {
+			return q
+		}
+	}
+	return f.cur
 }
 
 // TypedShortcut son el portapapeles, el historial y los atajos de la web (§6.8).
@@ -1514,15 +1599,24 @@ func (p *pagina) MouseDown(e *desktop.MouseEvent) {
 	f := p.f
 	f.enfocar()
 	f.porRaton = true
-	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) {
+	if f.cogerCuadro(e.Position) {
 		return
 	}
+	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) || f.pulsarEcuacion(e.Position) {
+		return
+	}
+	f.acercarRegion(e.Position)
 	f.mover(f.enPunto(e.Position), e.Modifier&fyne.KeyModifierShift != 0)
 	f.hayObjetivo = false
 }
 
 // MouseUp pinta con la brocha armada lo que se acaba de seleccionar arrastrando.
-func (p *pagina) MouseUp(*desktop.MouseEvent) { p.f.soltarBrocha() }
+func (p *pagina) MouseUp(*desktop.MouseEvent) {
+	if !p.arrastrando {
+		p.f.llevado = nil // una pulsación en el tirador, sin arrastrar
+	}
+	p.f.soltarBrocha()
+}
 
 // Tapped es el clic en el móvil, donde no llega MouseDown.
 func (p *pagina) Tapped(e *fyne.PointEvent) {
@@ -1532,14 +1626,15 @@ func (p *pagina) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	f.enfocar()
-	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) {
+	if f.pulsarCampo(e.Position) || f.pulsarImagen(e.Position) || f.pulsarCasilla(e.Position) || f.pulsarEcuacion(e.Position) {
 		return
 	}
+	f.acercarRegion(e.Position)
 	f.mover(f.enPunto(e.Position), false)
 	f.hayObjetivo = false
 }
 
-// DoubleTapped selecciona la palabra o, sobre un dibujo, abre su editor.
+// DoubleTapped selecciona la palabra o, sobre un dibujo o una ecuación, abre su editor.
 func (p *pagina) DoubleTapped(e *fyne.PointEvent) {
 	f := p.f
 	if f.puedeMarcar() && f.casillaEn(e.Position) >= 0 {
@@ -1547,6 +1642,10 @@ func (p *pagina) DoubleTapped(e *fyne.PointEvent) {
 	}
 	if il := f.dibujoEn(e.Position); il != nil && f.editable() {
 		f.abrirDibujo(il)
+		return
+	}
+	if f.pulsarEcuacion(e.Position) && f.editable() {
+		abrirEcuacion(f.ctx, f)
 		return
 	}
 	q := f.enPunto(e.Position)
@@ -1573,7 +1672,7 @@ func (p *pagina) Dragged(e *fyne.DragEvent) {
 	p.arrastrando = true
 	p.arrastrar(e)
 	f := p.f
-	if f.arrastre != nil || (esMovil() && f.tiradorTexto != tiradorInicio && f.tiradorTexto != tiradorFin) {
+	if f.arrastre != nil || f.llevado != nil || (esMovil() && f.tiradorTexto != tiradorInicio && f.tiradorTexto != tiradorFin) {
 		return
 	}
 	pos := e.AbsolutePosition
@@ -1591,6 +1690,11 @@ func (p *pagina) arrastrar(e *fyne.DragEvent) {
 	f := p.f
 	if f.arrastre != nil {
 		f.arrastrar(e.Position)
+		return
+	}
+	if f.llevado != nil || esMovil() && f.tiradorTexto == sinDecidir && f.cogerCuadro(e.Position.Subtract(e.Dragged)) {
+		f.llevado.hasta = e.Position
+		f.pag.Refresh()
 		return
 	}
 	if esMovil() {
@@ -1611,6 +1715,7 @@ func (p *pagina) DragEnd() {
 	}
 	p.f.tiradorTexto = sinDecidir
 	p.f.soltarArrastre()
+	p.f.soltarCuadro()
 	p.f.soltarBrocha() // en el móvil no hay MouseUp: el tirador suelta aquí
 }
 
@@ -1619,14 +1724,14 @@ func (p *pagina) DragEnd() {
 func (p *pagina) CancelarArrastre() {
 	f := p.f
 	f.autoArrastre.Parar()
-	if !p.arrastrando && f.arrastre == nil {
+	if !p.arrastrando && f.arrastre == nil && f.llevado == nil {
 		return
 	}
 	p.cancelado = p.cancelado || p.arrastrando
 	p.arrastrando = false
 	f.tiradorTexto = sinDecidir
 	a := f.arrastre
-	f.arrastre = nil
+	f.arrastre, f.llevado = nil, nil
 	if a != nil && a.hayMovimiento {
 		rastreo := f.doc.Rastreo()
 		f.doc = rico.ParseCon(a.foto.html, f.hoja())
@@ -1661,6 +1766,32 @@ func tamanoCSS(paso string) string {
 		return tamanosCSS[paso[0]-'1']
 	}
 	return ""
+}
+
+// tamanoCSS es el `font-size` de un valor de `Tamano`. En una caja de Diapos un punto es un
+// píxel del escenario, que es lo que se exporta; en el folio, un punto.
+func (f *Folio) tamanoCSS(valor string) string {
+	if css := tamanoCSS(valor); css != "" {
+		return css
+	}
+	if _, ok := editor.PuntosDeTalla(valor); !ok {
+		return ""
+	}
+	if f.caja != nil {
+		return strings.TrimSuffix(valor, "pt") + "px"
+	}
+	return valor
+}
+
+// talla es lo contrario: el valor de `Tamano` de una letra de `px`.
+func (f *Folio) talla(px float32) string {
+	if f.caja != nil {
+		return editor.Talla(float64(px))
+	}
+	if paso := pasoDeTamano(px); paso != "" {
+		return paso
+	}
+	return editor.Talla(float64(px) * 0.75)
 }
 
 // pasoDeTamano es lo contrario: el peldaño de un tamaño en px, o "" si no es ninguno.

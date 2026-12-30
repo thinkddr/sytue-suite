@@ -43,8 +43,7 @@ import (
 // producción (medido: el cuarto botón de 28 × 28 de la cabecera, con su borde al 22 % de
 // blanco), y la paridad lo copia; en oscuro sí se ve.
 //
-// ponytail: sin la Notification nativa del navegador ni su «Activar avisos». En nativo
-// los avisos del sistema los lleva el agente de las funciones del sistema operativo.
+// Los del sistema, que suenan con la app cerrada, están en avisossistema.go.
 const (
 	// IntervaloRecordatorios es `BASE_INTERVAL` y TopeRecordatorios `MAX_INTERVAL`.
 	IntervaloRecordatorios = time.Minute
@@ -211,7 +210,10 @@ func (a *App) descartar(r api.Reminder) {
 	a.P.Recordatorios = resto
 	a.pintarPanelRecordatorios()
 	a.pintar()
-	a.escribir(func(ctx context.Context) error { return a.Cal.DismissReminder(ctx, r.ID) }, func(err error) {
+	a.escribir(func(ctx context.Context) error {
+		retirarAviso(r) //nolint:contextcheck // quitar el aviso del sistema no depende de la petición, y tiene su propio plazo
+		return a.Cal.DismissReminder(ctx, r.ID)
+	}, func(err error) {
 		if err != nil {
 			a.avisar(ui.AvisoPeligro, "toast.reminderDismissFailed")
 		}
@@ -251,6 +253,7 @@ func (a *App) posponer(r api.Reminder, minutos int) {
 	a.pintar()
 	var vuelve time.Time
 	a.escribir(func(ctx context.Context) error {
+		retirarAviso(r) //nolint:contextcheck // quitar el aviso del sistema no depende de la petición, y tiene su propio plazo
 		var err error
 		vuelve, err = a.Cal.SnoozeReminder(ctx, r.ID, minutos)
 		return err

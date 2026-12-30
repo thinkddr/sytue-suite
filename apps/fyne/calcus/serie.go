@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // # Rellenar una SERIE (`sheets/serie.ts`)
@@ -88,8 +89,8 @@ func valoresDeSerie(inicio float64, o ordenSerie, n int) []float64 {
 		if math.Abs(inicio) > topeSerial || math.Abs(k) > topeSerial/28 {
 			return math.NaN()
 		}
-		a, m, d := fechaDeSerial(int(math.Floor(inicio)))
-		_, _, ultimo := fechaDeSerial(serialDeFecha(a, m+int(k)+1, 0))
+		a, m, d := aspecto.FechaDeSerial(int(math.Floor(inicio)))
+		_, _, ultimo := aspecto.FechaDeSerial(serialDeFecha(a, m+int(k)+1, 0))
 		return float64(serialDeFecha(a, m+int(k), min(d, ultimo)))
 	}
 	en := func(i int) float64 {
@@ -130,12 +131,12 @@ func laborable(inicio, k float64) float64 {
 	base := s
 	// Desde un sábado o un domingo se cuenta desde el viernes de antes (o el lunes, hacia
 	// atrás).
-	if w := diaDeSemana(s); w > 4 {
+	if w := aspecto.DiaDeSemana(s); w > 4 {
 		if base = s - (w - 4); pasos < 0 {
 			base = s + (7 - w)
 		}
 	}
-	dia := diaDeSemana(base)
+	dia := aspecto.DiaDeSemana(base)
 	total := dia + pasos
 	semanas := int(math.Floor(float64(total) / 5))
 	return float64(base - dia + semanas*7 + (total - semanas*5))
@@ -326,8 +327,8 @@ func serieSugerida(a, b any, esFecha bool) ordenSerie {
 	if !hayB || math.Abs(x) > topeSerial || math.Abs(y) > topeSerial {
 		return ordenSerie{Tipo: "day", Paso: 1}
 	}
-	a1, m1, d1 := fechaDeSerial(int(math.Floor(x)))
-	a2, m2, d2 := fechaDeSerial(int(math.Floor(y)))
+	a1, m1, d1 := aspecto.FechaDeSerial(int(math.Floor(x)))
+	a2, m2, d2 := aspecto.FechaDeSerial(int(math.Floor(y)))
 	meses := (a2-a1)*12 + m2 - m1
 	switch {
 	case d1 != d2 || meses == 0:

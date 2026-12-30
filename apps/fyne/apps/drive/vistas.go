@@ -374,7 +374,7 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 	} else {
 		ui.Reponer(d.desplazable, contenido)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), d.desplazable)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), d.desplazable)
 }
 
 // esqueleto son las cinco filas de carga, las comunes (`SkeletonRows`): la tesela de 36
@@ -383,5 +383,5 @@ func (d *VistaDocumentos) cuerpo(v tema.Variante) fyne.CanvasObject {
 func (d *VistaDocumentos) esqueleto(v tema.Variante) fyne.CanvasObject {
 	filas := ui.NuevasFilasEsqueleto(FilasEsqueletoDocs, ui.DelanteroTesela, 1)
 	filas.Margen, filas.Filete = canalonLista(d.Ventana), true
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), container.NewVScroll(filas))
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), container.NewVScroll(filas))
 }

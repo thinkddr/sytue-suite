@@ -4,7 +4,7 @@
  *
  * Exportación de la escena a SVG (cadena). Es a la vez el render del editor y el
  * SVG de respaldo que viaja en el HTML del documento, así que sale AUTÓNOMO: sin
- * `<defs>` (los ids no chocan al poner varios dibujos en una página), sin
+ * ids que choquen al poner varios dibujos en una página, sin
  * `foreignObject` (lo entienden los conversores a PDF/DOCX/ODT y los
  * rasterizadores), sin scripts y con todo el texto escapado. Los colores sin fijar
  * usan `currentColor`, de modo que el dibujo toma la tinta del tema (claro y
@@ -23,8 +23,10 @@ import {
   polygonPoints,
 } from './formas.js';
 import { matrizDeCaja, rutaDe } from './escena.js';
+import { colorMedio, defsDegradado, pinturaDe } from './degradado.js';
 import { matrizSvg } from './matriz.js';
 import { GROSOR_DEFECTO } from './tipos.js';
+import { trazadoDeForma } from './trazadoForma.js';
 import type { Escena, Estilo, Nodo, NodoForma, NodoTexto, Punto } from './tipos.js';
 
 export interface OpcionesSvg {
@@ -58,7 +60,11 @@ const RELLENO_TENUE = 'fill="currentColor" fill-opacity="0.08"';
 function atributos(e: Estilo | undefined, tipo: 'cerrada' | 'abierta'): string {
   const g = e?.grosor ?? GROSOR_DEFECTO;
   const relleno =
-    tipo === 'abierta' ? 'fill="none"' : e?.relleno ? `fill="${e.relleno}"` : RELLENO_TENUE;
+    tipo === 'abierta'
+      ? 'fill="none"'
+      : e?.relleno
+        ? `fill="${pinturaDe(e.relleno)}"`
+        : RELLENO_TENUE;
   const trazo =
     g <= 0
       ? 'stroke="none"'
@@ -128,6 +134,8 @@ function textoSvg(
 function cuerpoForma(n: NodoForma): string {
   const at = atributos(n.estilo, 'cerrada');
   const { w, h } = n;
+  const trazado = trazadoDeForma(n.forma, w, h);
+  const defs = defsDegradado(n.estilo?.relleno);
   let figura: string;
   if (n.forma === 'rect') {
     figura = `<rect x="0" y="0" width="${n2(w)}" height="${n2(h)}" rx="${n2(Math.min(6, Math.min(w, h) / 6))}" ${at}/>`;
@@ -138,15 +146,19 @@ function cuerpoForma(n: NodoForma): string {
     figura =
       `<path d="${cylinderBodyPath(d)}" ${at}/>` +
       `<path d="${cylinderSeamPath(d)}" ${atributos(n.estilo, 'abierta')}/>`;
+  } else if (trazado) {
+    figura =
+      (trazado.cuerpo && `<path d="${trazado.cuerpo}" ${at}/>`) +
+      (trazado.lineas && `<path d="${trazado.lineas}" ${atributos(n.estilo, 'abierta')}/>`);
   } else {
     figura = `<polygon points="${polygonAttr(polygonPoints(n.forma, w, h))}" ${at}/>`;
   }
-  if (!n.texto) return figura;
+  if (!n.texto) return defs + figura;
   const tam = n.tamTexto ?? TAM_TEXTO;
   const lineas = ajustarTexto(n.texto, Math.max(1, w - 12), tam);
   const alto = lineas.length * tam * INTERLINEADO;
   const y0 = (h - alto) / 2 + (tam * INTERLINEADO) / 2 + tam * 0.32;
-  return figura + textoSvg(lineas, w / 2, y0, tam, 'middle');
+  return defs + figura + textoSvg(lineas, w / 2, y0, tam, 'middle');
 }
 
 function cuerpoTexto(n: NodoTexto): string {
@@ -154,7 +166,15 @@ function cuerpoTexto(n: NodoTexto): string {
   const lineas = ajustarTexto(n.texto, n.w, tam);
   const al = n.alinear ?? 'start';
   const x = al === 'start' ? 0 : al === 'middle' ? n.w / 2 : n.w;
-  return textoSvg(lineas, x, tam, tam, al, n.negrita === true, n.estilo?.relleno ?? 'currentColor');
+  return textoSvg(
+    lineas,
+    x,
+    tam,
+    tam,
+    al,
+    n.negrita === true,
+    colorMedio(n.estilo?.relleno ?? 'currentColor'),
+  );
 }
 
 /** Trazado de un trazo a mano alzada: curva cuadrática por los puntos medios

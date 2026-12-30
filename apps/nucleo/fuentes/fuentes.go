@@ -49,7 +49,17 @@ import (
 var ttf embed.FS
 
 // FS contiene las caras .ttf y las licencias embebidas, por su nombre de fichero.
-var FS fs.FS = ttf
+//
+// Es un tipo vacío y no `ttf`: asignar `ttf` a una variable del paquete es un paso del
+// arranque que la nombra, y con él quien importa el paquete por una sola cara (`pdffuente`,
+// en la web y en los servicios) enlaza las catorce, que son 3 MB.
+var FS fs.FS = carpeta{}
+
+type carpeta struct{}
+
+func (carpeta) Open(n string) (fs.File, error)          { return ttf.Open(n) }
+func (carpeta) ReadFile(n string) ([]byte, error)       { return ttf.ReadFile(n) }
+func (carpeta) ReadDir(n string) ([]fs.DirEntry, error) { return ttf.ReadDir(n) }
 
 // Mono es el fichero de la cara monoespaciada. No está en Nombres, que es la familia
 // de la interfaz: quien recorre Nombres para armar su colección no la quiere.
@@ -158,6 +168,24 @@ func Leer(nombre string) []byte {
 	}
 	return datos
 }
+
+// Figtree es la cara de Documento normal, negra, cursiva o negra cursiva, como Leer. Aparte
+// porque Leer nombra todas las caras, y quien solo quiere estas (`pdffuente`, también en el
+// servidor) se llevaría las catorce en el binario.
+func Figtree(negrita, cursiva bool) []byte {
+	switch {
+	case negrita && cursiva:
+		return sinCopiar(figtreeBoldItalic)
+	case negrita:
+		return sinCopiar(figtreeBold)
+	case cursiva:
+		return sinCopiar(figtreeItalic)
+	}
+	return sinCopiar(figtreeRegular)
+}
+
+// JetBrainsMono es la cara de [Mono], como Leer y aparte por lo mismo que Figtree.
+func JetBrainsMono() []byte { return sinCopiar(jetBrainsMono) }
 
 // sinCopiar son los bytes de s, en su sitio. La capacidad es la longitud, así que un
 // `append` de quien los reciba copia y no escribe detrás.

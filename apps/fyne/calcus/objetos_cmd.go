@@ -92,7 +92,7 @@ func (c *Lienzo) mandarObjetos(cmd editor.Comando, valor string) bool {
 	case CmdSegAnadir:
 		return c.anadirSegmentacion(valor)
 	default:
-		return false
+		return c.mandarFiguras(cmd, valor)
 	}
 	return true
 }

@@ -30,6 +30,9 @@ type rapidaAMedias struct {
 	abierta, enviando bool
 }
 
+// tallaMaximizar es el `size={14}` del glifo que lleva al redactor.
+const tallaMaximizar float32 = 14
+
 // respuestaRapida contesta al pie del hilo: empieza como una línea que invita a escribir y, al
 // pulsarla, se despliega en su sitio, con envío directo (Ctrl/⌘+Intro) o el salto al redactor
 // con lo ya escrito.
@@ -65,9 +68,10 @@ func nuevaRespuestaRapida(l *Lector) *respuestaRapida {
 	x.invita.Truncar = true
 	x.glifos = [2]*iconos.Dibujo{Glifo(ResponderD, TallaGlifoLector, "text-subtle", v), Glifo(ResponderTodosD, TallaGlifoLector, "text-subtle", v)}
 	completo := t.T("reader.quickReplyExpand", nil)
-	x.ampliar = ui.NuevoBoton(completo, x.alRedactor).Con(ui.Fantasma, ui.TallaXS).ConIcono(iconos.Maximizar, TallaGlifoLector)
+	x.ampliar = ui.NuevoBoton(completo, x.alRedactor).Con(ui.Fantasma, ui.TallaXS).ConIcono(iconos.Maximizar, tallaMaximizar)
 	x.ampliar.SoloIcono, x.ampliar.Rotulo = true, completo
-	x.ampliarConTexto = ui.NuevoBoton(completo, x.alRedactor).Con(ui.Fantasma, ui.TallaXS).ConIcono(iconos.Maximizar, TallaGlifoLector)
+	x.ampliar.Ayuda = completo
+	x.ampliarConTexto = ui.NuevoBoton(completo, x.alRedactor).Con(ui.Fantasma, ui.TallaXS).ConIcono(iconos.Maximizar, tallaMaximizar)
 	x.descartar = ui.NuevoBoton(t.T("compose.discard", nil), x.tirar).Con(ui.Fantasma, ui.TallaSM)
 	x.enviar = ui.NuevoBoton(t.T("compose.send", nil), x.mandar).Con(ui.Primario, ui.TallaSM)
 	x.enviar.Glifo, x.enviar.TamIcono = Glifo(ResponderD, TallaGlifoLector, "on-primary", v), TallaGlifoLector
@@ -322,6 +326,7 @@ func (x *respuestaRapida) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.aro.Antes(r.caja.Objetos()...)...)
 	r.objetos = append(r.objetos, r.divisor, x.abrir, x.invita, x.glifos[0].Objeto(), x.glifos[1].Objeto(),
 		x.modos, x.para, x.ampliar, x.ampliarConTexto, x.area, x.tecla, x.pista, x.descartar, x.enviar)
+	ui.DejarSubirTeclas(r.objetos...)
 	x.r = r
 	r.Refresh()
 	return r
@@ -487,22 +492,35 @@ func (b *Buzon) responderCon(m Mensaje, modo Respuesta, escrito string) {
 // «Copia para mí» no se pone: se promete a la vista y quitable antes de enviar, y aquí no se ve.
 func (b *Buzon) enviarRapida(m Mensaje, modo Respuesta, texto string, enviando func(bool), salio func()) {
 	br, firma := b.respuestaA(m, modo, b.cuerpos[m.ID].Texto)
-	// Sin a quién contestar hay que escribirlo, y con la bóveda cada envío lleva su permiso y
-	// puede quedar a medio confirmar: las dos cosas son del redactor.
-	if len(direccionesLaxas(br.Para)) == 0 || privateDraftFor(b.S) != nil {
+	// Sin a quién contestar hay que escribirlo, y eso es del redactor. Con la bóveda, el envío
+	// puede quedar a medio confirmar y acabar en él (alRedactor): si hay otro abierto, ya.
+	var privado *privateDraftEditor
+	if br.Cuenta == "" {
+		privado = privateDraftFor(b.S)
+	}
+	if len(direccionesLaxas(br.Para)) == 0 || privado != nil && b.redaccion != nil {
 		salio()
 		b.responderCon(m, modo, texto)
 		return
 	}
 	br.Cuerpo = ConFirma(texto, firma, false) + br.Cuerpo
 	br.HTML = HTMLDeTexto(br.Cuerpo)
-	rd := &redaccion{r: &Redactor{B: br}, alEnviar: enviando, alSalir: func() {
+	rd := &redaccion{r: &Redactor{B: br}, privado: privado, alEnviar: enviando, alSalir: func() {
 		salio()
 		if b.hiloID == m.HiloID && !esExterno(m.ID) && b.compartido == nil {
 			b.pedirHilo(b.hiloID) // para verla debajo de lo que contesta
 		}
 	}}
 	b.enviar(rd, avisosVistos{asunto: true, adjunto: true, muchas: true})
+}
+
+// alRedactor abre en el redactor una respuesta rápida cuyo envío ha quedado sin confirmar o en
+// duda, con su operación: reintentarla es la misma, y hasta entonces no se puede tocar. En su
+// caja, otra pulsación sería otro envío, y podían llegar los dos.
+func (b *Buzon) alRedactor(rd *redaccion) {
+	rd.alSalir()
+	b.abrirRedactor(rd.r.B)
+	b.restaurarBorradorPrivado(rd.privado)
 }
 
 // descarteRapido dice que lo escrito se ha tirado, y deja recuperarlo.

@@ -63,6 +63,9 @@ func (v *Vista) abrirBandeja() {
 	ctx, parar := context.WithCancel(context.Background())
 	v.pararFlujo, v.ctxBandeja = parar, ctx
 	v.avisos.olvidarEleccion()
+	// Ya, y no cuando arranque cargarReglas: hasta entonces los interruptores se podrían tocar, y
+	// la carga borraría lo tocado.
+	v.avisos.CargaReglas = ReglasCargando
 	v.mu.Unlock()
 	go v.cargarAvisos(ctx)
 	go v.cargarReglas(ctx)

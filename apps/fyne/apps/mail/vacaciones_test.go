@@ -170,3 +170,32 @@ func TestSinMensajeVaEnCursiva(t *testing.T) {
 		t.Fatalf("la vista previa vacía: %+v", p)
 	}
 }
+
+// Una fecha que no se entiende se marca y toma el foco: el aviso decía que no se pudo
+// guardar, sin haberlo intentado ni decir qué estaba mal.
+//
+// VISTO EN ROJO (2026-12-29): marcadas: desde false, hasta false; avisos: 1.
+func TestUnaFechaImposibleSeSenala(t *testing.T) {
+	s := servicioConTodas()
+	b, w, _ := buzonConVentana(t, s, fyne.NewSize(1280, 800))
+	g := b.verVacaciones()
+	g.hasta.PonerTexto("31/02/2027")
+	g.salvar()
+	if avisos := len(b.P.Avisos.Avisos()); g.desde.Invalida || !g.hasta.Invalida || avisos != 0 {
+		t.Errorf("marcadas: desde %v, hasta %v; avisos: %d", g.desde.Invalida, g.hasta.Invalida, avisos)
+	}
+	if !g.hasta.Enfocado() {
+		t.Errorf("el foco está en %T", w.Canvas().Focused())
+	}
+	if s.pidio("SetVacation") != 0 {
+		t.Error("se ha guardado sin entender la fecha")
+	}
+	g.hasta.PonerTexto("28/02/2027")
+	if g.hasta.Invalida {
+		t.Error("corregida, sigue marcada")
+	}
+	g.salvar()
+	if s.pidio("SetVacation") != 1 {
+		t.Error("corregida, no se guarda")
+	}
+}

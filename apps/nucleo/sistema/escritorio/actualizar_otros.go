@@ -14,3 +14,9 @@ func instalar(context.Context, string) error { return ErrNoDisponible }
 func hermanasDe(string) []Hermana { return nil }
 
 func instalarHermana(context.Context, string, string) error { return ErrNoDisponible }
+
+func poner(context.Context, string, []string) error { return ErrNoDisponible }
+
+func destinoDe(string) (string, bool) { return "", false }
+
+func volverAAbrir() error { return ErrNoDisponible }

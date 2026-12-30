@@ -3,42 +3,30 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Panel «Revisión» (BLUEPRINT.md §6.4, control de cambios): lista los cambios
- * rastreados del folio (<ins>/<del> data-track) en ORDEN DE DOCUMENTO, con QUIÉN
- * (autor), CUÁNDO (sello `data-ts` de la marca), tipo y un extracto. Por cambio:
- * ACEPTAR (inserción → conserva el texto; borrado → lo aplica) o RECHAZAR (inserción
- * → la descarta; borrado → restaura el texto); y ACEPTAR/RECHAZAR TODOS. Navegación
- * anterior/siguiente que resalta y hace scroll a la marca. Las marcas VIVEN en el
- * HTML del folio (que ES el modelo): la lista se deriva de `getEditorRoot().innerHTML`
- * con el helper PURO listTrackedChanges y se refresca al teclear (input) y al recargar
- * contenido (contentEpoch); cada acción reescribe el folio (resolveTrackedChange*,
+ * rastreados del folio en ORDEN DE DOCUMENTO, con QUIÉN (autor), CUÁNDO (sello
+ * `data-ts` de la marca), tipo y un extracto. Por cambio: ACEPTAR (inserción →
+ * conserva el texto; borrado → lo aplica; formato → se queda el de ahora) o RECHAZAR
+ * (lo contrario); y ACEPTAR/RECHAZAR TODOS. Navegación anterior/siguiente que resalta
+ * y hace scroll a la marca. Las marcas VIVEN en el HTML del folio (que ES el modelo):
+ * la lista sale de sus nodos (listTrackedChanges) y se refresca al teclear (input) y al
+ * recargar contenido (contentEpoch); cada acción cambia el folio (resolveTrackedChanges,
  * exec) y emite el autosave.
  */
 import type { JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { Button, IconButton, useConfirm } from '@sytue/ui';
 import { formatDateTime, formatTimeAgo } from '@sytue/i18n';
-import { getEditorRoot, resolveTrackedChangeAt, resolveTrackedChanges } from '../canvas/exec';
+import { getEditorRoot, resolveTrackedChanges } from '../canvas/exec';
 import { EditorIcon } from '../icons';
-import { listTrackedChanges, type TrackedChange } from '../trackchanges';
+import type { EditorIconName } from '../icons';
+import { listTrackedChanges, type TipoDeCambio, type TrackedChange } from '../trackchanges';
+import type { DocsKey } from '../../i18n';
 import type { EditorContext } from '../types';
 import { setEditorHighlight } from './SearchPanel';
 
 /** Resaltado de la marca en foco durante la navegación (CSS Custom Highlight API:
  *  no muta el HTML del folio, que ES el modelo). */
 const HL_CHANGE = 'sytue-track-review';
-
-/**
- * Marcas rastreadas del folio VIVO con el MISMO criterio y orden que el scanner
- * puro de listTrackedChanges: solo las de texto plano (`[^<]*`), descartando las que
- * anidan un elemento —Intro dentro de un `<ins>`, formato inline sobre un tramo
- * rastreado, comentar texto insertado—, que aquel tampoco cuenta. Así el ordinal del
- * panel, el índice del DOM y el que reescribe el HTML son el MISMO y navegar,
- * fechar y resolver no se desincronizan (ver TrackedChange).
- */
-const trackedMarks = (root: HTMLElement): HTMLElement[] =>
-  [...root.querySelectorAll<HTMLElement>('ins[data-track],del[data-track]')].filter(
-    (mark) => mark.firstElementChild === null,
-  );
 
 /**
  * Sello de tiempo (ms) de una marca a partir de su `data-ts` en bruto, o null si
@@ -52,20 +40,21 @@ export const trackTime = (raw: string | undefined): number | null => {
   return ts > 0 && !Number.isNaN(new Date(ts).getTime()) ? ts : null;
 };
 
-/** Un cambio de la lista pura + su CUÁNDO. El sello vive en el HTML (`data-ts`, el
- *  inicio de la racha del autor tras fundir marcas contiguas) pero listTrackedChanges
- *  no lo devuelve, así que se lee del MISMO nodo que ya sirve para navegar. */
-type ReviewRow = TrackedChange & { ts: number | null };
-
-/** Marcas rastreadas del folio VIVO en orden de documento; [] si aún no hay root. */
-const readChanges = (): ReviewRow[] => {
+/** Los cambios del folio VIVO en orden de documento; [] si aún no hay root. */
+const readChanges = (): TrackedChange[] => {
   const root = getEditorRoot();
-  if (root === null) return [];
-  const marks = trackedMarks(root);
-  return listTrackedChanges(root.innerHTML).map((change) => ({
-    ...change,
-    ts: trackTime(marks[change.id]?.dataset.ts),
-  }));
+  return root === null ? [] : listTrackedChanges(root);
+};
+
+const DE_TIPO: Record<TipoDeCambio, { icono: EditorIconName; texto: DocsKey }> = {
+  insert: { icono: 'plus', texto: 'revision.insertion' },
+  delete: { icono: 'minus', texto: 'revision.deletion' },
+  format: { icono: 'formatPainter', texto: 'revision.format' },
+};
+
+const rotulo = ({ type, juntas }: TrackedChange): DocsKey => {
+  if (!juntas) return DE_TIPO[type].texto;
+  return type === 'delete' ? 'revision.movedFrom' : 'revision.movedTo';
 };
 
 /** Aceptar/rechazar un cambio rastreado. Era una copia LITERAL del botón de acción de
@@ -73,12 +62,24 @@ const readChanges = (): ReviewRow[] => {
  *  atenuado, que el `ghost` del DS no trae. */
 const ACTION_BTN = 'text-text-muted hover:text-text';
 
+function Cuando({ ctx, ts }: { ctx: EditorContext; ts: number | null }): JSX.Element | null {
+  if (ts === null) return null;
+  return (
+    <time
+      class="sytue-meta-dense ml-auto shrink-0 pl-1.5"
+      dateTime={new Date(ts).toISOString()}
+      title={formatDateTime(ctx.locale, ts)}
+    >
+      {formatTimeAgo(ctx.locale, ts)}
+    </time>
+  );
+}
+
 export function RevisionPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
-  // Aceptar o rechazar TODOS los cambios es masivo y no entra en el deshacer: se
-  // confirma con el diálogo de la casa, no con el del navegador.
+  // Aceptar o rechazar TODOS los cambios es masivo: se confirma con el diálogo de la casa.
   const { confirmar, dialogo: dialogoConfirmar } = useConfirm();
   const t = ctx.t;
-  const [changes, setChanges] = useState<ReviewRow[]>([]);
+  const [changes, setChanges] = useState<TrackedChange[]>([]);
   /** Índice del cambio en foco (= su id); -1 si ninguno. */
   const [activeId, setActiveId] = useState(-1);
 
@@ -107,13 +108,12 @@ export function RevisionPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
   /** Foco válido solo si sigue dentro de la lista (una acción pudo encogerla). */
   const activeIndex = activeId >= 0 && activeId < total ? activeId : -1;
 
-  /** Resalta y hace scroll a la marca `index` del folio (misma numeración que la
-   *  lista pura, ver trackedMarks). */
+  /** Resalta y hace scroll a la marca `index` del folio, que se lee de nuevo: la lista
+   *  pudo quedarse atrás. */
   const focusChange = (index: number): void => {
     setActiveId(index);
-    const root = getEditorRoot();
-    const el = (root === null ? [] : trackedMarks(root))[index] ?? null;
-    if (el === null) {
+    const el = readChanges()[index]?.el;
+    if (!el) {
       setEditorHighlight(HL_CHANGE, []);
       return;
     }
@@ -133,10 +133,11 @@ export function RevisionPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
     focusChange((from + delta + total) % total);
   };
 
-  /** Acepta/rechaza UN cambio; reescribe el folio (autosave) y encadena al que
-   *  ocupa ahora ese hueco (la lista se corrió), o limpia si no quedan. */
+  /** Acepta/rechaza UN cambio (autosave) y encadena al que ocupa ahora ese hueco (la
+   *  lista se corrió), o limpia si no quedan. */
   const resolveOne = (index: number, accept: boolean): void => {
-    resolveTrackedChangeAt(index, accept);
+    const cambio = readChanges()[index];
+    if (cambio) resolveTrackedChanges(accept, [cambio]);
     const next = readChanges();
     setChanges(next);
     if (next.length === 0) {
@@ -147,8 +148,8 @@ export function RevisionPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
   };
 
-  /** Acepta/rechaza TODOS. Pide confirmación: es masivo y no entra en el deshacer
-   *  nativo (swap de innerHTML), igual criterio que el botón del ribbon. */
+  /** Acepta/rechaza TODOS. Pide confirmación: es masivo, igual criterio que el botón del
+   *  ribbon. */
   const resolveAll = async (accept: boolean): Promise<void> => {
     const ok = await confirmar({
       mensaje: t(accept ? 'review.acceptAll.confirm' : 'review.rejectAll.confirm'),
@@ -214,32 +215,24 @@ export function RevisionPanel({ ctx }: { ctx: EditorContext }): JSX.Element {
                   onClick={() => focusChange(change.id)}
                 >
                   <div class="flex items-baseline gap-1.5">
-                    <EditorIcon name={change.type === 'insert' ? 'plus' : 'minus'} size="sm" />
-                    <span class="text-text text-xs font-semibold">
-                      {t(change.type === 'insert' ? 'revision.insertion' : 'revision.deletion')}
-                    </span>
+                    <EditorIcon name={DE_TIPO[change.type].icono} size="sm" />
+                    <span class="text-text text-xs font-semibold">{t(rotulo(change))}</span>
                     <span class="sytue-meta-dense truncate">· {change.author}</span>
                     {/* CUÁNDO: antigüedad legible («hace 5 min», «ayer»), que es lo que
                         el revisor lee de un vistazo; la fecha exacta va en el title y en
                         dateTime (legible por máquina). Ambas de CLDR vía ctx.locale, sin
                         clave de catálogo. Marca sin sello (documento antiguo): sin fecha. */}
-                    {change.ts !== null && (
-                      <time
-                        class="sytue-meta-dense ml-auto shrink-0 pl-1.5"
-                        dateTime={new Date(change.ts).toISOString()}
-                        title={formatDateTime(ctx.locale, change.ts)}
-                      >
-                        {formatTimeAgo(ctx.locale, change.ts)}
-                      </time>
-                    )}
+                    <Cuando ctx={ctx} ts={trackTime(change.el.dataset.ts)} />
                   </div>
-                  <p
-                    class={`text-text-muted mt-1 text-xs break-words ${
-                      change.type === 'delete' ? 'line-through' : ''
-                    }`}
-                  >
-                    «{change.text}»
-                  </p>
+                  {change.text.trim() !== '' && (
+                    <p
+                      class={`text-text-muted mt-1 line-clamp-6 text-xs break-words ${
+                        change.type === 'delete' ? 'line-through' : ''
+                      }`}
+                    >
+                      «{change.text}»
+                    </p>
+                  )}
                 </button>
 
                 <div class="mt-1.5 flex items-center gap-1">

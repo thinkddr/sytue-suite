@@ -7,8 +7,10 @@ package escritorio
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 
@@ -40,6 +42,17 @@ const claveDesinstalar = `Software\Microsoft\Windows\CurrentVersion\Uninstall`
 // hermanasDe lee del registro las entradas de desinstalación de la suite
 // (actualizar_nsis.go).
 func hermanasDe(exe string) []Hermana {
+	return hermanasNSIS(exe, entradasNSIS(), func(carpeta string) []string {
+		exes, _ := filepath.Glob(filepath.Join(carpeta, "sytue-*.exe"))
+		return exes
+	})
+}
+
+// destinoDe es el propio ejecutable, si lo puso el instalador de un bundle: uno de la tienda
+// de Windows tiene otra clave, y el del bundle lo pondría dos veces.
+func destinoDe(exe string) (string, bool) { return exe, deUnBundle(exe, entradasNSIS()) }
+
+func entradasNSIS() []entradaNSIS {
 	k, err := registry.OpenKey(registry.CURRENT_USER, claveDesinstalar, registry.ENUMERATE_SUB_KEYS)
 	if err != nil {
 		return nil
@@ -63,10 +76,13 @@ func hermanasDe(exe string) []Hermana {
 		_ = sub.Close()
 		entradas = append(entradas, entradaNSIS{Clave: n, Carpeta: carpeta, Version: version})
 	}
-	return hermanasNSIS(exe, entradas, func(carpeta string) []string {
-		exes, _ := filepath.Glob(filepath.Join(carpeta, "sytue-*.exe"))
-		return exes
-	})
+	return entradas
+}
+
+// poner lanza el instalador del bundle en silencio una sola vez: pone todas sus apps, así que
+// da igual cuántas se le pidan.
+func poner(ctx context.Context, ruta string, destinos []string) error {
+	return instalarHermana(ctx, ruta, destinos[0])
 }
 
 // instalarHermana lanza el instalador en silencio y lo ESPERA: las hermanas se ponen de
@@ -78,4 +94,22 @@ func instalarHermana(ctx context.Context, ruta, _ string) error {
 	cmd := exec.CommandContext(ctx, ruta, argsSilencio()...) //nolint:gosec // el instalador ya comprobado por su SHA-256
 	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true}
 	return cmd.Run()
+}
+
+// volverAAbrir es [VolverAAbrir]. La que se abre espera a que esta salga (EsperarRelevo): sin
+// eso, abierta en el mismo modo, tomaría a esta por ella misma, le pasaría el testigo y saldría.
+//
+// ponytail: sin verlo en un Windows.
+func volverAAbrir() error {
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cmd := exec.CommandContext(context.Background(), exe) //nolint:gosec // G204: esta misma app
+	cmd.Env = append(os.Environ(), relevo+"="+strconv.Itoa(os.Getpid()))
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: detachedProcess}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	return cmd.Process.Release()
 }

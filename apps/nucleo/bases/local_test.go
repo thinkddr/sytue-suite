@@ -13,7 +13,7 @@ import (
 )
 
 // abrirLocal monta el repositorio de Bases sobre el almacén en claro de Sytue Office,
-// como `cmd-local/bases`, y le pone delante la fachada de las pantallas.
+// como `local/apps/bases`, y le pone delante la fachada de las pantallas.
 func abrirLocal(t *testing.T, dir string) (*api.Bases, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "bases", "instalacion-1")

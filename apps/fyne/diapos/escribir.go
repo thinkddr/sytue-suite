@@ -27,6 +27,8 @@ import (
 //
 // El documento de la gente no se corrompe: el folio solo escribe un HTML que entiende
 // ENTERO, y el que no entiende no se abre para escribir (se dice, y no se toca).
+//
+// En una forma se escribe igual: su dibujo se queda debajo y el texto va en medio.
 
 // escritura es la caja que se está escribiendo y su folio.
 type escritura struct {
@@ -38,7 +40,7 @@ type escritura struct {
 // al final.
 func (e *Editor) EmpezarEscritura(id string) {
 	c := e.m.caja(e.objetivo(), id)
-	if c == nil || !esTexto(*c) || e.ctx.SoloLectura {
+	if c == nil || !seEscribe(*c) || e.ctx.SoloLectura {
 		return
 	}
 	if e.cajaFija(id) { // lo escrito no se podría guardar
@@ -52,11 +54,15 @@ func (e *Editor) EmpezarEscritura(id string) {
 	// Nace ya con la medida de la caja (en px del escenario, a escala 1) para repartir las
 	// líneas una sola vez; la capa lo pone luego a la escala de verdad.
 	tam := fyne.NewSize(float32(c.W)/100*AnchoEscenario, float32(c.H)/100*e.m.AltoEscenario())
-	w.folio = docus.NuevoFolioCaja(ctx, w.caja(e, *c, tam, 1, e.m.Visuales(e.activa).Tinta))
+	w.folio = docus.NuevoFolioCaja(ctx, w.caja(e, *c, tam, 1, tintaDe(*c, e.m.Visuales(e.activa).Tinta)))
 	if e.Programar != nil {
 		w.folio.Programar = e.Programar
 	}
-	if !w.folio.Cargar(c.HTML) {
+	html := c.HTML
+	if c.Tipo == "shape" && textoPlano(html) == "" {
+		html = htmlFormaVacia
+	}
+	if !w.folio.Cargar(html) {
 		// Algo que el folio no sabe escribir sin perderlo (un atributo que pegó el
 		// navegador, una etiqueta rara): se enseña, pero no se toca.
 		e.avisos.Notificar(ui.NuevoAviso(ui.AvisoAdvertencia, e.t("editor.readOnly"), ""))
@@ -114,9 +120,10 @@ func (e *Editor) TerminarEscritura() {
 	}
 	e.escribiendo = nil
 	e.escenario.Oculta = ""
-	nuevo := w.folio.Serializar()
-	if c := e.m.caja(e.objetivo(), w.id); c != nil && c.HTML != nuevo {
-		e.cambiar(func() { c.HTML = nuevo }, true)
+	if c := e.m.caja(e.objetivo(), w.id); c != nil {
+		if nuevo := w.html(*c); c.HTML != nuevo {
+			e.cambiar(func() { c.HTML = nuevo }, true)
+		}
 	}
 	e.recomponer()
 	e.refrescarCinta()
@@ -140,7 +147,7 @@ func (e *Editor) Folio() *docus.Folio {
 
 // colocar pone el folio encima de la caja, que es donde el lienzo la pinta.
 func (w *escritura) colocar(e *Editor, de Caja, pos fyne.Position, tam fyne.Size, k float32, tinta color.NRGBA) fyne.CanvasObject {
-	w.folio.PonerCaja(w.caja(e, de, tam, k, tinta))
+	w.folio.PonerCaja(w.caja(e, de, tam, k, tintaDe(de, tinta)))
 	o := w.folio.Objeto()
 	o.Move(pos)
 	o.Resize(tam)
@@ -150,8 +157,19 @@ func (w *escritura) colocar(e *Editor, de Caja, pos fyne.Position, tam fyne.Size
 // consolidar escribe en el modelo lo que va escrito, sin dejar de escribir: es lo que
 // pasa al perder el foco, para que el autoguardado lo lleve.
 func (w *escritura) consolidar(e *Editor) {
-	nuevo := w.folio.Serializar()
-	if c := e.m.caja(e.objetivo(), w.id); c != nil && c.HTML != nuevo {
-		e.cambiarLigero("", func() { c.HTML = nuevo })
+	if c := e.m.caja(e.objetivo(), w.id); c != nil {
+		if nuevo := w.html(*c); c.HTML != nuevo {
+			e.cambiarLigero("", func() { c.HTML = nuevo })
+		}
 	}
+}
+
+// html es lo escrito para guardarlo en `c`: de una forma en la que no se ha escrito nada no se
+// guarda el párrafo con que se empieza.
+func (w *escritura) html(c Caja) string {
+	nuevo := w.folio.Serializar()
+	if c.Tipo == "shape" && textoPlano(nuevo) == "" {
+		return ""
+	}
+	return nuevo
 }

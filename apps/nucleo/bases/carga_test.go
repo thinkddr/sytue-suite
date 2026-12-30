@@ -26,7 +26,7 @@ import (
 //
 // Una base de pedidos de unos años: 20.000 registros en tablas de 10.000 (lo más que
 // entra en un CSV), importadas como las importaría la persona (ImportCSV) con el
-// repositorio de la edición conectada como lo abre `cmd-local/bases` (su actividad y
+// repositorio de la edición conectada como lo abre `local/apps/bases` (su actividad y
 // soltar adjuntos) sobre el puerto real en disco. Se mide la apertura en frío en un
 // proceso nuevo (preparar el motor y la primera pantalla: las bases, sus tablas y la
 // primera página de la primera, como `apps/bases`), su memoria, la página siguiente, una
@@ -240,7 +240,7 @@ func pedirPrimeraPantalla(ctx context.Context, b *api.Bases) (api.BasesTable, ap
 	return ts[0], pagina, err
 }
 
-// repositorioDeCargaBases es el repositorio como lo monta `cmd-local/bases` (abrirBases):
+// repositorioDeCargaBases es el repositorio como lo monta `local/apps/bases` (abrirBases):
 // la actividad en claro junto al almacén y soltar adjuntos.
 func repositorioDeCargaBases(dir string, rec *almacen.Recursos) (*bases.Repository, error) {
 	repo, err := bases.New(rec.Config)
@@ -252,7 +252,7 @@ func repositorioDeCargaBases(dir string, rec *almacen.Recursos) (*bases.Reposito
 	return repo, nil
 }
 
-// abrirBasesMidiendo es lo que hace `cmd-local/bases` al arrancar, cronometrado: el
+// abrirBasesMidiendo es lo que hace `local/apps/bases` al arrancar, cronometrado: el
 // almacén, el repositorio y su catálogo, y la primera pantalla.
 func abrirBasesMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()
@@ -290,7 +290,7 @@ func abrirBasesMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	return cerrar, nil
 }
 
-// abrirTablasMidiendo es lo que hace hoy `cmd-local/bases` al arrancar con las bases ya
+// abrirTablasMidiendo es lo que hace hoy `local/apps/bases` al arrancar con las bases ya
 // en SQLite, cronometrado: abrir la base con su repositorio y la primera pantalla.
 func abrirTablasMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()
@@ -321,7 +321,7 @@ func abrirTablasMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 }
 
 // repositorioDeCargaTablas es el repositorio sobre la base SQLite de dir como lo monta
-// `cmd-local/bases` (abrirBases): la actividad en claro junto a la base y soltar
+// `local/apps/bases` (abrirBases): la actividad en claro junto a la base y soltar
 // adjuntos.
 func repositorioDeCargaTablas(ctx context.Context, dir string) (*bases.Repository, error) {
 	repo, err := tablas.AbrirRepositorio(ctx, dir, sujetoCargaBases, tablas.Opciones{})

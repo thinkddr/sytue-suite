@@ -1,0 +1,1621 @@
+{
+  "casos": [
+    {
+      "nombre": "nada que decir",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Ventas</h1>"
+              },
+              {
+                "id": "p",
+                "x": 5,
+                "y": 25,
+                "w": 90,
+                "h": 50,
+                "html": "<p>El trimestre</p>"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "u",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Costes</h1>"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": []
+    },
+    {
+      "nombre": "titulos: falta, se repite, está vacío o es una lista",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Ventas &amp; costes</h1>"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "p",
+                "x": 5,
+                "y": 40,
+                "w": 90,
+                "h": 20,
+                "html": "<p>Abajo</p>"
+              },
+              {
+                "id": "q",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 20,
+                "html": "<p style=\"text-align:center\">Resumen <b>anual</b></p><p>Segundo</p>"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "boxes": [
+              {
+                "id": "u",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>ventas  &amp; <i>Costes</i></h1>"
+              }
+            ]
+          },
+          {
+            "id": "d",
+            "boxes": [
+              {
+                "id": "v",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1></h1>"
+              }
+            ]
+          },
+          {
+            "id": "e",
+            "boxes": [
+              {
+                "id": "r",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 20,
+                "html": "<ul><li>Uno</li></ul>"
+              }
+            ]
+          },
+          {
+            "id": "f",
+            "boxes": [
+              {
+                "id": "w",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Ventas &amp; costes (2)</h1>"
+              }
+            ]
+          },
+          {
+            "id": "g",
+            "boxes": [
+              {
+                "id": "z",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h2><span style=\"color:#334155\">Ventas &amp; costes</span><br></h2>"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "sinTitulo",
+          "diapo": "b",
+          "caja": "q",
+          "texto": "Resumen anual",
+          "arreglo": true,
+          "queda": {
+            "id": "q",
+            "x": 5,
+            "y": 5,
+            "w": 90,
+            "h": 20,
+            "html": "<h1 style=\"text-align:center\"><span style=\"font-size:20px\">Resumen <b>anual</b></span></h1><p>Segundo</p>"
+          }
+        },
+        {
+          "tipo": "ordenDeLectura",
+          "diapo": "b",
+          "caja": "q",
+          "texto": "Resumen anual Segundo",
+          "arreglo": true,
+          "orden": ["q", "p"]
+        },
+        {
+          "tipo": "tituloRepetido",
+          "diapo": "c",
+          "caja": "u",
+          "texto": "ventas & Costes",
+          "arreglo": true,
+          "queda": {
+            "id": "u",
+            "x": 5,
+            "y": 5,
+            "w": 90,
+            "h": 15,
+            "html": "<h1>ventas  &amp; <i>Costes (3)</i></h1>"
+          }
+        },
+        {
+          "tipo": "sinTitulo",
+          "diapo": "d",
+          "texto": "",
+          "arreglo": false
+        },
+        {
+          "tipo": "sinTitulo",
+          "diapo": "e",
+          "texto": "",
+          "arreglo": false
+        },
+        {
+          "tipo": "tituloRepetido",
+          "diapo": "g",
+          "caja": "z",
+          "texto": "Ventas & costes",
+          "arreglo": true,
+          "queda": {
+            "id": "z",
+            "x": 5,
+            "y": 5,
+            "w": 90,
+            "h": 15,
+            "html": "<h2><span style=\"color:#334155\">Ventas &amp; costes (3)</span><br></h2>"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "texto alternativo: imágenes, gráficos, diagramas y formas que enlazan",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Uno</h1>"
+              },
+              {
+                "id": "i",
+                "x": 5,
+                "y": 30,
+                "w": 20,
+                "h": 20,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo="
+              },
+              {
+                "id": "j",
+                "x": 30,
+                "y": 30,
+                "w": 20,
+                "h": 20,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo=",
+                "alt": " Un  faro "
+              },
+              {
+                "id": "k",
+                "x": 55,
+                "y": 30,
+                "w": 20,
+                "h": 20,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo=",
+                "decorative": true
+              },
+              {
+                "id": "g",
+                "x": 5,
+                "y": 60,
+                "w": 20,
+                "h": 20,
+                "kind": "chart",
+                "html": "",
+                "chart": {
+                  "type": "bar",
+                  "grid": [
+                    ["", "A"],
+                    ["x", "1"]
+                  ]
+                }
+              },
+              {
+                "id": "m",
+                "x": 30,
+                "y": 60,
+                "w": 20,
+                "h": 20,
+                "kind": "smartart",
+                "html": "",
+                "smartart": {
+                  "layout": "list",
+                  "items": [
+                    {
+                      "id": "1",
+                      "text": "Uno"
+                    }
+                  ]
+                }
+              },
+              {
+                "id": "f",
+                "x": 55,
+                "y": 60,
+                "w": 10,
+                "h": 20,
+                "kind": "shape",
+                "html": "",
+                "shape": "rect",
+                "link": "https://sytue.eu/"
+              },
+              {
+                "id": "h",
+                "x": 70,
+                "y": 60,
+                "w": 10,
+                "h": 20,
+                "kind": "shape",
+                "html": "",
+                "shape": "rect",
+                "action": "next",
+                "alt": "Siguiente"
+              },
+              {
+                "id": "n",
+                "x": 85,
+                "y": 60,
+                "w": 10,
+                "h": 20,
+                "kind": "shape",
+                "html": "",
+                "shape": "star"
+              },
+              {
+                "id": "o",
+                "x": 85,
+                "y": 85,
+                "w": 10,
+                "h": 10,
+                "kind": "shape",
+                "html": "<p>Ir</p>",
+                "shape": "rect",
+                "fill": "#FFFFFF",
+                "action": "next"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "sinAlternativa",
+          "diapo": "a",
+          "caja": "i",
+          "texto": "",
+          "arreglo": true,
+          "queda": {
+            "id": "i",
+            "x": 5,
+            "y": 30,
+            "w": 20,
+            "h": 20,
+            "kind": "image",
+            "html": "",
+            "src": "data:image/png;base64,iVBORw0KGgo=",
+            "decorative": true
+          }
+        },
+        {
+          "tipo": "sinAlternativa",
+          "diapo": "a",
+          "caja": "g",
+          "texto": "",
+          "arreglo": false
+        },
+        {
+          "tipo": "sinAlternativa",
+          "diapo": "a",
+          "caja": "m",
+          "texto": "",
+          "arreglo": false
+        },
+        {
+          "tipo": "sinAlternativa",
+          "diapo": "a",
+          "caja": "f",
+          "texto": "",
+          "arreglo": false
+        }
+      ]
+    },
+    {
+      "nombre": "contraste: el fondo es el de la diapositiva, el del relleno o el de lo que hay debajo",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Uno</h1>"
+              },
+              {
+                "id": "p",
+                "x": 5,
+                "y": 30,
+                "w": 40,
+                "h": 20,
+                "html": "<p style=\"color:#999999;font-size:14px\">Gris</p>"
+              },
+              {
+                "id": "q",
+                "x": 50,
+                "y": 30,
+                "w": 40,
+                "h": 20,
+                "html": "<p><span style=\"color:#949494\">Gris grande</span></p>"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "u",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Dos</h1>"
+              },
+              {
+                "id": "p2",
+                "x": 5,
+                "y": 30,
+                "w": 90,
+                "h": 20,
+                "html": "<p>Uno <span style=\"color:#FDE68A\">dos</span> <span style=\"color:#1D4ED8\">tres</span></p>"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "boxes": [
+              {
+                "id": "v",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Tres</h1>"
+              },
+              {
+                "id": "f",
+                "x": 5,
+                "y": 30,
+                "w": 40,
+                "h": 20,
+                "kind": "shape",
+                "html": "<p style=\"font-size:14px\"><span style=\"color:#64748B\">Sobre pizarra</span></p>",
+                "shape": "rect",
+                "fill": "#475569"
+              },
+              {
+                "id": "r",
+                "x": 50,
+                "y": 30,
+                "w": 45,
+                "h": 40,
+                "kind": "shape",
+                "html": "",
+                "shape": "rect",
+                "fill": "#0F172A"
+              },
+              {
+                "id": "x",
+                "x": 55,
+                "y": 35,
+                "w": 30,
+                "h": 20,
+                "html": "<p>No se ve</p>"
+              }
+            ]
+          },
+          {
+            "id": "d",
+            "boxes": [
+              {
+                "id": "w",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Cuatro</h1>"
+              },
+              {
+                "id": "i",
+                "x": 5,
+                "y": 30,
+                "w": 90,
+                "h": 60,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo=",
+                "alt": "Mar"
+              },
+              {
+                "id": "y",
+                "x": 10,
+                "y": 40,
+                "w": 30,
+                "h": 20,
+                "html": "<p style=\"color:#FFFFFF\">Sobre la foto</p>"
+              }
+            ]
+          },
+          {
+            "id": "e",
+            "boxes": [
+              {
+                "id": "z",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Cinco</h1>",
+                "opacity": 0.5
+              }
+            ],
+            "bgImage": "data:image/png;base64,iVBORw0KGgo="
+          },
+          {
+            "id": "g",
+            "boxes": [
+              {
+                "id": "k",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Seis</h1>"
+              },
+              {
+                "id": "l",
+                "x": 5,
+                "y": 30,
+                "w": 90,
+                "h": 20,
+                "html": "<p style=\"font-size:14px\"><span style=\"background-color:#111111\">Subrayado</span></p>"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "contraste",
+          "diapo": "a",
+          "caja": "p",
+          "texto": "Gris",
+          "arreglo": true,
+          "queda": {
+            "id": "p",
+            "x": 5,
+            "y": 30,
+            "w": 40,
+            "h": 20,
+            "html": "<p style=\"color:#000000;font-size:14px\">Gris</p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "b",
+          "caja": "p2",
+          "texto": "Uno dos tres",
+          "arreglo": true,
+          "queda": {
+            "id": "p2",
+            "x": 5,
+            "y": 30,
+            "w": 90,
+            "h": 20,
+            "html": "<p>Uno <span style=\"color:#000000\">dos</span> <span style=\"color:#1D4ED8\">tres</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "c",
+          "caja": "f",
+          "texto": "Sobre pizarra",
+          "arreglo": true,
+          "queda": {
+            "id": "f",
+            "x": 5,
+            "y": 30,
+            "w": 40,
+            "h": 20,
+            "kind": "shape",
+            "html": "<p style=\"font-size:14px\"><span style=\"color:#FFFFFF\">Sobre pizarra</span></p>",
+            "shape": "rect",
+            "fill": "#475569"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "c",
+          "caja": "x",
+          "texto": "No se ve",
+          "arreglo": true,
+          "queda": {
+            "id": "x",
+            "x": 55,
+            "y": 35,
+            "w": 30,
+            "h": 20,
+            "html": "<p><span style=\"color:#FFFFFF\">No se ve</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "g",
+          "caja": "l",
+          "texto": "Subrayado",
+          "arreglo": true,
+          "queda": {
+            "id": "l",
+            "x": 5,
+            "y": 30,
+            "w": 90,
+            "h": 20,
+            "html": "<p style=\"font-size:14px\"><span style=\"color:#000000\"><span>Subrayado</span></span></p>"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "contraste con un tema propio de tinta clara y un patrón con una banda",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Uno</h1>"
+              },
+              {
+                "id": "p",
+                "x": 5,
+                "y": 85,
+                "w": 60,
+                "h": 10,
+                "html": "<p style=\"font-size:14px\">En la banda</p>"
+              }
+            ]
+          }
+        ],
+        "theme": "custom-mio",
+        "themes": [
+          {
+            "id": "custom-mio",
+            "name": "Mío",
+            "bg": "#1E293B",
+            "ink": "#FFFFFF"
+          }
+        ],
+        "master": {
+          "boxes": [
+            {
+              "id": "banda",
+              "x": 0,
+              "y": 80,
+              "w": 100,
+              "h": 20,
+              "kind": "shape",
+              "html": "",
+              "shape": "rect",
+              "fill": "#E2E8F0"
+            }
+          ]
+        }
+      },
+      "avisos": [
+        {
+          "tipo": "contraste",
+          "diapo": "a",
+          "caja": "p",
+          "texto": "En la banda",
+          "arreglo": true,
+          "queda": {
+            "id": "p",
+            "x": 5,
+            "y": 85,
+            "w": 60,
+            "h": 10,
+            "html": "<p style=\"font-size:14px\"><span style=\"color:#000000\">En la banda</span></p>"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "letra pequeña, tablas y enlaces",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Uno</h1>"
+              },
+              {
+                "id": "p",
+                "x": 5,
+                "y": 25,
+                "w": 40,
+                "h": 20,
+                "html": "<p>Bien <span style=\"font-size:9px\">y mal</span> <span style=\"font-size: 10.5pt\">peor</span></p>"
+              },
+              {
+                "id": "q",
+                "x": 50,
+                "y": 25,
+                "w": 40,
+                "h": 40,
+                "html": "<table><tbody><tr><td>Mes</td><td>Ventas</td></tr><tr><td>Enero</td><td>3</td></tr></tbody></table>"
+              },
+              {
+                "id": "r",
+                "x": 5,
+                "y": 60,
+                "w": 40,
+                "h": 20,
+                "html": "<p>Más <a href=\"https://sytue.eu/\"> </a></p>"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "textoPequeno",
+          "diapo": "a",
+          "caja": "p",
+          "texto": "Bien y mal peor",
+          "arreglo": true,
+          "queda": {
+            "id": "p",
+            "x": 5,
+            "y": 25,
+            "w": 40,
+            "h": 20,
+            "html": "<p>Bien <span style=\"font-size:12px\">y mal</span> <span style=\"font-size: 12px\">peor</span></p>"
+          }
+        },
+        {
+          "tipo": "tablaSinCabecera",
+          "diapo": "a",
+          "caja": "q",
+          "texto": "Mes Ventas",
+          "arreglo": true,
+          "queda": {
+            "id": "q",
+            "x": 50,
+            "y": 25,
+            "w": 40,
+            "h": 40,
+            "html": "<table><tbody><tr><th>Mes</th><th>Ventas</th></tr><tr><td>Enero</td><td>3</td></tr></tbody></table>"
+          }
+        },
+        {
+          "tipo": "enlaceSinTexto",
+          "diapo": "a",
+          "caja": "r",
+          "texto": "https://sytue.eu/",
+          "arreglo": false
+        }
+      ]
+    },
+    {
+      "nombre": "orden de lectura",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "p",
+                "x": 5,
+                "y": 40,
+                "w": 90,
+                "h": 20,
+                "html": "<p>Cuerpo</p>"
+              },
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Título</h1>"
+              },
+              {
+                "id": "q",
+                "x": 5,
+                "y": 65,
+                "w": 90,
+                "h": 20,
+                "html": "<p>Pie</p>"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "u",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Dos</h1>"
+              },
+              {
+                "id": "d",
+                "x": 52,
+                "y": 30,
+                "w": 40,
+                "h": 40,
+                "html": "<p>Derecha</p>"
+              },
+              {
+                "id": "i",
+                "x": 5,
+                "y": 30,
+                "w": 40,
+                "h": 40,
+                "html": "<p>Izquierda</p>"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "boxes": [
+              {
+                "id": "v",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Tres</h1>"
+              },
+              {
+                "id": "i2",
+                "x": 5,
+                "y": 60,
+                "w": 90,
+                "h": 30,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo=",
+                "alt": "Mapa"
+              },
+              {
+                "id": "x",
+                "x": 5,
+                "y": 30,
+                "w": 90,
+                "h": 29,
+                "html": "<p>Antes</p>"
+              },
+              {
+                "id": "y",
+                "x": 5,
+                "y": 50,
+                "w": 20,
+                "h": 20,
+                "html": "<p>Tapa a las dos</p>"
+              }
+            ]
+          },
+          {
+            "id": "d",
+            "boxes": [
+              {
+                "id": "w1",
+                "x": 5,
+                "y": 60,
+                "w": 90,
+                "h": 20,
+                "html": "<p>Primero</p>"
+              },
+              {
+                "id": "fondo",
+                "x": 0,
+                "y": 0,
+                "w": 100,
+                "h": 100,
+                "kind": "shape",
+                "html": "",
+                "shape": "rect",
+                "fill": "#FFFFFF"
+              },
+              {
+                "id": "w",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Cuatro</h1>"
+              }
+            ]
+          },
+          {
+            "id": "e",
+            "boxes": [
+              {
+                "id": "ab",
+                "x": 5,
+                "y": 80,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Título abajo</h1>"
+              },
+              {
+                "id": "ar",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 40,
+                "html": "<p>Arriba</p>"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "ordenDeLectura",
+          "diapo": "a",
+          "caja": "t",
+          "texto": "Título",
+          "arreglo": true,
+          "orden": ["t", "p", "q"]
+        },
+        {
+          "tipo": "ordenDeLectura",
+          "diapo": "b",
+          "caja": "i",
+          "texto": "Izquierda",
+          "arreglo": true,
+          "orden": ["u", "i", "d"]
+        },
+        {
+          "tipo": "ordenDeLectura",
+          "diapo": "c",
+          "caja": "x",
+          "texto": "Antes",
+          "arreglo": true,
+          "orden": ["v", "x", "i2", "y"]
+        },
+        {
+          "tipo": "ordenDeLectura",
+          "diapo": "d",
+          "caja": "w",
+          "texto": "Cuatro",
+          "arreglo": false
+        }
+      ]
+    },
+    {
+      "nombre": "vídeos sin subtítulos",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "boxes": [
+              {
+                "id": "t",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 15,
+                "html": "<h1>Uno</h1>"
+              },
+              {
+                "id": "v",
+                "x": 5,
+                "y": 30,
+                "w": 40,
+                "h": 40,
+                "kind": "media",
+                "html": "",
+                "mediaType": "video",
+                "src": "https://sytue.eu/a.mp4"
+              },
+              {
+                "id": "w",
+                "x": 50,
+                "y": 30,
+                "w": 40,
+                "h": 40,
+                "kind": "media",
+                "html": "",
+                "mediaType": "video",
+                "src": "https://sytue.eu/a.mp4",
+                "tracks": [
+                  {
+                    "lang": "es",
+                    "vtt": "WEBVTT\n\n00:00.000 --> 00:01.000\nHola"
+                  }
+                ]
+              },
+              {
+                "id": "x",
+                "x": 5,
+                "y": 75,
+                "w": 40,
+                "h": 10,
+                "kind": "media",
+                "html": "",
+                "mediaType": "audio",
+                "src": "https://sytue.eu/a.mp3"
+              }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "sinSubtitulos",
+          "diapo": "a",
+          "caja": "v",
+          "texto": "",
+          "arreglo": false
+        }
+      ]
+    },
+    {
+      "nombre": "contraste sobre una foto: de fondo, recortada, volteada, girada, con huecos o que no se puede leer",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "bgImage": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFklEQVR42mMQEBD4D8IfPnwAYwZ0AQAjtRP5N+JaNwAAAABJRU5ErkJggg==",
+            "boxes": [
+              {
+                "id": "tUno",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Uno</h1>"
+              },
+              {
+                "id": "izq",
+                "x": 2,
+                "y": 30,
+                "w": 40,
+                "h": 20,
+                "html": "<p>Negro sobre oscuro</p>"
+              },
+              {
+                "id": "der",
+                "x": 58,
+                "y": 30,
+                "w": 40,
+                "h": 20,
+                "html": "<p>Negro sobre claro</p>"
+              },
+              { "id": "dos", "x": 10, "y": 60, "w": 80, "h": 20, "html": "<p>A caballo</p>" }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "tDos",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Dos</h1>"
+              },
+              {
+                "id": "f",
+                "x": 0,
+                "y": 20,
+                "w": 100,
+                "h": 80,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR42mMQEBD4j4wZXELT/iNjALJ6DLWZMawpAAAAAElFTkSuQmCC",
+                "decorative": true
+              },
+              {
+                "id": "p",
+                "x": 10,
+                "y": 30,
+                "w": 80,
+                "h": 20,
+                "html": "<p><span style=\"color:#FFFFFF\">Se lee</span></p>"
+              },
+              {
+                "id": "q",
+                "x": 10,
+                "y": 60,
+                "w": 80,
+                "h": 20,
+                "html": "<p><span style=\"color:#223344\">No se lee</span></p>"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "boxes": [
+              {
+                "id": "tTres",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Tres</h1>"
+              },
+              {
+                "id": "r",
+                "x": 0,
+                "y": 20,
+                "w": 50,
+                "h": 80,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFklEQVR42mMQEBD4D8IfPnwAYwZ0AQAjtRP5N+JaNwAAAABJRU5ErkJggg==",
+                "decorative": true,
+                "crop": { "t": 0, "r": 0, "b": 0, "l": 0.5 }
+              },
+              { "id": "rp", "x": 10, "y": 50, "w": 30, "h": 15, "html": "<p>Solo lo claro</p>" },
+              {
+                "id": "v",
+                "x": 50,
+                "y": 20,
+                "w": 50,
+                "h": 80,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFklEQVR42mMQEBD4D8IfPnwAYwZ0AQAjtRP5N+JaNwAAAABJRU5ErkJggg==",
+                "decorative": true,
+                "flipH": true
+              },
+              { "id": "vp", "x": 76, "y": 50, "w": 20, "h": 15, "html": "<p>Volteada</p>" }
+            ]
+          },
+          {
+            "id": "d",
+            "boxes": [
+              {
+                "id": "tCuatro",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Cuatro</h1>"
+              },
+              {
+                "id": "g",
+                "x": 30,
+                "y": 20,
+                "w": 40,
+                "h": 71.1111,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFklEQVR42mMQEBD4D8IfPnwAYwZ0AQAjtRP5N+JaNwAAAABJRU5ErkJggg==",
+                "decorative": true,
+                "rot": 180
+              },
+              { "id": "gp", "x": 55, "y": 50, "w": 12, "h": 10, "html": "<p>Girada</p>" },
+              {
+                "id": "o",
+                "x": 0,
+                "y": 20,
+                "w": 20,
+                "h": 35.5556,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAD0lEQVR42mNgQAYCAgL/AQGhATC8ZYMmAAAAAElFTkSuQmCC",
+                "decorative": true
+              },
+              { "id": "op", "x": 1, "y": 21, "w": 8, "h": 14, "html": "<p>Por el hueco</p>" }
+            ]
+          },
+          {
+            "id": "e",
+            "boxes": [
+              {
+                "id": "tCinco",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Cinco</h1>"
+              },
+              {
+                "id": "n",
+                "x": 0,
+                "y": 20,
+                "w": 100,
+                "h": 80,
+                "kind": "image",
+                "html": "",
+                "src": "data:image/png;base64,iVBORw0KGgo=",
+                "decorative": true
+              },
+              {
+                "id": "np",
+                "x": 10,
+                "y": 30,
+                "w": 80,
+                "h": 20,
+                "html": "<p><span style=\"color:#FEFEFE\">No se sabe</span></p>"
+              }
+            ]
+          },
+          {
+            "id": "f",
+            "boxes": [
+              {
+                "id": "tSeis",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Seis</h1>"
+              },
+              {
+                "id": "m",
+                "x": 0,
+                "y": 20,
+                "w": 50,
+                "h": 40,
+                "html": "",
+                "kind": "shape",
+                "shape": "rect",
+                "fill": "#111827"
+              },
+              { "id": "mp", "x": 10, "y": 30, "w": 80, "h": 20, "html": "<p>Medio tapado</p>" },
+              {
+                "id": "el",
+                "x": 0,
+                "y": 65,
+                "w": 40,
+                "h": 30,
+                "html": "",
+                "kind": "shape",
+                "shape": "ellipse",
+                "fill": "#111827"
+              },
+              { "id": "ep", "x": 15, "y": 75, "w": 10, "h": 10, "html": "<p>En la elipse</p>" },
+              {
+                "id": "tr",
+                "x": 60,
+                "y": 65,
+                "w": 40,
+                "h": 30,
+                "html": "",
+                "kind": "shape",
+                "shape": "rect",
+                "fill": "#000000",
+                "opacity": 0.6
+              },
+              { "id": "tp", "x": 65, "y": 70, "w": 20, "h": 10, "html": "<p>Tras un velo</p>" }
+            ]
+          }
+        ]
+      },
+      "avisos": [
+        {
+          "tipo": "contraste",
+          "diapo": "a",
+          "caja": "izq",
+          "texto": "Negro sobre oscuro",
+          "arreglo": true,
+          "queda": {
+            "id": "izq",
+            "x": 2,
+            "y": 30,
+            "w": 40,
+            "h": 20,
+            "html": "<p><span style=\"color:#FFFFFF\">Negro sobre oscuro</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "a",
+          "caja": "dos",
+          "texto": "A caballo",
+          "arreglo": true,
+          "queda": {
+            "id": "dos",
+            "x": 10,
+            "y": 60,
+            "w": 80,
+            "h": 20,
+            "html": "<p><span style=\"color:#FFFFFF;background-color:#000000\">A caballo</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "b",
+          "caja": "q",
+          "texto": "No se lee",
+          "arreglo": true,
+          "queda": {
+            "id": "q",
+            "x": 10,
+            "y": 60,
+            "w": 80,
+            "h": 20,
+            "html": "<p><span style=\"color:#FFFFFF\">No se lee</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "c",
+          "caja": "vp",
+          "texto": "Volteada",
+          "arreglo": true,
+          "queda": {
+            "id": "vp",
+            "x": 76,
+            "y": 50,
+            "w": 20,
+            "h": 15,
+            "html": "<p><span style=\"color:#FFFFFF\">Volteada</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "d",
+          "caja": "gp",
+          "texto": "Girada",
+          "arreglo": true,
+          "queda": {
+            "id": "gp",
+            "x": 55,
+            "y": 50,
+            "w": 12,
+            "h": 10,
+            "html": "<p><span style=\"color:#FFFFFF\">Girada</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "f",
+          "caja": "mp",
+          "texto": "Medio tapado",
+          "arreglo": true,
+          "queda": {
+            "id": "mp",
+            "x": 10,
+            "y": 30,
+            "w": 80,
+            "h": 20,
+            "html": "<p><span style=\"color:#000000;background-color:#FFFFFF\">Medio tapado</span></p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "f",
+          "caja": "ep",
+          "texto": "En la elipse",
+          "arreglo": true,
+          "queda": {
+            "id": "ep",
+            "x": 15,
+            "y": 75,
+            "w": 10,
+            "h": 10,
+            "html": "<p><span style=\"color:#FFFFFF\">En la elipse</span></p>"
+          }
+        }
+      ]
+    },
+    {
+      "nombre": "el patrón y las disposiciones que se usan se revisan una vez",
+      "modelo": {
+        "slides": [
+          {
+            "id": "a",
+            "layout": "l1",
+            "boxes": [
+              {
+                "id": "tUno",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Uno</h1>"
+              }
+            ]
+          },
+          {
+            "id": "b",
+            "boxes": [
+              {
+                "id": "tDos",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Dos</h1>"
+              }
+            ]
+          },
+          {
+            "id": "c",
+            "layout": "l1",
+            "boxes": [{ "id": "tTres", "x": 5, "y": 5, "w": 90, "h": 10, "html": "<h1>Tres</h1>" }],
+            "bg": "#1E3A8A"
+          },
+          {
+            "id": "d",
+            "layout": "l3",
+            "boxes": [
+              {
+                "id": "tCuatro",
+                "x": 5,
+                "y": 5,
+                "w": 90,
+                "h": 10,
+                "html": "<h1 style=\"background-color:#FFFFFF\">Cuatro</h1>"
+              }
+            ]
+          }
+        ],
+        "master": {
+          "boxes": [
+            {
+              "id": "pie",
+              "x": 5,
+              "y": 90,
+              "w": 40,
+              "h": 8,
+              "html": "<p style=\"color:#CCCCCC;font-size:9px\">Pie {n}</p>"
+            },
+            {
+              "id": "lema",
+              "x": 50,
+              "y": 90,
+              "w": 40,
+              "h": 8,
+              "html": "<p style=\"color:#1E40AF\">Lema</p>"
+            },
+            {
+              "id": "logo",
+              "x": 90,
+              "y": 2,
+              "w": 8,
+              "h": 8,
+              "kind": "image",
+              "html": "",
+              "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR42mMQEBD4j4wZXELT/iNjALJ6DLWZMawpAAAAAElFTkSuQmCC"
+            }
+          ],
+          "layouts": [
+            {
+              "id": "l1",
+              "name": "Portada",
+              "boxes": [
+                {
+                  "id": "mt",
+                  "x": 10,
+                  "y": 40,
+                  "w": 80,
+                  "h": 20,
+                  "html": "<h1 style=\"color:#334155\">Título</h1>"
+                }
+              ],
+              "decor": [
+                {
+                  "id": "banda",
+                  "x": 0,
+                  "y": 35,
+                  "w": 100,
+                  "h": 30,
+                  "html": "",
+                  "kind": "shape",
+                  "shape": "rect",
+                  "fill": "#0F172A"
+                }
+              ]
+            },
+            {
+              "id": "l2",
+              "name": "Sin usar",
+              "boxes": [
+                {
+                  "id": "x",
+                  "x": 10,
+                  "y": 40,
+                  "w": 80,
+                  "h": 20,
+                  "html": "<p style=\"color:#FEFEFE\">Nadie la ve</p>"
+                }
+              ]
+            },
+            { "id": "l3", "name": "Sola", "hideMaster": true, "boxes": [] }
+          ]
+        }
+      },
+      "avisos": [
+        {
+          "tipo": "textoPequeno",
+          "diapo": "",
+          "caja": "pie",
+          "patron": true,
+          "texto": "Pie {n}",
+          "arreglo": true,
+          "queda": {
+            "id": "pie",
+            "x": 5,
+            "y": 90,
+            "w": 40,
+            "h": 8,
+            "html": "<p style=\"color:#CCCCCC;font-size:12px\">Pie {n}</p>"
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "",
+          "caja": "pie",
+          "patron": true,
+          "texto": "Pie {n}",
+          "arreglo": true,
+          "queda": {
+            "id": "pie",
+            "x": 5,
+            "y": 90,
+            "w": 40,
+            "h": 8,
+            "html": "<p style=\"color:#000000;font-size:9px\">Pie {n}</p>"
+          }
+        },
+        {
+          "tipo": "sinAlternativa",
+          "diapo": "",
+          "caja": "logo",
+          "patron": true,
+          "texto": "",
+          "arreglo": true,
+          "queda": {
+            "id": "logo",
+            "x": 90,
+            "y": 2,
+            "w": 8,
+            "h": 8,
+            "kind": "image",
+            "html": "",
+            "src": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR42mMQEBD4j4wZXELT/iNjALJ6DLWZMawpAAAAAElFTkSuQmCC",
+            "decorative": true
+          }
+        },
+        {
+          "tipo": "contraste",
+          "diapo": "l1",
+          "caja": "mt",
+          "patron": true,
+          "texto": "Título",
+          "arreglo": true,
+          "queda": {
+            "id": "mt",
+            "x": 10,
+            "y": 40,
+            "w": 80,
+            "h": 20,
+            "html": "<h1 style=\"color:#FFFFFF\">Título</h1>"
+          }
+        },
+        { "tipo": "contraste", "diapo": "c", "texto": "Lema", "arreglo": false }
+      ]
+    }
+  ],
+  "imagenes": {
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFklEQVR42mMQEBD4D8IfPnwAYwZ0AQAjtRP5N+JaNwAAAABJRU5ErkJggg==": {
+      "nw": 4,
+      "nh": 2,
+      "w": 4,
+      "h": 2,
+      "rgba": [
+        16, 16, 16, 255, 16, 16, 16, 255, 240, 240, 240, 255, 240, 240, 240, 255, 16, 16, 16, 255,
+        16, 16, 16, 255, 240, 240, 240, 255, 240, 240, 240, 255
+      ]
+    },
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAYAAAB/qH1jAAAAFUlEQVR42mMQEBD4j4wZXELT/iNjALJ6DLWZMawpAAAAAElFTkSuQmCC": {
+      "nw": 4,
+      "nh": 2,
+      "w": 4,
+      "h": 2,
+      "rgba": [
+        16, 16, 16, 255, 16, 16, 16, 255, 16, 16, 16, 255, 16, 16, 16, 255, 68, 85, 102, 255, 68,
+        85, 102, 255, 68, 85, 102, 255, 68, 85, 102, 255
+      ]
+    },
+    "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAD0lEQVR42mNgQAYCAgL/AQGhATC8ZYMmAAAAAElFTkSuQmCC": {
+      "nw": 2,
+      "nh": 2,
+      "w": 2,
+      "h": 2,
+      "rgba": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 16, 16, 16, 255]
+    }
+  }
+}

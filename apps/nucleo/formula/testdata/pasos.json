@@ -1,0 +1,23 @@
+{
+  "_": "Vectores COMPARTIDOS de «Evaluar fórmula»: los leen packages/formula/src/pasos.test.ts y pasos_test.go. Cada paso: antes, la parte que se calcula, después y lo que da.",
+  "celdas": { "A1": "10", "A2": "5", "A3": "texto", "A5": "=A1+A2", "B1": "0,5", "C1": "=1/0" },
+  "nombres": { "IVA": "0.21", "TODO": "Hoja1!$A$1:$A$2" },
+  "casos": [
+    { "f": "=5", "pasos": [] },
+    { "f": "=-5%", "pasos": [["", "-5%", "", "-0.05"]] },
+    { "f": "=A1", "pasos": [["", "A1", "", "10"]] },
+    { "f": "=(A1+A2)*2", "pasos": [["(", "A1", "+A2)*2", "10"], ["(10+", "A2", ")*2", "5"], ["", "(10+5)", "*2", "15"], ["", "15*2", "", "30"]] },
+    { "f": "=SUM(A1:A2, 3)", "pasos": [["", "SUM(A1:A2, 3)", "", "18"]] },
+    { "f": "=A5*IVA", "pasos": [["", "A5", "*IVA", "15"], ["15*", "IVA", "", "0.21"], ["", "15*0.21", "", "3.15"]] },
+    { "f": "=SUM(TODO)", "pasos": [["", "SUM(TODO)", "", "15"]] },
+    { "f": "=IF(A1>5,A2,C1)", "pasos": [["IF(", "A1", ">5,A2,C1)", "10"], ["IF(", "10>5", ",A2,C1)", "TRUE"], ["IF(TRUE,", "A2", ",C1)", "5"], ["", "IF(TRUE,5,C1)", "", "5"]] },
+    { "f": "=IF(A1>50,A2,\"no \"&A3)", "pasos": [["IF(", "A1", ">50,A2,\"no \"&A3)", "10"], ["IF(", "10>50", ",A2,\"no \"&A3)", "FALSE"], ["IF(FALSE,A2,\"no \"&", "A3", ")", "\"texto\""], ["IF(FALSE,A2,", "\"no \"&\"texto\"", ")", "\"no texto\""], ["", "IF(FALSE,A2,\"no texto\")", "", "\"no texto\""]] },
+    { "f": "=IFERROR(C1,A2)", "pasos": [["IFERROR(", "C1", ",A2)", "#DIV/0!"], ["IFERROR(#DIV/0!,", "A2", ")", "5"], ["", "IFERROR(#DIV/0!,5)", "", "5"]] },
+    { "f": "=IFERROR(A1,A2)", "pasos": [["IFERROR(", "A1", ",A2)", "10"], ["", "IFERROR(10,A2)", "", "10"]] },
+    { "f": "=ROW(A2)+A9", "pasos": [["", "ROW(A2)", "+A9", "2"], ["2+", "A9", "", "\"\""], ["", "2+\"\"", "", "2"]] },
+    { "f": "=LET(x,A1,x*2)", "pasos": [["", "LET(x,A1,x*2)", "", "20"]] },
+    { "f": "=A1:A2*2", "pasos": [["", "A1:A2*2", "", "{20;10}"]] },
+    { "f": "=ROUND(A1/3,2)", "pasos": [["ROUND(", "A1", "/3,2)", "10"], ["ROUND(", "10/3", ",2)", "3.33333333333333"], ["", "ROUND(3.33333333333333,2)", "", "3.33"]] },
+    { "f": "=A1+", "pasos": [] }
+  ]
+}

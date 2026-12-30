@@ -47,7 +47,7 @@ func RotuloDeLista(n int, estilo string) string { return numeracion.Rotulo(n, es
 // subirA es el ancestro de n —él incluido— con una de esas etiquetas, o nil.
 func subirA(n *html.Node, etiquetas ...atom.Atom) *html.Node {
 	for ; n != nil && n.DataAtom != atom.Body; n = n.Parent {
-		if n.Namespace == "" && slices.Contains(etiquetas, n.DataAtom) {
+		if n.Namespace == "" && slices.Contains(etiquetas, n.DataAtom) && !esProtegida(n) { // no es de las que escribe el editor
 			return n
 		}
 	}

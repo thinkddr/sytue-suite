@@ -25,21 +25,11 @@
  * Se mide lo que se pinta: colors.css y, encima, appearance.css, que es donde vive el
  * carril (las apps nativas leen las dos hojas en ese mismo orden: apps/nucleo/tokens).
  *
- * Y LA FORMA «MARCO», que es la que se ve sin elegir nada: la barra superior y el menú
- * son un marco de color continuo, el ítem activo es una píldora de velo y el contenido, una hoja
- * (un cristal sobre el marco, en el traslúcido). Se mide el texto sobre el marco, la
- * píldora, el buscador de la barra y, otra vez, todo el contenido con la HOJA de lienzo.
- *
  * Y MÁS CONTRASTE (`prefers-contrast: more`, al final de colors.css y tras la forma en
  * appearance.css): cada apariencia se mide otra vez con ese bloque encima («· más
  * contraste»), y ahí los bordes y divisores, que en el modo normal se quedan por debajo
  * de 3:1 a propósito, tienen que llegar a 3:1. Visto en ROJO sin el bloque: caen «Borde
  * sobre superficie» y «Borde sutil sobre el lienzo» en todas, muy por debajo de 3:1.
- *
- * Visto en ROJO: el buscador nació con el velo claro del ítem activo
- * (`background-color: var(--sytue-sidebar-active-bg)`) y cayó «Marco: marca de agua del
- * buscador» en claro (3,92) y en traslúcido (4,07): por eso el velo es oscuro, el mismo
- * `--sytue-sidebar-field` de la barra-carril del móvil.
  */
 import { expect, test } from 'bun:test';
 import { leerFuentes } from './guardianes.js';
@@ -302,7 +292,6 @@ const MAS_CONTRASTE =
   ':root:is([data-theme], :not([data-theme])):is([data-color], :not([data-color])) {';
 const MAS_CONTRASTE_TRASLUCIDO =
   ":root[data-theme='translucent']:is([data-color], :not([data-color])) {";
-const MAS_CONTRASTE_MARCO = ":root[data-theme='translucent']:not([data-forma='carril']) {";
 const CONTRASTE = ' · más contraste';
 const APARIENCIAS: [string, string[]][] = [
   ...NORMALES,
@@ -358,89 +347,6 @@ for (const [nombre, bloques] of APARIENCIAS) {
   });
 }
 
-// ---- La forma «Marco» ----
-const MARCO = ":root:not([data-forma='carril']) {";
-const MARCO_TRASLUCIDO = "[data-theme='translucent']:not([data-forma='carril']) {";
-
-/** El cromo de Marco sobre un punto del marco (en el traslúcido, un degradado). */
-function medidasMarco(t: Paleta, marco: Color): [string, number, number][] {
-  const pildora = sobre(t('nav-active-bg'), marco);
-  const velo = sobre(t('rail-active-bg'), marco);
-  const encima = sobre(t('sidebar-hover-bg'), marco);
-  // El buscador de la barra: el velo neutro del carril con el texto del cromo.
-  const campo = sobre(t('sidebar-field'), marco);
-  return [
-    ['Marco: texto de la barra y del menú', 4.5, razon(sobre(t('sidebar-fg'), marco), marco)],
-    ['Marco: ítem en reposo', 4.5, razon(sobre(t('sidebar-fg-muted'), marco), marco)],
-    ['Marco: ítem bajo el cursor', 4.5, razon(sobre(t('sidebar-fg'), encima), encima)],
-    // El ítem activo es una píldora de VELO con el texto claro; la maciza es del botón.
-    ['Marco: ítem activo', 4.5, razon(sobre(t('nav-active-fg'), pildora), pildora)],
-    ['Marco: botón del menú contra el marco', 3, razon(t('sidebar-primary'), marco)],
-    ['Marco: rótulo del botón del menú', 4.5, razon(t('sidebar-on-primary'), t('sidebar-primary'))],
-    ['Marco: texto del buscador', 4.5, razon(sobre(t('sidebar-fg'), campo), campo)],
-    ['Marco: marca de agua del buscador', 4.5, razon(sobre(t('sidebar-fg-muted'), campo), campo)],
-    ['Marco: anillo de foco sobre el marco', 3, razon(t('sidebar-focus'), marco)],
-    // El CARRIL DE ICONOS (ERP): no hay rótulo, así que cada icono pide el 3:1 de un
-    // componente gráfico y «estás aquí» lo dice el relleno del icono activo sobre su velo.
-    ['Marco: carril de iconos, icono en reposo', 3, razon(sobre(t('sidebar-fg'), marco), marco)],
-    ['Marco: carril de iconos, icono activo', 3, razon(sobre(t('rail-active-fg'), velo), velo)],
-    // «Estás aquí» es la BARRA del indicador, a plena opacidad, sobre el marco. Aquí se
-    // medía el ámbar entero contra el velo (3,73) cuando lo que se pintaba era el relleno
-    // del glifo al 34 %: 1,59 en claro. Una medida compone la opacidad con que se pinta
-    // su color (`sobre`), o no mide lo que se ve.
-    ['Marco: carril de iconos, barra de «estás aquí»', 3, razon(t('sidebar-indicator'), marco)],
-    // El punto de la campana y el avatar, sobre el marco a cualquier ancho (ver «Carril:
-    // aro del punto de aviso y del avatar»).
-    ['Marco: aro del punto de aviso y del avatar', 3, razon(sobre(t('sidebar-fg'), marco), marco)],
-  ];
-}
-
-/** Lo que `medidas` mide del CONTENIDO: en Marco se repite con la hoja de lienzo. */
-const esContenido = (rotulo: string) => !/^(Carril|Barra superior)/.test(rotulo);
-
-for (const [nombre, bloques] of APARIENCIAS) {
-  test(`la forma Marco cumple el contraste en ${nombre}`, () => {
-    const traslucido = nombre.includes('traslúcido');
-    const contraste = nombre.endsWith(CONTRASTE);
-    const t = paleta([
-      ...bloques,
-      MARCO,
-      ...(traslucido ? [MARCO_TRASLUCIDO] : []),
-      ...(traslucido && contraste ? [MAS_CONTRASTE_MARCO] : []),
-    ]);
-    for (const token of ['frame-from', 'frame-to', 'sheet-bg', 'nav-active-bg', 'sidebar-field']) {
-      expect(() => t(token), `appearance.css no declara --sytue-${token} en Marco`).not.toThrow();
-    }
-    // Los dos extremos del marco: entre ellos el degradado es monótono.
-    const puntos = [t('frame-from'), t('frame-to')].map((c) => sobre(c, t('bg')));
-    const porPunto = puntos.map((marco) => [
-      ...medidasMarco(t, marco),
-      ...medidas(t, sobre(t('sheet-bg'), marco), contraste)
-        .filter(([rotulo]) => esContenido(rotulo))
-        .map(([rotulo, minimo, valor]): [string, number, number] => [
-          `Marco, sobre la hoja: ${rotulo}`,
-          minimo,
-          valor,
-        ]),
-    ]);
-    const filas = porPunto[0]!.map(([rotulo, minimo], i): [string, number, number] => [
-      rotulo,
-      minimo,
-      Math.min(...porPunto.map((m) => m[i]![2])),
-    ]);
-    if (process.env.MEDIDAS) {
-      console.warn(`\nMarco, ${nombre}`);
-      for (const [rotulo, minimo, valor] of filas) {
-        console.warn(`  ${valor.toFixed(2).padStart(6)}  (mín. ${minimo})  ${rotulo}`);
-      }
-    }
-    const cortas = filas
-      .filter(([, minimo, valor]) => valor < minimo)
-      .map(([rotulo, minimo, valor]) => `${rotulo}: ${valor.toFixed(2)} < ${minimo}`);
-    expect(cortas).toEqual([]);
-  });
-}
-
 // ---- La paleta de colores de usuario (paleta-usuario.ts) ----
 // Los colores que la gente elige para lo suyo son FIJOS (se guardan en hex), así que cada
 // tono tiene que valer a la vez en todos los modos: el punto de una etiqueta o la casilla
@@ -470,100 +376,20 @@ for (const [nombre, bloques] of APARIENCIAS) {
   });
 }
 
-// «ESTÁS AQUÍ» NO PUEDE DEPENDER SOLO DEL VELO. El ítem activo de Marco es una píldora de
-// velo que contra el marco no llega al 3:1 de un indicador (WCAG 1.4.11); en Carril lo
-// suple la barra ámbar y en Marco, que no la lleva, la NEGRITA. Una forma sin barra y
-// sin negrita deja el ítem activo marcado solo por un paso de tono.
-test('la forma que no lleva barra de «estás aquí» lleva el ítem activo en negrita', async () => {
-  const tema = (await Bun.file(new URL('./theme.css', import.meta.url)).text()).replace(
+// «ESTÁS AQUÍ» NO PUEDE DEPENDER SOLO DEL VELO. El ítem activo es un velo que contra el
+// carril no llega al 3:1 de un indicador (WCAG 1.4.11): lo suple la barra ámbar. Sin barra
+// tendría que ir en negrita, o quedaría marcado solo por un paso de tono.
+test('el ítem activo del menú lleva la barra de «estás aquí» o va en negrita', async () => {
+  const css = (await Bun.file(new URL('./theme.css', import.meta.url)).text()).replace(
     /\/\*[\s\S]*?\*\//g,
     '',
   );
-  const bloque = (apertura: string): Map<string, string> => {
-    const i = tema.indexOf(apertura);
-    expect(i, `theme.css no tiene los tokens de forma en ${apertura}`).toBeGreaterThan(-1);
-    const cuerpo = tema.slice(i, tema.indexOf('}', i));
-    return new Map(
-      [...cuerpo.matchAll(/--sytue-([a-z-]+)\s*:\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]),
-    );
-  };
-  for (const [forma, tokens] of [
-    // El bloque de Marco es el `:root` que abre con la separación de la hoja.
-    ['Marco', bloque(':root {\n  --sytue-sheet-gap')],
-    [
-      'Carril',
-      new Map([...bloque(':root {\n  --sytue-sheet-gap'), ...bloque("[data-forma='carril'] {")]),
-    ],
-  ] as const) {
-    const barra = parseFloat(tokens.get('nav-indicator') ?? '');
-    const peso = Number(tokens.get('nav-active-weight'));
-    expect(Number.isFinite(barra) && Number.isFinite(peso), `${forma}: faltan tokens`).toBe(true);
-    expect(barra > 0 || peso >= 600, `${forma}: barra ${barra}px y peso ${peso}`).toBe(true);
-    // Y el carril de solo iconos, donde no hay rótulo: o el activo es un cuadro macizo
-    // (Carril) o lleva su barra (Marco).
-    if (forma === 'Marco') {
-      expect(
-        parseFloat(tokens.get('rail-indicator') ?? '0'),
-        'Marco: barra del carril',
-      ).toBeGreaterThanOrEqual(2);
-    }
-  }
-});
-
-/**
- * LA HOJA DE «MARCO» NO RECORTA. Llevó `overflow: clip` para redondear sus esquinas, y una
- * caja que recorta deja sin alcance lo que no contiene: en la v3.11.1 la portada de Docs
- * perdía la lista de documentos en un móvil —«Recientes» empezaba en y=950 con el documento
- * acabado en 664— y no había forma de llegar a ella. Las esquinas las redondea lo de dentro
- * (`.sytue-sheet-corners`); esto impide que el recorte vuelva por la puerta de atrás, con
- * `overflow` o con cualquier otra propiedad que recorte la pintura o la contenga.
- */
-test('la hoja de la forma Marco no recorta lo que lleva dentro', () => {
-  const RECORTA =
-    /(^|[;{\s])(overflow(-[xy]|-block|-inline)?|clip-path|clip|contain|mask(-image)?)\s*:/;
-  const reglas = [...hojas[1]!.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-    .map((m) => ({ selector: m[1]!.trim(), cuerpo: m[2]! }))
-    // Las reglas cuyo SUJETO es la hoja o una variante suya (a sangre, de página): ni
-    // `.sytue-sheet-corners`, que es lo de dentro, ni lo que solo cuelga de una hoja.
-    .filter((r) =>
-      r.selector.split(',').some((parte) =>
-        /\.sytue-sheet(?!-corners)/.test(
-          parte
-            .trim()
-            .split(/[\s>+~]+/)
-            .pop() ?? '',
-        ),
-      ),
-    );
-  expect(reglas.length, 'appearance.css ya no tiene reglas de .sytue-sheet').toBeGreaterThan(3);
-  for (const r of reglas)
-    expect(RECORTA.test(r.cuerpo), `${r.selector.replace(/\s+/g, ' ')} recorta`).toBe(false);
-});
-
-test('Marco mantiene el fondo continuo en la barra móvil y en el borde del viewport', () => {
-  const reglas = [...hojas[1]!.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
-    selector: m[1]!.trim(),
-    cuerpo: m[2]!,
-  }));
-  const barra = reglas.find(
-    (r) => r.selector === ":root:not([data-forma='carril']) .sytue-mobilebar",
-  );
-  expect(barra, 'falta el fondo de la barra móvil de Marco').toBeDefined();
-  expect(barra!.cuerpo).toMatch(/background:\s*transparent\s*;/);
-  expect(barra!.cuerpo).toMatch(/color:\s*var\(--sytue-sidebar-fg\)\s*;/);
-  expect(barra!.cuerpo).toMatch(/border-bottom-color:\s*transparent\s*;/);
-  // Los controles de la barra leen los mismos tokens que el resto del cromo.
-  const cromo = reglas.find((r) =>
-    r.cuerpo.includes('--color-primary-text: var(--sytue-sidebar-fg)'),
-  )!;
-  expect(cromo.selector).toContain('.sytue-mobilebar');
-  // Html/body usan EL MISMO fondo que la carcasa y solo si hay barra de la suite.
-  const fondo = reglas.find((r) => r.selector.includes(':is(.sytue-frame, .sytue-topbar-carril)'))!;
-  expect(fondo.selector).toContain(":root:not([data-forma='carril']):has(.sytue-topbar-carril),");
-  expect(fondo.selector).toContain(
-    ":root:not([data-forma='carril']):has(.sytue-topbar-carril) body",
-  );
-  expect(fondo.cuerpo).toContain('var(--sytue-frame-from), var(--sytue-frame-to)');
+  const medida = (token: string): number =>
+    parseFloat(new RegExp(`--sytue-${token}:\\s*([^;]+);`).exec(css)?.[1] ?? '');
+  const barra = medida('nav-indicator');
+  const peso = medida('nav-active-weight');
+  expect(Number.isFinite(barra) && Number.isFinite(peso), 'theme.css: faltan tokens').toBe(true);
+  expect(barra > 0 || peso >= 600, `barra ${barra}px y peso ${peso}`).toBe(true);
 });
 
 test('el carril devuelve al tema todo lo que reasigna, y nada más', () => {

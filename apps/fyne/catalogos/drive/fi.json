@@ -223,7 +223,7 @@
     "other": "Siirtoa ei voitu viedä loppuun; {count} kohdetta oli jo siirretty."
   },
   "files.new": "Uusi",
-  "files.new.bases": "Sytue Bases -näkymä",
+  "files.new.bases": "Sytue Dashboards -näkymä",
   "files.new.document": "Asiakirja",
   "files.new.folder": "Kansio",
   "files.new.presentation": "Esitys",

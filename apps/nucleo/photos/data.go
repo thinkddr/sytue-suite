@@ -66,6 +66,15 @@ func (r *Repository) Photo(ctx context.Context, id string) (api.Photo, error) {
 }
 
 func (r *Repository) asset(ctx context.Context, id string) (model.AssetRow, error) {
+	value, err := r.keptAsset(ctx, id)
+	if err == nil && value.DeletedAt != nil {
+		return model.AssetRow{}, ErrNotFound
+	}
+	return value, err
+}
+
+// keptAsset is asset including the trash.
+func (r *Repository) keptAsset(ctx context.Context, id string) (model.AssetRow, error) {
 	raw, err := r.engine.ReadRaw(ctx, "asset", id)
 	defer clear(raw)
 	if err != nil {
@@ -74,9 +83,6 @@ func (r *Repository) asset(ctx context.Context, id string) (model.AssetRow, erro
 	var value model.AssetRow
 	if json.Unmarshal(raw, &value) != nil || value.ID != id || value.Tenant != r.scope.Tenant || value.Owner != r.scope.Subject {
 		return model.AssetRow{}, ErrSource
-	}
-	if value.DeletedAt != nil {
-		return model.AssetRow{}, ErrNotFound
 	}
 	return value, nil
 }

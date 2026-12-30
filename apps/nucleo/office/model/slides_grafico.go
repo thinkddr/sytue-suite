@@ -6,10 +6,12 @@ package model
 import (
 	"cmp"
 	"encoding/xml"
+	"maps"
 	"math"
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/graficos"
 )
 
@@ -28,6 +30,17 @@ type slideChart struct {
 	Legend  string   `json:"legend,omitempty"`
 	Labels  bool     `json:"labels,omitempty"`
 	Colors  []string `json:"colors,omitempty"`
+}
+
+// figura es el mismo gráfico como lo pintan la escena y las figuras de Docus.
+func (g *slideChart) figura() *figuras.Grafico {
+	return &figuras.Grafico{
+		Tipo: g.Type, Rejilla: g.Grid, Variante: g.Variant, Titulo: g.Title, Leyenda: g.Legend, Etiquetas: &g.Labels, Colores: g.Colors,
+	}
+}
+
+func graficoDeFigura(g *figuras.Grafico) *slideChart {
+	return &slideChart{Type: g.Tipo, Grid: g.Rejilla, Variant: g.Variante, Title: g.Titulo, Legend: g.Leyenda, Labels: g.ConEtiquetas(), Colors: g.Colores}
 }
 
 // coloresDeSerie son los de serie de un gráfico, por su puesto (CHART_SERIES de la web).
@@ -71,24 +84,14 @@ func (pb *pptxBuild) grafico(id int, box slideBox, rels *relSet) string {
 	if box.Chart == nil {
 		return ""
 	}
-	rotulos, series := graficos.Datos(box.Chart.Grid)
-	series = series[:min(len(series), len(coloresDeSerie))]
-	if len(rotulos) == 0 || len(series) == 0 {
-		return ""
-	}
-	libro, err := libroDeGrafico(rotulos, series)
-	if err != nil {
+	n := strconv.Itoa(pb.chartN + 1)
+	partes, ok := partesDeGrafico(box.Chart, acotar(box.H/100*float64(pb.h)/emuPorPunto*0.06, 7, 11), n, "ppt/")
+	if !ok {
 		return ""
 	}
 	pb.chartN++
-	n := strconv.Itoa(pb.chartN)
-	crels := &relSet{}
-	incrustado := crels.add(relIncrustado, "../embeddings/Microsoft_Excel_Sheet"+n+".xlsx", "")
-	letra := acotar(box.H/100*float64(pb.h)/emuPorPunto*0.06, 7, 11)
-	pb.media["ppt/embeddings/Microsoft_Excel_Sheet"+n+".xlsx"] = libro
+	maps.Copy(pb.media, partes)
 	pb.types["xlsx"] = tipoLibro
-	pb.media["ppt/charts/chart"+n+".xml"] = []byte(graficoXML(box.Chart, rotulos, series, letra, incrustado))
-	pb.media["ppt/charts/_rels/chart"+n+".xml.rels"] = []byte(crels.xml())
 	if pb.partes == nil {
 		pb.partes = map[string]string{}
 	}
@@ -96,6 +99,27 @@ func (pb *pptxBuild) grafico(id int, box slideBox, rels *relSet) string {
 	rid := rels.add(relGrafico, "../charts/chart"+n+".xml", "")
 	return pb.marcoDML(id, "Chart", box, rels) + `<a:graphicData uri="` + nsGrafico + `"><c:chart xmlns:c="` + nsGrafico +
 		`" r:id="` + rid + `"/></a:graphicData></a:graphic></p:graphicFrame>`
+}
+
+// partesDeGrafico son la parte `c:chart` número n de un paquete de Office, su libro y la relación
+// entre los dos; false si no hay datos que pintar.
+func partesDeGrafico(g *slideChart, letra float64, n, carpeta string) (map[string][]byte, bool) {
+	rotulos, series := graficos.Datos(g.Grid)
+	series = series[:min(len(series), len(coloresDeSerie))]
+	if len(rotulos) == 0 || len(series) == 0 {
+		return nil, false
+	}
+	libro, err := libroDeGrafico(rotulos, series)
+	if err != nil {
+		return nil, false
+	}
+	rels := &relSet{}
+	incrustado := rels.add(relIncrustado, "../embeddings/Microsoft_Excel_Sheet"+n+".xlsx", "")
+	return map[string][]byte{
+		carpeta + "embeddings/Microsoft_Excel_Sheet" + n + ".xlsx": libro,
+		carpeta + "charts/chart" + n + ".xml":                      []byte(graficoXML(g, rotulos, series, letra, incrustado)),
+		carpeta + "charts/_rels/chart" + n + ".xml.rels":           []byte(rels.xml()),
+	}, true
 }
 
 func numeroXML(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

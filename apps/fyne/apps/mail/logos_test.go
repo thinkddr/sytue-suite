@@ -116,7 +116,7 @@ func TestLaFechaVaEnLaLineaDelRemitenteYElClipEnLaDelAsunto(t *testing.T) {
 	}
 	clip := r.clip.Objeto().Position()
 	asunto := r.asunto.Position()
-	if clip.X+TallaClip > derecha+0.5 || clip.Y < asunto.Y-4 || clip.Y > asunto.Y+8 {
+	if clip.X+14 > derecha+0.5 || clip.Y < asunto.Y-4 || clip.Y > asunto.Y+8 {
 		t.Errorf("el clip está en %v y el asunto en %v: va a la derecha de su línea", clip, asunto)
 	}
 	if got := AnchoTextoFila(400); derecha-asunto.X-got > 0.5 || got-(derecha-asunto.X) > 0.5 {

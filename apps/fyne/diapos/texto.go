@@ -78,6 +78,10 @@ func cajaFolio(c Caja, tam fyne.Size, k float32, h *rico.Hoja) docus.Caja {
 	if m, ok := MargenDe(c); ok {
 		f.Relleno, f.RellenoY = float32(m), float32(m)
 	}
+	if c.Tipo == "shape" { // el texto de una forma va en medio, con el margen de serie
+		f.Relleno, f.RellenoY, f.Vertical = sangriaCaja, 0, 0.5
+		return f
+	}
 	switch verticalDe(c.Vertical) {
 	case "middle":
 		f.Vertical = 0.5

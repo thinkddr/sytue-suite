@@ -35,19 +35,26 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/local"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/drive"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	"git.sytue.eu/sytue/one/apps/nucleo/documentos"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 	privateStorage "git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
+
+func init() { catalogos.Registrar("drive", catalogos.Drive) }
 
 // Seccion es Sytue Drive.
 var Seccion = conjunto.Seccion{
@@ -61,7 +68,8 @@ var Seccion = conjunto.Seccion{
 		// plano, sin la clave), se conserva lo publicado.
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // traductor carga el catálogo de Drive en el idioma de la suite.
@@ -134,6 +142,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			} else {
 				view := ui.NuevoVacio(tr.T("account.signedOutTitle", nil), tr.T("account.signedOutDescription", nil))
 				view.Accion = ui.NuevoBoton(tr.T("account.signIn", nil), func() { go func() { _ = s.Entrar(context.Background()) }() })
+				view.AccionSecundaria = ui.BotonSinCuenta(ui.TallaMD)
 				slot.Objects = []fyne.CanvasObject{view}
 			}
 			slot.Refresh()
@@ -178,6 +187,16 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				}
 			}()
 			screen.Arrancar(true) //nolint:contextcheck // Requests use screen.Vida; Arrancar is a UI lifecycle operation.
+			// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+			//nolint:contextcheck // la oferta vive lo que la cuenta (Vida): no se corta con este montaje.
+			subida.Ofrecer(subida.Oferta{
+				App: a, Ventana: w, Idioma: tr.Locale(), Producto: "drive", Vida: ctx, Alcance: repo.PrivateStorageScope(),
+				AlFrente: cx.Activa,
+				Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+					return subir.Ficheros(ctx, local.CarpetaDrive(a, e.Rutas.Datos), "", data)
+				},
+				AlCopiar: screen.Recargar,
+			})
 			return screen, nil
 		},
 	}

@@ -114,15 +114,11 @@ func ReservarEnLista(l *widget.List) *ReservaEnLista {
 func (r *ReservaEnLista) Ajustar(ventana float32) {
 	if ventana <= 0 {
 		if c := lienzoDe(r.l); c != nil {
-			ventana = c.Size().Width
+			ventana = AreaUtil(c).Width
 		}
 	}
 	r.encender(ventana > 0)
 }
-
-// Quitar apaga la reserva aunque la lista esté en una ventana: es para quien la deja al
-// final de OTRO desplazamiento (la franja compacta de Drive, que lleva la lista dentro).
-func (r *ReservaEnLista) Quitar() { r.encender(false) }
 
 // Largo es el número de filas de verdad, sin la de la reserva: el último índice al que
 // pueden ir Fin y ↓ (la reserva no es de nadie y abrirla no hace nada).

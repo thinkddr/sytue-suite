@@ -4,18 +4,20 @@
 package pdffuente
 
 import (
-	"embed"
+	"io/fs"
 	"sync"
 
 	"golang.org/x/image/font/sfnt"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/fuentes"
 )
 
 // Las dos familias que Sytue incrusta en los PDF que exporta, ambas SIL OFL 1.1 (los
 // textos de licencia van al lado: datos/OFL-*.txt) y con fsType 0, es decir, incrustación
 // libre:
 //
-//   - Figtree, la letra de la marca (las mismas instancias estáticas que apps/nucleo/fuentes;
-//     un test vigila que no diverjan). Cubre latín y latín extendido.
+//   - Figtree, la letra de la marca: la de apps/nucleo/fuentes, sin otra copia aquí. Cubre
+//     latín y latín extendido.
 //   - Liberation Sans 2.1.5 como RESERVA: añade griego y cirílico, que Figtree no trae, y
 //     cubre así los 24 idiomas oficiales de la UE (el búlgaro es cirílico y el griego es
 //     griego). Quedan fuera, sin glifo, las escrituras no europeas (CJK, árabe, hebreo,
@@ -54,35 +56,58 @@ import (
 // seco, ® © ™, de Heros), con la misma licencia y el cambio de nombre que pide a quien la
 // modifica. Pesa 17 KB.
 //
-//go:embed datos/*.ttf datos/*.otf datos/OFL-*.txt datos/LICENSE-*.txt
-var datos embed.FS
-
+// Y la octava, JetBrains Mono (SIL OFL), la de apps/nucleo/fuentes sin otra copia aquí: la de lo
+// escrito con letra de ancho fijo en lo que se exporta. Hace falta además de la Cursor porque aquella
+// no se puede incrustar en subconjunto (sus contornos son CFF) ni trae cirílico, y las dos avanzan 600
+// milésimas, como la Courier New: los renglones se parten donde en pantalla. Solo hay regular: la
+// negrita y la cursiva las pone quien escribe.
+//
+// Cada cara se lee la primera vez que se pide, y sola: las ocho de la pila eran 2 MB en el
+// montón de quien solo pintaba la regular.
 var (
-	unaVez sync.Once
-	caras  [2][4]*Fuente
+	marca, reserva, serif [4]cara[*Fuente]
+	mono, sans            [4]cara[*sfnt.Font]
+	dingbats              cara[*Fuente]
+	symbol                cara[*sfnt.Font]
 )
+
+// cara es una fuente que se lee una vez, al pedirla.
+type cara[T any] struct {
+	una    sync.Once
+	fuente T
+}
+
+// de es la cara de `fichero`, que está en datos/. Son recursos fijos del binario: uno que
+// falta o no se abre es un error de programación.
+func (c *cara[T]) de(fichero string, abrir func([]byte) (T, error)) T {
+	c.una.Do(func() {
+		var d []byte
+		datos, err := abrirDatos()
+		if err == nil {
+			d, err = fs.ReadFile(datos, fichero)
+		}
+		if err == nil {
+			c.fuente, err = abrir(d)
+		}
+		if err != nil {
+			panic(fichero + ": " + err.Error())
+		}
+	})
+	return c.fuente
+}
 
 // Pila devuelve las fuentes en orden de preferencia para un estilo: primero la de la marca
 // y luego la de reserva. Quien maqueta usa la primera que trae el carácter.
 func Pila(negrita, cursiva bool) []*Fuente {
-	unaVez.Do(func() {
-		for fam, nombres := range [2][4]string{
-			{"Figtree-Regular", "Figtree-Bold", "Figtree-Italic", "Figtree-BoldItalic"},
-			{"LiberationSans-Regular", "LiberationSans-Bold", "LiberationSans-Italic", "LiberationSans-BoldItalic"},
-		} {
-			for i, n := range nombres {
-				d, err := datos.ReadFile("datos/" + n + ".ttf")
-				if err != nil {
-					panic(err) // recursos fijos del binario: un nombre que falta es un error de programación
-				}
-				if caras[fam][i], err = Abrir(d); err != nil {
-					panic(n + ": " + err.Error())
-				}
-			}
+	i := indiceEstilo(negrita, cursiva)
+	m := &marca[i]
+	m.una.Do(func() {
+		var err error
+		if m.fuente, err = Abrir(fuentes.Figtree(negrita, cursiva)); err != nil {
+			panic("Figtree-" + estilosTTF[i] + ": " + err.Error())
 		}
 	})
-	i := indiceEstilo(negrita, cursiva)
-	return []*Fuente{caras[0][i], caras[1][i]}
+	return []*Fuente{m.fuente, reserva[i].de("LiberationSans-"+estilosTTF[i]+".ttf", Abrir)}
 }
 
 // indiceEstilo es la posición de un estilo en las listas de caras: regular, negrita,
@@ -98,113 +123,48 @@ func indiceEstilo(negrita, cursiva bool) int {
 	return i
 }
 
+// Los nombres de fichero de cada estilo, en el orden de indiceEstilo.
 var (
-	unaVezSerif sync.Once
-	carasSerif  [4]*Fuente
+	estilosTTF  = [4]string{"Regular", "Bold", "Italic", "BoldItalic"}
+	estilosGyre = [4]string{"regular", "bold", "italic", "bolditalic"}
 )
 
-// Serif devuelve la cara de Liberation Serif para un estilo. Se lee la primera vez que
-// se pide: solo la necesita quien pinta texto en Times sin incrustar.
+// Serif devuelve la cara de Liberation Serif para un estilo: la de quien pinta texto en
+// Times sin incrustar.
 func Serif(negrita, cursiva bool) *Fuente {
-	unaVezSerif.Do(func() {
-		for i, n := range [4]string{"LiberationSerif-Regular", "LiberationSerif-Bold", "LiberationSerif-Italic", "LiberationSerif-BoldItalic"} {
-			d, err := datos.ReadFile("datos/" + n + ".ttf")
-			if err != nil {
-				panic(err) // recurso fijo del binario
-			}
-			if carasSerif[i], err = Abrir(d); err != nil {
-				panic(n + ": " + err.Error())
-			}
-		}
-	})
-	return carasSerif[indiceEstilo(negrita, cursiva)]
+	i := indiceEstilo(negrita, cursiva)
+	return serif[i].de("LiberationSerif-"+estilosTTF[i]+".ttf", Abrir)
 }
 
-var (
-	unaVezMono sync.Once
-	carasMono  [4]*sfnt.Font
-)
+// Fija es la cara de ancho fijo que se incrusta: JetBrains Mono, en su único estilo. Se lee la primera
+// vez que se pide.
+var Fija = sync.OnceValue(func() *Fuente {
+	f, err := Abrir(fuentes.JetBrainsMono())
+	if err != nil {
+		panic("JetBrainsMono-Regular: " + err.Error()) // recurso fijo del binario
+	}
+	return f
+})
 
-// Mono devuelve la cara de TeX Gyre Cursor para un estilo. Se lee la primera vez que
-// se pide: solo la necesita quien pinta texto en Courier sin incrustar. Es una
-// *sfnt.Font y no una Fuente porque sus contornos son CFF, que Abrir rechaza: aquí
-// no hace falta sacar subconjuntos, solo dibujar.
+// Mono devuelve la cara de TeX Gyre Cursor para un estilo: la de quien pinta texto en
+// Courier sin incrustar. Es una *sfnt.Font y no una Fuente porque sus contornos son CFF,
+// que Abrir rechaza: aquí no hace falta sacar subconjuntos, solo dibujar.
 func Mono(negrita, cursiva bool) *sfnt.Font {
-	unaVezMono.Do(func() {
-		for i, n := range [4]string{"regular", "bold", "italic", "bolditalic"} {
-			d, err := datos.ReadFile("datos/texgyrecursor-" + n + ".otf")
-			if err != nil {
-				panic(err) // recurso fijo del binario
-			}
-			if carasMono[i], err = sfnt.Parse(d); err != nil {
-				panic("texgyrecursor-" + n + ": " + err.Error())
-			}
-		}
-	})
-	return carasMono[indiceEstilo(negrita, cursiva)]
+	i := indiceEstilo(negrita, cursiva)
+	return mono[i].de("texgyrecursor-"+estilosGyre[i]+".otf", sfnt.Parse)
 }
 
-var (
-	unaVezDingbats sync.Once
-	caraDingbats   *Fuente
-)
-
-// Dingbats devuelve los símbolos de ZapfDingbats en el dibujo de DejaVu Sans. Se lee la
-// primera vez que se pide: solo la necesita quien pinta texto en ZapfDingbats sin
-// incrustar.
-func Dingbats() *Fuente {
-	unaVezDingbats.Do(func() {
-		d, err := datos.ReadFile("datos/DejaVuSans-Dingbats.ttf")
-		if err != nil {
-			panic(err) // recurso fijo del binario
-		}
-		if caraDingbats, err = Abrir(d); err != nil {
-			panic("DejaVuSans-Dingbats: " + err.Error())
-		}
-	})
-	return caraDingbats
-}
-
-var (
-	unaVezSans sync.Once
-	carasSans  [4]*sfnt.Font
-)
-
-// Sans devuelve la cara de TeX Gyre Heros para un estilo. Se lee la primera vez que
-// se pide: solo la necesita quien pinta texto de palo seco sin incrustar. Como Mono,
-// es una *sfnt.Font porque sus contornos son CFF.
+// Sans devuelve la cara de TeX Gyre Heros para un estilo: la de quien pinta texto de palo
+// seco sin incrustar. Como Mono, es una *sfnt.Font porque sus contornos son CFF.
 func Sans(negrita, cursiva bool) *sfnt.Font {
-	unaVezSans.Do(func() {
-		for i, n := range [4]string{"regular", "bold", "italic", "bolditalic"} {
-			d, err := datos.ReadFile("datos/texgyreheros-" + n + ".otf")
-			if err != nil {
-				panic(err) // recurso fijo del binario
-			}
-			if carasSans[i], err = sfnt.Parse(d); err != nil {
-				panic("texgyreheros-" + n + ": " + err.Error())
-			}
-		}
-	})
-	return carasSans[indiceEstilo(negrita, cursiva)]
+	i := indiceEstilo(negrita, cursiva)
+	return sans[i].de("texgyreheros-"+estilosGyre[i]+".otf", sfnt.Parse)
 }
 
-var (
-	unaVezSymbol sync.Once
-	caraSymbol   *sfnt.Font
-)
+// Dingbats devuelve los símbolos de ZapfDingbats en el dibujo de DejaVu Sans: los de quien
+// pinta texto en ZapfDingbats sin incrustar.
+func Dingbats() *Fuente { return dingbats.de("DejaVuSans-Dingbats.ttf", Abrir) }
 
 // Symbol devuelve los dibujos de la fuente estándar Symbol: el del código c está en el
-// carácter U+F000+c. Se lee la primera vez que se pide: solo la necesita quien pinta texto
-// en Symbol sin incrustar.
-func Symbol() *sfnt.Font {
-	unaVezSymbol.Do(func() {
-		d, err := datos.ReadFile("datos/SytueSymbol.otf")
-		if err != nil {
-			panic(err) // recurso fijo del binario
-		}
-		if caraSymbol, err = sfnt.Parse(d); err != nil {
-			panic("SytueSymbol: " + err.Error())
-		}
-	})
-	return caraSymbol
-}
+// carácter U+F000+c. Son los de quien pinta texto en Symbol sin incrustar.
+func Symbol() *sfnt.Font { return symbol.de("SytueSymbol.otf", sfnt.Parse) }

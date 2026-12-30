@@ -323,7 +323,7 @@ export const lt: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokumentas sukurtas.',
   'files.doc.createdWhere': 'Jį rasite šoninės juostos skiltyje „Dokumentai“.',
   'files.doc.failed': 'Nepavyko sukurti dokumento.',
-  'files.new.bases': 'Sytue Bases rodinys',
+  'files.new.bases': 'Sytue Dashboards rodinys',
   'files.bases.prompt':
     'Įklijuokite Sytue Drive suteikto tik skaitomo ryšio prieigos raktą. Rodinys bus įrašytas į šį aplanką kaip CSV.',
   'files.bases.confirm': 'Eksportuoti čia',

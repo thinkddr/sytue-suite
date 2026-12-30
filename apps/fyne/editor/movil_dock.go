@@ -31,8 +31,8 @@ func AltoDockMovil() float32 {
 
 // DockMovil es la barra inferior compacta de formato rápido por debajo de `md` (paridad con
 // `MobileFormatDock.tsx`):
-//   - Izquierda fija: disparadores «Formato» (`A`) e «Insertar» (`+`) teñidos con
-//     `primary-text` en reposo y `primary`/`on-primary` al abrir su hoja.
+//   - Izquierda fija: disparadores «Formato» (`A`) e «Insertar» (`+`) en la tinta
+//     del texto en reposo y `primary`/`on-primary` al abrir su hoja.
 //   - Derecha desplazable (`ui.DesplazaLado`): acciones rápidas contextuales del producto
 //     separadas por divisores (`Divisor()`). Deshacer/Rehacer y «Más opciones» viven en la
 //     cabecera superior de 52 px.

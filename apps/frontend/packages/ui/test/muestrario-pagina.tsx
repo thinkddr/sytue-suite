@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 /**
- * La página del muestrario: `Muestrario` con los mandos de los tres ejes del tema.
+ * La página del muestrario: `Muestrario` con los mandos de los ejes del tema.
  *
  * Solo para revisar a mano; no la sirve ninguna app. `test/e2e/compilar-muestrario.mjs`
  * la compila con su hoja en un directorio que se abre en el navegador sin servidor.
  *
- * Los ejes salen de la URL y van por `useTheme` —los mismos `setMode`, `setColor` y
- * `setForma` que el selector de apariencia de la suite—, así que lo que se ve es lo que
+ * Los ejes salen de la URL y van por `useTheme` —los mismos `setMode` y `setColor`
+ * que el selector de apariencia de la suite—, así que lo que se ve es lo que
  * ve la persona que elige ese tema:
  *
- *   index.html?modo=dark&color=cobalto&forma=carril&abrir=dialogos&familia=campos,menus
+ *   index.html?modo=dark&color=cobalto&abrir=dialogos&familia=campos,menus
  *
  * `abrir=dialogos:paleta` (o `confirmar`, `atajos`, `editor`) abre una sola capa de esa familia.
  *
@@ -21,8 +21,8 @@ import { useEffect } from 'preact/hooks';
 import { isLocale } from '@sytue/i18n';
 import { I18nProvider } from '@sytue/i18n/preact';
 import { Select, ThemeProvider, useTheme } from '../src/index.js';
-import type { ThemeColor, ThemeForma, ThemeMode } from '../src/index.js';
-import { COLORES, FAMILIAS, FORMAS, MODOS, Muestrario } from './muestrario.js';
+import type { ThemeColor, ThemeMode } from '../src/index.js';
+import { COLORES, FAMILIAS, MODOS, Muestrario } from './muestrario.js';
 
 const params = new URL(location.href).searchParams;
 const elegido = <T extends string>(clave: string, validos: readonly T[]): T | undefined => {
@@ -31,14 +31,12 @@ const elegido = <T extends string>(clave: string, validos: readonly T[]): T | un
 };
 
 function Mandos() {
-  const { mode, setMode, color, setColor, forma, setForma } = useTheme();
+  const { mode, setMode, color, setColor } = useTheme();
   useEffect(() => {
     const modo = elegido<ThemeMode>('modo', MODOS);
     const c = elegido<ThemeColor>('color', COLORES);
-    const f = elegido<ThemeForma>('forma', FORMAS);
     if (modo) setMode(modo);
     if (c) setColor(c);
-    if (f) setForma(f);
     // Solo al montar: después mandan los selectores.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -66,18 +64,6 @@ function Mandos() {
         {COLORES.map((c) => (
           <option key={c} value={c}>
             {c}
-          </option>
-        ))}
-      </Select>
-      <Select
-        size="sm"
-        aria-label="Forma"
-        value={forma}
-        onChange={(e) => setForma(e.currentTarget.value as ThemeForma)}
-      >
-        {FORMAS.map((f) => (
-          <option key={f} value={f}>
-            {f}
           </option>
         ))}
       </Select>

@@ -197,7 +197,7 @@ func (p *panelDibujo) color(s *seccionDibujo, clave string, valor func() string,
 	m := editor.NuevaMuestraCinta(p.ed.c, iconos.EdNinguno, rotulo, "", nil, func(v string) {
 		p.ed.hacer(func() { aplicar(strings.ToLower(v)) })
 	})
-	m.Libre = true
+	m.Degradados = clave == "shape.fill"
 	auto := editor.NuevoBotonPequeno(p.t("drawing.prop.auto"), func() { p.ed.hacer(func() { aplicar("") }) })
 	auto.SinBorde, auto.Nombre = true, rotulo+": "+auto.Texto
 	s.poner = append(s.poner, func() {

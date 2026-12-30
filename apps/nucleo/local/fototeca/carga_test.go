@@ -26,7 +26,7 @@ import (
 // # Prueba de carga de la fototeca de SQLite (PLAN-EDICION-LOCAL §5.6, R-MEDIR)
 //
 // La misma carga que la del almacén de registros (`photos/carga_test.go`): 50.000 fotos
-// en 200 álbumes, importadas con ImportarFoto como `cmd-local/photos` (original copiado y
+// en 200 álbumes, importadas con ImportarFoto como `local/apps/photos` (original copiado y
 // sus tres derivadas), aquí con su fecha de captura repartida en diez años y la posición
 // en una de cada diez. Se mide lo que hace Photos al arrancar —abrir la base y la primera
 // página de la línea de tiempo, y los años y los recuerdos que pide la galería— en frío
@@ -166,7 +166,7 @@ func TestCargaFototeca(t *testing.T) {
 	)
 }
 
-// abrirMidiendo es lo que hace `cmd-local/photos` al arrancar, cronometrado: abrir la
+// abrirMidiendo es lo que hace `local/apps/photos` al arrancar, cronometrado: abrir la
 // fototeca, la primera página y lo que pide la galería al lado (años y recuerdos).
 func abrirMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()

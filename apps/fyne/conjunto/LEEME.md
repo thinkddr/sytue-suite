@@ -6,14 +6,15 @@ Calcus, Diapos, CertiPDF, Cast, Bases y ERP dentro, y **Sytue Mail** (`cmd/mail`
 Contacts. Notepads, Drive y Photos fueron dentro y salieron (Drive y Photos, el
 2026-12-27): en esas tiendas son su propia app, como Calendar y Rooms. Android, el .dmg
 de Developer ID, Linux y Windows no cambian: cada `cmd/<app>` sigue siendo su propio
-binario y se comporta exactamente como hoy.
+binario, sin secciones.
 
 La etiqueta de compilación es `conjunto` (no `suite`, que choca con `sesion.Suite`).
 
 ## El contrato
 
 - **`conjunto.Seccion`** (en `secciones/<app>`, variable `Seccion`): `Producto` (la
-  clave del esquema, `sytue-<Producto>`), `Marca`, `Traductor`, `Widget` y
+  clave del esquema, `sytue-<Producto>`), `Marca`, `Traductor`, `Widget`,
+  `SinCuenta` (la app entera cuando no hay cuenta, `local/apps/<app>.Ejecutar`) y
   `Montar(*Contexto) (*Montada, error)`. Sin estado: lo que vive se crea en `Montar`.
 - **`conjunto.Contexto`**: lo que recibe `Montar`. `Suite` (la vista de la sesión de
   esa sección), `App`, `Traductor`, `Ventana` (la de verdad en `Solo`, un apoderado en
@@ -36,6 +37,10 @@ La etiqueta de compilación es `conjunto` (no `suite`, que choca con `sesion.Sui
   área útil al contenido. En macOS, además, el menú «Secciones» con ⌘1…⌘9. Cerrar
   pregunta a todas las montadas. Está en `ejecutar.go` (el anfitrión), `apoderado.go`
   (la ventana y el lienzo de cada sección) y `navegacion.go`.
+- **Sin cuenta** ([ADR 0116](../../../docs/decisions.md#0116)), `Solo` y `Ejecutar` no
+  llegan a abrir la sesión: `Solo` corre el `SinCuenta` de la sección
+  (`sincuenta.Correr`) y `Ejecutar`, los de todas, cada una con su app de Fyne y sus
+  ventanas (`sincuenta.CorrerVarias`). Una sección sin `SinCuenta` no sale en ese modo.
 - **`sesion`** (`sesion/secciones.go`, hecho por W1): `ConSecciones`, `Seccion`,
   `AbrirDentro`, `AlAbrirURLDe`, `AlAbrirFicheroDe`, `RutaPropiaDe`,
   `ConsumidorAlmacenamientoDe`, `PublicadorWidgetDe`. El anfitrión llama a

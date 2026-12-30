@@ -135,6 +135,9 @@ spec:
               value: "http://{{ .Release.Name }}-drive"
             # Sytue Bases: origen de datos de solo lectura de Calcus (ADR 0068). Raíz FIJA
             # e interna: el token de una conexión nunca se manda a un host que elija nadie.
+            # Pasarela de integraciones: el origen «aplicación conectada» de los datos externos.
+            - name: SYTUE_DOCS_INTEGRATIONS_URL
+              value: {{ .Values.config.integrationsUrl | default (printf "http://%s-integrations" .Release.Name) | quote }}
             - name: SYTUE_DOCS_BASES_URL
               value: "http://{{ .Release.Name }}-bases"
             # La papelera compartida con Drive (un documento y su fichero van juntos a

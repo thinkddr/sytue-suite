@@ -13,6 +13,8 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -72,14 +74,18 @@ func colorPista(n *html.Node) color.NRGBA {
 // sobre el papel es la misma tinta con alfa).
 func estiloPista(e Estilo, n *html.Node) Estilo {
 	c := colorPista(n)
+	movido := atributo(n, model.AtributoTrackMovido) != ""
 	e.Color = c
 	if n.DataAtom == atom.Ins {
-		e.Subrayado, e.Fondo = true, conAlfa(c, 0.1)
+		e.Subrayado, e.Raya, e.Fondo = true, efectos.Raya{}, conAlfa(c, 0.1)
+		if movido {
+			e.Raya.Clase = efectos.RayaDoble
+		}
 		return e
 	}
 	// El fondo que haya es el de una caja de FUERA (la inserción de otro): la opacidad
 	// del borrado no lo toca.
-	e.Tachado = true
+	e.Tachado, e.TachadoDoble = true, movido
 	e.Color.A = uint8(float32(e.Color.A)*0.75 + 0.5)
 	return e
 }
@@ -106,18 +112,45 @@ func pistaDe(c []*html.Node) *html.Node {
 }
 
 func mismaPista(a, b *html.Node) bool {
-	return esPista(a) && esPista(b) && a.DataAtom == b.DataAtom && atributo(a, "data-author-id") == atributo(b, "data-author-id")
+	return esPista(a) && esPista(b) && a.DataAtom == b.DataAtom && atributo(a, "data-author-id") == atributo(b, "data-author-id") &&
+		atributo(a, model.AtributoTrackMovido) == atributo(b, model.AtributoTrackMovido)
 }
 
 // propia dice si la runa i está en una inserción de ese autor aún sin aceptar.
 func (e *Edicion) propia(i int, a Autor) bool {
+	return e.enInsercion(i, a) || e.EsInsercionDe(i, a)
+}
+
+// enInsercion es propia sin contar lo que está marcado entero: el texto que se escriba al lado de una
+// ecuación no entra en su marca.
+func (e *Edicion) enInsercion(i int, a Autor) bool {
 	return slices.ContainsFunc(e.cadenas[i], func(n *html.Node) bool {
 		return esPista(n) && n.DataAtom == atom.Ins && atributo(n, "data-author-id") == a.ID
 	})
 }
 
+// EsInsercionDe dice si el objeto que ocupa la runa i lo ha insertado, entero, ese autor.
+func (e *Edicion) EsInsercionDe(i int, a Autor) bool {
+	n := e.objeto(i)
+	return n != nil && claseDeNodo(n) == model.MarcaInsercion && atributo(n, "data-author-id") == a.ID
+}
+
 func borrada(c []*html.Node) bool {
-	return slices.ContainsFunc(c, func(n *html.Node) bool { return esPista(n) && n.DataAtom == atom.Del })
+	return slices.ContainsFunc(c, func(n *html.Node) bool {
+		return esPista(n) && n.DataAtom == atom.Del || claseDeNodo(n) == model.MarcaBorrado
+	})
+}
+
+// marcaEntera marca un elemento como insertado o borrado entero (`marcarNodo`).
+func marcaEntera(n *html.Node, tipo string, a Autor, ts int64) {
+	model.AutorDeMarcas{Nombre: a.Nombre, ID: a.ID, TS: ts}.MarcarNodo(n, tipo)
+}
+
+// deMarcaEntera dice si lo borrado en la runa i se marca entero: una ecuación o una imagen, que en un
+// `<del>` no contarían.
+func (e *Edicion) deMarcaEntera(i int) bool {
+	n := e.objeto(i)
+	return n != nil && (esEcuacion(n) || n.DataAtom == atom.Img)
 }
 
 // InsertarRastreado es `trackInsert` con el cursor en pos: lo escrito va en una inserción
@@ -130,7 +163,7 @@ func (e *Edicion) InsertarRastreado(pos int, texto string, a Autor, ts int64) {
 		return
 	}
 	var cadena []*html.Node
-	if pos > 0 && e.propia(pos-1, a) && (!e.hayPendiente || e.pendienteEn != pos) {
+	if pos > 0 && e.enInsercion(pos-1, a) && (!e.hayPendiente || e.pendienteEn != pos) {
 		cadena = e.sinObjeto(pos - 1) // crece la suya, con su formato
 	} else {
 		cadena = slices.DeleteFunc(slices.Clone(e.hereda(pos)), esPista)
@@ -152,8 +185,9 @@ func (e *Edicion) InsertarRastreado(pos int, texto string, a Autor, ts int64) {
 // marcado con Retroceso (`atras`), detrás si no—, como el que «salta» lo borrado, y si ha cambiado algo.
 //
 // Lo que NO se marca, como en la web: lo que ya estaba borrado (el cursor lo salta), lo
-// que el propio autor insertó sin aceptar (se retira, sin más) y los saltos de línea e
-// imágenes, que en la web no tienen texto que envolver y se quitan.
+// que el propio autor insertó sin aceptar (se retira, sin más) y los saltos de línea y los
+// campos, que en la web no tienen texto que envolver y se quitan. Una ecuación y una imagen se marcan
+// enteras.
 func (e *Edicion) BorrarRastreado(desde, hasta int, a Autor, ts int64, atras bool) (int, bool) {
 	desde, hasta = max(0, min(desde, len(e.runas))), max(0, min(hasta, len(e.runas)))
 	if desde >= hasta {
@@ -167,6 +201,12 @@ func (e *Edicion) BorrarRastreado(desde, hasta int, a Autor, ts int64, atras boo
 		}
 		return j, false
 	}
+	if !slices.ContainsFunc(e.cadenas[desde:hasta], func(c []*html.Node) bool { return !borrada(c) }) {
+		if atras {
+			return desde, false
+		}
+		return hasta, false
+	}
 	marca := nuevaPista("del", a, ts)
 	var runas []rune
 	var cadenas [][]*html.Node
@@ -175,10 +215,14 @@ func (e *Edicion) BorrarRastreado(desde, hasta int, a Autor, ts int64, atras boo
 		c := e.cadenas[i]
 		if i >= desde && i < hasta {
 			switch {
-			case e.propia(i, a) || r == '\n' || r == ObjetoRuna:
+			case e.propia(i, a) || r == '\n' || r == ObjetoRuna && !e.deMarcaEntera(i):
 				continue // se quita
 			case !borrada(c):
-				c = append(slices.Clip(c), marca)
+				if e.deMarcaEntera(i) {
+					marcaEntera(e.objeto(i), "del", a, ts)
+				} else {
+					c = append(slices.Clip(c), marca)
+				}
 				if primera < 0 {
 					primera = len(runas)
 				}
@@ -199,7 +243,7 @@ func (e *Edicion) BorrarRastreado(desde, hasta int, a Autor, ts int64, atras boo
 		return i, true
 	}
 	_, j := e.racha(ultima, pistaDe(e.cadenas[ultima]))
-	return j, true
+	return max(j, ultima+1), true
 }
 
 // todoEn dice si todas las runas de [desde, hasta) llevan esa marca.
@@ -258,44 +302,39 @@ func (e *Edicion) fundirPistas() {
 
 // Cambio es un cambio rastreado: una fila del panel «Revisión» (`TrackedChange`).
 type Cambio struct {
-	Insercion bool
-	Autor     string
-	Texto     string
+	Clase model.ClaseMarca
+	Autor string
+	// Movido es que no es solo eso: ha cambiado de sitio, y se resuelve con su otra mitad.
+	Movido bool
+	// Texto es el de la marca, o la descripción de una imagen; "" si no tiene (una raya).
+	Texto string
 	// TS es el `data-ts` en milisegundos, o 0 si falta o no es una fecha (`trackTime`).
 	TS   int64
 	nodo *html.Node
 }
 
-// Cambios lista los cambios EN ORDEN DE DOCUMENTO, con el criterio de `scanTrackMarks`:
-// solo las marcas de texto llano, sin elementos dentro —Intro dentro de una inserción, o
-// una negrita sobre lo rastreado, las dejan fuera, también en la web—. El ordinal de cada
-// uno es su sitio en la lista.
+// Cambios lista los cambios EN ORDEN DE DOCUMENTO, con el criterio de [model.Marcas], que es el
+// de la web: el ordinal de cada uno es su sitio en la lista.
 func (d *Documento) Cambios() []Cambio {
-	var out []Cambio
-	var recorrer func(n *html.Node, prof int)
-	recorrer = func(n *html.Node, prof int) {
-		for h := n.FirstChild; h != nil && prof <= profundidadMax; h = h.NextSibling {
-			if esPista(h) && soloTexto(h) {
-				out = append(out, Cambio{
-					Insercion: h.DataAtom == atom.Ins, Autor: atributo(h, "data-author"),
-					Texto: textoDe(h), TS: selloDe(atributo(h, "data-ts")), nodo: h,
-				})
-				continue
-			}
-			recorrer(h, prof+1)
+	marcas := model.Marcas(d.raiz)
+	out := make([]Cambio, 0, len(marcas))
+	for _, n := range marcas {
+		texto := textoDe(n)
+		if texto == "" {
+			texto = atributo(n, "alt")
 		}
+		out = append(out, Cambio{
+			Clase: model.ClaseDeMarca(n), Autor: atributo(n, "data-author"), Texto: texto,
+			TS: selloDe(atributo(n, "data-ts")), Movido: atributo(n, model.AtributoTrackMovido) != "", nodo: n,
+		})
 	}
-	recorrer(d.raiz, 0)
 	return out
 }
 
-func soloTexto(n *html.Node) bool {
-	for h := n.FirstChild; h != nil; h = h.NextSibling {
-		if h.Type != html.TextNode {
-			return false
-		}
-	}
-	return true
+// RastrearFormato marca los bloques a los que les ha cambiado el formato desde `antes`, que es el
+// [Documento.HTML] de entonces.
+func (d *Documento) RastrearFormato(antes string, a Autor, ts int64) {
+	model.RastrearFormato(Parse(antes).raiz, d.raiz, model.AutorDeMarcas{Nombre: a.Nombre, ID: a.ID, TS: ts})
 }
 
 // maxSello es el último instante que admite un `Date` de JavaScript (8,64·10¹⁵ ms).
@@ -314,49 +353,41 @@ func selloDe(crudo string) int64 {
 // Aceptar deja el texto insertado y quita el borrado; rechazar, lo contrario. Dice si
 // había alguno.
 func (d *Documento) Resolver(aceptar bool) bool {
-	cs := d.Cambios()
-	for _, c := range cs {
-		resolver(c.nodo, aceptar)
+	marcas := model.Marcas(d.raiz)
+	for _, n := range marcas {
+		model.ResolverMarca(n, aceptar)
 	}
 	fundirTextos(d.raiz)
-	return len(cs) > 0
+	d.Asegurar() // aceptar el borrado de todo deja el folio sin un párrafo
+	return len(marcas) > 0
 }
 
 // ResolverCambio es `resolveTrackedChange`: solo el de ese ordinal; fuera de rango, nada.
 func (d *Documento) ResolverCambio(i int, aceptar bool) bool {
-	cs := d.Cambios()
-	if i < 0 || i >= len(cs) {
+	marcas := model.Marcas(d.raiz)
+	if i < 0 || i >= len(marcas) {
 		return false
 	}
-	padre := cs[i].nodo.Parent
-	resolver(cs[i].nodo, aceptar)
-	fundirTextos(padre)
+	model.ResolverMarca(marcas[i], aceptar)
+	fundirTextos(d.raiz)
+	d.Asegurar()
 	return true
 }
 
-// resolver deja lo que sobrevive de una marca (`resolvedContent`): su texto, al aceptar
-// una inserción o rechazar un borrado; nada, en los otros dos casos.
-func resolver(n *html.Node, aceptar bool) {
-	padre := n.Parent
-	if aceptar == (n.DataAtom == atom.Ins) {
-		for h := n.FirstChild; h != nil; h = n.FirstChild {
-			n.RemoveChild(h)
-			padre.InsertBefore(h, n)
-		}
-	}
-	padre.RemoveChild(n)
-}
-
 // Donde dice en qué runas del bloque está el cambio: de la primera a la última que lleva
-// su marca.
+// su marca. Un bloque marcado entero —o dentro de una fila, una lista o una tabla marcadas— las
+// lleva todas; una figura o una raya no tienen ninguna, y dan [0, 0).
 func (b Bloque) Donde(c Cambio) (desde, hasta int, ok bool) {
+	if b.dentroDe(c.nodo) {
+		return 0, len([]rune(b.Texto())), true
+	}
 	pos := 0
 	for _, t := range b.Tramos {
 		n := len([]rune(t.Texto))
 		if t.Salto || t.Objeto != "" {
 			n++
 		}
-		if slices.Contains(t.cadena, c.nodo) {
+		if t.nodo == c.nodo || slices.Contains(t.cadena, c.nodo) {
 			if !ok {
 				desde, ok = pos, true
 			}
@@ -365,4 +396,80 @@ func (b Bloque) Donde(c Cambio) (desde, hasta int, ok bool) {
 		pos += n
 	}
 	return desde, hasta, ok
+}
+
+// dentroDe dice si el bloque entero cae en ese elemento.
+func (b Bloque) dentroDe(n *html.Node) bool {
+	if !b.Tipo.EsTexto() && b.primero == n {
+		return true
+	}
+	for p := b.cont; p != nil; p = p.Parent {
+		if p == n {
+			return true
+		}
+	}
+	return false
+}
+
+// Pista es la marca de ELEMENTO en la que está algo: la clase y el color de su autor. Va aparte
+// de la letra —la de un `<ins>` sí es su letra— porque no es formato del texto: copiarlo o ver
+// «Subrayado» encendido en la cinta no la cuenta.
+type Pista struct {
+	Clase  model.ClaseMarca
+	Color  color.NRGBA
+	Movido bool
+}
+
+// pistaDeNodo es la de n sobre la que ya hubiera por fuera, como en `editor.css`: el color sale de
+// `data-track-color`, y dentro de algo que entra o sale entero su formato no dice nada.
+func pistaDeNodo(fuera Pista, n *html.Node) Pista {
+	clase := claseDeNodo(n)
+	if clase == "" || clase == model.MarcaFormato && fuera.Clase != "" {
+		return fuera
+	}
+	token := "avatar-1"
+	if v := atributo(n, model.AtributoTrackColor); reColorPista.MatchString(v) {
+		token = "avatar-" + v
+	}
+	return Pista{Clase: clase, Color: tokens.Color(token, tokens.Light), Movido: atributo(n, model.AtributoTrackMovido) != ""}
+}
+
+var reColorPista = expresion.Perezosa(`^[1-6]$`)
+
+// claseDeNodo es [model.ClaseDeMarca] sin las de texto.
+func claseDeNodo(n *html.Node) model.ClaseMarca {
+	if esPista(n) {
+		return ""
+	}
+	return model.ClaseDeMarca(n)
+}
+
+// atributoDeMarca dice si a es de los que una marca de elemento le añade a n, y apunta lo que no
+// se entienda del formato de antes: rechazarla lo pone en el documento.
+func atributoDeMarca(n *html.Node, a html.Attribute, motivos map[string]bool) bool {
+	if a.Namespace != "" || claseDeNodo(n) == "" {
+		return false
+	}
+	switch a.Key {
+	case "data-author", "data-author-id", "data-ts", model.AtributoTrackMovido:
+		return true
+	case model.AtributoTrackNodo:
+		return a.Val == "ins" || a.Val == "del"
+	case model.AtributoTrackColor:
+		return reColorPista.MatchString(a.Val)
+	case model.AtributoTrackAntes:
+		return entenderAntes(n, a.Val, motivos)
+	}
+	return false
+}
+
+func entenderAntes(n *html.Node, antes string, motivos map[string]bool) bool {
+	viejo := model.BloqueDe(antes, n.Parent)
+	if viejo == nil {
+		return false
+	}
+	padre := &html.Node{Type: html.ElementNode, DataAtom: n.Parent.DataAtom, Data: n.Parent.Data, Attr: n.Parent.Attr}
+	padre.AppendChild(viejo)
+	entender(padre, 0, motivos)
+	return true
 }

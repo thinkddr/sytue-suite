@@ -18,6 +18,12 @@
  * semana). Es un `slider` de tres pasos: ↑/↓ cambian, Inicio/Fin van al mes y a la agenda,
  * y el valor se anuncia con el nombre de la vista. En la semana la rejilla se pliega a la
  * fila del cursor; en la agenda desaparece y debajo va la agenda de siempre (`agenda`).
+ *
+ * EL DÍA es la hoja plegada a la semana, con sus HORAS debajo en vez de su lista
+ * (`horario`, la rejilla de TimeGrid): la tira de días dice dónde se está y lo que hay
+ * alrededor, y el asa sigue llevando al mes y a la agenda. El botón del título cambia
+ * entre la lista del día y sus horas.
+ *
  * Soltar o cambiar de vista anima la hoja, salvo con `prefers-reduced-motion`.
  *
  * Tocar un día lo ELIGE (no crea: crear es el «+» flotante, sobre el día elegido).
@@ -109,6 +115,10 @@ export interface MesCompactoProps {
   onPosicion: (p: PosicionAsa) => void;
   /** Lo que va bajo el asa en la agenda: la vista Agenda de siempre, ya montada. */
   agenda?: ComponentChildren;
+  /** La vista Día: sus horas, ya montadas, en vez de la lista. Va con `semana`. */
+  horario?: ComponentChildren;
+  /** El botón del título: de la lista del día a sus horas, y al revés. */
+  onConmutarHoras?: (() => void) | undefined;
   /** Aún no hay datos que enseñar: hoja sin puntos y esqueleto en la lista. */
   cargando: boolean;
   /** Refrescando con datos previos: la lista atenuada y ocupada. */
@@ -168,6 +178,8 @@ export function MesCompacto({
   posicion,
   onPosicion,
   agenda,
+  horario,
+  onConmutarHoras,
   cargando,
   atenuado = false,
   panel,
@@ -213,15 +225,11 @@ export function MesCompacto({
   // ---- El asa ----
   // `arrastre` es lo recorrido mientras el dedo lleva la hoja; null, en reposo.
   const [arrastre, setArrastre] = useState<number | null>(null);
-  // El asa tiene el dedo (desde que se apoya hasta que se levanta, aunque aún no se haya
-  // movido): ningún otro gesto de la página puede empezar mientras (`data-gesto-en-curso`,
-  // que `usePullToRefresh` respeta).
-  const [agarrada, setAgarrada] = useState(false);
   const muestrasRef = useRef<{ t: number; y: number }[]>([]);
   const anularToqueRef = useRef(false);
   const n = delMes.length;
   // Arrastrando, el alto que se ve: con el estirón elástico por debajo del mes (tirar
-  // del asa hacia abajo con la rejilla entera nunca refresca; cede y al soltar vuelve).
+  // del asa hacia abajo con la rejilla entera cede y al soltar vuelve).
   const alto = arrastre === null ? alturaHoja(posicion, n) : alturaVisible(posicion, arrastre, n);
   const { plegado, subida } = geometriaHoja(alto, n, filaCursor);
   const animar = arrastre === null ? ANIMADA : 'transition-none';
@@ -241,7 +249,6 @@ export function MesCompacto({
       const v = velocidadFinal(muestrasRef.current);
       muestrasRef.current = [];
       setArrastre(null);
-      setAgarrada(false);
       if (Math.abs(dy) < RECORRIDO_TOQUE) return; // es un toque: lo hace el clic
       anularToqueRef.current = true;
       const nueva = posicionAlSoltar(posicion, dy, v, n);
@@ -250,13 +257,12 @@ export function MesCompacto({
     onCancel: () => {
       muestrasRef.current = [];
       setArrastre(null);
-      setAgarrada(false);
     },
   });
   function onPointerDownAsa(e: PointerEvent): void {
     anularToqueRef.current = false;
     muestrasRef.current = [{ t: e.timeStamp, y: e.clientY }];
-    if (asa.iniciarArrastre(e, { y0: e.clientY })) setAgarrada(true);
+    asa.iniciarArrastre(e, { y0: e.clientY });
   }
   function onClickAsa(): void {
     // El clic que sigue a un arrastre no es un toque.
@@ -278,8 +284,11 @@ export function MesCompacto({
     e.preventDefault();
     if (nueva !== posicion) onPosicion(nueva);
   }
-  const nombreVista =
-    posicion === 'mes'
+  // Con el error en su sitio no hay horas: vuelve a ser la hoja que desplaza la página.
+  const enHoras = Boolean(horario) && !panel;
+  const nombreVista = horario
+    ? t('view.day')
+    : posicion === 'mes'
       ? t('view.month')
       : posicion === 'semana'
         ? t('view.week')
@@ -368,21 +377,42 @@ export function MesCompacto({
     e.stopPropagation();
   }
 
-  const titulo = fullDateLabel(locale, cursor);
+  // El título del día y, a su derecha, el botón que cambia entre su lista y sus horas. Es
+  // el mismo renglón en las dos: al conmutar no se mueve. El botón mide 44 con el dedo y
+  // los márgenes negativos lo absorben, así que no hace la fila más alta.
+  const encabezado = (
+    <div class="flex items-center gap-2 px-4 pt-4 pb-2">
+      <h2 id={idTitulo} class="text-text text-md min-w-0 flex-1 font-semibold">
+        {fullDateLabel(locale, cursor)}
+      </h2>
+      {onConmutarHoras ? (
+        <Button
+          variant="ghost"
+          size="sm"
+          iconOnly
+          class="-my-3 -mr-2"
+          aria-label={
+            horario ? t('view.week') : t('grid.openDay', { date: dayMonthLabel(locale, cursor) })
+          }
+          title={horario ? t('view.week') : t('view.day')}
+          onClick={onConmutarHoras}
+        >
+          <Icon name={horario ? 'list' : 'clock'} size={18} />
+        </Button>
+      ) : null}
+    </div>
+  );
   return (
     <div
       class={cx(
         'bg-surface flex flex-col',
-        enMes || posicion === 'semana' ? 'min-h-full' : 'h-full',
+        enHoras || posicion === 'agenda' ? 'h-full' : 'min-h-full',
       )}
     >
       {/* La hoja de la rejilla, sobre la lista con una sombra que las separa. Su alto es el
           de la posición (o el que lleva el dedo) y recorta: las semanas que no tocan suben
-          bajo las iniciales, y en la agenda sube todo.
-          `data-sin-refresco`: un gesto que EMPIEZA en la hoja (iniciales, rejilla, columna
-          de semana o asa) es del asa o del deslizar de mes, nunca de tirar para refrescar.
-          Refresca la lista de debajo, si está arriba del todo. */}
-      <div data-sin-refresco class="bg-surface relative z-10 shadow-[var(--shadow-sm)]">
+          bajo las iniciales, y en la agenda sube todo. */}
+      <div class="bg-surface relative z-10 shadow-[var(--shadow-sm)]">
         <div
           class={cx('overflow-hidden transition-[height]', animar)}
           style={{ height: `${alto}px` }}
@@ -495,7 +525,7 @@ export function MesCompacto({
         </div>
         {/* El asa: un `slider` de tres pasos, de abajo arriba mes · semana · agenda. Se
             arrastra (la hoja sigue al dedo), se toca (mes ↔ semana) o se maneja con el
-            teclado. `touch-none`: el dedo es suyo, ni desplaza ni tira para refrescar. */}
+            teclado. `touch-none`: el dedo es suyo, no desplaza. */}
         <div
           role="slider"
           tabIndex={0}
@@ -514,7 +544,6 @@ export function MesCompacto({
           onPointerUp={asa.onPointerUp}
           onPointerCancel={asa.onPointerCancel}
           onLostPointerCapture={asa.onLostPointerCapture}
-          data-gesto-en-curso={agarrada ? '' : undefined}
           class="sytue-focus-ring flex h-8 w-full cursor-grab touch-none items-center justify-center select-none focus-visible:outline-none active:cursor-grabbing pointer-coarse:min-h-[max(44px,2.75rem)]"
         >
           <span aria-hidden="true" class="bg-border-strong rounded-pill h-1 w-9" />
@@ -535,6 +564,26 @@ export function MesCompacto({
               agenda
             )}
           </div>
+        ) : enHoras ? (
+          // Las horas desplazan por su cuenta: la tira de días y el título se quedan. Sin
+          // datos aún, la misma rejilla vacía: la geometría no depende de ellos.
+          <section
+            aria-labelledby={idTitulo}
+            aria-busy={cargando || atenuado || undefined}
+            class={cx(
+              'flex min-h-0 flex-1 flex-col transition-opacity duration-150',
+              atenuado && 'opacity-60',
+            )}
+          >
+            {encabezado}
+            {cargando ? (
+              <span class="sr-only">{t('grid.loading')}</span>
+            ) : filas.length === 0 ? (
+              // Con los ojos, el día vacío se ve; quien oye la pantalla necesita leerlo.
+              <p class="sr-only">{t('day.noEvents')}</p>
+            ) : null}
+            <div class="border-border min-h-0 flex-1 border-t">{horario}</div>
+          </section>
         ) : (
           <section
             aria-labelledby={idTitulo}
@@ -546,9 +595,7 @@ export function MesCompacto({
               atenuado && 'opacity-60',
             )}
           >
-            <h2 id={idTitulo} class="text-text text-md px-4 pt-4 pb-2 font-semibold">
-              {titulo}
-            </h2>
+            {encabezado}
             {cargando ? (
               <>
                 <span class="sr-only">{t('grid.loading')}</span>

@@ -316,7 +316,7 @@ export const lv: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokuments ir izveidots.',
   'files.doc.createdWhere': 'Tas atrodams sānjoslas sadaļā “Dokumenti”.',
   'files.doc.failed': 'Dokumentu neizdevās izveidot.',
-  'files.new.bases': 'Sytue Bases skats',
+  'files.new.bases': 'Sytue Dashboards skats',
   'files.bases.prompt':
     'Ielīmējiet Sytue Drive piešķirta tikai lasāma savienojuma pilnvaru. Skats tiks saglabāts šajā mapē kā CSV.',
   'files.bases.confirm': 'Eksportēt šeit',

@@ -8,11 +8,18 @@
  * eventos de una serie recurrente no se arrastran (mover una instancia suelta es
  * otra ola): se editan con clic/Intro como hasta ahora. Solo Tailwind/tokens
  * @sytue/ui — hairlines 1px, sin degradados ni sombras pesadas (anti AI-slop).
+ *
+ * EN EL TELÉFONO (`telefono`) es la vista Día y va bajo la hoja de MesCompacto, que ya
+ * dice qué día es: sin cabecera de días ni conmutador de imantado, que con el dedo no hay
+ * qué imantar. El dedo desplaza en vertical, pasa de día en horizontal, abre un evento y,
+ * en un hueco, crea en esa media hora; el ratón sigue arrastrando como en escritorio. Lo
+ * que ocupa el día entero sube a la franja de arriba. Su pareja en Fyne es
+ * `apps/fyne/calendario/vistadiacompacta.go`.
  */
 import type { CSSProperties, JSX, TargetedPointerEvent } from 'preact';
 import type { Locale } from '@sytue/i18n';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { Icon, cx, usePointerDrag, useToast } from '@sytue/ui';
+import { Icon, cx, decidirDeslizamiento, usePointerDrag, useToast } from '@sytue/ui';
 import type { GridEvent } from './CalendarGrid.js';
 import {
   dayMonthLabel,
@@ -28,8 +35,11 @@ import {
 import { DiaDeSemana } from './DiaDeSemana.js';
 import { parseTransp, tieneRepeticion } from '../lib/ical.js';
 import {
+  cubreElDia,
   dayMinutes,
+  encuadreDia,
   layoutTimed,
+  minutoTocado,
   snapMin,
   DAY_MINUTES,
   MIN_EVENT_MIN,
@@ -55,11 +65,17 @@ const PX_PER_MIN = HOUR_PX / 60;
 const AIRE_ENCUADRE = 12;
 /** Alto a partir del cual un bloque enseña su lugar: una hora, donde caben las tres líneas. */
 const ALTO_CON_LUGAR = HOUR_PX;
+/** Alto a partir del cual, en el teléfono, el título puede ocupar dos líneas sin echar
+ *  fuera la hora y el lugar. Fyne, igual (`AltoDosLineas`). */
+const ALTO_DOS_LINEAS = 64;
 /** Lo que pide el título arriba sin que el borde de abajo le pise la letra: borde, `py-0.5`,
  *  una línea de `text-xs leading-tight` (15) y otra vez `py-0.5` y borde. Uno de 20 minutos
  *  ocupa 16 px: por debajo, el título va centrado. Fyne, igual (`yTituloBloque`). */
 const ALTO_TITULO_HOLGADO = 21;
 const TOTAL_PX = DAY_MINUTES * PX_PER_MIN;
+/** Más cerca que esto de la hora actual, el rótulo de la hora en punto se quita: la
+ *  pastilla lo pisaría a medias. Fyne, igual (`colocarHoraActual`). */
+const MIN_ENTRE_ROTULOS = 13;
 
 // Geometría de las barras de la franja «todo el día».
 // 24 de alto, como las barras del mes y las fichas con hora (WCAG 2.5.8).
@@ -68,6 +84,14 @@ const STRIP_BAR_INNER_H = 24; // alto pintado de la barra
 const STRIP_PAD = 4; // relleno vertical de la franja
 
 type PE = TargetedPointerEvent<HTMLDivElement>;
+
+/** Lo que la rejilla necesita saber cuando es el día del teléfono. */
+export interface DiaTelefono {
+  /** Un deslizamiento: 1 al día siguiente, −1 al anterior. */
+  onMoverDia: (delta: -1 | 1) => void;
+  /** Los eventos en pantalla aún no son los de este día: no se encuadra con ellos. */
+  cargando: boolean;
+}
 
 interface Props {
   /** Idioma ya negociado en el servidor: fechas y horas salen en su convención. */
@@ -101,6 +125,8 @@ interface Props {
   zonaExtra?: string | undefined;
   /** El hueco con la creación rápida abierta: sigue pintado mientras se escribe. */
   borrador?: { start: Date; end: Date } | null | undefined;
+  /** El día del teléfono, bajo la hoja de MesCompacto. `days` es entonces uno solo. */
+  telefono?: DiaTelefono | undefined;
 }
 
 interface TimedBlock {
@@ -178,10 +204,13 @@ export function TimeGrid({
   onOpenDay,
   zonaExtra = '',
   borrador = null,
+  telefono,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
+  const enTelefono = telefono !== undefined;
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const franjaRef = useRef<HTMLDivElement | null>(null);
   const regionRef = useRef<HTMLDivElement | null>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -220,29 +249,38 @@ export function TimeGrid({
         if (r.allDay) continue; // todo el día → barra en la franja, no en la rejilla
         const iv = dayMinutes(r.start, r.end, day);
         if (!iv) continue;
+        // En el teléfono, lo que ocupa el día entero va a la franja: aquí sería una
+        // columna de 24 horas que estrecha a todas las demás.
+        if (enTelefono && cubreElDia(iv)) continue;
         timedInput.push({ ...iv, event: r.ev, recurring: r.recurring });
       }
       return { day, timed: layoutTimed(timedInput) };
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, daysKey]);
+  }, [events, daysKey, enTelefono]);
 
   // Barras de la franja «todo el día»: los eventos de todo el día como barras
   // continuas que abarcan sus días del rango (apiladas sin solape). Memoizado.
   const allDayBars = useMemo<Segment<GridEvent>[]>(() => {
     const bars: Bar<GridEvent>[] = [];
     for (const ev of events) {
-      if (!/^\d{8}$/.test(ev.start)) continue;
+      const allDay = /^\d{8}$/.test(ev.start);
+      if (!allDay && !enTelefono) continue;
       const tz = parseTzid(ev.ical);
       const start = eventInstant(ev.start, tz);
       if (!start) continue;
-      const sp = barSpan(days, start, ev.end ? eventInstant(ev.end, tz) : null);
+      const end = ev.end ? eventInstant(ev.end, tz) : null;
+      if (!allDay) {
+        const iv = dayMinutes(start, end, days[0]!);
+        if (!iv || !cubreElDia(iv)) continue;
+      }
+      const sp = barSpan(days, start, end);
       if (!sp) continue;
       bars.push({ item: ev, start: sp.start, end: sp.end });
     }
     return sliceWeeks(assignRows(bars), 1, days.length)[0] ?? [];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [events, daysKey]);
+  }, [events, daysKey, enTelefono]);
 
   const stripRows = rowCount(allDayBars);
   const hasAllDay = allDayBars.length > 0;
@@ -265,15 +303,75 @@ export function TimeGrid({
   // del comienzo de la jornada (por defecto, las 08:00).
   useLayoutEffect(() => {
     const el = scrollRef.current;
-    if (!el) return;
+    if (!el || enTelefono) return;
     const focusMin = days.some(isToday) ? currentMinutes() : (jornada[0] - 1) * 60;
     el.scrollTop = Math.max(0, (focusMin - 60) * PX_PER_MIN - AIRE_ENCUADRE);
     // Solo al montar; navegar de semana conserva el desplazamiento.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // En el teléfono se encuadra CADA día, una vez y con sus eventos ya delante: si lo que
+  // importa se ve, no se mueve nada (`encuadreDia`). Mientras llegan los datos, la primera
+  // vez se pone en su sitio por defecto y así no arranca a medianoche.
+  const encuadradoRef = useRef<string | null>(null);
+  const abiertoRef = useRef(false);
+  const cargandoDia = telefono?.cargando ?? false;
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!el || !enTelefono || encuadradoRef.current === daysKey) return;
+    if (cargandoDia && abiertoRef.current) return;
+    const alto = el.clientHeight - (franjaRef.current?.offsetHeight ?? 0);
+    const visible =
+      encuadradoRef.current === null
+        ? null
+        : { startMin: el.scrollTop / PX_PER_MIN, endMin: (el.scrollTop + alto) / PX_PER_MIN };
+    const arriba = encuadreDia(
+      cargandoDia ? [] : layout[0]!.timed,
+      isToday(days[0]!) ? currentMinutes() : null,
+      visible,
+      Math.max(0, (jornada[0] - 1) * 60),
+    );
+    if (arriba !== null) el.scrollTop = Math.max(0, arriba * PX_PER_MIN - AIRE_ENCUADRE);
+    abiertoRef.current = true;
+    if (!cargandoDia) encuadradoRef.current = daysKey;
+    // `days` va en `daysKey`; la jornada solo decide el sitio de un día sin eventos.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enTelefono, daysKey, layout, cargandoDia]);
+
+  // --- El dedo en el teléfono ---------------------------------------------------
+  // `touch-pan-y`: lo vertical lo desplaza el navegador (y manda `pointercancel`); lo
+  // horizontal llega aquí y pasa de día. Ni crea arrastrando ni mueve eventos: eso es del
+  // ratón. Un toque sin deslizar acaba en su `click`, que abre el evento o crea en el hueco.
+  const dedoRef = useRef(false);
+  const gestoRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const anularClicRef = useRef(false);
+  function onDedoAbajo(e: PointerEvent): void {
+    dedoRef.current = enTelefono && e.pointerType !== 'mouse';
+    anularClicRef.current = false;
+    gestoRef.current = dedoRef.current ? { x: e.clientX, y: e.clientY, t: e.timeStamp } : null;
+  }
+  function onDedoArriba(e: PointerEvent): void {
+    const g = gestoRef.current;
+    gestoRef.current = null;
+    if (!g) return;
+    const ancho = regionRef.current?.getBoundingClientRect().width ?? 0;
+    const paso = decidirDeslizamiento(e.clientX - g.x, e.clientY - g.y, ancho, e.timeStamp - g.t);
+    if (paso === 0) return;
+    anularClicRef.current = true;
+    telefono?.onMoverDia(paso);
+  }
+  function onClicCaptura(e: MouseEvent): void {
+    if (!anularClicRef.current) return;
+    anularClicRef.current = false;
+    e.preventDefault();
+    e.stopPropagation();
+  }
+  function onClicHueco(e: MouseEvent, dayIdx: number): void {
+    if (dedoRef.current) crearDesde(dayIdx, minutoTocado(locate(e).min));
+  }
+
   /** Coordenadas del puntero → (columna de día, minuto crudo del día). */
-  function locate(e: Pick<PointerEvent, 'clientX' | 'clientY'>): { dayIdx: number; min: number } {
+  function locate(e: Pick<MouseEvent, 'clientX' | 'clientY'>): { dayIdx: number; min: number } {
     const el = regionRef.current;
     if (!el) return { dayIdx: 0, min: 0 };
     const r = el.getBoundingClientRect();
@@ -286,6 +384,7 @@ export function TimeGrid({
   // --- Inicio de gestos --------------------------------------------------------
 
   function startCreate(e: PE, dayIdx: number): void {
+    if (dedoRef.current) return;
     if (!arrastre.iniciarArrastre(e, null)) return;
     const anchor = snapMin(locate(e).min, snap);
     setDrag({ kind: 'create', dayIdx, anchorMin: anchor, curMin: anchor });
@@ -295,7 +394,7 @@ export function TimeGrid({
     // Botón no primario: sin arrastre. Recurrentes SÍ se arrastran; al soltar, el
     // padre pregunta el alcance (este / este y siguientes / todos). Los eventos de
     // un calendario de SOLO LECTURA (suscripción ICS) no se mueven.
-    if (block.event.readOnly) return;
+    if (block.event.readOnly || dedoRef.current) return;
     if (!arrastre.iniciarArrastre(e, null)) return;
     const rect = e.currentTarget.getBoundingClientRect();
     setDrag({
@@ -313,7 +412,7 @@ export function TimeGrid({
   }
 
   function startResize(e: PE, block: TimedBlock, dayIdx: number): void {
-    if (block.event.readOnly) return; // suscripción ICS: no redimensionable
+    if (block.event.readOnly || dedoRef.current) return; // suscripción ICS: no redimensionable
     if (!arrastre.iniciarArrastre(e, null)) return;
     setDrag({
       kind: 'resize',
@@ -368,6 +467,27 @@ export function TimeGrid({
     }
   }
 
+  /** Crea en ese hueco; sin `hasta`, con la duración de los ajustes. */
+  function crearDesde(
+    dayIdx: number,
+    lo: number,
+    hasta: number = Math.min(DAY_MINUTES, lo + duracion),
+  ): void {
+    const day = days[dayIdx]!;
+    const r = regionRef.current!.getBoundingClientRect();
+    const ancho = r.width / days.length;
+    onCreateRange(
+      dateAtMinute(day, lo),
+      dateAtMinute(day, hasta),
+      new DOMRect(
+        r.left + dayIdx * ancho,
+        r.top + lo * PX_PER_MIN,
+        ancho,
+        (hasta - lo) * PX_PER_MIN,
+      ),
+    );
+  }
+
   function onRegionUp(): void {
     const d = drag;
     if (!d) return;
@@ -375,21 +495,8 @@ export function TimeGrid({
     if (d.kind === 'create') {
       const lo = Math.min(d.anchorMin, d.curMin);
       const hi = Math.max(d.anchorMin, d.curMin);
-      const day = days[d.dayIdx]!;
       // Clic sin arrastre → evento de la duración de los ajustes; arrastre → el rango pintado.
-      const endMin = hi - lo < snap ? Math.min(DAY_MINUTES, lo + duracion) : hi;
-      const r = regionRef.current!.getBoundingClientRect();
-      const ancho = r.width / days.length;
-      onCreateRange(
-        dateAtMinute(day, lo),
-        dateAtMinute(day, endMin),
-        new DOMRect(
-          r.left + d.dayIdx * ancho,
-          r.top + lo * PX_PER_MIN,
-          ancho,
-          (endMin - lo) * PX_PER_MIN,
-        ),
-      );
+      crearDesde(d.dayIdx, lo, hi - lo < snap ? undefined : hi);
       return;
     }
     if (d.kind === 'move') {
@@ -416,7 +523,19 @@ export function TimeGrid({
   // La hora de la otra zona se calcula con el día que se mira (hoy, si está): dos países no
   // cambian de hora el mismo domingo, y la diferencia de esa semana no es la de siempre.
   const diaDeZona = days.find(isToday) ?? days[0]!;
-  const ciudad = zonaExtra.split('/').at(-1)!.replace(/_/g, ' ');
+  const pisaAhora = (h: number): boolean =>
+    mounted &&
+    days.some(isToday) &&
+    Math.abs(h * HOUR_PX - nowMin * PX_PER_MIN) < MIN_ENTRE_ROTULOS;
+  const rotuloZona = zonaExtra ? (
+    <div
+      data-zona-extra=""
+      title={zonaExtra}
+      class="sytue-meta-dense flex w-14 shrink-0 items-end justify-end px-1.5 py-1 text-right leading-tight break-words"
+    >
+      <span class="line-clamp-2 max-w-full">{zonaExtra.split('/').at(-1)!.replace(/_/g, ' ')}</span>
+    </div>
+  ) : null;
 
   return (
     <div class="bg-surface flex h-full flex-col">
@@ -425,17 +544,9 @@ export function TimeGrid({
         {/* Cabecera de días + franja de todo-el-día: fijas arriba al desplazar. Cristal,
             como la barra superior: en el traslúcido `bg-surface` es un velo, y las horas
             que pasan por debajo («07:00») se leían a través, encima de «15 min». */}
-        <div class="sytue-glass-surface bg-surface sticky top-0 z-30">
-          <div class="border-border flex border-b">
-            {zonaExtra ? (
-              <div
-                data-zona-extra=""
-                title={zonaExtra}
-                class="sytue-meta-dense flex w-14 shrink-0 items-end justify-end px-1.5 py-1 text-right leading-tight break-words"
-              >
-                <span class="line-clamp-2 max-w-full">{ciudad}</span>
-              </div>
-            ) : null}
+        <div ref={franjaRef} class="sytue-glass-surface bg-surface sticky top-0 z-30">
+          <div class={cx('border-border border-b', enTelefono ? 'hidden' : 'flex')}>
+            {enTelefono ? null : rotuloZona}
             <div class="flex w-14 shrink-0 flex-col items-center justify-center">
               <button
                 type="button"
@@ -527,11 +638,13 @@ export function TimeGrid({
               })}
             </div>
           </div>
-          {hasAllDay ? (
+          {/* En el teléfono, sin fila de días, la ciudad de la otra zona va aquí: sin ella
+              serían dos ejes de horas sin nombre. */}
+          {hasAllDay || (enTelefono && zonaExtra) ? (
             <div class="border-border flex border-b">
-              {zonaExtra ? <div class="w-14 shrink-0" /> : null}
+              {enTelefono ? rotuloZona : zonaExtra ? <div class="w-14 shrink-0" /> : null}
               <div class="sytue-meta-dense flex w-14 shrink-0 items-start justify-end px-1.5 py-1.5 text-right leading-tight">
-                {t('event.allDay')}
+                {hasAllDay ? t('event.allDay') : null}
               </div>
               {/* Barras continuas: cada evento de todo el día abarca sus días del
                   rango en una fila propia (apilado sin solape). */}
@@ -573,7 +686,7 @@ export function TimeGrid({
           ) : null}
           <div class="relative w-14 shrink-0">
             {Array.from({ length: 24 }, (_, h) =>
-              h === 0 ? null : (
+              h === 0 || pisaAhora(h) ? null : (
                 <span
                   key={h}
                   class="sytue-meta-dense absolute right-1.5 max-w-11 -translate-y-1/2 text-right leading-none tabular-nums"
@@ -601,8 +714,12 @@ export function TimeGrid({
           </div>
           <div
             ref={regionRef}
-            class="relative grid flex-1"
+            class={cx('relative grid flex-1', enTelefono && 'touch-pan-y')}
             style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
+            onPointerDownCapture={onDedoAbajo}
+            onPointerUpCapture={onDedoArriba}
+            onPointerCancelCapture={() => (gestoRef.current = null)}
+            onClickCapture={onClicCaptura}
             onPointerMove={arrastre.onPointerMove}
             onPointerUp={arrastre.onPointerUp}
             // En táctil, deslizar para DESPLAZAR la rejilla empieza siempre por un
@@ -618,6 +735,8 @@ export function TimeGrid({
               const hoyCol = isToday(day);
               const finDeSemanaCol = day.getDay() === 0 || day.getDay() === 6;
               return (
+                // El clic es el toque en un hueco; con el teclado se crea con la «c» o el «+».
+                // oxlint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
                 <div
                   key={day.getTime()}
                   class={cx(
@@ -629,6 +748,7 @@ export function TimeGrid({
                     backgroundImage: `repeating-linear-gradient(to bottom, var(--sytue-border) 0, var(--sytue-border) 1px, transparent 1px, transparent ${HOUR_PX / 2}px, color-mix(in srgb, var(--sytue-border) 42%, transparent) ${HOUR_PX / 2}px, color-mix(in srgb, var(--sytue-border) 42%, transparent) ${HOUR_PX / 2 + 1}px, transparent ${HOUR_PX / 2 + 1}px, transparent ${HOUR_PX}px)`,
                   }}
                   onPointerDown={(e) => startCreate(e, di)}
+                  onClick={(e) => onClicHueco(e, di)}
                 >
                   {/* Fuera de la jornada, la columna se atenúa: no se puede pulsar
                     distinto, solo se lee qué horas son de trabajo. */}
@@ -656,6 +776,8 @@ export function TimeGrid({
                         block={block}
                         day={day}
                         color={accentColor}
+                        enTelefono={enTelefono}
+                        porToque={() => dedoRef.current}
                         onSelect={(rect) => onSelectEvent(block.event, rect)}
                         onPointerDownBlock={(e) => startMove(e, block, di)}
                         onPointerDownResize={(e) => startResize(e, block, di)}
@@ -771,6 +893,8 @@ function EventBlock({
   block,
   day,
   color,
+  enTelefono,
+  porToque,
   onSelect,
   onPointerDownBlock,
   onPointerDownResize,
@@ -779,6 +903,10 @@ function EventBlock({
   block: TimedBlock;
   day: Date;
   color: string;
+  /** El día del teléfono: con alto de sobra, el título va en dos líneas. */
+  enTelefono: boolean;
+  /** ¿Lo ha pulsado un dedo? Entonces lo abre el clic: no hubo arrastre que lo hiciera. */
+  porToque: () => boolean;
   /** Abre la vista rápida anclada al rectángulo del bloque. */
   onSelect: (anchor: DOMRect) => void;
   onPointerDownBlock: (e: PE) => void;
@@ -799,9 +927,12 @@ function EventBlock({
       title={event.summary}
       onPointerDown={onPointerDownBlock}
       // Solo lectura (suscripción ICS): no arrastra, así que el clic nativo abre la
-      // vista rápida. Los editables la abren por el gesto (clic sin mover).
+      // vista rápida. Los editables la abren por el gesto (clic sin mover), salvo con el
+      // dedo en el teléfono, que no arrastra. Ese clic no baja al hueco: ahí se crea.
       onClick={(e) => {
-        if (event.readOnly) onSelect((e.currentTarget as HTMLElement).getBoundingClientRect());
+        if (porToque()) e.stopPropagation();
+        if (event.readOnly || porToque())
+          onSelect((e.currentTarget as HTMLElement).getBoundingClientRect());
       }}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
@@ -837,7 +968,8 @@ function EventBlock({
         <div class="flex min-w-0 items-center gap-1">
           <div
             class={cx(
-              'min-w-0 flex-1 truncate text-xs leading-tight font-semibold',
+              'min-w-0 flex-1 text-xs leading-tight font-semibold',
+              enTelefono && height >= ALTO_DOS_LINEAS ? 'line-clamp-2' : 'truncate',
               event.pasado && 'text-text-muted font-medium',
               event.rechazado && 'line-through',
             )}

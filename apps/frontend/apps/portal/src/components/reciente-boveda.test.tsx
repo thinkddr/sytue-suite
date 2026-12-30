@@ -80,7 +80,6 @@ test('Reciente no dispara la carga de Drive si enDispositivo no incluye drive', 
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={dueno}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={async () => {
@@ -131,7 +130,6 @@ test('Reciente mezcla los ficheros de la bóveda por fecha, respeta fijados/quit
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={dueno}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={async (o) => {
@@ -195,7 +193,6 @@ test('Reciente oculta el aviso entero cuando Drive era el único producto pendie
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={dueno}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={async () => {
@@ -225,7 +222,6 @@ test('Reciente calla si la bóveda está bloqueada o falla y mantiene Drive en e
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={dueno}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={async () => {
@@ -267,7 +263,6 @@ test('Reciente aborta la lectura al desmontar o cambiar de sesión y limpia los 
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={{ sujeto: 'ana', org: 'acme' }}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={cargador}
@@ -280,7 +275,6 @@ test('Reciente aborta la lectura al desmontar o cambiar de sesión y limpia los 
   await pintar(
     <Reciente
       locale="es"
-      forma="carril"
       dueno={{ sujeto: 'luis', org: 'beta' }}
       hrefDrive="https://drive.sytue.test"
       cargarDriveBoveda={cargador}

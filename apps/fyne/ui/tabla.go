@@ -72,16 +72,11 @@ var AltoVacio = 2*(10*0.25*tema.Rem) + tema.TextoBase.Linea
 // y el `border-b` de abajo. Sigue la línea tipográfica cuando cambia la raíz.
 var AltoCabeceraTabla = 2*AltoCelda + tema.TextoXS.Linea + tema.Borde
 
-// AltoFilaTabla() es `py-2.5` más la caja de `text-base` y el `border-b`.
+// AltoFilaTabla es `py-2.5` más la caja de `text-base` y el `border-b`.
 //
 // El número sale de Table.tsx (`px-3 py-2.5 text-base` en el `td`) y no de esta
 // implementación: 2,5 × 0.25rem por lado y 1,375rem de caja.
-//
-// Es una función porque el relleno es de la FORMA: en Marco la fila lleva un píxel más
-// por arriba y por abajo (`py-[calc(0.625rem + var(--sytue-row-grow))]`).
-func AltoFilaTabla() float32 {
-	return 2*(AltoCelda+tema.Forma("row-grow")) + tema.TextoBase.Linea + tema.Borde
-}
+var AltoFilaTabla = 2*AltoCelda + tema.TextoBase.Linea + tema.Borde
 
 // ColumnaTabla es una columna de Table.tsx.
 type ColumnaTabla struct {
@@ -283,9 +278,9 @@ type tablaRenderer struct {
 // MinSize es el contenedor con su cabecera y una fila: lo que ocupa una tabla con un
 // solo resultado. El alto real lo pone quien la coloca, como el `overflow` de la web.
 func (r *tablaRenderer) MinSize() fyne.Size {
-	alto := 2*tema.Borde + AltoCabeceraTabla + AltoFilaTabla()
+	alto := 2*tema.Borde + AltoCabeceraTabla + AltoFilaTabla
 	if r.pie != nil {
-		alto += AltoFilaTabla()
+		alto += AltoFilaTabla
 	}
 	return fyne.NewSize(2*tema.Borde+ColCasillaTabla, alto)
 }
@@ -304,7 +299,7 @@ func (r *tablaRenderer) Layout(t fyne.Size) {
 
 	altoCuerpo := t.Height - tema.Borde - y
 	if r.pie != nil {
-		altoCuerpo -= AltoFilaTabla()
+		altoCuerpo -= AltoFilaTabla
 	}
 	altoCuerpo = max(altoCuerpo, 0)
 
@@ -323,7 +318,7 @@ func (r *tablaRenderer) Layout(t fyne.Size) {
 	y += altoCuerpo
 
 	if r.pie != nil {
-		r.pie.Resize(fyne.NewSize(dentro, AltoFilaTabla()))
+		r.pie.Resize(fyne.NewSize(dentro, AltoFilaTabla))
 		r.pie.Move(fyne.NewPos(tema.Borde, y))
 	}
 }
@@ -625,7 +620,7 @@ func (r *filaTablaRenderer) rearmar() {
 // MinSize es la que decide el alto de fila de todo el `widget.List`: la lista toma el
 // MinSize del objeto que devuelve CreateItem y lo aplica a todas.
 func (r *filaTablaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla())
+	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla)
 }
 
 func (r *filaTablaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -720,7 +715,7 @@ func (r *filaTablaRenderer) Refresh() {
 	// El texto ya colocado hay que volver a repartirlo: la fila se recicla con
 	// contenidos de anchos distintos y el truncado depende de ellos.
 	if r.ultimoAncho > 0 {
-		r.Layout(fyne.NewSize(r.ultimoAncho, AltoFilaTabla()))
+		r.Layout(fyne.NewSize(r.ultimoAncho, AltoFilaTabla))
 	}
 	for _, o := range r.objetos {
 		o.Refresh()
@@ -772,7 +767,7 @@ type pieTablaRenderer struct {
 }
 
 func (r *pieTablaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla())
+	return fyne.NewSize(ColCasillaTabla, AltoFilaTabla)
 }
 
 func (r *pieTablaRenderer) Objects() []fyne.CanvasObject { return r.objetos }

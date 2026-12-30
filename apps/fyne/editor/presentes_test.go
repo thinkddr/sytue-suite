@@ -57,8 +57,8 @@ func TestLosAvataresDeLaCabecera(t *testing.T) {
 			t.Errorf("el %d no lleva el color de su cursor", i)
 		}
 	}
-	if d := c.presentes.Position().X + c.presentes.Size().Width; d > c.deshacer.Position().X {
-		t.Errorf("acaban en %v y el botón de deshacer empieza en %v", d, c.deshacer.Position().X)
+	if d := c.presentes.Position().X + c.presentes.Size().Width; d > c.comentarios.Position().X {
+		t.Errorf("acaban en %v y el botón de comentarios empieza en %v", d, c.comentarios.Position().X)
 	}
 	if ruta := os.Getenv("SYTUE_CAPTURA_PRESENTES"); ruta != "" {
 		f, err := os.Create(ruta)

@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/consulta"
 )
 
@@ -31,6 +32,7 @@ var (
 
 	iconoOrigen = map[string]iconos.Icono{
 		consulta.OrigenBases: iconos.BaseDeDatos, consulta.OrigenPostgres: iconos.BaseDeDatos,
+		consulta.OrigenMySQL: iconos.BaseDeDatos, consulta.OrigenSQLServer: iconos.BaseDeDatos,
 		consulta.OrigenREST: iconos.Globo, consulta.OrigenPasarela: iconos.Nube,
 	}
 	// origenesNuevos son los que se pueden conectar desde aquí.
@@ -38,6 +40,8 @@ var (
 		{consulta.OrigenBases, "extdata.source.bases.desc", "extdata.source.bases.note"},
 		{consulta.OrigenREST, "extdata.source.api.desc", "extdata.source.api.note"},
 		{consulta.OrigenPostgres, "extdata.source.pg.desc", "extdata.source.pg.note"},
+		{consulta.OrigenMySQL, "extdata.source.pg.desc", "extdata.source.pg.note"},
+		{consulta.OrigenSQLServer, "extdata.source.pg.desc", "extdata.source.pg.note"},
 	}
 	// credenciales son las formas de acreditarse ante una API: su rótulo (el de OAuth2 es el
 	// nombre del estándar), su explicación, y cómo se llama su secreto y dónde está.
@@ -52,12 +56,21 @@ var (
 
 type credencial struct{ auth, clave, ayuda, secreto, donde string }
 
+// claseDeTextos es la clase cuyos rótulos valen para ese origen: las bases de datos los
+// comparten.
+func claseDeTextos(clase string) string {
+	if consulta.EsSQL(clase) {
+		return consulta.OrigenPostgres
+	}
+	return clase
+}
+
 // pasos son los del asistente: el de acceso solo sale si el origen se está conectando ahora.
 func (x *traerDatos) pasos() []ui.PasoAsistente {
 	conVista := func() bool { return x.vista != nil }
-	acceso := map[string]string{
-		consulta.OrigenBases: "extdata.access.description.bases", consulta.OrigenREST: "extdata.access.description.credentials",
-		consulta.OrigenPostgres: "extdata.access.description.credentials",
+	acceso := "extdata.access.description.credentials"
+	if x.clase() == consulta.OrigenBases {
+		acceso = "extdata.access.description.bases"
 	}
 	pasos := []ui.PasoAsistente{{
 		Titulo: x.t("extdata.step.source"), Encabezado: x.t("extdata.source.heading"), Descripcion: x.t("extdata.source.intro"),
@@ -66,7 +79,7 @@ func (x *traerDatos) pasos() []ui.PasoAsistente {
 	cuerpos := []func() fyne.CanvasObject{x.cuerpoOrigen}
 	if x.nuevo() {
 		pasos = append(pasos, ui.PasoAsistente{
-			Titulo: x.t("extdata.step.access"), Encabezado: x.t("extdata.access.heading." + x.clase()), Descripcion: x.t(acceso[x.clase()]),
+			Titulo: x.t("extdata.step.access"), Encabezado: x.t("extdata.access.heading." + claseDeTextos(x.clase())), Descripcion: x.t(acceso),
 			RotuloSiguiente: x.t("extdata.access.next"), PuedeSeguir: x.conexionLista, AlSiguiente: x.conectar,
 		})
 		cuerpos = append(cuerpos, x.cuerpoAcceso)
@@ -149,7 +162,7 @@ func (x *traerDatos) cuerpoOrigen() fyne.CanvasObject {
 	}
 	grupo := append(make([]fyne.CanvasObject, 0, 1+len(origenesNuevos)), leyenda("extdata.connectNew"))
 	for _, o := range origenesNuevos {
-		grupo = append(grupo, x.tarjeta(nuevoOrigen+o.clase, x.t(claveOrigen[o.clase]), x.t(o.desc), x.t(o.nota), iconoOrigen[o.clase]))
+		grupo = append(grupo, x.tarjeta(nuevoOrigen+o.clase, x.lz.nombreOrigen(o.clase), x.t(o.desc), x.t(o.nota), iconoOrigen[o.clase]))
 	}
 	filas = append(filas, columnaDe(hueco, grupo...))
 	if c := x.enUso(); c != nil && c.Editable() {
@@ -198,9 +211,9 @@ func (x *traerDatos) cuerpoAcceso() fyne.CanvasObject {
 		return columnaDe(tema.Espacio(5), x.campoAcceso(nombre, x.t("extdata.bases"), &f.Nombre, true, ""),
 			secreto(x.t("extdata.bases.token"), "extdata.bases.tokenHint"))
 	}
-	filas := []fyne.CanvasObject{x.campoAcceso(nombre, x.t("extdata.field.name.placeholder."+f.Clase), &f.Nombre, true, "extdata.field.name.hint")}
+	filas := []fyne.CanvasObject{x.campoAcceso(nombre, x.t("extdata.field.name.placeholder."+claseDeTextos(f.Clase)), &f.Nombre, true, "extdata.field.name.hint")}
 	rotulo, donde := x.t("extdata.secret.password"), "extdata.secret.hint.postgres"
-	if f.Clase == consulta.OrigenPostgres {
+	if consulta.EsSQL(f.Clase) {
 		filas = append(filas, x.camposDePostgres()...)
 	} else {
 		cual := max(slices.IndexFunc(credenciales, func(c credencial) bool { return c.auth == f.Auth }), 0)
@@ -218,12 +231,13 @@ func (x *traerDatos) cuerpoAcceso() fyne.CanvasObject {
 
 func (x *traerDatos) camposDePostgres() []fyne.CanvasObject {
 	f := &x.conexion
-	cifrado := x.selector("acceso cifrado", x.t("extdata.field.sslmode"), consulta.ModosCifrado, max(slices.Index(consulta.ModosCifrado, f.Cifrado), 0),
-		func(i int) { x.conexion.Cifrado = consulta.ModosCifrado[i]; x.pintar() })
+	modos := consulta.ModosCifrado(f.Clase)
+	cifrado := x.selector("acceso cifrado", x.t("extdata.field.sslmode"), modos, max(slices.Index(modos, f.Cifrado), 0),
+		func(i int) { x.conexion.Cifrado = modos[i]; x.pintar() })
 	return []fyne.CanvasObject{
 		enFila([]float32{0, tema.Espacio(28)},
 			x.campoAcceso("extdata.field.host", x.t("extdata.field.host.placeholder"), &f.Servidor, true, "extdata.field.host.hint"),
-			x.campoAcceso("extdata.field.port", "5432", &f.Puerto, false, "")),
+			x.campoAcceso("extdata.field.port", consulta.PuertoDe(f.Clase), &f.Puerto, false, "")),
 		enFila([]float32{0, 0},
 			x.campoAcceso("extdata.field.database", "", &f.Base, true, ""),
 			x.campoAcceso("extdata.field.username", "", &f.Usuario, true, "extdata.field.user.hint")),
@@ -366,7 +380,7 @@ func (x *traerDatos) camposDeConsulta() []fyne.CanvasObject {
 			ui.GrupoCampo(conjunto.Rotulo, false, conjunto, x.t("extdata.field.dataset.hint"), ""),
 			ui.GrupoCampo(texto.Rotulo, false, texto, x.t("extdata.q.generic"), ""),
 		}
-	case consulta.OrigenPostgres:
+	case consulta.OrigenPostgres, consulta.OrigenMySQL, consulta.OrigenSQLServer:
 		sql := piezaDe(&x.controlesDatos, "consulta sql", func() *ui.AreaTexto { return ui.NuevaAreaTexto(x.t("extdata.field.sqlExample")) })
 		sql.Rotulo, sql.Filas = x.t("extdata.field.sql"), 5
 		atar(&sql.Entrada, func() *string { return &x.que.SQL }, cambia)
@@ -480,7 +494,7 @@ func (x *traerDatos) cuerpoResumen() fyne.CanvasObject {
 	}
 	resumen := ui.NuevoResumen(x.tr,
 		ui.FilaResumen{Clave: x.t("extdata.summary.source"), Valor: origen, AlEditar: func() { x.paso = 0; x.pintar() }},
-		ui.FilaResumen{Clave: x.t("extdata.summary.what"), Valor: x.queSeTrae(vacio), Mono: x.clase() == consulta.OrigenPostgres, AlEditar: func() { x.paso--; x.pintar() }},
+		ui.FilaResumen{Clave: x.t("extdata.summary.what"), Valor: x.queSeTrae(vacio), Mono: consulta.EsSQL(x.clase()), AlEditar: func() { x.paso--; x.pintar() }},
 		ui.FilaResumen{Clave: x.t("layout.size"), Valor: x.t("extdata.summary.sizeValue", medida(filas))},
 		ui.FilaResumen{Clave: x.t("extdata.summary.credentials"), Valor: x.t(credencial)},
 	)
@@ -492,14 +506,14 @@ func (x *traerDatos) cuerpoResumen() fyne.CanvasObject {
 		err = x.t("extdata.review.targetError")
 	}
 	destino.Invalida = err != ""
-	opciones, cual := make([]string, len(EstilosTabla)), 0
-	for i, e := range EstilosTabla {
+	opciones, cual := make([]string, len(aspecto.EstilosTabla)), 0
+	for i, e := range aspecto.EstilosTabla {
 		opciones[i] = x.t(e.Clave)
 		if e.ID == x.estilo {
 			cual = i
 		}
 	}
-	estilo := x.selector("estilo", x.t("extdata.review.style"), opciones, cual, func(i int) { x.estilo = EstilosTabla[i].ID; x.pintar() })
+	estilo := x.selector("estilo", x.t("extdata.review.style"), opciones, cual, func(i int) { x.estilo = aspecto.EstilosTabla[i].ID; x.pintar() })
 	w := min(tema.Espacio(52), x.ancho)
 	return columnaDe(tema.Espacio(4), resumen,
 		container.New(&filaDeCampos{anchos: []float32{w, w}, hueco: tema.Espacio(3)},
@@ -522,7 +536,7 @@ func (x *traerDatos) queSeTrae(vacio string) string {
 			return x.lz.textoProcedencia(*x.vista.Procedencia)
 		}
 		return x.t("extdata.summary.what.bases")
-	case consulta.OrigenPostgres:
+	case consulta.OrigenPostgres, consulta.OrigenMySQL, consulta.OrigenSQLServer:
 		return oVacio(strings.TrimSpace(x.que.SQL))
 	case consulta.OrigenPasarela:
 		var partes []string

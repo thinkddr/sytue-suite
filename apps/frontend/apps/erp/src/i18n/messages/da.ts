@@ -248,7 +248,7 @@ export const da: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Den handling kan ikke anvendes på flere poster på én gang.',
   'error.code.noIds': 'Vælg mindst én post.',
   'error.code.invalidBasesConnection':
-    'Den Sytue Bases-forbindelse gælder ikke for ERP: Den er måske tilbagekaldt, udløbet eller hører til et andet produkt eller en anden organisation.',
+    'Den Sytue Dashboards-forbindelse gælder ikke for ERP: Den er måske tilbagekaldt, udløbet eller hører til et andet produkt eller en anden organisation.',
   'error.code.attachmentType':
     'Upload en PDF, et billede (JPEG, PNG eller WebP) eller XML-filen fra en e-faktura.',
   'error.code.attachmentTooLarge': 'Filen er større end 10 MB.',

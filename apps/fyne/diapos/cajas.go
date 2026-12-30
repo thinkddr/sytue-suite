@@ -8,6 +8,8 @@ import (
 	"math"
 	"slices"
 	"strconv"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 )
 
 // Las operaciones de SlidesCanvas.tsx sobre las CAJAS de una diapositiva: borrar,
@@ -204,9 +206,16 @@ func (m *Modelo) Desplazar(i int, ids []string, dx, dy float64) bool {
 // Redimensionar pone ancho y alto a la caja con los topes de la web: un mínimo de 4 %
 // y sin salirse del lienzo.
 func (m *Modelo) Redimensionar(i int, id string, w, h float64) {
-	if c := m.caja(i, id); c != nil {
-		c.W, c.H = min(max(w, 4), 100-c.X), min(max(h, 4), 100-c.Y)
+	c := m.caja(i, id)
+	if c == nil {
+		return
 	}
+	if g, alto := GiroDe(*c), float64(m.AltoEscenario()); g != 0 { // creciendo desde la esquina opuesta
+		dx, dy := dibujo.Girar((w-c.W)/100*float64(AnchoEscenario), (h-c.H)/100*alto, g)
+		redimensionarGirada(c, *c, dx, dy, alto)
+		return
+	}
+	c.W, c.H = min(max(w, ladoMinimo), 100-c.X), min(max(h, ladoMinimo), 100-c.Y)
 }
 
 // Organizar aplica una operación de «Organizar» a la selección efectiva: front,
@@ -287,10 +296,32 @@ func (m *Modelo) PonerRelleno(i int, id, color string) {
 	}
 }
 
+// PonerForma cambia una forma por otra, que se queda con su texto, su tamaño y sus colores.
+func (m *Modelo) PonerForma(i int, id, forma string) {
+	if c := m.caja(i, id); c != nil {
+		c.Forma = forma
+	}
+}
+
 // PonerTrazo es el color del borde de una forma.
 func (m *Modelo) PonerTrazo(i int, id, color string) {
 	if c := m.caja(i, id); c != nil {
 		c.Trazo = color
+	}
+}
+
+// AlternarPuntaDeLinea pone o quita la punta de un extremo de una línea; con la del final es una
+// flecha.
+func (m *Modelo) AlternarPuntaDeLinea(i int, id string, inicio bool) {
+	c := m.caja(i, id)
+	switch {
+	case c == nil || !esLinea(*c):
+	case inicio:
+		c.PuntaInicio = siCierto(!cierto(c.PuntaInicio))
+	case c.Forma == "arrow":
+		c.Forma = "line"
+	default:
+		c.Forma = "arrow"
 	}
 }
 
@@ -301,11 +332,7 @@ func (m *Modelo) PonerTipoGrafico(i int, id, clase string) {
 	if c == nil || c.Grafico == nil {
 		return
 	}
-	if tipo, ok := varianteDe[clase]; ok {
-		c.Grafico.Tipo, c.Grafico.Variante = tipo, clase
-	} else if slices.Contains([]string{"bar", "line", "pie"}, clase) {
-		c.Grafico.Tipo, c.Grafico.Variante = clase, ""
-	}
+	c.Grafico.PonerClase(clase)
 }
 
 // girarCajas es `girarCajas` de la web: suma grados al giro de cada caja, sobre su centro; 0

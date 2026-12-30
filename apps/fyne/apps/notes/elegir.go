@@ -52,6 +52,7 @@ func (m *Maquetado) franjas(a, b Pos, salto float32) []trozoElegido {
 func (p *Prosa) Elegible() *ui.Elector {
 	if p.elector == nil {
 		p.elector, p.capaElector = ui.NuevoElector(textoDeProsa{p}, p)
+		p.elector.EnlaceEn = p.enlaceEn
 	}
 	return p.elector
 }

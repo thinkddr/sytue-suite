@@ -27,10 +27,16 @@
 "widgets.recent" = "Πρόσφατα";
 "widgets.albums" = "Άλμπουμ";
 "widgets.noEventsToday" = "Τίποτα στο πρόγραμμα για σήμερα.";
+"widgets.noUpcoming" = "Κανένα επερχόμενο συμβάν";
+"widgets.events" = "Σημερινά συμβάντα";
+"widgets.withEvents" = "Με συμβάντα";
+"widgets.toSign" = "Για υπογραφή";
 "widgets.greetingMorning" = "Καλημέρα";
 "widgets.greetingAfternoon" = "Καλό απόγευμα";
 "widgets.greetingEvening" = "Καλησπέρα";
 "widgets.complete" = "Ολοκλήρωση";
+"widgets.sampleMeeting" = "Συνάντηση ομάδας";
+"widgets.sampleLunch" = "Μεσημεριανό";
 "app.bases.description" = "Συνεργατικοί σχεσιακοί πίνακες";
 "app.sheets.description" = "Υπολογιστικά φύλλα";
 "app.calendar.description" = "Εκδηλώσεις, υπενθυμίσεις και προσκλήσεις";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Φωτογραφίες, άλμπουμ και επεξεργασία";
 "app.rooms.description" = "Κανάλια, μηνύματα και κλήσεις";
 "dataflow.item.files" = "Αρχεία";
-"dataflow.item.events" = "Ημερολόγιο";
 "dataflow.item.documents" = "Έγγραφα";
 "dataflow.item.contacts" = "Επαφές";
 "widgets.updatedAgo" = "Ενημερώθηκε %@";

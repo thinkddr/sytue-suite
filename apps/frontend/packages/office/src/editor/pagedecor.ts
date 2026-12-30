@@ -23,6 +23,7 @@
  */
 import { isLocale } from '@sytue/i18n';
 import type { DocsKey, DocsT } from '../i18n';
+import { leerLineas, lineasEscritas } from './canvas/lineas';
 import { PAGE_W, PAGE_H } from './canvas/metrics';
 import type { PageSetup } from './types';
 
@@ -68,6 +69,8 @@ export const PAGINA_POR_DEFECTO: PageSetup = {
   height: undefined,
   margins: undefined,
   lang: undefined,
+  lineas: undefined,
+  guiones: undefined,
 };
 
 /** Ancho y alto del folio, ya orientados. */
@@ -90,15 +93,17 @@ export function paginaHtml(p: PageSetup): string {
   const m = margenesPagina(p);
   const d = PAGINA_POR_DEFECTO;
   const lang = isLocale(p.lang) ? p.lang : undefined;
-  if (w === PAGE_W && h === PAGE_H && m.every((x) => x === d.margin) && !p.color && !lang)
-    return '';
+  const deSiempre = w === PAGE_W && h === PAGE_H && m.every((x) => x === d.margin);
+  if (deSiempre && !p.color && !lang && !p.lineas && !p.guiones) return '';
   const color =
     p.color && /^#[0-9a-f]{6}$/i.test(p.color) ? ` data-color="${p.color.toUpperCase()}"` : '';
   // Detrás del color y en este orden: es el mismo HTML que escribe rico (PonerPaginaDoc).
   const idioma = lang ? ` data-lang="${lang}"` : '';
+  const guiones = p.guiones ? ' data-guiones="auto"' : '';
+  const lineas = p.lineas ? ` data-lineas="${lineasEscritas(p.lineas)}"` : '';
   return (
     `<div data-sytue-page="" data-width="${redondo(w)}" data-height="${redondo(h)}" ` +
-    `data-margins="${m.map(redondo).join(' ')}"${color}${idioma} contenteditable="false" aria-hidden="true"></div>`
+    `data-margins="${m.map(redondo).join(' ')}"${lineas}${color}${idioma}${guiones} contenteditable="false" aria-hidden="true"></div>`
   );
 }
 
@@ -138,6 +143,8 @@ export function leerPagina(el: Element | null): PageSetup {
   // Un idioma que no es de la suite no se entiende: el folio va en el de la interfaz.
   const lang = el.getAttribute('data-lang');
   if (isLocale(lang)) p.lang = lang;
+  p.lineas = leerLineas(el.getAttribute('data-lineas'));
+  if (el.getAttribute('data-guiones') === 'auto') p.guiones = true;
   return p;
 }
 
@@ -242,8 +249,7 @@ const DEFAULT_TEXT_SIZE = 120;
 const DEFAULT_IMAGE_SIZE = 60;
 
 /** Lienzo del mosaico = folio A4 vertical @96dpi; una marca por alto de página.
- *  ponytail: alto fijo A4; en apaisado/otros tamaños el mosaico no cuadra por
- *  página (como encabezado/pie y numeración, que asumen folio continuo). */
+ *  ponytail: alto fijo A4 en el export; en el lienzo, cada hoja estira la suya (Paginas.tsx). */
 export const WATERMARK_TILE_W = PAGE_W;
 export const WATERMARK_TILE_H = PAGE_H;
 
@@ -422,10 +428,8 @@ export const sanitizePageBorderSpec = (raw: {
  * var(--doc-page-margin); reserva 96px para el export autocontenido), sin
  * capturar ratón. Cadena pura para `style="…"`; la cubre el self-test.
  *
- * ponytail: un ÚNICO recuadro sobre el folio continuo, no un marco por página
- * (sin arista superior/inferior en los saltos de un documento multipágina);
- * coherente con la numeración y el encabezado/pie, que ya asumen folio continuo.
- * Marco real por página cuando el lienzo tenga cortes de verdad (fase 2).
+ * En el lienzo, el de cada hoja lo pinta Paginas.tsx con este mismo estilo; esta capa es la que
+ * viaja al export.
  */
 export const pageBorderStyle = (spec: PageBorderSpec): string => {
   const inset = 'calc(var(--doc-page-margin, 96px) / 2)';

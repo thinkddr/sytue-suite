@@ -131,6 +131,9 @@ func (p *Pantalla) abrirEditor(n Nota) {
 	// Imágenes y ficheros dentro del texto (adjuntos_cuerpo.go): se guardan como adjuntos
 	// de la nota y se pintan con los que tenga AHORA.
 	ed.AlAdjuntar = func(imagen bool) { p.adjuntarEnCuerpo(n.ID, ed, imagen) }
+	ed.AlDibujar = func() { p.dibujarEnCuerpo(n.ID, ed) }
+	ed.EsDibujo = func(src string) bool { _, _, ok := p.dibujoDe(src); return ok }
+	ed.AlEditarDibujo = func(src string) { p.editarDibujo(n.ID, ed, src) }
 	ed.AlPegarImagen = func() { p.pegarImagenEnCuerpo(n.ID, ed) }
 	ed.Imagenes = imagenesDeAdjuntos(func() []Adjunto {
 		actual, _ := p.nota(n.ID)
@@ -237,9 +240,25 @@ func (p *Pantalla) alEscribir(s *sesionEdicion, html string) {
 	if s.sucioDesde.IsZero() {
 		s.sucioDesde = ahora
 	}
-	s.reloj = time.AfterFunc(EsperaDeAutoguardado(s.sucioDesde, ahora), func() {
-		p.enHilo(func() { p.guardarEdicion(s) })
+	var reloj *time.Timer
+	reloj = time.AfterFunc(EsperaDeAutoguardado(s.sucioDesde, ahora), func() {
+		p.enHilo(func() {
+			if s.reloj == reloj { // si no, ya se ha mandado mientras llegaba aquí
+				p.guardarEdicion(s)
+			}
+		})
 	})
+	s.reloj = reloj
+}
+
+// mandado apunta que `html` ya ha salido, y con él lo que iba a guardar el autoguardado: si se
+// quedaba armado, lo mandaba otra vez cuando el primero fallaba, a mitad de cerrar la ventana.
+func (s *sesionEdicion) mandado(html string) {
+	s.guardado, s.sucioDesde = html, time.Time{}
+	if s.reloj != nil {
+		s.reloj.Stop()
+		s.reloj = nil
+	}
 }
 
 // guardarEdicion manda lo escrito si ha cambiado desde lo último que se mandó, con los
@@ -270,7 +289,7 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 		if n, ok := p.compartida(s.nota); ok {
 			pa.Enlaces = enlacesSincronizados(n.Note, s.editor.Documento(), p.AppURL)
 		}
-		s.guardado, s.sucioDesde = html, time.Time{}
+		s.mandado(html)
 		p.guardarEnCurso(s, antes, p.prepararCompartida(s.nota, pa))
 		return
 	}
@@ -295,7 +314,7 @@ func (p *Pantalla) guardarEdicion(s *sesionEdicion) {
 		}
 		return // sigue sin guardar: lo reintentan la tecla siguiente y el cierre del editor
 	}
-	s.guardado, s.sucioDesde = html, time.Time{}
+	s.mandado(html)
 	if id == "" {
 		p.guardarEnCurso(s, antes, func() error {
 			ctx, cancelar := p.ctx()

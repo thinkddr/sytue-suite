@@ -18,8 +18,8 @@ import {
   CARPETA_ADJUNTOS,
   guardarAdjuntoEnDrive,
   listadoDeDrive,
-  motivoDrive,
 } from './driveCifrado.js';
+import { motivoDeDrive } from '@sytue/offline/vault/drive';
 import { claveDelMotivo, DriveDeLaBoveda } from './driveDeLaBoveda.js';
 import { abierto, driveFalso } from './drive-boveda-fixture.js';
 
@@ -102,9 +102,9 @@ test('baja el fichero descifrado como un File, y no baja lo que pase del tope', 
 });
 
 test('los motivos: volver a entrar, Drive aún sin pasar a la bóveda, o un fallo', () => {
-  expect(motivoDrive(new PqVaultError('signin'))).toBe('entrar');
-  expect(motivoDrive(new PqVaultError('missing'))).toBe('pendiente');
-  expect(motivoDrive(new Error('red'))).toBe('fallo');
+  expect(motivoDeDrive(new PqVaultError('signin'))).toBe('entrar');
+  expect(motivoDeDrive(new PqVaultError('missing'))).toBe('pendiente');
+  expect(motivoDeDrive(new Error('red'))).toBe('fallo');
   expect(claveDelMotivo('entrar')).toBe('drive.vaultSignIn');
   expect(claveDelMotivo('pendiente')).toBe('drive.vaultPending');
   expect(claveDelMotivo('fallo')).toBeNull();

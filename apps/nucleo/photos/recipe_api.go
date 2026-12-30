@@ -4,7 +4,6 @@ package photos
 import (
 	"context"
 	"encoding/json"
-	"maps"
 
 	"github.com/google/uuid"
 
@@ -14,21 +13,9 @@ import (
 
 var _ api.PhotosRecipeData = (*Repository)(nil)
 
-func recipeView(recipe model.Receta) api.Receta {
-	view := api.Receta{Version: recipe.Version, Pasos: make([]api.PasoReceta, len(recipe.Pasos))}
-	for i, step := range recipe.Pasos {
-		view.Pasos[i] = api.PasoReceta{Tipo: string(step.Tipo), Params: maps.Clone(step.Params), Eje: step.Eje}
-	}
-	return view
-}
+func recipeView(recipe model.Receta) api.Receta { return api.Receta(recipe.Clonar()) }
 
-func recipeModel(recipe api.Receta) model.Receta {
-	value := model.Receta{Version: recipe.Version, Pasos: make([]model.Paso, len(recipe.Pasos))}
-	for i, step := range recipe.Pasos {
-		value.Pasos[i] = model.Paso{Tipo: model.TipoPaso(step.Tipo), Params: maps.Clone(step.Params), Eje: step.Eje}
-	}
-	return value
-}
+func recipeModel(recipe api.Receta) model.Receta { return model.Receta(recipe).Clonar() }
 
 func (r *Repository) LeerReceta(ctx context.Context, id string) (api.Receta, error) {
 	recipe, err := r.Recipe(ctx, id)

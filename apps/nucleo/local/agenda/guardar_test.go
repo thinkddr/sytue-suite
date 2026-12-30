@@ -90,7 +90,7 @@ func TestGuardarElFormularioNoPisaLaRespuestaQueLlegaMientrasTanto(t *testing.T)
 	r := cuentaDAV(t, srv, mail)
 	r.Cola = &agenda.ColaIMIP{Dir: filepath.Join(t.TempDir(), "imip")}
 	repo := abrirCalendario(t, t.TempDir())
-	repo.ConservarRespuestas = true // como lo abre Sytue Office (cmd-local/calendar)
+	repo.ConservarRespuestas = true // como lo abre Sytue Office (local/apps/calendar)
 	lc := agenda.LocalCalendario{Repo: repo}
 	dir := filepath.Join(t.TempDir(), "agenda")
 	vuelta := func() agenda.Resultado {

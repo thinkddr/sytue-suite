@@ -28,18 +28,24 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+func init() { catalogos.Registrar("docs", catalogos.Docs) }
 
 // Seccion es Sytue Docus.
 var Seccion = conjunto.Seccion{
@@ -56,7 +62,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Docus entre la ventana y la barra.
@@ -127,13 +134,23 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
-	mount := func(_ cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
+	mount := func(cuenta cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
 		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setDocsClient(facade)
 		d.Arrancar()
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "docs", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
+			AlFrente: c.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Documentos(ctx, e, "docs", facade)
+			},
+			AlCopiar: d.Portada().Cargar,
+		})
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
+				docus.CallarVoz()
 				d.Drive, d.Llamadas = nil, nil
 				setDocsClient(nil)
 			},
@@ -268,6 +285,7 @@ func vistaLocalDocus(d *docus.App, setDocsClient func(*api.Docs)) cifrado.Applic
 	return cifrado.ApplicationView{
 		Object: d.Objeto(),
 		Detach: func() {
+			docus.CallarVoz()
 			d.Drive, d.Llamadas = nil, nil
 			setDocsClient(nil)
 		},

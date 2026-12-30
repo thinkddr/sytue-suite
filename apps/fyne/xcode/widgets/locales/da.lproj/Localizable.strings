@@ -27,10 +27,16 @@
 "widgets.recent" = "Seneste";
 "widgets.albums" = "Album";
 "widgets.noEventsToday" = "Intet i kalenderen i dag.";
+"widgets.noUpcoming" = "Ingen kommende begivenheder";
+"widgets.events" = "Dagens begivenheder";
+"widgets.withEvents" = "Har begivenheder";
+"widgets.toSign" = "Til underskrift";
 "widgets.greetingMorning" = "Godmorgen";
 "widgets.greetingAfternoon" = "God eftermiddag";
 "widgets.greetingEvening" = "God aften";
 "widgets.complete" = "Færdig";
+"widgets.sampleMeeting" = "Teammøde";
+"widgets.sampleLunch" = "Frokost";
 "app.bases.description" = "Delte relationstabeller";
 "app.sheets.description" = "Regneark";
 "app.calendar.description" = "Begivenheder, påmindelser og invitationer";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Billeder, album og redigering";
 "app.rooms.description" = "Kanaler, beskeder og opkald";
 "dataflow.item.files" = "Filer";
-"dataflow.item.events" = "Kalender";
 "dataflow.item.documents" = "Dokumenter";
 "dataflow.item.contacts" = "Kontakter";
 "widgets.updatedAgo" = "Opdateret %@";

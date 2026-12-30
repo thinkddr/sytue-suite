@@ -226,8 +226,7 @@ func (p *Pantalla) dejarColumna(caja *zonaDeHoja) {
 	case p.desplazar.Offset != c.entrada:
 		p.desplazar.ScrollToOffset(c.entrada)
 	}
-	p.pedirLote(max(1, p.PaginaActual-1))
-	p.pedirLote(min(p.Contenido.Total, p.PaginaActual+paginasAntes))
+	p.pedirCerca(p.PaginaActual)
 }
 
 // zonaDeHoja es un trozo de una página; parte, cuánto de su alto queda por encima.

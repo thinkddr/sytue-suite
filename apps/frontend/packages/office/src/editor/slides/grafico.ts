@@ -11,10 +11,11 @@
  * El ancho de los textos se ESTIMA (`ANCHO_LETRA`): medirlos de verdad daría una leyenda
  * distinta en el navegador y en la app.
  */
-import { extractChartData, niceTicks } from '../sheets/Chart';
-import type { ChartData, ChartMark } from '../sheets/Chart';
+import { extractChartData, niceTicks } from '../sheets/escena';
+import type { ChartData, ChartMark } from '../sheets/escena';
 import { CONTENT_PALETTE, HIGHLIGHT_PALETTE } from '../ribbon/primitives';
 import type { SlideChart, SlideChartType, SlideChartVariant } from '../types';
+import type { DocsKey } from '../../i18n';
 
 /** Serie: subconjunto AA de CONTENT_PALETTE, en orden fijo (el de los gráficos de Calcus). */
 export const CHART_SERIES: readonly string[] = [
@@ -42,6 +43,18 @@ const VARIANTE_DE: Record<SlideChartVariant, SlideChartType> = {
   area: 'line',
   doughnut: 'pie',
 };
+
+/** Su rótulo, el MISMO que el de los gráficos de la hoja. */
+export const ROTULO_DE_CLASE: Record<ClaseGrafico, DocsKey> = {
+  bar: 'chart.kind.bar',
+  barh: 'chart.kind.hbar',
+  line: 'chart.kind.line',
+  area: 'chart.kind.area',
+  pie: 'chart.kind.pie',
+  doughnut: 'chart.kind.doughnut',
+};
+/** Las clases, en el orden en que se ofrecen. */
+export const CLASES_DE_GRAFICO = Object.keys(ROTULO_DE_CLASE) as ClaseGrafico[];
 
 /** Qué gráfico es: su variante si casa con su tipo; si no, el tipo. */
 export function claseDeGrafico(c: Pick<SlideChart, 'type' | 'variant'>): ClaseGrafico {

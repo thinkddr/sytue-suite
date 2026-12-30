@@ -103,11 +103,11 @@ func (x *comparador) dibujar(ctx context.Context, desde, hasta int, escala float
 	pdf := x.abierto.pdf
 	doc, propia := x.abierto.paraElMotor()
 	if x.firma > 0 {
-		return dibujarPaginas(ctx, doc, propia, desde, hasta, escala, func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int][]byte, error) {
-			return pdf.RenderPNGFirmado(ctx, doc, paginas, escala, clave, x.firma)
+		return dibujarPaginas(ctx, doc, propia, desde, hasta, escala, func(ctx context.Context, doc api.PDFFichero, paginas string, escala float64, clave string) (map[int]image.Image, error) {
+			return pdf.DibujarFirmado(ctx, doc, paginas, escala, clave, x.firma)
 		})
 	}
-	return dibujarPaginas(ctx, x.otro, propia, desde, hasta, escala, pdf.RenderPNG)
+	return dibujarPaginas(ctx, x.otro, propia, desde, hasta, escala, pdf.Dibujar)
 }
 
 // comentado deja una copia del segundo con los cambios como comentarios y dice su ruta y si se han

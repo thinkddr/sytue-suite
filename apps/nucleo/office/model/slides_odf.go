@@ -9,6 +9,7 @@ import (
 	"encoding/xml"
 	"image"
 	"math"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -20,9 +21,6 @@ import (
 // grosor y tipo de trazo, opacidad, sombra, volteo, recorte, margen y alineación del texto,
 // imagen de fondo, enlace web, avance automático, tablas y gráficos. Lo que ODF no sabe decir va
 // además en un atributo propio (`sytue:`), que los demás lectores ignoran.
-//
-// ponytail: de una tabla viajan su texto, sus celdas combinadas y su cabecera, no sus colores ni
-// sus bordes; en .pptx sí (slides_tabla.go).
 
 const cmPorPunto = 2.54 / 72 // 1 px del escenario, en la página de 13,333 pulgadas que se escribe
 
@@ -69,9 +67,13 @@ func aspectoODP(box slideBox) string {
 		s.WriteString(`draw:shadow="visible" draw:shadow-offset-x="0cm" draw:shadow-offset-y="` + cmPx(4) +
 			`" draw:shadow-color="#0A0A0A" draw:shadow-opacity="35%" `)
 	}
+	s.WriteString(halosODP(box))
 	if seVoltea(box) && (box.FlipH || box.FlipV) {
 		v := strings.TrimSpace(map[bool]string{true: "vertical"}[box.FlipV] + " " + map[bool]string{true: "horizontal"}[box.FlipH])
 		s.WriteString(`style:mirror="` + v + `" `)
+	}
+	if box.Kind == "image" {
+		s.WriteString(tonoODF(box.Tone))
 	}
 	if c, ok := recorteCaja(box); ok && box.Kind == "image" {
 		s.WriteString(`sytue:crop="` + numeroXML(c.T) + ` ` + numeroXML(c.R) + ` ` + numeroXML(c.B) + ` ` + numeroXML(c.L) + `" `)
@@ -168,6 +170,12 @@ func (b *odpBuild) definicionesODP() string {
 		out.WriteString(`<draw:fill-image draw:name="Sytue_20_fondo` + n + `" xlink:href="` + href +
 			`" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>`)
 	}
+	return out.String() + rayasDefinidasODP(usadas)
+}
+
+// rayasDefinidasODP son las definiciones de los trazos discontinuos usados.
+func rayasDefinidasODP(usadas map[string]bool) string {
+	var out strings.Builder
 	for _, r := range []string{"dash", "dot", "dashDot"} {
 		if usadas[r] {
 			out.WriteString(`<draw:stroke-dash draw:name="` + rayasODP[r][0] + `" draw:style="rect" ` + rayasODP[r][1] + ` draw:distance="300%"/>`)
@@ -175,6 +183,9 @@ func (b *odpBuild) definicionesODP() string {
 	}
 	return out.String()
 }
+
+// partesDeTabla es la finura con la que se reparte el ancho de una tabla.
+const partesDeTabla = 100_000_000
 
 // tablaODP es una caja que es solo una tabla, como tabla de Impress; "" si no lo es.
 func (b *odpBuild) tablaODP(n int, box slideBox, w *odtWriter, st *strings.Builder) string {
@@ -193,6 +204,10 @@ func (b *odpBuild) tablaODP(n int, box slideBox, w *odtWriter, st *strings.Build
 				}
 			}
 		}
+	}
+	ancho := box.W / 100 * anchoEscenario // en puntos de la página que se escribe
+	for _, a := range anchosDeTabla(t, partesDeTabla, ancho) {
+		t.anchos = append(t.anchos, float64(a)/partesDeTabla*ancho/ptPorPx)
 	}
 	w.body.Reset()
 	w.lists, w.inItem = nil, false
@@ -252,8 +267,8 @@ func (b *odpBuild) graficoODP(n int, box slideBox, st *strings.Builder) string {
 	b.nObj++
 	obj := "Object " + strconv.Itoa(b.nObj)
 	b.media[obj+"/content.xml"] = []byte(strings.Replace(graficoODS(sd, g, "local-table"), `</chart:chart>`, tabla.String()+`</chart:chart>`, 1))
-	return `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + ` ` + b.pos(box) + `><draw:object xlink:href="./` + obj +
-		`" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame>`
+	return `<draw:frame draw:style-name="` + b.marcoODP(box, st) + `" ` + odpIDAttrs(n) + adornoODP(box) + ` ` + b.pos(box) + `><draw:object xlink:href="./` + obj +
+		`" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>` + odpAlt(box) + `</draw:frame>`
 }
 
 // avanceODP son los atributos de página del avance automático y de la duración de la transición.
@@ -288,7 +303,10 @@ type aspectoODF struct {
 	pTop, pRight, pBottom, pLeft   string
 	opacidad, sombra, espejo, clip string
 	imagen                         string // draw:fill-image-name
+	tono                           string // el de su imagen, como lo guarda el editor
+	resplandor, suave              string // «radio color» y radio, en las medidas del fichero
 	avance, duracion, transicionMs string
+	visible                        string // presentation:visibility
 }
 
 func leerAspectoODF(t xml.StartElement) aspectoODF {
@@ -297,7 +315,9 @@ func leerAspectoODF(t xml.StartElement) aspectoODF {
 		pTop: attrLocal(t, "padding-top"), pRight: attrLocal(t, "padding-right"), pBottom: attrLocal(t, "padding-bottom"), pLeft: attrLocal(t, "padding-left"),
 		opacidad: attrLocal(t, "boxOpacity"), sombra: attrLocal(t, "shadow"), espejo: attrLocal(t, "mirror"), clip: attrLocal(t, "crop"),
 		imagen: attrLocal(t, "fill-image-name"), avance: attrLocal(t, "transition-type"), duracion: attrLocal(t, "duration"),
-		transicionMs: attrLocal(t, "transitionMs"),
+		resplandor: strings.TrimSpace(attrLocal(t, "glow-radius") + " " + attrLocal(t, "glow-color")), suave: attrLocal(t, "softedge-radius"),
+		tono:         tonoDeODF(func(a string) string { return attrLocal(t, a) }),
+		transicionMs: attrLocal(t, "transitionMs"), visible: attrLocal(t, "visibility"),
 	}
 	if p := attrLocal(t, "padding"); p != "" {
 		a.pTop, a.pRight, a.pBottom, a.pLeft = cmp.Or(a.pTop, p), cmp.Or(a.pRight, p), cmp.Or(a.pBottom, p), cmp.Or(a.pLeft, p)
@@ -313,8 +333,9 @@ func (a aspectoODF) sobre(b aspectoODF) aspectoODF {
 		ancho: cmp.Or(b.ancho, a.ancho), raya: cmp.Or(b.raya, a.raya), valign: cmp.Or(b.valign, a.valign),
 		pTop: cmp.Or(b.pTop, a.pTop), pRight: cmp.Or(b.pRight, a.pRight), pBottom: cmp.Or(b.pBottom, a.pBottom), pLeft: cmp.Or(b.pLeft, a.pLeft),
 		opacidad: cmp.Or(b.opacidad, a.opacidad), sombra: cmp.Or(b.sombra, a.sombra), espejo: cmp.Or(b.espejo, a.espejo), clip: cmp.Or(b.clip, a.clip),
-		imagen: cmp.Or(b.imagen, a.imagen), avance: cmp.Or(b.avance, a.avance), duracion: cmp.Or(b.duracion, a.duracion),
-		transicionMs: cmp.Or(b.transicionMs, a.transicionMs),
+		resplandor: cmp.Or(b.resplandor, a.resplandor), suave: cmp.Or(b.suave, a.suave),
+		tono: cmp.Or(b.tono, a.tono), imagen: cmp.Or(b.imagen, a.imagen), avance: cmp.Or(b.avance, a.avance), duracion: cmp.Or(b.duracion, a.duracion),
+		transicionMs: cmp.Or(b.transicionMs, a.transicionMs), visible: cmp.Or(b.visible, a.visible),
 	}
 }
 
@@ -355,8 +376,12 @@ func (d *odfDec) ponerAspectoODP(b *slideBox, s odpStyle) {
 		b.Opacity = &o
 	}
 	b.Shadow = s.sombra == "visible"
+	d.ponerHalosODP(b, s.aspectoODF)
+	if b.Kind == "image" {
+		b.Tone = s.tono
+	}
 	if seVoltea(*b) {
-		b.FlipH, b.FlipV = strings.Contains(s.espejo, "horizontal"), strings.Contains(s.espejo, "vertical")
+		b.FlipH, b.FlipV = b.FlipH != strings.Contains(s.espejo, "horizontal"), strings.Contains(s.espejo, "vertical")
 	}
 	if f := strings.Fields(s.clip); b.Kind == "image" && len(f) == 4 {
 		b.Crop = &slideCrop{T: atof(f[0]), R: atof(f[1]), B: atof(f[2]), L: atof(f[3])}
@@ -458,6 +483,7 @@ func (d *odfDec) ponerPaginaODP(sl *slideT, s odpStyle) {
 			sl.BgImage = src
 		}
 	}
+	sl.Hidden = s.visible == "hidden"
 	if s.avance == "automatic" {
 		sl.Advance = avanceSeg(segundosODF(s.duracion))
 	}
@@ -563,13 +589,30 @@ func rejillaDeODF(filas [][]string) [][]string {
 }
 
 // tablaDeMarcoODP es la tabla de un marco, como HTML; "" si está vacía.
-func (d *odfDec) tablaDeMarcoODP() (out string) {
+func (d *odfDec) tablaDeMarcoODP(se xml.StartElement) (out string) {
+	d.caja = ""                                                                                         // su texto no lleva la letra del marco
+	se.Attr = slices.DeleteFunc(se.Attr, func(a xml.Attr) bool { return a.Name.Local == "style-name" }) // mide lo que su caja
 	d.descend(func() {
-		if tb := d.readODFTable(); tb != nil {
+		if tb := d.readODFTable(se); tb != nil {
+			tb.anchosEnPartes()
 			out = blocksToHTML([]xblock{{table: tb}})
 		}
 	})
 	return out
+}
+
+// anchosEnPartes deja el ancho de las columnas como el de una tabla de Diapos: en % y en la primera fila,
+// que es la que manda, para que siga a la caja al cambiarla de tamaño.
+func (t *xtable) anchosEnPartes() {
+	for i, fila := range t.rows {
+		for k := range fila {
+			c := &fila[k]
+			c.css = sinDeclaraciones(c.css, func(d [2]string) bool { return d[0] == "width" })
+			if cs, _ := c.span(); i == 0 && !c.covered && cs == 1 {
+				c.css = strings.TrimPrefix(c.css+anchoDeColumna(t.anchos, k), ";")
+			}
+		}
+	}
 }
 
 // ponerGrafico convierte la caja en la del gráfico `g`, si lo hay.

@@ -34,18 +34,20 @@ func readOdpTiming(root *xnode, ids map[string]int, boxes []slideBox) {
 		if main.attr("node-type") != "main-sequence" {
 			return
 		}
+		var conVoz []efectoConVoz
 		for i := range main.Kids {
 			if main.Kids[i].XMLName.Local == "par" {
-				readOdpStep(&main.Kids[i], ids, boxes, &order)
+				conVoz = append(conVoz, readOdpStep(&main.Kids[i], ids, boxes, &order)...)
 			}
 		}
+		apuntarConVoz(conVoz, order, boxes)
 	})
 }
 
 // readOdpStep lee un paso (un clic) de la secuencia principal: sus grupos y, en cada
 // uno, sus efectos. Un paso que no espera al clic (`begin` distinto de «next») es el de
-// los medios que se reproducen solos.
-func readOdpStep(step *xnode, ids map[string]int, boxes []slideBox, order *int) {
+// los medios que se reproducen solos, y devuelve los demás efectos que salen con ellos.
+func readOdpStep(step *xnode, ids map[string]int, boxes []slideBox, order *int) (solos []efectoConVoz) {
 	begin := step.attr("begin")
 	auto := begin != "" && begin != "next" && begin != "indefinite"
 	gi := 0
@@ -58,27 +60,32 @@ func readOdpStep(step *xnode, ids map[string]int, boxes []slideBox, order *int) 
 			if step.Kids[g].Kids[e].XMLName.Local != "par" {
 				continue
 			}
-			readOdpEffect(&step.Kids[g].Kids[e], gi, ei, auto, ids, boxes, order)
+			efecto := &step.Kids[g].Kids[e]
+			if bi, ok := readOdpEffect(efecto, gi, ei, auto, ids, boxes, order); ok && auto {
+				solos = append(solos, leidoConVoz(boxes, bi, msODF(step.Kids[g].attr("begin"))+msODF(efecto.attr("begin"))))
+			}
 			ei++
 		}
 		gi++
 	}
+	return solos
 }
 
-func readOdpEffect(e *xnode, gi, ei int, auto bool, ids map[string]int, boxes []slideBox, order *int) {
+// readOdpEffect lee un efecto y dice de qué caja es; false si no es una animación suya.
+func readOdpEffect(e *xnode, gi, ei int, auto bool, ids map[string]int, boxes []slideBox, order *int) (int, bool) {
 	bi, ok := ids[targetOf(e)]
 	if !ok {
-		return
+		return 0, false
 	}
 	if e.attr("preset-class") == "media-call" {
 		if auto && boxes[bi].Kind == "media" {
 			boxes[bi].Autoplay = true
 		}
-		return
+		return 0, false
 	}
 	a, ok := odpAnimFrom(e)
 	if !ok {
-		return
+		return 0, false
 	}
 	*order++
 	a.Order = *order
@@ -90,6 +97,7 @@ func readOdpEffect(e *xnode, gi, ei int, auto bool, ids map[string]int, boxes []
 		a.Trigger = "after"
 	}
 	boxes[bi].Anims = append(boxes[bi].Anims, a)
+	return bi, true
 }
 
 // targetOf es el objeto al que apunta el efecto: el `targetElement` del primer

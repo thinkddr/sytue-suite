@@ -27,10 +27,16 @@
 "widgets.recent" = "Recent";
 "widgets.albums" = "Albums";
 "widgets.noEventsToday" = "Nothing on the agenda for today.";
+"widgets.noUpcoming" = "No upcoming events";
+"widgets.events" = "Events today";
+"widgets.withEvents" = "Has events";
+"widgets.toSign" = "To sign";
 "widgets.greetingMorning" = "Good morning";
 "widgets.greetingAfternoon" = "Good afternoon";
 "widgets.greetingEvening" = "Good evening";
 "widgets.complete" = "Mark as done";
+"widgets.sampleMeeting" = "Team meeting";
+"widgets.sampleLunch" = "Lunch";
 "app.bases.description" = "Collaborative relational tables";
 "app.sheets.description" = "Spreadsheets";
 "app.calendar.description" = "Events, reminders and invitations";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Photos, albums and editing";
 "app.rooms.description" = "Channels, messages and calls";
 "dataflow.item.files" = "Files";
-"dataflow.item.events" = "Calendar";
 "dataflow.item.documents" = "Documents";
 "dataflow.item.contacts" = "Contacts";
 "widgets.updatedAgo" = "Updated %@";

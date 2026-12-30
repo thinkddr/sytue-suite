@@ -189,8 +189,25 @@ func (ed *editorDibujo) barra() fyne.CanvasObject {
 	for _, x := range herramientasBarra {
 		piezas = append(piezas, icono(x.icono, x.clave, func() { d.herr = x.h }, func(b *editor.BotonCinta) { b.Activo = d.herr == x.h }))
 	}
+	mas := editor.NuevoBotonGaleria(ed.c, iconos.EdChevronAbajo, "slides.shape.more", editor.GaleriaFormas{AlElegir: func(id string) {
+		ed.hacer(func() {
+			switch id {
+			case "line":
+				d.herr = herrLinea
+			case "arrow":
+				d.herr = herrFlecha
+			default:
+				d.herr = herramienta(id)
+			}
+		})
+	}})
+	mas.LadoMin = tema.Espacio(8)
+	ed.poner = append(ed.poner, func() {
+		mas.Activo = escena.DeCatalogo(string(d.herr))
+		mas.Refresh()
+	})
 	sinElegir := elegidos(1)
-	piezas = append(piezas, raya(),
+	piezas = append(piezas, ui.NuevaPista(mas.Rotulo, mas), raya(),
 		icono(iconos.EdConRecto, "drawing.connect", d.conectar, func(b *editor.BotonCinta) { b.Inerte = len(d.seleccion()) != 2 }),
 		texto("slides.group", d.agrupar, elegidos(2)),
 		texto("slides.ungroup", d.desagrupar, func() bool {

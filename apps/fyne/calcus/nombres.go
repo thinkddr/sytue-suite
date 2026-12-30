@@ -10,8 +10,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/formula/analisis"
 )
 
 // Nombres definidos del libro (`SheetModel.names`): las reglas del Administrador de
@@ -50,12 +50,6 @@ func (l *Libro) nombresVisibles() []string {
 	}
 	return out
 }
-
-// maxNombre es el tope de Excel para la longitud de un nombre.
-const maxNombre = 255
-
-// reR1C1 es la forma de referencia R1C1 («RC», «R2C3», «R4», «C7»): Excel no la admite.
-var reR1C1 = expresion.Perezosa(`(?i)^(R\d*C\d*|R\d+|C\d+)$`)
 
 // claveAmbito: el mismo nombre puede existir una vez por ámbito (libro, o cada hoja).
 func claveAmbito(nombre, hoja string) string {
@@ -115,9 +109,9 @@ func (l *Libro) ErrorDeNombre(n Nombre, prev *Nombre) string {
 	switch {
 	case nombre == "":
 		return "empty"
-	case utf8.RuneCountInString(nombre) > maxNombre:
+	case utf8.RuneCountInString(nombre) > analisis.MaxNombre:
 		return "tooLong"
-	case reR1C1.MatchString(nombre) || !probador().DefineName(nombre, "1", ""):
+	case !analisis.NombreValido(nombre):
 		return "invalid"
 	case n.Sheet != "" && !slices.Contains(l.Hojas(), n.Sheet):
 		return "noSheet"

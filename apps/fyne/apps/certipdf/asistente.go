@@ -340,7 +340,7 @@ func (a *panelAsistente) leerEscaneo() {
 	a.ocupado, a.error, a.respuesta = true, "", nil
 	var paginas []int
 	for _, n := range paginasALeer(a.l.c.Total, a.l.PaginaActual, maxPaginasOCR) {
-		if p.imagenes[n] != nil {
+		if p.imagenDe(n) != nil {
 			paginas = append(paginas, n)
 		}
 	}

@@ -249,8 +249,13 @@ const MARCADOR = /^\s*(?:\/\/|#)\s*paridad-web:\s*(\S+)/;
  * 2026-11-25: −1 — `BotonFlotante`, en `apps/fyne/ui/botonflotante.go`: el `ui.BotonFlotante`
  *   de Fyne sale de `barramovil.go` a su propio fichero con el marcador, redondo, con el
  *   «+» y en todos los anchos, como la web.
+ * 2026-12-28: +2 — los informes de Sytue Dashboards (`base/[id]/informes/`, ADR 0103): la lista
+ *   y el informe con su editor. Nacen en la web; se cierran cuando `apps/fyne/apps/bases`
+ *   los enseñe (la función es `bases-informes` en paridad.ts).
  */
 const DEUDA_SIN_NATIVO = `
+apps/frontend/apps/bases/src/pages/base/[id]/informes/[iid].astro
+apps/frontend/apps/bases/src/pages/base/[id]/informes/index.astro
 apps/frontend/apps/calcus/src/pages/edit.astro
 apps/frontend/apps/calcus/src/pages/s/[token].astro
 apps/frontend/apps/diapos/src/pages/edit.astro

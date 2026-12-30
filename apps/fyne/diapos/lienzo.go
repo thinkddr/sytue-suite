@@ -4,17 +4,13 @@
 package diapos
 
 import (
-	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
-	"image/draw"
 	_ "image/gif"  // los tres formatos que la web mete en un dataURL
 	_ "image/jpeg" //
 	_ "image/png"  //
 	"math"
-	"strings"
-	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -22,12 +18,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
-	"git.sytue.eu/sytue/one/apps/nucleo/externo"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
@@ -184,8 +180,8 @@ type Lienzo struct {
 	// del momento y, al cambiar de tema en caliente, los marcadores vacíos y el acento
 	// de la selección seguían en el anterior. La presentación no la lleva: es oscura.
 	AlTema bool
-	// Oculta es la caja de texto que se está escribiendo: su texto lo pintan los
-	// editores de encima, y pintarlo también aquí lo doblaría.
+	// Oculta es la caja que se está escribiendo: su texto lo pintan los editores de
+	// encima, y pintarlo también aquí lo doblaría. De una forma se sigue pintando el dibujo.
 	Oculta string
 	// AlinearDefecto es el `text-align` que HEREDAN los bloques que no declaran el suyo.
 	// Vacío en el escenario y en la presentación; "center" en la miniatura, porque la
@@ -437,14 +433,18 @@ func (r *lienzoRenderer) rehacer(t fyne.Size) {
 			r.lineasDelDiseno(lineas, propias, o, sh, esc, v)
 		}
 		if c.ID == r.l.Oculta && r.l.Oculta != "" {
-			continue
+			if esTexto(c) {
+				continue
+			}
+			c.HTML = ""
 		}
 		if h, ok := resaltes[c.ID]; ok {
 			c.HTML = h
 		}
 		pos := o.AddXY(float32(c.X)/100*AnchoEscenario*k, float32(c.Y)/100*sh*k)
 		tam := fyne.NewSize(float32(c.W)/100*AnchoEscenario*k, float32(c.H)/100*sh*k)
-		objs := conAspecto(r.l.pintarCaja(c, pos, tam, k, v), pos, tam, aspectoDe(c, k))
+		objs := dibujo.Aplicar(r.l.pintarCaja(c, pos, tam, k, v), pos, tam, aspectoDe(c, k))
+		objs = append(objs, r.l.textoDeForma(c, pos, tam, k, v)...)
 		if r.l.ConPasos {
 			r.porCaja[c.ID] = primitivas(objs)
 			r.centros[c.ID] = pos.AddXY(tam.Width/2, tam.Height/2)
@@ -463,7 +463,7 @@ func (r *lienzoRenderer) imagenDeFondo(o fyne.Position, esc fyne.Size) {
 	if r.l.Indice < 0 || r.l.Indice >= len(r.l.M.Diapos) {
 		return
 	}
-	img, ok := imagenDe(FondoImagen(r.l.M.Diapos[r.l.Indice]))
+	img, ok := dibujo.Imagen(FondoImagen(r.l.M.Diapos[r.l.Indice]))
 	if !ok {
 		return
 	}
@@ -547,7 +547,7 @@ func (l *Lienzo) pintarCaja(c Caja, pos fyne.Position, tam fyne.Size, k float32,
 	case "", "text":
 		return l.pintarTexto(c, pos, tam, k, v)
 	case "shape":
-		return []fyne.CanvasObject{colocado(iconos.DeSVG(svgForma(c, vw, vh), tam), pos)}
+		return []fyne.CanvasObject{colocado(iconos.DeSVG(formaDe(c).SVG(vw, vh), tam), pos)}
 	case "chart":
 		if c.Grafico == nil {
 			return nil
@@ -561,21 +561,8 @@ func (l *Lienzo) pintarCaja(c Caja, pos fyne.Position, tam fyne.Size, k float32,
 	case "media":
 		return append(l.pintarMedio(c, vw, vh, pos, tam, k, v), distintivoSubtitulos(c, pos, tam, k)...)
 	case "image":
-		if img, ok := imagenDe(c.Src); ok {
-			if r := RecorteDe(c); r != nil {
-				b := img.Bounds()
-				ventana, _ := Encuadre(float64(b.Dx()), float64(b.Dy()), vw, vh, r)
-				i := canvas.NewImageFromImage(imagenRecortada(c.Src, img, *r))
-				i.FillMode = canvas.ImageFillStretch
-				i.Resize(fyne.NewSize(float32(ventana.W)*k, float32(ventana.H)*k))
-				i.Move(pos.AddXY(float32(ventana.X)*k, float32(ventana.Y)*k))
-				return []fyne.CanvasObject{i}
-			}
-			i := canvas.NewImageFromImage(img)
-			i.FillMode = canvas.ImageFillContain // `object-contain`
-			i.Resize(tam)
-			i.Move(pos)
-			return []fyne.CanvasObject{i}
+		if o := dibujo.PintarImagen(c.Src, c.Tono, RecorteDe(c), pos, tam, k); o != nil {
+			return []fyne.CanvasObject{o}
 		}
 	}
 	return l.marcador(c, pos, tam, k)
@@ -611,14 +598,14 @@ func recortada(objs []fyne.CanvasObject, pos fyne.Position, tam fyne.Size) fyne.
 // pintarGrafico es `SlideChartView`: las marcas en SVG y los rótulos encima; sin datos,
 // `slides.chart.noData` centrado en el gris del gráfico.
 func (l *Lienzo) pintarGrafico(g *Grafico, vw, vh float64, pos fyne.Position, tam fyne.Size, k float32, v Visuales) []fyne.CanvasObject {
-	escena := escenaDeGrafico(g, vw, vh)
-	if escena.vacia {
-		gris, _ := editor.Hex(apagadoGrafico)
-		return l.textoCentrado(l.rotulo("slides.chart.noData"), float32(escena.letra+1), 1.5, gris, ui.Normal,
+	escena := figuras.EscenaDeGrafico(g, vw, vh)
+	if escena.Vacia {
+		gris, _ := editor.Hex(figuras.Apagado)
+		return l.textoCentrado(l.rotulo("slides.chart.noData"), float32(escena.Letra+1), 1.5, gris, ui.Normal,
 			pos, tam, k, 2*tema.Espacio(2))
 	}
-	fuera := []fyne.CanvasObject{colocado(iconos.DeSVG(escena.svg(vw, vh), tam), pos)}
-	for _, r := range escena.rotulos(hexDe(v.Tinta)) {
+	fuera := []fyne.CanvasObject{colocado(iconos.DeSVG(escena.SVG(vw, vh), tam), pos)}
+	for _, r := range escena.Rotulos(hexDe(v.Tinta)) {
 		c, _ := editor.Hex(r.Color)
 		fuera = append(fuera, editor.RotuloEnBase(r, pos, k, c, ui.Normal))
 	}
@@ -677,7 +664,7 @@ func (l *Lienzo) pintarMedio(c Caja, vw, vh float64, pos fyne.Position, tam fyne
 	var fuera []fyne.CanvasObject
 	var cartel image.Image
 	if !audio && c.Cartel != "" {
-		cartel, _ = imagenDe(c.Cartel)
+		cartel, _ = dibujo.Imagen(c.Cartel)
 	}
 	icono := iconos.EdVideo
 	if audio {
@@ -774,84 +761,4 @@ func claveDe(c Caja) string {
 		return "slides.box.video"
 	}
 	return "slides.box.shape"
-}
-
-// imagenDe decodifica un `data:` URL. Es el caso real: `Insertar.tsx` reescala la
-// imagen en el cliente y la guarda como dataURL de menos de ~700 KiB dentro del propio
-// modelo, así que la presentación se pinta entera sin pedir nada a la red.
-//
-// Una URL http(s) NO se descarga aquí: un widget que hace peticiones al pintar es un
-// widget que se cuelga al pintar. Sale como marcador.
-var imagenesDiapos = struct {
-	mu sync.Mutex
-	m  map[string]image.Image
-}{m: map[string]image.Image{}}
-
-func imagenDe(src string) (image.Image, bool) {
-	imagenesDiapos.mu.Lock()
-	cached, ok := imagenesDiapos.m[src]
-	imagenesDiapos.mu.Unlock()
-	if ok {
-		return cached, cached != nil
-	}
-	coma := strings.IndexByte(src, ',')
-	if !strings.HasPrefix(src, "data:") || coma < 0 || !strings.Contains(src[:coma], ";base64") {
-		return nil, false
-	}
-	datos, err := base64.StdEncoding.DecodeString(src[coma+1:])
-	if err != nil {
-		return nil, false
-	}
-	// Con la barrera común de tamaño (FYE-04): una imagen incrustada de 20000×20000
-	// comprime a pocos KiB y pedía 1,6 GiB al pintarla.
-	img, err := externo.Decodificar(datos)
-	if err != nil {
-		return nil, false
-	}
-	if _, yaRGBA := img.(*image.RGBA); !yaRGBA {
-		b := img.Bounds()
-		dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
-		draw.Draw(dst, dst.Bounds(), img, b.Min, draw.Src)
-		img = dst
-	}
-	imagenesDiapos.mu.Lock()
-	if len(imagenesDiapos.m) > 256 {
-		imagenesDiapos.m = map[string]image.Image{}
-	}
-	imagenesDiapos.m[src] = img
-	imagenesDiapos.mu.Unlock()
-	return img, true
-}
-
-// claveRecorte es una imagen con lo que se le quita por cada lado.
-type claveRecorte struct {
-	src string
-	r   RecorteImagen
-}
-
-var recortesDiapos = struct {
-	mu sync.Mutex
-	m  map[claveRecorte]image.Image
-}{m: map[claveRecorte]image.Image{}}
-
-// imagenRecortada es el trozo de la imagen que se ve, en un mapa suyo: el pintor de Fyne no
-// mira el salto de fila de un `SubImage`. Se guarda, que un arrastre repinta en cada paso.
-func imagenRecortada(src string, img image.Image, r RecorteImagen) image.Image {
-	clave := claveRecorte{src, r}
-	recortesDiapos.mu.Lock()
-	defer recortesDiapos.mu.Unlock()
-	if hecha, ok := recortesDiapos.m[clave]; ok {
-		return hecha
-	}
-	b := img.Bounds()
-	w, h := float64(b.Dx()), float64(b.Dy())
-	x0, y0 := int(redondoJS(r.L*w)), int(redondoJS(r.T*h))
-	x1, y1 := max(x0+1, int(redondoJS((1-r.R)*w))), max(y0+1, int(redondoJS((1-r.B)*h)))
-	trozo := image.NewRGBA(image.Rect(0, 0, x1-x0, y1-y0))
-	draw.Draw(trozo, trozo.Bounds(), img, b.Min.Add(image.Pt(x0, y0)), draw.Src)
-	if len(recortesDiapos.m) > 64 {
-		recortesDiapos.m = map[claveRecorte]image.Image{}
-	}
-	recortesDiapos.m[clave] = trozo
-	return trozo
 }

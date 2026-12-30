@@ -405,14 +405,12 @@ export function useAjustesEnLote({
     setOcupado(false);
     if (cambiadas.length > 0) alCambiar(cambiadas);
     if (fallidas.length > 0) {
-      // Un servicio sin actualizar no conoce el paso de enderezar y contesta 400.
-      const noEndereza =
-        copiada?.pasos.some((p) => p.tipo === 'enderezar') &&
-        errores.some((e) => e instanceof ErrorDeFotos && e.status === 400);
+      // Un servicio sin actualizar contesta 400 a un paso que no conoce.
+      const noConoce = errores.some((e) => e instanceof ErrorDeFotos && e.status === 400);
       toast.notify({
         tone: 'danger',
         title: t('gallery.batchFailed', { count: fallidas.length }),
-        description: t(noEndereza ? 'editor.straightenUnsupported' : 'gallery.batchRetry'),
+        description: t(noConoce ? 'editor.unsupported' : 'gallery.batchRetry'),
       });
     }
     return { cambiadas, fallidas };

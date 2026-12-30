@@ -726,7 +726,7 @@ func (h *Hoja) ponerAvisos() {
 		aviso.Move(fyne.NewPos(float32(c.X*h.zoom), max(float32(c.Y*h.zoom)-tam.Height-tema.Espacio(1), 0)))
 		h.avisos = append(h.avisos, aviso)
 	}
-	canvas.Refresh(h)
+	h.repintar()
 }
 
 // asomar desplaza el documento lo justo para que el campo se vea.

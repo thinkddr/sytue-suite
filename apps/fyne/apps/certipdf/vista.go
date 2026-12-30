@@ -16,6 +16,7 @@ import (
 	"fyne.io/fyne/v2/container"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/lectura"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -65,7 +66,7 @@ type estadoVisor struct {
 	bajada bajada
 	// marcas es lo que mide la última de cada una, si se ha arrastrado.
 	marcas map[Herramienta][2]float64
-	lee    lectura
+	lee    lectura.Lectura
 	halla  hallazgos
 	// sinComentarios: están ocultos, y puestoOculto, que lo último que se ha hecho es poner uno.
 	sinComentarios, puestoOculto bool
@@ -132,6 +133,7 @@ func (p *Pantalla) dejarDocumento() {
 	p.propiedades.dejar()
 	p.sugeridas.Cerrar()
 	p.pararBajada()
+	p.pararDibujos()
 	p.quitarHallazgos()
 	p.dejarTintas()
 	if p.presenta != nil {
@@ -145,6 +147,7 @@ func (p *Pantalla) dejarDocumento() {
 	p.rastro, p.giro, p.ajustada, p.sitioPuesto, p.vuelta = rastro{}, 0, 0, sitio{}, vuelta{}
 	p.cortando, p.recorte = false, recorteDePaginas{}
 	p.columna, p.letraDeColumna = nil, 0
+	p.imagenes, p.viejas, p.chicas = nil, nil, nil // hasta cien megas, que en la portada no hacen falta
 	p.puestas, p.objetos, p.bloques, p.escribe = objetosDelVisor{}, objetosDelVisor{}, puestosDelVisor[TextoPuesto]{}, nil
 	p.guias, p.marcas, p.sinComentarios, p.soloLaHoja = nil, nil, false, false
 	p.leerPapel()
@@ -338,7 +341,7 @@ func (h *Hoja) ponerPapel(m papel) {
 	h.mu.Lock()
 	cambia := h.papel != m
 	if cambia {
-		h.papel, h.hecha = m, nil
+		h.papel, h.pintada = m, false
 	}
 	h.mu.Unlock()
 	if cambia {
@@ -495,7 +498,7 @@ func (h *Hoja) ponerGiro(grados int) {
 	h.mu.Lock()
 	cambia := h.giro != grados
 	if cambia {
-		h.giro, h.girada, h.hecha = grados, nil, nil
+		h.giro, h.girada, h.pintada = grados, nil, false
 		h.seleccion = nil
 	}
 	h.mu.Unlock()
@@ -705,7 +708,7 @@ func (p *Pantalla) franjasDeVista() []fyne.CanvasObject {
 
 // conMandos dice si hay alguna: su alto depende del ancho de la ventana.
 func (p *Pantalla) conMandos() bool {
-	return p.bajada.activa || p.lee.enMarcha() || p.cortando || p.halla.hay() || p.tintas() != nil || p.articulos.activo()
+	return p.bajada.activa || p.lee.EnMarcha() || p.cortando || p.halla.hay() || p.tintas() != nil || p.articulos.activo()
 }
 
 // mandoDeFranja es un botón de icono de una franja: `h-8 w-8` con el glifo de 16.

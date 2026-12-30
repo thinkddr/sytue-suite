@@ -139,7 +139,7 @@ func (s *secretosEnMemoria) Borrar(n string) error {
 }
 
 // correoDeMail es el Correo de Sytue Office: las cuentas de Mail y su SMTP por
-// correo.Remitente, como lo monta Calendar (cmd-local/calendar).
+// correo.Remitente, como lo monta Calendar (local/apps/calendar).
 type correoDeMail struct{ r *correo.Remitente }
 
 func (c correoDeMail) Buzones() ([]agenda.Buzon, error) {

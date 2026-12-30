@@ -266,19 +266,16 @@ const formaAvatar = (host: HTMLElement): string =>
     '[data-fila="1"] [data-abrir] [data-iniciales], [data-fila="1"] [data-abrir] img',
   )?.className ?? '';
 
-test('el avatar es squircle en el teléfono fuera del modo de selección y, si no, solo en Marco', async () => {
-  // Paridad con Fyne (`contactos/fila.go`: `OcultarCasilla || tema.EsMarco()`): sin la
-  // casilla, el avatar ocupa su sitio en squircle en las dos formas; con ella, o en el
-  // escritorio, Carril conserva el círculo.
+test('el avatar es squircle en el teléfono fuera del modo de selección y, si no, un círculo', async () => {
+  // Paridad con Fyne (`contactos/fila.go`: `OcultarCasilla`): sin la casilla, el avatar
+  // ocupa su sitio en squircle; con ella, o en el escritorio, conserva el círculo.
   const host = await montar();
   const fuera = formaAvatar(host);
   expect(fuera).toContain('max-md:rounded-[26%]');
-  expect(fuera).toContain('marco:rounded-[26%]');
   expect(fuera.split(/\s+/)).toContain('rounded-full');
   (await menuDelTelefono(host)).get('Seleccionar')!.click();
   await hasta(() => !ocultasEnTelefono(host));
   const dentro = formaAvatar(host);
   expect(dentro).not.toContain('max-md:rounded-[26%]');
-  expect(dentro).toContain('marco:rounded-[26%]');
   expect(dentro.split(/\s+/)).toContain('rounded-full');
 });

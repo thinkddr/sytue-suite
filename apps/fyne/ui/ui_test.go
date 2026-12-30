@@ -39,7 +39,7 @@ func TestMain(m *testing.M) {
 		os.Exit(0)
 	}
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	// Las pruebas pulsan el velo en el mismo instante en que se pone: sin esto las
 	// tomaría por el segundo clic de un doble clic (lo prueba TestElVeloCierraYElPanelNo).
 	esperaVelo = 0

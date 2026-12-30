@@ -358,7 +358,8 @@ func largoEspacio(s string, i int) int {
 	return 0
 }
 
-func lex(s string) ([]tok, error) {
+// lex parte la expresión en piezas. Con `tramos`, apunta dónde empieza y acaba cada una.
+func lex(s string, tramos *[][2]int) ([]tok, error) {
 	var toks []tok
 	esp := false
 	for i := 0; i < len(s); {
@@ -372,6 +373,9 @@ func lex(s string) ([]tok, error) {
 			return nil, err
 		}
 		t.esp = esp
+		if tramos != nil {
+			*tramos = append(*tramos, [2]int{i, j})
+		}
 		toks, i, esp = append(toks, t), j, false
 	}
 	return toks, nil
@@ -417,6 +421,17 @@ type analizador struct {
 	p    int
 	// prof es cuánto se ha anidado: paréntesis, «^» y signos pasan todos por unary.
 	prof int
+	// tramos es dónde está cada pieza, y donde, cada nodo; nil si nadie lo pide.
+	tramos [][2]int
+	donde  map[*nodo][2]int
+}
+
+// marca apunta que n va desde la pieza `desde` hasta la última leída.
+func (a *analizador) marca(n *nodo, desde int) *nodo {
+	if a.donde != nil && n != nil {
+		a.donde[n] = [2]int{a.tramos[desde][0], a.tramos[a.p-1][1]}
+	}
+	return n
 }
 
 // maxAnidamiento acota la recursión del analizador (FYE-02). Sin él, una celda con
@@ -467,6 +482,7 @@ func (a *analizador) esOp(ops ...string) bool {
 // nivel es un escalón de precedencia de operadores binarios asociativos por la
 // izquierda: comparación, «&», suma y producto comparten este cuerpo.
 func (a *analizador) nivel(ops []string, siguiente func() (*nodo, error)) (*nodo, error) {
+	desde := a.p
 	izq, err := siguiente()
 	if err != nil {
 		return nil, err
@@ -477,7 +493,7 @@ func (a *analizador) nivel(ops []string, siguiente func() (*nodo, error)) (*nodo
 		if err != nil {
 			return nil, err
 		}
-		izq = &nodo{clase: nBinary, str: o.v, izq: izq, der: der}
+		izq = a.marca(&nodo{clase: nBinary, str: o.v, izq: izq, der: der}, desde)
 	}
 	return izq, nil
 }
@@ -505,30 +521,33 @@ func (a *analizador) unary() (*nodo, error) {
 		return nil, errSintaxis("la fórmula anida demasiado")
 	}
 	if a.esOp("-", "+") {
+		desde := a.p
 		o, _ := a.next()
 		operando, err := a.unary()
 		if err != nil {
 			return nil, err
 		}
-		return &nodo{clase: nUnary, str: o.v, izq: operando}, nil
+		return a.marca(&nodo{clase: nUnary, str: o.v, izq: operando}, desde), nil
 	}
 	return a.postfix()
 }
 
 func (a *analizador) postfix() (*nodo, error) {
+	desde := a.p
 	n, err := a.interseccion()
 	if err != nil {
 		return nil, err
 	}
 	for a.peek().t == tPercent {
 		a.p++
-		n = &nodo{clase: nPercent, izq: n}
+		n = a.marca(&nodo{clase: nPercent, izq: n}, desde)
 	}
 	return n, nil
 }
 
 // interseccion es «B:B 3:3»: dos referencias separadas solo por un espacio.
 func (a *analizador) interseccion() (*nodo, error) {
+	desde := a.p
 	if a.peek().t == tArroba {
 		a.p++
 		a.prof++
@@ -540,7 +559,7 @@ func (a *analizador) interseccion() (*nodo, error) {
 		if err != nil {
 			return nil, err
 		}
-		return &nodo{clase: nImplicito, izq: n}, nil
+		return a.marca(&nodo{clase: nImplicito, izq: n}, desde), nil
 	}
 	izq, err := a.rango()
 	if err != nil {
@@ -560,13 +579,14 @@ func (a *analizador) interseccion() (*nodo, error) {
 		if !esReferible(der) {
 			return nil, errSintaxis("la intersección pide dos referencias")
 		}
-		izq = &nodo{clase: nRefOp, str: " ", izq: izq, der: der}
+		izq = a.marca(&nodo{clase: nRefOp, str: " ", izq: izq, der: der}, desde)
 	}
 }
 
 // rango es «A1:INDEX(…)»: con algún extremo que no es una celda escrita (los demás los
 // cierra finishRange), y detrás el «#» de lo derramado.
 func (a *analizador) rango() (*nodo, error) {
+	desde := a.p
 	izq, err := a.derramado()
 	if err != nil {
 		return nil, err
@@ -583,7 +603,7 @@ func (a *analizador) rango() (*nodo, error) {
 		if !esReferible(der) {
 			return nil, errSintaxis("se esperaba una referencia tras «:»")
 		}
-		izq = &nodo{clase: nRefOp, str: ":", izq: izq, der: der}
+		izq = a.marca(&nodo{clase: nRefOp, str: ":", izq: izq, der: der}, desde)
 	}
 	return izq, nil
 }
@@ -599,22 +619,25 @@ func esInvocable(n *nodo) bool {
 }
 
 func (a *analizador) derramado() (*nodo, error) {
+	desde := a.p
 	n, err := a.aplicacion()
 	if t := a.peek(); err != nil || t.t != tAlmohadilla || t.esp || !esReferible(n) {
 		return n, err
 	}
 	a.p++
-	return &nodo{clase: nDerrame, izq: n}, nil
+	return a.marca(&nodo{clase: nDerrame, izq: n}, desde), nil
 }
 
 // aplicacion lee las llamadas inmediatas encadenadas tras un primario: `LAMBDA(x,x*2)(5)`,
 // `LAMBDA(x,LAMBDA(y,x+y))(2)(3)` o `(LAMBDA(x,x*2))(5)`. Con un espacio delante de «(» solo
 // aplica sobre LAMBDA, para no chocar con el operador de intersección (`INDEX(…) (A1:B2)`).
 func (a *analizador) aplicacion() (*nodo, error) {
+	desde := a.p
 	n, err := a.primary()
 	if err != nil {
 		return nil, err
 	}
+	a.marca(n, desde) // con sus paréntesis, si los lleva
 	llamadas := 0
 	defer func() { a.prof -= llamadas }()
 	for t := a.peek(); t.t == tLParen && esInvocable(n) && (!t.esp || esLambda(n)); t = a.peek() {
@@ -627,7 +650,7 @@ func (a *analizador) aplicacion() (*nodo, error) {
 		if err != nil {
 			return nil, err
 		}
-		n = &nodo{clase: nApply, izq: n, args: args}
+		n = a.marca(&nodo{clase: nApply, izq: n, args: args}, desde)
 	}
 	return n, nil
 }
@@ -1024,11 +1047,26 @@ func ParseBracketSpec(inner string) TableQuery {
 
 // parseFormula parsea una expresión; acepta un «=» inicial opcional.
 func parseFormula(input string) (*nodo, error) {
-	toks, err := lex(strings.TrimPrefix(input, "="))
+	toks, err := lex(strings.TrimPrefix(input, "="), nil)
 	if err != nil {
 		return nil, err
 	}
-	a := &analizador{toks: toks}
+	return (&analizador{toks: toks}).todo()
+}
+
+// parseConTramos es parseFormula de una expresión SIN su «=», y dónde está cada nodo en ella
+// (los argumentos omitidos, no).
+func parseConTramos(src string) (*nodo, map[*nodo][2]int, error) {
+	a := &analizador{donde: map[*nodo][2]int{}}
+	var err error
+	if a.toks, err = lex(src, &a.tramos); err != nil {
+		return nil, nil, err
+	}
+	n, err := a.todo()
+	return n, a.donde, err
+}
+
+func (a *analizador) todo() (*nodo, error) {
 	n, err := a.compare()
 	if err != nil {
 		return nil, err

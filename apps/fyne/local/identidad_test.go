@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
@@ -124,12 +125,14 @@ func llamadasConTexto(t *testing.T, dir, paquete, funcion string, n int) []strin
 
 // TestCadaAppLocalDeclaraSuIdentidad (§8.1) es, para `cmd-local`, el espejo de
 // `sesion/esquemas_test.go`: las quince apps, cada una con el identificador, el esquema,
-// el instalador y el nombre de la edición en su FyneApp.toml; su `main` abre la cáscara
-// con SU producto (el del esquema) y crea la app con su identificador; lo que declara en
+// el instalador y el nombre de la edición en su FyneApp.toml; su código (`local/apps`)
+// abre la cáscara con SU producto (el del esquema) y su `main` crea la app con su
+// identificador; lo que declara en
 // «Abrir con» lo atiende (AlAbrirFichero); y su icono es la marca de su producto.
 //
 // VISTO EN ROJO (2026-11-25): con `local.Abrir(a, "docs")` en Calcus y con el ID de Notes
 // en `eu.sytue.notes`, nombró las dos apps y lo que esperaba.
+// Y (2026-12-28) con «Sytue Bases Office», el nombre de antes del ADR 0103.
 func TestCadaAppLocalDeclaraSuIdentidad(t *testing.T) {
 	ids := identidades(t, "cmd-local")
 	sinConectada := sinLaConectada()
@@ -151,7 +154,7 @@ func TestCadaAppLocalDeclaraSuIdentidad(t *testing.T) {
 	}
 	for app, producto := range appsLocales {
 		id := ids[app]
-		dir := filepath.Join("..", "cmd-local", app)
+		dir, codigo := filepath.Join("..", "cmd-local", app), filepath.Join("apps", app)
 		if quiero := espacio.PrefijoID + app; id.id != quiero {
 			t.Errorf("cmd-local/%s: ID %q; quiero %q", app, id.id, quiero)
 		}
@@ -161,10 +164,17 @@ func TestCadaAppLocalDeclaraSuIdentidad(t *testing.T) {
 		if id.bundle != "office" {
 			t.Errorf("cmd-local/%s: va en el instalador %q, no en el de la edición (office)", app, id.bundle)
 		}
-		if !strings.HasPrefix(id.nombre, "Sytue ") || !strings.HasSuffix(id.nombre, " Office") {
-			t.Errorf("cmd-local/%s: se llama %q; quiero «Sytue <producto> Office»", app, id.nombre)
+		// El nombre es el de la marca, así que un producto que cambia de nombre cambia en las
+		// dos ediciones (Sytue Dashboards, ADR 0103). El Hub es el de la edición entera.
+		marca, hay := iconos.ProductoDe(producto)
+		quieroNombre := marca.Nombre() + " Office"
+		if app == "hub" {
+			quieroNombre = espacio.Nombre
 		}
-		if got := llamadasConTexto(t, dir, "local", "Abrir", 1); !slices.Equal(got, []string{producto}) {
+		if !hay || id.nombre != quieroNombre {
+			t.Errorf("cmd-local/%s: se llama %q; quiero %q", app, id.nombre, quieroNombre)
+		}
+		if got := llamadasConTexto(t, codigo, "local", "Abrir", 1); !slices.Equal(got, []string{producto}) {
 			t.Errorf("cmd-local/%s: local.Abrir con %q; quiero una vez, con %q", app, got, producto)
 		}
 		for _, got := range llamadasConTexto(t, dir, "local", "NuevaApp", 0) {
@@ -177,7 +187,7 @@ func TestCadaAppLocalDeclaraSuIdentidad(t *testing.T) {
 				t.Errorf("cmd-local/%s: app.NewWithID(%q) y su ID es %q", app, got, id.id)
 			}
 		}
-		if len(id.extensiones) > 0 && !paqueteContiene(t, dir, ".AlAbrirFichero(") {
+		if len(id.extensiones) > 0 && !paqueteContiene(t, codigo, ".AlAbrirFichero(") {
 			t.Errorf("cmd-local/%s declara %v en «Abrir con» y no llama a AlAbrirFichero: se ofrecería y no abriría nada", app, id.extensiones)
 		}
 		// El icono: un PNG cuadrado y grande, de la marca de SU producto (el color de la
@@ -339,7 +349,7 @@ func TestCadaAppLocalSePruebaAlArrancar(t *testing.T) {
 		prueba := strings.Contains(string(crudo), "func TestRecienInstaladaNoAbreNingunaConexion(") &&
 			strings.Contains(string(crudo), `prueba.Arrancar(t, "`+app+`", main)`)
 		pide := len(llamadasConTexto(t, dir, "local", "NuevaApp", 0)) == 1 && len(llamadasConTexto(t, dir, "app", "NewWithID", 0)) == 0 &&
-			!paqueteContiene(t, dir, "app.New()")
+			!paqueteContiene(t, dir, "app.New()") && !paqueteContiene(t, filepath.Join("apps", app), "app.New")
 		if !prueba || !pide {
 			sin = append(sin, app)
 		}

@@ -175,6 +175,10 @@ func (r *Rejilla) atajoDeHoja(k fyne.KeyName, mod fyne.KeyModifier) bool {
 		r.EscribirHoy(time.Now())
 	case mod == ctrl && (k == fyne.KeyD || k == fyne.KeyR):
 		r.RellenarConAtajo(k == fyne.KeyD)
+	case mod == ctrl && k == fyne.KeyE:
+		r.mandar(CmdRellenoRapido, "")
+	case mod == fyne.KeyModifierControl && k == fyne.KeyQ: // también en el Mac: ⌘Q cierra el programa
+		r.mandar(CmdAnalisisRapido, "")
 	case mod == ctrl && k == fyne.KeyG:
 		r.enfocarCuadro()
 	case (mod == ctrl || mod == fyne.KeyModifierControl) && k == fyne.KeySpace:
@@ -277,6 +281,7 @@ var gruposHoja = []struct {
 		{[]string{"{esc}"}, "sheet.shortcuts.escape"},
 		{[]string{"Ctrl+G", "F5"}, "sheet.shortcuts.goTo"},
 		{[]string{"Ctrl+{pageDown}", "Ctrl+{pageUp}"}, "sheet.shortcuts.sheets"},
+		{[]string{"F6", "Shift+F6"}, "shortcut.nextPane"},
 	}},
 	{"sheet.shortcuts.group.select", []filaAtajo{
 		{[]string{"Shift+→"}, "sheet.shortcuts.extend"},
@@ -290,6 +295,8 @@ var gruposHoja = []struct {
 		{[]string{"Ctrl++", "Ctrl+-"}, "sheet.shortcuts.insertDelete"},
 		{[]string{"Ctrl+D"}, "sheet.shortcuts.fillDown"},
 		{[]string{"Ctrl+R"}, "sheet.shortcuts.fillRight"},
+		{[]string{"Ctrl+E"}, "sheet.flashFill"},
+		{[]string{"Control+Q"}, "sheet.quick"},
 		{[]string{"Ctrl+;"}, "sheet.shortcuts.today"},
 		{[]string{"Alt+="}, "sheet.autosum"},
 		{[]string{"Control+Shift+1", "Control+Shift+3", "Control+Shift+4", "Control+Shift+5"}, "sheet.shortcuts.numberFormats"},

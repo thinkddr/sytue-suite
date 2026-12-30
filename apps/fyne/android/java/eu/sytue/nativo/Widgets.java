@@ -20,10 +20,13 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
+import android.graphics.drawable.Icon;
 import android.icu.text.PluralRules;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.text.Layout;
+import android.text.StaticLayout;
 import android.text.TextPaint;
 import android.text.TextUtils;
 import android.text.format.DateUtils;
@@ -68,13 +71,17 @@ public final class Widgets extends AppWidgetProvider {
     private static final Set<String> REQUIRED_SNAPSHOT_KEYS = keys("version", "product", "generation",
             "updated_at", "expires_at", "active", "counters");
     private static final Set<String> ALLOWED_SNAPSHOT_KEYS = keys("version", "product", "generation",
-            "updated_at", "expires_at", "active", "counters", "items", "calendar", "app_only");
+            "updated_at", "expires_at", "active", "counters", "items", "calendar", "calendar_next",
+            "app_only");
     private static final Set<String> COUNTER_KEYS = keys("kind", "value");
     private static final Set<String> ALLOWED_ITEM_KEYS = keys("title", "subtitle", "badge", "color",
             "start_at", "end_at", "all_day", "unread", "done", "route", "ref", "action");
     private static final Set<String> REQUIRED_CALENDAR_KEYS = keys("year", "month");
     private static final Set<String> ALLOWED_CALENDAR_KEYS = keys("year", "month", "busy_days", "day_colors");
+    /** Los píxeles de las imágenes de un widget que pasan por Binder como mapas de bits. */
     private static final int MAX_BITMAP_PIXELS = 135_000;
+    /** Y los de las que van en PNG (mostrarImagen), que ocupan mucho menos: el grande, nítido. */
+    private static final int MAX_PNG_PIXELS = 400_000;
     /**
      * El repintado programado (AlarmManager RTC). El receptor no se exporta: solo esta app
      * puede mandarlo, y no lleva nada más que la acción.
@@ -100,7 +107,8 @@ public final class Widgets extends AppWidgetProvider {
 
     @Override
     public void onReceive(Context ctx, Intent intent) {
-        if (intent != null && REPINTAR.equals(intent.getAction())) {
+        if (intent != null && (REPINTAR.equals(intent.getAction())
+                || WidgetSnapshot.cambiaLoPintado(intent.getAction()))) {
             actualizar(ctx);
             return;
         }
@@ -269,98 +277,29 @@ public final class Widgets extends AppWidgetProvider {
             if (snapshot != null && snapshot.pideAbrir(now)) {
                 actualizado += " · " + labels.getString("open_to_update");
             }
-            int updatedId = resource(ctx, "id", "sytue_widget_updated");
-            int layout = resource(ctx, "layout", "sytue_widget");
-            int appIcon = ctx.getApplicationInfo().icon;
-            int brandColor = brandColor(product, night);
             DisplayMetrics metrics = ctx.getResources().getDisplayMetrics();
             // La hora como la tiene el teléfono (12 o 24 h), y el mismo «ahora» para todo.
             Textos textos = new Textos(labels, locale, android.text.format.DateFormat.getTimeFormat(ctx),
                     new Date(now * 1000L));
-            // K7: en Cast, con directos, la cabecera dice cuántos («● 2») en rojo.
-            int directos = "cast".equals(product) ? directos(snapshot) : 0;
             long repintar = WidgetSnapshot.proximoRepintado(snapshot, now, zona);
             List<String> superficies = new ArrayList<>();
 
             for (int id : ids) {
-                RemoteViews views = new RemoteViews(pkg, layout);
                 Bundle opts = manager.getAppWidgetOptions(id);
-                int minW = clamp(opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) : 250, 110, 520);
-                int minH = clamp(opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) : 120, 90, 520);
-                boolean compactSmall = minW < 195 && minH < 165;
-
-                int iconViewId = resource(ctx, "id", "sytue_widget_icon");
-                if (iconViewId != 0 && appIcon != 0) {
-                    views.setImageViewResource(iconViewId, appIcon);
-                    views.setViewVisibility(iconViewId, View.VISIBLE);
+                // En vertical, un widget mide el ancho mínimo por el alto máximo, y en horizontal
+                // al revés. Con los dos mínimos, un 4x2 de un teléfono salía medio vacío.
+                int minW = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) : 250;
+                int minH = opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) : 120;
+                int maxW = Math.max(minW, opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 0) : 0);
+                int maxH = Math.max(minH, opts != null ? opts.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 0) : 0);
+                RemoteViews vertical = vista(ctx, id, config, snapshot, textos, actualizado, night, minW, maxH);
+                RemoteViews views = vertical;
+                RemoteViews horizontal = vertical;
+                // Dos tamaños son el doble de imágenes: solo donde van en PNG (mostrarImagen).
+                if (Build.VERSION.SDK_INT >= 31 && (maxW != minW || maxH != minH)) {
+                    horizontal = vista(ctx, id, config, snapshot, textos, actualizado, night, maxW, minH);
+                    views = new RemoteViews(horizontal, vertical);
                 }
-
-                int titleId = resource(ctx, "id", "sytue_widget_title");
-                String titulo = config.getString("name");
-                // H6: en One, del mediano para arriba y con datos, el saludo en vez del
-                // nombre; proximoRepintado lo cambia en cada franja.
-                if ("one".equals(product) && !compactSmall && snapshot != null) {
-                    String saludo = saludo(textos, zona);
-                    if (!saludo.isEmpty()) {
-                        titulo = saludo;
-                    }
-                }
-                views.setTextViewText(titleId, titulo);
-                if (updatedId != 0) {
-                    views.setTextViewText(updatedId, actualizado);
-                    views.setViewVisibility(updatedId, actualizado.isEmpty() ? View.GONE : View.VISIBLE);
-                }
-                // La raíz es @android:id/background: desde Android 12 el lanzador recorta con ella
-                // las esquinas y la usa de origen al abrir la app.
-                clickDestination(ctx, views, android.R.id.background, scheme + ":/", id, 0);
-
-                // Badge de resumen rápido en cabecera
-                int badgeId = resource(ctx, "id", "sytue_widget_badge");
-                String badgeText = primaryBadge(snapshot, locale);
-                int badgeColor = brandColor;
-                if (directos > 0) {
-                    badgeText = "● " + NumberFormat.getIntegerInstance(locale).format(directos);
-                    badgeColor = ROJO;
-                }
-                if (badgeId != 0) {
-                    if (!badgeText.isEmpty()) {
-                        views.setTextViewText(badgeId, badgeText);
-                        views.setTextColor(badgeId, badgeColor);
-                        views.setViewVisibility(badgeId, View.VISIBLE);
-                    } else {
-                        views.setTextViewText(badgeId, "");
-                        views.setViewVisibility(badgeId, View.GONE);
-                    }
-                }
-
-                // Acciones rápidas inferiores (se compactan en tamaño pequeño de calendario para dar todo el alto al mes)
-                int actionsRowId = resource(ctx, "id", "sytue_widget_actions");
-                boolean hideFooter = "calendar".equals(product) && compactSmall;
-                if (actionsRowId != 0) {
-                    views.setViewVisibility(actionsRowId, hideFooter ? View.GONE : View.VISIBLE);
-                }
-
-                action(ctx, views, "sytue_widget_open", labels.getString("open"), scheme + ":/", id, 0);
-                views.setTextColor(resource(ctx, "id", "sytue_widget_open"), brandColor);
-                views.setViewVisibility(resource(ctx, "id", "sytue_widget_extra"), View.GONE);
-                if (!compactSmall) {
-                    JSONArray actions = config.getJSONArray("actions");
-                    for (int n = 0; n < actions.length(); n++) {
-                        String act = actions.getString(n);
-                        // Las únicas escrituras son formularios existentes que la persona debe confirmar.
-                        if (WidgetSnapshot.accionPermitida(product, act)) {
-                            views.setViewVisibility(resource(ctx, "id", "sytue_widget_extra"), View.VISIBLE);
-                            views.setTextColor(resource(ctx, "id", "sytue_widget_extra"), brandColor);
-                            action(ctx, views, "sytue_widget_extra", labels.getString(act),
-                                    scheme + ":/?action=" + act, id, 2);
-                        }
-                    }
-                }
-
-                int canvasDpW = Math.max(96, minW - 24);
-                int canvasDpH = Math.max(54, minH - (hideFooter ? 36 : 68) - (actualizado.isEmpty() ? 0 : 14));
-                pintarCuerpo(ctx, views, id, product, scheme, snapshot, textos, night,
-                        canvasDpW, canvasDpH, metrics.density);
 
                 // El lienzo que la app pintó con Fyne (ADR 0096) solo en vertical, que es el
                 // tamaño para el que se pidió: en horizontal sus zonas no caerían en su sitio.
@@ -370,12 +309,13 @@ public final class Widgets extends AppWidgetProvider {
                 if (Build.VERSION.SDK_INT >= 31 && ancho >= 110 && ancho <= 1200 && alto >= 90 && alto <= 1200) {
                     superficies.add(String.format(Locale.ROOT,
                             "{\"family\":\"android%d\",\"width\":%d,\"height\":%d,\"scale\":%.2f}",
-                            id, ancho, alto, escala((float) ancho * alto, metrics.density)));
+                            id, ancho, alto, escala((float) ancho * alto, metrics.density, false)));
                     Lienzo lienzo = snapshot == null ? null
                             : leerLienzo(ctx, snapshot, id, ancho, alto, night, config.getJSONArray("actions"), now);
                     if (lienzo != null) {
                         repintar = Math.min(repintar, lienzo.validoHasta);
-                        views = new RemoteViews(views, vistaDelLienzo(ctx, lienzo, snapshot, scheme, id, actualizado, brandColor));
+                        views = new RemoteViews(horizontal, vistaDelLienzo(ctx, lienzo, snapshot, scheme, id, actualizado,
+                                brandColor(product, night)));
                     }
                 }
                 manager.updateAppWidget(id, views);
@@ -391,16 +331,112 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
-    /** Las imágenes de fila del layout: cinco debajo (o solas) y tres al lado de la rejilla. */
-    private static final int FILAS = 5;
-    private static final int FILAS_AL_LADO = 3;
+    /** La vista de un widget en una orientación, de `anchoDp` por `altoDp`: cabecera, cuerpo y pie. */
+    private static RemoteViews vista(Context ctx, int id, JSONObject config, WidgetSnapshot snapshot, Textos t,
+            String actualizado, boolean night, int anchoDp, int altoDp) throws JSONException {
+        int ancho = clamp(anchoDp, 110, 520);
+        int alto = clamp(altoDp, 90, 520);
+        String product = config.getString("product");
+        String scheme = config.getString("scheme");
+        JSONObject labels = t.labels;
+        Locale locale = t.locale;
+        // En Calendar, tocar fuera de un evento abre hoy (C6); en los demás, la app.
+        String abrir = "calendar".equals(product) ? destinoDeHoy(scheme, t) : scheme + ":/";
+        RemoteViews views = new RemoteViews(ctx.getPackageName(), resource(ctx, "layout", "sytue_widget"));
+        // Estrecho: sin sitio para la acción al lado de «Abrir».
+        boolean estrecho = ancho < 195;
+
+        int appIcon = ctx.getApplicationInfo().icon;
+        int iconViewId = resource(ctx, "id", "sytue_widget_icon");
+        if (iconViewId != 0 && appIcon != 0) {
+            views.setImageViewResource(iconViewId, appIcon);
+            views.setViewVisibility(iconViewId, View.VISIBLE);
+        }
+
+        int titleId = resource(ctx, "id", "sytue_widget_title");
+        String titulo = config.getString("name");
+        // H6: en One, del mediano para arriba y con datos, el saludo en vez del
+        // nombre; proximoRepintado lo cambia en cada franja.
+        if ("one".equals(product) && !estrecho && snapshot != null) {
+            String saludo = saludo(t, TimeZone.getDefault());
+            if (!saludo.isEmpty()) {
+                titulo = saludo;
+            }
+        }
+        views.setTextViewText(titleId, titulo);
+        int updatedId = resource(ctx, "id", "sytue_widget_updated");
+        if (updatedId != 0) {
+            views.setTextViewText(updatedId, actualizado);
+            views.setViewVisibility(updatedId, actualizado.isEmpty() ? View.GONE : View.VISIBLE);
+        }
+        // La raíz es @android:id/background: desde Android 12 el lanzador recorta con ella
+        // las esquinas y la usa de origen al abrir la app.
+        clickDestination(ctx, views, android.R.id.background, abrir, id, 0);
+
+        // La insignia de la cabecera: lo sin leer o lo pendiente y, para TalkBack, de qué es.
+        int badgeId = resource(ctx, "id", "sytue_widget_badge");
+        // K7: en Cast, con directos, la cabecera dice cuántos («● 2») en rojo.
+        int directos = "cast".equals(product) ? directos(snapshot) : 0;
+        WidgetSnapshot.Counter cuenta = snapshot == null ? null : snapshot.insignia();
+        String badgeText = cuenta == null ? "" : NumberFormat.getIntegerInstance(locale).format(cuenta.value);
+        String badgeLeido = cuenta == null ? "" : rotuloContador(cuenta, labels, locale);
+        if (directos > 0) {
+            badgeText = "● " + NumberFormat.getIntegerInstance(locale).format(directos);
+            badgeLeido = NumberFormat.getIntegerInstance(locale).format(directos) + " " + t.rotulo("live");
+        }
+        if (badgeId != 0) {
+            if (!badgeText.isEmpty()) {
+                views.setTextViewText(badgeId, badgeText);
+                views.setContentDescription(badgeId, badgeLeido);
+                if (directos > 0) {
+                    views.setTextColor(badgeId, ROJO);
+                } else {
+                    colorDeMarca(views, badgeId, product, night);
+                }
+                views.setViewVisibility(badgeId, View.VISIBLE);
+            } else {
+                views.setTextViewText(badgeId, "");
+                views.setViewVisibility(badgeId, View.GONE);
+            }
+        }
+
+        // El pie: fuera del Calendar pequeño, para dar todo el alto a los eventos, y de uno
+        // tan bajo (un teléfono en horizontal) que con él no quedan dos filas.
+        int actionsRowId = resource(ctx, "id", "sytue_widget_actions");
+        float letra = ctx.getResources().getConfiguration().fontScale;
+        boolean conFecha = !actualizado.isEmpty();
+        boolean pie = !("calendar".equals(product) && estrecho && alto < 260)
+                && WidgetSnapshot.cabeElPie(alto, conFecha, letra);
+        if (actionsRowId != 0) {
+            views.setViewVisibility(actionsRowId, pie ? View.VISIBLE : View.GONE);
+        }
+
+        action(ctx, views, "sytue_widget_open", labels.getString("open"), abrir, id, 0);
+        colorDeMarca(views, resource(ctx, "id", "sytue_widget_open"), product, night);
+        views.setViewVisibility(resource(ctx, "id", "sytue_widget_extra"), View.GONE);
+        if (!estrecho) {
+            JSONArray actions = config.getJSONArray("actions");
+            for (int n = 0; n < actions.length(); n++) {
+                String act = actions.getString(n);
+                // Las únicas escrituras son formularios existentes que la persona debe confirmar.
+                if (WidgetSnapshot.accionPermitida(product, act)) {
+                    views.setViewVisibility(resource(ctx, "id", "sytue_widget_extra"), View.VISIBLE);
+                    colorDeMarca(views, resource(ctx, "id", "sytue_widget_extra"), product, night);
+                    action(ctx, views, "sytue_widget_extra", labels.getString(act),
+                            scheme + ":/?action=" + act, id, 2);
+                }
+            }
+        }
+
+        pintarCuerpo(ctx, views, id, product, scheme, snapshot, t, night, Math.max(96, ancho - 24),
+                WidgetSnapshot.altoDelCuerpo(alto, conFecha, pie, letra),
+                ctx.getResources().getDisplayMetrics().density);
+        return views;
+    }
+
     /** El primer código de clic de las filas de debajo y el de las de al lado. */
     private static final int CLIC_FILA = 3;
     private static final int CLIC_LADO = 8;
-    /** El hueco entre filas (`layout_marginTop` de cada una en sytue_widget.xml). */
-    private static final int HUECO_FILA_DP = 3;
-    /** El alto de la barra de almacenamiento encima de las filas. */
-    private static final int ALTO_BARRA_DP = 22;
     /** El rojo de lo urgente: el directo de Cast (K1, K2, K7) y «FIRMAR» de CertiPDF. */
     private static final int ROJO = Color.parseColor("#DC2626");
     /** El rosa del corazón de una foto favorita (P3). */
@@ -451,14 +487,14 @@ public final class Widgets extends AppWidgetProvider {
             }
         }
         List<String> imagenes = new ArrayList<>(Arrays.asList("sytue_widget_visual", "sytue_widget_strip"));
-        for (int i = 0; i < FILAS; i++) {
+        for (int i = 0; i < WidgetSnapshot.FILAS; i++) {
             imagenes.add("sytue_widget_row" + i);
             int casilla = resource(ctx, "id", "sytue_widget_check" + i);
             if (casilla != 0) {
                 views.setViewVisibility(casilla, View.GONE);
             }
         }
-        for (int i = 0; i < FILAS_AL_LADO; i++) {
+        for (int i = 0; i < WidgetSnapshot.FILAS_AL_LADO; i++) {
             imagenes.add("sytue_widget_side" + i);
         }
         for (String nombre : imagenes) {
@@ -511,64 +547,40 @@ public final class Widgets extends AppWidgetProvider {
         // C6: en Calendar, la rejilla abre el día de hoy; en los demás, la app.
         String destinoVisual = calendario ? destinoDeHoy(scheme, t) : scheme + ":/";
         if (items.isEmpty()) {
-            Bitmap bmp = renderVisualBitmap(product, snapshot, t, night, dpW, dpH, density);
-            mostrarImagen(views, visualId, bmp, accessibleSummary(product, snapshot, t));
+            mostrarImagen(views, visualId, night, resumenLeido(product, snapshot, t),
+                    oscuro -> renderVisualBitmap(product, snapshot, t, oscuro, dpW, dpH, density));
             clickDestination(ctx, views, "sytue_widget_visual", destinoVisual, widget, 0);
             return;
         }
-        int brand = brandColor(product, night);
-        int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
-        int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
-        boolean alLado = calendario && dpW >= 215 && dpH < 195;
-        boolean debajo = calendario && dpH >= 195;
         Long almacen = calendario ? null : findStoragePercent(snapshot);
-        // Cuántas filas caben, de qué alto y de qué ancho; y lo que queda para la rejilla.
-        int altoFila;
-        int maximo;
-        int disponible = dpH;
-        if (alLado) {
-            altoFila = dpH >= 3 * 33 ? 30 : 26;
-            maximo = FILAS_AL_LADO;
-        } else if (debajo) {
-            altoFila = 32;
-            maximo = 4;
-            disponible = dpH - 96;
-        } else if (calendario) {
-            // En el pequeño, filas de una línea (con la hora a la derecha): caben dos.
-            altoFila = dpH < 80 ? 24 : 30;
-            maximo = 3;
-        } else {
-            altoFila = dpH < 80 ? 24 : (dpH >= 150 ? 34 : 30);
-            maximo = dpH >= 210 ? FILAS : (dpH >= 150 ? 3 : 2);
-            if (almacen != null) {
-                disponible -= ALTO_BARRA_DP;
-            }
-        }
-        int caben = Math.max(1, Math.min(maximo, Math.min(items.size(),
-                (disponible + HUECO_FILA_DP) / (altoFila + HUECO_FILA_DP))));
+        WidgetSnapshot.Reparto reparto = WidgetSnapshot.repartir(calendario, almacen != null, items.size(), dpW, dpH);
+        boolean alLado = reparto.alLado;
+        int altoFila = reparto.altoFila;
+        int altoRejilla = reparto.altoRejilla;
         int anchoFila = alLado ? Math.max(80, (dpW - 8) / 2) : dpW;
-        int anchoRejilla = alLado ? Math.max(80, (dpW - 8) / 2) : dpW;
-        int altoRejilla = alLado ? dpH : Math.max(80, dpH - caben * (altoFila + HUECO_FILA_DP));
         // Un solo presupuesto de píxeles para todas las imágenes, como con una sola.
-        float area = caben * (float) anchoFila * altoFila;
-        if (alLado || debajo) {
-            area += anchoRejilla * (float) altoRejilla;
+        float area = reparto.filas * (float) anchoFila * altoFila;
+        if (alLado || reparto.debajo) {
+            area += anchoFila * (float) altoRejilla;
         }
-        if (almacen != null) {
-            area += dpW * (float) ALTO_BARRA_DP;
+        if (reparto.barra) {
+            area += dpW * (float) WidgetSnapshot.ALTO_BARRA;
         }
-        float s = escala(area, density);
+        float s = escala(area, density, Build.VERSION.SDK_INT >= 31);
 
-        if (alLado || debajo) {
-            Bitmap rejilla = renderGridBitmap(snapshot, t.locale, night, anchoRejilla, altoRejilla, s, alLado);
-            mostrarImagen(views, visualId, rejilla, accessibleSummary(product, snapshot, t));
+        if (alLado || reparto.debajo) {
+            mostrarImagen(views, visualId, night, resumenLeido(product, snapshot, t),
+                    oscuro -> renderGridBitmap(snapshot, t.locale, oscuro, anchoFila, altoRejilla, s, alLado));
             clickDestination(ctx, views, "sytue_widget_visual", destinoVisual, widget, 0);
         }
-        if (almacen != null) {
-            Bitmap barra = lienzo(dpW, ALTO_BARRA_DP - 2, s);
-            drawStorageBar(new Canvas(barra), almacen, t.labels.getString("storage_percent"), t.locale,
-                    brand, night, textMuted, 0f, 0f, barra.getWidth(), barra.getHeight(), s);
-            mostrarImagen(views, resource(ctx, "id", "sytue_widget_strip"), barra, "");
+        if (reparto.barra) {
+            String almacenamiento = t.labels.getString("storage_percent");
+            mostrarImagen(views, resource(ctx, "id", "sytue_widget_strip"), night, "", oscuro -> {
+                Bitmap barra = lienzo(dpW, WidgetSnapshot.ALTO_BARRA - 2, s);
+                drawStorageBar(new Canvas(barra), almacen, almacenamiento, t.locale, brandColor(product, oscuro),
+                        oscuro, textoApagado(oscuro), 0f, 0f, barra.getWidth(), barra.getHeight(), s);
+                return barra;
+            });
         }
         if (alLado) {
             int sideId = resource(ctx, "id", "sytue_widget_side");
@@ -577,22 +589,25 @@ public final class Widgets extends AppWidgetProvider {
             }
         }
         int siguiente = calendario ? indiceSiguiente(items, t.ahora()) : -1;
-        for (int i = 0; i < caben; i++) {
+        for (int i = 0; i < reparto.filas; i++) {
             WidgetSnapshot.Item item = items.get(i);
             String nombre = (alLado ? "sytue_widget_side" : "sytue_widget_row") + i;
-            Bitmap fila = lienzo(anchoFila, altoFila, s);
-            Canvas lienzoFila = new Canvas(fila);
-            if (item == aviso) {
-                drawAvisoRow(lienzoFila, item.title, textMuted, fila.getWidth(), fila.getHeight(), s);
-            } else if (calendario) {
-                drawEventRow(lienzoFila, item, t, brand, night, textPrimary, textMuted,
-                        0f, 0f, fila.getWidth(), fila.getHeight(), s, fila.getHeight() < 25f * s, i == siguiente);
-            } else {
-                drawProductItemRow(lienzoFila, product, item, t, brand, night, textPrimary, textMuted,
-                        0f, 0f, fila.getWidth(), fila.getHeight(), s);
-            }
-            String rotulo = item.subtitle.isEmpty() ? item.title : item.title + ", " + item.subtitle;
-            mostrarImagen(views, resource(ctx, "id", nombre), fila, conEstado(item, t, rotulo));
+            boolean esSiguiente = i == siguiente;
+            mostrarImagen(views, resource(ctx, "id", nombre), night, filaLeida(product, item, t), oscuro -> {
+                Bitmap fila = lienzo(anchoFila, altoFila, s);
+                Canvas lienzoFila = new Canvas(fila);
+                int brand = brandColor(product, oscuro);
+                if (item == aviso) {
+                    drawAvisoRow(lienzoFila, item.title, textoApagado(oscuro), fila.getWidth(), fila.getHeight(), s);
+                } else if (calendario) {
+                    drawEventRow(lienzoFila, item, t, brand, oscuro, textoPrincipal(oscuro), textoApagado(oscuro),
+                            0f, 0f, fila.getWidth(), fila.getHeight(), s, fila.getHeight() < 25f * s, esSiguiente);
+                } else {
+                    drawProductItemRow(lienzoFila, product, item, t, brand, oscuro, textoPrincipal(oscuro),
+                            textoApagado(oscuro), 0f, 0f, fila.getWidth(), fila.getHeight(), s);
+                }
+                return fila;
+            });
             clickDestination(ctx, views, nombre, WidgetSnapshot.destinoDeFila(scheme, item), widget,
                     (alLado ? CLIC_LADO : CLIC_FILA) + i);
             // La casilla, encima de la imagen de su fila: pulsarla no abre la app.
@@ -605,19 +620,60 @@ public final class Widgets extends AppWidgetProvider {
         }
     }
 
-    private static void mostrarImagen(RemoteViews views, int id, Bitmap bmp, String descripcion) {
+    /** Lo que se dibuja, con los colores del modo que se pide. */
+    private interface Dibujo {
+        Bitmap en(boolean oscuro) throws JSONException;
+    }
+
+    /**
+     * Pone una imagen del cuerpo. El paso de claro a oscuro no avisa a un receptor, así que
+     * el dibujo de antes se quedaba con su letra negra sobre el fondo ya oscuro hasta el
+     * siguiente repintado. Desde Android 12 la vista lleva las dos versiones y el lanzador
+     * elige; van en PNG, que ocupa una fracción del mapa de bits al pasar por Binder. Antes
+     * de Android 12 va la del modo actual.
+     */
+    private static void mostrarImagen(RemoteViews views, int id, boolean night, String descripcion, Dibujo dibujo)
+            throws JSONException {
         if (id == 0) {
             return;
         }
-        views.setImageViewBitmap(id, bmp);
+        if (Build.VERSION.SDK_INT >= 31) {
+            views.setIcon(id, "setImageIcon", icono(dibujo.en(false)), icono(dibujo.en(true)));
+        } else {
+            views.setImageViewBitmap(id, dibujo.en(night));
+        }
         views.setContentDescription(id, descripcion);
         views.setViewVisibility(id, View.VISIBLE);
     }
 
-    /** La escala de las imágenes: la densidad (como mucho 2,25) sin pasar del presupuesto. */
-    private static float escala(float areaDp, float density) {
-        float maxScale = (float) Math.sqrt((double) MAX_BITMAP_PIXELS / Math.max(1f, areaDp));
-        return Math.max(1.0f, Math.min(Math.min(density, 2.25f), maxScale));
+    private static Icon icono(Bitmap imagen) {
+        ByteArrayOutputStream png = new ByteArrayOutputStream();
+        imagen.compress(Bitmap.CompressFormat.PNG, 100, png);
+        imagen.recycle();
+        return Icon.createWithData(png.toByteArray(), 0, png.size());
+    }
+
+    /** El color de la marca en un texto del layout, también con sus dos versiones. */
+    private static void colorDeMarca(RemoteViews views, int id, String product, boolean night) {
+        if (Build.VERSION.SDK_INT >= 31) {
+            views.setColorInt(id, "setTextColor", brandColor(product, false), brandColor(product, true));
+        } else {
+            views.setTextColor(id, brandColor(product, night));
+        }
+    }
+
+    private static int textoPrincipal(boolean oscuro) {
+        return Color.parseColor(oscuro ? "#F5F5F7" : "#1C1C1E");
+    }
+
+    private static int textoApagado(boolean oscuro) {
+        return Color.parseColor(oscuro ? "#98989D" : "#6E6E73");
+    }
+
+    /** La escala de las imágenes: la densidad (como mucho 2,25; 3 en PNG) sin pasar del presupuesto. */
+    private static float escala(float areaDp, float density, boolean png) {
+        float cabe = (float) Math.sqrt((double) (png ? MAX_PNG_PIXELS : MAX_BITMAP_PIXELS) / Math.max(1f, areaDp));
+        return Math.max(1.0f, Math.min(Math.min(density, png ? 3f : 2.25f), cabe));
     }
 
     private static Bitmap lienzo(int dpW, int dpH, float s) {
@@ -630,8 +686,8 @@ public final class Widgets extends AppWidgetProvider {
             int dpW, int dpH, float s, boolean compact) {
         Bitmap bmp = lienzo(dpW, dpH, s);
         int brand = brandColor("calendar", night);
-        int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
-        int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
+        int textPrimary = textoPrincipal(night);
+        int textMuted = textoApagado(night);
         Calendar cal = Calendar.getInstance(locale);
         drawMonthGrid(new Canvas(bmp), cal, cal.getTime(), cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1,
                 cal.get(Calendar.DAY_OF_MONTH), snapshot, locale, brand, textPrimary, textMuted,
@@ -668,56 +724,63 @@ public final class Widgets extends AppWidgetProvider {
                 intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT));
     }
 
-    private static String primaryBadge(WidgetSnapshot snapshot, Locale locale) {
-        if (snapshot == null || snapshot.counters.isEmpty()) {
-            return "";
+    /**
+     * Lo que lee TalkBack de la imagen entera: en Calendar, la rejilla —el día de hoy y si
+     * tiene algo, o que no hay nada próximo; las filas ya llevan lo suyo—, y en los demás
+     * los contadores.
+     */
+    private static String resumenLeido(String product, WidgetSnapshot snapshot, Textos t) throws JSONException {
+        if (!"calendar".equals(product)) {
+            return counters(snapshot, t.labels, t.locale).replace("\n", ", ");
         }
-        NumberFormat intFmt = NumberFormat.getIntegerInstance(locale);
-        for (WidgetSnapshot.Counter c : snapshot.counters) {
-            if (!"storage_percent".equals(c.kind)) {
-                return intFmt.format(c.value);
-            }
-        }
-        WidgetSnapshot.Counter first = snapshot.counters.get(0);
-        if ("storage_percent".equals(first.kind)) {
-            return NumberFormat.getPercentInstance(locale).format(first.value / 100.0);
-        }
-        return "";
-    }
-
-    private static String accessibleSummary(String product, WidgetSnapshot snapshot, Textos t) throws JSONException {
-        List<String> parts = new ArrayList<>();
-        String cnt = counters(snapshot, t.labels, t.locale);
-        if (!cnt.isEmpty()) {
-            parts.add(cnt.replace('\n', ','));
-        }
-        if (snapshot != null && !snapshot.items.isEmpty()) {
-            for (int i = 0; i < Math.min(3, snapshot.items.size()); i++) {
-                WidgetSnapshot.Item item = snapshot.items.get(i);
-                parts.add(conEstado(item, t, item.title));
-            }
-        } else if ("calendar".equals(product)) {
-            DateFormat fmt = DateFormat.getDateInstance(DateFormat.MEDIUM, t.locale);
-            parts.add(fmt.format(t.now));
-        }
-        return TextUtils.join(" · ", parts);
+        boolean ocupado = snapshot != null && snapshot.hoyConEventos(t.ahora(), TimeZone.getDefault());
+        return WidgetSnapshot.leido(DateFormat.getDateInstance(DateFormat.FULL, t.locale).format(t.now),
+                ocupado ? t.rotulo("with_events") : "",
+                snapshot != null && snapshot.items.isEmpty() ? t.rotulo("no_upcoming") : "");
     }
 
     /**
-     * El texto accesible de una fila con lo que su imagen enseña además del texto: «En
-     * directo», «Ahora» o «Todo el día» delante (el lector no ve la pastilla ni el tinte).
+     * Lo que lee TalkBack de una fila: lo mismo que enseña su imagen. Delante, «En directo»,
+     * «Ahora» o «Todo el día» (el lector no ve la pastilla ni el tinte); detrás, el título,
+     * el subtítulo y cuándo.
      */
-    private static String conEstado(WidgetSnapshot.Item item, Textos t, String texto) {
+    private static String filaLeida(String product, WidgetSnapshot.Item item, Textos t) {
         String estado = enDirecto(item) ? t.rotulo("live")
                 : enCurso(item, t.ahora()) ? t.rotulo("now")
-                : item.allDay ? t.rotulo("all_day") : "";
-        return estado.isEmpty() ? texto : estado + ", " + texto;
+                : item.allDay && !"erp".equals(product) ? t.rotulo("all_day") : "";
+        String clave = WidgetSnapshot.marcador(item.badge);
+        return WidgetSnapshot.leido(estado, item.title, item.subtitle, "to_sign".equals(clave) ? t.rotulo(clave) : "",
+                cuando(product, item, t));
+    }
+
+    /**
+     * Cuándo es una fila, en las palabras de su producto: la hora de un evento, hace cuánto
+     * (Cast, la actividad de One), el día de lo que vence («Hoy», «Mañana», «6 dic») o la
+     * fecha corta.
+     */
+    private static String cuando(String product, WidgetSnapshot.Item item, Textos t) {
+        if ("calendar".equals(product)) {
+            return formatEventTime(item, t);
+        }
+        if ("one".equals(product) && deRuta(item, "/agenda")) {
+            // H3: la hora en el formato del teléfono o «Todo el día».
+            return item.allDay ? t.rotulo("all_day")
+                    : item.startAt > 0 ? t.hora.format(new Date(item.startAt * 1000L)) : "";
+        }
+        if ("cast".equals(product) || "one".equals(product) && deRuta(item, "/actividad")) {
+            return tiempoRelativo(item.startAt, t);
+        }
+        if (item.allDay && item.startAt > 0) {
+            Calendar dia = diaDelEvento(item, t.locale);
+            int dias = diasDesdeHoy(dia, t.now);
+            return dias == 0 ? t.rotulo("today") : diaRelativo(dia, dias, t);
+        }
+        return formatCompactTimestamp(item.startAt, t);
     }
 
     private static Bitmap renderVisualBitmap(String product, WidgetSnapshot snapshot, Textos t, boolean night,
             int dpW, int dpH, float density) throws JSONException {
-        float maxScale = (float) Math.sqrt((double) MAX_BITMAP_PIXELS / Math.max(1, dpW * dpH));
-        float scale = Math.max(1.0f, Math.min(Math.min(density, 2.25f), maxScale));
+        float scale = escala(dpW * (float) dpH, density, Build.VERSION.SDK_INT >= 31);
         int pxW = Math.max(96, Math.round(dpW * scale));
         int pxH = Math.max(54, Math.round(dpH * scale));
         Bitmap bmp = Bitmap.createBitmap(pxW, pxH, Bitmap.Config.ARGB_8888);
@@ -735,8 +798,8 @@ public final class Widgets extends AppWidgetProvider {
             int w, int h, float s, int dpW, int dpH) throws JSONException {
         Locale locale = t.locale;
         int brand = brandColor("calendar", night);
-        int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
-        int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
+        int textPrimary = textoPrincipal(night);
+        int textMuted = textoApagado(night);
         int dividerCol = night ? Color.argb(38, 255, 255, 255) : Color.argb(26, 0, 0, 0);
 
         Calendar cal = Calendar.getInstance(locale);
@@ -745,7 +808,8 @@ public final class Widgets extends AppWidgetProvider {
         int month = cal.get(Calendar.MONTH) + 1; // 1..12
         int today = cal.get(Calendar.DAY_OF_MONTH);
 
-        boolean wideSplit = dpW >= 215 && dpH < 195;
+        boolean seLee = dpH >= WidgetSnapshot.ALTO_MINIMO_REJILLA;
+        boolean wideSplit = dpW >= 215 && dpH < 195 && seLee;
         boolean tallStack = dpH >= 195;
 
         if (wideSplit) {
@@ -774,7 +838,7 @@ public final class Widgets extends AppWidgetProvider {
             float eventsY = divY + 5f * s;
             drawCalendarEventsPane(canvas, snapshot, t, brand, night,
                     textPrimary, textMuted, 0f, eventsY, w, h - eventsY, s, 4);
-        } else if (snapshot != null && !snapshot.items.isEmpty()) {
+        } else if (!seLee || snapshot != null && !snapshot.items.isEmpty()) {
             // Pequeño con algo próximo (2026-11-24): los eventos con su hora, no la rejilla.
             // Con la rejilla, el siguiente evento solo cabía desde 115 dp de alto y en un 2x2
             // de muchos lanzadores solo se veían los puntos de los días ocupados.
@@ -885,8 +949,13 @@ public final class Widgets extends AppWidgetProvider {
                 }
                 dotPaint.setColor(dotColor);
                 float dotRadius = Math.max(1.4f, (compact ? 1.5f : 1.9f) * s);
+                // El de hoy, pegado al borde de su círculo: más arriba pisaba el número.
+                float circulo = Math.min(colW, rowH) * 0.42f;
+                if (isToday) {
+                    dotRadius = Math.min(dotRadius, circulo * 0.18f);
+                }
                 float dotY = isToday
-                        ? cy + Math.min(colW, rowH) * 0.30f
+                        ? cy + circulo - dotRadius * 1.4f
                         : Math.min(gridTop + (row + 1) * rowH - dotRadius, cy + dayFontPx * 0.66f);
                 canvas.drawCircle(cx, dotY, dotRadius, dotPaint);
             }
@@ -909,9 +978,17 @@ public final class Widgets extends AppWidgetProvider {
             }
             return;
         }
-        if (snapshot != null && !snapshot.counters.isEmpty()) {
-            drawCounterCards(canvas, snapshot.counters, t.labels, t.locale, brand, night,
-                    textPrimary, textMuted, x, y, w, h, s);
+        // Con datos y sin nada por delante se dice; un número de calendarios no lo decía.
+        if (snapshot != null && !t.rotulo("no_upcoming").isEmpty()) {
+            TextPaint avisoPaint = textPaint(11f * s, textMuted, false);
+            String texto = t.rotulo("no_upcoming");
+            StaticLayout lineas = StaticLayout.Builder.obtain(texto, 0, texto.length(), avisoPaint, Math.max(1, (int) w))
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER).setMaxLines(3)
+                    .setEllipsize(TextUtils.TruncateAt.END).build();
+            canvas.save();
+            canvas.translate(x, y + Math.max(0f, (h - lineas.getHeight()) * 0.5f));
+            lineas.draw(canvas);
+            canvas.restore();
             return;
         }
         SimpleDateFormat dayFmt = new SimpleDateFormat("EEEE d", t.locale);
@@ -998,8 +1075,8 @@ public final class Widgets extends AppWidgetProvider {
             return;
         }
         int brand = brandColor(product, night);
-        int textPrimary = night ? Color.parseColor("#F5F5F7") : Color.parseColor("#1C1C1E");
-        int textMuted = night ? Color.parseColor("#98989D") : Color.parseColor("#6E6E73");
+        int textPrimary = textoPrincipal(night);
+        int textMuted = textoApagado(night);
 
         float topY = 0f;
         Long storagePct = findStoragePercent(snapshot);
@@ -1190,8 +1267,8 @@ public final class Widgets extends AppWidgetProvider {
         // K5: en Cast, debajo, de quién es (o en qué está) y hace cuánto.
         String linea2 = item.subtitle;
         if (cast) {
-            String cuando = tiempoRelativo(item.startAt, t);
-            linea2 = linea2.isEmpty() ? cuando : cuando.isEmpty() ? linea2 : linea2 + " · " + cuando;
+            String hace = cuando(product, item, t);
+            linea2 = linea2.isEmpty() ? hace : hace.isEmpty() ? linea2 : linea2 + " · " + hace;
         }
         boolean twoLines = h >= 27f * s && !linea2.isEmpty();
 
@@ -1202,6 +1279,7 @@ public final class Widgets extends AppWidgetProvider {
         int pastillaTexto = Color.WHITE;
         boolean cifras = false;
         String derecha = "";
+        String clave = WidgetSnapshot.marcador(item.badge);
         if (directo) {
             // K1: el marcador "LIVE" no se enseña: «En directo» en el idioma del teléfono.
             pastilla = t.rotulo("live");
@@ -1212,23 +1290,21 @@ public final class Widgets extends AppWidgetProvider {
             pastillaFondo = Color.argb(191, 0, 0, 0);
             cifras = true;
         } else if (agenda) {
-            // H3: la hora en el formato del teléfono o «Todo el día»; la insignia no se mira.
-            derecha = item.allDay ? t.rotulo("all_day")
-                    : item.startAt > 0 ? t.hora.format(new Date(item.startAt * 1000L)) : "";
+            derecha = cuando(product, item, t);
             if (curso) {
                 pastilla = t.rotulo("now");
                 pastillaFondo = accent;
             }
         } else if (actividad) {
             // H2: hace cuánto, en vez de la pastilla con el nombre de la app (va en el icono).
-            derecha = tiempoRelativo(item.startAt, t);
-        } else if (!item.badge.isEmpty() && !tareaDeNotas && !("contacts".equals(product) && item.badge.length() <= 2)) {
-            boolean urgent = "FIRMAR".equals(item.badge);
-            pastilla = item.badge;
+            derecha = cuando(product, item, t);
+        } else if (!item.badge.isEmpty() && !"".equals(clave) && !tareaDeNotas && !("contacts".equals(product) && item.badge.length() <= 2)) {
+            boolean urgent = "to_sign".equals(clave);
+            pastilla = clave == null ? item.badge : t.rotulo(clave);
             pastillaFondo = urgent ? ROJO : withAlpha(accent, night ? 54 : 34);
             pastillaTexto = urgent ? Color.WHITE : accent;
         } else if (!(cast && twoLines)) {
-            derecha = formatCompactTimestamp(item.startAt, t);
+            derecha = cuando(product, item, t);
         }
 
         if (!pastilla.isEmpty() && (rightLimit - cursorX) > 76f * s) {
@@ -1689,24 +1765,28 @@ public final class Widgets extends AppWidgetProvider {
             return "";
         }
         List<String> lines = new ArrayList<>();
-        NumberFormat format = NumberFormat.getIntegerInstance(locale);
         for (WidgetSnapshot.Counter c : snapshot.counters) {
             if (lines.size() == 3) {
                 break;
             }
-            if ("unread".equals(c.kind)) {
-                JSONObject forms = labels.getJSONObject("unread");
-                String plural = PluralRules.forLocale(locale).select(c.value);
-                String pattern = forms.optString(plural, forms.getString("other"));
-                lines.add(pattern.replace("{count}", format.format(c.value)));
-            } else if ("storage_percent".equals(c.kind)) {
-                lines.add(NumberFormat.getPercentInstance(locale).format(c.value / 100.0)
-                        + " " + labels.getString(c.kind));
-            } else {
-                lines.add(format.format(c.value) + " " + labels.getString(c.kind));
-            }
+            lines.add(rotuloContador(c, labels, locale));
         }
         return TextUtils.join("\n", lines);
+    }
+
+    /** Un contador con su rótulo: «3 sin leer», «2 Pendientes», «42 % Almacenamiento». */
+    private static String rotuloContador(WidgetSnapshot.Counter c, JSONObject labels, Locale locale)
+            throws JSONException {
+        String valor = NumberFormat.getIntegerInstance(locale).format(c.value);
+        if ("unread".equals(c.kind)) {
+            JSONObject forms = labels.getJSONObject("unread");
+            String plural = PluralRules.forLocale(locale).select(c.value);
+            return forms.optString(plural, forms.getString("other")).replace("{count}", valor);
+        }
+        if ("storage_percent".equals(c.kind)) {
+            valor = NumberFormat.getPercentInstance(locale).format(c.value / 100.0);
+        }
+        return valor + " " + labels.getString(c.kind);
     }
 
     /**
@@ -1714,8 +1794,16 @@ public final class Widgets extends AppWidgetProvider {
      * una llamada: la marca de los widgets (de su época) y su generación, que es a la vez la
      * marca y la confirmación. Sin él, `sesion.epoca` (época y confirmación), `sesion.marca`
      * y el bloqueo de `ajustes.json`. En los dos, un `*.cerrada` en la carpeta lo oculta.
+     *
+     * Sin cuenta (ADR 0116), `equipo.epoca` y nada más: no hay sesión por la que preguntar al
+     * broker. Una que no tiene su forma («?») no es la de nada publicado: no se enseña nada.
      */
     private static WidgetSnapshot.Entorno entorno(Context ctx, File dir) throws IOException, JSONException {
+        File equipo = new File(dir, "equipo.epoca");
+        if (equipo.exists()) {
+            String epoca = file(equipo, 64);
+            return WidgetSnapshot.Entorno.sinCuenta(epoca.matches("[0-9a-f]{32}\n") ? epoca.trim() : "?");
+        }
         boolean cerrada = hayCierre(dir);
         Bundle broker = SesionCompartida.estadoWidgets(ctx);
         if (broker != null) {
@@ -1752,7 +1840,7 @@ public final class Widgets extends AppWidgetProvider {
 
     private static boolean mismoEntorno(WidgetSnapshot.Entorno a, WidgetSnapshot.Entorno b) {
         return a.epoca.equals(b.epoca) && a.confirmada.equals(b.confirmada) && a.marca.equals(b.marca)
-                && a.cerrada == b.cerrada && a.bloqueo == b.bloqueo;
+                && a.cerrada == b.cerrada && a.bloqueo == b.bloqueo && a.equipo.equals(b.equipo);
     }
 
     private static WidgetSnapshot load(Context ctx, String product) {
@@ -1814,59 +1902,14 @@ public final class Widgets extends AppWidgetProvider {
                 }
             }
 
-            WidgetSnapshot.CalendarGrid parsedCalendar = null;
-            if (json.has("calendar")) {
-                Object rawCal = json.get("calendar");
-                if (!(rawCal instanceof JSONObject)) {
-                    return null;
-                }
-                JSONObject calObj = (JSONObject) rawCal;
-                subsetKeys(calObj, REQUIRED_CALENDAR_KEYS, ALLOWED_CALENDAR_KEYS);
-                int year = exactInt(calObj, "year");
-                int month = exactInt(calObj, "month");
-                List<Integer> busyDays = new ArrayList<>();
-                if (calObj.has("busy_days")) {
-                    Object rawBusy = calObj.get("busy_days");
-                    if (!(rawBusy instanceof JSONArray)) {
-                        return null;
-                    }
-                    JSONArray busyArr = (JSONArray) rawBusy;
-                    if (busyArr.length() > 31) {
-                        return null;
-                    }
-                    for (int n = 0; n < busyArr.length(); n++) {
-                        Object val = busyArr.get(n);
-                        if (!(val instanceof Integer)) {
-                            return null;
-                        }
-                        busyDays.add((Integer) val);
-                    }
-                }
-                Map<String, String> dayColors = new HashMap<>();
-                if (calObj.has("day_colors")) {
-                    Object rawColors = calObj.get("day_colors");
-                    if (!(rawColors instanceof JSONObject)) {
-                        return null;
-                    }
-                    JSONObject colorObj = (JSONObject) rawColors;
-                    if (colorObj.length() > 31) {
-                        return null;
-                    }
-                    for (Iterator<String> it = colorObj.keys(); it.hasNext();) {
-                        String dayKey = it.next();
-                        dayColors.put(dayKey, string(colorObj, dayKey));
-                    }
-                }
-                parsedCalendar = new WidgetSnapshot.CalendarGrid(year, month, busyDays, dayColors);
-            }
-
             Object active = json.get("active");
             if (!(active instanceof Boolean)) {
                 return null;
             }
             WidgetSnapshot snapshot = new WidgetSnapshot(integer(json, "version"), string(json, "product"),
                     string(json, "generation"), integer(json, "updated_at"), integer(json, "expires_at"),
-                    (Boolean) active, values, parsedItems, parsedCalendar, optionalBoolean(json, "app_only"));
+                    (Boolean) active, values, parsedItems, rejilla(json, "calendar"), rejilla(json, "calendar_next"),
+                    optionalBoolean(json, "app_only"));
             WidgetSnapshot.Entorno after = entorno(ctx, dir);
             if (!mismoEntorno(before, after) || !snapshot.visible(product, after, System.currentTimeMillis() / 1000)) {
                 return null;
@@ -1875,6 +1918,35 @@ public final class Widgets extends AppWidgetProvider {
         } catch (IOException | JSONException | RuntimeException ignored) {
             return null;
         }
+    }
+
+    /** La rejilla de un mes; null si no viene. Una que no tiene su forma tira el snapshot entero. */
+    private static WidgetSnapshot.CalendarGrid rejilla(JSONObject json, String clave) throws JSONException {
+        if (!json.has(clave)) {
+            return null;
+        }
+        JSONObject cal = json.getJSONObject(clave);
+        subsetKeys(cal, REQUIRED_CALENDAR_KEYS, ALLOWED_CALENDAR_KEYS);
+        List<Integer> ocupados = new ArrayList<>();
+        if (cal.has("busy_days")) {
+            JSONArray dias = cal.getJSONArray("busy_days");
+            for (int n = 0; n < dias.length(); n++) {
+                Object dia = dias.get(n);
+                if (n >= 31 || !(dia instanceof Integer)) {
+                    throw new JSONException("busy_days");
+                }
+                ocupados.add((Integer) dia);
+            }
+        }
+        Map<String, String> colores = new HashMap<>();
+        if (cal.has("day_colors")) {
+            JSONObject porDia = cal.getJSONObject("day_colors");
+            for (Iterator<String> it = porDia.keys(); it.hasNext();) {
+                String dia = it.next();
+                colores.put(dia, string(porDia, dia));
+            }
+        }
+        return new WidgetSnapshot.CalendarGrid(exactInt(cal, "year"), exactInt(cal, "month"), ocupados, colores);
     }
 
     // ---- Lo que se pide desde el widget (ADR 0096) ----

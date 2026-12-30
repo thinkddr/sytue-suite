@@ -27,8 +27,12 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { usePointerDrag, useUltimo } from '@sytue/ui';
 import type { EditorContext } from '../types';
-import { getEditorRoot } from './exec';
+import { conFormatoRastreado, dispatchInput, getEditorRoot } from './exec';
+import { conDeshacer } from './historia';
+import { conSangriaPropia, margenDeCitas, margenIzquierdo } from './sangria';
+import { paginaActual } from './ordenesDeSeccion';
 import { RULER_H } from './metrics';
+import { pxDeLargo } from '../estilosPropios';
 import { margenesPagina, medidasPagina } from '../pagedecor';
 
 /** Ancho mínimo de columna de texto que los topes de arrastre respetan. */
@@ -69,26 +73,38 @@ function selectedBlock(): HTMLElement | null {
   return block && root.contains(block) ? block : null;
 }
 
-/** Lee las sangrías inline del bloque. ponytail: solo px (es lo que escribe la propia regla y el indent de execCommand con styleWithCSS); otras unidades cuentan como 0. */
+/** Lee las sangrías inline del bloque, en px, con las que el navegador le puso por fuera. */
 function readIndents(block: HTMLElement | null): Indents {
-  if (!block) return ZERO_INDENTS;
+  const root = getEditorRoot();
+  if (!block || !root) return ZERO_INDENTS;
   return {
-    left: parseFloat(block.style.marginLeft) || 0,
-    first: parseFloat(block.style.textIndent) || 0,
-    right: parseFloat(block.style.marginRight) || 0,
+    left: margenIzquierdo(block, root),
+    first: pxDeLargo(block.style.textIndent) ?? 0,
+    right: pxDeLargo(block.style.marginRight) ?? 0,
   };
 }
 
 /** Escribe las sangrías como estilos inline (cadena vacía = atributo fuera: HTML limpio). */
 function applyIndents(block: HTMLElement, v: Indents): void {
-  block.style.marginLeft = v.left ? `${v.left}px` : '';
+  const root = getEditorRoot();
+  const left = v.left - (root ? margenDeCitas(block, root) : 0);
+  block.style.marginLeft = left ? `${left}px` : '';
   block.style.textIndent = v.first ? `${v.first}px` : '';
   block.style.marginRight = v.right ? `${v.right}px` : '';
 }
 
-/** El camino manual no emite `input` nativo: se emite a mano, como hace exec (§3). */
-function dispatchInput(): void {
-  getEditorRoot()?.dispatchEvent(new Event('input', { bubbles: true }));
+/** Deja unas sangrías que ya se ven —el arrastre las pinta sobre la marcha— como UN cambio, desde las
+ *  de `original`: con su paso de deshacer, su marca del control de cambios y su `input`. */
+function confirmarSangrias(block: HTMLElement, original: Indents, final: Indents): void {
+  const root = getEditorRoot();
+  if (!root || !block.isConnected || sameIndents(original, final)) return;
+  applyIndents(block, original);
+  conFormatoRastreado(() =>
+    conDeshacer(root, () => {
+      applyIndents(conSangriaPropia(block, root), final);
+      dispatchInput();
+    }),
+  );
 }
 
 function clamp(v: number, min: number, max: number): number {
@@ -115,8 +131,9 @@ export function Ruler({ ctx }: { ctx: EditorContext }): JSX.Element | null {
   const indentsRef = useUltimo(indents);
   const dragRef = useRef<{ marker: MarkerId; block: HTMLElement } | null>(null);
 
-  const pageW = medidasPagina(ctx.pageSetup).w;
-  const [, derecho, , margin] = margenesPagina(ctx.pageSetup);
+  const pagina = paginaActual(ctx);
+  const pageW = medidasPagina(pagina).w;
+  const [, derecho, , margin] = margenesPagina(pagina);
   const textW = pageW - margin - derecho;
   /** px por cm (§6.5): a 96 dpi, 96/2,54 en cualquier papel. */
   const pxPerCm = 96 / 2.54;
@@ -194,16 +211,16 @@ export function Ruler({ ctx }: { ctx: EditorContext }): JSX.Element | null {
     moveMarker(drag.marker, x, drag.block);
   };
 
-  const endDrag = (): void => {
+  const endDrag = (block: HTMLElement, original: Indents): void => {
     if (!dragRef.current) return;
     dragRef.current = null;
     setDragging(null);
-    dispatchInput(); // un único `input` por arrastre: autosave + estadísticas
+    confirmarSangrias(block, original, indentsRef.current); // un único `input` por arrastre
   };
 
   const gesto = usePointerDrag<{ block: HTMLElement; original: Indents }>({
     onMove: (_, e) => onDragMove(e),
-    onEnd: endDrag,
+    onEnd: ({ block, original }) => endDrag(block, original),
     onCancel: ({ block, original }) => {
       if (block.isConnected) applyIndents(block, original);
       indentsRef.current = original;
@@ -222,8 +239,9 @@ export function Ruler({ ctx }: { ctx: EditorContext }): JSX.Element | null {
     event.preventDefault();
     const block = selectedBlock();
     if (!block) return;
-    moveMarker(marker, markerX(marker, indentsRef.current) + dir * STEP_CM * pxPerCm, block);
-    dispatchInput();
+    const original = indentsRef.current;
+    moveMarker(marker, markerX(marker, original) + dir * STEP_CM * pxPerCm, block);
+    confirmarSangrias(block, original, indentsRef.current);
   };
 
   /* Marcas ancladas al margen izquierdo (0 = inicio del área de texto); en los

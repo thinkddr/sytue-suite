@@ -50,7 +50,7 @@ func medidaPestanaPanel(p *pestanaPanel) fyne.Size {
 	if c := p.contador(); c != "" {
 		ancho += tema.Espacio(1) + ui.Medir(c, tema.Texto2XS, ui.Medio).Width
 	}
-	return fyne.NewSize(ancho+2*pestanaPX, tema.Texto2XS.Linea+2*pestanaPY+subrayadoPestana)
+	return fyne.NewSize(ancho+2*pestanaPX, ui.SueloTactil(tema.Texto2XS.Linea+2*pestanaPY+subrayadoPestana))
 }
 
 func (p *pestanaPanel) MinSize() fyne.Size { p.ExtendBaseWidget(p); return medidaPestanaPanel(p) }
@@ -90,9 +90,10 @@ func (r *pestanaPanelRenderer) Destroy()                     {}
 
 func (r *pestanaPanelRenderer) Layout(t fyne.Size) {
 	r.aro.Colocar(t)
-	ui.ColocarTexto(r.rotulo, tema.Texto2XS, pestanaPX, pestanaPY)
+	y := (t.Height - subrayadoPestana - tema.Texto2XS.Linea) / 2
+	ui.ColocarTexto(r.rotulo, tema.Texto2XS, pestanaPX, y)
 	x := pestanaPX + ui.Medir(r.p.rotulo, tema.Texto2XS, ui.Medio).Width + tema.Espacio(1)
-	ui.ColocarTexto(r.numero, tema.Texto2XS, x, pestanaPY)
+	ui.ColocarTexto(r.numero, tema.Texto2XS, x, y)
 	r.subrayar.Move(fyne.NewPos(0, t.Height-subrayadoPestana))
 	r.subrayar.Resize(fyne.NewSize(t.Width, subrayadoPestana))
 }

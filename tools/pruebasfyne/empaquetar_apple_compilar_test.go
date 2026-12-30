@@ -54,6 +54,10 @@ case "$1" in
 lipo)
   if [ "$2" = -archs ]; then echo "${IOS_LIPO_ARCHS:-arm64}"
   else cp "$IOS_BINARIO" "$6"; fi ;;
+strip)
+  # Los símbolos se quitan del ejecutable ya adelgazado, y nunca los que enlaza el sistema.
+  [ "$2 $3" = "-S -x" ] && [ -f "$4" ] || exit 96
+  echo "$4" >"$IOS_FIXTURE/strip.argv" ;;
 vtool)
   if [ "${IOS_MACHO_LEGACY:-no}" = si ]; then
     printf 'Load command 1\n      cmd LC_VERSION_MIN_IPHONEOS\n  version %s\n      sdk 27.1\n' "${IOS_MINIMO_REAL:-13.0}"
@@ -251,7 +255,7 @@ func empaquetarComprobarCompilacionIOS(t *testing.T, f empaquetarIOS) {
 			mal(env[3:6])
 		}
 	}
-	if !strings.Contains(env[6], "-trimpath") {
+	if env[6] != "-trimpath -ldflags=-s" {
 		mal(env[6])
 	}
 	if empaquetarExiste(empaquetarUnir(f.dir, "fuentes", "fyne_metadata_init.go")) {
@@ -265,6 +269,9 @@ func TestEmpaquetarVerificarPaqueteIOS(t *testing.T) {
 	f := empaquetarFixtureIOS(t)
 	if r := f.verificar(f.arm64); r.Codigo != 0 {
 		t.Errorf("verificar_ios_paquete rechaza el ejecutable de fyne package: %s", empaquetarUltimas2(r))
+	}
+	if f.leer("strip.argv") != empaquetarUnir(f.dir, "Sytue Rooms.app/main")+"\n" {
+		t.Error("verificar_ios_paquete no quita los símbolos del ejecutable que se firma y se sube")
 	}
 	if r := f.verificar(f.arm64, "IOS_MACHO_LEGACY=si"); r.Codigo != 0 {
 		t.Error("iOS rechaza el mínimo válido de LC_VERSION_MIN_IPHONEOS")

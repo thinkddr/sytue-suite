@@ -606,17 +606,17 @@ func (p *PaletaDeLaSuite) mostrar() {
 	if c == nil {
 		return
 	}
-	p.disp = &panelPaleta{p: p, hoja: enHojaPaleta(c.Size())}
+	p.disp = &panelPaleta{p: p, hoja: enHojaPaleta(AreaUtil(c))}
 	p.panel = container.New(p.disp)
 	p.rehacer()
 	p.capa = nuevaCapa(NuevoVelo(true, p.Cerrar), p.panel, p.colocar)
-	if !enHojaPaleta(c.Size()) {
+	if !enHojaPaleta(AreaUtil(c)) {
 		p.capa.sombra = NuevaSombra(tema.SombraXL, tema.Forma("radius-card")).SinInterior()
 	}
 	p.capa.alDescartar = p.Cerrar
 	p.previo = mostrar(c, p.capa)
 	enfocar(c, p.campo)
-	if enHojaPaleta(c.Size()) {
+	if enHojaPaleta(AreaUtil(c)) {
 		p.capa.entrar(c, DuracionHoja, p.panel.Size().Height, 1, 1)
 		return
 	}

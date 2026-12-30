@@ -6,6 +6,7 @@ package mail
 import (
 	"context"
 	"net/http"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -13,8 +14,10 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
 func hilos(cs []Conversacion) []string {
@@ -286,6 +289,9 @@ func TestElFiltroPuestoSeVeYNoSeMueve(t *testing.T) {
 		t.Error("«No leídos» no enseña su recuento")
 	}
 	for i, f := range filtrosDeLaFranja[:3] {
+		// En el panel de 280 la flecha de la franja tapa «Con adjuntos»: se trae a la vista
+		// como quien la pulsa.
+		r.tiraFiltros.Mostrar(r.filtros[i])
 		sitio := centroDe(r.filtros[i])
 		test.TapCanvas(w.Canvas(), sitio)
 		if b.P.Bandeja.Filtro != f {
@@ -377,5 +383,63 @@ func TestMientrasElFiltroBuscaNoDiceQueNoHayNada(t *testing.T) {
 	}
 	if r.esqueleto.Visible() || !r.vacio.Visible() {
 		t.Errorf("sin coincidencias: esqueleto %v, vacío %v", r.esqueleto.Visible(), r.vacio.Visible())
+	}
+}
+
+// TestElRecuentoSeParteAntesDeBajarElBoton: con un filtro que no deja ver nada, «0
+// conversaciones» no cabe junto a «Marcar todo como leído» en el panel de 280, y en la web
+// (`flex items-center gap-2`) se parte en dos líneas sin crecer la cabecera.
+func TestElRecuentoSeParteAntesDeBajarElBoton(t *testing.T) {
+	b, w, _ := buzonConVentana(t, buzonDePaginas(), fyne.NewSize(1280, 744))
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	alto, boton := r.cabecera.Size().Height, r.leerTodo.Position().Y
+	b.ElegirFiltro(FiltroDestacadas)
+	if got := r.conteo.Size().Height; got != 2*r.conteo.Escalon.Linea {
+		t.Errorf("«%s» ocupa %v de alto y no dos líneas", r.conteo.Texto, got)
+	}
+	if got := r.cabecera.Size().Height; got != alto {
+		t.Errorf("la cabecera pasa de %v a %v", alto, got)
+	}
+	if got := r.leerTodo.Position().Y; got != boton {
+		t.Errorf("el botón pasa de y=%v a %v", boton, got)
+	}
+	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-recuento-partido")
+}
+
+// Los renglones de la cabecera a 280, medidos en Chromium con la web: el recuento y lo que
+// cabe a su lado, y lo demás debajo, sin que ningún rótulo se salga del panel.
+//
+// VISTO EN ROJO: con los dos botones (papelera, spam) iban los tres en tres renglones.
+func TestLosBotonesDeLaCabeceraBajanSiNoCaben(t *testing.T) {
+	for _, c := range []struct {
+		idioma i18n.Locale
+		n      int
+		quiero [][]int
+	}{
+		{"es", 12, [][]int{{0, 1}, {2}}},
+		{"es", 0, [][]int{{0, 1}, {2}}},
+		{"en", 0, [][]int{{0, 1}, {2}}},
+		{"de", 12, [][]int{{0, 1}, {2}}},
+		{"de", 0, [][]int{{0}, {1}, {2}}},
+		{"el", 12, [][]int{{0}, {1}, {2}}},
+	} {
+		tr, err := Traductor(c.idioma)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b := NuevaBandeja(tr, c.idioma)
+		b.SinLeerCarpeta = &c.n
+
+		conteo := ui.NuevoParrafo(b.conteo(), tema.TextoXS, ui.Normal, "text-subtle", tema.Claro)
+		nada := func() {}
+		cab := nuevaCabeceraLista("inbox", conteo, nuevoBotonLeerTodo(tr.T("list.markAllRead", nil), nada), nuevoBotonVaciar(tr.T("purge.emptyFolder", nil), nada))
+		rep := cab.repartir(panelMedido)
+		if !reflect.DeepEqual(rep.lineasAcc, c.quiero) {
+			t.Errorf("%s, «%s»: %v y no %v", c.idioma, conteo.Texto, rep.lineasAcc, c.quiero)
+		}
+		if x := cabListaPX + conteo.MinSize().Width + cabListaGapAcc + rep.visibles[1].MinSize().Width - margenBotonCab; len(rep.lineasAcc) == 2 && x > panelMedido+tema.Borde {
+			t.Errorf("%s, «%s»: el rótulo acaba en %v", c.idioma, conteo.Texto, x)
+		}
 	}
 }

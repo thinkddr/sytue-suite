@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -52,8 +53,9 @@ func TestAltDe(t *testing.T) {
 	}{
 		{Caja{Tipo: "image", Alt: "  Logo\n de  la\tempresa "}, "Logo de la empresa"},
 		{Caja{Tipo: "image"}, ""},
-		{Caja{Tipo: "shape", Alt: "no es imagen"}, ""},
-		{Caja{Tipo: "image", Alt: strings.Repeat("á", maxAlt+5)}, strings.Repeat("á", maxAlt)},
+		{Caja{Tipo: "shape", Alt: "Siguiente"}, "Siguiente"},
+		{Caja{Tipo: "text", Alt: "se lee solo"}, ""},
+		{Caja{Tipo: "image", Alt: strings.Repeat("á", dibujo.MaxAlt+5)}, strings.Repeat("á", dibujo.MaxAlt)},
 	}
 	for _, c := range casos {
 		if got := AltDe(c.c); got != c.want {

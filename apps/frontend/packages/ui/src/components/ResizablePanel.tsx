@@ -70,8 +70,6 @@ export function ResizablePanel({
         ref={panel}
         id={id}
         class={cx(
-          // Las esquinas de la IZQUIERDA de la hoja: ver la nota de AppShell.
-          'sytue-sheet-corners marco:overflow-clip md:[--sytue-sheet-br:0px] md:[--sytue-sheet-tr:0px]',
           'bg-surface flex h-full min-h-0 shrink-0 flex-col max-md:w-full md:w-[var(--sytue-panel-width)]',
           detailOpen && 'max-md:hidden',
         )}

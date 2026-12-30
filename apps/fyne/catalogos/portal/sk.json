@@ -366,11 +366,7 @@
     "other": "Prispôsobiť · {count} skrytých"
   },
   "launcher.disabled": "Vypnutá",
-  "launcher.greeting.afternoon": "Dobré popoludnie",
-  "launcher.greeting.evening": "Dobrý večer",
-  "launcher.greeting.morning": "Dobré ráno",
   "launcher.heading": "Vaše aplikácie",
-  "launcher.more": "Viac",
   "launcher.noActivity": "Žiadna nedávna aktivita",
   "launcher.orgOnlyHelp": "Ďalšie informácie",
   "launcher.orgOnlyHelpAria": "Ďalšie informácie: {name}",

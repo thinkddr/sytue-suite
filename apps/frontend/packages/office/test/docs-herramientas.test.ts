@@ -13,11 +13,12 @@ import { GlobalRegistrator } from '@happy-dom/global-registrator';
 import { afterEach, describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { siguienteModoMayusculas, type ModoMayusculas } from '../src/editor/mayusculas';
+import { leerPuntos, pasoDeTalla, puntosDeTalla } from '../src/editor/valores';
 import { minutosDeLectura, textoPlanoDeDescarga } from '../src/editor/recuento';
 
 if (typeof document === 'undefined') GlobalRegistrator.register();
 
-const { exec, ordenDeTextos, pasoDeTalla, setEditorRoot } =
+const { exec, getFormatState, ordenDeTextos, setEditorRoot } =
   await import('../src/editor/canvas/exec');
 const { atenderAtajoDeTexto } = await import('../src/editor/canvas/atajos');
 const { formatosFechaHora } = await import('../src/editor/ribbon/tabs/Insertar');
@@ -26,6 +27,7 @@ interface Vectores {
   ordenar: { idioma: string; textos: string[]; asc: number[]; desc: number[] }[];
   ciclo: { texto: string; sale: ModoMayusculas }[];
   talla: { actual: string; dir: 1 | -1; sale: string }[];
+  puntos: { texto: string; tope?: number; sale: number | null }[];
   lectura: { palabras: number; sale: number }[];
   textoPlano: { texto: string; sale: string }[];
 }
@@ -45,8 +47,13 @@ describe('los vectores compartidos con la app nativa', () => {
       expect(siguienteModoMayusculas(caso.texto)).toBe(caso.sale);
     });
   }
-  test('el peldaño de letra', () => {
+  test('el tamaño de letra de al lado', () => {
     for (const caso of v.talla) expect(pasoDeTalla(caso.actual, caso.dir)).toBe(caso.sale);
+  });
+  test('un tamaño escrito a mano, con coma o con punto', () => {
+    for (const caso of v.puntos) expect(leerPuntos(caso.texto, caso.tope)).toBe(caso.sale);
+    expect(puntosDeTalla('5')).toBe(18);
+    expect(puntosDeTalla('8')).toBe(null);
   });
   test('el tiempo de lectura', () => {
     for (const caso of v.lectura) expect(minutosDeLectura(caso.palabras)).toBe(caso.sale);
@@ -99,6 +106,70 @@ describe('sobre el folio', () => {
       'Árbol',
       'título',
     ]);
+  });
+
+  test('un tamaño libre se pone solo en lo elegido, y repetirlo no anida', () => {
+    const f = montar('<p>uno <b>dos</b> tres</p>');
+    const texto = f.querySelector('b')!.firstChild as Text;
+    const sel = document.getSelection()!;
+    sel.setBaseAndExtent(texto, 1, f.querySelector('p')!.lastChild!, 3);
+    exec('size', '10.5pt');
+    expect(f.innerHTML).toBe(
+      '<p>uno <b>d<span style="font-size: 10.5pt;">os</span></b><span style="font-size: 10.5pt;"> tr</span>es</p>',
+    );
+    exec('size', '20pt');
+    expect(f.innerHTML).toBe(
+      '<p>uno <b>d<span style="font-size: 20pt;">os</span></b><span style="font-size: 20pt;"> tr</span>es</p>',
+    );
+    exec('undo');
+    exec('undo');
+    expect(f.innerHTML).toBe('<p>uno <b>dos</b> tres</p>');
+  });
+
+  test('lo que no es un tamaño no toca nada', () => {
+    const f = montar('<p>uno</p>');
+    elegir(f.firstChild!, f.firstChild!);
+    for (const malo of ['0pt', '999pt', '12px', '12pt;color:red', 'x']) exec('size', malo);
+    expect(f.innerHTML).toBe('<p>uno</p>');
+  });
+
+  test('en una diapositiva un punto es un píxel del escenario, que es lo que se exporta', () => {
+    const f = montar('<p>uno</p>');
+    f.className = 'sytue-slidebox';
+    elegir(f.firstChild!, f.firstChild!);
+    exec('size', '44pt');
+    expect(f.innerHTML).toBe('<p><span style="font-size: 44px;">uno</span></p>');
+  });
+
+  test('sin selección, el tamaño es el de lo próximo que se escribe', () => {
+    const f = montar('<p>uno</p>');
+    const texto = f.querySelector('p')!.firstChild as Text;
+    const sel = document.getSelection()!;
+    sel.collapse(texto, 3);
+    exec('size', '20pt');
+    expect(f.innerHTML).toBe('<p>uno</p>');
+    expect(getFormatState().size).toBe('20pt');
+    texto.data = 'unoá';
+    sel.collapse(texto, 4);
+    // La «á» llega por composición: a medias no cuenta, al acabar sí.
+    f.dispatchEvent(
+      new InputEvent('input', { inputType: 'insertCompositionText', data: '´', isComposing: true }),
+    );
+    expect(f.innerHTML).toBe('<p>unoá</p>');
+    f.dispatchEvent(Object.assign(new Event('compositionend'), { data: 'á' }));
+    expect(f.innerHTML).toBe('<p>uno<span style="font-size: 20pt;">á</span></p>');
+  });
+
+  test('si el cursor se va a otro sitio, el tamaño elegido ya no espera', () => {
+    const f = montar('<p>uno</p>');
+    const texto = f.querySelector('p')!.firstChild as Text;
+    document.getSelection()!.collapse(texto, 3);
+    exec('size', '20pt');
+    f.dispatchEvent(new Event('pointerdown'));
+    texto.data = 'unos';
+    document.getSelection()!.collapse(texto, 4);
+    f.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: 's' }));
+    expect(f.innerHTML).toBe('<p>unos</p>');
   });
 
   test('no mezcla una lista con los párrafos de alrededor', () => {

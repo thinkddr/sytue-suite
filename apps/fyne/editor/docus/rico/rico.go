@@ -31,6 +31,12 @@ import (
 
 	"golang.org/x/net/html"
 	"golang.org/x/net/html/atom"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/tablas"
 )
 
 // Documento es un documento de texto enriquecido.
@@ -192,7 +198,10 @@ var ignorables = map[string]bool{
 	"width": true, "padding": true, "padding-top": true, "padding-right": true, "padding-bottom": true,
 	"padding-left": true, "border": true, "border-top": true, "border-right": true, "border-bottom": true,
 	"border-left": true, "border-width": true, "border-style": true, "border-color": true, "border-image": true, "letter-spacing": true, "font-variant": true, "text-transform": true,
+	efectos.PropContorno: true, efectos.PropSombra: true,
 	"vertical-align": true, "display": true, "table-layout": true, "margin-left": true, "margin-right": true, "float": true,
+	"--sytue-capital": true, "break-after": true, "break-before": true, "break-inside": true, "orphans": true, "widows": true, "hyphens": true,
+	"page-break-after": true, "page-break-before": true, "page-break-inside": true, numeracion.PropSinLineas: true,
 }
 
 // Guardable dice si lo que hay ahora se puede mandar al servidor: tras editar, lo que se
@@ -305,7 +314,7 @@ var (
 		atom.A: {"href", "target", "rel", "data-xref"}, atom.Font: {"color"},
 		atom.Td: {"colspan", "rowspan"}, atom.Th: {"colspan", "rowspan"},
 		// La marca con la que el panel «Ajustes» relee «Cabecera alternada» (SettingsPanel.tsx).
-		atom.Table: {"data-cabecera-alternada"},
+		atom.Table: {marcaCabecera, tablas.Atributo},
 		// El ancla de un comentario (`wrapSelectionForComment`). Un <mark> suelto, sin
 		// ella, es el amarillo del navegador, que no se pinta: no se entiende.
 		atom.Mark: {"data-comment-id"},
@@ -315,21 +324,24 @@ var (
 		// Lo que escribe «Referencias»: los ids de los títulos que enlaza el índice, sus
 		// entradas con su nivel, el marcador de una nota al pie y la nota.
 		// Un párrafo o una cita con id son un marcador (marcadores.go).
-		atom.H1: {"id"}, atom.H2: {"id"}, atom.H3: {"id"}, atom.H4: {"id"}, atom.H5: {"id"}, atom.H6: {"id"},
-		atom.P: {"id"}, atom.Blockquote: {"id"}, atom.Nav: {"data-toc"},
-		atom.Ol: {"start"},
+		// Y su estilo propio (estilospropios.go), que en un <span> es el de carácter.
+		atom.H1: {"id", model.AtributoEstilo}, atom.H2: {"id", model.AtributoEstilo}, atom.H3: {"id", model.AtributoEstilo},
+		atom.H4: {"id", model.AtributoEstilo}, atom.H5: {"id", model.AtributoEstilo}, atom.H6: {"id", model.AtributoEstilo},
+		atom.P: {"id", model.AtributoEstilo}, atom.Blockquote: {"id", model.AtributoEstilo}, atom.Nav: {"data-toc"},
+		atom.Span: {model.AtributoEstilo},
+		atom.Ol:   {"start"},
 		// La lista de casillas (canvas/casillas.ts): la marca de la lista y el estado de cada elemento.
 		atom.Ul: {"data-checklist"},
-		atom.Li: {"data-level", "id", "value", "data-index-term", "data-index-sub", "data-checked"}, atom.Sup: {"data-footnote-ref", "data-endnote-ref", "data-note-class", "id"},
+		atom.Li: {"data-level", "id", "value", "data-index-term", "data-index-sub", "data-checked", model.AtributoEstilo}, atom.Sup: {"data-footnote-ref", "data-endnote-ref", "data-note-class", "id"},
 		atom.Section: {"data-footnotes", "data-endnotes", "data-index", "data-bibliography"},
 		// Los de `trackAttrs`; el `style` solo con el color del autor (ver `entenderAtributo`).
-		atom.Ins: {"data-track", "data-author", "data-author-id", "data-ts"},
-		atom.Del: {"data-track", "data-author", "data-author-id", "data-ts"},
+		atom.Ins: {"data-track", "data-author", "data-author-id", "data-ts", model.AtributoTrackMovido},
+		atom.Del: {"data-track", "data-author", "data-author-id", "data-ts", model.AtributoTrackMovido},
 		// Los de `imageDom.ts` de la web. El `style` de una imagen se deriva de sus data-*
 		// y no se lee (ver `entenderElemento`): el nodo vuelve tal cual, con todo.
 		atom.Img: {
 			"src", "alt", "title", "width", "height", "contenteditable", "data-sytue-image", "data-wrap",
-			"data-align", "data-w", "data-h", "data-crop", "data-x", "data-y",
+			"data-align", "data-w", "data-h", "data-crop", "data-tone", "data-x", "data-y",
 		},
 	}
 )
@@ -375,12 +387,14 @@ func entender(n *html.Node, prof int, motivos map[string]bool) {
 // embebidos, las capas de la página y las columnas— y dice si lo era.
 func entenderPropio(n *html.Node, motivos map[string]bool) bool {
 	switch {
-	case (esFuentes(n) || esOrigen(n)) && n.Parent != nil && n.Parent.DataAtom == atom.Body:
+	case (esFuentes(n) || esScriptOrigen(n)) && n.Parent != nil && n.Parent.DataAtom == atom.Body:
 		// las fuentes de la bibliografía y el origen de la combinación: datos
 	case capaDecorativa(n):
 		entenderCapa(n, motivos)
 	case esColumnas(n):
 		entenderColumnas(n, motivos)
+	case esProtegida(n):
+		entenderProtegida(n, motivos)
 	default:
 		return false
 	}
@@ -401,6 +415,9 @@ func entenderElemento(n *html.Node, motivos map[string]bool) {
 	}
 	if regionDe(n) != "" {
 		entenderRegion(n, motivos)
+	}
+	if tieneMarcaDeHoja(n) && (!esMarcaDeHoja(n) || n.FirstChild != nil) {
+		motivos["div[data-sytue-hoja] dentro de otro"] = true
 	}
 	if n.DataAtom == atom.Section && !tieneAtributo(n, "data-footnotes") && !esSeccionFinal(n) && !esSeccionIndice(n) && !esSeccionBib(n) {
 		motivos["<section>"] = true // solo las dos secciones de notas
@@ -438,15 +455,17 @@ var atributosFijos = []struct {
 	claves []string
 }{
 	{func(n *html.Node) bool { return n.DataAtom == atom.Img }, []string{"style"}},
-	{esSaltoPagina, []string{"style", "data-page-break", "contenteditable"}},
+	{esSaltoPagina, []string{"style", "data-page-break", model.AtributoPortada, "contenteditable"}},
 	{func(n *html.Node) bool { return regionDe(n) == Encabezado }, []string{"style", "data-doc-header", "data-first-page-different"}},
-	{func(n *html.Node) bool { return regionDe(n) == Pie }, []string{"style", "data-doc-footer"}},
+	{func(n *html.Node) bool { return regionDe(n) == Pie }, []string{"style", "data-doc-footer", "data-first-page-different"}},
+	{tieneMarcaDeHoja, atributosMarcaDeHoja},
 	{esCampoPagina, []string{"data-page-field"}},
 	{esVuelta, []string{"data-endnote-back", "contenteditable", "title"}},
 	{esEntradaIndice, []string{"data-index-entry", "data-index-sub", "id"}},
 	{esLeyenda, []string{"data-caption", "id"}},
 	{esCita, []string{"data-citation", "contenteditable"}},
 	{esCampoCombinacion, []string{"data-mergefield", "contenteditable"}},
+	{esEcuacion, []string{ecuacion.Atributo, ecuacion.AtributoAparte, "contenteditable"}},
 	// Los de `buildFormFieldHtml`, más la semántica que la web pone en el DOM vivo mientras se
 	// rellena (`role`, `aria-*`, `tabindex`), por si un guardado la arrastra: no se pinta.
 	{esCampoFormulario, []string{
@@ -482,13 +501,16 @@ func entenderEstilo(n *html.Node, estilo string, bloque bool, motivos map[string
 	if llevaCaja[n.DataAtom] { // el borde y el relleno de un párrafo los lee su caja
 		sin = append(slices.DeleteFunc(sin, deCaja), prueba.Caja.leer(estilo, prueba.Tamano)...)
 	}
+	if model.SangriaDeCita(n) > 0 { // la sangría que ponía el navegador
+		sin = slices.DeleteFunc(sin, func(prop string) bool { return prop == "margin" })
+	}
 	for _, prop := range sin {
 		if prop == "background" && esCelda(n) {
 			if _, ok := fondoAbreviado(n); ok {
 				continue // el fondo de una celda importada: se pinta y se cambia
 			}
 		}
-		if ignorables[prop] || n.DataAtom == atom.Table && deTablaImportada(n, prop) {
+		if ignorables[prop] || n.DataAtom == atom.Table && deTablaImportada(n, prop) || dePieza(n, prop) {
 			motivos[ignorado+"style: "+prop] = true
 		} else {
 			motivos["style: "+prop] = true
@@ -497,7 +519,7 @@ func entenderEstilo(n *html.Node, estilo string, bloque bool, motivos map[string
 }
 
 func entenderAtributo(n *html.Node, a html.Attribute, bloque bool, motivos map[string]bool) {
-	if a.Namespace == "" && atributoFijo(n, a) {
+	if a.Namespace == "" && (atributoFijo(n, a) || atributoDePieza(n, a)) || atributoDeMarca(n, a, motivos) {
 		return
 	}
 	switch {

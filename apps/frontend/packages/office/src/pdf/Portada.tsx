@@ -37,7 +37,7 @@ import {
   type PeticionesFirma,
 } from './api';
 import { mensajeDeError } from './errores';
-import { abrirRepositorioCifrado, driveEnBoveda } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado, driveEnBoveda } from '@sytue/shell/drive-boveda';
 import { guardarPlantillaEnBoveda, subirPdfABoveda } from './dispositivo/editarEnBoveda';
 import { motorDelNavegador } from './dispositivo/motorPdf';
 import type { AbrirDrive, CrearMotor } from './EstudioBoveda';
@@ -353,7 +353,7 @@ export function PortadaPdf({
   return (
     <div
       data-suelo-tactil
-      class="sytue-sheet-corners mx-auto flex h-full min-h-0 w-full max-w-[var(--container-content,1280px)] flex-col overflow-y-auto px-6 pt-8 pb-10"
+      class="mx-auto flex h-full min-h-0 w-full max-w-[var(--container-content,1280px)] flex-col overflow-y-auto px-6 pt-8 pb-10"
     >
       <header class="mb-8 shrink-0">
         <h1 class="sytue-h2 text-text">{t('pdf.list.heading')}</h1>

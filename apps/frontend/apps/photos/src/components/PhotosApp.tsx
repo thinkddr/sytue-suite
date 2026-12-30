@@ -10,12 +10,12 @@ import {
   Button,
   DURACION_DESHACER,
   BotonFlotante,
-  Dropdown,
   EmptyState,
   enTandas,
   Icon,
   MenuItem,
   MenuSeparator,
+  Modal,
   ShortcutsModal,
   Spinner,
   cx,
@@ -56,14 +56,14 @@ import {
   useGaleriaCifrada,
 } from './FotosCifradas.js';
 import { mezclarLinea, type ElementoLinea } from '../lib/lineaMezclada.js';
-import { Nav } from './Nav.js';
-import { BarraDeAnyos } from './BarraDeAnyos.js';
+import { BarraDeAnyos, haySaltos } from './BarraDeAnyos.js';
 import { Recuerdos } from './Recuerdos.js';
 import { agrupar } from '../lib/agrupar.js';
 import { conPropuestas } from '../lib/etiquetas.js';
 import { conReceta, type RecetaCambiada } from '../lib/recetasEnLote.js';
 import { AGRUPACIONES, ESCALA, TAMANYOS, useVista, type Vista } from '../lib/vista.js';
 import { planDeDescarga, programarDescarga } from '../lib/descargaEnLote.js';
+import { descargar } from '../lib/descargar.js';
 import { nombreDeZip, planDeZip } from '../lib/descargaZip.js';
 import { conFavoritas, planFavoritas, unLoteALaVez } from '../lib/favoritasEnLote.js';
 import {
@@ -100,11 +100,12 @@ import { EstadoDeSubida, useSubida } from './Subida.js';
 import { Buscador } from './Buscador.js';
 import { Comparar, MAX_COMPARAR } from './Comparar.js';
 import { MarcaDeSeleccion } from './MarcaDeSeleccion.js';
-import { descargar, Marcable, Visor } from './Visor.js';
+import { GrupoDeMenu, Marcable, MenuDeOpciones } from './MenuDeOpciones.js';
+import { Visor } from './Visor.js';
 import { VisorCifrado } from './VisorCifrado.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { textoDeFallo } from '../lib/fallo.js';
-import { Marco, PAGINA } from './Marco.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
 import type { SytueUser } from '@sytue/auth';
 import { MatrixStorageGate } from '@sytue/shell/vault';
 
@@ -256,13 +257,21 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
   // La tabla dice qué hace cada tecla y la hoja de «?» la cuenta. El manejador se
   // registra UNA vez y lee el estado fresco por ref, como en Contacts.
   const [atajosAbiertos, setAtajosAbiertos] = useState(false);
+  const [saltando, setSaltando] = useState(false);
   const atajosRef = useRef<(e: KeyboardEvent) => void>(() => undefined);
   atajosRef.current = (e: KeyboardEvent): void => {
     // `accionDelTeclado`: con un menú o un diálogo abiertos, la tecla es SUYA. Sin esto,
     // cerrar «Álbum nuevo» con Escape se llevaba también la selección. El visor es
     // un `<dialog>` nativo sin `role`, que `esAtajoDeApp` no ve: se cuenta aparte,
     // y con él abierto el teclado es de sus atajos.
-    if (abierta !== null || abiertaCifrada !== null || recuerdo !== null || atajosAbiertos) return;
+    if (
+      abierta !== null ||
+      abiertaCifrada !== null ||
+      recuerdo !== null ||
+      atajosAbiertos ||
+      saltando
+    )
+      return;
     switch (accionDelTeclado(e)) {
       case 'salirDeSeleccion':
         if (seleccion !== null) salirDeSeleccion();
@@ -1106,17 +1115,19 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
     return () => obs.disconnect();
   }, [cargarMas, cargando, fin, fallo]);
 
+  const titulo = t(soloFavoritas ? 'nav.favorites' : 'nav.photos');
   if (!cargando && !pendiente && elementos.length === 0 && !error && !texto) {
     return (
       <Marco
         user={user}
         hubBaseUrl={hubBaseUrl}
         locale={locale}
-        title={t('app.title')}
+        title={titulo}
+        activa={soloFavoritas ? 'favorites' : 'photos'}
+        cabecera={<Cabecera titulo={titulo} />}
         flotante={flotante}
       >
         <div class={cx(PAGINA, 'flex h-full flex-col')} {...subida.zona}>
-          <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
           {subida.selector}
           {estadoSubida}
           <FotosCifradas locale={locale} persona={user.id} cifrado={cifrado} viva={viva} />
@@ -1161,64 +1172,71 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
       user={user}
       hubBaseUrl={hubBaseUrl}
       locale={locale}
-      title={t('app.title')}
+      title={titulo}
+      activa={soloFavoritas ? 'favorites' : 'photos'}
+      cabecera={
+        <Cabecera
+          titulo={titulo}
+          acciones={
+            <>
+              {/* Se saltó a una fecha: la vuelta a lo último, a mano. */}
+              {desde !== '' && !texto.trim() ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  leadingIcon={<Icon name="undo" />}
+                  onClick={() => saltarA('')}
+                >
+                  {t('gallery.latest')}
+                </Button>
+              ) : null}
+              <Buscador
+                t={t}
+                id={ID_BUSCADOR}
+                texto={texto}
+                recientes={recientes}
+                alBuscar={buscar}
+                alConfirmar={apuntarBusqueda}
+                alBorrarRecientes={() => cambiarRecientes(() => [])}
+              />
+              <OpcionesDeGaleria
+                t={t}
+                vista={vista}
+                onCambiar={cambiarVista}
+                alSeleccionar={
+                  elementos.length > 0 && seleccion === null ? () => empezarSeleccion() : null
+                }
+                // Solo mirando la línea entera: con una búsqueda o una selección en
+                // marcha, saltar de año descolocaría lo que se está haciendo.
+                alSaltar={
+                  haySaltos(anyos) && !texto.trim() && seleccion === null
+                    ? () => setSaltando(true)
+                    : null
+                }
+                // Solo con una búsqueda hecha Y con aciertos: es el punto donde la
+                // búsqueda literal se queda corta —solo saca lo que alguien escribió— y
+                // esos aciertos sirven de punto de partida para llegar a las que nadie
+                // describió. Sin resultados no hay de dónde partir.
+                parecidas={
+                  texto.trim() && fotos.length > 0 && seleccion === null
+                    ? `${RUTA}similar?ids=${encodeURIComponent(
+                        fotos
+                          .slice(0, 12)
+                          .map((f) => f.id)
+                          .join(','),
+                      )}`
+                    : null
+                }
+                alVerAtajos={() => setAtajosAbiertos(true)}
+              />
+            </>
+          }
+        />
+      }
       flotante={flotante}
     >
-      <div class={PAGINA} {...subida.zona}>
-        <div class="flex flex-wrap items-center gap-2">
-          <Nav t={t} locale={locale} activa={soloFavoritas ? 'favorites' : 'photos'} />
-          <Buscador
-            t={t}
-            id={ID_BUSCADOR}
-            texto={texto}
-            recientes={recientes}
-            alBuscar={buscar}
-            alConfirmar={apuntarBusqueda}
-            alBorrarRecientes={() => cambiarRecientes(() => [])}
-          />
-          {/* Solo con una búsqueda hecha Y con aciertos: es el punto donde la
-              búsqueda literal se queda corta —solo saca lo que alguien
-              escribió— y esos aciertos sirven de punto de partida para llegar a
-              las que nadie describió. Sin resultados no hay de dónde partir. */}
-          {texto.trim() && fotos.length > 0 && seleccion === null ? (
-            <span class="mb-4">
-              <Button
-                variant="ghost"
-                leadingIcon={<Icon name="image" />}
-                onClick={() => {
-                  window.location.href = `${RUTA}similar?ids=${encodeURIComponent(
-                    fotos
-                      .slice(0, 12)
-                      .map((f) => f.id)
-                      .join(','),
-                  )}`;
-                }}
-              >
-                {t('gallery.likeTheseResults')}
-              </Button>
-            </span>
-          ) : null}
-          <span class="mb-4">
-            <OpcionesDeVista t={t} vista={vista} onCambiar={cambiarVista} />
-          </span>
-          {elementos.length > 0 && seleccion === null ? (
-            <span class="mb-4">
-              <Button
-                variant="ghost"
-                leadingIcon={<Icon name="check" />}
-                onClick={() => empezarSeleccion()}
-              >
-                {t('gallery.select')}
-              </Button>
-            </span>
-          ) : null}
-          {subida.selector}
-        </div>
-        {/* Solo mirando la línea entera: con una búsqueda o una selección en
-            marcha, saltar de año descolocaría lo que se está haciendo. */}
-        {!texto.trim() && seleccion === null ? (
-          <BarraDeAnyos t={t} locale={locale} anyos={anyos} activo={desde} onElegir={saltarA} />
-        ) : null}
+      <div class={cx(PAGINA, 'max-sm:px-2')} {...subida.zona}>
+        {subida.selector}
         {seleccion !== null ? (
           <BarraDeLote
             t={t}
@@ -1497,7 +1515,7 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
                   // «Seleccionar el mes» no caben en una línea y encogían los tres a la
                   // vez, cada uno partido en dos renglones. Ahí el recuento baja entero
                   // a su renglón y el botón se queda arriba, al final (ver más abajo).
-                  'text-text in-data-[forma=carril]:bg-bg sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 bg-[var(--sytue-sheet-bg)] py-2 text-sm font-semibold',
+                  'text-text bg-bg sticky z-10 flex flex-wrap items-center gap-x-3 gap-y-0.5 py-2 text-sm font-semibold',
                   'sytue-photos-month-header',
                   // Bajo la barra de selección cuando está: si no, el mes se escondía detrás.
                   // Su alto: 12 de relleno, 2 de borde y los 32 de un mando —44 con el dedo—.
@@ -1614,6 +1632,25 @@ function Galeria({ locale, user, hubBaseUrl, soloFavoritas = false }: Props): JS
           />
         ) : null}
 
+        <Modal
+          open={saltando}
+          size="sm"
+          title={t('gallery.jumpToDate')}
+          onClose={() => setSaltando(false)}
+        >
+          <BarraDeAnyos
+            t={t}
+            locale={locale}
+            anyos={anyos}
+            activo={desde}
+            onElegir={(cuando) => {
+              saltarA(cuando);
+              // Con el año solo se sigue: falta elegir el mes, si se quiere.
+              if (cuando.length !== 4) setSaltando(false);
+            }}
+          />
+        </Modal>
+
         <ShortcutsModal
           open={atajosAbiertos}
           title={t('shortcuts.title')}
@@ -1697,48 +1734,68 @@ const conCorazon = (e: ElementoLinea<Foto>): { id: string; favorite: boolean } =
   favorite: e.tipo === 'servidor' ? e.foto.favorite : e.foto.entrada.favorita,
 });
 
-/** «Vista»: el tamaño de las fotos y por qué se agrupan. */
-function OpcionesDeVista({
+/**
+ * Lo que lleva el menú de la galería: elegir varias, saltar a una fecha, cómo se ven las
+ * fotos y los atajos. Eran tres botones y una fila de años encima de las fotos.
+ */
+function OpcionesDeGaleria({
   t,
   vista,
   onCambiar,
+  alSeleccionar,
+  alSaltar,
+  parecidas,
+  alVerAtajos,
 }: {
   t: ReturnType<typeof useT>;
   vista: Vista;
   onCambiar: (parte: Partial<Vista>) => void;
+  /** `null`: ahora no hay nada que elegir. */
+  alSeleccionar: (() => void) | null;
+  /** `null`: no hay adónde saltar. */
+  alSaltar: (() => void) | null;
+  /** Adónde lleva «Y las que se parecen» de lo buscado; `null`, no toca. */
+  parecidas: string | null;
+  alVerAtajos: () => void;
 }): JSX.Element {
   return (
-    <Dropdown
-      label={t('gallery.viewOptions')}
-      align="end"
-      trigger={(props) => (
-        <Button {...props} variant="ghost" leadingIcon={<Icon name="grid" />}>
-          <span class="max-sm:sr-only">{t('gallery.viewOptions')}</span>
-        </Button>
-      )}
-    >
-      <div role="group" aria-label={t('gallery.tileSize')}>
-        <p class="text-text-muted px-3 py-1 text-xs font-medium" aria-hidden="true">
-          {t('gallery.tileSize')}
-        </p>
+    <MenuDeOpciones rotulo={t('gallery.options')}>
+      {alSeleccionar ? (
+        <MenuItem icon={<Icon name="check" size={16} />} onClick={alSeleccionar}>
+          {t('gallery.select')}
+        </MenuItem>
+      ) : null}
+      {alSaltar ? (
+        <MenuItem icon={<Icon name="calendar" size={16} />} onClick={alSaltar}>
+          {t('gallery.jumpToDate')}
+        </MenuItem>
+      ) : null}
+      {parecidas ? (
+        <MenuItem icon={<Icon name="image" size={16} />} href={parecidas}>
+          {t('gallery.likeTheseResults')}
+        </MenuItem>
+      ) : null}
+      {alSeleccionar || alSaltar || parecidas ? <MenuSeparator /> : null}
+      <GrupoDeMenu rotulo={t('gallery.tileSize')}>
         {TAMANYOS.map((x) => (
           <Marcable key={x} puesta={vista.tamanyo === x} onClick={() => onCambiar({ tamanyo: x })}>
             {t(`gallery.tile_${x}`)}
           </Marcable>
         ))}
-      </div>
+      </GrupoDeMenu>
       <MenuSeparator />
-      <div role="group" aria-label={t('gallery.groupBy')}>
-        <p class="text-text-muted px-3 py-1 text-xs font-medium" aria-hidden="true">
-          {t('gallery.groupBy')}
-        </p>
+      <GrupoDeMenu rotulo={t('gallery.groupBy')}>
         {AGRUPACIONES.map((x) => (
           <Marcable key={x} puesta={vista.agrupar === x} onClick={() => onCambiar({ agrupar: x })}>
             {t(`gallery.group_${x}`)}
           </Marcable>
         ))}
-      </div>
-    </Dropdown>
+      </GrupoDeMenu>
+      <MenuSeparator />
+      <MenuItem icon={<Icon name="teclado" size={16} />} onClick={alVerAtajos}>
+        {t('shortcuts.title')}
+      </MenuItem>
+    </MenuDeOpciones>
   );
 }
 /** El buscador de la galería: «Borrar búsqueda» le devuelve el foco. */
@@ -1912,6 +1969,21 @@ export function Miniatura({
       </button>
       {seleccionando ? (
         <MarcaDeSeleccion puesta={seleccionada === true || fija !== undefined} />
+      ) : null}
+      {/* Con ratón, la casilla de elegir asoma al pasar: «Seleccionar» está en el menú, y
+          empezar por la foto que se quiere es lo que se hace casi siempre. Fuera del
+          tabulador: con el teclado están Ctrl+A y el menú, y una parada más por foto
+          haría la galería el doble de larga. */}
+      {onMantener && !seleccionando ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          onClick={onMantener}
+          aria-label={t('gallery.selectTile', { name: foto.name })}
+          class="absolute top-0 left-0 size-9 opacity-0 group-hover:opacity-100 pointer-coarse:hidden"
+        >
+          <MarcaDeSeleccion puesta={false} />
+        </button>
       ) : null}
       {/* El corazón se ve SIEMPRE si está marcada y solo al pasar por encima si
           no: en una galería, un mando en cada tesela es ruido, pero saber cuáles

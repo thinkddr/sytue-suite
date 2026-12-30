@@ -294,7 +294,7 @@
   "error.code.fourEyes": "Nu puteți aproba un document pe care l-ați creat dumneavoastră sau pentru care ați cerut dumneavoastră aprobarea.",
   "error.code.importNotSimulable": "Acest fișier nu poate fi previzualizat: doar importurile CSV pot fi simulate.",
   "error.code.invalidAction": "Această acțiune nu se poate aplica mai multor înregistrări deodată.",
-  "error.code.invalidBasesConnection": "Această conexiune Sytue Bases nu este valabilă pentru ERP: poate a fost revocată, a expirat sau aparține altui produs ori altei organizații.",
+  "error.code.invalidBasesConnection": "Această conexiune Sytue Dashboards nu este valabilă pentru ERP: poate a fost revocată, a expirat sau aparține altui produs ori altei organizații.",
   "error.code.invalidCsv": "Fișierul nu a putut fi citit ca CSV.",
   "error.code.invalidIds": "Selectați cel mult 500 de înregistrări de exportat.",
   "error.code.invalidReport": "Acest raport nu este valid.",

@@ -352,11 +352,7 @@
     "other": "Personalizar · {count} ocultas"
   },
   "launcher.disabled": "Desactivado",
-  "launcher.greeting.afternoon": "Buenas tardes",
-  "launcher.greeting.evening": "Buenas noches",
-  "launcher.greeting.morning": "Buenos días",
   "launcher.heading": "Tus aplicaciones",
-  "launcher.more": "Más",
   "launcher.noActivity": "Sin actividad reciente",
   "launcher.orgOnlyHelp": "Más información",
   "launcher.orgOnlyHelpAria": "Más información sobre {name}",

@@ -249,7 +249,7 @@ export const et: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Seda toimingut ei saa rakendada mitmele kirjele korraga.',
   'error.code.noIds': 'Valige vähemalt üks kirje.',
   'error.code.invalidBasesConnection':
-    'See Sytue Basesi ühendus ei kehti ERP jaoks: see võib olla tühistatud, aegunud või kuuluda teisele tootele või organisatsioonile.',
+    'See Sytue Dashboardsi ühendus ei kehti ERP jaoks: see võib olla tühistatud, aegunud või kuuluda teisele tootele või organisatsioonile.',
   'error.code.attachmentType': 'Laadige üles PDF, pilt (JPEG, PNG või WebP) või e-arve XML.',
   'error.code.attachmentTooLarge': 'Fail on suurem kui 10 MB.',
   'error.code.aiUnavailable': 'Sytue AI ei ole praegu saadaval. Proovige hetke pärast uuesti.',

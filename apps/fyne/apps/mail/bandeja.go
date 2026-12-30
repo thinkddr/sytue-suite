@@ -5,7 +5,9 @@ package mail
 
 import (
 	"image"
+	"math"
 	"slices"
+	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -26,14 +28,12 @@ import (
 //	           y `py-2` por debajo de 768 px (`max-md:py-2`)
 //	búsqueda   `px-4 py-1.5` sin borde inferior y campo de 36 (44 en táctil) → 48 / 56
 //	filtros    `px-4 py-1.5 border-b` con píldoras de 28 (44 en táctil) → 41 / 57
-//	lista      separadores cronológicos pegajosos y filas de 83
+//	lista      separadores cronológicos pegajosos y filas de 76,875
 const (
 	// MargenBusqueda es el `px-4` de la franja de búsqueda y RellenoBusqueda su
 	// `py-1.5` (6 px).
 	MargenBusqueda  float32 = 4 * 0.25 * tema.Rem
 	RellenoBusqueda float32 = 1.5 * 0.25 * tema.Rem
-	// AnchoBusqueda es el ancho MEDIDO del campo (184).
-	AnchoBusqueda float32 = 184
 )
 
 // AltoBusqueda es lo que ocupa la franja de búsqueda en escritorio (sin borde): 48 px.
@@ -50,13 +50,9 @@ var AltoCabeceraLista float32 = ui.MinCabeceraApp
 // FilasEsqueleto son las ocho filas de carga que pinta la web.
 const FilasEsqueleto = 8
 
-// AltoEsqueleto es el alto de una fila del esqueleto: `h-[83px]`, la MISMA
-// geometría que la fila real para que el layout no salte al llegar los datos.
-//
-// Fue 83 hasta que la web lo corrigió (era la cuenta de la fila con el rem de 16), y
-// aquí se había copiado el 83 tal cual. Lo ata `TestElEsqueletoMideLaFila` contra el
-// literal de `MessageList.tsx`, para que no vuelva a quedarse atrás.
-const AltoEsqueleto float32 = 83
+// AltoEsqueleto es el alto de una fila del esqueleto: la MISMA geometría que la fila real
+// para que el layout no salte al llegar los datos.
+var AltoEsqueleto = AltoFilaConversacion()
 
 // Bandeja es la columna del centro: cabecera, búsqueda y la lista de conversaciones
 // en sus seis estados.
@@ -186,6 +182,11 @@ type Bandeja struct {
 	AlRedactar   func()
 	AlReintentar func()
 	r            *bandejaRenderer
+	// cursor es la fila del cursor del teclado, cursorDe la abierta que ya siguió y filas,
+	// qué conversación enseña cada fila pintada (teclado_lista.go).
+	cursor   int
+	cursorDe string
+	filas    map[*FilaConversacion]int
 
 	// AlFinal pide la página siguiente. Se llama FUERA del reciclado de la lista
 	// (`fyne.Do`): repintar la bandeja desde dentro de su propio `UpdateItem` es
@@ -299,10 +300,17 @@ func (b *Bandeja) ahora() time.Time {
 // VerFila trae a la vista la fila i: bajar con j más allá de lo visible no puede ser
 // navegar a ciegas.
 func (b *Bandeja) VerFila(i int) {
-	if b.r != nil && i >= 0 && i < len(b.Conversaciones) {
-		if idx := b.r.celdaDeConv(i); idx >= 0 {
-			b.r.lista.ScrollTo(idx)
-		}
+	if b.r == nil || i < 0 || i >= len(b.Conversaciones) {
+		return
+	}
+	idx := b.r.celdaDeConv(i)
+	if idx < 0 {
+		return
+	}
+	b.r.lista.ScrollTo(idx)
+	// `scroll-pt`: sin él, subiendo, la fila quedaba debajo del rótulo de fecha pegado.
+	if y := b.r.yDeCelda(idx) - AltoGrupoFecha; len(b.r.gruposY) > 0 && !b.ModoMovil && y < b.r.lista.GetScrollOffset() {
+		b.r.lista.ScrollToOffset(max(y, 0))
 	}
 }
 
@@ -389,6 +397,8 @@ const (
 	cabListaPYMov  float32 = 2 * 0.25 * tema.Rem   // max-md:py-2
 	cabListaHueco  float32 = 3 * 0.25 * tema.Rem   // gap-x-3
 	cabListaGapAcc float32 = 2 * 0.25 * tema.Rem   // gap-2 / gap-y-2
+	margenBotonCab float32 = 3 * 0.25 * tema.Rem   // el px-3 de Button size="sm"
+	panelEstrecho  float32 = 20 * tema.Rem         // @max-xs
 )
 
 func (c *cabeceraLista) py(ancho float32) float32 {
@@ -414,6 +424,8 @@ func (c *cabeceraLista) repartir(ancho float32) repartoCabLista {
 			r.visibles = append(r.visibles, a)
 		}
 	}
+	util := max(ancho-2*cabListaPX, 0)
+	cabe := max(c.partirConteo(r.visibles, util), util)
 	anchos := make([]float32, len(r.visibles))
 	for i, a := range r.visibles {
 		m := a.MinSize()
@@ -425,13 +437,12 @@ func (c *cabeceraLista) repartir(ancho float32) repartoCabLista {
 		r.linea2 = max(r.linea2, m.Height)
 	}
 	natural := ui.Medir(c.Titulo, ui.EscalonTitulo(4), ui.PesoTitulo(4)).Width
-	util := max(ancho-2*cabListaPX, 0)
 	r.envuelve = len(r.visibles) > 0 && ancho > 0 && natural+cabListaHueco+r.anchoAcc > util
 	if !r.envuelve {
 		r.linea1, r.linea2 = max(r.linea1, r.linea2), 0
 		return r
 	}
-	r.lineasAcc = ui.RepartirEnLineas(anchos, util, func(int) float32 { return cabListaGapAcc })
+	r.lineasAcc = ui.RepartirEnLineas(anchos, cabe, func(int) float32 { return cabListaGapAcc })
 	r.altosAcc = make([]float32, len(r.lineasAcc))
 	r.linea2 = 0
 	for n, l := range r.lineasAcc {
@@ -446,6 +457,49 @@ func (c *cabeceraLista) repartir(ancho float32) repartoCabLista {
 		r.linea2 += h
 	}
 	return r
+}
+
+// partirConteo hace sitio a los botones partiendo el recuento en dos líneas, como el
+// `flex flex-wrap items-center gap-2` de la web: «0 conversaciones» no cabe junto a «Marcar todo como
+// leído» en un panel de 280, y bajar el botón movía la franja de filtros bajo el cursor.
+// En el panel estrecho, el texto del botón llega hasta el filete y su relleno se sale, como allí. Si
+// ni así cabe, el recuento sigue en una línea y los botones bajan (ver lineasAcc). Devuelve lo
+// que mide esa línea, o 0 si el botón baja.
+//
+// Con los dos botones (papelera, spam) vale con el primero: el otro baja solo.
+func (c *cabeceraLista) partirConteo(visibles []fyne.CanvasObject, util float32) float32 {
+	if len(visibles) < 2 {
+		return 0
+	}
+	conteo, ok := visibles[0].(*ui.Parrafo)
+	if !ok {
+		return 0
+	}
+	conteo.Ancho = anchoTexto(conteo.Texto, conteo.Escalon, conteo.Peso)
+	resto := cabListaGapAcc + visibles[1].MinSize().Width
+	limite := util
+	if util+2*cabListaPX < panelEstrecho {
+		limite += cabListaPX + tema.Borde + margenBotonCab
+	}
+	if util <= 0 || conteo.Ancho+resto <= limite {
+		return conteo.Ancho + resto
+	}
+	palabra := float32(0)
+	for p := range strings.FieldsSeq(conteo.Texto) {
+		palabra = max(palabra, anchoTexto(p, conteo.Escalon, conteo.Peso))
+	}
+	partido := max(palabra, limite-resto)
+	if partido+resto > limite || len(ui.LineasDe(conteo, partido)) != 2 {
+		return 0
+	}
+	conteo.Ancho = partido
+	return partido + resto
+}
+
+// anchoTexto es lo que hay que darle a un párrafo para que ese texto no se parta: su ancho,
+// redondeado hacia arriba.
+func anchoTexto(s string, e tema.Escalon, p ui.Peso) float32 {
+	return float32(math.Ceil(float64(ui.Medir(s, e, p).Width)))
 }
 
 // MedidaCabeceraLista es la medida declarada (sin borde inferior).
@@ -575,7 +629,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 		fondo:        canvas.NewRectangle(tema.Color("surface", v)),
 		filete:       canvas.NewRectangle(tema.Color("border", v)),
 		lineaFiltros: canvas.NewRectangle(tema.Color("border-subtle", v)),
-		conteo:       ui.NuevoRotulo("", tema.TextoXS, ui.Normal, "text-subtle"),
+		conteo:       ui.NuevoParrafo("", tema.TextoXS, ui.Normal, "text-subtle", v),
 		grupoFijo:    nuevaCabeceraGrupoFecha(""),
 	}
 	r.grupoFijo.Hide()
@@ -642,10 +696,12 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 			el := r.elementos[i]
 			switch {
 			case el.esGrupo:
+				b.sinFila(celda.fila)
 				celda.grupo.Texto = b.T.T(rotuloGrupoFecha[el.grupo], nil)
 				celda.grupo.Refresh()
 				celda.ponerModo(celdaGrupo)
 			case el.esPie:
+				b.sinFila(celda.fila)
 				celda.pie.Poner(b.CargandoMas, b.FalloMas)
 				celda.ponerModo(celdaPie)
 			default:
@@ -665,7 +721,7 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 	r.reserva = ui.ReservarEnLista(&lista.List)
 	r.cuerpo = container.NewThemeOverride(lista, ui.TemaDeLista{})
 
-	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
+	r.esqueleto = nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta, b.ModoMovil)
 	r.compacta = b.Compacta
 	r.recordatorios, r.avisos = nuevosRecordatorios(b), nuevosAvisosRespuesta(b)
 	r.vacio = ui.NuevoVacio("", "")
@@ -674,6 +730,9 @@ func (b *Bandeja) CreateRenderer() fyne.WidgetRenderer {
 		r.fondo, r.cabecera, r.cerrarBusqueda, r.busqueda, r.opciones, r.limpiar,
 		r.lineaFiltros, r.tiraFiltros, r.tiraCategorias, r.tiraAlcance, r.leerTodoMovil, r.vaciarMovil,
 	}
+	// Los atajos de una letra llegan también con un botón de la bandeja enfocado.
+	ui.DejarSubirTeclas(r.objetos...)
+	ui.DejarSubirTeclas(r.leerTodo.boton, r.vaciar.boton)
 	r.objetos = append(r.objetos, r.seleccion, r.recordatorios, r.avisos, r.cuerpo, r.grupoFijo, r.esqueleto, r.vacio, r.filete)
 	r.Refresh()
 	return r
@@ -751,6 +810,7 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	if asunto == "" {
 		asunto = b.T.T("common.noSubject", nil)
 	}
+	b.tecladoDeFila(f, i)
 	f.Movil, f.Compacta = b.ModoMovil, b.Compacta
 	f.Fijada, f.FijadaTexto = b.Fijadas[c.HiloID], b.T.T("list.pinned", nil)
 	f.ConCasilla = !b.SoloLectura
@@ -804,7 +864,10 @@ func (b *Bandeja) rellenar(f *FilaConversacion, i int, c Conversacion) {
 	f.Pospuesta = pospuesta
 	f.Vuelta = !pospuesta && !c.Ultimo.Vuelto.IsZero()
 	f.VueltaTexto = ""
-	if f.Vuelta {
+	switch {
+	case pospuesta:
+		f.VueltaTexto = b.T.T("snooze.done", i18n.Vars{"date": FechaLarga(b.Locale, vuelve.In(time.Local))})
+	case f.Vuelta:
 		f.VueltaTexto = b.T.T("snooze.returned", i18n.Vars{"date": FechaLarga(b.Locale, c.Ultimo.Vuelto.In(time.Local))})
 	}
 	f.Poner(c, quien, asunto, fecha)
@@ -822,7 +885,7 @@ type bandejaRenderer struct {
 	tiraAlcance                 *ui.TiraDeslizable
 	leerTodoMovil, vaciarMovil  *ui.BotonIcono
 	cabecera                    *cabeceraLista
-	conteo                      *ui.Rotulo
+	conteo                      *ui.Parrafo
 	cerrarBusqueda              *ui.BotonIcono
 	busqueda                    *ui.Entrada
 	opciones                    *ui.Boton
@@ -835,7 +898,7 @@ type bandejaRenderer struct {
 	grupoFijo                   *cabeceraGrupoFecha
 	recordatorios, avisos       *avisosRespuesta
 	esqueleto                   *ui.FilasEsqueleto
-	compacta                    bool // con qué densidad se hizo `esqueleto`
+	compacta, esqMovil          bool // con qué densidad y en qué ancho se hizo `esqueleto`
 	vacio                       *ui.Vacio
 	marcaVacio                  marcaVacio // con qué se pintó `vacio`
 	objetos                     []fyne.CanvasObject
@@ -845,7 +908,7 @@ type bandejaRenderer struct {
 	yLista     float32
 	anchoLista float32
 	// altos son las celdas a las que se ha dado un alto propio (grupos, filas con chips y
-	// filas móviles), para devolverlas a 83 cuando dejan de tenerlo.
+	// filas móviles), para devolverlas al suyo cuando dejan de tenerlo.
 	altos map[int]float32
 	// marcadas es CuantasMarcadas() del último Refresh: lo leen las filas al rellenarse.
 	marcadas int
@@ -861,7 +924,6 @@ type bandejaRenderer struct {
 func (r *bandejaRenderer) montarBusqueda() {
 	b := r.b
 	r.busqueda = ui.NuevoBuscador(b.T.T("list.searchPlaceholder", nil))
-	r.busqueda.Ancho = AnchoBusqueda
 	r.busqueda.AlCambiar(func(s string) {
 		if b.AlBuscar != nil {
 			b.AlBuscar(s)
@@ -897,6 +959,19 @@ func (r *bandejaRenderer) celdaDeConv(convIdx int) int {
 	return -1
 }
 
+// yDeCelda es dónde empieza una celda dentro de la lista.
+func (r *bandejaRenderer) yDeCelda(idx int) float32 {
+	base, y := AltoFilaConversacion(), float32(0)
+	for i := range idx {
+		if alto, propio := r.altos[i]; propio {
+			y += alto
+			continue
+		}
+		y += base
+	}
+	return y
+}
+
 // reconstruirElementos aplana las conversaciones con sus separadores cronológicos
 // (`!pospuestos && conversations.length > 1` de MessageList.tsx) y el pie de carga.
 // En el diseño móvil estilo modernized los separadores cronológicos se omiten.
@@ -926,7 +1001,7 @@ func (r *bandejaRenderer) reconstruirElementos() {
 }
 
 func (r *bandejaRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(ui.AnchoPanelBase, AltoCabeceraLista+altoFranjaBusqueda()+altoFranjaFiltros())
+	return fyne.NewSize(ui.AnchoPanel, AltoCabeceraLista+altoFranjaBusqueda()+altoFranjaFiltros())
 }
 
 func (r *bandejaRenderer) Objects() []fyne.CanvasObject { return r.objetos }
@@ -961,9 +1036,8 @@ func (r *bandejaRenderer) Layout(t fyne.Size) {
 	}
 	altoBusq := altoFranjaBusqueda()
 	altoCampo := ui.AltoCampo(ui.CampoMD)
-	// En el teléfono, a todo lo que queda (`ui.AnchoBuscador`): con los 184 de escritorio
-	// el campo se quedaba a media fila.
-	ancho := ui.AnchoBuscador(r.busqueda, AnchoBusqueda, dentro-2*MargenBusqueda-botones)
+	// `min-w-0 flex-1`: el campo se queda con todo lo que dejan sus botones.
+	ancho := max(dentro-2*MargenBusqueda-botones, 0)
 	r.busqueda.Move(fyne.NewPos(MargenBusqueda, y+(altoBusq-altoCampo)/2))
 	r.busqueda.Resize(fyne.NewSize(ancho, altoCampo))
 	x := MargenBusqueda + ancho + hueco
@@ -1213,6 +1287,7 @@ func (r *bandejaRenderer) Refresh() {
 	marcadas := b.CuantasMarcadas()
 	r.marcadas, r.altosAlDia = marcadas, false
 	r.reconstruirElementos()
+	b.seguirAbierta()
 	r.seleccion.Cuantas, r.seleccion.Todas = marcadas, marcadas > 0 && marcadas == len(b.Conversaciones)
 	r.seleccion.Preparando = b.Preparando
 	r.seleccion.TodasDestacadas = !slices.ContainsFunc(b.Conversaciones, func(c Conversacion) bool {
@@ -1222,20 +1297,24 @@ func (r *bandejaRenderer) Refresh() {
 
 	r.recordatorios.poner(filasDeRecordatorio(b.Recordatorios))
 	r.avisos.poner(filasSinRespuesta(b.SinRespuesta))
-	if r.compacta != b.Compacta {
-		nuevo := nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta)
+	if r.compacta != b.Compacta || r.esqMovil != b.ModoMovil {
+		nuevo := nuevoEsqueleto(b.T.T("list.loading", nil), b.Compacta, b.ModoMovil)
 		cambiar(r.objetos, r.esqueleto, nuevo)
-		r.esqueleto, r.compacta = nuevo, b.Compacta
+		r.esqueleto, r.compacta, r.esqMovil = nuevo, b.Compacta, b.ModoMovil
 	}
 	// Un filtro que aún mira las páginas que faltan está cargando: «Nada de aquí cumple este
 	// filtro» se dice cuando ya se sabe.
 	cargando := b.Estado == Cargando || b.Estado == Vacio && b.CargandoMas
 	verlo(r.esqueleto, cargando)
 	verlo(r.cuerpo, b.Estado == Listo)
+	if b.Estado != Listo {
+		b.soltarFoco()
+	}
 	fin := !cargando && b.Estado != Listo
 	verlo(r.vacio, fin)
 	if fin {
 		r.ponerVacio()
+		ui.DejarSubirTeclas(r.vacio.Accion, r.vacio.AccionSecundaria)
 	}
 
 	r.lista.Refresh()
@@ -1323,7 +1402,7 @@ func (b *Bandeja) salidaDelVacio(clave string, f func()) *ui.Boton {
 func (r *bandejaRenderer) ponerVacio() {
 	b, t := r.b, r.b.T
 	var titulo, desc string
-	var accion fyne.CanvasObject
+	var accion, segunda fyne.CanvasObject
 	marca := ilustracionDeEstado(b.Estado)
 	switch b.Estado {
 	case Error:
@@ -1344,18 +1423,25 @@ func (r *bandejaRenderer) ponerVacio() {
 		titulo = t.T("forbidden.title", nil)
 		desc = t.T("forbidden.description", nil)
 	case Vacio:
+		if b.Buscando && b.SoloCarpeta {
+			// Antes que el filtro: «En todo el correo» es la salida también con uno puesto, y
+			// «Cargar más» va a su lado, no en su lugar.
+			titulo = t.T("filter.emptyTitle", nil)
+			desc = t.T("filter.emptyDescription", nil)
+			marca = conIlustracion(iconos.VacioBusqueda)
+			accion = ui.NuevoBoton(t.T("list.scopeAll", nil), func() { b.AlAcotar(false) }).
+				Con(ui.Secundario, ui.TallaSM)
+			if b.FiltroTope && b.AlSeguirFiltro != nil {
+				accion, segunda = b.salidaDelVacio("", nil), accion
+			}
+			break
+		}
 		if b.Filtro != FiltroTodas && b.AlFiltrar != nil {
 			// La lupa y no el sobre: no es que no haya correo, es que no se ha encontrado.
 			titulo = t.T("filter.emptyTitle", nil)
 			desc = t.T("filter.emptyDescription", nil)
 			marca = conIlustracion(iconos.VacioBusqueda)
 			accion = b.salidaDelVacio("filter.showAll", func() { b.AlFiltrar(FiltroTodas) })
-			break
-		}
-		if b.Buscando && b.SoloCarpeta {
-			titulo = t.T("filter.emptyTitle", nil)
-			marca = conIlustracion(iconos.VacioBusqueda)
-			accion = b.salidaDelVacio("list.scopeAll", func() { b.AlAcotar(false) })
 			break
 		}
 		if b.Buscando {
@@ -1377,7 +1463,7 @@ func (r *bandejaRenderer) ponerVacio() {
 		titulo, desc, marca, accion = b.vacioDeCarpeta(marca)
 	case Cargando, Listo:
 	}
-	if nuevo := ponerEstado(r.vacio, &r.marcaVacio, titulo, desc, accion, marca); nuevo != r.vacio {
+	if nuevo := ponerEstado(r.vacio, &r.marcaVacio, titulo, desc, accion, marca, segunda); nuevo != r.vacio {
 		cambiar(r.objetos, r.vacio, nuevo)
 		r.vacio = nuevo
 	}
@@ -1396,7 +1482,7 @@ func (b *Bandeja) vacioDeCarpeta(marca marcaVacio) (titulo, desc string, _ marca
 		titulo, desc, redactar = t.T(propio.titulo, nil), t.T(propio.desc, nil), propio.redactar
 		marca = conIlustracion(propio.ilus)
 	}
-	if redactar && !b.SoloLectura {
+	if redactar {
 		boton := ui.NuevoBoton(t.T("nav.compose", nil), b.AlRedactar).Con(ui.Primario, ui.TallaSM)
 		boton.Icono = iconos.Mas // `leadingIcon={<Icon name="plus" />}`
 		accion = boton
@@ -1428,29 +1514,23 @@ const (
 	anchoMetaEsqueleto float32 = 36
 )
 
-// nuevoEsqueleto son las ocho filas grises de la carga, con la geometría de la fila
-// real: `h-[83px] gap-3 px-3` con el punto de 7, el avatar de 40 y una columna `flex-1`
-// cuya primera línea es `justify-between items-center` (remitente al 45 % y meta de
-// 36 px a la derecha, centrada con él) y después dos barras de 12 px al 80 % y 65 % de
-// la columna, con el `mt-2` entre ellas. Todo se centra en la caja de CONTENIDO, que
-// es la fila menos su `border-b`.
+// nuevoEsqueleto son las ocho filas grises de la carga, con la geometría de la fila real: en
+// escritorio el punto, el avatar de 32 y tres líneas (dos en la compacta); en el teléfono, el
+// avatar cuadrado de 40 y dos. La primera línea es `justify-between items-center` —el
+// remitente al 45 % y la meta de 36 px a la derecha— y las demás, barras de 12 px con `mt-2`.
 //
 // Es `ui.FilasEsqueleto` con la receta de la bandeja: un solo latido para las ocho y un
 // solo «Cargando conversaciones…», que es el `sr-only role="status"` de la web.
-func nuevoEsqueleto(rotulo string, compacta bool) *ui.FilasEsqueleto {
+func nuevoEsqueleto(rotulo string, compacta, movil bool) *ui.FilasEsqueleto {
 	const (
 		altoL1 float32 = 14
 		altoL2 float32 = 12
 	)
-	alto, rayas := AltoEsqueleto, 3
-	if compacta {
-		alto, rayas = AltoFilaCompacta, 2
-	}
-	f := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroAvatar, rayas).ConReceta(ui.RecetaEsqueleto{
-		Alto:           alto,
+	rc := ui.RecetaEsqueleto{
+		Alto:           AltoEsqueleto,
 		Izq:            ui.InicioFila() + PuntoSinLeer + HuecoDelantero,
 		Der:            MargenFila,
-		Delantero:      ui.MedidaAvatar(ui.AvatarMD),
+		Delantero:      ui.MedidaAvatar(ui.AvatarSM),
 		HuecoDelantero: HuecoBloque,
 		Rayas: []ui.RayaEsqueleto{
 			// El remitente no puede comerse la meta: en la web el `justify-between` con
@@ -1458,9 +1538,24 @@ func nuevoEsqueleto(rotulo string, compacta bool) *ui.FilasEsqueleto {
 			{Alto: altoL1, Partes: []float32{parteL1Esqueleto}, Cola: fyne.NewSize(anchoMetaEsqueleto, altoL2)},
 			{Alto: altoL2, Partes: []float32{parteL2Esqueleto}},
 			{Alto: altoL2, Partes: []float32{parteL3Esqueleto}},
-		}[:rayas],
+		},
 		HuecoRayas: 2 * 0.25 * tema.Rem, // el `mt-2` entre barras
-	}).ConRotulo(rotulo)
-	f.Filete = true // el `divide-y` de la lista
+	}
+	if compacta {
+		rc.Alto = AltoFilaCompacta
+	}
+	if movil {
+		lado := ladoAvatarMovil()
+		rc.Alto, rc.Izq, rc.Der = AltoFilaMovil, margenFilaMovil, margenFilaMovil
+		rc.Delantero, rc.HuecoDelantero, rc.RadioDelantero = fyne.NewSquareSize(lado), huecoAvatarMovil, 0.26*lado
+		if compacta {
+			rc.Alto = altoFilaMovilCompacta
+		}
+	}
+	if compacta || movil {
+		rc.Rayas = rc.Rayas[:2]
+	}
+	f := ui.NuevasFilasEsqueleto(FilasEsqueleto, ui.DelanteroAvatar, len(rc.Rayas)).ConReceta(rc).ConRotulo(rotulo)
+	f.Filete = !movil // el filete de la lista, que en el teléfono no lleva
 	return f
 }

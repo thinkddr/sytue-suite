@@ -106,6 +106,12 @@ func (e *EditorNota) menuImagen(p Pos, disparador fyne.CanvasObject) {
 	e.repintar()
 	t := func(k string) string { return e.tr.T(k, nil) }
 	var opciones []*opcionMenu
+	if src := attr(as, "src"); e.EsDibujo != nil && e.EsDibujo(src) {
+		opciones = append(opciones, &opcionMenu{
+			icono: iconos.Lapiz, rotulo: textosDibujo.En(e.tr.Locale(), textoEditar) + "…",
+			hacer: func() { e.AlEditarDibujo(src) },
+		}, nil)
+	}
 	for _, x := range tamanosDeImagen {
 		ancho := ""
 		if x.ancho > 0 {

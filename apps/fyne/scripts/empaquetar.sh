@@ -75,8 +75,15 @@ ARBOL="${SYTUE_ARBOL:-cmd}"
 if [ "$ARBOL" = cmd-local ]; then PREFIJO="${SYTUE_PREFIJO:-sytue-office-}"; else PREFIJO="${SYTUE_PREFIJO:-sytue-}"; fi
 # Las etiquetas de Go de toda compilación. La edición local añade `edicionlocal`
 # (PLAN §5.3), que deja fuera las llamadas (LiveKit y pion) de sus binarios.
-ETIQUETAS_BASE=goolm
-if [ "$ARBOL" = cmd-local ]; then ETIQUETAS_BASE=goolm,edicionlocal; fi
+#
+# Y dos que solo hacen el binario más pequeño, sin cambiar lo que hace la app (medido en
+# «Rendimiento de las apps nativas», docs/roadmap.md):
+#   - `comprimido`: los catálogos de idioma y las letras de los PDF, en zip. Los hace
+#     tools/comprimir-embebidos más abajo, antes de compilar.
+#   - `no_text_template` (del fork de Fyne): sus traducciones, sin text/template. Ese paquete
+#     llama a métodos por su nombre, y con él enlazado Go conserva todos los de todos los tipos.
+ETIQUETAS_BASE=goolm,comprimido,no_text_template
+if [ "$ARBOL" = cmd-local ]; then ETIQUETAS_BASE="$ETIQUETAS_BASE,edicionlocal"; fi
 # La arquitectura del destino `linux`: amd64, lo que publica sytue-one, salvo que
 # SYTUE_LINUX_ARCH diga arm64 (la release de Sytue Office en sytue-suite saca las dos). Va en el nombre del bundle (`sufijo linux`) y en el GOARCH. Los demás
 # destinos llevan la suya.
@@ -1109,9 +1116,12 @@ plist_simulador() { # <dir de la app>
 <key>LSRequiresIPhoneOS</key><true/>
 <key>LSSupportsOpeningDocumentsInPlace</key><true/>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict>
+<key>UIApplicationSupportsIndirectInputEvents</key><true/>
 <key>UIFileSharingEnabled</key><true/>
-<key>UIRequiresFullScreen</key><true/>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+<key>UILaunchScreen</key><dict/>
 <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
+<key>UISupportedInterfaceOrientations~ipad</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationPortraitUpsideDown</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
 </dict></plist>
 P
 }
@@ -2057,6 +2067,29 @@ servicio_de_avisos() { # <si|""> -> <service> o nada
   printf '\t</service>'
 }
 
+# Los avisos del sistema (clase AvisosSistema: ponerlos, sus botones y los programados), en
+# todas. A la que programa recordatorios Android le avisa además al encender el teléfono y al
+# actualizarla, que es cuando se pierden las alarmas.
+receptor_avisos() { # <si|""> -> <receiver>
+  printf '\n\t<receiver android:name="eu.sytue.nativo.AvisosSistema"\n\t\tandroid:exported="false"'
+  if [ -z "$1" ]; then
+    printf ' />'
+    return 0
+  fi
+  printf '>\n\t\t<intent-filter>\n\t\t\t<action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+  printf '\t\t\t<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n\t\t</intent-filter>\n\t</receiver>'
+}
+
+# Por donde el Hub pregunta si un recordatorio ya lo pone la app (clase AvisosPuestos), para
+# que no suene dos veces, y por donde otra app le pide que los quite al salir de la cuenta.
+# Exportado porque son otras apps: la clase las comprueba por su firma, al Hub solo le
+# contesta sí o no a una clave que es un resumen, y a las demás, nada.
+proveedor_avisos() { # <appid> <si|""> -> <provider> o nada
+  [ -n "$2" ] || return 0
+  printf '\n\t<provider android:name="eu.sytue.nativo.AvisosPuestos"\n\t\tandroid:authorities="%s.sytue.avisos"\n' "$1"
+  printf '\t\tandroid:exported="true"\n\t\tandroid:grantUriPermissions="false" />'
+}
+
 # Drive en «Archivos» y en el selector de cualquier app (clase Documentos, que habla
 # WebDAV con la credencial de `documentos.Asegurar`), o nada. `MANAGE_DOCUMENTS` no es un permiso que Drive PIDA: es el
 # que Android exige a quien llame al proveedor, y solo lo tiene el propio sistema.
@@ -2283,6 +2316,8 @@ command -v go >/dev/null 2>&1 || {
 }
 
 bash "$AQUI/preparar-livekit.sh"
+# Los zip que embebe la etiqueta `comprimido`: menos de dos segundos, y siempre de este árbol.
+herramienta_go comprimir-embebidos
 
 # --- El módulo privado, comprobado ANTES de compilar --------------------------
 # `apps/fyne/go.mod` reemplaza `go-text/typesetting` por un fork PRIVADO en
@@ -2515,6 +2550,10 @@ java_android() { # <android.jar> <carpeta>
     "$FYNE/android/java/eu/sytue/nativo/RefrescoReglas.java" "$FYNE/android/java/eu/sytue/nativo/TareaReglas.java" \
     "$FYNE/android/prueba/eu/sytue/nativo/TareaReglasPrueba.java"
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.TareaReglasPrueba
+  # Las de los avisos programados: qué se hace con ellos al encender el teléfono.
+  "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
+    "$FYNE/android/java/eu/sytue/nativo/AvisosReglas.java" "$FYNE/android/prueba/eu/sytue/nativo/AvisosReglasPrueba.java"
+  "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.AvisosReglasPrueba
   "$(command -v javac || echo "$JAVA_HOME/bin/javac")" --release 17 -encoding UTF-8 -nowarn -d "$dex_tmp/prueba" \
     "$FYNE/android/java/eu/sytue/nativo/GestosRegion.java" "$FYNE/android/prueba/eu/sytue/nativo/GestosRegionPrueba.java"
   "$(command -v java || echo "$JAVA_HOME/bin/java")" -cp "$dex_tmp/prueba" eu.sytue.nativo.GestosRegionPrueba
@@ -2610,6 +2649,11 @@ apk_a_aab() { # <apk> <aab> <lib> <servicios> <imagen-en-imagen> <manifiesto-fue
     rm -rf "$t/r" "$t/r-cls" "$t/r-dex"
     [ ! -d "$MLKIT/servicios/META-INF" ] || cp -R "$MLKIT/servicios/META-INF" "$t/apk/"
   fi
+  # Sin la tabla de símbolos, que en el teléfono no lee nadie: 4,4 MB en Drive. Va aparte en
+  # el AAB, donde Play la busca para poner nombres a un fallo en C y no la reparte.
+  # Las trazas de Go no la usan.
+  "$LLVM_OBJCOPY" --strip-debug "$t/apk/lib/arm64-v8a/lib$lib.so" "$t/lib$lib.so.sym"
+  "$LLVM_OBJCOPY" --strip-unneeded "$t/apk/lib/arm64-v8a/lib$lib.so"
   herramienta_go android-binario alineacion "$t/apk/lib/arm64-v8a/lib$lib.so" 16384
   herramienta_go android-binario min-sdk "$t/apk/AndroidManifest.xml" "$ANDROID_MIN_SDK"
   herramienta_go android-binario target-sdk "$t/apk/AndroidManifest.xml" "$ANDROID_TARGET_SDK"
@@ -2645,7 +2689,8 @@ apk_a_aab() { # <apk> <aab> <lib> <servicios> <imagen-en-imagen> <manifiesto-fue
   rmdir "$t/base/root" 2>/dev/null || true
   (cd "$t/base" && zip -q -r -X "$t/base.zip" .)
   rm -f "$aab"
-  bundletool build-bundle --modules "$t/base.zip" --output "$aab"
+  bundletool build-bundle --modules "$t/base.zip" --output "$aab" \
+    --metadata-file "com.android.tools.build.debugsymbols/arm64-v8a/lib$lib.so.sym:$t/lib$lib.so.sym"
   rm -rf "$t"
 }
 
@@ -2870,7 +2915,7 @@ CLI="$(command -v fyne || true)"
   exit 1
 }
 
-# --- Los identificadores de cliente OAuth de Sytue Office ---------------------
+# --- Los identificadores de cliente OAuth de las cuentas de otros --------------
 # `nube.ClienteGoogle`, `nube.ClienteGoogleSecreto` y `nube.ClienteMicrosoft`
 # (apps/nucleo/local/nube): los clientes «App de escritorio» de Google y de Microsoft
 # Entra con los que la edición entra en Drive, OneDrive, Calendar, Outlook, Teams y
@@ -2878,7 +2923,8 @@ CLI="$(command -v fyne || true)"
 # `nube.ClientesCompilados`). Llegan del ENTORNO —en los workflows, de los secretos del
 # mismo nombre— y entran con `-ldflags -X`: no se escriben en ningún fichero ni salen
 # en el log. Sin ellos se compila como siempre y Ajustes pide a la persona el suyo.
-# Solo Sytue Office: la conectada no enlaza `nube` y no se le pasa nada.
+# Los llevan los dos árboles: las apps de siempre, sin cuenta de Sytue, son las mismas
+# (ADR 0116).
 #
 # DOS FORMAS, según quién lea GOFLAGS (medido con go1.27 y fyne.io/tools 1.7.4).
 # `fyne build` (escritorio, y la recompilación de `fyne package` en Windows) parte
@@ -2887,25 +2933,23 @@ CLI="$(command -v fyne || true)"
 # con el ÚLTIMO `-ldflags=` de GOFLAGS: ahí todo va en una entrada entre comillas, que
 # Go entiende, o en la línea de `-ldflags` de la orden (`ldflags_oauth`).
 oauth_x=()
-if [ "$ARBOL" = cmd-local ]; then
-  for par in SYTUE_OFFICE_GOOGLE_CLIENT_ID:ClienteGoogle SYTUE_OFFICE_GOOGLE_CLIENT_SECRET:ClienteGoogleSecreto \
-    SYTUE_OFFICE_MICROSOFT_CLIENT_ID:ClienteMicrosoft; do
-    variable="${par%%:*}"
-    valor="${!variable:-}"
-    if [ -z "$valor" ]; then
-      echo "::notice::OAuth: sin $variable, se compila sin él (Ajustes pide el de la persona)"
-      continue
-    fi
-    # Sin espacios ni comillas, que GOFLAGS y el enlazador partirían. El valor no se
-    # enseña ni al rechazarlo.
-    [[ "$valor" =~ ^[A-Za-z0-9._~-]+$ ]] || {
-      echo "::error::$variable no tiene la forma de un identificador de cliente OAuth (letras, cifras y . _ ~ -); no se muestra" >&2
-      exit 1
-    }
-    oauth_x+=("-X=git.sytue.eu/sytue/one/apps/nucleo/local/nube.${par#*:}=$valor")
-    echo "   OAuth: $variable va en los binarios"
-  done
-fi
+for par in SYTUE_OFFICE_GOOGLE_CLIENT_ID:ClienteGoogle SYTUE_OFFICE_GOOGLE_CLIENT_SECRET:ClienteGoogleSecreto \
+  SYTUE_OFFICE_MICROSOFT_CLIENT_ID:ClienteMicrosoft; do
+  variable="${par%%:*}"
+  valor="${!variable:-}"
+  if [ -z "$valor" ]; then
+    echo "::notice::OAuth: sin $variable, se compila sin él (Ajustes pide el de la persona)"
+    continue
+  fi
+  # Sin espacios ni comillas, que GOFLAGS y el enlazador partirían. El valor no se
+  # enseña ni al rechazarlo.
+  [[ "$valor" =~ ^[A-Za-z0-9._~-]+$ ]] || {
+    echo "::error::$variable no tiene la forma de un identificador de cliente OAuth (letras, cifras y . _ ~ -); no se muestra" >&2
+    exit 1
+  }
+  oauth_x+=("-X=git.sytue.eu/sytue/one/apps/nucleo/local/nube.${par#*:}=$valor")
+  echo "   OAuth: $variable va en los binarios"
+done
 goflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' -ldflags=%s' "$x"; done; }
 ldflags_oauth() { local x; for x in ${oauth_x[@]+"${oauth_x[@]}"}; do printf ' %s' "$x"; done; }
 
@@ -3064,7 +3108,8 @@ compilar_ios() { # <iphoneos|iphonesimulator> <salida>
   cxx="$(xcrun --sdk "$sdk" -f clang++)" || return 1
   if [ "$sdk" = iphoneos ]; then
     fl="-miphoneos-version-min=$minimo"
-    ld="-ldflags=-w"
+    # `-s` lleva dentro `-w`: ni DWARF ni símbolos locales, como el .ipa (verificar_ios_paquete).
+    ld="-ldflags=-s"
   else
     fl="-mios-simulator-version-min=$minimo"
     ld="-ldflags=-extldflags=-Wl,-platform_version,ios-simulator,$minimo,$(xcrun --sdk "$sdk" --show-sdk-version)"
@@ -3128,6 +3173,10 @@ verificar_ios_paquete() { # <.app>
     xcrun lipo "$app/$ejecutable" -thin arm64 -output "$app/$ejecutable.arm64" &&
       mv -f "$app/$ejecutable.arm64" "$app/$ejecutable" || return 1
   fi
+  # Sin los símbolos locales, que son megas y en el iPhone no los lee nadie: lo mismo que
+  # hace Go en macOS con `-s`. La CLI fija su `-ldflags=-w` y no deja pedirlo al compilar.
+  # Antes de firmar, porque cambia el fichero.
+  xcrun strip -S -x "$app/$ejecutable" || return 1
   verificar_arquitectura "$app/$ejecutable" arm64 &&
     verificar_minimo_ios "$app/$ejecutable" "$minimo" hasta
 }
@@ -3143,7 +3192,9 @@ compilar_mac() { # <salida> [--tags …]
   cc="$(xcrun -f clang)"
   cc="$cc -arch x86_64 -isysroot $(xcrun -sdk macosx -show-sdk-path)"
   [ -z "${SYTUE_WIDGET_PRODUCTOS:-}" ] || widgets_fl="$(enlace_widgets_apple '@executable_path/../Frameworks')" || return 1
-  goflags="-trimpath$(goflags_oauth)"
+  # `-s -w` como en Linux y Windows: `fyne build` solo los pone con --release. Sin ellos van
+  # el DWARF y la tabla de símbolos, por dos arquitecturas. Las trazas de un panic no los usan.
+  goflags="-trimpath -ldflags=-s -ldflags=-w$(goflags_oauth)"
   (
     # shellcheck disable=SC2030,SC2031 # a propósito: el subshell acota el export a esta compilación
     export MACOSX_DEPLOYMENT_TARGET=13.0 GOFLAGS="$goflags" CGO_ENABLED=1
@@ -3252,6 +3303,17 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
     /usr/libexec/PlistBuddy \
       -c "Add :UIApplicationSceneManifest dict" \
       -c "Add :UIApplicationSceneManifest:UIApplicationSupportsMultipleScenes bool false" "$plist"
+    # Las pantallas y los punteros de hoy, que la plantilla de la CLI no trae: 120 Hz en un
+    # iPhone (sin CADisableMinimumFrameDurationOnPhone el sistema lo deja en 60) y los clics y
+    # la rueda de un ratón o un trackpad como lo que son. Y fuera UIRequiresFullScreen: en un
+    # iPad la app comparte pantalla y cambia de tamaño; con el SDK de iOS 27 el sistema ya no
+    # le hace caso (TN3192), y las cuatro orientaciones que exige a cambio las lleva.
+    /usr/libexec/PlistBuddy -c "Delete :UIRequiresFullScreen" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :CADisableMinimumFrameDurationOnPhone" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UIApplicationSupportsIndirectInputEvents" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy \
+      -c "Add :CADisableMinimumFrameDurationOnPhone bool true" \
+      -c "Add :UIApplicationSupportsIndirectInputEvents bool true" "$plist"
     # El refresco del widget (`plist_refresco`): se borra siempre, para que apagar el
     # interruptor lo quite también de un plist incremental de Xcode.
     refresco="$(plist_refresco "$dir")" || return 1
@@ -3485,6 +3547,12 @@ android)
     echo "::error::sin aapt2 en $ANDROID_HOME/build-tools: ni se verifica el APK ni se arma el AAB." >&2
     exit 1
   }
+  # Con el que apk_a_aab quita los símbolos de la .so. El `strip` del anfitrión no sabe de arm64.
+  LLVM_OBJCOPY="$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-objcopy 2>/dev/null | head -1)"
+  [ -n "$LLVM_OBJCOPY" ] && [ -x "$LLVM_OBJCOPY" ] || {
+    echo "::error::sin llvm-objcopy en $ANDROID_NDK_HOME: la .so saldría con su tabla de símbolos." >&2
+    exit 1
+  }
   # EL DEX DE LA APK SE COMPILA AQUÍ, NO LO PONE LA CLI. `fyne package` mete el dex que
   # fyne.io/tools lleva incrustado (dex.go), compilado del GoNativeActivity.java de la
   # Fyne de upstream, no del fork. El fork cambió `showFileOpen` a (String, boolean) y la
@@ -3696,6 +3764,20 @@ for app in "${apps[@]}"; do
     tarea_fondo=si
     permisos_extra+=(android.permission.READ_MEDIA_IMAGES android.permission.READ_MEDIA_VIDEO android.permission.READ_MEDIA_VISUAL_USER_SELECTED android.permission.READ_EXTERNAL_STORAGE android.permission.ACCESS_MEDIA_LOCATION android.permission.ACCESS_NETWORK_STATE android.permission.RECEIVE_BOOT_COMPLETED)
   fi
+  # LOS RECORDATORIOS SUENAN CON LA APP CERRADA (`escritorio.Programar`, AvisosSistema):
+  # las alarmas se pierden al reiniciar el teléfono y hay que volver a ponerlas
+  # (RECEIVE_BOOT_COMPLETED). El minuto justo —USE_EXACT_ALARM desde la API 33 y
+  # SCHEDULE_EXACT_ALARM en la 31 y la 32— lo pide SOLO Calendar: sin él, Android puede
+  # retrasar el aviso de una reunión hasta después de empezar. Google Play lo admite en las
+  # apps de calendario. Una nota puede llegar unos minutos tarde.
+  recordatorios="" avisos_puestos=""
+  if [ "$app" = calendar ] || [ "$app" = notes ]; then
+    recordatorios=si
+    permisos_extra+=(android.permission.RECEIVE_BOOT_COMPLETED)
+    [ "$app" != calendar ] || permisos_extra+=(android.permission.USE_EXACT_ALARM android.permission.SCHEDULE_EXACT_ALARM)
+    # En Sytue Office no hay Hub que avise por ellas.
+    [ "$ARBOL" = cmd-local ] || avisos_puestos=si
+  fi
   if [ "$app" = hub ] && [ "$ARBOL" != cmd-local ]; then
     servicio_avisos=si
     [ "$llamadas" = si ] || permisos_extra+=(android.permission.FOREGROUND_SERVICE)
@@ -3793,6 +3875,14 @@ for app in "${apps[@]}"; do
     # Girar y redimensionar cambia también screenSize/screenLayout. El driver
     # recompone el lienzo con size.Event: TODAS las apps conservan su actividad,
     # incluida una sin imagen en imagen, en vez de recrearla al girar.
+    # Y no solo al girar: abrir o cerrar un plegable y mandar la app a otra pantalla cambia
+    # `density` y `colorMode`; ponerle a una tableta la funda con teclado, un ratón o el
+    # modo escritorio, `keyboard`, `navigation` y `touchscreen`; y la letra del sistema,
+    # `fontScale` y `fontWeightAdjustment`. Sin declararlos, Android recreaba la actividad y
+    # se perdía lo que hubiera a medias. `locale` se queda fuera: con otro idioma sí toca
+    # empezar de nuevo. El codificador de `fyne package` no conoce density, colorMode ni
+    # fontWeightAdjustment y los calla (valen 0); los pone `aapt2 link` en el AAB, que es lo
+    # único que se publica.
     libname="$(printf '%s' "$nombre" | sed 's/[^a-zA-Z0-9]/_/g')"
     esquemas_sec="$(esquemas_secciones "$dir")" || exit 1
     sesion_queries=""
@@ -3821,13 +3911,13 @@ for app in "${apps[@]}"; do
 	android:versionName="$version">
 
 	<uses-permission android:name="android.permission.INTERNET" />
-	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$(for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do printf '\n\t<uses-permission android:name="%s" />' "$p"; done)$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$(for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do printf '\n\t<uses-permission android:name="%s"%s />' "$p" "$([ "$p" != android.permission.SCHEDULE_EXACT_ALARM ] || printf ' android:maxSdkVersion="32"')"; done)$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
 ${1:+
 $1}
 	<application android:label="$nombre_icono" android:debuggable="false">
 	<activity android:name="org.golang.app.GoNativeActivity"
 		android:label="$nombre_icono"
-		android:configChanges="orientation|keyboardHidden|uiMode|screenSize|smallestScreenSize|screenLayout"
+		android:configChanges="orientation|keyboardHidden|uiMode|screenSize|smallestScreenSize|screenLayout|density|keyboard|navigation|touchscreen|fontScale|fontWeightAdjustment|colorMode"
 		android:exported="true"
 		android:launchMode="singleTask"
 		android:theme="@android:style/Theme">
@@ -3845,7 +3935,7 @@ $1}
 	</activity>
 
 	<receiver android:name="org.golang.app.FyneNotificationReceiver"
-		android:exported="false" />
+		android:exported="false" />$(receptor_avisos "$recordatorios")$(proveedor_avisos "$appid" "$avisos_puestos")
 	<provider android:name="eu.sytue.nativo.Captura"
 		android:authorities="$appid.sytue.captura"
 		android:exported="false"
@@ -3977,15 +4067,18 @@ XML
     # PÁGINAS DE 16 KiB: Play las exige a toda app con target 35 o más (Android 15).
     # `fyne release` pondría este mismo enlazado; con `fyne package` hay que pedirlo, y
     # se verifica en la .so antes de armar el AAB (`tools/android-binario alineacion`).
+    #
+    # `-w`: sin el DWARF, que nadie lee y eran 17 MB en Drive. `-s` no puede ir aquí, porque la
+    # CLI mira con `nm` los símbolos de la .so; los quita `apk_a_aab`. Todo en el MISMO
+    # `-ldflags` y entre comillas, con los identificadores OAuth de Sytue Office: la CLI deja
+    # GOFLAGS tal cual a su `go build`, y con dos entradas solo valdría la última.
+    #
+    # `--pack-dyn-relocs=android`: las relocalizaciones, en el formato compacto que Android
+    # lee desde la API 23: las de Drive pasan de 4,8 MB a 0,9.
     entorno_movil=(GOFLAGS=)
     [ "$plataforma" = android ] &&
-      entorno_movil=(GOFLAGS=-ldflags=-checklinkname=0 "CGO_LDFLAGS=-Wl,-z,max-page-size=16384")
-    # Los identificadores OAuth de Sytue Office, en el MISMO `-ldflags` que el
-    # `-checklinkname=0` y entre comillas: la CLI deja GOFLAGS tal cual a su `go build`, y
-    # con dos entradas solo valdría la última.
-    if [ "$plataforma" = android ] && [ -n "${oauth_x[*]+x}" ]; then
-      entorno_movil[0]="GOFLAGS='-ldflags=-checklinkname=0$(ldflags_oauth)'"
-    fi
+      entorno_movil=("GOFLAGS='-ldflags=-checklinkname=0 -w$(ldflags_oauth)'"
+        "CGO_LDFLAGS=-Wl,-z,max-page-size=16384 -Wl,--pack-dyn-relocs=android")
     if [ "$plataforma" = ios ]; then
       # -trimpath como el resto de binarios: sin él, las rutas del Mac que compila
       # quedan dentro del ejecutable que va a la tienda.

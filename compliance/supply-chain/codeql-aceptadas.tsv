@@ -46,7 +46,7 @@ go/reflected-xss	services/id/internal/http/authorize_nativa.go	cb7fc1be23f2f269:
 go/reflected-xss	services/id/internal/http/signup.go	5ee1c4b857e1d257:1	2027-03-31	Línea base sin revisar.
 go/reflected-xss	services/id/internal/http/signup.go	ad09cd283a8d053b:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/cloud/internal/builder/inspect.go	fbe1078a8fb849b6:1	2027-03-31	Línea base sin revisar.
-go/request-forgery	services/docs/internal/connectors/rest.go	1beb0e017f8fcb3a:1	2027-03-31	Línea base sin revisar.
+go/request-forgery	platform/pkg/connectors/rest.go	1beb0e017f8fcb3a:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/docs/internal/wopi/wopi.go	62789773cb2ea7cd:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/drive/internal/wopi/discovery.go	c332966b5ad971ab:1	2027-03-31	Línea base sin revisar.
 go/request-forgery	services/id/internal/federation/federation.go	f057bfaba539fe68:1	2027-03-31	Línea base sin revisar.
@@ -69,3 +69,5 @@ go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfcrypt.go	60c4f6068347a3e4:1	20
 go/weak-sensitive-data-hashing	apps/nucleo/pdf/pdfpubsec.go	3713ce85b7c3e86a:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	services/drive/internal/service/presign.go	3f2ec61ebf51a2b:1	2027-03-31	Línea base sin revisar.
 go/weak-sensitive-data-hashing	services/id/internal/domain/secret.go	aafd54138cabd818:1	2027-03-31	Línea base sin revisar.
+# --- Conector de SQL Server: revisada el 2026-12-29.
+go/sql-injection	platform/pkg/connectors/sqlserver.go	3c6aa6a6b4093f91:1	2027-06-30	Ejecutar el SELECT que escribe la persona contra SU servidor es la función del conector; los valores van como parámetros. Al revisarla, guardSoloLectura dejaba escribir (1e1DROP, «\r» en un comentario): corregido y contrastado con SQL Server 2022 y MariaDB 11.8.

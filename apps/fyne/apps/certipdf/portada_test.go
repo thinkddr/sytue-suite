@@ -20,11 +20,11 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
-// Los guardianes de este paquete corren en la forma Carril, como los de toda la suite
-// (ver tema.FormaDeLosGuardianes). Va en un `init` y no en el TestMain porque el de
-// este paquete es el de la ventana real, que solo existe con su etiqueta: sin esto
-// corrían en Marco y los títulos, un 10 % más grandes, movían la portada 3,6 px.
-func init() { tema.FormaDeLosGuardianes() }
+// Los guardianes de este paquete corren sin las preferencias de movimiento y contraste de
+// la máquina, como los de toda la suite (ver tema.SistemaDeLosGuardianes). Va en un `init`
+// y no en el TestMain porque el de este paquete es el de la ventana real, que solo existe
+// con su etiqueta.
+func init() { tema.SistemaDeLosGuardianes() }
 
 // recientesDePrueba son los tres del caso del arnés con que se midió la web.
 func recientesDePrueba() []api.File {

@@ -85,7 +85,7 @@ func capturarEditor(t *testing.T, telefono bool, foto func(fyne.Window, string))
 	ctx := &editor.Contexto{Tipo: editor.Presentacion, Estado: editor.Listo, Zoom: 100, T: traductor(t), Titulo: "Resultados"}
 	e := NuevoEditor(ctx)
 	e.Programar = func(time.Duration, func()) {}
-	e.ElegirImagen = func(func([]byte, bool)) {}
+	e.ElegirImagen = func(func([]byte)) {}
 	ctx.Lienzo = e
 	ctx.SoloLectura = !e.Cargar(deFunciones(t))
 	ctx.Paneles = panelesDe(e, nil)
@@ -146,6 +146,26 @@ func capturarEditor(t *testing.T, telefono bool, foto func(fyne.Window, string))
 	e.EmpezarEscritura("q")
 	buscarEn[*editor.Cinta](w).Elegir(1)
 	foto(w, "tabla")
+	e.TerminarEscritura()
+	for _, id := range []string{"cloud", "leftRightArrow", "bracePair"} {
+		e.NuevaForma(id)
+		c := &e.m.Diapos[e.activa].Cajas[len(e.m.Diapos[e.activa].Cajas)-1]
+		c.X = map[string]float64{"cloud": 2, "leftRightArrow": 35, "bracePair": 68}[id]
+	}
+	for _, clave := range []string{"slides.shape.more", "slides.shape.change"} {
+		e.recomponer()
+		ctx.Refrescar()
+		for _, b := range buscar[*editor.BotonCinta](w.Canvas().Content()) {
+			if b.Rotulo == ctx.Traducir(clave) {
+				b.AlPulsar()
+				break
+			}
+		}
+		foto(w, clave)
+		for _, o := range w.Canvas().Overlays().List() {
+			w.Canvas().Overlays().Remove(o)
+		}
+	}
 }
 
 func capturarVisor(t *testing.T, telefono bool, foto func(fyne.Window, string)) {

@@ -10,6 +10,9 @@
 export * from './ligero.js';
 export { Engine, VOLATILES, isValidName as isValidDefinedName } from './engine.js';
 export type { EngineOptions } from './engine.js';
+export { pasosDeFormula } from './pasos.js';
+export type { PasoDeFormula } from './pasos.js';
+export type { CellRef } from './parser.js';
 export { cargarFunciones, funcionesCargadas } from './perezosas.js';
 export {
   FUNCIONES_DEL_MOTOR,

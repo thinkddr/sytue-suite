@@ -20,6 +20,7 @@ import (
 	"github.com/emersion/go-ical"
 	"github.com/google/uuid"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/invitacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
 )
@@ -61,13 +62,6 @@ const (
 	respuestaAjena    = "ajena"    // no es de algo que organice la persona, o no la manda el invitado
 )
 
-// metodoRespuesta es el METHOD de iTIP de una respuesta.
-const metodoRespuesta = "REPLY"
-
-// EsRespuesta dice si el calendario del mensaje es la respuesta de un invitado (un REPLY),
-// no una invitación: el lector no la enseña como tal.
-func (i Invitacion) EsRespuesta() bool { return i.Metodo == metodoRespuesta }
-
 // respuestaITIP es lo que se mira de un REPLY antes de dejarlo en la cola.
 type respuestaITIP struct {
 	uid, organizador string
@@ -94,7 +88,7 @@ func leerRespuestaITIP(m eml.Mensaje) ([]byte, respuestaITIP, bool) {
 
 // calendarioRespuesta lee un adjunto como calendario, si es uno METHOD:REPLY.
 func calendarioRespuesta(a eml.Adjunto) (*ical.Calendar, bool) {
-	if !esCalendario(a) || len(a.Datos) == 0 {
+	if !invitacion.EsCalendario(a) || len(a.Datos) == 0 {
 		return nil, false
 	}
 	cal, err := ical.NewDecoder(bytes.NewReader(a.Datos)).Decode()
@@ -102,7 +96,7 @@ func calendarioRespuesta(a eml.Adjunto) (*ical.Calendar, bool) {
 		return nil, false
 	}
 	p := cal.Props.Get(ical.PropMethod)
-	return cal, p != nil && strings.EqualFold(strings.TrimSpace(p.Value), metodoRespuesta)
+	return cal, p != nil && strings.EqualFold(strings.TrimSpace(p.Value), invitacion.MetodoRespuesta)
 }
 
 // respuestaDe junta lo que dicen los VEVENT de un REPLY: el primer UID y ORGANIZER, y
@@ -117,13 +111,13 @@ func respuestaDe(cal *ical.Calendar) respuestaITIP {
 			r.uid = strings.TrimSpace(uid)
 		}
 		if p := ev.Props.Get(ical.PropOrganizer); p != nil && r.organizador == "" {
-			r.organizador = direccionCal(p.Value)
+			r.organizador = invitacion.Direccion(p.Value)
 		}
 		for _, p := range ev.Props.Values(ical.PropAttendee) {
-			if d := direccionCal(p.Value); d != "" && !slices.Contains(r.asistentes, d) {
+			if d := invitacion.Direccion(p.Value); d != "" && !slices.Contains(r.asistentes, d) {
 				r.asistentes = append(r.asistentes, d)
 			}
-			if s := direccionCal(p.Params.Get("SENT-BY")); s != "" {
+			if s := invitacion.Direccion(p.Params.Get("SENT-BY")); s != "" {
 				r.enviadoPor = append(r.enviadoPor, s)
 			}
 		}

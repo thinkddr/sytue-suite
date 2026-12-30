@@ -448,6 +448,21 @@ func TestElInterlineadoDelAreaEsElDeCSS(t *testing.T) {
 // 5. El selector
 // --------------------------------------------------------------------------------
 
+// TestLaFlechaDelSelectorVaEnElColorDeMarca: `text-primary-text`, también apagado, porque
+// en la web es hermana del `<select>` y su `disabled:opacity-50` no la alcanza.
+func TestLaFlechaDelSelectorVaEnElColorDeMarca(t *testing.T) {
+	for _, v := range []tema.Variante{tema.Claro, tema.Oscuro} {
+		s := NuevoSelector([]string{"España"}, nil)
+		if _, _, _, flecha := s.colores(v); flecha != tema.Color("primary-text", v) {
+			t.Errorf("la flecha es %v; la web la pinta en `text-primary-text`", flecha)
+		}
+		s.inerte = true
+		if _, _, _, flecha := s.colores(v); flecha != tema.Color("primary-text", v) {
+			t.Errorf("apagado, la flecha es %v; en la web no se atenúa", flecha)
+		}
+	}
+}
+
 // TestElSelectorMideLoQueLaWeb: la misma caja que un campo (`h-9`), el rótulo en `pl-3`
 // y el chevron de 16 con su borde derecho a `right-3` del borde de la caja.
 func TestElSelectorMideLoQueLaWeb(t *testing.T) {

@@ -98,7 +98,7 @@ var definicionEstilo = map[string]struct {
 func conEstiloDeCelda(previo Estilo, nombre string) Estilo {
 	d := definicionEstilo[nombre].e
 	previo.Fuente, previo.Tam, previo.Tinta, previo.Relleno = d.Fuente, d.Tam, d.Tinta, d.Relleno
-	previo.Subraya, previo.Tacha, previo.Bordes = false, false, d.Bordes
+	previo.Subraya, previo.Raya, previo.Tacha, previo.Bordes = false, "", false, d.Bordes
 	previo.Tema = ""
 	return previo
 }

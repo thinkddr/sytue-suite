@@ -1697,6 +1697,10 @@
       "sale": [["contraste", "Sobre oscuro"]]
     },
     {
+      "html": "<p><span style=\"color: #ffffff; -webkit-text-stroke: 1px #0a0a0a\">Hueca</span></p><p><span style=\"color: #ffffff; -webkit-text-stroke: 1px #dddddd\">Pálida</span></p>",
+      "sale": [["contraste", "Pálida"]]
+    },
+    {
       "html": "<div data-sytue-page=\"\" data-color=\"#222222\"></div><p>Papel oscuro</p>",
       "sale": [["contraste", "Papel oscuro"]]
     },

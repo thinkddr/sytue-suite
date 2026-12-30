@@ -16,6 +16,7 @@ func GenerarCompartidosWooCommerce(irSitio *ir.Sitio, productos []domain.Product
 	archivos := make(map[string][]byte)
 
 	vTema, _ := ObtenerVersion("woocommerce_theme_version")
+	vWPMinima, _ := ObtenerVersion("wordpress_minima_version")
 	vWP, _ := ObtenerVersion("wordpress_version")
 	vWoo, _ := ObtenerVersion("woocommerce_version")
 
@@ -100,7 +101,7 @@ License URI: http://www.gnu.org/licenses/gpl-2.0.html
 Text Domain: sytue-store
 Tags: full-site-editing, e-commerce, block-patterns
 */
-`, nombreSitio, vTema, vWP, vWP))
+`, nombreSitio, vTema, vWPMinima, vWP))
 
 	// 3. functions.php
 	archivos["functions.php"] = []byte(`<?php
@@ -186,7 +187,7 @@ Tema de bloques FSE (Full Site Editing) exportado desde **Sytue Webs**.
 1. Sube esta carpeta o archivo ZIP a `+"`wp-content/themes/`"+`.
 2. Activa el tema desde **Apariencia > Temas**.
 3. Importa el archivo `+"`products_export_woocommerce.csv`"+` desde **WooCommerce > Productos > Importar**.
-`, nombreSitio, vTema, vWP, vWoo))
+`, nombreSitio, vTema, vWPMinima, vWoo))
 
 	return archivos, nil
 }

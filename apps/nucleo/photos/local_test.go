@@ -24,7 +24,7 @@ import (
 )
 
 // abrirLocal monta Photos sobre el almacén en claro de Sytue Office, como
-// `cmd-local/photos`: un solo repositorio, sin Drive ni servidor.
+// `local/apps/photos`: un solo repositorio, sin Drive ni servidor.
 func abrirLocal(t *testing.T, dir string) (*photos.Repository, *api.Photos, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "photos", "instalacion-1")

@@ -28,22 +28,23 @@ type vectores struct {
 	} `json:"intl"`
 	Instantes  []time.Time `json:"instantes"`
 	IntlFechas map[Locale]struct {
-		Fecha          []string `json:"fecha"`
-		Hora           []string `json:"hora"`
-		HoraDos        []string `json:"hora_dos"`
-		MesAno         []string `json:"mes_ano"`
-		MesCortoAno    []string `json:"mes_corto_ano"`
-		DiaMes         []string `json:"dia_mes"`
-		FechaDia2      []string `json:"fecha_dia2"`
-		FechaLarga     []string `json:"fecha_larga"`
-		DiaMesLargo    []string `json:"dia_mes_largo"`
-		FechaLargaHora []string `json:"fecha_larga_hora"`
-		FechaCompleta  []string `json:"fecha_completa"`
-		MesCorto       []string `json:"mes_corto"`
-		MesSuelto      []string `json:"mes_suelto"`
-		DiaCorto       []string `json:"dia_corto"`
-		RangoSemana    []string `json:"rango_semana"`
-		RangoLargo     []string `json:"rango_largo"`
+		Fecha          []string            `json:"fecha"`
+		Hora           []string            `json:"hora"`
+		HoraDos        []string            `json:"hora_dos"`
+		MesAno         []string            `json:"mes_ano"`
+		MesCortoAno    []string            `json:"mes_corto_ano"`
+		DiaMes         []string            `json:"dia_mes"`
+		Propios        map[string][]string `json:"propios"`
+		FechaDia2      []string            `json:"fecha_dia2"`
+		FechaLarga     []string            `json:"fecha_larga"`
+		DiaMesLargo    []string            `json:"dia_mes_largo"`
+		FechaLargaHora []string            `json:"fecha_larga_hora"`
+		FechaCompleta  []string            `json:"fecha_completa"`
+		MesCorto       []string            `json:"mes_corto"`
+		MesSuelto      []string            `json:"mes_suelto"`
+		DiaCorto       []string            `json:"dia_corto"`
+		RangoSemana    []string            `json:"rango_semana"`
+		RangoLargo     []string            `json:"rango_largo"`
 	} `json:"intl_fechas"`
 	Tamanos        []float64                      `json:"tamanos"`
 	IntlBytes      map[Locale][]string            `json:"intl_bytes"`
@@ -72,6 +73,30 @@ func TestFormatDateShortMonthEsElDeIntl(t *testing.T) {
 		for i, inst := range v.Instantes {
 			if got, quiero := FormatDateShortMonth(l, inst.UTC()), v.IntlFechas[l].FechaDia2[i]; got != quiero {
 				t.Errorf("FormatDateShortMonth(%s, %s) = %q, Intl dice %q", l, inst, got, quiero)
+			}
+		}
+	}
+}
+
+// TestLosFormatosDeMailSonLosDeIntl: la fecha de una fila de la bandeja, la de cada opción
+// de «Posponer» y de «Programar envío» y la de una invitación, contra lo que devolvió Intl
+// en los 26 idiomas. Mail los sustituía por la fecha media: «11 sept 2026, 0:00» en una
+// invitación de día entero, y «9 sept» donde la web alinea la columna con «09 sept».
+func TestLosFormatosDeMailSonLosDeIntl(t *testing.T) {
+	v := leerVectores(t)
+	for nombre, formato := range map[string]func(Locale, time.Time) string{
+		"dia2_mes": FormatDayMonthTwoDigit, "dia_hora": FormatWeekdayTime,
+		"dia_mes_hora": FormatWeekdayDayMonthTime, "completa_hora": FormatFullDateTime,
+	} {
+		for _, l := range Locales {
+			quieros := v.IntlFechas[l].Propios[nombre]
+			if len(quieros) != len(v.Instantes) {
+				t.Fatalf("%s: faltan vectores de %s en testdata/intl.json (regenerar con gen-i18n.ts)", l, nombre)
+			}
+			for i, inst := range v.Instantes {
+				if got := formato(l, inst.UTC()); got != quieros[i] {
+					t.Errorf("%s(%s, %s) = %q, Intl dice %q", nombre, l, inst, got, quieros[i])
+				}
 			}
 		}
 	}

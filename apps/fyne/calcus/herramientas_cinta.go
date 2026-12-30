@@ -54,7 +54,7 @@ func (lz *Lienzo) botonesAutosuma(c *editor.Contexto) []fyne.CanvasObject {
 	suma := editor.NuevoBotonCinta(iconos.EdSubtotal, c.Traducir("sheet.autosum"), func() { c.Mandar(CmdAutosuma, "SUM") })
 	mas := editor.NuevoBotonCinta(iconos.EdChevronAbajo, c.Traducir("sheet.autosum.more"), nil)
 	mas.AlPulsar = menuDeValores(c, mas, c.Traducir("sheet.autosum"), anchoPanelTexto, CmdAutosuma, FuncionesAutosuma, rotuloFuncionAutosuma)
-	suma.Inerte, mas.Inerte = c.SoloLectura, c.SoloLectura
+	mas.Flecha, suma.Inerte, mas.Inerte = true, c.SoloLectura, c.SoloLectura
 	return []fyne.CanvasObject{suma, mas}
 }
 

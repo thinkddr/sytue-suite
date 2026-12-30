@@ -13,6 +13,9 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -33,8 +36,11 @@ type Estilo struct {
 	Cursiva      bool
 	Subrayado    bool
 	Tachado      bool
+	Raya         efectos.Raya // la del subrayado
+	TachadoDoble bool
 	Color        color.NRGBA
 	Fondo        color.NRGBA // A == 0: sin resalte
+	Borde        Borde       // el que rodea al tramo; el de su párrafo está en Caja
 	Tamano       float32     // px de CSS
 	Enlace       string      // href, o "" si no es un enlace
 	Alineacion   Alineacion
@@ -49,11 +55,20 @@ type Estilo struct {
 	// busca y se copia sigue siendo el escrito.
 	Versalitas, Mayusculas bool
 	Espaciado              float32
+	// Contorno y Sombra son los efectos del texto decorativo, en px de CSS.
+	Contorno efectos.Contorno
+	Sombra   efectos.Sombra
 	// Caja es el borde, el fondo y el relleno del propio párrafo. No se hereda (ver caja.go).
 	Caja Caja
 	// MargenIzq, MargenDer y Sangria1 son `margin-left`, `margin-right` y `text-indent`
 	// del bloque, en px: lo que escriben la sangría y los marcadores de la regla.
 	MargenIzq, MargenDer, Sangria1 float32
+	// margenCitas es la parte de MargenIzq de las sangrías de Chromium en las que está (model.SangriaDeCita).
+	margenCitas float32
+	reparto     repartoCSS // su paso de página (ver [Bloque.Reparto]). No se hereda
+	sinNumeros  bool       // no lleva números de línea
+	// Guiones es el idioma en el que se dividen sus palabras al final del renglón; "", no se dividen.
+	Guiones string
 	// valign es el `vertical-align` de una celda. No se hereda: lo recoge la celda.
 	valign string
 	// arriba y abajo son el `margin-top` y el `margin-bottom` del propio bloque, en px (los de un
@@ -69,6 +84,9 @@ type Estilo struct {
 	// Paradas es el `--sytue-tabs` de un párrafo importado de un .docx: sus paradas de
 	// tabulación propias, tal cual (ver [LeerParadas]). "" es que solo valen las de Tabulador.
 	Paradas string
+	// Pista es la marca del control de cambios del elemento que lo envuelve, si lo hay: un
+	// párrafo, una fila o una imagen que entran, salen o cambian de formato enteros.
+	Pista Pista
 	// hoja es la hoja del contenedor (ver [Hoja]); nil es la del folio. Va en el estilo
 	// para que la herede todo lo de dentro sin pasarla aparte por cada recorrido.
 	hoja *Hoja
@@ -145,15 +163,17 @@ var titulos = [...]struct {
 func aplicar(e Estilo, n *html.Node) Estilo {
 	e.conArriba, e.conAbajo = false, false // los márgenes son de cada elemento, no se heredan
 	e.Caja = Caja{}                        // ni su borde ni su sombreado
+	e.reparto = repartoCSS{}               // ni su paso de página
+	e.Pista = pistaDeNodo(e.Pista, n)
 	switch n.DataAtom {
 	case atom.B, atom.Strong:
 		e.Peso = 700
 	case atom.I, atom.Em:
 		e.Cursiva = true
 	case atom.U:
-		e.Subrayado = true
+		e.Subrayado, e.Raya = true, efectos.LeerRaya(atributo(n, "style"))
 	case atom.S, atom.Strike:
-		e.Tachado = true
+		e.Tachado, e.TachadoDoble = true, efectos.LeerRaya(atributo(n, "style")).Clase == efectos.RayaDoble
 	case atom.Ins, atom.Del:
 		if esPista(n) {
 			return estiloPista(e, n) // su `style` es solo el color del autor
@@ -171,11 +191,14 @@ func aplicar(e Estilo, n *html.Node) Estilo {
 		if href := atributo(n, "href"); href != "" {
 			e.Enlace = href
 			if e.hoja == nil {
-				e.Subrayado, e.Color = true, tintaEnlace
+				e.Subrayado, e.Raya, e.Color = true, efectos.Raya{}, tintaEnlace
 			}
 		}
 	case atom.Blockquote:
-		if e.hoja == nil {
+		if m := float32(model.SangriaDeCita(n)); m > 0 {
+			e.margenCitas += m
+			e.MargenIzq = e.margenCitas
+		} else if e.hoja == nil {
 			e.Cursiva, e.Color = true, tintaCita
 		}
 	case atom.H1, atom.H2, atom.H3, atom.H4, atom.H5, atom.H6:
@@ -222,6 +245,19 @@ func aplicar(e Estilo, n *html.Node) Estilo {
 	if css := atributo(n, "style"); css != "" {
 		fuera := e.Fondo
 		e.declarar(css, true)
+		if raya := declaracion(n, "text-decoration") + declaracion(n, "text-decoration-line"); raya != "" {
+			if strings.Contains(raya, "underline") {
+				e.Raya = efectos.LeerRaya(css)
+			}
+			if strings.Contains(raya, "line-through") {
+				e.TachadoDoble = efectos.LeerRaya(css).Clase == efectos.RayaDoble
+			}
+		}
+		if n.DataAtom == atom.Span && strings.Contains(css, "border") {
+			var suya Caja
+			suya.leer(css, e.Tamano)
+			e.Borde = suya.Bordes[0]
+		}
 		if llevaCaja[n.DataAtom] {
 			e.Caja.leer(css, e.Tamano)
 			if declaracion(n, "background-color") != "" {
@@ -296,10 +332,12 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 			case "line-through":
 				e.Tachado = true
 			case "none": // no quita la del padre: en CSS la decoración no se hereda, se propaga
+			case "solid", "double", "dotted", "dashed", "wavy": // cómo es la lee `aplicar`
 			default:
 				return false
 			}
 		}
+	case "text-decoration-style", "text-decoration-color", "text-decoration-thickness":
 	case "color":
 		c, ok := colorCSS(valor)
 		if !ok || c.A == 0 {
@@ -314,6 +352,8 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 		e.Fondo = c
 	case "letter-spacing", "font-variant", "font-variant-caps", "text-transform":
 		return e.letra(prop, valor)
+	case efectos.PropContorno, efectos.PropSombra:
+		return e.efecto(prop, valor)
 	case "font-size":
 		t, ok := tamanoCSS(valor, e.Tamano)
 		if !ok {
@@ -329,6 +369,17 @@ func (e *Estilo) propiedad(prop, valor string, bloque bool) bool {
 		return bloque && e.blancos(prop, valor)
 	case "margin-top", "margin-bottom":
 		return bloque && e.margenVertical(prop, valor)
+	case "break-after", "break-inside", "break-before", "page-break-after", "page-break-inside", "page-break-before", "orphans", "widows":
+		return bloque && e.repartir(prop, valor)
+	case "hyphens":
+		if !bloque || valor != "manual" && valor != "none" && valor != "auto" {
+			return false
+		}
+		if e.reparto.enteras = valor != "auto"; e.reparto.enteras {
+			e.Guiones = ""
+		}
+	case numeracion.PropSinLineas:
+		e.sinNumeros = e.sinNumeros || valor == "no"
 	case "text-align":
 		al, ok := map[string]Alineacion{"left": Izquierda, "start": Izquierda, "center": Centro, "right": Derecha, "end": Derecha, "justify": Justificada}[valor]
 		if !ok || !bloque {
@@ -382,6 +433,21 @@ func (e *Estilo) letra(prop, valor string) bool {
 	return true
 }
 
+func (e *Estilo) efecto(prop, valor string) (ok bool) {
+	if prop == efectos.PropContorno {
+		c, ok := efectos.LeerContorno(valor)
+		if ok {
+			e.Contorno = c
+		}
+		return ok
+	}
+	s, ok := efectos.LeerSombra(valor)
+	if ok {
+		e.Sombra = s
+	}
+	return ok
+}
+
 // blancos lee `white-space`, `tab-size` y `--sytue-tabs`: pre-wrap conserva los blancos y los
 // tabuladores de un párrafo importado; la parada, de tab-size (o la de CSS: ocho espacios, unos
 // 2 em), salvo las propias.
@@ -413,7 +479,7 @@ func (e *Estilo) blancos(prop, valor string) bool {
 // margenVertical lee el espaciado antes y después de un párrafo importado, en px; la vista lo
 // pone en Bloque.Arriba y Bloque.Abajo.
 func (e *Estilo) margenVertical(prop, valor string) bool {
-	n, ok := pxCSS(valor)
+	n, ok := largoCSS(valor, e.Tamano)
 	if !ok || n < 0 {
 		return false
 	}
@@ -463,19 +529,13 @@ func (e *Estilo) peso(valor string) bool {
 // que escriben la sangría y la regla de la web. Los márgenes no pueden ser negativos; la
 // sangría de primera línea sí (la francesa).
 func (e *Estilo) margen(prop, valor string) bool {
-	n, ok := pxCSS(valor)
-	if em, esEm := strings.CutSuffix(valor, "em"); !ok && esEm && !strings.HasSuffix(em, "r") {
-		// La sangría del índice va en em (`margin-left:1.5em`): del tamaño del bloque.
-		if v, err := strconv.ParseFloat(em, 32); err == nil && v >= -100 && v <= 100 {
-			n, ok = float32(v)*e.Tamano, true
-		}
-	}
+	n, ok := largoCSS(valor, e.Tamano)
 	if !ok || (prop != "text-indent" && n < 0) {
 		return false
 	}
 	switch prop {
 	case "margin-left":
-		e.MargenIzq = n
+		e.MargenIzq = e.margenCitas + n
 	case "margin-right":
 		e.MargenDer = n
 	default:
@@ -539,12 +599,12 @@ func pxCSS(valor string) (float32, bool) {
 	return float32(n), true
 }
 
-// largoCSS lee una medida en px, pt o em de una letra de ese tamaño.
+// largoCSS lee una medida en px, pt, cm o em de una letra de ese tamaño.
 func largoCSS(valor string, tamano float32) (float32, bool) {
 	if px, ok := pxCSS(valor); ok {
 		return px, true
 	}
-	for sufijo, factor := range map[string]float32{"pt": 4.0 / 3, "em": tamano} {
+	for sufijo, factor := range map[string]float32{"pt": 4.0 / 3, "cm": 96 / 2.54, "em": tamano} {
 		if num, ok := strings.CutSuffix(valor, sufijo); ok {
 			n, err := strconv.ParseFloat(num, 32) // «1.5rem» deja «1.5r», que no es un número
 			return float32(n) * factor, err == nil && n > -2000 && n < 2000

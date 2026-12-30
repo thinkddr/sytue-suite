@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Je kunt geen document goedkeuren dat je zelf hebt gemaakt of waarvoor je zelf goedkeuring hebt gevraagd.",
   "error.code.importNotSimulable": "Van dit bestand is geen voorbeeld mogelijk: alleen CSV-imports kunnen worden gesimuleerd.",
   "error.code.invalidAction": "Die actie kan niet op meerdere records tegelijk worden toegepast.",
-  "error.code.invalidBasesConnection": "Die Sytue Bases-koppeling is niet geldig voor de ERP: ze is misschien ingetrokken, verlopen of hoort bij een ander product of een andere organisatie.",
+  "error.code.invalidBasesConnection": "Die Sytue Dashboards-koppeling is niet geldig voor de ERP: ze is misschien ingetrokken, verlopen of hoort bij een ander product of een andere organisatie.",
   "error.code.invalidCsv": "Het bestand kon niet als CSV worden gelezen.",
   "error.code.invalidIds": "Selecteer maximaal 500 records om te exporteren.",
   "error.code.invalidReport": "Dat rapport is niet geldig.",

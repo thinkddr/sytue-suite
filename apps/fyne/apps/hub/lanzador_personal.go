@@ -621,19 +621,11 @@ func (r *almacenRenderer) Refresh() {
 	r.Layout(r.c.Size())
 }
 
-// huecoAlmacen es el `mt-6` (`marco:mt-2.5`) que la separa de «Reciente».
-func huecoAlmacen() float32 {
-	if tema.EsMarco() {
-		return HuecoTarjetasMarco
-	}
-	return HuecoTarjetas
-}
-
 // altoColumnaReciente es «Reciente» y, debajo, el almacenamiento.
 func (r *lanzadorRenderer) altoColumnaReciente(ancho float32) float32 {
 	alto := r.recientes.alto(r.altoCuerpoReciente(ancho))
 	if r.almacen != nil {
-		alto += huecoAlmacen() + r.almacen.MinSize().Height
+		alto += HuecoTarjetas + r.almacen.MinSize().Height
 	}
 	return alto
 }
@@ -643,7 +635,7 @@ func (r *lanzadorRenderer) colocarAlmacen(x, y, ancho float32) float32 {
 	if r.almacen == nil {
 		return y
 	}
-	return ponerObjeto(r.almacen, x, y+huecoAlmacen(), fyne.NewSize(ancho, r.almacen.MinSize().Height), true)
+	return ponerObjeto(r.almacen, x, y+HuecoTarjetas, fyne.NewSize(ancho, r.almacen.MinSize().Height), true)
 }
 
 // ---- Las filas de «Reciente» ----
@@ -675,7 +667,7 @@ func (r *lanzadorRenderer) filaConMenu(h api.HubHit, fijado bool) fyne.CanvasObj
 		}
 		ui.NuevoMenu(opciones...).Mostrar(b)
 	}
-	return container.New(conAlLado{margen: margenMenu(huecoFilaPanel), arriba: altoReciente() - 2}, f, b)
+	return container.New(conAlLado{margen: margenMenu(huecoFilaPanel), arriba: AltoReciente - 2}, f, b)
 }
 
 func (l *Lanzador) ponerRecientes(v RecientesMios) {

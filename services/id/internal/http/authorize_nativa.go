@@ -52,7 +52,7 @@ var appsNativas = map[string]string{
 	"sytue-sheets": "Sytue Calcus", "sytue-slides": "Sytue Diapos", "sytue-pdf": "Sytue CertiPDF",
 	"sytue-calendar": "Sytue Calendar", "sytue-contacts": "Sytue Contacts", "sytue-notes": "Sytue Notepads",
 	"sytue-photos": "Sytue Photos", "sytue-erp": "Sytue ERP", "sytue-rooms": "Sytue Rooms",
-	"sytue-one": "Sytue Hub", "sytue-bases": "Sytue Bases", "sytue-cast": "Sytue Cast",
+	"sytue-one": "Sytue Hub", "sytue-bases": "Sytue Dashboards", "sytue-cast": "Sytue Cast",
 }
 
 // consentimientoNativo decide si una app nativa puede llevarse el código ya. Devuelve

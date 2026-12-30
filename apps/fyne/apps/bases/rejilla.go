@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/bases/copiatabla"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -393,7 +394,7 @@ func piezasDeOpciones(t func(string, ...i18n.Vars) string, r api.BasesRecord, ca
 			elegidas = []string{v}
 		}
 	case api.BasesKindMultiselect:
-		elegidas = cadenasDe(r.Data[campo.ID])
+		elegidas = copiatabla.Cadenas(r.Data[campo.ID])
 	}
 	out := make([]pieza, len(elegidas))
 	for i, v := range elegidas {

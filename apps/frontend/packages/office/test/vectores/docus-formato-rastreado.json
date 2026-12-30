@@ -1,0 +1,114 @@
+{
+  "version": 1,
+  "nota": "Los cambios de formato con el control de cambios encendido: `sale` es `despues` con sus marcas y `rechazado`, sin ellas y como era. `luego`, si está, es lo que hay cuando se rechaza. `sale` y `rechazado` se regeneran con SYTUE_ACTUALIZAR=1 en TestRastrearFormatoSegunLosVectores.",
+  "casos": [
+    {
+      "nombre": "una palabra en negrita",
+      "antes": "<p>Hola a todos</p><p>Otro</p>",
+      "despues": "<p>Hola a <b>todos</b></p><p>Otro</p>",
+      "sale": "<p data-track-antes=\"&lt;p&gt;Hola a todos&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Hola a <b>todos</b></p><p>Otro</p>",
+      "rechazado": "<p>Hola a todos</p><p>Otro</p>"
+    },
+    {
+      "nombre": "un párrafo centrado y otro que pasa a título",
+      "antes": "<p>Uno</p><p style=\"text-align: center;\">Dos</p>",
+      "despues": "<p style=\"text-align: center;\">Uno</p><h2>Dos</h2>",
+      "sale": "<p style=\"text-align: center;\" data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Uno</p><h2 data-track-antes=\"&lt;p style=&#34;text-align: center;&#34;&gt;Dos&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Dos</h2>",
+      "rechazado": "<p>Uno</p><p style=\"text-align: center;\">Dos</p>"
+    },
+    {
+      "nombre": "con marca de antes, manda la primera",
+      "antes": "<p data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Luis\" data-author-id=\"luis\" data-ts=\"5\" data-track-color=\"2\"><b>Uno</b></p>",
+      "despues": "<p data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Luis\" data-author-id=\"luis\" data-ts=\"5\" data-track-color=\"2\"><b><i>Uno</i></b></p>",
+      "sale": "<p data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><b><i>Uno</i></b></p>",
+      "rechazado": "<p>Uno</p>"
+    },
+    {
+      "nombre": "al volver a como estaba, sin marca",
+      "antes": "<p data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Luis\" data-author-id=\"luis\" data-ts=\"5\" data-track-color=\"2\"><b>Uno</b></p>",
+      "despues": "<p data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Luis\" data-author-id=\"luis\" data-ts=\"5\" data-track-color=\"2\">Uno</p>",
+      "sale": "<p>Uno</p>",
+      "rechazado": "<p>Uno</p>"
+    },
+    {
+      "nombre": "el párrafo de una celda, y no la celda",
+      "antes": "<table><tbody><tr><td><p>Uno</p><p>Dos</p></td><td>Tres</td></tr></tbody></table>",
+      "despues": "<table><tbody><tr><td><p>Uno</p><p style=\"text-align: right;\">Dos</p></td><td style=\"text-align: right;\">Tres</td></tr></tbody></table>",
+      "sale": "<table><tbody><tr><td><p>Uno</p><p style=\"text-align: right;\" data-track-antes=\"&lt;p&gt;Dos&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Dos</p></td><td style=\"text-align: right;\" data-track-antes=\"&lt;td&gt;Tres&lt;/td&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Tres</td></tr></tbody></table>",
+      "rechazado": "<table><tbody><tr><td><p>Uno</p><p>Dos</p></td><td>Tres</td></tr></tbody></table>"
+    },
+    {
+      "nombre": "un elemento con otra lista dentro",
+      "antes": "<ul><li>Uno<ul><li>Dos</li></ul></li></ul>",
+      "despues": "<ul><li><i>Uno</i><ul><li><i>Dos</i></li></ul></li></ul>",
+      "sale": "<ul><li data-track-antes=\"&lt;li&gt;Uno&lt;ul&gt;&lt;li&gt;Dos&lt;/li&gt;&lt;/ul&gt;&lt;/li&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><i>Uno</i><ul><li data-track-antes=\"&lt;li&gt;Dos&lt;/li&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><i>Dos</i></li></ul></li></ul>",
+      "rechazado": "<ul><li>Uno<ul><li>Dos</li></ul></li></ul>"
+    },
+    {
+      "nombre": "lo insertado no cuenta: ya es un cambio",
+      "antes": "<p>a<ins data-track=\"\" data-author-id=\"ana\">hola</ins>b</p>",
+      "despues": "<p>a<ins data-track=\"\" data-author-id=\"ana\">h<b>ol</b>a</ins>b</p>",
+      "sale": "<p>a<ins data-track=\"\" data-author-id=\"ana\">h<b>ol</b>a</ins>b</p>",
+      "rechazado": "<p>a<ins data-track=\"\" data-author-id=\"ana\">h<b>ol</b>a</ins>b</p>"
+    },
+    {
+      "nombre": "un párrafo insertado entero, tampoco",
+      "antes": "<p data-track-nodo=\"ins\">Uno</p>",
+      "despues": "<p data-track-nodo=\"ins\"><b>Uno</b></p>",
+      "sale": "<p data-track-nodo=\"ins\"><b>Uno</b></p>",
+      "rechazado": "<p data-track-nodo=\"ins\"><b>Uno</b></p>"
+    },
+    {
+      "nombre": "si cambia el texto no se marca",
+      "antes": "<p>Uno</p>",
+      "despues": "<p><b>UNO</b></p>",
+      "sale": "<p><b>UNO</b></p>",
+      "rechazado": "<p><b>UNO</b></p>"
+    },
+    {
+      "nombre": "rechazar con lo escrito y lo borrado desde entonces",
+      "antes": "<p>Hola a todos <i>los de</i> aquí</p>",
+      "despues": "<h2>Hola <b>a todos</b> <i>los de</i> aquí</h2>",
+      "luego": "<ins data-track=\"\" data-author-id=\"ana\">Y </ins>Hola <b>a <ins data-track=\"\" data-author-id=\"ana\">casi </ins>to<del data-track=\"\" data-author-id=\"ana\">dos</del></b><del data-track=\"\" data-author-id=\"ana\"> </del><i><del data-track=\"\" data-author-id=\"ana\">lo</del>s de</i> aquí",
+      "sale": "<h2 data-track-antes=\"&lt;p&gt;Hola a todos &lt;i&gt;los de&lt;/i&gt; aquí&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Hola <b>a todos</b> <i>los de</i> aquí</h2>",
+      "rechazado": "<p><ins data-track=\"\" data-author-id=\"ana\">Y </ins>Hola a <b><ins data-track=\"\" data-author-id=\"ana\">casi </ins></b>to<del data-track=\"\" data-author-id=\"ana\">dos</del><del data-track=\"\" data-author-id=\"ana\"> </del><i><del data-track=\"\" data-author-id=\"ana\">lo</del>s de</i> aquí</p>"
+    },
+    {
+      "nombre": "rechazar con una imagen insertada y otra borrada",
+      "antes": "<p>Uno <img src=\"data:image/png;base64,AA==\"> dos</p>",
+      "despues": "<p><b>Uno <img src=\"data:image/png;base64,AA==\"> dos</b></p>",
+      "luego": "<b>Uno <img src=\"data:image/png;base64,AA==\" data-track-nodo=\"del\" data-author-id=\"ana\"> <img src=\"data:image/png;base64,BB==\" data-track-nodo=\"ins\" data-author-id=\"ana\">dos</b>",
+      "sale": "<p data-track-antes=\"&lt;p&gt;Uno &lt;img src=&#34;data:image/png;base64,AA==&#34;/&gt; dos&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><b>Uno <img src=\"data:image/png;base64,AA==\"/> dos</b></p>",
+      "rechazado": "<p>Uno <img src=\"data:image/png;base64,AA==\" data-track-nodo=\"del\" data-author-id=\"ana\"/> <b><img src=\"data:image/png;base64,BB==\" data-track-nodo=\"ins\" data-author-id=\"ana\"/></b>dos</p>"
+    },
+    {
+      "nombre": "rechazar con otro texto: solo el del párrafo",
+      "antes": "<p>Uno</p>",
+      "despues": "<h1><b>Uno</b></h1>",
+      "luego": "<b>Uno y medio</b>",
+      "sale": "<h1 data-track-antes=\"&lt;p&gt;Uno&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><b>Uno</b></h1>",
+      "rechazado": "<p><b>Uno y medio</b></p>"
+    },
+    {
+      "nombre": "la sangría del navegador",
+      "antes": "<p>Uno</p><p>Dos</p>",
+      "despues": "<p>Uno</p><blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Dos</p></blockquote>",
+      "sale": "<p>Uno</p><blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\" data-track-antes=\"&lt;p&gt;Dos&lt;/p&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\"><p>Dos</p></blockquote>",
+      "rechazado": "<p>Uno</p><p>Dos</p>"
+    },
+    {
+      "nombre": "quitar la sangría del navegador",
+      "antes": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Uno <i>dos</i></p></blockquote>",
+      "despues": "<p>Uno <i>dos</i></p>",
+      "sale": "<p data-track-antes=\"&lt;blockquote style=&#34;margin: 0 0 0 40px; border: none; padding: 0px;&#34;&gt;&lt;p&gt;Uno &lt;i&gt;dos&lt;/i&gt;&lt;/p&gt;&lt;/blockquote&gt;\" data-author=\"Ana\" data-author-id=\"ana\" data-ts=\"1700000000000\" data-track-color=\"5\">Uno <i>dos</i></p>",
+      "rechazado": "<blockquote style=\"margin: 0 0 0 40px; border: none; padding: 0px;\"><p>Uno <i>dos</i></p></blockquote>"
+    },
+    {
+      "nombre": "un elemento que cambia de nivel no vuelve como párrafo",
+      "antes": "<ul><li><p>Uno</p></li></ul>",
+      "despues": "<ul><ul><li><p>Uno</p></li></ul></ul>",
+      "sale": "<ul><ul><li><p>Uno</p></li></ul></ul>",
+      "rechazado": "<ul><ul><li><p>Uno</p></li></ul></ul>"
+    }
+  ]
+}

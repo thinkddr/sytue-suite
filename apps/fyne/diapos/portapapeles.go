@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
@@ -175,9 +176,9 @@ func sanearConectores(crudo json.RawMessage, ids map[string]bool) []Conector {
 			c.Trazo = s
 		}
 		if n, ok := o["strokeWidth"].(float64); ok && n > 0 {
-			c.Grosor = puntero(acotar(n, grosorMin, grosorMax))
+			c.Grosor = puntero(dibujo.GrosorDe(&n, 0))
 		}
-		if d, _ := o["dash"].(string); rayas[d] != nil {
+		if d, _ := o["dash"].(string); dibujo.RayasDe(d, 1) != "" {
 			c.Raya = d
 		}
 		fuera = append(fuera, c)

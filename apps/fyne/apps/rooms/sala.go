@@ -349,6 +349,9 @@ type Sala struct {
 	// pidiendoGif los que están en camino o no bajaron.
 	gifsEmoji   map[string]*gif.GIF
 	pidiendoGif map[string]bool
+	// pesanGifs es lo que ocupan, y turnoGif deja bajar unos pocos a la vez: ver gifEmoji.
+	pesanGifs atomic.Int64
+	turnoGif  chan struct{}
 	// noLeidoAbierto enseña el contador del canal abierto: lo pide «Marcar como no
 	// leído» y dura hasta cambiar de canal.
 	noLeidoAbierto bool
@@ -425,7 +428,7 @@ type Sala struct {
 	guardandoAdjunto string
 	locales          int
 	// miniaturas son las de los adjuntos ya pedidas (nil: pedida y sin llegar).
-	miniaturas map[string]image.Image
+	miniaturas ui.Ultimas
 	// enlaces son las vistas previas ya pedidas, por enlace.
 	enlaces map[string]vistaEnlace
 	// resumen es el último «Ponme al día» enseñado (para los guardianes).
@@ -435,6 +438,8 @@ type Sala struct {
 	viendoHistorial bool
 	pararResalte    func()
 	pararCifrado    func()
+	// hiloIlegible: en el hilo abierto hay algo que este dispositivo no pudo abrir.
+	hiloIlegible bool
 }
 
 // NuevaSala cablea la Pantalla con el servicio. No pide nada: eso es Arrancar.
@@ -453,7 +458,6 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		guardados:   map[string]bool{},
 		seguir:      map[string]bool{},
 		presencias:  map[string]api.Presencia{},
-		miniaturas:  map[string]image.Image{},
 		enlaces:     map[string]vistaEnlace{},
 		borradores:  map[ambito]string{},
 		subidas:     map[ambito]func(){},
@@ -463,6 +467,7 @@ func NuevaSala(p *Pantalla, s Servicio, yo string) *Sala {
 		pidiendoEmoji: map[string]bool{},
 		gifsEmoji:     map[string]*gif.GIF{},
 		pidiendoGif:   map[string]bool{},
+		turnoGif:      make(chan struct{}, 3),
 	}
 	// El registro de paquete es de ESTA Sala: su catálogo llega al arrancar y sus
 	// imágenes, de su Drive.
@@ -2219,8 +2224,10 @@ func (sa *Sala) cargarHilo(esqueleto bool) {
 		}
 		h.Raiz, h.Siguiendo, h.Estado = sa.mensajeDe(hilo.Root), hilo.Following, Listo
 		h.Respuestas = h.Respuestas[:0]
+		sa.hiloIlegible = hilo.Root.EncryptionError
 		for _, r := range hilo.Replies {
 			h.Respuestas = append(h.Respuestas, sa.mensajeDe(r))
+			sa.hiloIlegible = sa.hiloIlegible || r.EncryptionError
 		}
 		sa.enviosDelHilo()
 		h.Refresh()
@@ -4218,7 +4225,7 @@ func (sa *Sala) Olvidar() {
 	sa.raizHilo = ""
 	sa.arrancada = false
 	sa.Yo = ""
-	clear(sa.miniaturas)
+	sa.miniaturas.Vaciar()
 	clear(sa.enlaces)
 	clear(sa.claves)
 	sa.resumen = ""

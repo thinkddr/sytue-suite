@@ -14,6 +14,7 @@ package rooms
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -52,8 +53,9 @@ func NuevoCifrado(sala *Sala, service *api.Rooms, base mx.Config, abrir func(str
 	}
 	c.Panel = &cifrado.Panel{
 		Base: base, Abrir: abrir, Bootstrap: bootstrap, Discreto: true,
-		Custodio:   c.custodio(),
-		AlContexto: func(ctx context.Context) { sala.ctx = ctx },
+		Custodio:    c.custodio(),
+		AlContexto:  func(ctx context.Context) { sala.ctx = ctx },
+		AlPoderLeer: sala.releerIlegibles,
 		AlEsperar: func() { // lo que decía «Desbloqueando…» ya no se está desbloqueando
 			if len(sala.mensajes) > 0 {
 				sala.pintarMensajes()
@@ -113,33 +115,76 @@ func (c *Cifrado) siSinVerificar(err error) {
 // preguntar lo que con el cifrado no puede hacer, como buscar.
 func rechazadoPorCifrado(err error) bool { return errors.Is(err, mx.ErrUnsupported) }
 
-// EventoCifrado runs on the UI thread after authenticated Matrix decryption.
-// A key that arrives after the metadata receipt retries the visible placeholder.
+// EventoCifrado llega en el hilo de la interfaz con cada mensaje que Matrix descifró en
+// vivo. Si es uno que ya estaba pintado sin poder leerse, se vuelve a abrir.
 func (sa *Sala) EventoCifrado(value mx.DecryptedEvent, err error) {
-	if err != nil || value.ChannelID == "" || value.ChannelID != sa.abierto {
+	if err != nil {
 		return
 	}
-	retry := sa.P.Canal.Historial.Estado == Cargando || sa.raizHilo != ""
-	for _, message := range sa.mensajes {
-		if message.EncryptionError && message.MatrixEvent != nil && *message.MatrixEvent == value.Reference {
-			retry = true
-			break
-		}
+	pintado := slices.ContainsFunc(sa.mensajes, func(m api.RoomsMessage) bool {
+		return ilegible(m) && *m.MatrixEvent == value.Reference
+	})
+	if pintado || sa.hiloIlegible && value.ChannelID == sa.canalHilo {
+		sa.releerIlegibles()
 	}
-	if !retry {
-		return
-	}
+}
+
+func ilegible(m api.RoomsMessage) bool { return m.EncryptionError && m.MatrixEvent != nil }
+
+// releerIlegibles vuelve a abrir lo que está a la vista sin poder leerse: ha llegado una
+// clave, o la conexión. Solo eso y por su referencia cifrada, así que sirve también para
+// lo que se cargó hacia atrás y no mueve la página.
+func (sa *Sala) releerIlegibles() {
 	if sa.pararCifrado != nil {
 		sa.pararCifrado()
 	}
 	sa.pararCifrado = sa.Esperar(150*time.Millisecond, func() {
 		sa.pararCifrado = nil
-		if sa.ctx == nil || sa.ctx.Err() != nil || sa.abierto != value.ChannelID {
+		if sa.ctx == nil || sa.ctx.Err() != nil {
 			return
 		}
-		sa.recargarMensajes()
-		if sa.raizHilo != "" {
+		if sa.raizHilo != "" && sa.hiloIlegible {
 			sa.cargarHilo(false)
 		}
+		sa.releerCanal()
 	})
+}
+
+func (sa *Sala) releerCanal() {
+	servicio, ok := sa.S.(interface {
+		Reread(ctx context.Context, mensajes []api.RoomsMessage) ([]api.RoomsMessage, error)
+	})
+	pendientes := slices.DeleteFunc(slices.Clone(sa.mensajes), func(m api.RoomsMessage) bool { return !ilegible(m) })
+	if !ok || len(pendientes) == 0 {
+		return
+	}
+	vista := sa.vista
+	pedir(sa, func(ctx context.Context) ([]api.RoomsMessage, error) {
+		return servicio.Reread(ctx, pendientes)
+	}, func(ms []api.RoomsMessage, err error) {
+		if err == nil && vista == sa.vista && sa.ponerAbiertos(ms) {
+			sa.pintarMensajes()
+			sa.P.Canal.Historial.Refresh()
+		}
+	})
+}
+
+// ponerAbiertos cambia los ilegibles por los que ya se abrieron, y dice si hubo alguno.
+func (sa *Sala) ponerAbiertos(ms []api.RoomsMessage) bool {
+	abiertos := map[api.RoomsMatrixEventRef]api.RoomsMessage{}
+	for _, m := range ms {
+		if !m.EncryptionError && m.MatrixEvent != nil {
+			abiertos[*m.MatrixEvent] = m
+		}
+	}
+	hubo := false
+	for i, m := range sa.mensajes {
+		if !ilegible(m) {
+			continue
+		}
+		if abierto, ok := abiertos[*m.MatrixEvent]; ok {
+			sa.mensajes[i], hubo = abierto, true
+		}
+	}
+	return hubo
 }

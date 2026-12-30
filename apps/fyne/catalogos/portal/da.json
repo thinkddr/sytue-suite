@@ -352,11 +352,7 @@
     "other": "Tilpas · {count} skjulte"
   },
   "launcher.disabled": "Deaktiveret",
-  "launcher.greeting.afternoon": "God eftermiddag",
-  "launcher.greeting.evening": "God aften",
-  "launcher.greeting.morning": "Godmorgen",
   "launcher.heading": "Dine apps",
-  "launcher.more": "Mere",
   "launcher.noActivity": "Ingen seneste aktivitet",
   "launcher.orgOnlyHelp": "Læs mere",
   "launcher.orgOnlyHelpAria": "Læs mere om {name}",

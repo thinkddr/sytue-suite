@@ -33,102 +33,106 @@
 // corre SOLO en Linux: el ICU de macOS es otro y los vectores salen distintos.
 // `TestLosCatalogosSonLosDeLaWeb` compara clave a clave, en los dos sentidos.
 //
-// Un idioma que la web todavía no tenga NO se escribe, y eso es correcto: `i18n.New`
-// carga siempre el inglés de respaldo, igual que `createAppTranslator`. Por eso `docs`
+// Un idioma que la web todavía no tenga NO se escribe, y eso es correcto: a `i18n.New`
+// le basta el inglés de respaldo, igual que a `createAppTranslator`. Por eso `docs`
 // trae cinco idiomas y `mail` veintiséis.
+//
+// # Cada uno en su variable
+//
+// Son 22 MB en claro y una app usa uno o dos. El enlazador solo quita del binario lo que
+// nadie alcanza, así que cada catálogo tiene su `embed` y su función, y no hay ninguna
+// tabla que los nombre todos: con una, cada app cargaba con los de las quince
+// (TestCadaAppLlevaSoloSusCatalogos).
+//
+// Al empaquetar van además comprimidos (comprimidos.go, etiqueta `comprimido`).
 package catalogos
 
 import (
-	"embed"
 	"io/fs"
+	"sync"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// Los directorios se llaman como la app de la WEB de la que salen, que es lo que hace
-// que el generador y el guardián no necesiten ninguna tabla: la ruta de la fuente es
-// `apps/frontend/apps/<directorio>/src/i18n/messages`, salvo `office`, que es el
-// paquete común de la ofimática (`apps/frontend/packages/office`).
-//
-//go:embed */*.json
-var catalogos embed.FS
+// Lo ya leído de cada catálogo (i18n.Catalogo). Su `embed` está en embebidos.go.
+var (
+	deDocs, deMail, dePortal, deConsole, deDrive, dePhotos, deCalendar,
+	deContacts, deRooms, deERP, deNotes, deCast, deBases i18n.Catalogo
+)
 
 // Docs es el catálogo de Sytue Docus, Calcus, Diapos y CertiPDF: en la web lo comparten
 // en el paquete de la ofimática (`apps/frontend/packages/office`).
-func Docs() fs.FS { return de("office") }
+func Docs() fs.FS { return deDocs.Desde(func() (fs.FS, error) { return abrir(office, "office") }) }
 
 // Mail es el catálogo de Sytue Mail.
-func Mail() fs.FS { return de("mail") }
+func Mail() fs.FS { return deMail.Desde(func() (fs.FS, error) { return abrir(mail, "mail") }) }
 
 // Portal es el catálogo de Sytue Hub. Se llama como la app de la web
 // (`apps/frontend/apps/portal`), que es la fuente; el producto se llama Hub.
-func Portal() fs.FS { return de("portal") }
+func Portal() fs.FS { return dePortal.Desde(func() (fs.FS, error) { return abrir(portal, "portal") }) }
 
 // Console provides the shared native OAuth catalogue with the same source copy.
-func Console() fs.FS { return de("console") }
+func Console() fs.FS {
+	return deConsole.Desde(func() (fs.FS, error) { return abrir(console, "console") })
+}
 
 // Drive es el catálogo de Sytue Drive.
-func Drive() fs.FS { return de("drive") }
+func Drive() fs.FS { return deDrive.Desde(func() (fs.FS, error) { return abrir(drive, "drive") }) }
 
 // Photos es el catálogo de Sytue Photos.
-func Photos() fs.FS { return de("photos") }
+func Photos() fs.FS { return dePhotos.Desde(func() (fs.FS, error) { return abrir(photos, "photos") }) }
 
 // Calendar es el catálogo de Sytue Calendar.
-func Calendar() fs.FS { return de("calendar") }
+func Calendar() fs.FS {
+	return deCalendar.Desde(func() (fs.FS, error) { return abrir(calendar, "calendar") })
+}
 
 // Contacts es el catálogo de Sytue Contacts.
-func Contacts() fs.FS { return de("contacts") }
+func Contacts() fs.FS {
+	return deContacts.Desde(func() (fs.FS, error) { return abrir(contacts, "contacts") })
+}
 
 // Rooms es el catálogo de Sytue Rooms. El directorio se llama como la app de la WEB
 // (`apps/frontend/apps/rooms`); el `client_id` del producto sigue siendo `sytue-chat`,
 // herencia del nombre viejo, y eso no toca al catálogo.
-func Rooms() fs.FS { return de("rooms") }
+func Rooms() fs.FS { return deRooms.Desde(func() (fs.FS, error) { return abrir(rooms, "rooms") }) }
 
 // ERP es el catálogo de Sytue ERP.
-func ERP() fs.FS { return de("erp") }
+func ERP() fs.FS { return deERP.Desde(func() (fs.FS, error) { return abrir(erp, "erp") }) }
 
 // Notes es el catálogo de Sytue Notepads. Se llama como la app de la web
 // (`apps/frontend/apps/notes`), que es la fuente; el producto se llama Notepads.
-func Notes() fs.FS { return de("notes") }
+func Notes() fs.FS { return deNotes.Desde(func() (fs.FS, error) { return abrir(notes, "notes") }) }
 
 // Cast es el catálogo de Sytue Cast.
-func Cast() fs.FS { return de("cast") }
+func Cast() fs.FS { return deCast.Desde(func() (fs.FS, error) { return abrir(cast, "cast") }) }
 
 // Bases es el catálogo de Sytue Bases.
-func Bases() fs.FS { return de("bases") }
+func Bases() fs.FS { return deBases.Desde(func() (fs.FS, error) { return abrir(bases, "bases") }) }
 
-// de abre uno de los catálogos embebidos. Entra en pánico con un nombre que no existe,
-// como `tema.Color`: el conjunto es CERRADO y cada nombre tiene su función pública, así
-// que llegar aquí con otro es un error de programa, no de datos.
-func de(app string) fs.FS {
-	sub, err := fs.Sub(catalogos, app)
-	if err != nil {
-		panic("catalogos: " + app + ": " + err.Error())
-	}
-	// fs.Sub no comprueba que el directorio exista; leerlo, sí.
-	if _, err := fs.ReadFile(sub, "en.json"); err != nil {
-		panic("catalogos: " + app + " no tiene en.json: " + err.Error())
-	}
-	return sub
+var (
+	registradosMu sync.Mutex
+	registrados   = map[string][]func() fs.FS{}
+)
+
+// Registrar dice qué catálogos de app carga un producto (el esquema de su app sin
+// «sytue-») además del común, y en ese orden. Va en el `init` del paquete de la app, como
+// sesion.RegistrarTareaEnFondo: lo pide quien traduce sin el `main` de la app, que es el
+// refresco sin ventana del widget en Android (apps/fyne/sesion, fondo_sinventana.go).
+func Registrar(producto string, catalogos ...func() fs.FS) {
+	registradosMu.Lock()
+	defer registradosMu.Unlock()
+	registrados[producto] = catalogos
 }
 
-// deProducto es, por producto (el esquema de la app sin «sytue-»), qué catálogos de app
-// carga su `cmd` además del común, y en ese orden. Lo pide quien traduce sin el `main`
-// de la app: el refresco sin ventana del widget en Android (apps/fyne/sesion,
-// fondo_sinventana.go). TestDeProductoEsLoQueCargaCadaCmd la ata a la tabla `catalogo`
-// de las pruebas, que es la composición real de cada `cmd`.
-var deProducto = map[string][]string{
-	"bases": {"bases"}, "calendar": {"calendar"}, "cast": {"cast"}, "contacts": {"contacts"},
-	"docs": {"office"}, "sheets": {"office"}, "slides": {"office"}, "pdf": {"office"},
-	"drive": {"drive"}, "erp": {"erp"}, "mail": {"mail"}, "notes": {"notes"},
-	"one": {"console", "portal"}, "photos": {"photos"}, "rooms": {"rooms"},
-}
-
-// DeProducto son los catálogos de la app de `producto`, sin el común, listos para
-// `i18n.New(l, i18n.Common(), DeProducto(p)...)`. Un producto sin app, ninguno.
+// DeProducto son los catálogos registrados de `producto`, sin el común, listos para
+// `i18n.New(l, i18n.Common(), DeProducto(p)...)`. Uno que no está en este binario, ninguno.
 func DeProducto(producto string) []fs.FS {
-	apps := deProducto[producto]
-	out := make([]fs.FS, 0, len(apps))
-	for _, app := range apps {
-		out = append(out, de(app))
+	registradosMu.Lock()
+	defer registradosMu.Unlock()
+	out := make([]fs.FS, 0, len(registrados[producto]))
+	for _, c := range registrados[producto] {
+		out = append(out, c())
 	}
 	return out
 }

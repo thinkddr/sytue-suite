@@ -24,6 +24,15 @@ const maxAlbumesWidget = 3
 // álbumes, aunque la app esté en un álbum o filtrando. Sin los álbumes (salvo un
 // 403/404) se conserva lo publicado. Peticiones: 2.
 func Photos(c Comunes, ph *api.Photos) widgets.Fuente {
+	return fotosDe(c, ph, enDrive)
+}
+
+// enDrive es el original de la foto en Drive.
+func enDrive(f api.Photo) string { return f.DriveFileID }
+
+// fotosDe es Photos con lo que identifica a cada foto en su enlace (RutaFoto): su original en
+// Drive o, sin cuenta, la propia foto (DeEquipo).
+func fotosDe(c Comunes, ph *api.Photos, idDe func(api.Photo) string) widgets.Fuente {
 	return func(ctx context.Context) (widgets.Detail, error) {
 		fotos, siguiente, err := ph.Timeline(ctx, "", paginaFotos, false, "")
 		if err != nil {
@@ -38,7 +47,7 @@ func Photos(c Comunes, ph *api.Photos) widgets.Fuente {
 			return widgets.Detail{}, err
 		}
 		albumes := itemsDeAlbumes(c, lista)
-		d.Items = widgets.SanitizeItems(append(albumes, itemsDeFotos(fotos)...))
+		d.Items = widgets.SanitizeItems(append(albumes, itemsDeFotos(fotos, idDe)...))
 		return d, nil
 	}
 }
@@ -47,7 +56,7 @@ func Photos(c Comunes, ph *api.Photos) widgets.Fuente {
 // desde StartAt en el formato del teléfono («6 dic», o la hora si es de hoy); antes iba
 // «02/01» fijo, al revés para quien escribe el mes primero. Una favorita es Unread, y el
 // widget le pone un corazón (antes, «★» delante de la fecha).
-func itemsDeFotos(fotos []api.Photo) []widgets.Item {
+func itemsDeFotos(fotos []api.Photo, idDe func(api.Photo) string) []widgets.Item {
 	items := make([]widgets.Item, 0, min(len(fotos), widgets.MaxItems))
 	for _, f := range fotos {
 		titulo := primero(f.Description, sinExtension(f.Name))
@@ -56,7 +65,7 @@ func itemsDeFotos(fotos []api.Photo) []widgets.Item {
 		}
 		items = append(items, widgets.Item{
 			Title: titulo, Subtitle: detalleDeFoto(f),
-			StartAt: unix(f.TakenAt), Unread: f.Favorite, Route: RutaFoto(f.DriveFileID),
+			StartAt: unix(f.TakenAt), Unread: f.Favorite, Route: RutaFoto(idDe(f)),
 		})
 		if llenos(items) {
 			break

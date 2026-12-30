@@ -81,7 +81,7 @@ struct SytueWidgetCounter: Decodable {
 
     var localizationKey: String {
         switch kind {
-        case "files", "events", "documents", "contacts": return "dataflow.item." + kind
+        case "files", "documents", "contacts": return "dataflow.item." + kind
         case "unread": return "notifications.unread"
         case "storage_percent": return "widgets.storage"
         default: return "widgets." + kind
@@ -137,17 +137,24 @@ struct SytueWidgetCalendar: Decodable, Equatable {
 
 // Lo que el lector comprueba FUERA del snapshot (widgets.Entorno en Go, formato 3): la
 // época de identidad (primera línea de `sesion.epoca`), la marca con que se confirmó
-// (cuarta), la `sesion.marca` actual, si hay un `*.cerrada` y el bloqueo de la suite.
+// (cuarta), la `sesion.marca` actual, si hay un `*.cerrada` y el bloqueo de la suite. O,
+// sin cuenta, la época de este equipo (`equipo.epoca`): si la hay, manda ella y lo de la
+// sesión no cuenta.
 struct SytueWidgetEntorno: Equatable {
     let epoca: String
     let confirmada: String
     let marca: String
     let cerrada: Bool
     let bloqueo: Bool
+    var equipo: String = ""
 
-    var permite: Bool {
-        !bloqueo && !cerrada && !epoca.isEmpty && !marca.isEmpty && confirmada == marca
+    // La única época cuyos snapshots se pueden enseñar; "" si ninguno.
+    var generacion: String {
+        if !equipo.isEmpty { return equipo }
+        return !bloqueo && !cerrada && !marca.isEmpty && confirmada == marca ? epoca : ""
     }
+
+    var permite: Bool { !generacion.isEmpty }
 }
 
 struct SytueWidgetSnapshot: Decodable {
@@ -168,6 +175,9 @@ struct SytueWidgetSnapshot: Decodable {
     let counters: [SytueWidgetCounter]
     let items: [SytueWidgetItem]?
     let calendar: SytueWidgetCalendar?
+    // La rejilla del mes que viene, si el snapshot puede seguir a la vista en él
+    // (Snapshot.CalendarNext en Go; SytueWidgetTimeline.grid elige).
+    var calendar_next: SytueWidgetCalendar? = nil
     // `app_only`: lo publicado salió del repositorio privado, que solo se relee con la app
     // abierta (Snapshot.SoloConLaApp en Go). Ya rancio, el widget lo dice (asksToOpen).
     let app_only: Bool?
@@ -242,7 +252,7 @@ struct SytueWidgetSnapshot: Decodable {
 
     func isVisible(product expectedProduct: String, entorno: SytueWidgetEntorno, now: Int64) -> Bool {
         guard entorno.permite, version == Self.version, product == expectedProduct, active,
-              !generation.isEmpty, generation.utf8.count <= 128, generation == entorno.epoca,
+              !generation.isEmpty, generation.utf8.count <= 128, generation == entorno.generacion,
               updated_at > 0, updated_at <= now + 5, expires_at > now,
               expires_at > updated_at, expires_at - updated_at <= Self.maxAge,
               counters.count <= 12, visualItems.count <= 8 else { return false }
@@ -266,19 +276,22 @@ struct SytueWidgetSnapshot: Decodable {
                   item.refText.isEmpty && item.actionText.isEmpty
                     || SytueWidgetQueue.isValid(ref: item.refText, action: item.actionText) else { return false }
         }
-        if let cal = calendar {
-            guard (1970...2200).contains(cal.year), (1...12).contains(cal.month) else { return false }
-            let maxDay = Self.daysInMonth(year: cal.year, month: cal.month)
-            guard cal.busyDays.count <= 31, cal.dayColors.count <= 31 else { return false }
-            var previous = 0
-            for day in cal.busyDays {
-                guard day >= 1, day <= maxDay, day > previous else { return false }
-                previous = day
-            }
-            for (key, color) in cal.dayColors {
-                guard let day = Int(key), String(day) == key, day >= 1, day <= maxDay,
-                      Self.isHexColor(color) else { return false }
-            }
+        return Self.isValidCalendar(calendar) && Self.isValidCalendar(calendar_next)
+    }
+
+    private static func isValidCalendar(_ calendar: SytueWidgetCalendar?) -> Bool {
+        guard let cal = calendar else { return true }
+        guard (1970...2200).contains(cal.year), (1...12).contains(cal.month) else { return false }
+        let maxDay = daysInMonth(year: cal.year, month: cal.month)
+        guard cal.busyDays.count <= 31, cal.dayColors.count <= 31 else { return false }
+        var previous = 0
+        for day in cal.busyDays {
+            guard day >= 1, day <= maxDay, day > previous else { return false }
+            previous = day
+        }
+        for (key, color) in cal.dayColors {
+            guard let day = Int(key), String(day) == key, day >= 1, day <= maxDay,
+                  isHexColor(color) else { return false }
         }
         return true
     }
@@ -341,11 +354,89 @@ enum SytueWidgetTimeline {
         return score
     }
 
+    // Las filas que se enseñan en `date`. En Calendar, las que no han terminado, por día —lo
+    // que empezó antes de hoy cuenta como de hoy— y, dentro del día, primero lo que tiene
+    // hora (widgets.Vigentes en Go, donde está el porqué).
     static func currentItems(_ snapshot: SytueWidgetSnapshot?, at date: Date, calendar: Calendar) -> [SytueWidgetItem] {
         guard let snapshot else { return [] }
         guard snapshot.product == "calendar" else { return snapshot.visualItems }
         let now = Int64(date.timeIntervalSince1970)
-        return snapshot.visualItems.filter { isCurrent($0, now: now, calendar: calendar) }
+        let today = civilDay(date, calendar: calendar)
+        let rows = snapshot.visualItems.filter { isCurrent($0, now: now, calendar: calendar) }
+        // La posición, al final: `sorted` no promete ser estable.
+        let keyed = rows.enumerated().map { index, item -> (key: [Int64], item: SytueWidgetItem) in
+            ([max(startDay(item, calendar: calendar), today), isLong(item) ? 1 : 0, item.startAt, item.endAt, Int64(index)], item)
+        }
+        return keyed.sorted { $0.key.lexicographicallyPrecedes($1.key) }.map { $0.item }
+    }
+
+    // La muestra de la galería de widgets y del marcador de WidgetKit: datos inventados, nunca
+    // los de la persona. En Calendar, la rejilla del mes y dos eventos de hoy; en el resto,
+    // sus contadores. `text` da el rótulo traducido de una clave.
+    static func sample(product: String, now date: Date, calendar: Calendar, text: (String) -> String) -> SytueWidgetSnapshot? {
+        let samples: [String: [(String, Int64)]] = [
+            "mail": [("unread", 3)], "rooms": [("unread", 2), ("channels", 6)], "one": [("unread", 3), ("events", 2)],
+            "calendar": [("calendars", 2)], "contacts": [("address_books", 2)], "notes": [("notes", 12)],
+            "docs": [("documents", 8)], "sheets": [("documents", 5)], "slides": [("documents", 3)], "bases": [("documents", 4)],
+            "drive": [("files", 24), ("storage_percent", 42)], "photos": [("photos", 128)], "cast": [("episodes", 6)],
+            "pdf": [("pending", 1), ("files", 9)], "erp": [("pending", 4)],
+        ]
+        guard let counters = samples[product] else { return nil }
+        let now = Int64(date.timeIntervalSince1970)
+        var items: [SytueWidgetItem]?
+        var grid: SytueWidgetCalendar?
+        if product == "calendar" {
+            var gregorian = Calendar(identifier: .gregorian)
+            gregorian.timeZone = calendar.timeZone
+            let day = gregorian.dateComponents([.year, .month, .day], from: date)
+            guard let year = day.year, let month = day.month, let today = day.day else { return nil }
+            let last = SytueWidgetSnapshot.daysInMonth(year: year, month: month)
+            let busy = Set([today, today + 1, today + 4, today - 3, today - 8, today + 9].filter { (1...last).contains($0) })
+            grid = SytueWidgetCalendar(year: year, month: month, busy_days: busy.sorted(), day_colors: nil)
+            // La primera, a la siguiente hora en punto; la segunda, dos horas después.
+            let hour = (now / 3600 + 1) * 3600
+            items = [("widgets.sampleMeeting", hour, "#1a6fbb"), ("widgets.sampleLunch", hour + 7200, "#e0564f")].map { key, start, color in
+                SytueWidgetItem(title: text(key), subtitle: nil, badge: nil, color: color, start_at: start,
+                                end_at: start + 3600, all_day: nil, unread: nil, done: nil)
+            }
+        }
+        return SytueWidgetSnapshot(version: SytueWidgetSnapshot.version, product: product, generation: "sample",
+                                   updated_at: now, expires_at: now + SytueWidgetSnapshot.maxAge, active: true,
+                                   counters: counters.map { SytueWidgetCounter(kind: $0.0, value: $0.1) },
+                                   items: items, calendar: grid, app_only: nil)
+    }
+
+    // widgets.Item.Largo: de día completo, de 24 h o más, o sin fecha.
+    static func isLong(_ item: SytueWidgetItem) -> Bool {
+        item.isAllDay || item.startAt == 0 || item.endAt - item.startAt >= 86400
+    }
+
+    // El día en que empieza, contado desde 1970; el de uno de día completo es flotante (UTC).
+    private static func startDay(_ item: SytueWidgetItem, calendar: Calendar) -> Int64 {
+        item.isAllDay ? item.startAt / 86400
+            : civilDay(Date(timeIntervalSince1970: TimeInterval(item.startAt)), calendar: calendar)
+    }
+
+    private static func civilDay(_ date: Date, calendar: Calendar) -> Int64 {
+        let local = Int64(date.timeIntervalSince1970) + Int64(calendar.timeZone.secondsFromGMT(for: date))
+        return local >= 0 ? local / 86400 : (local - 86399) / 86400
+    }
+
+    // Snapshot.ContadoresVigentes: los eventos de hoy (`events`, de One) solo valen el día en
+    // que se publicaron.
+    static func currentCounters(_ snapshot: SytueWidgetSnapshot?, at date: Date, calendar: Calendar) -> [SytueWidgetCounter] {
+        guard let snapshot else { return [] }
+        if civilDay(snapshot.updatedDate, calendar: calendar) == civilDay(date, calendar: calendar) { return snapshot.counters }
+        return snapshot.counters.filter { $0.kind != "events" }
+    }
+
+    // Snapshot.Rejilla: la del mes de `date`, sea la publicada o la siguiente; nil si ninguna.
+    static func grid(_ snapshot: SytueWidgetSnapshot?, at date: Date, calendar: Calendar) -> SytueWidgetCalendar? {
+        var gregorian = Calendar(identifier: .gregorian)
+        gregorian.timeZone = calendar.timeZone
+        let day = gregorian.dateComponents([.year, .month], from: date)
+        return [snapshot?.calendar, snapshot?.calendar_next].compactMap { $0 }
+            .first { $0.year == day.year && $0.month == day.month }
     }
 
     // Las entradas de una línea de tiempo `.atEnd`, precalculadas para que el widget cambie
@@ -403,7 +494,8 @@ enum SytueWidgetTimeline {
             }
         }
         let future = dates.filter { $0 > now && $0 < expiry }.sorted()
-        return [now] + future.prefix(maxEntries - 2)
+        // Hueco para la primera y para las tres sin datos de la caducidad (blankDates).
+        return [now] + future.prefix(maxEntries - 4)
     }
 
     // Qué línea de tiempo pide WidgetKit (Widgets.swift la traduce).
@@ -432,6 +524,14 @@ enum SytueWidgetTimeline {
         let next = now.addingTimeInterval(reread)
         guard let expiry else { return next }
         return min(next, expiry)
+    }
+
+    // Las entradas sin datos: ahora y las dos medianoches siguientes. La rejilla del mes se
+    // pinta igual sin datos, con el día de hoy señalado; con una sola entrada, si WidgetKit
+    // retrasaba la relectura, el widget amanecía señalando el día de ayer.
+    static func blankDates(now: Date, calendar: Calendar) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return [now] + [1, 2].compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
     }
 
     static func plan(for reading: SytueWidgetReading, now: Date, calendar: Calendar) -> Plan {
@@ -469,7 +569,7 @@ enum SytueWidgetSnapshots {
     private static let requiredFields: Set<String> = [
         "version", "product", "generation", "updated_at", "expires_at", "active", "counters",
     ]
-    private static let allowedFields: Set<String> = requiredFields.union(["items", "calendar", "app_only"])
+    private static let allowedFields: Set<String> = requiredFields.union(["items", "calendar", "calendar_next", "app_only"])
     private static let itemAllowedFields: Set<String> = [
         "title", "subtitle", "badge", "color", "start_at", "end_at", "all_day", "unread", "done", "route",
         "ref", "action",
@@ -491,7 +591,7 @@ enum SytueWidgetSnapshots {
                       !row.values.contains(where: { $0 is NSNull }) else { return false }
             }
         }
-        if let rawCal = object["calendar"] {
+        for rawCal in [object["calendar"], object["calendar_next"]].compactMap({ $0 }) {
             guard let calObj = rawCal as? [String: Any] else { return false }
             let calKeys = Set(calObj.keys)
             guard calendarRequiredFields.isSubset(of: calKeys),
@@ -541,8 +641,13 @@ enum SytueWidgetSnapshots {
     }
 
     // Formato 3: la época y su confirmación de `sesion.epoca`, la `sesion.marca`, el
-    // bloqueo de `ajustes.json` y si queda algún `*.cerrada` (un cierre de sesión).
+    // bloqueo de `ajustes.json` y si queda algún `*.cerrada` (un cierre de sesión). Sin
+    // cuenta (ADR 0116), `equipo.epoca` y nada más; una que no tiene su forma («?») no es la
+    // de nada publicado, y no se enseña nada.
     static func entorno(_ directory: URL) throws -> SytueWidgetEntorno {
+        if let equipo = try deviceEpoch(directory) {
+            return SytueWidgetEntorno(epoca: "", confirmada: "", marca: "", cerrada: false, bloqueo: false, equipo: equipo)
+        }
         let marker = try read(directory.appendingPathComponent("sesion.marca"), limit: 1024)
         let epoch = try read(directory.appendingPathComponent("sesion.epoca"), limit: 1024)
         let lines = (String(data: epoch, encoding: .utf8) ?? "").components(separatedBy: "\n")
@@ -552,6 +657,19 @@ enum SytueWidgetSnapshots {
         }
         return SytueWidgetEntorno(epoca: lines[0], confirmada: lines[3], marca: marca,
                                   cerrada: closed(directory), bloqueo: try !unlocked(directory))
+    }
+
+    // nil si no hay fichero: el equipo trabaja con cuenta.
+    private static func deviceEpoch(_ directory: URL) throws -> String? {
+        let data: Data
+        do {
+            data = try read(directory.appendingPathComponent("equipo.epoca"), limit: 64)
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile || error.code == .fileNoSuchFile {
+            return nil
+        }
+        let text = String(data: data, encoding: .utf8) ?? ""
+        guard text.range(of: "\\A[0-9a-f]{32}\\n\\z", options: .regularExpression) != nil else { return "?" }
+        return String(text.dropLast())
     }
 
     // Listar no depende de la protección de datos; si no se puede, como si hubiera cierre.

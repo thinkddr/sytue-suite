@@ -1,0 +1,75 @@
+{
+  "_": "Vectores COMPARTIDOS del filtro avanzado: los leen test/sheets-filtro-avanzado.test.tsx y filtro_avanzado_test.go. `sale` son las filas de la hoja que valen, desde 1; `campo`, el encabezado que no es de los datos.",
+  "celdas": {
+    "A1": "Tienda",
+    "B1": "Ventas",
+    "C1": "Mes",
+    "A2": "Norte",
+    "B2": "100",
+    "C2": "enero",
+    "A3": "Sur",
+    "B3": "250",
+    "C3": "enero",
+    "A4": "norte",
+    "B4": "100",
+    "C4": "Enero",
+    "A5": "Noreste",
+    "B5": "300",
+    "C5": "febrero",
+    "A6": "Este",
+    "B6": "",
+    "C6": "marzo",
+    "F1": "TIENDA",
+    "G1": "Ventas",
+    "H1": "Ventas",
+    "I1": "",
+    "F2": "Nor",
+    "G2": ">=100",
+    "H2": "<300",
+    "F3": "Este",
+    "F5": "Tienda",
+    "F6": "=\"=Norte\"",
+    "G5": "Ventas",
+    "G6": "100",
+    "H5": "Sobre la media",
+    "H6": "=B2>AVERAGE($B$2:$B$6)",
+    "I5": "Zona",
+    "I6": "centro",
+    "J5": "Mes",
+    "J6": "<>enero",
+    "K5": "Tienda",
+    "K6": "?ur",
+    "L5": "Tienda"
+  },
+  "casos": [
+    { "criterios": "F1:H3", "sale": [2, 4, 6] },
+    { "criterios": "F5:F6", "sale": [2, 4] },
+    { "criterios": "G5:G6", "sale": [2, 4] },
+    { "criterios": "H5:H6", "sale": [3, 5] },
+    { "criterios": "J5:K6", "sale": [] },
+    { "criterios": "K5:K6", "sale": [3] },
+    { "criterios": "J5:J6", "sale": [5, 6] },
+    { "criterios": "L5:L6", "sale": [2, 3, 4, 5, 6] },
+    { "criterios": "I5:I6", "campo": "Zona" },
+    { "criterios": "", "unicas": [0, 1, 2], "sale": [2, 3, 5, 6] },
+    { "criterios": "", "unicas": [2], "sale": [2, 5, 6] },
+    { "criterios": "F1:H3", "unicas": [1], "sale": [2, 6] }
+  ],
+  "columnas": [
+    {
+      "datos": ["Tienda", "Ventas", "Mes"],
+      "destino": ["", "x"],
+      "sale": [0, 1, 2]
+    },
+    {
+      "datos": ["Tienda", "Ventas", "Mes"],
+      "destino": ["mes", "Tienda", "", "nada"],
+      "sale": [2, 0]
+    },
+    {
+      "datos": ["Tienda", "Ventas", "Mes"],
+      "destino": ["Mes", "Zona"],
+      "campo": "Zona"
+    }
+  ]
+}

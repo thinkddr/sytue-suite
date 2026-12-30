@@ -47,11 +47,20 @@ func servirBusqueda(id string, b *buscador) error {
 	return recibirAvisos(id)
 }
 
+// exportarBusqueda pone las dos interfaces con su tabla de métodos, y no con conn.Export, que
+// los busca por reflexión: por nombrarlo, el enlazador deja en el binario todos los métodos de
+// todos los tipos, y son 10 MB en cada app (TestNadieExportaPorReflexion).
 func exportarBusqueda(conn *dbus.Conn, id string, b *buscador) error {
-	if err := conn.Export(buscadorGNOME{b}, rutaDeBusqueda(id), gnomeBusqueda); err != nil {
+	g, k := buscadorGNOME{b}, buscadorKDE{b, iconoInstalado(id)}
+	if err := conn.ExportMethodTable(map[string]any{
+		"GetInitialResultSet": g.GetInitialResultSet, "GetSubsearchResultSet": g.GetSubsearchResultSet,
+		"GetResultMetas": g.GetResultMetas, "ActivateResult": g.ActivateResult, "LaunchSearch": g.LaunchSearch,
+	}, rutaDeBusqueda(id), gnomeBusqueda); err != nil {
 		return err
 	}
-	return conn.Export(buscadorKDE{b, iconoInstalado(id)}, rutaDeBusqueda(id), kdeBusqueda)
+	return conn.ExportMethodTable(map[string]any{
+		"Match": k.Match, "Actions": k.Actions, "Run": k.Run, "Teardown": k.Teardown,
+	}, rutaDeBusqueda(id), kdeBusqueda)
 }
 
 // buscadorGNOME es org.gnome.Shell.SearchProvider2.

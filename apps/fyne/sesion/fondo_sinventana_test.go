@@ -218,6 +218,31 @@ func TestSinVentanaNoLeeSinSesionNiConElBloqueo(t *testing.T) {
 	}
 }
 
+// TestSinVentanaSinCuentaNoHablaConSytue: quien pasó a trabajar sin cuenta puede tener
+// guardada la sesión de antes, y el refresco del sistema no la usa (R-RED, ADR 0116). Al
+// volver a la cuenta sí.
+//
+// VISTO EN ROJO (2026-12-29): sin mirar SinCuenta renueva la sesión y pide sus documentos.
+func TestSinVentanaSinCuentaNoHablaConSytue(t *testing.T) {
+	b := nuevoBancoSinVentana(t)
+	guardarMovil(t, "ana")
+	if err := ajustes.PonerModo(ajustes.ModoEquipo); err != nil {
+		t.Fatal(err)
+	}
+	if r := RefrescarSinVentana(t.Context(), docusSinVentana); r != SinCambios {
+		t.Errorf("sin cuenta: %v", r)
+	}
+	if n, f := b.renovaciones.Load(), b.fabricas.Load(); n != 0 || f != 0 {
+		t.Errorf("sin cuenta ha renovado %d veces y ha construido %d fuentes", n, f)
+	}
+	if err := ajustes.PonerModo(ajustes.ModoCuenta); err != nil {
+		t.Fatal(err)
+	}
+	if r := RefrescarSinVentana(t.Context(), docusSinVentana); r != Nuevos {
+		t.Errorf("de vuelta en la cuenta: %v", r)
+	}
+}
+
 // TestSinVentanaConLaAppAbiertaSeLoDejaASuSuite: si la app está abierta en el mismo
 // proceso, el refresco no lee por su cuenta (serían dos lecturas y dos sesiones): avisa a
 // su publicador, que lee él.

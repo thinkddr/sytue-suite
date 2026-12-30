@@ -14,12 +14,13 @@ import {
   maxOutlineLevel,
   planSubtotals,
   removeGroup,
+  resumenAlOtroLado,
   sanitizeGroup,
   sanitizeGroups,
   toggleGroup,
 } from '../src/editor/sheets/outline';
 import type { SubtotalOut } from '../src/editor/sheets/outline';
-import type { SheetGroup } from '../src/editor/types';
+import type { SheetData, SheetGroup } from '../src/editor/types';
 
 /* ---------- Saneado ---------- */
 
@@ -191,4 +192,18 @@ test('planSubtotals: una sola clave → un bloque + total general', () => {
   const plan = planSubtotals(['A', 'A', 'A']);
   expect(plan.out.map((o) => o.type)).toEqual(['data', 'data', 'data', 'subtotal', 'grand']);
   expect(maxOutlineLevel(plan.groups)).toBe(2);
+});
+
+/* ---------- El lado del resumen ---------- */
+
+test('resumenAlOtroLado: cada eje por su cuenta, y solo si tiene grupos', () => {
+  const g: SheetGroup[] = [{ start: 1, end: 3, level: 1 }];
+  const hoja = (x: Partial<SheetData>): SheetData => ({ name: 'H', cells: {}, ...x }) as SheetData;
+  const dos = hoja({ rowGroups: g, colGroups: g });
+  expect(resumenAlOtroLado(dos, 'row')).toEqual({ summary: { above: true } });
+  expect(resumenAlOtroLado({ ...dos, summary: { above: true } }, 'col')).toEqual({
+    summary: { above: true, left: true },
+  });
+  expect(resumenAlOtroLado({ ...dos, summary: { above: true } }, 'row')).toEqual({});
+  expect(resumenAlOtroLado(hoja({ rowGroups: g }), 'col')).toEqual({});
 });

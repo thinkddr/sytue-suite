@@ -33,6 +33,7 @@
  *
  * Self-test: packages/office/test/sheets-refshift.test.ts (bun test).
  */
+import { numToCol } from '@sytue/formula/motor';
 import type { SheetAutoFilter, SheetData, SheetGroup } from '../types';
 import type { FilterView } from './filtro';
 import type { SheetPivot } from './pivot';
@@ -47,8 +48,10 @@ import {
   renderCellHtml,
   shiftRefs,
 } from './format';
+import { columnaDe, sanearImpresion } from './impresion';
 import { moveSpans } from './ocultas';
 import { conEstructura } from './anclas';
+import { conRangos } from './errores';
 
 /** Lo que le pasa a la rejilla: un tramo que se abre o que se cierra. */
 export interface Desplazamiento {
@@ -542,6 +545,43 @@ export function moverObjetos(s: SheetData, d: Desplazamiento): SheetData {
     if (ocultas.length > 0) out[campoOcultas] = ocultas;
     else delete out[campoOcultas];
   }
+  if (s.watches) {
+    const watches = s.watches.flatMap((x) => {
+      const ref = vivo(x);
+      return ref ? [compacto(ref)] : [];
+    });
+    if (watches.length > 0) out.watches = watches;
+    else delete out.watches;
+  }
+  // El área de impresión y los títulos que se repiten (sheets/impresion.ts).
+  if (s.print) {
+    const mover = (lista: string | undefined): string =>
+      (lista ?? '')
+        .split(',')
+        .flatMap((x) => vivo(x) ?? [])
+        .join(',');
+    const { area, rows, cols, rowBreaks, colBreaks } = s.print;
+    // Un salto va con la fila o la columna que empieza página; si se borra, se va con ella.
+    const saltos = (
+      ns: number[] | undefined,
+      ref: (n: number) => string,
+      n: (s: string) => number,
+    ) =>
+      ns?.flatMap((x) => {
+        const a = vivo(`${ref(x)}:${ref(x)}`)?.split(':')[0];
+        return a ? [n(a)] : [];
+      });
+    const print = sanearImpresion({
+      ...s.print,
+      area: mover(area),
+      rows: mover(rows),
+      cols: mover(cols),
+      rowBreaks: saltos(rowBreaks, String, Number),
+      colBreaks: saltos(colBreaks, (n) => numToCol(n - 1), columnaDe),
+    });
+    if (print) out.print = print;
+    else delete out.print;
+  }
   if (s.sparklines && objetos) {
     const sparklines = s.sparklines.flatMap((sp) => {
       const cell = vivo(sp.cell);
@@ -553,8 +593,8 @@ export function moverObjetos(s: SheetData, d: Desplazamiento): SheetData {
   }
   if (s.charts && objetos) {
     const charts = s.charts.flatMap((ch) => {
-      const range = vivo(ch.range);
-      return range ? [{ ...ch, range }] : [];
+      if (ch.sheet !== undefined) return [ch]; // sus datos no están aquí
+      return conRangos(ch, vivo) ?? [];
     });
     if (charts.length > 0) out.charts = charts;
     else delete out.charts;
@@ -649,8 +689,8 @@ export function desplazarHojas(hojas: SheetData[], i: number, d: Desplazamiento)
  * avisar: el mismo error silencioso que motivó este fichero, una hoja más allá.
  *
  * Cubre las celdas, las fórmulas del formato condicional y de las validaciones (una
- * lista `=Ventas!A1:A9`) y el origen de las tablas dinámicas que leen de aquella hoja;
- * sus RANGOS son de esta hoja y no se mueven. Los nombres
+ * lista `=Ventas!A1:A9`) y el origen de las tablas dinámicas y de los gráficos que leen
+ * de aquella hoja; sus RANGOS son de esta hoja y no se mueven. Los nombres
  * definidos van aparte (`moverNombres`, nombres.ts).
  *
  * Con la hoja PROTEGIDA se reescriben TODAS sus celdas, también las bloqueadas y las
@@ -685,6 +725,19 @@ export function moverReferenciasAjenas(s: SheetData, d: Desplazamiento): SheetDa
   if (isPermissionGranted(s.protect, 'objects')) {
     if (s.condFormats) out.condFormats = reglas(s.condFormats);
     if (s.validations) out.validations = reglas(s.validations);
+    if (s.charts?.some((ch) => ch.sheet === d.hoja)) {
+      cambia = true;
+      out.charts = s.charts.flatMap((ch) => {
+        if (ch.sheet !== d.hoja) return [ch];
+        return (
+          conRangos(ch, (ref) => {
+            const r = moverReferencia(ref, d);
+            return r === REF_ROTA ? null : r;
+          }) ?? []
+        );
+      });
+      if (out.charts.length === 0) delete out.charts;
+    }
   }
   // Las tablas dinámicas que leen de aquella hoja (`sourceSheet`) mueven su origen.
   const pivots = moverDinamicas(s, d, false);

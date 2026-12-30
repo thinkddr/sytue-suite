@@ -27,10 +27,16 @@
 "widgets.recent" = "Nesenie";
 "widgets.albums" = "Albumi";
 "widgets.noEventsToday" = "Šodienai nekas nav ieplānots.";
+"widgets.noUpcoming" = "Nav gaidāmu notikumu";
+"widgets.events" = "Šodienas notikumi";
+"widgets.withEvents" = "Ir notikumi";
+"widgets.toSign" = "Jāparaksta";
 "widgets.greetingMorning" = "Labrīt";
 "widgets.greetingAfternoon" = "Labdien";
 "widgets.greetingEvening" = "Labvakar";
 "widgets.complete" = "Pabeigt";
+"widgets.sampleMeeting" = "Komandas sanāksme";
+"widgets.sampleLunch" = "Pusdienas";
 "app.bases.description" = "Kopīgas relāciju tabulas";
 "app.sheets.description" = "Izklājlapas";
 "app.calendar.description" = "Notikumi, atgādinājumi un ielūgumi";
@@ -47,7 +53,6 @@
 "app.photos.description" = "Fotoattēli, albumi un rediģēšana";
 "app.rooms.description" = "Kanāli, ziņas un zvani";
 "dataflow.item.files" = "Faili";
-"dataflow.item.events" = "Kalendārs";
 "dataflow.item.documents" = "Dokumenti";
 "dataflow.item.contacts" = "Kontakti";
 "widgets.updatedAgo" = "Atjaunināts %@";

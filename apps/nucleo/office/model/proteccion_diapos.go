@@ -144,6 +144,17 @@ func huellaJSON(raw json.RawMessage) string {
 	return hex.EncodeToString(h[:])
 }
 
+// huellaDiapo es la de una diapositiva sin su sección, que es de la presentación: la marca pasa
+// de una diapositiva a otra al mover o borrar las de al lado.
+func huellaDiapo(raw json.RawMessage) string {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(raw, &m) == nil && m["section"] != nil {
+		delete(m, "section")
+		raw, _ = json.Marshal(m)
+	}
+	return huellaJSON(raw)
+}
+
 // idsDe: la lista de identificadores de un campo de `protect` (lo que no es lista, nada).
 func idsDe(pm map[string]json.RawMessage, campo string) []string {
 	var ids []string
@@ -200,7 +211,7 @@ func (p *presentacion) proyeccion() *proyeccionDiapos {
 	for _, id := range idsDe(p.protect, "slides") {
 		for _, d := range p.diapos {
 			if d.id == id && vecesDiapo[id] == 1 {
-				out.Slides[id] = huellaJSON(d.raw)
+				out.Slides[id] = huellaDiapo(d.raw)
 			}
 		}
 	}
@@ -251,7 +262,7 @@ func contenidoDiapos(prev *proyeccionDiapos, nuevo *presentacion) error {
 	// Un identificador repetido dejaría poner delante una gemela y que la bloqueada dejara de
 	// ser «la primera»: se exige un solo candidato.
 	for id, h := range prev.Slides {
-		if c := porDiapo[id]; len(c) != 1 || huellaJSON(c[0].raw) != h {
+		if c := porDiapo[id]; len(c) != 1 || huellaDiapo(c[0].raw) != h {
 			return ErrProtegido
 		}
 	}

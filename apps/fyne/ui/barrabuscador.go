@@ -669,13 +669,9 @@ func (f *filaResultado) fondo(v tema.Variante) color.NRGBA {
 
 func (f *filaResultado) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	radio := tema.RadioMD
-	if tema.EsMarco() {
-		radio = tema.Forma("radius-row")
-	}
 	r := &filaResultadoRenderer{
 		f:         f,
-		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, radio),
+		caja:      NuevaCaja(f.fondo(v), color.NRGBA{}, tema.RadioMD),
 		titulo:    Texto(f.titulo, tema.TextoBase, Medio, tema.Color("text", v)),
 		fragmento: Texto(f.fragmento, tema.TextoSM, Normal, tema.Color("text-muted", v)),
 	}

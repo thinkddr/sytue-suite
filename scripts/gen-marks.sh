@@ -35,6 +35,9 @@ PALETA="$RAIZ/branding/tokens/colors.json"
 DESTINO="$RAIZ/branding/marks"
 
 command -v jq >/dev/null || { echo "hace falta jq" >&2; exit 1; }
+# shellcheck source=scripts/lib-portabilidad.sh
+source "$RAIZ/scripts/lib-portabilidad.sh"
+magick_con_rsvg || true
 mkdir -p "$DESTINO"
 
 # --- Los glifos, sobre el grid 40 y centrados en (20,20) ----------------------

@@ -203,7 +203,7 @@ func pintarAdornoRico(a Adorno, v tema.Variante) []fyne.CanvasObject {
 		ui.ColocarTexto(t, a.escalon, a.X, a.Y)
 		return []fyne.CanvasObject{t}
 	case adornoVineta, adornoNumero, adornoCasilla, adornoFilo, adornoFondo, adornoRegla, adornoCaja,
-		adornoGuia, adornoNumeroFila, adornoLineas:
+		adornoGuia, adornoNumeroFila, adornoLineas, adornoCorreo:
 	}
 	return nil
 }

@@ -34,13 +34,8 @@ export function AdminShell({ sidebar, title, children, class: cls }: AdminShellP
   return (
     // Alto fijo (viewport menos la topbar sticky de la Sytue Shell): la sidebar
     // llena toda la altura y el contenido desplaza por dentro — sin doble scroll.
-    // `sytue-frame` y `sytue-sheet`: el marco y la hoja de la forma «Marco», como en
-    // AppShell (tokens/appearance.css). En «Carril» no hacen nada.
     <div
-      class={cx(
-        'sytue-frame sytue-safe-workspace flex h-[calc(100dvh_-_var(--spacing-topbar))] min-h-0',
-        cls,
-      )}
+      class={cx('sytue-safe-workspace flex h-[calc(100dvh_-_var(--spacing-topbar))] min-h-0', cls)}
     >
       {open ? (
         <div
@@ -69,7 +64,6 @@ export function AdminShell({ sidebar, title, children, class: cls }: AdminShellP
           // DEBAJO del topbar: arranca a la altura de la barra en vez de en el
           // borde de la pantalla. Ver la nota del velo.
           'max-md:fixed max-md:top-[var(--spacing-topbar)] max-md:bottom-0 max-md:left-0',
-          'marco:max-md:overflow-hidden marco:max-md:rounded-r-2xl marco:max-md:shadow-2xl',
           // El z de modal es SOLO para el drawer móvil, que sí debe tapar el
           // contenido. Aplicarlo también en escritorio dejaba la barra lateral
           // (1060) por encima de la topbar (1040): como la topbar crea contexto
@@ -105,7 +99,6 @@ export function AdminShell({ sidebar, title, children, class: cls }: AdminShellP
           }}
           titulo={title || undefined}
         />
-        {/* La hoja empieza debajo de la barra móvil, que forma parte del marco. */}
         <div ref={hojaRef} class="sytue-sheet relative flex min-h-0 min-w-0 flex-1">
           <IndicadorRefrescoTactil estado={refresco} />
           <main
@@ -117,7 +110,7 @@ export function AdminShell({ sidebar, title, children, class: cls }: AdminShellP
             // el documento crecía hasta ahí —+315 px en Sytue Admin y +674 en Mi cuenta a
             // 1280×800— y se desplazaba entero por debajo del armazón.
             // La hoja no recorta: sus esquinas las redondea este panel, también en móvil.
-            class="sytue-sheet-corners bg-bg relative min-h-0 min-w-0 flex-1 overflow-y-auto focus-visible:outline-none"
+            class="bg-bg relative min-h-0 min-w-0 flex-1 overflow-y-auto focus-visible:outline-none"
           >
             {children}
           </main>

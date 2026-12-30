@@ -1,0 +1,142 @@
+{
+  "unidades": [
+    { "px": 3000, "unidad": "px", "todo": 6000, "ppp": 300, "vale": 3000 },
+    { "px": 3000, "unidad": "%", "todo": 6000, "ppp": 300, "vale": 50 },
+    { "px": 1000, "unidad": "%", "todo": 3000, "ppp": 300, "vale": 33.33 },
+    { "px": 3000, "unidad": "mm", "todo": 6000, "ppp": 300, "vale": 254 },
+    { "px": 1181, "unidad": "cm", "todo": 6000, "ppp": 300, "vale": 10 },
+    { "px": 1181, "unidad": "in", "todo": 6000, "ppp": 300, "vale": 3.937 },
+    { "px": 100, "unidad": "cm", "todo": 6000, "ppp": 72, "vale": 3.53 }
+  ],
+  "enPixeles": [
+    { "v": 640, "unidad": "px", "todo": 6000, "ppp": 300, "px": 640 },
+    { "v": 50, "unidad": "%", "todo": 4001, "ppp": 300, "px": 2000.5 },
+    { "v": 10, "unidad": "cm", "todo": 6000, "ppp": 300, "px": 1181.102362 },
+    { "v": 254, "unidad": "mm", "todo": 6000, "ppp": 300, "px": 3000 },
+    { "v": 8.5, "unidad": "in", "todo": 6000, "ppp": 150, "px": 1275 }
+  ],
+  "escalas": [
+    { "largo": 3000, "n": 6, "medida": 2, "metros": 12 },
+    { "largo": 500, "n": 10, "medida": 5, "metros": 36.576 },
+    { "largo": 6000, "n": 60, "medida": 0, "metros": 0.06 },
+    { "largo": 3000, "n": 6, "medida": 2, "metros": 12, "dePie": true }
+  ],
+  "deRegla": [
+    { "unidad": "px", "eje": 0, "ppp": 300, "vale": 1 },
+    { "unidad": "%", "eje": 0, "ppp": 300, "vale": 60 },
+    { "unidad": "%", "eje": 1, "ppp": 300, "vale": 40 },
+    { "unidad": "mm", "eje": 1, "ppp": 254, "vale": 10 },
+    { "unidad": "real", "eje": 1, "ppp": 300, "vale": 1 },
+    {
+      "unidad": "real",
+      "q": { "metros": 12 },
+      "eje": 1,
+      "ppp": 300,
+      "vale": 500
+    },
+    {
+      "unidad": "real",
+      "q": { "metros": 3.048, "medida": 5 },
+      "eje": 0,
+      "ppp": 300,
+      "vale": 600
+    },
+    {
+      "unidad": "real",
+      "q": { "metros": 60, "medida": 0 },
+      "eje": 0,
+      "ppp": 300,
+      "vale": 0.1
+    },
+    {
+      "unidad": "real",
+      "q": { "metros": 1609.344, "medida": 7 },
+      "eje": 0,
+      "ppp": 300,
+      "vale": 6000
+    },
+    {
+      "unidad": "real",
+      "q": { "metros": 12 },
+      "eje": 0,
+      "ppp": 300,
+      "vale": 500,
+      "dePie": true
+    },
+    { "unidad": "px", "q": { "metros": 12 }, "eje": 0, "ppp": 300, "vale": 1 }
+  ],
+  "ancladas": [
+    { "marco": [100, 60], "a": [140, 60], "ancla": [1, 1], "x": -20, "y": 0 },
+    { "marco": [100, 60], "a": [140, 80], "ancla": [0, 2], "x": 0, "y": -20 },
+    { "marco": [100, 60], "a": [140, 80], "ancla": [2, 0], "x": -40, "y": 0 },
+    { "marco": [100, 60], "a": [51, 31], "ancla": [1, 1], "x": 25, "y": 15 },
+    { "marco": [100, 60], "a": [51, 31], "ancla": [2, 2], "x": 49, "y": 29 }
+  ],
+  "lineas": [
+    { "dx": 100, "dy": 0, "grados": 0 },
+    { "dx": 100, "dy": 10, "grados": -5.710593 },
+    { "dx": -100, "dy": -10, "grados": -5.710593 },
+    { "dx": 100, "dy": -10, "grados": 5.710593 },
+    { "dx": 10, "dy": 100, "grados": 5.710593 },
+    { "dx": 10, "dy": -100, "grados": -5.710593 },
+    { "dx": 0, "dy": 0, "grados": 0 }
+  ],
+  "enderezadas": [
+    { "pasos": [], "dx": 100, "dy": 10, "grados": -5.710593 },
+    {
+      "pasos": [{ "tipo": "espejo", "eje": "h" }],
+      "dx": 100,
+      "dy": 10,
+      "grados": -5.710593
+    },
+    {
+      "pasos": [
+        { "tipo": "enderezar", "params": { "grados": 3 } },
+        { "tipo": "exposicion", "params": { "valor": 1 } }
+      ],
+      "dx": 100,
+      "dy": 10,
+      "grados": -2.710593
+    },
+    {
+      "pasos": [
+        { "tipo": "enderezar", "params": { "grados": 3 } },
+        { "tipo": "espejo", "eje": "h" }
+      ],
+      "dx": 100,
+      "dy": 10,
+      "grados": 8.710593
+    },
+    {
+      "pasos": [
+        { "tipo": "enderezar", "params": { "grados": 3 } },
+        { "tipo": "espejo", "eje": "v" },
+        { "tipo": "giro", "params": { "grados": 90 } }
+      ],
+      "dx": 100,
+      "dy": 10,
+      "grados": 8.710593
+    },
+    {
+      "pasos": [
+        { "tipo": "enderezar", "params": { "grados": 3 } },
+        { "tipo": "tamanyo", "params": { "ancho": 0.5, "alto": 1, "modo": 3 } }
+      ],
+      "dx": 50,
+      "dy": 10,
+      "grados": -2.710593
+    },
+    {
+      "pasos": [{ "tipo": "enderezar", "params": { "grados": 30 } }],
+      "dx": 100,
+      "dy": -70,
+      "grados": 45
+    }
+  ],
+  "reales": [
+    { "foto": [6000, 4000], "copia": [2048, 1365], "es": [6000, 4000] },
+    { "foto": [6000, 4000], "copia": [1365, 2048], "es": [4000, 6000] },
+    { "foto": [0, 0], "copia": [400, 200], "es": [400, 200] },
+    { "foto": [6000, 4000], "copia": [400, 400], "es": [400, 400] }
+  ]
+}

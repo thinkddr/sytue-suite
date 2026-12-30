@@ -162,6 +162,67 @@ func TestCadaGestoEsUnPasoDelHistorial(t *testing.T) {
 	}
 }
 
+// Los tiradores amarillos de una forma retocada en un dibujo, que van encima de los de estirar.
+func TestLosTiradoresAmarillosDelDibujo(t *testing.T) {
+	d := sesionDePrueba(t)
+	d.dibujar("triangle", pt(100, 100), pt(300, 200))
+	if a := d.asas(); len(a) != 9 || a[0].asa != tirador+"0" || a[0].en != (escena.Punto{X: 200, Y: 102}) {
+		t.Fatalf("las asas de un triángulo: %+v", a)
+	}
+	pasos := len(d.pasado)
+	d.pulsar(pt(200, 102), tirador+"0", 5, false)
+	d.arrastrar(pt(120, 150), 5)
+	d.arrastrar(pt(151, 150), 5)
+	d.soltar(pt(151, 150))
+	v, _ := d.unico()
+	if v.Nodo.Forma != "triangle:25000" || v.Nodo.W != 200 || len(d.pasado) != pasos+1 {
+		t.Errorf("queda %q, de %v de ancho, con %d pasos más", v.Nodo.Forma, v.Nodo.W, len(d.pasado)-pasos)
+	}
+	d.dibujar("ellipse", pt(100, 100), pt(300, 200))
+	if a := d.asas(); len(a) != 8 {
+		t.Errorf("una elipse no se retoca, y tiene %d asas", len(a))
+	}
+}
+
+// Con el teclado: el tabulador recorre los tiradores y sale, y las flechas mueven el que toca.
+func TestLosTiradoresDelDibujoConElTeclado(t *testing.T) {
+	d := sesionDePrueba(t)
+	d.dibujar("triangle", pt(100, 100), pt(300, 200))
+	forma := func() string { v, _ := d.unico(); return v.Nodo.Forma }
+	if d.empujarTirador(10) || d.pasarDeTirador(-1) {
+		t.Fatal("sin tirador elegido, las flechas y Mayús+Tab no son suyos")
+	}
+	if !d.pasarDeTirador(1) || d.pasarDeTirador(1) {
+		t.Fatal("un triángulo tiene un tirador, y el Tab entra y sale")
+	}
+	pasos := len(d.pasado)
+	if !d.empujarTirador(-10) || forma() != "triangle:44898" || len(d.pasado) != pasos+1 {
+		t.Errorf("10 a la izquierda lo dejan en %q con %d pasos más", forma(), len(d.pasado)-pasos)
+	}
+	d.empujarTirador(-1000)
+	pasos = len(d.pasado)
+	if !d.empujarTirador(-10) || forma() != "triangle:0" || len(d.pasado) != pasos {
+		t.Errorf("en el tope queda %q con %d pasos más", forma(), len(d.pasado)-pasos)
+	}
+	if !d.pasarDeTirador(-1) || d.empujarTirador(10) {
+		t.Error("Mayús+Tab no vuelve al objeto")
+	}
+	d.pasarDeTirador(1)
+	d.soltarAlgo()
+	if d.enTirador != "" || len(d.seleccion()) != 1 {
+		t.Error("Escape no suelta solo el tirador")
+	}
+	d.pasarDeTirador(1)
+	d.dibujar("triangle", pt(400, 100), pt(500, 200))
+	if d.empujarTirador(10) {
+		t.Error("el tirador de una forma se queda en la siguiente")
+	}
+	d.dibujar("ellipse", pt(100, 100), pt(300, 200))
+	if d.pasarDeTirador(1) {
+		t.Error("una elipse no se retoca, y el Tab no sale")
+	}
+}
+
 // TestElLapizYLaGoma: el trazo lleva su color y su grosor, se limpia al soltar y va a la capa
 // activa; en una oculta o bloqueada no se dibuja; la goma se lleva los trazos que toca en un
 // solo paso y deja las formas.

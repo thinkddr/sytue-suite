@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 /*
@@ -201,8 +202,9 @@ type Hoja struct {
 	imagen image.Image
 	// entintada es la página como saldrá de la imprenta, que se ve en vez de imagen.
 	entintada image.Image
-	// hecha es la última entrega del raster, para no remuestrear en cada fotograma.
-	hecha image.Image
+	// pintada: lo del raster es lo de ahora, y ya está en la tarjeta gráfica. Aquí no se guarda otra
+	// copia: son 20 MB por página.
+	pintada bool
 	// Cómo se ve sin cambiar el documento (vista.go): el color del papel, el giro y el
 	// dibujo ya girado.
 	papel  papel
@@ -247,7 +249,7 @@ func (h *Hoja) rotulo() string {
 // PonerImagen entrega el dibujo de la página. Nil con `fallida` es que el motor no supo.
 func (h *Hoja) PonerImagen(img image.Image, fallida, rotulo string) {
 	h.mu.Lock()
-	h.imagen, h.hecha, h.girada = img, nil, nil
+	h.imagen, h.pintada, h.girada = img, false, nil
 	h.mu.Unlock()
 	switch {
 	case img != nil:
@@ -267,7 +269,7 @@ func (h *Hoja) PonerZoom(z float64) {
 	}
 	h.zoom = z
 	h.mu.Lock()
-	h.hecha = nil
+	h.pintada = false
 	h.mu.Unlock()
 	h.Refresh()
 	for _, z := range h.campos {
@@ -374,16 +376,13 @@ func (h *Hoja) generar(w, alto int) image.Image {
 		return image.NewNRGBA(image.Rect(0, 0, 1, 1))
 	}
 	w, alto = acotarRaster(w, alto)
-	if h.hecha != nil && h.hecha.Bounds().Dx() == w && h.hecha.Bounds().Dy() == alto {
-		return h.hecha
-	}
 	ancho, altoP := MedidaPapel(h.vista(), h.zoom)
 	hecha := RecortarPagina(h.dibujoGirado(), float64(ancho), float64(altoP), w, alto)
 	if q, ok := hecha.(xdraw.Image); ok && h.entintada == nil { // de noche, las tintas no se miran
 		pintarPapel(q, h.papel)
 	}
-	h.hecha = hecha
-	return h.hecha
+	h.pintada = true
+	return hecha
 }
 
 // RecortarPagina saca, del dibujo de la página ENTERA, lo que va dentro del borde: una
@@ -415,7 +414,7 @@ func RecortarPagina(src image.Image, anchoPapel, altoPapel float64, w, h int) im
 		xdraw.Copy(dst, image.Point{}, src, origen, xdraw.Src, nil)
 		return dst
 	}
-	xdraw.CatmullRom.Scale(dst, dst.Bounds(), src, origen, xdraw.Src, nil)
+	reescalar.Escalar(dst, src, origen)
 	return dst
 }
 
@@ -704,10 +703,26 @@ func (r *hojaRenderer) Refresh() {
 	r.rehacerMarcas(v)
 	r.rehacerSeleccion()
 	r.Layout(r.h.Size())
-	r.dibujo.Refresh()
 	r.cuadricula.Refresh()
 	r.previa.Refresh()
-	canvas.Refresh(r.h)
+	r.h.repintar()
+}
+
+// repintar vuelve a pintar la hoja y lo que lleva encima. Su dibujo, solo si ha cambiado: refrescar la
+// hoja entera lo subía otra vez a la tarjeta gráfica, 20 MB por fotograma al arrastrar una selección.
+func (h *Hoja) repintar() {
+	h.mu.Lock()
+	pintada := h.pintada
+	h.mu.Unlock()
+	if h.r == nil || !pintada {
+		canvas.Refresh(h)
+		return
+	}
+	for _, o := range h.r.Objects() {
+		if o != h.r.dibujo {
+			canvas.Refresh(o)
+		}
+	}
 }
 
 // rehacerMarcas construye los rectángulos de las marcas con el aspecto de su clase.

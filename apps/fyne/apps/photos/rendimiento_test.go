@@ -16,6 +16,7 @@ import (
 	xdraw "golang.org/x/image/draw"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 // # Lo que se mide aquí, y por qué no vale lo que ya está medido de las listas
@@ -168,16 +169,18 @@ func BenchmarkPorEtapas(b *testing.B) {
 	})
 }
 
-// TestElEscaladorSeReutilizaPorTamano: el mismo par de tamaños tiene que devolver el
-// MISMO `Scaler`. Sin eso, cada tesela reconstruye los pesos del núcleo y deja 6,7 MB
-// de basura — 160 MB por pantallazo de veinticuatro.
-func TestElEscaladorSeReutilizaPorTamano(t *testing.T) {
-	r := image.Rect(0, 0, 512, 512)
-	a, b := escalador(r, 402, 402), escalador(r, 402, 402)
-	if a != b {
-		t.Error("dos llamadas con el mismo tamaño dan escaladores distintos: no se está reutilizando")
-	}
-	if c := escalador(r, 201, 201); c == a {
-		t.Error("dos tamaños distintos comparten escalador: los pesos del núcleo no valdrían")
+// TestReducirUnaTeselaNoDejaBasura: con el búfer de x/image eran 6,7 MB por tesela, 160 MB por
+// pantallazo de veinticuatro.
+//
+// VISTO EN ROJO con xdraw.CatmullRom.Scale.
+func TestReducirUnaTeselaNoDejaBasura(t *testing.T) {
+	src, dst := image.NewRGBA(image.Rect(0, 0, 512, 512)), image.NewRGBA(image.Rect(0, 0, 402, 402))
+	r := testing.Benchmark(func(b *testing.B) {
+		for b.Loop() {
+			reescalar.Escalar(dst, src, src.Rect)
+		}
+	})
+	if kb := r.AllocedBytesPerOp() >> 10; kb > 512 {
+		t.Errorf("reducir una tesela deja %d KB de basura", kb)
 	}
 }

@@ -6,6 +6,7 @@ package ui
 import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -44,6 +45,12 @@ type Asistente struct {
 	// Ocupado es el `busy`: las acciones se apagan, «Continuar» sale con su rueda y el
 	// progreso deja de ser pulsable.
 	Ocupado bool
+	// SeCorta deja «Cancelar» vivo con Ocupado: lo que se espera se puede dejar de esperar
+	// (el inicio de sesión en el navegador).
+	SeCorta bool
+	// EnPie es el `footerTarget`: dentro de un diálogo la barra de acciones va en su pie, a
+	// la vista aunque el paso se desplace. Quien lo abre la pide con Pie y no se pinta aquí.
+	EnPie bool
 	// Ventana es el ancho de la VENTANA, para el `sm:` del progreso. Cero es ancha.
 	Ventana float32
 	// Rotulos son los textos del armazón; NuevoAsistente los toma del catálogo común.
@@ -238,7 +245,7 @@ func (a *Asistente) sincronizar() {
 	}
 	a.encabezado.p.Texto = p.encabezado()
 	a.descripcion.Texto = p.Descripcion
-	a.cancelar.Texto, a.cancelar.Inerte = a.Rotulos.Cancelar, a.Ocupado
+	a.cancelar.Texto, a.cancelar.Inerte = a.Rotulos.Cancelar, a.Ocupado && !a.SeCorta
 	a.atras.Texto, a.atras.Inerte = a.Rotulos.Atras, a.Ocupado
 	a.siguiente.Texto = p.RotuloSiguiente
 	if a.siguiente.Texto == "" {
@@ -257,6 +264,30 @@ func (a *Asistente) botones() (cancelar *Boton, derecha []*Boton) {
 		derecha = append(derecha, a.atras)
 	}
 	return cancelar, append(derecha, a.siguiente)
+}
+
+// Pie es la barra de acciones para el pie de un diálogo (EnPie): «Cancelar» a la izquierda
+// y el resto a la derecha, que baja a otra fila si no cabe. Los botones son siempre los
+// mismos, así que rehacerla en cada paso no se lleva el foco.
+func (a *Asistente) Pie() *fyne.Container {
+	a.sincronizar()
+	cancelar, derecha := a.botones()
+	grupo := container.New(Fila{Hueco: HuecoBotonesAsistente})
+	for _, b := range derecha {
+		grupo.Add(b)
+	}
+	fila := FilaAuto{Hueco: HuecoBotonesAsistente, Partir: true, SaltoFila: HuecoBotonesAsistente}
+	if cancelar == nil {
+		return container.New(fila, grupo)
+	}
+	fila.Derecha = 1
+	return container.New(fila, container.New(Fila{}, cancelar), grupo)
+}
+
+// sinBarra: el paso final no lleva acciones, y con EnPie las lleva el diálogo.
+func (a *Asistente) sinBarra() bool {
+	p, _ := a.paso()
+	return p.Terminal || a.EnPie
 }
 
 func anchoFila(bs []*Boton) (w, h float32) {
@@ -283,6 +314,9 @@ func MedidaAsistente(a *Asistente, ancho float32) fyne.Size {
 func (a *Asistente) AltoPara(ancho float32) float32 { return MedidaAsistente(a, ancho).Height }
 
 func (a *Asistente) anchoMinimo() float32 {
+	if a.EnPie {
+		return 0
+	}
 	cancelar, derecha := a.botones()
 	w, _ := anchoFila(derecha)
 	if cancelar != nil {
@@ -323,7 +357,7 @@ func (a *Asistente) colocar(ancho float32, mover bool) float32 {
 		poner(p.Cuerpo, y, ancho, h)
 		y += h
 	}
-	if p.Terminal {
+	if a.sinBarra() {
 		return y
 	}
 	y += HuecoAsistente
@@ -409,7 +443,7 @@ func (r *asistenteRenderer) Refresh() {
 	if p.Cuerpo != nil {
 		r.objetos = append(r.objetos, p.Cuerpo)
 	}
-	if !p.Terminal {
+	if !a.sinBarra() {
 		r.objetos = append(r.objetos, a.filete)
 		cancelar, derecha := a.botones()
 		if cancelar != nil {

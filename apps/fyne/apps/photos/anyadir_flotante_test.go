@@ -15,11 +15,11 @@ import (
 
 // TestAnyadirFotosEsElMasFlotante: «Añadir fotos» es el «+» flotante de abajo a la derecha
 // en la galería, también en escritorio (producto, 2026-11-25; el guardián web es
-// `boton-flotante.test.ts`): la barra de la galería ya no lo lleva, y en los álbumes no
-// está. Pulsarlo abre el selector de ficheros.
+// `boton-flotante.test.ts`): la barra de la galería ya no lo lleva. Pulsarlo abre el
+// selector de ficheros. En «Álbumes» crea un álbum, y en la papelera no está.
 //
-// VISTO EN ROJO con el botón relleno de la barra de antes y con la capa a la vista en los
-// álbumes.
+// VISTO EN ROJO con el botón relleno de la barra de antes y con la capa a la vista en la
+// papelera.
 func TestAnyadirFotosEsElMasFlotante(t *testing.T) {
 	a, w := appDePrueba(t, &servicioFalso{fotos: fotosDelServicio(12), porPagina: 100})
 	elegido := make(chan struct{}, 1)
@@ -31,7 +31,7 @@ func TestAnyadirFotosEsElMasFlotante(t *testing.T) {
 	if !a.capaAnyadir.Visible() || !a.anyadir.Visible() || a.anyadir.Nombre != rotulo {
 		t.Fatal("en la galería a 1280 no está el «+» flotante de «Añadir fotos»")
 	}
-	margen := ui.MargenFlotanteEn(1280)
+	margen := ui.MargenBotonFlotante
 	if pos := a.anyadir.Position(); pos.X+a.anyadir.Size().Width != 1280-margen {
 		t.Errorf("el «+» está en %v y va en la esquina de abajo a la derecha", pos)
 	}
@@ -46,8 +46,12 @@ func TestAnyadirFotosEsElMasFlotante(t *testing.T) {
 	}
 
 	a.Ir(RutaAlbumes)
+	if !a.capaAnyadir.Visible() || a.anyadir.Nombre != a.v.Traduce("albums.new") {
+		t.Errorf("en los álbumes el «+» se ve %v y dice %q", a.capaAnyadir.Visible(), a.anyadir.Nombre)
+	}
+	a.Ir(RutaPapelera)
 	if a.capaAnyadir.Visible() {
-		t.Error("en los álbumes el «+» de «Añadir fotos» sigue a la vista")
+		t.Error("en la papelera sigue el «+»")
 	}
 }
 

@@ -99,7 +99,7 @@ func TestCapturasDeLaVista(t *testing.T) {
 			p.alternarLectura()
 			p.ponerPapel(papelNoche)
 			p.leer()
-			hasta(t, func() bool { return p.lee.enMarcha() && p.lee.conVoces })
+			hasta(t, func() bool { return p.lee.EnMarcha() && conVoces(p) })
 			foto("ver-lectura-noche")
 			p.Callar()
 			p.ponerPapel(papelBlanco)

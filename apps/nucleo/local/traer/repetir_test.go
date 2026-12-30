@@ -20,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/libreta"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/traer"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/traidos"
 )
 
 // agenda abre los calendarios de Sytue Office de la carpeta de datos, como Calendar: su
@@ -360,11 +361,16 @@ func TestTraerOtraVezNoRepiteNiPisa(t *testing.T) {
 	if !slices.Equal(titulos, []string{"Carta", "Notas", "Notas (de Sytue, 2026-11-27)"}) {
 		t.Fatalf("documentos: %v", titulos)
 	}
+	vinieron := traidos.LeerDocumentos(filepath.Join(datos, "Drive"))
 	for titulo, quiero := range map[string]string{"Carta": "2.600", "Notas": "3 × 4", "Notas (de Sytue, 2026-11-27)": "y el baño"} {
 		d := docs[slices.IndexFunc(docs, func(d api.Document) bool { return d.Title == titulo })]
 		cont, err := b.DocumentContent(ctx, d.ID, "doc:html")
 		if err != nil || !strings.Contains(cont.Value, quiero) {
 			t.Errorf("%s no dice %q: %q %v", titulo, quiero, cont.Value, err)
+		}
+		// «Notas» se cambió aquí: ya no es como vino.
+		if vinieron.SigueIgual("docs", d.ID, cont.Value) != (titulo != "Notas") {
+			t.Errorf("%s: SigueIgual no dice lo que es", titulo)
 		}
 		if titulo == "Carta" {
 			vs, _ := b.DocumentVersions(ctx, d.ID)

@@ -8,35 +8,21 @@
  * (`calentar`) y queda abierto mientras dure el correo; quien lo necesita espera a que
  * termine de abrir (`usar`). La bóveda de Drive abre con la clave de Sytue ID, como
  * la del correo, sin preguntar nada; si no puede (hay que volver a entrar, Drive aún
- * no terminó de pasar a la bóveda), quien lo usa dice por qué (`MotivoDrive`).
+ * no terminó de pasar a la bóveda), quien lo usa dice por qué (`motivoDe`).
  *
- * Ligero a propósito: el motor de Drive (`driveCifrado.ts`) se baja con `import()` al
- * abrir, no con el correo.
+ * Ligero a propósito: el motor de Drive se baja con `import()` al abrir, no con el
+ * correo (`@sytue/shell/drive-boveda`).
  */
 import { createContext } from 'preact';
 import { useContext } from 'preact/hooks';
-import { DriveClient } from '@sytue/api-clients';
-import type { MatrixStorageScope } from '@sytue/config/matrix';
-import { withBase } from '@sytue/ui';
+import type { MotivoDeDrive } from '@sytue/offline/vault/drive';
+import { abrirDriveCifrado, driveEnBoveda } from '@sytue/shell/drive-boveda';
 import type { RepositorioMail } from './driveCifrado.js';
 
-/** El prefijo de las rutas del BFF de Mail para la bóveda de Drive. */
-export const RUTA_DRIVE_CIFRADO = '/api/drive-cifrado';
-
-export const baseDelBffDrive = (): string =>
-  withBase(import.meta.env.BASE_URL ?? '/', RUTA_DRIVE_CIFRADO);
-
-/**
- * Por qué no se pudo usar el Drive de la bóveda: `entrar`, volver a entrar para
- * desbloquearlo; `pendiente`, Drive aún no ha terminado de pasar a la bóveda (o no la
- * tiene); `fallo`, cualquier otra cosa.
- */
-export type MotivoDrive = 'entrar' | 'pendiente' | 'fallo';
-
 /** El motivo de un fallo del Drive de la bóveda (el motor se baja aquí si aún no estaba). */
-export async function motivoDe(error: unknown): Promise<MotivoDrive> {
+export async function motivoDe(error: unknown): Promise<MotivoDeDrive> {
   try {
-    return (await import('./driveCifrado.js')).motivoDrive(error);
+    return (await import('@sytue/offline/vault/drive')).motivoDeDrive(error);
   } catch {
     return 'fallo';
   }
@@ -44,7 +30,7 @@ export async function motivoDe(error: unknown): Promise<MotivoDrive> {
 
 /** La frase que explica el motivo; con un fallo cualquiera, la de cada sitio. */
 export const claveDelMotivo = (
-  motivo: MotivoDrive,
+  motivo: MotivoDeDrive,
 ): 'drive.vaultSignIn' | 'drive.vaultPending' | null =>
   motivo === 'entrar' ? 'drive.vaultSignIn' : motivo === 'pendiente' ? 'drive.vaultPending' : null;
 
@@ -61,21 +47,9 @@ export interface DepsDriveDeLaBoveda {
   abrir: (actor: string, tenant: string | undefined) => Promise<DriveAbierto>;
 }
 
-async function driveEnBoveda(actor: string, tenant: string | undefined): Promise<boolean> {
-  if (!tenant || !actor) return false;
-  const scope: MatrixStorageScope = { tenant, subject: actor, product: 'drive' };
-  try {
-    const fuente = new DriveClient({ baseUrl: window.location.origin + baseDelBffDrive() });
-    return (await fuente.privateStorageState(scope)).mode !== 'legacy';
-  } catch {
-    return false;
-  }
-}
-
 const DEPS: DepsDriveDeLaBoveda = {
   enBoveda: driveEnBoveda,
-  abrir: async (actor, tenant) =>
-    (await import('./driveCifrado.js')).abrirDriveCifrado({ actor, tenant }),
+  abrir: (actor, tenant) => abrirDriveCifrado({ actor, tenant }),
 };
 
 /** El Drive de la bóveda de UNA cuenta, abierto una sola vez y compartido. */

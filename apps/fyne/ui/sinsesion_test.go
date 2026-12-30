@@ -47,6 +47,10 @@ func TestSinSesionLaAppPideIniciarSesion(t *testing.T) {
 	if b, ok := vacio.Accion.(*Boton); !ok || b.Texto != tr.T("account.signIn", nil) {
 		t.Errorf("el botón no es «%s»", tr.T("account.signIn", nil))
 	}
+	// Entrar es una opción (ADR 0116).
+	if b, ok := vacio.AccionSecundaria.(*Boton); !ok || b.Texto != TextoModo(tr.Locale(), "usar") {
+		t.Errorf("al lado no está «%s»", TextoModo(tr.Locale(), "usar"))
+	}
 
 	// Un editor sin sesión sigue enseñando lo suyo.
 	editor := NuevaBarraSuite(traductorPrueba(t), s, iconos.Docs).ConSinSesionPropia()

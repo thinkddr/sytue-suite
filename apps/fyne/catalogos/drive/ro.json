@@ -240,7 +240,7 @@
     "other": "Mutarea nu a putut fi finalizată; {count} de elemente fuseseră deja mutate."
   },
   "files.new": "Nou",
-  "files.new.bases": "Vizualizare Sytue Bases",
+  "files.new.bases": "Vizualizare Sytue Dashboards",
   "files.new.document": "Document",
   "files.new.folder": "Dosar",
   "files.new.presentation": "Prezentare",

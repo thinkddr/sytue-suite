@@ -26,7 +26,7 @@ import { Franja } from './Franja';
 import { useFuentePdf } from './fuente';
 import { ImagenesDelDocumento } from './ImagenesDelDocumento';
 import { ImprimirPaginas, type OpcionesDeImprimir } from './ImprimirPaginas';
-import { FranjaDeLectura, type Lectura } from './lectura';
+import { FranjaDeLectura, type Lectura } from '../voz/lectura';
 import { OrganizadorDePaginas } from './OrganizadorDePaginas';
 import type { Aplicar } from './Paneles';
 import { Presentacion } from './Presentacion';

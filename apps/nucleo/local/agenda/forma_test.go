@@ -16,7 +16,7 @@ import (
 )
 
 // comoSytueOffice abre el calendario de este equipo como lo abre Sytue Office
-// (`cmd-local/calendar.nuevoRepositorio`).
+// (`local/apps/calendar.nuevoRepositorio`).
 func comoSytueOffice(t *testing.T) *privateCalendar.Repository {
 	t.Helper()
 	repo := abrirCalendario(t, t.TempDir())

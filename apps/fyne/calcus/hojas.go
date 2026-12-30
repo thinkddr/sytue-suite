@@ -150,7 +150,7 @@ func (c *Lienzo) ValidarNombreHoja(i int, nombre string) string {
 // trasCambiarHoja es lo que la web hace tras cada cambio de hoja: selección a A1, sin
 // rango ni celda abierta.
 func (c *Lienzo) trasCambiarHoja() {
-	c.Rejilla.desX, c.Rejilla.desY = 0, 0
+	c.alPrincipio()
 	c.Rejilla.Seleccionar(0, 0, false)
 	if c.especial != nil {
 		c.recorrer(nil) // el recorrido de «Ir a especial» es de la hoja que se deja

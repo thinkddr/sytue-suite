@@ -16,8 +16,8 @@ import (
 // con el mismo HTML: un `<div data-doc-header>` al principio del folio y un
 // `<div data-doc-footer>` al final (antes de las notas al pie), con su posición en línea
 // —van fuera de la corriente, en el margen—; «Primera página distinta» es
-// `data-first-page-different` en el encabezado, que entonces no se ve; y el número de
-// página es un `<span data-page-field>` cuyo texto pone la vista.
+// `data-first-page-different` en la corriente, y entonces la primera lleva la suya; y el número de
+// página es un `<span data-page-field>` cuyo texto pone la vista. Las de cada sección, en hojas.go.
 
 // Los estilos de `HEADER_STYLE` y `FOOTER_STYLE`: van en línea porque el HTML es el modelo
 // y viaja a las exportaciones. Vuelven tal cual; no se leen más que para la letra.
@@ -73,7 +73,7 @@ func objetoAlLeer(n *html.Node) bool {
 // el campo del número de página —que se pinta con el texto que le toque— o el enlace de
 // vuelta de una nota al final.
 func esObjeto(n *html.Node) bool {
-	return n != nil && (objetos[n.DataAtom] || n.Namespace != "" || esCampoPagina(n) || esVuelta(n) || esCita(n) || esCampoCombinacion(n) || esCampoFormulario(n))
+	return n != nil && (objetos[n.DataAtom] || n.Namespace != "" || esCampoPagina(n) || esVuelta(n) || esCita(n) || esCampoCombinacion(n) || esCampoFormulario(n) || esEcuacion(n))
 }
 
 // entenderRegion apunta lo que impide editar una región: que no cuelgue del folio (se
@@ -88,54 +88,6 @@ func entenderRegion(n *html.Node, motivos map[string]bool) {
 			motivos["div[data-doc-"+regionDe(n)+"] con bloques"] = true
 		}
 	}
-}
-
-// Region es `ensureRegion`: el lugar del encabezado (o del pie) para llevar allí el cursor,
-// creándolo si no hay. El encabezado va lo primero del folio y el pie lo último, delante de
-// las notas al pie.
-func (d *Documento) Region(cual string) (Lugar, bool) {
-	var hallada *html.Node
-	for h := d.raiz.FirstChild; h != nil; h = h.NextSibling {
-		if regionDe(h) == cual {
-			hallada = h
-			break
-		}
-	}
-	if hallada == nil {
-		switch cual {
-		case Encabezado:
-			hallada = elemento("div", html.Attribute{Key: "data-doc-header"}, html.Attribute{Key: "style", Val: EstiloEncabezado})
-			d.raiz.InsertBefore(hallada, d.raiz.FirstChild)
-		case Pie:
-			hallada = elemento("div", html.Attribute{Key: "data-doc-footer"}, html.Attribute{Key: "style", Val: EstiloPie})
-			d.raiz.InsertBefore(hallada, d.seccionNotas())
-		default:
-			return Lugar{}, false
-		}
-	}
-	for _, b := range d.Bloques() {
-		if b.cont == hallada {
-			return b.Lugar, true
-		}
-	}
-	return Lugar{}, false
-}
-
-// AlternarPrimeraDistinta es `toggleFirstPageDifferent`: pone o quita
-// `data-first-page-different` en el encabezado. Sin encabezado no hace nada.
-func (d *Documento) AlternarPrimeraDistinta() bool {
-	for h := d.raiz.FirstChild; h != nil; h = h.NextSibling {
-		if regionDe(h) != Encabezado {
-			continue
-		}
-		if i := slices.IndexFunc(h.Attr, func(a html.Attribute) bool { return a.Key == "data-first-page-different" }); i >= 0 {
-			h.Attr = slices.Delete(h.Attr, i, i+1)
-		} else {
-			h.Attr = append(h.Attr, html.Attribute{Key: "data-first-page-different"})
-		}
-		return true
-	}
-	return false
 }
 
 // InsertarCampoPagina es `insertPageField`: el `<span data-page-field>` en pos, con el
@@ -161,29 +113,12 @@ var FormatosPagina = []string{"decimal", "lower-roman", "upper-roman"}
 // LeerFormatoPagina lee el valor del campo; lo que no se entiende es la numeración corriente.
 func LeerFormatoPagina(valor string) FormatoPagina { return numeracion.LeerPagina(valor) }
 
-func (d *Documento) camposPagina() []*html.Node {
-	return slices.DeleteFunc(elementosDe(d.raiz, atom.Span), func(n *html.Node) bool { return !esCampoPagina(n) })
-}
-
 // FormatoDePagina es el de los campos que hay, y si hay alguno.
 func (d *Documento) FormatoDePagina() (FormatoPagina, bool) {
-	if cs := d.camposPagina(); len(cs) > 0 {
+	if cs := camposDe(d.raiz); len(cs) > 0 {
 		return LeerFormatoPagina(atributo(cs[0], "data-page-field")), true
 	}
 	return numeracion.PaginaCorriente, false
-}
-
-// PonerFormatoPagina se lo pone a todos los campos del documento. Dice si ha cambiado algo.
-func (d *Documento) PonerFormatoPagina(f FormatoPagina) bool {
-	hay := false
-	for _, c := range d.camposPagina() {
-		hay = hay || atributo(c, "data-page-field") != f.Valor()
-		ponerAtributo(c, "data-page-field", f.Valor())
-		if f.Valor() != "" {
-			ponerTexto(c, f.Escrito(1))
-		}
-	}
-	return hay
 }
 
 // Vacio dice si el bloque no tiene nada dentro, ni un `<br>`: el `:empty` de CSS.

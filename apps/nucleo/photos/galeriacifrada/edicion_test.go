@@ -53,7 +53,10 @@ func TestEditarGuardaUnaVersionNueva(t *testing.T) {
 	if _, err := g.Editar(ctx, foto, model.RecetaVacia()); !errors.Is(err, ErrRecetaVacia) {
 		t.Fatal("una receta vacía no guarda nada", err)
 	}
-	receta := model.Receta{Version: model.VersionReceta, Pasos: []model.Paso{{Tipo: model.PasoGiro, Params: map[string]float64{"grados": 90}}}}
+	receta := model.Receta{Version: model.VersionReceta, Pasos: []model.Paso{
+		{Tipo: model.PasoGiro, Params: map[string]float64{"grados": 90}},
+		{Tipo: model.PasoTamanyo, Params: map[string]float64{"ancho": 1, "alto": 1, "modo": 0, "ppp": 240}},
+	}}
 	hecha, err := g.Editar(ctx, foto, receta)
 	if err != nil {
 		t.Fatal(err)
@@ -70,6 +73,9 @@ func TestEditarGuardaUnaVersionNueva(t *testing.T) {
 	if err != nil || cfg.Width != 40 || cfg.Height != 20 {
 		t.Fatalf("la versión nueva mide %dx%d (%v)", cfg.Width, cfg.Height, err)
 	}
+	if !bytes.Contains(a.contenido[f.ID], []byte{'J', 'F', 'I', 'F', 0, 1, 2, 1, 0, 240, 0, 240}) {
+		t.Fatalf("no dice a cuántos puntos por pulgada se imprime: % x", a.contenido[f.ID][:32])
+	}
 	if !e.Exif || !e.Tomada.Equal(time.Date(2026, 7, 14, 18, 32, 5, 0, time.UTC)) {
 		t.Fatalf("la edición perdió la fecha de captura: %+v", e)
 	}
@@ -79,6 +85,47 @@ func TestEditarGuardaUnaVersionNueva(t *testing.T) {
 	despues := leerIndice(t, a).Fotos[0]
 	if despues.Pendiente || despues.Entrada.Suma != a.ficheros[f.ID].Checksum {
 		t.Fatalf("la entrada no es la de la versión nueva: %+v", despues)
+	}
+}
+
+// Una foto cifrada con otra encima, que sale de la misma galería y girada como dice su EXIF; si
+// ya no está en Drive, se guarda sin ella.
+//
+// VISTO EN ROJO (2026-12-28) sin su orientación y sin distinguir la que ya no está.
+func TestEditarConOtraFotoEncima(t *testing.T) {
+	a := nuevoAlmacen()
+	g := Nueva(a, nil)
+	lisa := image.NewGray(image.Rect(0, 0, 80, 80))
+	var b bytes.Buffer
+	if err := jpeg.Encode(&b, lisa, nil); err != nil {
+		t.Fatal(err)
+	}
+	subirFoto(t, a, "FONDO.jpg", b.Bytes())
+	otra := subirFoto(t, a, "OTRA.jpg", fotoConExif(t))
+	for _, c := range []struct {
+		que, foto string
+		esta      bool
+	}{{"la otra", otra.ID, true}, {"una que no está", "no-esta", false}} {
+		foto := leerIndice(t, a).Fotos[0]
+		for _, x := range leerIndice(t, a).Fotos {
+			if x.Fichero.Name == "FONDO.jpg" {
+				foto = x
+			}
+		}
+		if _, err := g.Editar(t.Context(), foto, model.Receta{Version: model.VersionReceta, Pasos: []model.Paso{{
+			Tipo: model.PasoImagen, Foto: c.foto, Params: map[string]float64{"x": 0.5, "y": 0.5, "ancho": 0.5},
+		}}}); err != nil {
+			t.Fatal(c.que, err)
+		}
+		img, err := jpeg.Decode(bytes.NewReader(a.contenido[foto.Fichero.ID]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		// Girada mide 40×80 y llega arriba; tumbada, no.
+		if _, v, _, _ := img.At(40, 4).RGBA(); (v>>8 > 60) != c.esta {
+			t.Errorf("%s: sale %d", c.que, v>>8)
+		}
+		a.contenido[foto.Fichero.ID] = b.Bytes()
 	}
 }
 
@@ -104,6 +151,47 @@ func TestEditarSinExifConservaLaFecha(t *testing.T) {
 	}
 	if e := hecha.Entrada; e.Exif || !e.Tomada.Equal(foto.Entrada.Tomada) {
 		t.Fatalf("tomada %v, quería %v", e.Tomada, foto.Entrada.Tomada)
+	}
+}
+
+// Otra con esa edición: la de antes ni se toca, la nueva coge un nombre libre y conserva la fecha.
+func TestOtraCon(t *testing.T) {
+	ctx := context.Background()
+	a := nuevoAlmacen()
+	datos := fotoConExif(t)
+	f := subirFoto(t, a, "IMG.HEIC", datos)
+	subirFoto(t, a, "IMG.jpg", datos)
+	g := Nueva(a, nil)
+	if err := g.Indexar(ctx, f, datos); err != nil {
+		t.Fatal(err)
+	}
+	foto := leerIndice(t, a).Fotos[0]
+	foto.Fichero.Name = "IMG.HEIC"
+	receta := model.Receta{Version: model.VersionReceta, Pasos: []model.Paso{{Tipo: model.PasoGiro, Params: map[string]float64{"grados": 90}}}}
+	for _, nombre := range []string{"IMG (2).jpg", "IMG (3).jpg"} {
+		subida, err := g.OtraCon(ctx, foto, receta)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if subida.Name != nombre || subida.ID == f.ID || a.versiones[f.ID] != 1 {
+			t.Fatalf("subida = %+v", subida)
+		}
+		// 20×40 ya orientada, girada.
+		cfg, err := jpeg.DecodeConfig(bytes.NewReader(a.contenido[subida.ID]))
+		if err != nil || cfg.Width != 40 || cfg.Height != 20 {
+			t.Fatalf("mide %dx%d (%v)", cfg.Width, cfg.Height, err)
+		}
+		i := slices.IndexFunc(leerIndice(t, a).Fotos, func(x Foto) bool { return x.Fichero.ID == subida.ID })
+		if e := leerIndice(t, a).Fotos[i].Entrada; !e.Tomada.Equal(foto.Entrada.Tomada) || e.Miniatura == "" {
+			t.Fatalf("entrada = %+v, quería %v", e, foto.Entrada.Tomada)
+		}
+	}
+	// Sin nada hecho también vale: es la misma foto otra vez.
+	if _, err := g.OtraCon(ctx, foto, model.RecetaVacia()); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.OtraCon(ctx, foto, model.Receta{Version: 9}); err == nil {
+		t.Fatal("una receta que no vale no se guarda")
 	}
 }
 

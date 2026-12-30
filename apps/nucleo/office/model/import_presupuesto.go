@@ -89,6 +89,13 @@ type presupuesto struct {
 	techo      int // lo que se puede cargar antes de agotarse; 0 = el doble de lo que cabe
 	// lector es el último que abrió decodificador: el que sabe por qué byte va (ver crudo).
 	lector *xml.Decoder
+	// medios es dónde se dejan los audios de la narración, que no van en el contenido
+	// (slides_narracion.go). Es de quien importa y no de aquí: volver a mirar el presupuesto al
+	// acabar tendría en memoria, por el lector, el fichero entero mientras se recorta.
+	medios *[]Medio
+	// comentarios, lo mismo con los de las diapositivas, si alguien los va a guardar
+	// (slides_comentarios.go).
+	comentarios *[]ImportedComment
 }
 
 // recorta dice si la fila `n` (desde 1) queda fuera del tope de un libro recortado.
@@ -605,7 +612,7 @@ func cortesDeHTML(sub string) []corteHTML {
 	var abiertos []string
 	var cortes []corteHTML
 	pos := 0
-	enCuerpo := false
+	enCuerpo, metadato := false, false
 	for {
 		tt := z.Next()
 		if tt == xhtml.ErrorToken {
@@ -617,8 +624,9 @@ func cortesDeHTML(sub string) []corteHTML {
 		tag := string(tn)
 		switch tt { //nolint:exhaustive // solo abren o cierran bloque las etiquetas de inicio y fin
 		case xhtml.StartTagToken:
-			if len(abiertos) == 0 && !esMetadatoDePaginaHTML(tag, raw) {
-				enCuerpo = true
+			if len(abiertos) == 0 {
+				metadato = esMetadatoDePaginaHTML(tag, raw)
+				enCuerpo = enCuerpo || !metadato
 			}
 			if !elementosVaciosHTML[tag] {
 				abiertos = append(abiertos, tag)
@@ -627,15 +635,19 @@ func cortesDeHTML(sub string) []corteHTML {
 			}
 		case xhtml.EndTagToken:
 			abiertos = cerrarEtiquetaHTML(abiertos, tag)
-			if enCuerpo && admiteCorteHTML(tag, abiertos) {
+			if enCuerpo && !metadato && admiteCorteHTML(tag, abiertos) {
 				cortes = append(cortes, corteHTML{pos: pos, cierres: cierresHTML(abiertos)})
 			}
 		}
 	}
 }
 
+// esMetadatoDePaginaHTML dice si una etiqueta es de las que no llevan texto del documento. Detrás de una no
+// se corta: una marca de sección sin nada detrás es una página en blanco de más.
 func esMetadatoDePaginaHTML(tag string, raw []byte) bool {
-	return tag == "div" && (bytes.Contains(raw, []byte("data-sytue-page")) || bytes.Contains(raw, []byte("data-doc-header")))
+	return tag == "div" && slices.ContainsFunc([]string{"data-sytue-page", AtributoEstilos, atrHoja, atrEncabezado, atrPie}, func(k string) bool {
+		return bytes.Contains(raw, []byte(k))
+	})
 }
 
 func cerrarEtiquetaHTML(abiertos []string, tag string) []string {

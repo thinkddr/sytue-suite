@@ -187,7 +187,7 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if !strings.Contains(notas, `<comment ref="B3" authorId="0">`) || !strings.Contains(notas, "Bea: Sí &amp; &lt;bien&gt;") {
 		t.Errorf("notas = %s", notas)
 	}
-	for _, no := range []string{"Hecho", "Fila borrada", "De texto"} {
+	for _, no := range []string{"Fila borrada", "De texto"} {
 		if strings.Contains(notas, no) {
 			t.Errorf("la nota %q no tenía que salir: %s", no, notas)
 		}
@@ -228,10 +228,13 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Comments) != 2 {
+	if len(res.Comments) != 3 {
 		t.Fatalf("comentarios de vuelta = %+v", res.Comments)
 	}
-	c, r := res.Comments[0], res.Comments[1]
+	c, r, hecho := res.Comments[0], res.Comments[1], res.Comments[2]
+	if hecho.Body != "Hecho" || !hecho.Resolved || hecho.Cell == nil || c.Resolved {
+		t.Errorf("el resuelto de vuelta = %+v", hecho)
+	}
 	if c.Cell == nil || c.Cell.Text != "B3" || c.Author != "Ana" || c.Body != "¿Seguro?" || c.Date != "2026-04-01T12:00:00.00" {
 		t.Errorf("de vuelta = %+v (%+v)", c, c.Cell)
 	}
@@ -254,7 +257,7 @@ func TestExportarXlsxConNotasYVolver(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(res.Comments) != 1 || res.Comments[0].Author != "" || res.Comments[0].Body != "Ana: ¿Seguro?\n\nBea: Sí & <bien>" {
+	if len(res.Comments) != 2 || res.Comments[0].Author != "" || res.Comments[0].Body != "Ana: ¿Seguro?\n\nBea: Sí & <bien>" {
 		t.Fatalf("nota clásica de vuelta = %+v", res.Comments)
 	}
 }
@@ -264,9 +267,10 @@ func TestHilosXlsxDosEnLaMismaCelda(t *testing.T) {
 	m := &sheetModel{Sheets: []sheetData{{ID: "h1", Name: "Datos", Cells: map[string]string{}}}}
 	cs := []Comment{
 		{ID: "a", AuthorName: "Ana", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "uno"},
+		{ID: "r", AuthorName: "Eva", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "hecho", Resolved: true},
 		{ID: "b", AuthorName: "Bea", Anchor: json.RawMessage(`{"hoja":"h1","fila":"t0","col":"t0"}`), Body: "dos"},
 	}
-	notas := notasDeComentarios(m, cs)
+	notas := notasDeComentarios(m, cs, true) // el resuelto no: su celda tiene otros abiertos
 	if len(notas[0]) != 1 || len(notas[0][0].hilo) != 2 || notas[0][0].hilo[1].padre != notas[0][0].hilo[0].clave {
 		t.Fatalf("notas = %+v", notas)
 	}

@@ -13,12 +13,11 @@
 package main
 
 import (
-	"fyne.io/fyne/v2/app"
-
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
+	"git.sytue.eu/sytue/one/apps/fyne/local"
 	"git.sytue.eu/sytue/one/apps/fyne/secciones/contacts"
 )
 
 // El identificador es el de FyneApp.toml, también sin empaquetar: con él guarda sus
 // preferencias (el ancho del panel, el orden de la libreta) donde las dejó siempre.
-func main() { conjunto.SoloCon(app.NewWithID("eu.sytue.contacts"), contacts.Seccion) }
+func main() { conjunto.SoloCon(local.NuevaApp("eu.sytue.contacts"), contacts.Seccion) }

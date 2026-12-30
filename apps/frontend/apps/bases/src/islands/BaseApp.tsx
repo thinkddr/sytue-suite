@@ -37,7 +37,7 @@ import {
   useUltimo,
   type Historial,
 } from '@sytue/ui';
-import type { Locale } from '@sytue/i18n';
+import { formatDateTime, type Locale } from '@sytue/i18n';
 import type { SytueUser } from '@sytue/auth';
 import { HttpError } from '@sytue/api-clients';
 import type {
@@ -69,6 +69,7 @@ import { useChoques, type Choque } from '../components/Choques.js';
 import { DialogoCompartir } from '../components/DialogoCompartir.js';
 import { DialogoAdjuntos } from '../components/DialogoAdjuntos.js';
 import { DialogoConexiones } from '../components/DialogoConexiones.js';
+import { DialogoDatos } from '../components/DialogoDatos.js';
 import { DialogoAnadirCsv } from '../components/DialogoAnadirCsv.js';
 import { DialogoDuplicarTabla } from '../components/DialogoDuplicarTabla.js';
 import { DialogoGrafico } from '../components/DialogoGrafico.js';
@@ -76,6 +77,7 @@ import { DialogoVista } from '../components/DialogoVista.js';
 import { FichaRegistro } from '../components/FichaRegistro.js';
 import type { CrearEnlazado } from '../components/ListaDeVarios.js';
 import { AvanceDeLote, DialogoValorEnLote } from '../components/Lotes.js';
+import { BarraDatos } from '../components/BarraDatos.js';
 import { BarraLectura } from '../components/BarraLectura.js';
 import { Marco } from '../components/Marco.js';
 import { PanelActividad, DialogoDescripcion } from '../components/PanelActividad.js';
@@ -169,6 +171,8 @@ type Dialogo =
   | { tipo: 'vista' }
   | { tipo: 'editarVista'; vista: BasesView }
   | { tipo: 'conexiones' }
+  /** «Obtener datos»: con `tabla`, de dónde y cuándo se llena esa. */
+  | { tipo: 'datos'; tabla?: BasesTable }
   | { tipo: 'scripts' }
   | { tipo: 'actividad' }
   | { tipo: 'descripcion' }
@@ -222,6 +226,8 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   const [estado, setEstado] = useState('');
   /** Hay fórmulas pendientes de recalcular en la tabla que se mira. */
   const [recalculando, setRecalculando] = useState(false);
+  /** Se está trayendo de su origen lo de la tabla abierta. */
+  const [actualizando, setActualizando] = useState(false);
   const [vistas, setVistas] = useState<BasesView[]>([]);
   /**
    * El pie con los totales de la vista: si está encendido (por persona y navegador) y lo
@@ -277,6 +283,11 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   const rolBase = base?.role || undefined;
   const esPropietario = puedeEsquema(rolBase);
   const puedeEditar = puedeEscribir(rolTabla ?? rolBase);
+  // Las filas de una tabla que se llena de fuera no se escriben a mano: desaparecerían al
+  // actualizarla. Sus vistas, sus fórmulas y sus comentarios sí son de aquí.
+  const escribeFilas = puedeEditar && !tabla?.feed;
+  /** Si se pueden escribir registros en otra tabla de la base (la de un enlace). */
+  const escribeEn = (x: BasesTable): boolean => puedeEscribir(x.role ?? rolBase) && !x.feed;
   // Los scripts son de quien tiene un rol en la base y es de la organización: una persona
   // invitada de fuera (`host_org`) o con acceso solo a alguna tabla no los usa.
   const puedeScripts = Boolean(rolBase) && !base?.host_org;
@@ -690,7 +701,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   async function moverHistoria(sentido: 'deshacer' | 'rehacer'): Promise<void> {
     const atras = sentido === 'deshacer';
     const paso = (atras ? historial.pasado : historial.futuro).at(-1);
-    if (!paso || lote || !puedeEditar || sinAcceso) return;
+    if (!paso || lote || !escribeFilas || sinAcceso) return;
     setAviso('');
     let saltadas = 0;
     let deOtra = false;
@@ -841,7 +852,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
     }
     // La columna es de las que se ven; si en ella no hay ficheros, vale cualquiera.
     const campo =
-      r && puedeEditar ? (campoDeAdjuntos(visibles, col) ?? campoDeAdjuntos(campos, -1)) : null;
+      r && escribeFilas ? (campoDeAdjuntos(visibles, col) ?? campoDeAdjuntos(campos, -1)) : null;
     if (r && campo) void subirAdjuntos(r, campo, ficheros);
   }
 
@@ -987,7 +998,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
   function crearEnlazado(campo: BasesField): CrearEnlazado | undefined {
     const destino = tablas.find((x) => x.id === campo.link_table_id);
     if (campo.kind !== 'link' || !destino || sinAcceso) return undefined;
-    if (!puedeEscribir(destino.role ?? rolBase)) return undefined;
+    if (!escribeEn(destino)) return undefined;
     return async (nombre) => {
       const datos = datosDeNombre(destino.fields, nombre);
       if (!datos) return t('pick.cannotCreate');
@@ -1192,6 +1203,43 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
       await cliente().deleteView(v.id);
       verVista('');
       setVistas((vs) => vs.filter((x) => x.id !== v.id));
+    } catch (e) {
+      setError(mensajeDeError(e, t));
+    }
+  }
+
+  /** Una actualización ha salido bien: se dice en la región que lee el lector de pantalla. */
+  const contarDatos = (): void =>
+    setEstado(t('bases.updated', { date: formatDateTime(locale, new Date()) }));
+
+  async function actualizarDatos(x: BasesTable): Promise<void> {
+    setActualizando(true);
+    let mal = '';
+    try {
+      await cliente().refreshTable(x.id);
+      contarDatos();
+    } catch (e) {
+      mal = mensajeDeError(e, t);
+    }
+    await cargarEstructura();
+    await cargarRegistros(x.id, vistaId);
+    // Al final: volver a leer con éxito borra el error que hubiera.
+    setError(mal);
+    setActualizando(false);
+  }
+
+  /** Deja de llenar la tabla desde fuera: se queda con lo que tiene y ya se puede escribir. */
+  async function desligarDatos(x: BasesTable): Promise<void> {
+    if (
+      !(await confirmar({
+        mensaje: t('data.detachConfirm', { name: x.name }),
+        confirmLabel: t('data.detach'),
+      }))
+    )
+      return;
+    try {
+      await cliente().detachFeed(x.id);
+      await cargarEstructura();
     } catch (e) {
       setError(mensajeDeError(e, t));
     }
@@ -1590,8 +1638,18 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
               {nombreBase}
             </h1>
           </div>
-          {puedeScripts || esPropietario ? (
+          {rolBase ? (
             <div class="ml-auto flex shrink-0 items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                href={ruta(`/base/${baseId}/informes`)}
+                aria-label={t('report.list')}
+                title={t('report.list')}
+                leadingIcon={<Icon name="chart" size={15} />}
+              >
+                <span class="hidden sm:inline">{t('report.list')}</span>
+              </Button>
               {esPropietario ? (
                 <Button
                   variant="secondary"
@@ -1604,65 +1662,67 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                   <span class="hidden sm:inline">{t('share.open')}</span>
                 </Button>
               ) : null}
-              <Dropdown
-                cierraAlElegir
-                label={accionesBase}
-                trigger={(props) => (
-                  <IconButton {...props} label={accionesBase}>
-                    <Icon name="ellipsis" size={18} />
-                  </IconButton>
-                )}
-              >
-                {puedeScripts ? (
-                  <MenuItem
-                    icon={<Icon name="code" size={16} />}
-                    onClick={() => setDialogo({ tipo: 'scripts' })}
-                  >
-                    {t('scripts.open')}
-                  </MenuItem>
-                ) : null}
-                {esPropietario ? (
-                  <>
-                    {tabla ? (
+              {puedeScripts || esPropietario ? (
+                <Dropdown
+                  cierraAlElegir
+                  label={accionesBase}
+                  trigger={(props) => (
+                    <IconButton {...props} label={accionesBase}>
+                      <Icon name="ellipsis" size={18} />
+                    </IconButton>
+                  )}
+                >
+                  {puedeScripts ? (
+                    <MenuItem
+                      icon={<Icon name="code" size={16} />}
+                      onClick={() => setDialogo({ tipo: 'scripts' })}
+                    >
+                      {t('scripts.open')}
+                    </MenuItem>
+                  ) : null}
+                  {esPropietario ? (
+                    <>
+                      {tabla ? (
+                        <MenuItem
+                          icon={<Icon name="link" size={16} />}
+                          onClick={() => setDialogo({ tipo: 'conexiones' })}
+                        >
+                          {t('conn.open')}
+                        </MenuItem>
+                      ) : null}
+                      <MenuSeparator />
                       <MenuItem
-                        icon={<Icon name="link" size={16} />}
-                        onClick={() => setDialogo({ tipo: 'conexiones' })}
+                        icon={<Icon name="pen" size={16} />}
+                        onClick={() => void renombrarBase()}
                       >
-                        {t('conn.open')}
+                        {t('base.rename')}
                       </MenuItem>
-                    ) : null}
-                    <MenuSeparator />
-                    <MenuItem
-                      icon={<Icon name="pen" size={16} />}
-                      onClick={() => void renombrarBase()}
-                    >
-                      {t('base.rename')}
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Icon name="text" size={16} />}
-                      onClick={() => {
-                        setErrorDialogo('');
-                        setDialogo({ tipo: 'descripcion' });
-                      }}
-                    >
-                      {t('base.editDescription')}
-                    </MenuItem>
-                    <MenuItem
-                      icon={<Icon name="clock" size={16} />}
-                      onClick={() => setDialogo({ tipo: 'actividad' })}
-                    >
-                      {t('activity.open')}
-                    </MenuItem>
-                    <MenuItem
-                      danger
-                      icon={<Icon name="trash" size={16} />}
-                      onClick={() => void borrarBase()}
-                    >
-                      {t('base.delete')}
-                    </MenuItem>
-                  </>
-                ) : null}
-              </Dropdown>
+                      <MenuItem
+                        icon={<Icon name="text" size={16} />}
+                        onClick={() => {
+                          setErrorDialogo('');
+                          setDialogo({ tipo: 'descripcion' });
+                        }}
+                      >
+                        {t('base.editDescription')}
+                      </MenuItem>
+                      <MenuItem
+                        icon={<Icon name="clock" size={16} />}
+                        onClick={() => setDialogo({ tipo: 'actividad' })}
+                      >
+                        {t('activity.open')}
+                      </MenuItem>
+                      <MenuItem
+                        danger
+                        icon={<Icon name="trash" size={16} />}
+                        onClick={() => void borrarBase()}
+                      >
+                        {t('base.delete')}
+                      </MenuItem>
+                    </>
+                  ) : null}
+                </Dropdown>
+              ) : null}
             </div>
           ) : null}
         </div>
@@ -1717,6 +1777,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
             acciones={{
               crearTabla: () => void nuevaTabla(),
               importarCsv: () => setDialogo({ tipo: 'importar' }),
+              obtenerDatos: () => setDialogo({ tipo: 'datos' }),
             }}
           />
         ) : (
@@ -1818,7 +1879,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           </>
                         ) : null}
                       </Dropdown>
-                      {puedeEditar && vista?.kind !== 'form' ? (
+                      {escribeFilas && vista?.kind !== 'form' ? (
                         <Button
                           variant="primary"
                           size="sm"
@@ -1832,7 +1893,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           <span class="min-w-0 truncate">{t('grid.addRecord')}</span>
                         </Button>
                       ) : null}
-                      {puedeEditar && vista?.kind !== 'form' ? (
+                      {escribeFilas && vista?.kind !== 'form' ? (
                         // En el teléfono van en el menú «⋯»: aquí no caben.
                         <div class="hidden shrink-0 sm:flex">
                           <IconButton
@@ -1859,7 +1920,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                         cierraAlElegir
                         class={cx(
                           'shrink-0',
-                          !(puedeEditar && vista?.kind !== 'form') && 'sm:ml-auto',
+                          !(escribeFilas && vista?.kind !== 'form') && 'sm:ml-auto',
                         )}
                         label={accionesTabla}
                         trigger={(props) => (
@@ -1888,6 +1949,22 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             >
                               {t('table.duplicate')}
                             </MenuItem>
+                            {x.feed ? (
+                              <>
+                                <MenuItem
+                                  icon={<Icon name="database" size={16} />}
+                                  onClick={() => setDialogo({ tipo: 'datos', tabla: x })}
+                                >
+                                  {t('data.source')}
+                                </MenuItem>
+                                <MenuItem
+                                  icon={<Icon name="link" size={16} />}
+                                  onClick={() => void desligarDatos(x)}
+                                >
+                                  {t('data.detach')}
+                                </MenuItem>
+                              </>
+                            ) : null}
                             <MenuItem
                               danger
                               icon={<Icon name="trash" size={16} />}
@@ -1898,7 +1975,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             <MenuSeparator />
                           </>
                         ) : null}
-                        {puedeEditar && vista?.kind !== 'form' ? (
+                        {escribeFilas && vista?.kind !== 'form' ? (
                           <>
                             <MenuItem
                               class="sm:hidden"
@@ -1973,10 +2050,27 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             >
                               {t('import.open')}
                             </MenuItem>
+                            <MenuItem
+                              icon={<Icon name="database" size={16} />}
+                              onClick={() => setDialogo({ tipo: 'datos' })}
+                            >
+                              {t('data.get')}
+                            </MenuItem>
                           </>
                         ) : null}
                       </Dropdown>
                     </div>
+                    {x.feed ? (
+                      <BarraDatos
+                        t={t}
+                        locale={locale}
+                        feed={x.feed}
+                        actualizando={actualizando}
+                        onActualizar={
+                          puedeEditar && !sinAcceso ? () => void actualizarDatos(x) : undefined
+                        }
+                      />
+                    ) : null}
                     {esperandoVista ? (
                       <Skeleton height="12rem" />
                     ) : vista?.kind === 'form' ? (
@@ -2017,7 +2111,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             campos={campos}
                             agrupar={campoTablero}
                             registros={registros}
-                            puedeEditar={puedeEditar}
+                            puedeEditar={escribeFilas}
                             onMover={(r, valor) => cambiar(r, { [campoTablero.id]: valor })}
                             onAbrir={abrirFicha}
                             onAnadir={(valor) =>
@@ -2042,7 +2136,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                             t={t}
                             campos={campos}
                             registros={registros}
-                            puedeEditar={puedeEditar}
+                            puedeEditar={escribeFilas}
                             onAbrir={abrirFicha}
                             onComentar={(r) => comentar(r)}
                             presentes={enCeldas}
@@ -2123,7 +2217,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           nombreTabla={x.name}
                           campos={visibles}
                           registros={registros}
-                          puedeEditar={puedeEditar}
+                          puedeEditar={escribeFilas}
                           {...(lectura.q.trim()
                             ? { recorte: 'busqueda' as const }
                             : esRecorte(lectura, vista)
@@ -2137,7 +2231,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
                           {...(campoGrupos
                             ? { grupos: { campo: campoGrupos, plegadas, onPlegar: plegar } }
                             : {})}
-                          {...(puedeEditar && !sinAcceso
+                          {...(escribeFilas && !sinAcceso
                             ? { seleccion: { marcadas, onMarcar: setMarcadas } }
                             : {})}
                           ajustes={{
@@ -2312,6 +2406,22 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           onCerrar={() => setDialogo(null)}
         />
       ) : null}
+      {dialogo?.tipo === 'datos' ? (
+        <DialogoDatos
+          t={t}
+          baseId={baseId}
+          tabla={dialogo.tabla}
+          onHecho={(id) => {
+            setDialogo(null);
+            void cargarEstructura().then(() => {
+              if (id === activa) return cargarRegistros(id, vistaId);
+              verTabla(id);
+            });
+            contarDatos();
+          }}
+          onCerrar={() => setDialogo(null)}
+        />
+      ) : null}
       {dialogo?.tipo === 'scripts' ? (
         <PanelScripts
           t={t}
@@ -2407,9 +2517,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           actual={fichaActual}
           n={filaFicha}
           nuevo={ficha.nuevo}
-          puedeEditar={
-            !sinAcceso && (ficha.tabla ? puedeEscribir(ficha.tabla.role ?? rolBase) : puedeEditar)
-          }
+          puedeEditar={!sinAcceso && (ficha.tabla ? escribeEn(ficha.tabla) : escribeFilas)}
           opciones={opciones}
           etiquetas={etiquetas}
           onGuardar={(datos, enlaces, otro) => void guardarFicha(datos, enlaces, otro)}
@@ -2455,7 +2563,7 @@ export function BaseApp({ baseId, locale, user, hubBaseUrl }: Props): JSX.Elemen
           locale={locale}
           registro={conAdjuntos}
           campo={dialogo.campo}
-          puedeEditar={ficha?.tabla ? puedeEscribir(ficha.tabla.role ?? rolBase) : puedeEditar}
+          puedeEditar={ficha?.tabla ? escribeEn(ficha.tabla) : escribeFilas}
           onCambio={(adjuntos) => ponerAdjuntos(dialogo.registro, dialogo.campo.id, adjuntos)}
           onCerrar={() => setDialogo(null)}
         />

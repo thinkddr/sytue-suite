@@ -5,7 +5,6 @@ package editor
 
 import (
 	"image/color"
-	"slices"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -49,6 +48,9 @@ func cuerpoColaboracion(c *Contexto) fyne.CanvasObject {
 	if c.Tipo == Documento {
 		grupos = append(grupos, c.grupoRevision(), SeparadorGrupos())
 	}
+	if c.Tipo == Presentacion {
+		grupos = append(grupos, NuevoGrupo(c.Traducir("group.review"), c.botonAccesibilidad()), SeparadorGrupos())
+	}
 	grupos = append(grupos, NuevoGrupo(c.Traducir("group.versions"), versiones...))
 	if !c.sinCompartir() {
 		grupos = append(grupos, SeparadorGrupos(), NuevoGrupo(c.Traducir("group.share"), c.botonCompartir()))
@@ -76,7 +78,7 @@ func (c *Contexto) grupoRevision() fyne.CanvasObject {
 	}
 	aceptar := c.accion(iconos.EdTic, "review.acceptAll", c.SoloLectura, resolver(true))
 	rechazar := c.accion(iconos.EdCerrar, "review.rejectAll", c.SoloLectura, resolver(false))
-	controles := []fyne.CanvasObject{rastrear, panel, aceptar, rechazar}
+	controles := []fyne.CanvasObject{rastrear}
 	if l, ok := c.Lienzo.(LienzoDeDocumento); ok && c.Tipo == Documento {
 		var markdown *BotonCinta
 		markdown = NuevoBotonCinta(iconos.EdNinguno, c.Traducir("review.markdownAutoformat"), func() {
@@ -85,13 +87,27 @@ func (c *Contexto) grupoRevision() fyne.CanvasObject {
 			markdown.Refresh()
 		}).ConTrazo(TrazoMarkdown)
 		markdown.Activo = AutoformatoActivo()
-		controles = slices.Insert(controles, 1, fyne.CanvasObject(markdown)) // junto al control de cambios
 		corregir := NuevoBotonEmergente(iconos.EdAutocorreccion, c.Traducir("autocorrect.title"), l.CuerpoAutocorreccion)
-		revisar := NuevoBotonCinta(iconos.EdAccesibilidad, c.Traducir("accessibility.title"), func() { c.AbrirPanel(PanelAccesibilidad) })
-		revisar.Activo = c.Panel == PanelAccesibilidad
-		controles = append(controles, corregir, revisar)
+		proteger := NuevoBotonEmergente(iconos.EdCandado, c.Traducir("section.protect"), l.CuerpoProtegerSeccion)
+		proteger.Inerte = c.SoloLectura
+		leer := NuevoBotonCinta(iconos.EdVolumen, c.Traducir("pdf.speak.start"), l.AlternarVoz)
+		leer.Activo = l.Leyendo()
+		var comparar *BotonCinta
+		comparar = NuevoBotonCinta(iconos.EdComparar, c.Traducir("compare.title"), func() { c.AbrirComparar(comparar) })
+		comparar.Inerte = c.SoloLectura || c.SinRed || c.Comparar == nil
+		controles = append(controles, markdown, corregir, proteger, c.botonAccesibilidad(), leer, panel, comparar)
+	} else {
+		controles = append(controles, panel)
 	}
+	controles = append(controles, aceptar, rechazar)
 	return NuevoGrupo(c.Traducir("group.review"), controles...)
+}
+
+// botonAccesibilidad abre el comprobador en su panel del carril.
+func (c *Contexto) botonAccesibilidad() *BotonCinta {
+	b := NuevoBotonCinta(iconos.EdAccesibilidad, c.Traducir("accessibility.title"), func() { c.AbrirPanel(PanelAccesibilidad) })
+	b.Activo = c.Panel == PanelAccesibilidad
+	return b
 }
 
 // ConfirmarResolver es `resolverCambios`: pregunta, y con el sí acepta (o rechaza) todos

@@ -92,6 +92,17 @@ func (b *Buzon) avisarFusion() {
 	b.avisar(ui.AvisoInfo, "vault.releaseMerging", nil)
 }
 
+// avisarFallo dice que algo no se pudo hacer: con la fusión en curso no ha fallado nada y
+// basta esperar, así que se dice eso y sin rojo; si no, la frase de quien llama. Es el
+// `avisoDeFallo` de la web.
+func (b *Buzon) avisarFallo(err error, clave string, vars i18n.Vars) {
+	if esFusionEnCurso(err) {
+		b.avisarFusion()
+		return
+	}
+	b.avisar(ui.AvisoPeligro, clave, vars)
+}
+
 // rechazoDelServidor es `rechazoDelServidor` de la web: un 4xx que no es de sesión (401)
 // ni de esperar (408, 425, 429) —p. ej. 403 «De» inválido o 400/413/422 mensaje rechazado—.
 // Repetir la misma petición no lo arregla.
@@ -248,6 +259,14 @@ func (rd *redaccion) estaSinConfirmar() bool {
 // preparado sin confirmar o en curso, y actualiza el pie (botón «Reintentar», herramientas).
 func (b *Buzon) fijarEstadoEnvioPrivado(rd *redaccion) {
 	if !b.redaccionVigente(rd) {
+		return
+	}
+	if rd.esRapida() {
+		if o := rd.privado.outgoing; !rd.enviando && o != nil && (o.sinConfirmar || o.dudoso) {
+			b.alRedactor(rd)
+		} else {
+			b.pintarBotonesRedactor(rd)
+		}
 		return
 	}
 	sinConfirmar := rd.estaSinConfirmar()
@@ -493,7 +512,9 @@ func (b *Buzon) alFallarEnvioPrivado(rd *redaccion, port api.PrivateMailOutbound
 			clear(state.input.MIME)
 			rd.privado.outgoing = nil
 			b.fijarEstadoEnvioPrivado(rd)
-			b.guardarCopia(rd)
+			if !rd.esRapida() { // lo suyo sigue en su caja
+				b.guardarCopia(rd)
+			}
 			b.avisarFusion()
 		case rechazoPermanentePreparar(err):
 			// Rechazado para siempre al preparar: cancela por operación (por si algo entró)
@@ -504,7 +525,7 @@ func (b *Buzon) alFallarEnvioPrivado(rd *redaccion, port api.PrivateMailOutbound
 			// bytes y operación; el redactor sigue editable.
 			state.dudoso = true
 			b.fijarEstadoEnvioPrivado(rd)
-			if !b.quedaSinRed(rd, err) {
+			if rd.esRapida() || !b.quedaSinRed(rd, err) {
 				b.avisarEnvioCon(err, state.programado)
 			}
 		}
@@ -680,7 +701,11 @@ func (b *Buzon) recuperarEnvioRechazado(rd *redaccion, port api.PrivateMailOutbo
 // (`outgoing_<op>`): guarda en ella lo de pantalla (conservando CCO y correcciones) y solo
 // entonces borra el borrador anterior de este redactor, para no dejar dos copias.
 func (b *Buzon) adoptarBorradorPrivado(rd *redaccion, devuelto string, luego func()) {
-	if !b.redaccionVigente(rd) || devuelto == "" || rd.r.B.ID == devuelto || rd.privado == nil || rd.privado.port == nil {
+	rapida := b.redaccionVigente(rd) && rd.esRapida()
+	if rapida {
+		b.borrarBorrador(devuelto) // lo escrito sigue en su caja
+	}
+	if rapida || !b.redaccionVigente(rd) || devuelto == "" || rd.r.B.ID == devuelto || rd.privado == nil || rd.privado.port == nil {
 		if luego != nil {
 			luego()
 		}

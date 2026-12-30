@@ -14,6 +14,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -44,9 +45,6 @@ const (
 	tipoCorreo       = "mail.message.received"
 	tipoRecordatorio = "calendar.reminder.due"
 )
-
-// minutosPosponer es lo que da «Posponer», sin preguntar: un aviso no tiene dónde elegir.
-const minutosPosponer = 10
 
 // AlActuarEnAviso apunta a la app a los botones de sus avisos de ese tipo. A `f` le llega
 // el aviso, cuál se ha pulsado (AccionLeer, AccionArchivar, AccionResponder) y, al
@@ -211,7 +209,7 @@ func (a *avisosBarra) posponer(n api.HubNotification) error {
 		}
 		// Un evento con dos alarmas vencidas a la vez son dos: posponer una sola dejaría la
 		// otra en la campana.
-		if _, err = cal.SnoozeReminder(ctx, r.ID, minutosPosponer); err != nil {
+		if _, err = cal.SnoozeReminder(ctx, r.ID, avisos.MinutosPosponer); err != nil {
 			return err
 		}
 	}

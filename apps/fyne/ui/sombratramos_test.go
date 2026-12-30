@@ -7,10 +7,13 @@ import (
 	"bytes"
 	"image"
 	"image/color"
+	"image/draw"
 	"math"
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/software"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 )
@@ -82,3 +85,36 @@ func TestLaSombraEnTramosEsLaEntera(t *testing.T) {
 }
 
 func igualesF(a, b float32) bool { return math.Abs(float64(a-b)) < 1e-3 }
+
+// TestLosTramosSePintanEnteros: en la pantalla, la sombra en tramos es la entera, píxel a píxel, con lo
+// de abajo incluido. VISTO EN ROJO con los tramos recortados con `SubImage`: los últimos 40 px no salían.
+func TestLosTramosSePintanEnteros(t *testing.T) {
+	capas := func(tema.Variante) []tema.CapaSombra {
+		return []tema.CapaSombra{
+			{Extension: 1, Color: color.NRGBA{R: 17, G: 35, B: 43, A: 36}},
+			{DesplY: 2, Desenfoque: 8, Extension: -2, Color: color.NRGBA{R: 17, G: 35, B: 43, A: 41}},
+		}
+	}
+	pinta := func(s *Sombra) *image.NRGBA {
+		s.Ajustar(fyne.NewPos(20, 20), fyne.NewSize(60, 400), tema.Claro)
+		c := software.NewCanvas()
+		c.SetPadded(false)
+		c.SetContent(container.NewWithoutLayout(s.Objeto()))
+		c.Resize(fyne.NewSize(100, 450))
+		out := image.NewNRGBA(image.Rect(0, 0, 100, 450))
+		draw.Draw(out, out.Rect, c.Capture(), image.Point{}, draw.Src)
+		return out
+	}
+	entera, tramos := pinta(NuevaSombraCon(capas, 0)), pinta(NuevaSombraCon(capas, 0).EnTramos())
+	for y := range 450 {
+		for x := range 100 {
+			a, b := entera.NRGBAAt(x, y), tramos.NRGBAAt(x, y)
+			if d := int(a.R) - int(b.R); d > 1 || d < -1 {
+				t.Fatalf("en %d,%d la entera pinta %v y los tramos %v", x, y, a, b)
+			}
+		}
+	}
+	if entera.NRGBAAt(50, 419) == entera.NRGBAAt(50, 440) || entera.NRGBAAt(19, 200) == entera.NRGBAAt(2, 200) {
+		t.Fatal("no hay filete ni halo que mirar")
+	}
+}

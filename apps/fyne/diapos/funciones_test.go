@@ -14,8 +14,10 @@ import (
 
 	"fyne.io/fyne/v2"
 
-	"git.sytue.eu/sytue/one/apps/fyne/editor/figuras"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 	"git.sytue.eu/sytue/one/apps/nucleo/htmltext"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/figuras"
 )
 
 // Las reglas de los objetos, de presentar, de buscar y de los gráficos contra los VECTORES
@@ -44,7 +46,7 @@ func en[T any](t *testing.T, crudo json.RawMessage) T {
 
 type medidaVector struct{ W, H float64 }
 
-func marcaComoLaWeb(m marca) map[string]any {
+func marcaComoLaWeb(m figuras.Marca) map[string]any {
 	s := map[string]any{"k": m.K}
 	poner := func(k string, v any, va bool) {
 		if va {
@@ -83,9 +85,9 @@ func calcularFuncion(t *testing.T, seccion string, crudo json.RawMessage) any {
 			StrokeWidth *float64
 			Dash        string
 		}](t, crudo)
-		g := GrosorDe(e.StrokeWidth, grosorDeSerie(e.Forma))
-		r := RayasDe(e.Dash, g)
-		return map[string]any{"grosor": g, "rayas": oNulo(r, r != ""), "margen": margenDeTrazo(g)}
+		g := dibujo.GrosorDe(e.StrokeWidth, dibujo.GrosorDeSerie(e.Forma))
+		r := dibujo.RayasDe(e.Dash, g)
+		return map[string]any{"grosor": g, "rayas": oNulo(r, r != ""), "margen": escena.MargenDeTrazo(g)}
 	case "texto":
 		c := en[Caja](t, crudo)
 		v := verticalDe(c.Vertical)
@@ -102,15 +104,15 @@ func calcularFuncion(t *testing.T, seccion string, crudo json.RawMessage) any {
 	case "recorte":
 		e := en[struct {
 			Nat, Caja medidaVector
-			Crop      *RecorteImagen
+			Crop      *dibujo.Recorte
 		}](t, crudo)
-		ventana, imagen := Encuadre(e.Nat.W, e.Nat.H, e.Caja.W, e.Caja.H, RecorteDe(Caja{Recorte: e.Crop}))
+		ventana, imagen := dibujo.Encuadre(e.Nat.W, e.Nat.H, e.Caja.W, e.Caja.H, RecorteDe(Caja{Recorte: e.Crop}))
 		return map[string]any{"ventana": ventana, "imagen": imagen}
 	case "recortar":
 		e := en[struct {
 			Box  Caja
 			Nat  medidaVector
-			Crop RecorteImagen
+			Crop dibujo.Recorte
 			Sh   float64
 		}](t, crudo)
 		return recortarCaja(e.Box, e.Nat.W, e.Nat.H, e.Crop, 960, e.Sh)
@@ -152,7 +154,11 @@ func calcularFuncion(t *testing.T, seccion string, crudo json.RawMessage) any {
 		if !ok {
 			return nil
 		}
-		return map[string]any{"ms": p.Espera.Milliseconds(), "slide": p.Diapo, "step": p.Paso}
+		out := map[string]any{"ms": p.Espera.Milliseconds(), "slide": p.Diapo, "step": p.Paso}
+		if p.En > 0 {
+			out["en"] = p.En.Milliseconds()
+		}
+		return out
 	case "ensayo":
 		e := en[struct {
 			Slides []Diapo
@@ -169,7 +175,7 @@ func calcularFuncion(t *testing.T, seccion string, crudo json.RawMessage) any {
 		for id, d := range ens.Lleva {
 			lleva[id] = d.Milliseconds()
 		}
-		aplicarEnsayo(e.Slides, ens.Lleva)
+		aplicarEnsayo(e.Slides, tiemposPorDiapo(ens.Lleva))
 		return map[string]any{"ms": lleva, "slides": e.Slides}
 	case "lapiz":
 		return caminoDeTrazo(en[[]fyne.Position](t, crudo))
@@ -200,12 +206,12 @@ func calcularFuncion(t *testing.T, seccion string, crudo json.RawMessage) any {
 			Chart Grafico
 			W, H  float64
 		}](t, crudo)
-		s := escenaDeGrafico(&e.Chart, e.W, e.H)
+		s := figuras.EscenaDeGrafico(&e.Chart, e.W, e.H)
 		marcas := []any{}
-		for _, m := range s.marcas {
+		for _, m := range s.Marcas {
 			marcas = append(marcas, marcaComoLaWeb(m))
 		}
-		return map[string]any{"marcas": marcas, "vacio": s.vacia, "letra": s.letra}
+		return map[string]any{"marcas": marcas, "vacio": s.Vacia, "letra": s.Letra}
 	default:
 		t.Fatalf("sección sin calcular: %s", seccion)
 		return nil

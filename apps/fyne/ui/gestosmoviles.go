@@ -452,18 +452,9 @@ func esControlDeEscritura(o fyne.CanvasObject) bool {
 	return false
 }
 
-// ZonaSinRefresco la implementa un widget con su propio gesto vertical: un toque que
-// EMPIEZA encima nunca es tirar para refrescar, aunque la lista que lo contiene esté
-// arriba del todo. Es el `data-sin-refresco` de `usePullToRefresh` en la web. La usa la
-// hoja del mes del teléfono de Calendar (su asa y su rejilla).
-type ZonaSinRefresco interface {
-	fyne.CanvasObject
-	ZonaSinRefresco()
-}
-
 func bloqueaRefrescoMovil(o fyne.CanvasObject) bool {
 	switch o.(type) {
-	case *BotonFlotante, *Aviso, *AsaArrastre, ZonaSinRefresco:
+	case *BotonFlotante, *Aviso, *AsaArrastre:
 		return true
 	}
 	return false

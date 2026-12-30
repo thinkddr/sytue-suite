@@ -204,7 +204,7 @@ export function BarraMovil({
         {/* El aviso de pendientes: el nombre accesible ya lo dice, el punto es para la
             vista. Va en la esquina del ICONO, no del botón, que con el dedo crece a 44.
             `bg-indicator` y no el primario: sobre la barra de color es el ámbar de la
-            señal del menú; en «Carril», sobre la superficie, su turquesa. */}
+            señal del menú; sobre la superficie, su turquesa. */}
         {menu.aviso ? (
           <span
             aria-hidden="true"

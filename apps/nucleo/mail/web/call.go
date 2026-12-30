@@ -511,26 +511,55 @@ func invokeTemplates(ctx context.Context, r *privateMail.Repository, call Call) 
 	}
 }
 
+// composeInput es lo que manda la web al componer (`composeInput` en privateMailApi.ts).
+type composeInput struct {
+	From        string   `json:"from"`
+	FromName    string   `json:"from_name"`
+	To          []string `json:"to"`
+	Cc          []string `json:"cc"`
+	Bcc         []string `json:"bcc"`
+	Subject     string   `json:"subject"`
+	Text        string   `json:"text"`
+	HTML        string   `json:"html"`
+	InReplyTo   string   `json:"in_reply_to"`
+	References  []string `json:"references"`
+	Draft       bool     `json:"draft"`
+	Attachments []struct {
+		Name string `json:"name"`
+		Type string `json:"type"`
+		Body []byte `json:"body"`
+		CID  string `json:"cid"`
+	} `json:"attachments"`
+}
+
+// salida es el mensaje de lo escrito, desde primary o uno de sus alias.
+func (input composeInput) salida(primary string) (eml.Salida, error) {
+	// Solo con la dirección propia, como sin bóveda (`isCustomFrom` en `/api/send`): en un alias
+	// saldría el nombre de la persona y no el del alias.
+	if !strings.EqualFold(primary, input.From) {
+		input.FromName = ""
+	}
+	outgoing := eml.Salida{De: input.From, DeNombre: input.FromName, Nombres: map[string]string{}, Asunto: input.Subject, Texto: input.Text, HTML: input.HTML, EnRespuestaA: input.InReplyTo, Referencias: input.References, Borrador: input.Draft}
+	for _, campo := range []struct {
+		escrito []string
+		a       *[]string
+	}{{input.To, &outgoing.Para}, {input.Cc, &outgoing.Cc}, {input.Bcc, &outgoing.Cco}} {
+		for _, una := range campo.escrito {
+			ds, err := eml.DireccionesConNombre(una, outgoing.Nombres)
+			if err != nil && !input.Draft { // en un borrador, una a medio escribir se queda fuera
+				return outgoing, err
+			}
+			*campo.a = append(*campo.a, ds...)
+		}
+	}
+	for _, attachment := range input.Attachments {
+		outgoing.Adjuntos = append(outgoing.Adjuntos, eml.Adjunto{Nombre: attachment.Name, Tipo: attachment.Type, Datos: attachment.Body, CID: attachment.CID})
+	}
+	return outgoing, nil
+}
+
 func invokeCompose(ctx context.Context, r *privateMail.Repository, call Call) (any, []byte, error) {
-	input, err := parameters[struct {
-		From        string   `json:"from"`
-		FromName    string   `json:"from_name"`
-		To          []string `json:"to"`
-		Cc          []string `json:"cc"`
-		Bcc         []string `json:"bcc"`
-		Subject     string   `json:"subject"`
-		Text        string   `json:"text"`
-		HTML        string   `json:"html"`
-		InReplyTo   string   `json:"in_reply_to"`
-		References  []string `json:"references"`
-		Draft       bool     `json:"draft"`
-		Attachments []struct {
-			Name string `json:"name"`
-			Type string `json:"type"`
-			Body []byte `json:"body"`
-			CID  string `json:"cid"`
-		} `json:"attachments"`
-	}](call.Params)
+	input, err := parameters[composeInput](call.Params)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -549,21 +578,9 @@ func invokeCompose(ctx context.Context, r *privateMail.Repository, call Call) (a
 	if !strings.EqualFold(primary, input.From) && !slices.ContainsFunc(aliases, func(alias api.MailAlias) bool { return strings.EqualFold(alias.Address, input.From) }) {
 		return nil, nil, api.ErrPrivateMailOperation
 	}
-	outgoing := eml.Salida{De: input.From, DeNombre: input.FromName, Asunto: input.Subject, Texto: input.Text, HTML: input.HTML, EnRespuestaA: input.InReplyTo, Referencias: input.References, Borrador: input.Draft}
-	outgoing.Para, err = eml.Direcciones(strings.Join(input.To, ","))
+	outgoing, err := input.salida(primary)
 	if err != nil {
 		return nil, nil, err
-	}
-	outgoing.Cc, err = eml.Direcciones(strings.Join(input.Cc, ","))
-	if err != nil {
-		return nil, nil, err
-	}
-	outgoing.Cco, err = eml.Direcciones(strings.Join(input.Bcc, ","))
-	if err != nil {
-		return nil, nil, err
-	}
-	for _, attachment := range input.Attachments {
-		outgoing.Adjuntos = append(outgoing.Adjuntos, eml.Adjunto{Nombre: attachment.Name, Tipo: attachment.Type, Datos: attachment.Body, CID: attachment.CID})
 	}
 	body, err := eml.Componer(outgoing, time.Now())
 	if err == nil && int64(len(body)) > r.MessageByteLimit() {

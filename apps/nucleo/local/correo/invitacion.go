@@ -8,21 +8,19 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/hex"
-	"errors"
 	"fmt"
 	"log/slog"
 	"mime"
 	"mime/multipart"
 	"net/mail"
 	"net/textproto"
-	"path"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/emersion/go-ical"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/calendar/event"
+	"git.sytue.eu/sytue/one/apps/nucleo/calendar/invitacion"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
 )
 
@@ -38,116 +36,16 @@ import (
 
 // Respuestas a una invitación (PARTSTAT).
 const (
-	RespuestaSi     = "ACCEPTED"
-	RespuestaQuiza  = "TENTATIVE"
-	RespuestaNo     = "DECLINED"
-	metodoSolicitud = "REQUEST"
+	RespuestaSi    = "ACCEPTED"
+	RespuestaQuiza = "TENTATIVE"
+	RespuestaNo    = "DECLINED"
 )
 
 // ErrSinInvitacion: el mensaje no trae una invitación que se pueda contestar.
-var ErrSinInvitacion = errors.New("correo: el mensaje no trae una invitación")
+var ErrSinInvitacion = invitacion.ErrSin
 
-// Invitacion es el resumen de la invitación que trae un correo.
-type Invitacion struct {
-	UID                            string
-	Resumen, Lugar, Descripcion    string
-	Organizador, NombreOrganizador string
-	Inicio, Fin                    time.Time
-	TodoElDia                      bool
-	// Metodo es el METHOD del calendario: REQUEST es una invitación que se contesta;
-	// CANCEL o PUBLISH solo se enseñan.
-	Metodo string
-	// ICS es el calendario tal como llegó.
-	ICS []byte
-}
-
-// Contestable dice si se ofrece Sí/Quizá/No.
-func (i Invitacion) Contestable() bool {
-	return (i.Metodo == "" || i.Metodo == metodoSolicitud) && i.Organizador != ""
-}
-
-// esCalendario dice si un adjunto es un iCalendar.
-func esCalendario(a eml.Adjunto) bool {
-	t := strings.ToLower(a.Tipo)
-	return t == "text/calendar" || t == "application/ics" || strings.EqualFold(path.Ext(a.Nombre), ".ics")
-}
-
-// LeerInvitacion busca la invitación de un mensaje ya leído. Sin ninguna, false.
-func LeerInvitacion(m eml.Mensaje) (Invitacion, bool) {
-	for _, a := range m.Adjuntos {
-		if !esCalendario(a) || len(a.Datos) == 0 {
-			continue
-		}
-		if inv, err := decodificarInvitacion(a.Datos); err == nil {
-			return inv, true
-		}
-	}
-	return Invitacion{}, false
-}
-
-func decodificarInvitacion(datos []byte) (Invitacion, error) {
-	cal, err := ical.NewDecoder(bytes.NewReader(datos)).Decode()
-	if err != nil {
-		return Invitacion{}, err
-	}
-	ev := evento(cal)
-	if ev == nil {
-		return Invitacion{}, ErrSinInvitacion
-	}
-	inv := Invitacion{ICS: datos}
-	if p := cal.Props.Get(ical.PropMethod); p != nil {
-		inv.Metodo = strings.ToUpper(strings.TrimSpace(p.Value))
-	}
-	texto := func(n string) string { t, _ := ev.Props.Text(n); return strings.TrimSpace(t) }
-	inv.UID, inv.Resumen, inv.Lugar, inv.Descripcion = texto(ical.PropUID), texto(ical.PropSummary), texto(ical.PropLocation), texto(ical.PropDescription)
-	if p := ev.Props.Get(ical.PropOrganizer); p != nil {
-		inv.Organizador = direccionCal(p.Value)
-		inv.NombreOrganizador = p.Params.Get(ical.ParamCommonName)
-	}
-	// Outlook escribe la zona con su nombre de Windows, que go-ical no conoce: la tarjeta
-	// salía sin hora. Solo para leerla: ICS se queda como llegó.
-	for _, n := range []string{ical.PropDateTimeStart, ical.PropDateTimeEnd} {
-		if p := ev.Props.Get(n); p != nil {
-			if iana, ok := event.ZonaDeWindows(p.Params.Get(ical.ParamTimezoneID)); ok {
-				p.Params.Set(ical.ParamTimezoneID, iana)
-			}
-		}
-	}
-	e := &ical.Event{Component: ev}
-	if p := ev.Props.Get(ical.PropDateTimeStart); p != nil {
-		inv.TodoElDia = p.ValueType() == ical.ValueDate
-	}
-	inv.Inicio, _ = e.DateTimeStart(time.Local)
-	inv.Fin, _ = e.DateTimeEnd(time.Local)
-	return inv, nil
-}
-
-// evento es el VEVENT principal: el que no es una excepción (sin RECURRENCE-ID), o el
-// primero.
-func evento(cal *ical.Calendar) *ical.Component {
-	var primero *ical.Component
-	for _, c := range cal.Children {
-		if c.Name != ical.CompEvent {
-			continue
-		}
-		if primero == nil {
-			primero = c
-		}
-		if c.Props.Get(ical.PropRecurrenceID) == nil {
-			return c
-		}
-	}
-	return primero
-}
-
-// direccionCal es el correo de una CAL-ADDRESS (`mailto:ana@example.org`).
-func direccionCal(v string) string {
-	v = strings.TrimSpace(v)
-	if len(v) >= 7 && strings.EqualFold(v[:7], "mailto:") {
-		v = v[7:]
-	}
-	return strings.ToLower(strings.TrimSpace(v))
-}
+// Invitacion es la que trae un correo; se lee igual que en la edición de la suite.
+type Invitacion = invitacion.Invitacion
 
 // RespuestaInvitacion compone, para quien contesta (yo) con partstat:
 //
@@ -166,7 +64,7 @@ func RespuestaInvitacion(inv Invitacion, yo, nombre, partstat string, ahora time
 	if err != nil {
 		return nil, nil, err
 	}
-	ev := evento(cal)
+	ev := invitacion.Evento(cal)
 	if ev == nil {
 		return nil, nil, ErrSinInvitacion
 	}
@@ -206,7 +104,7 @@ func RespuestaInvitacion(inv Invitacion, yo, nombre, partstat string, ahora time
 			continue
 		}
 		ats := c.Props.Values(ical.PropAttendee)
-		i := slices.IndexFunc(ats, func(p ical.Prop) bool { return direccionCal(p.Value) == yo })
+		i := slices.IndexFunc(ats, func(p ical.Prop) bool { return invitacion.Direccion(p.Value) == yo })
 		if i >= 0 {
 			ats[i].Params.Set(ical.ParamParticipationStatus, partstat)
 			ats[i].Params.Del(ical.ParamRSVP)
@@ -277,7 +175,7 @@ func (b *Buzon) Invitacion(ctx context.Context, id string) (Invitacion, error) {
 	if err != nil && len(m.Adjuntos) == 0 {
 		return Invitacion{}, err
 	}
-	inv, ok := LeerInvitacion(m)
+	inv, ok := invitacion.Leer(m)
 	if !ok {
 		return Invitacion{}, ErrSinInvitacion
 	}

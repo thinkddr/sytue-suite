@@ -47,7 +47,9 @@ func ERP(c Comunes, e *api.ERP) widgets.Fuente {
 				color = "#dc2626"
 			}
 			items = append(items, widgets.Item{
-				Title: titulo, Subtitle: primero(a.RegistroEtiqueta, a.Modelo), Badge: a.Vence,
+				Title: titulo, Subtitle: primero(a.RegistroEtiqueta, a.Modelo),
+				// Solo el día, que el widget dice en su idioma («Hoy», «6 dic»); antes, «2026-12-06».
+				StartAt: diaFlotante(a.Vence), AllDay: diaFlotante(a.Vence) > 0,
 				Color: color, Unread: vencida || a.Vence == hoy, Route: RutaTareasERP(),
 				Ref: a.ID, Action: widgets.AccionCompletar,
 			})
@@ -60,4 +62,14 @@ func ERP(c Comunes, e *api.ERP) widgets.Fuente {
 			Items:    widgets.SanitizeItems(items),
 		}, nil
 	}
+}
+
+// diaFlotante es la medianoche UTC de una fecha «AAAA-MM-DD», como la de un evento de día
+// completo: el widget la lee como ese día en cualquier zona. Sin fecha, 0.
+func diaFlotante(fecha string) int64 {
+	dia, err := time.Parse(time.DateOnly, fecha)
+	if err != nil {
+		return 0
+	}
+	return unix(dia)
 }

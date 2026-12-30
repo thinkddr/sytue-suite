@@ -333,8 +333,8 @@ func TestExportSheetShowsValues(t *testing.T) {
 			t.Errorf("una descarga de lectura enseña la fórmula en vez de su valor:\n%s", out)
 		}
 	}
-	if !bytes.Contains(pdf, []byte("(Total | 20,0)")) {
-		t.Errorf("el PDF no lleva la fila con su valor: %q", pdf)
+	if p := textoDePDF(t, pdf); !strings.Contains(p[0], "Total 20,0") {
+		t.Errorf("el PDF no lleva la fila con su valor: %q", p)
 	}
 }
 
@@ -402,6 +402,9 @@ func TestExportPDFAllKinds(t *testing.T) {
 		}
 		if !bytes.Contains(data, []byte("startxref")) {
 			t.Fatalf("%s: sin tabla xref", tc.kind)
+		}
+		if tc.kind != KindDocument { // van comprimidas y con las fuentes dentro
+			data = []byte(strings.Join(textoDePDF(t, data), "\n"))
 		}
 		if !bytes.Contains(data, []byte(tc.token)) {
 			t.Fatalf("%s: el PDF no contiene el texto %q", tc.kind, tc.token)

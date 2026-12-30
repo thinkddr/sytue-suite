@@ -70,6 +70,9 @@ type Selector struct {
 	Alto     float32
 	Invalida bool
 	AlElegir func(int)
+	// AlEnfocar avisa de que el foco ha entrado o salido, para quien pinta alrededor de él
+	// (el pelo de la fila «De» del redactor de Mail). Nil, a nadie.
+	AlEnfocar func(bool)
 	// Rotulo es el `aria-label`, YA traducido: el nombre del `<select>` cuando no lo da
 	// una `<label>` («Canal para el bot»). Vacío: se anuncia el valor elegido.
 	Rotulo string
@@ -266,7 +269,7 @@ func (s *Selector) Alternar() {
 	if c == nil || len(s.Opciones) == 0 || s.inerte {
 		return
 	}
-	hoja := EsTactil() && enHoja(c.Size())
+	hoja := EsTactil() && enHoja(AreaUtil(c))
 	lista := s.listaConModo(hoja)
 	// Por `panel` y no por `s.abierto`, que al cerrarse es nil: a la capa se le puede pedir
 	// sitio con la lista ya cerrada.
@@ -315,7 +318,13 @@ func (s *Selector) elegir(i int) {
 }
 
 // FocusGained enciende el aro.
-func (s *Selector) FocusGained() { s.enfocado = true; s.Refresh() }
+func (s *Selector) FocusGained() { s.enfocado = true; s.Refresh(); s.avisarFoco() }
+
+func (s *Selector) avisarFoco() {
+	if s.AlEnfocar != nil {
+		s.AlEnfocar(s.enfocado)
+	}
+}
 
 // FocusLost lo apaga y cierra la lista: un desplegable abierto sin foco es un panel
 // huérfano flotando sobre la pantalla.
@@ -326,6 +335,7 @@ func (s *Selector) FocusLost() {
 		s.abierto = nil
 	}
 	s.Refresh()
+	s.avisarFoco()
 }
 
 // TypedRune abre la lista con la barra espaciadora, como un `<select>` del navegador.
@@ -807,7 +817,10 @@ func (s *Selector) radio() float32 {
 func (s *Selector) colores(v tema.Variante) (relleno, borde, texto, pista color.NRGBA) {
 	t := TintasDe(s, v)
 	detras := t.Fondo(s.Sobre)
-	relleno, borde, texto, pista = colorCampo(t, s.Invalida, s.encima, s.inerte, detras)
+	relleno, borde, texto, _ = colorCampo(t, s.Invalida, s.encima, s.inerte, detras)
+	// `text-primary-text` en la flecha. Es hermana del `<select>` y no hija, así que el
+	// `disabled:opacity-50` no la alcanza: apagado, sigue con su color.
+	pista = t.Color("primary-text")
 	if p := s.Propio; p != nil {
 		// La flecha del `<select>` nativo se pinta con `currentColor`: la tinta del texto
 		// (medido en Chromium, en claro y en oscuro), no la pista tenue de Form.tsx.

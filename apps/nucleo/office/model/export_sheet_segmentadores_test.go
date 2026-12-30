@@ -198,8 +198,8 @@ func TestSegmentadoresConNombresRepetidosYSinSitio(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, sg := range segmentadoresDe(t, modelo) {
-		if sg.Col == 2 && (sg.X == nil || *sg.X != 4*anchoCeldaPx || *sg.Y != 0) {
-			t.Errorf("el que no tenía sitio va a %v,%v y no a la derecha de la tabla", sg.X, sg.Y)
+		if sg.Col == 2 && (sg.X == nil || *sg.X != anchoCabeceraPx+4*anchoCeldaPx || *sg.Y != altoCeldaPx) {
+			t.Errorf("el que no tenía sitio va a %v,%v y no a la derecha de la tabla", *sg.X, *sg.Y)
 		}
 	}
 }

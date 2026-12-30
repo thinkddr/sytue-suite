@@ -11,30 +11,18 @@ import { useCallback, useContext, useEffect, useMemo, useState } from 'preact/ho
 import {
   COLOR_KEY,
   DEFAULT_COLOR,
-  DEFAULT_FORMA,
-  FORMA_KEY,
   ORG_COLOR_KEY,
-  ORG_FORMA_KEY,
   STORAGE_KEY,
   THEME_COLORS,
-  THEME_FORMAS,
   applyThemeColor,
-  applyThemeForma,
   applyThemeMode,
   readThemePreference,
   type ThemeColor,
-  type ThemeForma,
   type ThemeMode,
 } from './init.js';
 import { observeThemePreference, saveThemePreference } from './preference.js';
-export type { ThemeColor, ThemeForma, ThemeMode } from './init.js';
-export {
-  DEFAULT_COLOR,
-  DEFAULT_FORMA,
-  THEME_COLORS,
-  THEME_FORMAS,
-  themeColorSwatch,
-} from './init.js';
+export type { ThemeColor, ThemeMode } from './init.js';
+export { DEFAULT_COLOR, THEME_COLORS, themeColorSwatch } from './init.js';
 export type ResolvedTheme = 'light' | 'dark' | 'translucent';
 export { themeInitScript } from './init.js';
 
@@ -51,11 +39,6 @@ interface ThemeContextValue {
   orgColor: ThemeColor;
   /** Con `null` olvida la elección y vuelve a seguir a su organización. */
   setColor: (color: ThemeColor | null) => void;
-  /** La forma en vigor, y lo mismo que con el color. */
-  forma: ThemeForma;
-  formaChoice: ThemeForma | null;
-  orgForma: ThemeForma;
-  setForma: (forma: ThemeForma | null) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -83,9 +66,9 @@ function leerEje<T extends string>(
 }
 
 /**
- * Un eje que la organización puede fijar por defecto —el color, la forma—: manda la
- * persona; si no ha elegido, su organización; si no, la casa. Es el mismo orden que
- * aplica el script del primer pintado, y aquí va UNA vez para los dos ejes.
+ * Un eje que la organización puede fijar por defecto —el color—: manda la persona; si no
+ * ha elegido, su organización; si no, la casa. Es el mismo orden que aplica el script del
+ * primer pintado.
  */
 function useEje<T extends string>(
   key: string,
@@ -127,7 +110,6 @@ export function ThemeProvider({ children, defaultMode = 'system' }: ThemeProvide
   );
   const [systemDark, setSystemDark] = useState<boolean>(() => prefersDark());
   const color = useEje(COLOR_KEY, ORG_COLOR_KEY, THEME_COLORS, DEFAULT_COLOR, applyThemeColor);
-  const forma = useEje(FORMA_KEY, ORG_FORMA_KEY, THEME_FORMAS, DEFAULT_FORMA, applyThemeForma);
 
   const setMode = useCallback((next: ThemeMode) => {
     setModeState(next);
@@ -175,25 +157,8 @@ export function ThemeProvider({ children, defaultMode = 'system' }: ThemeProvide
       colorChoice: color.elegido,
       orgColor: color.org,
       setColor: color.elegir,
-      forma: forma.valor,
-      formaChoice: forma.elegido,
-      orgForma: forma.org,
-      setForma: forma.elegir,
     }),
-    [
-      mode,
-      resolved,
-      setMode,
-      toggle,
-      color.valor,
-      color.elegido,
-      color.org,
-      color.elegir,
-      forma.valor,
-      forma.elegido,
-      forma.org,
-      forma.elegir,
-    ],
+    [mode, resolved, setMode, toggle, color.valor, color.elegido, color.org, color.elegir],
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

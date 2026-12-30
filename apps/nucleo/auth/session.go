@@ -57,10 +57,9 @@ type guardado struct {
 	// Org es la organización activa al guardar: sin red al arrancar no hay access token,
 	// y lo que se guarda sin conexión va por persona Y organización.
 	Org string `json:"org,omitempty"`
-	// OrgColor y OrgForma son la apariencia por defecto de esa organización (ver
-	// Tokens): se guardan para pintar bien desde el primer fotograma, sin red.
+	// OrgColor es el color por defecto de esa organización (ver
+	// Tokens): se guarda para pintar bien desde el primer fotograma, sin red.
 	OrgColor string `json:"org_color,omitempty"`
-	OrgForma string `json:"org_forma,omitempty"`
 	// Guardado es cuándo se escribió, en nanosegundos Unix: en un Linux que ha tenido la
 	// sesión a ratos en el llavero y a ratos en el fichero cifrado, manda la más nueva.
 	Guardado int64 `json:"guardado,omitempty"`
@@ -76,7 +75,7 @@ type guardado struct {
 func serializar(t Tokens) ([]byte, error) {
 	g := guardado{
 		Refresh: t.Refresh, Issuer: t.Issuer, Cliente: t.Cliente, Subject: t.Subject, Org: organizacionDe(t),
-		OrgColor: t.OrgColor, OrgForma: t.OrgForma, Guardado: time.Now().UnixNano(),
+		OrgColor: t.OrgColor, Guardado: time.Now().UnixNano(),
 	}
 	// Sin refresh no hay sesión que guardar, y la clave no sobrevive a la sesión.
 	if t.Refresh != "" && t.Desbloqueo.valida() {
@@ -99,7 +98,7 @@ func recuperarConInstante(crudo []byte) (Tokens, int64, error) {
 	}
 	t := Tokens{
 		Refresh: g.Refresh, Issuer: g.Issuer, Cliente: g.Cliente, Subject: g.Subject, Organizacion: g.Org,
-		OrgColor: nombreDeApariencia(g.OrgColor), OrgForma: nombreDeApariencia(g.OrgForma),
+		OrgColor: nombreDeColor(g.OrgColor),
 	}
 	if len(g.Desbloqueo) == recoverywrap.UnlockKeyLen {
 		t.Desbloqueo = &Desbloqueo{Clave: g.Desbloqueo, Legado: g.Legado}
@@ -152,12 +151,11 @@ type Tokens struct {
 	// Organizacion es la última organización conocida, la que se guarda al lado del
 	// `sub`: sin red, al arrancar no hay access token del que leerla.
 	Organizacion string `json:"organizacion,omitempty"`
-	// OrgColor y OrgForma son el color y la forma por defecto de la organización, que fija
-	// su administrador; vacíos si son los de la casa. Sytue ID los manda SOLO en el ID
-	// token (reclamos `org_color` y `org_forma`), y son lo que pinta quien no ha elegido
-	// los suyos. La web los recibe igual y su BFF los deja en una cookie.
+	// OrgColor es el color por defecto de la organización, que fija su administrador;
+	// vacío si es el de la casa. Sytue ID lo manda SOLO en el ID token (reclamo
+	// `org_color`), y es lo que pinta quien no ha elegido el suyo. La web lo recibe igual
+	// y su BFF lo deja en una cookie.
 	OrgColor string `json:"org_color,omitempty"`
-	OrgForma string `json:"org_forma,omitempty"`
 	// Desbloqueo es la clave de desbloqueo del cifrado de Subject (ADR 0084). No sale de
 	// este proceso salvo al almacén seguro del sistema, con la sesión (`json:"-"`). Es un
 	// puntero a un valor que no se modifica: así Tokens sigue siendo comparable.
@@ -198,9 +196,9 @@ func (d *Desbloqueo) borrar() {
 	}
 }
 
-// nombreDeApariencia deja pasar solo un nombre de color o de forma: letras minúsculas, o
+// nombreDeColor deja pasar solo un nombre de color: letras minúsculas, o
 // nada. Es la misma regla con la que la web lo lleva a una cookie.
-func nombreDeApariencia(v string) string {
+func nombreDeColor(v string) string {
 	if v == "" || len(v) > 16 {
 		return ""
 	}
@@ -335,21 +333,21 @@ func (s *Session) AdoptarCon(ctx context.Context, t Tokens) error {
 	return s.poner(t)
 }
 
-// PonerApariencia apunta la apariencia de la organización que OTRA app de la suite ha
+// PonerColorDeOrg apunta el color de la organización que OTRA app de la suite ha
 // dejado guardada con la sesión al entrar: esta todavía no ha renovado, y sin esto
 // seguiría pintando la de antes hasta que lo hiciera.
-func (s *Session) PonerApariencia(colorSuite, forma string) {
+func (s *Session) PonerColorDeOrg(colorSuite string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.tokens.OrgColor, s.tokens.OrgForma = nombreDeApariencia(colorSuite), nombreDeApariencia(forma)
+	s.tokens.OrgColor = nombreDeColor(colorSuite)
 }
 
-// Apariencia son el color y la forma por defecto de la organización de la sesión, o
-// vacíos si son los de la casa o no hay sesión.
-func (s *Session) Apariencia() (colorSuite, forma string) {
+// ColorDeOrg es el color por defecto de la organización de la sesión, o vacío si es el de
+// la casa o no hay sesión.
+func (s *Session) ColorDeOrg() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.tokens.OrgColor, s.tokens.OrgForma
+	return s.tokens.OrgColor
 }
 
 // Subject es el `sub` de la persona, o "" sin sesión. Es el dueño de lo que se guarda
@@ -442,7 +440,7 @@ func (s *Session) Sincronizar(t Tokens) {
 	s.tokens.Refresh = t.Refresh
 	s.tokens.Issuer, s.tokens.Cliente = t.Issuer, t.Cliente
 	s.tokens.Organizacion = t.Organizacion
-	s.tokens.OrgColor, s.tokens.OrgForma = t.OrgColor, t.OrgForma
+	s.tokens.OrgColor = t.OrgColor
 	if t.Desbloqueo.valida() {
 		s.tokens.Desbloqueo = t.Desbloqueo
 	}
@@ -663,7 +661,7 @@ func Compartida(renovar Renewer, cargar func() (Tokens, error), guardar func(Tok
 			actuales.Refresh, actuales.Subject = guardados.Refresh, guardados.Subject
 			actuales.Issuer, actuales.Cliente = guardados.Issuer, guardados.Cliente
 			actuales.Organizacion = guardados.Organizacion
-			actuales.OrgColor, actuales.OrgForma = guardados.OrgColor, guardados.OrgForma
+			actuales.OrgColor = guardados.OrgColor
 			if guardados.Desbloqueo.valida() || !mismaCuenta {
 				actuales.Desbloqueo = guardados.Desbloqueo
 			}
@@ -698,7 +696,7 @@ func conservar(nuevos, viejos Tokens) Tokens {
 	}
 	// Con ID token, lo que diga —vacío es «la de la casa»—; sin él, lo que se sabía.
 	if !nuevos.conIDToken {
-		nuevos.OrgColor, nuevos.OrgForma = viejos.OrgColor, viejos.OrgForma
+		nuevos.OrgColor = viejos.OrgColor
 	}
 	// Una renovación no trae la clave de desbloqueo: sigue la de la misma persona.
 	if !nuevos.Desbloqueo.valida() && nuevos.Subject == viejos.Subject &&

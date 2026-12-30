@@ -357,21 +357,26 @@ func (c *Copia) escribir() error {
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(c.ruta), 0o700); err != nil {
-		return err
-	}
-	// Escribir aparte y renombrar: un corte a medias no deja el registro roto.
-	tmp := c.ruta + ".nuevo"
-	if err := os.WriteFile(tmp, datos, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, c.ruta); err != nil {
+	if err := escribirAparte(c.ruta, datos); err != nil {
 		return err
 	}
 	c.f.Serie = nuevo.Serie
 	// Si no se deja borrar da igual: sus líneas son de la serie anterior.
 	_ = os.Remove(c.ruta + sufijoDiario)
 	return nil
+}
+
+// escribirAparte deja esos datos en ese fichero de la app, que hace si no está. Se escriben al lado y
+// se renombra: un corte a medias no deja uno roto.
+func escribirAparte(ruta string, datos []byte) error {
+	if err := os.MkdirAll(filepath.Dir(ruta), 0o700); err != nil {
+		return err
+	}
+	tmp := ruta + ".nuevo"
+	if err := os.WriteFile(tmp, datos, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, ruta)
 }
 
 // con ejecuta f con el registro de la cuenta y el cerrojo cogido.

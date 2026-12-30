@@ -352,11 +352,7 @@
     "other": "Sérsníða · {count} falin"
   },
   "launcher.disabled": "Óvirkt",
-  "launcher.greeting.afternoon": "Góðan dag",
-  "launcher.greeting.evening": "Gott kvöld",
-  "launcher.greeting.morning": "Góðan daginn",
   "launcher.heading": "Forritin þín",
-  "launcher.more": "Meira",
   "launcher.noActivity": "Engin nýleg virkni",
   "launcher.orgOnlyHelp": "Nánar",
   "launcher.orgOnlyHelpAria": "Nánar: {name}",

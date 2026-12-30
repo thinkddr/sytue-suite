@@ -13,18 +13,18 @@ export const editor = {
   'editor.conflict.cancel': 'Zrušiť',
   'editor.conflict.overwrite': 'Prepísať',
   'editor.conflict.reload': 'Znova načítať koncept',
-  'editor.bases.insert': 'Tabuľka zo Sytue Bases',
+  'editor.bases.insert': 'Tabuľka zo Sytue Dashboards',
   'editor.bases.desc': 'Záznamy pohľadu v aktuálnom stave',
-  'editor.bases.title': 'Tabuľka zo Sytue Bases',
+  'editor.bases.title': 'Tabuľka zo Sytue Dashboards',
   'editor.bases.prompt':
     'Vložte token pripojenia len na čítanie udeleného pre Sytue Webs. Údaje z tohto pohľadu sa stanú súčasťou obsahu webu a po publikovaní budú verejné.',
   'editor.bases.confirm': 'Načítať pohľad',
   'editor.bases.invalid':
     'Toto pripojenie nie je pre Sytue Webs platné: mohlo byť odvolané, vypršalo alebo bolo udelené inému produktu či organizácii.',
   'editor.bases.large':
-    'Pohľad sa nezmestí do tabuľky na webe (najviac 50 riadkov a 8 stĺpcov). Zúžte ho v Sytue Bases.',
-  'editor.bases.forbidden': 'Načítať údaje zo Sytue Bases na web môže iba správa organizácie.',
-  'editor.bases.generic': 'Údaje zo Sytue Bases sa nepodarilo načítať. Skúste to znova.',
+    'Pohľad sa nezmestí do tabuľky na webe (najviac 50 riadkov a 8 stĺpcov). Zúžte ho v Sytue Dashboards.',
+  'editor.bases.forbidden': 'Načítať údaje zo Sytue Dashboards na web môže iba správa organizácie.',
+  'editor.bases.generic': 'Údaje zo Sytue Dashboards sa nepodarilo načítať. Skúste to znova.',
   'editor.pages.title': 'Stránky webu ({count})',
   'editor.pages.add': 'Pridať',
   'editor.pages.new_title': 'Názov novej stránky',

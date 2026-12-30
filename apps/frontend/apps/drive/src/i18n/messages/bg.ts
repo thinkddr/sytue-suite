@@ -300,7 +300,7 @@ export const bg: AppCatalog<typeof en> = {
   'files.doc.created': 'Документът е създаден.',
   'files.doc.createdWhere': 'Ще го намерите в „Документи“ в страничната лента.',
   'files.doc.failed': 'Документът не можа да бъде създаден.',
-  'files.new.bases': 'Изглед от Sytue Bases',
+  'files.new.bases': 'Изглед от Sytue Dashboards',
   'files.bases.prompt':
     'Поставете токена на връзка само за четене, предоставена за Sytue Drive. Изгледът ще бъде записан в тази папка като CSV.',
   'files.bases.confirm': 'Експортиране тук',

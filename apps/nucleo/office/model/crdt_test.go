@@ -6,6 +6,8 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"math/rand/v2"
+	"reflect"
 	"testing"
 )
 
@@ -154,5 +156,62 @@ func TestUnInsertQueEntraEsUnCaracter(t *testing.T) {
 	var s State
 	if _, err := s.Apply(op(`"abc"`)); err != nil {
 		t.Fatalf("un registro antiguo con un insert de varios caracteres deja de abrirse: %v", err)
+	}
+}
+
+// TestEnLoteDaLoMismoQueUnaAUna: el índice no cambia el resultado, con operaciones repetidas,
+// borrados de lo que aún no ha llegado y lotes cortos que no llegan a tenerlo.
+//
+// VISTO EN ROJO sin anotar en el índice lo que se añade.
+func TestEnLoteDaLoMismoQueUnaAUna(t *testing.T) {
+	azar := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: datos de prueba repetibles
+	for _, n := range []int{3, 40, 600} {
+		ops := make([]Op, n)
+		for i := range ops {
+			d := Dot{Actor: string(rune('a' + azar.IntN(3))), Counter: 1 + azar.Uint64N(uint64(n)/2+1)}
+			switch azar.IntN(5) {
+			case 0:
+				ops[i] = Op{Kind: OpDelete, Dot: d, Target: &d, Lamport: uint64(i + 1)}
+			case 1:
+				ops[i] = Op{Kind: OpSet, Dot: d, Key: "k", Value: json.RawMessage(`"v"`), Lamport: azar.Uint64N(9)}
+			default:
+				after := Dot{Actor: "a", Counter: azar.Uint64N(uint64(n))}
+				ops[i] = Op{Kind: OpInsert, Dot: d, After: &after, Value: json.RawMessage(`"x"`), Lamport: uint64(i + 1)}
+			}
+		}
+		una, enLote := NewState(), NewState()
+		lote := enLote.EnLote()
+		for i, op := range ops {
+			a, errA := una.Apply(op)
+			b, errB := lote.Apply(op)
+			if a != b || (errA == nil) != (errB == nil) {
+				t.Fatalf("%d operaciones, la %d: %v %v y en lote %v %v", n, i, a, errA, b, errB)
+			}
+		}
+		if !reflect.DeepEqual(una, enLote) {
+			t.Errorf("%d operaciones: el estado en lote es otro", n)
+		}
+	}
+}
+
+// TestUnaCopiaNoTocaElOriginal: lo que se aplica a la copia de un estado se queda en ella.
+//
+// VISTO EN ROJO copiando la secuencia o los registros sin clonarlos.
+func TestUnaCopiaNoTocaElOriginal(t *testing.T) {
+	s := NewState()
+	d := Dot{Actor: "a", Counter: 1}
+	aplicar := func(s *State, op Op) {
+		t.Helper()
+		if _, err := s.Apply(op); err != nil {
+			t.Fatal(err)
+		}
+	}
+	aplicar(s, Op{Kind: OpInsert, Dot: d, Value: json.RawMessage(`"x"`), Lamport: 1})
+	aplicar(s, Op{Kind: OpSet, Dot: d, Key: "k", Value: json.RawMessage(`"antes"`), Lamport: 1})
+	c := s.Clone()
+	aplicar(c, Op{Kind: OpDelete, Dot: Dot{Actor: "a", Counter: 2}, Target: &d, Lamport: 2})
+	aplicar(c, Op{Kind: OpSet, Dot: d, Key: "k", Value: json.RawMessage(`"después"`), Lamport: 2})
+	if s.Elements[0].Deleted || s.ContentString("k") != "antes" || !c.Elements[0].Deleted || c.ContentString("k") != "después" {
+		t.Errorf("original %+v, copia %+v", s, c)
 	}
 }

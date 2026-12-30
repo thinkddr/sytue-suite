@@ -34,10 +34,15 @@ func avisoImportar(idioma, clave string) string {
 			panic("domain: import_avisos.json: " + err.Error()) // lo atrapa el test, nunca llega a producción
 		}
 	})
+	return enIdioma(avisos, idioma, clave)
+}
+
+// enIdioma busca la clave en el idioma pedido y, si falta, en inglés.
+func enIdioma(textos map[string]map[string]string, idioma, clave string) string {
 	base, _, _ := strings.Cut(strings.ToLower(strings.TrimSpace(idioma)), "-")
 	base, _, _ = strings.Cut(base, "_")
-	if s, ok := avisos[base][clave]; ok {
+	if s, ok := textos[base][clave]; ok {
 		return s
 	}
-	return avisos["en"][clave]
+	return textos["en"][clave]
 }

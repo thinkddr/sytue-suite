@@ -4,6 +4,7 @@
 package model
 
 import (
+	"cmp"
 	"encoding/xml"
 	"math"
 	"slices"
@@ -12,17 +13,17 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // El AUTOFILTRO de una hoja de Calcus con sus CONDICIONES (`SheetAutoFilter.cond` y
 // `.excl` del editor, sheets/filtro.ts): mayor/menor/entre, contiene/empieza/termina,
-// vacías, N superiores/inferiores, por encima/debajo de la media y los valores excluidos.
+// vacías, N superiores/inferiores, por encima/debajo de la media, por el color que se ve, por el
+// icono del formato condicional y los valores excluidos.
 // Aquí se traducen a lo que escribe Excel (`<autoFilter>` con `<filterColumn>`) y de
 // vuelta, y se aplican a las filas (`hidden="1"`): Excel NO reaplica el filtro al abrir,
 // así que sin las filas ocultas el libro llegaría con el embudo puesto y todo a la vista.
 //
-// Lo que no tiene equivalente se queda fuera, sin romper el resto: el filtro por COLOR
-// (pide un `dxf` en styles.xml, y el export no escribe estilos de celda todavía).
 // Las VISTAS de filtro son personales y no están en el modelo: no viajan aquí.
 
 // sheetAutoFilter es el `SheetAutoFilter` del editor (fila y columnas en base 0).
@@ -42,7 +43,11 @@ type filterCond struct {
 	N       int    `json:"n,omitempty"`
 	Percent bool   `json:"percent,omitempty"`
 	Color   string `json:"color,omitempty"`
+	Icon    string `json:"icon,omitempty"` // «juego:nivel»
 }
+
+// porLoVisto dice si mira el color o el icono de la celda, y no su valor.
+func (c filterCond) porLoVisto() bool { return c.Op == "fill" || c.Op == "fontColor" || c.Op == "icon" }
 
 // operandoFiltro es `filterOperand` de sheets/filtro.ts: el operando de una condición
 // como número, y si se tecleó como fecha («01/03/2026», «2026-03-01»), su serial, que es
@@ -80,10 +85,12 @@ func parseNumES(s string) (float64, bool) {
 	return n, err == nil && !math.IsInf(n, 0)
 }
 
-// celdaFiltro es una celda del cuerpo de una columna filtrada: su valor calculado.
+// celdaFiltro es una celda del cuerpo de una columna filtrada: su valor calculado y, si la
+// condición lo mira, el color o el icono que se ve en ella.
 type celdaFiltro struct {
 	v     formula.Value
 	texto string
+	visto string
 }
 
 // columnaFiltro es lo que se calcula UNA vez de una condición y su columna: los operandos
@@ -148,6 +155,10 @@ func (f columnaFiltro) pasa(x celdaFiltro) bool {
 		return f.texto(bajo)
 	case "blank", "notBlank":
 		return (x.texto == "") == (f.c.Op == "blank")
+	case "fill", "fontColor":
+		return f.c.Color != "" && strings.EqualFold(x.visto, f.c.Color)
+	case "icon":
+		return f.c.Icon != "" && x.visto == f.c.Icon
 	}
 	return f.estadistica(n, esNum)
 }
@@ -174,8 +185,7 @@ func (f columnaFiltro) texto(bajo string) bool {
 	return strings.HasSuffix(bajo, f.a)
 }
 
-// estadistica: N superiores/inferiores y sobre/bajo la media; el color no se evalúa aquí
-// (ver la cabecera del fichero) y no filtra.
+// estadistica: N superiores/inferiores y sobre/bajo la media.
 func (f columnaFiltro) estadistica(n float64, esNum bool) bool {
 	switch f.c.Op {
 	case "top":
@@ -198,24 +208,24 @@ func (f columnaFiltro) igual(n float64, esNum bool, bajo string) bool {
 }
 
 func (f columnaFiltro) compara(n float64, esNum bool, bajo string) bool {
-	var cmp int
+	var orden int
 	switch {
 	case esNum && f.aOK:
-		cmp = compararNum(n, f.aNum)
+		orden = compararNum(n, f.aNum)
 	case bajo == "" || esNum != f.aOK:
 		return false // texto contra número: no se ordenan
 	default:
-		cmp = strings.Compare(bajo, f.a)
+		orden = strings.Compare(bajo, f.a)
 	}
 	switch f.c.Op {
 	case "gt":
-		return cmp > 0
+		return orden > 0
 	case "ge":
-		return cmp >= 0
+		return orden >= 0
 	case "lt":
-		return cmp < 0
+		return orden < 0
 	}
-	return cmp <= 0
+	return orden <= 0
 }
 
 // pasaCondicion dice, para cada celda, si pasa la condición (true = se ve). Es
@@ -249,6 +259,60 @@ type filtroCalculado struct {
 	ocultas      map[int]bool     // filas (base 1) que el filtro esconde
 	visibles     map[int][]string // por columna con exclusiones: valores distintos que SE VEN
 	vacioVisible map[int]bool     // y si las vacías se ven
+	dxf          map[int]int      // por columna filtrada por color, su formato (conColores)
+}
+
+// filtrar apunta, al importar, una fila (base 0) que el fichero trae escondida por su filtro: no ocupa
+// sitio, y de eso depende dónde caen las figuras y los gráficos.
+func (sd *sheetData) filtrar(fila int) {
+	if sd.filtro == nil {
+		sd.filtro = &filtroCalculado{ocultas: map[int]bool{}}
+	}
+	if len(sd.filtro.ocultas) < maxFilasEsquema {
+		sd.filtro.ocultas[fila+1] = true
+	}
+}
+
+// conColores da su `dxf` a cada columna filtrada por color, que es como lo guarda Excel.
+func (fc *filtroCalculado) conColores(af *sheetAutoFilter, st *xlsxStyles) *filtroCalculado {
+	if fc == nil {
+		return nil
+	}
+	fc.dxf = map[int]int{}
+	for clave, cond := range af.Cond {
+		c, ok := columnaDelFiltro(af, clave)
+		color := colorHex(cond.Color)
+		if !ok || color == "" {
+			continue
+		}
+		switch cond.Op {
+		case "fill":
+			fc.dxf[c] = st.dxfFor(color, "")
+		case "fontColor":
+			fc.dxf[c] = st.dxfFor("", color)
+		}
+	}
+	return fc
+}
+
+// loVisto da el color o el icono que se ve en una celda (en base 0), como `estiloVisto` de la web:
+// el del formato condicional, sin las escalas de color, o el puesto a mano.
+func loVisto(sd sheetData, eng *formula.Engine, hoja string, topeC, topeF int) func(op string, c, f int) string {
+	reglas := sanearLista(slices.DeleteFunc(slices.Clone(sd.CondFormats), func(r condRule) bool { return r.Kind == "colorScale" }), aspecto.ReglaCruda.Sanear)
+	mapa := aspecto.Condicionales(eng, hoja, reglas, func(c, f int) formula.Value { return eng.ValueAt(hoja, c, f) }, topeC, topeF, aspecto.SerialDeHoy())
+	return func(op string, c, f int) string {
+		e, d := sd.Styles[A1Ref(f+1, c+1)], mapa[aspecto.Celda{C: c, F: f}]
+		if d == nil {
+			d = &aspecto.Decoracion{}
+		}
+		switch op {
+		case "fill":
+			return cmp.Or(d.Relleno, e.Fill)
+		case "fontColor":
+			return cmp.Or(d.Tinta, e.Color)
+		}
+		return d.Icono
+	}
 }
 
 // ultimaFilaDelFiltro es la última fila (base 1) con algún dato en las columnas del filtro.
@@ -297,10 +361,17 @@ func calcularFiltro(af *sheetAutoFilter, sd sheetData, eng *formula.Engine, hoja
 	}
 	for clave, cond := range af.Cond {
 		c, ok := columnaDelFiltro(af, clave)
-		if !ok || cond.Op == "fill" || cond.Op == "fontColor" {
+		if !ok {
 			continue
 		}
-		for i, pasa := range pasaCondicion(cond, cuerpo(c)) {
+		celdas := cuerpo(c)
+		if cond.porLoVisto() {
+			visto := loVisto(sd, eng, hoja, af.C2+1, ultima)
+			for i := range celdas {
+				celdas[i].visto = visto(cond.Op, c, cab+i)
+			}
+		}
+		for i, pasa := range pasaCondicion(cond, celdas) {
 			if !pasa {
 				ocultar(i)
 			}
@@ -331,9 +402,10 @@ func (fc *filtroCalculado) excluir(col int, excluidos []string, cuerpo []celdaFi
 	fc.visibles[col] = distintos
 }
 
-// valorXlsx es un operando como lo lee Excel: el número en notación plana, o el texto.
+// valorXlsx es un operando como lo lee Excel: el número en notación plana (el de serie, si es
+// una fecha), o el texto.
 func valorXlsx(s string) string {
-	if n, ok := parseNumES(s); ok {
+	if n, ok := operandoFiltro(s); ok {
 		return strconv.FormatFloat(n, 'f', -1, 64)
 	}
 	return strings.TrimSpace(s)
@@ -354,9 +426,9 @@ var operadorCmpXlsx = map[string]string{
 	"gt": "greaterThan", "ge": "greaterThanOrEqual", "lt": "lessThan", "le": "lessThanOrEqual",
 }
 
-// criterioXlsx es lo que va dentro del `<filterColumn>` para una condición, o "" si Excel no
-// tiene equivalente (el color).
-func criterioXlsx(cond filterCond) string {
+// criterioXlsx es lo que va dentro del `<filterColumn>` para una condición; `dxf` es el formato
+// con el color de las que van por él.
+func criterioXlsx(cond filterCond, dxf int) string {
 	a, b := valorXlsx(cond.A), valorXlsx(cond.B)
 	txt := comodinesXlsx.Replace(a)
 	custom := func(items ...string) string { return `<customFilters>` + strings.Join(items, "") + `</customFilters>` }
@@ -368,6 +440,11 @@ func criterioXlsx(cond filterCond) string {
 	case "ne":
 		return custom(clienteXlsx("notEqual", txt))
 	case "between":
+		if desde, ok := operandoFiltro(cond.A); ok {
+			if hasta, ok := operandoFiltro(cond.B); ok && hasta < desde {
+				a, b = b, a // aquí da igual el orden de los dos; en Excel, no
+			}
+		}
 		return `<customFilters and="1">` + clienteXlsx("greaterThanOrEqual", a) + clienteXlsx("lessThanOrEqual", b) + `</customFilters>`
 	case "notBetween":
 		return custom(clienteXlsx("lessThan", a), clienteXlsx("greaterThan", b))
@@ -389,6 +466,21 @@ func criterioXlsx(cond filterCond) string {
 		return `<dynamicFilter type="aboveAverage"/>`
 	case "belowAvg":
 		return `<dynamicFilter type="belowAverage"/>`
+	}
+	return criterioDeAspectoXlsx(cond, dxf)
+}
+
+// criterioDeAspectoXlsx es criterioXlsx para las condiciones que van por lo que se ve.
+func criterioDeAspectoXlsx(cond filterCond, dxf int) string {
+	switch cond.Op {
+	case "fill":
+		return `<colorFilter dxfId="` + strconv.Itoa(dxf) + `"/>`
+	case "fontColor":
+		return `<colorFilter dxfId="` + strconv.Itoa(dxf) + `" cellColor="0"/>`
+	case "icon":
+		if juego, nivel, ok := strings.Cut(cond.Icon, ":"); ok && iconosXlsx[juego] != "" {
+			return `<iconFilter iconSet="` + iconosXlsx[juego] + `" iconId="` + xmlEscape(nivel) + `"/>`
+		}
 	}
 	return ""
 }
@@ -432,7 +524,9 @@ func autoFilterXlsx(af *sheetAutoFilter, fc *filtroCalculado, ref rango) string 
 		if len(af.Excl[clave]) > 0 {
 			criterio = valoresXlsx(fc.visibles[c], fc.vacioVisible[c])
 		} else if cond, ok := af.Cond[clave]; ok {
-			criterio = criterioXlsx(cond)
+			if dxf, hay := fc.dxf[c]; hay || cond.Op != "fill" && cond.Op != "fontColor" {
+				criterio = criterioXlsx(cond, dxf)
+			}
 		}
 		if criterio != "" {
 			cols.WriteString(`<filterColumn colId="` + strconv.Itoa(id) + `">` + criterio + `</filterColumn>`)
@@ -472,6 +566,33 @@ type xlsxFilterCol struct {
 	Dynamic *struct {
 		Type string `xml:"type,attr"`
 	} `xml:"dynamicFilter"`
+	Color *struct {
+		Dxf   int    `xml:"dxfId,attr"`
+		Celda string `xml:"cellColor,attr"` // "0", la letra; si no, el relleno
+	} `xml:"colorFilter"`
+	Icono *struct {
+		Juego string `xml:"iconSet,attr"`
+		ID    string `xml:"iconId,attr"` // sin él, las celdas sin icono
+	} `xml:"iconFilter"`
+}
+
+// iconoDeXlsx es el icono del editor que hace las veces del `id` de un juego de Excel, que los hay
+// de cuatro y de cinco: «juego:nivel», o "".
+func iconoDeXlsx(juego, id string) string {
+	n, err := strconv.Atoi(id)
+	if err != nil || juego == "" {
+		return ""
+	}
+	cuantos, _ := strconv.Atoi(juego[:1]) // 3Arrows, 5ArrowsGray…
+	if cuantos < 3 || n < 0 || n >= cuantos {
+		return ""
+	}
+	for _, i := range iconosDeXlsx {
+		if strings.Contains(juego, i.trozo) {
+			return i.id + ":" + strconv.Itoa(n*3/cuantos)
+		}
+	}
+	return ""
 }
 
 // xlsxAutoFilter es un `<autoFilter>` de una hoja o de una tabla.
@@ -521,14 +642,14 @@ func textoDeCliente(val string, noIgual bool) (filterCond, bool) {
 
 // condicionDeXlsx traduce las condiciones de UNA columna; ok=false si no hay equivalente.
 func condicionDeXlsx(col *xlsxCustomFilters) (filterCond, bool) {
-	cmp := map[string]string{"greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le"}
+	ops := map[string]string{"greaterThan": "gt", "greaterThanOrEqual": "ge", "lessThan": "lt", "lessThanOrEqual": "le"}
 	it := col.Items
 	switch len(it) {
 	case 1:
 		if it[0].Op == "notEqual" && it[0].Val == " " {
 			return filterCond{Op: "notBlank"}, true
 		}
-		if o, ok := cmp[it[0].Op]; ok {
+		if o, ok := ops[it[0].Op]; ok {
 			return filterCond{Op: o, A: it[0].Val}, true
 		}
 		if it[0].Op == "" || it[0].Op == "equal" || it[0].Op == "notEqual" {
@@ -545,9 +666,26 @@ func condicionDeXlsx(col *xlsxCustomFilters) (filterCond, bool) {
 	return filterCond{}, false
 }
 
+// colorDeXlsx es la condición de un `<colorFilter>`: su color está en un dxf del libro.
+func colorDeXlsx(dxf int, celda string, e *xlsxEstilos) (filterCond, bool) {
+	if e == nil || dxf < 0 || dxf >= len(e.dxfFill) || dxf >= len(e.dxfTinta) {
+		return filterCond{}, false
+	}
+	cond := filterCond{Op: "fill", Color: strings.ToLower(e.dxfFill[dxf])}
+	if celda == "0" || celda == "false" {
+		cond = filterCond{Op: "fontColor", Color: strings.ToLower(e.dxfTinta[dxf])}
+	}
+	return cond, cond.Color != ""
+}
+
 // condicionDeColumna es la condición de una `<filterColumn>` que no es una lista de valores.
-func condicionDeColumna(c xlsxFilterCol) (filterCond, bool) {
+func condicionDeColumna(c xlsxFilterCol, e *xlsxEstilos) (filterCond, bool) {
 	switch {
+	case c.Icono != nil:
+		icono := iconoDeXlsx(c.Icono.Juego, c.Icono.ID)
+		return filterCond{Op: "icon", Icon: icono}, icono != ""
+	case c.Color != nil:
+		return colorDeXlsx(c.Color.Dxf, c.Color.Celda, e)
 	case c.Filters != nil && c.Filters.Blank == "1" && len(c.Filters.Filter) == 0 && len(c.Filters.Fechas) == 0:
 		return filterCond{Op: "blank"}, true
 	case c.Custom != nil:
@@ -591,7 +729,7 @@ func excluidosDeColumna(c xlsxFilterCol, ref rango, col int, cells map[string]st
 // autoFilterDeXlsx convierte un `<autoFilter>` en el del editor. Una condición sin
 // equivalente se descarta (la columna queda sin filtrar); los valores se convierten en
 // EXCLUIDOS comparándolos con los que hay en la columna.
-func autoFilterDeXlsx(x xlsxAutoFilter, cells map[string]string) *sheetAutoFilter {
+func autoFilterDeXlsx(x xlsxAutoFilter, cells map[string]string, e *xlsxEstilos) *sheetAutoFilter {
 	ref, ok := leerRango(x.Ref)
 	if !ok {
 		return nil
@@ -608,7 +746,7 @@ func autoFilterDeXlsx(x xlsxAutoFilter, cells map[string]string) *sheetAutoFilte
 				af.Excl = map[string][]string{}
 			}
 			af.Excl[clave] = excl
-		} else if cond, ok := condicionDeColumna(c); ok {
+		} else if cond, ok := condicionDeColumna(c, e); ok {
 			if af.Cond == nil {
 				af.Cond = map[string]filterCond{}
 			}
@@ -680,14 +818,14 @@ func autoFilterTabla(sd sheetData, cuerpo rango) string {
 
 // autoFilterDeTabla es el filtro de una tabla, solo si trae criterios: una tabla con sus
 // flechas y nada filtrado no deja un autofiltro en la hoja (como hasta ahora).
-func autoFilterDeTabla(raw []byte, cells map[string]string) *sheetAutoFilter {
+func autoFilterDeTabla(raw []byte, cells map[string]string, e *xlsxEstilos) *sheetAutoFilter {
 	var t struct {
 		AutoFilter *xlsxAutoFilter `xml:"autoFilter"`
 	}
 	if len(raw) == 0 || xml.Unmarshal(raw, &t) != nil || t.AutoFilter == nil || len(t.AutoFilter.Cols) == 0 {
 		return nil
 	}
-	af := autoFilterDeXlsx(*t.AutoFilter, cells)
+	af := autoFilterDeXlsx(*t.AutoFilter, cells, e)
 	if af == nil || len(af.Excl) == 0 && len(af.Cond) == 0 {
 		return nil
 	}

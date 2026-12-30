@@ -223,7 +223,7 @@
     "other": "Flyttingen kunne ikke fullføres; {count} elementer var allerede flyttet."
   },
   "files.new": "Ny",
-  "files.new.bases": "Sytue Bases-visning",
+  "files.new.bases": "Sytue Dashboards-visning",
   "files.new.document": "Dokument",
   "files.new.folder": "Mappe",
   "files.new.presentation": "Presentasjon",

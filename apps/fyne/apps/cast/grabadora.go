@@ -125,8 +125,8 @@ func (a *App) montarGrabadora(paso pasoGrabar) *grabadora {
 
 func (g *grabadora) pintar() {
 	v := g.a.v
-	v.Ventana = g.a.w.Canvas().Size().Width
-	ancho := ui.AnchoCuerpoTalla(ui.DialogoLG, g.a.w.Canvas().Size())
+	v.Ventana = ui.AreaUtil(g.a.w.Canvas()).Width
+	ancho := ui.AnchoCuerpoTalla(ui.DialogoLG, ui.AreaUtil(g.a.w.Canvas()))
 	var cuerpo fyne.CanvasObject
 	var pie *fyne.Container
 	switch g.paso {

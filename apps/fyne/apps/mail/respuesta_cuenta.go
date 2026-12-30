@@ -316,8 +316,8 @@ func (g *dialogoVacaciones) salvarCuenta() {
 		return
 	}
 	desde, hasta, ok := g.fechas()
-	if !ok {
-		g.b.avisar(ui.AvisoPeligro, "vacation.saveFailed", nil)
+	if !ok && g.actual.ConFechas {
+		g.revisarFechas()
 		return
 	}
 	dias, _ := g.diasValidos()
@@ -340,7 +340,7 @@ func (g *dialogoVacaciones) salvarCuenta() {
 		g.guardar.Refresh()
 		g.cancelar.Refresh()
 		if err != nil {
-			g.b.avisar(ui.AvisoPeligro, "vacation.saveFailed", nil)
+			g.b.avisarFallo(err, "vacation.saveFailed", nil)
 			return
 		}
 		g.b.avisar(ui.AvisoExito, "vacation.saved", nil)

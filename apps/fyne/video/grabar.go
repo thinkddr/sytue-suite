@@ -15,7 +15,7 @@ import (
 	"github.com/thesyncim/govpx"
 	"github.com/tphakala/go-opus/opus"
 
-	"git.sytue.eu/sytue/one/apps/fyne/llamada"
+	"git.sytue.eu/sytue/one/apps/fyne/llamada/comun"
 )
 
 const (
@@ -30,7 +30,7 @@ const (
 	// desfaseMax es lo que el sonido puede ir por detrás del reloj antes de saltar: un
 	// aparato que se atraganta pierde trozos, y sin esto el resto iría adelantado.
 	desfaseMax = 200 * time.Millisecond
-	tramoOpus  = llamada.Muestreo / 50 // 20 ms
+	tramoOpus  = comun.Muestreo / 50 // 20 ms
 )
 
 // Grabacion escribe un WebM (VP8 y Opus) mientras se graba. Si el programa se corta a
@@ -71,17 +71,17 @@ func Grabar(w io.WriteSeeker, ancho, alto int, sonido bool) (*Grabacion, error) 
 		elemento(idCodecID, []byte(CodecVP8)),
 		elemento(idVideo, elemento(idPixelWidth, entero(uint64(ancho), 2)), elemento(idPixelHeight, entero(uint64(alto), 2))))} //nolint:gosec // G115: el tamaño de una imagen
 	if sonido {
-		if g.voz, err = opus.NewEncoder(opus.EncoderConfig{SampleRate: llamada.Muestreo, Channels: 1, Bitrate: bpsSonido}); err != nil {
+		if g.voz, err = opus.NewEncoder(opus.EncoderConfig{SampleRate: comun.Muestreo, Channels: 1, Bitrate: bpsSonido}); err != nil {
 			_ = enc.Close()
 			return nil, err
 		}
 		cabeza := append([]byte("OpusHead\x01\x01"), 0, 0) // un canal, sin adelanto
-		cabeza = binary.LittleEndian.AppendUint32(cabeza, llamada.Muestreo)
+		cabeza = binary.LittleEndian.AppendUint32(cabeza, comun.Muestreo)
 		cabeza = append(cabeza, 0, 0, 0)
 		pistas = append(pistas, elemento(idTrackEntry,
 			elemento(idTrackNumber, []byte{pistaSonido}), elemento(0x73C5, []byte{pistaSonido}), elemento(idTrackType, []byte{TipoAudio}),
 			elemento(idCodecID, []byte(CodecOpus)), elemento(idCodecPrivate, cabeza),
-			elemento(idAudio, elemento(idSampling, entero(math.Float64bits(llamada.Muestreo), 8)), elemento(idChannels, []byte{1}))))
+			elemento(idAudio, elemento(idSampling, entero(math.Float64bits(comun.Muestreo), 8)), elemento(idChannels, []byte{1}))))
 	}
 	g.escribir(cabeceraEBML())
 	// Sin saber aún lo que mide: a medias, un tamaño inventado lo haría ilegible.
@@ -140,7 +140,7 @@ func (g *Grabacion) Sonido(pcm []int16, en time.Duration) error {
 	if g.err != nil || g.voz == nil {
 		return g.err
 	}
-	dura := func(n int) time.Duration { return time.Duration(n) * time.Second / llamada.Muestreo }
+	dura := func(n int) time.Duration { return time.Duration(n) * time.Second / comun.Muestreo }
 	if en-g.sonidoEn-dura(len(g.resto)) > desfaseMax {
 		g.resto, g.sonidoEn = g.resto[:0], en
 	}

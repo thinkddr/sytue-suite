@@ -67,7 +67,7 @@ func TestLaPortadaDiceQueActividadFalta(t *testing.T) {
 		t.Fatal("sin la línea de lo que falta")
 	}
 	texto := strings.Join(ui.LineasDe(r.avisoPriv, r.anchoAvisoPriv), " ")
-	if !strings.Contains(texto, "Bases y ") || strings.Contains(texto, "…") {
+	if !strings.Contains(texto, "Dashboards y ") || strings.Contains(texto, "…") {
 		t.Errorf("la línea dice %q: nombra los productos, entera", texto)
 	}
 	primera := r.conMenu[0]

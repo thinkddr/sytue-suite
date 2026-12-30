@@ -21,6 +21,7 @@ func TestElSQLLlevaLaOrganizacion(t *testing.T) {
 		Paquetes:    []string{"."},
 		Excepciones: map[string]string{
 			"reminders.go:ClaimDueReminders":         "el trabajador de recordatorios reclama los vencidos de todas las organizaciones, en segundo plano",
+			"reminders.go:purgarDisparados":          "el repaso del trabajador de recordatorios borra los disparados hace mucho de todas las organizaciones, en segundo plano",
 			"subscriptions.go:ClaimDueSubscriptions": "el trabajador de suscripciones ICS reclama las que toca refrescar de todas las organizaciones, en segundo plano",
 			// COM-15: solo lectura, siempre por las direcciones personales y el `sub` del token.
 			"invitaciones_de_fuera.go:InvitacionesDeFuera":      "la bandeja de una persona busca sus invitaciones en las OTRAS organizaciones",

@@ -84,8 +84,9 @@ const (
 	trackingGrupo   float32 = 0.06                // tracking-[0.06em]
 )
 
-// AltoGrupoFecha es el alto de una cabecera de grupo cronológico (32 px).
-var AltoGrupoFecha = rellenoGrupoArr + tema.Texto2XS.Linea + rellenoGrupoAbj
+// AltoGrupoFecha es el alto de una cabecera de grupo cronológico (38 px): `text-[11px]`
+// cambia la letra y no el interlineado, así que su línea es la de la página, 22.
+var AltoGrupoFecha = rellenoGrupoArr + tema.TextoBase.Linea + rellenoGrupoAbj
 
 // MedidaCabeceraGrupo es la medida declarada de una cabecera de grupo cronológico.
 func MedidaCabeceraGrupo() fyne.Size {
@@ -135,7 +136,7 @@ func (r *cabeceraGrupoRenderer) Layout(t fyne.Size) {
 	r.fondo.Resize(t)
 	if r.etiqueta != nil {
 		r.etiqueta.Recortar(max(t.Width-2*margenGrupoX, 0))
-		r.etiqueta.Colocar(margenGrupoX, rellenoGrupoArr)
+		r.etiqueta.Colocar(margenGrupoX, rellenoGrupoArr+(tema.TextoBase.Linea-tema.Texto2XS.Linea)/2)
 	}
 }
 

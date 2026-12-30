@@ -199,8 +199,11 @@ function cajaAHtml(caja: SlideBox): string {
   if (caja.kind && caja.kind !== 'text') {
     // Formas, gráficos y SmartArt: se marca el hueco que ocupan en vez de
     // redibujarlos. Enseñar una caja vacía donde hay un gráfico miente menos que
-    // no enseñar nada, y redibujarlos es el trabajo del lienzo, no de una foto.
-    return `<div class="caja forma" style="${pos}"></div>`;
+    // no enseñar nada, y redibujarlos es el trabajo del lienzo, no de una foto. El texto de
+    // una forma sí va: es contenido.
+    const texto = caja.kind === 'shape' ? (caja.html ?? '') : '';
+    const alt = texto === '' ? esc(altDe(caja)) : '';
+    return `<div class="caja forma"${alt && ` role="img" aria-label="${alt}"`} style="${pos}">${texto}</div>`;
   }
   return `<div class="caja" style="${pos}">${caja.html ?? ''}</div>`;
 }

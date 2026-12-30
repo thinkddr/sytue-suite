@@ -26,7 +26,6 @@ import {
   comoRangos,
   duplicarCartas,
   enPapel,
-  frasesDe,
   girarCartas,
   invertirCartas,
   guardarSello,
@@ -58,7 +57,6 @@ import {
   type Capa,
   type ModoDeLectura,
   VELOCIDADES_DE_BAJADA,
-  VELOCIDADES_DE_VOZ,
   zoomDeRecuadro,
   type Rastro,
   type Sitio,
@@ -68,6 +66,7 @@ import {
   zoomDe,
   ZOOMS,
 } from './visor';
+import { trozosDe, VELOCIDADES_DE_VOZ } from '../voz/frases';
 import { aLoAncho } from './anclaZoom';
 
 type Cuatro = [number, number, number, number];
@@ -221,7 +220,7 @@ test('los sitios, las frases, los sellos y los márgenes', () => {
     expect(recordarSitio(c.lista, c.nuevo).map((s) => `${s.documento} ${s.pagina}`)).toEqual(
       c.quedan,
     );
-  for (const c of casos.frases) expect(frasesDe(c.texto)).toEqual(c.son);
+  for (const c of casos.frases) expect(trozosDe(c.texto).map((x) => x.texto)).toEqual(c.son);
   for (const c of casos.sellosGuardados) expect(sellosGuardados(c.de)).toEqual(c.son);
   for (const c of casos.sellos) {
     const lista = c.lista.map((texto) => ({ texto, hora: true }));

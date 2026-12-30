@@ -7,7 +7,10 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/test"
 
+	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
 
@@ -57,6 +60,30 @@ func TestLaBandaConMasAcabaEnUnControlEntero(t *testing.T) {
 		}
 		for _, o := range objetosDeBanda(c.banda.Contenido) {
 			ir(o, c.banda.Contenido.Position().X)
+		}
+	}
+}
+
+// TestLaBandaEnsenaLasFichasDeUnaGaleriaQueCaben: la galería de estilos de Docus es un desplazable
+// de 322 dentro de la banda; contada entera no cabía a 1440 y dejaba el sitio en blanco, cuando en
+// la web se ven las tres primeras fichas.
+func TestLaBandaEnsenaLasFichasDeUnaGaleriaQueCaben(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.TactilDePrueba(false)()
+	ficha := func() fyne.CanvasObject {
+		b := NuevoBotonCinta(iconos.EdNegrita, "ficha", nil)
+		b.LadoMin = 72
+		return b
+	}
+	c := &Cinta{banda: ui.NuevoDesplazaLado(nil, 0, nil)}
+	tira := container.New(ui.FilaAuto{Hueco: 4, Derecha: -1, AlturaFila: 72}, ficha(), ficha(), ficha(), ficha())
+	galeria := container.NewHScroll(tira)
+	galeria.Resize(fyne.NewSize(322, 72))
+	tira.Resize(tira.MinSize())
+	c.banda.Contenido = container.NewWithoutLayout(galeria)
+	for hasta, quiero := range map[float32]float32{70: 0, 100: 72, 160: 148, 290: 224, 310: 300, 400: 322} {
+		if corte := c.corteEntero(hasta); corte != quiero {
+			t.Errorf("con %g de sitio acaba en %g y se esperaba %g", hasta, corte, quiero)
 		}
 	}
 }

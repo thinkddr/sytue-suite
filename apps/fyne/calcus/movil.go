@@ -96,6 +96,7 @@ func (lz *Lienzo) PanelContextoMovil(c *editor.Contexto, cerrar func()) fyne.Can
 			accion(iconos.EdOrdenDesc, "data.sortDesc", false, CmdOrdenar, "desc"),
 			accion(iconos.EdFiltro, "data.autofilter", st.Autofiltro, CmdAutofiltro, ""),
 			accion(iconos.EdInmovilizar, "data.freezePanes", congelado, CmdFijar, valCongelar),
+			accion(iconos.EdDividirVentana, "data.splitWindow", lz.Libro.Division() != nil, CmdDividir, ""),
 		),
 		container.New(ui.Columna{Hueco: tema.Espacio(3)}, lz.herramientasMovil(c, cerrar)...),
 	)
@@ -113,7 +114,20 @@ func (lz *Lienzo) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Can
 		b.Inerte = ro
 		return b
 	}
-	return editor.RejillaMovil(2,
+	fijas := lz.figurasFijas()
+	formas := editor.GaleriaFormas{Movil: true, Inerte: fijas, AlElegir: func(id string) {
+		cerrar()
+		c.Mandar(CmdForma, id)
+	}}
+	imagen := editor.NuevoBotonFichaMovil(iconos.EdImagen, c.Traducir("insert.image"), false, func() {
+		lz.pedirImagen(func(src string) {
+			c.Mandar(CmdImagen, src)
+			cerrar()
+		})
+	})
+	imagen.Inerte = fijas || lz.ElegirImagen == nil
+	texto := ficha(iconos.EdCajaTexto, "slides.textBox", func() { c.Mandar(CmdForma, FormaTexto) })
+	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, editor.RejillaMovil(2,
 		ficha(iconos.EdFilaArriba, "table.rowAbove", func() { c.Mandar(CmdInsFila, "above") }),
 		ficha(iconos.EdFilaAbajo, "table.rowBelow", func() { c.Mandar(CmdInsFila, "below") }),
 		ficha(iconos.EdColIzq, "table.colLeft", func() { c.Mandar(CmdInsCol, "left") }),
@@ -123,6 +137,9 @@ func (lz *Lienzo) PanelInsertarMovil(c *editor.Contexto, cerrar func()) fyne.Can
 			c.Mandar(CmdGrafico, fmt.Sprintf(`{"type":"bar","range":%q}`, rangoTexto(lz.Rejilla)))
 		}),
 		ficha(iconos.EdFiltro, "data.autofilter", func() { c.Mandar(CmdAutofiltro, "") }),
+		imagen, texto,
 		ficha(iconos.EdComentarioNuevo, "insert.comment", func() { c.AbrirPanel(editor.PanelComentarios) }),
+	),
+		formas.Pintar(c),
 	)
 }

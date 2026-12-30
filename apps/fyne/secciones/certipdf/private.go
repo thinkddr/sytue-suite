@@ -3,6 +3,7 @@ package certipdf
 
 import (
 	"context"
+	"path/filepath"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
@@ -11,11 +12,14 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/certificados"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 )
 
 // pdfVista es un presentador y su control montados sobre el repositorio privado de
@@ -37,6 +41,8 @@ type pdfStorage struct {
 
 	// paleta es la de la barra mientras la sección está al frente; nil, si no.
 	paleta func() *ui.PaletaDeLaSuite
+	// alFrente dice si la sección es la que se ve.
+	alFrente func() bool
 
 	drive   *cifrado.AplicacionDrive
 	errores error
@@ -69,6 +75,11 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	if err != nil {
 		return cifrado.ApplicationView{}, err
 	}
+	drive, err := api.NewDrive(h.suite.URL("drive"), resources.HTTP(), nil).WithPrivateData(repository)
+	if err != nil {
+		return cifrado.ApplicationView{}, err
+	}
+	drive = drive.ConAviso(h.suite.AvisarEscritura)
 	// Las firmas hechas aquí se sellan con la autoridad del despliegue, a la que solo
 	// llega el servicio de Docs: le va el resumen de la firma, nunca el documento. Y un
 	// escaneo se reconoce en el equipo (tesseract o el OCR de Windows) o no se reconoce:
@@ -134,6 +145,20 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	vista := &pdfVista{pantalla: p, control: c}
 	h.vista.Store(vista)
 	h.usarPaleta()
+	// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+	subida.Ofrecer(subida.Oferta{
+		App: h.aplicacion, Ventana: h.ventana, Idioma: h.traductor.Locale(), Producto: "pdf", Vida: resources.Context(), Alcance: resources.PrivateStorageScope(),
+		Memoria:  "drive",
+		AlFrente: h.alFrente,
+		Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+			return subir.Ficheros(ctx, filepath.Join(e.Rutas.Datos, "Drive"), api.PDFCarpeta, drive)
+		},
+		AlCopiar: func() {
+			if r := p.Portada.Refresco; r.Puede() {
+				r.Actualizar()
+			}
+		},
+	})
 	return cifrado.ApplicationView{
 		Object: p.Objeto(),
 		Detach: func() {

@@ -21,10 +21,12 @@
  */
 import { arrowHead } from './conector.js';
 import { cylinderBodyPath, cylinderDims, cylinderSeamPath, polygonPoints } from './formas.js';
+import { colorMedio, leerDegradado, sombreadoPdf } from './degradado.js';
 import { matrizDeCaja, rutaDe } from './escena.js';
 import { GROSOR_DEFECTO } from './tipos.js';
 import type { Escena, Estilo, Nodo, NodoForma, NodoTexto } from './tipos.js';
 import { ajustarTexto, trazoPath } from './svg.js';
+import { trazadoDeForma } from './trazadoForma.js';
 
 /** 1 unidad de escena = 0,75 pt (96 px por pulgada, como el SVG en un navegador). */
 const PT = 0.75;
@@ -289,6 +291,14 @@ class Pagina {
   readonly ops: string[] = [];
   /** `relleno trazo` (opacidades) → nombre del ExtGState. */
   readonly estados = new Map<string, string>();
+  /** Diccionario de un degradado → su nombre. */
+  readonly sombreados = new Map<string, string>();
+
+  sombreado(dic: string): string {
+    const nombre = this.sombreados.get(dic) ?? `D${this.sombreados.size + 1}`;
+    this.sombreados.set(dic, nombre);
+    return nombre;
+  }
 
   opacidad(rell: number, traz: number): void {
     const clave = `${f(rell)} ${f(traz)}`;
@@ -325,7 +335,31 @@ function pintura(e: Estilo | undefined, tipo: 'cerrada' | 'abierta'): Pintura {
   };
 }
 
+/** La caja de un trazado ya en operadores, por sus puntos de control: [x, y, ancho, alto]. */
+function cajaDe(ops: readonly string[]): [number, number, number, number] {
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const op of ops) {
+    if (!/ [mlc]$/.test(op)) continue;
+    const ns = op.split(' ').slice(0, -1).map(Number);
+    ns.forEach((v, i) => (i % 2 === 0 ? xs : ys).push(v));
+  }
+  const [x, y] = [Math.min(...xs), Math.min(...ys)];
+  return [x, y, Math.max(...xs) - x, Math.max(...ys) - y];
+}
+
 function pintar(p: Pagina, camino: string[], pi: Pintura): void {
+  const d = pi.relleno === null ? null : leerDegradado(pi.relleno);
+  if (d) {
+    // El degradado se pinta por el hueco de la forma, y el borde, encima.
+    const [x, y, w, h] = cajaDe(camino);
+    p.ops.push('q');
+    p.opacidad(pi.opRelleno, pi.opTrazo);
+    p.ops.push(...camino, 'W n', `${f(w)} 0 0 ${f(h)} ${f(x)} ${f(y)} cm`);
+    p.ops.push(`/${p.sombreado(sombreadoPdf(d))} sh`, 'Q');
+    if (pi.trazo === null) return;
+    pi = { ...pi, relleno: null };
+  }
   p.ops.push('q');
   p.opacidad(pi.opRelleno, pi.opTrazo);
   if (pi.relleno) p.ops.push(`${rgb(pi.relleno)} rg`);
@@ -362,12 +396,16 @@ function texto(
 function forma(p: Pagina, n: NodoForma): void {
   const { w, h } = n;
   const pi = pintura(n.estilo, 'cerrada');
+  const trazado = trazadoDeForma(n.forma, w, h);
   if (n.forma === 'rect') pintar(p, rectRedondo(w, h, Math.min(6, Math.min(w, h) / 6)), pi);
   else if (n.forma === 'ellipse') pintar(p, elipse(w / 2, h / 2, w / 2, h / 2), pi);
   else if (n.forma === 'cylinder') {
     const d = cylinderDims(w, h);
     pintar(p, caminoPdf(cylinderBodyPath(d)), pi);
     pintar(p, caminoPdf(cylinderSeamPath(d)), pintura(n.estilo, 'abierta'));
+  } else if (trazado) {
+    if (trazado.cuerpo) pintar(p, caminoPdf(trazado.cuerpo), pi);
+    if (trazado.lineas) pintar(p, caminoPdf(trazado.lineas), pintura(n.estilo, 'abierta'));
   } else {
     pintar(
       p,
@@ -404,7 +442,7 @@ function textoNodo(p: Pagina, n: NodoTexto): void {
     tam,
     al,
     n.negrita === true,
-    n.estilo?.relleno ?? NEGRO,
+    colorMedio(n.estilo?.relleno ?? NEGRO),
   );
 }
 
@@ -484,9 +522,11 @@ export function aPdf(escena: Escena, opc: { titulo?: string } = {}): Uint8Array<
   objs[1] = '<< /Type /Catalog /Pages 2 0 R >>';
   objs[2] = '<< /Type /Pages /Kids [3 0 R] /Count 1 >>';
   const gs = ['/G0 7 0 R', ...estados.map(([, nombre], i) => `/${nombre} ${8 + i} 0 R`)].join(' ');
+  const degradados = [...p.sombreados].map(([dic, nombre]) => ` /${nombre} ${dic}`).join('');
   objs[3] =
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(W)} ${f(H)}] /Contents 4 0 R ` +
-    `/Resources << /Font << /F1 5 0 R /F2 6 0 R >> /ExtGState << ${gs} >> >> >>`;
+    `/Resources << /Font << /F1 5 0 R /F2 6 0 R >> /ExtGState << ${gs} >>` +
+    `${degradados && ` /Shading <<${degradados} >>`} >> >>`;
   objs[4] = `<< /Length ${contenido.length} >>\nstream\n${contenido}\nendstream`;
   objs[5] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
   objs[6] =

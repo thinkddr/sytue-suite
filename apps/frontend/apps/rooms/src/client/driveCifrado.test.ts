@@ -23,9 +23,8 @@ function boveda(conFichero: string[] = []): { abrir: never; subidos: string[]; c
       return { name: nombre };
     },
   };
-  const abrir = async (o: { actor: string; basePath: string }) => {
-    expect(o.actor).toBe('u1');
-    expect(o.basePath).toEndWith('/api/drive-cifrado');
+  const abrir = async (o: { actor: string; tenant: string }) => {
+    expect(o).toEqual(DUENA);
     return {
       repository,
       signal: new AbortController().signal,

@@ -21,7 +21,7 @@ import (
 // Con grupos, la web abre un canalón a la izquierda de las cabeceras de fila (`RGUT`) y
 // otro encima de las de columna (`CGUT`): un carril de 14 px por nivel, con la línea del
 // grupo (`bg-border-strong`, 1 px) a lo largo de su detalle y el botón +/− en la fila o
-// columna de su resumen, la de después del grupo. En la esquina, la barra de niveles
+// columna de su resumen, la de después del grupo o la de antes. En la esquina, la barra de niveles
 // 1…N+1. Todo corre el origen de las celdas sin cambiar su tamaño.
 //
 // Medidas, de SheetCanvas.tsx con 1 rem = 16 px:
@@ -56,14 +56,31 @@ func anchoCanal(niveles int) float32 {
 
 // canal es el ancho del canalón de filas y el alto del de columnas, en px de la hoja.
 func (r *Rejilla) canal() (cx, cy float32) {
-	return anchoCanal(analisis.Niveles(r.L.GruposFilas())), anchoCanal(analisis.Niveles(r.L.GruposCols()))
+	nf, nc := r.nivelesCanal()
+	return anchoCanal(nf), anchoCanal(nc)
+}
+
+// nivelesCanal son los que enseña cada uno: como las cabeceras, el de filas va en los paneles de la
+// izquierda, y el de columnas, en los de arriba.
+func (r *Rejilla) nivelesCanal() (nf, nc int) {
+	if !r.sinNumeros {
+		nf = analisis.Niveles(r.L.GruposFilas())
+	}
+	if !r.sinLetras {
+		nc = analisis.Niveles(r.L.GruposCols())
+	}
+	return nf, nc
 }
 
 // conmutadorEn es `laneToggle`: el grupo de ese nivel cuyo resumen es la unidad u (la de
-// después del grupo, o la última del grupo si llega al final de la rejilla).
-func conmutadorEn(gs []analisis.Grupo, u, nivel, tope int) *analisis.Grupo {
+// después del grupo, o la de `antes`; la del borde si el grupo llega a él).
+func conmutadorEn(gs []analisis.Grupo, u, nivel, tope int, antes bool) *analisis.Grupo {
 	for i, g := range gs {
-		if g.Level == nivel && (g.End+1 == u || (u == tope-1 && g.End == u)) {
+		suya := min(g.End+1, tope-1)
+		if antes {
+			suya = max(g.Start-1, 0)
+		}
+		if g.Level == nivel && suya == u {
 			return &gs[i]
 		}
 	}
@@ -226,7 +243,7 @@ func (rr *rejillaRenderer) pintarCanal(v tema.Variante, vw vista, cols, fils []i
 	k.zonas = k.zonas[:0]
 	u := &usoCanal{k: k, v: v}
 	gf, gc := r.L.GruposFilas(), r.L.GruposCols()
-	nf, nc := analisis.Niveles(gf), analisis.Niveles(gc)
+	nf, nc := r.nivelesCanal()
 	rr.pintarCanalFilas(u, vw, fils, gf, nf)
 	rr.pintarCanalCols(u, vw, cols, gc, nc)
 	rr.pintarNiveles(u, vw, nf, nc)
@@ -258,7 +275,7 @@ func (rr *rejillaRenderer) pintarCanalFilas(u *usoCanal, vw vista, fils []int, g
 			rr.cabecera(c, v, false, false, false, "", 0, y, vw.cx*z, alto, z)
 			for l := range nf {
 				x := float32(l) * paso
-				if g := conmutadorEn(gf, f, l+1, MaxFilas); g != nil {
+				if g := conmutadorEn(gf, f, l+1, MaxFilas, rr.r.L.LadoResumen().Arriba()); g != nil {
 					bx, by := x+(paso-lado)/2, y+(alto-b-lado)/2
 					u.conmutador().pintar(v, bx, by, lado, signoEsquema(g.Collapsed), z)
 					k.zonas = append(k.zonas, zonaCanal{
@@ -290,7 +307,7 @@ func (rr *rejillaRenderer) pintarCanalCols(u *usoCanal, vw vista, cols []int, gc
 			rr.cabecera(cp, v, false, false, false, "", x, 0, ancho, vw.cy*z, z)
 			for l := range nc {
 				y := float32(l) * paso
-				if g := conmutadorEn(gc, c, l+1, MaxColumnas); g != nil {
+				if g := conmutadorEn(gc, c, l+1, MaxColumnas, rr.r.L.LadoResumen().Izquierda()); g != nil {
 					bx, by := x+(ancho-b-lado)/2, y+(paso-lado)/2
 					u.conmutador().pintar(v, bx, by, lado, signoEsquema(g.Collapsed), z)
 					k.zonas = append(k.zonas, zonaCanal{

@@ -21,6 +21,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 )
 
 // Los dos gestores de reglas de la cinta: el formato condicional (`CondFormatMenu` de
@@ -234,7 +235,7 @@ func etiquetaRegla(c *editor.Contexto, r ReglaCond) string {
 	case "above", "below":
 		return c.Traducir("sheet.cond." + r.Clase)
 	case "date":
-		if r.Valor != nil && slices.Contains(periodos, *r.Valor) {
+		if r.Valor != nil && slices.Contains(aspecto.Periodos, *r.Valor) {
 			return c.Traducir("sheet.period." + *r.Valor)
 		}
 		return c.Traducir("sheet.cond.date")
@@ -331,8 +332,8 @@ func (lz *Lienzo) camposCond(c *editor.Contexto, f *formCond, alDia func()) []fy
 		pct := nuevaCasillaXS(c.Traducir("sheet.mask.percent"), f.porcien, tema.Espacio(1.5), func(si bool) { f.porcien = si })
 		return []fyne.CanvasObject{container.New(ui.Fila{Hueco: tema.Espacio(2)}, n, pct)}
 	case "date":
-		ops := make([]editor.Opcion, len(periodos))
-		for i, p := range periodos {
+		ops := make([]editor.Opcion, len(aspecto.Periodos))
+		for i, p := range aspecto.Periodos {
 			ops[i] = editor.Opcion{Valor: p, Rotulo: c.Traducir("sheet.period." + p)}
 		}
 		return []fyne.CanvasObject{container.New(ui.Fila{}, editor.NuevoSelectorCinta(c.Traducir("sheet.cond.date"), anchoSelectorRegla, ops, f.periodo, func(s string) { f.periodo = s }))}
@@ -440,6 +441,9 @@ type muestraRegla struct {
 	elegida  bool
 	alPulsar func()
 	enfocado bool
+	// icono es el del formato condicional que se elige en vez de un color: el elegido lleva
+	// entonces el filo más grueso y primario, que un tic encima no dejaría ver cuál es.
+	icono string
 }
 
 var (
@@ -501,7 +505,16 @@ func (m *muestraRegla) CreateRenderer() fyne.WidgetRenderer {
 	if rs, ok := r.check.Objeto().(*canvas.Raster); ok {
 		rs.Hidden = !m.elegida
 	}
-	r.objs = r.aro.Antes(append(r.caja.Objetos(), r.check.Objeto())...)
+	r.objs = append(r.caja.Objetos(), r.check.Objeto())
+	if m.icono != "" {
+		r.dibujo = canvas.NewImageFromResource(fyne.NewStaticResource(m.icono+".svg", []byte(aspecto.SvgIcono(m.icono))))
+		r.objs = append(r.caja.Objetos(), r.dibujo)
+		if m.elegida {
+			r.caja.ConBorde(2)
+		}
+		r.caja.Pintar(m.col, r.filo(v))
+	}
+	r.objs = r.aro.Antes(r.objs...)
 	return r
 }
 
@@ -510,7 +523,17 @@ type muestraReglaRenderer struct {
 	caja  *ui.Caja
 	aro   *ui.Aro
 	check *iconos.Dibujo
-	objs  []fyne.CanvasObject
+	// dibujo es el icono, si la muestra lleva uno.
+	dibujo *canvas.Image
+	objs   []fyne.CanvasObject
+}
+
+// filo es el color de su borde.
+func (r *muestraReglaRenderer) filo(v tema.Variante) color.NRGBA {
+	if r.m.icono != "" && r.m.elegida {
+		return tema.Color("primary", v)
+	}
+	return tema.Color("border", v)
 }
 
 func (r *muestraReglaRenderer) MinSize() fyne.Size           { return r.m.MinSize() }
@@ -520,12 +543,16 @@ func (r *muestraReglaRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	r.aro.Colocar(t)
 	r.check.Colocar((t.Width-LadoCheckMuestra)/2, (t.Height-LadoCheckMuestra)/2, LadoCheckMuestra)
+	if r.dibujo != nil {
+		r.dibujo.Resize(fyne.NewSquareSize(LadoIconoCond))
+		r.dibujo.Move(fyne.NewPos((t.Width-LadoIconoCond)/2, (t.Height-LadoIconoCond)/2))
+	}
 }
 
 func (r *muestraReglaRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(r.m.col, tema.Color("border", v))
-	r.check.Ver(r.m.elegida)
+	r.caja.Pintar(r.m.col, r.filo(v))
+	r.check.Ver(r.m.elegida && r.m.icono == "")
 	r.aro.Pintar(v)
 	r.aro.Ver(r.m.enfocado)
 	if s := r.m.Size(); s.Width > 0 {

@@ -12,12 +12,13 @@
  * innerHTML del folio ni viaja en el autosave.
  */
 import type { ComponentChildren, JSX, TargetedEvent } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { useToast } from '@sytue/ui';
 import { formatNumber, formatPercent, type Locale } from '@sytue/i18n';
 import type { DocsT } from '../../../i18n';
 import { useT } from '../../context';
 import { getEditorRoot, ponerCapaDelFolio, setColumns } from '../../canvas/exec';
+import { girada, paginaActual, ponerPagina } from '../../canvas/ordenesDeSeccion';
 import { EditorIcon } from '../../icons';
 import type { EditorIconName } from '../../icons';
 import type { EditorContext, PageSetup } from '../../types';
@@ -26,7 +27,6 @@ import {
   DEFAULT_WATERMARK_COLOR,
   isSafeWatermarkImage,
   pageBorderHtml,
-  paginaHtml,
   PAGE_BORDER_PRESETS,
   PAGE_SIZES,
   rotuloDePapel,
@@ -51,7 +51,7 @@ import {
 } from '../primitives';
 import type { IdComando } from '../../comandos';
 import { RibbonPopover } from '../emergente';
-import { PapelCuerpo } from '../docus/cuerpos';
+import { GuionesCuerpo, LineasCuerpo, PapelCuerpo, SaltoDeSeccionCuerpo } from '../docus/cuerpos';
 import { TemaGroup } from '../TemaGroup';
 
 /* ---------- Tamaños de página en px @96 dpi y zoom 100 (orientación vertical) ---------- */
@@ -91,35 +91,15 @@ const decor = {
 
 const DECOR_STYLE_ID = 'sytue-editor-page-decor';
 
-/**
- * Vuelca `decor` a su hoja de estilos (creada bajo demanda, retirada si todo
- * vuelve al valor por defecto). Todo lo interpolado sale de constantes de este
- * fichero o de números propios: nunca de texto libre del usuario.
- */
-function applyPageDecor(pages: number): void {
+/** Enseña o no el número al pie de cada hoja (canvas/Paginas.tsx lo lleva siempre, oculto). */
+function applyPageDecor(): void {
   if (typeof document === 'undefined') return; // render SSR de la isla
-  let css = '';
-  if (decor.numbering) {
-    // Pie visual centrado en el margen inferior; hereda el negro del contenido
-    // (sin hex nuevos) y no captura ratón ni selección.
-    // ponytail: folio continuo ⇒ un único pie con el total de páginas al final;
-    // pies por página reales cuando el lienzo tenga cortes de verdad (fase 2).
-    css +=
-      '.sytue-editor .sytue-page{position:relative;}' +
-      `.sytue-editor .sytue-page::after{content:'${Math.max(1, pages)}';` +
-      'position:absolute;right:0;bottom:18px;left:0;text-align:center;' +
-      'font-size:11px;line-height:1;letter-spacing:0.05em;opacity:0.5;' +
-      'pointer-events:none;user-select:none;}';
-  }
-  const previo = document.getElementById(DECOR_STYLE_ID);
-  if (css === '') {
-    previo?.remove();
-    return;
-  }
-  const el = previo ?? document.createElement('style');
+  document.getElementById(DECOR_STYLE_ID)?.remove();
+  if (!decor.numbering) return;
+  const el = document.createElement('style');
   el.id = DECOR_STYLE_ID;
-  if (el.textContent !== css) el.textContent = css;
-  if (previo === null) document.head.appendChild(el);
+  el.textContent = '.sytue-editor .sytue-folio-numero{display:block}';
+  document.head.appendChild(el);
 }
 
 /* ---------- Fondo de página: marca de agua + borde (EMBEBIDOS en el folio) ----------
@@ -517,30 +497,13 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   const patchDecor = (patch: Partial<typeof decor>): void => {
     Object.assign(decor, patch);
-    applyPageDecor(ctx.stats.pages);
+    applyPageDecor();
     setTic((n) => n + 1);
   };
 
-  /* La página es del documento: se pinta (setPageSetup) y se guarda en su capa. */
-  const pagina = ctx.pageSetup;
-  const ponerPagina = (cambio: Partial<PageSetup>): void => {
-    const next = { ...pagina, ...cambio };
-    ctx.setPageSetup(next);
-    if (paginaHtml(next) !== paginaHtml(pagina))
-      ponerCapaDelFolio('[data-sytue-page]', paginaHtml(next));
-  };
-  /** Vertical o apaisada; la de un documento con su propio tamaño se gira. */
-  const orientar = (landscape: boolean): void => {
-    const { width, height } = pagina;
-    const girar = width !== undefined && height !== undefined && width > height !== landscape;
-    ponerPagina(girar ? { landscape, width: height, height: width } : { landscape });
-  };
-
-  /* Reaplica la numeración al montar y cuando cambia el nº de páginas (el pie
-   * muestra el total). Si cambia con la pestaña desmontada, se corrige al volver. */
-  useEffect(() => {
-    applyPageDecor(ctx.stats.pages);
-  }, [ctx.stats.pages]);
+  /* La página de la sección del cursor: se pinta y se guarda en su marca o en la capa. */
+  const pagina = paginaActual(ctx);
+  const poner = (cambio: Partial<PageSetup>): void => ponerPagina(ctx, cambio);
 
   return (
     <>
@@ -551,7 +514,7 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           width={100}
           value={pagina.margins ? '' : String(pagina.margin)}
           options={margenes(t)}
-          onSelect={(v) => ponerPagina({ margin: Number(v), margins: undefined })}
+          onSelect={(v) => poner({ margin: Number(v), margins: undefined })}
         />
       </RibbonGroup>
       <RibbonSeparator />
@@ -561,14 +524,14 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           icon="pagePortrait"
           label={t('layout.orientation.portrait')}
           active={!pagina.landscape}
-          onAction={() => orientar(false)}
+          onAction={() => poner(girada(pagina, false))}
         />
         <RibbonButton
           commandId="pageOrientation"
           icon="pageLandscape"
           label={t('layout.orientation.landscape')}
           active={pagina.landscape}
-          onAction={() => orientar(true)}
+          onAction={() => poner(girada(pagina, true))}
         />
       </RibbonGroup>
       <RibbonSeparator />
@@ -578,16 +541,38 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           width={88}
           value={pagina.width ? '' : (pagina.size ?? 'a4')}
           options={tamanos(t)}
-          onSelect={(v) =>
-            ponerPagina({ size: v as PageSizeId, width: undefined, height: undefined })
-          }
+          onSelect={(v) => poner({ size: v as PageSizeId, width: undefined, height: undefined })}
         />
         <RibbonPopover
           commandId="pageCustom"
           icon="pageSize"
           label={t('layout.custom')}
           clase="w-64"
-          render={({ close }) => <PapelCuerpo ctx={ctx} close={close} aplicar={ponerPagina} />}
+          render={({ close }) => <PapelCuerpo ctx={ctx} close={close} aplicar={poner} />}
+        />
+      </RibbonGroup>
+      <RibbonSeparator />
+      <RibbonGroup label={t('layout.sectionBreak')}>
+        <RibbonPopover
+          commandId="sectionBreak"
+          icon="sectionBreak"
+          label={t('layout.sectionBreak')}
+          clase="w-56"
+          render={({ close }) => <SaltoDeSeccionCuerpo ctx={ctx} close={close} />}
+        />
+        <RibbonPopover
+          commandId="lineNumbers"
+          icon="lineNumbers"
+          label={t('lineNumbers.title')}
+          clase="w-64"
+          render={({ close }) => <LineasCuerpo ctx={ctx} close={close} aplicar={poner} />}
+        />
+        <RibbonPopover
+          commandId="hyphenation"
+          icon="hyphenation"
+          label={t('hyphenation.title')}
+          clase="w-56"
+          render={({ close }) => <GuionesCuerpo ctx={ctx} close={close} aplicar={poner} />}
         />
       </RibbonGroup>
       <RibbonSeparator />
@@ -600,7 +585,7 @@ export function DisposicionTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           icon="pagePortrait"
           color={pagina.color ?? 'transparent'}
           palette={HIGHLIGHT_PALETTE}
-          onPick={(c) => ponerPagina({ color: c === 'transparent' ? undefined : c })}
+          onPick={(c) => poner({ color: c === 'transparent' ? undefined : c })}
         />
       </RibbonGroup>
       <RibbonSeparator />

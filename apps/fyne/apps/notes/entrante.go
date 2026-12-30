@@ -91,6 +91,13 @@ func (p *Pantalla) AtenderEnlace(u *url.URL) bool {
 	return true
 }
 
+// PedirNueva es la acción «Nueva nota» del widget y del icono: la pregunta antes de crearla,
+// en cuanto se pueda escribir en el cuaderno. Va en el hilo de la interfaz.
+func (p *Pantalla) PedirNueva() {
+	p.entrante = &Entrante{Crear: true}
+	p.aplicarEntrante()
+}
+
 // topeAnotar es cuánto del texto se enseña al preguntar: es para reconocerlo, no para leerlo.
 const topeAnotar = 200
 

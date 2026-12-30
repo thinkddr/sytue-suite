@@ -37,7 +37,7 @@ func abrirCalendario(t *testing.T, dir string) *privateCalendar.Repository {
 }
 
 // abrirContactos abre la libreta de Contacts de Sytue Office en dir: la SQLite de
-// `local/libreta`, la que usa `cmd-local/contacts`.
+// `local/libreta`, la que usa `local/apps/contacts`.
 func abrirContactos(t *testing.T, dir string) *libreta.Libreta {
 	t.Helper()
 	repo, err := libreta.Abrir(t.Context(), dir, "instalacion-1")

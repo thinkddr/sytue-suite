@@ -128,6 +128,11 @@ func leerSinVentana(ctx context.Context) (sinVentanaLeida, Resultado) {
 	if bloqueoPuesto(e) {
 		return sinVentanaLeida{}, SinCambios
 	}
+	// Sin cuenta la app no habla con Sytue (ADR 0116), aunque quede guardada una sesión de
+	// antes. Su widget lo publica ella, abierta (sincuenta/widgets.go).
+	if ajustes.SinCuenta() {
+		return sinVentanaLeida{}, SinCambios
+	}
 	oidc := oidcDe(apexSinVentana, true)
 	almacen := oidc.Almacen()
 	cargar := func() (auth.Tokens, error) { return cargarAlmacen(almacen) }

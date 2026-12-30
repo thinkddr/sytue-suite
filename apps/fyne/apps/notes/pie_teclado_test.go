@@ -6,6 +6,7 @@ package notes
 import (
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -135,4 +136,44 @@ func TestElTecladoRecogidoNoVuelve(t *testing.T) {
 			t.Errorf("sin teclado, el editor cree que tapa %v", ed.tecladoAlto)
 		}
 	})
+}
+
+// TestElTecladoQuietoNoDespiertaALaInterfaz: el alto se mira diez veces por segundo mientras se
+// escribe, y al hilo de la interfaz solo llega cuando cambia.
+//
+// VISTO EN ROJO mandando cada medida.
+func TestElTecladoQuietoNoDespiertaALaInterfaz(t *testing.T) {
+	test.NewTempApp(t)
+	defer ui.MovilDePrueba(true)()
+	defer ui.TactilDePrueba(true)()
+	var alto atomic.Int64
+	alto.Store(300)
+	antes := ui.AltoTeclado
+	ui.AltoTeclado = func(fyne.Canvas) float32 { return float32(alto.Load()) }
+	t.Cleanup(func() { ui.AltoTeclado = antes })
+	ed := editorNotas(t, "<p>Leche</p>")
+	ed.portal = nuevoPortal()
+	w := test.NewWindow(container.NewStack(ed, ed.portal.c))
+	t.Cleanup(w.Close)
+	w.Resize(fyne.NewSize(390, 800))
+	llega := func(quiere float32) {
+		t.Helper()
+		var hay float32
+		for range 100 {
+			fyne.DoAndWait(func() { hay = ed.tecladoAlto })
+			if hay == quiere {
+				return
+			}
+			time.Sleep(intervaloTeclado / 5)
+		}
+		t.Fatalf("el editor cree que el teclado mide %v y mide %v", hay, quiere)
+	}
+	fyne.DoAndWait(func() { ed.zona.vigilarTeclado() })
+	defer fyne.DoAndWait(func() { ed.zona.dejarTeclado() })
+	llega(300)
+	fyne.DoAndWait(func() { ed.tecladoAlto = 1 }) // otra medida igual lo pisaría
+	time.Sleep(4 * intervaloTeclado)
+	llega(1)
+	alto.Store(340)
+	llega(340)
 }

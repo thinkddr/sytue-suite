@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Daniel Delgado Ramos
 
 // Package graficos lee la rejilla de un gráfico de Docus o de Diapos: sus rótulos y sus series.
-// Lo usan el dibujo de la app nativa (`apps/fyne/editor/figuras`) y la exportación a `.pptx`
+// Lo usan el dibujo de la app nativa (`apps/nucleo/office/figuras`) y la exportación a `.pptx`
 // (`office/model`), para que los dos entiendan los mismos datos.
 package graficos
 

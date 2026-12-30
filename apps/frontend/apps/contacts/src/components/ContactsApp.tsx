@@ -1183,7 +1183,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
           <div
             class={cx(
               unica &&
-                'border-border marco:max-md:px-4 max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-2 max-md:border-b max-md:p-3',
+                'border-border max-md:grid max-md:grid-cols-[minmax(0,1fr)_auto] max-md:items-center max-md:gap-x-2 max-md:border-b max-md:p-3',
             )}
           >
             <SectionHeader
@@ -1257,9 +1257,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
               }
             />
             {/* En el teléfono con Marco, al margen del título y de las filas (16). */}
-            <div
-              class={cx('border-border marco:max-md:px-4 border-b p-3', unica && 'max-md:contents')}
-            >
+            <div class={cx('border-border border-b p-3', unica && 'max-md:contents')}>
               <Input
                 id={CONTACT_SEARCH_ID}
                 type="search"
@@ -1273,7 +1271,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 // mt-3 y no mt-2: la zona de toque de la casilla se estira 10 px hacia
                 // arriba y con 8 px de hueco pisaba el borde del buscador. (Con el dedo, 14:
                 // muerde 2 de los 44 del campo, que no se notan.)
-                <div class="marco:max-md:px-0 mt-3 flex min-w-0 items-center gap-2.5 px-0.5 max-md:col-span-2">
+                <div class="mt-3 flex min-w-0 items-center gap-2.5 px-0.5 max-md:col-span-2">
                   <label class={cx(CHECKBOX_HIT, !enSeleccion && 'max-md:hidden')}>
                     <Checkbox
                       class={CHECKBOX_CLASS}
@@ -1412,7 +1410,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 // Alineada con la casilla: el `border-l-2 px-3` de las filas, con banda
                 // sutil de 28 px para separar visualmente cada sección alfabética.
                 return (
-                  <div class="sytue-overline sytue-contacts-letter marco:max-md:border-l-0 marco:max-md:px-4 flex h-7 items-center border-l-2 border-l-transparent px-3">
+                  <div class="sytue-overline sytue-contacts-letter flex h-7 items-center border-l-2 border-l-transparent px-3">
                     <span class="truncate">{fila.inicial}</span>
                   </div>
                 );
@@ -1427,7 +1425,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 <div
                   data-fila={index}
                   class={cx(
-                    'group marco:max-md:border-l-0 marco:max-md:px-4 marco:max-md:py-3 flex items-center gap-3 border-l-2 px-3 py-2 text-base transition-colors duration-150',
+                    'group flex items-center gap-3 border-l-2 px-3 py-2 text-base transition-colors duration-150',
                     isSelected
                       ? 'border-l-primary bg-selected'
                       : 'hover:bg-bg-subtle border-l-transparent',
@@ -1464,7 +1462,7 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                       }
                     }}
                     onFocus={() => setCursor(index)}
-                    class="sytue-focus-ring-inner marco:max-md:gap-3 flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
+                    class="sytue-focus-ring-inner flex min-w-0 flex-1 items-center gap-2.5 rounded-md text-left pointer-coarse:min-h-[max(44px,2.75rem)]"
                     aria-current={isSelected ? 'true' : undefined}
                     // En el modo de selección del teléfono la fila marca: lo dice como
                     // un conmutador, y la casilla de al lado sigue ahí para quien la busque.
@@ -1474,14 +1472,13 @@ function ContactsAppBody({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     onContextMenuCapture={mantenerContacto.onContextMenuCapture}
                     onClick={() => (marcaAlTocar ? toggleRow(index, false) : setSelected(c))}
                   >
-                    {/* Squircle en el teléfono sin la casilla, que le deja su sitio, y en
-                        Marco; con la casilla, Carril conserva el círculo (Fyne:
-                        `OcultarCasilla || tema.EsMarco()`, `contactos/fila.go`). */}
+                    {/* Squircle en el teléfono sin la casilla, que le deja su sitio; con la
+                        casilla, el círculo (Fyne: `OcultarCasilla`, `contactos/fila.go`). */}
                     <Avatar
                       name={c.fullName}
                       src={avatarSrc(c)}
                       size="sm"
-                      squircle={enSeleccion ? 'marco' : 'mobile'}
+                      squircle={enSeleccion ? false : 'mobile'}
                     />
                     <span class="flex min-w-0 flex-1 flex-col">
                       <span class="text-text truncate font-medium" title={c.fullName}>

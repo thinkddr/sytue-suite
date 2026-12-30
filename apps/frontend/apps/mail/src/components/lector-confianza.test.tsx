@@ -188,6 +188,10 @@ test('un boletín con @media (prefers-color-scheme: dark) propio no se invierte 
     ),
   );
   expect(documento(hostClaro)).toContain('filter:invert(1)');
+  // VISTO EN ROJO: el enlace llevaba la tinta de noche, e invertida salía oscura sobre negro.
+  // El texto de una imagen que no se ve se invierte dos veces: ahí sí va la de noche.
+  expect(documento(hostClaro)).toContain('a{color:#0c636b}');
+  expect(documento(hostClaro)).toMatch(/[^,]img\{color:/);
 
   const hostOscuro = crearHost();
   const htmlOscuro =

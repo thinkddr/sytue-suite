@@ -11,7 +11,9 @@ package ui
 
 import (
 	"math"
+	"slices"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -19,6 +21,7 @@ import (
 	"github.com/go-text/typesetting/segmenter"
 
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
 // Repartir parte un texto en las líneas que caben en `cabe`, como hace el navegador
@@ -29,6 +32,59 @@ import (
 // Es codicioso, que es exactamente lo que hace el algoritmo de línea de CSS: no
 // reparte el sobrante como haría un compositor de tipos.
 func Repartir(texto string, e tema.Escalon, p Peso, cabe float32) []string {
+	k := claveReparto{texto, e, p, cabe}
+	repartos.Lock()
+	l, ya := repartos.ultimos[k]
+	if !ya {
+		l, ya = repartos.antes[k]
+	}
+	repartos.Unlock()
+	if !ya {
+		l = partirEnLineas(texto, e, p, cabe)
+	}
+	if len(texto) <= textoMaximoReparto {
+		repartos.Lock()
+		if len(repartos.ultimos) >= topeRepartos {
+			repartos.antes, repartos.ultimos = repartos.ultimos, nil
+		}
+		if repartos.ultimos == nil {
+			repartos.ultimos = map[claveReparto][]string{}
+		}
+		repartos.ultimos[k] = l
+		repartos.Unlock()
+	}
+	return slices.Clone(l) // quien llama recorta la última, o la junta con otra
+}
+
+// repartos son los últimos que se han hecho. Fyne pide la medida de todo lo que se ve en cada fotograma
+// que pinta, y la de un párrafo es repartirlo: al desplazar una lista se medían otra vez todas sus filas.
+// Van en dos tandas: al llenarse la nueva se tira la vieja, y lo que se sigue usando pasa de una a otra.
+var repartos struct {
+	sync.Mutex
+	ultimos, antes map[claveReparto][]string
+}
+
+type claveReparto struct {
+	texto   string
+	escalon tema.Escalon
+	peso    Peso
+	cabe    float32
+}
+
+const (
+	topeRepartos       = 1024
+	textoMaximoReparto = 2048 // un texto más largo no se guarda: es el documento de alguien
+)
+
+func init() {
+	sistema.AlSoltarMemoria(func() {
+		repartos.Lock()
+		defer repartos.Unlock()
+		repartos.ultimos, repartos.antes = nil, nil
+	})
+}
+
+func partirEnLineas(texto string, e tema.Escalon, p Peso, cabe float32) []string {
 	palabras := strings.Fields(texto)
 	if len(palabras) == 0 {
 		return nil
@@ -52,6 +108,26 @@ func Repartir(texto string, e tema.Escalon, p Peso, cabe float32) []string {
 		lineas = append(lineas, w)
 	}
 	return lineas
+}
+
+// RepartirBonito es Repartir con el `text-wrap: pretty` de la web (`text-pretty`): si la última
+// línea se queda en una sola palabra, baja otra con ella.
+//
+// ponytail: MEDIDO en Chrome con 638 textos del catálogo de Mail en diez idiomas, coincide en el
+// 97 % a los 384 px de un estado vacío (el reparto codicioso, en el 82 %). En los que no, Chrome recompone además las líneas de
+// encima, y el número de líneas es el mismo.
+func RepartirBonito(texto string, e tema.Escalon, p Peso, cabe float32) []string {
+	l := Repartir(texto, e, p, cabe)
+	n := len(l)
+	if n < 2 || strings.Contains(l[n-1], " ") {
+		return l
+	}
+	i := strings.LastIndex(l[n-2], " ")
+	if i < 0 || Medir(l[n-2][i+1:]+" "+l[n-1], e, p).Width > cabe {
+		return l
+	}
+	l[n-2], l[n-1] = l[n-2][:i], l[n-2][i+1:]+" "+l[n-1]
+	return l
 }
 
 // partirPalabra completa el reparto normal solo si una palabra no cabe ni sola.

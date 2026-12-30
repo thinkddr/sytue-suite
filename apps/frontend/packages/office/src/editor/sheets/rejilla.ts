@@ -170,6 +170,9 @@ export function saltoADatos(
  * posiciones acumuladas, que se busca por bisección: es lo único que cambia respecto a la
  * rejilla de paso fijo, y sin medidas propias nada de esto se ejecuta. */
 
+/** La medida de serie de una columna y de una fila (px de maqueta). */
+export const ANCHO_SERIE = 96;
+export const ALTO_SERIE = 24;
 /** Límites de una medida propia (px de maqueta): lo que se ve y lo que cabe en Excel. */
 export const MEDIDA_MIN = 4;
 export const ANCHO_MAX = 1790;

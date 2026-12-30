@@ -12,6 +12,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/ecuacion"
 )
 
 // # Buscar y reemplazar en toda la presentación
@@ -94,8 +95,10 @@ func sustituirEnHTML(h string, desde, hasta int, por string) string {
 	var b strings.Builder
 	puesto := false
 	trozos, _ := trocearHTML(h)
-	for _, t := range trozos {
-		if !t.texto || t.en >= hasta || t.en+len(t.letras) <= desde {
+	for i, t := range trozos {
+		// Lo que se lee de una ecuación sale de su LaTeX: se queda como está.
+		enEcuacion := i > 0 && strings.Contains(trozos[i-1].crudo, ecuacion.Atributo)
+		if !t.texto || enEcuacion || t.en >= hasta || t.en+len(t.letras) <= desde {
 			b.WriteString(t.crudo)
 			continue
 		}
@@ -253,10 +256,13 @@ var (
 )
 
 // panelesDe es el `Paneles` del contexto: «Buscar» sobre la presentación —se monta una vez,
-// para que lo tecleado se conserve al cerrar y abrir— y lo demás, de `otros`.
+// para que lo tecleado se conserve al cerrar y abrir—, la accesibilidad y lo demás, de `otros`.
 func panelesDe(e *Editor, otros func(editor.Panel) fyne.CanvasObject) func(editor.Panel) fyne.CanvasObject {
 	var panel *editor.Buscador
 	return func(p editor.Panel) fyne.CanvasObject {
+		if p == editor.PanelAccesibilidad {
+			return e.PanelAccesibilidad()
+		}
 		if p != editor.PanelBuscar {
 			if otros == nil {
 				return nil

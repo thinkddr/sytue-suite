@@ -58,10 +58,10 @@ func TestElMenuDeLaListaVaEnLaFilaDelBuscador(t *testing.T) {
 	}
 	d := fyne.CurrentApp().Driver()
 	campo, menu := d.AbsolutePositionForObject(p.buscadorVivo()), d.AbsolutePositionForObject(mas)
-	if campo.X != margenFila(true) || menu.X != campo.X+p.buscador.Size().Width+HuecoBuscador {
+	if campo.X != ui.MargenFila || menu.X != campo.X+p.buscador.Size().Width+HuecoBuscador {
 		t.Errorf("el buscador va en %v con %v de ancho y el «…» en %v", campo, p.buscador.Size().Width, menu)
 	}
-	if fin := menu.X + mas.Size().Width; fin != 390-margenFila(true) {
+	if fin := menu.X + mas.Size().Width; fin != 390-ui.MargenFila {
 		t.Errorf("el «…» acaba en %v", fin)
 	}
 	if menu.Y != campo.Y || mas.Size().Height != ui.SueloTactilBarra {

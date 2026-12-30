@@ -5,6 +5,7 @@ package sesion
 
 import (
 	"context"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"slices"
@@ -307,9 +308,16 @@ func (s *Suite) AvisarWidget() {
 // misma app vuelve como eco y no debe saltarse el mínimo de AvisarEscritura.
 //
 // Llega a TODOS los publicadores del binario que se enteran de `producto`: en un
-// conjunto, el de su sección y el del principal si lo sigue (One).
+// conjunto, el de su sección y el del principal si lo sigue (One). Y a la pantalla abierta
+// que se haya apuntado a él (AlCambiarDatos).
 func (s *Suite) AvisoDelHub(producto string) {
+	if producto != "" { // vacío sería «todas»: eso es FlujoReabierto
+		s.avisarDatos(producto)
+	}
 	s.relevar(producto) // en Android, One se lo pasa a la app cerrada (relevo.go)
+	if producto == s.productoPropio() {
+		s.recordatorios.Load().despertar()
+	}
 	type aviso struct {
 		pub    *widgets.Publicador
 		propio bool
@@ -333,6 +341,7 @@ func (s *Suite) AvisoDelHub(producto string) {
 }
 
 func (s *Suite) avisarEscrituraWidget() {
+	s.recordatorios.Load().despertar()
 	if p := s.publicadorWidget(); p != nil {
 		p.AvisarEscritura()
 	}
@@ -368,12 +377,22 @@ func (s *Suite) ComunesWidget(t *i18n.Translator) fuentes.Comunes {
 	}
 }
 
+// plazoCerrarEquipo es lo más que se espera, al abrir, al cerrojo de la suite.
+const plazoCerrarEquipo = 2 * time.Second
+
 func (s *Suite) iniciarWidgets(ctx context.Context) {
 	// Sin widget nativo que lea (Windows, Linux, Apple sin WidgetKit) no hay nada que
 	// avisar ni borrar en cada cambio de sesión.
 	if s.app == nil || s.app.Metadata().ID == "" || !widgets.Disponible() {
 		return
 	}
+	// Lo que esta app publicara sin cuenta no es de la cuenta, y con su época puesta no se
+	// enseñaría nada de la sesión (ADR 0116). Antes de la primera ronda.
+	cerrar, basta := context.WithTimeout(ctx, plazoCerrarEquipo)
+	if err := widgets.CerrarEquipo(cerrar); err != nil {
+		slog.Warn("sesion: no se ha podido retirar lo publicado sin cuenta", "error", err)
+	}
+	basta()
 	var mu sync.Mutex
 	var generation, epoch, subject string
 	var locked, initialized bool

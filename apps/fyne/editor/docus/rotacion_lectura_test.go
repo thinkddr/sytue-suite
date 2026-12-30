@@ -18,7 +18,6 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
-	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -44,46 +43,40 @@ func montarLecturaDocus(t *testing.T) (*Folio, fyne.Window) {
 
 func TestLaRotacionDeDocusConPocaAlturaConservaLecturaYDocumento(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
-	for _, forma := range []string{"marco", "carril"} {
-		t.Run(forma, func(t *testing.T) {
-			tema.ElegirForma(forma)
-			t.Cleanup(tema.FormaDeLosGuardianes)
-			f, w := montarLecturaDocus(t)
-			pagina, original := f.Pagina(), f.Serializar()
-			for _, tam := range []fyne.Size{{Width: 568, Height: 320}, {Width: 568, Height: 272}} {
-				w.Resize(tam)
-				if f.ctx.Zoom < 75 {
-					t.Errorf("%s %v: zoom automático %d reduce el cuerpo16 por debajo de12dp", forma, tam, f.ctx.Zoom)
-				}
-				f.scroll.ScrollToTop()
-				d := fyne.CurrentApp().Driver()
-				origen := d.AbsolutePositionForObject(f.scroll)
-				r := test.WidgetRenderer(f.pag).(*paginaRenderer)
-				var cuerpo *canvas.Text
-				for _, o := range r.dyn {
-					if texto, ok := o.(*canvas.Text); ok && strings.Contains(texto.Text, "Migración") {
-						cuerpo = texto
-						break
-					}
-				}
-				if cuerpo == nil {
-					t.Fatal("el pintor no enseña el párrafo real de migración")
-				}
-				p := d.AbsolutePositionForObject(cuerpo)
-				test.Drag(w.Canvas(), origen.AddXY(30, 30), 0, origen.Y+20-p.Y)
-				if f.scroll.Offset.Y <= 0 {
-					t.Fatal("el dedo no puede pasar de los márgenes al contenido del documento")
-				}
-				p = d.AbsolutePositionForObject(cuerpo)
-				if cuerpo.TextSize < 12 || p.Y < origen.Y || p.Y+cuerpo.MinSize().Height > origen.Y+f.scroll.Size().Height {
-					t.Errorf("%s %v: el gesto no deja cuerpo real a12dp dentro del viewport", forma, tam)
-				}
-				if f.Pagina() != pagina || f.Serializar() != original {
-					t.Fatal("encuadrar/girar alteró A4, márgenes o contenido del documento")
-				}
-				capturarLecturaDocus(t, w, fmt.Sprintf("%s-%gx%g", forma, tam.Width, tam.Height))
+	f, w := montarLecturaDocus(t)
+	pagina, original := f.Pagina(), f.Serializar()
+	for _, tam := range []fyne.Size{{Width: 568, Height: 320}, {Width: 568, Height: 272}} {
+		w.Resize(tam)
+		if f.ctx.Zoom < 75 {
+			t.Errorf("%v: zoom automático %d reduce el cuerpo16 por debajo de12dp", tam, f.ctx.Zoom)
+		}
+		f.scroll.ScrollToTop()
+		d := fyne.CurrentApp().Driver()
+		origen := d.AbsolutePositionForObject(f.scroll)
+		r := test.WidgetRenderer(f.pag).(*paginaRenderer)
+		var cuerpo *canvas.Text
+		for _, o := range r.dyn {
+			if texto, ok := o.(*canvas.Text); ok && strings.Contains(texto.Text, "Migración") {
+				cuerpo = texto
+				break
 			}
-		})
+		}
+		if cuerpo == nil {
+			t.Fatal("el pintor no enseña el párrafo real de migración")
+		}
+		p := d.AbsolutePositionForObject(cuerpo)
+		test.Drag(w.Canvas(), origen.AddXY(30, 30), 0, origen.Y+20-p.Y)
+		if f.scroll.Offset.Y <= 0 {
+			t.Fatal("el dedo no puede pasar de los márgenes al contenido del documento")
+		}
+		p = d.AbsolutePositionForObject(cuerpo)
+		if cuerpo.TextSize < 12 || p.Y < origen.Y || p.Y+cuerpo.MinSize().Height > origen.Y+f.scroll.Size().Height {
+			t.Errorf("%v: el gesto no deja cuerpo real a12dp dentro del viewport", tam)
+		}
+		if f.Pagina() != pagina || f.Serializar() != original {
+			t.Fatal("encuadrar/girar alteró A4, márgenes o contenido del documento")
+		}
+		capturarLecturaDocus(t, w, fmt.Sprintf("%gx%g", tam.Width, tam.Height))
 	}
 }
 

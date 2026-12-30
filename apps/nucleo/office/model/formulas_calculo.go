@@ -21,9 +21,12 @@ type hojaCalculada struct {
 	hoja string // como la conoce el motor
 }
 
-// motorDeExportar es el motor del libro, si hay algo que calcular: una fórmula o un autofiltro
-// con criterios.
+// motorDeExportar es el motor del libro, si hay algo que calcular: una fórmula, un autofiltro
+// con criterios o un gráfico que calcula lo que pinta.
 func motorDeExportar(m *sheetModel) (*formula.Engine, []string) {
+	if m.necesitaMotor() {
+		return motorDelLibro(m)
+	}
 	for _, sd := range m.Sheets {
 		for _, h := range sd.Cells {
 			if esFormulaCruda(cellRaw(h)) {
@@ -122,11 +125,16 @@ func (k *hojaCalculada) valorDe(sd sheetData, ref string) *calculada {
 
 // textoVisto es un valor calculado como se ve en su celda.
 func textoVisto(v formula.Value, f numFmtSpec) string {
+	t, _ := textoYTinta(v, f)
+	return t
+}
+
+// textoYTinta es textoVisto con el color que le pone su máscara (`[Rojo]`), o "".
+func textoYTinta(v formula.Value, f numFmtSpec) (texto, color string) {
 	if n, ok := v.(float64); ok && f.ID != "" && f.ID != "general" {
-		t, _ := numfmt.Aplicar(f.ID, fmtDecimals(f), f.Mask, n)
-		return t
+		return numfmt.Aplicar(f.ID, fmtDecimals(f), f.Mask, n)
 	}
-	return formula.Display(v)
+	return formula.Display(v), ""
 }
 
 // valorXlsx es el tipo (`t`) y el valor (`<v>`) de lo que da una fórmula.

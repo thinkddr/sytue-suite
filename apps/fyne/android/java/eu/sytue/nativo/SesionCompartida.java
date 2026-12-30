@@ -118,9 +118,10 @@ public final class SesionCompartida {
             return new JSONObject().put("generacion", estado.getString("generacion", ""))
                     .put("marca_widgets", estado.getString("marca_widgets", ""))
                     .put("bloqueo", estado.getBoolean("bloqueo", true))
+                    .put("con_cuenta", estado.getBoolean("con_cuenta", true))
                     .put(DrivePreferencia.CLAVE, preferenciaDrive(ctx, estado)).toString();
         } catch (Exception fallo) {
-            return "{\"generacion\":\"\",\"marca_widgets\":\"\",\"bloqueo\":true,\"drive_sistema_desactivado\":true}";
+            return "{\"generacion\":\"\",\"marca_widgets\":\"\",\"bloqueo\":true,\"con_cuenta\":true,\"drive_sistema_desactivado\":true}";
         }
     }
 

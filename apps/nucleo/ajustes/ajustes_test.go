@@ -358,8 +358,8 @@ func TestMigrarPreferenciasConservaLasDelGrupoSinCopiarSesion(t *testing.T) {
 		t.Fatal(err)
 	}
 	crudo, err := os.ReadFile(filepath.Join(despues, "sytue", ficheroAjustes))
-	if err != nil || string(crudo) != `{"tema":"oscuro","bloqueo":true}` {
-		t.Fatal("la actualización perdió los ajustes anteriores")
+	if err != nil || string(crudo) != `{"tema":"oscuro","bloqueo":true,"modo":"cuenta"}` {
+		t.Fatalf("la actualización perdió los ajustes anteriores, o que se usaba con cuenta: %s", crudo)
 	}
 	for _, nombre := range []string{ficheroSesion, ficheroCerrojo} {
 		if _, err := os.Stat(filepath.Join(despues, "sytue", nombre)); !os.IsNotExist(err) {

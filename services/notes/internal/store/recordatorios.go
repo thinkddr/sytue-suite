@@ -54,11 +54,14 @@ func escribiblePorCuaderno(p string) string {
 	          AND (n.visibility IS NULL OR n.visibility <> 'private' OR n.owner_sub = ` + p + `))`
 }
 
-const reminderCols = "r.note_id, n.notebook_id, r.due_at, r.all_day, r.rrule, r.after_days, r.tzid, r.dtstart"
+const reminderCols = "r.note_id, n.notebook_id, r.due_at, r.all_day, r.rrule, r.after_days, r.tzid, r.dtstart, " + reminderEspera
+
+// reminderEspera es domain.Reminder.WaitsDone, con la nota como `n`.
+const reminderEspera = "(n.kind = 'todo' AND NOT n.checked)"
 
 // camposReminder son los destinos de Scan en el orden de reminderCols.
 func camposReminder(r *domain.Reminder) []any {
-	return []any{&r.NoteID, &r.NotebookID, &r.DueAt, &r.AllDay, &r.RRule, &r.AfterDays, &r.TZID, &r.DTStart}
+	return []any{&r.NoteID, &r.NotebookID, &r.DueAt, &r.AllDay, &r.RRule, &r.AfterDays, &r.TZID, &r.DTStart, &r.WaitsDone}
 }
 
 func scanReminder(row pgx.Row) (domain.Reminder, error) {
@@ -112,7 +115,7 @@ func (s *Store) SetReminder(ctx context.Context, noteID uuid.UUID, sub string, i
 	err := s.pool.InTenantTx(ctx, func(tx pgx.Tx) error {
 		e := tx.QueryRow(ctx, `
 			WITH n AS (
-			    SELECT n.id, n.notebook_id
+			    SELECT n.id, n.notebook_id, `+reminderEspera+` AS espera
 			      FROM notes n
 			      JOIN notebooks nb ON nb.id = n.notebook_id AND nb.deleted_at IS NULL
 			     WHERE n.tenant = $1 AND n.id = $2 AND n.deleted_at IS NULL AND `+notaLegible("$3")+`
@@ -124,7 +127,7 @@ func (s *Store) SetReminder(ctx context.Context, noteID uuid.UUID, sub string, i
 			       after_days = EXCLUDED.after_days, tzid = EXCLUDED.tzid, fired_at = NULL,
 			       dtstart = CASE WHEN r.due_at = EXCLUDED.due_at AND r.rrule = EXCLUDED.rrule AND r.tzid = EXCLUDED.tzid
 			                      THEN r.dtstart ELSE EXCLUDED.dtstart END
-			RETURNING r.note_id, (SELECT notebook_id FROM n), r.due_at, r.all_day, r.rrule, r.after_days, r.tzid, r.dtstart`,
+			RETURNING r.note_id, (SELECT notebook_id FROM n), r.due_at, r.all_day, r.rrule, r.after_days, r.tzid, r.dtstart, (SELECT espera FROM n)`,
 			t.Slug, noteID, sub, in.DueAt, in.AllDay, in.RRule, in.AfterDays, in.TZID).
 			Scan(camposReminder(&r)...)
 		if isNoRows(e) {

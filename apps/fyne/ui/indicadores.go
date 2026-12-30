@@ -225,6 +225,8 @@ type Medidor struct {
 	Porcentaje string
 	// Cuanto es el uso en palabras: «1,5 GB de 15 GB».
 	Cuanto string
+	// De es lo que sigue a Cuanto en el tono apagado: «de 15 GB». Vacío: nada.
+	De string
 	// Nota es el aviso en PALABRAS («casi lleno», «lleno»), que es lo que hace que
 	// el aviso llegue a quien no percibe el color. Vacía no pinta nada.
 	Nota string
@@ -274,6 +276,25 @@ func MedidaMedidor(conPie bool) float32 {
 }
 
 func (m *Medidor) conPie() bool { return m.Cuanto != "" || m.Nota != "" }
+
+// lineasPie es el pie repartido a ese ancho: en un teléfono estrecho «57 GB de 200 GB en uso,
+// 12 GB de ellos en Sytue Cast» no cabe en una línea y se salía de su recuadro.
+func (m *Medidor) lineasPie(ancho float32) []string {
+	todo := m.Cuanto + m.notaEscrita()
+	if ancho <= 0 || Medir(todo, tema.TextoXS, Normal).Width <= ancho {
+		return []string{todo}
+	}
+	return LineasDe(NuevoParrafo(todo, tema.TextoXS, Normal, m.tokenAtenuado(), tema.De(fyne.CurrentApp().Settings().ThemeVariant())), ancho)
+}
+
+// AltoPara es lo que mide a ese ancho, con el pie en las líneas que pida.
+func (m *Medidor) AltoPara(ancho float32) float32 {
+	alto := MedidaMedidor(m.conPie())
+	if m.conPie() {
+		alto += float32(len(m.lineasPie(ancho))-1) * tema.TextoXS.Linea
+	}
+	return alto
+}
 
 // PorCiento es el entero que la web usa para el ancho del relleno y para
 // `aria-valuenow`. El relleno se pinta con el ENTERO, no con la fracción: una barra
@@ -343,21 +364,25 @@ func (m *Medidor) CreateRenderer() fyne.WidgetRenderer {
 	return r
 }
 
-// notaEscrita es el ` · <nota>` que la web añade tras la cantidad.
+// notaEscrita es lo que la web añade en tono apagado tras la cantidad: De y ` · <nota>`.
 func (m *Medidor) notaEscrita() string {
-	if m.Nota == "" {
-		return ""
+	de := ""
+	if m.De != "" {
+		de = " " + m.De
 	}
-	if m.Cuanto == "" {
+	switch {
+	case m.Nota == "":
+		return de
+	case m.Cuanto == "":
 		return m.Nota
 	}
-	return " · " + m.Nota
+	return de + " · " + m.Nota
 }
 
 // AccessibilityLabel es todo lo que se ve, junto: quien no ve la barra se entera del
 // uso y del aviso sin recomponerlo de tres nodos.
 func (m *Medidor) AccessibilityLabel() string {
-	partes := []string{m.Rotulo, m.Cuanto, m.Porcentaje, m.Nota}
+	partes := []string{m.Rotulo, strings.TrimSpace(m.Cuanto + " " + m.De), m.Porcentaje, m.Nota}
 	s := ""
 	for _, p := range partes {
 		if p == "" {
@@ -381,15 +406,22 @@ type medidorRenderer struct {
 	rotulo, pct  *canvas.Text
 	canal, lleno *canvas.Rectangle
 	cuanto, nota *canvas.Text
+	mas          []*canvas.Text // las demás líneas del pie, si no cabe en una
 	objetos      []fyne.CanvasObject
 }
 
 func (r *medidorRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(2*tema.Rem, MedidaMedidor(r.m.conPie()))
+	return fyne.NewSize(2*tema.Rem, r.m.AltoPara(r.m.Size().Width))
 }
 
-func (r *medidorRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *medidorRenderer) Destroy()                     {}
+func (r *medidorRenderer) Objects() []fyne.CanvasObject {
+	objs := slices.Clone(r.objetos)
+	for _, t := range r.mas {
+		objs = append(objs, t)
+	}
+	return objs
+}
+func (r *medidorRenderer) Destroy() {}
 
 func (r *medidorRenderer) Layout(t fyne.Size) {
 	m := r.m
@@ -412,8 +444,22 @@ func (r *medidorRenderer) Layout(t fyne.Size) {
 		return
 	}
 	y += AltoBarra + HuecoMedidor
+	lineas := m.lineasPie(t.Width)
+	r.mas = r.mas[:0]
+	if len(lineas) == 1 {
+		r.cuanto.Text, r.nota.Text = m.Cuanto, m.notaEscrita()
+		ColocarTexto(r.cuanto, e, 0, y)
+		ColocarTexto(r.nota, e, Medir(m.Cuanto, e, Normal).Width, y)
+		return
+	}
+	// Repartido va todo con la tinta de la cantidad: la nota sigue a mitad de una línea.
+	r.cuanto.Text, r.nota.Text = lineas[0], ""
 	ColocarTexto(r.cuanto, e, 0, y)
-	ColocarTexto(r.nota, e, Medir(m.Cuanto, e, Normal).Width, y)
+	for i, s := range lineas[1:] {
+		otra := Texto(s, e, Normal, r.cuanto.Color)
+		ColocarTexto(otra, e, 0, y+float32(i+1)*e.Linea)
+		r.mas = append(r.mas, otra)
+	}
 }
 
 func (r *medidorRenderer) Refresh() {
@@ -425,9 +471,8 @@ func (r *medidorRenderer) Refresh() {
 	r.canal.FillColor = r.m.colorCanal(v)
 	r.lleno.FillColor = tema.Color(m.tokenRelleno(), v)
 	if r.cuanto != nil {
-		r.cuanto.Text = m.Cuanto
-		r.nota.Text = m.notaEscrita()
 		r.nota.Color = atenuado
+		r.Layout(m.Size())
 	}
 	for _, o := range r.objetos {
 		o.Refresh()
@@ -705,7 +750,7 @@ func (v *Vacio) lineas(ancho float32) []string {
 		tope = AnchoDescripcionCompacto
 	}
 	cabe := min(ancho-2*v.margenX(), tope)
-	return Repartir(v.Descripcion, v.escalonParrafo(), Normal, cabe)
+	return RepartirBonito(v.Descripcion, v.escalonParrafo(), Normal, cabe)
 }
 
 // lineasTitulo es el `<h3>` repartido en lo que deja el `px-6`: sin `max-w`, pasa de

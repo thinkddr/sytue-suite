@@ -26,6 +26,7 @@ import (
 	"git.sytue.eu/sytue/one/platform/pkg/soltarfuente"
 	"git.sytue.eu/sytue/one/services/bases/internal/config"
 	"git.sytue.eu/sytue/one/services/bases/internal/domain"
+	"git.sytue.eu/sytue/one/services/bases/internal/origenes"
 	"git.sytue.eu/sytue/one/services/bases/internal/store"
 )
 
@@ -48,6 +49,9 @@ type Deps struct {
 	Hub *hubnotify.Client
 	// Objetos es el almacén de los adjuntos; nil = sin almacén (los adjuntos dan 503).
 	Objetos Almacen
+	// Origenes trae los datos de fuera (origenes.go). nil = sin orígenes (los tests que no
+	// los miran).
+	Origenes *origenes.Servicio
 }
 
 // Handlers es el receptor de los manejadores.
@@ -57,6 +61,8 @@ type Handlers struct {
 	limitePublico httpx.RateLimiter
 	// limiteConector frena por token las lecturas del conector.
 	limiteConector httpx.RateLimiter
+	// limiteOrigenes frena por organización las salidas a orígenes de datos externos.
+	limiteOrigenes httpx.RateLimiter
 	// mencionada frena el aviso de mención que alguien puede provocar a voluntad sobre
 	// otra persona: una por autor, persona y registro cada diez minutos. nil = sin freno.
 	mencionada *hubnotify.UnaVez
@@ -76,7 +82,8 @@ func NewRouter(d Deps) http.Handler {
 	// ponytail: cubo en memoria por réplica; el cupo del enlace (en la base) es el techo real.
 	h := &Handlers{
 		Deps: d, limitePublico: httpx.NewTokenBucket(2, 10), limiteConector: httpx.NewTokenBucket(1, 20),
-		mencionada: hubnotify.NuevaUnaVez(10 * time.Minute), tic: time.Second, subidas: make(chan struct{}, subidasALaVez),
+		limiteOrigenes: httpx.NewTokenBucket(0.5, 20),
+		mencionada:     hubnotify.NuevaUnaVez(10 * time.Minute), tic: time.Second, subidas: make(chan struct{}, subidasALaVez),
 	}
 	h.montarFormularios(r)
 	h.montarConector(r)
@@ -115,6 +122,8 @@ func (h *Handlers) montar(r chi.Router) {
 	r.With(httpx.MaxBodyBytes(maxCuerpoImport)).Post("/bases/{id}/import", h.importar)
 	h.montarAdjuntos(r)
 	h.montarScripts(r)
+	h.montarOrigenes(j)
+	h.montarInformes(j)
 
 	j.Patch("/tables/{tid}", h.renombrarTabla)
 	j.Delete("/tables/{tid}", h.borrarTabla)
@@ -231,6 +240,12 @@ func errorAPI(err error) error {
 		return httpx.ErrForbidden.Wrap(err)
 	case errors.Is(err, domain.ErrInvalido):
 		return httpx.ErrUnprocessable.WithCode("invalid_input").WithMessage(err.Error())
+	case errors.Is(err, domain.ErrAlimentada):
+		return httpx.NewError(http.StatusConflict, "table_fed", err.Error())
+	case errors.Is(err, store.ErrConsultaLenta):
+		return httpx.NewError(http.StatusGatewayTimeout, "query_timeout", err.Error())
+	case errors.Is(err, store.ErrRefrescando):
+		return httpx.NewError(http.StatusConflict, "refresh_running", err.Error())
 	case errors.Is(err, domain.ErrReferenciado):
 		return httpx.NewError(http.StatusConflict, "referenced", err.Error())
 	case errors.Is(err, domain.ErrLimite):

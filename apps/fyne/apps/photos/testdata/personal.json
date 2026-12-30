@@ -196,5 +196,162 @@
         }
       ]
     }
+  ],
+  "ayudas": [
+    {
+      "guardado": "",
+      "leido": {}
+    },
+    {
+      "guardado": "{no es json",
+      "leido": {}
+    },
+    {
+      "guardado": "[1]",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"ver\": {\"reglas\": true, \"guias\": false, \"otra\": true}, \"unidad\": \"cm\"}",
+      "leido": {
+        "ver": {
+          "reglas": true,
+          "guias": false
+        },
+        "unidad": "cm"
+      }
+    },
+    {
+      "guardado": "{\"ver\": \"si\", \"unidad\": \"leguas\", \"iman\": [1], \"propios\": {}}",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"ver\": {\"pixeles\": false}, \"navegador\": true}",
+      "leido": {
+        "ver": {
+          "pixeles": false
+        },
+        "navegador": true
+      }
+    },
+    {
+      "guardado": "{\"ver\": {\"pixeles\": 0}, \"navegador\": \"si\"}",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"informacion\": true, \"modelo\": 5, \"momentos\": true}",
+      "leido": {
+        "informacion": true,
+        "modelo": 5,
+        "momentos": true
+      }
+    },
+    {
+      "guardado": "{\"informacion\": 1, \"modelo\": 8, \"momentos\": 1}",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"modelo\": 2.5}",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"unidad\": \"real\", \"iman\": {\"si\": false, \"alcance\": 400, \"cuantas\": 0.2, \"huecos\": true, \"cajas\": \"no\", \"candidatas\": \"nivel\"}}",
+      "leido": {
+        "unidad": "real",
+        "iman": {
+          "si": false,
+          "alcance": 50,
+          "cuantas": 1,
+          "huecos": true,
+          "candidatas": "nivel"
+        }
+      }
+    },
+    {
+      "guardado": "{\"iman\": {\"alcance\": 7.5, \"cuantas\": \"3\", \"candidatas\": \"ninguna\"}}",
+      "leido": {}
+    },
+    {
+      "guardado": "{\"iman\": {\"alcance\": 12.4}}",
+      "leido": {
+        "iman": {
+          "alcance": 12
+        }
+      }
+    },
+    {
+      "guardado": "{\"propios\": [{\"nombre\": \" Carteles \", \"iman\": {\"claves\": true}}, {\"nombre\": \"  \"}, {\"iman\": {}}, 7, {\"nombre\": \"Vacía\"}]}",
+      "leido": {
+        "propios": [
+          {
+            "nombre": "Carteles",
+            "iman": {
+              "claves": true
+            }
+          },
+          {
+            "nombre": "Vacía",
+            "iman": {}
+          }
+        ]
+      }
+    }
+  ],
+  "rejillas": [
+    {
+      "de": "un cubo a unos ejes, con lo demás en su sitio",
+      "antes": {
+        "verticales": [0.25],
+        "params": {
+          "origenx": 0.1,
+          "tintalineas": 255,
+          "partes1": 5,
+          "rejilla": 5,
+          "plano": 2,
+          "elevacion": 20,
+          "orientacion": 10,
+          "alabeo": 4,
+          "cada2": 0.4,
+          "partes3": 7
+        }
+      },
+      "hecha": 2,
+      "cada": 0.02,
+      "sale": {
+        "verticales": [0.25],
+        "params": {
+          "origenx": 0.1,
+          "tintalineas": 255,
+          "partes1": 5,
+          "rejilla": 4,
+          "angulo1": 7,
+          "angulo2": 138,
+          "angulo3": -90,
+          "cada1": 0.02,
+          "cada2": 0.01
+        }
+      }
+    },
+    {
+      "de": "unos ejes a un cubo, en una foto sin nada",
+      "antes": {},
+      "hecha": 4,
+      "cada": 0.05,
+      "sale": {
+        "params": {
+          "rejilla": 5,
+          "elevacion": 25,
+          "orientacion": 60,
+          "alabeo": 0,
+          "cada1": 0.05
+        }
+      }
+    }
+  ],
+  "tarjetas": [
+    {"puestas": [false, false], "mesa": 519, "ven": [false, false], "alNavegador": [true, false], "alInformar": [false, true]},
+    {"puestas": [true, false], "mesa": 519, "ven": [true, false], "alNavegador": [false, false], "alInformar": [false, true]},
+    {"puestas": [true, true], "mesa": 519, "ven": [false, true], "alNavegador": [true, false], "alInformar": [false, false]},
+    {"puestas": [true, true], "mesa": 520, "ven": [true, true], "alNavegador": [false, true], "alInformar": [true, false]},
+    {"puestas": [true, false], "mesa": 520, "ven": [true, false], "alNavegador": [false, false], "alInformar": [true, true]}
   ]
 }

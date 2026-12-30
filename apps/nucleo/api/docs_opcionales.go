@@ -48,6 +48,19 @@ type DocsThemesData interface {
 	SaveDocumentBrand(ctx context.Context, m DocBrand) (int, error)
 }
 
+// DocsSoloData lo cumple un almacén en el que no escribe nadie más que esta app: la secuencia por
+// carácter de la coedición no sirve de nada en él ([Docs.Coedita]).
+type DocsSoloData interface{ SoloUnEscritor() }
+
+// Coedita dice si alguien más puede estar escribiendo en los mismos documentos.
+func (d *Docs) Coedita() bool {
+	_, solo := d.datos().(DocsSoloData)
+	return !solo
+}
+
+// HayCanal dice si hay un servicio con el que abrir el canal en vivo.
+func (d *Docs) HayCanal() bool { return d != nil && !d.privateMode && d.c != nil }
+
 // DocsBlocksData son los bloques reutilizables ([Docs.Blocks], [Docs.Block]).
 type DocsBlocksData interface {
 	DocumentBlocks(ctx context.Context, kind DocKind, locale string) (DocBlocks, error)

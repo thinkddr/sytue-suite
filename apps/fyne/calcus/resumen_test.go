@@ -149,9 +149,9 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	if !b.Desplegada() || b.ed != b.eds[1] || !b.ed.MultiLine {
 		t.Fatal("el ▾ no despliega la barra en el campo de varias líneas")
 	}
-	if b.Size().Height != AltoBarraDesplegada || c.Rejilla.Position().Y != AltoBarraDesplegada {
+	if b.Size().Height != AltoBarraDesplegada || c.ventana.marco.Position().Y != AltoBarraDesplegada {
 		t.Errorf("desplegada mide %v y la rejilla empieza en %v; las dos tienen que ser %v",
-			b.Size().Height, c.Rejilla.Position().Y, AltoBarraDesplegada)
+			b.Size().Height, c.ventana.marco.Position().Y, AltoBarraDesplegada)
 	}
 	if b.ed.Texto() != strings.Replace(largo, "SUM", "SUMA", 1) || b.boton.Rotulo != "Recoger la barra de fórmulas" {
 		t.Errorf("desplegada lleva %q y su ▴ dice %q", b.ed.Texto(), b.boton.Rotulo)
@@ -197,7 +197,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	}
 
 	test.Tap(b.boton)
-	if b.Desplegada() || b.ed != b.eds[0] || c.Rejilla.Position().Y != AltoBarra {
+	if b.Desplegada() || b.ed != b.eds[0] || c.ventana.marco.Position().Y != AltoBarra {
 		t.Error("el ▴ no recoge la barra")
 	}
 	if fxDesplegadaRecordada() {

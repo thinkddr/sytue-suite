@@ -1,0 +1,155 @@
+{
+  "foto": [400, 300],
+  "imagen": [200, 100],
+  "asas": [
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5 },
+      "asa": [1, 1],
+      "hasta": [500, 250],
+      "queda": { "x": 0.725, "y": 0.65, "ancho": 0.95 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5 },
+      "asa": [1, 1],
+      "hasta": [400, 250],
+      "libre": true,
+      "queda": { "x": 0.625, "y": 0.583333, "ancho": 0.75, "estirar": 1 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5 },
+      "asa": [-1, -1],
+      "hasta": [200, 150],
+      "queda": { "x": 0.625, "y": 0.583333, "ancho": 0.25 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5, "estirar": 2 },
+      "asa": [1, 1],
+      "hasta": [200, 150],
+      "queda": { "x": 0.375, "y": 0.333333, "ancho": 0.25, "estirar": 2 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5, "opacidad": 0.7 },
+      "asa": [1, 0],
+      "hasta": [200, 999],
+      "queda": {
+        "x": 0.375,
+        "y": 0.5,
+        "ancho": 0.25,
+        "opacidad": 0.7,
+        "estirar": 2
+      }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5 },
+      "asa": [0, -1],
+      "hasta": [0, 50],
+      "queda": { "x": 0.5, "y": 0.416667, "ancho": 0.5, "estirar": 1.5 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5, "angulo": 90 },
+      "asa": [1, 0],
+      "hasta": [200, 290],
+      "queda": {
+        "x": 0.5,
+        "y": 0.566667,
+        "ancho": 0.6,
+        "angulo": 90,
+        "estirar": 0.833333
+      }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5, "inclinar": 45 },
+      "asa": [1, 1],
+      "hasta": [650, 300],
+      "queda": { "x": 0.875, "y": 0.666667, "ancho": 1, "inclinar": 45 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 0.5 },
+      "asa": [1, 0],
+      "hasta": [0, 150],
+      "queda": { "x": 0.25005, "y": 0.5, "ancho": 0.0001, "estirar": 20 }
+    }
+  ],
+  "giros": [
+    { "hasta": [400, 150], "queda": 90 },
+    { "hasta": [390, 100], "recto": true, "queda": 75 },
+    { "hasta": [0, 151], "queda": -90.286477 }
+  ],
+  "ajustes": [
+    {
+      "parte": 0.6,
+      "queda": { "x": 0.5, "opacidad": 0.7, "y": 0.5, "ancho": 0.6 }
+    },
+    {
+      "parte": 1,
+      "llena": true,
+      "queda": { "x": 0.5, "opacidad": 0.7, "y": 0.5, "ancho": 1.5 }
+    }
+  ],
+  "piezas": [
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 1 },
+      "pieza": { "cx": 100, "cy": 100, "w": 80, "h": 40 },
+      "vista": { "x": 0.25, "y": 0.333333, "ancho": 0.2 },
+      "con": { "angulo": 90 },
+      "queda": { "x": 0.125, "y": 0.666667, "ancho": 1, "angulo": 90 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 1, "hueco": 2 },
+      "pieza": { "cx": 100, "cy": 100, "w": 80, "h": 40 },
+      "vista": { "x": 0.25, "y": 0.333333, "ancho": 0.2, "hueco": 2 },
+      "con": { "ancho": 0.4 },
+      "queda": { "x": 0.75, "y": 0.666667, "ancho": 2, "hueco": 2 }
+    },
+    {
+      "params": {
+        "x": 0.6,
+        "y": 0.5,
+        "ancho": 0.5,
+        "espejoh": 1,
+        "estirar": 2
+      },
+      "pieza": { "cx": 100, "cy": 100, "w": 80, "h": 40 },
+      "vista": {
+        "x": 0.725,
+        "y": 0.333333,
+        "ancho": 0.1,
+        "espejoh": 1,
+        "estirar": 2
+      },
+      "con": { "x": 0.5 },
+      "queda": {
+        "x": 0.375,
+        "y": 0.5,
+        "ancho": 0.5,
+        "espejoh": 1,
+        "estirar": 2
+      }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.6, "ancho": 0.5, "espejov": 1 },
+      "pieza": { "cx": 100, "cy": 100, "w": 80, "h": 40 },
+      "vista": { "x": 0.375, "y": 0.683333, "ancho": 0.1, "espejov": 1 },
+      "con": { "y": 0.5 },
+      "queda": { "x": 0.5, "y": 0.416667, "ancho": 0.5, "espejov": 1 }
+    },
+    {
+      "params": { "x": 0.5, "y": 0.5, "ancho": 1 },
+      "pieza": { "cx": 200, "cy": 150, "w": 20, "h": 10 },
+      "vista": { "x": 0.5, "y": 0.5, "ancho": 0.05 },
+      "con": { "ancho": 1 },
+      "queda": { "x": 0.5, "y": 0.5, "ancho": 20 }
+    }
+  ],
+  "coberturas": [
+    {
+      "filas": [
+        [0, 0, 0, 0],
+        [0, 9, 255, 0],
+        [0, 0, 7, 0]
+      ],
+      "pieza": { "cx": 200, "cy": 150, "w": 200, "h": 100 }
+    },
+    { "filas": [[0, 7]], "pieza": null }
+  ]
+}

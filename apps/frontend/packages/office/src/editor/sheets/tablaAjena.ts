@@ -251,11 +251,14 @@ function estiloDe({ td, propio, marcas }: Ajena): CellStyle | null {
     propio.get('background-color') ?? propio.get('background') ?? attrHtml(td, 'bgcolor') ?? '',
   );
   const raya = propio.get('text-decoration') ?? '';
+  // Excel lo escribe `double`, `single-accounting` y `double-accounting`.
+  const clase = (propio.get('text-underline-style') ?? '').replace(/-accounting$/, 'Accounting');
   const alto = propio.get('vertical-align') ?? attrHtml(td, 'valign') ?? '';
   return sanitizeCellStyle({
     ...(tinta && tinta !== '#000000' ? { color: tinta } : {}),
     ...(fondo && fondo !== '#ffffff' ? { fill: fondo } : {}),
     u: marcas.has('u') || raya.includes('underline'),
+    ul: clase,
     s: marcas.has('s') || raya.includes('line-through'),
     ...(alto === 'top' || alto === 'middle' ? { valign: alto } : {}),
     wrap: propio.get('white-space') === 'normal',

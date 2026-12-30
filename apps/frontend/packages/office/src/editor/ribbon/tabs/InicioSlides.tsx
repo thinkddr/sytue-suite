@@ -13,10 +13,11 @@
 import type { JSX } from 'preact';
 import { useMobileBack } from '@sytue/ui';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { COMBINACIONES } from '@sytue/escena';
 import { formatNumber, type Locale } from '@sytue/i18n';
 import type { DocsKey, DocsT } from '../../../i18n';
 import type { EditorContext, SlideSizePreset } from '../../types';
-import { FUENTES } from '../../valores';
+import { FUENTES, puntosDeTalla } from '../../valores';
 import {
   SEGUNDOS_AVANCE,
   TIEMPOS_ENSAYADOS,
@@ -32,6 +33,7 @@ import {
   RibbonColorSwatch,
   RibbonGroup,
   RibbonSelect,
+  RibbonTalla,
   RibbonSeparator,
   POPOVER_SHELL,
   FIELD_CLASS as RIBBON_FIELD,
@@ -48,6 +50,7 @@ import {
   SLIDE_LAYOUTS,
 } from '../../slides/mando';
 import type { SlidesMobileMeta, SlidesSelectionSnapshot } from '../../slides/mando';
+import { EfectosButton } from '../EfectosDeTexto';
 import { TemaGroup } from '../TemaGroup';
 
 /* El select de disposición actúa como menú de comando: la 1.ª opción es el
@@ -63,18 +66,8 @@ const layoutOptions = (t: DocsT): { value: string; label: string }[] => {
   ];
 };
 
-/* Mismas familias y tallas que la pestaña Inicio del folio (§6.3): la escala
- * '1'..'7' es la de execCommand('fontSize'), única que exec('size') admite. */
+/* Las mismas familias que la pestaña Inicio del folio (§6.3). */
 const FONT_OPTIONS = FUENTES.map((f) => ({ value: f, label: f }));
-const SIZE_OPTIONS = [
-  { value: '1', label: '8' },
-  { value: '2', label: '10' },
-  { value: '3', label: '12' },
-  { value: '4', label: '14' },
-  { value: '5', label: '18' },
-  { value: '6', label: '24' },
-  { value: '7', label: '36' },
-];
 /** El separador decimal lo pone el locale (coma en es/fr/de/it, punto en en). */
 const LINE_HEIGHTS = [1, 1.15, 1.5, 2];
 
@@ -140,6 +133,10 @@ const FLIP_ITEMS: { op: string; key: DocsKey }[] = [
   { op: 'flip-h', key: 'slides.flip.h' },
   { op: 'flip-v', key: 'slides.flip.v' },
 ];
+const MERGE_ITEMS: { op: string; key: DocsKey }[] = COMBINACIONES.map((op) => ({
+  op: `merge-${op}`,
+  key: `slides.merge.${op}`,
+}));
 const SIZE_ITEMS: { op: string; key: DocsKey }[] = [
   { op: 'size-w', key: 'slides.same.width' },
   { op: 'size-h', key: 'slides.same.height' },
@@ -181,6 +178,8 @@ function OrganizarMenu(): JSX.Element {
     count: 0,
     hasGroup: false,
     canFlip: false,
+    canMerge: false,
+    box: null,
   });
   const rootRef = useRef<HTMLDivElement>(null);
 
@@ -262,6 +261,10 @@ function OrganizarMenu(): JSX.Element {
           ))}
           {FLIP_ITEMS.map((it) => (
             <Item key={it.op} op={it.op} label={t(it.key)} enabled={sel.canFlip} run={run} />
+          ))}
+          <div class={MENU_HEAD}>{t('slides.merge')}</div>
+          {MERGE_ITEMS.map((it) => (
+            <Item key={it.op} op={it.op} label={t(it.key)} enabled={sel.canMerge} run={run} />
           ))}
           <div aria-hidden="true" class="bg-border my-1 h-px" />
           <Item op="group" label={t('slides.group')} enabled={canGroup} run={run} />
@@ -480,7 +483,6 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
   useEffect(() => subscribeSlidesLayouts(() => repintarDisenos((n) => n + 1)), []);
 
   const fontValue = FONT_OPTIONS.some((o) => o.value === fmt.font) ? fmt.font : 'Inter';
-  const sizeValue = /^[1-7]$/.test(fmt.size) ? fmt.size : '3';
   const headingValue = HEADING_ITEMS.some((o) => o.value === fmt.heading) ? fmt.heading : 'p';
 
   return (
@@ -519,6 +521,16 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
             if (v !== '') dispatchSlidesCommand('disposicion', v);
           }}
         />
+        <RibbonButton
+          commandId="reutilizar"
+          icon="slideReuse"
+          onAction={() => dispatchSlidesCommand('reutilizar')}
+        />
+        <RibbonButton
+          commandId="seccion"
+          icon="slideSection"
+          onAction={() => dispatchSlidesCommand('seccion')}
+        />
       </RibbonGroup>
 
       <RibbonSeparator />
@@ -531,12 +543,11 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           width={128}
           onSelect={(v) => exec('font', v)}
         />
-        <RibbonSelect
+        <RibbonTalla
           commandId="size"
-          value={sizeValue}
-          options={SIZE_OPTIONS}
-          width={60}
-          onSelect={(v) => exec('size', v)}
+          value={puntosDeTalla(fmt.size)}
+          locale={ctx.locale}
+          onSelect={(pt) => exec('size', `${pt}pt`)}
         />
         <RibbonButton
           commandId="bold"
@@ -601,6 +612,7 @@ export function InicioSlidesTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           active={meta.painter}
           onAction={() => dispatchSlidesCommand('formatPainter')}
         />
+        <EfectosButton ctx={ctx} />
       </RibbonGroup>
 
       <RibbonSeparator />
@@ -751,6 +763,13 @@ export function PresentarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           label={t('slides.presenterView')}
           onAction={() => dispatchSlidesCommand('presentar', 'moderador')}
         />
+        {/* Solo algunas diapositivas y en otro orden (slides/pases.ts). */}
+        <RibbonButton
+          commandId="presentar"
+          icon="presentShows"
+          label={t('slides.shows')}
+          onAction={() => dispatchSlidesCommand('presentar', 'pases')}
+        />
         {/* Programa un directo en Sytue Cast y presenta con la vista del moderador, avisando
          * a los asistentes de la diapositiva en la que se va (slides/cast.ts). */}
         <RibbonButton
@@ -766,6 +785,15 @@ export function PresentarTab({ ctx }: { ctx: EditorContext }): JSX.Element {
           icon="timer"
           label={t('slides.rehearse')}
           onAction={() => dispatchSlidesCommand('presentar', 'ensayo')}
+        />
+        {/* Presenta desde la activa grabando la voz de cada diapositiva (slides/NarracionBarra).
+         * Presentar no cambia nada y grabar sí: en solo lectura, este no. */}
+        <RibbonButton
+          commandId="presentar"
+          icon="mic"
+          label={t('slides.narration.record')}
+          disabled={ctx.soloLectura}
+          onAction={() => dispatchSlidesCommand('presentar', 'narrar')}
         />
         {/* Avance automático en bucle: la pantalla de una recepción o de un estand, que
          * nadie pasa a mano. Al acabar vuelve a la primera, como PowerPoint en quiosco. */}

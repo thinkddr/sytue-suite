@@ -13,19 +13,20 @@ export const editor = {
   'editor.conflict.cancel': 'Отказ',
   'editor.conflict.overwrite': 'Презаписване',
   'editor.conflict.reload': 'Презареждане на черновата',
-  'editor.bases.insert': 'Таблица от Sytue Bases',
+  'editor.bases.insert': 'Таблица от Sytue Dashboards',
   'editor.bases.desc': 'Записите от изглед такива, каквито са в момента',
-  'editor.bases.title': 'Таблица от Sytue Bases',
+  'editor.bases.title': 'Таблица от Sytue Dashboards',
   'editor.bases.prompt':
     'Поставете токена за връзка само за четене, издаден за Sytue Webs. Данните от този изглед ще станат съдържание на сайта и ще бъдат публични след публикуване.',
   'editor.bases.confirm': 'Извличане на изгледа',
   'editor.bases.invalid':
     'Тази връзка не е валидна за Sytue Webs: може да е отменена, изтекла или издадена за друг продукт или организация.',
   'editor.bases.large':
-    'Изгледът не се побира в таблица на сайта (най-много 50 реда и 8 колони). Ограничете го в Sytue Bases.',
+    'Изгледът не се побира в таблица на сайта (най-много 50 реда и 8 колони). Ограничете го в Sytue Dashboards.',
   'editor.bases.forbidden':
-    'Само администрацията на организацията може да пренася данни от Sytue Bases в сайт.',
-  'editor.bases.generic': 'Данните от Sytue Bases не можаха да бъдат прочетени. Опитайте отново.',
+    'Само администрацията на организацията може да пренася данни от Sytue Dashboards в сайт.',
+  'editor.bases.generic':
+    'Данните от Sytue Dashboards не можаха да бъдат прочетени. Опитайте отново.',
   'editor.pages.title': 'Страници на сайта ({count})',
   'editor.pages.add': 'Добавяне',
   'editor.pages.new_title': 'Заглавие на новата страница',

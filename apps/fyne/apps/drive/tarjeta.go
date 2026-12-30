@@ -56,20 +56,7 @@ const (
 	SeparaMeta float32 = 0.5 * 0.25 * tema.Rem
 	// TeselaPrevia es el `size={48}` del icono de tipo dentro de la previsualización.
 	TeselaPrevia float32 = 48
-
-	// La tesela de la FRANJA de carpetas (`franja` en FileGrid): sin previsualización,
-	// con el icono en un `CardIcon` (`h-8 w-8 rounded-md`, glifo de 18) con `mt-3 ml-3`.
-	MargenChipFranja float32 = 3 * 0.25 * tema.Rem
-	LadoChipFranja   float32 = 8 * 0.25 * tema.Rem
-	GlifoFranja      float32 = 18
-	// CasillaFranja es el `right-10` de la casilla, que en la franja va a la derecha,
-	// junto al menú: la esquina izquierda es del icono.
-	CasillaFranja float32 = 10 * 0.25 * tema.Rem
 )
-
-// AltoTeselaFranja es lo que mide una tesela de la franja: el icono con su `mt-3` y el
-// pie SIN su `border-t`, más el borde. 102 con el rem de 16, que es lo medido en la web.
-var AltoTeselaFranja = 2*tema.Borde + MargenChipFranja + LadoChipFranja + AltoPieTarjeta - tema.Borde
 
 // AltoPieTarjeta es lo que ocupa el pie: `py-2` a cada lado, la caja de línea del
 // nombre, el `mt-0.5` y la de la meta, más el `border-t` por arriba.
@@ -117,15 +104,6 @@ type TarjetaDrive struct {
 	// RotuloCasilla es el `aria-label={t('files.select', { name })}` de la casilla de la
 	// esquina: «Seleccionar X». Vacío, el nombre a secas, que no dice qué hace pulsarla.
 	RotuloCasilla string
-	// Tono es el color de grupo de una CARPETA, por turno (`cardTone` en
-	// FileBrowser.tsx). No tiñe la tarjeta, que es neutra en las dos formas (ADR 0092):
-	// lo lleva el chip del icono en la franja de carpetas (`CardIcon`), y nada más.
-	// Vacío, el azul de `CardIcon` sin tono.
-	Tono ui.TonoTarjeta
-	// Franja es la tesela de la franja de carpetas que va sobre la LISTA en la forma
-	// Marco: baja, sin previsualización, con el icono en su chip y la casilla a la
-	// derecha. Es la misma tarjeta, como en la web (`FileGrid` con `franja`).
-	Franja bool
 	// Asa es el asa táctil de arrastrar/mover (`AsaMoverDrive` en FileGrid de la web),
 	// en el pie a la derecha del nombre; nil con ratón o cuando no se puede mover.
 	Asa *ui.AsaArrastre
@@ -163,9 +141,6 @@ func (t *TarjetaDrive) MinSize() fyne.Size {
 	ancho := t.ancho
 	if ancho <= 0 {
 		ancho = 9 * tema.Rem
-	}
-	if t.Franja {
-		return fyne.NewSize(ancho, AltoTeselaFranja)
 	}
 	return MedidaTarjetaDrive(ancho)
 }
@@ -337,11 +312,6 @@ func (t *TarjetaDrive) CreateRenderer() fyne.WidgetRenderer {
 	// `overflow-hidden rounded-lg`: la previsualización sigue las esquinas de arriba de la
 	// tarjeta; sin eso sus picos asoman fuera del redondeo (visto en ventana real).
 	r.previa.TopLeftCornerRadius, r.previa.TopRightCornerRadius = RadioTarjeta-tema.Borde, RadioTarjeta-tema.Borde
-	if t.Franja {
-		// En la franja lo que era la previsualización es el chip del icono.
-		r.previa.TopLeftCornerRadius, r.previa.TopRightCornerRadius, r.previa.CornerRadius = 0, 0, tema.RadioMD
-		r.carpeta = iconos.Trazo(iconos.DriveCarpeta, GlifoFranja, "text", v)
-	}
 	// El `ring-1` de la seleccionada y el `ring-2` del destino: un `box-shadow` que
 	// SOBRESALE del borde, pintado como un rectángulo lleno DETRÁS de la caja opaca, igual
 	// que el aro de foco relleno. (Iba por dentro con una `ui.Caja` sin borde, que no
@@ -352,17 +322,13 @@ func (t *TarjetaDrive) CreateRenderer() fyne.WidgetRenderer {
 	r.objetos = append(r.objetos, r.aro.Objetos()...)
 	r.objetos = append(r.objetos, r.caja.Objetos()...)
 	r.objetos = append(r.objetos, r.previa)
-	if t.Franja {
-		r.objetos = append(r.objetos, r.carpeta.Objeto(), r.nombre, r.meta)
-	} else {
-		r.objetos = append(r.objetos, r.tesela.Objetos()...)
-		if t.Miniatura != nil {
-			r.imagen = canvas.NewImageFromImage(t.Miniatura)
-			r.imagen.FillMode = canvas.ImageFillCover
-			r.objetos = append(r.objetos, r.imagen)
-		}
-		r.objetos = append(r.objetos, r.filete, r.nombre, r.meta)
+	r.objetos = append(r.objetos, r.tesela.Objetos()...)
+	if t.Miniatura != nil {
+		r.imagen = canvas.NewImageFromImage(t.Miniatura)
+		r.imagen.FillMode = canvas.ImageFillCover
+		r.objetos = append(r.objetos, r.imagen)
 	}
+	r.objetos = append(r.objetos, r.filete, r.nombre, r.meta)
 	if t.Asa != nil {
 		r.objetos = append(r.objetos, t.Asa)
 	}
@@ -391,7 +357,6 @@ type tarjetaRenderer struct {
 	halo           *canvas.Rectangle
 	previa, filete *canvas.Rectangle
 	tesela         *ui.TeselaTipo
-	carpeta        *iconos.Dibujo // el glifo del chip, solo en la franja
 	imagen         *canvas.Image
 	nombre, meta   *canvas.Text
 	casilla        *ui.Eleccion
@@ -415,18 +380,9 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 
 	interior := max(t.Width-2*tema.Borde, 0)
 	altoPrevia := interior * ProporcionPrevia
-	if r.t.Franja {
-		// El chip del icono, con su `mt-3 ml-3`; el pie empieza justo debajo.
-		o := tema.Borde + MargenChipFranja
-		r.previa.Move(fyne.NewPos(o, o))
-		r.previa.Resize(fyne.NewSize(LadoChipFranja, LadoChipFranja))
-		r.carpeta.Colocar(o+(LadoChipFranja-GlifoFranja)/2, o+(LadoChipFranja-GlifoFranja)/2, GlifoFranja)
-		altoPrevia = MargenChipFranja + LadoChipFranja - tema.Borde // el pie no lleva `border-t`
-	} else {
-		r.previa.Move(fyne.NewPos(tema.Borde, tema.Borde))
-		r.previa.Resize(fyne.NewSize(interior, altoPrevia))
-		r.tesela.Colocar(tema.Borde+(interior-TeselaPrevia)/2, tema.Borde+(altoPrevia-TeselaPrevia)/2)
-	}
+	r.previa.Move(fyne.NewPos(tema.Borde, tema.Borde))
+	r.previa.Resize(fyne.NewSize(interior, altoPrevia))
+	r.tesela.Colocar(tema.Borde+(interior-TeselaPrevia)/2, tema.Borde+(altoPrevia-TeselaPrevia)/2)
 	if r.imagen != nil {
 		r.imagen.Move(fyne.NewPos(tema.Borde, tema.Borde))
 		r.imagen.Resize(fyne.NewSize(interior, altoPrevia))
@@ -435,14 +391,7 @@ func (r *tarjetaRenderer) Layout(t fyne.Size) {
 	if r.casilla != nil {
 		m := ui.MedidaEleccion("")
 		m.Width, m.Height = ui.SueloTactil(m.Width), ui.SueloTactil(m.Height)
-		x := MargenEsquina
-		if r.t.Franja {
-			x = t.Width - CasillaFranja - m.Width
-			if ui.EsTactil() {
-				x = t.Width - MargenEsquina - ui.SueloTactil(ui.LadoMasFila) - tema.Espacio(1) - m.Width
-			}
-		}
-		r.casilla.Move(fyne.NewPos(x, MargenEsquina))
+		r.casilla.Move(fyne.NewPos(MargenEsquina, MargenEsquina))
 		r.casilla.Resize(m)
 	}
 	if r.zonaMas != nil {
@@ -481,11 +430,8 @@ type tintasTarjeta struct {
 	fondo, texto, apoyo, hundido, velo, filete, mas color.NRGBA
 }
 
-// tintas son los de la superficie blanca, para un fichero y para una carpeta y en las dos
-// formas. Una carpeta fue en Marco una tarjeta de recurso de color pleno —el relleno de
-// su tono, con el texto, el panel hundido y el filete reasignados a la tinta de ese
-// relleno (`.sytue-card-tone`)— hasta el ADR 0092: una rejilla de bloques saturados pesaba
-// más que los nombres que había que leer en ella. El tono va solo en el chip del icono.
+// tintas son los de la superficie blanca, para un fichero y para una carpeta (ADR 0092:
+// una rejilla de bloques saturados pesaba más que los nombres que había que leer en ella).
 func (t *TarjetaDrive) tintas(v tema.Variante) tintasTarjeta {
 	return tintasTarjeta{
 		fondo: tema.Color("surface", v), texto: tema.Color("text", v), apoyo: tema.Color("text-subtle", v),
@@ -545,14 +491,6 @@ func (r *tarjetaRenderer) Refresh() {
 	r.previa.FillColor = c.hundido
 	r.filete.FillColor = c.filete
 	r.tesela.Poner(r.t.Extension, r.t.Carpeta, v)
-	if r.t.Franja {
-		// `CardIcon`: el glifo sobre el relleno SÓLIDO de su color de grupo, y el relleno
-		// del propio glifo al 30 % de su tinta. Es el único sitio de la tesela con color.
-		chip, tinta := ui.TonoSolido(r.t.Tono, v)
-		r.previa.FillColor = chip
-		r.carpeta.TenirCon(tinta)
-		r.carpeta.Acento(tokens.Aplanar(tinta, 0.30, chip))
-	}
 	if r.imagen != nil {
 		// Con miniatura, la tesela no se pinta: una imagen con transparencias la
 		// enseñaría por detrás.

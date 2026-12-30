@@ -47,9 +47,6 @@ for (const [nombre, carcasa] of [
       expect(hoja.contains(contenido)).toBe(true);
       expect(contenido.closest('.sytue-mobilebar')).toBeNull();
       expect(barra.querySelector('button[aria-controls]')).not.toBeNull();
-      // En teléfono panel y detalle ocupan por turnos la hoja completa: ninguno
-      // puede borrar la esquina superior izquierda a ese ancho.
-      expect(contenido.className).not.toContain('max-md:[--sytue-sheet-tl:0px]');
     } finally {
       render(null, host);
       host.remove();

@@ -169,17 +169,3 @@ export function nombreDePagina(base: string, numero: number, total: number, ext:
   const ancho = String(total).length;
   return `${base}-${String(numero).padStart(ancho, '0')}.${ext}`;
 }
-
-/** Lanza la descarga de un blob con el nombre dado. */
-export function descargarBlob(blob: Blob, nombre: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  // El objeto se libera en el siguiente turno: revocarlo en el mismo cancela la
-  // descarga en Safari.
-  setTimeout(() => URL.revokeObjectURL(url), 0);
-}

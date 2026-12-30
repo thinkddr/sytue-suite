@@ -89,6 +89,11 @@ const pulsar = async (rotulo: string | RegExp) => {
   act(() => boton(rotulo).click());
   await calma();
 };
+/** «Seleccionar», que está en el menú de la cabecera. */
+const seleccionar = async () => {
+  await pulsar(t('gallery.options'));
+  await pulsar(t('gallery.select'));
+};
 const teselas = () => [...document.querySelectorAll<HTMLButtonElement>('ul.filas button[title]')];
 const marcadas = () =>
   teselas()
@@ -103,7 +108,7 @@ test('álbum: quitar varias deja marcada la que falla, y repetir solo pide esa',
     return { id: 'al1', title: 'Playa', count: 3 };
   };
   await montar(<AlbumView locale="es" id="al1" user={persona} hubBaseUrl="" />);
-  await pulsar(t('gallery.select'));
+  await seleccionar();
   await pulsar(t('gallery.selectAll'));
   expect(marcadas()).toHaveLength(3);
   await pulsar(t('albums.remove'));
@@ -125,7 +130,7 @@ test('álbum: invertir la selección, y el peso de lo marcado', async () => {
       ? { items: [foto('a'), foto('b', { sizeBytes: 5_000_000 }), foto('c')] }
       : { id: 'al1', title: 'Playa', count: 3 };
   await montar(<AlbumView locale="es" id="al1" user={persona} hubBaseUrl="" />);
-  await pulsar(t('gallery.select'));
+  await seleccionar();
   act(() => teselas()[0]?.click());
   await pulsar(t('gallery.more'));
   const invertir = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find(

@@ -78,7 +78,9 @@ func TestElCatalogoVaEnElOrdenDeLaWeb(t *testing.T) {
 	}
 	aqui := make([]string, 0, len(comandos))
 	for _, c := range comandos {
-		aqui = append(aqui, c.clave+" "+c.desc)
+		if !c.propio { // la web enseña los dibujos y no los hace
+			aqui = append(aqui, c.clave+" "+c.desc)
+		}
 	}
 	if len(web) == 0 || strings.Join(aqui, "\n") != strings.Join(web, "\n") {
 		t.Errorf("aquí:\n%s\n\nen la web:\n%s", strings.Join(aqui, "\n"), strings.Join(web, "\n"))

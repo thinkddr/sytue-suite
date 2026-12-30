@@ -133,3 +133,52 @@ export const comoClip = (trozos: Trozo[], ancho: number, alto: number): string =
   `path('${trozos
     .map(([x, y, a, b]) => `M${x * ancho} ${y * alto}h${a * ancho}v${b * alto}h${-a * ancho}z`)
     .join('')}M0 0z')`;
+
+/** Quien pide menos movimiento no ve los efectos, y las páginas no pasan solas. */
+export const menosMovimiento = (): boolean =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+
+/**
+ * Lleva las dos capas por el efecto, instante a instante, y las deja sin tocar al acabar o al
+ * pararlo con lo que devuelve. Sin `sale`, la que entra lo hace sobre lo que haya debajo.
+ */
+export function correrEfecto(
+  tr: Transicion,
+  { entra, sale }: { entra: HTMLElement; sale: HTMLElement | null },
+  medida: () => { ancho: number; alto: number },
+  alAcabar: () => void,
+  curva: (t: number) => number = (t) => t,
+): () => void {
+  const dura = (tr.segundos ?? 0) * 1000;
+  const empieza = performance.now();
+  let id = 0;
+  const limpiar = (): void => {
+    for (const e of [entra, sale])
+      if (e) Object.assign(e.style, { transform: '', opacity: '', clipPath: '', zIndex: '' });
+  };
+  const mover = ({ dx, dy, escala }: Capa): string =>
+    `translate(${dx * 100}%, ${dy * 100}%) scale(${escala})`;
+  const pintar = (): void => {
+    const va = Math.min(1, (performance.now() - empieza) / dura);
+    const f = fotograma(tr, curva(va));
+    const { ancho, alto } = medida();
+    entra.style.transform = mover(f.entra);
+    entra.style.opacity = String(f.opacidad);
+    entra.style.clipPath = f.recorte ? comoClip(f.recorte, ancho, alto) : '';
+    if (sale) {
+      sale.style.transform = mover(f.sale);
+      sale.style.zIndex = f.saleDelante ? '1' : '';
+    }
+    if (va < 1) {
+      id = requestAnimationFrame(pintar);
+      return;
+    }
+    limpiar();
+    alAcabar();
+  };
+  pintar();
+  return () => {
+    cancelAnimationFrame(id);
+    limpiar();
+  };
+}

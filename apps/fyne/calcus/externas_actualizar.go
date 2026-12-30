@@ -203,12 +203,25 @@ var claveOrigen = map[string]string{
 	consulta.OrigenPostgres: "extdata.postgres", consulta.OrigenPasarela: "extdata.connectedApp",
 }
 
+// marcaOrigen son los que se llaman igual en todos los idiomas.
+var marcaOrigen = map[string]string{
+	consulta.OrigenMySQL: "MySQL / MariaDB", consulta.OrigenSQLServer: "SQL Server / Azure SQL",
+}
+
+// nombreOrigen es cómo se llama esa clase de origen.
+func (lz *Lienzo) nombreOrigen(clase string) string {
+	if m := marcaOrigen[clase]; m != "" {
+		return m
+	}
+	return lz.t(claveOrigen[clase], nil)
+}
+
 // fichaExterna dice en el panel de la tabla que sus datos vienen de fuera, y de dónde. En la
 // web solo se ve abriendo los pasos; quien va a escribir encima tiene que saberlo antes: al
 // actualizar se pierde lo escrito.
 func (lz *Lienzo) fichaExterna(e consulta.TablaExterna, v tema.Variante) fyne.CanvasObject {
 	filas := []fyne.CanvasObject{
-		ui.NuevoParrafo(lz.t("group.externalData", nil)+": "+lz.t(claveOrigen[e.Spec.Clase()], nil), tema.Texto2XS, ui.Normal, "text-muted", v),
+		ui.NuevoParrafo(lz.t("group.externalData", nil)+": "+lz.nombreOrigen(e.Spec.Clase()), tema.Texto2XS, ui.Normal, "text-muted", v),
 	}
 	if e.Procedencia != nil {
 		filas = append(filas, ui.NuevoParrafo(lz.t("extdata.bases.provenance", nil)+": "+lz.textoProcedencia(*e.Procedencia), tema.Texto2XS, ui.Normal, "text-subtle", v))

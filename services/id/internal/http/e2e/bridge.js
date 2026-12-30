@@ -164,10 +164,21 @@
   // Drive»), CertiPDF firma en el dispositivo los PDF de ese Drive y deja ahí el
   // firmado, y Mail guarda adjuntos y adjunta ficheros de ese Drive («Guardar en
   // Drive» y «Adjuntar de Drive»); con el Drive en la bóveda lo cifran en el
-  // navegador (ADR 0086, ADR 0095). Crear, vaciar o volver a sellar esa bóveda sigue
+  // navegador (ADR 0086, ADR 0095). Rooms guarda ahí los adjuntos cifrados de un canal
+  // («Guardar en mi Drive») y la portada (`one.`) lee sus ficheros recientes: se hicieron
+  // después que esta lista y en su host el puente les decía que no (ADR 0105). Crear, vaciar o volver a sellar esa bóveda sigue
   // siendo solo de la app del producto.
   var VAULT_READERS = {
-    drive: ["photos", "docus", "calcus", "diapos", "certipdf", "mail"],
+    drive: [
+      "photos",
+      "docus",
+      "calcus",
+      "diapos",
+      "certipdf",
+      "mail",
+      "rooms",
+      "one",
+    ],
   };
 
   /**

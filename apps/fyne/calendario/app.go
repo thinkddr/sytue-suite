@@ -47,11 +47,12 @@ func Rango(v Vista, cursor time.Time, loc *time.Location) (desde, hasta time.Tim
 	return d[0], d[len(d)-1].AddDate(0, 0, 1)
 }
 
-// rango es el de la vista en pantalla. En el teléfono la semana es el mes plegado con el
-// asa: pide el MES, que es lo que la hoja enseña al desplegarse con el dedo, y pasar de
-// mes a semana no vuelve a la red (`rangeFor(mode, cursor, compacto)` en la web).
+// rango es el de la vista en pantalla. En el teléfono la semana y el día son el mes plegado
+// con el asa: piden el MES, que es lo que la hoja enseña al desplegarse con el dedo, y pasar
+// de mes a semana, o de un día a otro, no vuelve a la red (`rangeFor(mode, cursor,
+// compacto)` en la web).
 func (p *Pantalla) rango() (desde, hasta time.Time) {
-	if p.compacta() && p.Vista == VistaSemana {
+	if p.compacta() && (p.Vista == VistaSemana || p.Vista == VistaDia) {
 		return Rango(VistaMes, p.Cursor, p.zona())
 	}
 	return Rango(p.Vista, p.Cursor, p.zona())
@@ -194,16 +195,27 @@ type App struct {
 	// preguntado, «» si no tiene (buscarReuniones, fuera del hilo de la interfaz).
 	recReuniones sync.Map
 
-	conocidos      map[string]bool           // `knownUrls`: los calendarios ya vistos
-	ocultos        map[string]bool           // los que la persona dejó ocultos (Almacen)
-	vistaDelEnlace bool                      // un enlace profundo puso la vista: manda
-	porCal         map[string][]api.Instance // la caché de eventos, válida para `clave`
-	clave          string                    // el rango de la caché
-	secCal, secEv  int                       // secuencias de carga
-	cargandoCal    bool                      // `loadingCals`
-	cargandoEv     bool                      // `loadingEvents`
-	fallo          string                    // clave del error, o ""
-	prohibido      bool                      // el error fue un 403
+	conocidos       map[string]bool           // `knownUrls`: los calendarios ya vistos
+	ocultos         map[string]bool           // los que la persona dejó ocultos (Almacen)
+	vistaDelEnlace  bool                      // un enlace profundo puso la vista: manda
+	porCal          map[string][]api.Instance // la caché de eventos, válida para `clave`
+	clave           string                    // el rango de la caché
+	secCal, secEv   int                       // secuencias de carga
+	cargandoCal     bool                      // `loadingCals`
+	trasCalendarios func()                    // lo que espera a que se carguen (abrirEvento)
+	cargandoEv      bool                      // `loadingEvents`
+	fallo           string                    // clave del error, o ""
+	prohibido       bool                      // el error fue un 403
+
+	// Ponerse al día sola (actualizar.go): cuándo se leyó lo que se ve, si hay una lectura
+	// por detrás o una espera en marcha, y los eventos soltados que aún se guardan.
+	leido                  time.Time
+	actualizando, aplazada bool
+	moviendo               int
+	// Oculta dice si la app no se ve (en segundo plano en el móvil): entonces no se relee
+	// por la edad. nil: se ve siempre.
+	Oculta  func() bool
+	esperar func(time.Duration, func())
 
 	// fundidos es el último `Fundir` ya ordenado y huellaFundidos de qué salió: cada
 	// repintado (una flecha, un día elegido, la campana) volvía a fundir y ordenar todas
@@ -295,6 +307,7 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 	}
 	a.lanzar = a.iniciarTrabajo
 	a.enUI = a.encolarUI
+	a.esperar = a.esperarEnUI
 	p.AlIrHoy = func() { a.cambiar(func() { p.Cursor = p.ahora() }) }
 	p.AlNavegar = func(d int) { a.cambiar(func() { p.Cursor = Desplazar(p.Vista, p.Cursor, d) }) }
 	p.AlDesplazarMes = func(d int) { a.cambiar(func() { p.Cursor = MoverMes(p.Cursor, d) }) }
@@ -314,12 +327,6 @@ func NuevaAppConVida(parent context.Context, p *Pantalla, cal *api.Calendars) *A
 	}
 	p.AlConmutarCalendario = a.conmutar
 	p.AlReintentar = a.reintentar
-	p.Refresco.Actualizar = a.Recargar
-	p.Refresco.Puede = func() bool {
-		return a.Cal != nil && !p.SinConexion && !a.cargandoCal && !a.cargandoEv && !p.hojaEnGesto &&
-			(p.Vista == VistaAgenda || p.compacta())
-	}
-	p.Refresco.Revision = func() uint64 { return ui.RevisionLista(a.secEv) }
 	p.AlAbrirEvento = a.abrirVistaRapida
 	p.AlAbrirEnlace = a.abrirDestino
 	p.AlCrearEvento = a.crearEn
@@ -546,6 +553,10 @@ func (a *App) cargarCalendarios() {
 			a.engancharPeticiones()
 			a.fallo = ""
 			a.cargarEventos()
+			if f := a.trasCalendarios; f != nil {
+				a.trasCalendarios = nil
+				f()
+			}
 		})
 	})
 }
@@ -579,7 +590,7 @@ func (a *App) cargarEventos() {
 	}
 	p := a.P
 	desde, hasta := p.rango()
-	clave := desde.Format(time.RFC3339) + ".." + hasta.Format(time.RFC3339)
+	clave := claveRango(desde, hasta)
 	if clave != a.clave {
 		a.porCal, a.clave = map[string][]api.Instance{}, clave
 	}
@@ -604,22 +615,7 @@ func (a *App) cargarEventos() {
 	a.lanzar(func(vida context.Context) {
 		ctx, parar := context.WithTimeout(vida, 20*time.Second)
 		defer parar()
-		type par struct {
-			id   string
-			inst []api.Instance
-			err  error
-		}
-		pares := make(chan par, len(faltan))
-		for _, id := range faltan {
-			go func() {
-				inst, err := a.Cal.Instances(ctx, id, desde, hasta)
-				pares <- par{id, inst, err}
-			}()
-		}
-		llegados := make([]par, 0, len(faltan))
-		for range faltan {
-			llegados = append(llegados, <-pares)
-		}
+		llegados := leerInstancias(ctx, a.Cal, faltan, desde, hasta)
 		a.enUI(func() {
 			if sec != a.secEv {
 				return
@@ -646,7 +642,7 @@ func (a *App) cargarEventos() {
 			a.quitar(fuera)
 			// Llegó lo guardado: el fantasma del bloque soltado ya no hace falta.
 			a.P.pendiente = nil
-			a.fallo = ""
+			a.fallo, a.leido = "", time.Now()
 			a.pintar()
 		})
 	})
@@ -738,19 +734,15 @@ func (a *App) pintar() {
 	if a.raiz == nil {
 		return
 	}
-	// Repintar rehace el árbol: si el foco estaba en un día o en el asa del mes del
-	// teléfono, el lienzo se quedaría enfocando un widget que ya no está (sin aro y con
-	// las flechas moviendo desde el día viejo). Se lleva a su pareja nueva: el día ELEGIDO
-	// —el foco sigue a la selección, venga de una flecha, de Intro o de `t`— o el asa.
-	// Es lo que hace la web al conservar el `<button>` del asa y con su `focus()` tras
-	// mover la selección.
+	// Lo enfocado y sus parejas de antes, para devolver el foco al acabar (devolverFoco).
 	c := a.lienzo()
 	var foco fyne.Focusable
 	if c != nil {
 		foco = c.Focused()
 	}
-	grupoAntes := p.grupoCajon
-	p.diaElegido, p.asaMes, p.grupoCajon = nil, nil, nil // si ya no hay mes del teléfono, no hay adónde volver
+	grupoAntes, conmutadorAntes := p.grupoCajon, p.conmutadorDia
+	p.gestoHoras = nil
+	p.diaElegido, p.asaMes, p.grupoCajon, p.conmutadorDia = nil, nil, nil, nil // si ya no hay mes del teléfono, no hay adónde volver
 	latidos := p.latidos
 	p.latidos = nil
 	var arm *ui.Armazon
@@ -774,6 +766,17 @@ func (a *App) pintar() {
 	// Se conservan, además del árbol nuevo, las piezas que la pantalla guarda para el
 	// pintado siguiente aunque ahora no se vean (otra vista, el cajón cerrado).
 	soltarArboles(viejos, a.raiz, p.mesObjeto, p.menuHecho, p.cabeceraHecha, p.buscadorAgenda, p.compactaHecha, p.agendaHecha)
+	p.devolverFoco(c, foco, grupoAntes, conmutadorAntes)
+}
+
+// devolverFoco lleva el foco de antes de repintar a su pareja del árbol nuevo. Repintar
+// rehace el árbol: si el foco estaba en un día o en el asa del mes del teléfono, el lienzo
+// se quedaría enfocando un widget que ya no está (sin aro y con las flechas moviendo desde
+// el día viejo). El día va al ELEGIDO —el foco sigue a la selección, venga de una flecha,
+// de Intro o de `t`— y el asa, al asa. Es lo que hace la web al conservar el `<button>` del
+// asa y con su `focus()` tras mover la selección. grupoAntes y conmutadorAntes son los del
+// pintado anterior: otro selector u otro botón de icono no se tocan.
+func (p *Pantalla) devolverFoco(c fyne.Canvas, foco fyne.Focusable, grupoAntes *ui.Segmentado, conmutadorAntes *ui.BotonIcono) {
 	switch foco.(type) {
 	case *diaCompacto:
 		if p.diaElegido != nil {
@@ -782,6 +785,11 @@ func (a *App) pintar() {
 	case *asaMes:
 		if p.asaMes != nil {
 			ui.Enfocar(c, p.asaMes)
+		}
+	case *ui.BotonIcono:
+		// El botón del título del día: conmuta y el foco se queda en él.
+		if foco == conmutadorAntes && p.conmutadorDia != nil {
+			ui.Enfocar(c, p.conmutadorDia)
 		}
 	case *ui.Segmentado:
 		// Una flecha en el selector del cajón cambia la vista y repinta con el cajón

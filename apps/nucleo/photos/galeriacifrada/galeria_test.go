@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/drive"
 	"git.sytue.eu/sytue/one/apps/nucleo/miniatura"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/model"
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/render"
@@ -123,7 +124,7 @@ func (a *almacenEnMemoria) Download(_ context.Context, id string) (io.ReadCloser
 	}
 	datos, ok := a.contenido[id]
 	if !ok {
-		return nil, errors.New("no está")
+		return nil, drive.ErrNotFound
 	}
 	return io.NopCloser(bytes.NewReader(bytes.Clone(datos))), nil
 }

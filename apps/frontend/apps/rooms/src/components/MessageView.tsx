@@ -769,10 +769,8 @@ export function MessageView({
                   sub={m.author.id}
                   name={m.author.name}
                   ctx={tarjeta}
-                  class="marco:rounded-[26%] rounded-full"
+                  class="rounded-full"
                 >
-                  {/* La forma de serie del Avatar: squircle en Marco, círculo en Carril
-                      (el autor del mensaje en Fyne, `formaCuadrada`). */}
                   <Avatar name={m.author.name} size="sm" />
                 </PersonCard>
               ) : (

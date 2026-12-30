@@ -61,6 +61,25 @@ func TestElAlmacenPrivadoGuardaElComentarioDeUnDibujo(t *testing.T) {
 		}
 	}
 
+	// Los de una diapositiva, el nuevo y los traídos de otra presentación.
+	de := api.AnclaDiapo{Diapo: "s3", Text: "Diapositiva 3"}
+	if _, err := docs.CreateSlideComment(ctx, d.ID, "Nuevo", de); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := docs.ImportComments(ctx, d.ID, []api.ImportadoComentario{{ID: "1", Text: "Traído", Quote: de.Text, Slide: de.Diapo}}); err != nil {
+		t.Fatal(err)
+	}
+	todos, err := docs.Comments(ctx, d.ID, false)
+	n := 0
+	for _, x := range todos {
+		if leida, ok := x.AnclaDiapo(); ok && leida == de {
+			n++
+		}
+	}
+	if err != nil || n != 2 {
+		t.Errorf("%d comentarios en la diapositiva: %+v, %v", n, todos, err)
+	}
+
 	sin, err := api.NewPrivateDocs().WithPrivateData(struct{ api.DocsData }{repo})
 	if err != nil {
 		t.Fatal(err)

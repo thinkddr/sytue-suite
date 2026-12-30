@@ -10,7 +10,15 @@ import {
   relative,
   resolve,
 } from "node:path";
-import ts from "typescript";
+import * as ts from "typescript/ast";
+import {
+  API,
+  flattenDiagnosticMessage,
+  JsxEmit,
+  ModuleKind,
+  ScriptKind,
+  ScriptTarget,
+} from "typescript/async";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 import type {
   CompileOptions,
@@ -152,7 +160,9 @@ export async function compile(
   exported?: string,
   options: CompileOptions = {},
 ): Promise<Program> {
-  return new Compiler(options).compile(resolve(path), exported);
+  // One native compiler process per conversion; it exits with this scope.
+  await using api = new API();
+  return await new Compiler(options, api).compile(resolve(path), exported);
 }
 
 class Compiler {
@@ -169,7 +179,10 @@ class Compiler {
   private resources = new Map<string, BitmapResource>();
   private jsxReferences = new Map<string, string>();
 
-  constructor(private readonly options: CompileOptions) {}
+  constructor(
+    private readonly options: CompileOptions,
+    private readonly api: API,
+  ) {}
 
   async compile(path: string, exported?: string): Promise<Program> {
     this.root = resolve(this.options.root ?? dirname(path));
@@ -282,18 +295,20 @@ class Compiler {
         );
       }
       astro = parsed.ast;
-      // Keep frontmatter line numbers aligned with the original file.
+      // Keep frontmatter positions aligned with the original file: `start` is the opening
+      // `---` and `value` begins right after it, on that same line.
       script = (astro.children ?? [])
         .filter((n) => n.type === "frontmatter")
-        .map((n) => "\n".repeat(n.position?.start.line ?? 1) + (n.value ?? ""))
+        .map((n) => {
+          const { line, column } = n.position?.start ?? { line: 1, column: 1 };
+          const fence = " ".repeat(column - 1 + "---".length);
+          return "\n".repeat(line - 1) + fence + (n.value ?? "");
+        })
         .join("\n");
     }
-    const ast = ts.createSourceFile(
-      path,
+    const { ast, error } = await this.parse(
       script,
-      ts.ScriptTarget.Latest,
-      true,
-      astro ? ts.ScriptKind.TS : ts.ScriptKind.TSX,
+      astro ? ScriptKind.TS : ScriptKind.TSX,
     );
     const source: Source = {
       path,
@@ -306,17 +321,13 @@ class Compiler {
       globals: [],
     };
     this.sources.set(path, source);
-    const diagnostics = (
-      ast as ts.SourceFile & { parseDiagnostics: ts.DiagnosticWithLocation[] }
-    ).parseDiagnostics;
-    if (diagnostics.length) {
-      const diagnostic = diagnostics[0]!;
-      const p = ast.getLineAndCharacterOfPosition(diagnostic.start ?? 0);
+    if (error) {
+      const p = ast.getLineAndCharacterOfPosition(error.start);
       throw new ConversionError(
         this.sourcePath(path),
         p.line + 1,
         p.character + 1,
-        ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+        error.text,
       );
     }
     for (const statement of ast.statements) {
@@ -341,7 +352,13 @@ class Compiler {
             statement,
             `Import con efectos laterales no soportado: ${from}.`,
           );
-        if (clause.isTypeOnly) continue;
+        if (clause.phaseModifier === ts.SyntaxKind.TypeKeyword) continue;
+        if (clause.phaseModifier)
+          this.fail(
+            source,
+            statement,
+            "Las fases defer y source de un import no son convertibles; usa imports nombrados.",
+          );
         if (clause.name)
           source.imports.set(clause.name.text, { from, exported: "default" });
         if (clause.namedBindings) {
@@ -467,11 +484,40 @@ class Compiler {
     }
   }
 
+  /** Parse without a program; the first syntax error comes from the same text. */
+  private async parse(
+    text: string,
+    scriptKind: ScriptKind,
+  ): Promise<{ ast: ts.SourceFile; error?: { start: number; text: string } }> {
+    // Only the extension matters here: neither request reads the disk.
+    const fileName =
+      scriptKind === ScriptKind.TS ? "/source.ts" : "/source.tsx";
+    const [{ sourceFile }, { diagnostics = [] }] = await Promise.all([
+      this.api.createSourceFile(fileName, text, { scriptKind }),
+      this.api.transpileModule(text, {
+        fileName,
+        reportDiagnostics: true,
+        compilerOptions: {
+          target: ScriptTarget.ESNext,
+          module: ModuleKind.ESNext,
+          jsx: JsxEmit.Preserve,
+        },
+      }),
+    ]);
+    const first = diagnostics[0];
+    return {
+      ast: sourceFile,
+      ...(first && {
+        error: {
+          start: first.pos,
+          text: flattenDiagnosticMessage(first, "\n"),
+        },
+      }),
+    };
+  }
+
   private hasModifier(node: ts.Node, kind: ts.SyntaxKind): boolean {
-    return (
-      ts.canHaveModifiers(node) &&
-      !!ts.getModifiers(node)?.some((m) => m.kind === kind)
-    );
+    return !!node.getModifiers()?.some((m) => m.kind === kind);
   }
 
   private async component(source: Source, exported: string): Promise<string> {
@@ -627,11 +673,16 @@ class Compiler {
         "Las props deben ser un objeto o un destructuring de objeto.",
       );
     }
-    for (const binding of parameter.name.elements) {
+    this.propsPattern(parameter.name, scope);
+  }
+
+  private propsPattern(pattern: ts.ObjectBindingPattern, scope: Scope): void {
+    for (const binding of pattern.elements) {
       if (
         binding.dotDotDotToken ||
         binding.propertyName ||
         binding.initializer ||
+        !binding.name ||
         !ts.isIdentifier(binding.name)
       ) {
         this.fail(
@@ -646,7 +697,8 @@ class Compiler {
     }
   }
 
-  private bindingNames(name: ts.BindingName): string[] {
+  private bindingNames(name: ts.BindingName | undefined): string[] {
+    if (!name) return []; // A hole in an array pattern: const [, b] = value.
     if (ts.isIdentifier(name)) return [name.text];
     return name.elements.flatMap((element) =>
       ts.isBindingElement(element) ? this.bindingNames(element.name) : [],
@@ -668,6 +720,8 @@ class Compiler {
         elements.length !== 2 ||
         !ts.isBindingElement(elements[0]!) ||
         !ts.isBindingElement(elements[1]!) ||
+        !elements[0]!.name ||
+        !elements[1]!.name ||
         !ts.isIdentifier(elements[0]!.name) ||
         !ts.isIdentifier(elements[1]!.name) ||
         elements.some(
@@ -718,16 +772,7 @@ class Compiler {
       expression.expression.getText() === "Astro" &&
       expression.name.text === "props"
     ) {
-      this.props(
-        ts.factory.createNodeArray([
-          ts.factory.createParameterDeclaration(
-            undefined,
-            undefined,
-            declaration.name,
-          ),
-        ]),
-        scope,
-      );
+      this.propsPattern(declaration.name, scope);
       return;
     }
     if (!ts.isIdentifier(declaration.name)) {
@@ -828,7 +873,7 @@ class Compiler {
     while (
       ts.isParenthesizedExpression(expression) ||
       ts.isAsExpression(expression) ||
-      ts.isTypeAssertionExpression(expression) ||
+      ts.isTypeAssertion(expression) ||
       ts.isNonNullExpression(expression) ||
       ts.isSatisfiesExpression(expression)
     )
@@ -988,7 +1033,10 @@ class Compiler {
     if (ts.isObjectLiteralExpression(node)) {
       const entries: Record<string, Expr> = {};
       for (const property of node.properties) {
-        if (ts.isShorthandPropertyAssignment(property)) {
+        if (
+          ts.isShorthandPropertyAssignment(property) &&
+          ts.isIdentifier(property.name)
+        ) {
           entries[property.name.text] = this.expr(property.name, scope);
         } else if (
           ts.isPropertyAssignment(property) &&
@@ -1222,7 +1270,11 @@ class Compiler {
     const nodes: Node[] = [];
     for (const child of children) {
       if (ts.isJsxText(child)) {
-        const text = this.decodeJSX(this.jsxText(child.text), scope, child);
+        const text = await this.decodeJSX(
+          this.jsxText(child.text),
+          scope,
+          child,
+        );
         if (text) nodes.push({ kind: "text", value: literal(text) });
       } else if (ts.isJsxExpression(child)) {
         if (child.dotDotDotToken)
@@ -1254,57 +1306,67 @@ class Compiler {
       .join(" ");
   }
 
-  private decodeJSX(text: string, scope: Scope, node: ts.Node): string {
+  private async decodeJSX(
+    text: string,
+    scope: Scope,
+    node: ts.Node,
+  ): Promise<string> {
     // JSX follows its HTML4 reference table and numeric rules, not HTML5's
     // replacement-character/Windows-1252 recovery. Reuse our existing public
     // TypeScript dependency as the oracle; the emitted JavaScript is only parsed.
     // This also preserves unknown and semicolonless references without a copied
     // entity table or evaluating any JavaScript from the user's source.
-    return text.replace(
-      /&(?:#[xX][\da-fA-F]+|#\d+|[A-Za-z]\w*);/g,
-      (reference) => {
-        const cached = this.jsxReferences.get(reference);
-        if (cached !== undefined) return cached;
-        const compiled = ts.transpileModule(
-          `const value = <p>${reference}</p>;`,
-          {
-            fileName: "entity.tsx",
-            compilerOptions: {
-              target: ts.ScriptTarget.ESNext,
-              module: ts.ModuleKind.ESNext,
-              jsx: ts.JsxEmit.React,
-              jsxFactory: "__astroFyneEntity",
-            },
-          },
+    const references = /&(?:#[xX][\da-fA-F]+|#\d+|[A-Za-z]\w*);/g;
+    for (const [reference] of text.matchAll(references)) {
+      if (!this.jsxReferences.has(reference))
+        this.jsxReferences.set(
+          reference,
+          await this.decodeReference(reference, scope, node),
         );
-        const output = ts.createSourceFile(
-          "entity.js",
-          compiled.outputText,
-          ts.ScriptTarget.ESNext,
-          true,
-          ts.ScriptKind.JS,
-        );
-        const value = output.statements.find(ts.isVariableStatement)
-          ?.declarationList.declarations[0]?.initializer;
-        if (!value || !ts.isCallExpression(value))
-          this.fail(
-            scope.source,
-            node,
-            `No se puede decodificar la referencia JSX ${reference}.`,
-            scope,
-          );
-        const decoded = value.arguments[2];
-        if (!decoded || !ts.isStringLiteral(decoded))
-          this.fail(
-            scope.source,
-            node,
-            `TypeScript no produjo una cadena para ${reference}.`,
-            scope,
-          );
-        this.jsxReferences.set(reference, decoded.text);
-        return decoded.text;
+    }
+    return text.replace(references, (found) => this.jsxReferences.get(found)!);
+  }
+
+  private async decodeReference(
+    reference: string,
+    scope: Scope,
+    node: ts.Node,
+  ): Promise<string> {
+    const compiled = await this.api.transpileModule(
+      `const value = <p>${reference}</p>;`,
+      {
+        fileName: "entity.tsx",
+        compilerOptions: {
+          target: ScriptTarget.ESNext,
+          module: ModuleKind.ESNext,
+          jsx: JsxEmit.React,
+          jsxFactory: "__astroFyneEntity",
+        },
       },
     );
+    const { sourceFile } = await this.api.createSourceFile(
+      "/entity.js",
+      compiled.outputText,
+      { scriptKind: ScriptKind.JS },
+    );
+    const value = sourceFile.statements.find(ts.isVariableStatement)
+      ?.declarationList.declarations[0]?.initializer;
+    if (!value || !ts.isCallExpression(value))
+      this.fail(
+        scope.source,
+        node,
+        `No se puede decodificar la referencia JSX ${reference}.`,
+        scope,
+      );
+    const decoded = value.arguments[2];
+    if (!decoded || !ts.isStringLiteral(decoded))
+      this.fail(
+        scope.source,
+        node,
+        `TypeScript no produjo una cadena para ${reference}.`,
+        scope,
+      );
+    return decoded.text;
   }
 
   private async jsx(
@@ -1372,7 +1434,7 @@ class Compiler {
         if (!attribute.initializer) attrs[name] = literal(true);
         else if (ts.isStringLiteral(attribute.initializer))
           attrs[name] = literal(
-            this.decodeJSX(attribute.initializer.text, scope, attribute),
+            await this.decodeJSX(attribute.initializer.text, scope, attribute),
           );
         else if (
           ts.isJsxExpression(attribute.initializer) &&
@@ -1806,27 +1868,16 @@ class Compiler {
     return { parameter, steps };
   }
 
-  private parseExpression(text: string, scope: Scope): ts.Expression {
-    const script = ts.createSourceFile(
-      scope.source.path,
+  private async parseExpression(
+    text: string,
+    scope: Scope,
+  ): Promise<ts.Expression> {
+    const { ast, error } = await this.parse(
       `const __value = (${text});`,
-      ts.ScriptTarget.Latest,
-      true,
-      ts.ScriptKind.TSX,
+      ScriptKind.TSX,
     );
-    const diagnostics = (
-      script as ts.SourceFile & {
-        parseDiagnostics: ts.DiagnosticWithLocation[];
-      }
-    ).parseDiagnostics;
-    if (diagnostics.length)
-      this.fail(
-        scope.source,
-        scope.source.ts,
-        ts.flattenDiagnosticMessageText(diagnostics[0]!.messageText, "\n"),
-        scope,
-      );
-    const statement = script.statements[0];
+    if (error) this.fail(scope.source, scope.source.ts, error.text, scope);
+    const statement = ast.statements[0];
     if (
       !statement ||
       !ts.isVariableStatement(statement) ||
@@ -1863,7 +1914,7 @@ class Compiler {
       } else if (child.type === "expression") {
         nodes.push(
           ...(await this.render(
-            this.parseExpression(
+            await this.parseExpression(
               (child.children ?? []).map((n) => this.serialize(n)).join(""),
               located,
             ),
@@ -1943,7 +1994,7 @@ class Compiler {
                 located,
               );
             events[name] = this.handler(
-              this.parseExpression(attribute.value, located),
+              await this.parseExpression(attribute.value, located),
               located,
             );
           } else if (attribute.kind === "quoted")
@@ -1954,7 +2005,7 @@ class Compiler {
             attribute.kind === "shorthand"
           ) {
             attrs[name] = this.expr(
-              this.parseExpression(attribute.value || name, located),
+              await this.parseExpression(attribute.value || name, located),
               located,
             );
           } else

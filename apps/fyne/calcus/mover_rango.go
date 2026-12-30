@@ -14,7 +14,7 @@ import (
 
 // MoverRango es `moverRango` de mover-rango.ts: cortar y pegar. El rango `rc` de la hoja `de`
 // va a la esquina `a` de la activa: sus celdas con su formato, sus combinadas, sus reglas y
-// validaciones, sus tablas y minigráficos y —dentro de la misma hoja— lo que leían los
+// validaciones, sus tablas y minigráficos, las que se vigilan y —dentro de la misma hoja— lo que leían los
 // gráficos. Los objetos se van si caben enteros en lo cortado. false si no cabe en la hoja.
 func (l *Libro) MoverRango(de int, rc formula.Rect, a Celda) bool {
 	if de < 0 || de >= len(l.f.hojas) {
@@ -82,6 +82,30 @@ func seguirCorte(h *hojaLibro, k formula.Corte, propia bool) {
 	for i := range h.dinamicas {
 		seguirDinamica(&h.dinamicas[i], h.nombre, k, propia)
 	}
+	h.graficos = mapear(h.graficos, func(g Grafico) Grafico {
+		if !g.DeHoja(h.nombre, k.Hoja) {
+			return g
+		}
+		// Las cantidades de sus barras de error son de la hoja de los datos: si el corte los lleva a
+		// hojas distintas, los datos van, y ellas no pueden quedarse ni irse solas.
+		datos, va, misma := g.Range, k.Lleva(g.Range), k.Hoja == k.AHoja
+		g, _ = g.ConRangos(func(ref string) (string, bool) {
+			switch {
+			case k.Lleva(ref) && (va || misma):
+				return k.Correr(ref), true
+			case va && !misma && ref != datos:
+				return "", false
+			}
+			return ref, true
+		})
+		if va {
+			g.Sheet = k.AHoja
+			if k.AHoja == h.nombre {
+				g.Sheet = ""
+			}
+		}
+		return g
+	})
 }
 
 func seguirDinamica(p *analisis.Dinamica, hoja string, k formula.Corte, propia bool) {
@@ -145,6 +169,17 @@ func llevar[T any](s, d []T, k formula.Corte, misma bool, de func(T) string, con
 	return quedan, alli
 }
 
+// sinRepetidas deja la primera de cada una.
+func sinRepetidas(xs []string) []string {
+	var out []string
+	for _, x := range xs {
+		if !slices.Contains(out, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
 func llevarObjetos(s, d *hojaLibro, k formula.Corte, destino formula.Rect, misma bool) {
 	s.condiciones, d.condiciones = llevar(s.condiciones, d.condiciones, k, misma,
 		func(x ReglaCond) string { return x.Rango },
@@ -164,6 +199,10 @@ func llevarObjetos(s, d *hojaLibro, k formula.Corte, destino formula.Rect, misma
 		return ok && tocan(fusionDe(r), u) && (!misma || !k.Rect.Dentro(r))
 	})
 	s.fusiones, d.fusiones = llevar(s.fusiones, d.fusiones, k, misma, strings.Clone, k.Corrido)
+	// Una celda sigue a la vista en la ventana de inspección vaya donde vaya. La que ya se vigilaba
+	// donde cae se queda: es la misma, y una sola.
+	s.vigiladas, d.vigiladas = llevar(s.vigiladas, d.vigiladas, k, misma, strings.Clone, k.Corrido)
+	d.vigiladas = sinRepetidas(d.vigiladas)
 	s.minis, d.minis = llevar(s.minis, d.minis, k, misma,
 		func(x Minigrafico) string {
 			if k.Lleva(x.Range) {
@@ -173,6 +212,9 @@ func llevarObjetos(s, d *hojaLibro, k formula.Corte, destino formula.Rect, misma
 		},
 		func(x Minigrafico) Minigrafico { x.Cell, x.Range = k.Corrido(x.Cell), k.Corrido(x.Range); return x })
 	if misma {
-		s.graficos = mapear(s.graficos, func(g Grafico) Grafico { g.Range = k.Corrido(g.Range); return g })
+		// Los títulos son filas y columnas enteras: solo se mueve el área.
+		if p := s.impresion; p != nil && p.Area != "" {
+			s.impresion = s.impresionCon(strings.Join(mapear(strings.Split(p.Area, ","), k.Corrido), ","))
+		}
 	}
 }

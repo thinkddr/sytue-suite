@@ -87,7 +87,7 @@ func (in *inicio) grupoCitas(c *editor.Contexto) fyne.CanvasObject {
 	if f != nil {
 		fuentes = f.doc.Fuentes()
 	}
-	gestor := editor.NuevoBotonEmergente(iconos.EdLibro, c.Traducir("bib.sources"), func(cerrar func()) fyne.CanvasObject {
+	gestor := editor.NuevoBotonEmergente(iconos.EdLibro, c.Traducir("bib.sources.manage"), func(cerrar func()) fyne.CanvasObject {
 		return nuevoGestorFuentes(c, f).objeto
 	})
 	gestor.Activo, gestor.Inerte = len(fuentes) > 0, c.SoloLectura || f == nil
@@ -314,7 +314,7 @@ func (g *gestorFuentes) formulario(ancho float32) fyne.CanvasObject {
 type anchoFijo struct{ ancho float32 }
 
 func (a anchoFijo) MinSize(objs []fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(a.ancho, objs[0].MinSize().Height)
+	return fyne.NewSize(a.ancho, ui.AltoA(objs[0], a.ancho))
 }
 
 func (a anchoFijo) Layout(objs []fyne.CanvasObject, t fyne.Size) {

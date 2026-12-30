@@ -4,7 +4,7 @@
  *
  * Lo que este navegador recuerda de Docus, por persona: el objetivo de palabras de cada
  * documento y la autocorrección; y de Calcus, cómo mira la hoja. Son de quien escribe, no del documento: dos personas que
- * coeditan no comparten meta ni manías. Fyne guarda lo mismo en su almacén por persona.
+ * coeditan no comparten meta ni manías. Y, si se pide, el remite de los sobres. Fyne guarda lo mismo en su almacén por persona.
  */
 import { AUTOCORRECCION, normalizarAutocorreccion, type Autocorreccion } from './autocorreccion';
 
@@ -78,18 +78,48 @@ export function guardarAutocorreccion(v: Autocorreccion): void {
   guardar('autocorreccion', v);
 }
 
+/* ---------- El remite de los sobres ---------- */
+
+/** El remite con el que empieza un sobre; '' si no se ha pedido que se recuerde. */
+export function leerRemite(): string {
+  const v = leer('remite');
+  return typeof v === 'string' ? v : '';
+}
+
+/** '' lo olvida. */
+export const guardarRemite = (v: string): void => guardar('remite', v.trim() ? v : null);
+
+/* ---------- Los últimos colores de fuera de la paleta ---------- */
+
+const TOPE_DE_COLORES = 6; // una fila
+
+export function leerColores(): string[] {
+  const v = leer('colores');
+  return Array.isArray(v)
+    ? v
+        .filter((c): c is string => typeof c === 'string' && /^#[0-9A-F]{6}$/.test(c))
+        .slice(0, TOPE_DE_COLORES)
+    : [];
+}
+
+/** El último, delante. */
+export const recordarColor = (hex: string): void =>
+  guardar('colores', [hex, ...leerColores().filter((c) => c !== hex)].slice(0, TOPE_DE_COLORES));
+
 /* ---------- Cómo mira la hoja ---------- */
 
-/** Ver las fórmulas en lugar de sus resultados, y resaltar la fila y la columna activas. */
+/** Ver las fórmulas en lugar de sus resultados, resaltar la fila y la columna activas, y ver dónde
+ *  corta cada página al imprimir. */
 export interface VistaHoja {
   formulas: boolean;
   cruz: boolean;
+  saltos: boolean;
 }
 
 export function leerVistaHoja(): VistaHoja {
   const v = leer('vistaHoja') as Partial<VistaHoja> | null;
-  return { formulas: v?.formulas === true, cruz: v?.cruz === true };
+  return { formulas: v?.formulas === true, cruz: v?.cruz === true, saltos: v?.saltos === true };
 }
 
 export const guardarVistaHoja = (v: VistaHoja): void =>
-  guardar('vistaHoja', v.formulas || v.cruz ? v : null);
+  guardar('vistaHoja', v.formulas || v.cruz || v.saltos ? v : null);

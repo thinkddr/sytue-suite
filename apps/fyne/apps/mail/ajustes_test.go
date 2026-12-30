@@ -163,6 +163,41 @@ func TestLaPaginaDeAjustesNoDesbordaEnElTelefono(t *testing.T) {
 	}
 }
 
+// El filete entre dos filas es un borde y suma su px (`divide-y`): pintado encima del relleno,
+// la sexta fila quedaba 5 px más arriba que en la web.
+func TestElFileteDeAjustesSuma(t *testing.T) {
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.verAjustes()
+	const ancho = 700
+	mirados := 0
+	for _, o := range b.P.Ajustes.desplaza.Content.(*ui.MarcoAjustes).Secciones {
+		caja := o.(*ui.SeccionAjustes).Cuerpo.(*fyne.Container)
+		lista := caja.Layout.(*listaAjustes)
+		lista.Layout(caja.Objects, fyne.NewSize(ancho, 0))
+		y := -tema.Espacio(2)
+		for _, f := range lista.filas {
+			if f.linea != nil {
+				if f.linea.Position().Y != y {
+					t.Errorf("%s: el filete está en %v y la fila de arriba acaba en %v", f.clave, f.linea.Position().Y, y)
+				}
+				y += tema.Borde
+				mirados++
+			}
+			h := f.medir(ancho)
+			if centro := f.control.Position().Y + f.control.Size().Height/2; !f.apilada && centro != y+h/2 {
+				t.Errorf("%s: el control se centra en %v y la fila, debajo de su filete, en %v", f.clave, centro, y+h/2)
+			}
+			y += h
+		}
+		if alto := lista.AltoCon(caja.Objects, ancho); alto != y-tema.Espacio(2) {
+			t.Errorf("la lista dice medir %v y ocupa %v", alto, y-tema.Espacio(2))
+		}
+	}
+	if mirados < 5 {
+		t.Fatalf("solo se han mirado %d filetes", mirados)
+	}
+}
+
 // TestEnAjustesLosAtajosDeLaListaCallan: la página no enseña lista ni lector, así que
 // j/k o archivar no pueden mover ni tocar una conversación escondida; «c» sigue
 // redactando, como en la web.
@@ -199,5 +234,19 @@ func TestUnAvisoDelHubSacaDeLosAjustes(t *testing.T) {
 	}
 	if b.P.armazon.Contenido != fyne.CanvasObject(b.P.Lector) {
 		t.Fatal("tras el aviso no está el lector")
+	}
+}
+
+// Elegir en una fila de Ajustes lo confirma siempre, también las dos que no se ven ya:
+// responder por defecto y la copia para uno mismo.
+//
+// VISTO EN ROJO (2026-12-29): "reply" se guarda sin decirlo, "self-copy" se guarda sin decirlo.
+func TestElegirUnAjusteLoConfirma(t *testing.T) {
+	for clave, valor := range map[string]string{"reply": "all", "self-copy": "cc", "mark-read": "manual"} {
+		b, _, _ := ventanaConTodas(t, servicioConTodas())
+		b.elegirAjuste(clave, valor)
+		if n := len(b.P.Avisos.Avisos()); n != 1 || b.P.Avisos.Avisos()[0].Titulo != b.P.T.T("settings.readingSaved", nil) {
+			t.Errorf("%q se guarda sin decirlo", clave)
+		}
 	}
 }

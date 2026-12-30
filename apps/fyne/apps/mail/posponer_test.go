@@ -49,7 +49,7 @@ func (s *servicioQuePospone) UnsnoozeThread(_ context.Context, hilo string) erro
 
 func (s *servicioQuePospone) MuteThread(_ context.Context, hilo string, silenciar bool) (int, error) {
 	s.apuntar("MuteThread", hilo, strconvBool(silenciar))
-	return 2, nil
+	return 2, s.errPospon
 }
 
 func (s *servicioQuePospone) ThreadState(_ context.Context, hilo string) (api.MailEstadoHilo, error) {

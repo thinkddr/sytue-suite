@@ -128,6 +128,17 @@ func (a *SitioAncla) De(o fyne.CanvasObject) (fyne.Position, fyne.Size) {
 	return a.pos, a.mide
 }
 
+// AnchoEnPopover es el ancho para un contenido que quiere `quiere` y se abre en un popover
+// desde `disparador`: menos si la pantalla no lo da. El panel se encoge solo, pero un campo
+// con el ancho puesto a mano se quedaba cortado por la derecha.
+func AnchoEnPopover(disparador fyne.CanvasObject, quiere float32) float32 {
+	c := lienzoDe(disparador)
+	if c == nil {
+		return quiere
+	}
+	return max(min(quiere, AreaUtil(c).Width-2*(MargenVentana+tema.Borde+RellenoPopover)), 0)
+}
+
 // MostrarPopover despliega `contenido` como Popover.tsx. Ver el tipo.
 func MostrarPopover(disparador, contenido fyne.CanvasObject) *Emergente {
 	e := &Emergente{contenido: contenido, relleno: RellenoPopover, desplazable: true, disparador: disparador}
@@ -212,7 +223,7 @@ func mostrarEmergenteEn(c fyne.Canvas, e *Emergente, coloca func(ventana, tam fy
 	return e
 }
 
-// radio es el `rounded-card` de la carcasa (12 en Marco, 8 en Carril), salvo a sangre.
+// radio es el `rounded-card` de la carcasa (8), salvo a sangre.
 func (e *Emergente) radio() float32 {
 	if e.aSangre {
 		return 0
@@ -266,7 +277,8 @@ func ColocarEmergente(disparador fyne.Position, tamDisparador, panel, ventana fy
 }
 
 // MostrarEmergente despliega `contenido` bajo `disparador`, que tiene que estar ya
-// montado. `relleno` es el `p-*` del panel.
+// montado. `relleno` es el `p-*` del panel. Uno más alto que la ventana se queda en ella y se
+// desplaza (`max-h overflow-y-auto`).
 func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) *Emergente {
 	e := &Emergente{contenido: contenido, relleno: relleno}
 	e.ExtendBaseWidget(e)
@@ -276,6 +288,9 @@ func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) 
 	}
 	e.capa = nuevaCapa(nuevoVeloCruzado(e.Cerrar), e, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
 		tam := MedidaEmergente(contenido, relleno)
+		if alto := max(ventana.Height-2*MargenVentana, 0); tam.Height > alto {
+			tam.Height, e.desplazable = alto, true
+		}
 		abs, mide := e.sitio.De(disparador)
 		return ColocarEmergente(abs, mide, tam, ventana), tam
 	})
@@ -290,6 +305,17 @@ func MostrarEmergente(disparador, contenido fyne.CanvasObject, relleno float32) 
 func (e *Emergente) Recolocar() {
 	if e.capa != nil {
 		e.capa.Refresh()
+	}
+}
+
+// Reajustar vuelve a pintar `o`, que ha cambiado de tamaño, y a medir y a colocar los paneles
+// abiertos en su ventana: es para el contenido que no sabe en cuál lo han puesto.
+func Reajustar(o fyne.CanvasObject) {
+	o.Refresh()
+	if c := lienzoDe(o); c != nil {
+		for _, capa := range c.Overlays().List() {
+			capa.Refresh()
+		}
 	}
 }
 

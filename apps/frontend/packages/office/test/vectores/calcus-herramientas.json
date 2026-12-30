@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "nota": "Autosuma, «Limpiar texto» y CSV de Calcus. La web los recorre en sheets-herramientas.test.ts y Go en apps/fyne/calcus/herramientas_test.go: el mismo caso, el mismo resultado en las dos. En autosuma, `numeros` son las celdas que calculan un número y `llenas` las que tienen otra cosa; las demás están vacías. `sale` null es «sin plan» (se abre la celda con =SUM().",
+  "nota": "Autosuma, «Limpiar texto» y CSV de Calcus. La web los recorre en sheets-herramientas.test.ts y Go en apps/fyne/calcus/herramientas_test.go: el mismo caso, el mismo resultado en las dos. En autosuma, `numeros` son las celdas que calculan un número y `llenas` las que tienen otra cosa; las demás están vacías. `sale` null es «sin plan» (se abre la celda con =SUM(). En «analisis», «minigraficos» y «dinamicas» (Análisis rápido), `sale` es lo que se escribe o por qué no se puede: «empty», «room» o «busy».",
   "autosuma": [
     {
       "nombre": "una celda bajo una columna de números con cabecera",
@@ -122,5 +122,222 @@
   "nombres": [
     { "base": "Ventas", "hoja": "Hoja 1", "sale": "Ventas - Hoja 1.csv" },
     { "base": "Ventas", "hoja": "a/b", "sale": "Ventas - a_b.csv" }
+  ],
+  "analisis": [
+    {
+      "nombre": "suma debajo, con el rótulo en la columna de nombres",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "SUM",
+      "side": "below",
+      "sale": {
+        "formulas": { "B4": "=SUM(B2:B3)", "C4": "=SUM(C2:C3)", "D4": "=SUM(D2:D3)" },
+        "rotulo": "A4"
+      }
+    },
+    {
+      "nombre": "promedio a la derecha, con el rótulo en los encabezados",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "AVERAGE",
+      "side": "right",
+      "sale": { "formulas": { "E2": "=AVERAGE(B2:D2)", "E3": "=AVERAGE(B3:D3)" }, "rotulo": "E1" }
+    },
+    {
+      "nombre": "% del total debajo",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "PCT",
+      "side": "below",
+      "sale": {
+        "formulas": {
+          "B4": "=SUM(B2:B3)/SUM($B$2:$D$3)",
+          "C4": "=SUM(C2:C3)/SUM($B$2:$D$3)",
+          "D4": "=SUM(D2:D3)/SUM($B$2:$D$3)"
+        },
+        "rotulo": "A4"
+      }
+    },
+    {
+      "nombre": "% del total a la derecha",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "PCT",
+      "side": "right",
+      "sale": {
+        "formulas": { "E2": "=SUM(B2:D2)/SUM($B$2:$D$3)", "E3": "=SUM(B3:D3)/SUM($B$2:$D$3)" },
+        "rotulo": "E1"
+      }
+    },
+    {
+      "nombre": "acumulado debajo: de columna en columna",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "RUNNING",
+      "side": "below",
+      "sale": {
+        "formulas": { "B4": "=SUM($B$2:B3)", "C4": "=SUM($B$2:C3)", "D4": "=SUM($B$2:D3)" },
+        "rotulo": "A4"
+      }
+    },
+    {
+      "nombre": "acumulado a la derecha: de fila en fila",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "RUNNING",
+      "side": "right",
+      "sale": { "formulas": { "E2": "=SUM($B$2:D2)", "E3": "=SUM($B$2:D3)" }, "rotulo": "E1" }
+    },
+    {
+      "nombre": "solo los números: sin sitio para el rótulo",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "B2:D3",
+      "total": "COUNT",
+      "side": "below",
+      "sale": {
+        "formulas": { "B4": "=COUNT(B2:B3)", "C4": "=COUNT(C2:C3)", "D4": "=COUNT(D2:D3)" }
+      }
+    },
+    {
+      "nombre": "con la fila de los totales ya elegida en blanco",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:E5",
+      "total": "SUM",
+      "side": "below",
+      "sale": {
+        "formulas": { "B4": "=SUM(B2:B3)", "C4": "=SUM(C2:C3)", "D4": "=SUM(D2:D3)" },
+        "rotulo": "A4"
+      }
+    },
+    {
+      "nombre": "una columna de texto en medio no lleva total",
+      "numeros": ["B2", "D2", "B3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "C2", "C3"],
+      "sel": "A1:D3",
+      "total": "SUM",
+      "side": "below",
+      "sale": { "formulas": { "B4": "=SUM(B2:B3)", "D4": "=SUM(D2:D3)" }, "rotulo": "A4" }
+    },
+    {
+      "nombre": "una sola fila de números",
+      "numeros": ["A1", "B1"],
+      "llenas": [],
+      "sel": "A1:B1",
+      "total": "SUM",
+      "side": "right",
+      "sale": { "formulas": { "C1": "=SUM(A1:B1)" } }
+    },
+    {
+      "nombre": "el rótulo no pisa lo que ya hay",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "A4"],
+      "sel": "A1:D3",
+      "total": "SUM",
+      "side": "below",
+      "sale": { "formulas": { "B4": "=SUM(B2:B3)", "C4": "=SUM(C2:C3)", "D4": "=SUM(D2:D3)" } }
+    },
+    {
+      "nombre": "hay algo donde iría un total",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "C4"],
+      "sel": "A1:D3",
+      "total": "SUM",
+      "side": "below",
+      "sale": "busy"
+    },
+    {
+      "nombre": "no hay números",
+      "numeros": [],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "total": "SUM",
+      "side": "below",
+      "sale": "empty"
+    },
+    {
+      "nombre": "en la última columna de la hoja no cabe",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "topes": { "cols": 4, "filas": 10 },
+      "total": "SUM",
+      "side": "right",
+      "sale": "room"
+    }
+  ],
+  "minigraficos": [
+    {
+      "nombre": "uno por fila, a la derecha",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "sale": { "E2": "B2:D2", "E3": "B3:D3" }
+    },
+    {
+      "nombre": "una fila sin números se salta",
+      "numeros": ["B2", "C2", "D2"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "B3", "C3"],
+      "sel": "A1:D3",
+      "sale": { "E2": "B2:D2" }
+    },
+    {
+      "nombre": "hay algo a la derecha",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "E3"],
+      "sel": "A1:D3",
+      "sale": "busy"
+    },
+    {
+      "nombre": "sin números",
+      "numeros": [],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "sale": "empty"
+    }
+  ],
+  "dinamicas": [
+    {
+      "nombre": "rótulos y números con encabezados",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "sale": 1
+    },
+    {
+      "nombre": "dos columnas de rótulos: el primer número",
+      "numeros": ["C2", "D2", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3", "B2", "B3"],
+      "sel": "A1:D3",
+      "sale": 2
+    },
+    {
+      "nombre": "sin encabezados",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "A2:D3",
+      "sale": null
+    },
+    {
+      "nombre": "sin rótulos",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "C1", "D1", "A2", "A3"],
+      "sel": "B1:D3",
+      "sale": null
+    },
+    {
+      "nombre": "con un encabezado en blanco",
+      "numeros": ["B2", "C2", "D2", "B3", "C3", "D3"],
+      "llenas": ["A1", "B1", "D1", "A2", "A3"],
+      "sel": "A1:D3",
+      "sale": null
+    }
   ]
 }

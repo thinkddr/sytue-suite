@@ -46,7 +46,7 @@
       "id": "6819660194",
       "categoria": "PRODUCTIVITY",
       "secundaria": "BUSINESS",
-      "notas": "APP PURPOSE: Linked tables for business records such as customers, orders and stock, with roles and a change history. It helps teams manage related records without building a separate database app.\n\nREVIEW WORKFLOW: Create/open a review base, add a table and text/number field, add a synthetic record, link it to another table if available, and inspect the change history.\n\nCORE SERVICES: Sytue Bases API and Sytue ID. The basic table workflow does not require a third-party provider account."
+      "notas": "APP PURPOSE: Linked tables for business records such as customers, orders and stock, with roles and a change history. It helps teams manage related records without building a separate database app.\n\nREVIEW WORKFLOW: Create/open a review base, add a table and text/number field, add a synthetic record, link it to another table if available, and inspect the change history.\n\nCORE SERVICES: Sytue Dashboards API and Sytue ID. The basic table workflow does not require a third-party provider account."
     },
     "calcus": {
       "id": "6819659049",

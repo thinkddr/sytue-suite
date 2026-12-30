@@ -59,12 +59,14 @@ func (r *Rejilla) AbrirEnlace(c, f int) bool {
 	if href == "" {
 		return false
 	}
+	r.abrirDestino(href)
+	return true
+}
+
+func (r *Rejilla) abrirDestino(href string) {
 	if r.AlAbrirEnlace != nil {
 		r.AlAbrirEnlace(href)
-		return true
-	}
-	if a := fyne.CurrentApp(); a != nil {
+	} else if a := fyne.CurrentApp(); a != nil {
 		_ = abrirEnlace(a, href)
 	}
-	return true
 }

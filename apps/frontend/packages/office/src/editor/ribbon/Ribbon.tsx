@@ -45,7 +45,7 @@ import { baseDescarga, exportExt, fijarPdfAccesible, pdfAccesible } from '../exp
 import { readSheetForCsv } from '../sheets/mando';
 import { BOM_UTF8, csvDeFilas, nombreCsv } from '../sheets/csv';
 import { regionHoja } from '../sheets/numfmt-mask';
-import { descargarBlob } from '../../pdf/imagenes';
+import { descargarBlob } from '../../lib/blob';
 import { textoDelDocumento, textoPlanoDeDescarga } from '../recuento';
 import { getDiapositivas } from '../slides/mando';
 import { notasComoTexto } from '../slides/presentar';
@@ -488,6 +488,9 @@ function ArchivoMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
             <MenuItem
               size="sm"
               disabled={ctx.connection === 'offline' || ctx.savingToDrive}
+              // Con el Drive cifrado, se va abriendo mientras la persona se acerca.
+              onPointerEnter={() => ctx.prepareDrive?.()}
+              onFocus={() => ctx.prepareDrive?.()}
               onClick={run(() => void ctx.saveToDrive())}
             >
               {ctx.t('file.saveToDrive')}
@@ -526,6 +529,16 @@ function ArchivoMenu({ ctx }: { ctx: EditorContext }): JSX.Element {
           {ctx.kind === 'spreadsheet' ? (
             <MenuItem size="sm" onClick={run(descargarCsv)}>
               {ctx.t('file.downloadCsv')}
+            </MenuItem>
+          ) : null}
+          {/* Varias diapositivas por página o con sus notas (layout/ImprimirDialog.tsx). */}
+          {ctx.kind === 'presentation' ? (
+            <MenuItem
+              size="sm"
+              disabled={ctx.connection === 'offline'}
+              onClick={run(() => ctx.setUi({ imprimir: true }))}
+            >
+              {ctx.t('slides.print')}
             </MenuItem>
           ) : null}
           {/* Las notas del orador de cada diapositiva, en texto (slides/presentar.ts). */}

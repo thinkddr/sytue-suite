@@ -7,6 +7,7 @@
  * colores ESCRITOS en él (no los del tema del editor), así que da lo mismo aquí que en la app
  * nativa: `rico.RevisarAccesibilidad`, con los vectores de `docus-funciones.json`.
  */
+import { contornoEscrito, leerContorno } from './efectos';
 import { textoDeNodo } from './recuento';
 
 export type TipoDeHallazgo =
@@ -39,16 +40,18 @@ export function leerColor(v: string): Rgb | null {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
+/** La luminancia relativa de WCAG, de 0 a 1. */
+export function luminancia(c: Rgb): number {
+  const [r, g, z] = c.map((x) => {
+    const v = x / 255;
+    return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * z;
+}
+
 /** El contraste de WCAG 2.x entre dos colores, de 1 a 21. */
 export function contraste(a: Rgb, b: Rgb): number {
-  const luz = (c: Rgb): number => {
-    const [r, g, z] = c.map((x) => {
-      const v = x / 255;
-      return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
-    }) as [number, number, number];
-    return 0.2126 * r + 0.7152 * g + 0.0722 * z;
-  };
-  const [x, y] = [luz(a), luz(b)];
+  const [x, y] = [luminancia(a), luminancia(b)];
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
@@ -57,7 +60,7 @@ const PAPEL: Rgb = [255, 255, 255];
 const TITULOS = 'h1,h2,h3,h4,h5,h6';
 /** Lo que no es texto del autor: capas de la página, notas que genera el editor, dibujos. */
 const FUERA =
-  '[data-sytue-page],[data-sytue-watermark],[data-sytue-page-border],script,style,svg,nav[data-toc],[data-embed]';
+  '[data-sytue-page],[data-sytue-watermark],[data-sytue-page-border],[data-sytue-styles],[data-sytue-mailmerge],script,style,svg,nav[data-toc],[data-embed]';
 
 /** El texto como se reconoce en la lista: en una línea y sin pasarse. */
 const muestra = (el: Node): string => {
@@ -135,14 +138,21 @@ export function revisarAccesibilidad(raiz: HTMLElement): Hallazgo[] {
     if (bloque === avisado) continue;
     let tinta: Rgb | null = null;
     let fondo: Rgb | null = null;
-    for (let e: Element | null = el; e && e !== raiz && !(tinta && fondo); e = e.parentElement) {
+    let trazo = ''; // el contorno de la letra: una hueca se lee por él
+    for (let e: Element | null = el; e && e !== raiz; e = e.parentElement) {
       const st = (e as HTMLElement).style;
       if (!tinta) tinta = leerColor(st?.color ?? '') ?? leerColor(e.getAttribute('color') ?? '');
       if (!fondo) fondo = leerColor(st?.backgroundColor ?? '');
+      trazo ||= contornoEscrito(e);
     }
     // Sin ningún color escrito no hay nada que haya decidido quien escribe.
     if (!tinta && !fondo && !papel) continue;
-    const c = contraste(tinta ?? TINTA, fondo ?? papel ?? PAPEL);
+    const detras = fondo ?? papel ?? PAPEL;
+    const contorno = leerColor(`#${leerContorno(trazo)?.color}`);
+    const c = Math.max(
+      contraste(tinta ?? TINTA, detras),
+      contorno ? contraste(contorno, detras) : 0,
+    );
     if (c < (esGrande(raiz, el) ? 3 : 4.5)) {
       avisado = bloque;
       out.push({ tipo: 'contraste', el: bloque === raiz ? el : bloque, texto: muestra(bloque) });

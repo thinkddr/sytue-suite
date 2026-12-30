@@ -4,15 +4,13 @@
 package model
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
-	"math"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"git.sytue.eu/sytue/one/apps/nucleo/office/numeracion"
 )
 
 // Serializador OOXML WordprocessingML (docx) del modelo rico de documento. Mapea
@@ -31,6 +29,10 @@ type docxWriter struct {
 	notes      []*xnote
 	noteIDs    map[*xnote]int
 	nRev       int // revisiones escritas (para su w:id)
+	movido     rangoMovido
+	nMovidos   map[string]int // los rangos escritos de cada movimiento (movido.go)
+	nGrafico   int
+	overrides  string // tipos de las partes que se añaden mientras se escribe
 	comments   []xcomment
 	byMark     map[string][]int
 	pending    string            // comentarios de punto, para el primer párrafo
@@ -39,6 +41,12 @@ type docxWriter struct {
 	cuenta     contadorListas
 	marcadores map[string]string // ancla del documento -> nombre de su marcador
 	nMarca     int
+	seccion    seccionDocx
+	finSeccion int // columnas de la sección que acaba en el próximo párrafo; 0, no acaba
+	estilos    EstilosPropios
+	jcEcuacion string // alineación de las ecuaciones aparte del párrafo que se escribe; "" = van en línea
+	marcoCelda string // el marco de los párrafos de la tabla que se escribe, si va en un cuadro de texto
+	enCuadro   bool   // lo que se escribe va dentro de un cuadro propio de Word (cuadros_word.go), no en un marco
 }
 
 // partesExtra son settings.xml y fontTable.xml, por su nombre, si hacen falta: el tabulador por
@@ -47,11 +55,17 @@ type docxWriter struct {
 func partesExtra(doc xdoc, notas []*xnote) map[string]string {
 	extra := map[string]string{}
 	var ajustes string
-	if doc.pagina != nil && doc.pagina.color != "" {
+	if doc.hojas[0].papel().color != "" {
 		ajustes += `<w:displayBackgroundShape/>` // sin él, Word no enseña el color de la página
 	}
 	if tab := tabuladorDocx(doc.blocks); tab != "" {
 		ajustes += `<w:defaultTabStop w:val="` + tab + `"/>`
+	}
+	if doc.hojas[0].papel().guiones {
+		ajustes += `<w:autoHyphenation/>`
+	}
+	if doc.conPares() {
+		ajustes += `<w:evenAndOddHeaders/>`
 	}
 	if ajustes != "" {
 		extra["settings"] = xmlHeader + `<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` + ajustes + `</w:settings>`
@@ -93,8 +107,8 @@ func (w *docxWriter) hyperlinkID(href string) string {
 func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 	w := newDocxWriter()
 	doc := officeDocument(s, comments)
-	sect, regions, regionTypes := w.regionParts(doc)
-	w.comments, w.byMark = doc.comments, doc.byMark
+	regions, regionTypes := w.hojasDocx(&doc)
+	w.comments, w.byMark, w.estilos = doc.comments, doc.byMark, doc.estilos
 	w.pending = w.commentRefs(doc.points)
 	w.body.WriteString(xmlHeader)
 	w.body.WriteString(`<w:document ` +
@@ -102,14 +116,17 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 		`xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ` +
 		`xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ` +
 		`xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" ` +
+		`xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" ` +
+		`xmlns:wps="` + nsWps + `" ` +
 		`xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">`)
-	if doc.pagina != nil && doc.pagina.color != "" {
-		w.body.WriteString(`<w:background w:color="` + doc.pagina.color + `"/>`)
+	if doc.hojas[0].papel().color != "" {
+		w.body.WriteString(`<w:background w:color="` + doc.hojas[0].papel().color + `"/>`)
 	}
 	w.body.WriteString(`<w:body>`)
 
-	w.bloquesCuerpo(title, doc.blocks)
-	w.body.WriteString(sect + `</w:body></w:document>`)
+	cuerpo, cols := ultimaSeccion(doc.blocks)
+	w.bloquesCuerpo(tituloImpreso(title, cuerpo), cuerpo)
+	w.body.WriteString(w.seccion.xml(cols) + `</w:body></w:document>`)
 	document := w.body.String()
 	noteParts, overrides := w.noteParts()
 	maps.Copy(noteParts, regions)
@@ -134,17 +151,17 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 		`</Relationships>`
 
 	var defaults strings.Builder
-	for _, ext := range []string{"png", "jpg", "gif", "svg"} {
+	for _, ext := range []string{"png", "jpg", "gif", "svg", "xlsx"} {
 		if mime := w.imageTypes[ext]; mime != "" {
 			defaults.WriteString(`<Default Extension="` + ext + `" ContentType="` + mime + `"/>`)
 		}
 	}
 	parts := map[string]string{
-		"[Content_Types].xml":          strings.Replace(contentTypesDocx, "</Types>", defaults.String()+overrides+"</Types>", 1),
+		"[Content_Types].xml":          strings.Replace(contentTypesDocx, "</Types>", defaults.String()+w.overrides+overrides+"</Types>", 1),
 		"_rels/.rels":                  relsRoot,
 		"word/document.xml":            document,
 		"word/_rels/document.xml.rels": rels,
-		"word/styles.xml":              docxStyles,
+		"word/styles.xml":              conIdiomaDocx(hojaDeEstilosDocx(doc.estilos), doc.hojas[0].papel().idioma),
 		"word/numbering.xml":           numeracionDocx(w.nums),
 	}
 	maps.Copy(parts, commentParts)
@@ -161,9 +178,10 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 		}
 		parts["word/_rels/"+strings.TrimPrefix(name, "word/")+".rels"] = xmlHeader + `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` + mediaRels.String() + `</Relationships>`
 	}
+	parts["word/styles.xml"] = conEstilosDeTabla(parts["word/styles.xml"], parts)
 	files := make(map[string][]byte, len(parts)+len(w.media))
 	for name, content := range parts {
-		files[name] = []byte(content)
+		files[name] = []byte(conW14(content))
 	}
 	maps.Copy(files, w.media)
 	return zipPackageBytes(files)
@@ -171,35 +189,87 @@ func buildDocx(title string, s *State, comments []Comment) ([]byte, error) {
 
 func (w *docxWriter) bloquesCuerpo(title string, blocks []xblock) {
 	if title != "" {
+		w.finSeccion = vecino(blocks, -1, 1).cierreDocx()
 		w.para(xpara{style: "Title", runs: []xrun{{text: title}}})
 	}
-	w.bloques(blocks)
+	w.bloques(blocks)    // un corte de columnas que va el primero es el del título, o el de nada
 	if w.pending != "" { // un documento sin párrafos: los comentarios de punto van en uno propio
 		w.body.WriteString(`<w:p>` + w.pending + `</w:p>`)
-	} else if n := len(blocks); n > 0 && blocks[n-1].table != nil {
+	} else if ultima := vecino(blocks, len(blocks), -1).table; ultima != nil && ultima.pieza != nil {
+		w.body.WriteString(finDePiezaDocx)
+	} else if ultima != nil && !strings.HasSuffix(w.body.String(), `</w:p>`) {
 		// Word exige un párrafo tras una tabla al final del cuerpo; entre tablas no hace falta, y
-		// uno vacío sin framePr partiría un marco con dos tablas seguidas.
+		// uno vacío sin framePr partiría un marco con dos tablas seguidas. La de un cuadro propio ya
+		// va en uno.
+		w.body.WriteString(`<w:p/>`)
+	} else if w.seccion.recien { // y otro en la última sección, si no tiene nada
 		w.body.WriteString(`<w:p/>`)
 	}
 }
 
 // bloques escribe los del cuerpo o los de una celda.
 func (w *docxWriter) bloques(blocks []xblock) {
-	for _, blk := range blocks {
+	if slices.ContainsFunc(blocks, func(b xblock) bool { return b.portada }) {
+		w.body.WriteString(abrirPortadaDocx)
+	}
+	escrito := 0 // hasta dónde llega el último cuadro propio de Word
+	for i, blk := range blocks {
+		if i < escrito {
+			continue
+		}
+		if fin, ok := w.cuadroPropio(blocks, i); ok {
+			w.cuadro(blocks[i:fin])
+			escrito = fin
+			continue
+		}
+		if i > 0 && seFunden(blocks[i-1].marco, blk.marco) {
+			w.body.WriteString(separaDocx)
+		}
 		switch {
 		case blk.para != nil:
+			w.finSeccion = vecino(blocks, i, 1).cierreDocx()
 			w.para(*blk.para)
 		case blk.table != nil:
+			fuera := w.marcoCelda
+			if blk.marco != nil {
+				w.marcoCelda = marcoDeCeldas(blocks, i)
+			}
 			w.table(blk.table)
+			w.marcoCelda = fuera
+			w.seccion.recien = false
 		case blk.hr:
-			w.horizontalRule()
+			if vecino(blocks, i, 1).hoja > 0 {
+				w.finSeccion = 1
+			}
+			w.horizontalRule(blk)
+		case blk.pagina:
+			w.finSeccion = vecino(blocks, i, 1).cierreDocx()
+			w.para(xpara{runs: []xrun{{brk: true, salto: true}}})
+			if blk.portada {
+				w.body.WriteString(cerrarProteccionDocx)
+			}
+		case blk.hoja > 0:
+			w.cerrarHoja()
+		case blk.seccion != "":
+			w.body.WriteString(abrirProteccionDocx(blk.seccion))
+		case blk.finSeccion:
+			w.body.WriteString(cerrarProteccionDocx)
+		case blk.cols > 0:
+			// Tras una tabla o una raya no hay párrafo del editor que la cierre.
+			if antes := vecino(blocks, i, -1); antes.table != nil || antes.hr {
+				w.finSeccion = blk.cols
+				w.para(xpara{})
+			}
 		}
 	}
 }
 
 func (w *docxWriter) para(p xpara) {
+	p.bajarCapital()
 	w.body.WriteString(`<w:p>`)
+	w.seccion.recien = false
 	w.paraProps(p)
+	w.enMovido(p.track)
 	w.body.WriteString(w.pending)
 	w.pending = ""
 	fin := ""
@@ -209,36 +279,78 @@ func (w *docxWriter) para(p xpara) {
 		w.body.WriteString(`<w:bookmarkStart w:id="` + id + `" w:name="` + xmlEscape(w.marcador(p.id)) + `"/>`)
 		fin = `<w:bookmarkEnd w:id="` + id + `"/>`
 	}
-	w.runs(p.runs)
+	runs := w.conAlternados(p)
+	if p.era != nil {
+		runs = conLetraDeAntes(runs, w.conAlternados(*p.era), p.cambio)
+	}
+	w.tramosConEcuaciones(p, runs)
+	if p.track == nil { // si no, su marca también va: el rango acaba detrás del párrafo
+		w.enMovido(nil)
+	}
 	w.body.WriteString(fin + `</w:p>`)
+	w.enMovido(nil)
 }
 
 func (w *docxWriter) paraProps(p xpara) {
 	var pr strings.Builder
+	num := ""
+	if p.list != "" {
+		num = `<w:numPr><w:ilvl w:val="` + strconv.Itoa(p.level) + `"/><w:numId w:val="` + w.numLista(p) + `"/></w:numPr>`
+	}
+	propias := w.propiedadesDe(p, num)
+	pr.WriteString(propias)
+	// La marca del párrafo (§17.3.1.29): si entra o sale con él (§17.13.5.20) y, sin texto, la letra
+	// del bloque, que es lo que mide.
+	marca := ""
+	if p.track != nil {
+		marca = w.revisionSola(p.track)
+	}
+	if p.css != "" && !tramosConTexto(p.runs) {
+		marca += rPrDocx(xrun{}.conCSS(p.css, true), false)
+	}
+	if marca != "" {
+		pr.WriteString(`<w:rPr>` + marca + `</w:rPr>`)
+	}
+	pr.WriteString(w.sectPr())
+	if p.era != nil {
+		pr.WriteString(w.cambioDocx("pPr", p.cambio, w.propiedadesDe(*p.era, num), propias))
+	}
+	if pr.Len() > 0 {
+		w.body.WriteString(`<w:pPr>` + pr.String() + `</w:pPr>`)
+	}
+}
+
+// propiedadesDe son las del párrafo (CT_PPrBase), con `num`, su lista.
+func (w *docxWriter) propiedadesDe(p xpara, num string) string {
+	var pr strings.Builder
+	if w.enCuadro {
+		p.marco = ""
+	}
 	switch {
+	case p.propio != "":
+		pr.WriteString(`<w:pStyle w:val="` + w.estilos.idWord(p.propio) + `"/>`)
 	case p.style != "":
 		pr.WriteString(`<w:pStyle w:val="` + p.style + `"/>`)
 	case p.list != "":
 		pr.WriteString(`<w:pStyle w:val="ListParagraph"/>`) // sin espacio entre elementos, como en el editor
 	}
-	pr.WriteString(framePrDocx(p.marco))
-	if p.list != "" {
-		pr.WriteString(`<w:numPr><w:ilvl w:val="` + strconv.Itoa(p.level) + `"/><w:numId w:val="` + w.numLista(p) + `"/></w:numPr>`)
+	delante, detras := leerReparto(estiloCSS(p.css)).docx()
+	pr.WriteString(delante)
+	pr.WriteString(framePrDocx(p.marco, w.seccion.anchoTexto()))
+	pr.WriteString(detras + num + sinLineasDocx(p.css))
+	css := p.css
+	if p.list != "" && p.propio != "" {
+		_, lo := valorCSS(leerCSS(css), "margin-bottom")
+		if _, suyo := valorCSS(w.estilos.Declaraciones(p.propio), "margin-bottom"); !lo && !suyo {
+			css += ";margin-bottom:0" // como ListParagraph: un elemento de lista no deja espacio detrás
+		}
 	}
-	medio, sangria := pPrDocx(p.css, p.list != "")
+	medio, sangria := pPrDocx(css, p.marco, p.list != "")
 	pr.WriteString(medio + sangria)
 	if jc := docxAlign(p.align); jc != "" {
 		pr.WriteString(`<w:jc w:val="` + jc + `"/>`)
 	}
-	if p.css != "" && !tramosConTexto(p.runs) {
-		// Un párrafo sin texto mide lo que su marca (§17.3.1.29): la letra del bloque va en ella.
-		if rpr := rPrDocx(xrun{}.conCSS(p.css, true), false); rpr != "" {
-			pr.WriteString(`<w:rPr>` + rpr + `</w:rPr>`)
-		}
-	}
-	if pr.Len() > 0 {
-		w.body.WriteString(`<w:pPr>` + pr.String() + `</w:pPr>`)
-	}
+	return pr.String()
 }
 
 // tramosConTexto dice si el párrafo tiene algún tramo de texto corriente. Uno sin ninguno (vacío,
@@ -246,7 +358,7 @@ func (w *docxWriter) paraProps(p xpara) {
 // es de donde la saca el importador (tramosConLetra).
 func tramosConTexto(runs []xrun) bool {
 	for _, r := range runs {
-		if r.text != "" && r.image == nil && r.field == "" {
+		if r.text != "" && r.image == nil && r.field == "" && r.eq == "" {
 			return true
 		}
 	}
@@ -310,6 +422,7 @@ func (w *docxWriter) runs(runs []xrun) {
 }
 
 func (w *docxWriter) run(r xrun, isLink bool) {
+	w.enMovido(r.track)
 	if r.field != "" {
 		w.body.WriteString(`<w:fldSimple w:instr=" ` + r.field + ` "><w:r><w:t>` + xmlEscape(r.text) + `</w:t></w:r></w:fldSimple>`)
 		return
@@ -323,64 +436,85 @@ func (w *docxWriter) run(r xrun, isLink bool) {
 		}
 		ref := `<w:r><w:` + r.note.class + `Reference w:id="` + strconv.Itoa(id) + `"/></w:r>`
 		if r.track != nil {
-			ref = w.revisionOpen(r.track) + ref + `</w:` + r.track.kind + `>`
+			ref = w.revisionOpen(r.track) + ref + revisionCierra(r.track)
 		}
 		w.body.WriteString(ref)
 		return
 	}
+	if r.eq != "" {
+		w.ecuacion(r)
+		return
+	}
 	if r.image != nil {
+		if r.track == nil {
+			w.picture(r.image)
+			return
+		}
+		w.body.WriteString(w.revisionOpen(r.track))
 		w.picture(r.image)
+		w.body.WriteString(revisionCierra(r.track))
 		return
 	}
 	if r.brk {
 		if r.track != nil {
-			w.body.WriteString(w.revisionOpen(r.track) + `<w:r><w:br/></w:r></w:` + r.track.kind + `>`)
+			w.body.WriteString(w.revisionOpen(r.track) + `<w:r><w:br/></w:r>` + revisionCierra(r.track))
 			return
 		}
-		w.body.WriteString(`<w:r><w:br/></w:r>`)
+		w.body.WriteString(`<w:r><w:br` + r.tipoDeSalto() + `/></w:r>`)
 		return
 	}
 	if r.track != nil {
 		w.body.WriteString(w.revisionOpen(r.track))
 	}
 	w.body.WriteString(`<w:r>`)
-	if rpr := rPrDocx(r, isLink); rpr != "" {
+	if rpr := w.letraDocx(r, isLink); rpr != "" {
 		w.body.WriteString(`<w:rPr>` + rpr + `</w:rPr>`)
 	}
 	tag := "t"
-	if r.track != nil && r.track.kind == "del" {
+	if r.track != nil && r.track.elementoDocx() == "del" {
 		tag = "delText"
 	}
-	// Un tabulador es su elemento (§17.3.3.32), no un carácter del texto.
-	for i, trozo := range strings.Split(r.text, "\t") {
-		if i > 0 {
-			w.body.WriteString(`<w:tab/>`)
-		}
-		if trozo != "" || i == 0 && !strings.Contains(r.text, "\t") {
-			w.body.WriteString(`<w:` + tag + ` xml:space="preserve">` + xmlEscape(trozo) + `</w:` + tag + `>`)
-		}
-	}
-	w.body.WriteString(`</w:r>`)
+	w.body.WriteString(textoDocx(tag, r.text) + `</w:r>`)
 	if r.track != nil {
-		w.body.WriteString(`</w:` + r.track.kind + `>`)
+		w.body.WriteString(revisionCierra(r.track))
 	}
 }
 
 // revisionOpen abre un <w:ins>/<w:del> con su autor y su fecha. // ponytail: una marca por
-// tramo (Word las junta al abrir); el formato dentro de una revisión viaja, pero un salto
-// o una imagen revisados salen sin la marca.
+// tramo (Word las junta al abrir); el formato dentro de una revisión viaja.
 func (w *docxWriter) revisionOpen(t *xtrack) string {
 	w.nRev++
 	date := ""
 	if t.ts != 0 {
 		date = ` w:date="` + time.UnixMilli(t.ts).UTC().Format("2006-01-02T15:04:05Z") + `"`
 	}
-	return `<w:` + t.kind + ` w:id="` + strconv.Itoa(1000+w.nRev) + `" w:author="` + xmlEscape(t.author) + `"` + date + `>`
+	return `<w:` + t.elementoDocx() + ` w:id="` + strconv.Itoa(1000+w.nRev) + `" w:author="` + xmlEscape(t.author) + `"` + date + `>`
+}
+
+func revisionCierra(t *xtrack) string { return `</w:` + t.elementoDocx() + `>` }
+
+// revisionSola es la de un párrafo o una fila enteros: un elemento vacío en sus propiedades.
+func (w *docxWriter) revisionSola(t *xtrack) string {
+	return strings.TrimSuffix(w.revisionOpen(t), ">") + "/>"
+}
+
+// revisionDeFila es la de una fila de tabla entera; nil si no la lleva.
+func revisionDeFila(row []xcell) *xtrack {
+	for _, c := range row {
+		if !c.covered {
+			return c.track
+		}
+	}
+	return nil
 }
 
 // picture guarda únicamente bytes embebidos en el documento. No hace red ni
 // acepta SVG activo; reutiliza el decodificador compartido con Diapos.
 func (w *docxWriter) picture(img *ximage) {
+	if img.lamina != nil {
+		w.lamina(img)
+		return
+	}
 	embedded := img.embedded()
 	if embedded == nil {
 		return
@@ -407,16 +541,25 @@ func (w *docxWriter) picture(img *ximage) {
 	cx, cy := strconv.Itoa(width*9525), strconv.Itoa(height*9525)
 	w.body.WriteString(`<w:r><w:drawing><wp:inline><wp:extent cx="` + cx + `" cy="` + cy + `"/><wp:docPr id="` + id + `" name="` + name + `" descr="` + xmlEscape(img.alt) + `"/>` +
 		`<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="` + name + `"/><pic:cNvPicPr/></pic:nvPicPr>` +
-		`<pic:blipFill><a:blip r:embed="` + rid + `">` + svgExt + `</a:blip><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + cx + `" cy="` + cy + `"/></a:xfrm>` +
+		`<pic:blipFill><a:blip r:embed="` + rid + `">` + tonoDML(img.tono) + svgExt + `</a:blip>` + recorteDML(slideBox{Crop: &img.recorte}) + `<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="` + cx + `" cy="` + cy + `"/></a:xfrm>` +
 		`<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`)
 }
 
 func (w *docxWriter) table(t *xtable) {
+	if t.pieza != nil {
+		w.pieza(t)
+		return
+	}
 	ancho, jc, sangria := tblPrDocx(t.css)
+	estilo, look := "", ""
+	if t.estilo.Hay() {
+		estilo, look = `<w:tblStyle w:val="`+prefijoEstiloTabla+t.estilo.ID()+`"/>`, lookDocx(t.estilo)
+		t = t.sinLoDelEstilo()
+	}
 	if ancho == "" {
 		ancho = `<w:tblW w:w="0" w:type="auto"/>`
 	}
-	w.body.WriteString(`<w:tbl><w:tblPr>` + ancho + jc + sangria + bordesDeTabla(t) + `</w:tblPr>`)
+	w.body.WriteString(`<w:tbl><w:tblPr>` + estilo + ancho + jc + sangria + bordesDeTabla(t) + look + `</w:tblPr>`)
 	w.body.WriteString(`<w:tblGrid>`)
 	for i := 0; i < t.cols; i++ {
 		w.body.WriteString(`<w:gridCol/>`)
@@ -424,6 +567,9 @@ func (w *docxWriter) table(t *xtable) {
 	w.body.WriteString(`</w:tblGrid>`)
 	for r, row := range t.rows {
 		w.body.WriteString(`<w:tr>`)
+		if t := revisionDeFila(row); t != nil {
+			w.body.WriteString(`<w:trPr>` + w.revisionSola(t) + `</w:trPr>`)
+		}
 		for c, cell := range row {
 			span, vm := cell.colspan, ""
 			if cell.covered {
@@ -463,26 +609,31 @@ func (w *docxWriter) celda(cell xcell, css string, span int, vm string) {
 		w.body.WriteString(`<w:p/>`)
 	}
 	for _, p := range cell.paras {
-		w.para(p)
+		w.parrafoDeCelda(p)
 	}
 	w.bloques(cell.bloques)
 	if n := len(cell.bloques); n > 0 && cell.bloques[n-1].table != nil {
 		// Word exige que una celda acabe en párrafo, como el cuerpo; aquí, en el marco de la tabla.
-		w.para(xpara{marco: marcoDeTabla(cell.bloques[n-1].table)})
+		w.parrafoDeCelda(xpara{marco: marcoDeTabla(cell.bloques[n-1].table)})
 	}
 	w.body.WriteString(`</w:tc>`)
 }
 
+// parrafoDeCelda escribe el de una celda, con el marco de su tabla si va en uno.
+func (w *docxWriter) parrafoDeCelda(p xpara) {
+	if p.marco != "" {
+		p.marco = cmp.Or(w.marcoCelda, p.marco)
+	}
+	w.para(p)
+}
+
 // bordesDeTabla es el tblBorders de una tabla. Una del editor lleva los que pinta editor.css. Una
 // cuyas celdas dicen los suyos (la de un .docx importado) no lleva ninguno: el lado que su celda no
-// dice tampoco tenía borde en el original, y con los de la tabla volvería con uno que no era.
+// dice tampoco tenía borde en el original, y con los de la tabla volvería con uno que no era. Los de una
+// con estilo son los de él.
 func bordesDeTabla(t *xtable) string {
-	for _, fila := range t.rows {
-		for _, c := range fila {
-			if strings.Contains(c.css, "border") {
-				return ""
-			}
-		}
+	if t.estilo.Hay() || t.conBorde() {
+		return ""
 	}
 	return `<w:tblBorders>` +
 		`<w:top w:val="single" w:sz="4" w:space="0" w:color="auto"/>` +
@@ -494,102 +645,21 @@ func bordesDeTabla(t *xtable) string {
 		`</w:tblBorders>`
 }
 
-func (w *docxWriter) horizontalRule() {
-	w.body.WriteString(`<w:p><w:pPr><w:pBdr>` +
-		`<w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/>` +
-		`</w:pBdr></w:pPr></w:p>`)
-}
-
-// regionParts escribe el encabezado y el pie como partes header1/footer1 y devuelve el
-// <w:sectPr> que las cita, las partes y sus tipos de contenido. Va ANTES del cuerpo: usa
-// w.body como borrador y los rId de las partes salen de la misma cuenta que los del cuerpo.
-// «Primera página distinta» es titlePg con un encabezado vacío para esa página; el pie
-// sigue siendo el mismo, que es lo que hace el editor.
-// ponytail: un único juego de partes por documento; pares/impares y secciones, cuando el
-// editor los tenga.
-func (w *docxWriter) regionParts(doc xdoc) (sect string, parts map[string]string, types string) {
-	parts = map[string]string{}
-	var refs, ct strings.Builder
-	add := func(kind string, p *xpara, n int, kinds ...string) {
-		name := kind + strconv.Itoa(n) + ".xml"
-		w.body.Reset()
-		if p != nil {
-			w.para(*p)
-		} else {
-			w.body.WriteString(`<w:p/>`)
-		}
-		root := "w:hdr"
-		if kind == "footer" {
-			root = "w:ftr"
-		}
-		parts["word/"+name] = xmlHeader + `<` + root + ` xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` + w.body.String() + `</` + root + `>`
-		w.body.Reset()
-		id := "rId" + strconv.Itoa(w.nextRel)
-		w.nextRel++
-		w.relDefs = append(w.relDefs, `<Relationship Id="`+id+`" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/`+kind+`" Target="`+name+`"/>`)
-		ct.WriteString(`<Override PartName="/word/` + name + `" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.` + kind + `+xml"/>`)
-		for _, k := range kinds {
-			refs.WriteString(`<w:` + kind + `Reference w:type="` + k + `" r:id="` + id + `"/>`)
-		}
+func (w *docxWriter) horizontalRule(b xblock) {
+	rpr, marco, lados, fondo := "", "", [4]string{}, ""
+	if b.track != nil {
+		rpr = `<w:rPr>` + w.revisionSola(b.track) + `</w:rPr>`
 	}
-	first := doc.firstDiff && doc.header != nil
-	if doc.header != nil {
-		add("header", doc.header, 1, "default")
-		if first {
-			add("header", nil, 2, "first")
-		}
+	if b.marco != nil && !w.enCuadro { // de su cuadro, los lados
+		marco = framePrDocx(b.marco.css, w.seccion.anchoTexto())
+		lados, fondo = leerMarco(b.marco.css).bordesDocx()
 	}
-	if doc.footer != nil {
-		kinds := []string{"default"}
-		if first {
-			kinds = append(kinds, "first")
-		}
-		add("footer", doc.footer, 1, kinds...)
-	}
-	tail := paginaSect(doc.pagina) + numeroSect(doc)
-	if first {
-		tail += `<w:titlePg/>`
-	}
-	return `<w:sectPr>` + refs.String() + tail + `</w:sectPr>`, parts, ct.String()
-}
-
-// paginaSect son el pgSz y el pgMar de la sección: los de la capa de la página o, sin ella, los
-// del folio del editor (A4 y 96 px), que es lo que se ve al editar.
-func paginaSect(p *xpagina) string {
-	if p == nil {
-		p = &xpagina{ancho: 794, alto: 1123, margenes: [4]float64{96, 96, 96, 96}}
-	}
-	tw := func(px float64) string { return strconv.Itoa(int(math.Round(px * 15))) }
-	orient := ""
-	if p.ancho > p.alto {
-		orient = ` w:orient="landscape"`
-	}
-	m := p.margenes
-	return `<w:pgSz w:w="` + tw(p.ancho) + `" w:h="` + tw(p.alto) + `"` + orient + `/>` +
-		`<w:pgMar w:top="` + tw(m[0]) + `" w:right="` + tw(m[1]) + `" w:bottom="` + tw(m[2]) + `" w:left="` + tw(m[3]) +
-		`" w:header="708" w:footer="708" w:gutter="0"/>`
-}
-
-// numeroSect es el pgNumType de la sección: el formato y el comienzo del número de página, que en
-// el editor van en su campo (el mismo en todos).
-func numeroSect(doc xdoc) string {
-	for _, p := range []*xpara{doc.header, doc.footer} {
-		if p == nil {
-			continue
-		}
-		for _, r := range p.runs {
-			if r.pagina == "" {
-				continue
-			}
-			n := numeracion.LeerPagina(r.pagina)
-			formato := ""
-			if n.Formato != "decimal" {
-				formato = ` w:fmt="` + formatosDocx[n.Formato] + `"`
-			}
-			return `<w:pgNumType` + formato + ` w:start="` + strconv.Itoa(n.Desde) + `"/>`
-		}
-	}
-	return ""
+	w.seccion.recien = false
+	w.enMovido(b.track)
+	defer w.enMovido(nil)
+	w.body.WriteString(`<w:p><w:pPr>` + marco + `<w:suppressLineNumbers/><w:pBdr>` + lados[3] +
+		`<w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/>` + lados[1] +
+		`</w:pBdr>` + fondo + rpr + w.sectPr() + `</w:pPr></w:p>`)
 }
 
 func (w *docxWriter) commentStarts(ids []int) string {

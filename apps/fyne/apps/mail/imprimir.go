@@ -178,7 +178,7 @@ func (h hojaDeConversacion) PDF() ([]byte, error) {
 			}
 			for _, a := range m.Partes {
 				// La foto que iPhone Mail pone debajo del texto: en papel también se ve.
-				if a.Inline && strings.HasPrefix(strings.ToLower(a.Tipo), "image/") {
+				if esFotoEnLinea(a) {
 					_ = d.Imagen(pdfdoc.Imagen{Datos: a.Datos, Alt: nombreAdjunto(a)}) // si no se puede, está su nombre abajo
 				}
 			}

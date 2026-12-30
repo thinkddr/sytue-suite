@@ -87,7 +87,7 @@ func (b *Buzon) leerTodo() {
 		}
 		b.refrescarContadores()
 		if err != nil {
-			b.avisar(ui.AvisoPeligro, "error.seen", nil)
+			b.avisarFallo(err, "error.seen", nil)
 			return
 		}
 		b.avisar(ui.AvisoExito, "list.markedAllRead", i18n.Vars{"count": n})

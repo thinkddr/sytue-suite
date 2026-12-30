@@ -326,6 +326,9 @@ func (s *Store) EnviarFormularioEl(ctx context.Context, token string, valores ma
 		if err := domain.TamanoDatos(limpio); err != nil {
 			return err
 		}
+		if err := noAlimentada(ctx, tx, actor, e.tabla); err != nil {
+			return err
+		}
 		if err := hayHueco(ctx, tx, e.tenant, e.tabla); err != nil {
 			return err
 		}

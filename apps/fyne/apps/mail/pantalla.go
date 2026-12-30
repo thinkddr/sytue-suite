@@ -142,6 +142,7 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			p.capaFlotante.Refresh()
 		}
 	}
+	ui.DejarSubirTeclas(p.Movil, fab, p.pildoraNoLeidos, p.btnBuscarMovil, p.btnRedactarMovil)
 	p.minimizado = container.NewWithoutLayout()
 	p.capaFlotante = container.New(
 		&capaFlotanteMail{
@@ -182,7 +183,8 @@ func (p *Pantalla) sincronizarDockMovil() {
 	if p.pildoraNoLeidos == nil {
 		return
 	}
-	p.pildoraNoLeidos.NoLeidos = p.Bandeja.noLeidosMovil()
+	n := p.Bandeja.noLeidosMovil()
+	p.pildoraNoLeidos.NoLeidos, p.pildoraNoLeidos.Cuantos = n, p.T.T("list.unreadCount", i18n.Vars{"count": n})
 	p.pildoraNoLeidos.Activo = p.Bandeja.Filtro == FiltroNoLeidas
 	p.pildoraNoLeidos.Refresh()
 	p.btnBuscarMovil.Refresh()

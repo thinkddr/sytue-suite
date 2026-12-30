@@ -19,12 +19,14 @@ const BTN = `text-text-muted hover:bg-bg-subtle inline-flex h-6 min-h-[24px] ite
 /** Un color: la muestra del navegador y su `#RRGGBB` escrito (que solo se acepta si es válido). */
 export function ColorField(props: {
   label: string;
+  /** El rótulo, solo para el lector de pantalla: a la vista ya está al lado. */
+  sinRotulo?: boolean;
   value: string;
   onChange: (hex: string) => void;
 }): JSX.Element {
   return (
     <label class="text-text-muted flex items-center gap-1 text-xs">
-      {props.label}
+      {props.sinRotulo ? <span class="sr-only">{props.label}</span> : props.label}
       <input
         type="color"
         class={`h-6 w-8 cursor-pointer rounded-sm border-0 bg-transparent p-0 ${FOCUS_RING}`}

@@ -7,6 +7,7 @@ import (
 	"image"
 	"math"
 	"slices"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -39,6 +40,8 @@ type Menu struct {
 	EstadoEtiquetas Estado
 	// Busquedas son las guardadas en este dispositivo, con su nombre.
 	Busquedas []BusquedaConNombre
+	// BusquedaActiva es la consulta que se está viendo; vacía, ninguna.
+	BusquedaActiva string
 	// Programados son los envíos que esperan su hora; 0 si no hay o no se sabe.
 	Programados int
 	// Compartidos son los buzones ajenos con acceso; sin ninguno, no hay sección.
@@ -87,6 +90,8 @@ type Menu struct {
 	EstadoCuota                          Estado
 	CuotaFraccion                        float64
 	CuotaPorcentaje, CuotaUso, CuotaNota string
+	// CuotaDe es el final de CuotaUso, «de 5,0 GB», que va en el tono apagado.
+	CuotaDe string
 	// Importar es «Trae tu correo» (`ImportData`), encima del medidor. Nil, o sin nada
 	// que ofrecer, no ocupa sitio.
 	Importar *ui.ImportarDatos
@@ -171,6 +176,7 @@ func (m *Menu) Construir() *ui.Lateral {
 	// (`ui.BotonFlotante`). Producto pidió un solo control para redactar (2026-11-25).
 	l := ui.NuevoLateral(t.T("ui.mainNav", nil), cuerpo)
 	l.Pie = m.pie()
+	ui.DejarSubirTeclas(l) // con una carpeta enfocada siguen valiendo los atajos de una letra
 	return l
 }
 
@@ -314,14 +320,19 @@ func (m *Menu) seccionBusquedas(v tema.Variante) *ui.SeccionLateral {
 	t := m.T
 	s := ui.NuevaSeccionLateral(t.T("list.savedSearches", nil))
 	for _, q := range m.Busquedas {
-		f := ui.NuevaFilaLateral(q.Nombre, iconos.Trazo(iconos.Buscar, ui.GlifoMenu, "sidebar-fg", v).Objeto(),
+		token := "sidebar-fg"
+		if q.Consulta == m.BusquedaActiva && !m.EnAjustes {
+			token = "sidebar-active-fg"
+		}
+		f := ui.NuevaFilaLateral(q.Nombre, iconos.Trazo(iconos.Buscar, ui.GlifoMenu, token, v).Objeto(),
 			func() { m.AlBuscarGuardada(q.Consulta) })
+		f.Activa = token == "sidebar-active-fg"
 		var opciones *ui.AccionLateral
 		rotulo := t.T("savedSearch.actions", i18n.Vars{"name": q.Nombre})
 		opciones = ui.NuevaAccionLateralCon(rotulo, iconos.Trazo(iconos.Puntos, iconos.TallaSM, "sidebar-fg-muted", v), func() {
 			menu := ui.NuevoMenu(
 				ui.NuevoElementoMenu(t.T("savedSearch.rename", nil), iconos.Lapiz, func() { m.AlRenombrarBusqueda(q.Consulta) }),
-				ui.NuevoElementoMenu(t.T("list.removeSearch", i18n.Vars{"query": q.Nombre}), iconos.Cerrar, func() { m.AlQuitarBusqueda(q.Consulta) }),
+				ui.NuevoElementoMenu(t.T("list.removeSearch", i18n.Vars{"query": q.Nombre}), iconos.Papelera, func() { m.AlQuitarBusqueda(q.Consulta) }),
 			)
 			menu.Rotulo = rotulo
 			menu.Mostrar(opciones)
@@ -691,13 +702,17 @@ func (m *Menu) medidor() fyne.CanvasObject {
 	case Listo:
 	}
 	med := ui.NuevoMedidor(m.T.T("storage.title", nil), m.CuotaFraccion, m.CuotaPorcentaje)
-	med.Cuanto = m.CuotaUso
+	med.Cuanto, med.De = strings.TrimSuffix(m.CuotaUso, " "+m.CuotaDe), m.CuotaDe
 	med.Nota = m.CuotaNota
 	med.SobreCromo = true
+	margen := ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)} // `px-1`
 	if m.AlVerLoQueOcupa == nil {
-		return med
+		return container.New(margen, med)
 	}
-	return nuevoMedidorPulsable(med, m.T.T("storage.title", nil)+". "+m.CuotaUso+". "+m.T.T("largest.title", nil), m.AlVerLoQueOcupa)
+	margen.Arr, margen.Abj = tema.Espacio(1), tema.Espacio(1) // y el `py-1` del que se pulsa
+	x := nuevoTodoPulsable(container.New(margen, med), m.T.T("storage.title", nil)+". "+m.CuotaUso+". "+m.T.T("largest.title", nil), m.AlVerLoQueOcupa)
+	x.foco, x.encima = "sidebar-focus", "sidebar-hover"
+	return x
 }
 
 // Umbrales de `StorageMeter.tsx`: ámbar de aviso y rojo de lleno.

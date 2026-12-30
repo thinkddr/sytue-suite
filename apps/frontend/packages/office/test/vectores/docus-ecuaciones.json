@@ -1,0 +1,413 @@
+{
+  "casos": [
+    {
+      "latex": "E=mc^2",
+      "canonico": "E = mc^{2}",
+      "lineal": "E=mc^2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"E=mc^2\"><semantics><mrow><mi>E</mi><mo>=</mo><mi>m</mi><msup><mi>c</mi><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">E=mc^2</annotation></semantics></math>"
+    },
+    {
+      "latex": "x_1^2 + x_2",
+      "canonico": "x_{1}^{2} + x_{2}",
+      "lineal": "x_1^2+x_2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"x_1^2+x_2\"><semantics><mrow><msubsup><mi>x</mi><mn>1</mn><mn>2</mn></msubsup><mo>+</mo><msub><mi>x</mi><mn>2</mn></msub></mrow><annotation encoding=\"application/x-tex\">x_1^2 + x_2</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\frac{a+b}{2}",
+      "canonico": "\\frac{a + b}{2}",
+      "lineal": "(a+b)/2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"(a+b)/2\"><semantics><mrow><mfrac><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></mfrac></mrow><annotation encoding=\"application/x-tex\">\\frac{a+b}{2}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\frac12",
+      "canonico": "\\frac{1}{2}",
+      "lineal": "1/2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"1/2\"><semantics><mrow><mfrac><mn>1</mn><mn>2</mn></mfrac></mrow><annotation encoding=\"application/x-tex\">\\frac12</annotation></semantics></math>"
+    },
+    {
+      "latex": "x^12",
+      "canonico": "x^{1}2",
+      "lineal": "x^1 2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"x^1 2\"><semantics><mrow><msup><mi>x</mi><mn>1</mn></msup><mn>2</mn></mrow><annotation encoding=\"application/x-tex\">x^12</annotation></semantics></math>"
+    },
+    {
+      "latex": "x^{n+1}",
+      "canonico": "x^{n + 1}",
+      "lineal": "x^(n+1)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"x^(n+1)\"><semantics><mrow><msup><mi>x</mi><mrow><mi>n</mi><mo>+</mo><mn>1</mn></mrow></msup></mrow><annotation encoding=\"application/x-tex\">x^{n+1}</annotation></semantics></math>"
+    },
+    {
+      "latex": "f'(x)",
+      "canonico": "f^{\\prime}(x)",
+      "lineal": "f′(x)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"f′(x)\"><semantics><mrow><msup><mi>f</mi><mi>′</mi></msup><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo></mrow><annotation encoding=\"application/x-tex\">f'(x)</annotation></semantics></math>"
+    },
+    {
+      "latex": "f''^2",
+      "canonico": "f^{\\prime\\prime2}",
+      "lineal": "f^(′′2)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"f^(′′2)\"><semantics><mrow><msup><mi>f</mi><mrow><mi>′</mi><mi>′</mi><mn>2</mn></mrow></msup></mrow><annotation encoding=\"application/x-tex\">f''^2</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\sqrt{x}",
+      "canonico": "\\sqrt{x}",
+      "lineal": "√x",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"√x\"><semantics><mrow><msqrt><mi>x</mi></msqrt></mrow><annotation encoding=\"application/x-tex\">\\sqrt{x}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\sqrt[3]{x+1}",
+      "canonico": "\\sqrt[3]{x + 1}",
+      "lineal": "√(3&x+1)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"√(3&amp;x+1)\"><semantics><mrow><mroot><mrow><mi>x</mi><mo>+</mo><mn>1</mn></mrow><mn>3</mn></mroot></mrow><annotation encoding=\"application/x-tex\">\\sqrt[3]{x+1}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\sum_{i=1}^{n} a_i^2 = 3",
+      "canonico": "\\sum_{i = 1}^{n} a_{i}^{2} = 3",
+      "lineal": "∑_(i=1)^n a_i^2=3",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"∑_(i=1)^n a_i^2=3\"><semantics><mrow><msubsup><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></msubsup><msubsup><mi>a</mi><mi>i</mi><mn>2</mn></msubsup><mo>=</mo><mn>3</mn></mrow><annotation encoding=\"application/x-tex\">\\sum_{i=1}^{n} a_i^2 = 3</annotation></semantics></math>",
+      "aparte": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" alttext=\"∑_(i=1)^n a_i^2=3\"><semantics><mrow><munderover><mo>∑</mo><mrow><mi>i</mi><mo>=</mo><mn>1</mn></mrow><mi>n</mi></munderover><msubsup><mi>a</mi><mi>i</mi><mn>2</mn></msubsup><mo>=</mo><mn>3</mn></mrow><annotation encoding=\"application/x-tex\">\\sum_{i=1}^{n} a_i^2 = 3</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\int_0^1 x^2 \\, dx",
+      "canonico": "\\int_{0}^{1} x^{2}\\,dx",
+      "lineal": "∫_0^1 x^2dx",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"∫_0^1 x^2dx\"><semantics><mrow><msubsup><mo>∫</mo><mn>0</mn><mn>1</mn></msubsup><msup><mi>x</mi><mn>2</mn></msup><mspace width=\"0.167em\"/><mi>d</mi><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">\\int_0^1 x^2 \\, dx</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\iint_D f",
+      "canonico": "\\iint_{D} f",
+      "lineal": "∬_D f",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"∬_D f\"><semantics><mrow><msub><mo>∬</mo><mi>D</mi></msub><mi>f</mi></mrow><annotation encoding=\"application/x-tex\">\\iint_D f</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+      "canonico": "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+      "lineal": "lim_(x→0) (sin x)/x=1",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"lim_(x→0) (sin x)/x=1\"><semantics><mrow><msub><mi>lim</mi><mrow><mi>x</mi><mo>→</mo><mn>0</mn></mrow></msub><mo>⁡</mo><mfrac><mrow><mi>sin</mi><mo>⁡</mo><mi>x</mi></mrow><mi>x</mi></mfrac><mo>=</mo><mn>1</mn></mrow><annotation encoding=\"application/x-tex\">\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1</annotation></semantics></math>",
+      "aparte": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" alttext=\"lim_(x→0) (sin x)/x=1\"><semantics><mrow><munder><mi>lim</mi><mrow><mi>x</mi><mo>→</mo><mn>0</mn></mrow></munder><mo>⁡</mo><mfrac><mrow><mi>sin</mi><mo>⁡</mo><mi>x</mi></mrow><mi>x</mi></mfrac><mo>=</mo><mn>1</mn></mrow><annotation encoding=\"application/x-tex\">\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\log_2 8",
+      "canonico": "\\log_{2} 8",
+      "lineal": "log_2 8",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"log_2 8\"><semantics><mrow><msub><mi>log</mi><mn>2</mn></msub><mo>⁡</mo><mn>8</mn></mrow><annotation encoding=\"application/x-tex\">\\log_2 8</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\alpha\\beta \\Gamma \\varepsilon \\phi",
+      "canonico": "\\alpha\\beta\\Gamma\\varepsilon\\phi",
+      "lineal": "αβΓεϕ",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"αβΓεϕ\"><semantics><mrow><mi>α</mi><mi>β</mi><mi>Γ</mi><mi>ε</mi><mi>ϕ</mi></mrow><annotation encoding=\"application/x-tex\">\\alpha\\beta \\Gamma \\varepsilon \\phi</annotation></semantics></math>"
+    },
+    {
+      "latex": "a \\leq b \\ne c \\in \\mathbb{R}",
+      "canonico": "a \\leq b \\neq c \\in \\mathbb{R}",
+      "lineal": "a≤b≠c∈ℝ",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"a≤b≠c∈ℝ\"><semantics><mrow><mi>a</mi><mo>≤</mo><mi>b</mi><mo>≠</mo><mi>c</mi><mo>∈</mo><mi mathvariant=\"normal\">ℝ</mi></mrow><annotation encoding=\"application/x-tex\">a \\leq b \\ne c \\in \\mathbb{R}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\left( \\frac{a}{b} \\right)",
+      "canonico": "\\left( \\frac{a}{b} \\right)",
+      "lineal": "(a/b)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"(a/b)\"><semantics><mrow><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">(</mo><mfrac><mi>a</mi><mi>b</mi></mfrac><mo fence=\"true\" stretchy=\"true\" form=\"postfix\">)</mo></mrow></mrow><annotation encoding=\"application/x-tex\">\\left( \\frac{a}{b} \\right)</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\left\\{ x \\mid x > 0 \\right\\}",
+      "canonico": "\\left\\{ x \\mid x > 0 \\right\\}",
+      "lineal": "{x∣x>0}",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"{x∣x&gt;0}\"><semantics><mrow><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">{</mo><mi>x</mi><mo>∣</mo><mi>x</mi><mo>&gt;</mo><mn>0</mn><mo fence=\"true\" stretchy=\"true\" form=\"postfix\">}</mo></mrow></mrow><annotation encoding=\"application/x-tex\">\\left\\{ x \\mid x &gt; 0 \\right\\}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\left. f \\right|",
+      "canonico": "\\left. f \\right|",
+      "lineal": "f|",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"f|\"><semantics><mrow><mrow><mi>f</mi><mo fence=\"true\" stretchy=\"true\" form=\"postfix\">|</mo></mrow></mrow><annotation encoding=\"application/x-tex\">\\left. f \\right|</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+      "canonico": "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+      "lineal": "(■(a&b@c&d))",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"(■(a&amp;b@c&amp;d))\"><semantics><mrow><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">(</mo><mtable><mtr><mtd><mi>a</mi></mtd><mtd><mi>b</mi></mtd></mtr><mtr><mtd><mi>c</mi></mtd><mtd><mi>d</mi></mtd></mtr></mtable><mo fence=\"true\" stretchy=\"true\" form=\"postfix\">)</mo></mrow></mrow><annotation encoding=\"application/x-tex\">\\begin{pmatrix} a &amp; b \\\\ c &amp; d \\end{pmatrix}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\begin{matrix} 1 & 2 \\\\ 3 \\end{matrix}",
+      "canonico": "\\begin{matrix} 1 & 2 \\\\ 3 & \\end{matrix}",
+      "lineal": "■(1&2@3&)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"■(1&amp;2@3&amp;)\"><semantics><mrow><mrow><mtable><mtr><mtd><mn>1</mn></mtd><mtd><mn>2</mn></mtd></mtr><mtr><mtd><mn>3</mn></mtd><mtd></mtd></mtr></mtable></mrow></mrow><annotation encoding=\"application/x-tex\">\\begin{matrix} 1 &amp; 2 \\\\ 3 \\end{matrix}</annotation></semantics></math>"
+    },
+    {
+      "latex": "f(x) = \\begin{cases} 1 & \\text{si } x > 0 \\\\ 0 & \\text{si no} \\end{cases}",
+      "canonico": "f(x) = \\begin{cases} 1 & \\text{si }x > 0 \\\\ 0 & \\text{si no} \\end{cases}",
+      "lineal": "f(x)={■(1&si x>0@0&si no)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"f(x)={■(1&amp;si x&gt;0@0&amp;si no)\"><semantics><mrow><mi>f</mi><mo stretchy=\"false\">(</mo><mi>x</mi><mo stretchy=\"false\">)</mo><mo>=</mo><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">{</mo><mtable columnalign=\"left\"><mtr><mtd><mn>1</mn></mtd><mtd><mtext>si </mtext><mi>x</mi><mo>&gt;</mo><mn>0</mn></mtd></mtr><mtr><mtd><mn>0</mn></mtd><mtd><mtext>si no</mtext></mtd></mtr></mtable></mrow></mrow><annotation encoding=\"application/x-tex\">f(x) = \\begin{cases} 1 &amp; \\text{si } x &gt; 0 \\\\ 0 &amp; \\text{si no} \\end{cases}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\begin{aligned} a &= b + c \\\\ &= d \\end{aligned}",
+      "canonico": "\\begin{aligned} a & = b + c \\\\ & = d \\end{aligned}",
+      "lineal": "■(a&=b+c@&=d)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"■(a&amp;=b+c@&amp;=d)\"><semantics><mrow><mrow><mtable displaystyle=\"true\" columnspacing=\"0em\" columnalign=\"right left\"><mtr><mtd><mi>a</mi></mtd><mtd><mo>=</mo><mi>b</mi><mo>+</mo><mi>c</mi></mtd></mtr><mtr><mtd></mtd><mtd><mo>=</mo><mi>d</mi></mtd></mtr></mtable></mrow></mrow><annotation encoding=\"application/x-tex\">\\begin{aligned} a &amp;= b + c \\\\ &amp;= d \\end{aligned}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\binom{n}{k}",
+      "canonico": "\\binom{n}{k}",
+      "lineal": "(n¦k)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"(n¦k)\"><semantics><mrow><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">(</mo><mfrac linethickness=\"0\"><mi>n</mi><mi>k</mi></mfrac><mo fence=\"true\" stretchy=\"true\" form=\"postfix\">)</mo></mrow></mrow><annotation encoding=\"application/x-tex\">\\binom{n}{k}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\vec{v} \\cdot \\hat{u}",
+      "canonico": "\\vec{v} \\cdot \\hat{u}",
+      "lineal": "v⃗⋅û",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"v⃗⋅û\"><semantics><mrow><mover accent=\"true\"><mi>v</mi><mo stretchy=\"false\">→</mo></mover><mo>⋅</mo><mover accent=\"true\"><mi>u</mi><mo stretchy=\"false\">^</mo></mover></mrow><annotation encoding=\"application/x-tex\">\\vec{v} \\cdot \\hat{u}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\overline{AB} \\underline{x}",
+      "canonico": "\\overline{AB}\\underline{x}",
+      "lineal": "AB̅x̲",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"AB̅x̲\"><semantics><mrow><mover><mrow><mi>A</mi><mi>B</mi></mrow><mo stretchy=\"true\">‾</mo></mover><munder><mi>x</mi><mo stretchy=\"true\">_</mo></munder></mrow><annotation encoding=\"application/x-tex\">\\overline{AB} \\underline{x}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\overbrace{a+b}^{n} \\underbrace{c}_{2}",
+      "canonico": "\\overbrace{a + b}^{n}\\underbrace{c}_{2}",
+      "lineal": "a+b⏞^n c⏟_2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"a+b⏞^n c⏟_2\"><semantics><mrow><mover><mover><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mo stretchy=\"true\">⏞</mo></mover><mi>n</mi></mover><munder><munder><mi>c</mi><mo stretchy=\"true\">⏟</mo></munder><mn>2</mn></munder></mrow><annotation encoding=\"application/x-tex\">\\overbrace{a+b}^{n} \\underbrace{c}_{2}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\mathrm{d}x \\, \\operatorname{rot} F",
+      "canonico": "\\mathrm{d}x\\,\\operatorname{rot}F",
+      "lineal": "dx rot F",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"dx rot F\"><semantics><mrow><mi mathvariant=\"normal\">d</mi><mi>x</mi><mspace width=\"0.167em\"/><mi>rot</mi><mo>⁡</mo><mi>F</mi></mrow><annotation encoding=\"application/x-tex\">\\mathrm{d}x \\, \\operatorname{rot} F</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\mathbf{v} \\mathcal{L} \\mathfrak{g}",
+      "canonico": "\\mathbf{v}\\mathcal{L}\\mathfrak{g}",
+      "lineal": "𝐯ℒ𝔤",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"𝐯ℒ𝔤\"><semantics><mrow><mi mathvariant=\"normal\">𝐯</mi><mi mathvariant=\"normal\">ℒ</mi><mi mathvariant=\"normal\">𝔤</mi></mrow><annotation encoding=\"application/x-tex\">\\mathbf{v} \\mathcal{L} \\mathfrak{g}</annotation></semantics></math>"
+    },
+    {
+      "latex": "|x| \\quad \\|v\\|",
+      "canonico": "|x|\\quad\\|v\\|",
+      "lineal": "|x| ‖v‖",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"|x| ‖v‖\"><semantics><mrow><mo stretchy=\"false\" lspace=\"0\" rspace=\"0\">|</mo><mi>x</mi><mo stretchy=\"false\" lspace=\"0\" rspace=\"0\">|</mo><mspace width=\"1em\"/><mo stretchy=\"false\" lspace=\"0\" rspace=\"0\">‖</mo><mi>v</mi><mo stretchy=\"false\" lspace=\"0\" rspace=\"0\">‖</mo></mrow><annotation encoding=\"application/x-tex\">|x| \\quad \\|v\\|</annotation></semantics></math>"
+    },
+    {
+      "latex": "50\\% \\$ \\{1\\}",
+      "canonico": "50\\%\\$\\{1\\}",
+      "lineal": "50%${1}",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"50%${1}\"><semantics><mrow><mn>50</mn><mo>%</mo><mo>$</mo><mo stretchy=\"false\">{</mo><mn>1</mn><mo stretchy=\"false\">}</mo></mrow><annotation encoding=\"application/x-tex\">50\\% \\$ \\{1\\}</annotation></semantics></math>"
+    },
+    {
+      "latex": "∑_i √2 ≤ π",
+      "canonico": "\\sum_{i} √2 \\leq \\pi",
+      "lineal": "∑_i √2≤π",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"∑_i √2≤π\"><semantics><mrow><msub><mo>∑</mo><mi>i</mi></msub><mo>√</mo><mn>2</mn><mo>≤</mo><mi>π</mi></mrow><annotation encoding=\"application/x-tex\">∑_i √2 ≤ π</annotation></semantics></math>",
+      "aparte": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"block\" alttext=\"∑_i √2≤π\"><semantics><mrow><munder><mo>∑</mo><mi>i</mi></munder><mo>√</mo><mn>2</mn><mo>≤</mo><mi>π</mi></mrow><annotation encoding=\"application/x-tex\">∑_i √2 ≤ π</annotation></semantics></math>"
+    },
+    {
+      "latex": "a−b*c·d",
+      "canonico": "a - b \\ast c \\cdot d",
+      "lineal": "a-b∗c⋅d",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"a-b∗c⋅d\"><semantics><mrow><mi>a</mi><mo>−</mo><mi>b</mi><mo>∗</mo><mi>c</mi><mo>⋅</mo><mi>d</mi></mrow><annotation encoding=\"application/x-tex\">a−b*c·d</annotation></semantics></math>"
+    },
+    {
+      "latex": "{a+b}^2",
+      "canonico": "{a + b}^{2}",
+      "lineal": "a+b^2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"a+b^2\"><semantics><mrow><msup><mrow><mi>a</mi><mo>+</mo><mi>b</mi></mrow><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">{a+b}^2</annotation></semantics></math>"
+    },
+    {
+      "latex": "-x + (-y)",
+      "canonico": "- x + ( - y)",
+      "lineal": "-x+(-y)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"-x+(-y)\"><semantics><mrow><mo>−</mo><mi>x</mi><mo>+</mo><mo stretchy=\"false\">(</mo><mo>−</mo><mi>y</mi><mo stretchy=\"false\">)</mo></mrow><annotation encoding=\"application/x-tex\">-x + (-y)</annotation></semantics></math>"
+    },
+    {
+      "latex": "3.14 1,5",
+      "canonico": "3.141,5",
+      "lineal": "3.141,5",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"3.141,5\"><semantics><mrow><mn>3.14</mn><mn>1</mn><mo>,</mo><mn>5</mn></mrow><annotation encoding=\"application/x-tex\">3.14 1,5</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\dfrac{dy}{dx} + \\displaystyle \\sum x",
+      "canonico": "\\frac{dy}{dx} + \\sum x",
+      "lineal": "dy/dx+∑ x",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"dy/dx+∑ x\"><semantics><mrow><mfrac><mrow><mi>d</mi><mi>y</mi></mrow><mrow><mi>d</mi><mi>x</mi></mrow></mfrac><mo>+</mo><mo>∑</mo><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">\\dfrac{dy}{dx} + \\displaystyle \\sum x</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\hbar \\partial_t \\psi",
+      "canonico": "\\hbar\\partial_{t}\\psi",
+      "lineal": "ℏ∂_t ψ",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"ℏ∂_t ψ\"><semantics><mrow><mi>ℏ</mi><msub><mi>∂</mi><mi>t</mi></msub><mi>ψ</mi></mrow><annotation encoding=\"application/x-tex\">\\hbar \\partial_t \\psi</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\max(a,b)",
+      "canonico": "\\max(a,b)",
+      "lineal": "max(a,b)",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"max(a,b)\"><semantics><mrow><mi>max</mi><mo>⁡</mo><mo stretchy=\"false\">(</mo><mi>a</mi><mo>,</mo><mi>b</mi><mo stretchy=\"false\">)</mo></mrow><annotation encoding=\"application/x-tex\">\\max(a,b)</annotation></semantics></math>"
+    },
+    {
+      "latex": "",
+      "canonico": "",
+      "lineal": "",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"\"><semantics><mrow></mrow><annotation encoding=\"application/x-tex\"></annotation></semantics></math>"
+    },
+    {
+      "latex": "\\frac{a",
+      "canonico": "\\frac{a}{}",
+      "lineal": "a/",
+      "raro": "{",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"a/\"><semantics><mrow><mfrac><mi>a</mi><mrow></mrow></mfrac></mrow><annotation encoding=\"application/x-tex\">\\frac{a</annotation></semantics></math>"
+    },
+    {
+      "latex": "a}b",
+      "canonico": "ab",
+      "lineal": "ab",
+      "raro": "}",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"ab\"><semantics><mrow><mi>a</mi><mi>b</mi></mrow><annotation encoding=\"application/x-tex\">a}b</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\noexiste x",
+      "canonico": "\\text{\\\\noexiste}x",
+      "lineal": "\\noexistex",
+      "raro": "\\noexiste",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"\\noexistex\"><semantics><mrow><mtext>\\noexiste</mtext><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">\\noexiste x</annotation></semantics></math>"
+    },
+    {
+      "latex": "x^",
+      "canonico": "x^{}",
+      "lineal": "x^",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"x^\"><semantics><mrow><msup><mi>x</mi><mrow></mrow></msup></mrow><annotation encoding=\"application/x-tex\">x^</annotation></semantics></math>"
+    },
+    {
+      "latex": "^2",
+      "canonico": "{}^{2}",
+      "lineal": "^2",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"^2\"><semantics><mrow><msup><mrow></mrow><mn>2</mn></msup></mrow><annotation encoding=\"application/x-tex\">^2</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\left( x",
+      "canonico": "\\left( x \\right.",
+      "lineal": "(x",
+      "raro": "\\left",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"(x\"><semantics><mrow><mrow><mo fence=\"true\" stretchy=\"true\" form=\"prefix\">(</mo><mi>x</mi></mrow></mrow><annotation encoding=\"application/x-tex\">\\left( x</annotation></semantics></math>"
+    },
+    {
+      "latex": "a & b",
+      "canonico": "ab",
+      "lineal": "ab",
+      "raro": "&",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"ab\"><semantics><mrow><mi>a</mi><mi>b</mi></mrow><annotation encoding=\"application/x-tex\">a &amp; b</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\operatorname{sg}^2 x",
+      "canonico": "\\operatorname{sg}^{2} x",
+      "lineal": "sg^2 x",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"sg^2 x\"><semantics><mrow><msup><mi>sg</mi><mn>2</mn></msup><mo>⁡</mo><mi>x</mi></mrow><annotation encoding=\"application/x-tex\">\\operatorname{sg}^2 x</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\sqrt[3{x}",
+      "canonico": "\\sqrt[3x]{}",
+      "lineal": "√(3x&)",
+      "raro": "[",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"√(3x&amp;)\"><semantics><mrow><mroot><mrow></mrow><mrow><mn>3</mn><mi>x</mi></mrow></mroot></mrow><annotation encoding=\"application/x-tex\">\\sqrt[3{x}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\begin{nada} a \\end{nada}",
+      "canonico": "\\begin{matrix} a \\end{matrix}",
+      "lineal": "■(a)",
+      "raro": "\\begin{nada}",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"■(a)\"><semantics><mrow><mrow><mtable><mtr><mtd><mi>a</mi></mtd></mtr></mtable></mrow></mrow><annotation encoding=\"application/x-tex\">\\begin{nada} a \\end{nada}</annotation></semantics></math>"
+    },
+    {
+      "latex": "\\",
+      "canonico": "",
+      "lineal": "",
+      "raro": "\\",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"\"><semantics><mrow></mrow><annotation encoding=\"application/x-tex\">\\</annotation></semantics></math>"
+    },
+    {
+      "latex": "<b>&\"</b>",
+      "canonico": "< b > \" < /b >",
+      "lineal": "<b>\"</b>",
+      "raro": "&",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"&lt;b&gt;&quot;&lt;/b&gt;\"><semantics><mrow><mo>&lt;</mo><mi>b</mi><mo>&gt;</mo><mo>&quot;</mo><mo>&lt;</mo><mo>/</mo><mi>b</mi><mo>&gt;</mo></mrow><annotation encoding=\"application/x-tex\">&lt;b&gt;&amp;&quot;&lt;/b&gt;</annotation></semantics></math>"
+    },
+    {
+      "latex": "ñ \\text{año & medio}",
+      "canonico": "ñ\\text{año & medio}",
+      "lineal": "ñaño & medio",
+      "mathml": "<math xmlns=\"http://www.w3.org/1998/Math/MathML\" display=\"inline\" alttext=\"ñaño &amp; medio\"><semantics><mrow><mi>ñ</mi><mtext>año &amp; medio</mtext></mrow><annotation encoding=\"application/x-tex\">ñ \\text{año &amp; medio}</annotation></semantics></math>"
+    }
+  ],
+  "piezas": [
+    {
+      "pieza": "\\frac{□}{□}",
+      "texto": "\\frac{□}{□}",
+      "hueco": 6
+    },
+    {
+      "elegido": "a+b",
+      "pieza": "\\frac{□}{□}",
+      "texto": "\\frac{a+b}{□}",
+      "hueco": 11
+    },
+    {
+      "elegido": "□",
+      "pieza": "\\pi ",
+      "texto": "\\pi ",
+      "hueco": -1
+    },
+    {
+      "elegido": "□",
+      "pieza": "□^{□}",
+      "texto": "□^{□}",
+      "hueco": 0
+    },
+    {
+      "elegido": "ñ√",
+      "pieza": "□_{□}^{□}",
+      "texto": "ñ√_{□}^{□}",
+      "hueco": 4
+    },
+    {
+      "antes": "x",
+      "pieza": "□^{□}",
+      "texto": "^{□}",
+      "hueco": 2
+    },
+    {
+      "antes": "a+",
+      "pieza": "□^{□}",
+      "texto": "□^{□}",
+      "hueco": 0
+    },
+    {
+      "antes": "a ",
+      "pieza": "□_{□}",
+      "texto": "□_{□}",
+      "hueco": 0
+    },
+    {
+      "antes": "\\frac{",
+      "pieza": "□^{□}",
+      "texto": "□^{□}",
+      "hueco": 0
+    },
+    {
+      "antes": "x)",
+      "pieza": "□_{□}^{□}",
+      "texto": "_{□}^{□}",
+      "hueco": 2
+    },
+    {
+      "antes": "x",
+      "pieza": "\\alpha ",
+      "texto": "\\alpha ",
+      "hueco": -1
+    },
+    {
+      "elegido": "$&",
+      "pieza": "\\sqrt{□}",
+      "texto": "\\sqrt{$&}",
+      "hueco": -1
+    }
+  ]
+}

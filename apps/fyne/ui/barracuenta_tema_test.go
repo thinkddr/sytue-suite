@@ -266,12 +266,12 @@ func TestElMenuDeCuentaEsElDeAccountMenuTsx(t *testing.T) {
 	// Pintado: el rótulo a la izquierda y el grupo a la derecha de SU fila, y el idioma en
 	// una sola línea con su desplegable a la derecha.
 	c := nuevaCuentaBarra(traductorPrueba(t), nil)
-	fila := c.fila("account.forma", c.forma(estadoSesion{ConOrganizacion: true})).(*fyne.Container)
+	fila := c.fila("account.color", NuevoSegmentado("", []string{"Sí", "No"}, nil)).(*fyne.Container)
 	fila.Resize(fila.MinSize())
 	fila.Layout.Layout(fila.Objects, fila.Size())
 	rotulo, grupo := fila.Objects[0], fila.Objects[1]
 	if rotulo.Position().X != 0 || grupo.Position().X+grupo.Size().Width != anchoPreferenciasCuenta || fila.MinSize().Height != grupo.MinSize().Height {
-		t.Errorf("la fila de la forma pone el rótulo en %v y el grupo en %v (%v de ancho) dentro de %v", rotulo.Position(), grupo.Position(), grupo.Size().Width, fila.MinSize())
+		t.Errorf("la fila pone el rótulo en %v y el grupo en %v (%v de ancho) dentro de %v", rotulo.Position(), grupo.Position(), grupo.Size().Width, fila.MinSize())
 	}
 	// El color, con «Organización» y sus muestras, no cabe en una línea: su grupo baja y
 	// reparte las opciones en dos filas, sin pasar del ancho.
@@ -311,7 +311,7 @@ func TestElSegmentadoDelMenuDiceCualEstaElegida(t *testing.T) {
 			tema.Elegir(variante)
 			v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 			c := nuevaCuentaBarra(traductorPrueba(t), nil)
-			g := c.fila("account.forma", c.forma(estadoSesion{ConOrganizacion: true})).(*fyne.Container).Objects[1].(*Segmentado)
+			g := c.fila("account.color", c.color(estadoSesion{})).(*fyne.Container).Objects[1].(*Segmentado)
 			g.Resize(g.MinSize())
 			g.Move(fyne.NewPos(margen, margen))
 			menu := tema.Color("menu-surface", v)

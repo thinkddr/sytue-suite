@@ -209,6 +209,10 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   globalThis.EventSource = real.es;
+  // Preact vacía sus efectos con un temporizador del DOM. Quitarlo con uno pendiente lo
+  // cancela, y la cola ya no se vuelve a programar: los efectos de la prueba siguiente que
+  // monte una isla en este proceso (InformesApp) no corren nunca.
+  await espera(100);
   if (registrado) await GlobalRegistrator.unregister();
   globalThis.fetch = real.fetch;
 });

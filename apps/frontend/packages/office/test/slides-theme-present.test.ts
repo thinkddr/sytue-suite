@@ -10,12 +10,8 @@
  * (Fuera de src/ a propósito: astro check no typechequea este fichero.)
  */
 import { expect, test } from 'bun:test';
-import {
-  actionTarget,
-  fmtElapsed,
-  SLIDE_THEMES,
-  slideVisuals,
-} from '../src/editor/slides/SlidesCanvas';
+import { actionTarget, SLIDE_THEMES, slideVisuals } from '../src/editor/slides/SlidesCanvas';
+import { fmtElapsed } from '../src/editor/slides/presentar';
 import type { Slide, SlidesModel } from '../src/editor/types';
 
 const slide = (extra: Partial<Slide> = {}): Slide => ({ id: 's', boxes: [], ...extra });

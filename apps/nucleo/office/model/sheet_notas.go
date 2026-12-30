@@ -31,8 +31,9 @@ import (
 //     como ImportedComment con su celda (Cell). Quien importa los guarda al crear el libro.
 //   - Al exportar, cada hilo abierto anclado a una celda sale como UNA nota de esa celda (en
 //     .xlsx y en .ods una celda lleva una nota): el primer comentario y detrás sus respuestas,
-//     cada una con su autor. Los hilos resueltos no salen: una nota no tiene estado «resuelto»
-//     y en la hoja ya no se ven. En .xlsx el hilo sale además como comentario en hilo de Excel
+//     cada una con su autor. Los hilos resueltos salen en .xlsx como resueltos, si la celda no
+//     tiene uno abierto; en .ods no: una nota no tiene ese estado y en la hoja ya no se ven.
+//     En .xlsx el hilo sale además como comentario en hilo de Excel
 //     (xl/threadedComments, con sus autores en xl/persons), cada respuesta con su autor y su
 //     fecha; la nota queda como la de compatibilidad que escribe Excel («tc={id}» de autor),
 //     que es lo que leen LibreOffice y los Excel anteriores a 365.
@@ -169,9 +170,28 @@ type anclaCelda struct {
 	Col  string `json:"col"`
 }
 
+// hilosDe separa los comentarios que abren un hilo, primero los abiertos —que así cogen antes su
+// celda—, de sus respuestas.
+func hilosDe(cs []Comment, resueltos bool) (raices []Comment, respuestas map[string][]Comment) {
+	respuestas = map[string][]Comment{}
+	var hechos []Comment
+	for _, c := range cs {
+		switch {
+		case c.ParentID != nil:
+			respuestas[*c.ParentID] = append(respuestas[*c.ParentID], c)
+		case !c.Resolved:
+			raices = append(raices, c)
+		case resueltos:
+			hechos = append(hechos, c)
+		}
+	}
+	return append(raices, hechos...), respuestas
+}
+
 // notasDeComentarios reparte los hilos abiertos de un libro por hoja: una nota por hilo, en la
-// celda de su ancla. Un hilo cuya fila, columna u hoja ya no existe no sale.
-func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
+// celda de su ancla, y con `resueltos`, también los resueltos de las celdas sin ninguno abierto. Un hilo
+// cuya fila, columna u hoja ya no existe no sale.
+func notasDeComentarios(m *sheetModel, cs []Comment, resueltos bool) [][]notaCelda {
 	if m == nil || len(cs) == 0 {
 		return nil
 	}
@@ -180,18 +200,10 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 	for i, id := range ids {
 		hojaDe[id] = i
 	}
-	respuestas := map[string][]Comment{}
-	for _, c := range cs {
-		if c.ParentID != nil {
-			respuestas[*c.ParentID] = append(respuestas[*c.ParentID], c)
-		}
-	}
+	raices, respuestas := hilosDe(cs, resueltos)
 	out := make([][]notaCelda, len(m.Sheets))
 	ocupadas := map[[3]int]int{} // hoja, fila, col -> índice de su nota (una por celda)
-	for _, c := range cs {
-		if c.ParentID != nil || c.Resolved {
-			continue
-		}
+	for _, c := range raices {
 		var a anclaCelda
 		if json.Unmarshal(c.Anchor, &a) != nil || a.Hoja == "" {
 			continue
@@ -209,7 +221,7 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 		var cuerpo strings.Builder
 		cuerpo.WriteString(c.Body)
 		ref := A1Ref(fila+1, col+1)
-		hilo := []notaCelda{{ref: ref, clave: guidXlsx("comentario:" + c.ID), autor: autorDe(c), fecha: fechaNota(c.CreatedAt), cuerpo: c.Body}}
+		hilo := []notaCelda{{ref: ref, clave: guidXlsx("comentario:" + c.ID), autor: autorDe(c), fecha: fechaNota(c.CreatedAt), cuerpo: c.Body, resuelta: c.Resolved}}
 		for _, r := range respuestas[c.ID] {
 			cuerpo.WriteString("\n\n" + conAutor(autorDe(r), r.Body))
 			hilo = append(hilo, notaCelda{ref: ref, clave: guidXlsx("comentario:" + r.ID), padre: hilo[0].clave, autor: autorDe(r), fecha: fechaNota(r.CreatedAt), cuerpo: r.Body})
@@ -219,6 +231,9 @@ func notasDeComentarios(m *sheetModel, cs []Comment) [][]notaCelda {
 			// Dos hilos en la misma celda: una nota los lleva a los dos, y en Excel (un hilo por
 			// celda) el segundo cuelga del primero como respuestas.
 			nota := &out[h][k]
+			if c.Resolved && !nota.hilo[0].resuelta {
+				continue
+			}
 			nota.cuerpo += "\n\n" + conAutor(autorDe(c), cuerpo.String())
 			for _, r := range hilo {
 				r.padre = nota.hilo[0].clave
@@ -587,6 +602,8 @@ func hilosXlsxParte(notas []notaCelda, personas *personasHilosXlsx) string {
 			b.WriteString(` personId="` + personas.id(c.autor) + `" id="` + c.clave + `"`)
 			if c.padre != "" {
 				b.WriteString(` parentId="` + c.padre + `"`)
+			} else if c.resuelta {
+				b.WriteString(` done="1"`)
 			}
 			b.WriteString(`><text>` + xmlEscape(c.cuerpo) + `</text></threadedComment>`)
 		}

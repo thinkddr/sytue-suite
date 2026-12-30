@@ -1,0 +1,371 @@
+From 217054028ca33af8cb2b4276dc798ba91f9f0acb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 22:16:54 +0000
+Subject: [PATCH] perf(canvas): do not ask for a frame to hide what is hidden
+
+Hide on every canvas object marked the window as dirty even when the object
+was hidden already, unlike Hide on containers and widgets. A layout that hides
+what it does not use therefore cost one more frame each time it ran. If the
+layout also creates objects, the next frame finds them without a measured
+size and runs the layout again: the window is painted for ever, at the rate
+of the screen, with nothing changing on it.
+
+RadialGradient.Move had the same problem when it did not move.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FMTESDjwEd6Z58pBiq
+---
+ FORK-NOTICE.md               |  7 ++++
+ canvas/arbitrary_polygon.go  |  4 ++
+ canvas/arc.go                |  4 ++
+ canvas/bezier_curve.go       |  4 ++
+ canvas/blur.go               |  4 ++
+ canvas/circle.go             |  4 ++
+ canvas/ellipse.go            |  4 ++
+ canvas/gradient.go           | 11 ++++++
+ canvas/hide_internal_test.go | 77 ++++++++++++++++++++++++++++++++++++
+ canvas/image.go              |  4 ++
+ canvas/line.go               |  4 ++
+ canvas/raster.go             |  4 ++
+ canvas/rectangle.go          |  4 ++
+ canvas/regularpolygon.go     |  4 ++
+ canvas/shader.go             |  4 ++
+ canvas/text.go               |  4 ++
+ 16 files changed, 147 insertions(+)
+ create mode 100644 canvas/hide_internal_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index f3dc5a5..71ebb45 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -24,6 +24,13 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## Hiding what is hidden (after v2.8.5-sytue.7)
++
++- **`Hide` on a canvas object that is already hidden does not ask for a frame**, and neither does moving
++  a `RadialGradient` to where it is. Containers and widgets already worked that way. A layout that hides
++  what it does not use asked for one more frame each time it ran, and if it also creates objects, which
++  Fyne answers with another layout, the window was painted for ever.
++
+ ## Shader programs on demand (after v2.8.5-sytue.7)
+ 
+ - **A GL program is built the first time something is drawn with it** (`internal/painter/gl/programs.go`).
+diff --git a/canvas/arbitrary_polygon.go b/canvas/arbitrary_polygon.go
+index a70eda9..ed5c26b 100644
+--- a/canvas/arbitrary_polygon.go
++++ b/canvas/arbitrary_polygon.go
+@@ -29,6 +29,10 @@ type ArbitraryPolygon struct {
+ 
+ // Hide will set this arbitrary polygon to not be visible
+ func (p *ArbitraryPolygon) Hide() {
++	if p.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	p.baseObject.Hide()
+ 
+ 	repaint(p)
+diff --git a/canvas/arc.go b/canvas/arc.go
+index 9bd6fa7..ba1a8d3 100644
+--- a/canvas/arc.go
++++ b/canvas/arc.go
+@@ -31,6 +31,10 @@ type Arc struct {
+ 
+ // Hide will set this arc to not be visible.
+ func (a *Arc) Hide() {
++	if a.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	a.baseObject.Hide()
+ 
+ 	repaint(a)
+diff --git a/canvas/bezier_curve.go b/canvas/bezier_curve.go
+index 46d3b52..433282f 100644
+--- a/canvas/bezier_curve.go
++++ b/canvas/bezier_curve.go
+@@ -29,6 +29,10 @@ type BezierCurve struct {
+ 
+ // Hide will set this bezier curve to not be visible
+ func (r *BezierCurve) Hide() {
++	if r.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	r.baseObject.Hide()
+ 
+ 	repaint(r)
+diff --git a/canvas/blur.go b/canvas/blur.go
+index 70ce612..ce1b929 100644
+--- a/canvas/blur.go
++++ b/canvas/blur.go
+@@ -22,6 +22,10 @@ type Blur struct {
+ 
+ // Hide will set this blur to not be visible
+ func (b *Blur) Hide() {
++	if b.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	b.baseObject.Hide()
+ 
+ 	repaint(b)
+diff --git a/canvas/circle.go b/canvas/circle.go
+index b93c628..2d0e8c0 100644
+--- a/canvas/circle.go
++++ b/canvas/circle.go
+@@ -33,6 +33,10 @@ func NewCircle(color color.Color) *Circle {
+ 
+ // Hide will set this circle to not be visible
+ func (c *Circle) Hide() {
++	if c.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	c.Hidden = true
+ 
+ 	repaint(c)
+diff --git a/canvas/ellipse.go b/canvas/ellipse.go
+index c136ddb..04a18ce 100644
+--- a/canvas/ellipse.go
++++ b/canvas/ellipse.go
+@@ -24,6 +24,10 @@ type Ellipse struct {
+ 
+ // Hide will set this ellipse to not be visible
+ func (e *Ellipse) Hide() {
++	if e.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	e.baseObject.Hide()
+ 
+ 	repaint(e)
+diff --git a/canvas/gradient.go b/canvas/gradient.go
+index 984600e..9ab0093 100644
+--- a/canvas/gradient.go
++++ b/canvas/gradient.go
+@@ -61,6 +61,10 @@ func (g *LinearGradient) Generate(iw, ih int) image.Image {
+ 
+ // Hide will set this gradient to not be visible
+ func (g *LinearGradient) Hide() {
++	if g.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	g.baseObject.Hide()
+ 
+ 	repaint(g)
+@@ -139,6 +143,10 @@ func (g *RadialGradient) Generate(iw, ih int) image.Image {
+ 
+ // Hide will set this gradient to not be visible
+ func (g *RadialGradient) Hide() {
++	if g.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	g.baseObject.Hide()
+ 
+ 	repaint(g)
+@@ -146,6 +154,9 @@ func (g *RadialGradient) Hide() {
+ 
+ // Move the gradient to a new position, relative to its parent / canvas
+ func (g *RadialGradient) Move(pos fyne.Position) {
++	if g.Position() == pos {
++		return
++	}
+ 	g.baseObject.Move(pos)
+ 
+ 	repaint(g)
+diff --git a/canvas/hide_internal_test.go b/canvas/hide_internal_test.go
+new file mode 100644
+index 0000000..c41b16b
+--- /dev/null
++++ b/canvas/hide_internal_test.go
+@@ -0,0 +1,77 @@
++package canvas
++
++import (
++	"image"
++	"image/color"
++	"testing"
++
++	"fyne.io/fyne/v2"
++	"github.com/stretchr/testify/assert"
++)
++
++// dirtyCanvas counts the frames it is asked for.
++type dirtyCanvas struct {
++	fyne.Canvas
++	frames int
++}
++
++func (c *dirtyCanvas) SetDirty()                 { c.frames++ }
++func (c *dirtyCanvas) Refresh(fyne.CanvasObject) { c.frames++ }
++
++type dirtyDriver struct {
++	fyne.Driver
++	c *dirtyCanvas
++}
++
++func (d dirtyDriver) CanvasForObject(fyne.CanvasObject) fyne.Canvas { return d.c }
++
++type dirtyApp struct {
++	fyne.App
++	d dirtyDriver
++}
++
++func (a dirtyApp) Driver() fyne.Driver { return a.d }
++
++// A layout that hides what it does not use runs again and again. When hiding a hidden object
++// asked for a frame, and that frame ran the layout, the window was painted for ever.
++func TestHideTwiceAsksForOneFrame(t *testing.T) {
++	old := fyne.CurrentApp()
++	c := &dirtyCanvas{}
++	fyne.SetCurrentApp(dirtyApp{d: dirtyDriver{c: c}})
++	defer fyne.SetCurrentApp(old)
++
++	objects := []fyne.CanvasObject{
++		&ArbitraryPolygon{},
++		NewArc(0, 90, 0.5, color.Black),
++		&BezierCurve{},
++		&Blur{},
++		NewCircle(color.Black),
++		&Ellipse{},
++		NewHorizontalGradient(color.Black, color.White),
++		NewRadialGradient(color.Black, color.White),
++		&Image{},
++		NewLine(color.Black),
++		NewRaster(func(int, int) image.Image { return nil }),
++		NewRectangle(color.Black),
++		&RegularPolygon{},
++		&Shader{},
++		&Text{Text: "text"},
++	}
++	for _, o := range objects {
++		c.frames = 0
++		o.Hide()
++		assert.Equal(t, 1, c.frames, "%T: the first Hide must be seen", o)
++		o.Hide()
++		assert.Equal(t, 1, c.frames, "%T: hidden already", o)
++		o.Show()
++		c.frames = 0
++		o.Hide()
++		assert.Equal(t, 1, c.frames, "%T: hidden again after Show", o)
++	}
++
++	g := NewRadialGradient(color.Black, color.White)
++	c.frames = 0
++	g.Move(fyne.NewPos(1, 2))
++	g.Move(fyne.NewPos(1, 2))
++	assert.Equal(t, 1, c.frames, "moved to where it was")
++}
+diff --git a/canvas/image.go b/canvas/image.go
+index 90ca72a..259f0ac 100644
+--- a/canvas/image.go
++++ b/canvas/image.go
+@@ -103,6 +103,10 @@ func (i *Image) Aspect() float32 {
+ 
+ // Hide will set this image to not be visible
+ func (i *Image) Hide() {
++	if i.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	i.baseObject.Hide()
+ 
+ 	repaint(i)
+diff --git a/canvas/line.go b/canvas/line.go
+index 3295865..8ca6fe8 100644
+--- a/canvas/line.go
++++ b/canvas/line.go
+@@ -89,6 +89,10 @@ func (l *Line) Show() {
+ 
+ // Hide will set this line to not be visible
+ func (l *Line) Hide() {
++	if l.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	l.Hidden = true
+ 
+ 	repaint(l)
+diff --git a/canvas/raster.go b/canvas/raster.go
+index 65f4917..32848b9 100644
+--- a/canvas/raster.go
++++ b/canvas/raster.go
+@@ -33,6 +33,10 @@ func (r *Raster) Alpha() float64 {
+ 
+ // Hide will set this raster to not be visible
+ func (r *Raster) Hide() {
++	if r.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	r.baseObject.Hide()
+ 
+ 	repaint(r)
+diff --git a/canvas/rectangle.go b/canvas/rectangle.go
+index 48ce53c..167cb21 100644
+--- a/canvas/rectangle.go
++++ b/canvas/rectangle.go
+@@ -60,6 +60,10 @@ type Rectangle struct {
+ 
+ // Hide will set this rectangle to not be visible
+ func (r *Rectangle) Hide() {
++	if r.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	r.baseObject.Hide()
+ 
+ 	repaint(r)
+diff --git a/canvas/regularpolygon.go b/canvas/regularpolygon.go
+index d872a64..1c937ba 100644
+--- a/canvas/regularpolygon.go
++++ b/canvas/regularpolygon.go
+@@ -26,6 +26,10 @@ type RegularPolygon struct {
+ 
+ // Hide will set this polygon to not be visible
+ func (r *RegularPolygon) Hide() {
++	if r.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	r.baseObject.Hide()
+ 
+ 	repaint(r)
+diff --git a/canvas/shader.go b/canvas/shader.go
+index 124d8b2..7854bed 100644
+--- a/canvas/shader.go
++++ b/canvas/shader.go
+@@ -68,6 +68,10 @@ func NewShader(name string, source, sourceES []byte) *Shader {
+ 
+ // Hide will set this shader to not be visible.
+ func (s *Shader) Hide() {
++	if s.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	s.baseObject.Hide()
+ 
+ 	repaint(s)
+diff --git a/canvas/text.go b/canvas/text.go
+index f537dea..696e9eb 100644
+--- a/canvas/text.go
++++ b/canvas/text.go
+@@ -40,6 +40,10 @@ type Text struct {
+ 
+ // Hide will set this text to not be visible
+ func (t *Text) Hide() {
++	if t.Hidden {
++		return // nothing on screen changes, so do not ask for a frame
++	}
++
+ 	t.baseObject.Hide()
+ 
+ 	repaint(t)
+-- 
+2.43.0
+

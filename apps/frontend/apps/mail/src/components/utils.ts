@@ -15,7 +15,9 @@ import { PALETA_DE_USUARIO, appUrl, colorDeUsuario } from '@sytue/config';
 import type { GlyphName } from './glyphs.js';
 import type { MailMessageKey, T } from '../i18n/index.js';
 import type { EmailAddress, EmailChange, EmailSummary } from '../client/mailApi.js';
-import { fichasDe, leerDireccion } from '../lib/direcciones.js';
+import { addressToField, fichasDe, leerDireccion } from '../lib/direcciones.js';
+
+export { addressToField };
 
 /** Fecha relativa compacta para la lista (hoy -> hora; este año -> dia/mes; resto -> con año). */
 export function shortDate(locale: Locale, iso: string): string {
@@ -156,15 +158,6 @@ export function quienDeLaFila(
   }
   const nombre = displayName(t, email.from);
   return { texto: nombre, avatar: nombre, correo: email.from[0]?.email };
-}
-
-/** Dirección formateada para el campo Para/CC del compositor: "Nombre <a@b>" o "a@b". */
-export function addressToField(a: EmailAddress): string {
-  const nombre = a.name?.trim();
-  if (!nombre) return a.email;
-  // «Pérez, Ana» va entre comillas, o la coma partiría la dirección en dos.
-  const seguro = /[,;]/.test(nombre) ? `"${nombre.replaceAll('"', '')}"` : nombre;
-  return `${seguro} <${a.email}>`;
 }
 
 /** Borrador que rellena el compositor (Responder/Reenviar o redacción nueva). */

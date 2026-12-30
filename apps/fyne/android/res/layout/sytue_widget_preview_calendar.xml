@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- La muestra de Calendar en el selector de widgets: dos eventos inventados, los mismos que en
+     la galería de Apple. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent"
+    android:layout_height="match_parent" android:orientation="vertical"
+    android:padding="12dp" android:background="@drawable/sytue_widget_background"
+    android:clipToOutline="true">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:text="@string/sytue_widget_name" android:textSize="14sp"
+        android:fontFamily="sans-serif-medium" android:textColor="@color/sytue_widget_text"
+        android:maxLines="1" android:ellipsize="end" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:padding="4dp" android:orientation="horizontal"
+        android:background="@drawable/sytue_widget_sample">
+        <TextView android:layout_width="3dp" android:layout_height="match_parent"
+            android:background="#2968EC" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="6dp"
+            android:text="@string/sytue_widget_sample_meeting" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/sytue_widget_text"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="6dp" android:text="10:00–11:00" android:textSize="11sp"
+            android:textColor="@color/sytue_widget_muted" android:maxLines="1" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="4dp" android:padding="4dp" android:orientation="horizontal"
+        android:background="@drawable/sytue_widget_sample">
+        <TextView android:layout_width="3dp" android:layout_height="match_parent"
+            android:background="#DC2626" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content"
+            android:layout_weight="1" android:layout_marginStart="6dp"
+            android:text="@string/sytue_widget_sample_lunch" android:textSize="12sp"
+            android:fontFamily="sans-serif-medium" android:textColor="@color/sytue_widget_text"
+            android:maxLines="1" android:ellipsize="end" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:layout_marginStart="6dp" android:text="14:00–15:00" android:textSize="11sp"
+            android:textColor="@color/sytue_widget_muted" android:maxLines="1" />
+    </LinearLayout>
+    <TextView android:layout_width="match_parent" android:layout_height="0dp"
+        android:layout_weight="1" />
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:minHeight="32dp" android:gravity="center_vertical"
+        android:text="@string/sytue_widget_open" android:textSize="12sp"
+        android:textColor="@color/sytue_widget_action" android:fontFamily="sans-serif-medium"
+        android:maxLines="1" android:ellipsize="end" />
+</LinearLayout>

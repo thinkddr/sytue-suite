@@ -12,24 +12,30 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
-// Los estilos en línea son los de Insertar.tsx: se leen de allí para que un cambio en la
-// web ponga esto en rojo en vez de dejar dos encabezados distintos.
+// Los estilos en línea son los de la web: se leen de allí para que un cambio en ella ponga esto en
+// rojo en vez de dejar dos encabezados distintos.
 func TestLosEstilosDeLasRegionesSonLosDeLaWeb(t *testing.T) {
-	fuente := webref.Read(t, "apps/frontend/packages/office/src/editor/ribbon/tabs/Insertar.tsx")
-	for nombre, quiero := range map[string]string{"HEADER_STYLE": EstiloEncabezado, "FOOTER_STYLE": EstiloPie} {
-		_, resto, ok := strings.Cut(fuente, "const "+nombre+" =")
-		trozo, _, ok2 := strings.Cut(resto, ";\n")
+	fuente := webref.Read(t, "apps/frontend/packages/office/src/editor/canvas/ordenesDeSeccion.ts")
+	trozo := func(desde, hasta string) string {
+		t.Helper()
+		_, resto, ok := strings.Cut(fuente, desde)
+		dentro, _, ok2 := strings.Cut(resto, hasta)
 		if !ok || !ok2 {
-			t.Fatalf("Insertar.tsx ya no declara %s", nombre)
+			t.Fatalf("ordenesDeSeccion.ts ya no lleva «%s»", desde)
 		}
-		var got strings.Builder
-		for _, m := range regexp.MustCompile(`'([^']*)'`).FindAllStringSubmatch(trozo, -1) {
-			got.WriteString(m[1])
+		var s strings.Builder
+		for _, m := range regexp.MustCompile("['`]([^'`]*)['`]").FindAllStringSubmatch(dentro, -1) {
+			s.WriteString(m[1])
 		}
-		if got.String() != quiero {
-			t.Errorf("%s:\n  web    %q\n  aquí   %q", nombre, got.String(), quiero)
+		return s.String()
+	}
+	banda := trozo("const BANDA =", ";\n")
+	for nombre, quiero := range map[string]string{"\n  header:": EstiloEncabezado, "\n  footer:": EstiloPie} {
+		if got := strings.ReplaceAll(trozo(nombre, ",\n"), "${BANDA}", banda); got != quiero {
+			t.Errorf("%s:\n  web    %q\n  aquí   %q", nombre, got, quiero)
 		}
 	}
+	fuente = webref.Read(t, "apps/frontend/packages/office/src/editor/ribbon/tabs/Insertar.tsx")
 	if !strings.Contains(fuente, `<span data-page-field="${valor}" style="`+EstiloCampoPagina+`">`) {
 		t.Error("el número de página de Insertar.tsx ya no es el de aquí")
 	}
@@ -78,14 +84,14 @@ func TestElEncabezadoYElPieDeLaWeb(t *testing.T) {
 func TestCrearLasRegiones(t *testing.T) {
 	notas := `<section data-footnotes=""><hr><ol><li id="fn-1" value="1">n</li></ol></section>`
 	d := Parse(`<p>a</p>` + notas)
-	if _, ok := d.Region(Pie); !ok {
+	if _, ok := d.Region(Pie, 0); !ok {
 		t.Fatal("no se ha creado el pie")
 	}
-	l, ok := d.Region(Encabezado)
+	l, ok := d.Region(Encabezado, 0)
 	if !ok || indice(d.Bloques(), l) != 0 {
 		t.Fatal("el encabezado es el primer bloque")
 	}
-	d.Region(Encabezado)
+	d.Region(Encabezado, 0)
 	despues(t, "crear las dos", d, `<div data-doc-header="" style="`+EstiloEncabezado+`"></div><p>a</p>`+
 		`<div data-doc-footer="" style="`+EstiloPie+`"></div>`+notas)
 	e := abrir(t, d, 0)
@@ -94,17 +100,7 @@ func TestCrearLasRegiones(t *testing.T) {
 	if _, nuevo := abrir(t, d, 0).Partir(2); nuevo || abrir(t, d, 0).CambiarTipo("h1") {
 		t.Error("en una región Intro no parte y no hay títulos")
 	}
-	if !d.AlternarPrimeraDistinta() || !d.Bloques()[0].Oculta {
-		t.Error("«Primera página distinta» esconde el encabezado")
-	}
-	despues(t, "escribir en el encabezado", d, `<div data-doc-header="" style="`+EstiloEncabezado+`" data-first-page-different="">`+
+	despues(t, "escribir en el encabezado", d, `<div data-doc-header="" style="`+EstiloEncabezado+`">`+
 		`Acme&nbsp;<span data-page-field="" style="white-space:nowrap">Página 1 de 1</span></div><p>a</p>`+
 		`<div data-doc-footer="" style="`+EstiloPie+`"></div>`+notas)
-	d.AlternarPrimeraDistinta()
-	if d.Bloques()[0].Oculta {
-		t.Error("y otra vez lo enseña")
-	}
-	if Parse(`<p>a</p>`).AlternarPrimeraDistinta() {
-		t.Error("sin encabezado no hay nada que esconder")
-	}
 }

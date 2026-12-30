@@ -57,34 +57,35 @@ func (b *Buzon) limpiarRemitente(quien Direccion) {
 		return
 	}
 	t := b.P.T
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	l := &limpieza{b: b, entrada: entrada, quien: quien.Correo}
-	l.cuenta = ui.NuevoParrafo(t.T("cleanup.counting", nil), tema.TextoSM, ui.Normal, "text", v).
-		A(AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width))
-	l.conservar = ui.NuevaCasilla(t.T("cleanup.keepLatest", nil), func(bool) { l.poner() })
+	l := &limpieza{
+		b: b, entrada: entrada, quien: quien.Correo,
+		ancho: AnchoCuerpoDialogo(ui.DialogoSM, lienzo.Size().Width),
+		caja:  container.New(ui.Columna{Hueco: tema.Espacio(4)}),
+	}
+	l.ctx, l.parar = context.WithCancel(b.ctx)
+	l.conservar = ui.NuevaCasilla(t.T("cleanup.keepLatest", nil), func(bool) { l.pintar() })
 	l.conservar.Marcada = true
 	pie := container.New(ui.Fila{Hueco: tema.Espacio(2)})
-	for _, x := range []struct{ rol, clave string }{{"trash", "action.trash"}, {"archive", "action.archive"}} {
+	for _, x := range []struct {
+		rol, clave string
+		variante   ui.Variante
+	}{{"trash", "action.trash", ui.Secundario}, {"archive", "action.archive", ui.Primario}} {
 		c, hay := b.carpetaDeRol(x.rol)
 		if !hay {
 			continue
 		}
-		var boton *ui.Boton
-		boton = ui.NuevoBoton(t.T(x.clave, nil), func() { l.mover(c, boton) }).Con(ui.Secundario, ui.TallaMD)
-		boton.Inerte = true
+		boton := ui.NuevoBoton(t.T(x.clave, nil), func() { l.mover(c) }).Con(x.variante, ui.TallaMD)
 		l.botones = append(l.botones, boton)
 		pie.Add(boton)
 	}
-	l.d = ui.NuevoDialogo(t.T("cleanup.title", i18n.Vars{"sender": quien.Correo}), l.cuerpo(l.cuenta)).Con(ui.DialogoSM, pie)
+	l.d = ui.NuevoDialogo(t.T("cleanup.title", i18n.Vars{"sender": quien.Correo}), l.caja).Con(ui.DialogoSM, pie)
 	l.d.RotuloCerrar = t.T("ui.close", nil)
+	l.d.AlCerrar = func() {
+		l.parar()
+		l.d.Cerrar()
+	}
 	l.d.Mostrar(lienzo)
-	leerEnCon(b, l.d, "list.errorTitle", func(ctx context.Context) ([]SobreDeRemitente, error) {
-		return b.sobresDe(ctx, l.quien)
-	}, func(ms []SobreDeRemitente) fyne.CanvasObject {
-		l.sobres = ms
-		l.poner()
-		return l.cuerpo(l.cuenta)
-	})
+	l.contar()
 }
 
 // sobresDe busca los mensajes de una dirección, en el servicio o en la bóveda.
@@ -114,77 +115,123 @@ func (b *Buzon) sobresDe(ctx context.Context, direccion string) ([]SobreDeRemite
 type limpieza struct {
 	b              *Buzon
 	d              *ui.Dialogo
+	caja           *fyne.Container
+	ancho          float32
 	entrada, quien string
 	sobres         []SobreDeRemitente
-	cuenta         *ui.Parrafo
+	contado, fallo bool
 	conservar      *ui.Eleccion
 	botones        []*ui.Boton
+	ctx            context.Context
+	parar          context.CancelFunc
 }
 
-func (l *limpieza) cuerpo(cuenta fyne.CanvasObject) fyne.CanvasObject {
-	return container.New(ui.Columna{Hueco: tema.Espacio(3)}, cuenta, l.conservar)
+// contar busca sus mensajes. Cerrar el diálogo lo para.
+func (l *limpieza) contar() {
+	l.sobres, l.contado, l.fallo = nil, false, false
+	l.pintar()
+	pedir(l.b, func(context.Context) ([]SobreDeRemitente, error) {
+		//nolint:contextcheck // l.ctx cuelga de b.ctx y además se corta al cerrar el diálogo.
+		return l.b.sobresDe(l.ctx, l.quien)
+	}, func(ms []SobreDeRemitente, err error) {
+		if l.ctx.Err() != nil {
+			return
+		}
+		l.sobres, l.contado, l.fallo = ms, err == nil, err != nil
+		l.pintar()
+	})
 }
 
-func (l *limpieza) ids() []string {
-	return IDsDelRemitente(l.sobres, l.quien, l.entrada, l.conservar.Marcada)
+func (l *limpieza) ids(conservar bool) []string {
+	return IDsDelRemitente(l.sobres, l.quien, l.entrada, conservar)
 }
 
-// poner escribe cuántos hay y enciende los botones si queda algo que mover.
-func (l *limpieza) poner() {
+// pintar escribe cuántos hay y enciende lo que se puede usar.
+func (l *limpieza) pintar() {
 	t := l.b.P.T
-	hay := len(IDsDelRemitente(l.sobres, l.quien, l.entrada, false))
-	n := numero(hay)
-	if len(l.sobres) >= paginasDeLimpiar*PorPagina {
-		n += "+"
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	hay := len(l.ids(false))
+	var estado fyne.CanvasObject
+	switch {
+	case l.fallo:
+		estado = l.b.franjaReintentar("list.errorTitle", l.contar)
+	case !l.contado:
+		rueda := ui.NuevaRueda(16, "text", v)
+		rueda.Rotulo = t.T("common.loading", nil)
+		estado = container.New(ui.Fila{Hueco: tema.Espacio(2)}, rueda,
+			ui.NuevoRotulo(t.T("cleanup.counting", nil), tema.TextoSM, ui.Normal, "text"))
+	default:
+		texto := t.T("cleanup.none", nil)
+		if hay > 0 {
+			n := numero(hay)
+			if len(l.sobres) >= paginasDeLimpiar*PorPagina {
+				n += "+"
+			}
+			texto = t.T("cleanup.found", i18n.Vars{"count": n})
+		}
+		estado = ui.NuevoParrafo(texto, tema.TextoSM, ui.Normal, "text", v).A(l.ancho)
 	}
-	texto := t.T("cleanup.found", i18n.Vars{"count": n})
-	if hay == 0 {
-		texto = t.T("cleanup.none", nil)
+	if hay > 0 {
+		l.conservar.Enable()
+	} else {
+		l.conservar.Disable()
 	}
-	l.cuenta.Texto = texto
-	l.cuenta.Refresh()
-	verlo(l.conservar, hay > 0)
-	nada := len(l.ids()) == 0
+	nada := len(l.ids(l.conservar.Marcada)) == 0
 	for _, x := range l.botones {
 		x.Inerte = nada
 		x.Refresh()
 	}
+	rehacer(l.caja, estado, l.conservar)
+	l.d.Recolocar()
 }
 
-func (l *limpieza) mover(dest Carpeta, boton *ui.Boton) {
-	b, ids := l.b, l.ids()
+func (l *limpieza) mover(dest Carpeta) {
+	ids := l.ids(l.conservar.Marcada)
+	l.d.AlCerrar()
+	l.b.moverSueltos(ids, dest, map[string][]string{l.entrada: ids}, nil)
+}
+
+// moverSueltos es `moverIds` de la web: mueve mensajes, estén o no en la lista, y ofrece
+// «Deshacer». Si la conversación abierta se queda sin ninguno, se abre la que toque.
+// `volver` se llama si vuelven a su sitio, porque falló o porque se deshizo.
+func (b *Buzon) moverSueltos(ids []string, dest Carpeta, origenes map[string][]string, volver func()) {
 	if len(ids) == 0 {
 		return
 	}
-	for _, x := range l.botones {
-		x.Inerte, x.Cargando = x != boton, x == boton
-		x.Refresh()
-	}
-	carpeta := RotuloCarpeta(b.P.T, dest.Nombre, dest.Rol)
-	pedir(b, func(ctx context.Context) (struct{}, error) {
-		return struct{}{}, b.S.MoveMany(ctx, ids, dest.ID)
-	}, func(_ struct{}, err error) {
-		l.d.Cerrar()
-		if err != nil {
-			b.avisar(ui.AvisoPeligro, "error.move", i18n.Vars{"folder": carpeta})
-			b.recargarTrasFallo(len(ids), err)
-			return
-		}
-		b.quitarMensajes(ids)
-		b.refrescarContadores()
-		b.avisarDeshacer(carpeta, map[string][]string{l.entrada: ids})
-	})
-}
-
-// quitarMensajes saca de las listas unos mensajes sueltos; el hilo que queda sin ninguno se
-// va con ellos.
-func (b *Buzon) quitarMensajes(ids []string) {
 	fuera := make(map[string]bool, len(ids))
 	for _, id := range ids {
 		fuera[id] = true
 	}
 	quitar := func(m api.MailMessage) bool { return fuera[m.ID] }
-	b.mensajes = slices.DeleteFunc(slices.Clone(b.mensajes), quitar)
-	b.resultados = slices.DeleteFunc(slices.Clone(b.resultados), quitar)
+	enteras := slices.DeleteFunc(slices.Clone(b.P.Bandeja.Conversaciones), func(c Conversacion) bool {
+		return slices.ContainsFunc(c.Mensajes, func(m Mensaje) bool { return !fuera[m.ID] })
+	})
+	vista, antes, antesR := b.vista, b.mensajes, b.resultados
+	b.mensajes = slices.DeleteFunc(slices.Clone(antes), quitar)
+	b.resultados = slices.DeleteFunc(slices.Clone(antesR), quitar)
+	b.quitarYAvanzar(enteras)
 	b.pintarLista()
+	vars := i18n.Vars{"folder": RotuloCarpeta(b.P.T, dest.Nombre, dest.Rol)}
+	pedir(b, func(ctx context.Context) (struct{}, error) {
+		return struct{}{}, b.S.MoveMany(ctx, ids, dest.ID)
+	}, func(_ struct{}, err error) {
+		if err != nil {
+			b.devolverALaVista(vista, antes, antesR, ids)
+			if volver != nil {
+				volver()
+			}
+			b.avisarFallo(err, "error.move", vars)
+			b.recargarTrasFallo(len(ids), err)
+			return
+		}
+		b.refrescarContadores()
+		u := &triajeDeshacible{origenes}
+		b.ultimoTriaje = u
+		b.avisarConAccion(ui.AvisoExito, b.P.T.T("triage.moved", vars), "", "compose.undo", func() {
+			b.deshacerTriaje(u)
+			if volver != nil {
+				volver()
+			}
+		})
+	})
 }

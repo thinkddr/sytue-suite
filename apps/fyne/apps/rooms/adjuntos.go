@@ -437,13 +437,13 @@ func (sa *Sala) miniatura(canal string) func(Adjunto, func(image.Image)) {
 		return nil
 	}
 	return func(a Adjunto, poner func(image.Image)) {
-		if img, ok := sa.miniaturas[a.ID]; ok {
+		if img, ok := sa.miniaturas.Dar(a.ID); ok {
 			if img != nil {
 				poner(img)
 			}
 			return
 		}
-		sa.miniaturas[a.ID] = nil // pedida: no se vuelve a pedir en cada repintado
+		sa.miniaturas.Poner(a.ID, nil) // pedida: no se vuelve a pedir en cada repintado
 		sa.Lanzar(func() {
 			rc, err := sa.Ficheros.ChannelContent(sa.ctx, canal, a.ID, true)
 			if err != nil {
@@ -455,7 +455,7 @@ func (sa *Sala) miniatura(canal string) func(Adjunto, func(image.Image)) {
 				return
 			}
 			fyne.Do(func() {
-				sa.miniaturas[a.ID] = img
+				sa.miniaturas.Poner(a.ID, img)
 				// La fila la pinta al hacerse: si estaba guardada, se rehace.
 				sa.P.Canal.Historial.RehacerFilas(func(m Mensaje) bool {
 					return slices.ContainsFunc(m.Adjuntos, func(x Adjunto) bool { return x.ID == a.ID })

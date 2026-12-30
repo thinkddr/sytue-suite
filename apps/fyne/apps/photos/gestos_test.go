@@ -100,7 +100,7 @@ func TestGestoAlbumesConservaSugerenciasEnVuelo(t *testing.T) {
 	comprobarRefrescoAlbumesDisponible(t, a, b)
 }
 
-func TestGestoAlbumesConservaAltaEnVueloAunqueSeVacieElCampo(t *testing.T) {
+func TestGestoAlbumesConservaAltaEnVuelo(t *testing.T) {
 	for _, tc := range []struct {
 		name   string
 		status int
@@ -113,11 +113,9 @@ func TestGestoAlbumesConservaAltaEnVueloAunqueSeVacieElCampo(t *testing.T) {
 			a, _ := appDePrueba(t, &servicioFalso{fotos: fotosDelServicio(3), porPagina: 3})
 			a.Ir(RutaAlbumes)
 			b := bloquearSolicitudAlbumes(t, a, http.MethodPost, "/api/v1/albums", tc.status, tc.body)
-			a.campoAlbum.PonerTexto("Viaje")
-			a.crearAlbum(a.campoAlbum.Texto())
+			a.crearAlbum("Viaje")
 			b.esperarInicio(t)
 			gen := a.gen
-			a.campoAlbum.PonerTexto("") // The pending request, not this field, owns busy state.
 			a.refrescarLista()
 			a.crearAlbum("Duplicado")
 			b.terminar()
@@ -126,12 +124,12 @@ func TestGestoAlbumesConservaAltaEnVueloAunqueSeVacieElCampo(t *testing.T) {
 			}
 			if tc.status == http.StatusOK {
 				// Crear un álbum lo abre.
-				if a.ruta != RutaAlbum || a.uno.id != "created-album" || a.campoAlbum.Texto() != "" {
+				if a.ruta != RutaAlbum || a.uno.id != "created-album" {
 					t.Fatalf("completed creation did not open its album: route %v, album %q", a.ruta, a.uno.id)
 				}
 				return
 			}
-			if a.gen != gen || a.alb.error == "" || a.campoAlbum.Texto() != "" {
+			if a.gen != gen || a.alb.error == "" {
 				t.Fatalf("the creation failure disappeared: generation %d→%d, error %q", gen, a.gen, a.alb.error)
 			}
 			comprobarRefrescoAlbumesDisponible(t, a, b)

@@ -445,7 +445,7 @@ func (x *papelera) fila(it api.TrashItem, v tema.Variante) fyne.CanvasObject {
 		x.enfocable(it.ID, eliminar)
 	}
 	hueco := tema.Espacio(1.5)
-	if x.lienzo != nil && x.lienzo.Size().Width < ui.Estrecho {
+	if x.lienzo != nil && ui.AreaUtil(x.lienzo).Width < ui.Estrecho {
 		// `max-md:flex-wrap`: la persona entera arriba y las acciones debajo, a la
 		// derecha (la pregunta, a la izquierda). En una fila, «Restaurar» y «Eliminar»
 		// dejaban el nombre en 102 y la confirmación lo hacía desaparecer.

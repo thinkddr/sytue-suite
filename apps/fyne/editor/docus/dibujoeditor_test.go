@@ -18,6 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
@@ -209,6 +210,9 @@ func TestElLienzoRespondeAlTeclado(t *testing.T) {
 	if got := m.ed.lienzo.AccessibilityLabel(); !strings.Contains(got, "Elipse 1") {
 		t.Errorf("el lector de pantalla oye %q y no lo elegido", got)
 	}
+	if m.ed.lienzo.AcceptsTab() {
+		t.Error("una elipse no tiene tiradores, y el lienzo se queda el tabulador")
+	}
 	m.tecla(fyne.KeyDelete)
 	if d.nombres() != "" {
 		t.Error("Supr no borra")
@@ -254,6 +258,31 @@ func TestElLienzoRespondeAlTeclado(t *testing.T) {
 	m.tecla(fyne.KeyEscape)
 	if m.ed.dial.Abierto() {
 		t.Error("sin cambios, Escape no cierra")
+	}
+}
+
+// TestElTabulador pasa por los tiradores amarillos antes de salir del lienzo.
+func TestElTabuladorPasaPorLosTiradores(t *testing.T) {
+	m := nuevaMesa(t, `<p>Hola</p>`, escritorio)
+	m.tocar("Triángulo")
+	m.tecla(fyne.KeyReturn)
+	l, x := m.ed.lienzo, m.ed.d.presente.Capas[0].Nodos[0].X
+	if !l.AcceptsTab() {
+		t.Fatal("con un triángulo elegido, el tabulador se salta su tirador")
+	}
+	m.tecla(fyne.KeyTab)
+	if l.AcceptsTab() || !strings.Contains(l.AccessibilityLabel(), m.ed.d.tr("slides.shape.adjust", i18n.Vars{"n": 1})) {
+		t.Errorf("en el último tirador, el lienzo se llama %q", l.AccessibilityLabel())
+	}
+	m.tecla(fyne.KeyLeft)
+	n := m.ed.d.presente.Capas[0].Nodos[0]
+	if !strings.HasPrefix(n.Forma, "triangle:") || n.X != x {
+		t.Errorf("la flecha deja la forma %q en %v, y estaba en %v", n.Forma, n.X, x)
+	}
+	m.tecla(fyne.KeyEscape)
+	m.tecla(fyne.KeyLeft)
+	if n = m.ed.d.presente.Capas[0].Nodos[0]; n.X != x-1 {
+		t.Errorf("suelto el tirador, la flecha deja la forma en %v, y estaba en %v", n.X, x)
 	}
 }
 

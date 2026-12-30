@@ -27,7 +27,7 @@ func TestBuscarOrdenarYFijarAlbumes(t *testing.T) {
 	a.alb.lista = []api.Album{{ID: "a", Title: "Ávila"}, {ID: "b", Title: "Boda"}, {ID: "c", Title: "Cabo de Gata"}}
 	a.alb.cargando = false
 	a.pintar()
-	ver := func() []string { ts, _, _ := recorrerAlbumes(a.scroll.Content); return ts }
+	ver := func() []string { ts, _ := recorrerAlbumes(a.scroll.Content); return ts }
 	a.alternarFijado("c")
 	if got := ver(); len(got) != 3 || got[0] != "Cabo de Gata" {
 		t.Fatalf("con «Cabo de Gata» fijado se ven %q", got)

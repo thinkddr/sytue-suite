@@ -80,7 +80,7 @@ func pesoRotulo(t Talla) Peso {
 	return PesoRotulo
 }
 
-// radioTalla es el `rounded-control` de Button.tsx —4 px en las dos formas—,
+// radioTalla es el `rounded-control` de Button.tsx —4 px—,
 // o el `rounded-sm` de la talla de texto, que también mide 4 px.
 func radioTalla(t Talla) float32 {
 	if medidas[t].deTexto {
@@ -284,7 +284,7 @@ type Boton struct {
 	Grupo Grupo
 	// Sobre es el token de lo que hay DETRÁS del botón, que es contra lo que se compone
 	// al apagarse (`disabled:opacity-50`, ver atenuar). Vacío es `surface`; en la hoja va
-	// `FondoHoja()` y en el pie y el cuerpo de un diálogo lo pone el propio Dialogo.
+	// `FondoHoja` y en el pie y el cuerpo de un diálogo lo pone el propio Dialogo.
 	Sobre string
 	// Rotulo es el `aria-label`: el nombre accesible. Como en el navegador, MANDA sobre
 	// el texto escrito («Copiar» se anuncia «Copiar la dirección para Slack»); vacío, se
@@ -307,14 +307,23 @@ type Boton struct {
 	AlMover func(delta int, extremo bool)
 	// AlEscapar es Escape con el foco dentro de la barra. Sin él, Escape no es suyo.
 	AlEscapar func()
+	// SubeTeclas deja que las teclas y letras que el botón no usa lleguen a la ventana, como
+	// en Eleccion. Ver [DejarSubirTeclas].
+	SubeTeclas bool
 	// AlEnfocar se llama al ganar el foco. Lo pone quien lo contiene cuando tiene que
 	// enseñarlo —la TiraDeslizable lo desplaza a la vista, como hace el navegador al
 	// enfocar un botón que se sale de un `overflow-x-auto`—.
 	AlEnfocar   func()
 	mostrarFoco func()
 
+	// Ayuda es el `title` de la web: la pista que sale al pasar el puntero o al enfocarlo,
+	// para lo que el rótulo no dice, como su atajo. Vacía, ninguna; la que lo envuelva con
+	// [NuevaPista] manda sobre ella.
+	Ayuda string
+
 	encima, pulsado, enfocado bool
 	pista                     *Pista // la ayuda que lo envuelve, para abrirla con el teclado
+	propia                    *Pista // la de Ayuda, en una caja de lado cero dentro del botón
 	// fueraDelRecorrido aparta el botón del TABULADOR sin deshabilitarlo: es el
 	// `tabindex="-1"` del «roving tabindex». Ver EnElRecorrido.
 	fueraDelRecorrido bool
@@ -348,6 +357,7 @@ func (b *Boton) aroVisible() bool { return b.enfocado && !b.sinAro }
 func (b *Boton) teclear() {
 	if b.sinAro {
 		b.sinAro = false
+		b.ayudar()
 		b.pista.alFoco(true)
 		b.Refresh()
 	}
@@ -584,6 +594,7 @@ type piezasBoton struct {
 	detras, solo          bool
 	tam                   float32
 	atenuado, destructivo bool
+	ayuda                 *Pista
 }
 
 type sitioBoton struct {
@@ -595,7 +606,7 @@ type sitioBoton struct {
 func (b *Boton) piezas() piezasBoton {
 	return piezasBoton{
 		b.Variante, b.Talla, b.Icono, b.Glifo, b.IconoDetras != iconos.Ninguno, b.SoloIcono, b.TamIcono,
-		b.Atenuado, b.Destructivo,
+		b.Atenuado, b.Destructivo, b.propia,
 	}
 }
 
@@ -679,6 +690,9 @@ func (r *botonRenderer) montar(v tema.Variante) {
 		}
 		r.detras.Ver(!b.Cargando)
 		r.objetos = append(r.objetos, r.detras.Objeto())
+	}
+	if b.propia != nil {
+		r.objetos = append(r.objetos, b.propia)
 	}
 }
 
@@ -765,7 +779,7 @@ func FondoDe(sobre string, v tema.Variante) color.NRGBA {
 // de fuera. Una caja hueca y un desplazamiento sí dejan ver lo de fuera, y en esos entra.
 //
 // Es para quien sabe sobre qué va una tira entera de controles: el pie y el cuerpo de un
-// diálogo (`panel-surface`) o la barra de una lista apoyada en la hoja (`FondoHoja()`).
+// diálogo (`panel-surface`) o la barra de una lista apoyada en la hoja (`FondoHoja`).
 func PonerSobre(o fyne.CanvasObject, sobre string) {
 	poner := func(campo *string) bool {
 		if *campo != "" {
@@ -855,6 +869,7 @@ func (b *Boton) MouseIn(*desktop.MouseEvent) {
 		return
 	}
 	b.encima = true
+	b.ayudar()
 	b.pista.alPuntero(true)
 	b.Refresh()
 }
@@ -1125,6 +1140,7 @@ func (r *botonRenderer) Refresh() {
 // FocusGained enciende el aro.
 func (b *Boton) FocusGained() {
 	b.enfocado = true
+	b.ayudar()
 	b.pista.alFoco(!b.sinAro)
 	b.Refresh()
 	if b.AlEnfocar != nil {
@@ -1150,11 +1166,29 @@ func (b *Boton) FocusLost() {
 
 func (b *Boton) ponerPista(p *Pista) { b.pista = p }
 
+// ayudar pone al día la pista de Ayuda, y la crea la primera vez que hace falta.
+func (b *Boton) ayudar() {
+	if b.Ayuda == "" || b.pista != nil && b.pista != b.propia {
+		return
+	}
+	if b.propia == nil {
+		b.propia = NuevaPista(b.Ayuda, canvas.NewRectangle(color.NRGBA{}))
+		b.propia.ancla, b.pista = b.Size, b.propia
+		b.Refresh() // entra en las piezas del botón
+	}
+	if !b.propia.Abierta() {
+		b.propia.Rotulo, b.propia.Portal = b.Ayuda, portalDePistas(b)
+	}
+}
+
 // TypedRune pulsa con la barra espaciadora.
 func (b *Boton) TypedRune(r rune) {
 	b.teclear()
-	if r == ' ' {
+	switch {
+	case r == ' ':
 		b.Tapped(nil)
+	case b.SubeTeclas:
+		SubirRuna(lienzoDe(b), r)
 	}
 }
 
@@ -1182,7 +1216,13 @@ func (b *Boton) TypedKey(e *fyne.KeyEvent) {
 			b.AlEscapar()
 			return
 		}
-		SubirEscape(b, e)
+		if !SubirEscape(b, e) && b.SubeTeclas {
+			SubirTecla(lienzoDe(b), e)
+		}
+	default:
+		if b.SubeTeclas {
+			SubirTecla(lienzoDe(b), e)
+		}
 	}
 }
 

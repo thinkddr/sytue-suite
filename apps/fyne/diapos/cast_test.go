@@ -139,10 +139,10 @@ func TestPresentarConCastAvisaDeCadaDiapositiva(t *testing.T) {
 	abierto := ""
 	e.Cast = &Cast{
 		Cliente: api.NewCast(srv.URL, nil, nil), DocID: "d1",
-		Abrir:  func(id string) { abierto = id },
-		Lanzar: func(f func()) { f() }, // sin rutinas: la prueba es determinista
+		Abrir: func(id string) { abierto = id },
 	}
-	p := e.empezarCast("v9")
+	e.Lanzar = func(f func()) { f() } // sin rutinas: la prueba es determinista
+	p := e.empezarCast("v9", nil)
 	if abierto != "v9" {
 		t.Errorf("no se abrió la página de emisión: %q", abierto)
 	}
@@ -156,6 +156,14 @@ func TestPresentarConCastAvisaDeCadaDiapositiva(t *testing.T) {
 	p.Ir(p.Diapo, p.Paso) // quedarse donde está no avisa
 	if len(vistas) != 2 {
 		t.Errorf("avisó sin cambiar de diapositiva: %+v", vistas)
+	}
+	// De una personalizada se cuentan sus diapositivas, no las de la entera.
+	vistas = nil
+	p = e.empezarCast("v9", &Pase{ID: "p", Nombre: "Corta", Diapos: []string{"b", "a", "b"}})
+	p.Avanzar(1)
+	if len(vistas) != 2 || vistas[0].Index != 0 || vistas[0].Total != 3 || vistas[0].Title != "" ||
+		vistas[1] != (api.CastPosicion{Index: 1, Total: 3, Title: "Uno", Ref: "docs:d1"}) {
+		t.Errorf("de la personalizada avisó de %+v", vistas)
 	}
 }
 

@@ -26,8 +26,8 @@
 //      el listón de `accesibilidad-office.mjs`); una celda de la rejilla, 24 × 24 (2.5.8: es
 //      contenido, como la celda de una hoja).
 //   8. PANTALLAS ENTERAS (`/bases/dev/app`: las islas reales con el marco, y la API
-//      contestada aquí con `page.route`): lista de bases, una base abierta, su tablero y el
-//      diálogo de compartir. axe, lector, táctil, Tab con foco visible y zoom al 200 %.
+//      contestada aquí con `page.route`): lista de bases, una base abierta, su tablero,
+//      los diálogos de compartir y de obtener datos, y los informes mirándolos y editándolos. axe, lector, táctil, Tab con foco visible y zoom al 200 %.
 //      SUMAR UNA PANTALLA NUEVA ES UNA LÍNEA en `PANTALLAS` (y, si pide datos nuevos, su
 //      respuesta en `simularApi`).
 //   7. Tablero Kanban y formulario público (`/bases/dev/vistas`): axe, táctil, mover una
@@ -73,6 +73,11 @@ const PANTALLAS = [
   { id: 'base-tablero', ruta: '/dev/app?que=base', espera: '[role="grid"]', vista: `Por estado · ${es['view.kind.kanban']}`, luego: 'section[aria-label] li [data-bases-card-menu]' },
   { id: 'compartir', ruta: '/dev/app?que=base', espera: '[role="grid"]', abrir: [es['share.open']], luego: '[role="dialog"]' },
   { id: 'scripts', ruta: '/dev/app?que=base', espera: '[role="grid"]', menuBase: es['scripts.open'], luego: '[role="dialog"] textarea' },
+  { id: 'datos', ruta: '/dev/app?que=base', espera: '[role="grid"]', menuTabla: es['data.get'], luego: '[role="dialog"] h2', muestra: true },
+  { id: 'informes', ruta: '/dev/app?que=informes', espera: 'main li a[href*="/informes/"]', muestra: true },
+  { id: 'informe', ruta: '/dev/app?que=informe', espera: '[data-visual="barras"] svg path', muestra: true },
+  // Por debajo de 768 px no se edita: ahí `edit=1` enseña el informe, como sin él.
+  { id: 'informe-editar', ruta: '/dev/app?que=informe&edit=1', espera: '[data-visual="barras"] svg path', elegirVisual: 'barras', muestra: true },
 ];
 
 /* ---------- API de mentira para las pantallas enteras ---------- */
@@ -95,6 +100,43 @@ const REGISTROS_API = [
   registro(2, { nombre: 'Taller Bea', importe: 85.5, estado: 'hecho' }),
   registro(3, { nombre: 'Cleo y Gus' }),
 ];
+// Un informe con un objeto de cada familia, y lo que contesta el servicio a cada uno.
+const visual = (id, type, x, y, w, h, mas = {}) => ({ id, type, x, y, w, h, table: T1, options: {}, ...mas });
+const SUMA = { field: 'importe', agg: 'sum' };
+const INFORME_API = {
+  id: '00000000-0000-4000-8000-0000000000a1', base_id: B1, name: 'Cierre del trimestre', rev: 1,
+  created_by: 'demo-user', created_at: FECHA, updated_at: FECHA,
+  content: {
+    pages: [
+      {
+        id: 'p1', name: 'Resumen',
+        visuals: [
+          visual('titulo', 'text', 0, 0, 44, 4, { table: undefined, options: { text: 'Cierre del trimestre', size: 'title' } }),
+          visual('cifra', 'card', 46, 0, 18, 7, { values: [SUMA] }),
+          visual('barras', 'column', 0, 4, 30, 15, { category: { field: 'estado' }, values: [SUMA] }),
+          visual('apiladas', 'bar', 31, 7, 33, 12, { category: { field: 'nombre' }, series: { field: 'estado' }, values: [SUMA], options: { stack: 'stacked' } }),
+          visual('linea', 'line', 0, 19, 30, 17, { category: { field: 'nombre' }, values: [SUMA, { agg: 'count' }] }),
+          visual('anillo', 'donut', 31, 19, 17, 17, { category: { field: 'estado' }, values: [SUMA] }),
+          visual('zonas', 'slicer', 49, 19, 15, 8, { category: { field: 'estado' } }),
+          visual('tabla', 'table', 49, 27, 15, 9, { columns: ['nombre', 'importe'] }),
+        ],
+      },
+      { id: 'p2', name: 'Detalle', visuals: [] },
+    ],
+  },
+};
+const RESPUESTAS_API = {
+  cifra: [[1205.5]],
+  barras: [['nuevo', 520], ['en curso', 310.5], ['hecho', 375]],
+  apiladas: [
+    ['Panadería Aurora', 'nuevo', 320], ['Panadería Aurora', 'hecho', 175],
+    ['Taller Bea', 'nuevo', 200], ['Taller Bea', 'en curso', 310.5], ['Cleo y Gus', 'hecho', 200],
+  ],
+  linea: [['Panadería Aurora', 495, 4], ['Taller Bea', 510.5, 7], ['Cleo y Gus', 200, 2]],
+  anillo: [['nuevo', 520], ['en curso', 310.5], ['hecho', 375]],
+  zonas: [['nuevo'], ['en curso'], ['hecho']],
+  tabla: [['Panadería Aurora', 120], ['Taller Bea', 85.5], ['Cleo y Gus', null]],
+};
 // Chromium puede saltarse page.route al convertir una navegación en descarga
 // (microsoft/playwright#27575/#27638). El origen visitado sirve el attachment
 // directamente; el resto se reenvía al Astro efímero, incluido su HMR.
@@ -195,6 +237,11 @@ async function simularApi(page, { rol = 'owner', vistasExtra = 0 } = {}) {
     const url = new URL(route.request().url());
     const camino = url.pathname.split('/api/')[1] ?? '';
     const method = route.request().method();
+    // Preguntar por los datos de un informe no cambia nada: es un POST por lo que ocupa.
+    if (camino === `bases/${B1}/query`) {
+      const { queries } = route.request().postDataJSON();
+      return json(route, { results: queries.map((q) => ({ id: q.id, rows: RESPUESTAS_API[q.id] ?? [] })) });
+    }
     if (method !== 'GET') {
       datos.mutaciones.push({ method, camino });
       if (method === 'DELETE' && camino === `tables/${T1}`) tablaBorrada = true;
@@ -206,6 +253,12 @@ async function simularApi(page, { rol = 'owner', vistasExtra = 0 } = {}) {
       return json(route, {});
     }
     if (camino === 'bases') return json(route, [base(B1, 'Clientes y pedidos', rol), base('00000000-0000-4000-8000-0000000000b2', 'Inventario', 'viewer')]);
+    if (camino === `bases/${B1}/reports`) return json(route, { reports: [INFORME_API] });
+    if (camino.startsWith(`bases/${B1}/reports/`)) return json(route, INFORME_API);
+    if (camino === `bases/${B1}/sources`)
+      return json(route, {
+        sources: [{ id: '00000000-0000-4000-8000-0000000000a2', base_id: B1, name: 'Contabilidad', kind: 'postgres', config: { host: 'db.ejemplo.test', port: 5432, database: 'conta', user: 'lector', sslmode: 'verify-full' }, has_credentials: true, created_at: FECHA, updated_at: FECHA }],
+      });
     if (/^bases\/[^/]+$/.test(camino)) return json(route, base(B1, 'Clientes y pedidos', rol));
     if (camino.endsWith('/tables')) return json(route, tablaBorrada ? [] : [{ id: T1, base_id: B1, name: 'Clientes', position: 0, role: rol, fields: CAMPOS_API }]);
     if (camino.endsWith('/records')) return json(route, { fields: CAMPOS_API, records: [...REGISTROS_API, ...datos.creados], role: rol });
@@ -575,6 +628,12 @@ async function abrirPantalla(browser, p, ancho, esquema) {
     await menuBase(page).click();
     await page.getByRole('menuitem', { name: p.menuBase, exact: true }).click();
   }
+  if (p.menuTabla) {
+    await menuTabla(page).click();
+    await page.getByRole('menuitem', { name: p.menuTabla, exact: true }).click();
+  }
+  if (p.elegirVisual && ancho.w >= 768)
+    await page.locator(`[data-visual="${p.elegirVisual}"] > button`).click();
   for (const nombre of p.abrir ?? []) await page.getByRole('button', { name: nombre, exact: true }).first().click();
   if (p.luego) await page.waitForSelector(p.luego, { timeout: 15000 });
   await page.waitForTimeout(300);
@@ -798,7 +857,7 @@ try {
           const desalineadas = await page.locator('section[aria-labelledby="lista-bases"] li a').evaluateAll((enlaces) => enlaces.filter((a) => Math.abs(a.getBoundingClientRect().width - a.parentElement.getBoundingClientRect().width) > 1).length);
           if (desalineadas) falla('densidad', ctx, 'las tarjetas no ocupan el mismo ancho de la lista');
         }
-        if (['lista', 'base', 'base-tablero'].includes(p.id) && [320, 390, 1280].includes(ancho.w)) {
+        if ((p.muestra || ['lista', 'base', 'base-tablero'].includes(p.id)) && [320, 390, 1280].includes(ancho.w)) {
           await page.screenshot({ path: `${OUT}/muestra-${p.id}-${ancho.w}-${esquema}.png` });
         }
         await pasarAxe(page, ctx);

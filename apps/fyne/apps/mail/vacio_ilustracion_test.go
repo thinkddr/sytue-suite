@@ -70,8 +70,8 @@ func comprobarSpot(t *testing.T, caso string, o fyne.CanvasObject, quiere marcaV
 	if x.Ilustracion == nil {
 		t.Fatalf("%s: sin ilustración; la web pinta `%s`", caso, quiere.ilus)
 	}
-	if w := x.Ilustracion.Size().Width; w != AnchoIlustracionVacio {
-		t.Errorf("%s: la ilustración mide %v de ancho y la web %v", caso, w, AnchoIlustracionVacio)
+	if w := x.Ilustracion.Size().Width; w != ui.LadoSpotVacio {
+		t.Errorf("%s: la ilustración mide %v de ancho y la web %v", caso, w, ui.LadoSpotVacio)
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	if !bytes.Equal(pixeles(t, x.Ilustracion), spot(t, quiere.ilus, v)) {
@@ -109,7 +109,7 @@ func TestLosVaciosDeLaBandejaLlevanSuIlustracion(t *testing.T) {
 		c.prep(b)
 		w := test.NewWindow(b)
 		w.SetPadded(false)
-		w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+		w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 		w.Canvas().Capture()
 		comprobarSpot(t, c.nombre, b, c.quiere)
 		w.Close()
@@ -161,7 +161,7 @@ func TestLaIlustracionDelVacioSigueAlTema(t *testing.T) {
 	w := test.NewWindow(b)
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
-	w.Resize(fyne.NewSize(ui.AnchoPanelBase, 744))
+	w.Resize(fyne.NewSize(ui.AnchoPanel, 744))
 	w.Canvas().Capture()
 	claro := vacioVisible(b)
 	if claro == nil || claro.Ilustracion == nil {

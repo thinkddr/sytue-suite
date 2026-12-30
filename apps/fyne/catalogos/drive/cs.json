@@ -257,7 +257,7 @@
     "other": "Přesun se nepodařilo dokončit; {count} položek už bylo přesunuto."
   },
   "files.new": "Nový",
-  "files.new.bases": "Pohled Sytue Bases",
+  "files.new.bases": "Pohled Sytue Dashboards",
   "files.new.document": "Dokument",
   "files.new.folder": "Složka",
   "files.new.presentation": "Prezentace",

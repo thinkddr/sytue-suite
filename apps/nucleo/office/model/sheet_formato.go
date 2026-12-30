@@ -89,8 +89,10 @@ type cellStyle struct {
 	Color  string      `json:"color,omitempty"`
 	Fill   string      `json:"fill,omitempty"`
 	U      bool        `json:"u,omitempty"`
+	UL     string      `json:"ul,omitempty"` // con U, una de subrayadosDeCelda; vacío, la simple
 	S      bool        `json:"s,omitempty"`
 	Sup    bool        `json:"sup,omitempty"`
+	Sub    bool        `json:"sub,omitempty"`
 	Valign string      `json:"valign,omitempty"`
 	Wrap   bool        `json:"wrap,omitempty"`
 	Border *cellBorder `json:"border,omitempty"`
@@ -104,6 +106,12 @@ type cellStyle struct {
 	Indent int  `json:"indent,omitempty"`
 	Shrink bool `json:"shrink,omitempty"`
 }
+
+// subrayadosDeCelda son las rayas que no son la simple, con el nombre de OOXML (ST_UnderlineValues).
+var subrayadosDeCelda = []string{"double", "singleAccounting", "doubleAccounting"}
+
+// subrayadoDoble dice si la celda lleva dos rayas debajo.
+func (s cellStyle) subrayadoDoble() bool { return s.U && strings.HasPrefix(s.UL, "double") }
 
 const (
 	maxGiro    = 90
@@ -132,7 +140,7 @@ func giroDeXlsx(v string) int {
 }
 
 func (s cellStyle) vacio() bool {
-	return s.Font == "" && s.Size == 0 && s.Color == "" && s.Fill == "" && !s.U && !s.S && !s.Sup &&
+	return s.Font == "" && s.Size == 0 && s.Color == "" && s.Fill == "" && !s.U && !s.S && !s.Sup && !s.Sub &&
 		s.Valign == "" && !s.Wrap && (s.Border == nil || *s.Border == cellBorder{}) &&
 		s.Locked == nil && !s.Hidden && s.Rot == 0 && s.Indent == 0 && !s.Shrink
 }
@@ -308,10 +316,13 @@ func serialDeFecha(y, m, d int) float64 {
 // diasDe1904 son los que hay entre las dos cuentas de los días de Excel.
 const diasDe1904 = 1462
 
+// ensenaFecha dice si el formato enseña un día.
+func (f numFmtSpec) ensenaFecha() bool { return f.ID == "date" || formula.EnsenaElDia(f.Mask) }
+
 // en1900 es un número de un libro que cuenta desde 1904 en la cuenta de aquí, si la celda lo
 // enseña como una fecha. Una hora o una duración no dependen de la cuenta.
 func (f *numFmtSpec) en1900(raw string) string {
-	if f == nil || f.ID != "date" && !formula.EnsenaElDia(f.Mask) {
+	if f == nil || !f.ensenaFecha() {
 		return raw
 	}
 	n, ok := formula.ValorLiteral(raw).(float64)

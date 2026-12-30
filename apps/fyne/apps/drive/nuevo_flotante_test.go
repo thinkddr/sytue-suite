@@ -68,7 +68,7 @@ func TestNuevoFlota(t *testing.T) {
 			t.Errorf("el «+» se llama %q y es «Nuevo»", fab.Nombre)
 		}
 		pos, lado, raiz := fab.Position(), fab.Size(), p.raiz.Size()
-		margen := ui.MargenFlotanteEn(raiz.Width)
+		margen := ui.MargenBotonFlotante
 		if pos.X+lado.Width != raiz.Width-margen || pos.Y+lado.Height != raiz.Height-margen {
 			t.Errorf("a %v el «+» no está en la esquina de abajo a la derecha: %v %v en %v", tam, pos, lado, raiz)
 		}

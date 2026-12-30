@@ -143,6 +143,8 @@ const pendingTopDelayMs = 1500;
  * ya está en camino. Pocos: cada uno lleva su copia de la clave y su registro en claro.
  */
 const openLanes = 8;
+/** Lo que vale la cabeza pedida al abrir (`warm`): lo que tarda la app en usarla. */
+const warmHeadMs = 5000;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder('utf-8', { fatal: true });
@@ -177,6 +179,8 @@ export class VaultRecordMirror {
   /** Lo nuevo por arriba que aún no está en el dispositivo, de más nuevo a más viejo. */
   private pendingTop: Entry[] = [];
   private pendingTimer: ReturnType<typeof setTimeout> | undefined;
+  /** La cabeza del historial pedida al abrir la bóveda, para el primer recorrido. */
+  private head: { page: Promise<MirrorRawPage>; until: number } | null = null;
   /** Las demás pestañas con esta bóveda abierta, para olvidar a la vez lo eliminado. */
   private tabs: BroadcastChannel | null = null;
 
@@ -202,8 +206,36 @@ export class VaultRecordMirror {
     (this.tabs as { unref?: () => void }).unref?.();
   }
 
+  /**
+   * Adelanta el primer recorrido: lo del dispositivo se lee y la cabeza se pide A LA VEZ, en
+   * cuanto abre la bóveda. La cabeza sirve UNA vez y por poco rato: cualquier recorrido
+   * posterior vuelve a preguntar, como siempre.
+   */
+  warm(): void {
+    if (this.loaded) return;
+    const page = this.page(null);
+    page.catch(() => {});
+    this.head = { page, until: Date.now() + warmHeadMs };
+    void this.serial(() => this.load()).catch(() => {});
+  }
+
+  /** Olvida la cabeza adelantada: este equipo acaba de escribir y ya no es la última. */
+  dropWarm(): void {
+    this.head = null;
+  }
+
+  /** La cabeza: la adelantada si aún vale, o la que diga el servidor ahora. */
+  private async headPage(): Promise<MirrorRawPage> {
+    const head = this.head;
+    this.head = null;
+    if (!head || Date.now() > head.until) return this.page(null);
+    // Si aquella petición falló, se pregunta otra vez: era solo un adelanto.
+    return head.page.catch(() => this.page(null));
+  }
+
   /** Deja de escuchar a las demás pestañas. */
   close(): void {
+    this.head = null;
     this.tabs?.close();
     this.tabs = null;
   }
@@ -450,7 +482,7 @@ export class VaultRecordMirror {
     let linked = false;
     let end = false;
     for (;;) {
-      const page = await this.page(cursor);
+      const page: MirrorRawPage = await (cursor === null ? this.headPage() : this.page(cursor));
       let news = page.entries;
       if (this.run.length > 0) {
         const top = this.run[0]!;

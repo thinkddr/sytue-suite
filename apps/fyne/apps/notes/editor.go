@@ -200,6 +200,11 @@ type EditorNota struct {
 	// SinAsa oculta el carril izquierdo del asa de bloque (Mail, que no reordena bloques
 	// y espera el margen clásico `PXZonaEd`).
 	SinAsa bool
+	// DeCorreo es el redactor de Sytue Mail, que escribe a secas como el `contenteditable` de
+	// su web: ni Markdown al teclear, ni los menús de «/» y «:», ni los atajos que abren algo
+	// de una nota (Mail solo monta la zona, y no se verían). «Quitar formato» quita también
+	// el enlace.
+	DeCorreo bool
 
 	AlCambiar  func(html string)
 	AlTerminar func()
@@ -213,6 +218,11 @@ type EditorNota struct {
 	// aloja el editor los guarda como adjuntos de la nota y vuelve con InsertarAdjunto
 	// (adjuntos_cuerpo.go). Sin él (Mail), «Imagen» y «Archivo» no se ofrecen.
 	AlAdjuntar func(imagen bool)
+	// AlDibujar abre una hoja para dibujar a mano (dibujo.go), y EsDibujo dice si la imagen de un
+	// `src` es una de ellas, que AlEditarDibujo vuelve a abrir. Sin ellos, no se ofrece.
+	AlDibujar      func()
+	EsDibujo       func(src string) bool
+	AlEditarDibujo func(src string)
 	// AlPegarImagen pega la imagen del portapapeles (una captura) cuando Ctrl/⌘+V no
 	// trae texto, como la web: quien aloja el editor la guarda como adjunto y la pone con
 	// InsertarAdjunto. Sin él, pegar sin texto no hace nada.
@@ -553,7 +563,12 @@ func (e *EditorNota) Orden(orden, valor string) {
 		if !e.haySeleccion() {
 			return
 		}
-		e.hacer(func() { e.doc.QuitarFormato(a, b) })
+		e.hacer(func() {
+			e.doc.QuitarFormato(a, b)
+			if e.DeCorreo {
+				e.doc.tramos(a, b, func(t *Tramo) { t.Enlace, t.Externo = "", false })
+			}
+		})
 	case "tabla":
 		// `insertarTabla(3, 3)`: la de partida de cualquier editor, que crece con la
 		// barra de tabla. En Mail, la de un correo.
@@ -943,7 +958,7 @@ func (e *EditorNota) intro() {
 		e.escribiendo = false
 		return
 	}
-	if orden, _, borrar, ok := atajoMarkdown(e.lineaAntes(), true); ok && orden == "regla" {
+	if orden, _, borrar, ok := atajoMarkdown(e.lineaAntes(), true); ok && orden == "regla" && !e.DeCorreo {
 		e.hacer(func() {
 			inicio := Pos{e.cur.B, e.cur.O - borrar}
 			e.cur = e.doc.Borrar(inicio, e.cur)
@@ -980,7 +995,7 @@ func (e *EditorNota) lineaAntes() string {
 // línea; si no, es una letra más.
 func (e *EditorNota) espacio() {
 	orden, valor, borrar, ok := atajoMarkdown(e.lineaAntes(), false)
-	if !ok || e.haySeleccion() || orden == "regla" {
+	if !ok || e.haySeleccion() || orden == "regla" || e.DeCorreo {
 		e.escribir(" ")
 		return
 	}
@@ -1202,6 +1217,10 @@ func (e *EditorNota) pegarSinFormato(x *desktop.CustomShortcut) bool {
 	return true
 }
 
+// atajosDeNota son los de Ctrl/⌘ que abren o cambian algo de una nota (DeCorreo): buscar,
+// reemplazar, plegar una lista, ir a otra nota y la hoja de atajos.
+var atajosDeNota = []fyne.KeyName{fyne.KeyF, fyne.KeyH, fyne.KeyPeriod, fyne.KeyP, fyne.KeyO, fyne.KeySlash}
+
 //nolint:gocyclo // un caso por tecla.
 func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 	ctrl := x.Modifier&fyne.KeyModifierShortcutDefault != 0
@@ -1217,6 +1236,9 @@ func (e *EditorNota) atajoPropio(x *desktop.CustomShortcut) {
 			}
 			e.Orden("bloque", valor)
 		}
+		return
+	}
+	if e.DeCorreo && slices.Contains(atajosDeNota, x.KeyName) {
 		return
 	}
 	switch x.KeyName {
@@ -1641,6 +1663,7 @@ func (z *zonaEdicion) FocusGained() {
 	z.pararSalidaMovil()
 	z.enfocado = true
 	z.vigilarTeclado()
+	ui.SeguirTeclado(z) // en un diálogo (el redactor de Mail), la hoja sube con el teclado
 	z.encenderCursor()
 	z.Refresh()
 	z.e.Refresh()

@@ -775,7 +775,9 @@ export function ExternalMail({
                 key={account.instance_id}
                 data-instance={account.instance_id}
               >
-                <div class="min-w-0 flex-1">
+                {/* On a phone the text takes its own row: shrinking next to three buttons,
+                    the address broke letter by letter. */}
+                <div class="min-w-0 flex-1 max-md:basis-full">
                   <p class="text-text font-medium">{account.name}</p>
                   <p class="text-text-muted text-sm break-all">
                     {[account.address, mailProviderName(account)].filter(Boolean).join(' · ')}

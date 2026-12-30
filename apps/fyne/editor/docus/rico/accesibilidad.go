@@ -4,6 +4,7 @@
 package rico
 
 import (
+	"cmp"
 	"image/color"
 	"math"
 	"slices"
@@ -14,6 +15,7 @@ import (
 	"golang.org/x/net/html/atom"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
 )
 
 // El comprobador de accesibilidad de Docus: el gemelo de `accesibilidad.ts`, con los mismos
@@ -41,8 +43,8 @@ type Hallazgo struct {
 
 var reRGBLibre = expresion.Perezosa(`^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)(?:[\s,/]+([\d.]+))?\s*\)$`)
 
-// colorEscrito es el color opaco de una declaración.
-func colorEscrito(v string) (color.NRGBA, bool) {
+// ColorEscrito es el color opaco de una declaración.
+func ColorEscrito(v string) (color.NRGBA, bool) {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if m := reRGBLibre.FindStringSubmatch(v); len(m) == 5 && m[4] == "" {
 		v = "rgb(" + m[1] + "," + m[2] + "," + m[3] + ")"
@@ -51,19 +53,21 @@ func colorEscrito(v string) (color.NRGBA, bool) {
 	return c, ok && c.A == 0xff
 }
 
-// razonDeContraste es el contraste de WCAG 2.x entre dos colores, de 1 a 21.
-func razonDeContraste(a, b color.NRGBA) float64 {
-	luz := func(c color.NRGBA) float64 {
-		canal := func(x uint8) float64 {
-			v := float64(x) / 255
-			if v <= 0.04045 {
-				return v / 12.92
-			}
-			return math.Pow((v+0.055)/1.055, 2.4)
+// Luminancia es la relativa de WCAG, de 0 a 1.
+func Luminancia(c color.NRGBA) float64 {
+	canal := func(x uint8) float64 {
+		v := float64(x) / 255
+		if v <= 0.04045 {
+			return v / 12.92
 		}
-		return 0.2126*canal(c.R) + 0.7152*canal(c.G) + 0.0722*canal(c.B)
+		return math.Pow((v+0.055)/1.055, 2.4)
 	}
-	x, y := luz(a), luz(b)
+	return 0.2126*canal(c.R) + 0.7152*canal(c.G) + 0.0722*canal(c.B)
+}
+
+// RazonDeContraste es el contraste de WCAG 2.x entre dos colores, de 1 a 21.
+func RazonDeContraste(a, b color.NRGBA) float64 {
+	x, y := Luminancia(a), Luminancia(b)
 	return (max(x, y) + 0.05) / (min(x, y) + 0.05)
 }
 
@@ -147,7 +151,7 @@ var atomosContraste = append([]atom.Atom{atom.P, atom.Li, atom.Td, atom.Th, atom
 func (d *Documento) RevisarAccesibilidad() []Hallazgo {
 	r := revisorAcceso{}
 	if p := d.capa(esPaginaDoc); p != nil {
-		r.papel, r.conPapel = colorEscrito(atributo(p, "data-color"))
+		r.papel, r.conPapel = ColorEscrito(atributo(p, "data-color"))
 	}
 	var ir func(n *html.Node, prof int)
 	ir = func(n *html.Node, prof int) {
@@ -223,15 +227,17 @@ func (r *revisorAcceso) texto(t *html.Node) {
 	}
 	var tinta, fondo color.NRGBA
 	conTinta, conFondo := false, false
+	trazo := "" // el contorno de la letra: una hueca se lee por él
 	for n := el; n != nil && n.DataAtom != atom.Body; n = n.Parent {
 		if !conTinta {
-			if tinta, conTinta = colorEscrito(declaracion(n, "color")); !conTinta {
-				tinta, conTinta = colorEscrito(atributo(n, "color"))
+			if tinta, conTinta = ColorEscrito(declaracion(n, "color")); !conTinta {
+				tinta, conTinta = ColorEscrito(atributo(n, "color"))
 			}
 		}
 		if !conFondo {
-			fondo, conFondo = colorEscrito(declaracion(n, "background-color"))
+			fondo, conFondo = ColorEscrito(declaracion(n, "background-color"))
 		}
+		trazo = cmp.Or(trazo, declaracion(n, efectos.PropContorno))
 	}
 	// Sin ningún color escrito no hay nada que haya decidido quien escribe.
 	if !conTinta && !conFondo && !r.conPapel {
@@ -249,7 +255,12 @@ func (r *revisorAcceso) texto(t *html.Node) {
 	if esGrande(el) {
 		minimo = 3
 	}
-	if razonDeContraste(tinta, fondo) < minimo {
+	razon := RazonDeContraste(tinta, fondo)
+	if c, _ := efectos.LeerContorno(trazo); c.Color != "" {
+		borde, _ := ColorEscrito("#" + c.Color)
+		razon = max(razon, RazonDeContraste(borde, fondo))
+	}
+	if razon < minimo {
 		r.avisado = bloque
 		r.apuntar(Contraste, bloque, muestraDe(bloque))
 	}

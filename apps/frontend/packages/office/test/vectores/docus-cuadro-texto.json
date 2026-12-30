@@ -1,0 +1,680 @@
+{
+  "ordenes": [
+    {
+      "que": "en un párrafo, el cuadro va delante",
+      "html": "<p>1</p><p>2</p>",
+      "en": 1,
+      "orden": "insertTextBox",
+      "valor": "",
+      "queda": "<p>1</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p><br></p></div><p>2</p>"
+    },
+    {
+      "que": "con varios elegidos, alrededor de ellos",
+      "html": "<h2>1</h2><p>2</p><p>3</p>",
+      "en": 0,
+      "hasta": 1,
+      "orden": "insertTextBox",
+      "valor": "",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><h2>1</h2><p>2</p></div><p>3</p>"
+    },
+    {
+      "que": "si se elige hasta el final, queda dónde seguir",
+      "html": "<p>1</p><p>2</p>",
+      "en": 0,
+      "hasta": 1,
+      "orden": "insertTextBox",
+      "valor": "",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p><p>2</p></div><p><br></p>"
+    },
+    {
+      "que": "desde el encabezado, al principio del texto",
+      "html": "<div data-doc-header=\"\">A</div><p>1</p>",
+      "en": 0,
+      "orden": "insertTextBox",
+      "valor": "",
+      "queda": "<div data-doc-header=\"\">A</div><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p><br></p></div><p>1</p>"
+    },
+    {
+      "que": "uno dentro de otro, no",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "insertTextBox",
+      "valor": "",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "a la izquierda",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxAlign",
+      "valor": "left",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:240px;margin-right:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "al centro, sin texto a los lados",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxAlign",
+      "valor": "center",
+      "queda": "<div data-marco=\"\" style=\"width:240px;margin-left:auto;margin-right:auto;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "uno de Word pasa a la derecha",
+      "html": "<div data-marco=\"\" style=\"width:120px;margin-left:20px;margin-bottom:4px\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxAlign",
+      "valor": "right",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:120px;margin-left:16px;margin-bottom:4px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "el ancho",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxWidth",
+      "valor": "300",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:300px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "un ancho que no puede ser",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxWidth",
+      "valor": "10",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "sin borde, el texto vuelve al canto",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxBorder",
+      "valor": "transparent",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "el fondo",
+      "html": "<div data-marco=\"\" style=\"float:left;width:120px\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxFill",
+      "valor": "#FEF08A",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:120px;background-color:#FEF08A;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "quitarlo deja su texto",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><h2>1</h2><p>2</p></div><p>3</p>",
+      "en": 1,
+      "orden": "textBoxRemove",
+      "valor": "",
+      "queda": "<p>0</p><h2>1</h2><p>2</p><p>3</p>"
+    },
+    {
+      "que": "vacío, se va entero",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p><br></p></div><p>3</p>",
+      "en": 1,
+      "orden": "textBoxRemove",
+      "valor": "",
+      "queda": "<p>0</p><p>3</p>"
+    },
+    {
+      "que": "fuera de uno no hay nada que quitar",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>3</p>",
+      "en": 0,
+      "orden": "textBoxRemove",
+      "valor": "",
+      "queda": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>3</p>"
+    },
+    {
+      "que": "a la izquierda, separado y más abajo, sin cambiar de párrafo",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "1,left,80,40",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:240px;margin-left:80px;margin-right:16px;margin-top:40px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "a la derecha, delante de otro párrafo",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p><p>3</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "2,right,60,0",
+      "queda": "<p>2</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-right:60px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>3</p>"
+    },
+    {
+      "que": "de vuelta a su borde y arriba",
+      "html": "<p>2</p><div data-marco=\"\" style=\"float:left;width:240px;margin-left:80px;margin-right:16px;margin-top:40px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>3</p>",
+      "en": 1,
+      "orden": "textBoxMove",
+      "valor": "0,right,0,0",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p><p>3</p>"
+    },
+    {
+      "que": "uno centrado pasa a rodearse",
+      "html": "<div data-marco=\"\" style=\"width:240px;margin-left:auto;margin-right:auto;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "0,left,0,12.4",
+      "queda": "<div data-marco=\"\" style=\"float:left;width:240px;margin-right:16px;margin-top:12px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "al alinear uno movido se queda a su altura",
+      "html": "<div data-marco=\"\" style=\"float:left;width:240px;margin-left:80px;margin-right:16px;margin-top:40px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxAlign",
+      "valor": "right",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-top:40px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "al encabezado, no",
+      "html": "<div data-doc-header=\"\">A</div><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 1,
+      "orden": "textBoxMove",
+      "valor": "0,left,0,0",
+      "queda": "<div data-doc-header=\"\">A</div><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "a donde no hay nada, no",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "7,left,0,0",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "demasiado abajo, no",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "1,left,0,901",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "sin sus cuatro datos, no",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 0,
+      "orden": "textBoxMove",
+      "valor": "1,left,0",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "fuera de un cuadro no hay nada que mover",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 1,
+      "orden": "textBoxMove",
+      "valor": "1,left,0,0",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    }
+  ],
+  "teclas": [
+    {
+      "que": "Retroceso al principio de un cuadro no saca el texto",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 1,
+      "tecla": "Backspace",
+      "queda": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "Suprimir al final tampoco mete el de fuera",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 1,
+      "tecla": "Delete",
+      "queda": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    },
+    {
+      "que": "uno vacío se quita con Retroceso",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p><br></p></div><p>2</p>",
+      "en": 1,
+      "tecla": "Backspace",
+      "queda": "<p>0</p><p>2</p>"
+    },
+    {
+      "que": "Retroceso detrás junta los párrafos entre los que está",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 2,
+      "tecla": "Backspace",
+      "queda": "<p>02</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div>"
+    },
+    {
+      "que": "Suprimir delante, también, por encima de dos cuadros",
+      "html": "<p>0</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>2</p></div><p>3</p>",
+      "en": 0,
+      "tecla": "Delete",
+      "queda": "<p>03</p><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>2</p></div>"
+    },
+    {
+      "que": "detrás del primero del documento, nada",
+      "html": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>",
+      "en": 1,
+      "tecla": "Backspace",
+      "queda": "<div data-marco=\"\" style=\"float:right;width:240px;margin-left:16px;margin-bottom:8px;border:1px solid #64748b;padding:8px 10px;\"><p>1</p></div><p>2</p>"
+    }
+  ],
+  "sitios": [
+    {
+      "que": "dentro de un párrafo, a la izquierda",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 136,
+      "y": 240,
+      "queda": "2,left,40,36"
+    },
+    {
+      "que": "más a la derecha de la mitad, separado de ese margen",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 400,
+      "y": 240,
+      "queda": "2,right,58,36"
+    },
+    {
+      "que": "casi en el margen y al principio, se pega",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 101,
+      "y": 209,
+      "queda": "2,left,0,0"
+    },
+    {
+      "que": "fuera de los márgenes, al borde",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 900,
+      "y": 240,
+      "queda": "2,right,0,36"
+    },
+    {
+      "que": "entre dos párrafos, al de debajo",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 199,
+      "queda": "2,left,0,0"
+    },
+    {
+      "que": "un título se mide desde encima de su margen",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 340,
+      "queda": "3,left,0,36"
+    },
+    {
+      "que": "en el margen de arriba, al principio del texto",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 20,
+      "queda": "0,left,0,0"
+    },
+    {
+      "que": "debajo de lo último, donde se suelte",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 700,
+      "queda": "3,left,0,396"
+    },
+    {
+      "que": "en el margen de abajo, entero en la página",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 1020,
+      "queda": "3,left,0,683"
+    },
+    {
+      "que": "sin nada al lado",
+      "vecinos": [],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 240,
+      "queda": ""
+    },
+    {
+      "que": "la mitad de arriba de una tabla, encima",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 304, 0, false],
+        [3, 312, 412, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 220,
+      "queda": "2,left,0,0"
+    },
+    {
+      "que": "la mitad de abajo de una tabla, debajo",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 304, 0, false],
+        [3, 312, 412, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 290,
+      "queda": "3,left,0,0"
+    },
+    {
+      "que": "si con él no cabe en su página, al de antes",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 1020, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 400,
+      "queda": "1,left,0,304"
+    },
+    {
+      "que": "y sin otro antes, a ese",
+      "vecinos": [[1, 504, 1020, 0, true]],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 600,
+      "queda": "1,left,0,96"
+    },
+    {
+      "que": "en lo que sigue de uno partido: se vendrá entero",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 900, 0, true],
+        [3, 908, 1300, 0, true],
+        [4, 1308, 1400, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 1263,
+      "queda": "3,left,0,20"
+    },
+    {
+      "que": "si no va a caber entero en una página, al siguiente",
+      "vecinos": [
+        [1, 96, 1900, 0, true],
+        [2, 1908, 2000, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 1500,
+      "queda": "2,left,0,0"
+    },
+    {
+      "que": "al final de la página no se va a la siguiente",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 1243, 1500, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 600,
+      "queda": "1,left,0,504"
+    },
+    {
+      "que": "de corrido no hay páginas",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [[0, 0, 1000000000.0]],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 5000,
+      "queda": "3,left,0,900"
+    },
+    {
+      "que": "con las flechas no se pega",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 99,
+      "y": 206,
+      "desde": 204,
+      "flecha": "lado",
+      "queda": "2,left,3,2"
+    },
+    {
+      "que": "entre dos párrafos, la flecha sigue con el de encima",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 200,
+      "desde": 190,
+      "flecha": "baja",
+      "queda": "0,left,0,104"
+    },
+    {
+      "que": "la flecha salta una tabla: hacia abajo",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 304, 0, false],
+        [3, 312, 412, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 214,
+      "desde": 204,
+      "flecha": "baja",
+      "queda": "3,left,0,0"
+    },
+    {
+      "que": "la flecha salta una tabla: hacia arriba",
+      "vecinos": [
+        [1, 96, 196, 0, true],
+        [2, 204, 304, 0, false],
+        [3, 312, 412, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 302,
+      "desde": 312,
+      "flecha": "sube",
+      "queda": "2,left,0,0"
+    },
+    {
+      "que": "la flecha se para al pie de la página",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 990,
+      "desde": 980,
+      "flecha": "baja",
+      "queda": "3,left,0,683"
+    },
+    {
+      "que": "y pasa a la siguiente",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true],
+        [4, 1243, 1500, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 997,
+      "desde": 987,
+      "flecha": "baja",
+      "queda": "4,left,0,0"
+    },
+    {
+      "que": "del principio de una página, a la anterior",
+      "vecinos": [
+        [0, 96, 196, 0, true],
+        [2, 204, 304, 0, true],
+        [3, 320, 420, 16, true],
+        [4, 1243, 1500, 0, true]
+      ],
+      "paginas": [
+        [0, 96, 1027],
+        [1147, 1243, 2174]
+      ],
+      "ancho": 240,
+      "alto": 40,
+      "x": 96,
+      "y": 1233,
+      "desde": 1243,
+      "flecha": "sube",
+      "queda": "3,left,0,683"
+    }
+  ]
+}

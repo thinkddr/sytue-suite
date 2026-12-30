@@ -9,112 +9,82 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 
-	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
-// Cómo se recorre la línea de tiempo: la barra para saltar a una fecha y el menú «Vista».
+// Cómo se recorre la línea de tiempo: saltar a una fecha y los grupos de «Vista» del «…».
 
 // unaPagina es lo que cabe en la primera página: con menos, y de un solo año, no hay
 // adónde saltar.
 const unaPagina = 100
 
-// BarraDeAnyos es `BarraDeAnyos.tsx`: «Recientes», un botón por año y el campo de fecha
-// para ir a un día suelto; con un año elegido, debajo, sus doce meses. El elegido va en
-// secundario y los demás de fantasma.
-//
-// Por debajo de `md`, cada fila es UNA que se desliza de lado como la nav; por encima,
-// `flex-wrap`: una Fila sin partir sumaba el ancho de todos los años al mínimo de la
-// ventana, y con quince años de galería no se podía estrechar.
-func BarraDeAnyos(v Vista, anyos []api.TimelineYear, activo string, alElegir func(desde string)) fyne.CanvasObject {
-	if len(anyos) == 0 || len(anyos) < 2 && anyos[0].Count <= unaPagina {
-		return nil
-	}
-	elegir := func(desde string) {
-		if alElegir != nil {
-			alElegir(desde)
-		}
-	}
+// haySaltos dice si hay adónde saltar: sin eso, el menú no lo ofrece.
+func haySaltos(anyos []api.TimelineYear) bool {
+	return len(anyos) > 1 || len(anyos) == 1 && anyos[0].Count > unaPagina
+}
+
+// SaltosDeFecha es `BarraDeAnyos.tsx`: «Recientes», un botón por año, con uno elegido sus
+// doce meses, y el campo de fecha para ir a un día suelto. El elegido va en secundario y
+// los demás de fantasma. Va en el diálogo «Saltar a una fecha» (App.abrirSaltos).
+func SaltosDeFecha(v Vista, anyos []api.TimelineYear, activo string, alElegir func(desde string)) *fyne.Container {
 	boton := func(texto, desde string, puesto bool) *ui.Boton {
 		variante := ui.Fantasma
 		if puesto {
 			variante = ui.Secundario
 		}
-		return ui.NuevoBoton(texto, func() { elegir(desde) }).Con(variante, ui.TallaSM)
+		return ui.NuevoBoton(texto, func() { alElegir(desde) }).Con(variante, ui.TallaSM)
 	}
 	anyo := activo[:min(len(activo), 4)]
-	hijos := []fyne.CanvasObject{boton(v.Traduce("gallery.latest"), "", activo == "")}
-	elegido := 0
-	for i, a := range anyos {
+	hijos := append(make([]fyne.CanvasObject, 0, 1+len(anyos)), boton(v.Traduce("gallery.latest"), "", activo == ""))
+	for _, a := range anyos {
 		n := strconv.Itoa(a.Year)
 		hijos = append(hijos, boton(n, n, n == anyo))
-		if n == anyo {
-			elegido = i + 1
+	}
+	hueco := tema.Espacio(3)
+	bloques := []ui.Bloque{{Obj: container.New(ui.Flujo{Hueco: tema.Espacio(1)}, hijos...), Margen: hueco}}
+	if anyo != "" {
+		meses := make([]fyne.CanvasObject, 12)
+		for i := range meses {
+			desde := fmt.Sprintf("%s-%02d", anyo, i+1)
+			nombre := conInicial(i18n.FormatMonthShort(v.T.Locale(), time.Date(2001, time.Month(i+1), 1, 0, 0, 0, 0, time.UTC)))
+			meses[i] = boton(nombre, desde, activo[:min(len(activo), 7)] == desde)
 		}
+		bloques = append(bloques,
+			ui.Bloque{Obj: container.New(fijo{alto: tema.Borde}, canvas.NewRectangle(tema.Color("border", v.Variante))), Margen: hueco},
+			ui.Bloque{Obj: container.New(ui.Rejilla{Fijas: 4, Hueco: tema.Espacio(1)}, meses...), Margen: hueco})
 	}
-	hijos = append(hijos, campoDeDia(v, activo, elegir))
-	filas := filaDeSaltos(v, hijos, elegido)
-	if anyo == "" {
-		return filas
-	}
-	meses := make([]fyne.CanvasObject, 12)
-	elegido = 0
-	for i := range meses {
-		m := time.Month(i + 1)
-		desde := fmt.Sprintf("%s-%02d", anyo, i+1)
-		nombre := conInicial(i18n.FormatMonthShort(v.T.Locale(), time.Date(2001, m, 1, 0, 0, 0, 0, time.UTC)))
-		puesto := activo[:min(len(activo), 7)] == desde
-		if puesto {
-			elegido = i
-		}
-		meses[i] = boton(nombre, desde, puesto)
-	}
-	return ui.PilaBloques(ui.Bloque{Obj: filas, Margen: tema.Espacio(1)}, ui.Bloque{Obj: filaDeSaltos(v, meses, elegido)})
+	return ui.PilaBloques(append(bloques, ui.Bloque{Obj: campoDeDia(v, activo, alElegir)})...)
 }
 
-func filaDeSaltos(v Vista, hijos []fyne.CanvasObject, elegido int) fyne.CanvasObject {
-	if v.Ventana >= ui.CorteMD {
-		// El ancho de la caja de la galería, para que el mínimo sea el del flujo YA
-		// partido: la pila de bloques suma mínimos y, sin él, contaría una sola línea.
-		_, ancho := CajaGaleria(v.Ventana)
-		return container.New(ui.Flujo{Hueco: tema.Espacio(1), Ancho: ancho}, hijos...)
+// abrirSaltos abre «Saltar a una fecha» desde el «…» de la galería. Era una fila encima de
+// las fotos, siempre a la vista para algo que se hace de vez en cuando.
+func (a *App) abrirSaltos() {
+	if a.w == nil {
+		return
 	}
-	alto := float32(0)
-	for _, h := range hijos {
-		alto = max(alto, h.MinSize().Height)
+	var d *ui.Dialogo
+	var cuerpo func() fyne.CanvasObject
+	cuerpo = func() fyne.CanvasObject {
+		return SaltosDeFecha(a.v, a.anyos, a.g.desde, func(desde string) {
+			a.saltarA(desde)
+			// Con el año solo se sigue: falta elegir el mes, si se quiere.
+			if len(desde) != 4 {
+				d.Cerrar()
+				return
+			}
+			d.CambiarCuerpo(cuerpo())
+		})
 	}
-	tira := ui.NuevaTiraDeslizable(alto, tema.Espacio(1), hijos...)
-	tira.AnchoPropio = true
-	tira.Difuminar = ui.FondoHojaEn(v.Variante)
-	return container.New(&tiraConElegido{tira: tira, elegido: hijos[elegido]}, tira)
+	d = ui.NuevoDialogo(a.v.Traduce("gallery.jumpToDate"), cuerpo()).Con(ui.DialogoSM, nil)
+	d.RotuloCerrar = a.v.Traduce("ui.close")
+	d.Mostrar(a.w.Canvas())
 }
-
-// tiraConElegido enseña el elegido al montarse: la pantalla se rehace al saltar y la tira
-// volvía al principio, con el mes que se acababa de pulsar fuera de la vista.
-type tiraConElegido struct {
-	tira    *ui.TiraDeslizable
-	elegido fyne.CanvasObject
-	visto   bool
-}
-
-func (l *tiraConElegido) MinSize([]fyne.CanvasObject) fyne.Size { return l.tira.MinSize() }
-
-func (l *tiraConElegido) Layout(_ []fyne.CanvasObject, t fyne.Size) {
-	l.tira.Move(fyne.NewPos(0, 0))
-	l.tira.Resize(t)
-	if !l.visto && t.Width > 0 {
-		l.visto = true
-		l.tira.Mostrar(l.elegido)
-	}
-}
-
-// anchoCampoDia es lo que ocupa «dd/mm/aaaa» con el calendario al lado.
-const anchoCampoDia = 9.5 * tema.Rem
 
 // campoDeDia lleva a un día. Salta al completarlo, tecleado o elegido en el calendario: a
 // medio teclear, «LeerFecha» no da ninguna, y un año de antes de la fotografía es una
@@ -131,19 +101,7 @@ func campoDeDia(v Vista, activo string, elegir func(string)) fyne.CanvasObject {
 			elegir(desde)
 		}
 	})
-	return container.New(fijo{ancho: anchoCampoDia}, campo)
-}
-
-// botonVista es el menú «Vista»: el tamaño de las fotos y por qué se agrupan.
-func botonVista(v Vista, d Galeria) *ui.Boton {
-	var b *ui.Boton
-	b = ui.NuevoBoton(v.Traduce("gallery.viewOptions"), func() {
-		mostrarMenu(v.Traduce("gallery.viewOptions"), b, menuVista(v, d))
-	}).Con(ui.Fantasma, ui.TallaMD).ConIcono(iconos.Rejilla, 0)
-	if v.Ventana < ui.CorteSM {
-		b.Rotulo, b.Texto = b.Texto, ""
-	}
-	return b
+	return campo
 }
 
 // rotuloDeMenu es el `<p class="px-3 py-1 text-xs font-medium text-text-muted">` que
@@ -153,18 +111,18 @@ func rotuloDeMenu(v Vista, clave string) fyne.CanvasObject {
 		ParrafoEn(v.Traduce(clave), tema.TextoXS, ui.Medio, "text-muted", v.Variante))
 }
 
-func menuVista(v Vista, d Galeria) []fyne.CanvasObject {
-	var elems []fyne.CanvasObject
-	grupo := func(rotulo string, opciones []opcionVista, puesta string, poner func(*ComoSeVe, string)) {
-		elems = append(elems, rotuloDeMenu(v, rotulo))
-		for _, o := range opciones {
-			e := ui.NuevoElementoMenu(v.Traduce(o.clave), iconos.Ninguno, func() { d.AlVer(func(c *ComoSeVe) { poner(c, o.id) }) })
-			e.Marcada = o.id == puesta
-			elems = append(elems, e)
-		}
+// gruposDeVista son los del «…» de la galería: el tamaño de las fotos y por qué se agrupan.
+func gruposDeVista(v Vista, d Galeria) (tamanyo, agrupar []fyne.CanvasObject) {
+	if d.AlVer == nil {
+		return nil, nil
 	}
-	grupo("gallery.tileSize", tamanyos, d.Ver.Tamanyo, func(c *ComoSeVe, id string) { c.Tamanyo = id })
-	elems = append(elems, ui.NuevoSeparadorMenu())
-	grupo("gallery.groupBy", agrupaciones, d.Ver.Agrupar, func(c *ComoSeVe, id string) { c.Agrupar = id })
-	return elems
+	grupo := func(rotulo string, opciones []opcionVista, puesta string, poner func(*ComoSeVe, string)) []fyne.CanvasObject {
+		marcables := make([]opcionDeMenu, len(opciones))
+		for i, o := range opciones {
+			marcables[i] = opcionDeMenu{v.Traduce(o.clave), o.id == puesta, func() { d.AlVer(func(c *ComoSeVe) { poner(c, o.id) }) }}
+		}
+		return grupoDeMenu(v, rotulo, marcables...)
+	}
+	return grupo("gallery.tileSize", tamanyos, d.Ver.Tamanyo, func(c *ComoSeVe, id string) { c.Tamanyo = id }),
+		grupo("gallery.groupBy", agrupaciones, d.Ver.Agrupar, func(c *ComoSeVe, id string) { c.Agrupar = id })
 }

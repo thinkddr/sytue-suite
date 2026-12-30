@@ -5,6 +5,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 	"regexp"
 	"strings"
 	"testing"
@@ -29,7 +30,7 @@ func TestElContratoDelMenuEsElDeDropdownTsx(t *testing.T) {
 		{"const MARGEN_VENTANA = 8", "el aire con el borde de la ventana"},
 		{"min-w-[220px]", "el ancho mínimo del panel"},
 		{"max-w-[calc(100vw-16px)]", "el tope de ancho, que son dos márgenes"},
-		{"rounded-lg", "la esquina del panel: 8"},
+		{"border-border rounded-card fixed", "la esquina del panel: 8"},
 		{"p-1 shadow-[var(--shadow-md)]", "el relleno del panel y su elevación"},
 		{"d.bottom + 6", "los 6 px entre el disparador y el panel"},
 		{"const ALTO_MINIMO = 120", "el suelo del hueco: por debajo, el panel se queda en la ventana"},
@@ -41,7 +42,7 @@ func TestElContratoDelMenuEsElDeDropdownTsx(t *testing.T) {
 		{`<Icon name="chevronDown" size={14} />`, "la flecha del aviso"},
 		{"px-3 py-2 text-base", "la densidad normal de un ítem"},
 		{"px-2.5 py-1.5 text-sm", "la densidad densa de un ítem"},
-		{"'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left", "la base de un ítem"},
+		{"'flex w-full items-center gap-2 rounded-md text-left", "la base de un ítem"},
 		{"-mx-1 my-1 h-px", "el separador, que se come el relleno del panel"},
 	} {
 		if !strings.Contains(fuente, c.trozo) {
@@ -561,7 +562,7 @@ func TestLaOpcionEnfocadaConElTecladoLlevaElAro(t *testing.T) {
 	fuente := webref.Read(t, "apps/frontend/packages/ui/src/components/Dropdown.tsx")
 	for _, c := range []struct{ donde, trozo string }{
 		{hoja, ":where(:focus-visible) {\n  outline: none;\n  box-shadow: 0 0 0 2px var(--sytue-focus-ring);\n}"},
-		{fuente, `'flex w-full items-center gap-2 rounded-md marco:rounded-lg text-left transition-colors duration-150',`},
+		{fuente, `'flex w-full items-center gap-2 rounded-md text-left transition-colors duration-150',`},
 		{fuente, `'active:bg-border focus-visible:outline-none',`},
 		{fuente, `: 'text-text hover:bg-bg-subtle focus-visible:bg-bg-subtle',`},
 	} {
@@ -851,5 +852,29 @@ func TestElMenuAbiertoNoSaltaSiSuBotonSeRehace(t *testing.T) {
 			t.Errorf("%s: salta de %v a %v", nombre, antes, panel.Position())
 		}
 		cerrar()
+	}
+}
+
+// TestLaNotaDeUnItemVaAlOtroExtremo: la fecha de cada opción de «Posponer» de Mail
+// (PosponerMenu.tsx: `flex flex-1 items-center justify-between gap-4`, `text-text-subtle
+// text-sm`) acaba en el relleno derecho, cuenta para el ancho del panel y se lee en alto.
+func TestLaNotaDeUnItemVaAlOtroExtremo(t *testing.T) {
+	sin := NuevoElementoMenu("Mañana", iconos.Ninguno, nil)
+	con := NuevoElementoMenu("Mañana", iconos.Ninguno, nil)
+	con.Nota = "sáb, 8:00"
+	nota := Medir(con.Nota, tema.TextoSM, Normal).Width
+	if got, quiero := MedidaElementoMenu(con).Width, MedidaElementoMenu(sin).Width+tema.Espacio(4)+nota; got != quiero {
+		t.Errorf("con nota mide %v y su texto con `gap-4` pide %v", got, quiero)
+	}
+	if got := con.AccessibilityLabel(); got != "Mañana sáb, 8:00" {
+		t.Errorf("se anuncia %q sin decir la fecha", got)
+	}
+	r := test.WidgetRenderer(con).(*elementoRenderer)
+	con.Resize(fyne.NewSize(300, MedidaElementoMenu(con).Height))
+	if fin := r.nota.Position().X + r.nota.MinSize().Width; math.Abs(float64(fin-(300-margenElemento[0].Width))) > 0.5 {
+		t.Errorf("la nota acaba en %v y el relleno derecho empieza en %v", fin, 300-margenElemento[0].Width)
+	}
+	if v := tema.De(fyne.CurrentApp().Settings().ThemeVariant()); r.nota.Color != tema.Color("text-subtle", v) {
+		t.Errorf("la nota va en %v y la web la pinta en text-subtle", r.nota.Color)
 	}
 }

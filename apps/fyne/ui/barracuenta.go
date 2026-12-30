@@ -115,6 +115,10 @@ type cuentaBarra struct {
 	bloqueEstado *BloqueEstado
 	estadoFuera  bool // desplegado
 
+	// producto es la app que se ve, para lo que ponga en el menú (PonerEnMenuDeCuenta); nil,
+	// una barra suelta.
+	producto func() iconos.Producto
+
 	// ancho es el del contenido cuando el menú se abre como hoja; cero, AnchoCuenta.
 	ancho float32
 }
@@ -351,8 +355,20 @@ func (c *cuentaBarra) contenido() []fyne.CanvasObject {
 	if estado.Dentro() {
 		out = append(out, c.mensajeDeEstado(estado)...)
 	}
-	out = append(out, NuevoSeparadorMenu(), c.preferencias(estado), c.miCuenta(), c.borrarCuenta(),
+	out = append(out, NuevoSeparadorMenu())
+	if estado.Dentro() && c.producto != nil {
+		if extra := elementoExtra(c.producto().Clave()); extra != nil {
+			extra.menu = c.menu
+			out = append(out, extra)
+		}
+	}
+	out = append(out, c.preferencias(estado), c.miCuenta(), c.borrarCuenta(),
 		NuevoSeparadorMenu(), c.entrarOSalir(estado))
+	if !estado.Dentro() {
+		sin := elementoSinCuenta(c.boton)
+		sin.menu = c.menu
+		out = append(out, sin)
+	}
 	return out
 }
 
@@ -501,15 +517,14 @@ func (c *cuentaBarra) versal(clave string) fyne.CanvasObject {
 	return container.New(sangria{X: MargenCuentaX, Y: tema.Espacio(1)}, rotulo)
 }
 
-// preferencias es la banda de apariencia, color, forma e idioma: los ajustes de la
+// preferencias es la banda de apariencia, color e idioma: los ajustes de la
 // PERSONA, que son transversales a todas las aplicaciones de la suite. Cada uno es una
 // fila con su rótulo a la izquierda y su control a la derecha (AccountMenu.tsx).
 func (c *cuentaBarra) preferencias(e estadoSesion) fyne.CanvasObject {
 	columna := container.New(Columna{Hueco: HuecoPreferencias},
 		c.fila("account.appearance", c.apariencia(e)),
-		// El color es un eje aparte del modo (ADR 0071), y la forma, el tercero.
+		// El color es un eje aparte del modo (ADR 0071).
 		c.fila("account.color", c.color(e)),
-		c.fila("account.forma", c.forma(e)),
 		c.idioma(e))
 	if d := c.despertar(e); d != nil {
 		columna.Add(d)
@@ -587,22 +602,12 @@ func (f filaPreferencia) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	objs[1].Move(fyne.NewPos(0, r.Height+SaltoFilaPreferencia))
 }
 
-// formasAjuste y coloresAjuste son los `THEME_FORMAS` y los `THEME_COLORS` de la web, en
-// su orden: lo que se guarda y su clave del catálogo (`account.forma.<clave>`,
-// `account.color.<clave>`) son la misma palabra.
-var (
-	formasAjuste  = []string{"marco", "carril"}
-	coloresAjuste = []string{"petroleo", "cobalto", "app"}
-)
+// coloresAjuste son los `THEME_COLORS` de la web, en su orden: lo que se guarda y su clave
+// del catálogo (`account.color.<clave>`) son la misma palabra.
+var coloresAjuste = []string{"petroleo", "cobalto", "app"}
 
-// forma es el grupo de la forma de la suite y color, el de su color. Cambian AL
-// MOMENTO, aquí y en las otras apps abiertas, por los ajustes compartidos.
-func (c *cuentaBarra) forma(e estadoSesion) *Segmentado {
-	return c.grupoDeEje("forma", formasAjuste, e.FormaPropia, e.Forma, e.ConOrganizacion,
-		func(a *ajustes.Ajustes, valor string) { a.Forma = valor })
-}
-
-// El color lleva su muestra (`themeColorSwatch`): la de «Organización» es la del color
+// color es el grupo del color de la suite. Cambia AL MOMENTO, aquí y en las otras apps
+// abiertas, por los ajustes compartidos. Lleva su muestra (`themeColorSwatch`): la de «Organización» es la del color
 // de la organización, que es lo que se va a ver al elegirla.
 func (c *cuentaBarra) color(e estadoSesion) *Segmentado {
 	s := c.grupoDeEje("color", coloresAjuste, e.ColorPropio, e.Color, e.ConOrganizacion,
@@ -893,7 +898,7 @@ func (c *cuentaBarra) avisarPendientes(pendientes int, captured autorizacionSali
 		Con(DialogoSM, container.New(Fila{Hueco: HuecoPieDialogo}, cancelar, descartar, subir))
 	d.cancelar, d.confirmar = cancelar, subir // para Ocupado
 	d.RotuloCerrar = c.t.T("ui.close", nil)
-	cuerpo.A(AnchoCuerpoDialogo(d, lienzo.Size()))
+	cuerpo.A(AnchoCuerpoDialogo(d, AreaUtil(lienzo)))
 	d.Mostrar(lienzo)
 }
 
@@ -995,6 +1000,6 @@ func (c *cuentaBarra) mostrarFalloCierre(previous ...intentoCierre) {
 	d = NuevoDialogo(c.t.T("account.signOut", nil), cuerpo).
 		Con(DialogoSM, container.New(Fila{Hueco: HuecoPieDialogo}, botones...))
 	d.RotuloCerrar = c.t.T("ui.close", nil)
-	cuerpo.A(AnchoCuerpoDialogo(d, lienzo.Size()))
+	cuerpo.A(AnchoCuerpoDialogo(d, AreaUtil(lienzo)))
 	d.Mostrar(lienzo)
 }

@@ -250,3 +250,49 @@ func TestComentarUnDibujoEnLocal(t *testing.T) {
 		t.Fatalf("comentarios: %+v, %v", l, err)
 	}
 }
+
+// TestComentarUnaDiapositivaEnLocal: el nuevo y los que vienen con las diapositivas de otra
+// presentación quedan anclados a la suya, y las respuestas en su hilo.
+func TestComentarUnaDiapositivaEnLocal(t *testing.T) {
+	raiz := t.TempDir()
+	b := abrir(t, raiz, "slides")
+	p, err := b.CreateSlidePresentation(t.Context(), "Demo")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CreateSlideDocumentComment(t.Context(), p.ID, "más grande", api.AnclaDiapo{Diapo: "s1", Text: "Diapositiva 1"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := b.CreateSlideDocumentComment(t.Context(), p.ID, "x", api.AnclaDiapo{}); !errors.Is(err, api.ErrAnclaNoValida) {
+		t.Errorf("sin diapositiva: %v", err)
+	}
+	if _, err := b.ImportComments(t.Context(), p.ID, []api.ImportadoComentario{
+		{ID: "2", ParentID: "1", Text: "Luis: hecho"},
+		{ID: "1", Text: "Ana: revisar", Quote: "Diapositiva 2", Slide: "s2"},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l, err := abrir(t, raiz, "slides").DocumentComments(t.Context(), p.ID, false)
+	if err != nil || len(l) != 3 {
+		t.Fatalf("comentarios: %+v, %v", l, err)
+	}
+	en := map[string]api.DocComment{}
+	for _, c := range l {
+		en[c.Body] = c
+	}
+	uno, _ := en["más grande"].AnclaDiapo()
+	dos, _ := en["Ana: revisar"].AnclaDiapo()
+	if uno.Diapo != "s1" || dos != (api.AnclaDiapo{Diapo: "s2", Text: "Diapositiva 2"}) || en["Luis: hecho"].ParentID != en["Ana: revisar"].ID {
+		t.Errorf("comentarios: %+v", l)
+	}
+
+	// Y salen en el fichero, cada uno con la suya: los de una que no está, en la primera.
+	pptx, err := b.ExportDocument(t.Context(), p.ID, "ooxml", false, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	imp, err := Importar("Demo.pptx", pptx, true)
+	if err != nil || len(imp.Comments) != 3 || imp.Comments[0].Slide != "s1" || imp.Comments[2].ParentID != imp.Comments[1].ID {
+		t.Errorf("en el .pptx: %+v, %v", imp.Comments, err)
+	}
+}

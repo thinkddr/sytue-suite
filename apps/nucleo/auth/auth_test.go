@@ -619,14 +619,14 @@ func TestLosTokensDelDespertarVanAlGrupoDeLaSuite(t *testing.T) {
 	}
 }
 
-// TestLaAparienciaDeLaOrganizacionVieneEnElIDToken: el color y la forma por defecto de
-// la organización (reclamos `org_color` y `org_forma`) solo viajan en el ID token. Se
-// leen al entrar, se guardan con la sesión para pintar bien sin red, y una renovación
-// SIN ID token los conserva; una que lo trae sin ellos los borra (la organización ha
-// vuelto a los de la casa). Lo que no es un nombre —letras minúsculas— no pasa.
+// TestElColorDeLaOrganizacionVieneEnElIDToken: el color por defecto de la organización
+// (reclamo `org_color`) solo viaja en el ID token. Se
+// lee al entrar, se guarda con la sesión para pintar bien sin red, y una renovación
+// SIN ID token lo conserva; una que lo trae sin él lo borra (la organización ha
+// vuelto al de la casa). Lo que no es un nombre —letras minúsculas— no pasa.
 //
-// VISTO EN ROJO sin leer los reclamos en `pedir`: la sesión no trae apariencia.
-func TestLaAparienciaDeLaOrganizacionVieneEnElIDToken(t *testing.T) {
+// VISTO EN ROJO sin leer el reclamo en `pedir`: la sesión no trae color.
+func TestElColorDeLaOrganizacionVieneEnElIDToken(t *testing.T) {
 	idToken := func(carga string) string {
 		return "x." + base64.RawURLEncoding.EncodeToString([]byte(carga)) + ".y"
 	}
@@ -646,26 +646,26 @@ func TestLaAparienciaDeLaOrganizacionVieneEnElIDToken(t *testing.T) {
 
 	respuesta = map[string]any{
 		"access_token": "a", "refresh_token": "r2", "expires_in": 300,
-		"id_token": idToken(`{"sub":"ada","org_color":"cobalto","org_forma":"carril"}`),
+		"id_token": idToken(`{"sub":"ada","org_color":"cobalto"}`),
 	}
 	primeros, err := o.Renew(context.Background(), Tokens{Refresh: "r1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if primeros.OrgColor != "cobalto" || primeros.OrgForma != "carril" || primeros.Subject != "ada" {
-		t.Fatalf("del ID token sale %+v; quiero cobalto, carril y ada", primeros)
+	if primeros.OrgColor != "cobalto" || primeros.Subject != "ada" {
+		t.Fatalf("del ID token sale %+v; quiero cobalto y ada", primeros)
 	}
 	// Se guarda y se recupera con la sesión.
 	crudo, err := serializar(primeros)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if rec, err := recuperar(crudo); err != nil || rec.OrgColor != "cobalto" || rec.OrgForma != "carril" {
-		t.Errorf("lo guardado devuelve %+v (%v): la apariencia de la organización se ha perdido", rec, err)
+	if rec, err := recuperar(crudo); err != nil || rec.OrgColor != "cobalto" {
+		t.Errorf("lo guardado devuelve %+v (%v): el color de la organización se ha perdido", rec, err)
 	}
 	s := NewSession(primeros, nil, nil)
-	if c, f := s.Apariencia(); c != "cobalto" || f != "carril" {
-		t.Errorf("la sesión dice %q y %q", c, f)
+	if c := s.ColorDeOrg(); c != "cobalto" {
+		t.Errorf("la sesión dice %q", c)
 	}
 
 	// Renovación sin ID token: no se sabe nada nuevo, se conserva.
@@ -674,18 +674,20 @@ func TestLaAparienciaDeLaOrganizacionVieneEnElIDToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := conservar(sinID, primeros); got.OrgColor != "cobalto" || got.OrgForma != "carril" || got.Subject != "ada" {
-		t.Errorf("sin ID token la renovación deja %+v y tenía que conservar la apariencia", got)
+	if got := conservar(sinID, primeros); got.OrgColor != "cobalto" || got.Subject != "ada" {
+		t.Errorf("sin ID token la renovación deja %+v y tenía que conservar el color", got)
 	}
-	// Con ID token y sin los reclamos: la organización ha vuelto a los de la casa. Y un
+	// Con ID token y sin el reclamo: la organización ha vuelto al de la casa. Y un
 	// valor que no es un nombre no pasa.
-	respuesta["id_token"] = idToken(`{"sub":"ada","org_forma":"Carril; path=/"}`)
-	conID, err := o.Renew(context.Background(), primeros)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := conservar(conID, primeros); got.OrgColor != "" || got.OrgForma != "" {
-		t.Errorf("con un ID token sin apariencia queda %+v y tenía que quedar la de la casa", got)
+	for _, carga := range []string{`{"sub":"ada"}`, `{"sub":"ada","org_color":"Cobalto; path=/"}`} {
+		respuesta["id_token"] = idToken(carga)
+		conID, err := o.Renew(context.Background(), primeros)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := conservar(conID, primeros); got.OrgColor != "" {
+			t.Errorf("con el ID token %s queda %+v y tenía que quedar el color de la casa", carga, got)
+		}
 	}
 }
 

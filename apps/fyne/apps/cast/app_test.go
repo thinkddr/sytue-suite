@@ -38,7 +38,7 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	// Lo visto (reanudar.go) nunca va a la carpeta de la suite de quien corre las pruebas.
 	if dir, err := os.MkdirTemp("", "cast-reanudar-"); err == nil {

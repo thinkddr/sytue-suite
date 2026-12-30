@@ -36,7 +36,13 @@ func (a *App) engancharAtajos() {
 		})
 	}
 	if portapapeles.CopiaImagenes { // el teléfono no deja leer una imagen copiada
-		poner(&fyne.ShortcutPaste{}, a.pegarImagen)
+		s := &fyne.ShortcutPaste{}
+		a.atajos = append(a.atajos, s)
+		c.AddShortcut(s, func(fyne.Shortcut) {
+			if a.ed != nil || !hayCapa(a.w) { // en el editor se pone encima de la foto
+				a.pegarImagen()
+			}
+		})
 	}
 	// ⌘ y Ctrl cuentan igual, como en la web: el driver da `ShortcutSelectAll` con la tecla
 	// de atajos del sistema y un atajo propio con la otra.
@@ -81,7 +87,7 @@ func (a *App) quitarLoMarcado() {
 // pegarImagen sube la imagen del portapapeles; en un álbum, entra en él. Sin imagen no pasa
 // nada: lo copiado puede ser cualquier cosa y no hay de qué avisar.
 func (a *App) pegarImagen() {
-	if !a.admiteSubir() {
+	if a.ed == nil && !a.admiteSubir() {
 		return
 	}
 	album, ahora := a.albumDeSubida(), time.Now()
@@ -97,8 +103,8 @@ func (a *App) pegarImagen() {
 }
 
 // subirPegada sube esos bytes por el camino de siempre, que lee de un fichero: uno temporal,
-// que se borra al acabar. «Reintentar» lo vuelve a escribir. Corre fuera del hilo de la
-// interfaz.
+// que se borra al acabar. «Reintentar» lo vuelve a escribir. En el editor, se pone encima de la
+// foto. Corre fuera del hilo de la interfaz.
 func (a *App) subirPegada(vida context.Context, nombre string, datos []byte, album api.Album) {
 	dir, err := os.MkdirTemp("", "sytue-pegada-")
 	if err != nil {
@@ -114,6 +120,10 @@ func (a *App) subirPegada(vida context.Context, nombre string, datos []byte, alb
 	fyne.Do(func() {
 		if a.cerrada || vida.Err() != nil {
 			limpiar()
+			return
+		}
+		if a.ed != nil {
+			a.ponerFicheros([]string{ruta}, limpiar)
 			return
 		}
 		a.subirA(encargoSubida{rutas: []string{ruta}, album: album, alAcabar: limpiar, deNuevo: func() {

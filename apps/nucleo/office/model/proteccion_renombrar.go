@@ -70,8 +70,8 @@ func (l *libro) conID(id string) (int, bool) {
 	return hoja, n == 1
 }
 
-// renombrada es una copia del libro con la hoja i renombrada y las fórmulas, las reglas y los
-// orígenes de tabla dinámica que la citaban, siguiéndola. Un campo que no se lee queda igual.
+// renombrada es una copia del libro con la hoja i renombrada y las fórmulas, las reglas, los
+// orígenes de tabla dinámica y los gráficos que la citaban, siguiéndola. Un campo que no se lee queda igual.
 func (l *libro) renombrada(i int, viejo, nombre string) *libro {
 	out := &libro{raw: l.raw, nombres: append([]string(nil), l.nombres...)}
 	out.nombres[i] = nombre
@@ -91,12 +91,14 @@ func (l *libro) renombrada(i int, viejo, nombre string) *libro {
 		}
 		seguir(m, "condFormats", "formula", func(f string) string { return formula.RenombrarHoja(f, viejo, nombre) })
 		seguir(m, "validations", "formula", func(f string) string { return formula.RenombrarHoja(f, viejo, nombre) })
-		seguir(m, "pivots", "sourceSheet", func(s string) string {
+		deHoja := func(s string) string {
 			if s == viejo {
 				return nombre
 			}
 			return s
-		})
+		}
+		seguir(m, "pivots", "sourceSheet", deHoja)
+		seguir(m, "charts", "sheet", deHoja)
 		out.hojas = append(out.hojas, m)
 	}
 	return out

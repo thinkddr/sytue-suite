@@ -115,7 +115,7 @@ func (f *filaConRotulo) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 func (f *filaConRotulo) poner(titulo string) {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	// Opaco: debajo está el velo con el que la lista marca la fila que tiene el puntero.
-	f.fondo.FillColor = tema.Color(ui.FondoHoja(), v)
+	f.fondo.FillColor = tema.Color(ui.FondoHoja, v)
 	f.rotulo.Objects = nil
 	if titulo != "" {
 		f.rotulo.Objects = []fyne.CanvasObject{rotuloTramo(titulo, v)}

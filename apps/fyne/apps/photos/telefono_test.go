@@ -10,76 +10,12 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/test"
 
-	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
 // Lo que la auditoría estética del 2026-11-24 vio en Photos en el teléfono.
-
-// TestLasPestanasCabenEnElTelefono: las seis pestañas conservan icono y rótulo en todos
-// los anchos (Nav.tsx). Por debajo de `sm` (640 px) van dentro de `ui.TiraDeslizable` con
-// `Difuminar = "bg"` y suelo táctil de 44 px (`ui.SueloTactil(AltoPestanaNav)`).
-func TestLasPestanasCabenEnElTelefono(t *testing.T) {
-	v := vistaDePrueba(t, nil)
-	for _, ancho := range []float32{390, 1280} {
-		v.Ventana = ancho
-		nav := Nav(v, SecCompartidos, nil)
-		var pestanas []*PestanaNav
-		recorrerPestanas(nav, func(p *PestanaNav) {
-			pestanas = append(pestanas, p)
-		})
-		if len(pestanas) != 6 {
-			t.Fatalf("a %v la nav tiene %d pestañas", ancho, len(pestanas))
-		}
-		for _, p := range pestanas {
-			if p.SoloIcono || p.AccessibilityLabel() == "" {
-				t.Errorf("a %v «%s» (activa %v): debe conservar icono y rótulo (soloIcono=%v)", ancho, p.Rotulo, p.Activa, p.SoloIcono)
-			}
-		}
-		if ancho < ui.CorteSM {
-			tira, ok := nav.Objects[0].(*ui.TiraDeslizable)
-			if !ok || tira.Difuminar != "bg" {
-				t.Fatalf("a %v la nav debe envolver ui.TiraDeslizable con Difuminar=\"bg\", no %T", ancho, nav.Objects[0])
-			}
-		}
-	}
-	// En táctil, el alto de cada pestaña cumple el suelo de 44 px.
-	restaurar := ui.TactilDePrueba(true)
-	v.Ventana = 390
-	navTactil := Nav(v, SecFotos, nil)
-	recorrerPestanas(navTactil, func(p *PestanaNav) {
-		if h := MedidaPestanaNav(p).Height; h < ui.SueloTactilBarra {
-			t.Errorf("en táctil «%s» mide %v de alto (< %v)", p.Rotulo, h, ui.SueloTactilBarra)
-		}
-	})
-	restaurar()
-
-	// Solo icono (cuando se pide explícitamente), la pestaña sigue siendo cuadrada con el icono centrado.
-	p := NuevaPestanaNav("Favoritas", iconos.Corazon, false, nil)
-	p.SoloIcono = true
-	w := test.NewTempWindow(t, p)
-	w.Resize(MedidaPestanaNav(p))
-	r := test.WidgetRenderer(p).(*pestanaNavRenderer)
-	if m := MedidaPestanaNav(p); m.Width != 2*RellenoPestana+IconoNav || r.texto.Visible() {
-		t.Errorf("solo icono la pestaña mide %v y su rótulo se ve: %v", m, r.texto.Visible())
-	}
-}
-
-func recorrerPestanas(o fyne.CanvasObject, f func(*PestanaNav)) {
-	switch x := o.(type) {
-	case *PestanaNav:
-		f(x)
-	case *fyne.Container:
-		for _, h := range x.Objects {
-			recorrerPestanas(h, f)
-		}
-	case fyne.Widget:
-		for _, h := range test.WidgetRenderer(x).Objects() {
-			recorrerPestanas(h, f)
-		}
-	}
-}
 
 // TestElCorazonSoloEnLasFavoritasSinPuntero: con el dedo, cada miniatura llevaba su
 // corazón (el `pointer-coarse:opacity-100` de la web) y todas iguales, huecos, también
@@ -125,14 +61,15 @@ func TestCabeceraGaleriaVisorYEditorEnMovil(t *testing.T) {
 	v := vistaDePrueba(t, nil)
 	v.Ventana = 390
 
-	// 1. Por debajo de 640 px: Buscador ANTES de las acciones.
-	buscador := nuevoBuscador(v, "")
-	bloques := cabeceraGaleria(v, Galeria{Buscador: buscador}, SecFotos, true)
-	if len(bloques) != 3 {
-		t.Fatalf("a 390 px debe haber 3 bloques (Nav, Buscador, Acciones): %d", len(bloques))
+	// 1. El buscador y el «…» van en UNA línea, a lo ancho de la pantalla.
+	cab := cabeceraDeLaVista(v, func(v Vista) {
+		PantallaGaleria(v, Galeria{Buscador: nuevoBuscador(v, ""), AlVer: func(func(*ComoSeVe)) {}, Grupos: Agrupar(fotosDePrueba(3), AgruparMes, v.T)})
+	})
+	if len(cab.Acciones) != 2 {
+		t.Fatalf("la cabecera de la galería lleva %d mandos y son el buscador y el «…»", len(cab.Acciones))
 	}
-	if bloques[1].Obj != buscador {
-		t.Fatalf("a 390 px el buscador debe ir antes de las acciones (bloque[1]=%T)", bloques[1].Obj)
+	if ancho := cab.Acciones[0].MinSize().Width + tema.Espacio(2) + cab.Acciones[1].MinSize().Width; ancho > 390-2*MargenPagina {
+		t.Errorf("el buscador y el «…» piden %v y en 390 quedan %v", ancho, 390-2*MargenPagina)
 	}
 
 	// 2. Cabecera del visor < lg usa TiraDeslizable con difuminado condicional ("bg").

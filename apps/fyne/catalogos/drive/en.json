@@ -223,7 +223,7 @@
     "other": "Could not finish the move; {count} items had already been moved."
   },
   "files.new": "New",
-  "files.new.bases": "Sytue Bases view",
+  "files.new.bases": "Sytue Dashboards view",
   "files.new.document": "Document",
   "files.new.folder": "Folder",
   "files.new.presentation": "Presentation",

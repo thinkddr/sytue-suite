@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 
+	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
@@ -139,7 +140,7 @@ func (e *Editor) claveProteger() string {
 // campoClave es `Clave`: un campo de contraseña que entrega lo escrito con Intro o al salir de
 // él, y se vacía.
 func (e *Editor) campoClave(rotulo string, entregar func(string)) fyne.CanvasObject {
-	campo := ui.NuevaEntrada(rotulo).ConPropia(campoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
+	campo := ui.NuevaEntrada(rotulo).ConPropia(editor.CampoCelda(ui.SueloTactil(altoCelda), tema.Espacio(1)))
 	campo.Rotulo, campo.Ancho, campo.Radio = rotulo, anchoClave, tema.RadioSM
 	campo.Contrasena(true)
 	if e.ctx.SoloLectura {
@@ -173,13 +174,13 @@ func (e *Editor) campoClave(rotulo string, entregar func(string)) fyne.CanvasObj
 func (e *Editor) panelProteger() fyne.CanvasObject {
 	ro, p := e.ctx.SoloLectura, e.m.Proteccion
 	objs := []fyne.CanvasObject{ui.NuevoRotulo(e.t("slides.protect"), tema.TextoXS, ui.SemiNegrita, "text")}
-	boton := func(clave string, f func()) *botonPanel {
-		b := nuevoBotonPanel(iconos.EdNinguno, e.t(clave), e.t(clave), f)
+	boton := func(clave string, f func()) *editor.BotonPanel {
+		b := editor.NuevoBotonPanel(iconos.EdNinguno, e.t(clave), e.t(clave), f)
 		b.Inerte = ro
 		return b
 	}
 	if p == nil {
-		return panelEnFila(append(objs, e.campoClave(e.t("slides.protect.password"), e.Proteger),
+		return editor.PanelEnFila(append(objs, e.campoClave(e.t("slides.protect.password"), e.Proteger),
 			boton("slides.protect.on", func() { e.Proteger("") }))...)
 	}
 	puede := e.autorizado() && !ro
@@ -206,5 +207,5 @@ func (e *Editor) panelProteger() fyne.CanvasObject {
 	case verdad(p.TieneClave):
 		objs = append(objs, e.campoClave(e.t("slides.protect.unlock"), e.Desbloquear))
 	}
-	return panelEnFila(objs...)
+	return editor.PanelEnFila(objs...)
 }

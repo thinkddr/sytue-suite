@@ -61,6 +61,11 @@ type CabeceraApp struct {
 	// Glifo es el icono del catálogo que la cabecera TIÑE, como la web: el `<span
 	// class="text-text-muted">` de SectionHeader le da `currentColor`. Gana a Icono.
 	Glifo *iconos.Dibujo
+	// Vuelta es el botón de volver a la página de la que cuelga esta (un `IconButton` en el
+	// `icon` de SectionHeader). Gana a los otros dos y, al revés que ellos, mide LO SUYO: va
+	// centrado en la caja del icono y la rebasa, como en la web. Encogido a la caja, su
+	// diana se quedaba en 20.
+	Vuelta fyne.CanvasObject
 	// Acciones son los botones de la derecha, separados por `gap-2`.
 	Acciones []fyne.CanvasObject
 	// Ancho es el que se usa para DECLARAR el alto, que con `flex-wrap` depende del
@@ -101,7 +106,7 @@ func (c *CabeceraApp) tituloVisible() string {
 			// contado, la franja reservaba la línea vacía aunque luego no se pintara.
 			l = lienzoConBarraUnica()
 		}
-		if l != nil && l.Size().Width < Estrecho {
+		if l != nil && AreaUtil(l).Width < Estrecho {
 			return ""
 		}
 	}
@@ -176,6 +181,9 @@ type filaAcciones struct {
 // marca es lo que va a la izquierda del título: el glifo que tiñe la cabecera o el
 // objeto que trae su color.
 func (c *CabeceraApp) marca() fyne.CanvasObject {
+	if c.Vuelta != nil {
+		return c.Vuelta
+	}
 	if c.Glifo != nil {
 		return c.Glifo.Objeto()
 	}
@@ -335,7 +343,7 @@ func (c *CabeceraApp) CreateRenderer() fyne.WidgetRenderer {
 	if o := c.marca(); o != nil {
 		r.objetos = append(r.objetos, o)
 	}
-	if c.Glifo != nil {
+	if c.Glifo != nil && c.Vuelta == nil {
 		c.Glifo.Tenir("text-muted", v)
 	}
 	r.objetosFijos = len(r.objetos)
@@ -420,7 +428,10 @@ func (r *cabeceraRenderer) Layout(t fyne.Size) {
 	if o := c.marca(); o != nil {
 		// `grid h-5 w-5 place-items-center`: el glifo, a su tamaño, centrado en la caja.
 		m := fyne.NewSize(CajaIcono, CajaIcono)
-		if c.Glifo != nil {
+		switch {
+		case c.Vuelta != nil:
+			m = c.Vuelta.MinSize()
+		case c.Glifo != nil:
 			m = c.Glifo.Medida()
 		}
 		o.Move(fyne.NewPos(x+(CajaIcono-m.Width)/2, y1+(rep.linea1-m.Height)/2))

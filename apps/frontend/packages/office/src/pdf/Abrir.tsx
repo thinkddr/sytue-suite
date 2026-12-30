@@ -17,7 +17,7 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { enCampoDeTexto, haySuperposicionAbierta } from '@sytue/ui';
 import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
 import { docsT } from '../i18n';
-import { abrirRepositorioCifrado } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado } from '@sytue/shell/drive-boveda';
 import type { AbrirDrive, CrearMotor } from './EstudioBoveda';
 import {
   guardarCopiadoEnBoveda,

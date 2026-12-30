@@ -10,10 +10,12 @@
  * las macros) importaba el lienzo de diapositivas entero. El lienzo publica aquí lo
  * suyo al montarse; `SlidesCanvas` reexporta todo, para quien ya lo importaba de allí.
  */
-import type { DocsKey } from '../../i18n/index';
+import type { DocsKey, DocsT } from '../../i18n/index';
 import type { EditorIconName } from '../icons';
 import { recordStep } from '../macros';
-import type { ConnectorKind, Slide, SlideShape, SlideSize, SmartArtLayout } from '../types';
+import type { Aviso } from './accesibilidad';
+import type { AnclaDiapo } from './anclaDiapo';
+import type { ConnectorKind, Slide, SlideSize, SmartArtLayout } from '../types';
 
 /* ---------- Comandos de la pestaña InicioSlides / Insertar / Vista ---------- */
 
@@ -26,6 +28,8 @@ export type SlidesCommand =
   | 'smartart'
   | 'media'
   | 'patron'
+  | 'reutilizar' // abre «Reutilizar diapositivas» (otra presentación o un fichero)
+  | 'seccion' // empieza una sección en la diapositiva activa, o cambia el nombre de la que empieza ahí
   | 'organizar' // value: op de organización (ver ORGANIZE_OPS)
   | 'formatPainter' // se lleva el formato del objeto y lo pinta en el siguiente que se elija; otra vez, lo suelta
   | 'objeto' // abre o cierra el panel «Formato del objeto»
@@ -40,7 +44,9 @@ export type SlidesMobileAction =
   | 'duplicar'
   | 'ocultar'
   | 'eliminar'
+  | 'ir' // value: el id de la diapositiva a la que ir
   | 'cajaTexto'
+  | 'ecuacion' // value: el HTML de una ecuación, que va sola en una caja nueva
   | 'notas'
   | 'tema'
   | 'fondo'
@@ -98,9 +104,19 @@ export interface SlidesSelectionSnapshot {
   hasGroup: boolean;
   /** Hay alguna imagen o forma, que son las que se voltean. */
   canFlip: boolean;
+  /** Dos formas o más que se pueden unir, restar… */
+  canMerge: boolean;
+  /** El id de la principal. */
+  box: string | null;
 }
 
-let slidesSelSnapshot: SlidesSelectionSnapshot = { count: 0, hasGroup: false, canFlip: false };
+let slidesSelSnapshot: SlidesSelectionSnapshot = {
+  count: 0,
+  hasGroup: false,
+  canFlip: false,
+  canMerge: false,
+  box: null,
+};
 
 /** Última instantánea publicada por el SlidesCanvas montado. ponytail: variable
  *  de módulo (un único lienzo montado por documento, igual que
@@ -133,6 +149,28 @@ export function getDiapositivas(): readonly Slide[] {
 }
 export function publicarDiapositivas(slides: readonly Slide[]): void {
   slidesSnapshot = slides;
+}
+
+/** El ancla de un comentario en la diapositiva activa; null sin lienzo. */
+export function anclaDeLaActiva(t: DocsT): AnclaDiapo | null {
+  const n = slidesMetaSnapshot.activeIndex;
+  const s = slidesSnapshot[n];
+  return s ? { slide: s.id, text: t('slides.number', { n: n + 1 }) } : null;
+}
+
+/** El comprobador de accesibilidad del lienzo montado, para su panel: qué hay por revisar (con su
+ *  nombre ya escrito), ir a un sitio y corregirlo. Sin lienzo, `null`. */
+export interface RevisorDeDiapos {
+  revisar: () => (Aviso & { nombre: string })[];
+  ir: (a: Aviso) => void;
+  corregir: (a: Aviso) => void;
+}
+let revisor: RevisorDeDiapos | null = null;
+export function getRevisor(): RevisorDeDiapos | null {
+  return revisor;
+}
+export function publicarRevisor(r: RevisorDeDiapos | null): void {
+  revisor = r;
 }
 
 /** Los diseños vigentes (id y nombre) para el selector «Disposición» del ribbon, que no ve
@@ -169,6 +207,8 @@ export interface SlidesMobileMeta {
   objectOpen: boolean;
   /** Alguna diapositiva lleva su tiempo ensayado. */
   rehearsed: boolean;
+  /** Al presentar se salta alguna, por oculta. */
+  skipsHidden: boolean;
   /** Lleva imagen de fondo. */
   backgroundImage: boolean;
 }
@@ -184,6 +224,7 @@ const DEFAULT_SLIDES_META: SlidesMobileMeta = {
   painter: false,
   objectOpen: false,
   rehearsed: false,
+  skipsHidden: false,
   backgroundImage: false,
 };
 
@@ -211,22 +252,6 @@ export const SLIDE_LAYOUTS: { id: SlideLayoutId; labelKey: DocsKey }[] = [
   { id: 'titulo', labelKey: 'slides.layout.title' },
   { id: 'titulo-cuerpo', labelKey: 'slides.layout.titleBody' },
   { id: 'dos-columnas', labelKey: 'slides.layout.twoColumns' },
-];
-
-/** Las formas (fuente única para Insertar; el id es también el nombre del icono).
- *  Núcleo + ampliación (fase Slides-Conectores + más formas). */
-export const SLIDE_SHAPES: readonly { id: SlideShape; labelKey: DocsKey }[] = [
-  { id: 'rect', labelKey: 'slides.shape.rect' },
-  { id: 'ellipse', labelKey: 'slides.shape.ellipse' },
-  { id: 'line', labelKey: 'slides.shape.line' },
-  { id: 'arrow', labelKey: 'slides.shape.arrow' },
-  { id: 'triangle', labelKey: 'slides.shape.triangle' },
-  { id: 'diamond', labelKey: 'slides.shape.diamond' },
-  { id: 'pentagon', labelKey: 'slides.shape.pentagon' },
-  { id: 'hexagon', labelKey: 'slides.shape.hexagon' },
-  { id: 'star', labelKey: 'slides.shape.star' },
-  { id: 'cylinder', labelKey: 'slides.shape.cylinder' },
-  { id: 'callout', labelKey: 'slides.shape.callout' },
 ];
 
 /** Los tres tipos de conector (fuente única para Insertar y la mini-barra). */

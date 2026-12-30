@@ -7,6 +7,8 @@ import (
 	"math"
 	"slices"
 	"sort"
+
+	"git.sytue.eu/sytue/one/apps/fyne/editor/dibujo"
 )
 
 // Organizar objetos: `slides/organize.ts`, pura. Todo trabaja en % del lienzo sobre las
@@ -19,7 +21,7 @@ type rect struct{ x, y, w, h float64 }
 func rectDe(c Caja) rect { return rect{c.X, c.Y, c.W, c.H} }
 
 // r3 redondea a milésimas, como la web.
-func r3(n float64) float64 { return redondoJS(n*1000) / 1000 }
+func r3(n float64) float64 { return dibujo.R3(n) }
 
 // acotarPos es `clampPos`: la caja no se sale por ningún borde.
 func acotarPos(v, tam float64) float64 { return min(100-tam, max(0, v)) }

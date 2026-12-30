@@ -352,11 +352,7 @@
     "other": "Personnaliser · {count} masquées"
   },
   "launcher.disabled": "Désactivé",
-  "launcher.greeting.afternoon": "Bon après-midi",
-  "launcher.greeting.evening": "Bonsoir",
-  "launcher.greeting.morning": "Bonjour",
   "launcher.heading": "Vos applications",
-  "launcher.more": "Plus",
   "launcher.noActivity": "Aucune activité récente",
   "launcher.orgOnlyHelp": "En savoir plus",
   "launcher.orgOnlyHelpAria": "En savoir plus sur {name}",

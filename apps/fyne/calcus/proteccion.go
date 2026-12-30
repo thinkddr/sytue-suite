@@ -324,10 +324,12 @@ func (l *Libro) rangoBloqueado(c1, f1, c2, f2 int) bool {
 var (
 	cmdsContenido = map[editor.Comando]bool{
 		CmdPegar: true, CmdDuplicados: true, CmdTextoCols: true, CmdCombinar: true, CmdSubtotal: true,
-		CmdDinamica: true, CmdDinamicaAct: true, CmdDinamicaQuitarla: true,
+		CmdDinamica: true, CmdDinamicaAct: true, CmdDinamicaQuitarla: true, CmdDinamicaDetalle: true,
+		CmdDinamicaAgrupar: true, CmdDinamicaSoltar: true,
 		CmdObjetivo: true, CmdSolver: true, CmdTablaDatos: true, CmdEscAplicar: true, CmdEscInforme: true,
 		CmdRellenar: true, CmdTablaAnadir: true, CmdBloque: true, CmdLimpiarTexto: true, CmdAutosuma: true,
 		CmdPegadoEspecial: true, CmdSerie: true, CmdDatosExternos: true,
+		CmdRellenoRapido: true, CmdAnalisisRapido: true, CmdConsolidar: true, CmdFiltroAvanzado: true,
 	}
 	cmdsFormato = map[editor.Comando]bool{
 		CmdFormatoNum: true, CmdDecimales: true, CmdEstilo: true, CmdBordes: true, CmdQuitarEstil: true, CmdAlinear: true,
@@ -359,6 +361,8 @@ var (
 		CmdMiniQuitar:    func(p *Proteccion) bool { return p.Objects },
 		CmdSegAnadir:     func(p *Proteccion) bool { return p.Objects },
 		CmdCasilla:       func(p *Proteccion) bool { return p.Objects },
+		CmdImagen:        func(p *Proteccion) bool { return p.Objects },
+		CmdForma:         func(p *Proteccion) bool { return p.Objects },
 	}
 )
 

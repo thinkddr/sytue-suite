@@ -239,9 +239,9 @@ type bandaPatron struct {
 	widget.BaseWidget
 	fila     *fyne.Container
 	elegir   *editor.SelectorCinta
-	nombre   *campoCorto // nil editando el patrón
-	acciones []*botonPanel
-	cerrar   *botonPanel
+	nombre   *editor.CampoCorto // nil editando el patrón
+	acciones []*editor.BotonPanel
+	cerrar   *editor.BotonPanel
 }
 
 // claveBandaPatron es la forma de la banda: se rehace solo cuando cambia, para no quitarle el
@@ -265,8 +265,8 @@ func (e *Editor) bandaDelPatron() *bandaPatron {
 
 func (e *Editor) nuevaBandaPatron() *bandaPatron {
 	ro, ds := e.ctx.SoloLectura, e.m.Disenos(e.t)
-	boton := func(i iconos.Ed, clave string, inerte bool, f func()) *botonPanel {
-		b := nuevoBotonPanel(i, e.t(clave), e.t(clave), f)
+	boton := func(i iconos.Ed, clave string, inerte bool, f func()) *editor.BotonPanel {
+		b := editor.NuevoBotonPanel(i, e.t(clave), e.t(clave), f)
 		b.Contorno, b.Inerte = true, inerte
 		return b
 	}
@@ -283,11 +283,11 @@ func (e *Editor) nuevaBandaPatron() *bandaPatron {
 		ops = append(ops, editor.Opcion{Valor: d.ID, Rotulo: cmp.Or(d.Nombre, d.ID)})
 	}
 	b.elegir = e.selectorPanel(e.t("slides.layout.editing"), tema.Espacio(44), ops, e.diseno, false, e.ElegirDiseno)
-	barra := []fyne.CanvasObject{campoRotulado(e.t("slides.layout.editing"), b.elegir)}
+	barra := []fyne.CanvasObject{editor.CampoRotulado(e.t("slides.layout.editing"), b.elegir)}
 	lleno := ro || len(ds) >= MaxDisenos
-	b.acciones = []*botonPanel{boton(iconos.EdMas, "slides.layout.new", lleno, e.NuevaDisposicion)}
+	b.acciones = []*editor.BotonPanel{boton(iconos.EdMas, "slides.layout.new", lleno, e.NuevaDisposicion)}
 	if id := e.diseno; id != "" {
-		b.nombre = e.nuevoCampoCorto(e.t("slides.layout.name"), "", e.m.diseno(id, e.t).Nombre, tema.Espacio(40), false,
+		b.nombre = e.piezas().CampoCorto(e.t("slides.layout.name"), "", e.m.diseno(id, e.t).Nombre, tema.Espacio(40), false,
 			func(s string) (string, bool) {
 				s = recortarNombre(s)
 				e.cambiarLigero("", func() { e.m.RenombrarDiseno(id, s) })
@@ -296,7 +296,7 @@ func (e *Editor) nuevaBandaPatron() *bandaPatron {
 				e.refrescarCinta() // «Disposición» la enseña con su nombre
 				return s, true
 			})
-		barra = append(barra, b.nombre.campo)
+		barra = append(barra, b.nombre.Campo)
 		b.acciones = append(b.acciones, boton(iconos.EdDiapoNueva, "slides.layout.duplicate", lleno, e.DuplicarDisposicion),
 			boton(iconos.EdPapelera, "slides.layout.delete", ro, e.EliminarDisposicion))
 	}

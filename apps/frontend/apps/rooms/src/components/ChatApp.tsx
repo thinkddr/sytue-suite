@@ -66,7 +66,8 @@ import { borradosPendientes } from '../lib/borradoPendiente.js';
 import { buscarFecha } from '../lib/irAFecha.js';
 import type { Recordatorio } from '../lib/recordatorios.js';
 import { DialogoRecordatorio, PanelDeRecordatorios, useRecordatorios } from './Recordatorios.js';
-import { GuardarCifradoEnDrive } from './Attachments.js';
+import { CalentarDriveCifrado, GuardarCifradoEnDrive } from './Attachments.js';
+import { calentarDriveCifrado } from '@sytue/shell/drive-boveda';
 import { IrAFecha } from './IrAFecha.js';
 import { ultimoEditable } from '../lib/editarUltimo.js';
 import { anotarRespuesta, deshacerRespuesta, esDifundida } from '../lib/hilos.js';
@@ -5453,10 +5454,14 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
     },
     [user.id, user.tenant],
   );
+  const calentarDrive = useCallback(
+    () => calentarDriveCifrado(user.id, user.tenant),
+    [user.id, user.tenant],
+  );
   const conContextos = (hijos: JSX.Element): JSX.Element => (
     <CanalesCitados.Provider value={canalesCitados}>
       <GuardarCifradoEnDrive.Provider value={guardarCifrado}>
-        {hijos}
+        <CalentarDriveCifrado.Provider value={calentarDrive}>{hijos}</CalentarDriveCifrado.Provider>
       </GuardarCifradoEnDrive.Provider>
     </CanalesCitados.Provider>
   );
@@ -5481,9 +5486,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
       {/* Sidebar oscura de canales + vista de canal (layout canonico bajo la
           topbar de la shell; misma geometria que AppShell). En <768px la sidebar es un
           drawer sobre overlay (Ola 18); en ≥768px va en flujo, como siempre. */}
-      {/* `sytue-frame` y `sytue-sheet` (en el `main`): el marco y la hoja de la forma
-          «Marco», como en AppShell. En «Carril» no hacen nada. */}
-      <div class="sytue-frame sytue-safe-workspace bg-bg text-text flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0">
+      <div class="sytue-safe-workspace bg-bg text-text flex h-[calc(100dvh-var(--spacing-topbar))] min-h-0">
         {drawerOpen ? (
           // EMPIEZA BAJO EL TOPBAR: con `inset-0` el velo cubría la barra
           // superior de la Sytue Shell —buscador, selector de apps y cuenta—,
@@ -5524,21 +5527,11 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
         <main
           id="contenido"
           tabIndex={-1}
-          class="sytue-sheet relative flex min-w-0 flex-1 focus-visible:outline-none"
+          class="relative flex min-w-0 flex-1 focus-visible:outline-none"
         >
           {/* En móvil, con un panel RHS abierto, el canal se oculta para que el RHS ocupe
               la pantalla completa; en ≥768px conviven lado a lado como siempre. */}
-          {/* LAS ESQUINAS DE LA HOJA: la hoja no recorta, así que las redondea lo de
-              dentro (ver AppShell). Aquí son dos columnas de alto fijo con su propio
-              desplazamiento, y cada una recorta a su caja: la del canal toca las cuatro
-              esquinas, o solo las de la izquierda con un panel abierto a su lado. */}
-          <div
-            class={cx(
-              'sytue-sheet-corners marco:overflow-clip flex min-w-0 flex-1',
-              (threadRoot || rhsView) &&
-                'max-md:hidden md:[--sytue-sheet-br:0px] md:[--sytue-sheet-tr:0px]',
-            )}
-          >
+          <div class={cx('flex min-w-0 flex-1', (threadRoot || rhsView) && 'max-md:hidden')}>
             {channelPanel}
           </div>
           {threadRoot ? (
@@ -5774,7 +5767,7 @@ export function ChatApp({ user, hubBaseUrl, locale }: Props): JSX.Element {
           ) : null}
 
           {call ? (
-            <div class="sytue-sheet-corners bg-neutral-1000 marco:overflow-clip absolute inset-0 z-40">
+            <div class="bg-neutral-1000 absolute inset-0 z-40">
               <Suspense
                 fallback={
                   <div class="bg-neutral-1000 grid h-full place-items-center">

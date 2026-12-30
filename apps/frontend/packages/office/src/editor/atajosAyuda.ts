@@ -27,6 +27,11 @@ import { pestanasDe, type RibbonTabId } from './pestanas';
  * con los nombres de tecla del idioma («Strg+Umschalt+X», «Ctrl+Mayús+X»).
  */
 export function textoAtajo(keys: string, t: DocsT, mac: boolean = esMac()): string {
+  // «Control+» es la tecla Control también en el Mac (⌃): ⌘+Espacio y ⌘Q son del sistema.
+  if (keys.startsWith('Control+')) {
+    const resto = keys.slice('Control+'.length);
+    return mac ? `⌃${resto.replace(/Shift\+/g, '⇧')}` : textoAtajo(`Ctrl+${resto}`, t, false);
+  }
   if (mac)
     return atajoDelSistema(keys, true)
       .replace(/Shift\+/g, '⇧')
@@ -88,10 +93,20 @@ export const ATAJOS_DE_DOCUS: readonly FilaDeAyuda[] = [
   { keys: 'Ctrl+Shift+C', labelKey: 'wordcount.title' },
 ];
 
-/** Los del texto del folio que no son del registro porque no llevan Ctrl: Mayús+F3 alterna
- *  las mayúsculas de lo elegido (`canvas/atajos.ts`). En la hoja de Docus, tras los suyos. */
+/** El del marco que solo atiende Diapos: Ctrl/⌘+P abre «Imprimir la presentación»; en los demás es
+ *  del navegador. */
+export const ATAJOS_DE_DIAPOS: readonly FilaDeAyuda[] = [
+  { keys: 'Ctrl+P', labelKey: 'shortcut.print' },
+];
+
+/** Los del texto del folio que no son del registro porque no llevan Ctrl: Mayús+F3 alterna las mayúsculas
+ *  de lo elegido (`canvas/atajos.ts`), y Tab, lo de `canvas/teclaTab.ts`. En la hoja de Docus, tras los
+ *  suyos. */
 export const ATAJOS_DEL_TEXTO: readonly FilaDeAyuda[] = [
   { keys: 'Shift+F3', labelKey: 'shortcut.cycleCase' },
+  { keys: 'Tab', labelKey: 'shortcut.tab' },
+  { keys: 'Shift+Tab', labelKey: 'shortcut.shiftTab' },
+  { keys: 'Esc', labelKey: 'shortcut.leaveText' },
 ];
 
 /**
@@ -140,6 +155,7 @@ export function gruposDeAtajos(
       atajos: [
         ...ATAJOS_DEL_MARCO,
         ...(kind === 'document' ? [...ATAJOS_DE_DOCUS, ...ATAJOS_DEL_TEXTO] : []),
+        ...(kind === 'presentation' ? ATAJOS_DE_DIAPOS : []),
       ].map(fila),
     },
     ...atajosDelRegistro(kind).map((g) => ({

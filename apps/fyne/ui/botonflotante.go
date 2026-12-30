@@ -46,18 +46,6 @@ var LadoBotonFlotante = tema.Espacio(14)
 // MargenBotonFlotante es el `right-4` y el `bottom-[max(1rem,…)]`.
 var MargenBotonFlotante = tema.Espacio(4)
 
-// MargenFlotanteEn es lo que el botón se separa de la esquina de una ventana de `ancho`:
-// el margen, DENTRO de la hoja. En «Marco» y desde `Estrecho` la hoja flota a `sheet-gap`
-// del borde (`+var(--sytue-sheet-gap)` en BotonFlotante.tsx), y sin sumarlo el botón
-// quedaba a caballo entre la hoja y el marco, medio fundido con un marco que es del mismo
-// color que él. En «Carril» y en el teléfono la hoja va a sangre y no suma nada.
-func MargenFlotanteEn(ancho float32) float32 {
-	if tema.EsMarco() && ancho >= Estrecho {
-		return MargenBotonFlotante + tema.Forma("sheet-gap")
-	}
-	return MargenBotonFlotante
-}
-
 // NuevoBotonFlotante crea el «+» con su nombre accesible: lo que crea.
 func NuevoBotonFlotante(rotulo string, alPulsar func()) *BotonFlotante {
 	b := &BotonFlotante{}
@@ -214,8 +202,8 @@ func (CapaFlotante) MinSize([]fyne.CanvasObject) fyne.Size { return fyne.NewSize
 // Layout coloca el botón en la esquina, o lo esconde en el detalle o bajo el cajón.
 func (CapaFlotante) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	for _, o := range objs {
-		m, margen := o.MinSize(), MargenFlotanteEn(t.Width)
-		pos := fyne.NewPos(t.Width-margen-m.Width, t.Height-margen-m.Height)
+		m := o.MinSize()
+		pos := fyne.NewPos(t.Width-MargenBotonFlotante-m.Width, t.Height-MargenBotonFlotante-m.Height)
 		esconder(o, detalleALaVista(o) || cajonTapaFlotante(o, pos.X))
 		o.Move(pos)
 		o.Resize(m)

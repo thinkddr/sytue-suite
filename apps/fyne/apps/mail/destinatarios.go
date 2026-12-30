@@ -26,9 +26,9 @@ func (t *TarjetaMensaje) destinatarios() int {
 	return len(t.Mensaje.Para) + len(t.Mensaje.CC) + len(t.Mensaje.CCO)
 }
 
-// anchoDeLinea es lo que tienen las líneas de la cabecera entre el avatar y el galón.
+// anchoDeLinea es lo que tienen «Para» y «CC»: desde el avatar hasta el margen, bajo el galón.
 func (t *TarjetaMensaje) anchoDeLinea() float32 {
-	return t.ancho - 2*(t.bordeX()+t.margenX()) - ui.MedidaAvatar(t.talla()).Width - 2*HuecoTarjetas - TallaGalon
+	return t.ancho - 2*(t.bordeX()+t.margenX()) - ui.MedidaAvatar(t.talla()).Width - HuecoTarjetas
 }
 
 // masDirecciones dice si hay que ofrecer la flecha: son más de tres, o alguna línea no cabe.
@@ -43,7 +43,7 @@ func (t *TarjetaMensaje) masDirecciones() bool {
 		return false
 	}
 	for _, l := range t.lineasCabecera()[1:] {
-		if ui.Medir(l, tema.TextoSM, ui.Normal).Width > t.anchoDeLinea() {
+		if ui.Medir(l, letraDestinatarios, ui.Normal).Width > t.anchoDeLinea() {
 			return true
 		}
 	}
@@ -63,8 +63,8 @@ func (t *TarjetaMensaje) alternarDirecciones() {
 	}
 }
 
-// ladoFlecha son 28, y con el dedo 44.
-func ladoFlecha() float32 { return ui.SueloTactil(tema.Espacio(7)) }
+// ladoFlecha son 24, y con el dedo 44.
+func ladoFlecha() float32 { return ui.SueloTactil(tema.Espacio(6)) }
 
 func (r *tarjetaRenderer) pintarFlecha() {
 	hay := r.t.masDirecciones()
@@ -79,16 +79,16 @@ func (r *tarjetaRenderer) pintarFlecha() {
 	r.flecha.Rotulo, r.flecha.Icono = r.t.L.T.T(clave, nil), icono
 }
 
-// colocarFlecha la pone a la derecha de la línea de «Para», bajo el galón de la tarjeta; esa
-// línea y las de debajo se cortan antes de ella.
-func (r *tarjetaRenderer) colocarFlecha(derecha float32) {
+// colocarFlecha la pone al final de la línea de «Para», que acaba antes de ella, y devuelve
+// dónde.
+func (r *tarjetaRenderer) colocarFlecha(derecha float32) float32 {
 	if !r.flecha.Visible() {
-		return
+		return derecha
 	}
 	lado := ladoFlecha()
-	y := tema.Borde + RellenoTarjeta + tema.TextoRaiz.Linea + tema.TextoSM.Linea*1.5 - lado/2
-	r.flecha.Move(fyne.NewPos(derecha-(lado+TallaGalon)/2, y))
+	r.flecha.Move(fyne.NewPos(derecha-lado, tema.Borde+r.t.altoBotonTarjeta()+(letraDestinatarios.Linea-lado)/2))
 	r.flecha.Resize(fyne.NewSize(lado, lado))
+	return derecha - lado - tema.Espacio(1)
 }
 
 // direcciones es el campo de solo lectura con todas.
@@ -99,14 +99,14 @@ type direcciones struct {
 
 func nuevasDirecciones(texto string) *direcciones {
 	d := &direcciones{campo: ui.NuevaAreaTexto(""), texto: texto}
-	d.campo.Propia = &ui.CampoPropio{Texto: tema.TextoSM, Tinta: "text-muted", Plano: true}
+	d.campo.Propia = &ui.CampoPropio{Texto: letraDestinatarios, Tinta: "text-subtle", Plano: true}
 	d.campo.PonerTexto(texto)
 	d.campo.SoloLectura(true)
 	return d
 }
 
 func (d *direcciones) alto(ancho float32) float32 {
-	d.campo.Filas = len(repartirPre(d.texto, tema.TextoSM, ui.Normal, ancho-tema.Espacio(2)))
+	d.campo.Filas = len(repartirPre(d.texto, letraDestinatarios, ui.Normal, ancho-tema.Espacio(2)))
 	return d.campo.MinSize().Height + tema.Espacio(1) // el rabo de la «g» de la última línea
 }
 

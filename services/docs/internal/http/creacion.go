@@ -4,6 +4,7 @@
 package http
 
 import (
+	"log/slog"
 	"net/http"
 	"strings"
 
@@ -23,6 +24,8 @@ type semillaDeCreacion struct {
 	// para anotarlo en su registro cuando el documento se cree.
 	usoDoc     string
 	usoVersion int
+	// mediosDe es el documento del que salen los medios que cita el contenido (medios.go).
+	mediosDe string
 }
 
 // semillaDeCreacion resuelve la plantilla pedida —de la galería de Sytue o de la
@@ -52,7 +55,7 @@ func (h *Handler) semillaDeCreacion(r *http.Request, req createDocumentReq, sour
 	if idOrg, esDeOrg := strings.CutPrefix(clave, prefijoPlantillaOrg); esDeOrg {
 		// De la biblioteca de la organización: se copia el contenido de la versión.
 		info, sem.usoVersion, sem.ops, err = h.desdePlantillaOrg(r, idOrg, req.TemplateVersion)
-		sem.usoDoc = idOrg
+		sem.usoDoc, sem.mediosDe = idOrg, idOrg
 	} else {
 		var op domain.Op
 		info, op, err = h.desdePlantilla(clave, req.Locale)
@@ -95,7 +98,7 @@ func (h *Handler) semillaDeCopia(r *http.Request, sem semillaDeCreacion, origen 
 	if err != nil {
 		return sem, err
 	}
-	sem.kind = doc.Kind
+	sem.kind, sem.mediosDe = doc.Kind, origen
 	if sem.titulo == "" {
 		sem.titulo = doc.Title
 	}
@@ -106,6 +109,23 @@ func (h *Handler) semillaDeCopia(r *http.Request, sem semillaDeCreacion, origen 
 		}
 	}
 	return sem, nil
+}
+
+// copiarMedios lleva al documento recién creado los audios que cita, del documento del que
+// nace. Si no se puede, el documento va a la papelera y se dice: una copia sin voz pasaría por
+// buena hasta el día de presentarla.
+func (h *Handler) copiarMedios(r *http.Request, sem semillaDeCreacion, doc *domain.Document, subj domain.Subject) error {
+	ids := domain.MediosDe(sem.kind, sem.estado)
+	if len(ids) == 0 || sem.mediosDe == "" || h.medios == nil {
+		return nil
+	}
+	err := h.medios.copiar(r.Context(), sem.mediosDe, doc.ID, subj.Sub, ids)
+	if err != nil {
+		if errBorrar := h.svc.Delete(r.Context(), subj, doc.ID); errBorrar != nil {
+			slog.WarnContext(r.Context(), "docs: no se pudo retirar la copia sin sus medios", "doc", doc.ID, "error", errBorrar)
+		}
+	}
+	return err
 }
 
 // aplicarTemaAlCrear añade a la semilla la operación del tema pedido (`theme`), si lo hay.

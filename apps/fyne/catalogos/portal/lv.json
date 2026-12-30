@@ -359,11 +359,7 @@
     "other": "Pielāgot · {count} paslēptas"
   },
   "launcher.disabled": "Atspējota",
-  "launcher.greeting.afternoon": "Labdien",
-  "launcher.greeting.evening": "Labvakar",
-  "launcher.greeting.morning": "Labrīt",
   "launcher.heading": "Jūsu lietotnes",
-  "launcher.more": "Vairāk",
   "launcher.noActivity": "Nav nesenu darbību",
   "launcher.orgOnlyHelp": "Uzzināt vairāk",
   "launcher.orgOnlyHelpAria": "Uzzināt vairāk: {name}",

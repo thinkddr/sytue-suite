@@ -320,7 +320,7 @@ export const ro: AppCatalog<typeof en> = {
   'files.doc.created': 'Documentul a fost creat.',
   'files.doc.createdWhere': 'Îl găsiți în „Documente”, în bara laterală.',
   'files.doc.failed': 'Documentul nu a putut fi creat.',
-  'files.new.bases': 'Vizualizare Sytue Bases',
+  'files.new.bases': 'Vizualizare Sytue Dashboards',
   'files.bases.prompt':
     'Lipiți tokenul unei conexiuni doar pentru citire acordate pentru Sytue Drive. Vizualizarea va fi salvată în acest dosar ca CSV.',
   'files.bases.confirm': 'Exportă aici',

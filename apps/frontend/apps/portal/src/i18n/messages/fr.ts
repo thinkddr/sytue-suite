@@ -135,10 +135,6 @@ export const fr: AppCatalog<typeof en> = {
 
   // --- Lanzador ----------------------------------------------------------
   'launcher.heading': 'Vos applications',
-  'launcher.greeting.morning': 'Bonjour',
-  'launcher.greeting.afternoon': 'Bon après-midi',
-  'launcher.greeting.evening': 'Bonsoir',
-  'launcher.more': 'Plus',
   'launcher.apps': 'Applications',
   'launcher.connected': 'Connecté',
   'launcher.appAria': '{name} — {description}',

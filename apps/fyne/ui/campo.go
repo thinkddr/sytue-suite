@@ -201,8 +201,8 @@ func colorCampo(t Tintas, invalido, encima, inerte bool, detras color.NRGBA) (re
 // `on-chrome-muted` teñía TODO el campo de #b5c4cb, que es la queja del dueño. Ahora
 // los dos colores van compuestos sobre la superficie y son opacos.
 //
-// Apagado se compone sobre la superficie: lo de detrás es la banda del cromo, que en
-// «Marco» es un degradado de lado a lado y no tiene UN color contra el que mezclar.
+// Apagado se compone también sobre la superficie, no sobre la banda del cromo que tiene
+// detrás.
 func colorCampoCromo(v tema.Variante, invalido, encima, inerte bool) (relleno, borde, texto, pista color.NRGBA) {
 	fondo := tema.Color("surface", v)
 	relleno, borde, texto, _ = colorCampo(Tintas{V: v}, invalido, encima, inerte, fondo)
@@ -352,9 +352,13 @@ func (r *rendererSinBorde) sinBorde() []fyne.CanvasObject {
 }
 
 func (e *editor) FocusGained() {
+	entra := !e.enfocado
 	e.enfocado = true
 	e.Entry.FocusGained()
 	e.alEnfocar(true)
+	if entra {
+		e.elegirAlEntrar()
+	}
 	avisarEscritura(e)
 	sincronizarExclusionTrasFoco(lienzoDe(e))
 }
@@ -380,7 +384,17 @@ func (e *editor) Disabled() bool { return e.Entry.Disabled() || (e.campo != nil 
 // pasa del campo a su editor, y contaba como salir.
 func (e *editor) MouseDown(ev *desktop.MouseEvent) {
 	defer e.campo.sinSalir()()
+	entra := !e.enfocado
 	e.Entry.MouseDown(ev)
+	if entra {
+		e.elegirAlEntrar() // el clic acaba de poner el cursor donde el ratón
+	}
+}
+
+func (e *editor) elegirAlEntrar() {
+	if e.campo != nil && e.campo.ElegirAlEntrar {
+		e.Entry.TypedShortcut(&fyne.ShortcutSelectAll{})
+	}
 }
 
 // TappedSecondary: ver MouseDown.
@@ -679,6 +693,9 @@ type Entrada struct {
 	// MargenDerecho reserva hueco al final de la caja para un mando interior (como el
 	// aspa de vaciado del buscador). Cero usa el margen natural de la talla.
 	MargenDerecho float32
+	// ElegirAlEntrar es `onFocus={(e) => e.currentTarget.select()}`: al entrar, con el teclado o
+	// con el ratón, queda elegido lo que hay y lo que se escriba lo sustituye.
+	ElegirAlEntrar bool
 	// Elipsis es el `text-overflow: ellipsis` del valor: sin el foco, lo escrito que no
 	// cabe acaba en «…» en vez de cortarse a tijera en el borde. Al enfocarlo vuelve el
 	// texto entero, que se desplaza como en un `<input>`. Lo pide el título del editor.
@@ -1157,7 +1174,7 @@ func (e *Entrada) CreateRenderer() fyne.WidgetRenderer {
 }
 
 // radio es el redondeo pedido o el de cualquier campo (`rounded-md`), también el de un
-// buscador: en Marco fueron píldora hasta el 2026-12-20 (docs/design.md §4.3).
+// buscador (docs/design.md §4.3).
 func (e *Entrada) radio() float32 {
 	if e.Radio > 0 {
 		return e.Radio
@@ -1497,19 +1514,11 @@ func (e *Entrada) paleta() func(tema.Variante, bool, bool, bool) (color.NRGBA, c
 	}
 }
 
-func (e *Entrada) esBusquedaModernized() bool {
-	return e.Busqueda && !e.EnCarril && !e.SobreCromo && e.Propia == nil && tema.EsMarco()
-}
-
 // bordePropio es el borde de un campo escrito a mano: su token, fijo, salvo con error.
 func (e *Entrada) bordePropio(borde color.NRGBA, v tema.Variante) color.NRGBA {
 	if p := e.Propia; p != nil && p.Borde != "" && !e.Invalida {
 		t := TintasDe(e, v)
 		return atenuar(t.Color(p.Borde), e.inerte, t.Fondo(e.Sobre))
-	}
-	if e.esBusquedaModernized() && !e.Invalida && !e.encima {
-		t := TintasDe(e, v)
-		return atenuar(t.Color("border-subtle"), e.inerte, t.Fondo(e.Sobre))
 	}
 	return borde
 }
@@ -1519,10 +1528,6 @@ func (e *Entrada) rellenoPropio(relleno color.NRGBA, v tema.Variante) color.NRGB
 	if p := e.Propia; p != nil && p.Relleno != "" {
 		t := TintasDe(e, v)
 		return atenuar(t.Color(p.Relleno), e.inerte, t.Fondo(e.Sobre))
-	}
-	if e.esBusquedaModernized() {
-		t := TintasDe(e, v)
-		return atenuar(t.Color("surface-raised"), e.inerte, t.Fondo(e.Sobre))
 	}
 	return relleno
 }

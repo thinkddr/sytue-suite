@@ -100,6 +100,8 @@ const (
 	FormatPDF      BlobFormat = "pdf"
 	FormatHTML     BlobFormat = "html"
 	FormatMarkdown BlobFormat = "markdown"
+	// FormatMedia no es un formato al que exportar: es un medio del documento (slides_narracion.go).
+	FormatMedia BlobFormat = "media"
 )
 
 // Valid indica si el formato es conocido.

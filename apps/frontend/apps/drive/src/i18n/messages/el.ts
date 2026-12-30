@@ -305,7 +305,7 @@ export const el: AppCatalog<typeof en> = {
   'files.doc.created': 'Το έγγραφο δημιουργήθηκε.',
   'files.doc.createdWhere': 'Θα το βρείτε στα «Έγγραφα», στην πλαϊνή στήλη.',
   'files.doc.failed': 'Δεν ήταν δυνατή η δημιουργία του εγγράφου.',
-  'files.new.bases': 'Προβολή Sytue Bases',
+  'files.new.bases': 'Προβολή Sytue Dashboards',
   'files.bases.prompt':
     'Επικολλήστε το διακριτικό μιας σύνδεσης μόνο για ανάγνωση που έχει παραχωρηθεί στο Sytue Drive. Η προβολή θα αποθηκευτεί σε αυτόν τον φάκελο ως CSV.',
   'files.bases.confirm': 'Εξαγωγή εδώ',

@@ -131,7 +131,7 @@ type celdaPptx struct {
 	hMerge, vMerge bool
 	relleno        pinturaDML
 	rellenoDicho   bool
-	bordes         map[string]pinturaDML // lnL, lnR, lnT, lnB que dice la celda
+	bordes         map[string]bordePptx // lnL, lnR, lnT, lnB que dice la celda
 	anchor         string
 }
 
@@ -193,7 +193,7 @@ const maxColumnasTablaPptx = 200
 // readTc lee una `a:tc` hasta su cierre: su texto, sus celdas combinadas y su aspecto.
 func (p *pptxDec) readTc(se xml.StartElement) celdaPptx {
 	c := celdaPptx{
-		bordes:  map[string]pinturaDML{},
+		bordes:  map[string]bordePptx{},
 		colspan: min(maxColumnasTablaPptx, atoiDefault(attrLocal(se, "gridSpan"), 1)),
 		rowspan: min(1000, atoiDefault(attrLocal(se, "rowSpan"), 1)),
 	}
@@ -216,7 +216,7 @@ func (p *pptxDec) readTc(se xml.StartElement) celdaPptx {
 				continue
 			case strings.HasPrefix(t.Name.Local, "ln") && len(t.Name.Local) == 3:
 				r, _ := p.readLnHasta(t.Name.Local)
-				c.bordes[t.Name.Local] = r
+				c.bordes[t.Name.Local] = bordePptx{r, p.grosorDeLinea(attrLocal(t, "w"))}
 				continue
 			case esRellenoDML(t.Name.Local):
 				c.relleno, c.rellenoDicho = p.relleno(t), true
@@ -301,7 +301,7 @@ func (t tablaPptx) partesDeCelda(r, k, nf, nc int) []string {
 
 // tablaHTML compone la tabla del modelo con el aspecto de cada celda en su CSS.
 func (p *pptxDec) tablaHTML(t tablaPptx) string {
-	estilo := estiloTabla(nil)
+	estilo, nuestro := estiloTabla(nil), t.estiloNuestro()
 	if p.theme != nil {
 		estilo = p.theme.tablas[t.estilo]
 	}
@@ -316,44 +316,48 @@ func (p *pptxDec) tablaHTML(t tablaPptx) string {
 			x := c.xcell
 			x.covered = c.hMerge || c.vMerge
 			a := p.aspectoDeCelda(estilo, t.partesDeCelda(r, k, nf, nc), r, k, k+max(x.colspan, 1)-1, nf, nc)
+			if nuestro.Hay() { // se lo pone vestir
+				a.relleno, a.bordes = pinturaDML{}, map[string]bordePptx{}
+			}
 			if c.rellenoDicho {
 				a.relleno = c.relleno
 			}
 			maps.Copy(a.bordes, c.bordes)
 			x.css = p.cssDeCelda(a.relleno, a.bordes, c.anchor)
 			if r == 0 && !x.covered && max(x.colspan, 1) == 1 {
-				x.css += t.anchoDeColumna(k) // la primera fila manda en el reparto
+				x.css += anchoDeColumna(t.anchos, k) // la primera fila manda en el reparto
 			}
 			for i := range x.paras {
 				for j := range x.paras[i].runs {
 					run := &x.paras[i].runs[j]
 					run.color = cmp.Or(run.color, a.tinta)
-					run.b = run.b || a.negrita
+					run.b = run.b || a.negrita && !run.sinB
 				}
 			}
 			fila = append(fila, x)
 		}
 		tab.rows = append(tab.rows, fila)
 	}
+	tab.vestir(nuestro)
 	return tableToHTML(tab)
 }
 
-// anchoDeColumna es el `width` en % de una columna; "" si todas miden lo mismo.
-func (t tablaPptx) anchoDeColumna(k int) string {
-	if k >= len(t.anchos) || slices.Max(t.anchos) <= 0 || slices.Min(t.anchos) > slices.Max(t.anchos)*0.98 {
+// anchoDeColumna es el `width` en % de una columna, por los de todas; "" si miden lo mismo.
+func anchoDeColumna(anchos []float64, k int) string {
+	if k >= len(anchos) || slices.Max(anchos) <= 0 || slices.Min(anchos) > slices.Max(anchos)*0.98 {
 		return ""
 	}
 	total := 0.0
-	for _, a := range t.anchos {
+	for _, a := range anchos {
 		total += a
 	}
-	return ";width:" + numeroXML(redondeo(t.anchos[k]/total*100, 1)) + "%"
+	return ";width:" + numeroXML(redondeo(anchos[k]/total*100, 1)) + "%"
 }
 
 // aspectoCelda es lo que el estilo de tabla da a una celda.
 type aspectoCelda struct {
 	relleno pinturaDML
-	bordes  map[string]pinturaDML
+	bordes  map[string]bordePptx
 	tinta   string
 	negrita bool
 }
@@ -361,7 +365,7 @@ type aspectoCelda struct {
 // aspectoDeCelda recorre las partes del estilo que tocan a la celda, de menos a más
 // precedencia: cada una sustituye lo que diga.
 func (p *pptxDec) aspectoDeCelda(estilo estiloTabla, partes []string, r, k, kFin, nf, nc int) aspectoCelda {
-	a := aspectoCelda{bordes: map[string]pinturaDML{}}
+	a := aspectoCelda{bordes: map[string]bordePptx{}}
 	for _, nombre := range partes {
 		parte := estilo[nombre]
 		if parte == nil {
@@ -373,7 +377,7 @@ func (p *pptxDec) aspectoDeCelda(estilo estiloTabla, partes []string, r, k, kFin
 			} else if r2, ok := p.rellenoDeNodo(tc); ok {
 				a.relleno = r2
 			}
-			p.bordesDeEstilo(tc.kid("tcBdr"), r, k, kFin, nf, nc, a.bordes)
+			p.bordesDeEstilo(tc.kid("tcBdr"), bordesDePartePML(nombre, r, k, kFin, nf, nc), a.bordes)
 		}
 		if tx := parte.kid("tcTxStyle"); tx != nil {
 			a.tinta = cmp.Or(p.tintaDeEstilo(tx), a.tinta)
@@ -398,44 +402,62 @@ func (p *pptxDec) tintaDeEstilo(tx *xnode) string {
 	return ""
 }
 
-// bordesDeEstilo apunta los bordes que una parte del estilo da a la celda: los de fuera de la
-// tabla (left, right, top, bottom) o los de dentro (insideH, insideV), según dónde caiga.
-func (p *pptxDec) bordesDeEstilo(bdr *xnode, r, k, kFin, nf, nc int, bordes map[string]pinturaDML) {
+// bordesDePartePML dice qué borde de una parte del estilo da a cada lado de la celda: los de fuera de la
+// parte (left, right, top, bottom) o los que separan sus celdas (insideH, insideV). El encabezado es una
+// fila, y su raya de abajo es la suya, no la de la tabla.
+func bordesDePartePML(parte string, r, k, kFin, nf, nc int) map[string]string {
+	esquina := strings.HasSuffix(parte, "Cell")
+	fila := parte == "firstRow" || parte == "lastRow" || strings.HasSuffix(parte, "H") || esquina
+	columna := parte == "firstCol" || parte == "lastCol" || strings.HasSuffix(parte, "V") || esquina
+	lados := map[string]string{"lnL": "insideV", "lnR": "insideV", "lnT": "insideH", "lnB": "insideH"}
+	if columna || k == 0 {
+		lados["lnL"] = "left"
+	}
+	if columna || kFin == nc-1 {
+		lados["lnR"] = "right"
+	}
+	if fila || r == 0 {
+		lados["lnT"] = "top"
+	}
+	if fila || r == nf-1 {
+		lados["lnB"] = "bottom"
+	}
+	return lados
+}
+
+// bordesDeEstilo apunta los bordes que una parte del estilo da a la celda.
+func (p *pptxDec) bordesDeEstilo(bdr *xnode, lados map[string]string, bordes map[string]bordePptx) {
 	if bdr == nil {
 		return
 	}
-	lados := map[string]string{"lnL": "insideV", "lnR": "insideV", "lnT": "insideH", "lnB": "insideH"}
-	if k == 0 {
-		lados["lnL"] = "left"
-	}
-	if kFin == nc-1 {
-		lados["lnR"] = "right"
-	}
-	if r == 0 {
-		lados["lnT"] = "top"
-	}
-	if r == nf-1 {
-		lados["lnB"] = "bottom"
-	}
 	for lado, nombre := range lados {
-		if n := bdr.kid(nombre); n != nil {
-			if b, ok := p.rellenoDeNodo(n); ok {
-				bordes[lado] = b
+		n := bdr.kid(nombre)
+		if n == nil {
+			continue
+		}
+		if b, ok := p.rellenoDeNodo(n); ok {
+			w := ""
+			if ln := n.kid("ln"); ln != nil {
+				w = ln.attr("w")
 			}
+			bordes[lado] = bordePptx{b, p.grosorDeLinea(w)}
 		}
 	}
 }
 
 // cssDeCelda es el CSS de una celda: relleno, bordes, márgenes (los de PowerPoint: 0,1 y 0,05
 // pulgadas) y alineación vertical.
-func (p *pptxDec) cssDeCelda(relleno pinturaDML, bordes map[string]pinturaDML, anchor string) string {
+func (p *pptxDec) cssDeCelda(relleno pinturaDML, bordes map[string]bordePptx, anchor string) string {
 	var b strings.Builder
 	if hx := p.hexRelleno(relleno); hx != "" {
 		b.WriteString("background:#" + hx + ";")
 	}
 	for _, l := range [][2]string{{"lnL", "left"}, {"lnR", "right"}, {"lnT", "top"}, {"lnB", "bottom"}} {
-		if hx := p.hexRelleno(bordes[l[0]]); hx != "" {
-			b.WriteString("border-" + l[1] + ":1px solid #" + hx + ";")
+		borde := bordes[l[0]]
+		if hx := p.hexRelleno(borde.pinturaDML); hx != "" {
+			b.WriteString("border-" + l[1] + ":" + numeroXML(borde.px) + "px solid #" + hx + ";")
+		} else if borde.nada {
+			b.WriteString("border-" + l[1] + ":none;")
 		}
 	}
 	b.WriteString("padding:5px 10px")
@@ -493,6 +515,7 @@ func (p *pptxDec) readGraphicFrame() ([]slideBox, string) {
 				cajas := p.cajasDeMarco(nv, pos, grafico, tabla, dibujo, datos, imgOle)
 				if len(cajas) == 1 {
 					cajas[0].Link = nv.enlace
+					cajas[0].describir(nv.descr, nv.adorno)
 				}
 				return cajas, nv.id
 			}

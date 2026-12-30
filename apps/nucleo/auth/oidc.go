@@ -509,7 +509,6 @@ func (o *OIDC) pedir(ctx context.Context, forma url.Values) (Tokens, error) {
 	var id struct {
 		Sub      string `json:"sub"`
 		OrgColor string `json:"org_color"`
-		OrgForma string `json:"org_forma"`
 	}
 	conID := reclamosDe(doc.ID, &id)
 	return Tokens{
@@ -519,8 +518,7 @@ func (o *OIDC) pedir(ctx context.Context, forma url.Values) (Tokens, error) {
 		Refresh:    doc.Refresh,
 		Subject:    id.Sub,
 		Expiry:     time.Now().Add(time.Duration(doc.Expires) * time.Second),
-		OrgColor:   nombreDeApariencia(id.OrgColor),
-		OrgForma:   nombreDeApariencia(id.OrgForma),
+		OrgColor:   nombreDeColor(id.OrgColor),
 		conIDToken: conID,
 	}, nil
 }

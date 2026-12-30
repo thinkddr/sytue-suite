@@ -1,0 +1,2682 @@
+From c9fccb27ec66ca841edded7ac4c5ae9513c984cb Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 09:57:41 +0000
+Subject: [PATCH 1/5] feat(mobile): pens, exact Android density, trackpad
+ scroll and 120 Hz touches
+
+- mobile.PenTarget receives the strokes of an Apple Pencil, S Pen, M-Pencil or
+  USI pen: position of the tip, pressure, eraser, side button and the positions
+  measured between two events. The hand that holds the pen is ignored.
+  mobile.PenTappable receives the double tap of an Apple Pencil.
+- On Android a pen or mouse that hovers is no longer a move, and the actions
+  that an S Pen sends with its button held are understood.
+- The wheel of a mouse and the scroll of a trackpad scroll on Android and
+  iPadOS, and their clicks are not moved up like those of a finger.
+- The Android scale is densityDpi/160 instead of the nearest of five steps, and
+  follows a density change without a new window size.
+- A window on a 1x display connected to an iPad uses a scale of 1.
+- Frames may come at 120 Hz while something touches the screen.
+
+Not tested with a real pen, mouse, foldable or 120 Hz screen.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FPkz5Uy9VwGHNprxJA
+---
+ FORK-NOTICE.md                                |  28 +-
+ driver/mobile/pen.go                          |  70 +++++
+ internal/driver/mobile/app/android.go         |  79 ++++--
+ internal/driver/mobile/app/android_motion.go  |  89 +++++++
+ .../driver/mobile/app/android_motion_test.go  |  65 +++++
+ internal/driver/mobile/app/darwin_ios.go      |  25 +-
+ internal/driver/mobile/app/darwin_ios.m       | 104 +++++++-
+ .../mobile/app/ios_geometry_source_test.go    |  31 +++
+ internal/driver/mobile/canvas.go              |  23 ++
+ internal/driver/mobile/density.go             |  35 +++
+ internal/driver/mobile/density_test.go        |  41 +++
+ internal/driver/mobile/device_android.go      |  11 +-
+ internal/driver/mobile/device_ios.go          |   7 +-
+ internal/driver/mobile/driver.go              |  54 ++--
+ internal/driver/mobile/driver_test.go         |  30 +++
+ internal/driver/mobile/event/mouse/mouse.go   |  16 +-
+ internal/driver/mobile/event/touch/touch.go   |  40 +++
+ internal/driver/mobile/frame.go               |  28 +-
+ internal/driver/mobile/pen.go                 | 221 ++++++++++++++++
+ internal/driver/mobile/pen_test.go            | 246 ++++++++++++++++++
+ internal/driver/mobile/touch_filter.go        |   2 +-
+ 21 files changed, 1158 insertions(+), 87 deletions(-)
+ create mode 100644 driver/mobile/pen.go
+ create mode 100644 internal/driver/mobile/app/android_motion.go
+ create mode 100644 internal/driver/mobile/app/android_motion_test.go
+ create mode 100644 internal/driver/mobile/density.go
+ create mode 100644 internal/driver/mobile/density_test.go
+ create mode 100644 internal/driver/mobile/pen.go
+ create mode 100644 internal/driver/mobile/pen_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 6864d71..25089fc 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -2,7 +2,7 @@
+ 
+ This repository contains a downstream modification of
+ [Fyne v2.8.5](https://github.com/fyne-io/fyne/tree/v2.8.5). This document describes
+-source version `v2.8.5-sytue.5`. Published versions are listed in
++source version `v2.8.5-sytue.5` and what follows it on this branch. Published versions are listed in
+ [Tags](https://github.com/thinkddr/fyne/tags); the prior release is
+ [v2.8.5-sytue.4](https://github.com/thinkddr/fyne/tree/v2.8.5-sytue.4).
+ It preserves the canonical Go module path `fyne.io/fyne/v2` and the upstream
+@@ -24,6 +24,32 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
++## Pens, exact density and recent devices (after v2.8.5-sytue.5)
++
++- **Pens** (`driver/mobile/pen.go`). An object that implements `mobile.PenTarget` gets the
++  strokes of an Apple Pencil, an S Pen, an M-Pencil or a USI pen: where the tip is, its
++  pressure, the eraser end, the side button and every position measured between two events.
++  While it draws, the hand that holds the pen is ignored, and for half a second after a
++  stroke so are fingers on the same object. `mobile.PenTappable` gets the double tap of an
++  Apple Pencil. Other objects keep getting taps and drags. The S Pen sends undocumented
++  actions while its button is held; they are handled as Chromium does.
++- **Hovering is not touching.** On Android every unknown motion action was a move, so a pen
++  or a mouse over the screen could drag what had been touched last.
++- **Mouse and trackpad.** Their wheel or two finger scroll now scrolls, on Android and
++  iPadOS, and their clicks are not moved up 8 units like those of a finger.
++- **Android density.** The scale is the density of the system (`densityDpi / 160`) and not
++  the nearest of 1, 1.5, 2, 3 and 4. A layout can be up to a quarter wider or narrower than
++  before: a 1080 px wide screen at 420 dpi has 411 units and not 360. A density change
++  without a new window size, as "Display size" makes, is applied at once, and the textures
++  of the previous scale are dropped.
++- **iPadOS.** A window on a 1x external display uses a scale of 1 and not 2.
++- **120 Hz.** While something touches the screen, frames may come twice as fast. iPhones
++  also need `CADisableMinimumFrameDurationOnPhone` in Info.plist. The rest of the time the
++  limit is still 60, and on iOS the display link asks for 60 as well.
++
++No API is removed or changed. Tested with unit tests on Linux, and the Android side compiled
++with NDK 28.2. **Not tested** with a real pen, mouse, foldable or 120 Hz screen.
++
+ ## Fewer wake-ups, repaints and font copies in v2.8.5-sytue.5
+ 
+ - **Animations that hold still.** An animation can tell the runner, from inside its
+diff --git a/driver/mobile/pen.go b/driver/mobile/pen.go
+new file mode 100644
+index 0000000..9c4a72d
+--- /dev/null
++++ b/driver/mobile/pen.go
+@@ -0,0 +1,70 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++import "fyne.io/fyne/v2"
++
++// PenTool is the end of a pen that touches the screen.
++type PenTool uint8
++
++const (
++	// PenTip is the end that writes.
++	PenTip PenTool = iota
++	// PenEraser is the other end, on the pens that have an eraser there.
++	PenEraser
++)
++
++// PenSample is a position that a pen went through, relative to the object, and its
++// pressure there.
++type PenSample struct {
++	Position fyne.Position
++	Pressure float32
++}
++
++// PenEvent is what a pen does: an Apple Pencil, an S Pen, an M-Pencil, a USI pen.
++// Unlike the position of a finger, which is moved up a little to make up for how we
++// hold a phone, this one is where the tip is, and it may fall between two pixels.
++type PenEvent struct {
++	fyne.PointEvent
++
++	// ID is the same for all the events of a stroke. It may be used again later.
++	ID int
++	// Tool is the end that touches the screen.
++	Tool PenTool
++	// Button is true while the button on the side is held.
++	Button bool
++	// Pressure goes from 0 to 1. It is 0 if the pen does not measure it, and also in the
++	// events in which it is not known yet or not any more, such as lifting the pen.
++	Pressure float32
++	// Earlier are the positions since the previous event, oldest first and without this
++	// one: a screen measures a pen up to four times for each event it sends. A line drawn
++	// through all of them follows a fast stroke round its curves.
++	Earlier []PenSample
++}
++
++// PenTarget is implemented by the objects that draw with a pen. In the others, and on the
++// strokes that a target does not want, a pen does what a finger does.
++//
++// A pen that touches down on a target, with no other object that takes touches above it,
++// is offered with PenDown. If it returns true, the rest of the stroke goes to that object
++// wherever the pen moves, ends with one PenUp or one PenCancelled, and produces no taps
++// or drags.
++//
++// The hand that holds the pen rests on the screen. While the stroke lasts, all fingers are
++// ignored, and those already on the screen are cancelled right after PenDown; for a moment
++// after it, so are the new ones on the same object. An object that a finger was dragging
++// gets the usual DragEnd: it should have undone that drag in PenDown.
++type PenTarget interface {
++	PenDown(*PenEvent) bool
++	PenMoved(*PenEvent)
++	PenUp(*PenEvent)
++	PenCancelled(*PenEvent)
++}
++
++// PenTappable is implemented by the objects that change tool when the person double taps
++// the body of the pen, as with an Apple Pencil. It goes to the first visible object that
++// implements it, and only if the system settings give that gesture an action.
++type PenTappable interface {
++	PenDoubleTapped()
++}
+diff --git a/internal/driver/mobile/app/android.go b/internal/driver/mobile/app/android.go
+index 15b83a6..2c4f90e 100644
+--- a/internal/driver/mobile/app/android.go
++++ b/internal/driver/mobile/app/android.go
+@@ -69,6 +69,7 @@ import (
+ 	"fyne.io/fyne/v2/internal/driver/mobile/app/callfn"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/key"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/mouse"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/paint"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/size"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
+@@ -568,7 +569,16 @@ func mainUI(vm, jniEnv, ctx uintptr) error {
+ 		case <-donec:
+ 			return nil
+ 		case cfg := <-windowConfigChange:
++			changed := pixelsPerPt != cfg.pixelsPerPt
+ 			pixelsPerPt = cfg.pixelsPerPt
++			// "Display size" and some foldables change the density of a window that keeps
++			// its size in pixels, and then nothing asks for a redraw.
++			if changed && currentSize.WidthPx > 0 {
++				currentSize.PixelsPerPt = pixelsPerPt
++				currentSize.WidthPt = float32(currentSize.WidthPx) / pixelsPerPt
++				currentSize.HeightPt = float32(currentSize.HeightPx) / pixelsPerPt
++				theApp.events.In() <- currentSize
++			}
+ 		case w := <-windowCreated:
+ 			if err := ensureSurface(w); err != nil {
+ 				log.Printf("app: cannot make the window surface: %v", err)
+@@ -687,34 +697,57 @@ func processEvent(env *C.JNIEnv, e *C.AInputEvent) bool {
+ 	case C.AINPUT_EVENT_TYPE_KEY:
+ 		return processKey(env, e)
+ 	case C.AINPUT_EVENT_TYPE_MOTION:
+-		// At most one of the events in this batch is an up or down event; get its index and change.
+-		upDownIndex := C.size_t(C.AMotionEvent_getAction(e)&C.AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> C.AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT
+-		upDownType := touch.TypeMove
+-		switch C.AMotionEvent_getAction(e) & C.AMOTION_EVENT_ACTION_MASK {
+-		case C.AMOTION_EVENT_ACTION_DOWN, C.AMOTION_EVENT_ACTION_POINTER_DOWN:
+-			upDownType = touch.TypeBegin
+-		case C.AMOTION_EVENT_ACTION_UP, C.AMOTION_EVENT_ACTION_POINTER_UP:
+-			upDownType = touch.TypeEnd
+-		case C.AMOTION_EVENT_ACTION_CANCEL:
+-			upDownType = touch.TypeCancel
++		processMotion(e)
++	default:
++		log.Printf("unknown input event, type=%d", C.AInputEvent_getType(e))
++	}
++	return false
++}
++
++func processMotion(e *C.AInputEvent) {
++	action := int(C.AMotionEvent_getAction(e))
++	if action&motionActionMask == motionActionScroll {
++		theApp.events.In() <- mouse.ScrollEvent{
++			X: float32(C.AMotionEvent_getX(e, 0)),
++			Y: float32(C.AMotionEvent_getY(e, 0)),
++			// Android is positive to the right, Fyne to the left.
++			ScrollX: -float32(C.AMotionEvent_getAxisValue(e, C.AMOTION_EVENT_AXIS_HSCROLL, 0)),
++			ScrollY: float32(C.AMotionEvent_getAxisValue(e, C.AMOTION_EVENT_AXIS_VSCROLL, 0)),
+ 		}
++		return
++	}
++	upDownType, isTouch := motionType(action, int(C.AMotionEvent_getFlags(e)))
++	if !isTouch {
++		return
++	}
+ 
+-		for i, n := C.size_t(0), C.AMotionEvent_getPointerCount(e); i < n; i++ {
+-			t := touch.TypeMove
+-			if i == upDownIndex || upDownType == touch.TypeCancel {
+-				t = upDownType
+-			}
+-			theApp.events.In() <- touch.Event{
+-				X:        float32(C.AMotionEvent_getX(e, i)),
+-				Y:        float32(C.AMotionEvent_getY(e, i)),
+-				Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, i)),
+-				Type:     t,
++	// At most one of the pointers in this event went up or down.
++	upDownIndex := motionPointer(action)
++	button := C.AMotionEvent_getButtonState(e)&C.AMOTION_EVENT_BUTTON_STYLUS_PRIMARY != 0
++	for i, n := C.size_t(0), C.AMotionEvent_getPointerCount(e); i < n; i++ {
++		ev := touch.Event{
++			X:        float32(C.AMotionEvent_getX(e, i)),
++			Y:        float32(C.AMotionEvent_getY(e, i)),
++			Sequence: touch.Sequence(C.AMotionEvent_getPointerId(e, i)),
++			Type:     touch.TypeMove,
++			Tool:     motionTool(int(C.AMotionEvent_getToolType(e, i))),
++		}
++		if int(i) == upDownIndex || upDownType == touch.TypeCancel && motionCancelsAll(action) {
++			ev.Type = upDownType
++		}
++		if ev.Tool.IsPen() {
++			ev.Button = button || motionPenButton(action)
++			ev.Pressure = motionPressure(float32(C.AMotionEvent_getPressure(e, i)))
++			for h := C.size_t(0); h < C.AMotionEvent_getHistorySize(e); h++ {
++				ev.Earlier = append(ev.Earlier, touch.Sample{
++					X:        float32(C.AMotionEvent_getHistoricalX(e, i, h)),
++					Y:        float32(C.AMotionEvent_getHistoricalY(e, i, h)),
++					Pressure: motionPressure(float32(C.AMotionEvent_getHistoricalPressure(e, i, h))),
++				})
+ 			}
+ 		}
+-	default:
+-		log.Printf("unknown input event, type=%d", C.AInputEvent_getType(e))
++		theApp.events.In() <- ev
+ 	}
+-	return false
+ }
+ 
+ func processKey(env *C.JNIEnv, e *C.AInputEvent) bool {
+diff --git a/internal/driver/mobile/app/android_motion.go b/internal/driver/mobile/app/android_motion.go
+new file mode 100644
+index 0000000..cee0cae
+--- /dev/null
++++ b/internal/driver/mobile/app/android_motion.go
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package app
++
++import "fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++
++// What a MotionEvent of Android says, from android/input.h. It is here, without cgo, so
++// that it can be tested on any system.
++const (
++	motionActionMask         = 0xff
++	motionActionPointerMask  = 0xff00
++	motionActionPointerShift = 8
++
++	motionActionDown        = 0
++	motionActionUp          = 1
++	motionActionMove        = 2
++	motionActionCancel      = 3
++	motionActionPointerDown = 5
++	motionActionPointerUp   = 6
++	motionActionScroll      = 8
++
++	// An S Pen has actions of its own while its button is held, which are not in the
++	// Android documentation. Chromium handles them too (SPenSupport.java).
++	motionActionSPenDown   = 211
++	motionActionSPenUp     = 212
++	motionActionSPenMove   = 213
++	motionActionSPenCancel = 214
++
++	// motionFlagCanceled marks a pointer that goes up because it was a palm.
++	motionFlagCanceled = 0x20
++
++	motionToolStylus = 2
++	motionToolMouse  = 3
++	motionToolEraser = 4
++)
++
++// motionType is what happens to the pointer of motionPointer, and false when nothing
++// touches the screen: a pen or a mouse that hovers over it, or a button on its own.
++func motionType(action, flags int) (touch.Type, bool) {
++	switch action & motionActionMask {
++	case motionActionDown, motionActionPointerDown, motionActionSPenDown:
++		return touch.TypeBegin, true
++	case motionActionMove, motionActionSPenMove:
++		return touch.TypeMove, true
++	case motionActionUp, motionActionPointerUp, motionActionSPenUp:
++		if flags&motionFlagCanceled != 0 {
++			return touch.TypeCancel, true
++		}
++		return touch.TypeEnd, true
++	case motionActionCancel, motionActionSPenCancel:
++		return touch.TypeCancel, true
++	}
++	return touch.TypeMove, false
++}
++
++// motionPointer is the index of the pointer that the action is about.
++func motionPointer(action int) int {
++	return action & motionActionPointerMask >> motionActionPointerShift
++}
++
++// motionCancelsAll tells whether the action ends all the pointers and not only one.
++func motionCancelsAll(action int) bool {
++	action &= motionActionMask
++	return action == motionActionCancel || action == motionActionSPenCancel
++}
++
++// motionPenButton tells whether the action itself says that the button of the pen is held.
++func motionPenButton(action int) bool {
++	action &= motionActionMask
++	return action >= motionActionSPenDown && action <= motionActionSPenCancel
++}
++
++func motionTool(tool int) touch.Tool {
++	switch tool {
++	case motionToolStylus:
++		return touch.ToolPen
++	case motionToolEraser:
++		return touch.ToolEraser
++	case motionToolMouse:
++		return touch.ToolMouse
++	}
++	return touch.ToolFinger
++}
++
++// motionPressure is between 0 and 1: Android calibrates it so, but allows a bit more.
++func motionPressure(p float32) float32 {
++	return min(1, max(0, p))
++}
+diff --git a/internal/driver/mobile/app/android_motion_test.go b/internal/driver/mobile/app/android_motion_test.go
+new file mode 100644
+index 0000000..77a42d6
+--- /dev/null
++++ b/internal/driver/mobile/app/android_motion_test.go
+@@ -0,0 +1,65 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package app
++
++import (
++	"testing"
++
++	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++	"github.com/stretchr/testify/assert"
++)
++
++func TestMotionType(t *testing.T) {
++	const second = 1 << motionActionPointerShift
++	for name, tt := range map[string]struct {
++		action, flags int
++		want          touch.Type
++		touching      bool
++	}{
++		"down":                {motionActionDown, 0, touch.TypeBegin, true},
++		"second finger down":  {motionActionPointerDown | second, 0, touch.TypeBegin, true},
++		"move":                {motionActionMove, 0, touch.TypeMove, true},
++		"up":                  {motionActionUp, 0, touch.TypeEnd, true},
++		"second finger up":    {motionActionPointerUp | second, 0, touch.TypeEnd, true},
++		"palm, not a finger":  {motionActionPointerUp | second, motionFlagCanceled, touch.TypeCancel, true},
++		"cancel":              {motionActionCancel, 0, touch.TypeCancel, true},
++		"S Pen button down":   {motionActionSPenDown, 0, touch.TypeBegin, true},
++		"S Pen button move":   {motionActionSPenMove, 0, touch.TypeMove, true},
++		"S Pen button up":     {motionActionSPenUp, 0, touch.TypeEnd, true},
++		"S Pen button cancel": {motionActionSPenCancel, 0, touch.TypeCancel, true},
++		// These used to be moves, and dragged whatever the last touch had been on.
++		"outside":        {4, 0, 0, false},
++		"hover move":     {7, 0, 0, false},
++		"scroll":         {motionActionScroll, 0, 0, false},
++		"hover enter":    {9, 0, 0, false},
++		"hover exit":     {10, 0, 0, false},
++		"button press":   {11, 0, 0, false},
++		"button release": {12, 0, 0, false},
++	} {
++		t.Run(name, func(t *testing.T) {
++			got, touching := motionType(tt.action, tt.flags)
++			assert.Equal(t, tt.touching, touching)
++			if touching {
++				assert.Equal(t, tt.want, got)
++			}
++		})
++	}
++	assert.Equal(t, 1, motionPointer(motionActionPointerUp|second))
++	assert.Equal(t, 0, motionPointer(motionActionSPenMove))
++	assert.True(t, motionCancelsAll(motionActionCancel))
++	assert.False(t, motionCancelsAll(motionActionPointerUp|second), "a palm that leaves cancels only itself")
++	assert.True(t, motionPenButton(motionActionSPenMove))
++	assert.False(t, motionPenButton(motionActionMove))
++}
++
++func TestMotionTool(t *testing.T) {
++	assert.Equal(t, touch.ToolPen, motionTool(motionToolStylus))
++	assert.Equal(t, touch.ToolEraser, motionTool(motionToolEraser))
++	assert.Equal(t, touch.ToolMouse, motionTool(motionToolMouse))
++	for _, other := range []int{0, 1, 5} { // unknown, finger, palm
++		assert.Equal(t, touch.ToolFinger, motionTool(other))
++	}
++	assert.Equal(t, float32(1), motionPressure(1.2))
++	assert.Equal(t, float32(0), motionPressure(-0.1))
++}
+diff --git a/internal/driver/mobile/app/darwin_ios.go b/internal/driver/mobile/app/darwin_ios.go
+index febc7dd..de4419e 100644
+--- a/internal/driver/mobile/app/darwin_ios.go
++++ b/internal/driver/mobile/app/darwin_ios.go
+@@ -50,6 +50,7 @@ import (
+ 	"unsafe"
+ 
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/lifecycle"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/mouse"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/paint"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/size"
+ 	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
+@@ -172,8 +173,19 @@ func updateConfig(width, height, orientation, top, bottom, left, right int32) {
+ // or background transitions.
+ var activeTouches touchTracker
+ 
++// touchSamples are the positions that a pen went through before the touch that is about to
++// be sent. Only the UI thread uses it.
++var touchSamples []touch.Sample
++
++//export addTouchSample
++func addTouchSample(x, y, pressure float32) {
++	touchSamples = append(touchSamples, touch.Sample{X: x, Y: y, Pressure: pressure})
++}
++
+ //export sendTouch
+-func sendTouch(cTouch, cTouchType uintptr, x, y float32) {
++func sendTouch(cTouch, cTouchType, cTool uintptr, x, y, pressure float32) {
++	earlier := touchSamples
++	touchSamples = nil
+ 	t := touch.Type(cTouchType)
+ 	seq, ok := activeTouches.assign(cTouch, t)
+ 	if !ok {
+@@ -185,9 +197,20 @@ func sendTouch(cTouch, cTouchType uintptr, x, y float32) {
+ 		Y:        y,
+ 		Sequence: seq,
+ 		Type:     t,
++		Tool:     touch.Tool(cTool),
++		Pressure: pressure,
++		Earlier:  earlier,
+ 	}
+ }
+ 
++//export pencilDoubleTapped
++func pencilDoubleTapped() { theApp.events.In() <- touch.PenTapEvent{} }
++
++//export wheelScrolled
++func wheelScrolled(x, y, dx, dy float32) {
++	theApp.events.In() <- mouse.ScrollEvent{X: x, Y: y, ScrollX: dx, ScrollY: dy, Precise: true}
++}
++
+ //export cancelAllTouches
+ func cancelAllTouches() {
+ 	for _, seq := range activeTouches.cancelAll() {
+diff --git a/internal/driver/mobile/app/darwin_ios.m b/internal/driver/mobile/app/darwin_ios.m
+index 5ab4b04..970bae2 100644
+--- a/internal/driver/mobile/app/darwin_ios.m
++++ b/internal/driver/mobile/app/darwin_ios.m
+@@ -20,7 +20,7 @@
+ 
+ struct utsname sysInfo;
+ 
+-@interface GoAppAppController : GLKViewController<UIContentContainer, GLKViewDelegate>
++@interface GoAppAppController : GLKViewController<UIContentContainer, GLKViewDelegate, UIPencilInteractionDelegate>
+ - (void)updateGeometry;
+ - (void)pauseRendering;
+ - (void)resumeRendering;
+@@ -467,8 +467,33 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ 
+     self.glview.enableSetNeedsDisplay = NO;
+     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(render:)];
++    [self setTouching:NO];
+     self.displayLink.paused = (isBackgrounded() || [UIApplication sharedApplication].applicationState == UIApplicationStateBackground);
+     [self.displayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
++
++	// Double tapping an Apple Pencil.
++	UIPencilInteraction *pencil = [[[UIPencilInteraction alloc] init] autorelease];
++	pencil.delegate = self;
++	[self.view addInteraction:pencil];
++
++	// The wheel of a mouse and the two finger scroll of a trackpad: UIKit gives them to
++	// gesture recognizers only. This one takes no touches.
++	if (@available(iOS 13.4, *)) {
++		UIPanGestureRecognizer *wheel = [[[UIPanGestureRecognizer alloc] initWithTarget:self action:@selector(wheelScrolled:)] autorelease];
++		wheel.allowedScrollTypesMask = UIScrollTypeMaskAll;
++		wheel.allowedTouchTypes = @[];
++		[self.view addGestureRecognizer:wheel];
++	}
++}
++
++// While something touches the screen, frames come as fast as it can show them: up to 120 Hz
++// on the iPad Pro and, with CADisableMinimumFrameDurationOnPhone in Info.plist, on the
++// iPhones with ProMotion. The rest of the time 60 are enough, and take less battery.
++- (void)setTouching:(BOOL)touching {
++	if (@available(iOS 15.0, *)) {
++		float fastest = touching ? 120 : 60;
++		self.displayLink.preferredFrameRateRange = CAFrameRateRangeMake(60, fastest, fastest);
++	}
+ }
+ 
+ - (void)pauseRendering {
+@@ -598,28 +623,101 @@ void completeBackgroundRefresh(uintptr_t handle, bool ok, double next) {
+ #define TOUCH_TYPE_END   2 // touch.TypeEnd
+ #define TOUCH_TYPE_CANCEL 3 // touch.TypeCancel
+ 
++#define TOUCH_TOOL_FINGER 0 // touch.ToolFinger
++#define TOUCH_TOOL_PEN    1 // touch.ToolPen
++#define TOUCH_TOOL_MOUSE  3 // touch.ToolMouse
++
+ static void sendTouches(int change, NSSet* touches, UIView *view) {
+ 	CGFloat scale = view.contentScaleFactor;
+ 	for (UITouch* touch in touches) {
++		if (touch.type == UITouchTypePencil) {
++			continue; // sendPencil
++		}
++		int tool = TOUCH_TOOL_FINGER;
++		if (@available(iOS 13.4, *)) {
++			if (touch.type == UITouchTypeIndirectPointer) {
++				tool = TOUCH_TOOL_MOUSE;
++			}
++		}
+ 		CGPoint p = [touch locationInView:view];
+-		sendTouch((GoUintptr)touch, (GoUintptr)change, p.x*scale, p.y*scale);
++		sendTouch((GoUintptr)touch, (GoUintptr)change, (GoUintptr)tool, p.x*scale, p.y*scale, 0);
+ 	}
+ }
+ 
++// The force of an Apple Pencil, from 0 to 1 as Safari gives it. An average touch is 1 in
++// UIKit, about a quarter of the maximum.
++static float pencilPressure(UITouch *touch) {
++	return touch.maximumPossibleForce > 0 ? touch.force / touch.maximumPossibleForce : 0;
++}
++
++// An Apple Pencil is measured up to 240 times per second, four for each touch event at
++// 60 Hz: the ones in between are the coalesced touches. The last of them is the touch.
++static void sendPencil(int change, NSSet* touches, UIEvent *event, UIView *view) {
++	CGFloat scale = view.contentScaleFactor;
++	for (UITouch* touch in touches) {
++		if (touch.type != UITouchTypePencil) {
++			continue;
++		}
++		if (change == TOUCH_TYPE_MOVE || change == TOUCH_TYPE_END) {
++			NSArray<UITouch *> *measured = [event coalescedTouchesForTouch:touch];
++			for (NSUInteger i = 0; i + 1 < measured.count; i++) {
++				CGPoint p = [measured[i] preciseLocationInView:view];
++				addTouchSample(p.x*scale, p.y*scale, pencilPressure(measured[i]));
++			}
++		}
++		CGPoint p = [touch preciseLocationInView:view];
++		sendTouch((GoUintptr)touch, (GoUintptr)change, (GoUintptr)TOUCH_TOOL_PEN, p.x*scale, p.y*scale, pencilPressure(touch));
++	}
++}
++
++// stillTouching tells whether something is on the screen after the event.
++static BOOL stillTouching(UIEvent *event) {
++	for (UITouch *touch in event.allTouches) {
++		if (touch.phase != UITouchPhaseEnded && touch.phase != UITouchPhaseCancelled) {
++			return YES;
++		}
++	}
++	return NO;
++}
++
+ - (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event {
++	[self setTouching:YES];
++	sendPencil(TOUCH_TYPE_BEGIN, touches, event, self.view);
+ 	sendTouches(TOUCH_TYPE_BEGIN, touches, self.view);
+ }
+ 
+ - (void)touchesMoved:(NSSet*)touches withEvent:(UIEvent*)event {
++	sendPencil(TOUCH_TYPE_MOVE, touches, event, self.view);
+ 	sendTouches(TOUCH_TYPE_MOVE, touches, self.view);
+ }
+ 
+ - (void)touchesEnded:(NSSet*)touches withEvent:(UIEvent*)event {
++	[self setTouching:stillTouching(event)];
++	sendPencil(TOUCH_TYPE_END, touches, event, self.view);
+ 	sendTouches(TOUCH_TYPE_END, touches, self.view);
+ }
+ 
+ - (void)touchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event {
+-    sendTouches(TOUCH_TYPE_CANCEL, touches, self.view);
++	[self setTouching:stillTouching(event)];
++	sendPencil(TOUCH_TYPE_CANCEL, touches, event, self.view);
++	sendTouches(TOUCH_TYPE_CANCEL, touches, self.view);
++}
++
++- (void)pencilInteractionDidTap:(UIPencilInteraction *)interaction {
++	if (UIPencilInteraction.preferredTapAction != UIPencilPreferredActionIgnore) {
++		pencilDoubleTapped();
++	}
++}
++
++- (void)wheelScrolled:(UIPanGestureRecognizer *)wheel {
++	if (wheel.state != UIGestureRecognizerStateBegan && wheel.state != UIGestureRecognizerStateChanged) {
++		return;
++	}
++	CGFloat scale = self.view.contentScaleFactor;
++	CGPoint at = [wheel locationInView:self.view];
++	CGPoint moved = [wheel translationInView:self.view];
++	[wheel setTranslation:CGPointZero inView:self.view];
++	wheelScrolled(at.x*scale, at.y*scale, moved.x, moved.y);
+ }
+ 
+ - (void) traitCollectionDidChange: (UITraitCollection *) previousTraitCollection {
+diff --git a/internal/driver/mobile/app/ios_geometry_source_test.go b/internal/driver/mobile/app/ios_geometry_source_test.go
+index 274cf03..a4100d2 100644
+--- a/internal/driver/mobile/app/ios_geometry_source_test.go
++++ b/internal/driver/mobile/app/ios_geometry_source_test.go
+@@ -79,6 +79,37 @@ func TestIOSGeometryUsesTheAttachedView(t *testing.T) {
+ 	}
+ }
+ 
++// An Apple Pencil comes with its pressure and with every position that was measured, and
++// not a second time as a finger.
++func TestIOSPencilIsNotAFinger(t *testing.T) {
++	text := string(iosGeometrySource(t, "darwin_ios.m"))
++	fingers := sourceSection(t, text, "static void sendTouches(", "\n}\n")
++	if !strings.Contains(fingers, "if (touch.type == UITouchTypePencil) {\n\t\t\tcontinue;") {
++		t.Error("a pencil is also sent as a finger")
++	}
++	pencil := sourceSection(t, text, "static void sendPencil(", "\n}\n")
++	for _, required := range []string{
++		"coalescedTouchesForTouch:touch", "i + 1 < measured.count", "preciseLocationInView:view", "TOUCH_TOOL_PEN",
++	} {
++		if !strings.Contains(pencil, required) {
++			t.Errorf("the pencil is missing %q", required)
++		}
++	}
++	for change, handler := range map[string]string{
++		"BEGIN": "touchesBegan", "MOVE": "touchesMoved", "END": "touchesEnded", "CANCEL": "touchesCancelled",
++	} {
++		body := sourceSection(t, text, "- (void)"+handler+":", "\n}\n")
++		for _, required := range []string{
++			"sendPencil(TOUCH_TYPE_" + change + ", touches, event, self.view)",
++			"sendTouches(TOUCH_TYPE_" + change + ", touches, self.view)",
++		} {
++			if !strings.Contains(body, required) {
++				t.Errorf("%s does not call %q", handler, required)
++			}
++		}
++	}
++}
++
+ func TestIOSConfigDoesNotRotateAlreadyOrientedPixels(t *testing.T) {
+ 	source, err := parser.ParseFile(token.NewFileSet(), "darwin_ios.go", iosGeometrySource(t, "darwin_ios.go"), 0)
+ 	if err != nil {
+diff --git a/internal/driver/mobile/canvas.go b/internal/driver/mobile/canvas.go
+index 8693a95..01a5750 100644
+--- a/internal/driver/mobile/canvas.go
++++ b/internal/driver/mobile/canvas.go
+@@ -12,6 +12,7 @@ import (
+ 	"fyne.io/fyne/v2/container"
+ 	"fyne.io/fyne/v2/driver/mobile"
+ 	"fyne.io/fyne/v2/internal/app"
++	"fyne.io/fyne/v2/internal/cache"
+ 	intdriver "fyne.io/fyne/v2/internal/driver"
+ 	"fyne.io/fyne/v2/internal/driver/common"
+ 	"fyne.io/fyne/v2/theme"
+@@ -40,6 +41,7 @@ type canvas struct {
+ 	menu           fyne.CanvasObject
+ 	padded         bool
+ 	scale          float32
++	rescaled       bool // the textures are of another scale
+ 	size           fyne.Size
+ 	touched        map[int]mobile.Touchable
+ 	windowHead     fyne.CanvasObject
+@@ -59,6 +61,7 @@ type canvas struct {
+ 	touchLastTapped fyne.CanvasObject
+ 	touchTapCount   int
+ 	touchFilter     touchFilterState
++	pen             penState
+ }
+ 
+ func newCanvas(dev fyne.Device) fyne.Canvas {
+@@ -140,6 +143,26 @@ func (c *canvas) Scale() float32 {
+ 	return c.scale
+ }
+ 
++// setScale changes the scale, as a phone does when it unfolds or a window when it moves to
++// another display.
++func (c *canvas) setScale(scale float32) {
++	if c.scale != scale {
++		c.scale, c.rescaled = scale, true
++	}
++}
++
++// freeRescaledTextures drops what was drawn for another scale: a text is cached by its
++// size in the layout, which has not changed. It needs a graphics context.
++func (c *canvas) freeRescaledTextures() {
++	if !c.rescaled {
++		return
++	}
++	c.rescaled = false
++	cache.DeleteTextTexturesFor(c)
++	cache.RangeTexturesFor(c, c.Painter().Free)
++	c.SetDirty()
++}
++
+ func (c *canvas) SetContent(content fyne.CanvasObject) {
+ 	c.setContent(content)
+ 	c.sizeContent(c.Size()) // fixed window size for mobile, cannot stretch to new content
+diff --git a/internal/driver/mobile/density.go b/internal/driver/mobile/density.go
+new file mode 100644
+index 0000000..2d01292
+--- /dev/null
++++ b/internal/driver/mobile/density.go
+@@ -0,0 +1,35 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++import "math"
++
++// scaleForDensity is how many pixels Android puts in one of its density-independent
++// units, which are 160 to the inch: the "density" of its DisplayMetrics.
++//
++// Rounding it to a few steps gave two phones of the same size different layouts, up to a
++// quarter wider or narrower than their other apps, and turned the "Display size" setting
++// into a jump or into nothing. Foldables change it when they open, and a window that moves
++// to another display may too.
++func scaleForDensity(dpi float32) float32 {
++	if dpi < 100 { // before the first size event, or a device that reports none
++		return 1
++	}
++	// Android reports whole densities, but they come here in points of 1/72 of an inch.
++	return float32(math.Round(float64(dpi))) / 160
++}
++
++// scaleForUIKit is the scale of the view in UIKit: 3 on the current iPhones, 2 on an iPad
++// and 1 on many of the displays that can be connected to it.
++func scaleForUIKit(dpi float32) float32 {
++	switch {
++	case dpi >= 450:
++		return 3
++	case dpi >= 340:
++		return 2.5
++	case dpi >= 200 || dpi <= 0: // before the first size event, the usual one
++		return 2
++	}
++	return 1
++}
+diff --git a/internal/driver/mobile/density_test.go b/internal/driver/mobile/density_test.go
+new file mode 100644
+index 0000000..38aac84
+--- /dev/null
++++ b/internal/driver/mobile/density_test.go
+@@ -0,0 +1,41 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++import (
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++)
++
++func TestScaleForDensity(t *testing.T) {
++	inPoints := func(density int) float32 { return float32(density) / 72 * 72 } // as android.go sends it
++	for density, want := range map[int]float32{
++		120: 0.75, 160: 1, 213: 1.33125, 240: 1.5, 320: 2, 480: 3, 640: 4,
++		// The steps in between, which used to be rounded: 390 to 2, 420 to 3, 560 to 3.
++		390: 2.4375, 420: 2.625, 450: 2.8125, 560: 3.5,
++	} {
++		assert.InDelta(t, want, scaleForDensity(inPoints(density)), 1e-6, "density %d", density)
++	}
++	assert.Equal(t, float32(1), scaleForDensity(0), "before the first size event")
++	assert.Equal(t, float32(1), scaleForDensity(72), "a device that reports no density")
++
++	// The "Display size" setting changes the layout with every notch, and never jumps.
++	last := scaleForDensity(inPoints(100))
++	for density := 101; density <= 700; density++ {
++		scale := scaleForDensity(inPoints(density))
++		assert.Greater(t, scale, last)
++		assert.Less(t, scale-last, float32(0.01))
++		last = scale
++	}
++}
++
++func TestScaleForUIKit(t *testing.T) {
++	const iPhone, iPad = 163, 132 // darwin_ios.go
++	assert.Equal(t, float32(3), scaleForUIKit(iPhone*3))
++	assert.Equal(t, float32(2), scaleForUIKit(iPhone*2))
++	assert.Equal(t, float32(2), scaleForUIKit(iPad*2))
++	assert.Equal(t, float32(1), scaleForUIKit(iPad*1), "a window on an external display")
++	assert.Equal(t, float32(2), scaleForUIKit(0), "before the first size event")
++}
+diff --git a/internal/driver/mobile/device_android.go b/internal/driver/mobile/device_android.go
+index 44c0398..b322eb1 100644
+--- a/internal/driver/mobile/device_android.go
++++ b/internal/driver/mobile/device_android.go
+@@ -7,14 +7,5 @@ import "fyne.io/fyne/v2"
+ const tapYOffset = -8.0 // to compensate for how we hold our fingers on the device
+ 
+ func (*device) SystemScaleForWindow(_ fyne.Window) float32 {
+-	if currentDPI >= 600 {
+-		return 4
+-	} else if currentDPI >= 405 {
+-		return 3
+-	} else if currentDPI >= 270 {
+-		return 2
+-	} else if currentDPI >= 180 {
+-		return 1.5
+-	}
+-	return 1
++	return scaleForDensity(currentDPI)
+ }
+diff --git a/internal/driver/mobile/device_ios.go b/internal/driver/mobile/device_ios.go
+index 284b6c0..ec66136 100644
+--- a/internal/driver/mobile/device_ios.go
++++ b/internal/driver/mobile/device_ios.go
+@@ -7,10 +7,5 @@ import "fyne.io/fyne/v2"
+ const tapYOffset = -8.0 // to compensate for how we hold our fingers on the device
+ 
+ func (*device) SystemScaleForWindow(_ fyne.Window) float32 {
+-	if currentDPI >= 450 {
+-		return 3
+-	} else if currentDPI >= 340 {
+-		return 2.5
+-	}
+-	return 2
++	return scaleForUIKit(currentDPI)
+ }
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index aa18e68..46c3993 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -248,16 +248,9 @@ func (d *driver) Run() {
+ 				case paint.Event:
+ 					d.handlePaint(e, current)
+ 				case touch.Event:
+-					switch e.Type {
+-					case touch.TypeBegin:
+-						d.tapDownCanvas(current, e.X, e.Y, e.Sequence)
+-					case touch.TypeMove:
+-						d.tapMoveCanvas(current, e.X, e.Y, e.Sequence)
+-					case touch.TypeEnd:
+-						d.tapUpCanvas(current, e.X, e.Y, e.Sequence)
+-					case touch.TypeCancel:
+-						d.touchCanvas(current, e.X, e.Y, e.Sequence, mobile.FilterCancel)
+-					}
++					d.handleTouch(current, e)
++				case touch.PenTapEvent:
++					c.penDoubleTapped()
+ 				case mouse.ScrollEvent:
+ 					d.scrollCanvas(current, e)
+ 				case key.Event:
+@@ -283,7 +276,7 @@ func (d *driver) Run() {
+ // interval old. The frame clock paces continuous changes, so this never paints faster
+ // than it.
+ func (d *driver) paintIfIdle() {
+-	if d.painting || d.glctx == nil || time.Since(d.lastPaintSent) < frameInterval {
++	if d.painting || d.glctx == nil || time.Since(d.lastPaintSent) < d.frames.interval() {
+ 		return
+ 	}
+ 	current := d.currentWindow()
+@@ -315,7 +308,7 @@ func (d *driver) handleSizeEvent(e size.Event, current *window, c *canvas) {
+ 	dev.safeLeft = e.InsetLeftPx
+ 	dev.safeBottom = e.InsetBottomPx
+ 	dev.safeRight = e.InsetRightPx
+-	c.scale = fyne.CurrentDevice().SystemScaleForWindow(nil)
++	c.setScale(fyne.CurrentDevice().SystemScaleForWindow(nil))
+ 	c.Painter().SetFrameBufferScale(1.0)
+ 
+ 	if insetChange {
+@@ -410,6 +403,11 @@ func (d *driver) handlePaint(e paint.Event, w *window) {
+ 	d.syncGLContext()
+ 	d.animation.TickAnimations()
+ 	needsInit := !c.initialized || !c.Painter().IsInitialized()
++	if needsInit {
++		c.rescaled = false // there are no textures yet, or their context is gone
++	} else {
++		c.freeRescaledTextures()
++	}
+ 	// Clear the flag first, whatever there is to free: a refresh sets both, so leaving it
+ 	// set painted the same frame again, and one that arrives from now on must set it.
+ 	canvasNeedRefresh := c.CheckDirtyAndClear()
+@@ -538,14 +536,13 @@ func (d *driver) setTheme(dark bool) {
+ 	d.theme = mode
+ }
+ 
+-func (d *driver) tapDownCanvas(w *window, x, y float32, tapID touch.Sequence) {
+-	d.touchCanvas(w, x, y, tapID, mobile.FilterBegin)
+-}
+-
+ func (d *driver) touchCanvas(w *window, x, y float32, tapID touch.Sequence, phase mobile.FilterPhase) {
+ 	tapX := scale.ToFyneCoordinate(w.canvas, int(x))
+ 	tapY := scale.ToFyneCoordinate(w.canvas, int(y))
+-	pos := fyne.NewPos(tapX, tapY+tapYOffset)
++	d.touchCanvasAt(w, fyne.NewPos(tapX, tapY+tapYOffset), tapID, phase)
++}
++
++func (d *driver) touchCanvasAt(w *window, pos fyne.Position, tapID touch.Sequence, phase mobile.FilterPhase) {
+ 	e := mobile.FilterEvent{Phase: phase, ID: int(tapID), Position: pos, Time: time.Now(), Size: w.canvas.Size()}
+ 	w.canvas.filterTouch(e, func(event mobile.FilterEvent) {
+ 		switch event.Phase {
+@@ -561,10 +558,6 @@ func (d *driver) touchCanvas(w *window, x, y float32, tapID touch.Sequence, phas
+ 	})
+ }
+ 
+-func (d *driver) tapMoveCanvas(w *window, x, y float32, tapID touch.Sequence) {
+-	d.touchCanvas(w, x, y, tapID, mobile.FilterMove)
+-}
+-
+ func (d *driver) moveCanvas(w *window, pos fyne.Position, tapID int) {
+ 	co, posMovable, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
+ 		if _, ok := object.(mobile.Movable); ok {
+@@ -589,10 +582,6 @@ func (d *driver) moveCanvas(w *window, pos fyne.Position, tapID int) {
+ 	}
+ }
+ 
+-func (d *driver) tapUpCanvas(w *window, x, y float32, tapID touch.Sequence) {
+-	d.touchCanvas(w, x, y, tapID, mobile.FilterEnd)
+-}
+-
+ func (d *driver) upCanvas(w *window, pos fyne.Position, tapID int) {
+ 	w.canvas.tapUp(pos, int(tapID), func(wid fyne.Tappable, ev *fyne.PointEvent) {
+ 		wid.Tapped(ev)
+@@ -626,12 +615,11 @@ func (d *driver) upCanvas(w *window, pos fyne.Position, tapID int) {
+ 	})
+ }
+ 
+-// scrollCanvas sends a vertical mouse wheel scroll from the simulator to the
+-// scrollable object under the mouse, if there is one at that position. It
+-// uses the shared scroll speed, without the desktop driver's acceleration.
++// scrollCanvas sends the scroll of a mouse wheel or a trackpad to the scrollable object
++// under the mouse, if there is one at that position. It uses the shared scroll speed,
++// without the desktop driver's acceleration.
+ func (*driver) scrollCanvas(w *window, e mouse.ScrollEvent) {
+-	pos := fyne.NewPos(scale.ToFyneCoordinate(w.canvas, int(e.X)),
+-		scale.ToFyneCoordinate(w.canvas, int(e.Y))+tapYOffset)
++	pos := w.canvas.pointAt(e.X, e.Y)
+ 
+ 	co, objPos, _ := w.canvas.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
+ 		_, ok := object.(fyne.Scrollable)
+@@ -643,12 +631,16 @@ func (*driver) scrollCanvas(w *window, e mouse.ScrollEvent) {
+ 		return
+ 	}
+ 
++	speed := common.ScrollSpeed
++	if e.Precise {
++		speed = 1
++	}
+ 	wid.Scrolled(&fyne.ScrollEvent{
+ 		PointEvent: fyne.PointEvent{
+ 			Position:         objPos,
+ 			AbsolutePosition: pos,
+ 		},
+-		Scrolled: fyne.NewDelta(0, e.ScrollY*common.ScrollSpeed),
++		Scrolled: fyne.NewDelta(e.ScrollX*speed, e.ScrollY*speed),
+ 	})
+ }
+ 
+diff --git a/internal/driver/mobile/driver_test.go b/internal/driver/mobile/driver_test.go
+index aa5a3b2..62cd26c 100644
+--- a/internal/driver/mobile/driver_test.go
++++ b/internal/driver/mobile/driver_test.go
+@@ -144,6 +144,36 @@ func TestSyncGLContext_ResetsCanvasAndDropsTextures(t *testing.T) {
+ 	assert.False(t, ok)
+ }
+ 
++// A text is cached by its size in the layout: after a phone unfolds to a screen with
++// another density, the texture of the first one would be the wrong size.
++func TestSetScale_FreesTheTexturesOfTheOtherScale(t *testing.T) {
++	d := NewGoMobileDriver().(*driver)
++	w := d.CreateWindow("main").(*window)
++	c := w.Canvas().(*canvas)
++	c.rescaled = false
++	c.CheckDirtyAndClear()
++
++	freed := 0
++	ent := cache.FontCacheEntry{Canvas: c}
++	ent.Text = "folded"
++	cache.SetTextTexture(ent, cache.NoTexture, c, func() { freed++ })
++
++	c.setScale(c.scale)
++	c.freeRescaledTextures()
++	assert.Zero(t, freed, "the same scale keeps them")
++	assert.False(t, c.IsDirty())
++
++	c.setScale(c.scale * 1.25)
++	c.freeRescaledTextures()
++	assert.Equal(t, 1, freed)
++	assert.True(t, c.IsDirty())
++	_, ok := cache.GetTextTexture(ent)
++	assert.False(t, ok)
++
++	c.freeRescaledTextures()
++	assert.Equal(t, 1, freed, "only once")
++}
++
+ type lifecycleStubApp struct {
+ 	fyne.App
+ 	lc fyne.Lifecycle
+diff --git a/internal/driver/mobile/event/mouse/mouse.go b/internal/driver/mobile/event/mouse/mouse.go
+index 39e7d85..04e93ee 100644
+--- a/internal/driver/mobile/event/mouse/mouse.go
++++ b/internal/driver/mobile/event/mouse/mouse.go
+@@ -1,8 +1,8 @@
+ // Package mouse defines an event for mouse input.
+ //
+-// Mouse input is only reported when running a mobile application in the
+-// simulator on a desktop machine (Linux, BSD or macOS), devices with a touch
+-// panel only report touch events.
++// Clicks and drags are reported as touches. What is reported here is the wheel of a
++// mouse and the two finger scroll of a trackpad: in the simulator on a desktop machine
++// (Linux, BSD or macOS) and with a mouse or keyboard cover on a phone or a tablet.
+ package mouse // import "fyne.io/fyne/v2/internal/driver/mobile/event/mouse"
+ 
+ // ScrollEvent is a mouse scroll event.
+@@ -10,7 +10,11 @@ type ScrollEvent struct {
+ 	// X and Y are the mouse location, in pixels from the top-left of the screen.
+ 	X, Y float32
+ 
+-	// ScrollY is how far the scroll wheel moved at that location, in lines,
+-	// positive moves the view up, horizontal scrolling is not supported.
+-	ScrollY float32
++	// ScrollX and ScrollY are how far the scroll wheel moved at that location, in
++	// lines: positive moves the view left and up.
++	ScrollX, ScrollY float32
++
++	// Precise is that ScrollX and ScrollY are not lines but the distance to move, in the
++	// density-independent units of the layout, as a trackpad gives it.
++	Precise bool
+ }
+diff --git a/internal/driver/mobile/event/touch/touch.go b/internal/driver/mobile/event/touch/touch.go
+index 37d248d..2bc18f3 100644
+--- a/internal/driver/mobile/event/touch/touch.go
++++ b/internal/driver/mobile/event/touch/touch.go
+@@ -29,8 +29,48 @@ type Event struct {
+ 
+ 	// Type is the touch type.
+ 	Type Type
++
++	// Tool is what touches the screen.
++	Tool Tool
++
++	// Pressure is how hard a pen presses, from 0 to 1, or 0 if it does not say.
++	Pressure float32
++
++	// Button is true while the button on the side of a pen is held.
++	Button bool
++
++	// Earlier are the positions that a pen went through since its previous event,
++	// oldest first: screens measure a pen more often than they report it.
++	Earlier []Sample
+ }
+ 
++// Sample is a position that a pen went through, in pixels, and its pressure there.
++type Sample struct {
++	X, Y, Pressure float32
++}
++
++// Tool is what touches the screen.
++type Tool byte
++
++const (
++	// ToolFinger is a finger, or anything that the system does not tell apart.
++	ToolFinger Tool = iota
++	// ToolPen is the tip of a stylus.
++	ToolPen
++	// ToolEraser is the other end of a stylus.
++	ToolEraser
++	// ToolMouse is the pointer of a mouse or a trackpad, with its button pressed.
++	ToolMouse
++)
++
++// IsPen reports whether it is a stylus, by either end.
++func (t Tool) IsPen() bool {
++	return t == ToolPen || t == ToolEraser
++}
++
++// PenTapEvent is a double tap on the body of a pen, which asks for another tool.
++type PenTapEvent struct{}
++
+ // Sequence identifies a sequence of touch events.
+ type Sequence int64
+ 
+diff --git a/internal/driver/mobile/frame.go b/internal/driver/mobile/frame.go
+index fca868d..1d82bfd 100644
+--- a/internal/driver/mobile/frame.go
++++ b/internal/driver/mobile/frame.go
+@@ -11,9 +11,15 @@ import (
+ // until the next event otherwise. idleWakeInterval bounds that sleep so that the
+ // housekeeping that runs with each frame (texture and cache expiry) still happens on an
+ // idle window.
++//
++// While something touches the screen, frames may follow each other twice as fast: a line
++// that a pen draws or a list that a finger drags trails half as far behind on a 120 Hz
++// screen. On a slower one the driver of the screen paces them, because each frame waits
++// for the previous one to be shown.
+ const (
+-	frameInterval    = time.Second / 60
+-	idleWakeInterval = time.Second
++	frameInterval      = time.Second / 60
++	touchFrameInterval = time.Second / 120
++	idleWakeInterval   = time.Second
+ )
+ 
+ // frameClock tells the main loop when to ask for the next frame. It replaces a 60 Hz
+@@ -24,6 +30,9 @@ type frameClock struct {
+ 	due     time.Time // earliest time of the next frame
+ 	running bool      // the window is visible
+ 
++	// touching is that a pen or a finger is on the screen.
++	touching bool
++
+ 	// sleeping is set while the loop waits, so that a goroutine that marks the canvas
+ 	// dirty only sends to woken when there is a loop to wake.
+ 	sleeping atomic.Bool
+@@ -48,10 +57,19 @@ func (f *frameClock) stop() {
+ // after the time at which this one was due, not after the time at which the loop got to
+ // it, so that the small delays of each frame do not add up to a lower frame rate.
+ func (f *frameClock) sent(now time.Time) {
+-	f.due = f.due.Add(frameInterval)
+-	if f.due.Before(now) || f.due.Sub(now) > frameInterval {
+-		f.due = now.Add(frameInterval)
++	interval := f.interval()
++	f.due = f.due.Add(interval)
++	if f.due.Before(now) || f.due.Sub(now) > interval {
++		f.due = now.Add(interval)
++	}
++}
++
++// interval is the shortest time between two frames.
++func (f *frameClock) interval() time.Duration {
++	if f.touching {
++		return touchFrameInterval
+ 	}
++	return frameInterval
+ }
+ 
+ // wake interrupts the wait of the loop. Safe to call from any goroutine and cheap when
+diff --git a/internal/driver/mobile/pen.go b/internal/driver/mobile/pen.go
+new file mode 100644
+index 0000000..8f78736
+--- /dev/null
++++ b/internal/driver/mobile/pen.go
+@@ -0,0 +1,221 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++import (
++	"time"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/driver/mobile"
++	intdriver "fyne.io/fyne/v2/internal/driver"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++)
++
++// restingHand is how long after a stroke a finger on the same object is still the hand
++// that holds the pen, which lifts later and touches again between two strokes.
++const restingHand = 500 * time.Millisecond
++
++// penState is the pen that an object is drawing with, and the fingers on the screen.
++type penState struct {
++	target mobile.PenTarget // nil when no object has the pen
++	id     touch.Sequence
++	last   fyne.Position
++
++	previous mobile.PenTarget // the last one, and when its stroke ended
++	lifted   time.Time
++
++	fingers map[touch.Sequence]touch.Event // the last event of each
++	ignored map[touch.Sequence]bool        // until they lift
++}
++
++// handleTouch sends a touch where it belongs: to the object that draws with a pen, to
++// nobody if it is the hand that holds it, or to the ordinary objects.
++func (d *driver) handleTouch(w *window, e touch.Event) {
++	p := &w.canvas.pen
++	defer func() { d.frames.touching = p.target != nil || len(p.fingers) > 0 }()
++
++	if p.target != nil && e.Sequence == p.id { // by its ID: a cancel may come without a tool
++		d.drawCanvas(w, e)
++		return
++	}
++	if p.ignores(w.canvas, e) {
++		return
++	}
++	if e.Tool.IsPen() && e.Type == touch.TypeBegin && d.penDownCanvas(w, e) {
++		return
++	}
++
++	switch e.Type {
++	case touch.TypeBegin, touch.TypeMove:
++		if p.fingers == nil {
++			p.fingers = make(map[touch.Sequence]touch.Event)
++		}
++		p.fingers[e.Sequence] = e
++	default:
++		delete(p.fingers, e.Sequence)
++	}
++	d.fingerCanvas(w, e)
++}
++
++func (d *driver) fingerCanvas(w *window, e touch.Event) {
++	phase := mobile.FilterBegin
++	switch e.Type {
++	case touch.TypeMove:
++		phase = mobile.FilterMove
++	case touch.TypeEnd:
++		phase = mobile.FilterEnd
++	case touch.TypeCancel:
++		phase = mobile.FilterCancel
++	}
++	if e.Tool == touch.ToolFinger {
++		d.touchCanvas(w, e.X, e.Y, e.Sequence, phase)
++		return
++	}
++	d.touchCanvasAt(w, w.canvas.pointAt(e.X, e.Y), e.Sequence, phase)
++}
++
++// ignores tells whether a touch is of the hand that holds the pen.
++func (p *penState) ignores(c *canvas, e touch.Event) bool {
++	if e.Type != touch.TypeBegin {
++		ignored := p.ignored[e.Sequence]
++		if e.Type != touch.TypeMove {
++			delete(p.ignored, e.Sequence)
++		}
++		return ignored
++	}
++
++	delete(p.ignored, e.Sequence)
++	resting := p.target != nil
++	if !resting && e.Tool == touch.ToolFinger && p.previous != nil {
++		resting = time.Since(p.lifted) < restingHand && c.penTargetAt(c.pointAt(e.X, e.Y)) == p.previous
++	}
++	if resting {
++		p.ignore(e.Sequence)
++	}
++	return resting
++}
++
++func (p *penState) ignore(id touch.Sequence) {
++	if p.ignored == nil {
++		p.ignored = make(map[touch.Sequence]bool)
++	}
++	p.ignored[id] = true
++}
++
++// penDownCanvas offers a stroke to the object under the pen.
++func (d *driver) penDownCanvas(w *window, e touch.Event) bool {
++	c, p := w.canvas, &w.canvas.pen
++	pos := c.pointAt(e.X, e.Y)
++	target := c.penTargetAt(pos)
++	if target == nil || !target.PenDown(c.penEvent(target, pos, e)) {
++		return false
++	}
++
++	p.target, p.id, p.last = target, e.Sequence, pos
++	fingers := p.fingers
++	p.fingers = nil
++	for id, finger := range fingers {
++		p.ignore(id)
++		finger.Type = touch.TypeCancel
++		d.fingerCanvas(w, finger)
++	}
++	if focused, ok := c.Focused().(mobile.PenTarget); !ok || focused != target {
++		c.Unfocus() // as a tap there does: what was being written is done
++	}
++	return true
++}
++
++// drawCanvas continues or ends the stroke of the object that has the pen.
++func (d *driver) drawCanvas(w *window, e touch.Event) {
++	c, p := w.canvas, &w.canvas.pen
++	target, pos := p.target, c.pointAt(e.X, e.Y)
++	switch e.Type {
++	case touch.TypeBegin: // the end of the last stroke got lost
++		p.finish()
++		target.PenCancelled(c.penEvent(target, p.last, touch.Event{Sequence: p.id}))
++		d.handleTouch(w, e)
++	case touch.TypeMove:
++		p.last = pos
++		target.PenMoved(c.penEvent(target, pos, e))
++	case touch.TypeEnd:
++		p.finish()
++		target.PenUp(c.penEvent(target, pos, e))
++	default: // the system may cancel without saying where
++		p.finish()
++		target.PenCancelled(c.penEvent(target, p.last, touch.Event{Sequence: e.Sequence, Tool: e.Tool}))
++	}
++}
++
++func (p *penState) finish() {
++	p.previous, p.lifted = p.target, time.Now()
++	p.target = nil
++}
++
++// penPosition is where the tip of a pen is, without rounding it to a pixel and without
++// the correction for how we hold our fingers.
++func (c *canvas) pointAt(x, y float32) fyne.Position {
++	return fyne.NewPos(x/c.scale, y/c.scale)
++}
++
++// penTargetAt is the object that draws with a pen there, or nil if there is none or
++// another one that takes touches is above it.
++func (c *canvas) penTargetAt(pos fyne.Position) mobile.PenTarget {
++	object, _, _ := c.findObjectAtPositionMatching(pos, func(object fyne.CanvasObject) bool {
++		switch object.(type) {
++		case mobile.PenTarget, mobile.Touchable, fyne.Draggable:
++			return true
++		}
++		return matchesTapTarget(object)
++	})
++	target, _ := object.(mobile.PenTarget)
++	return target
++}
++
++func (c *canvas) penEvent(target mobile.PenTarget, pos fyne.Position, e touch.Event) *mobile.PenEvent {
++	var origin fyne.Position
++	if object, ok := target.(fyne.CanvasObject); ok {
++		origin = intdriver.AbsolutePositionForObject(object, c.touchRoots())
++	}
++	event := &mobile.PenEvent{
++		PointEvent: fyne.PointEvent{Position: pos.Subtract(origin), AbsolutePosition: pos},
++		ID:         int(e.Sequence),
++		Button:     e.Button,
++		Pressure:   e.Pressure,
++	}
++	if e.Tool == touch.ToolEraser {
++		event.Tool = mobile.PenEraser
++	}
++	for _, s := range e.Earlier {
++		event.Earlier = append(event.Earlier, mobile.PenSample{
++			Position: c.pointAt(s.X, s.Y).Subtract(origin), Pressure: s.Pressure,
++		})
++	}
++	return event
++}
++
++// touchRoots are the object trees that touches can reach, from top to bottom.
++func (c *canvas) touchRoots() []fyne.CanvasObject {
++	return []fyne.CanvasObject{c.Overlays().Top(), c.menu, c.windowHead, c.content}
++}
++
++// penDoubleTapped tells the first visible object that takes it.
++func (c *canvas) penDoubleTapped() {
++	roots := c.touchRoots()
++	if top := c.Overlays().Top(); top != nil {
++		roots = []fyne.CanvasObject{top}
++	}
++	for _, root := range roots {
++		var found mobile.PenTappable
++		intdriver.WalkVisibleObjectTree(root, func(o fyne.CanvasObject, _, _ fyne.Position, _ fyne.Size) bool {
++			if found == nil {
++				found, _ = o.(mobile.PenTappable)
++			}
++			return found != nil
++		}, nil)
++		if found != nil {
++			found.PenDoubleTapped()
++			return
++		}
++	}
++}
+diff --git a/internal/driver/mobile/pen_test.go b/internal/driver/mobile/pen_test.go
+new file mode 100644
+index 0000000..b814762
+--- /dev/null
++++ b/internal/driver/mobile/pen_test.go
+@@ -0,0 +1,246 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++import (
++	"testing"
++	"time"
++
++	"fyne.io/fyne/v2"
++	fynecanvas "fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/container"
++	"fyne.io/fyne/v2/driver/mobile"
++	"fyne.io/fyne/v2/internal/driver/mobile/event/touch"
++	"fyne.io/fyne/v2/widget"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++)
++
++// page is something to draw on, with a finger or with a pen.
++type page struct {
++	widget.BaseWidget
++	declines  bool
++	log       []string
++	events    []mobile.PenEvent
++	dragged   int
++	dragEnded int
++	tapped    int
++}
++
++func newPage() *page {
++	p := &page{}
++	p.ExtendBaseWidget(p)
++	return p
++}
++
++func (p *page) CreateRenderer() fyne.WidgetRenderer {
++	return widget.NewSimpleRenderer(fynecanvas.NewRectangle(nil))
++}
++
++func (p *page) note(what string, e *mobile.PenEvent) {
++	p.log, p.events = append(p.log, what), append(p.events, *e)
++}
++
++func (p *page) PenDown(e *mobile.PenEvent) bool  { p.note("down", e); return !p.declines }
++func (p *page) PenMoved(e *mobile.PenEvent)      { p.note("move", e) }
++func (p *page) PenUp(e *mobile.PenEvent)         { p.note("up", e) }
++func (p *page) PenCancelled(e *mobile.PenEvent)  { p.note("cancel", e) }
++func (p *page) PenDoubleTapped()                 { p.log = append(p.log, "double tap") }
++func (p *page) Dragged(*fyne.DragEvent)          { p.dragged++ }
++func (p *page) DragEnd()                         { p.dragEnded++ }
++func (p *page) Tapped(*fyne.PointEvent)          { p.tapped++ }
++func (p *page) last() mobile.PenEvent            { return p.events[len(p.events)-1] }
++func pen(t touch.Type, x, y float32) touch.Event { return finger(9, t, x, y).with(touch.ToolPen) }
++func finger(id touch.Sequence, t touch.Type, x, y float32) rawTouch {
++	return rawTouch{X: x, Y: y, Sequence: id, Type: t}
++}
++
++type rawTouch touch.Event
++
++func (e rawTouch) with(tool touch.Tool) touch.Event { e.Tool = tool; return touch.Event(e) }
++
++// penCanvas is a page of 100x80 at 20,10 in a canvas with a scale of 2.5, as many phones.
++func penCanvas(t *testing.T, objects ...fyne.CanvasObject) (*driver, *window, *page) {
++	t.Helper()
++	d := &driver{}
++	c := newCanvas(fyne.CurrentDevice()).(*canvas)
++	c.scale, c.padded = 2.5, false
++	w := &window{canvas: c, visible: true}
++	d.windows = append(d.windows, w)
++	p := newPage()
++	p.Move(fyne.NewPos(20, 10))
++	p.Resize(fyne.NewSize(100, 80))
++	c.setContent(container.NewWithoutLayout(append([]fyne.CanvasObject{p}, objects...)...))
++	c.sizeContent(fyne.NewSize(200, 150))
++	return d, w, p
++}
++
++func TestPen_StrokeGoesToItsTarget(t *testing.T) {
++	d, w, p := penCanvas(t)
++
++	down := pen(touch.TypeBegin, 101, 51)
++	down.Pressure = 0.25
++	d.handleTouch(w, down)
++	assert.True(t, d.frames.touching)
++	// Where the tip is: not moved up as a finger, nor rounded to a pixel.
++	assert.Equal(t, fyne.NewPos(40.4, 20.4), p.last().AbsolutePosition)
++	assert.InDelta(t, 20.4, p.last().Position.X, 1e-4)
++	assert.InDelta(t, 10.4, p.last().Position.Y, 1e-4)
++	assert.Equal(t, float32(0.25), p.last().Pressure)
++	assert.Equal(t, mobile.PenTip, p.last().Tool)
++
++	move := pen(touch.TypeMove, 150, 100)
++	move.Pressure, move.Button = 0.75, true
++	move.Earlier = []touch.Sample{{X: 125, Y: 75, Pressure: 0.5}}
++	d.handleTouch(w, move)
++	assert.True(t, p.last().Button)
++	require.Len(t, p.last().Earlier, 1)
++	assert.Equal(t, fyne.NewPos(30, 20), p.last().Earlier[0].Position)
++	assert.Equal(t, float32(0.5), p.last().Earlier[0].Pressure)
++
++	// It keeps the pen when it leaves, and there are no taps or drags of it.
++	d.handleTouch(w, pen(touch.TypeMove, 490, 370))
++	d.handleTouch(w, pen(touch.TypeEnd, 490, 370))
++	assert.Equal(t, []string{"down", "move", "move", "up"}, p.log)
++	assert.Zero(t, p.dragged+p.dragEnded+p.tapped)
++	assert.False(t, d.frames.touching)
++}
++
++func TestPen_EraserAndDoubleTap(t *testing.T) {
++	d, w, p := penCanvas(t)
++	d.handleTouch(w, finger(3, touch.TypeBegin, 100, 50).with(touch.ToolEraser))
++	assert.Equal(t, mobile.PenEraser, p.last().Tool)
++	d.handleTouch(w, finger(3, touch.TypeEnd, 100, 50).with(touch.ToolEraser))
++
++	p.log = nil
++	w.canvas.penDoubleTapped()
++	assert.Equal(t, []string{"double tap"}, p.log)
++
++	// Behind a dialog it gets nothing.
++	w.canvas.Overlays().Add(fynecanvas.NewRectangle(nil))
++	w.canvas.penDoubleTapped()
++	assert.Equal(t, []string{"double tap"}, p.log)
++}
++
++func TestPen_IsAFingerForTheRest(t *testing.T) {
++	tapped := 0
++	button := widget.NewButton("Over", func() { tapped++ })
++	button.Resize(fyne.NewSize(60, 40))
++	button.Move(fyne.NewPos(30, 20)) // on the page
++	d, w, p := penCanvas(t, button)
++
++	d.handleTouch(w, pen(touch.TypeBegin, 125, 90))
++	d.handleTouch(w, pen(touch.TypeEnd, 125, 90))
++	assert.Equal(t, 1, tapped, "a button on top of the page")
++	assert.Empty(t, p.log)
++
++	// And for the page itself if it declines the stroke.
++	p.declines = true
++	d.handleTouch(w, finger(0, touch.TypeBegin, 250, 200).with(touch.ToolPen))
++	assert.True(t, d.frames.touching)
++	d.handleTouch(w, finger(0, touch.TypeMove, 275, 210).with(touch.ToolPen))
++	d.handleTouch(w, finger(0, touch.TypeMove, 276, 210).with(touch.ToolPen)) // it stops: no fling
++	d.handleTouch(w, finger(0, touch.TypeEnd, 276, 210).with(touch.ToolPen))
++	assert.Equal(t, []string{"down"}, p.log)
++	assert.NotZero(t, p.dragged)
++	assert.Equal(t, 1, p.dragEnded)
++	assert.False(t, d.frames.touching)
++}
++
++func TestPen_IgnoresTheHandThatHoldsIt(t *testing.T) {
++	d, w, p := penCanvas(t)
++
++	// The palm arrives first and drags the page: the pen takes it over.
++	d.handleTouch(w, finger(0, touch.TypeBegin, 200, 150).with(touch.ToolFinger))
++	d.handleTouch(w, finger(0, touch.TypeMove, 220, 150).with(touch.ToolFinger))
++	require.Equal(t, 1, p.dragged)
++	d.handleTouch(w, pen(touch.TypeBegin, 100, 50))
++	assert.Equal(t, 1, p.dragEnded, "the drag of the palm ends")
++	d.handleTouch(w, finger(0, touch.TypeMove, 240, 150).with(touch.ToolFinger))
++	assert.Equal(t, 1, p.dragged)
++
++	// Another part of the hand, during the stroke: not even its end counts.
++	d.handleTouch(w, finger(1, touch.TypeBegin, 210, 160).with(touch.ToolFinger))
++	d.handleTouch(w, pen(touch.TypeMove, 120, 60))
++	d.handleTouch(w, pen(touch.TypeEnd, 120, 60))
++	d.handleTouch(w, finger(1, touch.TypeEnd, 210, 160).with(touch.ToolFinger))
++	d.handleTouch(w, finger(0, touch.TypeEnd, 240, 150).with(touch.ToolFinger))
++	assert.Zero(t, p.tapped)
++	assert.Equal(t, []string{"down", "move", "up"}, p.log)
++
++	// It touches again before the next stroke.
++	d.handleTouch(w, finger(0, touch.TypeBegin, 200, 150).with(touch.ToolFinger))
++	d.handleTouch(w, finger(0, touch.TypeEnd, 200, 150).with(touch.ToolFinger))
++	assert.Zero(t, p.tapped)
++	assert.Empty(t, w.canvas.pen.ignored, "nothing is left of the hand")
++
++	// Later it is a finger again.
++	w.canvas.pen.lifted = time.Now().Add(-restingHand)
++	d.handleTouch(w, finger(0, touch.TypeBegin, 200, 150).with(touch.ToolFinger))
++	d.handleTouch(w, finger(0, touch.TypeEnd, 200, 150).with(touch.ToolFinger))
++	assert.Equal(t, 1, p.tapped)
++}
++
++// The other hand presses a button of the toolbar right after a stroke.
++func TestPen_LeavesTheRestOfTheScreenToTheOtherHand(t *testing.T) {
++	tapped := 0
++	button := widget.NewButton("Undo", func() { tapped++ })
++	button.Resize(fyne.NewSize(60, 40))
++	button.Move(fyne.NewPos(130, 100))
++	d, w, _ := penCanvas(t, button)
++
++	d.handleTouch(w, pen(touch.TypeBegin, 100, 50))
++	d.handleTouch(w, pen(touch.TypeEnd, 100, 50))
++	d.handleTouch(w, finger(0, touch.TypeBegin, 390, 310).with(touch.ToolFinger))
++	d.handleTouch(w, finger(0, touch.TypeEnd, 390, 310).with(touch.ToolFinger))
++	assert.Equal(t, 1, tapped)
++}
++
++func TestPen_CancelAndLostEnd(t *testing.T) {
++	d, w, p := penCanvas(t)
++	d.handleTouch(w, pen(touch.TypeBegin, 100, 50))
++	d.handleTouch(w, pen(touch.TypeMove, 150, 100))
++	// UIKit cancels everything without a position or a tool when the app leaves.
++	d.handleTouch(w, touch.Event{Sequence: 9, Type: touch.TypeCancel})
++	assert.Equal(t, []string{"down", "move", "cancel"}, p.log)
++	assert.Equal(t, fyne.NewPos(60, 40), p.last().AbsolutePosition, "where it was")
++	assert.Nil(t, w.canvas.pen.target)
++
++	// If the end of a stroke never came, the next one starts well.
++	p.log = nil
++	d.handleTouch(w, pen(touch.TypeBegin, 100, 50))
++	d.handleTouch(w, pen(touch.TypeBegin, 110, 60))
++	d.handleTouch(w, pen(touch.TypeEnd, 110, 60))
++	assert.Equal(t, []string{"down", "cancel", "down", "up"}, p.log)
++}
++
++func TestPen_EndsWriting(t *testing.T) {
++	entry := widget.NewEntry()
++	entry.Resize(fyne.NewSize(60, 40))
++	entry.Move(fyne.NewPos(130, 100))
++	d, w, _ := penCanvas(t, entry)
++	w.canvas.Focus(entry)
++	d.handleTouch(w, pen(touch.TypeBegin, 100, 50))
++	assert.Nil(t, w.canvas.Focused())
++}
++
++func TestMouse_ClicksWhereItPoints(t *testing.T) {
++	d, w, p := penCanvas(t)
++	// Two units below the top of the page: a finger is moved up, out of it.
++	d.handleTouch(w, finger(0, touch.TypeBegin, 100, 30).with(touch.ToolMouse))
++	d.handleTouch(w, finger(0, touch.TypeEnd, 100, 30).with(touch.ToolMouse))
++	assert.Equal(t, 1, p.tapped)
++	assert.Empty(t, p.log, "it is not a pen")
++}
++
++func TestFrameClock_IsFasterWhileTouching(t *testing.T) {
++	f := &frameClock{}
++	assert.Equal(t, frameInterval, f.interval())
++	f.touching = true
++	assert.Equal(t, touchFrameInterval, f.interval())
++	now := time.Now()
++	f.sent(now)
++	assert.Equal(t, now.Add(touchFrameInterval), f.due)
++}
+diff --git a/internal/driver/mobile/touch_filter.go b/internal/driver/mobile/touch_filter.go
+index 92fe86e..d70484c 100644
+--- a/internal/driver/mobile/touch_filter.go
++++ b/internal/driver/mobile/touch_filter.go
+@@ -226,7 +226,7 @@ func (c *canvas) tapCancel(pos fyne.Position, tapID int) {
+ 	if touched := c.touched[tapID]; touched != nil {
+ 		relative := pos
+ 		if object, ok := touched.(fyne.CanvasObject); ok {
+-			absolute := intdriver.AbsolutePositionForObject(object, []fyne.CanvasObject{c.Overlays().Top(), c.menu, c.windowHead, c.content})
++			absolute := intdriver.AbsolutePositionForObject(object, c.touchRoots())
+ 			relative = pos.Subtract(absolute)
+ 		}
+ 		touched.TouchCancel(&mobile.TouchEvent{PointEvent: fyne.PointEvent{Position: relative, AbsolutePosition: pos}, ID: tapID})
+-- 
+2.43.0
+
+
+From 159ed40ef01911d36d2d266eb57084dbe4abf7fd Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 13:27:44 +0000
+Subject: [PATCH 2/5] feat(test): safe areas on the software canvas
+
+SetInteractiveInsets lays the content and the overlays out inside of what a
+phone's system leaves free, so a test can see a side camera or a home indicator.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FPkz5Uy9VwGHNprxJA
+---
+ FORK-NOTICE.md                 |  4 ++++
+ driver/software/canvas.go      | 41 ++++++++++++++++++++++++++--------
+ driver/software/canvas_test.go | 36 ++++++++++++++++++++++++++++-
+ 3 files changed, 71 insertions(+), 10 deletions(-)
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 25089fc..f58e05f 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -46,6 +46,10 @@ downstream release. General upstream documentation is preserved in
+ - **120 Hz.** While something touches the screen, frames may come twice as fast. iPhones
+   also need `CADisableMinimumFrameDurationOnPhone` in Info.plist. The rest of the time the
+   limit is still 60, and on iOS the display link asks for 60 as well.
++- **Safe areas in tests.** The canvas of `driver/software`, which is also the one of the
++  `test` package, takes `SetInteractiveInsets(left, top, right, bottom)` and then lays its
++  content and overlays out as a phone does. It is a method of the concrete canvas, reached
++  with an interface assertion; `WindowlessCanvas` does not change.
+ 
+ No API is removed or changed. Tested with unit tests on Linux, and the Android side compiled
+ with NDK 28.2. **Not tested** with a real pen, mouse, foldable or 120 Hz screen.
+diff --git a/driver/software/canvas.go b/driver/software/canvas.go
+index 1247700..fee4859 100644
+--- a/driver/software/canvas.go
++++ b/driver/software/canvas.go
+@@ -73,10 +73,15 @@ type canvas struct {
+ 	resized bool
+ 	scale   float32
+ 
+-	content     fyne.CanvasObject
+-	overlays    internal.OverlayStack
+-	focusMgr    *app.FocusManager
+-	padded      bool
++	content  fyne.CanvasObject
++	overlays internal.OverlayStack
++	focusMgr *app.FocusManager
++	padded   bool
++
++	// What the system keeps for itself at each edge, as a phone driver has it.
++	insetTopLeft     fyne.Position
++	insetBottomRight fyne.Size
++
+ 	transparent bool
+ 
+ 	onTypedRune func(rune)
+@@ -127,7 +132,25 @@ func (c *canvas) Focused() fyne.Focusable {
+ }
+ 
+ func (c *canvas) InteractiveArea() (fyne.Position, fyne.Size) {
+-	return fyne.NewPos(0, 0), c.Size()
++	c.propertyLock.RLock()
++	defer c.propertyLock.RUnlock()
++
++	used := c.insetBottomRight.AddWidthHeight(c.insetTopLeft.X, c.insetTopLeft.Y)
++	return c.insetTopLeft, c.size.Subtract(used)
++}
++
++// SetInteractiveInsets makes the canvas behave like that of a phone whose system keeps
++// some space at the edges: a camera, a status bar, the home indicator. The content and
++// the overlays are laid out inside of what remains, which is what InteractiveArea reports.
++//
++// It is not a part of WindowlessCanvas: a test asks for it with an interface of its own.
++func (c *canvas) SetInteractiveInsets(left, top, right, bottom float32) {
++	c.propertyLock.Lock()
++	c.insetTopLeft = fyne.NewPos(left, top)
++	c.insetBottomRight = fyne.NewSize(right, bottom)
++	c.propertyLock.Unlock()
++
++	c.doResize(c.Size())
+ }
+ 
+ func (c *canvas) OnTypedKey() func(*fyne.KeyEvent) {
+@@ -264,11 +287,11 @@ func (c *canvas) doResize(size fyne.Size) {
+ 
+ 	if padded {
+ 		padding := theme.Padding()
+-		content.Resize(size.Subtract(fyne.NewSquareSize(padding * 2)))
+-		content.Move(fyne.NewSquareOffsetPos(padding))
++		content.Resize(fullSize.Subtract(fyne.NewSquareSize(padding * 2)))
++		content.Move(fullPos.Add(fyne.NewSquareOffsetPos(padding)))
+ 	} else {
+-		content.Resize(size)
+-		content.Move(fyne.NewPos(0, 0))
++		content.Resize(fullSize)
++		content.Move(fullPos)
+ 	}
+ }
+ 
+diff --git a/driver/software/canvas_test.go b/driver/software/canvas_test.go
+index 1ac5fb2..687c6eb 100644
+--- a/driver/software/canvas_test.go
++++ b/driver/software/canvas_test.go
+@@ -5,8 +5,10 @@ import (
+ 	"testing"
+ 
+ 	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
+ 
+ 	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/canvas"
+ 	"fyne.io/fyne/v2/driver/software"
+ 	"fyne.io/fyne/v2/theme"
+ 	"fyne.io/fyne/v2/widget"
+@@ -30,13 +32,45 @@ func Test_canvas_Capture(t *testing.T) {
+ 
+ func Test_canvas_InteractiveArea(t *testing.T) {
+ 	c := software.NewCanvas()
+-	// TODO a custom interactive area that does not break other tests (overlays restrict to the space)
+ 	c.Resize(fyne.NewSize(600, 400))
+ 	pos, size := c.InteractiveArea()
+ 	assert.Equal(t, fyne.NewPos(0, 0), pos)
+ 	assert.Equal(t, fyne.NewSize(600, 400), size)
+ }
+ 
++func Test_canvas_SetInteractiveInsets(t *testing.T) {
++	content, overlay := canvas.NewRectangle(color.Black), canvas.NewRectangle(color.Black)
++	c := software.NewCanvas()
++	c.SetPadded(false)
++	c.SetContent(content)
++	c.Resize(fyne.NewSize(678, 466))
++	c.Overlays().Add(overlay)
++
++	phone, ok := c.(interface {
++		SetInteractiveInsets(left, top, right, bottom float32)
++	})
++	require.True(t, ok)
++	phone.SetInteractiveInsets(84, 10, 5, 34)
++
++	pos, size := c.InteractiveArea()
++	assert.Equal(t, fyne.NewPos(84, 10), pos)
++	assert.Equal(t, fyne.NewSize(589, 422), size)
++	assert.Equal(t, fyne.NewSize(678, 466), c.Size())
++	for _, o := range []fyne.CanvasObject{content, overlay} {
++		assert.Equal(t, pos, o.Position())
++		assert.Equal(t, size, o.Size())
++	}
++
++	c.Resize(fyne.NewSize(466, 678)) // turning it keeps them until the system says otherwise
++	assert.Equal(t, fyne.NewSize(377, 634), content.Size())
++	c.SetPadded(true)
++	assert.Equal(t, pos.AddXY(theme.Padding(), theme.Padding()), content.Position())
++	assert.Equal(t, fyne.NewSize(377-2*theme.Padding(), 634-2*theme.Padding()), content.Size())
++	phone.SetInteractiveInsets(0, 0, 0, 0)
++	c.SetPadded(false)
++	assert.Equal(t, fyne.NewSize(466, 678), content.Size())
++}
++
+ func Test_canvas_PixelCoordinateAtPosition(t *testing.T) {
+ 	c := software.NewCanvas()
+ 
+-- 
+2.43.0
+
+
+From 65e3ba63d5f67e14890d58c9086ecacaa2d9790d Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 13:42:19 +0000
+Subject: [PATCH 3/5] feat(mobile): paint bars and lists up to the side of the
+ screen
+
+EdgeBleedCanvas, off by default, prolongs the plain rectangles that reach the
+side of the interactive area over what a phone in landscape or a foldable keeps
+for its camera. Only paint: layout, clipping and touches do not change.
+
+The software and test canvases do the same, and the test canvas also takes
+SetInteractiveInsets.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FPkz5Uy9VwGHNprxJA
+---
+ FORK-NOTICE.md                            |  10 +-
+ driver/mobile/edge_bleed.go               |  17 ++++
+ driver/software/canvas.go                 |  17 ++++
+ internal/driver/mobile/canvas.go          |  34 ++++++-
+ internal/driver/mobile/driver.go          |   7 ++
+ internal/driver/mobile/edge_bleed_test.go |  97 +++++++++++++++++++
+ internal/painter/edge_bleed.go            |  79 ++++++++++++++++
+ internal/painter/edge_bleed_test.go       | 108 ++++++++++++++++++++++
+ internal/painter/gl/draw.go               |   3 +
+ internal/painter/software/draw.go         |  11 +++
+ internal/painter/software/painter.go      |  16 ++++
+ internal/painter/wide_rectangle.go        |  30 ++++++
+ test/canvas.go                            |  13 +++
+ test/canvas_insets_test.go                |  72 +++++++++++++++
+ 14 files changed, 510 insertions(+), 4 deletions(-)
+ create mode 100644 driver/mobile/edge_bleed.go
+ create mode 100644 internal/driver/mobile/edge_bleed_test.go
+ create mode 100644 internal/painter/edge_bleed.go
+ create mode 100644 internal/painter/edge_bleed_test.go
+ create mode 100644 internal/painter/wide_rectangle.go
+ create mode 100644 test/canvas_insets_test.go
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index f58e05f..36060b6 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -46,9 +46,13 @@ downstream release. General upstream documentation is preserved in
+ - **120 Hz.** While something touches the screen, frames may come twice as fast. iPhones
+   also need `CADisableMinimumFrameDurationOnPhone` in Info.plist. The rest of the time the
+   limit is still 60, and on iOS the display link asks for 60 as well.
+-- **Safe areas in tests.** The canvas of `driver/software`, which is also the one of the
+-  `test` package, takes `SetInteractiveInsets(left, top, right, bottom)` and then lays its
+-  content and overlays out as a phone does. It is a method of the concrete canvas, reached
++- **Paint next to the camera.** `mobile.EdgeBleedCanvas` lets an application paint its bars,
++  lists and sheets up to the side of the screen when a phone in landscape or a foldable
++  keeps some space there. It is off by default and only paint: layout and touches are the
++  same. Only plain rectangles do it, not images, gradients or anything with a shadow.
++- **Safe areas in tests.** The canvases of `driver/software` and of the `test` package take
++  `SetInteractiveInsets(left, top, right, bottom)` and then lay their content and overlays
++  out as a phone does, and `SetEdgeBleed`. Both are methods of the concrete canvas, reached
+   with an interface assertion; `WindowlessCanvas` does not change.
+ 
+ No API is removed or changed. Tested with unit tests on Linux, and the Android side compiled
+diff --git a/driver/mobile/edge_bleed.go b/driver/mobile/edge_bleed.go
+new file mode 100644
+index 0000000..58b4d73
+--- /dev/null
++++ b/driver/mobile/edge_bleed.go
+@@ -0,0 +1,17 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package mobile
++
++// EdgeBleedCanvas is an optional mobile canvas API. A phone in landscape, and a foldable in
++// any posture, keeps some space at the side of the screen for the camera, and the content
++// of a window is laid out next to it. With edge bleed on, every plain rectangle that
++// reaches the side of that content is painted up to the side of the screen, so a bar or a
++// list does not end where the camera begins.
++//
++// It is only paint: layout, clipping and touches are the same. Rectangles with a rounded
++// corner on that side bleed only if they go from side to side, as a sheet does, and those
++// narrower than 24 units, such as marks and scroll bars, never do. It is off by default.
++type EdgeBleedCanvas interface {
++	SetEdgeBleed(bool)
++}
+diff --git a/driver/software/canvas.go b/driver/software/canvas.go
+index fee4859..bb2dd50 100644
+--- a/driver/software/canvas.go
++++ b/driver/software/canvas.go
+@@ -81,6 +81,7 @@ type canvas struct {
+ 	// What the system keeps for itself at each edge, as a phone driver has it.
+ 	insetTopLeft     fyne.Position
+ 	insetBottomRight fyne.Size
++	edgeBleed        bool
+ 
+ 	transparent bool
+ 
+@@ -153,6 +154,22 @@ func (c *canvas) SetInteractiveInsets(left, top, right, bottom float32) {
+ 	c.doResize(c.Size())
+ }
+ 
++// SetEdgeBleed paints as a phone does with mobile.EdgeBleedCanvas.
++func (c *canvas) SetEdgeBleed(on bool) {
++	c.propertyLock.Lock()
++	defer c.propertyLock.Unlock()
++
++	c.edgeBleed = on
++}
++
++// EdgeBleed tells the painter if SetEdgeBleed is on.
++func (c *canvas) EdgeBleed() bool {
++	c.propertyLock.RLock()
++	defer c.propertyLock.RUnlock()
++
++	return c.edgeBleed
++}
++
+ func (c *canvas) OnTypedKey() func(*fyne.KeyEvent) {
+ 	c.propertyLock.RLock()
+ 	defer c.propertyLock.RUnlock()
+diff --git a/internal/driver/mobile/canvas.go b/internal/driver/mobile/canvas.go
+index 01a5750..0ea2db4 100644
+--- a/internal/driver/mobile/canvas.go
++++ b/internal/driver/mobile/canvas.go
+@@ -9,16 +9,22 @@ import (
+ 	"time"
+ 
+ 	"fyne.io/fyne/v2"
++	fynecanvas "fyne.io/fyne/v2/canvas"
+ 	"fyne.io/fyne/v2/container"
+ 	"fyne.io/fyne/v2/driver/mobile"
++	"fyne.io/fyne/v2/internal"
+ 	"fyne.io/fyne/v2/internal/app"
+ 	"fyne.io/fyne/v2/internal/cache"
+ 	intdriver "fyne.io/fyne/v2/internal/driver"
+ 	"fyne.io/fyne/v2/internal/driver/common"
++	"fyne.io/fyne/v2/internal/painter"
+ 	"fyne.io/fyne/v2/theme"
+ )
+ 
+-var _ fyne.Canvas = (*canvas)(nil)
++var (
++	_ fyne.Canvas            = (*canvas)(nil)
++	_ mobile.EdgeBleedCanvas = (*canvas)(nil)
++)
+ 
+ // tapCapture is the gesture target recorded at press time, before callbacks can relayout.
+ type tapCapture struct {
+@@ -61,6 +67,7 @@ type canvas struct {
+ 	touchLastTapped fyne.CanvasObject
+ 	touchTapCount   int
+ 	touchFilter     touchFilterState
++	edgeBleed       bool
+ 	pen             penState
+ }
+ 
+@@ -92,6 +99,31 @@ func (c *canvas) Content() fyne.CanvasObject {
+ 	return c.content
+ }
+ 
++// SetEdgeBleed implements mobile.EdgeBleedCanvas.
++func (c *canvas) SetEdgeBleed(on bool) {
++	if c.edgeBleed == on {
++		return
++	}
++	c.edgeBleed = on
++	c.SetDirty()
++}
++
++// paintToTheEdge paints rect up to the side of the screen if it is one of those that bleed.
++func (c *canvas) paintToTheEdge(bleed *painter.EdgeBleed, rect *fynecanvas.Rectangle, pos fyne.Position, frame fyne.Size, clip *internal.ClipItem) bool {
++	wide, widePos, wideClip := bleed.Prolong(rect, pos, clip)
++	if wide == nil {
++		return false
++	}
++	if wideClip != nil {
++		c.Painter().StartClipping(wideClip.Rect())
++	}
++	c.Painter().Paint(wide, widePos, frame, wideClip)
++	if clip != nil { // what comes next stays in its place
++		c.Painter().StartClipping(clip.Rect())
++	}
++	return true
++}
++
+ func (c *canvas) InteractiveArea() (fyne.Position, fyne.Size) {
+ 	var pos fyne.Position
+ 	var size fyne.Size
+diff --git a/internal/driver/mobile/driver.go b/internal/driver/mobile/driver.go
+index 46c3993..b62cad7 100644
+--- a/internal/driver/mobile/driver.go
++++ b/internal/driver/mobile/driver.go
+@@ -483,6 +483,10 @@ func (d *driver) paintWindow(window fyne.Window, size fyne.Size) {
+ 	d.glctx.ClearColor(float32(r)/max16bit, float32(g)/max16bit, float32(b)/max16bit, float32(a)/max16bit)
+ 	d.glctx.Clear(gl.ColorBufferBit)
+ 
++	var bleed *painter.EdgeBleed
++	if c.edgeBleed {
++		bleed = painter.NewEdgeBleed(c)
++	}
+ 	draw := func(node *common.RenderCacheNode, pos fyne.Position) {
+ 		obj := node.Obj()
+ 		if intdriver.IsClip(obj) {
+@@ -493,6 +497,9 @@ func (d *driver) paintWindow(window fyne.Window, size fyne.Size) {
+ 		if size.Width <= 0 || size.Height <= 0 { // iconifying on Windows can do bad things
+ 			return
+ 		}
++		if rect, ok := obj.(*fynecanvas.Rectangle); ok && c.paintToTheEdge(bleed, rect, pos, size, clips.Top()) {
++			return
++		}
+ 		c.Painter().Paint(obj, pos, size, clips.Top())
+ 	}
+ 	afterDraw := func(node *common.RenderCacheNode, pos fyne.Position) {
+diff --git a/internal/driver/mobile/edge_bleed_test.go b/internal/driver/mobile/edge_bleed_test.go
+new file mode 100644
+index 0000000..b042ff3
+--- /dev/null
++++ b/internal/driver/mobile/edge_bleed_test.go
+@@ -0,0 +1,97 @@
++package mobile
++
++import (
++	"image/color"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"fyne.io/fyne/v2"
++	fynecanvas "fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/container"
++	"fyne.io/fyne/v2/driver/mobile"
++	"fyne.io/fyne/v2/internal"
++	"fyne.io/fyne/v2/internal/driver/mobile/gl"
++	"fyne.io/fyne/v2/internal/painter"
++	pgl "fyne.io/fyne/v2/internal/painter/gl"
++)
++
++type noContext struct{ gl.Context }
++
++func (noContext) Clear(gl.Enum)                 {}
++func (noContext) ClearColor(_, _, _, _ float32) {}
++
++type painted struct {
++	x, width       float32
++	clipX, clipEnd float32
++}
++
++// recorder notes what is painted, and the clip that is on at that moment.
++type recorder struct {
++	pgl.Painter
++	clipPos  fyne.Position
++	clipSize fyne.Size
++	seen     map[string]painted
++	name     map[fyne.CanvasObject]string
++}
++
++func (r *recorder) SetOutputSize(int, int) {}
++func (r *recorder) StopClipping()          { r.clipPos, r.clipSize = fyne.Position{}, fyne.Size{} }
++func (r *recorder) StartClipping(p fyne.Position, s fyne.Size) {
++	r.clipPos, r.clipSize = p, s
++}
++
++func (r *recorder) Paint(o fyne.CanvasObject, pos fyne.Position, _ fyne.Size, _ *internal.ClipItem) {
++	key := o
++	if w, ok := o.(*painter.WideRectangle); ok {
++		key = w.Rectangle
++	}
++	if name, ok := r.name[key]; ok {
++		r.seen[name] = painted{pos.X, o.Size().Width, r.clipPos.X, r.clipPos.X + r.clipSize.Width}
++	}
++}
++
++func TestPaintWindow_EdgeBleed(t *testing.T) {
++	d := NewGoMobileDriver().(*driver)
++	w := d.CreateWindow("").(*window)
++	c := w.Canvas().(*canvas)
++	bar, row, card := fynecanvas.NewRectangle(color.Black), fynecanvas.NewRectangle(color.White), fynecanvas.NewRectangle(color.Black)
++	bar.SetMinSize(fyne.NewSize(10, 40))
++	row.SetMinSize(fyne.NewSize(10, 900))
++	card.CornerRadius = 8
++	w.SetPadded(false)
++	w.SetContent(container.NewBorder(bar, nil, nil, nil, container.NewVScroll(container.NewStack(row, container.NewPadded(card)))))
++	c.scale = 1
++	c.device.safeLeft, c.device.safeRight = 84, 0
++	defer func() { c.device.safeLeft = 0 }()
++	c.Resize(fyne.NewSize(678, 466))
++	d.glctx = noContext{}
++
++	paint := func() map[string]painted {
++		r := &recorder{seen: map[string]painted{}, name: map[fyne.CanvasObject]string{bar: "bar", row: "row", card: "card"}}
++		c.SetPainter(r)
++		d.paintWindow(w, c.size)
++		return r.seen
++	}
++	seen := paint()
++	assert.Equal(t, painted{x: 84, width: 594}, seen["bar"])
++	assert.Equal(t, painted{84, 594, 84, 678}, seen["row"])
++
++	phone, ok := fyne.Canvas(c).(mobile.EdgeBleedCanvas)
++	require.True(t, ok)
++	phone.SetEdgeBleed(true)
++	assert.True(t, c.CheckDirtyAndClear(), "turning it on asks for a frame")
++	before := seen["card"]
++	seen = paint()
++	assert.Equal(t, painted{x: 0, width: 678}, seen["bar"])
++	assert.Equal(t, painted{0, 678, 0, 678}, seen["row"])
++	// The card stays where it was, inside of the clip of the scroll.
++	assert.Equal(t, before, seen["card"])
++	assert.False(t, c.CheckDirtyAndClear(), "painting must not ask for another frame")
++	assert.Equal(t, float32(594), bar.Size().Width)
++
++	c.device.safeLeft = 0 // turned upright
++	c.Resize(fyne.NewSize(466, 678))
++	assert.Equal(t, painted{x: 0, width: 466}, paint()["bar"])
++}
+diff --git a/internal/painter/edge_bleed.go b/internal/painter/edge_bleed.go
+new file mode 100644
+index 0000000..54d21ab
+--- /dev/null
++++ b/internal/painter/edge_bleed.go
+@@ -0,0 +1,79 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package painter
++
++import (
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/internal"
++)
++
++const (
++	// edgeTolerance is how far from the edge something can be and still touch it: positions
++	// are the sum of many roundings.
++	edgeTolerance = 0.5
++	// edgeMinWidth keeps marks and scroll bars at the edge as thin as they are.
++	edgeMinWidth = 24
++)
++
++// EdgeBleed prolongs to the sides of the screen the plain rectangles that reach the side of
++// the interactive area. What a phone in landscape keeps for its camera then goes on with
++// the color of the bar, the list or the row next to it, as native applications do, and
++// nothing that can be read or touched moves.
++type EdgeBleed struct {
++	left, right, width float32
++	wide               WideRectangle
++}
++
++// NewEdgeBleed returns nil if the interactive area of c already reaches both sides.
++func NewEdgeBleed(c fyne.Canvas) *EdgeBleed {
++	pos, size := c.InteractiveArea()
++	b := &EdgeBleed{left: pos.X, right: pos.X + size.Width, width: c.Size().Width}
++	if b.left <= 0 && b.right >= b.width {
++		return nil
++	}
++	return b
++}
++
++// Prolong returns what to paint instead of r, where, and inside of which clip, or nil if r
++// is painted as it is. What it returns is valid until the next call.
++func (b *EdgeBleed) Prolong(r *canvas.Rectangle, pos fyne.Position, clip *internal.ClipItem) (*WideRectangle, fyne.Position, *internal.ClipItem) {
++	if b == nil || r.Aspect != 0 || r.Painter != nil || IsShadowVisible(r.Shadow) {
++		return nil, pos, clip
++	}
++	x0, x1 := pos.X, pos.X+r.Size().Width
++	seen0, seen1 := x0, x1
++	if clip != nil {
++		clipPos, clipSize := clip.Rect()
++		seen0, seen1 = max(seen0, clipPos.X), min(seen1, clipPos.X+clipSize.Width)
++	}
++	if seen1-seen0 < edgeMinWidth {
++		return nil, pos, clip
++	}
++
++	atLeft := b.left > 0 && seen0 <= b.left+edgeTolerance && seen0 > 0
++	atRight := b.right < b.width && seen1 >= b.right-edgeTolerance && seen1 < b.width
++	// A rounded side is the end of something, unless it goes from side to side: a sheet.
++	across := seen0 <= b.left+edgeTolerance && seen1 >= b.right-edgeTolerance
++	if !across {
++		atLeft = atLeft && max(r.CornerRadius, r.TopLeftCornerRadius, r.BottomLeftCornerRadius) == 0
++		atRight = atRight && max(r.CornerRadius, r.TopRightCornerRadius, r.BottomRightCornerRadius) == 0
++	}
++	if !atLeft && !atRight {
++		return nil, pos, clip
++	}
++	if atLeft {
++		x0, seen0 = min(x0, 0), 0
++	}
++	if atRight {
++		x1, seen1 = max(x1, b.width), b.width
++	}
++	if clip != nil {
++		clipPos, clipSize := clip.Rect()
++		var none *internal.ClipItem
++		clip = none.Intersect(fyne.NewPos(seen0, clipPos.Y), fyne.NewSize(seen1-seen0, clipSize.Height))
++	}
++	b.wide = WideRectangle{Rectangle: r, Width: x1 - x0}
++	return &b.wide, fyne.NewPos(x0, pos.Y), clip
++}
+diff --git a/internal/painter/edge_bleed_test.go b/internal/painter/edge_bleed_test.go
+new file mode 100644
+index 0000000..1576251
+--- /dev/null
++++ b/internal/painter/edge_bleed_test.go
+@@ -0,0 +1,108 @@
++package painter
++
++import (
++	"image/color"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/internal"
++)
++
++// A foldable of 678x466 with its camera at the left and nothing at the right.
++type sideCamera struct{ fyne.Canvas }
++
++func (sideCamera) Size() fyne.Size { return fyne.NewSize(678, 466) }
++func (sideCamera) InteractiveArea() (fyne.Position, fyne.Size) {
++	return fyne.NewPos(84, 0), fyne.NewSize(594, 432)
++}
++
++// A phone in landscape, with something at both sides.
++type bothSides struct{ fyne.Canvas }
++
++func (bothSides) Size() fyne.Size { return fyne.NewSize(874, 402) }
++func (bothSides) InteractiveArea() (fyne.Position, fyne.Size) {
++	return fyne.NewPos(62, 0), fyne.NewSize(750, 382)
++}
++
++type upright struct{ fyne.Canvas }
++
++func (upright) Size() fyne.Size { return fyne.NewSize(402, 874) }
++func (upright) InteractiveArea() (fyne.Position, fyne.Size) {
++	return fyne.NewPos(0, 62), fyne.NewSize(402, 778)
++}
++
++func TestEdgeBleed_Prolong(t *testing.T) {
++	round := func(r *canvas.Rectangle) { r.CornerRadius = 12 }
++	roundLeft := func(r *canvas.Rectangle) { r.TopLeftCornerRadius = 12 }
++	for name, tt := range map[string]struct {
++		canvas  fyne.Canvas
++		x, w    float32
++		change  func(*canvas.Rectangle)
++		x0, x1  float32
++		prolong bool
++	}{
++		"a bar from side to side":         {bothSides{}, 62, 750, nil, 0, 874, true},
++		"only one side has an inset":      {sideCamera{}, 84, 594, nil, 0, 678, true},
++		"a menu at the left":              {bothSides{}, 62, 260, nil, 0, 322, true},
++		"a panel at the right":            {bothSides{}, 512, 300, nil, 512, 874, true},
++		"almost at the edge":              {bothSides{}, 62.3, 749.4, nil, 0, 874, true},
++		"a card in the middle":            {bothSides{}, 78, 718, nil, 0, 0, false},
++		"a mark at the edge":              {bothSides{}, 62, 3, nil, 0, 0, false},
++		"already up to the screen edges":  {bothSides{}, 0, 874, nil, 0, 0, false},
++		"a rounded panel at the right":    {bothSides{}, 512, 300, round, 0, 0, false},
++		"rounded only on its inner side":  {bothSides{}, 512, 300, roundLeft, 512, 874, true},
++		"rounded on the side of the edge": {bothSides{}, 62, 300, roundLeft, 0, 0, false},
++		"a sheet, rounded and full width": {bothSides{}, 62, 750, round, 0, 874, true},
++		"with an aspect of its own":       {bothSides{}, 62, 750, func(r *canvas.Rectangle) { r.Aspect = 2 }, 0, 0, false},
++	} {
++		t.Run(name, func(t *testing.T) {
++			r := canvas.NewRectangle(color.Black)
++			r.Resize(fyne.NewSize(tt.w, 40))
++			if tt.change != nil {
++				tt.change(r)
++			}
++			wide, pos, clip := NewEdgeBleed(tt.canvas).Prolong(r, fyne.NewPos(tt.x, 7), nil)
++			assert.Nil(t, clip)
++			require.Equal(t, tt.prolong, wide != nil)
++			if tt.prolong {
++				assert.InDelta(t, tt.x0, pos.X, 0.001)
++				assert.InDelta(t, tt.x1, pos.X+wide.Size().Width, 0.001)
++				assert.Equal(t, float32(7), pos.Y)
++				assert.Equal(t, float32(40), wide.Size().Height)
++			}
++			assert.Equal(t, fyne.NewSize(tt.w, 40), r.Size()) // the object is as it was
++		})
++	}
++}
++
++func TestEdgeBleed_NoSideInsets(t *testing.T) {
++	assert.Nil(t, NewEdgeBleed(upright{}))
++}
++
++func TestEdgeBleed_Clip(t *testing.T) {
++	b := NewEdgeBleed(bothSides{})
++	r := canvas.NewRectangle(color.Black)
++	r.Resize(fyne.NewSize(2000, 40)) // the wide content of something that scrolls sideways
++	at := func(x, w float32) *internal.ClipItem {
++		var all *internal.ClipItem
++		return all.Intersect(fyne.NewPos(x, 100), fyne.NewSize(w, 200))
++	}
++
++	wide, pos, clip := b.Prolong(r, fyne.NewPos(-300, 120), at(62, 750))
++	require.NotNil(t, wide)
++	assert.Equal(t, float32(-300), pos.X)
++	clipPos, clipSize := clip.Rect()
++	assert.Equal(t, fyne.NewPos(0, 100), clipPos)
++	assert.Equal(t, fyne.NewSize(874, 200), clipSize)
++
++	// Clipped before it reaches the edge, nothing of it goes on at the other side.
++	wide, _, _ = b.Prolong(r, fyne.NewPos(-300, 120), at(100, 600))
++	assert.Nil(t, wide)
++	// Only the part that is seen counts: a thin slice of a scrolled row is not a row.
++	wide, _, _ = b.Prolong(r, fyne.NewPos(-1930, 120), at(62, 750))
++	assert.Nil(t, wide)
++}
+diff --git a/internal/painter/gl/draw.go b/internal/painter/gl/draw.go
+index b96ece9..e2d32aa 100644
+--- a/internal/painter/gl/draw.go
++++ b/internal/painter/gl/draw.go
+@@ -414,6 +414,9 @@ func (p *painter) drawObject(o fyne.CanvasObject, pos fyne.Position, frame fyne.
+ 		p.drawRaster(obj, pos, frame)
+ 	case *canvas.Rectangle:
+ 		p.drawRectangle(obj, pos, frame)
++	case *paint.WideRectangle:
++		topRight, topLeft, bottomRight, bottomLeft := paint.CornerRadii(obj.Rectangle)
++		p.drawOblong(obj, obj.FillColor, obj.StrokeColor, obj.StrokeWidth, topRight, topLeft, bottomRight, bottomLeft, 0, canvas.Shadow{}, pos, frame)
+ 	case *canvas.Text:
+ 		p.drawText(obj, pos, frame, clip)
+ 	case *canvas.LinearGradient:
+diff --git a/internal/painter/software/draw.go b/internal/painter/software/draw.go
+index 8b80797..4a6ebfb 100644
+--- a/internal/painter/software/draw.go
++++ b/internal/painter/software/draw.go
+@@ -397,6 +397,17 @@ func drawRectangle(c fyne.Canvas, rect *canvas.Rectangle, pos fyne.Position, bas
+ 	drawOblong(c, rect, rect.FillColor, rect.StrokeColor, rect.StrokeWidth, topRightRadius, topLeftRadius, bottomRightRadius, bottomLeftRadius, rect.Aspect, rect.Shadow, pos, base, clip)
+ }
+ 
++func drawWideRectangle(c fyne.Canvas, wide *painter.WideRectangle, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
++	r := wide.Rectangle
++	topRight, topLeft, bottomRight, bottomLeft := painter.CornerRadii(r)
++	if (r.StrokeColor != nil && r.StrokeWidth > 0) || max(topRight, topLeft, bottomRight, bottomLeft) > 0 {
++		size := wide.Size()
++		drawOblongStroke(c, r, size.Width, size.Height, canvas.Shadow{}, pos, base, clip)
++		return
++	}
++	drawOblong(c, wide, r.FillColor, nil, 0, 0, 0, 0, 0, 0, canvas.Shadow{}, pos, base, clip)
++}
++
+ func drawOblong(c fyne.Canvas, obj fyne.CanvasObject, fill, stroke color.Color, strokeWidth, topRightRadius, topLeftRadius, bottomRightRadius, bottomLeftRadius, aspect float32, shadow canvas.Shadow, pos fyne.Position, base *image.NRGBA, clip image.Rectangle) {
+ 	width, height := obj.Size().Components()
+ 	if aspect != 0 {
+diff --git a/internal/painter/software/painter.go b/internal/painter/software/painter.go
+index c297d24..5a6e493 100644
+--- a/internal/painter/software/painter.go
++++ b/internal/painter/software/painter.go
+@@ -5,7 +5,9 @@ import (
+ 
+ 	"fyne.io/fyne/v2"
+ 	"fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/internal"
+ 	"fyne.io/fyne/v2/internal/driver"
++	"fyne.io/fyne/v2/internal/painter"
+ 	"fyne.io/fyne/v2/internal/scale"
+ )
+ 
+@@ -24,7 +26,19 @@ func (*Painter) Paint(c fyne.Canvas) image.Image {
+ 	bounds := image.Rect(0, 0, scale.ToScreenCoordinate(c, c.Size().Width), scale.ToScreenCoordinate(c, c.Size().Height))
+ 	base := image.NewNRGBA(bounds)
+ 
++	var bleed *painter.EdgeBleed
++	if e, ok := c.(interface{ EdgeBleed() bool }); ok && e.EdgeBleed() {
++		bleed = painter.NewEdgeBleed(c)
++	}
++
+ 	paint := func(obj fyne.CanvasObject, pos, clipPos fyne.Position, clipSize fyne.Size) bool {
++		if rect, ok := obj.(*canvas.Rectangle); ok && bleed != nil {
++			var all *internal.ClipItem
++			if wide, widePos, clip := bleed.Prolong(rect, pos, all.Intersect(clipPos, clipSize)); wide != nil {
++				obj, pos = wide, widePos
++				clipPos, clipSize = clip.Rect()
++			}
++		}
+ 		w := fyne.Min(clipPos.X+clipSize.Width, c.Size().Width)
+ 		h := fyne.Min(clipPos.Y+clipSize.Height, c.Size().Height)
+ 		clip := image.Rect(
+@@ -52,6 +66,8 @@ func (*Painter) Paint(c fyne.Canvas) image.Image {
+ 			drawRaster(c, o, pos, base, clip)
+ 		case *canvas.Rectangle:
+ 			drawRectangle(c, o, pos, base, clip)
++		case *painter.WideRectangle:
++			drawWideRectangle(c, o, pos, base, clip)
+ 		case *canvas.Blur:
+ 			drawBlur(c, o, pos, base, clip)
+ 		case *canvas.Arc:
+diff --git a/internal/painter/wide_rectangle.go b/internal/painter/wide_rectangle.go
+new file mode 100644
+index 0000000..05443bb
+--- /dev/null
++++ b/internal/painter/wide_rectangle.go
+@@ -0,0 +1,30 @@
++// SPDX-License-Identifier: Apache-2.0
++// Copyright (c) 2026 Daniel Delgado Ramos
++
++package painter
++
++import (
++	"fyne.io/fyne/v2"
++	"fyne.io/fyne/v2/canvas"
++)
++
++// WideRectangle paints a rectangle with another width. The rectangle itself cannot be
++// resized for that: it would ask for a new frame, in every frame.
++type WideRectangle struct {
++	*canvas.Rectangle
++
++	Width float32
++}
++
++// Size returns the size to paint.
++func (w *WideRectangle) Size() fyne.Size {
++	return fyne.NewSize(w.Width, w.Rectangle.Size().Height)
++}
++
++// CornerRadii returns the radius of each corner of r, its own or the common one.
++func CornerRadii(r *canvas.Rectangle) (topRight, topLeft, bottomRight, bottomLeft float32) {
++	return GetCornerRadius(r.TopRightCornerRadius, r.CornerRadius),
++		GetCornerRadius(r.TopLeftCornerRadius, r.CornerRadius),
++		GetCornerRadius(r.BottomRightCornerRadius, r.CornerRadius),
++		GetCornerRadius(r.BottomLeftCornerRadius, r.CornerRadius)
++}
+diff --git a/test/canvas.go b/test/canvas.go
+index 7fb2789..5cbe4d9 100644
+--- a/test/canvas.go
++++ b/test/canvas.go
+@@ -54,6 +54,19 @@ type canvas struct {
+ 	hovered desktop.Hoverable
+ }
+ 
++// SetInteractiveInsets lays the window out as a phone whose system keeps that much space
++// at each edge. A test reaches it with an interface assertion on Window.Canvas.
++func (c *canvas) SetInteractiveInsets(left, top, right, bottom float32) {
++	c.WindowlessCanvas.(interface {
++		SetInteractiveInsets(left, top, right, bottom float32)
++	}).SetInteractiveInsets(left, top, right, bottom)
++}
++
++// SetEdgeBleed paints as a phone does with mobile.EdgeBleedCanvas.
++func (c *canvas) SetEdgeBleed(on bool) {
++	c.WindowlessCanvas.(interface{ SetEdgeBleed(bool) }).SetEdgeBleed(on)
++}
++
+ // Capture runs first what other goroutines queued with fyne.Do, as a real frame would.
+ func (c *canvas) Capture() image.Image {
+ 	synchronise()
+diff --git a/test/canvas_insets_test.go b/test/canvas_insets_test.go
+new file mode 100644
+index 0000000..41e212c
+--- /dev/null
++++ b/test/canvas_insets_test.go
+@@ -0,0 +1,72 @@
++package test
++
++import (
++	"image/color"
++	"testing"
++
++	"github.com/stretchr/testify/assert"
++	"github.com/stretchr/testify/require"
++
++	"fyne.io/fyne/v2"
++	fynecanvas "fyne.io/fyne/v2/canvas"
++	"fyne.io/fyne/v2/container"
++	"fyne.io/fyne/v2/driver/mobile"
++	"fyne.io/fyne/v2/widget"
++)
++
++func TestCanvas_SetInteractiveInsets(t *testing.T) {
++	NewTempApp(t)
++	content := widget.NewLabel("Content")
++	w := NewWindow(content)
++	defer w.Close()
++	w.SetPadded(false)
++	w.Resize(fyne.NewSize(678, 466))
++
++	phone, ok := w.Canvas().(interface {
++		SetInteractiveInsets(left, top, right, bottom float32)
++	})
++	require.True(t, ok)
++	phone.SetInteractiveInsets(84, 0, 0, 34)
++
++	pos, size := w.Canvas().InteractiveArea()
++	assert.Equal(t, fyne.NewPos(84, 0), pos)
++	assert.Equal(t, fyne.NewSize(594, 432), size)
++	assert.Equal(t, size, content.Size())
++	assert.Equal(t, pos, content.Position())
++	// As in the mobile driver, absolute positions count from the interactive area.
++	assert.Equal(t, fyne.Position{}, fyne.CurrentApp().Driver().AbsolutePositionForObject(content))
++}
++
++func TestCanvas_SetEdgeBleed(t *testing.T) {
++	NewTempApp(t)
++	red, green := color.NRGBA{R: 255, A: 255}, color.NRGBA{G: 255, A: 255}
++	bar, row := fynecanvas.NewRectangle(red), fynecanvas.NewRectangle(green)
++	bar.SetMinSize(fyne.NewSize(10, 50))
++	row.SetMinSize(fyne.NewSize(10, 500))
++	w := NewWindow(container.NewBorder(bar, nil, nil, nil, container.NewVScroll(row)))
++	defer w.Close()
++	w.SetPadded(false)
++	w.Resize(fyne.NewSize(400, 200))
++	w.Canvas().(interface {
++		SetInteractiveInsets(left, top, right, bottom float32)
++	}).SetInteractiveInsets(80, 0, 40, 20)
++
++	seen := func(x, y int) color.NRGBA {
++		return color.NRGBAModel.Convert(w.Canvas().Capture().At(x, y)).(color.NRGBA)
++	}
++	background := seen(10, 190)
++	assert.Equal(t, background, seen(10, 25))
++	assert.Equal(t, background, seen(390, 100))
++
++	phone, ok := w.Canvas().(mobile.EdgeBleedCanvas)
++	require.True(t, ok)
++	phone.SetEdgeBleed(true)
++	for _, x := range []int{0, 79, 80, 200, 359, 360, 399} {
++		assert.Equal(t, red, seen(x, 25), "bar at %d", x)
++		assert.Equal(t, green, seen(x, 100), "scrolled row at %d", x)
++		assert.Equal(t, background, seen(x, 190), "under the content at %d", x)
++	}
++
++	phone.SetEdgeBleed(false)
++	assert.Equal(t, background, seen(10, 25))
++}
+-- 
+2.43.0
+
+
+From fd7354a33a00b9eba43f1d2a6962e2fca8588da9 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 14:08:46 +0000
+Subject: [PATCH 4/5] fix(painter): bleed the last slice of a table column
+
+The minimum width is now about the whole rectangle, not about what is seen of it:
+of the last column of a grid only a few pixels may be on screen, and its row then
+stopped where the camera strip begins.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FPkz5Uy9VwGHNprxJA
+---
+ internal/painter/edge_bleed.go      | 5 +++--
+ internal/painter/edge_bleed_test.go | 8 +++++++-
+ 2 files changed, 10 insertions(+), 3 deletions(-)
+
+diff --git a/internal/painter/edge_bleed.go b/internal/painter/edge_bleed.go
+index 54d21ab..e5f86a4 100644
+--- a/internal/painter/edge_bleed.go
++++ b/internal/painter/edge_bleed.go
+@@ -13,7 +13,8 @@ const (
+ 	// edgeTolerance is how far from the edge something can be and still touch it: positions
+ 	// are the sum of many roundings.
+ 	edgeTolerance = 0.5
+-	// edgeMinWidth keeps marks and scroll bars at the edge as thin as they are.
++	// edgeMinWidth keeps marks and scroll bars at the edge as thin as they are. It is about
++	// the whole rectangle: of the last column of a table only a slice may be on screen.
+ 	edgeMinWidth = 24
+ )
+ 
+@@ -48,7 +49,7 @@ func (b *EdgeBleed) Prolong(r *canvas.Rectangle, pos fyne.Position, clip *intern
+ 		clipPos, clipSize := clip.Rect()
+ 		seen0, seen1 = max(seen0, clipPos.X), min(seen1, clipPos.X+clipSize.Width)
+ 	}
+-	if seen1-seen0 < edgeMinWidth {
++	if r.Size().Width < edgeMinWidth || seen1-seen0 < 1 {
+ 		return nil, pos, clip
+ 	}
+ 
+diff --git a/internal/painter/edge_bleed_test.go b/internal/painter/edge_bleed_test.go
+index 1576251..4868fd4 100644
+--- a/internal/painter/edge_bleed_test.go
++++ b/internal/painter/edge_bleed_test.go
+@@ -102,7 +102,13 @@ func TestEdgeBleed_Clip(t *testing.T) {
+ 	// Clipped before it reaches the edge, nothing of it goes on at the other side.
+ 	wide, _, _ = b.Prolong(r, fyne.NewPos(-300, 120), at(100, 600))
+ 	assert.Nil(t, wide)
+-	// Only the part that is seen counts: a thin slice of a scrolled row is not a row.
++	// A slice of the last column of a table still goes on; a thin mark does not.
+ 	wide, _, _ = b.Prolong(r, fyne.NewPos(-1930, 120), at(62, 750))
++	assert.NotNil(t, wide)
++	wide, _, _ = b.Prolong(r, fyne.NewPos(-1938, 120), at(62, 750))
++	assert.Nil(t, wide, "scrolled out")
++	mark := canvas.NewRectangle(color.Black)
++	mark.Resize(fyne.NewSize(4, 40))
++	wide, _, _ = b.Prolong(mark, fyne.NewPos(62, 120), at(62, 750))
+ 	assert.Nil(t, wide)
+ }
+-- 
+2.43.0
+
+
+From b76635b659e3a4202c9f9321ebcb3dc108107a65 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 15:47:02 +0000
+Subject: [PATCH 5/5] docs(fork): describe v2.8.5-sytue.6
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01K7a9FPkz5Uy9VwGHNprxJA
+---
+ FORK-NOTICE.md | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/FORK-NOTICE.md b/FORK-NOTICE.md
+index 36060b6..479c181 100644
+--- a/FORK-NOTICE.md
++++ b/FORK-NOTICE.md
+@@ -2,9 +2,9 @@
+ 
+ This repository contains a downstream modification of
+ [Fyne v2.8.5](https://github.com/fyne-io/fyne/tree/v2.8.5). This document describes
+-source version `v2.8.5-sytue.5` and what follows it on this branch. Published versions are listed in
++source version `v2.8.5-sytue.6`. Published versions are listed in
+ [Tags](https://github.com/thinkddr/fyne/tags); the prior release is
+-[v2.8.5-sytue.4](https://github.com/thinkddr/fyne/tree/v2.8.5-sytue.4).
++[v2.8.5-sytue.5](https://github.com/thinkddr/fyne/tree/v2.8.5-sytue.5).
+ It preserves the canonical Go module path `fyne.io/fyne/v2` and the upstream
+ API, with the dependency security updates described below.
+ 
+@@ -24,7 +24,7 @@ required by LICENSE. Fyne.io and its contributors do not endorse this independen
+ downstream release. General upstream documentation is preserved in
+ [UPSTREAM-README.md](UPSTREAM-README.md).
+ 
+-## Pens, exact density and recent devices (after v2.8.5-sytue.5)
++## Pens, exact density and recent devices in v2.8.5-sytue.6
+ 
+ - **Pens** (`driver/mobile/pen.go`). An object that implements `mobile.PenTarget` gets the
+   strokes of an Apple Pencil, an S Pen, an M-Pencil or a USI pen: where the tip is, its
+-- 
+2.43.0
+

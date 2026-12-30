@@ -9,10 +9,24 @@
  */
 import type { ComponentChildren, JSX } from 'preact';
 import { useRef, useState } from 'preact/hooks';
+import {
+  bordesSuaves,
+  leerBisel,
+  leerInterior,
+  leerReflejo,
+  leerResplandor,
+  sanearCorreccion,
+  sanearBisel,
+  sanearInterior,
+  sanearReflejo,
+  textoResplandor,
+} from '@sytue/escena';
 import { Checkbox } from '@sytue/ui';
 import { useT } from '../context';
+import { CorreccionesImagen } from '../CorreccionesImagen';
 import { EditorIcon } from '../icons';
 import type { ImageCrop } from '../images';
+import { CONTENT_PALETTE, RibbonColorSwatch } from '../ribbon/primitives';
 import type { SlideBox, SlideConnector, SlideDash } from '../types';
 import type { DocsKey } from '../../i18n';
 import {
@@ -31,10 +45,10 @@ import {
 } from './estilo';
 import { FIELD } from './TemaPanel';
 
-const BTN =
+export const BTN =
   'border-border text-text hover:bg-bg-subtle aria-pressed:bg-selected inline-flex h-6 min-h-[24px] items-center gap-1 rounded-sm border px-2 text-xs pointer-coarse:min-h-[max(44px,2.75rem)] sytue-focus-ring';
 const ROTULO = 'text-text-muted flex items-center gap-1 text-xs';
-const CAMPO = `${FIELD} pointer-coarse:min-h-[max(44px,2.75rem)]`;
+export const CAMPO = `${FIELD} pointer-coarse:min-h-[max(44px,2.75rem)]`;
 
 const TRAZO_KEY: Record<SlideDash, DocsKey> = {
   dash: 'border.style.dashed',
@@ -50,8 +64,24 @@ const LADOS: { k: keyof ImageCrop; key: DocsKey; flecha: string }[] = [
 
 /** Un cambio de aspecto: las claves con `undefined` se quitan. */
 export type CambioDeAspecto = {
-  [K in 'strokeWidth' | 'dash' | 'valign' | 'pad' | 'opacity' | 'shadow' | 'link']?:
-    SlideBox[K] | undefined;
+  [
+    K in
+      | 'strokeWidth'
+      | 'dash'
+      | 'valign'
+      | 'pad'
+      | 'opacity'
+      | 'shadow'
+      | 'link'
+      | 'tone'
+      | 'glow'
+      | 'soft'
+      | 'reflect'
+      | 'inner'
+      | 'bevel'
+      | 'trimStart'
+      | 'trimEnd'
+  ]?: SlideBox[K] | undefined;
 };
 
 export function ObjetoPanel(props: {
@@ -60,6 +90,8 @@ export function ObjetoPanel(props: {
   conn: SlideConnector | null;
   /** En el patrón no: sus cajas no se pulsan al presentar. */
   conEnlace: boolean;
+  /** Lo propio de quien lo monta, tras el título (los colores y el texto en una hoja). */
+  children?: ComponentChildren;
   onChange: (c: CambioDeAspecto) => void;
   onFlip: (eje: 'h' | 'v') => void;
   onCrop: (crop: ImageCrop) => void;
@@ -80,6 +112,7 @@ export function ObjetoPanel(props: {
     >
       <span class="text-text text-xs font-semibold">{t('slides.object.format')}</span>
       {!box && !conn && <p class="sytue-meta m-0">{t('slides.object.pick')}</p>}
+      {props.children}
       {trazo && (
         <Trazo
           grosor={grosorDe(trazo.strokeWidth, forma ? grosorDeSerie(box.shape) : 2)}
@@ -115,6 +148,12 @@ export function ObjetoPanel(props: {
         <>
           <Reemplazar onFile={props.onReplace} />
           <Recorte crop={recorteDe(box)} onCrop={props.onCrop} />
+          <CorreccionesImagen
+            tone={sanearCorreccion(box.tone)}
+            onChange={(tone) => onChange({ tone })}
+            campo={CAMPO}
+            boton={BTN}
+          />
         </>
       )}
       {box && seVoltea(box) && (
@@ -147,6 +186,7 @@ export function ObjetoPanel(props: {
             />
             {t('slides.shadow')}
           </label>
+          {seVoltea(box) && <Efectos box={box} onChange={onChange} />}
           {props.conEnlace && (
             <Enlace
               key={box.id}
@@ -160,7 +200,13 @@ export function ObjetoPanel(props: {
   );
 }
 
-function Campo({ label, children }: { label: string; children: ComponentChildren }): JSX.Element {
+export function Campo({
+  label,
+  children,
+}: {
+  label: string;
+  children: ComponentChildren;
+}): JSX.Element {
   return (
     // oxlint-disable-next-line jsx-a11y/label-has-associated-control -- el control va dentro
     <label class={ROTULO}>
@@ -171,11 +217,11 @@ function Campo({ label, children }: { label: string; children: ComponentChildren
 }
 
 /** Una lista de medidas; la que lleva la caja, si no es de la lista, se añade. */
-function Opciones(props: {
-  valor: number | undefined;
-  valores: readonly (number | undefined)[];
-  rotulo: (v: number | undefined) => string;
-  onChange: (v: number | undefined) => void;
+export function Opciones<V extends number | string>(props: {
+  valor: V | undefined;
+  valores: readonly (V | undefined)[];
+  rotulo: (v: V | undefined) => string;
+  onChange: (v: V | undefined) => void;
 }): JSX.Element {
   const { valor, valores } = props;
   const todos = valores.includes(valor) ? valores : [valor, ...valores];
@@ -183,9 +229,10 @@ function Opciones(props: {
     <select
       class={CAMPO}
       value={String(valor ?? '')}
-      onChange={(e) =>
-        props.onChange(e.currentTarget.value === '' ? undefined : Number(e.currentTarget.value))
-      }
+      onChange={(e) => {
+        const elegido = e.currentTarget.value;
+        props.onChange(todos.find((v) => String(v ?? '') === elegido));
+      }}
     >
       {todos.map((v) => (
         <option key={String(v)} value={String(v ?? '')}>
@@ -248,6 +295,124 @@ function Opacidad(props: { valor: number; onChange: (v: number) => void }): JSX.
       />
       <span class="w-9 tabular-nums">{pct} %</span>
     </Campo>
+  );
+}
+
+/** Los radios que ofrecen los menús, en px. */
+const RESPLANDORES = [undefined, 5, 8, 11, 18] as const;
+const SUAVES = [undefined, 3, 6, 12, 24] as const;
+/** Corto, medio y entero, pegado o separado. */
+const REFLEJOS = [
+  undefined,
+  '35 0',
+  '55 0',
+  '90 0',
+  '35 4',
+  '55 4',
+  '90 4',
+  '35 8',
+  '55 8',
+  '90 8',
+];
+/** La esquina o el lado que oscurece una sombra interior, con su nombre. */
+const INTERIORES: Readonly<Record<string, DocsKey>> = {
+  '5 4 45': 'pdf.dialog.capas.position.topLeft',
+  '5 4 90': 'pdf.dialog.capas.position.topCenter',
+  '5 4 135': 'pdf.dialog.firmar.posicion.arribaDerecha',
+  '5 4 0': 'image.align.left',
+  '9 0 0': 'image.align.center',
+  '5 4 180': 'image.align.right',
+  '5 4 315': 'pdf.dialog.firmar.posicion.abajoIzquierda',
+  '5 4 270': 'pdf.dialog.firmar.posicion.abajoCentro',
+  '5 4 225': 'pdf.dialog.firmar.posicion.abajoDerecha',
+};
+const BISELES = [undefined, 'circle 3', 'circle 6', 'circle 12', 'angle 3', 'angle 6', 'angle 12'];
+/** El color de un resplandor nuevo. */
+const COLOR_RESPLANDOR = CONTENT_PALETTE[8];
+
+/** El resplandor —cuánto y de qué color—, los bordes suaves, el reflejo, la sombra interior y el bisel. */
+function Efectos(props: { box: SlideBox; onChange: (c: CambioDeAspecto) => void }): JSX.Element {
+  const t = useT();
+  const { box, onChange } = props;
+  const r = leerResplandor(box.glow);
+  const px = (v: number | undefined): string =>
+    v === undefined ? t('sheet.border.none') : `${v} px`;
+  const deReflejo = (v: string | undefined): string => {
+    const x = leerReflejo(v);
+    if (!x) return t('sheet.border.none');
+    return x.distancia === 0 ? `${x.parte} %` : `${x.parte} % · ${x.distancia} px`;
+  };
+  const deInterior = (v: string | undefined): string => {
+    const i = leerInterior(v);
+    if (!i) return t('sheet.border.none');
+    const lado = INTERIORES[v!];
+    return lado ? t(lado) : `${i.distancia} px · ${i.grados}°`;
+  };
+  const deBisel = (v: string | undefined): string => {
+    const b = leerBisel(v);
+    if (!b) return t('sheet.border.none');
+    return `${t(b.clase === 'circle' ? 'slides.bevel.round' : 'slides.bevel.flat')} · ${b.ancho} px`;
+  };
+  return (
+    <>
+      <span class="flex items-center gap-1">
+        <Campo label={t('format.effect.glow')}>
+          <Opciones
+            valor={r?.radio}
+            valores={RESPLANDORES}
+            rotulo={px}
+            onChange={(radio) =>
+              onChange({
+                glow:
+                  radio === undefined
+                    ? undefined
+                    : textoResplandor({ radio, color: r?.color ?? COLOR_RESPLANDOR }),
+              })
+            }
+          />
+        </Campo>
+        {r && (
+          <RibbonColorSwatch
+            icon="highlight"
+            label={`${t('format.effect.glow')}: ${t('image.tone.color')}`}
+            color={r.color}
+            onPick={(color) => onChange({ glow: textoResplandor({ ...r, color }) })}
+          />
+        )}
+      </span>
+      <Campo label={t('slides.softEdges')}>
+        <Opciones
+          valor={bordesSuaves(box.soft)}
+          valores={SUAVES}
+          rotulo={px}
+          onChange={(soft) => onChange({ soft })}
+        />
+      </Campo>
+      <Campo label={t('slides.reflection')}>
+        <Opciones
+          valor={sanearReflejo(box.reflect)}
+          valores={REFLEJOS}
+          rotulo={deReflejo}
+          onChange={(reflect) => onChange({ reflect })}
+        />
+      </Campo>
+      <Campo label={t('slides.innerShadow')}>
+        <Opciones
+          valor={sanearInterior(box.inner)}
+          valores={[undefined, ...Object.keys(INTERIORES)]}
+          rotulo={deInterior}
+          onChange={(inner) => onChange({ inner })}
+        />
+      </Campo>
+      <Campo label={t('slides.bevel')}>
+        <Opciones
+          valor={sanearBisel(box.bevel)}
+          valores={BISELES}
+          rotulo={deBisel}
+          onChange={(bevel) => onChange({ bevel })}
+        />
+      </Campo>
+    </>
   );
 }
 

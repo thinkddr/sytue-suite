@@ -61,7 +61,7 @@ func PonerAccionesRapidas(a fyne.App, producto string, office bool, t *i18n.Tran
 func AccionesRapidas(producto string, office bool, t *i18n.Translator) []escritorio.AccionRapida {
 	tabla, esquema := accionesSuite, api.Esquema(producto)
 	if office {
-		tabla, esquema = accionesOffice, api.EsquemaOffice+producto
+		tabla, esquema = accionesOffice, api.EsquemaOfficeInstalado(producto)
 	}
 	r := make([]escritorio.AccionRapida, 0, len(tabla[producto]))
 	for _, x := range tabla[producto] {

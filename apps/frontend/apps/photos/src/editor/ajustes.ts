@@ -3,19 +3,58 @@
  * SPDX-FileCopyrightText: (c) 2026 Daniel Delgado Ramos
  *
  * Lo que los mandos del editor hacen con la receta: deslizadores, enderezar, filtros,
- * deshacer y rehacer, copiar y pegar ajustes, y el lote que se puede repetir. Todo son
- * recetas que entran y salen, sin tocar ni una foto.
+ * copiar y pegar ajustes, y el lote que se puede repetir. Todo son recetas que entran y salen,
+ * sin tocar ni una foto.
  *
  * Fyne hace lo mismo en `apps/fyne/apps/photos/ajustes.go`, con los mismos casos en su
  * `testdata/edicion.json`.
  */
-import { esDeColor } from './motor.js';
-import { canonica, recetaVacia, type Paso, type Receta, type TipoPaso } from './receta.js';
+import type { RGB } from './color.js';
+import {
+  canonica,
+  conLasDeDentro,
+  esCapa,
+  type Mascara,
+  type Paso,
+  type Receta,
+  type TipoPaso,
+} from './receta.js';
 
-export type Deslizador = Extract<
-  TipoPaso,
-  'exposicion' | 'contraste' | 'saturacion' | 'temperatura'
+/**
+ * Los ajustes que son UN deslizador: qué parámetro mueve cada uno y con qué va el resto. Un
+ * paso de estos con cualquier cosa más —opacidad, máscara, nombre— ya no es el deslizador, es
+ * una capa.
+ */
+export const AJUSTES = {
+  exposicion: { mueve: 'valor' },
+  contraste: { mueve: 'valor' },
+  luces: { mueve: 'valor' },
+  sombras: { mueve: 'valor' },
+  blancos: { mueve: 'valor' },
+  negros: { mueve: 'valor' },
+  temperatura: { mueve: 'valor' },
+  tinte: { mueve: 'valor' },
+  intensidad: { mueve: 'valor' },
+  saturacion: { mueve: 'valor' },
+  claridad: { mueve: 'valor' },
+  textura: { mueve: 'valor' },
+  neblina: { mueve: 'valor' },
+  nitidez: { mueve: 'cantidad', resto: { radio: 0.0015, umbral: 0.1 } },
+  ruido: { mueve: 'valor' },
+  vineta: { mueve: 'valor', resto: { radio: 0.4, suavidad: 0.6 } },
+  grano: { mueve: 'valor', resto: { tamanyo: 1.5 } },
+} as const satisfies Partial<
+  Record<TipoPaso, { mueve: string; resto?: Readonly<Record<string, number>> }>
 >;
+export type Ajuste = keyof typeof AJUSTES;
+
+export const esAjuste = (p: Paso): boolean =>
+  p.tipo in AJUSTES &&
+  p.params?.opacidad === undefined &&
+  Object.entries(p).every(([campo, v]) => !v || campo === 'tipo' || campo === 'params');
+
+/** Los cuatro de siempre: los que llevan los filtros y los que ajusta Sytue AI. */
+export type Deslizador = Extract<Ajuste, 'exposicion' | 'contraste' | 'saturacion' | 'temperatura'>;
 export const DESLIZADORES: readonly Deslizador[] = [
   'exposicion',
   'contraste',
@@ -27,12 +66,24 @@ const ultimo = (r: Receta, tipo: TipoPaso): Paso | undefined =>
   r.pasos.findLast((p) => p.tipo === tipo);
 
 /** El valor vigente de un deslizador: el ÚLTIMO paso de su tipo, o 0. */
-export const valorDe = (r: Receta, tipo: Deslizador): number => ultimo(r, tipo)?.params?.valor ?? 0;
+export const valorDe = (r: Receta, tipo: Ajuste): number =>
+  r.pasos.findLast((p) => p.tipo === tipo && esAjuste(p))?.params?.[AJUSTES[tipo].mueve] ?? 0;
 
-/** Sustituye (o añade) el paso de ese deslizador. A 0 se quita: no ensucia la receta. */
-export function conValor(r: Receta, tipo: Deslizador, valor: number): Receta {
-  const pasos = r.pasos.filter((p) => p.tipo !== tipo);
-  if (valor !== 0) pasos.push({ tipo, params: { valor } });
+/**
+ * Sustituye (o añade) el paso de ese deslizador, el último de los suyos y siempre por debajo
+ * de las capas: subir la exposición no aclara el texto que se puso encima. A 0 se quita: no
+ * ensucia la receta.
+ */
+export function conValor(r: Receta, tipo: Ajuste, valor: number): Receta {
+  const pasos = r.pasos.filter((p) => !(p.tipo === tipo && esAjuste(p)));
+  if (valor !== 0) {
+    const ajuste = AJUSTES[tipo];
+    const capa = pasos.findIndex((p) => esCapa(p) && !esAjuste(p));
+    pasos.splice(capa < 0 ? pasos.length : capa, 0, {
+      tipo,
+      params: { [ajuste.mueve]: valor, ...('resto' in ajuste ? ajuste.resto : {}) },
+    });
+  }
   return { ...r, pasos };
 }
 
@@ -40,15 +91,55 @@ export function conValor(r: Receta, tipo: Deslizador, valor: number): Receta {
 export const gradosDe = (r: Receta): number => ultimo(r, 'enderezar')?.params?.grados ?? 0;
 
 /**
- * Endereza `grados`. El paso cambia EN SU SITIO y no pasa al final como los de color: si
- * después se recortó, moverlo cambiaría qué trozo queda dentro del recorte. A 0 se quita.
+ * El único paso de un tipo, que cambia EN SU SITIO y no pasa al final como los de color: si
+ * después se recortó, moverlo cambiaría qué trozo queda dentro del recorte. `null` lo quita.
  */
-export function conGrados(r: Receta, grados: number): Receta {
-  const paso: Paso = { tipo: 'enderezar', params: { grados } };
-  const donde = r.pasos.findIndex((p) => p.tipo === 'enderezar');
-  const pasos = r.pasos.filter((p) => p.tipo !== 'enderezar');
-  if (grados !== 0) pasos.splice(donde < 0 ? pasos.length : donde, 0, paso);
+function conUnico(r: Receta, tipo: TipoPaso, params: Record<string, number> | null): Receta {
+  const donde = r.pasos.findIndex((p) => p.tipo === tipo);
+  const pasos = r.pasos.filter((p) => p.tipo !== tipo);
+  if (params) pasos.splice(donde < 0 ? pasos.length : donde, 0, { tipo, params });
   return { ...r, pasos };
+}
+
+export const conGrados = (r: Receta, grados: number): Receta =>
+  conUnico(r, 'enderezar', grados === 0 ? null : { grados });
+
+export type EjeDePerspectiva = 'vertical' | 'horizontal';
+
+export const perspectivaDe = (r: Receta, eje: EjeDePerspectiva): number =>
+  ultimo(r, 'perspectiva')?.params?.[eje] ?? 0;
+
+export function conPerspectiva(r: Receta, eje: EjeDePerspectiva, valor: number): Receta {
+  const params = { vertical: 0, horizontal: 0, ...ultimo(r, 'perspectiva')?.params, [eje]: valor };
+  return conUnico(r, 'perspectiva', params.vertical || params.horizontal ? params : null);
+}
+
+/** Lo que hace la lente, que es de la foto y no una capa: un solo paso, como la perspectiva. */
+export const DE_LENTE = ['distorsion', 'rojocian', 'azulamarillo', 'esquinas'] as const;
+export type DeLente = (typeof DE_LENTE)[number];
+
+export const lenteDe = (r: Receta, que: DeLente): number => ultimo(r, 'lente')?.params?.[que] ?? 0;
+
+export function conLente(r: Receta, que: DeLente, valor: number): Receta {
+  const params = {
+    ...Object.fromEntries(DE_LENTE.map((x) => [x, lenteDe(r, x)])),
+    [que]: valor,
+  };
+  return conUnico(r, 'lente', Object.values(params).some((v) => v !== 0) ? params : null);
+}
+
+/**
+ * La temperatura y el tinte que dejan sin color a `c`, que en la foto debería ser gris: las
+ * dos cuentas de `capas.ts`, despejadas. Un negro no dice nada de la luz que había.
+ */
+export function neutralizado(r: Receta, [rojo, verde, azul]: Readonly<RGB>): Receta | null {
+  if (Math.min(rojo, verde, azul) < 0.02) return null;
+  const entre = (v: number) => Math.round(Math.min(1, Math.max(-1, v)) * 100) / 100;
+  const temperatura = entre((azul - rojo) / (0.15 * (azul + rojo)));
+  // Rojo y azul ya iguales (o lo más que se puede): su media es la que alcanza al verde.
+  const medio = (rojo * (1 + 0.15 * temperatura) + azul * (1 - 0.15 * temperatura)) / 2;
+  const tinte = entre((verde - medio) / (0.075 * medio + 0.15 * verde));
+  return conValor(conValor(r, 'temperatura', temperatura), 'tinte', tinte);
 }
 
 /** Los filtros de un toque: valores de los cuatro deslizadores, que se pueden retocar. */
@@ -84,70 +175,28 @@ export function conValores(r: Receta, v: ValoresDeColor): Receta {
   return DESLIZADORES.reduce((x, d) => conValor(x, d, quitar ? 0 : v[d]), r);
 }
 
-/** La receta que se edita y lo deshecho, que es lo que se puede rehacer. */
-export interface Historial {
-  receta: Receta;
-  /** Un paso o, si se deshizo un cambio de varios a la vez, la receta que dejaba. */
-  deshechos: readonly (Paso | Receta)[];
-  /** Los cambios de varios pasos (un filtro, el ajuste automático): se deshacen de una vez. */
-  juntos: readonly { antes: Receta; despues: Receta }[];
-}
+const enSuFoto = (k: Mascara | undefined): boolean =>
+  !!k &&
+  (['pincel', 'lineal', 'radial', 'silueta'].includes(k.tipo) ||
+    !!k.sitio ||
+    !!k.partes?.some(enSuFoto));
 
-export const historialDe = (receta: Receta): Historial => ({ receta, deshechos: [], juntos: [] });
-
-/** Un cambio nuevo: lo deshecho antes ya no se puede rehacer. */
-export function editar(h: Historial, receta: Receta): Historial {
-  if (receta === h.receta) return h;
-  const deMas = (a: Receta, b: Receta) => a.pasos.filter((p) => !b.pasos.includes(p)).length;
-  const varios = deMas(receta, h.receta) > 1 || deMas(h.receta, receta) > 1;
-  return {
-    receta,
-    deshechos: [],
-    juntos: varios ? [...h.juntos, { antes: h.receta, despues: receta }] : h.juntos,
-  };
-}
-
-/** Deshace lo último: un paso, o los de un cambio de varios. Lo guarda para rehacerlo. */
-export function deshacer(h: Historial): Historial {
-  const ahora = canonica(h.receta);
-  const junto = h.juntos.findLast((j) => canonica(j.despues) === ahora);
-  if (junto) return { ...h, receta: junto.antes, deshechos: [...h.deshechos, junto.despues] };
-  const paso = h.receta.pasos.at(-1);
-  if (!paso) return h;
-  return {
-    ...h,
-    receta: { ...h.receta, pasos: h.receta.pasos.slice(0, -1) },
-    deshechos: [...h.deshechos, paso],
-  };
-}
-
-export function rehacer(h: Historial): Historial {
-  const paso = h.deshechos.at(-1);
-  if (!paso) return h;
-  return {
-    ...h,
-    receta: 'pasos' in paso ? paso : { ...h.receta, pasos: [...h.receta.pasos, paso] },
-    deshechos: h.deshechos.slice(0, -1),
-  };
-}
-
-/** Quita todos los pasos: «Restablecer», que también se puede rehacer paso a paso. */
-export const restablecer = (h: Historial): Historial => ({
-  ...h,
-  receta: recetaVacia(),
-  deshechos: [...h.deshechos, ...h.receta.pasos.toReversed()],
-});
+/** Las capas que valen en otra foto: las que no van a un sitio concreto de esta. */
+const esDeCualquiera = (p: Paso): boolean =>
+  esCapa(p) && !conLasDeDentro([p]).some((x) => enSuFoto(x.mascara));
 
 /**
- * Pega en `destino` los ajustes de `copiada`. Solo el color: el recorte, el giro, el
- * espejo y el enderezado son de cada foto y se quedan los que tenía. Con `todo`, la
- * receta copiada entera.
+ * Pega en `destino` los ajustes de `copiada`. La geometría, el retoque y lo pintado en un
+ * sitio son de cada foto y se quedan los que tenía. Con `todo`, la receta copiada entera.
  */
 export function pegarAjustes(destino: Receta, copiada: Receta, todo = false): Receta {
   if (todo) return { ...copiada, pasos: [...copiada.pasos] };
   return {
     ...destino,
-    pasos: [...destino.pasos.filter((p) => !esDeColor(p)), ...copiada.pasos.filter(esDeColor)],
+    pasos: [
+      ...destino.pasos.filter((p) => !esDeCualquiera(p)),
+      ...copiada.pasos.filter(esDeCualquiera),
+    ],
   };
 }
 

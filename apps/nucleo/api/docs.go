@@ -258,12 +258,28 @@ type Importado struct {
 	Template  bool     `json:"template,omitempty"`
 	Truncated bool     `json:"truncated,omitempty"`
 	Lost      []string `json:"lost,omitempty"`
+	// Media son los audios de la narración, que el contenido cita: se guardan en el documento
+	// antes que él ([Docs.SubirMedios]).
+	Media []officemodel.Medio `json:"media,omitempty"`
+	// Macros: lo único que falta son las macros de un .xlsm, y al guardar en ese mismo fichero se
+	// le devuelven (model.ConMacrosDe).
+	Macros bool `json:"macros,omitempty"`
 }
 
 // CopiaAparte dice si el documento va por su cuenta, sin anclarse al fichero del que sale:
 // guardar encima de una plantilla, o de un original que no se ha traído entero, lo estropea.
 func (i Importado) CopiaAparte() bool {
-	return i.Template || i.Truncated || len(i.Lost) > 0
+	return i.Template || i.Truncated || len(i.Lost) > 0 && !i.Macros
+}
+
+// Anclado es lo importado para quien lo ancla a su fichero: las macros que se le devolverán al
+// guardar dejan de contar como perdidas. Dentro de un texto JSON las comillas van escapadas, así
+// que esa clave solo puede ser la del libro, y detrás va siempre `macros`.
+func (i Importado) Anclado() Importado {
+	if i.Macros && !i.CopiaAparte() {
+		i.Content, i.Lost = strings.Replace(i.Content, `"lost":["macros"],`, "", 1), nil
+	}
+	return i
 }
 
 // ImportadoComentario es un comentario de un fichero importado (domain.ImportedComment).
@@ -277,6 +293,9 @@ type ImportadoComentario struct {
 	Resolved bool   `json:"resolved,omitempty"`
 	// Cell es la celda de un comentario de una hoja (.xlsx/.ods): su ancla.
 	Cell *ImportadoCelda `json:"cell,omitempty"`
+	// Slide es la diapositiva de un comentario traído de otra presentación: su ancla, con Quote
+	// de rótulo.
+	Slide string `json:"slide,omitempty"`
 }
 
 // ImportadoCelda es el ancla de un comentario importado de una celda: la hoja (su id) y la
@@ -758,6 +777,28 @@ func (d *Docs) RestoreVersion(ctx context.Context, id, version string) error {
 	return d.sinCuerpo(ctx, http.MethodPost, "/documents/"+url.PathEscape(id)+"/versions/"+url.PathEscape(version)+"/restore", struct{}{})
 }
 
+// Comparar devuelve el documento con lo que lo separa de una versión suya, o de otro contenido,
+// marcado como cambios pendientes. Un documento privado se compara en el equipo: el servicio no lo lee.
+func (d *Docs) Comparar(ctx context.Context, id string, p officemodel.PeticionComparar) (officemodel.Comparacion, error) {
+	if d == nil {
+		return officemodel.Comparacion{}, ErrPrivateDataOnly
+	}
+	if d.private != nil {
+		otro := p.Otro
+		if p.VersionID != "" {
+			var err error
+			if otro, err = d.private.DocumentVersionContent(ctx, id, p.VersionID); err != nil {
+				return officemodel.Comparacion{}, err
+			}
+		}
+		return p.Comparar(otro, true, officemodel.Subject{}), nil
+	}
+	if d.privateMode || d.c == nil {
+		return officemodel.Comparacion{}, ErrPrivateDataOnly
+	}
+	return PostJSON[officemodel.Comparacion](ctx, d.c, "/documents/"+url.PathEscape(id)+"/compare", p)
+}
+
 // CreateVersion guarda una versión con nombre del estado de ahora (`label` puede ir
 // vacío: el servicio la guarda sin nombre, como la web cuando no se escribe ninguno).
 func (d *Docs) CreateVersion(ctx context.Context, id, label string) (DocVersion, error) {
@@ -808,6 +849,26 @@ func (d *Docs) ExportPDFSimple(ctx context.Context, id string) ([]byte, error) {
 	return d.exportCon(ctx, id, "pdf", false, &no)
 }
 
+// DocsRepartos es lo que cumple además el almacén privado que sabe repartir las diapositivas de una
+// presentación en las páginas de un PDF. Va aparte de [DocsData] para que quien no sepa siga
+// cumpliéndola.
+type DocsRepartos interface {
+	ExportarReparto(ctx context.Context, id string, que officemodel.ImpresionDiapos) ([]byte, error)
+}
+
+// ExportPDFReparto pide el PDF de una presentación con varias diapositivas por página («2», «3», «4»,
+// «6», «9») o con sus notas debajo («notas»), que es lo que se reparte en papel, y con las ocultas si
+// se piden.
+func (d *Docs) ExportPDFReparto(ctx context.Context, id string, que officemodel.ImpresionDiapos) ([]byte, error) {
+	if d == nil {
+		return nil, ErrPrivateDataOnly
+	}
+	if privada, es := d.private.(DocsRepartos); es {
+		return privada.ExportarReparto(ctx, id, que)
+	}
+	return d.pedirExport(ctx, id, cuerpoExport{Format: "pdf", Layout: string(que.Reparto), Hidden: que.Ocultas})
+}
+
 func (d *Docs) export(ctx context.Context, id, formato string, plantilla bool) ([]byte, error) {
 	return d.exportCon(ctx, id, formato, plantilla, nil)
 }
@@ -819,19 +880,39 @@ func (d *Docs) exportCon(ctx context.Context, id, formato string, plantilla bool
 	if d.private != nil {
 		return d.private.ExportDocument(ctx, id, formato, plantilla, accesible)
 	}
-	if d.privateMode || d.c == nil {
+	return d.pedirExport(ctx, id, cuerpoExport{Format: formato, Template: plantilla, Accessible: accesible})
+}
+
+// cuerpoExport es lo que lee el servicio al exportar (`createExportReq`).
+type cuerpoExport struct {
+	Format     string `json:"format"`
+	Template   bool   `json:"template,omitempty"`
+	Accessible *bool  `json:"accessible,omitempty"`
+	Layout     string `json:"layout,omitempty"`
+	Hidden     bool   `json:"hidden,omitempty"`
+}
+
+// pedirExport pide una exportación al servicio y se la trae.
+func (d *Docs) pedirExport(ctx context.Context, id string, que cuerpoExport) ([]byte, error) {
+	if d.private != nil || d.privateMode || d.c == nil {
 		return nil, ErrPrivateDataOnly
 	}
+	cuerpo, err := json.Marshal(que)
+	if err != nil {
+		return nil, err
+	}
+	// La hora que sale en el encabezado de una hoja es la de aquí, no la del servidor.
+	_, desfase := time.Now().Zone()
 	// Pedir una exportación es una consulta, aunque vaya por POST: no avisa al widget.
-	blob, err := PostJSONLectura[struct {
+	blob, err := JSON[struct {
 		Export struct {
 			ID string `json:"id"`
 		} `json:"export"`
-	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/exports", struct {
-		Format     string `json:"format"`
-		Template   bool   `json:"template,omitempty"`
-		Accessible *bool  `json:"accessible,omitempty"`
-	}{Format: formato, Template: plantilla, Accessible: accesible})
+	}](ctx, d.c, Request{
+		Method: http.MethodPost, Path: "/documents/" + url.PathEscape(id) + "/exports", Body: cuerpo, Lectura: true,
+		Query:  url.Values{"utc_offset": {strconv.Itoa(desfase / 60)}},
+		Header: http.Header{"Content-Type": {"application/json"}},
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -1275,6 +1356,49 @@ func (d *Docs) CreateCellComment(ctx context.Context, id, cuerpo string, a Ancla
 	}
 	if d.private != nil {
 		return d.private.CreateCellDocumentComment(ctx, id, cuerpo, a)
+	}
+	if d.privateMode || d.c == nil {
+		return DocComment{}, ErrPrivateDataOnly
+	}
+	out, err := PostJSON[struct {
+		Comment DocComment `json:"comment"`
+	}](ctx, d.c, "/documents/"+url.PathEscape(id)+"/comments", map[string]any{"body": cuerpo, "anchor": a})
+	return out.Comment, err
+}
+
+// AnclaDiapo es el ancla de un comentario de una diapositiva (`slides/anclaDiapo.ts`): su id, que
+// la sigue aunque cambie de sitio, y el rótulo con que se citó («Diapositiva 3»).
+type AnclaDiapo struct {
+	Diapo string `json:"slide"`
+	Text  string `json:"text"`
+}
+
+// AnclaDiapo es el ancla de diapositiva del comentario (`leerAnclaDiapo` de la web), o false si no
+// lo es o está mal formada.
+func (c DocComment) AnclaDiapo() (AnclaDiapo, bool) {
+	var o struct {
+		Slide *string `json:"slide"`
+		Text  any     `json:"text"`
+	}
+	if len(c.Anchor) == 0 || json.Unmarshal(c.Anchor, &o) != nil || o.Slide == nil ||
+		*o.Slide == "" || utf8.RuneCountInString(*o.Slide) > maxTextoAncla {
+		return AnclaDiapo{}, false
+	}
+	t, _ := o.Text.(string)
+	return AnclaDiapo{Diapo: *o.Slide, Text: t}, true
+}
+
+// CreateSlideComment abre un hilo anclado a una diapositiva (AnclaDiapo).
+func (d *Docs) CreateSlideComment(ctx context.Context, id, cuerpo string, a AnclaDiapo) (DocComment, error) {
+	cuerpo = strings.TrimSpace(cuerpo)
+	if cuerpo == "" {
+		return DocComment{}, ErrComentarioVacio
+	}
+	if d == nil {
+		return DocComment{}, ErrPrivateDataOnly
+	}
+	if d.private != nil {
+		return d.private.CreateSlideDocumentComment(ctx, id, cuerpo, a)
 	}
 	if d.privateMode || d.c == nil {
 		return DocComment{}, ErrPrivateDataOnly

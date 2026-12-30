@@ -1,9 +1,10 @@
-/* ---- Forma «Carril»: el menú lateral es de color ----
+/* ---- El CARRIL: el menú lateral es de color ----
    El color de marca vive en el menú lateral, del color elegido de arriba abajo: texto blanco,
    velos blancos para el hover y el ítem activo y ÁMBAR para «estás aquí».
 
-   Los valores van AQUÍ y no en colors.css: son de la FORMA, no de la paleta. Esta hoja
-   la leen la web y las apps nativas (apps/nucleo/tokens la interpreta encima de
+   Los valores van AQUÍ y no en colors.css: son de la disposición, no de la paleta. Es la
+   única forma de la suite desde la ADR 0104 (hubo otra, «Marco», y un eje para elegirla).
+   Esta hoja la leen la web y las apps nativas (apps/nucleo/tokens la interpreta encima de
    colors.css, en el mismo orden de carga), así que las dos pintan el mismo carril. De
    ella las nativas solo entienden los bloques de tokens; las reglas de clase de más
    abajo son cascada del navegador. Quien toque un token de aquí lo toca en los
@@ -31,6 +32,16 @@
   /* Un campo de texto apoyado en el carril (el buscador de la barra en móvil): velo
      NEUTRO, sin tinte, para que valga con cualquier color de carril y en los tres temas. */
   --sytue-sidebar-field: rgba(0, 0, 0, 0.28);
+  /* El ítem ACTIVO del menú y el CARRIL DE ICONOS (el del ERP): cada icono sobre su velo
+     y el activo, un cuadro macizo —el botón principal del carril— con el icono del color.
+     Son `var()` de los de arriba, así que basta con decirlos una vez: siguen al tema. */
+  --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
+  --sytue-nav-active-fg: var(--sytue-sidebar-active-fg);
+  --sytue-rail-item-bg: var(--sytue-sidebar-hover-bg);
+  --sytue-rail-item-hover: var(--sytue-sidebar-active-bg);
+  --sytue-rail-item-fill: var(--sytue-sidebar-indicator);
+  --sytue-rail-active-bg: var(--sytue-sidebar-primary);
+  --sytue-rail-active-fg: var(--sytue-sidebar-on-primary);
 }
 [data-theme='dark'] {
   --sytue-rail: #0d2a2e;
@@ -241,11 +252,7 @@
    `--sytue-surface` va sin su puente a propósito: es el hueco del aro `-inset`, que aquí
    tiene que ser del color del carril; `bg-surface` lee `--color-surface` y sigue blanco.
 
-   En la forma «Marco» la barra superior ENTERA y la barra móvil son cromo de color (el
-   bloque de la forma, al final de esta hoja), así que entran en la misma regla; en
-   «Carril» la superior solo lo es en <768px, con la regla de más abajo. La barra móvil
-   es hermana de la hoja: estos tokens no se heredan dentro del contenido. */
-:root:not([data-forma='carril']) :is(.sytue-topbar-carril, .sytue-mobilebar),
+   La barra superior solo es carril en <768px, con la regla de más abajo. */
 .bg-sidebar,
 .bg-rail {
   --sytue-on-chrome: var(--sytue-sidebar-fg);
@@ -349,8 +356,7 @@
   /* El avatar de la cuenta y el punto de aviso de la campana: el disco es del color de la
      persona y el punto, rojo de peligro; cualquiera de los dos puede coincidir con el
      del carril (con el color de Mail, rojo sobre rojo). Aro del texto del carril, como
-     las muestras de color del menú. En «Marco» la barra es de color a cualquier ancho, y
-     lo llevan también en escritorio (al final). */
+     las muestras de color del menú. */
   .sytue-topbar-carril .sytue-aro-carril {
     border-radius: 9999px;
     box-shadow: 0 0 0 1.5px var(--sytue-sidebar-fg);
@@ -394,7 +400,7 @@ html {
   --sytue-root-selected: var(--sytue-selected);
   --sytue-root-surface: var(--sytue-surface);
 }
-:where(.bg-sidebar, .bg-rail, .sytue-topbar-carril, .sytue-mobilebar)
+:where(.bg-sidebar, .bg-rail, .sytue-topbar-carril)
   :where(
     .sytue-menu-surface,
     .sytue-popover-surface,
@@ -469,341 +475,83 @@ html {
 
 /* Con «reducir transparencia», el carril del traslúcido deja de ser un velo, como el
    resto de las superficies de cristal: su mismo color, con alfa 1 (dicho a mano: el color
-   relativo hereda el alfa del de origen si se calla). Solo `background-color`,
-   para que valga en las dos formas: en «Marco» el menú y la esquina de marca que van
-   dentro del marco siguen transparentes (su regla pesa más) y dejan ver el marco, que ya
-   es opaco; un carril que pinta su propio fondo —el del ERP— sí pasa a opaco. La barra
-   superior de <768px en «Carril» es cristal Y carril: sin su regla se quedaba con el
-   fondo claro del cristal y el texto blanco del carril. Donde el navegador no entienda
-   el color relativo, la declaración se ignora y el carril se queda como estaba. Con «más
-   contraste» pasa lo mismo: un velo deja ver el fondo y le quita contraste al texto. */
+   relativo hereda el alfa del de origen si se calla). La barra superior de <768px es
+   cristal Y carril: sin su regla se quedaba con el fondo claro del cristal y el texto
+   blanco del carril. Donde el navegador no entienda el color relativo, la declaración se
+   ignora y el carril se queda como estaba. Con «más contraste» pasa lo mismo: un velo deja
+   ver el fondo y le quita contraste al texto. */
 @media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
   [data-theme='translucent'] .bg-sidebar,
   [data-theme='translucent'] .bg-rail {
     background-color: rgb(from var(--sytue-sidebar-bg) r g b / 1);
   }
   @media (max-width: 767.98px) {
-    [data-forma='carril'][data-theme='translucent'] .sytue-topbar-carril.sytue-glass-surface {
+    [data-theme='translucent'] .sytue-topbar-carril.sytue-glass-surface {
       background-color: rgb(from var(--sytue-sidebar-bg) r g b / 1);
     }
   }
 }
 
-/* ---- La FORMA: «Marco» (por defecto) y «Carril» (`data-forma='carril'`) ----
-   Un eje aparte del modo y del color, en <html>. SIN atributo se ve Marco; Carril es el
-   valor que se elige y deja la hoja como estaba: todo lo de abajo cuelga de
-   `:root:not([data-forma='carril'])`. Las medidas (radios, rellenos, pesos) son tokens
-   de theme.css; aquí va lo que PINTA, siempre con tokens de rol y nunca con un color.
-
-   MARCO: la barra superior y el menú lateral son un solo marco continuo y el contenido,
-   una hoja de esquinas cortas que flota dentro, separada por un filete y no por una
-   sombra. Con el cromo «papel» —el de toda la suite desde la ADR 0080— el marco es el
-   lienzo neutro y el color queda para la acción, el foco y «estás aquí»; sin él, el marco
-   es del color elegido. Tres clases, que en Carril no hacen nada:
-     · `.sytue-frame`      pinta el marco detrás del menú y de la hoja (la raíz de
-                           AppShell, AdminShell y de las carcasas propias);
-     · `.sytue-topbar-carril`  la barra superior de la suite (`TopBar rail`): la misma
-                           clase que en <768px la hace carril en las dos formas;
-     · `.sytue-mobilebar`  la navegación móvil, sobre el mismo marco y fuera de la hoja;
-     · `.sytue-sheet`      la hoja. Con `.sytue-sheet-bleed`, a sangre: sin separación y
-                           con solo las esquinas de arriba. Por debajo de 768 px toda
-                           hoja va a sangre (`--sytue-sheet-gap` vale 0).
-     · `.sytue-sheet-corners`  lo de dentro que toca una esquina de la hoja: la hoja no
-                           recorta, así que sus esquinas las redondea cada pieza.
-   El marco es el color del menú lateral, plano en los tres temas (`--sytue-frame-from`
-   y `-to` valen lo mismo desde el ADR 0092; el traslúcido llevó un degradado).
-
-   El ítem activo del menú es un VELO de esquinas cortas con su barra de «estás aquí» a la
-   izquierda y el rótulo en seminegra: los mismos valores que en Carril
-   (`--sytue-sidebar-active-*`). El botón principal del menú («Redactar», «Nuevo»)
-   conserva su relleno macizo y las esquinas de `radius-control`.
-
-   Lo vigila contraste-paleta.test.ts («Marco: …»). */
-:root:not([data-forma='carril']) {
-  --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
-  --sytue-nav-active-fg: var(--sytue-sidebar-active-fg);
-  /* El CARRIL DE ICONOS (el del ERP): parte del marco. En reposo, el icono blanco sin
-     fondo ni relleno; el activo, un velo con el icono blanco y el relleno del indicador. */
-  --sytue-rail-item-bg: transparent;
-  --sytue-rail-item-hover: var(--sytue-sidebar-hover-bg);
-  --sytue-rail-item-fill: transparent;
-  --sytue-rail-active-bg: var(--sytue-sidebar-active-bg);
-  --sytue-rail-active-fg: var(--sytue-sidebar-active-fg);
-  --sytue-frame-from: var(--sytue-sidebar-bg);
-  --sytue-frame-to: var(--sytue-sidebar-bg);
-  --sytue-sheet-bg: var(--sytue-bg);
-}
-/* En traslúcido el marco es el color del menú, liso, como en los otros dos modos (fue un
-   degradado del primario, del 900 al 700), y la hoja, la superficie elevada, opaca (fue
-   un velo al 82 %): ADR 0092. */
-[data-theme='translucent']:not([data-forma='carril']) {
-  --sytue-sheet-bg: var(--sytue-surface-raised);
-}
-[data-forma='carril'] {
-  --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
-  --sytue-nav-active-fg: var(--sytue-sidebar-active-fg);
-  /* El carril de iconos de Carril: cada icono sobre su velo y el activo, un cuadro
-     macizo —el botón principal del carril— con el icono del color. */
-  --sytue-rail-item-bg: var(--sytue-sidebar-hover-bg);
-  --sytue-rail-item-hover: var(--sytue-sidebar-active-bg);
-  --sytue-rail-item-fill: var(--sytue-sidebar-indicator);
-  --sytue-rail-active-bg: var(--sytue-sidebar-primary);
-  --sytue-rail-active-fg: var(--sytue-sidebar-on-primary);
-}
-
-/* Con MÁS CONTRASTE (`prefers-contrast: more`, ver el final de colors.css) el carril y la
-   hoja del traslúcido dejan de ser velo: el carril, su paso 800 macizo —el mismo del que
-   sale el velo del «color de cada app», un punto más oscuro que el de petróleo y cobalto,
-   así que el texto blanco gana— y la hoja de Marco, la superficie elevada. Pesan tres
-   atributos para ganar al carril traslúcido de cada color; van antes del cromo «papel»,
-   que sigue mandando en lo suyo. Las nativas los leen con `tokens.ElegirMasContraste`. */
+/* Con MÁS CONTRASTE (`prefers-contrast: more`, ver el final de colors.css) el carril del
+   traslúcido deja de ser velo: su paso 800 macizo —el mismo del que sale el velo del «color
+   de cada app», un punto más oscuro que el de petróleo y cobalto, así que el texto blanco
+   gana—. Pesan tres atributos para ganar al carril traslúcido de cada color; van antes del
+   cromo «papel», que sigue mandando en lo suyo. Las nativas los leen con
+   `tokens.ElegirMasContraste`. */
 @media (prefers-contrast: more) {
   :root[data-theme='translucent']:is([data-color], :not([data-color])) {
     --sytue-rail: var(--sytue-rail-800);
     --sytue-sidebar-bg: var(--sytue-rail-800);
   }
-  :root[data-theme='translucent']:not([data-forma='carril']) {
-    --sytue-sheet-bg: var(--sytue-surface-raised);
-  }
 }
 
-/* Las páginas que desplazan el DOCUMENTO (el Hub, Docs) no tienen carcasa de alto fijo:
-   el marco y la hoja son dos envoltorios que en Carril —y en papel— no existen. */
-:is(.sytue-frame-page, .sytue-sheet-page) {
-  display: contents;
-}
-/* En «Carril», en el teléfono, la barra es de color (`.sytue-topbar-carril`) y la página
-   gris claro: lo que asoma al estirar la página —el rebote de iOS, tirar para refrescar—
-   y la zona segura de arriba es el LIENZO, y era ese gris, una franja clara encima de la
+/* En el teléfono, la barra es de color (`.sytue-topbar-carril`) y la página gris claro:
+   lo que asoma al estirar la página —el rebote de iOS, tirar para refrescar— y la zona
+   segura de arriba es el LIENZO, y era ese gris, una franja clara encima de la
    barra de color. El lienzo toma el color de la barra; el cuerpo conserva el suyo. */
 @media screen and (max-width: 767.98px) {
-  :root[data-forma='carril']:has(.sytue-topbar-carril) {
+  :root:has(.sytue-topbar-carril) {
     background: var(--sytue-sidebar-bg);
   }
   /* Cabecera móvil limpia (estilos modernized en SytueShell): el área segura y el rebote
-     de iOS continúan el fondo `surface` de la cabecera en lugar del color del marco. */
+     de iOS continúan el fondo `surface` de la cabecera en lugar del color del carril. */
   :root:has(.sytue-topbar-limpia),
   :root:has(.sytue-topbar-limpia) body {
     background: var(--sytue-surface);
   }
 }
-/* Solo en pantalla: impreso, un documento no lleva marco ni esquinas. */
-@media screen {
-  /* El fondo del viewport también es el marco: los bordes seguros de iOS y el rebote
-     del documento no deben enseñar el lienzo blanco. Solo las superficies con barra
-     de la suite: lectores y páginas autónomas conservan su fondo. */
-  :root:not([data-forma='carril']):has(.sytue-topbar-carril),
-  :root:not([data-forma='carril']):has(.sytue-topbar-carril) body,
-  :root:not([data-forma='carril']) :is(.sytue-frame, .sytue-topbar-carril),
-  :root:not([data-forma='carril']) .sytue-nav-drawer.sytue-drawer-in {
-    background: linear-gradient(90deg in srgb, var(--sytue-frame-from), var(--sytue-frame-to));
-    background-size: 100vw 100%;
-    background-position: left top;
-    background-repeat: no-repeat;
-  }
-  /* Sin línea inferior: la barra y el menú son la misma pieza. */
-  :root:not([data-forma='carril']) .sytue-topbar-carril {
-    /* El hueco del punto de avisos es del color de la barra, como en la de <768px. */
-    --sytue-topbar-bg: var(--sytue-sidebar-bg);
-    box-shadow: none;
-  }
-  /* Es parte del marco, no una franja blanca dentro de la hoja. Al dejar ver el fondo
-     común, el degradado tampoco vuelve a empezar en una columna más estrecha. */
-  :root:not([data-forma='carril']) .sytue-mobilebar {
-    background: transparent;
-    color: var(--sytue-sidebar-fg);
-    border-bottom-color: transparent;
-  }
-  /* El menú lateral y la esquina de marca dejan ver el marco. En el cajón móvil,
-     su contenedor prolonga ese mismo fondo por encima del contenido. */
-  :root:not([data-forma='carril']) .sytue-topbar-carril :is(.bg-sidebar, .bg-rail) {
-    background-color: transparent;
-  }
-  @media (min-width: 768px) {
-    :root:not([data-forma='carril']) .sytue-frame :is(.bg-sidebar, .bg-rail) {
-      background-color: transparent;
-    }
-  }
-  /* El cajón abierto es otra parte del marco, también en el ERP de escritorio.
-     Su ancho sigue siendo el del menú; el fondo conserva la referencia de la
-     ventana completa para no reiniciar el degradado en una columna de 260 px. */
-  :root:not([data-forma='carril']) .sytue-nav-drawer.sytue-drawer-in {
-    background-position-x: calc(-1 * var(--sytue-safe-left));
-    border-color: transparent;
-  }
-  :root:not([data-forma='carril']) .sytue-nav-drawer > :is(.bg-sidebar, .bg-rail) {
-    background-color: transparent;
-    background-image: none;
-  }
-  /* Un separador interior mantiene el pie en la misma columna que las entradas;
-     la línea completa del carril partía visualmente el marco de lado a lado. */
-  :root:not([data-forma='carril']) .sytue-sidebar-footer {
-    position: relative;
-    border-top-width: 0;
-  }
-  :root:not([data-forma='carril']) .sytue-sidebar-footer::before {
-    content: '';
-    position: absolute;
-    inset-inline: 1rem;
-    top: 0;
-    border-top: 1px solid var(--sytue-sidebar-border);
-  }
-  /* El buscador de la barra, como en la barra-carril de <768px (más arriba): el velo
-     neutro `--sytue-sidebar-field` con el texto del cromo. Uno claro —el del ítem activo
-     del carril— dejaba la marca de agua en 3,9:1. */
-  :root:not([data-forma='carril']) .sytue-topbar-carril input {
-    --sytue-focus-ring: var(--sytue-sidebar-focus);
-    --color-on-chrome-muted: var(--sytue-sidebar-fg-muted);
-    background-color: var(--sytue-sidebar-field);
-    border-color: transparent;
-    color: var(--sytue-sidebar-fg);
-  }
-  :root:not([data-forma='carril']) .sytue-topbar-carril input::placeholder {
-    color: var(--sytue-sidebar-fg-muted);
-  }
 
-  /* La hoja. NO RECORTA, y no debe volver a hacerlo (lo vigila contraste-paleta.test.ts).
-     Llevó `overflow: clip` para las esquinas, y una caja que recorta deja sin alcance todo
-     lo que no contiene: en la v3.11.1 la portada de Docs —una columna de alto fijo que
-     contaba con alargar la página— perdía la lista de documentos en un móvil, sin forma
-     de llegar a ella. Ahora lo que no cabe vuelve a alargar la página o a desplazar en su
-     panel.
-
-     Las esquinas las redondea LO DE DENTRO. La hoja publica sus cuatro radios en
-     `--sytue-sheet-{tl,tr,br,bl}` y cada pieza que toca una esquina lleva
-     `.sytue-sheet-corners`; la que solo toca algunas pone a `0px` las que no le tocan
-     (`[--sytue-sheet-tl:0px]`…), y así lo hereda también lo que lleve dentro. En un panel
-     que desplaza, el radio recorta además su contenido, que es lo que redondea las filas
-     al pasar por la esquina. */
-  :root:not([data-forma='carril']) .sytue-sheet {
-    --sytue-sheet-tl: var(--radius-sheet);
-    --sytue-sheet-tr: var(--radius-sheet);
-    --sytue-sheet-br: var(--radius-sheet);
-    --sytue-sheet-bl: var(--radius-sheet);
-    margin: 0 var(--sytue-sheet-gap) var(--sytue-sheet-gap) 0;
-    border-radius: var(--sytue-sheet-tl) var(--sytue-sheet-tr) var(--sytue-sheet-br)
-      var(--sytue-sheet-bl);
-    background: var(--sytue-sheet-bg);
-    /* Un filete y la sombra de contacto: la hoja se apoya en el marco, no flota a un
-       palmo de él. */
-    box-shadow:
-      0 0 0 1px var(--sytue-border-subtle),
-      var(--shadow-xs);
-  }
-  /* Sin menú lateral a su izquierda, la hoja se separa también de ese borde. */
-  :root:not([data-forma='carril']) .sytue-sheet:first-child,
-  :root:not([data-forma='carril']) .sytue-sheet-column:first-child > .sytue-sheet {
-    margin-left: var(--sytue-sheet-gap);
-  }
-  :root:not([data-forma='carril']) .sytue-sheet.sytue-sheet-bleed {
-    --sytue-sheet-br: 0px;
-    --sytue-sheet-bl: 0px;
-    margin: 0;
-    box-shadow: none;
-  }
-  @media (max-width: 767px) {
-    :root:not([data-forma='carril']) .sytue-sheet {
-      --sytue-sheet-br: 0px;
-      --sytue-sheet-bl: 0px;
-      box-shadow: none;
-    }
-  }
-  /* Fuera de una hoja los radios no existen y esto vale cero. */
-  :root:not([data-forma='carril']) .sytue-sheet-corners {
-    border-radius: var(--sytue-sheet-tl, 0px) var(--sytue-sheet-tr, 0px) var(--sytue-sheet-br, 0px)
-      var(--sytue-sheet-bl, 0px);
-  }
-  :root:not([data-forma='carril']) .sytue-frame-page {
-    display: flow-root;
-    min-height: calc(100dvh - var(--spacing-topbar));
-  }
-  :root:not([data-forma='carril']) .sytue-sheet-page {
-    display: block;
-    min-height: calc(
-      100dvh - var(--spacing-topbar) - var(--sytue-sheet-gap) - var(--sytue-safe-bottom, 0px)
-    );
-  }
-}
-
-/* La fila de `List`, elegida o bajo el cursor: un bloque redondeado. */
-:root:not([data-forma='carril']) .sytue-row {
-  border-radius: var(--radius-row);
-}
-
-/* Tarjeta de recurso (`Card` con `tone`, o cualquier elemento con `cardTone()`): una
-   tarjeta NEUTRA, como las demás, con el color del recurso solo en su icono (`CardIcon`).
-   Fue de color pleno en Marco: una rejilla de bloques saturados pesaba más que el propio
-   contenido y obligaba a reasignar la tinta de todo lo de dentro. `--sytue-card-fill` y
-   `--sytue-card-on-fill` siguen viajando en el elemento por si una pieza quiere el color
-   (una franja, un punto), pero ninguna regla pinta ya el fondo con ellos.
-
-   TESELAS: un grupo de recursos (`sytue-tiles`) cuyos elementos llevan `cardTone()`. En
-   Carril son lo que su marcado diga —una lista de filas con el color en el icono—; en
-   Marco, una rejilla de teselas neutras con el icono arriba y el rótulo debajo. */
-:root:not([data-forma='carril']) .sytue-tiles {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
-  gap: 0.625rem;
-}
-:root:not([data-forma='carril']) .sytue-tiles > .sytue-card-tone {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.5rem;
-  min-width: 0;
-  padding: 0.75rem;
-  border: 1px solid var(--sytue-border-subtle);
-  border-radius: var(--radius-card);
-  background: var(--sytue-surface);
-  font-weight: 500;
-}
-/* El rótulo de una fila se corta con puntos suspensivos; el de una tesela, salta. */
-:root:not([data-forma='carril']) .sytue-tiles > .sytue-card-tone > * {
-  max-width: 100%;
-  white-space: normal;
-}
-
-/* El aro del avatar de la cuenta y del punto de aviso (ver la barra de <768px, más
-   arriba), en «Marco» a cualquier ancho: ahí la barra superior es siempre del color del
-   marco. */
-:root:not([data-forma='carril']) .sytue-topbar-carril .sytue-aro-carril {
-  border-radius: 9999px;
-  box-shadow: 0 0 0 1.5px var(--sytue-sidebar-fg);
-}
-
-/* «Carril», en una app SIN menú lateral (el Hub, la portada de Docus, Account, Photos): la
-   esquina de marca se ciñe a la marca y al conmutador de aplicaciones en vez de pintar el
+/* En una app SIN menú lateral (el Hub, la portada de Docus, Account, Photos), la esquina de marca se ciñe a la marca y al conmutador de aplicaciones en vez de pintar el
    ancho de un menú que no existe, que quedaba como un bloque de color suelto. Solo cambia
    lo que se PINTA: su contenedor sigue reservando el ancho (TopBar.tsx), así que el
-   buscador no se mueve al pasar de una app a otra. En «Marco» no aplica —la barra es de
-   color entera— y por debajo de 768 px tampoco, porque lo es también. */
+   buscador no se mueve al pasar de una app a otra. Por debajo de 768 px no aplica: ahí la
+   barra entera es de color. */
 @media (min-width: 768px) {
-  [data-forma='carril']:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {
+  :root:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {
     width: fit-content;
   }
-  /* Y con el cromo «papel», ni eso: ahí la esquina es del gris del marco (`sidebar-bg` es
+  /* Y con el cromo «papel», ni eso: ahí la esquina es del gris del menú (`sidebar-bg` es
      `frame-bg`) junto a una barra de `topbar-bg`, y quedaba un bloque pálido suelto delante
      de una barra blanca (Hub, Docus, Calcus, Diapos y CertiPDF; auditoría
      del 2026-11-24). Sin fondo la barra es continua y la marca va sobre ella con la misma
      tinta (`sidebar-fg` es `text`). Es `anchoEsquinaPintada` de Fyne (`barrasuite.go`). */
-  [data-cromo='papel'][data-forma='carril']:not(:has(nav:is(.bg-sidebar, .bg-rail)))
-    .sytue-esquina-marca {
+  [data-cromo='papel']:not(:has(nav:is(.bg-sidebar, .bg-rail))) .sytue-esquina-marca {
     background: transparent;
   }
 }
 
 /* ---- El CROMO «papel» (`data-cromo='papel'`, ADR 0079) ----
-   Un eje aparte del color y de la forma, que elige LA APP y no la persona: el marco, el
-   menú lateral y la barra dejan de ser de color y pasan a ser el gris del marco
-   (`frame-bg`), con la tinta del texto; el color de marca se queda en la acción, el foco
-   y «estás aquí». La hoja es el lienzo (`bg`), la zona de trabajo, con el filete de toda
-   hoja de Marco; el papel blanco (`surface`) queda para el contenido que va encima. Nació
+   Un eje aparte del color, que elige LA APP y no la persona: el menú lateral y la barra
+   dejan de ser de color y pasan a ser un gris (`frame-bg`), con la tinta del texto; el
+   color de marca se queda en la acción, el foco y «estás aquí». La zona de trabajo es el
+   lienzo (`bg`) y el papel blanco (`surface`) queda para el contenido que va encima. Nació
    para Sytue Notepads y desde la ADR 0080 lo llevan todas las apps.
 
    Todo es `var()` de tokens de rol, así que vale igual en claro, oscuro, del sistema y
-   traslúcido sin un bloque por tema. La entrada activa del menú es PAPEL sobre el marco,
-   como una pestaña (fue un velo de tinta al 8 %, que sobre un marco gris se leía a
+   traslúcido sin un bloque por tema. La entrada activa del menú es PAPEL sobre el gris,
+   como una pestaña (fue un velo de tinta al 8 %, que sobre un menú gris se leía a
    mancha: ADR 0092); la que está bajo el cursor conserva su velo de tinta al 5 %, que
-   oscurece en claro y aclara en oscuro: un paso que aclarase sobre el marco se leía
+   oscurece en claro y aclara en oscuro: un paso que aclarase sobre el menú se leía
    como «casi activa», y es además la pista en reposo del medidor de almacenamiento.
    `:is([data-theme], :not([data-theme]))` no filtra nada:
    sube el peso a tres atributos para ganar al carril de cada color, que pesa dos o tres y
@@ -825,11 +573,6 @@ html {
   --sytue-chrome-focus: var(--sytue-focus-ring);
   --sytue-sidebar-border: var(--sytue-border-subtle);
   --sytue-sidebar-field: color-mix(in srgb, var(--sytue-text) 6%, transparent);
-  --sytue-nav-active-bg: var(--sytue-sidebar-active-bg);
-  --sytue-nav-active-fg: var(--sytue-sidebar-active-fg);
-  --sytue-frame-from: var(--sytue-frame-bg);
-  --sytue-frame-to: var(--sytue-frame-bg);
-  --sytue-sheet-bg: var(--sytue-bg);
 }
 /* Y los glifos, de una sola tinta: el relleno de acento del duotono es del cromo de color
    (sobre papel, una mancha de marca en cada botón de la barra). Fuera del bloque de
@@ -837,33 +580,15 @@ html {
    no es un color que las nativas lean de la hoja: allí lo decide `iconos` con
    `tokens.EsPapel()`. Un icono sobre un relleno de color sigue con su tinta. */
 :root[data-cromo='papel'],
-:root[data-cromo='papel'] :is(.sytue-topbar-carril, .sytue-mobilebar, .bg-sidebar, .bg-rail) {
+:root[data-cromo='papel'] :is(.sytue-topbar-carril, .bg-sidebar, .bg-rail) {
   --sytue-glyph-fill: transparent;
   --sytue-root-glyph-fill: transparent;
 }
-/* En cromo «papel», el ítem activo del menú es papel sobre el marco: un filete de 1 px y
+/* En cromo «papel», el ítem activo del menú es papel sobre el gris: un filete de 1 px y
    la sombra de contacto lo asientan como una pestaña física en vez de un recorte plano.
    `:not(:focus-visible)` deja intacto el anillo de foco global cuando llega el teclado. */
 :root[data-cromo='papel'] .sytue-nav-current:not(:focus-visible) {
   box-shadow:
     0 0 0 1px var(--sytue-border-subtle),
     var(--shadow-xs);
-}
-/* En oscuro, la hoja de Marco recibe un reflejo superior de 1 px que recorta el canto
-   sobre el marco grafito, sin desenfoques ni degradados. */
-@media screen {
-  [data-theme='dark']:not([data-forma='carril']) .sytue-sheet:not(.sytue-sheet-bleed) {
-    box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.05),
-      0 0 0 1px var(--sytue-border-subtle),
-      var(--shadow-xs);
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]):not([data-forma='carril']) .sytue-sheet:not(.sytue-sheet-bleed) {
-      box-shadow:
-        inset 0 1px 0 rgba(255, 255, 255, 0.05),
-        0 0 0 1px var(--sytue-border-subtle),
-        var(--shadow-xs);
-    }
-  }
 }

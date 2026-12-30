@@ -11,6 +11,7 @@ import { expect, test } from 'bun:test';
 import {
   anguloDelPuntero,
   conGiro,
+  crecerGirada,
   estiloGiro,
   girarCajas,
   normalizarGiro,
@@ -18,6 +19,7 @@ import {
 } from '../src/editor/slides/girar';
 import { diapositivasAHtml } from '../src/components/wopiRender';
 import type { SlideBox, SlidesModel } from '../src/editor/types';
+import vectores from './vectores/diapos-girar.json';
 
 const caja = (id: string, rot?: number): SlideBox =>
   rot === undefined
@@ -94,6 +96,16 @@ test('redimensionarGirada sigue los ejes de la caja y deja quieta la esquina opu
   const z = esquina(r);
   expect(z.x).toBeCloseTo(a.x, 3);
   expect(z.y).toBeCloseTo(a.y, 3);
+});
+
+test('redimensionar una caja girada da lo mismo que en la nativa (vectores/diapos-girar.json)', () => {
+  const cerca = (a: Record<string, number>, b: Record<string, number>): void => {
+    for (const k of ['x', 'y', 'w', 'h']) expect(Math.abs(a[k]! - b[k]!)).toBeLessThanOrEqual(0.01);
+  };
+  for (const v of vectores.arrastres)
+    cerca(redimensionarGirada(v.caja, v.arrastre[0]!, v.arrastre[1]!, 960, 540), v.queda);
+  for (const v of vectores.teclas)
+    cerca(crecerGirada(v.caja, v.crece[0]!, v.crece[1]!, 960, 540), v.queda);
 });
 
 test('la vista previa pinta girada la caja girada', () => {

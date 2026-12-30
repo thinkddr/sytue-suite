@@ -366,6 +366,9 @@ var (
 	reCeldoso = expresion.Perezosa(`^\$?[A-Za-z]{1,3}\$?\d+$`)
 )
 
+// NombreValido dice si el motor acepta `name` como nombre definido.
+func NombreValido(name string) bool { return isValidName(name) }
+
 func isValidName(name string) bool {
 	if !reNombre.MatchString(name) || reCeldoso.MatchString(name) {
 		return false

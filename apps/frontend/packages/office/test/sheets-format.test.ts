@@ -29,13 +29,14 @@ import {
   sortCellCompare,
 } from '../src/editor/sheets/format';
 import {
-  chartView,
   extractChartData,
   extractXY,
   niceTicks,
   polarPoint,
   project,
-} from '../src/editor/sheets/Chart';
+} from '../src/editor/sheets/escena';
+import { chartView } from '../src/editor/sheets/vistaGrafico';
+import { TEXTOS_GRAFICO } from './vectores/calcus';
 import { cargarRegion } from '../src/editor/sheets/numfmt-mask';
 import type { CondRule } from '../src/editor/types';
 
@@ -205,9 +206,8 @@ test('los rótulos de un gráfico se leen como sus celdas: una fecha, como fecha
   const { scene } = chartView(
     { id: 'g', type: 'bar', range: 'A1:B2', x: 0, y: 0 },
     get,
-    'Otros',
-    undefined,
-    ver,
+    TEXTOS_GRAFICO,
+    { ver },
   );
   const textos = JSON.stringify(scene.marks);
   expect(textos).toContain('15/3/2024');

@@ -49,7 +49,7 @@ import {
   urlDeVariante,
   type Foto,
 } from '../client/photosApi.js';
-import { driveEnBoveda } from '../client/driveCifrado.js';
+import { driveEnBoveda } from '@sytue/shell/drive-boveda';
 import { TOPE_ORGANIZAR, type AlbumPropuesto } from '../lib/agruparIA.js';
 import {
   crearAlbumes,

@@ -34,7 +34,7 @@ import (
 // los objetos crudos de las cuentas)— sobre los dos puertos del motor de registros: el
 // de las pruebas en memoria (`storagetest.Memoria`, el publicador de la conectada sin
 // red) y el almacén en claro de Sytue Office en disco (`local/almacen`, como lo abre
-// `cmd-local/calendar`, con sus tres opciones). Cada prueba corre en los dos
+// `local/apps/calendar`, con sus tres opciones). Cada prueba corre en los dos
 // (porCadaPuerto); TestContratoDeCalendarVenLoMismo hace lo mismo en los dos y compara
 // lo que enseña la pantalla.
 //
@@ -137,7 +137,7 @@ func (m *memoriaConCorte) PutStorageObjectAt(ctx context.Context, t storage.Publ
 	return v, err
 }
 
-// repositorioDeCalendar es el repositorio sobre cfg, como lo abre cmd-local/calendar (o
+// repositorioDeCalendar es el repositorio sobre cfg, como lo abre local/apps/calendar (o
 // como la conectada), preparado.
 func repositorioDeCalendar(t *testing.T, cfg records.Config, o opcionesDeApertura) *calendar.Repository {
 	t.Helper()

@@ -1099,3 +1099,12 @@ var (
 	_ api.CastMediaData   = (*Videoteca)(nil)
 	_ api.CastExploreData = (*Videoteca)(nil)
 )
+
+// LeerSinAbrir es el índice de la videoteca de datos tal como está, sin abrirla: no recoge
+// vídeos nuevos, ni mide, ni convierte, ni escribe nada. Es para la app conectada, que ofrece
+// subirlos (`local/subir`). Sin índice, ninguno.
+func LeerSinAbrir(datos string) ([]Entrada, error) {
+	var out []Entrada
+	err := espacio.LeerJSON(filepath.Join(datos, "videoteca.json"), &out)
+	return out, err
+}

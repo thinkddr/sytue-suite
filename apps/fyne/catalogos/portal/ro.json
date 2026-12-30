@@ -359,11 +359,7 @@
     "other": "Personalizare · {count} de ascunse"
   },
   "launcher.disabled": "Dezactivată",
-  "launcher.greeting.afternoon": "Bună ziua",
-  "launcher.greeting.evening": "Bună seara",
-  "launcher.greeting.morning": "Bună dimineața",
   "launcher.heading": "Aplicațiile dumneavoastră",
-  "launcher.more": "Mai multe",
   "launcher.noActivity": "Nicio activitate recentă",
   "launcher.orgOnlyHelp": "Află mai multe",
   "launcher.orgOnlyHelpAria": "Află mai multe despre {name}",

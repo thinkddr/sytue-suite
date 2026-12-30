@@ -14,18 +14,18 @@ export const editor = {
   'editor.conflict.cancel': 'Hætta við',
   'editor.conflict.overwrite': 'Skrifa yfir',
   'editor.conflict.reload': 'Endurhlaða drög',
-  'editor.bases.insert': 'Tafla úr Sytue Bases',
+  'editor.bases.insert': 'Tafla úr Sytue Dashboards',
   'editor.bases.desc': 'Færslur í yfirliti eins og þær eru núna',
-  'editor.bases.title': 'Tafla úr Sytue Bases',
+  'editor.bases.title': 'Tafla úr Sytue Dashboards',
   'editor.bases.prompt':
     'Límdu tóka skrifvarinnar tengingar sem veitt var Sytue Webs. Gögn þess yfirlits verða hluti af efni vefsvæðisins og verða opinber þegar það er birt.',
   'editor.bases.confirm': 'Sækja yfirlitið',
   'editor.bases.invalid':
     'Sú tenging gildir ekki fyrir Sytue Webs: hún kann að hafa verið afturkölluð, runnið út eða verið veitt annarri vöru eða fyrirtæki.',
   'editor.bases.large':
-    'Yfirlitið rúmast ekki í töflu á vefsvæðinu (hámark 50 raðir og 8 dálkar). Þrengdu það í Sytue Bases.',
-  'editor.bases.forbidden': 'Aðeins stjórnendur geta sótt gögn úr Sytue Bases inn á vefsvæði.',
-  'editor.bases.generic': 'Ekki tókst að lesa úr Sytue Bases. Reyndu aftur.',
+    'Yfirlitið rúmast ekki í töflu á vefsvæðinu (hámark 50 raðir og 8 dálkar). Þrengdu það í Sytue Dashboards.',
+  'editor.bases.forbidden': 'Aðeins stjórnendur geta sótt gögn úr Sytue Dashboards inn á vefsvæði.',
+  'editor.bases.generic': 'Ekki tókst að lesa úr Sytue Dashboards. Reyndu aftur.',
   'editor.pages.title': 'Síður vefsins ({count})',
   'editor.pages.add': 'Bæta við',
   'editor.pages.new_title': 'Titill nýju síðunnar',

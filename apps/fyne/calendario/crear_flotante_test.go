@@ -32,7 +32,7 @@ func TestCrearEventoEsElMasFlotanteEnEscritorio(t *testing.T) {
 		t.Fatalf("a %v no está el «+» flotante de «Crear evento»", w.Canvas().Size())
 	}
 	tam := w.Canvas().Size()
-	margen := ui.MargenFlotanteEn(tam.Width)
+	margen := ui.MargenBotonFlotante
 	if pos := fab.Position(); pos.X+fab.Size().Width != tam.Width-margen ||
 		pos.Y+fab.Size().Height != tam.Height-margen {
 		t.Errorf("el «+» está en %v y va en la esquina de abajo a la derecha de %v", pos, tam)

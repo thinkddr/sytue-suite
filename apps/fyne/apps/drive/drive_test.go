@@ -43,7 +43,7 @@ import (
 func TestMain(m *testing.M) {
 	// No `test.NewTempApp(t)`: rompe TestLaLetraEsFigtree en otro fichero.
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	// Sin animaciones (`prefers-reduced-motion`). En el driver de pruebas el reloj de las
 	// animaciones corre en SU rutina y refresca la rueda o el esqueleto mientras esta
 	// captura el lienzo: una carrera que en la app no existe (ahí el reloj va en la rutina

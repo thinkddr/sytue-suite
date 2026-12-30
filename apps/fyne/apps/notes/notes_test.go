@@ -36,7 +36,7 @@ func TestMain(m *testing.M) {
 	// No `test.NewTempApp(t)`: sustituye la app de la suite y rompe TestLaLetraEsFigtree
 	// en otro fichero.
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	// El cromo de Notepads, que fija quien abre la ventana (conjunto.Solo), no la pantalla.
 	tema.ElegirCromo(tema.CromoPapel)
 	os.Exit(m.Run())

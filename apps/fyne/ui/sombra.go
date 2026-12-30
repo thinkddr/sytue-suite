@@ -229,7 +229,7 @@ func (s *Sombra) generar(tam fyne.Size, v tema.Variante) {
 func margenSombra(capas []tema.CapaSombra) float32 {
 	var margen float32
 	for _, c := range capas {
-		alcance := float32(math.Ceil(float64(3*c.Desviacion()))) + max(abs(c.DesplX), abs(c.DesplY))
+		alcance := float32(math.Ceil(float64(3*c.Desviacion()))) + max(abs(c.DesplX), abs(c.DesplY)) + max(c.Extension, 0)
 		margen = max(margen, alcance)
 	}
 	return margen
@@ -247,7 +247,11 @@ func pintarSombra(capas []tema.CapaSombra, radio float32, tam fyne.Size, sinInte
 
 	// De atrás hacia delante: en CSS la PRIMERA sombra de la lista se pinta ENCIMA.
 	for _, c := range slices.Backward(capas) {
-		plano := planoRedondeado(w, h, margen+c.DesplX, margen+c.DesplY, tam.Width, tam.Height, radio)
+		e, r := c.Extension, radio
+		if r > 0 { // una esquina viva sigue viva
+			r = max(r+e, 0)
+		}
+		plano := planoRedondeado(w, h, margen+c.DesplX-e, margen+c.DesplY-e, max(tam.Width+2*e, 0), max(tam.Height+2*e, 0), r)
 		if desv := c.Desviacion(); desv > 0 {
 			plano = desenfocar(plano, w, h, float64(desv))
 		}

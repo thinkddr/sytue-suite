@@ -127,10 +127,6 @@ export const en = {
   // --- Lanzador ----------------------------------------------------------
   // El texto más grande de la portada ORIENTA (dice dónde estás); no saluda.
   'launcher.heading': 'Your applications',
-  'launcher.greeting.morning': 'Good morning',
-  'launcher.greeting.afternoon': 'Good afternoon',
-  'launcher.greeting.evening': 'Good evening',
-  'launcher.more': 'More',
   'launcher.apps': 'Applications',
   'launcher.connected': 'Connected',
   'launcher.appAria': '{name} — {description}',

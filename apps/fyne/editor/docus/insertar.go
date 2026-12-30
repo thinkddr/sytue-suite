@@ -6,8 +6,6 @@ package docus
 import (
 	"encoding/base64"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,15 +39,7 @@ const MaxImagen = 1_500_000
 // ElegirImagen abre el selector de ficheros del sistema (`accept="image/*"`) y da lo
 // elegido como data: URL. Es una variable para que las pruebas no abran nada.
 var ElegirImagen = func(listo func(src string)) {
-	editor.ElegirDelSistema(func(rutas []string) {
-		ext := strings.ToLower(filepath.Ext(rutas[0]))
-		if !slices.Contains([]string{".png", ".jpg", ".jpeg", ".gif", ".webp"}, ext) {
-			return
-		}
-		datos, err := os.ReadFile(rutas[0]) //nolint:gosec // G304: la ruta la ha elegido la persona en el diálogo del sistema
-		if err != nil {
-			return
-		}
+	editor.ElegirImagen(func(datos []byte) {
 		listo("data:" + http.DetectContentType(datos) + ";base64," + base64.StdEncoding.EncodeToString(datos))
 	})
 }
@@ -115,35 +105,59 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 			grupos = append(grupos, grupoInforme(c), editor.SeparadorGrupos())
 		}
 	}
-	// Las herramientas de la imagen seleccionada, contextuales como las de tabla.
+	// Las del cuadro de texto del cursor y las de la imagen seleccionada, contextuales como las de tabla.
+	if cs := controlesDeCuadro(c, formato.Cuadro); len(cs) > 0 {
+		grupos = append(grupos, editor.NuevoGrupo(c.Traducir("slides.textBox"), cs...), editor.SeparadorGrupos())
+	}
 	if f != nil && formato.Imagen {
 		if g := f.grupoImagen(c); g != nil {
 			grupos = append(grupos, g, editor.SeparadorGrupos())
 		}
 	}
+	margen := []fyne.CanvasObject{
+		inerte(editor.NuevoBotonCinta(iconos.EdEncabezado, c.Traducir("insert.header"), mandar(editor.InsertarEncabezado, ""))),
+		inerte(editor.NuevoBotonCinta(iconos.EdPie, c.Traducir("insert.footer"), mandar(editor.InsertarPie, ""))),
+		// El texto del campo va resuelto al insertarlo, como en la web; luego lo pone la vista.
+		inerte(editor.NuevoBotonCinta(iconos.EdNumeroPagina, c.Traducir("insert.pageNumber"),
+			mandar(editor.InsertarNumeroPagina, c.Traducir("status.pageOf")))),
+		botonCuerpo(c, iconos.EdAjustes, "pagenum.format", cuerpoNumeroPagina),
+	}
+	var seccion estadoDeSeccion
+	if f != nil {
+		seccion = f.estadoDeSeccion()
+	}
+	deSeccion := func(ic iconos.Ed, clave string, puesto bool, orden editor.Comando) {
+		b := editor.NuevoBotonCinta(ic, c.Traducir(clave), mandar(orden, ""))
+		b.Activo = puesto
+		margen = append(margen, inerte(b))
+	}
+	deSeccion(iconos.EdVertical, "insert.differentFirstPage", seccion.primera, editor.PrimeraPaginaDistinta)
+	deSeccion(iconos.EdPares, "sheet.hf.evenDiff", seccion.pares, editor.PaginasParesDistintas)
+	if seccion.i > 0 {
+		deSeccion(iconos.EdEnlace, "insert.linkHeaders", seccion.vinculada, editor.VincularAlAnterior)
+	}
 	grupos = append(grupos,
 		editor.NuevoGrupo(c.Traducir("group.link"), botonEnlace(c), botonCuerpo(c, iconos.EdMarcador, "bookmark.title", cuerpoMarcadores)),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.elements"),
+			botonCuerpo(c, iconos.EdPortada, "cover.title", cuerpoPortada),
 			inerte(editor.NuevoBotonCinta(iconos.EdSeparador, c.Traducir("insert.horizontalRule"), mandar(editor.InsertarRegla, ""))),
 			inerte(editor.NuevoBotonCinta(iconos.EdSaltoPagina, c.Traducir("insert.pageBreak"), mandar(editor.SaltoPagina, ""))),
 			botonCuerpo(c, iconos.EdSimbolo, "insert.symbol", cuerpoSimbolos),
+			botonCuerpo(c, iconos.EdLetraCapital, "dropCap.title", cuerpoCapital),
+			botonEcuacion(c, f),
 			botonFechaHora(c, inerte),
 		),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.headerFooter"),
-			inerte(editor.NuevoBotonCinta(iconos.EdEncabezado, c.Traducir("insert.header"), mandar(editor.InsertarEncabezado, ""))),
-			inerte(editor.NuevoBotonCinta(iconos.EdPie, c.Traducir("insert.footer"), mandar(editor.InsertarPie, ""))),
-			// El texto del campo va resuelto al insertarlo, como en la web; luego lo pone la vista.
-			inerte(editor.NuevoBotonCinta(iconos.EdNumeroPagina, c.Traducir("insert.pageNumber"),
-				mandar(editor.InsertarNumeroPagina, c.Traducir("status.pageOf")))),
-			botonCuerpo(c, iconos.EdAjustes, "pagenum.format", cuerpoNumeroPagina),
-			inerte(editor.NuevoBotonCinta(iconos.EdVertical, c.Traducir("insert.differentFirstPage"), mandar(editor.PrimeraPaginaDistinta, ""))),
-		),
+		editor.NuevoGrupo(c.Traducir("group.headerFooter"), margen...),
 		editor.SeparadorGrupos(),
 	)
 	if f != nil {
 		grupos = append(grupos, grupoFormulario(c, f), editor.SeparadorGrupos())
+	}
+	// Los bloques reutilizables de Sytue y de la organización.
+	if c.Bloques != nil {
+		grupos = append(grupos, c.Bloques.Grupo(c), editor.SeparadorGrupos())
 	}
 	grupos = append(grupos,
 		// «Comentario» es el mismo «Nuevo comentario» de Colaboración: pregunta el texto y
@@ -151,10 +165,6 @@ func (in *inicio) cuerpoInsertar(c *editor.Contexto) fyne.CanvasObject {
 		// del cuerpo, de cuando aún no había anclas.
 		editor.NuevoGrupo(c.Traducir("group.comment"), comentario),
 	)
-	// Los bloques reutilizables de Sytue y de la organización, al final como en la web.
-	if c.Bloques != nil {
-		grupos = append(grupos, editor.SeparadorGrupos(), c.Bloques.Grupo(c))
-	}
 	return editor.Grupos(grupos...)
 }
 
@@ -199,7 +209,7 @@ func GrupoTabla(c *editor.Contexto, f *Folio, borrar bool) fyne.CanvasObject {
 	return editor.NuevoGrupo(c.Traducir("group.tableTools"), append(botones,
 		accion(iconos.EdCombinar, "sheet.merge", editor.TablaCombinar),
 		accion(iconos.EdDividirCeldas, "table.splitCell", editor.TablaDividir),
-		fondo, vertical, cabecera,
+		desplegable(iconos.EdTabla, "data.table.style", cuerpoEstilosDeTabla), fondo, vertical, cabecera,
 		desplegable(iconos.EdOrdenAsc, "table.sortBy", cuerpoOrdenarTabla),
 		desplegable(iconos.EdTablaTexto, "table.toText", cuerpoConvertir(editor.TablaATexto)),
 		accion(iconos.EdPapelera, "table.delete", editor.TablaBorrar),
@@ -267,7 +277,11 @@ func (f *Folio) insertar(c editor.Comando, valor string) bool {
 		estructura(func() (rico.Lugar, int, bool) {
 			f.borrarSeleccion()
 			e := f.edicion(f.cur.b)
-			e.InsertarImagen(f.cur.p, valor)
+			if f.rastreando() {
+				e.InsertarImagenRastreada(f.cur.p, valor, f.autor(), sello())
+			} else {
+				e.InsertarImagen(f.cur.p, valor)
+			}
 			return e.Lugar, f.cur.p + 1, true
 		})
 	case editor.InsertarEnlace:
@@ -337,8 +351,11 @@ func (in *inicio) cuerpoReferencias(c *editor.Contexto) fyne.CanvasObject {
 		return b
 	}
 	titulo := c.Traducir("ref.toc")
-	comentario := editor.NuevoBotonCinta(iconos.EdComentarioNuevo, c.Traducir("comments.add"), c.NuevoComentario)
-	comentario.Inerte = c.NuevoComentario == nil || c.SinRed
+	comentario := editor.NuevoBotonCinta(iconos.EdComentarios, c.Traducir("comments.add"), func() {
+		if c.Panel != editor.PanelComentarios {
+			c.AbrirPanel(editor.PanelComentarios)
+		}
+	})
 	return editor.Grupos(
 		editor.NuevoGrupo(titulo,
 			accion(iconos.EdIndice, "ref.tocInsert", editor.InsertarIndice, titulo),

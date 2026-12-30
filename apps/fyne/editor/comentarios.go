@@ -29,7 +29,7 @@ import (
 // —la raíz y sus respuestas, por fecha—, con responder, resolver o reabrir y borrar, y el
 // formulario de un comentario nuevo al pie. Es el mismo en Docus y en Calcus, como en la
 // web, donde los dos editores montan `CommentsPanel` en su carril: lo propio de cada uno
-// (el ancla en el folio de Docus, las menciones con su directorio) llega por FuenteComentarios.
+// (el ancla en el folio de Docus, la celda en Calcus) llega por FuenteComentarios.
 
 // AnchoCuerpoPanel es lo que queda para el contenido de un panel: el panel menos su
 // borde y el `p-3` de cada lado.
@@ -46,9 +46,8 @@ type FuenteComentarios struct {
 	Avisos *ui.PilaAvisos
 	// SinRed apaga los botones mientras no hay conexión.
 	SinRed func() bool
-	// Menciones, si no es nil, cuelga el selector de «@» de un área: devuelve la lista
-	// que se pinta bajo ella y lo que hay que llamar con cada cambio del texto.
-	Menciones func(*ui.AreaTexto) (fyne.CanvasObject, func(string))
+	// Dir es de donde sale la gente a la que se menciona con «@»; nil, nadie.
+	Dir *api.Directorio
 	// Resaltar pinta (o, con "", apaga) el ancla de un hilo al pasar por encima;
 	// QuitarAncla la retira al resolver o borrar el hilo. Nil en un editor sin anclas.
 	Resaltar, QuitarAncla func(marca string)
@@ -65,6 +64,12 @@ type FuenteComentarios struct {
 	// a él. Nil en un editor sin dibujos.
 	Dibujo    func(api.AnclaDibujo) (figura, huerfano bool)
 	IrADibujo func(id string)
+	// En una presentación, el hilo de una diapositiva dice cuál es HOY («Diapositiva 3») con un
+	// botón que lleva a ella ("" si ya no está: queda la citada), y uno nuevo se pega a la que da
+	// DiapoActiva, que se toma al enviarlo. Nil en un editor sin diapositivas.
+	Diapo       func(api.AnclaDiapo) string
+	IrADiapo    func(api.AnclaDiapo)
+	DiapoActiva func() api.AnclaDiapo
 	// AlCargar recibe cada lista recién pedida: la rejilla de Calcus marca con ella sus
 	// celdas comentadas.
 	AlCargar func([]api.DocComment)
@@ -135,11 +140,47 @@ func (c *Comentarios) avisar(clave string) {
 	}
 }
 
-func (c *Comentarios) menciones(area *ui.AreaTexto) (fyne.CanvasObject, func(string)) {
-	if c.f.Menciones == nil {
-		return container.New(ui.Columna{}), func(string) {}
+// NuevoComentario es la orden «Nuevo comentario» de un editor: pregunta el texto en un diálogo y lo manda.
+type NuevoComentario struct {
+	Ctx    *Contexto
+	Avisos *ui.PilaAvisos
+	Lanzar func(func())
+	Plazo  time.Duration
+	// Recomponer repinta el cromo, que enseña el panel; Panel es el que ya esté montado, o nil.
+	Recomponer func()
+	Panel      func() *Comentarios
+}
+
+// Preguntar enseña el diálogo en la ventana de `en`.
+func (n NuevoComentario) Preguntar(en fyne.CanvasObject, mandar func(cuerpo string)) {
+	if lienzo := fyne.CurrentApp().Driver().CanvasForObject(en); lienzo != nil {
+		t := n.Ctx.Traducir
+		ui.Pregunta(t("comments.newPrompt"), "", t("ui.cancel"), t("ui.save"), t("ui.required"), mandar).Mostrar(lienzo)
 	}
-	return c.f.Menciones(area)
+}
+
+// Mandar crea el hilo y abre el panel para verlo; si no se puede, lo dice y llama a `fallo`.
+func (n NuevoComentario) Mandar(crear func(context.Context) error, fallo func()) {
+	n.Lanzar(func() {
+		c, cancelar := context.WithTimeout(context.Background(), n.Plazo)
+		defer cancelar()
+		err := crear(c)
+		fyne.Do(func() {
+			if err != nil {
+				if fallo != nil {
+					fallo()
+				}
+				n.Avisos.Notificar(ui.NuevoAviso(ui.AvisoPeligro, n.Ctx.Traducir("comments.addError"), ""))
+				return
+			}
+			n.Avisos.Notificar(ui.NuevoAviso(ui.AvisoExito, n.Ctx.Traducir("comments.added"), ""))
+			n.Ctx.Panel = PanelComentarios
+			n.Recomponer()
+			if p := n.Panel(); p != nil {
+				p.Recargar()
+			}
+		})
+	})
 }
 
 // NuevosComentarios monta el panel y pide la lista.
@@ -154,16 +195,27 @@ func NuevosComentarios(f FuenteComentarios) *Comentarios {
 	c.Nuevo = ui.NuevaAreaTexto(c.t("comments.new.placeholder"))
 	c.Nuevo.Filas = 2
 	var cambioNuevo, cambioRespuesta func(string)
-	c.menNuevo, cambioNuevo = c.menciones(c.Nuevo)
+	m := nuevasMenciones(f.Dir, f.Lanzar, c.Nuevo)
+	c.menNuevo, cambioNuevo = m.caja, m.cambio
 	c.Nuevo.AlCambiar(func(x string) { c.pintarEnviar(); cambioNuevo(x) })
 	c.respuesta = ui.NuevaAreaTexto(c.t("comments.reply.placeholder"))
 	c.respuesta.Filas = 2
-	c.menRespuesta, cambioRespuesta = c.menciones(c.respuesta)
+	m = nuevasMenciones(f.Dir, f.Lanzar, c.respuesta)
+	c.menRespuesta, cambioRespuesta = m.caja, m.cambio
 	c.respuesta.AlCambiar(cambioRespuesta)
 	c.Enviar = ui.NuevoBoton(c.t("comments.new.send"), func() {
 		cuerpo := strings.TrimSpace(c.Nuevo.Texto())
+		crear := func(ctx context.Context) (api.DocComment, error) {
+			return c.f.Svc.CreateComment(ctx, c.f.ID, "", cuerpo)
+		}
+		if c.f.DiapoActiva != nil {
+			ancla := c.f.DiapoActiva()
+			crear = func(ctx context.Context) (api.DocComment, error) {
+				return c.f.Svc.CreateSlideComment(ctx, c.f.ID, cuerpo, ancla)
+			}
+		}
 		c.mutar(func(ctx context.Context) error {
-			_, err := c.f.Svc.CreateComment(ctx, c.f.ID, "", cuerpo)
+			_, err := crear(ctx)
 			return err
 		}, "comments.addError", func() { c.Nuevo.PonerTexto("") })
 	}).Con(ui.Primario, ui.TallaSM)
@@ -231,6 +283,9 @@ func (c *Comentarios) mutar(hacer func(context.Context) error, claveError string
 	})
 }
 
+// Repintar rehace los hilos: lo que dicen de su sitio ha cambiado.
+func (c *Comentarios) Repintar() { c.pintar() }
+
 func (c *Comentarios) sinRed() bool { return c.f.SinRed != nil && c.f.SinRed() }
 
 func (c *Comentarios) pintarEnviar() {
@@ -295,10 +350,8 @@ func (c *Comentarios) hilo(r api.DocComment, respuestas []api.DocComment, v tema
 	filas = append(filas, c.cabeceraComentario(r))
 	celda, conCelda := r.AnclaCelda()
 	conCelda = conCelda && c.f.Celda != nil
-	if conCelda {
-		filas = append(filas, ConArriba(tema.Espacio(1), c.botonCelda(celda)))
-	} else if cita := r.AnchorText(); cita != "" {
-		filas = append(filas, ConArriba(tema.Espacio(1), citaComentario("«"+cita+"»", ancho, tinta)))
+	if o := c.sitioDe(r, ancho, tinta); o != nil {
+		filas = append(filas, ConArriba(tema.Espacio(1), o))
 	}
 	if d, ok := r.AnclaDibujo(); ok && c.f.Dibujo != nil {
 		filas = append(filas, ConArriba(tema.Espacio(1), c.anclaDibujo(d, ancho, tinta)))
@@ -385,6 +438,21 @@ func (c *Comentarios) hilo(r api.DocComment, respuestas []api.DocComment, v tema
 	return nuevaZonaAncla(tarjeta, func() { c.f.Resaltar(marca) }, func() { c.f.Resaltar("") })
 }
 
+// sitioDe es de dónde es un hilo: el botón que lleva a su celda o a su diapositiva, lo que se citó
+// o nada.
+func (c *Comentarios) sitioDe(r api.DocComment, ancho float32, tinta func(string) color.NRGBA) fyne.CanvasObject {
+	if celda, es := r.AnclaCelda(); es && c.f.Celda != nil {
+		return c.botonCelda(celda)
+	}
+	if b := c.botonDiapo(r); b != nil {
+		return b
+	}
+	if cita := r.AnchorText(); cita != "" {
+		return citaComentario("«"+cita+"»", ancho, tinta)
+	}
+	return nil
+}
+
 // botonCelda es el «Celda B5» de un hilo de una hoja (`TEXT_BTN_INICIO`): lleva a la celda,
 // cambiando de hoja si hace falta, o avisa de que ya no existe.
 func (c *Comentarios) botonCelda(a api.AnclaCelda) fyne.CanvasObject {
@@ -399,6 +467,22 @@ func (c *Comentarios) botonCelda(a api.AnclaCelda) fyne.CanvasObject {
 			}
 		}
 	}).Con(ui.Fantasma, ui.TallaXS)
+	b.Atenuado = true
+	return container.New(sangradoIzq{tema.Espacio(2)}, b)
+}
+
+// botonDiapo es el «Diapositiva 3» de un hilo de una presentación, que lleva a ella; nil si no es
+// de una diapositiva o ya no está.
+func (c *Comentarios) botonDiapo(r api.DocComment) fyne.CanvasObject {
+	a, es := r.AnclaDiapo()
+	if !es || c.f.Diapo == nil {
+		return nil
+	}
+	rotulo := c.f.Diapo(a)
+	if rotulo == "" {
+		return nil
+	}
+	b := ui.NuevoBoton(rotulo, func() { c.f.IrADiapo(a) }).Con(ui.Fantasma, ui.TallaXS)
 	b.Atenuado = true
 	return container.New(sangradoIzq{tema.Espacio(2)}, b)
 }

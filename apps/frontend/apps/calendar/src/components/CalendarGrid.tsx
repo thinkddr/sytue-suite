@@ -38,7 +38,7 @@ import {
   type Bar,
   type Segment,
 } from './multiDayLayout.js';
-import { TimeGrid } from './TimeGrid.js';
+import { TimeGrid, type DiaTelefono } from './TimeGrid.js';
 import { celdaEnPunto, desplazarDias, eventoDesplazado } from './arrastreMes.js';
 import { parseGuests } from '../lib/ical.js';
 import { plegar } from '@sytue/i18n';
@@ -121,6 +121,8 @@ interface Props {
   vista?: VistaAjustada | undefined;
   /** El hueco con la creación rápida abierta: se queda pintado en la rejilla horaria. */
   borrador?: { start: Date; end: Date } | null | undefined;
+  /** La vista Día bajo la hoja del teléfono (MesCompacto): ver `DiaTelefono`. */
+  telefono?: DiaTelefono | undefined;
 }
 
 /** Lo de los ajustes que llega a la rejilla. */
@@ -361,6 +363,7 @@ export function CalendarGrid({
   onMoveResize,
   vista,
   borrador,
+  telefono,
 }: Props): JSX.Element {
   const t = useT(locale);
   const toast = useToast();
@@ -735,6 +738,7 @@ export function CalendarGrid({
       onMoveResize={onMoveResize}
       onOpenDay={onOpenDay}
       borrador={borrador}
+      telefono={telefono}
     />
   );
 }

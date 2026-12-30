@@ -583,24 +583,29 @@ func mandoDescargar(v Vista, d Visor) *ui.BotonIcono {
 func mandoFondo(v Vista, d Visor) *ui.BotonIcono {
 	var fondo *ui.BotonIcono
 	fondo = mandoVisor(v, iconos.Rejilla, "viewer.canvasBackground", func() {
-		elems := make([]fyne.CanvasObject, 0, len(FondosLienzo))
-		for _, f := range FondosLienzo {
-			e := ui.NuevoElementoMenu(v.Traduce(f.clave()), iconos.Ninguno, func() {
-				if d.AlFondo != nil {
-					d.AlFondo(f)
-				}
-			})
-			e.Glifo, e.TamIcono = muestraFondo(f, LadoGlifoFondo, 6), LadoGlifoFondo
-			// El `<Icon name="check" size={14} class="text-primary ml-auto">` de la
-			// elegida. ponytail: el tic de ElementoMenu mide 16 y el de aquí 14; el
-			// panel sale 2 px más ancho hasta que el tic acepte talla.
-			e.Marcada, e.TintaTic = f == d.Fondo, "primary"
-			elems = append(elems, e)
-		}
-		mostrarMenu(v.Traduce("viewer.canvasBackground"), fondo, elems)
+		mostrarMenu(v.Traduce("viewer.canvasBackground"), fondo, opcionesDeFondo(v, d.Fondo, d.AlFondo))
 	})
 	fondo.Pulsado = d.Fondo != FondoCrema
 	return fondo
+}
+
+// opcionesDeFondo son las del menú del fondo, en el visor y en el editor.
+func opcionesDeFondo(v Vista, puesto FondoLienzo, al func(FondoLienzo)) []fyne.CanvasObject {
+	elems := make([]fyne.CanvasObject, 0, len(FondosLienzo))
+	for _, f := range FondosLienzo {
+		e := ui.NuevoElementoMenu(v.Traduce(f.clave()), iconos.Ninguno, func() {
+			if al != nil {
+				al(f)
+			}
+		})
+		e.Glifo, e.TamIcono = muestraFondo(f, LadoGlifoFondo, 6), LadoGlifoFondo
+		// El `<Icon name="check" size={14} class="text-primary ml-auto">` de la
+		// elegida. ponytail: el tic de ElementoMenu mide 16 y el de aquí 14; el
+		// panel sale 2 px más ancho hasta que el tic acepte talla.
+		e.Marcada, e.TintaTic = f == puesto, "primary"
+		elems = append(elems, e)
+	}
+	return elems
 }
 
 // LadoGlifoFondo es el `h-3 w-3` de la muestra de cada fondo en su menú.

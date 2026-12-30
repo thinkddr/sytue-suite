@@ -34,9 +34,8 @@ import { tituloSugerido } from '../lib/tituloAlbum.js';
 import { useT } from '../i18n/index.js';
 import { conAvisos, FalloDeCarga, useAvisoDeFallo } from './Fallo.js';
 import { avisoDeAnyadidas } from './Lote.js';
-import { Marco, PAGINA } from './Marco.js';
+import { Cabecera, Marco, PAGINA } from './Marco.js';
 import { RejillaConVisor } from './RejillaConVisor.js';
-import { Nav } from './Nav.js';
 import { EsqueletoFilas } from './Esqueletos.js';
 
 export const Similares = conAvisos(Parecidas);
@@ -113,43 +112,47 @@ function Parecidas({
   const titulo = ids.length === 1 ? t('similar.title') : t('similar.titleMany');
 
   return (
-    <Marco user={user} hubBaseUrl={hubBaseUrl} locale={locale} title={titulo}>
+    <Marco
+      user={user}
+      hubBaseUrl={hubBaseUrl}
+      locale={locale}
+      title={t('nav.photos')}
+      activa="photos"
+      cabecera={
+        <Cabecera
+          volver={{ href: RUTA, rotulo: t('similar.back') }}
+          titulo={titulo}
+          {...(fotos ? { detalle: t('gallery.photoCount', { count: fotos.length }) } : {})}
+          acciones={
+            <>
+              {/* Las referencias se ven, y pequeñas: quien llega aquí desde el visor
+                  ya sabe qué foto es, pero quien llega por un enlace no. */}
+              {referencias.map((r) => (
+                <img
+                  key={r.id}
+                  src={urlDeVariante(r.id, 'miniatura')}
+                  alt={textoAlternativo(r)}
+                  width={r.width}
+                  height={r.height}
+                  class="size-9 rounded-sm object-cover"
+                />
+              ))}
+              {fotos && fotos.length > 0 ? (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  leadingIcon={<Icon name="album" />}
+                  onClick={() => void guardarComoAlbum()}
+                >
+                  {t('similar.saveAlbum')}
+                </Button>
+              ) : null}
+            </>
+          }
+        />
+      }
+    >
       <div class={PAGINA}>
-        <Nav t={t} locale={locale} activa="photos" />
-        <header class="mb-4 flex flex-wrap items-center gap-3">
-          <Button href={RUTA} variant="ghost" size="sm" leadingIcon={<Icon name="chevronLeft" />}>
-            {t('similar.back')}
-          </Button>
-          {/* Las referencias se ven, y pequeñas: quien llega aquí desde el visor
-              ya sabe qué foto es, pero quien llega por un enlace no. */}
-          {referencias.map((r) => (
-            <img
-              key={r.id}
-              src={urlDeVariante(r.id, 'miniatura')}
-              alt={textoAlternativo(r)}
-              width={r.width}
-              height={r.height}
-              class="h-12 w-12 rounded-sm object-cover"
-            />
-          ))}
-          <h1 class="truncate text-lg font-semibold">{titulo}</h1>
-          {fotos ? (
-            <span class="text-text-muted text-sm">
-              {t('gallery.photoCount', { count: fotos.length })}
-            </span>
-          ) : null}
-          {fotos && fotos.length > 0 ? (
-            <Button
-              variant="primary"
-              size="sm"
-              class="ml-auto"
-              leadingIcon={<Icon name="album" />}
-              onClick={() => void guardarComoAlbum()}
-            >
-              {t('similar.saveAlbum')}
-            </Button>
-          ) : null}
-        </header>
         {fallo !== null ? (
           <FalloDeCarga
             locale={locale}

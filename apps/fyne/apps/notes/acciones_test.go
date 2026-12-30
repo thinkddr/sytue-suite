@@ -41,6 +41,8 @@ type servicioFalso struct {
 	mu        sync.Mutex
 	vistas    []peticion
 	respuesta map[string]string
+	// eco son las rutas que devuelven lo que reciben, como hace el servicio al guardar.
+	eco map[string]bool
 }
 
 func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -51,6 +53,11 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	s.vistas = append(s.vistas, peticion{r.Method, strings.TrimPrefix(r.URL.Path, "/api/v1"), c})
 	resp, ok := s.respuesta[clave]
+	if s.eco[clave] {
+		c["id"] = r.URL.Path[strings.LastIndex(r.URL.Path, "/")+1:]
+		b, _ := json.Marshal(c)
+		resp, ok = string(b), true
+	}
 	s.mu.Unlock()
 	if !ok {
 		w.WriteHeader(http.StatusNoContent)

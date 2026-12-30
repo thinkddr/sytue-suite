@@ -109,12 +109,11 @@ func TestLaPaletaEsLaRejillaDeLaWeb(t *testing.T) {
 	}
 }
 
-// TestElColorLibreSeEscribe: con Libre, bajo la paleta se escribe cualquier color, con o sin
+// TestElColorLibreSeEscribe: bajo la paleta se escribe cualquier color, con o sin
 // `#`; uno que no lo es se marca y no se elige, y corregirlo quita la marca.
 func TestElColorLibreSeEscribe(t *testing.T) {
 	var elegidos []string
 	m := NuevaMuestraCinta(&Contexto{}, iconos.EdNinguno, "Relleno", "#DC2626", nil, func(c string) { elegidos = append(elegidos, c) })
-	m.Libre = true
 	w := test.NewTempWindow(t, container.NewWithoutLayout(m))
 	w.Resize(fyne.NewSize(400, 300))
 	m.Resize(MedidaBotonCinta())
@@ -144,7 +143,7 @@ func TestElColorLibreSeEscribe(t *testing.T) {
 		return hallado
 	}
 	e := campo()
-	if e.Texto() != "#dc2626" {
+	if e.Texto() != "#DC2626" {
 		t.Errorf("el campo empieza en %q y no en el color actual", e.Texto())
 	}
 	intro := func() { e.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn}) }
@@ -160,7 +159,7 @@ func TestElColorLibreSeEscribe(t *testing.T) {
 		t.Error("con un color bien escrito sigue la marca")
 	}
 	intro()
-	if len(elegidos) != 1 || elegidos[0] != "#0ea5e9" || m.Color != "#0ea5e9" || w.Canvas().Overlays().Top() != nil {
+	if len(elegidos) != 1 || elegidos[0] != "#0EA5E9" || m.Color != "#0EA5E9" || w.Canvas().Overlays().Top() != nil {
 		t.Errorf("elegidos %v, actual %q", elegidos, m.Color)
 	}
 }

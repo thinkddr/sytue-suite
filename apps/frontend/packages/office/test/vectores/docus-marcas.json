@@ -1,0 +1,30 @@
+[
+  { "nombre": "espacios y fin de párrafo", "html": "<p>uno dos</p><h2>tres</h2>", "marcas": "·¶¶" },
+  {
+    "nombre": "un espacio que no deja partir y un guion opcional",
+    "html": "<p>10&nbsp;kg de alu&shy;minio</p>",
+    "marcas": "°··¬¶"
+  },
+  {
+    "nombre": "un tabulador",
+    "html": "<p style=\"white-space: pre-wrap\">a\tb</p>",
+    "marcas": "→¶"
+  },
+  { "nombre": "un salto de renglón", "html": "<p>a<br>b c</p>", "marcas": "↵·¶" },
+  {
+    "nombre": "un párrafo vacío y uno que acaba en salto",
+    "html": "<p><br></p><p>a<br><br></p>",
+    "marcas": "¶↵¶"
+  },
+  {
+    "nombre": "una lista con otra dentro",
+    "html": "<ul><li>a b<ul><li>c</li></ul></li><li>d</li></ul>",
+    "marcas": "·¶¶¶"
+  },
+  {
+    "nombre": "una tabla",
+    "html": "<table><tbody><tr><td>a b</td><td><p>c</p><p>d</p></td></tr></tbody></table><p>e</p>",
+    "marcas": "·¤¶¤¶"
+  },
+  { "nombre": "un trozo con formato", "html": "<p>a <b>b c</b> d</p>", "marcas": "···¶" }
+]

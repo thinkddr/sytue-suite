@@ -282,6 +282,8 @@ type Documento struct {
 	// opacos guarda los documentos ya leídos de columnas anidadas (BloqueOpaco) para que
 	// sus `*Caja` conserven la misma identidad en `alternadas` al remaquetar.
 	opacos map[string]*Documento
+	// correo es el árbol de cajas de un correo (LeerCorreo, correo.go); nil en una nota.
+	correo *correoLeido
 }
 
 // Leer interpreta el HTML de una nota.

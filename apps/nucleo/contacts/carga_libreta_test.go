@@ -176,7 +176,7 @@ func TestCargaLibretaSQLite(t *testing.T) {
 	)
 }
 
-// abrirLibretaMidiendo es lo que hace `cmd-local/contacts` al arrancar, cronometrado: la
+// abrirLibretaMidiendo es lo que hace `local/apps/contacts` al arrancar, cronometrado: la
 // libreta y la primera pantalla (las libretas y la primera página de la primera).
 func abrirLibretaMidiendo(dir string, r *cargaprueba.Reloj) (func(), error) {
 	ctx := context.Background()

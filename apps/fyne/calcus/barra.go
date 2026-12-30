@@ -212,8 +212,8 @@ func (b *Barra) AltoEn(ancho float32) float32 {
 func (b *Barra) Alto() float32 {
 	ancho := b.Size().Width
 	if app := fyne.CurrentApp(); app != nil {
-		if c := app.Driver().CanvasForObject(b); c != nil && c.Size().Width > 0 {
-			ancho = c.Size().Width
+		if c := app.Driver().CanvasForObject(b); c != nil && ui.AreaUtil(c).Width > 0 {
+			ancho = ui.AreaUtil(c).Width
 		}
 	}
 	return b.AltoEn(ancho)
@@ -517,7 +517,7 @@ func (r *barraRenderer) anchoVentana() float32 {
 		return 0
 	}
 	if c := fyne.CurrentApp().Driver().CanvasForObject(r.b); c != nil {
-		return c.Size().Width
+		return ui.AreaUtil(c).Width
 	}
 	return 0
 }

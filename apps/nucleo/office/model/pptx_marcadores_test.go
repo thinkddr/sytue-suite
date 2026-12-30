@@ -108,7 +108,7 @@ func TestPptxMarcadoresHeredanFormato(t *testing.T) {
 func TestPptxTamanoDeTextoAEscalaDelEscenario(t *testing.T) {
 	diapo := `<p:sp><p:nvSpPr><p:cNvPr id="2" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="4572000" cy="1000000"/></a:xfrm></p:spPr>` +
 		`<p:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="es-ES"/><a:t>Por defecto</a:t></a:r></a:p>` +
-		`<a:p><a:r><a:rPr lang="es-ES" sz="3300"/><a:t>Título</a:t></a:r></a:p></p:txBody></p:sp>`
+		`<a:p><a:r><a:rPr lang="es-ES" sz="3300" b="1"/><a:t>Título</a:t></a:r></a:p></p:txBody></p:sp>`
 	m := pptxConMarcadores(t, 9144000, "", "", "", diapo)
 	h := m.Slides[0].Boxes[0].HTML
 	if !strings.Contains(h, "font-size:24px") {
@@ -135,6 +135,19 @@ func TestPptxTamanoDeTramoIdaYVuelta(t *testing.T) {
 	h := vuelta.Slides[0].Boxes[0].HTML
 	if !strings.Contains(h, "font-size:32px") || strings.Count(h, "font-size") != 1 {
 		t.Errorf("a la vuelta: %s", h)
+	}
+}
+
+// La cinta escribía peldaños (`large`) y no puntos: se veían en pantalla y el .pptx los perdía.
+func TestPptxLlevaElTamanoDeLaCinta(t *testing.T) {
+	for css, sz := range map[string]string{
+		"large": "1800", "-webkit-xxx-large": "4800", "10.5px": "1050", "18pt": "2400", "smaller": "2000", "xx-small": "2000",
+	} {
+		m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{
+			{ID: "a", X: 5, Y: 5, W: 90, H: 30, Kind: "text", HTML: `<p><span style="font-size: ` + css + `;">Texto</span></p>`},
+		}}}}
+		partes := zipParts(t, exportarPptx(t, jsonDe(t, m)))
+		mustContain(t, css, partes["ppt/slides/slide1.xml"], `sz="`+sz+`"`)
 	}
 }
 

@@ -264,6 +264,7 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 //     mismo que le manda la web— y no guarda nada (services/hub/internal/intents); el
 //     evento lo crea Calendar en su almacén. Compartir se compone aquí: asunto y
 //     enlace, nunca el cuerpo.
+//   - Las invitaciones de fuera, con «Sí / Quizá / No» (`ConInvitaciones`, invitaciones.go).
 //   - Contactos: las sugerencias de Para, CC y CCO, «Elegir de Contactos» y «Añadir a
 //     Contactos», sobre la libreta de la cuenta (`libretas`, libreta.go): la del
 //     servicio de Contacts mientras su fuente siga en `legacy`, como la web, y la de
@@ -333,11 +334,16 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	sesionCuenta, org := cuenta.HTTP(), cuenta.PrivateStorageScope().Tenant
 	box.AlCambiarDatos = s.AvisarWidget
 	box.Entrar = s.Entrar
+	box.Nombre = func(ctx context.Context) (string, error) {
+		yo, err := api.NewAccount(s.URL("id"), sesionCuenta, nil).Me(ctx)
+		return yo.Name, err
+	}
 	// Incoming messages are processed by the authenticated private receiver,
 	// not by the legacy plaintext SSE endpoint.
 	box.Fondo = func(func()) {}
 	box.Apex, box.Org = s.Apex(), func() string { return org }
 	box.ConHub(api.NewHub(s.URL("hub"), sesionCuenta, nil), application)
+	box.ConInvitaciones(invitaciones{correo: service, calendario: api.NewCalendars(s.URL("calendar"), sesionCuenta, nil)})
 	contactos := libreta.de(cuenta.PrivateStorageScope())
 	box.ConContactos(contactos).ConLibreta(contactos, s.URL("contacts"))
 	box.Asistir = api.NewIA(s.URL("ai"), sesionCuenta, nil).Asistir

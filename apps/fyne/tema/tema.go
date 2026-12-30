@@ -23,7 +23,6 @@ package tema
 
 import (
 	"image/color"
-	"os"
 	"slices"
 	"strconv"
 	"sync"
@@ -153,27 +152,9 @@ func Elegir(nombre string) bool {
 // no se enteran: siguen pidiendo `tema.Color("primary", v)` y sale el del color en vigor.
 func ElegirColor(nombre string) bool { return tokens.ElegirColor(nombre) }
 
-// ElegirForma fija la FORMA de la suite, el tercer eje: "carril", o cualquier otra cosa
-// —"" y "marco" incluidos— para Marco, que es la de la casa y la que se ve por defecto.
-// Devuelve si ha cambiado algo, como Elegir.
-func ElegirForma(nombre string) bool {
-	if nombre == "" {
-		nombre = formaSinElegir
-	}
-	return tokens.ElegirForma(nombre)
-}
-
-// formaSinElegir es la forma de quien no ha elegido ninguna: vacía, la de la casa. Solo
-// la cambian los guardianes (ver FormaDeLosGuardianes).
-var formaSinElegir string
-
-// EsMarco dice si la forma en vigor es Marco: la barra y el menú en un marco de color
-// continuo y el contenido en una hoja redondeada que flota. Si no, es Carril.
-func EsMarco() bool { return !tokens.EsCarril() }
-
-// Forma devuelve en píxeles el token de forma `nombre` —"radius-control", "sheet-gap",
-// "nav-pad"…— de la forma en vigor. Son las medidas que la web declara en el bloque
-// «Tokens de forma» de theme.css, leídas de esa hoja (`apps/nucleo/tokens`): aquí no hay
+// Forma devuelve en píxeles el token de forma `nombre` —"radius-control", "nav-pad",
+// "row-bar"…—. Son las medidas que la web declara en el bloque «Tokens de forma» de
+// theme.css, leídas de esa hoja (`apps/nucleo/tokens`): aquí no hay
 // ni un número. Un `rem` de la hoja es el Rem de la suite; un peso o una escala, que no
 // llevan unidad, salen tal cual.
 func Forma(nombre string) float32 {
@@ -188,29 +169,13 @@ func Forma(nombre string) float32 {
 // casa.
 func ColorElegido() string { return tokens.ColorElegido() }
 
-// FormaDeLosGuardianes pone la forma con la que corren los tests del driver: CARRIL,
-// salvo que `SYTUE_FORMA` diga otra. Los cientos de medidas y de píxeles de esos tests
-// se tomaron con Carril —la única forma hasta el 2026-10-05— y siguen vigilándola; lo
-// propio de Marco lleva sus tests, que la eligen ellos con `ElegirForma("marco")`. Lo
-// llama el `TestMain` de cada paquete. Con `SYTUE_FORMA=marco` las capturas de los tests
-// salen en Marco, para mirarlas.
-//
-// Deja esa forma también como la de quien NO ha elegido: un test que abre una sesión
-// aplica los ajustes de su carpeta vacía, y sin esto devolvería la forma de la casa a
-// todos los que corrieran después.
-//
-// Y deja el sistema SIN «menos movimiento» ni «más contraste» (sistema.FijarMenosMovimiento
-// y sistema.FijarMasContraste), por lo mismo: lo que pinta un test no puede depender de si
-// quien lo corre tiene activado «Reducir movimiento» o «Aumentar contraste»; el test que
-// mira ese caso lo fija él.
-func FormaDeLosGuardianes() {
+// SistemaDeLosGuardianes deja el sistema SIN «menos movimiento» ni «más contraste»
+// (sistema.FijarMenosMovimiento y sistema.FijarMasContraste): lo que pinta un test no puede
+// depender de si quien lo corre tiene activado «Reducir movimiento» o «Aumentar contraste»;
+// el test que mira ese caso lo fija él. Lo llama el `TestMain` de cada paquete.
+func SistemaDeLosGuardianes() {
 	sistema.FijarMenosMovimiento(false)
 	sistema.FijarMasContraste(false)
-	formaSinElegir = os.Getenv("SYTUE_FORMA")
-	if formaSinElegir == "" {
-		formaSinElegir = tokens.FormaCarril
-	}
-	ElegirForma(formaSinElegir)
 }
 
 // ElegirApp dice de qué producto es esta app, con su clave de catálogo ("mail"): es lo
@@ -220,7 +185,7 @@ func ElegirApp(clave string) bool { return tokens.ElegirApp(clave) }
 // CromoPapel es el cromo de una libreta (ElegirCromo).
 const CromoPapel = tokens.CromoPapel
 
-// ElegirCromo fija el cromo de la app: "papel" pone el marco, el menú y la barra en el
+// ElegirCromo fija el cromo de la app: "papel" pone el menú y la barra en el
 // fondo de la página con la tinta del texto (Sytue Notepads, ADR 0079); cualquier otra
 // cosa, el de color de la suite.
 func ElegirCromo(nombre string) bool { return tokens.ElegirCromo(nombre) }

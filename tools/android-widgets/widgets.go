@@ -40,6 +40,24 @@ var registrados = map[string]string{espacioAndroid: "android"}
 // android-widgets.py.)
 const fondoGo = true
 
+// avisosDelReceptor: el del propio widget y los del sistema que cambian lo pintado —la
+// hora, la zona y el idioma—, que Android sí entrega a un receptor declarado aunque la
+// app esté cerrada (WidgetSnapshot.cambiaLoPintado). El receptor sigue sin exportar: solo
+// el sistema y la propia app pueden mandárselos.
+var avisosDelReceptor = []string{
+	"android.appwidget.action.APPWIDGET_UPDATE",
+	"android.intent.action.TIME_SET",
+	"android.intent.action.TIMEZONE_CHANGED",
+	"android.intent.action.LOCALE_CHANGED",
+}
+
+// muestraCalendar es la muestra de Calendar en el selector de widgets; las demás apps
+// enseñan qué son. Las dos ocupan el mismo nombre de recurso.
+const (
+	muestra         = "sytue_widget_preview.xml"
+	muestraCalendar = "sytue_widget_preview_calendar.xml"
+)
+
 // etiquetas son los rótulos del widget y su clave en los catálogos de i18n, en el
 // orden en que salen en assets/sytue-widget.json.
 var etiquetas = [][2]string{
@@ -52,7 +70,7 @@ var etiquetas = [][2]string{
 	{"open_to_update", "widgets.openToUpdate"},
 	{"unread", "notifications.unread"},
 	{"files", "dataflow.item.files"},
-	{"events", "dataflow.item.events"},
+	{"events", "widgets.events"},
 	{"documents", "dataflow.item.documents"},
 	{"contacts", "dataflow.item.contacts"},
 	{"notes", "widgets.notes"},
@@ -76,12 +94,20 @@ var etiquetas = [][2]string{
 	{"recent", "widgets.recent"},
 	{"albums", "widgets.albums"},
 	{"no_events_today", "widgets.noEventsToday"},
+	{"no_upcoming", "widgets.noUpcoming"},
+	{"with_events", "widgets.withEvents"},
+	{"to_sign", "widgets.toSign"},
 	{"greeting_morning", "widgets.greetingMorning"},
 	{"greeting_afternoon", "widgets.greetingAfternoon"},
 	{"greeting_evening", "widgets.greetingEvening"},
 	// «Actualizado: 14:05»: en Android la hora absoluta, porque la vista se queda con el
 	// texto con que se pintó y nada garantiza repintarla al desbloquear (Widgets.java).
 	{"updated_at", "widgets.updatedAt"},
+}
+
+// muestras son los eventos inventados de la muestra de Calendar, los mismos de Apple.
+var muestras = map[string]string{
+	"sample_meeting": "widgets.sampleMeeting", "sample_lunch": "widgets.sampleLunch",
 }
 
 // crear es el rótulo de «create» en cada producto: el de Calendar es «Crear evento».
@@ -99,6 +125,7 @@ var (
 // lo que el manifiesto y los recursos necesitan de él.
 type widget struct {
 	id, nombre string
+	producto   string
 	locales    []string // en el orden de los ficheros
 	recursos   map[string]map[string]string
 	json       pyjson.Objeto
@@ -140,7 +167,7 @@ func metadatos(fyne, appdir string) (*widget, error) {
 	if err != nil {
 		return nil, err
 	}
-	w := &widget{id: bundle, nombre: nombreApp, recursos: map[string]map[string]string{}}
+	w := &widget{id: bundle, nombre: nombreApp, producto: producto, recursos: map[string]map[string]string{}}
 	locales, err := w.leerLocales(fyne, producto)
 	if err != nil {
 		return nil, err
@@ -227,12 +254,8 @@ func (w *widget) leerLocales(fyne, producto string) (pyjson.Objeto, error) {
 		locale := strings.TrimSuffix(fuente, ".json")
 		locales = locales.Con(locale, rotulos)
 		w.locales = append(w.locales, locale)
-		w.recursos[locale] = map[string]string{"name": w.nombre}
-		for _, c := range []string{"open", "description"} {
-			valor, _ := rotulos.Valor(c)
-			if s, ok := valor.(string); ok {
-				w.recursos[locale][c] = s
-			}
+		if w.recursos[locale], err = w.recursosDe(rotulos, catalogoI18n, fuente); err != nil {
+			return nil, err
 		}
 	}
 	en, _ := locales.Valor("en")
@@ -242,6 +265,29 @@ func (w *widget) leerLocales(fyne, producto string) (pyjson.Objeto, error) {
 		return nil, errors.New("catálogo nativo incompleto")
 	}
 	return locales, nil
+}
+
+// recursosDe son los textos que el sistema enseña sin la app, los de escribirNombres: el
+// nombre, «Abrir», la descripción y la muestra del selector. Uno que no es una cadena lo
+// rechaza escribirNombres.
+func (w *widget) recursosDe(rotulos, catalogoI18n pyjson.Objeto, fuente string) (map[string]string, error) {
+	recursos := map[string]string{"name": w.nombre}
+	for _, c := range []string{"open", "description"} {
+		valor, _ := rotulos.Valor(c)
+		if s, ok := valor.(string); ok {
+			recursos[c] = s
+		}
+	}
+	for c, k := range muestras {
+		valor, err := clave(catalogoI18n, k, fuente)
+		if err != nil {
+			return nil, err
+		}
+		if s, ok := valor.(string); ok {
+			recursos[c] = s
+		}
+	}
+	return recursos, nil
 }
 
 // clave es `catalogo[clave]`: un KeyError si no está.
@@ -471,16 +517,15 @@ func preparar(o opciones) error {
 	if err := copiarArbol(filepath.Join(o.fyne, "android", "res"), res); err != nil {
 		return err
 	}
+	if err := elegirMuestra(res, w.producto); err != nil {
+		return err
+	}
 	atributos, err := iconos(filepath.Join(o.apkRoot, "res"), res)
 	if err != nil {
 		return err
 	}
 	app.PonerVarios(atributos)
-	receptor := app.Sub("receiver", xmlpy.Atributo{Nombre: nombre, Valor: "eu.sytue.nativo.Widgets"},
-		xmlpy.Atributo{Nombre: attr + "exported", Valor: "false"}, xmlpy.Atributo{Nombre: attr + "label", Valor: w.nombre})
-	receptor.Sub("intent-filter").Sub("action", xmlpy.Atributo{Nombre: nombre, Valor: "android.appwidget.action.APPWIDGET_UPDATE"})
-	receptor.Sub("meta-data", xmlpy.Atributo{Nombre: nombre, Valor: "android.appwidget.provider"},
-		xmlpy.Atributo{Nombre: attr + "resource", Valor: "@xml/sytue_widget_info"})
+	receptorDeWidgets(app, w.nombre)
 	if err := fondo(raiz, app, w.id, fondoGo); err != nil {
 		return err
 	}
@@ -515,13 +560,34 @@ func preparar(o opciones) error {
 	return comopython.Escribir(filepath.Join(assets, "sytue-widget.json"), []byte(texto))
 }
 
+// receptorDeWidgets declara el AppWidgetProvider de la app, con los avisos que lo repintan.
+func receptorDeWidgets(app *xmlpy.Elemento, nombreApp string) {
+	receptor := app.Sub("receiver", xmlpy.Atributo{Nombre: nombre, Valor: "eu.sytue.nativo.Widgets"},
+		xmlpy.Atributo{Nombre: attr + "exported", Valor: "false"}, xmlpy.Atributo{Nombre: attr + "label", Valor: nombreApp})
+	filtro := receptor.Sub("intent-filter")
+	for _, accion := range avisosDelReceptor {
+		filtro.Sub("action", xmlpy.Atributo{Nombre: nombre, Valor: accion})
+	}
+	receptor.Sub("meta-data", xmlpy.Atributo{Nombre: nombre, Valor: "android.appwidget.provider"},
+		xmlpy.Atributo{Nombre: attr + "resource", Valor: "@xml/sytue_widget_info"})
+}
+
+// elegirMuestra deja en res una sola muestra para el selector de widgets, la del producto.
+func elegirMuestra(res, producto string) error {
+	calendar := filepath.Join(res, "layout", muestraCalendar)
+	if producto == "calendar" {
+		return os.Rename(calendar, filepath.Join(res, "layout", muestra))
+	}
+	return os.Remove(calendar)
+}
+
 // escribirNombres deja en cada idioma el nombre del widget, su «Abrir» —el layout inicial
 // también lleva el idioma del SO antes del primer callback— y lo que el selector de
 // widgets dice de él debajo del nombre (android:description), que era otra vez el nombre.
 func (w *widget) escribirNombres(res string) error {
 	for _, locale := range w.locales {
 		recursos := xmlpy.Nuevo("resources")
-		for _, c := range []string{"name", "open", "description"} {
+		for _, c := range []string{"name", "open", "description", "sample_meeting", "sample_lunch"} {
 			texto, ok := w.recursos[locale][c]
 			if !ok {
 				return fmt.Errorf("el rótulo «%s» de %s no es una cadena", c, locale)

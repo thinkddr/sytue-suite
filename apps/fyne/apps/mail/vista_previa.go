@@ -228,8 +228,7 @@ func (p *pasoDeAdjuntos) ponerFlechas() {
 	p.antes = boton("reader.previewPrevious", iconos.ChevronIzquierda, -1)
 	p.tras = boton("reader.previewNext", iconos.ChevronDerecha, 1)
 	p.cuenta = ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted")
-	// Las flechas del teclado, desde cualquier botón del pie. En un texto o en una hoja con
-	// desplazamiento son suyas.
+	// Las flechas del teclado, desde cualquier botón del pie; desde un texto, `pasarConTeclas`.
 	for _, o := range append([]fyne.CanvasObject{p.antes, p.tras}, pie.Objects...) {
 		if x, es := o.(*ui.Boton); es {
 			x.AlMover = func(delta int, extremo bool) {
@@ -248,6 +247,20 @@ func (p *pasoDeAdjuntos) ponerFlechas() {
 		} else {
 			c.Focus(x)
 		}
+	}
+}
+
+// pasarConTeclas es pasar con el foco en el texto que se va: se queda en las flechas del pie,
+// para poder seguir pasando.
+func (p *pasoDeAdjuntos) pasarConTeclas(paso int) {
+	p.pasar(paso)
+	c := p.b.P.Lienzo()
+	switch {
+	case c == nil || p.antes == nil:
+	case !p.tras.Inerte && (paso > 0 || p.antes.Inerte):
+		c.Focus(p.tras)
+	default:
+		c.Focus(p.antes)
 	}
 }
 
@@ -286,7 +299,7 @@ func (p *pasoDeAdjuntos) leer() {
 		return leerVista(ctx, clase, a.Datos)
 	}, func(c contenidoVista) fyne.CanvasObject {
 		if clase == vistaTexto {
-			return b.escritoConCorte("", nombre, c.texto, c.cortado, d)
+			return b.escritoConCorte("", nombre, c.texto, c.cortado, d, p.pasarConTeclas)
 		}
 		return b.laminas(c, nombre)
 	})
@@ -310,10 +323,10 @@ func (b *Buzon) verOriginal(m Mensaje) {
 		copiar.Icono, copiar.TamIcono = iconos.Copias, TallaGlifoLector
 		columna := container.New(ui.Columna{Hueco: tema.Espacio(4)}, container.New(ui.Columna{Hueco: tema.Espacio(1)},
 			container.New(extremos{centro: true}, tituloDeEscrito(cabeceras, v), copiar),
-			b.escritoConCorte("", cabeceras, o.Cabeceras, false, d)))
+			b.escritoConCorte("", cabeceras, o.Cabeceras, false, d, nil)))
 		if o.Cuerpo != "" {
 			cuerpo := t.T("reader.sourceBody", nil)
-			columna.Add(b.escritoConCorte(cuerpo, cuerpo, o.Cuerpo, o.Cortado, d))
+			columna.Add(b.escritoConCorte(cuerpo, cuerpo, o.Cuerpo, o.Cortado, d, nil))
 		}
 		return columna
 	})
@@ -494,7 +507,7 @@ func tituloDeEscrito(titulo string, v tema.Variante) fyne.CanvasObject {
 	return ui.NuevoParrafo(titulo, tema.TextoSM, ui.SemiNegrita, "text", v)
 }
 
-func (b *Buzon) escritoConCorte(titulo, rotulo, texto string, cortado bool, d *ui.Dialogo) fyne.CanvasObject {
+func (b *Buzon) escritoConCorte(titulo, rotulo, texto string, cortado bool, d *ui.Dialogo, alPasar func(paso int)) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	columna := container.New(ui.Columna{Hueco: tema.Espacio(1.5)})
 	if titulo != "" {
@@ -504,131 +517,20 @@ func (b *Buzon) escritoConCorte(titulo, rotulo, texto string, cortado bool, d *u
 	if l := b.P.Lienzo(); l != nil {
 		tope = 0.6 * l.Size().Height // `max-h-[60dvh]`
 	}
-	columna.Add(nuevoTextoLargo(texto, rotulo, tope, d.Recolocar))
+	e := nuevoTextoLargo(texto, rotulo, tope)
+	e.alPasar = alPasar
+	e.alMenu = func() []fyne.CanvasObject { return b.menuDeEscrito(e) }
+	e.elector.AlElegir = func(*ui.Elector) {
+		// Lo elegido es uno en toda la pantalla: elegir aquí lo quita del otro cuadro.
+		if x := b.escrito; x != nil && x != e {
+			x.elector.Quitar()
+		}
+		b.escrito, b.escritoVivo = e, d.Abierto
+		e.tomarFoco()
+	}
+	columna.Add(e)
 	if cortado {
 		columna.Add(ui.NuevoParrafo(b.P.T.T("reader.previewCut", nil), tema.TextoSM, ui.Normal, "text-subtle", v))
 	}
 	return columna
-}
-
-// textoLargo es el `<pre>` de la web: letra de ancho fijo, las líneas largas partidas y su
-// propio desplazamiento. Es una lista virtual porque un original de 200 000 caracteres son
-// miles de líneas, y se recorre con las flechas porque es lo que hace una lista con el foco.
-type textoLargo struct {
-	widget.BaseWidget
-	texto, rotulo string
-	tope          float32
-	ancho         float32
-	lineas        []string
-	lista         *widget.List
-	alCrecer      func()
-}
-
-func nuevoTextoLargo(texto, rotulo string, tope float32, alCrecer func()) *textoLargo {
-	e := &textoLargo{texto: texto, rotulo: rotulo, tope: tope, alCrecer: alCrecer}
-	e.lista = widget.NewList(func() int { return len(e.lineas) }, func() fyne.CanvasObject {
-		l := canvas.NewText("", tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
-		l.TextSize, l.TextStyle = tema.TextoXS.Tam, fyne.TextStyle{Monospace: true}
-		return container.New(altoLineaEscrito{}, l)
-	}, func(i widget.ListItemID, o fyne.CanvasObject) {
-		caja, es := o.(*fyne.Container)
-		if !es || i < 0 || i >= len(e.lineas) {
-			return
-		}
-		if l, es := caja.Objects[0].(*canvas.Text); es {
-			l.Text, l.Color = e.lineas[i], tema.Color("text", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
-			l.Refresh()
-		}
-	})
-	e.lista.HideSeparators = true
-	e.ExtendBaseWidget(e)
-	return e
-}
-
-// AccessibilityLabel es de qué es el texto.
-func (e *textoLargo) AccessibilityLabel() string { return e.rotulo }
-
-// AccessibilityRole implementa fyne.Accessible.
-func (e *textoLargo) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
-
-const rellenoEscrito float32 = 3 * 0.25 * tema.Rem
-
-// altoLineaTexto es `text-xs leading-relaxed`.
-const altoLineaTexto = 1.625 * 0.75 * tema.Rem
-
-type altoLineaEscrito struct{}
-
-func (altoLineaEscrito) MinSize([]fyne.CanvasObject) fyne.Size {
-	return fyne.NewSize(0, altoLineaTexto)
-}
-
-func (altoLineaEscrito) Layout(objs []fyne.CanvasObject, _ fyne.Size) {
-	if l, es := objs[0].(*canvas.Text); es {
-		ui.ColocarTexto(l, tema.Escalon{Tam: tema.TextoXS.Tam, Linea: altoLineaTexto}, 0, 0)
-	}
-}
-
-// partirEscrito parte las líneas en las que caben a ese ancho. La letra es de ancho fijo:
-// basta con cuántas caben, sin medir cada una.
-func partirEscrito(texto string, ancho float32) []string {
-	avance := fyne.MeasureText("M", tema.TextoXS.Tam, fyne.TextStyle{Monospace: true}).Width
-	caben := max(int(ancho/max(avance, 1)), 1)
-	var out []string
-	for l := range strings.SplitSeq(strings.ReplaceAll(texto, "\t", "    "), "\n") {
-		r := []rune(l)
-		for len(r) > caben {
-			out, r = append(out, string(r[:caben])), r[caben:]
-		}
-		out = append(out, string(r))
-	}
-	return out
-}
-
-func (e *textoLargo) repartir(ancho float32) {
-	if ancho != e.ancho {
-		e.ancho, e.lineas = ancho, partirEscrito(e.texto, max(ancho-2*rellenoEscrito-2*tema.Borde, 1))
-	}
-}
-
-// AltoPara es el alto a ese ancho, hasta su tope (`ui.AltoA`).
-func (e *textoLargo) AltoPara(ancho float32) float32 {
-	e.repartir(ancho)
-	return min(e.tope, float32(len(e.lineas))*altoLineaTexto+2*rellenoEscrito+2*tema.Borde)
-}
-
-func (e *textoLargo) CreateRenderer() fyne.WidgetRenderer {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &textoLargoRenderer{
-		e: e, caja: ui.NuevaCaja(tema.Color("surface-sunken", v), tema.Color("border", v), tema.RadioMD),
-		lista: container.NewThemeOverride(e.lista, ui.TemaDeLista{}),
-	}
-	return r
-}
-
-type textoLargoRenderer struct {
-	e     *textoLargo
-	caja  *ui.Caja
-	lista fyne.CanvasObject
-}
-
-func (r *textoLargoRenderer) MinSize() fyne.Size {
-	return fyne.NewSize(0, min(r.e.tope, 2*rellenoEscrito+altoLineaTexto))
-}
-
-func (r *textoLargoRenderer) Objects() []fyne.CanvasObject { return append(r.caja.Objetos(), r.lista) }
-func (r *textoLargoRenderer) Destroy()                     {}
-
-func (r *textoLargoRenderer) Refresh() {
-	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r.caja.Pintar(tema.Color("surface-sunken", v), tema.Color("border", v))
-	r.lista.Refresh()
-}
-
-func (r *textoLargoRenderer) Layout(t fyne.Size) {
-	r.e.repartir(t.Width)
-	r.caja.Redimensionar(t)
-	margen := rellenoEscrito + tema.Borde
-	r.lista.Move(fyne.NewPos(margen, margen))
-	r.lista.Resize(fyne.NewSize(max(t.Width-2*margen, 0), max(t.Height-2*margen, 0)))
-	r.e.lista.Refresh()
 }

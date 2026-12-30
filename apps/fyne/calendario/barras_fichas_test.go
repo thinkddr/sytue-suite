@@ -66,7 +66,7 @@ func TestLasBarrasYLaFichaSolaDelMes(t *testing.T) {
 	t.Cleanup(w.Close)
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(anchoCont, altoUtil-altoCab))
-	m := vista.(*container.ThemeOverride).Content.(*container.Scroll).Content.(*Mes)
+	m := loDelMes(vista).Content.(*container.Scroll).Content.(*Mes)
 	r := test.WidgetRenderer(m).(*mesRenderer)
 	var ys []float32
 	for w, bs := range r.barras {

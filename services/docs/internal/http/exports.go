@@ -6,6 +6,7 @@ package http
 import (
 	"io"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -42,6 +43,13 @@ type createExportReq struct {
 	// Accessible elige el PDF: etiquetado y conforme a PDF/UA-1 (por defecto, si falta) o el
 	// PDF simple de siempre, de catorce fuentes estándar y sin estructura. Solo con pdf.
 	Accessible *bool `json:"accessible,omitempty"`
+	// Selection imprime solo eso de una hoja de cálculo. Solo con pdf.
+	Selection *domain.SeleccionImpresa `json:"selection,omitempty"`
+	// Layout reparte las diapositivas de una presentación en las páginas del PDF: varias por
+	// página («2», «3», «4», «6», «9») o cada una con sus notas («notas»). Solo con pdf.
+	Layout domain.RepartoPDF `json:"layout,omitempty"`
+	// Hidden saca también las diapositivas ocultas. Solo con pdf.
+	Hidden bool `json:"hidden,omitempty"`
 }
 
 // createExport materializa el documento al formato pedido (OOXML/ODF/PDF/HTML/MD)
@@ -62,7 +70,7 @@ func (h *Handler) createExport(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, err)
 		return
 	}
-	if !req.Format.Valid() {
+	if !req.Format.Valid() || !repartoValido(doc.Kind, req) || req.Selection != nil && (req.Format != domain.FormatPDF || req.Template) {
 		fail(w, r, domain.ErrInvalidFormat)
 		return
 	}
@@ -76,12 +84,16 @@ func (h *Handler) createExport(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, err)
 		return
 	}
-	comments, err := h.commentsForExport(r, doc.ID, doc.Kind, req.Format)
+	comments, err := h.commentsForExport(r, doc.ID, req.Format)
 	if err != nil {
 		fail(w, r, err)
 		return
 	}
-	data, contentType, ext, informe, err := materializarExport(doc, state, req, comments, httpx.LanguageFromRequest(r))
+	if err := h.cargarMedios(r.Context(), doc.ID, doc.Kind, state, req.Format); err != nil {
+		fail(w, r, err)
+		return
+	}
+	data, contentType, ext, informe, err := materializarExport(doc, state, req, comments, httpx.LanguageFromRequest(r), horaDeQuienPide(r))
 	if err == nil && req.Template {
 		data, contentType, ext, err = domain.ComoPlantilla(doc.Kind, req.Format, data)
 	}
@@ -121,13 +133,46 @@ func (h *Handler) createExport(w http.ResponseWriter, r *http.Request) {
 	httpx.JSON(w, r, http.StatusCreated, resp)
 }
 
+// horaDeQuienPide es la de ahora en su reloj, si dice cuántos minutos va por delante de UTC
+// (`?utc_offset=120`): es la que se imprime en el encabezado de una hoja. Va en la dirección y no
+// en el cuerpo porque un servicio anterior rechazaría un campo que no conoce.
+func horaDeQuienPide(r *http.Request) time.Time {
+	const tope = 14 * 60 // ningún huso va más allá
+	ahora := time.Now()
+	if m, err := strconv.Atoi(r.URL.Query().Get("utc_offset")); err == nil && m >= -tope && m <= tope {
+		return ahora.In(time.FixedZone("", m*60))
+	}
+	return ahora
+}
+
+// repartoValido dice si se puede pedir ese reparto, o las ocultas: sin nada, siempre; lo demás, solo
+// del PDF de una presentación.
+func repartoValido(kind domain.Kind, req createExportReq) bool {
+	return req.Layout == "" && !req.Hidden ||
+		req.Layout.Valido() && kind == domain.KindPresentation && req.Format == domain.FormatPDF && !req.Template
+}
+
 // materializarExport serializa el documento al formato pedido. El PDF sale accesible
 // (etiquetado, PDF/UA-1) salvo que se pida lo contrario; el resto de formatos, como siempre.
 // El informe solo viene con el PDF accesible: lo que no pudo llevar al fichero.
-func materializarExport(doc *domain.Document, state *domain.State, req createExportReq, comments []domain.Comment, lang string) (data []byte, contentType, ext string, informe *domain.InformePDF, err error) {
-	if req.Format == domain.FormatPDF && (req.Accessible == nil || *req.Accessible) {
+func materializarExport(doc *domain.Document, state *domain.State, req createExportReq, comments []domain.Comment, lang string, ahora time.Time) (data []byte, contentType, ext string, informe *domain.InformePDF, err error) {
+	if req.Layout != "" || req.Hidden {
 		var inf domain.InformePDF
-		data, inf, err = domain.ExportPDFAccesible(doc.Kind, doc.Title, lang, state)
+		data, inf, err = domain.ExportPDFDiapos(doc.Title, lang, domain.ImpresionDiapos{Reparto: req.Layout, Ocultas: req.Hidden}, state)
+		return data, "application/pdf", "pdf", &inf, err
+	}
+	hoja := doc.Kind == domain.KindSpreadsheet // su PDF siempre es el accesible
+	if req.Selection != nil {
+		if !hoja {
+			return nil, "", "", nil, domain.ErrInvalidFormat
+		}
+		var inf domain.InformePDF
+		data, inf, err = domain.PDFDeSeleccion(ahora, doc.Title, lang, state, *req.Selection)
+		return data, "application/pdf", "pdf", &inf, err
+	}
+	if req.Format == domain.FormatPDF && (hoja || req.Accessible == nil || *req.Accessible) {
+		var inf domain.InformePDF
+		data, inf, err = domain.ExportPDFAccesibleA(ahora, doc.Kind, doc.Title, lang, state)
 		return data, "application/pdf", "pdf", &inf, err
 	}
 	data, contentType, ext, err = domain.ExportWithComments(doc.Kind, doc.Title, state, req.Format, comments)
@@ -201,10 +246,9 @@ func cabecerasDeExportacion(h http.Header, contentType string) {
 }
 
 // commentsForExport son los comentarios del documento para los formatos que los llevan
-// (DOCX y ODT, y las notas de las celdas de XLSX y ODS), con el nombre de su autor; los demás
-// no los piden.
-func (h *Handler) commentsForExport(r *http.Request, docID string, kind domain.Kind, format domain.BlobFormat) ([]domain.Comment, error) {
-	if (kind != domain.KindDocument && kind != domain.KindSpreadsheet) || (format != domain.FormatOOXML && format != domain.FormatODF) {
+// (los de Office y los de ODF), con el nombre de su autor; los demás no los piden.
+func (h *Handler) commentsForExport(r *http.Request, docID string, format domain.BlobFormat) ([]domain.Comment, error) {
+	if format != domain.FormatOOXML && format != domain.FormatODF {
 		return nil, nil
 	}
 	comments, err := h.store.ListComments(r.Context(), docID, true)

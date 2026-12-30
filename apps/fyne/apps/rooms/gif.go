@@ -438,9 +438,28 @@ func (sa *Sala) AbrirGif() {
 // reacción, y uno mayor se queda en su miniatura quieta en vez de llenar la memoria.
 const TopeGif = 16 << 20
 
+// TopeGifs es lo que pueden ocupar entre todos, ya descodificados: uno de tres segundos son diez
+// megas, y el catálogo se pide entero al abrir el selector. Los que no caben se quedan quietos.
+const TopeGifs = 96 << 20
+
+func topeGifs() int64 {
+	if ui.EsTactil() {
+		return TopeGifs / 3
+	}
+	return TopeGifs
+}
+
+// pesaGif es lo que ocupan sus fotogramas.
+func pesaGif(g *gif.GIF) (n int64) {
+	for _, f := range g.Image {
+		n += int64(len(f.Pix))
+	}
+	return n
+}
+
 // gifEmoji es el GIF original de un fichero del catálogo, descodificado entero; nil
-// mientras llega, si Drive no lo sirve o si no cabe en TopeGif. Se baja una vez por
-// sesión, como las miniaturas.
+// mientras llega, si Drive no lo sirve o si no cabe en TopeGif o en TopeGifs. Se baja una vez
+// por sesión, como las miniaturas.
 func (sa *Sala) gifEmoji(fichero string) *gif.GIF {
 	dr, ok := sa.Ficheros.(DescargaDrive)
 	if g := sa.gifsEmoji[fichero]; g != nil || !ok || sa.pidiendoGif[fichero] {
@@ -448,12 +467,22 @@ func (sa *Sala) gifEmoji(fichero string) *gif.GIF {
 	}
 	sa.pidiendoGif[fichero] = true
 	pedir(sa, func(ctx context.Context) (*gif.GIF, error) {
+		// Pocos a la vez, que así se sabe si cabe otro antes de bajarlo.
+		sa.turnoGif <- struct{}{}
+		defer func() { <-sa.turnoGif }()
+		if sa.pesanGifs.Load() >= topeGifs() {
+			return nil, nil //nolint:nilnil // no cabe, y no es un fallo: se queda en su miniatura
+		}
 		rc, err := dr.Download(ctx, fichero)
 		if err != nil {
 			return nil, err
 		}
 		defer func() { _ = rc.Close() }()
-		return gif.DecodeAll(io.LimitReader(rc, TopeGif))
+		g, err := gif.DecodeAll(io.LimitReader(rc, TopeGif))
+		if err == nil {
+			sa.pesanGifs.Add(pesaGif(g))
+		}
+		return g, err
 	}, func(g *gif.GIF, err error) {
 		if err != nil || g == nil || len(g.Image) == 0 {
 			return // se queda pedido: no se reintenta en cada repintado

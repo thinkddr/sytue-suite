@@ -353,8 +353,8 @@ func TestDocxParadasDeTabulacion(t *testing.T) {
 	}
 }
 
-// Las ecuaciones de Office (m:oMath) entran como texto en el formato lineal de Word, y una
-// m:oMathPara va centrada. Antes se tiraban enteras: el texto de la ecuación desaparecía.
+// Las ecuaciones de Office (m:oMath) entran como ecuaciones: su LaTeX, y dentro cómo se leen. Una
+// m:oMathPara va aparte y centrada.
 func TestDocxEcuaciones(t *testing.T) {
 	mNS := `xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"`
 	r := func(s string) string { return `<m:r><m:t>` + s + `</m:t></m:r>` }
@@ -372,8 +372,9 @@ func TestDocxEcuaciones(t *testing.T) {
 	html := importarDocx(t, cuerpo, nil)
 	tieneTodo(t, html,
 		`text-align:center`,
-		`(a+b)/2=x^(n+1)+√y+∑_(i=1)^n a_i[1│2](n¦k)`,
-		`Si <span style="font-family:'Cambria Math',serif">E=mc^2</span> entonces`,
+		`data-sytue-eq="\frac{a + b}{2} = x^{n + 1} + \sqrt{y} + \sum_{i = 1}^{n} a_{i}\left[ 1|2 \right]\binom{n}{k}" data-display="block"`,
+		`>(a+b)/2=x^(n+1)+√y+∑_(i=1)^n a_i[1|2](n¦k)</span>`,
+		`Si <span data-sytue-eq="E = mc^{2}" contenteditable="false">E=mc^2</span> entonces`,
 	)
 }
 
@@ -399,8 +400,8 @@ func TestDocxMarcosDeTexto(t *testing.T) {
 		`<w:p><w:r><w:t>Después</w:t></w:r></w:p>`
 	html := importarDocx(t, cuerpo, map[string]string{"word/styles.xml": styles})
 	tieneTodo(t, html,
-		`<p>Antes</p><div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px"><p style="text-align:right">APTITUDES</p></div>`,
-		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px"><p>Uno</p><p>Dos</p></div><p>Después</p>`,
+		`<p>Antes</p><div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px;margin-top:27.27px;"><p style="text-align:right">APTITUDES</p></div>`,
+		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px;"><p>Uno</p><p>Dos</p></div><p>Después</p>`,
 	)
 	if strings.Count(html, "data-marco") != 2 {
 		t.Errorf("el marco neutro de Pages no es un marco:\n%s", html)
@@ -418,8 +419,8 @@ func TestDocxMarcosDeTexto(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, q := range []string{
-		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px"><p>Uno</p><p>Dos</p></div>`,
-		`<div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px"><p style="text-align:right">APTITUDES</p></div>`,
+		`<div data-marco="" style="float:left;width:160px;margin-left:-20px;margin-right:12px;margin-bottom:4px;"><p>Uno</p><p>Dos</p></div>`,
+		`<div data-marco="" style="float:left;width:189.33px;margin-left:-0.67px;margin-top:27.27px;"><p style="text-align:right">APTITUDES</p></div>`,
 	} {
 		mustContain(t, "marco de vuelta", vuelta.Content, q)
 	}
@@ -439,7 +440,7 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 			contenido + `</w:txbxContent></wps:txbx></wps:wsp></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`
 	}
 	vml := `<w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">` +
-		`<v:shape style="position:absolute;margin-left:36pt;margin-top:12pt;width:180pt;height:60pt;mso-wrap-distance-right:9pt">` +
+		`<v:shape style="position:absolute;margin-left:36pt;margin-top:12pt;width:180pt;height:60pt;mso-wrap-distance-right:9pt" stroked="f" filled="f">` +
 		`<v:textbox><w:txbxContent><w:p><w:r><w:t>Cuadro VML</w:t></w:r></w:p></w:txbxContent></v:textbox>` +
 		`<w10:wrap type="square" anchorx="margin" anchory="text"/></v:shape></w:pict></w:r>`
 	tabla := `<w:tbl><w:tblPr><w:tblBorders><w:top w:val="single" w:sz="4" w:color="000000"/><w:left w:val="single" w:sz="4" w:color="000000"/><w:bottom w:val="single" w:sz="4" w:color="000000"/><w:right w:val="single" w:sz="4" w:color="000000"/></w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="2400"/></w:tblGrid><w:tr><w:tc><w:p><w:r><w:t>Ingrediente</w:t></w:r></w:p></w:tc></w:tr></w:tbl>`
@@ -457,13 +458,13 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 
 	html := importarDocx(t, cuerpo, nil)
 	tieneTodo(t, html,
-		`<div data-marco="" style="width:140px"><p>Marco arriba</p></div>`+
-			`<div data-marco="" style="width:526.67px;margin-left:50.67px"><p>Cabecera de página</p></div>`+
-			`<p>Primero</p><div data-marco="" style="float:left;width:240px;margin-left:48px;margin-right:12px"><p>Cuadro VML</p></div>`+
+		`<div data-marco="" style="width:140px;"><p>Marco arriba</p></div>`+
+			`<div data-marco="" style="width:526.67px;margin-left:50.67px;"><p>Cabecera de página</p></div>`+
+			`<p>Primero</p><div data-marco="" style="float:left;width:240px;margin-left:48px;margin-right:12px;margin-top:16px;"><p>Cuadro VML</p></div>`+
 			`<p>Medio</p><p>Último</p>`+
-			`<div data-marco="" style="float:left;width:252px;margin-left:50.67px"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`+
-			`<div data-marco="" style="float:right;width:252px"><p>Columna derecha</p></div>`+
-			`<div data-marco="" style="width:340px;margin-left:50.67px"><p>Pie de página</p></div>`,
+			`<div data-marco="" style="float:left;width:252px;margin-left:50.67px;"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`+
+			`<div data-marco="" style="float:right;width:252px;"><p>Columna derecha</p></div>`+
+			`<div data-marco="" style="width:340px;margin-left:50.67px;"><p>Pie de página</p></div>`,
 	)
 
 	salida, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", html), FormatOOXML)
@@ -475,7 +476,7 @@ func TestDocxMarcosPosicionVerticalVMLYTabla(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustContain(t, "tabla sigue en su marco a la vuelta", vuelta.Content,
-		`<div data-marco="" style="float:left;width:252px;margin-left:50.67px"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`,
+		`<div data-marco="" style="float:left;width:252px;margin-left:50.67px;"><table style="width:160px"><tbody><tr><td style="border:1px solid #000000;width:160px">Ingrediente</td></tr></tbody></table></div>`,
 	)
 }
 

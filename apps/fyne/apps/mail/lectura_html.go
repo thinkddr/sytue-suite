@@ -4,12 +4,16 @@
 package mail
 
 import (
+	"cmp"
 	"encoding/base64"
 	"maps"
+	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/net/html"
 
+	"git.sytue.eu/sytue/one/apps/fyne/apps/notes"
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
@@ -33,25 +37,44 @@ import (
 //
 // `SanearHTML` (pegar.go) no se toca: sigue siendo exactamente `sanitizeHtml` de la web
 // para el portapapeles del redactor.
-func SanearHTMLLectura(entrada string) string {
-	doc, err := html.Parse(strings.NewReader(entrada))
+func SanearHTMLLectura(entrada string) string { return (&saneadorLectura{}).sanear(entrada) }
+
+// sanearParaPantalla es SanearHTMLLectura para `notes.LeerCorreo`, que maqueta el correo con
+// sus cajas: el estilo sale con todo lo que ese lector entiende y en el orden de la cascada,
+// el `align` va aparte del `text-align` (centra también las tablas) y no se le añade nada a
+// las tablas. Pasan además los fondos con imagen (lectura_fondo.go) y los SVG (lectura_svg.go).
+// `medio` contesta a las `@media` del correo.
+func sanearParaPantalla(entrada string, medio medioLectura) string {
+	return (&saneadorLectura{cajas: true, medio: medio}).sanear(entrada)
+}
+
+// saneadorLectura es un saneado en marcha.
+type saneadorLectura struct {
+	reglas []reglaCSS
+	cajas  bool // para pantalla: ver sanearParaPantalla
+	medio  medioLectura
+}
+
+func (s *saneadorLectura) sanear(entrada string) string {
+	// Sin guiones: el marco de la web no los corre, así que ahí un `<noscript>` se lee.
+	doc, err := html.ParseWithOptions(strings.NewReader(entrada), html.ParseOptionEnableScripting(false))
 	if err != nil {
 		return ""
 	}
-	reglas := extraerReglasCSS(doc)
+	s.reglas = extraerReglasCSS(doc, s.medio)
 	cuerpo := cuerpoDe(doc)
 	if cuerpo == nil {
 		return ""
 	}
 	var b strings.Builder
-	mapaCuerpo := mapaEstilosLectura(cuerpo, nil, reglas)
-	estiloCuerpo := serializarEstilosLectura(mapaCuerpo)
+	mapaCuerpo := s.mapaEstilos(cuerpo, nil)
+	estiloCuerpo := s.serializar(mapaCuerpo)
 	envolverCuerpo := estiloCuerpo != ""
 	if envolverCuerpo {
 		b.WriteString(`<div style="` + html.EscapeString(estiloCuerpo) + `">`)
 	}
 	heredado := heredarDesdeMapa(nil, mapaCuerpo, true)
-	sanearLecturaEn(&b, cuerpo, []*html.Node{cuerpo}, reglas, heredado, 0, false)
+	s.en(&b, cuerpo, []*html.Node{cuerpo}, heredado, 0, false)
 	if envolverCuerpo {
 		b.WriteString("</div>")
 	}
@@ -88,12 +111,35 @@ var (
 	}
 	// propiedadesSoloControl se conservan en el mapa de estilos para detectar bloques
 	// ocultos (preheaders), pero no se emiten en el atributo `style` saneado.
-	propiedadesSoloControl = conjunto("display", "mso-hide", "visibility", "opacity", "max-height", "overflow")
-	propiedadesHeredables  = []string{"color", "font-family", "font-size", "font-weight", "font-style", "text-align"}
+	propiedadesSoloControl = conjunto("display", "mso-hide", "visibility", "opacity", "max-height", "overflow", "position", "left", "top")
+	// estilosCajas y atributosCajas son lo que, además, entiende `notes.LeerCorreo`, y
+	// etiquetasCajas, las que no están en la lista del redactor y él lee tal cual.
+	estilosCajas = conjunto("display", "float", "text-transform", "list-style", "list-style-type",
+		"background-size", "background-position", "background-repeat", "background-clip", "-webkit-background-clip",
+		"min-height", "word-spacing", "flex", "flex-direction", "flex-wrap", "flex-flow", "flex-grow", "flex-shrink", "flex-basis", "order",
+		"gap", "row-gap", "column-gap", "grid-gap", "grid-row-gap", "grid-column-gap", "grid-template-columns", "grid-column",
+		"justify-content", "justify-items", "justify-self", "align-items", "align-self", "place-items", "place-content",
+		"border-spacing", "box-sizing", "text-decoration-line",
+		"border-top-width", "border-right-width", "border-bottom-width", "border-left-width",
+		"border-top-style", "border-right-style", "border-bottom-style", "border-left-style",
+		"border-top-color", "border-right-color", "border-bottom-color", "border-left-color")
+	atributosCajas = map[string][]string{
+		"img": {"align"}, "table": {"height"}, "tr": {"height"}, "td": {"nowrap"}, "th": {"nowrap"},
+		"ol": {"start"}, "li": {"value"}, "hr": {"width"},
+	}
+	etiquetasCajas = conjunto("small", "big", "tt", "kbd", "samp", "var", "cite", "dfn", "ins", "del", "mark",
+		"dl", "dt", "dd")
+	// cajasSueltas son las que solo son una caja: van como `<div>`, con su estilo.
+	cajasSueltas = conjunto("section", "article", "main", "header", "footer", "nav", "aside", "address", "form",
+		"fieldset", "details", "summary", "center")
+	// abiertasAlLeer son las que el redactor tira con lo de dentro y un correo recibido no: el
+	// navegador enseña lo que lleva un formulario, un botón o un `<noscript>`.
+	abiertasAlLeer        = conjunto("form", "button", "noscript")
+	propiedadesHeredables = []string{"color", "font-family", "font-size", "font-weight", "font-style", "text-align"}
 )
 
 // extraerReglasCSS recoge todas las reglas simples de los `<style>` del documento.
-func extraerReglasCSS(doc *html.Node) []reglaCSS {
+func extraerReglasCSS(doc *html.Node, medio medioLectura) []reglaCSS {
 	var hojas []string
 	var buscar func(*html.Node, int)
 	buscar = func(n *html.Node, prof int) {
@@ -101,6 +147,9 @@ func extraerReglasCSS(doc *html.Node) []reglaCSS {
 			return
 		}
 		if n.Type == html.ElementNode && n.Data == "style" {
+			if q, ok := atributoDe(n, "media"); ok && !medio.casa(q) {
+				return
+			}
 			var sb strings.Builder
 			for c := n.FirstChild; c != nil; c = c.NextSibling {
 				if c.Type == html.TextNode {
@@ -119,7 +168,7 @@ func extraerReglasCSS(doc *html.Node) []reglaCSS {
 	buscar(doc, 0)
 	var out []reglaCSS
 	for _, hoja := range hojas {
-		out = append(out, analizarCSS(hoja, len(out))...)
+		out = append(out, analizarCSS(hoja, len(out), medio)...)
 		if len(out) >= 2000 {
 			break
 		}
@@ -127,7 +176,7 @@ func extraerReglasCSS(doc *html.Node) []reglaCSS {
 	return out
 }
 
-func analizarCSS(hoja string, ordenBase int) []reglaCSS {
+func analizarCSS(hoja string, ordenBase int, medio medioLectura) []reglaCSS {
 	limpia := reComentariosCSS.ReplaceAllString(hoja, "")
 	var out []reglaCSS
 	i, n := 0, len(limpia)
@@ -139,7 +188,7 @@ func analizarCSS(hoja string, ordenBase int) []reglaCSS {
 			break
 		}
 		if limpia[i] == '@' {
-			i = saltarOEntrarArroba(limpia, i, &out, ordenBase)
+			i = saltarOEntrarArroba(limpia, i, &out, ordenBase, medio)
 			continue
 		}
 		llave := strings.IndexByte(limpia[i:], '{')
@@ -163,7 +212,7 @@ func analizarCSS(hoja string, ordenBase int) []reglaCSS {
 	return out
 }
 
-func saltarOEntrarArroba(css string, i int, out *[]reglaCSS, ordenBase int) int {
+func saltarOEntrarArroba(css string, i int, out *[]reglaCSS, ordenBase int, medio medioLectura) int {
 	n := len(css)
 	j := i
 	for j < n && css[j] != '{' && css[j] != ';' {
@@ -175,16 +224,10 @@ func saltarOEntrarArroba(css string, i int, out *[]reglaCSS, ordenBase int) int 
 	if css[j] == ';' {
 		return j + 1
 	}
-	encabezado := strings.Join(strings.Fields(strings.ToLower(css[i:j])), " ")
 	cierre := buscarCierreBloque(css, j+1)
-	// Expande `@media screen`, `@media only screen`, `@media all` y `@media only all`;
-	// descarta `@media (max-width:...)`, `@media print`, `@media (prefers-color-scheme:dark)`,
-	// `@font-face` y `@keyframes`.
-	switch encabezado {
-	case "@media screen", "@media only screen", "@media all", "@media only all":
-		if len(*out) < 2000 {
-			*out = append(*out, analizarCSS(css[j+1:cierre], ordenBase+len(*out))...)
-		}
+	// Entra en las `@media` que casan; `@font-face`, `@keyframes` y lo demás se saltan.
+	if consulta, ok := strings.CutPrefix(strings.ToLower(css[i:j]), "@media"); ok && medio.casa(consulta) && len(*out) < 2000 {
+		*out = append(*out, analizarCSS(css[j+1:cierre], ordenBase+len(*out), medio)...)
 	}
 	return min(cierre+1, n)
 }
@@ -207,7 +250,7 @@ func buscarCierreBloque(s string, desde int) int {
 
 func analizarDeclaracionesCSS(bloque string) []declCSS {
 	var out []declCSS
-	for decl := range strings.SplitSeq(bloque, ";") {
+	for _, decl := range notes.PartirCSS(bloque, ';') {
 		prop, val, ok := strings.Cut(decl, ":")
 		if !ok {
 			continue
@@ -418,8 +461,8 @@ type valorCSS struct {
 	orden      int
 }
 
-func aplicarDeclLectura(mapa map[string]valorCSS, d declCSS, spec, orden int) {
-	prop, val := normalizarPropLectura(d.prop, d.val)
+func (s *saneadorLectura) aplicar(mapa map[string]valorCSS, d declCSS, spec, orden int) {
+	prop, val := s.normalizar(d.prop, d.val)
 	if prop == "" || val == "" {
 		return
 	}
@@ -434,15 +477,18 @@ func aplicarDeclLectura(mapa map[string]valorCSS, d declCSS, spec, orden int) {
 	mapa[prop] = valorCSS{val: val, importante: d.importante, spec: spec, orden: orden}
 }
 
-func normalizarPropLectura(prop, valor string) (string, string) {
+func (s *saneadorLectura) normalizar(prop, valor string) (string, string) {
+	if s.cajas && (prop == "background" || prop == "background-image") {
+		return prop, fondoSeguro(prop, valor)
+	}
 	v := strings.ToLower(valor)
 	if strings.Contains(v, "expression") || strings.Contains(v, "javascript:") ||
 		strings.Contains(v, "/*") || strings.Contains(v, `\`) {
 		return "", ""
 	}
 	if prop == "background" {
-		// Extrae el color sólido de respaldo incluso si el atajo trae `url(...)`:
-		// nunca se emite `url(...)`, pero no se pierde el fondo de banners con texto blanco.
+		// Fuera de la pantalla no se emite ningún `url(...)`, pero sí su color de respaldo: si no,
+		// se pierde el fondo de los banners con texto blanco.
 		if col := extraerColorDeFondo(valor); col != "" {
 			return "background-color", col
 		}
@@ -451,10 +497,17 @@ func normalizarPropLectura(prop, valor string) (string, string) {
 	if strings.Contains(v, "url(") {
 		return "", ""
 	}
+	if prop == "display" {
+		// `-webkit-flex` es `flex`; `-ms-flexbox` y los demás son para otros navegadores, y no
+		// pisan al que esté bien dicho.
+		if v = strings.TrimPrefix(v, "-webkit-"); strings.HasPrefix(v, "-") || v == "box" {
+			return "", ""
+		}
+	}
 	if propiedadesSoloControl[prop] {
 		return prop, v
 	}
-	if !estilosPegado[prop] {
+	if !estilosPegado[prop] && (!s.cajas || !estilosCajas[prop]) {
 		return "", ""
 	}
 	if prop == "color" || prop == "background-color" {
@@ -493,56 +546,74 @@ func normalizarColorHTML(s string) string {
 	return s
 }
 
-func mapaEstilosLectura(n *html.Node, ancestros []*html.Node, reglas []reglaCSS) map[string]valorCSS {
+func (s *saneadorLectura) mapaEstilos(n *html.Node, ancestros []*html.Node) map[string]valorCSS {
 	m := map[string]valorCSS{}
-	aplicarAtributosPresentacion(m, n)
-	for _, r := range reglas {
+	s.atributosDePresentacion(m, n)
+	for _, r := range s.reglas {
 		if coincideRegla(n, ancestros, r) {
-			for _, d := range r.decls {
-				aplicarDeclLectura(m, d, r.spec, r.orden)
+			for idx, d := range r.decls {
+				s.aplicar(m, d, r.spec, r.orden*1000+idx)
 			}
 		}
 	}
 	if crudo, ok := atributoDe(n, "style"); ok && crudo != "" {
 		for idx, d := range analizarDeclaracionesCSS(crudo) {
-			aplicarDeclLectura(m, d, 10000, 10000+idx)
+			s.aplicar(m, d, 10000, 1e7+idx)
 		}
 	}
 	return m
 }
 
-func aplicarAtributosPresentacion(m map[string]valorCSS, n *html.Node) {
+func (s *saneadorLectura) atributosDePresentacion(m map[string]valorCSS, n *html.Node) {
 	// Atributos de presentación HTML (especificidad 0: los pisa CSS y el `style` en línea).
 	if bg, ok := atributoDe(n, "bgcolor"); ok && strings.TrimSpace(bg) != "" {
-		aplicarDeclLectura(m, declCSS{prop: "background-color", val: bg}, 0, -3)
+		s.aplicar(m, declCSS{prop: "background-color", val: bg}, 0, -3)
+	}
+	if bg, ok := atributoDe(n, "background"); ok && s.cajas && conFondoDeAtributo[n.Data] {
+		s.aplicar(m, declCSS{prop: "background-image", val: `url("` + direccionEnCSS.Replace(bg) + `")`}, 0, -3)
 	}
 	if al, ok := atributoDe(n, "align"); ok {
 		if a := strings.ToLower(strings.TrimSpace(al)); a == "left" || a == "center" || a == "right" || a == "justify" {
-			aplicarDeclLectura(m, declCSS{prop: "text-align", val: a}, 0, -3)
+			s.alinear(m, n, a)
 		}
 	}
 	switch n.Data {
 	case "body":
 		if txt, ok := atributoDe(n, "text"); ok && strings.TrimSpace(txt) != "" {
-			aplicarDeclLectura(m, declCSS{prop: "color", val: txt}, 0, -3)
+			s.aplicar(m, declCSS{prop: "color", val: txt}, 0, -3)
 		}
 	case "center":
-		aplicarDeclLectura(m, declCSS{prop: "text-align", val: "center"}, 0, -3)
+		s.alinear(m, n, "center")
 	case "font":
-		aplicarAtributosFont(m, n)
+		s.atributosFont(m, n)
 	}
 }
 
-func aplicarAtributosFont(m map[string]valorCSS, n *html.Node) {
+// alinear es el `align` de un elemento. En pantalla es el `-webkit-center` del navegador, que
+// centra también las tablas de dentro; y el de una tabla o una imagen coloca a ellas y no a su
+// texto, así que va como atributo (notes/correo_css.go).
+func (s *saneadorLectura) alinear(m map[string]valorCSS, n *html.Node, a string) {
+	if s.cajas {
+		if n.Data == "table" || n.Data == "img" || n.Data == "hr" {
+			return
+		}
+		if a != "justify" {
+			a = "-webkit-" + a
+		}
+	}
+	s.aplicar(m, declCSS{prop: "text-align", val: a}, 0, -3)
+}
+
+func (s *saneadorLectura) atributosFont(m map[string]valorCSS, n *html.Node) {
 	if col, ok := atributoDe(n, "color"); ok && strings.TrimSpace(col) != "" {
-		aplicarDeclLectura(m, declCSS{prop: "color", val: col}, 0, -3)
+		s.aplicar(m, declCSS{prop: "color", val: col}, 0, -3)
 	}
 	if face, ok := atributoDe(n, "face"); ok && strings.TrimSpace(face) != "" {
-		aplicarDeclLectura(m, declCSS{prop: "font-family", val: face}, 0, -3)
+		s.aplicar(m, declCSS{prop: "font-family", val: face}, 0, -3)
 	}
 	if sz, ok := atributoDe(n, "size"); ok {
 		if px, ok2 := tamanosFontHTML[strings.TrimSpace(sz)]; ok2 {
-			aplicarDeclLectura(m, declCSS{prop: "font-size", val: px}, 0, -3)
+			s.aplicar(m, declCSS{prop: "font-size", val: px}, 0, -3)
 		}
 	}
 }
@@ -552,7 +623,30 @@ func esCeroCSS(v string) bool {
 	return s == "0" || s == "0px" || s == "0em" || s == "0rem" || s == "0%"
 }
 
+// fueraDeLaVista dice si una caja con `position` se ha mandado fuera de la página, que es otra
+// manera de esconder un texto. Las demás se quedan en su sitio del flujo: puestas encima de otras
+// no saldrían bien, porque los fondos van todos debajo de las imágenes y de la letra.
+func fueraDeLaVista(m map[string]valorCSS) bool {
+	if p := m["position"].val; p == "" || p == "static" {
+		return false
+	}
+	for _, lado := range [2]string{"left", "top"} {
+		v := strings.ToLower(m[lado].val)
+		por := 1.0
+		if n, ok := strings.CutSuffix(v, "em"); ok {
+			v, por = strings.TrimSuffix(n, "r"), 16
+		}
+		if n, err := strconv.ParseFloat(strings.TrimSuffix(v, "px"), 64); err == nil && n*por <= -900 {
+			return true
+		}
+	}
+	return false
+}
+
 func esOcultoLectura(m map[string]valorCSS) bool {
+	if fueraDeLaVista(m) {
+		return true
+	}
 	if d, ok := m["display"]; ok && d.val == "none" {
 		return true
 	}
@@ -573,6 +667,38 @@ func esOcultoLectura(m map[string]valorCSS) bool {
 		}
 	}
 	return false
+}
+
+// enCascada escribe las declaraciones de menos a más fuerte: un `padding: 0` que gana tiene que
+// ir detrás del `padding-top` al que pisa.
+func enCascada(m map[string]valorCSS) string {
+	claves := make([]string, 0, len(m))
+	for k := range m {
+		if !propiedadesSoloControl[k] || k == "display" {
+			claves = append(claves, k)
+		}
+	}
+	slices.SortFunc(claves, func(a, b string) int {
+		x, y := m[a], m[b]
+		if x.importante != y.importante {
+			if y.importante {
+				return -1
+			}
+			return 1
+		}
+		return cmp.Or(cmp.Compare(x.spec, y.spec), cmp.Compare(x.orden, y.orden), strings.Compare(a, b))
+	})
+	for i, k := range claves {
+		claves[i] = k + ": " + m[k].val
+	}
+	return strings.Join(claves, "; ")
+}
+
+func (s *saneadorLectura) serializar(m map[string]valorCSS) string {
+	if s.cajas {
+		return enCascada(m)
+	}
+	return serializarEstilosLectura(m)
 }
 
 func serializarEstilosLectura(m map[string]valorCSS) string {
@@ -639,7 +765,7 @@ func aplicarHeredadoATabla(m map[string]valorCSS, heredado map[string]string, in
 	}
 }
 
-func sanearLecturaEn(b *strings.Builder, n *html.Node, ancestros []*html.Node, reglas []reglaCSS, heredado map[string]string, prof int, pre bool) {
+func (s *saneadorLectura) en(b *strings.Builder, n *html.Node, ancestros []*html.Node, heredado map[string]string, prof int, pre bool) {
 	if n == nil || prof > 200 {
 		return
 	}
@@ -657,36 +783,30 @@ func sanearLecturaEn(b *strings.Builder, n *html.Node, ancestros []*html.Node, r
 			continue
 		}
 		etiqueta := h.Data
-		if soltarConTodo[etiqueta] {
+		if s.aparte(b, h, ancestros) {
 			continue
 		}
-		m := mapaEstilosLectura(h, ancestros, reglas)
+		m := s.mapaEstilos(h, ancestros)
 		if esOcultoLectura(m) {
 			continue
 		}
 		if etiqueta == "img" && esPixelSeguimiento(h, m) {
 			continue
 		}
-		destino := etiqueta
-		switch etiqueta {
-		case "center":
-			destino = "div"
-		case "font":
-			destino = "span"
-		}
+		s.medirSVG(h, m)
+		destino := s.destino(etiqueta, m)
 		siguienteHeredado := heredarDesdeMapa(heredado, m, false)
-		if !etiquetasPegado[destino] {
-			sanearLecturaEn(b, h, append(ancestros, h), reglas, siguienteHeredado, prof+1, pre)
+		if !etiquetasPegado[destino] && (!s.cajas || !etiquetasCajas[destino]) {
+			s.en(b, h, append(ancestros, h), siguienteHeredado, prof+1, pre)
 			continue
 		}
 		// `notes.Leer` lee cada tabla (y cada tabla anidada opaca) en aislamiento: inyectamos
 		// el estilo heredado de `<body>`/ancestros en `<table>` para que no se pierda ni color
 		// ni alineación ni tipografía en boletines con múltiples tablas anidadas.
-		if destino == "table" {
+		if destino == "table" && !s.cajas {
 			aplicarHeredadoATabla(m, heredado, !enTablaAncestro(ancestros))
 		}
-		estilo := serializarEstilosLectura(m)
-		atrs, ok := atributosLectura(destino, h, m, estilo)
+		atrs, ok := s.atributos(destino, h, m, s.serializar(m))
 		if !ok {
 			continue
 		}
@@ -694,9 +814,39 @@ func sanearLecturaEn(b *strings.Builder, n *html.Node, ancestros []*html.Node, r
 		if vacias[destino] {
 			continue
 		}
-		sanearLecturaEn(b, h, append(ancestros, h), reglas, siguienteHeredado, prof+1, pre || destino == "pre")
+		s.en(b, h, append(ancestros, h), siguienteHeredado, prof+1, pre || destino == "pre")
 		b.WriteString("</" + destino + ">")
 	}
+}
+
+// aparte dice si `n` no se lee como los demás: se suelta con todo, o es un `<svg>`, que en pantalla
+// sale como imagen.
+func (s *saneadorLectura) aparte(b *strings.Builder, n *html.Node, ancestros []*html.Node) bool {
+	if n.Data == "svg" && s.cajas {
+		s.svgEnLinea(b, n, ancestros)
+		return true
+	}
+	return soltarConTodo[n.Data] && !abiertasAlLeer[n.Data]
+}
+
+// destino es la etiqueta con la que sale un elemento.
+func (s *saneadorLectura) destino(etiqueta string, m map[string]valorCSS) string {
+	switch {
+	case etiqueta == "center":
+		return "div"
+	case etiqueta == "font":
+		return "span"
+	case s.cajas && cajasSueltas[etiqueta]:
+		return "div"
+	case s.cajas && etiqueta == "button":
+		if _, ya := m["display"]; !ya {
+			m["display"] = valorCSS{val: "inline-block", spec: -1}
+		}
+		return "span"
+	case s.cajas && etiqueta == "label":
+		return "span"
+	}
+	return etiqueta
 }
 
 func enTablaAncestro(ancestros []*html.Node) bool {
@@ -763,7 +913,7 @@ func tieneBordeExplicitoTabla(n *html.Node, m map[string]valorCSS) bool {
 	return false
 }
 
-func atributosLectura(etiqueta string, n *html.Node, m map[string]valorCSS, estilo string) (string, bool) {
+func (s *saneadorLectura) atributos(etiqueta string, n *html.Node, m map[string]valorCSS, estilo string) (string, bool) {
 	var b strings.Builder
 	poner := func(k, v string) { b.WriteString(" " + k + `="` + html.EscapeString(v) + `"`) }
 	switch etiqueta {
@@ -773,14 +923,18 @@ func atributosLectura(etiqueta string, n *html.Node, m map[string]valorCSS, esti
 			poner("rel", "noopener noreferrer")
 		}
 	case "img":
-		limpia, ok := srcDeImagenLectura(n)
+		limpia, ok := s.srcDeImagen(n)
 		if !ok {
 			return "", false
 		}
 		poner("src", limpia)
 	}
 	tieneBorderAttr, tieneCellpaddingAttr := false, false
-	for _, k := range atributosPegado[etiqueta] {
+	admitidos := atributosPegado[etiqueta]
+	if s.cajas {
+		admitidos = slices.Concat(admitidos, atributosCajas[etiqueta])
+	}
+	for _, k := range admitidos {
 		if v, ok := atributoDe(n, k); ok && !strings.Contains(strings.ToLower(v), "javascript:") {
 			poner(k, v)
 			if k == "border" {
@@ -793,7 +947,7 @@ func atributosLectura(etiqueta string, n *html.Node, m map[string]valorCSS, esti
 	}
 	// En HTML de correo las tablas de maquetación no tienen bordes por defecto; en
 	// `notes/tabla.go` una tabla sin `border="0"` dibuja la rejilla de Notepads.
-	if etiqueta == "table" {
+	if etiqueta == "table" && !s.cajas {
 		if !tieneBorderAttr && !tieneBordeExplicitoTabla(n, m) {
 			poner("border", "0")
 		}
@@ -807,15 +961,19 @@ func atributosLectura(etiqueta string, n *html.Node, m map[string]valorCSS, esti
 	return b.String(), true
 }
 
-func srcDeImagenLectura(n *html.Node) (string, bool) {
+func (s *saneadorLectura) srcDeImagen(n *html.Node) (string, bool) {
+	segura := imagenSeguraLectura
+	if s.cajas {
+		segura = imagenDePantalla
+	}
 	if src, ok := atributoDe(n, "src"); ok {
-		if limpia, ok2 := imagenSeguraLectura(src); ok2 {
+		if limpia, ok2 := segura(src); ok2 {
 			return limpia, true
 		}
 	}
 	if srcset, ok := atributoDe(n, "srcset"); ok {
 		for _, candidata := range urlsDeSrcset(srcset) {
-			if limpia, ok2 := imagenSeguraLectura(candidata); ok2 {
+			if limpia, ok2 := segura(candidata); ok2 {
 				return limpia, true
 			}
 		}
@@ -901,7 +1059,7 @@ func imagenSeguraLectura(u string) (string, bool) {
 var tiposEnLineaLectura = map[string]bool{
 	"image/png": true, "image/x-png": true, "image/jpeg": true, "image/jpg": true,
 	"image/pjpeg": true, "image/gif": true, "image/webp": true, "image/bmp": true,
-	"image/x-icon": true, "image/vnd.microsoft.icon": true,
+	"image/x-icon": true, "image/vnd.microsoft.icon": true, "image/avif": true,
 }
 
 func imagenDeDatosLectura(src string) ([]byte, bool) {

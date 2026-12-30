@@ -6,6 +6,7 @@ package escritorio
 import (
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // El aviso PROGRAMADO de Windows (`ScheduledToastNotification`): lo entrega el sistema a
@@ -39,14 +40,19 @@ func guionToastProgramado(appID, enlace, titulo, cuerpo, etiqueta string, cuando
 		"$cuando = [DateTimeOffset]::Parse('" + cuando.UTC().Format(time.RFC3339) + "')\n" +
 		"$s = [Windows.UI.Notifications.ScheduledToastNotification]::new($xml, $cuando)\n" +
 		"$s.Tag = '" + etiquetaSegura(etiqueta) + "'\n" +
+		"$s.Group = '" + grupoToast + "'\n" +
 		"[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('" + comillasLiteralPS.Replace(appID) + "').AddToSchedule($s)\n"
 }
 
-// guionCancelarToast quita los toasts programados con esa etiqueta.
-func guionCancelarToast(appID, etiqueta string) string {
+// guionCancelarToast quita los toasts programados con esas etiquetas.
+func guionCancelarToast(appID string, etiquetas ...string) string {
+	lista := make([]string, len(etiquetas))
+	for i, e := range etiquetas {
+		lista[i] = "'" + etiquetaSegura(e) + "'"
+	}
 	return "[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null\n" +
 		"$n = [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('" + comillasLiteralPS.Replace(appID) + "')\n" +
-		"foreach ($s in $n.GetScheduledToastNotifications()) { if ($s.Tag -eq '" + etiquetaSegura(etiqueta) + "') { $n.RemoveFromSchedule($s) } }\n"
+		"foreach ($s in $n.GetScheduledToastNotifications()) { if (@(" + strings.Join(lista, ", ") + ") -contains $s.Tag) { $n.RemoveFromSchedule($s) } }\n"
 }
 
 // etiquetaSegura deja letras, cifras y guiones (Windows admite hasta 64 caracteres; las
@@ -65,12 +71,21 @@ func etiquetaSegura(s string) string {
 	return out
 }
 
-// ProgramarToast deja a Windows un aviso para `cuando`. Fuera de Windows, ErrNoDisponible.
-func ProgramarToast(appID, enlace, titulo, cuerpo, etiqueta string, cuando time.Time) error {
-	return ejecutarToast(guionToastProgramado(appID, enlace, titulo, cuerpo, etiqueta, cuando))
-}
+// maximoGuion es lo que cabe en una línea de órdenes de Windows (32 767 caracteres) una vez
+// en UTF-16 y base64, con sitio para lo demás.
+const maximoGuion = 11000
 
-// CancelarToast quita el aviso programado con esa etiqueta.
-func CancelarToast(appID, etiqueta string) error {
-	return ejecutarToast(guionCancelarToast(appID, etiqueta))
+// juntarGuiones une los primeros que caben en un solo PowerShell, en orden, y devuelve los
+// que quedan. Cada uno en su bloque: una variable que no se llegó a poner no hereda la del
+// anterior. Uno que no cabe va solo.
+func juntarGuiones(guiones []string) (string, []string) {
+	var b strings.Builder
+	for i, g := range guiones {
+		g = "& {\n" + g + "}\n"
+		if i > 0 && len(utf16.Encode([]rune(b.String()+g))) > maximoGuion {
+			return b.String(), guiones[i:]
+		}
+		b.WriteString(g)
+	}
+	return b.String(), nil
 }

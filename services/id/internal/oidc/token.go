@@ -33,9 +33,6 @@ type TokenClaims struct {
 	// casa. SOLO en el ID token, como org_logo y por lo mismo: lo consume la web
 	// para pintar, no un servicio para decidir.
 	OrgColor string
-	// OrgForma es la forma por defecto de la organización, vacía si es la de la
-	// casa. SOLO en el ID token, como org_color.
-	OrgForma string
 	// AvatarVersion es la marca de actualización del avatar PROPIO del usuario
 	// (updated_at de user_avatars, vacío si no ha puesto ninguno). Con él la
 	// barra superior compone el `picture` (`/api/v1/me/avatar?v=<versión>`) y el
@@ -346,9 +343,6 @@ func (i *Issuer) IssueIDToken(c TokenClaims, now time.Time) (string, error) {
 	}
 	if c.OrgColor != "" {
 		b = b.Claim("org_color", c.OrgColor)
-	}
-	if c.OrgForma != "" {
-		b = b.Claim("org_forma", c.OrgForma)
 	}
 	b = withPlanClaims(b, c)
 	if len(c.Roles) > 0 {

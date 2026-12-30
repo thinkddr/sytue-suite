@@ -58,6 +58,7 @@ import {
 import { girada } from '../editor/ajustes.js';
 import { saltoVisor, type PosicionVisor } from '../lib/posicionVisor.js';
 import { accionDelVisor, gruposDeAtajos } from '../lib/atajos.js';
+import { descargar, descargarBlob } from '../lib/descargar.js';
 import {
   conEtiqueta,
   conPropuestas,
@@ -77,6 +78,7 @@ import { megapixeles, tipoDeFoto, useToma } from '../lib/fichaDeFoto.js';
 import { textoDeToma } from '../lib/toma.js';
 import { ordenDelPase, siguienteDelPase } from '../lib/pase.js';
 import { RecetasEnLote, type RecetaCambiada } from '../lib/recetasEnLote.js';
+import { Marcable } from './MenuDeOpciones.js';
 import { SEGUNDOS_PASE, useVista, type Pase } from '../lib/vista.js';
 import { CAMPO_TACTIL } from '../lib/tactil.js';
 import { RUTA, rutaDelEditor } from '../lib/ruta.js';
@@ -150,19 +152,6 @@ function irAlAncla(img: HTMLElement | null, c: HTMLElement | null): void {
 }
 
 /**
- * Descarga por un enlace efímero. La exportación trae su nombre en `Content-Disposition`;
- * una variante o una foto descifrada en memoria no, y hay que dárselo.
- */
-export function descargar(url: string, nombre = ''): void {
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = nombre;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-}
-
-/**
  * LA FICHA SE PUEDE ESTIRAR, Y SE RECUERDA.
  *
  * Nacía con 18rem —252 px— y dentro hay una descripción escrita por el asistente
@@ -185,13 +174,6 @@ export function leerMedida({ clave, min, max, defecto }: typeof FICHA_ANCHO): nu
   if (typeof localStorage === 'undefined') return defecto;
   const n = Number(localStorage.getItem(clave));
   return Number.isFinite(n) && n > 0 ? Math.min(Math.max(n, min), max) : defecto;
-}
-
-/** Descarga algo que ya está en memoria y suelta su URL cuando el navegador la ha leído. */
-export function descargarBlob(blob: Blob, nombre: string): void {
-  const url = URL.createObjectURL(blob);
-  descargar(url, nombre);
-  setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
 /**
@@ -1495,24 +1477,6 @@ export function Visor({
         {posicion && onIr ? ` ${t('viewer.shortcutsJump')}` : null}
       </p>
     </dialog>
-  );
-}
-
-/** Una opción de un menú que está puesta o no. */
-export function Marcable({
-  puesta,
-  onClick,
-  children,
-}: {
-  puesta: boolean;
-  onClick: () => void;
-  children: ComponentChildren;
-}): JSX.Element {
-  return (
-    <MenuItem role="menuitemcheckbox" aria-checked={puesta} onClick={onClick}>
-      <span class="min-w-0 flex-1 truncate">{children}</span>
-      <Icon name="check" size={14} class={cx('text-primary shrink-0', !puesta && 'invisible')} />
-    </MenuItem>
   );
 }
 

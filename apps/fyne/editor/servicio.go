@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
 )
 
 // Servicio son las acciones del menú Archivo y de Colaboración que solo necesitan el
@@ -34,6 +35,9 @@ type Servicio struct {
 	Lanzar func(func())
 	// Carpeta es dónde se dejan las descargas; nil, la del sistema.
 	Carpeta func() (string, error)
+	// Diapos es cómo sale el PDF de una presentación, al descargarlo y al imprimirlo
+	// ([api.Docs.ExportPDFReparto]); a cero, una diapositiva por página y sin las ocultas.
+	Diapos model.ImpresionDiapos
 }
 
 func (s Servicio) lanzar(f func()) {
@@ -195,7 +199,12 @@ func (s Servicio) descargarCon(id, titulo string, t Tipo, formato string, planti
 		case err != nil:
 		case formato == FormatoImprimir:
 			var datos []byte
-			if datos, err = s.Svc.Export(c, id, "pdf"); err == nil {
+			if s.Diapos != (model.ImpresionDiapos{}) {
+				datos, err = s.Svc.ExportPDFReparto(c, id, s.Diapos)
+			} else {
+				datos, err = s.Svc.Export(c, id, "pdf")
+			}
+			if err == nil {
 				err = ImprimirDatos(api.ExportFilename(titulo, t.Kind(), "pdf"), datos)
 			}
 		default:
@@ -223,7 +232,11 @@ func (s Servicio) descargarCon(id, titulo string, t Tipo, formato string, planti
 
 func (s Servicio) descargar(c context.Context, id, titulo string, t Tipo, formato string, plantilla bool) (string, error) {
 	exportar, nombre := s.Svc.Export, api.ExportFilename(titulo, t.Kind(), formato)
-	if formato == "pdf" && !PDFAccesible() {
+	switch {
+	case formato != "pdf":
+	case s.Diapos != (model.ImpresionDiapos{}):
+		exportar = func(c context.Context, id, _ string) ([]byte, error) { return s.Svc.ExportPDFReparto(c, id, s.Diapos) }
+	case !PDFAccesible():
 		exportar = func(c context.Context, id, _ string) ([]byte, error) { return s.Svc.ExportPDFSimple(c, id) }
 	}
 	if plantilla {

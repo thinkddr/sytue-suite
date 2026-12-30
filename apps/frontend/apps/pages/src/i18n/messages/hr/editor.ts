@@ -13,19 +13,19 @@ export const editor = {
   'editor.conflict.cancel': 'Odustani',
   'editor.conflict.overwrite': 'Prebriši',
   'editor.conflict.reload': 'Ponovno učitaj skicu',
-  'editor.bases.insert': 'Tablica iz Sytue Basesa',
+  'editor.bases.insert': 'Tablica iz Sytue Dashboardsa',
   'editor.bases.desc': 'Zapisi prikaza onakvi kakvi su sada',
-  'editor.bases.title': 'Tablica iz Sytue Basesa',
+  'editor.bases.title': 'Tablica iz Sytue Dashboardsa',
   'editor.bases.prompt':
     'Zalijepite token veze samo za čitanje izdane za Sytue Webs. Podaci tog prikaza postat će sadržaj web-mjesta i bit će javni nakon objave.',
   'editor.bases.confirm': 'Dohvati prikaz',
   'editor.bases.invalid':
     'Ta veza nije valjana za Sytue Webs: možda je opozvana, istekla ili izdana za drugi proizvod ili organizaciju.',
   'editor.bases.large':
-    'Prikaz ne stane u tablicu web-mjesta (najviše 50 redaka i 8 stupaca). Suzite ga u Sytue Basesu.',
+    'Prikaz ne stane u tablicu web-mjesta (najviše 50 redaka i 8 stupaca). Suzite ga u Sytue Dashboardsu.',
   'editor.bases.forbidden':
-    'Samo uprava organizacije može prenijeti podatke iz Sytue Basesa na web-mjesto.',
-  'editor.bases.generic': 'Čitanje iz Sytue Basesa nije uspjelo. Pokušajte ponovno.',
+    'Samo uprava organizacije može prenijeti podatke iz Sytue Dashboardsa na web-mjesto.',
+  'editor.bases.generic': 'Čitanje iz Sytue Dashboardsa nije uspjelo. Pokušajte ponovno.',
   'editor.pages.title': 'Stranice web-mjesta ({count})',
   'editor.pages.add': 'Dodaj',
   'editor.pages.new_title': 'Naslov nove stranice',

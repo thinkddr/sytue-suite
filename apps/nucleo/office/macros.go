@@ -12,6 +12,8 @@ import (
 	"unicode/utf8"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/efectos"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/tablas"
 )
 
 // Validación de las macros: la misma regla que `editor/macros.ts` en la web, escrita en
@@ -267,9 +269,21 @@ var valores = map[string]validador{
 	// Documento y diapositiva
 	"font": unoDe(fuentes...), "size": unoDe(tallas...), "color": color, "highlight": colorOTransparente,
 	"lineHeight": unoDe(interlineados...), "heading": unoDe(bloques...), "insertTable": conforme(reTabla),
-	"changeCase":  unoDe("sentence", "lower", "upper", "title"),
+	"changeCase": unoDe("sentence", "lower", "upper", "title"),
+	"textEffect": func(v string, conValor bool, _ Entorno) bool {
+		_, ok := efectos.Declaraciones(v)
+		return conValor && ok
+	},
+	"underlineStyle": func(v string, conValor bool, _ Entorno) bool {
+		_, ok := efectos.Raya{}.ConOrden(v)
+		return conValor && ok
+	},
 	"insertImage": imagen, "insertLink": enlace, "tableCellBg": colorOTransparente,
 	"tableCellValign": unoDe(alineacionVert...),
+	"tableStyle": func(v string, conValor bool, _ Entorno) bool {
+		_, ok := tablas.PorID("media-blue").ConOrden(v)
+		return conValor && ok
+	},
 	// Hoja
 	"align": unoDe("left", "center", "right"), "numfmt": conforme(reNumFmt), "decimals": unoDe("+1", "-1"),
 	"border": unoDe("all", "outer", "bottom", "none"), "style": esJSON, "condadd": esJSON,

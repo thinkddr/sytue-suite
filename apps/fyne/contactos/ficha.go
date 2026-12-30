@@ -176,7 +176,7 @@ func (p *Pantalla) anchoTarjeta() float32 {
 	}
 	hueco := ui.AnchoHoja(ventana, ui.AnchoMenu(false), 0)
 	if ventana >= ui.Estrecho {
-		hueco -= ui.AcotarAnchoPanel(ui.AnchoPanel(ventana), hueco)
+		hueco -= ui.AcotarAnchoPanel(ui.AnchoPanel, hueco)
 	}
 	hueco -= 2 * RellenoFicha(p.Ventana)
 	return max(min(hueco, AnchoFicha), 0)

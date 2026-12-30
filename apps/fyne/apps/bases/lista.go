@@ -55,6 +55,13 @@ func (p *Pantalla) cargarLista() {
 	})
 }
 
+// Recargar vuelve a pedir la lista, si es lo que se ve: al salir de una base se pide sola.
+func (p *Pantalla) Recargar() {
+	if p.abierta == nil {
+		p.cargarLista()
+	}
+}
+
 // ajustarCrear apaga «Crear base» sin nombre, como el `disabled={!nombre.trim()}`.
 func (p *Pantalla) ajustarCrear() {
 	if p.crear == nil {

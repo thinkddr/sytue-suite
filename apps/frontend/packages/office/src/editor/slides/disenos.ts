@@ -11,7 +11,7 @@
  * `sanitizeLayouts` rehace la lista al cargar y al editar: solo cajas de texto, dentro del
  * lienzo y hasta unos topes. Los mismos que `slides_disenos.go` del servicio.
  */
-import type { SlideBox, SlideConnector, SlideLayout } from '../types';
+import type { SlideBox, SlideConnector, SlideLayout, SlidesModel } from '../types';
 import { sanitizeConnectors } from './connector';
 import { aspectoDeMarcador } from './estilo';
 
@@ -228,4 +228,10 @@ export function defaultNewLayoutId(
   if (ids.has('titulo-cuerpo')) return 'titulo-cuerpo';
   if (activeLayout && ids.has(activeLayout)) return activeLayout;
   return (layouts.find((l) => l.boxes.length >= 2) ?? layouts[0])?.id ?? '';
+}
+
+/** El diseño de la diapositiva `index`, si lo lleva y existe. */
+export function layoutOfSlide(model: SlidesModel, index: number): SlideLayout | undefined {
+  const id = model.slides[index]?.layout;
+  return id ? model.master?.layouts?.find((l) => l.id === id) : undefined;
 }

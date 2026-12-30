@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/laminas"
 )
 
 // TestElSmartArtEsElDeLaWeb son los vectores de `docs-smartart.test.ts`: la lectura
@@ -14,14 +16,14 @@ import (
 // elemento y su texto escapado, y que la figura va y vuelve con su configuración. Se vio
 // en ROJO sin `data-smartart` en esFigura: el diagrama dejaba el documento en solo lectura.
 func TestElSmartArtEsElDeLaWeb(t *testing.T) {
-	if got := LeerElementos(`[{"text":"a"},{"text":"b","level":2.7},{"level":-3},7]`); !slices.Equal(got,
-		[]ElementoSmart{{Texto: "a"}, {Texto: "b", Nivel: 2}, {}, {}}) {
+	if got := laminas.LeerElementos(`[{"text":"a"},{"text":"b","level":2.7},{"level":-3},7]`); !slices.Equal(got,
+		[]laminas.ElementoSmart{{Texto: "a"}, {Texto: "b", Nivel: 2}, {}, {}}) {
 		t.Errorf("elementos: %+v", got)
 	}
-	if len(LeerElementos("no es json")) != 0 || SanearDisposicion("radial") != "list" {
+	if len(laminas.LeerElementos("no es json")) != 0 || laminas.SanearDisposicion("radial") != "list" {
 		t.Error("lo que no se lee es una lista vacía y la disposición, la lista")
 	}
-	sa := SmartArt{Disposicion: "hierarchy", Elementos: ElementosIniciales("hierarchy")}
+	sa := laminas.SmartArt{Disposicion: "hierarchy", Elementos: laminas.ElementosIniciales("hierarchy")}
 	sa.Elementos[1].Texto = `<b>A & B</b>`
 	h := sa.HTML("Diagrama jerarquía", "Vacío")
 	if strings.Count(h, "<foreignObject") != 3 || strings.Count(h, `<path d="M`) != 2 || strings.Contains(h, "<b>") {
@@ -45,7 +47,7 @@ func TestElSmartArtEsElDeLaWeb(t *testing.T) {
 	if ClaseDe(h) != "smartart" || sa.AltoSmart() != 260 {
 		t.Errorf("clase %q, alto %v", ClaseDe(h), sa.AltoSmart())
 	}
-	if v := (SmartArt{Disposicion: "list"}).HTML("x", "Vacío"); !strings.Contains(v, ">Vacío</text>") {
+	if v := (laminas.SmartArt{Disposicion: "list"}).HTML("x", "Vacío"); !strings.Contains(v, ">Vacío</text>") {
 		t.Errorf("sin elementos, el aviso: %s", v)
 	}
 }

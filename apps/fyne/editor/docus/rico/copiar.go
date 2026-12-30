@@ -75,7 +75,7 @@ func (b Bloque) copiado(desde, hasta int) (nodos []*html.Node) {
 		e := b.Editar()
 		hasta = max(0, min(hasta, e.Largo()))
 		desde = max(0, min(desde, hasta))
-		return construir(e.runas[desde:hasta], e.cadenas[desde:hasta])
+		return construir(duros(e.runas[desde:hasta]), e.cadenas[desde:hasta])
 	}
 	for n := b.primero; n != nil; n = n.NextSibling {
 		nodos = append(nodos, clonar(n))

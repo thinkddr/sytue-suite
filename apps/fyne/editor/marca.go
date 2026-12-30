@@ -265,7 +265,7 @@ func (t *TemasDoc) PedirMarca(c *Contexto, lienzo fyne.Canvas) {
 	grupo := func(rotulo string, control fyne.CanvasObject) fyne.CanvasObject {
 		return ui.GrupoCampo(rotulo, false, control, "", "")
 	}
-	util := ui.AnchoCuerpoTalla(ui.DialogoSM, lienzo.Size())
+	util := ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(lienzo))
 	filaColor := func(rotulo string, k *campoColor) fyne.CanvasObject {
 		controles := container.New(ui.Fila{Hueco: tema.Espacio(2)}, k.muestra, k.campo)
 		// El rótulo, repartido a lo que dejan los controles (`gap-3`): «Acento (títulos y

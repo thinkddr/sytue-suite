@@ -20,9 +20,7 @@ func marcaDeBloques() *model.TemaComun {
 // Cada bloque, en cada idioma, sale con la forma que su tipo necesita, sin huecos, y la
 // marca lo viste sin cambiarle el contenido.
 func TestCadaBloqueSaleValidoEnTodosLosIdiomas(t *testing.T) {
-	if err := cargar(); err != nil {
-		t.Fatal(err)
-	}
+	textos := todosLosTextos(t)
 	vistos := 0
 	for _, kind := range []model.Kind{model.KindDocument, model.KindSpreadsheet, model.KindPresentation} {
 		for idioma := range textos {

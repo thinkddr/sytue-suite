@@ -34,7 +34,8 @@ import (
 // con el dedo, sin saltos, y al soltar se ajusta a lo que dice `PosicionAlSoltar`
 // (asames.go, con su pareja en la web); un toque alterna mes ↔ semana (de la agenda, a la
 // semana); ↑/↓ y Inicio/Fin también. En la semana la rejilla se pliega a la fila del
-// cursor; en la agenda desaparece y debajo va la agenda de siempre (`vistaAgenda`). Cada
+// cursor; en la agenda desaparece y debajo va la agenda de siempre (`vistaAgenda`). El DÍA
+// es la misma hoja plegada, con sus horas debajo (vistadiacompacta.go). Cada
 // cambio reconstruye la pantalla y la hoja nueva se anima desde el alto de la vieja,
 // salvo con `ui.MenosMovimiento()` (el `prefers-reduced-motion` de la web).
 //
@@ -97,9 +98,9 @@ var (
 // es de escritorio y aquí hay que medir también el teléfono.
 var conDedo = ui.EsTactil
 
-// compacta dice si la vista va en su forma de teléfono: VENTANA < 640 y mes, semana o
-// agenda, que son las tres posiciones del asa. El día sigue siendo el de siempre, y por
-// encima de 640 la semana es la rejilla horaria.
+// compacta dice si la vista va en su forma de teléfono: VENTANA < 640 y mes, semana, día o
+// agenda, que son las posiciones del asa. Los varios días siguen siendo los de siempre, y
+// por encima de 640 la semana y el día son la rejilla horaria.
 func (p *Pantalla) compacta() bool {
 	_, conAsa := PosicionDeVista(p.Vista)
 	return conAsa && p.Ventana > 0 && p.Ventana < ui.CorteSM
@@ -189,6 +190,7 @@ type claveCompacta struct {
 	consulta     string
 	filtroAgenda string
 	fechas       [2]int32
+	horas        claveHoras
 }
 
 func (p *Pantalla) claveCompacta() claveCompacta {
@@ -196,7 +198,7 @@ func (p *Pantalla) claveCompacta() claveCompacta {
 		n: len(p.Eventos), cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(), t: p.T,
 		v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), pos: p.posicion(), estado: p.Estado,
 		recargando: p.Recargando, sinConexion: p.SinConexion, fallo: p.Fallo, consulta: p.consultaAgenda,
-		filtroAgenda: p.filtroAgenda, fechas: marcaFechas(),
+		filtroAgenda: p.filtroAgenda, fechas: marcaFechas(), horas: p.claveHoras(),
 	}
 	if len(p.Eventos) > 0 {
 		k.primer = &p.Eventos[0]
@@ -205,7 +207,8 @@ func (p *Pantalla) claveCompacta() claveCompacta {
 }
 
 // vistaMesCompacta es la vista entera: la hoja de la rejilla y, debajo, la lista del día
-// (o el panel de error en su sitio), desplazable y con tirar para refrescar.
+// (o el panel de error en su sitio), desplazable. Sin tirar para refrescar, como todo
+// Calendar: el dedo en vertical es del asa, que cambia de vista, y del desplazamiento.
 //
 // Es la MISMA en cada repintado que no cambia lo que la decide (`claveCompacta`), como el
 // mes de escritorio: rehacerla eran las semanas con sus días, la lista o la agenda y sus
@@ -215,21 +218,19 @@ func (p *Pantalla) claveCompacta() claveCompacta {
 func (p *Pantalla) vistaMesCompacta() fyne.CanvasObject {
 	k := p.claveCompacta()
 	p.compactaUsada = true
+	if !k.horas.hay {
+		p.olvidarDia()
+	}
 	if p.compactaHecha != nil && p.compactaClave == k && k.estado != ui.EstadoCargando {
 		// La agenda de la posición de abajo va dentro: se sigue conservando con ella.
 		p.agendaUsada = p.agendaUsada || k.pos == PosAgenda
-		p.diaElegido, p.asaMes = p.compactaDia, p.compactaAsa
-		if p.compactaRefresco != nil {
-			arriba := p.compactaRefresco.Arriba
-			*p.compactaRefresco = p.Refresco
-			p.compactaRefresco.Arriba = arriba
-		}
+		p.diaElegido, p.asaMes, p.conmutadorDia = p.compactaDia, p.compactaAsa, p.compactaBoton
 		return p.compactaHecha
 	}
-	p.compactaRefresco = nil
+	p.cuerpoHorario = nil
 	o := p.construirMesCompacta()
 	p.compactaHecha, p.compactaClave = o, k
-	p.compactaDia, p.compactaAsa = p.diaElegido, p.asaMes
+	p.compactaDia, p.compactaAsa, p.compactaBoton = p.diaElegido, p.asaMes, p.conmutadorDia
 	return o
 }
 
@@ -241,24 +242,32 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 		eventos = nil // la misma hoja, sin puntos
 	}
 	m := nuevoMesCompacto(p, eventos)
-	enAgenda := p.posicion() == PosAgenda
+	enAgenda, enHoras := p.posicion() == PosAgenda, p.Vista == VistaDia
 	var abajo fyne.CanvasObject
 	switch p.Estado {
 	case ui.EstadoError, ui.EstadoSinPermiso, ui.EstadoSinConexion:
-		enAgenda = false // el panel va bajo la hoja, desplazable, como en el mes
+		enAgenda, enHoras = false, false // el panel va bajo la hoja, desplazable, como en el mes
 		abajo = container.New(ui.Margen{Izq: tema.Espacio(6), Arr: tema.Espacio(6), Der: tema.Espacio(6), Abj: tema.Espacio(6)},
 			ui.PanelEstado(p.Estado, p.textosDeEstado(), nil))
 	case ui.EstadoCargando:
-		abajo = p.listaDia(true)
-		if enAgenda {
+		switch {
+		case enAgenda:
 			abajo = p.esqueletoAgendaCompacta()
+		case enHoras:
+			abajo = p.horasDia(true)
+		default:
+			abajo = p.listaDia(true)
 		}
 	case ui.EstadoExito, ui.EstadoVacia:
-		abajo = p.listaDia(false)
-		if enAgenda {
-			// La agenda de siempre, con su buscador, su desplazamiento y su tirar para
-			// refrescar: el asa se queda arriba.
+		switch {
+		case enAgenda:
+			// La agenda de siempre, con su buscador y su desplazamiento: el asa se queda
+			// arriba.
 			abajo = p.vistaAgenda()
+		case enHoras:
+			abajo = p.horasDia(false)
+		default:
+			abajo = p.listaDia(false)
 		}
 		if p.Recargando {
 			abajo = container.NewStack(abajo, nuevaCortina())
@@ -267,7 +276,8 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	sombra := ui.NuevaSombra(tema.SombraSM, 0)
 	cuerpo := container.New(&hojaYLista{sombra: sombra}, sombra.Objeto(), m, abajo)
 	fondo := ui.NuevoFondoAlPie("surface")
-	if enAgenda {
+	if enAgenda || enHoras {
+		// Lo de debajo desplaza por su cuenta: la hoja y el título se quedan.
 		m.alCambiarAlto = cuerpo.Refresh
 		m.arrancar()
 		return container.NewStack(fondo, cuerpo)
@@ -275,16 +285,13 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	// Con el hueco del «+» flotante al final: el último evento del día se baja por encima
 	// de él (`sytue-reserva-flotante` en la lista de MesCompacto.tsx).
 	desplazar, vista := desplazable(ui.ConReservaFlotante(cuerpo))
-	m.desplazar = desplazar
+	m.desplazar, p.compactaDesplaz = desplazar, desplazar
 	m.alCambiarAlto = func() {
 		cuerpo.Refresh()
 		desplazar.Refresh()
 	}
 	m.arrancar()
-	refresco := p.Refresco
-	refresco.Arriba = func() bool { return desplazar.Offset.Y <= 0.5 }
-	p.compactaRefresco = &refresco
-	return ui.RefrescarAlTirar(container.NewStack(fondo, vista), &refresco)
+	return container.NewStack(fondo, vista)
 }
 
 // esqueletoAgendaCompacta es la agenda del teléfono mientras carga: tres filas como las
@@ -315,10 +322,7 @@ func (h *hojaYLista) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 // vacío, o tres filas de esqueleto mientras carga.
 func (p *Pantalla) listaDia(cargando bool) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	// En la zona de la pantalla, como la rejilla (el cursor puede venir en otra).
-	titulo := renglon(i18n.FormatFullDate(p.locale(), p.Cursor.In(p.zona())), tema.TextoMD, ui.SemiNegrita, "text",
-		ui.Margen{Izq: espacio4, Arr: espacio4, Der: espacio4, Abj: espacio2})
-	filas := []fyne.CanvasObject{titulo}
+	filas := []fyne.CanvasObject{p.tituloDia()}
 	switch dia := EventosDelDia(p.Cursor, p.zona(), p.Eventos); {
 	case cargando:
 		filas = append(filas, conLatido(p, esqueletoListaDia()))
@@ -377,8 +381,7 @@ func (p *Pantalla) cuandoFila(f FilaDia) string {
 	return textoHora(l, f.Inicio)
 }
 
-// renglon es el `<h2 class="px-4 pt-4 pb-2">` y el `<p>` del vacío: un `ui.Rotulo`
-// truncado con su margen.
+// renglon es un `ui.Rotulo` truncado con su margen: el `<p>` del vacío y la fecha de «+N más».
 func renglon(texto string, e tema.Escalon, peso ui.Peso, token string, m ui.Margen) fyne.CanvasObject {
 	r := ui.NuevoRotulo(texto, e, peso, token)
 	r.Truncar = true
@@ -405,7 +408,8 @@ type mesCompacto struct {
 	pastis     []*pastillaSemana
 	asa        *asaMes
 	// desplazar es el desplazable de la vista: un arrastre VERTICAL sobre la rejilla se
-	// le devuelve, que es el `touch-pan-y` de la web. nil en la agenda, que desplaza sola.
+	// le devuelve, que es el `touch-pan-y` de la web. nil en la agenda y en el día, que
+	// desplazan solos.
 	desplazar *container.Scroll
 	// alCambiarAlto recoloca lo de alrededor cuando la hoja cambia de alto.
 	alCambiarAlto func()
@@ -416,11 +420,8 @@ type mesCompacto struct {
 	animando    bool
 	altoAnim    float32
 
-	// El gesto en curso: lo recorrido, desde cuándo y qué es.
-	dx, dy       float32
-	desde        time.Time
-	descartado   bool // empezó en la columna de semana, o con el ratón
-	haciaDesplaz bool // es vertical: va al desplazable
+	// gesto es el deslizar en curso.
+	gesto deslizador
 }
 
 var (
@@ -428,16 +429,7 @@ var (
 	_ fyne.Draggable  = (*mesCompacto)(nil)
 	_ fyne.Accessible = (*mesCompacto)(nil)
 	_ fyne.Scrollable = (*mesCompacto)(nil)
-
-	_ ui.ZonaSinRefresco = (*mesCompacto)(nil)
-	_ ui.ZonaSinRefresco = (*asaMes)(nil)
 )
-
-// ZonaSinRefresco: un toque que EMPIEZA en la hoja (iniciales, rejilla, columna de
-// semana o asa) es del asa o del deslizar de mes, nunca de tirar para refrescar, aunque
-// la lista esté arriba del todo. Refresca la lista de debajo (`data-sin-refresco` en la
-// web).
-func (m *mesCompacto) ZonaSinRefresco() {}
 
 func nuevoMesCompacto(p *Pantalla, eventos []Ocurrencia) *mesCompacto {
 	m := &mesCompacto{p: p}
@@ -487,7 +479,7 @@ func (m *mesCompacto) alto() float32 {
 	switch {
 	case m.arrastrando:
 		// Con el estirón elástico por debajo del mes: tirar del asa hacia abajo con la
-		// rejilla entera cede y, al soltar, vuelve; nunca refresca.
+		// rejilla entera cede y, al soltar, vuelve.
 		return AlturaVisible(m.p.posicion(), m.dyAsa, len(m.semanas))
 	case m.animando:
 		return m.altoAnim
@@ -564,43 +556,13 @@ func (m *mesCompacto) Scrolled(e *fyne.ScrollEvent) {
 
 // Dragged sigue al dedo. Lo que empieza en la columna de semana, o con el ratón, no
 // cuenta; lo que es más vertical que horizontal es desplazar la página.
-func (m *mesCompacto) Dragged(e *fyne.DragEvent) {
-	if m.desde.IsZero() {
-		m.desde = time.Now()
-		inicio := e.Position.X - e.Dragged.DX
-		m.descartado = !conDedo() || inicio < AnchoColSemana
-		m.haciaDesplaz = m.descartado
-	}
-	m.dx += e.Dragged.DX
-	m.dy += e.Dragged.DY
-	if !m.descartado && !m.haciaDesplaz && abs32(m.dy) > ui.DominioDeslizamiento*abs32(m.dx) {
-		m.haciaDesplaz = true
-	}
-	if m.haciaDesplaz {
-		if d, es := any(m.desplazar).(fyne.Draggable); es && m.desplazar != nil {
-			d.Dragged(e)
-		}
-	}
-}
+func (m *mesCompacto) Dragged(e *fyne.DragEvent) { m.gesto.seguir(e, AnchoColSemana, m.desplazar) }
 
-// DragEnd decide: un mes (en la semana, una semana) hacia donde se deslizó.
+// DragEnd decide: un mes (en la semana y en el día, una semana) hacia donde se deslizó.
 func (m *mesCompacto) DragEnd() {
-	descartado, haciaDesplaz := m.descartado, m.haciaDesplaz
-	dx, dy, desde := m.dx, m.dy, m.desde
-	m.dx, m.dy, m.desde, m.descartado, m.haciaDesplaz = 0, 0, time.Time{}, false, false
-	if haciaDesplaz {
-		if d, es := any(m.desplazar).(fyne.Draggable); es && m.desplazar != nil {
-			d.DragEnd()
-		}
+	if paso := m.gesto.soltar(m.Size().Width-AnchoColSemana, m.desplazar); paso != 0 {
+		m.p.moverCompacto(paso)
 	}
-	if descartado || desde.IsZero() {
-		return
-	}
-	paso := ui.DecidirDeslizamiento(dx, dy, max(m.Size().Width-AnchoColSemana, 0), float64(time.Since(desde).Milliseconds()))
-	if paso == 0 {
-		return
-	}
-	m.p.moverCompacto(paso)
 }
 
 func abs32(x float32) float32 {
@@ -610,9 +572,10 @@ func abs32(x float32) float32 {
 	return x
 }
 
-// moverCompacto es un paso del deslizar: un mes en el mes, una semana en la semana.
+// moverCompacto es un paso del deslizar: un mes en el mes, una semana en la semana y en el
+// día, que enseñan una.
 func (p *Pantalla) moverCompacto(paso int) {
-	if p.Vista == VistaSemana {
+	if p.Vista == VistaSemana || p.Vista == VistaDia {
 		if p.AlElegirDia != nil {
 			p.AlElegirDia(p.Cursor.AddDate(0, 0, 7*paso))
 		}
@@ -1017,15 +980,15 @@ var (
 	_ fyne.Focusable = (*asaMes)(nil)
 )
 
-// ZonaSinRefresco: el asa, también por sí sola (va en la ruta del toque).
-func (a *asaMes) ZonaSinRefresco() {}
-
 func nuevaAsaMes(p *Pantalla, m *mesCompacto) *asaMes {
 	a := &asaMes{m: m}
 	vista := p.t("view.month", nil)
 	switch p.posicion() {
 	case PosSemana:
 		vista = p.t("view.week", nil)
+		if p.Vista == VistaDia {
+			vista = p.t("view.day", nil)
+		}
 	case PosAgenda:
 		vista = p.t("view.agenda", nil)
 	case PosMes:
@@ -1075,7 +1038,6 @@ func (a *asaMes) Dragged(e *fyne.DragEvent) {
 		m.p.animHoja = nil
 	}
 	m.animando, m.arrastrando, m.dyAsa = false, true, a.dy
-	m.p.hojaEnGesto = true // el dedo es del asa: nada más refresca mientras
 	m.reajustar()
 }
 
@@ -1084,7 +1046,6 @@ func (a *asaMes) DragEnd() {
 	m, p := a.m, a.m.p
 	dy, v := a.dy, VelocidadFinal(a.muestras)
 	a.dy, a.inicio, a.muestras = 0, time.Time{}, nil
-	p.hojaEnGesto = false
 	if !m.arrastrando {
 		return // un temblor: ni arrastre ni toque
 	}

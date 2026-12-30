@@ -22,7 +22,13 @@ import (
 	_ "time/tzdata" // el selector de zona del evento, también donde el sistema no las trae
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
+
+	"git.sytue.eu/sytue/one/apps/fyne/local"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/calendar"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -31,6 +37,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	privateCalendar "git.sytue.eu/sytue/one/apps/nucleo/calendar"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 
 	"git.sytue.eu/sytue/one/apps/fyne/calendario"
@@ -40,8 +47,13 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
 )
 
+func init() { catalogos.Registrar("calendar", catalogos.Calendar) }
+
 func main() {
-	a := app.NewWithID("eu.sytue.calendar")
+	a := local.NuevaApp("eu.sytue.calendar")
+	if sincuenta.Correr(a, enlocal.Ejecutar) {
+		return // sin cuenta de Sytue: todo en este equipo (ADR 0116)
+	}
 	a.Settings().SetTheme(tema.Sytue{})
 
 	// La sesión, la apariencia y el idioma son TRANSVERSALES a las trece apps: esto lo
@@ -66,6 +78,7 @@ func main() {
 	// calendarios, mire la pantalla el mes que mire, y se vuelve a publicar tras cada
 	// escritura del cliente de arriba (ClienteConAviso).
 	s.PublicadorWidget(s.FuenteWidget(t))
+	s.ConRecordatorios(t, true)
 	dev := a.Driver().Device()
 	ventanaInicial := calendario.VentanaInicial(dev.IsMobile(), fyne.IsVertical(dev.Orientation()))
 
@@ -85,12 +98,24 @@ func main() {
 		},
 	}
 	s.AlAbrirURL(enlaces.recibir)
+	// Lo que cambia en otro aparato, o lo cambia otra persona, sale solo (actualizar.go).
+	s.AlCambiarDatos("calendar", func() {
+		if current != nil {
+			current.Actualizar()
+		}
+	})
+	s.AlVolver(func() {
+		if current != nil {
+			current.ActualizarSiHace(calendario.DatosAlVolver)
+		}
+	})
 
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	mount := func(resources cifrado.Cuenta, facade *api.Calendars) cifrado.ApplicationView {
 		p := &calendario.Pantalla{T: t, Cursor: time.Now(), Vista: calendario.VistaMes, Ventana: ventanaInicial}
 		c := calendario.NuevaAppConVida(resources.Context(), p, facade)
+		c.Oculta = s.Oculta
 		salas := api.NewRooms(s.URL("rooms"), resources.HTTP(), nil)
 		c.Salas = func(ctx context.Context, uid, titulo string) (string, error) {
 			return salas.SalaDeEvento(ctx, uid, titulo, s.URL("rooms"))
@@ -127,9 +152,21 @@ func main() {
 			return slices.Contains(r.Roles, "admin") || slices.Contains(r.Roles, "owner"), err
 		}, fyne.Do, func(correo string) { c.Correo = correo }, c.PonerGestorRecursos)
 		current = c
+		s.ProgramarRecordatorios(vida, func(ctx context.Context, reservado bool) ([]avisos.Aviso, error) {
+			l, err := facade.UpcomingReminders(ctx, api.MaxDiasProximos)
+			return calendario.AvisosDelSistema(t, l, reservado || facade.Privado()), err
+		})
 		c.Arrancar()
 		c.Reloj()
 		enlaces.activar(vida, vigente)
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: t.Locale(), Producto: "calendar", Vida: vida, Alcance: resources.PrivateStorageScope(),
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Calendario(ctx, e, facade, importador)
+			},
+			AlCopiar: c.Actualizar,
+		})
 		return cifrado.ApplicationView{
 			Object: c.Objeto(),
 			Detach: func() {
@@ -194,4 +231,17 @@ func main() {
 	}
 	s.Arrancar(context.Background())
 	w.ShowAndRun()
+}
+
+// importador es «Importar un .ics», para copiar a la cuenta lo guardado aquí sin ella.
+var importador = subir.Importador{
+	Separar: func(ics string) []subir.Evento {
+		es, _ := calendario.EventosDeFichero(ics)
+		out := make([]subir.Evento, len(es))
+		for i, e := range es {
+			out[i] = subir.Evento{UID: e.UID, Titulo: e.Titulo, ICS: e.ICS}
+		}
+		return out
+	},
+	Crear: calendario.ImportarPorAPI,
 }

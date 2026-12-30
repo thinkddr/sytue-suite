@@ -180,7 +180,7 @@ func ErrorDeSoltar(err error) *httpx.Error {
 // nombres son las marcas de los productos de registros, sin traducir.
 var nombres = map[string]string{
 	"calendar": "Sytue Calendar", "contacts": "Sytue Contacts", "notes": "Sytue Notepads",
-	"erp": "Sytue ERP", "bases": "Sytue Bases", "cast": "Sytue Cast", "hub": "Sytue One",
+	"erp": "Sytue ERP", "bases": "Sytue Dashboards", "cast": "Sytue Cast", "hub": "Sytue One",
 	"docs": "Sytue Docus", "sheets": "Sytue Calcus", "slides": "Sytue Diapos",
 	"drive": "Sytue Drive", "photos": "Sytue Photos",
 }

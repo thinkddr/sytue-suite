@@ -38,7 +38,7 @@ func atributos(e *Estilo, cerrada bool, tinta string) string {
 	if cerrada {
 		relleno = `fill="` + tinta + `" fill-opacity="0.08"`
 		if e.Relleno != "" {
-			relleno = `fill="` + e.Relleno + `"`
+			relleno = `fill="` + PinturaDe(e.Relleno) + `"`
 		}
 	}
 	var trazo string
@@ -138,7 +138,7 @@ func rotuloDe(n *Nodo) (rotulo, bool) {
 		r.x, r.ancla = n.W, "end"
 	}
 	if n.Estilo != nil {
-		r.color = n.Estilo.Relleno
+		r.color = ColorMedio(n.Estilo.Relleno)
 	}
 	return r, true
 }
@@ -162,8 +162,16 @@ func (r rotulo) svg() string {
 	return b.String() + `</text>`
 }
 
-// figura es el dibujo de una forma, sin su texto.
+// figura es el dibujo de una forma, sin su texto, con su degradado por delante si lo lleva.
 func figura(n *Nodo, tinta string) string {
+	defs := ""
+	if n.Estilo != nil {
+		defs = DefsDegradado(n.Estilo.Relleno)
+	}
+	return defs + contornoSVG(n, tinta)
+}
+
+func contornoSVG(n *Nodo, tinta string) string {
 	at := atributos(n.Estilo, true, tinta)
 	switch n.Forma {
 	case "rect":
@@ -171,8 +179,18 @@ func figura(n *Nodo, tinta string) string {
 	case "ellipse":
 		return `<ellipse cx="` + s2(n.W/2) + `" cy="` + s2(n.H/2) + `" rx="` + s2(n.W/2) + `" ry="` + s2(n.H/2) + `" ` + at + `/>`
 	case "cylinder":
-		cuerpo, costura := cilindro(n.W, n.H)
+		cuerpo, costura := Cilindro(0, 0, n.W, n.H)
 		return `<path d="` + cuerpo + `" ` + at + `/><path d="` + costura + `" ` + atributos(n.Estilo, false, tinta) + `/>`
+	}
+	if cuerpo, lineas, ok := TrazadoDeForma(n.Forma, n.W, n.H); ok {
+		out := ""
+		if cuerpo != "" {
+			out = `<path d="` + cuerpo + `" ` + at + `/>`
+		}
+		if lineas != "" {
+			out += `<path d="` + lineas + `" ` + atributos(n.Estilo, false, tinta) + `/>`
+		}
+		return out
 	}
 	pts := Poligono(n.Forma, n.W, n.H)
 	partes := make([]string, len(pts))

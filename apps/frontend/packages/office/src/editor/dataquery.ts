@@ -9,7 +9,7 @@
  * el documento y mensajes de error legibles. Toda la lógica testeable vive aquí;
  * el BFF (api/dataquery.ts, api/connections.ts) SOLO proxya a services/docs
  * (memoria «backend siempre Go») y el backend REVALIDA cada consulta (guard de
- * SELECT único en PostgreSQL, barrera SSRF en REST).
+ * SELECT único en las bases de datos, barrera SSRF en REST).
  *
  * Modelo de seguridad: las credenciales viajan del navegador al backend SOLO en
  * el POST de crear/editar conexión (por HTTPS, vía el BFF), se cifran at-rest y
@@ -42,62 +42,36 @@ import type {
 } from './types';
 import type { QueryTable } from './sheets/querytransform';
 import { codigoDeError } from '@sytue/api-clients';
+import {
+  SQL_KINDS,
+  esSql,
+  type ConnKind,
+  type PgConnConfig,
+  type RestConnConfig,
+} from '@sytue/api-clients/origenes';
 import { SIN_SESION } from '@sytue/auth';
 import { editorT } from '../i18n';
 
-/* ---------- Tipos espejo del backend (services/docs/internal/connectors) ---------- */
+/* ---------- Tipos espejo del backend (platform/pkg/connectors) ---------- */
 
-/**
- * Tipo de origen externo. `gateway` es una aplicación YA CONECTADA de la
- * organización (Sytue Integration Gateway): no lleva credencial propia —la guarda
- * la pasarela— y se identifica por la instancia elegida de una lista.
- */
-export type ConnKind = 'rest' | 'postgres' | 'gateway' | 'bases';
-
-/** Esquema de autenticación de una API REST. */
-export type RestAuthType = 'none' | 'api_key' | 'bearer' | 'basic' | 'oauth2_client_credentials';
-
-/** Config de auth REST (sin el secreto; el secreto va en `credentials`). */
-export interface RestAuthCfg {
-  type: RestAuthType;
-  /** Solo api_key: dónde va la clave. */
-  in?: 'header' | 'query';
-  /** Solo api_key: nombre de la cabecera/parámetro. */
-  name?: string;
-  /** Solo basic: usuario (público; la contraseña va cifrada). */
-  username?: string;
-  /* --- Solo oauth2_client_credentials (el client_secret va cifrado en `credentials`) --- */
-  /** Token endpoint (URL externa; el backend la valida contra SSRF al pedir el token). */
-  token_url?: string;
-  /** Identificador público del cliente. */
-  client_id?: string;
-  /** Ámbitos solicitados (separados por espacios); opcional. */
-  scope?: string;
-  /** Audiencia del token (p. ej. Auth0); opcional. */
-  audience?: string;
-}
-
-/** Config pública de una conexión REST. */
-export interface RestConnConfig {
-  base_url: string;
-  auth: RestAuthCfg;
-  headers?: Record<string, string>;
-}
-
-/** Config pública de una conexión PostgreSQL (la contraseña va cifrada aparte). */
-export interface PgConnConfig {
-  host: string;
-  port?: number;
-  database: string;
-  user: string;
-  sslmode?: string;
-}
-
-/** Config pública de una conexión por pasarela: SOLO la instancia de la app conectada
- *  (la raíz del gateway es config de SERVICIO del backend, nunca del usuario). */
-export interface GatewayConnConfig {
-  instance_id: string;
-}
+export {
+  PUERTO_SQL,
+  SQL_KINDS,
+  buildConnectionBody,
+  esSql,
+  sslModes,
+} from '@sytue/api-clients/origenes';
+export type {
+  ConnKind,
+  ConnectionBody,
+  ConnectionForm,
+  GatewayConnConfig,
+  PgConnConfig,
+  RestAuthCfg,
+  RestAuthType,
+  RestConnConfig,
+  SqlKind,
+} from '@sytue/api-clients/origenes';
 
 /** Una aplicación conectada de la organización, elegible como origen (BFF
  *  /api/gateway-instances). `driver` determina cómo se escribe la consulta. */
@@ -141,15 +115,6 @@ export interface ExecuteResult {
   provenance?: ExtProvenance;
 }
 
-/** Cuerpo de crear/editar conexión (POST/PATCH /api/connections). */
-export interface ConnectionBody {
-  name: string;
-  kind: ConnKind;
-  config: RestConnConfig | PgConnConfig | GatewayConnConfig | Record<string, never>;
-  /** Secreto en claro (solo de navegador→backend por HTTPS; nunca se guarda en el cliente). */
-  credentials?: { secret: string };
-}
-
 /** Cuerpo de ejecutar/refrescar (POST /api/dataquery), modo inline. */
 export interface ExecuteBody {
   connection_id: string;
@@ -157,32 +122,6 @@ export interface ExecuteBody {
 }
 
 /* ---------- Formularios de la UI (estado del gestor) ---------- */
-
-export interface ConnectionForm {
-  name: string;
-  kind: ConnKind;
-  /* Pasarela: id de la instancia elegida de la lista de apps conectadas. */
-  instanceId: string;
-  /* REST */
-  baseUrl: string;
-  authType: RestAuthType;
-  apiKeyIn: 'header' | 'query';
-  apiKeyName: string;
-  username: string;
-  /* REST OAuth2 client_credentials (el client_secret va en `secret`) */
-  tokenUrl: string;
-  clientId: string;
-  scope: string;
-  audience: string;
-  /* PostgreSQL */
-  host: string;
-  port: string;
-  database: string;
-  user: string;
-  sslmode: string;
-  /* Secreto (api-key / token / contraseña / client_secret), según auth/kind. */
-  secret: string;
-}
 
 export interface QueryParam {
   key: string;
@@ -383,15 +322,6 @@ export function gatewayQueryFields(driver: string): GatewayQueryFields {
   }
 }
 
-export const SSL_MODES: readonly string[] = [
-  'prefer',
-  'require',
-  'verify-full',
-  'verify-ca',
-  'allow',
-  'disable',
-];
-
 /* ---------- Mapeo resultado → celdas ---------- */
 
 /**
@@ -457,56 +387,6 @@ export function gridToQueryTable(grid: readonly (readonly string[])[] | null): Q
 
 /* ---------- Construcción de cuerpos para el BFF ---------- */
 
-/** Cuerpo de crear/editar conexión desde el formulario. El backend revalida y
- *  canoniza; aquí solo se ensambla la forma esperada (sin campos vacíos superfluos). */
-export function buildConnectionBody(form: ConnectionForm): ConnectionBody {
-  const name = form.name.trim();
-  // Sytue Bases: sin config (la raíz es del servicio); la credencial es el token de la
-  // conexión, que concede y revoca quien es propietario de la base.
-  if (form.kind === 'bases') {
-    return { name, kind: 'bases', config: {}, credentials: { secret: form.secret.trim() } };
-  }
-  // Pasarela: no lleva credencial (la guarda el gateway); solo la instancia elegida.
-  if (form.kind === 'gateway') {
-    return { name, kind: 'gateway', config: { instance_id: form.instanceId.trim() } };
-  }
-  if (form.kind === 'rest') {
-    const auth: RestAuthCfg = { type: form.authType };
-    if (form.authType === 'api_key') {
-      auth.in = form.apiKeyIn;
-      auth.name = form.apiKeyName.trim();
-    }
-    if (form.authType === 'basic') auth.username = form.username.trim();
-    if (form.authType === 'oauth2_client_credentials') {
-      auth.token_url = form.tokenUrl.trim();
-      auth.client_id = form.clientId.trim();
-      const scope = form.scope.trim();
-      if (scope !== '') auth.scope = scope;
-      const audience = form.audience.trim();
-      if (audience !== '') auth.audience = audience;
-    }
-    const body: ConnectionBody = {
-      name,
-      kind: 'rest',
-      config: { base_url: form.baseUrl.trim(), auth },
-    };
-    // La api-key/token/contraseña solo se envía si hay auth y secreto tecleado.
-    if (form.authType !== 'none' && form.secret !== '') body.credentials = { secret: form.secret };
-    return body;
-  }
-  const config: PgConnConfig = {
-    host: form.host.trim(),
-    database: form.database.trim(),
-    user: form.user.trim(),
-  };
-  const port = parseInt(form.port, 10);
-  if (Number.isFinite(port) && port > 0) config.port = port;
-  if (form.sslmode) config.sslmode = form.sslmode;
-  const body: ConnectionBody = { name, kind: 'postgres', config };
-  if (form.secret !== '') body.credentials = { secret: form.secret };
-  return body;
-}
-
 /**
  * Especificación de consulta desde el formulario (forma del backend, snake_case).
  * REST siempre produce spec válida (una GET a la URL base es una consulta legítima
@@ -516,9 +396,9 @@ export function buildConnectionBody(form: ConnectionForm): ConnectionBody {
 export function buildQuerySpec(form: QueryForm, driver = ''): ExtQuerySpec | null {
   // Sytue Bases: nada que consultar; el token ya dice qué tabla o vista.
   if (form.kind === 'bases') return { bases: {} };
-  if (form.kind === 'postgres') {
+  if (esSql(form.kind)) {
     const sql = form.sql.trim();
-    return sql === '' ? null : { postgres: { sql } };
+    return sql === '' ? null : { [form.kind]: { sql } };
   }
   // Pasarela: la spec es OPACA para docs (la interpreta el driver del gateway); se
   // arma con las claves que ese driver entiende. Falta un campo obligatorio => null.
@@ -577,8 +457,9 @@ export function querySpecToForm(spec: ExtQuerySpec, kind: ConnKind, driver = '')
     gatewayQuery: '',
   };
   if (kind === 'bases') return form;
-  if (kind === 'postgres') {
-    form.sql = typeof spec.postgres?.sql === 'string' ? spec.postgres.sql : '';
+  if (esSql(kind)) {
+    const sql = spec[kind]?.sql;
+    form.sql = typeof sql === 'string' ? sql : '';
     return form;
   }
   if (kind === 'gateway') {
@@ -658,7 +539,7 @@ function sanitizeConnectionDTO(raw: unknown): DataConnection | null {
   if (!raw || typeof raw !== 'object') return null;
   const c = raw as Record<string, unknown>;
   if (typeof c.id !== 'string' || typeof c.name !== 'string') return null;
-  if (c.kind !== 'rest' && c.kind !== 'postgres' && c.kind !== 'gateway' && c.kind !== 'bases')
+  if (c.kind !== 'rest' && !esSql(c.kind) && c.kind !== 'gateway' && c.kind !== 'bases')
     return null;
   const out: DataConnection = {
     id: c.id,
@@ -727,7 +608,8 @@ export function sanitizeProvenance(raw: unknown): ExtProvenance | undefined {
 /** El tipo de origen de una consulta guardada en el documento. */
 export function kindOfSpec(spec: ExtQuerySpec): ConnKind {
   if (spec.bases) return 'bases';
-  if (spec.postgres) return 'postgres';
+  const sql = SQL_KINDS.find((k) => spec[k]);
+  if (sql) return sql;
   return spec.gateway ? 'gateway' : 'rest';
 }
 
@@ -749,11 +631,11 @@ function sanitizeStrMap(raw: unknown): Record<string, string> | undefined {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
-/** QuerySpec saneada (REST xor PostgreSQL); null si no vale. El backend la
+/** QuerySpec saneada (solo la parte de un tipo); null si no vale. El backend la
  *  revalida al ejecutar, así que aquí basta con conservar una forma bien formada. */
 export function sanitizeQuerySpec(raw: unknown): ExtQuerySpec | null {
   if (!raw || typeof raw !== 'object') return null;
-  const r = raw as { rest?: unknown; postgres?: unknown; gateway?: unknown; bases?: unknown };
+  const r = raw as { [K in ConnKind]?: unknown };
   if (r.bases && typeof r.bases === 'object') return { bases: {} };
   if (r.gateway && typeof r.gateway === 'object') {
     // La spec del gateway es OPACA (la define el driver): se conserva tal cual si es
@@ -761,15 +643,16 @@ export function sanitizeQuerySpec(raw: unknown): ExtQuerySpec | null {
     const gw = r.gateway as { spec?: unknown };
     return gw.spec && typeof gw.spec === 'object' ? { gateway: { spec: gw.spec } } : null;
   }
-  if (r.postgres && typeof r.postgres === 'object') {
-    const pg = r.postgres as { sql?: unknown; params?: unknown };
+  const motor = SQL_KINDS.find((k) => r[k] && typeof r[k] === 'object');
+  if (motor) {
+    const pg = r[motor] as { sql?: unknown; params?: unknown };
     if (typeof pg.sql !== 'string' || pg.sql.trim() === '') return null;
     const out: ExtPostgresQuery = { sql: pg.sql };
     if (Array.isArray(pg.params)) {
       const params = pg.params.filter(isJsonScalar);
       if (params.length > 0) out.params = params;
     }
-    return { postgres: out };
+    return { [motor]: out };
   }
   if (r.rest && typeof r.rest === 'object') {
     const rest = r.rest as ExtRestQuery;

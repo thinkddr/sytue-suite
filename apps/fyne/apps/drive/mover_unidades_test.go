@@ -116,7 +116,7 @@ func (n *nubeMemoria) datos(r string) (string, bool) {
 }
 
 // pantallaConNube es Drive en el equipo con el disco y una nube en memoria, como lo monta
-// `cmd-local/drive`: el selector de «Mover a…» con las unidades, mover entre unidades y la
+// `local/apps/drive`: el selector de «Mover a…» con las unidades, mover entre unidades y la
 // pregunta de los homónimos.
 func pantallaConNube(t *testing.T) (*Pantalla, *archivos.Remotas, *nubeMemoria, fyne.Window) {
 	t.Helper()

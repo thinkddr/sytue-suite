@@ -20,6 +20,17 @@ type (
 	Base              = dominio.Base
 	Cambio            = dominio.Cambio
 	Campo             = dominio.Campo
+	ColumnaAlimentada = dominio.ColumnaAlimentada
+	ColumnaDeOrigen   = dominio.ColumnaDeOrigen
+	Dimension         = dominio.Dimension
+	FiltroEnLista     = dominio.FiltroEnLista
+	FiltroInforme     = dominio.FiltroInforme
+	Informe           = dominio.Informe
+	Medida            = dominio.Medida
+	OrdenInforme      = dominio.OrdenInforme
+	PaginaInforme     = dominio.PaginaInforme
+	Pregunta          = dominio.Pregunta
+	VisualDeInforme   = dominio.VisualDeInforme
 	Comentario        = dominio.Comentario
 	ConfigVista       = dominio.ConfigVista
 	Cursor            = dominio.Cursor
@@ -82,6 +93,9 @@ const (
 	MaxFiltros                = dominio.MaxFiltros
 	MaxFormulasPorTabla       = dominio.MaxFormulasPorTabla
 	MaxGruposDelActor         = dominio.MaxGruposDelActor
+	MaxInformesPorBase        = dominio.MaxInformesPorBase
+	MaxLongClave              = dominio.MaxLongClave
+	MaxPreguntas              = dominio.MaxPreguntas
 	MaxLongComentario         = dominio.MaxLongComentario
 	MaxLongCorreo             = dominio.MaxLongCorreo
 	MaxLongFormula            = dominio.MaxLongFormula
@@ -137,6 +151,7 @@ const (
 )
 
 var (
+	ErrAlimentada   = dominio.ErrAlimentada
 	ErrConflicto    = dominio.ErrConflicto
 	ErrInvalido     = dominio.ErrInvalido
 	ErrLimite       = dominio.ErrLimite
@@ -148,10 +163,12 @@ var (
 // Las funciones, como variables: se llaman igual (`domain.F(x)`).
 var (
 	Acotar                = dominio.Acotar
+	AjustarRegistro       = dominio.AjustarRegistro
 	AnalizarFormula       = dominio.AnalizarFormula
 	CabeceraExportada     = dominio.CabeceraExportada
 	CambioParaElFlujo     = dominio.CambioParaElFlujo
 	CeldaCSV              = dominio.CeldaCSV
+	CeldaDeOrigen         = dominio.CeldaDeOrigen
 	CeldaExportada        = dominio.CeldaExportada
 	ConRetiradas          = dominio.ConRetiradas
 	ConexionValida        = dominio.ConexionValida
@@ -167,20 +184,25 @@ var (
 	LeerCursor            = dominio.LeerCursor
 	LimpiarComentario     = dominio.LimpiarComentario
 	LimpiarNombre         = dominio.LimpiarNombre
+	LimiteDePregunta      = dominio.LimiteDePregunta
 	NombreDeAdjunto       = dominio.NombreDeAdjunto
 	NombresDeAdjuntos     = dominio.NombresDeAdjuntos
+	NombresDeColumnas     = dominio.NombresDeColumnas
 	Permite               = dominio.Permite
 	PuedeBorrarComentario = dominio.PuedeBorrarComentario
 	ResolverRol           = dominio.ResolverRol
 	TamanoDatos           = dominio.TamanoDatos
 	TipoAlServir          = dominio.TipoAlServir
+	TipoDeColumna         = dominio.TipoDeColumna
 	TipoDeContenido       = dominio.TipoDeContenido
 	ValidarConfig         = dominio.ValidarConfig
 	ValidarDatos          = dominio.ValidarDatos
 	ValidarEnlaces        = dominio.ValidarEnlaces
 	ValidarEntradaCampo   = dominio.ValidarEntradaCampo
+	ValidarInforme        = dominio.ValidarInforme
 	ValidarOpciones       = dominio.ValidarOpciones
 	ValidarParcial        = dominio.ValidarParcial
+	ValidarPregunta       = dominio.ValidarPregunta
 	ValidarValor          = dominio.ValidarValor
 	ValoresDeEnlaces      = dominio.ValoresDeEnlaces
 	VectoresDeVista       = dominio.VectoresDeVista

@@ -7,7 +7,8 @@
  * sin abrir nada.
  */
 import type { DocKind } from '@sytue/api-clients';
-import type { ExportFormat } from './types';
+import { descargarBlob, imprimirPdfBlob } from '../lib/blob';
+import type { ExportFormat, PartePdf } from './types';
 
 /** Extensión de cada formato para el tipo de documento; con `plantilla`, la de la
  *  plantilla de Office u OpenDocument (solo ooxml y odf la tienen). */
@@ -80,12 +81,37 @@ export function cuerpoExport(
   format: ExportFormat,
   plantilla: boolean,
   accesible: boolean,
-): { format: ExportFormat; template?: true; accessible?: false } {
+  parte: PartePdf = {},
+): { format: ExportFormat; template?: true; accessible?: false } & PartePdf {
   return {
     format,
     ...(plantilla ? { template: true as const } : {}),
     ...(format === 'pdf' && !accesible ? { accessible: false as const } : {}),
+    ...(format === 'pdf' ? parte : {}),
   };
+}
+
+/** El documento `id` en `format`, por el proxy del BFF. Lanza si el servicio lo rechaza. */
+async function pedirExport(
+  id: string,
+  filename: string,
+  format: ExportFormat,
+  plantilla: boolean,
+  parte?: PartePdf,
+): Promise<Blob> {
+  // La hora que se imprime en el encabezado de una hoja es la de aquí, no la del servidor.
+  const desfase = String(-new Date().getTimezoneOffset());
+  const res = await fetch(
+    `/api/export?id=${encodeURIComponent(id)}&filename=${encodeURIComponent(filename)}&utc_offset=${desfase}`,
+    {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(cuerpoExport(format, plantilla, pdfAccesible(), parte)),
+    },
+  );
+  if (!res.ok) throw new Error(`export ${res.status}`);
+  return res.blob();
 }
 
 /**
@@ -99,24 +125,21 @@ export async function descargarExport(
   kind: DocKind,
   format: ExportFormat,
   plantilla = false,
+  parte?: PartePdf,
 ): Promise<void> {
   const filename = exportFilename(title, kind, format, plantilla);
-  const res = await fetch(
-    `/api/export?id=${encodeURIComponent(id)}&filename=${encodeURIComponent(filename)}`,
-    {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(cuerpoExport(format, plantilla, pdfAccesible())),
-    },
-  );
-  if (!res.ok) throw new Error(`export ${res.status}`);
-  const url = URL.createObjectURL(await res.blob());
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
+  descargarBlob(await pedirExport(id, filename, format, plantilla, parte), filename);
+}
+
+/** Abre el cuadro de imprimir con el PDF del documento, o de una parte: lo que sale es lo que se
+ *  descarga. */
+export async function imprimirExport(
+  id: string,
+  title: string,
+  kind: DocKind,
+  parte?: PartePdf,
+): Promise<void> {
+  const filename = exportFilename(title, kind, 'pdf');
+  const pdf = await pedirExport(id, filename, 'pdf', false, parte);
+  imprimirPdfBlob(pdf, filename.replace(/\.pdf$/, ''));
 }

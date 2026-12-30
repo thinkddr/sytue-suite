@@ -196,18 +196,24 @@ func Poligono(forma string, w, h float64) []Punto {
 	return nil
 }
 
-// cilindro son el cuerpo y la costura del cilindro, como trazados.
-func cilindro(w, h float64) (cuerpo, costura string) {
-	const p = margenForma
-	rx := max(0.5, w/2-p)
-	ry := min(max(3, h/2-p), max(3, h*0.14))
-	xl, xr := s2(w/2-rx), s2(w/2+rx)
-	yt, yb := s2(p+ry), s2(h-p-ry)
+// Cilindro son el cuerpo y la costura de un cilindro en la caja de esquina (x, y), como trazados.
+func Cilindro(x, y, w, h float64) (cuerpo, costura string) {
+	rx, ry, cx, arriba, abajo := medidasCilindro(w, h)
+	xl, xr := s2(x+cx-rx), s2(x+cx+rx)
+	yt, yb := s2(y+arriba), s2(y+abajo)
 	r := s2(rx) + " " + s2(ry)
 	cuerpo = "M " + xl + " " + yt + " V " + yb + " A " + r + " 0 0 0 " + xr + " " + yb +
 		" V " + yt + " A " + r + " 0 0 0 " + xl + " " + yt + " Z"
 	costura = "M " + xl + " " + yt + " A " + r + " 0 0 0 " + xr + " " + yt
 	return cuerpo, costura
+}
+
+// medidasCilindro es `cylinderDims`: los radios de sus tapas, el centro y la altura de cada una.
+func medidasCilindro(w, h float64) (rx, ry, cx, yt, yb float64) {
+	const p = margenForma
+	rx = max(0.5, w/2-p)
+	ry = min(max(3, h/2-p), max(3, h*0.14))
+	return rx, ry, w / 2, p + ry, h - p - ry
 }
 
 // s2 escribe un número con dos decimales como mucho.

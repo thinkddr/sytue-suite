@@ -51,6 +51,8 @@ type (
 		needed       bool
 		neededBy     auth.IdentitySnapshot
 		driveFailure error
+		// alFrente dice si Photos es la sección que se ve; nil, siempre.
+		alFrente func() bool
 	}
 )
 
@@ -90,6 +92,7 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 		Franja: true, // render la pone encima de la galería
 	})
 	montar := func(almacen almacenPhotos) (cifrado.ApplicationView, error) {
+		almacen.alFrente = host.alFrente
 		presenter, err := newPhotosPresenter(application, window, suite, translate, almacen)
 		if err != nil {
 			return cifrado.ApplicationView{}, err

@@ -123,12 +123,17 @@ office() {
     (
       # La tesela, a un octavo de la esquina, y la cuña, en la esquina de abajo (fuera del
       # glifo y del contorno).
+      #
+      # El hueco alrededor de la insignia se recorta con CopyOpacity y no con una tercera
+      # imagen de máscara: ImageMagick 7 no hacía caso de esa máscara, tapaba el icono
+      # entero y dejaba la insignia sola sobre la tesela.
       tesela=$("$im" "$origen" -format '%[pixel:p{128,128}]' info:)
       cuna=$("$im" "$origen" -format '%[pixel:p{1000,1000}]' info:)
       "$im" "$origen" \
-        \( -size 1024x1024 "xc:$tesela" -fill "$cuna" -draw 'polygon 1024,358 1024,1024 358,1024' \) \
+        \( -size 1024x1024 "xc:$tesela" -fill "$cuna" -draw 'polygon 1024,358 1024,1024 358,1024' \
         \( -size 1024x1024 xc:black -fill white -draw "circle $cx,$cx $((cx + r + INSIGNIA_HUECO)),$cx" \) \
-        -composite \
+        -alpha off -compose CopyOpacity -composite \) \
+        -compose Over -composite \
         \( -size 1024x1024 xc:none -fill white -draw "circle $cx,$cx $((cx + r)),$cx" \
         -fill "$negro" -draw "circle $cx,$cx $((cx + r - INSIGNIA_ARO)),$cx" \
         -fill white -draw "$pantalla" -fill "$negro" -draw "$hueco" -fill white -draw "$base" \) \
@@ -151,7 +156,10 @@ if [ "$edicion" = office ]; then
   exit 0
 fi
 
-command -v magick >/dev/null || { echo "Falta ImageMagick (magick): brew install imagemagick" >&2; exit 1; }
+# shellcheck source=scripts/lib-portabilidad.sh
+source "$root/scripts/lib-portabilidad.sh"
+magick_con_rsvg || true
+command -v magick >/dev/null || { echo "Falta ImageMagick (magick): brew install imagemagick-full" >&2; exit 1; }
 css="$root/branding/tokens/colors.css"
 # La segunda `--sytue-ink-rgb` y el segundo `--sytue-product-tile-ring` son los del
 # bloque `[data-theme='dark']`; la primera pareja es la del claro.

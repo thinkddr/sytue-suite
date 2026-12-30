@@ -37,11 +37,19 @@
  * - El carril de miniaturas reordena con el asa compartida de dedo, ratón y
  *   teclado; cada movimiento terminado es un commit (apply).
  */
-import { render } from 'preact';
+import { createContext, render } from 'preact';
 import type { CSSProperties, JSX } from 'preact';
 import type { DocsKey, DocsT } from '../../i18n/index';
 import { EditorI18nCtx, useT } from '../context';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import {
   useToast,
   Icon,
@@ -55,7 +63,6 @@ import {
   calcularLimitesArrastre,
   mascaraScrollX,
   useScrollRestante,
-  Checkbox,
 } from '@sytue/ui';
 import type { GrupoDeAtajos } from '@sytue/ui';
 import { saneaHtmlDeDocumento } from '@sytue/ui';
@@ -65,6 +72,7 @@ import {
   PASO_GIRO,
   anguloDelPuntero,
   conGiro,
+  crecerGirada,
   estiloGiro,
   giroDe,
   girarCajas,
@@ -78,16 +86,13 @@ import {
   con,
   copiarFormato,
   duracionDe,
-  encuadre,
   enlaceWeb,
   estiloContenido,
   estiloTexto,
   fondoImagen,
   grosorDe,
-  grosorDeSerie,
-  margenDeTrazo,
+  opacidadDe,
   rayasDe,
-  recorteDe,
   igualarTamano,
   pegarFormato,
   recortarCaja,
@@ -97,12 +102,16 @@ import {
   voltearCajas,
   type FormatoCopiado,
 } from './estilo';
+import { efectoDe, frenar, transicionDe, TRANSICIONES } from './transiciones';
+import { correrEfecto, menosMovimiento } from '../../pdf/efectosDePagina';
 import type { ImageCrop } from '../images';
 import { escapeHtml } from '../alphaindex.js';
-import { confirmarEnEditor } from '@sytue/ui';
+import { confirmarEnEditor, preguntarEnEditor } from '@sytue/ui';
 import { orgActual } from '@sytue/config';
-import type { Guia } from '@sytue/escena';
+import { COMBINACIONES, cajaDeForma, soloLineas } from '@sytue/escena';
+import type { Combinacion, Guia } from '@sytue/escena';
 import type {
+  CommentItem,
   ConnectorEnd,
   ConnectorKind,
   EditorContext,
@@ -121,6 +130,7 @@ import type {
   SlideShape,
   SlidesModel,
   SlidesProtection,
+  SlideShow,
   SlideSize,
   SlideSmartArt,
   SlideThemeId,
@@ -130,11 +140,19 @@ import type {
   SmartArtLayout,
 } from '../types';
 import { alternarBrocha } from '../brocha';
+import {
+  atenderEcuaciones,
+  ecuacionElegida,
+  elegirEcuacion,
+  pintarEcuaciones,
+} from '../canvas/ecuaciones';
 import { setDeshacerPropio, setEditorRoot } from '../canvas/exec';
 import type { MatchOptions } from '../canvas/exec';
 import { moverHistoria } from '../canvas/historia';
+import { ATRIBUTO_ECUACION, ECUACION } from '../ecuaciones';
 import { setEditorHighlight } from '../resaltado';
 import { setSearchTarget } from '../sheets/search';
+import { igual } from '../state/fusion';
 import {
   buscarEnDiapos,
   mismoHallazgo,
@@ -156,15 +174,38 @@ import { conEstiloDeTexto, estiloDelTexto } from './formato';
 import { encodeSlideImage } from './imagen';
 import { ObjetoPanel, type CambioDeAspecto } from './ObjetoPanel';
 import { cursorPosKey, peerName, slidePeerBoxes } from '../state/cursors';
+import { formaDe } from '../formas';
+import { CambiarForma } from '../GaleriaFormas';
+import { TiradoresForma } from '../TiradoresForma';
 import { EditorIcon } from '../icons';
 import type { EditorIconName } from '../icons';
 import { smartArtLayout } from './smartart';
 import { SubtitulosPanel } from './SubtitulosPanel';
 import { CampoAlt } from './CampoAlt';
-import { altDe, conAlt } from './textoAlt';
+import {
+  FormaSvg,
+  ImagenCaja,
+  Reflejo,
+  SHAPE_FILL,
+  SHAPE_FILL_PALETTE,
+  SHAPE_STROKE,
+  sinHalos,
+} from './caja';
+import { sanearModelo, sanitizeSlideSize } from './cargar';
+import { modeloDePase, type ModeloDePase } from './pases';
+import { reutilizar } from './reutilizar';
+import { comentariosParaLlevar } from './anclaDiapo';
+import { ReutilizarDialog, type Origen } from './ReutilizarDialog';
+import { PasesDialog } from './PasesDialog';
+import { corregirAviso, revisarDiapos, type Aviso, type Vista } from './accesibilidad';
+import { pixelesDe } from './pixeles';
+import { altDe, conAlt, conAlternativa } from './textoAlt';
+import { esLinea, HTML_FORMA_VACIA, seEscribe, textoLlano, tintaDeForma } from './textoForma';
 import { CastDialog } from './CastDialog';
 import { avisador, posicionDe, urlDeEmision } from './cast';
-import { sanitizeTracks, trackLabel, trackLangs, trackSrc } from './subtitulos';
+import { ReproductorDeMedio } from './Medio';
+import { RecortarMedio } from './RecortarMedio';
+import { sanitizeTracks, trackLangs } from './subtitulos';
 import { TemaPanel } from './TemaPanel';
 import { ProteccionPanel } from './ProteccionPanel';
 import {
@@ -199,9 +240,21 @@ import {
   mergeIntoLayout,
   patchLayout,
   removeLayout,
-  sanitizeLayouts,
+  layoutOfSlide,
 } from './disenos';
 import { diapositivaDeBloque } from './bloque';
+import {
+  borrarDiapo,
+  conSeccion,
+  moverSeccion,
+  ponerSeccion,
+  quitarSeccion,
+  quitarSecciones,
+  reorderSlides,
+  seccionesDe,
+} from './secciones';
+import { CabeceraSeccion } from './CabeceraSeccion';
+import { EsquemaPanel } from './EsquemaPanel';
 import {
   ANIM_CATEGORY,
   ANIM_INSTANT,
@@ -210,7 +263,6 @@ import {
   boxFiringAtStep,
   boxPresentAtStep,
   hiddenMask,
-  migrateSlide,
   morphDelta,
   morphPairs,
   motionEnd,
@@ -230,17 +282,24 @@ import {
   GROSOR_LAPIZ,
   alternarPausa,
   aplicarEnsayo,
+  claveDeEnsayo,
   caminoDeTrazo,
+  fmtElapsed,
   hayEnsayo,
   leerAvance,
   pasarEnsayo,
   pasoAutomatico,
   pasoDeRueda,
+  tiemposPorDiapo,
   transcurrido,
   type Cronometro,
   type Ensayo,
   type TrazoLapiz,
 } from './presentar';
+import { conNarracion, loAbrePowerPoint, narracionDe, sinNarracion } from './narracion';
+import { NarracionBarra, type Toma } from './NarracionBarra';
+import { useNarracion } from './useNarracion';
+import { MedioRechazado, subirMedio } from '../../lib/medios';
 import {
   alignBoxes,
   boundingBox,
@@ -253,21 +312,15 @@ import {
   redimensionarConGuias,
 } from './organize';
 import type { AlignEdge, AlignRef, ContextoGuias, ZOrderOp } from './organize';
+import { combinarCajas, seCombina } from './combinar';
 import {
   arrowHead,
   connectorRoute,
   pruneConnectors,
+  reanclarConectores,
   remapConnectorIds,
-  sanitizeConnectors,
 } from './connector';
 import type { ConnEnd, CRect } from './connector';
-import {
-  cylinderBodyPath,
-  cylinderDims,
-  cylinderSeamPath,
-  polygonAttr,
-  polygonPoints,
-} from './shapes';
 import {
   CONTENT_PALETTE,
   HIGHLIGHT_PALETTE,
@@ -279,14 +332,14 @@ import {
 // hoja (clean-room, ya validadas): un gráfico de diapositiva NO reimplementa
 // esa lógica, solo dibuja marcas que LLENAN su caja (a diferencia de la tarjeta
 // fija de 320 px de sheets/Chart.tsx, inservible dentro de una caja redimensionable).
-import { MarcasSvg } from '../sheets/Chart';
+import { MarcasSvg } from '../sheets/MarcasSvg';
+import { AspectoDelGrafico } from './AspectoDelGrafico';
 import {
   CHART_MUTED,
-  CHART_SERIES,
   claseDeGrafico,
-  colorDeSerie,
+  CLASES_DE_GRAFICO,
   escenaDeGrafico,
-  slideChartData,
+  ROTULO_DE_CLASE,
   tipoDeClase,
   tituloDeGrafico,
 } from './grafico';
@@ -297,7 +350,6 @@ import '../canvas/superficies.css';
 import {
   CONNECTOR_KINDS_UI,
   SLIDE_LAYOUTS,
-  SLIDE_SHAPES,
   SMARTART_LAYOUTS,
   esManejadorDeDiapos,
   esManejadorMovilDeDiapos,
@@ -306,6 +358,7 @@ import {
   publicarSeleccion,
   publicarTamano,
   publicarDiapositivas,
+  publicarRevisor,
   registrarAccionesMovilDeDiapos,
   registrarComandosDeDiapos,
   safeMediaSrc,
@@ -318,7 +371,6 @@ import {
 export {
   CONNECTOR_KINDS_UI,
   SLIDE_LAYOUTS,
-  SLIDE_SHAPES,
   SMARTART_LAYOUTS,
   dispatchSlidesCommand,
   getSlidesLayouts,
@@ -355,6 +407,11 @@ const GIRO_OPS: Record<string, number | null> = {
   'rot-reset': null,
 };
 
+/** Combinar formas: «merge-union», «merge-subtract»… */
+const MERGE_OPS: Record<string, Combinacion> = Object.fromEntries(
+  COMBINACIONES.map((op) => [`merge-${op}`, op]),
+);
+
 const CONNECTOR_KIND_SET = new Set<ConnectorKind>(['straight', 'elbow', 'curved']);
 const connectorTypeOptions = (t: DocsT): { value: string; label: string }[] =>
   CONNECTOR_KINDS_UI.map((c) => ({ value: c.kind, label: t(c.labelKey) }));
@@ -385,14 +442,6 @@ const defaultSmartArtItems = (layout: SmartArtLayout, t: DocsT): SmartArtItem[] 
       return n('slides.smartart.sample.item', 3);
   }
 };
-
-/** Transiciones de entrada (select de la mini-barra; ausente en el modelo = 'none'). */
-const TRANSITION_OPTIONS: { value: SlideTransition; labelKey: DocsKey }[] = [
-  { value: 'none', labelKey: 'slides.trans.none' },
-  { value: 'fade', labelKey: 'slides.trans.fade' },
-  { value: 'slide', labelKey: 'slides.trans.slide' },
-  { value: 'morph', labelKey: 'slides.trans.morph' },
-];
 
 /* ---------- Animaciones de caja (fase Slides-Animación avanzada) ----------
  * Rótulos por efecto/categoría/disparador para la UI. La categoría de un efecto
@@ -453,19 +502,9 @@ const effectOptionsOf = (cat: SlideAnimCategory, t: DocsT): { value: string; lab
     label: t(ANIM_EFFECT_LABEL[k]),
   }));
 
-/** Los gráficos que se eligen (un tipo o su variante), con los MISMOS rótulos que el
- *  gráfico de la hoja: un gráfico de barras se llama igual en toda la suite. */
-const CHART_TYPE_LABEL: Record<ClaseGrafico, DocsKey> = {
-  bar: 'chart.kind.bar',
-  barh: 'chart.kind.hbar',
-  line: 'chart.kind.line',
-  area: 'chart.kind.area',
-  pie: 'chart.kind.pie',
-  doughnut: 'chart.kind.doughnut',
-};
-const CHART_TYPES = new Set<ClaseGrafico>(['bar', 'barh', 'line', 'area', 'pie', 'doughnut']);
+/** Los gráficos que se eligen: un tipo o su variante. */
 const chartTypeOptions = (t: DocsT): { value: string; label: string }[] =>
-  [...CHART_TYPES].map((k) => ({ value: k, label: t(CHART_TYPE_LABEL[k]) }));
+  CLASES_DE_GRAFICO.map((k) => ({ value: k, label: t(ROTULO_DE_CLASE[k]) }));
 
 /** Datos de arranque de un gráfico nuevo: 1.ª fila cabecera, 1.ª columna rótulos. */
 const DEFAULT_CHART_GRID: string[][] = [
@@ -485,6 +524,8 @@ const STAGE_W = 960;
 const STAGE_H = 540;
 /** Ancho de la miniatura del carril (§7.2: caja 128×72 en 16:9). */
 const THUMB_W = 128;
+/** Ancho del carril cuando enseña el esquema en vez de las miniaturas. */
+const ESQUEMA_W = 320;
 /** Aire alrededor del escenario al auto-encajar. */
 const FIT_GAP = 64;
 
@@ -505,24 +546,7 @@ const PRESET_ASPECT: Record<'16:9' | '4:3', number> = { '16:9': 16 / 9, '4:3': 4
 const MIN_ASPECT = 0.2;
 const MAX_ASPECT = 5;
 
-/** Sanea el tamaño del lienzo (JSON ya parseado, frontera de confianza): preset
- *  válido y, en 'custom', ancho/alto finitos > 0 con unidad px/cm. Devuelve
- *  `undefined` para 16:9 y para lo inválido (por defecto 16:9; JSON limpio: «sin
- *  tamaño = 16:9»). Pura y exportada para bun test. */
-export function sanitizeSlideSize(raw: unknown): SlideSize | undefined {
-  if (!raw || typeof raw !== 'object') return undefined;
-  const o = raw as Record<string, unknown>;
-  if (o['preset'] === '4:3') return { preset: '4:3' };
-  if (o['preset'] === 'custom') {
-    const num = (v: unknown): number | null =>
-      typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : null;
-    const w = num(o['w']);
-    const h = num(o['h']);
-    if (w === null || h === null) return undefined; // custom sin dimensiones = 16:9
-    return { preset: 'custom', w, h, unit: o['unit'] === 'cm' ? 'cm' : 'px' };
-  }
-  return undefined; // '16:9' o desconocido = por defecto (sin campo)
-}
+export { sanitizeSlideSize };
 
 /** Proporción efectiva (ancho/alto) del lienzo, topada a un rango sano. Ausente
  *  = 16:9. Pura y exportada para bun test. */
@@ -550,12 +574,6 @@ const TOLERANCIA_GUIA_PX = 6;
  * envuelve añade poco más; por encima, el autosave se pierde entero. */
 const MODEL_MAX_CHARS = 900_000;
 
-/** Relleno/borde por defecto de las formas (slate y tinta de CONTENT_PALETTE:
- * sobrios y con contraste AA sobre el folio blanco). */
-const SHAPE_FILL = CONTENT_PALETTE[1];
-const SHAPE_STROKE = CONTENT_PALETTE[0];
-/** Paleta de relleno: la de contenido con «sin relleno» en vez de blanco puro. */
-const SHAPE_FILL_PALETTE = CONTENT_PALETTE.map((c) => (c === '#FFFFFF' ? 'transparent' : c));
 /** Tinta del contenido sobre papel blanco (negro de marca de CONTENT_PALETTE, §5). */
 const INK = CONTENT_PALETTE[0];
 /** Ctrl/⌘+D sobre la tira de diapositivas: duplicar la enfocada. Pura, para probarla. */
@@ -688,7 +706,8 @@ const BOX_CSS = `
 .sytue-slidebox h2 { font-size: 30px; font-weight: 600; margin: 0; }
 .sytue-slidebox h3 { font-size: 24px; font-weight: 600; margin: 0; }
 .sytue-slidebox p { font-size: 20px; margin: 0 0 0.3em; }
-.sytue-slidebox ul, .sytue-slidebox ol { font-size: 20px; margin: 0 0 0.3em; padding-left: 1.2em; }
+/* \`revert\` devuelve la viñeta y el número que quita el reset global, como en el folio. */
+.sytue-slidebox ul, .sytue-slidebox ol { font-size: 20px; margin: 0 0 0.3em; padding-left: 1.2em; list-style: revert; }
 /* Una tabla del editor no trae estilo: sin esto no se le ven las celdas. La importada de un
  * fichero dice el suyo (con su border-collapse), y ahí solo se pinta el borde que trae. */
 .sytue-slidebox table { border-collapse: collapse; width: 100%; table-layout: fixed; margin: 0 0 0.3em; }
@@ -1004,16 +1023,6 @@ export function presentCommand(
   return { cmd: target === 'exit' ? { kind: 'exit' } : { kind: 'go', to: target }, digits: '' };
 }
 
-/** Duración transcurrida (ms) → «M:SS» o «H:MM:SS» para el cronómetro del
- *  moderador. Negativa → 0:00. Pura y exportada para bun test. */
-export function fmtElapsed(ms: number): string {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const s = String(total % 60).padStart(2, '0');
-  const m = Math.floor(total / 60) % 60;
-  const h = Math.floor(total / 3600);
-  return h > 0 ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`;
-}
-
 /** Índice destino (0-based, con topes) de un enlace de acción de caja al hacer
  *  clic en presentación; `null` si el destino no es válido. `idx`/`last` son la
  *  diapositiva actual y la última (0-based). Los destinos relativos saltan las
@@ -1077,17 +1086,6 @@ export function toggleSlideHidden(slides: Slide[], i: number): Slide[] {
   });
 }
 
-/** Mueve la diapositiva `from` a la posición `to` sin mutar (misma identidad
- * de objetos: la activa se sigue con findIndex). Con `from` fuera de rango
- * devuelve el array original. Pura y exportada para bun test. */
-export function reorderSlides(slides: Slide[], from: number, to: number): Slide[] {
-  const out = [...slides];
-  const [moved] = out.splice(from, 1);
-  if (!moved) return slides;
-  out.splice(to, 0, moved);
-  return out;
-}
-
 /* ---------- Patrón de diapositiva (slide master) ----------
  * Un `master` opcional en el modelo aporta cajas que se pintan DETRÁS de las de
  * cada diapositiva (logo, pie, número de página). Sin master = comportamiento
@@ -1105,17 +1103,14 @@ export function substituteMasterFields(html: string, n: number, total: number): 
   return html.replace(FIELD_TOTAL, String(total)).replace(FIELD_N, String(n));
 }
 
-/** El diseño de la diapositiva `index`, si lo lleva y existe. */
-function layoutOfSlide(model: SlidesModel, index: number): SlideLayout | undefined {
-  const id = model.slides[index]?.layout;
-  return id ? model.master?.layouts?.find((l) => l.id === id) : undefined;
-}
-
 /** Cajas del patrón resueltas para la diapositiva `index` (0-based), con {n}/{total} ya
  *  sustituidos: las del patrón (salvo que su diseño lo oculte) y, encima, las formas de su
  *  diseño. Vacío si la diapositiva lo oculta (hideMaster), que oculta las dos cosas, como
  *  PowerPoint. Pura y exportada para bun test. */
-export function masterBoxesFor(model: SlidesModel, index: number): SlideBox[] {
+export function masterBoxesFor(
+  model: SlidesModel & Partial<Pick<ModeloDePase, 'numeros' | 'total'>>,
+  index: number,
+): SlideBox[] {
   const slide = model.slides[index];
   if (!slide || slide.hideMaster) return [];
   const layout = layoutOfSlide(model, index);
@@ -1123,10 +1118,11 @@ export function masterBoxesFor(model: SlidesModel, index: number): SlideBox[] {
     ...(layout?.hideMaster ? [] : (model.master?.boxes ?? [])),
     ...(layout?.decor ?? []),
   ];
-  const n = index + 1;
-  const total = model.slides.length;
+  // En una presentación personalizada, los de la entera.
+  const n = model.numeros?.[index] ?? index + 1;
+  const total = model.total ?? model.slides.length;
   return boxes.map((b) =>
-    !b.kind || b.kind === 'text' ? { ...b, html: substituteMasterFields(b.html, n, total) } : b,
+    seEscribe(b) ? { ...b, html: substituteMasterFields(b.html, n, total) } : b,
   );
 }
 
@@ -1155,27 +1151,24 @@ export function resolveSlideBoxes(model: SlidesModel, index: number): SlideBox[]
 /** Rótulo legible de una caja (panel de animaciones y `aria-label` del marco).
  *  Exportado para test/slides-alt.test.ts. */
 export function boxLabel(t: DocsT, b: SlideBox): string {
-  if (b.kind === 'image') {
-    // Con texto alternativo, la imagen se nombra por lo que muestra y no por su tipo
-    // (marco del escenario y panel de animaciones), recortada como el texto de abajo.
-    const alt = altDe(b);
-    if (alt === '') return t('slides.box.image');
+  // Con texto alternativo, una caja se nombra por lo que muestra y no por su tipo (marco del
+  // escenario y panel de animaciones), recortada como el texto de abajo. Si lleva texto, manda él.
+  const alt = seEscribe(b) && textoLlano(b.html) !== '' ? '' : altDe(b);
+  if (alt !== '') {
     // Por caracteres y no por unidades UTF-16 (un emoji no se parte), como `rotuloAlt` de Fyne.
     const cs = Array.from(alt);
     return cs.length > 30 ? `${cs.slice(0, 29).join('')}…` : alt;
   }
+  if (b.kind === 'image') return t('slides.box.image');
   if (b.kind === 'media')
     return t(b.mediaType === 'audio' ? 'slides.box.audio' : 'slides.box.video');
   if (b.kind === 'chart') return t('slides.box.chart');
   if (b.kind === 'smartart') return t('slides.box.smartart');
-  if (b.kind === 'shape') {
-    const forma = SLIDE_SHAPES.find((s) => s.id === b.shape);
+  const text = textoLlano(b.html);
+  if (b.kind === 'shape' && text === '') {
+    const forma = formaDe(b.shape);
     return forma ? t(forma.labelKey) : t('slides.box.shape');
   }
-  const text = b.html
-    .replace(/<[^>]*>/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
   return text === '' ? t('slides.textBox') : text.length > 30 ? `${text.slice(0, 29)}…` : text;
 }
 
@@ -1186,11 +1179,14 @@ export { parseChartCell, slideChartData } from './grafico';
 
 function SlideChartView({
   chart,
+  alt,
   vw,
   vh,
   style,
 }: {
   chart: SlideChart;
+  /** Su texto alternativo; vacío, qué clase de gráfico es y su título. */
+  alt: string;
   vw: number;
   vh: number;
   style: CSSProperties;
@@ -1207,14 +1203,14 @@ function SlideChartView({
       </div>
     );
   }
-  const kind = t(CHART_TYPE_LABEL[claseDeGrafico(chart)]);
+  const kind = t(ROTULO_DE_CLASE[claseDeGrafico(chart)]);
   const titulo = tituloDeGrafico(chart);
   return (
     <svg
       class="pointer-events-none h-full w-full select-none"
       viewBox={`0 0 ${Math.round(vw * 100) / 100} ${Math.round(vh * 100) / 100}`}
       role="img"
-      aria-label={`${t('slides.chart.aria', { kind })}${titulo === '' ? '' : `: ${titulo}`}`}
+      aria-label={alt || `${t('slides.chart.aria', { kind })}${titulo === '' ? '' : `: ${titulo}`}`}
       style={style}
     >
       <MarcasSvg marks={marcas} />
@@ -1242,11 +1238,13 @@ const SMARTART_ARIA: Record<SmartArtLayout, DocsKey> = {
 
 function SmartArtView({
   smart,
+  alt,
   vw,
   vh,
   style,
 }: {
   smart: SlideSmartArt;
+  alt: string;
   vw: number;
   vh: number;
   style: CSSProperties;
@@ -1278,7 +1276,7 @@ function SmartArtView({
       class="pointer-events-none h-full w-full select-none"
       viewBox={`0 0 ${cpx(vw)} ${cpx(vh)}`}
       role="img"
-      aria-label={t('smartart.aria', { kind: t(SMARTART_ARIA[layout]) })}
+      aria-label={alt || t('smartart.aria', { kind: t(SMARTART_ARIA[layout]) })}
       style={style}
     >
       {/* Conectores primero (por debajo de los nodos). */}
@@ -1398,72 +1396,6 @@ function SmartArtView({
 
 const TEXT_BOX_CLASS = 'sytue-slidebox h-full w-full overflow-hidden px-1 outline-none';
 
-/** Lo que mide cada imagen ya cargada: para recortarla hay que saberlo, y una imagen
- *  incrustada se pinta en varios sitios (escenario, miniatura, presentación). */
-const medidasDeImagen = new Map<string, { w: number; h: number }>();
-const MEDIDAS_MAX = 60;
-
-function recordarMedidas(src: string, w: number, h: number): void {
-  if (medidasDeImagen.size >= MEDIDAS_MAX) medidasDeImagen.clear();
-  medidasDeImagen.set(src, { w, h });
-}
-
-/** Una imagen con recorte: una ventana del tamaño de lo que se ve y, dentro, la imagen
- *  entera desplazada. El original no se toca. */
-function ImagenRecortada({
-  box,
-  crop,
-  sh,
-  style,
-}: {
-  box: SlideBox;
-  crop: ImageCrop;
-  sh: number;
-  style: CSSProperties;
-}): JSX.Element {
-  const src = box.src ?? '';
-  const [nat, setNat] = useState(() => medidasDeImagen.get(src) ?? null);
-  const e = encuadre(
-    nat ?? { w: 1, h: 1 },
-    { w: (box.w / 100) * STAGE_W, h: (box.h / 100) * sh },
-    crop,
-  );
-  return (
-    <div class="pointer-events-none relative h-full w-full" style={style}>
-      <div
-        class="absolute overflow-hidden"
-        style={{
-          left: `${e.ventana.x}px`,
-          top: `${e.ventana.y}px`,
-          width: `${e.ventana.w}px`,
-          height: `${e.ventana.h}px`,
-          // Hasta saber cuánto mide no se pinta: saldría un instante deformada.
-          ...(nat ? {} : { visibility: 'hidden' }),
-        }}
-      >
-        <img
-          src={src}
-          alt={altDe(box)}
-          draggable={false}
-          class="absolute max-w-none select-none"
-          style={{
-            left: `${e.imagen.x}px`,
-            top: `${e.imagen.y}px`,
-            width: `${e.imagen.w}px`,
-            height: `${e.imagen.h}px`,
-          }}
-          onLoad={(ev) => {
-            const { naturalWidth: w, naturalHeight: h } = ev.currentTarget;
-            if (w <= 0 || h <= 0) return;
-            recordarMedidas(src, w, h);
-            setNat({ w, h });
-          }}
-        />
-      </div>
-    </div>
-  );
-}
-
 interface TextEdit {
   boxId: string;
   onMouseDown: (e: MouseEvent) => void;
@@ -1535,306 +1467,42 @@ function MediaPlaceholder({
   );
 }
 
-/** Audio con sus subtítulos: un `<audio>` no pinta pistas de texto, así que se leen las de
- *  su `<track>` y la línea activa se escribe debajo del reproductor (como texto, nunca
- *  como HTML). Con varias pistas, un selector (la de por defecto o la primera al empezar). */
-function AudioConSubtitulos(props: {
-  box: SlideBox;
-  controls: boolean;
-  autoplay: boolean;
-  loop: boolean;
-}): JSX.Element {
-  const t = useT();
-  const tracks = sanitizeTracks(props.box.tracks);
-  const [lang, setLang] = useState((tracks.find((x) => x.default) ?? tracks[0])?.lang ?? '');
-  const [cue, setCue] = useState('');
-  const ref = useRef<HTMLAudioElement>(null);
-  useEffect(() => {
-    const list = Array.from(ref.current?.textTracks ?? []);
-    for (const tt of list) tt.mode = tt.language === lang ? 'hidden' : 'disabled';
-    const tt = list.find((x) => x.language === lang);
-    if (!tt) {
-      setCue('');
-      return;
-    }
-    const on = (): void =>
-      setCue(
-        Array.from(tt.activeCues ?? [])
-          .map((c) => ('text' in c ? String(c.text) : ''))
-          .join('\n')
-          .replace(/<[^>]*>/g, ''),
-      );
-    tt.addEventListener('cuechange', on);
-    on();
-    return () => tt.removeEventListener('cuechange', on);
-  }, [lang, tracks.length]);
-  return (
-    <div class="flex h-full w-full flex-col items-center justify-center gap-1">
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption -- las pistas van en los <track> de abajo */}
-      <audio
-        ref={ref}
-        src={props.box.src ?? ''}
-        class="w-full max-w-full"
-        controls={props.controls}
-        autoPlay={props.autoplay}
-        loop={props.loop}
-      >
-        {tracks.map((tr) => (
-          <track
-            key={tr.lang}
-            kind="subtitles"
-            srcLang={tr.lang}
-            label={trackLabel(tr)}
-            src={trackSrc(tr.vtt)}
-          />
-        ))}
-      </audio>
-      <div class="flex min-h-5 items-center gap-2">
-        {tracks.length > 1 && (
-          <select
-            class="border-border bg-surface text-text h-6 rounded-sm border px-1 text-xs"
-            aria-label={t('slides.subs')}
-            value={lang}
-            onChange={(e) => setLang(e.currentTarget.value)}
-          >
-            <option value="">{t('slides.subs.off')}</option>
-            {tracks.map((tr) => (
-              <option key={tr.lang} value={tr.lang}>
-                {trackLabel(tr)}
-              </option>
-            ))}
-          </select>
-        )}
-        <span aria-live="off" class="text-center text-sm whitespace-pre-line">
-          {cue}
-        </span>
-      </div>
-    </div>
-  );
-}
-
-/** Una forma como SVG en px del escenario (el viewBox iguala el tamaño real de la caja a
- *  escala 1): trazos uniformes sin distorsión, sin degradados ni defs. Un borde más grueso
- *  que el de serie mete el dibujo hacia dentro para no salirse de la caja. */
-function FormaSvg({
-  b,
-  w,
-  h,
-  style,
-}: {
-  b: SlideBox;
-  w: number;
-  h: number;
-  style: CSSProperties;
-}): JSX.Element {
-  const grosor = grosorDe(b.strokeWidth, grosorDeSerie(b.shape));
-  const e = margenDeTrazo(grosor);
-  const trazo = {
-    stroke: b.stroke ?? SHAPE_STROKE,
-    'stroke-width': grosor,
-    'stroke-dasharray': rayasDe(b.dash, grosor),
-  };
-  const fill = b.fill ?? SHAPE_FILL;
-  const dibujo = (): JSX.Element => {
-    if (b.shape === 'line' || b.shape === 'arrow') {
-      const x0 = Math.max(2, grosor / 2);
-      // Un extremo redondeado se comería los huecos de un trazo discontinuo.
-      const cabo = b.dash ? 'butt' : 'round';
-      const k = Math.max(1, grosor / 3);
-      return (
-        <>
-          <line x1={x0} y1={h / 2} x2={w - x0} y2={h / 2} {...trazo} stroke-linecap={cabo} />
-          {b.shape === 'arrow' && (
-            <path
-              d={`M${w - x0 - 12 * k} ${h / 2 - 7 * k} L${w - x0} ${h / 2} L${w - x0 - 12 * k} ${h / 2 + 7 * k}`}
-              fill="none"
-              stroke={trazo.stroke}
-              stroke-width={grosor}
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-          )}
-        </>
-      );
-    }
-    const iw = Math.max(1, w - 2 * e);
-    const ih = Math.max(1, h - 2 * e);
-    if (b.shape === 'ellipse')
-      return (
-        <ellipse
-          cx={w / 2}
-          cy={h / 2}
-          rx={Math.max(1, iw / 2 - 1)}
-          ry={Math.max(1, ih / 2 - 1)}
-          fill={fill}
-          {...trazo}
-        />
-      );
-    if (b.shape === 'cylinder') {
-      const cyl = cylinderDims(iw, ih);
-      return (
-        <g transform={e > 0 ? `translate(${e} ${e})` : undefined}>
-          <path d={cylinderBodyPath(cyl)} fill={fill} {...trazo} stroke-linejoin="round" />
-          <path d={cylinderSeamPath(cyl)} fill="none" {...trazo} stroke-linecap="round" />
-        </g>
-      );
-    }
-    // Triángulo, rombo, pentágono, hexágono, estrella y bocadillo: sus vértices.
-    const poly = polygonPoints(b.shape ?? 'rect', iw, ih).map(([x, y]): [number, number] => [
-      x + e,
-      y + e,
-    ]);
-    if (poly.length > 0)
-      return <polygon points={polygonAttr(poly)} fill={fill} {...trazo} stroke-linejoin="round" />;
-    return (
-      <rect
-        x={1 + e}
-        y={1 + e}
-        width={Math.max(1, iw - 2)}
-        height={Math.max(1, ih - 2)}
-        fill={fill}
-        {...trazo}
-      />
-    );
-  };
-  return (
-    <svg
-      class="pointer-events-none h-full w-full"
-      viewBox={`0 0 ${w} ${h}`}
-      preserveAspectRatio="none"
-      aria-hidden="true"
-      style={style}
-    >
-      {dibujo()}
-    </svg>
-  );
-}
-
 /** `sh` = alto efectivo del escenario (stageHeight): fija el aspecto del viewBox
  *  de gráfico/diagrama/forma para que no se deformen al cambiar de proporción.
  *  `present`: en el modo presentación los medios se pintan como reproductor real
  *  (<video>/<audio> con controles); en el escenario/miniaturas, como marcador.
  *  Exportado para las pruebas (test/slides-alt.test.ts). */
-export function renderBox(
+/** La tinta de la diapositiva que se pinta, para el texto de sus formas (`tintaDeForma`). */
+const TintaDiapo = createContext<string>(INK);
+
+/** El HTML de una caja: el bloque que se lee o, con `edit`, el que se escribe. */
+function bloqueDeTexto(
   t: DocsT,
-  b: SlideBox,
-  sh: number,
+  html: string,
+  style: CSSProperties,
   edit?: TextEdit,
-  present = false,
+  extra = '',
 ): JSX.Element {
-  // Opacidad, sombra y volteo: del contenido, no del marco (slides/estilo.ts).
-  const estilo: CSSProperties = estiloContenido(b);
-  if (b.kind === 'image') {
-    const crop = recorteDe(b);
-    // La clave por origen rehace la imagen al reemplazarla: sus medidas son otras.
-    if (crop) return <ImagenRecortada key={b.src} box={b} crop={crop} sh={sh} style={estilo} />;
-    return (
-      <img
-        src={b.src ?? ''}
-        alt={altDe(b)}
-        draggable={false}
-        class="pointer-events-none h-full w-full object-contain select-none"
-        style={estilo}
-      />
-    );
-  }
-  if (b.kind === 'media') {
-    const isAudio = b.mediaType === 'audio';
-    if (!present) return <MediaPlaceholder box={b} sh={sh} style={estilo} />;
-    const controls = b.controls !== false; // ausente = con controles
-    const autoplay = b.autoplay === true;
-    const loop = b.loop === true;
-    const tracks = sanitizeTracks(b.tracks);
-    // El envoltorio corta la propagación de click/mousedown para que USAR el
-    // reproductor no pase de diapositiva ni el overlay le robe el foco (esos son
-    // los eventos que el overlay escucha). El mazo se sigue recorriendo con teclado.
-    return (
-      // eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions -- técnico: aislar el reproductor del overlay
-      <div
-        class="h-full w-full"
-        style={estilo}
-        onMouseDown={(e) => e.stopPropagation()}
-        onClick={(e) => e.stopPropagation()}
-      >
-        {isAudio ? (
-          tracks.length > 0 ? (
-            <AudioConSubtitulos box={b} controls={controls} autoplay={autoplay} loop={loop} />
-          ) : (
-            <div class="grid h-full w-full place-items-center">
-              {/* eslint-disable-next-line jsx-a11y/media-has-caption -- medio insertado por el usuario sin subtítulos */}
-              <audio
-                src={b.src ?? ''}
-                class="w-full max-w-full"
-                controls={controls}
-                autoPlay={autoplay}
-                loop={loop}
-              />
-            </div>
-          )
-        ) : (
-          // eslint-disable-next-line jsx-a11y/media-has-caption -- sin subtítulos, o con ellos en los <track>
-          <video
-            src={b.src ?? ''}
-            poster={b.poster}
-            class="h-full w-full object-contain"
-            controls={controls}
-            autoPlay={autoplay}
-            muted={autoplay}
-            loop={loop}
-            playsInline
-          >
-            {tracks.map((tr) => (
-              <track
-                key={tr.lang}
-                kind="subtitles"
-                srcLang={tr.lang}
-                label={trackLabel(tr)}
-                src={trackSrc(tr.vtt)}
-                default={tr.default === true}
-              />
-            ))}
-          </video>
-        )}
-      </div>
-    );
-  }
-  if (b.kind === 'chart') {
-    if (!b.chart) return <div class="h-full w-full" />;
-    return (
-      <SlideChartView
-        chart={b.chart}
-        vw={(b.w / 100) * STAGE_W}
-        vh={(b.h / 100) * sh}
-        style={estilo}
-      />
-    );
-  }
-  if (b.kind === 'smartart') {
-    if (!b.smartart) return <div class="h-full w-full" />;
-    return (
-      <SmartArtView
-        smart={b.smartart}
-        vw={(b.w / 100) * STAGE_W}
-        vh={(b.h / 100) * sh}
-        style={estilo}
-      />
-    );
-  }
-  if (b.kind === 'shape') {
-    return <FormaSvg b={b} w={(b.w / 100) * STAGE_W} h={(b.h / 100) * sh} style={estilo} />;
-  }
-  const delTexto: CSSProperties = { ...estilo, ...estiloTexto(b) };
+  const clase = TEXT_BOX_CLASS + extra;
+  // El MathML vive en la sombra de cada ecuación, fuera del HTML que se guarda.
+  const alMontar = html.includes(ATRIBUTO_ECUACION)
+    ? (el: HTMLElement | null): void => {
+        if (el) pintarEcuaciones(el);
+      }
+    : undefined;
   if (!edit) {
     return (
       <div
-        class={TEXT_BOX_CLASS}
-        style={delTexto}
-        dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(b.html) }}
+        {...(alMontar ? { ref: alMontar } : {})}
+        class={clase}
+        style={style}
+        dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(html) }}
       />
     );
   }
   return (
     <div
+      {...(alMontar ? { ref: alMontar } : {})}
       data-slidebox={edit.boxId}
       contentEditable
       role="textbox"
@@ -1842,13 +1510,78 @@ export function renderBox(
       aria-multiline="true"
       aria-label={t('slides.textBox')}
       lang="es"
-      class={TEXT_BOX_CLASS}
-      style={delTexto}
-      dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(b.html) }}
+      class={clase}
+      style={style}
+      dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(html) }}
       onMouseDown={edit.onMouseDown}
       onDblClick={edit.onDblClick}
     />
   );
+}
+
+/** El texto de una forma, encima de ella y a media altura. No se voltea con la forma. */
+function TextoDeForma({ t, b, edit }: { t: DocsT; b: SlideBox; edit?: TextEdit }): JSX.Element {
+  const tinta = useContext(TintaDiapo);
+  const o = opacidadDe(b);
+  const vacia = textoLlano(b.html) === '';
+  return bloqueDeTexto(
+    t,
+    vacia ? HTML_FORMA_VACIA : b.html,
+    {
+      ...estiloTexto({ valign: 'middle' }),
+      color: tintaDeForma(b.fill, tinta),
+      ...(o < 1 ? { opacity: o } : {}),
+    },
+    edit,
+    // Sin escribir, el cuerpo de la forma sigue siendo de su marco: se arrastra por él.
+    ` absolute inset-0${edit ? '' : ' pointer-events-none'}`,
+  );
+}
+
+export function renderBox(
+  t: DocsT,
+  b: SlideBox,
+  sh: number,
+  edit?: TextEdit,
+  present = false,
+): JSX.Element {
+  if (b.reflect !== undefined && seVoltea(b)) {
+    const { reflect, ...original } = b;
+    return (
+      <>
+        {renderBox(t, original, sh, edit, present)}
+        <Reflejo v={reflect}>{renderBox(t, sinHalos(b), sh, undefined, present)}</Reflejo>
+      </>
+    );
+  }
+  // Opacidad, sombra y volteo: del contenido, no del marco (slides/estilo.ts).
+  const estilo: CSSProperties = estiloContenido(b);
+  const w = (b.w / 100) * STAGE_W;
+  const h = (b.h / 100) * sh;
+  if (b.kind === 'image') return <ImagenCaja box={b} w={w} h={h} style={estilo} />;
+  if (b.kind === 'media') {
+    if (!present) return <MediaPlaceholder box={b} sh={sh} style={estilo} />;
+    return <ReproductorDeMedio box={b} style={estilo} />;
+  }
+  if (b.kind === 'chart') {
+    if (!b.chart) return <div class="h-full w-full" />;
+    return <SlideChartView chart={b.chart} alt={altDe(b)} vw={w} vh={h} style={estilo} />;
+  }
+  if (b.kind === 'smartart') {
+    if (!b.smartart) return <div class="h-full w-full" />;
+    return <SmartArtView smart={b.smartart} alt={altDe(b)} vw={w} vh={h} style={estilo} />;
+  }
+  if (b.kind === 'shape') {
+    const forma = <FormaSvg b={b} w={w} h={h} style={estilo} />;
+    if (!edit && textoLlano(b.html) === '') return forma;
+    return (
+      <>
+        {forma}
+        <TextoDeForma t={t} b={b} {...(edit ? { edit } : {})} />
+      </>
+    );
+  }
+  return bloqueDeTexto(t, b.html, { ...estilo, ...estiloTexto(b) }, edit);
 }
 
 /** Posición/tamaño de la caja dentro del lienzo 16:9 (mismo estilo en todos los
@@ -2061,11 +1794,14 @@ function PresenterSlide({
   step,
   w,
   index,
+  lisa = false,
 }: {
   model: SlidesModel;
   slide: Slide;
   step: number;
   w: number;
+  /** Sin el marco de miniatura: es la que sale, a tamaño real, durante una transición. */
+  lisa?: boolean;
   /** Índice 0-based de la diapositiva (resuelve los campos {n}/{total} del patrón). */
   index: number;
 }): JSX.Element {
@@ -2083,8 +1819,7 @@ function PresenterSlide({
         width: `${w}px`,
         height: `${h}px`,
         overflow: 'hidden',
-        borderRadius: '4px',
-        boxShadow: 'var(--editor-page-shadow)',
+        ...(lisa ? {} : { borderRadius: '4px', boxShadow: 'var(--editor-page-shadow)' }),
       }}
     >
       <div
@@ -2099,21 +1834,23 @@ function PresenterSlide({
           color: vis.ink,
         }}
       >
-        {/* Patrón (slide master) detrás, siempre visible, con las formas del diseño. */}
-        {masterBoxesFor(model, index).map((b) => (
-          <div key={`m-${b.id}`} class="absolute" style={boxPos(b)}>
-            {renderBox(t, b, sh)}
-          </div>
-        ))}
-        <ConnectorLayer connectors={layoutConnectorsFor(model, index)} boxes={[]} sh={sh} />
-        {slide.boxes
-          .filter((b) => boxPresentAtStep(byBox.get(b.id) ?? [], step))
-          .map((b) => (
-            <div key={b.id} class="absolute" style={boxPos(b)}>
+        <TintaDiapo.Provider value={vis.ink}>
+          {/* Patrón (slide master) detrás, siempre visible, con las formas del diseño. */}
+          {masterBoxesFor(model, index).map((b) => (
+            <div key={`m-${b.id}`} class="absolute" style={boxPos(b)}>
               {renderBox(t, b, sh)}
             </div>
           ))}
-        <ConnectorLayer connectors={slide.connectors ?? []} boxes={slide.boxes} sh={sh} />
+          <ConnectorLayer connectors={layoutConnectorsFor(model, index)} boxes={[]} sh={sh} />
+          {slide.boxes
+            .filter((b) => boxPresentAtStep(byBox.get(b.id) ?? [], step))
+            .map((b) => (
+              <div key={b.id} class="absolute" style={boxPos(b)}>
+                {renderBox(t, b, sh)}
+              </div>
+            ))}
+          <ConnectorLayer connectors={slide.connectors ?? []} boxes={slide.boxes} sh={sh} />
+        </TintaDiapo.Provider>
       </div>
     </div>
   );
@@ -2503,7 +2240,7 @@ function CuadriculaPresentando({
       >
         {vistas.map(({ s, i }) => (
           <button
-            key={s.id}
+            key={i} // una presentación personalizada puede repetir diapositiva
             type="button"
             aria-label={t('slides.link.goTo', { n: i + 1 })}
             aria-current={i === cur}
@@ -2576,6 +2313,14 @@ function PresentButton({
   );
 }
 
+/** Lo que hace el editor con lo que se graba al presentar. */
+interface Narrar {
+  /** ¿Está la diapositiva protegida para quien graba? */
+  bloqueada: (slideId: string) => boolean;
+  guardar: (slideId: string, t: Toma) => void;
+  borrar: (slideId: string) => void;
+}
+
 function Presentation(props: {
   model: SlidesModel;
   start: number;
@@ -2587,6 +2332,10 @@ function Presentation(props: {
   /** Es un ensayo: se cronometra cada diapositiva y, al salir, se entregan los ms de cada
    *  una (por id). Mientras se ensaya nada avanza solo. */
   onRehearsed?: (ms: Readonly<Record<string, number>>) => void;
+  /** El documento, de donde sale la voz de cada diapositiva. */
+  docId: string;
+  /** Se está grabando la narración: lo que se hace con cada toma. Mientras, nada avanza solo. */
+  narrar?: Narrar;
 }): JSX.Element {
   const t = useT();
   const { notify } = useToast();
@@ -2652,6 +2401,18 @@ function Presentation(props: {
   const [dir, setDir] = useState<1 | -1>(1);
   /** Diapositiva de la que venimos (para el morph: interpola desde sus cajas). */
   const [prevIdx, setPrevIdx] = useState(props.start);
+  /** El último cambio de diapositiva —la que sale (ninguna al abrir), en qué paso estaba y el
+   *  sentido— y el último que ya acabó su transición: mientras no coinciden, la que sale se
+   *  sigue dibujando. */
+  const [cambio, setCambio] = useState<{ sale: number | null; paso: number; dir: 1 | -1 }>({
+    sale: null,
+    paso: 0,
+    dir: 1,
+  });
+  const [acabado, setAcabado] = useState<typeof cambio | null>(null);
+  const [quieto] = useState(menosMovimiento);
+  const entraRef = useRef<HTMLDivElement>(null);
+  const saleRef = useRef<HTMLDivElement>(null);
   const onSlideRef = useUltimo(props.onSlide);
 
   const last = props.model.slides.length - 1;
@@ -2665,11 +2426,11 @@ function Presentation(props: {
   /* Ensayo: al cambiar de diapositiva se anota lo que se ha estado en la anterior. El
    * tictac de abajo solo repinta el contador. */
   const rehearsing = props.onRehearsed !== undefined;
-  const [ensayo, setEnsayo] = useState<Ensayo>(() => ({ id: slide.id, desde: montadoEn, ms: {} }));
+  const clave = rehearsing ? claveDeEnsayo(props.model.slides, cur) : '';
+  const [ensayo, setEnsayo] = useState<Ensayo>(() => ({ id: clave, desde: montadoEn, ms: {} }));
   useEffect(() => {
-    if (rehearsing)
-      setEnsayo((e) => (e.id === slide.id ? e : pasarEnsayo(e, slide.id, Date.now())));
-  }, [rehearsing, slide.id]);
+    if (rehearsing) setEnsayo((e) => (e.id === clave ? e : pasarEnsayo(e, clave, Date.now())));
+  }, [rehearsing, clave]);
   const [tic, setTic] = useState(montadoEn);
   useEffect(() => {
     if (!rehearsing) return;
@@ -2688,10 +2449,36 @@ function Presentation(props: {
   const sh = stageHeight(props.model.size);
   const scale = Math.max(0.05, Math.min(size.w / STAGE_W, size.h / sh));
 
+  /* Transiciones que enseñan la diapositiva que sale. Las demás son animaciones de CSS. */
+  const { transition, transitionMs } = slide;
+  const medida = useUltimo({ ancho: STAGE_W * scale, alto: sh * scale });
+  useLayoutEffect(() => {
+    const efecto = quieto
+      ? undefined
+      : efectoDe(
+          {
+            ...(transition ? { transition } : {}),
+            ...(transitionMs === undefined ? {} : { transitionMs }),
+          },
+          cambio.dir,
+        );
+    const fin = (): void => setAcabado(cambio);
+    if (!efecto || !entraRef.current) return fin();
+    const capas = { entra: entraRef.current, sale: saleRef.current };
+    return correrEfecto(efecto, capas, () => medida.current, fin, frenar);
+  }, [cambio, transition, transitionMs, quieto, medida]);
+  const sale =
+    cambio !== acabado && !quieto && efectoDe(slide, cambio.dir) && cambio.sale !== null
+      ? props.model.slides[cambio.sale]
+      : undefined;
+
   /** Fija diapositiva+paso con topes (el paso se recorta a los de su destino). */
   const go = (nextSlide: number, nextStep: number, dir: 1 | -1): void => {
     const t = clamp(nextSlide, 0, last);
-    if (t !== cur) setPrevIdx(cur); // de dónde venimos (morph)
+    if (t !== cur) {
+      setPrevIdx(cur); // de dónde venimos (morph)
+      setCambio({ sale: cur, paso: curStep, dir });
+    }
     drawingRef.current = false; // un trazo a medias no sigue en la diapositiva siguiente
     setDir(dir);
     setIdx(t);
@@ -2853,17 +2640,50 @@ function Presentation(props: {
    * ensayado de cada diapositiva. Se para ensayando, con la pantalla apagada, con el lápiz
    * o con la lista de teclas o la cuadrícula abiertas, y vuelve a contar desde cero tras
    * cada cambio de posición. No abre nunca un enlace: eso es de quien pulsa. */
-  const parado = rehearsing || blank !== null || help || grid || pen;
+  const parado = rehearsing || props.narrar !== undefined || blank !== null || help || grid || pen;
   const goRef = useUltimo(go);
   const { slides } = props.model;
+  const [grabando, setGrabando] = useState(false);
+  /** Le tocaba pasar sola, pero la voz no había acabado: pasa cuando acabe. */
+  const esperaRef = useRef<{ slide: number; step: number } | null>(null);
+  const voz = useNarracion({
+    docId: props.docId,
+    slides,
+    cur,
+    apagada: rehearsing || grabando,
+    aMano: props.narrar !== undefined,
+    parada: blank !== null || help || grid,
+    alAcabar: () => {
+      const n = esperaRef.current;
+      esperaRef.current = null;
+      if (n) goRef.current(n.slide, n.step, 1);
+    },
+  });
+  const vozRef = useUltimo(voz);
   // Con sus dependencias: si se rearmara en cada pintado, el reloj del moderador —que
   // repinta cada segundo— o el láser no lo dejarían llegar nunca.
   useEffect(() => {
+    esperaRef.current = null;
     const n = parado ? null : pasoAutomatico(slides, cur, curStep, avance);
     if (n === null) return;
-    const id = window.setTimeout(() => goRef.current(n.slide, n.step, 1), n.ms);
+    /** Lo que falta (ms) para el momento de la voz en que toca; null si no va con ella. */
+    const falta = (): number | null => {
+      const va = n.en === undefined ? null : vozRef.current.posicion();
+      return va === null ? null : n.en! - va;
+    };
+    let id = 0;
+    const esperar = (ms: number): void => {
+      id = window.setTimeout(() => {
+        // La voz se ha parado o ha tardado en empezar: la animación la espera.
+        const queda = falta() ?? 0;
+        if (queda > 40) esperar(queda);
+        else if (n.slide !== cur && vozRef.current.quedaVoz()) esperaRef.current = n;
+        else goRef.current(n.slide, n.step, 1);
+      }, ms);
+    };
+    esperar(Math.max(0, falta() ?? n.ms));
     return () => window.clearTimeout(id);
-  }, [parado, slides, cur, curStep, avance, goRef]);
+  }, [parado, slides, cur, curStep, avance, goRef, vozRef]);
 
   /** La rueda pasa de diapositiva como en PowerPoint: abajo, la siguiente. Una muesca
    *  basta y el panel táctil acumula; tras un paso, 350 ms de calma para no saltar diez. */
@@ -3108,217 +2928,242 @@ function Presentation(props: {
     >
       {/* key = remonta el envoltorio al cambiar de diapositiva → re-dispara la
        * animación CSS; la escala vive en el hijo para no pisar el transform. */}
-      <div
-        key={slide.id}
-        class={anim}
-        style={{
-          width: `${STAGE_W * scale}px`,
-          height: `${sh * scale}px`,
-          ...(anim === '' ? {} : durTransicion),
-        }}
-      >
+      <div class={sale ? 'relative overflow-hidden' : 'relative'}>
+        {sale && (
+          <div ref={saleRef} aria-hidden="true" class="absolute inset-0">
+            <PresenterSlide
+              model={props.model}
+              slide={sale}
+              step={cambio.paso}
+              w={STAGE_W * scale}
+              index={cambio.sale ?? 0}
+              lisa
+            />
+          </div>
+        )}
         <div
-          class="relative origin-top-left"
+          key={slide.id}
+          ref={entraRef}
+          class={`relative ${anim}`}
           style={{
-            ...visualsStyle(vis),
-            width: `${STAGE_W}px`,
-            height: `${sh}px`,
-            transform: `scale(${scale})`,
+            width: `${STAGE_W * scale}px`,
+            height: `${sh * scale}px`,
+            ...(anim === '' ? {} : durTransicion),
           }}
         >
-          {/* Patrón (slide master) detrás, siempre visible y sin acción/animación. */}
-          {masterBoxesFor(props.model, cur).map((b) => (
-            <div key={`m-${b.id}`} class="pointer-events-none absolute" style={boxPos(b)}>
-              {renderBox(t, b, sh)}
-            </div>
-          ))}
-          <ConnectorLayer connectors={layoutConnectorsFor(props.model, cur)} boxes={[]} sh={sh} />
-          {slide.boxes.map((b) => {
-            const mine = byBox.get(b.id) ?? [];
-            const present = boxPresentAtStep(mine, curStep);
-            // Anim que la caja dispara ESTE paso al avanzar (null al retroceder).
-            const firing = boxFiringAtStep(mine, curStep, dir);
-            // Una salida ANIMADA se dibuja el paso en que se dispara (termina
-            // oculta, fill both); una salida instantánea (disappear) ya no se dibuja.
-            const exitAnim =
-              firing !== null &&
-              firing.category === 'exit' &&
-              (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
-            if (!present && !exitAnim) return null;
-            // Trayectoria disparada este paso: la caja recorre un offset-path (no un
-            // keyframe sytue-anim-*). El resto de efectos son «reveal» clásico.
-            const firingMotion = firing !== null && firing.category === 'motion';
-            // reveal = reproducir un keyframe (entrada/énfasis/salida animada). El
-            // key cambia al dispararse → remonta y re-lanza la animación CSS.
-            // Aparecer y desaparecer son instantáneos, salvo que lleven su propio retardo.
-            const reveal =
-              firing !== null &&
-              !firingMotion &&
-              (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
-            const durAnim = firing === null ? undefined : duracionDe(firing.anim);
-            // Morph solo al ENTRAR (paso 0); las cajas con entrada aún no están presentes.
-            const morphSrc = curStep === 0 ? morphFrom.get(b.id) : undefined;
-            const morphIn = curStep === 0 && morphEnter?.has(b.id) === true;
-            // Enlace de acción: clic navega y NO avanza el fondo. ponytail: solo
-            // ratón; el mazo sigue recorrible con flechas (a11y del teclado).
-            const href = enlaceWeb(b.link);
-            const hasAction = href === undefined && b.action !== undefined;
-            const cls =
-              'absolute' +
-              (firingMotion
-                ? ' sytue-motion'
-                : reveal
-                  ? ` sytue-anim-${firing.anim.type}`
-                  : morphSrc
-                    ? ' sytue-morph'
-                    : morphIn
-                      ? ' sytue-present-fade'
-                      : '');
-            // Trayectorias: desfase acumulado (reposo) y, si dispara, la geometría del
-            // offset-path (origen = centro de la caja + desfase de las trayectorias
-            // previas; recorre hasta +su final). Fuera del disparo, una traslación
-            // estática mantiene la caja donde la dejó el último movimiento.
-            const rest = motionRestOffset(mine, curStep);
-            const mulX = STAGE_W / 100;
-            const mulY = sh / 100;
-            let motionStyle: CSSProperties = {};
-            if (firingMotion) {
-              const end = motionEnd(firing.anim.type, firing.anim.points);
-              // Origen RELATIVO a la caja (su left/top ya la posiciona): sin (x,y),
-              // que la teletransportaría su propia posición. Ver motionRenderOrigin.
-              const { ox, oy } = motionRenderOrigin(b.w, b.h, rest, end, mulX, mulY);
-              const d = motionPathD(
-                motionPoints(firing.anim.type, firing.anim.points),
-                mulX,
-                mulY,
-                ox,
-                oy,
-              );
-              motionStyle = {
-                offsetPath: `path('${d}')`,
-                offsetRotate: '0deg',
-                offsetDistance: '100%',
-                ...(firing.delayMs > 0 ? { animationDelay: `${firing.delayMs}ms` } : {}),
-              };
-            } else if (firing === null && (rest.dx !== 0 || rest.dy !== 0)) {
-              motionStyle = { transform: `translate(${rest.dx * mulX}px, ${rest.dy * mulY}px)` };
-            }
-            /* El giro va en una envoltura de dentro y no en la caja: el morph escala
-             * desde la esquina (transform-origin 0 0) y la caja girada sobre esa
-             * esquina saltaría de sitio durante la transición. */
-            const { rotate: _giro, ...pos } = boxPos(b);
-            const style: CSSProperties = {
-              ...pos,
-              ...(reveal && firing.delayMs > 0 ? { animationDelay: `${firing.delayMs}ms` } : {}),
-              ...((reveal && !ANIM_INSTANT.has(firing.anim.type)) || firingMotion
-                ? durAnim === undefined
-                  ? {}
-                  : { animationDuration: `${durAnim}ms` }
-                : {}),
-              ...motionStyle,
-              ...(morphSrc ? morphVars(morphSrc, b, sh) : {}),
-              ...(morphSrc || morphIn ? (firing === null ? durTransicion : {}) : {}),
-              ...(hasAction ? { cursor: 'pointer' } : {}),
-            };
-            return (
-              // Enlace de acción solo-ratón (ver nota arriba); el mazo se recorre con las
-              // flechas del teclado, así que no añadimos un onKeyDown por caja.
-              // El `role` es condicional (solo las cajas con acción son enlaces) y
-              // oxlint lee la rama sin role como elemento estático con handler.
-              // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
-              <div
-                key={reveal || firingMotion ? `${b.id}:${curStep}:${firing.index}` : b.id}
-                class={cls}
-                style={style}
-                role={hasAction ? 'link' : undefined}
-                aria-label={hasAction ? actionLabel(t, b.action!) : undefined}
-                title={hasAction ? actionLabel(t, b.action!) : undefined}
-                onClick={
-                  hasAction
-                    ? (e): void => {
-                        e.stopPropagation();
-                        const t = actionTarget(
-                          b.action!,
-                          cur,
-                          last,
-                          hiddenMask(props.model.slides),
-                        );
-                        if (t !== null) go(t, 0, t >= cur ? 1 : -1);
-                      }
-                    : undefined
-                }
-              >
-                {b.rot ? (
-                  <div class="h-full w-full" style={estiloGiro(b)}>
-                    {renderBox(t, b, sh, undefined, true)}
-                  </div>
-                ) : (
-                  renderBox(t, b, sh, undefined, true)
-                )}
-                {href !== undefined && (
-                  // Enlace web, encima de la caja entera: se abre en otra pestaña, solo
-                  // cuando alguien lo pulsa, y sin darle a esa página nada de la nuestra.
-                  <a
-                    href={href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    class={`absolute inset-0 ${FOCUS_RING}`}
-                    style={estiloGiro(b)}
-                    aria-label={t('sheet.link.open', { url: rotuloDeEnlace(href) })}
-                    title={href}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      linkAtRef.current = performance.now();
-                    }}
-                  />
-                )}
-              </div>
-            );
-          })}
-          {/* Conectores de la diapositiva (estáticos: sin interacción). */}
-          <ConnectorLayer connectors={slide.connectors ?? []} boxes={slide.boxes} sh={sh} />
-          {/* El lápiz: encima de todo lo de la diapositiva. Sin él puesto, lo dibujado se
-              ve y el clic pasa a lo de debajo. */}
-          {(pen || trazos.length > 0) && (
-            <svg
-              class="absolute inset-0"
-              width={STAGE_W}
-              height={sh}
-              viewBox={`0 0 ${STAGE_W} ${sh}`}
-              aria-hidden="true"
-              style={{ pointerEvents: pen ? 'all' : 'none', touchAction: 'none' }}
-              onPointerDown={(e) => {
-                if (e.button !== 0) return;
-                e.currentTarget.setPointerCapture(e.pointerId);
-                drawingRef.current = true;
-                const p = penPoint(e);
-                setInk((m) => ({ ...m, [slide.id]: [...(m[slide.id] ?? []), [p]] }));
-              }}
-              onPointerMove={(e) => {
-                if (!drawingRef.current) return;
-                const p = penPoint(e);
-                setInk((m) => {
-                  const suyos = m[slide.id] ?? [];
-                  const ultimo = suyos[suyos.length - 1] ?? [];
-                  return { ...m, [slide.id]: [...suyos.slice(0, -1), [...ultimo, p]] };
-                });
-              }}
-              onPointerUp={() => (drawingRef.current = false)}
-              onPointerCancel={() => (drawingRef.current = false)}
-            >
-              {trazos.map((pts, i) => (
-                <path
-                  key={i}
-                  d={caminoDeTrazo(pts)}
-                  fill="none"
-                  stroke={LASER}
-                  stroke-width={GROSOR_LAPIZ}
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
+          <div
+            class="relative origin-top-left"
+            style={{
+              ...visualsStyle(vis),
+              width: `${STAGE_W}px`,
+              height: `${sh}px`,
+              transform: `scale(${scale})`,
+            }}
+          >
+            <TintaDiapo.Provider value={vis.ink}>
+              {/* Patrón (slide master) detrás, siempre visible y sin acción/animación. */}
+              {masterBoxesFor(props.model, cur).map((b) => (
+                <div key={`m-${b.id}`} class="pointer-events-none absolute" style={boxPos(b)}>
+                  {renderBox(t, b, sh)}
+                </div>
               ))}
-            </svg>
-          )}
+              <ConnectorLayer
+                connectors={layoutConnectorsFor(props.model, cur)}
+                boxes={[]}
+                sh={sh}
+              />
+              {slide.boxes.map((b) => {
+                const mine = byBox.get(b.id) ?? [];
+                const present = boxPresentAtStep(mine, curStep);
+                // Anim que la caja dispara ESTE paso al avanzar (null al retroceder).
+                const firing = boxFiringAtStep(mine, curStep, dir);
+                // Una salida ANIMADA se dibuja el paso en que se dispara (termina
+                // oculta, fill both); una salida instantánea (disappear) ya no se dibuja.
+                const exitAnim =
+                  firing !== null &&
+                  firing.category === 'exit' &&
+                  (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
+                if (!present && !exitAnim) return null;
+                // Trayectoria disparada este paso: la caja recorre un offset-path (no un
+                // keyframe sytue-anim-*). El resto de efectos son «reveal» clásico.
+                const firingMotion = firing !== null && firing.category === 'motion';
+                // reveal = reproducir un keyframe (entrada/énfasis/salida animada). El
+                // key cambia al dispararse → remonta y re-lanza la animación CSS.
+                // Aparecer y desaparecer son instantáneos, salvo que lleven su propio retardo.
+                const reveal =
+                  firing !== null &&
+                  !firingMotion &&
+                  (!ANIM_INSTANT.has(firing.anim.type) || retardoDe(firing.anim) > 0);
+                const durAnim = firing === null ? undefined : duracionDe(firing.anim);
+                // Morph solo al ENTRAR (paso 0); las cajas con entrada aún no están presentes.
+                const morphSrc = curStep === 0 ? morphFrom.get(b.id) : undefined;
+                const morphIn = curStep === 0 && morphEnter?.has(b.id) === true;
+                // Enlace de acción: clic navega y NO avanza el fondo. ponytail: solo
+                // ratón; el mazo sigue recorrible con flechas (a11y del teclado).
+                const href = enlaceWeb(b.link);
+                const hasAction = href === undefined && b.action !== undefined;
+                const cls =
+                  'absolute' +
+                  (firingMotion
+                    ? ' sytue-motion'
+                    : reveal
+                      ? ` sytue-anim-${firing.anim.type}`
+                      : morphSrc
+                        ? ' sytue-morph'
+                        : morphIn
+                          ? ' sytue-present-fade'
+                          : '');
+                // Trayectorias: desfase acumulado (reposo) y, si dispara, la geometría del
+                // offset-path (origen = centro de la caja + desfase de las trayectorias
+                // previas; recorre hasta +su final). Fuera del disparo, una traslación
+                // estática mantiene la caja donde la dejó el último movimiento.
+                const rest = motionRestOffset(mine, curStep);
+                const mulX = STAGE_W / 100;
+                const mulY = sh / 100;
+                let motionStyle: CSSProperties = {};
+                if (firingMotion) {
+                  const end = motionEnd(firing.anim.type, firing.anim.points);
+                  // Origen RELATIVO a la caja (su left/top ya la posiciona): sin (x,y),
+                  // que la teletransportaría su propia posición. Ver motionRenderOrigin.
+                  const { ox, oy } = motionRenderOrigin(b.w, b.h, rest, end, mulX, mulY);
+                  const d = motionPathD(
+                    motionPoints(firing.anim.type, firing.anim.points),
+                    mulX,
+                    mulY,
+                    ox,
+                    oy,
+                  );
+                  motionStyle = {
+                    offsetPath: `path('${d}')`,
+                    offsetRotate: '0deg',
+                    offsetDistance: '100%',
+                    ...(firing.delayMs > 0 ? { animationDelay: `${firing.delayMs}ms` } : {}),
+                  };
+                } else if (firing === null && (rest.dx !== 0 || rest.dy !== 0)) {
+                  motionStyle = {
+                    transform: `translate(${rest.dx * mulX}px, ${rest.dy * mulY}px)`,
+                  };
+                }
+                /* El giro va en una envoltura de dentro y no en la caja: el morph escala
+                 * desde la esquina (transform-origin 0 0) y la caja girada sobre esa
+                 * esquina saltaría de sitio durante la transición. */
+                const { rotate: _giro, ...pos } = boxPos(b);
+                const style: CSSProperties = {
+                  ...pos,
+                  ...(reveal && firing.delayMs > 0
+                    ? { animationDelay: `${firing.delayMs}ms` }
+                    : {}),
+                  ...((reveal && !ANIM_INSTANT.has(firing.anim.type)) || firingMotion
+                    ? durAnim === undefined
+                      ? {}
+                      : { animationDuration: `${durAnim}ms` }
+                    : {}),
+                  ...motionStyle,
+                  ...(morphSrc ? morphVars(morphSrc, b, sh) : {}),
+                  ...(morphSrc || morphIn ? (firing === null ? durTransicion : {}) : {}),
+                  ...(hasAction ? { cursor: 'pointer' } : {}),
+                };
+                return (
+                  // Enlace de acción solo-ratón (ver nota arriba); el mazo se recorre con las
+                  // flechas del teclado, así que no añadimos un onKeyDown por caja.
+                  // El `role` es condicional (solo las cajas con acción son enlaces) y
+                  // oxlint lee la rama sin role como elemento estático con handler.
+                  // oxlint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions
+                  <div
+                    key={reveal || firingMotion ? `${b.id}:${curStep}:${firing.index}` : b.id}
+                    class={cls}
+                    style={style}
+                    role={hasAction ? 'link' : undefined}
+                    aria-label={hasAction ? actionLabel(t, b.action!) : undefined}
+                    title={hasAction ? actionLabel(t, b.action!) : undefined}
+                    onClick={
+                      hasAction
+                        ? (e): void => {
+                            e.stopPropagation();
+                            const t = actionTarget(
+                              b.action!,
+                              cur,
+                              last,
+                              hiddenMask(props.model.slides),
+                            );
+                            if (t !== null) go(t, 0, t >= cur ? 1 : -1);
+                          }
+                        : undefined
+                    }
+                  >
+                    {b.rot ? (
+                      <div class="h-full w-full" style={estiloGiro(b)}>
+                        {renderBox(t, b, sh, undefined, true)}
+                      </div>
+                    ) : (
+                      renderBox(t, b, sh, undefined, true)
+                    )}
+                    {href !== undefined && (
+                      // Enlace web, encima de la caja entera: se abre en otra pestaña, solo
+                      // cuando alguien lo pulsa, y sin darle a esa página nada de la nuestra.
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class={`absolute inset-0 ${FOCUS_RING}`}
+                        style={estiloGiro(b)}
+                        aria-label={t('sheet.link.open', { url: rotuloDeEnlace(href) })}
+                        title={href}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          linkAtRef.current = performance.now();
+                        }}
+                      />
+                    )}
+                  </div>
+                );
+              })}
+            </TintaDiapo.Provider>
+            {/* Conectores de la diapositiva (estáticos: sin interacción). */}
+            <ConnectorLayer connectors={slide.connectors ?? []} boxes={slide.boxes} sh={sh} />
+            {/* El lápiz: encima de todo lo de la diapositiva. Sin él puesto, lo dibujado se
+              ve y el clic pasa a lo de debajo. */}
+            {(pen || trazos.length > 0) && (
+              <svg
+                class="absolute inset-0"
+                width={STAGE_W}
+                height={sh}
+                viewBox={`0 0 ${STAGE_W} ${sh}`}
+                aria-hidden="true"
+                style={{ pointerEvents: pen ? 'all' : 'none', touchAction: 'none' }}
+                onPointerDown={(e) => {
+                  if (e.button !== 0) return;
+                  e.currentTarget.setPointerCapture(e.pointerId);
+                  drawingRef.current = true;
+                  const p = penPoint(e);
+                  setInk((m) => ({ ...m, [slide.id]: [...(m[slide.id] ?? []), [p]] }));
+                }}
+                onPointerMove={(e) => {
+                  if (!drawingRef.current) return;
+                  const p = penPoint(e);
+                  setInk((m) => {
+                    const suyos = m[slide.id] ?? [];
+                    const ultimo = suyos[suyos.length - 1] ?? [];
+                    return { ...m, [slide.id]: [...suyos.slice(0, -1), [...ultimo, p]] };
+                  });
+                }}
+                onPointerUp={() => (drawingRef.current = false)}
+                onPointerCancel={() => (drawingRef.current = false)}
+              >
+                {trazos.map((pts, i) => (
+                  <path
+                    key={i}
+                    d={caminoDeTrazo(pts)}
+                    fill="none"
+                    stroke={LASER}
+                    stroke-width={GROSOR_LAPIZ}
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  />
+                ))}
+              </svg>
+            )}
+          </div>
         </div>
       </div>
       {/* Notas del ponente (tecla N o el botón): fondo papel para leerlas sobre el
@@ -3351,6 +3196,17 @@ function Presentation(props: {
        * atenúan para no competir con la diapositiva y vuelven enteros al
        * apuntarlos o al llegarles el foco (que es también lo que atrapa Tab). */}
       <div class="fixed right-[max(0.75rem,var(--sytue-safe-right,0px))] bottom-[max(0.75rem,var(--sytue-safe-bottom,0px))] flex items-center gap-1.5 opacity-35 transition-opacity focus-within:opacity-100 hover:opacity-100">
+        {/* La voz se tiene que poder parar: suena sola. Y si el navegador no la ha dejado
+            sonar sin un gesto, este es el gesto. */}
+        {!props.narrar && !rehearsing && narracionDe(slide) && (
+          <PresentButton
+            icon={voz.estado === 'sonando' ? 'pause' : 'volume'}
+            label={t(
+              voz.estado === 'sonando' ? 'slides.narration.quiet' : 'slides.narration.listen',
+            )}
+            onPress={voz.alternar}
+          />
+        )}
         <PresentButton
           icon="slidesGrid"
           label={t('slides.present.grid')}
@@ -3397,6 +3253,27 @@ function Presentation(props: {
             slide: fmtElapsed(pasarEnsayo(ensayo, ensayo.id, tic).ms[ensayo.id] ?? 0),
             total: fmtElapsed(tic - montadoEn),
           })}
+        </p>
+      )}
+      {props.narrar && (
+        <NarracionBarra
+          slide={slide}
+          paso={curStep}
+          bloqueada={props.narrar.bloqueada(slide.id)}
+          voz={voz}
+          alGrabar={setGrabando}
+          onToma={props.narrar.guardar}
+          onBorrar={props.narrar.borrar}
+          onDesdeElPrincipio={() => go(cur, 0, 1)}
+        />
+      )}
+      {!props.narrar && voz.estado === 'fallo' && (
+        <p
+          role="status"
+          class="fixed top-[max(0.75rem,var(--sytue-safe-top,0px))] left-1/2 m-0 -translate-x-1/2 rounded-sm px-2 py-1 text-sm"
+          style={{ background: 'color-mix(in srgb, black 60%, transparent)', color: 'white' }}
+        >
+          {t('slides.narration.playFailed')}
         </p>
       )}
       {grid && !presenterOn && rootEl && <CuadriculaPresentando {...cuadricula} raiz={rootEl} />}
@@ -3549,90 +3426,6 @@ function ImagenDeFondo(props: {
   );
 }
 
-/** Título, leyenda, etiquetas y colores de un gráfico. */
-function AspectoDelGrafico({
-  chart,
-  onChange,
-}: {
-  chart: SlideChart;
-  onChange: (p: { [K in keyof SlideChart]?: SlideChart[K] | undefined }) => void;
-}): JSX.Element {
-  const t = useT();
-  const datos = slideChartData(chart);
-  // En un circular cada color es de una porción; en los demás, de una serie.
-  const nombres = chart.type === 'pie' ? datos.labels : datos.series.map((s) => s.name);
-  const color = (k: number, hex: string): void => {
-    const lista = Array.from({ length: Math.max(chart.colors?.length ?? 0, k + 1) }, (_, i) =>
-      i === k
-        ? hex === CHART_SERIES[k % CHART_SERIES.length]
-          ? ''
-          : hex
-        : (chart.colors?.[i] ?? ''),
-    );
-    while (lista.length > 0 && lista[lista.length - 1] === '') lista.pop();
-    onChange({ colors: lista.length > 0 ? lista : undefined });
-  };
-  const campo = `border-border bg-surface text-text h-6 min-h-[24px] rounded-sm border px-1 text-xs ${FOCUS_RING}`;
-  return (
-    <div class="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1 px-3 pt-1">
-      <label class="text-text-muted flex items-center gap-1 text-xs">
-        {t('chart.field.title')}
-        <input
-          class={`${campo} w-40`}
-          value={chart.title ?? ''}
-          maxLength={120}
-          onInput={(e) => onChange({ title: e.currentTarget.value || undefined })}
-        />
-      </label>
-      <label class="text-text-muted flex items-center gap-1 text-xs">
-        {t('chart.legend')}
-        <select
-          class={campo}
-          value={chart.legend ?? ''}
-          onChange={(e) => {
-            const v = e.currentTarget.value;
-            onChange({ legend: v === 'bottom' || v === 'right' ? v : undefined });
-          }}
-        >
-          <option value="">{t('chart.legend.none')}</option>
-          <option value="bottom">{t('chart.legend.bottom')}</option>
-          <option value="right">{t('chart.legend.right')}</option>
-        </select>
-      </label>
-      <label class="text-text-muted flex items-center gap-1 text-xs">
-        <Checkbox
-          checked={chart.labels === true}
-          onChange={(e) => onChange({ labels: e.currentTarget.checked ? true : undefined })}
-        />
-        {t('chart.labels')}
-      </label>
-      <span class="flex flex-wrap items-center gap-1">
-        {nombres.slice(0, 12).map((n, k) => (
-          <input
-            key={k}
-            type="color"
-            class={`h-6 w-7 cursor-pointer rounded-sm border-0 bg-transparent p-0 ${FOCUS_RING}`}
-            aria-label={t('chart.series.color', { name: n || String(k + 1) })}
-            title={t('chart.series.color', { name: n || String(k + 1) })}
-            value={colorDeSerie(chart, k).toLowerCase()}
-            // `change`: un guardado al cerrar el selector, no uno por paso del arrastre.
-            onChange={(e) => color(k, e.currentTarget.value.toUpperCase())}
-          />
-        ))}
-        {chart.colors && (
-          <button
-            type="button"
-            class={`text-text-muted hover:bg-bg-subtle inline-flex h-6 min-h-[24px] items-center rounded-sm px-2 text-xs ${FOCUS_RING}`}
-            onClick={() => onChange({ colors: undefined })}
-          >
-            {t('chart.series.auto')}
-          </button>
-        )}
-      </span>
-    </div>
-  );
-}
-
 /* ---------- Componente ---------- */
 
 /** ¿Se ha escrito en la caja algo que el modelo no tiene? Se compara pasando lo guardado
@@ -3640,6 +3433,9 @@ function AspectoDelGrafico({
  *  un cambio. */
 function textoPendiente(b: SlideBox, el: HTMLElement): boolean {
   if (b.html === el.innerHTML) return false;
+  // Una forma empieza con un párrafo que no es de nadie (HTML_FORMA_VACIA).
+  if (b.kind === 'shape' && textoLlano(b.html) === '' && textoLlano(el.innerHTML) === '')
+    return false;
   const tpl = document.createElement('template');
   tpl.innerHTML = b.html;
   return tpl.innerHTML !== el.innerHTML;
@@ -3669,6 +3465,7 @@ const TAMANO_OPS: Readonly<Record<string, 'w' | 'h' | 'wh'>> = {
 function aspectoVale(b: SlideBox, k: keyof CambioDeAspecto): boolean {
   if (k === 'strokeWidth' || k === 'dash') return b.kind === 'shape';
   if (k === 'valign' || k === 'pad') return !b.kind || b.kind === 'text';
+  if (k === 'trimStart' || k === 'trimEnd') return b.kind === 'media';
   return true;
 }
 
@@ -3700,10 +3497,24 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const [area, setArea] = useState({ w: 800, h: 480 });
   /** Índice inicial del modo presentación; null = no se está presentando. */
   const [presenting, setPresenting] = useState<number | null>(null);
+  /** El diálogo de las presentaciones personalizadas, y la que se está presentando. */
+  const [pasesOpen, setPasesOpen] = useState(false);
+  const [paseId, setPaseId] = useState<string | null>(null);
+  /** El diálogo «Reutilizar diapositivas». */
+  const [reutilizando, setReutilizando] = useState(false);
+  /** Lo que se presenta: la presentación entera o la personalizada. */
+  const modeloPresentado = useMemo(() => {
+    const pase = paseId === null ? undefined : model.shows?.find((p) => p.id === paseId);
+    return pase ? modeloDePase(model, pase) : model;
+  }, [model, paseId]);
   /** ¿Arrancar la presentación con la vista del moderador abierta? */
   const [presentMod, setPresentMod] = useState(false);
   /** ¿Es un ensayo? Se cronometra y al salir se ofrece guardar los tiempos. */
   const [ensayando, setEnsayando] = useState(false);
+  /** Se presenta para grabar la narración. */
+  const [narrando, setNarrando] = useState(false);
+  /** Ya se ha avisado de que lo que graba este navegador no suena en PowerPoint. */
+  const avisadoRef = useRef(false);
   /** «Copiar formato» armado: lo copiado y la caja de la que sale. */
   const [pincel, setPincel] = useState<{ formato: FormatoCopiado; de: string } | null>(null);
   const pincelRef = useUltimo(pincel);
@@ -3718,6 +3529,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /** «Editar patrón»: el lienzo edita el patrón (slide master) en vez de la
    *  diapositiva activa; al cerrar, sus elementos aparecen en todas. */
   const [editingMaster, setEditingMaster] = useState(false);
+  const esquema = ctx.ui.esquema === true && !editingMaster;
   /** Dentro de «Editar patrón»: el diseño que se edita (null = el patrón mismo). */
   const [editingLayout, setEditingLayout] = useState<string | null>(null);
   /** Categoría elegida en el panel de animaciones para añadir un efecto nuevo. */
@@ -3823,6 +3635,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /** Selección limpia de una sola caja (o ninguna): también borra la
    *  multiselección y la selección de conector (una cosa u otra). */
   const selectOnly = (id: string | null): void => {
+    if (id !== stateRef.current.editBox) setEditBox(null); // se escribía en otra, con el foco en la cinta
     setSelBox(id);
     setExtraSel([]);
     setSelConn(null);
@@ -3922,8 +3735,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const antes = cur.model;
     const r = moverPaso(historialRef.current, antes, adelante);
     if (!r) return;
-    const { slides, theme, themes, master, size, protect } = r.modelo;
-    apply({ slides, theme, themes, master, size, protect }, true, false);
+    const { slides, theme, themes, master, size, protect, shows } = r.modelo;
+    apply({ slides, theme, themes, master, size, protect, shows }, true, false);
     if (stateRef.current.model === antes && r.modelo !== antes) return;
     historialRef.current = r.historial;
     const activa = diapositivaDelCambio(antes, stateRef.current.model, cur.active);
@@ -3947,6 +3760,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       master?: SlideMaster | undefined;
       size?: SlideSize | undefined;
       protect?: SlidesProtection | undefined;
+      shows?: SlideShow[] | undefined;
     },
     persist = true,
     anota: boolean | string = true,
@@ -3958,6 +3772,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const next = { ...stateRef.current.model, ...patch };
     if (next.theme === undefined) delete next.theme;
     if (next.protect === undefined) delete next.protect;
+    if (!next.shows?.length) delete next.shows;
     // Tamaño ausente = 16:9 (JSON limpio; «sin size = comportamiento clásico»).
     if (next.size === undefined) delete next.size;
     // Sin temas propios = sin campo (JSON limpio).
@@ -4053,6 +3868,19 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       grupo,
     );
   };
+
+  /** Pone o quita la punta de un extremo de una línea; con la del final es una flecha. */
+  const alternarPunta = (boxId: string, inicio: boolean): void =>
+    applyBoxes(
+      (boxes) =>
+        boxes.map((b) => {
+          if (b.id !== boxId) return b;
+          if (!inicio) return { ...b, shape: b.shape === 'arrow' ? 'line' : 'arrow' };
+          const { startArrow, ...resto } = b;
+          return startArrow === true ? resto : { ...resto, startArrow: true };
+        }),
+      true,
+    );
 
   /** Cambia los subtítulos de un medio (lista vacía = sin ellos). Un `.vtt` puede reventar
    *  el op-body: como al insertar un medio, se comprueba el modelo entero y, si no cabe,
@@ -4190,19 +4018,23 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /* ----- operaciones de diapositiva ----- */
 
-  const addSlide = (layout?: string): void => {
-    const cur = stateRef.current;
-    const slides = [...cur.model.slides];
-    const defs = layoutsOf(cur.model.master?.layouts, () => builtinLayouts(t));
-    slides.splice(
-      cur.active + 1,
-      0,
-      newSlide(layout ?? defaultNewLayoutId(defs, cur.model.slides[cur.active]?.layout), t, defs),
-    );
-    apply({ slides });
-    setActive(cur.active + 1);
+  /** Una diapositiva recién creada para ir detrás de la `i`: con ese diseño o el que le toca. */
+  const nuevaTras = (i: number, layout?: string): Slide => {
+    const { slides, master } = stateRef.current.model;
+    const defs = layoutsOf(master?.layouts, () => builtinLayouts(t));
+    return newSlide(layout ?? defaultNewLayoutId(defs, slides[i]?.layout), t, defs);
+  };
+
+  const irADiapoN = (i: number): void => {
+    setActive(i);
     setSelBox(null);
     setEditBox(null);
+  };
+
+  const addSlide = (layout?: string): void => {
+    const cur = stateRef.current;
+    apply({ slides: cur.model.slides.toSpliced(cur.active + 1, 0, nuevaTras(cur.active, layout)) });
+    irADiapoN(cur.active + 1);
   };
 
   /**
@@ -4272,7 +4104,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       return { ...b, id: nid };
     });
     const copy: Slide = {
-      ...src, // conserva la transición (y campos futuros de Slide)
+      ...conSeccion(src, undefined), // conserva la transición (y campos futuros de Slide)
       id: crypto.randomUUID(),
       boxes,
     };
@@ -4295,6 +4127,46 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setEditBox(null);
   };
 
+  /** Inserta diapositivas de otra presentación detrás de la activa; `null` si no caben. */
+  const insertarReutilizadas = (
+    o: Origen,
+    indices: number[],
+    quiere: { tema: boolean; secciones: boolean },
+  ): Map<string, string> | null => {
+    const cur = stateRef.current;
+    const { n, ids, ...patch } = reutilizar(cur.model, o.model, indices, {
+      tras: cur.active,
+      conservar: quiere.tema,
+      secciones: quiere.secciones ? t('slides.section.default') : undefined,
+      titulo: o.titulo,
+      nuevoId: () => crypto.randomUUID(),
+      aspecto: slideVisuals,
+      serie: () => builtinLayouts(t),
+    });
+    if (JSON.stringify({ ...cur.model, ...patch }).length > MODEL_MAX_CHARS) {
+      notify({
+        tone: 'warning',
+        title: t('slides.reuse.failed'),
+        description: t('slides.msg.dupeFailed.detail'),
+      });
+      return null;
+    }
+    if (n === 0) return ids;
+    apply(patch);
+    setActive(cur.active + 1);
+    setSelBox(null);
+    setEditBox(null);
+    return ids;
+  };
+  /** Los hilos de las que se han traído, a sus diapositivas de aquí. */
+  const traerComentarios = (de: readonly CommentItem[], ids: ReadonlyMap<string, string>): void => {
+    const rotulo = (id: string): string =>
+      t('slides.number', { n: stateRef.current.model.slides.findIndex((s) => s.id === id) + 1 });
+    ctx
+      .importComments(comentariosParaLlevar(de, ids, rotulo))
+      .catch(() => notify({ tone: 'warning', title: t('slides.reuse.commentsFailed') }));
+  };
+
   const deleteSlide = async (): Promise<void> => {
     const cur = stateRef.current;
     if (cur.model.slides.length <= 1) return; // siempre queda al menos una (§7.2)
@@ -4306,7 +4178,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       }))
     )
       return;
-    const slides = cur.model.slides.filter((_, i) => i !== cur.active);
+    const slides = borrarDiapo(cur.model.slides, cur.active);
     apply({ slides });
     setActive(clamp(cur.active, 0, slides.length - 1));
     setSelBox(null);
@@ -4323,9 +4195,25 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setActive(
       Math.max(
         0,
-        slides.findIndex((s) => s === act),
+        slides.findIndex((s) => s.id === act?.id),
       ),
     );
+  };
+
+  /** Empieza una sección en la diapositiva `en` (la activa si no se dice), o cambia el nombre
+   *  de la que ya empieza ahí. */
+  const nombrarSeccion = async (en?: number): Promise<void> => {
+    const s = stateRef.current.model.slides[en ?? stateRef.current.active];
+    if (!s) return;
+    const nombre = await preguntarEnEditor({
+      mensaje: t('slides.section.name'),
+      valor: s.section ?? t('slides.section.untitled'),
+    });
+    if (nombre === null) return;
+    // Mientras se escribía, otra persona pudo mover o borrar diapositivas.
+    const { slides } = stateRef.current.model;
+    const j = slides.findIndex((x) => x.id === s.id);
+    apply({ slides: ponerSeccion(slides, j, nombre, t('slides.section.default')) });
   };
 
   /** Cambia la transición de entrada de la diapositiva activa (mini-barra). */
@@ -4420,7 +4308,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    *  animaciones. El recorte era de la otra imagen, y el texto alternativo también. */
   const reemplazarImagen = (boxId: string, src: string): void => {
     const boxes = editTargetBoxes().map((b) =>
-      b.id === boxId ? con(con({ ...b, src }, 'crop', undefined), 'alt', undefined) : b,
+      b.id === boxId
+        ? con(con(con({ ...b, src }, 'crop', undefined), 'alt', undefined), 'decorative', undefined)
+        : b,
     );
     if (cabe(modelWithBoxes(boxes))) applyBoxes(() => boxes);
   };
@@ -4844,21 +4734,30 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* ----- modo presentación ----- */
 
   /** `modo`: nada = desde la activa; `inicio` = desde la primera que se enseña; `ensayo` =
-   *  desde la primera y cronometrando; `moderador` y `cast`, con sus vistas. */
-  const startPresentation = (modo = ''): void => {
+   *  desde la primera y cronometrando; `narrar` = desde la activa y grabando la voz;
+   *  `moderador` y `cast`, con sus vistas; `pases`, el diálogo de las presentaciones
+   *  personalizadas. Con `pase`, esa presentación personalizada en vez de la entera, desde la
+   *  primera suya que se enseña. */
+  const startPresentation = (modo = '', pase?: SlideShow): void => {
+    setPasesOpen(false);
+    setPaseId(pase?.id ?? null);
     if (modo === 'cast') {
       setCastOpen(true);
       return;
     }
+    if (modo === 'pases') {
+      setPasesOpen(true);
+      return;
+    }
     const cur = stateRef.current;
-    const desdeInicio = modo === 'inicio' || modo === 'ensayo';
+    const desdeInicio = modo === 'inicio' || modo === 'ensayo' || pase !== undefined;
+    const slides = pase ? modeloDePase(cur.model, pase).slides : cur.model.slides;
     setSelBox(null);
     setEditBox(null);
     setPresentMod(modo === 'moderador');
     setEnsayando(modo === 'ensayo');
-    setPresenting(
-      desdeInicio ? Math.max(0, hiddenMask(cur.model.slides).indexOf(false)) : cur.active,
-    );
+    setNarrando(modo === 'narrar' && !cur.ctx.soloLectura);
+    setPresenting(desdeInicio ? Math.max(0, hiddenMask(slides).indexOf(false)) : cur.active);
   };
 
   /** Al acabar un ensayo: se guardan sus tiempos si se quiere, en un paso de deshacer. */
@@ -4876,8 +4775,58 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // Lo bloqueado para quien presenta se queda con sus tiempos; lo demás se guarda igual.
     const m = stateRef.current.model;
     const autorizado = esPropietario() || claveRef.current !== '';
-    const suyas = Object.entries(ms).filter(([id]) => autorizado || !diapoBloqueada(m, id));
+    const suyas = Object.entries(tiemposPorDiapo(ms)).filter(
+      ([id]) => autorizado || !diapoBloqueada(m, id),
+    );
     apply({ slides: aplicarEnsayo(m.slides, Object.fromEntries(suyas)) });
+  };
+
+  /** Guarda una toma: el audio en el documento y, en su diapositiva, cuál es y lo que dura.
+   *  Si no se puede, la toma no se pierde: el aviso deja intentarlo otra vez. */
+  const guardarToma = async (slideId: string, toma: Toma): Promise<void> => {
+    try {
+      const m = await subirMedio(stateRef.current.ctx.doc.id, toma.audio);
+      const cur = stateRef.current;
+      if (!cur.model.slides.some((s) => s.id === slideId)) return; // se ha borrado mientras
+      apply({
+        slides: conNarracion(cur.model.slides, slideId, {
+          media: m.id,
+          type: m.type,
+          ms: toma.ms,
+          steps: toma.pasos,
+        }),
+      });
+      if (!loAbrePowerPoint(toma.audio.type) && !avisadoRef.current) {
+        avisadoRef.current = true;
+        notify({
+          tone: 'info',
+          title: t('slides.narration.webm'),
+          description: t('slides.narration.webm.detail'),
+          duration: 12_000,
+        });
+      }
+    } catch (e) {
+      const llena = e instanceof MedioRechazado && e.status === 413;
+      const n = stateRef.current.model.slides.findIndex((s) => s.id === slideId) + 1;
+      notify({
+        tone: 'danger',
+        title: t('slides.narration.failed', { n }),
+        ...(llena
+          ? { description: t('slides.narration.full') }
+          : {
+              action: {
+                label: t('list.retry'),
+                onClick: () => void guardarToma(slideId, toma),
+              },
+            }),
+      });
+    }
+  };
+  const narrar: Narrar = {
+    bloqueada: (id) =>
+      !esPropietario() && claveRef.current === '' && diapoBloqueada(stateRef.current.model, id),
+    guardar: (id, toma) => void guardarToma(id, toma),
+    borrar: (id) => apply({ slides: sinNarracion(stateRef.current.model.slides, id) }),
   };
 
   /** El directo de Cast ya está programado: se abre su página para emitir y se presenta
@@ -4887,8 +4836,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const avisar = avisador(videoId, () =>
       notify({ tone: 'warning', title: t('slides.cast.lost') }),
     );
+    // Al público se le cuenta lo que ve: de una personalizada, sus diapositivas.
+    const pase = stateRef.current.model.shows?.find((p) => p.id === paseId);
     setCastAvisar(() => (i: number) => {
-      const p = posicionDe(stateRef.current.model.slides, i, ctx.doc.id);
+      const m = stateRef.current.model;
+      const p = posicionDe((pase ? modeloDePase(m, pase) : m).slides, i, ctx.doc.id);
       if (p) avisar(p);
     });
     // Sin `noopener` en la llamada: con él `window.open` devuelve siempre null y no se
@@ -4899,12 +4851,13 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
     if (ventana) ventana.opener = null;
     else notify({ tone: 'warning', title: t('slides.cast.popup') });
-    startPresentation('moderador');
+    startPresentation('moderador', pase);
   };
 
   const exitPresentation = (): void => {
     setCastAvisar(null);
     setPresenting(null);
+    setPaseId(null);
     // El overlay se lleva el foco al desmontarse: se devuelve al escenario.
     requestAnimationFrame(() => stageRef.current?.focus());
   };
@@ -5076,6 +5029,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     pushBox(newBox(30, 40, 40, 14, `<p>${t('slides.textBox.sample')}</p>`));
   };
 
+  /** Una ecuación sola en su caja: es lo que hace PowerPoint sin un cursor donde ponerla. */
+  const anadirEcuacion = (html: string): void => {
+    pushBox(newBox(30, 40, 40, 20, `<p style="text-align:center">${html}</p>`));
+  };
+
   /** Modelo resultante de fijar `boxes` en el objetivo de edición (patrón o
    *  diapositiva activa): se usa para el tope de tamaño antes de incrustar medios. */
   const modelWithBoxes = (boxes: SlideBox[]): SlidesModel => {
@@ -5179,16 +5137,19 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   const addShapeBox = (shape: SlideShape): void => {
     const linear = shape === 'line' || shape === 'arrow';
+    const [aw, ah] = [STAGE_W / 100, sh / 100];
+    const caja = cajaDeForma(shape, 30 * aw, (linear ? 6 : 36) * ah);
+    const [w, h] = [caja.w / aw, caja.h / ah];
     pushBox({
       id: crypto.randomUUID(),
       kind: 'shape',
       shape,
-      x: 35,
-      y: linear ? 47 : 32,
-      w: 30,
-      h: linear ? 6 : 36,
+      x: 50 - w / 2,
+      y: 50 - h / 2,
+      w,
+      h,
       html: '',
-      fill: SHAPE_FILL,
+      fill: soloLineas(shape) ? 'transparent' : SHAPE_FILL,
       stroke: SHAPE_STROKE,
     });
   };
@@ -5275,22 +5236,32 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       });
       return;
     }
+    ponerCajas(p.boxes, p.connectors, p.ids);
+  };
+
+  /** Deja esas cajas y conectores en el objetivo de edición, y elegidas las de `ids`. */
+  const ponerCajas = (
+    boxes: SlideBox[],
+    connectors: SlideConnector[],
+    ids: readonly string[],
+  ): void => {
+    const cur = stateRef.current;
     const antes = cur.model;
-    if (conConectores) {
+    if (cur.editingMaster) {
+      applyBoxes(() => boxes);
+    } else {
       apply({
         slides: cur.model.slides.map((s, i) => {
           if (i !== cur.active) return s;
-          const ns: Slide = { ...s, boxes: p.boxes };
-          if (p.connectors.length > 0) ns.connectors = p.connectors;
+          const ns: Slide = { ...s, boxes };
+          if (connectors.length > 0) ns.connectors = connectors;
           else delete ns.connectors;
           return ns;
         }),
       });
-    } else {
-      applyBoxes(() => p.boxes);
     }
     if (stateRef.current.model === antes) return; // rechazado (diapositiva protegida)
-    const [primera, ...resto] = p.ids;
+    const [primera, ...resto] = ids;
     if (!primera) return;
     if (resto.length > 0) setExtraTrasPegar(resto);
     setSelBox(primera);
@@ -5391,6 +5362,20 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     );
   };
 
+  /** Une, resta… las formas elegidas. Manda la primera que se eligió, como en PowerPoint. */
+  const combinarFormas = (op: Combinacion, ids: readonly string[]): void => {
+    const cur = stateRef.current;
+    const antes = editTargetBoxes();
+    const orden = cur.selBox === null ? ids : [cur.selBox, ...ids];
+    const r = combinarCajas(antes, orden, op, stageHeight(cur.model.size), () =>
+      crypto.randomUUID(),
+    );
+    if (!r) return;
+    const quedan = new Set(r.boxes.map((b) => b.id));
+    const quitadas = new Set(antes.map((b) => b.id).filter((id) => !quedan.has(id)));
+    ponerCajas(r.boxes, reanclarConectores(editTargetConnectors(), quitadas, r.ids[0]!), r.ids);
+  };
+
   /** Ejecuta un comando de organización sobre la selección EFECTIVA (grupos
    *  expandidos). La lógica pura vive en slides/organize.ts. */
   const organize = (op: string): void => {
@@ -5415,6 +5400,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       applyBoxes((boxes) => girarCajas(boxes, ids, GIRO_OPS[op]!));
     } else if (op === 'flip-h' || op === 'flip-v') {
       applyBoxes((boxes) => voltearCajas(boxes, ids, op === 'flip-h' ? 'h' : 'v'));
+    } else if (MERGE_OPS[op]) {
+      combinarFormas(MERGE_OPS[op], ids);
     } else if (TAMANO_OPS[op] && stateRef.current.selBox !== null) {
       const ref = stateRef.current.selBox;
       applyBoxes((boxes) => igualarTamano(boxes, ids, ref, TAMANO_OPS[op]!));
@@ -5428,11 +5415,13 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       count: idSet.size,
       hasGroup: editBoxes.some((b) => idSet.has(b.id) && b.groupId !== undefined),
       canFlip: editBoxes.some((b) => idSet.has(b.id) && seVoltea(b)),
+      canMerge: editBoxes.filter((b) => idSet.has(b.id) && seCombina(b)).length > 1,
+      box: selBox,
     });
   }, [selBox, extraSel, model, editingMaster, active, editBoxes]);
   useEffect(
     () => () => {
-      publicarSeleccion({ count: 0, hasGroup: false, canFlip: false });
+      publicarSeleccion({ count: 0, hasGroup: false, canFlip: false, canMerge: false, box: null });
       publicarTamano(undefined);
     },
     [],
@@ -5448,6 +5437,75 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     publicarDiapositivas(model.slides);
     return () => publicarDiapositivas([]);
   }, [model.slides]);
+
+  const ponerAlt = (id: string, alt: string, persist: boolean): void =>
+    applyBoxes((boxes) => boxes.map((b) => (b.id === id ? conAlt(b, alt) : b)), persist);
+
+  /** Va a una diapositiva por su id, con esa caja elegida; false si ya no está. */
+  const irADiapo = (id: string, caja: string | null = null): boolean => {
+    const i = stateRef.current.model.slides.findIndex((s) => s.id === id);
+    if (i < 0) return false;
+    if (stateRef.current.editingMaster) exitMaster();
+    setActive(i);
+    setEditBox(null);
+    selectOnly(caja);
+    return true;
+  };
+
+  /* Y el comprobador de accesibilidad, para su panel. */
+  const irAAviso = (a: Aviso): void => {
+    if (a.patron) {
+      if (a.diapo !== '' && !layoutDefs.some((l) => l.id === a.diapo)) return;
+      enterMaster();
+      setEditingLayout(a.diapo || null);
+      selectOnly(a.caja ?? null);
+    } else if (!irADiapo(a.diapo, a.caja)) return;
+    if (a.tipo === 'sinSubtitulos') setBottom('subs');
+    if (a.tipo === 'sinAlternativa') {
+      // El campo sale con la caja elegida: en la mini-barra o, en un teléfono, en el panel del
+      // objeto.
+      const enPanel = window.matchMedia('(max-width: 767px)').matches;
+      if (enPanel) setBottom('object');
+      window.setTimeout(() => {
+        const campos = document.querySelectorAll<HTMLInputElement>('[data-campo-alt]');
+        campos[enPanel ? campos.length - 1 : 0]?.focus();
+      }, 0);
+    }
+  };
+  const vista = (): Vista => ({
+    aspecto: slideVisuals,
+    alto: stageHeight(stateRef.current.model.size),
+    pixeles: pixelesDe,
+  });
+  const corregirAccesibilidad = (a: Aviso): void => {
+    const cambio = corregirAviso(stateRef.current.model, a, vista());
+    if (cambio && !ctx.soloLectura) apply(cambio);
+  };
+  /** Dónde está lo de un aviso, y su caja. */
+  const sitioDeAviso = (a: Aviso): [string, SlideBox | undefined] => {
+    const { master, slides } = stateRef.current.model;
+    const l = a.patron && a.diapo ? master?.layouts?.find((x) => x.id === a.diapo) : undefined;
+    const n = slides.findIndex((s) => s.id === a.diapo);
+    const cajas = l ? layoutEditBoxes(l) : a.patron ? master?.boxes : slides[n]?.boxes;
+    const patron = l ? t('slides.layout.newName', { n: l.name }) : t('slides.master.aria');
+    return [
+      a.patron ? patron : t('slides.number', { n: n + 1 }),
+      cajas?.find((b) => b.id === a.caja),
+    ];
+  };
+  useEffect(() => {
+    publicarRevisor({
+      revisar: () =>
+        revisarDiapos(stateRef.current.model, vista()).map((a) => {
+          const [donde, b] = sitioDeAviso(a);
+          const que = a.texto || (b ? boxLabel(t, b) : '');
+          return { ...a, nombre: que === '' ? donde : `${donde}: ${que}` };
+        }),
+      ir: irAAviso,
+      corregir: corregirAccesibilidad,
+    });
+    return () => publicarRevisor(null);
+  });
 
   /* Y los diseños vigentes, para el selector «Disposición» del ribbon. */
   useEffect(() => {
@@ -5469,6 +5527,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       painter: pincel !== null,
       objectOpen: bottom === 'object',
       rehearsed: hayEnsayo(model.slides),
+      skipsHidden: hiddenMask(model.slides).includes(true),
       backgroundImage: activeSlideMeta?.bgImage !== undefined,
     });
   }, [
@@ -5495,14 +5554,17 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     addShapeBox,
     addSlide,
     addTextBox,
+    anadirEcuacion,
     deleteSlide,
     duplicateSlide,
     iaFill,
     insertarBloque,
+    irADiapo,
     addSmartArtBox,
     applyLayout,
     bloqueadoPorDiseno,
     enterMaster,
+    nombrarSeccion,
     organize,
     setBottom,
     setSlideBg,
@@ -5530,6 +5592,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         applyLayout,
         bloqueadoPorDiseno,
         enterMaster,
+        nombrarSeccion,
         organize,
         setBottom,
         setSlideSize,
@@ -5541,6 +5604,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (cmd === 'iafill' && value) iaFill(value);
       else if (cmd === 'bloque' && value) insertarBloque(value);
       else if (cmd === 'patron') enterMaster();
+      else if (cmd === 'reutilizar') setReutilizando(true);
+      else if (cmd === 'seccion') void nombrarSeccion();
       else if (cmd === 'tamano') setSlideSize(value);
       else if (cmd === 'presentar') startPresentation(value);
       else if (cmd === 'formatPainter') alternarPincel();
@@ -5548,8 +5613,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       else if (cmd === 'grafico') addChartBox();
       else if (cmd === 'imagen' && value) addImageBox(value);
       else if (cmd === 'media' && value) addMediaBox(value);
-      else if (cmd === 'forma' && SLIDE_SHAPES.some((s) => s.id === value))
-        addShapeBox(value as SlideShape);
+      else if (cmd === 'forma' && formaDe(value)) addShapeBox(value as SlideShape);
       else if (cmd === 'smartart' && value && SMARTART_IDS.has(value as SmartArtLayout))
         addSmartArtBox(value as SmartArtLayout);
       else if (cmd === 'organizar' && value) organize(value);
@@ -5561,14 +5625,16 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       if (action === 'duplicar') a.duplicateSlide();
       else if (action === 'ocultar') a.toggleHidden();
       else if (action === 'eliminar') void a.deleteSlide();
+      else if (action === 'ir' && value !== undefined) a.irADiapo(value);
       else if (action === 'cajaTexto') a.addTextBox();
+      else if (action === 'ecuacion' && value) a.anadirEcuacion(value);
       else if (action === 'notas') a.setBottom((b) => (b === 'notes' ? null : 'notes'));
       else if (action === 'tema' && value !== undefined) a.setTheme(value);
       else if (action === 'fondo' && value !== undefined) a.setSlideBg(value);
       else if (action === 'imagenFondo') {
         if (value === 'elegir') fondoRef.current?.click();
         else a.setSlideBgImage(undefined);
-      } else if (action === 'transicion' && value) a.setTransition(value as SlideTransition);
+      } else if (action === 'transicion' && value) a.setTransition(transicionDe(value));
     };
     registrarComandosDeDiapos(run);
     registrarAccionesMovilDeDiapos(runMobile);
@@ -5714,48 +5780,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       try {
         const parsed = JSON.parse(latest.content) as SlidesModel | null;
         originalRef.current = parsed && Array.isArray(parsed.slides) ? parsed : null;
-        if (
-          parsed &&
-          Array.isArray(parsed.slides) &&
-          parsed.slides.length > 0 &&
-          parsed.slides.every((s) => s && Array.isArray(s.boxes))
-        ) {
-          // Migra/sanea las animaciones (viejo `anim` único → secuencia `anims`,
-          // orden global renumerado) y los conectores (tipo/anclas válidas) al
-          // cargar; el resto del código solo ve datos ya saneados.
-          next = {
-            ...parsed,
-            slides: parsed.slides.map((s) => {
-              const migrated = migrateSlide(s);
-              const conns = sanitizeConnectors(
-                s.connectors,
-                new Set(migrated.boxes.map((b) => b.id)),
-              );
-              const { connectors: _raw, ...rest } = migrated;
-              return conns.length > 0 ? { ...rest, connectors: conns } : rest;
-            }),
-          };
-          const prot = sanitizeSlidesProtection(parsed.protect);
-          if (prot) next.protect = prot;
-          else delete next.protect;
-          // Saneado del patrón: sin cajas válidas se descarta (doc viejo/corrupto).
-          if (next.master && !Array.isArray(next.master.boxes)) delete next.master;
-          // Temas propios y diseños: solo lo bien formado (frontera de confianza).
-          const themes = sanitizeCustomThemes(next.themes);
-          if (themes.length > 0) next.themes = themes;
-          else delete next.themes;
-          if (
-            next.theme &&
-            next.theme.startsWith('custom-') &&
-            !themes.some((x) => x.id === next.theme)
-          )
-            delete next.theme; // un tema propio que ya no existe
-          if (next.master && next.master.layouts !== undefined)
-            next.master = { ...next.master, layouts: sanitizeLayouts(next.master.layouts) };
-          // Saneado del tamaño: preset válido o custom con dimensiones; si no, 16:9.
-          const cleanSize = sanitizeSlideSize(next.size);
-          if (cleanSize) next.size = cleanSize;
-          else delete next.size;
+        const saneado = sanearModelo(parsed);
+        if (saneado) {
+          next = saneado;
         } else {
           latest.notify({
             tone: 'warning',
@@ -5793,12 +5820,52 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     reportStats({ pages: model.slides.length, page: active + 1 });
   }, [model.slides.length, active, reportStats]);
 
-  useEffect(() => () => setEditorRoot(null), []);
+  const dejarEcuacionesRef = useRef<(() => void) | null>(null);
+  useEffect(
+    () => () => {
+      setEditorRoot(null);
+      dejarEcuacionesRef.current?.();
+    },
+    [],
+  );
 
   const slideOrderPanel = useRef<HTMLDivElement>(null);
   // La mini-barra de insertar se desliza en una ventana estrecha: lo que no cabe lo dice
   // el difuminado de la casa (lib/scrollX), y no un botón cortado a tijera en el canto.
   const miniBarra = useScrollRestante<HTMLDivElement>();
+  const secciones = seccionesDe(model.slides);
+  // Plegar es de cada uno y de esta sesión: no se guarda en el documento.
+  const [plegadas, setPlegadas] = useState<ReadonlySet<string>>(new Set());
+  const plegarSeccion = (id: string): void =>
+    setPlegadas((p) => {
+      const q = new Set(p);
+      if (!q.delete(id)) q.add(id);
+      return q;
+    });
+  const moverLaSeccion = (i: number, paso: -1 | 1): void => {
+    const cur = stateRef.current;
+    const act = cur.model.slides[cur.active]?.id;
+    const slides = moverSeccion(cur.model.slides, i, paso);
+    if (slides === cur.model.slides) return;
+    apply({ slides });
+    setActive(
+      Math.max(
+        0,
+        slides.findIndex((s) => s.id === act),
+      ),
+    );
+  };
+  // Ir a una diapositiva de una sección plegada (con el teclado, al moverla, al presentar) la
+  // despliega; plegar la de la activa, no.
+  const idActiva = model.slides[active]?.id;
+  const seccionActivaRef = useUltimo(
+    model.slides[secciones.findLast((x) => x.desde <= active)?.desde ?? -1]?.id,
+  );
+  useEffect(() => {
+    const id = seccionActivaRef.current;
+    if (id) setPlegadas((p) => (p.has(id) ? new Set([...p].filter((x) => x !== id)) : p));
+  }, [idActiva, seccionActivaRef]);
+
   const slideOrder = useListReorder({
     ids: model.slides.map((s) => s.id),
     container: () => slideOrderPanel.current,
@@ -6004,7 +6071,10 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setSelBox(boxId);
     setEditBox(boxId);
     const el = boxEl(boxId);
-    if (!el) return;
+    if (el) escribirAlFinal(el); // una forma aún no tiene dónde: lo hace el efecto de abajo
+  };
+
+  const escribirAlFinal = (el: HTMLElement): void => {
     el.focus();
     const range = document.createRange();
     range.selectNodeContents(el);
@@ -6014,13 +6084,24 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     s?.addRange(range);
   };
 
+  /* El texto de una forma solo se puede escribir mientras se escribe: el resto del tiempo su
+   * cuerpo la arrastra. Aparece al empezar, y entonces se le da el foco. */
+  useLayoutEffect(() => {
+    if (editBox === null) return;
+    const el = stageRef.current?.querySelector<HTMLElement>(`[data-slidebox="${editBox}"]`);
+    if (el && document.activeElement !== el) escribirAlFinal(el);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo al empezar a escribir en otra caja
+  }, [editBox]);
+
   /* ponytail: el texto se consolida al salir de la caja (blur/Escape), no por
    * tecla: reescribir __html por tecla mataría el caret. El autosave llega con
    * el commit y las miniaturas se refrescan entonces. */
   const commitBoxHtml = (boxId: string, el: HTMLElement): void => {
     const b = findEditBox(boxId);
     if (!b || !textoPendiente(b, el)) return;
-    patchBox(boxId, { html: el.innerHTML }, true);
+    // De una forma en la que no se ha escrito nada no se guarda el párrafo con que se empieza.
+    const html = b.kind === 'shape' && textoLlano(el.innerHTML) === '' ? '' : el.innerHTML;
+    if (html !== b.html) patchBox(boxId, { html }, true);
   };
 
   /* El deshacer de la cabecera y de los atajos: el de la presentación, salvo mientras se
@@ -6070,6 +6151,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const id = el.dataset['slidebox'];
     if (!id) return;
     setEditorRoot(el); // Inicio/exec formatean texto dentro de la caja (§7)
+    dejarEcuacionesRef.current?.();
+    dejarEcuacionesRef.current = atenderEcuaciones(el);
     setSelBox(id);
     setEditBox(id);
   };
@@ -6079,6 +6162,13 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     const id = el.dataset['slidebox'];
     if (!id) return;
     commitBoxHtml(id, el);
+    // La cinta y el cuadro de la ecuación se llevan el foco un momento, y vuelve a esta caja y a su
+    // cursor: el texto de una forma solo existe para escribir mientras se escribe en ella.
+    if (
+      stateRef.current.ctx.ui.ecuacion ||
+      (e.relatedTarget instanceof Element && e.relatedTarget.closest('[data-ribbon]'))
+    )
+      return;
     setEditBox((prev) => (prev === id ? null : prev));
   };
 
@@ -6092,6 +6182,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         commitBoxHtml(boxId, target);
         setEditBox(null);
         stageRef.current?.focus();
+      } else if (e.key === 'Enter' && !e.shiftKey && ecuacionElegida()) {
+        e.preventDefault(); // Intro con una ecuación elegida la abre: sin esto, la borraría
+        ctx.setUi({ ecuacion: true });
       } else {
         // Texto de la caja: sus atajos son los de `exec` (registro de comandos).
         atenderAtajoDeTexto(e, ctx);
@@ -6127,9 +6220,9 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     } else if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
       removeBoxes(effSelIds()); // Supr borra la selección efectiva (caja/grupo/multiselección)
-    } else if ((e.key === 'Enter' || e.key === 'F2') && b && (!b.kind || b.kind === 'text')) {
+    } else if ((e.key === 'Enter' || e.key === 'F2') && b && seEscribe(b)) {
       e.preventDefault();
-      startEditBox(selBox); // solo texto: imagen/forma no tienen modo edición
+      startEditBox(selBox); // texto y formas: una imagen o una línea no tienen modo edición
     } else if (e.key === 'Escape') {
       e.preventDefault();
       if (pincel) setPincel(null);
@@ -6140,8 +6233,10 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       const dy = e.key === 'ArrowUp' ? -1 : e.key === 'ArrowDown' ? 1 : 0;
       if (e.shiftKey) {
         // Redimensiona solo el primario (sin escalado de grupo, como el arrastre).
-        const dim = calcularRedimension(b, dx, dy, 4, 100);
-        patchBox(selBox, { w: dim.w, h: dim.h }, true, `medida:${selBox}`);
+        const dim = b.rot
+          ? crecerGirada(b, dx, dy, STAGE_W, sh)
+          : { ...calcularRedimension(b, dx, dy, 4, 100), x: b.x, y: b.y };
+        patchBox(selBox, { x: dim.x, y: dim.y, w: dim.w, h: dim.h }, true, `medida:${selBox}`);
       } else {
         nudgeSet(effSelIds(), dx, dy); // mueve la selección efectiva como bloque
       }
@@ -6171,10 +6266,21 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
    *  recibe `renderBox` se arma en el render, y unas closures que tocan refs pasadas a
    *  una función en mitad del render son justo lo que prohíbe `react(refs)`. Las
    *  acciones van por una ref con su última versión, como `commandActionsRef`. */
-  const accionesTextoRef = useUltimo({ toggleSel, selectOnly, startEditBox });
+  const abrirEcuacion = (el: HTMLElement): void => {
+    elegirEcuacion(el);
+    ctx.setUi({ ecuacion: true });
+  };
+  const accionesTextoRef = useUltimo({ toggleSel, selectOnly, startEditBox, abrirEcuacion });
   const alPulsarTexto = useCallback(
     (e: MouseEvent, id: string, editando: boolean): void => {
-      if (editando) return; // en edición: caret y selección nativos
+      if (editando) {
+        // En edición, caret y selección nativos; una ecuación se elige entera.
+        const eq = (e.target as Element).closest<HTMLElement>(ECUACION);
+        if (!eq) return;
+        e.preventDefault();
+        elegirEcuacion(eq);
+        return;
+      }
       e.preventDefault(); // clic = seleccionar; editar llega con doble clic
       const { toggleSel, selectOnly } = accionesTextoRef.current;
       if (e.shiftKey)
@@ -6185,7 +6291,11 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     [accionesTextoRef],
   );
   const alDobleClicTexto = useCallback(
-    (id: string): void => accionesTextoRef.current.startEditBox(id),
+    (id: string, en?: EventTarget | null): void => {
+      accionesTextoRef.current.startEditBox(id);
+      const eq = en instanceof Element ? en.closest<HTMLElement>(ECUACION) : null;
+      if (eq) accionesTextoRef.current.abrirEcuacion(eq); // sobre una ecuación, la cambia
+    },
     [accionesTextoRef],
   );
   /** Trayectorias de movimiento a dibujar en el editor: las de las cajas
@@ -6239,18 +6349,61 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           bajo el escenario centrado (estilo OnlyOffice Presentations Mobile), con pastilla
           de número y botón `+` siempre al alcance del pulgar. */}
       <div
-        class="border-border bg-surface flex w-[var(--carril-diapos-w)] shrink-0 flex-col border-r max-md:w-auto max-md:flex-row max-md:border-t max-md:border-r-0"
-        style={{ '--carril-diapos-w': `${THUMB_W + 32}px` }}
+        class={`border-border bg-surface flex w-[var(--carril-diapos-w)] shrink-0 flex-col border-r max-md:w-auto max-md:border-t max-md:border-r-0 ${esquema ? 'max-md:h-2/5' : 'max-md:flex-row'}`}
+        style={{ '--carril-diapos-w': `${esquema ? ESQUEMA_W : THUMB_W + 32}px` }}
       >
         <div
           ref={slideOrderPanel}
           data-scroll-x
-          class="flex min-h-0 min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto p-2 max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-2.5 max-md:py-2"
+          class={`flex min-h-0 min-w-0 flex-1 flex-col items-center gap-2 overflow-y-auto p-2 ${esquema ? '' : 'max-md:flex-row max-md:overflow-x-auto max-md:overflow-y-hidden max-md:px-2.5 max-md:py-2'}`}
         >
-          {model.slides.map((s, i) => {
+          {esquema && (
+            <EsquemaPanel
+              slides={model.slides}
+              activa={active}
+              soloLectura={ctx.soloLectura}
+              nuevaTras={nuevaTras}
+              onCambio={(slides, activa, grupo) => {
+                apply({ slides }, true, grupo ?? true);
+                irADiapoN(activa);
+              }}
+              onIr={irADiapoN}
+              onMover={moveSlideTo}
+            />
+          )}
+          {(esquema ? [] : model.slides).map((s, i) => {
             const vis = slideVisuals(model, s);
             const oculta = s.hidden === true;
-            return (
+            const seccion = secciones.find((x) => i >= x.desde && i < x.desde + x.n);
+            const plegada = seccion && plegadas.has(model.slides[seccion.desde]!.id);
+            const cabecera = seccion?.desde === i && (
+              <CabeceraSeccion
+                key={`sec-${s.id}`}
+                nombre={seccion.nombre || t('slides.section.default')}
+                n={seccion.n}
+                plegada={plegada === true}
+                onPlegar={() => plegarSeccion(s.id)}
+                {...(ctx.soloLectura || editingMaster
+                  ? {}
+                  : {
+                      acciones: {
+                        renombrar: () => void nombrarSeccion(i),
+                        subir: i > 0 ? () => moverLaSeccion(i, -1) : undefined,
+                        bajar:
+                          i + seccion.n < model.slides.length
+                            ? () => moverLaSeccion(i, 1)
+                            : undefined,
+                        quitar:
+                          i > 0 || secciones.length === 1
+                            ? () => apply({ slides: quitarSeccion(model.slides, i) })
+                            : undefined,
+                        quitarTodas: () => apply({ slides: quitarSecciones(model.slides) }),
+                      },
+                    })}
+              />
+            );
+            if (plegada) return cabecera;
+            const miniatura = (
               <div key={s.id} {...slideOrder.itemProps(s.id)} class="group relative shrink-0">
                 {/* El asa de reordenar solo con más de una diapositiva: con una no hay nada
                     que mover. Y con el dedo, lo que mide 44 es su DIANA: el fondo va en una
@@ -6297,27 +6450,48 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                       color: vis.ink,
                     }}
                   >
-                    {masterBoxesFor(model, i).map((b) => (
-                      <div key={`m-${b.id}`} class="absolute" style={boxPos(b)}>
-                        {renderBox(t, b, sh)}
-                      </div>
-                    ))}
-                    <ConnectorLayer connectors={layoutConnectorsFor(model, i)} boxes={[]} sh={sh} />
-                    {s.boxes.map((b) => (
-                      <div key={b.id} class="absolute" style={boxPos(b)}>
-                        {renderBox(t, b, sh)}
-                      </div>
-                    ))}
+                    <TintaDiapo.Provider value={vis.ink}>
+                      {masterBoxesFor(model, i).map((b) => (
+                        <div key={`m-${b.id}`} class="absolute" style={boxPos(b)}>
+                          {renderBox(t, b, sh)}
+                        </div>
+                      ))}
+                      <ConnectorLayer
+                        connectors={layoutConnectorsFor(model, i)}
+                        boxes={[]}
+                        sh={sh}
+                      />
+                      {s.boxes.map((b) => (
+                        <div key={b.id} class="absolute" style={boxPos(b)}>
+                          {renderBox(t, b, sh)}
+                        </div>
+                      ))}
+                    </TintaDiapo.Provider>
                     <ConnectorLayer connectors={s.connectors ?? []} boxes={s.boxes} sh={sh} />
                   </div>
                 </div>
+                {narracionDe(s) && (
+                  // Lleva voz. El nombre de la miniatura lo dice también. En la esquina de
+                  // abajo que queda libre: la otra es del número.
+                  <span
+                    aria-hidden="true"
+                    class="bg-surface text-text-muted pointer-events-none absolute bottom-1 left-1 grid h-5 w-5 place-items-center rounded-sm"
+                  >
+                    <EditorIcon name="volume" size="sm" />
+                  </span>
+                )}
                 <button
                   type="button"
                   class={`absolute inset-0 block h-full w-full overflow-hidden rounded-sm bg-transparent ${FOCUS_RING}`}
-                  aria-label={t(oculta ? 'slides.aria.slideOfHidden' : 'slides.aria.slideOf', {
-                    n: i + 1,
-                    total: model.slides.length,
-                  })}
+                  aria-label={[
+                    t(oculta ? 'slides.aria.slideOfHidden' : 'slides.aria.slideOf', {
+                      n: i + 1,
+                      total: model.slides.length,
+                    }),
+                    narracionDe(s) ? t('slides.narration.has') : '',
+                  ]
+                    .filter(Boolean)
+                    .join('. ')}
                   aria-current={i === active ? 'true' : undefined}
                   title={t('slides.aria.dragHint', { n: i + 1 })}
                   /* Reordenar sin ratón: el arrastre del carril no existe para quien
@@ -6357,6 +6531,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 </button>
               </div>
             );
+            return cabecera ? [cabecera, miniatura] : miniatura;
           })}
         </div>
         <div class="border-border flex shrink-0 items-center justify-center gap-1 border-t p-1 max-md:border-t-0 max-md:border-l max-md:px-1.5">
@@ -6467,10 +6642,8 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 label={t('slides.transition')}
                 width={118}
                 value={slide.transition ?? 'none'}
-                options={TRANSITION_OPTIONS.map((o) => ({ value: o.value, label: t(o.labelKey) }))}
-                onSelect={(v) =>
-                  setTransition(v === 'fade' || v === 'slide' || v === 'morph' ? v : 'none')
-                }
+                options={TRANSICIONES.map((o) => ({ value: o.id, label: t(o.key) }))}
+                onSelect={(v) => setTransition(transicionDe(v))}
               />
               {model.master && (
                 <RibbonButton
@@ -6487,13 +6660,20 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             <>
               <div aria-hidden="true" class="bg-border mx-1 h-5 w-px" />
               {selBoxObj.shape !== 'line' && selBoxObj.shape !== 'arrow' && (
-                <RibbonColorSwatch
-                  icon="rect"
-                  label={t('shape.fill')}
-                  color={selBoxObj.fill ?? SHAPE_FILL}
-                  palette={SHAPE_FILL_PALETTE}
-                  onPick={(c) => patchBox(selBoxObj.id, { fill: c }, true)}
-                />
+                <>
+                  <CambiarForma
+                    forma={selBoxObj.shape}
+                    onCambiar={(shape) => patchBox(selBoxObj.id, { shape }, true)}
+                  />
+                  <RibbonColorSwatch
+                    icon="rect"
+                    label={t('shape.fill')}
+                    color={selBoxObj.fill ?? SHAPE_FILL}
+                    palette={SHAPE_FILL_PALETTE}
+                    onPick={(c) => patchBox(selBoxObj.id, { fill: c }, true)}
+                    degradados
+                  />
+                </>
               )}
               <RibbonColorSwatch
                 icon="line"
@@ -6501,22 +6681,31 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 color={selBoxObj.stroke ?? SHAPE_STROKE}
                 onPick={(c) => patchBox(selBoxObj.id, { stroke: c }, true)}
               />
+              {esLinea(selBoxObj) && (
+                <>
+                  <RibbonButton
+                    icon="connStraight"
+                    label={t('connector.arrowStart')}
+                    active={selBoxObj.startArrow === true}
+                    onAction={() => alternarPunta(selBoxObj.id, true)}
+                  />
+                  <RibbonButton
+                    icon="arrow"
+                    label={t('connector.arrowEnd')}
+                    active={selBoxObj.shape === 'arrow'}
+                    onAction={() => alternarPunta(selBoxObj.id, false)}
+                  />
+                </>
+              )}
             </>
           )}
-          {/* Con una imagen seleccionada: su texto alternativo (también en el patrón: un
-              logotipo del patrón sale en todas las diapositivas y hay que describirlo). */}
-          {selBoxObj?.kind === 'image' && (
+          {/* Con una imagen, un gráfico, un diagrama o una forma sin texto que enlaza: su texto
+              alternativo (también en el patrón: un logotipo del patrón sale en todas las
+              diapositivas y hay que describirlo). */}
+          {selBoxObj && conAlternativa(selBoxObj) && (
             <>
               <div aria-hidden="true" class="bg-border mx-1 h-5 w-px" />
-              <CampoAlt
-                box={selBoxObj}
-                onAlt={(id, alt, persist) =>
-                  applyBoxes(
-                    (boxes) => boxes.map((b) => (b.id === id ? conAlt(b, alt) : b)),
-                    persist,
-                  )
-                }
-              />
+              <CampoAlt box={selBoxObj} onAlt={ponerAlt} />
             </>
           )}
           {/* Con un vídeo o un audio seleccionado: sus subtítulos. */}
@@ -6541,7 +6730,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 value={claseDeGrafico(selChart.chart!)}
                 options={chartTypeOptions(t)}
                 onSelect={(v) => {
-                  if (CHART_TYPES.has(v as ClaseGrafico))
+                  if (CLASES_DE_GRAFICO.includes(v as ClaseGrafico))
                     patchChart(selChart.id, {
                       variant: undefined,
                       ...tipoDeClase(v as ClaseGrafico),
@@ -6723,170 +6912,193 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 if (e.target === e.currentTarget) selectOnly(null); // clic en el fondo deselecciona
               }}
             >
-              {/* Patrón (slide master) DETRÁS y no editable; en «Editar patrón» sus
-               * cajas pasan a ser la capa editable de abajo (editBoxes). */}
-              {!editingMaster &&
-                masterBoxesFor(model, active).map((b) => (
-                  <div key={`m-${b.id}`} class="pointer-events-none absolute" style={boxPos(b)}>
-                    {renderBox(t, b, sh)}
-                  </div>
-                ))}
-              {!editingMaster && (
-                <ConnectorLayer
-                  connectors={layoutConnectorsFor(model, active)}
-                  boxes={[]}
-                  sh={sh}
-                />
-              )}
-              {/* Editando un diseño: el patrón (si el diseño no lo oculta) y sus líneas, de contexto; las formas del diseño (`decor`) están en `editBoxes` y se editan. */}
-              {editingMaster &&
-                editingLayout &&
-                !model.master?.layouts?.find((l) => l.id === editingLayout)?.hideMaster &&
-                (model.master?.boxes ?? []).map((b) => (
-                  <div
-                    key={`m-${b.id}`}
-                    class="pointer-events-none absolute opacity-40"
-                    style={boxPos(b)}
-                  >
-                    {renderBox(t, b, sh)}
-                  </div>
-                ))}
-              {editingMaster && editingLayout && (
-                <ConnectorLayer
-                  connectors={
-                    model.master?.layouts?.find((l) => l.id === editingLayout)?.connectors ?? []
-                  }
-                  boxes={editBoxes}
-                  sh={sh}
-                />
-              )}
-              {editBoxes.map((b) => {
-                const isPrimary = selBox === b.id; // ancla: lleva los tiradores
-                const inSel = selectedIds.has(b.id); // en la selección efectiva: lleva el marco
-                const editingThis = editBox === b.id;
-                const isText = !b.kind || b.kind === 'text';
-                // Primer paso (clic) en que la caja se anima, para el distintivo.
-                const firstAnim = animByBox.get(b.id)?.[0];
-                return (
-                  <div
-                    key={b.id}
-                    class={'absolute' + (isText ? '' : ` ${FOCUS_RING}`)}
-                    style={{
-                      ...boxPos(b),
-                      outline: inSel ? `1px solid ${ACCENT}` : '1px solid transparent',
-                      // Sin esto el navegador se queda el gesto del dedo como
-                      // scroll del lienzo y la caja no se movía en una tableta.
-                      ...(isText ? {} : { touchAction: 'none' }),
-                    }}
-                    /* Imagen/forma: el marco es focalizable (teclado) y su cuerpo
-                     * arrastra para mover (los hijos llevan pointer-events:none). */
-                    tabIndex={isText ? undefined : 0}
-                    role={isText ? undefined : 'img'}
-                    /* El mismo nombre que usa el panel de animaciones: una imagen
-                     * no puede llamarse de dos maneras según quién la nombre. */
-                    aria-label={isText ? undefined : boxLabel(t, b)}
-                    data-boxframe={isText ? undefined : ''}
-                    /* Enfocar una caja ya seleccionada NO altera la selección (si
-                     * no, arrastrar un miembro de una multiselección la colapsaría). */
-                    onFocus={
-                      isText
-                        ? undefined
-                        : () => {
-                            if (!isSelected(b.id)) selectOnly(b.id);
-                          }
+              <TintaDiapo.Provider value={stageVis.ink}>
+                {/* Patrón (slide master) DETRÁS y no editable; en «Editar patrón» sus
+                 * cajas pasan a ser la capa editable de abajo (editBoxes). */}
+                {!editingMaster &&
+                  masterBoxesFor(model, active).map((b) => (
+                    <div key={`m-${b.id}`} class="pointer-events-none absolute" style={boxPos(b)}>
+                      {renderBox(t, b, sh)}
+                    </div>
+                  ))}
+                {!editingMaster && (
+                  <ConnectorLayer
+                    connectors={layoutConnectorsFor(model, active)}
+                    boxes={[]}
+                    sh={sh}
+                  />
+                )}
+                {/* Editando un diseño: el patrón (si el diseño no lo oculta) y sus líneas, de contexto; las formas del diseño (`decor`) están en `editBoxes` y se editan. */}
+                {editingMaster &&
+                  editingLayout &&
+                  !model.master?.layouts?.find((l) => l.id === editingLayout)?.hideMaster &&
+                  (model.master?.boxes ?? []).map((b) => (
+                    <div
+                      key={`m-${b.id}`}
+                      class="pointer-events-none absolute opacity-40"
+                      style={boxPos(b)}
+                    >
+                      {renderBox(t, b, sh)}
+                    </div>
+                  ))}
+                {editingMaster && editingLayout && (
+                  <ConnectorLayer
+                    connectors={
+                      model.master?.layouts?.find((l) => l.id === editingLayout)?.connectors ?? []
                     }
-                    onPointerDown={
-                      isText
-                        ? undefined
-                        : (e) => {
-                            e.preventDefault();
-                            if (e.shiftKey) {
-                              toggleSel(b.id); // Mayús+clic: alterna en la multiselección (sin arrastrar)
-                              return;
+                    boxes={editBoxes}
+                    sh={sh}
+                  />
+                )}
+                {editBoxes.map((b) => {
+                  const isPrimary = selBox === b.id; // ancla: lleva los tiradores
+                  const inSel = selectedIds.has(b.id); // en la selección efectiva: lleva el marco
+                  const editingThis = editBox === b.id;
+                  const isText = !b.kind || b.kind === 'text';
+                  // Primer paso (clic) en que la caja se anima, para el distintivo.
+                  const firstAnim = animByBox.get(b.id)?.[0];
+                  return (
+                    <div
+                      key={b.id}
+                      class={'absolute' + (isText ? '' : ` ${FOCUS_RING}`)}
+                      style={{
+                        ...boxPos(b),
+                        outline: inSel ? `1px solid ${ACCENT}` : '1px solid transparent',
+                        // Sin esto el navegador se queda el gesto del dedo como
+                        // scroll del lienzo y la caja no se movía en una tableta.
+                        ...(isText ? {} : { touchAction: 'none' }),
+                      }}
+                      /* Imagen/forma: el marco es focalizable (teclado) y su cuerpo
+                       * arrastra para mover (los hijos llevan pointer-events:none). */
+                      tabIndex={isText || editingThis ? undefined : 0}
+                      role={isText || editingThis ? undefined : 'img'}
+                      /* El mismo nombre que usa el panel de animaciones: una imagen
+                       * no puede llamarse de dos maneras según quién la nombre. */
+                      aria-label={isText || editingThis ? undefined : boxLabel(t, b)}
+                      data-boxframe={isText || editingThis ? undefined : ''}
+                      /* Enfocar una caja ya seleccionada NO altera la selección (si
+                       * no, arrastrar un miembro de una multiselección la colapsaría). */
+                      onFocus={
+                        isText || editingThis
+                          ? undefined
+                          : () => {
+                              if (!isSelected(b.id)) selectOnly(b.id);
                             }
-                            if (!isSelected(b.id)) selectOnly(b.id); // clic normal fuera de la selección: limpia
-                            setEditBox(null);
-                            (e.currentTarget as HTMLElement).focus();
-                            onHandleDown(e, b, 'mover');
-                          }
-                    }
-                    onPointerMove={isText ? undefined : onHandleMove}
-                    onPointerUp={isText ? undefined : onHandleUp}
-                    onPointerCancel={isText ? undefined : onHandleUp}
-                  >
-                    {renderBox(
-                      t,
-                      b,
-                      sh,
-                      isText
-                        ? {
-                            boxId: b.id,
-                            onMouseDown: (e) => alPulsarTexto(e, b.id, editingThis),
-                            onDblClick: () => alDobleClicTexto(b.id),
-                          }
-                        : undefined,
-                    )}
-                    {/* Distintivo del paso (clic) en que arranca la caja (como
-                     * PowerPoint): visible al abrir el panel o con la caja seleccionada. */}
-                    {firstAnim && (bottom === 'anim' || inSel) && (
-                      <span
-                        aria-hidden="true"
-                        class="text-2xs absolute -top-2 -left-2 grid h-4 min-w-4 place-items-center rounded-full px-1 leading-none font-semibold text-white"
-                        style={{ background: 'var(--sytue-primary-600)' }}
-                        title={t('slides.anim.atStep', { n: firstAnim.step })}
-                      >
-                        {firstAnim.step}
-                      </span>
-                    )}
-                    {isPrimary && !editingThis && (
-                      <>
-                        <div
-                          class="sytue-slide-handle absolute -top-3 left-1/2 h-2 w-8 -translate-x-1/2 cursor-move rounded-full"
-                          style={{ background: ACCENT }}
-                          title={t('slides.box.move')}
-                          onPointerDown={(e) => onHandleDown(e, b, 'mover')}
-                          onPointerMove={onHandleMove}
-                          onPointerUp={onHandleUp}
-                          onPointerCancel={onHandleUp}
-                        />
-                        <div
-                          class="sytue-slide-handle absolute -right-[5px] -bottom-[5px] h-2.5 w-2.5 cursor-nwse-resize rounded-[2px]"
-                          style={{
-                            background: 'var(--editor-page-bg)',
-                            border: `1.5px solid ${ACCENT}`,
-                          }}
-                          title={t('slides.box.resize')}
-                          onPointerDown={(e) => onHandleDown(e, b, 'redimensionar')}
-                          onPointerMove={onHandleMove}
-                          onPointerUp={onHandleUp}
-                          onPointerCancel={onHandleUp}
-                        />
-                        {/* Asa de giro: encima del de mover, unida al marco por un trazo
-                         * como en PowerPoint. Mayús = de 15 en 15°. Por teclado, el menú
-                         * «Organizar» gira 90° y endereza. */}
-                        <div
+                      }
+                      onPointerDown={
+                        isText || editingThis // escribiendo en una forma: caret y selección nativos
+                          ? undefined
+                          : (e) => {
+                              e.preventDefault();
+                              if (e.shiftKey) {
+                                toggleSel(b.id); // Mayús+clic: alterna en la multiselección (sin arrastrar)
+                                return;
+                              }
+                              if (!isSelected(b.id)) selectOnly(b.id); // clic normal fuera de la selección: limpia
+                              setEditBox(null);
+                              (e.currentTarget as HTMLElement).focus();
+                              onHandleDown(e, b, 'mover');
+                            }
+                      }
+                      onDblClick={
+                        !isText && !editingThis && seEscribe(b)
+                          ? () => alDobleClicTexto(b.id)
+                          : undefined
+                      }
+                      onPointerMove={isText ? undefined : onHandleMove}
+                      onPointerUp={isText ? undefined : onHandleUp}
+                      onPointerCancel={isText ? undefined : onHandleUp}
+                    >
+                      {renderBox(
+                        t,
+                        b,
+                        sh,
+                        isText || editingThis
+                          ? {
+                              boxId: b.id,
+                              onMouseDown: (e) => alPulsarTexto(e, b.id, editingThis),
+                              onDblClick: (e) => alDobleClicTexto(b.id, e.target),
+                            }
+                          : undefined,
+                      )}
+                      {/* Distintivo del paso (clic) en que arranca la caja (como
+                       * PowerPoint): visible al abrir el panel o con la caja seleccionada. */}
+                      {firstAnim && (bottom === 'anim' || inSel) && (
+                        <span
                           aria-hidden="true"
-                          class="pointer-events-none absolute -top-6 left-1/2 h-3 w-px -translate-x-1/2"
-                          style={{ background: ACCENT }}
-                        />
-                        <div
-                          class="sytue-slide-handle absolute -top-8 left-1/2 h-2.5 w-2.5 -translate-x-1/2 cursor-grab rounded-full"
-                          style={{
-                            background: 'var(--editor-page-bg)',
-                            border: `1.5px solid ${ACCENT}`,
-                          }}
-                          title={t('slides.box.rotate')}
-                          data-asa-giro=""
-                          onPointerDown={(e) => onHandleDown(e, b, 'girar')}
-                          onPointerMove={onHandleMove}
-                          onPointerUp={onHandleUp}
-                          onPointerCancel={onHandleUp}
-                        />
-                      </>
-                    )}
-                  </div>
-                );
-              })}
+                          class="text-2xs absolute -top-2 -left-2 grid h-4 min-w-4 place-items-center rounded-full px-1 leading-none font-semibold text-white"
+                          style={{ background: 'var(--sytue-primary-600)' }}
+                          title={t('slides.anim.atStep', { n: firstAnim.step })}
+                        >
+                          {firstAnim.step}
+                        </span>
+                      )}
+                      {isPrimary && !editingThis && (
+                        <>
+                          <div
+                            class="sytue-slide-handle absolute -top-3 left-1/2 h-2 w-8 -translate-x-1/2 cursor-move rounded-full"
+                            style={{ background: ACCENT }}
+                            title={t('slides.box.move')}
+                            onPointerDown={(e) => onHandleDown(e, b, 'mover')}
+                            onPointerMove={onHandleMove}
+                            onPointerUp={onHandleUp}
+                            onPointerCancel={onHandleUp}
+                          />
+                          <div
+                            class="sytue-slide-handle absolute -right-[5px] -bottom-[5px] h-2.5 w-2.5 cursor-nwse-resize rounded-[2px]"
+                            style={{
+                              background: 'var(--editor-page-bg)',
+                              border: `1.5px solid ${ACCENT}`,
+                            }}
+                            title={t('slides.box.resize')}
+                            onPointerDown={(e) => onHandleDown(e, b, 'redimensionar')}
+                            onPointerMove={onHandleMove}
+                            onPointerUp={onHandleUp}
+                            onPointerCancel={onHandleUp}
+                          />
+                          {/* Asa de giro: encima del de mover, unida al marco por un trazo
+                           * como en PowerPoint. Mayús = de 15 en 15°. Por teclado, el menú
+                           * «Organizar» gira 90° y endereza. */}
+                          <div
+                            aria-hidden="true"
+                            class="pointer-events-none absolute -top-6 left-1/2 h-3 w-px -translate-x-1/2"
+                            style={{ background: ACCENT }}
+                          />
+                          <div
+                            class="sytue-slide-handle absolute -top-8 left-1/2 h-2.5 w-2.5 -translate-x-1/2 cursor-grab rounded-full"
+                            style={{
+                              background: 'var(--editor-page-bg)',
+                              border: `1.5px solid ${ACCENT}`,
+                            }}
+                            title={t('slides.box.rotate')}
+                            data-asa-giro=""
+                            onPointerDown={(e) => onHandleDown(e, b, 'girar')}
+                            onPointerMove={onHandleMove}
+                            onPointerUp={onHandleUp}
+                            onPointerCancel={onHandleUp}
+                          />
+                          {b.kind === 'shape' && (
+                            <TiradoresForma
+                              b={b}
+                              w={(b.w / 100) * STAGE_W}
+                              h={(b.h / 100) * sh}
+                              escala={scale}
+                              onCambiar={(shape, fin, tecla) =>
+                                patchBox(
+                                  b.id,
+                                  { shape },
+                                  fin,
+                                  tecla ? `tirador:${b.id}` : undefined,
+                                )
+                              }
+                            />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </TintaDiapo.Provider>
               {/* Conectores (solo en diapositivas): capa interactiva sobre las cajas.
                * Se recalculan al pintar según la posición actual de las formas. */}
               {!editingMaster && (
@@ -7029,9 +7241,7 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
         {/* Las notas ENCOGEN cuando la columna no da para todo (`min-h-0`, y el campo
             también): eran `shrink-0` con un campo de alto fijo, y en un móvil apaisado
             —844×390— la barra, el margen del lienzo y las notas pedían 28 px más de los
-            que había. Lo que sobraba se salía del editor, y dentro de la hoja de la
-            forma «Marco», que recorta, el pie del campo quedaba fuera sin forma de
-            llegar a él. Con sitio de sobra miden lo de siempre: no crecen. */}
+            que había. Lo que sobraba se salía del editor. Con sitio de sobra miden lo de siempre: no crecen. */}
         {bottom === 'notes' && (
           <div class="border-border bg-surface flex min-h-0 flex-col border-t">
             <div class="flex shrink-0 items-center justify-between px-3 pt-1">
@@ -7352,7 +7562,22 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
             onReplace={(f) => {
               if (selBoxObj) leerImagen(f, (src) => reemplazarImagen(selBoxObj.id, src));
             }}
-          />
+          >
+            {/* En un teléfono no hay mini-barra: su texto alternativo, aquí. */}
+            {selBoxObj && conAlternativa(selBoxObj) && (
+              <span class="md:hidden">
+                <CampoAlt box={selBoxObj} onAlt={ponerAlt} />
+              </span>
+            )}
+            {selBoxObj?.kind === 'media' && !selConnObj && (
+              <RecortarMedio
+                key={selBoxObj.id}
+                box={selBoxObj}
+                locale={ctx.locale}
+                onChange={cambiarAspecto}
+              />
+            )}
+          </ObjetoPanel>
         )}
 
         {bottom === 'subs' &&
@@ -7524,12 +7749,59 @@ export function SlidesCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
       {presenting !== null && (
         <Presentation
-          model={model}
+          model={modeloPresentado}
           start={presenting}
           presenter={presentMod}
+          docId={ctx.doc.id}
           onExit={exitPresentation}
+          {...(narrando ? { narrar } : {})}
           {...(castAvisar ? { onSlide: castAvisar } : {})}
           {...(ensayando ? { onRehearsed: (ms) => void guardarEnsayo(ms) } : {})}
+        />
+      )}
+      {pasesOpen && (
+        <PasesDialog
+          model={model}
+          soloLectura={ctx.soloLectura}
+          mini={(i) => (
+            <PresenterSlide
+              model={model}
+              slide={model.slides[i]!}
+              step={Number.MAX_SAFE_INTEGER}
+              w={64}
+              index={i}
+            />
+          )}
+          onGuardar={(shows) => {
+            if (!igual(shows, model.shows ?? [])) apply({ shows });
+          }}
+          onPresentar={(pase, modo) => startPresentation(modo, pase)}
+          onClose={() => setPasesOpen(false)}
+        />
+      )}
+      {reutilizando && (
+        <ReutilizarDialog
+          docId={ctx.doc.id}
+          locale={ctx.locale}
+          mini={(m, i) => (
+            <PresenterSlide
+              model={m}
+              slide={m.slides[i]!}
+              step={Number.MAX_SAFE_INTEGER}
+              w={176}
+              index={i}
+            />
+          )}
+          onInsertar={insertarReutilizadas}
+          onComentarios={traerComentarios}
+          onSinVoz={() =>
+            notify({
+              tone: 'warning',
+              title: t('slides.narration.importFailed'),
+              description: t('slides.narration.importFailed.detail'),
+            })
+          }
+          onClose={() => setReutilizando(false)}
         />
       )}
       {castOpen && (

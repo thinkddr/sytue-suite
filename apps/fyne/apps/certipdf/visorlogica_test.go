@@ -16,6 +16,8 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+
+	"git.sytue.eu/sytue/one/apps/fyne/lectura"
 )
 
 type casosDelVisor struct {
@@ -277,7 +279,11 @@ func TestLoQueCalculaElVisorEsLoDeLaWeb(t *testing.T) {
 		igual(x.Que, quedan, x.Quedan)
 	}
 	for _, x := range c.Frases {
-		igual("frases", frasesDe(x.Texto), x.Son)
+		var son []string
+		for _, y := range lectura.Trozos(x.Texto) {
+			son = append(son, y.Texto)
+		}
+		igual("frases", son, x.Son)
 	}
 	for _, x := range c.SellosGuardados {
 		igual("sellos guardados", append([]selloPropio{}, sellosGuardados(string(x.De))...), x.Son)
@@ -314,7 +320,7 @@ func TestLoQueCalculaElVisorEsLoDeLaWeb(t *testing.T) {
 		igual("zoom del recuadro", r.zoom(x.Zoom, ve), x.Queda)
 	}
 	igual("bajada", velocidadesDeBajada, c.Constantes.Bajada)
-	igual("voz", velocidadesDeVoz, c.Constantes.Voz)
+	igual("voz", lectura.Velocidades, c.Constantes.Voz)
 	igual("por hoja", paginasPorHoja, c.Constantes.PorHoja)
 	for _, x := range c.Capas {
 		igual("dónde va "+x.Op, posicionesDeCapa(x.Op, x.Fichero), x.Posiciones)

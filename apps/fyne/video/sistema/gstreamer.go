@@ -22,8 +22,8 @@
 // Media Foundation en Windows (`mediafoundation_windows.go`, con el lector de origen en Go
 // puro en `video/sistema/mediafoundation`), los dos sin probar aún en un dispositivo.
 // GStreamer por proceso no vale en Windows: `exec.Cmd.ExtraFiles` (la tubería fd=3) no
-// existe allí, así que este fichero no entra. Por hacer (ver `video/sistema.go`):
-// AVFoundation en macOS e iOS (`AVAssetReader`, puente en Objective-C).
+// existe allí, así que este fichero no entra. En macOS e iOS, AVFoundation
+// (`avfoundation_darwin.go`), que de momento solo usa Diapos, con [Abrir].
 package sistema
 
 import (

@@ -21,6 +21,7 @@ import {
   repetidas,
   tieneFormaDeCorreo,
 } from '../lib/direcciones.js';
+import { addressToField } from './utils.js';
 
 interface Props {
   id: string;
@@ -135,7 +136,7 @@ export function AddressField({
   }
 
   function choose(s: ContactSuggestion): void {
-    fijar(s.name ? `${s.name} <${s.email}>` : s.email);
+    fijar(addressToField(s));
   }
 
   function quitar(i: number): void {
@@ -257,7 +258,7 @@ export function AddressField({
           // `!` en cada una porque `Input` compone su clase base ANTES que la de
           // fuera y `cx` no resuelve conflictos. Se apaga la CAJA, no el aro: el
           // foco sigue en el control, 2px ajustados, como en el resto de la suite.
-          class="!h-7 min-w-[10rem] flex-1 !border-0 !bg-transparent !px-0 !shadow-none"
+          class="!h-7 min-w-[min(10rem,100%)] flex-1 !border-0 !bg-transparent !px-0 !shadow-none"
           aria-describedby={hayRepetida ? avisoId : describedBy}
           onInput={(e) => {
             // Con el teclado del teléfono la coma llega escrita, y no como una tecla.

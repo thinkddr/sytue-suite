@@ -48,6 +48,7 @@ var rutasACL = map[string]rutaACL{
 	"GET /documents/{id}/versions":                      {h: func(h *Handler) http.HandlerFunc { return h.listVersions }},
 	"POST /documents/{id}/versions":                     {h: func(h *Handler) http.HandlerFunc { return h.createVersion }, body: `{}`},
 	"POST /documents/{id}/versions/{versionId}/restore": {h: func(h *Handler) http.HandlerFunc { return h.restoreVersion }, params: map[string]string{"versionId": "v1"}},
+	"POST /documents/{id}/compare":                      {h: func(h *Handler) http.HandlerFunc { return h.compararDocumento }, body: `{"html":"<p>a</p>","other":"<p>b</p>"}`},
 	"GET /documents/{id}/comments":                      {h: func(h *Handler) http.HandlerFunc { return h.listComments }},
 	"POST /documents/{id}/comments":                     {h: func(h *Handler) http.HandlerFunc { return h.createComment }, body: `{"body":"hola"}`},
 	"POST /documents/{id}/comments/import":              {h: func(h *Handler) http.HandlerFunc { return h.importComments }, body: `{"comments":[]}`},
@@ -69,6 +70,8 @@ var rutasACL = map[string]rutaACL{
 	"GET /documents/{id}/exports":                       {h: func(h *Handler) http.HandlerFunc { return h.listExports }},
 	"POST /documents/{id}/exports":                      {h: func(h *Handler) http.HandlerFunc { return h.createExport }, body: `{"format":"html"}`},
 	"GET /documents/{id}/exports/{blobId}":              {h: func(h *Handler) http.HandlerFunc { return h.downloadExport }, params: map[string]string{"blobId": "b1"}},
+	"POST /documents/{id}/media":                        {h: func(h *Handler) http.HandlerFunc { return h.subirMedio }, body: "RIFF----WAVEfmt "},
+	"GET /documents/{id}/media/{mediaId}":               {h: func(h *Handler) http.HandlerFunc { return h.getMedio }, params: map[string]string{"mediaId": "m1"}},
 }
 
 var reFilaACL = regexp.MustCompile("^\\|\\s*`([A-Z]+ /documents[^`]*)`\\s*\\|(.*)\\|\\s*$")

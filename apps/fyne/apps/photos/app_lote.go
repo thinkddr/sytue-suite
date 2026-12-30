@@ -361,19 +361,19 @@ func (a *App) recetasDeLaSeleccion(accion string, cambio func(api.Receta) api.Re
 		listo(cambiadas.lista, len(hechas))
 		if len(fallidas) > 0 {
 			detalle := a.v.Traduce("gallery.batchRetry")
-			if a.ajustes != nil && noEndereza(fallo, *a.ajustes) {
-				detalle = a.v.Traduce("editor.straightenUnsupported")
+			if noLaEntiende(fallo) {
+				detalle = a.v.Traduce("editor.unsupported")
 			}
 			a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.batchFailed", i18n.Vars{"count": len(fallidas)}), detalle)
 		}
 	})
 }
 
-// noEndereza dice si el servicio ha rechazado la receta por no conocer el enderezado: uno
-// sin actualizar contesta 400 a un paso que no conoce.
-func noEndereza(err error, r api.Receta) bool {
+// noLaEntiende dice si el servicio ha rechazado la receta: uno sin actualizar contesta 400 a
+// un paso que no conoce.
+func noLaEntiende(err error) bool {
 	var e *api.Error
-	return errors.As(err, &e) && e.Status == 400 && gradosDe(r) != 0
+	return errors.As(err, &e) && e.Status == 400
 }
 
 func (a *App) girarSeleccion() {

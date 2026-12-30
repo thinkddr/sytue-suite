@@ -226,16 +226,18 @@ func TestLasReglasDeCadaVentana(t *testing.T) {
 	}
 }
 
-// Lo pintado de una página se tira al alejarse de ella; su dibujo, no.
-func TestLoPintadoDeLejosSeTira(t *testing.T) {
+// La copia girada de una página se tira al alejarse de ella; su dibujo, no.
+func TestLaGiradaDeLejosSeTira(t *testing.T) {
 	p, una, otra, w := dividida(t, ladoALado)
+	p.ponerGiro(90)
+	otra.hojas[1].ponerGiro(90)
 	w.Canvas().Capture()
-	if una.hojas[1].hecha == nil || otra.hojas[1].hecha == nil {
+	if una.hojas[1].girada == nil || otra.hojas[1].girada == nil {
 		t.Fatal("no se ha pintado")
 	}
 	p.IrA(12)
-	if una.hojas[1].hecha != nil || una.hojas[1].imagen == nil || otra.hojas[1].hecha == nil {
-		t.Error("lo de lejos sigue pintado, o se ha tirado lo de la otra")
+	if una.hojas[1].girada != nil || una.hojas[1].imagen == nil || otra.hojas[1].girada == nil {
+		t.Error("la girada de lejos sigue ahí, o se ha tirado la de la otra")
 	}
 }
 

@@ -31,7 +31,7 @@ import (
 
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	os.Exit(m.Run())
 }
 
@@ -587,27 +587,21 @@ func TestLasPestanasDelTelefono(t *testing.T) {
 	}
 }
 
-// TestElCarrilEnMarco: en la forma Marco, con el cromo «papel» de Ejecutar, el carril es
-// parte del marco y la hoja empieza en su borde, separada del de la derecha y del de
-// abajo como la de un armazón con carril.
-func TestElCarrilEnMarco(t *testing.T) {
+// TestElContenidoVaASangreJuntoAlCarril: con el cromo «papel» de Ejecutar, el contenido
+// empieza en el borde del carril y llega al de la ventana.
+func TestElContenidoVaASangreJuntoAlCarril(t *testing.T) {
 	var diario []string
 	fs := suite(&diario)
 	h := armarDePrueba(t, fs[0], fs[1:]...)
-	tema.ElegirForma("marco")
 	tema.ElegirCromo(tema.CromoPapel)
-	t.Cleanup(func() {
-		tema.ElegirCromo("")
-		tema.FormaDeLosGuardianes()
-	})
+	t.Cleanup(func() { tema.ElegirCromo("") })
 	h.irA("docs")
 	h.a.Settings().SetTheme(tema.Sytue{})
 	h.w.Canvas().Capture()
-	c, separa := montado(h), tema.Forma("sheet-gap")
-	if c.Position().X != anchoCarril || c.Size().Width != anchoInicial-anchoCarril-separa {
-		t.Fatalf("la hoja va en %v con %v, no del borde del carril a %v del de la derecha", c.Position(), c.Size(), separa)
+	if c := montado(h); c.Position().X != anchoCarril || c.Size().Width != anchoInicial-anchoCarril {
+		t.Fatalf("el contenido va en %v con %v; empieza en el carril (%v) y llega al borde", c.Position(), c.Size(), anchoCarril)
 	}
-	guardar(t, h, "carril-marco-papel-1280.png")
+	guardar(t, h, "carril-papel-1280.png")
 }
 
 // TestSelectorSuperiorMailYContacts: con Config.SelectorSuperior (Sytue Mail con

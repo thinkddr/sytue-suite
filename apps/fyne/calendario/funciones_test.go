@@ -472,7 +472,7 @@ func TestImportarUnaSerieConExcepciones(t *testing.T) {
 	}
 	s := servicioConComite()
 	a, _ := appConAlmacen(t, s, almacenMemoria{})
-	if ya, err := importarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); ya || err != nil {
+	if ya, err := ImportarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); ya || err != nil {
 		t.Fatal(ya, err)
 	}
 	hechas, cuerpos := s.escrito()
@@ -484,7 +484,7 @@ func TestImportarUnaSerieConExcepciones(t *testing.T) {
 	s = servicioConComite()
 	s.falla = suelto
 	a, _ = appConAlmacen(t, s, almacenMemoria{})
-	if _, err := importarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); err == nil {
+	if _, err := ImportarPorAPI(t.Context(), a.Cal, "mio", eventos[0].ICS); err == nil {
 		t.Fatal("una excepción perdida no es un éxito")
 	}
 	if hechas, _ := s.escrito(); hechas[len(hechas)-1] != "DELETE /api/v1/events/nuevo1" {

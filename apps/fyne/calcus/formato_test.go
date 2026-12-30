@@ -88,6 +88,12 @@ func TestElEstiloSeSaneaComoEnLaWeb(t *testing.T) {
 	if got := string(b); got != `{"size":96,"fill":"#FEF08A","u":true,"wrap":true,"border":{"t":true},"locked":false}` {
 		t.Errorf("el estilo se escribe %s", got)
 	}
+	if e, ok := (estiloCrudo{Superindice: true, Subindice: true}).sanear(); !ok || !e.Superindice || e.Subindice {
+		t.Errorf("con los dos manda el superíndice: %+v", e)
+	}
+	if e, ok := fusionar(Estilo{Superindice: true}, conSubindice(true)); !ok || e.Superindice || !e.Subindice {
+		t.Errorf("poner el subíndice deja %+v", e)
+	}
 	if _, ok := (estiloCrudo{Subraya: false}).sanear(); ok {
 		t.Error("un estilo que se queda vacío tiene que desaparecer del mapa")
 	}

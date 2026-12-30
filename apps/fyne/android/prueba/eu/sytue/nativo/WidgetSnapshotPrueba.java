@@ -48,6 +48,7 @@ public final class WidgetSnapshotPrueba {
     /** Los casos de testdata/contrato.tsv, con la misma lectura que contrato_test.go. */
     private static void contrato(String fichero) throws IOException {
         int visibles = 0, rancios = 0, abrir = 0, vigentes = 0, rutas = 0, acciones = 0;
+        int ordenes = 0, contadores = 0, meses = 0;
         for (String linea : Files.readAllLines(Paths.get(fichero), StandardCharsets.UTF_8)) {
             if (linea.isEmpty() || linea.startsWith("#")) {
                 continue;
@@ -56,11 +57,11 @@ public final class WidgetSnapshotPrueba {
             switch (c[0]) {
                 case "visible": {
                     WidgetSnapshot.Entorno e = new WidgetSnapshot.Entorno(campo(c[2]), campo(c[3]), campo(c[4]),
-                            "1".equals(c[5]), "1".equals(c[6]));
-                    WidgetSnapshot s = new WidgetSnapshot(Long.parseLong(c[7]), "mail", campo(c[9]),
-                            Long.parseLong(c[10]), Long.parseLong(c[11]), "1".equals(c[8]),
+                            "1".equals(c[5]), "1".equals(c[6]), campo(c[7]));
+                    WidgetSnapshot s = new WidgetSnapshot(Long.parseLong(c[8]), "mail", campo(c[10]),
+                            Long.parseLong(c[11]), Long.parseLong(c[12]), "1".equals(c[9]),
                             Collections.singletonList(new WidgetSnapshot.Counter("unread", 3)));
-                    check(s.visible("mail", e, Long.parseLong(c[12])) == "1".equals(c[13]), "contrato visible: " + c[1]);
+                    check(s.visible("mail", e, Long.parseLong(c[13])) == "1".equals(c[14]), "contrato visible: " + c[1]);
                     visibles++;
                     break;
                 }
@@ -111,11 +112,49 @@ public final class WidgetSnapshotPrueba {
                     acciones++;
                     break;
                 }
+                case "orden": {
+                    List<WidgetSnapshot.Item> filas = new ArrayList<>();
+                    for (String fila : c[4].split(",")) {
+                        String[] v = fila.split(":");
+                        filas.add(new WidgetSnapshot.Item(v[0], "", "", "", Long.parseLong(v[1]), Long.parseLong(v[2]),
+                                "1".equals(v[3]), false, false));
+                    }
+                    WidgetSnapshot s = new WidgetSnapshot(3, "calendar", "g", NOW, NOW + 60, true, null, filas, null);
+                    StringBuilder orden = new StringBuilder();
+                    for (WidgetSnapshot.Item item : s.conVigentes(Long.parseLong(c[3]), TimeZone.getTimeZone(c[2])).items) {
+                        orden.append(item.title);
+                    }
+                    check(orden.toString().equals(campo(c[5])), "contrato orden: " + c[1] + ": " + orden);
+                    ordenes++;
+                    break;
+                }
+                case "contador": {
+                    WidgetSnapshot s = make(3, "one", "g", Long.parseLong(c[4]), Long.parseLong(c[4]) + 60, true,
+                            new WidgetSnapshot.Counter(c[3], 3));
+                    check((s.conVigentes(Long.parseLong(c[5]), TimeZone.getTimeZone(c[2])).counters.size() == 1)
+                            == "1".equals(c[6]), "contrato contador: " + c[1]);
+                    contadores++;
+                    break;
+                }
+                case "mes": {
+                    WidgetSnapshot s = new WidgetSnapshot(3, "calendar", "g", NOW, NOW + 60, true, null, null,
+                            rejilla(c[4]), rejilla(c[5]), false);
+                    WidgetSnapshot.CalendarGrid g = s.conVigentes(Long.parseLong(c[3]), TimeZone.getTimeZone(c[2])).calendar;
+                    check((g == null ? "-" : String.format("%04d-%02d", g.year, g.month)).equals(c[6]), "contrato mes: " + c[1]);
+                    meses++;
+                    break;
+                }
                 default:
                     throw new AssertionError("tipo de caso desconocido: " + c[0]);
             }
         }
-        check(visibles >= 15 && rancios >= 4 && abrir >= 4 && vigentes >= 10 && rutas >= 20 && acciones >= 15, "el contrato se ha quedado corto");
+        check(visibles >= 15 && rancios >= 4 && abrir >= 4 && vigentes >= 10 && rutas >= 20 && acciones >= 15
+                && ordenes >= 10 && contadores >= 4 && meses >= 6, "el contrato se ha quedado corto");
+    }
+
+    private static WidgetSnapshot.CalendarGrid rejilla(String mes) {
+        return "-".equals(mes) ? null : new WidgetSnapshot.CalendarGrid(Integer.parseInt(mes.substring(0, 4)),
+                Integer.parseInt(mes.substring(5)), null, null);
     }
 
     private static WidgetSnapshot.Zona zona(String kind, String route, String ref, String action) {
@@ -252,6 +291,8 @@ public final class WidgetSnapshotPrueba {
         check(!valid.visible("mail", new WidgetSnapshot.Entorno("generation-one", "marca", "marca", true, false), NOW),
                 "closed session marker");
         check(!valid.visible("mail", null, NOW), "no environment");
+        check(valid.visible("mail", WidgetSnapshot.Entorno.sinCuenta("generation-one"), NOW), "without account, this device");
+        check(!valid.visible("mail", WidgetSnapshot.Entorno.sinCuenta("?"), NOW), "malformed device epoch");
         TimeZone madrid = TimeZone.getTimeZone("Europe/Madrid");
         // 2026-11-07 12:00 en Madrid: el próximo repintado es lo primero que cambia.
         long mediodia = 1794049200L;
@@ -329,7 +370,7 @@ public final class WidgetSnapshotPrueba {
         check(WidgetSnapshot.proximoRepintado(hubPronto, mediodia, madrid) == mediodia + 120, "the expiry still counts in one");
         check(agenda.conVigentes(mediodia, madrid).items.size() == 1
                 && agenda.conVigentes(mediodia, madrid).items.get(0).title.equals("Reunión"), "only current calendar rows");
-        check(pronto.conVigentes(mediodia + 3600, madrid) == pronto, "other products are not trimmed");
+        check(pronto.conVigentes(mediodia + 3600, madrid).items.equals(pronto.items), "other products are not trimmed");
         check(WidgetSnapshot.accionPermitida("mail", "compose") && WidgetSnapshot.accionPermitida("calendar", "create")
                 && WidgetSnapshot.accionPermitida("contacts", "create") && WidgetSnapshot.accionPermitida("notes", "create")
                 && WidgetSnapshot.accionPermitida("photos", "upload") && WidgetSnapshot.accionPermitida("docs", "create")
@@ -342,6 +383,61 @@ public final class WidgetSnapshotPrueba {
         WidgetSnapshot.Item conRuta = new WidgetSnapshot.Item("x", "", "", "", 0, 0, false, false, false, "/edit?id=d1");
         check(WidgetSnapshot.destinoDeFila("sytue-docs", conRuta).equals("sytue-docs:/edit?id=d1"), "a row opens its element");
         check(WidgetSnapshot.destinoDeFila("sytue-docs", okItem).equals("sytue-docs:/"), "a row without route opens the app");
+        check(WidgetSnapshot.cambiaLoPintado("android.intent.action.TIME_SET")
+                && WidgetSnapshot.cambiaLoPintado("android.intent.action.TIMEZONE_CHANGED")
+                && WidgetSnapshot.cambiaLoPintado("android.intent.action.LOCALE_CHANGED"),
+                "a new time, zone or language repaints");
+        check(!WidgetSnapshot.cambiaLoPintado("android.intent.action.BOOT_COMPLETED")
+                && !WidgetSnapshot.cambiaLoPintado(null), "nothing else does");
+        // La cabecera: solo lo sin leer o lo pendiente, y nunca un cero.
+        check(conCuentas("unread", 3).insignia().value == 3 && conCuentas("pending", 1).insignia().value == 1,
+                "the header counts what is waiting");
+        for (String total : new String[] {"events", "calendars", "photos", "files", "storage_percent"}) {
+            check(conCuentas(total, 12).insignia() == null, "the header has no bare total: " + total);
+        }
+        check(conCuentas("unread", 0).insignia() == null, "a zero is not a badge");
+        WidgetSnapshot delMes = new WidgetSnapshot(3, "calendar", "generation-one", mediodia, mediodia + 3600, true,
+                Collections.<WidgetSnapshot.Counter>emptyList(), null,
+                new WidgetSnapshot.CalendarGrid(2026, 11, Arrays.asList(7, 9), Collections.<String, String>emptyMap()));
+        check(delMes.hoyConEventos(mediodia, madrid) && !delMes.hoyConEventos(mediodia + 86400, madrid)
+                && delMes.hoyConEventos(mediodia + 2 * 86400, madrid), "the grid says whether today is busy");
+        check(!pronto.hoyConEventos(mediodia, madrid), "without a grid, today is not busy");
+        check("live".equals(WidgetSnapshot.marcador("LIVE")) && "to_sign".equals(WidgetSnapshot.marcador("FIRMAR"))
+                && "".equals(WidgetSnapshot.marcador("DIR")) && WidgetSnapshot.marcador("PNG") == null
+                && WidgetSnapshot.marcador("") == null, "markers are never shown raw");
+        check("Ahora, Reunión, 10:00–11:00".equals(WidgetSnapshot.leido("Ahora", "Reunión", "", null, "10:00–11:00"))
+                && "Todo el día, Feria".equals(WidgetSnapshot.leido("Todo el día", "Feria", "Todo el día")),
+                "a row is read with its time, once");
+        // Lo que gasta sytue_widget.xml alrededor del cuerpo, y nada pintado fuera de él.
+        check(WidgetSnapshot.altoDelCuerpo(200, true, true, 1f) == 99
+                && WidgetSnapshot.altoDelCuerpo(200, false, false, 1f) == 148
+                && WidgetSnapshot.altoDelCuerpo(200, true, true, 1.5f) < WidgetSnapshot.altoDelCuerpo(200, true, true, 1f),
+                "the body is what the layout leaves, less with larger text");
+        check(WidgetSnapshot.cabeElPie(200, true, 1f) && !WidgetSnapshot.cabeElPie(110, true, 1f), "no footer in a flat widget");
+        boolean cabe = true;
+        for (int alto = 27; alto <= 500; alto++) {
+            for (int cuantas = 1; cuantas <= WidgetSnapshot.MAX_ITEMS; cuantas++) {
+                for (int ancho : new int[] {110, 306, 496}) {
+                    for (int caso = 0; caso < 3; caso++) {
+                        WidgetSnapshot.Reparto r = WidgetSnapshot.repartir(caso == 0, caso == 1, cuantas, ancho, alto);
+                        int usado = r.filas * (r.altoFila + WidgetSnapshot.HUECO_FILA)
+                                + (r.barra ? WidgetSnapshot.ALTO_BARRA : 0) + (r.debajo ? r.altoRejilla : 0);
+                        cabe &= usado <= alto && r.filas <= cuantas && (!(r.alLado || r.debajo) || r.altoRejilla >= 80);
+                    }
+                }
+            }
+        }
+        check(cabe, "every size keeps its rows inside the body");
+        check(WidgetSnapshot.repartir(true, false, 8, 306, 98).alLado
+                && WidgetSnapshot.repartir(true, false, 8, 306, 98).filas == 3
+                && WidgetSnapshot.repartir(false, false, 8, 306, 99).filas == 3
+                && WidgetSnapshot.repartir(true, false, 8, 306, 54).filas == 2
+                && !WidgetSnapshot.repartir(true, false, 8, 306, 54).alLado, "rows fill the body");
         System.out.println("Widget snapshot: " + checks + " checks passed");
+    }
+
+    private static WidgetSnapshot conCuentas(String kind, long valor) {
+        return new WidgetSnapshot(3, "calendar", "generation-one", 1, 2, true,
+                Collections.singletonList(new WidgetSnapshot.Counter(kind, valor)));
     }
 }

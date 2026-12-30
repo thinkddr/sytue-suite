@@ -11,9 +11,8 @@ import (
 	"image/jpeg"
 	"math"
 
-	"golang.org/x/image/draw"
-
 	"git.sytue.eu/sytue/one/apps/nucleo/photos/exif"
+	"git.sytue.eu/sytue/one/apps/nucleo/reescalar"
 )
 
 const (
@@ -74,7 +73,7 @@ func reducirFoto(datos []byte) ([]byte, error) {
 	}
 	ancho, alto := MedidasReducidas(cfg.Width, cfg.Height)
 	dst := image.NewRGBA(image.Rect(0, 0, ancho, alto))
-	draw.CatmullRom.Scale(dst, dst.Bounds(), src, src.Bounds(), draw.Src, nil)
+	reescalar.Escalar(dst, src, src.Bounds())
 	if esDisplayP3(extraerICC(datos)) {
 		convertirP3ASRGB(dst)
 	}

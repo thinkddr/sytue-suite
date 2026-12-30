@@ -21,7 +21,7 @@ if (typeof document === 'undefined') GlobalRegistrator.register();
 
 const { default: EditarSamlSp } = await import('./EditarSamlSp.js');
 const { default: CerrarCuenta } = await import('./CerrarCuenta.js');
-const { OrgColorCard } = await import('./OrgAppearanceCard.js');
+const { OrgColorCard } = await import('./OrgColorCard.js');
 const { default: FuentesRetenidas } = await import('./FuentesRetenidas.js');
 const { default: AccessPolicyPanel } = await import('./AccessPolicyPanel.js');
 const { olvidarSesionDeLaPagina, publicarIdentidad } = await import('@sytue/shell/sesion');

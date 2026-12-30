@@ -200,7 +200,7 @@ func (e *Editor) panelTema() fyne.CanvasObject {
 			}
 		}, true)
 	}
-	nombre := e.nuevoCampoCorto(e.t("slides.theme.name"), "", t.Nombre, tema.Espacio(36), false, func(s string) (string, bool) {
+	nombre := e.piezas().CampoCorto(e.t("slides.theme.name"), "", t.Nombre, tema.Espacio(36), false, func(s string) (string, bool) {
 		s = recortarNombre(s)
 		cambiar(true, func(t *TemaPropio) { t.Nombre = s })
 		return s, true
@@ -212,14 +212,14 @@ func (e *Editor) panelTema() fyne.CanvasObject {
 	}
 	eraBajo := bajo()
 	color := func(clave string, de func(t *TemaPropio) *string) fyne.CanvasObject {
-		var campo *campoCorto
+		var campo *editor.CampoCorto
 		var muestra *editor.MuestraCinta
 		aplicar := func(hex string) {
 			cambiar(false, func(t *TemaPropio) { *de(t) = hex })
 			hex = *de(e.m.temaElegido()) // lo que ha quedado, que con el tema bloqueado es lo de antes
 			muestra.Color = hex
 			muestra.Refresh()
-			campo.poner(hex)
+			campo.Poner(hex)
 			// El panel se rehace solo si aparece o se va el aviso: rehacerlo siempre le quitaría
 			// el foco al campo al que se acaba de pasar.
 			if bajo() == eraBajo {
@@ -228,15 +228,15 @@ func (e *Editor) panelTema() fyne.CanvasObject {
 		}
 		muestra = editor.NuevaMuestraCinta(e.ctx, iconos.EdNinguno, e.t(clave), *de(&t), nil, aplicar)
 		muestra.Inerte = ro
-		campo = e.nuevoCampoCorto(e.t(clave), "", *de(&t), tema.Espacio(20), false, func(s string) (string, bool) {
+		campo = e.piezas().CampoCorto(e.t(clave), "", *de(&t), tema.Espacio(20), false, func(s string) (string, bool) {
 			hex := NormalizarHex(s)
 			if hex == "" {
-				return campo.hecho, true // lo que no es un color se descarta
+				return campo.Hecho(), true // lo que no es un color se descarta
 			}
 			aplicar(hex)
-			return campo.hecho, true
+			return campo.Hecho(), true
 		})
-		return campoRotulado(e.t(clave), muestra, campo.campo)
+		return editor.CampoRotulado(e.t(clave), muestra, campo.Campo)
 	}
 	fuentes := []editor.Opcion{{Valor: "", Rotulo: e.t("slides.theme.fontApp")}}
 	if t.Fuente != "" && !slices.Contains(FuentesTema, t.Fuente) {
@@ -248,7 +248,7 @@ func (e *Editor) panelTema() fyne.CanvasObject {
 	fuente := e.selectorPanel(e.t("slides.theme.font"), tema.Espacio(36), fuentes, t.Fuente, false, func(v string) {
 		cambiar(false, func(t *TemaPropio) { t.Fuente = v })
 	})
-	quitar := nuevoBotonPanel(iconos.EdPapelera, e.t("slides.theme.delete"), e.t("slides.theme.delete"), func() {
+	quitar := editor.NuevoBotonPanel(iconos.EdPapelera, e.t("slides.theme.delete"), e.t("slides.theme.delete"), func() {
 		e.cambiar(func() {
 			e.m.QuitarTemaPropio(id)
 			e.abajo = ""
@@ -257,13 +257,13 @@ func (e *Editor) panelTema() fyne.CanvasObject {
 	quitar.Inerte = ro
 	objs := []fyne.CanvasObject{
 		ui.NuevoRotulo(e.t("slides.theme.panel"), tema.TextoXS, ui.SemiNegrita, "text"),
-		campoRotulado(e.t("slides.theme.name"), nombre.campo),
+		editor.CampoRotulado(e.t("slides.theme.name"), nombre.Campo),
 		color("slides.theme.bg", func(t *TemaPropio) *string { return &t.Fondo }),
 		color("slides.theme.ink", func(t *TemaPropio) *string { return &t.Tinta }),
-		campoRotulado(e.t("slides.theme.font"), fuente),
+		editor.CampoRotulado(e.t("slides.theme.font"), fuente),
 	}
 	if eraBajo {
 		objs = append(objs, ui.NuevoRotulo(e.t("slides.theme.lowContrast"), tema.TextoXS, ui.Normal, "danger-text"))
 	}
-	return panelEnFila(append(objs, quitar)...)
+	return editor.PanelEnFila(append(objs, quitar)...)
 }

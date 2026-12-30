@@ -31,7 +31,7 @@ import (
 // Corren SIN CGO y SIN servidor gráfico, con el pintor de software.
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	os.Exit(m.Run())
 }

@@ -5,6 +5,6 @@
 
 package sistema
 
-// Registrar: en el navegador y en iOS aún no hay descodificador del sistema (AVFoundation
-// pide su puente nativo; ver gstreamer.go). El de Android está en mediacodec_android.go.
+// Registrar: en el navegador no hay descodificador del sistema, y en iOS no se registra
+// todavía el que hay (avfoundation_darwin.go). El de Android está en mediacodec_android.go.
 func Registrar() bool { return false }

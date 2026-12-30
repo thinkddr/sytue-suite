@@ -5,7 +5,8 @@ package formula
 
 import (
 	"math"
-	"sort"
+	"slices"
+	"sync/atomic"
 )
 
 // Suavizado exponencial triple (Holt-Winters): FORECAST.ETS y su familia. Espejo de
@@ -20,74 +21,9 @@ const (
 
 // etsSerie es la serie ya regular: un valor por paso de la línea de tiempo.
 type etsSerie struct {
-	y       []float64
-	paso    float64 // en meses si mensual
-	origen  float64 // primer instante (o su índice de mes si mensual)
-	mensual bool
-	dia     float64 // día del mes de todos los puntos (0 si todos son fin de mes)
-	ultimo  float64 // instante del último punto
-}
-
-func etsMediana(v []float64) float64 {
-	s := append([]float64(nil), v...)
-	sort.Float64s(s)
-	m := len(s) >> 1
-	if len(s)%2 == 1 {
-		return s[m]
-	}
-	return (s[m-1] + s[m]) / 2
-}
-
-// etsAgregar agrega los valores de un mismo instante: 0 y 1 media, 2 y 3 cuenta, 4 máximo,
-// 5 mediana, 6 mínimo, 7 suma.
-func etsAgregar(v []float64, modo int) float64 {
-	switch modo {
-	case 2, 3:
-		return float64(len(v))
-	case 4:
-		m := v[0]
-		for _, x := range v[1:] {
-			m = math.Max(m, x)
-		}
-		return m
-	case 5:
-		return etsMediana(v)
-	case 6:
-		m := v[0]
-		for _, x := range v[1:] {
-			m = math.Min(m, x)
-		}
-		return m
-	}
-	s := 0.0
-	for _, x := range v {
-		s += x
-	}
-	if modo == 7 {
-		return s
-	}
-	return s / float64(len(v))
-}
-
-type etsMes struct {
-	mes, dia float64
-	fin      bool
-}
-
-func etsMesDe(serial float64) etsMes {
-	f := ymdFromSerial(serial)
-	sig := ymdFromSerial(serial + 1)
-	return etsMes{mes: f.y*12 + f.m - 1, dia: f.d, fin: sig.d == 1}
-}
-
-func etsMultiplos(p float64, v []float64) bool {
-	for _, d := range v {
-		q := d / p
-		if math.Abs(q-math.Round(q)) > 1e-6*math.Max(1, q) {
-			return false
-		}
-	}
-	return true
+	LineaTiempo
+	y      []float64
+	ultimo float64 // instante del último punto
 }
 
 // etsPares lee (línea de tiempo, valores), ordena por instante y agrega los repetidos.
@@ -95,8 +31,7 @@ func etsPares(vals, tl []Value, agregacion int) (xs, ys []float64, err Error) {
 	if len(vals) != len(tl) {
 		return nil, nil, ErrNA
 	}
-	type par struct{ x, v float64 }
-	pares := []par{}
+	pares := []Instante{}
 	for i := range tl {
 		if e, ok := tl[i].(Error); ok {
 			return nil, nil, e
@@ -115,68 +50,10 @@ func etsPares(vals, tl []Value, agregacion int) (xs, ys []float64, err Error) {
 		if !ok {
 			return nil, nil, ErrValue
 		}
-		pares = append(pares, par{x, v})
+		pares = append(pares, Instante{x, v})
 	}
-	sort.SliceStable(pares, func(a, b int) bool { return pares[a].x < pares[b].x })
-	for i := 0; i < len(pares); {
-		j := i
-		var grupo []float64
-		for j < len(pares) && pares[j].x == pares[i].x {
-			grupo = append(grupo, pares[j].v)
-			j++
-		}
-		xs = append(xs, pares[i].x)
-		ys = append(ys, etsAgregar(grupo, agregacion))
-		i = j
-	}
+	xs, ys = JuntarInstantes(pares, agregacion)
 	return xs, ys, ""
-}
-
-// etsDiferencias son las diferencias entre vecinos y la menor de ellas.
-func etsDiferencias(xs []float64) (difs []float64, paso float64) {
-	paso = math.Inf(1)
-	difs = make([]float64, 0, len(xs)-1)
-	for i := 1; i < len(xs); i++ {
-		d := xs[i] - xs[i-1]
-		difs = append(difs, d)
-		paso = math.Min(paso, d)
-	}
-	return difs, paso
-}
-
-// etsPosMensual sitúa los puntos de una línea de tiempo que avanza por meses: el mismo día
-// del mes (o fin de mes) en todos los puntos.
-func etsPosMensual(xs []float64, s *etsSerie) ([]int, Error) {
-	ms := make([]float64, len(xs))
-	fin, mismoDia, dia0 := true, true, 0.0
-	for i, x := range xs {
-		if x != math.Trunc(x) {
-			return nil, ErrNum
-		}
-		m := etsMesDe(x)
-		if i == 0 {
-			dia0 = m.dia
-		}
-		ms[i] = m.mes
-		fin = fin && m.fin
-		mismoDia = mismoDia && m.dia == dia0
-	}
-	if !fin && !mismoDia {
-		return nil, ErrNum
-	}
-	dm, paso := etsDiferencias(ms)
-	if paso < 1 || !etsMultiplos(paso, dm) {
-		return nil, ErrNum
-	}
-	s.mensual, s.paso, s.origen = true, paso, ms[0]
-	if !fin {
-		s.dia = dia0
-	}
-	pos := make([]int, len(ms))
-	for i, m := range ms {
-		pos[i] = int(math.Round((m - s.origen) / paso))
-	}
-	return pos, ""
 }
 
 // etsCompletar rellena los huecos por interpolación lineal entre los vecinos con dato.
@@ -201,24 +78,16 @@ func etsPreparar(vals, tl []Value, completar bool, agregacion int) (*etsSerie, E
 	if err != "" {
 		return nil, err
 	}
-	if len(xs) < 3 {
+	l, ok := LineaDeTiempo(xs)
+	if !ok {
 		return nil, ErrNum
 	}
-	s := &etsSerie{origen: xs[0], ultimo: xs[len(xs)-1]}
-	difs, paso := etsDiferencias(xs)
-	var pos []int
-	if etsMultiplos(paso, difs) {
-		s.paso = paso
-		for _, x := range xs {
-			pos = append(pos, int(math.Round((x-s.origen)/paso)))
-		}
-	} else if pos, err = etsPosMensual(xs, s); err != "" {
-		return nil, err
-	}
+	pos := l.Posiciones
 	n := pos[len(pos)-1] + 1
 	if n > etsMaxPuntos {
 		return nil, ErrNum
 	}
+	s := &etsSerie{LineaTiempo: l, ultimo: xs[len(xs)-1]}
 	s.y = make([]float64, n)
 	hay := make([]bool, n)
 	for i, p := range pos {
@@ -237,7 +106,7 @@ func (s *etsSerie) pasosHasta(objetivo float64) float64 {
 		return (objetivo - s.ultimo) / s.paso
 	}
 	ult := s.origen + float64(len(s.y)-1)*s.paso
-	t := etsMesDe(math.Floor(objetivo))
+	t := mesDeInstante(math.Floor(objetivo))
 	var fr float64
 	switch {
 	case s.dia == 0 && t.fin:
@@ -549,6 +418,22 @@ type etsModelo struct {
 	aj    *etsAjuste
 }
 
+// etsUltimo es el último ajuste. Una hoja de previsión pregunta por los mismos datos en cada
+// celda, y lo caro es ajustar: con los mismos datos y las mismas opciones, sale lo mismo.
+var etsUltimo atomic.Pointer[etsHecho]
+
+type etsOpcionesModelo struct {
+	sea             float64
+	mult, completar bool
+	agregacion      int
+}
+
+type etsHecho struct {
+	vals, tl []Value
+	op       etsOpcionesModelo
+	c        *etsModelo
+}
+
 func etsArmar(args []*Arg, iVals, iSea int, mult bool) (*etsModelo, Error) {
 	sea, err := etsOpc(args, iSea, 1)
 	if err != "" {
@@ -558,7 +443,12 @@ func etsArmar(args []*Arg, iVals, iSea int, mult bool) (*etsModelo, Error) {
 	if err != "" {
 		return nil, err
 	}
-	serie, err := etsPreparar(etsPlanos(args[iVals]), etsPlanos(args[iVals+1]), completar, agg)
+	vals, tl := etsPlanos(args[iVals]), etsPlanos(args[iVals+1])
+	clave := etsOpcionesModelo{sea, mult, completar, agg}
+	if u := etsUltimo.Load(); u != nil && u.op == clave && slices.Equal(u.vals, vals) && slices.Equal(u.tl, tl) {
+		return u.c, ""
+	}
+	serie, err := etsPreparar(vals, tl, completar, agg)
 	if err != "" {
 		return nil, err
 	}
@@ -570,7 +460,9 @@ func etsArmar(args []*Arg, iVals, iSea int, mult bool) (*etsModelo, Error) {
 	if err != "" {
 		return nil, err
 	}
-	return &etsModelo{serie, m, aj}, ""
+	c := &etsModelo{serie, m, aj}
+	etsUltimo.Store(&etsHecho{vals, tl, clave, c})
+	return c, ""
 }
 
 func (c *etsModelo) entero(mult bool, j float64) float64 {

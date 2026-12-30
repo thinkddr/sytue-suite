@@ -58,7 +58,7 @@ func TestFichasSinVersionesCrudas(t *testing.T) {
 
 func TestReemplazarMarcadores(t *testing.T) {
 	entrada := "Versión: {{v.shopify_theme_version}}, CLI: {{v.shopify_cli_version}}"
-	esperado := "Versión: 1.0.0, CLI: 3.68.0"
+	esperado := "Versión: 1.0.0, CLI: " + Tabla["shopify_cli_version"]
 
 	salida, err := ReemplazarMarcadores(entrada)
 	if err != nil {

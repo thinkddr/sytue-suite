@@ -42,13 +42,16 @@ secrets:
   # Clave con la que se firman los retos ALTCHA de los formularios públicos.
   existingSecret: sytue-bases
   altchaKey: altcha-secret
+  # Clave con la que se cifran las credenciales de los orígenes de datos externos.
+  encKey: secret-enc-key
 
 config:
   dbMaxConns: 5
   logLevel: info
-  # Vacíos = los Services del propio release (<release>-hub, <release>-id).
+  # Vacíos = los Services del propio release (<release>-hub, <release>-id, <release>-integrations).
   hubUrl: ""
   idUrl: ""
+  integrationsUrl: ""
   # Bucket de los adjuntos. Fuera de producción lo crea el servicio al arrancar; en
   # producción ha de existir (docs/operations.md#bases-adjuntos).
   s3Bucket: bases-blobs

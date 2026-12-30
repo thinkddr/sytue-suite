@@ -5,10 +5,13 @@ package escena
 
 import (
 	"bytes"
+	"cmp"
 	"fmt"
-	"math"
+	"slices"
 	"strconv"
 	"strings"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/pdfdoc/camino"
 )
 
 // PDF VECTORIAL de la escena, una página del tamaño del dibujo: el port de `pdf.ts`, escrito
@@ -79,130 +82,18 @@ func anchoHelvetica(s string, tam float64, negrita bool) float64 {
 	return w
 }
 
-// s3 escribe un número con tres decimales como mucho.
-func s3(v float64) string { return strconv.FormatFloat(a3(v), 'f', -1, 64) }
-
-func nums(vs ...float64) string {
-	p := make([]string, len(vs))
-	for i, v := range vs {
-		p[i] = s3(v)
-	}
-	return strings.Join(p, " ")
-}
+// s3 escribe un número con tres decimales como mucho, y nums, varios.
+var s3, nums = camino.Num, camino.Nums
 
 func rgbPDF(hex string) string {
 	n, _ := strconv.ParseUint(strings.TrimPrefix(hex, "#"), 16, 32)
 	return nums(float64(n>>16&255)/255, float64(n>>8&255)/255, float64(n&255)/255)
 }
 
-// arcoPDF pasa un arco de SVG a curvas de 90° como mucho.
-func arcoPDF(x0, y0, rx, ry float64, grande, barrido bool, x, y float64) []string {
-	if rx == 0 || ry == 0 || x0 == x && y0 == y {
-		return []string{nums(x, y) + " l"}
-	}
-	x1, y1 := (x0-x)/2, (y0-y)/2
-	if lam := x1*x1/(rx*rx) + y1*y1/(ry*ry); lam > 1 {
-		rx *= math.Sqrt(lam)
-		ry *= math.Sqrt(lam)
-	}
-	num := rx*rx*ry*ry - rx*rx*y1*y1 - ry*ry*x1*x1
-	den := rx*rx*y1*y1 + ry*ry*x1*x1
-	co := math.Sqrt(max(0, num/den))
-	if grande == barrido {
-		co = -co
-	}
-	cxp, cyp := co*rx*y1/ry, -co*ry*x1/rx
-	cx, cy := cxp+(x0+x)/2, cyp+(y0+y)/2
-	ang := func(ux, uy, vx, vy float64) float64 { return math.Atan2(ux*vy-uy*vx, ux*vx+uy*vy) }
-	ux, uy := (x1-cxp)/rx, (y1-cyp)/ry
-	a := ang(1, 0, ux, uy)
-	giro := ang(ux, uy, (-x1-cxp)/rx, (-y1-cyp)/ry)
-	if !barrido && giro > 0 {
-		giro -= 2 * math.Pi
-	} else if barrido && giro < 0 {
-		giro += 2 * math.Pi
-	}
-	n := max(1, math.Ceil(math.Abs(giro)/(math.Pi/2)-1e-9))
-	paso := giro / n
-	t := 4.0 / 3 * math.Tan(paso/4)
-	pt := func(ex, ey float64) string { return nums(cx+rx*ex, cy+ry*ey) }
-	var out []string
-	for range int(n) {
-		b := a + paso
-		sa, ca := math.Sincos(a)
-		sb, cb := math.Sincos(b)
-		out = append(out, pt(ca-t*sa, sa+t*ca)+" "+pt(cb+t*sb, sb-t*cb)+" "+pt(cb, sb)+" c")
-		a = b
-	}
-	return out
-}
-
-// caminoPDF pasa un trazado de los que se generan aquí (M L V C Q A Z absolutos, con todo
-// separado por espacios) a los operadores de PDF.
-func caminoPDF(d string) []string {
-	t := strings.Fields(d)
-	n := func() float64 {
-		if len(t) == 0 {
-			return 0
-		}
-		v, _ := strconv.ParseFloat(t[0], 64)
-		t = t[1:]
-		return v
-	}
-	var ops []string
-	var c, ini Punto
-	punto := func() Punto { c = Punto{n(), n()}; return c }
-	for len(t) > 0 {
-		orden := t[0]
-		t = t[1:]
-		switch orden {
-		case "M":
-			ini = punto()
-			ops = append(ops, nums(c.X, c.Y)+" m")
-		case "L":
-			punto()
-			ops = append(ops, nums(c.X, c.Y)+" l")
-		case "V":
-			c.Y = n()
-			ops = append(ops, nums(c.X, c.Y)+" l")
-		case "C":
-			a, b := punto(), punto()
-			punto()
-			ops = append(ops, nums(a.X, a.Y, b.X, b.Y, c.X, c.Y)+" c")
-		case "Q": // PDF no tiene cuadráticas
-			de := c
-			q := punto()
-			punto()
-			ops = append(ops, nums(de.X+2.0/3*(q.X-de.X), de.Y+2.0/3*(q.Y-de.Y), c.X+2.0/3*(q.X-c.X), c.Y+2.0/3*(q.Y-c.Y), c.X, c.Y)+" c")
-		case "A":
-			de, rx, ry := c, n(), n()
-			n() // la rotación: aquí siempre 0
-			grande, barrido := n() == 1, n() == 1
-			punto()
-			ops = append(ops, arcoPDF(de.X, de.Y, rx, ry, grande, barrido, c.X, c.Y)...)
-		case "Z":
-			ops = append(ops, "h")
-			c = ini
-		}
-	}
-	return ops
-}
-
 const kappa = 0.5522847498
 
-func elipsePDF(cx, cy, rx, ry float64) []string {
-	const k = kappa
-	return []string{
-		nums(cx+rx, cy) + " m",
-		nums(cx+rx, cy+k*ry, cx+k*rx, cy+ry, cx, cy+ry) + " c",
-		nums(cx-k*rx, cy+ry, cx-rx, cy+k*ry, cx-rx, cy) + " c",
-		nums(cx-rx, cy-k*ry, cx-k*rx, cy-ry, cx, cy-ry) + " c",
-		nums(cx+k*rx, cy-ry, cx+rx, cy-k*ry, cx+rx, cy) + " c",
-		"h",
-	}
-}
-
-func rectPDF(w, h, r float64) []string {
+// RectPDF es un rectángulo de w × h con las esquinas de radio r, desde el origen.
+func RectPDF(w, h, r float64) []string {
 	k := kappa * r
 	return []string{
 		nums(r, 0) + " m",
@@ -223,11 +114,33 @@ type paginaPDF struct {
 	ops []string
 	// estados son las parejas de opacidad (relleno y trazo), cada una con su ExtGState.
 	estados []string
+	// sombreados son los diccionarios de los degradados.
+	sombreados []string
+}
+
+// sombreado es el nombre del recurso que guarda uno.
+func (p *paginaPDF) sombreado(dic string) string {
+	i := slices.Index(p.sombreados, dic)
+	if i < 0 {
+		i = len(p.sombreados)
+		p.sombreados = append(p.sombreados, dic)
+	}
+	return "D" + strconv.Itoa(i+1)
+}
+
+// estado es el operador que pone esas opacidades.
+func (p *paginaPDF) estado(clave string) string {
+	i := slices.Index(p.estados, clave)
+	if i < 0 {
+		i = len(p.estados)
+		p.estados = append(p.estados, clave)
+	}
+	return "/G" + strconv.Itoa(i+1) + " gs"
 }
 
 func (p *paginaPDF) op(s ...string) { p.ops = append(p.ops, s...) }
 
-func (p *paginaPDF) pintar(camino []string, e *Estilo, cerrada bool) {
+func (p *paginaPDF) pintar(ops []string, e *Estilo, cerrada bool) {
 	if e == nil {
 		e = &Estilo{}
 	}
@@ -242,31 +155,27 @@ func (p *paginaPDF) pintar(camino []string, e *Estilo, cerrada bool) {
 	if cerrada && e.Trazo == "" {
 		opTrazo = 0.5 * op
 	}
-	negro := func(c string) string {
-		if c == "" {
-			return "#000000"
+	estado := p.estado(nums(opRelleno, opTrazo))
+	p.op("q", estado)
+	if d, ok := LeerDegradado(e.Relleno); ok && cerrada {
+		// El degradado se pinta por el hueco de la forma, y el borde, encima.
+		p.op(append(camino.Sombrear(ops, p.sombreado(d.SombreadoPDF())), "Q")...)
+		if g <= 0 {
+			return
 		}
-		return c
+		p.op("q", estado)
+		cerrada = false
 	}
-	clave := nums(opRelleno, opTrazo)
-	i := 0
-	for i < len(p.estados) && p.estados[i] != clave {
-		i++
-	}
-	if i == len(p.estados) {
-		p.estados = append(p.estados, clave)
-	}
-	p.op("q", "/G"+strconv.Itoa(i+1)+" gs")
 	if cerrada {
-		p.op(rgbPDF(negro(e.Relleno)) + " rg")
+		p.op(rgbPDF(cmp.Or(e.Relleno, "#000000")) + " rg")
 	}
 	if g > 0 {
-		p.op(rgbPDF(negro(e.Trazo))+" RG", s3(g)+" w", "1 J 1 j")
+		p.op(rgbPDF(cmp.Or(e.Trazo, "#000000"))+" RG", s3(g)+" w", "1 J 1 j")
 		if e.Discontinuo {
 			p.op("[" + nums(g*3, g*2) + "] 0 d")
 		}
 	}
-	p.op(camino...)
+	p.op(ops...)
 	switch {
 	case cerrada && g > 0:
 		p.op("B")
@@ -306,14 +215,47 @@ func (p *paginaPDF) texto(r rotulo) {
 	p.op("ET", "Q")
 }
 
+// forma es el dibujo de una forma, sin su texto.
+func (p *paginaPDF) forma(n *Nodo) {
+	switch n.Forma {
+	case "rect":
+		p.pintar(RectPDF(n.W, n.H, min(6, min(n.W, n.H)/6)), n.Estilo, true)
+		return
+	case "ellipse":
+		p.pintar(camino.Elipse(n.W/2, n.H/2, n.W/2, n.H/2), n.Estilo, true)
+		return
+	}
+	cuerpo, lineas, ok := TrazadoDeForma(n.Forma, n.W, n.H)
+	if n.Forma == "cylinder" {
+		cuerpo, lineas = Cilindro(0, 0, n.W, n.H)
+	} else if !ok {
+		var ops []string
+		for i, q := range Poligono(n.Forma, n.W, n.H) {
+			orden := " l"
+			if i == 0 {
+				orden = " m"
+			}
+			ops = append(ops, nums(q.X, q.Y)+orden)
+		}
+		p.pintar(append(ops, "h"), n.Estilo, true)
+		return
+	}
+	if cuerpo != "" {
+		p.pintar(camino.PDF(cuerpo), n.Estilo, true)
+	}
+	if lineas != "" {
+		p.pintar(camino.PDF(lineas), n.Estilo, false)
+	}
+}
+
 func (p *paginaPDF) nodo(n *Nodo) {
 	if !n.EsCaja() {
 		for i, d := range trazado(p.e, n) {
-			camino := caminoPDF(d)
+			ops := camino.PDF(d)
 			if i == 0 && n.Tipo == Linea { // la web la lleva aquí sin redondear a dos decimales
-				camino = []string{nums(n.X1, n.Y1) + " m", nums(n.X2, n.Y2) + " l"}
+				ops = []string{nums(n.X1, n.Y1) + " m", nums(n.X2, n.Y2) + " l"}
 			}
-			p.pintar(camino, n.Estilo, false)
+			p.pintar(ops, n.Estilo, false)
 		}
 		return
 	}
@@ -331,26 +273,7 @@ func (p *paginaPDF) nodo(n *Nodo) {
 			p.texto(rotulo{lineas: ajustarTexto(n.Alt, max(1, n.W-8), 11), x: n.W / 2, y: n.H / 2, tam: 11, ancla: "middle", color: "#555555"})
 		}
 	case Forma:
-		switch n.Forma {
-		case "rect":
-			p.pintar(rectPDF(n.W, n.H, min(6, min(n.W, n.H)/6)), n.Estilo, true)
-		case "ellipse":
-			p.pintar(elipsePDF(n.W/2, n.H/2, n.W/2, n.H/2), n.Estilo, true)
-		case "cylinder":
-			cuerpo, costura := cilindro(n.W, n.H)
-			p.pintar(caminoPDF(cuerpo), n.Estilo, true)
-			p.pintar(caminoPDF(costura), n.Estilo, false)
-		default:
-			var camino []string
-			for i, q := range Poligono(n.Forma, n.W, n.H) {
-				orden := " l"
-				if i == 0 {
-					orden = " m"
-				}
-				camino = append(camino, nums(q.X, q.Y)+orden)
-			}
-			p.pintar(append(camino, "h"), n.Estilo, true)
-		}
+		p.forma(n)
 		fallthrough
 	default:
 		if r, ok := rotuloDe(n); ok {
@@ -384,11 +307,18 @@ func PDF(e *Escena) []byte {
 	for i := range p.estados {
 		gs += fmt.Sprintf(" /G%d %d 0 R", i+1, 8+i)
 	}
+	degradados := ""
+	for i, dic := range p.sombreados {
+		degradados += fmt.Sprintf(" /D%d %s", i+1, dic)
+	}
+	if degradados != "" {
+		degradados = " /Shading <<" + degradados + " >>"
+	}
 	objs := append(make([]string, 0, 8+len(p.estados)),
 		"<< /Type /Catalog /Pages 2 0 R >>",
 		"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
 		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 "+nums(w, h)+"] /Contents 4 0 R "+
-			"/Resources << /Font << /F1 5 0 R /F2 6 0 R >> /ExtGState << "+gs+" >> >> >>",
+			"/Resources << /Font << /F1 5 0 R /F2 6 0 R >> /ExtGState << "+gs+" >>"+degradados+" >> >>",
 		fmt.Sprintf("<< /Length %d >>\nstream\n%s\nendstream", len(contenido), contenido),
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
 		"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>",

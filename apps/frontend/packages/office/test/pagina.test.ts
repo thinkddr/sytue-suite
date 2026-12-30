@@ -72,6 +72,18 @@ test('el idioma del documento viaja en la capa, detrás del color', () => {
   expect(leerPagina(capa(paginaHtml({ ...PAGINA_POR_DEFECTO, lang: 'fr' }))).lang).toBe('fr');
 });
 
+test('que las palabras se dividen viaja detrás del idioma, y sin dividir no se dice nada', () => {
+  const html =
+    '<div data-sytue-page="" data-width="794" data-height="1123" data-margins="96 96 96 96" data-lang="es" data-guiones="auto" contenteditable="false" aria-hidden="true"></div>';
+  const p = leerPagina(capa(html));
+  expect(p.guiones).toBe(true);
+  expect(paginaHtml(p)).toBe(html);
+  expect(paginaHtml({ ...PAGINA_POR_DEFECTO, guiones: undefined })).toBe('');
+  expect(
+    leerPagina(capa('<div data-sytue-page="" data-guiones="si"></div>')).guiones,
+  ).toBeUndefined();
+});
+
 test('un idioma que no es de la suite no se lee ni se escribe', () => {
   const raro = leerPagina(capa('<div data-sytue-page="" data-lang="xx" data-width="794"></div>'));
   expect(raro.lang).toBeUndefined();

@@ -32,7 +32,7 @@ import (
 //     puso uno; sin él, [ErrOCRNoDisponible] y «reconocer texto» no se ofrece.
 //
 // Lo usan las dos CertiPDF que no tienen el servicio de OCR a mano. Sytue Office, con el
-// modelo de IA de la persona como respaldo (`cmd-local/certipdf/ocr.go`). Y la conectada
+// modelo de IA de la persona como respaldo (`local/apps/certipdf/ocr.go`). Y la conectada
 // con el Drive en la bóveda (`cmd/certipdf/private.go`), SIN respaldo: el servicio de OCR
 // no puede leer un documento cifrado y la IA se oculta en la bóveda, así que en ella el
 // escaneo no sale del equipo o no se reconoce.

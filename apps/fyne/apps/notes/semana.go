@@ -683,7 +683,7 @@ func (p *Pantalla) agendaDia(v tema.Variante, interior float32) fyne.CanvasObjec
 	}
 	bloques := make([]ui.Bloque, 0, len(p.dia.agenda))
 	puedeCrear := p.puedeCapturar() && !p.bloqueado
-	sup := tema.Color(ui.FondoHoja(), v)
+	sup := tema.Color(ui.FondoHoja, v)
 	fondoTarjeta := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.40), sup)
 	acentoBar := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("primary", v), 0.70), fondoTarjeta)
 	for _, ev := range p.dia.agenda {
@@ -801,7 +801,7 @@ func (p *Pantalla) nuevaTiraSemana(elegida time.Time, inerte bool, v tema.Varian
 	}
 	fila := container.New(ui.Rejilla{Fijas: 7, Hueco: tema.Espacio(0.5)}, celdas...)
 	p.dia.semana, p.dia.semanaDia = fila, elegida
-	sup := tema.Color(ui.FondoHoja(), v)
+	sup := tema.Color(ui.FondoHoja, v)
 	fondoTira := tokens.SobreSRGB(tokens.ConAlfa(tema.Color("bg-subtle", v), 0.45), sup)
 	caja := ui.NuevaCaja(fondoTira, tema.Color("border-subtle", v), tema.RadioXL)
 	pad := tema.Espacio(1)

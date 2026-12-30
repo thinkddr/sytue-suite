@@ -40,7 +40,7 @@ import (
 //	                el canalón `px-4` y la misma corrección táctil que la hamburguesa
 //	Aviso           el nombre del ☰ cerrado y un punto de 8 en la esquina del ICONO
 //	                (el color de señal: `sidebar-indicator` sobre el marco de color,
-//	                `indicator` sobre la superficie de Carril)
+//	                `indicator` sobre la superficie clara)
 //
 // Sin ninguno de los tres, la barra es la de siempre.
 // Los `px-4` son el mismo canalón que la topbar, para que la hamburguesa caiga en la
@@ -105,6 +105,7 @@ type BarraMovil struct {
 	tituloRespaldo string
 
 	boton       *BotonIcono       // el de menú o volver: adonde vuelve el foco al cerrar el cajón
+	subeTeclas  bool              // el de menú o volver deja pasar los atajos (DejarSubirTeclas)
 	botonTitulo *botonTituloMovil // el disparador cuando AlTitulo != nil
 	// listaVisible conserva EnDetalle y su callback al girar, pero ofrece el menú
 	// cuando lista y detalle ya se ven juntos.
@@ -272,8 +273,8 @@ type botonDeBarra interface{ botonIcono() *BotonIcono }
 
 func (b *BotonIcono) botonIcono() *BotonIcono { return b }
 
-// tonoBarraMovilEn pone los tokens de un botón de la barra: sobre la superficie en
-// Carril, y sobre el carril de color en Marco (`.sytue-mobilebar`) y en la barra única.
+// tonoBarraMovilEn pone los tokens de un botón de la barra: sobre la superficie, o
+// sobre el carril de color en la barra única.
 func tonoBarraMovilEn(b *BotonIcono, carril bool) {
 	b.Trazo, b.TrazoEncima = "primary-text", "primary-text"
 	b.FondoEncima, b.FondoActivo, b.TokenAro = "selected", "selected", "focus-ring"
@@ -293,11 +294,19 @@ func NuevaBarraMovil() *BarraMovil {
 // MedidaBarraMovil es lo que ocupa: su alto, con el filete dentro.
 func MedidaBarraMovil() fyne.Size { return fyne.NewSize(0, AltoBarraMovil) }
 
+func (b *BarraMovil) subirTeclas() {
+	b.subeTeclas = true
+	if b.boton != nil {
+		b.boton.SubeTeclas = true
+	}
+}
+
 // CreateRenderer compone fondo, filete, botón y título. Termina en Refresh (regla 7).
 func (b *BarraMovil) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	boton := NuevoBotonBarraMovil(iconos.Menu, "", nil)
 	b.boton = boton
+	boton.SubeTeclas = b.subeTeclas
 	bt := nuevoBotonTituloMovil()
 	bt.Hide()
 	b.botonTitulo = bt
@@ -386,7 +395,7 @@ func (r *barraMovilRenderer) colocarBotonIzq(canalon, hueco, linea float32) floa
 	izquierda := canalon
 	var cx, cy float32
 	if r.b.EstiloCircular {
-		const disco float32 = 40
+		disco := discoMovil()
 		cyDisco := max((linea-disco)/2, 0)
 		r.circuloBoton.Move(fyne.NewPos(izquierda, cyDisco))
 		r.circuloBoton.Resize(fyne.NewSize(disco, disco))
@@ -523,7 +532,7 @@ func (r *barraMovilRenderer) tituloVisible() string {
 func (r *barraMovilRenderer) pintarTono(v tema.Variante, carril bool) string {
 	b := r.b
 	if b.EstiloCircular {
-		r.boton.Lado = max(40, SueloTactil(40))
+		r.boton.Lado = discoMovil()
 		r.boton.TamIcono = 20
 		r.boton.Radio = r.boton.Lado / 2
 		r.boton.Trazo, r.boton.TrazoEncima = "text", "text"
@@ -534,12 +543,9 @@ func (r *barraMovilRenderer) pintarTono(v tema.Variante, carril bool) string {
 		return "text"
 	}
 	if carril {
-		// En Marco esta fila prolonga la barra de la suite (`.sytue-mobilebar`): el fondo
-		// lo pinta el armazón con el mismo degradado horizontal y la hoja empieza debajo.
 		// En la barra única ES la barra de la suite, del carril (`.sytue-topbar-carril`
 		// por debajo de 768).
 		r.fondo.FillColor = tema.Color(tokenFondoBarra(true), v)
-		r.fondo.Hidden = tema.EsMarco()
 		r.titulo.Color = tema.Color("sidebar-fg", v)
 		r.punto.FillColor = tema.Color("sidebar-indicator", v)
 		return "sidebar-fg"
@@ -582,7 +588,7 @@ func (r *barraMovilRenderer) Refresh() {
 	r.filete.FillColor = tema.Color("border", v)
 	r.titulo.Color = tema.Color("text", v)
 	r.titulo.TextSize = tallaTituloMovil(b).Tam
-	carril := !b.EstiloCircular && (tema.EsMarco() || b.enSuite)
+	carril := !b.EstiloCircular && b.enSuite
 	tonoBarraMovilEn(r.boton, carril)
 	r.fondo.Show()
 	r.titulo.Show()

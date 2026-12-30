@@ -18,7 +18,11 @@ const TOTALES = JSON.stringify({
   cells: { A1: 'Subtotal', A2: 'IVA', B2: '0.21', C2: '=C1*B2', A3: '<b>Total</b>', C3: '=C1+C2' },
   formats: { C3: { id: 'currency', decimals: 2 }, B2: { id: 'no-existe' } },
   styles: { A3: { fill: '#B45309', color: '#FFFFFF', tema: 'marca', onclick: 'x' } },
-  charts: [{ type: 'bar', range: 'A1:C3' }, { type: 'inventado', range: 'A1:B2' }, { type: 'bar' }],
+  charts: [
+    { type: 'bar', range: 'A1:C3', errors: 'custom', errorPlus: 'C1:C3', errorMinus: 'B2' },
+    { type: 'inventado', range: 'A1:B2' },
+    { type: 'bar' },
+  ],
 });
 
 describe('bloque de hoja', () => {
@@ -35,7 +39,11 @@ describe('bloque de hoja', () => {
     expect(p.styles!['D8']).toMatchObject({ fill: '#B45309', color: '#FFFFFF', tema: 'marca' });
     expect((p.styles!['D8'] as Record<string, unknown>)['onclick']).toBeUndefined();
     expect(p.charts).toHaveLength(1); // solo el gráfico válido
-    expect(p.charts![0]!.range).toBe('D6:F8');
+    expect(p.charts![0]).toMatchObject({
+      range: 'D6:F8',
+      errorPlus: 'F6:F8',
+      errorMinus: 'E7:E7',
+    });
   });
 
   test('un bloque que no empieza en A1 se mide desde su propia esquina', () => {

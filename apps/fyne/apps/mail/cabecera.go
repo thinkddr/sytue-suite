@@ -20,8 +20,8 @@ import (
 
 // La barra de la cabecera del lector (`<header>` de MessageReader.tsx), de la hoja:
 //
-//	barra   `mt-4 flex flex-wrap gap-2`: Responder, Responder a todos, Reenviar,
-//	        [Darse de baja] y, con `ms-auto`, el grupo de triaje
+//	barra   `mt-3 flex flex-wrap gap-1.5`: Responder en secundario, y en fantasma
+//	        Responder a todos, Reenviar, [Darse de baja] y, con `ms-auto`, el grupo de triaje
 //	grupo   `flex flex-wrap items-center gap-1`: destacar, archivar, papelera,
 //	        [No es spam], «Más acciones», «Etiquetar» y «Mover a»
 //	chips   `mt-3 flex flex-wrap items-center gap-1.5`: las etiquetas del hilo
@@ -31,7 +31,7 @@ import (
 // a `sr-only`: siguen siendo el nombre accesible, pero el botón se queda en su glifo.
 // Con los rótulos, la barra ocupaba cuatro filas en un teléfono antes de ver el correo.
 const (
-	HuecoBarraLector  float32 = 2 * 0.25 * tema.Rem
+	HuecoBarraLector  float32 = 1.5 * 0.25 * tema.Rem
 	HuecoTriajeLector float32 = 1 * 0.25 * tema.Rem
 	AireChipsLector   float32 = 3 * 0.25 * tema.Rem
 	HuecoChipsLector  float32 = 1.5 * 0.25 * tema.Rem
@@ -78,6 +78,12 @@ func botonIconoCabecera(rotulo, d, token string, lleno bool, alPulsar func()) *u
 	return b
 }
 
+// conAtajo le pone al botón la pista de la web, con su tecla (`title={`${rotulo} (E)`}`).
+func conAtajo(b *ui.Boton, tecla string) *ui.Boton {
+	b.Ayuda = b.Rotulo + " (" + tecla + ")"
+	return b
+}
+
 // botonIconoDock es un botón `iconOnly` del muelle inferior (`min-h-11 min-w-11` con glifo de 18).
 func botonIconoDock(rotulo, d, token string, lleno bool, alPulsar func()) *ui.Boton {
 	b := ui.NuevoBoton(rotulo, alPulsar).Con(ui.Fantasma, ui.TallaSM)
@@ -102,7 +108,12 @@ func botonIconoDock(rotulo, d, token string, lleno bool, alPulsar func()) *ui.Bo
 type filaDock struct {
 	hueco   float32
 	derecha int
+	// mudo es el `max-[26rem]:sr-only` del rótulo del principal.
+	mudo bool
 }
+
+// anchoMudo es la fila de un muelle en una ventana de 26rem, con su `px-3`.
+const anchoMudo = 26*tema.Rem - 6*0.25*tema.Rem
 
 func (f filaDock) MinSize(objs []fyne.CanvasObject) fyne.Size {
 	var w float32
@@ -133,7 +144,11 @@ func (f filaDock) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 	if f.derecha >= 0 && f.derecha < len(objs) {
 		o := objs[f.derecha]
-		rotularSiCabe(o, t.Width-x)
+		libre := t.Width - x
+		if f.mudo && t.Width < anchoMudo {
+			libre = 0
+		}
+		rotularSiCabe(o, libre)
 		m := o.MinSize()
 		w := m.Width
 		rx := max(t.Width-w, x)
@@ -142,8 +157,8 @@ func (f filaDock) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	}
 }
 
-// rotularSiCabe deja en su glifo el botón principal del muelle cuando su rótulo no cabe
-// (`max-[26rem]:sr-only`): con los cinco iconos, a 360 de ancho se leía «Respo…».
+// rotularSiCabe deja en su glifo el botón principal del muelle cuando su rótulo no cabe: con
+// los cinco iconos, a 360 de ancho se leía «Respo…».
 func rotularSiCabe(o fyne.CanvasObject, libre float32) {
 	b, ok := o.(*ui.Boton)
 	if !ok {
@@ -229,7 +244,11 @@ func (x *Lector) barraMovilInferior(angosta bool) *fyne.Container {
 	responder.Talla = ui.TallaMD // `px-4` con el glifo de 16 y `min-h-11` del muelle
 	responder.AlPulsar = x.AbrirRapida
 	objs = append(objs, responder)
-	return container.New(filaDock{hueco: tema.Espacio(1), derecha: len(objs) - 1}, objs...)
+	// Con «Posponer» o «Responder a todos», en un teléfono normal va solo el icono.
+	return container.New(filaDock{
+		hueco: tema.Espacio(1), derecha: len(objs) - 1,
+		mudo: a != nil && a.Posponer != nil || x.principal() == ResponderATodos,
+	}, objs...)
 }
 
 // botonResponder es «Responder» o «Responder a todos», según a quién conteste.
@@ -248,12 +267,17 @@ func (x *Lector) barra(estrecha bool) *fyne.Container {
 	if principal == ResponderATodos {
 		otra = Responder
 	}
+	segundo := x.botonResponder(otra, ui.Fantasma, estrecha)
+	if otra == ResponderATodos {
+		conAtajo(segundo, "A") // «Responder» a secas ya no tiene tecla: la R es del principal
+	}
 	objs := []fyne.CanvasObject{
-		// El principal conserva el rótulo también en el móvil: es la acción del lector.
-		x.botonResponder(principal, ui.Primario, false),
-		x.botonResponder(otra, ui.Secundario, estrecha),
-		botonCabecera(t.T("reader.forward", nil), ReenviarD, ui.Secundario, "", false, estrecha, iconos.Ninguno,
-			func() { x.responder(Reenviar) }),
+		// Sin primario: el de la pantalla es el «Enviar» de la respuesta rápida. El principal
+		// conserva el rótulo también en el móvil: es la acción del lector.
+		conAtajo(x.botonResponder(principal, ui.Secundario, false), "R"),
+		segundo,
+		conAtajo(botonCabecera(t.T("reader.forward", nil), ReenviarD, ui.Fantasma, "", false, estrecha, iconos.Ninguno,
+			func() { x.responder(Reenviar) }), "F"),
 	}
 	if !x.SoloLectura && x.AlCrearEvento != nil {
 		// Con rótulo también en el móvil: un «+» a secas junto a responder y reenviar
@@ -294,14 +318,14 @@ func (x *Lector) navegacion() *fyne.Container {
 		return nil
 	}
 	t := x.T
-	boton := func(clave string, icono iconos.Icono, siguiente, hay bool) *ui.Boton {
+	boton := func(clave, tecla string, icono iconos.Icono, siguiente, hay bool) *ui.Boton {
 		b := ui.NuevoBoton(t.T(clave, nil), func() { x.AlNavegar(siguiente) }).Con(ui.Fantasma, ui.TallaSM)
 		b.Rotulo, b.SoloIcono, b.Icono, b.TamIcono = b.Texto, true, icono, 16
 		b.Inerte = !hay
-		return b
+		return conAtajo(b, tecla)
 	}
-	anterior := boton("reader.newer", iconos.ChevronArriba, false, x.HayAnterior)
-	siguiente := boton("reader.older", iconos.ChevronAbajo, true, x.HaySiguiente)
+	anterior := boton("reader.newer", "K", iconos.ChevronArriba, false, x.HayAnterior)
+	siguiente := boton("reader.older", "J", iconos.ChevronAbajo, true, x.HaySiguiente)
 	siguiente.Cargando = x.CargandoSiguiente
 	return container.New(ui.Flujo{Hueco: HuecoTriajeLector}, anterior, siguiente)
 }
@@ -319,12 +343,12 @@ func (x *Lector) grupoTriaje(estrecha bool) *fyne.Container {
 		if c.Destacada {
 			clave, token = "action.unstar", "warning-text"
 		}
-		objs = append(objs, botonIconoCabecera(t.T(clave, nil), EstrellaD, token, c.Destacada,
-			func() { a.Destacar(x.Conversacion) }))
+		objs = append(objs, conAtajo(botonIconoCabecera(t.T(clave, nil), EstrellaD, token, c.Destacada,
+			func() { a.Destacar(x.Conversacion) }), "S"))
 	}
 	if a.Archivar != nil {
-		objs = append(objs, botonIconoCabecera(t.T("action.archive", nil), ArchivarD, "", false,
-			func() { a.Archivar(x.Conversacion) }))
+		objs = append(objs, conAtajo(botonIconoCabecera(t.T("action.archive", nil), ArchivarD, "", false,
+			func() { a.Archivar(x.Conversacion) }), "E"))
 	}
 	// «Posponer» va junto a archivar, como en la web: es la otra forma de quitarse un
 	// correo de delante.
@@ -332,8 +356,8 @@ func (x *Lector) grupoTriaje(estrecha bool) *fyne.Container {
 		objs = append(objs, x.botonPosponer())
 	}
 	if a.Papelera != nil {
-		objs = append(objs, botonIconoCabecera(t.T("action.trash", nil), PapeleraD, "", false,
-			func() { a.Papelera(x.Conversacion) }))
+		objs = append(objs, conAtajo(botonIconoCabecera(t.T("action.trash", nil), PapeleraD, "", false,
+			func() { a.Papelera(x.Conversacion) }), "#"))
 	}
 	if a.NoSpam != nil {
 		objs = append(objs, botonCabecera(t.T("action.notSpam", nil), SpamD, ui.Fantasma, "", false, false,
@@ -341,6 +365,7 @@ func (x *Lector) grupoTriaje(estrecha bool) *fyne.Container {
 	}
 	mas := ui.NuevoBoton(t.T("reader.moreActions", nil), nil).Con(ui.Fantasma, ui.TallaSM)
 	mas.Rotulo, mas.SoloIcono, mas.Icono, mas.TamIcono = mas.Texto, true, iconos.Puntos, 16
+	mas.Ayuda = mas.Rotulo
 	mas.AlPulsar = func() { x.menuMas().Mostrar(mas) }
 	x.botonMas = mas
 	objs = append(objs, mas)
@@ -438,6 +463,7 @@ func (x *Lector) elementosDelPulgar() []fyne.CanvasObject {
 	} else {
 		els = append(els, elementoGlifo(t.T("reader.replyAll", nil), ResponderTodosD, false, func() { x.responder(ResponderATodos) }))
 	}
+	els = append(els, elementoGlifo(t.T("reader.forward", nil), ReenviarD, false, func() { x.responder(Reenviar) }))
 	// Su menú se abre donde estaba este, como una hoja.
 	if a.Etiquetar != nil && !esExterno(x.Conversacion.Ultimo.ID) {
 		els = append(els, elementoGlifo(t.T("action.label", nil), EtiquetaD, false,
@@ -452,7 +478,7 @@ func (x *Lector) elementosDelPulgar() []fyne.CanvasObject {
 			func() { a.NoSpam(x.Conversacion) }))
 	}
 	if x.AlCrearEvento != nil && !x.CreandoEvento {
-		evento := ui.NuevoElementoMenu(t.T("reader.createEvent", nil), iconos.Mas, func() {
+		evento := ui.NuevoElementoMenu(t.T("reader.createEvent", nil), iconos.Calendario, func() {
 			if len(x.Conversacion.Mensajes) > 0 {
 				x.AlCrearEvento(x.Conversacion.Mensajes[0])
 			}
@@ -460,7 +486,6 @@ func (x *Lector) elementosDelPulgar() []fyne.CanvasObject {
 		evento.TamIcono = TallaGlifoLector
 		els = append(els, evento)
 	}
-	els = append(els, elementoGlifo(t.T("reader.forward", nil), ReenviarD, false, func() { x.responder(Reenviar) }))
 	if x.Baja && !x.DandoDeBaja && x.AlDarseDeBaja != nil {
 		els = append(els, elementoGlifo(t.T("reader.unsubscribe", nil), BajaD, false, func() {
 			if len(x.Conversacion.Mensajes) > 0 {
@@ -517,6 +542,17 @@ func (x *Lector) menuMas(antes ...fyne.CanvasObject) *ui.Menu {
 		}),
 	)
 	els = append(els, x.elementosDeLectura()...)
+	if x.AlCompartirEnRooms != nil {
+		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
+			if len(x.Conversacion.Mensajes) > 0 {
+				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
+			}
+		}))
+	}
+	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
+		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
+			func() { a.CrearRegla(x.Conversacion) }))
+	}
 	if x.AlFijar != nil {
 		clave := "action.pin"
 		if x.Fijada {
@@ -530,17 +566,7 @@ func (x *Lector) menuMas(antes ...fyne.CanvasObject) *ui.Menu {
 	if e := x.elementoRecordar(); e != nil {
 		els = append(els, e)
 	}
-	if x.AlCompartirEnRooms != nil {
-		els = append(els, elementoGlifo(t.T("reader.shareToRooms", nil), ReenviarD, false, func() {
-			if len(x.Conversacion.Mensajes) > 0 {
-				x.AlCompartirEnRooms(x.Conversacion.Mensajes[0])
-			}
-		}))
-	}
-	if a.CrearRegla != nil && !esExterno(x.Conversacion.Ultimo.ID) {
-		els = append(els, elementoGlifo(t.T("reader.createRule", nil), CarpetaD, false,
-			func() { a.CrearRegla(x.Conversacion) }))
-	}
+	els = append(els, x.elementosPosponer()...)
 	if e, hay := x.elementoCopiarDireccion(); hay {
 		els = append(els, e)
 	}
@@ -550,7 +576,6 @@ func (x *Lector) menuMas(antes ...fyne.CanvasObject) *ui.Menu {
 	if e, hay := x.elementoBloquear(); hay {
 		els = append(els, e)
 	}
-	els = append(els, x.elementosPosponer()...)
 	if a.Spam != nil {
 		els = append(els, elementoGlifo(t.T("action.spam", nil), SpamD, false,
 			func() { a.Spam(x.Conversacion) }))

@@ -48,6 +48,8 @@ export interface EstadoCtx {
   r1: number;
   /** Ya hay filas o columnas inmovilizadas. */
   congelada: boolean;
+  /** La celda activa es de una tabla dinámica. */
+  dinamica?: boolean;
 }
 
 /** El nombre accesible de cada variante. */
@@ -167,7 +169,14 @@ export function opcionesContextuales(zona: ZonaMenu, e: EstadoCtx): GrupoCtx[] {
     // tampoco lo ofrece en la cabecera de fila.
     grupos.push([...filas, borrarFilas, borrar], [medida('rowheight')]);
   } else {
+    if (e.dinamica)
+      grupos.push([
+        cmd('pivot.detail', 'pivotdetail'),
+        cmd('pivot.group', 'pivotgroup'),
+        cmd('slides.ungroup', 'pivotungroup'),
+      ]);
     grupos.push([...filas, ...cols, borrarFilas, borrarCols, borrar], ordenar, [
+      cmd('sheet.quick', 'quickanalysis', undefined, 'Control+Q'),
       cmd('sheet.series', 'series'),
     ]);
   }

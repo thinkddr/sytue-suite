@@ -73,6 +73,8 @@ func pinturaBloque(o Ocurrencia, encima bool, v tema.Variante) (relleno, borde c
 //	    franja `text-2xs leading-tight text-text-muted` (con 34 px de alto o más) ·
 //	    lugar, igual que la franja (con 48 px —una hora— o más, si el evento lo tiene)
 //
+// En el día del teléfono, con 64 px o más, el título va en dos líneas (`line-clamp-2`).
+//
 // El arrastre no es suyo sino del cuerpo, que sabe qué bloque hay bajo el puntero: así
 // los tres gestos se deciden en un sitio.
 type bloqueHorario struct {
@@ -81,6 +83,8 @@ type bloqueHorario struct {
 	bl        Bloque[Ocurrencia]
 	dia       int
 	sinTitulo string
+	// enTelefono es el día del teléfono: con alto de sobra, el título va en dos líneas.
+	enTelefono bool
 	// alPasar es el título entero al dejar el ratón encima, si va cortado.
 	alPasar alPasar
 
@@ -149,10 +153,11 @@ func (b *bloqueHorario) CreateRenderer() fyne.WidgetRenderer {
 		titulo: ui.Texto(b.titulo(), tema.TextoXS, b.pesoTitulo(), tema.Color("text", v)),
 		rango:  ui.Texto(b.rango(), tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
 		lugar:  ui.Texto("", tema.Texto2XS, ui.Normal, tema.Color("text-muted", v)),
+		sigue:  ui.Texto("", tema.TextoXS, b.pesoTitulo(), tema.Color("text", v)),
 		asa:    canvas.NewRectangle(color.NRGBA{}),
 		aro:    ui.NuevoAro(tema.RadioMD, 0, v),
 	}
-	r.lugar.Hidden = true
+	r.lugar.Hidden, r.sigue.Hidden = true, true
 	r.asa.CornerRadius = 1.25
 	r.asa.Hidden = true
 	if libre {
@@ -172,7 +177,7 @@ func (b *bloqueHorario) CreateRenderer() fyne.WidgetRenderer {
 	} else {
 		objs = append(objs, r.caja.Objetos()...)
 	}
-	objs = append(objs, r.franja, r.titulo, r.rango, r.lugar)
+	objs = append(objs, r.franja, r.titulo, r.sigue, r.rango, r.lugar)
 	if strings.TrimSpace(b.bl.Item.Event.ConferenceURL) != "" {
 		r.video = iconos.Trazo(iconos.Video, 11, "text-muted", v)
 		objs = append(objs, r.video.Objeto())
@@ -191,6 +196,7 @@ type bloqueRenderer struct {
 	bordeLibre           *ui.BordeDiscontinuo
 	franja               *canvas.Rectangle
 	titulo, rango, lugar *canvas.Text
+	sigue                *canvas.Text // la segunda línea del título, en el teléfono
 	video                *iconos.Dibujo
 	asa                  *canvas.Rectangle
 	aro                  *ui.Aro
@@ -225,7 +231,7 @@ func (r *bloqueRenderer) Layout(t fyne.Size) {
 			r.video.Objeto().Hide()
 		}
 	}
-	r.colocarLugar(t)
+	r.colocarLugar(t, r.colocarSigue(t, reservaVideo))
 	r.colocarAsa(t)
 	r.aro.Colocar(t)
 }
@@ -241,10 +247,35 @@ func (r *bloqueRenderer) colocarAsa(t fyne.Size) {
 	r.asa.Resize(fyne.NewSize(w, h))
 }
 
+// colocarSigue parte el título en dos líneas en el teléfono, si el bloque tiene alto y el
+// título no cabe en una, y baja la franja horaria. Devuelve lo que ha bajado.
+func (r *bloqueRenderer) colocarSigue(t fyne.Size, reservaVideo float32) float32 {
+	r.sigue.Hidden = true
+	if !r.b.enTelefono || t.Height < AltoDosLineas {
+		return 0
+	}
+	x := tema.Borde + espacio2p5
+	cabe := max(t.Width-x-espacio1p5-tema.Borde-reservaVideo, 0)
+	titulo := ui.NuevoParrafoConTinta(r.b.titulo(), tema.TextoXS, r.b.pesoTitulo(), color.NRGBA{}).Recortado(2)
+	lineas := ui.LineasDe(titulo, cabe)
+	if len(lineas) < 2 {
+		return 0
+	}
+	e := escalonTight(tema.TextoXS)
+	y := yTituloBloque(t.Height)
+	ui.Truncar(r.titulo, lineas[0], tema.TextoXS, r.b.pesoTitulo(), cabe)
+	ui.Truncar(r.sigue, lineas[1], tema.TextoXS, r.b.pesoTitulo(), cabe)
+	ui.ColocarTexto(r.titulo, e, x, y)
+	ui.ColocarTexto(r.sigue, e, x, y+e.Linea)
+	ui.ColocarTexto(r.rango, escalonTight(tema.Texto2XS), x, y+2*e.Linea)
+	r.sigue.Hidden = false
+	return e.Linea
+}
+
 // colocarLugar pone el lugar del evento en una tercera línea, bajo la franja horaria,
 // cuando el bloque tiene alto para ella: así se sabe ADÓNDE hay que ir sin abrir el
-// evento.
-func (r *bloqueRenderer) colocarLugar(t fyne.Size) {
+// evento. `baja` es lo que ocupa la segunda línea del título.
+func (r *bloqueRenderer) colocarLugar(t fyne.Size, baja float32) {
 	lugar := strings.TrimSpace(r.b.bl.Item.Event.Location)
 	r.lugar.Hidden = lugar == "" || t.Height < AltoConLugar
 	if r.lugar.Hidden {
@@ -252,7 +283,7 @@ func (r *bloqueRenderer) colocarLugar(t fyne.Size) {
 	}
 	x := tema.Borde + espacio2p5
 	cabe := max(t.Width-x-espacio1p5-tema.Borde, 0)
-	y := tema.Borde + espacio0p5 + escalonTight(tema.TextoXS).Linea + escalonTight(tema.Texto2XS).Linea
+	y := tema.Borde + espacio0p5 + escalonTight(tema.TextoXS).Linea + baja + escalonTight(tema.Texto2XS).Linea
 	ui.Truncar(r.lugar, lugar, tema.Texto2XS, ui.Normal, cabe)
 	ui.ColocarTexto(r.lugar, escalonTight(tema.Texto2XS), x, y)
 }
@@ -301,6 +332,8 @@ func (r *bloqueRenderer) Refresh() {
 	r.franja.Refresh()
 	r.titulo.Color = tintaTitulo(r.b.bl.Item, v)
 	tachar(r.titulo, r.b.bl.Item)
+	r.sigue.Color = r.titulo.Color
+	tachar(r.sigue, r.b.bl.Item)
 	r.rango.Color = tema.Color("text-muted", v)
 	r.lugar.Color = r.rango.Color
 	if r.video != nil {
@@ -310,10 +343,15 @@ func (r *bloqueRenderer) Refresh() {
 	r.colocarAsa(r.b.Size())
 	r.asa.Refresh()
 	r.titulo.Refresh()
+	r.sigue.Refresh()
 	r.rango.Refresh()
 	r.lugar.Refresh()
 	r.aro.Ver(r.b.enfocado)
-	r.objetos = r.b.alPasar.poner(r.objetos, r.b.encima, siCortado(r.b.titulo(), r.titulo.Text), r.b.Size())
+	visto := []string{r.titulo.Text}
+	if !r.sigue.Hidden {
+		visto = append(visto, r.sigue.Text)
+	}
+	r.objetos = r.b.alPasar.poner(r.objetos, r.b.encima, siCortado(r.b.titulo(), visto...), r.b.Size())
 }
 
 // bloqueFantasma es `DragBlock`: `bg-surface border shadow-sm`, con la franja en el

@@ -33,17 +33,23 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/conjunto"
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/calcus"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
+	"git.sytue.eu/sytue/one/apps/fyne/subida"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/biblioteca"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/subir"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
+
+func init() { catalogos.Registrar("sheets", catalogos.Docs) }
 
 // Seccion es Sytue Calcus.
 var Seccion = conjunto.Seccion{
@@ -59,7 +65,8 @@ var Seccion = conjunto.Seccion{
 		// vuelve a publicar tras cada escritura del cliente de arriba (ClienteConAviso).
 		s.PublicadorWidget(s.FuenteWidget(t))
 	},
-	Montar: montar,
+	Montar:    montar,
+	SinCuenta: enlocal.Ejecutar,
 }
 
 // montar es el `main` de Sytue Calcus entre la ventana y la barra.
@@ -75,6 +82,7 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	// La portada y el editor hablan con el repositorio privado cifrado; nunca se
 	// entrega un cliente HTTP en claro a la vista.
 	c := calcus.NuevaApp(tr.T, tr.Locale(), api.NewPrivateDocs())
+	c.ElegirImagen = editor.ElegirImagen
 	setSheetsClient := func(client *api.Docs) {
 		svc := client
 		if svc == nil {
@@ -132,10 +140,19 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
 	// Matrix no hay servicio al que anclar y la entrada no sale.
-	mount := func(_ cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
+	mount := func(cuenta cifrado.Cuenta, facade *api.Docs, destinos *guardardrive.Destinos) cifrado.ApplicationView {
 		c.Drive, c.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setSheetsClient(facade)
 		c.Arrancar()
+		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
+		subida.Ofrecer(subida.Oferta{
+			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "sheets", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
+			AlFrente: cx.Activa,
+			Abrir: func(ctx context.Context, e *espacio.Espacio) (*subir.Lote, error) {
+				return subir.Documentos(ctx, e, "sheets", facade)
+			},
+			AlCopiar: c.Portada().Cargar,
+		})
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(c.Objeto()),
 			Detach: func() {

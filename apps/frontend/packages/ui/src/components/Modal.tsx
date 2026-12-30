@@ -6,7 +6,7 @@
  * Dos presentaciones, decididas por el ANCHO y no por el componente que llama:
  *
  * - Desde 768 px, la tarjeta de siempre —centrada o en el panel derecho— con el radio
- *   de las tarjetas de la forma (`rounded-card`: 14 en «Carril», 16 en «Marco»), no el
+ *   de las tarjetas (`rounded-card`), no el
  *   20 que la hacía la superficie más redonda de la suite.
  * - Por debajo, una HOJA inferior a todo el ancho, con asa, la zona segura de abajo y el
  *   cuerpo desplazándose entre cabecera y pie fijos. Antes era una tarjeta flotando a
@@ -50,6 +50,12 @@ export interface ModalProps {
    * arrastra promete algo que no hace.
    */
   dismissable?: boolean;
+  /**
+   * En el teléfono, la hoja a toda la altura (hasta el aire de arriba) aunque el contenido
+   * pida menos: para donde se viene a ESCRIBIR, como el redactor de Sytue Mail. El cuerpo
+   * es entonces una columna flexible y el hijo que lleve `max-md:grow` se queda el hueco.
+   */
+  tallOnPhone?: boolean;
   /**
    * Solo el botón «×» usa esto (si viene); clic fuera y Escape siguen llamando a
    * `onClose`. Existe para el redactor de Sytue Mail: clic fuera / Escape
@@ -233,6 +239,7 @@ export function Modal({
   headerActions,
   children,
   dismissable = true,
+  tallOnPhone = false,
   onCloseButtonClick,
   container,
   ref: refExterna,
@@ -513,6 +520,7 @@ export function Modal({
           // `rounded-b-none` explícito: con el dedo el foco entra en el panel, y el
           // `:focus-visible` de theme.css le ponía 4 px en las esquinas de abajo. El aro
           // que le ponía también lo quita `.sytue-hoja-movil` en styles.css.
+          tallOnPhone && 'max-md:h-full',
           'max-md:rounded-t-card max-md:max-w-none max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0',
         )}
       >
@@ -558,6 +566,7 @@ export function Modal({
           data-sytue-dialog-body
           class={cx(
             'text-text min-h-0 flex-1 scroll-py-4 overflow-y-auto overscroll-contain px-6 pt-3 text-base max-md:min-h-11',
+            tallOnPhone && 'max-md:flex max-md:flex-col',
             footer ? 'pb-3' : ['pb-5', bandaFinal],
           )}
         >

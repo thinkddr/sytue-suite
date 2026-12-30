@@ -18,7 +18,6 @@ import {
   DialogoDePaginas,
   Etiquetado,
 } from './camposDeDialogo';
-import { descargarBlob } from './imagenes';
 import { paginasPedidas, type QueSeImprime } from './visor';
 
 /** Opciones de imprenta / selección por marcadores que prepara el motor (`op: 'imprimir'`). */
@@ -35,53 +34,6 @@ export interface OpcionesDeImprimir {
 
 export function necesitaPdfParaImprimir(o?: OpcionesDeImprimir): boolean {
   return Boolean(o && (o.marcas || o.sobreimpresion || (o.marcadores && o.marcadores.length > 0)));
-}
-
-/**
- * Envía al diálogo de impresión un PDF ya preparado por el motor (marcas, sobreimpresión o
- * selección por marcadores). Si el navegador bloquea imprimir un iframe con PDF, lo descarga
- * para que la persona pueda imprimirlo sin perder lo preparado.
- */
-export function imprimirPdfBlob(blob: Blob, nombre: string): void {
-  const url = URL.createObjectURL(blob);
-  const marco = document.createElement('iframe');
-  marco.style.cssText = 'position:fixed;width:0;height:0;border:0;visibility:hidden';
-  marco.setAttribute('aria-hidden', 'true');
-  marco.dataset.impresionPdf = '1';
-  let limpio = false;
-  const limpiar = () => {
-    if (limpio) return;
-    limpio = true;
-    marco.remove();
-    URL.revokeObjectURL(url);
-  };
-  marco.onload = () => {
-    try {
-      const w = marco.contentWindow;
-      if (w && typeof w.print === 'function') {
-        w.addEventListener?.('afterprint', limpiar, { once: true });
-        w.focus?.();
-        w.print();
-        setTimeout(limpiar, 60_000);
-        return;
-      }
-    } catch {
-      // Caer a descarga si el visor integrado impide `print()`.
-    }
-    limpiar();
-    descargarBlob(blob, `${nombre}.pdf`);
-  };
-  marco.onerror = () => {
-    limpiar();
-    descargarBlob(blob, `${nombre}.pdf`);
-  };
-  try {
-    document.body.appendChild(marco);
-    marco.src = url;
-  } catch {
-    limpiar();
-    descargarBlob(blob, `${nombre}.pdf`);
-  }
 }
 
 export function ImprimirPaginas({

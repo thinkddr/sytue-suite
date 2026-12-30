@@ -7,24 +7,8 @@ import (
 	"slices"
 	"testing"
 
-	"fyne.io/fyne/v2"
-
-	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
-
-func botonesDe(o fyne.CanvasObject) []string {
-	var out []string
-	switch x := o.(type) {
-	case *fyne.Container:
-		for _, h := range x.Objects {
-			out = append(out, botonesDe(h)...)
-		}
-	case *ui.Boton:
-		out = append(out, x.Texto)
-	}
-	return out
-}
 
 // TestSinServidorLaNavYElAlbumNoOfrecenLoDelServicio: en la edición local la nav no
 // lleva «Compartido conmigo» (sí «Repetidas», que se calculan por huella en el
@@ -32,17 +16,17 @@ func botonesDe(o fyne.CanvasObject) []string {
 // conectada sigue como estaba.
 func TestSinServidorLaNavYElAlbumNoOfrecenLoDelServicio(t *testing.T) {
 	v := vistaDePrueba(t, nil)
-	if n := Nav(v, SecFotos, nil); len(n.Objects) != 6 {
-		t.Fatalf("la conectada tiene %d pestañas y son 6", len(n.Objects))
+	if n := filasDelCarril(Lateral(v, SecFotos, nil)); len(n) != 6 {
+		t.Fatalf("la conectada tiene %d destinos y son 6", len(n))
 	}
 	v.SinServidor = true
-	n := Nav(v, SecFotos, nil)
-	if len(n.Objects) != 5 {
-		t.Fatalf("sin servidor la nav tiene %d pestañas y son 5", len(n.Objects))
+	filas := filasDelCarril(Lateral(v, SecFotos, nil))
+	if len(filas) != 5 {
+		t.Fatalf("sin servidor el carril tiene %d destinos y son 5", len(filas))
 	}
 	repetidas := false
-	for _, o := range n.Objects {
-		r := o.(*PestanaNav).Rotulo
+	for _, f := range filas {
+		r := f.Rotulo
 		if r == v.Traduce("sharedWithMe.title") {
 			t.Errorf("sin servidor se ofrece %q", r)
 		}
@@ -55,31 +39,31 @@ func TestSinServidorLaNavYElAlbumNoOfrecenLoDelServicio(t *testing.T) {
 	d := AlbumAbierto{Album: api.Album{ID: "a1", Title: "Verano"}, Fotos: []api.Photo{}, AlCompartir: func() {}}
 	enlace := v.Traduce(compartirO(d.Album))
 	conectada := vistaDePrueba(t, nil)
-	if !tieneRotulo(botonesDe(PantallaAlbum(conectada, d)), enlace) {
+	if !tieneRotulo(rotulosDelMenu(opcionesDelAlbum(conectada, d)), enlace) {
 		t.Fatalf("la conectada ha dejado de ofrecer %q", enlace)
 	}
-	if tieneRotulo(botonesDe(PantallaAlbum(v, d)), enlace) {
+	if tieneRotulo(rotulosDelMenu(opcionesDelAlbum(v, d)), enlace) {
 		t.Errorf("sin servidor un álbum ofrece %q", enlace)
 	}
-	if !tieneRotulo(botonesDe(PantallaAlbumes(conectada, Albumes{})), v.Traduce("albums.suggestionsFind")) {
+	if !tieneRotulo(rotulosDelMenu(opcionesDeAlbumes(conectada, Albumes{AlBuscar: func() {}}, true)), v.Traduce("albums.suggestionsFind")) {
 		t.Fatal("la conectada ha dejado de ofrecer sugerencias de álbum")
 	}
-	if tieneRotulo(botonesDe(PantallaAlbumes(v, Albumes{})), v.Traduce("albums.suggestionsFind")) {
+	if tieneRotulo(rotulosDelMenu(opcionesDeAlbumes(v, Albumes{AlBuscar: func() {}}, true)), v.Traduce("albums.suggestionsFind")) {
 		t.Error("sin servidor se ofrecen sugerencias de álbum")
 	}
 }
 
-// TestLaGaleriaOfreceExportarSoloSiSeLePide: la acción extra de la barra (Sytue Office la
+// TestLaGaleriaOfreceExportarSoloSiSeLePide: la acción extra del «…» (Sytue Office la
 // usa para «Exportar la fototeca») no existe con el valor cero.
 func TestLaGaleriaOfreceExportarSoloSiSeLePide(t *testing.T) {
 	v := vistaDePrueba(t, nil)
 	fotos := []GrupoMes{{Titulo: "Julio", Fotos: []api.Photo{{ID: "f1", Name: "a.jpg", Width: 10, Height: 10}}}}
-	if tieneRotulo(botonesDe(PantallaGaleria(v, Galeria{Grupos: fotos})), "Exportar") {
+	if tieneRotulo(rotulosDelMenu(opcionesDeGaleria(v, Galeria{Grupos: fotos}, true)), "Exportar") {
 		t.Fatal("sin acción extra se ofrece exportar")
 	}
 	pulsado := false
 	d := Galeria{Grupos: fotos, Exportar: &AccionExtra{Rotulo: "Exportar", Al: func() { pulsado = true }}}
-	if !tieneRotulo(botonesDe(PantallaGaleria(v, d)), "Exportar") {
+	if !tieneRotulo(rotulosDelMenu(opcionesDeGaleria(v, d, true)), "Exportar") {
 		t.Fatal("con acción extra no se ofrece")
 	}
 	d.Exportar.Al()

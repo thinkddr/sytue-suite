@@ -19,6 +19,8 @@ func TestLaTablaExternaVuelveComoEntro(t *testing.T) {
 		`{"rest":{"method":"POST","path":"/v1/x","query":{"desde":"2026-01-01","n":"5"},"headers":{"Accept":"text/csv"},"body":{"z":1,"a":[null,"<b>"]},"root_path":"data.items"}}`,
 		`{"rest":{"body":null}}`,
 		`{"postgres":{"sql":" SELECT 1 ","params":[1,"a",true,null]}}`,
+		`{"mysql":{"sql":"SELECT 1","params":[1]}}`,
+		`{"sqlserver":{"sql":"SELECT 1"}}`,
 		`{"gateway":{"spec":{"dataset":"users","filter":"a eq 'b'","otro":{"n":[1.5]}}}}`,
 		`{"bases":{}}`,
 	} {
@@ -57,6 +59,8 @@ func TestSanearSpec(t *testing.T) {
 	casos := []struct{ crudo, quiero, clase string }{
 		{`{"rest":{"method":"GET","path":"","query":{"a":"1","b":2,"":"x"},"headers":{},"root_path":""}}`, `{"rest":{"query":{"a":"1"}}}`, "rest"},
 		{`{"postgres":{"sql":"SELECT 1","params":[1,{"x":1},[2],"a"]}}`, `{"postgres":{"sql":"SELECT 1","params":[1,"a"]}}`, "postgres"},
+		{`{"mysql":{"sql":"SELECT 1","x":2}}`, `{"mysql":{"sql":"SELECT 1"}}`, "mysql"},
+		{`{"sqlserver":{"sql":"SELECT 1"}}`, `{"sqlserver":{"sql":"SELECT 1"}}`, "sqlserver"},
 		{`{"postgres":{"sql":"SELECT 1","params":[{}]}}`, `{"postgres":{"sql":"SELECT 1"}}`, "postgres"},
 		{`{"bases":{"base":"x"},"rest":{}}`, `{"bases":{}}`, "bases"},
 		{`{"gateway":{"spec":{"jql":"a"},"x":1},"postgres":{"sql":"SELECT 1"}}`, `{"gateway":{"spec":{"jql":"a"}}}`, "gateway"},

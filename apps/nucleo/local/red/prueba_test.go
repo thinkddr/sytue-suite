@@ -64,11 +64,19 @@ func TestPuntualDePrueba(t *testing.T) {
 	}
 }
 
-// TestPuntualDePruebaSoloEnPruebas: PuntualDePrueba abre el permiso puntual a cualquier
-// sitio; fuera de un `_test.go` no lo llama nadie.
+// dePrueba son las funciones exportadas que solo existen para las pruebas de otros paquetes,
+// y dónde se definen: PuntualDePrueba abre el permiso puntual a cualquier sitio, e
+// InstaladaDePrueba cambia la clave con la que se comprueba lo que se instala.
+var dePrueba = map[string]string{
+	"PuntualDePrueba(":   "apps/nucleo/local/red/red.go",
+	"InstaladaDePrueba(": "apps/nucleo/local/novedades/poner.go",
+}
+
+// TestPuntualDePruebaSoloEnPruebas: fuera de un `_test.go` no las llama nadie.
 //
 // VISTO EN ROJO (2026-11-25): con una llamada en `local/red/red.go` (fuera de su
-// definición), lo nombró con su fichero.
+// definición), lo nombró con su fichero. Y (2026-12-29) con una de InstaladaDePrueba en
+// `fyne/local/novedades.go`.
 func TestPuntualDePruebaSoloEnPruebas(t *testing.T) {
 	raiz := filepath.Join("..", "..", "..", "..")
 	for _, dir := range []string{"apps/nucleo", "apps/fyne", "services", "platform"} {
@@ -89,12 +97,14 @@ func TestPuntualDePruebaSoloEnPruebas(t *testing.T) {
 			if err != nil {
 				return nil //nolint:nilerr // ídem: lo que no se lee no llama a nadie
 			}
-			usos := bytes.Count(datos, []byte("PuntualDePrueba("))
-			if filepath.ToSlash(ruta) == filepath.ToSlash(filepath.Join(raiz, "apps", "nucleo", "local", "red", "red.go")) {
-				usos -= bytes.Count(datos, []byte(") PuntualDePrueba("))
-			}
-			if usos > 0 {
-				t.Errorf("%s llama a PuntualDePrueba fuera de una prueba: abre el permiso puntual a cualquier sitio", ruta)
+			for f, definida := range dePrueba {
+				usos := bytes.Count(datos, []byte(f))
+				if filepath.ToSlash(ruta) == filepath.ToSlash(filepath.Join(raiz, definida)) {
+					usos -= bytes.Count(datos, []byte(") "+f))
+				}
+				if usos > 0 {
+					t.Errorf("%s llama a %s) fuera de una prueba", ruta, f)
+				}
 			}
 			return nil
 		})

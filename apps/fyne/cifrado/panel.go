@@ -91,6 +91,7 @@ type Panel struct {
 	AlLista             func(context.Context)
 	AlEsperar           func() // la apertura no sigue sin la persona
 	AlEvento            func(mx.DecryptedEvent, error)
+	AlPoderLeer         func() // lo que no se pudo abrir puede abrirse ya (mx.Config.Readable)
 	mu                  sync.RWMutex
 	client              *mx.Client
 	closing             <-chan struct{}
@@ -222,6 +223,9 @@ func (c *Panel) Iniciar(ctx context.Context, subject, tenant string) {
 	}
 	c.Base.Subject, c.Base.Tenant = subject, tenant
 	c.Base.VerificationCallbacks = c
+	if c.AlPoderLeer != nil {
+		c.Base.Readable = func() { fyne.Do(c.AlPoderLeer) }
+	}
 	c.entroSolo, c.conectoSolo, c.falloAlAbrir = false, false, false
 	c.empezarApertura()
 	c.generation++

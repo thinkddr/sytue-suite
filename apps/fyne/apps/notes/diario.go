@@ -325,7 +325,7 @@ func (p *Pantalla) anchoContenido() float32 {
 	ancho := ui.AnchoHoja(p.anchoVentana(), ui.AnchoMenu(false), 0)
 	if p.anchoVentana() >= ui.Estrecho {
 		if p.activo.Vista == VistaArbol {
-			ancho -= ui.AcotarAnchoPanel(ui.AnchoPanel(p.anchoVentana()), ancho)
+			ancho -= ui.AcotarAnchoPanel(ui.AnchoPanel, ancho)
 		}
 	}
 	return max(ancho, 1)
@@ -647,7 +647,7 @@ func (r *cajaCapturaRenderer) Refresh() {
 	borde := tema.Color("border", v)
 	if r.c.enfocada {
 		borde = tema.Color("primary", v)
-		r.halo.FillColor = tokens.SobreSRGB(tokens.ConAlfa(borde, 0.14), tema.Color(ui.FondoHoja(), v))
+		r.halo.FillColor = tokens.SobreSRGB(tokens.ConAlfa(borde, 0.14), tema.Color(ui.FondoHoja, v))
 		r.halo.Show()
 	} else {
 		r.halo.Hide()
@@ -694,7 +694,7 @@ var focosDiario = []string{"all", "pending", "done", "pinned"}
 // línea que se desplaza, con el elegido a la vista y el borde por el que siguen fundido.
 func (p *Pantalla) tiraFiltros(filtros []fyne.CanvasObject, elegido int) *ui.TiraDeslizable {
 	tira := ui.NuevaTiraDeslizable(AltoSegmento, HuecoSegmento, filtros...)
-	tira.AnchoPropio, tira.Difuminar = true, ui.FondoHojaEn(p.variante())
+	tira.AnchoPropio, tira.Difuminar = true, ui.FondoHoja
 	if elegido >= 0 {
 		tira.Elegido = filtros[elegido]
 	}

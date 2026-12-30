@@ -301,7 +301,7 @@ export const et: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument on loodud.',
   'files.doc.createdWhere': 'Leiate selle külgribal jaotisest „Dokumendid“.',
   'files.doc.failed': 'Dokumenti ei õnnestunud luua.',
-  'files.new.bases': 'Sytue Basesi vaade',
+  'files.new.bases': 'Sytue Dashboardsi vaade',
   'files.bases.prompt':
     'Kleepige Sytue Drive’ile antud kirjutuskaitstud ühenduse tunnus. Vaade salvestatakse sellesse kausta CSV-failina.',
   'files.bases.confirm': 'Ekspordi siia',

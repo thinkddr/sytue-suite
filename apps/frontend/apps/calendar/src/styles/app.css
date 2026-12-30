@@ -6,6 +6,14 @@
 
 @source '../**/*.{astro,ts,tsx}';
 
+/* Tampoco tira para recargar el NAVEGADOR (Chrome en Android, Safari). Sin el gesto de
+   AppShell (`pullToRefresh={false}`), un tirón en lo alto de la lista llegaría hasta el
+   documento y recargaría la página. El documento no desplaza —lo hacen los paneles—, así
+   que no se pierde ningún rebote. */
+html {
+  overscroll-behavior-y: none;
+}
+
 /* Bloques de evento en TimeGrid: superficie tintada suavemente con el color del
    calendario de origen (`--cal-ev`), manteniendo contraste AA garantizado con
    `var(--sytue-text)` tanto en claro como en oscuro. */

@@ -32,19 +32,44 @@ func (c *Lienzo) especiales(clase string, rc formula.Rect) []Celda {
 	l := c.Libro
 	fila, col := c.filasQueNoSeVen(), c.colsQueNoSeVen()
 	fus := l.Fusiones()
-	return celdasEspeciales(l.h().celdas, rc, clase,
-		func(c, f int) bool { _, mal := l.Valor(c, f).(formula.Error); return mal },
-		func(c, f int) bool {
+	return celdasEspeciales(l.h().celdas, rc, clase, miradaEspecial{
+		zonas: c.zonasEspeciales(clase), noValida: l.noCumple, activa: c.Rejilla.sel,
+		esError: func(c, f int) bool { _, mal := l.Valor(c, f).(formula.Error); return mal },
+		saltar: func(c, f int) bool {
 			if fila(f) || col(c) || !l.Seleccionable(c, f) || l.FormulaOculta(c, f) {
 				return true
 			}
 			u, ok := fusionEn(fus, c, f)
 			return ok && u.ancla() != (Celda{C: c, F: f})
-		})
+		},
+	})
+}
+
+// zonasEspeciales son las celdas con comentario, o los rangos con formato condicional o con
+// validación.
+func (c *Lienzo) zonasEspeciales(clase string) (out []formula.Rect) {
+	h := c.Libro.h()
+	var rangos []string
+	switch clase {
+	case "note":
+		for k := range c.Libro.marcasDeComentarios(c.Rejilla.comentarios) {
+			out = append(out, formula.Rect{C1: k.C, R1: k.F, C2: k.C, R2: k.F})
+		}
+	case "cond":
+		rangos = mapear(h.condiciones, func(x ReglaCond) string { return x.Rango })
+	case "validation":
+		rangos = mapear(h.validaciones, func(x Validacion) string { return x.Rango })
+	}
+	for _, x := range rangos {
+		if r, ok := formula.ParseRangeRef(x); ok {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // irAEspecial busca dentro de lo elegido o, con una celda suelta, en todo lo usado, y va a la
-// primera; sin clase abre su cuadro.
+// primera; «Última celda» no mira lo elegido. Sin clase abre su cuadro.
 func (c *Lienzo) irAEspecial(clase string) {
 	if !slices.Contains(ClasesEspecial, clase) {
 		if clase == "" {
@@ -53,6 +78,16 @@ func (c *Lienzo) irAEspecial(clase string) {
 		return
 	}
 	r, l := c.Rejilla, c.Libro
+	if clase == especialUltima {
+		c.recorrer(nil)
+		if u := l.h().ultimaCelda(c.colsQueNoSeVen(), c.filasQueNoSeVen()); l.Seleccionable(u.C, u.F) {
+			r.Seleccionar(u.C, u.F, false)
+			r.recuperarFoco()
+		} else {
+			c.advertir("sheet.goToSpecial", "sheet.special.none")
+		}
+		return
+	}
 	c1, f1, c2, f2, hay := l.usado()
 	rc := formula.Rect{C1: c1, R1: f1, C2: c2, R2: f2}
 	if r.ext != nil {
@@ -93,11 +128,7 @@ func (c *Lienzo) pasoEspecial(dir int) {
 // recorrer pone (o quita, con nil) la barra del pie.
 func (c *Lienzo) recorrer(x *recorridoEspecial) {
 	c.especial = x
-	c.pieEspecial.Objects = nil
-	if x != nil {
-		c.pieEspecial.Objects = []fyne.CanvasObject{c.barraEspecial(x)}
-	}
-	c.recolocar()
+	c.montarPie()
 }
 
 // AltoRecorrido es el `h-9` de su barra; con el dedo, los 44 px de los botones.

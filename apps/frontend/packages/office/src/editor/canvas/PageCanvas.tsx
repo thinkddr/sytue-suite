@@ -6,7 +6,7 @@
  * folio A4 blanco centrado con sombra sobre el gris del lienzo, contenteditable
  * cuyo HTML ES el modelo (solo se re-aplica al DOM cuando cambia contentEpoch,
  * nunca por tecla), zoom por transform scale con origen superior-centro y
- * paginación visual mediante líneas de corte cada alto de página. La tipografía
+ * repartido en páginas de verdad (paginacion.ts y Paginas.tsx). La tipografía
  * de contenido del folio (.sytue-page: Inter, h1–h3, listas, tablas con bordes)
  * vive en editor.css (§8), igual que --editor-canvas-bg y --editor-ruler-margin.
  */
@@ -14,11 +14,12 @@ import type { JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { saneaHtmlDeDocumento, useFitInViewport, useMobileBack } from '@sytue/ui';
 import { intlTag } from '@sytue/i18n';
+import type { DocsT } from '../../i18n';
 import type { CursorPos, EditorContext } from '../types';
 import { parseOptions } from '../formfields';
 import { anclarPos, cursorPosKey, peerName } from '../state/cursors';
 import { readTrackFlag, withTrackFlag } from '../trackchanges';
-import { pageFieldText, setEditorRoot, trackDelete, trackInsert } from './exec';
+import { setEditorRoot, setRastreo, trackDelete, trackInsert } from './exec';
 import { atenderAtajoDeTexto } from './atajos';
 import {
   autoformatear,
@@ -33,30 +34,43 @@ import {
   trasNuevoElemento,
 } from './casillas';
 import { autocorregir } from './autocorregir';
+import { ECUACION } from '../ecuaciones';
+import { atenderEcuaciones, ecuacionElegida, elegirEcuacion } from './ecuaciones';
+import { trasNuevoParrafo, vestirLoNuevo } from './estilos';
+import { repasarFormatos } from './formatoRastreado';
 import { moverHistoria, olvidarHistoria } from './historia';
 import { abrirEnlace, centrarCursor, REGLA_CONCENTRACION } from './vista';
-import { leerNumeroDePagina, numeroEscrito, valorDeNumero } from '../numeroPagina';
+import { cursorEnPunto } from '../../cursorEnPunto';
 import { leerAutocorreccion } from '../recuerdos';
 import { hydrateEmbeds, stripEmbedLive } from './embedDom';
+import { useSeccionesProtegidas } from './seccionesProtegidas';
 import { quitarTabulaciones, tabular } from './tabulaciones';
+import { teclaTab } from './teclaTab';
 import { MIN_ZOOM } from './metrics';
+import { leerNumeroDePagina } from '../numeroPagina';
 import { leerPagina, margenesPagina, medidasPagina } from '../pagedecor';
 import { Ruler } from './Ruler';
+import { CuadroOverlay } from './CuadroOverlay';
 import { ImageOverlay } from './ImageOverlay';
 import { DibujoHost } from '../dibujo/DibujoHost';
+import { CAMPO, paginaEn, ponerNumero } from './paginacion';
+import { borrarJuntoACuadro } from './cuadros';
+import { borrarSalto } from './ordenesDeSeccion';
+import { CLASES, REGION } from './secciones';
+import { HojasDelante, HojasDetras } from './Paginas';
+import { MarcasOcultas } from './MarcasOcultas';
+import { NumerosDeLinea } from './NumerosDeLinea';
+import { usePaginas } from './usePaginas';
 import './superficies.css';
 
 /**
  * Soporte de encabezado/pie (§ tarea 1): estilo mínimo inyectado una vez.
  * El posicionado de las regiones va INLINE en su HTML (que ES el modelo y viaja
- * al export); aquí solo lo que no puede ir inline: la variante «primera página
- * distinta» (oculta el encabezado del primer folio) y una pista visible cuando
+ * al export) y en qué página, de paginacion.ts; aquí solo una pista visible cuando
  * la región queda vacía. Mismo patrón de <style> inyectado que Disposición/Vista.
- * ponytail: folio continuo ⇒ una banda de encabezado (folio 1) y una de pie
- * (último folio); repetición por folio real cuando el lienzo pagine (fase 2).
  */
 const HF_STYLE_ID = 'sytue-editor-doc-hf';
-function ensureHeaderFooterStyle(header: string, footer: string): void {
+function ensureHeaderFooterStyle(t: DocsT): void {
   if (typeof document === 'undefined') return;
   let el = document.getElementById(HF_STYLE_ID);
   if (!el) {
@@ -69,10 +83,14 @@ function ensureHeaderFooterStyle(header: string, footer: string): void {
   // rompería la regla entera y con ella el resto del bloque).
   el.textContent =
     '.sytue-editor .sytue-page [data-doc-header],.sytue-editor .sytue-page [data-doc-footer]{color:#475569;}' +
-    '.sytue-editor .sytue-page [data-doc-header][data-first-page-different]{display:none;}' +
     // Región vacía: pista tenue para poder localizarla y hacer clic.
-    `.sytue-editor .sytue-page [data-doc-header]:empty::before{content:${JSON.stringify(header)};opacity:.4;}` +
-    `.sytue-editor .sytue-page [data-doc-footer]:empty::before{content:${JSON.stringify(footer)};opacity:.4;}`;
+    CLASES.flatMap((clase) =>
+      (['', 'first', 'even'] as const).map((cual) => {
+        const de = cual && ` (${t(`insert.region.${cual}`)})`;
+        const pista = JSON.stringify(t(`insert.${clase}`) + de);
+        return `.sytue-editor .sytue-page [data-doc-${clase}="${cual}"]:empty::before{content:${pista};opacity:.4;}`;
+      }),
+    ).join('');
 }
 
 /** Aire vertical del folio sobre el lienzo gris (§6.5: margin 32px auto). */
@@ -223,6 +241,8 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     setUi: ctx.setUi,
     setPageSetup: ctx.setPageSetup,
   });
+  /** La capa de la página que está pintada, tal cual. */
+  const capaPaginaRef = useRef('');
   loadRef.current = {
     content: ctx.content,
     track: ctx.ui.track,
@@ -233,15 +253,19 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   const zoom = ctx.ui.zoom / 100;
   const { w: pageW, h: pageH } = medidasPagina(ctx.pageSetup);
   const margenes = margenesPagina(ctx.pageSetup);
+  // Las páginas de verdad; sin ellas (vista móvil de corrido), las que saldrían a ojo.
+  const { vista, llevarRegion } = usePaginas(pageRef, scrollRef, ctx.pageSetup, !mobileReflow);
+  /** Lo que ocupa la hoja más ancha: cada sección tiene la suya. */
+  const anchoMayor = Math.max(pageW, ...(vista?.hojas.map((h) => h.ancho) ?? []));
   /* Centrado del folio a cualquier zoom: `margin:auto` colapsa a 0 cuando el
-   * interior (pageW, sin escalar) es más ancho que el exterior (pageW·zoom) y el
-   * folio se va a la derecha pageW·(1−zoom)/2. Este margen admite valores
-   * negativos y centra la caja escalada (= lo que auto daría ya a zoom ≥ 1). */
-  const centerMargin = (pageW * (zoom - 1)) / 2;
+   * interior (pageW, sin escalar) es más ancho que el exterior (escalado) y el
+   * folio se va a la derecha. Este margen admite valores negativos y centra la
+   * caja escalada (= lo que auto daría ya a zoom ≥ 1). */
+  const centerMargin = (anchoMayor * zoom - pageW) / 2;
 
-  /* Estadísticas (§6.5): folio continuo medido contra el alto A4. offsetHeight
-   * va en px de maqueta (sin escalar); scrollTop va en px visuales, así que el
-   * divisor escala con el zoom. Solo se informa cuando algo cambia. */
+  /* Estadísticas (§6.5). offsetHeight y las páginas van en px de maqueta (sin escalar);
+   * scrollTop va en px visuales, así que se divide por el zoom. Solo se informa cuando
+   * algo cambia. */
   const measure = (): void => {
     const page = pageRef.current;
     const scroller = scrollRef.current;
@@ -249,13 +273,13 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     // al panel lateral, EditorLayout): medirlo daría «1 de 1» y borraría de la
     // barra de estado el recuento bueno, que sigue siendo válido.
     if (!page || !scroller || page.offsetHeight === 0) return;
-    const pages = Math.max(1, Math.ceil(page.offsetHeight / pageH));
-    const current = Math.min(
-      pages,
-      // El aire ya no escala con el zoom (padding ÷ zoom), así que en pantalla mide
-      // PAGE_GAP a secas; el folio sí escala.
-      Math.max(1, Math.floor((scroller.scrollTop - PAGE_GAP) / (pageH * zoom)) + 1),
-    );
+    const pages = vista?.paginas.length ?? Math.max(1, Math.ceil(page.offsetHeight / pageH));
+    // El aire ya no escala con el zoom (padding ÷ zoom), así que en pantalla mide
+    // PAGE_GAP a secas; el folio sí escala.
+    const y = (scroller.scrollTop - PAGE_GAP) / zoom;
+    const current = vista
+      ? paginaEn(vista.paginas, y) + 1
+      : Math.min(pages, Math.max(1, Math.floor(y / pageH) + 1));
     const last = lastStatsRef.current;
     if (last.pages !== pages || last.page !== current) {
       lastStatsRef.current = { pages, page: current };
@@ -275,7 +299,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
 
   /* Pistas de las regiones vacías, en el idioma de la interfaz. */
   useEffect(() => {
-    ensureHeaderFooterStyle(t('insert.header'), t('insert.footer'));
+    ensureHeaderFooterStyle(t);
   }, [t]);
 
   /* Registra el root editable en exec (§3) al montar; lo retira al desmontar. */
@@ -287,21 +311,18 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     };
   }, []);
 
-  /* Campo de número de página (§ tarea 1): «Página X de Y» en vivo. Se escribe
-   * por DOM directo (no emite `input`) para no disparar autosave en cada scroll;
-   * el ELEMENTO [data-page-field] sí persiste en el HTML del folio. Se refresca
-   * al cambiar el recuento/página visible o al re-aplicarse el contenido. */
+  /* Campo de número de página (§ tarea 1): «Página X de Y» en vivo. Lo pone el reparto en
+   * páginas; en la vista móvil de corrido, que no las tiene, la que se está viendo. Se escribe
+   * por DOM directo (no emite `input`) para no disparar autosave en cada scroll; el ELEMENTO
+   * [data-page-field] sí persiste en el HTML del folio. */
   useEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    const text = pageFieldText(ctx.stats.page, ctx.stats.pages);
-    page.querySelectorAll('[data-page-field]').forEach((el) => {
-      // Con formato o comienzo propios, solo el número: «iii de 12» no lo escribe nadie.
-      const n = leerNumeroDePagina(el.getAttribute('data-page-field'));
-      const suyo = valorDeNumero(n) ? numeroEscrito(ctx.stats.page, n) : text;
-      if (el.textContent !== suyo) el.textContent = suyo;
-    });
-  }, [ctx.stats.page, ctx.stats.pages, ctx.contentEpoch]);
+    if (!mobileReflow) return;
+    const campos = pageRef.current?.querySelectorAll(CAMPO) ?? [];
+    for (const el of campos) {
+      const { desde } = leerNumeroDePagina(el.getAttribute('data-page-field'));
+      ponerNumero(el, ctx.stats.page - 1 + desde, ctx.stats.pages);
+    }
+  }, [mobileReflow, ctx.stats.page, ctx.stats.pages, ctx.contentEpoch]);
 
   /* El HTML solo se re-aplica al DOM en cambio de época (carga, adopción remota,
    * restauración de versión): así el caret sobrevive a cada tecla (§6.5). El modo
@@ -323,13 +344,18 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     olvidarHistoria(page); // sus nodos ya no están
     if (on !== latest.track) latest.setUi({ track: on });
     // La página (tamaño, márgenes y papel) la guarda el documento: la de este, o la de siempre.
-    latest.setPageSetup(leerPagina(page.querySelector('[data-sytue-page]')));
+    const capa = page.querySelector('[data-sytue-page]');
+    capaPaginaRef.current = capa?.outerHTML ?? '';
+    latest.setPageSetup(leerPagina(capa));
     // Paradas de tabulación de Word: dependen de lo que mide el texto, así que se recolocan
     // cuando llegan las fuentes.
     tabular(page);
     void document.fonts?.ready.then(() => page.isConnected && tabular(page));
     measureRef.current();
   }, [ctx.contentEpoch]);
+
+  // Las secciones que solo pueden cambiar otros: va detrás del montaje, que es lo que retrata.
+  useSeccionesProtegidas(pageRef, ctx);
 
   /* Bloques de embed (informes Power BI): tras montar el HTML, mintea el artefacto
    * server-side (BFF /api/embed) y enmarca el informe en un iframe sandbox. El iframe
@@ -344,10 +370,13 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     return () => ctrl.abort();
   }, [ctx.contentEpoch]);
 
+  /* Las ecuaciones: su MathML vive en su sombra, fuera del modelo (canvas/ecuaciones.ts). */
+  useEffect(() => (pageRef.current ? atenderEcuaciones(pageRef.current) : undefined), []);
+
   /* Zoom, orientación o márgenes alteran el recuento/posición de páginas. */
   useEffect(() => {
     measureRef.current();
-  }, [ctx.ui.zoom, ctx.pageSetup]);
+  }, [ctx.ui.zoom, ctx.pageSetup, vista]);
 
   /* Ajuste inicial al ancho. Un folio A4 mide 816px y el editor abría siempre al
    * 100 %: en un teléfono de 320px se salían 2.226px y el documento se leía
@@ -447,7 +476,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     }
     ancladosRef.current = anclados;
     setPeerCarets(out);
-  }, [peerCursors, contentEpoch, zoom, pageSetup, cursorDots, t]);
+  }, [peerCursors, contentEpoch, zoom, pageSetup, vista, cursorDots, t]);
 
   /* Modo «Rellenar formulario» (§ campos): el folio pasa a solo lectura
    * (contentEditable=false, abajo en el JSX) pero los campos siguen interactivos.
@@ -525,13 +554,18 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       }
     };
     page.addEventListener('beforeinput', onBeforeInput as EventListener);
-    return () => page.removeEventListener('beforeinput', onBeforeInput as EventListener);
+    setRastreo(true);
+    return () => {
+      page.removeEventListener('beforeinput', onBeforeInput as EventListener);
+      setRastreo(false);
+    };
   }, [track]);
 
   /* Autoformato Markdown al escribir (canvas/autoformato.ts) y las casillas de las listas
    * de casillas. Fuera con el control de cambios (lo tecleado lo inserta trackInsert, que
    * no sabe de formato), al rellenar un formulario y en solo lectura. */
-  const editable = !track && !formFill && !ctx.soloLectura && !mobileReadOnly;
+  const cambiaObjetos = !formFill && !ctx.soloLectura && !mobileReadOnly;
+  const editable = !track && cambiaObjetos;
   useEffect(() => {
     const page = pageRef.current;
     if (!page || !editable) return;
@@ -539,6 +573,11 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       // «Deshacer» del menú del sistema o de un gesto del teléfono, sin tecla.
       if (event.inputType === 'historyUndo' || event.inputType === 'historyRedo') {
         if (moverHistoria(page, event.inputType === 'historyRedo')) event.preventDefault();
+        return;
+      }
+      if (/^deleteContent(?:Backward|Forward)$/.test(event.inputType)) {
+        const atras = event.inputType === 'deleteContentBackward';
+        if (borrarJuntoACuadro(page, atras) || borrarSalto(page, atras)) event.preventDefault();
         return;
       }
       if (autoformatoActivo() && autoformatear(page, event)) return;
@@ -676,7 +715,24 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
   /* Atajos del lienzo (§6.8): los del registro de comandos (editor/comandos.json).
    * Ctrl/Cmd+Z e Y no se capturan: van marcados `canvas` y los atiende el historial
    * nativo del contenteditable. */
+  const trasEscapeRef = useRef(false);
   const onKeyDown = (event: KeyboardEvent): void => {
+    // Tab es del texto, salvo tras Escape: así se sale de él con el teclado.
+    const sale = trasEscapeRef.current;
+    trasEscapeRef.current = event.key === 'Escape' || (sale && event.key === 'Shift');
+    if (
+      event.key === 'Tab' &&
+      cambiaObjetos &&
+      !sale &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      pageRef.current &&
+      teclaTab(pageRef.current, event.shiftKey, track)
+    ) {
+      event.preventDefault();
+      return;
+    }
     // Ctrl+Z justo tras un autoformato: deja la marca escrita en vez del formato.
     if (deshacerAutoformato(event)) return;
     // Ctrl+Z e Y de lo que se hizo a mano (canvas/historia.ts); si no le toca, el navegador.
@@ -724,13 +780,15 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
       page.dispatchEvent(new Event('input', { bubbles: true }));
       return;
     }
+    // Intro con una ecuación elegida la abre: sin esto, la borraría.
+    if (cambiaObjetos && event.key === 'Enter' && !event.shiftKey && ecuacionElegida()) {
+      event.preventDefault();
+      ctx.setUi({ ecuacion: true });
+      return;
+    }
     atenderAtajoDeTexto(event, ctx);
   };
 
-  /* Paginación VISUAL: una línea de corte cada alto de página, pintada como
-   * gradiente repetido desde el borde superior del folio (sin nodos extra;
-   * el folio no tiene borde, luego el origen del fondo coincide con su borde).
-   * ponytail: folio continuo que crece; cortes reales con salto de página en fase 2. */
   const pageStyle: Record<string, string> = {
     width: `${pageW}px`,
     minHeight: `${pageH}px`,
@@ -745,11 +803,22 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     '--doc-page-margin': `${margenes[3]}px`,
   };
   if (ctx.pageSetup.color) pageStyle.backgroundColor = ctx.pageSetup.color;
-  if (!mobileReflow && ctx.stats.pages > 1) {
-    pageStyle.backgroundImage = `repeating-linear-gradient(to bottom, transparent 0, transparent ${
-      pageH - 2
-    }px, var(--editor-page-break) ${pageH - 2}px, var(--editor-page-break) ${pageH}px)`;
-  }
+  // Divide el navegador, con el diccionario de su `lang`; en los PDF y en la nativa, silabas.go.
+  if (ctx.pageSetup.guiones) pageStyle.hyphens = 'auto';
+  const papel = ctx.pageSetup.color ?? 'var(--editor-page-bg)';
+  /** Un clic en el encabezado o el pie de cualquier página: el de verdad va ahí, con el cursor. */
+  const escribirEnRegion = (n: number, pagina: number, punto: MouseEvent): void => {
+    const page = pageRef.current;
+    const region = page?.querySelectorAll<HTMLElement>(REGION)[n];
+    if (!page || !region) return;
+    llevarRegion(n, pagina);
+    page.focus({ preventScroll: true });
+    // El de verdad ya está debajo de la copia que se ha pulsado, que se va al pintar.
+    (punto.currentTarget as HTMLElement).style.pointerEvents = 'none';
+    const c = cursorEnPunto(punto.clientX, punto.clientY);
+    if (c && region.contains(c.nodo)) document.getSelection()?.collapse(c.nodo, c.en);
+    else document.getSelection()?.collapse(region, 0);
+  };
 
   return (
     <div
@@ -767,7 +836,9 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           con scroll horizontal a cualquier zoom. En vista móvil (reflujo) el
           papel ocupa el 100 % del ancho del teléfono sin escalado ni paneo lateral. */}
       <div
-        style={mobileReflow ? { width: '100%' } : { width: `${pageW * zoom}px`, margin: '0 auto' }}
+        style={
+          mobileReflow ? { width: '100%' } : { width: `${anchoMayor * zoom}px`, margin: '0 auto' }
+        }
       >
         <div
           ref={wrapRef}
@@ -788,50 +859,89 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           }
         >
           {!mobileReflow && <Ruler ctx={ctx} />}
-          <div
-            ref={pageRef}
-            class="sytue-page"
-            data-mobile-reflow={mobileReflow ? '' : undefined}
-            // El papel: lo que haya dentro es contenido del documento, no cromo (suelo táctil).
-            data-sin-tactil
-            // En solo lectura o modo lectura móvil el folio NO es editable.
-            contentEditable={formFill || ctx.soloLectura || mobileReadOnly ? 'false' : 'true'}
-            aria-readonly={ctx.soloLectura || mobileReadOnly ? 'true' : undefined}
-            role="textbox"
-            tabIndex={0}
-            aria-multiline="true"
-            aria-label={ctx.title || t('kind.document')}
-            // El idioma del documento (su capa de página) o, sin él, el de la interfaz: el
-            // corrector del navegador usa el diccionario de este `lang`.
-            lang={intlTag(ctx.pageSetup.lang ?? ctx.locale)}
-            spellcheck
-            style={pageStyle}
-            onInput={(event) => {
-              // El modo control de cambios viaja como sentinela al frente del HTML
-              // persistido (vive en el contenido, que ES el modelo; §control de cambios).
-              // stripEmbedLive retira el iframe vivo del embed: solo el placeholder +
-              // snapshot persisten (el token ni está en el DOM). Fast-path sin embeds.
-              // Al teclear solo cambia el párrafo del cursor; lo demás (pegar, un comando)
-              // puede tocar cualquiera. quitarTabulaciones retira sus envoltorios vivos.
-              const tipo = (event as InputEvent).inputType ?? '';
-              // El elemento nuevo de una lista de casillas nace sin hacer.
-              if (tipo === 'insertParagraph') trasNuevoElemento(event.currentTarget);
-              const tecleo =
-                /^(insertText|insertCompositionText|insertReplacementText|delete)/.test(tipo);
-              tabular(
-                event.currentTarget,
-                tecleo ? (window.getSelection()?.anchorNode ?? null) : null,
-              );
-              ctx.onContentInput(
-                withTrackFlag(
-                  quitarTabulaciones(stripEmbedLive(event.currentTarget.innerHTML)),
-                  track,
-                ),
-              );
-              measureSoon();
-            }}
-            onKeyDown={onKeyDown}
-          />
+          <div class="relative isolate">
+            {vista && <HojasDetras vista={vista} color={papel} />}
+            <div
+              ref={pageRef}
+              class="sytue-page"
+              data-mobile-reflow={mobileReflow ? '' : undefined}
+              // El papel: lo que haya dentro es contenido del documento, no cromo (suelo táctil).
+              data-sin-tactil
+              // En solo lectura o modo lectura móvil el folio NO es editable.
+              contentEditable={formFill || ctx.soloLectura || mobileReadOnly ? 'false' : 'true'}
+              aria-readonly={ctx.soloLectura || mobileReadOnly ? 'true' : undefined}
+              role="textbox"
+              tabIndex={0}
+              aria-multiline="true"
+              aria-label={ctx.title || t('kind.document')}
+              // El idioma del documento (su capa de página) o, sin él, el de la interfaz: el
+              // corrector del navegador usa el diccionario de este `lang`.
+              lang={intlTag(ctx.pageSetup.lang ?? ctx.locale)}
+              spellcheck
+              style={pageStyle}
+              onInput={(event) => {
+                // El modo control de cambios viaja como sentinela al frente del HTML
+                // persistido (vive en el contenido, que ES el modelo; §control de cambios).
+                // stripEmbedLive retira el iframe vivo del embed: solo el placeholder +
+                // snapshot persisten (el token ni está en el DOM). Fast-path sin embeds.
+                // Al teclear solo cambia el párrafo del cursor; lo demás (pegar, un comando)
+                // puede tocar cualquiera. quitarTabulaciones retira sus envoltorios vivos.
+                const tipo = (event as InputEvent).inputType ?? '';
+                // El elemento nuevo de una lista de casillas nace sin hacer.
+                if (tipo === 'insertParagraph') {
+                  trasNuevoElemento(event.currentTarget);
+                  trasNuevoParrafo(event.currentTarget);
+                }
+                const tecleo =
+                  /^(insertText|insertCompositionText|insertReplacementText|delete)/.test(tipo);
+                if (tipo.startsWith('history')) repasarFormatos(event.currentTarget);
+                else if (!tecleo) vestirLoNuevo(event.currentTarget);
+                tabular(
+                  event.currentTarget,
+                  tecleo ? (window.getSelection()?.anchorNode ?? null) : null,
+                );
+                ctx.onContentInput(
+                  withTrackFlag(
+                    quitarTabulaciones(stripEmbedLive(event.currentTarget.innerHTML)),
+                    track,
+                  ),
+                );
+                // La página va en su capa: si la han cambiado —o al deshacerlo—, se pinta la suya.
+                const capa = event.currentTarget.querySelector('[data-sytue-page]');
+                if ((capa?.outerHTML ?? '') !== capaPaginaRef.current) {
+                  capaPaginaRef.current = capa?.outerHTML ?? '';
+                  ctx.setPageSetup(leerPagina(capa));
+                }
+                measureSoon();
+              }}
+              onKeyDown={onKeyDown}
+              onFocus={() => {
+                trasEscapeRef.current = false;
+              }}
+              onClick={(event) => {
+                const eq = (event.target as Element).closest<HTMLElement>(ECUACION);
+                if (eq && cambiaObjetos) elegirEcuacion(eq);
+              }}
+              onDblClick={(event) => {
+                const eq = (event.target as Element).closest<HTMLElement>(ECUACION);
+                if (!eq || !cambiaObjetos) return;
+                event.preventDefault();
+                elegirEcuacion(eq);
+                ctx.setUi({ ecuacion: true });
+              }}
+            />
+            {vista && (
+              <HojasDelante
+                vista={vista}
+                color={papel}
+                alPulsarRegion={cambiaObjetos ? escribirEnRegion : undefined}
+              />
+            )}
+          </div>
+          {ctx.ui.marcas && (
+            <MarcasOcultas folioRef={pageRef} lienzoRef={scrollRef} vista={vista} zoom={zoom} />
+          )}
+          <NumerosDeLinea folioRef={pageRef} lienzoRef={scrollRef} vista={vista} zoom={zoom} />
           {/* Capa de cursores remotos: caret fino + resaltado de selección +
               etiqueta, en el espacio del folio (bajo el transform del wrapper).
               FUERA del contenteditable: no contamina el innerHTML (que ES el modelo). */}
@@ -881,6 +991,7 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
           `<img>`. Fuera del wrapper transformado (contenedor `fixed` a viewport),
           por el mismo motivo que el menú de campos. */}
       <ImageOverlay ctx={ctx} />
+      <CuadroOverlay ctx={ctx} paginas={vista?.paginas} />
       <DibujoHost ctx={ctx} />
       {/* Menú del desplegable (modo rellenar). Vive FUERA del wrapper con transform
           scale: un ancestro transformado sería el bloque contenedor de un fixed y

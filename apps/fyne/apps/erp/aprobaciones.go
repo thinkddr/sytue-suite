@@ -202,7 +202,7 @@ func (a *Aprobaciones) lista(v tema.Variante, ancho float32) (fyne.CanvasObject,
 // enListaConFiletes mete filas ya armadas en la caja con borde y un filete entre cada
 // dos, que es el `divide-y` de la web.
 func enListaConFiletes(v tema.Variante, filas []bloque) (fyne.CanvasObject, float32) {
-	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), tema.Color("border", v), radioTarjeta())
+	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja, v), tema.Color("border", v), radioTarjeta())
 	col := &columnaFilas{}
 	var hijos []fyne.CanvasObject
 	for i, f := range filas {

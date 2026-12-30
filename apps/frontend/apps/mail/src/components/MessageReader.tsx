@@ -61,7 +61,7 @@ import {
 } from '../client/mailApi.js';
 import { nombreDelContacto, ofrecerContacto } from '../lib/contactoRemitente.js';
 import { ofrecerBloqueo } from '../lib/bloqueoRemitente.js';
-import type { Locale } from '@sytue/i18n';
+import { translate, type Locale } from '@sytue/i18n';
 import type { ExternalMailAttachment } from '@sytue/api-clients';
 import { appUrl, orgActual } from '@sytue/config';
 import { useT, type T } from '../i18n/index.js';
@@ -102,6 +102,7 @@ import {
   type PrivateMailApi,
 } from '../client/privateMailApi.js';
 import { claveDelMotivo, motivoDe, useDriveDeLaBoveda } from '../client/driveDeLaBoveda.js';
+import { urlDeDesbloqueo } from '@sytue/shell/drive-boveda';
 import { avisoDeFallo } from '@sytue/shell/vault';
 import { PosponerMenu } from './PosponerMenu.js';
 import { codigoVerificacion } from '../lib/codigoVerificacion.js';
@@ -895,7 +896,7 @@ export function MessageReader({
       ['?', t('shortcuts.help')],
     ];
     return (
-      <div class="flex h-full flex-col items-center justify-center gap-6 bg-[var(--sytue-sheet-bg)] p-6">
+      <div class="bg-bg flex h-full flex-col items-center justify-center gap-6 p-6">
         <EmptyState
           title={t('reader.emptyTitle')}
           description={t('reader.emptyDescription')}
@@ -1880,7 +1881,7 @@ export function MessageReader({
           68 ch; en móvil (<640 px) hoja de borde a borde sin márgenes perdidos. */}
       <div
         ref={cajaRef}
-        class="sytue-reserva-flotante @container min-h-0 flex-1 overflow-y-auto bg-[var(--sytue-sheet-bg)] px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24"
+        class="sytue-reserva-flotante bg-bg @container min-h-0 flex-1 overflow-y-auto px-0 py-3 sm:px-6 sm:py-6 xl:px-8 max-md:[body:has([data-minimizado])_&]:pb-24"
       >
         <div class="mx-auto flex w-full max-w-4xl flex-col gap-0 sm:gap-2">
           {count > 1 ? (
@@ -2528,7 +2529,8 @@ function ThreadMessage({
         description: t('reader.savedToDriveIn', { name: guardado }),
       });
     } catch (error) {
-      const clave = enBoveda ? claveDelMotivo(await motivoDe(error)) : null;
+      const motivo = enBoveda ? await motivoDe(error) : 'fallo';
+      const clave = claveDelMotivo(motivo);
       // Con el Drive de la bóveda, una fusión en curso no deja guardar (ni abrirlo, si
       // la bóveda escribe su clave de firma): no es un fallo, se dice como la puerta.
       toast.notify(
@@ -2538,6 +2540,15 @@ function ThreadMessage({
           description: clave
             ? t(clave)
             : t('reader.saveToDriveFailedDescription', { name: a.name }),
+          // Lo que falta es la clave: el aviso lleva el botón para ir a por ella.
+          ...(motivo === 'entrar'
+            ? {
+                action: {
+                  label: translate(locale, 'matrix.signIn'),
+                  onClick: () => window.location.assign(urlDeDesbloqueo()),
+                },
+              }
+            : {}),
         }),
       );
     } finally {
@@ -2812,6 +2823,7 @@ function ThreadMessage({
               locale={locale}
               emailId={email.id}
               invitacion={invitacion}
+              responder={api.responderInvitacion}
             />
           ) : null}
           <AvisoEnlaces t={t} enganosos={revision.enganosos} />
@@ -3594,6 +3606,12 @@ function tokenResuelto(nombre: string, respaldo: string): string {
 const TINTA_SOBRE_BLANCO = '#1a3541';
 
 /**
+ * Y el enlace (`primary-text` claro), para el correo que se invierte de noche: con el del tema
+ * oscuro, ya claro, la inversión lo dejaba azul oscuro sobre negro.
+ */
+const ENLACE_SOBRE_BLANCO = '#0c636b';
+
+/**
  * Modo noche para el correo maquetado sobre blanco: se invierte el documento
  * entero y se vuelven a invertir las imágenes, que así conservan sus colores.
  * Es lo que hacen Apple Mail y Proton con el correo que no trae tema oscuro
@@ -3657,8 +3675,13 @@ function partesExternas(adjuntos: readonly ExternalMailAttachment[] | undefined)
   });
 }
 
-function inversionNocturna(): string {
+/**
+ * `tinta` es la del texto alternativo de una imagen que no se ve: la imagen se invierte dos
+ * veces, así que ese texto sale tal cual y necesita la de noche.
+ */
+function inversionNocturna(tinta: string): string {
   return (
+    `img{color:${tinta}}` +
     `body{filter:invert(1) hue-rotate(180deg)}` +
     `img,video,picture,svg,[style*="background-image"],[background]{filter:invert(1) hue-rotate(180deg)}` +
     `[style*="background-image"] img,[background] img{filter:none}`
@@ -3824,11 +3847,13 @@ export function HtmlBody({
     maquetado && !(resolved === 'dark' && soportaOscuro)
       ? TINTA_SOBRE_BLANCO
       : tokenResuelto('--sytue-text', TINTA_SOBRE_BLANCO);
-  const enlace = tokenResuelto('--sytue-primary-text', '#1460a1');
+  const enlace = invertido
+    ? ENLACE_SOBRE_BLANCO
+    : tokenResuelto('--sytue-primary-text', ENLACE_SOBRE_BLANCO);
   const cabeceraBase = `<meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
 <base target="_blank">
-<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna() : ''}</style>`;
+<style>html{color-scheme:${esquema}}html,body{background:transparent}body{margin:0;font:15px/1.6 system-ui,-apple-system,sans-serif;color:${tinta};overflow-wrap:break-word}a{color:${enlace}}${invertido ? inversionNocturna(tokenResuelto('--sytue-text', '#e5ebec')) : ''}</style>`;
   const doc = construirDocumentoCorreo(htmlCuerpo, cabeceraBase);
 
   const measure = () => {

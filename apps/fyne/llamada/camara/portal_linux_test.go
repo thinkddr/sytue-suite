@@ -8,6 +8,7 @@ package camara
 import (
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,13 +96,18 @@ func busPrivado(t *testing.T) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Process.Kill(); _ = d.Wait() })
-	for range 100 {
-		if _, err := os.Stat(sock); err == nil {
-			break
+	// Que exista el fichero no basta: aparece al enlazarlo, antes de que el bus escuche, y en ese
+	// hueco rechaza la conexión. VISTO EN ROJO (2026-12-30) en ci-mobile.
+	for range 500 {
+		c, err := net.Dial("unix", sock)
+		if err == nil {
+			_ = c.Close()
+			return "unix:path=" + sock
 		}
-		time.Sleep(20 * time.Millisecond) // a que el bus escuche
+		time.Sleep(20 * time.Millisecond)
 	}
-	return "unix:path=" + sock
+	t.Fatal("dbus-daemon no escucha")
+	return ""
 }
 
 func conectar(t *testing.T, dir string) *dbus.Conn {

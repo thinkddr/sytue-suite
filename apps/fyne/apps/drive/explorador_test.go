@@ -308,16 +308,10 @@ func TestPorDebajoDe768LaCabeceraVaEnDosFilas(t *testing.T) {
 	casi(t, "el alto de la cabecera en ancho", cab.MinSize().Height, AltoCabeceraVista())
 }
 
-// Con margen de área segura en un teléfono compacto quedan 272–256 px útiles de hoja;
+// Con margen de área segura en un teléfono compacto quedan 272–256 px útiles;
 // la rejilla no puede consumir todo el campo con su icono y relleno.
 func TestLaRotacionDelBuscadorDeDriveConCarrilYAreaSeguraConservaLaConsulta(t *testing.T) {
 	defer ui.TactilDePrueba(true)()
-	forma := "carril"
-	if tema.EsMarco() {
-		forma = "marco"
-	}
-	t.Cleanup(func() { tema.ElegirForma(forma) })
-	tema.ElegirForma("marco")
 	e := NuevoExplorador(traductor(t))
 	e.Ventana = 320
 	vista := e.Objeto(tema.Claro).(*fyne.Container)

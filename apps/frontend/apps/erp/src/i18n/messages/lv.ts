@@ -262,7 +262,7 @@ export const lv: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Šo darbību nevar piemērot vairākiem ierakstiem vienlaikus.',
   'error.code.noIds': 'Atlasiet vismaz vienu ierakstu.',
   'error.code.invalidBasesConnection':
-    'Šis Sytue Bases savienojums nav derīgs ERP: iespējams, tas ir atsaukts, beidzies vai pieder citam produktam vai citai organizācijai.',
+    'Šis Sytue Dashboards savienojums nav derīgs ERP: iespējams, tas ir atsaukts, beidzies vai pieder citam produktam vai citai organizācijai.',
   'error.code.attachmentType':
     'Augšupielādējiet PDF, attēlu (JPEG, PNG vai WebP) vai e-rēķina XML.',
   'error.code.attachmentTooLarge': 'Fails ir lielāks par 10 MB.',

@@ -22,12 +22,6 @@ func lanzar(orden string, args ...string) error {
 	return lanzarConContexto(context.Background(), orden, args...)
 }
 
-// lanzarEnPruebas deja que una prueba lance un programa SUYO. Sin él, un `go test` no abre
-// nada: los espías de cada app se quitan al acabar la prueba, y la rutina que aún imprimía o
-// revelaba llegaba al `open` de verdad, con el visor de PDF y el Finder saltándole en la
-// cara a quien usa el equipo (2026-12-27).
-var lanzarEnPruebas bool
-
 func lanzarConContexto(ctx context.Context, orden string, args ...string) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -44,7 +38,7 @@ func lanzarConContexto(ctx context.Context, orden string, args ...string) error 
 // BLOQUEA hasta que la persona cierra el diálogo, así que se llama desde una rutina
 // propia, nunca desde la de la interfaz.
 func elegirCon(orden string, args ...string) ([]string, error) {
-	salida, err := exec.CommandContext(context.Background(), orden, args...).Output() //nolint:gosec // G204: órdenes fijas del sistema, sin intérprete ni datos de nadie
+	salida, err := salidaDelSelector(orden, args...)
 	var salidaMala *exec.ExitError
 	if errors.As(err, &salidaMala) && salidaMala.ExitCode() == 1 {
 		return nil, nil // los tres selectores salen con 1 al cancelar

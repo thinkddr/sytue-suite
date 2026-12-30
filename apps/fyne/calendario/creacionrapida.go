@@ -38,7 +38,7 @@ func (a *App) abrirHueco(inicio, fin time.Time) {
 	ancla := a.P.ancla
 	a.P.ancla = nil
 	c := a.lienzo()
-	if ancla == nil || c == nil || c.Size().Width < ui.Estrecho {
+	if ancla == nil || c == nil || ui.AreaUtil(c).Width < ui.Estrecho {
 		a.abrirFormulario(Edicion{Inicio: inicio, Fin: fin})
 		return
 	}

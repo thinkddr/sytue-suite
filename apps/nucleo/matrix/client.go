@@ -101,6 +101,9 @@ type Config struct {
 	Secrets               Secrets
 	HTTPClient            *http.Client
 	VerificationCallbacks VerificationCallbacks
+	// Readable says that messages this device could not open may open now: a room key
+	// arrived, or sync came back. It runs off the UI thread and must not block.
+	Readable func()
 }
 
 type credentials struct {
@@ -179,6 +182,12 @@ type Client struct {
 	lostErr    error
 	// receipts are the encrypted events already read (receipts.go).
 	receipts receipts
+	// live are the sync events liveLoop has yet to deliver (live.go), guarded by mu.
+	live           []*event.Event
+	liveSignal     chan struct{}
+	readableSignal chan struct{}
+	batches        *processedBatches
+	sought         soughtKeys
 }
 
 func newClient(cfg Config) (*Client, error) {
@@ -249,7 +258,7 @@ func newAccountClient(cfg Config, u *url.URL, namespace string) (*Client, error)
 	cli.Client = &httpc
 	cli.Log = zerolog.Nop() // no plaintext, login tokens, recovery keys or HTTP bodies in logs
 	cli.UserAgent = "Sytue Rooms"
-	client := &Client{cfg: cfg, account: account, directory: filepath.Join(cfg.StoreDir, account), cli: cli, backupSignal: make(chan struct{}, 1), firstSync: make(chan struct{})}
+	client := &Client{cfg: cfg, account: account, directory: filepath.Join(cfg.StoreDir, account), cli: cli, backupSignal: make(chan struct{}, 1), liveSignal: make(chan struct{}, 1), readableSignal: make(chan struct{}, 1), firstSync: make(chan struct{})}
 	if client.cfg.Secrets == nil {
 		client.cfg.Secrets = systemSecrets{migrate: client.migrateNativeSecret}
 	}
@@ -396,6 +405,8 @@ func (c *Client) initialize(ctx context.Context, create bool) error {
 		return err
 	}
 	c.cli.Crypto = helper
+	c.batches = &processedBatches{SyncStore: c.cli.Store}
+	c.cli.Store = c.batches
 	machine := helper.Machine()
 	machine.CryptoStore = c.devicePolicy(machine.CryptoStore)
 	machine.AllowKeyShare = func(context.Context, *id.Device, event.RequestedKeyInfo) *mxcrypto.KeyShareRejection {
@@ -406,7 +417,10 @@ func (c *Client) initialize(ctx context.Context, create bool) error {
 	if err := c.rotateRestoredOutbound(ctx); err != nil {
 		return err
 	}
-	machine.SessionReceived = func(context.Context, id.RoomID, id.SessionID, uint32) { c.scheduleBackup() }
+	machine.SessionReceived = func(context.Context, id.RoomID, id.SessionID, uint32) {
+		c.scheduleBackup()
+		wake(c.readableSignal)
+	}
 	if callbacks := c.cfg.VerificationCallbacks; callbacks != nil {
 		c.verify = verificationhelper.NewVerificationHelper(c.cli, machine, nil, callbacks, false, false, true)
 		if err := c.verify.Init(ctx); err != nil {
@@ -419,12 +433,10 @@ func (c *Client) initialize(ctx context.Context, create bool) error {
 	if !ok {
 		return errors.New("matrix: unsupported syncer")
 	}
-	receive := func(ctx context.Context, evt *event.Event) {
-		if !c.allowedRoom(evt.RoomID.String()) {
-			return
+	receive := func(_ context.Context, evt *event.Event) {
+		if c.allowedRoom(evt.RoomID.String()) {
+			c.liveArrived(evt)
 		}
-		value, err := c.decryptedEvent(ctx, evt)
-		c.deliver(value, err)
 	}
 	syncer.OnEventType(event.EventMessage, receive)
 	syncer.OnEventType(controlType(CallKeyEvent), receive)
@@ -501,6 +513,7 @@ func (c *Client) Sync(ctx context.Context, handler func(DecryptedEvent, error)) 
 	done := c.done
 	c.mu.Unlock()
 	go c.backupLoop(syncCtx)
+	go c.liveLoop(syncCtx)
 	// UI delivery runs separately from sync/state mutation. A callback may close
 	// its client without deadlocking the syncer or closing an in-use crypto store.
 	go func() {
@@ -620,6 +633,10 @@ func (c *Client) requireEncrypted(ctx context.Context, roomID string) error {
 	if !c.ready.Load() {
 		return ErrNotReady
 	}
+	return c.checkEncryptedRoom(ctx, roomID)
+}
+
+func (c *Client) checkEncryptedRoom(ctx context.Context, roomID string) error {
 	if !c.allowedRoomContext(ctx, roomID) {
 		return ErrIdentity
 	}
@@ -702,7 +719,8 @@ func (c *Client) allowedRoom(roomID string) bool {
 // and invalidates outbound sessions, and on any failed sync/reconnect.
 type guardedSyncer struct {
 	*mautrix.DefaultSyncer
-	owner *Client
+	owner    *Client
+	failures int // in a row
 }
 
 func (s *guardedSyncer) ProcessResponse(ctx context.Context, response *mautrix.RespSync, since string) error {
@@ -711,9 +729,19 @@ func (s *guardedSyncer) ProcessResponse(ctx context.Context, response *mautrix.R
 	// Existing readers finish against their locked state; new readers wait for
 	// the membership/key update instead of observing a spurious disconnection.
 	s.owner.ready.Store(false)
-	err := s.DefaultSyncer.ProcessResponse(ctx, s.owner.routeDeviceControls(ctx, response, since), since)
+	work, stop := uninterrupted(ctx)
+	defer stop()
+	err := s.DefaultSyncer.ProcessResponse(work, s.owner.routeDeviceControls(work, response, since), since)
+	if s.owner.batches != nil && work.Err() == nil {
+		// Also after an error, like the SDK: the same response would fail again forever.
+		err = errors.Join(err, s.owner.batches.processed(work, s.owner.cli.UserID))
+	}
 	if err == nil && ctx.Err() == nil && !s.owner.closed.Load() {
 		s.owner.ready.Store(true)
+		if s.failures > 0 {
+			s.failures = 0
+			wake(s.owner.readableSignal)
+		}
 		s.owner.firstOnce.Do(func() {
 			if s.owner.firstSync != nil {
 				close(s.owner.firstSync)
@@ -725,7 +753,12 @@ func (s *guardedSyncer) ProcessResponse(ctx context.Context, response *mautrix.R
 
 func (s *guardedSyncer) OnFailedSync(response *mautrix.RespSync, err error) (time.Duration, error) {
 	s.owner.ready.Store(false)
-	return s.DefaultSyncer.OnFailedSync(response, err)
+	wait, err := s.DefaultSyncer.OnFailedSync(response, err)
+	// The SDK always waits its ten seconds. The first request after iOS wakes the app
+	// often fails on a connection that died meanwhile, and nothing can be sent until then.
+	wait = min(wait, time.Second<<min(s.failures, 6))
+	s.failures++
+	return wait, err
 }
 
 // checkRoomIdentities requires an explicitly verified human cross-signing

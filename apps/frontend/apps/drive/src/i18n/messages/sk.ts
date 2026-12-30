@@ -321,7 +321,7 @@ export const sk: AppCatalog<typeof en> = {
   'files.doc.created': 'Dokument bol vytvorený.',
   'files.doc.createdWhere': 'Nájdete ho na bočnom paneli v časti „Dokumenty“.',
   'files.doc.failed': 'Dokument sa nepodarilo vytvoriť.',
-  'files.new.bases': 'Pohľad Sytue Bases',
+  'files.new.bases': 'Pohľad Sytue Dashboards',
   'files.bases.prompt':
     'Vložte token pripojenia len na čítanie udeleného pre Sytue Drive. Pohľad sa uloží do tohto priečinka ako CSV.',
   'files.bases.confirm': 'Exportovať sem',

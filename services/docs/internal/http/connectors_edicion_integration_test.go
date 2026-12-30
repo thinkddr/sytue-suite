@@ -13,10 +13,10 @@ import (
 	"testing"
 
 	"git.sytue.eu/sytue/one/platform/pkg/authn"
+	"git.sytue.eu/sytue/one/platform/pkg/connectors"
 	"git.sytue.eu/sytue/one/platform/pkg/pgtest"
 	"git.sytue.eu/sytue/one/platform/pkg/tenancy"
 	docsdb "git.sytue.eu/sytue/one/services/docs/db"
-	"git.sytue.eu/sytue/one/services/docs/internal/connectors"
 	"git.sytue.eu/sytue/one/services/docs/internal/store"
 )
 

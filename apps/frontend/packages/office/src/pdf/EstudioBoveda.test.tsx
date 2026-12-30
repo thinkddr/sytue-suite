@@ -418,7 +418,8 @@ test('con el Drive en la bóveda, /pdf?path= es el estudio de la bóveda (y si n
     });
     await hasta(() => host.querySelector('[data-estudio-boveda]') !== null);
     expect(host.textContent).toContain(t('pdf.vault.help'));
-    // La bóveda no se abre sola.
+    // Si no se puede abrir sola, queda el botón.
+    await hasta(() => boton(t('pdf.device.open')) !== undefined);
     expect(boton(t('pdf.device.open'))).toBeDefined();
     // Lo que necesita al servicio, apagado y explicado.
     expect(host.textContent).toContain(t('pdf.vault.serverOnly'));
@@ -468,10 +469,8 @@ test('abre el PDF de la bóveda en memoria, lo dibuja el motor del dispositivo, 
       );
     });
     await act(() => tick(10));
-    // Ni la bóveda ni el motor se abren solos.
-    expect(abiertas()).toBe(0);
-    expect(motores).toBe(0);
-    act(() => boton(t('pdf.device.open'))!.click());
+    // Quien llega viene a ver este PDF: la bóveda se abre sola, una vez (ADR 0105).
+    expect(abiertas()).toBe(1);
     // Las dos páginas, dibujadas por el motor en el lienzo del estudio (no un iframe).
     await hasta(dibujadas);
     expect(motores).toBe(1);
@@ -722,7 +721,6 @@ test('sin motor, el visor del navegador (verlo, bajarlo y firmarlo); y sin autor
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(() => host.querySelector('[data-visor-boveda]') !== null);
     const visor = host.querySelector<HTMLIFrameElement>('[data-visor-boveda]')!;
     expect(visor.getAttribute('src')).toStartWith('blob:');
@@ -781,7 +779,6 @@ test('lo que el diario de Drive deja sin subir sale en el estudio de la bóveda,
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(() => host.querySelector('[data-visor-boveda]') !== null);
     expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
       translate('es', 'vault.driveUploadsPending', { names: 'Anexo.pdf' }),
@@ -836,7 +833,6 @@ test('con el motor del dispositivo, la franja del diario de Drive sigue encima d
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(dibujadas);
     expect(host.querySelector('[data-lienzo-boveda]')).not.toBeNull();
     expect(host.querySelector('[data-drive-en-espera-nombres]')?.textContent).toBe(
@@ -874,7 +870,6 @@ test('anota, rellena y organiza en el dispositivo: versión nueva o fichero nuev
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(dibujadas);
     const carpeta = String(
       (await repositorio.children(String((await repositorio.root()).id))).folders[0]!.id,
@@ -1190,7 +1185,6 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(dibujadas);
     // Solo lo que de verdad necesita al servidor sigue apagado: pedir firma, crear una
     // cartera con ficheros de Drive y el OCR.
@@ -1401,7 +1395,6 @@ test('la cuarta entrega en el dispositivo: proteger, censurar, sellos, comparar,
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(() => (host.textContent ?? '').includes(t('pdf.password.title')));
 
     const clavePdf = host.querySelector<HTMLInputElement>('input[type="password"]')!;
@@ -1482,7 +1475,6 @@ test('un PDF cifrado para un certificado pide el .p12, se abre en el dispositivo
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     // Pide el certificado, no una contraseña.
     await hasta(() => (host.textContent ?? '').includes(t('pdf.certificate.title')));
     expect(host.textContent).not.toContain(t('pdf.password.title'));
@@ -1545,7 +1537,6 @@ test('proteger con certificado: los destinatarios en PEM (un .cer en DER tambié
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(dibujadas);
     act(() => pestana(t('pdf.menu.sign')).click());
     act(() => botonDeAccion(t('pdf.menu.protect'))!.click());
@@ -1617,7 +1608,6 @@ test('las acciones del documento se leen y se quitan en el dispositivo', async (
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(dibujadas);
     act(() => pestana(t('pdf.menu.organize')).click());
     act(() => botonDeAccion(t('pdf.menu.tools'))!.click());
@@ -1651,7 +1641,6 @@ test('una ruta que no está en la bóveda se dice con su estado vacío', async (
         host,
       );
     });
-    act(() => boton(t('pdf.device.open'))!.click());
     await hasta(() => (host.textContent ?? '').includes(t('pdf.vault.notFound.title')));
     expect(host.textContent).toContain(t('pdf.vault.notFound.description'));
     expect(host.querySelector('[data-visor-boveda]')).toBeNull();

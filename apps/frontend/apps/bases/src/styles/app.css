@@ -95,6 +95,102 @@
 }
 
 /*
+ * Informes (ADR 0103). Los ocho colores de los gráficos, en su orden fijo: contiguos se
+ * distinguen también con daltonismo, y en oscuro son otros pasos, no los mismos aclarados.
+ * Comprobados con el validador de paletas sobre la superficie de cada tema (#ffffff y
+ * #1d2224). En claro, el 2, 3, 4 y 5 no llegan a 3:1 con el fondo: por eso hay siempre
+ * leyenda, cuadro de valores y «ver como tabla». El 0 es «Otros».
+ */
+.informe {
+  container-type: inline-size;
+  --inf-0: #7c898d;
+  --inf-1: #257de0;
+  --inf-2: #f47230;
+  --inf-3: #00b894;
+  --inf-4: #f2a600;
+  --inf-5: #ee7fac;
+  --inf-6: #008a17;
+  --inf-7: #6a4ce2;
+  --inf-8: #ec4647;
+}
+[data-theme='dark'] .informe {
+  --inf-0: #8b989c;
+  --inf-1: #338ced;
+  --inf-2: #e76624;
+  --inf-3: #00a888;
+  --inf-4: #d28e05;
+  --inf-5: #e24d8b;
+  --inf-6: #0aac23;
+  --inf-7: #9887ef;
+  --inf-8: #eb6263;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) .informe {
+    --inf-0: #8b989c;
+    --inf-1: #338ced;
+    --inf-2: #e76624;
+    --inf-3: #00a888;
+    --inf-4: #d28e05;
+    --inf-5: #e24d8b;
+    --inf-6: #0aac23;
+    --inf-7: #9887ef;
+    --inf-8: #eb6263;
+  }
+}
+/* La rejilla en la que se coloca, solo al editar: un punto cada cuatro casillas. */
+.inf-rejilla {
+  background-image: radial-gradient(var(--color-border) 1px, transparent 1px);
+  background-size: calc(100% / 16) calc(100% / 9);
+  background-position: calc(100% / -32) calc(100% / -18);
+}
+.inf-objeto {
+  container-type: size;
+}
+/* Un texto apilado en el teléfono mide lo que su texto. */
+.inf-objeto[style*='height: auto'] {
+  container-type: inline-size;
+}
+.inf-cifra {
+  font-size: clamp(1.25rem, min(24cqw, 45cqh), 4rem);
+  line-height: 1.1;
+}
+/* La leyenda de un gráfico circular, al lado si hay sitio y debajo si no. */
+.inf-circular {
+  flex-direction: column;
+}
+@container (min-aspect-ratio: 5 / 4) {
+  .inf-circular {
+    flex-direction: row;
+    align-items: center;
+  }
+  .inf-circular > ul {
+    max-width: 45%;
+  }
+}
+@container (max-aspect-ratio: 5 / 4) {
+  .inf-circular > ul {
+    max-height: 35%;
+  }
+}
+.inf-circular > div {
+  align-self: stretch;
+}
+/* A pantalla completa, el lienzo entero a la vista y centrado. */
+.inf-zona:fullscreen {
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+}
+.inf-zona:fullscreen > .informe {
+  max-width: calc((100dvh - 3rem) * 16 / 9);
+}
+@media print {
+  .inf-zona {
+    overflow: visible;
+  }
+}
+
+/*
  * Objetivos táctiles (WCAG 2.5.5): con puntero grueso —dedo— cada control de Bases mide al
  * menos 44 × 44 px. Con ratón no cambia nada. Lo vigila test/e2e/accesibilidad-bases.mjs a
  * 390 y 320 px. La cabecera es del marco común (`@sytue/shell`), no de esta app.

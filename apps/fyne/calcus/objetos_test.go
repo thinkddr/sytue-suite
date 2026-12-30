@@ -13,6 +13,7 @@ import (
 	"fyne.io/fyne/v2"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/formula"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/aspecto"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
 )
 
@@ -265,7 +266,7 @@ func TestLosGraficosYLasSegmentacionesSeLeenYSeGestionan(t *testing.T) {
 	if g := l.Graficos()[0]; !g.Stacked || g.Legend != "top" || *g.W != TamanoMinGrafico {
 		t.Errorf("tras editar, el gráfico es %+v", g)
 	}
-	c.moverObjeto("g1", 5000, -3)
+	c.moverObjeto("g1", 500_000, -3)
 	if g := l.Graficos()[0]; *g.X != TopePosicion || *g.Y != 0 {
 		t.Errorf("mover no respeta los topes: %v,%v", *g.X, *g.Y)
 	}
@@ -309,7 +310,7 @@ func TestLasTarjetasSePintan(t *testing.T) {
 	c.Rejilla.Seleccionar(9, 18, false)
 	img := pinta(t, 1000, 500, c.Rejilla)
 	guarda(t, img)
-	azul := colorDe(coloresSerie[0])
+	azul := colorDe(aspecto.ColoresSerie[0])
 	hay := false
 	// La tarjeta g1 está en (340, 20); sus columnas, debajo de la cabecera.
 	for x := float32(340 + 50); x < 340+270 && !hay; x += 2 {

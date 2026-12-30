@@ -25,9 +25,13 @@ import (
 	_ "time/tzdata" // la hora local de la ficha de una persona, también en Windows
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/app"
+
+	"git.sytue.eu/sytue/one/apps/fyne/local"
+	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/rooms"
+	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/rooms"
+	"git.sytue.eu/sytue/one/apps/fyne/catalogos"
 	"git.sytue.eu/sytue/one/apps/fyne/cifrado"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/llamada"
@@ -44,8 +48,13 @@ import (
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 )
 
+func init() { catalogos.Registrar("rooms", catalogos.Rooms) }
+
 func main() {
-	a := app.New()
+	a := local.NuevaApp("")
+	if sincuenta.Correr(a, enlocal.Ejecutar) {
+		return // sin cuenta de Sytue: todo en este equipo (ADR 0116)
+	}
 	a.Settings().SetTheme(tema.Sytue{})
 
 	// La sesión, la apariencia y el idioma son TRANSVERSALES a las trece apps: esto lo
@@ -65,8 +74,8 @@ func main() {
 
 	p := rooms.NuevaPantalla(t, l)
 	// Los datos: el mismo servicio que la web, con la sesión transversal. Se arranca
-	// en cuanto hay alguien dentro; sin sesión, se abre Sytue ID en el navegador del
-	// sistema, que es lo que hace la web al llegar sin cookie.
+	// en cuanto hay alguien dentro; sin sesión, la barra enseña «Iniciar sesión» y «Usar
+	// sin cuenta», como en las demás apps: nadie entra sin pedirlo (ADR 0116).
 	base := api.NewRooms(s.URL("rooms"), s.Sesion, s.ClienteConAviso(nil))
 	// El widget nativo lo lee su propia Fuente (nunca descifra) y se vuelve a publicar
 	// tras cada escritura de Rooms y con lo que traiga el WebSocket.
@@ -353,13 +362,10 @@ func main() {
 	ventana.Teclas(w)
 	ventana.PonerAccionesRapidas(a, "rooms", false, t)
 	s.Arrancar(ctx)
-	// Con interfaz: lanzada por iOS solo para el widget, ni sala, ni Matrix, ni el
-	// navegador para entrar.
+	// Con interfaz: lanzada por iOS solo para el widget, ni sala ni Matrix.
 	s.CuandoHayaEscena(func() {
 		if e := s.Estado(); e.Dentro() {
 			arrancar(e)
-		} else {
-			go func() { _ = s.Entrar(ctx) }() // BLOQUEA hasta volver del navegador
 		}
 	})
 	w.SetOnClosed(func() {

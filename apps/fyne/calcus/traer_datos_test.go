@@ -142,7 +142,7 @@ func TestTraerDatosDeUnaAPINueva(t *testing.T) {
 			tarjetas = append(tarjetas, k.Titulo)
 		}
 	}
-	if got := strings.Join(tarjetas, "|"); got != "Ventas|Ajena|Sytue Bases|Una API en internet|Una base de datos PostgreSQL" {
+	if got := strings.Join(tarjetas, "|"); got != "Ventas|Ajena|Sytue Dashboards|Una API en internet|Una base de datos PostgreSQL|MySQL / MariaDB|SQL Server / Azure SQL" {
 		t.Errorf("orígenes: %s", got)
 	}
 	if !botonDe(x, "Continuar").Inerte {
@@ -243,12 +243,12 @@ func TestTraerDatosDeSytueBases(t *testing.T) {
 		"POST /execute": deLaBase,
 	}}
 	c, x := asistente(t, s)
-	elegirTarjeta(t, x, "Sytue Bases")
+	elegirTarjeta(t, x, "Sytue Dashboards")
 	pulsar(t, x, "Continuar")
 	escribir(t, x, "Nombre", "CRM")
 	escribir(t, x, "Token de la conexión", "otra-cosa")
 	if !botonDe(x, "Guardar y continuar").Inerte {
-		t.Error("vale un token que no es de Sytue Bases")
+		t.Error("vale un token que no es de Sytue Dashboards")
 	}
 	escribir(t, x, "Token de la conexión", "sbc_inventado")
 	pulsar(t, x, "Guardar y continuar")

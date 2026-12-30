@@ -25,10 +25,10 @@ var itemsCarril = []carrilItem{
 	{PanelIA, iconos.EdIA, "rail.ai", "rail.ai.title"},
 }
 
-// enElCarril dice si ese panel se ofrece con ese documento: la accesibilidad es de Docus y
+// enElCarril dice si ese panel se ofrece con ese documento: la accesibilidad, en Docus y en Diapos, y
 // la actividad, de quien es propietario (la API contesta 403 al resto).
 func enElCarril(p Panel, c *Contexto) bool {
-	return (p != PanelAccesibilidad || c.Tipo == Documento) && (p != PanelActividad || c.Actividad != nil)
+	return (p != PanelAccesibilidad || c.Tipo != Hoja) && (p != PanelActividad || c.Actividad != nil)
 }
 
 // Carril es la franja izquierda de 40 px con los cinco botones de panel.

@@ -10,6 +10,7 @@ import (
 	"fyne.io/fyne/v2/driver/desktop"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus/rico"
 )
 
 // TestLaBrocha es el ciclo de «Copiar formato», el mismo que `docs-brocha.test.ts`: se
@@ -50,6 +51,29 @@ func TestLaBrocha(t *testing.T) {
 	f.pag.MouseUp(&desktop.MouseEvent{})
 	if f.Formato().Brocha || f.Serializar() != antes {
 		t.Errorf("Esc desarma sin pintar: %s", f.Serializar())
+	}
+}
+
+// TestLaBrochaLlevaLosEfectos: las versalitas, el espaciado y los efectos viajan, y pintar con un texto
+// que no los lleva los quita.
+func TestLaBrochaLlevaLosEfectos(t *testing.T) {
+	const estilo = `letter-spacing: 2px; text-shadow: 2px 2px 0 #94A3B8; -webkit-text-stroke: 2px #DC2626; font-variant: small-caps`
+	f := folioCon(t, `<p><span style="`+estilo+`">uno</span> dos</p>`)
+	pasar := func(de, a [2]int) rico.Estilo {
+		f.anc, f.cur, f.conCursor = punto{0, de[0]}, punto{0, de[1]}, true
+		f.Mandar(editor.CopiarFormato, "")
+		f.anc, f.cur = punto{0, a[0]}, punto{0, a[1]}
+		f.Mandar(editor.CopiarFormato, "")
+		return f.edicion(0).Formato(a[0], a[1])
+	}
+	uno := f.edicion(0).Formato(0, 3)
+	if dos := pasar([2]int{0, 3}, [2]int{4, 7}); dos != uno || !dos.Versalitas || dos.Espaciado != 2 || dos.Sombra.Color == "" || dos.Contorno.Px != 2 {
+		t.Errorf("«dos» queda como «uno»: %s", f.Serializar())
+	}
+	f = folioCon(t, `<p><span style="`+estilo+`">uno</span> dos</p>`)
+	pasar([2]int{4, 7}, [2]int{0, 3})
+	if f.Serializar() != `<p>uno dos</p>` {
+		t.Errorf("«uno» queda liso: %s", f.Serializar())
 	}
 }
 

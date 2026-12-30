@@ -65,14 +65,28 @@ func (l *App) mostrarAjustes(w fyne.Window, delante string) {
 	for _, s := range secciones {
 		items = append(items, container.NewTabItem(s.titulo, container.NewVScroll(s.crear(w))))
 	}
-	items = append(items, container.NewTabItem(l.T("acerca"), l.acercaDe()))
+	if espacio.Incrustada() {
+		items = append(items, container.NewTabItem("Sytue", container.NewVScroll(l.ajustesConectar(w))))
+	}
+	items = append(items, container.NewTabItem(l.T("acerca"), container.NewVScroll(l.acercaDe(w))))
 	pestañas = container.NewAppTabs(items...)
 	for _, it := range items {
 		if delante != "" && it.Text == delante {
 			pestañas.Select(it)
 		}
 	}
-	d = Ventana(w, l.T("ajustes")+" — "+espacio.Nombre, pestañas, nil)
+	titulo := l.T("ajustes") + " — " + espacio.Nombre
+	if espacio.Incrustada() {
+		titulo = l.T("ajustes")
+	}
+	d = Ventana(w, titulo, pestañas, nil)
+}
+
+// ajustesConectar es la pestaña de las apps de siempre para conectarse a Sytue, que es
+// opcional (ADR 0116).
+func (l *App) ajustesConectar(w fyne.Window) fyne.CanvasObject {
+	conectar := widget.NewButton(ui.TextoModo(l.Idioma(), "conectar"), func() { l.Conectar(w) })
+	return container.NewVBox(ayuda(ui.AyudaDeConectar(l.Idioma())), container.NewHBox(conectar))
 }
 
 func ayuda(texto string) *widget.Label {
@@ -426,15 +440,20 @@ func (l *App) altaOAuth(w fyne.Window, tipo, cliente string, listo func()) {
 	})
 }
 
-func (l *App) acercaDe() fyne.CanvasObject {
+func (l *App) acercaDe(w fyne.Window) fyne.CanvasObject {
 	m := l.A.Metadata()
 	enlace, _ := url.Parse("https://github.com/thinkddr/sytue-suite")
-	return container.NewVBox(
+	caja := container.NewVBox(
 		widget.NewLabelWithStyle(m.Name+" "+m.Version, fyne.TextAlignLeading, fyne.TextStyle{Bold: true}),
 		ayuda(l.T("acerca.texto")),
 		ayuda(l.Espacio.Rutas.Ajustes),
 		widget.NewHyperlink("Apache-2.0", enlace),
 	)
+	if n := l.ajustesNovedades(w); n != nil {
+		caja.Add(widget.NewSeparator())
+		caja.Add(n)
+	}
+	return caja
 }
 
 // textoIAEscritorio es lo que falla de la IA del sistema en el escritorio (el atajo de

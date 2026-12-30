@@ -352,11 +352,7 @@
     "other": "Customize · {count} hidden"
   },
   "launcher.disabled": "Disabled",
-  "launcher.greeting.afternoon": "Good afternoon",
-  "launcher.greeting.evening": "Good evening",
-  "launcher.greeting.morning": "Good morning",
   "launcher.heading": "Your applications",
-  "launcher.more": "More",
   "launcher.noActivity": "No recent activity",
   "launcher.orgOnlyHelp": "Learn more",
   "launcher.orgOnlyHelpAria": "Learn more about {name}",

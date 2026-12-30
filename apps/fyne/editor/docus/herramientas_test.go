@@ -72,7 +72,7 @@ func TestLasHerramientasConLosVectoresDeLaWeb(t *testing.T) {
 		}
 	}
 	for _, caso := range v.Talla {
-		if got := PasoDeTalla(caso.Actual, caso.Dir); got != caso.Sale {
+		if got := editor.PasoDeTalla(caso.Actual, caso.Dir); got != caso.Sale {
 			t.Errorf("talla %q %+d: %q, quería %q", caso.Actual, caso.Dir, got, caso.Sale)
 		}
 	}
@@ -110,18 +110,18 @@ func TestOrdenarParrafosEnElFolio(t *testing.T) {
 	}
 }
 
-// Ctrl+Mayús+. y Ctrl+Mayús+, (los del registro) suben y bajan un peldaño de letra.
+// Ctrl+Mayús+. y Ctrl+Mayús+, (los del registro) suben y bajan el tamaño de letra.
 func TestAumentarYReducirLaLetra(t *testing.T) {
 	f := folioCon(t, `<p>hola</p>`)
 	f.anc, f.cur, f.conCursor = punto{0, 0}, punto{0, 4}, true
 	ctrlMayus := fyne.KeyModifierShortcutDefault | fyne.KeyModifierShift
 	f.pag.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyPeriod, Modifier: ctrlMayus})
-	if got := f.Formato().Tamano; got != "4" {
+	if got := f.Formato().Tamano; got != "14pt" {
 		t.Fatalf("tras Ctrl+Mayús+. la talla es %q", got)
 	}
 	f.pag.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: ctrlMayus})
 	f.pag.TypedShortcut(&desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: ctrlMayus})
-	if got := f.Formato().Tamano; got != "2" {
+	if got := f.Formato().Tamano; got != "11pt" {
 		t.Errorf("tras dos Ctrl+Mayús+, la talla es %q", got)
 	}
 }
@@ -157,5 +157,28 @@ func TestTextoPlanoYFechaHora(t *testing.T) {
 	}
 	if !strings.Contains(strings.Join(FormatosFechaHora(i18n.Locale("de"), ahora), "|"), "November") {
 		t.Errorf("en alemán: %q", FormatosFechaHora("de", ahora))
+	}
+}
+
+// Un tamaño libre va en puntos en el folio y en píxeles del escenario en una caja de
+// Diapos, y el selector lo enseña aunque no sea de los de la lista.
+func TestTamanoLibre(t *testing.T) {
+	f := folioCon(t, `<p>hola</p>`)
+	f.anc, f.cur, f.conCursor = punto{0, 0}, punto{0, 4}, true
+	f.Mandar(editor.Tamano, "10.5pt")
+	if got := f.Serializar(); got != `<p><span style="font-size: 10.5pt;">hola</span></p>` {
+		t.Errorf("en el folio: %s", got)
+	}
+	if got := editor.NuevoCampoTalla("", editor.PuntosDeFormato(f.Formato().Tamano), "es", nil).Texto(); got != "10,5" {
+		t.Errorf("el campo de la cinta enseña %q", got)
+	}
+	f.Mandar(editor.Tamano, "12px;color:red")
+	if got := f.Serializar(); strings.Contains(got, "red") {
+		t.Errorf("un valor que no es un tamaño ha llegado al documento: %s", got)
+	}
+	f.caja = &Caja{Ancho: 400, Alto: 200}
+	f.Mandar(editor.Tamano, "44pt")
+	if got := f.Serializar(); !strings.Contains(got, "font-size: 44px") || f.Formato().Tamano != "44pt" {
+		t.Errorf("en una caja: %s (%q)", got, f.Formato().Tamano)
 	}
 }

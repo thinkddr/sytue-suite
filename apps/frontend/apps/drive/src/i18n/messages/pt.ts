@@ -301,7 +301,7 @@ export const pt: AppCatalog<typeof en> = {
   'files.doc.created': 'Documento criado.',
   'files.doc.createdWhere': 'Tem-no em «Documentos», na barra lateral.',
   'files.doc.failed': 'Não foi possível criar o documento.',
-  'files.new.bases': 'Vista do Sytue Bases',
+  'files.new.bases': 'Vista do Sytue Dashboards',
   'files.bases.prompt':
     'Cole o token de uma ligação só de leitura concedida ao Sytue Drive. A vista será guardada nesta pasta como CSV.',
   'files.bases.confirm': 'Exportar para aqui',

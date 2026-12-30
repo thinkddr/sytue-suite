@@ -150,9 +150,45 @@ func appDePrueba(t *testing.T, s *servicioHojas) *App {
 	srv := httptest.NewServer(s)
 	t.Cleanup(srv.Close)
 	a := NuevaApp(traductorPlay(t), "es", api.NewDocs(srv.URL, sesionFija{}, srv.Client()))
-	a.lanzar = func(f func()) { f() }
+	a.lanzar = lanzarFuera
 	a.portada.Lanzar = a.lanzar
 	return a
+}
+
+// lanzarFuera corre `f` en su rutina, como la app, y vuelve cuando ha acabado; mientras, la de la
+// prueba atiende la interfaz. Correrla aquí mismo se cuelga si el autoguardado ha vencido:
+// tiene su candado y espera a la interfaz, que estaría esperando ese candado.
+func lanzarFuera(f func()) {
+	hecho := make(chan struct{})
+	go func() { defer close(hecho); f() }()
+	for {
+		select {
+		case <-hecho:
+			fyne.DoAndWait(func() {}) // lo que `f` dejó en la cola
+			return
+		case <-time.After(100 * time.Microsecond):
+			fyne.DoAndWait(func() {})
+		}
+	}
+}
+
+// VISTO EN ROJO con `f()` a secas: 34 minutos colgada en el CI, donde el recorrido tarda más que
+// la espera del autoguardado.
+func TestCalcusVuelveConElAutoguardadoEnMarcha(t *testing.T) {
+	s := &servicioHojas{rol: "editor", lamport: 4, hoja: `{"active":0,"sheets":[{"name":"Datos","cells":{"A1":"10"}}]}`}
+	a := appDePrueba(t, s)
+	a.AbrirID("h1", "")
+	ab := a.abierto
+	ab.lz.Rejilla.Seleccionar(1, 0, false)
+	ab.lz.Rejilla.Escribir("=A1*2")
+	ab.lz.Rejilla.Confirmar(0, 0)
+	time.Sleep((editor.AutoguardadoMS + 300) * time.Millisecond) // vence, y espera a la interfaz
+	vuelto := time.AfterFunc(20*time.Second, func() { panic("volver a la portada se queda esperando al autoguardado") })
+	defer vuelto.Stop()
+	a.Volver()
+	if ab.sinGuardar() != 0 {
+		t.Error("al volver queda algo sin guardar")
+	}
 }
 
 // TestCalcusAbreEditaYGuardaEnElServicio: la hoja del servicio llega al lienzo dentro
@@ -372,7 +408,7 @@ func TestLaCintaDeCalcusEsLaDeLaWeb(t *testing.T) {
 	if got := strings.Join(grupos(vis[0].Cuerpo(ctx)), ","); got != "sheet.clipboard,group.font,group.alignment,group.number,group.styles,group.merge,group.cells" {
 		t.Errorf("los grupos de Inicio son %s", got)
 	}
-	quiero := "group.externalData,group.sortFilter,settings.table,names.group,group.tools,group.cells,slides.box.chart," +
+	quiero := "group.externalData,group.sortFilter,settings.table,names.group,group.tools,group.cells,slides.box.chart,blocks.shapes," +
 		"extdata.step.review,rail.outline.title,group.window,group.protect"
 	if got := strings.Join(grupos(vis[1].Cuerpo(ctx)), ","); got != quiero {
 		t.Errorf("los grupos de Datos son %s", got)

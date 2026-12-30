@@ -42,7 +42,7 @@ type App struct {
 	Llamadas *editor.Llamadas
 	// ElegirImagen y ElegirMedio son los selectores del sistema que se le pasan al
 	// editor: el de «Imagen» y el de «Subir fichero…» de Multimedia.
-	ElegirImagen func(listo func(datos []byte, jpeg bool))
+	ElegirImagen editor.SelectorImagen
 	ElegirMedio  func(listo func(nombre string, datos []byte, grande bool))
 	// AlTitulo avisa del título del documento abierto (la ventana lo pone).
 	AlTitulo func(string)
@@ -99,6 +99,9 @@ type abierta struct {
 	sobre model.Proteccion
 	// tit manda el título nuevo, tras su pausa o al salir.
 	tit editor.Renombrado
+	// comentarios es el panel, una vez abierto, y orden, el de las diapositivas que nombra.
+	comentarios *editor.Comentarios
+	orden       []string
 }
 
 // ID, Debe y Volcar son [editor.PorGuardar].
@@ -252,28 +255,28 @@ func (a *App) nueva(id, titulo string) *abierta {
 	}
 	ed := NuevoEditor(ctx)
 	ed.Idioma = a.Idioma
-	ed.Almacen = a.Almacen
+	ed.Almacen, ed.Lanzar = a.Almacen, a.lanzar
 	ed.ElegirImagen, ed.ElegirMedio, ed.ElegirSubtitulos = a.ElegirImagen, a.ElegirMedio, ElegirSubtitulos
 	ctx.Lienzo = ed
 	ctx.Notificar = func(tono ui.TonoAviso, titulo string) { ed.Avisos().Notificar(ui.NuevoAviso(tono, titulo, "")) }
+	ab := &abierta{id: id, ctx: ctx, ed: ed}
 	// El «Asistente» del carril: el panel de los editores sobre la presentación, si hay
 	// Sytue AI detrás (sin ella la web no lo ofrece).
-	var otros func(editor.Panel) fyne.CanvasObject
-	if a.Asistir != nil {
-		ctx.IA = true
-		panel := docus.PanelIA{Ctx: ctx, Asistir: a.Asistir, Idioma: string(a.Idioma), Lanzar: a.lanzar}
-		otros = func(p editor.Panel) fyne.CanvasObject {
-			if p == editor.PanelIA {
-				return panel.Objeto(ed)
-			}
-			return nil
+	ctx.IA = a.Asistir != nil
+	ia := docus.PanelIA{Ctx: ctx, Asistir: a.Asistir, Idioma: string(a.Idioma), Lanzar: a.lanzar}
+	ctx.Paneles = panelesDe(ed, func(p editor.Panel) fyne.CanvasObject {
+		switch {
+		case p == editor.PanelIA && ctx.IA:
+			return ia.Objeto(ed)
+		case p == editor.PanelComentarios && id != "" && a.portada.Svc != nil:
+			return a.panelComentarios(ab)
 		}
-	}
-	ctx.Paneles = panelesDe(ed, otros)
+		return nil
+	})
 	marco := editor.NuevoMarco(ctx, Registro(ed), a.Volver)
 	cromo := ctx.Refrescar
 	ctx.Refrescar = func() { cromo(); ed.Refrescar() }
-	ab := &abierta{id: id, ctx: ctx, ed: ed, marco: marco}
+	ab.marco = marco
 	ab.tit.Mandar = func(titulo string) error { return a.mandarTitulo(ab, titulo) }
 	a.cierre.Vigilar(ab)
 	a.abierta = ab
@@ -318,7 +321,12 @@ func (a *App) AbrirID(id, titulo string) {
 				}
 			}
 			if a.Cast != nil {
-				ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir, Lanzar: a.lanzar}
+				ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir}
+			}
+			ab.ed.Otras = a.otras(ab)
+			ab.ed.Medios = mediosDelDocumento(a.Slides.Docs(), id)
+			if api.CanComment(ap.Rol) {
+				ab.ctx.NuevoComentario = func() { a.preguntarComentario(ab) }
 			}
 			ab.ctx.EnLaWeb = nil
 			if a.EnlaceDoc != nil {
@@ -387,8 +395,8 @@ func (a *App) archivo(ab *abierta, id string, escribe bool) {
 	ctx := ab.ctx
 	srv := a.servicio()
 	ctx.Exportar = func(f string) { a.exportar(ab, id, f) }
-	ctx.ExportarPlantilla = func(f string) { a.exportarCon(ab, id, f, true) }
-	ctx.Imprimir = func() { a.exportar(ab, id, editor.FormatoImprimir) }
+	ctx.ExportarPlantilla = func(f string) { a.exportarCon(ab, id, f, true, model.ImpresionDiapos{}) }
+	ctx.Imprimir = func() { a.preguntarImpresion(ab, id) }
 	// Las notas del orador se escriben aquí, del modelo vivo, como en la web: valen sin red.
 	ctx.DescargarNotas = func() {
 		texto := NotasComoTexto(ab.ed.Modelo().Diapos, func(n int) string {
@@ -444,19 +452,22 @@ func (a *App) servicio() editor.Servicio {
 // exportar es «Descargar como…»: guarda antes lo que falte —el servicio exporta desde
 // SU estado— y apaga las descargas del menú mientras se genera.
 func (a *App) exportar(ab *abierta, id, formato string) {
-	a.exportarCon(ab, id, formato, false)
+	a.exportarCon(ab, id, formato, false, model.ImpresionDiapos{})
 }
 
-func (a *App) exportarCon(ab *abierta, id, formato string, plantilla bool) {
+// exportarCon exporta como plantilla o, el PDF, con lo elegido en «Imprimir la presentación».
+func (a *App) exportarCon(ab *abierta, id, formato string, plantilla bool, que model.ImpresionDiapos) {
 	if ab.ctx.Exportando != "" {
 		return
 	}
 	ab.ctx.Exportando = formato
 	ab.marco.Recomponer()
 	antes := a.guardarAntes(ab)
-	descargar := a.servicio().Descargar
+	srv := a.servicio()
+	srv.Diapos = que
+	descargar := srv.Descargar
 	if plantilla {
-		descargar = a.servicio().DescargarPlantilla
+		descargar = srv.DescargarPlantilla
 	}
 	descargar(id, ab.ctx.Titulo, editor.Presentacion, formato, antes, func() {
 		ab.ctx.Exportando = ""
@@ -473,7 +484,10 @@ func (a *App) AbrirImportado(imp api.Importado) error {
 	if imp.Kind != api.DocSlides {
 		return fmt.Errorf("diapos: %q no es una presentación (%s)", imp.Title, imp.Kind)
 	}
-	fyne.Do(func() { a.AbrirContenido(imp.Title, imp.Content, false, nil) })
+	fyne.Do(func() {
+		a.AbrirContenido(imp.Title, imp.Content, false, nil)
+		a.abierta.ed.Medios = mediosDeFichero(imp.Media)
+	})
 	return nil
 }
 

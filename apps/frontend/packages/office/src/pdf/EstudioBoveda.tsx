@@ -39,7 +39,7 @@ import type { ConsumerPrivateDrive } from '@sytue/offline/vault/drive';
 import { FranjaDelDiarioDeDrive, textosDelDiario } from '@sytue/shell/vault';
 import { docsT, type DocsKey } from '../i18n';
 import { r } from '../lib/rutas';
-import { abrirRepositorioCifrado, driveEnBoveda } from '../editor/state/driveCifrado';
+import { abrirRepositorioCifrado, driveEnBoveda, entrarSolo } from '@sytue/shell/drive-boveda';
 import { abrirPdfDeBoveda, type PdfDeBoveda } from './dispositivo/firmarEnBoveda';
 import { DocumentoPdf } from './dispositivo/pdfObjetos';
 import { motorDelNavegador, type MotorPdf } from './dispositivo/motorPdf';
@@ -172,7 +172,8 @@ export function EstudioBoveda({
     [visor],
   );
 
-  const abrir = async () => {
+  /** `sola`: al cargar la página; si falta la clave va a por ella, como Drive y Mail. */
+  const abrir = async (sola = false) => {
     if (abriendo) return;
     setAbriendo(true);
     setError(null);
@@ -240,11 +241,20 @@ export function EstudioBoveda({
         setVisor({ pdf: elegido, datos, url, paginas });
       }
     } catch (e) {
-      if (!vida.signal.aborted) setError(avisoDeFirma(t, e));
+      if (vida.signal.aborted) return;
+      const aviso = avisoDeFirma(t, e);
+      setError(aviso);
+      // El aviso con su botón queda puesto: si la persona vuelve atrás, no hay callejón.
+      if (sola && aviso.entrar) entrarSolo();
     } finally {
       setAbriendo(false);
     }
   };
+  // Quien llega aquí viene a ver ESTE PDF: se abre sin pedir otro clic (ADR 0105).
+  useEffect(() => {
+    void abrir(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- una vez, al cargar.
+  }, []);
 
   /**
    * Firmar desde el estudio. Un PDF protegido con contraseña lo reescribe antes sin
@@ -286,7 +296,7 @@ export function EstudioBoveda({
       data-estudio-boveda
     >
       {!fuente && (
-        <div class="sytue-sheet-corners mx-auto flex w-full max-w-[var(--container-content,1280px)] shrink-0 flex-col gap-3 px-4 pt-6 pb-3 sm:px-6">
+        <div class="mx-auto flex w-full max-w-[var(--container-content,1280px)] shrink-0 flex-col gap-3 px-4 pt-6 pb-3 sm:px-6">
           <header class="flex flex-wrap items-center justify-between gap-3">
             <div class="flex min-w-0 flex-col gap-1">
               <a

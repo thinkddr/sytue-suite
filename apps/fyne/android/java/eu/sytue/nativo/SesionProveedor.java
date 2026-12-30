@@ -188,6 +188,7 @@ public final class SesionProveedor extends ContentProvider {
             Bundle salida = new Bundle();
             salida.putString("broker", identidad);
             salida.putString("generacion", boveda.generacion());
+            salida.putBoolean("con_cuenta", boveda.conCuenta());
             salida.putInt("trabajo_protocolo", SesionTrabajo.VERSION);
             salida.putString("marca_widgets", marcaWidgets(boveda.epoca()));
             salida.putBoolean(DrivePreferencia.CLAVE, boveda.driveDesactivado());

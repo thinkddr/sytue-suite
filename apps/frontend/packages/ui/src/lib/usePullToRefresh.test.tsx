@@ -8,6 +8,8 @@ import { expect, test } from 'bun:test';
 import { render } from 'preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
+import { I18nProvider } from '@sytue/i18n/preact';
+import { AppShell } from '../components/AppShell.js';
 import {
   IndicadorRefrescoTactil,
   UMBRAL_ACTUALIZAR,
@@ -159,25 +161,67 @@ test('no intercepta listas ya desplazadas, cintas horizontales, campos ni modale
       dialogo.remove();
     }
 
-    // 4. Ni con el cajón de navegación del teléfono abierto, ni mientras otro control
-    // tiene el dedo (`data-gesto-en-curso`: el asa del mes de Calendar a medio arrastre).
-    // VISTO EN ROJO sin los dos selectores en `hayCapaModalAbierta`.
-    for (const capa of ['sytue-drawer-in', 'data-gesto-en-curso']) {
-      const otro = document.body.appendChild(document.createElement('div'));
-      if (capa.startsWith('data-')) otro.setAttribute(capa, '');
-      else otro.className = `sytue-nav-drawer ${capa}`;
-      try {
-        expect(arrastrarAbajo(fila).defaultPrevented).toBe(false);
-        expect(recargas).toBe(0);
-      } finally {
-        otro.remove();
-      }
+    // 4. Ni con el cajón de navegación del teléfono abierto. VISTO EN ROJO sin su selector
+    // en `hayCapaModalAbierta`.
+    const cajon = document.body.appendChild(document.createElement('div'));
+    cajon.className = 'sytue-nav-drawer sytue-drawer-in';
+    try {
+      expect(arrastrarAbajo(fila).defaultPrevented).toBe(false);
+      expect(recargas).toBe(0);
+    } finally {
+      cajon.remove();
     }
-    // Sin ellos, el mismo gesto sí refresca: la prueba no pasa por otra causa.
+    // Sin él, el mismo gesto sí refresca: la prueba no pasa por otra causa.
     arrastrarAbajo(fila);
     await turno();
     expect(recargas).toBe(1);
   } finally {
+    render(null, host);
+    host.remove();
+  }
+});
+
+test('con `pullToRefresh={false}` AppShell no escucha el gesto: ni disco, ni aviso, ni captura', async () => {
+  // Calendar (2026-12-29): el dedo en vertical cambia de vista con el asa. VISTO EN ROJO sin
+  // `activo` en el efecto de `usePullToRefresh`.
+  const host = document.body.appendChild(document.createElement('div'));
+  let avisos = 0;
+  const oyente = (e: Event): void => {
+    avisos++;
+    e.preventDefault();
+  };
+  window.addEventListener('sytue:refresh', oyente);
+  const montar = (pullToRefresh?: boolean): HTMLElement => {
+    act(() =>
+      render(
+        <I18nProvider locale="es">
+          <AppShell topbar={null} pullToRefresh={pullToRefresh}>
+            <p id="fila-shell">Fila</p>
+          </AppShell>
+        </I18nProvider>,
+        host,
+      ),
+    );
+    return host.querySelector<HTMLElement>('#fila-shell')!;
+  };
+  const tirar = async (fila: HTMLElement): Promise<{ disco: boolean; capturado: boolean }> => {
+    dispararToque(fila, 'touchstart', 180, 100);
+    dispararToque(fila, 'touchmove', 180, 120);
+    const mov = dispararToque(fila, 'touchmove', 180, 120 + UMBRAL_ACTUALIZAR + 16);
+    await turno();
+    const disco = host.querySelector('[data-sytue-pull-indicator]') !== null;
+    dispararToque(fila, 'touchend', 180, 120 + UMBRAL_ACTUALIZAR + 16);
+    await turno();
+    return { disco, capturado: mov.defaultPrevented };
+  };
+  try {
+    expect(await tirar(montar(false))).toEqual({ disco: false, capturado: false });
+    expect(avisos).toBe(0);
+    // Sin la prop, como en las demás apps, el mismo tirón sí refresca.
+    expect(await tirar(montar())).toEqual({ disco: true, capturado: true });
+    expect(avisos).toBe(1);
+  } finally {
+    window.removeEventListener('sytue:refresh', oyente);
     render(null, host);
     host.remove();
   }

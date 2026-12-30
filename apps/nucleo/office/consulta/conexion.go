@@ -31,7 +31,7 @@ func (c Conexion) Editable() bool { return c.PuedeEditar == nil || *c.PuedeEdita
 // Valida es lo que `parseConnections` exige a cada una de la lista.
 func (c Conexion) Valida() bool {
 	switch c.Clase {
-	case OrigenREST, OrigenPostgres, OrigenPasarela, OrigenBases:
+	case OrigenREST, OrigenPostgres, OrigenMySQL, OrigenSQLServer, OrigenPasarela, OrigenBases:
 		return c.ID != "" && c.Nombre != ""
 	}
 	return false
@@ -45,7 +45,7 @@ func (c Conexion) Direccion() string {
 	switch c.Clase {
 	case OrigenREST:
 		return txt("base_url")
-	case OrigenPostgres:
+	case OrigenPostgres, OrigenMySQL, OrigenSQLServer:
 		out := txt("user") + "@" + txt("host")
 		if b := txt("database"); b != "" {
 			out += "/" + b
@@ -89,8 +89,19 @@ type FormConexion struct {
 	Secreto string
 }
 
-// ModosCifrado son los `sslmode` de PostgreSQL, el recomendado primero.
-var ModosCifrado = []string{"prefer", "require", "verify-full", "verify-ca", "allow", "disable"}
+// ModosCifrado son los `sslmode` que admite cada base de datos, el recomendado primero.
+// MySQL y SQL Server no saben cifrar «si se puede».
+func ModosCifrado(clase string) []string {
+	if clase == OrigenPostgres {
+		return []string{"prefer", "require", "verify-full", "verify-ca", "allow", "disable"}
+	}
+	return []string{"require", "verify-full", "disable"}
+}
+
+// PuertoDe es el puerto de costumbre de cada base de datos.
+func PuertoDe(clase string) string {
+	return map[string]string{OrigenPostgres: "5432", OrigenMySQL: "3306", OrigenSQLServer: "1433"}[clase]
+}
 
 // PideSecreto dice si con lo elegido hay credencial que escribir.
 func (f FormConexion) PideSecreto() bool { return f.Clase != OrigenREST || f.Auth != AuthNinguna }
@@ -104,7 +115,7 @@ func (f FormConexion) Completo() bool {
 	switch f.Clase {
 	case OrigenBases:
 		return strings.HasPrefix(strings.TrimSpace(f.Secreto), "sbc_")
-	case OrigenPostgres:
+	case OrigenPostgres, OrigenMySQL, OrigenSQLServer:
 		return hay(f.Servidor, f.Base, f.Usuario)
 	}
 	switch f.Auth {
@@ -140,7 +151,7 @@ func (f FormConexion) Cuerpo() CuerpoConexion {
 	case OrigenBases:
 		out.Config, out.Credenciales = struct{}{}, &Credenciales{Secreto: limpio(f.Secreto)}
 		return out
-	case OrigenPostgres:
+	case OrigenPostgres, OrigenMySQL, OrigenSQLServer:
 		c := map[string]any{"host": limpio(f.Servidor), "database": limpio(f.Base), "user": limpio(f.Usuario)}
 		if p, err := strconv.Atoi(limpio(f.Puerto)); err == nil && p > 0 {
 			c["port"] = p
@@ -183,7 +194,7 @@ type FormConsulta struct {
 	Metodo, Ruta, Raiz string // una API
 	Parametros         []Parametro
 
-	SQL string // PostgreSQL
+	SQL string // una base de datos
 
 	// Una aplicación conectada: el conjunto de datos y la consulta, con los nombres que
 	// aceptan todos los conectores de la pasarela.
@@ -196,9 +207,11 @@ func (f FormConsulta) Spec() (Spec, bool) {
 	switch f.Clase {
 	case OrigenBases:
 		return Spec{Bases: &Bases{}}, true
-	case OrigenPostgres:
+	case OrigenPostgres, OrigenMySQL, OrigenSQLServer:
 		sql := strings.TrimSpace(f.SQL)
-		return Spec{Postgres: &Postgres{SQL: sql}}, sql != ""
+		var s Spec
+		*s.sql(f.Clase) = &Postgres{SQL: sql}
+		return s, sql != ""
 	case OrigenPasarela:
 		o := map[string]string{}
 		if s := strings.TrimSpace(f.Conjunto); s != "" {
@@ -229,8 +242,10 @@ func (f FormConsulta) Spec() (Spec, bool) {
 func FormularioDe(s Spec, clase string) FormConsulta {
 	f := FormConsulta{Clase: clase, Metodo: "GET"}
 	switch {
-	case clase == OrigenPostgres && s.Postgres != nil:
-		f.SQL = s.Postgres.SQL
+	case EsSQL(clase):
+		if q := *s.sql(clase); q != nil {
+			f.SQL = q.SQL
+		}
 	case clase == OrigenPasarela && s.Pasarela != nil:
 		o := objetoDe(s.Pasarela.Spec)
 		f.Conjunto, _ = textoDe(o["dataset"])
@@ -311,7 +326,7 @@ func ConsejoDe(codigo, mensaje string, estado int, clase string) Consejo {
 		return adv("sourceGone", ArregloConexion)
 	case "bad_request", "invalid_request", "400":
 		c := Consejo{Titulo: "extdata.msg.badRequest", Dicho: strings.TrimSpace(mensaje), Accion: "extdata.adv.badRequest.action", Arreglo: ArregloConsulta}
-		if clase == OrigenPostgres {
+		if EsSQL(clase) {
 			c.Accion = "extdata.field.sql.hint"
 		}
 		return c
@@ -322,7 +337,7 @@ func ConsejoDe(codigo, mensaje string, estado int, clase string) Consejo {
 	switch codigo {
 	case "upstream_unreachable":
 		c := Consejo{Titulo: "extdata.adv.unreachable.title", Accion: "extdata.adv.rate.action", Arreglo: ArregloConexion}
-		if clase == OrigenPostgres {
+		if EsSQL(clase) {
 			c.Accion = "extdata.field.host.hint"
 		}
 		return c

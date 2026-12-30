@@ -7,6 +7,7 @@
  * capas ocultas o bloqueadas no se pueden tocar; de arriba abajo en Z.
  */
 import { polygonPoints } from './formas.js';
+import { contornoDeForma, trazadoDeForma } from './trazadoForma.js';
 import { aplicar, invertir } from './matriz.js';
 import { cajaMundo, matrizDeCaja, rutaDe } from './escena.js';
 import type { NodoDeCaja } from './escena.js';
@@ -95,6 +96,19 @@ function tocaCaja(n: NodoDeCaja, q: Punto, tol: number, escena: Escena): boolean
       if (dentroDePoligono(q, poli)) return true;
       const cerrado = [...poli, poli[0]!].map(([x, y]) => ({ x, y }));
       return distPolilinea(q, cerrado) <= tol;
+    }
+    const trazado = trazadoDeForma(n.forma, w, h);
+    if (trazado?.cuerpo) {
+      // Dentro de un número impar de tramos: el hueco de un anillo no es del anillo.
+      const tramos = contornoDeForma(trazado.cuerpo);
+      if (tramos.filter((t) => dentroDePoligono(q, t)).length % 2 === 1) return true;
+      return tramos.some(
+        (t) =>
+          distPolilinea(
+            q,
+            [...t, t[0]!].map(([x, y]) => ({ x, y })),
+          ) <= tol,
+      );
     }
   }
   return q.x >= -tol && q.x <= w + tol && q.y >= -tol && q.y <= h + tol;

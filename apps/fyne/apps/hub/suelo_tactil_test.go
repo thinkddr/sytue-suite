@@ -14,49 +14,12 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
 
-// TestLosAccesosDelTelefonoLlenanSusLineas: por debajo de `sm`, la principal va a todo el
-// ancho y las demás por parejas que llenan la línea, y las apps quedan a los 32 que separan
-// las demás secciones.
-//
-// ROJO DEDUCIDO con las píldoras a su ancho natural: «Más» sola en la tercera línea y
-// «Aplicaciones» a 12 de ella.
-func TestLosAccesosDelTelefonoLlenanSusLineas(t *testing.T) {
-	enMarco(t)
-	t.Cleanup(ui.TactilDePrueba(true))
-	for _, ancho := range []float32{393, 360} {
-		l := lanzadorDePrueba(t)
-		l.T = castellano(t)
-		_, r := pinta(t, l, ancho)
-		_, pagina := CajaContenido(ancho)
-		if quiero := 3*ui.SueloTactilBarra + 2*HuecoPildoras; !cerca(r.altoPildoras, quiero) {
-			t.Errorf("a %v los accesos ocupan %v y son tres líneas, %v", ancho, r.altoPildoras, quiero)
-		}
-		fin := map[float32]float32{}
-		for _, p := range r.pildoras {
-			fin[p.Position().Y] = max(fin[p.Position().Y], p.Position().X+p.Size().Width)
-			if p.Size().Width < p.MinSize().Width-0.01 {
-				t.Errorf("a %v una píldora mide %v y su rótulo pide %v", ancho, p.Size().Width, p.MinSize().Width)
-			}
-		}
-		for y, x := range fin {
-			if !cerca(x, pagina) {
-				t.Errorf("a %v la línea de y=%v acaba en %v y la página en %v", ancho, y, x, pagina)
-			}
-		}
-		abajo := r.tiraPildoras.Position().Y + r.altoPildoras
-		if got := r.teselas[0].Position().Y - r.altoRotuloApps(pagina) - MargenRotulo - abajo; !cerca(got, MargenSeccion) {
-			t.Errorf("a %v «Aplicaciones» queda a %v de los accesos y son %v", ancho, got, MargenSeccion)
-		}
-	}
-}
-
 // TestLosEnlacesDeLasTarjetasLleganA44 sin que la cabecera pase de su `min-h-12`; si el
 // enlace baja a su línea, que recorta, los 44 son de ella. Y el pie del correo y el «…» de
 // «Reciente», cuyo glifo se queda a 12 del borde como con el ratón.
 //
 // ROJO DEDUCIDO con el enlace suelto en la cabecera (26), el pie de 37 y el «…» a 8 del borde.
 func TestLosEnlacesDeLasTarjetasLleganA44(t *testing.T) {
-	enMarco(t)
 	t.Cleanup(ui.TactilDePrueba(true))
 	var r *lanzadorRenderer
 	for _, ancho := range []float32{360, 393} {

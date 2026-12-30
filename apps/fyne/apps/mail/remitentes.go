@@ -5,7 +5,6 @@ package mail
 
 import (
 	"encoding/base64"
-	"net/mail"
 	"strings"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -96,11 +95,8 @@ func sinImagenesCid(html string) string { return imagenCid.ReplaceAllString(html
 // direccionesExternas lee «Para», «CC» o «CCO»: direcciones separadas por comas (o
 // puntos y comas), con o sin nombre. Vacío no es un error.
 func direccionesExternas(text string) ([]api.ExternalMailAddress, error) {
-	if strings.TrimSpace(text) == "" {
-		return nil, nil
-	}
-	addresses, err := mail.ParseAddressList(strings.ReplaceAll(text, ";", ","))
-	if err != nil {
+	addresses, err := destinatariosDe(text)
+	if err != nil || len(addresses) == 0 {
 		return nil, err
 	}
 	out := make([]api.ExternalMailAddress, len(addresses))

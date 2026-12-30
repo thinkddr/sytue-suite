@@ -49,11 +49,14 @@ import {
   BLOQUES,
   FUENTES,
   INTERLINEADOS,
-  TALLAS,
+  puntosDeTalla,
   esColor,
   urlPermitida,
 } from './valores';
 import type { OrigenesPermitidos } from './valores';
+import { declaracionesDeEfecto } from './efectos';
+import { conOrdenDeTabla, leerEstiloDeTabla } from './estilosTabla';
+import { conOrdenDeRaya, RAYA_SIMPLE } from './rayas';
 import { MODOS_MAYUSCULAS } from './mayusculas';
 
 /* ---------- Límites ---------- */
@@ -150,6 +153,7 @@ export const stopRecording = (): { steps: MacroStep[]; descartados: number } => 
  *    presentación) no es una edición.
  *  - Los de protección llevan la CONTRASEÑA tecleada en su valor: guardarla en el
  *    navegador en claro es peor que no tener macro.
+ *  - `reutilizar` abre un diálogo en el que se elige: la macro no lleva lo elegido.
  *  - `extdata` lleva el id de una conexión de datos y el resultado de una consulta: lo
  *    que contiene es de esa conexión, no de la macro.
  *  - `formatPainter` (la brocha) pinta con el formato de lo que había bajo el cursor AL
@@ -159,6 +163,7 @@ export const NON_REPLAYABLE: ReadonlySet<string> = new Set([
   'undo',
   'redo',
   'presentar',
+  'reutilizar',
   'formatPainter',
   'protect',
   'unprotect',
@@ -284,17 +289,21 @@ const ENTERO = /^\d{1,6}$/;
 const VALORES: Readonly<Record<string, Valor>> = {
   // Documento y diapositiva (exec)
   font: unoDe(FUENTES),
-  size: unoDe(TALLAS),
+  size: (v) => v !== undefined && puntosDeTalla(v) !== null,
   color,
   highlight: colorOTransparente,
   lineHeight: unoDe(INTERLINEADOS),
   changeCase: unoDe(MODOS_MAYUSCULAS),
+  textEffect: (v) => v !== undefined && declaracionesDeEfecto(v) !== null,
+  underlineStyle: (v) => v !== undefined && conOrdenDeRaya(RAYA_SIMPLE, v) !== null,
   heading: unoDe(BLOQUES),
   insertTable: conforme(/^\d{1,2}\s*[x×]\s*\d{1,2}$/i),
   insertImage: imagen,
   insertLink: enlace,
   tableCellBg: colorOTransparente,
   tableCellValign: unoDe(ALINEACION_VERTICAL),
+  tableStyle: (v) =>
+    v !== undefined && conOrdenDeTabla(leerEstiloDeTabla('media-blue'), v) !== undefined,
   // Hoja
   align: unoDe(['left', 'center', 'right']),
   numfmt: conforme(/^(?:custom:.{1,128}|[a-z0-9_-]{1,32})$/i),

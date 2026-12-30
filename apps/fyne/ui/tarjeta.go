@@ -150,9 +150,8 @@ func (t *Tarjeta) rolFondo() string {
 		}
 		return "card-solid-" + string(tono)
 	}
-	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás, en las
-	// dos formas: el color del recurso va solo en su icono (`CardIcon`, TonoSolido). Fue
-	// de color pleno en Marco hasta el ADR 0092 (`.sytue-card-tone` de appearance.css).
+	// Una tarjeta que dice su tono (`Card` con `tone`) es NEUTRA, como las demás: el color
+	// del recurso va solo en su icono (`CardIcon`, TonoSolido; ADR 0092).
 	return fondoPanel
 }
 
@@ -191,7 +190,7 @@ func (t *Tarjeta) borde(v tema.Variante) color.NRGBA {
 	return BordeSobre(t.rolBorde(), t.rolFondo(), v)
 }
 
-// radioTarjeta es `rounded-card`: 8 en las dos formas; se lee del token de la forma.
+// radioTarjeta es `rounded-card`: 8.
 func radioTarjeta() float32 { return tema.Forma("radius-card") }
 
 // ColorTexto devuelve la tinta del título y de los cuerpos que quieran seguir el

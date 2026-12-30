@@ -72,6 +72,7 @@ func (p *Prosa) ponerEncima(si bool) {
 func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
 	href := p.enlaceEn(e.Position)
 	p.enEnlace = href != "" && p.AlEnlace != nil
+	p.pasarEnlace(href)
 	if p.Previa == nil {
 		return
 	}
@@ -95,9 +96,21 @@ func (p *Prosa) MouseMoved(e *desktop.MouseEvent) {
 	})
 }
 
+// pasarEnlace avisa a AlPasarEnlace si el enlace de debajo del puntero es otro.
+func (p *Prosa) pasarEnlace(href string) {
+	if href == p.hrefEncima {
+		return
+	}
+	p.hrefEncima = href
+	if p.AlPasarEnlace != nil {
+		p.AlPasarEnlace(href)
+	}
+}
+
 // MouseOut cierra la ficha.
 func (p *Prosa) MouseOut() {
 	p.enEnlace = false
+	p.pasarEnlace("")
 	p.ponerEncima(false)
 	p.cerrarPrevia()
 	p.hrefPrevia = ""

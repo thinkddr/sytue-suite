@@ -133,6 +133,9 @@ func (a *App) IniciarCarga() {
 	a.programar(a.cargarEn)
 }
 
+// Recargar vuelve a leer la libreta, con lo que se esté mirando como está.
+func (a *App) Recargar() { a.programar(a.cargarEn) }
+
 func (a *App) SolicitarContacto(id string) {
 	a.programar(func(scope cargaContacts) { a.abrirContactoEn(scope, id) })
 }

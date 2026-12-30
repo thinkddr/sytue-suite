@@ -116,8 +116,8 @@ func TestFilaMarcadaPintaSeleccionYSueloTactil(t *testing.T) {
 	}
 
 	defer ui.TactilDePrueba(true)()
-	if got := MedidaFilaContacto(false); got != 2*ui.RellenoYFila()+ui.SueloTactilBarra {
-		t.Errorf("MedidaFilaContacto táctil sin subtítulo = %v; esperaba %v", got, 2*ui.RellenoYFila()+ui.SueloTactilBarra)
+	if got := MedidaFilaContacto(false); got != 2*ui.AltoFila+ui.SueloTactilBarra {
+		t.Errorf("MedidaFilaContacto táctil sin subtítulo = %v; esperaba %v", got, 2*ui.AltoFila+ui.SueloTactilBarra)
 	}
 }
 

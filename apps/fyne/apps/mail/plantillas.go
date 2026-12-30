@@ -62,7 +62,7 @@ func (b *Buzon) botonPlantillas(rd *redaccion) *ui.Boton {
 		return nil
 	}
 	x := ui.NuevoBoton(b.P.T.T("compose.templates", nil), nil).Con(ui.Fantasma, ui.TallaMD)
-	x.Rotulo, x.SoloIcono, x.Icono, x.TamIcono = x.Texto, true, iconos.Copias, TallaGlifoLector
+	x.Rotulo, x.SoloIcono, x.Icono, x.TamIcono = x.Texto, true, iconos.Copias, iconos.TallaLG
 	x.AlPulsar = func() { b.menuPlantillas(rd).Mostrar(x) }
 	return x
 }
@@ -126,6 +126,7 @@ type gestorPlantillas struct {
 	lista  []api.MailTemplate
 	// borrando es la fila que pregunta y editando la del formulario (vacío: una nueva).
 	borrando, editando string
+	foco               focoEnFila
 	nombre             *ui.Entrada
 	texto              *ui.AreaTexto
 	grupoNombre        *fyne.Container
@@ -147,13 +148,7 @@ func (b *Buzon) verPlantillas() *gestorPlantillas {
 	g := &gestorPlantillas{b: b, s: s, topeTexto: maxTextoPlantilla, ancho: AnchoCuerpoDialogo(ui.DialogoLG, lienzo.Size().Width)}
 	g.nombre = ui.NuevaEntrada(t.T("templates.namePlaceholder", nil))
 	g.nombre.Ancho = g.ancho
-	g.nombre.AlCambiar(func(s string) {
-		if corto, sobra := hastaRunas(s, model.TemplateNameMax); sobra {
-			g.nombre.PonerTexto(corto)
-			return
-		}
-		g.revisar()
-	})
+	conTope(g.nombre, model.TemplateNameMax, func(string) { g.revisar() })
 	g.texto = ui.NuevaAreaTexto(t.T("templates.bodyPlaceholder", nil))
 	g.texto.Filas, g.texto.Ancho = 6, g.ancho
 	g.texto.AlCambiar(func(s string) {
@@ -254,9 +249,19 @@ func (g *gestorPlantillas) pintarLista() {
 		}
 		dentro = enCajaConFiletes(filas)
 	}
-	g.tuyas.Objects = []fyne.CanvasObject{dentro}
-	g.tuyas.Refresh()
+	rehacer(g.tuyas, dentro)
 	g.d.Recolocar()
+	g.foco.dar(g.b)
+}
+
+// preguntar abre o cierra el «¿Borrar?» de una fila, con el foco en ella.
+func (g *gestorPlantillas) preguntar(id string, si bool) {
+	g.borrando = ""
+	if si {
+		g.borrando = id
+	}
+	g.foco.pedir(id)
+	g.pintarLista()
 }
 
 // fila es `FilaDePlantilla`: el nombre, el principio del texto, y editar y borrar, que
@@ -269,10 +274,11 @@ func (g *gestorPlantillas) fila(p api.MailTemplate, v tema.Variante) fyne.Canvas
 	}
 	var dentro fyne.CanvasObject
 	if g.borrando == p.ID {
-		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.borrar(p) }).Con(ui.Peligro, ui.TallaSM)
-		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.borrando = ""; g.pintarLista() }).Con(ui.Secundario, ui.TallaSM)
+		si := ui.NuevoBoton(t.T("common.yes", nil), func() { g.b.soltarFoco(); g.borrar(p) }).Con(ui.Peligro, ui.TallaSM)
+		no := ui.NuevoBoton(t.T("common.no", nil), func() { g.preguntar(p.ID, false) }).Con(ui.Secundario, ui.TallaSM)
+		g.foco.aqui(p.ID, si)
 		pregunta := container.New(ui.Fila{Hueco: tema.Espacio(1.5)},
-			ui.NuevoRotulo(t.T("templates.confirmDelete", nil), tema.TextoXS, ui.Normal, "text-muted"), si, no)
+			preguntaEnFila(t.T("templates.confirmDelete", nil), tema.TextoXS), si, no)
 		if enTelefono(g.b) { // `max-md:basis-full max-md:justify-end`
 			dentro = container.New(ui.Columna{Hueco: tema.Espacio(3)}, texto,
 				container.New(extremos{}, canvas.NewRectangle(color.NRGBA{}), pregunta))
@@ -282,8 +288,9 @@ func (g *gestorPlantillas) fila(p api.MailTemplate, v tema.Variante) fyne.Canvas
 	} else {
 		editar := ui.NuevoBoton(t.T("templates.edit", i18n.Vars{"name": p.Name}), func() { g.editar(p) }).Con(ui.Fantasma, ui.TallaSM)
 		editar.SoloIcono, editar.Icono, editar.TamIcono = true, iconos.Lapiz, 16
-		quitar := ui.NuevoBoton(t.T("templates.delete", i18n.Vars{"name": p.Name}), func() { g.borrando = p.ID; g.pintarLista() }).Con(ui.Fantasma, ui.TallaSM)
+		quitar := ui.NuevoBoton(t.T("templates.delete", i18n.Vars{"name": p.Name}), func() { g.preguntar(p.ID, true) }).Con(ui.Fantasma, ui.TallaSM)
 		quitar.SoloIcono, quitar.Icono, quitar.TamIcono = true, iconos.Papelera, 16
+		g.foco.aqui(p.ID, quitar)
 		dentro = container.New(extremos{centro: true}, texto, container.New(ui.Fila{Hueco: tema.Espacio(1)}, editar, quitar))
 	}
 	fila := container.New(ui.Margen{Izq: margenXFilaEtiqueta, Der: margenXFilaEtiqueta, Arr: margenYFilaEtiqueta, Abj: margenYFilaEtiqueta}, dentro)
@@ -325,9 +332,9 @@ func (g *gestorPlantillas) pintarFormulario() {
 		dentro = append(dentro, tope)
 	}
 	dentro = append(dentro, container.New(extremos{}, canvas.NewRectangle(color.NRGBA{}), botones))
-	g.nueva.Objects = []fyne.CanvasObject{seccion(t.T(titulo, nil), "", g.ancho, dentro...)}
+	formulario := seccion(t.T(titulo, nil), "", g.ancho, dentro...)
 	g.revisar()
-	g.nueva.Refresh()
+	rehacer(g.nueva, formulario)
 	g.d.Recolocar()
 }
 
@@ -366,7 +373,7 @@ func (g *gestorPlantillas) salvar() {
 	}, func(p api.MailTemplate, err error) {
 		g.guardando = false
 		if err != nil {
-			g.b.avisar(ui.AvisoPeligro, avisoDePlantilla(err), nil)
+			g.b.avisarFallo(err, avisoDePlantilla(err), nil)
 			if plantillaPerdida(err) {
 				// Se borró desde otro equipo: fuera del formulario y de la lista.
 				g.empezar(api.MailTemplate{})
@@ -413,7 +420,7 @@ func (g *gestorPlantillas) borrar(p api.MailTemplate) {
 			g.poner(append(slices.Clone(g.lista), p))
 			g.pintarLista()
 			g.pintarFormulario()
-			g.b.avisar(ui.AvisoPeligro, "templates.errorDelete", nil)
+			g.b.avisarFallo(err, "templates.errorDelete", nil)
 		}
 	})
 }

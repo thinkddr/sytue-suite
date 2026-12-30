@@ -8,7 +8,7 @@
 import { cx, usePointerDrag } from '@sytue/ui';
 import { documentLocale } from '@sytue/i18n';
 import type { RefObject } from 'preact';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { DocsT } from '../i18n';
 import { CAJAS_DE_PAGINA, rectEnSVG, type CajaDePagina, type Pagina } from './api';
 import { ROTULO_DE_CAJA } from './RecorteAyudado';
@@ -358,7 +358,8 @@ function GuiaPuesta(p: { pagina: Pagina; zoom: number; seCogen: boolean; t: Docs
   // Antes de pintar: llegando después, se llevaría lo que ya se estuviera arrastrando.
   useLayoutEffect(() => llevar(g.en), [g.en]);
   const yo = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // En cuanto aparece, para que la flecha que se pulse a continuación ya sea suya.
+  useLayoutEffect(() => {
     if (g.enfocar) yo.current?.focus({ preventScroll: true });
   }, [g.enfocar]);
 

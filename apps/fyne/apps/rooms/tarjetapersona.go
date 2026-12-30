@@ -220,15 +220,8 @@ func (r *botonPersonaRenderer) Refresh() {
 	r.aro.Ver(r.b.Enfocado())
 }
 
-// radioAvatarSM es el del anillo sobre un avatar de 32: redondo, o la forma que tiene en Marco
-// (`marco:rounded-[26%]`).
-func radioAvatarSM() float32 {
-	lado := ui.MedidaAvatar(ui.AvatarSM).Width
-	if tema.EsMarco() {
-		return lado * 0.26
-	}
-	return lado / 2
-}
+// radioAvatarSM es el del anillo sobre un avatar de 32: redondo.
+func radioAvatarSM() float32 { return ui.MedidaAvatar(ui.AvatarSM).Width / 2 }
 
 // montarPersona pone los dos botones sobre el avatar y el nombre. Un bot no tiene ficha, y
 // sin quien la abra —una vista sin Sala— tampoco hay botones.

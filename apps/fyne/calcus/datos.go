@@ -212,6 +212,7 @@ func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 		return Celda{C: n, F: k.F}, ok
 	}
 	l.antesDeEstructura(true)
+	rejilla := l.rejillaDe()
 	l.anotar()
 	l.pasado[len(l.pasado)-1].estructural = true
 	h := l.h()
@@ -256,6 +257,7 @@ func (l *Libro) Estructura(cmd, lado string, c1, f1, c2, f2 int) {
 	l.f.nombres = moverNombres(l.f.nombres, h.nombre, l.f.hojas[0].nombre, d)
 	l.moverVistas(h.nombre, d)
 	l.restaurar(l.f)
+	l.seguirCeldas(rejilla, &d)
 	l.trasEstructura(true)
 }
 
@@ -304,11 +306,26 @@ func moverReferenciasAjenas(h *hojaLibro, d formula.Desplazamiento) {
 		}
 		h.validaciones = vals
 	}
+	// Los gráficos que leen de aquella hoja siguen a sus datos; sin ellos, se van.
+	var graficos []Grafico
+	for _, g := range h.graficos {
+		if g.Sheet == d.Hoja {
+			var ok bool
+			if g, ok = g.ConRangos(func(ref string) (string, bool) {
+				r := d.MoverReferencia(ref)
+				return r, r != formula.RefRota
+			}); !ok {
+				continue
+			}
+		}
+		graficos = append(graficos, g)
+	}
+	h.graficos = graficos
 }
 
 // seguirHojaRenombrada es `renombrarHoja` de nombres.ts en una hoja del libro: lo que cita a
 // `viejo` por su nombre —las fórmulas de las celdas, del formato condicional y de las
-// validaciones, y las tablas dinámicas que leen de ella— pasa a decir `nuevo`. Sin esto,
+// validaciones, y las tablas dinámicas y los gráficos que leen de ella— pasa a decir `nuevo`. Sin esto,
 // cada `=Ventas!B4` se quedaba apuntando a una hoja que no existe.
 func seguirHojaRenombrada(h *hojaLibro, viejo, nuevo string) {
 	var celdas map[Celda]string
@@ -338,6 +355,12 @@ func seguirHojaRenombrada(h *hojaLibro, viejo, nuevo string) {
 			h.dinamicas[i].SourceSheet = nuevo
 		}
 	}
+	h.graficos = mapear(h.graficos, func(g Grafico) Grafico {
+		if g.Sheet == viejo {
+			g.Sheet = nuevo
+		}
+		return g
+	})
 }
 
 // moverObjetos es `moverObjetos` de `refshift.ts`: las tablas, los minigráficos, los
@@ -361,6 +384,7 @@ func moverObjetos(h *hojaLibro, d formula.Desplazamiento) {
 	columna := func(c int) (int, bool) { return moverColumna(c, d) }
 	h.proteccion = moverRangos(h.proteccion, vivo)
 	moverEstructura(h, d, vivo)
+	h.impresion = h.impresion.Mover(vivo)
 	antes := h.tablas
 	h.tablas = moverTablas(h.tablas, vivo)
 	seguirExternas(h, antes)
@@ -383,8 +407,11 @@ func moverObjetos(h *hojaLibro, d formula.Desplazamiento) {
 	}
 	var graficos []Grafico
 	for _, g := range h.graficos {
-		if r, ok := vivo(g.Range); ok {
-			g.Range = r
+		if g.Sheet != "" { // sus datos no están aquí
+			graficos = append(graficos, g)
+			continue
+		}
+		if g, ok := g.ConRangos(vivo); ok {
 			graficos = append(graficos, g)
 		}
 	}
@@ -539,6 +566,13 @@ func moverEstructura(h *hojaLibro, d formula.Desplazamiento, vivo func(string) (
 		}
 	}
 	h.fusiones = fusiones
+	var vigiladas []string
+	for _, x := range h.vigiladas {
+		if r, ok := vivo(x); ok {
+			vigiladas = append(vigiladas, compacto(r))
+		}
+	}
+	h.vigiladas = vigiladas
 }
 
 // moverReglas es el formato condicional y las validaciones: su rango, con las reglas de

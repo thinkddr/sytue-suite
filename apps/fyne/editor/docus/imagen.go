@@ -56,7 +56,7 @@ func (f *Folio) imagenes() []imagenMaq {
 					if p.img.Ajuste == "front" {
 						capa = 2
 					}
-					out = append(out, imagenMaq{punto{i, p.desde}, p.img, p.img.X - mg[3], p.img.Y - mg[0], w, h, capa})
+					out = append(out, imagenMaq{punto{i, p.desde}, p.img, p.img.X - mg[3], f.yAnclada(p.img.Y) - mg[0], w, h, capa})
 				case p.img.Rodeada():
 					for _, fm := range l.flotas {
 						if fm.img == p.img {
@@ -205,7 +205,7 @@ func (f *Folio) pulsarImagen(pos fyne.Position) bool {
 	}
 	if f.sel != nil && *f.sel == im.q && im.img.Absoluta() && f.editable() {
 		f.arrastre = &arrastreImagen{
-			mover: true, x0: pos.X, y0: pos.Y, px0: im.img.X, py0: im.img.Y,
+			mover: true, x0: pos.X, y0: pos.Y, px0: im.img.X, py0: f.yAnclada(im.img.Y),
 			foto: paso{f.doc.HTML(), f.cur, f.anc},
 		}
 		return true
@@ -228,10 +228,10 @@ func (f *Folio) arrastrar(pos fyne.Position) {
 	z := f.escala()
 	if a.mover {
 		im.img.X = redondear2(a.px0 + (pos.X-a.x0)/z)
-		im.img.Y = redondear2(a.py0 + (pos.Y-a.y0)/z)
+		im.img.Y = redondear2(f.yGuardada(a.py0 + (pos.Y-a.y0)/z))
 	} else {
 		proporcion := a.w0 / max(a.h0, 1)
-		w := min(max(a.w0+(pos.X-a.x0)/z*a.dir, rico.MinImagen), max(f.anchoTexto(), rico.MinImagen))
+		w := min(max(a.w0+(pos.X-a.x0)/z*a.dir, rico.MinImagen), max(f.papelDe(im.q.b).texto, rico.MinImagen))
 		im.img.Ancho, im.img.Alto = redondear2(w), redondear2(w/proporcion)
 	}
 	f.completar(im)
@@ -344,6 +344,16 @@ func (f *Folio) recortarSeleccionada(valor string) {
 	}
 }
 
+// corregirSeleccionada pone las correcciones de la imagen seleccionada (escena.Correccion).
+func (f *Folio) corregirSeleccionada(tono string) {
+	if im, ok := f.imagenSeleccionada(); ok && f.editable() {
+		f.cambiarImagen(im, paso{f.doc.HTML(), f.cur, f.anc}, false, func(img *rico.Imagen) bool {
+			img.Tono = tono
+			return true
+		})
+	}
+}
+
 // cambiarImagen es `applyImage`: completa el tamaño de una imagen que la web no ha tocado,
 // aplica el cambio y, si pasa a anclada, la deja donde está. `agrupar` junta en un paso de
 // deshacer lo que se teclea seguido, como el texto.
@@ -357,7 +367,7 @@ func (f *Folio) cambiarImagen(im imagenMaq, foto paso, agrupar bool, cambio func
 		// Pasa a anclada donde está ahora: la esquina de su elemento, en el folio.
 		x, y, _, _ := marcoImagen(im)
 		mg := f.pagina.margenes()
-		im.img.X, im.img.Y = x+mg[3], y+mg[0]
+		im.img.X, im.img.Y = x+mg[3], f.yGuardada(y+mg[0])
 	}
 	if f.doc.PonerImagen(im.img) {
 		f.apuntar(foto, agrupar)
@@ -385,7 +395,7 @@ func (f *Folio) medirImagen(img *rico.Imagen, ancho bool, valor string) bool {
 		proporcion = 1
 	}
 	if ancho {
-		w := min(max(float32(n), rico.MinImagen), max(f.anchoTexto(), rico.MinImagen))
+		w := min(max(float32(n), rico.MinImagen), max(f.papelDe(f.cur.b).texto, rico.MinImagen))
 		img.Ancho, img.Alto = redondear2(w), redondear2(w/proporcion)
 	} else {
 		h := min(max(float32(n), rico.MinImagen), MaxAltoImagen)
@@ -483,8 +493,8 @@ var (
 )
 
 // panelMedidas es lo que la barra flotante de la web (`ImageOverlay.tsx`) añade a la cinta:
-// «An» y «Al» en px, que guardan la proporción, y el recorte de cada lado en % con
-// «Reiniciar». Cada cifra válida se aplica según se escribe, y los demás campos pasan a
+// «An» y «Al» en px, que guardan la proporción, el recorte de cada lado en % con
+// «Reiniciar» y las correcciones. Cada cifra válida se aplica según se escribe, y los demás campos pasan a
 // decir lo que quedó: el alto que sigue al ancho, o el recorte acotado del lado opuesto.
 func (f *Folio) panelMedidas(c *editor.Contexto) fyne.CanvasObject {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -566,7 +576,9 @@ func (f *Folio) panelMedidas(c *editor.Contexto) fyne.CanvasObject {
 		e.Inerte(c.SoloLectura)
 	}
 	reiniciar.Inerte = c.SoloLectura
-	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, medidas, container.New(ui.Fila{Hueco: tema.Espacio(1)}, recorte...))
+	tono := editor.PanelObjeto{T: func(clave string) string { return c.Traducir(clave) }, SoloLectura: c.SoloLectura}.Correcciones(im.img.Tono, f.corregirSeleccionada)
+	return container.New(ui.Columna{Hueco: tema.Espacio(1)}, medidas, container.New(ui.Fila{Hueco: tema.Espacio(1)}, recorte...),
+		container.New(ui.Fila{Hueco: tema.Espacio(1)}, tono...))
 }
 
 // panelAlt es `ImagenAltPanel`: el texto alternativo, que se aplica mientras se escribe;

@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Et voi hyväksyä asiakirjaa, jonka olet itse luonut tai jolle olet itse pyytänyt hyväksyntää.",
   "error.code.importNotSimulable": "Tiedostoa ei voi esikatsella: vain CSV-tuonteja voi simuloida.",
   "error.code.invalidAction": "Toimintoa ei voi käyttää useaan tietueeseen kerralla.",
-  "error.code.invalidBasesConnection": "Tämä Sytue Bases -yhteys ei kelpaa ERP:lle: se on ehkä peruttu, vanhentunut tai kuuluu toiselle tuotteelle tai organisaatiolle.",
+  "error.code.invalidBasesConnection": "Tämä Sytue Dashboards -yhteys ei kelpaa ERP:lle: se on ehkä peruttu, vanhentunut tai kuuluu toiselle tuotteelle tai organisaatiolle.",
   "error.code.invalidCsv": "Tiedostoa ei voitu lukea CSV-muodossa.",
   "error.code.invalidIds": "Valitse enintään 500 tietuetta vietäväksi.",
   "error.code.invalidReport": "Raportti ei kelpaa.",

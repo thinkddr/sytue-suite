@@ -18,54 +18,6 @@ func paso(tipo string, v float64) api.PasoReceta {
 	return api.PasoReceta{Tipo: tipo, Params: map[string]float64{"valor": v}}
 }
 
-// TestElColorEsElDeLaWebYElServicio: las fórmulas de motor.ts y de receta.go, y el
-// recorte a 0..1 AL FINAL, no entre pasos (una exposición que quema y un contraste que
-// baja no es lo mismo que quemar y luego bajar).
-func TestElColorEsElDeLaWebYElServicio(t *testing.T) {
-	src := image.NewNRGBA(image.Rect(0, 0, 1, 1))
-	src.SetNRGBA(0, 0, color.NRGBA{R: 128, G: 64, B: 200, A: 255})
-	for _, c := range []struct {
-		pasos []api.PasoReceta
-		r     func(float64) float64
-	}{
-		{[]api.PasoReceta{paso(api.PasoExposicion, 1)}, func(x float64) float64 { return x * 2 }},
-		{[]api.PasoReceta{paso(api.PasoContraste, 0.5)}, func(x float64) float64 { return (x-0.5)*1.5 + 0.5 }},
-		{[]api.PasoReceta{paso(api.PasoExposicion, 1), paso(api.PasoExposicion, -1)}, func(x float64) float64 { return x }},
-	} {
-		got := colorear(src, api.Receta{Version: 1, Pasos: c.pasos}).NRGBAAt(0, 0)
-		if want := a8(c.r(128.0 / 255)); got.R != want {
-			t.Errorf("%v: rojo %d y la fórmula da %d", c.pasos, got.R, want)
-		}
-	}
-	// Saturación −1: gris con la luminancia Rec.709.
-	gris := colorear(src, api.Receta{Version: 1, Pasos: []api.PasoReceta{paso(api.PasoSaturacion, -1)}}).NRGBAAt(0, 0)
-	l := 0.2126*128.0/255 + 0.7152*64.0/255 + 0.0722*200.0/255
-	if gris.R != gris.G || gris.G != gris.B || gris.R != a8(l) {
-		t.Errorf("saturación −1 da %v y toca gris %d", gris, a8(l))
-	}
-}
-
-// TestLaGeometriaMuevePixelesComoGo: girar 90° a la derecha intercambia los lados y la
-// esquina de arriba a la izquierda acaba arriba a la derecha; el espejo horizontal la
-// lleva al otro lado.
-func TestLaGeometriaMuevePixelesComoGo(t *testing.T) {
-	src := image.NewNRGBA(image.Rect(0, 0, 3, 2))
-	rojo := color.NRGBA{R: 255, A: 255}
-	src.SetNRGBA(0, 0, rojo)
-	g := aplicarGeometria(src, api.Receta{Version: 1, Pasos: []api.PasoReceta{{Tipo: api.PasoGiro, Params: map[string]float64{"grados": 90}}}})
-	if g.Rect.Dx() != 2 || g.Rect.Dy() != 3 || g.NRGBAAt(1, 0) != rojo {
-		t.Errorf("girar 90: %v y el rojo en (1,0) es %v", g.Rect, g.NRGBAAt(1, 0))
-	}
-	e := aplicarGeometria(src, api.Receta{Version: 1, Pasos: []api.PasoReceta{{Tipo: api.PasoEspejo, Eje: "h"}}})
-	if e.NRGBAAt(2, 0) != rojo {
-		t.Error("el espejo horizontal no llevó la esquina al otro lado")
-	}
-	r := aplicarGeometria(src, api.Receta{Version: 1, Pasos: []api.PasoReceta{{Tipo: api.PasoRecorte, Params: map[string]float64{"x": 0, "y": 0, "ancho": 0.34, "alto": 0.5}}}})
-	if r.Rect.Dx() != 1 || r.Rect.Dy() != 1 || r.NRGBAAt(0, 0) != rojo {
-		t.Errorf("el recorte da %v", r.Rect)
-	}
-}
-
 // TestUnDeslizadorEsUnPaso: mover un deslizador sustituye su paso, y a 0 lo quita.
 func TestUnDeslizadorEsUnPaso(t *testing.T) {
 	r := conValor(api.RecetaVacia(), api.PasoContraste, 0.3)
@@ -81,19 +33,19 @@ func TestUnDeslizadorEsUnPaso(t *testing.T) {
 // TestLaProporcionEsEnPixeles repite los casos de proporcion.test.ts.
 func TestLaProporcionEsEnPixeles(t *testing.T) {
 	casi := func(a, b float64) bool { return math.Abs(a-b) < 1e-6 }
-	m := conProporcion(Marco{0, 0, 0.5, 0.5}, 1, 1000, 500, 0, 0)
+	m := conProporcion(Marco{0, 0, 0.5, 0.5}, 1, 1000, 500, 0, 0, soloLaFoto)
 	if !casi(m.W*1000, m.H*500) || !casi(m.W, 0.25) || !casi(m.H, 0.5) {
 		t.Errorf("un cuadrado en un lienzo de 1000×500 da %+v", m)
 	}
-	m = conProporcion(Marco{0.9, 0, 0.3, 0.9}, 1, 1000, 500, 0.9, 0)
+	m = conProporcion(Marco{0.9, 0, 0.3, 0.9}, 1, 1000, 500, 0.9, 0, soloLaFoto)
 	if m.X+m.W > 1+1e-9 || m.Y+m.H > 1+1e-9 || !casi(m.W*1000/(m.H*500), 1) {
 		t.Errorf("se sale del lienzo: %+v", m)
 	}
-	m = conProporcion(Marco{0.2, 0.2, 0.6, 0.6}, 1, 1000, 500, 0.8, 0.8)
+	m = conProporcion(Marco{0.2, 0.2, 0.6, 0.6}, 1, 1000, 500, 0.8, 0.8, soloLaFoto)
 	if !casi(m.X+m.W, 0.8) || !casi(m.Y+m.H, 0.8) {
 		t.Errorf("hacia arriba a la izquierda no queda pegado al ancla: %+v", m)
 	}
-	if m := (Marco{0.1, 0.1, 0.2, 0.2}); conProporcion(m, 0, 1000, 500, 0.1, 0.1) != m {
+	if m := (Marco{0.1, 0.1, 0.2, 0.2}); conProporcion(m, 0, 1000, 500, 0.1, 0.1, soloLaFoto) != m {
 		t.Error("una proporción absurda cambió el marco")
 	}
 }
@@ -107,7 +59,7 @@ func TestElLienzoPintaElColorDeLaReceta(t *testing.T) {
 		src.Pix[i], src.Pix[i+1], src.Pix[i+2], src.Pix[i+3] = 100, 100, 100, 255
 	}
 	l := NuevoLienzoEditor()
-	l.Poner(src, api.Receta{Version: 1, Pasos: []api.PasoReceta{paso(api.PasoExposicion, 1)}}, FondoCrema)
+	l.Poner(src, src.Rect.Size(), api.Receta{Version: 1, Pasos: []api.PasoReceta{paso(api.PasoExposicion, 1)}}, FondoCrema)
 	l.Resize(fyne.NewSize(40, 20))
 	img := pinta(t, 40, 20, l)
 	if got, quiero := px(img, 40, 20), (color.NRGBA{R: 200, G: 200, B: 200, A: 255}); !cerca(got, quiero) {

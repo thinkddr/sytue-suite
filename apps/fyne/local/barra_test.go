@@ -101,8 +101,8 @@ func TestLaBarraDeLaEdicionUsaLosBotonesDeUI(t *testing.T) {
 	l.AlExportar(func() (string, []byte, error) { return "nota.md", nil, nil })
 	comprobarMenuNube(t, w, botones[0], v, "Abrir de la nube…", "Guardar en la nube…", "Ajustes…")
 
-	// El Hub monta su propia barra (`cmd-local/hub`, func barra): con BotonDeBarra y BarraVentana.
-	ruta := filepath.Join("..", "cmd-local", "hub", "main.go")
+	// El Hub monta su propia barra (`local/apps/hub`, func barra): con BotonDeBarra y BarraVentana.
+	ruta := filepath.Join("apps", "hub", "ejecutar.go")
 	arbol, err := parser.ParseFile(token.NewFileSet(), ruta, nil, parser.SkipObjectResolution)
 	if err != nil {
 		t.Fatal(err)

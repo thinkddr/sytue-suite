@@ -15,6 +15,7 @@ import (
 
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/model"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/model/xlsmtest"
 )
 
 // escribirTexto cambia el contenido de un documento de Docus como lo haría el editor.
@@ -280,12 +281,12 @@ func TestImportacionRecortadaNoSeGuardaDeVuelta(t *testing.T) {
 	}
 }
 
-// TestUnLibroConAlgoQueNoSeGuardaNoSePisa: uno que cabe entero pero trae ajustes de impresión
-// (o macros, o imágenes) no se escribe encima ni aceptando la conversión: los perdería.
+// TestUnLibroConAlgoQueNoSeGuardaNoSePisa: uno que cabe entero pero trae imágenes en el encabezado
+// (o macros, o dibujos que no se leen) no se escribe encima ni aceptando la conversión: los perdería.
 func TestUnLibroConAlgoQueNoSeGuardaNoSePisa(t *testing.T) {
 	ctx := t.Context()
 	ruta := filepath.Join(t.TempDir(), "informe.xlsx")
-	datos := libroDe(t, 3, `<pageSetup orientation="landscape"/>`)
+	datos := libroDe(t, 3, `<legacyDrawingHF xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId9"/>`)
 	if err := os.WriteFile(ruta, datos, 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -307,6 +308,60 @@ func TestUnLibroConAlgoQueNoSeGuardaNoSePisa(t *testing.T) {
 	}
 	if _, err := b.GuardarEnFichero(ctx, a.Documento.ID, false); err != nil {
 		t.Fatalf("tras guardar como, Ctrl+S: %v", err)
+	}
+}
+
+// TestUnXlsmConservaSusMacros: se ancla, se guarda encima con las suyas y se puede seguir guardando.
+// Si se borra una hoja que tenía código no se escribe, y «Guardar como» no hace un .xlsm sin macros.
+func TestUnXlsmConservaSusMacros(t *testing.T) {
+	ctx := t.Context()
+	ruta := filepath.Join(t.TempDir(), "ventas.xlsm")
+	original := xlsmtest.Zip(xlsmtest.Partes())
+	if err := os.WriteFile(ruta, original, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b := abrir(t, t.TempDir(), "sheets")
+	a, err := b.AbrirFichero(ctx, ruta, false)
+	if err != nil || a.Fichero.Bloqueo != "" {
+		t.Fatalf("bloqueo %q (%v)", a.Fichero.Bloqueo, err)
+	}
+	id := a.Documento.ID
+	libro := contenido(t, b, id, "doc:sheet")
+	if strings.Contains(libro, `"lost"`) || !strings.Contains(libro, `"macros":true`) {
+		t.Fatal(libro)
+	}
+	_ = b.AceptarConversion(id)
+	for range 2 {
+		if _, err := b.GuardarEnFichero(ctx, id, false); err != nil {
+			t.Fatal(err)
+		}
+		if !xlsmtest.ConSusMacros(mustLeer(t, ruta)) {
+			t.Fatal("el .xlsm guardado no lleva sus macros")
+		}
+	}
+	if !bytes.Equal(mustLeer(t, strings.TrimSuffix(ruta, ".xlsm")+" (original).xlsm"), original) {
+		t.Error("no está la copia del original")
+	}
+	guardado := mustLeer(t, ruta)
+	base, err := b.DocumentContent(ctx, id, "doc:sheet")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sinUna := strings.Replace(libro, `"codeName":"Hoja2"`, `"codeName":"Hoja9"`, 1)
+	if _, err := b.SaveDocumentChecked(ctx, id, "doc:sheet", sinUna, base, api.DocDot{}, true); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := b.GuardarEnFichero(ctx, id, false); !errors.Is(err, ErrGuardadoBloqueado) || f.Bloqueo != BloqueoPerdidas {
+		t.Fatalf("sin una hoja con código: %+v, %v", f, err)
+	}
+	if !bytes.Equal(mustLeer(t, ruta), guardado) {
+		t.Fatal("el fichero se tocó")
+	}
+	if _, err := b.GuardarComo(ctx, id, filepath.Join(filepath.Dir(ruta), "otro.xlsm")); !errors.Is(err, ErrFormatoSinVuelta) {
+		t.Fatalf("un .xlsm nuevo: %v", err)
+	}
+	if _, err := b.GuardarComo(ctx, id, filepath.Join(filepath.Dir(ruta), "otro.xlsx")); err != nil {
+		t.Fatal(err)
 	}
 }
 

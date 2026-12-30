@@ -705,7 +705,7 @@ func (a *Asistente) recomendadas(v tema.Variante, rec []string, cw float32) (fyn
 	}
 	y += x0
 	// La caja va la primera, debajo de lo demás.
-	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja(), v), tema.Color("border", v), radioTarjeta())
+	caja := ui.NuevaCaja(tema.Color(ui.FondoHoja, v), tema.Color("border", v), radioTarjeta())
 	l.puestos = append([]puesto{{o: ui.DentroDeCaja(caja, ui.Margen{}, nil), w: cw, h: y}}, l.puestos...)
 	return l.objeto(y)
 }

@@ -325,7 +325,7 @@ export const mt: AppCatalog<typeof en> = {
   'files.doc.created': 'Id-dokument inħoloq.',
   'files.doc.createdWhere': "Issibu f'“Dokumenti”, fil-bar tal-ġenb.",
   'files.doc.failed': 'Id-dokument ma setax jinħoloq.',
-  'files.new.bases': 'Veduta ta’ Sytue Bases',
+  'files.new.bases': 'Veduta ta’ Sytue Dashboards',
   'files.bases.prompt':
     'Waħħal it-token ta’ konnessjoni għall-qari biss mogħtija lil Sytue Drive. Il-veduta tinħażen f’dan il-folder bħala CSV.',
   'files.bases.confirm': 'Esporta hawn',

@@ -62,7 +62,7 @@ func (b *Barra) botonesDeLectura() []fyne.CanvasObject {
 	for i, k := range clavesDePapel {
 		rotulos[i] = b.t(k)
 	}
-	elegir := selectorDeFranja(b.t("pdf.view.paper"), rotulos, int(p.papel), func(i int) { p.ponerPapel(papel(i)) }) //nolint:gosec // G115: es una de las tres opciones
+	elegir := ui.NuevoSelectorDeFranja(b.t("pdf.view.paper"), rotulos, int(p.papel), func(i int) { p.ponerPapel(papel(i)) }) //nolint:gosec // G115: es una de las tres opciones
 	out := append(make([]fyne.CanvasObject, 0, 8),
 		b.pista(columna, b.t("pdf.view.reflow")+". "+b.t("pdf.view.reflow.help")),
 		b.conPista(girar), b.conPista(bajar), b.conPista(leer), b.conPista(presentar), b.conPista(comentarios),
@@ -75,7 +75,7 @@ func (b *Barra) botonesDeLectura() []fyne.CanvasObject {
 	for i, k := range clavesDeDivision {
 		formas[i] = b.t(k)
 	}
-	dividir := selectorDeFranja(b.t("pdf.view.split"), formas, int(p.division), func(i int) { p.dividir(division(i)) }) //nolint:gosec // G115: es una de las que se ofrecen
+	dividir := ui.NuevoSelectorDeFranja(b.t("pdf.view.split"), formas, int(p.division), func(i int) { p.dividir(division(i)) }) //nolint:gosec // G115: es una de las que se ofrecen
 	return append(out, b.pista(dividir, b.t("pdf.view.split")+". "+b.t("pdf.view.split.help")))
 }
 

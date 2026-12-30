@@ -7,7 +7,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"runtime"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -19,7 +18,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/local/avisos"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/copia"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/cuentas"
-	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/novedades"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/nube"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
@@ -60,6 +59,9 @@ func (l *App) instalarPortero() {
 	})
 	// Correo y mensajería: lo que guardan Mail y Rooms (cuentas).
 	l.Red.Fuente(l.Cuentas.Destinos)
+	// La última versión publicada, solo si la persona ha encendido la actualización automática.
+	l.Novedades = novedades.Abrir(l.Espacio.Ajuste("novedades.json"), l.Espacio.Rutas.Cache)
+	l.Red.Fuente(l.Novedades.Destinos)
 
 	l.IA.HTTP = &http.Client{Transport: l.Red.Transporte(red.IA), Timeout: 125 * time.Second}
 	l.Nube.HTTP = &http.Client{Transport: l.Red.Transporte(red.Nube), Timeout: 60 * time.Second}
@@ -75,42 +77,50 @@ func (l *App) prepararCopia() {
 }
 
 func (l *App) prepararAvisos() {
-	var s avisos.Sistema
-	switch runtime.GOOS {
-	case "windows":
-		s = avisos.Windows{AppID: l.A.Metadata().ID}
-	case "darwin", "ios", "android":
-		s = avisosFyne{l.A}
-	default:
-		// Linux y el resto: un reloj del proceso, que avisa por el aviso del sistema (con
-		// clic que abre el elemento) mientras la app siga abierta.
-		s = &avisos.Temporizador{Avisar: l.avisarAhora}
+	// En Linux, un reloj del proceso, que avisa por el aviso del sistema (con clic que abre el
+	// elemento) mientras la app siga abierta.
+	var s avisos.Sistema = &avisos.Temporizador{Avisar: l.avisarAhora}
+	if avisos.HayDelSistema() {
+		m := l.A.Metadata()
+		s = avisosDelSistema{a: l.A, DelSistema: avisos.DelSistema{
+			AppID: m.ID, Nombre: m.Name, Posponer: l.T("shell.os.snooze"), Minutos: avisos.MinutosPosponer,
+			Canal: avisos.CanalRecordatorios(l.T("shell.os.reminders")), Exacto: l.Producto == "calendar",
+		}}
 	}
 	l.Avisos = avisos.Abrir(l.Espacio.Ajuste("avisos-"+l.Producto+".json"), s)
 }
 
-// avisosFyne es el [avisos.Sistema] del `ScheduleNotification` de Fyne: en macOS e iOS
-// `UNUserNotificationCenter`, en Android `AlarmManager`.
-type avisosFyne struct{ a fyne.App }
-
-func (f avisosFyne) Programar(_ string, a avisos.Aviso) (string, error) {
-	return anfitrion.ProgramarAviso(f.a, a.Titulo, a.Cuerpo, a.Cuando)
+// avisosDelSistema quita además los que dejó programados una versión anterior con el
+// `ScheduleNotification` de Fyne, cuyo identificador no es una etiqueta de las nuestras: sin
+// quitarlos, el recordatorio sonaría dos veces.
+type avisosDelSistema struct {
+	avisos.DelSistema
+	a fyne.App
 }
 
-func (f avisosFyne) Cancelar(id string) error { return anfitrion.CancelarAviso(f.a, id) }
+func (s avisosDelSistema) Cancelar(id string) error {
+	if !avisos.EsEtiqueta(id) {
+		return anfitrion.CancelarAviso(s.a, id)
+	}
+	return s.DelSistema.Cancelar(id)
+}
 
 func (l *App) avisarAhora(a avisos.Aviso) {
+	l.avisar(a.Titulo, a.Cuerpo, func() {
+		if a.Enlace != "" {
+			fyne.Do(func() { l.recibirTexto(a.Enlace) })
+		}
+	})
+}
+
+// avisar enseña un aviso del sistema; alPulsar se llama en su propia rutina.
+func (l *App) avisar(titulo, cuerpo string, alPulsar func()) {
 	m := l.A.Metadata()
 	err := escritorio.Avisar(escritorio.Aviso{
-		ID: m.ID, Nombre: m.Name, Esquema: espacio.Esquema(l.Producto), Titulo: a.Titulo, Cuerpo: a.Cuerpo,
-		AlPulsar: func() {
-			if a.Enlace != "" {
-				fyne.Do(func() { l.recibirTexto(a.Enlace) })
-			}
-		},
+		ID: m.ID, Nombre: m.Name, Esquema: api.EsquemaOfficeInstalado(l.Producto), Titulo: titulo, Cuerpo: cuerpo, AlPulsar: alPulsar,
 	})
 	if err != nil {
-		anfitrion.AvisoDeRespaldo(l.A, a.Titulo, a.Cuerpo)
+		anfitrion.AvisoDeRespaldo(l.A, titulo, cuerpo)
 	}
 }
 
@@ -181,6 +191,7 @@ func (l *App) alArrancar() {
 	l.arrancada = true
 	l.mu.Unlock()
 	l.vaciarPendientes()
+	l.seguirNovedades()
 }
 
 // vaciarPendientes entrega, si ya se puede, los elementos y enlaces que esperan.
@@ -219,7 +230,7 @@ var errSinApp = errors.New("local: la app de Sytue Office no está instalada")
 func AbrirEn(a fyne.App, producto, ruta string) error {
 	if producto != "" {
 		err := errSinApp
-		if hay, sabido := hayAppPara(api.EsquemaOffice + producto); hay || !sabido {
+		if hay, sabido := HayApp(producto); hay || !sabido {
 			err = api.AbrirFicheroEnOffice(a, producto, storage.NewFileURI(ruta).String())
 		}
 		if err == nil {
@@ -237,7 +248,11 @@ func (l *App) AbrirEn(producto, ruta string) error { return AbrirEn(l.A, product
 // móvil, un Linux sin `xdg-mime`), sabido es false y quien pregunta la da por instalada,
 // como AbrirEn. Puede lanzar un proceso: fuera del hilo de la interfaz.
 func HayApp(producto string) (hay, sabido bool) {
-	return hayAppPara(api.EsquemaOffice + producto)
+	esquema := api.EsquemaOfficeInstalado(producto)
+	if vaDentro(esquema) {
+		return true, true
+	}
+	return hayAppPara(esquema)
 }
 
 // AbrirEnlace da al sistema un enlace a otra app de Sytue Office

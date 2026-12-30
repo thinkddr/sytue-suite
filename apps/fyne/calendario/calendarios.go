@@ -333,7 +333,7 @@ func (a *App) formularioSuscripcion() {
 	muestras := nuevasMuestras(p, color, false, func(hex string) { color = hex })
 	filas := []fyne.CanvasObject{
 		ui.NuevoParrafo(p.t("subscribe.intro", nil), tema.TextoSM, ui.Normal, "text-muted", v),
-		ui.FlujoDatos(p.T, "", []string{"events"}, nil, true, a.abrirPolitica, ui.AnchoCuerpoTalla(ui.DialogoSM, lienzo.Size())),
+		ui.FlujoDatos(p.T, "", []string{"events"}, nil, true, a.abrirPolitica, ui.AnchoCuerpoTalla(ui.DialogoSM, ui.AreaUtil(lienzo))),
 		gEnlace.c, ui.GrupoCampo(p.t("subscribe.name", nil), false, nombre, "", ""),
 		container.New(ui.Columna{Hueco: tema.Espacio(1.5)}, alto(rotuloFuerte(p.t("common.colour", nil)), tema.TextoSM.Linea), muestras),
 	}

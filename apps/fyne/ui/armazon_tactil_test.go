@@ -18,7 +18,6 @@ import (
 // El teléfono y la tablet conservan la selección, el ancho manual del panel y el
 // retorno físico al girar entre retrato (< 768) y paisaje (≥ 768).
 func TestElMenuTactilConservaColumnasEstadoYFocoAlGirar(t *testing.T) {
-	enMarco(t)
 	sinAnimacionDelMenu(t)
 	t.Cleanup(TactilDePrueba(true))
 	for _, ciclo := range []struct {
@@ -61,7 +60,6 @@ func TestElMenuTactilConservaColumnasEstadoYFocoAlGirar(t *testing.T) {
 					a.Resize(tam)
 					a.Refresh()
 					b := a.barraMovil().(*BarraMovil)
-					r := test.WidgetRenderer(a).(*armazonRenderer)
 
 					if tam.Width < Estrecho {
 						if !b.Visible() || !b.EnDetalle || b.AlVolver == nil || b.boton.Icono != iconos.ChevronIzquierda {
@@ -72,9 +70,8 @@ func TestElMenuTactilConservaColumnasEstadoYFocoAlGirar(t *testing.T) {
 						}
 						alto := tam.Height - AltoBarraMovil
 						if a.Panel.Visible() || !fuera.Visible() ||
-							fuera.Position() != fyne.NewPos(0, AltoBarraMovil) || fuera.Size() != fyne.NewSize(tam.Width, alto) ||
-							r.marco.hoja.Position() != fyne.NewPos(0, AltoBarraMovil) || r.marco.hoja.Size() != fyne.NewSize(tam.Width, alto) {
-							t.Fatalf("%v: el detalle móvil no ocupa la hoja completa bajo la barra", tam)
+							fuera.Position() != fyne.NewPos(0, AltoBarraMovil) || fuera.Size() != fyne.NewSize(tam.Width, alto) {
+							t.Fatalf("%v: el detalle móvil no ocupa todo lo de debajo de la barra", tam)
 						}
 
 						a.AbrirCajon()
@@ -100,8 +97,7 @@ func TestElMenuTactilConservaColumnasEstadoYFocoAlGirar(t *testing.T) {
 						if b.Visible() {
 							t.Fatalf("%v: la barra móvil sigue visible en ancho", tam)
 						}
-						separa := tema.Forma("sheet-gap")
-						hoja := tam.Width - tema.AnchoLateral - separa
+						hoja := tam.Width - tema.AnchoLateral
 						anchoPanel := AcotarAnchoPanel(600, hoja)
 						anchoDetalle := hoja - anchoPanel
 						if !a.Menu.Visible() || a.Menu.Position() != fyne.NewPos(0, 0) || a.Menu.Size() != fyne.NewSize(tema.AnchoLateral, tam.Height) {
@@ -128,40 +124,35 @@ func TestElMenuTactilConservaColumnasEstadoYFocoAlGirar(t *testing.T) {
 	}
 }
 
-func TestElMenuDeEscritorioConservaMarcoYCarril(t *testing.T) {
+func TestElMenuDeEscritorioConservaSuDisposicion(t *testing.T) {
 	sinAnimacionDelMenu(t)
 	t.Cleanup(TactilDePrueba(false))
-	t.Cleanup(tema.FormaDeLosGuardianes)
-	for _, forma := range []string{"marco", "carril"} {
-		for _, conCarril := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/carrilIconos=%v", forma, conCarril), func(t *testing.T) {
-				tema.ElegirForma(forma)
-				a := NuevoArmazon(contenidoDePrueba())
-				a.Menu = NuevoLateral("Navegación", nil)
-				a.Panel = contenidoDePrueba()
-				x := a.Menu.MinSize().Width
-				if conCarril {
-					carril := contenidoDePrueba()
-					carril.SetMinSize(fyne.NewSize(64, 0))
-					a.Carril, x = carril, 64
+	for _, conCarril := range []bool{false, true} {
+		t.Run(fmt.Sprintf("carrilIconos=%v", conCarril), func(t *testing.T) {
+			a := NuevoArmazon(contenidoDePrueba())
+			a.Menu = NuevoLateral("Navegación", nil)
+			a.Panel = contenidoDePrueba()
+			x := a.Menu.MinSize().Width
+			if conCarril {
+				carril := contenidoDePrueba()
+				carril.SetMinSize(fyne.NewSize(64, 0))
+				a.Carril, x = carril, 64
+			}
+			a.Resize(fyne.NewSize(1024, 768))
+			a.Refresh()
+			panel, detalle := a.Panel.Size(), a.Contenido.Size()
+			if a.barra.Visible() || a.Menu.Visible() == conCarril ||
+				a.Panel.Position().X != x || a.Contenido.Position().X != x+panel.Width ||
+				detalle.Width != 1024-x-panel.Width {
+				t.Fatal("el menú móvil cambió la disposición del escritorio")
+			}
+			if conCarril {
+				a.AbrirCajon()
+				if !a.Menu.Visible() || a.Panel.Size() != panel || a.Contenido.Size() != detalle || a.Panel.Position().X != x {
+					t.Fatal("el cajón del carril de iconos ha desplazado o encogido las columnas")
 				}
-				a.Resize(fyne.NewSize(1024, 768))
-				a.Refresh()
-				separa := a.separacionHoja(false)
-				panel, detalle := a.Panel.Size(), a.Contenido.Size()
-				if a.barra.Visible() || a.Menu.Visible() == conCarril ||
-					a.Panel.Position().X != x || a.Contenido.Position().X != x+panel.Width ||
-					detalle.Width != 1024-x-panel.Width-separa {
-					t.Fatal("el menú móvil cambió la disposición del escritorio")
-				}
-				if conCarril {
-					a.AbrirCajon()
-					if !a.Menu.Visible() || a.Panel.Size() != panel || a.Contenido.Size() != detalle || a.Panel.Position().X != x {
-						t.Fatal("el cajón del carril de iconos ha desplazado o encogido las columnas")
-					}
-					a.CerrarCajon()
-				}
-			})
-		}
+				a.CerrarCajon()
+			}
+		})
 	}
 }

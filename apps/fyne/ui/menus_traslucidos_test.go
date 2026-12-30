@@ -28,54 +28,50 @@ func TestLosPanelesTraslucidosTapanElContenidoDeDebajo(t *testing.T) {
 	t.Cleanup(func() {
 		tema.Elegir("")
 		tema.ElegirColor("")
-		tema.ElegirForma("")
 		fyne.CurrentApp().Settings().SetTheme(tema.Sytue{})
 	})
-	for _, forma := range []string{"marco", "carril"} {
-		tema.ElegirForma(forma)
-		for _, paleta := range []string{"petroleo", "cobalto"} {
-			tema.ElegirColor(paleta)
-			for _, caso := range []struct {
-				nombre string
-				crear  func() fyne.CanvasObject
-			}{
-				{"menú", func() fyne.CanvasObject {
-					return NuevoMenu(NuevoElementoMenu("Abrir", iconos.Ninguno, nil))
-				}},
-				{"popover", func() fyne.CanvasObject {
-					e := &Emergente{contenido: canvas.NewRectangle(color.NRGBA{}), relleno: RellenoPopover}
-					e.ExtendBaseWidget(e)
-					return e
-				}},
-				{"selector", func() fyne.CanvasObject {
-					return NuevoSelector([]string{"Una opción", "Otra opción"}, nil).lista()
-				}},
-			} {
-				panel := caso.crear()
-				panel.Resize(fyne.NewSize(320, 100))
-				for _, debajo := range []color.NRGBA{{R: 255, A: 255}, {B: 255, A: 255}} {
-					img := pintaSobre(t, debajo, 320, 100, panel)
-					got := px(img, int(280*escala), int(90*escala))
-					if want := tema.Color("menu-surface", tema.Translucido); !cerca(got, want) {
-						t.Errorf("%s/%s/%s sobre %v pinta %v; el papel opaco es %v", forma, paleta, caso.nombre, debajo, got, want)
+	for _, paleta := range []string{"petroleo", "cobalto"} {
+		tema.ElegirColor(paleta)
+		for _, caso := range []struct {
+			nombre string
+			crear  func() fyne.CanvasObject
+		}{
+			{"menú", func() fyne.CanvasObject {
+				return NuevoMenu(NuevoElementoMenu("Abrir", iconos.Ninguno, nil))
+			}},
+			{"popover", func() fyne.CanvasObject {
+				e := &Emergente{contenido: canvas.NewRectangle(color.NRGBA{}), relleno: RellenoPopover}
+				e.ExtendBaseWidget(e)
+				return e
+			}},
+			{"selector", func() fyne.CanvasObject {
+				return NuevoSelector([]string{"Una opción", "Otra opción"}, nil).lista()
+			}},
+		} {
+			panel := caso.crear()
+			panel.Resize(fyne.NewSize(320, 100))
+			for _, debajo := range []color.NRGBA{{R: 255, A: 255}, {B: 255, A: 255}} {
+				img := pintaSobre(t, debajo, 320, 100, panel)
+				got := px(img, int(280*escala), int(90*escala))
+				if want := tema.Color("menu-surface", tema.Translucido); !cerca(got, want) {
+					t.Errorf("%s/%s sobre %v pinta %v; el papel opaco es %v", paleta, caso.nombre, debajo, got, want)
+				}
+				// El CI deja una muestra representativa junto a los retratos del
+				// cromo, con el mismo prefijo de TestRetratoDeLaBarraConElLateral.
+				if base != "" && paleta == "petroleo" && caso.nombre == "selector" && debajo.R == 255 {
+					nombre := base + "-menu-traslucido.png"
+					f, err := os.Create(nombre)
+					if err != nil {
+						t.Fatal(err)
 					}
-					// El CI deja una muestra representativa junto a los retratos del
-					// cromo, con el mismo prefijo de TestRetratoDeLaBarraConElLateral.
-					if base != "" && forma == "marco" && paleta == "petroleo" && caso.nombre == "selector" && debajo.R == 255 {
-						nombre := base + "-menu-traslucido-marco.png"
-						f, err := os.Create(nombre)
-						if err != nil {
-							t.Fatal(err)
-						}
-						if err := png.Encode(f, img); err != nil {
-							_ = f.Close()
-							t.Fatal(err)
-						}
-						if err := f.Close(); err != nil {
-							t.Fatal(err)
-						}
-						t.Logf("pintor=software menú=selector modo=traslucido forma=marco escala=%g captura=%s", escala, nombre)
+					if err := png.Encode(f, img); err != nil {
+						_ = f.Close()
+						t.Fatal(err)
 					}
+					if err := f.Close(); err != nil {
+						t.Fatal(err)
+					}
+					t.Logf("pintor=software menú=selector modo=traslucido escala=%g captura=%s", escala, nombre)
 				}
 			}
 		}

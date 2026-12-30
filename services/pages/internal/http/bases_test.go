@@ -49,7 +49,7 @@ func TestTablaDesdeBasesExigeAdminYTokenDeConexion(t *testing.T) {
 		}
 	}
 	if llamadas != 0 {
-		t.Errorf("salieron %d peticiones hacia Sytue Bases", llamadas)
+		t.Errorf("salieron %d peticiones hacia Sytue Dashboards", llamadas)
 	}
 }
 

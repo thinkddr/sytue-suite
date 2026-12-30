@@ -14,7 +14,7 @@ import (
 )
 
 // abrirLocal abre el repositorio de Calendar, sin tocarlo, sobre el puerto en claro de
-// Sytue Office (apps/nucleo/local/almacen), como hace `cmd-local/calendar`.
+// Sytue Office (apps/nucleo/local/almacen), como hace `local/apps/calendar`.
 func abrirLocal(t *testing.T, dir string) (*calendar.Repository, func()) {
 	t.Helper()
 	rec, err := almacen.Abrir(context.Background(), dir, "calendar", "instalacion-1")

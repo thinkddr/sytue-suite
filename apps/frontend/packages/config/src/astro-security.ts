@@ -118,7 +118,8 @@ export function hashDeScript(texto: string): `sha256-${string}` {
  * `self` por defecto (portapapeles, pantalla completa…): repetir el defecto no
  * añade nada y sí invita a equivocarse.
  *
- * Rooms es la excepción y lo declara: ver `SYTUE_PERMISSIONS_POLICY_ROOMS`.
+ * Rooms y Diapos son la excepción y lo declaran: ver `SYTUE_PERMISSIONS_POLICY_ROOMS`
+ * y `SYTUE_PERMISSIONS_POLICY_DIAPOS`.
  */
 export const SYTUE_PERMISSIONS_POLICY = [
   'accelerometer=()',
@@ -155,6 +156,16 @@ export const SYTUE_PERMISSIONS_POLICY_ROOMS = [
   'serial=()',
   'usb=()',
 ].join(', ');
+
+/**
+ * Diapos graba la narración de una presentación: el micrófono, solo para su propio origen.
+ * Es la de la casa con esa única puerta abierta; el navegador pide permiso a la persona
+ * cuando pulsa grabar, nunca antes.
+ */
+export const SYTUE_PERMISSIONS_POLICY_DIAPOS = SYTUE_PERMISSIONS_POLICY.replace(
+  'microphone=()',
+  'microphone=(self)',
+);
 
 /**
  * Cabeceras de seguridad de navegador para las superficies SSR (las nueve apps

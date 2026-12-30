@@ -6,7 +6,7 @@
 # pintor de software de los tests), las recorre y guarda capturas.
 #
 #   apps/fyne/scripts/ventana-real.sh [--x11|--wayland] [--sin-sesion] [--salida DIR]
-#                                     [--bin DIR] [--color COLOR] [--forma FORMA]
+#                                     [--bin DIR] [--color COLOR]
 #                                     [--escribe] [--alto N] [--menu-cuenta]
 #                                     [--idioma-y Y] [--pasos-en MODO] [app…]
 #   apps/fyne/scripts/ventana-real.sh --aros [--salida DIR]
@@ -22,13 +22,12 @@
 # menú; cada `foto` es una captura) y después la pantalla de inicio a 1280 y a 360, en
 # claro, en oscuro y en traslúcido. Con `--sin-sesion` no entra: es lo que ve quien aún
 # no ha iniciado sesión. Con `--color cobalto` las capturas salen en ese color de la
-# suite, que es un eje aparte del tema (sin él, el de la casa); con `--forma carril`, en
-# esa forma (sin él, Marco, que es la de la casa).
+# suite, que es un eje aparte del tema (sin él, el de la casa).
 #
 # NO ESCRIBE NADA. Las apps corren con `SYTUE_SOLO_LECTURA=1`: cortan antes de la red toda
 # petición que no sea leer (`apps/fyne/sesion/conexion.go`). El recorrido va con la cuenta
-# de auditoría CONTRA PRODUCCIÓN y pulsa en coordenadas fijas: el 2026-10-05, con la forma
-# Marco recién puesta, una coordenada desplazada cayó en «Nueva nota», y los tres editores
+# de auditoría CONTRA PRODUCCIÓN y pulsa en coordenadas fijas: el 2026-10-05, tras un
+# cambio de disposición, una coordenada desplazada cayó en «Nueva nota», y los tres editores
 # creaban un documento de plantilla en cada tirada, por diseño. Hubo que borrarlos a mano.
 # Ahora un clic puede acabar en cualquier botón y no pasa nada. Los pasos que NECESITAN
 # escribir —abrir un editor desde su plantilla— van marcados con `!` y solo corren con
@@ -109,7 +108,7 @@ FYNE="$(cd "$(dirname "$0")/.." && pwd)"
 # dentro de su sesión de D-Bus (más abajo) y solo repite el modo, la salida y las apps.
 modo=x11 sesion=si escribe="${VENTANA_ESCRIBE:-no}" ALTO="${VENTANA_ALTO:-744}" cuenta="${VENTANA_CUENTA:-no}" idiomaY="${VENTANA_IDIOMA_Y:-}"
 pasosEn="${VENTANA_PASOS_EN:-claro}" aros=no
-SALIDA="${TMPDIR:-/tmp}/ventana-real" BIN="" COLOR="${VENTANA_COLOR:-}" FORMA="${VENTANA_FORMA:-}"
+SALIDA="${TMPDIR:-/tmp}/ventana-real" BIN="" COLOR="${VENTANA_COLOR:-}"
 apps=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -119,7 +118,6 @@ while [ $# -gt 0 ]; do
   --salida) SALIDA="$2"; shift ;;
   --bin) BIN="$2"; shift ;;
   --color) COLOR="$2"; shift ;;
-  --forma) FORMA="$2"; shift ;;
   --escribe) escribe=si ;;
   --alto) ALTO="$2"; shift ;;
   --menu-cuenta) cuenta=si ;;
@@ -189,7 +187,7 @@ fi
 # El llavero: Secret Service en una sesión de D-Bus propia, desbloqueado con una clave
 # de usar y tirar. Es donde `apps/nucleo/auth` guarda la sesión que comparten las quince.
 if [ -z "${VENTANA_DBUS:-}" ]; then
-  export VENTANA_DBUS=1 VENTANA_COLOR="$COLOR" VENTANA_FORMA="$FORMA" \
+  export VENTANA_DBUS=1 VENTANA_COLOR="$COLOR" \
     VENTANA_ESCRIBE="$escribe" VENTANA_ALTO="$ALTO" VENTANA_CUENTA="$cuenta" VENTANA_IDIOMA_Y="$idiomaY" \
     VENTANA_PASOS_EN="$pasosEn"
   sin=()
@@ -274,7 +272,7 @@ fi
 DISPLAY=${DISPLAY:-} glxinfo -B 2>/dev/null | grep -E 'renderer string|version string' >"$SALIDA/$modo/gl.txt" || true
 
 # --- Una app ---------------------------------------------------------------------------
-tema() { printf '{"tema":"%s","color":"%s","forma":"%s"}\n' "$1" "$COLOR" "$FORMA" >"$XDG_CONFIG_HOME/sytue/ajustes.json"; sleep 3; } # la vigila cada 2 s
+tema() { printf '{"tema":"%s","color":"%s"}\n' "$1" "$COLOR" >"$XDG_CONFIG_HOME/sytue/ajustes.json"; sleep 3; } # la vigila cada 2 s
 # Una ventana es su id de X11 o, en sway, el pid de la app: sway la coloca en 0,0, así que
 # las coordenadas de los pasos valen igual en los dos.
 ventana() { # <pid> → id
@@ -347,8 +345,7 @@ escribir() { # <ventana> <texto>
 }
 # pasos <app> — el recorrido, a 1280 × 744, en líneas `orden argumentos`. Las coordenadas
 # son de la ventana y salen de las capturas de la tirada anterior; si una pantalla se
-# mueve, se ve en la foto siguiente, que sale mal. `app@forma` es un paso de esa forma
-# nada más: en la otra, lo que hay en esas coordenadas es otra cosa.
+# mueve, se ve en la foto siguiente, que sale mal.
 #
 # Lo de Mail tras abrir el primer correo (que es el hilo VUELTO de Pospuestos, arriba de
 # Recibidos con su reloj): el menú del reloj, la carpeta «Pospuestos» y su hilo con la
@@ -356,11 +353,13 @@ escribir() { # <ventana> <texto>
 # con la suya; en los dos, «Más acciones». Esos tres hilos los deja la siembra. Lo de la
 # paleta (⌘K): en el Hub, la búsqueda en Sytue One desde dos letras, las flechas e Intro
 # (lo que abre queda en `abiertas.txt`); en el ERP, sus capas `erp:vistas`, `erp` y
-# `erp:registros`. Coordenadas medidas con el driver de Fyne en Marco a 1280 × 744 (la
+# `erp:registros`. Coordenadas medidas con el driver de Fyne a 1280 × 744 ANTES de que
+# Carril fuera la única forma (ADR 0104) y sin volver a medir: si un clic cae en otro
+# sitio, es esto (la
 # fila 450,233; el buscador 373,128; «Pospuestos» y «Recibidos» del lateral 130,293 y
 # 130,253; el reloj y «Más acciones» del lector 904,177 y 976,177).
 pasos() {
-  awk -v app="$1" -v escribe="$escribe" -v forma="${FORMA:-marco}" '$1 == app || $1 == "*" || $1 == app "@" forma || (escribe == "si" && $1 == app "!") { $1 = ""; print substr($0, 2) }' <<'FIN'
+  awk -v app="$1" -v escribe="$escribe" '$1 == app || $1 == "*" || (escribe == "si" && $1 == app "!") { $1 = ""; print substr($0, 2) }' <<'FIN'
 * foto inicio
 mail clic 450 233
 mail espera 3
@@ -464,24 +463,8 @@ certipdf foto pdf
 bases clic 640 252
 bases espera 3
 bases foto base-abierta
-hub@marco clic 605 172
-hub@marco foto mas
-hub@marco tecla Down
-hub@marco foto mas-flecha
-hub@marco tecla Escape
-hub@marco foto mas-escape
 hub rueda 640 400
 hub foto accesos
-mail clic 1243 22
-mail clic 1221 499
-mail espera 4
-mail foto forma-carril
-mail clic 1179 499
-mail espera 4
-mail foto forma-marco
-mail clic 1111 499
-mail espera 4
-mail tecla Escape
 * clic 1243 22
 * foto menu-cuenta
 * tecla Down

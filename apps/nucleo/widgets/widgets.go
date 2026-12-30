@@ -7,6 +7,7 @@
 package widgets
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -160,6 +161,9 @@ type Snapshot struct {
 	Counters   []Counter     `json:"counters"`
 	Items      []Item        `json:"items,omitempty"`
 	Calendar   *CalendarGrid `json:"calendar,omitempty"`
+	// CalendarNext es la rejilla del mes siguiente, solo cuando el snapshot puede seguir
+	// a la vista ya en él (Rejilla): sin ella, el día 1 amanecía sin un punto.
+	CalendarNext *CalendarGrid `json:"calendar_next,omitempty"`
 	// SoloConLaApp (`app_only`): lo publicado salió del repositorio privado del
 	// dispositivo (el Drive de la bóveda o de Matrix, una app de registros en Matrix), que
 	// solo se puede releer con la app abierta: sin ella no hay clave (fuentes.Privada). Ya
@@ -213,6 +217,7 @@ type Detail struct {
 	Counters     []Counter
 	Items        []Item
 	Calendar     *CalendarGrid
+	CalendarNext *CalendarGrid
 	SoloConLaApp bool
 }
 
@@ -477,9 +482,9 @@ type Scope struct{ generation string }
 // change before another process has adopted the corresponding identity.
 func Capture(adoptedEpoch string) Scope { return Scope{generation: adoptedEpoch} }
 
-// vigente: la época capturada es la actual y el entorno deja enseñar (Entorno.permite).
+// vigente: la época capturada es la que el entorno deja enseñar (Entorno.generacion).
 func (s Scope) vigente(e Entorno) bool {
-	return s.generation != "" && e.Epoca == s.generation && e.permite()
+	return s.generation != "" && s.generation == e.generacion()
 }
 
 // Entorno es lo que un lector comprueba FUERA del snapshot antes de enseñarlo. Es el
@@ -497,10 +502,21 @@ type Entorno struct {
 	Cerrada bool
 	// Bloqueo: la persona pidió el bloqueo de la suite.
 	Bloqueo bool
+	// Equipo es la época de este equipo sin cuenta (`equipo.epoca`), "" con cuenta. Si la
+	// hay, manda ella y lo de la sesión no cuenta: sin cuenta no hay marca que confirmar ni
+	// cierre, y el bloqueo de la suite, que es de la sesión, no lo tienen esas apps.
+	Equipo string
 }
 
-func (e Entorno) permite() bool {
-	return !e.Bloqueo && !e.Cerrada && e.Epoca != "" && e.Marca != "" && e.Confirmada == e.Marca
+// generacion es la única época cuyos snapshots se pueden enseñar, "" si ninguno.
+func (e Entorno) generacion() string {
+	switch {
+	case e.Equipo != "":
+		return e.Equipo
+	case !e.Bloqueo && !e.Cerrada && e.Marca != "" && e.Confirmada == e.Marca:
+		return e.Epoca
+	}
+	return ""
 }
 
 // entornoActual lee el entorno del disco (y, en Android con el broker, del broker).
@@ -512,7 +528,7 @@ func entornoActual() (Entorno, error) {
 	state := ajustes.Leer()
 	return Entorno{
 		Epoca: state.Epoca, Confirmada: state.EpocaConfirmada, Marca: state.Sesion,
-		Cerrada: hayCierre(dir), Bloqueo: state.Bloqueo,
+		Cerrada: hayCierre(dir), Bloqueo: state.Bloqueo, Equipo: state.Equipo,
 	}, nil
 }
 
@@ -743,7 +759,8 @@ func escribirDetalle(ctx context.Context, bundle, seccion, product string, scope
 		return false, ErrSinLector
 	}
 	if !api.EsProducto(product) || age <= 0 || age > MaxAge ||
-		!validCounters(detail.Counters) || !validItems(detail.Items) || !validCalendar(detail.Calendar) {
+		!validCounters(detail.Counters) || !validItems(detail.Items) ||
+		!validCalendar(detail.Calendar) || !validCalendar(detail.CalendarNext) {
 		return false, ErrInvalid
 	}
 	destination, err := rutaSnapshot(bundle, seccion)
@@ -773,7 +790,7 @@ func escribirDetalle(ctx context.Context, bundle, seccion, product string, scope
 	s := Snapshot{
 		Version:    Version,
 		Product:    product,
-		Generation: entorno.Epoca,
+		Generation: scope.generation,
 		UpdatedAt:  now.Unix(),
 		ExpiresAt:  now.Add(age).Unix(),
 		Active:     true,
@@ -781,6 +798,7 @@ func escribirDetalle(ctx context.Context, bundle, seccion, product string, scope
 		Items:      slices.Clone(detail.Items),
 		Calendar:   cloneCalendar(detail.Calendar),
 
+		CalendarNext: cloneCalendar(detail.CalendarNext),
 		SoloConLaApp: detail.SoloConLaApp,
 	}
 	data, err := json.Marshal(s)
@@ -800,6 +818,7 @@ func (s Snapshot) reusable(product string, e Entorno, detail Detail, now time.Ti
 		slices.Equal(s.Counters, detail.Counters) &&
 		slices.Equal(s.Items, detail.Items) &&
 		equalCalendar(s.Calendar, detail.Calendar) &&
+		equalCalendar(s.CalendarNext, detail.CalendarNext) &&
 		s.SoloConLaApp == detail.SoloConLaApp &&
 		s.ExpiresAt <= now.Add(age).Unix() &&
 		s.UpdatedAt > now.Add(-RenovarTras).Unix() &&
@@ -810,12 +829,13 @@ func (s Snapshot) reusable(product string, e Entorno, detail Detail, now time.Ti
 // Counters and items are hidden for expired, future-dated, locked, closed, unconfirmed,
 // mismatched or oversized snapshots.
 func (s Snapshot) Visible(e Entorno, now time.Time) bool {
-	return e.permite() && s.Active && s.Version == Version && api.EsProducto(s.Product) &&
-		s.Generation == e.Epoca &&
+	return s.Generation != "" && s.Generation == e.generacion() &&
+		s.Active && s.Version == Version && api.EsProducto(s.Product) &&
 		s.UpdatedAt <= now.Unix()+5 && s.UpdatedAt > 0 &&
 		s.ExpiresAt > now.Unix() && s.ExpiresAt > s.UpdatedAt &&
 		s.ExpiresAt-s.UpdatedAt <= int64(MaxAge/time.Second) &&
-		validCounters(s.Counters) && validItems(s.Items) && validCalendar(s.Calendar)
+		validCounters(s.Counters) && validItems(s.Items) &&
+		validCalendar(s.Calendar) && validCalendar(s.CalendarNext)
 }
 
 // Rancio dice si el lector tiene que decir de cuándo es el dato («Actualizado hace X»):
@@ -833,10 +853,37 @@ func (s Snapshot) PideAbrir(now time.Time) bool {
 	return s.SoloConLaApp && s.Rancio(now)
 }
 
-// Vigentes son los elementos que siguen valiendo a `now`, para un snapshot ya Visible.
-// Solo Calendar los recorta: quita los eventos que ya terminaron. Es la misma regla que
-// la Fuente de Calendar al publicar (fuentes/calendar.go), y la misma en Swift
-// (SytueWidgetTimeline.vigentes) y en Java (WidgetSnapshot.vigentes), que la prueban
+// ContadoresVigentes son los contadores que se pueden enseñar a `now`: todos menos los
+// eventos de hoy (`events`, de One) cuando hoy ya es otro día. Los de ayer no dicen nada de
+// hoy, y sin él tampoco se puede decir «Nada en la agenda para hoy». La misma regla en Swift
+// y en Java (testdata/contrato.tsv, casos `contador`).
+func (s Snapshot) ContadoresVigentes(now time.Time) []Counter {
+	if diaCivil(time.Unix(s.UpdatedAt, 0).In(now.Location())) == diaCivil(now) {
+		return s.Counters
+	}
+	return slices.DeleteFunc(slices.Clone(s.Counters), func(c Counter) bool { return c.Kind == "events" })
+}
+
+// Rejilla es la del mes de `now`: la del mes en que se publicó o la del siguiente
+// (CalendarNext); nil si no es ninguna, y el mes se pinta sin puntos. La misma regla en
+// Swift y en Java (testdata/contrato.tsv, casos `mes`).
+func (s Snapshot) Rejilla(now time.Time) *CalendarGrid {
+	for _, g := range []*CalendarGrid{s.Calendar, s.CalendarNext} {
+		if g != nil && g.Year == now.Year() && g.Month == int(now.Month()) {
+			return g
+		}
+	}
+	return nil
+}
+
+// Vigentes son los elementos que siguen valiendo a `now`, en el orden en que se enseñan,
+// para un snapshot ya Visible. Solo Calendar los cambia: quita los eventos que ya
+// terminaron y ordena los demás por día —lo que empezó antes de hoy cuenta como de hoy— y,
+// dentro del día, primero lo que tiene hora y después lo Largo. Por inicio a secas, unas
+// vacaciones empezadas hace una semana iban siempre delante de la reunión de dentro de un
+// rato. Se ordena al leer y no solo al publicar porque a medianoche cambia. Es la regla con
+// que publica la Fuente de Calendar (fuentes/calendar.go), y la misma en Swift
+// (SytueWidgetTimeline.currentItems) y en Java (WidgetSnapshot.conVigentes), que la prueban
 // contra testdata/contrato.tsv. En las demás apps los elementos no caducan solos.
 func Vigentes(items []Item, product string, now time.Time) []Item {
 	if product != "calendar" {
@@ -848,7 +895,46 @@ func Vigentes(items []Item, product string, now time.Time) []Item {
 			out = append(out, it)
 		}
 	}
+	hoy := diaCivil(now)
+	slices.SortStableFunc(out, func(a, b Item) int {
+		return cmp.Or(
+			cmp.Compare(max(a.dia(now.Location()), hoy), max(b.dia(now.Location()), hoy)),
+			compararBool(a.Largo(), b.Largo()),
+			cmp.Compare(a.StartAt, b.StartAt),
+			cmp.Compare(a.EndAt, b.EndAt),
+		)
+	})
 	return out
+}
+
+// Largo: lo que no es «a una hora»: un evento de día completo, uno de 24 horas o más (un
+// congreso de tres días) o uno sin fecha.
+func (it Item) Largo() bool {
+	return it.AllDay || it.StartAt == 0 || it.EndAt-it.StartAt >= int64(24*time.Hour/time.Second)
+}
+
+// dia es el día en que empieza, contado desde 1970: el local o, en uno de día completo, que
+// es flotante, el suyo.
+func (it Item) dia(zona *time.Location) int64 {
+	if it.AllDay {
+		zona = time.UTC
+	}
+	return diaCivil(time.Unix(it.StartAt, 0).In(zona))
+}
+
+// diaCivil numera el día de `t` en su zona; dos instantes son del mismo día si coincide.
+func diaCivil(t time.Time) int64 {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, time.UTC).Unix() / 86400
+}
+
+func compararBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case b:
+		return -1
+	}
+	return 1
 }
 
 // vigente: un evento con hora vale mientras no haya terminado (o no haya empezado). Uno
@@ -974,7 +1060,7 @@ func clearSnapshots(ctx context.Context, expected *string, onlyBundle, onlyFile 
 	// coincidiría con la de quien no tiene sesión: lanzada por iOS con el teléfono
 	// bloqueado, la app borraba así los widgets de las quince. Sin poder leerla no se
 	// sabe quién ha entrado, y no se borra nada.
-	if expected != nil && (ajustes.EpocaLegible() != nil || ajustes.Leer().Epoca != *expected) {
+	if expected != nil && (ajustes.EpocaLegible() != nil || epocaEnCurso() != *expected) {
 		return ErrPrivate
 	}
 	entries, err := os.ReadDir(filepath.Join(dir, "widgets"))

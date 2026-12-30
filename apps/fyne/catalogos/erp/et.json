@@ -290,7 +290,7 @@
   "error.code.fourEyes": "Te ei saa kinnitada dokumenti, mille olete ise loonud või mille kinnitamist olete ise taotlenud.",
   "error.code.importNotSimulable": "Seda faili ei saa eelvaadata: simuleerida saab ainult CSV-importi.",
   "error.code.invalidAction": "Seda toimingut ei saa rakendada mitmele kirjele korraga.",
-  "error.code.invalidBasesConnection": "See Sytue Basesi ühendus ei kehti ERP jaoks: see võib olla tühistatud, aegunud või kuuluda teisele tootele või organisatsioonile.",
+  "error.code.invalidBasesConnection": "See Sytue Dashboardsi ühendus ei kehti ERP jaoks: see võib olla tühistatud, aegunud või kuuluda teisele tootele või organisatsioonile.",
   "error.code.invalidCsv": "Faili ei õnnestunud CSV-na lugeda.",
   "error.code.invalidIds": "Valige eksportimiseks kuni 500 kirjet.",
   "error.code.invalidReport": "See aruanne ei ole kehtiv.",

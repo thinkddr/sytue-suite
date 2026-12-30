@@ -38,6 +38,11 @@ type Proteccion struct {
 	Marco      *bool    `json:"master,omitempty"`
 }
 
+// bloquea dice si hay algo bloqueado: una diapositiva, un objeto o el patrón.
+func (p *Proteccion) bloquea() bool {
+	return p != nil && (len(p.Diapos) > 0 || len(p.Cajas) > 0 || p.Marco != nil && *p.Marco)
+}
+
 func verdad(b *bool) bool { return b != nil && *b }
 
 // DiapoBloqueada es `diapoBloqueada`.
@@ -117,7 +122,8 @@ func CambioProtegido(antes, despues *Modelo) bool {
 			continue // no hay nada que fijar
 		}
 		ahora := nuevas[id]
-		if len(ahora) != 1 || !mismoJSON(ahora[0], &antes.Diapos[i]) {
+		// Sin la sección, que es de la presentación: la marca cambia de diapositiva al mover otras.
+		if len(ahora) != 1 || !mismoJSON(sinSeccion(*ahora[0]), sinSeccion(antes.Diapos[i])) {
 			return true
 		}
 	}

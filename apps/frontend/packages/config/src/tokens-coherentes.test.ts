@@ -73,7 +73,7 @@ const prefijo = (p: string) =>
   );
 
 /** Las esquinas de forma, que reparte «Tokens de forma» y no son escalones de la escala. */
-const RADIOS_DE_FORMA = new Set(['control', 'nav', 'card', 'row', 'sheet']);
+const RADIOS_DE_FORMA = new Set(['control', 'nav', 'card']);
 
 test('spacing.json (la copia del frontend) es la de branding/', () => {
   if (!existsSync(CANON_RUTA)) return; // Fuera del monorepo (imagen del frontend) no está.
@@ -131,21 +131,18 @@ function normal(valor: string): string {
   return v === '0px' ? '0' : v;
 }
 
-/** Filas `| `--token` | Marco | Carril |` de una tabla en Markdown o en un comentario. */
-function tabla(texto: string): Map<string, [string, string]> {
-  const filas = new Map<string, [string, string]>();
+/** Filas `| `--token` | valor |` de una tabla en Markdown o en un comentario. */
+function tabla(texto: string): Map<string, string> {
+  const filas = new Map<string, string>();
   for (const linea of texto.split('\n')) {
     const celdas = linea.trim().split('|').slice(1);
-    if (celdas.length < 3 || !celdas[0]!.includes('`--')) continue;
+    if (celdas.length < 2 || !celdas[0]!.includes('`--')) continue;
     // `--a` / `--b` con «800 / 700»: una fila por token. Los que abrevian (`-fill`) no
     // tienen nombre completo y son colores de rol, no medidas: no entran.
     const tokens = [...celdas[0]!.matchAll(/`(--[\w-]+)`/g)].map((m) => m[1]!);
-    const marco = celdas[1]!.split('/');
-    const carril = celdas[2]!.split('/');
+    const valores = celdas[1]!.split('/');
     tokens.forEach((t, i) => {
-      if (marco[i] !== undefined && carril[i] !== undefined) {
-        filas.set(t, [normal(marco[i]), normal(carril[i])]);
-      }
+      if (valores[i] !== undefined) filas.set(t, normal(valores[i]));
     });
   }
   return filas;
@@ -159,26 +156,17 @@ const comentarioDeForma = (() => {
 const tablaDelTema = tabla(comentarioDeForma);
 
 test('la tabla de «Tokens de FORMA» de theme.css es lo que declara theme.css', () => {
-  expect(tablaDelTema.size).toBeGreaterThan(10);
-  const raiz = bloque(CSS, ':root', CSS.indexOf('@custom-variant carril'));
-  const marco = new Map([...tema, ...declaraciones(raiz)]);
-  const carril = new Map([...marco, ...declaraciones(bloque(CSS, "[data-forma='carril'] {"))]);
-  const resuelve = (m: Map<string, string>, v: string): string => {
+  expect(tablaDelTema.size).toBeGreaterThan(8);
+  const raiz = declaraciones(bloque(CSS, ':root', CSS.indexOf('--sytue-nav-pad') - 40));
+  const declarados = new Map([...tema, ...raiz]);
+  const resuelve = (v: string): string => {
     const ref = /^var\((--[\w-]+)\)$/.exec(v);
-    return ref ? resuelve(m, m.get(ref[1]!) ?? v) : normal(v);
+    return ref ? resuelve(declarados.get(ref[1]!) ?? v) : normal(v);
   };
-  // Los pesos y la escala de los títulos solo cambian DENTRO de la hoja (appearance.css):
-  // la raíz lleva el valor de fuera, y lo que dice la tabla es el de dentro.
-  const apariencia = sinComentarios(readFileSync(ruta('./tokens/appearance.css'), 'utf8'));
   const malos: string[] = [];
-  for (const [token, [m, c]] of tablaDelTema) {
-    if (!marco.has(token) || new RegExp(`${token}\\s*:`).test(apariencia)) continue;
-    const real: [string, string] = [
-      resuelve(marco, marco.get(token)!),
-      resuelve(carril, carril.get(token)!),
-    ];
-    if (real[0] !== m || real[1] !== c)
-      malos.push(`${token}: tabla ${m}/${c}, CSS ${real.join('/')}`);
+  for (const [token, valor] of tablaDelTema) {
+    const real = declarados.has(token) ? resuelve(declarados.get(token)!) : 'sin declarar';
+    if (real !== valor) malos.push(`${token}: tabla ${valor}, CSS ${real}`);
   }
   expect(malos).toEqual([]);
 });
@@ -188,14 +176,12 @@ test('la tabla de forma de docs/design.md es la de theme.css', () => {
   const design = readFileSync(DESIGN_RUTA, 'utf8');
   const i = design.indexOf('No hay dos juegos de componentes.');
   expect(i, 'design.md ya no tiene la sección de la forma (§1.0.1)').toBeGreaterThan(-1);
-  const tablaDelDoc = tabla(design.slice(i, design.indexOf('**Forma «Marco»**', i)));
+  const tablaDelDoc = tabla(design.slice(i, design.indexOf('\n#', i)));
   const malos: string[] = [];
-  for (const [token, valores] of tablaDelTema) {
+  for (const [token, valor] of tablaDelTema) {
     const doc = tablaDelDoc.get(token);
     if (!doc) malos.push(`${token}: falta en design.md`);
-    else if (doc.join('/') !== valores.join('/')) {
-      malos.push(`${token}: design.md ${doc.join('/')}, theme.css ${valores.join('/')}`);
-    }
+    else if (doc !== valor) malos.push(`${token}: design.md ${doc}, theme.css ${valor}`);
   }
   expect(malos).toEqual([]);
 });

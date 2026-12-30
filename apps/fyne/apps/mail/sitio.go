@@ -31,14 +31,15 @@ func (b *Buzon) claveDeVista() string {
 	return "carpeta:" + b.carpetaID
 }
 
-// cambiarDeVista apunta dónde se queda la que se deja, antes de vaciar la lista. Pedir otra
-// vez la misma —«Actualizar», o pulsar la carpeta en la que ya se está— la lleva arriba.
+// cambiarDeVista apunta dónde se queda la que se deja, antes de vaciar la lista. Solo va
+// arriba lo que se pide —«Actualizar», o pulsar la carpeta en la que ya se está, el
+// `arribaVez` de la web—: tras deshacer, borrar o reintentar, la lista sigue donde estaba.
 func (b *Buzon) cambiarDeVista() {
 	nueva := b.claveDeVista()
 	if b.sitios == nil {
 		b.sitios = map[string]sitioLista{}
 	}
-	if nueva == b.enPantalla {
+	if nueva == b.enPantalla && b.arriba {
 		delete(b.sitios, nueva)
 	} else if b.P.Bandeja.Estado == Listo {
 		delete(b.sitios, b.enPantalla)
@@ -46,7 +47,7 @@ func (b *Buzon) cambiarDeVista() {
 			b.sitios[b.enPantalla] = s
 		}
 	}
-	b.enPantalla, b.porVolver = nueva, true
+	b.enPantalla, b.porVolver, b.arriba = nueva, true, false
 }
 
 // volverAlSitio pone la lista recién pintada donde estaba.

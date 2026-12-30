@@ -462,3 +462,32 @@ func TestAmpliarHasta6400SinDesbordarMemoria(t *testing.T) {
 		t.Errorf("Hoja.generar al 6400 %% devuelve %dx%d", img.Bounds().Dx(), img.Bounds().Dy())
 	}
 }
+
+// Lo que se estaba dibujando y ya no se va a ver se deja de dibujar: al cambiar de escala y al salir
+// del documento. Lo que se pide después llega igual.
+//
+// VISTO EN ROJO (2026-12-30): se acababan páginas de decenas de megas para tirarlas, y en ci-desktop
+// CertiPDF se quedó sin memoria.
+func TestLoQueYaNoValeSeDejaDeDibujar(t *testing.T) {
+	p, _, _ := abrirDeVerdad(t, paginasDeTexto(3, "texto"))
+	p.redibujar()
+	de := p.ctxTanda
+	if de == nil || de.Err() != nil {
+		t.Fatal("lo que se acaba de pedir no se está dibujando")
+	}
+	p.redibujar()
+	if de.Err() == nil {
+		t.Error("al volver a pedirlas, las de antes se siguen dibujando")
+	}
+	hasta(t, func() bool { return p.imagenes[1] != nil && p.imagenes[2] != nil && len(p.pidiendo) == 0 })
+	if p.Error != "" || len(p.fallidas) > 0 {
+		t.Errorf("dejarlo a medias se cuenta como un fallo: %q, %v", p.Error, p.fallidas)
+	}
+
+	p.redibujar()
+	de = p.ctxTanda
+	p.dejarDocumento()
+	if de.Err() == nil {
+		t.Error("al salir del documento se siguen dibujando sus páginas")
+	}
+}

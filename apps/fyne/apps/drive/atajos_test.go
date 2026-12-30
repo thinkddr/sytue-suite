@@ -452,7 +452,7 @@ func TestElTecladoSeleccionaYActuaSobreElFoco(t *testing.T) {
 				t.Errorf("rejilla=%v: con %s (Mayús %v) quedan marcados %q, no %q", rejilla, k, conMay, got, quiero)
 			}
 		}
-		orden := p.explor.EnOrden()
+		orden := p.explor.Visibles()
 		pulsa(true, siguiente, orden[0].ID, orden[1].ID)
 		pulsa(true, siguiente, orden[0].ID, orden[1].ID, orden[2].ID)
 		pulsa(true, anterior, orden[0].ID, orden[1].ID)

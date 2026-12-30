@@ -166,14 +166,15 @@ type Cast struct {
 	DocID string
 	// Abrir enseña la página de Cast desde la que se emite el directo `videoID`.
 	Abrir func(videoID string)
-	// Lanzar corre una petición fuera del hilo de la interfaz; nil, una goroutine.
-	Lanzar func(func())
 }
 
 // PresentarConCast pide el título de la emisión; con él programa el directo, abre su
 // página y presenta con la vista del moderador.
-func (e *Editor) PresentarConCast() {
-	if e.Cast == nil || e.Cast.Cliente == nil {
+func (e *Editor) PresentarConCast() { e.presentarConCast(nil) }
+
+// presentarConCast emite la presentación personalizada `pase`, o la entera, desde la activa.
+func (e *Editor) presentarConCast(pase *Pase) {
+	if !e.hayCast() {
 		return
 	}
 	c := fyne.CurrentApp().Driver().CanvasForObject(e.raiz)
@@ -213,7 +214,7 @@ func (e *Editor) PresentarConCast() {
 					return
 				}
 				dlg.Cerrar()
-				e.empezarCast(v.ID)
+				e.empezarCast(v.ID, pase)
 			})
 		})
 	}
@@ -238,15 +239,22 @@ func (e *Editor) PresentarConCast() {
 }
 
 func (e *Editor) lanzar() func(func()) {
-	if e.Cast.Lanzar != nil {
-		return e.Cast.Lanzar
+	if e.Lanzar != nil {
+		return e.Lanzar
 	}
 	return func(f func()) { go f() }
 }
 
+func (e *Editor) hayCast() bool { return e.Cast != nil && e.Cast.Cliente != nil }
+
 // empezarCast abre la página de emisión y presenta con el moderador, avisando de cada
-// diapositiva.
-func (e *Editor) empezarCast(videoID string) *Presentacion {
+// diapositiva. Al público se le cuenta lo que ve: de una personalizada, sus diapositivas.
+func (e *Editor) empezarCast(videoID string, pase *Pase) *Presentacion {
+	m, desde := e.m, e.activa
+	if pase != nil {
+		m = e.m.DePase(*pase)
+		desde = m.primeraVisible()
+	}
 	if e.Cast.Abrir != nil {
 		e.Cast.Abrir(videoID)
 	}
@@ -264,11 +272,11 @@ func (e *Editor) empezarCast(videoID string) *Presentacion {
 		},
 		e.lanzar())
 	enviar := func(i int) {
-		if p, ok := PosicionCast(e.m, i, e.Cast.DocID); ok {
+		if p, ok := PosicionCast(m, i, e.Cast.DocID); ok {
 			avisar(p)
 		}
 	}
-	p := Presentar(e.m, e.activa, true, e.Idioma, e.ctx.T, e.Almacen)
+	p := e.presentar(m, desde, true)
 	p.AlCambiarDiapo = enviar
 	enviar(p.Diapo)
 	return p

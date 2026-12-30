@@ -80,7 +80,7 @@ func TestLaTeselaDeshabilitadaMantieneContrasteInsigniaConBordeYEnlace44(t *test
 
 	// En táctil el enlace «Más información» alcanza los 44 px y abre su acción al pulsarlo.
 	t.Cleanup(ui.TactilDePrueba(true))
-	alto := ts.AltoEn(240, true)
+	alto := ts.AltoEn(240)
 	w := test.NewTempWindow(t, ts)
 	w.SetPadded(false)
 	w.Resize(fyne.NewSize(240, alto))

@@ -6,6 +6,7 @@
 package escritorio
 
 import (
+	"cmp"
 	"os"
 	"regexp"
 	"strconv"
@@ -130,5 +131,5 @@ func avisarPortal(conn *dbus.Conn, a Aviso) error {
 		return err
 	}
 	clave := apuntar(a)
-	return llamar(conn.Object(portalNombre, portalRuta), portalAvisos+".AddNotification", clave, avisoGtk(a, clave)).Err
+	return llamar(conn.Object(portalNombre, portalRuta), portalAvisos+".AddNotification", cmp.Or(a.Clave, clave), avisoGtk(a, clave)).Err
 }

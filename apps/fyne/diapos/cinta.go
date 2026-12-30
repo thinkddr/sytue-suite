@@ -14,10 +14,12 @@ import (
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/editor"
+	"git.sytue.eu/sytue/one/apps/fyne/editor/docus"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
+	"git.sytue.eu/sytue/one/apps/nucleo/office/escena"
 )
 
 // Registro es la cinta de Diapos: las pestañas genéricas del cromo con «Inicio»
@@ -37,7 +39,6 @@ func Registro(e *Editor) *editor.Registro {
 const (
 	anchoSelectorDisposicion float32 = 132
 	anchoSelectorFuente      float32 = 128
-	anchoSelectorTalla       float32 = 60
 	anchoSelectorInterlinea  float32 = 60
 	anchoSelectorEstilo      float32 = 104
 )
@@ -75,16 +76,15 @@ func (e *Editor) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	})
 	nueva := editor.NuevoBotonCinta(iconos.EdDiapoNueva, c.Traducir("slides.new"), e.NuevaDiapositiva)
 	nueva.Inerte = ro
+	seccion := editor.NuevoBotonCinta(iconos.EdSeccionDiapos, c.Traducir("slides.section.add"), func() { e.NombrarSeccion(e.activa) })
+	seccion.Inerte = ro || e.patron
+	reutil := editor.NuevoBotonCinta(iconos.EdReutilizar, c.Traducir("slides.reuse"), e.ReutilizarDiapositivas)
+	reutil.Inerte = ro || e.patron
 
 	familias := []string{"Inter", "Arial", "Georgia", "Times New Roman", "Courier New", "JetBrains Mono"}
 	fuentes := make([]editor.Opcion, 0, len(familias))
 	for _, f := range familias {
 		fuentes = append(fuentes, editor.Opcion{Valor: f, Rotulo: f})
-	}
-	puntos := []string{"8", "10", "12", "14", "18", "24", "36"}
-	tallas := make([]editor.Opcion, 0, len(puntos))
-	for i, t := range puntos {
-		tallas = append(tallas, editor.Opcion{Valor: strconv.Itoa(i + 1), Rotulo: t})
 	}
 	valores := []float64{1, 1.15, 1.5, 2}
 	interlineas := make([]editor.Opcion, 0, len(valores))
@@ -115,9 +115,9 @@ func (e *Editor) cuerpoInicio(c *editor.Contexto) fyne.CanvasObject {
 	return editor.Grupos(
 		editor.NuevoGrupo(c.Traducir("group.clipboard"), deshacer, rehacer),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.slide"), nueva, disp),
+		editor.NuevoGrupo(c.Traducir("group.slide"), nueva, disp, reutil, seccion),
 		editor.SeparadorGrupos(),
-		editor.NuevoGrupo(c.Traducir("group.font"), e.grupoFuente(c, fuentes, tallas, selector)...),
+		editor.NuevoGrupo(c.Traducir("group.font"), e.grupoFuente(c, fuentes, selector)...),
 		editor.SeparadorGrupos(),
 		editor.NuevoGrupo(c.Traducir("group.paragraph"), e.grupoParrafo(c, interlineas, estilos, selector)...),
 		editor.SeparadorGrupos(),
@@ -155,8 +155,9 @@ func (e *Editor) cuerpoPresentar(c *editor.Contexto) fyne.CanvasObject {
 		boton(iconos.EdPresentarInicio, "slides.present.fromStart", e.PresentarDesdeElPrincipio),
 		boton(iconos.EdPresentar, "slides.present.fromHere", func() { e.Presentar(false) }),
 		boton(iconos.EdCompleta, "slides.presenterView", func() { e.Presentar(true) }),
+		boton(iconos.EdPresentarPases, "slides.shows", e.AbrirPases),
 	}
-	if e.Cast != nil && e.Cast.Cliente != nil {
+	if e.hayCast() {
 		botones = append(botones, boton(iconos.EdEmitirCast, "slides.cast.present", e.PresentarConCast))
 	}
 	botones = append(botones, boton(iconos.EdCronometro, "slides.rehearse", func() { e.Ensayar() }))
@@ -247,7 +248,7 @@ func (e *Editor) grupoParrafo(c *editor.Contexto, interlineas, estilos []editor.
 // La familia y el tamaño enseñan los de lo elegido (o «Inter» y «12» si no son de la
 // lista, como la web); el color y el resaltado, el último aplicado, porque `FormatState`
 // no los expone («comportamiento clásico de suite ofimática»).
-func (e *Editor) grupoFuente(c *editor.Contexto, fuentes, tallas []editor.Opcion,
+func (e *Editor) grupoFuente(c *editor.Contexto, fuentes []editor.Opcion,
 	selector func(string, float32, []editor.Opcion, string, func(string)) *editor.SelectorCinta,
 ) []fyne.CanvasObject {
 	f := e.Formato()
@@ -262,10 +263,8 @@ func (e *Editor) grupoFuente(c *editor.Contexto, fuentes, tallas []editor.Opcion
 	if slices.ContainsFunc(fuentes, func(o editor.Opcion) bool { return o.Valor == f.Fuente }) {
 		fuente = f.Fuente
 	}
-	talla := "3"
-	if len(f.Tamano) == 1 && f.Tamano[0] >= '1' && f.Tamano[0] <= '7' {
-		talla = f.Tamano
-	}
+	talla := editor.NuevoCampoTalla(c.Traducir("font.size"), editor.PuntosDeFormato(f.Tamano), e.Idioma,
+		func(pt float64) { c.Mandar(editor.Tamano, editor.Talla(pt)) }).Inerte(!activo)
 	marca := func(i iconos.Ed, clave string, puesta bool, cmd editor.Comando) fyne.CanvasObject {
 		b := c.Boton(i, clave, puesta, cmd)
 		b.Inerte = b.Inerte || !activo
@@ -281,7 +280,7 @@ func (e *Editor) grupoFuente(c *editor.Contexto, fuentes, tallas []editor.Opcion
 	}
 	return []fyne.CanvasObject{
 		selector("font.family", anchoSelectorFuente, fuentes, fuente, mandar(editor.Fuente)),
-		selector("font.size", anchoSelectorTalla, tallas, talla, mandar(editor.Tamano)),
+		talla,
 		marca(iconos.EdNegrita, "format.bold", f.Negrita, editor.Negrita),
 		marca(iconos.EdCursiva, "format.italic", f.Cursiva, editor.Cursiva),
 		marca(iconos.EdSubrayado, "format.underline", f.Subrayado, editor.Subrayado),
@@ -292,6 +291,7 @@ func (e *Editor) grupoFuente(c *editor.Contexto, fuentes, tallas []editor.Opcion
 		marca(iconos.EdSubindice, "format.subscript", false, editor.Subindice),
 		marca(iconos.EdSinFormato, "format.clear", false, editor.SinFormato),
 		e.botonPincel(c, f.Brocha),
+		docus.BotonEfectos(c, e.Folio()),
 	}
 }
 
@@ -309,18 +309,21 @@ func (e *Editor) botonPincel(c *editor.Contexto, armado bool) *editor.BotonCinta
 }
 
 // Presentar abre el modo presentación desde la diapositiva activa.
-func (e *Editor) Presentar(moderador bool) {
-	Presentar(e.m, e.activa, moderador, e.Idioma, e.ctx.T, e.Almacen)
+func (e *Editor) Presentar(moderador bool) { e.presentar(e.m, e.activa, moderador) }
+
+// presentar abre la presentación `m` —la del editor o una personalizada— con su narración.
+func (e *Editor) presentar(m *Modelo, desde int, moderador bool) *Presentacion {
+	p := Presentar(m, desde, moderador, e.Idioma, e.ctx.T, e.Almacen)
+	p.PonerVoz(e.Medios, abrirSonido, e.lanzar())
+	return p
 }
 
 // PresentarDesdeElPrincipio lo abre desde la primera diapositiva que se enseña.
-func (e *Editor) PresentarDesdeElPrincipio() {
-	Presentar(e.m, e.primeraVisible(), false, e.Idioma, e.ctx.T, e.Almacen)
-}
+func (e *Editor) PresentarDesdeElPrincipio() { e.presentar(e.m, e.m.primeraVisible(), false) }
 
 // primeraVisible es la primera sin ocultar; si lo están todas, la primera.
-func (e *Editor) primeraVisible() int {
-	return max(SiguienteVisible(Saltables(e.m.Diapos), -1, 1), 0)
+func (m *Modelo) primeraVisible() int {
+	return max(SiguienteVisible(Saltables(m.Diapos), -1, 1), 0)
 }
 
 // ---- Organizar objetos ----
@@ -359,7 +362,7 @@ var opsOrganizar = []struct {
 // abrirOrganizar es `OrganizarMenu`: el emergente `w-56 p-1` con los comandos de orden,
 // alineación, distribución, tamaño, giro, volteo y grupos, cada uno encendido según la
 // selección (ordenar, alinear y girar con una, distribuir con tres, igualar y agrupar con
-// dos, voltear si hay una imagen o una forma, desagrupar si hay grupo).
+// dos, voltear si hay una imagen o una forma, combinar con dos formas, desagrupar si hay grupo).
 func (e *Editor) abrirOrganizar(disparador *editor.BotonCinta) {
 	cuantas := len(e.explicita())
 	hayGrupo, volteable := false, false
@@ -386,6 +389,11 @@ func (e *Editor) abrirOrganizar(disparador *editor.BotonCinta) {
 		for _, o := range g.ops {
 			filas = append(filas, item(o[0], o[1], cuantas >= g.minimo && (g.minimo > 0 || volteable)))
 		}
+	}
+	filas = append(filas, nuevaCabeceraMenu(e.t("slides.merge")))
+	seCombinan := e.cuantasSeCombinan() > 1
+	for _, op := range escena.Combinaciones {
+		filas = append(filas, item("merge-"+op, "slides.merge."+op, seCombinan))
 	}
 	filas = append(filas, ui.NuevoSeparadorMenu(),
 		item("group", "slides.group", cuantas >= 2), item("ungroup", "slides.ungroup", hayGrupo))

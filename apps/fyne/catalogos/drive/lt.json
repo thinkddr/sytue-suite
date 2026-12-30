@@ -257,7 +257,7 @@
     "other": "Nepavyko baigti perkėlimo; {count} elementų jau buvo perkelta."
   },
   "files.new": "Naujas",
-  "files.new.bases": "Sytue Bases rodinys",
+  "files.new.bases": "Sytue Dashboards rodinys",
   "files.new.document": "Dokumentas",
   "files.new.folder": "Aplankas",
   "files.new.presentation": "Pristatymas",

@@ -29,7 +29,7 @@ import (
 // pre-push.
 func TestMain(m *testing.M) {
 	test.NewApp().Settings().SetTheme(tema.Sytue{})
-	tema.FormaDeLosGuardianes()
+	tema.SistemaDeLosGuardianes()
 	enLaInterfaz = func(func()) {}                   // ver enLaInterfaz
 	ui.PuedeCompartir = func() bool { return false } // lo mismo en todos los sistemas
 	m.Run()

@@ -812,7 +812,7 @@ func (m *medirVentana) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 	// La ventana es el contenido más el carril: lo que miden los cortes es la ventana.
 	ventana := t.Width
 	if a.w != nil {
-		ventana = a.w.Canvas().Size().Width
+		ventana = ui.AreaUtil(a.w.Canvas()).Width
 		a.orientacion(a.w.Canvas().Size())
 	}
 	if ventana <= 0 || ventana == a.v.Ventana {

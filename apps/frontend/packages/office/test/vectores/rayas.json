@@ -1,0 +1,214 @@
+{
+  "estilos": [
+    {
+      "css": "",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-style: wavy",
+      "da": {
+        "clase": "wavy",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-style: solid; text-decoration-color: rgb(220, 38, 38)",
+      "da": {
+        "clase": "single",
+        "color": "DC2626"
+      }
+    },
+    {
+      "css": "TEXT-DECORATION-STYLE:Double;text-decoration-color:#DC2626;",
+      "da": {
+        "clase": "double",
+        "color": "DC2626"
+      }
+    },
+    {
+      "css": "text-decoration-thickness: 0.15em; text-decoration-color: #abc",
+      "da": {
+        "clase": "thick",
+        "color": "AABBCC"
+      }
+    },
+    {
+      "css": "text-decoration-thickness: 3px",
+      "da": {
+        "clase": "thick",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-thickness: 1px",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-thickness: 12px; text-decoration-style: dotted",
+      "da": {
+        "clase": "dotted",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-thickness: from-font",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration: underline dashed #2563eb 1px",
+      "da": {
+        "clase": "dashed",
+        "color": "2563EB"
+      }
+    },
+    {
+      "css": "text-decoration: underline 2px",
+      "da": {
+        "clase": "thick",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration: line-through double",
+      "da": {
+        "clase": "double",
+        "color": ""
+      }
+    },
+    {
+      "css": "color: #DC2626; border-bottom: 3px double red",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-color: red",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-color: currentcolor",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "text-decoration-skip-ink: none",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    },
+    {
+      "css": "basura",
+      "da": {
+        "clase": "single",
+        "color": ""
+      }
+    }
+  ],
+  "ordenes": [
+    {
+      "orden": "single",
+      "da": {
+        "clase": "single",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "double",
+      "da": {
+        "clase": "double",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-style: double; text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "thick",
+      "da": {
+        "clase": "thick",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-thickness: 0.15em; text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "dotted",
+      "da": {
+        "clase": "dotted",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-style: dotted; text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "dashed",
+      "da": {
+        "clase": "dashed",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-style: dashed; text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "wavy",
+      "da": {
+        "clase": "wavy",
+        "color": "0A0A0A"
+      },
+      "css": "text-decoration-style: wavy; text-decoration-color: #0A0A0A;"
+    },
+    {
+      "orden": "color:#2563eb",
+      "da": {
+        "clase": "dotted",
+        "color": "2563EB"
+      },
+      "css": "text-decoration-style: dotted; text-decoration-color: #2563EB;"
+    },
+    {
+      "orden": "color:",
+      "da": {
+        "clase": "dotted",
+        "color": ""
+      },
+      "css": "text-decoration-style: dotted;"
+    },
+    {
+      "orden": "color:red",
+      "da": null,
+      "css": null
+    },
+    {
+      "orden": "none",
+      "da": null,
+      "css": null
+    },
+    {
+      "orden": "",
+      "da": null,
+      "css": null
+    },
+    {
+      "orden": "Double",
+      "da": null,
+      "css": null
+    },
+    {
+      "orden": "color",
+      "da": null,
+      "css": null
+    }
+  ]
+}

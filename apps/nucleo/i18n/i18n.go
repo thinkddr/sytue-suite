@@ -11,18 +11,18 @@ package i18n
 //go:generate bun ../scripts/gen-i18n.ts
 
 import (
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
-	"maps"
 	"math"
 	"os"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"golang.org/x/text/feature/plural"
 	"golang.org/x/text/language"
@@ -30,17 +30,10 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/expresion"
 )
 
-//go:embed locales/*.json
-var comunes embed.FS
+var comun Catalogo
 
 // Common es el catálogo común de la suite (el de @sytue/i18n), listo para New.
-func Common() fs.FS {
-	sub, err := fs.Sub(comunes, "locales")
-	if err != nil {
-		panic(err) // el directorio está embebido: no puede faltar
-	}
-	return sub
-}
+func Common() fs.FS { return comun.Desde(abrirComun) }
 
 // Locale es uno de los 26 idiomas de la suite: los 24 oficiales de la UE, noruego e
 // islandés.
@@ -160,8 +153,14 @@ func (e *entrada) UnmarshalJSON(b []byte) error {
 
 // Translator traduce a UN idioma. Es inmutable: se crea otro al cambiar de idioma.
 type Translator struct {
-	locale             Locale
-	mensajes, respaldo map[string]entrada
+	locale   Locale
+	mensajes []*capa // de más a menos prioridad: manda el último catálogo
+
+	// El inglés de respaldo solo se lee cuando falta una clave, que en un idioma completo
+	// es nunca.
+	leerRespaldo sync.Once
+	respaldo     []*capa
+	catalogos    []*Catalogo
 }
 
 // New carga el idioma pedido —y el inglés, de respaldo— de cada catálogo: el común
@@ -178,29 +177,56 @@ func New(l Locale, catalogos ...fs.FS) (*Translator, error) {
 	if !IsLocale(string(l)) {
 		return nil, fmt.Errorf("i18n: %q no es un idioma de la suite", l)
 	}
-	t := &Translator{locale: l, mensajes: map[string]entrada{}, respaldo: map[string]entrada{}}
-	for _, c := range catalogos {
-		if err := cargar(c, Default, t.respaldo); err != nil {
+	t := &Translator{locale: l}
+	for _, f := range slices.Backward(catalogos) {
+		c, compartido := f.(*Catalogo)
+		var ingles *capa
+		if !compartido {
+			c = &Catalogo{fs: f}
+			var err error
+			// Uno que no es de la suite puede venir sin inglés o roto, y eso se dice ahora.
+			if ingles, err = c.leer(Default); err != nil {
+				return nil, err
+			}
+		}
+		m, err := c.leer(l)
+		runtime.KeepAlive(ingles) // si lo pedido es el inglés, no se lee dos veces
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
-		if err := cargar(c, l, t.mensajes); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
+		if m != nil {
+			t.mensajes = append(t.mensajes, m)
 		}
+		t.catalogos = append(t.catalogos, c)
 	}
 	return t, nil
 }
 
-func cargar(c fs.FS, l Locale, en map[string]entrada) error {
-	datos, err := fs.ReadFile(c, string(l)+".json")
-	if err != nil {
-		return fmt.Errorf("i18n: %w", err)
+// busca es la entrada de una clave: en el idioma y, si no está, en inglés.
+func (t *Translator) busca(clave string) (entrada, bool) {
+	for _, c := range t.mensajes {
+		if e, ok := (*c)[clave]; ok {
+			return e, true
+		}
 	}
-	var m map[string]entrada
-	if err := json.Unmarshal(datos, &m); err != nil {
-		return fmt.Errorf("i18n: %s.json: %w", l, err)
+	if t.locale == Default {
+		return entrada{}, false
 	}
-	maps.Copy(en, m)
-	return nil
+	t.leerRespaldo.Do(func() {
+		for _, c := range t.catalogos {
+			m, err := c.leer(Default)
+			if err != nil {
+				panic(err) // New comprobó que está, y los embebidos los leen enteros las pruebas
+			}
+			t.respaldo = append(t.respaldo, m)
+		}
+	})
+	for _, c := range t.respaldo {
+		if e, ok := (*c)[clave]; ok {
+			return e, true
+		}
+	}
+	return entrada{}, false
 }
 
 // Locale es el idioma de este traductor.
@@ -209,11 +235,9 @@ func (t *Translator) Locale() Locale { return t.locale }
 // T traduce. Una clave que no está en el idioma cae al inglés, y si tampoco, se
 // devuelve la propia clave: se ve en pantalla y se arregla, en vez de un hueco.
 func (t *Translator) T(clave string, vars Vars) string {
-	e, ok := t.mensajes[clave]
+	e, ok := t.busca(clave)
 	if !ok {
-		if e, ok = t.respaldo[clave]; !ok {
-			return clave
-		}
+		return clave
 	}
 	plantilla := e.texto
 	if e.formas != nil {

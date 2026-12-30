@@ -1,0 +1,73 @@
+{
+  "leer": [
+    {
+      "html": "uno <b>dos</b> <span style=\"color:#ff0000\">rojo</span>",
+      "sale": "uno <b>dos</b> <span style=\"color: #FF0000;\">rojo</span>"
+    },
+    { "html": "<b>uno</b> dos <b>tres</b>", "sale": "<b>uno</b> dos <b>tres</b>" },
+    {
+      "html": "<b>uno <span style=\"font-weight: normal;\">dos</span></b>",
+      "sale": "<b>uno </b>dos"
+    },
+    {
+      "html": "<div style=\"text-align: right;\"><i>a<sup>2</sup></i></div>",
+      "sale": "<div style=\"text-align: right;\"><i>a<sup>2</sup></i></div>"
+    },
+    {
+      "html": "a<font color=\"rgb(0, 128, 255)\" face=\"Arial\">b</font>&amp;c",
+      "sale": "a<span style=\"color: #0080FF; font-family: Arial;\">b</span>&amp;c"
+    },
+    {
+      "html": "<u>a</u><strike>b</strike><span style=\"font-size: 16px\">c</span>",
+      "sale": "<u>a</u><s>b</s><span style=\"font-size: 12pt;\">c</span>"
+    },
+    {
+      "html": "<span style=\"color: #0f8;\">x</span><br>y",
+      "sale": "<span style=\"color: #00FF88;\">x</span>\ny"
+    },
+    {
+      "html": "<span style=\"text-decoration: underline line-through; vertical-align: sub; font-style: italic\">x</span>y",
+      "sale": "<i><u><s><sub>x</sub></s></u></i>y"
+    },
+    { "html": "<b>todo</b>", "sale": "<b>todo</b>" },
+    { "html": "a<img src=\"x\">", "sale": null },
+    { "html": "<span data-x=\"1\">a</span>", "sale": null },
+    { "html": "&eacute;", "sale": null },
+    { "html": "a <5", "sale": null },
+    { "html": "a</b>", "sale": null },
+    { "html": "<span style=\"background: red\">a</span>", "sale": null },
+    { "html": "<span style=\"color: red\">a</span>", "sale": null }
+  ],
+  "escribir": [
+    { "antes": "uno <b>dos</b> tres", "texto": "uno dos tres", "sale": "uno <b>dos</b> tres" },
+    { "antes": "uno <b>dos</b> tres", "texto": "uno doXs tres", "sale": "uno <b>doXs</b> tres" },
+    { "antes": "uno <b>dos</b> tres", "texto": "uno dos", "sale": "uno <b>dos</b>" },
+    { "antes": "uno <b>dos</b> tres", "texto": "otra cosa", "sale": "otra cosa" },
+    {
+      "antes": "<b>uno</b> dos <b>tres</b>",
+      "texto": "una dos tres",
+      "sale": "<b>una</b> dos <b>tres</b>"
+    },
+    { "antes": "<b>uno</b>", "texto": "a < b", "sale": "<b>a &lt; b</b>" },
+    { "antes": "uno <b>dos</b> tres", "texto": "=A1", "sale": "=A1" },
+    { "antes": "uno <b>dos</b> tres", "texto": "", "sale": "" }
+  ],
+  "letra": [
+    {
+      "html": "uno dos",
+      "desde": 4,
+      "hasta": 7,
+      "color": "#FF0000",
+      "sale": "uno <span style=\"color: #FF0000;\">dos</span>"
+    },
+    { "html": "uno <b>dos</b>", "desde": 0, "hasta": 4, "negrita": true, "sale": "<b>uno dos</b>" },
+    { "html": "a😀b", "desde": 1, "hasta": 2, "negrita": true, "sale": "a<b>😀</b>b" },
+    {
+      "html": "<div style=\"text-align: center;\"><b>uno dos</b></div>",
+      "desde": 0,
+      "hasta": 3,
+      "color": "#0000FF",
+      "sale": "<div style=\"text-align: center;\"><b><span style=\"color: #0000FF;\">uno</span> dos</b></div>"
+    }
+  ]
+}

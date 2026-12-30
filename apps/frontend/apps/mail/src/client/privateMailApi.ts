@@ -5,6 +5,8 @@ import { type PrivateMailClient } from './privateMail.js';
 import { toEmailSummary, type RawMessage } from './mailPresentation.js';
 import { fusionEnCurso, rechazoDelServidor } from '@sytue/offline/vault';
 import * as legacyMailApi from './mailApi.js';
+import { addressToField } from '../lib/direcciones.js';
+import type { Respuesta } from '../lib/invitacion.js';
 import {
   MailHttpError,
   RETAINED_ALREADY,
@@ -18,6 +20,7 @@ import {
   TEMPLATE_BODY_MAX_BYTES,
   TEMPLATE_NAME_MAX,
   TEMPLATES_MAX,
+  contestarInvitacionLeida,
   remoteImageProxyUrl,
   resolveIntent,
   searchContacts,
@@ -87,6 +90,10 @@ interface View {
   to: string[];
   cc: string[];
   bcc: string[];
+  /** Los nombres de `to`, `cc` y `bcc`, por su dirección en minúsculas. */
+  names?: Record<string, string>;
+  /** El iCalendar del mensaje, si trae uno. */
+  calendar?: string;
   subject: string;
   attachments: AttachmentMeta[];
   unsubscribe?: { url?: string; mailto?: string; subject?: string };
@@ -342,7 +349,12 @@ const folderReason = (v: string): FolderResult =>
 
 /** Captures one application. Display DTO adaptation is the only policy here;
  * MIME, immutable attempts, CAS revisions and content authority stay in Go. */
-export function createPrivateMailApi(client: PrivateMailClient) {
+/** Una dirección como la lee el núcleo (RFC 5322), con su nombre entre comillas. */
+const paraElNucleo = (v: { name?: string | undefined; email: string }): string =>
+  v.name ? `${JSON.stringify(v.name)} <${v.email}>` : v.email;
+
+/** `nombre` es el de la persona: sale en «De» cuando escribe desde su dirección. */
+export function createPrivateMailApi(client: PrivateMailClient, nombre = '') {
   const call = <T>(action: string, params: Record<string, unknown> = {}, body?: Uint8Array) =>
     client.call<T>(action, params, body);
   /**
@@ -392,11 +404,10 @@ export function createPrivateMailApi(client: PrivateMailClient) {
   };
   const composeInput = (input: DraftInput | SendInput, draft: boolean) => ({
     from: 'from' in input ? input.from : undefined,
-    to: input.to.map((v) => (v.name ? JSON.stringify(v.name) + ' <' + v.email + '>' : v.email)),
-    cc: (input.cc ?? []).map((v) =>
-      v.name ? JSON.stringify(v.name) + ' <' + v.email + '>' : v.email,
-    ),
-    bcc: ('bcc' in input ? (input.bcc ?? []) : []).map((v) => v.email),
+    from_name: nombre,
+    to: input.to.map(paraElNucleo),
+    cc: (input.cc ?? []).map(paraElNucleo),
+    bcc: (input.bcc ?? []).map(paraElNucleo),
     subject: input.subject,
     text: input.textBody ?? '',
     html: input.htmlBody ?? '',
@@ -458,6 +469,7 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       return {
         text: value.text,
         html: value.html,
+        ...(value.calendar ? { calendar: value.calendar } : {}),
         attachments,
         ...(value.unsubscribe?.url || value.unsubscribe?.mailto ? { baja: value.unsubscribe } : {}),
         release: () => {
@@ -769,6 +781,9 @@ export function createPrivateMailApi(client: PrivateMailClient) {
       return { ok: true };
     },
     getMessageBody: readView,
+    /** El servidor no puede leer el mensaje: la invitación se le da descifrada, al contestar. */
+    responderInvitacion: async (id: string, partstat: Respuesta) =>
+      contestarInvitacionLeida((await call<View>('mime.view', { id })).calendar ?? '', partstat),
     listAttachments: async (id: string) => {
       return { attachments: (await call<View>('mime.view', { id })).attachments ?? [] };
     },
@@ -803,10 +818,14 @@ export function createPrivateMailApi(client: PrivateMailClient) {
           }
         }),
       );
+      const campo = (correos: string[] | null) =>
+        (correos ?? [])
+          .map((email) => addressToField({ name: v.names?.[email.toLowerCase()] ?? '', email }))
+          .join(', ');
       return {
-        to: (v.to ?? []).join(', '),
-        cc: (v.cc ?? []).join(', '),
-        bcc: (v.bcc ?? []).join(', '),
+        to: campo(v.to),
+        cc: campo(v.cc),
+        bcc: campo(v.bcc),
         subject: v.subject,
         textBody: v.text,
         htmlBody: v.html,

@@ -4,9 +4,14 @@
 package rico
 
 import (
+	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+
+	"git.sytue.eu/sytue/one/apps/nucleo/office/laminas"
+	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
 // formaDeLaWeb es una forma como la deja el navegador en `innerHTML` tras `shapeFigureHtml`.
@@ -30,7 +35,7 @@ func TestLaFiguraDeLaWebVuelveTalCual(t *testing.T) {
 	if len(bs) != 3 || bs[1].Tipo != Figura || bs[1].Tipo.EsTexto() || bs[1].Ilustracion.Forma == nil {
 		t.Fatalf("bloques: %+v", bs)
 	}
-	if got := *bs[1].Ilustracion.Forma; got != (Forma{Tipo: "ellipse", W: 300, H: 160, Relleno: "#2563EB", Trazo: "#0A0A0A", Texto: "Etiqueta"}) {
+	if got := *bs[1].Ilustracion.Forma; got != (laminas.Forma{Tipo: "ellipse", W: 300, H: 160, Relleno: "#2563EB", Trazo: "#0A0A0A", Texto: "Etiqueta"}) {
 		t.Errorf("la forma leída: %+v", got)
 	}
 	if Parse(`<ul><li>` + strings.TrimPrefix(strings.TrimSuffix(formaDeLaWeb, `<p><br></p>`), `<p>Antes</p>`) + `</li></ul>`).Editable() {
@@ -45,14 +50,22 @@ func TestLaFiguraDeLaWebVuelveTalCual(t *testing.T) {
 // TestLasFormasSonLasDeLaWeb son los vectores de `docs-blocks.test.ts`: el saneado, el
 // HTML con sus `data-*` y el SVG, sin capa de texto en la línea y la flecha, y escapado.
 func TestLasFormasSonLasDeLaWeb(t *testing.T) {
-	if f := SanearForma("inventada", "10", "99999", "#123456", "transparent", ""); f.Tipo != "rect" || f.W != 24 || f.H != 1600 ||
+	if f := laminas.SanearForma("inventada", "10", "99999", "#12345", "transparent", ""); f.Tipo != "rect" || f.W != 24 || f.H != 1600 ||
 		f.Relleno != "transparent" || f.Trazo != "#0A0A0A" {
 		t.Errorf("saneado: %+v", f)
 	}
-	if f := SanearForma("star", "abc", "240", "#2563EB", "#DC2626", "x"); f.W != AnchoForma || f.H != 240 || f.Relleno != "#2563EB" || f.Trazo != "#DC2626" {
+	for relleno, tinta := range map[string]string{
+		"transparent": "#0A0A0A", "#FFFFFF": "#0A0A0A", "#2563EB": "#0A0A0A", "#475569": "#FFFFFF", "#0A0A0A": "#FFFFFF", "#123456": "#FFFFFF",
+	} {
+		f := laminas.SanearForma("rect", "", "", relleno, "", "Fase 1")
+		if f.Relleno != relleno || f.Tinta() != tinta || !strings.Contains(f.HTML(""), ";color:"+tinta) {
+			t.Errorf("%s: %+v, tinta %s", relleno, f, f.Tinta())
+		}
+	}
+	if f := laminas.SanearForma("star", "abc", "240", "#2563EB", "#DC2626", "x"); f.W != laminas.AnchoForma || f.H != 240 || f.Relleno != "#2563EB" || f.Trazo != "#DC2626" {
 		t.Errorf("saneado: %+v", f)
 	}
-	f := Forma{Tipo: "ellipse", W: 300, H: 160, Relleno: "#2563EB", Trazo: "#0A0A0A", Texto: "Etiqueta"}
+	f := laminas.Forma{Tipo: "ellipse", W: 300, H: 160, Relleno: "#2563EB", Trazo: "#0A0A0A", Texto: "Etiqueta"}
 	h := f.HTML("Forma elipse")
 	for _, quiero := range []string{`data-shape-type="ellipse"`, `data-w="300"`, `data-h="160"`, `data-fill="#2563EB"`, `contenteditable="false"`, "<ellipse", "Etiqueta", "foreignObject"} {
 		if !strings.Contains(h, quiero) {
@@ -75,19 +88,40 @@ func TestLasFormasSonLasDeLaWeb(t *testing.T) {
 	}
 }
 
-// TestElGraficoEsElDeLaWeb: el saneado de la rejilla, que va y vuelve por `data-chart-grid`,
-// y el gráfico de arranque, con el eje de 0 a 15 y las cuatro categorías.
-func TestElGraficoEsElDeLaWeb(t *testing.T) {
-	if g := SanearGrafico("scatter", "no es json"); g.Tipo != "bar" || !slices.EqualFunc(g.Rejilla, RejillaInicial(), slices.Equal) {
+// TestCadaFormaDeLaGaleriaEsLaDeLaWeb: recién puesta tiene su proporción y su dibujo, byte a byte.
+func TestCadaFormaDeLaGaleriaEsLaDeLaWeb(t *testing.T) {
+	var casos []struct{ Forma, Relleno, HTML string }
+	if err := json.Unmarshal([]byte(webref.Read(t, "apps/frontend/packages/office/test/vectores/docus-formas.json")), &casos); err != nil {
+		t.Fatal(err)
+	}
+	if len(casos) < 62 {
+		t.Fatalf("faltan formas: %d", len(casos))
+	}
+	for _, c := range casos {
+		f := laminas.FormaNueva(c.Forma)
+		f.Texto = "Fase 1"
+		if c.Relleno != "" {
+			f.Relleno = c.Relleno
+		}
+		if g := strings.Replace(f.HTML(""), ` aria-label=" — Fase 1"`, "", 1); g != c.HTML {
+			t.Errorf("%s:\n sale   %s\n la web %s", c.Forma, g, c.HTML)
+		}
+	}
+}
+
+// TestElGraficoVuelve: el saneado de la rejilla, que va y vuelve por `data-chart-grid`. Que la
+// figura es la de la web lo mira `laminas_test.go`.
+func TestElGraficoVuelve(t *testing.T) {
+	if g := laminas.SanearGrafico("scatter", "no es json"); g.Tipo != "bar" || !slices.EqualFunc(g.Rejilla, laminas.RejillaInicial(), slices.Equal) {
 		t.Errorf("saneado: %+v", g)
 	}
-	if g := SanearGrafico("pie", `[["a",1],["b"],5]`); g.Tipo != "pie" || !slices.EqualFunc(g.Rejilla, [][]string{{"a", "1"}, {"b", ""}, {"", ""}}, slices.Equal) {
+	if g := laminas.SanearGrafico("pie", `[["a",1],["b"],5]`); g.Tipo != "pie" || !slices.EqualFunc(g.Rejilla, [][]string{{"a", "1"}, {"b", ""}, {"", ""}}, slices.Equal) {
 		t.Errorf("rectangularizada: %+v", g.Rejilla)
 	}
-	g := Grafico{Tipo: "bar", Rejilla: RejillaInicial()}
-	g.Rejilla[1][0] = `Ene <&>`
+	g := laminas.GraficoNuevo("doughnut")
+	g.Rejilla[1][0], g.Titulo, g.Leyenda = `Ene <&>`, "Cuotas «2026»", "right"
 	d := Parse(`<p>a</p>`)
-	if _, ok := d.InsertarHTML(d.Bloques(), 0, 1, g.HTML()+`<p><br></p>`); !ok || !d.Guardable() {
+	if _, ok := d.InsertarHTML(d.Bloques(), 0, 1, laminas.HTMLDeGrafico(&g, laminas.TextosGrafico{})+`<p><br></p>`); !ok || !d.Guardable() {
 		t.Fatalf("no se inserta o no se guarda: %v", d.NoEntendido())
 	}
 	otra := Parse(d.HTML())
@@ -95,24 +129,15 @@ func TestElGraficoEsElDeLaWeb(t *testing.T) {
 	if !otra.Editable() || otra.HTML() != d.HTML() || len(bs) != 3 || bs[1].Ilustracion == nil || bs[1].Ilustracion.Grafico == nil {
 		t.Fatalf("no vuelve: %s", d.HTML())
 	}
-	if got := *bs[1].Ilustracion.Grafico; got.Tipo != "bar" || !slices.EqualFunc(got.Rejilla, g.Rejilla, slices.Equal) {
+	if got := *bs[1].Ilustracion.Grafico; !reflect.DeepEqual(got, g) {
 		t.Errorf("releído: %+v", got)
 	}
-	web := g.HTML()
-	for _, quiero := range []string{`>15</text>`, `>Ene &lt;&amp;&gt;</text>`, `aria-label="Gráfico de barras"`, "<title>"} {
-		if !strings.Contains(web, quiero) {
-			t.Errorf("el SVG horneado no lleva %q", quiero)
-		}
+	svg, rotulos := laminas.PintarGrafico(&g, "#0A0A0A", "")
+	if strings.Contains(string(svg), "<text") || len(rotulos) != 5 || rotulos[0].Color != "#0A0A0A" {
+		t.Errorf("para pintar: %v", rotulos)
 	}
-	svg, rotulos, vacio := g.SVG()
-	textos := make([]string, 0, len(rotulos))
-	for _, r := range rotulos {
-		textos = append(textos, r.Texto)
-	}
-	if vacio || strings.Contains(string(svg), "<text") || !slices.Equal(textos, []string{"0", "5", "10", "15", "Ene <&>", "Feb", "Mar", "Abr"}) {
-		t.Errorf("para pintar: vacío %v, rótulos %v", vacio, textos)
-	}
-	if _, r, vacio := (Grafico{Tipo: "pie", Rejilla: [][]string{{"", "S"}, {"a", "0"}}}).SVG(); !vacio || len(r) != 1 || r[0].Texto != AvisoSinDatos {
-		t.Errorf("una tarta sin positivos es el aviso: %v %v", vacio, r)
+	vacio := laminas.Grafico{Tipo: "pie", Rejilla: [][]string{{"", "S"}, {"a", "0"}}}
+	if _, r := laminas.PintarGrafico(&vacio, "", "Nada"); len(r) != 1 || r[0].Texto != "Nada" {
+		t.Errorf("una tarta sin positivos es el aviso: %v", r)
 	}
 }

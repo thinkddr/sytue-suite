@@ -1,0 +1,323 @@
+{
+ "sitios": [
+  {"antes": "a b c", "hace": ["mover", 0, 1], "queda": "b a c"},
+  {"antes": "a b c", "hace": ["mover", 2, 1], "queda": "a b c"},
+  {"antes": "a -r b", "hace": ["mover", 0, 1], "queda": "b -r a"},
+  {"antes": "a -r b", "hace": ["mover", 1, 1], "queda": "a -r b"},
+  {"antes": ". a . b", "hace": ["mover", 1, -1], "queda": ". b . a"},
+  {"antes": "a g[b c] d", "hace": ["mover", 0, 1], "queda": "g[b c] a d"},
+  {"antes": "a g[b c] d", "hace": ["mover", 2, 1], "queda": "a g[c b] d"},
+  {"antes": "a g[b c] d", "hace": ["mover", 3, 1], "queda": "a g[b c] d"},
+  {"antes": "a g[b c] d", "hace": ["llevar", 0, 1, "dentro"], "queda": "g[b c a] d"},
+  {"antes": "a g[b c] d", "hace": ["llevar", 4, 2, "debajo"], "queda": "a g[d b c]"},
+  {"antes": "a g[b c] d", "hace": ["llevar", 0, 3, "encima"], "queda": "g[b c a] d"},
+  {"antes": "a g[b c] d", "hace": ["llevar", 1, 0, "debajo"], "queda": "g[b c] a d"},
+  {"antes": "a g[b c] d", "hace": ["llevar", 1, 4, "encima"], "queda": "a d g[b c]"},
+  {"antes": "a g[b h[c]] d", "hace": ["llevar", 1, 3, "dentro"], "queda": "a g[b h[c]] d"},
+  {"antes": "a g[b h[c]] d", "hace": ["llevar", 3, 0, "encima"], "queda": "a h[c] g[b] d"},
+  {"antes": "a b", "hace": ["llevar", 0, 1, "dentro"], "queda": "a b"},
+  {"antes": "a -r b", "hace": ["llevar", 1, 2, "encima"], "queda": "a -r b"},
+  {"antes": "1[2[3[4[5[6[7[8[a]]]]]]]] g[b]", "hace": ["llevar", 9, 7, "dentro"], "queda": "1[2[3[4[5[6[7[8[a]]]]]]]] g[b]"},
+  {"antes": "1[2[3[4[5[6[7[8[a]]]]]]]] g[b]", "hace": ["llevar", 10, 7, "dentro"], "queda": "1[2[3[4[5[6[7[8[a b]]]]]]]] g[]"},
+  {"antes": "a g[b h[c]] d", "hace": ["sacar", 4], "queda": "a g[b h[] c] d"},
+  {"antes": "a g[b h[c]] d", "hace": ["sacar", 2], "queda": "a g[h[c]] b d"},
+  {"antes": "a b", "hace": ["sacar", 1], "queda": "a b"},
+  {"antes": "a b c d", "hace": ["agrupar", 0, 2], "queda": "b [a c] d"},
+  {"antes": "a b c d", "hace": ["agrupar", 2, 0, 0], "queda": "b [a c] d"},
+  {"antes": "a g[b c] d", "hace": ["agrupar", 0, 3], "queda": "g[b [a c]] d"},
+  {"antes": "a g[b c] d", "hace": ["agrupar", 1, 2], "queda": "a [g[b c]] d"},
+  {"antes": "a g[b c] d", "hace": ["agrupar", 2, 4], "queda": "a g[c] [b d]"},
+  {"antes": "-r a", "hace": ["agrupar", 0], "queda": "-r a"},
+  {"antes": "1[2[3[4[5[6[7[8[a]]]]]]]]", "hace": ["agrupar", 8], "queda": "1[2[3[4[5[6[7[8[a]]]]]]]]"},
+  {"antes": "-r a b", "hace": ["agrupar", 0, 1, 2], "queda": "-r [a b]"},
+  {"antes": "a g[b c] d", "hace": ["desagrupar", 1], "queda": "a b c d"},
+  {"antes": "a g[b h[c d]]", "hace": ["desagrupar", 3], "queda": "a g[b c d]"},
+  {"antes": "a g[b c] d", "hace": ["desagrupar", 0], "queda": "a g[b c] d"},
+  {"antes": "a b", "hace": ["duplicar", 0], "queda": "a a b"},
+  {"antes": "a g[b c]", "hace": ["duplicar", 1], "queda": "a g[b c] g[b c]"},
+  {"antes": "a g[b c]", "hace": ["duplicar", 2], "queda": "a g[b b c]"},
+  {"antes": "a b", "hace": ["anyadir", "n", -1], "queda": "a b n"},
+  {"antes": "a b", "hace": ["anyadir", "n", 0], "queda": "a n b"},
+  {"antes": "a g[b] c", "hace": ["anyadir", "n", 2], "queda": "a g[b n] c"},
+  {"antes": "a g[b] c", "hace": ["anyadir", "n", 1], "queda": "a g[b] n c"},
+  {"antes": "a g[] c", "hace": ["anyadir", "n", 1], "queda": "a g[n] c"},
+  {"antes": "a b", "hace": ["anyadir", "-n", 0], "queda": "a b -n"},
+  {"antes": "-r b", "hace": ["anyadir", "n", 0], "queda": "-r b n"},
+  {"antes": "a g[b c] d", "hace": ["quitar", 0, 2], "queda": "g[c] d"},
+  {"antes": "a g[b c] d", "hace": ["quitar", 1, 2], "queda": "a d"},
+  {"antes": "a b c", "hace": ["hasta", 1], "queda": "a"},
+  {"antes": "a b", "hace": ["hasta", 0], "queda": ""},
+  {"antes": ". a . b -r .", "hace": ["hasta", 1], "queda": ". a . -r"},
+  {"antes": ". a g[b c] d -r", "hace": ["hastaella", 2], "queda": ". a g[b] -r"},
+  {"antes": "a g[b c] d", "hace": ["hastaella", 1], "queda": "a g[b c]"},
+  {"antes": "a g[b h[c d] e] f -r", "hace": ["hasta", 5], "queda": "a g[b h[c]] -r"},
+  {"antes": "a g[b h[c d] e] f", "hace": ["hasta", 1], "queda": "a"},
+  {"antes": "a +t[-r] b", "hace": ["anyadir", "-n", 1], "queda": "a +t[-r -n] b"},
+  {"antes": "a +t[-r -s] b", "hace": ["anyadir", "-n", 2], "queda": "a +t[-r -s -n] b"},
+  {"antes": "a +t[] b", "hace": ["anyadir", "-n", 1], "queda": "a +t[-n] b"},
+  {"antes": "a +t[-r] b", "hace": ["anyadir", "n", 2], "queda": "a +t[-r] n b"},
+  {"antes": "a +t[] b", "hace": ["anyadir", "n", 1], "queda": "a +t[] n b"},
+  {"antes": "g[a +t[-r]]", "hace": ["anyadir", "-n", 0], "queda": "g[a +t[-r]] -n"},
+  {"antes": "%s[] b", "hace": ["anyadir", "n", 0], "queda": "%s[n] b"},
+  {"antes": "-q +t[-r] b", "hace": ["llevar", 0, 1, "dentro"], "queda": "+t[-r -q] b"},
+  {"antes": "-q +t[-r -s] b", "hace": ["llevar", 2, 0, "encima"], "queda": "-q -r +t[-s] b"},
+  {"antes": "+t[-r -s] a", "hace": ["llevar", 1, 2, "encima"], "queda": "+t[-s -r] a"},
+  {"antes": "a +t[-r]", "hace": ["llevar", 0, 1, "dentro"], "queda": "a +t[-r]"},
+  {"antes": "a +t[-r]", "hace": ["llevar", 0, 2, "encima"], "queda": "a +t[-r]"},
+  {"antes": "-r g[a]", "hace": ["llevar", 0, 1, "dentro"], "queda": "-r g[a]"},
+  {"antes": "a %s[b]", "hace": ["llevar", 0, 1, "dentro"], "queda": "%s[b a]"},
+  {"antes": "g[+t[-r -s] a] b", "hace": ["sacar", 2], "queda": "g[+t[-s] a] b -r"},
+  {"antes": "+t[-r -s] a", "hace": ["mover", 1, 1], "queda": "+t[-s -r] a"},
+  {"antes": "a +t[-r -s] b", "hace": ["hasta", 3], "queda": "a +t[-r]"},
+  {"antes": "+t[-r] a", "hace": ["desagrupar", 0], "queda": "+t[-r] a"},
+  {"antes": "a *c[@b !d] e", "hace": ["desagrupar", 1], "queda": "a @b !d e"},
+  {"antes": "g[a *c[@b *x[@d !f]]]", "hace": ["desagrupar", 4], "queda": "g[a *c[@b @d !f]]"},
+  {"antes": "a *c[@b !d]", "hace": ["llevar", 0, 1, "dentro"], "queda": "a *c[@b !d]"},
+  {"antes": "@a *c[@b !d]", "hace": ["llevar", 0, 1, "dentro"], "queda": "*c[@b !d @a]"},
+  {"antes": "*c[@b !d] a", "hace": ["llevar", 3, 1, "encima"], "queda": "*c[@b !d] a"},
+  {"antes": "a *c[@b !d]", "hace": ["sacar", 3], "queda": "a *c[@b] !d"},
+  {"antes": "a *c[@b !d]", "hace": ["anyadir", "n", 2], "queda": "a *c[@b !d] n"},
+  {"antes": "a *c[@b !d]", "hace": ["anyadir", "@n", 2], "queda": "a *c[@b @n !d]"},
+  {"antes": "a *c[@b !d]", "hace": ["agrupar", 2, 3], "queda": "a *c[@b !d]"},
+  {"antes": "a *c[@b !d]", "hace": ["duplicar", 3], "queda": "a *c[@b !d !d]"},
+  {"antes": "~a ~b c", "hace": ["detras", 0, "~x"], "queda": "~a ~x ~b c"},
+  {"antes": "+t[~a -b] ~c", "hace": ["detras", 1, "~x"], "queda": "+t[~a ~x -b] ~c"},
+  {"antes": "a ^p[b -r] c d", "hace": ["mover", 2, 1], "queda": "a ^p[b -r] d c"},
+  {"antes": "a ^p[] b", "hace": ["anyadir", "n", 1], "queda": "a ^p[] n b"},
+  {"antes": "a ^p[-r] b", "hace": ["anyadir", "-n", 1], "queda": "a ^p[-r] b -n"},
+  {"antes": "a ^p[b] c", "hace": ["llevar", 0, 1, "dentro"], "queda": "a ^p[b] c"},
+  {"antes": "g[a ^p[b c]] d", "hace": ["sacar", 2], "queda": "g[a] ^p[b c] d"},
+  {"antes": "a ^p[b c] d", "hace": ["duplicar", 1], "queda": "a ^p[b c] ^p[b c] d"},
+  {"antes": "a ^p[b c] d e", "hace": ["hasta", 3], "queda": "a ^p[b c] d"},
+  {"antes": "a ^p[b c] d", "hace": ["agrupar", 1, 2], "queda": "a [^p[b c] d]"},
+  {"antes": "a @b c @d e", "hace": ["sustituir", "@x", 1, 3], "queda": "a c @x e", "puestos": [2]},
+  {"antes": "a @b c @d e", "hace": ["sustituir", "@x *c[@y !z]", 1], "queda": "a @x *c[@y !z] c @d e", "puestos": [1, 2]},
+  {"antes": "g[@a b] @c", "hace": ["sustituir", "@x @y", 0, 1, 3], "queda": "@x @y", "puestos": [0, 1]},
+  {"antes": "g[@a b] @c", "hace": ["sustituir", "@x", 1, 3], "queda": "g[b] @x", "puestos": [2]},
+  {"antes": "*c[@a !b @d]", "hace": ["sustituir", "@x", 1, 2], "queda": "*c[@x @d]", "puestos": [1]},
+  {"antes": "*c[@a !b] g[d]", "hace": ["sustituir", "g[@x]", 1], "queda": "*c[@a !b] g[d]", "puestos": []},
+  {"antes": "a[b[c[d[e[f[g[@h]]]]]]]", "hace": ["sustituir", "*c[@x]", 7], "queda": "a[b[c[d[e[f[g[*c[@x]]]]]]]]", "puestos": [7]},
+  {"antes": "a[b[c[d[e[f[g[h[@i]]]]]]]]", "hace": ["sustituir", "*c[@x]", 8], "queda": "a[b[c[d[e[f[g[h[@i]]]]]]]]", "puestos": []},
+  {"antes": "a @b g[@c !d] e", "hace": ["reponer", "@x _ @y", 1, 3, 4], "queda": "a @x g[@y] e", "puestos": [1, 3]},
+  {"antes": "a @b", "hace": ["reponer", "_", 1], "queda": "a", "puestos": []},
+  {"antes": "a @b g[@c !d] e", "hace": ["reponer", "@x @y", 3, 1], "queda": "a @y g[@x !d] e", "puestos": [1, 3]},
+  {"antes": "a @b g[@c !d] e", "hace": ["reponer", "@x _", 3, 1], "queda": "a g[@x !d] e", "puestos": [2]},
+  {"antes": "a @b", "hace": ["reponer", "@x", 9], "queda": "a @b", "puestos": []}
+ ],
+ "retoques": [
+  {"receta": "a b", "n": 0, "tanda": [], "enretoque": false},
+  {"receta": "~a -r ~b ~c d", "n": 4, "tanda": [2, 3], "enretoque": false},
+  {"receta": "~a ~b -r ~c", "n": 1, "tanda": [0, 1], "enretoque": false},
+  {"receta": ". ~a ~b +t[~c ~d] e", "n": 3, "tanda": [3, 4], "enretoque": true},
+  {"receta": "+t[~c ~d] ~a", "n": 0, "tanda": [3], "enretoque": true},
+  {"receta": "+t[~c ~d] ~a", "n": 1, "tanda": [1, 2], "enretoque": true},
+  {"receta": "+t[~c ~d] ~a", "n": -1, "tanda": [3], "enretoque": false}
+ ],
+ "recetas": [
+  {
+   "nombre": "lo que cambia en una pasa a las de su enlace, menos lo propio",
+   "receta": [
+    {"tipo": "forma", "nombre": "a", "enlace": "e1", "params": {"x": 0.1, "y": 0.1, "opacidad": 1}},
+    {"tipo": "grupo", "nombre": "g", "enlace": "e1", "propios": ["sitio"], "pasos": [
+     {"tipo": "forma", "nombre": "b", "enlace": "e1", "propios": ["sitio"], "params": {"x": 0.5, "y": 0.5}}
+    ]},
+    {"tipo": "forma", "nombre": "c", "enlace": "e2", "params": {"x": 0.9, "y": 0.9}},
+    {"tipo": "forma", "nombre": "d", "enlace": "e1", "propios": ["mezcla"], "params": {"x": 0.9, "y": 0.9}}
+   ],
+   "hace": ["cambiar", 0, {"params": {"x": 0.2, "y": 0.1, "opacidad": 0.5}, "mezcla": "trama", "nombre": "otra"}],
+   "queda": [
+    {"tipo": "forma", "nombre": "otra", "enlace": "e1", "mezcla": "trama", "params": {"x": 0.2, "y": 0.1, "opacidad": 0.5}},
+    {"tipo": "grupo", "nombre": "g", "enlace": "e1", "propios": ["sitio"], "mezcla": "trama", "params": {"opacidad": 0.5}, "pasos": [
+     {"tipo": "forma", "nombre": "b", "enlace": "e1", "propios": ["sitio"], "mezcla": "trama", "params": {"x": 0.5, "y": 0.5, "opacidad": 0.5}}
+    ]},
+    {"tipo": "forma", "nombre": "c", "enlace": "e2", "params": {"x": 0.9, "y": 0.9}},
+    {"tipo": "forma", "nombre": "d", "enlace": "e1", "propios": ["mezcla"], "params": {"x": 0.2, "y": 0.9, "opacidad": 0.5}}
+   ]
+  },
+  {
+   "nombre": "un enlace nuevo no se confunde con otro",
+   "receta": [{"tipo": "invertir", "enlace": "e1"}, {"tipo": "umbral"}, {"tipo": "relleno"}],
+   "hace": ["enlazar", 1, 2],
+   "queda": [{"tipo": "invertir", "enlace": "e1"}, {"tipo": "umbral", "enlace": "e2"}, {"tipo": "relleno", "enlace": "e2"}]
+  },
+  {
+   "nombre": "de dos enlazadas no queda una sola",
+   "receta": [{"tipo": "invertir", "enlace": "e1", "propios": ["mezcla"]}, {"tipo": "umbral", "enlace": "e1"}],
+   "hace": ["desenlazar", 0],
+   "queda": [{"tipo": "invertir"}, {"tipo": "umbral"}]
+  },
+  {
+   "nombre": "de tres, quedan dos",
+   "receta": [{"tipo": "invertir", "enlace": "e1"}, {"tipo": "umbral", "enlace": "e1"}, {"tipo": "relleno", "enlace": "e1"}],
+   "hace": ["desenlazar", 1],
+   "queda": [{"tipo": "invertir", "enlace": "e1"}, {"tipo": "umbral"}, {"tipo": "relleno", "enlace": "e1"}]
+  },
+  {
+   "nombre": "aislar una forma quita la foto y las demás",
+   "receta": [
+    {"tipo": "exposicion", "params": {"valor": 1}},
+    {"tipo": "invertir"},
+    {"tipo": "grupo", "oculto": true, "pasos": [{"tipo": "forma", "nombre": "a", "oculto": true}, {"tipo": "forma", "nombre": "b"}]}
+   ],
+   "hace": ["aislar", 2],
+   "queda": [
+    {"tipo": "exposicion", "params": {"valor": 1}},
+    {"tipo": "invertir", "oculto": true},
+    {"tipo": "relleno", "params": {"r": 0, "g": 0, "b": 0}, "mezcla": "borrar"},
+    {"tipo": "grupo", "pasos": [{"tipo": "forma", "nombre": "a"}, {"tipo": "forma", "nombre": "b", "oculto": true}]}
+   ]
+  },
+  {
+   "nombre": "aislar un ajuste deja la foto, y un grupo, lo suyo como esté",
+   "receta": [{"tipo": "invertir", "nombre": "a"}, {"tipo": "umbral"}],
+   "hace": ["aislar", 0],
+   "queda": [{"tipo": "invertir", "nombre": "a"}, {"tipo": "umbral", "oculto": true}]
+  },
+  {
+   "nombre": "aislar una recortada la suelta, y un grupo se ve con lo suyo como esté",
+   "receta": [
+    {"tipo": "forma"},
+    {"tipo": "grupo", "recorta": true, "pasos": [{"tipo": "forma", "nombre": "a", "oculto": true}, {"tipo": "forma", "recorta": true}]}
+   ],
+   "hace": ["aislar", 1],
+   "queda": [
+    {"tipo": "forma", "oculto": true},
+    {"tipo": "relleno", "params": {"r": 0, "g": 0, "b": 0}, "mezcla": "borrar"},
+    {"tipo": "grupo", "pasos": [{"tipo": "forma", "nombre": "a", "oculto": true}, {"tipo": "forma", "recorta": true}]}
+   ]
+  },
+  {
+   "nombre": "aislar la mitad de una separación la enseña a ella, y no lo que pone",
+   "receta": [
+    {"tipo": "invertir"},
+    {"tipo": "separacion", "params": {"metodo": 0, "radio": 0.01}, "pasos": [
+     {"tipo": "grupo", "params": {"alta": 0}, "pasos": [{"tipo": "retoque", "pasos": []}]},
+     {"tipo": "grupo", "params": {"alta": 1}, "pasos": [{"tipo": "retoque", "pasos": []}]}
+    ]}
+   ],
+   "hace": ["aislar", 4],
+   "queda": [
+    {"tipo": "invertir", "oculto": true},
+    {"tipo": "separacion", "params": {"metodo": 0, "radio": 0.01, "ver": 2}, "pasos": [
+     {"tipo": "grupo", "oculto": true, "params": {"alta": 0}, "pasos": [{"tipo": "retoque", "oculto": true, "pasos": []}]},
+     {"tipo": "grupo", "params": {"alta": 1}, "pasos": [{"tipo": "retoque", "pasos": []}]}
+    ]}
+   ]
+  },
+  {
+   "nombre": "lo que pone algo en la mitad de la luz se ve en ella",
+   "receta": [
+    {"tipo": "separacion", "pasos": [
+     {"tipo": "grupo", "params": {"alta": 0}, "pasos": [{"tipo": "forma"}]}
+    ]}
+   ],
+   "hace": ["aislar", 2],
+   "queda": [
+    {"tipo": "separacion", "params": {"ver": 1}, "pasos": [
+     {"tipo": "grupo", "params": {"alta": 0}, "pasos": [{"tipo": "forma"}]}
+    ]}
+   ]
+  },
+  {
+   "nombre": "una copia se queda con la foto, que es de donde copia",
+   "receta": [{"tipo": "umbral"}, {"tipo": "copia", "mascara": {"tipo": "compuesta"}}],
+   "hace": ["aislar", 1],
+   "queda": [{"tipo": "umbral", "oculto": true}, {"tipo": "copia", "mascara": {"tipo": "compuesta"}}]
+  },
+  {
+   "nombre": "la lente no es una capa: la primera es la que va detrás",
+   "receta": [{"tipo": "lente", "params": {"distorsion": 0.1}}, {"tipo": "invertir"}],
+   "hace": ["quitar", 0],
+   "queda": [{"tipo": "lente", "params": {"distorsion": 0.1}}]
+  },
+  {
+   "nombre": "de otro tipo no se copia lo que solo es suyo",
+   "receta": [{"tipo": "umbral", "enlace": "e1", "params": {"opacidad": 1, "valor": 0.5}}, {"tipo": "invertir", "enlace": "e1", "params": {"opacidad": 1}}],
+   "hace": ["cambiar", 0, {"params": {"opacidad": 0.5, "valor": 0.2}}],
+   "queda": [{"tipo": "umbral", "enlace": "e1", "params": {"opacidad": 0.5, "valor": 0.2}}, {"tipo": "invertir", "enlace": "e1", "params": {"opacidad": 0.5}}]
+  },
+  {
+   "nombre": "la foto que lleva una pasa a las de su enlace, con su edición; su sitio, solo si no es propio",
+   "receta": [
+    {"tipo": "imagen", "enlace": "e1", "foto": "a", "params": {"x": 0.5, "y": 0.5, "ancho": 1}},
+    {"tipo": "imagen", "enlace": "e1", "foto": "a", "propios": ["sitio"], "params": {"x": 0.1, "y": 0.1, "ancho": 0.2}},
+    {"tipo": "aplicar", "enlace": "e1", "foto": "a", "params": {"encaje": 0, "espacio": 0}}
+   ],
+   "hace": ["cambiar", 0, {"foto": "b", "edicion": [{"tipo": "invertir"}], "params": {"x": 0.5, "y": 0.5, "ancho": 1, "estirar": 2, "espejoh": 1, "motivo": 1}}],
+   "queda": [
+    {"tipo": "imagen", "enlace": "e1", "foto": "b", "edicion": [{"tipo": "invertir"}], "params": {"x": 0.5, "y": 0.5, "ancho": 1, "estirar": 2, "espejoh": 1, "motivo": 1}},
+    {"tipo": "imagen", "enlace": "e1", "foto": "b", "edicion": [{"tipo": "invertir"}], "propios": ["sitio"], "params": {"x": 0.1, "y": 0.1, "ancho": 0.2, "motivo": 1}},
+    {"tipo": "aplicar", "enlace": "e1", "foto": "a", "params": {"encaje": 0, "espacio": 0}}
+   ]
+  },
+  {
+   "nombre": "la que no conocía un estado se queda como está",
+   "receta": [{"tipo": "invertir", "vistas": {"de día": false}}, {"tipo": "umbral"}],
+   "estados": [{"nombre": "de día"}],
+   "hace": ["aplicar", "de día"],
+   "queda": [{"tipo": "invertir", "oculto": true, "vistas": {"de día": false}}, {"tipo": "umbral"}],
+   "quedan": [{"nombre": "de día"}]
+  },
+  {
+   "nombre": "guardar un estado apunta en cada capa si se ve",
+   "receta": [{"tipo": "invertir", "oculto": true, "vistas": {"de día": true}}, {"tipo": "grupo", "pasos": [{"tipo": "umbral"}]}],
+   "estados": [{"nombre": "de día"}],
+   "hace": ["conEstado", "de noche"],
+   "queda": [
+    {"tipo": "invertir", "oculto": true, "vistas": {"de día": true, "de noche": false}},
+    {"tipo": "grupo", "vistas": {"de noche": true}, "pasos": [{"tipo": "umbral", "vistas": {"de noche": true}}]}
+   ],
+   "quedan": [{"nombre": "de día"}, {"nombre": "de noche"}]
+  },
+  {
+   "nombre": "quitar un estado quita lo que cada capa sabía de él",
+   "receta": [{"tipo": "invertir", "vistas": {"a": true, "b": false}}, {"tipo": "umbral", "vistas": {"a": true}}],
+   "estados": [{"nombre": "a"}, {"nombre": "b"}],
+   "hace": ["sinEstado", "a"],
+   "queda": [{"tipo": "invertir", "vistas": {"b": false}}, {"tipo": "umbral"}],
+   "quedan": [{"nombre": "b"}]
+  },
+  {
+   "nombre": "aplicar un estado no toca las que no conocía",
+   "receta": [{"tipo": "invertir", "vistas": {"a": false}}, {"tipo": "umbral", "oculto": true, "vistas": {"a": true}}, {"tipo": "relleno", "oculto": true}],
+   "estados": [{"nombre": "a"}],
+   "hace": ["aplicar", "a"],
+   "queda": [{"tipo": "invertir", "oculto": true, "vistas": {"a": false}}, {"tipo": "umbral", "vistas": {"a": true}}, {"tipo": "relleno", "oculto": true}],
+   "quedan": [{"nombre": "a"}]
+  },
+  {
+   "nombre": "una consulta enseña las que la cumplen, sin acentos, y esconde el resto menos sus grupos",
+   "receta": [
+    {"tipo": "invertir", "nombre": "Cielo"},
+    {"tipo": "grupo", "nombre": "g", "pasos": [{"tipo": "umbral", "nombre": "La MONTAÑA", "oculto": true}, {"tipo": "relleno", "nombre": "x"}]},
+    {"tipo": "grupo", "nombre": "h", "pasos": [{"tipo": "relleno", "nombre": "x"}]}
+   ],
+   "estados": [{"nombre": "a", "consulta": {"nombre": "montana", "resto": true}}],
+   "hace": ["aplicar", "a"],
+   "queda": [
+    {"tipo": "invertir", "nombre": "Cielo", "oculto": true},
+    {"tipo": "grupo", "nombre": "g", "pasos": [{"tipo": "umbral", "nombre": "La MONTAÑA"}, {"tipo": "relleno", "nombre": "x", "oculto": true}]},
+    {"tipo": "grupo", "nombre": "h", "oculto": true, "pasos": [{"tipo": "relleno", "nombre": "x", "oculto": true}]}
+   ],
+   "quedan": [{"nombre": "a", "consulta": {"nombre": "montana", "resto": true}}]
+  },
+  {
+   "nombre": "por etiqueta, tipo y bloqueo a la vez",
+   "receta": [
+    {"tipo": "umbral", "etiqueta": 2, "bloqueo": true, "oculto": true},
+    {"tipo": "umbral", "etiqueta": 2, "oculto": true},
+    {"tipo": "invertir", "etiqueta": 2, "bloqueo": true, "oculto": true},
+    {"tipo": "umbral", "bloqueo": true, "oculto": true}
+   ],
+   "estados": [{"nombre": "a", "consulta": {"etiqueta": 2, "tipo": "umbral", "bloqueo": true}}],
+   "hace": ["aplicar", "a"],
+   "queda": [
+    {"tipo": "umbral", "etiqueta": 2, "bloqueo": true},
+    {"tipo": "umbral", "etiqueta": 2, "oculto": true},
+    {"tipo": "invertir", "etiqueta": 2, "bloqueo": true, "oculto": true},
+    {"tipo": "umbral", "bloqueo": true, "oculto": true}
+   ],
+   "quedan": [{"nombre": "a", "consulta": {"etiqueta": 2, "tipo": "umbral", "bloqueo": true}}]
+  }
+ ]
+}

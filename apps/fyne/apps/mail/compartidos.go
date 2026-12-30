@@ -146,7 +146,7 @@ func (b *Buzon) engancharPeticion(x api.MailShared) {
 
 // ponerFranja deja en la pantalla la franja del buzón compartido abierto, o ninguna.
 func (b *Buzon) ponerFranja() {
-	if b.compartido == nil {
+	if b.compartido == nil || b.sinRed {
 		b.P.Franja = nil
 		return
 	}
@@ -166,9 +166,12 @@ func (b *Buzon) AtenderBuzon(cuenta string) {
 }
 
 // soloLectura es el `readOnly` de la web para el buzón compartido: la lista sin
-// casillas ni triaje y el lector sin las acciones que cambian nada.
+// casillas ni triaje y el lector sin las acciones que cambian nada. Sin red, siempre.
 func (b *Buzon) soloLectura(si bool) {
-	b.P.Bandeja.SoloLectura, b.P.Lector.SoloLectura = si, si
+	b.vistaSoloLectura = si
+	si = si || b.sinRed
+	b.P.Bandeja.SoloLectura = si
+	b.P.Lector.SoloLectura = si || b.sinAcciones(b.P.Lector.Conversacion.Ultimo.ID)
 	b.ponerAcciones()
 }
 
@@ -352,8 +355,7 @@ func (g *dialogoCompartidos) pintar() {
 	default:
 		dentro = container.New(ui.Columna{Hueco: tema.Espacio(8)}, g.seccionDelegar(v), g.seccionGestiono(v))
 	}
-	g.caja.Objects = []fyne.CanvasObject{dentro}
-	g.caja.Refresh()
+	rehacer(g.caja, dentro)
 	if g.d != nil {
 		g.d.Recolocar()
 	}

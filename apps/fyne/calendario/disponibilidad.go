@@ -150,7 +150,7 @@ func (a *App) compartirDisponibilidad() {
 
 	cuerpo := container.New(ui.Columna{Hueco: tema.Espacio(4)},
 		parrafo("availability.description", "text-muted"),
-		container.New(&dosColumnas{Hueco: tema.Espacio(4), Corte: CorteSM, ventana: func() float32 { return lienzo.Size().Width }},
+		container.New(&dosColumnas{Hueco: tema.Espacio(4), Corte: CorteSM, ventana: func() float32 { return ui.AreaUtil(lienzo).Width }},
 			ui.GrupoCampo(p.t("availability.duration", nil), false, selDur, "", ""),
 			ui.GrupoCampo(p.t("findTime.window", nil), false, selDias, "", "")),
 		resultado)

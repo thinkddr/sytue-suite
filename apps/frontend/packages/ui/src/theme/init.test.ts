@@ -1,16 +1,8 @@
 import { expect, test } from 'bun:test';
-import { ORG_COLOR_COOKIE, ORG_FORMA_COOKIE } from '@sytue/config';
-import {
-  DEFAULT_FORMA,
-  ORG_COLOR_KEY,
-  ORG_FORMA_KEY,
-  THEME_COLORS,
-  THEME_FORMAS,
-  readThemePreference,
-  themeInitScript,
-} from './init.js';
+import { ORG_COLOR_COOKIE } from '@sytue/config';
+import { ORG_COLOR_KEY, THEME_COLORS, readThemePreference, themeInitScript } from './init.js';
 
-/** Un documento que recuerda cada atributo por su nombre: modo, color y forma no se pisan. */
+/** Un documento que recuerda cada atributo por su nombre: modo y color no se pisan. */
 function arrancar(
   cookie: string | undefined,
   stored: Record<string, string | null> | 'blocked',
@@ -36,7 +28,6 @@ function arrancar(
     theme: attrs.get('data-theme') ?? null,
     color: attrs.get('data-color') ?? null,
     app: attrs.get('data-app') ?? null,
-    forma: attrs.get('data-forma') ?? null,
   };
 }
 
@@ -58,7 +49,6 @@ test('el almacenamiento bloqueado también sigue al sistema con el color de cada
     theme: null,
     color: 'app',
     app: null,
-    forma: null,
   });
 });
 
@@ -107,7 +97,6 @@ test('el color no toca el modo, ni el modo el color', () => {
     theme: 'dark',
     color: 'cobalto',
     app: null,
-    forma: null,
   });
 });
 
@@ -155,44 +144,6 @@ test('el script dice qué app es con el prefijo publicado, y nada si no lo hay',
   }
 });
 
-// La forma: «Marco» es la hoja SIN atributo; solo una alternativa de la lista lo escribe.
-for (const [cookie, stored, expected] of [
-  ['', null, null],
-  ['', 'carril', 'carril'],
-  ['', 'marco', null],
-  ['sytue-forma=carril', null, 'carril'],
-  ['sytue-forma=marco', 'carril', null],
-  ['sytue-forma=barra', 'carril', 'carril'],
-  ['sytue-forma=barra', null, null],
-  // Quien no ha elegido ve la de su organización; la suya manda sobre ella.
-  ['sytue-forma-org=carril', null, 'carril'],
-  ['sytue-forma=marco; sytue-forma-org=carril', null, null],
-  ['sytue-forma=barra; sytue-forma-org=carril', null, 'carril'],
-  ['sytue-forma-org=barra', null, null],
-  ['sytue-theme=dark; sytue-color=cobalto; sytue-forma=carril', null, 'carril'],
-] as const) {
-  test(`la forma del primer pintado con ${cookie || 'nada'} y ${stored ?? 'nada'} guardado`, () => {
-    expect(arrancar(cookie, { 'sytue-forma': stored }).forma).toBe(expected);
-  });
-}
-
-test('la forma no toca el modo ni el color', () => {
-  expect(arrancar('sytue-theme=dark; sytue-color=cobalto; sytue-forma=carril', {})).toEqual({
-    theme: 'dark',
-    color: 'cobalto',
-    app: null,
-    forma: 'carril',
-  });
-});
-
-test('la lista de formas es la de la hoja de apariencia', async () => {
-  const hoja = await Bun.file(
-    new URL('../../../config/src/tokens/appearance.css', import.meta.url),
-  ).text();
-  const enLaHoja = [...hoja.matchAll(/^\[data-forma='([a-z]+)'\] \{/gm)].map((m) => m[1]);
-  expect([DEFAULT_FORMA, ...enLaHoja]).toEqual([...THEME_FORMAS]);
-});
-
 // `init.ts` no puede importar nada —viaja incrustado en páginas sin bundle—, así que
 // repite dos cosas que viven en otro sitio. Si se separan, el selector guardaría un
 // color que la hoja no pinta, o el BFF escribiría una cookie que nadie lee.
@@ -206,7 +157,6 @@ test('la lista de colores es la de la hoja de tokens', async () => {
 
 test('la cookie del color de organización se llama igual donde se escribe y donde se lee', () => {
   expect(ORG_COLOR_KEY).toBe(ORG_COLOR_COOKIE);
-  expect(ORG_FORMA_KEY).toBe(ORG_FORMA_COOKIE);
 });
 
 test('los valores del primer pintado se escapan sin prohibir operadores del código', () => {

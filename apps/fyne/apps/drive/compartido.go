@@ -146,7 +146,7 @@ func (c *VistaCompartido) cuerpoRaices(v tema.Variante) fyne.CanvasObject {
 		} else {
 			ui.Reponer(c.desplazable, contenido)
 		}
-		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), c.desplazable)
+		return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), c.desplazable)
 	}
 	switch c.Fase {
 	case Cargando:
@@ -173,7 +173,7 @@ func (c *VistaCompartido) lista(v tema.Variante, filas []fyne.CanvasObject) fyne
 	} else {
 		ui.Reponer(c.desplazable, contenido)
 	}
-	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja(), v)), c.desplazable)
+	return container.NewStack(canvas.NewRectangle(tema.Color(ui.FondoHoja, v)), c.desplazable)
 }
 
 // insignia es el `PermBadge` de un permiso.

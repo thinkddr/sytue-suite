@@ -31,7 +31,7 @@ import (
 // este árbol (`tailwindcss -i apps/portal/src/styles/global.css`, v4.3.3), Card,
 // SectionHeader e Icon reales de `@sytue/ui` y las cadenas de clases de Launcher.tsx y
 // Onboarding.tsx, sobre `bg-bg`, en Chromium 158 a deviceScaleFactor 1; el puntero con
-// `page.mouse.move` y el foco con Tab (`:focus-visible`). Igual en Carril que en Marco.
+// `page.mouse.move` y el foco con Tab (`:focus-visible`).
 //
 // Los ESPERADOS son la cuenta a mano desde colors.css: source-over en sRGB, canal a
 // canal, redondeando solo al final, x + α·(tinta − x). Chromium guarda el alfa en un
@@ -140,7 +140,7 @@ func TestLasSeccionesDelLanzadorLlevanLaSombraDelCard(t *testing.T) {
 
 // TestConectarAlmacenEsUnCardConUnEnlace: en la portada web, «Conectar almacenamiento
 // externo» es un `<Card class="mb-4">` con un `<a>` dentro (ver conectar.go), entre
-// «Primeros pasos» y las apps, en las dos formas. Medido en Chromium a 560 de ancho: la
+// «Primeros pasos» y las apps. Medido en Chromium a 560 de ancho: la
 // tarjeta mide 74; el icono de 24 en (17, 25), el título en (53, 17), la descripción en
 // (53, 39) con 462 de ancho y el chevron de 16 en (527, 29); lo de debajo empieza 16 más
 // abajo (`mb-4`). A 1232, la caja del lanzador, los textos caben en una línea y es lo
@@ -148,84 +148,70 @@ func TestLasSeccionesDelLanzadorLlevanLaSombraDelCard(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-13, cada mutante en una copia con `go test -overlay`): con el
 // lanzador.go de antes, la pieza es una `*ui.TarjetaEleccion`. Con su margen de antes
-// —8 dentro de la pila y el `mb-8` detrás—, en Carril las apps empiezan en 405,875 y no
-// en 381,875. Con la tarjeta encima de «Primeros pasos», como iba en Marco, está en
-// y = 144 y los pasos acaban en 349,875. Con el `p-3` de la `ChoiceCard` densa mide 66
+// —8 dentro de la pila y el `mb-8` detrás—, las apps empiezan en 405,875 y no en
+// 381,875. Con la tarjeta encima de «Primeros pasos» está en y = 144 y los pasos acaban en 349,875. Con el `p-3` de la `ChoiceCard` densa mide 66
 // y el icono cae en (13, 21); con su `mt-0.5`, 72 y la descripción en (53, 37). Sin
-// contar la tarjeta en `alto` —en Carril o en Marco, cada uno con su cuenta—, todo se
-// coloca bien pero la portada declara 90 menos de lo que ocupa.
+// contar la tarjeta en `alto`, todo se coloca bien pero la portada declara 90 menos de lo que ocupa.
 func TestConectarAlmacenEsUnCardConUnEnlace(t *testing.T) {
-	for _, forma := range []string{"carril", "marco"} {
-		t.Run(forma, func(t *testing.T) {
-			ventana := float32(ventana)
-			if forma == "marco" {
-				enMarco(t)
-				ventana = hojaA(ventana)
-			}
-			l := lanzadorDePrueba(t)
-			l.Pasos = []api.PasoPendiente{{Clave: api.PasoDosPasos, Destino: "cuenta", Ruta: "#seguridad"}}
-			l.PuedeConectarAlmacen = true
-			abierto := 0
-			l.AlConectarAlmacen = func() { abierto++ }
-			_, r := pinta(t, l, ventana)
-			pila, ok := r.atajosConexiones.(*fyne.Container)
-			if !ok || len(pila.Objects) != 1 {
-				t.Fatalf("las conexiones son %T", r.atajosConexiones)
-			}
-			c, ok := pila.Objects[0].(*tarjetaConectar)
-			if !ok {
-				t.Fatalf("«Conectar almacenamiento externo» es %T y en la web es un Card con un enlace", pila.Objects[0])
-			}
-			abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
-			p, tam := abs(c), c.Size()
-			pasos := abs(r.pasos).Y + r.pasos.Size().Height
-			if !cerca(p.Y, pasos+16) {
-				t.Errorf("la tarjeta está en y = %v y va 16 bajo «Primeros pasos», que acaba en %v", p.Y, pasos)
-			}
-			ancho := float32(cajaAncho)
-			if forma == "marco" {
-				ancho = 1212
-			}
-			if !cerca(p.X, cajaX) || !cerca(tam.Width, ancho) || !cerca(tam.Height, 74) {
-				t.Errorf("la tarjeta está en x = %v y mide %v; en la web, en %v, %v × 74", p.X, tam, cajaX, ancho)
-			}
-			// Las apps: la línea del rótulo «Apps» —que con «Personalizar» al lado mide lo que
-			// el enlace— y su `mb-4` tras el `mb-4` del Card.
-			if got, quiero := abs(r.teselas[0]).Y, p.Y+74+16+r.altoRotuloApps(ancho)+16; !cerca(got, quiero) {
-				t.Errorf("las apps empiezan en y = %v y van en %v: 16 bajo la tarjeta, el rótulo y su `mb-4`", got, quiero)
-			}
-			// Y la página crece lo mismo que baja lo de debajo: la tarjeta y su `mb-4`. Si
-			// `alto` no la cuenta, la portada declara 90 menos y el pie se queda fuera.
-			sin := lanzadorDePrueba(t)
-			sin.Pasos = l.Pasos
-			_, rs := pinta(t, sin, ventana)
-			if got := r.alto(ventana) - rs.alto(ventana); !cerca(got, 74+16) {
-				t.Errorf("con la tarjeta la portada mide %v más y tiene que medir 74 + 16", got)
-			}
-			cr := test.WidgetRenderer(c).(*tarjetaConectarRenderer)
-			for _, x := range []struct {
-				que  string
-				o    fyne.CanvasObject
-				x, y float32
-				w, h float32
-			}{
-				{"el icono", cr.icono.Objeto(), 17, 25, 24, 24},
-				{"el título", cr.titulo, 53, 17, ancho - 98, 18},
-				{"la descripción", cr.desc, 53, 39, ancho - 98, 18},
-				{"el chevron", cr.chevron.Objeto(), ancho - 33, 29, 16, 16},
-			} {
-				if q := x.o.Position(); !cerca(q.X, x.x) || !cerca(q.Y, x.y) || !cerca(x.o.Size().Width, x.w) || !cerca(x.o.Size().Height, x.h) {
-					t.Errorf("%s está en %v y mide %v; en la web, en (%v, %v) y %v × %v", x.que, q, x.o.Size(), x.x, x.y, x.w, x.h)
-				}
-			}
-			if c.AccessibilityRole() != fyne.AccessibleRoleLink {
-				t.Error("es un `<a href>` y se anuncia como otra cosa")
-			}
-			test.Tap(c)
-			if abierto != 1 {
-				t.Errorf("pulsarla abre %d veces la conexión", abierto)
-			}
-		})
+	l := lanzadorDePrueba(t)
+	l.Pasos = []api.PasoPendiente{{Clave: api.PasoDosPasos, Destino: "cuenta", Ruta: "#seguridad"}}
+	l.PuedeConectarAlmacen = true
+	abierto := 0
+	l.AlConectarAlmacen = func() { abierto++ }
+	_, r := pinta(t, l, ventana)
+	pila, ok := r.atajosConexiones.(*fyne.Container)
+	if !ok || len(pila.Objects) != 1 {
+		t.Fatalf("las conexiones son %T", r.atajosConexiones)
+	}
+	c, ok := pila.Objects[0].(*tarjetaConectar)
+	if !ok {
+		t.Fatalf("«Conectar almacenamiento externo» es %T y en la web es un Card con un enlace", pila.Objects[0])
+	}
+	abs := fyne.CurrentApp().Driver().AbsolutePositionForObject
+	p, tam := abs(c), c.Size()
+	pasos := abs(r.pasos).Y + r.pasos.Size().Height
+	if !cerca(p.Y, pasos+16) {
+		t.Errorf("la tarjeta está en y = %v y va 16 bajo «Primeros pasos», que acaba en %v", p.Y, pasos)
+	}
+	ancho := float32(cajaAncho)
+	if !cerca(p.X, cajaX) || !cerca(tam.Width, ancho) || !cerca(tam.Height, 74) {
+		t.Errorf("la tarjeta está en x = %v y mide %v; en la web, en %v, %v × 74", p.X, tam, cajaX, ancho)
+	}
+	// Las apps: la línea del rótulo «Apps» —que con «Personalizar» al lado mide lo que
+	// el enlace— y su `mb-4` tras el `mb-4` del Card.
+	if got, quiero := abs(r.teselas[0]).Y, p.Y+74+16+r.altoRotuloApps(ancho)+16; !cerca(got, quiero) {
+		t.Errorf("las apps empiezan en y = %v y van en %v: 16 bajo la tarjeta, el rótulo y su `mb-4`", got, quiero)
+	}
+	// Y la página crece lo mismo que baja lo de debajo: la tarjeta y su `mb-4`. Si
+	// `alto` no la cuenta, la portada declara 90 menos y el pie se queda fuera.
+	sin := lanzadorDePrueba(t)
+	sin.Pasos = l.Pasos
+	_, rs := pinta(t, sin, ventana)
+	if got := r.alto(ventana) - rs.alto(ventana); !cerca(got, 74+16) {
+		t.Errorf("con la tarjeta la portada mide %v más y tiene que medir 74 + 16", got)
+	}
+	cr := test.WidgetRenderer(c).(*tarjetaConectarRenderer)
+	for _, x := range []struct {
+		que  string
+		o    fyne.CanvasObject
+		x, y float32
+		w, h float32
+	}{
+		{"el icono", cr.icono.Objeto(), 17, 25, 24, 24},
+		{"el título", cr.titulo, 53, 17, ancho - 98, 18},
+		{"la descripción", cr.desc, 53, 39, ancho - 98, 18},
+		{"el chevron", cr.chevron.Objeto(), ancho - 33, 29, 16, 16},
+	} {
+		if q := x.o.Position(); !cerca(q.X, x.x) || !cerca(q.Y, x.y) || !cerca(x.o.Size().Width, x.w) || !cerca(x.o.Size().Height, x.h) {
+			t.Errorf("%s está en %v y mide %v; en la web, en (%v, %v) y %v × %v", x.que, q, x.o.Size(), x.x, x.y, x.w, x.h)
+		}
+	}
+	if c.AccessibilityRole() != fyne.AccessibleRoleLink {
+		t.Error("es un `<a href>` y se anuncia como otra cosa")
+	}
+	test.Tap(c)
+	if abierto != 1 {
+		t.Errorf("pulsarla abre %d veces la conexión", abierto)
 	}
 }
 

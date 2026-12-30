@@ -20,7 +20,7 @@ import (
 //
 // Una sección por familia de widgets, con sus variantes y estados uno al lado del otro,
 // para revisar la paridad con la web SIN abrir una ventana: `muestrario_test.go` pinta
-// cada sección en las 16 combinaciones del tema —2 colores × 4 modos × 2 formas, las
+// cada sección en las 8 combinaciones del tema —2 colores × 4 modos, las
 // del muestrario de la web— con el pintor de software (y con `SYTUE_CAPTURAS` deja los
 // PNG con el mismo nombre que los de la web), y `cmd/demo` con `SYTUE_MUESTRARIO=1` o
 // `SYTUE_SECCION` abre la misma en una ventana de verdad.
@@ -82,45 +82,41 @@ func Secciones() []string {
 	return claves
 }
 
-// Combinacion es una de las 2 × 4 × 2 del tema que recorre el muestrario: los mismos
+// Combinacion es una de las 2 × 4 del tema que recorre el muestrario: los mismos
 // ejes que el de la web (`packages/ui/test/muestrario.tsx`), para ponerlos lado a lado.
 // Modo vacío es «el del sistema», como el `system` de la web.
-type Combinacion struct{ Color, Modo, Forma string }
+type Combinacion struct{ Color, Modo string }
 
-// colores, modos y formas del recorrido. «El de cada app» no es UN color: se revisa en
+// colores y modos del recorrido. «El de cada app» no es UN color: se revisa en
 // las capturas de cada app, no en el catálogo.
 var (
 	coloresMuestrario = []string{"petroleo", "cobalto"}
 	modosMuestrario   = []string{"claro", "oscuro", "traslucido", ""}
-	formasMuestrario  = []string{"marco", "carril"}
 )
 
 // modoWeb es el nombre del modo en la web (`ThemeMode`), el que lleva el de la captura.
 var modoWeb = map[string]string{"claro": "light", "oscuro": "dark", "traslucido": "translucent", "": "system"}
 
-// Combinaciones son las 16, en el orden del muestrario de la web.
+// Combinaciones son las 8, en el orden del muestrario de la web.
 func Combinaciones() []Combinacion {
-	out := make([]Combinacion, 0, len(coloresMuestrario)*len(modosMuestrario)*len(formasMuestrario))
+	out := make([]Combinacion, 0, len(coloresMuestrario)*len(modosMuestrario))
 	for _, c := range coloresMuestrario {
 		for _, m := range modosMuestrario {
-			for _, f := range formasMuestrario {
-				out = append(out, Combinacion{c, m, f})
-			}
+			out = append(out, Combinacion{c, m})
 		}
 	}
 	return out
 }
 
-// Nombre es el de la web, `petroleo-dark-carril`: la captura de Fyne y la de la web de la
+// Nombre es el de la web, `petroleo-dark`: la captura de Fyne y la de la web de la
 // misma combinación se llaman igual.
-func (c Combinacion) Nombre() string { return c.Color + "-" + modoWeb[c.Modo] + "-" + c.Forma }
+func (c Combinacion) Nombre() string { return c.Color + "-" + modoWeb[c.Modo] }
 
 // Aplicar pone la combinación en el tema de la suite y devuelve la variante con la que
 // pintar. Es global, como lo es en la suite: quien la aplica en un test la deshace.
 func (c Combinacion) Aplicar() tema.Variante {
 	tema.Elegir(c.Modo)
 	tema.ElegirColor(c.Color)
-	tema.ElegirForma(c.Forma)
 	return tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 }
 

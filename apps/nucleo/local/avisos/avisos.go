@@ -1,40 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (c) 2026 Daniel Delgado Ramos
 
-// Package avisos son los recordatorios programados de Sytue Office (PLAN-EDICION-LOCAL
-// §5.12): los de Calendar (y, cuando los tenga en local, Notepads), que en la edición
-// conectada entrega el servidor y aquí entrega EL SISTEMA, a su hora, sin ningún
-// servidor.
+// Package avisos son los recordatorios que entrega EL SISTEMA a su hora, con la app cerrada
+// y sin ningún servidor: los de Calendar y Notepads, en Sytue Office (PLAN-EDICION-LOCAL
+// §5.12) y en la edición conectada, donde además los manda el Hub a quien esté abierto.
 //
 // Lo que se decide —qué avisos hay en los próximos 30 días, cuáles han cambiado, cuáles
 // sobran— se decide aquí, una vez para todas las plataformas ([Avisos.Reprogramar]). Lo
 // que programa de verdad es un [Sistema]:
 //
 //	macOS, iOS   avisos locales programados del sistema (UNUserNotificationCenter)  con la app cerrada: sí
-//	Android      AlarmManager + aviso local                                         con la app cerrada: sí
-//	Windows      ScheduledToastNotification (escritorio.ProgramarToast)             con la app cerrada: sí
-//	Linux        temporizador en el proceso                                         solo con la app abierta
+//	Android      AlarmManager + aviso local (AvisosSistema.java)                    con la app cerrada: sí
+//	Windows      ScheduledToastNotification                                         con la app cerrada: sí
+//	Linux        temporizador en el proceso ([Temporizador])                        solo con la app abierta
 //
-// Los tres primeros y Linux los da el `ScheduleNotification` de Fyne (su fork los
-// implementa así), salvo Windows, que va por [Windows] porque el de Fyne no escapa el
-// texto. Lo enchufa la cáscara (`apps/fyne/local`); este paquete no depende de Fyne.
+// Los tres primeros son [DelSistema]. No es el `ScheduleNotification` de Fyne, que era lo de
+// antes: sus avisos no se pueden pulsar ni posponer, en Android se pierden al reiniciar el
+// teléfono y en Windows no escapa el texto.
 //
-// Lo programado se apunta en `<Ajustes>/avisos.json` (clave → identificador del
-// sistema) para poder quitarlo al volver a abrir: el sistema los guarda aunque la app
-// se cierre.
+// Lo programado se apunta en un fichero (clave → identificador del sistema) para poder
+// quitarlo al volver a abrir: el sistema los guarda aunque la app se cierre. Lo que ya sonó
+// se recuerda un día: así quien avisa por otro camino sabe que ese ya salió ([EstaPuesto]).
 package avisos
 
 import (
 	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
-	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 )
 
 // Ventana es hasta dónde se programa por delante. Al abrir la app se vuelve a programar.
@@ -53,11 +55,17 @@ type Aviso struct {
 	// Enlace es lo que abre al pulsarlo (`sytueoffice-calendar:/…`), donde el sistema lo
 	// admite.
 	Enlace string `json:"enlace,omitempty"`
+	// ID es su identificador ante el sistema (escritorio.ClaveDeAviso) cuando el mismo aviso
+	// puede llegar también por el Hub; vacío, sale del origen y la clave.
+	ID string `json:"-"`
 }
 
 // Etiqueta es el identificador corto y estable de un aviso (16 hexadecimales): sin
 // datos de la persona, porque el sistema lo guarda.
 func (a Aviso) Etiqueta(origen string) string {
+	if a.ID != "" {
+		return a.ID
+	}
 	h := sha256.Sum256([]byte(origen + "\x00" + a.Clave))
 	return hex.EncodeToString(h[:8])
 }
@@ -92,31 +100,70 @@ func Abrir(ruta string, s Sistema) *Avisos {
 	a := &Avisos{ruta: ruta, sis: s}
 	// Lo que programa un reloj del proceso murió con el proceso anterior: no se lee, y
 	// todo se vuelve a programar.
-	if p, ok := s.(interface{ EnProceso() bool }); ok && p.EnProceso() {
-		return a
-	}
-	if ruta != "" {
-		var g struct {
-			Programados []programado `json:"programados"`
-		}
-		_ = espacio.LeerJSON(ruta, &g)
-		a.programados = g.Programados
+	if !a.enProceso() {
+		a.programados = leer(ruta)
 	}
 	return a
 }
 
+func (a *Avisos) enProceso() bool {
+	p, ok := a.sis.(interface{ EnProceso() bool })
+	return ok && p.EnProceso()
+}
+
+func leer(ruta string) []programado {
+	raw, err := os.ReadFile(ruta)
+	if err != nil {
+		return nil
+	}
+	var g guardado
+	_ = json.Unmarshal(raw, &g)
+	return g.Programados
+}
+
+type guardado struct {
+	Programados []programado `json:"programados"`
+}
+
+func escribir(ruta string, p []programado) error {
+	raw, err := json.Marshal(guardado{p})
+	if err == nil {
+		err = os.MkdirAll(filepath.Dir(ruta), 0o700)
+	}
+	if err != nil {
+		return err
+	}
+	return ajustes.EscribirEntero(ruta, raw)
+}
+
+// Recuerdo es cuánto se recuerda un aviso que ya sonó.
+const Recuerdo = 24 * time.Hour
+
+func (p programado) sonado(ahora time.Time) bool { return !p.Cuando.After(ahora) }
+
+// EstaPuesto dice si en ese fichero hay un aviso con ese identificador: dejado al sistema
+// para más tarde o entregado hace menos de un día. Lo pregunta quien iba a avisar de lo
+// mismo por otro camino —la campana de la app o el Hub—, también desde otro proceso.
+func EstaPuesto(ruta, id string, ahora time.Time) bool {
+	return slices.ContainsFunc(leer(ruta), func(p programado) bool {
+		return p.ID == id && ahora.Sub(p.Cuando) < Recuerdo
+	})
+}
+
+// QuedanPuestos dice si en ese fichero hay algún aviso que todavía no ha sonado.
+func QuedanPuestos(ruta string, ahora time.Time) bool {
+	return slices.ContainsFunc(leer(ruta), func(p programado) bool { return !p.sonado(ahora) })
+}
+
 func huella(a Aviso) string {
-	h := sha256.Sum256([]byte(a.Titulo + "\x00" + a.Cuerpo + "\x00" + a.Enlace + "\x00" + a.Cuando.UTC().Format(time.RFC3339)))
+	// El «2» es de cuando los programaba Fyne: con otra huella, lo suyo se quita y se vuelve a
+	// programar.
+	h := sha256.Sum256([]byte("2\x00" + a.Titulo + "\x00" + a.Cuerpo + "\x00" + a.Enlace + "\x00" + a.Cuando.UTC().Format(time.RFC3339)))
 	return hex.EncodeToString(h[:8])
 }
 
-// Reprogramar deja programados exactamente los avisos de `lista` de ese origen que caen
-// entre ahora y [Ventana] (como mucho [Maximo], los más próximos): quita los que ya no
-// están o han cambiado, y programa los nuevos. Lo que ya estaba igual no se toca.
-func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) error {
-	if a == nil || a.sis == nil {
-		return nil
-	}
+// proximos son los que caen entre ahora y [Ventana], sin repetir: los [Maximo] más cercanos.
+func proximos(lista []Aviso, ahora time.Time) []Aviso {
 	var quiero []Aviso
 	for _, av := range lista {
 		if av.Cuando.After(ahora) && !av.Cuando.After(ahora.Add(Ventana)) && av.Clave != "" {
@@ -128,6 +175,17 @@ func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) erro
 	if len(quiero) > Maximo {
 		quiero = quiero[:Maximo]
 	}
+	return quiero
+}
+
+// Reprogramar deja programados exactamente los avisos de `lista` de ese origen que caen
+// entre ahora y [Ventana] (como mucho [Maximo], los más próximos): quita los que ya no
+// están o han cambiado, y programa los nuevos. Lo que ya estaba igual no se toca.
+func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) error {
+	if a == nil || a.sis == nil {
+		return nil
+	}
+	quiero := proximos(lista, ahora)
 	porClave := map[string]Aviso{}
 	for _, av := range quiero {
 		porClave[av.Clave] = av
@@ -143,8 +201,14 @@ func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) erro
 			quedan = append(quedan, p)
 			continue
 		}
+		if p.sonado(ahora) {
+			if ahora.Sub(p.Cuando) < Recuerdo && !a.enProceso() {
+				quedan = append(quedan, p) // ya sonó: ni se toca ni se quita, solo se recuerda
+			}
+			continue
+		}
 		av, sigue := porClave[p.Clave]
-		if sigue && huella(av) == p.Huella && p.Cuando.After(ahora) {
+		if sigue && huella(av) == p.Huella {
 			quedan = append(quedan, p)
 			ya[p.Clave] = true
 			continue
@@ -164,15 +228,22 @@ func (a *Avisos) Reprogramar(origen string, lista []Aviso, ahora time.Time) erro
 		}
 		quedan = append(quedan, programado{Origen: origen, Clave: av.Clave, ID: id, Cuando: av.Cuando, Huella: huella(av)})
 	}
-	a.programados = quedan
-	if a.ruta != "" {
-		if err := espacio.EscribirJSON(a.ruta, struct {
-			Programados []programado `json:"programados"`
-		}{quedan}); err != nil {
-			errs = append(errs, err)
-		}
+	if err := a.apuntar(quedan); err != nil {
+		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// apuntar se queda con lo programado y, si ha cambiado, lo escribe. Con mu tomado.
+func (a *Avisos) apuntar(quedan []programado) error {
+	igual := slices.EqualFunc(a.programados, quedan, func(x, y programado) bool {
+		return x.Cuando.Equal(y.Cuando) && x.Origen == y.Origen && x.Clave == y.Clave && x.ID == y.ID && x.Huella == y.Huella
+	})
+	a.programados = quedan
+	if a.ruta == "" || igual {
+		return nil
+	}
+	return escribir(a.ruta, quedan)
 }
 
 // Reajustar vuelve a contar lo que falta para cada aviso, tras despertar el equipo. Solo hace
@@ -186,7 +257,8 @@ func (a *Avisos) Reajustar() {
 	}
 }
 
-// Programados son las claves y horas de lo programado de un origen, en orden.
+// Programados son las claves y horas de lo programado de un origen, en orden; también lo
+// que ya sonó, mientras se recuerda.
 func (a *Avisos) Programados(origen string) []Aviso {
 	a.mu.Lock()
 	defer a.mu.Unlock()

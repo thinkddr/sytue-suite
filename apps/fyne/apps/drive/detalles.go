@@ -385,7 +385,7 @@ func (p *Pantalla) pedirDetalles(el Elemento) *dialogoDetalles {
 	dd.d = ui.NuevoDialogo(p.tr.T("details.title", i18n.Vars{"name": el.Nombre}), dd.cuerpo).ALaDerecha()
 	dd.d.Con(ui.DialogoMD, dd.pie())
 	dd.d.RotuloCerrar = p.tr.T("ui.close", nil)
-	dd.ancho = ui.AnchoCuerpoDialogo(dd.d, p.win.Canvas().Size())
+	dd.ancho = ui.AnchoCuerpoDialogo(dd.d, ui.AreaUtil(p.win.Canvas()))
 	dd.pintar()
 	dd.d.Mostrar(p.win.Canvas())
 	dd.cargar()

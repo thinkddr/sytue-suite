@@ -77,6 +77,17 @@ type peticion struct {
 type redDeMentira struct {
 	mu      sync.Mutex
 	pedidas []peticion
+	puestas map[string]string // lo que pone cada prueba (poner)
+}
+
+// poner fija lo que contesta un servicio a una petición («GET /ruta»).
+func (r *redDeMentira) poner(clave, pedido, respuesta string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.puestas == nil {
+		r.puestas = map[string]string{}
+	}
+	r.puestas[servicio(clave)+" "+pedido] = respuesta
 }
 
 func (r *redDeMentira) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -91,6 +102,7 @@ func (r *redDeMentira) RoundTrip(req *http.Request) (*http.Response, error) {
 		metodo: req.Method, host: req.URL.Host, ruta: req.URL.Path,
 		token: strings.TrimPrefix(req.Header.Get("Authorization"), "Bearer "), cuerpo: cuerpo,
 	})
+	puesta, hay := r.puestas[req.URL.Host+" "+req.Method+" "+req.URL.Path]
 	r.mu.Unlock()
 	respuesta := "{}" // el servicio de Mail: un buzón vacío
 	switch pedido := req.Method + " " + req.URL.Path; req.URL.Host {
@@ -100,6 +112,9 @@ func (r *redDeMentira) RoundTrip(req *http.Request) (*http.Response, error) {
 		respuesta = respuestaDelHub(pedido)
 	case servicio("contacts"):
 		respuesta = respuestaDeContacts(pedido)
+	}
+	if hay {
+		respuesta = puesta
 	}
 	return &http.Response{
 		StatusCode: http.StatusOK, Request: req,

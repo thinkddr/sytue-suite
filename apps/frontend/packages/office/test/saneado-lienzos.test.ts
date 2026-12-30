@@ -39,7 +39,7 @@ import {
 } from '../../../packages/ui/src/lib/saneaHtml';
 import { buildIndexHtml } from '../src/editor/alphaindex';
 import { dibujoFigureHtml } from '../src/editor/dibujo';
-import { chartFigureHtml, newChartGrid, shapeFigureHtml } from '../src/editor/docblocks';
+import { chartFigureHtml, nuevoGrafico, shapeFigureHtml } from '../src/editor/docblocks';
 import { buildFormFieldHtml } from '../src/editor/formfields';
 import { mergeFieldHtml } from '../src/editor/mailmerge';
 import {
@@ -79,8 +79,10 @@ test('ningún lienzo pinta el modelo sin sanear', () => {
   expect(hoja).not.toMatch(/innerHTML = raw\b/);
 
   const diapos = leer('../src/editor/slides/SlidesCanvas.tsx');
-  expect(diapos).not.toMatch(/__html: b\.html\b/);
-  expect(diapos.match(/__html: saneaHtmlDeDocumento\(b\.html\)/g)?.length).toBe(2);
+  // La caja de texto y el texto de una forma salen del mismo bloque, leído o escribiéndose:
+  // esos dos son todos los `__html` del lienzo, y ninguno sin sanear.
+  expect(diapos.match(/__html:/g)?.length).toBe(2);
+  expect(diapos.match(/__html: saneaHtmlDeDocumento\(html\)/g)?.length).toBe(2);
 });
 
 test('lo que rellena la IA entra en la celda escapado, como una fórmula tecleada', () => {
@@ -132,7 +134,13 @@ function muestrasDelEditor(): Record<string, string> {
       stroke: '#0A0A0A',
       text: 'Etiqueta',
     }),
-    grafico: chartFigureHtml('bar', newChartGrid()),
+    grafico: chartFigureHtml({
+      ...nuevoGrafico('area'),
+      title: 'Ventas «2026»',
+      legend: 'right',
+      labels: true,
+      colors: ['#123456'],
+    }),
     smartartProceso: smartArtFigureHtml('process', [{ text: 'Uno' }, { text: 'Dos' }]),
     smartartLista: smartArtFigureHtml('list', [{ text: 'Uno' }, { text: 'Dos' }]),
     dibujo: dibujoFigureHtml(escena, { etiqueta: 'Dibujo', respaldo: PNG }),

@@ -13,9 +13,9 @@ import {
   presentCommand,
   presentKeyTarget,
   presentShortcuts,
-  reorderSlides,
   slideFromDigits,
 } from '../src/editor/slides/SlidesCanvas';
+import { reorderSlides } from '../src/editor/slides/secciones';
 import { docsT } from '../src/i18n/index';
 import type { Slide } from '../src/editor/types';
 

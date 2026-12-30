@@ -800,3 +800,76 @@ test("async list callbacks fail rather than render promised children synchronous
     "each",
   );
 });
+
+test("syntax errors in TSX, frontmatter and Astro expressions stop the conversion", async () => {
+  const tsx = await source(
+    "Broken.tsx",
+    "export default function Broken() {\n  return <p>hola</b>;\n}",
+  );
+  await expect(compile(tsx)).rejects.toThrow("Broken.tsx:2:");
+  const astro = await source(
+    "Broken.astro",
+    "---\nconst a = 1;\nconst b = ;\n---\n<p>{a}</p>",
+  );
+  await expect(compile(astro)).rejects.toThrow("Expression expected.");
+  const expression = await source("Markup.astro", "<p>{(a b)}</p>");
+  await expect(compile(expression)).rejects.toThrow("Markup.astro:1:");
+});
+
+test("frontmatter errors report the original line and column", async () => {
+  const cases: [name: string, position: string, text: string][] = [
+    ["Syntax", "3:7", "---\nconst a = 1;\nconst = 2;\n---\n<p>x</p>"],
+    ["Import", "2:1", "---\nimport x from './a.css';\n---\n<p>x</p>"],
+    ["Used", "2:11", "---\nconst a = missing;\n---\n\n<p>{a}</p>"],
+    ["Leading", "5:1", "\n<!-- á -->\n---\n\nwhile (true) {}\n---\n<p>x</p>"],
+    ["Inline", "1:5", "--- while (true) {}\n---\n<p>x</p>"],
+    ["Indented", "1:7", "  --- while (true) {}\n---\n<p>x</p>"],
+    [
+      "Crlf",
+      "3:1",
+      "---\r\nconst a = 1;\r\nwhile (true) {}\r\n---\r\n<p>x</p>",
+    ],
+    ["Template", "5:3", "---\nconst a = 1;\n---\n<p>x</p>\n<p>{missing}</p>"],
+  ];
+  for (const [name, position, text] of cases) {
+    const entry = await source(`${name}.astro`, text);
+    await expect(compile(entry)).rejects.toThrow(`${name}.astro:${position}: `);
+  }
+});
+
+test("deferred and source-phase imports fail instead of becoming components", async () => {
+  for (const statement of [
+    "import defer * as Card from './Card.tsx';",
+    "import source Card from './Card.wasm';",
+  ]) {
+    const entry = await source(
+      "Phases.tsx",
+      `${statement}\nexport default function Page() { return <Card />; }`,
+    );
+    await expect(compile(entry)).rejects.toThrow(
+      "Phases.tsx:1:1: Las fases defer y source",
+    );
+  }
+});
+
+test("a hole in the state tuple is rejected with its location", async () => {
+  const entry = await source(
+    "Hole.tsx",
+    `import { useState } from 'preact/hooks';
+export default function Page() { const [, setName] = useState(''); return <p>hola</p>; }`,
+  );
+  await expect(compile(entry)).rejects.toThrow(
+    "Hole.tsx:2:40: Solo se admite el tuple [estado, setter] de useState.",
+  );
+});
+
+test("numeric references outside Unicode do not abort the conversion", async () => {
+  const entry = await source(
+    "Range.tsx",
+    "export default function Page() { return <p>&#x110000; &copy;</p>; }",
+  );
+  const [body] = (await compile(entry)).components[0]!.body;
+  expect(elements([body!])[0]!.children).toEqual([
+    { kind: "text", value: { kind: "literal", value: "\uFFFD ©" } },
+  ]);
+});

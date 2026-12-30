@@ -593,7 +593,9 @@ function rangoEnCuerpo(root: HTMLElement): Range | null {
   const sel = document.getSelection();
   const range = sel && sel.rangeCount > 0 ? sel.getRangeAt(0) : null;
   if (!range || !root.contains(range.commonAncestorContainer)) return null;
-  return elementOf(range.commonAncestorContainer)?.closest('section') ? null : range;
+  return elementOf(range.commonAncestorContainer)?.closest('section:not([data-sytue-seccion])')
+    ? null
+    : range;
 }
 
 /**

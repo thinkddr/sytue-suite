@@ -352,11 +352,7 @@
     "other": "Testreszabás · {count} elrejtve"
   },
   "launcher.disabled": "Letiltva",
-  "launcher.greeting.afternoon": "Jó napot",
-  "launcher.greeting.evening": "Jó estét",
-  "launcher.greeting.morning": "Jó reggelt",
   "launcher.heading": "Az Ön alkalmazásai",
-  "launcher.more": "Továbbiak",
   "launcher.noActivity": "Nincs legutóbbi tevékenység",
   "launcher.orgOnlyHelp": "További információ",
   "launcher.orgOnlyHelpAria": "További információ: {name}",

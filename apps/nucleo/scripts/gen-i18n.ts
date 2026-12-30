@@ -238,6 +238,22 @@ type Parte = { t: string; v?: string; dos?: boolean };
 // La parte de un RANGO lleva además de qué extremo sale: `startRange`, `endRange` o
 // `shared` (la que los dos comparten, como el año de «6–12 de julio de 2026»).
 type ParteRango = Parte & { src: string };
+// Los formatos de Sytue Mail que no son ninguno de los de arriba (2026-12-29), con las
+// opciones que la web le pasa a Intl. Cada uno lleva su patrón y los meses y los días TAL
+// Y COMO SALEN en él. `dia2_mes` NO es `fecha_dia2` sin el año: eso acierta en 21 idiomas
+// y falla en búlgaro, checo, eslovaco, finés y maltés.
+const PROPIOS = {
+  // La fecha de una fila de la bandeja (`shortDate`): «09 sept».
+  dia2_mes: { day: '2-digit', month: 'short' },
+  // Cada opción de «Posponer» y «Recordármelo» (`fechaCorta` de PosponerMenu.tsx): «mar, 8:00».
+  dia_hora: { weekday: 'short', hour: 'numeric', minute: '2-digit' },
+  // Los atajos de «Programar envío» (ComposeModal.tsx): «mar, 8 sept, 8:00».
+  dia_mes_hora: { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' },
+  // Una invitación (InvitacionCalendario.tsx): «martes, 8 de septiembre de 2026, 8:00».
+  completa_hora: { dateStyle: 'full', timeStyle: 'short' },
+} as const satisfies Record<string, Intl.DateTimeFormatOptions>;
+type Propio = { partes: Parte[]; meses: string[]; dias: string[] };
+
 const fechas: Record<
   string,
   {
@@ -255,6 +271,7 @@ const fechas: Record<
     dia_mes: Parte[];
     meses_dia_mes: string[];
     dias_largos: string[];
+    propios: Record<string, Propio>;
     fecha_dia2: Parte[];
     meses_dia2: string[];
     fecha_larga: Parte[];
@@ -415,6 +432,19 @@ for (const locale of LOCALES) {
     dias_largos: Array.from({ length: 7 }, (_, i) =>
       parte(deDiaMes, new Date(Date.UTC(2026, 0, 5 + i)), 'weekday'),
     ),
+    propios: Object.fromEntries(
+      Object.entries(PROPIOS).map(([nombre, opciones]) => {
+        const f = new Intl.DateTimeFormat(tag, { ...opciones, timeZone: 'UTC' });
+        return [
+          nombre,
+          {
+            partes: patron(f),
+            meses: Array.from({ length: 12 }, (_, m) => parte(f, new Date(Date.UTC(2026, m, 15)), 'month')),
+            dias: Array.from({ length: 7 }, (_, i) => parte(f, new Date(Date.UTC(2026, 0, 5 + i)), 'weekday')),
+          },
+        ];
+      }),
+    ),
     fecha_dia2: patron(deDia2),
     meses_dia2: Array.from({ length: 12 }, (_, m) =>
       parte(deDia2, new Date(Date.UTC(2026, m, 15)), 'month'),
@@ -484,6 +514,7 @@ const intlFechas: Record<
     mes_ano: string[];
     mes_corto_ano: string[];
     dia_mes: string[];
+    propios: Record<string, string[]>;
     fecha_dia2: string[];
     fecha_larga: string[];
     dia_mes_largo: string[];
@@ -499,6 +530,12 @@ const intlFechas: Record<
 for (const locale of LOCALES) {
   const tag = intlTag(locale);
   intlFechas[locale] = {
+    propios: Object.fromEntries(
+      Object.entries(PROPIOS).map(([nombre, opciones]) => [
+        nombre,
+        instantes.map((i) => new Date(i).toLocaleString(tag, { ...opciones, timeZone: 'UTC' })),
+      ]),
+    ),
     fecha_dia2: instantes.map((i) =>
       new Date(i).toLocaleDateString(tag, {
         day: '2-digit',

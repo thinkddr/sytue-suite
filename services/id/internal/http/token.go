@@ -513,7 +513,7 @@ func (s *Server) buildTokens(ctx context.Context, client domain.Client, user dom
 func (s *Server) userClaims(ctx context.Context, client domain.Client, user domain.User, orgID, scope string, now time.Time) oidc.TokenClaims {
 	var tenant, mailbox string
 	var roles, perms, groups, mailDomains []string
-	var orgLogo, orgColor, orgForma string
+	var orgLogo, orgColor string
 	var orgKind, plan string
 	var storageBytes, mailboxBytes int64
 	if orgID != "" {
@@ -524,7 +524,6 @@ func (s *Server) userClaims(ctx context.Context, client domain.Client, user doma
 				orgKind = string(domain.OrgKindOrg)
 			}
 			orgColor = org.ColorClaim()
-			orgForma = org.FormaClaim()
 		}
 		// El contrato y sus cuotas viajan en el token para que cada servicio las
 		// aplique sin preguntar: Drive fija su cuota (el pool de la organización),
@@ -626,7 +625,6 @@ func (s *Server) userClaims(ctx context.Context, client domain.Client, user doma
 		Groups:        groups,
 		OrgLogo:       orgLogo,
 		OrgColor:      orgColor,
-		OrgForma:      orgForma,
 		AvatarVersion: avatarVersion,
 		Email:         user.Email,
 		EmailVerified: user.EmailVerified,

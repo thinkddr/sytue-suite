@@ -10,7 +10,7 @@
  * (filas o columnas), así el mismo código sirve para ambos ejes.
  * Self-test: packages/office/test/sheets-outline.test.ts (bun test).
  */
-import type { SheetGroup, TableTotalFn } from '../types';
+import type { SheetData, SheetGroup, TableTotalFn } from '../types';
 
 /** Máximo nivel de anidamiento (como Excel: 8 niveles; aquí 1..7 + el detalle). */
 export const MAX_OUTLINE_LEVEL = 7;
@@ -46,6 +46,26 @@ export function sanitizeGroups(raw: unknown, max: number): SheetGroup[] {
 /** Orden estable: por inicio, luego por nivel (externo primero), luego por fin. */
 function sortGroups(groups: SheetGroup[]): SheetGroup[] {
   return groups.sort((a, b) => a.start - b.start || a.level - b.level || a.end - b.end);
+}
+
+/**
+ * Dónde está el resumen en una hoja con esos grupos, para juntarlo con ella: en un eje sin grupos no
+ * se dice nada. Lo que venga de fuera se sanea aquí.
+ */
+export function posicionResumen(
+  raw: unknown,
+  { rowGroups, colGroups }: Pick<SheetData, 'rowGroups' | 'colGroups'>,
+): Pick<SheetData, 'summary'> {
+  const p = (raw ?? {}) as { above?: unknown; left?: unknown };
+  const above = p.above === true && !!rowGroups?.length;
+  const left = p.left === true && !!colGroups?.length;
+  return above || left ? { summary: { ...(above && { above }), ...(left && { left }) } } : {};
+}
+
+/** Los resúmenes de un eje, al otro lado del detalle. */
+export function resumenAlOtroLado(s: SheetData, eje: 'row' | 'col'): Pick<SheetData, 'summary'> {
+  const { above, left } = s.summary ?? {};
+  return posicionResumen(eje === 'col' ? { above, left: !left } : { above: !above, left }, s);
 }
 
 /* ---------- Geometría del esquema ---------- */
@@ -133,6 +153,78 @@ export function removeGroup(
   if (overlap.length === 0) return [...groups];
   const deepest = Math.max(...overlap.map((g) => g.level));
   return groups.filter((g) => !(g.level === deepest && g.start <= e && g.end >= s));
+}
+
+/* ---------- Esquema automático ---------- */
+
+/** Una fórmula y lo que lee de su misma hoja. */
+export interface FormulaDeEsquema {
+  c: number;
+  r: number;
+  refs: readonly { c1: number; r1: number; c2: number; r2: number }[];
+}
+
+/**
+ * Los grupos que se ven en las fórmulas: las filas que resume otra justo debajo
+ * (`=SUM(B2:B9)` en B10) o justo encima, y las columnas que resume otra a su derecha o a su
+ * izquierda. Un total de subtotales (`=B5+B10`) abarca lo que resumen ellos. Una hoja solo tiene los
+ * resúmenes a un lado: el que más tenga; si empatan, debajo y a la derecha. La gemela es
+ * `EsquemaAutomatico` de `apps/nucleo/formula/analisis/esquema.go`.
+ */
+export function esquemaAutomatico(
+  formulas: readonly FormulaDeEsquema[],
+): { rows: SheetGroup[]; cols: SheetGroup[] } & Pick<SheetData, 'summary'> {
+  /** Lo que resume cada fila de totales, en tramos. */
+  const resumidos = (filas: boolean, antes: boolean): { de: number; a: number }[] => {
+    // En el eje de las columnas es lo mismo, con la hoja traspuesta; y con el resumen antes del
+    // detalle, con la hoja del revés.
+    const lado = (de: number, a: number) => (antes ? { de: -a, a: -de } : { de, a });
+    const celdas = formulas.map((f) => ({
+      en: lado(filas ? f.r : f.c, filas ? f.r : f.c).de,
+      linea: filas ? f.c : f.r,
+      refs: f.refs.map((x) =>
+        filas
+          ? { ...lado(x.r1, x.r2), l1: x.c1, l2: x.c2 }
+          : { ...lado(x.c1, x.c2), l1: x.r1, l2: x.r2 },
+      ),
+    }));
+    celdas.sort((x, y) => x.en - y.en);
+    /** Donde empieza lo que resume cada fila de totales. */
+    const inicio = new Map<number, number>();
+    for (const { en, linea, refs } of celdas) {
+      const suyas = refs.filter((x) => x.l1 === linea && x.l2 === linea);
+      if (suyas.length === 0 || Math.max(...suyas.map((x) => x.a)) !== en - 1) continue;
+      const varias = suyas.some((x) => x.a > x.de);
+      const sueltas = new Set(suyas.map((x) => x.de));
+      if (!varias && (sueltas.size < 2 || ![...sueltas].every((x) => inicio.has(x)))) continue;
+      const desde = Math.min(...suyas.map((x) => inicio.get(x.de) ?? x.de));
+      inicio.set(en, Math.min(desde, inicio.get(en) ?? desde));
+    }
+    return [...inicio].map(([en, de]) => lado(de, en - 1));
+  };
+  const eje = (filas: boolean): { grupos: SheetGroup[]; antes: boolean } => {
+    const despues = resumidos(filas, false);
+    const delante = resumidos(filas, true);
+    const antes = delante.length > despues.length;
+    const tramos = antes ? delante : despues;
+    // De fuera adentro, que es como `addGroup` da los niveles; dos que se cruzan no caben.
+    tramos.sort((x, y) => y.a - y.de - (x.a - x.de) || x.de - y.de);
+    let out: SheetGroup[] = [];
+    for (const t of tramos) {
+      const cruza = out.some(
+        (g) => g.start <= t.a && g.end >= t.de && !(g.start <= t.de && g.end >= t.a),
+      );
+      if (!cruza) out = addGroup(out, t.de, t.a, t.a + 1);
+    }
+    return { grupos: out, antes };
+  };
+  const [filas, cols] = [eje(true), eje(false)];
+  const donde = { above: filas.antes, left: cols.antes };
+  return {
+    rows: filas.grupos,
+    cols: cols.grupos,
+    ...posicionResumen(donde, { rowGroups: filas.grupos, colGroups: cols.grupos }),
+  };
 }
 
 /* ---------- Subtotales automáticos ---------- */

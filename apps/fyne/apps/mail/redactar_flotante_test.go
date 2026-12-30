@@ -43,7 +43,7 @@ func TestRedactarEsElMasFlotanteEnTodosLosAnchos(t *testing.T) {
 		t.Fatal("a 1280 no está el «+» flotante de «Redactar»")
 	}
 	pos := fab.Position()
-	margen := ui.MargenFlotanteEn(1280)
+	margen := ui.MargenBotonFlotante
 	if pos.X+fab.Size().Width != 1280-margen || pos.Y+fab.Size().Height != 800-margen {
 		t.Errorf("el «+» está en %v y va en la esquina de abajo a la derecha", pos)
 	}

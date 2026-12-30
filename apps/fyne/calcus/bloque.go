@@ -62,18 +62,18 @@ func (b bloqueHoja) graficosDesplazados(ya, dc, df int) []Grafico {
 		if json.Unmarshal(cr, &g) != nil {
 			continue
 		}
-		rango, _ := g.Range.(string)
-		r, ok := formula.ParseRangeRef(rango)
+		n := ya + len(out)
+		g.ID, g.Sheet = nuevoID(), nil // un bloque trae sus propios datos
+		g.X, g.Y = float64(96+(n%8)*28), float64(48+(n%8)*28)
+		spec, ok := g.Sanear()
 		if !ok {
 			continue
 		}
-		n := ya + len(out)
-		g.ID = nuevoID()
-		g.Range = Ref(r.C1+dc, r.R1+df) + ":" + Ref(r.C2+dc, r.R2+df)
-		g.X, g.Y = float64(96+(n%8)*28), float64(48+(n%8)*28)
-		if spec, ok := g.sanear(); ok {
-			out = append(out, spec)
-		}
+		spec, _ = spec.ConRangos(func(ref string) (string, bool) {
+			r, ok := formula.ParseRangeRef(ref)
+			return Ref(r.C1+dc, r.R1+df) + ":" + Ref(r.C2+dc, r.R2+df), ok
+		})
+		out = append(out, spec)
 	}
 	return out
 }

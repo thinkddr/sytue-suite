@@ -119,6 +119,9 @@ func (s *Store) PrivateStorageCompatibility(ctx context.Context, owner string) (
 	return result, err
 }
 
+// A recurring series always keeps the reminder of its NEXT occurrence queued, so counting
+// it would block that owner's capture forever. Only the reminder of an event's own start
+// blocks, as before series re-armed themselves; the device derives the rest from VALARM.
 const calendarPrivatePreflightSQL = calendarPrivateOwnedRowsSQL + `
 SELECT (
  EXISTS(SELECT 1 FROM calendar_shares s WHERE (s.tenant=$1 AND s.calendar_id IN(SELECT id FROM owned_calendars)) OR s.grantee_sub=$2 OR lower(btrim(s.grantee_email))=ANY($3))
@@ -132,7 +135,8 @@ SELECT (
  EXISTS(SELECT 1 FROM managed_resources)
  OR EXISTS(SELECT 1 FROM calendar_resources r WHERE r.tenant=$1 AND r.active AND r.deleted_at IS NULL)
 ),EXISTS(SELECT 1 FROM calendar_subscriptions s WHERE s.tenant=$1 AND s.calendar_id IN(SELECT id FROM owned_calendars)),
- EXISTS(SELECT 1 FROM calendar_reminders r WHERE r.tenant=$1 AND (r.calendar_id IN(SELECT id FROM owned_calendars) OR r.owner_sub=$2) AND r.fired_at IS NULL AND r.dismissed_at IS NULL),
+ EXISTS(SELECT 1 FROM calendar_reminders r WHERE r.tenant=$1 AND (r.calendar_id IN(SELECT id FROM owned_calendars) OR r.owner_sub=$2) AND r.fired_at IS NULL AND r.dismissed_at IS NULL
+  AND NOT EXISTS(SELECT 1 FROM events e WHERE e.tenant=r.tenant AND e.id=r.event_id AND e.dtstart<r.dtstart)),
  EXISTS(SELECT 1 FROM owned_outbox o WHERE o.processed_at IS NULL),
  EXISTS(SELECT 1 FROM events_outbox o WHERE o.tenant=$1 AND coalesce(o.payload->>'owner_sub','')=''
   AND NOT EXISTS(SELECT 1 FROM calendars c WHERE c.tenant=o.tenant AND c.id::text=o.payload->>'calendar_id')

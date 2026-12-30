@@ -261,7 +261,7 @@ export const hr: AppCatalog<typeof en> = {
   'error.code.invalidAction': 'Tu radnju nije moguće primijeniti na više zapisa odjednom.',
   'error.code.noIds': 'Odaberite barem jedan zapis.',
   'error.code.invalidBasesConnection':
-    'Ta veza sa Sytue Bases ne vrijedi za ERP: možda je opozvana, istekla ili pripada drugom proizvodu ili drugoj organizaciji.',
+    'Ta veza sa Sytue Dashboards ne vrijedi za ERP: možda je opozvana, istekla ili pripada drugom proizvodu ili drugoj organizaciji.',
   'error.code.attachmentType': 'Učitajte PDF, sliku (JPEG, PNG ili WebP) ili XML e-računa.',
   'error.code.attachmentTooLarge': 'Datoteka je veća od 10 MB.',
   'error.code.aiUnavailable': 'Sytue AI trenutačno nije dostupan. Pokušajte ponovno za trenutak.',

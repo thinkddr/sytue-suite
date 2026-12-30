@@ -1,14 +1,9 @@
-# Sytue Suite (Sytue One)
+# Sytue Suite (Sytue One) — European Office & Sovereign Productivity Suite
 
 **Author:** Daniel Delgado Ramos ([thinkddr](https://github.com/thinkddr))  
-**License:** [Apache-2.0](LICENSE) · **Public repository:** [github.com/thinkddr/sytue-suite](https://github.com/thinkddr/sytue-suite)
+**License:** [Apache-2.0](LICENSE) · **Website:** [sytue.eu](https://sytue.eu) · **European Office Suite:** [sytue.eu/office](https://sytue.eu/office) · **Office europeo (ES):** [sytue.eu/es/office](https://sytue.eu/es/office) · **Downloads:** [sytue.eu/downloads](https://sytue.eu/downloads) · **Pricing:** [sytue.eu/pricing](https://sytue.eu/pricing)
 
-**Sytue Suite** is a **100 % European and sovereign** collaboration, productivity,
-business management (ERP) and cloud platform (PaaS) suite, built from scratch
-(*clean-room* on open standards) under the **Apache-2.0** license: identity and SSO,
-email, files, documents, spreadsheets, presentations, PDF, calendar,
-contacts, chat and video calls, notes, photos, video, website builder, databases,
-ERP and PaaS, with **a single account and a single experience**.
+**Sytue Suite** (**[Sytue One](https://sytue.eu)**) is a **100 % European and sovereign office, collaboration, productivity, ERP and cloud platform (PaaS) suite**, built from scratch (*clean-room* on open standards) under the **Apache-2.0** license: its own European office engine — **Docus** (documents), **Calcus** (spreadsheets), **Diapos** (presentations) and **CertiPDF** (PDF) — with native compatibility for **DOCX, XLSX, PPTX, OpenDocument (ODT, ODS, ODP) and PDF (ISO 32000)**, integrated with identity/SSO, email (JMAP), files (WebDAV), calendar (CalDAV), contacts (CardDAV), chat and video calls, encrypted notes, photos, video, website builder, databases, ERP and PaaS, with **a single account and a single experience**.
 
 ![Sytue One — suite portal](docs/capturas/web-one.webp)
 

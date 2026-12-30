@@ -1,0 +1,287 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.one</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue One</name>
+  <summary>Your front page of the suite: apps, quick actions, recent activity and notices</summary>
+  <summary xml:lang="bg">Целият Sytue One на едно щракване разстояние, през една и съща врата</summary>
+  <summary xml:lang="cs">Úvodní stránka sady: aplikace, rychlé akce, nedávná aktivita a upozornění</summary>
+  <summary xml:lang="da">Pakkens forside: apps, hurtige handlinger, seneste aktivitet og meddelelser</summary>
+  <summary xml:lang="de">Ganz Sytue One einen Klick entfernt, durch dieselbe Tür</summary>
+  <summary xml:lang="el">Όλο το Sytue One σε ένα κλικ, από την ίδια πόρτα</summary>
+  <summary xml:lang="es">Todo Sytue One a un clic, desde la misma puerta</summary>
+  <summary xml:lang="et">Komplekti avaleht: rakendused, kiirtoimingud, hiljutine tegevus ja teated</summary>
+  <summary xml:lang="fi">Koko Sytue One yhden napsautuksen päässä, saman oven kautta</summary>
+  <summary xml:lang="fr">Tout Sytue One en un clic, par la même porte</summary>
+  <summary xml:lang="hr">Naslovnica paketa: aplikacije, brze radnje, nedavna aktivnost i obavijesti</summary>
+  <summary xml:lang="hu">A teljes Sytue One egy kattintásnyira, ugyanazon az ajtón át</summary>
+  <summary xml:lang="is">Forsíða pakkans: forrit, flýtiaðgerðir, nýleg virkni og tilkynningar</summary>
+  <summary xml:lang="it">Tutta Sytue One a un clic, dalla stessa porta</summary>
+  <summary xml:lang="lt">Visas Sytue One vieno spustelėjimo atstumu, pro tas pačias duris</summary>
+  <summary xml:lang="lv">Komplekta sākumlapa: lietotnes, ātrās darbības, nesenās darbības un paziņojumi</summary>
+  <summary xml:lang="nb">Pakkens forside: apper, hurtighandlinger, nylig aktivitet og varsler</summary>
+  <summary xml:lang="nl">Heel Sytue One op één klik afstand, via dezelfde voordeur</summary>
+  <summary xml:lang="pl">Całe Sytue One o jedno kliknięcie, przez te same drzwi</summary>
+  <summary xml:lang="pt">Todo o Sytue One à distância de um clique, pela mesma porta</summary>
+  <summary xml:lang="ro">Tot Sytue One la un clic distanță, prin aceeași ușă</summary>
+  <summary xml:lang="sk">Úvodná stránka balíka: aplikácie, rýchle akcie, nedávna aktivita a oznámenia</summary>
+  <summary xml:lang="sl">Začetna stran nabora: aplikacije, hitra dejanja, nedavna dejavnost in obvestila</summary>
+  <summary xml:lang="sv">Svitens startsida: appar, snabbåtgärder, senaste aktivitet och meddelanden</summary>
+  <description>
+    <p>Sytue One brings your whole workspace into one app. Sign in once with your Sytue ID and move between sections; the start page gathers today’s agenda, unread mail, recent work and notifications.</p>
+    <p xml:lang="bg">Началната страница на пакета: приложения, бързи действия, скорошна активност и известия.</p>
+    <p xml:lang="cs">Sytue One spojuje celý váš pracovní prostor do jedné aplikace. Přihlaste se jednou svým Sytue ID a přecházejte mezi sekcemi; úvodní stránka shromažďuje dnešní program, nepřečtenou poštu, nedávnou práci a oznámení.</p>
+    <p xml:lang="da">Sytue One samler hele dit arbejdsområde i én app. Log ind én gang med dit Sytue ID, og skift mellem sektionerne; startsiden viser dagens kalender, ulæst mail, seneste arbejde og notifikationer.</p>
+    <p xml:lang="de">Sytue One bringt Ihren gesamten Arbeitsbereich in eine App. Melden Sie sich einmal mit Ihrer Sytue ID an und wechseln Sie zwischen den Bereichen; die Startseite zeigt die heutige Agenda, ungelesene Mails, zuletzt Bearbeitetes und Benachrichtigungen.</p>
+    <p xml:lang="el">Το Sytue One συγκεντρώνει όλο τον χώρο εργασίας σας σε μία εφαρμογή. Συνδεθείτε μία φορά με το Sytue ID σας και μετακινηθείτε από ενότητα σε ενότητα· η αρχική σελίδα δείχνει το σημερινό πρόγραμμα, τα μη αναγνωσμένα μηνύματα, την πρόσφατη εργασία και τις ειδοποιήσεις.</p>
+    <p xml:lang="es">Sytue One reúne todo tu espacio de trabajo en una sola app. Inicia sesión una vez con tu Sytue ID y pasa de una sección a otra; la portada junta la agenda de hoy, el correo sin leer, lo reciente y los avisos.</p>
+    <p xml:lang="et">Kogu Sytue One ühe klõpsu kaugusel, sama ukse kaudu.</p>
+    <p xml:lang="fi">Sytue One kokoaa koko työtilasi yhteen sovellukseen. Kirjaudu kerran Sytue ID:lläsi ja siirry osiosta toiseen; aloitussivulla näet päivän ohjelman, lukemattomat viestit, viimeisimmät työt ja ilmoitukset.</p>
+    <p xml:lang="fr">Sytue One réunit tout votre espace de travail dans une seule app. Connectez-vous une fois avec votre Sytue ID et passez d’une section à l’autre ; la page d’accueil rassemble l’agenda du jour, le courrier non lu, vos travaux récents et les notifications.</p>
+    <p xml:lang="hr">Sytue One objedinjuje cijeli vaš radni prostor u jednoj aplikaciji. Prijavite se jednom svojim Sytue ID-om i prelazite iz jednog odjeljka u drugi; početna stranica okuplja današnji raspored, nepročitanu poštu, nedavni rad i obavijesti.</p>
+    <p xml:lang="hu">A Sytue One egyetlen alkalmazásba gyűjti a teljes munkaterületét. Jelentkezzen be egyszer a Sytue ID-jával, és váltson a részek között; a kezdőlapon látja a mai napirendet, az olvasatlan leveleket, a legutóbbi munkát és az értesítéseket.</p>
+    <p xml:lang="is">Allt Sytue One í einum smelli, um sömu dyr.</p>
+    <p xml:lang="it">Sytue One riunisce tutto il tuo spazio di lavoro in un’unica app. Accedi una volta con il tuo Sytue ID e passa da una sezione all’altra; la pagina iniziale raccoglie l’agenda di oggi, la posta non letta, il lavoro recente e le notifiche.</p>
+    <p xml:lang="lt">Rinkinio pradžios puslapis: programos, greitieji veiksmai, naujausia veikla ir pranešimai.</p>
+    <p xml:lang="lv">Viss Sytue One viena klikšķa attālumā, pa tām pašām durvīm.</p>
+    <p xml:lang="nb">Sytue One samler hele arbeidsområdet ditt i én app. Logg inn én gang med Sytue ID-en din og bytt mellom delene; startsiden viser dagens agenda, ulest e-post, nylig arbeid og varsler.</p>
+    <p xml:lang="nl">Sytue One brengt je hele werkplek samen in één app. Log één keer in met je Sytue ID en wissel tussen de onderdelen; de startpagina toont de agenda van vandaag, ongelezen e-mail, recent werk en meldingen.</p>
+    <p xml:lang="pl">Sytue One łączy całe Twoje miejsce pracy w jednej aplikacji. Zaloguj się raz za pomocą Sytue ID i przechodź między sekcjami; strona startowa zbiera dzisiejszy plan, nieprzeczytaną pocztę, ostatnią pracę i powiadomienia.</p>
+    <p xml:lang="pt">O Sytue One reúne todo o seu espaço de trabalho numa só aplicação. Inicie sessão uma vez com o seu Sytue ID e passe de uma secção para outra; a página inicial junta a agenda de hoje, o correio por ler, o trabalho recente e as notificações.</p>
+    <p xml:lang="ro">Sytue One adună tot spațiul dumneavoastră de lucru într-o singură aplicație. Vă conectați o singură dată cu Sytue ID și treceți de la o secțiune la alta; pagina de start reunește agenda zilei, e-mailurile necitite, lucrările recente și notificările.</p>
+    <p xml:lang="sk">Sytue One spája celý váš pracovný priestor do jednej aplikácie. Prihláste sa raz pomocou Sytue ID a prechádzajte medzi sekciami; úvodná stránka zhromažďuje dnešný program, neprečítanú poštu, nedávnu prácu a oznámenia.</p>
+    <p xml:lang="sl">Sytue One združuje ves vaš delovni prostor v eni aplikaciji. Enkrat se prijavite s svojim Sytue ID in prehajajte med razdelki; začetna stran zbere današnji urnik, neprebrano pošto, nedavno delo in obvestila.</p>
+    <p xml:lang="sv">Sytue One för samman hela din arbetsyta i en enda app. Logga in en gång med ditt Sytue ID och växla mellan avsnitten; startsidan samlar dagens agenda, oläst e-post, det senaste arbetet och aviseringar.</p>
+    <ul>
+      <li>Docus: text documents, edited together in real time.</li>
+      <li xml:lang="cs">Docus: textové dokumenty upravované společně v reálném čase.</li>
+      <li xml:lang="da">Docus: tekstdokumenter, der redigeres sammen i realtid.</li>
+      <li xml:lang="de">Docus: Textdokumente, gemeinsam in Echtzeit bearbeitet.</li>
+      <li xml:lang="el">Docus: έγγραφα κειμένου με κοινή επεξεργασία σε πραγματικό χρόνο.</li>
+      <li xml:lang="es">Docus: documentos de texto, editados en equipo en tiempo real.</li>
+      <li xml:lang="fi">Docus: tekstiasiakirjat, joita muokataan yhdessä reaaliajassa.</li>
+      <li xml:lang="fr">Docus : documents texte, modifiés à plusieurs en temps réel.</li>
+      <li xml:lang="hr">Docus: tekstni dokumenti koje uređujete zajedno u stvarnom vremenu.</li>
+      <li xml:lang="hu">Docus: szöveges dokumentumok valós idejű közös szerkesztéssel.</li>
+      <li xml:lang="it">Docus: documenti di testo, modificati insieme in tempo reale.</li>
+      <li xml:lang="nb">Docus: tekstdokumenter som redigeres sammen i sanntid.</li>
+      <li xml:lang="nl">Docus: tekstdocumenten die je samen in realtime bewerkt.</li>
+      <li xml:lang="pl">Docus: dokumenty tekstowe edytowane wspólnie w czasie rzeczywistym.</li>
+      <li xml:lang="pt">Docus: documentos de texto, editados em conjunto em tempo real.</li>
+      <li xml:lang="ro">Docus: documente text, editate împreună în timp real.</li>
+      <li xml:lang="sk">Docus: textové dokumenty upravované spoločne v reálnom čase.</li>
+      <li xml:lang="sl">Docus: besedilni dokumenti, ki jih urejate skupaj v realnem času.</li>
+      <li xml:lang="sv">Docus: textdokument som redigeras tillsammans i realtid.</li>
+      <li>Calcus: spreadsheets with formulas, conditional formatting and data validation.</li>
+      <li xml:lang="cs">Calcus: tabulky se vzorci, podmíněným formátováním a ověřováním dat.</li>
+      <li xml:lang="da">Calcus: regneark med formler, betinget formatering og datavalidering.</li>
+      <li xml:lang="de">Calcus: Tabellen mit Formeln, bedingter Formatierung und Datenüberprüfung.</li>
+      <li xml:lang="el">Calcus: υπολογιστικά φύλλα με τύπους, μορφοποίηση υπό όρους και επικύρωση δεδομένων.</li>
+      <li xml:lang="es">Calcus: hojas de cálculo con fórmulas, formato condicional y validación de datos.</li>
+      <li xml:lang="fi">Calcus: laskentataulukot kaavoilla, ehdollisella muotoilulla ja tietojen kelpoisuustarkistuksella.</li>
+      <li xml:lang="fr">Calcus : feuilles de calcul avec formules, mise en forme conditionnelle et validation des données.</li>
+      <li xml:lang="hr">Calcus: proračunske tablice s formulama, uvjetnim oblikovanjem i provjerom valjanosti podataka.</li>
+      <li xml:lang="hu">Calcus: táblázatok képletekkel, feltételes formázással és adatérvényesítéssel.</li>
+      <li xml:lang="it">Calcus: fogli di calcolo con formule, formattazione condizionale e convalida dei dati.</li>
+      <li xml:lang="nb">Calcus: regneark med formler, betinget formatering og datavalidering.</li>
+      <li xml:lang="nl">Calcus: spreadsheets met formules, voorwaardelijke opmaak en gegevensvalidatie.</li>
+      <li xml:lang="pl">Calcus: arkusze kalkulacyjne z formułami, formatowaniem warunkowym i walidacją danych.</li>
+      <li xml:lang="pt">Calcus: folhas de cálculo com fórmulas, formatação condicional e validação de dados.</li>
+      <li xml:lang="ro">Calcus: foi de calcul cu formule, formatare condiționată și validarea datelor.</li>
+      <li xml:lang="sk">Calcus: tabuľky so vzorcami, podmieneným formátovaním a overovaním údajov.</li>
+      <li xml:lang="sl">Calcus: preglednice s formulami, pogojnim oblikovanjem in preverjanjem podatkov.</li>
+      <li xml:lang="sv">Calcus: kalkylblad med formler, villkorsstyrd formatering och datavalidering.</li>
+      <li>Diapos: presentations with your organisation’s themes.</li>
+      <li xml:lang="cs">Diapos: prezentace s motivy vaší organizace.</li>
+      <li xml:lang="da">Diapos: præsentationer med din organisations temaer.</li>
+      <li xml:lang="de">Diapos: Präsentationen mit den Designs Ihrer Organisation.</li>
+      <li xml:lang="el">Diapos: παρουσιάσεις με τα θέματα του οργανισμού σας.</li>
+      <li xml:lang="es">Diapos: presentaciones con los temas de tu organización.</li>
+      <li xml:lang="fi">Diapos: esitykset organisaatiosi teemoilla.</li>
+      <li xml:lang="fr">Diapos : présentations aux thèmes de votre organisation.</li>
+      <li xml:lang="hr">Diapos: prezentacije s temama vaše organizacije.</li>
+      <li xml:lang="hu">Diapos: bemutatók a szervezete témáival.</li>
+      <li xml:lang="it">Diapos: presentazioni con i temi della tua organizzazione.</li>
+      <li xml:lang="nb">Diapos: presentasjoner med organisasjonens temaer.</li>
+      <li xml:lang="nl">Diapos: presentaties met de thema’s van je organisatie.</li>
+      <li xml:lang="pl">Diapos: prezentacje z motywami Twojej organizacji.</li>
+      <li xml:lang="pt">Diapos: apresentações com os temas da sua organização.</li>
+      <li xml:lang="ro">Diapos: prezentări cu temele organizației dumneavoastră.</li>
+      <li xml:lang="sk">Diapos: prezentácie s motívmi vašej organizácie.</li>
+      <li xml:lang="sl">Diapos: predstavitve s temami vaše organizacije.</li>
+      <li xml:lang="sv">Diapos: presentationer med organisationens teman.</li>
+      <li>CertiPDF: read, annotate and sign PDFs with your own certificate.</li>
+      <li xml:lang="cs">CertiPDF: čtěte, anotujte a podepisujte PDF vlastním certifikátem.</li>
+      <li xml:lang="da">CertiPDF: læs, kommentér og underskriv PDF’er med dit eget certifikat.</li>
+      <li xml:lang="de">CertiPDF: PDFs lesen, kommentieren und mit Ihrem eigenen Zertifikat signieren.</li>
+      <li xml:lang="el">CertiPDF: διαβάστε, σχολιάστε και υπογράψτε PDF με το δικό σας πιστοποιητικό.</li>
+      <li xml:lang="es">CertiPDF: lee, anota y firma PDF con tu propio certificado.</li>
+      <li xml:lang="fi">CertiPDF: lue, merkitse ja allekirjoita PDF-tiedostoja omalla varmenteellasi.</li>
+      <li xml:lang="fr">CertiPDF : lisez, annotez et signez des PDF avec votre propre certificat.</li>
+      <li xml:lang="hr">CertiPDF: čitajte, označavajte i potpisujte PDF-ove vlastitim certifikatom.</li>
+      <li xml:lang="hu">CertiPDF: PDF-ek olvasása, jegyzetelése és aláírása saját tanúsítvánnyal.</li>
+      <li xml:lang="it">CertiPDF: leggi, annota e firma PDF con il tuo certificato.</li>
+      <li xml:lang="nb">CertiPDF: les, kommenter og signer PDF-er med ditt eget sertifikat.</li>
+      <li xml:lang="nl">CertiPDF: lees, annoteer en onderteken pdf’s met je eigen certificaat.</li>
+      <li xml:lang="pl">CertiPDF: czytaj, dodawaj adnotacje i podpisuj pliki PDF własnym certyfikatem.</li>
+      <li xml:lang="pt">CertiPDF: leia, anote e assine PDF com o seu próprio certificado.</li>
+      <li xml:lang="ro">CertiPDF: citiți, adnotați și semnați PDF-uri cu propriul certificat.</li>
+      <li xml:lang="sk">CertiPDF: čítajte, anotujte a podpisujte PDF vlastným certifikátom.</li>
+      <li xml:lang="sl">CertiPDF: berite, označujte in podpisujte PDF-je z lastnim potrdilom.</li>
+      <li xml:lang="sv">CertiPDF: läs, kommentera och signera PDF-filer med ditt eget certifikat.</li>
+      <li>Cast: videos, channels and live broadcasts.</li>
+      <li xml:lang="cs">Cast: videa, kanály a živé přenosy.</li>
+      <li xml:lang="da">Cast: videoer, kanaler og liveudsendelser.</li>
+      <li xml:lang="de">Cast: Videos, Kanäle und Live-Übertragungen.</li>
+      <li xml:lang="el">Cast: βίντεο, κανάλια και ζωντανές μεταδόσεις.</li>
+      <li xml:lang="es">Cast: vídeos, canales y emisiones en directo.</li>
+      <li xml:lang="fi">Cast: videot, kanavat ja suorat lähetykset.</li>
+      <li xml:lang="fr">Cast : vidéos, chaînes et diffusions en direct.</li>
+      <li xml:lang="hr">Cast: videozapisi, kanali i prijenosi uživo.</li>
+      <li xml:lang="hu">Cast: videók, csatornák és élő közvetítések.</li>
+      <li xml:lang="it">Cast: video, canali e dirette.</li>
+      <li xml:lang="nb">Cast: videoer, kanaler og direktesendinger.</li>
+      <li xml:lang="nl">Cast: video’s, kanalen en livestreams.</li>
+      <li xml:lang="pl">Cast: filmy, kanały i transmisje na żywo.</li>
+      <li xml:lang="pt">Cast: vídeos, canais e transmissões em direto.</li>
+      <li xml:lang="ro">Cast: videoclipuri, canale și transmisiuni live.</li>
+      <li xml:lang="sk">Cast: videá, kanály a živé vysielania.</li>
+      <li xml:lang="sl">Cast: videoposnetki, kanali in prenosi v živo.</li>
+      <li xml:lang="sv">Cast: videor, kanaler och livesändningar.</li>
+      <li>Dashboards: interactive reports, external data and linked tables for customers, orders or stock.</li>
+      <li xml:lang="cs">Dashboards: interaktivní sestavy, externí data a propojené tabulky pro zákazníky, objednávky nebo zásoby.</li>
+      <li xml:lang="da">Dashboards: interaktive rapporter, eksterne data og sammenkædede tabeller til kunder, ordrer eller lager.</li>
+      <li xml:lang="de">Dashboards: interaktive Berichte, externe Daten und verknüpfte Tabellen für Kunden, Bestellungen oder Lagerbestände.</li>
+      <li xml:lang="el">Dashboards: διαδραστικές αναφορές, εξωτερικά δεδομένα και συνδεδεμένοι πίνακες για πελάτες, παραγγελίες ή απόθεμα.</li>
+      <li xml:lang="es">Dashboards: informes interactivos, datos externos y tablas enlazadas para clientes, pedidos o existencias.</li>
+      <li xml:lang="fi">Dashboards: interaktiiviset raportit, ulkoiset tiedot ja linkitetyt taulukot asiakkaille, tilauksille tai varastolle.</li>
+      <li xml:lang="fr">Dashboards : rapports interactifs, données externes et tables liées pour les clients, les commandes ou les stocks.</li>
+      <li xml:lang="hr">Dashboards: interaktivna izvješća, vanjski podaci i povezane tablice za kupce, narudžbe ili zalihe.</li>
+      <li xml:lang="hu">Dashboards: interaktív jelentések, külső adatok és összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.</li>
+      <li xml:lang="it">Dashboards: report interattivi, dati esterni e tabelle collegate per clienti, ordini o magazzino.</li>
+      <li xml:lang="nb">Dashboards: interaktive rapporter, eksterne data og koblede tabeller for kunder, bestillinger eller lager.</li>
+      <li xml:lang="nl">Dashboards: interactieve rapporten, externe gegevens en gekoppelde tabellen voor klanten, bestellingen of voorraad.</li>
+      <li xml:lang="pl">Dashboards: interaktywne raporty, dane zewnętrzne i powiązane tabele dla klientów, zamówień lub zapasów.</li>
+      <li xml:lang="pt">Dashboards: relatórios interativos, dados externos e tabelas ligadas para clientes, encomendas ou stock.</li>
+      <li xml:lang="ro">Dashboards: rapoarte interactive, date externe și tabele legate pentru clienți, comenzi sau stocuri.</li>
+      <li xml:lang="sk">Dashboards: interaktívne zostavy, externé dáta a prepojené tabuľky pre zákazníkov, objednávky alebo zásoby.</li>
+      <li xml:lang="sl">Dashboards: interaktivna poročila, zunanji podatki in povezane tabele za stranke, naročila ali zaloge.</li>
+      <li xml:lang="sv">Dashboards: interaktiva rapporter, externa data och länkade tabeller för kunder, order eller lager.</li>
+      <li>ERP: customers, sales, invoicing and accounting for your organisation.</li>
+      <li xml:lang="cs">ERP: zákazníci, prodej, fakturace a účetnictví vaší organizace.</li>
+      <li xml:lang="da">ERP: kunder, salg, fakturering og regnskab for din organisation.</li>
+      <li xml:lang="de">ERP: Kunden, Verkauf, Rechnungen und Buchhaltung Ihrer Organisation.</li>
+      <li xml:lang="el">ERP: πελάτες, πωλήσεις, τιμολόγηση και λογιστική του οργανισμού σας.</li>
+      <li xml:lang="es">ERP: clientes, ventas, facturación y contabilidad de tu organización.</li>
+      <li xml:lang="fi">ERP: organisaatiosi asiakkaat, myynti, laskutus ja kirjanpito.</li>
+      <li xml:lang="fr">ERP : clients, ventes, facturation et comptabilité de votre organisation.</li>
+      <li xml:lang="hr">ERP: kupci, prodaja, fakturiranje i računovodstvo vaše organizacije.</li>
+      <li xml:lang="hu">ERP: ügyfelek, értékesítés, számlázás és könyvelés a szervezete számára.</li>
+      <li xml:lang="it">ERP: clienti, vendite, fatturazione e contabilità della tua organizzazione.</li>
+      <li xml:lang="nb">ERP: kunder, salg, fakturering og regnskap for organisasjonen din.</li>
+      <li xml:lang="nl">ERP: klanten, verkoop, facturatie en boekhouding van je organisatie.</li>
+      <li xml:lang="pl">ERP: klienci, sprzedaż, fakturowanie i księgowość Twojej organizacji.</li>
+      <li xml:lang="pt">ERP: clientes, vendas, faturação e contabilidade da sua organização.</li>
+      <li xml:lang="ro">ERP: clienți, vânzări, facturare și contabilitatea organizației dumneavoastră.</li>
+      <li xml:lang="sk">ERP: zákazníci, predaj, fakturácia a účtovníctvo vašej organizácie.</li>
+      <li xml:lang="sl">ERP: stranke, prodaja, fakturiranje in računovodstvo vaše organizacije.</li>
+      <li xml:lang="sv">ERP: kunder, försäljning, fakturering och bokföring för din organisation.</li>
+    </ul>
+    <p>Mail, Calendar, Notepads, Drive, Photos and Rooms are separate apps that use the same Sytue ID.</p>
+    <p xml:lang="cs">Mail, Calendar, Notepads, Drive, Photos a Rooms jsou samostatné aplikace se stejným Sytue ID.</p>
+    <p xml:lang="da">Mail, Calendar, Notepads, Drive, Photos og Rooms er separate apps med samme Sytue ID.</p>
+    <p xml:lang="de">Mail, Calendar, Notepads, Drive, Photos und Rooms sind eigene Apps mit derselben Sytue ID.</p>
+    <p xml:lang="el">Τα Mail, Calendar, Notepads, Drive, Photos και Rooms είναι ξεχωριστές εφαρμογές με το ίδιο Sytue ID.</p>
+    <p xml:lang="es">Mail, Calendar, Notepads, Drive, Photos y Rooms son apps aparte que usan el mismo Sytue ID.</p>
+    <p xml:lang="fi">Mail, Calendar, Notepads, Drive, Photos ja Rooms ovat erillisiä sovelluksia samalla Sytue ID:llä.</p>
+    <p xml:lang="fr">Mail, Calendar, Notepads, Drive, Photos et Rooms sont des apps distinctes qui utilisent le même Sytue ID.</p>
+    <p xml:lang="hr">Mail, Calendar, Notepads, Drive, Photos i Rooms zasebne su aplikacije s istim Sytue ID-om.</p>
+    <p xml:lang="hu">A Mail, a Calendar, a Notepads, a Drive, a Photos és a Rooms külön alkalmazások ugyanazzal a Sytue ID-val.</p>
+    <p xml:lang="it">Mail, Calendar, Notepads, Drive, Photos e Rooms sono app separate che usano lo stesso Sytue ID.</p>
+    <p xml:lang="nb">Mail, Calendar, Notepads, Drive, Photos og Rooms er egne apper med samme Sytue ID.</p>
+    <p xml:lang="nl">Mail, Calendar, Notepads, Drive, Photos en Rooms zijn aparte apps met dezelfde Sytue ID.</p>
+    <p xml:lang="pl">Mail, Calendar, Notepads, Drive, Photos i Rooms to osobne aplikacje korzystające z tego samego Sytue ID.</p>
+    <p xml:lang="pt">Mail, Calendar, Notepads, Drive, Photos e Rooms são aplicações à parte que usam o mesmo Sytue ID.</p>
+    <p xml:lang="ro">Mail, Calendar, Notepads, Drive, Photos și Rooms sunt aplicații separate care folosesc același Sytue ID.</p>
+    <p xml:lang="sk">Mail, Calendar, Notepads, Drive, Photos a Rooms sú samostatné aplikácie s rovnakým Sytue ID.</p>
+    <p xml:lang="sl">Mail, Calendar, Notepads, Drive, Photos in Rooms so ločene aplikacije z istim Sytue ID.</p>
+    <p xml:lang="sv">Mail, Calendar, Notepads, Drive, Photos och Rooms är separata appar med samma Sytue ID.</p>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.one.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#eef2ff</color>
+    <color type="primary" scheme_preference="dark">#1e293b</color>
+  </branding>
+  <categories>
+    <category>Office</category>
+    <category>Network</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>suite</keyword>
+    <keyword>SSO</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+    <content_attribute id="social-info">moderate</content_attribute>
+  </content_rating>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue One</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/hub/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue One</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/hub/capturas/mac-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue One</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/hub/capturas/mac-3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue One</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/hub/capturas/mac-4.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

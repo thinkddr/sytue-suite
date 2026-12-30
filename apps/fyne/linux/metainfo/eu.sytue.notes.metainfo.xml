@@ -1,0 +1,617 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.notes</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Notepads</name>
+  <summary>Everything you want to keep, in one place and in your hands</summary>
+  <summary xml:lang="bg">Всичко, което искате да запазите, на едно място и във ваши ръце</summary>
+  <summary xml:lang="cs">Vše, co chcete uchovat, na jednom místě a ve vašich rukou</summary>
+  <summary xml:lang="da">Alt, hvad du vil gemme, samlet ét sted og i dine hænder</summary>
+  <summary xml:lang="de">Alles, was Sie behalten wollen — an einem Ort und in Ihrer Hand</summary>
+  <summary xml:lang="el">Όλα όσα θέλετε να κρατήσετε, σε ένα σημείο και στα χέρια σας</summary>
+  <summary xml:lang="es">Todo lo que quieres conservar, en un sitio y en tus manos</summary>
+  <summary xml:lang="et">Kõik, mida soovite hoida, ühes kohas ja teie kätes</summary>
+  <summary xml:lang="fi">Kaikki, mitä haluat säilyttää, yhdessä paikassa ja omissa käsissäsi</summary>
+  <summary xml:lang="fr">Tout ce que vous voulez garder, au même endroit et entre vos mains</summary>
+  <summary xml:lang="hr">Sve što želite sačuvati, na jednom mjestu i u vašim rukama</summary>
+  <summary xml:lang="hu">Minden, amit meg szeretne őrizni, egy helyen és a saját kezében</summary>
+  <summary xml:lang="is">Allt sem þú vilt geyma, á einum stað og í þínum höndum</summary>
+  <summary xml:lang="it">Tutto ciò che vuoi conservare, in un posto e nelle tue mani</summary>
+  <summary xml:lang="lt">Viskas, ką norite išsaugoti, vienoje vietoje ir jūsų rankose</summary>
+  <summary xml:lang="lv">Viss, ko vēlaties saglabāt, vienuviet un jūsu rokās</summary>
+  <summary xml:lang="nb">Alt du vil ta vare på, samlet på ett sted og i dine hender</summary>
+  <summary xml:lang="nl">Alles wat je wilt bewaren, op één plek en in eigen hand</summary>
+  <summary xml:lang="pl">Wszystko, co chcesz zachować, w jednym miejscu i w Twoich rękach</summary>
+  <summary xml:lang="pt">Tudo o que quer guardar, num só lugar e nas suas mãos</summary>
+  <summary xml:lang="ro">Tot ce doriți să păstrați, într-un singur loc și în mâinile dumneavoastră</summary>
+  <summary xml:lang="sk">Všetko, čo chcete uchovať, na jednom mieste a vo vašich rukách</summary>
+  <summary xml:lang="sl">Vse, kar želite ohraniti, na enem mestu in v vaših rokah</summary>
+  <summary xml:lang="sv">Allt du vill spara, på ett ställe och i dina händer</summary>
+  <description>
+    <p>Notebooks, daily journal, tasks and stylus drawing — encrypted and offline-ready.</p>
+    <p xml:lang="bg">Тетрадки, дневник, задачи и рисуване със стилус — шифровани и офлайн.</p>
+    <p xml:lang="cs">Sešity, deník, úkoly a kreslení perem — šifrované a připravené offline.</p>
+    <p xml:lang="da">Notesbøger, dagbog, opgaver og tegning med stylus — krypteret og klar offline.</p>
+    <p xml:lang="de">Notizbücher, Tagebuch, Aufgaben und Stiftzeichnung — verschlüsselt und offline.</p>
+    <p xml:lang="el">Σημειωματάρια, ημερολόγιο, εργασίες και σχέδιο με γραφίδα — κρυπτογραφημένα και εκτός σύνδεσης.</p>
+    <p xml:lang="es">Cuadernos, diario, tareas y dibujo con lápiz, cifrados y listos sin conexión.</p>
+    <p xml:lang="et">Märkmikud, päevik, ülesanded ja pliiatsijoonistus — krüptitud ja võrguühenduseta valmis.</p>
+    <p xml:lang="fi">Muistikirjat, päiväkirja, tehtävät ja kynäpiirros, salattuina ilman verkkoa.</p>
+    <p xml:lang="fr">Carnets, journal, tâches et dessin au stylet — chiffrés et prêts hors ligne.</p>
+    <p xml:lang="hr">Bilježnice, dnevnik, zadaci i crtanje olovkom — šifrirano i bez interneta.</p>
+    <p xml:lang="hu">Jegyzetfüzetek, napló, teendők és tollas rajzolás — titkosítva, offline is.</p>
+    <p xml:lang="is">Glósubækur, dagbók, verkefni og pennateikning — dulkóðað án nettengingar.</p>
+    <p xml:lang="it">Taccuini, diario, attività e disegno con penna — cifrati e pronti offline.</p>
+    <p xml:lang="lt">Užrašų knygelės, dienoraštis, užduotys ir piešimas rašikliu — šifruota ir paruošta be ryšio.</p>
+    <p xml:lang="lv">Piezīmju grāmatiņas, dienasgrāmata, uzdevumi un zīmēšana ar irbuli — šifrēti un gatavi bezsaistē.</p>
+    <p xml:lang="nb">Notatbøker, dagbok, oppgaver og tegning med pekepenn — kryptert og klar frakoblet.</p>
+    <p xml:lang="nl">Notitieboeken, dagboek, taken en tekenen met stylus — versleuteld en offline klaar.</p>
+    <p xml:lang="pl">Notesy, dziennik, zadania i rysowanie rysikiem — szyfrowane i offline.</p>
+    <p xml:lang="pt">Cadernos, diário, tarefas e desenho com caneta — cifrados e prontos offline.</p>
+    <p xml:lang="ro">Carnete, jurnal, sarcini și desen cu creionul — criptate și offline.</p>
+    <p xml:lang="sk">Zošity, denník, úlohy a kreslenie perom — šifrované a pripravené offline.</p>
+    <p xml:lang="sl">Zvezki, dnevnik, opravila in risanje s pisalom — šifrirano in brez povezave.</p>
+    <p xml:lang="sv">Anteckningsböcker, dagbok, uppgifter och ritande med pekpenna — krypterat och redo offline.</p>
+    <ul>
+      <li>Nested notebooks, daily journal, unified tasks and free, column or list views.</li>
+      <li xml:lang="bg">Вложени тетрадки, дневник, обединени задачи и изгледи свободно платно, колони или списък.</li>
+      <li xml:lang="cs">Vnořené sešity, deník, sjednocené úkoly a zobrazení volného plátna, sloupců či seznamu.</li>
+      <li xml:lang="da">Indlejrede notesbøger, dagbog, samlede opgaver samt frit lærred, kolonner eller liste.</li>
+      <li xml:lang="de">Verschachtelte Notizbücher, Tagebuch, einheitliche Aufgaben sowie freie, Spalten- oder Listenansicht.</li>
+      <li xml:lang="el">Ένθετα σημειωματάρια, καθημερινό ημερολόγιο, ενοποιημένες εργασίες και προβολές ελεύθερου καμβά, στηλών ή λίστας.</li>
+      <li xml:lang="es">Cuadernos anidados, diario, tareas unificadas y vistas libre, en columnas o en lista.</li>
+      <li xml:lang="et">Pesastatud märkmikud, päevik, ühtne ülesannete vaade ning vaba, veergude või loendivaade.</li>
+      <li xml:lang="fi">Sisäkkäiset muistikirjat, päiväkirja, kootut tehtävät sekä vapaa-, sarake- ja luettelonäkymä.</li>
+      <li xml:lang="fr">Carnets imbriqués, journal quotidien, tâches unifiées et vues libre, en colonnes ou en liste.</li>
+      <li xml:lang="hr">Ugniježđene bilježnice, dnevnik, objedinjeni zadaci i slobodni, stupčasti ili popisni prikaz.</li>
+      <li xml:lang="hu">Egymásba ágyazott jegyzetfüzetek, napló, egységes teendők és szabad, oszlopos vagy listanézet.</li>
+      <li xml:lang="is">Hreiðraðar glósubækur, dagbók, sameinuð verkefni og frjálst, dálka- eða listayfirlit.</li>
+      <li xml:lang="it">Taccuini annidati, diario quotidiano, attività unificate e viste libera, a colonne o a elenco.</li>
+      <li xml:lang="lt">Įdėtinės užrašų knygelės, dienoraštis, bendras užduočių vaizdas ir laisvas, stulpelių arba sąrašo rodinys.</li>
+      <li xml:lang="lv">Ligzdotas piezīmju grāmatiņas, dienasgrāmata, vienoti uzdevumi un brīvs, kolonnu vai saraksta skats.</li>
+      <li xml:lang="nb">Nestede notatbøker, dagbok, samlede oppgaver samt fritt lerret, kolonner eller liste.</li>
+      <li xml:lang="nl">Geneste notitieboeken, dagboek, gebundelde taken en vrije, kolom- of lijstweergave.</li>
+      <li xml:lang="pl">Zagnieżdżone notesy, dziennik, wspólne zadania i widoki: swobodny, kolumny lub lista.</li>
+      <li xml:lang="pt">Cadernos encaixados, diário, tarefas unificadas e vistas livre, em colunas ou em lista.</li>
+      <li xml:lang="ro">Carnete imbricate, jurnal zilnic, sarcini unificate și vizualizări liberă, pe coloane sau listă.</li>
+      <li xml:lang="sk">Vnorené zošity, denník, zjednotené úlohy a zobrazenia voľného plátna, stĺpcov či zoznamu.</li>
+      <li xml:lang="sl">Gnezdeni zvezki, dnevnik, poenotena opravila ter prosti, stolpčni ali seznamski pogled.</li>
+      <li xml:lang="sv">Kapslade anteckningsböcker, dagbok, samlade uppgifter samt fri vy, kolumner eller lista.</li>
+      <li>Rich block editor, stylus drawing, and links to Drive, Docus, Calendar, Rooms and other notes.</li>
+      <li xml:lang="bg">Блоков редактор, рисуване със стилус и връзки към Drive, Docus, Calendar, Rooms и други бележки.</li>
+      <li xml:lang="cs">Blokový editor, kreslení perem a odkazy na Drive, Docus, Calendar, Rooms i další poznámky.</li>
+      <li xml:lang="da">Blokeditor, tegning med stylus og links til Drive, Docus, Calendar, Rooms og andre noter.</li>
+      <li xml:lang="de">Block-Editor, Stiftzeichnung sowie Links zu Drive, Docus, Calendar, Rooms und anderen Notizen.</li>
+      <li xml:lang="el">Επεξεργαστής μπλοκ, σχέδιο με γραφίδα και σύνδεσμοι προς Drive, Docus, Calendar, Rooms και άλλες σημειώσεις.</li>
+      <li xml:lang="es">Editor de bloques, dibujo con lápiz y enlaces a Drive, Docus, Calendar, Rooms y otras notas.</li>
+      <li xml:lang="et">Rikkalik plokiredaktor, pliiatsijoonistus ning lingid Drive’i, Docuse, Calendari, Roomsi ja teiste märkmetega.</li>
+      <li xml:lang="fi">Lohkoeditori, kynäpiirros sekä linkit Driveen, Docusiin, Calendariin, Roomsiin ja muihin muistiinpanoihin.</li>
+      <li xml:lang="fr">Éditeur par blocs, dessin au stylet et liens vers Drive, Docus, Calendar, Rooms et d’autres notes.</li>
+      <li xml:lang="hr">Blokovni uređivač, crtanje olovkom i poveznice na Drive, Docus, Calendar, Rooms i druge bilješke.</li>
+      <li xml:lang="hu">Blokkszerkesztő, tollas rajzolás és hivatkozások a Drive, Docus, Calendar, Rooms és más jegyzetek elemeire.</li>
+      <li xml:lang="is">Blokkaritill, pennateikning og tenglar í Drive, Docus, Calendar, Rooms og aðrar glósur.</li>
+      <li xml:lang="it">Editor a blocchi, disegno con penna e collegamenti a Drive, Docus, Calendar, Rooms e altre note.</li>
+      <li xml:lang="lt">Blokų rengyklė, piešimas rašikliu ir nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.</li>
+      <li xml:lang="lv">Bloku redaktors, zīmēšana ar irbuli un saites uz Drive, Docus, Calendar, Rooms un citām piezīmēm.</li>
+      <li xml:lang="nb">Blokkredigerer, tegning med pekepenn og lenker til Drive, Docus, Calendar, Rooms og andre notater.</li>
+      <li xml:lang="nl">Blokkeneditor, tekenen met stylus en koppelingen naar Drive, Docus, Calendar, Rooms en andere notities.</li>
+      <li xml:lang="pl">Edytor blokowy, rysowanie rysikiem i linki do Drive, Docus, Calendar, Rooms i innych notatek.</li>
+      <li xml:lang="pt">Editor por blocos, desenho com caneta e ligações ao Drive, Docus, Calendar, Rooms e outras notas.</li>
+      <li xml:lang="ro">Editor pe blocuri, desen cu creionul și legături către Drive, Docus, Calendar, Rooms și alte notițe.</li>
+      <li xml:lang="sk">Blokový editor, kreslenie perom a odkazy na Drive, Docus, Calendar, Rooms aj ďalšie poznámky.</li>
+      <li xml:lang="sl">Urejevalnik blokov, risanje s pisalom ter povezave do Drive, Docus, Calendar, Rooms in drugih zapiskov.</li>
+      <li xml:lang="sv">Blockredigerare, ritande med pekpenna och länkar till Drive, Docus, Calendar, Rooms och andra anteckningar.</li>
+      <li>End-to-end encryption: your key never leaves your device.</li>
+      <li xml:lang="bg">Шифроване от край до край: ключът ви никога не напуска устройството ви.</li>
+      <li xml:lang="cs">Koncové šifrování: váš klíč nikdy neopustí vaše zařízení.</li>
+      <li xml:lang="da">End-to-end-kryptering: din nøgle forlader aldrig din enhed.</li>
+      <li xml:lang="de">Ende-zu-Ende-Verschlüsselung: Ihr Schlüssel verlässt niemals Ihr Gerät.</li>
+      <li xml:lang="el">Κρυπτογράφηση από άκρο σε άκρο: το κλειδί σας δεν φεύγει ποτέ από τη συσκευή σας.</li>
+      <li xml:lang="es">Cifrado extremo a extremo: la clave no sale nunca de tu dispositivo.</li>
+      <li xml:lang="et">Otspunktkrüptimine: teie võti ei lahku kunagi teie seadmest.</li>
+      <li xml:lang="fi">Päästä päähän -salaus: avaimesi ei koskaan poistu laitteeltasi.</li>
+      <li xml:lang="fr">Chiffrement de bout en bout : votre clé ne quitte jamais votre appareil.</li>
+      <li xml:lang="hr">Sveobuhvatno šifriranje: vaš ključ nikad ne napušta vaš uređaj.</li>
+      <li xml:lang="hu">Végpontok közötti titkosítás: a kulcsa soha nem hagyja el az eszközét.</li>
+      <li xml:lang="is">Enda-til-enda dulkóðun: lykillinn þinn fer aldrei út úr tækinu þínu.</li>
+      <li xml:lang="it">Cifratura end-to-end: la tua chiave non esce mai dal tuo dispositivo.</li>
+      <li xml:lang="lt">Ištisinis šifravimas: jūsų raktas niekada nepalieka jūsų įrenginio.</li>
+      <li xml:lang="lv">Pilnīga šifrēšana: jūsu atslēga nekad nepamet jūsu ierīci.</li>
+      <li xml:lang="nb">Ende-til-ende-kryptering: nøkkelen din forlater aldri enheten din.</li>
+      <li xml:lang="nl">End-to-end-versleuteling: je sleutel verlaat nooit je apparaat.</li>
+      <li xml:lang="pl">Szyfrowanie end-to-end: Twój klucz nigdy nie opuszcza urządzenia.</li>
+      <li xml:lang="pt">Cifra ponto a ponto: a sua chave nunca sai do seu dispositivo.</li>
+      <li xml:lang="ro">Criptare end-to-end: cheia dumneavoastră nu părăsește niciodată dispozitivul.</li>
+      <li xml:lang="sk">Koncové šifrovanie: váš kľúč nikdy neopustí vaše zariadenie.</li>
+      <li xml:lang="sl">Šifriranje od konca do konca: vaš ključ nikoli ne zapusti vaše naprave.</li>
+      <li xml:lang="sv">Totalsträckskryptering: din nyckel lämnar aldrig din enhet.</li>
+      <li>Offline capture and full control over what enters suite search.</li>
+      <li xml:lang="bg">Записване офлайн и пълен контрол върху това какво влиза в търсенето на пакета.</li>
+      <li xml:lang="cs">Zapisování offline a plná kontrola nad tím, co vstupuje do vyhledávání v sadě.</li>
+      <li xml:lang="da">Fang noter offline, og styr selv, hvad der kommer med i pakkens søgning.</li>
+      <li xml:lang="de">Offline-Erfassung und volle Kontrolle darüber, was in die Suite-Suche gelangt.</li>
+      <li xml:lang="el">Καταγραφή εκτός σύνδεσης και πλήρης έλεγχος για το τι μπαίνει στην αναζήτηση της σουίτας.</li>
+      <li xml:lang="es">Captura sin conexión y control total sobre qué entra en la búsqueda de la suite.</li>
+      <li xml:lang="et">Võrguühenduseta jäädvustamine ja täielik kontroll selle üle, mis komplekti otsingusse jõuab.</li>
+      <li xml:lang="fi">Tallennus ilman verkkoyhteyttä ja täysi hallinta siitä, mikä päätyy kokonaisuuden hakuun.</li>
+      <li xml:lang="fr">Capture hors ligne et contrôle total sur ce qui entre dans la recherche de la suite.</li>
+      <li xml:lang="hr">Bilježenje bez interneta i potpuna kontrola nad time što ulazi u pretraživanje paketa.</li>
+      <li xml:lang="hu">Offline rögzítés és teljes kontroll afelől, mi kerül a programcsomag keresésébe.</li>
+      <li xml:lang="is">Skráning án nettengingar og full stjórn á því hvað fer í leit pakkans.</li>
+      <li xml:lang="it">Acquisizione offline e controllo totale su ciò che entra nella ricerca della suite.</li>
+      <li xml:lang="lt">Užrašymas be ryšio ir visiška kontrolė, kas patenka į rinkinio paiešką.</li>
+      <li xml:lang="lv">Pierakstīšana bezsaistē un pilna kontrole pār to, kas nonāk komplekta meklēšanā.</li>
+      <li xml:lang="nb">Fang notater frakoblet og styr helt hva som kommer med i pakkens søk.</li>
+      <li xml:lang="nl">Offline vastleggen en volledige regie over wat in de zoekfunctie van de suite komt.</li>
+      <li xml:lang="pl">Notowanie offline i pełna kontrola nad tym, co trafia do wyszukiwania w pakiecie.</li>
+      <li xml:lang="pt">Captura sem ligação e controlo total sobre o que entra na pesquisa da suite.</li>
+      <li xml:lang="ro">Captură offline și control total asupra a ceea ce intră în căutarea suitei.</li>
+      <li xml:lang="sk">Zapisovanie offline a plná kontrola nad tým, čo vstupuje do vyhľadávania v balíku.</li>
+      <li xml:lang="sl">Zajem brez povezave in popoln nadzor nad tem, kaj vstopa v iskanje po naboru.</li>
+      <li xml:lang="sv">Fånga anteckningar offline och styr helt vad som ingår i svitens sökning.</li>
+      <li>Nested notebooks with icon, colour, favourites and archive; four views: free canvas, columns, list and label board.</li>
+      <li xml:lang="bg">Вложени тетрадки с икона, цвят, любими и архив; четири изгледа: свободно платно, колони, списък и табло по етикети.</li>
+      <li xml:lang="cs">Vnořené sešity s ikonou, barvou, oblíbenými a archivem; čtyři zobrazení: volné plátno, sloupce, seznam a tabule štítků.</li>
+      <li xml:lang="da">Indlejrede notesbøger med ikon, farve, favoritter og arkiv; fire visninger: frit lærred, kolonner, liste og etikettavle.</li>
+      <li xml:lang="de">Verschachtelte Notizbücher mit Symbol, Farbe, Favoriten und Archiv; vier Ansichten: freie Fläche, Spalten, Liste und Label-Board.</li>
+      <li xml:lang="el">Ένθετα σημειωματάρια με εικονίδιο, χρώμα, αγαπημένα και αρχειοθέτηση· τέσσερις προβολές: ελεύθερος καμβάς, στήλες, λίστα και πίνακας ετικετών.</li>
+      <li xml:lang="es">Cuadernos anidados con icono, color, favoritos y archivo; cuatro vistas: lienzo libre, columnas, lista y tablero por etiqueta.</li>
+      <li xml:lang="et">Pesastatud märkmikud ikooni, värvi, lemmikute ja arhiiviga; neli vaadet: vaba lõuend, veerud, loend ja silditahvel.</li>
+      <li xml:lang="fi">Sisäkkäiset muistikirjat kuvakkeella, värillä, suosikeilla ja arkistolla; neljä näkymää: vapaa pohja, sarakkeet, luettelo ja tunnistetaulu.</li>
+      <li xml:lang="fr">Carnets imbriqués avec icône, couleur, favoris et archive ; quatre vues : toile libre, colonnes, liste et tableau par libellé.</li>
+      <li xml:lang="hr">Ugniježđene bilježnice s ikonom, bojom, favoritima i arhivom; četiri prikaza: slobodno platno, stupci, popis i ploča s oznakama.</li>
+      <li xml:lang="hu">Egymásba ágyazott jegyzetfüzetek ikonnal, színnel, kedvencekkel és archívummal; négy nézet: szabad vászon, oszlopok, lista és címketábla.</li>
+      <li xml:lang="is">Hreiðraðar glósubækur með tákni, lit, eftirlæti og skjalasafni; fjögur yfirlit: frjáls strigi, dálkar, listi og merkjatafla.</li>
+      <li xml:lang="it">Taccuini annidati con icona, colore, preferiti e archivio; quattro viste: tela libera, colonne, elenco e bacheca per etichetta.</li>
+      <li xml:lang="lt">Įdėtinės užrašų knygelės su piktograma, spalva, mėgstamiausiais ir archyvu; keturi rodiniai: laisva drobė, stulpeliai, sąrašas ir žymų lenta.</li>
+      <li xml:lang="lv">Ligzdotas piezīmju grāmatiņas ar ikonu, krāsu, izlasi un arhīvu; četri skati: brīvs audekls, kolonnas, saraksts un iezīmju tāfele.</li>
+      <li xml:lang="nb">Nestede notatbøker med ikon, farge, favoritter og arkiv; fire visninger: fritt lerret, kolonner, liste og etikettavle.</li>
+      <li xml:lang="nl">Geneste notitieboeken met pictogram, kleur, favorieten en archief; vier weergaven: vrij canvas, kolommen, lijst en labelbord.</li>
+      <li xml:lang="pl">Zagnieżdżone notesy z ikoną, kolorem, ulubionymi i archiwum; cztery widoki: swobodne płótno, kolumny, lista i tablica etykiet.</li>
+      <li xml:lang="pt">Cadernos encaixados com ícone, cor, favoritos e arquivo; quatro vistas: tela livre, colunas, lista e quadro por etiqueta.</li>
+      <li xml:lang="ro">Carnete imbricate cu pictogramă, culoare, favorite și arhivă; patru vizualizări: pânză liberă, coloane, listă și panou pe etichete.</li>
+      <li xml:lang="sk">Vnorené zošity s ikonou, farbou, obľúbenými a archívom; štyri zobrazenia: voľné plátno, stĺpce, zoznam a tabuľa štítkov.</li>
+      <li xml:lang="sl">Gnezdeni zvezki z ikono, barvo, priljubljenimi in arhivom; štirje pogledi: prosto platno, stolpci, seznam in tabla z oznakami.</li>
+      <li xml:lang="sv">Kapslade anteckningsböcker med ikon, färg, favoriter och arkiv; fyra vyer: fri arbetsyta, kolumner, lista och etikettavla.</li>
+      <li>Daily journal with day, week and month views, “On this day” from previous years, embedded Calendar agenda and rapid capture syntax.</li>
+      <li xml:lang="bg">Дневник с изгледи по ден, седмица и месец, „На този ден“ от минали години, вграден график на Calendar и синтаксис за бързо записване.</li>
+      <li xml:lang="cs">Denní záznamy se zobrazením dne, týdne a měsíce, „V tento den“ z minulých let, vložený program z Calendar a syntaxe rychlého zápisu.</li>
+      <li xml:lang="da">Dagbog med dags-, uge- og månedsvisning, “På denne dag” fra tidligere år, indlejret Calendar-agenda og hurtig indtastningssyntaks.</li>
+      <li xml:lang="de">Tagebuch mit Tages-, Wochen- und Monatsansicht, „An diesem Tag“ aus Vorjahren, eingebetteter Calendar-Agenda und Schnellerfassungs-Syntax.</li>
+      <li xml:lang="el">Καθημερινό ημερολόγιο με προβολές ημέρας, εβδομάδας και μήνα, «Σαν σήμερα» από προηγούμενα έτη, ενσωματωμένο πρόγραμμα Calendar και σύνταξη γρήγορης καταγραφής.</li>
+      <li xml:lang="es">Diario con vistas de día, semana y mes, «Este día» de años anteriores, agenda de Calendar integrada y sintaxis de captura rápida.</li>
+      <li xml:lang="et">Päevik päeva-, nädala- ja kuuvaatega, „Sel päeval“ varasematest aastatest, sisseehitatud Calendari päevakava ja kiirjäädvustuse süntaks.</li>
+      <li xml:lang="fi">Päiväkirja päivä-, viikko- ja kuukausinäkymillä, ”Tänä päivänä” aiemmilta vuosilta, upotettu Calendar-ohjelma ja pikakirjaussyntaksi.</li>
+      <li xml:lang="fr">Journal quotidien en vues jour, semaine et mois, « Ce jour-là » des années précédentes, agenda Calendar intégré et syntaxe de capture rapide.</li>
+      <li xml:lang="hr">Dnevnik s prikazima dana, tjedna i mjeseca, „Na današnji dan” iz prošlih godina, ugrađenim rasporedom Calendara i sintaksom brzog bilježenja.</li>
+      <li xml:lang="hu">Napi napló napi, heti és havi nézettel, „Ezen a napon” korábbi évekből, beágyazott Calendar-napirenddel és gyorsrögzítési szintaxissal.</li>
+      <li xml:lang="is">Dagbók með dags-, viku- og mánaðaryfirliti, „Á þessum degi“ frá fyrri árum, innbyggðri dagskrá úr Calendar og flýtiskráningu.</li>
+      <li xml:lang="it">Diario quotidiano con viste giorno, settimana e mese, «In questo giorno» degli anni passati, agenda di Calendar integrata e sintassi di cattura rapida.</li>
+      <li xml:lang="lt">Dienoraštis su dienos, savaitės ir mėnesio rodiniais, „Šią dieną“ iš ankstesnių metų, integruota Calendar darbotvarke ir greitojo užrašymo sintakse.</li>
+      <li xml:lang="lv">Dienasgrāmata ar dienas, nedēļas un mēneša skatu, “Šajā dienā” no iepriekšējiem gadiem, iebūvētu Calendar darba kārtību un ātrās pierakstīšanas sintaksi.</li>
+      <li xml:lang="nb">Dagbok med dags-, uke- og månedsvisning, «På denne dagen» fra tidligere år, innebygd Calendar-agenda og hurtigfangstsyntaks.</li>
+      <li xml:lang="nl">Dagboek met dag-, week- en maandweergave, “Op deze dag” uit eerdere jaren, ingebouwde Calendar-agenda en snelle invoersyntaxis.</li>
+      <li xml:lang="pl">Dziennik z widokami dnia, tygodnia i miesiąca, „Tego dnia” z poprzednich lat, wbudowanym planem z Calendar i składnią szybkiego zapisu.</li>
+      <li xml:lang="pt">Diário com vistas de dia, semana e mês, «Neste dia» de anos anteriores, agenda do Calendar integrada e sintaxe de captura rápida.</li>
+      <li xml:lang="ro">Jurnal zilnic pe zi, săptămână și lună, „În această zi” din anii anteriori, agenda Calendar integrată și sintaxă de captură rapidă.</li>
+      <li xml:lang="sk">Denník so zobrazením dňa, týždňa a mesiaca, „V tento deň“ z minulých rokov, vložený program z Calendar a syntax rýchleho zápisu.</li>
+      <li xml:lang="sl">Dnevnik s pogledi dneva, tedna in meseca, »Na ta dan« iz preteklih let, vgrajenim urnikom Calendar in skladnjo za hitri zajem.</li>
+      <li xml:lang="sv">Dagbok med dags-, vecko- och månadsvy, ”Den här dagen” från tidigare år, inbäddad Calendar-agenda och snabb fångstsyntax.</li>
+      <li>Unified Tasks view across all notebooks (pending, completed, cancelled, snooze, carry over with subtasks) and repeating reminders that fire even with the app closed.</li>
+      <li xml:lang="bg">Обединен изглед Задачи от всички тетрадки (предстоящи, завършени, отменени, отлагане, прехвърляне с подзадачи) и повтарящи се напомняния дори при затворено приложение.</li>
+      <li xml:lang="cs">Sjednocené zobrazení Úkolů ze všech sešitů (čekající, hotové, zrušené, odložení, přenos s podúkoly) a opakovaná připomenutí i při zavřené aplikaci.</li>
+      <li xml:lang="da">Samlet Opgaver-visning på tværs af alle notesbøger (afventende, fuldførte, annullerede, udsæt, før videre med delopgaver) og gentagne påmindelser, der virker, selv når appen er lukket.</li>
+      <li xml:lang="de">Einheitliche Aufgabenansicht über alle Notizbücher (offen, erledigt, abgebrochen, zurückstellen, Übertrag mit Unteraufgaben) und wiederkehrende Erinnerungen auch bei geschlossener App.</li>
+      <li xml:lang="el">Ενοποιημένη προβολή Εργασιών από όλα τα σημειωματάρια (εκκρεμείς, ολοκληρωμένες, ακυρωμένες, αναβολή, μεταφορά με υποεργασίες) και επαναλαμβανόμενες υπενθυμίσεις ακόμη και με κλειστή εφαρμογή.</li>
+      <li xml:lang="es">Vista unificada de Tareas de todos los cuadernos (pendientes, completadas, canceladas, posponer y arrastrar subtareas) y recordatorios repetitivos que avisan con la app cerrada.</li>
+      <li xml:lang="et">Ühtne ülesannete vaade kõigist märkmikest (ootel, tehtud, tühistatud, edasilükkamine, ülekandmine alamülesannetega) ja korduvad meeldetuletused ka suletud rakenduse korral.</li>
+      <li xml:lang="fi">Yhdistetty Tehtävät-näkymä kaikista muistikirjoista (avoimet, valmiit, perutut, torkku, siirto alitehtävineen) ja toistuvat muistutukset myös sovelluksen ollessa suljettuna.</li>
+      <li xml:lang="fr">Vue Tâches unifiée de tous les carnets (en cours, terminées, annulées, report, reconduction avec sous-tâches) et rappels récurrents actifs même app fermée.</li>
+      <li xml:lang="hr">Objedinjeni prikaz Zadataka iz svih bilježnica (na čekanju, dovršeni, otkazani, odgoda, prijenos s podzadacima) i ponavljajući podsjetnici koji rade i dok je aplikacija zatvorena.</li>
+      <li xml:lang="hu">Egységes Teendők nézet minden jegyzetfüzetből (függőben, kész, törölt, szundi, átvitel alfeladatokkal) és ismétlődő emlékeztetők zárt alkalmazásnál is.</li>
+      <li xml:lang="is">Sameinuð Verkefnasýn yfir allar glósubækur (ólokin, lokin, hætt við, frestun, yfirfærsla með undirverkefnum) og endurteknar áminningar þótt forritið sé lokað.</li>
+      <li xml:lang="it">Vista Attività unificata per tutti i taccuini (in sospeso, completate, annullate, posticipo, riporto con sottoattività) e promemoria ricorrenti attivi anche a app chiusa.</li>
+      <li xml:lang="lt">Bendras užduočių rodinys iš visų knygelių (laukiančios, atliktos, atšauktos, atidėjimas, perkėlimas su použduotimis) ir pasikartojantys priminimai net uždarius programą.</li>
+      <li xml:lang="lv">Vienots uzdevumu skats visās grāmatiņās (gaidošie, pabeigtie, atceltie, atlikšana, pārnešana ar apakšuzdevumiem) un atkārtoti atgādinājumi arī aizvērtai lietotnei.</li>
+      <li xml:lang="nb">Samlet Oppgaver-visning på tvers av alle notatbøker (ventende, fullførte, avbrutte, utsett, viderefør med deloppgaver) og gjentakende påminnelser som varsler selv når appen er lukket.</li>
+      <li xml:lang="nl">Gebundeld Takenoverzicht over alle notitieboeken (open, voltooid, geannuleerd, uitstellen, meenemen met subtaken) en herhalende herinneringen die ook afgaan als de app gesloten is.</li>
+      <li xml:lang="pl">Wspólny widok Zadań ze wszystkich notesów (do zrobienia, ukończone, anulowane, odkładanie, przenoszenie z podzadaniami) i cykliczne przypomnienia przy zamkniętej aplikacji.</li>
+      <li xml:lang="pt">Vista unificada de Tarefas de todos os cadernos (pendentes, concluídas, canceladas, adiar, transitar com subtarefas) e lembretes periódicos ativos mesmo com a aplicação fechada.</li>
+      <li xml:lang="ro">Vizualizare unificată Sarcini din toate carnetele (în așteptare, finalizate, anulate, amânare, reportare cu subsarcini) și mementouri recurente active chiar cu aplicația închisă.</li>
+      <li xml:lang="sk">Zjednotené zobrazenie Úloh zo všetkých zošitov (čakajúce, hotové, zrušené, odloženie, prenos s podúlohami) a opakované pripomienky aj pri zatvorenej aplikácii.</li>
+      <li xml:lang="sl">Poenoten pogled Opravil vseh zvezkov (čakajoča, dokončana, preklicana, preložitev, prenos s podopravili) in ponavljajoči se opomniki, ki delujejo tudi ob zaprti aplikaciji.</li>
+      <li xml:lang="sv">Samlad Uppgifter-vy över alla anteckningsböcker (pågående, klara, avbrutna, skjut upp, flytta fram med deluppgifter) och återkommande påminnelser som larmar även när appen är stängd.</li>
+      <li>Rich block editor with “/” and “+” menus: callouts, collapsible sections, status badges, decisions, dates, columns, syntax-highlighted code, images and files.</li>
+      <li xml:lang="bg">Богат блоков редактор с менюта „/“ и „+“: акценти, свиваеми секции, значки за статус, решения, дати, колони, код с оцветяване, изображения и файлове.</li>
+      <li xml:lang="cs">Blokový editor s nabídkami „/“ a „+“: panely, sbalitelné oddíly, stavové štítky, rozhodnutí, data, sloupce, zvýrazněný kód, obrázky a soubory.</li>
+      <li xml:lang="da">Blokeditor med “/”- og “+”-menuer: infobokse, sammenklappelige sektioner, statusmærker, beslutninger, datoer, kolonner, kode med syntaksfremhævning, billeder og filer.</li>
+      <li xml:lang="de">Block-Editor mit „/“- und „+“-Menüs: Infoboxen, klappbare Abschnitte, Status-Badges, Entscheidungen, Daten, Spalten, Code mit Syntaxhervorhebung, Bilder und Dateien.</li>
+      <li xml:lang="el">Πλούσιος επεξεργαστής μπλοκ με μενού «/» και «+»: πλαίσια επισήμανσης, πτυσσόμενες ενότητες, σήματα κατάστασης, αποφάσεις, ημερομηνίες, στήλες, κώδικας με χρωματισμό, εικόνες και αρχεία.</li>
+      <li xml:lang="es">Editor de bloques con menús «/» y «+»: paneles, secciones plegables, estados, decisiones, fechas, columnas, código con resaltado, imágenes y archivos.</li>
+      <li xml:lang="et">Rikkalik plokiredaktor menüüdega „/“ ja „+“: teabekastid, ahendatavad jaotised, olekumärgid, otsused, kuupäevad, veerud, süntaksivärvinguga kood, pildid ja failid.</li>
+      <li xml:lang="fi">Lohkoeditori ”/”- ja ”+”-valikoilla: nostot, taitettavat osiot, tilamerkit, päätökset, päivämäärät, sarakkeet, korostettu koodi, kuvat ja tiedostot.</li>
+      <li xml:lang="fr">Éditeur par blocs avec menus « / » et « + » : encadrés, sections pliables, pastilles de statut, décisions, dates, colonnes, code coloré, images et fichiers.</li>
+      <li xml:lang="hr">Bogati blokovni uređivač s izbornicima „/” i „+”: istaknuti okviri, sklopivi odjeljci, statusi, odluke, datumi, stupci, kod s isticanjem sintakse, slike i datoteke.</li>
+      <li xml:lang="hu">Gazdag blokkszerkesztő „/” és „+” menükkel: kiemelések, összecsukható szakaszok, állapotjelvények, döntések, dátumok, oszlopok, színezett kód, képek és fájlok.</li>
+      <li xml:lang="is">Ríkulegur blokkaritill með „/“- og „+“-valmyndum: ábendingar, samanfellanlegir kaflar, stöðumerki, ákvarðanir, dagsetningar, dálkar, litakóðaður kóði, myndir og skrár.</li>
+      <li xml:lang="it">Editor a blocchi con menu «/» e «+»: riquadri, sezioni comprimibili, badge di stato, decisioni, date, colonne, codice evidenziato, immagini e file.</li>
+      <li xml:lang="lt">Blokų rengyklė su „/“ ir „+“ meniu: išnašų skydeliai, sutraukiami skyriai, būsenos ženkleliai, sprendimai, datos, stulpeliai, spalvintas kodas, vaizdai ir failai.</li>
+      <li xml:lang="lv">Bloku redaktors ar “/” un “+” izvēlnēm: izcēlumi, sakļaujamas sadaļas, statusa nozīmītes, lēmumi, datumi, kolonnas, sintakses izcelts kods, attēli un faili.</li>
+      <li xml:lang="nb">Blokkredigerer med «/»- og «+»-menyer: infobokser, sammenleggbare seksjoner, statusmerker, beslutninger, datoer, kolonner, kode med syntaksutheving, bilder og filer.</li>
+      <li xml:lang="nl">Blokkeneditor met “/”- en “+”-menu's: callouts, inklapbare secties, statusbadges, beslissingen, datums, kolommen, code met syntaxiskleuring, afbeeldingen en bestanden.</li>
+      <li xml:lang="pl">Edytor blokowy z menu „/” i „+”: ramki, zwijane sekcje, statusy, decyzje, daty, kolumny, kod z kolorowaniem składni, obrazy i pliki.</li>
+      <li xml:lang="pt">Editor por blocos com menus «/» e «+»: destaques, secções recolhíveis, etiquetas de estado, decisões, datas, colunas, código com realce, imagens e ficheiros.</li>
+      <li xml:lang="ro">Editor pe blocuri cu meniuri „/” și „+”: casete evidențiate, secțiuni pliabile, etichete de stare, decizii, date, coloane, cod evidențiat, imagini și fișiere.</li>
+      <li xml:lang="sk">Blokový editor s ponukami „/“ a „+“: panely, zbaliteľné sekcie, stavové štítky, rozhodnutia, dátumy, stĺpce, zvýraznený kód, obrázky a súbory.</li>
+      <li xml:lang="sl">Bogat urejevalnik blokov z menijema »/« in »+«: oblački, strnljivi razdelki, značke stanja, odločitve, datumi, stolpci, koda z označevanjem skladnje, slike in datoteke.</li>
+      <li xml:lang="sv">Blockredigerare med ”/”- och ”+”-menyer: rutor, fällbara avsnitt, statusmärken, beslut, datum, kolumner, kod med syntaxmarkering, bilder och filer.</li>
+      <li>Freehand drawing inside any note with Apple Pencil, S Pen and other styluses (pressure, eraser and double-tap), stored cleanly as PNG with editable strokes.</li>
+      <li xml:lang="bg">Рисуване от ръка във всяка бележка с Apple Pencil, S Pen и други стилуси (натиск, гума и двойно докосване), запазвано като PNG с редактируеми щрихи.</li>
+      <li xml:lang="cs">Kreslení od ruky v jakékoli poznámce pomocí Apple Pencil, S Pen a dalších per (tlak, guma, dvojklepnutí), uložené jako PNG s upravitelnými tahy.</li>
+      <li xml:lang="da">Frihåndstegning i enhver note med Apple Pencil, S Pen og andre penne (tryk, viskelæder og dobbelttryk), gemt rent som PNG med redigerbare streger.</li>
+      <li xml:lang="de">Freihandzeichnen in jeder Notiz mit Apple Pencil, S Pen und anderen Eingabestiften (Druck, Radierer, Doppeltippen), sauber als PNG mit bearbeitbaren Strichen gespeichert.</li>
+      <li xml:lang="el">Ελεύθερο σχέδιο σε κάθε σημείωση με Apple Pencil, S Pen και άλλες γραφίδες (πίεση, γόμα και διπλό άγγιγμα), αποθηκευμένο καθαρά σε PNG με επεξεργάσιμες πινελιές.</li>
+      <li xml:lang="es">Dibujo a mano alzada dentro de cualquier nota con Apple Pencil, S Pen y otros lápices (presión, goma y doble toque), guardado en PNG con trazos editables.</li>
+      <li xml:lang="et">Vabakäejoonistus igas märkmes Apple Pencili, S Peni ja teiste pliiatsitega (survetundlikkus, kustutuskumm ja topeltpuudutus), salvestatud PNG-na muudetavate tõmmetega.</li>
+      <li xml:lang="fi">Vapaapiirto muistiinpanoissa Apple Pencilillä, S Penillä ja muilla kynillä (paine, pyyhin ja kaksoisnapautus), tallennettuna PNG-muotoon muokattavilla vedoilla.</li>
+      <li xml:lang="fr">Dessin à main levée dans toute note avec Apple Pencil, S Pen et autres stylets (pression, gomme, double tap), enregistré en PNG avec traits modifiables.</li>
+      <li xml:lang="hr">Prostoručno crtanje u svakoj bilješci s Apple Pencilom, S Penom i drugim olovkama (pritisak, gumica i dvostruki dodir), spremljeno kao PNG s uredljivim potezima.</li>
+      <li xml:lang="hu">Szabadkézi rajzolás bármely jegyzetben Apple Pencil, S Pen és más digitális tollakkal (nyomás, radír, dupla koppintás), szerkeszthető vonásokkal PNG-ben mentve.</li>
+      <li xml:lang="is">Fríhendisteikning í hvaða glósu sem er með Apple Pencil, S Pen og öðrum pennum (þrýstingur, strokleður og tvísmellur), vistuð sem PNG með breytanlegum strokum.</li>
+      <li xml:lang="it">Disegno a mano libera in qualsiasi nota con Apple Pencil, S Pen e altre penne (pressione, gomma, doppio tocco), salvato in PNG con tratti modificabili.</li>
+      <li xml:lang="lt">Piešimas ranka bet kuriame užraše su Apple Pencil, S Pen ir kitais rašikliais (spaudimas, trintukas ir dvigubas bakstelėjimas), išsaugomas PNG formatu su redaguojamais potėpiais.</li>
+      <li xml:lang="lv">Brīvrokas zīmēšana jebkurā piezīmē ar Apple Pencil, S Pen un citiem irbuļiem (spiediens, dzēšgumija un dubultpieskāriens), saglabāta PNG ar rediģējamiem vilcieniem.</li>
+      <li xml:lang="nb">Frihåndstegning i ethvert notat med Apple Pencil, S Pen og andre pekepenner (trykk, viskelær og dobbelttrykk), lagret rent som PNG med redigerbare streker.</li>
+      <li xml:lang="nl">Uit de hand tekenen in elke notitie met Apple Pencil, S Pen en andere stylussen (druk, gum en dubbeltik), netjes opgeslagen als PNG met bewerkbare lijnen.</li>
+      <li xml:lang="pl">Rysowanie odręczne w dowolnej notatce z Apple Pencil, S Pen i innymi rysikami (nacisk, gumka, podwójne stuknięcie), zapisane jako PNG z edytowalnymi pociągnięciami.</li>
+      <li xml:lang="pt">Desenho à mão livre em qualquer nota com Apple Pencil, S Pen e outras canetas (pressão, borracha e duplo toque), guardado em PNG com traços editáveis.</li>
+      <li xml:lang="ro">Desen liber în orice notiță cu Apple Pencil, S Pen și alte creioane digitale (presiune, radieră și dublă atingere), salvat ca PNG cu linii editabile.</li>
+      <li xml:lang="sk">Kreslenie voľnou rukou v akejkoľvek poznámke pomocou Apple Pencil, S Pen a ďalších pier (tlak, guma, dvojklepnutie), uložené ako PNG s upraviteľnými ťahmi.</li>
+      <li xml:lang="sl">Prostoročno risanje v katerem koli zapisku z Apple Pencil, S Pen in drugimi pisali (pritisk, radirka in dvojni dotik), shranjeno kot PNG z urejljivimi potezami.</li>
+      <li xml:lang="sv">Frihandsritning i valfri anteckning med Apple Pencil, S Pen och andra pennor (tryck, sudd och dubbeltryck), sparad som PNG med redigerbara streck.</li>
+      <li>Twelve note types: text, tasks, links, colour, image and live references to Drive, Docus, Calendar, Rooms and other notes.</li>
+      <li xml:lang="bg">Дванадесет вида бележки: текст, задачи, връзки, цвят, изображение и живи препратки към Drive, Docus, Calendar, Rooms и други бележки.</li>
+      <li xml:lang="cs">Dvanáct typů poznámek: text, úkoly, odkazy, barva, obrázek a živé odkazy na Drive, Docus, Calendar, Rooms a další poznámky.</li>
+      <li xml:lang="da">Tolv typer noter: tekst, opgaver, links, farve, billede og levende henvisninger til Drive, Docus, Calendar, Rooms og andre noter.</li>
+      <li xml:lang="de">Zwölf Notiztypen: Text, Aufgaben, Links, Farbe, Bild sowie Live-Verweise auf Drive, Docus, Calendar, Rooms und andere Notizen.</li>
+      <li xml:lang="el">Δώδεκα τύποι σημείωσης: κείμενο, εργασίες, σύνδεσμοι, χρώμα, εικόνα και ζωντανές αναφορές σε Drive, Docus, Calendar, Rooms και άλλες σημειώσεις.</li>
+      <li xml:lang="es">Doce tipos de nota: texto, tareas, enlaces, color, imagen y referencias vivas a Drive, Docus, Calendar, Rooms y otras notas.</li>
+      <li xml:lang="et">Kaksteist märkmetüüpi: tekst, ülesanded, lingid, värv, pilt ja reaalajas viited Drive’ile, Docusele, Calendarile, Roomsile ja teistele märkmetele.</li>
+      <li xml:lang="fi">Kaksitoista muistiinpanotyyppiä: teksti, tehtävät, linkit, väri, kuva sekä elävät viittaukset Driveen, Docusiin, Calendariin, Roomsiin ja muihin muistiinpanoihin.</li>
+      <li xml:lang="fr">Douze types de notes : texte, tâches, liens, couleur, image et références dynamiques vers Drive, Docus, Calendar, Rooms et d’autres notes.</li>
+      <li xml:lang="hr">Dvanaest vrsta bilješki: tekst, zadaci, poveznice, boja, slika i žive reference na Drive, Docus, Calendar, Rooms i druge bilješke.</li>
+      <li xml:lang="hu">Tizenkét jegyzettípus: szöveg, teendők, hivatkozások, szín, kép, valamint élő hivatkozások a Drive, Docus, Calendar, Rooms és más jegyzetek elemeire.</li>
+      <li xml:lang="is">Tólf glósutegundir: texti, verkefni, tenglar, litur, mynd og lifandi tilvísanir í Drive, Docus, Calendar, Rooms og aðrar glósur.</li>
+      <li xml:lang="it">Dodici tipi di nota: testo, attività, link, colore, immagine e riferimenti vivi a Drive, Docus, Calendar, Rooms e altre note.</li>
+      <li xml:lang="lt">Dvylika užrašų tipų: tekstas, užduotys, nuorodos, spalva, vaizdas ir gyvos nuorodos į Drive, Docus, Calendar, Rooms bei kitus užrašus.</li>
+      <li xml:lang="lv">Divpadsmit piezīmju veidi: teksts, uzdevumi, saites, krāsa, attēls un aktīvas atsauces uz Drive, Docus, Calendar, Rooms un citām piezīmēm.</li>
+      <li xml:lang="nb">Tolv typer notater: tekst, oppgaver, lenker, farge, bilde og levende henvisninger til Drive, Docus, Calendar, Rooms og andre notater.</li>
+      <li xml:lang="nl">Twaalf soorten notities: tekst, taken, links, kleur, afbeelding en live verwijzingen naar Drive, Docus, Calendar, Rooms en andere notities.</li>
+      <li xml:lang="pl">Dwanaście typów notatek: tekst, zadania, linki, kolor, obraz i żywe odwołania do Drive, Docus, Calendar, Rooms i innych notatek.</li>
+      <li xml:lang="pt">Doze tipos de nota: texto, tarefas, ligações, cor, imagem e referências vivas ao Drive, Docus, Calendar, Rooms e outras notas.</li>
+      <li xml:lang="ro">Douăsprezece tipuri de notițe: text, sarcini, linkuri, culoare, imagine și referințe vii către Drive, Docus, Calendar, Rooms și alte notițe.</li>
+      <li xml:lang="sk">Dvanásť typov poznámok: text, úlohy, odkazy, farba, obrázok a živé odkazy na Drive, Docus, Calendar, Rooms a ďalšie poznámky.</li>
+      <li xml:lang="sl">Dvanajst vrst zapiskov: besedilo, opravila, povezave, barva, slika in živi sklici na Drive, Docus, Calendar, Rooms in druge zapiske.</li>
+      <li xml:lang="sv">Tolv typer av anteckningar: text, uppgifter, länkar, färg, bild och levande referenser till Drive, Docus, Calendar, Rooms och andra anteckningar.</li>
+      <li>Wiki-style “[[” note links, “@” mentions, backlinks, inline Markdown, “=” quick calculation, emoji picker (“:”) and drag handles to reorder or convert blocks.</li>
+      <li xml:lang="bg">Уики връзки „[[“ между бележки, споменавания „@“, обратни връзки, вграден Markdown, бързо изчисление „=“, избор на емоджи („:“) и дръжки за преместване или преобразуване на блокове.</li>
+      <li xml:lang="cs">Wiki odkazy „[[“, zmínky „@“, zpětné odkazy, průběžný Markdown, rychlé výpočty „=“, výběr emoji („:“) a úchyty pro přesun nebo převod bloků.</li>
+      <li xml:lang="da">Wiki-notelinks med “[[”, “@”-omtaler, tilbagelinks, inline Markdown, hurtig beregning med “=”, emojivælger (“:”) og trækhåndtag til at flytte eller omdanne blokke.</li>
+      <li xml:lang="de">Wiki-Links mit „[[“, „@“-Erwähnungen, Backlinks, Inline-Markdown, Schnellrechnen mit „=“, Emoji-Auswahl („:“) und Anfasser zum Sortieren oder Umwandeln von Blöcken.</li>
+      <li xml:lang="el">Σύνδεσμοι τύπου wiki με «[[», αναφορές με «@», αντίστροφοι σύνδεσμοι, ενσωματωμένο Markdown, γρήγορος υπολογισμός με «=», επιλογέας emoji («:») και λαβές για αναδιάταξη ή μετατροπή μπλοκ.</li>
+      <li xml:lang="es">Enlaces entre notas con «[[», menciones con «@», retroenlaces, Markdown en línea, cálculo rápido con «=», selector de emoji («:») y asas para mover o convertir bloques.</li>
+      <li xml:lang="et">Vikistiilis märkmelingid „[[“, mainimised „@“, tagasilingid, tekstisisene Markdown, kiirarvutus „=“, emotikonide valija („:“) ja lohistamispidemed plokkide ümberjärjestamiseks või teisendamiseks.</li>
+      <li xml:lang="fi">Wiki-tyyliset ”[[”-linkit, ”@”-maininnat, paluulinkit, Markdown, ”=”-pikalaskenta, emojivalitsin (”:”) ja vetokahvat lohkojen järjestämiseen tai muuntamiseen.</li>
+      <li xml:lang="fr">Liens wiki « [[ », mentions « @ », rétroliens, Markdown en ligne, calcul rapide « = », sélecteur d’emojis (« : ») et poignées pour réordonner ou convertir les blocs.</li>
+      <li xml:lang="hr">Wiki poveznice među bilješkama „[[”, spominjanja „@”, povratne poveznice, ugrađeni Markdown, brzi izračun „=”, birač emotikona („:”) i ručice za premještanje ili pretvaranje blokova.</li>
+      <li xml:lang="hu">Wiki-stílusú „[[” jegyzethivatkozások, „@” említések, visszahivatkozások, beágyazott Markdown, „=” gyorsszámítás, emojiválasztó („:”) és fogantyúk blokkok rendezéséhez vagy átalakításához.</li>
+      <li xml:lang="is">Wiki-tenglar með „[[“, „@“-tilvísanir, baktenglar, innbyggt Markdown, „=“-flýtireikningur, tjáknvalmynd („:“) og handföng til að færa eða breyta blokkum.</li>
+      <li xml:lang="it">Link wiki «[[», menzioni «@», backlink, Markdown in linea, calcolo rapido «=», selettore emoji («:») e maniglie per spostare o convertire blocchi.</li>
+      <li xml:lang="lt">Viki stiliaus nuorodos „[[“, paminėjimai „@“, atgalinės nuorodos, integruotas Markdown, greitasis skaičiavimas „=“, jaustukų parinkiklis („:“) ir rankenėlės blokams pertvarkyti ar keisti.</li>
+      <li xml:lang="lv">Viki stila saites “[[”, pieminējumi “@”, atpakaļsaites, iekļautais Markdown, ātrais aprēķins “=”, emocijzīmju izvēlne (“:”) un rokturi bloku pārkārtošanai vai pārveidošanai.</li>
+      <li xml:lang="nb">Wiki-notatlenker med «[[», «@»-omtaler, tilbakekoblinger, inline Markdown, hurtigregning med «=», emojivelger («:») og drahåndtak for å flytte eller gjøre om blokker.</li>
+      <li xml:lang="nl">Wiki-notitielinks met “[[”, “@”-vermeldingen, terugverwijzingen, inline Markdown, snel rekenen met “=”, emojikiezer (“:”) en sleepgrepen om blokken te herschikken of om te zetten.</li>
+      <li xml:lang="pl">Linki wiki „[[”, wzmianki „@”, linki zwrotne, Markdown w locie, szybkie obliczenia „=”, wybór emoji („:”) i uchwyty do przestawiania lub konwersji bloków.</li>
+      <li xml:lang="pt">Ligações wiki «[[», menções «@», ligações inversas, Markdown em linha, cálculo rápido «=», seletor de emojis («:») e alças para reordenar ou converter blocos.</li>
+      <li xml:lang="ro">Linkuri wiki „[[” între notițe, mențiuni „@”, linkuri inverse, Markdown în linie, calcul rapid „=”, selector de emoji („:”) și mânere pentru reordonarea sau conversia blocurilor.</li>
+      <li xml:lang="sk">Wiki odkazy „[[“, zmienky „@“, spätné odkazy, priebežný Markdown, rýchle výpočty „=“, výber emoji („:“) a úchyty na presun alebo prevod blokov.</li>
+      <li xml:lang="sl">Wiki povezave »[[« med zapiski, omembe »@«, povratne povezave, vmesni Markdown, hiter izračun »=«, izbirnik čustvenčkov (»:«) in ročice za premikanje ali pretvorbo blokov.</li>
+      <li xml:lang="sv">Wiki-länkar med ”[[”, ”@”-omnämnanden, bakåtlänkar, inline-Markdown, snabbkalkyl med ”=”, emojiväljare (”:”) och draghandtag för att flytta eller omvandla block.</li>
+      <li>Sortable tables with header rows, totals, merged cells and CSV copy/paste, plus checkboxes toggleable without opening the editor.</li>
+      <li xml:lang="bg">Сортируеми таблици със заглавни редове, суми, сливане на клетки и копиране/поставяне на CSV, плюс отметки без отваряне на редактора.</li>
+      <li xml:lang="cs">Řaditelné tabulky se záhlavím, součty, slučováním buněk a kopírováním/vkládáním CSV, plus zaškrtávací pole ovladatelná bez otevření editoru.</li>
+      <li xml:lang="da">Sortérbare tabeller med overskriftsrækker, totaler, flettede celler og CSV kopiér/indsæt, plus afkrydsningsfelter, der kan krydses af uden at åbne editoren.</li>
+      <li xml:lang="de">Sortierbare Tabellen mit Kopfzeilen, Summenzeile, verbundenen Zellen und CSV-Kopieren/Einfügen sowie Kontrollkästchen direkt ohne Öffnen des Editors.</li>
+      <li xml:lang="el">Ταξινομήσιμοι πίνακες με γραμμές κεφαλίδας, σύνολα, συγχωνευμένα κελιά και αντιγραφή/επικόλληση CSV, συν πλαίσια ελέγχου που σημειώνονται χωρίς άνοιγμα επεξεργαστή.</li>
+      <li xml:lang="es">Tablas ordenables con cabeceras, fila de totales, combinar celdas y copiar o pegar CSV, además de casillas marcables sin abrir el editor.</li>
+      <li xml:lang="et">Sorditavad tabelid päiseridade, kokkuvõtete, ühendatud lahtrite ja CSV kopeerimise/kleepimisega, lisaks märkeruudud, mida saab märkida redaktorit avamata.</li>
+      <li xml:lang="fi">Lajiteltavat taulukot otsikkoriveillä, summilla, solujen yhdistämisellä ja CSV-kopioinnilla/liittämisellä sekä valintaruudut ilman editorin avaamista.</li>
+      <li xml:lang="fr">Tableaux triables avec en-têtes, totaux, fusion de cellules et copier/coller CSV, plus cases à cocher modifiables sans ouvrir l’éditeur.</li>
+      <li xml:lang="hr">Tablice sa sortiranjem, zaglavljima, zbrojevima, spajanjem ćelija i kopiranjem/lijepljenjem CSV-a, plus potvrdni okviri bez otvaranja uređivača.</li>
+      <li xml:lang="hu">Rendezhető táblázatok fejléccel, összesítővel, cellaegyesítéssel és CSV-másolással/beillesztéssel, valamint a szerkesztő megnyitása nélkül pipálható jelölőnégyzetek.</li>
+      <li xml:lang="is">Raðanlegar töflur með hauslínum, samtölum, sameinuðum reitum og CSV-afritun/límingu, auk gátreita sem má merkja án þess að opna ritilinn.</li>
+      <li xml:lang="it">Tabelle ordinabili con intestazioni, totali, celle unite e copia/incolla CSV, più caselle attivabili senza aprire l’editor.</li>
+      <li xml:lang="lt">Rikiuojamos lentelės su antraštės eilutėmis, sumomis, sujungtais langeliais ir CSV kopijavimu/įklijavimu bei žymimieji langeliai, pažymimi neatidarant rengyklės.</li>
+      <li xml:lang="lv">Kārtojamas tabulas ar galvenes rindām, kopsummām, apvienotām šūnām un CSV kopēšanu/ielīmēšanu, kā arī izvēles rūtiņas, ko atzīmē neatverot redaktoru.</li>
+      <li xml:lang="nb">Sorterbare tabeller med overskriftsrader, totaler, sammenslåtte celler og CSV kopier/lim inn, pluss avmerkingsbokser som kan krysses av uten å åpne redigereren.</li>
+      <li xml:lang="nl">Sorteerbare tabellen met koprijen, totalen, samengevoegde cellen en CSV kopiëren/plakken, plus selectievakjes die je zonder de editor te openen kunt aanvinken.</li>
+      <li xml:lang="pl">Sortowalne tabele z nagłówkami, sumami, scalaniem komórek i kopiowaniem/wklejaniem CSV oraz pola wyboru klikalne bez otwierania edytora.</li>
+      <li xml:lang="pt">Tabelas ordenáveis com cabeçalhos, totais, fusão de células e copiar/colar CSV, além de caixas de verificação marcáveis sem abrir o editor.</li>
+      <li xml:lang="ro">Tabele sortabile cu rânduri de antet, totaluri, celule îmbinate și copiere/lipire CSV, plus casete bifabile fără deschiderea editorului.</li>
+      <li xml:lang="sk">Triediteľné tabuľky s hlavičkou, súčtami, zlučovaním buniek a kopírovaním/vkladaním CSV, plus začiarkavacie políčka ovládateľné bez otvorenia editora.</li>
+      <li xml:lang="sl">Razvrstljive tabele z naslovnimi vrsticami, vsotami, združenimi celicami in kopiranjem/lepljenjem CSV ter potrditvena polja brez odpiranja urejevalnika.</li>
+      <li xml:lang="sv">Sorterbara tabeller med rubrikrader, summor, sammanslagna celler och CSV kopiera/klistra in, plus kryssrutor som kan bockas av utan att öppna redigeraren.</li>
+      <li>Writing focus: reading-width toggle, focus mode, word-count goal, table of contents, reading time, find and replace across a note or notebook, and custom templates.</li>
+      <li xml:lang="bg">Фокус при писане: ширина за четене, режим на фокус, цел за брой думи, съдържание, време за четене, търсене и замяна в бележка или тетрадка и собствени шаблони.</li>
+      <li xml:lang="cs">Soustředěné psaní: šířka čtení, režim soustředění, cíl slov, obsah, doba čtení, hledání a nahrazování v poznámce či sešitu a vlastní šablony.</li>
+      <li xml:lang="da">Skrivefokus: læsebredde, fokustilstand, ordmål, indholdsfortegnelse, læsetid, søg og erstat i en note eller notesbog samt egne skabeloner.</li>
+      <li xml:lang="de">Konzentriertes Schreiben: Lesebreite, Fokusmodus, Wortziel, Inhaltsverzeichnis, Lesezeit, Suchen und Ersetzen in Notiz oder Notizbuch sowie eigene Vorlagen.</li>
+      <li xml:lang="el">Εστίαση γραφής: εναλλαγή πλάτους ανάγνωσης, λειτουργία εστίασης, στόχος λέξεων, πίνακας περιεχομένων, χρόνος ανάγνωσης, εύρεση και αντικατάσταση σε σημείωση ή σημειωματάριο και προσαρμοσμένα πρότυπα.</li>
+      <li xml:lang="es">Escritura sin ruido: ancho de lectura, modo concentración, objetivo de palabras, índice, tiempo de lectura, buscar y reemplazar en la nota o el cuaderno y plantillas propias.</li>
+      <li xml:lang="et">Kirjutamise fookus: lugemislaiuse lüliti, keskendumisrežiim, sõnade eesmärk, sisukord, lugemisaeg, otsing ja asendus märkmes või märkmikus ning kohandatud mallid.</li>
+      <li xml:lang="fi">Keskittynyt kirjoittaminen: lukuleveys, keskittymistila, sanatavoite, sisällysluettelo, lukuaika, etsi ja korvaa muistiinpanossa tai muistikirjassa ja omat mallit.</li>
+      <li xml:lang="fr">Rédaction concentrée : largeur de lecture, mode concentration, objectif de mots, table des matières, temps de lecture, rechercher/remplacer dans une note ou un carnet et modèles personnalisés.</li>
+      <li xml:lang="hr">Usredotočeno pisanje: širina čitanja, način usredotočenosti, cilj broja riječi, sadržaj, vrijeme čitanja, pretraživanje i zamjena u bilješci ili bilježnici te vlastiti predlošci.</li>
+      <li xml:lang="hu">Zavartalan írás: olvasási szélesség, fókuszmód, szószámcél, tartalomjegyzék, olvasási idő, keresés és csere jegyzetben vagy jegyzetfüzetben, és egyéni sablonok.</li>
+      <li xml:lang="is">Skrifeinbeiting: lesbreidd, einbeitingarhamur, orðamarkmið, efnisyfirlit, lestími, leita og skipta í glósu eða glósubók og eigin sniðmát.</li>
+      <li xml:lang="it">Scrittura concentrata: larghezza di lettura, modalità concentrazione, obiettivo parole, sommario, tempo di lettura, trova e sostituisci nella nota o nel taccuino e modelli personali.</li>
+      <li xml:lang="lt">Susikaupimas rašant: skaitymo pločio perjungimas, susikaupimo režimas, žodžių tikslas, turinys, skaitymo trukmė, paieška ir keitimas užraše ar knygelėje ir savi šablonai.</li>
+      <li xml:lang="lv">Koncentrēšanās rakstīšanai: lasīšanas platuma pārslēgs, koncentrēšanās režīms, vārdu mērķis, satura rādītājs, lasīšanas laiks, meklēšana un aizstāšana piezīmē vai grāmatiņā un pielāgotas veidnes.</li>
+      <li xml:lang="nb">Skrivefokus: lesebredde, fokusmodus, ordmål, innholdsfortegnelse, lesetid, søk og erstatt i et notat eller en notatbok samt egne maler.</li>
+      <li xml:lang="nl">Geconcentreerd schrijven: leesbreedte, focusmodus, woorddoel, inhoudsopgave, leestijd, zoeken en vervangen in een notitie of notitieboek en eigen sjablonen.</li>
+      <li xml:lang="pl">Skupienie na pisaniu: szerokość czytania, tryb skupienia, cel słów, spis treści, czas czytania, znajdź i zamień w notatce lub notesie i własne szablony.</li>
+      <li xml:lang="pt">Escrita sem ruído: largura de leitura, modo de concentração, objetivo de palavras, índice, tempo de leitura, localizar e substituir na nota ou no caderno e modelos próprios.</li>
+      <li xml:lang="ro">Scriere concentrată: lățime de citire, mod concentrare, obiectiv de cuvinte, cuprins, timp de citire, căutare și înlocuire în notiță sau carnet și șabloane proprii.</li>
+      <li xml:lang="sk">Sústredené písanie: šírka čítania, režim sústredenia, cieľ slov, obsah, čas čítania, hľadanie a nahrádzanie v poznámke či zošite a vlastné šablóny.</li>
+      <li xml:lang="sl">Osredotočeno pisanje: širina branja, način osredotočenosti, ciljno število besed, kazalo, čas branja, iskanje in zamenjava v zapisku ali zvezku ter lastne predloge.</li>
+      <li xml:lang="sv">Skrivfokus: läsbredd, fokusläge, ordmål, innehållsförteckning, lästid, sök och ersätt i en anteckning eller bok och egna mallar.</li>
+      <li>Note tools: merge notes, split by headings, convert checkboxes to tasks, compare versions, protect notes and copy as Markdown.</li>
+      <li xml:lang="bg">Инструменти за бележки: обединяване, разделяне по заглавия, превръщане на отметки в задачи, сравнение на версии, защита на бележки и копиране като Markdown.</li>
+      <li xml:lang="cs">Nástroje poznámek: slučování poznámek, dělení podle nadpisů, převod zaškrtávacích polí na úkoly, porovnání verzí, ochrana poznámek a kopírování jako Markdown.</li>
+      <li xml:lang="da">Noteværktøjer: flet noter, opdel ved overskrifter, omdan afkrydsningsfelter til opgaver, sammenlign versioner, beskyt noter og kopiér som Markdown.</li>
+      <li xml:lang="de">Notiz-Werkzeuge: Notizen zusammenführen, nach Überschriften teilen, Kontrollkästchen in Aufgaben umwandeln, Versionen vergleichen, Notizen schützen und als Markdown kopieren.</li>
+      <li xml:lang="el">Εργαλεία σημείωσης: συγχώνευση σημειώσεων, διαίρεση ανά επικεφαλίδα, μετατροπή πλαισίων ελέγχου σε εργασίες, σύγκριση εκδόσεων, προστασία σημειώσεων και αντιγραφή ως Markdown.</li>
+      <li xml:lang="es">Herramientas de nota: juntar notas, dividir por títulos, pasar casillas a tareas, comparar versiones, proteger notas y copiar como Markdown.</li>
+      <li xml:lang="et">Märkmetööriistad: märkmete ühendamine, pealkirjade järgi tükeldamine, märkeruutude ülesanneteks muutmine, versioonide võrdlemine, märkmete kaitsmine ja Markdownina kopeerimine.</li>
+      <li xml:lang="fi">Muistiinpanotyökalut: yhdistä muistiinpanoja, jaa otsikoiden mukaan, muunna valintaruudut tehtäviksi, vertaa versioita, suojaa muistiinpanoja ja kopioi Markdownina.</li>
+      <li xml:lang="fr">Outils de note : fusionner des notes, scinder par titres, convertir des cases en tâches, comparer des versions, protéger des notes et copier en Markdown.</li>
+      <li xml:lang="hr">Alati za bilješke: spajanje bilješki, podjela po naslovima, pretvorba okvira u zadatke, usporedba verzija, zaštita bilješki i kopiranje kao Markdown.</li>
+      <li xml:lang="hu">Jegyzeteszközök: jegyzetek egyesítése, felosztás címsorok szerint, jelölőnégyzetek teendővé alakítása, verziók összehasonlítása, jegyzetek védelme és másolás Markdownként.</li>
+      <li xml:lang="is">Glósuverkfæri: sameina glósur, skipta eftir fyrirsögnum, breyta gátreitum í verkefni, bera saman útgáfur, vernda glósur og afrita sem Markdown.</li>
+      <li xml:lang="it">Strumenti nota: unisci note, dividi per titoli, converti caselle in attività, confronta versioni, proteggi note e copia in Markdown.</li>
+      <li xml:lang="lt">Užrašų įrankiai: užrašų sujungimas, padalijimas pagal antraštes, žymimųjų langelių pavertimas užduotimis, versijų palyginimas, užrašų apsauga ir kopijavimas kaip Markdown.</li>
+      <li xml:lang="lv">Piezīmju rīki: piezīmju apvienošana, sadalīšana pēc virsrakstiem, izvēles rūtiņu pārvēršana par uzdevumiem, versiju salīdzināšana, piezīmju aizsardzība un kopēšana kā Markdown.</li>
+      <li xml:lang="nb">Notatverktøy: slå sammen notater, del ved overskrifter, gjør om avmerkingsbokser til oppgaver, sammenlign versjoner, beskytt notater og kopier som Markdown.</li>
+      <li xml:lang="nl">Notitiehulpmiddelen: notities samenvoegen, splitsen op koppen, selectievakjes omzetten naar taken, versies vergelijken, notities beveiligen en kopiëren als Markdown.</li>
+      <li xml:lang="pl">Narzędzia notatek: łączenie notatek, podział według nagłówków, zamiana pól wyboru na zadania, porównywanie wersji, ochrona i kopiowanie jako Markdown.</li>
+      <li xml:lang="pt">Ferramentas de nota: juntar notas, dividir por títulos, converter caixas em tarefas, comparar versões, proteger notas e copiar como Markdown.</li>
+      <li xml:lang="ro">Instrumente pentru notițe: îmbinarea notițelor, împărțirea după titluri, conversia casetelor în sarcini, compararea versiunilor, protejarea notițelor și copierea ca Markdown.</li>
+      <li xml:lang="sk">Nástroje poznámok: zlučovanie poznámok, delenie podľa nadpisov, prevod začiarkavacích políčok na úlohy, porovnanie verzií, ochrana poznámok a kopírovanie ako Markdown.</li>
+      <li xml:lang="sl">Orodja za zapiske: združevanje zapiskov, deljenje po naslovih, pretvorba polj v opravila, primerjava različic, zaščita zapiskov in kopiranje kot Markdown.</li>
+      <li xml:lang="sv">Anteckningsverktyg: slå ihop anteckningar, dela vid rubriker, gör kryssrutor till uppgifter, jämför versioner, skydda anteckningar och kopiera som Markdown.</li>
+      <li>Visibility per notebook: private, personal, organisation or public link.</li>
+      <li xml:lang="bg">Видимост за всяка тетрадка: частна, лична, за организацията или с публична връзка.</li>
+      <li xml:lang="cs">Viditelnost pro každý sešit: soukromý, osobní, organizace nebo veřejný odkaz.</li>
+      <li xml:lang="da">Synlighed pr. notesbog: privat, personlig, organisation eller offentligt link.</li>
+      <li xml:lang="de">Sichtbarkeit pro Notizbuch: privat, persönlich, Organisation oder öffentlicher Link.</li>
+      <li xml:lang="el">Ορατότητα ανά σημειωματάριο: ιδιωτικό, προσωπικό, οργανισμού ή δημόσιος σύνδεσμος.</li>
+      <li xml:lang="es">Visibilidad por cuaderno: privado, personal, organización o enlace público.</li>
+      <li xml:lang="et">Nähtavus märkmiku kaupa: privaatne, isiklik, organisatsioon või avalik link.</li>
+      <li xml:lang="fi">Muistikirjakohtainen näkyvyys: yksityinen, henkilökohtainen, organisaatio tai julkinen linkki.</li>
+      <li xml:lang="fr">Visibilité par carnet : privé, personnel, organisation ou lien public.</li>
+      <li xml:lang="hr">Vidljivost po bilježnici: privatna, osobna, organizacijska ili javna poveznica.</li>
+      <li xml:lang="hu">Láthatóság jegyzetfüzetenként: privát, személyes, szervezeti vagy nyilvános hivatkozás.</li>
+      <li xml:lang="is">Sýnileiki á hverja glósubók: einka, persónuleg, fyrirtæki eða opinber tengill.</li>
+      <li xml:lang="it">Visibilità per taccuino: privato, personale, organizzazione o link pubblico.</li>
+      <li xml:lang="lt">Matomumas pagal užrašų knygelę: privatus, asmeninis, organizacijos arba vieša nuoroda.</li>
+      <li xml:lang="lv">Redzamība pa piezīmju grāmatiņai: privāta, personiska, organizācijas vai publiska saite.</li>
+      <li xml:lang="nb">Synlighet per notatbok: privat, personlig, organisasjon eller offentlig lenke.</li>
+      <li xml:lang="nl">Zichtbaarheid per notitieboek: privé, persoonlijk, organisatie of openbare link.</li>
+      <li xml:lang="pl">Widoczność każdego notesu: prywatny, osobisty, organizacji lub publiczny link.</li>
+      <li xml:lang="pt">Visibilidade por caderno: privado, pessoal, organização ou ligação pública.</li>
+      <li xml:lang="ro">Vizibilitate pe carnet: privat, personal, organizație sau link public.</li>
+      <li xml:lang="sk">Viditeľnosť pre každý zošit: súkromný, osobný, organizácia alebo verejný odkaz.</li>
+      <li xml:lang="sl">Vidnost za vsak zvezek: zasebno, osebno, organizacija ali javna povezava.</li>
+      <li xml:lang="sv">Synlighet per anteckningsbok: privat, personlig, organisation eller offentlig länk.</li>
+      <li>End-to-end encryption for sensitive notebooks unlocked seamlessly with Sytue ID, plus inactivity lock: Sytue cannot read them.</li>
+      <li xml:lang="bg">Шифроване от край до край за чувствителни тетрадки, отключвано със Sytue ID, плюс заключване при неактивност: Sytue не може да ги чете.</li>
+      <li xml:lang="cs">Koncové šifrování pro citlivé sešity odemykané hladce přes Sytue ID, plus zámek při nečinnosti: Sytue je nemůže číst.</li>
+      <li xml:lang="da">End-to-end-kryptering til følsomme notesbøger, der låses problemfrit op med Sytue ID, plus inaktivitetslås: Sytue kan ikke læse dem.</li>
+      <li xml:lang="de">Ende-zu-Ende-Verschlüsselung für sensible Notizbücher, nahtlos mit Sytue ID entsperrt, plus Inaktivitätssperre: Sytue kann sie nicht lesen.</li>
+      <li xml:lang="el">Κρυπτογράφηση από άκρο σε άκρο για ευαίσθητα σημειωματάρια με αυτόματο ξεκλείδωμα από το Sytue ID, συν κλείδωμα αδράνειας: η Sytue δεν μπορεί να τα διαβάσει.</li>
+      <li xml:lang="es">Cifrado extremo a extremo para cuadernos sensibles desbloqueado al entrar con Sytue ID, más bloqueo por inactividad: Sytue no puede leerlos.</li>
+      <li xml:lang="et">Otspunktkrüptimine tundlikele märkmikele, mis avaneb sujuvalt Sytue ID-ga, lisaks tegevusetuslukk: Sytue ei saa neid lugeda.</li>
+      <li xml:lang="fi">Päästä päähän -salaus arkaluonteisille muistikirjoille Sytue ID:llä saumattomasti avautuen sekä joutoaikalukitus: Sytue ei voi lukea niitä.</li>
+      <li xml:lang="fr">Chiffrement de bout en bout pour les carnets sensibles, déverrouillé sans friction avec Sytue ID, plus verrouillage par inactivité : Sytue ne peut pas les lire.</li>
+      <li xml:lang="hr">Sveobuhvatno šifriranje osjetljivih bilježnica otključano putem Sytue ID-a, plus zaključavanje pri neaktivnosti: Sytue ih ne može čitati.</li>
+      <li xml:lang="hu">Végpontok közötti titkosítás az érzékeny jegyzetfüzetekhez, zökkenőmentesen feloldva a Sytue ID-val, plusz tétlenségi zárolás: a Sytue nem tudja elolvasni őket.</li>
+      <li xml:lang="is">Enda-til-enda dulkóðun fyrir viðkvæmar glósubækur sem opnast óaðfinnanlega með Sytue ID, auk óvirknilæsingar: Sytue getur ekki lesið þær.</li>
+      <li xml:lang="it">Cifratura end-to-end per i taccuini sensibili, sbloccata senza attrito con Sytue ID, più blocco per inattività: Sytue non può leggerli.</li>
+      <li xml:lang="lt">Ištisinis šifravimas jautrioms užrašų knygelėms, atrakinamas prisijungus su Sytue ID, ir neaktyvumo užraktas: Sytue negali jų perskaityti.</li>
+      <li xml:lang="lv">Pilnīga šifrēšana jutīgām grāmatiņām, ko nemanāmi atbloķē Sytue ID, kā arī neaktivitātes bloķēšana: Sytue tās nevar izlasīt.</li>
+      <li xml:lang="nb">Ende-til-ende-kryptering for sensitive notatbøker som låses sømløst opp med Sytue ID, pluss inaktivitetslås: Sytue kan ikke lese dem.</li>
+      <li xml:lang="nl">End-to-end-versleuteling voor gevoelige notitieboeken, naadloos ontgrendeld met Sytue ID, plus vergrendeling bij inactiviteit: Sytue kan ze niet lezen.</li>
+      <li xml:lang="pl">Szyfrowanie end-to-end poufnych notesów odblokowywane z Sytue ID plus blokada po bezczynności: Sytue nie może ich odczytać.</li>
+      <li xml:lang="pt">Cifra ponto a ponto para cadernos sensíveis, desbloqueada sem esforço com o Sytue ID, mais bloqueio por inatividade: a Sytue não os consegue ler.</li>
+      <li xml:lang="ro">Criptare end-to-end pentru carnetele sensibile, deblocată automat cu Sytue ID, plus blocare la inactivitate: Sytue nu le poate citi.</li>
+      <li xml:lang="sk">Koncové šifrovanie pre citlivé zošity odomykané hladko cez Sytue ID, plus zámok pri nečinnosti: Sytue ich nemôže čítať.</li>
+      <li xml:lang="sl">Šifriranje od konca do konca za občutljive zvezke, odklenjeno s Sytue ID, plus zaklepanje ob nedejavnosti: Sytue jih ne more brati.</li>
+      <li xml:lang="sv">Totalsträckskryptering för känsliga anteckningsböcker som låses upp sömlöst med Sytue ID, plus inaktivitetslås: Sytue kan inte läsa dem.</li>
+      <li>You decide which notebooks enter the suite search, with filters and recent searches.</li>
+      <li xml:lang="bg">Вие решавате кои тетрадки влизат в търсенето на пакета, с филтри и скорошни търсения.</li>
+      <li xml:lang="cs">Sami rozhodujete, které sešity se dostanou do vyhledávání v sadě, s filtry a nedávným hledáním.</li>
+      <li xml:lang="da">Du bestemmer, hvilke notesbøger der kommer med i pakkens søgning, med filtre og seneste søgninger.</li>
+      <li xml:lang="de">Sie entscheiden, welche Notizbücher in die Suite-Suche gelangen — mit Filtern und letzten Suchen.</li>
+      <li xml:lang="el">Εσείς αποφασίζετε ποια σημειωματάρια μπαίνουν στην αναζήτηση της σουίτας, με φίλτρα και πρόσφατες αναζητήσεις.</li>
+      <li xml:lang="es">Tú decides qué cuadernos entran en la búsqueda de la suite, con filtros y búsquedas recientes.</li>
+      <li xml:lang="et">Teie otsustate, millised märkmikud jõuavad komplekti otsingusse, koos filtrite ja hiljutiste otsingutega.</li>
+      <li xml:lang="fi">Sinä päätät, mitkä muistikirjat päätyvät kokonaisuuden hakuun, suodattimilla ja viimeisimmillä hauilla.</li>
+      <li xml:lang="fr">Vous choisissez quels carnets entrent dans la recherche de la suite, avec filtres et recherches récentes.</li>
+      <li xml:lang="hr">Vi odlučujete koje bilježnice ulaze u pretraživanje paketa, s filtrima i nedavnim pretraživanjima.</li>
+      <li xml:lang="hu">Ön dönti el, mely jegyzetfüzetek kerülnek a programcsomag keresésébe, szűrőkkel és legutóbbi keresésekkel.</li>
+      <li xml:lang="is">Þú ákveður hvaða glósubækur fara í leit pakkans, með síum og nýlegum leitum.</li>
+      <li xml:lang="it">Decidi tu quali taccuini entrano nella ricerca della suite, con filtri e ricerche recenti.</li>
+      <li xml:lang="lt">Jūs sprendžiate, kurios užrašų knygelės patenka į rinkinio paiešką, su filtrais ir naujausiomis paieškomis.</li>
+      <li xml:lang="lv">Jūs izlemjat, kuras piezīmju grāmatiņas nonāk komplekta meklēšanā, ar filtriem un nesenajiem meklējumiem.</li>
+      <li xml:lang="nb">Du bestemmer hvilke notatbøker som kommer med i pakkens søk, med filtre og nylige søk.</li>
+      <li xml:lang="nl">Jij bepaalt welke notitieboeken in de zoekfunctie van de suite komen, met filters en recente zoekopdrachten.</li>
+      <li xml:lang="pl">To Ty decydujesz, które notesy trafiają do wyszukiwania w pakiecie, z filtrami i ostatnimi wyszukiwaniami.</li>
+      <li xml:lang="pt">Decide que cadernos entram na pesquisa da suite, com filtros e pesquisas recentes.</li>
+      <li xml:lang="ro">Dumneavoastră decideți ce carnete intră în căutarea suitei, cu filtre și căutări recente.</li>
+      <li xml:lang="sk">Sami rozhodujete, ktoré zošity sa dostanú do vyhľadávania v balíku, s filtrami a nedávnym hľadaním.</li>
+      <li xml:lang="sl">Vi odločate, kateri zvezki vstopajo v iskanje po naboru, s filtri in nedavnimi iskanji.</li>
+      <li xml:lang="sv">Du bestämmer vilka anteckningsböcker som ingår i svitens sökning, med filter och senaste sökningar.</li>
+      <li>Export a whole notebook or a single note to HTML, PDF, Markdown and more; import backups.</li>
+      <li xml:lang="bg">Експортирайте цяла тетрадка или отделна бележка в HTML, PDF, Markdown и други; импортирайте резервни копия.</li>
+      <li xml:lang="cs">Exportujte celý sešit nebo jednu poznámku do HTML, PDF, Markdown a dalších formátů; importujte zálohy.</li>
+      <li xml:lang="da">Eksportér en hel notesbog eller en enkelt note til HTML, PDF, Markdown og mere; importér sikkerhedskopier.</li>
+      <li xml:lang="de">Ganzes Notizbuch oder einzelne Notiz nach HTML, PDF, Markdown und mehr exportieren; Backups importieren.</li>
+      <li xml:lang="el">Εξαγωγή ολόκληρου σημειωματαρίου ή μίας σημείωσης σε HTML, PDF, Markdown και άλλα· εισαγωγή αντιγράφων ασφαλείας.</li>
+      <li xml:lang="es">Exporta un cuaderno entero o una sola nota a HTML, PDF, Markdown y más; importa copias de seguridad.</li>
+      <li xml:lang="et">Terve märkmiku või ühe märkme eksport HTML-, PDF-, Markdown- ja muudesse vormingutesse; varukoopiate import.</li>
+      <li xml:lang="fi">Vie koko muistikirja tai yksittäinen muistiinpano HTML-, PDF-, Markdown- ja muihin muotoihin; tuo varmuuskopioita.</li>
+      <li xml:lang="fr">Exportez un carnet entier ou une note seule en HTML, PDF, Markdown et plus ; importez des sauvegardes.</li>
+      <li xml:lang="hr">Izvezite cijelu bilježnicu ili pojedinu bilješku u HTML, PDF, Markdown i druge formate; uvezite sigurnosne kopije.</li>
+      <li xml:lang="hu">Teljes jegyzetfüzet vagy egyetlen jegyzet exportálása HTML, PDF, Markdown és más formátumba; biztonsági mentések importálása.</li>
+      <li xml:lang="is">Flyttu út heila glósubók eða staka glósu í HTML, PDF, Markdown og fleira; flyttu inn afrit.</li>
+      <li xml:lang="it">Esporta un intero taccuino o una singola nota in HTML, PDF, Markdown e altro; importa backup.</li>
+      <li xml:lang="lt">Visos užrašų knygelės arba vieno užrašo eksportavimas į HTML, PDF, Markdown ir kitus formatus; atsarginių kopijų importavimas.</li>
+      <li xml:lang="lv">Visas grāmatiņas vai vienas piezīmes eksports uz HTML, PDF, Markdown un citiem formātiem; dublējumu importēšana.</li>
+      <li xml:lang="nb">Eksporter en hel notatbok eller ett enkelt notat til HTML, PDF, Markdown med mer; importer sikkerhetskopier.</li>
+      <li xml:lang="nl">Exporteer een heel notitieboek of één notitie naar HTML, PDF, Markdown en meer; importeer back-ups.</li>
+      <li xml:lang="pl">Eksportuj cały notes lub pojedynczą notatkę do HTML, PDF, Markdown i innych formatów; importuj kopie zapasowe.</li>
+      <li xml:lang="pt">Exporte um caderno inteiro ou uma única nota para HTML, PDF, Markdown e mais; importe cópias de segurança.</li>
+      <li xml:lang="ro">Exportați un carnet întreg sau o singură notiță în HTML, PDF, Markdown și altele; importați copii de siguranță.</li>
+      <li xml:lang="sk">Exportujte celý zošit alebo jednu poznámku do HTML, PDF, Markdown a ďalších formátov; importujte zálohy.</li>
+      <li xml:lang="sl">Izvozite celoten zvezek ali posamezen zapisek v HTML, PDF, Markdown in druge formate; uvozite varnostne kopije.</li>
+      <li xml:lang="sv">Exportera en hel anteckningsbok eller en enskild anteckning till HTML, PDF, Markdown med mera; importera säkerhetskopior.</li>
+      <li>Share a note to a Rooms channel, drop or paste to create notes, and move or duplicate notebooks.</li>
+      <li xml:lang="bg">Споделете бележка в канал на Rooms, пуснете или поставете за създаване на бележки и премествайте или дублирайте тетрадки.</li>
+      <li xml:lang="cs">Sdílejte poznámku do kanálu Rooms, přetažením nebo vložením vytvářejte poznámky a přesouvejte či duplikujte sešity.</li>
+      <li xml:lang="da">Del en note til en kanal i Rooms, slip eller indsæt for at oprette noter, og flyt eller dupliker notesbøger.</li>
+      <li xml:lang="de">Notiz in einem Rooms-Kanal teilen, per Ablegen oder Einfügen neue Notizen erstellen und Notizbücher verschieben oder duplizieren.</li>
+      <li xml:lang="el">Κοινοποίηση σημείωσης σε κανάλι Rooms, μεταφορά ή επικόλληση για δημιουργία σημειώσεων και μετακίνηση ή αντιγραφή σημειωματαρίων.</li>
+      <li xml:lang="es">Comparte una nota a un canal de Rooms, suelta o pega para crear notas, y mueve o duplica cuadernos.</li>
+      <li xml:lang="et">Märkme jagamine Roomsi kanalisse, märkmete loomine lohistades või kleepides ning märkmike teisaldamine või dubleerimine.</li>
+      <li xml:lang="fi">Jaa muistiinpano Rooms-kanavalle, luo muistiinpanoja pudottamalla tai liittämällä sekä siirrä tai monista muistikirjoja.</li>
+      <li xml:lang="fr">Partagez une note dans un canal Rooms, déposez ou collez pour créer des notes et déplacez ou dupliquez des carnets.</li>
+      <li xml:lang="hr">Podijelite bilješku u kanal Roomsa, ispustite ili zalijepite za izradu bilješki te premještajte ili duplicirajte bilježnice.</li>
+      <li xml:lang="hu">Jegyzet megosztása Rooms-csatornán, jegyzetek létrehozása ráejtéssel vagy beillesztéssel, és jegyzetfüzetek áthelyezése vagy duplikálása.</li>
+      <li xml:lang="is">Deildu glósu á rás í Rooms, slepptu eða límdu til að búa til glósur og færðu eða tvöfaldaðu glósubækur.</li>
+      <li xml:lang="it">Condividi una nota in un canale Rooms, trascina o incolla per creare note e sposta o duplica taccuini.</li>
+      <li xml:lang="lt">Užrašo bendrinimas į Rooms kanalą, nuvilkimas arba įklijavimas užrašams kurti ir knygelių perkėlimas ar dubliavimas.</li>
+      <li xml:lang="lv">Piezīmes kopīgošana Rooms kanālā, vilkšana vai ielīmēšana piezīmju izveidei un grāmatiņu pārvietošana vai dublēšana.</li>
+      <li xml:lang="nb">Del et notat til en kanal i Rooms, slipp eller lim inn for å lage notater og flytt eller dupliser notatbøker.</li>
+      <li xml:lang="nl">Deel een notitie naar een Rooms-kanaal, sleep of plak om notities te maken en verplaats of dupliceer notitieboeken.</li>
+      <li xml:lang="pl">Udostępnij notatkę na kanale Rooms, upuść lub wklej, aby utworzyć notatkę, i przenoś lub duplikuj notesy.</li>
+      <li xml:lang="pt">Partilhe uma nota num canal do Rooms, largue ou cole para criar notas e mova ou duplique cadernos.</li>
+      <li xml:lang="ro">Partajați o notiță într-un canal Rooms, trageți sau lipiți pentru a crea notițe și mutați sau duplicați carnete.</li>
+      <li xml:lang="sk">Zdieľajte poznámku do kanála Rooms, presunutím alebo vložením vytvárajte poznámky a presúvajte či duplikujte zošity.</li>
+      <li xml:lang="sl">Delite zapisek v kanal Rooms, povlecite ali prilepite za ustvarjanje zapiskov ter premikajte ali podvajajte zvezke.</li>
+      <li xml:lang="sv">Dela en anteckning till en kanal i Rooms, släpp eller klistra in för att skapa anteckningar och flytta eller duplicera anteckningsböcker.</li>
+      <li>Full offline capture queue and reading of opened notebooks.</li>
+      <li xml:lang="bg">Пълна офлайн опашка за записване и четене на отворени тетрадки.</li>
+      <li xml:lang="cs">Úplná offline fronta zápisu a čtení otevřených sešitů.</li>
+      <li xml:lang="da">Fuld offlinekø til hurtige noter og læsning af åbnede notesbøger.</li>
+      <li xml:lang="de">Volle Offline-Warteschlange für neue Einträge und Lesen geöffneter Notizbücher.</li>
+      <li xml:lang="el">Πλήρης ουρά καταγραφής εκτός σύνδεσης και ανάγνωση ανοιχτών σημειωματαρίων.</li>
+      <li xml:lang="es">Captura sin conexión con cola automática y lectura de cuadernos abiertos.</li>
+      <li xml:lang="et">Täielik võrguühenduseta jäädvustusjärjekord ja avatud märkmike lugemine.</li>
+      <li xml:lang="fi">Täysi offline-tallennusjono ja avattujen muistikirjojen lukeminen ilman verkkoyhteyttä.</li>
+      <li xml:lang="fr">File de capture hors ligne complète et lecture des carnets ouverts.</li>
+      <li xml:lang="hr">Potpuni red za bilježenje bez interneta i čitanje otvorenih bilježnica.</li>
+      <li xml:lang="hu">Teljes offline rögzítési várólista és a megnyitott jegyzetfüzetek olvasása.</li>
+      <li xml:lang="is">Full biðröð án nettengingar og lestur opinna glósubóka án nets.</li>
+      <li xml:lang="it">Coda completa di cattura offline e lettura dei taccuini aperti.</li>
+      <li xml:lang="lt">Visavertė užrašymo be ryšio eilė ir atidarytų knygelių skaitymas.</li>
+      <li xml:lang="lv">Pilna bezsaistes pierakstīšanas rinda un atvērto grāmatiņu lasīšana.</li>
+      <li xml:lang="nb">Full frakoblet kø for hurtignotater og lesing av åpnede notatbøker.</li>
+      <li xml:lang="nl">Volledige offline invoerwachtrij en geopende notitieboeken offline lezen.</li>
+      <li xml:lang="pl">Pełna kolejka zapisu offline i czytanie otwartych notesów.</li>
+      <li xml:lang="pt">Fila completa de captura sem ligação e leitura dos cadernos abertos.</li>
+      <li xml:lang="ro">Coadă completă de captură offline și citirea carnetelor deschise.</li>
+      <li xml:lang="sk">Úplný offline front zápisu a čítanie otvorených zošitov.</li>
+      <li xml:lang="sl">Popolna čakalna vrsta za zajem brez povezave in branje odprtih zvezkov.</li>
+      <li xml:lang="sv">Fullständig offlinekö för fångst och läsning av öppnade anteckningsböcker.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.notes.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#fef9c3</color>
+    <color type="primary" scheme_preference="dark">#713f12</color>
+  </branding>
+  <categories>
+    <category>Office</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>notes</keyword>
+    <keyword>HTML</keyword>
+    <keyword>PDF</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Notepads</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/notes/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Notepads</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/notes/capturas/mac-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Notepads</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/notes/capturas/mac-3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Notepads</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/notes/capturas/mac-4.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

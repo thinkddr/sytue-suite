@@ -1,0 +1,522 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: CC0-1.0 -->
+<!-- Generado por apps/fyne/play/generar.ts; no editar a mano. -->
+<component type="desktop-application">
+  <id>eu.sytue.drive</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <developer id="eu.sytue">
+    <name>Sytue Projects, S.L.</name>
+  </developer>
+  <name>Sytue Drive</name>
+  <summary>Your files and your collaboration, under your organisation’s brand</summary>
+  <summary xml:lang="bg">Вашите файлове и сътрудничество под марката на организацията ви</summary>
+  <summary xml:lang="cs">Vaše soubory a spolupráce pod značkou vaší organizace</summary>
+  <summary xml:lang="da">Dine filer og dit samarbejde under din organisations brand</summary>
+  <summary xml:lang="de">Ihre Dateien und Ihre Zusammenarbeit, im Design Ihrer Organisation</summary>
+  <summary xml:lang="el">Τα αρχεία και η συνεργασία σας, με την επωνυμία του οργανισμού σας</summary>
+  <summary xml:lang="es">Tus archivos y tu colaboración, con la marca de tu organización</summary>
+  <summary xml:lang="et">Teie failid ja koostöö teie organisatsiooni kaubamärgi all</summary>
+  <summary xml:lang="fi">Tiedostosi ja yhteistyösi organisaatiosi brändillä</summary>
+  <summary xml:lang="fr">Vos fichiers et votre collaboration, aux couleurs de votre organisation</summary>
+  <summary xml:lang="hr">Vaše datoteke i suradnja pod brendom vaše organizacije</summary>
+  <summary xml:lang="hu">Fájljai és együttműködése a szervezete márkaneve alatt</summary>
+  <summary xml:lang="is">Skrárnar þínar og samvinna undir vörumerki fyrirtækisins</summary>
+  <summary xml:lang="it">I tuoi file e la tua collaborazione, con il marchio della tua organizzazione</summary>
+  <summary xml:lang="lt">Jūsų failai ir bendradarbiavimas su jūsų organizacijos prekių ženklu</summary>
+  <summary xml:lang="lv">Jūsu faili un sadarbība ar jūsu organizācijas zīmolu</summary>
+  <summary xml:lang="nb">Filene dine og samarbeidet ditt under organisasjonens merke</summary>
+  <summary xml:lang="nl">Je bestanden en samenwerking, onder het merk van je organisatie</summary>
+  <summary xml:lang="pl">Twoje pliki i współpraca pod marką Twojej organizacji</summary>
+  <summary xml:lang="pt">Os seus ficheiros e a sua colaboração, com a marca da sua organização</summary>
+  <summary xml:lang="ro">Fișierele și colaborarea, sub marca organizației dumneavoastră</summary>
+  <summary xml:lang="sk">Vaše súbory a spolupráca pod značkou vašej organizácie</summary>
+  <summary xml:lang="sl">Vaše datoteke in sodelovanje pod blagovno znamko vaše organizacije</summary>
+  <summary xml:lang="sv">Dina filer och ditt samarbete under din organisations varumärke</summary>
+  <description>
+    <p>Files and collaboration, under your own brand.</p>
+    <p xml:lang="bg">Файлове и сътрудничество под вашата собствена марка.</p>
+    <p xml:lang="cs">Soubory a spolupráce pod vaší vlastní značkou.</p>
+    <p xml:lang="da">Filer og samarbejde under dit eget brand.</p>
+    <p xml:lang="de">Dateien und Zusammenarbeit im Design Ihrer Organisation.</p>
+    <p xml:lang="el">Αρχεία και συνεργασία με τη δική σας επωνυμία.</p>
+    <p xml:lang="es">Archivos y colaboración, con la marca de tu organización.</p>
+    <p xml:lang="et">Failid ja koostöö teie enda kaubamärgi all.</p>
+    <p xml:lang="fi">Tiedostot ja yhteistyö omalla brändilläsi.</p>
+    <p xml:lang="fr">Fichiers et collaboration, aux couleurs de votre organisation.</p>
+    <p xml:lang="hr">Datoteke i suradnja pod vašim vlastitim brendom.</p>
+    <p xml:lang="hu">Fájlok és együttműködés saját márkanév alatt.</p>
+    <p xml:lang="is">Skrár og samvinna undir þínu eigin vörumerki.</p>
+    <p xml:lang="it">File e collaborazione, con il marchio della tua organizzazione.</p>
+    <p xml:lang="lt">Failai ir bendradarbiavimas su jūsų prekių ženklu.</p>
+    <p xml:lang="lv">Faili un sadarbība ar jūsu zīmolu.</p>
+    <p xml:lang="nb">Filer og samarbeid under ditt eget merke.</p>
+    <p xml:lang="nl">Bestanden en samenwerking, onder je eigen merk.</p>
+    <p xml:lang="pl">Pliki i współpraca pod Twoją własną marką.</p>
+    <p xml:lang="pt">Ficheiros e colaboração, com a sua própria marca.</p>
+    <p xml:lang="ro">Fișiere și colaborare, sub propria marcă.</p>
+    <p xml:lang="sk">Súbory a spolupráca pod vašou vlastnou značkou.</p>
+    <p xml:lang="sl">Datoteke in sodelovanje pod vašo lastno blagovno znamko.</p>
+    <p xml:lang="sv">Filer och samarbete under ditt eget varumärke.</p>
+    <ul>
+      <li>Upload, organise and share with controlled links (permission and expiry).</li>
+      <li xml:lang="bg">Качване, подреждане и споделяне с контролирани връзки (права и срок на валидност).</li>
+      <li xml:lang="cs">Nahrávání, třídění a sdílení přes kontrolované odkazy (oprávnění a platnost).</li>
+      <li xml:lang="da">Upload, organiser og del med kontrollerede links (tilladelser og udløb).</li>
+      <li xml:lang="de">Hochladen, ordnen und über kontrollierte Links teilen (Rechte und Ablaufdatum).</li>
+      <li xml:lang="el">Μεταφόρτωση, οργάνωση και κοινή χρήση με ελεγχόμενους συνδέσμους (δικαιώματα και λήξη).</li>
+      <li xml:lang="es">Sube, organiza y comparte con enlaces controlados (permiso y caducidad).</li>
+      <li xml:lang="et">Üleslaadimine, korraldamine ja jagamine kontrollitud linkidega (õigused ja aegumine).</li>
+      <li xml:lang="fi">Lataa, järjestä ja jaa hallituilla linkeillä (oikeudet ja vanhentuminen).</li>
+      <li xml:lang="fr">Déposez, organisez et partagez par liens maîtrisés (droits et expiration).</li>
+      <li xml:lang="hr">Prijenos, organizacija i dijeljenje uz kontrolirane poveznice (dopuštenja i istek).</li>
+      <li xml:lang="hu">Feltöltés, rendszerezés és megosztás ellenőrzött hivatkozásokkal (jogosultság és lejárat).</li>
+      <li xml:lang="is">Hladdu upp, skipuleggðu og deildu með stýrðum tenglum (heimildir og gildistími).</li>
+      <li xml:lang="it">Carica, organizza e condividi con link controllati (permessi e scadenza).</li>
+      <li xml:lang="lt">Įkėlimas, tvarkymas ir bendrinimas kontroliuojamomis nuorodomis (teisės ir galiojimo pabaiga).</li>
+      <li xml:lang="lv">Augšupielāde, kārtošana un kopīgošana ar kontrolētām saitēm (atļaujas un derīguma termiņš).</li>
+      <li xml:lang="nb">Last opp, organiser og del med kontrollerte lenker (tillatelser og utløp).</li>
+      <li xml:lang="nl">Uploaden, ordenen en delen met gecontroleerde links (rechten en vervaldatum).</li>
+      <li xml:lang="pl">Przesyłanie, porządkowanie i udostępnianie kontrolowanymi linkami (uprawnienia i ważność).</li>
+      <li xml:lang="pt">Carregar, organizar e partilhar com ligações controladas (permissões e validade).</li>
+      <li xml:lang="ro">Încărcați, organizați și partajați cu linkuri controlate (permisiuni și expirare).</li>
+      <li xml:lang="sk">Nahrávanie, triedenie a zdieľanie cez kontrolované odkazy (oprávnenia a platnosť).</li>
+      <li xml:lang="sl">Nalaganje, urejanje in deljenje z nadzorovanimi povezavami (dovoljenja in potek).</li>
+      <li xml:lang="sv">Ladda upp, ordna och dela med kontrollerade länkar (behörighet och giltighetstid).</li>
+      <li>Client-side post-quantum encrypted vault, unlocked with Sytue ID.</li>
+      <li xml:lang="bg">Постквантов шифрован трезор на устройството, отключван със Sytue ID.</li>
+      <li xml:lang="cs">Postkvantový šifrovaný trezor na straně klienta, odemykaný vaším Sytue ID.</li>
+      <li xml:lang="da">Klientbaseret postkvantekrypteret boks, der låses op med dit Sytue ID.</li>
+      <li xml:lang="de">Clientseitig Post-Quanten-verschlüsselter Tresor, entsperrt mit Ihrer Sytue ID.</li>
+      <li xml:lang="el">Μετακβαντική κρυπτογραφημένη θυρίδα στη συσκευή σας, που ξεκλειδώνει με το Sytue ID.</li>
+      <li xml:lang="es">Bóveda cifrada post-cuántica en el cliente, abierta con tu Sytue ID.</li>
+      <li xml:lang="et">Kliendipoolne postkvantkrüptitud hoidla, mis avaneb teie Sytue ID-ga.</li>
+      <li xml:lang="fi">Asiakaspuolen kvanttiturvallinen salattu holvi, joka avautuu Sytue ID:lläsi.</li>
+      <li xml:lang="fr">Coffre chiffré post-quantique côté client, déverrouillé avec votre Sytue ID.</li>
+      <li xml:lang="hr">Postkvantni šifrirani trezor na klijentu, otključan vašim Sytue ID-om.</li>
+      <li xml:lang="hu">Kliensoldali, posztkvantum titkosított széf, a Sytue ID-jával feloldva.</li>
+      <li xml:lang="is">Skammtaþolin dulkóðuð hvelfing á biðlara, opnuð með Sytue ID.</li>
+      <li xml:lang="it">Cassaforte cifrata post-quantistica lato client, sbloccata con il tuo Sytue ID.</li>
+      <li xml:lang="lt">Kliento pusės pokvantinis šifruotas seifas, atrakinamas su Sytue ID.</li>
+      <li xml:lang="lv">Klienta puses postkvantu šifrēts seifs, ko atbloķē ar Sytue ID.</li>
+      <li xml:lang="nb">Klientbasert postkvantekryptert hvelv som låses opp med Sytue ID.</li>
+      <li xml:lang="nl">Lokaal post-kwantumversleutelde kluis, ontgrendeld met je Sytue ID.</li>
+      <li xml:lang="pl">Szyfrowany postkwantowo sejf po stronie klienta, otwierany Twoim Sytue ID.</li>
+      <li xml:lang="pt">Cofre cifrado pós-quântico no lado do cliente, desbloqueado com o Sytue ID.</li>
+      <li xml:lang="ro">Seif criptat post-cuantic pe dispozitiv, deblocat cu Sytue ID.</li>
+      <li xml:lang="sk">Postkvantový šifrovaný trezor na strane klienta, odomykaný vaším Sytue ID.</li>
+      <li xml:lang="sl">Postkvantni šifrirani trezor na napravi, odklenjen s Sytue ID.</li>
+      <li xml:lang="sv">Klientbaserat postkvantkrypterat valv som låses upp med ditt Sytue ID.</li>
+      <li>Connect external storage: Google Drive, OneDrive, S3, WebDAV or your NAS.</li>
+      <li xml:lang="bg">Свържете външно хранилище: Google Drive, OneDrive, S3, WebDAV или вашия NAS.</li>
+      <li xml:lang="cs">Připojte externí úložiště: Google Drive, OneDrive, S3, WebDAV nebo váš NAS.</li>
+      <li xml:lang="da">Forbind eksternt lager: Google Drive, OneDrive, S3, WebDAV eller din NAS.</li>
+      <li xml:lang="de">Externen Speicher verbinden: Google Drive, OneDrive, S3, WebDAV oder Ihr NAS.</li>
+      <li xml:lang="el">Συνδέστε εξωτερικό χώρο αποθήκευσης: Google Drive, OneDrive, S3, WebDAV ή το NAS σας.</li>
+      <li xml:lang="es">Conecta tu almacenamiento externo: Google Drive, OneDrive, S3, WebDAV o tu NAS.</li>
+      <li xml:lang="et">Ühendage väline salvestusruum: Google Drive, OneDrive, S3, WebDAV või teie NAS.</li>
+      <li xml:lang="fi">Yhdistä oma ulkoinen tallennustila: Google Drive, OneDrive, S3, WebDAV tai NAS.</li>
+      <li xml:lang="fr">Connectez un stockage externe : Google Drive, OneDrive, S3, WebDAV ou votre NAS.</li>
+      <li xml:lang="hr">Povežite vanjsku pohranu: Google Drive, OneDrive, S3, WebDAV ili svoj NAS.</li>
+      <li xml:lang="hu">Külső tárhely csatlakoztatása: Google Drive, OneDrive, S3, WebDAV vagy saját NAS.</li>
+      <li xml:lang="is">Tengdu ytri geymslu: Google Drive, OneDrive, S3, WebDAV eða NAS-drifið þitt.</li>
+      <li xml:lang="it">Collega storage esterno: Google Drive, OneDrive, S3, WebDAV o il tuo NAS.</li>
+      <li xml:lang="lt">Prijunkite išorinę saugyklą: Google Drive, OneDrive, S3, WebDAV arba savo NAS.</li>
+      <li xml:lang="lv">Pievienojiet ārējo krātuvi: Google Drive, OneDrive, S3, WebDAV vai savu NAS.</li>
+      <li xml:lang="nb">Koble til ekstern lagring: Google Drive, OneDrive, S3, WebDAV eller NAS-en din.</li>
+      <li xml:lang="nl">Koppel externe opslag: Google Drive, OneDrive, S3, WebDAV of je NAS.</li>
+      <li xml:lang="pl">Podłącz własny magazyn: Google Drive, OneDrive, S3, WebDAV lub swój NAS.</li>
+      <li xml:lang="pt">Ligue armazenamento externo: Google Drive, OneDrive, S3, WebDAV ou o seu NAS.</li>
+      <li xml:lang="ro">Conectați stocare externă: Google Drive, OneDrive, S3, WebDAV sau NAS-ul dvs.</li>
+      <li xml:lang="sk">Pripojte externé úložisko: Google Drive, OneDrive, S3, WebDAV alebo váš NAS.</li>
+      <li xml:lang="sl">Povežite zunanjo shrambo: Google Drive, OneDrive, S3, WebDAV ali vaš NAS.</li>
+      <li xml:lang="sv">Anslut extern lagring: Google Drive, OneDrive, S3, WebDAV eller din NAS.</li>
+      <li>Storage backed by S3 in European regions, with built-in viewers and PDF tools.</li>
+      <li xml:lang="bg">Хранилище S3 в европейски региони, с вградени визуализатори и PDF инструменти.</li>
+      <li xml:lang="cs">Úložiště S3 v evropských regionech, s vestavěnými prohlížeči a nástroji pro PDF.</li>
+      <li xml:lang="da">S3-lager i europæiske regioner, med indbyggede fremvisere og PDF-værktøjer.</li>
+      <li xml:lang="de">Speicher auf S3-Basis in europäischen Regionen, mit integrierten Viewern und PDF-Werkzeugen.</li>
+      <li xml:lang="el">Αποθήκευση S3 σε ευρωπαϊκές περιοχές, με ενσωματωμένες προεπισκοπήσεις και εργαλεία PDF.</li>
+      <li xml:lang="es">Almacenamiento S3 en regiones europeas, con visores integrados y herramientas PDF.</li>
+      <li xml:lang="et">S3-salvestus Euroopa piirkondades, sisseehitatud vaaturite ja PDF-tööriistadega.</li>
+      <li xml:lang="fi">S3-tallennus eurooppalaisilla alueilla, sisäänrakennetut katselimet ja PDF-työkalut.</li>
+      <li xml:lang="fr">Stockage adossé à S3 en régions européennes, avec visionneuses intégrées et outils PDF.</li>
+      <li xml:lang="hr">Pohrana na S3 u europskim regijama, s ugrađenim preglednicima i PDF alatima.</li>
+      <li xml:lang="hu">Európai régiókban futó S3-tárhely beépített megjelenítőkkel és PDF-eszközökkel.</li>
+      <li xml:lang="is">Geymsla byggð á S3 á evrópskum svæðum, með innbyggðum skoðurum og PDF-verkfærum.</li>
+      <li xml:lang="it">Storage basato su S3 in regioni europee, con visualizzatori integrati e strumenti PDF.</li>
+      <li xml:lang="lt">S3 saugykla Europos regionuose, su įmontuotomis peržiūromis ir PDF įrankiais.</li>
+      <li xml:lang="lv">S3 krātuve Eiropas reģionos ar iebūvētiem skatītājiem un PDF rīkiem.</li>
+      <li xml:lang="nb">S3-lagring i europeiske regioner, med innebygde visninger og PDF-verktøy.</li>
+      <li xml:lang="nl">S3-opslag in Europese regio's, met ingebouwde viewers en pdf-hulpmiddelen.</li>
+      <li xml:lang="pl">Magazyn S3 w europejskich regionach, z wbudowanymi podglądami i narzędziami PDF.</li>
+      <li xml:lang="pt">Armazenamento S3 em regiões europeias, com visualizadores integrados e ferramentas PDF.</li>
+      <li xml:lang="ro">Stocare S3 în regiuni europene, cu vizualizatoare integrate și instrumente PDF.</li>
+      <li xml:lang="sk">Úložisko S3 v európskych regiónoch so vstavanými prehliadačmi a nástrojmi pre PDF.</li>
+      <li xml:lang="sl">Shramba S3 v evropskih regijah, z vgrajenimi pregledovalniki in orodji za PDF.</li>
+      <li xml:lang="sv">S3-lagring i europeiska regioner, med inbyggda visare och PDF-verktyg.</li>
+      <li>My drive, team drives, shared with me, pinned folders, recent, favourites and searchable trash with batch restore.</li>
+      <li xml:lang="bg">Моят диск, екипни дискове, споделени с мен, закачени папки, скорошни, любими и кошче с търсене и групово възстановяване.</li>
+      <li xml:lang="cs">Můj disk, týmové disky, sdíleno se mnou, připnuté složky, nedávné, oblíbené a prohledávatelný koš s hromadným obnovením.</li>
+      <li xml:lang="da">Mit drev, teamdrev, delt med mig, fastgjorte mapper, seneste, favoritter og søgbar papirkurv med massegendannelse.</li>
+      <li xml:lang="de">Meine Ablage, Teamablagen, Für mich freigegeben, angeheftete Ordner, Zuletzt, Favoriten und durchsuchbarer Papierkorb mit Stapel-Wiederherstellung.</li>
+      <li xml:lang="el">Ο δίσκος μου, ομαδικοί δίσκοι, κοινόχρηστα μαζί μου, καρφιτσωμένοι φάκελοι, πρόσφατα, αγαπημένα και αναζητήσιμος κάδος με μαζική επαναφορά.</li>
+      <li xml:lang="es">Mi unidad, unidades de equipo, compartido conmigo, carpetas fijadas, recientes, favoritos y papelera con buscador y restauración en lote.</li>
+      <li xml:lang="et">Minu ketas, meeskonnakettad, minuga jagatud, kinnitatud kaustad, hiljutised, lemmikud ja otsitav prügikast hulgitaastamisega.</li>
+      <li xml:lang="fi">Oma asema, tiimiasemat, kanssani jaetut, kiinnitetyt kansiot, viimeisimmät, suosikit ja haettava roskakori massapalautuksella.</li>
+      <li xml:lang="fr">Mon espace, espaces d’équipe, partagés avec moi, dossiers épinglés, récents, favoris et corbeille interrogeable avec restauration par lot.</li>
+      <li xml:lang="hr">Moj disk, timski diskovi, podijeljeno sa mnom, prikvačene mape, nedavno, favoriti i pretraživo smeće sa skupnim vraćanjem.</li>
+      <li xml:lang="hu">Saját meghajtó, csapatmeghajtók, velem megosztott, kitűzött mappák, legutóbbiak, kedvencek és kereshető kuka tömeges visszaállítással.</li>
+      <li xml:lang="is">Mitt drif, teymisdrif, deilt með mér, festar möppur, nýlegt, eftirlæti og leitanlegt rusl með fjöldaendurheimt.</li>
+      <li xml:lang="it">Il mio Drive, unità di team, condivisi con me, cartelle fissate, recenti, preferiti e cestino ricercabile con ripristino in blocco.</li>
+      <li xml:lang="lt">Mano diskas, komandos diskai, bendrinta su manimi, prisegti aplankai, naujausi, mėgstamiausi ir ieškoma šiukšlinė su masiniu atkūrimu.</li>
+      <li xml:lang="lv">Mans disks, komandas diski, ar mani kopīgotais, piespraustās mapes, nesenie, izlase un meklējama atkritne ar masveida atjaunošanu.</li>
+      <li xml:lang="nb">Min disk, teamdisker, delt med meg, festede mapper, nylige, favoritter og søkbar papirkurv med massegjenoppretting.</li>
+      <li xml:lang="nl">Mijn drive, teamdrives, gedeeld met mij, vastgezette mappen, recent, favorieten en doorzoekbare prullenbak met bulkherstel.</li>
+      <li xml:lang="pl">Mój dysk, dyski zespołów, udostępnione mi, przypięte foldery, ostatnie, ulubione i przeszukiwalny kosz z przywracaniem zbiorczym.</li>
+      <li xml:lang="pt">A minha unidade, unidades de equipa, partilhados comigo, pastas afixadas, recentes, favoritos e lixo pesquisável com restauro em lote.</li>
+      <li xml:lang="ro">Unitatea mea, unități de echipă, partajate cu mine, dosare fixate, recente, favorite și coș cu căutare și restaurare în lot.</li>
+      <li xml:lang="sk">Môj disk, tímové disky, zdieľané so mnou, pripnuté priečinky, nedávne, obľúbené a prehľadávateľný kôš s hromadným obnovením.</li>
+      <li xml:lang="sl">Moj disk, diski ekip, v skupni rabi z mano, pripete mape, nedavno, priljubljeno in koš z iskanjem in množično obnovitvijo.</li>
+      <li xml:lang="sv">Min enhet, teamenheter, delat med mig, fästa mappar, senaste, favoriter och sökbar papperskorg med massåterställning.</li>
+      <li>Sharing links with two levels (view or edit), password and expiry, plus sensitivity labels that block public links where they do not belong.</li>
+      <li xml:lang="bg">Връзки за споделяне с две нива (преглед или редактиране), парола и срок, плюс етикети за чувствителност, които блокират публични връзки там, където не им е мястото.</li>
+      <li xml:lang="cs">Odkazy ke sdílení se dvěma úrovněmi (zobrazení nebo úpravy), heslem a platností, plus štítky citlivosti blokující nežádoucí veřejné odkazy.</li>
+      <li xml:lang="da">Delingslinks med to niveauer (se eller redigere), adgangskode og udløb, plus følsomhedsetiketter, der blokerer offentlige links, hvor de ikke hører hjemme.</li>
+      <li xml:lang="de">Freigabelinks mit zwei Stufen (Ansehen oder Bearbeiten), Passwort und Ablaufdatum sowie Vertraulichkeitslabels gegen öffentliche Links.</li>
+      <li xml:lang="el">Σύνδεσμοι κοινής χρήσης με δύο επίπεδα (προβολή ή επεξεργασία), κωδικό και λήξη, συν ετικέτες εμπιστευτικότητας που αποκλείουν δημόσιους συνδέσμους.</li>
+      <li xml:lang="es">Enlaces de compartición con dos niveles (mirar o editar), contraseña y caducidad, más etiquetas de confidencialidad que impiden enlaces públicos.</li>
+      <li xml:lang="et">Jagamislingid kahe tasemega (vaatamine või redigeerimine), parooli ja aegumisega, lisaks tundlikkussildid, mis keelavad sobimatud avalikud lingid.</li>
+      <li xml:lang="fi">Jakolinkit kahdella tasolla (luku tai muokkaus), salasana ja vanhentuminen sekä luottamuksellisuustunnisteet, jotka estävät julkiset linkit.</li>
+      <li xml:lang="fr">Liens de partage à deux niveaux (lecture ou modification), mot de passe et expiration, plus étiquettes de confidentialité qui bloquent les liens publics.</li>
+      <li xml:lang="hr">Poveznice za dijeljenje s dvije razine (pregled ili uređivanje), zaporkom i istekom te oznake osjetljivosti koje blokiraju javne poveznice gdje im nije mjesto.</li>
+      <li xml:lang="hu">Megosztási hivatkozások két szinttel (megtekintés vagy szerkesztés), jelszóval és lejárattal, valamint érzékenységi címkék a nem kívánt nyilvános linkek tiltásához.</li>
+      <li xml:lang="is">Deilitenglar á tveimur stigum (skoða eða breyta), lykilorð og gildistími, auk næmismerkja sem hindra opinbera tengla þar sem þeir eiga ekki við.</li>
+      <li xml:lang="it">Link di condivisione a due livelli (visualizzazione o modifica), password e scadenza, più etichette di riservatezza che bloccano i link pubblici.</li>
+      <li xml:lang="lt">Bendrinimo nuorodos su dviem lygiais (peržiūra arba redagavimas), slaptažodžiu ir galiojimo pabaiga, taip pat konfidencialumo žymos, blokuojančios viešas nuorodas.</li>
+      <li xml:lang="lv">Kopīgošanas saites ar diviem līmeņiem (skatīšana vai rediģēšana), paroli un termiņu, kā arī konfidencialitātes iezīmes, kas bloķē publiskas saites.</li>
+      <li xml:lang="nb">Delingslenker med to nivåer (se eller redigere), passord og utløp, pluss sensitivitetsetiketter som blokkerer offentlige lenker der de ikke hører hjemme.</li>
+      <li xml:lang="nl">Deellinks met twee niveaus (bekijken of bewerken), wachtwoord en vervaldatum, plus gevoeligheidslabels die openbare links blokkeren waar ze niet horen.</li>
+      <li xml:lang="pl">Linki udostępniania z dwoma poziomami (podgląd lub edycja), hasłem i ważnością oraz etykiety poufności blokujące niechciane linki publiczne.</li>
+      <li xml:lang="pt">Ligações de partilha com dois níveis (ver ou editar), palavra-passe e validade, além de etiquetas de confidencialidade que bloqueiam ligações públicas.</li>
+      <li xml:lang="ro">Linkuri de partajare cu două niveluri (vizualizare sau editare), parolă și expirare, plus etichete de sensibilitate care blochează linkurile publice unde nu își au locul.</li>
+      <li xml:lang="sk">Odkazy na zdieľanie s dvoma úrovňami (zobrazenie alebo úpravy), heslom a platnosťou, plus štítky citlivosti blokujúce nežiaduce verejné odkazy.</li>
+      <li xml:lang="sl">Povezave za deljenje z dvema ravnema (ogled ali urejanje), geslom in potekom ter oznake občutljivosti, ki blokirajo javne povezave tam, kjer jim ni mesto.</li>
+      <li xml:lang="sv">Delningslänkar med två nivåer (visa eller redigera), lösenord och giltighetstid, plus känslighetsetiketter som blockerar offentliga länkar där de inte hör hemma.</li>
+      <li>Version history with restore and side-by-side version comparison.</li>
+      <li xml:lang="bg">История на версиите с възстановяване и паралелно сравнение на версии.</li>
+      <li xml:lang="cs">Historie verzí s obnovením a porovnáním verzí vedle sebe.</li>
+      <li xml:lang="da">Versionshistorik med gendannelse og sammenligning af versioner side om side.</li>
+      <li xml:lang="de">Versionsverlauf mit Wiederherstellung und direktem Versionsvergleich.</li>
+      <li xml:lang="el">Ιστορικό εκδόσεων με επαναφορά και σύγκριση εκδόσεων δίπλα-δίπλα.</li>
+      <li xml:lang="es">Historial de versiones con restauración y comparación entre versiones.</li>
+      <li xml:lang="et">Versiooniajalugu taastamise ja kõrvuti versioonivõrdlusega.</li>
+      <li xml:lang="fi">Versiohistoria palautuksella ja versioiden rinnakkaisvertailulla.</li>
+      <li xml:lang="fr">Historique des versions avec restauration et comparaison côte à côte.</li>
+      <li xml:lang="hr">Povijest verzija s vraćanjem i usporedbom dviju verzija jednu uz drugu.</li>
+      <li xml:lang="hu">Verzióelőzmények visszaállítással és egymás melletti verzió-összehasonlítással.</li>
+      <li xml:lang="is">Útgáfuferill með endurheimt og samanburði útgáfna hlið við hlið.</li>
+      <li xml:lang="it">Cronologia delle versioni con ripristino e confronto affiancato tra versioni.</li>
+      <li xml:lang="lt">Versijų istorija su atkūrimu ir gretiniu versijų palyginimu.</li>
+      <li xml:lang="lv">Versiju vēsture ar atjaunošanu un versiju salīdzināšanu blakus.</li>
+      <li xml:lang="nb">Versjonshistorikk med gjenoppretting og sammenligning av versjoner side om side.</li>
+      <li xml:lang="nl">Versiegeschiedenis met herstel en versies naast elkaar vergelijken.</li>
+      <li xml:lang="pl">Historia wersji z przywracaniem i porównywaniem wersji obok siebie.</li>
+      <li xml:lang="pt">Histórico de versões com restauro e comparação lado a lado entre versões.</li>
+      <li xml:lang="ro">Istoric al versiunilor cu restaurare și comparare alăturată a versiunilor.</li>
+      <li xml:lang="sk">História verzií s obnovením a porovnaním verzií vedľa seba.</li>
+      <li xml:lang="sl">Zgodovina različic z obnovitvijo in vzporedno primerjavo različic.</li>
+      <li xml:lang="sv">Versionshistorik med återställning och jämförelse av versioner sida vid sida.</li>
+      <li>Built-in viewers without downloading: images with zoom, rotate and slideshow, formatted Markdown, CSV tables, PDFs and ZIP preview/extract.</li>
+      <li xml:lang="bg">Вградени визуализатори без изтегляне: изображения с мащабиране, завъртане и слайдшоу, форматиран Markdown, CSV таблици, PDF и преглед/разархивиране на ZIP.</li>
+      <li xml:lang="cs">Vestavěné prohlížeče bez stahování: obrázky se zoomem, otočením a prezentací, formátovaný Markdown, tabulky CSV, PDF a náhled/rozbalení ZIP.</li>
+      <li xml:lang="da">Indbyggede fremvisere uden download: billeder med zoom, rotation og diasshow, formateret Markdown, CSV-tabeller, PDF’er og forhåndsvisning/udpakning af ZIP.</li>
+      <li xml:lang="de">Integrierte Viewer ohne Download: Bilder mit Zoom, Drehen und Diashow, formatiertes Markdown, CSV-Tabellen, PDFs sowie ZIP-Vorschau und -Entpacken.</li>
+      <li xml:lang="el">Ενσωματωμένες προεπισκοπήσεις χωρίς λήψη: εικόνες με ζουμ, περιστροφή και παρουσίαση, μορφοποιημένο Markdown, πίνακες CSV, PDF και προεπισκόπηση/εξαγωγή ZIP.</li>
+      <li xml:lang="es">Visores integrados sin descargar: imágenes con zoom, giro y pase, Markdown con formato, CSV como tabla, PDF y abrir o extraer ZIP.</li>
+      <li xml:lang="et">Sisseehitatud vaaturid allalaadimiseta: pildid suumi, pööramise ja slaidiseansiga, vormindatud Markdown, CSV-tabelid, PDF-id ning ZIP-i eelvaade ja lahtipakkimine.</li>
+      <li xml:lang="fi">Sisäänrakennetut katselimet lataamatta: kuvat zoomilla, kierrolla ja diaesityksellä, muotoiltu Markdown, CSV-taulukot, PDF ja ZIP-esikatselu/purku.</li>
+      <li xml:lang="fr">Visionneuses intégrées sans téléchargement : images avec zoom, rotation et diaporama, Markdown mis en forme, tableaux CSV, PDF et aperçu/extraction ZIP.</li>
+      <li xml:lang="hr">Ugrađeni preglednici bez preuzimanja: slike sa zumiranjem, zakretanjem i dijaprojekcijom, oblikovani Markdown, tablice CSV, PDF-ovi te pregled i raspakiravanje ZIP-a.</li>
+      <li xml:lang="hu">Beépített megjelenítők letöltés nélkül: képek nagyítással, forgatással és diavetítéssel, formázott Markdown, CSV-táblák, PDF és ZIP előnézet/kicsomagolás.</li>
+      <li xml:lang="is">Innbyggðir skoðarar án niðurhals: myndir með aðdrætti, snúningi og skyggnusýningu, sniðið Markdown, CSV-töflur, PDF og ZIP-forskoðun/afþjöppun.</li>
+      <li xml:lang="it">Visualizzatori integrati senza scaricare: immagini con zoom, rotazione e presentazione, Markdown formattato, tabelle CSV, PDF e anteprima/estrazione ZIP.</li>
+      <li xml:lang="lt">Integruotos peržiūros neatsisiunčiant: vaizdai su mastelio keitimu, pasukimu ir skaidrių rodymu, formatuotas Markdown, CSV lentelės, PDF ir ZIP peržiūra bei išskleidimas.</li>
+      <li xml:lang="lv">Iebūvēti skatītāji bez lejupielādes: attēli ar tālummaiņu, pagriešanu un slaidrādi, formatēts Markdown, CSV tabulas, PDF un ZIP priekšskatījums/atpakošana.</li>
+      <li xml:lang="nb">Innebygde visninger uten nedlasting: bilder med zoom, rotasjon og lysbildefremvisning, formatert Markdown, CSV-tabeller, PDF-er og forhåndsvisning/utpakking av ZIP.</li>
+      <li xml:lang="nl">Ingebouwde viewers zonder downloaden: afbeeldingen met zoom, draaien en diavoorstelling, opgemaakte Markdown, CSV-tabellen, pdf's en ZIP-voorbeeld/uitpakken.</li>
+      <li xml:lang="pl">Wbudowane podglądy bez pobierania: obrazy z powiększeniem, obrotem i pokazem, sformatowany Markdown, tabele CSV, PDF oraz podgląd i rozpakowanie ZIP.</li>
+      <li xml:lang="pt">Visualizadores integrados sem transferir: imagens com zoom, rotação e apresentação, Markdown formatado, tabelas CSV, PDF e pré-visualização/extração ZIP.</li>
+      <li xml:lang="ro">Vizualizatoare integrate fără descărcare: imagini cu zoom, rotire și prezentare, Markdown formatat, tabele CSV, PDF-uri și previzualizare/extragere ZIP.</li>
+      <li xml:lang="sk">Vstavané prehliadače bez sťahovania: obrázky so zoomom, otočením a prezentáciou, formátovaný Markdown, tabuľky CSV, PDF a náhľad/rozbalenie ZIP.</li>
+      <li xml:lang="sl">Vgrajeni pregledovalniki brez prenosa: slike s povečavo, sukanjem in diaprojekcijo, oblikovani Markdown, tabele CSV, PDF-ji ter predogled/razpakiranje ZIP.</li>
+      <li xml:lang="sv">Inbyggda visare utan nedladdning: bilder med zoom, rotation och bildspel, formaterad Markdown, CSV-tabeller, PDF:er samt förhandsvisning och uppackning av ZIP.</li>
+      <li>Create and edit plain-text files in place, or open office documents in Docus, Calcus, Diapos and CertiPDF.</li>
+      <li xml:lang="bg">Създаване и редактиране на текстови файлове на място или отваряне на офис документи в Docus, Calcus, Diapos и CertiPDF.</li>
+      <li xml:lang="cs">Vytvářejte a upravujte prosté textové soubory přímo na místě, nebo otevírejte kancelářské dokumenty v Docus, Calcus, Diapos a CertiPDF.</li>
+      <li xml:lang="da">Opret og rediger rene tekstfiler på stedet, eller åbn kontordokumenter i Docus, Calcus, Diapos og CertiPDF.</li>
+      <li xml:lang="de">Reintextdateien direkt erstellen und bearbeiten oder Office-Dokumente in Docus, Calcus, Diapos und CertiPDF öffnen.</li>
+      <li xml:lang="el">Δημιουργία και επεξεργασία αρχείων απλού κειμένου επί τόπου, ή άνοιγμα εγγράφων γραφείου σε Docus, Calcus, Diapos και CertiPDF.</li>
+      <li xml:lang="es">Crea y edita ficheros de texto directamente, o abre documentos de oficina en Docus, Calcus, Diapos y CertiPDF.</li>
+      <li xml:lang="et">Lihttekstifailide loomine ja redigeerimine kohapeal või kontoridokumentide avamine Docuse, Calcuse, Diapose ja CertiPDF-iga.</li>
+      <li xml:lang="fi">Luo ja muokkaa tekstitiedostoja suoraan tai avaa toimistoasiakirjat Docusissa, Calcusissa, Diaposissa ja CertiPDF:ssä.</li>
+      <li xml:lang="fr">Créez et modifiez des fichiers texte sur place, ou ouvrez des documents bureautiques dans Docus, Calcus, Diapos et CertiPDF.</li>
+      <li xml:lang="hr">Izrada i uređivanje običnih tekstnih datoteka izravno na mjestu ili otvaranje uredskih dokumenata u Docusu, Calcusu, Diaposu i CertiPDF-u.</li>
+      <li xml:lang="hu">Egyszerű szöveges fájlok helyben létrehozása és szerkesztése, vagy irodai dokumentumok megnyitása a Docus, Calcus, Diapos és CertiPDF alkalmazásokban.</li>
+      <li xml:lang="is">Búðu til og breyttu einföldum textaskrám á staðnum, eða opnaðu skrifstofuskjöl í Docus, Calcus, Diapos og CertiPDF.</li>
+      <li xml:lang="it">Crea e modifica file di testo sul posto, oppure apri documenti d’ufficio in Docus, Calcus, Diapos e CertiPDF.</li>
+      <li xml:lang="lt">Paprastojo teksto failų kūrimas ir redagavimas vietoje arba biuro dokumentų atidarymas su Docus, Calcus, Diapos ir CertiPDF.</li>
+      <li xml:lang="lv">Vienkārša teksta failu veidošana un rediģēšana uz vietas vai biroja dokumentu atvēršana lietotnēs Docus, Calcus, Diapos un CertiPDF.</li>
+      <li xml:lang="nb">Opprett og rediger rene tekstfiler på stedet, eller åpne kontordokumenter i Docus, Calcus, Diapos og CertiPDF.</li>
+      <li xml:lang="nl">Platte-tekstbestanden direct aanmaken en bewerken, of kantoordocumenten openen in Docus, Calcus, Diapos en CertiPDF.</li>
+      <li xml:lang="pl">Twórz i edytuj pliki tekstowe na miejscu lub otwieraj dokumenty biurowe w Docus, Calcus, Diapos i CertiPDF.</li>
+      <li xml:lang="pt">Crie e edite ficheiros de texto simples no local, ou abra documentos de escritório no Docus, Calcus, Diapos e CertiPDF.</li>
+      <li xml:lang="ro">Crearea și editarea fișierelor text simplu direct în pagină sau deschiderea documentelor de birou în Docus, Calcus, Diapos și CertiPDF.</li>
+      <li xml:lang="sk">Vytvárajte a upravujte prosté textové súbory priamo na mieste alebo otvárajte kancelárske dokumenty v Docus, Calcus, Diapos a CertiPDF.</li>
+      <li xml:lang="sl">Ustvarjanje in urejanje besedilnih datotek neposredno na mestu ali odpiranje pisarniških dokumentov v Docus, Calcus, Diapos in CertiPDF.</li>
+      <li xml:lang="sv">Skapa och redigera rena textfiler direkt på plats, eller öppna kontorsdokument i Docus, Calcus, Diapos och CertiPDF.</li>
+      <li>Organise PDF pages straight from Drive: select, reorder, delete, rotate, number, watermark, headers and footers.</li>
+      <li xml:lang="bg">Организирайте PDF страници направо от Drive: избор, преподреждане, изтриване, завъртане, номериране, воден знак, горни и долни колонтитули.</li>
+      <li xml:lang="cs">Uspořádejte stránky PDF přímo z Drive: výběr, přeuspořádání, mazání, otáčení, číslování, vodoznak, záhlaví a zápatí.</li>
+      <li xml:lang="da">Organiser PDF-sider direkte fra Drive: vælg, omarranger, slet, roter, nummerer, vandmærke, sidehoveder og sidefødder.</li>
+      <li xml:lang="de">PDF-Seiten direkt in Drive organisieren: auswählen, umsortieren, löschen, drehen, nummerieren, Wasserzeichen, Kopf- und Fußzeilen.</li>
+      <li xml:lang="el">Οργάνωση σελίδων PDF απευθείας από το Drive: επιλογή, αναδιάταξη, διαγραφή, περιστροφή, αρίθμηση, υδατογράφημα, κεφαλίδες και υποσέλιδα.</li>
+      <li xml:lang="es">Organiza páginas de un PDF desde Drive: elegir, ordenar, quitar, girar, numerar, marca de agua, encabezados y pies.</li>
+      <li xml:lang="et">PDF-lehtede korraldamine otse Drive’ist: valimine, järjestamine, kustutamine, pööramine, nummerdamine, vesimärk, päised ja jalused.</li>
+      <li xml:lang="fi">Järjestä PDF-sivuja suoraan Drivesta: valitse, järjestä, poista, kierrä, numeroi, vesileimaa sekä lisää ylä- ja alatunnisteet.</li>
+      <li xml:lang="fr">Organisez les pages d’un PDF directement depuis Drive : sélectionner, réordonner, supprimer, pivoter, numéroter, filigraner, en-têtes et pieds de page.</li>
+      <li xml:lang="hr">Organizirajte stranice PDF-a izravno iz Drivea: odabir, promjena redoslijeda, brisanje, zakretanje, numeriranje, vodeni žig, zaglavlja i podnožja.</li>
+      <li xml:lang="hu">PDF-oldalak rendezése közvetlenül a Drive-ból: kijelölés, átrendezés, törlés, forgatás, számozás, vízjel, élőfejek és élőlábak.</li>
+      <li xml:lang="is">Raðaðu PDF-síðum beint úr Drive: velja, endurraða, eyða, snúa, tölusetja, vatnsmerki, hausar og fætur.</li>
+      <li xml:lang="it">Organizza le pagine di un PDF direttamente da Drive: seleziona, riordina, elimina, ruota, numera, filigrana, intestazioni e piè di pagina.</li>
+      <li xml:lang="lt">PDF puslapių tvarkymas tiesiai iš Drive: pasirinkimas, rikiavimas, šalinimas, pasukimas, numeravimas, vandens ženklas, antraštės ir poraštės.</li>
+      <li xml:lang="lv">PDF lappušu kārtošana tieši no Drive: atlase, pārkārtošana, dzēšana, pagriešana, numurēšana, ūdenszīme, galvenes un kājenes.</li>
+      <li xml:lang="nb">Organiser PDF-sider direkte fra Drive: velg, endre rekkefølge, slett, roter, nummerer, vannmerke, topptekster og bunntekster.</li>
+      <li xml:lang="nl">Orden pdf-pagina's direct vanuit Drive: selecteren, herschikken, verwijderen, draaien, nummeren, watermerk, kop- en voetteksten.</li>
+      <li xml:lang="pl">Porządkuj strony PDF prosto z Drive: wybieranie, zmiana kolejności, usuwanie, obracanie, numeracja, znak wodny, nagłówki i stopki.</li>
+      <li xml:lang="pt">Organize páginas de um PDF diretamente no Drive: selecionar, reordenar, apagar, rodar, numerar, marca de água, cabeçalhos e rodapés.</li>
+      <li xml:lang="ro">Organizați paginile PDF direct din Drive: selectare, reordonare, ștergere, rotire, numerotare, filigran, anteturi și subsoluri.</li>
+      <li xml:lang="sk">Usporiadajte strany PDF priamo z Drive: výber, preusporiadanie, mazanie, otáčanie, číslovanie, vodoznak, hlavičky a päty.</li>
+      <li xml:lang="sl">Urejajte strani PDF neposredno iz Drive: izbira, razvrščanje, brisanje, sukanje, oštevilčenje, vodni žig, glave in noge.</li>
+      <li xml:lang="sv">Ordna PDF-sidor direkt från Drive: välj, ändra ordning, ta bort, rotera, numrera, vattenstämpel, sidhuvuden och sidfötter.</li>
+      <li>Client-side post-quantum encrypted vault (age-MLKEM768-X25519), unlocked once with Sytue ID and shared across the suite.</li>
+      <li xml:lang="bg">Постквантов шифрован трезор на клиента (age-MLKEM768-X25519), отключван веднъж със Sytue ID и споделен в целия пакет.</li>
+      <li xml:lang="cs">Postkvantový šifrovaný trezor na straně klienta (age-MLKEM768-X25519), odemčený jednou přes Sytue ID a sdílený napříč sadou.</li>
+      <li xml:lang="da">Klientbaseret postkvantekrypteret boks (age-MLKEM768-X25519), låst op én gang med Sytue ID og delt på tværs af pakken.</li>
+      <li xml:lang="de">Clientseitig Post-Quanten-verschlüsselter Tresor (age-MLKEM768-X25519), einmal mit Sytue ID entsperrt und suiteweit geteilt.</li>
+      <li xml:lang="el">Μετακβαντική κρυπτογραφημένη θυρίδα στη συσκευή (age-MLKEM768-X25519), ξεκλειδωμένη μία φορά με το Sytue ID και κοινή σε όλη τη σουίτα.</li>
+      <li xml:lang="es">Bóveda cifrada post-cuántica en el cliente (age-MLKEM768-X25519), desbloqueada con Sytue ID y compartida por toda la suite.</li>
+      <li xml:lang="et">Kliendipoolne postkvantkrüptitud hoidla (age-MLKEM768-X25519), mis avatakse üks kord Sytue ID-ga ja on jagatud kogu komplektis.</li>
+      <li xml:lang="fi">Asiakaspuolen kvanttiturvallinen salattu holvi (age-MLKEM768-X25519), joka avataan kerran Sytue ID:llä ja jaetaan koko kokonaisuudessa.</li>
+      <li xml:lang="fr">Coffre chiffré post-quantique côté client (age-MLKEM768-X25519), déverrouillé une fois avec Sytue ID et partagé dans toute la suite.</li>
+      <li xml:lang="hr">Postkvantni šifrirani trezor na klijentu (age-MLKEM768-X25519), jednom otključan Sytue ID-om i zajednički za cijeli paket.</li>
+      <li xml:lang="hu">Kliensoldali posztkvantum titkosított széf (age-MLKEM768-X25519), egyszeri feloldással a Sytue ID-val és a csomagban megosztva.</li>
+      <li xml:lang="is">Skammtaþolin dulkóðuð hvelfing á biðlara (age-MLKEM768-X25519), opnuð einu sinni með Sytue ID og sameiginleg í öllum pakkanum.</li>
+      <li xml:lang="it">Cassaforte cifrata post-quantistica lato client (age-MLKEM768-X25519), sbloccata una sola volta con Sytue ID e condivisa in tutta la suite.</li>
+      <li xml:lang="lt">Kliento pusės pokvantinis šifruotas seifas (age-MLKEM768-X25519), atrakinamas vieną kartą su Sytue ID ir bendras visam rinkiniui.</li>
+      <li xml:lang="lv">Klienta puses postkvantu šifrēts seifs (age-MLKEM768-X25519), ko vienreiz atbloķē ar Sytue ID un kopīgo visā komplektā.</li>
+      <li xml:lang="nb">Klientbasert postkvantekryptert hvelv (age-MLKEM768-X25519), låst opp én gang med Sytue ID og delt i hele pakken.</li>
+      <li xml:lang="nl">Lokaal post-kwantumversleutelde kluis (age-MLKEM768-X25519), eenmaal ontgrendeld met Sytue ID en gedeeld in de hele suite.</li>
+      <li xml:lang="pl">Postkwantowy sejf szyfrowany po stronie klienta (age-MLKEM768-X25519), odblokowywany raz przez Sytue ID i wspólny dla pakietu.</li>
+      <li xml:lang="pt">Cofre cifrado pós-quântico no cliente (age-MLKEM768-X25519), desbloqueado uma vez com o Sytue ID e partilhado em toda a suite.</li>
+      <li xml:lang="ro">Seif criptat post-cuantic pe dispozitiv (age-MLKEM768-X25519), deblocat o singură dată cu Sytue ID și partajat în toată suita.</li>
+      <li xml:lang="sk">Postkvantový šifrovaný trezor na strane klienta (age-MLKEM768-X25519), odomknutý raz cez Sytue ID a zdieľaný naprieč balíkom.</li>
+      <li xml:lang="sl">Postkvantni šifrirani trezor na napravi (age-MLKEM768-X25519), enkrat odklenjen s Sytue ID in skupen celotnemu naboru.</li>
+      <li xml:lang="sv">Klientbaserat postkvantkrypterat valv (age-MLKEM768-X25519), upplåst en gång med Sytue ID och delat i hela sviten.</li>
+      <li>Connect your own storage: Google Drive, Microsoft OneDrive, S3 buckets, WebDAV or an on-premise NAS over a Sytue tunnel.</li>
+      <li xml:lang="bg">Свържете собствено хранилище: Google Drive, Microsoft OneDrive, S3 кофи, WebDAV или локален NAS през тунел на Sytue.</li>
+      <li xml:lang="cs">Připojte vlastní úložiště: Google Drive, Microsoft OneDrive, buckety S3, WebDAV nebo místní NAS přes tunel Sytue.</li>
+      <li xml:lang="da">Forbind dit eget lager: Google Drive, Microsoft OneDrive, S3-buckets, WebDAV eller en lokal NAS over en Sytue-tunnel.</li>
+      <li xml:lang="de">Eigenen Speicher verbinden: Google Drive, Microsoft OneDrive, S3-Buckets, WebDAV oder ein lokales NAS über einen Sytue-Tunnel.</li>
+      <li xml:lang="el">Συνδέστε τον δικό σας χώρο: Google Drive, Microsoft OneDrive, κάδους S3, WebDAV ή τοπικό NAS μέσω τούνελ Sytue.</li>
+      <li xml:lang="es">Conecta tu propio almacenamiento: Google Drive, Microsoft OneDrive, buckets S3, WebDAV o un NAS local por túnel de Sytue.</li>
+      <li xml:lang="et">Ühendage oma salvestusruum: Google Drive, Microsoft OneDrive, S3 ämbrid, WebDAV või kohalik NAS üle Sytue tunneli.</li>
+      <li xml:lang="fi">Yhdistä oma tallennustila: Google Drive, Microsoft OneDrive, S3-säilöt, WebDAV tai paikallinen NAS Sytue-tunnelin kautta.</li>
+      <li xml:lang="fr">Connectez votre propre stockage : Google Drive, Microsoft OneDrive, buckets S3, WebDAV ou un NAS sur site via un tunnel Sytue.</li>
+      <li xml:lang="hr">Povežite vlastitu pohranu: Google Drive, Microsoft OneDrive, S3 spremnike, WebDAV ili lokalni NAS kroz tunel Sytue.</li>
+      <li xml:lang="hu">Saját tárhely csatlakoztatása: Google Drive, Microsoft OneDrive, S3-tárolók, WebDAV vagy helyi NAS Sytue-alagúton keresztül.</li>
+      <li xml:lang="is">Tengdu þína eigin geymslu: Google Drive, Microsoft OneDrive, S3-fötur, WebDAV eða staðbundið NAS um Sytue-göng.</li>
+      <li xml:lang="it">Collega il tuo storage: Google Drive, Microsoft OneDrive, bucket S3, WebDAV o un NAS locale tramite tunnel Sytue.</li>
+      <li xml:lang="lt">Prijunkite nuosavą saugyklą: Google Drive, Microsoft OneDrive, S3 talpyklas, WebDAV arba vietinį NAS per Sytue tunelį.</li>
+      <li xml:lang="lv">Pievienojiet savu krātuvi: Google Drive, Microsoft OneDrive, S3 konteinerus, WebDAV vai lokālo NAS caur Sytue tuneli.</li>
+      <li xml:lang="nb">Koble til din egen lagring: Google Drive, Microsoft OneDrive, S3-bøtter, WebDAV eller en lokal NAS over en Sytue-tunnel.</li>
+      <li xml:lang="nl">Koppel je eigen opslag: Google Drive, Microsoft OneDrive, S3-buckets, WebDAV of een lokale NAS via een Sytue-tunnel.</li>
+      <li xml:lang="pl">Podłącz własny magazyn: Google Drive, Microsoft OneDrive, zasobniki S3, WebDAV lub lokalny NAS przez tunel Sytue.</li>
+      <li xml:lang="pt">Ligue o seu próprio armazenamento: Google Drive, Microsoft OneDrive, buckets S3, WebDAV ou um NAS local através de um túnel Sytue.</li>
+      <li xml:lang="ro">Conectați propria stocare: Google Drive, Microsoft OneDrive, bucketuri S3, WebDAV sau un NAS local prin tunelul Sytue.</li>
+      <li xml:lang="sk">Pripojte vlastné úložisko: Google Drive, Microsoft OneDrive, buckety S3, WebDAV alebo lokálny NAS cez tunel Sytue.</li>
+      <li xml:lang="sl">Povežite lastno shrambo: Google Drive, Microsoft OneDrive, zbirnike S3, WebDAV ali lokalni NAS prek tunela Sytue.</li>
+      <li xml:lang="sv">Anslut din egen lagring: Google Drive, Microsoft OneDrive, S3-buckets, WebDAV eller en lokal NAS via en Sytue-tunnel.</li>
+      <li>Storage tools: filter by file type, folder sizes, duplicate finder, what uses the most space, and CSV folder listing export.</li>
+      <li xml:lang="bg">Инструменти за хранилището: филтър по тип файл, размери на папки, търсачка на дубликати, най-големи елементи и експорт на списък в CSV.</li>
+      <li xml:lang="cs">Nástroje úložiště: filtr podle typu souboru, velikosti složek, vyhledávač duplicit, co zabírá nejvíc místa, a export výpisu složky do CSV.</li>
+      <li xml:lang="da">Lagerværktøjer: filtrér efter filtype, mappestørrelser, dubletfinder, hvad der fylder mest, og CSV-eksport af mappeoversigter.</li>
+      <li xml:lang="de">Speicher-Werkzeuge: nach Dateityp filtern, Ordnergrößen, Duplikatsuche, größte Dateien anzeigen und Ordnerliste als CSV exportieren.</li>
+      <li xml:lang="el">Εργαλεία χώρου: φιλτράρισμα ανά τύπο αρχείου, μεγέθη φακέλων, εύρεση διπλότυπων, τι καταλαμβάνει τον περισσότερο χώρο και εξαγωγή λίστας φακέλου σε CSV.</li>
+      <li xml:lang="es">Gestión del espacio: filtrar por tipo, tamaño de carpeta, buscador de duplicados, qué ocupa más y listado en CSV.</li>
+      <li xml:lang="et">Salvestusruumi tööriistad: filtreerimine failitüübi järgi, kaustade suurused, duplikaatide otsija, enim ruumi võtvate failide vaade ja kaustaloendi CSV-eksport.</li>
+      <li xml:lang="fi">Tilanhallinta: suodatus tiedostotyypin mukaan, kansiokoot, kaksoiskappaleiden etsintä, eniten tilaa vievät kohteet ja CSV-kansioluettelo.</li>
+      <li xml:lang="fr">Outils de stockage : filtre par type de fichier, taille des dossiers, détecteur de doublons, éléments les plus volumineux et export CSV du contenu d’un dossier.</li>
+      <li xml:lang="hr">Alati za pohranu: filtriranje po vrsti datoteke, veličine mapa, tražilica duplikata, što zauzima najviše prostora i izvoz popisa mape u CSV.</li>
+      <li xml:lang="hu">Tárhelyeszközök: fájltípus szerinti szűrés, mappaméretek, duplikátumkereső, legnagyobb helyfoglalók és mappalista exportálása CSV-be.</li>
+      <li xml:lang="is">Geymsluverkfæri: sía eftir skráargerð, möppustærðir, tvítekningaleit, hvað tekur mest pláss og útflutningur möppulista í CSV.</li>
+      <li xml:lang="it">Strumenti di spazio: filtro per tipo di file, dimensione cartelle, trova duplicati, elementi più pesanti ed esportazione CSV della cartella.</li>
+      <li xml:lang="lt">Saugyklos įrankiai: filtravimas pagal failo tipą, aplankų dydžiai, dublikatų paieška, daugiausia vietos užimantys failai ir aplanko sąrašo CSV eksportas.</li>
+      <li xml:lang="lv">Krātuves rīki: filtrēšana pēc faila tipa, mapju izmēri, dublikātu meklētājs, lielākie patērētāji un mapju saraksta CSV eksports.</li>
+      <li xml:lang="nb">Lagringsverktøy: filtrer på filtype, mappestørrelser, duplikatsøk, hva som tar mest plass og CSV-eksport av mappeoversikter.</li>
+      <li xml:lang="nl">Opslaghulpmiddelen: filteren op bestandstype, mapgroottes, dubbele bestanden opsporen, grootverbruikers bekijken en mapoverzicht als CSV exporteren.</li>
+      <li xml:lang="pl">Narzędzia przestrzeni: filtrowanie po typie pliku, rozmiary folderów, wyszukiwarka duplikatów, największe pliki i eksport listy folderu do CSV.</li>
+      <li xml:lang="pt">Ferramentas de espaço: filtrar por tipo de ficheiro, tamanho das pastas, detetor de duplicados, ficheiros maiores e exportação da pasta em CSV.</li>
+      <li xml:lang="ro">Instrumente de stocare: filtrare după tip de fișier, dimensiuni de dosare, căutare duplicate, cele mai mari elemente și exportul listei dosarului în CSV.</li>
+      <li xml:lang="sk">Nástroje úložiska: filter podľa typu súboru, veľkosti priečinkov, vyhľadávač duplikátov, čo zaberá najviac miesta, a export výpisu priečinka do CSV.</li>
+      <li xml:lang="sl">Orodja za shrambo: filtriranje po vrsti datoteke, velikosti map, iskalnik dvojnikov, poraba prostora in izvoz seznama mape v CSV.</li>
+      <li xml:lang="sv">Lagringsverktyg: filtrera på filtyp, mappstorlekar, dubblettsökare, vad som tar mest plats och CSV-export av mapplistor.</li>
+      <li>Share to a Rooms channel, attach to Mail without duplicating the file, or copy a video straight to Sytue Cast.</li>
+      <li xml:lang="bg">Споделете в канал на Rooms, прикачете в Mail без дублиране на файла или копирайте видео направо в Sytue Cast.</li>
+      <li xml:lang="cs">Sdílejte do kanálu Rooms, přiložte v Mail bez duplikování souboru nebo zkopírujte video přímo do Sytue Cast.</li>
+      <li xml:lang="da">Del til en kanal i Rooms, vedhæft i Mail uden at kopiere filen, eller kopiér en video direkte til Sytue Cast.</li>
+      <li xml:lang="de">In einem Rooms-Kanal teilen, ohne Duplikat an Mail anhängen oder ein Video direkt nach Sytue Cast kopieren.</li>
+      <li xml:lang="el">Κοινοποίηση σε κανάλι Rooms, επισύναψη στο Mail χωρίς διπλότυπο αρχείο ή αντιγραφή βίντεο απευθείας στο Sytue Cast.</li>
+      <li xml:lang="es">Comparte a un canal de Rooms, adjunta a Mail sin duplicar el archivo o sube una copia de un vídeo a Sytue Cast.</li>
+      <li xml:lang="et">Jagamine Roomsi kanalisse, manustamine Maili faili dubleerimata või video kopeerimine otse Sytue Casti.</li>
+      <li xml:lang="fi">Jaa Rooms-kanavalle, liitä Mailiin tiedostoa kopioimatta tai kopioi video suoraan Sytue Castiin.</li>
+      <li xml:lang="fr">Partagez dans un canal Rooms, joignez à Mail sans dupliquer le fichier ou copiez une vidéo directement vers Sytue Cast.</li>
+      <li xml:lang="hr">Podijelite u kanal Roomsa, priložite u Mailu bez dupliciranja datoteke ili kopirajte videozapis izravno u Sytue Cast.</li>
+      <li xml:lang="hu">Megosztás egy Rooms-csatornára, csatolás a Mailben a fájl megkettőzése nélkül, vagy videó másolása közvetlenül a Sytue Castba.</li>
+      <li xml:lang="is">Deildu á rás í Rooms, hengdu við í Mail án þess að afrita skrána eða afritaðu myndband beint í Sytue Cast.</li>
+      <li xml:lang="it">Condividi in un canale di Rooms, allega a Mail senza duplicare il file o copia un video direttamente su Sytue Cast.</li>
+      <li xml:lang="lt">Bendrinimas į Rooms kanalą, pridėjimas prie Mail nedubliuojant failo arba vaizdo įrašo kopijavimas tiesiai į Sytue Cast.</li>
+      <li xml:lang="lv">Kopīgošana Rooms kanālā, pievienošana Mail bez faila dublēšanas vai video kopēšana tieši uz Sytue Cast.</li>
+      <li xml:lang="nb">Del til en kanal i Rooms, legg ved i Mail uten å kopiere filen eller kopier en video rett til Sytue Cast.</li>
+      <li xml:lang="nl">Deel naar een Rooms-kanaal, voeg toe in Mail zonder het bestand te dupliceren of kopieer een video rechtstreeks naar Sytue Cast.</li>
+      <li xml:lang="pl">Udostępnij na kanale Rooms, dołącz w Mail bez duplikowania pliku lub prześlij kopię wideo prosto do Sytue Cast.</li>
+      <li xml:lang="pt">Partilhe num canal do Rooms, anexe no Mail sem duplicar o ficheiro ou copie um vídeo diretamente para o Sytue Cast.</li>
+      <li xml:lang="ro">Partajați într-un canal Rooms, atașați în Mail fără duplicarea fișierului sau copiați un videoclip direct în Sytue Cast.</li>
+      <li xml:lang="sk">Zdieľajte do kanála Rooms, priložte v Mail bez duplikovania súboru alebo skopírujte video priamo do Sytue Cast.</li>
+      <li xml:lang="sl">Delite v kanal Rooms, pripnite v Mail brez podvajanja datoteke ali kopirajte videoposnetek neposredno v Sytue Cast.</li>
+      <li xml:lang="sv">Dela till en kanal i Rooms, bifoga i Mail utan att kopiera filen eller kopiera en video direkt till Sytue Cast.</li>
+      <li>S3 storage in European regions, with your quota always visible.</li>
+      <li xml:lang="bg">Хранилище S3 в европейски региони, с винаги видима квота.</li>
+      <li xml:lang="cs">Úložiště S3 v evropských regionech, s vaší kvótou vždy na očích.</li>
+      <li xml:lang="da">S3-lager i europæiske regioner, med din kvote altid synlig.</li>
+      <li xml:lang="de">S3-Speicher in europäischen Regionen, mit stets sichtbarem Kontingent.</li>
+      <li xml:lang="el">Αποθήκευση S3 σε ευρωπαϊκές περιοχές, με το όριο χώρου σας πάντα ορατό.</li>
+      <li xml:lang="es">Almacenamiento S3 en regiones europeas, con la cuota siempre visible.</li>
+      <li xml:lang="et">S3-salvestus Euroopa piirkondades, kvoot alati nähtaval.</li>
+      <li xml:lang="fi">S3-tallennus eurooppalaisilla alueilla, tallennuskiintiösi aina näkyvillä.</li>
+      <li xml:lang="fr">Stockage S3 en régions européennes, avec votre quota toujours visible.</li>
+      <li xml:lang="hr">Pohrana S3 u europskim regijama, s vašom kvotom uvijek na vidiku.</li>
+      <li xml:lang="hu">S3-tárhely európai régiókban, a kvótája mindig látható.</li>
+      <li xml:lang="is">S3-geymsla á evrópskum svæðum, með kvótann þinn alltaf sýnilegan.</li>
+      <li xml:lang="it">Storage S3 in regioni europee, con la quota sempre visibile.</li>
+      <li xml:lang="lt">S3 saugykla Europos regionuose, su visada matoma jūsų kvota.</li>
+      <li xml:lang="lv">S3 krātuve Eiropas reģionos ar vienmēr redzamu jūsu kvotu.</li>
+      <li xml:lang="nb">S3-lagring i europeiske regioner, med kvoten alltid synlig.</li>
+      <li xml:lang="nl">S3-opslag in Europese regio's, met je quotum altijd in beeld.</li>
+      <li xml:lang="pl">Magazyn S3 w europejskich regionach, z Twoim limitem zawsze na widoku.</li>
+      <li xml:lang="pt">Armazenamento S3 em regiões europeias, com a quota sempre visível.</li>
+      <li xml:lang="ro">Stocare S3 în regiuni europene, cu cota dumneavoastră mereu vizibilă.</li>
+      <li xml:lang="sk">Úložisko S3 v európskych regiónoch, s vašou kvótou vždy na očiach.</li>
+      <li xml:lang="sl">Shramba S3 v evropskih regijah, z vašo kvoto vedno na vidiku.</li>
+      <li xml:lang="sv">S3-lagring i europeiska regioner, med kvoten alltid synlig.</li>
+      <li>Offline queue in the native app and full-suite search.</li>
+      <li xml:lang="bg">Офлайн опашка в нативното приложение и търсене от целия пакет.</li>
+      <li xml:lang="cs">Offline fronta v nativní aplikaci a vyhledávání napříč celou sadou.</li>
+      <li xml:lang="da">Offlinekø i den native app og søgning på tværs af hele pakken.</li>
+      <li xml:lang="de">Offline-Warteschlange in der nativen App und suiteweite Suche.</li>
+      <li xml:lang="el">Ουρά εκτός σύνδεσης στην εγγενή εφαρμογή και αναζήτηση από όλη τη σουίτα.</li>
+      <li xml:lang="es">Cola sin conexión en la app nativa y búsqueda desde toda la suite.</li>
+      <li xml:lang="et">Võrguühenduseta järjekord natiivses rakenduses ja otsing kogu komplektist.</li>
+      <li xml:lang="fi">Offline-jono natiivisovelluksessa ja haku koko kokonaisuudesta.</li>
+      <li xml:lang="fr">File hors ligne dans l’application native et recherche sur toute la suite.</li>
+      <li xml:lang="hr">Red za rad bez interneta u izvornoj aplikaciji i pretraživanje iz cijelog paketa.</li>
+      <li xml:lang="hu">Offline várólista a natív alkalmazásban és keresés a teljes programcsomagban.</li>
+      <li xml:lang="is">Biðröð án nettengingar í innbyggða forritinu og leit um allan pakkann.</li>
+      <li xml:lang="it">Coda offline nell’app nativa e ricerca da tutta la suite.</li>
+      <li xml:lang="lt">Eilė be ryšio vietinėje programoje ir paieška visame rinkinyje.</li>
+      <li xml:lang="lv">Bezsaistes rinda vietējā lietotnē un meklēšana no visa komplekta.</li>
+      <li xml:lang="nb">Frakoblet kø i den native appen og søk i hele pakken.</li>
+      <li xml:lang="nl">Offline wachtrij in de native app en zoeken vanuit de hele suite.</li>
+      <li xml:lang="pl">Kolejka offline w natywnej aplikacji i wyszukiwanie w całym pakiecie.</li>
+      <li xml:lang="pt">Fila sem ligação na aplicação nativa e pesquisa em toda a suite.</li>
+      <li xml:lang="ro">Coadă offline în aplicația nativă și căutare din toată suita.</li>
+      <li xml:lang="sk">Offline front v natívnej aplikácii a vyhľadávanie naprieč celým balíkom.</li>
+      <li xml:lang="sl">Čakalna vrsta brez povezave v izvorni aplikaciji in iskanje po celotnem naboru.</li>
+      <li xml:lang="sv">Offlinekö i den inbyggda appen och sökning från hela sviten.</li>
+    </ul>
+    <p>Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.</p>
+    <p xml:lang="bg">Шифроване при пренос (TLS 1.3). Инфраструктурата на Sytue е в ЕС. Местоположението на външните услуги зависи от техния доставчик.</p>
+    <p xml:lang="cs">Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.</p>
+    <p xml:lang="da">Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.</p>
+    <p xml:lang="de">Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.</p>
+    <p xml:lang="el">Κρυπτογράφηση κατά τη μεταφορά (TLS 1.3). Η υποδομή της Sytue βρίσκεται στην ΕΕ. Η τοποθεσία των εξωτερικών υπηρεσιών εξαρτάται από τον πάροχό τους.</p>
+    <p xml:lang="es">Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.</p>
+    <p xml:lang="et">Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.</p>
+    <p xml:lang="fi">Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.</p>
+    <p xml:lang="fr">Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.</p>
+    <p xml:lang="hr">Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.</p>
+    <p xml:lang="hu">Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.</p>
+    <p xml:lang="is">Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.</p>
+    <p xml:lang="it">Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.</p>
+    <p xml:lang="lt">Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.</p>
+    <p xml:lang="lv">Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.</p>
+    <p xml:lang="nb">Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.</p>
+    <p xml:lang="nl">Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.</p>
+    <p xml:lang="pl">Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.</p>
+    <p xml:lang="pt">Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.</p>
+    <p xml:lang="ro">Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.</p>
+    <p xml:lang="sk">Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.</p>
+    <p xml:lang="sl">Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.</p>
+    <p xml:lang="sv">Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.</p>
+  </description>
+  <launchable type="desktop-id">eu.sytue.drive.desktop</launchable>
+  <branding>
+    <color type="primary" scheme_preference="light">#dcfce7</color>
+    <color type="primary" scheme_preference="dark">#14532d</color>
+  </branding>
+  <categories>
+    <category>Network</category>
+    <category>FileTransfer</category>
+    <category>Utility</category>
+  </categories>
+  <keywords>
+    <keyword>Sytue</keyword>
+    <keyword>WebDAV</keyword>
+    <keyword>S3</keyword>
+    <keyword>cloud</keyword>
+  </keywords>
+  <url type="homepage">https://sytue.eu</url>
+  <url type="help">https://sytue.eu</url>
+  <url type="bugtracker">https://github.com/thinkddr/sytue-suite/issues</url>
+  <url type="vcs-browser">https://github.com/thinkddr/sytue-suite</url>
+  <content_rating type="oars-1.1" />
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+    <control>touch</control>
+  </supports>
+  <requires>
+    <display_length compare="ge">360</display_length>
+  </requires>
+  <screenshots>
+    <screenshot type="default">
+      <caption>Sytue Drive</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/drive/capturas/mac-1.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Drive</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/drive/capturas/mac-2.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Drive</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/drive/capturas/mac-3.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>Sytue Drive</caption>
+      <image>https://github.com/thinkddr/sytue-suite/raw/main/apps/fyne/appstore/drive/capturas/mac-4.png</image>
+    </screenshot>
+  </screenshots>
+  <releases>
+    <release version="4.3.0" date="2026-12-27" />
+  </releases>
+</component>

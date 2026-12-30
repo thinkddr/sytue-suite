@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: Apache-2.0
+# Copyright (c) 2026 Daniel Delgado Ramos
+#
+# Publica las IMÁGENES DE CONTENEDOR de cada release de la suite en
+# ghcr.io/<propietario>/<repositorio>, para x86-64 y ARM64 y con la versión de la release
+# sin la «v» (v1.0.0 → :1.0.0, el tag que espera el chart de Helm):
+#
+#   sytue-<servicio>      los 22 servicios Go del chart; sirven para cualquier dominio
+#   sytue-todo-en-uno     la suite en un contenedor (deploy/todo-en-uno)
+#
+# LAS APPS WEB NO VAN EN LA RELEASE: hornean su dominio al compilarse
+# (apps/frontend/Dockerfile), así que una imagen hecha para un dominio lleva a él los
+# enlaces y el inicio de sesión de cualquier otra instalación. Para compilarlas para el
+# tuyo: Actions → imagenes → Run workflow con `dominio` (en tu fork salen en TU ghcr.io), o
+# deploy/helm/publicar-imagenes.sh en tu equipo.
+#
+# NO USA ghcr.io/thinkddr/sytue-*: esos nombres son de las imágenes de producción de
+# sytue-one. Las de aquí cuelgan del nombre de este repositorio.
+#
+# La lista de imágenes y cómo se construye cada una están en
+# deploy/helm/publicar-imagenes.sh y en ningún sitio más: aquí solo se reparten.
+#
+# SOLO RUNNERS ALOJADOS DE GITHUB, como office.yml: este repositorio es público. Cada
+# arquitectura se construye en su runner nativo, sin emulación.
+name: imagenes
+
+on:
+  release:
+    types: [published]
+  # En un PR que cambia cómo se construyen: las construye todas y no sube ninguna.
+  pull_request:
+    paths:
+      - .github/workflows/imagenes.yml
+      - deploy/helm/publicar-imagenes.sh
+      - deploy/todo-en-uno/**
+  # A mano: repetir una release que falló a medias o compilar las apps web para un dominio.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Etiqueta vX.Y.Z de una release ya publicada"
+        type: string
+        required: true
+      dominio:
+        description: "Compilar también las apps web para este dominio (p. ej. suite.miempresa.eu)"
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+# Sin cancelar una publicación a medias; en un PR, el commit nuevo sustituye al anterior.
+concurrency:
+  group: imagenes-${{ inputs.tag || github.event.release.tag_name || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  # Vacío en un PR.
+  TAG: ${{ inputs.tag || github.event.release.tag_name }}
+
+jobs:
+  preparar:
+    name: Repartir las imágenes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      registro: ${{ steps.plan.outputs.registro }}
+      dominio: ${{ steps.plan.outputs.dominio }}
+      grupos: ${{ steps.plan.outputs.grupos }}
+      turnos: ${{ steps.plan.outputs.turnos }}
+    steps:
+      - name: Clonar la etiqueta
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/tags/{0}', env.TAG) || '' }}
+          persist-credentials: false
+
+      - name: Versión, registro y reparto
+        id: plan
+        env:
+          DOMINIO: ${{ inputs.dominio }}
+        run: |
+          set -euo pipefail
+          version=0.0.0
+          if [ "$GITHUB_EVENT_NAME" != pull_request ]; then
+            [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::«$TAG» no es una etiqueta vX.Y.Z" >&2; exit 1; }
+            version="${TAG#v}"
+          fi
+          grupos="servicios todo-en-uno"
+          if [ -n "$DOMINIO" ]; then
+            [[ "$DOMINIO" =~ ^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]+$ ]] || { echo "::error::«$DOMINIO» no es un dominio" >&2; exit 1; }
+            grupos="$grupos web"
+          fi
+          # Cuatro imágenes por turno como mucho: el disco del runner no da para la caché
+          # de compilación de todas.
+          read -ra g <<<"$grupos"
+          turnos="$(bash deploy/helm/publicar-imagenes.sh --listar "${g[@]}" |
+            jq -Rnc '[inputs] as $l | (($l | length) / 4 | ceil) as $n
+              | [range($n) as $i | [$l | to_entries[] | select(.key % $n == $i) | .value] | join(" ")]')"
+          {
+            echo "version=$version"
+            echo "registro=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "dominio=${DOMINIO:-sytue.localhost}"
+            echo "grupos=$grupos"
+            echo "turnos=$turnos"
+          } | tee -a "$GITHUB_OUTPUT"
+
+  construir:
+    name: ${{ matrix.arch }} · ${{ matrix.imagenes }}
+    needs: preparar
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [amd64, arm64]
+        imagenes: ${{ fromJSON(needs.preparar.outputs.turnos) }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Clonar la etiqueta
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event_name != 'pull_request' && format('refs/tags/{0}', env.TAG) || '' }}
+          persist-credentials: false
+
+      - name: Entrar en ghcr.io
+        if: github.event_name != 'pull_request'
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - name: Construir (y subir, salvo en un PR)
+        env:
+          REGISTRO: ${{ needs.preparar.outputs.registro }}
+          DOMINIO: ${{ needs.preparar.outputs.dominio }}
+          VERSION: ${{ needs.preparar.outputs.version }}
+          GRUPOS: ${{ needs.preparar.outputs.grupos }}
+          SOLO: ${{ matrix.imagenes }}
+          PLATAFORMA: linux/${{ matrix.arch }}
+          SUFIJO: -${{ matrix.arch }}
+          SUBIR: ${{ github.event_name != 'pull_request' && '1' || '0' }}
+        run: bash deploy/helm/publicar-imagenes.sh "$REGISTRO" "$DOMINIO" "$VERSION"
+
+      - name: Disco libre
+        if: always()
+        run: df -h /
+
+  # La etiqueta de la versión se crea al final, cuando están las dos arquitecturas de TODAS
+  # las imágenes: si algo falla, no queda una versión publicada a medias.
+  unir:
+    name: Etiquetar la versión
+    needs: [preparar, construir]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Entrar en ghcr.io
+        env:
+          TOKEN: ${{ github.token }}
+        run: docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin <<<"$TOKEN"
+
+      - name: Unir x86-64 y ARM64
+        env:
+          REGISTRO: ${{ needs.preparar.outputs.registro }}
+          VERSION: ${{ needs.preparar.outputs.version }}
+          TURNOS: ${{ needs.preparar.outputs.turnos }}
+        run: |
+          set -euo pipefail
+          printf '| Imagen | Digest |\n| --- | --- |\n' >>"$GITHUB_STEP_SUMMARY"
+          for nombre in $(jq -r '.[]' <<<"$TURNOS"); do
+            imagen="$REGISTRO/$nombre:$VERSION"
+            docker buildx imagetools create -t "$imagen" "$imagen-amd64" "$imagen-arm64"
+            digest="$(docker buildx imagetools inspect "$imagen" --format '{{.Manifest.Digest}}')"
+            echo "| \`$imagen\` | \`$digest\` |" >>"$GITHUB_STEP_SUMMARY"
+          done

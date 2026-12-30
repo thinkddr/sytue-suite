@@ -56,14 +56,15 @@ export type MarketingKey = (typeof PRODUCT_KEYS)[number];
 
 /**
  * Segmento de la ficha de `key` en `/product/<segmento>`. La tabla de las que no usan
- * su clave (Sytue Web: `pages` por dentro, `/product/web` fuera) vive en `@sytue/config`
- * (`segmentoDeFicha`), porque el lanzador del portal también enlaza a las fichas.
+ * su clave (Sytue Webs: `pages` → `/product/web`; Sytue Dashboards: `bases` →
+ * `/product/dashboards`) vive en `@sytue/config` (`segmentoDeFicha`), porque el lanzador
+ * del portal también enlaza a las fichas.
  */
 export function slugDeFicha(key: MarketingKey): string {
   return segmentoDeFicha(key);
 }
 
-/** Ruta BASE (sin prefijo de idioma) de la ficha de `key`: `/product/mail`, `/product/web`. */
+/** Ruta BASE (sin prefijo de idioma) de la ficha de `key`: `/product/mail`, `/product/web`, `/product/dashboards`. */
 export function rutaDeFicha(key: MarketingKey): string {
   return `/product/${slugDeFicha(key)}`;
 }
@@ -72,7 +73,8 @@ export function rutaDeFicha(key: MarketingKey): string {
  * Lo que se genera bajo `/product/`: una página por ficha y, por cada ficha que cambió
  * de dirección, otra en la anterior que solo redirige (`redirigeA`). El sitio es
  * estático, así que la dirección vieja no se rompe con una regla de servidor sino con
- * una página: `/product/pages` existió del 2026-09-29 al 2026-10-04.
+ * una página: `/product/pages` redirige a `/product/web` y `/product/bases` a
+ * `/product/dashboards`.
  */
 export function rutasDeFichas(): { slug: string; key: MarketingKey; redirigeA?: string }[] {
   return PRODUCT_KEYS.flatMap((key) => {
@@ -96,25 +98,25 @@ export interface ProductInfo {
  * idiomas: la cifra es el contrato entre esta lista y los catálogos.
  */
 export const FEATURE_COUNT: Record<MarketingKey, number> = {
-  one: 8,
-  mail: 12,
-  drive: 10,
-  docs: 11,
-  sheets: 10,
-  slides: 8,
-  pdf: 10,
-  calendar: 11,
-  contacts: 10,
-  notes: 12,
-  photos: 12,
-  rooms: 13,
-  cast: 11,
+  one: 11,
+  mail: 16,
+  drive: 14,
+  docs: 15,
+  sheets: 14,
+  slides: 13,
+  pdf: 14,
+  calendar: 14,
+  contacts: 13,
+  notes: 16,
+  photos: 20,
+  rooms: 16,
+  cast: 14,
   cloud: 12,
-  console: 12,
-  id: 10,
-  erp: 10,
-  pages: 10,
-  bases: 6,
+  console: 14,
+  id: 12,
+  erp: 14,
+  pages: 11,
+  bases: 12,
 };
 
 /** Contenido de una ficha en el idioma de `t`. Copy honesto: solo lo que la suite ya hace. */

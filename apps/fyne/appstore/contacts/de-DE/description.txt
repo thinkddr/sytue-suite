@@ -1,18 +1,21 @@
 CardDAV-Kontakte, geteilt in Ihrer Organisation.
 
-• Gemeinsames Adressbuch für die ganze Organisation.
-• Import und Export im vCard-Format.
-• Duplikate zusammenführen, ohne Daten zu verlieren.
+• Gemeinsames Adressbuch für Ihre Organisation, mit letzten Interaktionen.
+• Import und Export in vCard und CSV.
+• Duplikate ohne Datenverlust zusammenführen und unvollständige Karten erkennen.
 • Kompatibel mit jedem CardDAV-Client.
-• Adressbücher, einschließlich des gemeinsamen Ihrer Organisation.
-• Vollständige Karte: Telefone, E-Mails, Adressen, Organisation, Geburtstag, Notizen und Foto.
-• Labels und Favoriten zum Gruppieren und Finden.
-• Duplikate erkennen und zusammenführen, ohne Daten zu verlieren.
-• vCard und CSV importieren und exportieren; einzelnen Kontakt exportieren.
-• Stapelaktionen und Papierkorb mit Wiederherstellung.
-• Sofortsuche und Autovervollständigung beim Schreiben in Mail.
-• Kompatibel mit jedem CardDAV-Client.
-• Bevorstehende Geburtstage aus Ihrem Adressbuch, mit denen dieses Monats hervorgehoben.
-• Einen Termin mit einem Kontakt erstellen oder seine Adresse kopieren, ohne die Karte zu verlassen.
+• Adressbücher, einschließlich des gemeinsamen Verzeichnisses Ihrer Organisation und Gruppierung nach Organisation.
+• Vollständige Karte: Telefonnummern, E-Mails, Adressen, Organisation, Geburtstag, Jahrestage, datierte Kurznotizen, Beziehungen und Foto.
+• Übersicht letzter Interaktionen mit aktuellen E-Mails und Calendar-Terminen dieser Person sowie Personen aus derselben Organisation.
+• Labels (direkt beim Verschlagworten erstellbar), Favoriten und zuletzt angesehene Kontakte.
+• Duplikaterkennung und -zusammenführung ohne Datenverlust, Warnung bei bereits vorhandenem Kontakt und Filter für unvollständige Karten.
+• Import und Export in vCard und CSV; duplizieren, Karte oder Link kopieren, per E-Mail teilen oder Einzelkontakt exportieren.
+• Stapelaktionen: E-Mails kopieren, Nummern anzeigen oder Meeting für eine Auswahl planen sowie Papierkorb mit Wiederherstellung.
+• Sofortsuche mit Operatoren, Sortierung nach Nachname und Autovervollständigung in Mail und Calendar.
+• Funktioniert mit jedem CardDAV-Client.
+• Anstehende Geburtstage und Jahrestage aus Ihrem Adressbuch, mit Ein-Klick-Übernahme in Calendar.
+• Meeting starten, SMS senden oder E-Mail-Adresse kopieren, ohne die Karte zu verlassen.
+• Anklickbare Beziehungen, die den verknüpften Kontakt direkt öffnen.
+• Offline auf Desktop und Mobilgeräten verfügbar, mit optionaler Synchronisation zu Sytue.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

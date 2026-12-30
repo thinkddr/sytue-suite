@@ -1,17 +1,21 @@
-PDF van begin tot eind, in je browser.
+PDF van begin tot eind, in je browser en native apps.
 
-• Markeren, onderstrepen, opmerkingen plaatsen en tekenen op het document.
-• Formulieren: velden invullen of zelf formulieren maken.
-• Samenvoegen, uitnemen, draaien, nummeren en watermerken.
-• Handtekeningenpaneel, permanent zwartlakken en documenten met wachtwoordbeveiliging.
-• Een snelle viewer met overzicht, miniaturen, zoeken en zoomen op pagina of breedte.
-• Annotaties: markeren, onderstrepen, doorhalen, opmerkingen, tekenen, vormen, pijlen en stempels.
-• Tekstvakken, metingen en momentopnamen van gebieden.
-• Formulieren: bestaande velden invullen of eigen velden toevoegen.
-• Paneel voor het ondertekenen van documenten.
-• Permanent zwartlakken: wat je markeert, verdwijnt uit het bestand, niet alleen uit beeld.
-• Pagina's: samenvoegen, uitnemen, verwijderen, draaien, nummeren (ook Bates), kop- en voetteksten.
-• Watermerk, achtergrond en bewerkbare metadata.
-• Documenten en rechten met wachtwoordbeveiliging.
+• Lees prettig, markeer, reageer, teken, meet en vergelijk documenten.
+• Onderteken met je certificaat, vraag externe handtekeningen aan en controleer intrekking.
+• Visuele paginabeheerder: samenvoegen, splitsen, tussenvoegen, boekje, bijsnijden en watermerk.
+• Formulieren, permanent zwartlakken, OCR, wachtwoorden en volledige kluisondersteuning op het apparaat.
+• Snelle viewer met overzicht, miniaturen, gemarkeerd zoeken, terug naar vorige plek, verderlezen waar je bleef, donker- en sepiapapier, automatisch scrollen en presentatiemodus.
+• Annotaties: markeren, onderstrepen, doorhalen, opmerkingen in gesprekken, uit de hand tekenen, vormen, pijlen, eigen stempels en regelaars voor lijn, vulling en dekking.
+• Tekstvakken, afstands- en oppervlaktemetingen, gebiedsuitsneden en afbeeldingen uitnemen.
+• Formulieren: bestaande velden invullen of eigen velden maken en bewerken.
+• Digitale handtekeningen: onderteken met je systeemcertificaat (inclusief gekwalificeerde zegels) en vraag handtekeningen aan binnen of buiten je organisatie.
+• Paneel voor handtekeningcontrole met optionele OCSP/CRL-intrekkingscontrole en ondersteuning voor de EU-vertrouwenslijst.
+• Permanent zwartlakken: wat je markeert verdwijnt uit het bestand zelf, niet alleen uit beeld.
+• Visuele paginabeheerder: samenvoegen, splitsen in bestanden, uitnemen, verwijderen, herschikken, draaien, tussenvoegen, dubbele pagina's splitsen, meerdere per vel en boekje.
+• Visueel bijsnijden of witte marges automatisch wegsnijden, paginanummering (ook Bates), kop- en voetteksten, watermerken, achtergronden en bewerkbare metadata.
+• Twee pdf's naast elkaar vergelijken en geselecteerde pagina's gericht afdrukken.
+• OCR-tekstlaag om gescande pdf's doorzoekbaar te maken (wanneer je organisatie Sytue AI inschakelt).
+• Documenten met wachtwoordbeveiliging en verfijnde rechten.
+• Volledige ondersteuning op het apparaat voor pdf's in je versleutelde Drive-kluis: beveiligen, zwartlakken, ondertekenen, vergelijken en certificeren zonder dat ze je apparaat verlaten.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

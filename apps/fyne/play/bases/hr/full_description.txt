@@ -1,11 +1,11 @@
-Povezane tablice za vođenje klijenata, narudžbi ili zaliha, s dopuštenjima i zapisom svake promjene.
+Vanjski podaci, povezane tablice i interaktivna izvješća, s dopuštenjima i potpunim zapisom promjena.
 
-• Klijenti, narudžbe ili zalihe u povezanim tablicama, bez znanja o bazama podataka.
-• Dijelite s organizacijom s ulogom koju odaberete.
-• Svaka je promjena zabilježena: tko ju je napravio i što je bilo prije.
-• Vaši podaci ostaju u EU, a izvozite ih kad god želite.
-• Tablice s poljima za tekst, broj, datum, potvrdni okvir te jedan i više izbora.
+• Dopuštenja po ulozi, potpuni trag promjena i otvoreni izvoz — vaši podaci ostaju u EU-u.
+• Tablice s tipiziranim poljima (tekst, broj, datum, potvrdni okvir, jedan/više izbora, privitak, ocjena) i izračunatim poljima s formulama.
 • Veze među tablicama: povežite narudžbu s klijentom, a baza podataka ne dopušta prekid veze.
+• Spremljeni prikazi u mreži, ploči, galeriji i grafikonu, s višestupčanim sortiranjem, relativnim filtrima datuma, sklopivim grupama, bojama redaka i zbrojevima po stupcu.
+• Veze samo za čitanje s opozivim tokenima za upite nad tablicama i prikazima izravno iz Sytue Calcusa i Sytue Websa.
 • Dopuštenja po bazi i po tablici: vlasnik, urednik, komentator i čitatelj.
+• Revizijski trag svake promjene: tko, koji zapis i polje, prije i poslije.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

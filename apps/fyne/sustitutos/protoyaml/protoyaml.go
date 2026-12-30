@@ -14,9 +14,9 @@ package protoyaml
 import (
 	"encoding/json"
 
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
-	"gopkg.in/yaml.v3"
 )
 
 // MarshalOptions es cómo se escribe un mensaje.

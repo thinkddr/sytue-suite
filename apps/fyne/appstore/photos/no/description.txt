@@ -1,18 +1,22 @@
-Bildegalleri og -redigering: originalene i Drive, redigeringene som en oppskrift.
+Bildene dine og en komplett ikke-destruktiv bilderedigering, uten å forlate Europa.
 
-• En tidslinje per måned med søk etter navn.
-• Album med forsidebilde; visning i fullskjerm.
-• Redigering av lys, farge, rotasjon, speiling og beskjæring, i sanntid.
-• Hver redigering er en oppskrift: originalen røres aldri.
-• En tidslinje gruppert etter måned, med søk etter navn og skarpe miniatyrer.
-• Album: opprett, gi nytt navn, velg forsidebilde, legg til fra visningen og fjern.
-• En redigerer med fire glidebrytere (eksponering, kontrast, metning, temperatur), rotasjon og speiling.
-• Hver redigering er en oppskrift som lagres for seg: originalen i Drive endres aldri.
-• Eksport i full oppløsning, beregnet på serveren med de samme formlene som i forhåndsvisningen.
-• Papirkurv med gjenoppretting.
-• Originalene ligger i Sytue Drive; avledede versjoner er en hurtigbuffer som kan gjenskapes.
-• EXIF-data lest fra selve filen; alt i Den europeiske union.
-• Flervalg per måned: til et nytt album, til papirkurven eller last ned alt på én gang.
-• Lysbildefremvisning, full størrelse, rotasjon fra visningen og beskjæring med fast forhold.
+• Tidslinje etter dag, måned eller år, album, sammenligning side om side og ende-til-ende-kryptert galleri.
+• Ikke-destruktive lag, grupper, masker, blandingsmoduser, lageffekter, justeringer og direktefiltre.
+• Full retusjering, Gjør flytende, maling med egne og ABR-pensler, nettforvrengning, 360°-projeksjon og vektorpenn.
+• Hver redigering er en oppskrift: originalen i Drive røres aldri, med forgrenet historikk og øyeblikksbilder.
+• Originalene ligger i Sytue Drive, EXIF-data leses lokalt, ende-til-ende-krypterte bilder og album fungerer sømløst og eksport kjører i full oppløsning.
+• Full lagstabel: nestede grupper, utklippsmasker, opasitet, alle blandingsmoduser, toneområder, lås, koble, fargeetiketter, søk, isoler, lagtilstander og 10 lageffekter.
+• Komplette markeringer: rammer, frihånds-/polygon-/magnetlasso, tryllestav, markeringspensel, lokal motiv- og objektmarkering, etter farge, lys, kanal eller lag, finjusteringspensel, lagre og eksporter.
+• Ikke-destruktive masker: pensel, flertrinnsgradienter, luminans, farge, kanal, frekvensbånd, lagform og sammensatte masker — flyttbare, dreibare og finjusterbare.
+• Lys- og fargejusteringer: eksponering, nivåer, kurver, HSL per farge, omfarging, kanalblander, selektiv farge, gradientkart, delt toning, gråpunkt, objektivkorreksjon, normalkart, forhåndsinnstillinger og 3D-LUT-er (.cube, .3dl, .csp, .look).
+• Direktefiltre: Gaussisk, median, bilateral, punkt- og dybdeskarphetsuskarphet, skarphet, detalj og støy, støv og riper, spektral mønsterfjerning, belysning, relieff, raster, forvreng, Voronoi, forskyv og egne formler.
+• Full retusjering: lokalt innholdsbevisst fyll, flekkfjerning, lapp, klon og reparer (med skala, rotasjon, speiling eller kilde fra annet bilde), smør ut, lysne/mørkne etter tone, røde øyne, retusjlag og frekvensseparasjon.
+• Nettbasert Gjør flytende: dytt, blås opp, klem sammen, virvel, turbulens, klon, gjenoppbygg og frys områder med valgfri styrke og penselprofil.
+• Malelag med 32 innebygde pensler, pikselpensel, lys- eller pigmentblandingspensel, fargeerstatning, fyllverktøy, bakgrunns- og fargeviskelær, angrepensel, symmetri, stabilisator og to farger.
+• Egen penselredigerer og kategorier: lag pensler fra bunnen av, et bilde eller en markering, importer/eksporter .abr-pakker og tegn med trykk, viskelær og dobbelttrykk på Apple Pencil, S Pen og pekepenner.
+• Bildestørrelse (7 omsamplingsalgoritmer, inkl. pixel-art xBR og EPX, med DPI) og lerretsstørrelse; beskjær til nøyaktig størrelse, forhold, markering eller utenfor rammen med hjelpelinjer, vis beskåret og rett opp langs linje.
+• Ikke-destruktive geometrilag: Bézier-nettforvrengning, ett- og toplansperspektiv, ankerpunkter og direkteprojeksjon for å redigere skrå flater eller 360°-bilder rett forfra.
+• 25 parametriske vektorformer med redigerbare mål, levende QR-koder, ensfargede og gradientfyll og -streker, stiplede linjer, ender, pilspisser, trykkprofiler og tekstblokker.
+• Pennverktøy og redigering av Bézier-noder (skarpe, myke og automatiske), pluss ikke-destruktive sammensatte former og boolske operasjoner (legg til, trekk fra, snitt, utelat, del og slå sammen).
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

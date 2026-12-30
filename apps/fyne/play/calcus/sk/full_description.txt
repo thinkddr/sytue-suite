@@ -1,18 +1,21 @@
 Čísla, ktoré dávajú zmysel, v tabuľke, ktorá pracuje s vami.
 
-• Vzorce, podmienené formátovanie a overovanie údajov.
-• Načítajte externé dáta a dopytujte sa na ne bez opustenia tabuľky.
-• Grafy, mikrografy, rýchle filtre a údajové tabuľky.
-• Export do ODS a XLSX; otváranie súborov Excel.
-• Vzorce s kontextovou nápovedou a okamžitým prepočtom.
-• Podmienené formátovanie, overovanie údajov a formáty čísel podľa miestnych nastavení.
-• Grafy rôznych typov, mikrografy a rýchle filtre.
-• Údajové tabuľky so súčtami a triedením; kontingenčná tabuľka.
-• Externé dáta: pripojte zdroj a dopytujte sa naň z tabuľky.
-• Riešiteľ na nájdenie hodnoty, ktorá splní cieľ.
-• Makrá na automatizáciu opakovaných úloh.
-• Spolupráca v reálnom čase s prítomnosťou a komentármi.
-• Filtre, rýchle filtre a vyhľadávanie v tabuľke.
-• Export do ODS, XLSX a PDF; otváranie súborov Excel z Drive.
+• Viac ako 850 vzorcov, Správca názvov, Rýchla analýza a kontrola vzorcov.
+• Načítajte a transformujte externé dáta z databáz SQL, API a Sytue Dashboards.
+• Pokročilé kontingenčné tabuľky, časové osi, rýchle filtre a viac ako 15 typov grafov.
+• Export do ODS, XLSX a PDF; otváranie súborov Excel.
+• Viac ako 850 vzorcov s kontextovou nápovedou, okamžitým prepočtom a Správcom názvov (pre zošit alebo hárok).
+• Kontrola vzorcov: zobrazenie vzorcov, sledovanie predchodcov a závislých buniek, vyhodnotenie krok za krokom, okno sledovania, rozdelené okná a Prejsť na špeciálne.
+• Formátovanie: štýly buniek, podmienené formátovanie (priemery, dátumy, ikony, pruhy), dvojité a účtovné podčiarknutie, otočenie textu, prispôsobenie a miestne formáty čísel.
+• Osobné pomenované zobrazenia filtra, rozšírený filter s kritériami, viacstĺpcové triedenie a triedenie/filtrovanie podľa farby alebo ikony.
+• Grafy: vodopádový, histogram, Pareto, lievikový, škatuľový, stromová mapa, lúčový, bublinový, burzový, kontingenčné grafy, mikrografy, spojnice trendu, chybové úsečky a vedľajšie osi.
+• Kontingenčné tabuľky s počítanými poľami a položkami, zoskupovaním, rozdielmi, poradím, časovými osami, rýchlymi filtrami a rozbalením detailu.
+• Externé dáta: načítajte, krok za krokom transformujte a aktualizujte dáta z PostgreSQL, MySQL, MariaDB, SQL Server, REST API a Sytue Dashboards.
+• Riešiteľ na nájdenie hodnoty spĺňajúcej cieľ, plus používateľské skripty a makrá.
+• Tvary a obrázky v hárku: 62 tvarov Office so žltými úchytmi, prechody, odraz, žiara, skosenie a úpravy obrázkov.
+• Chránené hárky s upraviteľnými oblasťami pre jednotlivé osoby, komentáre ukotvené k bunkám a spolupráca v reálnom čase s prítomnosťou.
+• Nastavenie tlače: oblasť tlače, opakované riadky/stĺpce hlavičky, okraje, veľkosť papiera a prispôsobenie na strany.
+• Vyhľadávanie v celom zošite, zvýraznenie aktívneho riadku a stĺpca a skrývanie/zobrazovanie hárkov.
+• Export do ODS, XLSX a PDF; otváranie súborov Excel a Calc z Drive.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

@@ -1,19 +1,22 @@
 Ein CalDAV-Kalender, verzahnt mit der restlichen Suite.
 
-• Tages-, Wochen- und Monatsansicht.
-• Serientermine und Erinnerungen.
-• Termine direkt aus einer E-Mail in Mail anlegen.
+• Tages-, Mehrtages-, Wochen-, Monats- und Terminansicht mit zweiter Zeitzone.
+• Serientermine, Konfliktwarnungen, geteilte Verfügbarkeit und native Erinnerungen.
+• Termine direkt aus einer E-Mail in Mail oder aus einer Notiz anlegen.
 • Kompatibel mit jedem CalDAV-Client.
-• Monats-, Wochen-, Tages- und Agendaansicht, mit Minikalender und „Heute“.
-• Tägliche, wöchentliche oder monatliche Wiederholung mit Ende; nur diesen, diesen und folgende oder alle bearbeiten.
-• Erinnerungen pro Termin und Benachrichtigungen in der Suite.
-• Einladungen mit Antwort (zusagen, vielleicht, absagen) und Nachverfolgung.
-• „Freien Termin finden“ unter den Teilnehmenden.
-• Buchbare Räume und Ressourcen mit Verfügbarkeit.
-• Geteilte Kalender mit Berechtigungen, und die, die andere mit Ihnen teilen.
-• Externe Kalender abonnieren (ICS) und mehrere farbige Kalender führen.
-• Einen Termin aus einer Mail oder aus einer Notiz anlegen.
-• Kompatibel mit jedem CalDAV-Client: Apple Kalender, Thunderbird und mehr.
-• Termine duplizieren oder in den eigenen Kalender kopieren und als .ics für alle außerhalb von Sytue herunterladen.
+• Monats-, Wochen-, 2-bis-6-Tage-, Tages- und Terminansicht mit Terminpunkten im Mini-Kalender, „Heute“, 12/24-h-Format, Wochenbeginn und automatischer Aktualisierung.
+• Zweite Zeitzone direkt neben Ihrem Hauptzeitplan.
+• Flexible Serien (täglich, wöchentlich, monatlich alle N oder nach Position); nur diesen Termin, diesen und folgende oder alle bearbeiten.
+• Erinnerungen pro Termin mit Schlummerfunktion, direkter Schaltfläche „Meeting beitreten“ und nativen Systemhinweisen auch bei geschlossener App (auch für geteilte Kalender).
+• Einladungen mit Antworten (Zusagen, Vielleicht, Absagen), mehrere Adressen mit Contacts-Autovervollständigung einfügen und abgelehnte Termine ausblenden.
+• „Freien Termin finden“ unter den eingeladenen Personen, Frei/Gebucht-Status, Konfliktwarnungen und teilbare Verfügbarkeit.
+• Buchbare Räume und Ressourcen mit Live-Verfügbarkeit.
+• Geteilte Kalender mit Rechten, Kalendergruppen, Standardkalender und mit Ihnen geteilte Kalender.
+• Externe Kalender abonnieren (ICS), .ics-Dateien importieren, mehrere farbkodierte Kalender führen und einzelne Termine färben.
+• Terminvorlagen, Schnellerstellung, Dauer-Vorgaben, anklickbare Links und Terminerstellung direkt aus Mail oder Notepads.
+• Termine duplizieren oder in einen anderen Tag bzw. Kalender kopieren sowie als .ics oder in den Systemkalender exportieren.
+• Terminplan drucken oder als PDF speichern.
+• Funktioniert mit jedem CalDAV-Client: Apple Kalender, Thunderbird und weiteren.
+• Offline-Warteschlange und native Kalender-Widgets auf Desktop und Mobilgeräten.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

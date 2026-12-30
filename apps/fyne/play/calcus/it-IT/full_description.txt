@@ -1,18 +1,21 @@
 Numeri che si capiscono, in un foglio che lavora con te.
 
-• Formule, formattazione condizionale e convalida dei dati.
-• Porta dati dall’esterno e interrogali senza uscire dal foglio.
-• Grafici, sparkline, filtri dati e tabelle di dati.
-• Esporta in ODS e XLSX; apre i file Excel.
-• Formule con aiuto contestuale e ricalcolo istantaneo.
-• Formattazione condizionale, convalida dei dati e formati numerici regionali.
-• Grafici di vari tipi, sparkline e filtri dati.
-• Tabelle di dati con totali e ordinamento; tabella pivot.
-• Dati esterni: collega una fonte e interrogala dal foglio.
-• Risolutore per trovare il valore che raggiunge un obiettivo.
-• Macro per automatizzare le attività ripetitive.
-• Collaborazione in tempo reale con presenza e commenti.
-• Filtri, filtri dati e ricerca nel foglio.
-• Esporta in ODS, XLSX e PDF; apre i file Excel da Drive.
+• Oltre 850 formule, Gestione nomi, Analisi rapida e verifica formule.
+• Importa e trasforma dati esterni da database SQL, API e Sytue Dashboards.
+• Tabelle pivot avanzate, sequenze temporali, filtri dati e oltre 15 tipi di grafico.
+• Esporta in ODS, XLSX e PDF; apri file Excel.
+• Oltre 850 formule con guida contestuale, ricalcolo istantaneo e Gestione nomi (cartella di lavoro o foglio).
+• Verifica formule: mostra formule, individua precedenti e dipendenti, valutazione passo passo, finestra Controllo, riquadri divisi e Vai a formato speciale.
+• Formattazione: stili cella, formattazione condizionale (medie, date, icone, barre), sottolineatura doppia e contabile, rotazione testo, riduci e adatta e formati numerici locali.
+• Viste filtro personali con nome, filtro avanzato con criteri, ordinamento multicolonna e ordina o filtra per colore o icona.
+• Grafici: cascata, istogramma, Pareto, imbuto, scatola e baffi, mappa ad albero, raggi solari, bolle, azionario, grafico pivot, sparkline, linee di tendenza, barre di errore e assi secondari.
+• Tabelle pivot con campi ed elementi calcolati, raggruppamenti, differenze, classifiche, sequenze temporali, filtri dati ed esplorazione del dettaglio.
+• Dati esterni: importa, trasforma passo dopo passo e aggiorna dati da PostgreSQL, MySQL, MariaDB, SQL Server, API REST e Sytue Dashboards.
+• Risolutore per trovare il valore che raggiunge un obiettivo, più script utente e macro.
+• Forme e immagini sul foglio: 62 forme Office con maniglie gialle, sfumature, riflesso, alone, smusso e correzioni d’immagine.
+• Fogli protetti con intervalli modificabili per persona, commenti ancorati alle celle e collaborazione in tempo reale con presenza.
+• Impostazione stampa: area di stampa, righe o colonne di titolo ripetute, margini, formato carta e adattamento alle pagine.
+• Ricerca nell’intera cartella di lavoro, evidenziazione di riga e colonna attive e nascondi/mostra fogli.
+• Esporta in ODS, XLSX e PDF; apri file Excel e Calc da Drive.
 
 Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

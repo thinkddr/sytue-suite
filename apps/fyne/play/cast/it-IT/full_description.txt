@@ -1,16 +1,19 @@
 I tuoi video e le tue dirette, on demand e in tempo reale, senza uscire dall’Europa.
 
-• Carica un video e viene transcodificato in più qualità per qualsiasi schermo.
-• Vai in diretta da un programma di trasmissione, dal browser o dall’app.
+• Carica un video, scegli le qualità di transcodifica e convertilo in 8 formati.
+• Vai in diretta da software di trasmissione, browser o app — oppure registra e taglia offline.
 • Quattro livelli di visibilità: pubblico, non in elenco, organizzazione o persone specifiche.
-• Chat in diretta e commenti, con moderazione di base da parte di chi pubblica.
-• Carica video fino a 8 GiB; l’originale viene conservato.
-• Diretta da un programma di trasmissione via RTMP, con una chiave di streaming per persona.
-• Diretta dal browser o dall’app: fotocamera e microfono. Condivisione dello schermo nei browser, sistemi desktop e Android compatibili; non disponibile nell’app iOS/iPadOS.
-• Le registrazioni delle dirette diventano video on demand da sole.
-• Una pagina iniziale pubblica e un canale per organizzazione, indicizzabili.
-• Link non in elenco, video solo per l’organizzazione o accesso a persone specifiche per @utente.
-• Chat in diretta e commenti in thread, moderati da chi pubblica e dall’amministrazione dell’organizzazione.
+• Capitoli, sottotitoli, note con minuto, chat in diretta e commenti moderati.
+• Carica video fino a 8 GiB con coda e avanzamento, scegli le qualità di transcodifica e la stima spazio conservando l’originale.
+• Scarica l’originale o converti i video in MP4, WebM, MOV, MKV, GIF, MP3, M4A o Opus.
+• Capitoli sulla barra, timestamp cliccabili, avanzamento fotogramma per fotogramma, loop di un tratto, salva o copia un fotogramma e condividi da un minuto.
+• Diretta da software di trasmissione via RTMP, con chiave di stream personale rinnovabile in ogni momento.
+• Vai in diretta dal browser o dall’app con selettore fotocamera/microfono e indicatore livello, o registra offline e taglia prima di pubblicare.
+• Condivisione schermo su browser, desktop e Android supportati; le registrazioni delle dirette diventano automaticamente video on demand.
+• Home pubblica e canale indicizzabile per organizzazione.
+• Link non in elenco, video solo per l’organizzazione o accesso per persone specifiche tramite @utente.
+• Chat dal vivo e commenti in thread con timestamp (ricercabili e ordinabili), moderati da chi pubblica e dall’amministrazione dell’organizzazione.
+• Libreria personale: continua a guardare, coda «Guarda più tardi», note private con timestamp, editor capitoli e gestione video in blocco.
 • Lo spazio conta nella tua quota di Sytue Drive; tutto nell’Unione europea.
 • «Carica su Cast» da Sytue Drive: una copia del video va su Cast e il file resta in Drive.
 

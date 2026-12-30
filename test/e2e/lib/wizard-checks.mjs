@@ -28,24 +28,38 @@ export async function assertFixtureTheme(page, mode) {
 /** Astro dev may replace an optimized dependency during the first hydration. */
 export async function openWizardFixture(page, url, readySelector = 'main') {
   let outdatedDependency = false;
+  let reloadedDuringHydration = false;
+  let waiting = false;
   const observe = (response) => {
     if (response.status() === 504 && response.statusText() === 'Outdated Optimize Dep')
       outdatedDependency = true;
   };
+  const observeNavigation = (frame) => {
+    if (!waiting) return;
+    if (typeof page.mainFrame !== 'function' || frame === page.mainFrame())
+      reloadedDuringHydration = true;
+  };
   page.on('response', observe);
+  page.on('framenavigated', observeNavigation);
   try {
     for (let attempt = 0; ; attempt++) {
       outdatedDependency = false;
+      reloadedDuringHydration = false;
+      waiting = false;
       await page.goto(url, { timeout: 180000 });
+      waiting = true;
       try {
         await page.locator(readySelector).waitFor({ state: 'visible', timeout: 60000 });
         return;
       } catch (failure) {
-        if (!outdatedDependency || attempt >= 2) throw failure;
+        if ((!outdatedDependency && !reloadedDuringHydration) || attempt >= 2) throw failure;
+      } finally {
+        waiting = false;
       }
     }
   } finally {
     page.off('response', observe);
+    page.off('framenavigated', observeNavigation);
   }
 }
 

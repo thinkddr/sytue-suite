@@ -1,19 +1,23 @@
 Privatna, europska e-pošta preko JMAP-a — bez praćenja i bez oglasa.
 
-• Brza ulazna pošta s nitima, oznakama, filtrima i pretraživanjem.
-• Prilaganje datoteka izravno iz Sytue Drivea.
-• Pretvaranje e-poruke u događaj u Calendaru.
+• Brza ulazna pošta s nitima, oznakama, filtrima, odgodom i spremljenim pretraživanjima.
+• Povežite vanjske račune (Gmail, Outlook, Yahoo, iCloud, IMAP i POP3).
+• Neobavezni postkvantni šifrirani trezor, privici iz Drivea i veze s Calendarom.
 • Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.
-• Niti razgovora s čitanjem, odgovorom i prosljeđivanjem jednim klikom.
-• Mape, obojene oznake i pretraživanje s operatorima (from:, has:attachment, is:unread…).
-• Automatska pravila koja poštu pri dolasku arhiviraju, označe ili premjeste.
-• Zakazano slanje i „Poništi slanje”.
-• Potpisi, pseudonimi adresa i automatski odgovor o odsutnosti.
+• Niti razgovora s čitanjem, odgovorom, prosljeđivanjem kao privitka, pretraživanjem unutar niti i ispisom cijele niti.
+• Mape, obojene oznake, važni kontakti, spremljena i nedavna pretraživanja te operatori (from:, has:attachment, is:unread…).
+• Automatska pravila pri dolasku ili nad postojećom poštom, odgoda, utišavanje niti, prikvačivanje razgovora i podsjetnici ako nema odgovora.
+• Zakazano slanje (uz opciju slanje odmah), „Poništi slanje”, slanje s arhiviranjem i red slanja bez interneta.
+• Više potpisa, spremljeni predlošci odgovora, pseudonimi adresa i automatski odgovor za vrijeme godišnjeg odmora.
 • Dijeljeni i delegirani sandučići s dopuštenjima za čitanje i slanje.
-• Uređivač oblikovanog teksta s privicima iz Sytue Drivea bez dupliciranja datoteka.
-• Udaljeni sadržaj zadano je blokiran: nitko ne saznaje kada otvorite e-poruku.
-• Potpisana pošta (PGP i S/MIME) prepoznaje se i označava; TLS u prijenosu.
-• Pristup i iz Thunderbirda, Outlooka, Apple Maila ili s telefona, uz zaporke aplikacija.
-• Adrese kao oznake, adresar Contactsa na jedan klik i upozorenje ako napišete „u privitku” bez privitka.
+• Uređivač oblikovanog teksta s privicima iz Drivea bez dupliciranja datoteka, smanjivanjem fotografija, povlačenjem i upozorenjem o vanjskim adresama.
+• Udaljeni sadržaj zadano je blokiran, brojač pratitelja, upozorenja na lažne poveznice i odjava s lista jednim klikom.
+• Provjera izvornosti pošte (SPF, DKIM, DMARC) i potpisana pošta (PGP i S/MIME) provjerene i označene; sirova zaglavlja i prikaz izvornog .eml-a.
+• Neobavezni sandučić u postkvantnom šifriranom trezoru s operatorima pretraživanja, pravilima i integracijom s Driveom.
+• Vanjski računi unutar Maila: povežite Gmail, Outlook, Yahoo, iCloud, IMAP i POP3 uz svoj Sytue sandučić.
+• Pristup i iz Thunderbirda, Outlooka, Apple Maila ili s mobitela, uz zaporke aplikacija.
+• Izravan pretpregled privitaka bez preuzimanja, preuzimanje svih privitaka kao ZIP i kopiranje verifikacijskih kodova jednim klikom.
+• Adrese kao oznake s Contactsom na jedan klik, automatski BCC za mnogo osoba i upozorenje ako napišete „u privitku” bez privitka.
+• Čišćenje ulazne pošte: uklonite svu poštu s jedne adrese, vidite što zauzima najviše prostora i skupno premještajte ili preuzimajte.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

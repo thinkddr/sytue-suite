@@ -1,16 +1,22 @@
-Realtime samen bewerken
+Documenten met realtime samen bewerken, volledige opmaaktools en open formaten.
 
-• Alles opgeslagen in je Europese Drive.
-• Realtime samen bewerken, met aanwezigheid en zonder elkaar in de weg te zitten.
-• Een lint met tabbladen: Start, Invoegen, Verwijzingen, Verzendlijsten en Controleren.
-• Tabellen, afbeeldingen, vormen, SmartArt, grafieken, symbolen en watermerken.
-• Verwijzingen: inhoudsopgave, voetnoten, citaten en bibliografie.
-• Verzendlijsten: samenvoegen voor brieven en etiketten.
-• Opmerkingen in gesprekken, wijzigingen controleren en versies.
+• Schrijf samen, met live aanwezigheid, opmerkingen in gesprekken en wijzigingen bijhouden.
+• Eigen stijlen, paginasecties, vergelijkingen, tekeningen en verwijzingen.
+• Organisatiesjablonen, merkthema's en toegankelijke export naar PDF/UA-1.
+• Open Word- en OpenDocument-bestanden; alles opgeslagen in je Europese Drive.
+• Realtime samen bewerken met live aanwezigheid, paneel Activiteit en directe spraak- of videogesprekken vanuit het document.
+• Een lint met tabbladen: Start, Invoegen, Indeling, Verwijzingen, Verzendlijsten en Controleren.
+• Eigen alinea- en tekenstijlen, kleinkapitaal, tekenafstand, randen en arcering, onderstrepingsstijlen, dubbele doorhaling en teksteffecten.
+• Volledige pagina-indeling: secties met eigen papierformaat en marges, kop- en voetteksten voor eerste en even pagina's, voorbladen, initiaal, regelnummers, automatisch afbreken en opmaaktekens (¶).
+• Vectortekeneditor, 62 Office-vormen (28 met gele verstelgrepen en kleurverlopen), SmartArt, grafieken, tekstvakken met tekstomloop en helderheid/contrast/herkleuren voor afbeeldingen.
+• Tabellen met galerie van 24 stijlen, sorteren, conversie tussen tekst en tabel, plus ingesloten Power BI-rapporten.
+• Vergelijkingseditor, bladwijzers, interne links, inklapbaar overzicht, inhouds-, figuren- en tabellenlijsten, voetnoten en citaten in MLA, Chicago, ISO 690 en IEEE.
+• Verzendlijsten: gegevens samenvoegen voor brieven, enveloppen en etiketten.
+• Opmerkingen in gesprekken, wijzigingen bijhouden, twee versies naast elkaar vergelijken en secties per persoon beveiligen.
+• Organisatiesjablonen met versiebeheer, herbruikbare blokken, merkthema's die met één klik vernieuwen en openbare links met wachtwoord en vervaldatum.
 • Optionele AI-assistent om te herschrijven, vertalen of samenvatten, alleen als je organisatie die inschakelt.
-• Exporteren naar ODT, DOCX en PDF; Word-bestanden openen vanuit Drive.
-• Kop- en voetteksten, paginanummering en herbruikbare blokken.
-• Automatisch opslaan in je Europese Drive, met geschiedenis.
-• Downloaden vanaf de voorpagina als PDF, HTML, Markdown, OpenDocument of Microsoft Office.
+• Exporteren naar ODT, DOCX, toegankelijke PDF/UA-1, HTML en Markdown; Word- en OpenDocument-bestanden openen vanuit Drive.
+• Kop- en voetteksten, aangepaste paginanummering, symbolen en watermerken.
+• Automatisch opslaan in je Europese Drive, met volledige versiegeschiedenis.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

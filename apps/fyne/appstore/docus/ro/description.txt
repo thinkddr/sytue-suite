@@ -1,16 +1,22 @@
-Editare comună în timp real
+Documente cu editare colaborativă în timp real, machetare completă și formate deschise.
 
-• Totul salvat în Drive-ul dumneavoastră european.
-• Editare comună în timp real, cu prezență și fără suprapuneri.
-• Panglică cu file: Pornire, Inserare, Referințe, Corespondență și Revizuire.
-• Tabele, imagini, forme, SmartArt, diagrame, simboluri și filigrane.
-• Referințe: cuprins, note de subsol, citări și bibliografie.
-• Corespondență: îmbinare de date pentru scrisori și etichete.
-• Comentarii în fir, revizuirea modificărilor și versiuni.
-• Asistent IA opțional pentru reformulare, traducere sau rezumare, doar dacă organizația îl activează.
-• Export în ODT, DOCX și PDF; deschiderea fișierelor Word din Drive.
-• Anteturi, subsoluri, numerotarea paginilor și blocuri reutilizabile.
-• Salvare automată în Drive-ul european, cu istoric.
-• Descărcare de pe pagina de start ca PDF, HTML, Markdown, OpenDocument sau Microsoft Office.
+• Scrieți împreună, cu prezență live, comentarii în fir și urmărirea modificărilor.
+• Stiluri proprii, secțiuni de pagină, ecuații, desene și referințe.
+• Șabloane ale organizației, teme de marcă și export accesibil PDF/UA-1.
+• Deschideți fișiere Word și OpenDocument; totul se salvează în Drive-ul dvs. european.
+• Editare colaborativă în timp real cu prezență live, panou Activitate și apeluri vocale/video directe din document.
+• Panglică cu file: Pornire, Inserare, Aspect, Referințe, Corespondență și Revizuire.
+• Stiluri proprii de paragraf și caracter, majuscule mici, spațiere între litere, borduri și umbrire, stiluri de subliniere, tăiere dublă și efecte de text.
+• Machetare completă: secțiuni cu dimensiuni și margini proprii, anteturi/subsoluri pentru prima pagină și pagini pare, coperte, letrine, numere de rând, despărțire în silabe și marcaje invizibile (¶).
+• Editor vectorial de desene, 62 de forme Office (28 cu mânere galbene și gradienți), SmartArt, diagrame, casete de text cu încadrare și luminozitate/contrast/recolorare pentru imagini.
+• Tabele cu galerie de 24 de stiluri, sortare, conversie text-tabel și invers, plus rapoarte Power BI încorporate.
+• Editor de ecuații, marcaje, linkuri interne, structură pliabilă, cuprins, liste de figuri și tabele, note de subsol și citări în MLA, Chicago, ISO 690 și IEEE.
+• Corespondență: îmbinare de date pentru scrisori, plicuri și etichete.
+• Comentarii în fir, urmărirea modificărilor, comparare alăturată a versiunilor și secțiuni protejate pe persoană.
+• Șabloane ale organizației cu versiuni, blocuri reutilizabile, teme de marcă actualizabile dintr-un clic și linkuri publice cu parolă și expirare.
+• Asistent IA opțional pentru rescriere, traducere sau rezumare, doar dacă organizația îl activează.
+• Export în ODT, DOCX, PDF/UA-1 accesibil, HTML și Markdown; deschiderea fișierelor Word și OpenDocument din Drive.
+• Anteturi, subsoluri, numerotare personalizată a paginilor, simboluri și filigrane.
+• Salvare automată în Drive-ul dumneavoastră european, cu istoric complet al versiunilor.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

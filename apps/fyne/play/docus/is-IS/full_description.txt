@@ -1,16 +1,22 @@
-Samtímis ritvinnsla í rauntíma
+Skjöl með samvinnu í rauntíma, fullum umbrotsverkfærum og opnum sniðum.
 
-• Allt vistað í evrópska Drive-inu þínu.
-• Samtímis ritvinnsla í rauntíma, með viðveru og án þess að rekast hvert á annað.
-• Borði með flipum: Heim, Setja inn, Tilvísanir, Póstsendingar og Yfirferð.
-• Töflur, myndir, form, SmartArt, gröf, tákn og vatnsmerki.
-• Tilvísanir: efnisyfirlit, neðanmálsgreinar, tilvitnanir og heimildaskrá.
-• Póstsendingar: gagnasamruni fyrir bréf og merkimiða.
-• Athugasemdaþræðir, yfirferð breytinga og útgáfur.
-• Valfrjáls gervigreindaraðstoð til að umorða, þýða eða draga saman, aðeins ef fyrirtækið kveikir á henni.
-• Útflutningur í ODT, DOCX og PDF; opnaðu Word-skrár úr Drive.
-• Síðuhausar, síðufætur, blaðsíðutal og endurnýtanlegar einingar.
-• Sjálfvirk vistun í evrópska Drive-inu þínu, með ferli.
-• Niðurhal af forsíðunni sem PDF, HTML, Markdown, OpenDocument eða Microsoft Office.
+• Skrifaðu með öðrum: viðvera í beinni, athugasemdaþræðir og breytingaskráning.
+• Eigin stílar, kaflaskiptar síður, jöfnur, teikningar og tilvísanir.
+• Sniðmát fyrirtækisins, vörumerkjaþemu og aðgengilegur PDF/UA-1-útflutningur.
+• Opnaðu Word- og OpenDocument-skrár; allt vistast í evrópska Drive-inu þínu.
+• Samtímis ritvinnsla í rauntíma með viðveru, Virknispjaldi og beinum radd- og myndsímtölum úr skjalinu.
+• Borði með flipum: Heim, Setja inn, Útlit, Tilvísanir, Póstsendingar og Yfirferð.
+• Eigin efnisgreina- og stafastílar, hástafir í lágstafastærð, stafabil, rammar og skygging, undirstrikunarstílar, tvöföld yfirstrikun og textaáhrif.
+• Fullt síðuumbrot: kaflaskiptar síður með eigin stærðum og spássíum, hausar og fætur fyrir fyrstu/sléttar síður, forsíður, upphafsstafir, línunúmer, orðskipting og ósýnileg merki (¶).
+• Vektorteikniritill, 62 Office-form (28 með gulum stillihandföngum og litbrigðafyllingu), SmartArt, gröf, textareitir með textahring og birtustig/birtuskil/endurlitun mynda.
+• Töflur með 24 stíla galleríi, röðun, umbreyting texta í töflu og öfugt, auk innfelldra Power BI-skýrslna.
+• Jöfnuritill, bókamerki, innri tenglar, samanfellanlegt efnisyfirlit, skrár yfir efni, myndir og töflur, neðanmálsgreinar og tilvitnanir í MLA, Chicago, ISO 690 og IEEE.
+• Póstsendingar: gagnasamruni fyrir bréf, umslög og merkimiða.
+• Athugasemdaþræðir, breytingaskráning, samanburður útgáfna hlið við hlið og kaflar varðir fyrir einstaklinga.
+• Sniðmát fyrirtækis með útgáfustjórnun, endurnýtanlegar blokkir, vörumerkjaþemu uppfærð í einum smelli og opinberir tenglar með lykilorði og gildistíma.
+• Valfrjáls gervigreindaraðstoð til að endurskrifa, þýða eða draga saman, aðeins ef fyrirtækið þitt virkjar hana.
+• Útflutningur í ODT, DOCX, aðgengilegt PDF/UA-1, HTML og Markdown; opnaðu Word- og OpenDocument-skrár úr Drive.
+• Hausar, fætur, sérsniðin síðutölusetning, tákn og vatnsmerki.
+• Sjálfvirk vistun í evrópska Drive-ið þitt, með fullum útgáfuferli.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

@@ -1,15 +1,18 @@
-Kanalen, berichten en videogesprekken voor teams op één plek.
+Versleutelde kanalen, berichten en teamvideogesprekken op één plek.
 
-• Kanalen per team of project.
-• Een videogesprek ingebouwd in elk kanaal.
-• Vermeldingen en meldingen samengebracht in de hele suite.
-• Openbare en privékanalen in categorieën; directe berichten en groepen.
-• Gesprekken, reacties, vermeldingen, vastgezette en opgeslagen berichten en concepten.
-• Opmaak met een “Aa”-balk en sneltoetsen: vet, cursief, code, citaten, lijsten en links.
-• Bijlagen, afbeeldingen, GIF's en eigen emoji; bestanden uit Drive.
-• Geplande vergaderingen en uitnodigingslinks.
+• End-to-end versleutelde kanalen, directe berichten en chats tussen organisaties.
+• Videogesprekken en spraakberichten ingebouwd in elk kanaal.
+• Vermeldingen, herinneringen, opgeslagen antwoorden en gebundelde suitemeldingen.
+• Openbare en privékanalen in categorieën, directe berichten, groepen en gesprekken tussen organisaties via globale @gebruikersnaam.
+• End-to-end versleutelde berichten op apparaten via Matrix, automatisch ontgrendeld met Sytue ID, met automatisch sleutelherstel en offline lezen tijdens opnieuw verbinden.
+• Gespreksdraden, reacties, citaten, vermeldingen, vastgezette en opgeslagen berichten, opgeslagen antwoorden, concepten, herinneringen, meervoudige selectie en verwijderen ongedaan maken.
+• Opmaak met een “Aa”-balk en sneltoetsen: vet, cursief, code, citaten, lijsten, #kanaallinks en URL's.
+• Bijlagen, afbeeldingen met zoomviewer, GIF's en eigen emoji; deel bestanden uit Drive of sla versleutelde bijlagen rechtstreeks op in Drive.
+• Geplande vergaderingen, uitnodigingslinks en externe koppelingen (waaronder Google Meet-links).
 • Bots, webhooks en integraties met andere tools.
-• Aanwezigheid en aangepaste status; meldingsinstellingen per kanaal.
-• Realtime via WebSocket, met opnieuw verbinden en zonder verloren berichten.
+• Persoonskaarten (status, e-mail, lokale tijd, bericht, bellen), aanwezigheid, aangepaste status, meldingen per kanaal, verborgen voorbeelden en geluidsinstellingen per apparaat.
+• Filter voor alleen ongelezen kanalen, aparte weergave Vermeldingen en rechtstreeks naar een datum springen.
+• Realtime via WebSocket, met snel opnieuw verbinden en zonder verloren berichten.
+• Volledige native desktop- en mobiele apps met systeemmeldingen.
 
 Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.

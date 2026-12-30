@@ -126,7 +126,7 @@ test('ninguna se sale de su caja ni deja números raros', () => {
     for (const [w, h] of CAJAS) {
       const { cuerpo, lineas } = trazadoDeForma(f.id, w, h)!;
       for (const d of [cuerpo, lineas].filter(Boolean)) {
-        expect(d).toMatch(/^M [\d.]+ [\d.]+ (?:[MLCZ]|-?[\d.]+| )+$/);
+        expect(d).toMatch(/^M \d+(?:\.\d+)? \d+(?:\.\d+)?(?: (?:[MLCZ]|-?\d+(?:\.\d+)?))+$/);
         for (const [x, y] of contornoDeForma(d).flat()) {
           expect(x).toBeGreaterThan(0.9);
           expect(x).toBeLessThan(w - 0.9);

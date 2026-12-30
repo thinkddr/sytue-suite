@@ -51,6 +51,7 @@ func montarCaptura(t *testing.T, ancho, alto float32, vista string) (*Pantalla, 
 	// El tamaño ANTES de montar: la pantalla se arma según el corte de la ventana.
 	w.Resize(fyne.NewSize(ancho, alto))
 	p := NuevaPantalla(trInterno(t), "es", nil, nil, w)
+	t.Cleanup(p.Cerrar)
 	w.SetContent(p.Objeto())
 	w.Resize(fyne.NewSize(ancho, alto))
 	c, notas := cuadernoDePrueba(vista)

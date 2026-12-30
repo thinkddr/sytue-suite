@@ -146,7 +146,13 @@ func contieneObjeto(raiz, objetivo fyne.CanvasObject) bool {
 		return contieneObjeto(v.Content, objetivo)
 	case *container.ThemeOverride:
 		return contieneObjeto(v.Content, objetivo)
+	case *container.Split:
+		return contieneObjeto(v.Leading, objetivo) || contieneObjeto(v.Trailing, objetivo)
+	case *container.Clip:
+		return contieneObjeto(v.Content, objetivo)
 	case *raizGestos:
+		return contieneObjeto(v.content, objetivo)
+	case *listaActualizable:
 		return contieneObjeto(v.content, objetivo)
 	}
 	return false

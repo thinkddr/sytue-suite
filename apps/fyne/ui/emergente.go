@@ -502,6 +502,26 @@ func (f *Flotante) MostrarEnHoja(coloca func(fyne.Size) (fyne.Position, fyne.Siz
 	f.capa.entrar(f.c, DuracionHoja, f.panel.Size().Height, 1, 1)
 }
 
+// MostrarEntera despliega el panel a toda la ventana, sin velo ni sombra, dentro de la
+// pila de capas de `ui`: Escape (aunque pierda el foco) y el «atrás» la cierran, y al
+// recogerla devuelve el foco a donde estaba.
+func (f *Flotante) MostrarEntera() {
+	if f.capa != nil || f.c == nil {
+		return
+	}
+	cerrar := func() {
+		f.Hide()
+		if f.alCerrar != nil {
+			f.alCerrar()
+		}
+	}
+	f.capa = nuevaCapa(NuevoVelo(false, nil), f.panel, func(ventana fyne.Size) (fyne.Position, fyne.Size) {
+		return fyne.Position{}, ventana
+	})
+	f.capa.alDescartar = cerrar
+	f.previo = mostrar(f.c, f.capa)
+}
+
 // ShowAtPosition lo enseña con su esquina en `p`, en coordenadas de la ventana.
 func (f *Flotante) ShowAtPosition(p fyne.Position) {
 	f.pos = p

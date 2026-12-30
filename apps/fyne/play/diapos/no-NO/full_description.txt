@@ -1,16 +1,20 @@
 Fortell historien; lysbildet henger med.
 
-• Presentasjonstemaer med organisasjonens identitet.
-• Presentatørvisning med notater og neste lysbilde.
-• Bilder, figurer, diagrammer og SmartArt.
+• Egne temaer, oppsett og lysbildemaler med organisasjonens merkevare.
+• Presentatørvisning med notater, laserpeker, direktepenn og sending med Cast.
+• 62 figurer, sammenslåing av vektorformer, effekter, diagrammer, SmartArt og ligninger.
 • Eksport til ODP, PPTX og PDF; åpne PowerPoint-filer.
-• Temaer og paletter i tråd med organisasjonens merke.
-• Et lerret med figurer, bilder, diagrammer, SmartArt og koblingslinjer.
-• Presenter i fullskjerm med presentatørvisning og notater.
-• Samarbeid i sanntid med tilstedeværelse og kommentarer.
-• Lysbilder med bakgrunner, plakater og oppsett.
-• Eksport til ODP, PPTX og PDF.
-• Åpne PowerPoint-filer fra Drive.
-• Automatisk lagring med versjoner.
+• Egne temaer og paletter med organisasjonens merkevare, egendefinerte lysbildeoppsett, redigering av lysbildemal og kontrastadvarsler.
+• 62 Office-figurer med gule håndtak, sammenslåing av figurer og frihåndstegning, gradienter, SmartArt, diagrammer, koblingslinjer og ligninger.
+• Visuelle effekter på figurer, bilder og tekst: ytre og indre skygge, glød, myke kanter, refleksjon, skråkant, teksteffekter, beskjær/erstatt bilde og lysstyrke/kontrast/omfarging.
+• Tabellgalleri med 24 stiler, navngitte seksjoner i filmstripen, disposisjonsvisning og gjenbruk av lysbilder med seksjoner og kommentarer fra andre presentasjoner.
+• Innebygd video og lyd med trimming i appen, flerspråklige WebVTT-undertekster og innlest kommentar per lysbilde.
+• Tilpassede lysbildefremvisninger, øv tidsinnstillinger, animasjoner og overganger (sveip, dekk, avdekk, del, boks) med varighet og forsinkelse.
+• Presenter direkte over Sytue Cast, med planlagt sending og synkronisering av aktivt lysbilde.
+• Samarbeid i sanntid med tilstedeværelse, kommentarer forankret til lysbildet, angre/gjør om for hele presentasjonen og samtaler rett fra presentasjonen.
+• Beskytt lysbilder, objekter eller lysbildemalen mot endringer, med eller uten passord.
+• Tilgjengelighetskontroll for lysbilder og mal, søk og erstatt i talernotater samt utskrift av støtteark eller notatsider.
+• Eksport til ODP, PPTX og PDF; åpne PowerPoint- og Impress-filer fra Drive.
+• Automatisk lagring med full versjonshistorikk.
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

@@ -43,6 +43,8 @@ type servicioFalso struct {
 	paginas        map[string][]api.MailMessage // cursor → página
 	siguiente      map[string]string            // cursor → cursor de la siguiente
 	hilo           []api.MailMessage
+	hilos          map[string][]api.MailMessage
+	etiquetasLista []api.MailLabel
 	crudo          map[string]string
 	buscados       []api.MailMessage
 	alEscuchar     func(llegar func()) // lo que «llega» por el flujo de Llegadas
@@ -129,6 +131,9 @@ func (s *servicioFalso) Llegadas(_ context.Context, alLlegar func()) error {
 
 func (s *servicioFalso) Thread(_ context.Context, hilo string) ([]api.MailMessage, error) {
 	s.apuntar("Thread", hilo)
+	if len(s.hilos[hilo]) > 0 {
+		return s.hilos[hilo], nil
+	}
 	return s.hilo, nil
 }
 
@@ -151,6 +156,9 @@ func (s *servicioFalso) SetFlagMany(_ context.Context, ids []string, marca strin
 
 func (s *servicioFalso) Labels(context.Context) ([]api.MailLabel, error) {
 	s.apuntar("Labels")
+	if len(s.etiquetasLista) > 0 {
+		return s.etiquetasLista, nil
+	}
 	return []api.MailLabel{{ID: "e1", Name: "Obra", Color: "teal", UnreadEmails: 2}}, nil
 }
 

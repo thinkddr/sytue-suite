@@ -1,18 +1,21 @@
-Des chiffres qui se comprennent, dans une feuille qui travaille avec vous.
+Des feuilles de calcul avec formules, données externes et graphiques, éditées à plusieurs mains.
 
-• Formules, mise en forme conditionnelle et validation des données.
-• Importez des données externes et interrogez-les sans quitter la feuille.
-• Graphiques, graphiques sparkline, segments et tableaux de données.
-• Export en ODS et XLSX ; ouverture des fichiers Excel.
-• Formules avec aide contextuelle et recalcul instantané.
-• Mise en forme conditionnelle, validation des données et formats numériques régionaux.
-• Graphiques de plusieurs types, sparklines et segments.
-• Tableaux de données avec totaux et tri ; tableau croisé dynamique.
-• Données externes : connectez une source et interrogez-la depuis la feuille.
-• Solveur pour trouver la valeur qui atteint un objectif.
-• Macros pour automatiser les tâches répétitives.
-• Collaboration en temps réel avec présence et commentaires.
-• Filtres, segments et recherche dans la feuille.
-• Export en ODS, XLSX et PDF ; ouverture des fichiers Excel depuis Drive.
+• Plus de 850 formules, gestionnaire de noms, analyse rapide et audit des formules.
+• Importez et transformez des données externes depuis des bases SQL, des API et Sytue Dashboards.
+• Tableaux croisés dynamiques avancés, chronologies, segments et plus de 15 types de graphiques.
+• Export en ODS, XLSX et PDF ; ouverture des fichiers Excel.
+• Plus de 850 formules avec aide contextuelle, recalcul instantané et gestionnaire de noms (classeur ou feuille).
+• Audit des formules : afficher les formules, repérer les antécédents et dépendants, évaluation pas à pas, fenêtre Espion, volets fractionnés et Atteindre cellules.
+• Mise en forme : styles de cellules, mise en forme conditionnelle (moyennes, dates, icônes, barres), soulignement double et comptable, rotation du texte, ajustement et formats numériques régionaux.
+• Vues filtrées personnelles nommées, filtre avancé par critères, tri multicritère et tri ou filtre par couleur ou icône.
+• Graphiques et visuels : cascade, histogramme, Pareto, entonnoir, boîte à moustaches, treemap, rayons de soleil, bulles, boursier, graphique croisé dynamique, sparklines, courbes de tendance, barres d’erreur et axes secondaires.
+• Tableaux croisés dynamiques avec champs et éléments calculés, regroupements, écarts, classements, chronologies, segments et exploration détaillée.
+• Données externes : importez, transformez étape par étape et actualisez des données depuis PostgreSQL, MySQL, MariaDB, SQL Server, des API REST et Sytue Dashboards.
+• Solveur pour trouver la valeur qui atteint un objectif, plus scripts utilisateur et macros.
+• Formes et images sur la feuille : 62 formes Office avec poignées jaunes, dégradés, réflexion, lueur, biseau et retouches d’image.
+• Feuilles protégées avec plages modifiables par personne, commentaires ancrés aux cellules et collaboration en temps réel avec présence.
+• Mise en page d’impression : zone d’impression, lignes ou colonnes de titre répétées, marges, format de papier et ajustement aux pages.
+• Recherche dans tout le classeur, surbrillance de la ligne et colonne actives et masquage/affichage des feuilles.
+• Export en ODS, XLSX et PDF ; ouverture des fichiers Excel et Calc depuis Drive.
 
 Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

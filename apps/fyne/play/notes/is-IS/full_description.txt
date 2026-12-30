@@ -1,18 +1,24 @@
-Glósubækur sem rúma hvað sem er: texta, skrár, viðburði, heil skjöl.
+Glósubækur, dagbók, verkefni og pennateikning — dulkóðað án nettengingar.
 
-• Hreiðraðar glósubækur á frjálsum striga, í dálkum eða sem listi.
-• Glósur af öllu tagi: texti, verkefni, tenglar, skrár, viðburðir úr Calendar, skjöl úr Docs.
-• Þú ræður hvað fer í leitina — og hvað aldrei.
-• Hreiðraðar glósubækur með tákni og lit; þrjú útlit: frjálst, dálkar og listi.
-• Tólf tegundir glósa: texti, verkefni, tenglar, litur, mynd og tilvísanir í Drive, Docus, Calendar, Rooms og aðrar glósur.
-• Ritill með sniði (feitletrun, listar, tenglar) sem vistar þegar þú ferð út.
-• Merki, festa, tvítaka, færa milli glósubóka, flokka og draga á striganum.
-• Sýnileiki fyrir hverja glósubók: einkamál, persónuleg, fyrirtæki eða opinber tengill.
-• Þú ræður hvaða glósubækur fara í leit pakkans.
-• Baktenglar: sjáðu hvaða glósur vísa á þessa.
-• Fluttu heila glósubók út í HTML, PDF, Markdown og fleira; fluttu inn afrit.
-• Deildu glósu í rás í Rooms; slepptu eða límdu til að búa til glósur.
-• Töflur í ritlinum og Markdown-flýtileiðir meðan þú skrifar: „- “, „# “, „> “ og „```“.
-• Færðu glósu í aðra glósubók, fluttu út staka glósu og raðaðu glósubókinni eins og þér hentar.
+• Hreiðraðar glósubækur, dagbók, sameinuð verkefni og frjálst, dálka- eða listayfirlit.
+• Blokkaritill, pennateikning og tenglar í Drive, Docus, Calendar, Rooms og aðrar glósur.
+• Enda-til-enda dulkóðun: lykillinn þinn fer aldrei út úr tækinu þínu.
+• Skráning án nettengingar og full stjórn á því hvað fer í leit pakkans.
+• Hreiðraðar glósubækur með tákni, lit, eftirlæti og skjalasafni; fjögur yfirlit: frjáls strigi, dálkar, listi og merkjatafla.
+• Dagbók með dags-, viku- og mánaðaryfirliti, „Á þessum degi“ frá fyrri árum, innbyggðri dagskrá úr Calendar og flýtiskráningu.
+• Sameinuð Verkefnasýn yfir allar glósubækur (ólokin, lokin, hætt við, frestun, yfirfærsla með undirverkefnum) og endurteknar áminningar þótt forritið sé lokað.
+• Ríkulegur blokkaritill með „/“- og „+“-valmyndum: ábendingar, samanfellanlegir kaflar, stöðumerki, ákvarðanir, dagsetningar, dálkar, litakóðaður kóði, myndir og skrár.
+• Fríhendisteikning í hvaða glósu sem er með Apple Pencil, S Pen og öðrum pennum (þrýstingur, strokleður og tvísmellur), vistuð sem PNG með breytanlegum strokum.
+• Tólf glósutegundir: texti, verkefni, tenglar, litur, mynd og lifandi tilvísanir í Drive, Docus, Calendar, Rooms og aðrar glósur.
+• Wiki-tenglar með „[[“, „@“-tilvísanir, baktenglar, innbyggt Markdown, „=“-flýtireikningur, tjáknvalmynd („:“) og handföng til að færa eða breyta blokkum.
+• Raðanlegar töflur með hauslínum, samtölum, sameinuðum reitum og CSV-afritun/límingu, auk gátreita sem má merkja án þess að opna ritilinn.
+• Skrifeinbeiting: lesbreidd, einbeitingarhamur, orðamarkmið, efnisyfirlit, lestími, leita og skipta í glósu eða glósubók og eigin sniðmát.
+• Glósuverkfæri: sameina glósur, skipta eftir fyrirsögnum, breyta gátreitum í verkefni, bera saman útgáfur, vernda glósur og afrita sem Markdown.
+• Sýnileiki á hverja glósubók: einka, persónuleg, fyrirtæki eða opinber tengill.
+• Enda-til-enda dulkóðun fyrir viðkvæmar glósubækur sem opnast óaðfinnanlega með Sytue ID, auk óvirknilæsingar: Sytue getur ekki lesið þær.
+• Þú ákveður hvaða glósubækur fara í leit pakkans, með síum og nýlegum leitum.
+• Flyttu út heila glósubók eða staka glósu í HTML, PDF, Markdown og fleira; flyttu inn afrit.
+• Deildu glósu á rás í Rooms, slepptu eða límdu til að búa til glósur og færðu eða tvöfaldaðu glósubækur.
+• Full biðröð án nettengingar og lestur opinna glósubóka án nets.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

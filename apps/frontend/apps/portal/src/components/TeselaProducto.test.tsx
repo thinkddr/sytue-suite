@@ -105,6 +105,13 @@ test('Sytue Web lleva a su ficha de /product/web, no a la dirección vieja que s
   );
 });
 
+test('Sytue Dashboards lleva a su ficha de /product/dashboards, no a la dirección vieja', () => {
+  const tesela = montar({ ...erp(true), key: 'bases', name: 'Sytue Dashboards' });
+  expect(tesela.querySelector('a')!.getAttribute('href')).toBe(
+    `https://www.${suiteApex}/product/dashboards`,
+  );
+});
+
 test('la activada sigue siendo el enlace al producto, sin motivo ni ayuda', () => {
   const tesela = montar(erp(false));
   const enlace = tesela.querySelector<HTMLAnchorElement>('a[data-hub-product]')!;

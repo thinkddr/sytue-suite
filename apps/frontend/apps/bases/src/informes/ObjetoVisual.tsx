@@ -503,14 +503,24 @@ function Segmentador(p: {
           aria-label={p.t('record.search', { name: p.titulo })}
           placeholder={p.t('record.search', { name: p.titulo })}
           value={busca}
+          disabled={!p.onElegir}
           onInput={(e) => setBusca(e.currentTarget.value)}
         />
       ) : null}
-      <ul class="min-h-0 flex-1 overflow-y-auto" aria-label={p.titulo}>
+      {/* Editando todas las casillas están desactivadas bajo el botón que elige el objeto:
+          dejar desplazamiento aquí crea una región desplazable sin foco posible. */}
+      <ul
+        class={cx(
+          'flex min-h-0 flex-1 flex-col gap-0.5',
+          p.onElegir ? 'overflow-y-auto' : 'overflow-hidden',
+        )}
+        aria-label={p.titulo}
+      >
         {vistas.map((c, i) => (
           <li key={`${c.clave ?? ''}${i}`}>
             <Checkbox
               label={c.nombre}
+              class="min-h-[24px]"
               checked={p.seleccion?.valores.includes(c.clave ?? null) ?? false}
               disabled={!p.onElegir}
               onChange={() => p.onElegir?.(c.clave ?? null, true)}

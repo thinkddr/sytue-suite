@@ -1,16 +1,19 @@
 Vídeo bajo demanda y directo: sube, emite y comparte, en la UE.
 
-• Sube un vídeo y se transcodifica en varias calidades para cualquier pantalla.
-• Emite en directo desde un programa de emisión, desde el navegador o desde la app.
+• Sube un vídeo, elige las calidades de transcodificación y conviértelo a 8 formatos.
+• Emite en directo desde un programa de emisión, navegador o app, o graba y recorta sin emitir.
 • Cuatro niveles de visibilidad: público, oculto, organización o personas concretas.
-• Chat en directo y comentarios, con moderación básica de quien publica.
-• Sube vídeos de hasta 8 GiB; el original se conserva.
-• Directo desde un programa de emisión por RTMP, con una clave de emisión por persona.
-• Directo desde el navegador o la app: cámara y micrófono. Compartir pantalla en navegadores, sistemas de escritorio y Android compatibles; no disponible en la app de iOS/iPadOS.
-• Las grabaciones de los directos se convierten en vídeos bajo demanda solas.
-• Portada pública y un canal por organización, indexables.
+• Capítulos, subtítulos, notas con minuto, chat en directo y comentarios moderados.
+• Sube vídeos de hasta 8 GiB con cola, progreso, elección de calidades y espacio estimado, conservando siempre el original.
+• Descarga el original o convierte vídeos a MP4, WebM, MOV, MKV, GIF, MP3, M4A u Opus.
+• Capítulos en la barra, marcas de tiempo pulsables, avance fotograma a fotograma, repetir un tramo, guardar o copiar un fotograma y compartir desde un minuto.
+• Directo desde cualquier programa de emisión por RTMP, con clave personal regenerable en cualquier momento.
+• Emite desde el navegador o la app eligiendo cámara y micrófono con medidor, o graba sin emitir y recorta antes de publicar.
+• Compartir pantalla en navegadores, escritorio y Android compatibles; las grabaciones de directos pasan a vídeos bajo demanda solas.
+• Portada pública y canal indexable por organización.
 • Enlaces ocultos, vídeos solo para la organización o acceso a personas concretas por @usuario.
-• Chat en directo y comentarios en hilo, moderados por quien publica y por la administración de la organización.
+• Chat en directo y comentarios en hilo con marca de tiempo (buscables y ordenables), moderados por quien publica y la administración de la organización.
+• Biblioteca personal: seguir viendo, lista «Ver después», notas privadas con minuto, editor de capítulos y gestión de vídeos en lote.
 • El almacenamiento cuenta en tu cuota de Sytue Drive; todo en la Unión Europea.
 • «Subir a Cast» desde Sytue Drive: una copia del vídeo pasa a Cast y el fichero se queda en Drive.
 

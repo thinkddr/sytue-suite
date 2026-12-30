@@ -106,6 +106,7 @@ func pantallaConServicio(t *testing.T, respuestas map[string]string, notas ...ap
 	srv := httptest.NewServer(falso)
 	t.Cleanup(srv.Close)
 	p := NuevaPantalla(trInterno(t), "es", api.NewNotes(srv.URL, nil, nil), nil, nil)
+	t.Cleanup(p.Cerrar)
 	c1 := DeCuaderno(api.Notebook{ID: "c1", Title: "Mudanza", NoteCount: len(notas)})
 	c2 := DeCuaderno(api.Notebook{ID: "c2", Title: "Trabajo", NoteCount: 5})
 	p.cuadernos, p.activo = []Cuaderno{c1, c2}, c1

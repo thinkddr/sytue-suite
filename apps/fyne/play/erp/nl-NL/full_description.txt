@@ -1,17 +1,21 @@
 Vierentwintig modules en een dubbele boekhouding die de database niet uit balans laat raken.
 
 • Vierentwintig modules en zesendertig modellen: contacten, verkoop, inkoop, voorraad, productie, facturering, boekhouding, projecten en HR.
-• Een module toevoegen betekent een JSON-bestand schrijven: geen migratie, geen nieuwe route en geen werk aan de interface.
+• VERI*FACTU-keten, Facturae- en UBL-e-facturen, Norma 43-bankimport en ingebouwd kassasysteem (POS).
 • Bedragen worden in hele centen opgeslagen, nooit als drijvende komma, en de database bewaakt de balans.
 • Geboekte posten zijn onaantastbaar: je corrigeert ze met een nieuwe post, en dat onderscheidt een grootboek van een spreadsheet.
 • Vierentwintig modules en zesendertig modellen in één service en één database.
 • De modelcatalogus is data: elke module legt zijn velden, statussen en lijstkolommen vast.
 • Een nieuwe module is één JSON-bestand — geen DDL, geen migratie en geen tabelvergrendeling.
-• Eén API voor alle zesendertig modellen, en één interface gegenereerd uit de catalogus.
+• Eén API voor alle zesendertig modellen en één interface met opgeslagen weergaven, Kanban-borden, agendaweergave en aangepaste kolommen.
 • Dubbel boekhouden met bedragen in hele centen; geen enkel getal met drijvende komma.
 • De database controleert de balans bij het vastleggen van de transactie, niet de applicatiecode.
-• Afgesloten boekingen zijn onveranderlijk: ze kunnen niet worden bewerkt, verwijderd of met regels uitgebreid.
+• Afgesloten boekingen zijn onveranderlijk: ze kunnen niet worden bewerkt, verwijderd of met nieuwe regels uitgebreid, met afsluiting van boekhoudperioden.
 • Eén document, één boeking: een nieuwe poging of twee open tabbladen kunnen de omzet niet verdubbelen.
+• Spaanse en Europese facturatie: manipulatiebestendige VERI*FACTU-keten, Facturae- en UBL-e-facturen, creditnota's, pdf-generatie en verzending per e-mail.
+• Debiteuren, crediteuren en rapporten: ouderdomsanalyse, betalingsherinneringen in bulk, kasstroomprognose, Norma 43-bankimport, grootboek, proef- en saldibalans, winst-en-verliesrekening en balans.
+• Ingebouwd kassasysteem (POS): catalogus, winkelmand, barcodescanner, contant en kaart betalen, geparkeerde verkopen en kastelling bij sluiting.
+• Rechten per module en actie, goedkeuringsstromen, externe connectors (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards en optionele Sytue AI met bevestiging.
 • Gedeelde labels zijn er in alle 26 talen, en een onvertaald veld verhindert dat de service start.
 • Lijsten op indexen: de eerste pagina van twintigduizend rijen komt in minder dan een milliseconde.
 

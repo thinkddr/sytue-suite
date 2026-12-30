@@ -1,18 +1,21 @@
-Números que fazem sentido, numa folha que trabalha consigo.
+Folhas de cálculo com fórmulas, dados externos e gráficos, editadas a várias mãos.
 
-• Fórmulas, formatação condicional e validação de dados.
-• Traga dados externos e consulte-os sem sair da folha.
-• Gráficos, gráficos sparkline, segmentações e tabelas de dados.
-• Exportação para ODS e XLSX; abrir ficheiros do Excel.
-• Fórmulas com ajuda contextual e recálculo imediato.
-• Formatação condicional, validação de dados e formatos numéricos de acordo com a região.
-• Gráficos de vários tipos, sparklines e segmentações.
-• Tabelas de dados com totais e ordenação; tabela dinâmica.
-• Dados externos: ligue uma origem e consulte-a a partir da folha.
-• Solver para encontrar o valor que cumpre um objetivo.
-• Macros para automatizar tarefas repetitivas.
-• Colaboração em tempo real com presença e comentários.
-• Filtros, segmentações e pesquisa dentro da folha.
-• Exportação para ODS, XLSX e PDF; abrir ficheiros do Excel a partir do Drive.
+• Mais de 850 fórmulas, Gestor de nomes, Análise rápida e auditoria de fórmulas.
+• Traga e transforme dados externos de bases de dados SQL, API e Sytue Dashboards.
+• Tabelas dinâmicas avançadas, linhas temporais, segmentações e mais de 15 tipos de gráficos.
+• Exportação para ODS, XLSX e PDF; abrir ficheiros do Excel.
+• Mais de 850 fórmulas com ajuda contextual, recálculo instantâneo e Gestor de nomes (livro ou folha).
+• Auditoria de fórmulas: mostrar fórmulas, rastrear precedentes e dependentes, avaliação passo a passo, janela de monitorização, painéis divididos e Ir para especial.
+• Formatação: estilos de célula, formatação condicional (médias, datas, ícones, barras), sublinhado duplo e contabilístico, rotação, reduzir para ajustar e formatos numéricos regionais.
+• Vistas de filtro pessoais com nome, filtro avançado por critérios, ordenação multicoluna e ordenar ou filtrar por cor ou ícone.
+• Gráficos e visuais: cascata, histograma, Pareto, funil, caixa e bigodes, mapa de árvore, explosão solar, bolhas, bolsa, gráfico dinâmico, gráficos sparkline, linhas de tendência, barras de erro e eixos secundários.
+• Tabelas dinâmicas com campos e itens calculados, agrupamento, diferenças, classificações, linhas temporais, segmentações e detalhe.
+• Dados externos: traga, transforme passo a passo e atualize dados de PostgreSQL, MySQL, MariaDB, SQL Server, API REST e Sytue Dashboards.
+• Solver para encontrar o valor que cumpre um objetivo, mais scripts de utilizador e macros.
+• Formas e imagens na folha: 62 formas do Office com alças amarelas, gradientes, reflexo, brilho, bisel e correções de imagem.
+• Folhas protegidas com intervalos editáveis por pessoa, comentários ancorados a células e colaboração em tempo real com presença.
+• Configuração de impressão: área de impressão, linhas ou colunas de título repetidas, margens, tamanho de papel e ajuste às páginas.
+• Pesquisa em todo o livro, destaque de linha e coluna ativas e ocultar ou mostrar folhas.
+• Exportação para ODS, XLSX e PDF; abrir ficheiros do Excel e Calc a partir do Drive.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

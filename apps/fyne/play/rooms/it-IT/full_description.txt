@@ -1,15 +1,18 @@
-Canali, messaggi e videochiamate di squadra in un unico posto.
+Canali cifrati, messaggi e videochiamate di squadra in un unico posto.
 
-• Canali per squadra o progetto.
-• Videochiamata integrata in ogni canale.
-• Menzioni e notifiche unificate in tutta la suite.
-• Canali pubblici e privati in categorie; messaggi diretti e gruppi.
-• Thread, reazioni, menzioni, fissati, salvati e bozze.
-• Formattazione con barra «Aa» e scorciatoie: grassetto, corsivo, codice, citazioni, elenchi e link.
-• Allegati, immagini, GIF ed emoji personalizzate; file da Drive.
-• Riunioni programmate e link di invito.
+• Canali cifrati end-to-end, messaggi diretti e chat tra organizzazioni.
+• Videochiamate e messaggi vocali integrati in ogni canale.
+• Menzioni, promemoria, risposte salvate e notifiche unificate della suite.
+• Canali pubblici e privati in categorie, messaggi diretti, gruppi e conversazioni tra organizzazioni tramite @utente globale.
+• Messaggistica cifrata end-to-end sui dispositivi via Matrix, sbloccata automaticamente con Sytue ID, con recupero automatico chiavi e lettura offline durante la riconnessione.
+• Thread, reazioni, citazioni, menzioni, messaggi fissati e salvati, risposte salvate, bozze, promemoria, selezione multipla e annulla eliminazione.
+• Formattazione con barra «Aa» e scorciatoie: grassetto, corsivo, codice, citazioni, elenchi, link a #canali e URL.
+• Allegati, immagini con visualizzatore zoom, GIF ed emoji personalizzati; condividi file da Drive o salva allegati cifrati direttamente in Drive.
+• Riunioni programmate, link d’invito e connessioni esterne (inclusi link Google Meet).
 • Bot, webhook e integrazioni con altri strumenti.
-• Presenza e stato personalizzato; avvisi per canale su misura.
-• Tempo reale via WebSocket, con riconnessione senza perdere messaggi.
+• Schede persona (stato, email, ora locale, messaggio, chiamata), presenza, stato personalizzato, notifiche per canale, anteprime nascoste e audio per dispositivo.
+• Filtro canali non letti, vista Menzioni dedicata e salto diretto a qualsiasi data.
+• Tempo reale su WebSocket, con riconnessione rapida senza perdere messaggi.
+• App native complete per desktop e mobile con notifiche di sistema.
 
 Cifratura in transito (TLS 1.3). L’infrastruttura di Sytue si trova nell’UE. La posizione dei servizi esterni dipende dal loro fornitore.

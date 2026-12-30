@@ -1,11 +1,11 @@
-Összekapcsolt táblák ügyfelek, rendelések vagy készlet vezetéséhez, jogosultságokkal és minden változás naplójával.
+Külső adatok, összekapcsolt táblák és interaktív jelentések jogosultságokkal és teljes változásnaplóval.
 
-• Ügyfelek, rendelések vagy készlet összekapcsolt táblákban, adatbázis-ismeret nélkül.
-• Ossza meg a szervezetével az Ön által választott szereppel.
-• Minden változás naplózva van: ki végezte, és mi volt korábban.
-• Az adatai az EU-ban maradnak, és bármikor exportálhatja őket.
-• Táblák szöveg-, szám-, dátum-, jelölőnégyzet-, egyszeres és többszörös választású mezőkkel.
+• Szerepköralapú jogosultságok, teljes változásnapló és nyílt export — az adatai az EU-ban maradnak.
+• Táblák típusos mezőkkel (szöveg, szám, dátum, jelölőnégyzet, egyszeres/többszörös választás, melléklet, értékelés) és képletes számított mezőkkel.
 • Kapcsolatok a táblák között: kösse a rendelést az ügyfeléhez, és az adatbázis nem engedi megszakítani a kapcsolatot.
+• Mentett nézetek rács, tábla, galéria és diagram elrendezésben, többoszlopos rendezéssel, relatív dátumszűrőkkel, összecsukható csoportokkal, sorszínekkel és oszlopösszesítésekkel.
+• Csak olvasható kapcsolatok visszavonható tokenekkel táblák és nézetek közvetlen lekérdezéséhez a Sytue Calcusból és a Sytue Websből.
 • Jogosultságok adatbázisonként és táblánként: tulajdonos, szerkesztő, hozzászóló és olvasó.
+• Minden változás naplója: ki, melyik rekord és mező, előtte és utána.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

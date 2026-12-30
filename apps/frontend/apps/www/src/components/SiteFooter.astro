@@ -6,18 +6,23 @@
  * SiteFooter — pie de página público de Sytue One. Enlaces de producto, recursos
  * y legales (RGPD). Estático. Marca y soberanía europea. docs/CONVENTIONS.md §10.
  */
-import type { Locale } from '@sytue/i18n';
+import { LOCALE_NAMES, type Locale } from '@sytue/i18n';
 import { logos } from '@sytue/ui';
 import { appForKey } from '@sytue/ui';
 import { PRODUCT_KEYS, rutaDeFicha } from '../lib/product-content';
 import { PUBLIC_REPO_URL } from '../lib/repo';
+import { hreflangCode } from '../lib/seo';
 import { localePath, useT } from '../i18n';
 
 interface Props {
   locale: Locale;
+  /** Ruta BASE de la página actual (sin prefijo de idioma) para los enlaces entre idiomas. */
+  path?: string;
+  /** Idiomas en los que esta página existe; vacíos en el 404. */
+  alternates?: readonly Locale[];
 }
 
-const { locale } = Astro.props;
+const { locale, path = '/', alternates = [] } = Astro.props;
 const t = useT(locale);
 
 // Nombres de producto: marca, no pasan por el catálogo en ningún idioma.
@@ -38,6 +43,7 @@ const products = PRODUCT_KEYS.map((key) => ({
 // tienen página — se añaden aquí cuando existan (un footer con 404 mina la marca).
 const resources = [
   ...(PUBLIC_REPO_URL ? [{ label: 'GitHub (Código fuente)', href: PUBLIC_REPO_URL }] : []),
+  { label: t('footer.office'), href: localePath(locale, '/office') },
   { label: t('footer.suite'), href: `${localePath(locale, '/')}#products` },
   { label: t('footer.pricing'), href: localePath(locale, '/pricing') },
   { label: t('footer.downloads'), href: localePath(locale, '/downloads') },
@@ -106,6 +112,33 @@ const year = String(new Date().getFullYear());
       </ul>
     </nav>
   </div>
+  {alternates.length > 0 && (
+    <div class="border-border border-t">
+      {/* Enlaces HTML reales a los 26 idiomas: el selector de la cabecera es un
+          desplegable que solo monta sus enlaces al abrirlo con JS, así que sin
+          esta tira Googlebot no veía ningún `<a href="/es">` en la portada. */}
+      <nav
+        aria-label={t('lang.label')}
+        class="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-1.5 px-6 py-4 text-xs"
+      >
+        {alternates.map((code) => (
+          <a
+            href={localePath(code, path)}
+            hreflang={hreflangCode(code)}
+            lang={code}
+            aria-current={code === locale ? 'page' : undefined}
+            class={
+              code === locale
+                ? 'text-text font-semibold'
+                : 'text-text-muted hover:text-text sytue-focus-ring rounded-sm transition-colors'
+            }
+          >
+            {LOCALE_NAMES[code]}
+          </a>
+        ))}
+      </nav>
+    </div>
+  )}
   <div class="border-border border-t">
     <div class="text-text-muted mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-6 py-4 text-sm">
       {/* Con tope de medida: a todo el ancho del pie eran renglones de 190

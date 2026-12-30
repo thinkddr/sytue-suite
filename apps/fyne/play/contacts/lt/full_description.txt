@@ -1,18 +1,21 @@
 CardDAV kontaktai, bendrinami visoje organizacijoje.
 
-• Bendra adresų knyga visai organizacijai.
-• Importavimas ir eksportavimas vCard formatu.
-• Dublikatų suliejimas neprarandant duomenų.
+• Bendra adresų knyga visoje jūsų organizacijoje su naujausiomis sąveikomis.
+• Importavimas ir eksportavimas vCard ir CSV formatais.
+• Dublikatų suliejimas neprarandant duomenų ir neišsamių kortelių aptikimas.
 • Veikia su bet kuria CardDAV kliento programa.
-• Adresų knygos, įskaitant bendrą jūsų organizacijos adresų knygą.
-• Išsami kortelė: telefonai, el. pašto adresai, adresai, organizacija, gimtadienis, pastabos ir nuotrauka.
-• Žymos ir mėgstamiausi grupavimui ir paieškai.
-• Dublikatų aptikimas ir suliejimas neprarandant duomenų.
-• vCard ir CSV importavimas ir eksportavimas; vieno kontakto eksportavimas.
-• Masiniai veiksmai ir šiukšlinė su atkūrimu.
-• Akimirksnio paieška ir automatinis užbaigimas rašant Mail.
-• Veikia su bet kuria CardDAV kliento programa.
-• Artėjantys gimtadieniai iš adresų knygos, pažymint šio mėnesio.
-• Susitikimo su kontaktu sukūrimas arba kontakto el. pašto adreso kopijavimas neišeinant iš kortelės.
+• Adresų knygos, įskaitant bendrą jūsų organizacijos katalogą ir grupavimą pagal organizaciją.
+• Išsami kortelė: telefonai, el. paštas, adresai, organizacija, gimtadienis, sukaktys, greitieji užrašai su data, ryšiai ir nuotrauka.
+• Naujausių sąveikų skydelis su paskutiniais laiškais ir Calendar įvykiais su tuo asmeniu bei asmenimis iš tos pačios organizacijos.
+• Žymos (kuriamos iš karto žymint), mėgstamiausi ir neseniai peržiūrėti kontaktai.
+• Dublikatų aptikimas ir suliejimas neprarandant duomenų, įspėjimas kuriant, jei asmuo jau yra, ir neišsamių kortelių filtras.
+• vCard ir CSV importavimas bei eksportavimas; kortelės ar nuorodos kopijavimas, dubliavimas, bendrinimas el. paštu arba vieno kontakto eksportavimas.
+• Masiniai veiksmai: atrinktų el. pašto adresų kopijavimas, telefonų peržiūra ar susitikimo planavimas, taip pat šiukšlinė su visišku atkūrimu.
+• Akimirksnio paieška su operatoriais, rikiavimas pagal pavardę ir automatinis užbaigimas rašant Mail bei Calendar.
+• Veikia su bet kuria CardDAV programa.
+• Artėjantys gimtadieniai ir sukaktys iš jūsų adresų knygos su pridėjimu į Calendar vienu spustelėjimu.
+• Pradėkite susitikimą, siųskite SMS arba kopijuokite el. pašto adresą neišeidami iš kortelės.
+• Spustelėjami ryšiai, tiesiogiai atidarantys susietą kontaktą.
+• Pasiekiama be ryšio kompiuteryje ir mobiliuosiuose įrenginiuose, su pasirenkamu sinchronizavimu su Sytue.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

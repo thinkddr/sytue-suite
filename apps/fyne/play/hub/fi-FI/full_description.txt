@@ -5,7 +5,7 @@ Sytue One kokoaa koko työtilasi yhteen sovellukseen. Kirjaudu kerran Sytue ID:l
 • Diapos: esitykset organisaatiosi teemoilla.
 • CertiPDF: lue, merkitse ja allekirjoita PDF-tiedostoja omalla varmenteellasi.
 • Cast: videot, kanavat ja suorat lähetykset.
-• Bases: linkitetyt taulukot asiakkaille, tilauksille tai varastolle.
+• Dashboards: interaktiiviset raportit, ulkoiset tiedot ja linkitetyt taulukot asiakkaille, tilauksille tai varastolle.
 • ERP: organisaatiosi asiakkaat, myynti, laskutus ja kirjanpito.
 
 Mail, Calendar, Notepads, Drive, Photos ja Rooms ovat erillisiä sovelluksia samalla Sytue ID:llä.

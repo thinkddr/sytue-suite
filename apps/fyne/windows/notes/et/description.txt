@@ -1,18 +1,24 @@
-Märkmikud, kuhu mahub kõik: tekst, failid, sündmused, terved dokumendid.
+Märkmikud, päevik, ülesanded ja pliiatsijoonistus — krüptitud ja võrguühenduseta valmis.
 
-• Pesastatud märkmikud vabal lõuendil, veergudes või loendina.
-• Igasugused märkmed: tekst, ülesanded, lingid, failid, Calendari sündmused, Docsi dokumendid.
-• Teie otsustate, mis otsingusse jõuab — ja mis mitte kunagi.
-• Pesastatud märkmikud ikooni ja värviga; kolm paigutust: vaba, veerud ja loend.
-• Kaksteist märkmetüüpi: tekst, ülesanded, lingid, värv, pilt ning viited Drive’ile, Docusele, Calendarile, Roomsile ja teistele märkmetele.
-• Vormindusega redaktor (paks kiri, loendid, lingid), mis salvestab lahkumisel.
-• Sildid, kinnitamine, dubleerimine, teisaldamine märkmike vahel, rühmitamine ja lohistamine lõuendil.
+• Pesastatud märkmikud, päevik, ühtne ülesannete vaade ning vaba, veergude või loendivaade.
+• Rikkalik plokiredaktor, pliiatsijoonistus ning lingid Drive’i, Docuse, Calendari, Roomsi ja teiste märkmetega.
+• Otspunktkrüptimine: teie võti ei lahku kunagi teie seadmest.
+• Võrguühenduseta jäädvustamine ja täielik kontroll selle üle, mis komplekti otsingusse jõuab.
+• Pesastatud märkmikud ikooni, värvi, lemmikute ja arhiiviga; neli vaadet: vaba lõuend, veerud, loend ja silditahvel.
+• Päevik päeva-, nädala- ja kuuvaatega, „Sel päeval“ varasematest aastatest, sisseehitatud Calendari päevakava ja kiirjäädvustuse süntaks.
+• Ühtne ülesannete vaade kõigist märkmikest (ootel, tehtud, tühistatud, edasilükkamine, ülekandmine alamülesannetega) ja korduvad meeldetuletused ka suletud rakenduse korral.
+• Rikkalik plokiredaktor menüüdega „/“ ja „+“: teabekastid, ahendatavad jaotised, olekumärgid, otsused, kuupäevad, veerud, süntaksivärvinguga kood, pildid ja failid.
+• Vabakäejoonistus igas märkmes Apple Pencili, S Peni ja teiste pliiatsitega (survetundlikkus, kustutuskumm ja topeltpuudutus), salvestatud PNG-na muudetavate tõmmetega.
+• Kaksteist märkmetüüpi: tekst, ülesanded, lingid, värv, pilt ja reaalajas viited Drive’ile, Docusele, Calendarile, Roomsile ja teistele märkmetele.
+• Vikistiilis märkmelingid „[[“, mainimised „@“, tagasilingid, tekstisisene Markdown, kiirarvutus „=“, emotikonide valija („:“) ja lohistamispidemed plokkide ümberjärjestamiseks või teisendamiseks.
+• Sorditavad tabelid päiseridade, kokkuvõtete, ühendatud lahtrite ja CSV kopeerimise/kleepimisega, lisaks märkeruudud, mida saab märkida redaktorit avamata.
+• Kirjutamise fookus: lugemislaiuse lüliti, keskendumisrežiim, sõnade eesmärk, sisukord, lugemisaeg, otsing ja asendus märkmes või märkmikus ning kohandatud mallid.
+• Märkmetööriistad: märkmete ühendamine, pealkirjade järgi tükeldamine, märkeruutude ülesanneteks muutmine, versioonide võrdlemine, märkmete kaitsmine ja Markdownina kopeerimine.
 • Nähtavus märkmiku kaupa: privaatne, isiklik, organisatsioon või avalik link.
-• Teie otsustate, millised märkmikud komplekti otsingusse jõuavad.
-• Tagasilingid: millised märkmed sellele viitavad.
-• Terve märkmiku eksport HTML-, PDF-, Markdown- ja muudesse vormingutesse; koopiate import.
-• Märkme jagamine Roomsi kanalisse; märkmete loomine lohistades või kleepides.
-• Tabelid redaktoris ja Markdowni otseteed kirjutamise ajal: „- “, „# “, „> “ ja „```“.
-• Märkme teisaldamine teise märkmikku, üksiku märkme eksport ja märkmiku sortimine soovitud viisil.
+• Otspunktkrüptimine tundlikele märkmikele, mis avaneb sujuvalt Sytue ID-ga, lisaks tegevusetuslukk: Sytue ei saa neid lugeda.
+• Teie otsustate, millised märkmikud jõuavad komplekti otsingusse, koos filtrite ja hiljutiste otsingutega.
+• Terve märkmiku või ühe märkme eksport HTML-, PDF-, Markdown- ja muudesse vormingutesse; varukoopiate import.
+• Märkme jagamine Roomsi kanalisse, märkmete loomine lohistades või kleepides ning märkmike teisaldamine või dubleerimine.
+• Täielik võrguühenduseta jäädvustusjärjekord ja avatud märkmike lugemine.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

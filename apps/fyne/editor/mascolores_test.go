@@ -65,8 +65,8 @@ func TestElCuentagotasCogeElColorDeLaVentana(t *testing.T) {
 		t.Helper()
 		test.Tap(m)
 		test.Tap(m.gotas)
-		g, ok := w.Canvas().Overlays().Top().(*mirilla)
-		if !ok || w.Canvas().Focused() != g {
+		g, ok := w.Canvas().Focused().(*mirilla)
+		if !ok || w.Canvas().Overlays().Top() == nil {
 			t.Fatal("el cuentagotas no ha puesto su mirilla, o no tiene el teclado")
 		}
 		return g
@@ -74,6 +74,12 @@ func TestElCuentagotasCogeElColorDeLaVentana(t *testing.T) {
 	mirar().TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
 	if len(elegidos) != 0 || w.Canvas().Overlays().Top() != nil {
 		t.Fatalf("Escape tenía que quitarla sin elegir: %v", elegidos)
+	}
+	mirar()
+	w.Canvas().Unfocus()
+	w.Canvas().OnTypedKey()(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if len(elegidos) != 0 || w.Canvas().Overlays().Top() != nil {
+		t.Fatalf("Escape sin foco tenía que quitarla sin elegir: %v", elegidos)
 	}
 	en := fyne.NewPos(320, 330)
 	mirar().Tapped(&fyne.PointEvent{Position: en, AbsolutePosition: en})

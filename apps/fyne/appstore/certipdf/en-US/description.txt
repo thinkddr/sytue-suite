@@ -1,17 +1,21 @@
-PDF, start to finish, in your browser.
+PDF, start to finish, in your browser and native apps.
 
-• Highlight, underline, comment and draw on the document.
-• Forms: fill in fields or create your own.
-• Merge, extract, rotate, number and watermark.
-• Signature panel, permanent redaction and password-protected documents.
-• A fast viewer with outline, thumbnails, search and zoom to page or width.
-• Annotations: highlight, underline, strike through, comment, draw, shapes, arrows and stamps.
-• Text boxes, measurements and area snapshots.
-• Forms: fill in existing fields or add your own.
-• Document signature panel.
-• Permanent redaction: what you mark disappears from the file, not just from view.
-• Pages: merge, extract, delete, rotate, number (Bates too), headers and footers.
-• Watermark, background and editable metadata.
-• Password-protected documents and permissions.
+• Read comfortably, highlight, comment, draw, measure and compare documents.
+• Sign with your certificate, request external signatures and verify revocation.
+• Visual page organiser: merge, split, interleave, booklet, crop and watermark.
+• Forms, permanent redaction, OCR, passwords and full on-device vault support.
+• Fast viewer with outline, thumbnails, highlighted search, back-to-spot, resume where you left off, dark and sepia paper modes, auto-scroll and presentation mode.
+• Annotations: highlight, underline, strike through, threaded comments, freehand draw, shapes, arrows, custom stamps, and stroke/fill/opacity controls.
+• Text boxes, distance/area measurements, area snapshots and image extraction.
+• Forms: fill in existing fields or create and edit your own.
+• Digital signatures: sign with your system certificate (including qualified seals) and request signatures from people inside or outside your organisation.
+• Signature verification panel with optional OCSP/CRL revocation checks and EU Trusted List support.
+• Permanent redaction: what you mark disappears from the file itself, not just from view.
+• Visual page organiser: merge, split into files, extract, delete, reorder, rotate, interleave, split double pages, multi-up and booklet layout.
+• Visual cropping or automatic white-margin trim, page numbering (including Bates), headers, footers, watermarks, backgrounds and editable metadata.
+• Side-by-side comparison of two PDFs and selective printing of chosen pages.
+• OCR text layer to make scanned PDFs searchable (when Sytue AI is enabled by your organisation).
+• Password-protected documents and granular permissions.
+• Full on-device support for PDFs stored in your encrypted Drive vault: protect, redact, sign, compare and certify without leaving your device.
 
 Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

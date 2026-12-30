@@ -1,16 +1,20 @@
 Povejte zgodbo; diapozitiv drži korak.
 
-• Teme predstavitev z identiteto vaše organizacije.
-• Pogled predavatelja z opombami in naslednjim diapozitivom.
-• Slike, oblike, grafikoni in SmartArt.
+• Lastne teme, postavitve in matrice diapozitivov z identiteto vaše organizacije.
+• Pogled predavatelja z opombami, laserskim kazalnikom, pisalom v živo in oddajanjem prek Cast.
+• 62 oblik, združevanje vektorjev po meri, učinki, grafikoni, SmartArt in enačbe.
 • Izvoz v ODP, PPTX in PDF; odpiranje datotek PowerPoint.
-• Teme in palete v skladu z blagovno znamko vaše organizacije.
-• Platno z oblikami, slikami, grafikoni, SmartArt in povezovalniki.
-• Predstavitev na celotnem zaslonu s pogledom predavatelja in opombami.
-• Sodelovanje v realnem času s prisotnostjo in komentarji.
-• Diapozitivi z ozadji, plakati in postavitvami.
-• Izvoz v ODP, PPTX in PDF.
-• Odpiranje datotek PowerPoint iz Drive.
-• Samodejno shranjevanje z različicami.
+• Lastne teme in palete z blagovno znamko vaše organizacije, prilagojene postavitve, urejanje matrice diapozitivov in opozorila o kontrastu.
+• 62 oblik Office z rumenimi ročicami, združevanje oblik po meri in prostoročno risanje, prelivi, SmartArt, grafikoni, povezovalniki in enačbe.
+• Vizualni učinki na oblikah, slikah in besedilu: zunanje in notranje sence, sij, mehki robovi, odsev, posnetje, učinki besedila, obrezovanje/zamenjava slik ter svetlost/kontrast/prebarvanje.
+• Galerija 24 slogov tabel, poimenovani razdelki v traku diapozitivov, pogled orisa in ponovna uporaba diapozitivov iz drugih predstavitev z razdelki in komentarji.
+• Vdelani video in zvok z obrezovanjem v aplikaciji, večjezični podnapisi WebVTT in glasovno pripovedovanje po diapozitivih.
+• Prilagojene predstavitve, vaja časovnih intervalov, animacije in prehodi (brisanje, prekrivanje, odkrivanje, razdelitev, okvir) s trajanjem in zakasnitvijo.
+• Predstavljajte v živo prek Sytue Cast, z načrtovanjem prenosa in sinhronizacijo aktivnega diapozitiva.
+• Sodelovanje v realnem času s prisotnostjo, komentarji, pripetimi diapozitivu, razveljavitvijo/ponovitvijo v celotni predstavitvi in klici neposredno iz predstavitve.
+• Zaščitite diapozitive, predmete ali matrico diapozitivov pred urejanjem, z geslom ali brez njega.
+• Preverjanje dostopnosti za diapozitive in matrico, iskanje in zamenjava v opombah govorca ter tiskanje izročkov ali strani z opombami.
+• Izvoz v ODP, PPTX in PDF; odpiranje datotek PowerPoint in Impress iz Drive.
+• Samodejno shranjevanje s popolno zgodovino različic.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

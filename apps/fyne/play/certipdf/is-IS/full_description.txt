@@ -1,17 +1,21 @@
-PDF frá upphafi til enda, í vafranum þínum.
+PDF frá upphafi til enda, í vafranum þínum og innbyggðu forritunum.
 
-• Auðkenndu, undirstrikaðu, skrifaðu athugasemdir og teiknaðu á skjalið.
-• Eyðublöð: fylltu út reiti eða búðu til þína eigin.
-• Sameinaðu, taktu út, snúðu, tölusettu og settu vatnsmerki.
-• Undirskriftaspjald, varanleg yfirstrikun og lykilorðsvarin skjöl.
-• Hraðvirkur skoðari með efnisyfirliti, smámyndum, leit og aðdrætti að síðu eða breidd.
-• Athugasemdir: auðkenna, undirstrika, yfirstrika, skrifa athugasemdir, teikna, form, örvar og stimplar.
-• Textareitir, mælingar og skjámyndir af svæðum.
-• Eyðublöð: fylltu út reiti sem fyrir eru eða bættu við þínum eigin.
-• Spjald til að undirrita skjöl.
-• Varanleg yfirstrikun: það sem þú merkir hverfur úr skránni, ekki bara úr yfirlitinu.
-• Síður: sameina, taka út, eyða, snúa, tölusetja (líka Bates), síðuhausar og síðufætur.
-• Vatnsmerki, bakgrunnur og lýsigögn sem hægt er að breyta.
-• Lykilorðsvarin skjöl og heimildir.
+• Lestu þægilega, auðkenndu, skráðu athugasemdir, teiknaðu, mældu og berðu saman.
+• Undirritaðu með skilríki þínu, biddu um ytri undirskriftir og sannreyndu afturköllun.
+• Sjónræn síðuskipulagning: sameina, skipta, flétta, bæklingur, skera og vatnsmerki.
+• Eyðublöð, varanleg yfirstrikun, OCR, lykilorð og fullur stuðningur við hvelfinguna.
+• Hraður skoðari með efnisyfirliti, smámyndum, auðkenndri leit, aftur á fyrri stað, halda áfram þar sem frá var horfið, dökkum og sepíapappír, sjálfvirku skruni og kynningarham.
+• Athugasemdir: auðkenna, undirstrika, strika yfir, athugasemdaþræðir, fríhendisteikning, form, örvar, eigin stimplar og stýringar á línu, fyllingu og gagnsæi.
+• Textareitir, fjarlægðar- og flatarmálsmælingar, svæðisskjáskot og útdráttur mynda.
+• Eyðublöð: fylltu út fyrirliggjandi reiti eða búðu til og breyttu þínum eigin.
+• Stafrænar undirskriftir: undirritaðu með kerfisskilríki þínu (þar á meðal fullgilt innsigli) og biddu um undirskriftir innan eða utan fyrirtækisins.
+• Sannprófunarspjald undirskrifta með valfrjálsri OCSP/CRL-afturköllunarkönnun og stuðningi við traustlista ESB.
+• Varanleg yfirstrikun: það sem þú merkir hverfur úr skránni sjálfri, ekki bara úr sýninni.
+• Sjónræn síðuskipulagning: sameina, skipta í skrár, taka út, eyða, endurraða, snúa, flétta, kljúfa opnur, margar síður á blað og bæklingaumbrot.
+• Sjónrænn skurður eða sjálfvirk fjarlæging hvítra spássía, síðutölusetning (einnig Bates), hausar, fætur, vatnsmerki, bakgrunnar og breytanleg lýsigögn.
+• Samanburður tveggja PDF-skjala hlið við hlið og valin prentun tiltekinna síðna.
+• OCR-textalag til að gera skönnuð PDF leitanleg (þegar fyrirtækið þitt virkjar Sytue AI).
+• Lykilorðsvarin skjöl og fínkornaðar heimildir.
+• Fullur stuðningur í tækinu fyrir PDF í dulkóðuðu Drive-hvelfingunni þinni: vernda, strika út, undirrita, bera saman og votta án þess að fara úr tækinu.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

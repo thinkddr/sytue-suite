@@ -266,11 +266,11 @@ const SIGLAS: Record<string, string[]> = {
   calendar: ["CalDAV", "ICS"],
   contacts: ["CardDAV", "CSV", "vCard"],
   notes: ["notes", "HTML", "PDF"],
-  photos: ["EXIF", "album"],
+  photos: ["EXIF", "album", "editor", "LUT"],
   rooms: ["chat", "video", "meeting"],
   cast: ["video", "live", "streaming"],
   erp: ["ERP", "invoicing", "accounting"],
-  bases: ["database", "CSV", "JSON"],
+  bases: ["database", "SQL", "CSV", "JSON"],
 };
 
 // `corta`: candidatas por orden; vale la primera que quepa en los 80 de Play en ESE idioma.
@@ -295,58 +295,61 @@ const FICHAS: Record<string, Ficha> = {
   hub: {
     producto: "one",
     corta: ["product.one.blurb", "product.one.tagline"],
-    claves: [...pp("one", [2]), ...pf("one", 8, [4])],
+    claves: [...pp("one", [2]), ...pf("one", 11, [4])],
   },
   mail: {
     producto: "mail",
     corta: ["product.mail.tagline"],
-    claves: [...pp("mail"), ...pf("mail", 12, [12])],
+    claves: [...pp("mail"), ...pf("mail", 16, [16])],
   },
   drive: {
     producto: "drive",
     corta: ["product.drive.tagline"],
-    claves: [...pp("drive"), ...pf("drive", 10, [2, 9])],
+    claves: [...pp("drive"), ...pf("drive", 14, [2, 12])],
   },
+  // La lectura en voz alta (f10) es solo de la web en móviles.
   docus: {
     producto: "docs",
-    corta: ["product.docs.p1", "product.docs.standard"],
-    entrada: "product.docs.standard",
-    claves: [...pp("docs", [1, 2, 3]), ...pf("docs", 11)],
+    corta: ["product.docs.blurb", "product.docs.p1", "product.docs.standard"],
+    entrada: "product.docs.tagline",
+    claves: [...pp("docs"), ...pf("docs", 15, [10])],
   },
+  // f4 menciona el atajo de teclado Ctrl+Q (p1 ya cubre Análisis rápido).
   calcus: {
     producto: "sheets",
     corta: ["product.sheets.blurb", "product.sheets.tagline"],
-    entrada: "product.sheets.tagline",
-    claves: [...pp("sheets"), ...pf("sheets", 10)],
+    claves: [...pp("sheets"), ...pf("sheets", 14, [4])],
   },
+  // f6 menciona atajos de teclado L/D/E/G (p2 ya cubre vista de presentador, láser y lápiz).
   diapos: {
     producto: "slides",
     corta: ["product.slides.blurb", "product.slides.tagline"],
-    entrada: "product.slides.tagline",
-    claves: [...pp("slides"), ...pf("slides", 8)],
+    claves: [...pp("slides"), ...pf("slides", 13, [6])],
   },
-  // «en tu navegador» (tagline) y la lectura en voz alta (f10) son de la web.
+  // La lectura en voz alta (f13) es de la web.
   certipdf: {
     producto: "pdf",
     corta: ["product.pdf.blurb", "product.pdf.p1"],
-    claves: [...pp("pdf"), ...pf("pdf", 10, [10])],
+    claves: [...pp("pdf"), ...pf("pdf", 14, [13])],
   },
   calendar: {
     producto: "calendar",
     corta: ["product.calendar.tagline"],
-    claves: [...pp("calendar"), ...pf("calendar", 11)],
+    claves: [...pp("calendar"), ...pf("calendar", 14)],
   },
   contacts: {
     producto: "contacts",
     corta: ["product.contacts.tagline"],
-    claves: [...pp("contacts"), ...pf("contacts", 10)],
+    claves: [...pp("contacts"), ...pf("contacts", 13)],
   },
-  // p3 y f6: el cifrado ocurre «en tu navegador»; en la app es en la app, y la clave no lo dice.
   notes: {
     producto: "notes",
     corta: ["product.notes.tagline"],
-    claves: [...pp("notes", [3]), ...pf("notes", 12, [6])],
+    claves: [...pp("notes"), ...pf("notes", 16)],
   },
+  // Las 20 claves f1..f20 juntas superan los 4000 caracteres de Play/App Store en idiomas
+  // largos (lituano, griego, francés): p1 y p4 cubren cronología, álbumes, motor por receta
+  // e historial ramificado/instantáneas, y f3,f5,f7..f18 detallan todo el editor.
   photos: {
     producto: "photos",
     corta: [
@@ -354,19 +357,19 @@ const FICHAS: Record<string, Ficha> = {
       "product.photos.blurb",
       "product.photos.p4",
     ],
-    claves: [...pp("photos"), ...pf("photos", 12, [3, 5])],
+    claves: [...pp("photos"), ...pf("photos", 20, [1, 2, 4, 6, 19, 20])],
   },
-  // Sin Ctrl+G (f13). El adaptador de contenido cifrado no implementa búsqueda
-  // (p4/f11), programados (f5) ni comandos remotos/votos de tarjetas (f6). f7
+  // Sin Ctrl+G (f15). El adaptador de contenido cifrado no implementa búsqueda
+  // (p4/f13), programados (f6) ni comandos remotos/votos de tarjetas (f7). f8
   // promete pantalla y grabación en todos los destinos: iOS no tiene ReplayKit
   // y una llamada cifrada no admite la grabación del servidor. p2 cubre la llamada.
   rooms: {
     producto: "rooms",
     corta: ["product.rooms.tagline", "product.rooms.blurb", "product.rooms.p1"],
-    claves: [...pp("rooms", [4]), ...pf("rooms", 13, [5, 6, 7, 11, 13])],
+    claves: [...pp("rooms", [4]), ...pf("rooms", 16, [6, 7, 8, 13, 15])],
   },
   // En el teléfono se ve la versión WebM de 720p, no el HLS adaptativo que elige el
-  // navegador (f2), y el reproductor incrustable con oEmbed es de la web (f9; ADR 0061:
+  // navegador (f3), y el reproductor incrustable con oEmbed es de la web (f12; ADR 0061:
   // «la única excepción es el incrustado»).
   cast: {
     producto: "cast",
@@ -376,16 +379,16 @@ const FICHAS: Record<string, Ficha> = {
       "product.cast.p1",
       "product.cast.p2",
     ],
-    claves: [...pp("cast"), ...pf("cast", 11, [2, 9])],
+    claves: [...pp("cast"), ...pf("cast", 14, [3, 12])],
   },
   erp: {
     producto: "erp",
     corta: ["product.erp.tagline", "product.erp.blurb"],
-    entrada: "product.erp.blurb",
-    claves: [...pp("erp"), ...pf("erp", 10)],
+    claves: [...pp("erp"), ...pf("erp", 14)],
   },
-  // f3 habla del teclado y del lector de pantalla de la web; f5, de importar un CSV, y
-  // f6, del registro de cambios: la app exporta pero no importa, y no enseña el registro.
+  // En nativo todavía son solo web el editor de informes 16:9 (p1, f3, f4), el asistente de
+  // orígenes externos (p2, f5), los formularios públicos y scripts (p3, f7), los atajos de
+  // rejilla de teclado (f8) y la creación de tabla nueva desde CSV (f11).
   bases: {
     producto: "bases",
     corta: [
@@ -395,8 +398,7 @@ const FICHAS: Record<string, Ficha> = {
       "product.bases.p3",
       "product.bases.p2",
     ],
-    entrada: "product.bases.tagline",
-    claves: [...pp("bases"), ...pf("bases", 6, [3, 5, 6])],
+    claves: [...pp("bases", [1, 2, 3]), ...pf("bases", 12, [3, 4, 5, 7, 8, 11])],
   },
 };
 
@@ -477,6 +479,10 @@ for (const [suite, play] of Object.entries(IDIOMAS)) {
       const fHub = join(APPSTORE, app, apple, "description.txt");
       if (existsSync(fHub)) larga = readFileSync(fHub, "utf8").trim();
     }
+    if ([...larga].length > 4000)
+      throw new Error(
+        `${suite}/${app}: la descripción larga supera los 4000 caracteres (${[...larga].length})`,
+      );
     writeFileSync(join(dir, "title.txt"), nombreApple(app) + "\n");
     writeFileSync(join(dir, "short_description.txt"), corta + "\n");
     writeFileSync(join(dir, "full_description.txt"), larga + "\n");

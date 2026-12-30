@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const hr: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Preskoči na sadržaj',
+  'nav.office': 'Uredski paket',
+  'nav.breadcrumb': 'Putanja navigacije',
   'nav.products': 'Proizvodi',
   'nav.sovereignty': 'Suverenost',
   'nav.standards': 'Otvoreni standardi',
   'nav.pricing': 'Cijene',
+  'footer.office': 'Europski uredski paket',
   'footer.pricing': 'Cijene',
   'home.pricing.title': 'Tri plana, cijeli paket',
   'home.pricing.body':
@@ -53,6 +57,8 @@ export const hr: AppCatalog<typeof en> = {
   'cta.start': 'Započnite besplatno',
   'cta.signIn': 'Prijava',
   'cta.seeSuite': 'Pogledajte paket',
+
+  // --- Portada -----------------------------------------------------------
   'meta.home.title': 'Sytue One — Suvereni europski paket za produktivnost',
   'meta.home.description':
     'Sytue One: suvereni europski paket za produktivnost. Identitet, e-pošta, datoteke, dokumenti, kalendar i chat, 100 % u EU-u i izgrađeni na otvorenim standardima.',
@@ -96,7 +102,7 @@ export const hr: AppCatalog<typeof en> = {
     'Cijela infrastruktura u EU-u: Scaleway (fr-par / nl-ams) i vlastita zona u Madridu. Bez američkih pružatelja za osobne podatke.',
   'home.sovereignty.gdpr.title': 'Usklađenost s GDPR-om',
   'home.sovereignty.gdpr.body':
-    'Ugovor o obradi, evidencija aktivnosti obrade, postupak za zahtjeve ispitanika i rokovi čuvanja. Šifrirano u prijenosu (TLS 1.3) i u mirovanju.',
+    'Ugovor o obradi, evidencija obrade, postupak za zahtjeve ispitanika i rokovi čuvanja. Šifrirano u prijenosu (TLS 1.3), u mirovanju i uz neobavezni sveobuhvatno šifrirani postkvantni trezor.',
   'home.sovereignty.lockin.title': 'Bez vezivanja uz dobavljača',
   'home.sovereignty.lockin.body':
     'Izgrađeno na otvorenim standardima: OIDC, JMAP, CalDAV, CardDAV i WebDAV. Vaši podaci ostaju prenosivi.',
@@ -109,23 +115,24 @@ export const hr: AppCatalog<typeof en> = {
     'Započnite sa svojom organizacijom već danas. Potpomognuta migracija s Google Workspacea ili Microsofta 365.',
   'home.cta.primary': 'Stvori organizaciju',
   'home.cta.secondary': 'Obratite se prodaji',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Saznajte više',
   'product.mail.blurb': 'Privatna, europska e-pošta preko JMAP-a — bez praćenja i bez oglasa.',
   'product.drive.blurb': 'Datoteke i suradnja pod vašim vlastitim brendom.',
-  'product.docs.blurb':
-    'Dokumenti, proračunske tablice i prezentacije sa zajedničkim uređivanjem u stvarnom vremenu.',
+  'product.docs.blurb': 'Zajednički dokumenti sa stilovima, crtežima, referencama i izvozom u PDF.',
   'product.calendar.blurb': 'Kalendar CalDAV povezan s ostatkom paketa.',
   'product.contacts.blurb': 'Kontakti CardDAV, dijeljeni u cijeloj vašoj organizaciji.',
   'product.notes.blurb':
-    'Bilježnice u koje stane sve: tekst, datoteke, događaji, cijeli dokumenti.',
+    'Bilježnice, dnevnik, zadaci i crtanje olovkom — šifrirano i bez interneta.',
   'product.photos.blurb':
-    'Galerija i uređivač fotografija: izvornici u Driveu, izmjene kao recept.',
-  'product.rooms.blurb': 'Kanali, poruke i timski videopozivi na jednom mjestu.',
+    'Galerija fotografija i nedestruktivni uređivač sa slojevima i vektorima.',
+  'product.rooms.blurb': 'Šifrirani kanali, poruke i timski videopozivi na jednom mjestu.',
   'product.cast.blurb':
     'Video na zahtjev i prijenos uživo: prenesite, emitirajte i dijelite, u EU-u.',
   'product.pages.blurb':
     'Web-stranice i web-trgovine za vaše poslovanje, oblikovane po vašoj mjeri i objavljene u EU-u.',
-  'product.bases.blurb': 'Zajedničke relacijske tablice za klijente, narudžbe ili zalihe, u EU.',
+  'product.bases.blurb': 'Interaktivna izvješća, vanjski podaci i zajedničke tablice, u EU-u.',
   'product.cloud.blurb': 'Platforma za implementaciju i upravljane podatke u EU-u.',
   'product.id.blurb': 'Jedan identitet (SSO + MFA) uz Sytue ID.',
   'product.one.blurb':
@@ -137,6 +144,8 @@ export const hr: AppCatalog<typeof en> = {
   'product.console.blurb': 'Administracija organizacije: ljudi, pristup, usklađenost i revizija.',
   'product.erp.blurb':
     'Dvadeset i četiri modula i dvojno knjigovodstvo koje baza podataka ne dopušta izbaciti iz ravnoteže.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'Cijeli paket',
   'productPage.features': 'Sve što {name} može',
   'productPage.featuresPlanned': 'Što će {name} moći',
@@ -151,50 +160,61 @@ export const hr: AppCatalog<typeof en> = {
     'Uključeno u Sytue One: jedan identitet (Sytue ID) i jedna registracija daju pristup svim proizvodima. Podaci 100 % u EU-u (Scaleway) i prenosivi zahvaljujući otvorenim standardima.',
   'product.mail.tagline': 'Privatna, europska e-pošta bez praćenja i bez oglasa.',
   'product.mail.standard': 'JMAP (otvoreni standard)',
-  'product.mail.p1': 'Brza ulazna pošta s nitima, oznakama, filtrima i pretraživanjem.',
-  'product.mail.p2': 'Prilaganje datoteka izravno iz Sytue Drivea.',
-  'product.mail.p3': 'Pretvaranje e-poruke u događaj u Calendaru.',
+  'product.mail.p1':
+    'Brza ulazna pošta s nitima, oznakama, filtrima, odgodom i spremljenim pretraživanjima.',
+  'product.mail.p2': 'Povežite vanjske račune (Gmail, Outlook, Yahoo, iCloud, IMAP i POP3).',
+  'product.mail.p3':
+    'Neobavezni postkvantni šifrirani trezor, privici iz Drivea i veze s Calendarom.',
   'product.mail.p4':
     'Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.',
   'product.drive.tagline': 'Vaše datoteke i suradnja pod brendom vaše organizacije.',
   'product.drive.standard': 'WebDAV (otvoreni standard)',
   'product.drive.p1':
     'Prijenos, organizacija i dijeljenje uz kontrolirane poveznice (dopuštenja i istek).',
-  'product.drive.p2': 'Pretpregled dokumenata i slika izravno na stranici.',
-  'product.drive.p3': 'Prilaganje u Mailu bez dupliciranja datoteke.',
-  'product.drive.p4': 'Pohrana na S3 u europskim regijama.',
+  'product.drive.p2': 'Postkvantni šifrirani trezor na klijentu, otključan vašim Sytue ID-om.',
+  'product.drive.p3': 'Povežite vanjsku pohranu: Google Drive, OneDrive, S3, WebDAV ili svoj NAS.',
+  'product.drive.p4':
+    'Pohrana na S3 u europskim regijama, s ugrađenim preglednicima i PDF alatima.',
   'product.docs.tagline':
-    'Dokumenti, proračunske tablice i prezentacije sa zajedničkim uređivanjem u stvarnom vremenu.',
-  'product.docs.standard': 'Zajedničko uređivanje u stvarnom vremenu',
-  'product.docs.p1': 'Pišite zajedno, uz prisutnost uživo i trenutačne promjene.',
-  'product.docs.p2': 'Proračunske tablice s formulama i uvjetnim oblikovanjem.',
-  'product.docs.p3': 'Prezentacije s vašim brendom.',
-  'product.docs.p4': 'Sve spremljeno u vašem europskom Driveu.',
+    'Dokumenti sa zajedničkim uređivanjem u stvarnom vremenu, potpunim prijelomom i otvorenim formatima.',
+  'product.docs.standard': 'Formati ODF/OOXML i zajedničko uređivanje u stvarnom vremenu',
+  'product.docs.p1': 'Pišite zajedno, uz prisutnost uživo, komentare u nitima i praćenje promjena.',
+  'product.docs.p2': 'Vlastiti stilovi, odjeljci stranica, jednadžbe, crteži i reference.',
+  'product.docs.p3': 'Predlošci organizacije, teme brenda i pristupačni izvoz u PDF/UA-1.',
+  'product.docs.p4': 'Otvarajte datoteke Word i OpenDocument; sve se sprema u vaš europski Drive.',
   'product.calendar.tagline': 'Vaš kalendar, povezan s ostatkom paketa.',
   'product.calendar.standard': 'CalDAV (otvoreni standard)',
-  'product.calendar.p1': 'Prikazi dana, tjedna i mjeseca.',
-  'product.calendar.p2': 'Ponavljajući događaji i podsjetnici.',
-  'product.calendar.p3': 'Stvaranje događaja izravno iz e-poruke u Mailu.',
+  'product.calendar.p1':
+    'Prikazi dana, više dana po izboru, tjedna, mjeseca i rasporeda s drugom vremenskom zonom.',
+  'product.calendar.p2':
+    'Ponavljajući događaji, upozorenja na preklapanja, dijeljena dostupnost i izvorni podsjetnici.',
+  'product.calendar.p3': 'Stvarajte događaje izravno iz e-poruke u Mailu ili iz bilješke.',
   'product.calendar.p4': 'Radi sa svakim klijentom CalDAV.',
   'product.contacts.tagline': 'Kontakti vaše organizacije, dijeljeni i prenosivi.',
   'product.contacts.standard': 'CardDAV (otvoreni standard)',
-  'product.contacts.p1': 'Zajednički adresar za cijelu organizaciju.',
-  'product.contacts.p2': 'Uvoz i izvoz u formatu vCard.',
-  'product.contacts.p3': 'Spajanje duplikata bez gubitka podataka.',
+  'product.contacts.p1':
+    'Zajednički adresar u cijeloj vašoj organizaciji, s nedavnim interakcijama.',
+  'product.contacts.p2': 'Uvoz i izvoz u formatima vCard i CSV.',
+  'product.contacts.p3': 'Spajanje duplikata bez gubitka podataka i otkrivanje nepotpunih kartica.',
   'product.contacts.p4': 'Radi sa svakim klijentom CardDAV.',
   'product.notes.tagline': 'Sve što želite sačuvati, na jednom mjestu i u vašim rukama.',
   'product.notes.standard': 'Vlastiti model na otvorenim standardima (vlastiti REST API)',
-  'product.notes.p1': 'Ugniježđene bilježnice na slobodnom platnu, u stupcima ili kao popis.',
+  'product.notes.p1':
+    'Ugniježđene bilježnice, dnevnik, objedinjeni zadaci i slobodni, stupčasti ili popisni prikaz.',
   'product.notes.p2':
-    'Bilješke svih vrsta: tekst, zadaci, poveznice, datoteke, događaji iz Calendara, dokumenti iz Docsa.',
-  'product.notes.p3': 'Sveobuhvatno šifriranje: zaporka nikad ne napušta vaš preglednik.',
-  'product.notes.p4': 'Vi odlučujete što ulazi u pretraživanje — i što nikad.',
+    'Blokovni uređivač, crtanje olovkom i poveznice na Drive, Docus, Calendar, Rooms i druge bilješke.',
+  'product.notes.p3': 'Sveobuhvatno šifriranje: vaš ključ nikad ne napušta vaš uređaj.',
+  'product.notes.p4':
+    'Bilježenje bez interneta i potpuna kontrola nad time što ulazi u pretraživanje paketa.',
   'product.rooms.tagline': 'Kanali, poruke i timski videopozivi, objedinjeni.',
-  'product.rooms.standard': 'Poruke i pozivi u stvarnom vremenu',
-  'product.rooms.p1': 'Kanali po timu ili projektu.',
-  'product.rooms.p2': 'Videopoziv ugrađen u svaki kanal.',
-  'product.rooms.p3': 'Spominjanja i obavijesti objedinjeni u cijelom paketu.',
-  'product.rooms.p4': 'Pretraživa povijest s bilo kojeg mjesta u Sytue Oneu.',
+  'product.rooms.standard': 'Sveobuhvatno šifrirane poruke (Matrix) i pozivi WebRTC (LiveKit)',
+  'product.rooms.p1':
+    'Sveobuhvatno šifrirani kanali, izravne poruke i razgovori među organizacijama.',
+  'product.rooms.p2': 'Videopozivi i glasovne poruke ugrađeni u svaki kanal.',
+  'product.rooms.p3':
+    'Spominjanja, podsjetnici, spremljeni odgovori i objedinjene obavijesti paketa.',
+  'product.rooms.p4':
+    'Pretraživa povijest, čitanje bez interneta i integracija s Driveom u cijelom Sytue Oneu.',
   'product.cloud.p4': 'Prilagođene domene s automatskim TLS-om.',
   'product.cloud.p3': 'Upravljana pohrana S3 i funkcije.',
   'product.cloud.p2': 'Baza podataka Postgres s automatskim REST API-jem.',
@@ -203,259 +223,447 @@ export const hr: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Vaš kod implementiran i podaci upravljani u Europskoj uniji.',
   'product.id.tagline': 'Jedan identitet za cijeli paket. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (otvoreni standard)',
-  'product.id.p1': 'Jedinstvena prijava u sve proizvode.',
-  'product.id.p2': 'MFA i pristupni ključevi (WebAuthn).',
-  'product.id.p3': 'Automatska dodjela pristupa (SCIM) iz vašeg imenika.',
-  'product.id.p4': 'Profil i sigurnost na jednom mjestu.',
+  'product.id.p1': 'Jedinstvena prijava u sve proizvode — otključava i šifrirani trezor.',
+  'product.id.p2':
+    'Pristupni ključevi (WebAuthn), TOTP MFA i prijava s potvrđenim brojem mobitela.',
+  'product.id.p3': 'Automatska dodjela pristupa (SCIM) i federacija SAML iz vašeg imenika.',
+  'product.id.p4': 'Profil, sesije, samoposlužni izvoz podataka i nadzor računa na jednom mjestu.',
   'product.one.tagline': 'Cijeli Sytue One na jedan klik, kroz ista vrata.',
   'product.one.standard': 'Jedna prijava (Sytue ID) za cijeli paket',
-  'product.one.p1': 'Pokretač sa svim vašim aplikacijama i onima koje poveže vaša organizacija.',
-  'product.one.p2': 'Pretraživanje cijelog paketa (⌘K) s bilo kojeg zaslona.',
+  'product.one.p1':
+    'Prilagodljivi pokretač s vašim aplikacijama, brojem nepročitanih i povezanim alatima.',
+  'product.one.p2': 'Pretraživanje cijelog paketa i paleta naredbi (⌘K) s filtrima i kalkulatorom.',
   'product.one.p3':
-    'Današnji raspored i nepročitana pošta na naslovnici, uz nedavne aktivnosti u paketu i vaše obavijesti.',
-  'product.one.p4': 'Povežite svoje uređaje i preuzmite izvorne aplikacije.',
+    'Današnji sastanci s izravnim pristupom, nepročitana pošta, svjetski satovi, kvota i nedavni rad.',
+  'product.one.p4':
+    'Izvorne aplikacije za računalo i mobitel koje rade i bez interneta i bez računa.',
   'product.sheets.tagline': 'Brojke koje imaju smisla, u tablici koja radi s vama.',
   'product.sheets.standard': 'Formati ODF/OOXML i zajedničko uređivanje u stvarnom vremenu',
-  'product.sheets.p1': 'Formule, uvjetno oblikovanje i provjera valjanosti podataka.',
-  'product.sheets.p2': 'Uvezite vanjske podatke i postavljajte upite bez napuštanja tablice.',
-  'product.sheets.p3': 'Grafikoni, minigrafikoni, rezači i tablice podataka.',
-  'product.sheets.p4': 'Izvoz u ODS i XLSX; otvaranje datoteka programa Excel.',
+  'product.sheets.p1':
+    'Više od 850 formula, upravljanje nazivima, brza analiza i revizija formula.',
+  'product.sheets.p2':
+    'Uvezite i transformirajte vanjske podatke iz SQL baza, API-ja i Sytue Dashboardsa.',
+  'product.sheets.p3':
+    'Napredne zaokretne tablice, vremenske crte, rezači i više od 15 vrsta grafikona.',
+  'product.sheets.p4': 'Izvoz u ODS, XLSX i PDF; otvaranje datoteka programa Excel.',
   'product.slides.tagline': 'Ispričajte priču; slajd prati tempo.',
   'product.slides.standard': 'Formati ODF/OOXML i zajedničko uređivanje u stvarnom vremenu',
-  'product.slides.p1': 'Teme prezentacija s identitetom vaše organizacije.',
-  'product.slides.p2': 'Prikaz za izlagača s bilješkama i sljedećim slajdom.',
-  'product.slides.p3': 'Slike, oblici, grafikoni i SmartArt.',
+  'product.slides.p1':
+    'Vlastite teme, rasporedi i matrice slajdova s identitetom vaše organizacije.',
+  'product.slides.p2':
+    'Prikaz za izlagača s bilješkama, laserskim pokazivačem, olovkom uživo i emitiranjem preko Casta.',
+  'product.slides.p3':
+    '62 oblika, prilagođeno spajanje vektora, efekti, grafikoni, SmartArt i jednadžbe.',
   'product.slides.p4': 'Izvoz u ODP, PPTX i PDF; otvaranje datoteka programa PowerPoint.',
-  'product.pdf.tagline': 'PDF od početka do kraja, u vašem pregledniku.',
-  'product.pdf.standard': 'PDF (ISO 32000) sa standardnim bilješkama i obrascima',
-  'product.pdf.p1': 'Isticanje, podcrtavanje, komentari i crtanje po dokumentu.',
-  'product.pdf.p2': 'Obrasci: ispunjavanje polja ili izrada vlastitih.',
-  'product.pdf.p3': 'Spajanje, izdvajanje, zakretanje, numeriranje i vodeni žig.',
-  'product.pdf.p4': 'Ploča s potpisima, trajno zatamnjivanje i dokumenti zaštićeni zaporkom.',
+  'product.pdf.tagline': 'PDF od početka do kraja, u vašem pregledniku i izvornim aplikacijama.',
+  'product.pdf.standard': 'PDF (ISO 32000) sa standardnim bilješkama, obrascima i potpisima eIDAS',
+  'product.pdf.p1':
+    'Čitajte ugodno, ističite, komentirajte, crtajte, mjerite i uspoređujte dokumente.',
+  'product.pdf.p2':
+    'Potpisujte vlastitim certifikatom, zatražite vanjske potpise i provjerite opoziv.',
+  'product.pdf.p3':
+    'Vizualni organizator stranica: spajanje, dijeljenje, preplitanje, knjižica, obrezivanje i vodeni žig.',
+  'product.pdf.p4':
+    'Obrasci, trajno zatamnjivanje, OCR, zaporke i potpuna podrška za trezor na uređaju.',
   'product.console.tagline': 'Upravljajte paketom s jednog zaslona.',
   'product.console.standard': 'SCIM, SAML i OpenID Connect (otvoreni standardi)',
-  'product.console.p1': 'Osobe, grupe (i dinamičke) i uloge.',
-  'product.console.p2': 'SSO s vašim pružateljem i dodjela pristupa putem SCIM-a.',
-  'product.console.p3': 'Pravila uvjetnog pristupa, uređaji i povlašteni pristup uz odobrenje.',
-  'product.console.p4': 'Revizijski zapisnik koji možete izvesti u svoj SIEM i pravna zadržavanja.',
+  'product.console.p1':
+    'Korisnici, statične i dinamične grupe, uloge i dopuštenja po modulu ERP-a.',
+  'product.console.p2':
+    'SSO s vašim pružateljem, dodjela pristupa SCIM i pravila vanjskog pristupa.',
+  'product.console.p3':
+    'Pravila uvjetnog pristupa, pouzdani uređaji i povlašteni pristup uz odobrenje.',
+  'product.console.p4':
+    'GDPR evidencije privatnosti, pravna zadržavanja i revizijski zapisnik za vaš SIEM.',
   'product.erp.tagline': 'Cijeli ERP, s katalogom modela kao datotekom podataka.',
   'product.erp.standard': 'Dvojno knjigovodstvo, katalog modela u JSON-u i jedan REST API',
   'product.erp.p1':
     'Dvadeset i četiri modula i trideset i šest modela: kontakti, prodaja, nabava, skladište, proizvodnja, fakturiranje, računovodstvo, projekti i ljudski resursi.',
   'product.erp.p2':
-    'Dodavanje modula znači pisanje datoteke JSON: bez migracije, bez nove rute i bez rada na sučelju.',
+    'Ulančani VERI*FACTU, e-računi Facturae i UBL, bankarstvo Norma 43 i ugrađeni POS.',
   'product.erp.p3':
     'Novac se pohranjuje u cijelim centima, nikad u pomičnom zarezu, a ravnotežu jamči baza podataka.',
   'product.erp.p4':
     'Proknjižene stavke su nedodirljive: ispravljaju se novom stavkom, i to razlikuje glavnu knjigu od proračunske tablice.',
   'product.one.f1':
-    'Pokretač s aplikacijama paketa i aplikacijama trećih strana koje poveže vaša organizacija.',
-  'product.one.f2': 'Brze radnje: napiši e-poruku, novi dokument, prenesi u Drive, stvori događaj.',
+    'Prilagodljivi pokretač sa svim aplikacijama paketa (poredak, skrivanje, oznake nepročitanog) i alatima trećih strana koje poveže vaša organizacija.',
+  'product.one.f2':
+    'Brze radnje: napišite e-poruku, novi dokument, prijenos u Drive, stvorite događaj, kontakt, bilješku ili kanal.',
   'product.one.f3':
-    'Nedavno u cijelom paketu: posljednje stavke iz Drivea, Docusa, Maila ili Roomsa.',
+    'Naslovnica sa sastancima za pridruživanje, odbrojavanjem, rasporedom za sutra i ovaj tjedan, nepročitanom poštom, svjetskim satovima i zauzećem pohrane.',
   'product.one.f4':
-    'Globalno pretraživanje tipkama ⌘K ili Ctrl K, s rezultatima iz svih aplikacija.',
-  'product.one.f5': 'Centar za obavijesti i prisutnost zajednički za cijeli paket.',
+    'Globalno pretraživanje i paleta naredbi (⌘K / Ctrl+K) s filtrima po aplikaciji i datumu, nedavnim pretraživanjima, naredbama portala i ugrađenim kalkulatorom.',
+  'product.one.f5':
+    'Nedavne aktivnosti u cijelom paketu uz prikvačivanje i uklanjanje, plus pretraživanje i filtriranje Aktivnosti.',
   'product.one.f6':
-    'Povezivanje uređaja: profil za iPhone i Mac, Android i računalo, u dva koraka.',
-  'product.one.f7': 'Preuzimanja izvornih aplikacija za računalo i mobitel.',
-  'product.one.f8': 'Pomoćnik dobrodošlice koji priprema organizaciju bez priručnika.',
-  'product.mail.f1': 'Niti razgovora s čitanjem, odgovorom i prosljeđivanjem jednim klikom.',
+    'Centar za obavijesti zajednički za sve vaše organizacije, s pretraživanjem, grupiranjem duplikata, skupnim označavanjem pročitanog i statusom s istekom.',
+  'product.one.f7':
+    'Samoposlužni čarobnjak „Prenesite svoje podatke” za uvoz pošte, datoteka, kalendara i kontakata iz Google Workspacea ili Microsofta 365.',
+  'product.one.f8':
+    'Jedna prijava otključava postkvantni šifrirani trezor u Driveu, Mailu, Photosu, Notepadsu i Roomsu.',
+  'product.one.f9':
+    'Povežite svoje uređaje: profil za iPhone i Mac, Android i računalo, u dva koraka.',
+  'product.one.f10':
+    'Izvorne aplikacije za računalo i mobitel s interaktivnim widgetima sustava, automatskim ažuriranjima i potpunim radom bez interneta i bez računa.',
+  'product.one.f11': 'Pomoćnik dobrodošlice koji priprema organizaciju bez priručnika.',
+  'product.mail.f1':
+    'Niti razgovora s čitanjem, odgovorom, prosljeđivanjem kao privitka, pretraživanjem unutar niti i ispisom cijele niti.',
   'product.mail.f2':
-    'Mape, obojene oznake i pretraživanje s operatorima (from:, has:attachment, is:unread…).',
-  'product.mail.f3': 'Automatska pravila koja poštu pri dolasku arhiviraju, označe ili premjeste.',
-  'product.mail.f4': 'Zakazano slanje i „Poništi slanje”.',
-  'product.mail.f5': 'Potpisi, pseudonimi adresa i automatski odgovor o odsutnosti.',
+    'Mape, obojene oznake, važni kontakti, spremljena i nedavna pretraživanja te operatori (from:, has:attachment, is:unread…).',
+  'product.mail.f3':
+    'Automatska pravila pri dolasku ili nad postojećom poštom, odgoda, utišavanje niti, prikvačivanje razgovora i podsjetnici ako nema odgovora.',
+  'product.mail.f4':
+    'Zakazano slanje (uz opciju slanje odmah), „Poništi slanje”, slanje s arhiviranjem i red slanja bez interneta.',
+  'product.mail.f5':
+    'Više potpisa, spremljeni predlošci odgovora, pseudonimi adresa i automatski odgovor za vrijeme godišnjeg odmora.',
   'product.mail.f6': 'Dijeljeni i delegirani sandučići s dopuštenjima za čitanje i slanje.',
   'product.mail.f7':
-    'Uređivač oblikovanog teksta s privicima iz Sytue Drivea bez dupliciranja datoteka.',
+    'Uređivač oblikovanog teksta s privicima iz Drivea bez dupliciranja datoteka, smanjivanjem fotografija, povlačenjem i upozorenjem o vanjskim adresama.',
   'product.mail.f8':
-    'Udaljeni sadržaj zadano je blokiran: nitko ne saznaje kada otvorite e-poruku.',
-  'product.mail.f9': 'Potpisana pošta (PGP i S/MIME) prepoznaje se i označava; TLS u prijenosu.',
+    'Udaljeni sadržaj zadano je blokiran, brojač pratitelja, upozorenja na lažne poveznice i odjava s lista jednim klikom.',
+  'product.mail.f9':
+    'Provjera izvornosti pošte (SPF, DKIM, DMARC) i potpisana pošta (PGP i S/MIME) provjerene i označene; sirova zaglavlja i prikaz izvornog .eml-a.',
   'product.mail.f10':
-    'Pristup i iz Thunderbirda, Outlooka, Apple Maila ili s telefona, uz zaporke aplikacija.',
+    'Neobavezni sandučić u postkvantnom šifriranom trezoru s operatorima pretraživanja, pravilima i integracijom s Driveom.',
   'product.mail.f11':
-    'Adrese kao oznake, adresar Contactsa na jedan klik i upozorenje ako napišete „u privitku” bez privitka.',
+    'Vanjski računi unutar Maila: povežite Gmail, Outlook, Yahoo, iCloud, IMAP i POP3 uz svoj Sytue sandučić.',
   'product.mail.f12':
-    'Pravila izravno iz otvorene e-poruke, pražnjenje smeća odjednom i tipkovni prečaci uz „?”.',
-  'product.drive.f1': 'Moj disk, timski diskovi, podijeljeno sa mnom, nedavno, favoriti i smeće.',
+    'Pristup i iz Thunderbirda, Outlooka, Apple Maila ili s mobitela, uz zaporke aplikacija.',
+  'product.mail.f13':
+    'Izravan pretpregled privitaka bez preuzimanja, preuzimanje svih privitaka kao ZIP i kopiranje verifikacijskih kodova jednim klikom.',
+  'product.mail.f14':
+    'Adrese kao oznake s Contactsom na jedan klik, automatski BCC za mnogo osoba i upozorenje ako napišete „u privitku” bez privitka.',
+  'product.mail.f15':
+    'Čišćenje ulazne pošte: uklonite svu poštu s jedne adrese, vidite što zauzima najviše prostora i skupno premještajte ili preuzimajte.',
+  'product.mail.f16':
+    'Pravila izravno iz otvorene e-poruke, pražnjenje smeća jednim potezom, sažeti popis i tipkovni prečaci uz „?”.',
+  'product.drive.f1':
+    'Moj disk, timski diskovi, podijeljeno sa mnom, prikvačene mape, nedavno, favoriti i pretraživo smeće sa skupnim vraćanjem.',
   'product.drive.f2':
-    'Prijenos povlačenjem; mape, premještanje, kopiranje, preimenovanje i višestruki odabir.',
+    'Prijenos povlačenjem ili lijepljenjem, upozorenja na sukob naziva, otkazivanje prijenosa, poništavanje premještanja/preimenovanja i skupne radnje.',
   'product.drive.f3':
-    'Poveznice za dijeljenje s dvije razine (pregled ili uređivanje), zaporkom i istekom.',
-  'product.drive.f4': 'Povijest verzija s vraćanjem.',
-  'product.drive.f5': 'Pretpregled dokumenata, slika i PDF-ova bez preuzimanja.',
+    'Poveznice za dijeljenje s dvije razine (pregled ili uređivanje), zaporkom i istekom te oznake osjetljivosti koje blokiraju javne poveznice gdje im nije mjesto.',
+  'product.drive.f4': 'Povijest verzija s vraćanjem i usporedbom dviju verzija jednu uz drugu.',
+  'product.drive.f5':
+    'Ugrađeni preglednici bez preuzimanja: slike sa zumiranjem, zakretanjem i dijaprojekcijom, oblikovani Markdown, tablice CSV, PDF-ovi te pregled i raspakiravanje ZIP-a.',
   'product.drive.f6':
-    'Otvaranje i uređivanje uredskih dokumenata u Docusu, Calcusu i Diaposu; PDF-ova u CertiPDF-u.',
+    'Izrada i uređivanje običnih tekstnih datoteka izravno na mjestu ili otvaranje uredskih dokumenata u Docusu, Calcusu, Diaposu i CertiPDF-u.',
   'product.drive.f7':
-    'Oznake osjetljivosti koje blokiraju javne poveznice tamo gdje im nije mjesto.',
-  'product.drive.f8': 'Dijeljenje u kanal Roomsa ili prilaganje u Mailu bez dupliciranja datoteke.',
+    'Organizirajte stranice PDF-a izravno iz Drivea: odabir, promjena redoslijeda, brisanje, zakretanje, numeriranje, vodeni žig, zaglavlja i podnožja.',
+  'product.drive.f8':
+    'Postkvantni šifrirani trezor na klijentu (age-MLKEM768-X25519), jednom otključan Sytue ID-om i zajednički za cijeli paket.',
   'product.drive.f9':
-    'Pristup putem WebDAV-a i klijent za računalo za pregled datoteka na računalu.',
-  'product.drive.f10': 'Pohrana S3 u europskim regijama, s kvotom uvijek na vidiku.',
+    'Povežite vlastitu pohranu: Google Drive, Microsoft OneDrive, S3 spremnike, WebDAV ili lokalni NAS kroz tunel Sytue.',
+  'product.drive.f10':
+    'Alati za pohranu: filtriranje po vrsti datoteke, veličine mapa, tražilica duplikata, što zauzima najviše prostora i izvoz popisa mape u CSV.',
+  'product.drive.f11':
+    'Podijelite u kanal Roomsa, priložite u Mailu bez dupliciranja datoteke ili kopirajte videozapis izravno u Sytue Cast.',
+  'product.drive.f12':
+    'Pristup WebDAV i izvorni klijent za računalo integriran u preglednik datoteka sustava.',
+  'product.drive.f13': 'Pohrana S3 u europskim regijama, s vašom kvotom uvijek na vidiku.',
+  'product.drive.f14':
+    'Red za rad bez interneta u izvornoj aplikaciji i pretraživanje iz cijelog paketa.',
   'product.docs.f1':
-    'Zajedničko uređivanje u stvarnom vremenu, uz prisutnost i bez međusobnog ometanja.',
-  'product.docs.f2': 'Vrpca s karticama: Polazno, Umetanje, Reference, Skupno slanje i Pregled.',
-  'product.docs.f3': 'Tablice, slike, oblici, SmartArt, grafikoni, simboli i vodeni žigovi.',
-  'product.docs.f4': 'Reference: sadržaj, fusnote, citati i bibliografija.',
-  'product.docs.f5': 'Skupno slanje: spajanje podataka za pisma i naljepnice.',
-  'product.docs.f6': 'Komentari u nitima, pregled promjena i verzije.',
+    'Zajedničko uređivanje u stvarnom vremenu uz prisutnost uživo, ploču Aktivnost i izravne glasovne/videopozive iz dokumenta.',
+  'product.docs.f2':
+    'Vrpca s karticama: Polazno, Umetanje, Raspored, Reference, Skupno slanje i Pregled.',
+  'product.docs.f3':
+    'Vlastiti stilovi odlomka i znakova, mala kapitala, razmak slova, obrubi i sjenčanje, stilovi podcrtavanja, dvostruko precrtavanje i efekti teksta.',
+  'product.docs.f4':
+    'Potpuni prijelom stranice: odjeljci s vlastitim formatom i marginama, zaglavlja/podnožja za prvu i parne stranice, naslovnice, inicijali, brojevi redaka, rastavljanje riječi i nevidljive oznake (¶).',
+  'product.docs.f5':
+    'Vektorski uređivač crteža, 62 Office oblika (28 sa žutim ručicama i prijelazima boja), SmartArt, grafikoni, tekstni okviri s omatanjem teksta te svjetlina/kontrast/prebojavanje slika.',
+  'product.docs.f6':
+    'Tablice s galerijom od 24 stila, sortiranjem, pretvorbom teksta u tablicu i obrnuto te ugradnjom izvješća Power BI.',
   'product.docs.f7':
-    'Neobavezni pomoćnik s umjetnom inteligencijom za preoblikovanje, prijevod ili sažimanje, samo ako ga vaša organizacija omogući.',
-  'product.docs.f8': 'Izvoz u ODT, DOCX i PDF; otvaranje datoteka programa Word iz Drivea.',
-  'product.docs.f9': 'Zaglavlja, podnožja, numeriranje stranica i blokovi za višekratnu upotrebu.',
-  'product.docs.f10': 'Automatsko spremanje u vaš europski Drive, s poviješću.',
+    'Uređivač jednadžbi, knjižne oznake, interne poveznice, sklopivi pregled strukture, kazala sadržaja, slika i tablica, fusnote te citati u stilovima MLA, Chicago, ISO 690 i IEEE.',
+  'product.docs.f8': 'Skupno slanje: spajanje podataka za pisma, omotnice i naljepnice.',
+  'product.docs.f9':
+    'Komentari u nitima, praćenje promjena, usporedba verzija jednu uz drugu i odjeljci zaštićeni po osobi.',
+  'product.docs.f10':
+    'Pisanje i pristupačnost: pretraživanje i zamjena regexom, automatski ispravak, cilj broja riječi, čitljivost, način usredotočenosti, čitanje naglas i provjera pristupačnosti.',
   'product.docs.f11':
-    'Preuzimanje s naslovnice kao PDF, HTML, Markdown, OpenDocument ili Microsoft Office.',
-  'product.sheets.f1': 'Formule s kontekstnom pomoći i trenutačnim ponovnim izračunom.',
+    'Predlošci organizacije s verzijama, blokovi za višekratnu upotrebu, teme brenda s osvježavanjem jednim klikom i javne poveznice sa zaporkom i istekom.',
+  'product.docs.f12':
+    'Neobavezni AI pomoćnik za preoblikovanje, prevođenje ili sažimanje, samo ako ga vaša organizacija uključi.',
+  'product.docs.f13':
+    'Izvoz u ODT, DOCX, pristupačni PDF/UA-1, HTML i Markdown; otvaranje datoteka Word i OpenDocument iz Drivea.',
+  'product.docs.f14':
+    'Zaglavlja, podnožja, prilagođeno numeriranje stranica, simboli i vodeni žigovi.',
+  'product.docs.f15': 'Automatsko spremanje u vaš europski Drive, s potpunom poviješću verzija.',
+  'product.sheets.f1':
+    'Više od 850 formula s kontekstnom pomoći, trenutačnim izračunom i upravljanjem nazivima (na razini radne knjige ili lista).',
   'product.sheets.f2':
-    'Uvjetno oblikovanje, provjera valjanosti podataka i oblici brojeva prema regionalnim postavkama.',
-  'product.sheets.f3': 'Grafikoni raznih vrsta, minigrafikoni i rezači.',
-  'product.sheets.f4': 'Tablice podataka sa zbrojevima i sortiranjem; zaokretna tablica.',
-  'product.sheets.f5': 'Vanjski podaci: povežite izvor i postavljajte upite iz tablice.',
-  'product.sheets.f6': 'Rješavač za pronalaženje vrijednosti koja ispunjava cilj.',
-  'product.sheets.f7': 'Makronaredbe za automatizaciju ponavljajućih zadataka.',
-  'product.sheets.f8': 'Suradnja u stvarnom vremenu s prisutnošću i komentarima.',
-  'product.sheets.f9': 'Filtri, rezači i pretraživanje unutar tablice.',
-  'product.sheets.f10': 'Izvoz u ODS, XLSX i PDF; otvaranje datoteka programa Excel iz Drivea.',
-  'product.slides.f1': 'Teme i palete usklađene s brendom vaše organizacije.',
-  'product.slides.f2': 'Platno s oblicima, slikama, grafikonima, SmartArtom i poveznim crtama.',
-  'product.slides.f3': 'Izlaganje preko cijelog zaslona s prikazom za izlagača i bilješkama.',
-  'product.slides.f4': 'Suradnja u stvarnom vremenu s prisutnošću i komentarima.',
-  'product.slides.f5': 'Slajdovi s pozadinama, plakatima i rasporedima.',
-  'product.slides.f6': 'Izvoz u ODP, PPTX i PDF.',
-  'product.slides.f7': 'Otvaranje datoteka programa PowerPoint iz Drivea.',
-  'product.slides.f8': 'Automatsko spremanje s verzijama.',
+    'Revizija formula: prikaz formula, praćenje prethodnika i ovisnika, postupna procjena, prozor nadzora, podijeljena okna i Idi na posebno.',
+  'product.sheets.f3':
+    'Oblikovanje: stilovi ćelija, uvjetno oblikovanje (prosjek, datumi, ikone, trake), dvostruko i računovodstveno podcrtavanje, zakretanje teksta, smanjenje za prilagodbu i regionalni oblici brojeva.',
+  'product.sheets.f4':
+    'Alati za podatke: Brza analiza (Ctrl+Q), brza ispuna po primjeru, popunjavanje nizova, list predviđanja, objedinjavanje, statistika stupca, potvrdni okviri i provjera valjanosti.',
+  'product.sheets.f5':
+    'Osobni imenovani prikazi filtara, napredni filtar s kriterijima, višestupčano sortiranje te sortiranje i filtriranje po boji ili ikoni.',
+  'product.sheets.f6':
+    'Grafikoni i vizuali: slap, histogram, Pareto, lijevak, kutija s brkovima, treemap, sunčev dijagram, mjehurići, burzovni, zaokretni grafikoni, minigrafikoni, trendovi, trake pogreške i sekundarne osi.',
+  'product.sheets.f7':
+    'Zaokretne tablice s izračunatim poljima i stavkama, grupiranjem, razlikama, poretkom, vremenskim crtama, rezačima i dubinskim pregledom.',
+  'product.sheets.f8':
+    'Vanjski podaci: dohvatite, korak po korak transformirajte i osvježavajte podatke iz PostgreSQL-a, MySQL-a, MariaDB-a, SQL Servera, REST API-ja i Sytue Dashboardsa.',
+  'product.sheets.f9':
+    'Rješavač za pronalazak vrijednosti koja ispunjava cilj, plus korisničke skripte i makronaredbe.',
+  'product.sheets.f10':
+    'Oblici i slike na listu: 62 Office oblika sa žutim ručicama, prijelazi, odraz, sjaj, zakošenje i prilagodbe slika.',
+  'product.sheets.f11':
+    'Zaštićeni listovi s rasponima za uređivanje po osobi, komentari vezani uz ćelije i suradnja u stvarnom vremenu s prisutnošću.',
+  'product.sheets.f12':
+    'Postavke ispisa: područje ispisa, ponavljajući naslovni reci/stupci, margine, veličina papira i prilagodba stranicama.',
+  'product.sheets.f13':
+    'Pretraživanje cijele radne knjige, isticanje aktivnog retka i stupca te skrivanje i prikazivanje listova.',
+  'product.sheets.f14': 'Izvoz u ODS, XLSX i PDF; otvaranje datoteka Excel i Calc iz Drivea.',
+  'product.slides.f1':
+    'Vlastite teme i palete s brendom vaše organizacije, prilagođeni rasporedi, uređivanje matrice slajdova i upozorenja na kontrast.',
+  'product.slides.f2':
+    '62 Office oblika sa žutim ručicama, prilagođeno spajanje oblika i prostoručno crtanje, prijelazi, SmartArt, grafikoni, spojnice i jednadžbe.',
+  'product.slides.f3':
+    'Vizualni efekti na oblicima, slikama i tekstu: vanjske i unutarnje sjene, sjaj, meki rubovi, odraz, zakošenje, efekti teksta, obrezivanje/zamjena slika te svjetlina/kontrast/prebojavanje.',
+  'product.slides.f4':
+    'Galerija od 24 stila tablica, imenovani odjeljci u traci slajdova, prikaz strukture i ponovna upotreba slajdova iz drugih prezentacija s odjeljcima i komentarima.',
+  'product.slides.f5':
+    'Ugrađeni video i zvuk s rezanjem u aplikaciji, višejezični titlovi WebVTT i glasovna naracija po slajdu.',
+  'product.slides.f6':
+    'Izlaganje preko cijelog zaslona s prikazom za izlagača, pauzom štoperice, laserskim pokazivačem (L), olovkom i gumicom uživo (D/E) i mrežom slajdova (G).',
+  'product.slides.f7':
+    'Prilagođene prezentacije, proba vremena, animacije i prijelazi (brisanje, prekrivanje, otkrivanje, podjela, okvir) s trajanjem i kašnjenjem.',
+  'product.slides.f8':
+    'Izlažite uživo putem Sytue Casta, uz zakazivanje prijenosa i sinkronizaciju aktivnog slajda.',
+  'product.slides.f9':
+    'Suradnja u stvarnom vremenu s prisutnošću, komentarima vezanima uz slajd, globalnim poništavanjem/ponavljanjem i pozivima izravno iz prezentacije.',
+  'product.slides.f10':
+    'Zaštitite slajdove, objekte ili matricu slajdova od izmjena, sa zaporkom ili bez nje.',
+  'product.slides.f11':
+    'Provjera pristupačnosti za slajdove i matricu, pretraživanje i zamjena u bilješkama izlagača te ispis brošura ili stranica s bilješkama.',
+  'product.slides.f12':
+    'Izvoz u ODP, PPTX i PDF; otvaranje datoteka PowerPoint i Impress iz Drivea.',
+  'product.slides.f13': 'Automatsko spremanje s potpunom poviješću verzija.',
   'product.pdf.f1':
-    'Brzi preglednik sa strukturom, minijaturama, pretraživanjem i zumiranjem na stranicu ili širinu.',
+    'Brzi preglednik s kazalom, minijaturama, istaknutim pretraživanjem, povratkom na prethodno mjesto, nastavkom gdje ste stali, tamnim i sepija papirom, automatskim klizanjem i načinom prezentacije.',
   'product.pdf.f2':
-    'Bilješke: isticanje, podcrtavanje, precrtavanje, komentari, crtanje, oblici, strelice i žigovi.',
-  'product.pdf.f3': 'Tekstni okviri, mjerenja i snimke područja.',
-  'product.pdf.f4': 'Obrasci: ispunjavanje postojećih polja ili dodavanje vlastitih.',
-  'product.pdf.f5': 'Ploča za potpisivanje dokumenata.',
+    'Bilješke: isticanje, podcrtavanje, precrtavanje, komentari u nitima, prostoručno crtanje, oblici, strelice, vlastiti žigovi te kontrole poteza, ispune i prozirnosti.',
+  'product.pdf.f3':
+    'Tekstni okviri, mjerenja udaljenosti i površine, snimke područja i izdvajanje slika.',
+  'product.pdf.f4': 'Obrasci: ispunite postojeća polja ili izradite i uredite vlastita.',
+  'product.pdf.f5':
+    'Digitalni potpisi: potpišite certifikatom svog sustava (uključujući kvalificirane pečate) i zatražite potpise od osoba unutar ili izvan organizacije.',
   'product.pdf.f6':
-    'Trajno zatamnjivanje: označeni sadržaj nestaje iz datoteke, a ne samo iz prikaza.',
+    'Ploča za provjeru potpisa s neobaveznom provjerom opoziva OCSP/CRL i podrškom za Popis pouzdanih pružatelja EU-a.',
   'product.pdf.f7':
-    'Stranice: spajanje, izdvajanje, brisanje, zakretanje, numeriranje (i Bates), zaglavlja i podnožja.',
-  'product.pdf.f8': 'Vodeni žig, pozadina i metapodaci koji se mogu uređivati.',
-  'product.pdf.f9': 'Dokumenti i dopuštenja zaštićeni zaporkom.',
-  'product.pdf.f10': 'Čitanje naglas i komentari u nitima.',
+    'Trajno zatamnjivanje: ono što označite nestaje iz same datoteke, ne samo iz prikaza.',
+  'product.pdf.f8':
+    'Vizualni organizator stranica: spajanje, dijeljenje u datoteke, izdvajanje, brisanje, promjena redoslijeda, zakretanje, preplitanje, razdvajanje dvostrukih stranica, više po listu i knjižica.',
+  'product.pdf.f9':
+    'Vizualno obrezivanje ili automatsko uklanjanje bijelih margina, numeriranje stranica (i Bates), zaglavlja, podnožja, vodeni žigovi, pozadine i metapodaci koji se mogu uređivati.',
+  'product.pdf.f10':
+    'Usporedba dvaju PDF-ova jedan uz drugi i selektivni ispis odabranih stranica.',
+  'product.pdf.f11':
+    'Tekstni sloj OCR za pretraživanje skeniranih PDF-ova (kad vaša organizacija uključi Sytue AI).',
+  'product.pdf.f12': 'Dokumenti zaštićeni zaporkom i detaljna dopuštenja.',
+  'product.pdf.f13': 'Čitanje naglas s glasovnim kontrolama i poništavanje nedavnih izmjena.',
+  'product.pdf.f14':
+    'Potpuna podrška na uređaju za PDF-ove u vašem šifriranom trezoru Drivea: štitite, zatamnjujte, potpisujte, uspoređujte i ovjeravajte bez napuštanja uređaja.',
   'product.calendar.f1':
-    'Prikazi mjeseca, tjedna, dana i rasporeda, s malim kalendarom i gumbom „Danas”.',
-  'product.calendar.f2':
-    'Dnevno, tjedno ili mjesečno ponavljanje sa završetkom; uređivanje samo ovog, ovog i sljedećih ili svih.',
-  'product.calendar.f3': 'Podsjetnici po događaju i obavijesti unutar paketa.',
-  'product.calendar.f4': 'Pozivnice s odgovorom (dolazim, možda, ne) i praćenjem.',
-  'product.calendar.f5': '„Pronađi termin” slobodan za sve pozvane osobe.',
-  'product.calendar.f6': 'Dvorane i resursi za rezervaciju s dostupnošću.',
-  'product.calendar.f7': 'Dijeljeni kalendari s dopuštenjima i kalendari podijeljeni s vama.',
-  'product.calendar.f8': 'Pretplata na vanjske kalendare (ICS) i više kalendara označenih bojama.',
-  'product.calendar.f9': 'Stvaranje događaja iz poruke u Mailu ili iz bilješke.',
-  'product.calendar.f10': 'Radi sa svakim klijentom CalDAV: Apple Calendar, Thunderbird i drugi.',
+    'Prikazi mjeseca, tjedna, 2 do 6 dana, dana i rasporeda, s točkicama događaja u malom kalendaru, gumbom „Danas”, 12/24 h formatom, prilagođenim prvim danom tjedna i automatskim osvježavanjem.',
+  'product.calendar.f2': 'Druga vremenska zona prikazana uz vaš glavni raspored.',
+  'product.calendar.f3':
+    'Fleksibilno ponavljanje (dnevno, tjedno, mjesečno svakih N ili po položaju u mjesecu); uređivanje samo ovog, ovog i sljedećih ili svih.',
+  'product.calendar.f4':
+    'Podsjetnici po događaju s odgodom, gumb „Pridruži se sastanku” i izvorne obavijesti sustava koje zvone i dok je aplikacija zatvorena (i za dijeljene kalendare).',
+  'product.calendar.f5':
+    'Pozivnice s odgovorima (dolazim, možda, ne), lijepljenje više pozvanih uz automatsko dovršavanje iz Contactsa i skrivanje odbijenih događaja.',
+  'product.calendar.f6':
+    '„Pronađi termin” slobodan među pozvanim osobama, status slobodno/zauzeto, upozorenja na preklapanja i dijeljiva dostupnost.',
+  'product.calendar.f7': 'Dvorane i resursi za rezervaciju s dostupnošću u stvarnom vremenu.',
+  'product.calendar.f8':
+    'Dijeljeni kalendari s dopuštenjima, skupovi kalendara, zadani kalendar i kalendari podijeljeni s vama.',
+  'product.calendar.f9':
+    'Pretplata na vanjske kalendare (ICS), uvoz .ics datoteka, više kalendara u bojama i bojanje pojedinih događaja.',
+  'product.calendar.f10':
+    'Predlošci događaja, brza izrada, brza trajanja, klikabilne poveznice i stvaranje događaja izravno iz Maila ili Notepadsa.',
   'product.calendar.f11':
-    'Dupliciranje događaja ili kopiranje u vaš kalendar te preuzimanje kao .ics za osobe izvan Sytuea.',
-  'product.contacts.f1': 'Adresari, uključujući zajednički adresar vaše organizacije.',
+    'Duplicirajte događaj ili ga kopirajte na drugi dan ili kalendar te ga izvezite kao .ics ili u kalendar sustava.',
+  'product.calendar.f12': 'Ispišite svoj raspored ili ga spremite kao PDF.',
+  'product.calendar.f13': 'Radi sa svakim klijentom CalDAV: Apple Calendar, Thunderbird i drugi.',
+  'product.calendar.f14':
+    'Red za rad bez interneta i izvorni widgeti kalendara na računalu i mobitelu.',
+  'product.contacts.f1':
+    'Adresari, uključujući zajednički imenik vaše organizacije i grupiranje po organizaciji.',
   'product.contacts.f2':
-    'Potpuna kartica: telefoni, e-adrese, adrese, organizacija, rođendan, bilješke i fotografija.',
-  'product.contacts.f3': 'Oznake i favoriti za grupiranje i pronalaženje.',
-  'product.contacts.f4': 'Otkrivanje i spajanje duplikata bez gubitka podataka.',
-  'product.contacts.f5': 'Uvoz i izvoz vCard i CSV; izvoz jednog kontakta.',
-  'product.contacts.f6': 'Skupne radnje i smeće s oporavkom.',
-  'product.contacts.f7': 'Trenutačno pretraživanje i automatsko dovršavanje pri pisanju u Mailu.',
-  'product.contacts.f8': 'Radi sa svakim klijentom CardDAV.',
-  'product.contacts.f9': 'Nadolazeći rođendani iz adresara, uz istaknute rođendane ovog mjeseca.',
+    'Potpuna kartica: telefoni, e-adrese, adrese, organizacija, rođendan, godišnjice, brze bilješke s datumom, odnosi i fotografija.',
+  'product.contacts.f3':
+    'Ploča nedavnih interakcija s posljednjim e-porukama i događajima u Calendaru s tom osobom, plus kolege iz iste organizacije.',
+  'product.contacts.f4':
+    'Oznake (izrađuju se u hodu pri označavanju), favoriti i nedavno pregledani kontakti.',
+  'product.contacts.f5':
+    'Otkrivanje i spajanje duplikata bez gubitka podataka, upozorenje pri izradi ako netko već postoji i filtar nepotpunih kartica.',
+  'product.contacts.f6':
+    'Uvoz i izvoz vCard i CSV; dupliciranje, kopiranje kartice ili poveznice, dijeljenje e-poštom ili izvoz pojedinog kontakta.',
+  'product.contacts.f7':
+    'Skupne radnje: kopiranje e-adresa, pregled telefona ili zakazivanje sastanka za odabrane kontakte, plus smeće s potpunim oporavkom.',
+  'product.contacts.f8':
+    'Trenutačno pretraživanje s operatorima, sortiranje po prezimenu i automatsko dovršavanje pri pisanju u Mailu i Calendaru.',
+  'product.contacts.f9': 'Radi sa svakim klijentom CardDAV.',
   'product.contacts.f10':
-    'Zakazivanje sastanka s kontaktom ili kopiranje e-adrese kontakta bez napuštanja kartice.',
+    'Nadolazeći rođendani i godišnjice iz vašeg adresara, s dodavanjem u Calendar jednim klikom.',
+  'product.contacts.f11':
+    'Zakažite sastanak, pošaljite SMS ili kopirajte e-adresu bez napuštanja kartice.',
+  'product.contacts.f12': 'Klikabilni odnosi koji izravno otvaraju povezani kontakt.',
+  'product.contacts.f13':
+    'Dostupno bez interneta na računalu i mobitelu, uz neobaveznu sinkronizaciju sa Sytueom.',
   'product.notes.f1':
-    'Ugniježđene bilježnice s ikonom i bojom; tri rasporeda: slobodni, stupci i popis.',
+    'Ugniježđene bilježnice s ikonom, bojom, favoritima i arhivom; četiri prikaza: slobodno platno, stupci, popis i ploča s oznakama.',
   'product.notes.f2':
-    'Dvanaest vrsta bilješki: tekst, zadaci, poveznice, boja, slika i reference na Drive, Docus, Calendar, Rooms i druge bilješke.',
+    'Dnevnik s prikazima dana, tjedna i mjeseca, „Na današnji dan” iz prošlih godina, ugrađenim rasporedom Calendara i sintaksom brzog bilježenja.',
   'product.notes.f3':
-    'Uređivač s oblikovanjem (podebljano, popisi, poveznice) koji sprema pri izlasku.',
+    'Objedinjeni prikaz Zadataka iz svih bilježnica (na čekanju, dovršeni, otkazani, odgoda, prijenos s podzadacima) i ponavljajući podsjetnici koji rade i dok je aplikacija zatvorena.',
   'product.notes.f4':
-    'Oznake, prikvačivanje, dupliciranje, premještanje među bilježnicama, grupiranje i povlačenje po platnu.',
+    'Bogati blokovni uređivač s izbornicima „/” i „+”: istaknuti okviri, sklopivi odjeljci, statusi, odluke, datumi, stupci, kod s isticanjem sintakse, slike i datoteke.',
   'product.notes.f5':
-    'Vidljivost po bilježnici: privatna, osobna, organizacijska ili javna poveznica.',
-  'product.notes.f6': 'Šifriranje u pregledniku za osjetljive bilježnice: Sytue ih ne može čitati.',
-  'product.notes.f7': 'Vi odlučujete koje bilježnice ulaze u pretraživanje paketa.',
-  'product.notes.f8': 'Povratne poveznice: koje bilješke upućuju na ovu.',
-  'product.notes.f9': 'Izvoz cijele bilježnice u HTML, PDF, Markdown i druge formate; uvoz kopija.',
+    'Prostoručno crtanje u svakoj bilješci s Apple Pencilom, S Penom i drugim olovkama (pritisak, gumica i dvostruki dodir), spremljeno kao PNG s uredljivim potezima.',
+  'product.notes.f6':
+    'Dvanaest vrsta bilješki: tekst, zadaci, poveznice, boja, slika i žive reference na Drive, Docus, Calendar, Rooms i druge bilješke.',
+  'product.notes.f7':
+    'Wiki poveznice među bilješkama „[[”, spominjanja „@”, povratne poveznice, ugrađeni Markdown, brzi izračun „=”, birač emotikona („:”) i ručice za premještanje ili pretvaranje blokova.',
+  'product.notes.f8':
+    'Tablice sa sortiranjem, zaglavljima, zbrojevima, spajanjem ćelija i kopiranjem/lijepljenjem CSV-a, plus potvrdni okviri bez otvaranja uređivača.',
+  'product.notes.f9':
+    'Usredotočeno pisanje: širina čitanja, način usredotočenosti, cilj broja riječi, sadržaj, vrijeme čitanja, pretraživanje i zamjena u bilješci ili bilježnici te vlastiti predlošci.',
   'product.notes.f10':
-    'Dijeljenje bilješke u kanal Roomsa; ispuštanje ili lijepljenje za stvaranje bilješki.',
+    'Alati za bilješke: spajanje bilješki, podjela po naslovima, pretvorba okvira u zadatke, usporedba verzija, zaštita bilješki i kopiranje kao Markdown.',
   'product.notes.f11':
-    'Tablice u uređivaču i prečaci Markdowna pri pisanju: „- ”, „# ”, „> ” i „```”.',
+    'Vidljivost po bilježnici: privatna, osobna, organizacijska ili javna poveznica.',
   'product.notes.f12':
-    'Premještanje bilješke u drugu bilježnicu, izvoz jedne bilješke i sortiranje bilježnice po želji.',
-  'product.photos.tagline': 'Vaše fotografije, složene i po vašem ukusu, bez napuštanja Europe.',
-  'product.photos.standard': 'Izvornici u Sytue Driveu; pogon za uređivanje u vašem pregledniku',
-  'product.photos.p1': 'Vremenska crta po mjesecima s pretraživanjem po nazivu.',
-  'product.photos.p2': 'Albumi s naslovnicom; preglednik preko cijelog zaslona.',
+    'Sveobuhvatno šifriranje osjetljivih bilježnica otključano putem Sytue ID-a, plus zaključavanje pri neaktivnosti: Sytue ih ne može čitati.',
+  'product.notes.f13':
+    'Vi odlučujete koje bilježnice ulaze u pretraživanje paketa, s filtrima i nedavnim pretraživanjima.',
+  'product.notes.f14':
+    'Izvezite cijelu bilježnicu ili pojedinu bilješku u HTML, PDF, Markdown i druge formate; uvezite sigurnosne kopije.',
+  'product.notes.f15':
+    'Podijelite bilješku u kanal Roomsa, ispustite ili zalijepite za izradu bilješki te premještajte ili duplicirajte bilježnice.',
+  'product.notes.f16': 'Potpuni red za bilježenje bez interneta i čitanje otvorenih bilježnica.',
+  'product.photos.tagline':
+    'Vaše fotografije i potpuni nedestruktivni uređivač slika, bez napuštanja Europe.',
+  'product.photos.standard':
+    'Izvornici u Sytue Driveu; jedinstveni pogon uređivanja u pregledniku i izvornim aplikacijama',
+  'product.photos.p1':
+    'Vremenska crta po danu, mjesecu ili godini, albumi, usporedba jednu uz drugu i sveobuhvatno šifrirana galerija.',
+  'product.photos.p2':
+    'Nedestruktivni slojevi, grupe, maske, načini stapanja, efekti sloja, prilagodbe i filtri uživo.',
   'product.photos.p3':
-    'Uređivač svjetla, boje, zakretanja, zrcaljenja i obrezivanja u stvarnom vremenu.',
-  'product.photos.p4': 'Svaka izmjena je recept: izvornik ostaje netaknut.',
+    'Potpuno retuširanje, Liquify, slikanje vlastitim i ABR kistovima, mreža deformacije, 360° projekcija i vektorsko pero.',
+  'product.photos.p4':
+    'Svaka je izmjena recept: izvornik u Driveu nikad se ne dira, uz razgranatu povijest i snimke.',
   'product.photos.f1':
-    'Vremenska crta grupirana po mjesecima, s pretraživanjem po nazivu i oštrim minijaturama.',
+    'Vremenska crta po danu, mjesecu ili godini sa skokom na datum, poravnatom mrežom, višestrukim odabirom, uspomenama, tražilicom duplikata i usporedbom 2 do 10 fotografija.',
   'product.photos.f2':
-    'Albumi: stvaranje, preimenovanje, odabir naslovnice, dodavanje iz preglednika i uklanjanje.',
-  'product.photos.f3': 'Preglednik preko cijelog zaslona s navigacijom tipkovnicom.',
+    'Albumi (izrada, preimenovanje, prikvačivanje, pretraživanje, sortiranje, naslovnica), preglednik preko cijelog zaslona s dijaprojekcijom, neobavezni AI alt-tekst i prijedlozi albuma te smeće s vraćanjem.',
+  'product.photos.f3':
+    'Izvornici su u vašem Sytue Driveu, EXIF se čita lokalno, sveobuhvatno šifrirane fotografije i albumi rade neprimjetno, a izvoz je u punoj razlučivosti.',
   'product.photos.f4':
-    'Uređivač s četiri klizača (ekspozicija, kontrast, zasićenost, temperatura), zakretanjem i zrcaljenjem.',
+    'Nedestruktivni pogon recepata jednom kompajliran u Go-u za identične piksele u pregledniku, izvornim aplikacijama i izvozu na poslužitelju.',
   'product.photos.f5':
-    'Obrezivanje povlačenjem i tipkovni prečaci; pretpregled na GPU-u s rezervom na CPU-u.',
+    'Potpuni stog slojeva: ugniježđene grupe, maske izrezivanja, prozirnost, svi načini stapanja, rasponi tonova, zaključavanje, povezivanje, oznake bojama, pretraživanje, izolacija, stanja i 10 efekata sloja.',
   'product.photos.f6':
-    'Svaka izmjena je recept spremljen zasebno: izvornik u Driveu nikad se ne mijenja.',
+    'Umetnite drugu fotografiju iz galerije kao sloj s vlastitim izmjenama: pomicanje, skaliranje, nagib, zakretanje, zrcaljenje, popločavanje kao uzorak, ispuna ili mapa pomaka.',
   'product.photos.f7':
-    'Izvoz u punoj razlučivosti, iscrtan na poslužitelju istim formulama kao u pretpregledu.',
-  'product.photos.f8': 'Smeće s vraćanjem.',
+    'Potpuni odabiri: okviri, slobodni/poligonalni/magnetski laso, čarobni štapić, kist za odabir, odabir subjekta i objekta na uređaju, po boji, svjetlu, kanalu ili sloju, kist za fino podešavanje, spremanje i izvoz.',
+  'product.photos.f8':
+    'Nedestruktivne maske: kist, višestupnjeviti prijelazi, svjetlina, boja, kanal, frekvencijski pojas, oblik sloja i složene maske — pomične, zakretljive i podesive.',
   'product.photos.f9':
-    'Izvornici su u vašem Sytue Driveu; izvedenice su predmemorija koja se može ponovno stvoriti.',
-  'product.photos.f10': 'Podaci EXIF čitaju se iz same datoteke; sve u Europskoj uniji.',
+    'Prilagodbe svjetla i boja: ekspozicija, razine, krivulje, HSL po boji, prebojavanje, miješalica kanala, selektivna boja, mapa prijelaza, podijeljeno toniranje, siva točka, korekcija objektiva, mapa normala, predlošci i 3D LUT-ovi (uvoz i izvoz .cube, .3dl, .csp, .look).',
+  'product.photos.f10':
+    'Filtri uživo: Gaussovo, medijansko, bilateralno, točkasto i dubinsko zamućenje, izoštravanje, detalji i šum, prašina i ogrebotine, uklanjanje spektralnih uzoraka, osvjetljenje, reljef, raster, izobličenje, Voronoi, pomak i vlastite jednadžbe.',
   'product.photos.f11':
-    'Višestruki odabir po mjesecu: u novi album, u smeće ili preuzimanje odjednom.',
+    'Potpuno retuširanje: ispuna prema sadržaju na uređaju, uklanjanje nepravilnosti, zakrpa, kloniranje i zacjeljivanje (uz skalu, zakretanje, zrcaljenje ili drugu fotografiju), razmazivanje, tonsko posvjetljivanje/potamnjivanje, crvene oči, slojevi retuširanja i razdvajanje frekvencija.',
   'product.photos.f12':
-    'Dijaprojekcija, puna veličina, zakretanje iz preglednika i obrezivanje s fiksnim omjerom.',
-  'product.rooms.f1': 'Javni i privatni kanali u kategorijama; izravne poruke i grupe.',
-  'product.rooms.f2': 'Niti, reakcije, spominjanja, prikvačene i spremljene poruke te skice.',
+    'Mrežni Liquify: guranje, napuhavanje, skupljanje, vrtlog, turbulencija, kloniranje, rekonstrukcija i zamrzavanje zona uz prilagodljivu jačinu i profil kista.',
+  'product.photos.f13':
+    'Slojevi slikanja s 32 ugrađena kista, piksel kist, kist za miješanje svjetla ili pigmenata, zamjena boje, ispuna bojom, gumice za pozadinu i boju, kist poništavanja, simetrija, stabilizator i dvostruke boje.',
+  'product.photos.f14':
+    'Uređivač vlastitih kistova i kategorije: izrađujte kistove od nule, iz slike ili odabira, uvozite/izvozite pakete .abr i crtajte uz pritisak, gumicu i dvostruki dodir na Apple Pencilu, S Penu i olovkama.',
+  'product.photos.f15':
+    'Promjena veličine slike (7 algoritama uzorkovanja, uključujući xBR i EPX za pixel art, s DPI) i platna; obrezivanje po mjeri, omjeru, odabiru ili izvan okvira s vodilicama, otkrivanje obrezanog i ravnanje po liniji.',
+  'product.photos.f16':
+    'Nedestruktivni slojevi geometrije: Bézierova mreža deformacije, perspektiva jednog i dvaju planova, sidrene točke i projekcija uživo za izravno uređivanje nakošenih površina ili 360° fotografija.',
+  'product.photos.f17':
+    '25 parametarskih vektorskih oblika s uredljivim dimenzijama, živi QR kodovi, pune i prijelazne ispune i potezi, isprekidane linije, završeci, strelice, profili pritiska i tekstni blokovi.',
+  'product.photos.f18':
+    'Alat Pero i uređivanje Bézierovih čvorova (oštri, glatki i automatski), plus nedestruktivni složeni oblici i Booleove operacije (zbrajanje, oduzimanje, presjek, isključivanje, dijeljenje i spajanje).',
+  'product.photos.f19':
+    'Ravnala (sa stvarnim mjerilom), vodilice, stupci, margine, klasične i izometrijske mreže, univerzalno prianjanje, mjerenje udaljenosti/kuta/površine, info pokazivača, uzorkivači boja i prikazi uživo (histogram, valni oblik, parada, vektorskop, spektralna gustoća).',
+  'product.photos.f20':
+    'Glatko zumiranje, pomicanje i zakretanje platna s lupom, navigatorom, spremljenim prikazima, drugim prikazom, mrežom piksela i zastorom prije/poslije, plus razgranato stablo povijesti (po želji spremljeno sa slikom) i snimke.',
+  'product.rooms.f1':
+    'Javni i privatni kanali u kategorijama, izravne poruke, grupe i razgovori među organizacijama putem globalnog @korisničkog imena.',
+  'product.rooms.f2':
+    'Sveobuhvatno šifrirane poruke na uređajima putem Matrixa, automatski otključane Sytue ID-om, uz automatski oporavak ključeva i čitanje bez interneta pri ponovnom povezivanju.',
   'product.rooms.f3':
-    'Oblikovanje trakom „Aa” i prečacima: podebljano, kurziv, kod, citati, popisi i poveznice.',
-  'product.rooms.f4': 'Privici, slike, GIF-ovi i prilagođeni emotikoni; datoteke iz Drivea.',
-  'product.rooms.f5': 'Zakazano slanje, prioritet, potvrda čitanja i „vidjeli su”.',
-  'product.rooms.f6': 'Naredbe s kosom crtom i kartice: ankete i zadaci koji se mogu dodijeliti.',
-  'product.rooms.f7': 'Videopozivi unutar kanala: kamera, zaslon, podignuta ruka, chat i snimanje.',
-  'product.rooms.f8': 'Zakazani sastanci i poveznice za pozivnice.',
-  'product.rooms.f9': 'Botovi, webhookovi i integracije s drugim alatima.',
-  'product.rooms.f10': 'Prisutnost i prilagođeni status; postavke obavijesti po kanalu.',
-  'product.rooms.f11': 'Pretraživanje povijesti, i iz cijelog paketa.',
+    'Niti, reakcije, citati, spominjanja, prikvačene i spremljene poruke, spremljeni odgovori, skice, podsjetnici, višestruki odabir i poništavanje brisanja.',
+  'product.rooms.f4':
+    'Oblikovanje trakom „Aa” i prečacima: podebljano, kurziv, kod, citati, popisi, poveznice na #kanale i web-adrese.',
+  'product.rooms.f5':
+    'Privici, slike sa zumiranjem, GIF-ovi i vlastiti emotikoni; dijelite datoteke iz Drivea ili spremajte šifrirane privitke izravno u Drive.',
+  'product.rooms.f6':
+    'Glasovne poruke, zakazano slanje, prioritet, potvrda čitanja, „vidjeli su” i sklopive duge poruke.',
+  'product.rooms.f7': 'Naredbe s kosom crtom „/” i kartice: ankete i dodjeljivi zadaci.',
+  'product.rooms.f8':
+    'Videopozivi unutar kanala: kamera, zaslon, podignuta ruka, chat, snimanje, pritisak za govor, upozorenje na utišan mikrofon, prečaci i trajanje poziva.',
+  'product.rooms.f9':
+    'Zakazani sastanci, poveznice za pozivnice i vanjske veze (uključujući poveznice Google Meeta).',
+  'product.rooms.f10': 'Botovi, webhookovi i integracije s drugim alatima.',
+  'product.rooms.f11':
+    'Kartice osoba (status, e-pošta, lokalno vrijeme, poruka, poziv), prisutnost, vlastiti status, obavijesti po kanalu, skriveni pretpregledi i postavke zvuka po uređaju.',
   'product.rooms.f12':
-    'Stvarno vrijeme preko WebSocketa, s ponovnim povezivanjem i bez izgubljenih poruka.',
-  'product.rooms.f13':
-    'Brzi prelazak među kanalima tipkama Ctrl+G, označavanje svega kao pročitanog i prečaci uz „?”.',
+    'Filtar kanala s nepročitanim porukama, zaseban prikaz Spominjanja i skok na bilo koji datum.',
+  'product.rooms.f13': 'Pretraživanje povijesti, i iz cijelog paketa.',
+  'product.rooms.f14':
+    'Stvarno vrijeme preko WebSocketa, s brzim ponovnim povezivanjem bez izgubljenih poruka.',
+  'product.rooms.f15':
+    'Brzo prebacivanje kanala tipkama Ctrl+G, označavanje svega kao pročitanog i tipkovni prečaci uz „?”.',
+  'product.rooms.f16':
+    'Potpune izvorne aplikacije za računalo i mobitel sa sistemskim obavijestima.',
   'product.cast.tagline':
     'Vaši videozapisi i vaši prijenosi uživo, na zahtjev i u stvarnom vremenu, bez napuštanja Europe.',
   'product.cast.standard':
     'HLS reprodukcija u pregledniku; RTMP ulaz iz bilo kojeg programa za emitiranje',
-  'product.cast.p1': 'Prenesite videozapis i transkodira se u više kvaliteta za svaki zaslon.',
+  'product.cast.p1':
+    'Prenesite videozapis, odaberite kvalitete transkodiranja i pretvorite ga u 8 formata.',
   'product.cast.p2':
-    'Emitirajte uživo iz programa za emitiranje, iz preglednika ili iz aplikacije.',
+    'Emitirajte uživo iz programa, preglednika ili aplikacije — ili snimajte i režite bez mreže.',
   'product.cast.p3':
     'Četiri razine vidljivosti: javno, neuvršteno, organizacija ili određene osobe.',
-  'product.cast.p4':
-    'Chat uživo i komentari, s osnovnom moderacijom od strane onoga tko objavljuje.',
-  'product.cast.f1': 'Prenesite videozapise do 8 GiB; original se čuva.',
-  'product.cast.f2': 'Prilagodljiva reprodukcija u tri kvalitete; preglednik bira najbolju.',
+  'product.cast.p4': 'Poglavlja, titlovi, bilješke s minutom, chat uživo i moderirani komentari.',
+  'product.cast.f1':
+    'Prenesite videozapise do 8 GiB s redom čekanja i napretkom, uz izbor kvaliteta transkodiranja i procjenu prostora dok se original čuva.',
+  'product.cast.f2':
+    'Preuzmite original ili pretvorite videozapise u MP4, WebM, MOV, MKV, GIF, MP3, M4A ili Opus.',
   'product.cast.f3':
-    'Prijenos uživo iz programa za emitiranje putem RTMP-a, s ključem prijenosa po osobi.',
+    'Prilagodljiva reprodukcija s pamćenjem kvalitete, glasnoće i brzine (0,5× do 2×), slika u slici, kino način, mjerač spavanja i vlastiti titlovi.',
   'product.cast.f4':
-    'Uživo iz preglednika ili aplikacije: kamera i mikrofon. Dijeljenje zaslona u podržanim preglednicima, stolnim sustavima i Androidu; nije dostupno u aplikaciji za iOS/iPadOS.',
-  'product.cast.f5': 'Snimke prijenosa uživo automatski postaju videozapisi na zahtjev.',
-  'product.cast.f6': 'Javna naslovnica i kanal za svaku organizaciju, s mogućnošću indeksiranja.',
+    'Poglavlja na traci napretka, klikabilne vremenske oznake, korak po sličicu, ponavljanje isječka, spremanje ili kopiranje kadra i dijeljenje od određene minute.',
+  'product.cast.f5':
+    'Prijenos uživo iz programa za emitiranje putem RTMP-a, s osobnim ključem prijenosa koji se može zamijeniti u bilo kojem trenutku.',
+  'product.cast.f6':
+    'Emitirajte uživo iz preglednika ili aplikacije uz odabir kamere/mikrofona i mjerač razine, ili snimite bez emitiranja i skratite prije objave.',
   'product.cast.f7':
+    'Dijeljenje zaslona u podržanim preglednicima, stolnim sustavima i Androidu; snimke prijenosa uživo automatski postaju videozapisi na zahtjev.',
+  'product.cast.f8': 'Javna naslovnica i indeksibilan kanal za svaku organizaciju.',
+  'product.cast.f9':
     'Neuvrštene poveznice, videozapisi samo za organizaciju ili pristup određenim osobama po @korisničkom imenu.',
-  'product.cast.f8':
-    'Chat uživo i komentari u nitima, koje moderiraju onaj tko objavljuje i administracija organizacije.',
-  'product.cast.f9': 'Ugradivi player i oEmbed za javne i neuvrštene videozapise.',
-  'product.cast.f10': 'Pohrana se računa u vašu kvotu u Sytue Driveu; sve u Europskoj uniji.',
+  'product.cast.f10':
+    'Chat uživo i komentari u nitima s vremenskom oznakom (pretraživi i sortirljivi), koje moderiraju osoba koja objavljuje i administracija organizacije.',
   'product.cast.f11':
+    'Alati osobne zbirke: nastavak gledanja, popis „Gledaj kasnije”, privatne bilješke s minutom, uređivač poglavlja i skupno upravljanje videozapisima.',
+  'product.cast.f12':
+    'Prilagodljivi ugradivi reproduktor i oEmbed za javne i neuvrštene videozapise.',
+  'product.cast.f13': 'Pohrana se računa u vašu kvotu Sytue Drivea; sve u Europskoj uniji.',
+  'product.cast.f14':
     '„Prenesi u Cast” iz Sytue Drivea: kopija videozapisa ide u Cast, a datoteka ostaje u Driveu.',
   'product.pages.tagline':
     'Web-stranica vaše tvrtke i njezina trgovina, oblikovane u vizualnom uređivaču i objavljene bez izlaska iz Europe.',
@@ -464,7 +672,7 @@ export const hr: AppCatalog<typeof en> = {
   'product.pages.p1':
     'Vizualni uređivač s okvirima koji se sami prilagođavaju računalu, tabletu i mobitelu.',
   'product.pages.p2':
-    'Deset predložaka po djelatnosti, sa stvarnim tekstovima i fotografijama iz javne domene.',
+    'Više od 140 predložaka po djelatnosti, sa stvarnim tekstovima i fotografijama iz javne domene.',
   'product.pages.p3': 'Trgovina s katalogom, košaricom i naplatom na račun vaše tvrtke.',
   'product.pages.p4': 'Vlastita domena s automatskim certifikatom ili adresa na sites.sytue.eu.',
   'product.pages.f1':
@@ -486,23 +694,42 @@ export const hr: AppCatalog<typeof en> = {
     'Imenovane verzije, pregled iza tajne poveznice i povratak na bilo koju raniju objavu.',
   'product.pages.f10':
     'Izvoz koda u Astro, React, Next.js i izvorne aplikacije te kataloga u Shopify, WooCommerce i druge platforme.',
+  'product.pages.f11':
+    'Ugradite žive tablice samo za čitanje izravno iz Sytue Dashboardsa s opozivim tokenima veze.',
   'product.bases.tagline':
-    'Povezane tablice za vođenje klijenata, narudžbi ili zaliha, s dopuštenjima i zapisom svake promjene.',
-  'product.bases.standard': 'Otvoreni formati CSV i JSON; shemu i veze čuva sama baza podataka',
+    'Vanjski podaci, povezane tablice i interaktivna izvješća, s dopuštenjima i potpunim zapisom promjena.',
+  'product.bases.standard':
+    'Otvoreni SQL, CSV i JSON priključci; shemu i veze čuva sama baza podataka',
   'product.bases.p1':
-    'Klijenti, narudžbe ili zalihe u povezanim tablicama, bez znanja o bazama podataka.',
-  'product.bases.p2': 'Dijelite s organizacijom s ulogom koju odaberete.',
-  'product.bases.p3': 'Svaka je promjena zabilježena: tko ju je napravio i što je bilo prije.',
-  'product.bases.p4': 'Vaši podaci ostaju u EU, a izvozite ih kad god želite.',
+    'Interaktivna izvješća na platnu 16:9: grafikoni, kartice, tablice, matrice, rezači i unakrsni filtri.',
+  'product.bases.p2':
+    'Punite tablice iz PostgreSQL-a, MySQL-a, MariaDB-a, SQL Servera ili REST API-ja, uz ručno ili zakazano osvježavanje.',
+  'product.bases.p3':
+    'Klijenti, narudžbe ili zalihe u povezanim tablicama s izračunatim poljima, prikazima, obrascima i skriptama.',
+  'product.bases.p4':
+    'Dopuštenja po ulozi, potpuni trag promjena i otvoreni izvoz — vaši podaci ostaju u EU-u.',
   'product.bases.f1':
-    'Tablice s poljima za tekst, broj, datum, potvrdni okvir te jedan i više izbora.',
+    'Tablice s tipiziranim poljima (tekst, broj, datum, potvrdni okvir, jedan/više izbora, privitak, ocjena) i izračunatim poljima s formulama.',
   'product.bases.f2':
     'Veze među tablicama: povežite narudžbu s klijentom, a baza podataka ne dopušta prekid veze.',
   'product.bases.f3':
-    'Uredljiva mreža s tipkovnicom, čitljiva čitačima zaslona i upotrebljiva na mobitelu.',
-  'product.bases.f4': 'Dopuštenja po bazi i po tablici: vlasnik, urednik, komentator i čitatelj.',
-  'product.bases.f5': 'Uvezite CSV datoteku kao novu tablicu i izvezite u CSV ili JSON.',
-  'product.bases.f6': 'Zapis svake promjene: tko, koji zapis i polje, prije i poslije.',
+    'Višestranična interaktivna izvješća na grafičkom platnu 16:9: stupčasti, trakasti, linijski, površinski, tortni, prstenasti i raspršeni grafikoni, KPI kartice, tablice, matrice, rezači i tekst.',
+  'product.bases.f4':
+    'Agregacije na poslužitelju nad cijelom tablicom uz unakrsno filtriranje: kliknite bilo koji stupac ili isječak da filtrirate ostatak izvješća.',
+  'product.bases.f5':
+    'Vanjski izvori podataka: punite tablice samo za čitanje iz PostgreSQL-a, MySQL-a, MariaDB-a, SQL Servera ili REST API-ja, s pretpregledom i ručnim ili zakazanim osvježavanjem.',
+  'product.bases.f6':
+    'Spremljeni prikazi u mreži, ploči, galeriji i grafikonu, s višestupčanim sortiranjem, relativnim filtrima datuma, sklopivim grupama, bojama redaka i zbrojevima po stupcu.',
+  'product.bases.f7':
+    'Javni obrasci s obaveznim poljima za prikupljanje zapisa i izolirane korisničke skripte za automatizaciju rada na vašim tablicama.',
+  'product.bases.f8':
+    'Uredljiva mreža upravljana tipkovnicom sa skupnim radnjama nad redovima, kopiranjem/popunjavanjem raspona ćelija, poništavanjem i ponavljanjem te komentarima po zapisu s odgovorima.',
+  'product.bases.f9':
+    'Veze samo za čitanje s opozivim tokenima za upite nad tablicama i prikazima izravno iz Sytue Calcusa i Sytue Websa.',
+  'product.bases.f10': 'Dopuštenja po bazi i po tablici: vlasnik, urednik, komentator i čitatelj.',
+  'product.bases.f11':
+    'Predlošci baza, dupliciranje tablica, uvoz ili dodavanje CSV-a uz uparivanje stupaca i izvoz u CSV ili JSON.',
+  'product.bases.f12': 'Revizijski trag svake promjene: tko, koji zapis i polje, prije i poslije.',
   'product.cloud.f12': 'Potrošnja, troškovi i europsko fakturiranje u istoj konzoli.',
   'product.cloud.f11': 'Osobe, API tokeni i revizijski zapisnik koji se može izvesti.',
   'product.cloud.f10': 'Web-analitika koja poštuje privatnost, bez kolačića.',
@@ -529,23 +756,34 @@ export const hr: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integracije: klijenti OIDC-a, SAML i veze s trećim stranama; zamjena proizvoda.',
   'product.console.f8': 'Prijenos sadržaja: migracija s drugih pružatelja.',
-  'product.console.f9': 'Uređivač dokumenata i kanali Roomsa kojima možete upravljati.',
+  'product.console.f9':
+    'Uređivač dokumenata, kanali Roomsa, pravila Roomsa među organizacijama i pravila vanjskih zahtjeva za potpis.',
   'product.console.f10':
-    'Upravljanje: pravna zadržavanja, oznake osjetljivosti i pravila za zaporke.',
+    'Upravljanje: pravna zadržavanja, oznake osjetljivosti, GDPR i DSR evidencije, moderiranje sadržaja i pravila za zaporke.',
   'product.console.f11':
+    'Upravljanje pristupom po modulu Sytue ERP-a u cijeloj vašoj organizaciji.',
+  'product.console.f12':
     'Revizijski zapisnik s izvozom u CSV i prosljeđivanjem u vaš SIEM; zapisnici usluga.',
-  'product.console.f12': 'Vlastita domena i brend: logotip organizacije i domena e-pošte.',
+  'product.console.f13':
+    'Vlastita domena i brend: logotip organizacije, naglasna boja i domena e-pošte.',
+  'product.console.f14':
+    'Pregled stvarnog pristupa, postupci odjave osoba i skupni alati za račune.',
   'product.id.f1':
     'Jedinstvena prijava (OpenID Connect i OAuth 2.0 s PKCE-om) za paket i vaše aplikacije.',
-  'product.id.f2': 'Pristupni ključevi (WebAuthn) i MFA s TOTP-om uz kodove za oporavak.',
-  'product.id.f3': 'Zaporke aplikacija za IMAP i klijente koji ne podržavaju OIDC.',
-  'product.id.f4': 'Sesije i uređaji: opoziv jedne ili svih ostalih.',
-  'product.id.f5': 'SAML federacija s vašim IdP-om i Sytue kao SAML IdP za druge aplikacije.',
-  'product.id.f6': 'Dodjela pristupa putem SCIM-a iz vašeg imenika.',
-  'product.id.f7': 'Pozivnice, potvrda e-adrese i oporavak zaporke.',
-  'product.id.f8': 'Profil za iPhone i Mac (.mobileconfig) jednim dodirom.',
-  'product.id.f9': 'Pravila za zaporke i pravila pristupa koja postavlja organizacija.',
-  'product.id.f10': 'Dinamička registracija klijenata (DCR) i standardno otkrivanje.',
+  'product.id.f2':
+    'Prijava otključava postkvantni šifrirani trezor u Driveu, Mailu, Photosu, Notepadsu i Roomsu — vaš ključ nikad ne napušta uređaj u nešifriranom obliku.',
+  'product.id.f3': 'Pristupni ključevi (WebAuthn) i TOTP MFA s kodovima za oporavak.',
+  'product.id.f4':
+    'Prijava e-poštom, globalnim @korisničkim imenom ili potvrđenim brojem mobitela te promjena osobne adrese uz zadržavanje stare kao rezerviranog pseudonima.',
+  'product.id.f5': 'Zaporke aplikacija za IMAP i klijente koji ne podržavaju OIDC.',
+  'product.id.f6': 'Sesije i uređaji: opozovite jednu ili sve ostale.',
+  'product.id.f7': 'SAML federacija s vašim IdP-om i Sytue kao SAML IdP za druge aplikacije.',
+  'product.id.f8': 'Dodjela pristupa putem SCIM-a iz vašeg imenika.',
+  'product.id.f9': 'Pozivnice, potvrda e-pošte i SMS-a te oporavak zaporke.',
+  'product.id.f10': 'Profil za iPhone i Mac (.mobileconfig) jednim dodirom.',
+  'product.id.f11': 'Pravila za zaporke i pravila pristupa koja postavlja organizacija.',
+  'product.id.f12':
+    'Samoposlužni izvoz GDPR podataka, brisanje računa s rokom od 30 dana za poništenje, dinamička registracija klijenata (DCR) i standardno otkrivanje.',
   'product.erp.f1':
     'Dvadeset i četiri modula i trideset i šest modela u jednoj usluzi i jednoj bazi podataka.',
   'product.erp.f2':
@@ -553,36 +791,46 @@ export const hr: AppCatalog<typeof en> = {
   'product.erp.f3':
     'Novi modul je jedna datoteka JSON — bez DDL-a, bez migracije i bez zaključavanja tablica.',
   'product.erp.f4':
-    'Jedan API za svih trideset i šest modela i jedno sučelje generirano iz kataloga.',
+    'Jedan API za svih trideset i šest modela i jedno sučelje sa spremljenim prikazima, Kanban pločama, prikazom kalendara i prilagođenim stupcima.',
   'product.erp.f5':
     'Dvojno knjigovodstvo s iznosima u cijelim centima; nijedan broj s pomičnim zarezom.',
   'product.erp.f6':
     'Baza podataka provjerava ravnotežu pri potvrdi transakcije, a ne kod aplikacije.',
   'product.erp.f7':
-    'Zatvorene stavke su nepromjenjive: ne mogu se uređivati, brisati niti dobiti nove retke.',
+    'Zatvorene stavke su nepromjenjive: ne mogu se uređivati, brisati niti dobiti nove retke, uz zatvaranje obračunskog razdoblja.',
   'product.erp.f8':
     'Jedan dokument, jedna stavka: ponovni pokušaj ili dvije otvorene kartice ne mogu udvostručiti prihod.',
   'product.erp.f9':
-    'Zajednički nazivi dostupni su na svih 26 jezika, a neprevedeno polje sprečava pokretanje usluge.',
+    'Španjolsko i europsko fakturiranje: nepromjenjivi lanac VERI*FACTU, e-računi Facturae i UBL, odobrenja, izrada PDF-a i slanje e-poštom.',
   'product.erp.f10':
-    'Popisi s indeksima: prva stranica od dvadeset tisuća redaka poslužuje se za manje od milisekunde.',
+    'Potraživanja, obveze i izvješća: starosna struktura, skupni podsjetnici za plaćanje, predviđanje novčanog toka, bankovni uvoz Norma 43, glavna knjiga, bruto bilanca, račun dobiti i gubitka te bilanca.',
+  'product.erp.f11':
+    'Ugrađeno prodajno mjesto (POS): katalog, košarica, čitač crtičnih kodova, naplata gotovinom i karticom, odgođene prodaje i zaključivanje blagajne s obračunom.',
+  'product.erp.f12':
+    'Dopuštenja po modulu i radnji, tijekovi odobravanja, vanjski priključci (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards i neobavezni Sytue AI uz potvrdu.',
+  'product.erp.f13':
+    'Zajednički nazivi dostupni su na svih 26 jezika, a neprevedeno polje sprečava pokretanje usluge.',
+  'product.erp.f14':
+    'Popisi temeljeni na indeksima: prva stranica od dvadeset tisuća redaka poslužuje se za manje od milisekunde.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Preuzimanja — Sytue One za računalo i mobitel',
   'meta.downloads.description':
     'Izvorne aplikacije Sytue One za macOS, Windows, Linux, iOS i Android. Cijeli paket na vašem uređaju, s integracijama svakog sustava.',
   'downloads.overline': 'Aplikacije',
   'downloads.h1': 'Sytue One na vašem uređaju',
   'downloads.intro':
-    'Prave aplikacije za računalo i mobitel: instaliraju se, nalaze se u Docku ili izborniku Start, šalju obavijesti sustava i otvaraju datoteke s vašeg uređaja.',
+    'Prave aplikacije za računalo i mobitel: instaliraju se, rade 100 % bez interneta i bez potrebe za računom (povezivanje sa Sytueom je neobavezno, uz vođeni prijenos lokalnih podataka), šalju obavijesti sustava i otvaraju datoteke izravno s vašeg uređaja.',
   'downloads.desktop.title': 'Računalo',
   'downloads.desktop.body':
-    'Jedna izvorna aplikacija po proizvodu, koja sama crta svoje sučelje grafičkom karticom: bez preglednika unutra, pa se brzo pokreće i troši kao aplikacija sustava.',
+    'Izvorne aplikacije koje svoje sučelje crtaju izravno grafičkom karticom — bez ugrađenog preglednika, uz brzo pokretanje, potpisana automatska ažuriranja, interaktivne widgete sustava i potpuni rad bez interneta.',
   'downloads.apps.title': 'Samo ono što vam treba',
   'downloads.apps.body':
     'Sytue One obuhvaća cijeli radni dan. Ako želite samo disk, Sytue Drive instalira se zasebno.',
   'downloads.includes': 'Uključuje:',
   'downloads.mobile.title': 'Mobitel',
   'downloads.mobile.body':
-    'Izvorne aplikacije za iOS i Android, s obavijestima sustava, dijeljenjem i pristupom datotekama i kameri.',
+    'Izvorne aplikacije za iOS i Android s načinom rada bez interneta, interaktivnim widgetima početnog zaslona, obavijestima sustava, podrškom za Apple Pencil i S Pen te prilagodljivim prikazom za tablete i preklopne uređaje.',
   'downloads.selfhost.title': 'Ima li vaša organizacija vlastitu domenu?',
   'downloads.selfhost.body':
     'Izvorne aplikacije spajaju se na sytue.eu. Ako vaša organizacija ima vlastitu instalaciju, prijavite se u pregledniku na njezinoj domeni: paket na webu radi jednako.',
@@ -601,6 +849,8 @@ export const hr: AppCatalog<typeof en> = {
   'platform.linux.req': 'OpenGL 2.1 · 64-bitni',
   'platform.ios.req': 'iOS 14 ili noviji',
   'platform.android.req': 'Android 6.0 ili noviji',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Svaka aplikacija u paketu naša je vlastita usluga, izgrađena na otvorenim, objavljenim protokolima.',
   'footer.products': 'Proizvodi',
@@ -618,12 +868,16 @@ export const hr: AppCatalog<typeof en> = {
     '© {year} Sytue · Podaci smješteni u EU-u (Scaleway fr-par / nl-ams · vlastita zona u Madridu).',
   'footer.privacyNotice':
     'Ne prodajemo vaše podatke niti ih ustupamo trećim stranama. Ne koristimo ih za profiliranje, za oglašavanje ni za treniranje ili poboljšavanje naših ili bilo čijih usluga. Šifrirani su u prijenosu i u mirovanju te napuštaju našu europsku infrastrukturu samo u mjeri nužnoj za naplatu, za obavijesti dok je aplikacija zatvorena (usluga push vidi samo vaš uređaj i vrijeme, nikad sadržaj) i u integracijama koje uključite, u kojima će vas treća strana pitati za odobrenje podataka koje će upotrijebiti.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Stranica nije pronađena — Sytue One',
   'notFound.overline': 'Pogreška 404',
   'notFound.title': 'Ova stranica nije pronađena',
   'notFound.body':
     'Poveznica se možda promijenila. Vratite se na početnu stranicu ili istražite paket.',
   'notFound.home': 'Natrag na početnu',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Pravna obavijest — Sytue One',
   'meta.legal.description':
     'Identifikacijski podaci vlasnika www.sytue.eu i usluge Sytue One: Sytue Projects, S.L.',
@@ -755,6 +1009,8 @@ export const hr: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Promjene ovih pravila',
   'privacy.changes.body':
     'Ako ažuriramo ova pravila, promijenit ćemo datum „posljednjeg ažuriranja”, a ako su promjene bitne, obavijestit ćemo vas putem kanala usluge prije nego što stupe na snagu.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Uvjeti pružanja usluge — Sytue One',
   'meta.terms.description':
     'Uvjeti pružanja usluge Sytue One: pružatelj, opseg, računi i organizacije, prihvatljiva upotreba, dostupnost, vaši podaci, intelektualno vlasništvo i mjerodavno pravo.',
@@ -794,11 +1050,17 @@ export const hr: AppCatalog<typeof en> = {
   'terms.law.title': 'Mjerodavno pravo',
   'terms.law.body':
     'Usluga je uređena pravom Europske unije i pravom države pružatelja. Konkretna nadležnost za rješavanje sporova utvrđuje se u konačnom tekstu. Neovisno o tome, zadržavate pravo podnijeti pritužbu nadzornom tijelu za zaštitu podataka.',
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: suvereni europski paket za produktivnost. Identitet, e-pošta, datoteke, dokumenti, kalendar, chat, videopozivi i PaaS, 100 % u EU-u.',
   'seo.org.slogan': 'Vaša produktivnost, suverena i europska.',
+  'seo.website.alternateName': 'Sytue One — Europski uredski paket',
+  'seo.office.appName': 'Sytue One — Europski uredski paket',
   'seo.software.description':
     'Suvereni europski paket za produktivnost: e-pošta (JMAP), datoteke (WebDAV), zajednički dokumenti, kalendar (CalDAV), kontakti (CardDAV), chat, videopozivi i PaaS. SSO uz Sytue ID.',
+  'seo.software.keywords':
+    'europski office, europski uredski paket, obrada teksta, proračunske tablice, prezentacije, PDF uređivač, GDPR, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Jedinstvena prijava (SSO) + MFA/WebAuthn',
   'seo.software.f2': 'E-pošta, datoteke, dokumenti, kalendar, kontakti, chat i videopozivi',
   'seo.software.f3': 'Platforma za implementaciju i upravljane podatke',
@@ -806,19 +1068,21 @@ export const hr: AppCatalog<typeof en> = {
   'seo.offer.description': 'Besplatno probno razdoblje, bez kartice.',
   'seo.downloads.description':
     'Izvorne aplikacije paketa Sytue One za računalo (macOS, Windows, Linux) i mobitel (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Besplatno',
   'home.pricing.personal.freeStorage': '5 GB, za jednu osobu',
   'home.pricing.personal.freeBody':
     'E-pošta, datoteke, fotografije, dokumenti, kalendar, kontakti, bilješke i sobe. Bez kartice i bez vremenskog ograničenja.',
   'home.pricing.personal.note':
-    'Vaša je organizacija vaša e-pošta: bez administracije organizacije i bez ERP-a, a sve ostalo uključeno, pa i Sytue Admin za vaše integracije i migracije.',
+    'Vaša je organizacija vaša e-pošta: bez administracije organizacije, ERP-a ili Dashboardsa, a sve ostalo uključeno, pa i Sytue Admin za vaše integracije i migracije.',
   'home.pricing.personal.cta': 'Stvori besplatni račun',
   'grid.orgOnly': 'Samo za organizacije',
   'grid.enDesarrollo': 'U razvoju',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB po korisniku',
   'home.pricing.paidBody':
-    'Za organizacije, ali i za jednu osobu. Cijeli paket, uz Sytue ERP i Sytue Admin za vođenje vaše organizacije.',
+    'Za organizacije, ali i za jednu osobu. Cijeli paket, uz Sytue ERP, Sytue Dashboards i Sytue Admin za vođenje vaše organizacije.',
   'home.pricing.thirdParty':
     'Svaki plan omogućuje povezivanje vlastite pohrane: Google Drive, Microsoft OneDrive, S3 spremnik (Scaleway, OVH, Hetzner, Wasabi, MinIO), poslužitelj WebDAV poput Nextclouda ili Internxta, ili vaš NAS u vlastitim prostorima — bez otvorenih priključaka, kroz tunel Sytue. Sigurnosne kopije i oporavak podataka u povezanim pohranama odgovornost su korisnika usluge (vas), a Sytue® je oslobođen svake odgovornosti za gubitak podataka u pohranama povezanima sa Sytue®.',
   'home.pricing.soon': 'Uskoro',
@@ -826,4 +1090,89 @@ export const hr: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB po korisniku',
   'home.pricing.enterprise.support': 'Uz premium podršku.',
   'home.pricing.education': 'Obrazovne ustanove: 50 % popusta na Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Europski uredski paket',
+  'home.office.title': 'Europski uredski paket napisan od nule',
+  'home.office.body':
+    'Docus, Calcus, Diapos i CertiPDF rade na vlastitom uredskom pogonu Sytue — bez tuđih pogona — s izravnom podrškom za DOCX, XLSX, PPTX, ODF i PDF u pregledniku i izvornim aplikacijama.',
+  'home.office.cta': 'Istražite europski uredski paket Sytue',
+  'productPage.officeSuite.title': 'Dio europskog uredskog paketa Sytue',
+  'productPage.officeSuite.body':
+    'Dokumenti, proračunske tablice, prezentacije i PDF dijele isti europski pogon, pohranu na Driveu i zajedničko uređivanje u stvarnom vremenu.',
+  'productPage.officeSuite.link': 'Pogledajte cijeli europski uredski paket',
+  'meta.office.title': 'Europski uredski paket — Sytue One (100 % u EU)',
+  'meta.office.description':
+    'Sytue One je suvereni europski uredski paket u EU: dokumenti, tablice, prezentacije, PDF, pošta i Drive. Kompatibilan s Wordom, Excelom, PowerPointom i ODF-om.',
+  'office.overline': 'Europski uredski paket',
+  'office.h1': 'Europski uredski paket izgrađen od nule u EU',
+  'office.intro':
+    'Dokumenti, proračunske tablice, prezentacije i PDF u jednom suverenom europskom uredskom paketu s e-poštom, datotekama u oblaku, kalendarom i videopozivima. Otvarajte i spremajte datoteke Word, Excel, PowerPoint i OpenDocument u pregledniku ili u izvornim aplikacijama.',
+  'office.note':
+    'Besplatan osobni plan (5 GB, bez kartice). Vlastiti pogon. 100 % EU infrastruktura.',
+  'office.apps.title': 'Četiri uredska uređivača i cjelovito radno okruženje',
+  'office.apps.subtitle':
+    'Svaki je uređivač napisan od nule u Sytueu i automatski sprema na europski Drive uz povijest verzija i uređivanje u stvarnom vremenu.',
+  'office.apps.docs.summary':
+    'Obrada teksta sa stilovima, tablicama, referencama, cirkularnim pismima, praćenjem promjena i izvozom u DOCX, ODT i PDF.',
+  'office.apps.sheets.summary':
+    'Proračunske tablice s formulama, zaokretnim tablicama, grafikonima, Solverom, makronaredbama i punom kompatibilnošću s XLSX, ODS i PDF.',
+  'office.apps.slides.summary':
+    'Prezentacije s temama organizacije, SmartArtom, prikazom za izlagača i izvozom u PPTX, ODP i PDF.',
+  'office.apps.pdf.summary':
+    'Izvorni PDF preglednik i uređivač: bilješke, obrasci, potpisi, trajno zatamnjivanje i organizacija stranica.',
+  'office.connected.title': 'Ostatak ureda, ugrađen od početka',
+  'office.compat.title': 'Otvoreni formati i stvarna uredska kompatibilnost',
+  'office.compat.subtitle':
+    'Radite bez zapreka s datotekama Microsoft Office i OpenDocument bez odricanja od europske suverenosti podataka i otvorenih standarda.',
+  'office.compat.colApp': 'Aplikacija',
+  'office.compat.colRole': 'Uredska funkcija',
+  'office.compat.colFormats': 'Kompatibilni formati i standardi',
+  'office.compat.docsRole': 'Tekstualni dokumenti',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Proračunske tablice',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Prezentacije',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'PDF dokumenti',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), obrasci, bilješke, potpisi, zatamnjivanje',
+  'office.compat.suiteRole': 'E-pošta, datoteke, kalendar i kontakti',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — migracija s Microsoft 365 i Google Workspacea',
+  'office.pillars.title': 'Zašto Sytue kao europski uredski paket',
+  'office.pillars.engine.title': 'Vlastiti europski uredski pogon',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos i CertiPDF izvorni su softver koji je od nule u EU razvila tvrtka Sytue Projects, S.L. — bez prepakiranja tuđih pogona.',
+  'office.pillars.eu.title': '100 % smješteno u Europskoj uniji',
+  'office.pillars.eu.body':
+    'Svi podaci ostaju u europskim regijama Scalewaya (Pariz i Amsterdam) i našoj lokalnoj zoni u Madridu u skladu s GDPR-om, bez podizvršitelja izvan EGP-a i bez oglasnih profila.',
+  'office.pillars.native.title': 'Web i prave izvorne aplikacije',
+  'office.pillars.native.body':
+    'Radite u bilo kojem pregledniku ili instalirajte izvorne aplikacije za Windows, macOS, Ubuntu i Linux te mobilne aplikacije za iOS i Android.',
+  'office.pillars.migration.title': 'Vođena migracija i vlastita pohrana',
+  'office.pillars.migration.body':
+    'Prenesite poštu, datoteke, kalendare i kontakte s Microsoft 365 ili Google Workspacea, ili povežite Google Drive, Microsoft OneDrive, Nextcloud, S3 ili lokalni NAS.',
+  'office.faq.title': 'Česta pitanja o europskom uredskom paketu Sytue',
+  'office.faq.q1': 'Što uključuje europski uredski paket Sytue One?',
+  'office.faq.a1':
+    'Sytue One objedinjuje četiri vlastita uređivača — Sytue Docus, Sytue Calcus, Sytue Diapos i Sytue CertiPDF — zajedno sa Sytue Mailom, Driveom, Calendarom, Contactsom, Notepadsom, Roomsima i Sytue ID-om uz jednu prijavu.',
+  'office.faq.q2':
+    'Je li kompatibilan s Microsoft Officeom (Word, Excel, PowerPoint) i OpenDocumentom?',
+  'office.faq.a2':
+    'Da. Docus, Calcus i Diapos otvaraju, uređuju i izvoze formate Microsoft Office (DOCX, XLSX, PPTX), OpenDocument (ODT, ODS, ODP) i PDF. CertiPDF izvorno podržava standard PDF ISO 32000.',
+  'office.faq.q3': 'Je li ovaj europski uredski paket besplatan ili koliko stoji?',
+  'office.faq.a3':
+    'Dostupan je trajan besplatni plan za jednu osobu s 5 GB pohrane, bez kartice i bez vremenskog ograničenja. Za organizacije Pro stoji 5 € po osobi mjesečno (200 GB, 50 % popusta za obrazovanje), a Enterprise 25 € (1 TB), bez PDV-a.',
+  'office.faq.q4': 'Po čemu se uredski pogon Sytue razlikuje od drugih europskih paketa?',
+  'office.faq.a4':
+    'Sytue ne prepakira niti razdvaja tuđe uredske pogone. Svaki uređivač — Docus, Calcus, Diapos i CertiPDF — i svaka usluga izvorni su europski softver na otvorenim protokolima.',
+  'office.faq.q5': 'Gdje se pohranjuju dokumenti i kako se poštuje GDPR?',
+  'office.faq.a5':
+    'Sva upravljana infrastruktura radi isključivo u EU: regije Scaleway u Parizu (fr-par) i Amsterdamu (nl-ams) te vlastita zona u Madridu. Podaci su šifrirani u prijenosu (TLS 1.3) i u mirovanju te se nikad ne prodaju niti koriste za oglašavanje ili treniranje AI-ja.',
+  'office.faq.q6': 'Radi li u pregledniku i kao aplikacija za Windows, macOS i Linux?',
+  'office.faq.a6':
+    'Da. Cijeli paket radi u modernim preglednicima s uređivanjem u stvarnom vremenu te nudi izvorne instalacijske pakete za Windows, macOS, Ubuntu/Debian i Linux i aplikacije za iOS i Android.',
+  'office.faq.q7': 'Kako organizacija može prijeći s Microsoft 365 ili Google Workspacea?',
+  'office.faq.a7':
+    'Sytue Admin sadrži alate za prijenos pošte, datoteka, kalendara i kontakata s Microsoft 365 ili Google Workspacea, a svaki plan omogućuje i povezivanje Google Drivea, Microsoft OneDrivea, Nextcloud/WebDAV-a, S3-a ili lokalnog NAS-a.',
 };

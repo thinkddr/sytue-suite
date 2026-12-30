@@ -130,6 +130,9 @@ func (p *Pantalla) Cerrar() {
 	if p.edicion != nil && p.edicion.reloj != nil {
 		p.edicion.reloj.Stop()
 	}
+	if p.avisos != nil {
+		p.avisos.Parar()
+	}
 	p.cancelarMigracion()
 	p.olvidarClaveActiva()
 }

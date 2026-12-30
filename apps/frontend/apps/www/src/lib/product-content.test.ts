@@ -118,6 +118,7 @@ test('ningún catálogo del sitio público usa un nombre retirado', async () => 
     'Sytue Portal',
     'Sytue Docs',
     'SyPhotos',
+    'Sytue Bases',
   ];
   const dir = new URL('../i18n/messages/', import.meta.url);
   const ficheros = readdirSync(dir).filter((f) => f.endsWith('.ts'));
@@ -139,9 +140,10 @@ test('cada ficha declara cuántas funciones enumera', () => {
   }
 });
 
-test('la ficha de Sytue Web vive en /product/web y /product/pages solo redirige a ella', () => {
-  // La clave del producto sigue siendo `pages`; lo que cambió es la dirección.
+test('las fichas renombradas viven en su ruta nueva y la anterior solo redirige a ella', () => {
+  // Las claves siguen siendo `pages` y `bases`; lo que cambió es la dirección pública.
   expect(rutaDeFicha('pages')).toBe('/product/web');
+  expect(rutaDeFicha('bases')).toBe('/product/dashboards');
   expect(rutaDeFicha('mail')).toBe('/product/mail');
   const rutas = rutasDeFichas();
   expect(rutas.find((r) => r.slug === 'web')).toEqual({ slug: 'web', key: 'pages' });
@@ -149,6 +151,12 @@ test('la ficha de Sytue Web vive en /product/web y /product/pages solo redirige 
     slug: 'pages',
     key: 'pages',
     redirigeA: '/product/web',
+  });
+  expect(rutas.find((r) => r.slug === 'dashboards')).toEqual({ slug: 'dashboards', key: 'bases' });
+  expect(rutas.find((r) => r.slug === 'bases')).toEqual({
+    slug: 'bases',
+    key: 'bases',
+    redirigeA: '/product/dashboards',
   });
   // Ni un segmento repetido (dos páginas en la misma URL) ni una ficha sin página.
   expect(new Set(rutas.map((r) => r.slug)).size).toBe(rutas.length);

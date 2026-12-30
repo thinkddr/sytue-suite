@@ -1,18 +1,21 @@
 CardDAV-kontaktid, mida jagatakse kogu organisatsioonis.
 
-• Ühine aadressiraamat kogu organisatsioonile.
-• Import ja eksport vCard-vormingus.
-• Duplikaatide ühendamine ilma andmeid kaotamata.
+• Ühine aadressiraamat kogu organisatsioonis koos hiljutiste suhtlustega.
+• Import ja eksport vCard- ja CSV-vormingus.
+• Duplikaatide ühendamine andmeid kaotamata ja puudulike kaartide leidmine.
 • Töötab iga CardDAV-kliendiga.
-• Aadressiraamatud, sealhulgas teie organisatsiooni ühine.
-• Täielik kaart: telefonid, e-postid, aadressid, organisatsioon, sünnipäev, märkmed ja foto.
-• Sildid ja lemmikud rühmitamiseks ja leidmiseks.
-• Duplikaatide tuvastamine ja ühendamine ilma andmeid kaotamata.
-• vCardi ja CSV import ja eksport; üksiku kontakti eksport.
-• Hulgitoimingud ja taastamisvõimalusega prügikast.
-• Kohene otsing ja automaatne täitmine Mailis kirjutamise ajal.
+• Aadressiraamatud, sealhulgas teie organisatsiooni jagatud kataloog ja rühmitamine organisatsiooni järgi.
+• Täielik kaart: telefonid, e-postid, aadressid, organisatsioon, sünnipäev, aastapäevad, kuupäevaga kiirmärkmed, seosed ja foto.
+• Hiljutiste suhtluste paneel teie viimaste e-kirjade ja Calendari sündmustega selle inimesega, lisaks kolleegid samast organisatsioonist.
+• Sildid (loodavad lennult sildistamisel), lemmikud ja hiljuti vaadatud kontaktid.
+• Duplikaatide tuvastamine ja ühendamine andmeid kaotamata, hoiatus loomisel, kui inimene on juba olemas, ning puudulike kaartide filter.
+• vCardi ja CSV import ja eksport; kaardi või lingi kopeerimine, dubleerimine, e-postiga jagamine või üksiku kontakti eksport.
+• Hulgitoimingud: valiku e-postiaadresside kopeerimine, telefonide vaatamine või koosoleku ajastamine, lisaks täistaastusega prügikast.
+• Kohene otsing operaatoritega, sortimine perekonnanime järgi ja automaattäide Mailis ja Calendaris tippimisel.
 • Töötab iga CardDAV-kliendiga.
-• Eelseisvad sünnipäevad aadressiraamatust, selle kuu omad esile tõstetud.
-• Kohtumise loomine kontaktiga või kontakti e-posti kopeerimine kaardilt lahkumata.
+• Tulevased sünnipäevad ja aastapäevad teie aadressiraamatust koos ühe klõpsuga lisamisega Calendarisse.
+• Alustage koosolekut, saatke SMS või kopeerige e-posti aadress kaardilt lahkumata.
+• Klõpsatavad seosed, mis avavad seotud kontakti otse.
+• Saadaval võrguühenduseta arvutis ja mobiilis koos valikulise sünkroonimisega Sytue’ga.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

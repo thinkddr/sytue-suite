@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const cs: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Přejít na obsah',
+  'nav.office': 'Kancelář',
+  'nav.breadcrumb': 'Drobečková navigace',
   'nav.products': 'Produkty',
   'nav.sovereignty': 'Suverenita',
   'nav.standards': 'Otevřené standardy',
   'nav.pricing': 'Ceny',
+  'footer.office': 'Evropská kancelář',
   'footer.pricing': 'Ceny',
   'home.pricing.title': 'Tři tarify, celá sada',
   'home.pricing.body':
@@ -53,6 +57,8 @@ export const cs: AppCatalog<typeof en> = {
   'cta.start': 'Začít zdarma',
   'cta.signIn': 'Přihlásit se',
   'cta.seeSuite': 'Prohlédnout sadu',
+
+  // --- Portada -----------------------------------------------------------
   'meta.home.title': 'Sytue One — Suverénní evropská sada pro produktivitu',
   'meta.home.description':
     'Sytue One: suverénní evropská sada pro produktivitu. Identita, pošta, soubory, dokumenty, kalendář a chat, 100% v EU a postavené na otevřených standardech.',
@@ -95,7 +101,7 @@ export const cs: AppCatalog<typeof en> = {
     'Veškerá infrastruktura v EU: Scaleway (fr-par / nl-ams) a vlastní zóna v Madridu. Žádní poskytovatelé z USA pro osobní údaje.',
   'home.sovereignty.gdpr.title': 'Soulad s GDPR',
   'home.sovereignty.gdpr.body':
-    'Smlouva o zpracování, záznamy o činnostech zpracování, postup pro žádosti subjektů údajů a doby uchování. Šifrování při přenosu (TLS 1.3) i v klidu.',
+    'Smlouva o zpracování (DPA), záznamy o činnostech zpracování, postup pro žádosti subjektů údajů (DSR) a doby uchování. Šifrování při přenosu (TLS 1.3), v klidu i volitelný postkvantový koncově šifrovaný trezor.',
   'home.sovereignty.lockin.title': 'Bez závislosti na dodavateli',
   'home.sovereignty.lockin.body':
     'Postaveno na otevřených standardech: OIDC, JMAP, CalDAV, CardDAV a WebDAV. Vaše data zůstávají přenositelná.',
@@ -108,21 +114,22 @@ export const cs: AppCatalog<typeof en> = {
     'Začněte se svou organizací ještě dnes. Asistovaná migrace z Google Workspace nebo Microsoft 365.',
   'home.cta.primary': 'Vytvořit organizaci',
   'home.cta.secondary': 'Kontaktovat obchod',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Zjistit více',
   'product.mail.blurb': 'Soukromá evropská pošta přes JMAP — bez sledování a bez reklam.',
   'product.drive.blurb': 'Soubory a spolupráce pod vaší vlastní značkou.',
-  'product.docs.blurb': 'Dokumenty, tabulky a prezentace se společnými úpravami v reálném čase.',
+  'product.docs.blurb': 'Společné dokumenty se styly, kresbami, referencemi a exportem do PDF.',
   'product.calendar.blurb': 'Kalendář přes CalDAV propojený se zbytkem sady.',
   'product.contacts.blurb': 'Kontakty přes CardDAV sdílené v celé organizaci.',
-  'product.notes.blurb':
-    'Sešity, do kterých se vejde cokoli: text, soubory, události i celé dokumenty.',
-  'product.photos.blurb': 'Galerie a editor fotek: originály v Drive, úpravy jako recept.',
-  'product.rooms.blurb': 'Kanály, zprávy a týmové videohovory na jednom místě.',
+  'product.notes.blurb': 'Sešity, deník, úkoly a kreslení perem — šifrované a připravené offline.',
+  'product.photos.blurb': 'Fotogalerie a nedestruktivní editor obrázků s vrstvami a vektory.',
+  'product.rooms.blurb': 'Šifrované kanály, zprávy a týmové videohovory na jednom místě.',
   'product.cast.blurb':
     'Video na vyžádání a živé vysílání: nahrávejte, vysílejte a sdílejte, v EU.',
   'product.pages.blurb':
     'Weby a internetové obchody pro vaši firmu, navržené podle vašich představ a publikované v EU.',
-  'product.bases.blurb': 'Společné relační tabulky pro zákazníky, objednávky nebo zásoby, v EU.',
+  'product.bases.blurb': 'Interaktivní sestavy, externí data a společné tabulky, v EU.',
   'product.cloud.blurb': 'Platforma pro nasazení a spravovaná data v EU.',
   'product.id.blurb': 'Jediná identita (SSO + MFA) se Sytue ID.',
   'product.one.blurb': 'Úvodní stránka sady: aplikace, rychlé akce, nedávná aktivita a upozornění.',
@@ -132,6 +139,8 @@ export const cs: AppCatalog<typeof en> = {
   'product.console.blurb': 'Správa organizace: lidé, přístupy, dodržování předpisů a audit.',
   'product.erp.blurb':
     'Dvacet čtyři modulů a podvojné účetnictví, které databáze nedovolí rozvážit.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'Celá sada',
   'productPage.features': 'Vše, co {name} umí',
   'productPage.featuresPlanned': 'Co bude {name} umět',
@@ -146,49 +155,58 @@ export const cs: AppCatalog<typeof en> = {
     'Součást Sytue One: jedna identita (Sytue ID) a jediná registrace dávají přístup ke všem produktům. Data 100% v EU (Scaleway), přenositelná díky otevřeným standardům.',
   'product.mail.tagline': 'Soukromá evropská pošta bez sledování a bez reklam.',
   'product.mail.standard': 'JMAP (otevřený standard)',
-  'product.mail.p1': 'Rychlá schránka s vlákny, štítky, filtry a vyhledáváním.',
-  'product.mail.p2': 'Přílohy přímo ze Sytue Drive.',
-  'product.mail.p3': 'Z e-mailu událost v Calendar.',
+  'product.mail.p1': 'Rychlá schránka s vlákny, štítky, filtry, odložením a uloženým vyhledáváním.',
+  'product.mail.p2': 'Připojte externí účty (Gmail, Outlook, Yahoo, iCloud, IMAP a POP3).',
+  'product.mail.p3': 'Volitelný postkvantový trezor, přílohy z Drive a propojení s Calendar.',
   'product.mail.p4':
     'Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.',
   'product.drive.tagline': 'Vaše soubory a spolupráce pod značkou vaší organizace.',
   'product.drive.standard': 'WebDAV (otevřený standard)',
   'product.drive.p1':
     'Nahrávání, třídění a sdílení přes kontrolované odkazy (oprávnění a platnost).',
-  'product.drive.p2': 'Náhled dokumentů a obrázků přímo na stránce.',
-  'product.drive.p3': 'Přílohy v Mail bez duplikování souboru.',
-  'product.drive.p4': 'Úložiště S3 v evropských regionech.',
-  'product.docs.tagline': 'Dokumenty, tabulky a prezentace se společnými úpravami v reálném čase.',
-  'product.docs.standard': 'Společné úpravy v reálném čase',
-  'product.docs.p1': 'Pište společně, s živou přítomností a okamžitými změnami.',
-  'product.docs.p2': 'Tabulky se vzorci a podmíněným formátováním.',
-  'product.docs.p3': 'Prezentace s vaší značkou.',
-  'product.docs.p4': 'Vše uloženo ve vašem evropském Drive.',
+  'product.drive.p2': 'Postkvantový šifrovaný trezor na straně klienta, odemykaný vaším Sytue ID.',
+  'product.drive.p3': 'Připojte externí úložiště: Google Drive, OneDrive, S3, WebDAV nebo váš NAS.',
+  'product.drive.p4':
+    'Úložiště S3 v evropských regionech, s vestavěnými prohlížeči a nástroji pro PDF.',
+  'product.docs.tagline':
+    'Dokumenty se společnými úpravami v reálném čase, plnou sazbou a otevřenými formáty.',
+  'product.docs.standard': 'Formáty ODF/OOXML a společné úpravy v reálném čase',
+  'product.docs.p1':
+    'Pište společně, s živou přítomností, komentáři ve vláknech a sledováním změn.',
+  'product.docs.p2': 'Vlastní styly, vícesekční stránky, rovnice, kresby a reference.',
+  'product.docs.p3': 'Šablony organizace, motivy značky a přístupný export PDF/UA-1.',
+  'product.docs.p4':
+    'Otevírejte soubory Word a OpenDocument; vše uloženo ve vašem evropském Drive.',
   'product.calendar.tagline': 'Váš kalendář propojený se zbytkem sady.',
   'product.calendar.standard': 'CalDAV (otevřený standard)',
-  'product.calendar.p1': 'Zobrazení dne, týdne a měsíce.',
-  'product.calendar.p2': 'Opakované události a připomenutí.',
-  'product.calendar.p3': 'Události přímo z e-mailu v Mail.',
+  'product.calendar.p1':
+    'Zobrazení dne, vlastního počtu dnů, týdne, měsíce a programu s druhým časovým pásmem.',
+  'product.calendar.p2':
+    'Opakované události, upozornění na kolize, sdílená dostupnost a nativní připomenutí.',
+  'product.calendar.p3': 'Vytvářejte události přímo z e-mailu v Mail nebo z poznámky.',
   'product.calendar.p4': 'Funguje s jakýmkoli klientem CalDAV.',
   'product.contacts.tagline': 'Kontakty vaší organizace, sdílené a přenositelné.',
   'product.contacts.standard': 'CardDAV (otevřený standard)',
-  'product.contacts.p1': 'Sdílený adresář pro celou organizaci.',
-  'product.contacts.p2': 'Import a export ve formátu vCard.',
-  'product.contacts.p3': 'Slučování duplicit bez ztráty dat.',
+  'product.contacts.p1': 'Sdílený adresář v celé vaší organizaci s nedávnými interakcemi.',
+  'product.contacts.p2': 'Import a export ve formátech vCard a CSV.',
+  'product.contacts.p3': 'Slučujte duplicity bez ztráty dat a odhalujte neúplné karty.',
   'product.contacts.p4': 'Funguje s jakýmkoli klientem CardDAV.',
   'product.notes.tagline': 'Vše, co chcete uchovat, na jednom místě a ve vašich rukou.',
   'product.notes.standard': 'Vlastní model nad otevřenými standardy (vlastní REST API)',
-  'product.notes.p1': 'Vnořené sešity na volném plátně, ve sloupcích nebo jako seznam.',
+  'product.notes.p1':
+    'Vnořené sešity, deník, sjednocené úkoly a zobrazení volného plátna, sloupců či seznamu.',
   'product.notes.p2':
-    'Poznámky všeho druhu: text, úkoly, odkazy, soubory, události z Calendar, dokumenty z Docs.',
-  'product.notes.p3': 'Koncové šifrování: heslo nikdy neopustí váš prohlížeč.',
-  'product.notes.p4': 'Rozhodujete, co se dostane do vyhledávání — a co nikdy.',
+    'Blokový editor, kreslení perem a odkazy na Drive, Docus, Calendar, Rooms i další poznámky.',
+  'product.notes.p3': 'Koncové šifrování: váš klíč nikdy neopustí vaše zařízení.',
+  'product.notes.p4':
+    'Zapisování offline a plná kontrola nad tím, co vstupuje do vyhledávání v sadě.',
   'product.rooms.tagline': 'Kanály, zprávy a týmové videohovory na jednom místě.',
-  'product.rooms.standard': 'Zprávy a hovory v reálném čase',
-  'product.rooms.p1': 'Kanály podle týmu nebo projektu.',
-  'product.rooms.p2': 'Videohovor zabudovaný v každém kanálu.',
-  'product.rooms.p3': 'Zmínky a oznámení sjednocené v celé sadě.',
-  'product.rooms.p4': 'Prohledávatelná historie odkudkoli v Sytue One.',
+  'product.rooms.standard': 'Koncově šifrované zprávy (Matrix) a hovory WebRTC (LiveKit)',
+  'product.rooms.p1': 'Koncově šifrované kanály, přímé zprávy a chaty mezi organizacemi.',
+  'product.rooms.p2': 'Videohovory a hlasové zprávy zabudované v každém kanálu.',
+  'product.rooms.p3': 'Zmínky, připomenutí, uložené odpovědi a sjednocená oznámení celé sady.',
+  'product.rooms.p4':
+    'Prohledávatelná historie, čtení offline a integrace s Drive napříč Sytue One.',
   'product.cloud.p4': 'Vlastní domény s automatickým TLS.',
   'product.cloud.p3': 'Spravované úložiště S3 a funkce.',
   'product.cloud.p2': 'Databáze Postgres s automatickým REST API.',
@@ -197,249 +215,431 @@ export const cs: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Váš kód nasazený a vaše data spravovaná v Evropské unii.',
   'product.id.tagline': 'Jedna identita pro celou sadu. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (otevřený standard)',
-  'product.id.p1': 'Jednotné přihlášení do všech produktů.',
-  'product.id.p2': 'MFA a přístupové klíče (WebAuthn).',
-  'product.id.p3': 'Automatické zřizování (SCIM) z vašeho adresáře.',
-  'product.id.p4': 'Profil a zabezpečení na jednom místě.',
+  'product.id.p1': 'Jednotné přihlášení do všech produktů — odemkne i šifrovaný trezor.',
+  'product.id.p2': 'Přístupové klíče (WebAuthn), MFA přes TOTP a přihlášení ověřeným mobilem.',
+  'product.id.p3': 'Automatické zřizování (SCIM) a federace SAML z vašeho adresáře.',
+  'product.id.p4': 'Profil, relace, samoobslužný export dat a kontrola účtu na jednom místě.',
   'product.one.tagline': 'Celý Sytue One na jedno kliknutí, jedněmi dveřmi.',
   'product.one.standard': 'Jedno přihlášení (Sytue ID) pro celou sadu',
-  'product.one.p1': 'Spouštěč se všemi vašimi aplikacemi i těmi, které připojí vaše organizace.',
-  'product.one.p2': 'Vyhledávání v celé sadě (⌘K) z jakékoli obrazovky.',
+  'product.one.p1':
+    'Přizpůsobitelný spouštěč s vašimi aplikacemi, počty nepřečtených zpráv a připojenými nástroji.',
+  'product.one.p2': 'Vyhledávání v celé sadě a paleta příkazů (⌘K) s filtry a kalkulačkou.',
   'product.one.p3':
-    'Dnešní program a nepřečtená pošta na úvodní stránce, vedle novinek z celé sady a vašich oznámení.',
-  'product.one.p4': 'Připojte svá zařízení a stáhněte si nativní aplikace.',
+    'Dnešní schůzky s odkazy pro připojení, nepřečtená pošta, světové hodiny, kvóta a nedávná práce.',
+  'product.one.p4': 'Nativní aplikace pro počítač i mobil, které fungují i offline bez účtu.',
   'product.sheets.tagline': 'Čísla, která dávají smysl, v tabulce, která pracuje s vámi.',
   'product.sheets.standard': 'Formáty ODF/OOXML a společné úpravy v reálném čase',
-  'product.sheets.p1': 'Vzorce, podmíněné formátování a ověřování dat.',
-  'product.sheets.p2': 'Načtěte externí data a dotazujte se na ně bez opuštění tabulky.',
-  'product.sheets.p3': 'Grafy, minigrafy, průřezy a datové tabulky.',
-  'product.sheets.p4': 'Export do ODS a XLSX; otevírání souborů Excel.',
+  'product.sheets.p1': 'Přes 850 vzorců, Správce názvů, Rychlá analýza a kontrola vzorců.',
+  'product.sheets.p2':
+    'Načítejte a transformujte externí data z databází SQL, API a Sytue Dashboards.',
+  'product.sheets.p3': 'Pokročilé kontingenční tabulky, časové osy, průřezy a přes 15 typů grafů.',
+  'product.sheets.p4': 'Export do ODS, XLSX a PDF; otevírání souborů Excel.',
   'product.slides.tagline': 'Vyprávějte příběh; snímek drží krok.',
   'product.slides.standard': 'Formáty ODF/OOXML a společné úpravy v reálném čase',
-  'product.slides.p1': 'Motivy prezentací s identitou vaší organizace.',
-  'product.slides.p2': 'Zobrazení přednášejícího s poznámkami a dalším snímkem.',
-  'product.slides.p3': 'Obrázky, tvary, grafy a SmartArt.',
+  'product.slides.p1': 'Vlastní motivy, rozvržení a předlohy snímků se značkou vaší organizace.',
+  'product.slides.p2':
+    'Zobrazení přednášejícího s poznámkami, laserovým ukazovátkem, živým perem a vysíláním přes Cast.',
+  'product.slides.p3': '62 tvarů, slučování vektorů, efekty, grafy, SmartArt a rovnice.',
   'product.slides.p4': 'Export do ODP, PPTX a PDF; otevírání souborů PowerPoint.',
-  'product.pdf.tagline': 'PDF od začátku do konce, v prohlížeči.',
-  'product.pdf.standard': 'PDF (ISO 32000) se standardními anotacemi a formuláři',
-  'product.pdf.p1': 'Zvýrazňování, podtrhávání, komentáře a kreslení v dokumentu.',
-  'product.pdf.p2': 'Formuláře: vyplňování polí nebo tvorba vlastních.',
-  'product.pdf.p3': 'Slučování, extrakce, otáčení, číslování a vodoznaky.',
-  'product.pdf.p4': 'Panel podpisů, trvalé začernění a dokumenty chráněné heslem.',
+  'product.pdf.tagline': 'PDF od začátku do konce, v prohlížeči i v nativních aplikacích.',
+  'product.pdf.standard': 'PDF (ISO 32000) se standardními anotacemi, formuláři a podpisy eIDAS',
+  'product.pdf.p1':
+    'Pohodlně čtěte, zvýrazňujte, komentujte, kreslete, měřte a porovnávejte dokumenty.',
+  'product.pdf.p2':
+    'Podepisujte vlastním certifikátem, žádejte o externí podpisy a ověřujte odvolání.',
+  'product.pdf.p3':
+    'Vizuální organizér stránek: sloučení, rozdělení, prokládání, brožura, ořez a vodoznak.',
+  'product.pdf.p4': 'Formuláře, trvalé začernění, OCR, hesla a plná podpora lokálního trezoru.',
   'product.console.tagline': 'Spravujte sadu z jediné obrazovky.',
   'product.console.standard': 'SCIM, SAML a OpenID Connect (otevřené standardy)',
-  'product.console.p1': 'Lidé, skupiny (i dynamické) a role.',
-  'product.console.p2': 'SSO s vaším poskytovatelem a zřizování přes SCIM.',
+  'product.console.p1': 'Lidé, statické a dynamické skupiny, role a oprávnění po modulech ERP.',
+  'product.console.p2': 'SSO s vaším poskytovatelem, zřizování SCIM a pravidla externího přístupu.',
   'product.console.p3':
-    'Pravidla podmíněného přístupu, zařízení a privilegovaný přístup se schválením.',
-  'product.console.p4': 'Auditní protokol exportovatelný do vašeho SIEM a právní blokace.',
+    'Pravidla podmíněného přístupu, důvěryhodná zařízení a privilegovaný přístup se schválením.',
+  'product.console.p4':
+    'Záznamy soukromí GDPR, právní blokace a auditní protokol exportovatelný do vašeho SIEM.',
   'product.erp.tagline': 'Celý ERP, s katalogem modelů jako datovým souborem.',
   'product.erp.standard': 'Podvojné účetnictví, katalog modelů v JSON a jediné REST API',
   'product.erp.p1':
     'Dvacet čtyři modulů a třicet šest modelů: kontakty, prodej, nákup, sklad, výroba, fakturace, účetnictví, projekty a personalistika.',
   'product.erp.p2':
-    'Přidat modul znamená napsat soubor JSON: bez migrace, bez nové trasy a bez práce na rozhraní.',
+    'Řetězení VERI*FACTU, elektronické faktury Facturae a UBL, bankovnictví Norma 43 a vestavěná pokladna (POS).',
   'product.erp.p3':
     'Peníze se ukládají v celých centech, nikdy v plovoucí čárce, a vyrovnanost hlídá databáze.',
   'product.erp.p4':
     'Zaúčtované zápisy jsou nedotknutelné: opravují se dalším zápisem, a to odlišuje účetní knihu od tabulky.',
   'product.one.f1':
-    'Spouštěč s aplikacemi sady a aplikacemi třetích stran, které připojí vaše organizace.',
-  'product.one.f2': 'Rychlé akce: napsat e-mail, nový dokument, nahrát do Drive, vytvořit událost.',
-  'product.one.f3': 'Nedávno v celé sadě: poslední položky z Drive, Docus, Mail nebo Rooms.',
-  'product.one.f4': 'Globální vyhledávání přes ⌘K nebo Ctrl K, s výsledky ze všech aplikací.',
-  'product.one.f5': 'Centrum oznámení a přítomnost sdílené v celé sadě.',
+    'Přizpůsobitelný spouštěč se všemi aplikacemi sady (řazení, skrývání, odznaky nepřečtených) a nástroji třetích stran připojenými organizací.',
+  'product.one.f2':
+    'Rychlé akce: napsat e-mail, nový dokument, nahrát do Drive, vytvořit událost, kontakt, poznámku nebo kanál.',
+  'product.one.f3':
+    'Úvodní stránka se schůzkami k připojení, odpočtem, programem na zítřek a týden, nepřečtenou poštou, světovými hodinami a využitím úložiště.',
+  'product.one.f4':
+    'Globální vyhledávání a paleta příkazů (⌘K / Ctrl+K) s filtry podle aplikace a data, nedávným hledáním, příkazy portálu a vestavěnou kalkulačkou.',
+  'product.one.f5':
+    'Nedávná aktivita v celé sadě s připnutím a odebráním, plus vyhledávání a filtry v Aktivitě.',
   'product.one.f6':
-    'Připojení zařízení: profil pro iPhone a Mac, Android a počítač, ve dvou krocích.',
-  'product.one.f7': 'Ke stažení nativní aplikace pro počítač a mobil.',
-  'product.one.f8': 'Uvítací průvodce, který připraví organizaci bez manuálů.',
-  'product.mail.f1': 'Konverzace ve vláknech se čtením, odpovědí a přeposláním na jedno kliknutí.',
+    'Centrum oznámení sdílené napříč všemi vašimi organizacemi, s vyhledáváním, seskupováním duplicit, hromadným přečtením a vlastním stavem s platností.',
+  'product.one.f7':
+    'Samoobslužný průvodce „Přeneste svá data“ pro import pošty, souborů, kalendáře a kontaktů z Google Workspace nebo Microsoft 365.',
+  'product.one.f8':
+    'Jediné přihlášení odemkne postkvantový šifrovaný trezor v Drive, Mail, Photos, Notepads a Rooms.',
+  'product.one.f9':
+    'Připojte svá zařízení: profil pro iPhone a Mac, Android a počítač ve dvou krocích.',
+  'product.one.f10':
+    'Nativní aplikace pro počítač a mobil s interaktivními systémovými widgety, automatickými aktualizacemi a plným použitím offline bez účtu.',
+  'product.one.f11': 'Uvítací průvodce, který připraví organizaci bez manuálů.',
+  'product.mail.f1':
+    'Konverzace ve vláknech se čtením, odpovědí, přeposláním jako přílohy, vyhledáváním ve vláknu a tiskem celého vlákna.',
   'product.mail.f2':
-    'Složky, barevné štítky a vyhledávání s operátory (from:, has:attachment, is:unread…).',
+    'Složky, barevné štítky, důležité adresy, uložená i nedávná hledání a operátory (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Automatická pravidla, která poštu při doručení archivují, označí štítkem nebo přesunou.',
-  'product.mail.f4': 'Plánované odeslání a „Vrátit odeslání“.',
-  'product.mail.f5': 'Podpisy, aliasy adres a automatická odpověď v nepřítomnosti.',
+    'Automatická pravidla při doručení nebo nad stávající poštou, odložení, ztlumení vláken, připnutí konverzací a připomenutí bez odpovědi.',
+  'product.mail.f4':
+    'Plánované odeslání (včetně odeslat hned), „Vrátit odeslání“, odeslat a archivovat a offline fronta konceptů.',
+  'product.mail.f5':
+    'Více podpisů, uložené šablony odpovědí, aliasy adres a automatická odpověď v nepřítomnosti.',
   'product.mail.f6': 'Sdílené a delegované schránky s oprávněním ke čtení a odesílání.',
   'product.mail.f7':
-    'Editor formátovaného textu s přílohami ze Sytue Drive bez duplikování souborů.',
+    'Editor formátovaného textu s přílohami z Drive bez duplikování souborů, zmenšováním fotek, přetažením a upozorněním na externí adresy.',
   'product.mail.f8':
-    'Vzdálený obsah je ve výchozím stavu blokovaný: nikdo se nedozví, kdy e-mail otevřete.',
-  'product.mail.f9': 'Podepsaná pošta (PGP a S/MIME) se rozpozná a označí; TLS při přenosu.',
+    'Vzdálený obsah ve výchozím stavu blokován, počítadlo sledovačů, varování před klamavými odkazy a odhlášení ze seznamů jedním kliknutím.',
+  'product.mail.f9':
+    'Ověření původu zpráv (SPF, DKIM, DMARC) a podepsané pošty (PGP a S/MIME) s vyznačením; zobrazení hlaviček a originálu (.eml).',
   'product.mail.f10':
-    'Přístup i z Thunderbirdu, Outlooku, Apple Mail nebo telefonu, s hesly pro aplikace.',
+    'Volitelná schránka v postkvantovém šifrovaném trezoru s vyhledávacími operátory, pravidly a integrací s Drive.',
   'product.mail.f11':
-    'Adresy jako štítky s adresářem Contacts na jedno kliknutí a upozornění, když napíšete „v příloze“ a nic nepřiložíte.',
+    'Externí účty uvnitř Mail: připojte Gmail, Outlook, Yahoo, iCloud, IMAP a POP3 vedle své schránky Sytue.',
   'product.mail.f12':
-    'Pravidla přímo z otevřeného e-mailu, vysypání koše najednou a klávesové zkratky přes „?“.',
-  'product.drive.f1': 'Můj disk, týmové disky, sdíleno se mnou, nedávné, oblíbené a koš.',
+    'Přístup i z Thunderbirdu, Outlooku, Apple Mail nebo telefonu, s hesly pro aplikace.',
+  'product.mail.f13':
+    'Náhled příloh bez stahování, stažení všech příloh jako ZIP a kopírování ověřovacích kódů jedním kliknutím.',
+  'product.mail.f14':
+    'Adresy jako štítky s Contacts na jedno kliknutí, automatická skrytá kopie pro více osob a varování, když napíšete „v příloze“ bez přílohy.',
+  'product.mail.f15':
+    'Úklid schránky: vyčistěte všechnu poštu z jedné adresy, podívejte se, co zabírá nejvíc místa, a hromadně přesouvejte nebo stahujte.',
+  'product.mail.f16':
+    'Pravidla přímo z otevřeného e-mailu, vysypání koše najednou, kompaktní seznam a klávesové zkratky přes „?“.',
+  'product.drive.f1':
+    'Můj disk, týmové disky, sdíleno se mnou, připnuté složky, nedávné, oblíbené a prohledávatelný koš s hromadným obnovením.',
   'product.drive.f2':
-    'Nahrávání přetažením; složky, přesun, kopírování, přejmenování a vícenásobný výběr.',
+    'Nahrávání přetažením nebo vložením, řešení kolizí názvů, zrušení nahrávání, vrácení přesunu/přejmenování a hromadné přejmenování, hvězdičkování či tvorba složek.',
   'product.drive.f3':
-    'Odkazy ke sdílení se dvěma úrovněmi (zobrazení nebo úpravy), heslem a platností.',
-  'product.drive.f4': 'Historie verzí s obnovením.',
-  'product.drive.f5': 'Náhled dokumentů, obrázků a PDF bez stahování.',
+    'Odkazy ke sdílení se dvěma úrovněmi (zobrazení nebo úpravy), heslem a platností, plus štítky citlivosti blokující nežádoucí veřejné odkazy.',
+  'product.drive.f4': 'Historie verzí s obnovením a porovnáním verzí vedle sebe.',
+  'product.drive.f5':
+    'Vestavěné prohlížeče bez stahování: obrázky se zoomem, otočením a prezentací, formátovaný Markdown, tabulky CSV, PDF a náhled/rozbalení ZIP.',
   'product.drive.f6':
-    'Otevírání a úpravy kancelářských dokumentů v Docus, Calcus a Diapos; PDF v CertiPDF.',
-  'product.drive.f7': 'Štítky citlivosti, které blokují veřejné odkazy tam, kam nepatří.',
-  'product.drive.f8': 'Sdílení do kanálu Rooms nebo příloha v Mail bez duplikování souboru.',
-  'product.drive.f9': 'Přístup přes WebDAV a desktopový klient pro zobrazení souborů v počítači.',
-  'product.drive.f10': 'Úložiště S3 v evropských regionech, s kvótou vždy na očích.',
-  'product.docs.f1': 'Společné úpravy v reálném čase, s přítomností a bez vzájemného přepisování.',
-  'product.docs.f2': 'Pás karet: Domů, Vložení, Reference, Korespondence a Revize.',
-  'product.docs.f3': 'Tabulky, obrázky, tvary, SmartArt, grafy, symboly a vodoznaky.',
-  'product.docs.f4': 'Reference: obsah, poznámky pod čarou, citace a bibliografie.',
-  'product.docs.f5': 'Korespondence: hromadná korespondence pro dopisy a štítky.',
-  'product.docs.f6': 'Komentáře ve vláknech, revize změn a verze.',
+    'Vytvářejte a upravujte prosté textové soubory přímo na místě, nebo otevírejte kancelářské dokumenty v Docus, Calcus, Diapos a CertiPDF.',
+  'product.drive.f7':
+    'Uspořádejte stránky PDF přímo z Drive: výběr, přeuspořádání, mazání, otáčení, číslování, vodoznak, záhlaví a zápatí.',
+  'product.drive.f8':
+    'Postkvantový šifrovaný trezor na straně klienta (age-MLKEM768-X25519), odemčený jednou přes Sytue ID a sdílený napříč sadou.',
+  'product.drive.f9':
+    'Připojte vlastní úložiště: Google Drive, Microsoft OneDrive, buckety S3, WebDAV nebo místní NAS přes tunel Sytue.',
+  'product.drive.f10':
+    'Nástroje úložiště: filtr podle typu souboru, velikosti složek, vyhledávač duplicit, co zabírá nejvíc místa, a export výpisu složky do CSV.',
+  'product.drive.f11':
+    'Sdílejte do kanálu Rooms, přiložte v Mail bez duplikování souboru nebo zkopírujte video přímo do Sytue Cast.',
+  'product.drive.f12':
+    'Přístup WebDAV a nativní desktopový klient integrovaný se správcem souborů vašeho systému.',
+  'product.drive.f13': 'Úložiště S3 v evropských regionech, s vaší kvótou vždy na očích.',
+  'product.drive.f14': 'Offline fronta v nativní aplikaci a vyhledávání napříč celou sadou.',
+  'product.docs.f1':
+    'Společné úpravy v reálném čase s živou přítomností, panelem Aktivity a hlasovými či videohovory přímo z dokumentu.',
+  'product.docs.f2': 'Pás karet: Domů, Vložení, Rozložení, Reference, Korespondence a Revize.',
+  'product.docs.f3':
+    'Vlastní styly odstavce a znaků, kapitálky, proložení znaků, ohraničení a stínování, styly podtržení, dvojité přeškrtnutí a textové efekty.',
+  'product.docs.f4':
+    'Plná sazba stránky: sekce s vlastními rozměry a okraji, záhlaví a zápatí první i sudých stránek, titulní strany, iniciály, čísla řádků, automatické dělení slov a skryté znaky (¶).',
+  'product.docs.f5':
+    'Vektorový editor kreseb, 62 tvarů Office (28 se žlutými úchyty a přechody), SmartArt, grafy, textová pole s obtékáním a jas/kontrast/přebarvení obrázků.',
+  'product.docs.f6':
+    'Tabulky s galerií 24 stylů, řazením, převodem textu na tabulku a zpět a vloženými sestavami Power BI.',
   'product.docs.f7':
-    'Volitelný asistent AI pro přepis, překlad nebo shrnutí, jen pokud ho vaše organizace povolí.',
-  'product.docs.f8': 'Export do ODT, DOCX a PDF; otevírání souborů Word z Drive.',
-  'product.docs.f9': 'Záhlaví, zápatí, číslování stránek a opakovaně použitelné bloky.',
-  'product.docs.f10': 'Automatické ukládání do vašeho evropského Drive, s historií.',
+    'Editor rovnic, záložky, interní odkazy, sbalitelná osnova, obsahy, seznamy obrázků a tabulek, poznámky pod čarou a citace v MLA, Chicago, ISO 690 a IEEE.',
+  'product.docs.f8': 'Korespondence: hromadná korespondence pro dopisy, obálky a štítky.',
+  'product.docs.f9':
+    'Komentáře ve vláknech, sledování změn, porovnání dvou verzí vedle sebe a sekce chráněné pro konkrétní osoby.',
+  'product.docs.f10':
+    'Psaní a přístupnost: hledání a nahrazování regulárními výrazy, automatické opravy, cíl slov, čitelnost, režim soustředění, předčítání a kontrola přístupnosti.',
   'product.docs.f11':
-    'Stažení z úvodní stránky jako PDF, HTML, Markdown, OpenDocument nebo Microsoft Office.',
-  'product.sheets.f1': 'Vzorce s kontextovou nápovědou a okamžitým přepočtem.',
+    'Šablony organizace s verzováním, znovupoužitelné bloky, motivy značky s aktualizací na jedno kliknutí a veřejné odkazy s heslem a platností.',
+  'product.docs.f12':
+    'Volitelný asistent AI pro přepis, překlad nebo shrnutí, jen pokud ho vaše organizace povolí.',
+  'product.docs.f13':
+    'Export do ODT, DOCX, přístupného PDF/UA-1, HTML a Markdown; otevírání souborů Word a OpenDocument z Drive.',
+  'product.docs.f14': 'Záhlaví, zápatí, vlastní číslování stránek, symboly a vodoznaky.',
+  'product.docs.f15': 'Automatické ukládání do vašeho evropského Drive, s úplnou historií verzí.',
+  'product.sheets.f1':
+    'Přes 850 vzorců s kontextovou nápovědou, okamžitým přepočtem a Správcem názvů (pro sešit nebo list).',
   'product.sheets.f2':
-    'Podmíněné formátování, ověřování dat a formáty čísel podle národního prostředí.',
-  'product.sheets.f3': 'Grafy různých typů, minigrafy a průřezy.',
-  'product.sheets.f4': 'Datové tabulky se součty a řazením; kontingenční tabulka.',
-  'product.sheets.f5': 'Externí data: připojte zdroj a dotazujte se na něj z tabulky.',
-  'product.sheets.f6': 'Řešitel pro nalezení hodnoty, která splní cíl.',
-  'product.sheets.f7': 'Makra pro automatizaci opakovaných úloh.',
-  'product.sheets.f8': 'Spolupráce v reálném čase s přítomností a komentáři.',
-  'product.sheets.f9': 'Filtry, průřezy a vyhledávání v tabulce.',
-  'product.sheets.f10': 'Export do ODS, XLSX a PDF; otevírání souborů Excel z Drive.',
-  'product.slides.f1': 'Motivy a palety v souladu se značkou vaší organizace.',
-  'product.slides.f2': 'Plátno s tvary, obrázky, grafy, SmartArt a spojnicemi.',
-  'product.slides.f3': 'Prezentace na celou obrazovku se zobrazením přednášejícího a poznámkami.',
-  'product.slides.f4': 'Spolupráce v reálném čase s přítomností a komentáři.',
-  'product.slides.f5': 'Snímky s pozadími, plakáty a rozvrženími.',
-  'product.slides.f6': 'Export do ODP, PPTX a PDF.',
-  'product.slides.f7': 'Otevírání souborů PowerPoint z Drive.',
-  'product.slides.f8': 'Automatické ukládání s verzemi.',
+    'Kontrola vzorců: zobrazení vzorců, sledování předchůdců a závislých buněk, vyhodnocení krok za krokem, okno Kukátko, rozdělená okna a Přejít na jinak.',
+  'product.sheets.f3':
+    'Formátování: styly buněk, podmíněné formátování (průměry, data, ikony, pruhy), dvojité a účetní podtržení, otočení textu, přizpůsobení a národní formáty čísel.',
+  'product.sheets.f4':
+    'Datové nástroje: Rychlá analýza (Ctrl+Q), dynamické doplňování podle příkladu, řady, list prognózy, konsolidace, statistiky sloupců, zaškrtávací pole a ověření dat.',
+  'product.sheets.f5':
+    'Osobní pojmenovaná zobrazení filtru, rozšířený filtr s kritérii, vícesloupcové řazení a řazení/filtrování podle barvy nebo ikony.',
+  'product.sheets.f6':
+    'Grafy: vodopádový, histogram, Pareto, trychtýřový, krabicový, stromová mapa, paprskový, bublinový, burzovní, kontingenční grafy, minigrafy, spojnice trendu, chybové úsečky a vedlejší osy.',
+  'product.sheets.f7':
+    'Kontingenční tabulky s počítanými poli a položkami, seskupováním, rozdíly, pořadím, časovými osami, průřezy a rozbalením detailu.',
+  'product.sheets.f8':
+    'Externí data: načítejte, krok za krokem transformujte a aktualizujte data z PostgreSQL, MySQL, MariaDB, SQL Server, REST API a Sytue Dashboards.',
+  'product.sheets.f9':
+    'Řešitel pro nalezení hodnoty splňující cíl, plus uživatelské skripty a makra.',
+  'product.sheets.f10':
+    'Tvary a obrázky v listu: 62 tvarů Office se žlutými úchyty, přechody, odraz, záře, zkosení a úpravy obrázků.',
+  'product.sheets.f11':
+    'Chráněné listy s upravitelnými oblastmi pro jednotlivé osoby, komentáře ukotvené k buňkám a spolupráce v reálném čase s přítomností.',
+  'product.sheets.f12':
+    'Nastavení tisku: oblast tisku, opakované řádky/sloupce záhlaví, okraje, velikost papíru a přizpůsobení na stránky.',
+  'product.sheets.f13':
+    'Vyhledávání v celém sešitu, zvýraznění aktivního řádku a sloupce a skrývání/zobrazování listů.',
+  'product.sheets.f14': 'Export do ODS, XLSX a PDF; otevírání souborů Excel a Calc z Drive.',
+  'product.slides.f1':
+    'Vlastní motivy a palety se značkou vaší organizace, vlastní rozvržení snímků, úpravy předlohy a upozornění na kontrast.',
+  'product.slides.f2':
+    '62 tvarů Office se žlutými úchyty, slučování tvarů a kreslení od ruky, přechody, SmartArt, grafy, spojnice a rovnice.',
+  'product.slides.f3':
+    'Vizuální efekty na tvarech, obrázcích a textu: vnější a vnitřní stín, záře, měkké okraje, odraz, zkosení, textové efekty, ořez/nahrazení a jas/kontrast/přebarvení.',
+  'product.slides.f4':
+    'Galerie 24 stylů tabulek, pojmenované oddíly na pásu snímků, zobrazení osnovy a opětovné použití snímků z jiných prezentací včetně oddílů a komentářů.',
+  'product.slides.f5':
+    'Vložené video a zvuk se střihem v aplikaci, vícejazyčné titulky WebVTT a hlasový komentář k jednotlivým snímkům.',
+  'product.slides.f6':
+    'Prezentace na celou obrazovku se zobrazením přednášejícího, pozastavením stopek, laserovým ukazovátkem (L), perem a gumou (D/E) a mřížkou snímků (G).',
+  'product.slides.f7':
+    'Vlastní prezentace, zkoušení časování, animace a přechody (setření, zakrytí, odkrytí, rozdělení, čtverec) s délkou a zpožděním.',
+  'product.slides.f8':
+    'Prezentujte živě přes Sytue Cast s naplánováním přenosu a synchronizací aktivního snímku.',
+  'product.slides.f9':
+    'Spolupráce v reálném čase s přítomností, komentáři ukotvenými ke snímku, globálním zpět/znovu a hovory přímo z prezentace.',
+  'product.slides.f10':
+    'Chraňte snímky, objekty nebo předlohu snímků před úpravami, s heslem nebo bez něj.',
+  'product.slides.f11':
+    'Kontrola přístupnosti včetně předlohy, hledání a nahrazování v poznámkách přednášejícího a tisk podkladů nebo stránek s poznámkami.',
+  'product.slides.f12':
+    'Export do ODP, PPTX a PDF; otevírání souborů PowerPoint a Impress z Drive.',
+  'product.slides.f13': 'Automatické ukládání s úplnou historií verzí.',
   'product.pdf.f1':
-    'Rychlý prohlížeč s osnovou, miniaturami, vyhledáváním a přiblížením na stránku nebo šířku.',
+    'Rychlý prohlížeč s osnovou, miniaturami, zvýrazněným hledáním, návratem na místo, pokračováním tam, kde jste skončili, tmavým a sépiovým papírem, autoposuvem a režimem prezentace.',
   'product.pdf.f2':
-    'Anotace: zvýraznění, podtržení, přeškrtnutí, komentáře, kresba, tvary, šipky a razítka.',
-  'product.pdf.f3': 'Textová pole, měření a snímky oblasti.',
-  'product.pdf.f4': 'Formuláře: vyplňování existujících polí nebo přidání vlastních.',
-  'product.pdf.f5': 'Panel podpisů dokumentu.',
-  'product.pdf.f6': 'Trvalé začernění: označený obsah zmizí ze souboru, nejen z pohledu.',
+    'Anotace: zvýraznění, podtržení, přeškrtnutí, komentáře ve vláknech, kresba od ruky, tvary, šipky, vlastní razítka a ovládání tahu, výplně a krytí.',
+  'product.pdf.f3': 'Textová pole, měření vzdáleností a ploch, snímky oblasti a extrakce obrázků.',
+  'product.pdf.f4': 'Formuláře: vyplňujte existující pole nebo vytvářejte a upravujte vlastní.',
+  'product.pdf.f5':
+    'Digitální podpisy: podepisujte systémovým certifikátem (včetně kvalifikovaných pečetí) a žádejte o podpisy lidi z organizace i mimo ni.',
+  'product.pdf.f6':
+    'Panel ověření podpisů s volitelnou kontrolou odvolání OCSP/CRL a podporou Důvěryhodného seznamu EU.',
   'product.pdf.f7':
-    'Stránky: sloučení, extrakce, odstranění, otočení, číslování (i Bates), záhlaví a zápatí.',
-  'product.pdf.f8': 'Vodoznak, pozadí a upravitelná metadata.',
-  'product.pdf.f9': 'Dokumenty chráněné heslem a oprávnění.',
-  'product.pdf.f10': 'Předčítání nahlas a komentáře ve vláknech.',
+    'Trvalé začernění: to, co označíte, zmizí přímo ze souboru, nejen ze zobrazení.',
+  'product.pdf.f8':
+    'Vizuální organizér stránek: sloučení, rozdělení na soubory, extrakce, mazání, přeuspořádání, otočení, prokládání, rozdělení dvojstran, více na list a brožura.',
+  'product.pdf.f9':
+    'Vizuální ořez nebo automatické oříznutí bílých okrajů, číslování stránek (i Bates), záhlaví, zápatí, vodoznaky, pozadí a upravitelná metadata.',
+  'product.pdf.f10': 'Porovnání dvou PDF vedle sebe a výběrový tisk zvolených stránek.',
+  'product.pdf.f11':
+    'Textová vrstva OCR pro vyhledávání v naskenovaných PDF (když vaše organizace povolí Sytue AI).',
+  'product.pdf.f12': 'Dokumenty chráněné heslem a podrobná oprávnění.',
+  'product.pdf.f13': 'Předčítání nahlas s ovládáním hlasu a vrácení nedávných úprav.',
+  'product.pdf.f14':
+    'Plná podpora v zařízení pro PDF z vašeho šifrovaného trezoru Drive: ochrana, začernění, podepisování, porovnávání a certifikace bez opuštění zařízení.',
   'product.calendar.f1':
-    'Zobrazení měsíce, týdne, dne a programu, s minikalendářem a tlačítkem „Dnes“.',
-  'product.calendar.f2':
-    'Denní, týdenní nebo měsíční opakování s koncem; úprava jen této, této a následujících, nebo všech.',
-  'product.calendar.f3': 'Připomenutí pro každou událost a oznámení v rámci sady.',
-  'product.calendar.f4': 'Pozvánky s odpovědí (zúčastním se, možná, ne) a přehledem odpovědí.',
-  'product.calendar.f5': '„Najít termín“, který vyhovuje všem pozvaným osobám.',
-  'product.calendar.f6': 'Rezervovatelné místnosti a prostředky s dostupností.',
-  'product.calendar.f7': 'Sdílené kalendáře s oprávněními a kalendáře sdílené s vámi.',
-  'product.calendar.f8': 'Odběr externích kalendářů (ICS) a několik barevně odlišených kalendářů.',
-  'product.calendar.f9': 'Vytvoření události ze zprávy v Mail nebo z poznámky.',
+    'Zobrazení měsíce, týdne, 2 až 6 dnů, dne a programu, s tečkami událostí v minikalendáři, „Dnes“, 12/24h formátem, vlastním prvním dnem týdne a automatickou aktualizací.',
+  'product.calendar.f2': 'Druhé časové pásmo zobrazené vedle vašeho hlavního rozvrhu.',
+  'product.calendar.f3':
+    'Flexibilní opakování (denně, týdně, měsíčně každých N nebo podle pozice v měsíci); úprava jen této, této a následujících, nebo všech.',
+  'product.calendar.f4':
+    'Připomenutí s odložením, přímé tlačítko „Připojit se ke schůzce“ a nativní systémová upozornění, která zazní i při zavřené aplikaci (včetně sdílených kalendářů).',
+  'product.calendar.f5':
+    'Pozvánky s odpověďmi (zúčastním se, možná, ne), vložení více adres s doplňováním z Contacts a skrytí odmítnutých událostí.',
+  'product.calendar.f6':
+    '„Najít termín“ volný pro pozvané osoby, stav volno/obsazeno, upozornění na kolize a sdílená dostupnost.',
+  'product.calendar.f7': 'Rezervovatelné místnosti a prostředky s dostupností v reálném čase.',
+  'product.calendar.f8':
+    'Sdílené kalendáře s oprávněními, sady kalendářů, výchozí kalendář a kalendáře sdílené s vámi.',
+  'product.calendar.f9':
+    'Odběr externích kalendářů (ICS), import souborů .ics, více barevně odlišených kalendářů a barvy jednotlivých událostí.',
   'product.calendar.f10':
-    'Funguje s jakýmkoli klientem CalDAV: Apple Calendar, Thunderbird a další.',
+    'Šablony událostí, rychlé vytvoření, rychlé délky trvání, klikací odkazy a vytváření událostí přímo z Mail nebo Notepads.',
   'product.calendar.f11':
-    'Duplikování události nebo její zkopírování do vašeho kalendáře a stažení jako .ics pro kohokoli mimo Sytue.',
-  'product.contacts.f1': 'Adresáře, včetně sdíleného adresáře vaší organizace.',
+    'Duplikujte událost nebo ji zkopírujte na jiný den či do jiného kalendáře a exportujte ji jako .ics nebo do systémového kalendáře.',
+  'product.calendar.f12': 'Vytiskněte si rozvrh nebo ho uložte jako PDF.',
+  'product.calendar.f13':
+    'Funguje s jakýmkoli klientem CalDAV: Apple Calendar, Thunderbird a další.',
+  'product.calendar.f14': 'Offline fronta a systémové widgety kalendáře pro počítač i mobil.',
+  'product.contacts.f1':
+    'Adresáře, včetně sdíleného adresáře vaší organizace a seskupování podle organizace.',
   'product.contacts.f2':
-    'Úplná karta: telefony, e-maily, adresy, organizace, narozeniny, poznámky a fotka.',
-  'product.contacts.f3': 'Štítky a oblíbené pro seskupení a hledání.',
-  'product.contacts.f4': 'Rozpoznání a sloučení duplicit bez ztráty dat.',
-  'product.contacts.f5': 'Import a export vCard a CSV; export jednoho kontaktu.',
-  'product.contacts.f6': 'Hromadné akce a koš s obnovením.',
-  'product.contacts.f7': 'Okamžité vyhledávání a automatické doplňování při psaní v Mail.',
-  'product.contacts.f8': 'Funguje s jakýmkoli klientem CardDAV.',
-  'product.contacts.f9': 'Blížící se narozeniny z adresáře, se zvýrazněním těch v tomto měsíci.',
+    'Úplná karta: telefony, e-maily, adresy, organizace, narozeniny, výročí, rychlé poznámky s datem, vztahy a fotka.',
+  'product.contacts.f3':
+    'Panel nedávných interakcí s posledními e-maily a událostmi z Calendar s danou osobou i lidmi ze stejné organizace.',
+  'product.contacts.f4':
+    'Štítky (vytvářené rovnou při označování), oblíbené a naposledy zobrazené kontakty.',
+  'product.contacts.f5':
+    'Rozpoznání a sloučení duplicit bez ztráty dat, varování při vytváření existující osoby a filtr neúplných karet.',
+  'product.contacts.f6':
+    'Import a export vCard a CSV; duplikujte, kopírujte kartu nebo odkaz, sdílejte e-mailem nebo exportujte jediný kontakt.',
+  'product.contacts.f7':
+    'Hromadné akce: kopírování e-mailů, zobrazení telefonů nebo naplánování schůzky pro výběr, plus koš s plným obnovením.',
+  'product.contacts.f8':
+    'Okamžité vyhledávání s operátory, řazení podle příjmení a automatické doplňování při psaní v Mail a Calendar.',
+  'product.contacts.f9': 'Funguje s jakýmkoli klientem CardDAV.',
   'product.contacts.f10':
-    'Naplánování schůzky s kontaktem nebo zkopírování e-mailu kontaktu bez opuštění karty.',
-  'product.notes.f1': 'Vnořené sešity s ikonou a barvou; tři rozvržení: volné, sloupce a seznam.',
+    'Blížící se narozeniny a výročí z vašeho adresáře s přidáním do Calendar na jedno kliknutí.',
+  'product.contacts.f11':
+    'Naplánujte schůzku, pošlete SMS nebo zkopírujte e-mailovou adresu bez opuštění karty.',
+  'product.contacts.f12': 'Klikací vztahy, které přímo otevřou propojený kontakt.',
+  'product.contacts.f13':
+    'K dispozici offline na počítači i mobilu, s volitelnou synchronizací se Sytue.',
+  'product.notes.f1':
+    'Vnořené sešity s ikonou, barvou, oblíbenými a archivem; čtyři zobrazení: volné plátno, sloupce, seznam a tabule štítků.',
   'product.notes.f2':
-    'Dvanáct typů poznámek: text, úkoly, odkazy, barva, obrázek a odkazy na Drive, Docus, Calendar, Rooms a další poznámky.',
+    'Denní záznamy se zobrazením dne, týdne a měsíce, „V tento den“ z minulých let, vložený program z Calendar a syntaxe rychlého zápisu.',
   'product.notes.f3':
-    'Editor s formátováním (tučné písmo, seznamy, odkazy), který ukládá při odchodu.',
+    'Sjednocené zobrazení Úkolů ze všech sešitů (čekající, hotové, zrušené, odložení, přenos s podúkoly) a opakovaná připomenutí i při zavřené aplikaci.',
   'product.notes.f4':
-    'Štítky, připnutí, duplikování, přesun mezi sešity, seskupování a přetahování na plátně.',
+    'Blokový editor s nabídkami „/“ a „+“: panely, sbalitelné oddíly, stavové štítky, rozhodnutí, data, sloupce, zvýrazněný kód, obrázky a soubory.',
   'product.notes.f5':
-    'Viditelnost pro každý sešit: soukromý, osobní, organizace nebo veřejný odkaz.',
-  'product.notes.f6': 'Šifrování v prohlížeči pro citlivé sešity: Sytue je nemůže číst.',
-  'product.notes.f7': 'Rozhodujete, které sešity se dostanou do vyhledávání v sadě.',
-  'product.notes.f8': 'Zpětné odkazy: které poznámky odkazují na tuto.',
-  'product.notes.f9': 'Export celého sešitu do HTML, PDF, Markdown a dalších; import kopií.',
+    'Kreslení od ruky v jakékoli poznámce pomocí Apple Pencil, S Pen a dalších per (tlak, guma, dvojklepnutí), uložené jako PNG s upravitelnými tahy.',
+  'product.notes.f6':
+    'Dvanáct typů poznámek: text, úkoly, odkazy, barva, obrázek a živé odkazy na Drive, Docus, Calendar, Rooms a další poznámky.',
+  'product.notes.f7':
+    'Wiki odkazy „[[“, zmínky „@“, zpětné odkazy, průběžný Markdown, rychlé výpočty „=“, výběr emoji („:“) a úchyty pro přesun nebo převod bloků.',
+  'product.notes.f8':
+    'Řaditelné tabulky se záhlavím, součty, slučováním buněk a kopírováním/vkládáním CSV, plus zaškrtávací pole ovladatelná bez otevření editoru.',
+  'product.notes.f9':
+    'Soustředěné psaní: šířka čtení, režim soustředění, cíl slov, obsah, doba čtení, hledání a nahrazování v poznámce či sešitu a vlastní šablony.',
   'product.notes.f10':
-    'Sdílení poznámky do kanálu Rooms; přetažením nebo vložením vznikají poznámky.',
-  'product.notes.f11': 'Tabulky v editoru a zkratky Markdown při psaní: „- “, „# “, „> “ a „```“.',
+    'Nástroje poznámek: slučování poznámek, dělení podle nadpisů, převod zaškrtávacích polí na úkoly, porovnání verzí, ochrana poznámek a kopírování jako Markdown.',
+  'product.notes.f11':
+    'Viditelnost pro každý sešit: soukromý, osobní, organizace nebo veřejný odkaz.',
   'product.notes.f12':
-    'Přesun poznámky do jiného sešitu, export jedné poznámky a řazení sešitu podle potřeby.',
-  'product.photos.tagline': 'Vaše fotky, v pořádku a podle vašeho vkusu, bez opuštění Evropy.',
-  'product.photos.standard': 'Originály v Sytue Drive; editační jádro ve vašem prohlížeči',
-  'product.photos.p1': 'Časová osa po měsících s hledáním podle názvu.',
-  'product.photos.p2': 'Alba s obálkou; prohlížeč na celou obrazovku.',
-  'product.photos.p3': 'Editor světla, barev, otočení, zrcadlení a ořezu v reálném čase.',
-  'product.photos.p4': 'Každá úprava je recept: originál zůstává nedotčený.',
+    'Koncové šifrování pro citlivé sešity odemykané hladce přes Sytue ID, plus zámek při nečinnosti: Sytue je nemůže číst.',
+  'product.notes.f13':
+    'Sami rozhodujete, které sešity se dostanou do vyhledávání v sadě, s filtry a nedávným hledáním.',
+  'product.notes.f14':
+    'Exportujte celý sešit nebo jednu poznámku do HTML, PDF, Markdown a dalších formátů; importujte zálohy.',
+  'product.notes.f15':
+    'Sdílejte poznámku do kanálu Rooms, přetažením nebo vložením vytvářejte poznámky a přesouvejte či duplikujte sešity.',
+  'product.notes.f16': 'Úplná offline fronta zápisu a čtení otevřených sešitů.',
+  'product.photos.tagline':
+    'Vaše fotky a kompletní nedestruktivní editor obrázků, bez opuštění Evropy.',
+  'product.photos.standard':
+    'Originály v Sytue Drive; jednotné editační jádro v prohlížeči i nativních aplikacích',
+  'product.photos.p1':
+    'Časová osa po dnech, měsících nebo letech, alba, porovnání vedle sebe a koncově šifrovaná galerie.',
+  'product.photos.p2':
+    'Nedestruktivní vrstvy, skupiny, masky, režimy prolnutí, efekty vrstev, úpravy a živé filtry.',
+  'product.photos.p3':
+    'Kompletní retuš, zkapalnění, malování vlastními a ABR štětci, deformace mřížkou, 360° projekce a vektorové pero.',
+  'product.photos.p4':
+    'Každá úprava je recept: originál v Drive zůstává nedotčený, s větvenou historií a snímky.',
   'product.photos.f1':
-    'Časová osa seskupená po měsících, s hledáním podle názvu a ostrými miniaturami.',
+    'Časová osa po dnech, měsících či letech se skokem na datum, zarovnanou mřížkou, vícenásobným výběrem, vzpomínkami, hledáním duplicit a porovnáním 2 až 10 fotek.',
   'product.photos.f2':
-    'Alba: vytvoření, přejmenování, výběr obálky, přidání z prohlížeče a odebrání.',
-  'product.photos.f3': 'Prohlížeč na celou obrazovku s ovládáním klávesnicí.',
+    'Alba (vytvoření, přejmenování, připnutí, hledání, řazení, obálka), celoobrazovková prezentace, volitelné AI popisky a návrhy alb a koš s obnovením.',
+  'product.photos.f3':
+    'Originály v Sytue Drive, lokální čtení EXIF, plynulá práce s koncově šifrovanými fotkami a alby a export v plném rozlišení.',
   'product.photos.f4':
-    'Editor se čtyřmi posuvníky (expozice, kontrast, sytost, teplota), otočením a zrcadlením.',
+    'Nedestruktivní jádro receptů zkompilované jednou v Go pro totožné pixely v prohlížeči, nativních aplikacích i serverovém exportu.',
   'product.photos.f5':
-    'Ořez přetažením a klávesové zkratky; náhled na GPU se záložním výpočtem na CPU.',
-  'product.photos.f6': 'Každá úprava je recept uložený zvlášť: originál v Drive se nikdy nemění.',
+    'Úplný zásobník vrstev: vnořené skupiny, ořezové masky, krytí, všechny režimy a tonální rozsahy prolnutí, zámek, vazba, štítky, hledání, izolace, stavy a 10 efektů.',
+  'product.photos.f6':
+    'Vložte jinou fotku z galerie jako vrstvu s vlastní úpravou: posun, měřítko, zkosení, otočení, překlopení, dlaždicový vzor, ořez jako výplň či mapa posunutí.',
   'product.photos.f7':
-    'Export v plném rozlišení, vykreslený na serveru stejnými vzorci jako náhled.',
-  'product.photos.f8': 'Koš s obnovením.',
+    'Úplné výběry: rámečky, lasa (volné, mnohoúhelníkové, magnetické), hůlka, štětec, lokální výběr objektu a subjektu, dle barvy, světla, kanálu či vrstvy, zpřesnění a export.',
+  'product.photos.f8':
+    'Nedestruktivní masky: štětec, vícekrokové přechody, jas, barva, kanál, frekvenční pásmo, tvar vrstvy a složené masky — posuvné, otočné a zpřesňovatelné.',
   'product.photos.f9':
-    'Originály jsou ve vašem Sytue Drive; odvozené verze jsou obnovitelná mezipaměť.',
-  'product.photos.f10': 'Údaje EXIF čtené přímo ze souboru; vše v Evropské unii.',
+    'Úpravy světla a barev: expozice, úrovně, křivky, HSL, přebarvení, míchání kanálů, selektivní barva, mapa přechodu, tónování, šedý bod, objektiv, mapa normál, presety a 3D LUT (.cube, .3dl, .csp, .look).',
+  'product.photos.f10':
+    'Živé filtry: rozostření (Gaussovo, medián, bilaterální, bodové, hloubka ostrosti), doostření, šum, prach a škrábance, spektrální vzory, osvětlení, reliéf, polotón, deformace, Voronoi, posunutí a rovnice.',
   'product.photos.f11':
-    'Vícenásobný výběr po měsících: do nového alba, do koše nebo stažení najednou.',
+    'Kompletní retuš: lokální výplň podle obsahu, odstranění vad, záplata, klonování a retušování (měřítko, otočení, překlopení či zdroj z jiné fotky), rozmazání, zesvětlení/ztmavení, červené oči, retušovací vrstvy a frekvenční separace.',
   'product.photos.f12':
-    'Prezentace, plná velikost, otočení z prohlížeče a ořez s pevným poměrem stran.',
-  'product.rooms.f1': 'Veřejné a soukromé kanály v kategoriích; přímé zprávy a skupiny.',
-  'product.rooms.f2': 'Vlákna, reakce, zmínky, připnuté a uložené zprávy a koncepty.',
+    'Zkapalnění mřížkou: posun, nafouknutí, zúžení, vír, turbulence, klonování, rekonstrukce a zmrazení oblastí s vlastní silou a profilem štětce.',
+  'product.photos.f13':
+    'Malířské vrstvy s 32 štětci, pixelový štětec, štětec míchání světla či pigmentů, náhrada barvy, plechovka, guma pozadí a barvy, štětec historie, symetrie, stabilizátor a dvě barvy.',
+  'product.photos.f14':
+    'Editor a kategorie vlastních štětců: tvorba od nuly, z obrázku či výběru, import/export balíčků .abr a kreslení s tlakem, gumou a dvojklepnutím na Apple Pencil, S Pen a perech.',
+  'product.photos.f15':
+    'Změna velikosti obrázku (7 algoritmů včetně xBR a EPX pro pixel art, s DPI) a plátna; ořez na rozměr, poměr, výběr či mimo rám s vodítky, odkrytím a srovnáním podle čáry.',
+  'product.photos.f16':
+    'Nedestruktivní vrstvy geometrie: Bézierova mřížka, jedno- a dvouplošná perspektiva, kotvící body a živá projekce pro přímou úpravu šikmých ploch či 360° fotek.',
+  'product.photos.f17':
+    '25 parametrických vektorových tvarů s upravitelnými rozměry, živé QR kódy, plné a přechodové výplně i tahy, čárkované čáry, zakončení, šipky, profily tlaku a textové bloky.',
+  'product.photos.f18':
+    'Pero a úprava Bézierových uzlů (ostré, hladké, automatické), nedestruktivní složené tvary a booleovské operace (sečíst, odečíst, průnik, vyloučit, rozdělit a sloučit).',
+  'product.photos.f19':
+    'Pravítka (se skutečným měřítkem), vodítka, sloupce, okraje, běžné a izometrické mřížky, univerzální přichytávání, měření, vzorkovače barev a živé analyzátory (histogram, průběh, parada, vektoroskop, spektrální hustota).',
+  'product.photos.f20':
+    'Plynulý zoom, posun a otáčení plátna s lupou, navigátorem, uloženými pohledy, druhým pohledem, pixelovou mřížkou a oponou před/po, plus větvená historie (uložitelná s fotkou) a snímky.',
+  'product.rooms.f1':
+    'Veřejné a soukromé kanály v kategoriích, přímé zprávy, skupiny a konverzace mezi organizacemi přes globální @uživatelské jméno.',
+  'product.rooms.f2':
+    'Koncově šifrované zprávy v zařízeních přes Matrix, automaticky odemčené přes Sytue ID, s automatickou obnovou klíčů a čtením offline při znovupřipojení.',
   'product.rooms.f3':
-    'Formátování s lištou „Aa“ a zkratkami: tučné písmo, kurzíva, kód, citace, seznamy a odkazy.',
-  'product.rooms.f4': 'Přílohy, obrázky, GIFy a vlastní emoji; soubory z Drive.',
-  'product.rooms.f5': 'Plánované odeslání, priorita, potvrzení přečtení a „zobrazeno“.',
-  'product.rooms.f6': 'Příkazy s lomítkem a karty: ankety a přiřaditelné úkoly.',
-  'product.rooms.f7': 'Videohovory v kanálu: kamera, obrazovka, zvednutá ruka, chat a nahrávání.',
-  'product.rooms.f8': 'Plánované schůzky a odkazy s pozvánkou.',
-  'product.rooms.f9': 'Boti, webhooky a integrace s dalšími nástroji.',
-  'product.rooms.f10': 'Přítomnost a vlastní stav; nastavení oznámení pro každý kanál.',
-  'product.rooms.f11': 'Vyhledávání v historii, i z celé sady.',
-  'product.rooms.f12': 'Reálný čas přes WebSocket, s opětovným připojením a bez ztracených zpráv.',
-  'product.rooms.f13':
-    'Rychlý přepínač kanálů přes Ctrl+G, označení všeho jako přečteného a zkratky přes „?“.',
+    'Vlákna, reakce, citace, zmínky, připnutí, uložené zprávy, uložené odpovědi, koncepty, připomenutí, vícenásobný výběr a vrácení smazání.',
+  'product.rooms.f4':
+    'Formátování s lištou „Aa“ a zkratkami: tučné písmo, kurzíva, kód, citace, seznamy, odkazy na #kanály a adresy URL.',
+  'product.rooms.f5':
+    'Přílohy, obrázky s lupou, GIFy a vlastní emoji; sdílejte soubory z Drive nebo ukládejte šifrované přílohy rovnou do Drive.',
+  'product.rooms.f6':
+    'Hlasové zprávy, plánované odeslání, priorita, potvrzení přečtení, „zobrazeno“ a sbalitelné dlouhé zprávy.',
+  'product.rooms.f7': 'Příkazy s lomítkem „/“ a karty: ankety a přiřaditelné úkoly.',
+  'product.rooms.f8':
+    'Videohovory v kanálu: kamera, obrazovka, zvednutá ruka, chat, nahrávání, stisknout pro mluvení, upozornění na ztlumený mikrofon, zkratky a délka hovoru.',
+  'product.rooms.f9':
+    'Plánované schůzky, odkazy s pozvánkou a externí připojení (včetně odkazů Google Meet).',
+  'product.rooms.f10': 'Boti, webhooky a integrace s dalšími nástroji.',
+  'product.rooms.f11':
+    'Karty osob (stav, e-mail, místní čas, zpráva, hovor), přítomnost, vlastní stav, oznámení pro každý kanál, skryté náhledy a nastavení zvuku pro každé zařízení.',
+  'product.rooms.f12':
+    'Filtr jen nepřečtených kanálů, samostatný pohled Zmínek a skok na libovolné datum.',
+  'product.rooms.f13': 'Vyhledávání v historii i odkudkoli v celé sadě.',
+  'product.rooms.f14': 'Reálný čas přes WebSocket s rychlým znovupřipojením bez ztracených zpráv.',
+  'product.rooms.f15':
+    'Rychlý přepínač kanálů přes Ctrl+G, označení všeho jako přečteného a klávesové zkratky přes „?“.',
+  'product.rooms.f16':
+    'Plnohodnotné nativní aplikace pro počítač a mobil se systémovými oznámeními.',
   'product.cast.tagline':
     'Vaše videa a vaše živé přenosy, na vyžádání i v reálném čase, aniž byste opustili Evropu.',
   'product.cast.standard':
     'Přehrávání HLS v prohlížeči; příjem RTMP z libovolného vysílacího programu',
-  'product.cast.p1': 'Nahrajte video a překóduje se do několika kvalit pro jakoukoli obrazovku.',
-  'product.cast.p2': 'Vysílejte živě z vysílacího programu, z prohlížeče nebo z aplikace.',
+  'product.cast.p1': 'Nahrajte video, vyberte kvality překódování a převeďte ho do 8 formátů.',
+  'product.cast.p2':
+    'Vysílejte živě z vysílacího programu, prohlížeče či aplikace — nebo nahrávejte a stříhejte offline.',
   'product.cast.p3':
     'Čtyři úrovně viditelnosti: veřejné, nezařazené, organizace nebo konkrétní osoby.',
-  'product.cast.p4': 'Živý chat a komentáře se základní moderací od osoby, která vysílá.',
-  'product.cast.f1': 'Nahrávejte videa do 8 GiB; originál se zachová.',
-  'product.cast.f2': 'Adaptivní přehrávání ve třech kvalitách; prohlížeč zvolí tu nejlepší.',
+  'product.cast.p4': 'Kapitoly, titulky, poznámky s časem, živý chat a moderované komentáře.',
+  'product.cast.f1':
+    'Nahrávejte videa až do 8 GiB s frontou a průběhem, volbou kvalit překódování a odhadem místa při zachování originálu.',
+  'product.cast.f2':
+    'Stáhněte originál nebo převeďte videa do MP4, WebM, MOV, MKV, GIF, MP3, M4A či Opus.',
   'product.cast.f3':
-    'Živé vysílání z vysílacího programu přes RTMP, s vysílacím klíčem pro každou osobu.',
+    'Adaptivní přehrávání se zapamatovanou kvalitou, hlasitostí a rychlostí (0,5× až 2×), obraz v obraze, režim kina, časovač vypnutí a vlastní titulky.',
   'product.cast.f4':
-    'Živě z prohlížeče nebo aplikace: kamera a mikrofon. Sdílení obrazovky v podporovaných prohlížečích, počítačových systémech a Androidu; v aplikaci pro iOS/iPadOS není dostupné.',
-  'product.cast.f5': 'Záznamy živých přenosů se automaticky stávají videi na vyžádání.',
-  'product.cast.f6': 'Veřejná úvodní stránka a kanál pro každou organizaci, indexovatelné.',
+    'Kapitoly na časové ose, klikací časové značky, krokování po snímcích, smyčka úseku, uložení či kopírování snímku a sdílení od vybrané minuty.',
+  'product.cast.f5':
+    'Živé vysílání z vysílacích programů přes RTMP, s osobním vysílacím klíčem kdykoli vyměnitelným.',
+  'product.cast.f6':
+    'Vysílejte živě z prohlížeče nebo aplikace s výběrem kamery/mikrofonu a ukazatelem úrovně, nebo nahrávejte bez vysílání a před zveřejněním video sestříhejte.',
   'product.cast.f7':
+    'Sdílení obrazovky v podporovaných prohlížečích, počítačových systémech a Androidu; záznamy přenosů se samy stávají videi na vyžádání.',
+  'product.cast.f8': 'Veřejná úvodní stránka a indexovatelný kanál pro každou organizaci.',
+  'product.cast.f9':
     'Nezařazené odkazy, videa jen pro organizaci nebo přístup pro konkrétní osoby podle @uživatelského jména.',
-  'product.cast.f8':
-    'Živý chat a komentáře ve vláknech, moderované osobou, která zveřejňuje, a správou organizace.',
-  'product.cast.f9': 'Vložitelný přehrávač a oEmbed pro veřejná a nezařazená videa.',
-  'product.cast.f10': 'Úložiště se počítá do vaší kvóty v Sytue Drive; vše v Evropské unii.',
+  'product.cast.f10':
+    'Živý chat a komentáře ve vláknech s časovou značkou (prohledávatelné a řaditelné), moderované osobou, která zveřejňuje, a správou organizace.',
   'product.cast.f11':
+    'Osobní knihovna: pokračovat ve sledování, fronta „Přehrát později“, soukromé poznámky s časem, editor kapitol a hromadná správa videí.',
+  'product.cast.f12':
+    'Přizpůsobitelný vložitelný přehrávač a oEmbed pro veřejná a nezařazená videa.',
+  'product.cast.f13': 'Úložiště se počítá do vaší kvóty v Sytue Drive; vše v Evropské unii.',
+  'product.cast.f14':
     '„Nahrát do Cast“ ze Sytue Drive: kopie videa se přenese do Cast a soubor zůstane v Drive.',
   'product.pages.tagline':
     'Web vaší firmy a jeho obchod, navržené ve vizuálním editoru a publikované, aniž by opustily Evropu.',
@@ -448,7 +648,7 @@ export const cs: AppCatalog<typeof en> = {
   'product.pages.p1':
     'Vizuální editor s rámy, které se samy přizpůsobí počítači, tabletu i mobilu.',
   'product.pages.p2':
-    'Deset šablon podle oboru, se skutečnými texty a fotografiemi z public domain.',
+    'Přes 140 šablon podle oboru, se skutečnými texty a fotografiemi z public domain.',
   'product.pages.p3': 'Obchod s katalogem, košíkem a platbou na účet vaší firmy.',
   'product.pages.p4': 'Vlastní doména s automatickým certifikátem, nebo adresa na sites.sytue.eu.',
   'product.pages.f1':
@@ -469,24 +669,43 @@ export const cs: AppCatalog<typeof en> = {
     'Pojmenované verze, náhled za tajným odkazem a návrat k jakémukoli dřívějšímu zveřejnění.',
   'product.pages.f10':
     'Export kódu do Astro, Reactu, Next.js a nativních aplikací a katalogu do Shopify, WooCommerce a dalších platforem.',
+  'product.pages.f11':
+    'Vkládejte živé tabulky jen pro čtení přímo ze Sytue Dashboards pomocí odvolatelných připojovacích tokenů.',
   'product.bases.tagline':
-    'Propojené tabulky pro vedení zákazníků, objednávek nebo zásob, s oprávněními a záznamem každé změny.',
-  'product.bases.standard': 'Otevřené formáty CSV a JSON; schéma a vazby hlídá sama databáze',
+    'Externí data, propojené tabulky a interaktivní sestavy, s oprávněními a úplným záznamem změn.',
+  'product.bases.standard':
+    'Otevřené konektory SQL, CSV a JSON; schéma a vazby hlídá sama databáze',
   'product.bases.p1':
-    'Zákazníci, objednávky nebo zásoby v propojených tabulkách, bez znalosti databází.',
-  'product.bases.p2': 'Sdílejte se svou organizací s rolí, kterou zvolíte.',
-  'product.bases.p3': 'Každá změna se zaznamená: kdo ji provedl a jaká byla předchozí hodnota.',
-  'product.bases.p4': 'Vaše data zůstávají v EU a exportujete je, kdy chcete.',
+    'Interaktivní sestavy na plátně 16:9: grafy, karty, tabulky, matice, průřezy a křížové filtry.',
+  'product.bases.p2':
+    'Napájejte tabulky z PostgreSQL, MySQL, MariaDB, SQL Server nebo REST API, s ruční či plánovanou aktualizací.',
+  'product.bases.p3':
+    'Zákazníci, objednávky nebo zásoby v propojených tabulkách s počítanými poli, pohledy, formuláři a skripty.',
+  'product.bases.p4':
+    'Oprávnění podle rolí, úplný záznam změn a otevřený export — vaše data zůstávají v EU.',
   'product.bases.f1':
-    'Tabulky s poli pro text, číslo, datum, zaškrtávací pole, jednu volbu i více voleb.',
+    'Tabulky s typovanými poli (text, číslo, datum, zaškrtávací pole, jedna či více voleb, příloha, hodnocení) a počítanými poli se vzorci.',
   'product.bases.f2':
     'Vazby mezi tabulkami: propojte objednávku se zákazníkem a databáze nedovolí vazbu přetrhnout.',
   'product.bases.f3':
-    'Upravitelná mřížka ovládaná klávesnicí, čitelná pro čtečky obrazovky a použitelná na telefonu.',
+    'Vícestránkové interaktivní sestavy na plátně 16:9 s přetahováním: sloupcové, pruhové, spojnicové, plošné, výsečové, prstencové a bodové grafy, karty KPI, tabulky, matice, průřezy a text.',
   'product.bases.f4':
+    'Agregace na serveru nad celou tabulkou s křížovým filtrováním: kliknutím na libovolný sloupec či výseč vyfiltrujete zbytek sestavy.',
+  'product.bases.f5':
+    'Externí zdroje dat: napájejte tabulky jen pro čtení z PostgreSQL, MySQL, MariaDB, SQL Server nebo REST API, s náhledem a ruční či plánovanou aktualizací.',
+  'product.bases.f6':
+    'Uložené pohledy v mřížce, tabuli, galerii a grafu s vícesloupcovým řazením, relativními filtry data, sbalitelnými skupinami, barvami řádků a souhrny sloupců.',
+  'product.bases.f7':
+    'Veřejné formuláře s povinnými poli pro sběr záznamů a izolované uživatelské skripty pro automatizaci práce s tabulkami.',
+  'product.bases.f8':
+    'Upravitelná mřížka ovládaná klávesnicí s hromadnými akcemi nad řádky, kopírováním/vyplňováním oblastí, zpět a znovu a komentáři u záznamů s odpověďmi.',
+  'product.bases.f9':
+    'Připojení jen pro čtení s odvolatelnými tokeny pro dotazování tabulek a pohledů přímo ze Sytue Calcus a Sytue Webs.',
+  'product.bases.f10':
     'Oprávnění pro databázi i pro tabulku: vlastník, editor, komentující a čtenář.',
-  'product.bases.f5': 'Importujte soubor CSV jako novou tabulku a exportujte do CSV nebo JSON.',
-  'product.bases.f6': 'Záznam každé změny: kdo, který záznam a pole, před a po.',
+  'product.bases.f11':
+    'Šablony databází, duplikování tabulek, import nebo připojení CSV s párováním sloupců a export do CSV nebo JSON.',
+  'product.bases.f12': 'Záznam každé změny: kdo, který záznam a pole, před a po.',
   'product.cloud.f12': 'Spotřeba, náklady a evropská fakturace v jedné konzoli.',
   'product.cloud.f11': 'Lidé, tokeny API a exportovatelný auditní protokol.',
   'product.cloud.f10': 'Webová analytika šetrná k soukromí, bez cookies.',
@@ -510,57 +729,78 @@ export const cs: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integrace: klienti OIDC, SAML a připojení třetích stran; náhrada produktů.',
   'product.console.f8': 'Převod obsahu: migrace od jiných poskytovatelů.',
-  'product.console.f9': 'Editor dokumentů a spravovatelné kanály Rooms.',
-  'product.console.f10': 'Správa: právní blokace, štítky citlivosti a zásady hesel.',
-  'product.console.f11':
-    'Auditní protokol s exportem do CSV a přeposíláním do vašeho SIEM; protokoly služeb.',
-  'product.console.f12': 'Vlastní doména a značka: logo organizace a poštovní doména.',
+  'product.console.f9':
+    'Editor dokumentů, kanály Rooms, pravidla Rooms mezi organizacemi a zásady externích žádostí o podpis.',
+  'product.console.f10':
+    'Správa: právní blokace, štítky citlivosti, záznamy GDPR a DSR, moderování obsahu a zásady hesel.',
+  'product.console.f11': 'Správa přístupů po modulech Sytue ERP v celé vaší organizaci.',
+  'product.console.f12':
+    'Auditní protokol s exportem CSV a přeposíláním do vašeho SIEM; protokoly služeb.',
+  'product.console.f13':
+    'Vlastní doména a značka: logo organizace, akcentová barva a poštovní doména.',
+  'product.console.f14':
+    'Kontrola efektivního přístupu, postupy při odchodu lidí (offboarding) a hromadné nástroje pro účty.',
   'product.id.f1':
     'Jednotné přihlášení (OpenID Connect a OAuth 2.0 s PKCE) pro sadu i vaše aplikace.',
-  'product.id.f2': 'Přístupové klíče (WebAuthn) a MFA přes TOTP s kódy pro obnovení.',
-  'product.id.f3': 'Hesla pro aplikace pro IMAP a klienty, kteří neumí OIDC.',
-  'product.id.f4': 'Relace a zařízení: odvolání jedné nebo všech ostatních.',
-  'product.id.f5': 'Federace SAML s vaším IdP a Sytue jako SAML IdP pro další aplikace.',
-  'product.id.f6': 'Zřizování přes SCIM z vašeho adresáře.',
-  'product.id.f7': 'Pozvánky, ověření e-mailu a obnovení hesla.',
-  'product.id.f8': 'Profil pro iPhone a Mac (.mobileconfig) jedním klepnutím.',
-  'product.id.f9': 'Zásady hesel a pravidla přístupu stanovená organizací.',
-  'product.id.f10': 'Dynamická registrace klientů (DCR) a standardní zjišťování.',
+  'product.id.f2':
+    'Přihlášení odemkne postkvantový šifrovaný trezor v Drive, Mail, Photos, Notepads a Rooms — váš klíč nikdy neopustí zařízení v čitelné podobě.',
+  'product.id.f3': 'Přístupové klíče (WebAuthn) a MFA přes TOTP s kódy pro obnovení.',
+  'product.id.f4':
+    'Přihlášení e-mailem, globálním @uživatelským jménem nebo ověřeným mobilem a změna osobní adresy se zachováním původní jako aliasu.',
+  'product.id.f5': 'Hesla pro aplikace pro IMAP a klienty, kteří neumí OIDC.',
+  'product.id.f6': 'Relace a zařízení: odvolejte jednu nebo všechny ostatní.',
+  'product.id.f7': 'Federace SAML s vaším IdP a Sytue jako SAML IdP pro další aplikace.',
+  'product.id.f8': 'Zřizování SCIM z vašeho adresáře.',
+  'product.id.f9': 'Pozvánky, ověření e-mailu a SMS a obnovení hesla.',
+  'product.id.f10': 'Profil pro iPhone a Mac (.mobileconfig) jedním klepnutím.',
+  'product.id.f11': 'Zásady hesel a pravidla přístupu stanovená organizací.',
+  'product.id.f12':
+    'Samoobslužný export dat GDPR, smazání účtu s 30denní lhůtou na vrácení, dynamická registrace klientů (DCR) a standardní zjišťování.',
   'product.erp.f1': 'Dvacet čtyři modulů a třicet šest modelů v jediné službě a jediné databázi.',
   'product.erp.f2':
     'Katalog modelů jsou data: každý modul deklaruje svá pole, stavy a sloupce seznamu.',
   'product.erp.f3':
     'Nový modul je jeden soubor JSON — bez DDL, bez migrace a bez zamykání tabulek.',
   'product.erp.f4':
-    'Jedno API pro všech třicet šest modelů a jedno rozhraní generované z katalogu.',
+    'Jedno API pro všech třicet šest modelů a jedno rozhraní s uloženými pohledy, tabulemi Kanban, zobrazením kalendáře a vlastními sloupci.',
   'product.erp.f5':
     'Podvojné účetnictví s částkami v celých centech; ani jedno číslo v plovoucí čárce.',
   'product.erp.f6': 'Vyrovnanost kontroluje databáze při potvrzení transakce, ne kód aplikace.',
   'product.erp.f7':
-    'Uzavřené zápisy jsou neměnné: nelze je upravit, smazat ani do nich přidat řádky.',
+    'Uzavřené zápisy jsou neměnné: nelze je upravit, smazat ani do nich přidat řádky, včetně uzavření účetního období.',
   'product.erp.f8':
     'Jeden doklad, jeden zápis: opakovaný pokus ani dvě otevřené karty nemohou zdvojit výnos.',
   'product.erp.f9':
-    'Společné popisky jsou ve všech 26 jazycích a nepřeložené pole nedovolí službě spustit se.',
+    'Španělská a evropská fakturace: nezměnitelné řetězení VERI*FACTU, e-faktury Facturae a UBL, dobropisy, generování PDF a odesílání e-mailem.',
   'product.erp.f10':
+    'Pohledávky, závazky a sestavy: stáří pohledávek, hromadné upomínky, předpověď cashflow, bankovní import Norma 43, hlavní kniha, obratová předvaha, výsledovka a rozvaha.',
+  'product.erp.f11':
+    'Vestavěná pokladna (POS): katalog, košík, čtečka čárových kódů, platba hotově i kartou, zaparkované prodeje a uzávěrka pokladny s výčtem.',
+  'product.erp.f12':
+    'Oprávnění po modulech a akcích, schvalovací procesy, externí konektory (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards a volitelné Sytue AI s potvrzením.',
+  'product.erp.f13':
+    'Společné popisky jsou ve všech 26 jazycích a nepřeložené pole zabrání spuštění služby.',
+  'product.erp.f14':
     'Výpisy nad indexy: první stránka z dvaceti tisíc řádků se vrátí za méně než milisekundu.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Ke stažení — Sytue One pro počítač a mobil',
   'meta.downloads.description':
     'Nativní aplikace Sytue One pro macOS, Windows, Linux, iOS a Android. Celá sada ve vašem zařízení, s integracemi každého systému.',
   'downloads.overline': 'Aplikace',
   'downloads.h1': 'Sytue One ve vašem zařízení',
   'downloads.intro':
-    'Skutečné aplikace pro počítač a mobil: nainstalují se, sídlí v Docku nebo v nabídce Start, upozorňují systémovými oznámeními a otevírají soubory z vašeho zařízení.',
+    'Skutečné aplikace pro počítač a mobil: nainstalují se, fungují ze 100 % offline bez nutnosti účtu (připojení k Sytue je volitelné, s průvodcem nahrání místních dat), upozorňují přes váš systém a otevírají soubory přímo z vašeho počítače.',
   'downloads.desktop.title': 'Počítač',
   'downloads.desktop.body':
-    'Jedna nativní aplikace na každý produkt, která si kreslí vlastní rozhraní pomocí grafické karty: bez prohlížeče uvnitř, takže startuje rychle a spotřebuje jako systémová aplikace.',
+    'Nativní aplikace vykreslované přímo vaší grafickou kartou — bez vestavěného prohlížeče, rychlý start, podepsané automatické aktualizace, interaktivní systémové widgety a plné použití offline.',
   'downloads.apps.title': 'Jen to, co potřebujete',
   'downloads.apps.body':
     'Sytue One pokryje celý pracovní den. Pokud chcete jen disk, Sytue Drive se nainstaluje samostatně.',
   'downloads.includes': 'Obsahuje:',
   'downloads.mobile.title': 'Mobil',
   'downloads.mobile.body':
-    'Nativní aplikace pro iOS a Android se systémovými oznámeními, sdílením a přístupem k souborům a fotoaparátu.',
+    'Nativní aplikace pro iOS a Android s režimem offline, interaktivními widgety na domovské obrazovce, systémovými oznámeními, podporou Apple Pencil a S Pen a adaptivním rozvržením pro tablety a skládací telefony.',
   'downloads.selfhost.title': 'Je vaše organizace na vlastní doméně?',
   'downloads.selfhost.body':
     'Nativní aplikace se připojují k sytue.eu. Pokud má vaše organizace vlastní instalaci, přihlaste se v prohlížeči na její doméně: sada funguje na webu stejně.',
@@ -579,6 +819,8 @@ export const cs: AppCatalog<typeof en> = {
   'platform.linux.req': 'OpenGL 2.1 · 64 bitů',
   'platform.ios.req': 'iOS 14 nebo novější',
   'platform.android.req': 'Android 6.0 nebo novější',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Každá aplikace sady je naše vlastní služba postavená na otevřených, zveřejněných protokolech.',
   'footer.products': 'Produkty',
@@ -596,11 +838,15 @@ export const cs: AppCatalog<typeof en> = {
     '© {year} Sytue · Data hostovaná v EU (Scaleway fr-par / nl-ams · vlastní zóna v Madridu).',
   'footer.privacyNotice':
     'Vaše údaje neprodáváme ani je nepředáváme třetím stranám. Nepoužíváme je k profilování, k reklamě ani k trénování či vylepšování našich služeb nebo služeb kohokoli jiného. Jsou šifrované při přenosu i v klidu a naši evropskou infrastrukturu opouštějí jen v nezbytně nutném rozsahu kvůli fakturaci, kvůli oznámením při zavřené aplikaci (služba push vidí jen vaše zařízení a čas, nikdy obsah) a v integracích, které si zapnete — v nich vás třetí strana požádá o souhlas s údaji, které použije.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Stránka nenalezena — Sytue One',
   'notFound.overline': 'Chyba 404',
   'notFound.title': 'Tuto stránku se nepodařilo najít',
   'notFound.body': 'Odkaz se mohl změnit. Vraťte se na úvod nebo prozkoumejte sadu.',
   'notFound.home': 'Zpět na úvod',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Právní upozornění — Sytue One',
   'meta.legal.description':
     'Identifikační údaje provozovatele www.sytue.eu a služby Sytue One: Sytue Projects, S.L.',
@@ -731,6 +977,8 @@ export const cs: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Změny těchto zásad',
   'privacy.changes.body':
     'Pokud tyto zásady aktualizujeme, změníme datum „poslední aktualizace“ a u podstatných změn vás budeme informovat prostřednictvím kanálů služby ještě před jejich účinností.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Podmínky služby — Sytue One',
   'meta.terms.description':
     'Podmínky služby Sytue One: poskytovatel, rozsah, účty a organizace, přijatelné použití, dostupnost, vaše data, duševní vlastnictví a rozhodné právo.',
@@ -770,11 +1018,17 @@ export const cs: AppCatalog<typeof en> = {
   'terms.law.title': 'Rozhodné právo',
   'terms.law.body':
     'Služba se řídí právem Evropské unie a právem země poskytovatele. Konkrétní příslušnost soudů pro řešení sporů stanoví konečný text. Bez ohledu na to vám zůstává právo podat stížnost u dozorového úřadu pro ochranu osobních údajů.',
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: suverénní evropská sada pro produktivitu. Identita, pošta, soubory, dokumenty, kalendář, chat, videohovory a PaaS, 100% v EU.',
   'seo.org.slogan': 'Vaše produktivita, suverénní a evropská.',
+  'seo.website.alternateName': 'Sytue One — Evropský kancelářský balík',
+  'seo.office.appName': 'Sytue One — Evropský kancelářský balík',
   'seo.software.description':
     'Suverénní evropská sada pro produktivitu: pošta (JMAP), soubory (WebDAV), společné dokumenty, kalendář (CalDAV), kontakty (CardDAV), chat, videohovory a PaaS. SSO se Sytue ID.',
+  'seo.software.keywords':
+    'evropský office, evropský kancelářský balík, textový editor, tabulky, prezentace, PDF editor, GDPR, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Jednotné přihlášení (SSO) + MFA/WebAuthn',
   'seo.software.f2': 'Pošta, soubory, dokumenty, kalendář, kontakty, chat a videohovory',
   'seo.software.f3': 'Platforma pro nasazení a spravovaná data',
@@ -782,19 +1036,21 @@ export const cs: AppCatalog<typeof en> = {
   'seo.offer.description': 'Zkušební verze zdarma, bez platební karty.',
   'seo.downloads.description':
     'Nativní aplikace sady Sytue One pro počítač (macOS, Windows, Linux) a mobil (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Zdarma',
   'home.pricing.personal.freeStorage': '5 GB pro jednu osobu',
   'home.pricing.personal.freeBody':
     'Pošta, soubory, fotky, dokumenty, kalendář, kontakty, poznámky a místnosti. Bez platební karty a bez časového omezení.',
   'home.pricing.personal.note':
-    'Vaší organizací je váš e-mail: bez správy organizace a bez ERP, a vše ostatní včetně Sytue Admin pro vaše integrace a migrace.',
+    'Vaší organizací je váš e-mail: bez správy organizace, ERP ani Dashboards, a vše ostatní včetně Sytue Admin pro vaše integrace a migrace.',
   'home.pricing.personal.cta': 'Vytvořit bezplatný účet',
   'grid.orgOnly': 'Jen pro organizace',
   'grid.enDesarrollo': 'Ve vývoji',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB na uživatele',
   'home.pricing.paidBody':
-    'Pro organizace i pro jednotlivce. Celá sada, se Sytue ERP a Sytue Admin pro řízení vaší organizace.',
+    'Pro organizace i pro jednotlivce. Celá sada, se Sytue ERP, Sytue Dashboards a Sytue Admin pro řízení vaší organizace.',
   'home.pricing.thirdParty':
     'Každý tarif umožňuje připojit vlastní úložiště: Google Drive, Microsoft OneDrive, bucket S3 (Scaleway, OVH, Hetzner, Wasabi, MinIO), server WebDAV jako Nextcloud nebo Internxt, nebo váš NAS ve vlastních prostorách — bez otevřených portů, přes tunel Sytue. Zálohy a obnova dat uložených v připojených úložištích jsou odpovědností zákazníka (vás) a společnost Sytue® je zproštěna jakékoli odpovědnosti za ztrátu dat v úložištích připojených k Sytue®.',
   'home.pricing.soon': 'Již brzy',
@@ -802,4 +1058,88 @@ export const cs: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB na uživatele',
   'home.pricing.enterprise.support': 'S prémiovou podporou.',
   'home.pricing.education': 'Vzdělávací instituce: sleva 50 % na Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Evropský kancelářský balík',
+  'home.office.title': 'Evropský kancelářský balík napsaný od základů',
+  'home.office.body':
+    'Docus, Calcus, Diapos a CertiPDF běží na vlastním kancelářském jádru Sytue — bez cizích jader — s přímou podporou DOCX, XLSX, PPTX, ODF a PDF v prohlížeči i nativních aplikacích.',
+  'home.office.cta': 'Prozkoumat evropský kancelářský balík Sytue',
+  'productPage.officeSuite.title': 'Součást evropského kancelářského balíku Sytue',
+  'productPage.officeSuite.body':
+    'Dokumenty, tabulky, prezentace i PDF sdílejí stejné evropské jádro, úložiště Drive a úpravy v reálném čase.',
+  'productPage.officeSuite.link': 'Zobrazit celý evropský kancelářský balík',
+  'meta.office.title': 'Evropský kancelářský balík — Sytue One (100 % v EU)',
+  'meta.office.description':
+    'Sytue One je suverénní evropský kancelářský balík v EU: dokumenty, tabulky, prezentace, PDF, e-mail a Drive. Kompatibilní s Wordem, Excelem, PowerPointem a ODF.',
+  'office.overline': 'Evropský kancelářský balík',
+  'office.h1': 'Evropský kancelářský balík vytvořený od základů v EU',
+  'office.intro':
+    'Dokumenty, tabulky, prezentace a PDF v jednom suverénním evropském kancelářském balíku propojeném s e-mailem, soubory v cloudu, kalendářem a videohovory. Otevírejte a ukládejte soubory Word, Excel, PowerPoint a OpenDocument v prohlížeči nebo nativních aplikacích.',
+  'office.note':
+    'Bezplatný osobní tarif (5 GB, bez karty). Vlastní jádro. Infrastruktura 100 % v EU.',
+  'office.apps.title': 'Čtyři kancelářské editory a kompletní pracovní prostředí',
+  'office.apps.subtitle':
+    'Každý editor je napsán od základů v Sytue a ukládá automaticky na evropský Drive s historií verzí a společnými úpravami v reálném čase.',
+  'office.apps.docs.summary':
+    'Textový editor se styly, tabulkami, odkazy, hromadnou korespondencí, sledováním změn a exportem do DOCX, ODT a PDF.',
+  'office.apps.sheets.summary':
+    'Tabulkový procesor se vzorci, kontingenčními tabulkami, grafy, Řešitelem, makry a plnou kompatibilitou s XLSX, ODS a PDF.',
+  'office.apps.slides.summary':
+    'Prezentace s motivy organizace, prvky SmartArt, zobrazením prezentujícího a exportem do PPTX, ODP a PDF.',
+  'office.apps.pdf.summary':
+    'Nativní prohlížeč a editor PDF: poznámky, formuláře, podpisy, trvalá anonymizace a správa stránek.',
+  'office.connected.title': 'Zbytek kanceláře integrovaný v základu',
+  'office.compat.title': 'Otevřené formáty a skutečná kompatibilita',
+  'office.compat.subtitle':
+    'Pracujte plynule se soubory Microsoft Office a OpenDocument bez kompromisů v evropské suverenitě dat a otevřených standardech.',
+  'office.compat.colApp': 'Aplikace',
+  'office.compat.colRole': 'Kancelářská funkce',
+  'office.compat.colFormats': 'Podporované formáty a standardy',
+  'office.compat.docsRole': 'Textové dokumenty',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Tabulky',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Prezentace',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'Dokumenty PDF',
+  'office.compat.pdfFormats': 'PDF (ISO 32000), formuláře, poznámky, podpisy, anonymizace',
+  'office.compat.suiteRole': 'E-mail, soubory, kalendář a kontakty',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — migrace z Microsoft 365 a Google Workspace',
+  'office.pillars.title': 'Proč zvolit Sytue jako evropský kancelářský balík',
+  'office.pillars.engine.title': 'Vlastní evropské kancelářské jádro',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos a CertiPDF jsou původní software napsaný od nuly v EU společností Sytue Projects, S.L. — nikoli přeznačený fork cizího jádra.',
+  'office.pillars.eu.title': '100 % provozováno v Evropské unii',
+  'office.pillars.eu.body':
+    'Všechna data zůstávají v evropských regionech Scaleway (Paříž a Amsterdam) a v naší on-premise zóně v Madridu podle GDPR, bez poddodavatelů mimo EHP a bez reklamních profilů.',
+  'office.pillars.native.title': 'Web i skutečné nativní aplikace',
+  'office.pillars.native.body':
+    'Pracujte v libovolném prohlížeči nebo nainstalujte nativní aplikace pro Windows, macOS, Ubuntu a Linux a mobilní aplikace pro iOS a Android.',
+  'office.pillars.migration.title': 'Asistovaná migrace a vlastní úložiště',
+  'office.pillars.migration.body':
+    'Přeneste e-maily, soubory, kalendáře a kontakty z Microsoft 365 nebo Google Workspace, případně připojte Google Drive, Microsoft OneDrive, Nextcloud, S3 nebo lokální NAS.',
+  'office.faq.title': 'Časté otázky k evropskému kancelářskému balíku Sytue',
+  'office.faq.q1': 'Co zahrnuje evropský kancelářský balík Sytue One?',
+  'office.faq.a1':
+    'Sytue One spojuje čtyři vlastní editory — Sytue Docus, Sytue Calcus, Sytue Diapos a Sytue CertiPDF — společně se Sytue Mail, Drive, Calendar, Contacts, Notepads, Rooms a Sytue ID pod jedním přihlášením.',
+  'office.faq.q2': 'Je kompatibilní s Microsoft Office (Word, Excel, PowerPoint) a OpenDocument?',
+  'office.faq.a2':
+    'Ano. Docus, Calcus a Diapos otevírají, upravují a exportují formáty Microsoft Office (DOCX, XLSX, PPTX), OpenDocument (ODT, ODS, ODP) i PDF. CertiPDF pracuje nativně se standardem PDF ISO 32000.',
+  'office.faq.q3': 'Je tento evropský kancelářský balík zdarma, nebo kolik stojí?',
+  'office.faq.a3':
+    'K dispozici je trvale bezplatný tarif pro jednu osobu s 5 GB úložiště bez karty a bez časového omezení. Pro organizace stojí Pro 5 € na osobu měsíčně (200 GB, 50 % sleva pro školy) a Enterprise 25 € na osobu měsíčně (1 TB), bez DPH.',
+  'office.faq.q4': 'Čím se kancelářské jádro Sytue liší od jiných evropských balíků?',
+  'office.faq.a4':
+    'Sytue nepřebaluje ani neforkuje cizí kancelářská jádra. Každý editor — Docus, Calcus, Diapos i CertiPDF — a každá služba jsou původní evropský software na otevřených protokolech.',
+  'office.faq.q5': 'Kde jsou uloženy dokumenty a jak je zajištěn soulad s GDPR?',
+  'office.faq.a5':
+    'Veškerá spravovaná infrastruktura běží výhradně v EU: regiony Scaleway v Paříži (fr-par) a Amsterdamu (nl-ams) plus zóna on-premise v Madridu. Data jsou šifrována při přenosu (TLS 1.3) i v klidu a nikdy se neprodávají ani nepoužívají pro reklamu či trénování AI.',
+  'office.faq.q6': 'Funguje v prohlížeči i jako desktopová aplikace pro Windows, macOS a Linux?',
+  'office.faq.a6':
+    'Ano. Celý balík funguje v moderních prohlížečích se společnými úpravami v reálném čase a nabízí nativní instalátory pro Windows, macOS, Ubuntu/Debian a Linux i aplikace pro iOS a Android.',
+  'office.faq.q7': 'Jak může organizace přejít z Microsoft 365 nebo Google Workspace?',
+  'office.faq.a7':
+    'Sytue Admin obsahuje nástroje pro migraci e-mailů, souborů, kalendářů a kontaktů z Microsoft 365 nebo Google Workspace a každý tarif dovoluje připojit Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 nebo lokální NAS.',
 };

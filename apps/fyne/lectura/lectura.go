@@ -190,11 +190,13 @@ func (l *Lectura) pedirVoces(luego func()) {
 		luego()
 		return
 	}
-	turno, sale := l.turno, quienLee{idiomas: l.idiomas, conVoces: true}
+	// Voces se lee antes de la gorutina: las pruebas lo sustituyen y lo restauran al salir
+	// sin esperar a que vuelva la consulta del sistema.
+	turno, voces, sale := l.turno, Voces, quienLee{idiomas: slices.Clone(l.idiomas), conVoces: true}
 	go func() {
 		// Sin ninguna de ninguno no se sabe qué hay, y lee la que ponga el sistema.
 		for i, idioma := range sale.idiomas {
-			if sale.voces = Voces(idioma); len(sale.voces) > 0 {
+			if sale.voces = voces(idioma); len(sale.voces) > 0 {
 				sale.falta = i > 0
 				break
 			}

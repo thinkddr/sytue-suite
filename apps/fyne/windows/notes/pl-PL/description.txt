@@ -1,18 +1,24 @@
-Notesy, które pomieszczą wszystko: tekst, pliki, wydarzenia, całe dokumenty.
+Notesy, dziennik, zadania i rysowanie rysikiem — szyfrowane i offline.
 
-• Zagnieżdżone notesy na swobodnej tablicy, w kolumnach lub jako lista.
-• Notatki każdego rodzaju: tekst, zadania, linki, pliki, wydarzenia z Kalendarza, dokumenty z Docs.
-• To Ty decydujesz, co trafia do wyszukiwania — a co nigdy.
-• Zagnieżdżone notesy z ikoną i kolorem; trzy układy: swobodny, kolumny i lista.
-• Dwanaście typów notatek: tekst, zadania, linki, kolor, obraz i odwołania do Dysku, Docus, Kalendarza, Rooms i innych notatek.
-• Edytor z formatowaniem (pogrubienie, listy, linki), który zapisuje przy wyjściu.
-• Tagi, przypinanie, duplikowanie, przenoszenie między notesami, grupowanie i przeciąganie na tablicy.
+• Zagnieżdżone notesy, dziennik, wspólne zadania i widoki: swobodny, kolumny lub lista.
+• Edytor blokowy, rysowanie rysikiem i linki do Drive, Docus, Calendar, Rooms i innych notatek.
+• Szyfrowanie end-to-end: Twój klucz nigdy nie opuszcza urządzenia.
+• Notowanie offline i pełna kontrola nad tym, co trafia do wyszukiwania w pakiecie.
+• Zagnieżdżone notesy z ikoną, kolorem, ulubionymi i archiwum; cztery widoki: swobodne płótno, kolumny, lista i tablica etykiet.
+• Dziennik z widokami dnia, tygodnia i miesiąca, „Tego dnia” z poprzednich lat, wbudowanym planem z Calendar i składnią szybkiego zapisu.
+• Wspólny widok Zadań ze wszystkich notesów (do zrobienia, ukończone, anulowane, odkładanie, przenoszenie z podzadaniami) i cykliczne przypomnienia przy zamkniętej aplikacji.
+• Edytor blokowy z menu „/” i „+”: ramki, zwijane sekcje, statusy, decyzje, daty, kolumny, kod z kolorowaniem składni, obrazy i pliki.
+• Rysowanie odręczne w dowolnej notatce z Apple Pencil, S Pen i innymi rysikami (nacisk, gumka, podwójne stuknięcie), zapisane jako PNG z edytowalnymi pociągnięciami.
+• Dwanaście typów notatek: tekst, zadania, linki, kolor, obraz i żywe odwołania do Drive, Docus, Calendar, Rooms i innych notatek.
+• Linki wiki „[[”, wzmianki „@”, linki zwrotne, Markdown w locie, szybkie obliczenia „=”, wybór emoji („:”) i uchwyty do przestawiania lub konwersji bloków.
+• Sortowalne tabele z nagłówkami, sumami, scalaniem komórek i kopiowaniem/wklejaniem CSV oraz pola wyboru klikalne bez otwierania edytora.
+• Skupienie na pisaniu: szerokość czytania, tryb skupienia, cel słów, spis treści, czas czytania, znajdź i zamień w notatce lub notesie i własne szablony.
+• Narzędzia notatek: łączenie notatek, podział według nagłówków, zamiana pól wyboru na zadania, porównywanie wersji, ochrona i kopiowanie jako Markdown.
 • Widoczność każdego notesu: prywatny, osobisty, organizacji lub publiczny link.
-• To Ty decydujesz, które notesy trafiają do wyszukiwania w pakiecie.
-• Linki zwrotne: które notatki odsyłają do tej.
-• Eksport całego notesu do HTML, PDF, Markdown i innych formatów; import kopii.
-• Udostępnianie notatki na kanale Rooms; tworzenie notatek przez upuszczenie lub wklejenie.
-• Tabele w edytorze i skróty Markdown podczas pisania: „- ”, „# ”, „> ” i „```”.
-• Przenoszenie notatki do innego notesu, eksport pojedynczej notatki i sortowanie notesu według uznania.
+• Szyfrowanie end-to-end poufnych notesów odblokowywane z Sytue ID plus blokada po bezczynności: Sytue nie może ich odczytać.
+• To Ty decydujesz, które notesy trafiają do wyszukiwania w pakiecie, z filtrami i ostatnimi wyszukiwaniami.
+• Eksportuj cały notes lub pojedynczą notatkę do HTML, PDF, Markdown i innych formatów; importuj kopie zapasowe.
+• Udostępnij notatkę na kanale Rooms, upuść lub wklej, aby utworzyć notatkę, i przenoś lub duplikuj notesy.
+• Pełna kolejka zapisu offline i czytanie otwartych notesów.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

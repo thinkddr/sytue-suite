@@ -26,7 +26,7 @@ import {
   bundleDisponible,
   desktopFor,
 } from '../../lib/downloads';
-import { SITE_ORIGIN, absoluteUrl } from '../../lib/seo';
+import { SITE_ORIGIN, absoluteUrl, breadcrumbJsonLd, ofertasSuite } from '../../lib/seo';
 
 export const getStaticPaths = localeParams;
 
@@ -109,18 +109,27 @@ const panelLabels = {
   yourSystem: t('downloads.yourSystem'),
 };
 
-const jsonLd = {
-  '@context': 'https://schema.org',
-  '@type': 'SoftwareApplication',
-  '@id': `${pageUrl}#app`,
-  name: 'Sytue One',
-  applicationCategory: 'BusinessApplication',
-  operatingSystem: 'macOS, Windows, Ubuntu, Linux, iOS, Android',
-  url: pageUrl,
-  description: t('seo.downloads.description'),
-  isPartOf: { '@id': `${SITE_ORIGIN}/#software` },
-  provider: { '@id': `${SITE_ORIGIN}/#organization` },
-};
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    '@id': `${pageUrl}#app`,
+    name: 'Sytue One',
+    applicationCategory: 'BusinessApplication',
+    applicationSubCategory: 'OfficeSuite',
+    operatingSystem: 'macOS, Windows, Ubuntu, Linux, iOS, Android',
+    url: pageUrl,
+    downloadUrl: pageUrl,
+    description: t('seo.downloads.description'),
+    isPartOf: { '@id': `${SITE_ORIGIN}/#software` },
+    provider: { '@id': `${SITE_ORIGIN}/#organization` },
+    offers: ofertasSuite(t),
+  },
+  breadcrumbJsonLd([
+    { name: 'Sytue One', url: localePath(locale, '/') },
+    { name: t('nav.downloads'), url: localePath(locale, '/downloads') },
+  ]),
+];
 ---
 
 <MarketingLayout
@@ -129,7 +138,7 @@ const jsonLd = {
   title={t('meta.downloads.title')}
   description={t('meta.downloads.description')}
   alternates={LOCALES}
-  jsonLd={[jsonLd]}
+  jsonLd={jsonLd}
 >
   <div class="mx-auto max-w-4xl px-6 py-16 md:py-20">
     <header>

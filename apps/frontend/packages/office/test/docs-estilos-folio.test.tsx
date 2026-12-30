@@ -50,7 +50,9 @@ const ESTILOS = [
     css: 'font-style: italic; color: #C0392B;',
   },
 ];
-const CAPA = `<div data-sytue-styles="${JSON.stringify(ESTILOS).replaceAll('"', '&quot;')}" contenteditable="false" aria-hidden="true"></div>`;
+const capaDe = (estilos: readonly unknown[]): string =>
+  `<div data-sytue-styles="${JSON.stringify(estilos).replaceAll('"', '&quot;')}" contenteditable="false" aria-hidden="true"></div>`;
+const CAPA = capaDe(ESTILOS);
 const LEYES = 'data-sytue-style="Leyes" style="font-style: italic; color: #C0392B;"';
 
 let host: HTMLElement;
@@ -323,15 +325,11 @@ test('guardar uno de siempre sin cambiarle nada no deja rastro', async () => {
 });
 
 test('lo que nace o llega coge los de siempre cambiados', async () => {
-  const capa = CAPA.replace(
-    '[',
-    `[${JSON.stringify([
-      { id: 'p', name: 'p', type: 'p', based: '', next: '', css: 'text-align: justify;' },
-      { id: 'h1', name: 'h1', type: 'p', based: '', next: '', css: 'color: #C0392B;' },
-    ])
-      .slice(1, -1)
-      .replaceAll('"', '&quot;')},`,
-  );
+  const capa = capaDe([
+    { id: 'p', name: 'p', type: 'p', based: '', next: '', css: 'text-align: justify;' },
+    { id: 'h1', name: 'h1', type: 'p', based: '', next: '', css: 'color: #C0392B;' },
+    ...ESTILOS,
+  ]);
   const P = 'data-sytue-style="p" style="text-align: justify;"';
   const H1 = 'data-sytue-style="h1" style="color: #C0392B;"';
   const root = await montar(`${capa}<h1 ${H1}>uno</h1><p><br></p>`);

@@ -1,1 +1,1 @@
-Spoločné relačné tabuľky pre zákazníkov, objednávky alebo zásoby, v EÚ.
+Interaktívne zostavy, externé dáta a spoločné tabuľky, v EÚ.

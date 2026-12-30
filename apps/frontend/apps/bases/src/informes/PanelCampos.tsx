@@ -74,12 +74,12 @@ export function PanelCampos(p: {
                 <span class="min-w-0 truncate">{tabla.name}</span>
               </button>
               {abierta ? (
-                <ul class="ps-5">
+                <ul class="flex flex-col gap-0.5 py-0.5 ps-5">
                   {campos.map((c) => (
                     // oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrastrar es el atajo del ratón; la casilla hace lo mismo
                     <li
                       key={c.id}
-                      class="hover:bg-bg-subtle flex min-w-0 cursor-grab items-center gap-1.5 rounded-sm"
+                      class="hover:bg-bg-subtle flex min-h-[24px] min-w-0 cursor-grab items-center gap-1.5 rounded-sm"
                       draggable
                       onDragStart={(e) => {
                         e.dataTransfer?.setData(TIPO_CAMPO, c.id);
@@ -88,6 +88,7 @@ export function PanelCampos(p: {
                     >
                       <Checkbox
                         label={c.name}
+                        class="min-h-[24px] min-w-0 flex-1"
                         checked={usados.has(c.id)}
                         onChange={() => p.onAlternar(c)}
                       />

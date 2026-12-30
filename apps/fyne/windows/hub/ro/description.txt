@@ -5,7 +5,7 @@ Sytue One adună tot spațiul dumneavoastră de lucru într-o singură aplicați
 • Diapos: prezentări cu temele organizației dumneavoastră.
 • CertiPDF: citiți, adnotați și semnați PDF-uri cu propriul certificat.
 • Cast: videoclipuri, canale și transmisiuni live.
-• Bases: tabele legate pentru clienți, comenzi sau stocuri.
+• Dashboards: rapoarte interactive, date externe și tabele legate pentru clienți, comenzi sau stocuri.
 • ERP: clienți, vânzări, facturare și contabilitatea organizației dumneavoastră.
 
 Mail, Calendar, Notepads, Drive, Photos și Rooms sunt aplicații separate care folosesc același Sytue ID.

@@ -9,6 +9,7 @@ import type { CSSProperties, JSX } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { useT } from '../context';
 import type { SlideBox } from '../types';
+import { stripHtml } from '../sheets/format';
 import { recorteDeMedio, useRecorteDeMedio } from './recorteMedio';
 import { sanitizeTracks, trackLabel, trackSrc } from './subtitulos';
 
@@ -108,10 +109,11 @@ function AudioConSubtitulos(props: { box: SlideBox; loop: boolean }): JSX.Elemen
     }
     const on = (): void =>
       setCue(
-        Array.from(tt.activeCues ?? [])
-          .map((c) => ('text' in c ? String(c.text) : ''))
-          .join('\n')
-          .replace(/<[^>]*>/g, ''),
+        stripHtml(
+          Array.from(tt.activeCues ?? [])
+            .map((c) => ('text' in c ? String(c.text) : ''))
+            .join('\n'),
+        ),
       );
     tt.addEventListener('cuechange', on);
     on();

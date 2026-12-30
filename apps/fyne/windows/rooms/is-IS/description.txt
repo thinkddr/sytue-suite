@@ -1,15 +1,18 @@
-Rásir, skilaboð og myndsímtöl teymisins á einum stað.
+Dulkóðaðar rásir, skilaboð og myndsímtöl teymisins á einum stað.
 
-• Rásir eftir teymum eða verkefnum.
-• Myndsímtal innbyggt í hverja rás.
-• Tilvísanir og tilkynningar sameinaðar í öllum pakkanum.
-• Opnar rásir og einkarásir í flokkum; bein skilaboð og hópar.
-• Þræðir, viðbrögð, tilvísanir, festingar, vistuð skilaboð og drög.
-• Snið með „Aa“-stiku og flýtileiðum: feitletrað, skáletrað, kóði, tilvitnanir, listar og tenglar.
-• Viðhengi, myndir, GIF og sérsniðin tjáningartákn; skrár úr Drive.
-• Tímasettir fundir og boðstenglar.
+• Enda-til-enda dulkóðaðar rásir, einkaskilaboð og spjall milli fyrirtækja.
+• Myndsímtöl og raddskilaboð innbyggð í hverja rás.
+• Tilvísanir, áminningar, vistuð svör og sameinaðar tilkynningar í pakkanum.
+• Opinberar og einkarásir í flokkum, einkaskilaboð, hópar og samtöl milli fyrirtækja með alþjóðlegu @notandanafni.
+• Enda-til-enda dulkóðuð skilaboð í tækjum yfir Matrix, opnuð sjálfkrafa með Sytue ID, með sjálfvirkri lyklaendurheimt og lestri án nettengingar við endurtengingu.
+• Þræðir, viðbrögð, tilvitnanir, tilvísanir, festingar, vistuð skilaboð og svör, drög, áminningar, fjölval og afturköllun eyðingar.
+• Snið með „Aa“-stiku og flýtilyklum: feitletrað, skáletrað, kóði, tilvitnanir, listar, #rásatenglar og vefslóðir.
+• Viðhengi, myndir með aðdráttarskoðara, GIF og eigin tjákn; deildu skrám úr Drive eða vistaðu dulkóðuð viðhengi beint í Drive.
+• Tímasettir fundir, boðstenglar og ytri tengingar (þar á meðal Google Meet-tenglar).
 • Vélmenni, vefkrókar og samþættingar við önnur verkfæri.
-• Viðvera og sérsniðin staða; tilkynningastillingar fyrir hverja rás.
-• Rauntími yfir WebSocket, með endurtengingu og án glataðra skilaboða.
+• Einstaklingsspjöld (staða, netfang, staðartími, skilaboð, símtal), viðvera, sérsniðin staða, tilkynningar á rás, faldar forskoðanir og hljóðstillingar á tæki.
+• Sía fyrir ólesnar rásir, sérstök Tilvísanir-sýn og hopp á dagsetningu.
+• Rauntími yfir WebSocket, með hraðri endurtengingu án þess að skilaboð glatist.
+• Full innbyggð forrit fyrir tölvu og farsíma með kerfistilkynningum.
 
 Dulkóðað í flutningi (TLS 1.3). Innviðir Sytue eru innan ESB. Staðsetning ytri þjónustu fer eftir þjónustuveitanda hennar.

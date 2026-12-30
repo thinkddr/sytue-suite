@@ -1,17 +1,21 @@
-PDF od początku do końca, w przeglądarce.
+PDF od początku do końca, w przeglądarce i natywnych aplikacjach.
 
-• Zakreślanie, podkreślanie, komentowanie i rysowanie na dokumencie.
-• Formularze: wypełnianie pól lub tworzenie własnych.
-• Scalanie, wyodrębnianie, obracanie, numerowanie i znak wodny.
-• Panel podpisów, trwałe zaczernianie i dokumenty chronione hasłem.
-• Szybka przeglądarka z konspektem, miniaturami, wyszukiwaniem i powiększeniem do strony lub szerokości.
-• Adnotacje: zakreślanie, podkreślanie, przekreślanie, komentarze, rysunki, kształty, strzałki i pieczątki.
-• Pola tekstowe, pomiary i zrzuty obszarów.
-• Formularze: wypełnianie istniejących pól lub dodawanie własnych.
-• Panel podpisywania dokumentów.
-• Trwałe zaczernianie: zaznaczona treść znika z pliku, a nie tylko z widoku.
-• Strony: scalanie, wyodrębnianie, usuwanie, obracanie, numerowanie (także Bates), nagłówki i stopki.
-• Znak wodny, tło i edytowalne metadane.
-• Dokumenty i uprawnienia chronione hasłem.
+• Wygodnie czytaj, zakreślaj, komentuj, rysuj, mierz i porównuj dokumenty.
+• Podpisuj swoim certyfikatem, proś o podpisy zewnętrzne i weryfikuj unieważnienia.
+• Wizualny organizer stron: scalanie, dzielenie, przeplatanie, broszura, kadrowanie i znak wodny.
+• Formularze, trwałe zaczernianie, OCR, hasła i pełna obsługa lokalnego sejfu.
+• Szybka przeglądarka z konspektem, miniaturami, podświetlanym wyszukiwaniem, powrotem do miejsca, wznawianiem lektury, trybem nocnym i sepią, autoprzewijaniem i trybem prezentacji.
+• Adnotacje: zakreślanie, podkreślanie, przekreślanie, komentarze w wątkach, rysowanie odręczne, kształty, strzałki, własne pieczątki oraz obrys, wypełnienie i krycie.
+• Pola tekstowe, pomiary odległości i powierzchni, zrzuty obszarów i wyodrębnianie obrazów.
+• Formularze: wypełniaj istniejące pola lub twórz i edytuj własne.
+• Podpis cyfrowy: podpisuj certyfikatem systemowym (w tym kwalifikowaną pieczęcią) i proś o podpisy osoby z organizacji i spoza niej.
+• Panel weryfikacji podpisów z opcjonalnym sprawdzaniem unieważnień OCSP/CRL i obsługą Zaufanej Listy UE.
+• Trwałe zaczernianie: zaznaczona treść znika z samego pliku, a nie tylko z widoku.
+• Wizualny organizer stron: scalanie, dzielenie na pliki, wyodrębnianie, usuwanie, zmiana kolejności, obracanie, przeplatanie, podział stron podwójnych, kilka na arkusz i układ broszury.
+• Wizualne kadrowanie lub automatyczne przycinanie białych marginesów, numeracja stron (także Bates), nagłówki, stopki, znaki wodne, tła i edytowalne metadane.
+• Porównywanie dwóch plików PDF obok siebie i selektywne drukowanie wybranych stron.
+• Warstwa tekstowa OCR umożliwiająca wyszukiwanie w skanach PDF (gdy Twoja organizacja włączy Sytue AI).
+• Dokumenty chronione hasłem i szczegółowe uprawnienia.
+• Pełna lokalna obsługa plików PDF z zaszyfrowanego sejfu Drive: ochrona, zaczernianie, podpisywanie, porównywanie i poświadczanie bez opuszczania urządzenia.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

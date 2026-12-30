@@ -1,17 +1,21 @@
-PDF fra start til slutt, i nettleseren din.
+PDF fra start til slutt, i nettleseren din og i de native appene.
 
-• Uthev, understrek, kommenter og tegn i dokumentet.
-• Skjemaer: fyll ut felt eller lag dine egne.
-• Slå sammen, trekk ut, roter, nummerer og legg til vannmerke.
-• Signaturpanel, permanent sladding og passordbeskyttede dokumenter.
-• En rask visning med disposisjon, miniatyrer, søk og zoom til side eller bredde.
-• Merknader: uthev, understrek, gjennomstrek, kommenter, tegn, figurer, piler og stempler.
-• Tekstbokser, målinger og skjermbilder av områder.
-• Skjemaer: fyll ut eksisterende felt eller legg til dine egne.
-• Panel for signering av dokumenter.
-• Permanent sladding: det du markerer, forsvinner fra filen, ikke bare fra visningen.
-• Sider: slå sammen, trekk ut, slett, roter, nummerer (også Bates), topptekster og bunntekster.
-• Vannmerke, bakgrunn og redigerbare metadata.
-• Passordbeskyttede dokumenter og tillatelser.
+• Les behagelig, uthev, kommenter, tegn, mål og sammenlign dokumenter.
+• Signer med sertifikatet ditt, be om eksterne signaturer og sjekk tilbakekalling.
+• Visuell sideorganisering: slå sammen, del opp, flett vekselvis, hefte, beskjær og vannmerke.
+• Skjemaer, permanent sladding, OCR, passord og full lokal støtte for hvelvet.
+• Rask visning med disposisjon, miniatyrer, uthevet søk, tilbake til forrige sted, fortsett der du slapp, mørkt og sepiapapir, autorulling og presentasjonsmodus.
+• Merknader: uthev, understrek, gjennomstrek, kommentartråder, frihåndstegning, figurer, piler, egne stempler og kontroll for strek, fyll og opasitet.
+• Tekstbokser, avstands- og arealmålinger, områdeutklipp og uttrekking av bilder.
+• Skjemaer: fyll ut eksisterende felt eller lag og rediger dine egne.
+• Digitale signaturer: signer med systemsertifikatet ditt (inkludert kvalifiserte segl) og be om signaturer fra personer i eller utenfor organisasjonen din.
+• Signaturbekreftelsespanel med valgfri OCSP/CRL-tilbakekallingskontroll og støtte for EUs tillitsliste.
+• Permanent sladding: det du markerer forsvinner fra selve filen, ikke bare fra visningen.
+• Visuell sideorganisering: slå sammen, del opp i filer, trekk ut, slett, endre rekkefølge, roter, flett vekselvis, del dobbeltsider, flere per ark og hefteoppsett.
+• Visuell beskjæring eller automatisk fjerning av hvite marger, sidenummerering (også Bates), topptekster, bunntekster, vannmerker, bakgrunner og redigerbare metadata.
+• Sammenligning av to PDF-er side om side og utvalgt utskrift av bestemte sider.
+• OCR-tekstlag som gjør skannede PDF-er søkbare (når organisasjonen din slår på Sytue AI).
+• Passordbeskyttede dokumenter og finkornede tillatelser.
+• Full lokal støtte for PDF-er i ditt krypterte Drive-hvelv: beskytt, sladd, signer, sammenlign og sertifiser uten å forlate enheten din.
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

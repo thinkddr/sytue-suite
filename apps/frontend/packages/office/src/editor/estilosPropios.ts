@@ -448,10 +448,42 @@ export function estiloDeBloque(es: readonly EstiloPropio[], el: Element): string
   return deParrafo(es, id) ? id : deSiempre(el);
 }
 
+function etiquetaCambiada(tag: string): keyof HTMLElementTagNameMap | null {
+  switch (tag) {
+    case 'p':
+      return 'p';
+    case 'h1':
+      return 'h1';
+    case 'h2':
+      return 'h2';
+    case 'h3':
+      return 'h3';
+    case 'h4':
+      return 'h4';
+    case 'h5':
+      return 'h5';
+    case 'h6':
+      return 'h6';
+    case 'blockquote':
+      return 'blockquote';
+    case 'ol':
+      return 'ol';
+    case 'ul':
+      return 'ul';
+    case 'th':
+      return 'th';
+    case 'td':
+      return 'td';
+    default:
+      return null;
+  }
+}
+
 /** Cambia la etiqueta de un bloque conservando sus atributos y sus nodos. */
 export function cambiarEtiqueta(el: HTMLElement, tag: string): HTMLElement {
-  if (el.localName === tag) return el;
-  const n = document.createElement(tag);
+  const segura = etiquetaCambiada(tag);
+  if (!segura || el.localName === segura) return el;
+  const n = document.createElement(segura);
   for (const a of Array.from(el.attributes)) n.setAttribute(a.name, a.value);
   n.append(...Array.from(el.childNodes));
   el.replaceWith(n);

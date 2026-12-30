@@ -1,15 +1,18 @@
-Canais, mensagens e videochamadas de equipa num só lugar.
+Canais cifrados, mensagens e videochamadas de equipa num só lugar.
 
-• Canais por equipa ou projeto.
-• Uma videochamada integrada em cada canal.
-• Menções e notificações unificadas em toda a suite.
-• Canais públicos e privados por categorias; mensagens diretas e grupos.
-• Conversas, reações, menções, mensagens afixadas e guardadas, e rascunhos.
-• Formatação com a barra «Aa» e atalhos: negrito, itálico, código, citações, listas e ligações.
-• Anexos, imagens, GIF e emojis personalizados; ficheiros do Drive.
-• Reuniões agendadas e ligações de convite.
+• Canais cifrados ponto a ponto, mensagens diretas e conversas entre organizações.
+• Videochamadas e mensagens de voz integradas em cada canal.
+• Menções, lembretes, respostas guardadas e notificações unificadas da suite.
+• Canais públicos e privados em categorias, mensagens diretas, grupos e conversas entre organizações através de @utilizador global.
+• Mensagens cifradas ponto a ponto nos dispositivos via Matrix, desbloqueadas automaticamente com o Sytue ID, com recuperação automática de chaves e leitura sem ligação durante a reconexão.
+• Fios, reações, citações, menções, mensagens afixadas e guardadas, respostas guardadas, rascunhos, lembretes, seleção múltipla e anular eliminação.
+• Formatação com barra «Aa» e atalhos: negrito, itálico, código, citações, listas, ligações para #canais e URL.
+• Anexos, imagens com visualizador de zoom, GIF e emojis personalizados; partilhe ficheiros do Drive ou guarde anexos cifrados diretamente no Drive.
+• Reuniões agendadas, ligações de convite e ligações externas (incluindo ligações do Google Meet).
 • Bots, webhooks e integrações com outras ferramentas.
-• Presença e estado personalizado; definições de notificação por canal.
-• Tempo real sobre WebSocket, com religação e sem mensagens perdidas.
+• Fichas de pessoa (estado, email, hora local, mensagem, chamada), presença, estado personalizado, notificações por canal, pré-visualizações ocultas e som por dispositivo.
+• Filtro de canais por ler, vista dedicada de Menções e salto direto para qualquer data.
+• Tempo real por WebSocket, com reconexão rápida sem perder mensagens.
+• Aplicações nativas completas para computador e telemóvel com notificações do sistema.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

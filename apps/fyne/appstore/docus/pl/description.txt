@@ -1,16 +1,22 @@
-Wspólna edycja w czasie rzeczywistym
+Dokumenty ze wspólną edycją w czasie rzeczywistym, pełnym składem i otwartymi formatami.
 
-• Wszystko zapisane na Twoim europejskim Dysku.
-• Wspólna edycja w czasie rzeczywistym, z obecnością i bez wchodzenia sobie w drogę.
-• Wstążka z kartami: Narzędzia główne, Wstawianie, Odwołania, Korespondencja i Recenzja.
-• Tabele, obrazy, kształty, SmartArt, wykresy, symbole i znaki wodne.
-• Odwołania: spis treści, przypisy, cytaty i bibliografia.
-• Korespondencja: korespondencja seryjna dla listów i etykiet.
-• Komentarze w wątkach, przegląd zmian i wersje.
-• Opcjonalny asystent AI do przeredagowania, tłumaczenia lub streszczania, tylko jeśli organizacja go włączy.
-• Eksport do ODT, DOCX i PDF; otwieranie plików Worda z Dysku.
-• Nagłówki, stopki, numeracja stron i bloki wielokrotnego użytku.
-• Automatyczny zapis na Twoim europejskim Dysku, z historią.
-• Pobieranie ze strony startowej jako PDF, HTML, Markdown, OpenDocument lub Microsoft Office.
+• Pisz wspólnie, z obecnością na żywo, komentarzami w wątkach i śledzeniem zmian.
+• Własne style, sekcje strony, równania, rysunki i odwołania.
+• Szablony organizacji, motywy marki i dostępny eksport PDF/UA-1.
+• Otwieraj pliki Word i OpenDocument; wszystko zapisane w Twoim europejskim Drive.
+• Wspólna edycja w czasie rzeczywistym z obecnością na żywo, panelem Aktywności i bezpośrednimi rozmowami głosowymi lub wideo z dokumentu.
+• Wstążka z kartami: Narzędzia główne, Wstawianie, Układ, Odwołania, Korespondencja i Recenzja.
+• Własne style akapitowe i znakowe, kapitaliki, odstępy między znakami, obramowanie i cieniowanie, style podkreślenia, podwójne przekreślenie i efekty tekstu.
+• Pełny skład strony: sekcje z własnym papierem i marginesami, nagłówki i stopki pierwszej i parzystych stron, strony tytułowe, inicjały, numery wierszy, dzielenie wyrazów i znaki formatowania (¶).
+• Edytor rysunków wektorowych, 62 kształty Office (28 z żółtymi uchwytami i gradientami), SmartArt, wykresy, pola tekstowe z zawijaniem oraz jasność, kontrast i barwienie obrazów.
+• Tabele z galerią 24 stylów, sortowaniem, zamianą tekstu na tabelę i odwrotnie oraz osadzaniem raportów Power BI.
+• Edytor równań, zakładki, linki wewnętrzne, zwijany konspekt, spisy treści, ilustracji i tabel, przypisy dolne oraz cytaty MLA, Chicago, ISO 690 i IEEE.
+• Korespondencja: korespondencja seryjna dla listów, kopert i etykiet.
+• Komentarze w wątkach, śledzenie zmian, porównywanie dwóch wersji obok siebie i sekcje chronione na osobę.
+• Szablony organizacji z wersjonowaniem, bloki wielokrotnego użytku, motywy marki odświeżane jednym kliknięciem i linki publiczne z hasłem i ważnością.
+• Opcjonalny asystent AI do przeredagowania, tłumaczenia lub streszczania, tylko jeśli Twoja organizacja go włączy.
+• Eksport do ODT, DOCX, dostępnego PDF/UA-1, HTML i Markdown; otwieranie plików Word i OpenDocument z Drive.
+• Nagłówki, stopki, własna numeracja stron, symbole i znaki wodne.
+• Automatyczny zapis w Twoim europejskim Drive, z pełną historią wersji.
 
 Szyfrowanie w transmisji (TLS 1.3). Infrastruktura Sytue znajduje się w UE. Lokalizacja usług zewnętrznych zależy od ich dostawcy.

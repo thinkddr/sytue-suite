@@ -65,7 +65,7 @@ export default function ProductGrid({ locale, linkTo = 'detail' }: ProductGridPr
                       que no puede faltar; el distintivo baja debajo de él. */}
                   <div class="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-3 gap-y-1">
                     {/* El nombre del producto es marca: nunca pasa por el catálogo. */}
-                    <p class="text-text font-semibold">{nombreEnWeb(app)}</p>
+                    <h3 class="text-text text-base font-semibold">{nombreEnWeb(app)}</h3>
                     {/* Lo que una cuenta personal no tiene, dicho en la tarjeta y no en
                         la letra pequeña: quien va a registrarse gratis lo ve antes de
                         hacerse ilusiones. La lista vive en product-content. */}

@@ -610,10 +610,15 @@ try {
             await dialog
               .getByRole("button", { name: es["albums.create"], exact: true })
               .click();
+            // Navegar a `/album` abre una isla distinta (`vista=album` → `AlbumView`): en
+            // `astro dev` bajo carga la primera compilación e hidratación superan los 5 s por defecto.
             await expect(page).toHaveURL(
               /\/photos\/prueba\/album\/?\?id=album-creado$/,
+              { timeout: 60000 },
             );
-            await expect(page.locator("main h1")).toHaveText(title);
+            await expect(page.locator("main h1")).toHaveText(title, {
+              timeout: 60000,
+            });
           }
           await viewportBounds(page);
           expect(diagnostics.unexpected).toEqual([]);

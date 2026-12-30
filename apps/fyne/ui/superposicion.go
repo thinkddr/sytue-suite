@@ -6,6 +6,7 @@ package ui
 import (
 	"image/color"
 	"reflect"
+	"slices"
 	"sync"
 	"time"
 	"weak"
@@ -524,7 +525,7 @@ func (r *capaRenderer) Objects() []fyne.CanvasObject {
 // avisos es la pila de avisos que esta capa se lleva encima: la de su ventana, si esta
 // es la capa de arriba.
 func (c *capa) avisos() *PilaAvisos {
-	lienzo := lienzoDe(c)
+	lienzo := lienzoDeCapa(c)
 	if lienzo == nil || lienzo.Overlays().Top() != fyne.CanvasObject(c) {
 		return nil
 	}
@@ -711,4 +712,39 @@ func lienzoDe(o fyne.CanvasObject) fyne.Canvas {
 		return nil
 	}
 	return a.Driver().CanvasForObject(o)
+}
+
+// objetoSuelto nunca se monta en ninguna ventana: si el driver le devuelve un lienzo
+// (`test/driver.go` ignora el objeto y da siempre la última ventana abierta), sabemos
+// que `CanvasForObject` no distingue a qué ventana pertenece cada widget.
+var objetoSuelto canvas.Rectangle
+
+func driverMienteEnLienzo() bool {
+	a := fyne.CurrentApp()
+	if a == nil || len(a.Driver().AllWindows()) == 0 {
+		return false
+	}
+	return a.Driver().CanvasForObject(&objetoSuelto) != nil
+}
+
+// lienzoDeCapa busca el lienzo donde `cp` está apilada de verdad. Con el driver de
+// pruebas evita que una capa de una ventana cerrada o en segundo plano lea la última.
+func lienzoDeCapa(cp *capa) fyne.Canvas {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return nil
+	}
+	ws := a.Driver().AllWindows()
+	if len(ws) == 0 {
+		return nil
+	}
+	if !driverMienteEnLienzo() {
+		return a.Driver().CanvasForObject(cp)
+	}
+	for _, w := range slices.Backward(ws) {
+		if c := w.Canvas(); c != nil && slices.Contains(c.Overlays().List(), fyne.CanvasObject(cp)) {
+			return c
+		}
+	}
+	return nil
 }

@@ -1,18 +1,21 @@
-Prasmingi skaičiai lentelėje, kuri dirba kartu su jumis.
+Skaičiuoklės su formulėmis, išoriniais duomenimis ir diagramomis, redaguojamos daugelio žmonių.
 
-• Formulės, sąlyginis formatavimas ir duomenų tikrinimas.
-• Įkelkite išorinius duomenis ir teikite užklausas neišeinant iš lentelės.
-• Diagramos, mini diagramos, filtravimo juostos ir duomenų lentelės.
-• Eksportavimas į ODS ir XLSX; Excel failų atidarymas.
-• Formulės su kontekstine pagalba ir akimirksnio perskaičiavimu.
-• Sąlyginis formatavimas, duomenų tikrinimas ir skaičių formatai pagal lokalę.
-• Įvairių tipų diagramos, mini diagramos ir filtravimo juostos.
-• Duomenų lentelės su sumomis ir rikiavimu; suvestinės lentelė.
-• Išoriniai duomenys: prijunkite šaltinį ir teikite užklausas iš lentelės.
-• Sprendiklis vertei, atitinkančiai tikslą, rasti.
-• Makrokomandos pasikartojančioms užduotims automatizuoti.
-• Bendradarbiavimas realiuoju laiku su buvimo būsena ir komentarais.
-• Filtrai, filtravimo juostos ir paieška lentelėje.
-• Eksportavimas į ODS, XLSX ir PDF; Excel failų atidarymas iš Drive.
+• Daugiau nei 850 formulių, pavadinimų tvarkytuvė, greitoji analizė ir formulių auditas.
+• Įkelkite ir transformuokite išorinius duomenis iš SQL duomenų bazių, API ir Sytue Dashboards.
+• Išplėstinės suvestinės lentelės, laiko juostos, filtravimo juostos ir per 15 diagramų tipų.
+• Eksportavimas į ODS, XLSX ir PDF; Excel failų atidarymas.
+• Daugiau nei 850 formulių su kontekstine pagalba, akimirksnio perskaičiavimu ir pavadinimų tvarkytuve (darbaknygės arba lapo lygiu).
+• Formulių auditas: formulių rodymas, pirmtakų ir priklausomų langelių sekimas, žingsninis skaičiavimas, stebėjimo langas, padalytos sritys ir Specialusis perėjimas.
+• Formatavimas: langelių stiliai, sąlyginis formatavimas (vidurkiai, datos, piktogramos, juostos), dvigubas ir buhalterinis pabraukimas, teksto pasukimas, talpinimas į langelį ir regioniniai skaičių formatai.
+• Asmeniniai pavadinti filtrų rodiniai, išplėstinis kriterijų filtras, kelių stulpelių rikiavimas ir rikiavimas ar filtravimas pagal spalvą ar piktogramą.
+• Diagramos ir vizualizacijos: krioklio, histograma, Pareto, piltuvėlio, stačiakampė, medžio žemėlapio, saulės spindulių, burbulinė, biržos, suvestinės diagramos, mini diagramos, tendencijų linijos, paklaidų juostos ir antrinės ašys.
+• Suvestinės lentelės su apskaičiuotais laukais ir elementais, grupavimu, skirtumais, reitingais, laiko juostomis, filtravimo juostomis ir detalizavimu.
+• Išoriniai duomenys: gavimas, nuoseklus transformavimas ir atnaujinimas iš PostgreSQL, MySQL, MariaDB, SQL Server, REST API ir Sytue Dashboards.
+• Sprendiklis tikslinę reikšmę atitinkančiam rezultatui rasti, taip pat naudotojų scenarijai ir makrokomandos.
+• Figūros ir vaizdai lape: 62 Office figūros su geltonomis rankenėlėmis, gradientais, atspindžiu, švytėjimu, nuožulna ir vaizdo korekcijomis.
+• Apsaugoti lapai su redaguojamais diapazonais pagal naudotoją, prie langelių prisegti komentarai ir bendradarbiavimas realiuoju laiku su buvimu.
+• Spausdinimo sąranka: spausdinimo sritis, pasikartojančios antraštės eilutės ir stulpeliai, paraštės, popieriaus dydis ir mastelio pritaikymas puslapiams.
+• Paieška visoje darbaknygėje, aktyvios eilutės ir stulpelio paryškinimas bei lapų slėpimas ir rodymas.
+• Eksportavimas į ODS, XLSX ir PDF; Excel ir Calc failų atidarymas iš Drive.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

@@ -220,13 +220,19 @@ func (p Pieza) Altos() []float64 {
 		return []float64{redondo(p.Y - MargenSobre), redondo(p.PapelAlto - p.Y - MargenSobre)}
 	}
 	out := pasos(p.Alto, p.HuecoY, p.Filas)
+	if len(out) == 0 {
+		return nil
+	}
 	sobra := p.PapelAlto - p.Arriba - sigue(p.Alto, p.HuecoY, p.Filas)
-	out[p.Filas-1] = redondo(p.Alto - max(0, holgura-sobra))
+	out[len(out)-1] = redondo(p.Alto - max(0, holgura-sobra))
 	return out
 }
 
 // pasos son n medidas seguidas, cada una con el hueco que la separa de la siguiente.
 func pasos(medida, hueco float64, n int) []float64 {
+	if n <= 0 || n > filasMax {
+		return nil
+	}
 	out := make([]float64, n)
 	for i := range out {
 		out[i] = redondo(medida + hueco)

@@ -1,19 +1,22 @@
 Kalendár cez CalDAV prepojený so zvyškom balíka.
 
-• Zobrazenie dňa, týždňa a mesiaca.
-• Opakované udalosti a pripomienky.
-• Udalosti priamo z e-mailu v Mail.
+• Zobrazenie dňa, vlastného počtu dní, týždňa, mesiaca a programu s druhým časovým pásmom.
+• Opakované udalosti, upozornenia na kolízie, zdieľaná dostupnosť a natívne pripomienky.
+• Vytvárajte udalosti priamo z e-mailu v Mail alebo z poznámky.
 • Funguje s akýmkoľvek klientom CalDAV.
-• Zobrazenie mesiaca, týždňa, dňa a programu, s minikalendárom a tlačidlom „Dnes“.
-• Denné, týždenné alebo mesačné opakovanie s koncom; úprava len tejto, tejto a nasledujúcich, alebo všetkých.
-• Pripomienky pre každú udalosť a upozornenia v rámci balíka.
-• Pozvánky s odpoveďou (zúčastním sa, možno, nie) a prehľadom odpovedí.
-• „Nájsť termín“, ktorý vyhovuje všetkým pozvaným osobám.
-• Rezervovateľné miestnosti a zdroje s dostupnosťou.
-• Zdieľané kalendáre s oprávneniami a kalendáre zdieľané s vami.
-• Odber externých kalendárov (ICS) a niekoľko farebne odlíšených kalendárov.
-• Vytvorenie udalosti zo správy v Mail alebo z poznámky.
+• Zobrazenie mesiaca, týždňa, 2 až 6 dní, dňa a programu, s bodkami udalostí v minikalendári, „Dnes“, 12/24 h formátom, vlastným prvým dňom týždňa a automatickou aktualizáciou.
+• Druhé časové pásmo zobrazené vedľa vášho hlavného rozvrhu.
+• Flexibilné opakovanie (denne, týždenne, mesačne každých N alebo podľa pozície v mesiaci); úprava len tejto, tejto a nasledujúcich, alebo všetkých.
+• Pripomienky s odložením, priame tlačidlo „Pripojiť sa k stretnutiu“ a natívne systémové upozornenia, ktoré zaznejú aj pri zatvorenej aplikácii (vrátane zdieľaných kalendárov).
+• Pozvánky s odpoveďami (zúčastním sa, možno, nie), vloženie viacerých adries s dopĺňaním z Contacts a skrytie odmietnutých udalostí.
+• „Nájsť termín“ voľný pre pozvané osoby, stav voľno/obsadené, upozornenia na kolízie a zdieľaná dostupnosť.
+• Rezervovateľné miestnosti a zdroje s dostupnosťou v reálnom čase.
+• Zdieľané kalendáre s oprávneniami, sady kalendárov, predvolený kalendár a kalendáre zdieľané s vami.
+• Odber externých kalendárov (ICS), import súborov .ics, viacero farebne odlíšených kalendárov a farby jednotlivých udalostí.
+• Šablóny udalostí, rýchle vytvorenie, rýchle dĺžky trvania, klikacie odkazy a vytváranie udalostí priamo z Mail alebo Notepads.
+• Duplikujte udalosť alebo ju skopírujte na iný deň či do iného kalendára a exportujte ju ako .ics alebo do systémového kalendára.
+• Vytlačte si rozvrh alebo ho uložte ako PDF.
 • Funguje s akýmkoľvek klientom CalDAV: Apple Calendar, Thunderbird a ďalšie.
-• Duplikovanie udalosti alebo jej skopírovanie do vášho kalendára a stiahnutie ako .ics pre osoby mimo Sytue.
+• Offline front a systémové widgety kalendára pre počítač aj mobil.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

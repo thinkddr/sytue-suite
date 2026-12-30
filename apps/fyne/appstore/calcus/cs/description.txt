@@ -1,18 +1,21 @@
 Čísla, která dávají smysl, v tabulce, která pracuje s vámi.
 
-• Vzorce, podmíněné formátování a ověřování dat.
-• Načtěte externí data a dotazujte se na ně bez opuštění tabulky.
-• Grafy, minigrafy, průřezy a datové tabulky.
-• Export do ODS a XLSX; otevírání souborů Excel.
-• Vzorce s kontextovou nápovědou a okamžitým přepočtem.
-• Podmíněné formátování, ověřování dat a formáty čísel podle národního prostředí.
-• Grafy různých typů, minigrafy a průřezy.
-• Datové tabulky se součty a řazením; kontingenční tabulka.
-• Externí data: připojte zdroj a dotazujte se na něj z tabulky.
-• Řešitel pro nalezení hodnoty, která splní cíl.
-• Makra pro automatizaci opakovaných úloh.
-• Spolupráce v reálném čase s přítomností a komentáři.
-• Filtry, průřezy a vyhledávání v tabulce.
-• Export do ODS, XLSX a PDF; otevírání souborů Excel z Drive.
+• Přes 850 vzorců, Správce názvů, Rychlá analýza a kontrola vzorců.
+• Načítejte a transformujte externí data z databází SQL, API a Sytue Dashboards.
+• Pokročilé kontingenční tabulky, časové osy, průřezy a přes 15 typů grafů.
+• Export do ODS, XLSX a PDF; otevírání souborů Excel.
+• Přes 850 vzorců s kontextovou nápovědou, okamžitým přepočtem a Správcem názvů (pro sešit nebo list).
+• Kontrola vzorců: zobrazení vzorců, sledování předchůdců a závislých buněk, vyhodnocení krok za krokem, okno Kukátko, rozdělená okna a Přejít na jinak.
+• Formátování: styly buněk, podmíněné formátování (průměry, data, ikony, pruhy), dvojité a účetní podtržení, otočení textu, přizpůsobení a národní formáty čísel.
+• Osobní pojmenovaná zobrazení filtru, rozšířený filtr s kritérii, vícesloupcové řazení a řazení/filtrování podle barvy nebo ikony.
+• Grafy: vodopádový, histogram, Pareto, trychtýřový, krabicový, stromová mapa, paprskový, bublinový, burzovní, kontingenční grafy, minigrafy, spojnice trendu, chybové úsečky a vedlejší osy.
+• Kontingenční tabulky s počítanými poli a položkami, seskupováním, rozdíly, pořadím, časovými osami, průřezy a rozbalením detailu.
+• Externí data: načítejte, krok za krokem transformujte a aktualizujte data z PostgreSQL, MySQL, MariaDB, SQL Server, REST API a Sytue Dashboards.
+• Řešitel pro nalezení hodnoty splňující cíl, plus uživatelské skripty a makra.
+• Tvary a obrázky v listu: 62 tvarů Office se žlutými úchyty, přechody, odraz, záře, zkosení a úpravy obrázků.
+• Chráněné listy s upravitelnými oblastmi pro jednotlivé osoby, komentáře ukotvené k buňkám a spolupráce v reálném čase s přítomností.
+• Nastavení tisku: oblast tisku, opakované řádky/sloupce záhlaví, okraje, velikost papíru a přizpůsobení na stránky.
+• Vyhledávání v celém sešitu, zvýraznění aktivního řádku a sloupce a skrývání/zobrazování listů.
+• Export do ODS, XLSX a PDF; otevírání souborů Excel a Calc z Drive.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

@@ -1,16 +1,19 @@
 Vaše videá a vaše živé prenosy, na požiadanie aj v reálnom čase, bez opustenia Európy.
 
-• Nahrajte video a prekóduje sa do niekoľkých kvalít pre akúkoľvek obrazovku.
-• Vysielajte naživo z vysielacieho programu, z prehliadača alebo z aplikácie.
+• Nahrajte video, vyberte kvality prekódovania a preveďte ho do 8 formátov.
+• Vysielajte naživo z vysielacieho programu, prehliadača či aplikácie — alebo nahrávajte a strihajte offline.
 • Štyri úrovne viditeľnosti: verejné, nezaradené, organizácia alebo konkrétne osoby.
-• Živý chat a komentáre, so základnou moderáciou tým, kto zverejňuje.
-• Nahrávajte videá do 8 GiB; originál sa zachová.
-• Živé vysielanie z vysielacieho programu cez RTMP, s vysielacím kľúčom pre každú osobu.
-• Naživo z prehliadača alebo aplikácie: kamera a mikrofón. Zdieľanie obrazovky v podporovaných prehliadačoch, počítačových systémoch a Androide; v aplikácii pre iOS/iPadOS nie je dostupné.
-• Záznamy živých prenosov sa automaticky stávajú videami na požiadanie.
-• Verejná úvodná stránka a kanál pre každú organizáciu, indexovateľné.
+• Kapitoly, titulky, poznámky s časom, živý chat a moderované komentáre.
+• Nahrávajte videá až do 8 GiB s frontom a priebehom, voľbou kvalít prekódovania a odhadom miesta pri zachovaní originálu.
+• Stiahnite originál alebo preveďte videá do MP4, WebM, MOV, MKV, GIF, MP3, M4A či Opus.
+• Kapitoly na časovej osi, klikacie časové značky, krokovanie po snímkach, slučka úseku, uloženie či kopírovanie snímky a zdieľanie od vybranej minúty.
+• Živé vysielanie z vysielacích programov cez RTMP, s osobným vysielacím kľúčom kedykoľvek vymeniteľným.
+• Vysielajte naživo z prehliadača alebo aplikácie s výberom kamery/mikrofónu a ukazovateľom úrovne, alebo nahrávajte bez vysielania a pred zverejnením video zostrihajte.
+• Zdieľanie obrazovky v podporovaných prehliadačoch, počítačových systémoch a Androide; záznamy prenosov sa samy stávajú videami na požiadanie.
+• Verejná úvodná stránka a indexovateľný kanál pre každú organizáciu.
 • Nezaradené odkazy, videá len pre organizáciu alebo prístup pre konkrétne osoby podľa @používateľského mena.
-• Živý chat a komentáre vo vláknach, moderované tým, kto zverejňuje, a správou organizácie.
+• Živý chat a komentáre vo vláknach s časovou značkou (prehľadávateľné a triediteľné), moderované osobou, ktorá zverejňuje, a správou organizácie.
+• Osobná knižnica: pokračovať v sledovaní, front „Pozrieť neskôr“, súkromné poznámky s časom, editor kapitol a hromadná správa videí.
 • Úložisko sa počíta do vašej kvóty v Sytue Drive; všetko v Európskej únii.
 • „Nahrať do Cast“ zo Sytue Drive: kópia videa sa prenesie do Cast a súbor zostane v Drive.
 

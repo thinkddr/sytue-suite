@@ -1,15 +1,18 @@
+Šifrēti kanāli, ziņojumi un komandas videozvani vienuviet.
 
-
-• Kanāli pa komandām vai projektiem.
-• Videozvans iebūvēts katrā kanālā.
-• Pieminējumi un paziņojumi vienoti visā komplektā.
-• Publiski un privāti kanāli kategorijās; tiešie ziņojumi un grupas.
-• Pavedieni, reakcijas, pieminējumi, piespraustie un saglabātie ziņojumi un melnraksti.
-• Formatēšana ar joslu “Aa” un īsinājumtaustiņiem: treknraksts, slīpraksts, kods, citāti, saraksti un saites.
-• Pielikumi, attēli, GIF un pielāgotas emocijzīmes; faili no Drive.
-• Ieplānotas sapulces un uzaicinājuma saites.
-• Roboti, tīmekļa āķi un integrācijas ar citiem rīkiem.
-• Klātbūtne un pielāgots statuss; paziņojumu iestatījumi katram kanālam.
-• Reāllaiks ar WebSocket, ar atkārtotu savienošanu un bez pazaudētiem ziņojumiem.
+• Pilnībā šifrēti kanāli, tiešie ziņojumi un starporganizāciju tērzēšana.
+• Videozvani un balss ziņojumi, iebūvēti katrā kanālā.
+• Pieminējumi, atgādinājumi, saglabātās atbildes un vienoti komplekta paziņojumi.
+• Publiski un privāti kanāli kategorijās, tiešie ziņojumi, grupas un starporganizāciju sarunas ar globālo @lietotājvārdu.
+• Pilnībā šifrēta ziņapmaiņa ierīcēs caur Matrix, ko automātiski atbloķē Sytue ID, ar automātisku atslēgu atkopšanu un lasīšanu bezsaistē atkārtotas savienošanās laikā.
+• Pavedieni, reakcijas, citāti, pieminējumi, piespraustie, saglabātie ziņojumi, saglabātās atbildes, melnraksti, atgādinājumi, vairāku atlase un dzēšanas atsaukšana.
+• Formatēšana ar “Aa” joslu un īsinājumtaustiņiem: treknraksts, slīpraksts, kods, citāti, saraksti, #kanālu saites un URL.
+• Pielikumi, attēli ar tālummaiņas skatītāju, GIF un pielāgotas emocijzīmes; failu kopīgošana no Drive vai šifrētu pielikumu saglabāšana tieši Drive.
+• Ieplānotas sanāksmes, ielūguma saites un ārējie savienojumi (tostarp Google Meet saites).
+• Boti, tīmekļa aizķeres un integrācijas ar citiem rīkiem.
+• Personu kartītes (statuss, e-pasts, vietējais laiks, ziņojums, zvans), klātbūtne, pielāgots statuss, kanālu paziņojumi, slēpti priekšskatījumi un skaņas iestatījumi pa ierīcēm.
+• Tikai nelasīto kanālu filtrs, atsevišķs Pieminējumu skats un pāreja uz izvēlētu datumu.
+• Reāllaiks caur WebSocket ar ātru atkārtotu savienošanos bez zaudētiem ziņojumiem.
+• Pilnīgas vietējās datora un mobilās lietotnes ar sistēmas paziņojumiem.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

@@ -1,14 +1,17 @@
 Kogu Sytue One ühe klõpsu kaugusel, sama ukse kaudu.
 
-• Käivitaja kõigi teie rakenduste ja nendega, mille teie organisatsioon ühendab.
-• Tänane päevakava ja lugemata e-kirjad avalehel, kõrval komplekti hiljutised tegevused ja teie teavitused.
-• Ühendage oma seadmed ja laadige alla natiivsed rakendused.
-• Käivitaja komplekti rakenduste ja kolmandate osapoolte rakendustega, mille teie organisatsioon ühendab.
-• Kiirtoimingud: e-kirja kirjutamine, uus dokument, Drive’i üleslaadimine, sündmuse loomine.
-• Hiljutised kogu komplektis: viimased asjad Drive’ist, Docusest, Mailist või Roomsist.
-• Teavituskeskus ja kohalolek, mis on kogu komplektis ühised.
-• Seadmete ühendamine: profiil iPhone’ile ja Macile, Androidile ja arvutile, kahe sammuga.
-• Natiivsete arvuti- ja mobiilirakenduste allalaadimine.
+• Kohandatav käivitaja teie rakenduste, lugemata loendurite ja ühendatud tööriistadega.
+• Tänased koosolekud liitumislinkidega, lugemata post, maailmakellad, salvestusruumi mõõdik ja hiljutine töö.
+• Natiivsed arvuti- ja mobiilirakendused, mis töötavad ka võrguühenduseta ilma kontota.
+• Kohandatav käivitaja kõigi komplekti rakendustega (järjestamine, peitmine, lugemata märgid) ja kolmandate osapoolte tööriistadega, mille teie organisatsioon ühendab.
+• Kiirtoimingud: e-kirja kirjutamine, uus dokument, Drive’i üleslaadimine, sündmuse, kontakti, märkme või kanali loomine.
+• Avaleht liitumislinkidega koosolekute, loenduri, homse ja selle nädala kava, lugemata kirjade, maailmakellade ja salvestusruumi kasutusega.
+• Hiljutine tegevus kogu komplektis kinnitamise ja eemaldamisega ning otsing ja filtreerimine jaotises Tegevus.
+• Teavituskeskus kõigi teie organisatsioonide üleselt koos otsingu, duplikaatide rühmitamise, hulgimärkimise ja aeguva kohandatud olekuga.
+• Iseteeninduslik abiline „Tooge oma andmed“ e-posti, failide, kalendri ja kontaktide importimiseks Google Workspace’ist või Microsoft 365-st.
+• Üks sisselogimine avab postkvantkrüptitud hoidla Drive’is, Mailis, Photos’is, Notepads’is ja Roomsis.
+• Ühendage oma seadmed: profiil iPhone’ile ja Macile, Androidile ja arvutile kahe sammuga.
+• Natiivsed arvuti- ja mobiilirakendused interaktiivsete süsteemividinate, automaatsete värskenduste ja täieliku võrguühenduseta kasutusega ilma kontota.
 • Tervitusabiline, mis valmistab organisatsiooni ette ilma juhenditeta.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

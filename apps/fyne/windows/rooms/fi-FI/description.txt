@@ -1,15 +1,18 @@
-Kanavat, viestit ja tiimin videopuhelut yhdessä paikassa.
+Salatut kanavat, viestit ja tiimin videopuhelut yhdessä paikassa.
 
-• Kanavat tiimeittäin tai projekteittain.
-• Videopuhelu upotettuna jokaiseen kanavaan.
-• Maininnat ja ilmoitukset yhtenäisinä koko kokonaisuudessa.
-• Julkiset ja yksityiset kanavat luokissa; yksityisviestit ja ryhmät.
-• Ketjut, reaktiot, maininnat, kiinnitetyt ja tallennetut viestit sekä luonnokset.
-• Muotoilu ”Aa”-palkilla ja pikanäppäimillä: lihavointi, kursiivi, koodi, lainaukset, luettelot ja linkit.
-• Liitteet, kuvat, GIFit ja omat emojit; tiedostot Drivesta.
-• Ajastetut kokoukset ja kutsulinkit.
+• Päästä päähän salatut kanavat, suorat viestit ja organisaatioiden väliset keskustelut.
+• Videopuhelut ja ääniviestit sisäänrakennettuna jokaiseen kanavaan.
+• Maininnat, muistutukset, tallennetut vastaukset ja yhtenäiset ilmoitukset.
+• Julkiset ja yksityiset kanavat kategorioissa, suorat viestit, ryhmät sekä organisaatioiden väliset keskustelut maailmanlaajuisella @käyttäjänimellä.
+• Päästä päähän salattu viestintä laitteilla Matrixin kautta, automaattisesti Sytue ID:llä avautuen, automaattisella avainten palautuksella ja offline-luvulla yhdistettäessä uudelleen.
+• Ketjut, reaktiot, lainaukset, maininnat, kiinnitykset, tallennetut viestit ja vastaukset, luonnokset, muistutukset, monivalinta ja poiston kumoaminen.
+• Muotoilu ”Aa”-palkilla ja pikanäppäimillä: lihavointi, kursivointi, koodi, lainaukset, luettelot, #kanavalinkit ja verkko-osoitteet.
+• Liitteet, kuvat zoom-katselimella, GIFit ja omat emojit; jaa tiedostoja Drivesta tai tallenna salatut liitteet suoraan Driveen.
+• Ajastetut kokoukset, kutsulinkit ja ulkoiset yhteydet (myös Google Meet -linkit).
 • Botit, webhookit ja integraatiot muihin työkaluihin.
-• Läsnäolo ja mukautettu tila; kanavakohtaiset ilmoitusasetukset.
-• Reaaliaikaisuus WebSocketin kautta, uudelleenyhdistyksellä ja ilman kadonneita viestejä.
+• Henkilökortit (tila, sähköposti, paikallinen aika, viesti, puhelu), läsnäolo, mukautettu tila, kanavakohtaiset ilmoitukset, piilotetut esikatselut ja laitekohtaiset ääniasetukset.
+• Vain lukemattomien kanavien suodatin, oma Maininnat-näkymä ja päivämäärään hyppääminen.
+• Reaaliaikainen yhteys WebSocketilla, nopea uudelleenyhdistäminen ilman kadonneita viestejä.
+• Täydet natiivit työpöytä- ja mobiilisovellukset järjestelmäilmoituksilla.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

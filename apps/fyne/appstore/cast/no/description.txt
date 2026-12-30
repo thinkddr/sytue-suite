@@ -1,16 +1,19 @@
 Videoene dine og direktesendingene dine, på forespørsel og i sanntid, uten å forlate Europa.
 
-• Last opp en video, så omkodes den i flere kvaliteter for alle skjermer.
-• Gå direkte fra et sendeprogram, fra nettleseren eller fra appen.
+• Last opp en video, velg omkodingskvaliteter og konverter til 8 formater.
+• Gå direkte fra sendeprogram, nettleser eller app — eller gjør opptak og trim frakoblet.
 • Fire synlighetsnivåer: offentlig, ikke oppført, organisasjon eller bestemte personer.
-• Direktechat og kommentarer, med enkel moderering av den som publiserer.
-• Last opp videoer på opptil 8 GiB; originalen beholdes.
-• Direktesending fra et sendeprogram over RTMP, med en strømnøkkel per person.
-• Direkte fra nettleseren eller appen: kamera og mikrofon. Skjermdeling i støttede nettlesere, skrivebordssystemer og Android; ikke tilgjengelig i iOS/iPadOS-appen.
-• Opptak av direktesendinger blir automatisk til videoer på forespørsel.
-• En offentlig forside og en kanal per organisasjon, indekserbare.
+• Kapitler, undertekster, tidsstemplede notater, direktechat og modererte kommentarer.
+• Last opp videoer på opptil 8 GiB med kø og fremdrift, velg omkodingskvaliteter og lagringsestimat mens originalen beholdes.
+• Last ned originalen eller konverter videoer til MP4, WebM, MOV, MKV, GIF, MP3, M4A eller Opus.
+• Kapitler på tidslinjen, klikkbare tidsstempler, bilde-for-bilde, gjenta utsnitt, lagre eller kopier et bilde og del fra et tidspunkt.
+• Direktesending fra sendeprogram over RTMP, med en personlig strømnøkkel som kan fornyes når som helst.
+• Gå direkte fra nettleser eller app med kamera-/mikrofonvelger og nivåmåler, eller gjør opptak uten å sende og trim før publisering.
+• Skjermdeling i støttede nettlesere, skrivebordssystemer og Android; opptak av direktesendinger blir automatisk til videoer på forespørsel.
+• En offentlig forside og en indekserbar kanal per organisasjon.
 • Ikke-oppførte lenker, videoer bare for organisasjonen eller tilgang for bestemte personer via @brukernavn.
-• Direktechat og trådede kommentarer, moderert av den som publiserer og organisasjonens administratorer.
+• Direktechat og trådede tidsstemplede kommentarer (søkbare og sorterbare), moderert av eieren og organisasjonens administratorer.
+• Personlig bibliotek: fortsett å se, køen «Se senere», private tidsstemplede notater, kapittelredigerer og massehåndtering av videoer.
 • Lagringen telles mot kvoten din i Sytue Drive; alt i Den europeiske union.
 • «Last opp til Cast» fra Sytue Drive: en kopi av videoen går til Cast, og filen blir liggende i Drive.
 

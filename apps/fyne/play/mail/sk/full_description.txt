@@ -1,19 +1,23 @@
 Súkromná európska pošta cez JMAP — bez sledovania a bez reklám.
 
-• Rýchla schránka s vláknami, štítkami, filtrami a vyhľadávaním.
-• Prílohy priamo zo Sytue Drive.
-• Z e-mailu udalosť v Calendar.
+• Rýchla schránka s vláknami, štítkami, filtrami, odložením a uloženým vyhľadávaním.
+• Pripojte externé účty (Gmail, Outlook, Yahoo, iCloud, IMAP a POP3).
+• Voliteľný postkvantový trezor, prílohy z Drive a prepojenie s Calendar.
 • Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.
-• Konverzácie vo vláknach s čítaním, odpoveďou a preposlaním na jedno kliknutie.
-• Priečinky, farebné štítky a vyhľadávanie s operátormi (from:, has:attachment, is:unread…).
-• Automatické pravidlá, ktoré poštu pri doručení archivujú, označia štítkom alebo presunú.
-• Plánované odoslanie a „Vrátiť odoslanie“.
-• Podpisy, aliasy adries a automatická odpoveď v neprítomnosti.
+• Konverzácie vo vláknach s čítaním, odpoveďou, preposlaním ako prílohy, vyhľadávaním vo vlákne a tlačou celého vlákna.
+• Priečinky, farebné štítky, dôležité adresy, uložené aj nedávne hľadania a operátory (from:, has:attachment, is:unread…).
+• Automatické pravidlá pri doručení alebo nad existujúcou poštou, odloženie, stíšenie vlákien, pripnutie konverzácií a pripomienky bez odpovede.
+• Plánované odoslanie (vrátane odoslať hneď), „Vrátiť odoslanie“, odoslať a archivovať a offline front konceptov.
+• Viacero podpisov, uložené šablóny odpovedí, aliasy adries a automatická odpoveď v neprítomnosti.
 • Zdieľané a delegované schránky s oprávnením na čítanie a odosielanie.
-• Editor formátovaného textu s prílohami zo Sytue Drive bez duplikovania súborov.
-• Vzdialený obsah je predvolene blokovaný: nikto sa nedozvie, kedy e-mail otvoríte.
-• Podpísaná pošta (PGP a S/MIME) sa rozpozná a označí; TLS pri prenose.
+• Editor formátovaného textu s prílohami z Drive bez duplikovania súborov, zmenšovaním fotiek, presunutím a upozornením na externé adresy.
+• Vzdialený obsah predvolene blokovaný, počítadlo sledovačov, varovania pred klamlivými odkazmi a odhlásenie zo zoznamov jedným kliknutím.
+• Overenie pôvodu správ (SPF, DKIM, DMARC) a podpísanej pošty (PGP a S/MIME) s vyznačením; zobrazenie hlavičiek a originálu (.eml).
+• Voliteľná schránka v postkvantovom šifrovanom trezore s vyhľadávacími operátormi, pravidlami a integráciou s Drive.
+• Externé účty vnútri Mail: pripojte Gmail, Outlook, Yahoo, iCloud, IMAP a POP3 vedľa svojej schránky Sytue.
 • Prístup aj z Thunderbirdu, Outlooku, Apple Mail alebo telefónu, s heslami aplikácií.
-• Adresy ako štítky s adresárom Contacts na jedno kliknutie a upozornenie, keď napíšete „v prílohe“ a nič nepriložíte.
+• Náhľad príloh bez sťahovania, stiahnutie všetkých príloh ako ZIP a kopírovanie overovacích kódov jedným kliknutím.
+• Adresy ako štítky s Contacts na jedno kliknutie, automatická skrytá kópia pri viacerých osobách a varovanie, keď napíšete „v prílohe“ bez prílohy.
+• Poriadok v schránke: vyčistite všetku poštu z jednej adresy, pozrite si, čo zaberá najviac miesta, a hromadne presúvajte alebo sťahujte.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

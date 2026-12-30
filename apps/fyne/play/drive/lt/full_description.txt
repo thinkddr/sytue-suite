@@ -1,16 +1,20 @@
 Failai ir bendradarbiavimas su jūsų prekių ženklu.
 
 • Įkėlimas, tvarkymas ir bendrinimas kontroliuojamomis nuorodomis (teisės ir galiojimo pabaiga).
-• Dokumentų ir vaizdų peržiūra tiesiai puslapyje.
-• Pridėjimas programoje Mail, nesukuriant failo kopijos.
-• S3 pagrindu veikianti saugykla Europos regionuose.
-• Mano diskas, komandos diskai, bendrinama su manimi, naujausi, mėgstamiausi ir šiukšlinė.
-• Bendrinimo nuorodos su dviem lygiais (peržiūra arba redagavimas), slaptažodžiu ir galiojimo pabaiga.
-• Versijų istorija su atkūrimu.
-• Dokumentų, vaizdų ir PDF peržiūra neatsisiunčiant.
-• Biuro dokumentų atidarymas ir redagavimas Docus, Calcus ir Diapos; PDF – CertiPDF.
-• Konfidencialumo žymos, blokuojančios viešas nuorodas ten, kur joms ne vieta.
-• Bendrinimas Rooms kanale arba pridėjimas programoje Mail, nesukuriant failo kopijos.
-• S3 saugykla Europos regionuose, kvota visada matoma.
+• Kliento pusės pokvantinis šifruotas seifas, atrakinamas su Sytue ID.
+• Prijunkite išorinę saugyklą: Google Drive, OneDrive, S3, WebDAV arba savo NAS.
+• S3 saugykla Europos regionuose, su įmontuotomis peržiūromis ir PDF įrankiais.
+• Mano diskas, komandos diskai, bendrinta su manimi, prisegti aplankai, naujausi, mėgstamiausi ir ieškoma šiukšlinė su masiniu atkūrimu.
+• Bendrinimo nuorodos su dviem lygiais (peržiūra arba redagavimas), slaptažodžiu ir galiojimo pabaiga, taip pat konfidencialumo žymos, blokuojančios viešas nuorodas.
+• Versijų istorija su atkūrimu ir gretiniu versijų palyginimu.
+• Integruotos peržiūros neatsisiunčiant: vaizdai su mastelio keitimu, pasukimu ir skaidrių rodymu, formatuotas Markdown, CSV lentelės, PDF ir ZIP peržiūra bei išskleidimas.
+• Paprastojo teksto failų kūrimas ir redagavimas vietoje arba biuro dokumentų atidarymas su Docus, Calcus, Diapos ir CertiPDF.
+• PDF puslapių tvarkymas tiesiai iš Drive: pasirinkimas, rikiavimas, šalinimas, pasukimas, numeravimas, vandens ženklas, antraštės ir poraštės.
+• Kliento pusės pokvantinis šifruotas seifas (age-MLKEM768-X25519), atrakinamas vieną kartą su Sytue ID ir bendras visam rinkiniui.
+• Prijunkite nuosavą saugyklą: Google Drive, Microsoft OneDrive, S3 talpyklas, WebDAV arba vietinį NAS per Sytue tunelį.
+• Saugyklos įrankiai: filtravimas pagal failo tipą, aplankų dydžiai, dublikatų paieška, daugiausia vietos užimantys failai ir aplanko sąrašo CSV eksportas.
+• Bendrinimas į Rooms kanalą, pridėjimas prie Mail nedubliuojant failo arba vaizdo įrašo kopijavimas tiesiai į Sytue Cast.
+• S3 saugykla Europos regionuose, su visada matoma jūsų kvota.
+• Eilė be ryšio vietinėje programoje ir paieška visame rinkinyje.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

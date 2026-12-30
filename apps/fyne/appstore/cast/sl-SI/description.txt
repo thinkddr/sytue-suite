@@ -1,16 +1,19 @@
 Vaši videoposnetki in vaši prenosi v živo, na zahtevo in v realnem času, ne da bi zapustili Evropo.
 
-• Naložite videoposnetek in prekodira se v več kakovosti za vsak zaslon.
-• Oddajajte v živo iz programa za oddajanje, iz brskalnika ali iz aplikacije.
+• Naložite videoposnetek, izberite kakovosti prekodiranja in ga pretvorite v 8 formatov.
+• Oddajajte v živo iz programa, brskalnika ali aplikacije — ali snemajte in obrezujte brez povezave.
 • Štiri ravni vidnosti: javno, skrito, organizacija ali določene osebe.
-• Klepet v živo in komentarji, z osnovnim moderiranjem s strani tistega, ki objavlja.
-• Naložite videoposnetke do 8 GiB; izvirnik se ohrani.
-• Prenos v živo iz programa za oddajanje prek RTMP, s ključem prenosa za vsako osebo.
-• V živo iz brskalnika ali aplikacije: kamera in mikrofon. Skupna raba zaslona v podprtih brskalnikih, namiznih sistemih in Androidu; ni na voljo v aplikaciji za iOS/iPadOS.
-• Posnetki prenosov v živo samodejno postanejo videoposnetki na zahtevo.
-• Javna naslovnica in kanal za vsako organizacijo, z možnostjo indeksiranja.
+• Poglavja, podnapisi, opombe s časom, klepet v živo in moderirani komentarji.
+• Naložite videoposnetke do 8 GiB s čakalno vrsto in napredkom, izbiro kakovosti prekodiranja in oceno prostora, pri čemer se izvirnik ohrani.
+• Prenesite izvirnik ali pretvorite videoposnetke v MP4, WebM, MOV, MKV, GIF, MP3, M4A ali Opus.
+• Poglavja na časovni vrstici, klikljive časovne oznake, koračno predvajanje po sličicah, ponavljanje odseka, shranjevanje/kopiranje sličice in deljenje od določenega trenutka.
+• Prenos v živo iz programa za oddajanje prek RTMP, z osebnim ključem prenosa, ki ga lahko kadar koli zamenjate.
+• Oddajajte v živo iz brskalnika ali aplikacije z izbiro kamere/mikrofona in merilnikom ravni, ali snemajte brez oddajanja in obrežite pred objavo.
+• Skupna raba zaslona v podprtih brskalnikih, namiznih sistemih in Androidu; posnetki prenosov v živo samodejno postanejo videoposnetki na zahtevo.
+• Javna naslovnica in kanal z možnostjo indeksiranja za vsako organizacijo.
 • Skrite povezave, videoposnetki samo za organizacijo ali dostop za določene osebe po @uporabniškem imenu.
-• Klepet v živo in komentarji v nitih, ki jih moderirata oseba, ki objavlja, in uprava organizacije.
+• Klepet v živo in komentarji v nitih s časovno oznako (z iskanjem in razvrščanjem), ki jih moderirata oseba, ki objavlja, in uprava organizacije.
+• Orodja osebne knjižnice: nadaljevanje gledanja, seznam »Ogled pozneje«, zasebne opombe s časom, urejevalnik poglavij in množično upravljanje videoposnetkov.
 • Prostor se šteje v vašo kvoto v Sytue Drive; vse v Evropski uniji.
 • »Naložite v Cast« iz Sytue Drive: kopija videoposnetka gre v Cast, datoteka pa ostane v Drive.
 

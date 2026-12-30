@@ -1,17 +1,21 @@
-PDF från början till slut, i din webbläsare.
+PDF från början till slut, i din webbläsare och i de inbyggda apparna.
 
-• Markera, understryk, kommentera och rita i dokumentet.
-• Formulär: fyll i fält eller skapa egna.
-• Slå ihop, extrahera, rotera, numrera och lägg till vattenstämpel.
-• Signaturpanel, permanent maskering och lösenordsskyddade dokument.
-• En snabb visare med disposition, miniatyrer, sökning och zoom till sida eller bredd.
-• Anteckningar: markera, understryka, stryka över, kommentera, rita, former, pilar och stämplar.
-• Textrutor, mätningar och ögonblicksbilder av områden.
-• Formulär: fyll i befintliga fält eller lägg till egna.
-• Panel för signering av dokument.
-• Permanent maskering: det du markerar försvinner ur filen, inte bara ur vyn.
-• Sidor: slå ihop, extrahera, ta bort, rotera, numrera (även Bates), sidhuvuden och sidfötter.
-• Vattenstämpel, bakgrund och redigerbara metadata.
-• Lösenordsskyddade dokument och behörigheter.
+• Läs bekvämt, markera, kommentera, rita, mät och jämför dokument.
+• Signera med ditt certifikat, begär externa signaturer och kontrollera återkallelse.
+• Visuell sidhanterare: slå ihop, dela upp, varva, häfte, beskär och vattenstämpla.
+• Formulär, permanent maskering, OCR, lösenord och fullt stöd för det lokala valvet.
+• Snabb visare med disposition, miniatyrer, markerad sökning, hoppa tillbaka, fortsätt där du slutade, mörkt och sepiapapper, autorullning och presentationsläge.
+• Anteckningar: markera, understryka, stryka över, kommentarstrådar, frihandsritning, former, pilar, egna stämplar samt reglage för linje, fyllning och opacitet.
+• Textrutor, avstånds- och ytmätningar, områdesklipp och extrahering av bilder.
+• Formulär: fyll i befintliga fält eller skapa och redigera egna.
+• Digitala signaturer: signera med ditt systemcertifikat (inklusive kvalificerade stämplar) och begär signaturer från personer inom eller utanför din organisation.
+• Signaturverifieringspanel med valfri OCSP/CRL-återkallelsekontroll och stöd för EU:s betrodda lista.
+• Permanent maskering: det du markerar försvinner ur själva filen, inte bara ur vyn.
+• Visuell sidhanterare: slå ihop, dela upp i filer, extrahera, ta bort, ändra ordning, rotera, varva, dela dubbelsidor, flera per ark och häfteslayout.
+• Visuell beskärning eller automatisk borttagning av vita marginaler, sidnumrering (även Bates), sidhuvuden, sidfötter, vattenstämplar, bakgrunder och redigerbara metadata.
+• Jämförelse av två PDF:er sida vid sida och selektiv utskrift av valda sidor.
+• OCR-textlager som gör skannade PDF:er sökbara (när din organisation slår på Sytue AI).
+• Lösenordsskyddade dokument och finmaskiga behörigheter.
+• Fullt lokalt stöd för PDF:er i ditt krypterade Drive-valv: skydda, maskera, signera, jämför och certifiera utan att lämna din enhet.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

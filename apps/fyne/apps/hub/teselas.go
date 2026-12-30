@@ -85,11 +85,15 @@ type TeselaApp struct {
 }
 
 // AyudaSoloOrganizaciones es `ayudaSoloOrganizaciones` de `lib/teselas.ts`: lleva a la
-// ficha pública del producto en el sitio de la suite, en el idioma actual (`pages` → `web`).
+// ficha pública del producto en el sitio de la suite, en el idioma actual
+// (`pages` → `web`, `bases` → `dashboards`).
 func AyudaSoloOrganizaciones(clave string, locale i18n.Locale) string {
 	seg := clave
-	if seg == "pages" {
+	switch seg {
+	case "pages":
 		seg = "web"
+	case "bases":
+		seg = "dashboards"
 	}
 	idioma := ""
 	if locale != "" && locale != i18n.Default {

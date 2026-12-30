@@ -1,1 +1,1 @@
-Delte relasjonstabeller for kunder, bestillinger eller lager, i EU.
+Interaktive rapporter, eksterne data og delte tabeller, i EU.

@@ -1,17 +1,21 @@
-PDF od začátku do konce, v prohlížeči.
+PDF od začátku do konce, v prohlížeči i v nativních aplikacích.
 
-• Zvýrazňování, podtrhávání, komentáře a kreslení v dokumentu.
-• Formuláře: vyplňování polí nebo tvorba vlastních.
-• Slučování, extrakce, otáčení, číslování a vodoznaky.
-• Panel podpisů, trvalé začernění a dokumenty chráněné heslem.
-• Rychlý prohlížeč s osnovou, miniaturami, vyhledáváním a přiblížením na stránku nebo šířku.
-• Anotace: zvýraznění, podtržení, přeškrtnutí, komentáře, kresba, tvary, šipky a razítka.
-• Textová pole, měření a snímky oblasti.
-• Formuláře: vyplňování existujících polí nebo přidání vlastních.
-• Panel podpisů dokumentu.
-• Trvalé začernění: označený obsah zmizí ze souboru, nejen z pohledu.
-• Stránky: sloučení, extrakce, odstranění, otočení, číslování (i Bates), záhlaví a zápatí.
-• Vodoznak, pozadí a upravitelná metadata.
-• Dokumenty chráněné heslem a oprávnění.
+• Pohodlně čtěte, zvýrazňujte, komentujte, kreslete, měřte a porovnávejte dokumenty.
+• Podepisujte vlastním certifikátem, žádejte o externí podpisy a ověřujte odvolání.
+• Vizuální organizér stránek: sloučení, rozdělení, prokládání, brožura, ořez a vodoznak.
+• Formuláře, trvalé začernění, OCR, hesla a plná podpora lokálního trezoru.
+• Rychlý prohlížeč s osnovou, miniaturami, zvýrazněným hledáním, návratem na místo, pokračováním tam, kde jste skončili, tmavým a sépiovým papírem, autoposuvem a režimem prezentace.
+• Anotace: zvýraznění, podtržení, přeškrtnutí, komentáře ve vláknech, kresba od ruky, tvary, šipky, vlastní razítka a ovládání tahu, výplně a krytí.
+• Textová pole, měření vzdáleností a ploch, snímky oblasti a extrakce obrázků.
+• Formuláře: vyplňujte existující pole nebo vytvářejte a upravujte vlastní.
+• Digitální podpisy: podepisujte systémovým certifikátem (včetně kvalifikovaných pečetí) a žádejte o podpisy lidi z organizace i mimo ni.
+• Panel ověření podpisů s volitelnou kontrolou odvolání OCSP/CRL a podporou Důvěryhodného seznamu EU.
+• Trvalé začernění: to, co označíte, zmizí přímo ze souboru, nejen ze zobrazení.
+• Vizuální organizér stránek: sloučení, rozdělení na soubory, extrakce, mazání, přeuspořádání, otočení, prokládání, rozdělení dvojstran, více na list a brožura.
+• Vizuální ořez nebo automatické oříznutí bílých okrajů, číslování stránek (i Bates), záhlaví, zápatí, vodoznaky, pozadí a upravitelná metadata.
+• Porovnání dvou PDF vedle sebe a výběrový tisk zvolených stránek.
+• Textová vrstva OCR pro vyhledávání v naskenovaných PDF (když vaše organizace povolí Sytue AI).
+• Dokumenty chráněné heslem a podrobná oprávnění.
+• Plná podpora v zařízení pro PDF z vašeho šifrovaného trezoru Drive: ochrana, začernění, podepisování, porovnávání a certifikace bez opuštění zařízení.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

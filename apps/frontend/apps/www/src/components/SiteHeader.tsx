@@ -129,6 +129,7 @@ function LanguageMenu({ locale, path, label }: { locale: Locale; path: string; l
  * incluidas— viajarían al navegador solo para pintar una topbar.
  */
 export interface HeaderLabels {
+  office: string;
   products: string;
   sovereignty: string;
   standards: string;
@@ -159,6 +160,7 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
   // Las anclas de sección son las del inglés en todos los idiomas, igual que los
   // slugs: el id de un <section> es un identificador, no texto de escaparate.
   const nav = [
+    { href: localePath(locale, '/office'), label: labels.office },
     { href: `${home}#products`, label: labels.products },
     { href: `${home}#sovereignty`, label: labels.sovereignty },
     { href: `${home}#standards`, label: labels.standards },
@@ -175,7 +177,7 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
           </a>
         }
         center={
-          <nav aria-label={labels.nav} class="hidden items-center gap-1 lg:flex">
+          <nav aria-label={labels.nav} class="hidden items-center gap-1 xl:flex">
             {nav.map((n) => (
               <a
                 key={n.href}
@@ -186,7 +188,7 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
                 // ratón, el velo de los enlaces era un dedo más alto que el de los
                 // botones de su misma fila. La altura del control la fija la
                 // escala de botones, no el texto que le toque dentro.
-                class="text-text-muted hover:bg-bg-subtle hover:text-text active:bg-surface-sunken rounded-control inline-flex h-8 items-center px-2.5 text-sm font-medium whitespace-nowrap transition-colors xl:px-3 xl:text-base"
+                class="text-text-muted hover:bg-bg-subtle hover:text-text active:bg-surface-sunken rounded-control inline-flex h-8 items-center px-2.5 text-sm font-medium whitespace-nowrap transition-colors 2xl:px-3 2xl:text-base"
               >
                 {n.label}
               </a>
@@ -239,7 +241,7 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
               variant="ghost"
               size="sm"
               iconOnly
-              class="lg:hidden"
+              class="xl:hidden"
               aria-label={open ? labels.closeMenu : labels.openMenu}
               aria-expanded={open}
               aria-controls="mobile-menu"
@@ -251,7 +253,7 @@ function HeaderInner({ locale, path, labels }: HeaderProps) {
         }
       />
       {open ? (
-        <div id="mobile-menu" class="sytue-menu-surface border-border border-b px-4 py-3 lg:hidden">
+        <div id="mobile-menu" class="sytue-menu-surface border-border border-b px-4 py-3 xl:hidden">
           <nav aria-label={labels.navMobile} class="flex flex-col gap-1">
             {nav.map((n) => (
               <a

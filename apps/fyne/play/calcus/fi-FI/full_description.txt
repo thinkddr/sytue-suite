@@ -1,18 +1,21 @@
-Järkeviä lukuja taulukossa, joka tekee töitä kanssasi.
+Laskentataulukot kaavoilla, ulkoisilla tiedoilla ja kaavioilla, monen käden muokattavina.
 
-• Kaavat, ehdollinen muotoilu ja tietojen kelpoisuustarkistus.
-• Tuo ulkoisia tietoja ja tee niihin kyselyjä poistumatta taulukosta.
-• Kaaviot, minikaaviot, osittajat ja tietotaulukot.
-• Vienti ODS- ja XLSX-muotoihin; Excel-tiedostojen avaaminen.
-• Kaavat asiayhteyteen sopivalla ohjeella ja välittömällä uudelleenlaskennalla.
-• Ehdollinen muotoilu, tietojen kelpoisuustarkistus ja alueasetusten mukaiset lukumuodot.
-• Monenlaiset kaaviot, minikaaviot ja osittajat.
-• Tietotaulukot summineen ja lajitteluineen; pivot-taulukko.
-• Ulkoiset tiedot: yhdistä lähde ja tee siihen kyselyjä taulukosta.
-• Ratkaisin tavoitteen täyttävän arvon löytämiseen.
-• Makrot toistuvien tehtävien automatisointiin.
-• Reaaliaikainen yhteistyö läsnäolon ja kommenttien kera.
-• Suodattimet, osittajat ja haku taulukossa.
-• Vienti ODS-, XLSX- ja PDF-muotoihin; Excel-tiedostojen avaaminen Drivesta.
+• Yli 850 kaavaa, Nimien hallinta, Pika-analyysi ja kaavojen tarkistus.
+• Tuo ja muunna ulkoisia tietoja SQL-tietokannoista, rajapinnoista ja Sytue Dashboardsista.
+• Kehittyneet pivot-taulukot, aikajanat, osittajat ja yli 15 kaaviotyyppiä.
+• Vienti ODS-, XLSX- ja PDF-muotoihin; avaa Excel-tiedostoja.
+• Yli 850 kaavaa tilannekohtaisella ohjeella, välitön uudelleenlaskenta ja Nimien hallinta (työkirja- tai taulukkotasolla).
+• Kaavojen tarkistus: näytä kaavat, jäljitä edeltäjät ja riippuvat, vaiheittainen laskenta, tarkkailuikkuna, jaetut ruudut ja Siirry määrättyyn.
+• Muotoilu: solutyylit, ehdollinen muotoilu (keskiarvot, päivämäärät, kuvakkeet, palkit), kaksois- ja kirjanpitoalleviivaus, tekstin kierto, sovitus soluun ja aluekohtaiset lukumuodot.
+• Omat nimetyt suodatinnäkymät, ehtosuodatin, monisarakkeinen lajittelu sekä lajittelu ja suodatus värin tai kuvakkeen mukaan.
+• Kaaviot: vesiputous, histogrammi, Pareto, suppilo, laatikko-jana, puukartta, auringonsäde, kupla, kurssi, pivot-kaaviot, minikaaviot, trendiviivat, virhepalkit ja toissijaiset akselit.
+• Pivot-taulukot lasketuilla kentillä ja alkioilla, ryhmittelyllä, eroilla, sijoituksilla, aikajanoilla, osittajilla ja porautumisella.
+• Ulkoiset tiedot: nouda, muunna vaiheittain ja päivitä tietoja PostgreSQL-, MySQL-, MariaDB- ja SQL Server -tietokannoista, REST-rajapinnoista ja Sytue Dashboardsista.
+• Ratkaisin tavoitearvon etsimiseen sekä käyttäjän skriptit ja makrot.
+• Muodot ja kuvat taulukossa: 62 Office-muotoa keltaisilla kahvoilla, liukuvärit, heijastus, hehku, viiste ja kuvasäädöt.
+• Suojatut taulukot käyttäjäkohtaisesti muokattavilla alueilla, soluihin ankkuroidut kommentit ja reaaliaikainen yhteistyö läsnäololla.
+• Tulostusasetukset: tulostusalue, toistuvat otsikkorivit ja -sarakkeet, marginaalit, paperikoko ja sovitus sivuille.
+• Haku koko työkirjasta, aktiivisen rivin ja sarakkeen korostus sekä taulukoiden piilotus ja näyttö.
+• Vienti ODS-, XLSX- ja PDF-muotoihin; avaa Excel- ja Calc-tiedostoja Drivesta.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

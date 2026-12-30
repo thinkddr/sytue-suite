@@ -1,18 +1,22 @@
-Galerie a editor fotek: originály v Drive, úpravy jako recept.
+Fotogalerie a nedestruktivní editor obrázků s vrstvami a vektory.
 
-• Časová osa po měsících s hledáním podle názvu.
-• Alba s obálkou; prohlížeč na celou obrazovku.
-• Editor světla, barev, otočení, zrcadlení a ořezu v reálném čase.
-• Každá úprava je recept: originál zůstává nedotčený.
-• Časová osa seskupená po měsících, s hledáním podle názvu a ostrými miniaturami.
-• Alba: vytvoření, přejmenování, výběr obálky, přidání z prohlížeče a odebrání.
-• Editor se čtyřmi posuvníky (expozice, kontrast, sytost, teplota), otočením a zrcadlením.
-• Každá úprava je recept uložený zvlášť: originál v Drive se nikdy nemění.
-• Export v plném rozlišení, vykreslený na serveru stejnými vzorci jako náhled.
-• Koš s obnovením.
-• Originály jsou ve vašem Sytue Drive; odvozené verze jsou obnovitelná mezipaměť.
-• Údaje EXIF čtené přímo ze souboru; vše v Evropské unii.
-• Vícenásobný výběr po měsících: do nového alba, do koše nebo stažení najednou.
-• Prezentace, plná velikost, otočení z prohlížeče a ořez s pevným poměrem stran.
+• Časová osa po dnech, měsících nebo letech, alba, porovnání vedle sebe a koncově šifrovaná galerie.
+• Nedestruktivní vrstvy, skupiny, masky, režimy prolnutí, efekty vrstev, úpravy a živé filtry.
+• Kompletní retuš, zkapalnění, malování vlastními a ABR štětci, deformace mřížkou, 360° projekce a vektorové pero.
+• Každá úprava je recept: originál v Drive zůstává nedotčený, s větvenou historií a snímky.
+• Originály v Sytue Drive, lokální čtení EXIF, plynulá práce s koncově šifrovanými fotkami a alby a export v plném rozlišení.
+• Úplný zásobník vrstev: vnořené skupiny, ořezové masky, krytí, všechny režimy a tonální rozsahy prolnutí, zámek, vazba, štítky, hledání, izolace, stavy a 10 efektů.
+• Úplné výběry: rámečky, lasa (volné, mnohoúhelníkové, magnetické), hůlka, štětec, lokální výběr objektu a subjektu, dle barvy, světla, kanálu či vrstvy, zpřesnění a export.
+• Nedestruktivní masky: štětec, vícekrokové přechody, jas, barva, kanál, frekvenční pásmo, tvar vrstvy a složené masky — posuvné, otočné a zpřesňovatelné.
+• Úpravy světla a barev: expozice, úrovně, křivky, HSL, přebarvení, míchání kanálů, selektivní barva, mapa přechodu, tónování, šedý bod, objektiv, mapa normál, presety a 3D LUT (.cube, .3dl, .csp, .look).
+• Živé filtry: rozostření (Gaussovo, medián, bilaterální, bodové, hloubka ostrosti), doostření, šum, prach a škrábance, spektrální vzory, osvětlení, reliéf, polotón, deformace, Voronoi, posunutí a rovnice.
+• Kompletní retuš: lokální výplň podle obsahu, odstranění vad, záplata, klonování a retušování (měřítko, otočení, překlopení či zdroj z jiné fotky), rozmazání, zesvětlení/ztmavení, červené oči, retušovací vrstvy a frekvenční separace.
+• Zkapalnění mřížkou: posun, nafouknutí, zúžení, vír, turbulence, klonování, rekonstrukce a zmrazení oblastí s vlastní silou a profilem štětce.
+• Malířské vrstvy s 32 štětci, pixelový štětec, štětec míchání světla či pigmentů, náhrada barvy, plechovka, guma pozadí a barvy, štětec historie, symetrie, stabilizátor a dvě barvy.
+• Editor a kategorie vlastních štětců: tvorba od nuly, z obrázku či výběru, import/export balíčků .abr a kreslení s tlakem, gumou a dvojklepnutím na Apple Pencil, S Pen a perech.
+• Změna velikosti obrázku (7 algoritmů včetně xBR a EPX pro pixel art, s DPI) a plátna; ořez na rozměr, poměr, výběr či mimo rám s vodítky, odkrytím a srovnáním podle čáry.
+• Nedestruktivní vrstvy geometrie: Bézierova mřížka, jedno- a dvouplošná perspektiva, kotvící body a živá projekce pro přímou úpravu šikmých ploch či 360° fotek.
+• 25 parametrických vektorových tvarů s upravitelnými rozměry, živé QR kódy, plné a přechodové výplně i tahy, čárkované čáry, zakončení, šipky, profily tlaku a textové bloky.
+• Pero a úprava Bézierových uzlů (ostré, hladké, automatické), nedestruktivní složené tvary a booleovské operace (sečíst, odečíst, průnik, vyloučit, rozdělit a sloučit).
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

@@ -9,14 +9,19 @@
  * y con `'es' | 'fr' | 'de' | 'it'` genera `/es`, `/fr`, `/de`, `/it`.
  */
 import { LOCALES } from '@sytue/i18n';
-import { Button, Glifo } from '@sytue/ui';
+import { appForKey, Button, Glifo, ProductIcon } from '@sytue/ui';
 import { appDomains } from '@sytue/config';
 import MarketingLayout from '../../layouts/MarketingLayout.astro';
 import ProductGrid from '../../components/ProductGrid';
 import PricingPlans from '../../components/PricingPlans.astro';
 import { localeFromParam, localeParams, localePath, useT } from '../../i18n';
 import { organizationJsonLd, webSiteJsonLd, softwareApplicationJsonLd } from '../../lib/seo';
-import { APPS_CON_IDENTIDAD } from '../../lib/product-content';
+import {
+  APPS_CON_IDENTIDAD,
+  FROM_SCRATCH_KEYS,
+  nombreEnWeb,
+  rutaDeFicha,
+} from '../../lib/product-content';
 import { GITHUB_GLYPH_D, PUBLIC_REPO_URL } from '../../lib/repo';
 
 export const getStaticPaths = localeParams;
@@ -26,7 +31,17 @@ const t = useT(locale);
 
 // Datos estructurados de la portada (schema.org): la marca (Organization), el
 // sitio (WebSite) y el producto (SoftwareApplication). Alimenta rich results.
-const jsonLd = [organizationJsonLd(t), webSiteJsonLd(), softwareApplicationJsonLd(t)];
+const jsonLd = [
+  organizationJsonLd(t),
+  webSiteJsonLd(locale, t),
+  softwareApplicationJsonLd(locale, t),
+];
+
+const officeApps = FROM_SCRATCH_KEYS.flatMap((key) => {
+  const app = appForKey(key);
+  if (!app) return [];
+  return [{ key, name: nombreEnWeb(app), href: localePath(locale, rutaDeFicha(key)) }];
+});
 
 /*
  * Cifras COMPROBABLES, y solo esas. Antes había cuatro y solo una lo era: «0
@@ -130,8 +145,8 @@ const sovereignty = [
         <Button href={`${appDomains.id}/signup`} size="lg">
           {t('cta.start')}
         </Button>
-        <Button href="#products" variant="secondary" size="lg">
-          {t('cta.seeSuite')}
+        <Button href={localePath(locale, '/office')} variant="secondary" size="lg">
+          {t('nav.office')}
         </Button>
         {PUBLIC_REPO_URL && (
           <a
@@ -217,6 +232,41 @@ const sovereignty = [
           </span>
           <p class="text-pretty">{t('home.privacy.account')}</p>
         </li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- Ofimática europea: enlace directo a la página pilar `/office` y los cuatro editores -->
+  <section id="office" aria-labelledby="office-title" class="border-border border-b">
+    <div class="mx-auto grid max-w-6xl items-center gap-8 px-6 py-14 md:grid-cols-2 md:gap-12 md:py-16">
+      <div>
+        <span class="sytue-overline text-primary-text">{t('home.office.overline')}</span>
+        <h2 id="office-title" class="sytue-h2 text-text mt-2 text-balance">
+          {t('home.office.title')}
+        </h2>
+        <p class="text-text-muted mt-3 text-base text-pretty">{t('home.office.body')}</p>
+        <p class="mt-5">
+          <a
+            href={localePath(locale, '/office')}
+            class="text-primary-text sytue-focus-ring inline-flex items-center gap-1.5 rounded-control font-semibold hover:underline pointer-coarse:min-h-[max(44px,2.75rem)]"
+          >
+            {t('home.office.cta')}
+            <span aria-hidden="true">→</span>
+          </a>
+        </p>
+      </div>
+      <ul class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {officeApps.map((app) => (
+          <li>
+            <a
+              href={app.href}
+              class="border-border bg-surface hover:border-border-strong sytue-focus-ring flex items-center gap-3 rounded-lg border p-4 shadow-[var(--shadow-xs)] transition-[border-color,box-shadow] duration-150 hover:shadow-[var(--shadow-sm)]"
+            >
+              <ProductIcon appKey={app.key} size={24} />
+              <span class="text-text text-base font-semibold">{app.name}</span>
+            </a>
+          </li>
+        ))}
       </ul>
     </div>
   </section>

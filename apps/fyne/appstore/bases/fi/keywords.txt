@@ -1,1 +1,1 @@
-database,CSV,JSON,Yhteiset,relaatiotaulukot
+database,SQL,CSV,JSON,Yhteiset,relaatiotaulukot

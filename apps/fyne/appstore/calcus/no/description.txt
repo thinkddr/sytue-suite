@@ -1,18 +1,21 @@
 Tall som gir mening, i et regneark som jobber med deg.
 
-• Formler, betinget formatering og datavalidering.
-• Hent inn ekstern data og kjør spørringer uten å forlate regnearket.
-• Diagrammer, minidiagrammer, slicere og datatabeller.
-• Eksport til ODS og XLSX; åpne Excel-filer.
-• Formler med kontekstuell hjelp og umiddelbar omberegning.
-• Betinget formatering, datavalidering og tallformater etter nasjonal innstilling.
-• Diagrammer av flere typer, minidiagrammer og slicere.
-• Datatabeller med summer og sortering; pivottabell.
-• Ekstern data: koble til en kilde og kjør spørringer fra regnearket.
-• Problemløser for å finne verdien som oppfyller et mål.
-• Makroer for å automatisere gjentakende oppgaver.
-• Samarbeid i sanntid med tilstedeværelse og kommentarer.
-• Filtre, slicere og søk i regnearket.
-• Eksport til ODS, XLSX og PDF; åpne Excel-filer fra Drive.
+• Over 850 formler, Navnebehandling, Hurtiganalyse og formelkontroll.
+• Hent inn og transformer eksterne data fra SQL-databaser, API-er og Sytue Dashboards.
+• Avanserte pivottabeller, tidslinjer, slicere og over 15 diagramtyper.
+• Eksport til ODS, XLSX og PDF; åpne Excel-filer.
+• Over 850 formler med kontekstuell hjelp, umiddelbar omberegning og Navnebehandling (arbeidsbok- eller arkomfang).
+• Formelkontroll: vis formler, spor overordnede og avhengige, trinnvis evaluering, Overvåkingsvindu, delte ruter og Gå til spesiell.
+• Formatering: cellestiler, betinget formatering (gjennomsnitt, datoer, ikoner, stolper), dobbel og regnskapsunderstreking, tekstrotering, tilpass størrelse og lokale tallformater.
+• Personlige navngitte filtervisninger, avansert kriteriefilter, flerkolonnesortering og sortering eller filtrering etter farge eller ikon.
+• Diagrammer og visualiseringer: fossefall, histogram, Pareto, trakt, boksplott, trekart, solstråle, boble, aksje, pivotdiagrammer, minidiagrammer, trendlinjer, feilstolper og sekundærakser.
+• Pivottabeller med beregnede felt og elementer, gruppering, differanser, rangeringer, tidslinjer, slicere og detaljvisning.
+• Eksterne data: hent, transformer trinn for trinn og oppdater data fra PostgreSQL, MySQL, MariaDB, SQL Server, REST-API-er og Sytue Dashboards.
+• Problemløser for å finne verdien som oppfyller et mål, pluss brukerskript og makroer.
+• Figurer og bilder på arket: 62 Office-figurer med gule håndtak, gradienter, refleksjon, glød, skråkant og bildejusteringer.
+• Beskyttede ark med redigerbare områder per bruker, celleforankrede kommentarer og samarbeid i sanntid med tilstedeværelse.
+• Utskriftsoppsett: utskriftsområde, gjentatte tittelrader/-kolonner, marger, papirstørrelse og skalering til sider.
+• Søk i hele arbeidsboken, markering av aktiv rad/kolonne og skjul/vis ark.
+• Eksport til ODS, XLSX og PDF; åpne Excel- og Calc-filer fra Drive.
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

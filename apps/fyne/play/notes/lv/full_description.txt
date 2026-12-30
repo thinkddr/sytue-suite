@@ -1,18 +1,24 @@
-Piezīmju grāmatiņas, kurās ietilpst viss: teksts, faili, notikumi, veseli dokumenti.
+Piezīmju grāmatiņas, dienasgrāmata, uzdevumi un zīmēšana ar irbuli — šifrēti un gatavi bezsaistē.
 
-• Ligzdotas piezīmju grāmatiņas uz brīva audekla, kolonnās vai sarakstā.
-• Jebkādas piezīmes: teksts, uzdevumi, saites, faili, Calendar notikumi, Docs dokumenti.
-• Jūs izlemjat, kas nonāk meklēšanā — un kas nekad.
-• Ligzdotas piezīmju grāmatiņas ar ikonu un krāsu; trīs izkārtojumi: brīvs, kolonnas un saraksts.
-• Divpadsmit piezīmju veidi: teksts, uzdevumi, saites, krāsa, attēls un atsauces uz Drive, Docus, Calendar, Rooms un citām piezīmēm.
-• Redaktors ar formatēšanu (treknraksts, saraksti, saites), kas saglabā, aizejot.
-• Birkas, piespraušana, dublēšana, pārvietošana starp grāmatiņām, grupēšana un vilkšana uz audekla.
-• Redzamība katrai grāmatiņai: privāta, personiska, organizācijas vai publiska saite.
-• Jūs izlemjat, kuras grāmatiņas nonāk komplekta meklēšanā.
-• Atpakaļsaites: kuras piezīmes norāda uz šo.
-• Visas grāmatiņas eksports uz HTML, PDF, Markdown un citiem formātiem; kopiju importēšana.
-• Piezīmes kopīgošana Rooms kanālā; piezīmju izveide, nometot vai ielīmējot.
-• Tabulas redaktorā un Markdown saīsnes rakstīšanas laikā: “- ”, “# ”, “> ” un “```”.
-• Piezīmes pārvietošana uz citu grāmatiņu, vienas piezīmes eksports un grāmatiņas kārtošana pēc izvēles.
+• Ligzdotas piezīmju grāmatiņas, dienasgrāmata, vienoti uzdevumi un brīvs, kolonnu vai saraksta skats.
+• Bloku redaktors, zīmēšana ar irbuli un saites uz Drive, Docus, Calendar, Rooms un citām piezīmēm.
+• Pilnīga šifrēšana: jūsu atslēga nekad nepamet jūsu ierīci.
+• Pierakstīšana bezsaistē un pilna kontrole pār to, kas nonāk komplekta meklēšanā.
+• Ligzdotas piezīmju grāmatiņas ar ikonu, krāsu, izlasi un arhīvu; četri skati: brīvs audekls, kolonnas, saraksts un iezīmju tāfele.
+• Dienasgrāmata ar dienas, nedēļas un mēneša skatu, “Šajā dienā” no iepriekšējiem gadiem, iebūvētu Calendar darba kārtību un ātrās pierakstīšanas sintaksi.
+• Vienots uzdevumu skats visās grāmatiņās (gaidošie, pabeigtie, atceltie, atlikšana, pārnešana ar apakšuzdevumiem) un atkārtoti atgādinājumi arī aizvērtai lietotnei.
+• Bloku redaktors ar “/” un “+” izvēlnēm: izcēlumi, sakļaujamas sadaļas, statusa nozīmītes, lēmumi, datumi, kolonnas, sintakses izcelts kods, attēli un faili.
+• Brīvrokas zīmēšana jebkurā piezīmē ar Apple Pencil, S Pen un citiem irbuļiem (spiediens, dzēšgumija un dubultpieskāriens), saglabāta PNG ar rediģējamiem vilcieniem.
+• Divpadsmit piezīmju veidi: teksts, uzdevumi, saites, krāsa, attēls un aktīvas atsauces uz Drive, Docus, Calendar, Rooms un citām piezīmēm.
+• Viki stila saites “[[”, pieminējumi “@”, atpakaļsaites, iekļautais Markdown, ātrais aprēķins “=”, emocijzīmju izvēlne (“:”) un rokturi bloku pārkārtošanai vai pārveidošanai.
+• Kārtojamas tabulas ar galvenes rindām, kopsummām, apvienotām šūnām un CSV kopēšanu/ielīmēšanu, kā arī izvēles rūtiņas, ko atzīmē neatverot redaktoru.
+• Koncentrēšanās rakstīšanai: lasīšanas platuma pārslēgs, koncentrēšanās režīms, vārdu mērķis, satura rādītājs, lasīšanas laiks, meklēšana un aizstāšana piezīmē vai grāmatiņā un pielāgotas veidnes.
+• Piezīmju rīki: piezīmju apvienošana, sadalīšana pēc virsrakstiem, izvēles rūtiņu pārvēršana par uzdevumiem, versiju salīdzināšana, piezīmju aizsardzība un kopēšana kā Markdown.
+• Redzamība pa piezīmju grāmatiņai: privāta, personiska, organizācijas vai publiska saite.
+• Pilnīga šifrēšana jutīgām grāmatiņām, ko nemanāmi atbloķē Sytue ID, kā arī neaktivitātes bloķēšana: Sytue tās nevar izlasīt.
+• Jūs izlemjat, kuras piezīmju grāmatiņas nonāk komplekta meklēšanā, ar filtriem un nesenajiem meklējumiem.
+• Visas grāmatiņas vai vienas piezīmes eksports uz HTML, PDF, Markdown un citiem formātiem; dublējumu importēšana.
+• Piezīmes kopīgošana Rooms kanālā, vilkšana vai ielīmēšana piezīmju izveidei un grāmatiņu pārvietošana vai dublēšana.
+• Pilna bezsaistes pierakstīšanas rinda un atvērto grāmatiņu lasīšana.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

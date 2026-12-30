@@ -1,16 +1,20 @@
 Erzählen Sie die Geschichte; die Folie hält Schritt.
 
-• Präsentationsdesigns mit der Identität Ihrer Organisation.
-• Referentenansicht mit Notizen und nächster Folie.
-• Bilder, Formen, Diagramme und SmartArt.
+• Eigene Designs, Layouts und Folienmaster mit der Marke Ihrer Organisation.
+• Referentenansicht mit Notizen, Laserpointer, Live-Stift und Cast-Übertragung.
+• 62 Formen, Vektorkombination, Effekte, Diagramme, SmartArt und Formeln.
 • Export als ODP, PPTX und PDF; PowerPoint-Dateien öffnen.
-• Designs und Paletten passend zur Marke Ihrer Organisation.
-• Eine Fläche mit Formen, Bildern, Diagrammen, SmartArt und Verbindern.
-• Im Vollbild präsentieren, mit Referentenansicht und Notizen.
-• Zusammenarbeit in Echtzeit mit Präsenz und Kommentaren.
-• Folien mit Hintergrund, Postern und Layouts.
-• Export als ODP, PPTX und PDF.
-• PowerPoint-Dateien aus Drive öffnen.
-• Automatisches Speichern mit Versionen.
+• Eigene Designs und Paletten im Stil Ihrer Organisation, benutzerdefinierte Layouts, Master-Bearbeitung und Kontrastwarnungen.
+• 62 Office-Formen mit gelben Griffen, Formenzusammenführung und Freihandzeichnen, Verläufe, SmartArt, Diagramme, Verbinder und Formeln.
+• Visuelle Effekte für Formen, Bilder und Text: Außen- und Innenschatten, Leuchten, weiche Kanten, Spiegelung, Abschrägung, Texteffekte sowie Bildzuschnitt/-austausch und Farbkorrektur.
+• 24-Stile-Tabellengalerie, benannte Abschnitte in der Folienleiste, Gliederungsansicht und Wiederverwendung von Folien aus anderen Präsentationen mit Abschnitten und Kommentaren.
+• Eingebettetes Video und Audio mit Zuschnitt in der App, mehrsprachige WebVTT-Untertitel und Sprachkommentar pro Folie.
+• Zielgruppenorientierte Präsentationen, Zeitproben, Animationen und Übergänge (Wischen, Verdecken, Aufdecken, Teilen, Rechteck) mit Dauer und Verzögerung.
+• Live über Sytue Cast präsentieren, Übertragung planen und aktuelle Folie synchronisieren.
+• Echtzeit-Zusammenarbeit mit Präsenz, folienverankerten Kommentaren, globalem Rückgängig/Wiederholen und Anrufen direkt aus der Präsentation.
+• Folien, Objekte oder den Folienmaster gegen Änderungen schützen, mit oder ohne Passwort.
+• Barrierefreiheitsprüfung samt Master, Suchen und Ersetzen in Sprechernotizen sowie Druck von Handouts oder Notizenseiten.
+• Export als ODP, PPTX und PDF; PowerPoint- und Impress-Dateien aus Drive öffnen.
+• Automatisches Speichern mit vollständigem Versionsverlauf.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

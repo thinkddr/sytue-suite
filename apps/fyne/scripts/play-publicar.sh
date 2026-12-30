@@ -548,6 +548,16 @@ publicar() {
         -H 'Content-Type: image/png' --data-binary @"$img" >/dev/null || return 1
     done
   done
+  local ipad_dir="$AQUI/../appstore/$app/capturas" tipo_tab
+  if compgen -G "$ipad_dir/ipad-*.png" >/dev/null; then
+    for tipo_tab in sevenInchScreenshots tenInchScreenshots; do
+      api DELETE "$e/listings/$IDIOMA_BASE/$tipo_tab" >/dev/null || return 1
+      for img in "$ipad_dir"/ipad-*.png; do
+        api POST "$SUBIDA/$paquete/edits/$edit/listings/$IDIOMA_BASE/$tipo_tab?uploadType=media" \
+          -H 'Content-Type: image/png' --data-binary @"$img" >/dev/null || return 1
+      done
+    done
+  fi
   local aab_ya=""
   if [ -n "$aab" ]; then
     if codigo="$(api POST "$SUBIDA/$paquete/edits/$edit/bundles?uploadType=media" \
@@ -564,7 +574,14 @@ publicar() {
       return 1
     fi
   fi
-  json POST "$e:commit" --data '{}' >/dev/null || return 1
+  if ! json POST "$e:commit" --data '{}' >/dev/null; then
+    if grep -q 'changesNotSentForReview' "$TMP/r"; then
+      echo "· $app: Play exige confirmación manual; guardando cambios con changesNotSentForReview=true" >&2
+      json POST "$e:commit?changesNotSentForReview=true" --data '{}' >/dev/null || return 1
+    else
+      return 1
+    fi
+  fi
   jq -n --rawfile c "$d/seguridad-datos.csv" '{safetyLabels:$c}' |
     json POST "$API/$paquete/dataSafety" --data @- >/dev/null || { echo "✗ $app: la ficha quedó subida, la seguridad de los datos no" >&2; return 1; }
   if [ -n "$aab_ya" ]; then

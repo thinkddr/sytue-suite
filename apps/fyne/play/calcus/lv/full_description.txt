@@ -1,18 +1,21 @@
 Jēgpilni skaitļi tabulā, kas strādā kopā ar jums.
 
-• Formulas, nosacījumformatēšana un datu validācija.
-• Ienesiet ārējus datus un veiciet vaicājumus, nepametot tabulu.
-• Diagrammas, mini diagrammas, sagriezumi un datu tabulas.
-• Eksports uz ODS un XLSX; Excel failu atvēršana.
-• Formulas ar kontekstuālu palīdzību un tūlītēju pārrēķinu.
-• Nosacījumformatēšana, datu validācija un reģionālajiem iestatījumiem atbilstoši skaitļu formāti.
-• Dažādu veidu diagrammas, mini diagrammas un sagriezumi.
-• Datu tabulas ar kopsummām un kārtošanu; rakurstabula.
-• Ārējie dati: pievienojiet avotu un veiciet vaicājumus no tabulas.
-• Risinātājs vērtības atrašanai, kas atbilst mērķim.
-• Makro atkārtotu uzdevumu automatizēšanai.
-• Sadarbība reāllaikā ar klātbūtni un komentāriem.
-• Filtri, sagriezumi un meklēšana tabulā.
-• Eksports uz ODS, XLSX un PDF; Excel failu atvēršana no Drive.
+• Vairāk nekā 850 formulu, nosaukumu pārvaldnieks, ātrā analīze un formulu audits.
+• Ienesiet un pārveidojiet ārējos datus no SQL datubāzēm, API un Sytue Dashboards.
+• Uzlabotas rakurstabulas, laika joslas, sagriezumi un vairāk nekā 15 diagrammu veidu.
+• Eksports uz ODS, XLSX un PDF; Excel failu atvēršana.
+• Vairāk nekā 850 formulu ar konteksta palīdzību, tūlītēju pārrēķinu un nosaukumu pārvaldnieku (darbgrāmatas vai lapas līmenī).
+• Formulu audits: formulu rādīšana, priekšteču un atkarīgo izsekošana, soli pa solim aprēķins, novērošanas logs, sadalīti rūtiņi un Speciālā pāreja.
+• Formatēšana: šūnu stili, nosacījumformatēšana (vidējie, datumi, ikonas, joslas), dubultais un grāmatvedības pasvītrojums, teksta pagriešana, samazināšana ietilpināšanai un reģionālie skaitļu formāti.
+• Personiski nosaukti filtru skati, uzlabots kritēriju filtrs, vairāku kolonnu kārtošana un kārtošana vai filtrēšana pēc krāsas vai ikonas.
+• Diagrammas un vizuāļi: ūdenskrituma, histogramma, Pareto, piltuves, kārbu, koka kartes, saules staru, burbuļu, biržas, rakursdiagrammas, mini diagrammas, tendenču līnijas, kļūdu joslas un sekundārās asis.
+• Rakurstabulas ar aprēķinātiem laukiem un vienumiem, grupēšanu, starpībām, reitingiem, laika joslām, sagriezumiem un detalizāciju.
+• Ārējie dati: ieguve, pakāpeniska pārveide un atsvaidzināšana no PostgreSQL, MySQL, MariaDB, SQL Server, REST API un Sytue Dashboards.
+• Risinātājs mērķa vērtības atrašanai, kā arī lietotāju skripti un makrokomandas.
+• Formas un attēli lapā: 62 Office formas ar dzeltenajiem punktiem, gradienti, atspulgs, mirdzums, slīpums un attēlu korekcijas.
+• Aizsargātas lapas ar pa lietotājiem rediģējamiem diapazoniem, šūnām piesaistīti komentāri un sadarbība reāllaikā ar klātbūtni.
+• Drukāšanas iestatījumi: drukas apgabals, atkārtotas virsrakstu rindas un kolonnas, malas, papīra izmērs un pielāgošana lappusēm.
+• Meklēšana visā darbgrāmatā, aktīvās rindas un kolonnas izcelšana un lapu slēpšana vai rādīšana.
+• Eksports uz ODS, XLSX un PDF; Excel un Calc failu atvēršana no Drive.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

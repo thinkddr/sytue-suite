@@ -1,7 +1,7 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import preact from '@astrojs/preact';
-import sitemap from '@astrojs/sitemap';
+import sitemap, { ChangeFreqEnum } from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
 import { sytueHealthEndpoint } from '@sytue/config/astro-health';
 import { sytuePrecarga } from '@sytue/config/astro-precarga';
@@ -59,35 +59,29 @@ const LOCALES = [
 ];
 const DEFAULT_LOCALE = 'en';
 
-/** Etiqueta BCP-47 por idioma. `en-GB`, no `en-US`: somos una suite europea. */
-const HREFLANG = {
-  en: 'en-GB',
-  bg: 'bg-BG',
-  cs: 'cs-CZ',
-  da: 'da-DK',
-  de: 'de-DE',
-  el: 'el-GR',
-  es: 'es-ES',
-  et: 'et-EE',
-  fi: 'fi-FI',
-  fr: 'fr-FR',
-  ga: 'ga-IE',
-  hr: 'hr-HR',
-  hu: 'hu-HU',
-  is: 'is-IS',
-  it: 'it-IT',
-  lt: 'lt-LT',
-  lv: 'lv-LV',
-  mt: 'mt-MT',
-  nb: 'nb-NO',
-  nl: 'nl-NL',
-  pl: 'pl-PL',
-  pt: 'pt-PT',
-  ro: 'ro-RO',
-  sk: 'sk-SK',
-  sl: 'sl-SI',
-  sv: 'sv-SE',
-};
+/**
+ * Códigos hreflang por idioma (ISO 639-1). Sin región (`es`, `de`, `fr`, `en`…)
+ * porque cada versión atiende a todos los hablantes de ese idioma en Europa y
+ * fuera de ella (`es-ES`, `es-MX`, `de-AT`, `fr-BE`, `en-IE`…): restringirlo a
+ * `es-ES` o `de-DE` enviaba a Austria, Bélgica o Latinoamérica al `x-default`.
+ * Tiene que coincidir exactamente con `hreflangCode` en `src/lib/seo.ts`.
+ */
+const HREFLANG = Object.fromEntries(LOCALES.map((code) => [code, code]));
+
+/** Rutas que solo redirigen (no se incluyen en el sitemap canónico). */
+const SITEMAP_EXCLUIDOS = new Set([
+  '/404',
+  '/en',
+  '/descargas',
+  '/privacidad',
+  '/terminos',
+  '/office-europeo',
+  '/es/office-europeo',
+  '/ofimatica',
+  '/ofimatica-europea',
+]);
+
+const PRODUCTOS_OFIMATICA = new Set(['docs', 'sheets', 'slides', 'pdf']);
 
 export default defineConfig({
   site: 'https://sytue.eu',
@@ -106,18 +100,21 @@ export default defineConfig({
   },
 
   /*
-   * URLs espanolas de la etapa anterior (el sitio nacio con el espanol de base).
-   * En build estatico Astro genera una pagina de redireccion por cada una, asi
-   * que cualquier enlace que ya existiera fuera sigue llegando a su sitio en vez
-   * de al 404. Los slugs nuevos van en INGLES en todos los idiomas (`/es/downloads`,
-   * no `/es/descargas`): slugs localizados son mejor SEO, pero exigen una tabla
-   * de rutas por idioma en cada pagina y en el selector, y hoy no compensan.
+   * URLs espanolas de la etapa anterior (el sitio nacio con el espanol de base)
+   * y alias directos para el pilar de ofimatica europea. En build estatico Astro
+   * genera una pagina de redireccion por cada una, asi que cualquier enlace
+   * entrante llega a su destino canonico sin 404. Los slugs nuevos van en INGLES
+   * en todos los idiomas (`/es/office`, `/es/downloads`), con hreflang reciproco.
    */
   redirects: {
     '/en': '/',
     '/descargas': '/downloads',
     '/privacidad': '/privacy',
     '/terminos': '/terms',
+    '/office-europeo': '/es/office',
+    '/es/office-europeo': '/es/office',
+    '/ofimatica': '/es/office',
+    '/ofimatica-europea': '/es/office',
     // Enumeradas y no `/producto/[key]` -> `/product/[key]`: la ficha vive ahora
     // en `[...locale]/product/[key]`, y un redirect dinamico exige que el destino
     // sea una ruta con los MISMOS parametros. Espejo de PRODUCT_KEYS
@@ -136,17 +133,49 @@ export default defineConfig({
     sytueHealthEndpoint(),
     preact({ compat: true }),
     // sitemap.xml + sitemap-index.xml automaticos. Excluye superficies que no
-    // deben indexarse (404). hreflang generado desde la config i18n.
+    // deben indexarse (404 y redirecciones). hreflang generado desde HREFLANG.
     sitemap({
       i18n: {
         defaultLocale: DEFAULT_LOCALE,
         locales: HREFLANG,
       },
-      // Ni el 404 ni `/product/pages`, la dirección anterior de la ficha de Sytue
-      // Web, que solo redirige a `/product/web`.
-      filter: (page) => !page.includes('/404') && !page.includes('/product/pages'),
-      changefreq: 'weekly',
-      priority: 0.7,
+      filter: (page) => {
+        const pathname = new URL(page).pathname.replace(/\/$/, '') || '/';
+        if (SITEMAP_EXCLUIDOS.has(pathname)) return false;
+        if (pathname.startsWith('/producto/')) return false;
+        if (pathname.endsWith('/product/pages')) return false;
+        if (pathname.endsWith('/product/bases')) return false;
+        return true;
+      },
+      serialize: (item) => {
+        const pathname = new URL(item.url).pathname.replace(/\/$/, '') || '/';
+        const sinIdioma = pathname.replace(/^\/[a-z]{2}(?=\/|$)/, '') || '/';
+        let priority = 0.7;
+        let changefreq = ChangeFreqEnum.WEEKLY;
+        if (sinIdioma === '/') {
+          priority = 1.0;
+        } else if (sinIdioma === '/office') {
+          priority = 0.95;
+        } else if (
+          sinIdioma === '/pricing' ||
+          sinIdioma === '/downloads' ||
+          (sinIdioma.startsWith('/product/') &&
+            PRODUCTOS_OFIMATICA.has(sinIdioma.slice('/product/'.length)))
+        ) {
+          priority = 0.9;
+        } else if (sinIdioma.startsWith('/product/') || sinIdioma === '/open-source') {
+          priority = 0.8;
+        } else if (
+          sinIdioma === '/privacy' ||
+          sinIdioma === '/terms' ||
+          sinIdioma === '/legal' ||
+          sinIdioma === '/accessibility'
+        ) {
+          priority = 0.3;
+          changefreq = ChangeFreqEnum.MONTHLY;
+        }
+        return { ...item, priority, changefreq };
+      },
     }),
   ],
 

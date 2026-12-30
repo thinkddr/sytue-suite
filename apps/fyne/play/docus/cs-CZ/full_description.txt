@@ -1,16 +1,22 @@
-Společné úpravy v reálném čase
+Dokumenty se společnými úpravami v reálném čase, plnou sazbou a otevřenými formáty.
 
-• Vše uloženo ve vašem evropském Drive.
-• Společné úpravy v reálném čase, s přítomností a bez vzájemného přepisování.
-• Pás karet: Domů, Vložení, Reference, Korespondence a Revize.
-• Tabulky, obrázky, tvary, SmartArt, grafy, symboly a vodoznaky.
-• Reference: obsah, poznámky pod čarou, citace a bibliografie.
-• Korespondence: hromadná korespondence pro dopisy a štítky.
-• Komentáře ve vláknech, revize změn a verze.
+• Pište společně, s živou přítomností, komentáři ve vláknech a sledováním změn.
+• Vlastní styly, vícesekční stránky, rovnice, kresby a reference.
+• Šablony organizace, motivy značky a přístupný export PDF/UA-1.
+• Otevírejte soubory Word a OpenDocument; vše uloženo ve vašem evropském Drive.
+• Společné úpravy v reálném čase s živou přítomností, panelem Aktivity a hlasovými či videohovory přímo z dokumentu.
+• Pás karet: Domů, Vložení, Rozložení, Reference, Korespondence a Revize.
+• Vlastní styly odstavce a znaků, kapitálky, proložení znaků, ohraničení a stínování, styly podtržení, dvojité přeškrtnutí a textové efekty.
+• Plná sazba stránky: sekce s vlastními rozměry a okraji, záhlaví a zápatí první i sudých stránek, titulní strany, iniciály, čísla řádků, automatické dělení slov a skryté znaky (¶).
+• Vektorový editor kreseb, 62 tvarů Office (28 se žlutými úchyty a přechody), SmartArt, grafy, textová pole s obtékáním a jas/kontrast/přebarvení obrázků.
+• Tabulky s galerií 24 stylů, řazením, převodem textu na tabulku a zpět a vloženými sestavami Power BI.
+• Editor rovnic, záložky, interní odkazy, sbalitelná osnova, obsahy, seznamy obrázků a tabulek, poznámky pod čarou a citace v MLA, Chicago, ISO 690 a IEEE.
+• Korespondence: hromadná korespondence pro dopisy, obálky a štítky.
+• Komentáře ve vláknech, sledování změn, porovnání dvou verzí vedle sebe a sekce chráněné pro konkrétní osoby.
+• Šablony organizace s verzováním, znovupoužitelné bloky, motivy značky s aktualizací na jedno kliknutí a veřejné odkazy s heslem a platností.
 • Volitelný asistent AI pro přepis, překlad nebo shrnutí, jen pokud ho vaše organizace povolí.
-• Export do ODT, DOCX a PDF; otevírání souborů Word z Drive.
-• Záhlaví, zápatí, číslování stránek a opakovaně použitelné bloky.
-• Automatické ukládání do vašeho evropského Drive, s historií.
-• Stažení z úvodní stránky jako PDF, HTML, Markdown, OpenDocument nebo Microsoft Office.
+• Export do ODT, DOCX, přístupného PDF/UA-1, HTML a Markdown; otevírání souborů Word a OpenDocument z Drive.
+• Záhlaví, zápatí, vlastní číslování stránek, symboly a vodoznaky.
+• Automatické ukládání do vašeho evropského Drive, s úplnou historií verzí.
 
 Šifrování při přenosu (TLS 1.3). Infrastruktura Sytue je v EU. Umístění externích služeb závisí na jejich poskytovateli.

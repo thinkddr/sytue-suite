@@ -1,19 +1,22 @@
 Koledar CalDAV, povezan s preostalim naborom.
 
-• Pogledi dneva, tedna in meseca.
-• Ponavljajoči se dogodki in opomniki.
-• Ustvarjanje dogodkov neposredno iz e-poštnega sporočila v Mail.
+• Pogledi dneva, več dni po meri, tedna, meseca in dnevnega reda z drugim časovnim pasom.
+• Ponavljajoči se dogodki, opozorila o prekrivanju, deljena razpoložljivost in sistemski opomniki.
+• Ustvarjajte dogodke neposredno iz e-poštnega sporočila v Mail ali iz zapiska.
 • Deluje s katerim koli odjemalcem CalDAV.
-• Pogledi meseca, tedna, dneva in dnevnega reda, z majhnim koledarjem in gumbom »Danes«.
-• Dnevno, tedensko ali mesečno ponavljanje s koncem; urejanje samo tega, tega in naslednjih ali vseh.
-• Opomniki za vsak dogodek in obvestila v naboru.
-• Povabila z odgovorom (pridem, morda, ne) in spremljanjem.
-• »Poišči termin«, prost za vse povabljene osebe.
-• Rezervacija prostorov in virov z razpoložljivostjo.
-• Koledarji v skupni rabi z dovoljenji in koledarji, deljeni z vami.
-• Naročanje na zunanje koledarje (ICS) in več barvno označenih koledarjev.
-• Ustvarjanje dogodka iz sporočila v Mail ali iz zapiska.
+• Pogledi meseca, tedna, 2 do 6 dni, dneva in dnevnega reda, s pikami dogodkov v malem koledarju, gumbom »Danes«, 12/24-urnim zapisom, prvim dnem tedna po meri in samodejnim osveževanjem.
+• Drugi časovni pas, prikazan poleg vašega glavnega urnika.
+• Prilagodljivo ponavljanje (dnevno, tedensko, mesečno vsakih N ali po položaju v mesecu); uredite samo tega, tega in naslednje ali vse.
+• Opomniki po dogodku s preložitvijo, neposredni gumb »Pridruži se sestanku« in sistemska obvestila, ki zazvonijo tudi ob zaprti aplikaciji (tudi za koledarje v skupni rabi).
+• Povabila z odgovori (pridem, morda, ne), lepljenje več povabljenih s samodokončanjem iz Contacts in skrivanje zavrnjenih dogodkov.
+• »Poišči termin«, prost med povabljenimi osebami, stanje prosto/zasedeno, opozorila o prekrivanju in deljiva razpoložljivost.
+• Prostori in viri za rezervacijo z razpoložljivostjo v realnem času.
+• Koledarji v skupni rabi z dovoljenji, nabori koledarjev, privzeti koledar in koledarji, deljeni z vami.
+• Naročanje na zunanje koledarje (ICS), uvoz datotek .ics, več barvno označenih koledarjev in barvanje posameznih dogodkov.
+• Predloge dogodkov, hitro ustvarjanje, hitra trajanja, klikljive povezave in ustvarjanje dogodkov neposredno iz Mail ali Notepads.
+• Podvojite dogodek ali ga kopirajte na drug dan ali koledar ter ga izvozite kot .ics ali v sistemski koledar.
+• Natisnite svoj urnik ali ga shranite kot PDF.
 • Deluje s katerim koli odjemalcem CalDAV: Apple Calendar, Thunderbird in drugimi.
-• Podvajanje dogodka ali kopiranje v vaš koledar in prenos kot .ics za osebe zunaj Sytue.
+• Čakalna vrsta brez povezave in sistemski pripomočki koledarja na računalniku in mobilnih napravah.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

@@ -1,18 +1,22 @@
 Dvadsaťštyri modulov a podvojné účtovníctvo, ktoré databáza nedovolí rozvážiť.
 
 • Dvadsaťštyri modulov a tridsaťšesť modelov: kontakty, predaj, nákup, sklad, výroba, fakturácia, účtovníctvo, projekty a personalistika.
-• Pridať modul znamená napísať súbor JSON: bez migrácie, bez novej trasy a bez práce na rozhraní.
+• Reťazenie VERI*FACTU, elektronické faktúry Facturae a UBL, bankovníctvo Norma 43 a vstavaná pokladnica (POS).
 • Peniaze sa ukladajú v celých centoch, nikdy v pohyblivej čiarke, a vyrovnanosť stráži databáza.
 • Zaúčtované zápisy sú nedotknuteľné: opravujú sa ďalším zápisom, a to odlišuje hlavnú knihu od tabuľky.
 • Dvadsaťštyri modulov a tridsaťšesť modelov v jedinej službe a jedinej databáze.
 • Katalóg modelov sú dáta: každý modul deklaruje svoje polia, stavy a stĺpce zoznamu.
 • Nový modul je jeden súbor JSON — bez DDL, bez migrácie a bez zamykania tabuliek.
-• Jedno API pre všetkých tridsaťšesť modelov a jedno rozhranie generované z katalógu.
+• Jedno API pre všetkých tridsaťšesť modelov a jedno rozhranie s uloženými pohľadmi, tabuľami Kanban, zobrazením kalendára a vlastnými stĺpcami.
 • Podvojné účtovníctvo so sumami v celých centoch; ani jedno číslo v pohyblivej čiarke.
 • Vyrovnanosť kontroluje databáza pri potvrdení transakcie, nie kód aplikácie.
-• Uzavreté zápisy sú nemenné: nemožno ich upraviť, zmazať ani do nich pridať riadky.
+• Uzavreté zápisy sú nemenné: nemožno ich upraviť, zmazať ani do nich pridať riadky, vrátane uzavretia účtovného obdobia.
 • Jeden doklad, jeden zápis: opakovaný pokus ani dve otvorené karty nemôžu zdvojiť výnos.
-• Spoločné popisy sú vo všetkých 26 jazykoch a nepreložené pole nedovolí službe spustiť sa.
+• Španielska a európska fakturácia: nezmeniteľné reťazenie VERI*FACTU, e-faktúry Facturae a UBL, dobropisy, generovanie PDF a odosielanie e-mailom.
+• Pohľadávky, záväzky a zostavy: splatnosť pohľadávok, hromadné upomienky, predpoveď cashflow, bankový import Norma 43, hlavná kniha, obratová predvaha, výsledovka a súvaha.
+• Vstavaná pokladnica (POS): katalóg, košík, snímač čiarových kódov, platba v hotovosti aj kartou, zaparkované predaje a uzávierka pokladnice s výpočtom hotovosti.
+• Oprávnenia podľa modulov a akcií, schvaľovacie procesy, externé konektory (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards a voliteľné Sytue AI s potvrdením.
+• Spoločné popisy sú vo všetkých 26 jazykoch a nepreložené pole zabráni spusteniu služby.
 • Výpisy nad indexmi: prvá strana z dvadsiatich tisíc riadkov sa vráti za menej ako milisekundu.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

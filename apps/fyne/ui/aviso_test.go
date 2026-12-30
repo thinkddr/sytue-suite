@@ -602,3 +602,68 @@ func TestLaPilaVaciaNoTapaLaRutaDelToque(t *testing.T) {
 		t.Error("al irse el último aviso, la pila sigue a la vista")
 	}
 }
+
+// TestUnaPilaCerradaNoInvadeOtraVentana: en el driver de pruebas de Fyne
+// (`CanvasForObject` devuelve siempre la última ventana abierta), una pila de una ventana
+// ya cerrada o no montada no puede registrarse en otra ni meter sus avisos en sus
+// diálogos cuando vence un reloj o se notifica tarde (ci-desktop `TestLaHojaCabeEnElDialogo`).
+//
+// VISTO EN ROJO sin `PilaAvisos.lienzo`: `p1.Descartar` y `p1.Notificar` colgaban `p1` de
+// `w2.Canvas()`, y el diálogo de `w2` pintaba los avisos de `p1`.
+func TestUnaPilaCerradaNoInvadeOtraVentana(t *testing.T) {
+	p1 := NuevaPilaAvisos()
+	w1 := test.NewWindow(container.NewStack(canvas.NewRectangle(tema.Color("bg", tema.Claro)), p1))
+	w1.SetPadded(false)
+	w1.Resize(fyne.NewSize(402, 874))
+	expira := NuevoAviso(AvisoInfo, "Copiado", "")
+	expira.Duracion = 20 * time.Millisecond
+	persiste := NuevoAviso(AvisoPeligro, "Error de la ventana anterior", "No debe colarse en otra ventana.")
+	p1.Notificar(expira)
+	p1.Notificar(persiste)
+	w1.Close()
+
+	// Segunda ventana con su propia pila vacía y un diálogo abierto.
+	p2 := pilaQueSeVacia(t)
+	w2 := test.NewTempWindow(t, container.NewStack(canvas.NewRectangle(tema.Color("bg", tema.Claro)), p2))
+	w2.SetPadded(false)
+	w2.Resize(fyne.NewSize(402, 874))
+	d := NuevoDialogo("Dibujo", cuerpoDe(60))
+	d.Mostrar(w2.Canvas())
+	t.Cleanup(d.Cerrar)
+
+	// El reloj de `p1` vence con `w2` abierta y se despacha al sincronizar el driver.
+	esperar(t, func() bool { return len(p1.Avisos()) == 1 })
+	d.Recolocar()
+	if got := pilaDe(w2.Canvas()); got == p1 {
+		t.Fatal("la pila de la ventana cerrada se ha registrado en la nueva")
+	}
+	if got := d.pilaAvisos(); got == p1 || (got != nil && len(got.Avisos()) != 0) {
+		t.Fatalf("el diálogo de la nueva ventana ha heredado los avisos de la anterior (%d)", len(got.Avisos()))
+	}
+	if len(test.WidgetRenderer(d.r.bloqueAvisos).Objects()) != 0 {
+		t.Error("el diálogo de la nueva ventana pinta avisos de otra")
+	}
+
+	// Una notificación tardía en una pila sin ventana tampoco puede invadir `w2`.
+	suelta := NuevaPilaAvisos()
+	suelta.Notificar(NuevoAviso(AvisoPeligro, "Suelta", ""))
+	d.Recolocar()
+	if got := pilaDe(w2.Canvas()); got == suelta || (d.pilaAvisos() != nil && len(d.pilaAvisos().Avisos()) != 0) {
+		t.Fatal("una pila sin montar se ha colado en el diálogo de otra ventana")
+	}
+
+	// Y `Parar` corta los relojes pendientes y desengancha la pila de su ventana.
+	p3 := NuevaPilaAvisos()
+	w3 := test.NewTempWindow(t, p3)
+	a3 := NuevoAviso(AvisoInfo, "Pendiente", "")
+	a3.Duracion = 20 * time.Millisecond
+	p3.Notificar(a3)
+	p3.Parar()
+	if pilaDe(w3.Canvas()) == p3 {
+		t.Error("Parar no ha desenganchado la pila de su ventana")
+	}
+	dejarPasar(80 * time.Millisecond)
+	if len(p3.Avisos()) != 1 {
+		t.Errorf("tras Parar el reloj ha seguido disparando (quedan %d avisos)", len(p3.Avisos()))
+	}
+}

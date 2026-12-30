@@ -1,19 +1,23 @@
 Privatus europietiškas paštas per JMAP — be sekiklių ir be reklamų.
 
-• Greita pašto dėžutė su gijomis, žymomis, filtrais ir paieška.
-• Failų pridėjimas tiesiai iš Sytue Drive.
-• Laiško pavertimas Calendar įvykiu.
+• Greita pašto dėžutė su gijomis, žymomis, filtrais, atidėjimu ir išsaugotomis paieškomis.
+• Prijunkite išorines paskyras (Gmail, Outlook, Yahoo, iCloud, IMAP ir POP3).
+• Pasirenkamas pokvantinis šifruotas seifas, priedai iš Drive ir nuorodos į Calendar.
 • Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.
-• Pokalbių gijos su skaitymu, atsakymu ir persiuntimu vienu spustelėjimu.
-• Aplankai, spalvotos žymos ir paieška su operatoriais (from:, has:attachment, is:unread…).
-• Automatinės taisyklės, kurios gaunamus laiškus archyvuoja, pažymi arba perkelia.
-• Suplanuotas siuntimas ir „Atšaukti siuntimą“.
-• Parašai, adresų slapyvardžiai ir automatinis atsakymas atostogų metu.
+• Pokalbių gijos su skaitymu, atsakymu, persiuntimu kaip priedu, paieška gijoje ir visos gijos spausdinimu.
+• Aplankai, spalvotos žymos, svarbūs adresai, išsaugotos bei naujausios paieškos ir operatoriai (from:, has:attachment, is:unread…).
+• Automatinės taisyklės gaunamiems ar esamiems laiškams, atidėjimas, gijų nutildymas, pokalbių prisegimas ir priminimai apie atsakymą.
+• Suplanuotas siuntimas (įskaitant siuntimą dabar), „Atšaukti siuntimą“, siuntimas su archyvavimu ir rašymo eilė be ryšio.
+• Keli parašai, išsaugoti atsakymų šablonai, adreso slapyvardžiai ir automatinis atostogų atsakymas.
 • Bendrinamos ir deleguotos pašto dėžutės su skaitymo ir siuntimo teisėmis.
-• Formatuoto teksto rengyklė su priedais iš Sytue Drive, nesukuriant failų kopijų.
-• Nuotolinis turinys pagal numatytuosius nustatymus blokuojamas: niekas nesužino, kada atidarote laišką.
-• Pasirašyti laiškai (PGP ir S/MIME) atpažįstami ir pažymimi; TLS perduodant.
-• Prieiga ir iš Thunderbird, Outlook, Apple Mail ar telefono, naudojant programų slaptažodžius.
-• Adresai kaip žymos, Contacts adresų knyga vienu spustelėjimu ir įspėjimas, jei parašote „prisegta“, bet nieko neprisegate.
+• Raiškiojo teksto rengyklė su priedais iš Drive nedubliuojant failų, nuotraukų mažinimu, nuvilkimu ir įspėjimu dėl išorinių adresų.
+• Išorinis turinys blokuojamas pagal numatytuosius nustatymus, sekiklių skaitiklis, įspėjimai apie apgaulingas nuorodas ir vieno spustelėjimo atsisakymas iš sąrašų.
+• Siuntimo adreso patvirtinimas (SPF, DKIM, DMARC) ir pasirašyti laiškai (PGP bei S/MIME) tikrinami ir pažymimi; neapdorotos antraštės ir originalus .eml rodinys.
+• Pasirenkama pašto dėžutė pokvantiniame šifruotame seife su visais paieškos operatoriais, taisyklėmis ir Drive integracija.
+• Išorinės paskyros Mail viduje: prijunkite Gmail, Outlook, Yahoo, iCloud, IMAP ir POP3 šalia savo Sytue dėžutės.
+• Prieiga taip pat iš Thunderbird, Outlook, Apple Mail ar telefono su programų slaptažodžiais.
+• Integruota priedų peržiūra, visų priedų atsisiuntimas ZIP archyve ir patvirtinimo kodų kopijavimas vienu spustelėjimu.
+• Adresų kortelės su Contacts vienu spustelėjimu, automatinė slaptoji kopija esant daug asmenų ir įspėjimas, jei parašote „prisegta“ nepridėjus failo.
+• Tvarka pašto dėžutėje: visų laiškų iš vieno adreso išvalymas, vietos užimtumo peržiūra ir masinis perkėlimas ar atsisiuntimas.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

@@ -154,25 +154,25 @@
       <li xml:lang="sk">Cast: videá, kanály a živé vysielania.</li>
       <li xml:lang="sl">Cast: videoposnetki, kanali in prenosi v živo.</li>
       <li xml:lang="sv">Cast: videor, kanaler och livesändningar.</li>
-      <li>Bases: linked tables for customers, orders or stock.</li>
-      <li xml:lang="cs">Bases: propojené tabulky pro zákazníky, objednávky nebo zásoby.</li>
-      <li xml:lang="da">Bases: sammenkædede tabeller til kunder, ordrer eller lager.</li>
-      <li xml:lang="de">Bases: verknüpfte Tabellen für Kunden, Bestellungen oder Lagerbestände.</li>
-      <li xml:lang="el">Bases: συνδεδεμένοι πίνακες για πελάτες, παραγγελίες ή απόθεμα.</li>
-      <li xml:lang="es">Bases: tablas enlazadas para clientes, pedidos o existencias.</li>
-      <li xml:lang="fi">Bases: linkitetyt taulukot asiakkaille, tilauksille tai varastolle.</li>
-      <li xml:lang="fr">Bases : tables liées pour les clients, les commandes ou les stocks.</li>
-      <li xml:lang="hr">Bases: povezane tablice za kupce, narudžbe ili zalihe.</li>
-      <li xml:lang="hu">Bases: összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.</li>
-      <li xml:lang="it">Bases: tabelle collegate per clienti, ordini o magazzino.</li>
-      <li xml:lang="nb">Bases: koblede tabeller for kunder, bestillinger eller lager.</li>
-      <li xml:lang="nl">Bases: gekoppelde tabellen voor klanten, bestellingen of voorraad.</li>
-      <li xml:lang="pl">Bases: powiązane tabele dla klientów, zamówień lub zapasów.</li>
-      <li xml:lang="pt">Bases: tabelas ligadas para clientes, encomendas ou stock.</li>
-      <li xml:lang="ro">Bases: tabele legate pentru clienți, comenzi sau stocuri.</li>
-      <li xml:lang="sk">Bases: prepojené tabuľky pre zákazníkov, objednávky alebo zásoby.</li>
-      <li xml:lang="sl">Bases: povezane tabele za stranke, naročila ali zaloge.</li>
-      <li xml:lang="sv">Bases: länkade tabeller för kunder, order eller lager.</li>
+      <li>Dashboards: interactive reports, external data and linked tables for customers, orders or stock.</li>
+      <li xml:lang="cs">Dashboards: interaktivní sestavy, externí data a propojené tabulky pro zákazníky, objednávky nebo zásoby.</li>
+      <li xml:lang="da">Dashboards: interaktive rapporter, eksterne data og sammenkædede tabeller til kunder, ordrer eller lager.</li>
+      <li xml:lang="de">Dashboards: interaktive Berichte, externe Daten und verknüpfte Tabellen für Kunden, Bestellungen oder Lagerbestände.</li>
+      <li xml:lang="el">Dashboards: διαδραστικές αναφορές, εξωτερικά δεδομένα και συνδεδεμένοι πίνακες για πελάτες, παραγγελίες ή απόθεμα.</li>
+      <li xml:lang="es">Dashboards: informes interactivos, datos externos y tablas enlazadas para clientes, pedidos o existencias.</li>
+      <li xml:lang="fi">Dashboards: interaktiiviset raportit, ulkoiset tiedot ja linkitetyt taulukot asiakkaille, tilauksille tai varastolle.</li>
+      <li xml:lang="fr">Dashboards : rapports interactifs, données externes et tables liées pour les clients, les commandes ou les stocks.</li>
+      <li xml:lang="hr">Dashboards: interaktivna izvješća, vanjski podaci i povezane tablice za kupce, narudžbe ili zalihe.</li>
+      <li xml:lang="hu">Dashboards: interaktív jelentések, külső adatok és összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.</li>
+      <li xml:lang="it">Dashboards: report interattivi, dati esterni e tabelle collegate per clienti, ordini o magazzino.</li>
+      <li xml:lang="nb">Dashboards: interaktive rapporter, eksterne data og koblede tabeller for kunder, bestillinger eller lager.</li>
+      <li xml:lang="nl">Dashboards: interactieve rapporten, externe gegevens en gekoppelde tabellen voor klanten, bestellingen of voorraad.</li>
+      <li xml:lang="pl">Dashboards: interaktywne raporty, dane zewnętrzne i powiązane tabele dla klientów, zamówień lub zapasów.</li>
+      <li xml:lang="pt">Dashboards: relatórios interativos, dados externos e tabelas ligadas para clientes, encomendas ou stock.</li>
+      <li xml:lang="ro">Dashboards: rapoarte interactive, date externe și tabele legate pentru clienți, comenzi sau stocuri.</li>
+      <li xml:lang="sk">Dashboards: interaktívne zostavy, externé dáta a prepojené tabuľky pre zákazníkov, objednávky alebo zásoby.</li>
+      <li xml:lang="sl">Dashboards: interaktivna poročila, zunanji podatki in povezane tabele za stranke, naročila ali zaloge.</li>
+      <li xml:lang="sv">Dashboards: interaktiva rapporter, externa data och länkade tabeller för kunder, order eller lager.</li>
       <li>ERP: customers, sales, invoicing and accounting for your organisation.</li>
       <li xml:lang="cs">ERP: zákazníci, prodej, fakturace a účetnictví vaší organizace.</li>
       <li xml:lang="da">ERP: kunder, salg, fakturering og regnskab for din organisation.</li>

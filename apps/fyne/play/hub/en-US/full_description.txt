@@ -5,7 +5,7 @@ Sytue One brings your whole workspace into one app. Sign in once with your Sytue
 • Diapos: presentations with your organisation’s themes.
 • CertiPDF: read, annotate and sign PDFs with your own certificate.
 • Cast: videos, channels and live broadcasts.
-• Bases: linked tables for customers, orders or stock.
+• Dashboards: interactive reports, external data and linked tables for customers, orders or stock.
 • ERP: customers, sales, invoicing and accounting for your organisation.
 
 Mail, Calendar, Notepads, Drive, Photos and Rooms are separate apps that use the same Sytue ID.

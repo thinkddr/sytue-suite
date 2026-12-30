@@ -1,18 +1,21 @@
-Cifre cu sens, într-o foaie care lucrează cu dumneavoastră.
+Foi de calcul cu formule, date externe și diagrame, editate de mai multe persoane.
 
-• Formule, formatare condiționată și validarea datelor.
-• Aduceți date externe și interogați-le fără să părăsiți foaia.
-• Diagrame, minidiagrame, slicere și tabele de date.
-• Export în ODS și XLSX; deschiderea fișierelor Excel.
-• Formule cu ajutor contextual și recalculare instantanee.
-• Formatare condiționată, validarea datelor și formate numerice în funcție de setările regionale.
-• Diagrame de mai multe tipuri, minidiagrame și slicere.
-• Tabele de date cu totaluri și sortare; tabel pivot.
-• Date externe: conectați o sursă și interogați-o din foaie.
-• Solver pentru a găsi valoarea care atinge un obiectiv.
-• Macrocomenzi pentru automatizarea sarcinilor repetitive.
-• Colaborare în timp real cu prezență și comentarii.
-• Filtre, slicere și căutare în foaie.
-• Export în ODS, XLSX și PDF; deschiderea fișierelor Excel din Drive.
+• Peste 850 de formule, gestionarea numelor, analiză rapidă și audit al formulelor.
+• Aduceți și transformați date externe din baze SQL, API-uri și Sytue Dashboards.
+• Tabele pivot avansate, cronologii, slicere și peste 15 tipuri de diagrame.
+• Export în ODS, XLSX și PDF; deschiderea fișierelor Excel.
+• Peste 850 de formule cu ajutor contextual, recalculare instantanee și gestionarea numelor (la nivel de registru sau de foaie).
+• Auditul formulelor: afișarea formulelor, urmărirea precedentelor și dependenților, evaluare pas cu pas, fereastră de supraveghere, panouri divizate și Salt la special.
+• Formatare: stiluri de celulă, formatare condiționată (medii, date, pictograme, bare), subliniere dublă și contabilă, rotire text, micșorare la încadrare și formate numerice regionale.
+• Vizualizări de filtrare personale cu nume, filtru avansat pe criterii, sortare pe mai multe coloane și sortare/filtrare după culoare sau pictogramă.
+• Diagrame și elemente vizuale: cascadă, histogramă, Pareto, pâlnie, cutie cu mustăți, treemap, solară, bule, bursă, diagrame pivot, minidiagrame, linii de tendință, bare de eroare și axe secundare.
+• Tabele pivot cu câmpuri și elemente calculate, grupare, diferențe, clasamente, cronologii, slicere și detalii la nivel de celulă.
+• Date externe: aduceți, transformați pas cu pas și reîmprospătați date din PostgreSQL, MySQL, MariaDB, SQL Server, API-uri REST și Sytue Dashboards.
+• Solver pentru găsirea valorii care atinge un obiectiv, plus scripturi de utilizator și macrocomenzi.
+• Forme și imagini pe foaie: 62 de forme Office cu mânere galbene, gradienți, reflexie, strălucire, teșire și ajustări de imagine.
+• Foi protejate cu zone editabile pe persoană, comentarii ancorate de celule și colaborare în timp real cu prezență.
+• Configurare de imprimare: zonă de imprimare, rânduri/coloane de titlu repetate, margini, dimensiune hârtie și încadrare pe pagini.
+• Căutare în întregul registru, evidențierea rândului și coloanei active și ascunderea/afișarea foilor.
+• Export în ODS, XLSX și PDF; deschiderea fișierelor Excel și Calc din Drive.
 
 Criptare în tranzit (TLS 1.3). Infrastructura Sytue se află în UE. Locația serviciilor externe depinde de furnizorul lor.

@@ -1,1 +1,1 @@
-Collaborative relational tables for customers, orders or stock, in the EU.
+Interactive reports, external data and collaborative tables, in the EU.

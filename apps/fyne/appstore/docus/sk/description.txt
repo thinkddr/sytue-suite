@@ -1,16 +1,22 @@
-Spoločné úpravy v reálnom čase
+Dokumenty so spoločnými úpravami v reálnom čase, plnou sadzbou a otvorenými formátmi.
 
-• Všetko uložené vo vašom európskom Drive.
-• Spoločné úpravy v reálnom čase, s prítomnosťou a bez vzájomného prepisovania.
-• Pás s nástrojmi s kartami: Domov, Vložiť, Referencie, Korešpondencia a Revízia.
-• Tabuľky, obrázky, tvary, SmartArt, grafy, symboly a vodoznaky.
-• Referencie: obsah, poznámky pod čiarou, citácie a bibliografia.
-• Korešpondencia: hromadná korešpondencia pre listy a štítky.
-• Komentáre vo vláknach, revízia zmien a verzie.
+• Píšte spoločne, so živou prítomnosťou, komentármi vo vláknach a sledovaním zmien.
+• Vlastné štýly, viacsekčné strany, rovnice, kresby a referencie.
+• Šablóny organizácie, motívy značky a prístupný export PDF/UA-1.
+• Otvárajte súbory Word a OpenDocument; všetko uložené vo vašom európskom Drive.
+• Spoločné úpravy v reálnom čase so živou prítomnosťou, panelom Aktivity a hlasovými či videohovormi priamo z dokumentu.
+• Páska s nástrojmi s kartami: Domov, Vložiť, Rozloženie, Referencie, Korešpondencia a Revízia.
+• Vlastné štýly odsekov a znakov, kapitálky, rozstupy znakov, orámovanie a tieňovanie, štýly podčiarknutia, dvojité prečiarknutie a textové efekty.
+• Plná sadzba strany: sekcie s vlastnými rozmermi a okrajmi, hlavičky a päty prvej aj párnych strán, titulné strany, iniciály, čísla riadkov, automatické delenie slov a skryté znaky (¶).
+• Vektorový editor kresieb, 62 tvarov Office (28 so žltými úchytmi a prechodmi), SmartArt, grafy, textové polia s obtekaním a jas/kontrast/prefarbenie obrázkov.
+• Tabuľky s galériou 24 štýlov, triedením, prevodom textu na tabuľku a späť a vloženými zostavami Power BI.
+• Editor rovníc, záložky, interné odkazy, zbaliteľná osnova, obsahy, zoznamy obrázkov a tabuliek, poznámky pod čiarou a citácie v MLA, Chicago, ISO 690 a IEEE.
+• Korešpondencia: hromadná korešpondencia pre listy, obálky a štítky.
+• Komentáre vo vláknach, sledovanie zmien, porovnanie dvoch verzií vedľa seba a sekcie chránené pre konkrétne osoby.
+• Šablóny organizácie s verzovaním, opakovane použiteľné bloky, motívy značky s aktualizáciou na jedno kliknutie a verejné odkazy s heslom a platnosťou.
 • Voliteľný asistent AI na prepis, preklad alebo zhrnutie, iba ak ho vaša organizácia povolí.
-• Export do ODT, DOCX a PDF; otváranie súborov Word z Drive.
-• Hlavičky, päty, číslovanie strán a opakovane použiteľné bloky.
-• Automatické ukladanie do vášho európskeho Drive, s históriou.
-• Stiahnutie z úvodnej stránky ako PDF, HTML, Markdown, OpenDocument alebo Microsoft Office.
+• Export do ODT, DOCX, prístupného PDF/UA-1, HTML a Markdown; otváranie súborov Word a OpenDocument z Drive.
+• Hlavičky, päty, vlastné číslovanie strán, symboly a vodoznaky.
+• Automatické ukladanie do vášho európskeho Drive, s úplnou históriou verzií.
 
 Šifrovanie pri prenose (TLS 1.3). Infraštruktúra Sytue je v EÚ. Umiestnenie externých služieb závisí od ich poskytovateľa.

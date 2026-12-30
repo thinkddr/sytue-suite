@@ -502,8 +502,13 @@ func TestFormatos(t *testing.T) {
 // servicio falso, para que la página de un vídeo no enseñe «No se ha podido reproducir
 // el vídeo».
 func TestRecorridoConSesion(t *testing.T) {
-	play := os.Getenv("SYTUE_CAPTURAS_PLAY") != ""
-	for _, r := range []Ruta{RutaInicio, RutaExplorar, RutaSubir, RutaEmitir, RutaGestionar, RutaVer} {
+	dir := os.Getenv("SYTUE_CAPTURAS_PLAY")
+	play := dir != ""
+	rutas := []Ruta{RutaInicio, RutaExplorar, RutaSubir, RutaEmitir, RutaGestionar, RutaVer}
+	if play {
+		rutas = []Ruta{RutaInicio, RutaExplorar, RutaVer}
+	}
+	for _, r := range rutas {
 		s := servicioCompleto()
 		a, w := appDePrueba(t, s, true)
 		a.Elegir = func() ([]string, error) { return nil, nil }
@@ -525,7 +530,9 @@ func TestRecorridoConSesion(t *testing.T) {
 		if r == RutaVer {
 			prep = []func(){func() { prepararPosters(w, a) }}
 		}
-		montaje.ComprobarRotacion(t, w, fmt.Sprintf("cast/ruta-%d", r), iconos.Cast, r == RutaVer, prep...)
+		if !play {
+			montaje.ComprobarRotacion(t, w, fmt.Sprintf("cast/ruta-%d", r), iconos.Cast, r == RutaVer, prep...)
+		}
 		// Sin el carril: si no, lo primero que se pulsa es la navegación y todas las
 		// rutas acaban recorriendo lo mismo. La página entera a la vista. Para Play no:
 		// sin el armazón la app no se entera de que la ventana es de teléfono
@@ -537,7 +544,19 @@ func TestRecorridoConSesion(t *testing.T) {
 			recorrido.AMedida(w)
 		}
 		prepararPosters(w, a)
-		recorrido.Comprobar(t, w, 120)
+		if play {
+			switch r {
+			case RutaInicio:
+				recorrido.GuardarEscena(t, w, dir, "901-inicio")
+			case RutaExplorar:
+				recorrido.GuardarEscena(t, w, dir, "902-explorar")
+			case RutaVer:
+				recorrido.GuardarEscena(t, w, dir, "903-ver")
+			default:
+			}
+		} else {
+			recorrido.Comprobar(t, w, 120)
+		}
 		a.Cerrar()
 	}
 }

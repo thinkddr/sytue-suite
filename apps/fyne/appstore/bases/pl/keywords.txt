@@ -1,1 +1,1 @@
-database,CSV,JSON,Wspólne,tabele,relacyjne
+database,SQL,CSV,JSON,Wspólne,tabele,relacyjne

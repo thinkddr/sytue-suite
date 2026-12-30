@@ -1,16 +1,20 @@
 Kerro tarina; dia pysyy perässä.
 
-• Esitysteemat organisaatiosi ilmeellä.
-• Esittäjänäkymä muistiinpanoineen ja seuraavine dioineen.
-• Kuvat, muodot, kaaviot ja SmartArt.
+• Omat teemat, asettelut ja diamallit organisaatiosi brändillä.
+• Esittäjänäkymä muistiinpanoilla, laserosoittimella, piirtokynällä ja Cast-lähetyksellä.
+• 62 muotoa, muotojen yhdistäminen, tehosteet, kaaviot, SmartArt ja kaavat.
 • Vienti ODP-, PPTX- ja PDF-muotoihin; PowerPoint-tiedostojen avaaminen.
-• Teemat ja paletit organisaatiosi brändin mukaisesti.
-• Pohja muodoille, kuville, kaavioille, SmartArtille ja yhdysviivoille.
-• Esitä koko näytöllä esittäjänäkymän ja muistiinpanojen kera.
-• Reaaliaikainen yhteistyö läsnäolon ja kommenttien kera.
-• Diat taustoilla, julisteilla ja asetteluilla.
-• Vienti ODP-, PPTX- ja PDF-muotoihin.
-• PowerPoint-tiedostojen avaaminen Drivesta.
-• Automaattinen tallennus versioineen.
+• Omat teemat ja väripaletit organisaatiosi brändillä, mukautetut dia-asettelut, diamallin muokkaus ja kontrastivaroitukset.
+• 62 Office-muotoa keltaisilla kahvoilla, muotojen yhdistäminen ja vapaapiirto, liukuvärit, SmartArt, kaaviot, yhdysviivat ja kaavat.
+• Tehosteet muotoihin, kuviin ja tekstiin: ulko- ja sisävarjot, hehku, pehmeät reunat, heijastus, viiste, tekstitehosteet, kuvan rajaus/vaihto sekä kirkkaus, kontrasti ja uudelleenväritys.
+• 24 tyylin taulukkogalleria, nimetyt osiot dianauhassa, jäsennysnäkymä ja diojen uudelleenkäyttö muista esityksistä osioineen ja kommentteineen.
+• Upotettu video ja ääni sovelluksen sisäisellä rajauksella, monikieliset WebVTT-tekstitykset ja diakohtainen selostus.
+• Mukautetut diaesitykset, ajoitusten harjoittelu, animaatiot ja siirtymät (pyyhkäisy, peitto, paljastus, jako, laatikko) kestolla ja viiveellä.
+• Esitä suorana Sytue Castin kautta, ajasta lähetys ja synkronoi aktiivinen dia.
+• Reaaliaikainen yhteistyö läsnäololla, dioihin ankkuroidut kommentit, koko esityksen kumoa/tee uudelleen ja puhelut suoraan esityksestä.
+• Suojaa diat, objektit tai diamalli muokkauksilta salasanalla tai ilman.
+• Saavutettavuustarkistus dioille ja diamallille, etsi ja korvaa puhujan muistiinpanoissa sekä monidianäkymän ja muistiinpanosivujen tulostus.
+• Vienti ODP-, PPTX- ja PDF-muotoihin; avaa PowerPoint- ja Impress-tiedostoja Drivesta.
+• Automaattinen tallennus täydellä versiohistorialla.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

@@ -300,7 +300,11 @@ func (l *libroImpreso) origenDe(nombre string, sd *sheetData, s sheetSlicer) (o 
 		o.hoja, nombre = &l.modelo.Sheets[j], o.tabla.SourceSheet
 	}
 	r, ok := formula.ParseRangeRef(o.tabla.Source)
-	if !ok || s.Col < 0 || s.Col > r.C2-r.C1 {
+	if !ok || r.C1 < 0 || r.C2 < r.C1 || r.C2 >= maxColumnasHoja || s.Col < 0 || s.Col > r.C2-r.C1 {
+		return o, false
+	}
+	ancho := r.C2 - r.C1 + 1
+	if ancho <= 0 || ancho > maxColumnasHoja {
 		return o, false
 	}
 	o.r = r
@@ -309,7 +313,7 @@ func (l *libroImpreso) origenDe(nombre string, sd *sheetData, s sheetSlicer) (o 
 		ultima = max(ultima, c.row)
 	}
 	for f := r.R1; f <= max(min(r.R2, ultima), r.R1); f++ {
-		fila := make([]formula.Value, r.C2-r.C1+1)
+		fila := make([]formula.Value, ancho)
 		for c := range fila {
 			fila[c] = l.motor.ValueAt(nombre, r.C1+c, f)
 		}

@@ -101,6 +101,9 @@ func TestLaTeselaDeshabilitadaMantieneContrasteInsigniaConBordeYEnlace44(t *test
 	if got := AyudaSoloOrganizaciones("pages", i18n.Locale("es")); got != "https://www.sytue.eu/es/product/web" {
 		t.Errorf("AyudaSoloOrganizaciones(pages, es) = %q", got)
 	}
+	if got := AyudaSoloOrganizaciones("bases", i18n.Locale("es")); got != "https://www.sytue.eu/es/product/dashboards" {
+		t.Errorf("AyudaSoloOrganizaciones(bases, es) = %q", got)
+	}
 	if got := AyudaSoloOrganizaciones("erp", i18n.Default); got != "https://www.sytue.eu/product/erp" {
 		t.Errorf("AyudaSoloOrganizaciones(erp, en) = %q", got)
 	}

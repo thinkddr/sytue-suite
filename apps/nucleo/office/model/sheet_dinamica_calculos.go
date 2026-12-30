@@ -41,7 +41,7 @@ func (p pivotSpec) conLosQue(si func(pivotValueSpec) bool) pivotSpec {
 // leería como una celda.
 func nombreEnExcel(n string) string {
 	if formula.HojaDudosa(n) {
-		return "'" + n + "'"
+		return "'" + strings.ReplaceAll(n, "'", "''") + "'"
 	}
 	return analisis.NombreEnFormula(n)
 }

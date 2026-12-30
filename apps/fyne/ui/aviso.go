@@ -9,6 +9,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"weak"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -436,6 +437,8 @@ type PilaAvisos struct {
 	// esperan su turno.
 	avisos, cola []*Aviso
 	relojes      map[*Aviso]*relojAviso
+	// dueno es el último lienzo en cuyo árbol se montó la pila, sin retenerlo.
+	dueno weak.Pointer[byte]
 }
 
 // relojAviso es la cuenta atrás de un aviso que se va solo, PAUSABLE: guarda lo que le
@@ -546,7 +549,7 @@ func (p *PilaAvisos) retener(a *Aviso, si bool) {
 // fundirEntrada es `sytue-toast-in`: 180 ms subiendo desde 8 px más abajo y desde
 // transparente, con la opacidad de GRUPO de la tarjeta entera (fundido.go).
 func (p *PilaAvisos) fundirEntrada(a *Aviso) {
-	fundir(lienzoDe(p), a, a.sombra, DuracionAviso, DesplazamientoAviso, 1, 0.5, func(f *fundido) {
+	fundir(p.lienzo(), a, a.sombra, DuracionAviso, DesplazamientoAviso, 1, 0.5, func(f *fundido) {
 		p.mu.Lock()
 		a.fundido = f
 		p.mu.Unlock()
@@ -557,11 +560,76 @@ func (p *PilaAvisos) fundirEntrada(a *Aviso) {
 // pilas son las pilas de avisos de cada ventana, para que una capa se la lleve encima.
 var pilas porLienzo[PilaAvisos]
 
+// lienzo devuelve el lienzo donde está montada `p`, o nil si no está en ninguna ventana
+// abierta. Con el driver de pruebas (`CanvasForObject` ignora el objeto y devuelve la
+// última ventana), comprueba de verdad a qué ventana pertenece `p` para que un reloj o
+// una notificación tardía de una ventana cerrada no invada la siguiente.
+func (p *PilaAvisos) lienzo() fyne.Canvas {
+	a := fyne.CurrentApp()
+	if a == nil {
+		return nil
+	}
+	ws := a.Driver().AllWindows()
+	if len(ws) == 0 {
+		return nil
+	}
+	if !driverMienteEnLienzo() {
+		return a.Driver().CanvasForObject(p)
+	}
+	// Desde la última ventana: `pilaQueSeVacia` monta la pila en una auxiliar y los
+	// tests vuelven a montarla en la suya.
+	for _, w := range slices.Backward(ws) {
+		c := w.Canvas()
+		if c != nil && contieneObjeto(c.Content(), p) {
+			if k, ok := claveLienzo(c); ok {
+				p.mu.Lock()
+				p.dueno = k
+				p.mu.Unlock()
+			}
+			return c
+		}
+	}
+	// Si una capa a pantalla completa la ha sacado temporalmente de `Content()` (el
+	// visor de Fotos o el vídeo ampliado de Cast), sigue perteneciendo a su ventana
+	// mientras esta siga abierta.
+	p.mu.Lock()
+	dueno := p.dueno
+	p.mu.Unlock()
+	if dueno.Value() != nil {
+		for _, w := range slices.Backward(ws) {
+			if c := w.Canvas(); c != nil {
+				if k, ok := claveLienzo(c); ok && k == dueno {
+					return c
+				}
+			}
+		}
+	}
+	return nil
+}
+
 // registrar apunta la pila en su ventana en cuanto la tiene.
 func (p *PilaAvisos) registrar() {
-	if c := lienzoDe(p); c != nil {
+	if c := p.lienzo(); c != nil {
 		pilas.poner(c, p)
 	}
+}
+
+// Parar detiene los relojes pendientes de la pila y la desengancha de su ventana sin
+// refrescar nada. Quien retira una pantalla la llama al cerrarla para que un aviso
+// suyo no dispare después.
+func (p *PilaAvisos) Parar() {
+	if c := p.lienzo(); c != nil && pilas.de(c) == p {
+		pilas.quitar(c)
+	}
+	p.mu.Lock()
+	for _, r := range p.relojes {
+		if r.t != nil {
+			r.t.Stop()
+		}
+	}
+	clear(p.relojes)
+	p.dueno = weak.Pointer[byte]{}
+	p.mu.Unlock()
 }
 
 // pilaDe es la pila de avisos de esa ventana, si tiene.
@@ -570,7 +638,7 @@ func pilaDe(c fyne.Canvas) *PilaAvisos { return pilas.de(c) }
 // capaEncima es la capa de la suite que hay encima en la ventana de la pila, si hay una:
 // es la que se lleva los avisos.
 func (p *PilaAvisos) capaEncima() *capa {
-	c := lienzoDe(p)
+	c := p.lienzo()
 	if c == nil {
 		return nil
 	}
@@ -640,7 +708,7 @@ func (p *PilaAvisos) refrescar() {
 	// Todos los diálogos y no solo el de encima: al ponerse otro delante, el de debajo deja
 	// de llevar los avisos y se quedaba con su hueco vacío (Mail, «¿Descartar el borrador?»
 	// sobre un reenvío con un aviso).
-	if c := lienzoDe(p); c != nil {
+	if c := p.lienzo(); c != nil {
 		for _, o := range c.Overlays().List() {
 			if cp, es := o.(*capa); es {
 				if debajo, es := cp.panel.(*Dialogo); es {
@@ -738,7 +806,7 @@ func (r *pilaRenderer) Refresh() { r.Layout(r.p.Size()) }
 // `[body:has([data-sytue-fab])_&]:bottom-[…]` en Toast.tsx. Los dos van en la misma
 // esquina, y el «Deshacer» de un aviso quedaba encima de donde el dedo va a crear.
 func (p *PilaAvisos) sobreFlotante() float32 {
-	if c := lienzoDe(p); c != nil && hayFlotanteEn(c.Content()) {
+	if c := p.lienzo(); c != nil && hayFlotanteEn(c.Content()) {
 		return LadoBotonFlotante + MargenBotonFlotante
 	}
 	return 0

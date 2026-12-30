@@ -1,17 +1,21 @@
 Huszonnégy modul és kettős könyvvitel, amelyet az adatbázis nem enged kibillenni az egyensúlyból.
 
 • Huszonnégy modul és harminchat modell: partnerek, értékesítés, beszerzés, készlet, gyártás, számlázás, könyvelés, projektek és HR.
-• Egy modul hozzáadása egy JSON-fájl megírását jelenti: nincs migráció, nincs új útvonal és nincs felületi munka.
+• VERI*FACTU láncolás, Facturae és UBL e-számlák, Norma 43 banki import és beépített kassza (POS).
 • A pénzösszegek egész centben tárolódnak, soha nem lebegőpontosan, és az egyensúlyt az adatbázis kényszeríti ki.
 • A lekönyvelt tételek érinthetetlenek: egy újabb tétellel javíthatók, és éppen ez különbözteti meg a főkönyvet a táblázattól.
 • Huszonnégy modul és harminchat modell egyetlen szolgáltatásban és egyetlen adatbázisban.
 • A modellkatalógus adat: minden modul deklarálja a mezőit, állapotait és listaoszlopait.
 • Egy új modul egyetlen JSON-fájl — DDL, migráció és táblazárolás nélkül.
-• Egy API mind a harminchat modellhez és egy, a katalógusból generált felület.
+• Egyetlen API mind a harminchat modellhez, és egy felület mentett nézetekkel, Kanban-táblákkal, naptárnézettel és egyéni oszlopokkal.
 • Kettős könyvvitel egész centben tárolt összegekkel; egyetlen lebegőpontos szám sincs.
 • Az egyensúlyt az adatbázis ellenőrzi a tranzakció véglegesítésekor, nem az alkalmazás kódja.
-• A lezárt tételek megváltoztathatatlanok: nem szerkeszthetők, nem törölhetők, és nem kaphatnak új sorokat.
+• A lezárt tételek megváltoztathatatlanok: nem szerkeszthetők, nem törölhetők és nem kaphatnak új sorokat, számviteli időszakzárással.
 • Egy bizonylat, egy tétel: egy újrapróbálkozás vagy két nyitott lap sem tudja megkettőzni a bevételt.
+• Spanyol és európai számlázás: manipulációbiztos VERI*FACTU láncolás, Facturae és UBL e-számlák, jóváíró számlák, PDF-generálás és e-mailes küldés.
+• Követelések, kötelezettségek és jelentések: korosítás, tömeges fizetési felszólítások, cashflow-előrejelzés, Norma 43 banki import, főkönyv, főkönyvi kivonat, eredménykimutatás és mérleg.
+• Beépített kassza (POS): katalógus, kosár, vonalkód-beolvasás, készpénzes és kártyás fizetés, félretett eladások és kasszazárási elszámolás.
+• Modul- és műveletszintű jogosultságok, jóváhagyási folyamatok, külső összekötők (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards és opcionális Sytue AI jóváhagyással.
 • A közös megnevezések mind a 26 nyelven elérhetők, és egy lefordítatlan mező megakadályozza a szolgáltatás indulását.
 • Indexelt listák: húszezer sor első oldala egy ezredmásodpercnél rövidebb idő alatt érkezik.
 

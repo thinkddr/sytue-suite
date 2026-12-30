@@ -143,7 +143,12 @@ func (s *servicioFalso) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/miniatura"):
 		_, _ = io.WriteString(w, "JPEG")
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/variants/previa"):
-		_, _ = w.Write(pngDe(bandas(40, 20)))
+		id := strings.Split(strings.TrimPrefix(r.URL.Path, "/api/v1/assets/"), "/")[0]
+		if b, ok := fotoMuestraReal(id); ok {
+			_, _ = w.Write(b)
+		} else {
+			_, _ = w.Write(pngDe(bandas(40, 20)))
+		}
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/export"):
 		_, _ = w.Write(pngDe(bandas(80, 60)))
 	case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/recipe"):

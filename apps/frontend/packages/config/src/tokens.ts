@@ -95,12 +95,15 @@ export function esSoloDeOrganizaciones(key: string): boolean {
 
 /**
  * Segmento de la ficha pública de `key` en `/product/<segmento>` del sitio de la suite,
- * cuando NO es la propia clave. Sytue Web sigue siendo `pages` por dentro, pero su ficha
- * vive en `/product/web`. Está aquí y no solo en www porque el lanzador del portal
- * también enlaza a las fichas: si cada uno guardara su tabla, la del portal acabaría
- * apuntando a una dirección vieja que solo redirige.
+ * cuando NO es la propia clave. Sytue Webs sigue siendo `pages` por dentro (`/product/web`)
+ * y Sytue Dashboards sigue siendo `bases` (`/product/dashboards`). Está aquí y no solo en
+ * www porque el lanzador del portal también enlaza a las fichas: si cada uno guardara su
+ * tabla, la del portal acabaría apuntando a una dirección vieja que solo redirige.
  */
-const SEGMENTO_DE_FICHA: Partial<Record<ProductKey, string>> = { pages: 'web' };
+const SEGMENTO_DE_FICHA: Partial<Record<ProductKey, string>> = {
+  pages: 'web',
+  bases: 'dashboards',
+};
 
 /** Segmento de `/product/<segmento>` para `key`: la clave salvo las que cambiaron. */
 export function segmentoDeFicha(key: string): string {

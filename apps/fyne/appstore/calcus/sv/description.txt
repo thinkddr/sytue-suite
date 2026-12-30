@@ -1,18 +1,21 @@
 Siffror som går ihop, i ett kalkylblad som jobbar med dig.
 
-• Formler, villkorsstyrd formatering och dataverifiering.
-• Hämta in externa data och fråga dem utan att lämna kalkylbladet.
-• Diagram, miniatyrdiagram, utsnitt och datatabeller.
-• Export till ODS och XLSX; öppna Excel-filer.
-• Formler med kontextuell hjälp och omedelbar omräkning.
-• Villkorsstyrd formatering, dataverifiering och talformat efter nationella inställningar.
-• Diagram av flera slag, miniatyrdiagram och utsnitt.
-• Datatabeller med summor och sortering; pivottabell.
-• Externa data: koppla en källa och fråga den från kalkylbladet.
-• Problemlösare för att hitta värdet som uppfyller ett mål.
-• Makron för att automatisera återkommande uppgifter.
-• Samarbete i realtid med närvaro och kommentarer.
-• Filter, utsnitt och sökning i kalkylbladet.
-• Export till ODS, XLSX och PDF; öppna Excel-filer från Drive.
+• Över 850 formler, Namnhanteraren, Snabbanalys och formelgranskning.
+• Hämta och omvandla externa data från SQL-databaser, API:er och Sytue Dashboards.
+• Avancerade pivottabeller, tidslinjer, utsnitt och över 15 diagramtyper.
+• Export till ODS, XLSX och PDF; öppna Excel-filer.
+• Över 850 formler med kontextuell hjälp, omedelbar omräkning och Namnhanteraren (för arbetsbok eller blad).
+• Formelgranskning: visa formler, spåra överordnade och beroende, stegvis utvärdering, Bevakningsfönster, delade fönster och Gå till special.
+• Formatering: cellstilar, villkorsstyrd formatering (medelvärden, datum, ikoner, staplar), dubbel och redovisningsunderstrykning, textrotation, anpassa storlek och regionala talformat.
+• Personliga namngivna filtervyer, avancerat kriteriefilter, sortering på flera kolumner samt sortering/filtrering efter färg eller ikon.
+• Diagram och visualiseringar: vattenfall, histogram, Pareto, tratt, lådagram, trädkarta, solfjäder, bubbel, aktie, pivotdiagram, miniatyrdiagram, trendlinjer, felstaplar och sekundäraxlar.
+• Pivottabeller med beräknade fält och objekt, gruppering, differenser, rangordning, tidslinjer, utsnitt och detaljgranskning.
+• Externa data: hämta, omvandla steg för steg och uppdatera data från PostgreSQL, MySQL, MariaDB, SQL Server, REST-API:er och Sytue Dashboards.
+• Problemlösare för att hitta värdet som uppfyller ett mål, plus användarskript och makron.
+• Former och bilder på bladet: 62 Office-former med gula handtag, övertoningar, reflektion, glöd, fasning och bildjusteringar.
+• Skyddade blad med redigerbara områden per användare, cellankrade kommentarer och samarbete i realtid med närvaro.
+• Utskriftsformat: utskriftsområde, upprepade rubrikrader/-kolumner, marginaler, pappersstorlek och skalning till sidor.
+• Sökning i hela arbetsboken, markering av aktiv rad/kolumn samt dölja och visa blad.
+• Export till ODS, XLSX och PDF; öppna Excel- och Calc-filer från Drive.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

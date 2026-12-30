@@ -4,6 +4,8 @@
 package bases
 
 import (
+	"fmt"
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -23,6 +25,17 @@ import (
 // teléfono, que es de donde salen las capturas de la ficha de Google Play
 // (apps/fyne/play/README.md).
 func TestRecorridoConSesion(t *testing.T) {
+	if dir := os.Getenv("SYTUE_CAPTURAS_PLAY"); dir != "" {
+		f := falsoDeEscaparate()
+		_, base := abrir(t, f)
+		recorrido.AMedida(base)
+		recorrido.GuardarEscena(t, base, dir, "901-tabla")
+
+		_, _, lista := montar(t, map[string]string{"GET /bases": "[" + baseClientes + "," + basePedidos + "]"})
+		recorrido.AMedida(lista)
+		recorrido.GuardarEscena(t, lista, dir, "902-lista")
+		return
+	}
 	_, _, lista := montar(t, map[string]string{"GET /bases": "[" + baseClientes + "," + basePedidos + "]"})
 	montaje.ComprobarRotacion(t, lista, "bases/lista", iconos.Bases, false)
 	recorrido.Comprobar(t, lista, 100)
@@ -30,6 +43,44 @@ func TestRecorridoConSesion(t *testing.T) {
 	_, base := abrir(t, nuevoFalso(12))
 	montaje.ComprobarRotacion(t, base, "bases/base", iconos.Bases, true)
 	recorrido.Comprobar(t, base, 400)
+}
+
+func falsoDeEscaparate() *falso {
+	f := nuevoFalso(0)
+	f.registros["t2"] = []m{
+		{"id": "e1", "table_id": "t2", "rev": 1, "data": m{"raz": "Estudio Norte S.L."}, "links": m{}},
+		{"id": "e2", "table_id": "t2", "rev": 1, "data": m{"raz": "Construcciones Almagro"}, "links": m{}},
+		{"id": "e3", "table_id": "t2", "rev": 1, "data": m{"raz": "Ferretería Lobo"}, "links": m{}},
+		{"id": "e4", "table_id": "t2", "rev": 1, "data": m{"raz": "Arquitectura Soler"}, "links": m{}},
+	}
+	filas := []struct {
+		nom, alt, niv, emp string
+		eda                float64
+		act                bool
+		eti                []string
+	}{
+		{"Elena Ruiz", "2026-03-14", "Oro", "e1", 34, true, []string{"vip"}},
+		{"Carlos Mendoza", "2026-04-02", "Oro", "e2", 41, true, []string{"vip"}},
+		{"Lucía Navarro", "2026-05-19", "Plata", "e3", 29, true, []string{"nuevo"}},
+		{"Javier Ortiz", "2026-06-08", "Oro", "e4", 38, true, []string{"vip"}},
+		{"Marta Serrano", "2026-07-22", "Plata", "e1", 32, true, []string{"nuevo"}},
+		{"Diego Morales", "2026-08-11", "Oro", "e2", 45, true, []string{"vip"}},
+		{"Sofía Castillo", "2026-09-01", "Plata", "e3", 27, true, []string{"nuevo"}},
+		{"Pablo Herrera", "2026-09-12", "Oro", "e4", 36, true, []string{"vip"}},
+		{"Alba Romero", "2026-09-18", "Plata", "e1", 31, true, []string{"nuevo"}},
+		{"Nicolás Vidal", "2026-09-25", "Oro", "e2", 43, true, []string{"vip"}},
+	}
+	for i, r := range filas {
+		f.registros["t1"] = append(f.registros["t1"], m{
+			"id": fmt.Sprintf("r%03d", i+1), "table_id": "t1", "rev": 1,
+			"data": m{
+				"nom": r.nom, "eda": r.eda, "alt": r.alt, "act": r.act,
+				"niv": r.niv, "eti": r.eti, "dob": r.eda * 2,
+			},
+			"links": m{"emp": []string{r.emp}},
+		})
+	}
+	return f
 }
 
 // TestLaCabeceraDeLaBaseCabeEnUnTelefono: a 360 px (< 640 px) la cabecera va en una sola

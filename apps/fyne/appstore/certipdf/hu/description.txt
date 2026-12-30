@@ -1,17 +1,21 @@
-PDF az elejétől a végéig, a böngészőjében.
+PDF az elejétől a végéig, a böngészőben és a natív alkalmazásokban.
 
-• Kiemelés, aláhúzás, megjegyzés és rajzolás a dokumentumon.
-• Űrlapok: mezők kitöltése vagy saját űrlap készítése.
-• Egyesítés, kivonatolás, forgatás, számozás és vízjel.
-• Aláírási panel, végleges kitakarás és jelszóval védett dokumentumok.
-• Gyors megjelenítő vázlattal, miniatűrökkel, kereséssel és oldalhoz vagy szélességhez igazított nagyítással.
-• Megjegyzések: kiemelés, aláhúzás, áthúzás, megjegyzés, rajz, alakzatok, nyilak és bélyegzők.
-• Szövegdobozok, mérések és területi pillanatképek.
-• Űrlapok: meglévő mezők kitöltése vagy saját mezők hozzáadása.
-• Dokumentum-aláírási panel.
-• Végleges kitakarás: amit megjelöl, az a fájlból tűnik el, nem csak a nézetből.
-• Oldalak: egyesítés, kivonatolás, törlés, forgatás, számozás (Bates is), élőfejek és élőlábak.
-• Vízjel, háttér és szerkeszthető metaadatok.
-• Jelszóval védett dokumentumok és jogosultságok.
+• Kényelmes olvasás, kiemelés, megjegyzés, rajzolás, mérés és összehasonlítás.
+• Aláírás saját tanúsítvánnyal, külső aláírások kérése és visszavonás-ellenőrzés.
+• Vizuális oldalrendező: egyesítés, szétválasztás, összefűzés, füzet, vágás és vízjel.
+• Űrlapok, végleges kitakarás, OCR, jelszavak és teljes helyi széftámogatás.
+• Gyors megjelenítő vázlattal, miniatűrökkel, kiemelt kereséssel, előző helyre ugrással, folytatással onnan, ahol abbahagyta, sötét és szépia papírral, automatikus görgetéssel és bemutatómóddal.
+• Jegyzetelés: kiemelés, aláhúzás, áthúzás, szálakba rendezett megjegyzések, szabadkézi rajz, alakzatok, nyilak, egyéni bélyegzők, valamint körvonal-, kitöltés- és átlátszóság-vezérlés.
+• Szövegdobozok, távolság- és területmérések, területi pillanatképek és képek kinyerése.
+• Űrlapok: meglévő mezők kitöltése, vagy saját mezők létrehozása és szerkesztése.
+• Digitális aláírás: aláírás a rendszertanúsítvánnyal (minősített bélyegzővel is), valamint aláírás kérése a szervezeten belüli és kívüli személyektől.
+• Aláírás-ellenőrző panel opcionális OCSP/CRL visszavonás-ellenőrzéssel és az EU Megbízható Listájának támogatásával.
+• Végleges kitakarás: amit megjelöl, magából a fájlból is eltűnik, nem csupán a nézetből.
+• Vizuális oldalrendező: egyesítés, szétválasztás fájlokra, kivonatolás, törlés, átrendezés, forgatás, összefűzés, dupla oldalak szétvágása, több oldal egy lapra és füzetelrendezés.
+• Vizuális vágás vagy fehér margók automatikus levágása, oldalszámozás (Bates is), élőfejek, élőlábak, vízjelek, hátterek és szerkeszthető metaadatok.
+• Két PDF egymás melletti összehasonlítása és kijelölt oldalak célzott nyomtatása.
+• OCR szövegréteg a szkennelt PDF-ek kereshetőségéhez (ha a szervezete engedélyezi a Sytue AI-t).
+• Jelszóval védett dokumentumok és részletes jogosultságok.
+• Teljes, eszközön belüli támogatás a titkosított Drive-széfben tárolt PDF-ekhez: védelem, kitakarás, aláírás, összehasonlítás és hitelesítés az eszköz elhagyása nélkül.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

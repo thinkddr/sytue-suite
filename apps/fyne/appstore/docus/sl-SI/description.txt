@@ -1,16 +1,22 @@
-Skupno urejanje v realnem času
+Dokumenti s skupnim urejanjem v realnem času, popolnim prelomom in odprtimi formati.
 
-• Vse shranjeno v vašem evropskem Drive.
-• Skupno urejanje v realnem času, s prisotnostjo in brez medsebojnega oviranja.
-• Trak z zavihki: Osnovno, Vstavljanje, Sklici, Pošiljanje in Pregled.
-• Tabele, slike, oblike, SmartArt, grafikoni, simboli in vodni žigi.
-• Sklici: kazalo vsebine, sprotne opombe, citati in bibliografija.
-• Pošiljanje: spajanje dokumentov za pisma in nalepke.
-• Komentarji v nitih, pregled sprememb in različice.
-• Neobvezni pomočnik z umetno inteligenco za preoblikovanje, prevajanje ali povzemanje, samo če ga vaša organizacija omogoči.
-• Izvoz v ODT, DOCX in PDF; odpiranje datotek Word iz Drive.
-• Glave, noge, številčenje strani in bloki za večkratno uporabo.
-• Samodejno shranjevanje v vaš evropski Drive, z zgodovino.
-• Prenos z začetne strani kot PDF, HTML, Markdown, OpenDocument ali Microsoft Office.
+• Pišite skupaj, s prisotnostjo v živo, komentarji v nitih in sledenjem spremembam.
+• Lastni slogi, razdelki strani, enačbe, risbe in sklici.
+• Predloge organizacije, teme blagovne znamke in dostopen izvoz v PDF/UA-1.
+• Odpirajte datoteke Word in OpenDocument; vse je shranjeno v vašem evropskem Drive.
+• Skupno urejanje v realnem času s prisotnostjo v živo, ploščo Dejavnost in neposrednimi glasovnimi/videoklici iz dokumenta.
+• Trak z zavihki: Osnovno, Vstavljanje, Postavitev, Sklici, Pošiljanje in Pregled.
+• Lastni slogi odstavkov in znakov, kapitelke, razmik črk, obrobe in senčenje, slogi podčrtavanja, dvojno prečrtavanje in učinki besedila.
+• Popoln prelom strani: več razdelkov z lastno velikostjo in robovi, glave/noge za prvo in sode strani, naslovnice, inicialke, številke vrstic, deljenje besed in nevidni znaki (¶).
+• Vektorski urejevalnik risb, 62 oblik Office (28 z rumenimi ročicami in prelivi), SmartArt, grafikoni, polja z besedilom z oblivanji ter svetlost/kontrast/prebarvanje slik.
+• Tabele z galerijo 24 slogov, razvrščanjem, pretvorbo besedila v tabelo in obratno ter vdelanimi poročili Power BI.
+• Urejevalnik enačb, zaznamki, notranje povezave, strnljiv oris, kazala vsebine, slik in tabel, sprotne opombe ter citati v slogih MLA, Chicago, ISO 690 in IEEE.
+• Pošiljanje: spajanje podatkov za pisma, ovojnice in nalepke.
+• Komentarji v nitih, sledenje spremembam, vzporedna primerjava različic in razdelki, zaščiteni po osebah.
+• Predloge organizacije z različicami, ponovno uporabni bloki, teme blagovne znamke z osvežitvijo z enim klikom ter javne povezave z geslom in potekom.
+• Izbirni pomočnik z UI za preoblikovanje, prevajanje ali povzemanje, samo če ga vaša organizacija omogoči.
+• Izvoz v ODT, DOCX, dostopen PDF/UA-1, HTML in Markdown; odpiranje datotek Word in OpenDocument iz Drive.
+• Glave, noge, prilagojeno oštevilčenje strani, simboli in vodni žigi.
+• Samodejno shranjevanje v vaš evropski Drive, s popolno zgodovino različic.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

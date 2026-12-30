@@ -1,18 +1,22 @@
 Štiriindvajset modulov in dvostavno knjigovodstvo, ki ga zbirka podatkov ne pusti spraviti iz ravnovesja.
 
 • Štiriindvajset modulov in šestintrideset modelov: stiki, prodaja, nabava, zaloge, proizvodnja, izdajanje računov, računovodstvo, projekti in kadri.
-• Dodajanje modula pomeni pisanje datoteke JSON: brez selitve, brez nove poti in brez dela na vmesniku.
+• Veriženje VERI*FACTU, e-računi Facturae in UBL, bančništvo Norma 43 in vgrajena blagajna (POS).
 • Denar se shranjuje v celih centih, nikoli s plavajočo vejico, ravnovesje pa zagotavlja zbirka podatkov.
 • Knjižene postavke so nedotakljive: popravijo se z novo postavko, in to loči glavno knjigo od preglednice.
 • Štiriindvajset modulov in šestintrideset modelov v eni storitvi in eni zbirki podatkov.
 • Katalog modelov so podatki: vsak modul navede svoja polja, stanja in stolpce seznama.
 • Nov modul je ena datoteka JSON — brez DDL, brez selitve in brez zaklepanja tabel.
-• En API za vseh šestintrideset modelov in en vmesnik, ustvarjen iz kataloga.
+• En API za vseh šestintrideset modelov in en vmesnik s shranjenimi pogledi, tablami Kanban, koledarskim pogledom in stolpci po meri.
 • Dvostavno knjigovodstvo z zneski v celih centih; niti ena številka s plavajočo vejico.
 • Ravnovesje preveri zbirka podatkov ob potrditvi transakcije, ne koda aplikacije.
-• Zaključene postavke so nespremenljive: ni jih mogoče urejati, brisati ali jim dodajati vrstic.
+• Zaključene postavke so nespremenljive: ni jih mogoče urejati, brisati ali jim dodajati vrstic, z zaključkom obračunskega obdobja.
 • En dokument, ena postavka: ponovni poskus ali dva odprta zavihka ne moreta podvojiti prihodkov.
+• Špansko in evropsko fakturiranje: nespremenljivo veriženje VERI*FACTU, e-računi Facturae in UBL, dobropisi, ustvarjanje PDF in pošiljanje po e-pošti.
+• Terjatve, obveznosti in poročila: starostna struktura, množični opomini za plačilo, napoved denarnega toka, bančni uvoz Norma 43, glavna knjiga, bruto bilanca, izkaz poslovnega izida in bilanca stanja.
+• Vgrajeno prodajno mesto (POS): katalog, košarica, bralnik črtnih kod, plačilo z gotovino in kartico, odložene prodaje in zaključek blagajne s popisom.
+• Dovoljenja po modulih in dejanjih, poteki odobritev, zunanji priključki (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards in izbirni Sytue AI s potrditvijo.
 • Skupni nazivi obstajajo v vseh 26 jezikih, neprevedeno polje pa prepreči zagon storitve.
-• Seznami z indeksi: prva stran od dvajset tisoč vrstic je vrnjena v manj kot milisekundi.
+• Seznami na podlagi indeksov: prva stran dvajset tisoč vrstic je vrnjena v manj kot milisekundi.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

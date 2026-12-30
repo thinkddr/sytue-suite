@@ -1,17 +1,21 @@
-PDF do princípio ao fim, no seu browser.
+PDF do princípio ao fim, no seu browser e nas aplicações nativas.
 
-• Realçar, sublinhar, comentar e desenhar sobre o documento.
-• Formulários: preencher campos ou criar os seus.
-• Juntar, extrair, rodar, numerar e marca de água.
-• Painel de assinaturas, rasura permanente e documentos protegidos por palavra-passe.
-• Visualizador rápido com índice, miniaturas, pesquisa e zoom à página ou à largura.
-• Anotações: realçar, sublinhar, rasurar, comentar, desenhar, formas, setas e carimbos.
-• Caixas de texto, medições e capturas de áreas.
-• Formulários: preencher campos existentes ou adicionar os seus.
-• Painel de assinatura de documentos.
-• Rasura permanente: o que marcar desaparece do ficheiro, não só da vista.
-• Páginas: juntar, extrair, eliminar, rodar, numerar (também Bates), cabeçalhos e rodapés.
-• Marca de água, fundo e metadados editáveis.
-• Documentos e permissões protegidos por palavra-passe.
+• Leia confortavelmente, realce, comente, desenhe, meça e compare documentos.
+• Assine com o seu certificado, peça assinaturas externas e verifique a revogação.
+• Organizador visual de páginas: juntar, dividir, intercalar, folheto, recortar e marca de água.
+• Formulários, rasura definitiva, OCR, palavras-passe e suporte completo do cofre no dispositivo.
+• Visualizador rápido com índice, miniaturas, pesquisa realçada, voltar ao ponto anterior, retomar onde ficou, papel escuro e sépia, deslocação automática e modo de apresentação.
+• Anotações: realçar, sublinhar, rasurar, comentários em fio, desenho à mão livre, formas, setas, carimbos personalizados e controlos de traço, preenchimento e opacidade.
+• Caixas de texto, medições de distância e área, capturas de zona e extração de imagens.
+• Formulários: preencha os campos existentes ou crie e edite os seus.
+• Assinaturas digitais: assine com o certificado do sistema (incluindo selos qualificados) e peça assinaturas a pessoas dentro ou fora da sua organização.
+• Painel de verificação de assinaturas com controlo opcional de revogação OCSP/CRL e suporte para a Lista de Confiança da UE.
+• Rasura definitiva: o que marcar desaparece do próprio ficheiro, não apenas da vista.
+• Organizador visual de páginas: juntar, dividir em ficheiros, extrair, apagar, reordenar, rodar, intercalar, dividir páginas duplas, várias por folha e folheto.
+• Recorte visual ou eliminação automática de margens brancas, numeração de páginas (incluindo Bates), cabeçalhos, rodapés, marcas de água, fundos e metadados editáveis.
+• Comparação lado a lado de dois PDF e impressão seletiva das páginas escolhidas.
+• Camada de texto OCR para tornar pesquisáveis PDF digitalizados (quando o Sytue AI está ativado pela sua organização).
+• Documentos protegidos por palavra-passe e permissões granulares.
+• Suporte completo no dispositivo para PDF guardados no cofre cifrado do Drive: proteger, rasurar, assinar, comparar e certificar sem sair do dispositivo.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

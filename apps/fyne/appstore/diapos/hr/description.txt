@@ -1,16 +1,20 @@
 Ispričajte priču; slajd prati tempo.
 
-• Teme prezentacija s identitetom vaše organizacije.
-• Prikaz za izlagača s bilješkama i sljedećim slajdom.
-• Slike, oblici, grafikoni i SmartArt.
+• Vlastite teme, rasporedi i matrice slajdova s identitetom vaše organizacije.
+• Prikaz za izlagača s bilješkama, laserskim pokazivačem, olovkom uživo i emitiranjem preko Casta.
+• 62 oblika, prilagođeno spajanje vektora, efekti, grafikoni, SmartArt i jednadžbe.
 • Izvoz u ODP, PPTX i PDF; otvaranje datoteka programa PowerPoint.
-• Teme i palete usklađene s brendom vaše organizacije.
-• Platno s oblicima, slikama, grafikonima, SmartArtom i poveznim crtama.
-• Izlaganje preko cijelog zaslona s prikazom za izlagača i bilješkama.
-• Suradnja u stvarnom vremenu s prisutnošću i komentarima.
-• Slajdovi s pozadinama, plakatima i rasporedima.
-• Izvoz u ODP, PPTX i PDF.
-• Otvaranje datoteka programa PowerPoint iz Drivea.
-• Automatsko spremanje s verzijama.
+• Vlastite teme i palete s brendom vaše organizacije, prilagođeni rasporedi, uređivanje matrice slajdova i upozorenja na kontrast.
+• 62 Office oblika sa žutim ručicama, prilagođeno spajanje oblika i prostoručno crtanje, prijelazi, SmartArt, grafikoni, spojnice i jednadžbe.
+• Vizualni efekti na oblicima, slikama i tekstu: vanjske i unutarnje sjene, sjaj, meki rubovi, odraz, zakošenje, efekti teksta, obrezivanje/zamjena slika te svjetlina/kontrast/prebojavanje.
+• Galerija od 24 stila tablica, imenovani odjeljci u traci slajdova, prikaz strukture i ponovna upotreba slajdova iz drugih prezentacija s odjeljcima i komentarima.
+• Ugrađeni video i zvuk s rezanjem u aplikaciji, višejezični titlovi WebVTT i glasovna naracija po slajdu.
+• Prilagođene prezentacije, proba vremena, animacije i prijelazi (brisanje, prekrivanje, otkrivanje, podjela, okvir) s trajanjem i kašnjenjem.
+• Izlažite uživo putem Sytue Casta, uz zakazivanje prijenosa i sinkronizaciju aktivnog slajda.
+• Suradnja u stvarnom vremenu s prisutnošću, komentarima vezanima uz slajd, globalnim poništavanjem/ponavljanjem i pozivima izravno iz prezentacije.
+• Zaštitite slajdove, objekte ili matricu slajdova od izmjena, sa zaporkom ili bez nje.
+• Provjera pristupačnosti za slajdove i matricu, pretraživanje i zamjena u bilješkama izlagača te ispis brošura ili stranica s bilješkama.
+• Izvoz u ODP, PPTX i PDF; otvaranje datoteka PowerPoint i Impress iz Drivea.
+• Automatsko spremanje s potpunom poviješću verzija.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

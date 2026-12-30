@@ -1,16 +1,20 @@
 Racontez l’histoire ; la diapositive suit.
 
-• Des thèmes de présentation à l’identité de votre organisation.
-• Vue du présentateur avec notes et diapositive suivante.
-• Images, formes, graphiques et SmartArt.
+• Thèmes, dispositions et masques personnalisés aux couleurs de votre organisation.
+• Vue du présentateur avec notes, pointeur laser, stylo en direct et diffusion via Cast.
+• 62 formes, fusion vectorielle, effets, graphiques, SmartArt et équations.
 • Export en ODP, PPTX et PDF ; ouverture des fichiers PowerPoint.
-• Thèmes et palettes cohérents avec la marque de votre organisation.
-• Un canevas avec formes, images, graphiques, SmartArt et connecteurs.
-• Présentez en plein écran avec vue du présentateur et notes.
-• Collaboration en temps réel avec présence et commentaires.
-• Diapositives avec arrière-plan, affiches et dispositions.
-• Export en ODP, PPTX et PDF.
-• Ouverture des fichiers PowerPoint depuis Drive.
-• Enregistrement automatique avec versions.
+• Thèmes et palettes personnalisés à l’image de votre organisation, dispositions sur mesure, édition du masque et alertes de contraste.
+• 62 formes Office avec poignées jaunes, fusion de formes et dessin à main levée, dégradés, SmartArt, graphiques, connecteurs et équations.
+• Effets visuels sur formes, images et texte : ombres externes et internes, lueur, bords adoucis, réflexion, biseau, effets de texte, recadrage/remplacement d’image et luminosité/contraste/recoloration.
+• Galerie de 24 styles de tableau, sections nommées dans le bandeau, mode plan et réutilisation de diapositives d’autres présentations avec sections et commentaires.
+• Vidéo et audio intégrés avec découpe dans l’app, sous-titres WebVTT multilingues et narration vocale par diapositive.
+• Diaporamas personnalisés, vérification du minutage, animations et transitions (balayer, recouvrir, découvrir, fractionner, cadre) avec durée et délai.
+• Présentez en direct via Sytue Cast, en programmant la diffusion et en synchronisant la diapositive active.
+• Collaboration en temps réel avec présence, commentaires ancrés à la diapositive, annuler/rétablir global et appels directement depuis la présentation.
+• Protégez des diapositives, des objets ou le masque contre les modifications, avec ou sans mot de passe.
+• Vérificateur d’accessibilité incluant le masque, recherche/remplacement dans les notes et impression de documents ou de pages de notes.
+• Export en ODP, PPTX et PDF ; ouverture des fichiers PowerPoint et Impress depuis Drive.
+• Enregistrement automatique avec historique complet des versions.
 
 Chiffrement en transit (TLS 1.3). L’infrastructure de Sytue se trouve dans l’UE. La localisation des services externes dépend de leur fournisseur.

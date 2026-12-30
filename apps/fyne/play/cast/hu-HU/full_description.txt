@@ -1,16 +1,19 @@
 Az Ön videói és élő adásai, igény szerint és valós időben, Európa elhagyása nélkül.
 
-• Töltsön fel egy videót, és több minőségben átkódoljuk bármilyen képernyőre.
-• Adjon élőben közvetítőprogramból, a böngészőből vagy az alkalmazásból.
+• Videó feltöltése, átkódolási minőségek kiválasztása és konvertálás 8 formátumba.
+• Élő adás közvetítőprogramból, böngészőből vagy alkalmazásból — vagy offline felvétel és vágás.
 • Négy láthatósági szint: nyilvános, nem listázott, szervezet vagy megadott személyek.
-• Élő csevegés és hozzászólások, a közzétevő alapvető moderálásával.
-• Töltsön fel legfeljebb 8 GiB-os videókat; az eredeti megmarad.
-• Élő közvetítés közvetítőprogramból RTMP-n, személyenkénti adáskulccsal.
-• Élőben a böngészőből vagy az alkalmazásból: kamera és mikrofon. Képernyőmegosztás támogatott böngészőkben, asztali rendszereken és Androidon; az iOS/iPadOS-alkalmazásban nem érhető el.
-• Az élő adások felvételei automatikusan igény szerinti videókká válnak.
-• Nyilvános kezdőlap és szervezetenként egy csatorna, indexelhetően.
+• Fejezetek, feliratok, időbélyeges jegyzetek, élő csevegés és moderált hozzászólások.
+• Legfeljebb 8 GiB-os videók feltöltése várólistával és folyamatsávval, átkódolási minőségek és tárhelybecslés választásával, az eredeti megőrzése mellett.
+• Az eredeti letöltése vagy videók konvertálása MP4, WebM, MOV, MKV, GIF, MP3, M4A vagy Opus formátumba.
+• Fejezetek a csúszkán, kattintható időbélyegek, képkockánkénti léptetés, szakaszismétlés, képkocka mentése vagy másolása és megosztás adott időponttól.
+• Élő közvetítés adásszoftverekből RTMP-n keresztül, bármikor megújítható személyes adáskulccsal.
+• Élő adás a böngészőből vagy alkalmazásból kamera-/mikrofonválasztóval és jelszintmérővel, vagy élő adás nélküli felvétel és vágás közzététel előtt.
+• Képernyőmegosztás támogatott böngészőkben, asztali rendszereken és Androidon; az élő felvételek automatikusan igény szerinti videókká válnak.
+• Nyilvános kezdőlap és szervezetenként egy indexelhető csatorna.
 • Nem listázott hivatkozások, csak a szervezetnek szóló videók vagy hozzáférés megadott személyeknek @felhasználónév alapján.
-• Élő csevegés és szálakba rendezett hozzászólások, a közzétevő és a szervezet adminisztrátorai által moderálva.
+• Élő csevegés és időbélyeges, szálakba rendezett hozzászólások (kereshetők és rendezhetők), a tulajdonos és a szervezet adminisztrátorai által moderálva.
+• Személyes könyvtár: megtekintés folytatása, „Megnézendő” várólista, privát időbélyeges jegyzetek, fejezetszerkesztő és tömeges videókezelés.
 • A tárhely az Ön Sytue Drive-kvótájába számít; minden az Európai Unióban.
 • „Feltöltés a Castba” a Sytue Drive-ból: a videó másolata a Castba kerül, a fájl a Drive-ban marad.
 

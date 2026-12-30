@@ -1,18 +1,21 @@
 Contactos CardDAV, compartidos en tu organización.
 
-• Libreta compartida en tu organización.
-• Importa y exporta en vCard.
-• Fusiona duplicados sin perder datos.
+• Libreta compartida en tu organización, con interacciones recientes.
+• Importa y exporta en vCard y CSV.
+• Fusiona duplicados sin perder datos y detecta fichas incompletas.
 • Compatible con cualquier cliente CardDAV.
-• Libretas de direcciones, incluida la compartida de tu organización.
-• Ficha completa: teléfonos, correos, direcciones, organización, cumpleaños, notas y foto.
-• Etiquetas y favoritos para agrupar y encontrar.
-• Detección y fusión de duplicados sin perder datos.
-• Importa y exporta vCard y CSV; exporta un contacto suelto.
-• Acciones en lote y papelera con recuperación.
-• Búsqueda instantánea y autocompletado al escribir en Mail.
+• Libretas de direcciones, incluida la compartida de tu organización y agrupación por organización.
+• Ficha completa: teléfonos, correos, direcciones, organización, cumpleaños, aniversarios, notas rápidas con fecha, relaciones y foto.
+• Panel de interacciones recientes con los últimos correos y eventos de Calendar con esa persona, y colegas de la misma organización.
+• Etiquetas (creables al vuelo al etiquetar), favoritos y contactos vistos recientemente.
+• Detección y fusión de duplicados sin perder datos, aviso de «ya existe» al crear y filtro de fichas incompletas.
+• Importa y exporta vCard y CSV; duplica, copia la ficha o su enlace, comparte por correo o exporta un contacto suelto.
+• Acciones en lote: copiar correos, ver teléfonos o crear una reunión con la selección, además de papelera con recuperación.
+• Búsqueda instantánea con operadores, ordenación por apellido y autocompletado al escribir en Mail y Calendar.
 • Compatible con cualquier cliente CardDAV.
-• Próximos cumpleaños de tu libreta, con aviso de los de este mes.
-• Crea una reunión con un contacto o copia su correo sin salir de su ficha.
+• Próximos cumpleaños y aniversarios de tu libreta, con adición en un clic al calendario.
+• Crea una reunión, envía un SMS o copia un correo electrónico sin salir de la ficha.
+• Relaciones pulsables que abren directamente la ficha vinculada.
+• Disponible sin conexión en escritorio y móvil, con sincronización opcional.
 
 Cifrado en tránsito (TLS 1.3). La infraestructura de Sytue está en la UE. Los servicios externos siguen la ubicación de su proveedor.

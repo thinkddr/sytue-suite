@@ -1,17 +1,21 @@
 Tjuefire moduler og en dobbel bokføring som databasen ikke lar komme ut av balanse.
 
 • Tjuefire moduler og trettiseks modeller: kontakter, salg, innkjøp, lager, produksjon, fakturering, regnskap, prosjekter og HR.
-• Å legge til en modul betyr å skrive en JSON-fil: ingen migrering, ingen ny rute og ikke noe grensesnittarbeid.
+• VERI*FACTU-kjeding, Facturae- og UBL-e-fakturaer, Norma 43-bankimport og innebygd kassesystem (POS).
 • Beløp lagres i hele cent, aldri som flyttall, og databasen håndhever balansen.
 • Bokførte posteringer er urørlige: de rettes med en ny postering, og det er det som skiller en hovedbok fra et regneark.
 • Tjuefire moduler og trettiseks modeller i én tjeneste og én database.
 • Modellkatalogen er data: hver modul angir feltene sine, tilstandene sine og listekolonnene sine.
 • En ny modul er én JSON-fil — ingen DDL, ingen migrering og ingen tabellåsing.
-• Ett API for alle de trettiseks modellene, og ett grensesnitt generert fra katalogen.
+• Ett API for alle de trettiseks modellene og ett grensesnitt med lagrede visninger, Kanban-tavler, kalendervisning og egendefinerte kolonner.
 • Dobbelt bokføring med beløp i hele cent; ikke ett eneste flyttall.
 • Databasen kontrollerer balansen når transaksjonen bekreftes, ikke applikasjonskoden.
-• Avsluttede posteringer kan ikke endres: de kan ikke redigeres, slettes eller få nye linjer.
+• Avsluttede posteringer kan ikke endres: de kan ikke redigeres, slettes eller få nye linjer, med regnskapsperiodeavslutning.
 • Ett bilag, én postering: et nytt forsøk eller to åpne faner kan ikke doble inntektene.
+• Spansk og europeisk fakturering: manipulasjonssikker VERI*FACTU-kjeding, Facturae- og UBL-e-fakturaer, kreditnotaer, PDF-generering og utsending på e-post.
+• Kundefordringer, leverandørgjeld og rapporter: aldersfordeling, massebetalingspåminnelser, kontantstrømprognose, Norma 43-bankimport, hovedbok, råbalanse, resultatregnskap og balanse.
+• Innebygd kassesystem (POS): katalog, handlekurv, strekkodeskanning, kontant- og kortbetaling, parkerte salg og kasseopptelling ved stenging.
+• Tillatelser per modul og handling, godkjenningsflyter, eksterne koblinger (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards og valgfri Sytue AI med bekreftelse.
 • Felles betegnelser finnes på alle 26 språkene, og et uoversatt felt hindrer tjenesten i å starte.
 • Indeksbaserte lister: den første siden av tjue tusen rader leveres på under ett millisekund.
 

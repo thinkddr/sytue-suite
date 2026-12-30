@@ -6,11 +6,15 @@ import type { AppCatalog } from '@sytue/i18n';
 import type { en } from './en.js';
 
 export const nl: AppCatalog<typeof en> = {
+  // --- Cromo del sitio ---------------------------------------------------
   'skip.content': 'Naar de inhoud',
+  'nav.office': 'Office',
+  'nav.breadcrumb': 'Broodkruimelpad',
   'nav.products': 'Producten',
   'nav.sovereignty': 'Soevereiniteit',
   'nav.standards': 'Open standaarden',
   'nav.pricing': 'Prijzen',
+  'footer.office': 'Europees office',
   'footer.pricing': 'Prijzen',
   'home.pricing.title': 'Drie abonnementen, de hele suite',
   'home.pricing.body':
@@ -53,9 +57,11 @@ export const nl: AppCatalog<typeof en> = {
   'cta.start': 'Gratis beginnen',
   'cta.signIn': 'Inloggen',
   'cta.seeSuite': 'Bekijk de suite',
-  'meta.home.title': 'Sytue One — De soevereine Europese productiviteitssuite',
+
+  // --- Portada -----------------------------------------------------------
+  'meta.home.title': 'Sytue One — Europees office & soevereine productiviteitssuite',
   'meta.home.description':
-    'Sytue One: de soevereine Europese productiviteitssuite. Identiteit, e-mail, bestanden, documenten, agenda en chat, 100% in de EU en gebouwd op open standaarden.',
+    'Sytue One: het Europese office 100 % in de EU. Documenten, spreadsheets, presentaties, PDF, e-mail, bestanden, agenda en videogesprekken op open standaarden.',
   'home.hero.lead': 'Jouw productiviteit,',
   'home.hero.accent': 'soeverein en Europees',
   'home.hero.subtitle':
@@ -96,7 +102,7 @@ export const nl: AppCatalog<typeof en> = {
     'Alle infrastructuur in de EU: Scaleway (fr-par / nl-ams) plus een eigen zone in Madrid. Geen Amerikaanse leveranciers voor persoonsgegevens.',
   'home.sovereignty.gdpr.title': 'AVG-naleving',
   'home.sovereignty.gdpr.body':
-    'Verwerkersovereenkomst, register van verwerkingsactiviteiten, procedure voor verzoeken van betrokkenen en bewaartermijnen. Versleuteld tijdens transport (TLS 1.3) en in opslag.',
+    'Verwerkersovereenkomst, register van verwerkingsactiviteiten, procedure voor verzoeken van betrokkenen en bewaartermijnen. Versleuteld tijdens transport (TLS 1.3), in opslag en met een optionele post-kwantum end-to-end-kluis.',
   'home.sovereignty.lockin.title': 'Geen lock-in',
   'home.sovereignty.lockin.body':
     'Gebouwd op open standaarden: OIDC, JMAP, CalDAV, CardDAV en WebDAV. Je gegevens blijven overdraagbaar.',
@@ -109,23 +115,25 @@ export const nl: AppCatalog<typeof en> = {
     'Begin vandaag met je organisatie. Begeleide migratie vanuit Google Workspace of Microsoft 365.',
   'home.cta.primary': 'Mijn organisatie aanmaken',
   'home.cta.secondary': 'Neem contact op met sales',
+
+  // --- Rejilla de productos ----------------------------------------------
   'grid.discover': 'Ontdekken',
   'product.mail.blurb': 'Privé, Europese e-mail via JMAP — zonder trackers en zonder advertenties.',
   'product.drive.blurb': 'Bestanden en samenwerking, onder je eigen merk.',
-  'product.docs.blurb': "Documenten, spreadsheets en dia's met realtime samen bewerken.",
+  'product.docs.blurb':
+    'Samenwerkingsdocumenten met stijlen, tekeningen, verwijzingen en pdf-export.',
   'product.calendar.blurb': 'Een CalDAV-agenda die aansluit op de rest van de suite.',
   'product.contacts.blurb': 'CardDAV-contacten, gedeeld binnen je hele organisatie.',
   'product.notes.blurb':
-    'Notitieboeken waar alles in past: tekst, bestanden, afspraken, hele documenten.',
+    'Notitieboeken, dagboek, taken en tekenen met stylus — versleuteld en offline klaar.',
   'product.photos.blurb':
-    'Fotogalerij en -editor: je originelen in Drive, je bewerkingen als recept.',
-  'product.rooms.blurb': 'Kanalen, berichten en videogesprekken voor teams op één plek.',
+    'Fotogalerij en niet-destructieve afbeeldingseditor met lagen en vectoren.',
+  'product.rooms.blurb': 'Versleutelde kanalen, berichten en teamvideogesprekken op één plek.',
   'product.cast.blurb':
     'Video op aanvraag en livestreaming: uploaden, uitzenden en delen, in de EU.',
   'product.pages.blurb':
     'Websites en webwinkels voor je bedrijf, naar jouw wensen ontworpen en in de EU gepubliceerd.',
-  'product.bases.blurb':
-    'Gedeelde relationele tabellen voor klanten, bestellingen of voorraad, in de EU.',
+  'product.bases.blurb': 'Interactieve rapporten, externe gegevens en gedeelde tabellen, in de EU.',
   'product.cloud.blurb': 'Een platform voor deployment en beheerde data, in de EU.',
   'product.id.blurb': 'Eén identiteit (SSO + MFA) met Sytue ID.',
   'product.one.blurb':
@@ -138,6 +146,8 @@ export const nl: AppCatalog<typeof en> = {
   'product.console.blurb': 'Beheer van de organisatie: mensen, toegang, compliance en audit.',
   'product.erp.blurb':
     'Vierentwintig modules en een dubbele boekhouding die de database niet uit balans laat raken.',
+
+  // --- Fichas de producto -------------------------------------------------
   'productPage.back': 'De hele suite',
   'productPage.features': 'Alles wat {name} doet',
   'productPage.featuresPlanned': 'Wat {name} gaat doen',
@@ -152,49 +162,62 @@ export const nl: AppCatalog<typeof en> = {
     'Inbegrepen in Sytue One: één identiteit (Sytue ID) en één registratie geven toegang tot alle producten. Data 100% in de EU (Scaleway) en overdraagbaar via open standaarden.',
   'product.mail.tagline': 'Privé, Europese e-mail zonder trackers en zonder advertenties.',
   'product.mail.standard': 'JMAP (open standaard)',
-  'product.mail.p1': 'Een snelle inbox met gesprekken, labels, filters en zoeken.',
-  'product.mail.p2': 'Voeg bestanden direct toe vanuit Sytue Drive.',
-  'product.mail.p3': 'Maak van een e-mail een afspraak in Calendar.',
+  'product.mail.p1':
+    'Een snelle inbox met gesprekken, labels, filters, uitstellen en opgeslagen zoekopdrachten.',
+  'product.mail.p2': 'Koppel externe accounts (Gmail, Outlook, Yahoo, iCloud, IMAP en POP3).',
+  'product.mail.p3':
+    'Optionele post-kwantumversleutelde kluis, Drive-bijlagen en Calendar-koppelingen.',
   'product.mail.p4':
     'Versleuteld tijdens transport (TLS 1.3). De infrastructuur van Sytue staat in de EU. De locatie van externe diensten hangt af van hun aanbieder.',
   'product.drive.tagline': 'Je bestanden en samenwerking, onder het merk van je organisatie.',
   'product.drive.standard': 'WebDAV (open standaard)',
   'product.drive.p1':
     'Uploaden, ordenen en delen met gecontroleerde links (rechten en vervaldatum).',
-  'product.drive.p2': 'Voorbeeld van documenten en afbeeldingen direct op de pagina.',
-  'product.drive.p3': 'Als bijlage in Mail zonder het bestand te dupliceren.',
-  'product.drive.p4': "Opslag op basis van S3 in Europese regio's.",
-  'product.docs.tagline': "Documenten, spreadsheets en dia's met realtime samen bewerken.",
-  'product.docs.standard': 'Realtime samen bewerken',
-  'product.docs.p1': 'Schrijf samen, met live aanwezigheid en directe wijzigingen.',
-  'product.docs.p2': 'Spreadsheets met formules en voorwaardelijke opmaak.',
-  'product.docs.p3': 'Presentaties in je eigen huisstijl.',
-  'product.docs.p4': 'Alles opgeslagen in je Europese Drive.',
+  'product.drive.p2': 'Lokaal post-kwantumversleutelde kluis, ontgrendeld met je Sytue ID.',
+  'product.drive.p3': 'Koppel externe opslag: Google Drive, OneDrive, S3, WebDAV of je NAS.',
+  'product.drive.p4': "S3-opslag in Europese regio's, met ingebouwde viewers en pdf-hulpmiddelen.",
+  'product.docs.tagline':
+    'Documenten met realtime samen bewerken, volledige opmaaktools en open formaten.',
+  'product.docs.standard': 'ODF/OOXML-formaten en realtime samen bewerken',
+  'product.docs.p1':
+    'Schrijf samen, met live aanwezigheid, opmerkingen in gesprekken en wijzigingen bijhouden.',
+  'product.docs.p2': 'Eigen stijlen, paginasecties, vergelijkingen, tekeningen en verwijzingen.',
+  'product.docs.p3': "Organisatiesjablonen, merkthema's en toegankelijke export naar PDF/UA-1.",
+  'product.docs.p4': 'Open Word- en OpenDocument-bestanden; alles opgeslagen in je Europese Drive.',
   'product.calendar.tagline': 'Je agenda, verbonden met de rest van de suite.',
   'product.calendar.standard': 'CalDAV (open standaard)',
-  'product.calendar.p1': 'Dag-, week- en maandweergave.',
-  'product.calendar.p2': 'Terugkerende afspraken en herinneringen.',
-  'product.calendar.p3': 'Maak afspraken direct vanuit een e-mail in Mail.',
+  'product.calendar.p1':
+    'Dag-, meerdaagse, week-, maand- en agendaweergave met een tweede tijdzone.',
+  'product.calendar.p2':
+    'Terugkerende afspraken, conflictwaarschuwingen, gedeelde beschikbaarheid en native herinneringen.',
+  'product.calendar.p3': 'Maak afspraken direct vanuit een e-mail in Mail of vanuit een notitie.',
   'product.calendar.p4': 'Werkt met elke CalDAV-client.',
   'product.contacts.tagline': 'De contacten van je organisatie, gedeeld en overdraagbaar.',
   'product.contacts.standard': 'CardDAV (open standaard)',
-  'product.contacts.p1': 'Een gedeeld adresboek voor je hele organisatie.',
-  'product.contacts.p2': 'Importeren en exporteren in vCard.',
-  'product.contacts.p3': 'Dubbele contacten samenvoegen zonder gegevens te verliezen.',
+  'product.contacts.p1': 'Een gedeeld adresboek voor je hele organisatie, met recente interacties.',
+  'product.contacts.p2': 'Importeren en exporteren in vCard en CSV.',
+  'product.contacts.p3':
+    'Dubbele contacten samenvoegen zonder gegevensverlies en onvolledige kaarten opsporen.',
   'product.contacts.p4': 'Werkt met elke CardDAV-client.',
   'product.notes.tagline': 'Alles wat je wilt bewaren, op één plek en in eigen hand.',
   'product.notes.standard': 'Eigen model op open standaarden (eigen REST API)',
-  'product.notes.p1': 'Geneste notitieboeken, op een vrij canvas, in kolommen of als lijst.',
+  'product.notes.p1':
+    'Geneste notitieboeken, dagboek, gebundelde taken en vrije, kolom- of lijstweergave.',
   'product.notes.p2':
-    'Notities van elke soort: tekst, taken, links, bestanden, afspraken uit Calendar, documenten uit Docs.',
-  'product.notes.p3': 'End-to-end-versleuteling: de wachtwoordzin verlaat nooit je browser.',
-  'product.notes.p4': 'Jij bepaalt wat in de zoekresultaten komt — en wat nooit.',
+    'Blokkeneditor, tekenen met stylus en koppelingen naar Drive, Docus, Calendar, Rooms en andere notities.',
+  'product.notes.p3': 'End-to-end-versleuteling: je sleutel verlaat nooit je apparaat.',
+  'product.notes.p4':
+    'Offline vastleggen en volledige regie over wat in de zoekfunctie van de suite komt.',
   'product.rooms.tagline': 'Kanalen, berichten en videogesprekken voor teams, samengebracht.',
-  'product.rooms.standard': 'Realtime berichten en gesprekken',
-  'product.rooms.p1': 'Kanalen per team of project.',
-  'product.rooms.p2': 'Een videogesprek ingebouwd in elk kanaal.',
-  'product.rooms.p3': 'Vermeldingen en meldingen samengebracht in de hele suite.',
-  'product.rooms.p4': 'Doorzoekbare geschiedenis vanaf elke plek in Sytue One.',
+  'product.rooms.standard':
+    'End-to-end versleutelde berichten (Matrix) en WebRTC-gesprekken (LiveKit)',
+  'product.rooms.p1':
+    'End-to-end versleutelde kanalen, directe berichten en chats tussen organisaties.',
+  'product.rooms.p2': 'Videogesprekken en spraakberichten ingebouwd in elk kanaal.',
+  'product.rooms.p3':
+    'Vermeldingen, herinneringen, opgeslagen antwoorden en gebundelde suitemeldingen.',
+  'product.rooms.p4':
+    'Doorzoekbare geschiedenis, offline lezen en Drive-integratie in heel Sytue One.',
   'product.cloud.p4': 'Eigen domeinen met automatische TLS.',
   'product.cloud.p3': 'Beheerde S3-opslag en functies.',
   'product.cloud.p2': 'Postgres-database met automatische REST API.',
@@ -203,268 +226,438 @@ export const nl: AppCatalog<typeof en> = {
   'product.cloud.tagline': 'Je code live en je gegevens beheerd, in de Europese Unie.',
   'product.id.tagline': 'Eén identiteit voor de hele suite. SSO + MFA.',
   'product.id.standard': 'OpenID Connect / OAuth 2.0 (open standaard)',
-  'product.id.p1': 'Eenmalige aanmelding voor alle producten.',
-  'product.id.p2': 'MFA en passkeys (WebAuthn).',
-  'product.id.p3': 'Automatische provisioning (SCIM) vanuit je directory.',
-  'product.id.p4': 'Profiel en beveiliging op één plek.',
+  'product.id.p1':
+    'Eenmalige aanmelding voor alle producten — ontgrendelt ook de versleutelde kluis.',
+  'product.id.p2': 'Passkeys (WebAuthn), TOTP-MFA en aanmelden met geverifieerde mobiel.',
+  'product.id.p3': 'Automatische provisioning (SCIM) en SAML-federatie vanuit je directory.',
+  'product.id.p4': 'Profiel, sessies, zelfservice-gegevensexport en accountbeheer op één plek.',
   'product.one.tagline': 'Heel Sytue One op één klik afstand, via dezelfde voordeur.',
   'product.one.standard': 'Eén aanmelding (Sytue ID) voor de hele suite',
-  'product.one.p1': 'Een startscherm met al je apps en de apps die je organisatie koppelt.',
-  'product.one.p2': 'Zoeken in de hele suite (⌘K) vanaf elk scherm.',
+  'product.one.p1': 'Aanpasbaar startscherm met je apps, ongelezen aantallen en gekoppelde tools.',
+  'product.one.p2': 'Zoeken en opdrachtenpalet in de hele suite (⌘K) met filters en rekenmachine.',
   'product.one.p3':
-    'De agenda van vandaag en ongelezen e-mail op de voorpagina, naast wat recent is in de suite en je meldingen.',
-  'product.one.p4': 'Koppel je apparaten en download de native apps.',
+    'Vergaderingen van vandaag met deelnamelinks, ongelezen mail, wereldklokken, opslagmeter en recent werk.',
+  'product.one.p4': 'Native desktop- en mobiele apps die ook offline en zonder account werken.',
   'product.sheets.tagline': 'Cijfers die kloppen, in een spreadsheet die met je meewerkt.',
   'product.sheets.standard': 'ODF/OOXML-formaten en realtime samen bewerken',
-  'product.sheets.p1': 'Formules, voorwaardelijke opmaak en gegevensvalidatie.',
+  'product.sheets.p1': 'Ruim 850 formules, Namen beheren, Snelle analyse en formulecontrole.',
   'product.sheets.p2':
-    'Haal externe gegevens binnen en bevraag ze zonder de spreadsheet te verlaten.',
-  'product.sheets.p3': 'Grafieken, sparklines, slicers en gegevenstabellen.',
-  'product.sheets.p4': 'Exporteren naar ODS en XLSX; Excel-bestanden openen.',
+    "Haal externe gegevens binnen en transformeer ze uit SQL-databases, API's en Sytue Dashboards.",
+  'product.sheets.p3':
+    'Geavanceerde draaitabellen, tijdlijnen, slicers en meer dan 15 grafiektypen.',
+  'product.sheets.p4': 'Exporteren naar ODS, XLSX en PDF; Excel-bestanden openen.',
   'product.slides.tagline': 'Vertel het verhaal; de dia houdt het tempo bij.',
   'product.slides.standard': 'ODF/OOXML-formaten en realtime samen bewerken',
-  'product.slides.p1': "Presentatiethema's in de huisstijl van je organisatie.",
-  'product.slides.p2': 'Presentatorweergave met notities en de volgende dia.',
-  'product.slides.p3': 'Afbeeldingen, vormen, grafieken en SmartArt.',
+  'product.slides.p1':
+    "Eigen thema's, indelingen en diamodellen in de huisstijl van je organisatie.",
+  'product.slides.p2':
+    'Presentatorweergave met notities, laseraanwijzer, live pen en uitzenden via Cast.',
+  'product.slides.p3':
+    '62 vormen, vectorvormen samenvoegen, effecten, grafieken, SmartArt en vergelijkingen.',
   'product.slides.p4': 'Exporteren naar ODP, PPTX en PDF; PowerPoint-bestanden openen.',
-  'product.pdf.tagline': 'PDF van begin tot eind, in je browser.',
-  'product.pdf.standard': 'PDF (ISO 32000) met standaard annotaties en formulieren',
-  'product.pdf.p1': 'Markeren, onderstrepen, opmerkingen plaatsen en tekenen op het document.',
-  'product.pdf.p2': 'Formulieren: velden invullen of zelf formulieren maken.',
-  'product.pdf.p3': 'Samenvoegen, uitnemen, draaien, nummeren en watermerken.',
+  'product.pdf.tagline': 'PDF van begin tot eind, in je browser en native apps.',
+  'product.pdf.standard':
+    'PDF (ISO 32000) met standaard annotaties, formulieren en eIDAS-handtekeningen',
+  'product.pdf.p1': 'Lees prettig, markeer, reageer, teken, meet en vergelijk documenten.',
+  'product.pdf.p2':
+    'Onderteken met je certificaat, vraag externe handtekeningen aan en controleer intrekking.',
+  'product.pdf.p3':
+    'Visuele paginabeheerder: samenvoegen, splitsen, tussenvoegen, boekje, bijsnijden en watermerk.',
   'product.pdf.p4':
-    'Handtekeningenpaneel, permanent zwartlakken en documenten met wachtwoordbeveiliging.',
+    'Formulieren, permanent zwartlakken, OCR, wachtwoorden en volledige kluisondersteuning op het apparaat.',
   'product.console.tagline': 'Beheer de suite zonder één scherm te verlaten.',
   'product.console.standard': 'SCIM, SAML en OpenID Connect (open standaarden)',
-  'product.console.p1': 'Gebruikers, groepen (ook dynamische) en rollen.',
-  'product.console.p2': 'SSO met je provider en provisioning via SCIM.',
+  'product.console.p1':
+    'Gebruikers, statische en dynamische groepen, rollen en ERP-rechten per module.',
+  'product.console.p2': 'SSO met je provider, SCIM-provisioning en beleid voor externe toegang.',
   'product.console.p3':
-    'Regels voor voorwaardelijke toegang, apparaten en bevoorrechte toegang met goedkeuring.',
+    'Regels voor voorwaardelijke toegang, vertrouwde apparaten en bevoorrechte toegang met goedkeuring.',
   'product.console.p4':
-    'Auditlog die je naar je SIEM kunt exporteren, en juridische bewaarplichten.',
+    'AVG-privacyregister, juridische bewaarplichten en auditlog exporteerbaar naar je SIEM.',
   'product.erp.tagline': 'De hele ERP, met de modelcatalogus als gegevensbestand.',
   'product.erp.standard': 'Dubbel boekhouden, een JSON-modelcatalogus en één REST API',
   'product.erp.p1':
     'Vierentwintig modules en zesendertig modellen: contacten, verkoop, inkoop, voorraad, productie, facturering, boekhouding, projecten en HR.',
   'product.erp.p2':
-    'Een module toevoegen betekent een JSON-bestand schrijven: geen migratie, geen nieuwe route en geen werk aan de interface.',
+    'VERI*FACTU-keten, Facturae- en UBL-e-facturen, Norma 43-bankimport en ingebouwd kassasysteem (POS).',
   'product.erp.p3':
     'Bedragen worden in hele centen opgeslagen, nooit als drijvende komma, en de database bewaakt de balans.',
   'product.erp.p4':
     'Geboekte posten zijn onaantastbaar: je corrigeert ze met een nieuwe post, en dat onderscheidt een grootboek van een spreadsheet.',
   'product.one.f1':
-    'Een startscherm met de apps van de suite en de apps van derden die je organisatie koppelt.',
+    'Een aanpasbaar startscherm met alle suite-apps (volgorde wijzigen, verbergen, ongelezen badges) en tools van derden die je organisatie koppelt.',
   'product.one.f2':
-    'Snelle acties: e-mail schrijven, nieuw document, uploaden naar Drive, afspraak maken.',
-  'product.one.f3': 'Recent in de suite: de laatste items uit Drive, Docus, Mail of Rooms.',
-  'product.one.f4': 'Algemeen zoeken met ⌘K of Ctrl K, met resultaten uit alle apps.',
-  'product.one.f5': 'Meldingencentrum en aanwezigheid gedeeld in de hele suite.',
+    'Snelle acties: e-mail schrijven, nieuw document, uploaden naar Drive, afspraak, contact, notitie of kanaal maken.',
+  'product.one.f3':
+    'Voorpagina met vergaderingen om deel te nemen, afteller, agenda van morgen en deze week, ongelezen mail, wereldklokken en opslaggebruik.',
+  'product.one.f4':
+    'Algemeen zoeken en opdrachtenpalet (⌘K / Ctrl+K) met app- en datumfilters, recente zoekopdrachten, portaalopdrachten en ingebouwde rekenmachine.',
+  'product.one.f5':
+    'Recente activiteit in de hele suite met vastpinnen en verwijderen, plus zoeken en filteren in Activiteit.',
   'product.one.f6':
+    'Meldingencentrum gedeeld over al je organisaties, met zoeken, groeperen van dubbele meldingen, in bulk als gelezen markeren en status met vervaltijd.',
+  'product.one.f7':
+    'Zelfservice-assistent “Breng je gegevens mee” om e-mail, bestanden, agenda en contacten te importeren uit Google Workspace of Microsoft 365.',
+  'product.one.f8':
+    'Eén keer inloggen ontgrendelt de post-kwantumversleutelde kluis in Drive, Mail, Photos, Notepads en Rooms.',
+  'product.one.f9':
     'Koppel je apparaten: een profiel voor iPhone en Mac, Android en desktop, in twee stappen.',
-  'product.one.f7': 'Downloads van de native desktop- en mobiele apps.',
-  'product.one.f8': 'Een welkomstassistent die de organisatie zonder handleidingen klaarzet.',
-  'product.mail.f1': 'Gesprekken met lezen, beantwoorden en doorsturen in één klik.',
+  'product.one.f10':
+    'Native desktop- en mobiele apps met interactieve systeemwidgets, automatische updates en volledig offline gebruik zonder account.',
+  'product.one.f11': 'Een welkomstassistent die de organisatie zonder handleidingen klaarzet.',
+  'product.mail.f1':
+    'Gespreksdraden met lezen, beantwoorden, doorsturen als bijlage, zoeken binnen het gesprek en het hele gesprek afdrukken.',
   'product.mail.f2':
-    'Mappen, gekleurde labels en zoeken met operatoren (from:, has:attachment, is:unread…).',
+    'Mappen, gekleurde labels, belangrijke afzenders, recente en opgeslagen zoekopdrachten, en operatoren (from:, has:attachment, is:unread…).',
   'product.mail.f3':
-    'Automatische regels die e-mail bij binnenkomst archiveren, labelen of verplaatsen.',
-  'product.mail.f4': 'Gepland verzenden en “Verzenden ongedaan maken”.',
-  'product.mail.f5': 'Handtekeningen, afzenderaliassen en een automatisch afwezigheidsbericht.',
+    'Automatische regels bij binnenkomst of op bestaande mail, uitstellen, gesprekken dempen, vastpinnen en opvolgherinneringen.',
+  'product.mail.f4':
+    'Gepland verzenden (inclusief nu verzenden), “Verzenden ongedaan maken”, verzenden en archiveren, en offline verzendwachtrij.',
+  'product.mail.f5':
+    'Meerdere handtekeningen, opgeslagen antwoordsjablonen, afzenderaliassen en een automatisch afwezigheidsbericht.',
   'product.mail.f6': 'Gedeelde en gedelegeerde postvakken met lees- en verzendrechten.',
-  'product.mail.f7': 'Opmaakeditor met bijlagen uit Sytue Drive zonder bestanden te dupliceren.',
+  'product.mail.f7':
+    "Opmaakeditor met Drive-bijlagen zonder bestanden te dupliceren, foto's verkleinen, slepen en waarschuwing voor externe ontvangers.",
   'product.mail.f8':
-    'Externe inhoud standaard geblokkeerd: niemand komt te weten wanneer je een e-mail opent.',
+    'Externe inhoud standaard geblokkeerd, trackerteller, waarschuwing bij misleidende links en met één klik uitschrijven van mailinglijsten.',
   'product.mail.f9':
-    'Ondertekende e-mail (PGP en S/MIME) herkend en gemarkeerd; TLS tijdens transport.',
+    'Afzenderverificatie (SPF, DKIM, DMARC) en ondertekende mail (PGP en S/MIME) gecontroleerd en gemarkeerd; weergave van ruwe headers en originele .eml.',
   'product.mail.f10':
-    'Ook toegang via Thunderbird, Outlook, Apple Mail of je telefoon, met app-wachtwoorden.',
+    'Optioneel postvak in de post-kwantumversleutelde kluis met volledige zoekoperatoren, regels en Drive-integratie.',
   'product.mail.f11':
-    'Ontvangers als chips met het adresboek van Contacts op één klik, en een waarschuwing als je “bijgevoegd” schrijft zonder iets bij te voegen.',
+    'Externe accounts binnen Mail: koppel Gmail, Outlook, Yahoo, iCloud, IMAP en POP3 naast je Sytue-postvak.',
   'product.mail.f12':
-    'Regels direct vanuit een geopende e-mail, de prullenbak in één keer legen, en sneltoetsen met “?”.',
-  'product.drive.f1': 'Mijn drive, teamdrives, gedeeld met mij, recent, favorieten en prullenbak.',
+    'Ook toegang via Thunderbird, Outlook, Apple Mail of je telefoon, met app-wachtwoorden.',
+  'product.mail.f13':
+    'Direct voorbeeld van bijlagen zonder downloaden, alle bijlagen als ZIP downloaden en verificatiecodes met één klik kopiëren.',
+  'product.mail.f14':
+    'Ontvangers als chips met Contacts op één klik, automatisch BCC bij veel ontvangers en een waarschuwing als je “bijgevoegd” schrijft zonder bijlage.',
+  'product.mail.f15':
+    'Opgeruimde inbox: alle mail van een afzender opschonen, zien wat de meeste ruimte inneemt en in bulk verplaatsen of downloaden.',
+  'product.mail.f16':
+    'Regels direct vanuit een geopende e-mail, de prullenbak in één keer legen, compacte lijstweergave en sneltoetsen met “?”.',
+  'product.drive.f1':
+    'Mijn drive, teamdrives, gedeeld met mij, vastgezette mappen, recent, favorieten en doorzoekbare prullenbak met bulkherstel.',
   'product.drive.f2':
-    'Slepen om te uploaden; mappen, verplaatsen, kopiëren, hernoemen en meervoudige selectie.',
+    'Slepen of plakken om te uploaden, conflictmeldingen, uploads annuleren, verplaatsen/hernoemen ongedaan maken en bulkacties voor hernoemen, sterren of mappen.',
   'product.drive.f3':
-    'Deellinks met twee niveaus (bekijken of bewerken), wachtwoord en vervaldatum.',
-  'product.drive.f4': 'Versiegeschiedenis met herstel.',
-  'product.drive.f5': "Voorbeeld van documenten, afbeeldingen en pdf's zonder te downloaden.",
+    'Deellinks met twee niveaus (bekijken of bewerken), wachtwoord en vervaldatum, plus gevoeligheidslabels die openbare links blokkeren waar ze niet horen.',
+  'product.drive.f4': 'Versiegeschiedenis met herstel en versies naast elkaar vergelijken.',
+  'product.drive.f5':
+    "Ingebouwde viewers zonder downloaden: afbeeldingen met zoom, draaien en diavoorstelling, opgemaakte Markdown, CSV-tabellen, pdf's en ZIP-voorbeeld/uitpakken.",
   'product.drive.f6':
-    "Kantoordocumenten openen en bewerken in Docus, Calcus en Diapos; pdf's in CertiPDF.",
-  'product.drive.f7': 'Gevoeligheidslabels die openbare links blokkeren waar ze niet horen.',
+    'Platte-tekstbestanden direct aanmaken en bewerken, of kantoordocumenten openen in Docus, Calcus, Diapos en CertiPDF.',
+  'product.drive.f7':
+    "Orden pdf-pagina's direct vanuit Drive: selecteren, herschikken, verwijderen, draaien, nummeren, watermerk, kop- en voetteksten.",
   'product.drive.f8':
-    'Delen in een Rooms-kanaal of als bijlage in Mail zonder het bestand te dupliceren.',
-  'product.drive.f9': 'WebDAV-toegang en een desktopclient om je bestanden op je computer te zien.',
-  'product.drive.f10': "S3-opslag in Europese regio's, met je quotum altijd in beeld.",
+    'Lokaal post-kwantumversleutelde kluis (age-MLKEM768-X25519), eenmaal ontgrendeld met Sytue ID en gedeeld in de hele suite.',
+  'product.drive.f9':
+    'Koppel je eigen opslag: Google Drive, Microsoft OneDrive, S3-buckets, WebDAV of een lokale NAS via een Sytue-tunnel.',
+  'product.drive.f10':
+    'Opslaghulpmiddelen: filteren op bestandstype, mapgroottes, dubbele bestanden opsporen, grootverbruikers bekijken en mapoverzicht als CSV exporteren.',
+  'product.drive.f11':
+    'Deel naar een Rooms-kanaal, voeg toe in Mail zonder het bestand te dupliceren of kopieer een video rechtstreeks naar Sytue Cast.',
+  'product.drive.f12':
+    'WebDAV-toegang en een native desktopclient geïntegreerd in de bestandsbeheerder van je systeem.',
+  'product.drive.f13': "S3-opslag in Europese regio's, met je quotum altijd in beeld.",
+  'product.drive.f14': 'Offline wachtrij in de native app en zoeken vanuit de hele suite.',
   'product.docs.f1':
-    'Realtime samen bewerken, met aanwezigheid en zonder elkaar in de weg te zitten.',
+    'Realtime samen bewerken met live aanwezigheid, paneel Activiteit en directe spraak- of videogesprekken vanuit het document.',
   'product.docs.f2':
-    'Een lint met tabbladen: Start, Invoegen, Verwijzingen, Verzendlijsten en Controleren.',
+    'Een lint met tabbladen: Start, Invoegen, Indeling, Verwijzingen, Verzendlijsten en Controleren.',
   'product.docs.f3':
-    'Tabellen, afbeeldingen, vormen, SmartArt, grafieken, symbolen en watermerken.',
-  'product.docs.f4': 'Verwijzingen: inhoudsopgave, voetnoten, citaten en bibliografie.',
-  'product.docs.f5': 'Verzendlijsten: samenvoegen voor brieven en etiketten.',
-  'product.docs.f6': 'Opmerkingen in gesprekken, wijzigingen controleren en versies.',
+    'Eigen alinea- en tekenstijlen, kleinkapitaal, tekenafstand, randen en arcering, onderstrepingsstijlen, dubbele doorhaling en teksteffecten.',
+  'product.docs.f4':
+    "Volledige pagina-indeling: secties met eigen papierformaat en marges, kop- en voetteksten voor eerste en even pagina's, voorbladen, initiaal, regelnummers, automatisch afbreken en opmaaktekens (¶).",
+  'product.docs.f5':
+    'Vectortekeneditor, 62 Office-vormen (28 met gele verstelgrepen en kleurverlopen), SmartArt, grafieken, tekstvakken met tekstomloop en helderheid/contrast/herkleuren voor afbeeldingen.',
+  'product.docs.f6':
+    'Tabellen met galerie van 24 stijlen, sorteren, conversie tussen tekst en tabel, plus ingesloten Power BI-rapporten.',
   'product.docs.f7':
-    'Optionele AI-assistent om te herschrijven, vertalen of samenvatten, alleen als je organisatie die inschakelt.',
-  'product.docs.f8': 'Exporteren naar ODT, DOCX en PDF; Word-bestanden openen vanuit Drive.',
-  'product.docs.f9': 'Kop- en voetteksten, paginanummering en herbruikbare blokken.',
-  'product.docs.f10': 'Automatisch opslaan in je Europese Drive, met geschiedenis.',
+    'Vergelijkingseditor, bladwijzers, interne links, inklapbaar overzicht, inhouds-, figuren- en tabellenlijsten, voetnoten en citaten in MLA, Chicago, ISO 690 en IEEE.',
+  'product.docs.f8': 'Verzendlijsten: gegevens samenvoegen voor brieven, enveloppen en etiketten.',
+  'product.docs.f9':
+    'Opmerkingen in gesprekken, wijzigingen bijhouden, twee versies naast elkaar vergelijken en secties per persoon beveiligen.',
+  'product.docs.f10':
+    'Schrijf- en toegankelijkheidshulpmiddelen: zoeken en vervangen met regex, autocorrectie, woorddoel, leesbaarheidsscore, focusmodus, voorlezen en toegankelijkheidscontrole.',
   'product.docs.f11':
-    'Downloaden vanaf de voorpagina als PDF, HTML, Markdown, OpenDocument of Microsoft Office.',
-  'product.sheets.f1': 'Formules met contextuele hulp en directe herberekening.',
+    "Organisatiesjablonen met versiebeheer, herbruikbare blokken, merkthema's die met één klik vernieuwen en openbare links met wachtwoord en vervaldatum.",
+  'product.docs.f12':
+    'Optionele AI-assistent om te herschrijven, vertalen of samenvatten, alleen als je organisatie die inschakelt.',
+  'product.docs.f13':
+    'Exporteren naar ODT, DOCX, toegankelijke PDF/UA-1, HTML en Markdown; Word- en OpenDocument-bestanden openen vanuit Drive.',
+  'product.docs.f14': 'Kop- en voetteksten, aangepaste paginanummering, symbolen en watermerken.',
+  'product.docs.f15': 'Automatisch opslaan in je Europese Drive, met volledige versiegeschiedenis.',
+  'product.sheets.f1':
+    'Ruim 850 formules met contextuele hulp, directe herberekening en Namen beheren (per werkmap of werkblad).',
   'product.sheets.f2':
-    'Voorwaardelijke opmaak, gegevensvalidatie en getalnotatie per landinstelling.',
-  'product.sheets.f3': 'Grafieken van diverse soorten, sparklines en slicers.',
-  'product.sheets.f4': 'Gegevenstabellen met totalen en sorteren; draaitabel.',
-  'product.sheets.f5': 'Externe gegevens: koppel een bron en bevraag die vanuit de spreadsheet.',
-  'product.sheets.f6': 'Oplosser om de waarde te vinden die een doel haalt.',
-  'product.sheets.f7': "Macro's om terugkerende taken te automatiseren.",
-  'product.sheets.f8': 'Realtime samenwerken met aanwezigheid en opmerkingen.',
-  'product.sheets.f9': 'Filters, slicers en zoeken in de spreadsheet.',
-  'product.sheets.f10': 'Exporteren naar ODS, XLSX en PDF; Excel-bestanden openen vanuit Drive.',
-  'product.slides.f1': "Thema's en paletten in lijn met de huisstijl van je organisatie.",
+    'Formulecontrole: formules tonen, voorgangers en afhankelijken traceren, stapsgewijs evalueren, Controlevenster, vensters splitsen en Ga naar speciaal.',
+  'product.sheets.f3':
+    'Opmaak: celstijlen, voorwaardelijke opmaak (gemiddelden, datums, pictogrammen, balken), dubbele en boekhoudkundige onderstreping, tekstdraaiing, passend verkleinen en regionale getalnotaties.',
+  'product.sheets.f4':
+    'Gegevenshulpmiddelen: Snelle analyse (Ctrl+Q), Snel aanvullen op voorbeeld, reeksen, Prognoseblad, Consolideren, kolomstatistieken, selectievakjes en gegevensvalidatie.',
+  'product.sheets.f5':
+    'Persoonlijke benoemde filterweergaven, geavanceerd filter op criteria, meervoudig sorteren en sorteren of filteren op kleur of pictogram.',
+  'product.sheets.f6':
+    'Grafieken en visuals: waterval, histogram, Pareto, trechter, boxplot, treemap, sunburst, bellen, koers, draaigrafieken, sparklines, trendlijnen, foutbalken en secundaire assen.',
+  'product.sheets.f7':
+    'Draaitabellen met berekende velden en items, groeperen, verschillen, rangschikkingen, tijdlijnen, slicers en inzoomen op details.',
+  'product.sheets.f8':
+    "Externe gegevens: haal gegevens binnen, transformeer ze stap voor stap en vernieuw ze uit PostgreSQL, MySQL, MariaDB, SQL Server, REST API's en Sytue Dashboards.",
+  'product.sheets.f9':
+    "Oplosser om de waarde te vinden die een doel haalt, plus gebruikersscripts en macro's.",
+  'product.sheets.f10':
+    'Vormen en afbeeldingen op het werkblad: 62 Office-vormen met gele grepen, kleurverlopen, weerspiegeling, gloed, schuine kant en afbeeldingsaanpassingen.',
+  'product.sheets.f11':
+    'Beveiligde werkbladen met bewerkbare bereiken per gebruiker, opmerkingen gekoppeld aan cellen en realtime samenwerking met aanwezigheid.',
+  'product.sheets.f12':
+    "Afdrukinstellingen: afdrukbereik, herhalende titelrijen/-kolommen, marges, papierformaat en schalen op pagina's.",
+  'product.sheets.f13':
+    'Zoeken in de hele werkmap, markering van actieve rij en kolom, en werkbladen verbergen of tonen.',
+  'product.sheets.f14':
+    'Exporteren naar ODS, XLSX en PDF; Excel- en Calc-bestanden openen vanuit Drive.',
+  'product.slides.f1':
+    "Eigen thema's en paletten in de huisstijl van je organisatie, aangepaste dia-indelingen, diamodel bewerken en contrastwaarschuwingen.",
   'product.slides.f2':
-    'Een canvas met vormen, afbeeldingen, grafieken, SmartArt en verbindingslijnen.',
-  'product.slides.f3': 'Presenteren op volledig scherm met presentatorweergave en notities.',
-  'product.slides.f4': 'Realtime samenwerken met aanwezigheid en opmerkingen.',
-  'product.slides.f5': "Dia's met achtergronden, posters en indelingen.",
-  'product.slides.f6': 'Exporteren naar ODP, PPTX en PDF.',
-  'product.slides.f7': 'PowerPoint-bestanden openen vanuit Drive.',
-  'product.slides.f8': 'Automatisch opslaan met versies.',
+    '62 Office-vormen met gele grepen, vormen samenvoegen en uit de hand tekenen, kleurverlopen, SmartArt, grafieken, verbindingslijnen en vergelijkingen.',
+  'product.slides.f3':
+    'Visuele effecten op vormen, afbeeldingen en tekst: buiten- en binnenschaduw, gloed, zachte randen, weerspiegeling, schuine kant, teksteffecten, bijsnijden/vervangen en helderheid/contrast/herkleuren.',
+  'product.slides.f4':
+    "Tabelgalerie met 24 stijlen, benoemde secties in de filmstrip, overzichtsweergave en dia's met secties en opmerkingen uit andere presentaties hergebruiken.",
+  'product.slides.f5':
+    'Ingesloten video en audio met bijsnijden in de app, meertalige WebVTT-ondertiteling en gesproken toelichting per dia.',
+  'product.slides.f6':
+    'Presenteren op volledig scherm met presentatorweergave, timerpauze, laseraanwijzer (L), live pen en gum (D/E) en diaraster (G).',
+  'product.slides.f7':
+    'Aangepaste diavoorstellingen, tijdsinstellingen oefenen, animaties en overgangen (vegen, bedekken, onthullen, splitsen, kader) met duur en vertraging.',
+  'product.slides.f8':
+    'Live presenteren via Sytue Cast, met geplande uitzending en synchronisatie van de actieve dia.',
+  'product.slides.f9':
+    'Realtime samenwerken met aanwezigheid, opmerkingen gekoppeld aan de dia, ongedaan maken/opnieuw voor de hele presentatie en direct bellen vanuit de presentatie.',
+  'product.slides.f10':
+    "Beveilig dia's, objecten of het diamodel tegen bewerkingen, met of zonder wachtwoord.",
+  'product.slides.f11':
+    "Toegankelijkheidscontrole voor dia's en diamodel, zoeken en vervangen in sprekersnotities en hand-outs of notitiepagina's afdrukken.",
+  'product.slides.f12':
+    'Exporteren naar ODP, PPTX en PDF; PowerPoint- en Impress-bestanden openen vanuit Drive.',
+  'product.slides.f13': 'Automatisch opslaan met volledige versiegeschiedenis.',
   'product.pdf.f1':
-    'Een snelle viewer met overzicht, miniaturen, zoeken en zoomen op pagina of breedte.',
+    'Snelle viewer met overzicht, miniaturen, gemarkeerd zoeken, terug naar vorige plek, verderlezen waar je bleef, donker- en sepiapapier, automatisch scrollen en presentatiemodus.',
   'product.pdf.f2':
-    'Annotaties: markeren, onderstrepen, doorhalen, opmerkingen, tekenen, vormen, pijlen en stempels.',
-  'product.pdf.f3': 'Tekstvakken, metingen en momentopnamen van gebieden.',
-  'product.pdf.f4': 'Formulieren: bestaande velden invullen of eigen velden toevoegen.',
-  'product.pdf.f5': 'Paneel voor het ondertekenen van documenten.',
+    'Annotaties: markeren, onderstrepen, doorhalen, opmerkingen in gesprekken, uit de hand tekenen, vormen, pijlen, eigen stempels en regelaars voor lijn, vulling en dekking.',
+  'product.pdf.f3':
+    'Tekstvakken, afstands- en oppervlaktemetingen, gebiedsuitsneden en afbeeldingen uitnemen.',
+  'product.pdf.f4': 'Formulieren: bestaande velden invullen of eigen velden maken en bewerken.',
+  'product.pdf.f5':
+    'Digitale handtekeningen: onderteken met je systeemcertificaat (inclusief gekwalificeerde zegels) en vraag handtekeningen aan binnen of buiten je organisatie.',
   'product.pdf.f6':
-    'Permanent zwartlakken: wat je markeert, verdwijnt uit het bestand, niet alleen uit beeld.',
+    'Paneel voor handtekeningcontrole met optionele OCSP/CRL-intrekkingscontrole en ondersteuning voor de EU-vertrouwenslijst.',
   'product.pdf.f7':
-    "Pagina's: samenvoegen, uitnemen, verwijderen, draaien, nummeren (ook Bates), kop- en voetteksten.",
-  'product.pdf.f8': 'Watermerk, achtergrond en bewerkbare metadata.',
-  'product.pdf.f9': 'Documenten en rechten met wachtwoordbeveiliging.',
-  'product.pdf.f10': 'Voorlezen en opmerkingen in gesprekken.',
+    'Permanent zwartlakken: wat je markeert verdwijnt uit het bestand zelf, niet alleen uit beeld.',
+  'product.pdf.f8':
+    "Visuele paginabeheerder: samenvoegen, splitsen in bestanden, uitnemen, verwijderen, herschikken, draaien, tussenvoegen, dubbele pagina's splitsen, meerdere per vel en boekje.",
+  'product.pdf.f9':
+    'Visueel bijsnijden of witte marges automatisch wegsnijden, paginanummering (ook Bates), kop- en voetteksten, watermerken, achtergronden en bewerkbare metadata.',
+  'product.pdf.f10':
+    "Twee pdf's naast elkaar vergelijken en geselecteerde pagina's gericht afdrukken.",
+  'product.pdf.f11':
+    "OCR-tekstlaag om gescande pdf's doorzoekbaar te maken (wanneer je organisatie Sytue AI inschakelt).",
+  'product.pdf.f12': 'Documenten met wachtwoordbeveiliging en verfijnde rechten.',
+  'product.pdf.f13': 'Voorlezen met stembediening en recente bewerkingen ongedaan maken.',
+  'product.pdf.f14':
+    "Volledige ondersteuning op het apparaat voor pdf's in je versleutelde Drive-kluis: beveiligen, zwartlakken, ondertekenen, vergelijken en certificeren zonder dat ze je apparaat verlaten.",
   'product.calendar.f1':
-    'Maand-, week-, dag- en agendaweergave, met een minikalender en “Vandaag”.',
-  'product.calendar.f2':
-    'Dagelijkse, wekelijkse of maandelijkse herhaling met einde; alleen deze, deze en volgende, of alle bewerken.',
-  'product.calendar.f3': 'Herinneringen per afspraak en meldingen binnen de suite.',
-  'product.calendar.f4': 'Uitnodigingen met antwoord (ik kom, misschien, nee) en opvolging.',
-  'product.calendar.f5': '“Tijd zoeken” die vrij is voor alle deelnemers.',
-  'product.calendar.f6': 'Te reserveren ruimtes en middelen met beschikbaarheid.',
-  'product.calendar.f7': "Gedeelde agenda's met rechten, en de agenda's die anderen met je delen.",
-  'product.calendar.f8': "Abonneren op externe agenda's (ICS) en meerdere agenda's met kleurcodes.",
-  'product.calendar.f9': 'Een afspraak maken vanuit een bericht in Mail of vanuit een notitie.',
-  'product.calendar.f10': 'Werkt met elke CalDAV-client: Apple Calendar, Thunderbird en meer.',
+    'Maand-, week-, 2-tot-6-daagse, dag- en agendaweergave, met afspraakstippen in de minikalender, “Vandaag”, 12/24-uursnotatie, instelbare eerste weekdag en automatische live verversing.',
+  'product.calendar.f2': 'Tweede tijdzone naast je hoofdschema weergegeven.',
+  'product.calendar.f3':
+    'Flexibele herhaling (dagelijks, wekelijks, maandelijks elke N of op positie in de maand); bewerk alleen deze, deze en volgende, of alle.',
+  'product.calendar.f4':
+    "Herinneringen per afspraak met uitstellen, directe knop “Deelnemen aan vergadering” en native systeemmeldingen die ook afgaan als de app gesloten is (ook bij gedeelde agenda's).",
+  'product.calendar.f5':
+    'Uitnodigingen met antwoorden (ik ga, misschien, nee), meerdere deelnemers plakken met aanvullen uit Contacts en geweigerde afspraken verbergen.',
+  'product.calendar.f6':
+    '“Tijd zoeken” die vrij is voor alle deelnemers, beschikbaar/bezet-status, conflictwaarschuwingen en deelbare beschikbaarheid.',
+  'product.calendar.f7': 'Te reserveren ruimtes en middelen met realtime beschikbaarheid.',
+  'product.calendar.f8':
+    "Gedeelde agenda's met rechten, agendasets, standaardagenda en agenda's die anderen met je delen.",
+  'product.calendar.f9':
+    "Abonneren op externe agenda's (ICS), .ics-bestanden importeren, meerdere kleurgecodeerde agenda's en aparte kleuren per afspraak.",
+  'product.calendar.f10':
+    'Afspraaksjablonen, snel aanmaken, snelle duurkeuzes, klikbare links en afspraken rechtstreeks vanuit Mail of Notepads maken.',
   'product.calendar.f11':
-    'Een afspraak dupliceren of naar je agenda kopiëren, en downloaden als .ics voor iedereen buiten Sytue.',
-  'product.contacts.f1': 'Adresboeken, waaronder het gedeelde adresboek van je organisatie.',
+    'Dupliceer een afspraak of kopieer die naar een andere dag of agenda, en exporteer als .ics of naar je systeemagenda.',
+  'product.calendar.f12': 'Druk je agenda af of sla die op als pdf.',
+  'product.calendar.f13': 'Werkt met elke CalDAV-client: Apple Calendar, Thunderbird en meer.',
+  'product.calendar.f14': 'Offline wachtrij en native agendawidgets op desktop en mobiel.',
+  'product.contacts.f1':
+    'Adresboeken, waaronder de gedeelde directory van je organisatie en groeperen per organisatie.',
   'product.contacts.f2':
-    'Een volledige kaart: telefoonnummers, e-mails, adressen, organisatie, verjaardag, notities en foto.',
-  'product.contacts.f3': 'Labels en favorieten om te groeperen en te vinden.',
-  'product.contacts.f4': 'Dubbele contacten opsporen en samenvoegen zonder gegevens te verliezen.',
-  'product.contacts.f5': 'vCard en CSV importeren en exporteren; één contact exporteren.',
-  'product.contacts.f6': 'Bulkacties en een prullenbak met herstel.',
-  'product.contacts.f7': 'Direct zoeken en automatisch aanvullen tijdens het typen in Mail.',
-  'product.contacts.f8': 'Werkt met elke CardDAV-client.',
-  'product.contacts.f9':
-    'Aankomende verjaardagen uit je adresboek, met die van deze maand gemarkeerd.',
+    'Een volledige kaart: telefoonnummers, e-mails, adressen, organisatie, verjaardag, jubilea, snelle notities met datum, relaties en foto.',
+  'product.contacts.f3':
+    "Paneel met recente interacties: je laatste e-mails en Calendar-afspraken met die persoon, plus collega's uit dezelfde organisatie.",
+  'product.contacts.f4':
+    'Labels (direct aan te maken bij het taggen), favorieten en recent bekeken contacten.',
+  'product.contacts.f5':
+    'Dubbele contacten opsporen en samenvoegen zonder gegevensverlies, waarschuwing bij aanmaken als iemand al bestaat en filter voor onvolledige kaarten.',
+  'product.contacts.f6':
+    'vCard en CSV importeren en exporteren; dupliceren, kaart of link kopiëren, delen per e-mail of één contact exporteren.',
+  'product.contacts.f7':
+    'Bulkacties: e-mails kopiëren, telefoonnummers bekijken of een vergadering plannen voor een selectie, plus prullenbak met volledig herstel.',
+  'product.contacts.f8':
+    'Direct zoeken met operatoren, sorteren op achternaam en automatisch aanvullen tijdens het typen in Mail en Calendar.',
+  'product.contacts.f9': 'Werkt met elke CardDAV-client.',
   'product.contacts.f10':
-    'Een vergadering plannen met een contact of het e-mailadres van het contact kopiëren zonder de kaart te verlaten.',
+    'Aankomende verjaardagen en jubilea uit je adresboek, met één klik toe te voegen aan Calendar.',
+  'product.contacts.f11':
+    'Start een vergadering, stuur een sms of kopieer een e-mailadres zonder de kaart te verlaten.',
+  'product.contacts.f12': 'Klikbare relaties die de gekoppelde contactkaart direct openen.',
+  'product.contacts.f13':
+    'Offline beschikbaar op desktop en mobiel, met optionele synchronisatie met Sytue.',
   'product.notes.f1':
-    'Geneste notitieboeken met pictogram en kleur; drie indelingen: vrij, kolommen en lijst.',
+    'Geneste notitieboeken met pictogram, kleur, favorieten en archief; vier weergaven: vrij canvas, kolommen, lijst en labelbord.',
   'product.notes.f2':
-    'Twaalf soorten notities: tekst, taken, links, kleur, afbeelding en verwijzingen naar Drive, Docus, Calendar, Rooms en andere notities.',
-  'product.notes.f3': 'Een editor met opmaak (vet, lijsten, links) die opslaat als je weggaat.',
+    'Dagboek met dag-, week- en maandweergave, “Op deze dag” uit eerdere jaren, ingebouwde Calendar-agenda en snelle invoersyntaxis.',
+  'product.notes.f3':
+    'Gebundeld Takenoverzicht over alle notitieboeken (open, voltooid, geannuleerd, uitstellen, meenemen met subtaken) en herhalende herinneringen die ook afgaan als de app gesloten is.',
   'product.notes.f4':
-    'Tags, vastpinnen, dupliceren, verplaatsen tussen notitieboeken, groeperen en slepen op het canvas.',
+    "Blokkeneditor met “/”- en “+”-menu's: callouts, inklapbare secties, statusbadges, beslissingen, datums, kolommen, code met syntaxiskleuring, afbeeldingen en bestanden.",
   'product.notes.f5':
-    'Zichtbaarheid per notitieboek: privé, persoonlijk, organisatie of openbare link.',
+    'Uit de hand tekenen in elke notitie met Apple Pencil, S Pen en andere stylussen (druk, gum en dubbeltik), netjes opgeslagen als PNG met bewerkbare lijnen.',
   'product.notes.f6':
-    'Versleuteling in je browser voor gevoelige notitieboeken: Sytue kan ze niet lezen.',
-  'product.notes.f7': 'Jij bepaalt welke notitieboeken in de zoekfunctie van de suite komen.',
-  'product.notes.f8': 'Terugverwijzingen: zie welke notities naar deze verwijzen.',
+    'Twaalf soorten notities: tekst, taken, links, kleur, afbeelding en live verwijzingen naar Drive, Docus, Calendar, Rooms en andere notities.',
+  'product.notes.f7':
+    'Wiki-notitielinks met “[[”, “@”-vermeldingen, terugverwijzingen, inline Markdown, snel rekenen met “=”, emojikiezer (“:”) en sleepgrepen om blokken te herschikken of om te zetten.',
+  'product.notes.f8':
+    'Sorteerbare tabellen met koprijen, totalen, samengevoegde cellen en CSV kopiëren/plakken, plus selectievakjes die je zonder de editor te openen kunt aanvinken.',
   'product.notes.f9':
-    'Een heel notitieboek exporteren naar HTML, PDF, Markdown en meer; kopieën importeren.',
+    'Geconcentreerd schrijven: leesbreedte, focusmodus, woorddoel, inhoudsopgave, leestijd, zoeken en vervangen in een notitie of notitieboek en eigen sjablonen.',
   'product.notes.f10':
-    'Een notitie delen in een Rooms-kanaal; slepen of plakken om notities te maken.',
+    'Notitiehulpmiddelen: notities samenvoegen, splitsen op koppen, selectievakjes omzetten naar taken, versies vergelijken, notities beveiligen en kopiëren als Markdown.',
   'product.notes.f11':
-    'Tabellen in de editor en Markdown-snelkoppelingen tijdens het typen: “- ”, “# ”, “> ” en “```”.',
+    'Zichtbaarheid per notitieboek: privé, persoonlijk, organisatie of openbare link.',
   'product.notes.f12':
-    'Een notitie naar een ander notitieboek verplaatsen, één notitie exporteren en het notitieboek naar wens sorteren.',
+    'End-to-end-versleuteling voor gevoelige notitieboeken, naadloos ontgrendeld met Sytue ID, plus vergrendeling bij inactiviteit: Sytue kan ze niet lezen.',
+  'product.notes.f13':
+    'Jij bepaalt welke notitieboeken in de zoekfunctie van de suite komen, met filters en recente zoekopdrachten.',
+  'product.notes.f14':
+    'Exporteer een heel notitieboek of één notitie naar HTML, PDF, Markdown en meer; importeer back-ups.',
+  'product.notes.f15':
+    'Deel een notitie naar een Rooms-kanaal, sleep of plak om notities te maken en verplaats of dupliceer notitieboeken.',
+  'product.notes.f16': 'Volledige offline invoerwachtrij en geopende notitieboeken offline lezen.',
   'product.photos.tagline':
-    "Je foto's, geordend en naar je eigen smaak, zonder Europa te verlaten.",
-  'product.photos.standard': 'Originelen in Sytue Drive; bewerkingsengine in je browser',
-  'product.photos.p1': 'Een tijdlijn per maand met zoeken op naam.',
-  'product.photos.p2': 'Albums met een omslag; viewer op volledig scherm.',
+    "Je foto's en een complete niet-destructieve afbeeldingseditor, zonder Europa te verlaten.",
+  'product.photos.standard':
+    'Originelen in Sytue Drive; uniforme bewerkingsengine in browser en native apps',
+  'product.photos.p1':
+    'Tijdlijn per dag, maand of jaar, albums, zij-aan-zij vergelijken en end-to-end versleutelde galerij.',
+  'product.photos.p2':
+    'Niet-destructieve lagen, groepen, maskers, overvloeimodi, laageffecten, aanpassingen en live filters.',
   'product.photos.p3':
-    'Een editor voor licht, kleur, draaien, spiegelen en bijsnijden, in realtime.',
-  'product.photos.p4': 'Elke bewerking is een recept: het origineel wordt nooit aangeraakt.',
+    'Volledige retouche, Vloeibaar maken, schilderen met eigen en ABR-penselen, gaasvervorming, 360°-projectie en vectorpen.',
+  'product.photos.p4':
+    'Elke bewerking is een recept: het origineel in Drive blijft onaangeroerd, met vertakte geschiedenis en snapshots.',
   'product.photos.f1':
-    'Een tijdlijn gegroepeerd per maand, met zoeken op naam en scherpe miniaturen.',
+    "Tijdlijn per dag, maand of jaar met datumkeuze, uitgevulde weergave, meervoudige selectie, herinneringen, duplicatenzoeker en 2 tot 10 foto's naast elkaar vergelijken.",
   'product.photos.f2':
-    'Albums: aanmaken, hernoemen, omslag kiezen, toevoegen vanuit de viewer en verwijderen.',
-  'product.photos.f3': 'Viewer op volledig scherm met navigatie via het toetsenbord.',
+    'Albums (maken, hernoemen, vastpinnen, zoeken, sorteren, omslag), volledig-schermviewer met instelbare diavoorstelling, optionele AI-alt-tekst en albumsuggesties, en prullenbak met herstel.',
+  'product.photos.f3':
+    "Originelen staan in je Sytue Drive, EXIF-gegevens worden lokaal gelezen, end-to-end versleutelde foto's en albums werken naadloos en export draait op volledige resolutie.",
   'product.photos.f4':
-    'Een editor met vier schuifregelaars (belichting, contrast, verzadiging, kleurtemperatuur), draaien en spiegelen.',
+    'Niet-destructieve receptengine eenmalig gecompileerd in Go voor identieke pixels in de browser, native desktop- en mobiele apps en serverexport op volledige resolutie.',
   'product.photos.f5':
-    'Slepen om bij te snijden en sneltoetsen; voorbeeld op de GPU met de CPU als terugval.',
+    'Volledige lagenstapel: geneste groepen, uitknipmaskers, dekking, alle overvloeimodi, toonbereiken, vergrendelen, koppelen, kleurlabels, zoeken, isoleren, laagstatussen en 10 laageffecten.',
   'product.photos.f6':
-    'Elke bewerking is een apart opgeslagen recept: het origineel in Drive verandert nooit.',
+    'Plaats een andere galerijfoto als laag met eigen bewerking: verplaatsen, schalen, schuintrekken, draaien, spiegelen, herhalen als patroon, gebruiken als vulling of als verplaatsingskaart.',
   'product.photos.f7':
-    'Exporteren in volledige resolutie, op de server gerenderd met dezelfde formules als in het voorbeeld.',
-  'product.photos.f8': 'Prullenbak met herstel.',
+    'Volledige selecties: kaders, vrije/veelhoek-/magnetische lasso, toverstaf, selectiepenseel, lokale onderwerp- en objectselectie, op kleur, licht, kanaal of laag, verfijnpenseel, opslaan en exporteren.',
+  'product.photos.f8':
+    'Niet-destructieve maskers: penseel, meerpuntsverlopen, helderheid, kleur, kanaal, frequentieband, laagvorm en samengestelde maskers — verplaatsbaar, draaibaar en verfijnbaar.',
   'product.photos.f9':
-    'De originelen staan in je Sytue Drive; afgeleide versies zijn een cache die opnieuw te maken is.',
-  'product.photos.f10': 'EXIF-gegevens uit het bestand zelf gelezen; alles in de Europese Unie.',
+    "Licht- en kleuraanpassingen: belichting, niveaus, curven, HSL per kleur, herkleuren, kanaalmixer, selectieve kleur, verlooptoewijzing, split-toning, grijspunt, lenscorrectie, normaalkaart, voorinstellingen en 3D-LUT's (.cube, .3dl, .csp, .look).",
+  'product.photos.f10':
+    'Live filters: Gaussiaans, mediaan, bilateraal, punt- en scherptediepte-vervagen, verscherpen, detail en ruis, stof en krassen, spectrale patroonverwijdering, belichting, reliëf, halftoon, vervormen, Voronoi, verplaatsen en eigen formules.',
   'product.photos.f11':
-    'Meervoudige selectie per maand: naar een nieuw album, naar de prullenbak of in één keer downloaden.',
+    'Volledige retouche: lokaal inhoudsgericht vullen, vlekken verwijderen, repareren, klonen en retoucheren (met schaal, draaien, spiegelen of bron uit andere foto), uitsmeren, tegenhouden/doordrukken op toon, rode ogen, retouchelagen en frequentiescheiding.',
   'product.photos.f12':
-    'Diavoorstelling, volledige grootte, draaien vanuit de viewer en bijsnijden met vaste verhouding.',
-  'product.rooms.f1': 'Openbare en privékanalen in categorieën; directe berichten en groepen.',
+    'Vloeibaar maken op gaas: duwen, opbollen, samentrekken, draaien, turbulentie, klonen, herstellen en gebieden bevriezen met instelbare sterkte en penseelprofiel.',
+  'product.photos.f13':
+    'Schilderlagen met 32 ingebouwde penselen, pixelpenseel, licht- of pigmentmengpenseel, kleurvervanging, vulemmer, achtergrond- en kleurgum, herstelpenseel, symmetrie, stabilisator en dubbele kleuren.',
+  'product.photos.f14':
+    'Eigen penseeleditor en categorieën: maak penselen vanaf nul, een afbeelding of selectie, importeer/exporteer .abr-sets en teken met druk, gum en dubbeltik op Apple Pencil, S Pen en stylussen.',
+  'product.photos.f15':
+    'Afbeeldingsgrootte (7 herschalingsalgoritmen, incl. pixel-art xBR en EPX, met DPI) en canvasgrootte; bijsnijden op exact formaat, verhouding, selectie of buiten het kader met hulplijnen, bijgesneden deel tonen en rechttrekken langs een lijn.',
+  'product.photos.f16':
+    "Niet-destructieve geometrielagen: Bézier-gaasvervorming, enkel- en dubbelvlaks perspectief, ankerpunten en live projectie om schuine vlakken of 360°-foto's recht van voren te bewerken.",
+  'product.photos.f17':
+    '25 parametrische vectorvormen met bewerkbare maten, live QR-codes, effen en verloopvullingen en -lijnen, streepjes, uiteinden, pijlpunten, drukprofielen en tekstblokken.',
+  'product.photos.f18':
+    'Pen-tool en Bézier-knooppunten bewerken (scherp, vloeiend en automatisch), plus niet-destructieve samengestelde vormen en booleaanse bewerkingen (optellen, aftrekken, doorsnede, uitsluiten, delen en samenvoegen).',
+  'product.photos.f19':
+    'Linialen (met echte schaal), hulplijnen, kolommen, marges, standaard- en isometrische rasters, universeel uitlijnen, afstand/hoek/oppervlakte meten, aanwijzerinfo, kleurmonsters en live scopes (histogram, golfvorm, parade, vectorscoop, spectrale dichtheid).',
+  'product.photos.f20':
+    'Vloeiend zoomen, pannen en canvasdraaien met loep, navigator, opgeslagen weergaven, tweede weergave, pixelraster en voor/na-gordijn, plus vertakte geschiedenisboom (optioneel bij de foto bewaard) en snapshots.',
+  'product.rooms.f1':
+    'Openbare en privékanalen in categorieën, directe berichten, groepen en gesprekken tussen organisaties via globale @gebruikersnaam.',
   'product.rooms.f2':
-    'Gesprekken, reacties, vermeldingen, vastgezette en opgeslagen berichten en concepten.',
+    'End-to-end versleutelde berichten op apparaten via Matrix, automatisch ontgrendeld met Sytue ID, met automatisch sleutelherstel en offline lezen tijdens opnieuw verbinden.',
   'product.rooms.f3':
-    'Opmaak met een “Aa”-balk en sneltoetsen: vet, cursief, code, citaten, lijsten en links.',
-  'product.rooms.f4': "Bijlagen, afbeeldingen, GIF's en eigen emoji; bestanden uit Drive.",
-  'product.rooms.f5': 'Gepland verzenden, prioriteit, leesbevestiging en “gezien door”.',
-  'product.rooms.f6': 'Slash-opdrachten en kaarten: peilingen en toewijsbare taken.',
-  'product.rooms.f7':
-    'Videogesprekken in het kanaal: camera, scherm, hand opsteken, chat en opnemen.',
-  'product.rooms.f8': 'Geplande vergaderingen en uitnodigingslinks.',
-  'product.rooms.f9': 'Bots, webhooks en integraties met andere tools.',
-  'product.rooms.f10': 'Aanwezigheid en aangepaste status; meldingsinstellingen per kanaal.',
-  'product.rooms.f11': 'Zoeken in de geschiedenis, ook vanuit de hele suite.',
+    'Gespreksdraden, reacties, citaten, vermeldingen, vastgezette en opgeslagen berichten, opgeslagen antwoorden, concepten, herinneringen, meervoudige selectie en verwijderen ongedaan maken.',
+  'product.rooms.f4':
+    "Opmaak met een “Aa”-balk en sneltoetsen: vet, cursief, code, citaten, lijsten, #kanaallinks en URL's.",
+  'product.rooms.f5':
+    "Bijlagen, afbeeldingen met zoomviewer, GIF's en eigen emoji; deel bestanden uit Drive of sla versleutelde bijlagen rechtstreeks op in Drive.",
+  'product.rooms.f6':
+    'Spraakberichten, gepland verzenden, prioriteit, leesbevestiging, “gezien door” en inklapbare lange berichten.',
+  'product.rooms.f7': 'Slash-opdrachten en kaarten: peilingen en toewijsbare taken.',
+  'product.rooms.f8':
+    'Videogesprekken in het kanaal: camera, scherm, hand opsteken, chat, opnemen, push-to-talk, waarschuwing bij gedempte microfoon, sneltoetsen en gespreksduur.',
+  'product.rooms.f9':
+    'Geplande vergaderingen, uitnodigingslinks en externe koppelingen (waaronder Google Meet-links).',
+  'product.rooms.f10': 'Bots, webhooks en integraties met andere tools.',
+  'product.rooms.f11':
+    'Persoonskaarten (status, e-mail, lokale tijd, bericht, bellen), aanwezigheid, aangepaste status, meldingen per kanaal, verborgen voorbeelden en geluidsinstellingen per apparaat.',
   'product.rooms.f12':
-    'Realtime via WebSocket, met opnieuw verbinden en zonder verloren berichten.',
-  'product.rooms.f13':
-    'Snel van kanaal wisselen met Ctrl+G, alles als gelezen markeren, en sneltoetsen met “?”.',
+    'Filter voor alleen ongelezen kanalen, aparte weergave Vermeldingen en rechtstreeks naar een datum springen.',
+  'product.rooms.f13': 'Zoeken in de geschiedenis en vanuit de hele suite.',
+  'product.rooms.f14':
+    'Realtime via WebSocket, met snel opnieuw verbinden en zonder verloren berichten.',
+  'product.rooms.f15':
+    'Snel van kanaal wisselen met Ctrl+G, alles als gelezen markeren en sneltoetsen met “?”.',
+  'product.rooms.f16': 'Volledige native desktop- en mobiele apps met systeemmeldingen.',
   'product.cast.tagline':
     'Je video’s en je livestreams, op aanvraag en in realtime, zonder Europa te verlaten.',
   'product.cast.standard': 'HLS-weergave in de browser; RTMP-invoer vanuit elke uitzendsoftware',
-  'product.cast.p1':
-    'Upload een video en die wordt omgezet in meerdere kwaliteiten voor elk scherm.',
-  'product.cast.p2': 'Ga live vanuit uitzendsoftware, vanuit de browser of vanuit de app.',
+  'product.cast.p1': 'Upload een video, kies transcodeerkwaliteiten en zet om naar 8 formaten.',
+  'product.cast.p2':
+    'Ga live vanuit uitzendsoftware, browser of app — of neem offline op en knip bij.',
   'product.cast.p3':
     'Vier zichtbaarheidsniveaus: openbaar, verborgen, organisatie of specifieke personen.',
-  'product.cast.p4': 'Livechat en reacties, met basismoderatie door wie publiceert.',
-  'product.cast.f1': 'Upload video’s tot 8 GiB; het origineel blijft bewaard.',
-  'product.cast.f2': 'Adaptieve weergave in drie kwaliteiten; de browser kiest de beste.',
+  'product.cast.p4':
+    'Hoofdstukken, ondertiteling, notities met tijdstempel, livechat en gemodereerde reacties.',
+  'product.cast.f1':
+    "Upload video's tot 8 GiB met wachtrij en voortgang, kies transcodeerkwaliteiten en opslagschatting terwijl het origineel behouden blijft.",
+  'product.cast.f2':
+    "Download het origineel of zet video's om naar MP4, WebM, MOV, MKV, GIF, MP3, M4A of Opus.",
   'product.cast.f3':
-    'Livestreamen vanuit uitzendsoftware via RTMP, met een streamsleutel per persoon.',
+    'Adaptieve weergave die kwaliteit, volume en snelheid (0,5× tot 2×) onthoudt, beeld-in-beeld, bioscoopmodus, slaaptimer en eigen ondertiteling.',
   'product.cast.f4':
-    'Live vanuit de browser of de app: camera en microfoon. Schermdelen in ondersteunde browsers, desktopsystemen en Android; niet beschikbaar in de iOS/iPadOS-app.',
-  'product.cast.f5': 'Opnames van livestreams worden vanzelf video’s op aanvraag.',
-  'product.cast.f6': 'Een openbare voorpagina en een kanaal per organisatie, indexeerbaar.',
+    'Hoofdstukken op de tijdbalk, klikbare tijdstempels, beeld voor beeld stappen, segment herhalen, frame opslaan of kopiëren en delen vanaf een tijdstip.',
+  'product.cast.f5':
+    'Livestreamen vanuit uitzendsoftware via RTMP, met een persoonlijke streamsleutel die je altijd kunt vernieuwen.',
+  'product.cast.f6':
+    'Ga live vanuit browser of app met camera-/microfoonkeuze en niveaumeter, of neem op zonder live te gaan en knip bij vóór publicatie.',
   'product.cast.f7':
-    'Verborgen links, video’s alleen voor de organisatie of toegang voor specifieke personen via @gebruikersnaam.',
-  'product.cast.f8':
-    'Livechat en reacties in threads, gemodereerd door wie publiceert en door de beheerders van de organisatie.',
-  'product.cast.f9': 'Insluitbare speler en oEmbed voor openbare en verborgen video’s.',
-  'product.cast.f10': 'Opslag telt mee in je quotum van Sytue Drive; alles in de Europese Unie.',
+    "Schermdelen in ondersteunde browsers, desktopsystemen en Android; opnames van livestreams worden vanzelf video's op aanvraag.",
+  'product.cast.f8': 'Een openbare voorpagina en een indexeerbaar kanaal per organisatie.',
+  'product.cast.f9':
+    "Verborgen links, video's alleen voor de organisatie of toegang voor specifieke personen via @gebruikersnaam.",
+  'product.cast.f10':
+    'Livechat en reacties in threads met tijdstempel (doorzoekbaar en sorteerbaar), gemodereerd door de eigenaar en organisatiebeheerders.',
   'product.cast.f11':
+    'Persoonlijke bibliotheek: verder kijken, lijst “Later bekijken”, privénotities met tijdstempel, hoofdstukeditor en videobeheer in bulk.',
+  'product.cast.f12': "Aanpasbare insluitbare speler en oEmbed voor openbare en verborgen video's.",
+  'product.cast.f13': 'Opslag telt mee in je quotum van Sytue Drive; alles in de Europese Unie.',
+  'product.cast.f14':
     '“Uploaden naar Cast” vanuit Sytue Drive: een kopie van de video gaat naar Cast en het bestand blijft in Drive.',
   'product.pages.tagline':
     'De website van je bedrijf en zijn webwinkel, ontworpen in een visuele editor en gepubliceerd zonder Europa te verlaten.',
@@ -473,7 +666,7 @@ export const nl: AppCatalog<typeof en> = {
   'product.pages.p1':
     'Een visuele editor met frames die zich vanzelf aanpassen aan desktop, tablet en mobiel.',
   'product.pages.p2':
-    "Tien sjablonen per sector, met echte teksten en foto's uit het publieke domein.",
+    "Meer dan 140 sjablonen per sector, met echte teksten en foto's uit het publieke domein.",
   'product.pages.p3':
     'Een webwinkel met catalogus, winkelwagen en betaling op de rekening van je bedrijf.',
   'product.pages.p4':
@@ -496,23 +689,43 @@ export const nl: AppCatalog<typeof en> = {
     'Benoemde versies, een voorvertoning achter een geheime link en terugdraaien naar elke eerdere publicatie.',
   'product.pages.f10':
     'Code-export naar Astro, React, Next.js en native apps, en catalogusexport naar Shopify, WooCommerce en andere platforms.',
+  'product.pages.f11':
+    'Sluit live alleen-lezentabellen rechtstreeks uit Sytue Dashboards in met intrekbare verbindingstokens.',
   'product.bases.tagline':
-    'Gekoppelde tabellen voor klanten, bestellingen of voorraad, met rechten en een logboek van elke wijziging.',
-  'product.bases.standard': 'Open CSV en JSON; schema en relaties bewaakt door de database zelf',
+    'Externe gegevens, gekoppelde tabellen en interactieve rapporten, met rechten en een volledig wijzigingslogboek.',
+  'product.bases.standard':
+    'Open SQL-, CSV- en JSON-connectors; schema en relaties bewaakt door de database zelf',
   'product.bases.p1':
-    'Klanten, bestellingen of voorraad in gekoppelde tabellen, zonder kennis van databases.',
-  'product.bases.p2': 'Deel met je organisatie met de rol die jij kiest.',
-  'product.bases.p3': 'Elke wijziging wordt vastgelegd: wie het deed en wat het eerder was.',
-  'product.bases.p4': 'Je gegevens blijven in de EU en je exporteert ze wanneer je wilt.',
+    'Interactieve rapporten op een 16:9-canvas: grafieken, kaarten, tabellen, matrices, slicers en kruisfiltering.',
+  'product.bases.p2':
+    "Voed tabellen vanuit PostgreSQL, MySQL, MariaDB, SQL Server of REST API's, met handmatig of gepland vernieuwen.",
+  'product.bases.p3':
+    'Klanten, bestellingen of voorraad in gekoppelde tabellen met berekende velden, weergaven, formulieren en gebruikersscripts.',
+  'product.bases.p4':
+    'Rechten op basis van rollen, volledig wijzigingsspoor en open export — je gegevens blijven in de EU.',
   'product.bases.f1':
-    'Tabellen met velden voor tekst, getal, datum, selectievakje, enkele keuze en meerdere keuzes.',
+    'Tabellen met getypeerde velden (tekst, getal, datum, selectievakje, enkele/meerdere keuzes, bijlage, beoordeling) en berekende formulevelden.',
   'product.bases.f2':
     'Relaties tussen tabellen: koppel een bestelling aan haar klant en de database laat de koppeling niet verbreken.',
   'product.bases.f3':
-    'Bewerkbaar raster met het toetsenbord, leesbaar voor schermlezers en bruikbaar op een telefoon.',
-  'product.bases.f4': 'Rechten per database en per tabel: eigenaar, bewerker, reageerder en lezer.',
-  'product.bases.f5': 'Importeer een CSV als nieuwe tabel en exporteer naar CSV of JSON.',
-  'product.bases.f6': 'Logboek van elke wijziging: wie, welk record en veld, voor en na.',
+    "Interactieve rapporten met meerdere pagina's op een 16:9-sleepcanvas: kolom-, staaf-, lijn-, vlak-, cirkel-, ring- en spreidingsgrafieken, KPI-kaarten, tabellen, matrices, slicers en tekst.",
+  'product.bases.f4':
+    'Aggregaties op de server over de hele tabel met kruisfiltering: klik op een staaf of segment om de rest van het rapport te filteren.',
+  'product.bases.f5':
+    "Externe gegevensbronnen: voed alleen-lezentabellen vanuit PostgreSQL, MySQL, MariaDB, SQL Server of REST API's, met voorbeeld en handmatig of gepland vernieuwen.",
+  'product.bases.f6':
+    'Opgeslagen weergaven in raster-, bord-, galerie- en grafiekindeling, met meervoudig sorteren, relatieve datumfilters, inklapbare groepen, rijkleuren en kolomtotalen.',
+  'product.bases.f7':
+    'Openbare formulieren met verplichte velden om records te verzamelen, en geïsoleerde gebruikersscripts om werk op je tabellen te automatiseren.',
+  'product.bases.f8':
+    'Met toetsenbord bewerkbaar raster met bulkacties over rijen, celbereiken kopiëren/vullen, ongedaan maken/opnieuw en opmerkingen met antwoorden per record.',
+  'product.bases.f9':
+    'Alleen-lezenverbindingen met intrekbare tokens om tabellen en weergaven rechtstreeks vanuit Sytue Calcus en Sytue Webs te bevragen.',
+  'product.bases.f10':
+    'Rechten per database en per tabel: eigenaar, bewerker, reageerder en lezer.',
+  'product.bases.f11':
+    'Databasesjablonen, tabellen dupliceren, CSV importeren of aanvullen met kolomkoppeling en exporteren naar CSV of JSON.',
+  'product.bases.f12': 'Auditspoor van elke wijziging: wie, welk record en veld, voor en na.',
   'product.cloud.f12': 'Gebruik, kosten en Europese facturering in dezelfde console.',
   'product.cloud.f11': 'Leden, API-tokens en een exporteerbare auditlog.',
   'product.cloud.f10': 'Privacyvriendelijke webanalyse, zonder cookies.',
@@ -541,58 +754,77 @@ export const nl: AppCatalog<typeof en> = {
   'product.console.f7':
     'Integraties: OIDC-clients, SAML en koppelingen met derden; vervanging van producten.',
   'product.console.f8': 'Inhoud overzetten: migratie van andere providers.',
-  'product.console.f9': 'Documenteditor en Rooms-kanalen die je kunt beheren.',
+  'product.console.f9':
+    'Documenteditor, Rooms-kanalen, regels voor Rooms tussen organisaties en beleid voor externe handtekeningverzoeken.',
   'product.console.f10':
-    'Governance: juridische bewaarplichten, gevoeligheidslabels en wachtwoordbeleid.',
-  'product.console.f11': 'Auditlog met CSV-export en doorsturen naar je SIEM; servicelogs.',
-  'product.console.f12': 'Je eigen domein en merk: logo van de organisatie en e-maildomein.',
+    'Governance: juridische bewaarplichten, gevoeligheidslabels, AVG-privacy- en DSR-register, inhoudsmoderatie en wachtwoordbeleid.',
+  'product.console.f11': 'Toegangsbeheer per module van Sytue ERP voor je hele organisatie.',
+  'product.console.f12': 'Auditlog met CSV-export en doorsturen naar je SIEM; servicelogs.',
+  'product.console.f13': 'Je eigen domein en merk: organisatielogo, accentkleur en e-maildomein.',
+  'product.console.f14':
+    'Beoordeling van effectieve toegang, offboarding-workflows en bulkbeheer van accounts.',
   'product.id.f1':
     'Eenmalige aanmelding (OpenID Connect en OAuth 2.0 met PKCE) voor de suite en je apps.',
-  'product.id.f2': 'Passkeys (WebAuthn) en TOTP-MFA met herstelcodes.',
-  'product.id.f3': 'App-wachtwoorden voor IMAP en clients die geen OIDC ondersteunen.',
-  'product.id.f4': 'Sessies en apparaten: trek er één in of alle andere.',
-  'product.id.f5': 'SAML-federatie met je IdP, en Sytue als SAML-IdP voor andere apps.',
-  'product.id.f6': 'Provisioning via SCIM vanuit je directory.',
-  'product.id.f7': 'Uitnodigingen, e-mailverificatie en wachtwoordherstel.',
-  'product.id.f8': 'Een profiel voor iPhone en Mac (.mobileconfig) met één tik.',
-  'product.id.f9': 'Wachtwoordbeleid en toegangsregels die de organisatie instelt.',
-  'product.id.f10': 'Dynamische clientregistratie (DCR) en standaard discovery.',
+  'product.id.f2':
+    'Inloggen ontgrendelt de post-kwantumversleutelde kluis in Drive, Mail, Photos, Notepads en Rooms — je sleutel verlaat je apparaat nooit leesbaar.',
+  'product.id.f3': 'Passkeys (WebAuthn) en TOTP-MFA met herstelcodes.',
+  'product.id.f4':
+    'Inloggen met e-mail, globale @gebruikersnaam of geverifieerd mobiel nummer, en je persoonlijke adres wijzigen terwijl het oude als alias gereserveerd blijft.',
+  'product.id.f5': 'App-wachtwoorden voor IMAP en clients die geen OIDC ondersteunen.',
+  'product.id.f6': 'Sessies en apparaten: trek er één in of alle andere.',
+  'product.id.f7': 'SAML-federatie met je IdP, en Sytue als SAML-IdP voor andere apps.',
+  'product.id.f8': 'Provisioning via SCIM vanuit je directory.',
+  'product.id.f9': 'Uitnodigingen, e-mail- en sms-verificatie, en wachtwoordherstel.',
+  'product.id.f10': 'Een profiel voor iPhone en Mac (.mobileconfig) met één tik.',
+  'product.id.f11': 'Wachtwoordbeleid en toegangsregels die de organisatie instelt.',
+  'product.id.f12':
+    'Zelfservice-AVG-gegevensexport, zelfservice-accountverwijdering met 30 dagen bedenktijd, dynamische clientregistratie (DCR) en standaard discovery.',
   'product.erp.f1': 'Vierentwintig modules en zesendertig modellen in één service en één database.',
   'product.erp.f2':
     'De modelcatalogus is data: elke module legt zijn velden, statussen en lijstkolommen vast.',
   'product.erp.f3':
     'Een nieuwe module is één JSON-bestand — geen DDL, geen migratie en geen tabelvergrendeling.',
   'product.erp.f4':
-    'Eén API voor alle zesendertig modellen, en één interface gegenereerd uit de catalogus.',
+    'Eén API voor alle zesendertig modellen en één interface met opgeslagen weergaven, Kanban-borden, agendaweergave en aangepaste kolommen.',
   'product.erp.f5':
     'Dubbel boekhouden met bedragen in hele centen; geen enkel getal met drijvende komma.',
   'product.erp.f6':
     'De database controleert de balans bij het vastleggen van de transactie, niet de applicatiecode.',
   'product.erp.f7':
-    'Afgesloten boekingen zijn onveranderlijk: ze kunnen niet worden bewerkt, verwijderd of met regels uitgebreid.',
+    'Afgesloten boekingen zijn onveranderlijk: ze kunnen niet worden bewerkt, verwijderd of met nieuwe regels uitgebreid, met afsluiting van boekhoudperioden.',
   'product.erp.f8':
     'Eén document, één boeking: een nieuwe poging of twee open tabbladen kunnen de omzet niet verdubbelen.',
   'product.erp.f9':
-    'Gedeelde labels zijn er in alle 26 talen, en een onvertaald veld verhindert dat de service start.',
+    "Spaanse en Europese facturatie: manipulatiebestendige VERI*FACTU-keten, Facturae- en UBL-e-facturen, creditnota's, pdf-generatie en verzending per e-mail.",
   'product.erp.f10':
+    'Debiteuren, crediteuren en rapporten: ouderdomsanalyse, betalingsherinneringen in bulk, kasstroomprognose, Norma 43-bankimport, grootboek, proef- en saldibalans, winst-en-verliesrekening en balans.',
+  'product.erp.f11':
+    'Ingebouwd kassasysteem (POS): catalogus, winkelmand, barcodescanner, contant en kaart betalen, geparkeerde verkopen en kastelling bij sluiting.',
+  'product.erp.f12':
+    'Rechten per module en actie, goedkeuringsstromen, externe connectors (Odoo, Holded, Stripe, Salesforce, Business Central), Sytue Dashboards en optionele Sytue AI met bevestiging.',
+  'product.erp.f13':
+    'Gedeelde labels zijn er in alle 26 talen, en een onvertaald veld verhindert dat de service start.',
+  'product.erp.f14':
     'Lijsten op indexen: de eerste pagina van twintigduizend rijen komt in minder dan een milliseconde.',
+
+  // --- Descargas ----------------------------------------------------------
   'meta.downloads.title': 'Downloads — Sytue One voor desktop en mobiel',
   'meta.downloads.description':
     'Native Sytue One-apps voor macOS, Windows, Linux, iOS en Android. De hele suite op je apparaat, met de integraties van elk systeem.',
   'downloads.overline': 'Apps',
   'downloads.h1': 'Sytue One op je apparaat',
   'downloads.intro':
-    'Echte desktop- en mobiele apps: ze worden geïnstalleerd, staan in het Dock of het Startmenu, sturen meldingen via het systeem en openen bestanden vanaf je apparaat.',
+    'Echte desktop- en mobiele apps: ze worden geïnstalleerd, werken 100% offline zonder account (verbinden met Sytue is optioneel, met begeleide upload van lokale gegevens), sturen meldingen via je systeem en openen bestanden rechtstreeks vanaf je apparaat.',
   'downloads.desktop.title': 'Desktop',
   'downloads.desktop.body':
-    'Eén native app per product, die zijn eigen interface met de grafische kaart tekent: geen browser erin, dus hij start snel en verbruikt zoveel als een systeemapp.',
+    'Native applicaties die direct op je grafische kaart tekenen — geen ingebedde browser, snelle start, ondertekende automatische updates, interactieve systeemwidgets en volledig offline gebruik.',
   'downloads.apps.title': 'Alleen wat je nodig hebt',
   'downloads.apps.body':
     'Sytue One omvat de hele werkdag. Wil je alleen de drive, dan is Sytue Drive los te installeren.',
   'downloads.includes': 'Bevat:',
   'downloads.mobile.title': 'Mobiel',
   'downloads.mobile.body':
-    'Native apps voor iOS en Android, met systeemmeldingen, delen en toegang tot bestanden en camera.',
+    'Native apps voor iOS en Android met offlinemodus, interactieve startschermwidgets, systeemmeldingen, ondersteuning voor Apple Pencil en S Pen en adaptieve indelingen voor tablets en vouwtelefoons.',
   'downloads.selfhost.title': 'Heeft je organisatie een eigen domein?',
   'downloads.selfhost.body':
     'De native apps maken verbinding met sytue.eu. Heeft je organisatie een eigen installatie, log dan in de browser in op haar domein: de suite werkt op het web precies hetzelfde.',
@@ -611,6 +843,8 @@ export const nl: AppCatalog<typeof en> = {
   'platform.linux.req': 'OpenGL 2.1 · 64-bit',
   'platform.ios.req': 'iOS 14 of hoger',
   'platform.android.req': 'Android 6.0 of hoger',
+
+  // --- Pie ----------------------------------------------------------------
   'footer.tagline':
     'Elke app in de suite is onze eigen dienst, gebouwd op open, gepubliceerde protocollen.',
   'footer.products': 'Producten',
@@ -628,12 +862,16 @@ export const nl: AppCatalog<typeof en> = {
     '© {year} Sytue · Gegevens gehost in de EU (Scaleway fr-par / nl-ams · eigen zone in Madrid).',
   'footer.privacyNotice':
     'We verkopen je gegevens niet en delen ze niet met derden. We gebruiken ze niet om je te profileren, voor advertenties of om onze of andermans diensten te trainen of te verbeteren. Ze worden versleuteld tijdens verzending en opslag, en verlaten onze Europese infrastructuur alleen waar dat strikt nodig is om je te factureren, om je een melding te sturen als de app gesloten is (de pushdienst ziet alleen je apparaat en het tijdstip, nooit de inhoud) en in de integraties die je inschakelt, waarbij de derde partij je om toestemming vraagt voor de gegevens die ze gebruikt.',
+
+  // --- 404 ----------------------------------------------------------------
   'meta.notFound.title': 'Pagina niet gevonden — Sytue One',
   'notFound.overline': 'Fout 404',
   'notFound.title': 'We konden deze pagina niet vinden',
   'notFound.body':
     'De link is misschien veranderd. Ga terug naar de startpagina of ontdek de suite.',
   'notFound.home': 'Terug naar home',
+
+  // --- Legal: privacidad ---------------------------------------------------
   'meta.legal.title': 'Juridische kennisgeving — Sytue One',
   'meta.legal.description':
     'Identificatiegegevens van de eigenaar van www.sytue.eu en van de dienst Sytue One: Sytue Projects, S.L.',
@@ -765,6 +1003,8 @@ export const nl: AppCatalog<typeof en> = {
   'privacy.changes.title': 'Wijzigingen in dit beleid',
   'privacy.changes.body':
     'Als we dit beleid bijwerken, passen we de datum van “laatst bijgewerkt” aan en, als de wijzigingen ingrijpend zijn, laten we het je via de kanalen van de dienst weten voordat ze ingaan.',
+
+  // --- Legal: términos -----------------------------------------------------
   'meta.terms.title': 'Servicevoorwaarden — Sytue One',
   'meta.terms.description':
     'Servicevoorwaarden van Sytue One: aanbieder, reikwijdte, accounts en organisaties, aanvaardbaar gebruik, beschikbaarheid, je gegevens, intellectuele eigendom en toepasselijk recht.',
@@ -804,11 +1044,17 @@ export const nl: AppCatalog<typeof en> = {
   'terms.law.title': 'Toepasselijk recht',
   'terms.law.body':
     'Op de dienst is het recht van de Europese Unie en het recht van het land van de aanbieder van toepassing. De concrete bevoegde rechter voor geschillen wordt in de definitieve tekst vastgelegd. Hoe dan ook behoud je het recht een klacht in te dienen bij de toezichthoudende autoriteit voor gegevensbescherming.',
+
+  // --- Datos estructurados (JSON-LD) --------------------------------------
   'seo.org.description':
     'Sytue One: de soevereine Europese productiviteitssuite. Identiteit, e-mail, bestanden, documenten, agenda, chat, videogesprekken en een PaaS, 100% in de EU.',
   'seo.org.slogan': 'Jouw productiviteit, soeverein en Europees.',
+  'seo.website.alternateName': 'Sytue One — Europees office',
+  'seo.office.appName': 'Sytue One — Europees office',
   'seo.software.description':
     'Soevereine Europese productiviteitssuite: e-mail (JMAP), bestanden (WebDAV), gezamenlijke documenten, agenda (CalDAV), contacten (CardDAV), chat, videogesprekken en een PaaS. SSO met Sytue ID.',
+  'seo.software.keywords':
+    'Europees office, Europese kantoorsuite, tekstverwerker, spreadsheets, presentaties, PDF-editor, AVG, ODF, OOXML, DOCX, XLSX, PPTX',
   'seo.software.f1': 'Eenmalige aanmelding (SSO) + MFA/WebAuthn',
   'seo.software.f2': 'E-mail, bestanden, documenten, agenda, contacten, chat en videogesprekken',
   'seo.software.f3': 'Platform voor deployment en beheerde data',
@@ -816,19 +1062,21 @@ export const nl: AppCatalog<typeof en> = {
   'seo.offer.description': 'Gratis proefperiode, geen creditcard nodig.',
   'seo.downloads.description':
     'Native apps van de suite Sytue One voor desktop (macOS, Windows, Linux) en mobiel (iOS, Android).',
+
+  // --- Precios: cuenta personal ---
   'home.pricing.personal.title': 'Gratis',
   'home.pricing.personal.freeStorage': '5 GB, voor één persoon',
   'home.pricing.personal.freeBody':
     "E-mail, bestanden, foto's, documenten, agenda, contacten, notities en ruimtes. Geen creditcard en geen tijdslimiet.",
   'home.pricing.personal.note':
-    'Je organisatie is je e-mail: geen organisatiebeheer en geen ERP, en al het andere, inclusief Sytue Admin voor je integraties en migraties.',
+    'Je organisatie is je e-mail: geen organisatiebeheer, ERP of Dashboards, en al het andere wel, inclusief Sytue Admin voor je integraties en migraties.',
   'home.pricing.personal.cta': 'Gratis account aanmaken',
   'grid.orgOnly': 'Alleen organisaties',
   'grid.enDesarrollo': 'In ontwikkeling',
   'home.pricing.pro.title': 'Pro',
   'home.pricing.pro.storage': '200 GB per gebruiker',
   'home.pricing.paidBody':
-    'Voor organisaties, en ook voor één persoon. De hele suite, met Sytue ERP en Sytue Admin om je organisatie te runnen.',
+    'Voor organisaties, en ook voor één persoon. De hele suite, met Sytue ERP, Sytue Dashboards en Sytue Admin om je organisatie te runnen.',
   'home.pricing.thirdParty':
     'Bij elk abonnement kun je je eigen opslag koppelen: Google Drive, Microsoft OneDrive, een S3-bucket (Scaleway, OVH, Hetzner, Wasabi, MinIO), een WebDAV-server zoals Nextcloud of Internxt, of je NAS in eigen huis —zonder open poorten, via een tunnel van Sytue—. Back-ups en herstel van gegevens in gekoppelde opslag zijn de verantwoordelijkheid van de klant (jij), en Sytue® is gevrijwaard van elke aansprakelijkheid voor gegevensverlies in opslag die aan Sytue® is gekoppeld.',
   'home.pricing.soon': 'Binnenkort',
@@ -836,4 +1084,90 @@ export const nl: AppCatalog<typeof en> = {
   'home.pricing.enterprise.storage': '1 TB per gebruiker',
   'home.pricing.enterprise.support': 'Met Premium-ondersteuning.',
   'home.pricing.education': 'Onderwijsinstellingen: 50% korting op Pro.',
+
+  // --- Ofimática europea (portada, fichas y página pilar `/office`) -------
+  'home.office.overline': 'Europees office',
+  'home.office.title': 'Het Europese office, vanaf de basis opgebouwd',
+  'home.office.body':
+    'Docus, Calcus, Diapos en CertiPDF draaien op de eigen kantoor-engine van Sytue — geen schil om software van derden — met directe ondersteuning voor DOCX, XLSX, PPTX, ODF en PDF, in de browser en in native desktop-apps.',
+  'home.office.cta': 'Ontdek het Europese office van Sytue',
+  'productPage.officeSuite.title': 'Onderdeel van het Europese office van Sytue',
+  'productPage.officeSuite.body':
+    'Documenten, spreadsheets, presentaties en PDF’s delen dezelfde Europese engine, Drive-opslag en samenwerking in realtime.',
+  'productPage.officeSuite.link': 'Bekijk het volledige Europese office',
+  'meta.office.title': 'Europees office — Sytue One: kantoorsuite 100 % in de EU',
+  'meta.office.description':
+    'Sytue One is het soevereine Europese office 100 % in de EU: documenten, spreadsheets, presentaties, PDF, e-mail en Drive. Compatibel met Word, Excel, PowerPoint en ODF.',
+  'office.overline': 'Europees office',
+  'office.h1': 'Het Europese office, vanaf de grond opgebouwd in de EU',
+  'office.intro':
+    'Documenten, spreadsheets, presentaties en PDF’s in één soeverein Europees kantoorpakket, geïntegreerd met e-mail, cloudbestanden, agenda en videogesprekken. Open en bewaar Word-, Excel-, PowerPoint- en OpenDocument-bestanden in de browser of via native desktop- en mobiele apps.',
+  'office.note':
+    'Gratis persoonlijk plan (5 GB, zonder kaart). Eigen engine. 100 % EU-infrastructuur.',
+  'office.apps.title': 'Vier kantooreditors en de volledige werkplek',
+  'office.apps.subtitle':
+    'Elke editor is door Sytue vanaf de basis geschreven en bewaart automatisch in jouw Europese Drive, met versiegeschiedenis en realtime samenwerken.',
+  'office.apps.docs.summary':
+    'Tekstverwerker met stijlen, tabellen, verwijzingen, samenvoegen, wijzigingen bijhouden en export naar DOCX, ODT en PDF.',
+  'office.apps.sheets.summary':
+    'Spreadsheets met formules, draaitabellen, grafieken, Oplosser, macro’s en volledige compatibiliteit met XLSX, ODS en PDF.',
+  'office.apps.slides.summary':
+    'Presentaties met organisatiethema’s, SmartArt, presentatorweergave en export naar PPTX, ODP en PDF.',
+  'office.apps.pdf.summary':
+    'Native PDF-viewer en -editor: aantekeningen, formulieren, handtekeningen, definitief weglakken en paginabeheer.',
+  'office.connected.title': 'De rest van het kantoor, standaard inbegrepen',
+  'office.compat.title': 'Open formaten en echte kantoorcompatibiliteit',
+  'office.compat.subtitle':
+    'Werk soepel met Microsoft Office- en OpenDocument-bestanden zonder Europese gegevenssoevereiniteit of open standaarden op te geven.',
+  'office.compat.colApp': 'Applicatie',
+  'office.compat.colRole': 'Kantoorfunctie',
+  'office.compat.colFormats': 'Compatibele formaten en standaarden',
+  'office.compat.docsRole': 'Tekstdocumenten',
+  'office.compat.docsFormats': 'DOCX (Word), ODT (OpenDocument), PDF, HTML, Markdown',
+  'office.compat.sheetsRole': 'Spreadsheets',
+  'office.compat.sheetsFormats': 'XLSX (Excel), ODS (OpenDocument), CSV, PDF',
+  'office.compat.slidesRole': 'Presentaties',
+  'office.compat.slidesFormats': 'PPTX (PowerPoint), ODP (OpenDocument), PDF',
+  'office.compat.pdfRole': 'PDF-documenten',
+  'office.compat.pdfFormats':
+    'PDF (ISO 32000), formulieren, aantekeningen, handtekeningen, weglakken',
+  'office.compat.suiteRole': 'E-mail, bestanden, agenda en contacten',
+  'office.compat.suiteFormats':
+    'JMAP, IMAP/SMTP, WebDAV, CalDAV, CardDAV, OIDC — migratie vanuit Microsoft 365 en Google Workspace',
+  'office.pillars.title': 'Waarom Sytue als jouw Europese office',
+  'office.pillars.engine.title': 'Eigen Europese kantoor-engine',
+  'office.pillars.engine.body':
+    'Docus, Calcus, Diapos en CertiPDF zijn originele software, vanaf de basis in de EU geschreven door Sytue Projects, S.L. — geen herverpakte fork van externe engines.',
+  'office.pillars.eu.title': '100 % gehost in de Europese Unie',
+  'office.pillars.eu.body':
+    'Alle gegevens blijven in Europese regio’s van Scaleway (Parijs en Amsterdam) en onze on-premise zone in Madrid, AVG-conform, zonder subverwerkers buiten de EER en zonder advertentieprofielen.',
+  'office.pillars.native.title': 'Web en echte native apps',
+  'office.pillars.native.body':
+    'Werk vanuit elke browser of installeer de native desktop-apps voor Windows, macOS, Ubuntu en Linux en mobiele apps voor iOS en Android — snelle start zonder ingebouwde browser.',
+  'office.pillars.migration.title': 'Begeleide migratie en eigen opslag',
+  'office.pillars.migration.body':
+    'Breng e-mail, bestanden, agenda’s en contacten over uit Microsoft 365 of Google Workspace, of koppel Google Drive, Microsoft OneDrive, Nextcloud, een S3-bucket of een lokale NAS.',
+  'office.faq.title': 'Veelgestelde vragen over het Europese office van Sytue',
+  'office.faq.q1': 'Wat zit er in het Europese office van Sytue One?',
+  'office.faq.a1':
+    'Sytue One combineert vier eigen kantooreditors — Sytue Docus (documenten), Sytue Calcus (spreadsheets), Sytue Diapos (presentaties) en Sytue CertiPDF (PDF) — met Sytue Mail, Sytue Drive, Sytue Calendar, Sytue Contacts, Sytue Notepads, Sytue Rooms (chat en videogesprekken) en Sytue ID achter één login.',
+  'office.faq.q2':
+    'Is het compatibel met Microsoft Office (Word, Excel, PowerPoint) en OpenDocument?',
+  'office.faq.a2':
+    'Ja. Docus, Calcus en Diapos openen, bewerken en exporteren zowel Microsoft Office-formaten (DOCX, XLSX, PPTX) als OpenDocument (ODT, ODS, ODP) en PDF. CertiPDF ondersteunt standaard PDF ISO 32000.',
+  'office.faq.q3': 'Is dit Europese office gratis of wat kost het?',
+  'office.faq.a3':
+    'Er is een blijvend gratis plan voor één persoon met 5 GB opslag, zonder kaart en zonder tijdslimiet. Voor organisaties kost Pro € 5 per gebruiker per maand (200 GB, 50 % korting voor onderwijs) en Enterprise € 25 per gebruiker per maand (1 TB), exclusief btw.',
+  'office.faq.q4': 'Waarin verschilt de kantoor-engine van Sytue van andere Europese suites?',
+  'office.faq.a4':
+    'Sytue herverpakt of forkt geen externe kantoor-engines. Elke editor — Docus, Calcus, Diapos en CertiPDF — en elke dienst in de suite is originele Europese software op open protocollen en formaten.',
+  'office.faq.q5': 'Waar worden documenten opgeslagen en hoe voldoet Sytue aan de AVG?',
+  'office.faq.a5':
+    'Alle beheerde infrastructuur en opslag draaien uitsluitend in de Europese Unie: Scaleway-regio’s in Parijs (fr-par) en Amsterdam (nl-ams) plus een on-premise zone in Madrid (Spanje). Gegevens zijn versleuteld onderweg (TLS 1.3) en in rust, worden nooit verkocht en nooit gebruikt voor advertenties of AI-training.',
+  'office.faq.q6': 'Werkt het in de browser én als desktop-app op Windows, macOS en Linux?',
+  'office.faq.a6':
+    'Ja. De volledige kantoorsuite werkt in elke moderne browser met realtime samenwerking en biedt ook native desktop-installers voor Windows, macOS, Ubuntu/Debian en Linux plus mobiele apps voor iOS en Android.',
+  'office.faq.q7': 'Hoe kan een organisatie migreren vanaf Microsoft 365 of Google Workspace?',
+  'office.faq.a7':
+    'Sytue Admin bevat migratietools om e-mail, bestanden, agenda’s en contacten uit Microsoft 365 of Google Workspace over te zetten, en elk plan ondersteunt ook koppeling met Google Drive, Microsoft OneDrive, Nextcloud/WebDAV, S3 of een eigen NAS.',
 };

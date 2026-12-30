@@ -9,33 +9,35 @@ import (
 	"testing"
 
 	"github.com/livekit/protocol/livekit"
-	"gopkg.in/yaml.v3"
 )
 
-// TestSustitutoDeProtoyaml: los tipos de LiveKit se leen y se escriben en YAML con el módulo de
-// apps/fyne/sustitutos/protoyaml igual que con el suyo, que pesa 5 MB.
-//
-// VISTO EN ROJO sin UseProtoNames (sale `emptyTimeout`) y sin leer el mensaje en Unmarshal.
+// TestSustitutoDeProtoyaml: los tipos de LiveKit pasan por el sustituto de
+// apps/fyne/sustitutos/protoyaml y conservan los nombres del .proto (`empty_timeout`,
+// `agent_name`), sin importar `gopkg.in/yaml.v3` directamente en apps/fyne/go.mod.
+// El recorrido completo de Unmarshal y campos desconocidos está en sustitutos/protoyaml.
 func TestSustitutoDeProtoyaml(t *testing.T) {
-	var sala livekit.RoomConfiguration
-	if err := yaml.Unmarshal([]byte("name: reunión\nempty_timeout: 30\nagents:\n  - agent_name: notas\n"), &sala); err != nil {
-		t.Fatal(err)
+	sala := &livekit.RoomConfiguration{
+		Name:         "reunión",
+		EmptyTimeout: 30,
+		Agents:       []*livekit.RoomAgentDispatch{{AgentName: "notas"}},
 	}
-	if sala.GetName() != "reunión" || sala.GetEmptyTimeout() != 30 || len(sala.GetAgents()) != 1 || sala.GetAgents()[0].GetAgentName() != "notas" {
-		t.Fatalf("leída: %v", &sala)
-	}
-	escrita, err := yaml.Marshal(&sala)
+	raw, err := sala.MarshalYAML()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var vuelta map[string]any
-	if err := yaml.Unmarshal(escrita, &vuelta); err != nil {
-		t.Fatal(err)
+	vuelta, ok := raw.(map[string]any)
+	if !ok {
+		t.Fatalf("MarshalYAML devolvió %T: %#v", raw, raw)
 	}
 	if vuelta["name"] != "reunión" || vuelta["empty_timeout"] != 30 {
-		t.Fatalf("escrita:\n%s", escrita)
+		t.Fatalf("escrita: %#v", vuelta)
 	}
-	if err := yaml.Unmarshal([]byte("no_existe: 1\n"), &sala); err == nil {
-		t.Fatal("un campo que no existe se da por bueno")
+	agentes, ok := vuelta["agents"].([]any)
+	if !ok || len(agentes) != 1 {
+		t.Fatalf("agentes: %#v", vuelta["agents"])
+	}
+	agente, ok := agentes[0].(map[string]any)
+	if !ok || agente["agent_name"] != "notas" {
+		t.Fatalf("agente: %#v", agentes[0])
 	}
 }

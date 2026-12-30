@@ -1,16 +1,22 @@
-Real-time collaborative editing
+Documents with real-time co-editing, full layout tools and open formats.
 
-• Everything saved in your European Drive.
-• Real-time collaborative editing, with presence and without stepping on each other.
-• A tabbed ribbon: Home, Insert, References, Mailings and Review.
-• Tables, images, shapes, SmartArt, charts, symbols and watermarks.
-• References: table of contents, footnotes, citations and bibliography.
-• Mailings: data merge for letters and labels.
-• Threaded comments, change review and versions.
+• Write together, with live presence, threaded comments and tracked changes.
+• Custom styles, multi-section pages, equations, drawings and references.
+• Organisation templates, brand themes and accessible PDF/UA-1 export.
+• Open Word and OpenDocument files; everything saved in your European Drive.
+• Real-time collaborative editing with live presence, Activity panel and direct voice/video calls from the document.
+• A tabbed ribbon: Home, Insert, Layout, References, Mailings and Review.
+• Custom paragraph and character styles, small caps, letter spacing, borders and shading, underline styles, double strikethrough and text effects.
+• Full page layout: multi-section pages with custom sizes and margins, first/even headers and footers, cover pages, drop caps, line numbers, automatic hyphenation and invisible marks (¶).
+• Vector drawing editor, 62 Office shapes (28 with yellow adjustment handles and gradient fills), SmartArt, charts, text boxes with text wrap and image brightness/contrast/recolour.
+• Tables with a 24-style gallery, sorting, text-to-table and table-to-text conversion, plus embedded Power BI reports.
+• Equation editor, bookmarks, internal links, collapsible outline view, tables of contents, figures and tables, footnotes, and citations in MLA, Chicago, ISO 690 and IEEE.
+• Mailings: data merge for letters, envelopes and labels.
+• Threaded comments, tracked changes, side-by-side version comparison and sections protected per person.
+• Organisation templates with versioning, reusable blocks, brand themes with one-click refresh and public links with password and expiry.
 • Optional AI assistant to rewrite, translate or summarise, only if your organisation enables it.
-• Export to ODT, DOCX and PDF; open Word files from Drive.
-• Headers, footers, page numbering and reusable blocks.
-• Automatic saving to your European Drive, with history.
-• Download from the front page as PDF, HTML, Markdown, OpenDocument or Microsoft Office.
+• Export to ODT, DOCX, accessible PDF/UA-1, HTML and Markdown; open Word and OpenDocument files from Drive.
+• Headers, footers, custom page numbering, symbols and watermarks.
+• Automatic saving to your European Drive, with full version history.
 
 Encrypted in transit (TLS 1.3). Sytue’s infrastructure is in the EU. The location of external services depends on their provider.

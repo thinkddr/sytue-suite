@@ -1,7 +1,7 @@
 # metric	max	note
 # Techos de dependencias y superficie de cadena de suministro (ratchet).
 # Superar un techo rompe el gate de security CI; bajar un valor permite apretar el techo.
-blocked_baseline_rows	162
+blocked_baseline_rows	165	apps/fyne/sustitutos/protoyaml/go.{mod,sum} (proxy/sum.golang.org): sustituye buf.build/go/protoyaml y ahorra 5 MB en Rooms y Cast
 bun_overrides:apps/frontend/package.json	24	domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
 bun_overrides:apps/mobile/rooms/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
 bun_overrides:apps/mobile/suite/package.json	13	plist 5.2.2 (GHSA-rwwr-mcmf-whxp): Capacitor, native-run, trapeze y simple-plist siguen en ^3; domutils 4.1.2 (GHSA-42h4-gpjh-8xhf): css-select sigue en ^2 y ^3
@@ -16,13 +16,15 @@ bun_packages:tools/renovate/bun.lock	590	domutils 4.1.2 trae sus domhandler 6, d
 forbidden_js_runtime_calls	0
 frontend_non_catalog_duplicates	0
 go_direct:apps/fyne/go.mod	34	purego pasa de indirecta a directa: el corrector ortográfico de CertiPDF llama con ella a NSSpellChecker en macOS
+go_direct:apps/fyne/sustitutos/protoyaml/go.mod	2	sustituto local de buf.build/go/protoyaml (protobuf + go.yaml.in/yaml/v3); ahorra 5 MB en Rooms y Cast
 go_direct:apps/fyne/upstream/go.mod	4
 go_direct:apps/nucleo/go.mod	28
 go_direct:go.mod	38	ADR 0102 (Sytue Dashboards): go-mysql y go-mssqldb, los controladores de MySQL, MariaDB y SQL Server
 go_direct:infra/crossplane/provider-scaleway/go.mod	15
 go_direct:services/cloud/terraform-provider-sytuecloud/go.mod	3
 go_direct:tools/astro-fyne/native/go.mod	1
-go_total:apps/fyne/go.mod	143
+go_total:apps/fyne/go.mod	137	sustitutos/protoyaml retira protovalidate, cel-go, antlr y genproto/api de apps/fyne
+go_total:apps/fyne/sustitutos/protoyaml/go.mod	2	sustituto local de buf.build/go/protoyaml (sin protovalidate, cel-go ni antlr)
 go_total:apps/fyne/upstream/go.mod	4
 go_total:apps/nucleo/go.mod	40
 go_total:go.mod	181	ADR 0102 (Sytue Dashboards): go-mysql y go-mssqldb, los controladores de MySQL, MariaDB y SQL Server, y lo que traen

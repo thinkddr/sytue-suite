@@ -1,18 +1,21 @@
-Zahlen, die man versteht, in einem Blatt, das mitarbeitet.
+Tabellenkalkulation mit Formeln, externen Daten und Diagrammen, von vielen Händen bearbeitet.
 
-• Formeln, bedingte Formatierung und Datenprüfung.
-• Externe Daten einbinden und abfragen, ohne das Blatt zu verlassen.
-• Diagramme, Sparklines, Datenschnitte und Datentabellen.
-• Export als ODS und XLSX; Excel-Dateien öffnen.
-• Formeln mit Kontexthilfe und sofortiger Neuberechnung.
-• Bedingte Formatierung, Datenprüfung und regionale Zahlenformate.
-• Diagramme mehrerer Typen, Sparklines und Datenschnitte.
-• Datentabellen mit Summen und Sortierung; Pivot-Tabelle.
-• Externe Daten: eine Quelle verbinden und aus dem Blatt abfragen.
-• Solver, um den Wert zu finden, der ein Ziel erfüllt.
-• Makros zur Automatisierung wiederkehrender Aufgaben.
-• Zusammenarbeit in Echtzeit mit Präsenz und Kommentaren.
-• Filter, Datenschnitte und Suche im Blatt.
-• Export als ODS, XLSX und PDF; Excel-Dateien aus Drive öffnen.
+• Über 850 Formeln, Namens-Manager, Schnellanalyse und Formelüberwachung.
+• Externe Daten aus SQL-Datenbanken, APIs und Sytue Dashboards einbinden und transformieren.
+• Erweiterte Pivot-Tabellen, Zeitachsen, Datenschnitte und über 15 Diagrammtypen.
+• Export als ODS, XLSX und PDF; Excel-Dateien öffnen.
+• Über 850 Formeln mit Kontexthilfe, sofortiger Neuberechnung und Namens-Manager (Arbeitsmappe oder Blatt).
+• Formelüberwachung: Formeln anzeigen, Vorgänger und Nachfolger prüfen, schrittweise Auswertung, Überwachungsfenster, geteilte Bereiche und Gehe zu Inhalte.
+• Formatierung: Zellformate, bedingte Formatierung (Durchschnitte, Daten, Symbole, Balken), doppelte und Buchhaltungs-Unterstreichung, Textdrehung, Anpassen und Gebietsschema-Zahlenformate.
+• Persönliche benannte Filteransichten, erweiterter Kriterienfilter, mehrspaltige Sortierung sowie Sortieren/Filtern nach Farbe oder Symbol.
+• Diagramme: Wasserfall, Histogramm, Pareto, Trichter, Boxplot, Treemap, Sunburst, Blasen, Kurs, PivotChart, Sparklines, Trendlinien, Fehlerindikatoren und Sekundärachsen.
+• Pivot-Tabellen mit berechneten Feldern und Elementen, Gruppierung, Abweichungen, Rangfolgen, Zeitachsen, Datenschnitten und Drilldown.
+• Externe Daten: Daten aus PostgreSQL, MySQL, MariaDB, SQL Server, REST-APIs und Sytue Dashboards abrufen, schrittweise transformieren und aktualisieren.
+• Solver zur Zielwertsuche sowie eigene Skripte und Makros.
+• Formen und Bilder im Blatt: 62 Office-Formen mit gelben Griffen, Verläufen, Spiegelung, Leuchten, Abschrägung und Bildkorrekturen.
+• Geschützte Blätter mit pro Person bearbeitbaren Bereichen, zellverankerten Kommentaren und Echtzeit-Zusammenarbeit mit Präsenz.
+• Druckeinrichtung: Druckbereich, wiederholte Titelzeilen/-spalten, Ränder, Papierformat und Skalierung auf Seiten.
+• Suche über die gesamte Arbeitsmappe, Hervorhebung aktiver Zeile/Spalte sowie Blätter aus- und einblenden.
+• Export als ODS, XLSX und PDF; Excel- und Calc-Dateien aus Drive öffnen.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

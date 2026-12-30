@@ -5,7 +5,7 @@ Sytue One združuje ves vaš delovni prostor v eni aplikaciji. Enkrat se prijavi
 • Diapos: predstavitve s temami vaše organizacije.
 • CertiPDF: berite, označujte in podpisujte PDF-je z lastnim potrdilom.
 • Cast: videoposnetki, kanali in prenosi v živo.
-• Bases: povezane tabele za stranke, naročila ali zaloge.
+• Dashboards: interaktivna poročila, zunanji podatki in povezane tabele za stranke, naročila ali zaloge.
 • ERP: stranke, prodaja, fakturiranje in računovodstvo vaše organizacije.
 
 Mail, Calendar, Notepads, Drive, Photos in Rooms so ločene aplikacije z istim Sytue ID.

@@ -1,16 +1,20 @@
 Datoteke i suradnja pod vašim vlastitim brendom.
 
 • Prijenos, organizacija i dijeljenje uz kontrolirane poveznice (dopuštenja i istek).
-• Pretpregled dokumenata i slika izravno na stranici.
-• Prilaganje u Mailu bez dupliciranja datoteke.
-• Pohrana na S3 u europskim regijama.
-• Moj disk, timski diskovi, podijeljeno sa mnom, nedavno, favoriti i smeće.
-• Poveznice za dijeljenje s dvije razine (pregled ili uređivanje), zaporkom i istekom.
-• Povijest verzija s vraćanjem.
-• Pretpregled dokumenata, slika i PDF-ova bez preuzimanja.
-• Otvaranje i uređivanje uredskih dokumenata u Docusu, Calcusu i Diaposu; PDF-ova u CertiPDF-u.
-• Oznake osjetljivosti koje blokiraju javne poveznice tamo gdje im nije mjesto.
-• Dijeljenje u kanal Roomsa ili prilaganje u Mailu bez dupliciranja datoteke.
-• Pohrana S3 u europskim regijama, s kvotom uvijek na vidiku.
+• Postkvantni šifrirani trezor na klijentu, otključan vašim Sytue ID-om.
+• Povežite vanjsku pohranu: Google Drive, OneDrive, S3, WebDAV ili svoj NAS.
+• Pohrana na S3 u europskim regijama, s ugrađenim preglednicima i PDF alatima.
+• Moj disk, timski diskovi, podijeljeno sa mnom, prikvačene mape, nedavno, favoriti i pretraživo smeće sa skupnim vraćanjem.
+• Poveznice za dijeljenje s dvije razine (pregled ili uređivanje), zaporkom i istekom te oznake osjetljivosti koje blokiraju javne poveznice gdje im nije mjesto.
+• Povijest verzija s vraćanjem i usporedbom dviju verzija jednu uz drugu.
+• Ugrađeni preglednici bez preuzimanja: slike sa zumiranjem, zakretanjem i dijaprojekcijom, oblikovani Markdown, tablice CSV, PDF-ovi te pregled i raspakiravanje ZIP-a.
+• Izrada i uređivanje običnih tekstnih datoteka izravno na mjestu ili otvaranje uredskih dokumenata u Docusu, Calcusu, Diaposu i CertiPDF-u.
+• Organizirajte stranice PDF-a izravno iz Drivea: odabir, promjena redoslijeda, brisanje, zakretanje, numeriranje, vodeni žig, zaglavlja i podnožja.
+• Postkvantni šifrirani trezor na klijentu (age-MLKEM768-X25519), jednom otključan Sytue ID-om i zajednički za cijeli paket.
+• Povežite vlastitu pohranu: Google Drive, Microsoft OneDrive, S3 spremnike, WebDAV ili lokalni NAS kroz tunel Sytue.
+• Alati za pohranu: filtriranje po vrsti datoteke, veličine mapa, tražilica duplikata, što zauzima najviše prostora i izvoz popisa mape u CSV.
+• Podijelite u kanal Roomsa, priložite u Mailu bez dupliciranja datoteke ili kopirajte videozapis izravno u Sytue Cast.
+• Pohrana S3 u europskim regijama, s vašom kvotom uvijek na vidiku.
+• Red za rad bez interneta u izvornoj aplikaciji i pretraživanje iz cijelog paketa.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

@@ -1,16 +1,22 @@
-Valós idejű közös szerkesztés
+Dokumentumok valós idejű közös szerkesztéssel, teljes tördeléssel és nyílt formátumokkal.
 
-• Minden az Ön európai Drive-jában mentve.
-• Valós idejű közös szerkesztés jelenléttel, egymás munkájának zavarása nélkül.
-• Lapfüles menüszalag: Kezdőlap, Beszúrás, Hivatkozások, Levelezés és Korrektúra.
-• Táblázatok, képek, alakzatok, SmartArt, diagramok, szimbólumok és vízjelek.
-• Hivatkozások: tartalomjegyzék, lábjegyzetek, idézetek és irodalomjegyzék.
-• Levelezés: körlevél leveleken és címkéken.
-• Szálakba rendezett megjegyzések, változások áttekintése és verziók.
-• Opcionális MI-asszisztens átfogalmazáshoz, fordításhoz vagy összefoglaláshoz, csak ha szervezete engedélyezi.
-• Exportálás ODT, DOCX és PDF formátumba; Word-fájlok megnyitása a Drive-ból.
-• Élőfejek, élőlábak, oldalszámozás és újrahasznosítható blokkok.
-• Automatikus mentés az Ön európai Drive-jába, előzményekkel.
-• Letöltés a kezdőlapról PDF, HTML, Markdown, OpenDocument vagy Microsoft Office formátumban.
+• Közös írás élő jelenléttel, szálakba rendezett megjegyzésekkel és változáskövetéssel.
+• Egyéni stílusok, többszakaszos oldalak, egyenletek, rajzok és hivatkozások.
+• Szervezeti sablonok, arculati témák és akadálymentes PDF/UA-1 exportálás.
+• Word- és OpenDocument-fájlok megnyitása; minden az Ön európai Drive-jában mentve.
+• Valós idejű közös szerkesztés élő jelenléttel, Tevékenység panellel és közvetlen hang- vagy videohívásokkal a dokumentumból.
+• Lapfüles menüszalag: Kezdőlap, Beszúrás, Elrendezés, Hivatkozások, Levelezés és Korrektúra.
+• Egyéni bekezdés- és karakterstílusok, kiskapitális, betűköz, szegélyek és árnyékolás, aláhúzási stílusok, dupla áthúzás és szövegeffektusok.
+• Teljes oldaltördelés: többszakaszos oldalak egyéni mérettel és margókkal, első és páros élőfejek/élőlábak, fedőlapok, iniciálék, sorszámozás, automatikus elválasztás és nem látható jelek (¶).
+• Vektoros rajzszerkesztő, 62 Office-alakzat (28 sárga fogantyúval és színátmenettel), SmartArt, diagramok, körbefuttatható szövegdobozok és képek fényerő/kontraszt/átszínezés beállításai.
+• Táblázatok 24 stílusú galériával, rendezéssel, szöveg táblázattá alakításával és viszont, valamint beágyazott Power BI-jelentésekkel.
+• Egyenletszerkesztő, könyvjelzők, belső hivatkozások, összecsukható vázlat, tartalom-, ábra- és táblázatjegyzék, lábjegyzetek és idézetek MLA, Chicago, ISO 690 és IEEE stílusban.
+• Levelezés: körlevél-adatösszevonás levelekhez, borítékokhoz és címkékhez.
+• Szálakba rendezett megjegyzések, változáskövetés, két verzió egymás melletti összehasonlítása és személyenként védett szakaszok.
+• Verziózott szervezeti sablonok, újrahasználható blokkok, egy kattintással frissíthető arculati témák és jelszóval, lejárattal védett nyilvános hivatkozások.
+• Opcionális MI-asszisztens átfogalmazáshoz, fordításhoz vagy összefoglaláshoz, csak ha a szervezete engedélyezi.
+• Exportálás ODT, DOCX, akadálymentes PDF/UA-1, HTML és Markdown formátumba; Word- és OpenDocument-fájlok megnyitása a Drive-ból.
+• Élőfejek, élőlábak, egyéni oldalszámozás, szimbólumok és vízjelek.
+• Automatikus mentés az Ön európai Drive-jába, teljes verzióelőzményekkel.
 
 Titkosítás átvitel közben (TLS 1.3). A Sytue infrastruktúrája az EU-ban található. A külső szolgáltatások helye a szolgáltatójuktól függ.

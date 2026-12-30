@@ -157,6 +157,23 @@ func imagenPNG(img image.Image) ([]byte, error) {
 	return b.Bytes(), nil
 }
 
+// GuardarEscena retrata la ventana actual (ya a medida con AMedida) en `dir/<nombre>.png`.
+func GuardarEscena(t testing.TB, w fyne.Window, dir, nombre string) {
+	t.Helper()
+	if err := os.MkdirAll(dir, 0o750); err != nil { //nolint:gosec // la ruta la pone SYTUE_CAPTURAS_PLAY
+		t.Fatal(err)
+	}
+	fyne.DoAndWait(func() {})
+	b, err := imagenPNG(w.Canvas().Capture())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ruta := filepath.Join(dir, nombre+".png")
+	if err := os.WriteFile(ruta, b, 0o600); err != nil { //nolint:gosec // la ruta la pone SYTUE_CAPTURAS_PLAY
+		t.Fatal(err)
+	}
+}
+
 // AMedida pone la ventana al tamaño y la escala de las capturas: el teléfono de Google
 // Play, o el «ancho» de `SYTUE_CAPTURAS_ANCHO`. Retratar empieza por aquí; una app cuyas
 // imágenes llegan en segundo plano la llama antes, para tenerlas ya a esa medida.

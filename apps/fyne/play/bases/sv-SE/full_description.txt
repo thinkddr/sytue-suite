@@ -1,11 +1,11 @@
-Länkade tabeller för kunder, beställningar eller lager, med behörigheter och logg över varje ändring.
+Externa data, länkade tabeller och interaktiva rapporter, med behörigheter och full ändringslogg.
 
-• Kunder, beställningar eller lager i länkade tabeller, utan att kunna något om databaser.
-• Dela med din organisation med den roll du väljer.
-• Varje ändring loggas: vem som gjorde den och vad som gällde förut.
-• Dina data stannar inom EU och du exporterar dem när du vill.
-• Tabeller med fält för text, tal, datum, kryssruta, enkelval och flerval.
+• Rollbaserade behörigheter, full ändringshistorik och öppen export — dina data stannar i EU.
+• Tabeller med typade fält (text, tal, datum, kryssruta, enkel-/flerval, bilaga, betyg) och beräknade formelfält.
 • Relationer mellan tabeller: länka en beställning till sin kund så låter databasen inte länken brytas.
+• Sparade vyer i rutnäts-, tavel-, galleri- och diagramlayout, med flerkolumnssortering, relativa datumfilter, fällbara grupper, radfärger och kolumnsummor.
+• Skrivskyddade anslutningar med återkalleliga tokens för att fråga tabeller och vyer direkt från Sytue Calcus och Sytue Webs.
 • Behörigheter per databas och per tabell: ägare, redigerare, kommentator och läsare.
+• Granskningsspår för varje ändring: vem, vilken post och vilket fält, före och efter.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

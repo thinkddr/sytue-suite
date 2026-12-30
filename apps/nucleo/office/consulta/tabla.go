@@ -275,12 +275,12 @@ func escribirObjetoJS(d *json.Decoder, b *strings.Builder) {
 		}
 		valores[clave] = v.String()
 	}
-	indice := func(c string) int { // el orden que JavaScript da a las claves enteras
+	indice := func(c string) uint64 { // el orden que JavaScript da a las claves enteras
 		n, err := strconv.ParseUint(c, 10, 32)
 		if err != nil || strconv.FormatUint(n, 10) != c || n == math.MaxUint32 {
-			return math.MaxInt
+			return math.MaxUint64
 		}
-		return int(n)
+		return n
 	}
 	slices.SortStableFunc(claves, func(a, c string) int { return cmp.Compare(indice(a), indice(c)) })
 	b.WriteByte('{')

@@ -1,15 +1,18 @@
+Krüptitud kanalid, sõnumid ja meeskonna videokõned ühes kohas.
 
-
-• Kanalid meeskonna või projekti kaupa.
-• Igasse kanalisse sisseehitatud videokõne.
-• Mainimised ja teavitused kogu komplektis ühtsed.
-• Avalikud ja privaatsed kanalid kategooriates; otsesõnumid ja rühmad.
-• Lõimed, reaktsioonid, mainimised, kinnitatud ja salvestatud sõnumid ning mustandid.
-• Vormindamine „Aa“-riba ja otseteedega: paks kiri, kaldkiri, kood, tsitaadid, loendid ja lingid.
-• Manused, pildid, GIF-id ja kohandatud emotikonid; failid Drive’ist.
-• Ajastatud koosolekud ja kutselingid.
-• Botid, veebikonksud ja integratsioonid teiste tööriistadega.
-• Kohalolek ja kohandatud olek; teavitusseaded kanali kaupa.
-• Reaalaeg WebSocketi kaudu, taasühendamise ja kadumata sõnumitega.
+• Otspunktkrüptitud kanalid, otsesõnumid ja organisatsioonidevahelised vestlused.
+• Videokõned ja häälsõnumid sisseehitatuna igas kanalis.
+• Mainimised, meeldetuletused, salvestatud vastused ja komplekti ühtsed teavitused.
+• Avalikud ja privaatsed kanalid kategooriates, otsesõnumid, rühmad ja organisatsioonidevahelised vestlused ülemaailmse @kasutajanimega.
+• Otspunktkrüptitud sõnumside seadmetes Matrixi kaudu, mis avaneb automaatselt Sytue ID-ga, automaatse võtmete taastamise ja võrguühenduseta lugemisega taasühendumisel.
+• Lõimed, reaktsioonid, tsitaadid, mainimised, kinnitamised, salvestatud sõnumid, salvestatud vastused, mustandid, meeldetuletused, mitmikvalik ja kustutamise tagasivõtmine.
+• Vormindamine ribaga „Aa“ ja kiirklahvidega: paks kiri, kursiiv, kood, tsitaadid, loendid, #kanali lingid ja URL-id.
+• Manused, suumivaaturiga pildid, GIF-id ja kohandatud emotikonid; failide jagamine Drive’ist või krüptitud manuste salvestamine otse Drive’i.
+• Ajastatud koosolekud, kutselingid ja välised ühendused (sh Google Meeti lingid).
+• Botid, veebihaagid ja integratsioonid teiste tööriistadega.
+• Inimeste kaardid (olek, e-post, kohalik aeg, sõnum, kõne), kohalolek, kohandatud olek, kanalipõhised teavitused, peidetud eelvaated ja seadmepõhised helisätted.
+• Ainult lugemata kanalite filter, eraldi Mainimiste vaade ja kuupäevale hüppamise navigeerimine.
+• Reaalajas WebSocketi kaudu, kiire taasühendumise ja kadudeta sõnumitega.
+• Täielikud natiivsed arvuti- ja mobiilirakendused süsteemiteavitustega.
 
 Krüpteeritud edastamisel (TLS 1.3). Sytue taristu asub ELis. Väliste teenuste asukoht sõltub nende pakkujast.

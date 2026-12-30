@@ -1,16 +1,19 @@
 Dine videoer og dine livestreams, på forespørgsel og i realtid, uden at forlade Europa.
 
-• Upload en video, og den omkodes i flere kvaliteter til enhver skærm.
-• Gå live fra et udsendelsesprogram, fra browseren eller fra appen.
+• Upload en video, vælg omkodningskvaliteter, og konverter til 8 formater.
+• Gå live fra udsendelsessoftware, browser eller app — eller optag og trim offline.
 • Fire synlighedsniveauer: offentlig, ikke listet, organisation eller bestemte personer.
-• Livechat og kommentarer, med grundlæggende moderation af den, der udgiver.
-• Upload videoer på op til 8 GiB; originalen bevares.
-• Livestreaming fra et udsendelsesprogram via RTMP, med en streamnøgle pr. person.
-• Live fra browseren eller appen: kamera og mikrofon. Skærmdeling i understøttede browsere, computersystemer og Android; ikke tilgængelig i iOS/iPadOS-appen.
-• Optagelser af livestreams bliver automatisk til videoer på forespørgsel.
-• En offentlig forside og en kanal pr. organisation, indekserbare.
+• Kapitler, undertekster, tidsstemplede noter, livechat og modererede kommentarer.
+• Upload videoer på op til 8 GiB med kø og fremgang, vælg omkodningskvaliteter og lagerestimat, mens originalen bevares.
+• Download originalen, eller konverter videoer til MP4, WebM, MOV, MKV, GIF, MP3, M4A eller Opus.
+• Kapitler på tidslinjen, klikbare tidsstempler, billede-for-billede, gentag segment, gem eller kopiér et billede, og del fra et tidspunkt.
+• Livestreaming fra udsendelsessoftware via RTMP, med en personlig streamnøgle, der kan fornyes når som helst.
+• Gå live fra browser eller app med kamera-/mikrofonvælger og niveaumåler, eller optag uden at sende live og trim før udgivelse.
+• Skærmdeling i understøttede browsere, computersystemer og Android; optagelser af livestreams bliver automatisk til videoer på forespørgsel.
+• En offentlig forside og en indekserbar kanal pr. organisation.
 • Ikke-listede links, videoer kun for organisationen eller adgang for bestemte personer via @brugernavn.
-• Livechat og trådede kommentarer, modereret af den, der udgiver, og organisationens administratorer.
+• Livechat og trådede tidsstemplede kommentarer (søgbare og sortérbare), modereret af ejeren og organisationens administratorer.
+• Personligt bibliotek: fortsæt med at se, køen “Se senere”, private tidsstemplede noter, kapiteleditor og massehåndtering af videoer.
 • Lagerplads tæller med i din kvote i Sytue Drive; alt i Den Europæiske Union.
 • “Upload til Cast” fra Sytue Drive: en kopi af videoen går til Cast, og filen bliver i Drive.
 

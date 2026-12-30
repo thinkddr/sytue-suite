@@ -1,17 +1,21 @@
-PDF nuo pradžios iki galo, jūsų naršyklėje.
+PDF nuo pradžios iki galo jūsų naršyklėje ir vietinėse programose.
 
-• Žymėjimas, pabraukimas, komentarai ir piešimas dokumente.
-• Formos: laukų pildymas arba savų formų kūrimas.
-• Suliejimas, išskyrimas, pasukimas, numeravimas ir vandens ženklas.
-• Parašų skydelis, negrįžtamas užtušavimas ir slaptažodžiu apsaugoti dokumentai.
-• Greita peržiūros programa su struktūra, miniatiūromis, paieška ir mastelio keitimu pagal puslapį ar plotį.
-• Anotacijos: žymėjimas, pabraukimas, perbraukimas, komentarai, piešimas, figūros, rodyklės ir antspaudai.
-• Teksto laukai, matavimai ir srities momentinės kopijos.
-• Formos: esamų laukų pildymas arba savų laukų pridėjimas.
-• Dokumentų pasirašymo skydelis.
-• Negrįžtamas užtušavimas: tai, ką pažymite, dingsta iš failo, o ne tik iš rodinio.
-• Puslapiai: suliejimas, išskyrimas, šalinimas, pasukimas, numeravimas (taip pat Bates), antraštės ir poraštės.
-• Vandens ženklas, fonas ir redaguojami metaduomenys.
-• Slaptažodžiu apsaugoti dokumentai ir teisės.
+• Patogus skaitymas, žymėjimas, komentarai, piešimas, matavimas ir palyginimas.
+• Pasirašykite savo sertifikatu, prašykite išorinių parašų ir tikrinkite atšaukimą.
+• Vaizdinis puslapių tvarkymas: suliejimas, skaidymas, įterpimas, lankstinukas, apkarpymas ir vandens ženklas.
+• Formos, negrįžtamas užtušavimas, OCR, slaptažodžiai ir visiškas seifo palaikymas įrenginyje.
+• Greita peržiūra su struktūra, miniatiūromis, paryškinta paieška, grįžimu į ankstesnę vietą, tęsimu nuo ten, kur baigėte, tamsiu ir sepijos popieriumi, automatiniu slinkimu ir pristatymo režimu.
+• Anotacijos: žymėjimas, pabraukimas, perbraukimas, komentarų gijos, piešimas ranka, figūros, rodyklės, savi antspaudai ir kontūro, užpildo bei nepermatomumo valdikliai.
+• Teksto laukai, atstumo ir ploto matavimas, srities iškarpų kūrimas ir vaizdų išskyrimas.
+• Formos: esamų laukų pildymas arba savų formų kūrimas ir redagavimas.
+• Skaitmeniniai parašai: pasirašymas jūsų sistemos sertifikatu (įskaitant kvalifikuotus spaudus) ir parašų prašymas iš asmenų jūsų organizacijoje ar už jos ribų.
+• Parašų tikrinimo skydelis su pasirenkama OCSP/CRL atšaukimo patikra ir ES patikimų sąrašų palaikymu.
+• Negrįžtamas užtušavimas: pažymėtas turinys pašalinamas iš paties failo, o ne tik paslepiamas vaizde.
+• Vaizdinis puslapių tvarkymas: suliejimas, skaidymas į failus, išskyrimas, šalinimas, rikiavimas, pasukimas, įterpimas, dvigubų puslapių dalijimas, keli puslapiai lape ir lankstinuko maketas.
+• Vaizdinis apkarpymas arba automatinis baltų paraščių pašalinimas, puslapių numeravimas (įskaitant Bates), antraštės, poraštės, vandens ženklai, fonai ir redaguojami metaduomenys.
+• Dviejų PDF failų gretinis palyginimas ir pasirinktų puslapių atrankinis spausdinimas.
+• OCR teksto sluoksnis paieškai nuskaitytuose PDF failuose (kai jūsų organizacija įjungia Sytue AI).
+• Slaptažodžiu apsaugoti dokumentai ir detalios teisės.
+• Visiškas palaikymas įrenginyje PDF failams iš jūsų šifruoto Drive seifo: apsauga, užtušavimas, pasirašymas, palyginimas ir sertifikavimas neišeinant iš įrenginio.
 
 Šifruojama perduodant (TLS 1.3). „Sytue“ infrastruktūra yra ES. Išorinių paslaugų vieta priklauso nuo jų teikėjo.

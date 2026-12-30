@@ -1,16 +1,22 @@
-Samtidig redigering i realtid
+Dokumenter med samtidig redigering i realtid, fulde layoutværktøjer og åbne formater.
 
-• Alt gemt i dit europæiske Drive.
-• Samtidig redigering i realtid, med tilstedeværelse og uden at komme i vejen for hinanden.
-• Et båndmenu med faner: Hjem, Indsæt, Referencer, Forsendelser og Korrektur.
-• Tabeller, billeder, figurer, SmartArt, diagrammer, symboler og vandmærker.
-• Referencer: indholdsfortegnelse, fodnoter, citater og litteraturliste.
-• Forsendelser: brevfletning til breve og etiketter.
-• Kommentartråde, gennemgang af ændringer og versioner.
+• Skriv sammen med tilstedeværelse, kommentartråde og registrerede ændringer.
+• Egne typografier, sidesektioner, ligninger, tegninger og referencer.
+• Organisationsskabeloner, brandtemaer og tilgængelig PDF/UA-1-eksport.
+• Åbn Word- og OpenDocument-filer; alt gemmes i dit europæiske Drive.
+• Samtidig redigering i realtid med tilstedeværelse, Aktivitetspanel og direkte tale- eller videoopkald fra dokumentet.
+• En båndmenu med faner: Hjem, Indsæt, Layout, Referencer, Forsendelser og Korrektur.
+• Egne afsnits- og tegntypografier, kapitæler, tegnafstand, rammer og skygge, understregningsstile, dobbelt gennemstregning og teksteffekter.
+• Fuldt sidelayout: sektioner med egne sidestørrelser og margener, sidehoved/-fod for første og lige sider, forsider, initialer, linjenumre, automatisk orddeling og formateringstegn (¶).
+• Vektortegningseditor, 62 Office-figurer (28 med gule justeringshåndtag og farveforløb), SmartArt, diagrammer, tekstfelter med tekstombrydning og lysstyrke/kontrast/omfarvning på billeder.
+• Tabeller med galleri på 24 stile, sortering, konvertering mellem tekst og tabel samt indlejrede Power BI-rapporter.
+• Ligningseditor, bogmærker, interne links, sammenklappelig disposition, indholds-, figur- og tabelfortegnelser, fodnoter og citater i MLA, Chicago, ISO 690 og IEEE.
+• Forsendelser: brevfletning til breve, kuverter og etiketter.
+• Kommentartråde, registrerede ændringer, sammenligning af to versioner side om side og sektioner beskyttet pr. person.
+• Organisationsskabeloner med versionering, genbrugelige blokke, brandtemaer med opdatering med ét klik og offentlige links med adgangskode og udløb.
 • Valgfri AI-assistent til at omskrive, oversætte eller opsummere, kun hvis din organisation slår den til.
-• Eksport til ODT, DOCX og PDF; åbn Word-filer fra Drive.
-• Sidehoveder, sidefødder, sidenummerering og genbrugelige blokke.
-• Automatisk lagring i dit europæiske Drive, med historik.
-• Download fra forsiden som PDF, HTML, Markdown, OpenDocument eller Microsoft Office.
+• Eksport til ODT, DOCX, tilgængelig PDF/UA-1, HTML og Markdown; åbn Word- og OpenDocument-filer fra Drive.
+• Sidehoveder, sidefødder, brugerdefineret sidenummerering, symboler og vandmærker.
+• Automatisk lagring i dit europæiske Drive, med fuld versionshistorik.
 
 Krypteret under overførsel (TLS 1.3). Sytues infrastruktur er i EU. Eksterne tjenesters placering afhænger af deres udbyder.

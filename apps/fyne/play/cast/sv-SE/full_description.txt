@@ -1,16 +1,19 @@
 Dina videor och dina livesändningar, på begäran och i realtid, utan att lämna Europa.
 
-• Ladda upp en video så omkodas den i flera kvaliteter för alla skärmar.
-• Sänd live från sändningsprogramvara, från webbläsaren eller från appen.
+• Ladda upp en video, välj omkodningskvaliteter och konvertera till 8 format.
+• Sänd live från sändningsprogram, webbläsare eller app — eller spela in och trimma offline.
 • Fyra synlighetsnivåer: offentlig, olistad, organisation eller utvalda personer.
-• Livechatt och kommentarer, med grundläggande moderering av den som publicerar.
-• Ladda upp videor på upp till 8 GiB; originalet behålls.
-• Livesändning från sändningsprogramvara via RTMP, med en strömnyckel per person.
-• Live från webbläsaren eller appen: kamera och mikrofon. Skärmdelning i webbläsare, skrivbordssystem och Android som stöds; inte tillgänglig i iOS/iPadOS-appen.
-• Inspelningar av livesändningar blir automatiskt videor på begäran.
-• En offentlig startsida och en kanal per organisation, indexerbara.
+• Kapitel, undertexter, tidsmärkta anteckningar, livechatt och modererade kommentarer.
+• Ladda upp videor på upp till 8 GiB med kö och förlopp, välj omkodningskvaliteter och lagringsuppskattning medan originalet behålls.
+• Ladda ned originalet eller konvertera videor till MP4, WebM, MOV, MKV, GIF, MP3, M4A eller Opus.
+• Kapitel på tidslinjen, klickbara tidsstämplar, bildruta för bildruta, repetera avsnitt, spara eller kopiera bildruta och dela från en tidpunkt.
+• Livesändning från sändningsprogramvara via RTMP, med en personlig strömnyckel som kan bytas när som helst.
+• Sänd live från webbläsaren eller appen med kamera-/mikrofonval och nivåmätare, eller spela in utan att sända och trimma före publicering.
+• Skärmdelning i webbläsare, datorsystem och Android som stöds; inspelningar av livesändningar blir automatiskt videor på begäran.
+• En offentlig startsida och en indexerbar kanal per organisation.
 • Olistade länkar, videor bara för organisationen eller åtkomst för utvalda personer via @användarnamn.
-• Livechatt och trådade kommentarer, modererade av den som publicerar och organisationens administratörer.
+• Livechatt och trådade tidsmärkta kommentarer (sök- och sorterbara), modererade av ägaren och organisationens administratörer.
+• Personligt bibliotek: fortsätt titta, kö ”Titta senare”, privata tidsmärkta anteckningar, kapitelredigerare och masshantering av videor.
 • Lagringen räknas mot din kvot i Sytue Drive; allt i Europeiska unionen.
 • ”Ladda upp till Cast” från Sytue Drive: en kopia av videon går till Cast och filen stannar i Drive.
 

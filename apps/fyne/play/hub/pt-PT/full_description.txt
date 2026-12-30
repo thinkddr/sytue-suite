@@ -5,7 +5,7 @@ O Sytue One reúne todo o seu espaço de trabalho numa só aplicação. Inicie s
 • Diapos: apresentações com os temas da sua organização.
 • CertiPDF: leia, anote e assine PDF com o seu próprio certificado.
 • Cast: vídeos, canais e transmissões em direto.
-• Bases: tabelas ligadas para clientes, encomendas ou stock.
+• Dashboards: relatórios interativos, dados externos e tabelas ligadas para clientes, encomendas ou stock.
 • ERP: clientes, vendas, faturação e contabilidade da sua organização.
 
 Mail, Calendar, Notepads, Drive, Photos e Rooms são aplicações à parte que usam o mesmo Sytue ID.

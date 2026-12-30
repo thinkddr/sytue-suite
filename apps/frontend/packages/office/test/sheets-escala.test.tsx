@@ -8,6 +8,7 @@
 import { expect, test } from 'bun:test';
 import { act } from 'preact/test-utils';
 import { montarHoja } from './lienzo-hoja';
+import { stripHtml } from '../src/editor/sheets/format';
 import { dispatchSheetCommand } from '../src/editor/sheets/mando';
 import type { SheetData } from '../src/editor/types';
 
@@ -123,7 +124,10 @@ test('sobre una tabla dinámica la vuelve a calcular, y al quitarla vuelve enter
     ),
   );
   const nombre = hoja(h).pivots![0]!.name;
-  const total = (): string | undefined => hoja(h).cells['E2']?.replace(/<[^>]+>/g, '');
+  const total = (): string | undefined => {
+    const c = hoja(h).cells['E2'];
+    return c === undefined ? undefined : stripHtml(c);
+  };
   expect(total()).toBe('150');
   act(() =>
     dispatchSheetCommand('sliceradd', JSON.stringify({ pivot: nombre, col: 0, dates: 'quarters' })),

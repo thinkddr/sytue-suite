@@ -1,16 +1,22 @@
-Samtidig redigering i sanntid
+Dokumenter med samtidig redigering i sanntid, fullstendige oppsettverktøy og åpne formater.
 
-• Alt lagret i ditt europeiske Drive.
-• Samtidig redigering i sanntid, med tilstedeværelse og uten å gå i beina på hverandre.
-• Et bånd med faner: Hjem, Sett inn, Referanser, Masseutsendelser og Se gjennom.
-• Tabeller, bilder, figurer, SmartArt, diagrammer, symboler og vannmerker.
-• Referanser: innholdsfortegnelse, fotnoter, sitater og bibliografi.
-• Masseutsendelser: fletting for brev og etiketter.
-• Kommentartråder, gjennomgang av endringer og versjoner.
+• Skriv sammen med tilstedeværelse, kommentartråder og sporing av endringer.
+• Egne stiler, sideseksjoner, ligninger, tegninger og referanser.
+• Organisasjonsmaler, merkevaretemaer og tilgjengelig PDF/UA-1-eksport.
+• Åpne Word- og OpenDocument-filer; alt lagres i ditt europeiske Drive.
+• Samtidig redigering i sanntid med tilstedeværelse, Aktivitetspanel og direkte tale- eller videosamtaler fra dokumentet.
+• Et bånd med faner: Hjem, Sett inn, Oppsett, Referanser, Masseutsendelser og Se gjennom.
+• Egne avsnitts- og tegnstiler, kapiteler, tegnavstand, kantlinjer og skyggelegging, understrekingsstiler, dobbel gjennomstreking og teksteffekter.
+• Fullt sideoppsett: seksjoner med egne sidestørrelser og marger, topp- og bunntekster for første og partallssider, forsider, initialer, linjenumre, automatisk orddeling og skjulte tegn (¶).
+• Vektortegningsredigerer, 62 Office-figurer (28 med gule justeringshåndtak og gradienter), SmartArt, diagrammer, tekstbokser med tekstbryting og lysstyrke/kontrast/omfarging på bilder.
+• Tabeller med galleri på 24 stiler, sortering, konvertering mellom tekst og tabell samt innebygde Power BI-rapporter.
+• Ligningsredigerer, bokmerker, interne lenker, sammenleggbar disposisjon, innholds-, figur- og tabellfortegnelser, fotnoter og sitater i MLA, Chicago, ISO 690 og IEEE.
+• Masseutsendelser: fletting av data til brev, konvolutter og etiketter.
+• Kommentartråder, sporing av endringer, sammenligning av to versjoner side om side og seksjoner beskyttet per person.
+• Organisasjonsmaler med versjonering, gjenbrukbare blokker, merkevaretemaer som oppdateres med ett klikk og offentlige lenker med passord og utløp.
 • Valgfri AI-assistent til å omskrive, oversette eller oppsummere, bare hvis organisasjonen din slår den på.
-• Eksport til ODT, DOCX og PDF; åpne Word-filer fra Drive.
-• Topptekster, bunntekster, sidenummerering og gjenbrukbare blokker.
-• Automatisk lagring i ditt europeiske Drive, med historikk.
-• Last ned fra forsiden som PDF, HTML, Markdown, OpenDocument eller Microsoft Office.
+• Eksport til ODT, DOCX, tilgjengelig PDF/UA-1, HTML og Markdown; åpne Word- og OpenDocument-filer fra Drive.
+• Topptekster, bunntekster, egendefinert sidenummerering, symboler og vannmerker.
+• Automatisk lagring i ditt europeiske Drive, med full versjonshistorikk.
 
 Kryptert under overføring (TLS 1.3). Sytues infrastruktur er i EU. Plasseringen av eksterne tjenester avhenger av leverandøren deres.

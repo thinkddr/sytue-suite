@@ -5,7 +5,7 @@ Sytue One samler hele arbeidsområdet ditt i én app. Logg inn én gang med Sytu
 • Diapos: presentasjoner med organisasjonens temaer.
 • CertiPDF: les, kommenter og signer PDF-er med ditt eget sertifikat.
 • Cast: videoer, kanaler og direktesendinger.
-• Bases: koblede tabeller for kunder, bestillinger eller lager.
+• Dashboards: interaktive rapporter, eksterne data og koblede tabeller for kunder, bestillinger eller lager.
 • ERP: kunder, salg, fakturering og regnskap for organisasjonen din.
 
 Mail, Calendar, Notepads, Drive, Photos og Rooms er egne apper med samme Sytue ID.

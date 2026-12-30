@@ -34,9 +34,11 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 # CSS escritas en un `style` (`border-top-color`) y `from-`/`to-`/
 # `via-`, que aquí serían degradados —la casa no los usa— y en cambio casan con
 # rutas y claves (`to-dos`).
+# Los catálogos de traducción (`src/i18n/`) son prosa en 26 idiomas y no llevan clases
+# CSS (`text-to-table` en inglés o `text-tabel` en rumano no son utilidades de color).
 clases_de_color() {
   grep -rhoE "['\"\`][^'\"\`]*['\"\`]" "$@" --include='*.tsx' --include='*.astro' --include='*.ts' \
-    --exclude='*.test.*' --exclude-dir=node_modules --exclude-dir=dist 2>/dev/null |
+    --exclude='*.test.*' --exclude-dir=node_modules --exclude-dir=dist --exclude-dir=i18n 2>/dev/null |
     grep -ohE "(^|[ \"'\`:])(bg|text|border|ring|fill|stroke|decoration|divide|outline|accent|caret|placeholder)-[a-z][a-z0-9-]*" |
     sed -E "s/^[ \"'\`:]//" |
     grep -vE '^(border|divide|ring|outline)-(0|1|2|4|8|none|inset|x|y|t|r|b|l|s|e|solid|dashed|dotted|hidden|double|offset-[0-9]+)$' |

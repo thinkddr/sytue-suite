@@ -1,16 +1,19 @@
 Videoclipurile și transmisiunile dumneavoastră, la cerere și în timp real, fără a părăsi Europa.
 
-• Încărcați un videoclip și este transcodat în mai multe calități pentru orice ecran.
-• Intrați în direct dintr-un program de difuzare, din navigator sau din aplicație.
+• Încărcați un videoclip, alegeți calitățile și convertiți-l în 8 formate.
+• Transmiteți live dintr-un program, browser sau aplicație — ori înregistrați și decupați offline.
 • Patru niveluri de vizibilitate: public, nelistat, organizație sau persoane anume.
-• Chat în direct și comentarii, cu moderare de bază de către cine publică.
-• Încărcați videoclipuri de până la 8 GiB; originalul se păstrează.
-• Transmisiune dintr-un program de difuzare prin RTMP, cu o cheie de flux pentru fiecare persoană.
-• În direct din navigator sau aplicație: cameră și microfon. Partajarea ecranului în navigatoare, sisteme desktop și Android compatibile; indisponibilă în aplicația iOS/iPadOS.
-• Înregistrările transmisiunilor devin automat videoclipuri la cerere.
-• O pagină principală publică și un canal pentru fiecare organizație, indexabile.
+• Capitole, subtitrări, notițe cu marcaj temporal, chat live și comentarii moderate.
+• Încărcați videoclipuri de până la 8 GiB cu coadă și progres, alegerea calităților de transcodare și estimarea spațiului, păstrând originalul.
+• Descărcați originalul sau convertiți videoclipuri în MP4, WebM, MOV, MKV, GIF, MP3, M4A ori Opus.
+• Capitole pe bara de derulare, marcaje temporale clicabile, pas cadru cu cadru, buclă pe segment, salvarea/copierea unui cadru și partajare de la un moment ales.
+• Transmisiune live din programe de difuzare prin RTMP, cu o cheie personală de flux ce poate fi schimbată oricând.
+• Intrați în direct din browser sau aplicație cu selector de cameră/microfon și indicator de nivel, ori înregistrați fără difuzare și decupați înainte de publicare.
+• Partajarea ecranului în browsere, sisteme desktop și Android compatibile; înregistrările transmisiunilor devin automat videoclipuri la cerere.
+• O pagină principală publică și un canal indexabil pentru fiecare organizație.
 • Linkuri nelistate, videoclipuri doar pentru organizație sau acces pentru persoane anume după @utilizator.
-• Chat în direct și comentarii în fire, moderate de cine publică și de administrația organizației.
+• Chat live și comentarii în fir cu marcaj temporal (cu căutare și sortare), moderate de cine publică și de administrația organizației.
+• Bibliotecă personală: continuare vizionare, listă „De văzut mai târziu”, notițe private cu minut, editor de capitole și gestionarea videoclipurilor în lot.
 • Spațiul se contorizează în cota dumneavoastră din Sytue Drive; totul în Uniunea Europeană.
 • „Încărcați în Cast” din Sytue Drive: o copie a videoclipului ajunge în Cast, iar fișierul rămâne în Drive.
 

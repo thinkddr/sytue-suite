@@ -105,7 +105,7 @@ type mirilla struct {
 	widget.BaseWidget
 
 	lienzo   fyne.Canvas
-	previo   fyne.Focusable
+	capa     *ui.Flotante
 	alElegir func(string)
 }
 
@@ -120,16 +120,15 @@ func mirarColor(lienzo fyne.Canvas, alElegir func(string)) {
 	if lienzo == nil {
 		return
 	}
-	g := &mirilla{lienzo: lienzo, previo: lienzo.Focused(), alElegir: alElegir}
+	g := &mirilla{lienzo: lienzo, alElegir: alElegir}
 	g.ExtendBaseWidget(g)
-	lienzo.Overlays().Add(g)
-	g.Resize(lienzo.Size())
+	g.capa = ui.NuevoFlotante(g, lienzo)
+	g.capa.MostrarEntera()
 	lienzo.Focus(g)
 }
 
 func (g *mirilla) quitar() {
-	g.lienzo.Overlays().Remove(g)
-	ui.Enfocar(g.lienzo, g.previo)
+	g.capa.Hide()
 }
 
 func (g *mirilla) Tapped(e *fyne.PointEvent) {
@@ -148,7 +147,7 @@ func (g *mirilla) TypedRune(rune)                   {}
 func (g *mirilla) Cursor() desktop.Cursor           { return desktop.CrosshairCursor }
 
 func (g *mirilla) TypedKey(e *fyne.KeyEvent) {
-	if e.Name == fyne.KeyEscape {
+	if ui.EsCierre(e) {
 		g.quitar()
 	}
 }

@@ -1,18 +1,24 @@
-Blocos de notas que guardam tudo: texto, ficheiros, eventos, documentos inteiros.
+Cadernos, diário, tarefas e desenho com caneta — cifrados e prontos offline.
 
-• Blocos de notas encaixados, numa tela livre, em colunas ou em lista.
-• Notas de todo o tipo: texto, tarefas, ligações, ficheiros, eventos do Calendar, documentos do Docs.
-• Decide o que entra na pesquisa — e o que nunca entra.
-• Blocos de notas encaixados com ícone e cor; três esquemas: livre, colunas e lista.
-• Doze tipos de nota: texto, tarefas, ligações, cor, imagem e referências ao Drive, Docus, Calendar, Rooms e outras notas.
-• Editor com formatação (negrito, listas, ligações) que guarda ao sair.
-• Etiquetas, fixar, duplicar, mover entre blocos, agrupar e arrastar na tela.
-• Visibilidade por bloco de notas: privado, pessoal, organização ou ligação pública.
-• Decide que blocos de notas entram na pesquisa da suite.
-• Retroligações: veja que notas apontam para esta.
-• Exportar um bloco de notas inteiro para HTML, PDF, Markdown e mais; importar cópias.
-• Partilhar uma nota num canal do Rooms; largar ou colar para criar notas.
-• Tabelas no editor e atalhos Markdown ao escrever: «- », «# », «> » e «```».
-• Mover uma nota para outro bloco de notas, exportar uma única nota e ordenar o bloco como quiser.
+• Cadernos encaixados, diário, tarefas unificadas e vistas livre, em colunas ou em lista.
+• Editor por blocos, desenho com caneta e ligações ao Drive, Docus, Calendar, Rooms e outras notas.
+• Cifra ponto a ponto: a sua chave nunca sai do seu dispositivo.
+• Captura sem ligação e controlo total sobre o que entra na pesquisa da suite.
+• Cadernos encaixados com ícone, cor, favoritos e arquivo; quatro vistas: tela livre, colunas, lista e quadro por etiqueta.
+• Diário com vistas de dia, semana e mês, «Neste dia» de anos anteriores, agenda do Calendar integrada e sintaxe de captura rápida.
+• Vista unificada de Tarefas de todos os cadernos (pendentes, concluídas, canceladas, adiar, transitar com subtarefas) e lembretes periódicos ativos mesmo com a aplicação fechada.
+• Editor por blocos com menus «/» e «+»: destaques, secções recolhíveis, etiquetas de estado, decisões, datas, colunas, código com realce, imagens e ficheiros.
+• Desenho à mão livre em qualquer nota com Apple Pencil, S Pen e outras canetas (pressão, borracha e duplo toque), guardado em PNG com traços editáveis.
+• Doze tipos de nota: texto, tarefas, ligações, cor, imagem e referências vivas ao Drive, Docus, Calendar, Rooms e outras notas.
+• Ligações wiki «[[», menções «@», ligações inversas, Markdown em linha, cálculo rápido «=», seletor de emojis («:») e alças para reordenar ou converter blocos.
+• Tabelas ordenáveis com cabeçalhos, totais, fusão de células e copiar/colar CSV, além de caixas de verificação marcáveis sem abrir o editor.
+• Escrita sem ruído: largura de leitura, modo de concentração, objetivo de palavras, índice, tempo de leitura, localizar e substituir na nota ou no caderno e modelos próprios.
+• Ferramentas de nota: juntar notas, dividir por títulos, converter caixas em tarefas, comparar versões, proteger notas e copiar como Markdown.
+• Visibilidade por caderno: privado, pessoal, organização ou ligação pública.
+• Cifra ponto a ponto para cadernos sensíveis, desbloqueada sem esforço com o Sytue ID, mais bloqueio por inatividade: a Sytue não os consegue ler.
+• Decide que cadernos entram na pesquisa da suite, com filtros e pesquisas recentes.
+• Exporte um caderno inteiro ou uma única nota para HTML, PDF, Markdown e mais; importe cópias de segurança.
+• Partilhe uma nota num canal do Rooms, largue ou cole para criar notas e mova ou duplique cadernos.
+• Fila completa de captura sem ligação e leitura dos cadernos abertos.
 
 Cifrado em trânsito (TLS 1.3). A infraestrutura da Sytue está na UE. A localização dos serviços externos depende do respetivo fornecedor.

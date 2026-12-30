@@ -1,15 +1,18 @@
-Kanaler, meddelanden och videosamtal för teamet på ett ställe.
+Krypterade kanaler, meddelanden och videosamtal för teamet på ett ställe.
 
-• Kanaler per team eller projekt.
-• Ett videosamtal inbyggt i varje kanal.
-• Omnämnanden och aviseringar samlade i hela sviten.
-• Offentliga och privata kanaler i kategorier; direktmeddelanden och grupper.
-• Trådar, reaktioner, omnämnanden, fästa och sparade meddelanden och utkast.
-• Formatering med ett ”Aa”-fält och genvägar: fetstil, kursiv, kod, citat, listor och länkar.
-• Bilagor, bilder, GIF:ar och egna emojier; filer från Drive.
-• Schemalagda möten och inbjudningslänkar.
+• Totalsträckskrypterade kanaler, direktmeddelanden och chattar mellan organisationer.
+• Videosamtal och röstmeddelanden inbyggda i varje kanal.
+• Omnämnanden, påminnelser, sparade svar och samlade aviseringar i sviten.
+• Offentliga och privata kanaler i kategorier, direktmeddelanden, grupper och samtal mellan organisationer via globalt @användarnamn.
+• Totalsträckskrypterade meddelanden på enheter via Matrix, upplåsta automatiskt med Sytue ID, med automatisk nyckelåterställning och läsning offline vid återanslutning.
+• Trådar, reaktioner, citat, omnämnanden, fästa, sparade meddelanden, sparade svar, utkast, påminnelser, flerval och ångra radering.
+• Formatering med ett ”Aa”-fält och genvägar: fetstil, kursiv, kod, citat, listor, #kanallänkar och URL:er.
+• Bilagor, bilder med zoomvisare, GIF:ar och egna emojier; dela filer från Drive eller spara krypterade bilagor direkt i Drive.
+• Schemalagda möten, inbjudningslänkar och externa kopplingar (inklusive Google Meet-länkar).
 • Bottar, webhooks och integrationer med andra verktyg.
-• Närvaro och anpassad status; aviseringsinställningar per kanal.
-• Realtid över WebSocket, med återanslutning och utan förlorade meddelanden.
+• Personkort (status, e-post, lokal tid, meddelande, samtal), närvaro, anpassad status, aviseringar per kanal, dolda förhandsvisningar och ljudinställningar per enhet.
+• Filter för endast olästa kanaler, egen vy för Omnämnanden och hopp direkt till valfritt datum.
+• Realtid över WebSocket, med snabb återanslutning utan förlorade meddelanden.
+• Kompletta inbyggda appar för dator och mobil med systemaviseringar.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

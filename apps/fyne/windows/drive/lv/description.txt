@@ -1,16 +1,20 @@
 Faili un sadarbība ar jūsu zīmolu.
 
 • Augšupielāde, kārtošana un kopīgošana ar kontrolētām saitēm (atļaujas un derīguma termiņš).
-• Dokumentu un attēlu priekšskatījums tieši lapā.
-• Pievienošana Mail bez faila dublēšanas.
-• S3 krātuve Eiropas reģionos.
-• Mans disks, komandu diski, kopīgoti ar mani, nesenie, izlase un atkritne.
-• Kopīgošanas saites ar diviem līmeņiem (skatīt vai rediģēt), paroli un derīguma termiņu.
-• Versiju vēsture ar atjaunošanu.
-• Dokumentu, attēlu un PDF priekšskatījums bez lejupielādes.
-• Biroja dokumentu atvēršana un rediģēšana Docus, Calcus un Diapos; PDF – CertiPDF.
-• Sensitivitātes iezīmes, kas bloķē publiskas saites tur, kur tām nav vietas.
-• Kopīgošana Rooms kanālā vai pievienošana Mail bez faila dublēšanas.
-• S3 krātuve Eiropas reģionos, kvota vienmēr redzama.
+• Klienta puses postkvantu šifrēts seifs, ko atbloķē ar Sytue ID.
+• Pievienojiet ārējo krātuvi: Google Drive, OneDrive, S3, WebDAV vai savu NAS.
+• S3 krātuve Eiropas reģionos ar iebūvētiem skatītājiem un PDF rīkiem.
+• Mans disks, komandas diski, ar mani kopīgotais, piespraustās mapes, nesenie, izlase un meklējama atkritne ar masveida atjaunošanu.
+• Kopīgošanas saites ar diviem līmeņiem (skatīšana vai rediģēšana), paroli un termiņu, kā arī konfidencialitātes iezīmes, kas bloķē publiskas saites.
+• Versiju vēsture ar atjaunošanu un versiju salīdzināšanu blakus.
+• Iebūvēti skatītāji bez lejupielādes: attēli ar tālummaiņu, pagriešanu un slaidrādi, formatēts Markdown, CSV tabulas, PDF un ZIP priekšskatījums/atpakošana.
+• Vienkārša teksta failu veidošana un rediģēšana uz vietas vai biroja dokumentu atvēršana lietotnēs Docus, Calcus, Diapos un CertiPDF.
+• PDF lappušu kārtošana tieši no Drive: atlase, pārkārtošana, dzēšana, pagriešana, numurēšana, ūdenszīme, galvenes un kājenes.
+• Klienta puses postkvantu šifrēts seifs (age-MLKEM768-X25519), ko vienreiz atbloķē ar Sytue ID un kopīgo visā komplektā.
+• Pievienojiet savu krātuvi: Google Drive, Microsoft OneDrive, S3 konteinerus, WebDAV vai lokālo NAS caur Sytue tuneli.
+• Krātuves rīki: filtrēšana pēc faila tipa, mapju izmēri, dublikātu meklētājs, lielākie patērētāji un mapju saraksta CSV eksports.
+• Kopīgošana Rooms kanālā, pievienošana Mail bez faila dublēšanas vai video kopēšana tieši uz Sytue Cast.
+• S3 krātuve Eiropas reģionos ar vienmēr redzamu jūsu kvotu.
+• Bezsaistes rinda vietējā lietotnē un meklēšana no visa komplekta.
 
 Šifrēts pārsūtīšanas laikā (TLS 1.3). Sytue infrastruktūra atrodas ES. Ārējo pakalpojumu atrašanās vieta ir atkarīga no to sniedzēja.

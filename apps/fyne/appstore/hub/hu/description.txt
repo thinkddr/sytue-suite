@@ -5,7 +5,7 @@ A Sytue One egyetlen alkalmazásba gyűjti a teljes munkaterületét. Jelentkezz
 • Diapos: bemutatók a szervezete témáival.
 • CertiPDF: PDF-ek olvasása, jegyzetelése és aláírása saját tanúsítvánnyal.
 • Cast: videók, csatornák és élő közvetítések.
-• Bases: összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.
+• Dashboards: interaktív jelentések, külső adatok és összekapcsolt táblák ügyfelekhez, rendelésekhez vagy készlethez.
 • ERP: ügyfelek, értékesítés, számlázás és könyvelés a szervezete számára.
 
 A Mail, a Calendar, a Notepads, a Drive, a Photos és a Rooms külön alkalmazások ugyanazzal a Sytue ID-val.

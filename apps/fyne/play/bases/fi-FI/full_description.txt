@@ -1,11 +1,11 @@
-Linkitetyt taulukot asiakkaiden, tilausten tai varaston hallintaan, käyttöoikeuksin ja jokaisen muutoksen lokilla.
+Ulkoiset tiedot, linkitetyt taulukot ja interaktiiviset raportit oikeuksineen ja muutoslokeineen.
 
-• Asiakkaat, tilaukset tai varasto linkitetyissä taulukoissa, ilman tietokantaosaamista.
-• Jaa organisaatiosi kanssa valitsemallasi roolilla.
-• Jokainen muutos kirjataan: kuka sen teki ja mikä arvo oli ennen.
-• Tietosi pysyvät EU:ssa ja viet ne milloin haluat.
-• Taulukot, joissa on teksti-, luku-, päivämäärä-, valintaruutu-, yksittäis- ja monivalintakentät.
+• Roolipohjaiset oikeudet, täysi muutosjälki ja avoin vienti — tietosi pysyvät EU:ssa.
+• Taulukot tyypitetyillä kentillä (teksti, luku, päivämäärä, valintaruutu, yksi/monivalinta, liite, arvio) ja lasketuilla kaavakentillä.
 • Taulukoiden väliset suhteet: linkitä tilaus asiakkaaseensa, eikä tietokanta anna katkaista linkkiä.
-• Käyttöoikeudet tietokannoittain ja taulukoittain: omistaja, muokkaaja, kommentoija ja lukija.
+• Tallennetut näkymät ruudukko-, taulu-, galleria- ja kaavioasetteluilla, monisarakkeisella lajittelulla, suhteellisilla päivämääräsuodattimilla, taitettavilla ryhmillä, riviväreillä ja sarakeyhteenvedoilla.
+• Vain luku -yhteydet peruttavilla tunnisteilla taulukoiden ja näkymien hakemiseen suoraan Sytue Calcusista ja Sytue Websistä.
+• Oikeudet kanta- ja taulukkokohtaisesti: omistaja, muokkaaja, kommentoija ja lukija.
+• Auditointijälki jokaisesta muutoksesta: kuka, mikä tietue ja kenttä, ennen ja jälkeen.
 
 Salattu siirron aikana (TLS 1.3). Sytuen infrastruktuuri sijaitsee EU:ssa. Ulkoisten palvelujen sijainti riippuu niiden tarjoajasta.

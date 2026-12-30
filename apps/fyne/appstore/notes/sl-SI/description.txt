@@ -1,18 +1,24 @@
-Zvezki, v katere gre vse: besedilo, datoteke, dogodki, celotni dokumenti.
+Zvezki, dnevnik, opravila in risanje s pisalom — šifrirano in brez povezave.
 
-• Gnezdeni zvezki na prostem platnu, v stolpcih ali kot seznam.
-• Zapiski vseh vrst: besedilo, opravila, povezave, datoteke, dogodki iz Calendar, dokumenti iz Docs.
-• Vi odločate, kaj pride v iskanje — in kaj nikoli.
-• Gnezdeni zvezki z ikono in barvo; tri postavitve: prosta, stolpci in seznam.
-• Dvanajst vrst zapiskov: besedilo, opravila, povezave, barva, slika in sklici na Drive, Docus, Calendar, Rooms in druge zapiske.
-• Urejevalnik z oblikovanjem (krepko, seznami, povezave), ki shrani ob izhodu.
-• Oznake, pripenjanje, podvajanje, premikanje med zvezki, združevanje in vlečenje po platnu.
+• Gnezdeni zvezki, dnevnik, poenotena opravila ter prosti, stolpčni ali seznamski pogled.
+• Urejevalnik blokov, risanje s pisalom ter povezave do Drive, Docus, Calendar, Rooms in drugih zapiskov.
+• Šifriranje od konca do konca: vaš ključ nikoli ne zapusti vaše naprave.
+• Zajem brez povezave in popoln nadzor nad tem, kaj vstopa v iskanje po naboru.
+• Gnezdeni zvezki z ikono, barvo, priljubljenimi in arhivom; štirje pogledi: prosto platno, stolpci, seznam in tabla z oznakami.
+• Dnevnik s pogledi dneva, tedna in meseca, »Na ta dan« iz preteklih let, vgrajenim urnikom Calendar in skladnjo za hitri zajem.
+• Poenoten pogled Opravil vseh zvezkov (čakajoča, dokončana, preklicana, preložitev, prenos s podopravili) in ponavljajoči se opomniki, ki delujejo tudi ob zaprti aplikaciji.
+• Bogat urejevalnik blokov z menijema »/« in »+«: oblački, strnljivi razdelki, značke stanja, odločitve, datumi, stolpci, koda z označevanjem skladnje, slike in datoteke.
+• Prostoročno risanje v katerem koli zapisku z Apple Pencil, S Pen in drugimi pisali (pritisk, radirka in dvojni dotik), shranjeno kot PNG z urejljivimi potezami.
+• Dvanajst vrst zapiskov: besedilo, opravila, povezave, barva, slika in živi sklici na Drive, Docus, Calendar, Rooms in druge zapiske.
+• Wiki povezave »[[« med zapiski, omembe »@«, povratne povezave, vmesni Markdown, hiter izračun »=«, izbirnik čustvenčkov (»:«) in ročice za premikanje ali pretvorbo blokov.
+• Razvrstljive tabele z naslovnimi vrsticami, vsotami, združenimi celicami in kopiranjem/lepljenjem CSV ter potrditvena polja brez odpiranja urejevalnika.
+• Osredotočeno pisanje: širina branja, način osredotočenosti, ciljno število besed, kazalo, čas branja, iskanje in zamenjava v zapisku ali zvezku ter lastne predloge.
+• Orodja za zapiske: združevanje zapiskov, deljenje po naslovih, pretvorba polj v opravila, primerjava različic, zaščita zapiskov in kopiranje kot Markdown.
 • Vidnost za vsak zvezek: zasebno, osebno, organizacija ali javna povezava.
-• Vi odločate, kateri zvezki pridejo v iskanje po naboru.
-• Povratne povezave: kateri zapiski kažejo na tega.
-• Izvoz celotnega zvezka v HTML, PDF, Markdown in drugo; uvoz kopij.
-• Deljenje zapiska v kanal Rooms; ustvarjanje zapiskov z vlečenjem ali lepljenjem.
-• Tabele v urejevalniku in bližnjice Markdown med pisanjem: »- «, »# «, »> « in »```«.
-• Premik zapiska v drug zvezek, izvoz posameznega zapiska in razvrščanje zvezka po želji.
+• Šifriranje od konca do konca za občutljive zvezke, odklenjeno s Sytue ID, plus zaklepanje ob nedejavnosti: Sytue jih ne more brati.
+• Vi odločate, kateri zvezki vstopajo v iskanje po naboru, s filtri in nedavnimi iskanji.
+• Izvozite celoten zvezek ali posamezen zapisek v HTML, PDF, Markdown in druge formate; uvozite varnostne kopije.
+• Delite zapisek v kanal Rooms, povlecite ali prilepite za ustvarjanje zapiskov ter premikajte ali podvajajte zvezke.
+• Popolna čakalna vrsta za zajem brez povezave in branje odprtih zvezkov.
 
 Šifrirano med prenosom (TLS 1.3). Infrastruktura Sytue je v EU. Lokacija zunanjih storitev je odvisna od njihovega ponudnika.

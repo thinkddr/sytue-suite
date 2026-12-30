@@ -1,18 +1,22 @@
-Galerija i uređivač fotografija: izvornici u Driveu, izmjene kao recept.
+Galerija fotografija i nedestruktivni uređivač sa slojevima i vektorima.
 
-• Vremenska crta po mjesecima s pretraživanjem po nazivu.
-• Albumi s naslovnicom; preglednik preko cijelog zaslona.
-• Uređivač svjetla, boje, zakretanja, zrcaljenja i obrezivanja u stvarnom vremenu.
-• Svaka izmjena je recept: izvornik ostaje netaknut.
-• Vremenska crta grupirana po mjesecima, s pretraživanjem po nazivu i oštrim minijaturama.
-• Albumi: stvaranje, preimenovanje, odabir naslovnice, dodavanje iz preglednika i uklanjanje.
-• Uređivač s četiri klizača (ekspozicija, kontrast, zasićenost, temperatura), zakretanjem i zrcaljenjem.
-• Svaka izmjena je recept spremljen zasebno: izvornik u Driveu nikad se ne mijenja.
-• Izvoz u punoj razlučivosti, iscrtan na poslužitelju istim formulama kao u pretpregledu.
-• Smeće s vraćanjem.
-• Izvornici su u vašem Sytue Driveu; izvedenice su predmemorija koja se može ponovno stvoriti.
-• Podaci EXIF čitaju se iz same datoteke; sve u Europskoj uniji.
-• Višestruki odabir po mjesecu: u novi album, u smeće ili preuzimanje odjednom.
-• Dijaprojekcija, puna veličina, zakretanje iz preglednika i obrezivanje s fiksnim omjerom.
+• Vremenska crta po danu, mjesecu ili godini, albumi, usporedba jednu uz drugu i sveobuhvatno šifrirana galerija.
+• Nedestruktivni slojevi, grupe, maske, načini stapanja, efekti sloja, prilagodbe i filtri uživo.
+• Potpuno retuširanje, Liquify, slikanje vlastitim i ABR kistovima, mreža deformacije, 360° projekcija i vektorsko pero.
+• Svaka je izmjena recept: izvornik u Driveu nikad se ne dira, uz razgranatu povijest i snimke.
+• Izvornici su u vašem Sytue Driveu, EXIF se čita lokalno, sveobuhvatno šifrirane fotografije i albumi rade neprimjetno, a izvoz je u punoj razlučivosti.
+• Potpuni stog slojeva: ugniježđene grupe, maske izrezivanja, prozirnost, svi načini stapanja, rasponi tonova, zaključavanje, povezivanje, oznake bojama, pretraživanje, izolacija, stanja i 10 efekata sloja.
+• Potpuni odabiri: okviri, slobodni/poligonalni/magnetski laso, čarobni štapić, kist za odabir, odabir subjekta i objekta na uređaju, po boji, svjetlu, kanalu ili sloju, kist za fino podešavanje, spremanje i izvoz.
+• Nedestruktivne maske: kist, višestupnjeviti prijelazi, svjetlina, boja, kanal, frekvencijski pojas, oblik sloja i složene maske — pomične, zakretljive i podesive.
+• Prilagodbe svjetla i boja: ekspozicija, razine, krivulje, HSL po boji, prebojavanje, miješalica kanala, selektivna boja, mapa prijelaza, podijeljeno toniranje, siva točka, korekcija objektiva, mapa normala, predlošci i 3D LUT-ovi (uvoz i izvoz .cube, .3dl, .csp, .look).
+• Filtri uživo: Gaussovo, medijansko, bilateralno, točkasto i dubinsko zamućenje, izoštravanje, detalji i šum, prašina i ogrebotine, uklanjanje spektralnih uzoraka, osvjetljenje, reljef, raster, izobličenje, Voronoi, pomak i vlastite jednadžbe.
+• Potpuno retuširanje: ispuna prema sadržaju na uređaju, uklanjanje nepravilnosti, zakrpa, kloniranje i zacjeljivanje (uz skalu, zakretanje, zrcaljenje ili drugu fotografiju), razmazivanje, tonsko posvjetljivanje/potamnjivanje, crvene oči, slojevi retuširanja i razdvajanje frekvencija.
+• Mrežni Liquify: guranje, napuhavanje, skupljanje, vrtlog, turbulencija, kloniranje, rekonstrukcija i zamrzavanje zona uz prilagodljivu jačinu i profil kista.
+• Slojevi slikanja s 32 ugrađena kista, piksel kist, kist za miješanje svjetla ili pigmenata, zamjena boje, ispuna bojom, gumice za pozadinu i boju, kist poništavanja, simetrija, stabilizator i dvostruke boje.
+• Uređivač vlastitih kistova i kategorije: izrađujte kistove od nule, iz slike ili odabira, uvozite/izvozite pakete .abr i crtajte uz pritisak, gumicu i dvostruki dodir na Apple Pencilu, S Penu i olovkama.
+• Promjena veličine slike (7 algoritama uzorkovanja, uključujući xBR i EPX za pixel art, s DPI) i platna; obrezivanje po mjeri, omjeru, odabiru ili izvan okvira s vodilicama, otkrivanje obrezanog i ravnanje po liniji.
+• Nedestruktivni slojevi geometrije: Bézierova mreža deformacije, perspektiva jednog i dvaju planova, sidrene točke i projekcija uživo za izravno uređivanje nakošenih površina ili 360° fotografija.
+• 25 parametarskih vektorskih oblika s uredljivim dimenzijama, živi QR kodovi, pune i prijelazne ispune i potezi, isprekidane linije, završeci, strelice, profili pritiska i tekstni blokovi.
+• Alat Pero i uređivanje Bézierovih čvorova (oštri, glatki i automatski), plus nedestruktivni složeni oblici i Booleove operacije (zbrajanje, oduzimanje, presjek, isključivanje, dijeljenje i spajanje).
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

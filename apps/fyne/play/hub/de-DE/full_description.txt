@@ -5,7 +5,7 @@ Sytue One bringt Ihren gesamten Arbeitsbereich in eine App. Melden Sie sich einm
 • Diapos: Präsentationen mit den Designs Ihrer Organisation.
 • CertiPDF: PDFs lesen, kommentieren und mit Ihrem eigenen Zertifikat signieren.
 • Cast: Videos, Kanäle und Live-Übertragungen.
-• Bases: verknüpfte Tabellen für Kunden, Bestellungen oder Lagerbestände.
+• Dashboards: interaktive Berichte, externe Daten und verknüpfte Tabellen für Kunden, Bestellungen oder Lagerbestände.
 • ERP: Kunden, Verkauf, Rechnungen und Buchhaltung Ihrer Organisation.
 
 Mail, Calendar, Notepads, Drive, Photos und Rooms sind eigene Apps mit derselben Sytue ID.

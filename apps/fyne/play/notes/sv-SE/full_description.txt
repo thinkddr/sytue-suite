@@ -1,18 +1,24 @@
-Anteckningsböcker som rymmer allt: text, filer, händelser, hela dokument.
+Anteckningsböcker, dagbok, uppgifter och ritande med pekpenna — krypterat och redo offline.
 
-• Kapslade anteckningsböcker på en fri arbetsyta, i kolumner eller som lista.
-• Anteckningar av alla slag: text, uppgifter, länkar, filer, händelser från Calendar, dokument från Docs.
-• Du bestämmer vad som hamnar i sökningen — och vad som aldrig gör det.
-• Kapslade anteckningsböcker med ikon och färg; tre layouter: fri, kolumner och lista.
-• Tolv typer av anteckningar: text, uppgifter, länkar, färg, bild och referenser till Drive, Docus, Calendar, Rooms och andra anteckningar.
-• En redigerare med formatering (fetstil, listor, länkar) som sparar när du lämnar.
-• Taggar, fäst, duplicera, flytta mellan anteckningsböcker, gruppera och dra på arbetsytan.
+• Kapslade anteckningsböcker, dagbok, samlade uppgifter samt fri vy, kolumner eller lista.
+• Blockredigerare, ritande med pekpenna och länkar till Drive, Docus, Calendar, Rooms och andra anteckningar.
+• Totalsträckskryptering: din nyckel lämnar aldrig din enhet.
+• Fånga anteckningar offline och styr helt vad som ingår i svitens sökning.
+• Kapslade anteckningsböcker med ikon, färg, favoriter och arkiv; fyra vyer: fri arbetsyta, kolumner, lista och etikettavla.
+• Dagbok med dags-, vecko- och månadsvy, ”Den här dagen” från tidigare år, inbäddad Calendar-agenda och snabb fångstsyntax.
+• Samlad Uppgifter-vy över alla anteckningsböcker (pågående, klara, avbrutna, skjut upp, flytta fram med deluppgifter) och återkommande påminnelser som larmar även när appen är stängd.
+• Blockredigerare med ”/”- och ”+”-menyer: rutor, fällbara avsnitt, statusmärken, beslut, datum, kolumner, kod med syntaxmarkering, bilder och filer.
+• Frihandsritning i valfri anteckning med Apple Pencil, S Pen och andra pennor (tryck, sudd och dubbeltryck), sparad som PNG med redigerbara streck.
+• Tolv typer av anteckningar: text, uppgifter, länkar, färg, bild och levande referenser till Drive, Docus, Calendar, Rooms och andra anteckningar.
+• Wiki-länkar med ”[[”, ”@”-omnämnanden, bakåtlänkar, inline-Markdown, snabbkalkyl med ”=”, emojiväljare (”:”) och draghandtag för att flytta eller omvandla block.
+• Sorterbara tabeller med rubrikrader, summor, sammanslagna celler och CSV kopiera/klistra in, plus kryssrutor som kan bockas av utan att öppna redigeraren.
+• Skrivfokus: läsbredd, fokusläge, ordmål, innehållsförteckning, lästid, sök och ersätt i en anteckning eller bok och egna mallar.
+• Anteckningsverktyg: slå ihop anteckningar, dela vid rubriker, gör kryssrutor till uppgifter, jämför versioner, skydda anteckningar och kopiera som Markdown.
 • Synlighet per anteckningsbok: privat, personlig, organisation eller offentlig länk.
-• Du bestämmer vilka anteckningsböcker som kommer med i svitens sökning.
-• Bakåtlänkar: se vilka anteckningar som pekar hit.
-• Exportera en hel anteckningsbok till HTML, PDF, Markdown med mera; importera kopior.
-• Dela en anteckning till en kanal i Rooms; släpp eller klistra in för att skapa anteckningar.
-• Tabeller i redigeraren och Markdown-genvägar medan du skriver: ”- ”, ”# ”, ”> ” och ”```”.
-• Flytta en anteckning till en annan anteckningsbok, exportera en enskild anteckning och sortera anteckningsboken som du vill.
+• Totalsträckskryptering för känsliga anteckningsböcker som låses upp sömlöst med Sytue ID, plus inaktivitetslås: Sytue kan inte läsa dem.
+• Du bestämmer vilka anteckningsböcker som ingår i svitens sökning, med filter och senaste sökningar.
+• Exportera en hel anteckningsbok eller en enskild anteckning till HTML, PDF, Markdown med mera; importera säkerhetskopior.
+• Dela en anteckning till en kanal i Rooms, släpp eller klistra in för att skapa anteckningar och flytta eller duplicera anteckningsböcker.
+• Fullständig offlinekö för fångst och läsning av öppnade anteckningsböcker.
 
 Krypterat under överföring (TLS 1.3). Sytues infrastruktur finns i EU. Var externa tjänster finns beror på deras leverantör.

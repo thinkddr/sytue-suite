@@ -1,16 +1,22 @@
-Kollaboratives Bearbeiten in Echtzeit
+Dokumente mit Echtzeit-Co-Editing, vollem Layout-Werkzeugsatz und offenen Formaten.
 
-• Alles gespeichert in Ihrem europäischen Drive.
-• Gemeinsames Bearbeiten in Echtzeit, mit Präsenz und ohne sich in die Quere zu kommen.
-• Ein Menüband mit Registern: Start, Einfügen, Referenzen, Seriendruck und Überprüfen.
-• Tabellen, Bilder, Formen, SmartArt, Diagramme, Symbole und Wasserzeichen.
-• Referenzen: Inhaltsverzeichnis, Fußnoten, Zitate und Literaturverzeichnis.
-• Seriendruck: Datenzusammenführung für Briefe und Etiketten.
-• Kommentare im Strang, Änderungsprüfung und Versionen.
+• Gemeinsam schreiben, mit Präsenz, Kommentarsträngen und Änderungsverfolgung.
+• Eigene Stile, Seitenabschnitte, Formeln, Zeichnungen und Verweise.
+• Organisationsvorlagen, Markendesigns und barrierefreier Export als PDF/UA-1.
+• Word- und OpenDocument-Dateien öffnen; alles gespeichert in Ihrem europäischen Drive.
+• Kollaboratives Bearbeiten in Echtzeit mit Live-Präsenz, Aktivitätsbereich und direkten Sprach-/Videoanrufen aus dem Dokument.
+• Menüband mit Registern: Start, Einfügen, Layout, Referenzen, Sendungen und Überprüfen.
+• Eigene Absatz- und Zeichenformate, Kapitälchen, Zeichenabstand, Rahmen und Schattierung, Unterstreichungsarten, doppelt durchgestrichen und Texteffekte.
+• Komplettes Seitenlayout: Abschnitte mit eigenen Formaten und Rändern, erste/gerade Kopf- und Fußzeilen, Deckblätter, Initialen, Zeilennummern, Silbentrennung und Steuerzeichen (¶).
+• Vektor-Zeicheneditor, 62 Office-Formen (28 mit gelben Ziehpunkten und Verläufen), SmartArt, Diagramme, Textfelder mit Textumbruch sowie Bildkorrekturen.
+• Tabellen mit 24-Stile-Galerie, Sortierung, Umwandlung Text-in-Tabelle und umgekehrt sowie eingebettete Power-BI-Berichte.
+• Formeleditor, Textmarken, interne Links, klappbare Gliederung, Inhalts-, Abbildungs- und Tabellenverzeichnisse, Fußnoten und Zitate nach MLA, Chicago, ISO 690 und IEEE.
+• Sendungen: Seriendruck für Briefe, Umschläge und Etiketten.
+• Kommentarstränge, Änderungsverfolgung, direkter Versionsvergleich und pro Person geschützte Abschnitte.
+• Organisationsvorlagen mit Versionierung, wiederverwendbare Bausteine, Markendesigns per Ein-Klick-Update und öffentliche Links mit Passwort und Ablauf.
 • Optionaler KI-Assistent zum Umschreiben, Übersetzen oder Zusammenfassen, nur wenn Ihre Organisation ihn aktiviert.
-• Export als ODT, DOCX und PDF; Word-Dateien aus Drive öffnen.
-• Kopf- und Fußzeilen, Seitennummern und wiederverwendbare Bausteine.
-• Automatisches Speichern in Ihrem europäischen Drive, mit Verlauf.
-• Herunterladen von der Startseite als PDF, HTML, Markdown, OpenDocument oder Microsoft Office.
+• Export nach ODT, DOCX, barrierefreiem PDF/UA-1, HTML und Markdown; Word- und OpenDocument-Dateien aus Drive öffnen.
+• Kopf- und Fußzeilen, eigene Seitennummerierung, Symbole und Wasserzeichen.
+• Automatisches Speichern in Ihrem europäischen Drive, mit vollständigem Versionsverlauf.
 
 Verschlüsselt bei der Übertragung (TLS 1.3). Die Infrastruktur von Sytue befindet sich in der EU. Der Standort externer Dienste hängt von ihrem Anbieter ab.

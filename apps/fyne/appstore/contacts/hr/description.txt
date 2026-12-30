@@ -1,18 +1,21 @@
 Kontakti CardDAV, dijeljeni u cijeloj vašoj organizaciji.
 
-• Zajednički adresar za cijelu organizaciju.
-• Uvoz i izvoz u formatu vCard.
-• Spajanje duplikata bez gubitka podataka.
+• Zajednički adresar u cijeloj vašoj organizaciji, s nedavnim interakcijama.
+• Uvoz i izvoz u formatima vCard i CSV.
+• Spajanje duplikata bez gubitka podataka i otkrivanje nepotpunih kartica.
 • Radi sa svakim klijentom CardDAV.
-• Adresari, uključujući zajednički adresar vaše organizacije.
-• Potpuna kartica: telefoni, e-adrese, adrese, organizacija, rođendan, bilješke i fotografija.
-• Oznake i favoriti za grupiranje i pronalaženje.
-• Otkrivanje i spajanje duplikata bez gubitka podataka.
-• Uvoz i izvoz vCard i CSV; izvoz jednog kontakta.
-• Skupne radnje i smeće s oporavkom.
-• Trenutačno pretraživanje i automatsko dovršavanje pri pisanju u Mailu.
+• Adresari, uključujući zajednički imenik vaše organizacije i grupiranje po organizaciji.
+• Potpuna kartica: telefoni, e-adrese, adrese, organizacija, rođendan, godišnjice, brze bilješke s datumom, odnosi i fotografija.
+• Ploča nedavnih interakcija s posljednjim e-porukama i događajima u Calendaru s tom osobom, plus kolege iz iste organizacije.
+• Oznake (izrađuju se u hodu pri označavanju), favoriti i nedavno pregledani kontakti.
+• Otkrivanje i spajanje duplikata bez gubitka podataka, upozorenje pri izradi ako netko već postoji i filtar nepotpunih kartica.
+• Uvoz i izvoz vCard i CSV; dupliciranje, kopiranje kartice ili poveznice, dijeljenje e-poštom ili izvoz pojedinog kontakta.
+• Skupne radnje: kopiranje e-adresa, pregled telefona ili zakazivanje sastanka za odabrane kontakte, plus smeće s potpunim oporavkom.
+• Trenutačno pretraživanje s operatorima, sortiranje po prezimenu i automatsko dovršavanje pri pisanju u Mailu i Calendaru.
 • Radi sa svakim klijentom CardDAV.
-• Nadolazeći rođendani iz adresara, uz istaknute rođendane ovog mjeseca.
-• Zakazivanje sastanka s kontaktom ili kopiranje e-adrese kontakta bez napuštanja kartice.
+• Nadolazeći rođendani i godišnjice iz vašeg adresara, s dodavanjem u Calendar jednim klikom.
+• Zakažite sastanak, pošaljite SMS ili kopirajte e-adresu bez napuštanja kartice.
+• Klikabilni odnosi koji izravno otvaraju povezani kontakt.
+• Dostupno bez interneta na računalu i mobitelu, uz neobaveznu sinkronizaciju sa Sytueom.
 
 Šifrirano u prijenosu (TLS 1.3). Infrastruktura Sytuea nalazi se u EU-u. Lokacija vanjskih usluga ovisi o njihovu pružatelju.

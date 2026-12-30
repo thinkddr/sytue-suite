@@ -20,21 +20,21 @@ PAPEL='#f5f7f8' TINTA='#1a3541' # --sytue-neutral-50 y --sytue-ink (branding/tok
 # en el orden de la ficha. Se eligen mirando lo que deja el recorrido: la pantalla
 # principal primero, y nada con un error o un «cargando» a la vista.
 declare -A CAPTURAS=(
-  [bases]="001 005 020 011"
+  [bases]="901 902"
   [calcus]="074 001"
-  [calendar]="001 053 002"
-  [cast]="001 015 062 037 034"
+  [calendar]="901 902 903 904"
+  [cast]="901 902 903"
   [certipdf]="019 020 023"
   [contacts]="001 004 002 006"
   [diapos]="001 002 011"
   [docus]="008 013"
-  [drive]="001 013 008"
+  [drive]="901 902 903 904"
   [erp]="001 002 013"
-  [hub]="001 002"
-  [mail]="001 014 002 018"
-  [notes]="001 026 020"
-  [photos]="003 004"
-  [rooms]="001 005"
+  [hub]="901"
+  [mail]="901 902 903 904"
+  [notes]="901 902 903 904"
+  [photos]="901 902 903 904"
+  [rooms]="901 902 903 904"
 )
 
 if [ "${1:-}" = --seleccion ]; then

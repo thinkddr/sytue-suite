@@ -1,1 +1,1 @@
-Galerie și editor foto: originalele în Drive, editările ca rețetă.
+Galerie foto și editor de imagini nedistructiv cu straturi și vectori.

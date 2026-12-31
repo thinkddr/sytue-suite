@@ -11,6 +11,7 @@
  * y, con el puente sin clave, fallaba con `signin`.
  */
 import { describe, expect, test } from 'bun:test';
+import type { EncryptedOfflinePort } from '../encrypted-storage.js';
 import { encryptedStorageMemory } from '../encrypted-storage-fixture.js';
 import type { PqcRuntime } from '../pqc/runtime.js';
 import { PqVault, PqVaultError } from './pq-vault.js';
@@ -27,6 +28,60 @@ function montaje(product: 'drive' | 'mail' = 'drive') {
     closeAndDrain: async () => {},
   } as unknown as PqcRuntime;
   const offline = encryptedStorageMemory();
+  let escriturasRecuerdo = 0;
+  let borradosRecuerdo = 0;
+  const avisadores = new Set<() => void>();
+  const avisar = (): void => {
+    for (const fn of avisadores) fn();
+  };
+  const esperar = (condicion: () => boolean, motivo: string, limiteMs = 5_000): Promise<void> => {
+    if (condicion()) return Promise.resolve();
+    return new Promise<void>((resolve, reject) => {
+      const fin = (): void => {
+        clearTimeout(reloj);
+        avisadores.delete(comprobar);
+      };
+      const comprobar = (): void => {
+        if (!condicion()) return;
+        fin();
+        resolve();
+      };
+      const reloj = setTimeout(() => {
+        fin();
+        reject(new Error(`tiempo agotado esperando ${motivo}`));
+      }, limiteMs);
+      avisadores.add(comprobar);
+    });
+  };
+  const esRecuerdo = (ownerId: string, namespace: string): boolean =>
+    ownerId.includes('pq-vault-unlock-v1') && namespace === 'local-crypto-value-v1';
+  const offlinePort: EncryptedOfflinePort = {
+    ...offline.port,
+    mutate: async <T>(
+      ownerId: string,
+      namespace: string,
+      id: string,
+      update: (previous: T | null) => T | null,
+    ): Promise<void> => {
+      await offline.port.mutate(ownerId, namespace, id, update);
+      if (esRecuerdo(ownerId, namespace)) {
+        escriturasRecuerdo++;
+        avisar();
+      }
+    },
+    delete: async (
+      ownerId: string,
+      namespace: string,
+      id: string,
+      beforeDelete?: () => void,
+    ): Promise<void> => {
+      await offline.port.delete(ownerId, namespace, id, beforeDelete);
+      if (esRecuerdo(ownerId, namespace)) {
+        borradosRecuerdo++;
+        avisar();
+      }
+    },
+  };
   const puente = { unwrap: 0, wrap: 0, sinClave: false };
   const estado = { sello: sello(7) as string | undefined };
   const pedidas: string[] = [];
@@ -47,7 +102,7 @@ function montaje(product: 'drive' | 'mail' = 'drive') {
     fetchImpl,
     registerSigningKey: false,
     createCore: () => core,
-    offlinePort: offline.port,
+    offlinePort,
     bridge: {
       wrap: (...args: Parameters<typeof h.bridge.wrap>) => {
         puente.wrap++;
@@ -62,12 +117,20 @@ function montaje(product: 'drive' | 'mail' = 'drive') {
     },
   };
   const abrir = async (mas: Partial<Parameters<typeof PqVault.open>[0]> = {}) => {
+    const puenteAntes = puente.wrap + puente.unwrap;
+    const escriturasAntes = escriturasRecuerdo;
     const vault = await PqVault.open({ ...opciones, ...mas });
-    // Recordar va detrás de abrir, sin que nadie lo espere.
-    await Bun.sleep(20);
+    // Recordar va detrás de abrir, sin que nadie lo espere (ADR 0098): esperamos a que
+    // termine de persistirse en el almacén de pruebas en lugar de un `Bun.sleep` fijo.
+    if (!mas.offlinePort && estado.sello && puente.wrap + puente.unwrap > puenteAntes) {
+      await esperar(() => escriturasRecuerdo > escriturasAntes, 'la escritura del desbloqueo');
+    }
     return vault;
   };
-  return { h, offline, puente, estado, pedidas, opciones, abrir };
+  const borrados = (): number => borradosRecuerdo;
+  const esperarOlvido = (antes: number): Promise<void> =>
+    esperar(() => borradosRecuerdo > antes, 'el olvido del desbloqueo');
+  return { h, offline, puente, estado, pedidas, opciones, abrir, borrados, esperarOlvido };
 }
 
 describe('el desbloqueo recordado', () => {
@@ -181,15 +244,22 @@ test('con la organización sabida, los envoltorios se piden una vez y sin espera
   (await m.abrir()).close();
   m.pedidas.length = 0;
   let soltar!: () => void;
+  let llegoBootstrap!: () => void;
   const espera = new Promise<void>((resolve) => {
     soltar = resolve;
   });
+  const enBootstrap = new Promise<void>((resolve) => {
+    llegoBootstrap = resolve;
+  });
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    if (String(input).endsWith('/bootstrap')) await espera;
+    if (String(input).endsWith('/bootstrap')) {
+      llegoBootstrap();
+      await espera;
+    }
     return m.opciones.fetchImpl(input, init);
   }) as typeof fetch;
   const abriendo = PqVault.open({ ...m.opciones, fetchImpl });
-  await Bun.sleep(5);
+  await enBootstrap;
   expect(m.pedidas).toEqual(['GET keys']);
   soltar();
   (await abriendo).close();
@@ -231,10 +301,12 @@ describe('la bóveda recordada abre sin esperar al núcleo (ADR 0105)', () => {
   test('si el núcleo dice después que la clave no es esa, se cierra y se olvida', async () => {
     const m = montaje();
     (await m.abrir()).close();
+    const borradosAntes = m.borrados();
     const otra = conNucleo(() =>
       Promise.resolve({ profile: 'age-MLKEM768-X25519-v1', recipient: 'otro', key_id: 'otra' }),
     );
     const vault = await m.abrir({ createCore: otra.createCore });
+    await m.esperarOlvido(borradosAntes);
     expect(vault.isClosed).toBe(true);
     (await m.abrir()).close();
     expect(m.puente.unwrap).toBe(1);
@@ -243,8 +315,17 @@ describe('la bóveda recordada abre sin esperar al núcleo (ADR 0105)', () => {
   test('que el núcleo no arranque no olvida nada', async () => {
     const m = montaje();
     (await m.abrir()).close();
-    const roto = conNucleo(() => Promise.reject(new Error('crypto_runtime_unavailable')));
+    let falloNucleo!: () => void;
+    const nucleoFallo = new Promise<void>((resolve) => {
+      falloNucleo = resolve;
+    });
+    const roto = conNucleo(() => {
+      falloNucleo();
+      return Promise.reject(new Error('crypto_runtime_unavailable'));
+    });
     (await m.abrir({ createCore: roto.createCore })).close();
+    await nucleoFallo;
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     (await m.abrir()).close();
     expect(m.puente.unwrap).toBe(0);
   });

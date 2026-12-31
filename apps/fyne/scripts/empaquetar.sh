@@ -3308,10 +3308,17 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
     # la rueda de un ratón o un trackpad como lo que son. Y fuera UIRequiresFullScreen: en un
     # iPad la app comparte pantalla y cambia de tamaño; con el SDK de iOS 27 el sistema ya no
     # le hace caso (TN3192), y las cuatro orientaciones que exige a cambio las lleva.
+    # Sin UIRequiresFullScreen, App Store Connect exige pantalla de arranque real (error 90476):
+    # la plantilla de la CLI escribe UILaunchStoryboardName=LaunchScreen sin storyboard en el
+    # bundle, así que se quita y se declara UILaunchScreen (<dict/>, igual que plist_simulador
+    # y xcode/Info-ios.plist; MinimumOSVersion es 15.0 >= 14).
     /usr/libexec/PlistBuddy -c "Delete :UIRequiresFullScreen" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UILaunchStoryboardName" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UILaunchScreen" "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy -c "Delete :CADisableMinimumFrameDurationOnPhone" "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy -c "Delete :UIApplicationSupportsIndirectInputEvents" "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy \
+      -c "Add :UILaunchScreen dict" \
       -c "Add :CADisableMinimumFrameDurationOnPhone bool true" \
       -c "Add :UIApplicationSupportsIndirectInputEvents bool true" "$plist"
     # El refresco del widget (`plist_refresco`): se borra siempre, para que apagar el

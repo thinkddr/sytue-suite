@@ -41,7 +41,8 @@ type Gesto =
   /** La lupa: arrastrar de lado amplía desde donde se pulsó, y con Mayús marca a qué acercarse. */
   | { que: 'lupa'; de: Mirada; en: Punto; marca: boolean; movido: boolean };
 
-const densidad = (): number => window.devicePixelRatio || 1;
+// En SSR (Astro `client:load`) no existe `window`: 1 hasta hidratar y medir la mesa.
+const densidad = (): number => (typeof window === 'undefined' ? 1 : window.devicePixelRatio || 1);
 
 /** ¿Es del mando que tiene el foco, y no de la mesa, la barra espaciadora? */
 const esDeUnMando = (mesa: Element | null): boolean => {

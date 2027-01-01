@@ -55,6 +55,8 @@ func TestLanzaGoroutine(t *testing.T) {
 		time.Sleep(time.Millisecond)
 	}()
 	wg.Wait()
+	// Margen para que el runtime complete Running->NotExist antes de la siguiente prueba con -shuffle=on.
+	time.Sleep(10 * time.Millisecond)
 }
 `)
 
@@ -111,13 +113,21 @@ import (
 	"time"
 )
 
-var despertar = make(chan struct{})
+var (
+	listo     = make(chan struct{})
+	despertar = make(chan struct{})
+	hecho     = make(chan struct{})
+)
 
 func TestAFugaDormida(t *testing.T) {
 	go func() {
+		close(listo)
 		<-despertar
+		close(hecho)
 	}()
-	time.Sleep(2 * time.Millisecond)
+	<-listo
+	// Margen para que el goroutine entre en estado Waiting en <-despertar antes de TestB.
+	time.Sleep(10 * time.Millisecond)
 }
 
 func TestBMonohiloDespuesDeLaFuga(t *testing.T) {
@@ -132,7 +142,7 @@ func TestBMonohiloDespuesDeLaFuga(t *testing.T) {
 
 func TestCDespiertaFuga(t *testing.T) {
 	close(despertar)
-	time.Sleep(2 * time.Millisecond)
+	<-hecho
 }
 `)
 

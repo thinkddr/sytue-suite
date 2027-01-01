@@ -44,6 +44,11 @@ parts:
       src=sytue-hub; [ -d "$src" ] || src=.
       install -Dm755 "$src"/bin/sytue-hub "$CRAFT_PART_INSTALL/bin/sytue-hub"
       install -Dm644 "$src"/share/applications/eu.sytue.one.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.one.desktop"
+      sed -i 's|^Exec=sytue-hub|Exec=sytue-one|' "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.one.desktop"
       install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.one.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.one.png"
       install -Dm644 "$src"/share/metainfo/eu.sytue.one.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.one.metainfo.xml"
+      if [ -d "$src"/share/mime/packages ]; then
+        install -d "$CRAFT_PART_INSTALL/usr/share/mime/packages"
+        install -m644 "$src"/share/mime/packages/*.xml "$CRAFT_PART_INSTALL/usr/share/mime/packages/"
+      fi
       craftctl set version="__SYTUE_VERSION__"

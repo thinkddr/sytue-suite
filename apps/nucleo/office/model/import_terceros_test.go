@@ -24,6 +24,7 @@ const (
 // empresa) llevan los destinos de relación absolutos, desde la raíz del paquete. El libro se
 // abría vacío.
 func TestXlsxConDestinosAbsolutos(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"_rels/.rels":                `<Relationships ` + nsRels + `><Relationship Id="R1" Type="` + tipoR + `officeDocument" Target="/xl/workbook.xml"/></Relationships>`,
 		"xl/workbook.xml":            `<x:workbook xmlns:x="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><x:sheets><x:sheet name="Datos" sheetId="1" r:id="Rf1c" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"/></x:sheets></x:workbook>`,
@@ -40,6 +41,7 @@ func TestXlsxConDestinosAbsolutos(t *testing.T) {
 // `r` es opcional en las filas y en las celdas (ECMA-376 §18.3.1.73 y §18.3.1.4): sin él,
 // cada una va detrás de la anterior.
 func TestXlsxSinReferenciasDeFilaNiCelda(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"xl/workbook.xml":            `<workbook ` + nsHoja + `><sheets><sheet name="H" sheetId="1" r:id="rId1"/></sheets></workbook>`,
 		"xl/_rels/workbook.xml.rels": `<Relationships ` + nsRels + `><Relationship Id="rId1" Type="` + tipoR + `worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
@@ -59,6 +61,7 @@ func TestXlsxSinReferenciasDeFilaNiCelda(t *testing.T) {
 
 // Un minigráfico sin celda (sqref vacío) hacía entrar en pánico al importador.
 func TestXlsxMinigraficoSinCeldaNoRompe(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"xl/workbook.xml":            `<workbook ` + nsHoja + `><sheets><sheet name="H" sheetId="1" r:id="rId1"/></sheets></workbook>`,
 		"xl/_rels/workbook.xml.rels": `<Relationships ` + nsRels + `><Relationship Id="rId1" Type="` + tipoR + `worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
@@ -75,6 +78,7 @@ func TestXlsxMinigraficoSinCeldaNoRompe(t *testing.T) {
 // Herramientas de Windows que escriben las entradas del ZIP con «\», y partes en UTF-16 (con
 // marca de orden de bytes o sin ella): el libro no se abría («falta xl/workbook.xml»).
 func TestXlsxConBarrasInvertidasYUTF16(t *testing.T) {
+	t.Parallel()
 	utf16be := func(s string) string { return aUTF16(s, true, false) }
 	utf16le := func(s string) string { return aUTF16(s, false, true) }
 	files := map[string]string{
@@ -89,6 +93,7 @@ func TestXlsxConBarrasInvertidasYUTF16(t *testing.T) {
 }
 
 func TestPptxConDestinosAbsolutos(t *testing.T) {
+	t.Parallel()
 	files := map[string]string{
 		"ppt/presentation.xml": `<p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">` +
 			`<p:sldIdLst><p:sldId id="256" r:id="R7"/></p:sldIdLst><p:sldSz cx="12192000" cy="6858000"/></p:presentation>`,
@@ -111,6 +116,7 @@ func TestPptxConDestinosAbsolutos(t *testing.T) {
 }
 
 func TestRelativizarDestinos(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ rels, entra, sale string }{
 		{"xl/_rels/workbook.xml.rels", `<Relationship Id="a" Target="/xl/styles.xml"/>`, `<Relationship Id="a" Target="../xl/styles.xml"/>`},
 		{"ppt/slides/_rels/slide1.xml.rels", `<Relationship Id="a" Target='/ppt/media/x.png'/>`, `<Relationship Id="a" Target='../../ppt/media/x.png'/>`},
@@ -220,6 +226,7 @@ func forma(spPr, estilo, texto string) string {
 // del diseño, el que apunta al tema (bgRef), el degradado, el de imagen, el mapa de colores
 // de un diseño oscuro y la negrita escrita «true».
 func TestPptxColoresDeFormasYFondos(t *testing.T) {
+	t.Parallel()
 	estiloAccent := `<p:style><a:lnRef idx="1"><a:schemeClr val="accent1"><a:shade val="50000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef>` +
 		`<a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>`
 	m := parseSlidesModelJSON(t, pptxDePrueba(t,
@@ -274,6 +281,7 @@ func TestPptxColoresDeFormasYFondos(t *testing.T) {
 // que es una forma con texto: salían en su sitio de antes de agrupar, pegadas al borde y sin
 // relleno.
 func TestPptxGruposYCajasConRelleno(t *testing.T) {
+	t.Parallel()
 	grupo := `<p:spTree><p:grpSp><p:nvGrpSpPr><p:cNvPr id="5" name="G"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>` +
 		`<p:grpSpPr><a:xfrm><a:off x="6096000" y="0"/><a:ext cx="3048000" cy="1714500"/><a:chOff x="0" y="0"/><a:chExt cx="6096000" cy="3429000"/></a:xfrm></p:grpSpPr>` +
 		`<p:sp><p:nvSpPr><p:cNvPr id="6" name="T"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="6096000" cy="3429000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` +
@@ -296,6 +304,7 @@ func TestPptxGruposYCajasConRelleno(t *testing.T) {
 // relleno del estilo de tabla por partes (cabecera, bandas), el relleno y el borde propios de
 // una celda, las combinadas, y el resaltado de un tramo.
 func TestPptxTablasSmartArtYResaltado(t *testing.T) {
+	t.Parallel()
 	celda := func(texto, tcPr string, attrs ...string) string {
 		return `<a:tc` + strings.Join(attrs, "") + `><a:txBody><a:bodyPr/><a:p><a:r><a:rPr lang="es-ES"/><a:t>` + texto + `</a:t></a:r></a:p></a:txBody><a:tcPr>` + tcPr + `</a:tcPr></a:tc>`
 	}
@@ -360,6 +369,7 @@ func TestPptxTablasSmartArtYResaltado(t *testing.T) {
 // Una tabla importada vive en el HTML de una caja de texto, y al guardar como .pptx o .odp su
 // texto se perdía (el escritor solo sabía de párrafos): sale celda a celda.
 func TestDiaposTablaImportadaSeGuardaComoTexto(t *testing.T) {
+	t.Parallel()
 	modelo := `{"slides":[{"id":"s1","boxes":[{"x":10,"y":10,"w":80,"h":40,"kind":"text","html":"<table><tbody><tr><td>Mes</td><td>Ventas</td></tr></tbody></table>"}]}]}`
 	s := stateWithContent(t, "doc:slides", modelo)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
@@ -381,6 +391,7 @@ func TestDiaposTablaImportadaSeGuardaComoTexto(t *testing.T) {
 // —y Excel no lo guardaba de vuelta—, y del relleno de celda solo se leía el liso: una trama
 // salía sin color, un degradado también, y un dxf «none» pintaba.
 func TestXlsxPestanasYRellenos(t *testing.T) {
+	t.Parallel()
 	hojaCon := func(pr, celdas string) string {
 		return `<worksheet ` + nsHoja + `>` + pr + `<sheetData><row r="1">` + celdas + `</row></sheetData></worksheet>`
 	}
@@ -423,6 +434,7 @@ func TestXlsxPestanasYRellenos(t *testing.T) {
 // Un SmartArt sin dibujo compuesto (el de PowerPoint 2007 y otras herramientas) se perdía:
 // llega su texto, nodo a nodo, como lista en el sitio del marco.
 func TestPptxSmartArtSinDibujo(t *testing.T) {
+	t.Parallel()
 	marco := `<p:spTree><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="S"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr>` +
 		`<p:xfrm><a:off x="1219200" y="685800"/><a:ext cx="6096000" cy="2286000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/diagram">` +
 		`<dgm:relIds xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" r:dm="rDm" r:lo="rLo" r:qs="rQs" r:cs="rCs"/></a:graphicData></a:graphic></p:graphicFrame></p:spTree>`

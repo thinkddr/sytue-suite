@@ -35,6 +35,7 @@ func comoEsta(h sheetData, refs ...string) string {
 // TestUnCSVSeLeeComoLoEscribieron: el separador, el decimal, el orden de la fecha y los códigos
 // salen de lo que trae el fichero.
 func TestUnCSVSeLeeComoLoEscribieron(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ nombre, csv, idioma, refs, quiero string }{
 		{"punto y coma", "Nombre;Precio\nCafé;1,50\nTé;2,00\n", "", "A1 B1 A2 B2 B3", "Nombre | Precio | Café | 1.50 | 2.00"},
 		{"coma", "a,1.5,\"1,234.50\"\n", "", "A1 B1 C1", "a | 1.5 | 1234.50{thousands}"},
@@ -73,6 +74,7 @@ func TestUnCSVSeLeeComoLoEscribieron(t *testing.T) {
 
 // TestLasCeldasDeUnCSV: comillas, saltos dentro, filas vacías y juegos de caracteres.
 func TestLasCeldasDeUnCSV(t *testing.T) {
+	t.Parallel()
 	h := hojaDeCSV(t, "\uFEFFa,\"b, c\",\"dice \"\"hola\"\"\"\r\n\r\n\"dos\r\nlíneas\",5\" de,\"sin cerrar\r\nfin <b>&,\r\n", "")
 	for ref, quiero := range map[string]string{
 		"A1": "a", "B1": "b, c", "C1": `dice "hola"`, "A3": "dos\nlíneas", "B3": `5" de`, "C3": `"sin cerrar`,
@@ -105,6 +107,7 @@ func TestLasCeldasDeUnCSV(t *testing.T) {
 
 // TestUnCSVQueNoCabeSeAbreRecortado, con su aviso, como un .xlsx.
 func TestUnCSVQueNoCabeSeAbreRecortado(t *testing.T) {
+	t.Parallel()
 	var b strings.Builder
 	relleno := strings.Repeat("palabra ", 30)
 	for i := range 2 * MaxContenidoSembrado / len(relleno) {

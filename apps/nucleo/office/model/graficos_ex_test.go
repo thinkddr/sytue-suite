@@ -65,6 +65,7 @@ func compararGraficos(t *testing.T, antes, despues string) {
 }
 
 func TestLosGraficosEspecialesVanYVuelven(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroEspeciales)
 	xlsx, err := buildXlsx(s)
 	if err != nil {
@@ -133,6 +134,7 @@ func relacionesEnteras(t *testing.T, paquete []byte) {
 // TestUnGraficoChartexDeExcel: como los guarda Excel, con los rangos en nombres ocultos del
 // libro, el ancho de los intervalos en vez de su número y las series que no pinta marcadas.
 func TestUnGraficoChartexDeExcel(t *testing.T) {
+	t.Parallel()
 	const cab = `<cx:chartSpace xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex">`
 	nombres := nombresDeGrafico([]xlsxDefinedName{
 		{Name: "_xlchart.v1.0", Ref: "Hoja1!$A$2:$A$4"},
@@ -190,6 +192,7 @@ func TestUnGraficoChartexDeExcel(t *testing.T) {
 // TestLaHojaDeLosDatosDeUnGrafico: la de los primeros valores, escrita como el libro; lo que
 // lee de otra no agranda el rango; y la de otro libro no se confunde con las de este.
 func TestLaHojaDeLosDatosDeUnGrafico(t *testing.T) {
+	t.Parallel()
 	leer := func(series ...serieLeida) sheetChart {
 		g := sheetChart{}
 		rangoYSentido(&g, series)
@@ -215,6 +218,7 @@ func TestLaHojaDeLosDatosDeUnGrafico(t *testing.T) {
 
 // TestUnGraficoSinDatosNoSale: una parte vacía sería un libro dañado.
 func TestUnGraficoSinDatosNoSale(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", `{"active":0,"sheets":[{"name":"H","cells":{"A1":"1"},"charts":[{"id":"g","type":"bar","range":""},{"id":"h","type":"treemap","range":"?"},{"id":"i","type":"bar","range":"A1:B2","sheet":"Ya no está"}]}]}`)
 	xlsx, err := buildXlsx(s)
 	if err != nil {

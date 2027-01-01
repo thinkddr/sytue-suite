@@ -10,6 +10,7 @@ import (
 )
 
 func TestLegacyMigrationFramesKeepExactBytesAndUTF8Order(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "drive"}
 	epoch := "12345678-1234-1234-1234-123456789abc"
 	now := time.Now()

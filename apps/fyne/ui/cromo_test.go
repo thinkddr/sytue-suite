@@ -81,6 +81,9 @@ func TestElContenidoVaASangre(t *testing.T) {
 // con el fondo del canvas. Las referencias son la barra sobre bg y el borde real
 // del contenido, no los colores ni los rectángulos de prolongación bajo prueba.
 func TestLaBarraSeProlongaSobreElAreaSegura(t *testing.T) {
+	if conRaza {
+		t.Skip("barrido puro de píxeles sin concurrencia; corre en la pasada sin -race de validar-fyne-ui")
+	}
 	tema.ElegirColor("app")
 	tema.ElegirApp(iconos.Mail.Clave()) // el de su barra: el carril se pinta antes de montarla
 	antes := tactilDePrueba

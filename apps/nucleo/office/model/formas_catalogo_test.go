@@ -26,6 +26,7 @@ func formasDelCatalogo() (ids []string) {
 // Cada forma del catálogo sale con su nombre de Office y vuelve siendo ella, con su texto y su
 // color, en los dos formatos de cada editor.
 func TestLasFormasDelCatalogoVanYVuelven(t *testing.T) {
+	t.Parallel()
 	ids := formasDelCatalogo()
 	diapo, contenido := vanYVuelven(t, ids)
 	for _, id := range ids {
@@ -96,6 +97,7 @@ func vanYVuelven(t *testing.T, ids []string) (diapo, contenido string) {
 // Las que no están entran como la que más se les parece, y la que no se parece a ninguna, con la
 // caja de su texto.
 func TestLasFormasQueNoEstanEntranComoLaMasParecida(t *testing.T) {
+	t.Parallel()
 	for prst, quiere := range map[string]string{
 		"rect": "", "line": "line", "straightConnector1": "line", "star5": "star", "can": "cylinder",
 		"wedgeRectCallout": "callout", "star12": "star8", "flowChartDecision": "diamond", "gear6": "",

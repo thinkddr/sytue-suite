@@ -116,7 +116,7 @@ func TestElResumenSeEligeEnSuMenuYSeRecuerda(t *testing.T) {
 	if e := elementoMenu(t, p.MenuResumen(), "Suma: 3"); e.Inerte {
 		t.Error("con tres elegidas, la suma ya se puede quitar")
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el menú abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el menú abierto
 	p.MenuResumen().Cerrar()
 
 	otro := lienzoTraducido(t)
@@ -163,7 +163,7 @@ func TestLaBarraFxSeDespliegaYSeRecuerda(t *testing.T) {
 	if got := b.ed.CursorTextOffset(); got != n || b.ed.CursorRow == 0 {
 		t.Errorf("el cursor pedido en %d cae en %d (fila visual %d)", n, got, b.ed.CursorRow)
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, la barra desplegada
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, la barra desplegada
 
 	// Se recuerda: otro libro la abre desplegada.
 	if otro := lienzoTraducido(t); !otro.Barra.Desplegada() {

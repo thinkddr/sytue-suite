@@ -55,6 +55,7 @@ import {
 } from './multiDayLayout.js';
 import { useT } from '../i18n/index.js';
 import { pinturaBarra } from '../lib/apagados.js';
+import { useTransicionPeriodo } from './transicionMes.js';
 
 /** Alto de una hora en px: fija la escala minuto→píxel de toda la rejilla. */
 const HOUR_PX = 48;
@@ -96,6 +97,8 @@ export interface DiaTelefono {
 interface Props {
   /** Idioma ya negociado en el servidor: fechas y horas salen en su convención. */
   locale: Locale;
+  /** Vista horaria activa: decide si la transición compara por semana o por día. */
+  mode?: 'week' | 'days' | 'day' | undefined;
   /** Días de la vista: 7 o 5 (semana), de 2 a 6 (varios días) o 1 (día). */
   days: Date[];
   events: GridEvent[];
@@ -192,6 +195,7 @@ function currentMinutes(): number {
 
 export function TimeGrid({
   locale,
+  mode,
   days,
   events,
   accentColor,
@@ -218,6 +222,15 @@ export function TimeGrid({
   const [mounted, setMounted] = useState(false);
   // Paso de imantado del arrastre (crear/mover/redimensionar): conmutable 15↔30.
   const [snap, setSnap] = useState<number>(SNAP_MIN);
+
+  const vistaHoraria = mode ?? (days.length === 1 ? 'day' : days.length >= 5 ? 'week' : 'days');
+  const transicionPeriodo = useTransicionPeriodo(
+    days[0]!,
+    vistaHoraria === 'week' ? 'semana' : 'dia',
+    enTelefono ? `${vistaHoraria}-movil` : vistaHoraria,
+    true,
+    'mes',
+  );
 
   const daysKey = days.map((d) => d.getTime()).join(',');
 
@@ -531,14 +544,14 @@ export function TimeGrid({
     <div
       data-zona-extra=""
       title={zonaExtra}
-      class="sytue-meta-dense flex w-14 shrink-0 items-end justify-end px-1.5 py-1 text-right leading-tight break-words"
+      class="bg-surface sytue-meta-dense relative z-[1] flex w-14 shrink-0 items-end justify-end px-1.5 py-1 text-right leading-tight break-words"
     >
       <span class="line-clamp-2 max-w-full">{zonaExtra.split('/').at(-1)!.replace(/_/g, ' ')}</span>
     </div>
   ) : null;
 
   return (
-    <div class="bg-surface flex h-full flex-col">
+    <div class="bg-surface flex h-full flex-col overflow-x-clip">
       {/* `sytue-reserva-flotante`: las últimas horas se bajan por encima del «+» flotante. */}
       <div ref={scrollRef} class="sytue-reserva-flotante min-h-0 flex-1 overflow-y-auto">
         {/* Cabecera de días + franja de todo-el-día: fijas arriba al desplazar. Cristal,
@@ -547,7 +560,7 @@ export function TimeGrid({
         <div ref={franjaRef} class="sytue-glass-surface bg-surface sticky top-0 z-30">
           <div class={cx('border-border border-b', enTelefono ? 'hidden' : 'flex')}>
             {enTelefono ? null : rotuloZona}
-            <div class="flex w-14 shrink-0 flex-col items-center justify-center">
+            <div class="bg-surface relative z-[1] flex w-14 shrink-0 flex-col items-center justify-center">
               <button
                 type="button"
                 onClick={() => setSnap((s) => (s === SNAP_MIN ? 30 : SNAP_MIN))}
@@ -568,7 +581,7 @@ export function TimeGrid({
               ) : null}
             </div>
             <div
-              class="grid flex-1"
+              class={cx('grid flex-1', transicionPeriodo.clase)}
               style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
             >
               {days.map((day) => {
@@ -642,14 +655,18 @@ export function TimeGrid({
               serían dos ejes de horas sin nombre. */}
           {hasAllDay || (enTelefono && zonaExtra) ? (
             <div class="border-border flex border-b">
-              {enTelefono ? rotuloZona : zonaExtra ? <div class="w-14 shrink-0" /> : null}
-              <div class="sytue-meta-dense flex w-14 shrink-0 items-start justify-end px-1.5 py-1.5 text-right leading-tight">
+              {enTelefono ? (
+                rotuloZona
+              ) : zonaExtra ? (
+                <div class="bg-surface relative z-[1] w-14 shrink-0" />
+              ) : null}
+              <div class="bg-surface sytue-meta-dense relative z-[1] flex w-14 shrink-0 items-start justify-end px-1.5 py-1.5 text-right leading-tight">
                 {hasAllDay ? t('event.allDay') : null}
               </div>
               {/* Barras continuas: cada evento de todo el día abarca sus días del
                   rango en una fila propia (apilado sin solape). */}
               <div
-                class="relative flex-1"
+                class={cx('relative flex-1', transicionPeriodo.clase)}
                 style={{ height: `${stripRows * STRIP_BAR_H + 2 * STRIP_PAD}px` }}
               >
                 {allDayBars.map((seg) => (
@@ -670,7 +687,7 @@ export function TimeGrid({
         {/* Cuerpo horario: eje de horas + región de columnas de día. */}
         <div class="flex" style={{ height: `${TOTAL_PX}px` }}>
           {zonaExtra ? (
-            <div data-eje-extra="" class="relative w-14 shrink-0">
+            <div data-eje-extra="" class="bg-surface relative z-[1] w-14 shrink-0">
               {Array.from({ length: 24 }, (_, h) =>
                 h === 0 ? null : (
                   <span
@@ -684,7 +701,7 @@ export function TimeGrid({
               )}
             </div>
           ) : null}
-          <div class="relative w-14 shrink-0">
+          <div class="bg-surface relative z-[1] w-14 shrink-0">
             {Array.from({ length: 24 }, (_, h) =>
               h === 0 || pisaAhora(h) ? null : (
                 <span
@@ -714,7 +731,9 @@ export function TimeGrid({
           </div>
           <div
             ref={regionRef}
-            class={cx('relative grid flex-1', enTelefono && 'touch-pan-y')}
+            class={cx('relative grid flex-1', enTelefono && 'touch-pan-y', transicionPeriodo.clase)}
+            data-transicion-periodo={transicionPeriodo.marca}
+            onAnimationEnd={transicionPeriodo.onAnimationEnd}
             style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}
             onPointerDownCapture={onDedoAbajo}
             onPointerUpCapture={onDedoArriba}

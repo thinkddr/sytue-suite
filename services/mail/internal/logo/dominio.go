@@ -23,11 +23,15 @@ import (
 // DeCorreo es el dominio del que buscar el logo de una dirección, o "" si la fila se
 // queda con las iniciales: dirección mal formada o buzón personal gratuito.
 func DeCorreo(correo string) string {
-	i := strings.LastIndex(correo, "@")
+	c := strings.TrimSpace(correo)
+	if strings.HasPrefix(c, "<") && strings.HasSuffix(c, ">") {
+		c = strings.TrimSpace(c[1 : len(c)-1])
+	}
+	i := strings.LastIndex(c, "@")
 	if i < 1 {
 		return ""
 	}
-	return Valido(correo[i+1:])
+	return Valido(c[i+1:])
 }
 
 // Valido es el dominio registrable sin los buzones personales: lo que el endpoint acepta.

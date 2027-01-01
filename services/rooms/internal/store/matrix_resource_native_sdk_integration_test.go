@@ -68,6 +68,7 @@ func (nativeResourceActorWitness) Invalidate(string) {}
 // LoginProxy bridges the ONE synthetic SSO token to the maintained SDK password
 // login on this disposable Synapse; it never fakes decryption or device trust.
 func TestNativeResourceConsentSDKProviderAndUpdatePersistence(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("SYTUE_MATRIX_RESOURCE_REGISTRY_FIXTURE") != "1" {
 		t.Skip("disposable remote Synapse required")
 	}

@@ -24,6 +24,7 @@ import (
 )
 
 func TestTPVCobroAtomicoIdempotente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"
@@ -122,6 +123,7 @@ func TestTPVCobroAtomicoIdempotente(t *testing.T) {
 }
 
 func TestConvertirVentaReintento(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -160,6 +162,7 @@ func TestConvertirVentaReintento(t *testing.T) {
 }
 
 func TestTPVLimiteEfectivo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -198,6 +201,7 @@ func TestTPVLimiteEfectivo(t *testing.T) {
 }
 
 func TestPresupuestoTPVIdempotenteYConversionConDetalle(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -279,6 +283,7 @@ func TestPresupuestoTPVIdempotenteYConversionConDetalle(t *testing.T) {
 }
 
 func TestConversionDescuadradaRevierteDestinoYLineas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -305,6 +310,7 @@ func TestConversionDescuadradaRevierteDestinoYLineas(t *testing.T) {
 }
 
 func TestProcesoNoTerminaSinJustificante(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -332,6 +338,7 @@ func TestProcesoNoTerminaSinJustificante(t *testing.T) {
 // TestCerrarTPVUnaVez: dos cierres a la vez son un cierre y UNA nota, y no se cierra con un
 // efectivo que ya no es el que se contó.
 func TestCerrarTPVUnaVez(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -385,6 +392,7 @@ func TestCerrarTPVUnaVez(t *testing.T) {
 // TestRectificarCreaSoloUnBorrador: la rectificativa de una venta con líneas es un borrador
 // en negativo que cuadra; ni se asienta ni deja registro de VERI*FACTU.
 func TestRectificarCreaSoloUnBorrador(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	st.Version = "v-test"

@@ -19,6 +19,7 @@ import (
 // Una captura sin conexión se reintenta con el mismo `client_id`: por muchas veces que
 // llegue, y aunque lleguen a la vez, es UNA nota. Y la marca no cruza personas.
 func TestCapturaConClientIDEsIdempotente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

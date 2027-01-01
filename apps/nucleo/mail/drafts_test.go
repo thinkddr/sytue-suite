@@ -78,6 +78,7 @@ func setupDrafts(t *testing.T, roles ...string) *importFixture {
 }
 
 func TestPrivateMailDraftExactMIMERecoveryAndLostACK(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	facade, err := api.NewMail("https://closed.invalid", nil, nil).WithPrivateData(f.repo)
 	if err != nil {

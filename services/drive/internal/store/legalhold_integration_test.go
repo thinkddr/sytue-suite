@@ -84,6 +84,7 @@ func ediscoveryCount(ctx context.Context, t *testing.T, st *store.Store, subject
 // versión archivada sobreviven a la purga manual; sin hold se purga. Liberar el
 // hold restaura el ciclo (la purga vuelve a llevárselo).
 func TestLegalHoldPreservesFileAndVersionsThroughPurge(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -153,6 +154,7 @@ func TestLegalHoldPreservesFileAndVersionsThroughPurge(t *testing.T) {
 // ficheros; bajo hold se niega si el subárbol guarda alguno del sujeto (preserva
 // también los hermanos no retenidos). Sin hold, la purga de carpeta funciona normal.
 func TestLegalHoldRefusesFolderCascade(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -205,6 +207,7 @@ func TestLegalHoldRefusesFolderCascade(t *testing.T) {
 // purga los ficheros bajo hold (top-level) ni las carpetas cuyo subárbol guarda
 // alguno; sí purga lo caducado no retenido. Al liberar, la auto-purga se lo lleva.
 func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -273,6 +276,7 @@ func TestLegalHoldAutoPurgeSkipsHeld(t *testing.T) {
 // TestPurgeNoHoldUnchanged: sin ningún hold, la purga (manual y auto) borra lo
 // soft-deleted como siempre (comportamiento normal INALTERADO).
 func TestPurgeNoHoldUnchanged(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := store.WithOwner(tenantCtx("acme"), "alice")
@@ -295,6 +299,7 @@ func TestPurgeNoHoldUnchanged(t *testing.T) {
 // TestEDiscoveryFindsPreservedAndFilters: la búsqueda encuentra lo preservado
 // (soft-deleted bajo hold) y filtra por nombre, tipo y rango de fechas.
 func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := store.WithOwner(tenantCtx("acme"), "sue")
@@ -370,6 +375,7 @@ func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
 // impone el predicado tenant EXPLÍCITO. Un admin de A no ve los ficheros/holds/traza
 // de B, y un hold de A (mismo subject) NO preserva el fichero de B.
 func TestComplianceOrgIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA := tenantCtx("acme")
@@ -404,6 +410,7 @@ func TestComplianceOrgIsolation(t *testing.T) {
 // TestLegalHoldAndAuditIsolation: crear hold + WriteAudit escriben en audit_log, y
 // la traza está aislada por org (A no ve la de B).
 func TestLegalHoldAndAuditIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA := tenantCtx("acme")

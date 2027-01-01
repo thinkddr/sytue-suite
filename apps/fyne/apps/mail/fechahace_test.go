@@ -53,5 +53,5 @@ func TestLaCabeceraDiceCuantoHace(t *testing.T) {
 	if r.fecha.Text != quiero || !strings.Contains(quiero, "(hace ") {
 		t.Errorf("la cabecera dice %q y no %q", r.fecha.Text, quiero)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-fecha-hace")
+	capturarCanvas(t, w, "mail-escritorio-fecha-hace")
 }

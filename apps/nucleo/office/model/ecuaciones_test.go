@@ -19,6 +19,7 @@ var htmlEcuaciones = `<p>Sea ` + ecuacion.HTML(`E=mc^2`, false, "color:#C00000;f
 	`<p style="text-align:right">` + ecuacion.HTML(`x`, true, "") + `<br>` + ecuacion.HTML(`y`, true, "") + `</p>`
 
 func TestEcuacionesIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	for formato, nombre := range map[BlobFormat]string{FormatOOXML: "a.docx", FormatODF: "a.odt", FormatHTML: "a.html"} {
 		t.Run(nombre, func(t *testing.T) {
 			res, err := Import(nombre, exportarDocumento(t, htmlEcuaciones, formato))
@@ -53,6 +54,7 @@ func TestEcuacionesIdaYVuelta(t *testing.T) {
 }
 
 func TestEcuacionesEnLosFicheros(t *testing.T) {
+	t.Parallel()
 	doc := zipParts(t, exportarDocumento(t, htmlEcuaciones, FormatOOXML))["word/document.xml"]
 	tieneTodo(t, doc, `<m:oMath xmlns:m=`, `<m:sSup><m:e>`, `<w:color w:val="C00000"/><w:sz w:val="28"/>`,
 		`<m:oMathParaPr><m:jc m:val="center"/></m:oMathParaPr>`, `<m:nary><m:naryPr><m:chr m:val="∑"/><m:limLoc m:val="undOvr"/></m:naryPr>`, `<m:jc m:val="right"/>`)
@@ -70,6 +72,7 @@ func TestEcuacionesEnLosFicheros(t *testing.T) {
 // En el PDF las ecuaciones aparte van dibujadas, con cómo se leen de texto alternativo; las que van en
 // una línea, escritas.
 func TestEcuacionesEnPDF(t *testing.T) {
+	t.Parallel()
 	p := xpara{align: "center", runs: []xrun{{eq: eqAparte, aparte: true, text: "∑"}, {brk: true}, {eq: "x", aparte: true, text: "x"}}}
 	partes := uaPartes(p, &InformePDF{})
 	if len(partes) != 2 || partes[0].Imagen == nil || partes[0].Imagen.Alt != "∑" || !bytes.HasPrefix(partes[0].Imagen.Datos, []byte("\x89PNG")) || partes[0].Imagen.Ancho <= 0 {
@@ -83,6 +86,7 @@ func TestEcuacionesEnPDF(t *testing.T) {
 
 // Con control de cambios, la ecuación insertada lo está también en Word.
 func TestEcuacionesConRevision(t *testing.T) {
+	t.Parallel()
 	const ins = `<ins data-track="ins" data-author="Ada" data-author-id="" data-ts="1759700000000">`
 	data := exportarDocumento(t, `<p>a `+ins+ecuacion.HTML("x^2", false, "")+`</ins></p>`, FormatOOXML)
 	doc := zipParts(t, data)["word/document.xml"]
@@ -103,6 +107,7 @@ func TestEcuacionesConRevision(t *testing.T) {
 
 // Una ecuación y una imagen, insertadas o borradas enteras, vuelven igual de los dos formatos.
 func TestPiezasConRevision(t *testing.T) {
+	t.Parallel()
 	const autora = ` data-author="Ada" data-author-id="Ada" data-ts="1759700000000" data-track-color="5" `
 	piezas := map[string]string{
 		"ecuación": strings.TrimPrefix(ecuacion.HTML("x^2", false, ""), "<span "),
@@ -128,6 +133,7 @@ func TestPiezasConRevision(t *testing.T) {
 // Las fórmulas de LibreOffice van todas «aparte» y con su anotación propia: se lee cómo se presentan, y
 // solo va aparte la que está sola en su párrafo.
 func TestOdtFormulasDeLibreOffice(t *testing.T) {
+	t.Parallel()
 	const formula = `<?xml version="1.0"?><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><msup><mi>x</mi><mn>2</mn></msup><mo stretchy="false">+</mo>` +
 		`<mfrac><mi>a</mi><mrow><mi>b</mi><mo stretchy="false">−</mo><mn>1</mn></mrow></mfrac></mrow><annotation encoding="StarMath 5.0">x^2 + a over {b-1}</annotation></semantics></math>`
 	marco := `<draw:frame text:anchor-type="as-char" svg:width="1cm" svg:height="1cm"><draw:object xlink:href="./Object 1"/><draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>`
@@ -148,6 +154,7 @@ func TestOdtFormulasDeLibreOffice(t *testing.T) {
 
 // Una ecuación de fuera no mete nada en el documento más que su texto.
 func TestEcuacionHostil(t *testing.T) {
+	t.Parallel()
 	doc := `<p>` + ecuacion.HTML(`\text{<img src=x onerror=alert(1)>}" onmouseover="alert(2)`, false, "") + `</p>`
 	if s := SanearHTML(doc); strings.Contains(s, "<img") || strings.Contains(s, `" onmouseover="`) {
 		t.Errorf("el saneador la cambia: %s", s)

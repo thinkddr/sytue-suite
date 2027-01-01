@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"log/slog"
 	"regexp"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -62,6 +63,10 @@ var (
 	sinVentanaMu sync.Mutex
 	// apexSinVentana es el de Abrir(a, ""), con el que abren los quince `cmd`.
 	apexSinVentana = api.ApexProd
+	// movilSinVentana elige el cliente OIDC de la sesión guardada sin ventana:
+	// `sytue-mobile` en móvil y Mac App Store (vueltaPorEsquema), y `sytue-desktop`
+	// en escritorio fuera de tienda (macOS .dmg, Linux y Windows), igual que Abrir.
+	movilSinVentana = runtime.GOOS == "android" || runtime.GOOS == "ios" || vueltaPorEsquema
 	// fabricaSinVentana y urlSinVentana son los de producción; las pruebas los cambian.
 	fabricaSinVentana = fuentes.Registrada
 	urlSinVentana     = func(servicio string) string { return api.ServiceURL(apexSinVentana, servicio) }
@@ -112,9 +117,10 @@ func RefrescarSinVentana(ctx context.Context, o SinVentana) Resultado {
 
 // sinVentanaLeida es la sesión guardada, leída sin Suite.
 type sinVentanaLeida struct {
-	ses    *auth.Session
-	marcas marcasSesion
-	estado ajustes.Estado
+	ses     *auth.Session
+	almacen *auth.AlmacenSesion
+	marcas  marcasSesion
+	estado  ajustes.Estado
 }
 
 // leerSinVentana lee la sesión guardada como Abrir, sin Suite ni ventana: lo común al
@@ -133,7 +139,7 @@ func leerSinVentana(ctx context.Context) (sinVentanaLeida, Resultado) {
 	if ajustes.SinCuenta() {
 		return sinVentanaLeida{}, SinCambios
 	}
-	oidc := oidcDe(apexSinVentana, true)
+	oidc := oidcDe(apexSinVentana, movilSinVentana)
 	almacen := oidc.Almacen()
 	cargar := func() (auth.Tokens, error) { return cargarAlmacen(almacen) }
 	guardados, marcas, err := leerSesionGuardada(ctx, cargar, almacen, true)
@@ -145,7 +151,7 @@ func leerSinVentana(ctx context.Context) (sinVentanaLeida, Resultado) {
 		return sinVentanaLeida{}, SinCambios
 	}
 	ses := auth.NewSession(guardados, auth.Compartida(renovarSinVentana(oidc), cargar, almacen.Guardar), almacen.Guardar)
-	return sinVentanaLeida{ses: ses, marcas: marcas, estado: e}, SinCambios
+	return sinVentanaLeida{ses: ses, almacen: almacen, marcas: marcas, estado: e}, SinCambios
 }
 
 // comunesSinVentana son los Comunes de Suite.ComunesWidget sin Suite: el idioma de la

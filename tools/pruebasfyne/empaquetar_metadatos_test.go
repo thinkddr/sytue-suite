@@ -17,6 +17,7 @@ import (
 // lo que lleva el identificador de paquete. Un `cmd/` sin él se queda fuera en
 // silencio, que es como se publica una release a la que le falta una app.
 func TestEmpaquetarCadaAppDeclaraSusMetadatos(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	for _, app := range empaquetarApps(t) {
 		dir := empaquetarUnir(d.fyne, "cmd", app)
@@ -44,6 +45,7 @@ func TestEmpaquetarCadaAppDeclaraSusMetadatos(t *testing.T) {
 // Docus se ofrece para documentos y plantillas con su tipo MIME, que es lo que leen el
 // `.desktop` y el `intent-filter`.
 func TestEmpaquetarTiposMIME(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ app, quiero, mensaje string }{
 		{"docus", "application/vnd.sytue.docus+zip\n" +
 			"application/vnd.openxmlformats-officedocument.wordprocessingml.document\n" +
@@ -94,6 +96,7 @@ func empaquetarAppRara(t *testing.T) string {
 // extensión sin UTI conocido falla, como sin tipo MIME. Visto en rojo quitando `pptx` de
 // `uti_de` y la línea de LSHandlerRank.
 func TestEmpaquetarDocumentosMac(t *testing.T) {
+	t.Parallel()
 	for _, par := range []string{
 		"calcus:org.oasis-open.opendocument.spreadsheet", "calcus:org.openxmlformats.spreadsheetml.sheet",
 		"docus:org.oasis-open.opendocument.text", "docus:org.openxmlformats.wordprocessingml.document",
@@ -148,6 +151,7 @@ func TestEmpaquetarDocumentosMac(t *testing.T) {
 // que es lo que la pone en «Aplicaciones predeterminadas», y el desinstalador lo quita.
 // Visto en rojo quitando la línea de RegisteredApplications del desinstalador.
 func TestEmpaquetarRegistroWindows(t *testing.T) {
+	t.Parallel()
 	reg := empaquetarJunto(empaquetar(t, "registro-windows", "calcus"))
 	for _, l := range []string{
 		`WriteRegStr HKCU "Software\Sytue\eu.sytue.calcus\Capabilities\FileAssociations" ".xlsx" "eu.sytue.calcus.documento"`,
@@ -171,6 +175,7 @@ func TestEmpaquetarRegistroWindows(t *testing.T) {
 // Se mira dónde deja cada `File` sus DLL, siguiendo el último SetOutPath; y que al
 // desinstalar la carpeta se va. Visto en rojo poniendo `SetOutPath "$INSTDIR"` en nsis_mesa.
 func TestEmpaquetarMesaWindows(t *testing.T) {
+	t.Parallel()
 	mesa := empaquetarJunto(empaquetar(t, "mesa-windows", "/m"))
 	// awk '/^  SetOutPath / { d = $2 } /^  File .*\.dll"$/ && d != "\"$INSTDIR\\mesa\"" { print }'
 	destino := ""
@@ -204,6 +209,7 @@ func TestEmpaquetarMesaWindows(t *testing.T) {
 // cuál lo dice su FyneApp.toml (`bundle`); una app de la suite que no lo diga saldría
 // en un bundle suyo, que es justo lo que se quitó, así que aquí es rojo.
 func TestEmpaquetarBundlesDeEscritorio(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	for _, app := range empaquetarApps(t) {
 		if app == "demo" {

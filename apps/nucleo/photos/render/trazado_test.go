@@ -37,6 +37,7 @@ func sobreNegro(t *testing.T, p ...domain.Paso) func(que string, x, y, r, g, b i
 //
 // VISTO EN ROJO (2026-12-30): con la línea siempre encima y con lo de debajo sin restar lo que tapa.
 func TestUnaFormaConSuLinea(t *testing.T) {
+	t.Parallel()
 	roja := numeros{"tinta": 1, "r": 1}
 	con := func(q numeros) numeros {
 		for k, v := range roja {
@@ -82,6 +83,7 @@ func TestUnaFormaConSuLinea(t *testing.T) {
 
 // Los degradados se miden en la caja de la forma, y dan la vuelta con ella.
 func TestTintasDeUnaForma(t *testing.T) {
+	t.Parallel()
 	aBlanco := []float64{0, 0, 0, 0, 1, 1, 1, 1, 1, 1}
 	con := func(clase int, q numeros) func(string, int, int, int, int, int) {
 		q["tinta"] = float64(clase)
@@ -124,6 +126,7 @@ func TestTintasDeUnaForma(t *testing.T) {
 // Un QR con todo el texto que admite una receta cabe aguantando menos daño del que se pide, y uno que está fuera
 // del marco no pinta nada.
 func TestUnCodigoLlenoYUnaFormaDeFuera(t *testing.T) {
+	t.Parallel()
 	src := fotoDePrueba(60, 40)
 	p := deTrazado(numeros{"tinta": 1, "nivel": 3}, func(p *domain.Paso) {
 		p.Figura, p.Texto = domain.FiguraQR, string(bytes.Repeat([]byte("a"), domain.MaxTextoQR))
@@ -138,6 +141,7 @@ func TestUnCodigoLlenoYUnaFormaDeFuera(t *testing.T) {
 
 // Los efectos y el recorte de otra capa salen de lo que la forma tapa, como de cualquier otra.
 func TestUnaFormaEsUnaCapa(t *testing.T) {
+	t.Parallel()
 	estrella := deTrazado(numeros{"tinta": 1, "r": 1, "g": 1, "b": 1, "lados": 5, "radio": 0.4}, func(p *domain.Paso) {
 		p.Figura = domain.FiguraEstrella
 		p.Efectos = []domain.Efecto{efecto(domain.EfectoContorno, numeros{"radio": 0.05, "r": 0, "g": 1, "alineacion": 0})}

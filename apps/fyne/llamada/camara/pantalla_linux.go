@@ -13,46 +13,64 @@ package camara
 #cgo LDFLAGS: -lX11
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <pthread.h>
 #include <stdint.h>
 #include <string.h>
 
+static pthread_mutex_t sytueX11Mu = PTHREAD_MUTEX_INITIALIZER;
 static Display *sytueX11;
 
-// Un error de X11 va al manejador por omisión de Xlib, que hace exit(1): un XGetImage
-// con el tamaño de antes de cambiar la resolución (BadMatch) cerraba la app. Este lo
-// ignora y XGetImage da NULL. El manejador es de todo el proceso: se pone una vez y solo
-// traga errores (GLFW 3.4 guarda el que haya y lo devuelve tras los suyos).
 static int sytueIgnorarX11(Display *d, XErrorEvent *e) {
 	(void)d; (void)e;
 	return 0;
+}
+
+static uint8_t sytueCanalX11(unsigned long p, unsigned long mask) {
+	if (mask == 0) return 0;
+	int shift = __builtin_ctzl(mask);
+	unsigned long val = (p & mask) >> shift;
+	unsigned long maxv = mask >> shift;
+	if (maxv == 255) return (uint8_t)val;
+	return maxv ? (uint8_t)((val * 255UL) / maxv) : 0;
 }
 
 // sytuePantallaX11 copia la pantalla de X11 (XGetImage de la raíz) a dst en RGBA. El
 // tamaño se lee en cada captura. 0 bien, -1 sin X11 (Wayland sin XWayland) o sin
 // imagen, -3 no cabe.
 static int sytuePantallaX11(uint8_t *dst, int cap, int *ancho, int *alto) {
-	static int manejador;
-	if (!manejador) { manejador = 1; XSetErrorHandler(sytueIgnorarX11); }
+	pthread_mutex_lock(&sytueX11Mu);
 	if (sytueX11 == NULL) sytueX11 = XOpenDisplay(NULL);
-	if (sytueX11 == NULL) return -1;
+	if (sytueX11 == NULL) { pthread_mutex_unlock(&sytueX11Mu); return -1; }
+	XErrorHandler previo = XSetErrorHandler(sytueIgnorarX11);
 	Window raiz = DefaultRootWindow(sytueX11);
 	XWindowAttributes a;
-	if (!XGetWindowAttributes(sytueX11, raiz, &a) || a.width <= 0 || a.height <= 0) return -1;
+	if (!XGetWindowAttributes(sytueX11, raiz, &a) || a.width <= 0 || a.height <= 0) {
+		XSetErrorHandler(previo);
+		pthread_mutex_unlock(&sytueX11Mu);
+		return -1;
+	}
 	*ancho = a.width; *alto = a.height;
-	if (a.width * a.height * 4 > cap) return -3;
+	if (a.width * a.height * 4 > cap) {
+		XSetErrorHandler(previo);
+		pthread_mutex_unlock(&sytueX11Mu);
+		return -3;
+	}
 	XImage *img = XGetImage(sytueX11, raiz, 0, 0, a.width, a.height, AllPlanes, ZPixmap);
-	if (img == NULL) return -1;
+	XSync(sytueX11, False);
+	XSetErrorHandler(previo);
+	if (img == NULL) { pthread_mutex_unlock(&sytueX11Mu); return -1; }
 	for (int y = 0; y < a.height; y++) {
 		for (int x = 0; x < a.width; x++) {
 			unsigned long p = XGetPixel(img, x, y);
 			uint8_t *o = dst + (y * a.width + x) * 4;
-			o[0] = (p & img->red_mask) >> 16;
-			o[1] = (p & img->green_mask) >> 8;
-			o[2] = p & img->blue_mask;
+			o[0] = sytueCanalX11(p, img->red_mask);
+			o[1] = sytueCanalX11(p, img->green_mask);
+			o[2] = sytueCanalX11(p, img->blue_mask);
 			o[3] = 255;
 		}
 	}
 	XDestroyImage(img);
+	pthread_mutex_unlock(&sytueX11Mu);
 	return 0;
 }
 */

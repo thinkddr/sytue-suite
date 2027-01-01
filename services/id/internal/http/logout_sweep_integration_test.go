@@ -15,6 +15,7 @@ import (
 )
 
 func TestBarridoSobreLosClientsSembrados(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	// Server con el issuer de PRODUCCIÓN: el barrido se acota al dominio de la
 	// suite del entorno, y el harness usa id.test.

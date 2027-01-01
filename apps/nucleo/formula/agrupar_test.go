@@ -69,6 +69,7 @@ func igual(t *testing.T, got, want [][]any) {
 }
 
 func TestPercentOf(t *testing.T) {
+	t.Parallel()
 	d := datosHoja{"A1": 10.0, "A2": 20.0, "A3": 30.0, "A4": 40.0}
 	if v, _ := uno1(t, "=PERCENTOF(A1:A2,A1:A4)", d, nil).(float64); v < 0.2999999 || v > 0.3000001 {
 		t.Errorf("PERCENTOF = %v", v)
@@ -82,6 +83,7 @@ func TestPercentOf(t *testing.T) {
 }
 
 func TestTrimRange(t *testing.T) {
+	t.Parallel()
 	d := datosHoja{"B2": 1.0, "C2": 2.0, "B4": 3.0, "C4": 4.0}
 	igual(t, rect(t, "=TRIMRANGE(A1:D5)", 3, 2, d, nil), [][]any{{1.0, 2.0}, {0.0, 0.0}, {3.0, 4.0}})
 	d2 := datosHoja{"B2": 1.0, "B4": 2.0}
@@ -96,12 +98,14 @@ func TestTrimRange(t *testing.T) {
 }
 
 func TestArgumentoOmitido(t *testing.T) {
+	t.Parallel()
 	if v := uno1(t, "=SUM(1,,3)", nil, nil); v != 4.0 {
 		t.Errorf("SUM(1,,3) = %v", v)
 	}
 }
 
 func TestLambdaConNombre(t *testing.T) {
+	t.Parallel()
 	if v := uno1(t, "=DOBLE(21)", nil, map[string]string{"DOBLE": "LAMBDA(x,x*2)"}); v != 42.0 {
 		t.Errorf("DOBLE = %v", v)
 	}
@@ -129,6 +133,7 @@ func TestLambdaConNombre(t *testing.T) {
 }
 
 func TestLambdaConNombreEnOrdenSuperiorYRecursion(t *testing.T) {
+	t.Parallel()
 	d := datosHoja{"A1": 1.0, "A2": 2.0, "A3": 3.0}
 	got := rect(t, "=MAP(A1:A3,DOBLE)", 3, 1, d, map[string]string{"DOBLE": "LAMBDA(x,x*2)"})
 	igual(t, got, [][]any{{2.0}, {4.0}, {6.0}})
@@ -143,6 +148,7 @@ func TestLambdaConNombreEnOrdenSuperiorYRecursion(t *testing.T) {
 }
 
 func TestLambdaConNombreDependenciasYVolatilidad(t *testing.T) {
+	t.Parallel()
 	e := motorCon(t, datosHoja{"A1": 10.0}, map[string]string{"SUMAA1": "LAMBDA(x,x+A1)"})
 	escribe(t, e, "B1", "=SUMAA1(1)")
 	if v := valor(t, e, "B1"); v != 11.0 {
@@ -165,6 +171,7 @@ func TestLambdaConNombreDependenciasYVolatilidad(t *testing.T) {
 }
 
 func TestLambdaInmediata(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		formula string
 		datos   datosHoja
@@ -227,6 +234,7 @@ func TestLambdaInmediata(t *testing.T) {
 }
 
 func TestGroupBy(t *testing.T) {
+	t.Parallel()
 	igual(t, rect(t, "=GROUPBY(A1:A6,C1:C6,SUM)", 4, 2, ventas, nil),
 		[][]any{{"Región", "Importe"}, {"Norte", 90.0}, {"Sur", 60.0}, {"Total", 150.0}})
 	d := datosHoja{"A1": "a", "A2": "b", "A3": "a", "B1": 1.0, "B2": 5.0, "B3": 2.0}
@@ -259,6 +267,7 @@ func TestGroupBy(t *testing.T) {
 }
 
 func TestGroupByErrores(t *testing.T) {
+	t.Parallel()
 	casos := map[string]string{
 		"=GROUPBY(A2:A6,C2:C5,SUM)":                "#VALUE!",
 		"=GROUPBY(A2:A6,C2:C6,SUM,0,9)":            "#VALUE!",
@@ -274,6 +283,7 @@ func TestGroupByErrores(t *testing.T) {
 }
 
 func TestPivotBy(t *testing.T) {
+	t.Parallel()
 	igual(t, rect(t, "=PIVOTBY(A1:A6,B1:B6,C1:C6,SUM)", 4, 4, ventas, nil), [][]any{
 		{"Región", "Leche", "Pan", "Total"},
 		{"Norte", 30.0, 60.0, 90.0},

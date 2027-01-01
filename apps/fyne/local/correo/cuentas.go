@@ -506,10 +506,10 @@ func (g *Gestor) probarYAnadir(ctx context.Context, c almacen.Cuenta, contrasena
 		}
 		secreto = t.Refresco
 	}
-	if err := g.B.ConSecreto(&c, secreto); err != nil {
+	if err := g.B.ProbarConSecreto(ctx, c, secreto); err != nil {
 		return err
 	}
-	if err := g.B.Probar(ctx, c); err != nil {
+	if err := g.B.ConSecreto(&c, secreto); err != nil {
 		return err
 	}
 	_, err := g.B.Anadir(c, "")

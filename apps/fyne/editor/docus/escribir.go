@@ -1117,7 +1117,7 @@ func (f *Folio) asegurarVisible() {
 	tope := f.pag.MinSize()
 	off.X = min(off.X, max(tope.Width-vista.Width, 0))
 	off.Y = min(off.Y, max(tope.Height-vista.Height, 0))
-	f.scroll.ScrollToOffset(fyne.NewPos(max(off.X, 0), max(off.Y, 0)))
+	f.desplazarA(fyne.NewPos(max(off.X, 0), max(off.Y, 0)))
 }
 
 // ---- teclado ----
@@ -1157,25 +1157,26 @@ func (p *pagina) AccessibilityLabel() string {
 // Keyboard pide el teclado de texto en el móvil.
 func (p *pagina) Keyboard() mobile.KeyboardType { return mobile.DefaultKeyboard }
 
-// Cursor es la «I» del texto.
+// Cursor es la «I» del texto, o la mano sobre una casilla, un tirador o un enlace.
 func (p *pagina) Cursor() desktop.Cursor {
-	if p.enCasilla || p.enTirador {
+	if p.enCasilla || p.enTirador || (p.enEnlace && p.f.brocha == nil) {
 		return desktop.PointerCursor
 	}
 	return desktop.TextCursor
 }
 
-// MouseIn y MouseMoved dicen si el ratón está en la casilla de una lista, que se pulsa.
+// MouseIn y MouseMoved dicen si el ratón está en una casilla, un tirador o un enlace.
 func (p *pagina) MouseIn(e *desktop.MouseEvent) { p.MouseMoved(e) }
 
 // MouseMoved es la de MouseIn.
 func (p *pagina) MouseMoved(e *desktop.MouseEvent) {
 	p.enCasilla = p.f.puedeMarcar() && p.f.casillaEn(e.Position) >= 0
 	p.enTirador = p.f.enTiradorCuadro(e.Position)
+	p.enEnlace = p.f.enlaceEn(e.Position) != ""
 }
 
-// MouseOut no hace nada: el cursor ya es de otro.
-func (p *pagina) MouseOut() {}
+// MouseOut limpia el estado de puntero al salir del folio.
+func (p *pagina) MouseOut() { p.enCasilla, p.enTirador, p.enEnlace = false, false, false }
 
 func (f *Folio) enfocar() {
 	if c := fyne.CurrentApp().Driver().CanvasForObject(f.pag); c != nil && c.Focused() != f.pag {
@@ -1591,7 +1592,8 @@ func esSaltoPalabra(mod fyne.KeyModifier) bool {
 // ---- ratón ----
 
 // MouseDown coloca el cursor al pulsar, no al soltar, que es cuando lo hace el navegador;
-// con Mayús extiende la selección.
+// con Mayús extiende la selección. Si cae sobre un enlace, lo apunta para abrirlo al soltar
+// siempre que no se arrastre para seleccionar.
 func (p *pagina) MouseDown(e *desktop.MouseEvent) {
 	if e.Button != desktop.MouseButtonPrimary {
 		return
@@ -1599,6 +1601,7 @@ func (p *pagina) MouseDown(e *desktop.MouseEvent) {
 	f := p.f
 	f.enfocar()
 	f.porRaton = true
+	p.enlacePulsado, p.enlaceForzado = "", false
 	if f.cogerCuadro(e.Position) {
 		return
 	}
@@ -1606,16 +1609,31 @@ func (p *pagina) MouseDown(e *desktop.MouseEvent) {
 		return
 	}
 	f.acercarRegion(e.Position)
-	f.mover(f.enPunto(e.Position), e.Modifier&fyne.KeyModifierShift != 0)
+	mayus := e.Modifier&fyne.KeyModifierShift != 0
+	alt := e.Modifier&fyne.KeyModifierAlt != 0
+	forzado := e.Modifier&(fyne.KeyModifierControl|fyne.KeyModifierSuper) != 0
+	if !mayus && !alt && (forzado || f.brocha == nil) {
+		p.enlacePulsado = f.enlaceEn(e.Position)
+		p.enlaceForzado = forzado
+	}
+	f.mover(f.enPunto(e.Position), mayus)
 	f.hayObjetivo = false
 }
 
-// MouseUp pinta con la brocha armada lo que se acaba de seleccionar arrastrando.
-func (p *pagina) MouseUp(*desktop.MouseEvent) {
+// MouseUp pinta con la brocha armada lo que se acaba de seleccionar arrastrando, o abre
+// el enlace pulsado si el ratón se soltó sobre él sin seleccionar texto.
+func (p *pagina) MouseUp(e *desktop.MouseEvent) {
 	if !p.arrastrando {
 		p.f.llevado = nil // una pulsación en el tirador, sin arrastrar
 	}
+	href, forzado := p.enlacePulsado, p.enlaceForzado
+	p.enlacePulsado, p.enlaceForzado = "", false
 	p.f.soltarBrocha()
+	if e != nil && e.Button == desktop.MouseButtonPrimary && href != "" &&
+		(forzado || (!p.f.haySeleccion() && p.f.brocha == nil)) &&
+		p.f.enlaceEn(e.Position) == href {
+		p.f.abrirDestino(href)
+	}
 }
 
 // Tapped es el clic en el móvil, donde no llega MouseDown.
@@ -1630,12 +1648,19 @@ func (p *pagina) Tapped(e *fyne.PointEvent) {
 		return
 	}
 	f.acercarRegion(e.Position)
+	if f.brocha == nil {
+		if href := f.enlaceEn(e.Position); href != "" {
+			f.abrirDestino(href)
+			return
+		}
+	}
 	f.mover(f.enPunto(e.Position), false)
 	f.hayObjetivo = false
 }
 
 // DoubleTapped selecciona la palabra o, sobre un dibujo o una ecuación, abre su editor.
 func (p *pagina) DoubleTapped(e *fyne.PointEvent) {
+	p.enlacePulsado, p.enlaceForzado = "", false
 	f := p.f
 	if f.puedeMarcar() && f.casillaEn(e.Position) >= 0 {
 		return // cada clic ya la ha cambiado
@@ -1669,6 +1694,7 @@ func (p *pagina) Dragged(e *fyne.DragEvent) {
 	if p.cancelado {
 		return
 	}
+	p.enlacePulsado, p.enlaceForzado = "", false
 	p.arrastrando = true
 	p.arrastrar(e)
 	f := p.f
@@ -1680,7 +1706,7 @@ func (p *pagina) Dragged(e *fyne.DragEvent) {
 		pos = fyne.CurrentApp().Driver().AbsolutePositionForObject(p).Add(e.Position)
 	}
 	f.autoArrastre.Actualizar(f.scroll, pos, func(dx, dy float32) {
-		f.scroll.ScrollToOffset(fyne.NewPos(f.scroll.Offset.X+dx, f.scroll.Offset.Y+dy))
+		f.desplazarA(fyne.NewPos(f.scroll.Offset.X+dx, f.scroll.Offset.Y+dy))
 		inicio := fyne.CurrentApp().Driver().AbsolutePositionForObject(p)
 		p.arrastrar(&fyne.DragEvent{Position: pos.Subtract(inicio), AbsolutePosition: pos})
 	})
@@ -1722,6 +1748,7 @@ func (p *pagina) DragEnd() {
 // CancelarArrastre descarta una edición provisional de imagen sin guardarla ni añadirla al
 // historial. El final tardío del sistema solo libera el gesto cancelado.
 func (p *pagina) CancelarArrastre() {
+	p.enlacePulsado, p.enlaceForzado = "", false
 	f := p.f
 	f.autoArrastre.Parar()
 	if !p.arrastrando && f.arrastre == nil && f.llevado == nil {

@@ -85,6 +85,7 @@ func purgarBorrado(ctx context.Context, t *testing.T, st *store.Store, cuenta, m
 // la que ya venía anotada de una fusión anterior, no toca las del destino ni las
 // compartidas, y repetirlo no cambia nada. Fuera de una fusión nadie escribe ahí.
 func TestLaFusionAnotaDondeEstaLaClavePropiaDelOrigen(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -124,6 +125,7 @@ func TestLaFusionAnotaDondeEstaLaClavePropiaDelOrigen(t *testing.T) {
 // va a la cola con la organización donde está su objeto, y el trabajador la borra
 // ahí. La que no está anotada se sigue devolviendo, como antes (control).
 func TestLaPurgaMandaLaClaveQueVinoPorFusionASuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -157,6 +159,7 @@ func TestLaPurgaMandaLaClaveQueVinoPorFusionASuOrganizacion(t *testing.T) {
 // renació en el origen, con su gemela ya movida al destino) y se queda con él; la
 // anotada con una tercera que el destino no usa, también se queda como estaba.
 func TestLaFusionDejaSinOrganizacionLaClaveQueTambienUsaElDestino(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -192,6 +195,7 @@ func TestLaFusionDejaSinOrganizacionLaClaveQueTambienUsaElDestino(t *testing.T) 
 // fila de la cola. Sin esto la tabla solo crecería y la bajada de la 0052 se
 // negaría para siempre.
 func TestElTrabajadorOlvidaSoloElPrefijoDeLoQueBorra(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -222,6 +226,7 @@ func TestElTrabajadorOlvidaSoloElPrefijoDeLoQueBorra(t *testing.T) {
 // organización. Sin esto las filas sobrevivían a la purga con el identificador de la
 // cuenta y el nombre de la organización absorbida.
 func TestLaPurgaDelTenantOlvidaDondeEstabanSusClaves(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -250,6 +255,7 @@ func TestLaPurgaDelTenantOlvidaDondeEstabanSusClaves(t *testing.T) {
 // Con la captura de alguien reteniéndola, la clave que vino por una fusión se anota
 // con la organización donde está su objeto, no con la de quien purga.
 func TestLaClaveRetenidaQueVinoPorFusionSeAnotaConSuOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -291,6 +297,7 @@ func TestLaClaveRetenidaQueVinoPorFusionSeAnotaConSuOrganizacion(t *testing.T) {
 // Si no se sabe bajo qué organización está su objeto, la clave ni se devuelve ni se
 // encola ni se anota: en la duda no se borra.
 func TestLaClaveDudosaNoSeBorraEnNingunSitio(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -312,6 +319,7 @@ func TestLaClaveDudosaNoSeBorraEnNingunSitio(t *testing.T) {
 // La bajada de la 0052 se niega con un prefijo anotado: deshacerla perdería dónde
 // está su objeto.
 func TestLaBajadaDeLa0052SeNiegaConPrefijosAnotados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	ctx := tenantCtx("acme")
@@ -326,6 +334,7 @@ func TestLaBajadaDeLa0052SeNiegaConPrefijosAnotados(t *testing.T) {
 // que su HINT dice. Va en otra base: la bajada que se niega deja la versión sucia,
 // y el migrador no la vuelve a intentar.
 func TestLaBajadaDeLa0052SigueCuandoElTrabajadorBorraElObjeto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)

@@ -136,23 +136,34 @@ func (e *Enrollment) ensureAdmitted(ctx context.Context, epoch string, plan *con
 	if err := e.revalidate(ctx, source); err != nil {
 		return fallo.En("autoridad", err)
 	}
-	if err := source.Enroll(ctx, *work.Plan, e.cfg.Target, e.cfg.Authority); err != nil {
+	if err := e.confirmarAlta(ctx, source, epoch, state, *work.Plan); err != nil {
+		return err
+	}
+	if err := e.archive(ctx, work); err != nil {
+		return fallo.En("archivo", err)
+	}
+	*plan = *work.Plan
+	return nil
+}
+
+// confirmarAlta publica y confirma el alta en el servidor solo si no tiene ya activo ese mismo plan.
+func (e *Enrollment) confirmarAlta(ctx context.Context, source EnrollmentSource, epoch string, state contract.EnrollmentState, plan contract.KeyPlan) error {
+	if state.Status == "active" && state.Plan != nil && *state.Plan == plan {
+		return nil
+	}
+	if err := source.Enroll(ctx, plan, e.cfg.Target, e.cfg.Authority); err != nil {
 		return fallo.En("alta", err)
 	}
 	confirmed, err := source.Enrollment(ctx)
 	if err != nil {
 		return fallo.En("confirmar", err)
 	}
-	if confirmed.Validate(e.cfg.Scope, epoch) != nil || confirmed.Status != "active" || confirmed.Plan == nil || *confirmed.Plan != *work.Plan {
+	if confirmed.Validate(e.cfg.Scope, epoch) != nil || confirmed.Status != "active" || confirmed.Plan == nil || *confirmed.Plan != plan {
 		return fallo.En("confirmacion_distinta", contract.ErrRevoked)
 	}
 	if err := e.revalidate(ctx, source); err != nil {
 		return fallo.En("autoridad", err)
 	}
-	if err := e.archive(ctx, work); err != nil {
-		return fallo.En("archivo", err)
-	}
-	*plan = *work.Plan
 	return nil
 }
 

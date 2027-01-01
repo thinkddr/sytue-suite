@@ -89,6 +89,7 @@ func (f *authorityFixture) sign(t *testing.T, action matrixproof.Action) matrixp
 }
 
 func TestMatrixAuthorityFirstPinRequiresRetainedConsentAndCannotBeReplaced(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	if _, err := f.st.MatrixStorageAuthority(ctx, f.scope.Subject, f.scope.Product); !errors.Is(err, matrixproof.ErrRootEnrollment) {
@@ -169,6 +170,7 @@ func TestMatrixAuthorityFirstPinRequiresRetainedConsentAndCannotBeReplaced(t *te
 }
 
 func TestMatrixAuthoritySQLRejectsRollbackMissingEvidenceAndTenantEscape(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	challenge := f.challenge(t)
@@ -237,6 +239,7 @@ func TestMatrixAuthoritySQLRejectsRollbackMissingEvidenceAndTenantEscape(t *test
 // tanda 9a (confirmarOrganizacionTx). Lo que niega mientras tanto es la marca del
 // espejo. Las expectativas son las mismas.
 func TestMatrixAuthorityDeniedWhileRemoteWithdrawalFailsAndRevokedOnceOnRetry(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []string{"identity", "tenant"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newAuthorityFixture(t)
@@ -297,6 +300,7 @@ func TestMatrixAuthorityDeniedWhileRemoteWithdrawalFailsAndRevokedOnceOnRetry(t 
 }
 
 func TestMatrixAuthorityActionRequiresSignedCurrentGeneration(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	challenge := f.challenge(t)
@@ -331,6 +335,7 @@ func TestMatrixAuthorityActionRequiresSignedCurrentGeneration(t *testing.T) {
 }
 
 func TestMatrixAuthorityResumeKeepsPinAndRejectsOldGeneration(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	first := f.challenge(t)
@@ -365,6 +370,7 @@ func TestMatrixAuthorityResumeKeepsPinAndRejectsOldGeneration(t *testing.T) {
 }
 
 func TestMatrixAuthorityRotationRequiresSignatureFromRetainedOldRoot(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	first := f.challenge(t)

@@ -104,6 +104,7 @@ func historial(t *testing.T, repo *drive.Repository, id string) (textos []string
 }
 
 func TestDosEquiposCambianLoMismoALaVez(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()
@@ -144,6 +145,7 @@ func TestDosEquiposCambianLoMismoALaVez(t *testing.T) {
 }
 
 func TestDosVersionesSubidasALaVezQuedanLasDos(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()
@@ -182,6 +184,7 @@ func TestDosVersionesSubidasALaVezQuedanLasDos(t *testing.T) {
 }
 
 func TestUnaCarpetaMetidaEnOtraYAlRevesALaVezSeSiguenViendo(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()
@@ -199,6 +202,7 @@ func TestUnaCarpetaMetidaEnOtraYAlRevesALaVezSeSiguenViendo(t *testing.T) {
 }
 
 func TestUnCorteOtroCambioYRepetirNoDejaLaCarpetaSinAbrir(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	corte := &sinAcuse{aMedias: b.medio}
@@ -273,6 +277,7 @@ func (s *sinAcuse) PutStorageObjectAt(ctx context.Context, target storage.Public
 }
 
 func TestRestaurarSinCarpetaOConElNombreCogido(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	raiz, err := b.repo.Root(ctx)
@@ -301,6 +306,7 @@ func TestRestaurarSinCarpetaOConElNombreCogido(t *testing.T) {
 }
 
 func TestLoQueEsperabaBuscaSitioYNoTapaLoNuevo(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	raiz, err := b.repo.Root(ctx)
@@ -345,6 +351,7 @@ func TestLoQueEsperabaBuscaSitioYNoTapaLoNuevo(t *testing.T) {
 }
 
 func TestCrearLoMismoALaVezDejaLosDosConSuNombre(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()

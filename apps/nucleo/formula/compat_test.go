@@ -117,6 +117,7 @@ func sinContrasteLO(lo resultadoLO) bool {
 var funcion365 = regexp.MustCompile(`([A-Z][A-Z0-9.]*)\(`)
 
 func TestCompatibilidadContraLibreOffice(t *testing.T) {
+	t.Parallel()
 	var esp esperadoLO
 	leerJSON(t, dirCompat+"esperado-libreoffice.json", &esp)
 	var div map[string]json.RawMessage

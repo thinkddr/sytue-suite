@@ -15,7 +15,7 @@ import (
 
 // programarTareaEnFondo es TareaFondo.programar: encola (o quita) los dos trabajos de la
 // tarea —uno por fotos y vídeos nuevos en la galería y uno periódico— con la red pedida.
-func programarTareaEnFondo(producto string, activa, conDatos bool) {
+func programarTareaEnFondo(_, _, producto string, activa, conDatos bool) {
 	err := sistema.Java(func(env jni.Env, ctx jni.Object) error {
 		cls, err := sistema.CargarClase(env, ctx, "eu.sytue.nativo.TareaFondo")
 		if err != nil {
@@ -27,6 +27,8 @@ func programarTareaEnFondo(producto string, activa, conDatos bool) {
 		slog.Info("sesion: la tarea en segundo plano no se ha podido programar", "error", err)
 	}
 }
+
+func tareaEnFondoDisponible() bool { return true }
 
 func booleano(b bool) int {
 	if b {

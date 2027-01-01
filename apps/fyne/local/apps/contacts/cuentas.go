@@ -54,11 +54,11 @@ func nuevaSincronia(l *local.App, repo privateContacts.LibretasExternas) *sincro
 	return s
 }
 
-func (s *sincronia) arrancar(ctx context.Context, a fyne.App, c *contactos.App, w fyne.Window) {
+func (s *sincronia) arrancar(ctx context.Context, _ fyne.App, c *contactos.App, w fyne.Window) {
 	s.c, s.w = c, w
 	c.Pantalla.Cuentas = s.grupos()
 	s.motor.Arrancar(ctx)
-	a.Lifecycle().SetOnEnteredForeground(s.motor.Ya)
+	s.l.AlVolver(s.motor.Ya)
 }
 
 func (s *sincronia) grupos() []contactos.GrupoCuenta {

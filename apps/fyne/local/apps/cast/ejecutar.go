@@ -26,7 +26,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -34,6 +33,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/cast"
@@ -127,7 +127,7 @@ func Ejecutar(a fyne.App) error {
 	if err != nil {
 		return fmt.Errorf("no se pudo abrir la videoteca: %w", err)
 	}
-	cerrarTeca := cerrarConLaApp(l, teca, &saliendo)
+	cerrarConLaApp(l, teca, &saliendo)
 	vigia.conocer(teca)
 	fachada, err := api.NewPrivateCast(teca)
 	if err != nil {
@@ -197,6 +197,7 @@ func Ejecutar(a fyne.App) error {
 	l.AlAbrirFichero(c.abrirApertura, func(err error) { c.fallo(t("abrir.error"), err) })
 
 	w.SetContent(l.Montar(w, iconos.Cast, container.NewBorder(nil, c.barra, nil, nil, p.Objeto())))
+	l.AlCerrar(p.Cerrar)
 	p.Arrancar()
 	// Después de Arrancar, que pone su propio «soltar» (el de subir al servicio).
 	l.AceptarFicheros(w)
@@ -208,8 +209,6 @@ func Ejecutar(a fyne.App) error {
 	})
 	l.Widget(tr, fachada)
 	w.ShowAndRun()
-	// Otra vez, por si se sale sin cerrar la ventana: Quit no pasa por l.Cerrar.
-	cerrarTeca()
 	return nil
 }
 
@@ -233,16 +232,17 @@ func (c *controlador) abrirApertura(ctx context.Context, ap api.Apertura) error 
 	if ap.Local == "" {
 		return local.ErrSinFichero
 	}
-	u, err := url.Parse(ap.Local)
+	u, err := storage.ParseURI(ap.Local)
 	if err != nil {
 		return err
 	}
 	var e videoteca.Entrada
-	if u.Scheme == "file" {
-		e, err = c.teca.Apuntar(ctx, u.Path)
+	if u.Scheme() == "file" {
+		e, err = c.teca.Apuntar(ctx, filepath.Clean(u.Path()))
 	} else {
-		// Un `content://` del teléfono no tiene ruta que apuntar: se copia a la videoteca.
-		e, err = c.copiarDeURI(ctx, ap.Local)
+		// Un `content://` del teléfono no tiene ruta que apuntar: se copia en streaming
+		// a la videoteca sin el tope de 25 MiB de `LeerLocal`.
+		e, err = c.copiarDeURI(ctx, u)
 	}
 	if err != nil {
 		return err
@@ -251,19 +251,41 @@ func (c *controlador) abrirApertura(ctx context.Context, ap api.Apertura) error 
 	return nil
 }
 
-// copiarDeURI copia un vídeo que solo se puede leer por su URI (Android) a la carpeta de
-// la videoteca y lo importa.
-func (c *controlador) copiarDeURI(ctx context.Context, uri string) (videoteca.Entrada, error) {
-	nombre, datos, err := local.LeerLocal(uri)
-	if err != nil {
-		return videoteca.Entrada{}, err
-	}
+// copiarDeURI copia en streaming un vídeo que solo se puede leer por su URI (Android) a
+// la carpeta de la videoteca y lo importa sin cargarlo entero en RAM.
+func (c *controlador) copiarDeURI(ctx context.Context, u fyne.URI) (videoteca.Entrada, error) {
 	tmp, err := os.MkdirTemp(c.l.Espacio.Rutas.Cache, "llegado-")
 	if err != nil {
 		return videoteca.Entrada{}, err
 	}
 	defer func() { _ = os.RemoveAll(tmp) }()
-	ruta := filepath.Join(tmp, filepath.Base(nombre))
+	nombre := filepath.Base(u.Name())
+	if nombre == "" || nombre == "." || nombre == "/" {
+		nombre = "video"
+	}
+	ruta := filepath.Join(tmp, nombre)
+	if r, err := storage.Reader(u); err == nil {
+		f, errCrear := os.OpenFile(ruta, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if errCrear != nil {
+			_ = r.Close()
+			return videoteca.Entrada{}, errCrear
+		}
+		_, errCopiar := io.Copy(f, r)
+		errCerrar := f.Close()
+		_ = r.Close()
+		if errCopiar != nil {
+			return videoteca.Entrada{}, errCopiar
+		}
+		if errCerrar != nil {
+			return videoteca.Entrada{}, errCerrar
+		}
+		return c.teca.Importar(ctx, ruta)
+	}
+	nombreLeido, datos, err := local.LeerLocal(u.String())
+	if err != nil {
+		return videoteca.Entrada{}, err
+	}
+	ruta = filepath.Join(tmp, filepath.Base(nombreLeido))
 	if err := os.WriteFile(ruta, datos, 0o600); err != nil {
 		return videoteca.Entrada{}, err
 	}

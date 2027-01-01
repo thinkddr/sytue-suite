@@ -278,9 +278,9 @@ func (a *App) posponer(r api.Reminder, minutos int) {
 // abrirRecordatorios despliega el panel colgando de la campana, pegado a su borde
 // derecho y acotado a la ventana.
 func (a *App) abrirRecordatorios(campana fyne.CanvasObject) {
-	// En el mes del teléfono no hay campana: es la rama del cajón, que se despliega en el
-	// sitio sin cerrarlo.
-	if a.P.compacta() {
+	// En el teléfono no hay campana en la cabecera: es la rama del cajón, que se despliega
+	// en el sitio sin cerrarlo (en todas las vistas, también en los varios días).
+	if a.P.enMovil() {
 		a.P.recEnCajon = !a.P.recEnCajon
 		a.pintar()
 		return

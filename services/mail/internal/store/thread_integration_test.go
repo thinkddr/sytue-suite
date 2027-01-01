@@ -47,6 +47,7 @@ func seedReply(ctx context.Context, t *testing.T, st *store.Store, acc domain.Ac
 }
 
 func TestListThreadMessagesAtraviesaCarpetas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -120,6 +121,7 @@ func TestListThreadMessagesAtraviesaCarpetas(t *testing.T) {
 // Sin el filtro por account_id, un thread_id filtrado abriría el correo del
 // vecino de organización (RLS no separa cuentas dentro del mismo tenant).
 func TestListThreadMessagesEsDelDuenoYDelTenant(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

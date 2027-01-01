@@ -13,6 +13,7 @@ import (
 // SHA-256 de huellaJSON nunca ve la contraseña. Si alguien dejara de quitarla, este
 // test fallaría (y el SHA-256 sin sal pasaría a ser un hash débil de contraseña).
 func TestHuellaProtectNoDependeDeLaContrasena(t *testing.T) {
+	t.Parallel()
 	base := map[string]json.RawMessage{"slides": json.RawMessage(`["s1"]`), "master": json.RawMessage(`true`)}
 	conClave := map[string]json.RawMessage{
 		"slides": json.RawMessage(`["s1"]`), "master": json.RawMessage(`true`),

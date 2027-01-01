@@ -37,7 +37,7 @@ func TestElVacioDeCadaCarpeta(t *testing.T) {
 	if r.marcaVacio.ilus != iconos.TodoHecho || !redactar() {
 		t.Errorf("Recibidos vacío va sin el dibujo de «hecho» (%v) o sin «Redactar»", r.marcaVacio.ilus)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-recibidos-al-dia")
+	capturarCanvas(t, w, "mail-escritorio-recibidos-al-dia")
 
 	for _, c := range []struct {
 		carpeta       Carpeta

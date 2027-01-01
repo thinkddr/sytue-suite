@@ -50,6 +50,7 @@ func idaYVuelta(t *testing.T, html string, f BlobFormat) (map[string]string, str
 // Cada sección vuelve con su papel, su salto, su numeración y lo que sale en sus páginas; y lo que ha
 // vuelto una vez ya no cambia.
 func TestLasHojasVanYVuelven(t *testing.T) {
+	t.Parallel()
 	for _, f := range formatosConHojas {
 		for _, c := range leerVectoresHojas(t).Casos {
 			t.Run(string(f)+"/"+c.Nombre, func(t *testing.T) {
@@ -81,6 +82,7 @@ func hojaDePrueba(salto, extra string) string {
 // Las columnas de Word son secciones continuas DENTRO de una hoja: ni cambian de papel ni repiten
 // encabezados, y las de una hoja no se mezclan con las de otra.
 func TestDocxColumnasDentroDeLasHojas(t *testing.T) {
+	t.Parallel()
 	marca := hojaDePrueba(saltoPagina, "")
 	const tabla = `<table><tbody><tr><td style="border:1px solid #000000">x</td></tr></tbody></table>`
 	for nombre, c := range map[string]struct {
@@ -141,6 +143,7 @@ func escritas(h string) string {
 
 // Lo de Word: qué se escribe en el editor de lo que cada sección cita y de lo que hereda.
 func TestDocxImportaLasHojas(t *testing.T) {
+	t.Parallel()
 	const (
 		a4  = `<w:pgSz w:w="11910" w:h="16845"/>`
 		tum = `<w:pgSz w:w="16845" w:h="11910" w:orient="landscape"/>`
@@ -243,6 +246,7 @@ func TestDocxImportaLasHojas(t *testing.T) {
 
 // Un número de página del cuerpo lleva el formato de su sección.
 func TestDocxNumeroDePaginaEnElCuerpo(t *testing.T) {
+	t.Parallel()
 	campo := func(sect string) string {
 		return `<w:p><w:pPr>` + sect + `</w:pPr><w:fldSimple w:instr="PAGE"><w:r><w:t>9</w:t></w:r></w:fldSimple></w:p>`
 	}
@@ -254,6 +258,7 @@ func TestDocxNumeroDePaginaEnElCuerpo(t *testing.T) {
 
 // Lo que se escribe para Word: cada sección cita solo lo que cambia, y lo que él obliga a repetir.
 func TestDocxExportaLasHojas(t *testing.T) {
+	t.Parallel()
 	marca := func(salto string, desde int) string {
 		return marcaHoja(salto, papelDePrueba(1123, 794, [4]float64{10, 20, 30, 40}), desde)
 	}
@@ -289,6 +294,7 @@ func TestDocxExportaLasHojas(t *testing.T) {
 
 // Lo que se escribe en un .odt: una página maestra por sección, aplicada por lo primero que hay en ella.
 func TestOdtExportaLasHojas(t *testing.T) {
+	t.Parallel()
 	marca := func(salto string, desde int) string {
 		return marcaHoja(salto, papelDePrueba(1123, 794, [4]float64{100, 20, 30, 40}), desde)
 	}
@@ -320,6 +326,7 @@ func TestOdtExportaLasHojas(t *testing.T) {
 
 // Lo de Writer: estilos de página, propios de un párrafo o de su estilo, con el siguiente.
 func TestOdtImportaLasHojas(t *testing.T) {
+	t.Parallel()
 	const ns = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"`
 	pagina := func(nombre, medidas string) string {
 		return `<style:page-layout style:name="` + nombre + `"><style:page-layout-properties ` + medidas + ` fo:margin="2.54cm"/>` +
@@ -398,6 +405,7 @@ func TestOdtImportaLasHojas(t *testing.T) {
 // El mismo documento, guardado por LibreOffice en los dos formatos, entra con la misma página: en el .odt
 // el encabezado va dentro de ella, y en el .docx, en su margen.
 func TestLaPaginaDeLibreOfficeEnLosDosFormatos(t *testing.T) {
+	t.Parallel()
 	paginas := make([]*xpagina, 0, 2)
 	for _, ext := range []string{"odt", "docx"} {
 		datos, err := os.ReadFile("testdata/fidelidad/libreoffice/documento." + ext)

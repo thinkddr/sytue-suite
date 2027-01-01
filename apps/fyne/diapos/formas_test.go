@@ -100,7 +100,7 @@ func TestLasPuntasDeUnaLinea(t *testing.T) {
 	if !pulsa(e.t("connector.arrowStart")) || !pulsa(e.t("connector.arrowEnd")) {
 		t.Fatal("no están los botones de las puntas")
 	}
-	guarda(t, "linea-dos-puntas.png", w.Canvas().Capture())
+	guardaLienzo(t, "linea-dos-puntas.png", w.Canvas())
 	if c := comoJSON(e.m.Diapos[0].Cajas[0]); !strings.Contains(c, `"shape":"arrow"`) || !strings.Contains(c, `"startArrow":true`) {
 		t.Errorf("queda %s", c)
 	}

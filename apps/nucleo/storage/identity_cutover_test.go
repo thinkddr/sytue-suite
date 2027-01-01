@@ -4,6 +4,7 @@ package storage
 import "testing"
 
 func TestIdentityCutoverPinsScopeEpochSourceAndReceipt(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "drive"}
 	valid := IdentityCutoverState{Version: 1, Scope: scope, Phase: "frozen", Epoch: "df75d053-b8c8-4eb3-8454-235ef9c532c4", SourceRooms: []string{"!source:matrix.test"}}
 	if valid.Validate(scope) != nil {
@@ -50,6 +51,7 @@ func TestIdentityCutoverPinsScopeEpochSourceAndReceipt(t *testing.T) {
 }
 
 func TestIdentityDevicePlanIsUniformAndCannotInferEmptyLegacyCompletion(t *testing.T) {
+	t.Parallel()
 	for _, product := range Products() {
 		t.Run(product, func(t *testing.T) {
 			scope := Scope{Tenant: "acme", Subject: "alice", Product: product}

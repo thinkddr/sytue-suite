@@ -29,6 +29,7 @@ func textState(t *testing.T, chars string) *State {
 }
 
 func TestExportMarkdownAndHTML(t *testing.T) {
+	t.Parallel()
 	s := textState(t, "Hola")
 	md, ct, ext, err := Export(KindDocument, "Doc", s, FormatMarkdown)
 	if err != nil || ext != "md" || !strings.Contains(ct, "markdown") {
@@ -71,6 +72,7 @@ func unzipPart(t *testing.T, data []byte, name string) string {
 // El editor v1 guarda el documento como HTML en el registro LWW doc:html: los
 // exports deben tomar el contenido de ahí (no del modelo RGA, que está vacío).
 func TestExportDocumentFromHTMLRegister(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	v, _ := json.Marshal("<h1>Título</h1><p>Hola &amp; adiós</p>")
 	if _, err := s.Apply(Op{Kind: OpSet, Key: "doc:html", Value: v, Dot: Dot{Actor: "A", Counter: 1}, Lamport: 1}); err != nil {
@@ -105,6 +107,7 @@ func TestExportDocumentFromHTMLRegister(t *testing.T) {
 }
 
 func TestExportDocxIsValidZip(t *testing.T) {
+	t.Parallel()
 	s := textState(t, "Hi")
 	data, ct, ext, err := Export(KindDocument, "T", s, FormatOOXML)
 	if err != nil || ext != "docx" {
@@ -131,6 +134,7 @@ func TestExportDocxIsValidZip(t *testing.T) {
 }
 
 func TestExportODFMimetypeFirstAndStored(t *testing.T) {
+	t.Parallel()
 	s := textState(t, "x")
 	data, _, ext, err := Export(KindDocument, "T", s, FormatODF)
 	if err != nil || ext != "odt" {
@@ -149,12 +153,14 @@ func TestExportODFMimetypeFirstAndStored(t *testing.T) {
 }
 
 func TestExportRejectsUnknownFormat(t *testing.T) {
+	t.Parallel()
 	if _, _, _, err := Export(KindDocument, "T", NewState(), BlobFormat("xyz")); err == nil {
 		t.Fatal("formato desconocido debe fallar")
 	}
 }
 
 func TestExportXlsxUsesA1Refs(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	v, _ := json.Marshal("42")
 	// Celda fila 3, columna 2 -> referencia A1 "B3".

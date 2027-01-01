@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/url"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
@@ -19,6 +20,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ingress"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/office/guardardrive"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // mailStorage es el correo privado de la app: en la bóveda directa o en Matrix,
@@ -214,6 +216,8 @@ func (h *mailStorage) mount(ctx context.Context, s *sesion.Suite, application fy
 			}
 			fyne.Do(func() {
 				if receiverCtx.Err() == nil && h.buzon == box {
+					//nolint:contextcheck // ComprobarLlegadasPrivadas y Refrescar usan el contexto de cuenta retenido por CambiarSesion.
+					box.ComprobarLlegadasPrivadas()
 					//nolint:contextcheck // Refrescar uses the current account context retained by CambiarSesion, after receiverCtx is checked.
 					box.Refrescar()
 				}
@@ -350,6 +354,9 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	// «Deshacer el envío» y «Lectura» se guardan en este dispositivo, por persona: el
 	// servicio las tiene congeladas con el correo en la bóveda (mail/preferencias.go).
 	box.Preferencias, box.AjustesDelDispositivo = prefs, true
+	// «Clientes de correo» (IMAP/SMTP en Sytue ID) no funciona con el correo en la bóveda
+	// (`enBoveda` en MailSettings.tsx): sin URLCuenta la fila sería un botón muerto.
+	box.AjustesOcultos = map[string]bool{"mail-clients": true}
 	// El mismo almacén cifrado de la suite donde cerrar sesión busca lo que no se subió.
 	if almacen, err := sesion.Almacen(); err == nil {
 		box.Almacen = almacen
@@ -364,6 +371,34 @@ func nuevoBuzon(s *sesion.Suite, application fyne.App, screen *mailUI.Pantalla, 
 	})
 	box.ConImportar(gateway, func() {
 		_ = api.AbrirFuera(application, ui.PoliticaDePrivacidad(s.Apex(), s.Idioma()))
+	})
+	box.ConNotificacionesSistema(func(av mailUI.AvisoCorreo) {
+		destino := escritorio.Destino{Origen: "mail"}
+		if av.HiloID != "" {
+			destino.Ruta = "/mail/?thread=" + url.QueryEscape(av.HiloID)
+		}
+		ui.NotificarSistema(application, escritorio.Aviso{
+			Titulo:  av.Titulo,
+			Cuerpo:  av.Cuerpo,
+			Clave:   av.Clave,
+			Destino: destino,
+			AlPulsar: func() {
+				fyne.Do(func() {
+					if application != nil && application.Driver() != nil {
+						lienzo := screen.Lienzo()
+						for _, win := range application.Driver().AllWindows() {
+							if lienzo == nil || win.Canvas() == lienzo {
+								win.RequestFocus()
+								break
+							}
+						}
+					}
+					if av.AlAbrir != nil {
+						av.AlAbrir()
+					}
+				})
+			},
+		})
 	})
 	return box
 }

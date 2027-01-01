@@ -61,7 +61,7 @@ func TestOcultarYMostrarComoEnLaWeb(t *testing.T) {
 	// Con `SYTUE_CAPTURA`, la rejilla con la raya doble donde hay algo oculto.
 	w := test.NewTempWindow(t, lz)
 	w.Resize(fyne.NewSize(640, 320))
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 	// La fila 1 y la columna A: se recuperan seleccionando la de al lado.
 	r.sel, r.ext = Celda{C: 2, F: 5}, nil
 	lz.Mandar(CmdOcultar, `{"axis":"row","op":"show"}`)
@@ -167,7 +167,7 @@ func TestElMenuOcultarMandaSusOrdenes(t *testing.T) {
 	if !items[4].Inerte || !items[5].Inerte {
 		t.Error("con una sola hoja no hay ninguna que ocultar ni que mostrar")
 	}
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 	items[0].Tapped(nil)
 	if f, _ := lz.Libro.TramosOcultos(); !reflect.DeepEqual(f, []analisis.Tramo{{Start: 4, End: 4}}) {
 		t.Errorf("«Ocultar filas» deja %v", f)

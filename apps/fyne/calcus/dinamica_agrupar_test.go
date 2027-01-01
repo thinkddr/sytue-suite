@@ -301,7 +301,7 @@ func TestElDisenoDeLaDinamicaEnLaHoja(t *testing.T) {
 	w := test.NewTempWindow(t, lz)
 	w.Resize(fyne.NewSize(900, 420))
 	lz.Rejilla.Seleccionar(0, 12, false)
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 	poner(`,"layout":"outline"`)
 	if len(l.h().estilos) != 0 || l.HTML(4, 1) != "<b>Norte</b>" || l.HTML(5, 1) != "" || l.HTML(5, 2) != "Mesas" {
 		t.Errorf("el esquema deja %d estilos, %q, %q y %q", len(l.h().estilos), l.HTML(4, 1), l.HTML(5, 1), l.HTML(5, 2))

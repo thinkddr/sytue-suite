@@ -53,6 +53,7 @@ func (f *documentRevoker) MinimumDocumentVersion(_ context.Context, id string) (
 }
 
 func TestDocumentAccessRollbackRecoveryUsesFreshFence(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	st.SetCallIdentitySource(&currentCallIdentity{member: true})
@@ -101,6 +102,7 @@ func TestDocumentAccessRollbackRecoveryUsesFreshFence(t *testing.T) {
 }
 
 func TestDocumentSQLImporterCannotBypassCallRevocation(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	st.SetCallIdentitySource(&currentCallIdentity{member: true})
@@ -134,6 +136,7 @@ func TestDocumentSQLImporterCannotBypassCallRevocation(t *testing.T) {
 }
 
 func TestDocumentCallsUseIndividualACLAndActualLinkExpiry(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	identity := &currentCallIdentity{member: true}
 	st.SetCallIdentitySource(identity)

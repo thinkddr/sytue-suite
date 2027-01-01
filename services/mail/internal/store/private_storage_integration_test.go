@@ -32,6 +32,7 @@ func mailSourceReader(raw []byte) func(context.Context, string) (io.ReadCloser, 
 }
 
 func TestPrivateMailSourceCompleteAndFenced(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-private")
@@ -182,6 +183,7 @@ func TestPrivateMailSourceCompleteAndFenced(t *testing.T) {
 }
 
 func TestPrivateMailSourceAbortAndInflight(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-abort")
@@ -216,6 +218,7 @@ func TestPrivateMailSourceAbortAndInflight(t *testing.T) {
 }
 
 func TestPrivateMailOldSnapshotCannotWrite(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-repeatable")
@@ -247,6 +250,7 @@ func TestPrivateMailOldSnapshotCannotWrite(t *testing.T) {
 }
 
 func TestPrivateMailSourceHashesBodiesAcrossItsBoundedPage(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-pages")

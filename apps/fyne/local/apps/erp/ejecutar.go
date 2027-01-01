@@ -32,6 +32,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/almacen"
 	localerp "git.sytue.eu/sytue/one/apps/nucleo/local/erp"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 )
 
 func Ejecutar(a fyne.App) error {
@@ -79,6 +80,12 @@ func Ejecutar(a fyne.App) error {
 	p.ComprobarWebCorreo = comprobarWebCorreo(l)
 	p.Yo = func() string { return localerp.Persona }
 	p.Recuerdos = l.Personal() // vistas guardadas, columnas elegidas…
+	p.AbrirApp = func(producto, ruta string) {
+		if producto == "erp" {
+			return
+		}
+		_ = api.AbrirEnlace(a, espacio.Esquema(producto)+":"+ruta)
+	}
 	// Las ventas aparcadas van al diario sellado de esta edición, como los borradores de Notepads.
 	if diario, err := almacen.AbrirDiario(context.Background(), l.Espacio.Rutas.Producto("erp")); err == nil {
 		p.AparcadasTPV = erp.NuevasAparcadasTPV(diario, func() string { return localerp.Persona })
@@ -91,6 +98,7 @@ func Ejecutar(a fyne.App) error {
 	}
 
 	w.SetContent(l.Montar(w, iconos.ERP, container.NewBorder(franjaVerifactu(string(idioma)), nil, nil, nil, p.Objeto())))
+	local.GuardarAlCerrar(w, p.AntesDeCerrar)
 	p.Arrancar()
 	// Una vista del ERP (`?clase=vista&id=tareas`), como el aviso de una tarea asignada.
 	l.AlAbrirElemento(func(clase, id string) {

@@ -11,6 +11,7 @@ import (
 )
 
 func TestVaultIsACompleteCatalogStore(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {

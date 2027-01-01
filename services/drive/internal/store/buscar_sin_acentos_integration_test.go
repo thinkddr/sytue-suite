@@ -24,6 +24,7 @@ import (
 // plegar de @sytue/i18n (web), con los MISMOS casos. Si divergen, una búsqueda
 // encuentra en la web lo que no encuentra en el servidor.
 func TestPlegarSQLComoGo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	b, err := os.ReadFile("../../../../apps/nucleo/buscar/testdata/casos.json")
 	if err != nil {
@@ -48,6 +49,7 @@ func TestPlegarSQLComoGo(t *testing.T) {
 // expresión del índice y la de la consulta tienen que ser la misma, o la búsqueda
 // recorre todos los ficheros de la organización.
 func TestSearchFilesSinAcentos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

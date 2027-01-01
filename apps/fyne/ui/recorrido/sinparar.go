@@ -32,9 +32,10 @@ func SinParar(c fyne.Canvas) []string {
 
 	veces := map[fyne.Widget]int{}
 	var out []string
-	for range vueltasSinParar {
+	for vuelta := range vueltasSinParar {
 		e.puestos = map[fyne.CanvasObject]bool{}
 		out = nil
+		hayCandidato := false
 		for _, w := range widgetsALaVista(c, e.puestos) {
 			r := test.WidgetRenderer(w)
 			e.quien = nil
@@ -45,9 +46,15 @@ func SinParar(c fyne.Canvas) []string {
 				continue
 			}
 			veces[w]++
+			if veces[w] == vuelta+1 {
+				hayCandidato = true
+			}
 			if veces[w] == vueltasSinParar {
 				out = append(out, fmt.Sprintf("%T, por %T", w, e.quien))
 			}
+		}
+		if !hayCandidato {
+			return nil
 		}
 	}
 	return out

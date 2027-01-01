@@ -22,6 +22,7 @@ func dia(a, m, d int) time.Time { return time.Date(a, time.Month(m), d, 10, 0, 0
 // Mes y día, solo fecha de captura, solo años anteriores, por año de más reciente a más
 // antiguo y con doce como mucho por año: las reglas de `Recuerdos` del servicio.
 func TestRecuerdosComoElServicio(t *testing.T) {
+	t.Parallel()
 	hoy := time.Date(2026, 11, 23, 9, 0, 0, 0, time.Local)
 	fotos := make([]fotoLocal, 0, 18)
 	for i := range 14 {
@@ -43,6 +44,7 @@ func TestRecuerdosComoElServicio(t *testing.T) {
 }
 
 func TestAnyosDeLaLinea(t *testing.T) {
+	t.Parallel()
 	fotos := []fotoLocal{fotoDe("a", dia(2026, 1, 1), true, nil, ""), fotoDe("b", dia(2026, 3, 1), true, nil, ""), fotoDe("c", dia(2019, 7, 1), false, nil, "")}
 	got := anyosDe(fotos)
 	if len(got) != 2 || got[0] != (api.TimelineYear{Year: 2026, Count: 2}) || got[1] != (api.TimelineYear{Year: 2019, Count: 1}) {
@@ -52,6 +54,7 @@ func TestAnyosDeLaLinea(t *testing.T) {
 
 // Las repetidas son las del mismo original; sin huella no se comparan.
 func TestRepetidasPorHuella(t *testing.T) {
+	t.Parallel()
 	fotos := []fotoLocal{
 		fotoDe("a1", dia(2026, 1, 3), true, nil, "aa"), fotoDe("b1", dia(2026, 1, 2), true, nil, "bb"),
 		fotoDe("a2", dia(2025, 1, 1), true, nil, "aa"), fotoDe("x", dia(2025, 1, 1), true, nil, ""),
@@ -68,6 +71,7 @@ func TestRepetidasPorHuella(t *testing.T) {
 // «Por aquí»: dentro de dos kilómetros, de la más cerca a la más lejos y sin ella; una
 // foto sin GPS da una lista vacía y una que no existe, ErrNotFound.
 func TestCercaDeDosKilometros(t *testing.T) {
+	t.Parallel()
 	sol := &api.PhotoPlace{Lat: 40.4169, Lon: -3.7035}
 	fotos := []fotoLocal{
 		fotoDe("sol", dia(2026, 1, 1), true, sol, ""),
@@ -92,6 +96,7 @@ func TestCercaDeDosKilometros(t *testing.T) {
 }
 
 func TestLimiteDeFecha(t *testing.T) {
+	t.Parallel()
 	for desde, want := range map[string]time.Time{
 		"2019":       time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
 		"2019-12":    time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC),
@@ -109,6 +114,7 @@ func TestLimiteDeFecha(t *testing.T) {
 }
 
 func TestNombreDeFichero(t *testing.T) {
+	t.Parallel()
 	for in, want := range map[string]string{"playa.jpg": "playa.jpg", "../../etc/passwd": "passwd", `C:\fotos\a:b.png`: "a_b.png", "": "id", "..": "id"} {
 		if got := nombreDeFichero(in, "id"); got != want {
 			t.Errorf("%q → %q, se esperaba %q", in, got, want)

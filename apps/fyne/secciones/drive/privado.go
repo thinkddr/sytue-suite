@@ -53,11 +53,12 @@ type drivePrivado struct {
 	avisarAbierta func(error)
 	// vaciarPara es la cuenta que confirmó «Vaciar»: la próxima puerta de ESA cuenta
 	// arranca vaciando (tomarVaciado). Otra cuenta nunca lo hereda.
-	vaciarPara auth.IdentitySnapshot
-	cuenta     auth.IdentitySnapshot
-	dentro     bool
-	ciclo      *cicloDrive
-	pantalla   *drive.Pantalla
+	vaciarPara    auth.IdentitySnapshot
+	cuenta        auth.IdentitySnapshot
+	dentro        bool
+	ciclo         *cicloDrive
+	pantalla      *drive.Pantalla
+	pendientesPre []func(*drive.Pantalla)
 }
 
 type cicloDrive struct {
@@ -111,13 +112,19 @@ func (d *drivePrivado) cambiar() {
 	}
 	d.cuenta, d.dentro = owner, dentro
 	d.bloqueado(dentro)
+	if !dentro {
+		d.pendientesPre = nil
+		return
+	}
 	if dentro {
 		if d.iniciar == nil {
+			d.pendientesPre = nil
 			d.avisar(api.ErrPrivateDriveOperation)
 			return
 		}
 		ctx, cancel := context.WithCancel(context.Background())
-		c := &cicloDrive{ctx: ctx, cancel: cancel}
+		c := &cicloDrive{ctx: ctx, cancel: cancel, pendientes: d.pendientesPre}
+		d.pendientesPre = nil
 		d.ciclo = c
 		err := d.iniciar(ctx, func(bound context.Context, repo repositorioPrivado, check func(context.Context) error) {
 			if !d.vigente(c) {
@@ -345,6 +352,13 @@ func (d *drivePrivado) siLista(fn func(*drive.Pantalla)) {
 
 func (d *drivePrivado) cuandoLista(fn func(*drive.Pantalla)) {
 	c := d.ciclo
+	if c == nil {
+		// Llegada en frío antes de Arrancar/cambiar: retener hasta el primer montaje.
+		if len(d.pendientesPre) < 32 {
+			d.pendientesPre = append(d.pendientesPre, fn)
+		}
+		return
+	}
 	if !d.vigente(c) {
 		return
 	}

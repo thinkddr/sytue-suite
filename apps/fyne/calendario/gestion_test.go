@@ -335,7 +335,7 @@ func TestLaBandejaContestaYBajaElContador(t *testing.T) {
 	if aceptar == nil {
 		t.Fatal("no está «Aceptar»")
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-invitaciones")
+	capturarCanvas(t, w, "calendario-invitaciones")
 	aceptar.Tapped(nil)
 	if hechas, _ := s.apuntadas(); len(hechas) != 1 || hechas[0] != "POST /api/v1/invitations/i1/respond" {
 		t.Errorf("responder hizo %v", hechas)
@@ -372,7 +372,7 @@ func TestLosRecordatoriosSeAnuncianUnaVezYSeDescartan(t *testing.T) {
 		t.Fatalf("la campana de la cabecera no cuenta el recordatorio: %+v", campana)
 	}
 	a.abrirRecordatorios(campana)
-	guardar(t, w.Canvas().Capture(), "calendario-recordatorios")
+	capturarCanvas(t, w, "calendario-recordatorios")
 	a.descartar(r)
 	if len(a.P.Recordatorios) != 0 {
 		t.Error("descartado y sigue en la campana")
@@ -410,10 +410,12 @@ func TestLaBusquedaDiceQueFaltaUnaLetra(t *testing.T) {
 }
 
 // TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante: a 390 de ancho —el teléfono
-// medido el 2026-10-04— la cabecera conserva una fila de 53 y desplaza de lado,
-// el menú se va a un cajón que saca la hamburguesa, y abajo a la derecha está el botón
-// flotante de «Crear evento» en `primary`. En los VARIOS DÍAS: las demás vistas, por debajo
-// de 640, son el mes del teléfono, sin cabecera de vista (vistamescompacta_test.go).
+// medido el 2026-10-04— en la vista de 3 días la cabecera conserva una fila de 53 con solo
+// las flechas y el rango (sin duplicar controles de escritorio), el menú y el selector de
+// vista se van al cajón que saca la hamburguesa, y abajo a la derecha está el botón
+// flotante de «Crear evento» en `primary`. En una ventana estrecha pero de escritorio
+// (>= 640 y < 768, tumbada), la cabecera sí mantiene todos los controles en su tira
+// desplazable y el conmutador sigue alcanzable por foco.
 func TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante(t *testing.T) {
 	a, w := appConVentana(t, &escrituras{})
 	// Como en la captura de producción: sin invitaciones pendientes, que meten su
@@ -424,32 +426,31 @@ func TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante(t *testing.T) {
 	a.P.Vista = VistaDias
 	a.pintar()
 	w.Resize(fyne.NewSize(390, 740))
-	var cab *CabeceraVista
-	recorrer(a.raiz, func(o fyne.CanvasObject) {
-		if c, ok := o.(*CabeceraVista); ok {
-			cab = c
-		}
-	})
+	buscarCabecera := func() *CabeceraVista {
+		var cab *CabeceraVista
+		recorrer(a.raiz, func(o fyne.CanvasObject) {
+			if c, ok := o.(*CabeceraVista); ok {
+				cab = c
+			}
+		})
+		return cab
+	}
+	cab := buscarCabecera()
 	if cab == nil {
 		t.Fatal("no está la cabecera")
 	}
 	if got := cab.AltoPara(390); got != 53 {
-		t.Errorf("a 390 la cabecera mide %v y CalendarApp real, 53 (una fila desplazable)", got)
+		t.Errorf("a 390 la cabecera mide %v y CalendarApp real, 53 (una fila)", got)
 	}
 	if got := cab.AltoPara(1020); got != AltoCabeceraVista() {
 		t.Errorf("a 1020 la cabecera mide %v y debería seguir en una fila de %v", got, AltoCabeceraVista())
 	}
+	if len(cab.Derecha) != 0 {
+		t.Errorf("a 390 en VistaDias el selector de vista y controles van al cajón, no a cab.Derecha (len=%d)", len(cab.Derecha))
+	}
 	r := test.WidgetRenderer(cab).(*cabeceraVistaRenderer)
-	if r.tira == nil || r.tira.AnchoContenido() <= r.tira.Size().Width {
-		t.Fatal("la cabecera no conserva los controles en una tira desplazable")
-	}
-	if r.tira.Difuminar != "surface" {
-		t.Errorf("la tira de la cabecera tiene Difuminar=%q y debería difuminar contra %q", r.tira.Difuminar, "surface")
-	}
-	grupo := cab.Derecha[len(cab.Derecha)-1].(*ui.Segmentado)
-	grupo.FocusGained()
-	if r.tira.Desplazamiento() <= 0 {
-		t.Error("no se puede alcanzar el conmutador de vista")
+	if r.tira == nil || r.tira.Difuminar != "surface" {
+		t.Errorf("la tira de la cabecera tiene tira=%v Difuminar=%q y debería difuminar contra %q", r.tira != nil, r.tira.Difuminar, "surface")
 	}
 	img := w.Canvas().Capture()
 	guardar(t, img, "calendario-movil")
@@ -466,10 +467,30 @@ func TestEnElTelefonoLaCabeceraSeDesplazaYSaleElBotonFlotante(t *testing.T) {
 	if got, quiero := px(img, int(100*k), int(400*k)), tema.Color("sidebar-bg", tema.Claro); !mismoColor(got, quiero) {
 		t.Errorf("con el cajón abierto (100,400) es %v y el menú es %v", got, quiero)
 	}
+	// En móvil el selector de vista vive en el cajón también en la vista de 3 días.
+	if a.P.grupoCajon == nil {
+		t.Error("el cajón en VistaDias móvil no lleva el selector de vista")
+	}
 	// Elegir un día en el mini-mes cierra el cajón, como en la web.
 	a.P.AlElegirDia(time.Date(2026, 9, 24, 0, 0, 0, 0, time.UTC))
 	if a.P.cajonAbierto {
 		t.Error("elegir un día no cerró el cajón")
+	}
+	// En escritorio estrecho tumbado (>= 640 y < 768, alto < 480) la cabecera mantiene
+	// los controles en una fila desplazable y el conmutador de vista es alcanzable por foco.
+	w.Resize(fyne.NewSize(650, 420))
+	cab = buscarCabecera()
+	if cab == nil || len(cab.Derecha) == 0 {
+		t.Fatal("a 650×420 la cabecera de escritorio debería mostrar sus controles a la derecha")
+	}
+	r = test.WidgetRenderer(cab).(*cabeceraVistaRenderer)
+	if r.tira == nil || r.tira.AnchoContenido() <= r.tira.Size().Width {
+		t.Fatal("la cabecera de escritorio estrecho no conserva los controles en una tira desplazable")
+	}
+	grupo := cab.Derecha[len(cab.Derecha)-1].(*ui.Segmentado)
+	grupo.FocusGained()
+	if r.tira.Desplazamiento() <= 0 {
+		t.Error("no se puede alcanzar el conmutador de vista en la tira desplazable")
 	}
 }
 
@@ -535,7 +556,7 @@ func TestLaCabeceraNoRecortaHoyConControlesDe44(t *testing.T) {
 			if !pulsado {
 				t.Error("Hoy ha perdido su acción")
 			}
-			guardar(t, w.Canvas().Capture(), "calendario-cabecera-44-"+modo+"-"+contar(int(ancho)))
+			capturarCanvas(t, w, "calendario-cabecera-44-"+modo+"-"+contar(int(ancho)))
 			// Al volver a una ventana ancha, los callbacks no deben mover los
 			// controles con las coordenadas de la tira que ya no está en el árbol.
 			cab.Resize(fyne.NewSize(1020, cab.AltoPara(1020)))
@@ -606,7 +627,7 @@ func TestCompartirEnsenaConQuienYComparte(t *testing.T) {
 	if !hayAna {
 		t.Error("no sale con quién está compartido")
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-compartir")
+	capturarCanvas(t, w, "calendario-compartir")
 	// El `md` mide 560 y va centrado: si algo del cuerpo no envuelve, «Compartir» se
 	// va fuera por la derecha y el diálogo lo recorta.
 	pos := fyne.CurrentApp().Driver().AbsolutePositionForObject(compartir)
@@ -705,7 +726,7 @@ func TestBuscarUnHuecoFijaElEventoEnElHuecoElegido(t *testing.T) {
 	if len(horas) != 4 || horas[1].hora != "07:30" || horas[3].hora != "13:00" {
 		t.Fatalf("las horas ofrecidas no son las del servicio: %d", len(horas))
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-huecos")
+	capturarCanvas(t, w, "calendario-huecos")
 	horas[1].Tapped(nil)
 	cerrado := true
 	enCapas(w.Canvas(), func(o fyne.CanvasObject) {
@@ -777,7 +798,7 @@ func TestElAsistenteRellenaElFormulario(t *testing.T) {
 		t.Fatal("no está el asistente, o «Rellenar» no nace apagado")
 	}
 	frase.PonerTexto("Comida con Ana el jueves a las 14:00 en Casa Lucio")
-	guardar(t, w.Canvas().Capture(), "calendario-asistente")
+	capturarCanvas(t, w, "calendario-asistente")
 	rellenar.Tapped(nil)
 	if pedida.Accion != "evento" || pedida.Tipo != "calendar" || pedida.Modo != "calidad" ||
 		pedida.Contexto != "Comida con Ana el jueves a las 14:00 en Casa Lucio" || !strings.Contains(pedida.Instruccion, "UTC") {
@@ -818,9 +839,10 @@ func TestElAsistenteDiceCuandoNoEntiende(t *testing.T) {
 	}
 }
 
-// TestEnElTelefonoElAroDelConmutadorSeVeEntero: la cabecera del teléfono se desplaza de
-// lado, y la web lo hace en la propia barra (`FILA_UNICA_EN_MOVIL` sobre `px-4 py-2.5`):
-// el navegador recorta en la caja de RELLENO, así que el aro de foco —1 de hueco y 2 de
+// TestEnElTelefonoElAroDelConmutadorSeVeEntero: cuando la cabecera se desplaza en una
+// fila (`enTira`, p. ej. teléfono tumbado o ventana estrecha de 650×420; por debajo de
+// 640 el conmutador de vista vive en el cajón), la web recorta en la caja de RELLENO
+// (`FILA_UNICA_EN_MOVIL` sobre `px-4 py-2.5`), así que el aro de foco —1 de hueco y 2 de
 // anillo por fuera— cabe en el relleno y se ve entero. La tira de Fyne iba DENTRO del
 // relleno, del alto justo de los botones, y su recorte se comía el aro por arriba, por
 // abajo y por la derecha: del conmutador enfocado quedaba una raya suelta a su izquierda.
@@ -831,7 +853,7 @@ func TestEnElTelefonoElAroDelConmutadorSeVeEntero(t *testing.T) {
 	a.P.Invitaciones = 0
 	a.P.Vista = VistaDias
 	a.pintar()
-	w.Resize(fyne.NewSize(390, 740))
+	w.Resize(fyne.NewSize(650, 420))
 	var cab *CabeceraVista
 	recorrer(a.raiz, func(o fyne.CanvasObject) {
 		if c, ok := o.(*CabeceraVista); ok {

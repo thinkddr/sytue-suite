@@ -150,6 +150,7 @@ func (f *importFixture) reopen(t testing.TB) *Repository {
 }
 
 func TestPrivateMailImporterArchivesEveryOriginalBeforeActivation(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -224,6 +225,7 @@ func TestPrivateMailImporterArchivesEveryOriginalBeforeActivation(t *testing.T) 
 }
 
 func TestPrivateMailImporterLostACKResumesWithoutSourcePages(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.loseIndex = true
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
@@ -267,6 +269,7 @@ func (f *importFixture) conOtroDiario(t *testing.T) *Repository {
 // con lo que ella misma había publicado y la cuenta se quedaba en `importar.conflicto`
 // para siempre, desde cualquier dispositivo (v4.0.5). Visto en rojo sin adoptImport.
 func TestImportarCortadaSeRetomaConOtroDiario(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.loseIndex = true
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
@@ -291,6 +294,7 @@ func TestImportarCortadaSeRetomaConOtroDiario(t *testing.T) {
 // Y cortada a mitad de las proyecciones (los 12 archivos y alguna proyección ya
 // publicados), también: se adoptan archivos y proyecciones y se sigue donde iba.
 func TestImportarCortadaEnLasProyeccionesSeRetomaConOtroDiario(t *testing.T) {
+	t.Parallel()
 	for _, corte := range []int{13, 14, 15} {
 		t.Run(strconv.Itoa(corte), func(t *testing.T) {
 			f := setupImport(t)
@@ -313,6 +317,7 @@ func TestImportarCortadaEnLasProyeccionesSeRetomaConOtroDiario(t *testing.T) {
 // Lo que NO es de esta importación sigue siendo conflicto: retomar sin diario nunca
 // mezcla una importación con datos ajenos, y el motivo dice dónde.
 func TestImportarCortadaConDatosAjenosSigueSiendoConflicto(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.loseIndex = true
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {
@@ -330,6 +335,7 @@ func TestImportarCortadaConDatosAjenosSigueSiendoConflicto(t *testing.T) {
 }
 
 func TestPrivateMailImporterRefusesSourceAndTargetChanges(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"legacy", "shared", "ingress-unavailable", "missing-row", "changed-bytes", "foreign-target", "changed-target", "altered-journal"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setupImport(t)
@@ -378,6 +384,7 @@ func TestPrivateMailImporterRefusesSourceAndTargetChanges(t *testing.T) {
 }
 
 func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -406,6 +413,7 @@ func TestPrivateMailImporterCorruptArchivePreventsFreshRecovery(t *testing.T) {
 // El recibo se valida entero (lo irreversible pasa por aquí) aunque lo que lista se haya
 // eliminado después del todo. Lo que falta sin que conste como eliminado sigue sin valer.
 func TestElReciboEnteroValeConLoEliminado(t *testing.T) {
+	t.Parallel()
 	validar := func(repo *Repository) error {
 		return repo.run(t.Context(), false, func(ctx context.Context, snapshot storage.AtomicCatalogSnapshot) error {
 			_, err := repo.completedReceipt(ctx, snapshot)
@@ -458,6 +466,7 @@ func (c *eliminaAntes) PutStorageObjectAt(ctx context.Context, target storage.Pu
 // Dos dispositivos abren a la vez lo recién importado y en uno se elimina una regla que el
 // otro está preparando: el buzón abre igual y la regla no está.
 func TestAbrirMientrasSeEliminaUnaReglaImportada(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	crypto := &eliminaAntes{cryptoFixture: f.crypto, objeto: objectID("filter", "large")}
 	crypto.eliminar = func() {
@@ -516,6 +525,7 @@ func (f *importFixture) bajadas(archivos map[storage.Reference]bool) (originales
 // original se baja UNA vez, justo después de subirlo; el recibo se valida con su
 // compromiso, y abrir —en este dispositivo o en otro— no relee ningún archivo.
 func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -554,6 +564,7 @@ func TestCadaOriginalSeBajaUnaVezYReabrirNoRelee(t *testing.T) {
 // Retomar una importación cortada no vuelve a bajar lo que ya se verificó en este
 // dispositivo; lo adoptado sin diario se verifica entero una vez, no en cada intento.
 func TestRetomarNoVuelveABajarLoVerificado(t *testing.T) {
+	t.Parallel()
 	for _, diario := range []string{"mismo", "otro"} {
 		t.Run(diario, func(t *testing.T) {
 			f := setupImport(t)
@@ -580,6 +591,7 @@ func TestRetomarNoVuelveABajarLoVerificado(t *testing.T) {
 }
 
 func TestPrivateMailImporterStreamsRetainedMIMEAboveCurrentSendLimit(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	large := bytes.Repeat([]byte("private-retained-mime-block!"), ((64<<20)/28)+1)
 	// The exact length need not align to a cipher/staging block.
@@ -642,6 +654,7 @@ func (s boundedMailSource) ReadAt(out []byte, offset int64) (int, error) {
 }
 
 func TestPrivateMailNewMessageSizeUsesTheConfiguredCapability(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	cfg := f.repo.cfg
 	cfg.MaxMessageBytes = 100 << 20
@@ -661,6 +674,7 @@ func TestPrivateMailNewMessageSizeUsesTheConfiguredCapability(t *testing.T) {
 }
 
 func TestPrivateMailImporterRefusesExistingTargetBeforePublishing(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.seed(t, "mailbox", "foreign", map[string]any{"id": "foreign", "name": "Existing private data"})
 	puts, files := f.crypto.puts, len(f.crypto.files)
@@ -673,6 +687,7 @@ func TestPrivateMailImporterRefusesExistingTargetBeforePublishing(t *testing.T) 
 }
 
 func TestPrivateMailImporterRejectsChangedBytesBeforeAnyCipherUpload(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	cursor := storage.LegacySourceCursor{Kind: "account", ID: "account"}
 	f.source.bodies[cursor] = bytes.Replace(f.source.bodies[cursor], []byte("Private signature"), []byte("Another signature"), 1)
@@ -691,6 +706,7 @@ func TestPrivateMailImporterRejectsChangedBytesBeforeAnyCipherUpload(t *testing.
 // `archivos.cabeza_archivo.conflicto`, en cada apertura (v4.0.9). Visto en rojo sin
 // adoptPublishedArchive.
 func TestImportadorConDiarioAtrasadoAdoptaLoQuePublicoOtro(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"identico", "manipulado"} {
 		t.Run(caso, func(t *testing.T) {
 			f := setupImport(t)
@@ -738,6 +754,7 @@ func TestImportadorConDiarioAtrasadoAdoptaLoQuePublicoOtro(t *testing.T) {
 // Y si el otro importador la terminó, el diario atrasado se olvida al abrir: antes se
 // quedaba para siempre como trabajo pendiente, con sus originales preparados.
 func TestImportadorConDiarioAtrasadoOlvidaLaImportacionTerminada(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	f.crypto.perderIndiceEn = 5
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err == nil {

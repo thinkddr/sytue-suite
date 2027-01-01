@@ -60,7 +60,7 @@ func TestImprimirPreguntaElReparto(t *testing.T) {
 	if len(pedidos) != 0 || w.Canvas().Overlays().Top() == nil {
 		t.Fatalf("Ctrl+P pregunta antes de pedir nada: %v", pedidos)
 	}
-	guarda(t, "diapos-imprimir.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-imprimir.png", w.Canvas())
 	w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
 
 	d := a.preguntarImpresion(a.abierta, "d1")

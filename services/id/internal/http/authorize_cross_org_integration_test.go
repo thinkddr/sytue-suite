@@ -64,6 +64,7 @@ func (l *liveServer) authorizeResult(t *testing.T, clientID, redirectURI, scope 
 }
 
 func TestAppDeOrgNoSirveASesionDeOtraOrg(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// Organización A registra una app (client acotado a A).
@@ -155,6 +156,7 @@ func (l *liveServer) refrescar(t *testing.T, clientID, secret, refresh string) i
 // de B —el que pudo emitirse antes de cerrar NEG-05, con treinta días de vida y
 // rotación— deja de valer. El de una persona de la propia organización sigue.
 func TestRefreshDeAppDeOrgNoSirveAOtraOrg(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 	const redirectURI = "https://crm.example/oauth/callback"

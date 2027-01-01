@@ -44,6 +44,7 @@ func filaDe(ctx context.Context, t *testing.T, st *store.Store, userID, kind str
 // contraseña nueva quita la marca, y la contraseña temporal de la plataforma marca
 // igual que las demás.
 func TestCambiarElHashCaducaElSobreDeContrasenaSinBorrarlo(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	ana := seedUser(ctx, t, st, "ana@caducado.example")
 	sobre := []byte(`{"v":1,"kind":"password","contenido":"el-de-antes"}`)
@@ -104,6 +105,7 @@ func TestCambiarElHashCaducaElSobreDeContrasenaSinBorrarlo(t *testing.T) {
 // passkey con sobre dejaría los datos cifrados sin abrir donde no lo estén ya, sin
 // aviso. La bajada se niega mientras quede alguno, y sin ninguno quita la columna.
 func TestBajarLa0135SeNiegaConSobresCaducados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), context.Background()
 	ana := seedUser(ctx, t, st, "ana@bajada.example")
@@ -162,6 +164,7 @@ func TestBajarLa0135SeNiegaConSobresCaducados(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestUnSobreDeContrasenaConLaContrasenaDeAntesQuedaMarcado(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	ana := seedUser(ctx, t, st, "ana@carrera.example")
 	if err := st.SetPassword(ctx, nil, ana.ID, hashOf("primera")); err != nil {
@@ -252,6 +255,7 @@ func TestUnSobreDeContrasenaConLaContrasenaDeAntesQuedaMarcado(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestLa0135MarcaLosSobresQueCaducaronAntes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), context.Background()
 	leer := func(nombre string) string {

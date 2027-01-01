@@ -95,6 +95,36 @@ func fundirDesplazado(c fyne.Canvas, panel fyne.CanvasObject, sombra *Sombra, du
 	if c == nil || MenosMovimiento() || panel.Size().IsZero() {
 		return
 	}
+	// En un lienzo de software (pruebas sin ventana), el driver de Fyne salta
+	// `Animation.Start` directo al final (`p=1`) de forma síncrona: si el test no
+	// interceptó `arrancarFundido`, nadie llega a pintar el mapa de bits y capturar el
+	// subárbol desperdicia una rasterización completa en cada diálogo o menú.
+	if _, sinVentana := c.(interface{ SetScale(float32) }); sinVentana {
+		f := &fundido{panel: panel, sombra: sombra, pos: panel.Position(), tam: panel.Size(), dx: dx, dy: dy, escala: escala, anclaY: anclaY}
+		if sombra != nil {
+			f.sPos, f.sTam = sombra.img.Position(), sombra.img.Size()
+		}
+		f.img = &canvas.Image{FillMode: canvas.ImageFillStretch, ScaleMode: canvas.ImageScaleSmooth}
+		panel.Hide()
+		f.alAcabar = func() { poner(nil) }
+		poner(f)
+		a := fyne.NewAnimation(dur, func(p float32) {
+			f.fotograma(p)
+			if p >= 1 {
+				f.acabar()
+			}
+		})
+		a.Curve = CurvaEstandar
+		f.anim = a
+		arrancarFundido(a)
+		if f.img != nil {
+			panel.Show()
+			f.img.Image = instantanea(panel, c.Scale())
+			panel.Hide()
+			f.fotograma(0)
+		}
+		return
+	}
 	f := nuevoFundido(c, panel, sombra, dy, escala)
 	f.anclaY = anclaY
 	f.dx = dx

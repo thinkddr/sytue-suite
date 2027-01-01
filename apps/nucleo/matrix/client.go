@@ -27,6 +27,7 @@ import (
 	"maunium.net/go/mautrix"
 	mxcrypto "maunium.net/go/mautrix/crypto"
 	"maunium.net/go/mautrix/crypto/cryptohelper"
+	"maunium.net/go/mautrix/crypto/ssss"
 	"maunium.net/go/mautrix/crypto/verificationhelper"
 	"maunium.net/go/mautrix/event"
 	"maunium.net/go/mautrix/id"
@@ -153,6 +154,8 @@ type Client struct {
 	mu                sync.Mutex
 	callKeys          map[*CallKeys]struct{}
 	attested          map[attestedStorageSession]struct{}
+	ssssDefaultID     string
+	ssssDefaultMeta   *ssss.KeyMetadata
 	backupMu          sync.Mutex
 	stateMu           sync.RWMutex
 	done              chan struct{}
@@ -180,6 +183,7 @@ type Client struct {
 	stopRound  context.CancelFunc
 	roundDone  chan struct{}
 	lostErr    error
+	syncErr    error
 	// receipts are the encrypted events already read (receipts.go).
 	receipts receipts
 	// live are the sync events liveLoop has yet to deliver (live.go), guarded by mu.
@@ -490,9 +494,22 @@ func (c *Client) deliver(value DecryptedEvent, err error) {
 	}
 }
 
+func (c *Client) finishFirstSync(err error) {
+	c.firstOnce.Do(func() {
+		if err != nil {
+			c.mu.Lock()
+			c.syncErr = err
+			c.mu.Unlock()
+		}
+		if c.firstSync != nil {
+			close(c.firstSync)
+		}
+	})
+}
+
 // Sync blocks until canceled. CryptoHelper consumes the complete maintained sync
 // response, including device changes, membership, to-device and one-time-key counts.
-func (c *Client) Sync(ctx context.Context, handler func(DecryptedEvent, error)) error {
+func (c *Client) Sync(ctx context.Context, handler func(DecryptedEvent, error)) (err error) {
 	if c.closed.Load() {
 		return ErrClosed
 	}
@@ -531,6 +548,14 @@ func (c *Client) Sync(ctx context.Context, handler func(DecryptedEvent, error)) 
 	defer func() {
 		cancel()
 		c.ready.Store(false)
+		syncErr := err
+		if syncErr == nil {
+			syncErr = ctx.Err()
+		}
+		if syncErr == nil {
+			syncErr = ErrNotReady
+		}
+		c.finishFirstSync(syncErr)
 		c.mu.Lock()
 		c.cancel, c.delivery, c.deliveryCtx = nil, nil, nil
 		c.mu.Unlock()
@@ -561,15 +586,12 @@ func (c *Client) closeStore() error {
 		return nil
 	}
 	c.ready.Store(false)
-	c.firstOnce.Do(func() {
-		if c.firstSync != nil {
-			close(c.firstSync)
-		}
-	})
+	c.finishFirstSync(ErrClosed)
 	c.mu.Lock()
 	cancel, done := c.cancel, c.done
 	c.delivery, c.deliveryCtx = nil, nil
 	c.resourceGrant = nil
+	c.ssssDefaultID, c.ssssDefaultMeta = "", nil
 	c.mu.Unlock()
 	if cancel != nil {
 		cancel()
@@ -742,11 +764,7 @@ func (s *guardedSyncer) ProcessResponse(ctx context.Context, response *mautrix.R
 			s.failures = 0
 			wake(s.owner.readableSignal)
 		}
-		s.owner.firstOnce.Do(func() {
-			if s.owner.firstSync != nil {
-				close(s.owner.firstSync)
-			}
-		})
+		s.owner.finishFirstSync(nil)
 	}
 	return err
 }

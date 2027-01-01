@@ -67,6 +67,7 @@ func tablaLarga(filas, cols int) sheetData {
 // TestImprimirReparteLaHojaEnPaginas: sin decir nada se ajusta a lo ancho; a tamaño real se
 // parte hacia abajo y luego hacia la derecha; y con las páginas pedidas, cabe en ellas.
 func TestImprimirReparteLaHojaEnPaginas(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		nombre  string
 		p       *impresionHoja
@@ -90,6 +91,7 @@ func TestImprimirReparteLaHojaEnPaginas(t *testing.T) {
 
 // TestImprimirRepiteLosTitulos: en cada página, pero etiquetados una sola vez.
 func TestImprimirRepiteLosTitulos(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(100, 15)
 	sd.Print = &impresionHoja{analisis.Impresion{Scale: 100, Rows: "1:1", Cols: "A:A"}}
 	data := impresa(t, sd)
@@ -118,6 +120,7 @@ func TestImprimirRepiteLosTitulos(t *testing.T) {
 
 // TestLoOcultoNoSeImprime: ni a mano, ni en un grupo contraído, ni por el filtro.
 func TestLoOcultoNoSeImprime(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(8, 3)
 	if err := json.Unmarshal([]byte(`{"hiddenRows":[{"start":1,"end":1}],"hiddenCols":[{"start":1,"end":1}],`+
 		`"rowGroups":[{"start":3,"end":3,"level":1,"collapsed":true}],"autofilter":{"row":4,"c1":0,"c2":0,"excl":{"0":["f7c1"]}}}`), &sd); err != nil {
@@ -136,6 +139,7 @@ func TestLoOcultoNoSeImprime(t *testing.T) {
 
 // TestLaImpresionVaYVuelve: lo que se configura llega a Excel y a Calc en su sitio y se lee igual.
 func TestLaImpresionVaYVuelve(t *testing.T) {
+	t.Parallel()
 	casos := []*analisis.Impresion{
 		{Area: "A1:C40", Rows: "1:2", Cols: "A:A", Landscape: true, Paper: "A3", FitW: 2, FitH: 3, Margins: []float64{12.7, 6.4, 12.7, 6.4}},
 		{Area: "A1:B2,D4:E9", Scale: 80},
@@ -177,6 +181,7 @@ func TestLaImpresionVaYVuelve(t *testing.T) {
 
 // TestLaImpresionEnExcel: los elementos van en el orden del esquema y con los nombres reservados.
 func TestLaImpresionEnExcel(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(3, 3)
 	sd.TabColor, sd.Merges = "#FF0000", []string{"A1:B1"}
 	sd.Print = &impresionHoja{analisis.Impresion{Area: "A1:C3", Rows: "1:1", Cols: "A:B", RowBreaks: []int{3}, ColBreaks: []int{2, 3}}}
@@ -198,6 +203,7 @@ func TestLaImpresionEnExcel(t *testing.T) {
 // TestLosSaltosDeOtrosProgramas: de Excel valen los puestos a mano, no los que calculó él; de Calc,
 // los de una fila repetida son uno por fila, y `break-before` solo cuenta si es `page`.
 func TestLosSaltosDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	const xmlns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
 	xlsx := zipStore(t, map[string]string{
 		"[Content_Types].xml":        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
@@ -234,6 +240,7 @@ func TestLosSaltosDeOtrosProgramas(t *testing.T) {
 // TestUnaImpresionRaraNoRompe: lo que no se entiende se deja; unos márgenes que se comen el
 // papel son los de serie.
 func TestUnaImpresionRaraNoRompe(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(2, 2)
 	sd.Print = &impresionHoja{analisis.Impresion{Paper: "A5", Margins: []float64{100, 100, 100, 100}, Scale: 9999, Rows: "1:1048576"}}
 	if n := len(textoDePDF(t, impresa(t, sd))); n == 0 || n > 4 {
@@ -249,6 +256,7 @@ func TestUnaImpresionRaraNoRompe(t *testing.T) {
 
 // TestCapturaDeImpresion deja en SYTUE_CAPTURAS el papel de una hoja con todo su formato.
 func TestCapturaDeImpresion(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("SYTUE_CAPTURAS") == "" {
 		t.Skip("sin SYTUE_CAPTURAS")
 	}

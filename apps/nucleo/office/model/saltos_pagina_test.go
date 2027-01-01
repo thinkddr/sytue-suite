@@ -29,6 +29,7 @@ func perfilDeSaltos(html string) string {
 // TestLosSaltosDePaginaVanYVuelven a Word y a OpenDocument, estén donde estén, sin añadir párrafos ni
 // páginas; y lo que ha vuelto una vez ya no cambia.
 func TestLosSaltosDePaginaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	const s = htmlSaltoPagina
 	const tabla = `<table><tbody><tr><td>a</td></tr></tbody></table>`
 	casos := map[string]string{
@@ -65,6 +66,7 @@ func TestLosSaltosDePaginaVanYVuelven(t *testing.T) {
 
 // Una sección ya empieza página: el salto que lleva justo delante sobraría, y daría una en blanco.
 func TestUnSaltoAntesDeUnaSeccionNoDejaUnaPaginaEnBlanco(t *testing.T) {
+	t.Parallel()
 	html := `<p>uno</p>` + htmlSaltoPagina + hojaDePrueba("nextPage", "") + `<p>dos</p>`
 	for _, f := range formatosConHojas {
 		if _, vuelta := idaYVuelta(t, html, f); strings.Contains(vuelta, htmlSaltoPagina) || !strings.Contains(vuelta, "uno") || !strings.Contains(vuelta, "dos") {
@@ -76,6 +78,7 @@ func TestUnSaltoAntesDeUnaSeccionNoDejaUnaPaginaEnBlanco(t *testing.T) {
 // Los de un documento de Word: dentro de un párrafo y el que no lo es. El pageBreakBefore no es uno: es
 // del párrafo (reparto_paginas.go).
 func TestLosSaltosDePaginaDeWord(t *testing.T) {
+	t.Parallel()
 	const br = `<w:r><w:br w:type="page"/></w:r>`
 	r := func(s string) string { return `<w:r><w:t xml:space="preserve">` + s + `</w:t></w:r>` }
 	for nombre, c := range map[string]struct{ cuerpo, quiero string }{
@@ -103,6 +106,7 @@ func TestLosSaltosDePaginaDeWord(t *testing.T) {
 
 // En un cuadro de texto o en una celda no hay páginas que saltar: no se escribe ni aparece nada.
 func TestUnSaltoDentroDeUnaCeldaNoSaleDeElla(t *testing.T) {
+	t.Parallel()
 	for _, html := range []string{
 		`<table><tbody><tr><td><p>a</p>` + htmlSaltoPagina + `<p>b</p></td></tr></tbody></table><p>c</p>`,
 		cuadroHTML(cuadroDeSerie, `<p>a</p>`+htmlSaltoPagina+`<p>b</p>`) + `<p>c</p>`,

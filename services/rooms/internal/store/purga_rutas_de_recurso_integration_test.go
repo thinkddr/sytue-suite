@@ -51,6 +51,7 @@ func sembrarRutaDeRecurso(ctx context.Context, t *testing.T, admin *pg.Pool, ten
 //
 // Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió.
 func TestLaPurgaAnotaLasSalasDeLasSesionesDeRecurso(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	admin := h.PoolSinRLS(t)
 	ctx := context.Background()

@@ -84,6 +84,7 @@ type Lienzo struct {
 	Ancha bool
 
 	AlSeleccionar func(string)
+	AlMantener    func(string)
 	AlMarcar      func(Nota, bool)
 	// AlConvertir hace tarea una línea de texto al pulsar su raya.
 	AlConvertir func(Nota)
@@ -541,6 +542,20 @@ func (l *Lienzo) tarjetaEn(n Nota, v tema.Variante) (*Tarjeta, bool) {
 	return l.tarjetaNueva(n, clave, reutilizable), false
 }
 
+func (l *Lienzo) engancharSeleccionYRecordatorio(t *Tarjeta, n Nota) {
+	if l.AlMantener != nil && !l.Bloqueado {
+		t.AlMantener = func() { l.AlMantener(n.ID) }
+	} else {
+		t.AlMantener = nil
+	}
+	if r, ok := l.Recordatorios[n.ID]; ok {
+		t.Recordatorio = &r
+		if !l.SoloLectura && l.AlRecordatorio != nil {
+			t.AlRecordatorio = func() { l.AlRecordatorio(n) }
+		}
+	}
+}
+
 // tarjetaNueva hace y engancha la tarjeta de `n`. Va aparte de tarjetaEn porque sus
 // avisos capturan la nota, y eso la copia al montón: así solo se copia al hacerla.
 func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Tarjeta {
@@ -562,17 +577,12 @@ func (l *Lienzo) tarjetaNueva(n Nota, clave claveTarjeta, reutilizable bool) *Ta
 	t.SinAcciones = l.SoloLectura
 	t.SinMenu = l.SinMenu
 	t.AlSeleccionar = func() { llamar1(l.AlSeleccionar, n.ID) }
+	l.engancharSeleccionYRecordatorio(t, n)
 	t.AlMarcar = func(m bool) { llamar2(l.AlMarcar, n, m) }
 	if l.AlConvertir != nil {
 		t.AlConvertir = func() { l.AlConvertir(n) }
 	}
 	t.AlMenu = func(d fyne.CanvasObject) { llamar2(l.AlMenuNota, n, d) }
-	if r, ok := l.Recordatorios[n.ID]; ok {
-		t.Recordatorio = &r
-		if !l.SoloLectura && l.AlRecordatorio != nil {
-			t.AlRecordatorio = func() { l.AlRecordatorio(n) }
-		}
-	}
 	t.AlTecla, t.AlTeclaEspecial = l.AlTecla, l.AlTeclaEspecial
 	t.AlRenombrar = func() { llamar1(l.AlRenombrar, n) }
 	if l.AlEditar != nil {

@@ -107,7 +107,7 @@ func TestCopiarLosDetallesDesdeLaVistaRapida(t *testing.T) {
 	if titulo := parrafoCon(a.vista, "Comité"); titulo == nil || titulo.Position().X+titulo.Size().Width > copiar.Position().X-espacio2 {
 		t.Error("el título se mete debajo de «Copiar detalles»")
 	}
-	guardar(t, w.Canvas().Capture(), "vista-rapida-copiar")
+	capturarCanvas(t, w, "vista-rapida-copiar")
 
 	copiar.Tapped(nil)
 	if got := portapapeles.Content(); got != a.P.textoDetalles(o) || !strings.Contains(got, "Sala Azul") {
@@ -150,7 +150,7 @@ func TestCopiarLosDetallesDesdeLaVistaRapida(t *testing.T) {
 			t.Errorf("«%s» debería ir en el pie debajo de «Copiar detalles»", rotulo)
 		}
 	}
-	guardar(t, w.Canvas().Capture(), "hoja-rapida-copiar")
+	capturarCanvas(t, w, "hoja-rapida-copiar")
 	b.Tapped(nil)
 	if portapapeles.Content() != a.P.textoDetalles(o) {
 		t.Errorf("la hoja copió %q", portapapeles.Content())

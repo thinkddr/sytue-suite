@@ -21,6 +21,7 @@ import (
 // impongan): el servicio pone la caducidad, rechaza la que se pasa del techo, y «sin
 // caducidad» solo existe si quien administra la organización quitó el techo.
 func TestTechoDeCaducidadPorLaAPI(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindDocument)
 	e.hd.politicaEnlaces = e.st
 

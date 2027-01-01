@@ -14,11 +14,16 @@ package pqvault
 import (
 	"context"
 	"encoding/json"
+	"math"
+	"slices"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-var _ storage.RecordStore = (*Vault)(nil)
+var (
+	_ storage.RecordStore       = (*Vault)(nil)
+	_ storage.CatalogTailReader = (*Vault)(nil)
+)
 
 // StorageIdentityVersion: la bóveda directa es la identidad aislada, por producto.
 func (v *Vault) StorageIdentityVersion() storage.IdentityVersion { return storage.IsolatedIdentity }
@@ -119,6 +124,62 @@ func (v *Vault) StorageObjectHistory(ctx context.Context, room, cursor string, l
 		out.Entries = append(out.Entries, entry)
 	}
 	return out, nil
+}
+
+// StorageObjectTail implementa storage.CatalogTailReader sobre el espejo de la bóveda:
+// extiende el catálogo solo con los commits de índice nuevos desde `from` en lugar de
+// reclonar y revalidar todo el historial en cada operación.
+func (v *Vault) StorageObjectTail(ctx context.Context, room string, from storage.TailMark) ([]storage.RecordEntry, storage.TailMark, bool, error) {
+	if room != v.vaultID {
+		return nil, storage.TailMark{}, false, ErrIdentity
+	}
+	_, owner, err := v.keys()
+	clear(owner)
+	if err != nil {
+		return nil, storage.TailMark{}, false, err
+	}
+	e := &v.espejo
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if err := v.refrescarCabeza(ctx); err != nil {
+		return nil, storage.TailMark{}, false, err
+	}
+	for !e.completo {
+		if err := v.extenderAbajo(ctx); err != nil {
+			return nil, storage.TailMark{}, false, err
+		}
+	}
+	v.apuntarGuardado()
+	if e.generacion == 0 {
+		e.generacion = 1
+	}
+	to := storage.TailMark{Generation: e.generacion, Rewrites: e.reescrituras, Count: uint64(len(e.tramo))}
+	var vistos int
+	if from != (storage.TailMark{}) {
+		if from.Generation != to.Generation || from.Rewrites != to.Rewrites || from.Count > to.Count || from.Count > uint64(len(e.tramo)) {
+			return nil, to, false, nil
+		}
+		if from.Count > math.MaxInt {
+			return nil, to, false, nil
+		}
+		vistos = int(from.Count)
+	}
+	nuevos := len(e.tramo) - vistos
+	out := make([]storage.RecordEntry, 0, nuevos)
+	for _, entrada := range slices.Backward(e.tramo[:nuevos]) {
+		if entrada.registro == nil || entrada.registro.Role != rolIndice {
+			continue
+		}
+		entry := storage.RecordEntry{
+			Reference: storage.Reference{RoomID: v.vaultID, EventID: entrada.id},
+			Record:    clonarRegistro(*entrada.registro),
+		}
+		if err := storage.ValidateCatalogEntry(entry, v.scope); err != nil {
+			return nil, to, false, err
+		}
+		out = append(out, entry)
+	}
+	return out, to, true, nil
 }
 
 // StorageObject autentica una revisión exacta del catálogo.

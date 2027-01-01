@@ -63,6 +63,12 @@ func Java_eu_sytue_nativo_RefrescoWidgets_refrescar(env *C.JNIEnv, _ C.jclass, c
 // por debajo de los diez minutos que JobScheduler da a un trabajo antes de pararlo.
 const PlazoTareaSinVentana = 9 * time.Minute
 
+var (
+	tareaFondoCancelMu sync.Mutex
+	tareaFondoCancel   context.CancelFunc
+	tareaFondoSeq      uint64
+)
+
 // Java_eu_sytue_nativo_TareaFondo_ejecutar es `TareaFondo.ejecutar(Context, String
 // paquete, String producto, String zona, int desfase)`: corre la TareaEnFondo registrada
 // del producto (tareas_fondo.go) y devuelve el Resultado.
@@ -80,8 +86,39 @@ func Java_eu_sytue_nativo_TareaFondo_ejecutar(env *C.JNIEnv, _ C.jclass, context
 		return C.jint(Fallo)
 	}
 	ctx, parar := context.WithTimeout(context.Background(), PlazoTareaSinVentana)
-	defer parar()
+	tareaFondoCancelMu.Lock()
+	anterior := tareaFondoCancel
+	tareaFondoSeq++
+	miSeq := tareaFondoSeq
+	tareaFondoCancel = parar
+	tareaFondoCancelMu.Unlock()
+	if anterior != nil {
+		anterior()
+	}
+	defer func() {
+		parar()
+		tareaFondoCancelMu.Lock()
+		if tareaFondoSeq == miSeq {
+			tareaFondoCancel = nil
+		}
+		tareaFondoCancelMu.Unlock()
+	}()
 	return C.jint(TareaSinVentana(ctx, o))
+}
+
+// Java_eu_sytue_nativo_TareaFondo_cancelar es `TareaFondo.cancelar()`, llamada desde
+// JobService.onStopJob para cortar el contexto de la ronda en curso cuanto antes.
+//
+//export Java_eu_sytue_nativo_TareaFondo_cancelar
+func Java_eu_sytue_nativo_TareaFondo_cancelar(_ *C.JNIEnv, _ C.jclass) {
+	defer func() { _ = recover() }()
+	tareaFondoCancelMu.Lock()
+	parar := tareaFondoCancel
+	tareaFondoCancel = nil
+	tareaFondoCancelMu.Unlock()
+	if parar != nil {
+		parar()
+	}
 }
 
 // entradaSinVentana es lo común a las entradas JNI sin ventana: lee los argumentos y,
@@ -103,7 +140,9 @@ func entradaSinVentana(env *C.JNIEnv, contexto C.jobject, paquete, producto, zon
 		// el de este JobService, que muere al acabar) vive lo que el proceso.
 		javaSinVentana.Do(func() {
 			global := jni.NewGlobalRef(e, jni.Object(contexto))
-			sistema.EnAndroid = conRespaldo(sistema.EnAndroid, javaPropia(vm, uintptr(global)))
+			sistema.ActualizarEnAndroid(func(actual func(func(vm, env, ctx uintptr) error) error) func(func(vm, env, ctx uintptr) error) error {
+				return conRespaldo(actual, javaPropia(vm, uintptr(global)))
+			})
 		})
 		prepararCasa() // HOME, XDG y TMPDIR: sin ellos ni ajustes ni el snapshot tienen carpeta
 	}

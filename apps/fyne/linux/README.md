@@ -29,8 +29,8 @@ agrupación de **siete aplicaciones** que Apple y Windows:
   y `eu.sytue.rooms`; selector de ficheros por portal XDG sin acceso amplio al disco).
 - `apps/fyne/linux/snap/<app>/snapcraft.yaml`: recetas **Snapcraft** (`base: core24`,
   `confinement: strict`, `grade: stable`, `adopt-info` desde el AppStream MetaInfo) para `amd64`
-  y `arm64`, con plugs mínimos (`camera`, `audio-record`, `audio-playback` y `network-bind` solo
-  en `sytue-one` y `sytue-rooms`).
+  y `arm64`, con plugs mínimos (`network-bind` en las 7 para la vuelta OIDC en loopback;
+  `camera`, `audio-record` y `audio-playback` solo en `sytue-one` y `sytue-rooms`).
 
 ## Alta inicial y verificación (una sola vez, dueño)
 

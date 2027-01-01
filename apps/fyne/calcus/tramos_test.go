@@ -41,7 +41,7 @@ func TestTramosDeCeldaPintados(t *testing.T) {
 	if indices[1].TextSize >= indices[0].TextSize || indices[1].Position().Y <= indices[3].Position().Y {
 		t.Error("el subíndice no va más pequeño y más abajo que el superíndice")
 	}
-	guarda(t, fyne.CurrentApp().Driver().CanvasForObject(lz.Rejilla).Capture())
+	guardaLienzo(t, fyne.CurrentApp().Driver().CanvasForObject(lz.Rejilla))
 }
 
 // La letra va a lo seleccionado de la celda abierta, desde la cinta o con el teclado, y puesta a la celda

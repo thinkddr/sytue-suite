@@ -77,6 +77,7 @@ func (l *liveServer) storageRedeem(t *testing.T, code, verifier string) *httptes
 }
 
 func TestStorageAuthorizationUsesGrantTenantWithoutSwitchingSharedSession(t *testing.T) {
+	t.Parallel()
 	l, acme, beta, u, cookie := storageAuthorizationFixture(t)
 	query, verifier := storageAuthorizeQuery(u.ID)
 	_, location := l.storageAuthorize(t, query, cookie)
@@ -117,6 +118,7 @@ func TestStorageAuthorizationUsesGrantTenantWithoutSwitchingSharedSession(t *tes
 }
 
 func TestStorageAuthorizationRejectsForeignAmbiguousAndRevokedContext(t *testing.T) {
+	t.Parallel()
 	l, acme, _, u, cookie := storageAuthorizationFixture(t)
 	for _, test := range []struct {
 		name   string
@@ -166,6 +168,7 @@ func TestStorageAuthorizationRejectsForeignAmbiguousAndRevokedContext(t *testing
 }
 
 func TestStorageAuthorizationChecksDestinationConditionalAccess(t *testing.T) {
+	t.Parallel()
 	l, acme, _, u, cookie := storageAuthorizationFixture(t)
 	q, _ := storageAuthorizeQuery(u.ID)
 	policy, err := l.st.CreateAccessPolicy(l.ctx, nil, domain.AccessPolicy{OrgID: acme.ID, Name: "Storage destination", Enabled: true, Action: domain.AccessBlock, StartMinute: -1, EndMinute: -1})

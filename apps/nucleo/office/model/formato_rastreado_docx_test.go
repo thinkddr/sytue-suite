@@ -29,6 +29,7 @@ func resolverFormatos(s string, aceptar bool) string {
 // TestDocxFormatoRastreado: un cambio de formato sin aceptar viaja a Word como sus pPrChange y rPrChange,
 // y vuelve; rechazado al volver, el documento es el de antes.
 func TestDocxFormatoRastreado(t *testing.T) {
+	t.Parallel()
 	const autor = `w:author="Ada" w:date="2025-10-05T21:33:20Z"`
 	for nombre, c := range map[string]struct {
 		html, antes string
@@ -119,6 +120,7 @@ func soloTextoYFormato(s string) string { return strings.ReplaceAll(s, "\n", "")
 
 // TestDocxFormatoDeWord: como los escribe Word, con el estilo y la letra de antes y de dos personas.
 func TestDocxFormatoDeWord(t *testing.T) {
+	t.Parallel()
 	const (
 		bea  = `w:id="1" w:author="Bea" w:date="2025-10-05T21:33:20Z"`
 		ada  = `w:id="2" w:author="Ada" w:date="2025-10-05T21:33:20Z"`
@@ -147,6 +149,7 @@ func TestDocxFormatoDeWord(t *testing.T) {
 // TestSangriaDelNavegadorYCitaConParrafos: Chromium sangra metiendo los párrafos en un <blockquote> con
 // margen, y una cita puede llevar varios párrafos dentro: ninguno de los dos sale como una cita vacía.
 func TestSangriaDelNavegadorYCitaConParrafos(t *testing.T) {
+	t.Parallel()
 	const bq = `<blockquote style="margin: 0 0 0 40px; border: none; padding: 0px;">`
 	for html, sale := range map[string]map[BlobFormat]string{
 		bq + `<p>Uno</p><p style="margin-left: 20px">Dos</p></blockquote>`: {

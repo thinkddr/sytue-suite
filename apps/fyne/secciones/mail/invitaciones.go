@@ -28,7 +28,11 @@ func (x invitaciones) leer(ctx context.Context, id string) (invitacion.Invitacio
 		return invitacion.Invitacion{}, err
 	}
 	defer r.Close()
-	m, err := eml.LeerConLimite(ctx, r, eml.DefaultMessageByteLimit)
+	limite := int64(eml.DefaultMessageByteLimit)
+	if conLimite, ok := x.correo.(interface{ MessageByteLimit() int64 }); ok {
+		limite = conLimite.MessageByteLimit()
+	}
+	m, err := eml.LeerConLimite(ctx, r, limite)
 	if err != nil && len(m.Adjuntos) == 0 {
 		return invitacion.Invitacion{}, err
 	}

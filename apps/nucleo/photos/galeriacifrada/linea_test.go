@@ -37,6 +37,7 @@ func ids(l []ElementoLinea[delServidor]) string {
 // La regla de la web (`lineaMezclada.test.ts`): por fecha, y una cifrada solo entra
 // cuando la línea del servidor ya ha llegado hasta su fecha o ha terminado.
 func TestMezclarLineaPorFecha(t *testing.T) {
+	t.Parallel()
 	tomada := func(s delServidor) time.Time { return s.tomada }
 	servidor := []delServidor{{"s1", dia(2026, 5, 1)}, {"s2", dia(2025, 3, 1)}, {"s3", dia(2024, 8, 1)}}
 	cifradas := []Foto{cifradaDe("nueva", dia(2026, 9, 1)), cifradaDe("empate", dia(2025, 3, 1)), cifradaDe("media", dia(2024, 12, 1)), cifradaDe("vieja", dia(2019, 1, 1))}
@@ -65,6 +66,7 @@ func TestMezclarLineaPorFecha(t *testing.T) {
 }
 
 func TestBuscarCifradas(t *testing.T) {
+	t.Parallel()
 	fotos := []Foto{cifradaDe("Playa", dia(2025, 7, 1)), cifradaDe("monte", dia(2024, 1, 1))}
 	mes := func(t time.Time) string { return t.Format("January 2006") }
 	if got := Buscar(fotos, " PLAYA ", mes); len(got) != 1 || got[0].Fichero.ID != "Playa" {

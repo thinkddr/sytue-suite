@@ -991,6 +991,10 @@ func TestLasFilasDeLaTablaVanPEGADAS(t *testing.T) {
 // Es para MIRAR el resultado, que es lo único que caza un fallo que los números no
 // ven: un color que se compone al revés, un texto que se sale, una tesela sin glifo.
 func TestBancoVisual(t *testing.T) {
+	ruta := os.Getenv("SYTUE_CAPTURA")
+	if ruta == "" {
+		t.Skip("sin SYTUE_CAPTURA no hay banco visual que guardar")
+	}
 	filas := []string{"Ana Martínez", "Bruno Salas", "Chloé Nguyen"}
 	tb := NuevaTabla([]ColumnaTabla{
 		{Clave: "nombre", Rotulo: "Nombre", Ordenable: true},
@@ -1066,10 +1070,6 @@ func TestBancoVisual(t *testing.T) {
 	}
 
 	img := pintaA(t, 2, 1000, 500, objs...)
-	ruta := os.Getenv("SYTUE_CAPTURA")
-	if ruta == "" {
-		return
-	}
 	f, err := os.Create(ruta)
 	if err != nil {
 		t.Fatal(err)

@@ -395,7 +395,7 @@ func TestLasDescargasEnElMovil(t *testing.T) {
 	w2.SetPadded(false)
 	t.Cleanup(w2.Close)
 	w2.Resize(fyne.NewSize(360-2*tema.Espacio(4), 600))
-	guardar(t, "movil-gestionar-conversiones", w2.Canvas().Capture())
+	capturarCanvas(t, "movil-gestionar-conversiones", w2)
 	if fuera := desbordado(w2.Content(), 360-2*tema.Espacio(4)); fuera != "" {
 		t.Errorf("Gestionar se sale: %s", fuera)
 	}

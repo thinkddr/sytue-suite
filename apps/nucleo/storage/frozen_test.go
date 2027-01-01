@@ -11,6 +11,7 @@ func frozenBindingFixture() FrozenBinding {
 }
 
 func TestFrozenBindingKeepsEveryRoomAndDistinctImmutableFence(t *testing.T) {
+	t.Parallel()
 	original := frozenBindingFixture()
 	if !original.Valid() {
 		t.Fatal("valid fixture rejected")
@@ -48,6 +49,7 @@ func TestFrozenBindingKeepsEveryRoomAndDistinctImmutableFence(t *testing.T) {
 }
 
 func TestFrozenBindingAllowsAnotherReaderButNotAFenceOrScopeChange(t *testing.T) {
+	t.Parallel()
 	original := frozenBindingFixture()
 	for _, change := range []string{"device", "ordering", "fence", "tenant", "subject", "product", "target-room", "rooms"} {
 		t.Run(change, func(t *testing.T) {

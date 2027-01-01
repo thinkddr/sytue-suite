@@ -56,6 +56,7 @@ func nombresDe(ctx context.Context, t *testing.T, st *store.Store, id uuid.UUID)
 // con su mismo nombre, tiene que poder volver: revivir los dos chocaba con el índice y la
 // carpeta entera se quedaba en la papelera hasta purgarse.
 func TestRestaurarCarpetaDejaLoTiradoAntes(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, raiz := arbolDePrueba(t)
 	dir := carpeta(ctx, t, st, raiz, "Informes").ID
 	viejo := seedFile(ctx, t, st, dir, "a.txt", 1)
@@ -90,6 +91,7 @@ func TestRestaurarCarpetaDejaLoTiradoAntes(t *testing.T) {
 // Lo que se restaura con su carpeta en la papelera vuelve a la raíz: dentro de una
 // carpeta tirada no se vería, y se purgaba con ella.
 func TestRestaurarSinCarpetaVuelveALaRaiz(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, raiz := arbolDePrueba(t)
 	dir := carpeta(ctx, t, st, raiz, "Informes").ID
 	sub := carpeta(ctx, t, st, dir, "Sub").ID
@@ -125,6 +127,7 @@ func TestRestaurarSinCarpetaVuelveALaRaiz(t *testing.T) {
 // Mover una carpeta comprueba el destino como mover un fichero: viva y del ámbito. En una
 // tirada, o en la de otra persona, dejaba de verse sin estar en ninguna papelera.
 func TestMoverCarpetaPideUnDestinoVivoYPropio(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, raiz := arbolDePrueba(t)
 	mia, tirada := carpeta(ctx, t, st, raiz, "Mía").ID, carpeta(ctx, t, st, raiz, "Tirada").ID
 	if _, err := st.DeleteFolder(ctx, tirada); err != nil {
@@ -148,6 +151,7 @@ func TestMoverCarpetaPideUnDestinoVivoYPropio(t *testing.T) {
 // dos carpetas movidas cada una dentro de la otra. Pase lo que pase, nada queda vivo
 // dentro de lo tirado ni suelto de la raíz.
 func TestArbolConDosALaVez(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, raiz := arbolDePrueba(t)
 	aLaVez := func(a, b func()) {
 		var wg sync.WaitGroup

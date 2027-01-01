@@ -29,6 +29,7 @@ var htmlDelEditor = []struct{ nombre, html string }{
 }
 
 func TestSanearHTMLNoTocaLoQueElEditorEscribe(t *testing.T) {
+	t.Parallel()
 	for _, c := range htmlDelEditor {
 		if got := SanearHTML(c.html); got != c.html {
 			t.Errorf("%s: el saneador cambió contenido legítimo\n   era: %s\n queda: %s", c.nombre, c.html, got)
@@ -77,6 +78,7 @@ var htmlQueNoEntra = []struct{ nombre, entra, queda string }{
 }
 
 func TestSanearHTMLQuitaLoQueEjecuta(t *testing.T) {
+	t.Parallel()
 	for _, c := range htmlQueNoEntra {
 		got := SanearHTML(c.entra)
 		if got != c.queda {
@@ -92,6 +94,7 @@ func TestSanearHTMLQuitaLoQueEjecuta(t *testing.T) {
 // Una hoja lleva HTML en sus celdas y una presentación en el `html` de sus cajas; lo demás
 // del modelo no se toca. Un modelo sin nada que quitar sale idéntico.
 func TestSanearContenidoDeHojasYPresentaciones(t *testing.T) {
+	t.Parallel()
 	// Como en `hojaDeMuestra` (editor/dev/superficies-fixtures.ts), con formato en celdas.
 	hoja := `{"active":0,"sheets":[{"name":"Ventas","cells":{"A1":"<b>Mes</b>","B1":"<div style=\"text-align: right;\"><i>Unidades</i></div>","A2":"Ene","B2":"120","B3":"=SUM(B2:B2)","C3":"=IF(B2&lt;200,&quot;bajo&quot;,&quot;alto&quot;)","D3":"=A2&amp;B2"},"formats":{"B2":{"id":"thousands"}},"styles":{"A1":{"fill":"#d9e9f8"}},"freeze":{"cols":1,"rows":1},"charts":[{"id":"g1","type":"bar","range":"A1:B13","title":"Unidades <por> mes","x":700.5,"y":70}]},{"name":"Notas","cells":{}}]}`
 	// Como en `presentacionDeMuestra`, con patrón y diseño.
@@ -149,6 +152,7 @@ func TestSanearContenidoDeHojasYPresentaciones(t *testing.T) {
 // El almacén sanea los `set` de los tres registros de contenido, y solo esos; el valor
 // de un lote sin nada que quitar queda como llegó.
 func TestSanearOps(t *testing.T) {
+	t.Parallel()
 	set := func(clave, contenido string) Op {
 		return Op{Kind: OpSet, Key: clave, Value: jsonString(contenido)}
 	}
@@ -179,6 +183,7 @@ func TestSanearOps(t *testing.T) {
 // Lo guardado antes de sanear al guardar puede no estarlo: el HTML que se exporta —el
 // que se descarga y el que enseña un enlace público— sale saneado igualmente.
 func TestElHTMLExportadoSaleSaneado(t *testing.T) {
+	t.Parallel()
 	estado := func(clave, contenido string) *State {
 		st := NewState()
 		if _, err := st.Apply(Op{Kind: OpSet, Key: clave, Value: jsonString(contenido), Dot: Dot{Actor: "a", Counter: 1}, Lamport: 1}); err != nil {

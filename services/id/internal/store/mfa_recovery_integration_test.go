@@ -26,6 +26,7 @@ import (
 // prod), el secreto TOTP se guarda cifrado (sobre "encv1:", sin el texto plano) y
 // se descifra al leerlo.
 func TestTOTPSecretEncryptedAtRest(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	key := make([]byte, keycrypto.KeyLen)
 	if _, err := rand.Read(key); err != nil {
@@ -70,6 +71,7 @@ func TestTOTPSecretEncryptedAtRest(t *testing.T) {
 // uso (el segundo intento del mismo código no consume), el borrado y la
 // regeneración (invalida los anteriores).
 func TestRecoveryCodesLifecycle(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	u := seedUser(ctx, t, st, "rc@sytue.eu")
 

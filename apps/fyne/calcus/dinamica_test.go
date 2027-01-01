@@ -143,10 +143,10 @@ func TestElDialogoDeLaDinamicaCrea(t *testing.T) {
 			t.Fatal("con campos puestos, «Crear» sigue apagado")
 		}
 		if tam.Width == 1280 {
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		} else if d := os.Getenv("SYTUE_CAPTURA"); d != "" {
 			t.Setenv("SYTUE_CAPTURA", strings.TrimSuffix(d, ".png")+"-360.png")
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		}
 		crear.Tapped(nil)
 		if len(lz.Libro.Dinamicas()) != 1 || lz.Libro.HTML(4, 1) != "125" {

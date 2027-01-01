@@ -29,6 +29,12 @@ public final class TareaReglasPrueba {
         check(TareaReglas.CADA_MS >= 15L * 60 * 1000, "periodic interval below JobScheduler's minimum");
         check(TareaReglas.HOLGURA_MS < TareaReglas.CADA_MS, "flex must be shorter than the period");
         check(TareaReglas.CALMA_MS < TareaReglas.COMO_MUCHO_MS, "update delay must be under the max delay");
+
+        // El receptor rearma el disparador tras arranque o actualización de la app, nunca en otros intents.
+        check(TareaReglas.esAccionReinicio("android.intent.action.BOOT_COMPLETED"), "boot completed re-arms trigger");
+        check(TareaReglas.esAccionReinicio("android.intent.action.MY_PACKAGE_REPLACED"), "package update re-arms trigger");
+        check(!TareaReglas.esAccionReinicio(null), "null action is ignored");
+        check(!TareaReglas.esAccionReinicio("android.intent.action.AIRPLANE_MODE"), "unrelated action is ignored");
         System.out.println("TareaReglasPrueba: " + checks + " checks OK");
     }
 }

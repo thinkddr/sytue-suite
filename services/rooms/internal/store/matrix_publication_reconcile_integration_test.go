@@ -17,6 +17,7 @@ import (
 )
 
 func TestPublicationReconcilePagesRetainedRoutingWithoutCrossOwnerWrites(t *testing.T) {
+	t.Parallel()
 	first := enrolledPublicationFixture(t)
 	ctx := tenantCtx(first.scope.Tenant)
 	event, _ := reservedOriginFixture(t, first, "reconcile-first")

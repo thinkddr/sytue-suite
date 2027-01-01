@@ -52,6 +52,7 @@ func (e *entorno) filas(tabla string) []domain.Registro {
 
 // Un refresco solo toca lo que cambia: lo que sigue en el origen conserva su id.
 func TestRefrescoConservaLosRegistros(t *testing.T) {
+	t.Parallel()
 	for _, clave := range []string{"", "id"} {
 		t.Run("clave="+clave, func(t *testing.T) {
 			e := nuevo(t)
@@ -89,6 +90,7 @@ func TestRefrescoConservaLosRegistros(t *testing.T) {
 // Lo que se llena desde fuera no lo escribe nadie, por ninguna vía; desligada, vuelve a ser
 // una tabla como otra.
 func TestTablaAlimentadaNoSeEscribe(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	o, tb := e.alimentada(EntradaAlimentacion{}, pedidos([]any{1, "Ana", nil}))
 	reg := e.filas(tb.ID)[0]
@@ -113,6 +115,7 @@ func TestTablaAlimentadaNoSeEscribe(t *testing.T) {
 // Las fórmulas propias sobreviven y se recalculan; los enlaces de otras tablas se van con la
 // fila que ya no está; un campo borrado no vuelve y una columna nueva sí llega.
 func TestRefrescoConFormulasEnlacesYColumnas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	_, tb := e.alimentada(EntradaAlimentacion{KeyColumn: "id"}, pedidos([]any{1, "Ana", nil}, []any{2, "Bea", nil}))
 	doble, err := e.s.CrearCampo(e.ctx, ana, tb.ID, domain.EntradaCampo{Name: "Doble", Kind: domain.TipoFormula, Formula: "{" + tb.Fields[0].ID + "} * 2"})
@@ -151,6 +154,7 @@ func TestRefrescoConFormulasEnlacesYColumnas(t *testing.T) {
 // Un refresco que llega tarde no pisa al que lo retomó ni a una consulta recién cambiada; y
 // un fallo se anota y se reintenta solo si la tabla se actualiza sola.
 func TestArrendamientoYFallos(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	cada := 15
 	_, tb := e.alimentada(EntradaAlimentacion{RefreshMinutes: &cada}, pedidos([]any{1, "Ana", nil}))
@@ -207,6 +211,7 @@ func TestArrendamientoYFallos(t *testing.T) {
 
 // Los orígenes son del propietario y de su organización, y la credencial no sale en ninguna lectura.
 func TestOrigenesPermisos(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	o, tb := e.alimentada(EntradaAlimentacion{}, pedidos([]any{1, "Ana", nil}))
 	_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: domain.PrincipalUsuario, PrincipalID: "bea", Role: domain.RolEditor})

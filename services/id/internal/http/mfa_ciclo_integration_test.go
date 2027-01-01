@@ -31,6 +31,7 @@ import (
 var secretoEnrolado = []byte("0123456789abcdef01234567")
 
 func TestSegundoFactorRealAbreSesionQueAuthorizeAcepta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const clave = "Contrasena-De-Prueba-1"
 	u := l.mkUser(t, "ciclo-mfa@id.test", clave)

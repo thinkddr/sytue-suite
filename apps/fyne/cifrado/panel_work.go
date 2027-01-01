@@ -193,7 +193,7 @@ func (c *Panel) runWork(ctx context.Context, generation uint64, background bool,
 					if generation == c.generation && ctx.Err() == nil && c.workers.Load() == worker {
 						c.busy = false
 						c.acabarApertura()
-						c.fallo()
+						c.falloCon("trabajo", err)
 						c.pintar() //nolint:contextcheck // UI rendering retains future actions on the panel lifetime.
 					}
 				})

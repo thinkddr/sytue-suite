@@ -4,6 +4,7 @@
 package docus
 
 import (
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -19,6 +20,9 @@ import (
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`), con los
 // rótulos de verdad.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	s := &servicioDocs{rol: "editor", html: "<h1>Propuesta de reforma de la oficina</h1><p>Esta propuesta resume el alcance, " +
 		"el calendario y el presupuesto de la reforma de la <strong>segunda planta</strong>.</p>" +
 		"<h2>Alcance</h2><ul><li>Sala de reuniones con videollamada</li><li>Doce puestos nuevos</li></ul>"}

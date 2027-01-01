@@ -6,7 +6,6 @@ package mail
 import (
 	"image"
 	"strconv"
-	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -28,9 +27,20 @@ func srcDeParte(i int) string { return prefijoParte + strconv.Itoa(i) }
 
 const prefijoParte = "parte:"
 
-// esFotoEnLinea es la condición de `imagenesEnLinea` (cid.ts).
+// esFotoEnLinea es la condición de `imagenesEnLinea` (cid.ts): solo los tipos ráster que
+// el lector sabe pintar en línea (SVG, HEIC o TIFF se quedan en la lista de adjuntos).
 func esFotoEnLinea(a eml.Adjunto) bool {
-	return a.Inline && strings.HasPrefix(strings.ToLower(a.Tipo), "image/")
+	if !a.Inline {
+		return false
+	}
+	tipo, _ := eml.ParseContentType(a.Tipo)
+	switch tipo {
+	case "image/jpeg", "image/jpg", "image/pjpeg", "image/png", "image/x-png",
+		"image/gif", "image/webp", "image/avif", "image/bmp",
+		"image/x-icon", "image/vnd.microsoft.icon":
+		return true
+	}
+	return false
 }
 
 // fotos son las imágenes que van bajo el texto; las que no se puedan leer quedan, como

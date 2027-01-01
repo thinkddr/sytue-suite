@@ -25,6 +25,7 @@ func protegida(id, dentro string) string {
 // Una sección protegida va a Word como un control de contenido bloqueado y a ODF como una sección
 // protegida, y vuelve en su sitio y con su nombre. Quiénes pueden cambiarla no sale del documento.
 func TestSeccionesProtegidasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	for nombre, caso := range map[string]struct{ html, quiero, docx string }{
 		"en medio":     {html: `<p>a</p>` + protegida("firmas", `<p>b</p><p>c</p>`) + `<p>d</p>`, quiero: `a{firmas bc}d`},
 		"al principio": {html: protegida("s1", `<p>b</p>`) + `<p>d</p>`, quiero: `{s1 b}d`},
@@ -79,6 +80,7 @@ func TestSeccionesProtegidasIdaYVuelta(t *testing.T) {
 // Las columnas y las secciones protegidas no forman un árbol en Word: el corte de las columnas va en
 // su último párrafo, dentro del control de contenido.
 func TestSeccionesProtegidasConColumnas(t *testing.T) {
+	t.Parallel()
 	for html, quiero := range map[string]string{
 		`<p>a</p>` + dosColumnas + protegida("s", `<p>b</p>`) + `</div><p>c</p>`:                      `a[2 {s b}]c`,
 		`<p>a</p>` + dosColumnas + `<p>x</p>` + protegida("s", `<p>b</p>`) + `<p>y</p></div><p>c</p>`: `a[2 x{s b}y]c`,
@@ -106,6 +108,7 @@ func TestSeccionesProtegidasConColumnas(t *testing.T) {
 // Los controles bloqueados de un documento de Word también cierran su contenido; los que solo no se
 // pueden borrar, no.
 func TestSeccionesProtegidasDeWord(t *testing.T) {
+	t.Parallel()
 	sdt := func(bloqueo, dentro string) string {
 		if bloqueo != "" {
 			bloqueo = `<w:lock w:val="` + bloqueo + `"/>`
@@ -129,6 +132,7 @@ func TestSeccionesProtegidasDeWord(t *testing.T) {
 
 // El texto de una sección o de un índice de Writer se perdía entero.
 func TestOdtLeeSeccionesEIndices(t *testing.T) {
+	t.Parallel()
 	contenido := xmlHeader + `<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"><office:body><office:text>` +
 		`<text:p>a</text:p><text:section text:name="Sección1"><text:p>b</text:p><text:section text:name="x" text:protected="true"><text:p>c</text:p></text:section></text:section>` +
 		`<text:table-of-content><text:table-of-content-source><text:index-title-template>no</text:index-title-template></text:table-of-content-source><text:index-body><text:index-title><text:p>Índice</text:p></text:index-title><text:p><text:a xlink:href="#marca">d</text:a></text:p></text:index-body></text:table-of-content>` +

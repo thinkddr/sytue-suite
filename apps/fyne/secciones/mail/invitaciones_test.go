@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	mailUI "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
 )
 
 const correoInvitacion = "From: Luis <luis@ejemplo.eu>\r\nTo: ada@example.com\r\nMIME-Version: 1.0\r\n" +
@@ -43,5 +45,21 @@ func TestLaInvitacionDeFueraSeContestaPorCalendar(t *testing.T) {
 	if err != nil || !enviada || !pedida || p.token != tokenDeAda || json.Unmarshal([]byte(p.cuerpo), &cuerpo) != nil ||
 		cuerpo.Partstat != "TENTATIVE" || !strings.Contains(cuerpo.ICS, "UID:evento-1@ejemplo.eu") {
 		t.Errorf("la respuesta no llegó a Calendar con la sesión de la cuenta: %v %v %+v", enviada, err, p)
+	}
+}
+
+type servicioConLimite struct {
+	mailUI.Servicio
+	limite int64
+}
+
+func (s servicioConLimite) MessageByteLimit() int64 { return s.limite }
+
+func TestInvitacionRespetaMessageByteLimit(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	m.red.poner("mail", "GET /api/v1/messages/m1/raw", strings.ReplaceAll(correoInvitacion, "METODO", "REQUEST"))
+	inv := invitaciones{correo: servicioConLimite{Servicio: m.buzon.S, limite: 32}}
+	if _, ok, err := inv.LeerInvitacion(t.Context(), "m1"); ok || err == nil {
+		t.Fatalf("con MessageByteLimit=32 no respetó el tope: ok=%v err=%v", ok, err)
 	}
 }

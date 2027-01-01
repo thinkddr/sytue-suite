@@ -11,8 +11,14 @@ package altavoz
 
 /*
 #cgo LDFLAGS: -framework AudioToolbox -framework CoreAudio
+#cgo ios CFLAGS: -x objective-c
+#cgo ios LDFLAGS: -framework AVFoundation
+#include <TargetConditionals.h>
 #include <AudioToolbox/AudioToolbox.h>
 #include <stdlib.h>
+#if TARGET_OS_IPHONE
+#import <AVFoundation/AVFoundation.h>
+#endif
 
 extern void sytueVozEntrada(int16_t *pcm, int n);
 extern void sytueVozSalida(int16_t *pcm, int n);
@@ -46,6 +52,14 @@ static OSStatus sytueVozAbrir(void) {
 	// Una sola: abrir encima pisaba sytueAU y sytueBuf con la primera aún sonando, y su
 	// retrollamada grababa en un búfer ya liberado.
 	if (sytueAU != NULL) return -2;
+#if TARGET_OS_IPHONE
+	@autoreleasepool {
+		AVAudioSession *s = [AVAudioSession sharedInstance];
+		AVAudioSessionCategoryOptions opts = AVAudioSessionCategoryOptionAllowBluetooth | AVAudioSessionCategoryOptionDefaultToSpeaker;
+		[s setCategory:AVAudioSessionCategoryPlayAndRecord mode:AVAudioSessionModeVoiceChat options:opts error:nil];
+		[s setActive:YES error:nil];
+	}
+#endif
 	AudioComponentDescription d = {kAudioUnitType_Output, kAudioUnitSubType_VoiceProcessingIO,
 		kAudioUnitManufacturer_Apple, 0, 0};
 	AudioComponent c = AudioComponentFindNext(NULL, &d);
@@ -93,6 +107,11 @@ static void sytueVozCerrar(void) {
 	free(sytueBuf);
 	sytueBuf = NULL;
 	sytueBufCap = 0;
+#if TARGET_OS_IPHONE
+	@autoreleasepool {
+		[[AVAudioSession sharedInstance] setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:nil];
+	}
+#endif
 }
 */
 import "C"

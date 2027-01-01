@@ -156,7 +156,8 @@ const claveDeMiniatura = (f: FotoDeGaleria): string => `${f.id}:${f.entrada.mini
 class ColaMiniaturas {
   private readonly pedidas = new Set<string>();
   private readonly cola: FotoDeGaleria[] = [];
-  private corriendo = false;
+  private activos = 0;
+  private static readonly carriles = 4;
   constructor(
     private readonly galeria: GaleriaCifrada,
     private readonly miniaturas: MiniaturasCifradas,
@@ -178,11 +179,12 @@ class ColaMiniaturas {
       this.pedidas.add(clave);
       this.cola.push(f);
     }
-    if (this.corriendo) return;
-    this.corriendo = true;
-    void this.correr().finally(() => {
-      this.corriendo = false;
-    });
+    while (this.activos < ColaMiniaturas.carriles && this.cola.length > 0) {
+      this.activos++;
+      void this.correr().finally(() => {
+        this.activos--;
+      });
+    }
   }
 
   private async correr(): Promise<void> {

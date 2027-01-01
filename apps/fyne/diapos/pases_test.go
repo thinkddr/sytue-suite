@@ -148,7 +148,7 @@ func TestDialogoDePases(t *testing.T) {
 	if r := rotuloEnfocado(t, w); r != e.t("common.moveDown")+": "+d.numero(3) {
 		t.Errorf("ya arriba, el foco está en %q", r)
 	}
-	guarda(t, "diapos-pases.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-pases.png", w.Canvas())
 	pulsar("action.removeItem", 1)
 	if r := rotuloEnfocado(t, w); r != e.t("action.removeItem")+": "+d.numero(1) {
 		t.Errorf("tras quitar, el foco está en %q", r)
@@ -184,7 +184,7 @@ func TestPaseEnsayadoYConCast(t *testing.T) {
 	e.pases.dlg.Cerrar()
 	e.Cast = &Cast{Cliente: api.NewCast("http://127.0.0.1:0", nil, nil), DocID: "d1"}
 	e.AbrirPases()
-	guarda(t, "diapos-pases-mas.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-pases-mas.png", w.Canvas())
 	cast := e.pases.mas[1]
 	if cast.Texto != e.t("slides.cast.present") || cast.Inerte {
 		t.Errorf("el segundo botón es %q, inerte %v", cast.Texto, cast.Inerte)
@@ -238,7 +238,7 @@ func TestDialogoDePasesEnElTelefono(t *testing.T) {
 	w.Resize(fyne.NewSize(390, 740))
 	e.m.PonerPases([]Pase{{ID: "p", Nombre: "Corta", Diapos: []string{"b", "a", "d"}}})
 	e.AbrirPases()
-	guarda(t, "diapos-pases-movil.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-pases-movil.png", w.Canvas())
 	cols := e.pases.columnas.Objects
 	if len(cols) != 2 || cols[1].Position().Y <= cols[0].Position().Y || cols[0].Position().X != cols[1].Position().X {
 		t.Errorf("no van apiladas: %v", fmt.Sprint(cols[0].Position(), cols[1].Position()))

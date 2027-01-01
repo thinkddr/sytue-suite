@@ -18,6 +18,7 @@ import (
 // Suspender una activa con Rooms caído sigue siendo 503
 // (TestPlatformSuspenderConRoomsCaidoDiceLaCausa).
 func TestPlatformEliminarUnaSuspendidaConRoomsCaido(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	solo := pimActor(t, l, "unico-eliminar@id.test")

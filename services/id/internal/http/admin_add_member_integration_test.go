@@ -41,6 +41,7 @@ func mensajeError(out map[string]any) string {
 // entrada. Marta ya existe en `acme`; el owner de `globex` la añade allí como
 // member SIN crear una cuenta nueva: la misma identidad en dos organizaciones.
 func TestOrgMembers_AddExistingUserToSecondOrg(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, _ := l.seedOrgAdmin(t, "acme")
 	orgB, _ := l.seedOrgAdmin(t, "globex")
@@ -95,6 +96,7 @@ func TestOrgMembers_AddExistingUserToSecondOrg(t *testing.T) {
 // ser admin en otra organización no autoriza aquí, y un admin no se fabrica un
 // owner. Los dos rechazos son 403 CON mensaje distinto.
 func TestOrgMembers_AddMemberAuthz(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminA := l.seedOrgAdmin(t, "acme")
 	orgB, adminB := l.seedOrgAdmin(t, "globex")

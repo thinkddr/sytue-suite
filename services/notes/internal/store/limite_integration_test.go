@@ -24,6 +24,7 @@ import (
 )
 
 func TestElLimitePublicoSeComparteEntreReplicas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 
 	// Dos limitadores sobre el MISMO Postgres: dos réplicas del servicio. Con la
@@ -61,6 +62,7 @@ func TestElLimitePublicoSeComparteEntreReplicas(t *testing.T) {
 // Y el presupuesto es POR CLIENTE: agotar el de una IP no puede dejar fuera al
 // resto, que sería una denegación de servicio trivial contra un cuaderno público.
 func TestElLimitePublicoNoMezclaClientes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	lim := pg.NewRateLimiter(h.Pool, pg.RateLimiterConfig{PerSecond: 0.0001, Burst: 2})
 	ctx := t.Context()

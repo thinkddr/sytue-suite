@@ -568,10 +568,8 @@ func (l *Lista) filaERP(v tema.Variante, res tablaResuelta, f int) fyne.CanvasOb
 		}
 	})
 	fila.Marcada = l.Marcadas[r.ID]
-	fila.AlMarcar = func() {
-		if l.AlMarcar != nil {
-			l.AlMarcar(r.ID)
-		}
+	if l.AlMarcar != nil {
+		fila.AlMarcar = func() { l.AlMarcar(r.ID) }
 	}
 	lay := &filaCeldas{anchos: res.anchos}
 	hijos := []fyne.CanvasObject{fila}
@@ -733,6 +731,9 @@ func (f *FilaERP) TappedSecondary(*fyne.PointEvent) {
 		f.AlMarcar()
 	}
 }
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la fila selecciona el registro.
+func (f *FilaERP) MantenerDisponible() bool { return f.AlMarcar != nil }
 
 // NuevaFilaERP crea el fondo de una fila.
 func NuevaFilaERP(nombre string, alPulsar func()) *FilaERP {

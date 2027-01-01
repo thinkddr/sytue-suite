@@ -84,3 +84,64 @@ func TestCompilerModulesAreAllowlistedLazyAndDigestBound(t *testing.T) {
 		t.Fatal("PDF artifact is not pinned", w.Code)
 	}
 }
+
+func TestCompilerAssetsSupportsETag304(t *testing.T) {
+	files := fstest.MapFS{
+		"core/core.wasm":    &fstest.MapFile{Data: []byte("core-artifact")},
+		"core/wasm_exec.js": &fstest.MapFile{Data: []byte("runtime")},
+	}
+	a := NewCompilerAssets(files, map[string]string{"core": "core"})
+
+	req := httptest.NewRequest(http.MethodGet, "http://fixture.test/api/client-core/manifest.json", http.NoBody)
+	w := httptest.NewRecorder()
+	a.Serve(w, req, "manifest.json")
+	if w.Code != http.StatusOK {
+		t.Fatalf("manifest status = %d", w.Code)
+	}
+	manifestETag := w.Header().Get("ETag")
+	if manifestETag == "" || w.Header().Get("Cache-Control") != "no-cache" {
+		t.Fatalf("manifest headers: ETag=%q Cache-Control=%q", manifestETag, w.Header().Get("Cache-Control"))
+	}
+	var manifest struct {
+		Wasm string `json:"wasm_sha256"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &manifest); err != nil {
+		t.Fatal(err)
+	}
+
+	// Matching If-None-Match (exact, weak, and list) returns 304 without body.
+	for _, inm := range []string{manifestETag, "W/" + manifestETag, `"other", ` + manifestETag} {
+		req304 := httptest.NewRequest(http.MethodGet, "http://fixture.test/api/client-core/manifest.json", http.NoBody)
+		req304.Header.Set("If-None-Match", inm)
+		w304 := httptest.NewRecorder()
+		a.Serve(w304, req304, "manifest.json")
+		if w304.Code != http.StatusNotModified || w304.Body.Len() != 0 {
+			t.Fatalf("manifest inm=%q: status=%d body=%d", inm, w304.Code, w304.Body.Len())
+		}
+	}
+
+	// Mismatched If-None-Match returns 200 with full body.
+	reqMiss := httptest.NewRequest(http.MethodGet, "http://fixture.test/api/client-core/manifest.json", http.NoBody)
+	reqMiss.Header.Set("If-None-Match", `"stale"`)
+	wMiss := httptest.NewRecorder()
+	a.Serve(wMiss, reqMiss, "manifest.json")
+	if wMiss.Code != http.StatusOK || wMiss.Body.Len() == 0 {
+		t.Fatalf("manifest mismatch: status=%d body=%d", wMiss.Code, wMiss.Body.Len())
+	}
+
+	// Artifact also supports If-None-Match -> 304.
+	reqArt := httptest.NewRequest(http.MethodGet, "http://fixture.test/api/client-core/core.wasm?sha256="+manifest.Wasm, http.NoBody)
+	wArt := httptest.NewRecorder()
+	a.Serve(wArt, reqArt, "core.wasm")
+	artETag := wArt.Header().Get("ETag")
+	if wArt.Code != http.StatusOK || artETag == "" {
+		t.Fatalf("artifact: status=%d ETag=%q", wArt.Code, artETag)
+	}
+	reqArt304 := httptest.NewRequest(http.MethodGet, "http://fixture.test/api/client-core/core.wasm?sha256="+manifest.Wasm, http.NoBody)
+	reqArt304.Header.Set("If-None-Match", artETag)
+	wArt304 := httptest.NewRecorder()
+	a.Serve(wArt304, reqArt304, "core.wasm")
+	if wArt304.Code != http.StatusNotModified || wArt304.Body.Len() != 0 {
+		t.Fatalf("artifact 304: status=%d body=%d", wArt304.Code, wArt304.Body.Len())
+	}
+}

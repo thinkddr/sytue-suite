@@ -58,8 +58,9 @@ type estadoCopia struct {
 	fallo error
 	// subidas son las de las rondas que se quedaron en pausa, para decirlas al acabar.
 	subidas int
-	// reloj es el de las rondas con la app abierta.
-	reloj *time.Ticker
+	// reloj es el de las rondas con la app abierta; pararCopia lo detiene al cerrar.
+	reloj      *time.Ticker
+	pararCopia chan struct{}
 	// dialogo y texto son el diálogo de la copia, si está abierto, y su línea de estado.
 	dialogo *ui.Dialogo
 	texto   *ui.Parrafo
@@ -85,10 +86,17 @@ func (a *App) iniciarCopia() {
 		return
 	}
 	a.cop.reloj = time.NewTicker(CadaRondaCopia)
+	parar := make(chan struct{})
+	a.cop.pararCopia = parar
 	reloj := a.cop.reloj
 	go func() {
-		for range reloj.C {
-			fyne.Do(a.rondaCopia)
+		for {
+			select {
+			case <-parar:
+				return
+			case <-reloj.C:
+				fyne.Do(a.rondaCopia)
+			}
 		}
 	}()
 	a.rondaCopia()

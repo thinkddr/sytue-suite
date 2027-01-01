@@ -94,9 +94,9 @@ func TestElHubMovilConservaLaPaletaDeLaWeb(t *testing.T) {
 				}
 			}
 			desplaza.ScrollToTop()
-			guardar(t, w.Canvas().Capture(), fmt.Sprintf("hub-paleta-%s-%g-inicio", modo, ancho))
+			capturarCanvas(t, w, fmt.Sprintf("hub-paleta-%s-%g-inicio", modo, ancho))
 			desplaza.ScrollToBottom()
-			guardar(t, w.Canvas().Capture(), fmt.Sprintf("hub-paleta-%s-%g-tarjetas", modo, ancho))
+			capturarCanvas(t, w, fmt.Sprintf("hub-paleta-%s-%g-tarjetas", modo, ancho))
 			t.Logf("%s ancho=%g: papel=%v superficie=%v texto=%v", modo, ancho,
 				tema.Color("bg", v), tema.Color("surface", v), tema.Color("text", v))
 		}

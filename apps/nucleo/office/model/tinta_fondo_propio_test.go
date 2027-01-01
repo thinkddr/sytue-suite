@@ -11,6 +11,7 @@ import (
 // TestTintaSobreFondoPropio: con fondo propio, la tinta del tema se queda si se lee (3:1);
 // si no, y el fondo del tema se lee mejor, el par se invierte. Sin fondo propio no cambia.
 func TestTintaSobreFondoPropio(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre, fondo, temaFondo, tinta, quiero string
 	}{
@@ -44,6 +45,7 @@ const presentacionInvertida = `{"theme":"carbon","slides":[` +
 // del esquema; la diapositiva de fondo claro lo invierte con su overrideClrMapping, y la
 // otra sigue el patrón.
 func TestPptxInvierteLosColoresDeLaDiapositivaConFondoClaro(t *testing.T) {
+	t.Parallel()
 	parts := zipParts(t, exportarPptx(t, presentacionInvertida))
 	mustContain(t, "slide1.xml", parts["ppt/slides/slide1.xml"], `<a:overrideClrMapping bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2"`)
 	mustContain(t, "slide2.xml", parts["ppt/slides/slide2.xml"], `<a:masterClrMapping/>`)
@@ -56,6 +58,7 @@ func TestPptxInvierteLosColoresDeLaDiapositivaConFondoClaro(t *testing.T) {
 // «standard»; las cajas y los conectores de la diapositiva de fondo claro cuelgan de uno
 // con la tinta invertida.
 func TestOdpTintaInvertidaEnLaDiapositivaConFondoClaro(t *testing.T) {
+	t.Parallel()
 	parts := zipParts(t, exportarOdp(t, presentacionInvertida))
 	estilos, contenido := parts["styles.xml"], parts["content.xml"]
 	mustContain(t, "styles.xml", estilos, `<style:style style:name="Sytue_20_tinta_20_invertida" style:family="graphic" style:parent-style-name="standard">`+
@@ -90,6 +93,7 @@ func tras(t *testing.T, s, sep string) (antes, despues string) {
 // TestMiniaturaEscribeConLaTintaQueSeLee: la miniatura de Drive escribe el título de la
 // diapositiva clara en oscuro, no en el blanco del tema que no se ve.
 func TestMiniaturaEscribeConLaTintaQueSeLee(t *testing.T) {
+	t.Parallel()
 	img := miniaturaDe(t, KindPresentation, presentacionInvertida)
 	oscuros := 0
 	for y := 13; y < 94; y++ {

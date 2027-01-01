@@ -15,6 +15,7 @@ import (
 // (vacío, texto, error, rango, número enorme, negativo) con la red de evalCell QUITADA,
 // para que un pánico se vea. El tope de tiempo caza los bucles sin acotar.
 func TestNingunaFuncionEntraEnPanicoNiSeCuelga(t *testing.T) {
+	t.Parallel()
 	sinRed = true
 	defer func() { sinRed = false }()
 	molestos := []string{`1`, `-1.5`, `0`, `"x"`, `""`, `TRUE`, `1E+300`, `A1:B2`, `1/0`, `C9`}
@@ -57,6 +58,7 @@ func TestNingunaFuncionEntraEnPanicoNiSeCuelga(t *testing.T) {
 
 // Las que el parser o el motor resuelven sin pasar por el registro.
 func TestLetLambdaYNombres(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	casos := map[string]Value{
 		`=LET(x, 2, y, x*3, x+y)`:                    8.0,
@@ -90,6 +92,7 @@ func TestLetLambdaYNombres(t *testing.T) {
 
 // Un nombre de hoja solo existe en su hoja y allí tapa al del libro (`defineName(…, true)`).
 func TestNombreDeHoja(t *testing.T) {
+	t.Parallel()
 	e := New(Options{Sheets: []string{"Hoja1", "Hoja2"}})
 	if !e.DefineName("Tasa", "0.21", "") || !e.DefineSheetName("Tasa", "0.1", "Hoja2") || e.DefineSheetName("Tasa", "1", "NoExiste") {
 		t.Fatal("DefineSheetName acepta o rechaza lo que no debe")

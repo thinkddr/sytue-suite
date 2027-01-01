@@ -44,25 +44,45 @@ import (
 // # Con el Drive en la bóveda (ADR 0086)
 //
 // Con el Drive de la persona en la bóveda post-cuántica, las fotos se suben cifradas al
-// Drive privado, y para eso hay que abrir la bóveda. La clave de desbloqueo es la de
-// Sytue ID: va con la sesión en el almacén seguro del sistema (Keystore, Keychain) y la
-// lee la puerta de la bóveda (cifrado.PuertaBoveda) de la App viva, que es quien sabe
-// abrirla con su diario y sus arrendamientos. Así que:
+// Drive privado, y para eso hay que abrir la bóveda existente. La clave de desbloqueo es
+// la de Sytue ID: va con la sesión en el almacén seguro del sistema (Keystore, Keychain,
+// Secret Service, Credential Manager) y nunca se copia ni se guarda en ningún otro sitio.
 //
-//   - **Con la App de esta cuenta viva** (el proceso de Android abierto, o la tarea de
-//     refresco de iOS) y la clave en el dispositivo ([App.ClaveEnDispositivo]), la ronda
-//     le pide abrir el Drive cifrado por esa misma puerta (sin nadie mirando no hay nada
-//     que preguntar: si la clave no abre, la puerta se queda esperando a la persona) y
-//     sube cifrado en cuanto está abierto, dentro del plazo de la tarea.
-//   - **Sin la App viva** (Android despertando solo la biblioteca) no se abre nada: abrir
-//     la bóveda sin la Suite sería una segunda forma de manejar sus claves, fuera de la
-//     puerta, y la clave nunca se copia ni se guarda en ningún otro sitio. La ronda no
-//     sube nada, dice al sistema que no hay cambios y, si hay fotos esperando, AVISA una
-//     vez al día («Abre Sytue Fotos para terminar la copia cifrada»): esperar en silencio
-//     dejaba fotos sin copia sin que nadie lo supiera. Al abrir la app, la copia sigue en
-//     cuanto el Drive cifrado está abierto ([App.DriveCifradoAbierto]).
+//   - **Con la App de esta cuenta ya abierta y su Drive cifrado abierto**, la ronda en
+//     segundo plano lo reutiliza al momento (sin abrir una segunda bóveda ni tocar la UI).
+//   - **Sin Drive cifrado abierto** (app cerrada en Android, lanzamiento sin escena en
+//     iOS, tarea programada en macOS/Linux/Windows, o app en segundo plano sin haber
+//     abierto Drive), el abridor registrado por `secciones/photos` ([RegistrarDriveFondo])
+//     abre la bóveda existente sin ventana ni interfaz usando exactamente los mismos
+//     controles que la app abierta: testigo de trabajo, arrendamiento compartido, HTTP
+//     vinculado a ese testigo, diario cifrado de la bóveda, `pqvault.Open` con
+//     `ExistingOnly: true` y la clave de desbloqueo borrada al terminar, y repositorio
+//     Drive con `DirectImport: false` (nunca crea, vacía ni congela nada). Al acabar la
+//     ronda se cierra la bóveda y se borran sus claves de memoria.
+//   - **Sin la clave en el dispositivo, con otra clave o con la bóveda aún sin migrar**,
+//     no se sube nada al Drive del servidor (que respondería 409) y, si hay fotos
+//     esperando, AVISA una vez al día («Abre Sytue Fotos para terminar la copia cifrada»).
+//     Al abrir la app y desbloquear Drive, la copia sigue al momento ([App.DriveCifradoAbierto]).
 
 func init() { sesion.RegistrarTareaEnFondo("photos", copiaEnFondo) }
+
+// AbridorDriveFondo abre el Drive cifrado de la bóveda para una ronda en segundo plano
+// sin interfaz y devuelve su cliente y con qué cerrarlo al acabar la ronda. Devuelve
+// [ErrCopiaEsperaBoveda] cuando no hay clave en el dispositivo, la clave no abre o la
+// bóveda aún no está lista.
+type AbridorDriveFondo func(ctx context.Context, f sesion.EnFondo, scope storage.Scope) (drive *api.Drive, cerrar func(), err error)
+
+var driveFondo atomic.Pointer[AbridorDriveFondo]
+
+// RegistrarDriveFondo registra el abridor sin ventana del Drive cifrado (lo llama el
+// `init` de `secciones/photos` para mantener `apps/photos` libre de `cifrado`/`mautrix`).
+func RegistrarDriveFondo(f AbridorDriveFondo) {
+	if f == nil {
+		driveFondo.Store(nil)
+		return
+	}
+	driveFondo.Store(&f)
+}
 
 // galeriaFondo y rutaFondo son las de verdad; las pruebas las cambian.
 var (
@@ -85,7 +105,8 @@ func copiaEnFondo(ctx context.Context, f sesion.EnFondo) sesion.Resultado {
 	if !c.Ajustes().Activa {
 		return sesion.SinCambios
 	}
-	d, err := destinoEnFondo(ctx, f)
+	d, cerrar, err := destinoEnFondo(ctx, f)
+	defer cerrar()
 	if errors.Is(err, ErrCopiaEsperaBoveda) {
 		if avisar, _ := c.EsperaBoveda(ctx, f.Cuenta); avisar {
 			avisoEsperaBoveda()
@@ -102,27 +123,27 @@ func copiaEnFondo(ctx context.Context, f sesion.EnFondo) sesion.Resultado {
 	return resultadoDeCopia(p, err)
 }
 
-// ErrCopiaEsperaBoveda: el Drive de la persona está en la bóveda (ADR 0086) y este
-// proceso no la tiene abierta. La ronda no sube nada al Drive del servidor —que lo
-// rechazaría con 409 una y otra vez— y lo deja para la copia con la app abierta, que
-// sí sube cifrado (o para una ronda en fondo con la app viva y el Drive desbloqueado).
+// ErrCopiaEsperaBoveda: el Drive de la persona está en la bóveda (ADR 0086) y no se ha
+// podido abrir en segundo plano (sin clave en el dispositivo, clave distinta o bóveda sin
+// recibo de migración). La ronda no sube nada al Drive del servidor —que lo rechazaría
+// con 409 una y otra vez— y lo deja para cuando la persona abra la app y desbloquee Drive.
 var ErrCopiaEsperaBoveda = errors.New("photos: la copia espera a que se abra el Drive cifrado")
 
-// appEnFondo es la App de este proceso que sabe abrir el Drive de la bóveda (la
-// registra CambiarSesion). Con la app viva (Android con el proceso abierto, o la
-// tarea de refresco de iOS), la ronda en fondo sube cifrado por ella.
+// appEnFondo es la App de este proceso que sabe reutilizar el Drive de la bóveda si ya
+// está abierto (la registra CambiarSesion).
 var appEnFondo atomic.Pointer[App]
 
 // destinoEnFondo es a dónde sube la ronda en fondo: el Drive del servidor mientras su
-// fuente siga en `legacy`; con el Drive en la bóveda, el Drive privado de la App viva
-// de esta misma cuenta, abierto por su puerta si la clave está en el dispositivo
-// ([App.driveCifradoEnFondo]), y si no, [ErrCopiaEsperaBoveda] sin tocar nada.
-func destinoEnFondo(ctx context.Context, f sesion.EnFondo) (*destinoDrive, error) {
+// fuente siga en `legacy`; con el Drive en la bóveda, el Drive privado ya abierto de la
+// App viva, o abierto sin ventana con el testigo de trabajo y la clave del dispositivo
+// ([RegistrarDriveFondo]); si no, [ErrCopiaEsperaBoveda] sin tocar nada.
+func destinoEnFondo(ctx context.Context, f sesion.EnFondo) (*destinoDrive, func(), error) {
+	nada := func() {}
 	servidor := api.NewDrive(f.URL("drive"), f.Sesion, nil)
 	fotos := api.NewPhotos(f.URL("photos"), f.Sesion, nil)
 	scope, ok := scopeDeCuenta(f.Cuenta)
 	if !ok {
-		return nuevoDestinoDrive(servidor, fotos), nil
+		return nuevoDestinoDrive(servidor, fotos), nada, nil
 	}
 	c, fin := ctxCorto(ctx)
 	state, err := servidor.PrivateStorageState(c, scope)
@@ -130,16 +151,51 @@ func destinoEnFondo(ctx context.Context, f sesion.EnFondo) (*destinoDrive, error
 	if err != nil || state.Mode == "legacy" {
 		// Sin saberlo (un servidor anterior, sin red), como siempre: la ronda
 		// cuenta sus fallos y los reintenta.
-		return nuevoDestinoDrive(servidor, fotos), nil //nolint:nilerr // ver arriba
+		return nuevoDestinoDrive(servidor, fotos), nada, nil //nolint:nilerr // ver arriba
 	}
-	if a := appEnFondo.Load(); a != nil && a.GaleriaCifrada != nil {
-		if cuenta, _ := a.cuenta.Load().(string); cuenta == f.Cuenta {
-			if privado := a.driveCifradoEnFondo(ctx); privado != nil {
-				return nuevoDestinoDrive(privado, fotos), nil
-			}
+	return destinoBovedaEnFondo(ctx, f, scope, fotos)
+}
+
+func destinoBovedaEnFondo(ctx context.Context, f sesion.EnFondo, scope storage.Scope, fotos *api.Photos) (*destinoDrive, func(), error) {
+	nada := func() {}
+	a := appEnFondo.Load()
+	mismaApp := a != nil && a.GaleriaCifrada != nil
+	if mismaApp {
+		if cuenta, _ := a.cuenta.Load().(string); cuenta != f.Cuenta {
+			mismaApp = false
 		}
 	}
-	return nil, ErrCopiaEsperaBoveda
+	// 1. Si el Drive cifrado de esta cuenta ya está abierto en la App viva, reutilizarlo sin
+	//    abrir una segunda bóveda ni tocar la interfaz.
+	if mismaApp {
+		if privado, err := a.GaleriaCifrada(ctx, false); err == nil && privado != nil {
+			return nuevoDestinoDrive(privado, fotos), nada, nil
+		}
+	}
+	// 2. Abrir la bóveda existente en segundo plano, sin ventana ni interfaz, con el testigo
+	//    de trabajo, el arrendamiento, el diario cifrado y la clave del dispositivo.
+	if abrir := driveFondo.Load(); abrir != nil && *abrir != nil {
+		privado, cerrar, err := (*abrir)(ctx, f, scope)
+		if err == nil && privado != nil {
+			if cerrar == nil {
+				cerrar = nada
+			}
+			return nuevoDestinoDrive(privado, fotos), cerrar, nil
+		}
+		if err != nil && !errors.Is(err, ErrCopiaEsperaBoveda) {
+			return nil, nada, err
+		}
+		if !mismaApp || f.Auth != nil {
+			return nil, nada, ErrCopiaEsperaBoveda
+		}
+	}
+	// 3. Respaldo (pruebas unitarias sin abridor registrado): la puerta de la App viva.
+	if mismaApp {
+		if privado := a.driveCifradoEnFondo(ctx); privado != nil {
+			return nuevoDestinoDrive(privado, fotos), nada, nil
+		}
+	}
+	return nil, nada, ErrCopiaEsperaBoveda
 }
 
 // Lo que la ronda en fondo espera a que la puerta abra el Drive cifrado: dentro del

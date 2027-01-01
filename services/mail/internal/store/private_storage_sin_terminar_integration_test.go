@@ -21,6 +21,7 @@ import (
 // enviado, lo rebotado y lo cancelado no; lo que estaba en la cola, retenido o
 // reintentándose, sí. Y solo de la captura de su dueño y de la época congelada.
 func TestPrivateMailSinTerminarDeLaCaptura(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-sin-terminar")

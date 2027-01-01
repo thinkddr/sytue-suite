@@ -153,6 +153,8 @@ type Mes struct {
 	// arr es el arrastre en curso y renderer, donde están las celdas que resalta.
 	arr      *arrastreMes
 	renderer *mesRenderer
+	// trans anima la entrada direccional al cambiar de mes (transicionmes.go).
+	trans transicionMes
 	// disp es el último reparto (`disponer`) y dispDe, de qué: MinSize lo pide en cada
 	// colocación, y repartir otra vez los eventos de las seis semanas era casi la mitad
 	// de lo que asignaba un repintado del mes.
@@ -421,10 +423,32 @@ func (m *Mes) MinSize() fyne.Size {
 	return fyne.NewSize(0, AltoDiasSemana+tema.Borde+6*alto)
 }
 
+// iniciarTransicion arranca el deslizamiento direccional al cambiar de mes.
+func (m *Mes) iniciarTransicion(dir int) {
+	m.trans.iniciar(dir, DesplazamientoMes, func() {
+		if r := m.renderer; r != nil {
+			r.colocarCuerpo(m.Size())
+			canvas.Refresh(m)
+		}
+	})
+}
+
+// pararTransicion detiene una transición en curso y deja el mes en su sitio.
+func (m *Mes) pararTransicion() {
+	estaba := m.trans.enCurso()
+	m.trans.parar()
+	if estaba && m.renderer != nil {
+		m.renderer.colocarCuerpo(m.Size())
+		canvas.Refresh(m)
+	}
+}
+
 // CreateRenderer construye la fila de nombres, las 42 celdas y las barras.
 func (m *Mes) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
-	r := &mesRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v)), alto: AltoSemana(m.Size().Height)}
+	velo := canvas.NewRectangle(color.NRGBA{})
+	velo.Hide()
+	r := &mesRenderer{m: m, fondo: canvas.NewRectangle(tema.Color("surface", v)), velo: velo, alto: AltoSemana(m.Size().Height)}
 	m.renderer = r
 	r.rehacer(v)
 	return r
@@ -444,6 +468,7 @@ type mesRenderer struct {
 	celdas   []*celdaMes
 	barras   [][]*barraEvento  // por semana, las barras visibles
 	semanas  []*pastillaSemana // el número de cada semana, si se pide
+	velo     *canvas.Rectangle // velo del color de superficie para fundir el cambio de mes
 	objetos  []fyne.CanvasObject
 }
 
@@ -548,6 +573,7 @@ func (r *mesRenderer) rehacer(v tema.Variante) {
 			r.objetos = append(r.objetos, ps)
 		}
 	}
+	r.objetos = append(r.objetos, r.velo)
 }
 
 // rotuloEvento es el título, o «(sin título)» si no lo tiene.
@@ -568,9 +594,17 @@ func (m *Mes) nombreBarra(t Tramo[Ocurrencia]) string {
 	return conRechazo(n, t.Item, m.Rechazado)
 }
 
+// IsClip recorta el deslizamiento horizontal del cambio de mes (`overflow-x-clip`).
+func (r *mesRenderer) IsClip() {}
+
 func (r *mesRenderer) MinSize() fyne.Size           { return r.m.MinSize() }
 func (r *mesRenderer) Objects() []fyne.CanvasObject { return r.objetos }
-func (r *mesRenderer) Destroy()                     {}
+func (r *mesRenderer) Destroy() {
+	r.m.trans.parar()
+	if r.m.renderer == r {
+		r.m.renderer = nil
+	}
+}
 
 // Layout coloca la fila de nombres, las seis semanas y sus barras. Si con el alto
 // nuevo caben otros carriles, antes rehace la rejilla (42 celdas, baratas).
@@ -601,15 +635,23 @@ func (r *mesRenderer) Layout(t fyne.Size) {
 	r.filete.Move(fyne.NewPos(0, AltoDiasSemana))
 	r.filete.Resize(fyne.NewSize(t.Width, tema.Borde))
 
+	r.colocarCuerpo(t)
+}
+
+// colocarCuerpo coloca las seis semanas, sus barras, las pastillas de semana y el velo
+// de la transición de mes, dejando fija la fila superior de días de la semana.
+func (r *mesRenderer) colocarCuerpo(t fyne.Size) {
+	ancho := Cuadricula.AnchoColumna(t.Width)
 	alto := AltoSemana(t.Height)
 	arriba := AltoDiasSemana + tema.Borde
+	dx := r.m.trans.dx()
 	for i, c := range r.celdas {
 		fila, col := i/7, i%7
 		// El borde de arriba de cada semana se acumula desde el alto YA repartido,
 		// igual que hace `flex-1`: las seis suman lo que haya, sin dejar un hueco al
 		// final por redondear cada una.
 		y := arriba + float32(fila)*alto
-		c.Move(fyne.NewPos(Cuadricula.X(t.Width, col), y))
+		c.Move(fyne.NewPos(Cuadricula.X(t.Width, col)+dx, y))
 		c.Resize(fyne.NewSize(ancho, alto))
 	}
 	// El carril de barras de cada semana arranca a `DATE_ROW_H` de su borde de
@@ -617,14 +659,24 @@ func (r *mesRenderer) Layout(t fyne.Size) {
 	for w, bs := range r.barras {
 		y := arriba + float32(w)*alto + CarrilBarras
 		for _, b := range bs {
-			colocarBarra(b, b.t, 0, y+float32(b.t.Fila)*PasoBarra, t.Width, 7)
+			colocarBarra(b, b.t, dx, y+float32(b.t.Fila)*PasoBarra, t.Width, 7)
 		}
 	}
 	// `absolute top-[6px] right-1.5` en la celda del lunes, como la web.
 	for w, ps := range r.semanas {
 		y := arriba + float32(w)*alto + RellenoCelda
-		ps.Move(fyne.NewPos(Cuadricula.X(t.Width, 0)+ancho-RellenoCelda-LadoPastillaSemana, y))
+		ps.Move(fyne.NewPos(Cuadricula.X(t.Width, 0)+dx+ancho-RellenoCelda-LadoPastillaSemana, y))
 		ps.Resize(fyne.NewSize(LadoPastillaSemana, LadoPastillaSemana))
+	}
+	if alfa := r.m.trans.alfaVelo(); alfa > 0 {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		r.velo.FillColor = colorConAlfa(tema.Color("surface", v), alfa)
+		r.velo.Move(fyne.NewPos(0, arriba))
+		r.velo.Resize(fyne.NewSize(t.Width, max(t.Height-arriba, 0)))
+		r.velo.Show()
+		r.velo.Refresh()
+	} else {
+		r.velo.Hide()
 	}
 }
 

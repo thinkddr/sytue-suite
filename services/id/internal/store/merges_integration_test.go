@@ -29,6 +29,7 @@ import (
 // venía del origen apunta al destino y queda completada, que es lo que saca al
 // usuario del asistente en vez de dejarlo en una pantalla que le deniega.
 func TestMergeIdentityCierraElAltaDelOrigen(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	origen, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "huerfana", Name: "Huérfana"})
@@ -86,6 +87,7 @@ func TestMergeIdentityCierraElAltaDelOrigen(t *testing.T) {
 // TestMergeIdentityNoReescribeAltasYaCompletadas: la fusión mueve la referencia,
 // pero no toca cuándo se dio de alta alguien que ya había terminado.
 func TestMergeIdentityNoReescribeAltasYaCompletadas(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	origen, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "origen", Name: "Origen"})
@@ -139,6 +141,7 @@ func TestMergeIdentityNoReescribeAltasYaCompletadas(t *testing.T) {
 // refresh tokens y las siguientes. En producción eran diez minutos de WARN y las
 // dos tablas que más crecen sin limpiar nunca, sin nada más visible.
 func TestCleanupExpiredEjecutaTodasSusConsultas(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	ada := seedUser(ctx, t, st, "ada@cleanup.example")
@@ -170,6 +173,7 @@ func TestCleanupExpiredEjecutaTodasSusConsultas(t *testing.T) {
 // esto, el arreglo del código convive con cuentas que siguen viendo el 403 y
 // nada lo dice.
 func TestAltaDeOrganizacionesFusionadasQuedaReparada(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	origen, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "absorbida", Name: "Absorbida"})

@@ -22,6 +22,7 @@ const manifiestoPrueba = `{"v":1,"commands":["bold"],"read":[],"write":false,"sc
 const docPrueba = "0b6f0000-0000-4000-8000-000000000001"
 
 func TestScriptsVersionesInmutablesYAprobacionConHash(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -73,6 +74,7 @@ func TestScriptsVersionesInmutablesYAprobacionConHash(t *testing.T) {
 }
 
 func TestScriptsVisibilidadYAislamientoPorOrganizacion(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme := tenantCtx("acme")
 	priv, _, _ := st.CrearScript(acme, domain.Script{Name: "privado", Kind: domain.KindDocument, Scope: domain.AmbitoPrivado, AuthorSub: "ana"}, "a()", []byte(manifiestoPrueba))
@@ -114,6 +116,7 @@ func TestScriptsVisibilidadYAislamientoPorOrganizacion(t *testing.T) {
 }
 
 func TestEjecucionesCuotasYAuditoria(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	sc, v, _ := st.CrearScript(ctx, domain.Script{Name: "S", Kind: domain.KindDocument, Scope: domain.AmbitoPrivado, AuthorSub: "ana"}, "x()", []byte(manifiestoPrueba))

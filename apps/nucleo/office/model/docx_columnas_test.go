@@ -13,6 +13,7 @@ const dosColumnas = `<div class="sytue-cols" data-cols="2" style="column-count: 
 
 // Un documento a dos columnas salía a una y sin aviso.
 func TestDocxColumnasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	pie := `<div data-doc-footer style="` + docFooterStyle + `">Pie <span data-page-field="lower-roman 3" style="white-space:nowrap">iii</span></div>`
 	for nombre, caso := range map[string]struct {
 		html      string
@@ -65,6 +66,7 @@ func TestDocxColumnasIdaYVuelta(t *testing.T) {
 
 // Lo de Word: cada sección con sus columnas, y las que pasan de tres se quedan en tres.
 func TestDocxImportaColumnas(t *testing.T) {
+	t.Parallel()
 	p := func(texto, sect string) string {
 		if sect != "" {
 			sect = `<w:pPr><w:sectPr>` + sect + `</w:sectPr></w:pPr>`
@@ -83,6 +85,7 @@ func TestDocxImportaColumnas(t *testing.T) {
 
 // En un .odt las columnas se quedaban en una y su texto, si el fichero era de Writer, se perdía.
 func TestOdtColumnasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	tres := strings.ReplaceAll(strings.ReplaceAll(dosColumnas, `"2"`, `"3"`), "2;", "3;")
 	for html, quiero := range map[string]string{
 		`<p>a</p>` + dosColumnas + `<p>b</p><p>c</p></div><p>d</p>`:                               `a[2 bc]d`,
@@ -111,6 +114,7 @@ func TestOdtColumnasIdaYVuelta(t *testing.T) {
 
 // Lo de Writer: unas columnas de sección con su estilo, y las de toda la página.
 func TestOdtImportaColumnas(t *testing.T) {
+	t.Parallel()
 	importar := func(estilos, cuerpo, columnasPagina string) string {
 		const ns = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"`
 		data, err := buildODFPackage("application/vnd.oasis.opendocument.text",

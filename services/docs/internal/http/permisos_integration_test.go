@@ -185,6 +185,7 @@ func hojaConRangos(b1, b2, a1, protect string) string {
 // Quien solo lee o comenta no escribe: ni por POST /ops ni por el WebSocket, y el documento
 // no cambia (ni seq ni contenido).
 func TestPermisosLectoresYComentaristasNoEscribenPorNingunaVia(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindSpreadsheet)
 	base := hojaConRangos("1", "2", "3", "")
 	if rec := e.postOps("ana", base, ""); rec.Code != http.StatusOK {
@@ -225,6 +226,7 @@ func TestPermisosLectoresYComentaristasNoEscribenPorNingunaVia(t *testing.T) {
 // Rangos editables por persona de extremo a extremo: lo concede el propietario, lo escribe
 // esa persona (por REST y por WS) y nadie más, ni diciendo ser ella en el cuerpo.
 func TestPermisosRangosEditablesPorPersonaDeExtremoAExtremo(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindSpreadsheet)
 	sinProteger := hojaConRangos("2", "4", "1", "")
 	if rec := e.postOps("owner", sinProteger, ""); rec.Code != http.StatusOK {
@@ -289,6 +291,7 @@ func TestPermisosRangosEditablesPorPersonaDeExtremoAExtremo(t *testing.T) {
 // Un permiso revocado deja de escribir, haya o no avisado al canal en vivo: la autorización
 // se repite dentro de la transacción que escribe.
 func TestPermisosRevocacionEnCaliente(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindSpreadsheet)
 	if rec := e.postOps("owner", hojaConRangos("1", "2", "3", ""), ""); rec.Code != http.StatusOK {
 		t.Fatalf("siembra: %d %s", rec.Code, rec.Body)
@@ -348,6 +351,7 @@ func TestPermisosRevocacionEnCaliente(t *testing.T) {
 
 // Un enlace caducado, o revocado, no sirve; vigente sí. El token solo se devuelve al crearlo.
 func TestPermisosEnlaceCaducadoYRevocadoNoSirven(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindDocument)
 	crear := func(extra string) (token, id string) {
 		rec := httptest.NewRecorder()
@@ -411,6 +415,7 @@ func TestPermisosEnlaceCaducadoYRevocadoNoSirven(t *testing.T) {
 // La contraseña de protección no sale por ninguna superficie que se sirve: estado, historial
 // de operaciones, canal en vivo (hello/replay), vista pública por enlace y las exportaciones.
 func TestPermisosLaContrasenaDeProteccionNoSaleDeNingunaSuperficie(t *testing.T) {
+	t.Parallel()
 	e := nuevoEscenarioPermisos(t, domain.KindSpreadsheet)
 	const secreto = "s3creto-permisos-8c2f"
 	modelo := func(a1, protect string) string { return hojaConRangos("1", "2", a1, protect) }

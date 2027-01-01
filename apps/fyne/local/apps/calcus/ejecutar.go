@@ -105,9 +105,14 @@ func Ejecutar(a fyne.App) error {
 	l.AlAbrirDocumento(func() { c.Portada().PreguntarCrear(w.Canvas()) }, func(id string) { c.AbrirID(id, "") })
 	// «Guardar en la nube»: el libro abierto, en Excel (.xlsx).
 	l.AlExportar(func() (string, []byte, error) {
-		id, titulo := bib.Ultimo()
+		id, titulo, guardar := c.DocumentoAbierto()
 		if id == "" {
 			return "", nil, fmt.Errorf("abre una hoja primero")
+		}
+		if guardar != nil {
+			if err := guardar(); err != nil {
+				return "", nil, err
+			}
 		}
 		datos, err := bib.ExportDocument(context.Background(), id, "ooxml", false, nil)
 		return nombreDe(titulo, "Hoja", ".xlsx"), datos, err

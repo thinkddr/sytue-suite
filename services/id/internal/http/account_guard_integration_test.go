@@ -50,6 +50,7 @@ var rutasDeCuenta = []struct {
 }
 
 func TestCuentaNoAtiendeSinSesion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	for _, c := range rutasDeCuenta {

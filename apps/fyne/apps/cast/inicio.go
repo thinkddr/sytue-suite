@@ -44,10 +44,11 @@ type Inicio struct {
 	AlOlvidar          func(id string)
 	AlVerDespues       func()
 	// Barra ordena, filtra y empieza a elegir; nil, sin ella. Con AlMarcar se está
-	// eligiendo, y Elegidos son los marcados.
-	Barra    *barraMios
-	Elegidos map[string]bool
-	AlMarcar func(id string)
+	// eligiendo, y Elegidos son los marcados. AlMantener empieza la selección con ese vídeo.
+	Barra      *barraMios
+	Elegidos   map[string]bool
+	AlMarcar   func(id string)
+	AlMantener func(id string)
 
 	AlAbrir  func(api.CastVideo)
 	AlSubir  func()

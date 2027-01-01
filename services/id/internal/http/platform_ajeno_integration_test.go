@@ -30,6 +30,7 @@ import (
 // significa lo contrario de lo que prueba: que ese owner SÍ pasó la allowlist y
 // solo le falta elevarse. Es decir, que sí es admin de plataforma.
 func TestPlatformAjeno_UnAdminDeOrganizacionNoEntra(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// Un usuario normal, dueño de su organización, que NUNCA se añade a
@@ -82,6 +83,7 @@ func TestPlatformAjeno_UnAdminDeOrganizacionNoEntra(t *testing.T) {
 // Es el orden de los candados lo que se fija aquí: la administración de plataforma
 // exige MFA SIEMPRE, tenga o no rol de organización quien llama.
 func TestPlatformAjeno_SinSegundoFactorTampocoEntra(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ajeno := l.mkUser(t, "sin-mfa@cliente.test", "")
 

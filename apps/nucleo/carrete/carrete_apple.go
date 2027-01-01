@@ -158,7 +158,11 @@ static char *sytue_carrete_listar(const char *propio) {
 // Escribe el original de `id` en `destino`, que NO debe existir. Lo baja de iCloud si
 // hace falta (la «optimización de almacenamiento» deja en el teléfono solo una copia
 // reducida). Devuelve NULL si ha ido bien, o el motivo (que libera quien llama).
-static char *sytue_carrete_copiar(const char *id, const char *destino) {
+static void sytue_carrete_marcar_cancelado(int *cancelado) {
+	if (cancelado) __atomic_store_n(cancelado, 1, __ATOMIC_RELEASE);
+}
+
+static char *sytue_carrete_copiar(const char *id, const char *destino, int *cancelado) {
 	@autoreleasepool {
 		// stringWithUTF8String: da nil con UTF-8 inválido, y un nil en @[...] o en
 		// fileURLWithPath: lanza una excepción que tira la app.
@@ -174,12 +178,25 @@ static char *sytue_carrete_copiar(const char *id, const char *destino) {
 		dispatch_semaphore_t listo = dispatch_semaphore_create(0);
 		__block NSString *motivo = nil;
 		NSURL *url = [NSURL fileURLWithPath:ruta];
-		[[PHAssetResourceManager defaultManager] writeDataForAssetResource:r toFile:url options:o
-		                                                completionHandler:^(NSError *e) {
-			if (e) motivo = e.localizedDescription ?: @"error de PhotoKit";
-			dispatch_semaphore_signal(listo);
-		}];
-		dispatch_semaphore_wait(listo, DISPATCH_TIME_FOREVER);
+		PHAssetResourceDataRequestID req = [[PHAssetResourceManager defaultManager]
+		    writeDataForAssetResource:r
+		                       toFile:url
+		                      options:o
+		            completionHandler:^(NSError *e) {
+			            if (e) motivo = e.localizedDescription ?: @"error de PhotoKit";
+			            dispatch_semaphore_signal(listo);
+		            }];
+		for (;;) {
+			if (dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 200 * (int64_t)NSEC_PER_MSEC)) == 0) {
+				break;
+			}
+			if (cancelado && __atomic_load_n(cancelado, __ATOMIC_ACQUIRE)) {
+				[[PHAssetResourceManager defaultManager] cancelDataRequest:req];
+				// Esperar brevemente a que PhotoKit entregue el callback de cancelación.
+				dispatch_semaphore_wait(listo, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
+				return strdup("cancelado");
+			}
+		}
 		return motivo ? sytue_carrete_copia(motivo) : NULL;
 	}
 }
@@ -210,7 +227,7 @@ static int sytue_carrete_medida(void) {
 
 // Añade el fichero `ruta` a la fototeca con el nombre `nombre` y, si se puede, al álbum
 // de Sytue. Devuelve el localIdentifier nuevo, o "" (y el motivo en *error).
-static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const char *propio, char **error) {
+static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const char *propio, int esVideo, char **error) {
 	@autoreleasepool {
 		*error = NULL;
 		if (sytue_carrete_estado() == 0 && sytue_carrete_pedir_anadir() == 3) {
@@ -226,11 +243,12 @@ static char *sytue_carrete_guardar(const char *ruta, const char *nombre, const c
 		NSString *n = nombre ? [NSString stringWithUTF8String:nombre] : nil;
 		__block NSString *nuevo = nil;
 		NSError *e = nil;
+		PHAssetResourceType tipo = esVideo ? PHAssetResourceTypeVideo : PHAssetResourceTypePhoto;
 		BOOL ok = [[PHPhotoLibrary sharedPhotoLibrary] performChangesAndWait:^{
 			PHAssetCreationRequest *p = [PHAssetCreationRequest creationRequestForAsset];
 			PHAssetResourceCreationOptions *o = [PHAssetResourceCreationOptions new];
 			o.originalFilename = n;
-			[p addResourceWithType:PHAssetResourceTypePhoto fileURL:url options:o];
+			[p addResourceWithType:tipo fileURL:url options:o];
 			nuevo = p.placeholderForCreatedAsset.localIdentifier;
 		} error:&e];
 		if (!ok || !nuevo) {
@@ -263,6 +281,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"unsafe"
 
@@ -313,7 +332,7 @@ func listar(ctx context.Context) ([]Elemento, error) {
 	return deLineas(ctx, C.GoString(s))
 }
 
-func abrir(_ context.Context, e Elemento) (string, func(), error) {
+func abrir(ctx context.Context, e Elemento) (string, func(), error) {
 	// PhotoKit no escribe encima de un fichero que ya existe: una carpeta temporal propia
 	// y el nombre original dentro, que conserva la extensión (HEIC, JPG, DNG).
 	dir, err := os.MkdirTemp("", "sytue-carrete-*")
@@ -325,8 +344,22 @@ func abrir(_ context.Context, e Elemento) (string, func(), error) {
 	id, destino := C.CString(e.ID), C.CString(ruta)
 	defer C.free(unsafe.Pointer(id))
 	defer C.free(unsafe.Pointer(destino))
-	if motivo := C.sytue_carrete_copiar(id, destino); motivo != nil {
+	cancelado := (*C.int)(C.calloc(1, C.sizeof_int))
+	defer C.free(unsafe.Pointer(cancelado))
+	hecho := make(chan struct{})
+	defer close(hecho)
+	go func() {
+		select {
+		case <-ctx.Done():
+			C.sytue_carrete_marcar_cancelado(cancelado)
+		case <-hecho:
+		}
+	}()
+	if motivo := C.sytue_carrete_copiar(id, destino, cancelado); motivo != nil {
 		defer C.free(unsafe.Pointer(motivo))
+		if ctx.Err() != nil {
+			return "", limpiar, ctx.Err()
+		}
 		return "", limpiar, errors.New("carrete: " + C.GoString(motivo))
 	}
 	return ruta, limpiar, nil
@@ -345,8 +378,12 @@ func guardar(_ context.Context, ruta, nombre string) (string, error) {
 	defer C.free(unsafe.Pointer(r))
 	defer C.free(unsafe.Pointer(n))
 	defer C.free(unsafe.Pointer(propio))
+	esVideo := C.int(0)
+	if strings.HasPrefix(TipoDe(nombre), "video/") || strings.HasPrefix(TipoDe(ruta), "video/") {
+		esVideo = 1
+	}
 	var motivo *C.char
-	id := C.sytue_carrete_guardar(r, n, propio, &motivo)
+	id := C.sytue_carrete_guardar(r, n, propio, esVideo, &motivo)
 	defer C.free(unsafe.Pointer(id))
 	if motivo != nil {
 		defer C.free(unsafe.Pointer(motivo))

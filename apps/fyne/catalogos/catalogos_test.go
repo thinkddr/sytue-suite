@@ -442,7 +442,18 @@ var literalesQueNoSonClaves = map[string]bool{
 	"offline.store":             true,
 	"offline.shared":            true,
 	"offline.key":               true,
+	"matrix.sso":                true,
+	"matrix.denied":             true,
 	"matrix.recovery":           true,
+	"matrix.recovery_exists":    true,
+	"matrix.identity":           true,
+	"matrix.store":              true,
+	"matrix.in_use":             true,
+	"matrix.device_lost":        true,
+	"matrix.closed":             true,
+	"matrix.not_ready":          true,
+	"matrix.unverified":         true,
+	"matrix.token":              true,
 	// El ejemplo de «ruta de los datos» de una API en Calcus (`calcus/traer_datos_pasos.go`):
 	// lo que se teclea, igual en todos los idiomas.
 	"data.items": true,

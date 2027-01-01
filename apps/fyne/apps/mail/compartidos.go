@@ -262,12 +262,13 @@ type dialogoCompartidos struct {
 	direccion, nombre *ui.Entrada
 	creando           bool
 	// El acceso a uno que gestiono: nil es la vista principal.
-	editando   *api.MailShared
-	accesos    []api.MailGrant
-	estadoACL  Estado
-	personaACL *ui.Entrada
-	permACL    string
-	dando      bool
+	editando    *api.MailShared
+	accesos     []api.MailGrant
+	estadoACL   Estado
+	personaACL  *ui.Entrada
+	permACL     string
+	dando       bool
+	aclCambiado bool
 }
 
 // verCompartidos abre «Buzones compartidos y delegación».
@@ -576,7 +577,7 @@ func (g *dialogoCompartidos) crear() {
 // ---- El acceso a un buzón que gestiono (`AclEditor`) ----
 
 func (g *dialogoCompartidos) abrirACL(x api.MailShared) {
-	g.editando, g.accesos, g.permACL = &x, nil, "read"
+	g.editando, g.accesos, g.permACL, g.aclCambiado = &x, nil, "read", false
 	g.personaACL.PonerTexto("")
 	g.cargarACL()
 }
@@ -606,8 +607,16 @@ func (g *dialogoCompartidos) cargarACL() {
 func (g *dialogoCompartidos) vistaACL(v tema.Variante) fyne.CanvasObject {
 	t := g.b.P.T
 	// La cabecera: el «‹» fantasma pequeño y, al lado, «Acceso al buzón» en versalita
-	// con la dirección debajo.
-	atras := ui.NuevoBoton(t.T("common.back", nil), func() { g.editando = nil; g.pintar() }).Con(ui.Fantasma, ui.TallaSM)
+	// con la dirección debajo. Si cambió algún acceso, se recarga la lista al volver.
+	atras := ui.NuevoBoton(t.T("common.back", nil), func() {
+		recargar := g.aclCambiado
+		g.editando, g.aclCambiado = nil, false
+		if recargar {
+			g.cargar()
+			return
+		}
+		g.pintar()
+	}).Con(ui.Fantasma, ui.TallaSM)
 	atras.SoloIcono, atras.Icono, atras.TamIcono = true, iconos.ChevronIzquierda, 18
 	cabeza := container.New(extremosIzq{hueco: tema.Espacio(2)}, atras,
 		container.New(ui.Columna{},
@@ -695,6 +704,7 @@ func (g *dialogoCompartidos) darAcceso() {
 		}
 		g.personaACL.PonerTexto("")
 		g.b.avisar(ui.AvisoExito, "shared.accessGranted", nil)
+		g.aclCambiado = true
 		g.cambiado()
 		g.cargarACL()
 	})
@@ -718,6 +728,7 @@ func (g *dialogoCompartidos) quitarAcceso(a api.MailGrant) {
 			g.pintar()
 			return
 		}
+		g.aclCambiado = true
 		g.cambiado()
 	})
 }

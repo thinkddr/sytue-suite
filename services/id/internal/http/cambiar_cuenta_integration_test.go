@@ -29,6 +29,7 @@ func codigoDeError(out map[string]any) string {
 }
 
 func TestMiCuenta_CambiarElUsuario(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "una-contraseña-larga-2026"
 	ana := l.mkUser(t, "ana@acme.example", pw)
@@ -90,6 +91,7 @@ func TestMiCuenta_CambiarElUsuario(t *testing.T) {
 // VISTO EN ROJO con el servidor de antes (ADR 0088): «"Mi cuenta" no sabe que su
 // @usuario es su dirección: <nil>» y «cambiar: status=409» con `username_is_address`.
 func TestMiCuenta_CambiarLaDireccionPersonal(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "una-contraseña-larga-2026"
 	l.sinLimites(t)
@@ -213,6 +215,7 @@ func pendienteEnMail(t *testing.T, l *liveServer, direccion string) bool {
 }
 
 func TestMiCuenta_CambiarOAnadirElMovil(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sms := l.smsDePrueba()
 	const pw = "una-contraseña-larga-2026"
@@ -275,6 +278,7 @@ func TestMiCuenta_CambiarOAnadirElMovil(t *testing.T) {
 // cupo del número (tres seguidos) se gastaba antes de mirar la espera: tras tres
 // «espera un minuto», el código que sí tocaba salía como «demasiados SMS».
 func TestMiCuenta_LaEsperaDelMinutoNoGastaCupoDeSMS(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.smsDePrueba()
 	l.sinLimites(t)
@@ -307,6 +311,7 @@ func TestMiCuenta_LaEsperaDelMinutoNoGastaCupoDeSMS(t *testing.T) {
 // El tope global de SMS por hora frena aunque cada número y cada IP estén dentro de
 // los suyos (ADR 0041), y lo frenado no llega a mandarse.
 func TestMiCuenta_TopeGlobalDeSMS(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sms := l.smsDePrueba()
 	l.srv.smsGlobalLimiter = pg.NewRateLimiter(l.st.DB(), pg.RateLimiterConfig{PerSecond: 1.0 / 3600, Burst: 1})

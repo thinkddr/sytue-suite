@@ -62,20 +62,39 @@ func (f *formulario) abrirSelectorFecha(campo *ui.Entrada, previa func() time.Ti
 	}
 	caja := container.NewStack()
 	var e *ui.Emergente
+	var trans transicionMes
+	var miniActivo *MiniMes
+	var ultimoCursor time.Time
+	var habiaCursor bool
 	var pintar func(cursor, valor time.Time)
 	escribir := func(t time.Time, cerrar bool) {
 		campo.PonerTexto(f.textoFecha(t))
 		if cerrar {
+			trans.parar()
 			e.Cerrar()
 			return
 		}
 		pintar(t, t)
 	}
 	pintar = func(cursor, valor time.Time) {
-		caja.Objects = []fyne.CanvasObject{f.panelFecha(cursor, valor, escribir, func(d int) { pintar(cursor.AddDate(0, d, 0), valor) })}
+		dir := 0
+		if habiaCursor {
+			dir = direccionMes(ultimoCursor, cursor, f.p.zona())
+		}
+		ultimoCursor, habiaCursor = cursor, true
+		panel, mini := f.panelFecha(cursor, valor, &trans, escribir, func(d int) { pintar(cursor.AddDate(0, d, 0), valor) })
+		miniActivo = mini
+		caja.Objects = []fyne.CanvasObject{panel}
 		caja.Refresh()
 		if e != nil {
 			e.Recolocar()
+		}
+		if dir != 0 {
+			trans.iniciar(dir, DesplazamientoMiniMes, func() {
+				if miniActivo != nil {
+					miniActivo.refrescarRejilla()
+				}
+			})
 		}
 	}
 	pintar(valor, valor)
@@ -84,6 +103,10 @@ func (f *formulario) abrirSelectorFecha(campo *ui.Entrada, previa func() time.Ti
 		abs, mide := sitio.De(campo)
 		return ui.ColocarPopover(abs, mide, tam, ventana), tam
 	})
+	e.AlRecogerse = func() {
+		trans.parar()
+		miniActivo = nil
+	}
 }
 
 // textoFecha es como se escribe en el campo: fecha y hora, o solo la fecha.
@@ -97,12 +120,12 @@ func (f *formulario) textoFecha(t time.Time) string {
 
 // panelFecha es lo de dentro: el mes en `cursor` con `valor` elegido y, si hay hora, la
 // columna de horas.
-func (f *formulario) panelFecha(cursor, valor time.Time, escribir func(time.Time, bool), desplazar func(int)) fyne.CanvasObject {
+func (f *formulario) panelFecha(cursor, valor time.Time, trans *transicionMes, escribir func(time.Time, bool), desplazar func(int)) (fyne.CanvasObject, *MiniMes) {
 	p := f.p
 	loc := p.zona()
 	valor = valor.In(loc)
 	mini := NuevoMiniMes(p.locale(), cursor.In(loc))
-	mini.Zona, mini.Superficie = loc, true
+	mini.Zona, mini.Superficie, mini.trans = loc, true, trans
 	mini.RotuloAnterior, mini.RotuloSiguiente = p.t("nav.prevMonth", nil), p.t("nav.nextMonth", nil)
 	mini.AlElegir = func(d time.Time) {
 		d = d.In(loc)
@@ -112,7 +135,7 @@ func (f *formulario) panelFecha(cursor, valor time.Time, escribir func(time.Time
 	alto := MedidaMiniMes().Height - MargenMiniMes
 	mes := container.New(&tamFijo{Tam: fyne.NewSize(anchoMiniSelector, alto)}, mini)
 	if f.e.TodoElDia {
-		return mes
+		return mes, mini
 	}
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	var horas []fyne.CanvasObject
@@ -138,7 +161,7 @@ func (f *formulario) panelFecha(cursor, valor time.Time, escribir func(time.Time
 	}
 	desplaza.Offset = fyne.NewPos(0, max(float32(elegida)*horas[0].MinSize().Height-alto/3, 0))
 	filete := canvas.NewRectangle(tema.Color("border-subtle", v))
-	return container.New(&mesYHoras{}, mes, filete, desplaza)
+	return container.New(&mesYHoras{}, mes, filete, desplaza), mini
 }
 
 // iconoDentro coloca el botón del icono DENTRO del campo, a la derecha y centrado en su

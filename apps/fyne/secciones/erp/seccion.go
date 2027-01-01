@@ -153,6 +153,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return mount(cuenta, api.NewERP(s.URL("erp"), cuenta.HTTP(), s.ClienteConAviso(nil), string(l))), nil
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// El aviso de una tarea asignada abre la vista de tareas (`?vista=tareas`), y el de
 	// una aprobación pedida, la cola (`?vista=aprobaciones`), como la web.
@@ -166,9 +169,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		})
 	})
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		Barra:  func(b *ui.BarraSuite) { paletaDeLaBarra = b.Paleta },
@@ -188,15 +188,24 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				current.SoltarPaleta()
 			}
 		},
+		AntesDeCerrar: func() bool {
+			if current == nil {
+				return true
+			}
+			return current.AntesDeCerrar(c.Cerrar)
+		},
 		Cerrar: private.Close,
 	}, nil
 }
 
-// atenderURL lleva a `p` lo que pide un enlace del ERP: una petición (`api.LeerPeticionERP`)
-// o una vista de las que tienen aviso. Lo demás que no sea la raíz no existe aquí.
+// atenderURL lleva a `p` lo que pide un enlace del ERP: una petición (`api.LeerPeticionERP`),
+// un modelo/registro (`?m=…&r=…`) o una vista de las que tienen aviso. Lo demás que no sea
+// la raíz no existe aquí.
 func atenderURL(s *sesion.Suite, p *erp.Pantalla, u *url.URL) {
 	if m, ok := api.LeerPeticionERP(u); ok {
 		p.AtenderPeticion(m)
+	} else if modelo := u.Query().Get("m"); modelo != "" && p.AbrirEnlaceModelo(modelo, u.Query().Get("r")) {
+		return
 	} else if v, ok := api.LeerVista(u); ok {
 		if slices.Contains([]string{erp.VistaTareas, erp.VistaAprobaciones, erp.VistaLibro, erp.VistaBalance, erp.VistaResultados, erp.VistaObligaciones, erp.VistaBanco}, v) {
 			p.IrA(v)

@@ -174,6 +174,18 @@ validar() {
     [ "${m% *}" = "1080 1920" ] || error "$app: ${f##*/} es «$m» y tiene que ser 1080×1920"
   done
   [ "$n" -ge 2 ] && [ "$n" -le 8 ] || error "$app: $n capturas de teléfono (Play pide de 2 a 8)"
+  local ipad_dir="$AQUI/../appstore/$app/capturas" nt=0 tam
+  if compgen -G "$ipad_dir/ipad-*.png" >/dev/null; then
+    for f in "$ipad_dir"/ipad-*.png; do
+      [ -f "$f" ] || continue
+      nt=$((nt + 1))
+      m="$(png_medida "$f" 2>/dev/null || true)"
+      [ -n "$m" ] || error "$app: ${f##*/} no es un PNG válido"
+      tam="$(wc -c <"$f")"
+      [ "$tam" -le 8388608 ] || error "$app: ${f##*/} supera 8 MiB ($tam bytes)"
+    done
+    [ "$nt" -le 8 ] || error "$app: $nt capturas de tableta (Play admite como máximo 8)"
+  fi
   [ -s "$d/seguridad-datos.csv" ] || error "$app: falta seguridad-datos.csv"
   grep -q '^Question ID (machine readable),Response ID (machine readable),Response value,Answer requirement,Human-friendly question label' <<<"$(head -1 "$d/seguridad-datos.csv")" ||
     error "$app: seguridad-datos.csv no tiene la cabecera de la exportación de Play"

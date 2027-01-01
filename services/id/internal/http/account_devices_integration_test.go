@@ -18,6 +18,7 @@ import (
 // dispositivo de la COOKIE, no otro; sin cookie de dispositivo o desde otro
 // origen, no marca nada.
 func TestAccountDeviceTrust(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-disp", Name: "Acme"})
 	if err != nil {

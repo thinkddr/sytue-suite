@@ -34,6 +34,7 @@ import (
 // (el slug sale de la sesión, nunca de la petición); y lo que ID sirva que no sea un PNG
 // —un SVG con guiones, por ejemplo— no entra en ningún documento.
 func TestLogoDeLaOrganizacionConLaMarca(t *testing.T) {
+	t.Parallel()
 	pintar := func(c color.Color) []byte {
 		img := image.NewRGBA(image.Rect(0, 0, 80, 20))
 		for i := range 80 * 20 {

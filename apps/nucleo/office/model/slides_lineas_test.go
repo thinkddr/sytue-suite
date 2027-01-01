@@ -13,6 +13,7 @@ import (
 // flecha con la punta al final— y vuelven a su sitio. VISTO EN ROJO: salía la diagonal de la caja,
 // y la flecha, de bloque.
 func TestLineaYFlechaSalenComoSeVen(t *testing.T) {
+	t.Parallel()
 	quiero := []slideBox{
 		{ID: "s1b1", X: 10, Y: 10, W: 40, H: 30, Kind: "shape", Shape: "line"},
 		{ID: "s1b2", X: 10, Y: 60, W: 40, H: 4.444, Kind: "shape", Shape: "arrow", Rot: 30, Stroke: "#2563EB"},
@@ -56,6 +57,7 @@ func TestLineaYFlechaSalenComoSeVen(t *testing.T) {
 
 // Lo que se exportó cuando salía la caja vuelve con su caja, que es como se dibujó.
 func TestLineaDeAntesVuelveComoSeDibujo(t *testing.T) {
+	t.Parallel()
 	m := jsonDe(t, slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{
 		{ID: "a", X: 10, Y: 10, W: 40, H: 30, Kind: "shape", Shape: "rect"},
 		{ID: "b", X: 10, Y: 60, W: 40, H: 30, Kind: "shape", Shape: "rect"},
@@ -83,6 +85,7 @@ func TestLineaDeAntesVuelveComoSeDibujo(t *testing.T) {
 
 // La punta del principio va y vuelve, sola o con la del final.
 func TestLineaConDosPuntas(t *testing.T) {
+	t.Parallel()
 	quiero := []slideBox{
 		{ID: "a", X: 10, Y: 10, W: 40, H: 5, Kind: "shape", Shape: "arrow", StartArrow: true, Rot: 30, HTML: "<p>Ida y vuelta</p>"},
 		{ID: "b", X: 10, Y: 60, W: 40, H: 5, Kind: "shape", Shape: "line", StartArrow: true},
@@ -126,6 +129,7 @@ func TestLineaConDosPuntas(t *testing.T) {
 // Las líneas y las flechas de otros programas: de esquina a esquina, con la punta donde la digan,
 // también dentro de un grupo escalado; y las de bloque, que son formas.
 func TestLineasDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	m := jsonDe(t, slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{{ID: "a", X: 10, Y: 10, W: 40, H: 30, Kind: "text", HTML: "<p>x</p>"}}}}})
 	p := zipParts(t, exportarPptx(t, m))
 	const slide = "ppt/slides/slide1.xml"

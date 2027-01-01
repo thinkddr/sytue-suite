@@ -4,6 +4,8 @@
 package photos
 
 import (
+	"strconv"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 
@@ -114,24 +116,13 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 		return b
 	}
 
+	cerrar := mando(iconos.Cerrar, "gallery.cancelSelection", d.AlSalir)
 	cuantas := v.T.T("gallery.selectedCount", i18n.Vars{"count": n})
-	hijos := []fyne.CanvasObject{
-		mando(iconos.Cerrar, "gallery.cancelSelection", d.AlSalir),
-		ParrafoEn(cuantas, tema.TextoSM, ui.Medio, "text", v.Variante),
-	}
-	if n > 0 {
-		pesan := i18n.FormatBytes(v.T.Locale(), float64(l.Bytes))
-		if l.Todas && l.Parcial {
-			pesan += " · " + v.Traduce("gallery.selectedLoaded")
-		}
-		hijos = append(hijos, ParrafoEn(pesan, tema.TextoXS, ui.Normal, "text-muted", v.Variante))
-	}
-	// El recuento lleva `mr-auto`: lo que le sigue va empujado a la derecha.
-	derecha := len(hijos)
 
+	var acciones []fyne.CanvasObject
 	todas := boton("gallery.selectAll", iconos.Tic, l.AlTodas)
 	todas.Inerte = l.Todas
-	hijos = append(hijos, todas)
+	acciones = append(acciones, todas)
 
 	if l.ClaveAlbum != "" {
 		// «¿A qué álbum van?» es UN menú, con el nuevo arriba.
@@ -146,7 +137,7 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 			})
 		})
 		album.Cargando = l.EnCurso == "album" || l.EnCurso == "pasar"
-		hijos = append(hijos, album)
+		acciones = append(acciones, album)
 	}
 	if l.AlFavoritas != nil {
 		// El corazón dice lo que hará, como el de una foto: si todas lo son ya, quitarlas
@@ -160,22 +151,22 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 			favoritas.Glifo = iconos.TrazoLleno(iconos.Corazon, ui.TamGlifoBoton, "text", v.Variante)
 		}
 		favoritas.Cargando = l.EnCurso == "favorita"
-		hijos = append(hijos, favoritas)
+		acciones = append(acciones, favoritas)
 	}
 	if l.AlRestaurar != nil {
 		restaurar := boton("trash.restore", iconos.Deshacer, l.AlRestaurar)
 		restaurar.Cargando = l.EnCurso == "restaurar"
-		hijos = append(hijos, restaurar)
+		acciones = append(acciones, restaurar)
 	}
 	if l.AlDescargar != nil {
 		descargar := boton("gallery.downloadSelected", iconos.Descargar, l.AlDescargar)
 		descargar.Cargando = l.EnCurso == "descargar"
-		hijos = append(hijos, descargar)
+		acciones = append(acciones, descargar)
 	}
 	if l.AlSistema != nil {
 		b := boton(l.ClaveSistema, iconos.Dispositivo, l.AlSistema)
 		b.Inerte = inerte || l.Suyas == 0
-		hijos = append(hijos, b)
+		acciones = append(acciones, b)
 	}
 	if l.Describiendo != "" {
 		// El progreso se lee siempre, también donde los rótulos se esconden. Y parar
@@ -183,28 +174,77 @@ func barraSeleccion(v Vista, d Galeria) fyne.CanvasObject {
 		// quien se arrepiente a la décima no debería tener que cerrar la app.
 		progreso := boton("gallery.describeSelected", iconos.Texto, nil)
 		progreso.Texto, progreso.Rotulo, progreso.Inerte = l.Describiendo, "", true
-		hijos = append(hijos, progreso,
+		acciones = append(acciones, progreso,
 			ui.NuevoBoton(v.Traduce("gallery.describeStop"), l.AlParar).Con(ui.Fantasma, ui.TallaSM))
 	}
 	var mas *ui.BotonIcono
 	mas = mando(iconos.Puntos, "gallery.more", func() { mostrarMenu(v.Traduce("gallery.more"), mas, masAcciones(v, l)) })
-	hijos = append(hijos, mas)
+	acciones = append(acciones, mas)
 
 	tirar := mando(l.delExtremo())
 	tirar.Inerte = inerte
 	tirar.FondoEncima, tirar.TrazoEncima = "bg-subtle", "danger-text" // `tone="danger"`
-	hijos = append(hijos, filete(v), tirar)
 
-	// Por debajo de `md` es una fila que se desplaza de lado (`FILA_UNICA_EN_MOVIL`):
-	// partida en dos, la cabecera del mes pegada quedaba debajo de la
-	// segunda.
+	// Por debajo de `md` es una sola fila (`FILA_UNICA_EN_MOVIL`), con el cierre y el
+	// recuento compacto fijos a la izquierda y la papelera (o quitar/purgar) fija a la
+	// derecha para que esté siempre a un toque sin desplazar; las acciones del medio se
+	// desplazan de lado con su máscara.
 	movil := v.Ventana < ui.CorteMD
-	var cuerpo fyne.CanvasObject = container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: derecha, Partir: !movil, SaltoFila: tema.Espacio(1)}, hijos...)
+	var cuerpo fyne.CanvasObject
 	if movil {
-		cuerpo = filaDeLado(cuerpo, "surface-raised", v.Variante, d.Afuera)
+		izq := container.New(ui.FilaAuto{Hueco: tema.Espacio(1)},
+			cerrar, ParrafoEn(strconv.Itoa(n), tema.TextoSM, ui.SemiNegrita, "text", v.Variante))
+		medio := filaDeLado(container.New(ui.FilaAuto{Hueco: tema.Espacio(1)}, acciones...), "surface-raised", v.Variante, d.Afuera)
+		der := container.New(ui.FilaAuto{Hueco: tema.Espacio(1)}, filete(v), tirar)
+		cuerpo = container.New(&filaBarraMovil{hueco: tema.Espacio(1), izq: izq, medio: medio, der: der}, izq, medio, der)
+	} else {
+		hijos := []fyne.CanvasObject{
+			cerrar,
+			ParrafoEn(cuantas, tema.TextoSM, ui.Medio, "text", v.Variante),
+		}
+		if n > 0 {
+			pesan := i18n.FormatBytes(v.T.Locale(), float64(l.Bytes))
+			if l.Todas && l.Parcial {
+				pesan += " · " + v.Traduce("gallery.selectedLoaded")
+			}
+			hijos = append(hijos, ParrafoEn(pesan, tema.TextoXS, ui.Normal, "text-muted", v.Variante))
+		}
+		// El recuento lleva `mr-auto`: lo que le sigue va empujado a la derecha.
+		derecha := len(hijos)
+		hijos = append(hijos, acciones...)
+		hijos = append(hijos, filete(v), tirar)
+		cuerpo = container.New(ui.FilaAuto{Hueco: tema.Espacio(1), Derecha: derecha, Partir: true, SaltoFila: tema.Espacio(1)}, hijos...)
 	}
 	return conSombra(tema.SombraSM, tema.RadioMD, recuadro(v, "surface-raised", "border", tema.RadioMD,
 		ui.Margen{Izq: tema.Espacio(2), Der: tema.Espacio(2), Arr: tema.Espacio(1.5), Abj: tema.Espacio(1.5)}, cuerpo))
+}
+
+// filaBarraMovil fija el cierre y el número a la izquierda, la papelera a la derecha, y
+// reparte lo que sobre en el centro para la tira desplazable de acciones.
+type filaBarraMovil struct {
+	hueco           float32
+	izq, medio, der fyne.CanvasObject
+}
+
+var _ fyne.Layout = (*filaBarraMovil)(nil)
+
+func (f *filaBarraMovil) MinSize([]fyne.CanvasObject) fyne.Size {
+	mi, mm, md := f.izq.MinSize(), f.medio.MinSize(), f.der.MinSize()
+	return fyne.NewSize(mi.Width+f.hueco+mm.Width+f.hueco+md.Width, max(mi.Height, mm.Height, md.Height))
+}
+
+func (f *filaBarraMovil) Layout(_ []fyne.CanvasObject, t fyne.Size) {
+	mi, md := f.izq.MinSize(), f.der.MinSize()
+	f.izq.Move(fyne.NewPos(0, (t.Height-mi.Height)/2))
+	f.izq.Resize(fyne.NewSize(mi.Width, mi.Height))
+	xDer := max(t.Width-md.Width, mi.Width+f.hueco)
+	f.der.Move(fyne.NewPos(xDer, (t.Height-md.Height)/2))
+	f.der.Resize(fyne.NewSize(md.Width, md.Height))
+	xMed := mi.Width + f.hueco
+	anchoMed := max(xDer-f.hueco-xMed, 0)
+	mm := f.medio.MinSize()
+	f.medio.Move(fyne.NewPos(xMed, (t.Height-mm.Height)/2))
+	f.medio.Resize(fyne.NewSize(anchoMed, mm.Height))
 }
 
 // menuDeAlbumes son los del servidor si hay marcada alguna suya y los cifrados si hay

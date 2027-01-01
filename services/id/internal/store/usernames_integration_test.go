@@ -25,6 +25,7 @@ import (
 )
 
 func TestUsername_SeAsignaAlCrear(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 
@@ -76,6 +77,7 @@ func TestUsername_SeAsignaAlCrear(t *testing.T) {
 // de «Borrar mi cuenta» sí, que lo pierde a propósito. Se reaplica el SQL REAL de la
 // migración con el dueño, como en producción.
 func TestUsername_ObligatorioTrasLa0125(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	dueno, err := pgx.Connect(ctx, h.DSN)

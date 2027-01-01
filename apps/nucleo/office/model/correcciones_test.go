@@ -17,6 +17,7 @@ var tonosDePrueba = []string{"20 -10", "0 0 gray", "0 40 sepia", "-35 0 mono"}
 // TestLasCorreccionesVanYVuelven: en los seis formatos, con el recorte, y la imagen del fichero es la de
 // antes de corregirla.
 func TestLasCorreccionesVanYVuelven(t *testing.T) {
+	t.Parallel()
 	foto := pngDePrueba(t)
 	cajas, figs := make([]slideBox, 0, len(tonosDePrueba)), make([]sheetFigure, 0, len(tonosDePrueba))
 	var html strings.Builder
@@ -90,6 +91,7 @@ func TestLasCorreccionesVanYVuelven(t *testing.T) {
 
 // TestHornearUnaImagen: el PDF la lleva ya corregida y recortada.
 func TestHornearUnaImagen(t *testing.T) {
+	t.Parallel()
 	_, datos, _ := decodeDataURL(pngDePrueba(t))
 	if !bytes.Equal(hornear(datos, "", slideCrop{}), datos) || !bytes.Equal(hornear([]byte("nada"), "20 0", slideCrop{}), []byte("nada")) {
 		t.Error("sin nada que hacerle, o sin saber leerla, tenía que quedarse como estaba")
@@ -109,6 +111,7 @@ func TestHornearUnaImagen(t *testing.T) {
 // TestLasCorreccionesDeOtrosProgramas: el sepia de PowerPoint, la marca de agua de LibreOffice y lo que
 // no se sabe pintar.
 func TestLasCorreccionesDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	for x, quiero := range map[string]string{
 		`<blip><lum bright="-20%" contrast="40%"/></blip>`:                                                               "-20 40",
 		`<blip><duotone><prstClr val="black"/><srgbClr val="D9C3A5"/></duotone></blip>`:                                  "0 0 sepia",

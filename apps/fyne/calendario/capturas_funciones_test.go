@@ -50,7 +50,7 @@ func TestCapturasDeLasFuncionesNuevas(t *testing.T) {
 			a.AbrirEnlace = func(string) {}
 			w.Resize(m.tam)
 			a.Recargar()
-			foto := func(nombre string) { guardar(t, w.Canvas().Capture(), "funciones-"+nombre+"-"+m.nombre+"-"+modo) }
+			foto := func(nombre string) { capturarCanvas(t, w, "funciones-"+nombre+"-"+m.nombre+"-"+modo) }
 			cerrar := func() {
 				for w.Canvas().Overlays().Top() != nil {
 					w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())

@@ -103,6 +103,9 @@ func TestCalendarioDeCumpleanos(t *testing.T) {
 	if inst[1].Event.Summary != "Ada 211" {
 		t.Fatal("con la edad", inst[1].Event.Summary)
 	}
+	if ev, err := svc.GetEvent(ctx, inst[0].Event.ID); err != nil || ev.DTStart.Month() != time.February {
+		t.Fatal("el 29 de febrero no salta a marzo al abrir la vista rápida", ev, err)
+	}
 	if ev, err := svc.GetEvent(ctx, inst[1].Event.ID); err != nil || ev.Summary == "" {
 		t.Fatal("la vista rápida lo pide por id", ev, err)
 	}

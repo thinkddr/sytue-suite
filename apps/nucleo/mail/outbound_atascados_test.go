@@ -67,6 +67,7 @@ func (f *importFixture) intencionEnElDiario(t *testing.T, operation string) bool
 // VISTO EN ROJO (2026-12-14), sin descartarla al fallar StageFile: «la intención sin el
 // mensaje se quedó en el diario» y «el trabajador la tiene por pendiente: 1 <nil>».
 func TestPrepararQueNoGuardaElMensajeNoDejaLaIntencion(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	input, transport := envioDePrueba(t, f, "No se queda a medias")
 	destapar := taponarEspacio(t, f.path, f.repo.outboundOwner(), outboundStage)
@@ -120,6 +121,7 @@ func sinFuenteDeAntes(t *testing.T, f *importFixture, input api.MailOutgoing) ap
 // intención sin fuente falla: mail: draft revision capture is incomplete»; y sin la de
 // confirmar, «el trabajador no la quita».
 func TestUnaIntencionSinFuenteSeCancelaYSeQuitaSinPedirRecibo(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	draft, err := f.repo.SaveDraft(t.Context(), "", "writing@example.test", revisionMIME(t, "Sigue en Borradores"))
 	if err != nil {
@@ -158,6 +160,7 @@ func TestUnaIntencionSinFuenteSeCancelaYSeQuitaSinPedirRecibo(t *testing.T) {
 // vuelve a preparar con los mismos bytes, y se descarta al reprogramarla en vez de
 // quedarse atascada con ErrDraftRevisionSource.
 func TestUnaIntencionSinFuenteSeCompletaAlReintentarYSeQuitaAlReprogramar(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	input, transport := envioDePrueba(t, f, "Completar sin fuente")
 	sinFuenteDeAntes(t, f, input)
@@ -190,6 +193,7 @@ func TestUnaIntencionSinFuenteSeCompletaAlReintentarYSeQuitaAlReprogramar(t *tes
 // de este diario: el descubrimiento y el descarte manual la quitan sin hablar con el
 // relevo, incluso sin transporte, y sin dejar un registro fantasma en «No saldrán».
 func TestUnaIntencionSinFuenteDeOtroCatalogoSeQuitaSinRelevoNiRegistro(t *testing.T) {
+	t.Parallel()
 	b := nuevoTraspaso(t)
 	ajenaSinFuente := func(asunto string) string {
 		t.Helper()
@@ -256,6 +260,7 @@ func TestUnaIntencionSinFuenteDeOtroCatalogoSeQuitaSinRelevoNiRegistro(t *testin
 // web es "" y no "demasiado_tarde"» y «cancelar lo dudoso: api: el correo ya ha salido,
 // motivo ""».
 func TestCancelarLoQueYaSalioLoDice(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	input, _ := envioDePrueba(t, f, "Ya salió")
 	attempt, err := f.repo.PrepareOutbound(t.Context(), input)
@@ -304,6 +309,7 @@ func TestCancelarLoQueYaSalioLoDice(t *testing.T) {
 // ErrSubmissionStarted: «409 del relevo: no es demasiado_tarde» y «el control del relevo:
 // no es demasiado_tarde».
 func TestYaSalioReconoceLoQueContestaElRelevo(t *testing.T) {
+	t.Parallel()
 	for que, err := range map[string]error{
 		"409 del relevo":         &api.Error{Status: 409, Body: `{"error":{"code":"private_mail_delivery_started","message":"delivery started"},"request_id":"r"}`},
 		"el control del relevo":  fmt.Errorf("cancelar: %w", model.ErrSubmissionStarted),

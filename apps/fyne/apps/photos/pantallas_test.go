@@ -89,6 +89,14 @@ func guardar(t *testing.T, nombre string, img image.Image) {
 	guardarEn(t, os.Getenv("SYTUE_CAPTURA"), nombre, img)
 }
 
+func capturarCanvas(t *testing.T, nombre string, w fyne.Window) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA") == "" {
+		return
+	}
+	guardar(t, nombre, w.Canvas().Capture())
+}
+
 func guardarEn(t *testing.T, dir, nombre string, img image.Image) {
 	t.Helper()
 	if dir == "" {

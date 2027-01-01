@@ -16,6 +16,7 @@ import (
 // TestLaVistaDeCadaHojaVaYVuelve: lo inmovilizado, la cuadrícula, los encabezados y la hoja que
 // se abre, en los dos formatos.
 func TestLaVistaDeCadaHojaVaYVuelve(t *testing.T) {
+	t.Parallel()
 	hoja := func(n string, p *paneles) sheetData {
 		return sheetData{Name: n, Cells: map[string]string{"A1": "1"}, Freeze: p}
 	}
@@ -53,6 +54,7 @@ func TestLaVistaDeCadaHojaVaYVuelve(t *testing.T) {
 
 // TestLasCeldasVigiladasVanYVuelven en .xlsx, sin lo que no es una celda; ODF no tiene dónde.
 func TestLasCeldasVigiladasVanYVuelven(t *testing.T) {
+	t.Parallel()
 	src := sheetModel{Sheets: []sheetData{{
 		Name: "H", Cells: map[string]string{"A1": "1"}, Print: &impresionHoja{RowBreaks: []int{3}},
 		Watches: []string{"B2", "$A$1", "A1:B2", "B2", "=1"},
@@ -75,6 +77,7 @@ func TestLasCeldasVigiladasVanYVuelven(t *testing.T) {
 // TestElLadoDeLosResumenes va en `outlinePr`, entre el color y la página, y la fila que se marca como
 // colapsada es la del resumen. En un eje sin grupos no se dice nada, y ODF no tiene dónde.
 func TestElLadoDeLosResumenes(t *testing.T) {
+	t.Parallel()
 	src := sheetModel{Sheets: []sheetData{{
 		Name: "H", TabColor: "#112233", Cells: map[string]string{"A1": "=SUM(A2:A3)", "B1": "1"},
 		esquemaHoja: esquemaHoja{
@@ -118,6 +121,7 @@ func TestElLadoDeLosResumenes(t *testing.T) {
 // TestLosPanelesDeUnaVentanaDividida no son paneles inmovilizados: sus medidas van en vigésimos de
 // punto y cuentan los encabezados. Sin `state`, es dividida; y en Excel no van las dos a la vez.
 func TestLosPanelesDeUnaVentanaDividida(t *testing.T) {
+	t.Parallel()
 	for _, estado := range []string{"split", ""} {
 		p := &panelXlsx{Cols: 2400, Filas: 900, Abre: "C5", Estado: estado}
 		if p.inmovil() != nil || !reflect.DeepEqual(p.partida(), &analisis.Division{X: 134, Col: 2, Y: 40, Row: 4}) {
@@ -142,6 +146,7 @@ func TestLosPanelesDeUnaVentanaDividida(t *testing.T) {
 
 // TestSeDiceLoQueUnLibroTraiaYNoSeGuarda: y solo eso; un gráfico o un segmentador se conservan.
 func TestSeDiceLoQueUnLibroTraiaYNoSeGuarda(t *testing.T) {
+	t.Parallel()
 	base := func(hoja string) map[string]string {
 		return map[string]string{
 			"[Content_Types].xml":        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,
@@ -203,6 +208,7 @@ func TestSeDiceLoQueUnLibroTraiaYNoSeGuarda(t *testing.T) {
 // TestUnLibroQueCuentaDesde1904: sus fechas valen 1462 días más aquí; sus horas y sus números, lo
 // mismo.
 func TestUnLibroQueCuentaDesde1904(t *testing.T) {
+	t.Parallel()
 	const xmlns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
 	res, err := Import("mac.xlsx", zipStore(t, map[string]string{
 		"[Content_Types].xml":        `<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>`,

@@ -15,6 +15,7 @@ func (b *Buzon) EnSegundoPlano() {
 		b.pararSondeo = nil
 	}
 	b.pararRefrescoExterno()
+	b.programarVigiliaExterna()
 }
 
 // EnPrimerPlano reconcilia una vez sin cerrar el hilo ni el redactor. Si ya hay un
@@ -27,4 +28,5 @@ func (b *Buzon) EnPrimerPlano() {
 	b.llegada()
 	// La carpeta externa a la vista vuelve a su refresco de 30 s: el proveedor no avisa.
 	b.programarExterna()
+	b.programarVigiliaExterna()
 }

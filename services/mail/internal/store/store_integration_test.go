@@ -60,6 +60,7 @@ func seedMessage(ctx context.Context, t *testing.T, st *store.Store, acc domain.
 }
 
 func TestMailMigrationsAndProvisioning(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -105,6 +106,7 @@ func TestMailMigrationsAndProvisioning(t *testing.T) {
 }
 
 func TestInsertAndSearch(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -193,6 +195,7 @@ func TestInsertAndSearch(t *testing.T) {
 }
 
 func TestCopyMoveAndMailboxOps(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -246,6 +249,7 @@ func TestCopyMoveAndMailboxOps(t *testing.T) {
 }
 
 func TestOutboundQueue(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -281,6 +285,7 @@ func TestOutboundQueue(t *testing.T) {
 }
 
 func TestFiltersCRUDAndApply(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -356,6 +361,7 @@ func TestFiltersCRUDAndApply(t *testing.T) {
 }
 
 func TestFilterTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	acc := seedAccount(tenantCtx("acme"), t, st, "ada@sytue.eu")
@@ -375,6 +381,7 @@ func TestFilterTenantIsolation(t *testing.T) {
 }
 
 func TestTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 

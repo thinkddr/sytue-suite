@@ -54,6 +54,7 @@ func (f officeCommittedFence) Revalidate(ctx context.Context, access resource.Ve
 // use the production verifiers. The existing relay fixture's outer ciphertext
 // is opaque; Native SDK/PQ stream interoperability is a separate proof.
 func TestOfficeCommittedSourceRequiresActualReceiptAndCurrentReadSession(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

@@ -26,6 +26,7 @@ import (
 // Sin la 0017 del Hub sale en rojo con «Missing [private_ingress_actions
 // private_ingress_devices private_ingress_key_plans private_ingress_tasks]».
 func TestScopeAdmissionCoversEveryRetainedScopeInEveryMergeService(t *testing.T) {
+	t.Parallel()
 	schemas := esquemasDeServicios
 	// Los que guardan una fuente privada o datos ligados al ámbito. Que uno deje de
 	// tenerlos es una pérdida de marcadores, no una limpieza.
@@ -64,6 +65,7 @@ func TestScopeAdmissionCoversEveryRetainedScopeInEveryMergeService(t *testing.T)
 }
 
 func TestScopeAdmissionPhotosLegacyMovesButCapturedScopesRemainUnchanged(t *testing.T) {
+	t.Parallel()
 	for _, capture := range []bool{false, true} {
 		name := "legacy"
 		if capture {
@@ -105,6 +107,7 @@ func TestScopeAdmissionPhotosLegacyMovesButCapturedScopesRemainUnchanged(t *test
 }
 
 func TestScopeAdmissionDisabledStateGuardRemainsInventoriedAndBlocksMerge(t *testing.T) {
+	t.Parallel()
 	for _, action := range []string{"DISABLE TRIGGER", "DROP TRIGGER"} {
 		t.Run(action, func(t *testing.T) {
 			h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
@@ -132,6 +135,7 @@ func TestScopeAdmissionDisabledStateGuardRemainsInventoriedAndBlocksMerge(t *tes
 }
 
 func TestScopeAdmissionPhotosCaptureIdentityAndAcceptedRoutingAreImmutable(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, photosdb.Migrations, photosdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

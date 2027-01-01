@@ -127,9 +127,12 @@ func pedirAlPortal(con *dbus.Conn, p dbus.BusObject, metodo string, opts map[str
 	fin := time.After(EsperaPortal)
 	for {
 		select {
-		case s := <-ch:
+		case s, ok := <-ch:
+			if !ok {
+				return nil, ErrSinPermiso
+			}
 			// Un portal anterior a 0.9 devuelve otra ruta: vale la que diga él.
-			if s.Path != ruta && s.Path != devuelta || len(s.Body) < 2 {
+			if s == nil || (s.Path != ruta && s.Path != devuelta) || len(s.Body) < 2 {
 				continue
 			}
 			codigo, _ := s.Body[0].(uint32)

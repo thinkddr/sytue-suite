@@ -126,6 +126,7 @@ func (p *Pantalla) horasDia(cargando bool) fyne.CanvasObject {
 	d := p.disponer([]time.Time{inicioDelDia(p.Cursor, p.zona())}, eventos, true)
 	cab := nuevaCabeceraHoraria(p, d)
 	cuerpo := nuevoCuerpoHorario(p, d)
+	p.animarHorario(VistaDia, true, cab, p.cuerpoHorario)
 	canalon := CanalonBarra
 	if ui.EsTactil() {
 		canalon = 0

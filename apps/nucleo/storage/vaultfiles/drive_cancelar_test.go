@@ -37,6 +37,7 @@ func (c *cortable) PutStorageObjectAt(ctx context.Context, target storage.Public
 // por su cuenta; y si ya estaba publicado, se dice que subió en vez de esconderlo. Los
 // mismos dos casos que `private-drive-upload.test.ts`.
 func TestCancelarUnaSubidaNoDejaNadaAMedias(t *testing.T) {
+	t.Parallel()
 	for _, publicada := range []bool{false, true} {
 		b := nuevaBovedaDrive(t)
 		ctx, cancelar := context.WithCancel(t.Context())

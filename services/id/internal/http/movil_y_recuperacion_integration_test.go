@@ -117,6 +117,7 @@ func (l *liveServer) alta(t *testing.T, campos url.Values) *httptest.ResponseRec
 }
 
 func TestAlta_SinCodigoNoHayCuentaYElCodigoTieneLimites(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sms := l.smsDePrueba()
 	const pw = "una-contraseña-larga-2026"
@@ -204,6 +205,7 @@ func TestAlta_SinCodigoNoHayCuentaYElCodigoTieneLimites(t *testing.T) {
 // Un móvil que ya tiene cuenta no se delata en el formulario: se manda el SMS
 // igual y solo quien teclea el código se entera. Y no se crea otra cuenta.
 func TestAlta_UnMovilConCuentaSoloSeDiceTrasElCodigo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "una-contraseña-larga-2026"
 	if rr := l.alta(t, url.Values{"username": {"hugo"}, "password": {pw}, "phone": {"+34 622 333 444"}}); rr.Code != http.StatusOK {
@@ -223,6 +225,7 @@ func TestAlta_UnMovilConCuentaSoloSeDiceTrasElCodigo(t *testing.T) {
 }
 
 func TestAlta_SinSMSNoHayAltaYUnFalloNoDejaNada(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	sms := l.smsDePrueba()
 	sms.fallo = errors.New("sweego sms: HTTP 402: Not enough credits")
@@ -265,6 +268,7 @@ func (m *correoDePrueba) SendPasswordReset(ctx context.Context, to, link string)
 // recuperación pide la contraseña, no se fija hasta confirmarlo y recibe el
 // enlace de «olvidé mi contraseña».
 func TestLogin_CuatroIdentificadoresYCorreoDeRecuperacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &correoDePrueba{}
 	l.srv.mailer = mc
@@ -354,6 +358,7 @@ func TestLogin_CuatroIdentificadoresYCorreoDeRecuperacion(t *testing.T) {
 // un buzón de otra persona), y uno de antes, guardado cuando sí se admitía, no hace
 // recuperable la cuenta.
 func TestMe_RecuperableSinEntrar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &correoDePrueba{}
 	l.srv.mailer = mc
@@ -453,6 +458,7 @@ func mustUser(t *testing.T, l *liveServer, id string) domain.User {
 // El login con contraseña pide el captcha: sin reto resuelto no se mira la
 // cuenta; con él, se entra. Y un alta que empezó en una app vuelve a esa app.
 func TestLogin_ConCaptchaYAltaQueVuelveALaApp(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "una-contraseña-larga-2026"
 	rr := l.alta(t, url.Values{"username": {"karla"}, "password": {pw}, "return_to": {"/oauth2/authorize?client_id=app"}})

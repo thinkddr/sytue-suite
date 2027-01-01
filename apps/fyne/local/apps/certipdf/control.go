@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -57,12 +59,29 @@ func (c *control) abrirApertura(ctx context.Context, ap api.Apertura) error {
 		return c.abrirRuta(ctx, ap.Ref.Ruta)
 	}
 	if ruta, ok := rutaDeURI(ap.Local); ok {
+		// En móvil, los ficheros externos (copias temporales del selector o URLs de
+		// security-scope de iOS) no son editables in-situ: se copian en «PDF».
+		if c.copiarEnMovil(ruta) {
+			return c.abrirCopia(ctx, ap.Local)
+		}
 		return c.abrirRuta(ctx, ruta)
 	}
 	// `content://` (Android) no tiene ruta: se lee y se guarda en «PDF» de la carpeta de
 	// datos, que es la única forma de poder guardarlo después. Se lee con el tope del motor
 	// (100 MiB, P-10), no con los 25 MiB del conversor.
 	return c.abrirCopia(ctx, ap.Local)
+}
+
+func (c *control) copiarEnMovil(ruta string) bool {
+	if runtime.GOOS != "ios" && runtime.GOOS != "android" {
+		return false
+	}
+	if c.l == nil || c.l.Espacio == nil {
+		return true
+	}
+	base := filepath.Clean(c.l.Espacio.Rutas.Datos)
+	limpia := filepath.Clean(ruta)
+	return limpia != base && !strings.HasPrefix(limpia, base+string(filepath.Separator))
 }
 
 // rutaDeURI es la ruta del disco de un `file://`.
@@ -80,13 +99,23 @@ func rutaDeURI(uri string) (string, bool) {
 //
 //nolint:contextcheck // el documento vive más que la petición que lo abrió
 func (c *control) abrirRuta(ctx context.Context, ruta string) error {
-	c.mu.Lock()
-	c.ruta = ruta
-	c.mu.Unlock()
-	fyne.Do(func() {
+	var retenida bool
+	fyne.DoAndWait(func() {
+		if c.p.PreguntarSiHayRespuestas(func() {
+			go func() { _ = c.abrirRuta(context.WithoutCancel(ctx), ruta) }()
+		}) {
+			retenida = true
+			return
+		}
 		c.p.Barra().DesdeDrive = false
 		c.p.Cargar()
 	})
+	if retenida {
+		return nil
+	}
+	c.mu.Lock()
+	c.ruta = ruta
+	c.mu.Unlock()
 	doc, err := certipdf.AbrirDocumento(ctx, c.pdf, ruta)
 	if err != nil {
 		slog.Info("certipdf: no se pudo abrir", "error", err)
@@ -106,7 +135,19 @@ func (c *control) abrirCopia(ctx context.Context, uri string) error {
 		fyne.Do(func() { c.p.FalloAlAbrir(err) })
 		return err
 	}
-	fyne.Do(func() { c.p.Cargar() })
+	var retenida bool
+	fyne.DoAndWait(func() {
+		if c.p.PreguntarSiHayRespuestas(func() {
+			go func() { _ = c.abrirCopia(context.WithoutCancel(ctx), uri) }()
+		}) {
+			retenida = true
+			return
+		}
+		c.p.Cargar()
+	})
+	if retenida {
+		return nil
+	}
 	doc, err := certipdf.SubirYAbrir(ctx, c.pdf, nombre, datos)
 	if err != nil {
 		fyne.Do(func() { c.p.FalloAlAbrir(err) })
@@ -197,6 +238,10 @@ func (c *control) abrirElegido(ruta string) {
 		return
 	}
 	c.estadoPortada(false, "")
+	if c.copiarEnMovil(ruta) {
+		_ = c.abrirCopia(context.Background(), storage.NewFileURI(ruta).String())
+		return
+	}
 	_ = c.abrirRuta(context.Background(), ruta)
 }
 

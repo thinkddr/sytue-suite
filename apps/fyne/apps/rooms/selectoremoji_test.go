@@ -218,10 +218,18 @@ func TestElSelectorEmojiMovilSeAjustaAlMenu(t *testing.T) {
 				if s.rejilla.MinSize().Width > s.Size().Width {
 					t.Fatal("las ocho columnas quedan cortadas a la derecha")
 				}
-				guardarEmoji(t, "selector-"+nombre, w.Canvas().Capture())
+				capturarEmoji(t, "selector-"+nombre, w)
 			})
 		}
 	}
+}
+
+func capturarEmoji(t *testing.T, nombre string, w fyne.Window) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA_EMOJIS") == "" {
+		return
+	}
+	guardarEmoji(t, nombre, w.Canvas().Capture())
 }
 
 func guardarEmoji(t *testing.T, nombre string, img image.Image) {

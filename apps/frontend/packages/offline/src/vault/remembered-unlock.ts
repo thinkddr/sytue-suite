@@ -39,10 +39,16 @@ export interface RememberedVaultState {
   keys: readonly PqVaultWrapper[];
 }
 
+export interface RememberedSigning {
+  keyID: string;
+  rootKey: string;
+}
+
 export interface RememberedSecret {
   secret: PqVaultSecret;
   keyID: string;
   recipient: string;
+  signing?: RememberedSigning | undefined;
 }
 
 /** El envoltorio de la clave activa: de cualquier otro no se recuerda nada. */
@@ -100,9 +106,32 @@ export class RememberedUnlock {
     const clear = await this.sealed.read(this.id, this.context(state.vault_id, wrapper));
     if (!clear) return null;
     try {
-      const secret: unknown = JSON.parse(decoder.decode(clear));
-      if (!isPqVaultSecret(secret)) return null;
-      return { secret, keyID: wrapper.key_id, recipient: wrapper.recipient };
+      const parsed: unknown = JSON.parse(decoder.decode(clear));
+      if (isPqVaultSecret(parsed)) {
+        return { secret: parsed, keyID: wrapper.key_id, recipient: wrapper.recipient };
+      }
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        const record = parsed as Record<string, unknown>;
+        if (isPqVaultSecret(record.secret)) {
+          const sig = record.signing as Record<string, unknown> | undefined;
+          const signing =
+            sig &&
+            typeof sig === 'object' &&
+            typeof sig.keyID === 'string' &&
+            sig.keyID !== '' &&
+            typeof sig.rootKey === 'string' &&
+            sig.rootKey !== ''
+              ? { keyID: sig.keyID, rootKey: sig.rootKey }
+              : undefined;
+          return {
+            secret: record.secret,
+            keyID: wrapper.key_id,
+            recipient: wrapper.recipient,
+            ...(signing ? { signing } : {}),
+          };
+        }
+      }
+      return null;
     } catch {
       return null;
     } finally {
@@ -111,13 +140,19 @@ export class RememberedUnlock {
   }
 
   /** Recuerda `secret`, que abrió `keyID`. Solo si es la clave activa de la bóveda. */
-  async write(state: RememberedVaultState, keyID: string, secret: PqVaultSecret): Promise<void> {
+  async write(
+    state: RememberedVaultState,
+    keyID: string,
+    secret: PqVaultSecret,
+    signing?: RememberedSigning,
+  ): Promise<void> {
     const wrapper = activeWrapper(state);
     if (wrapper?.key_id !== keyID) return;
+    const payload = signing ? { secret, signing } : secret;
     await this.sealed.write(
       this.id,
       this.context(state.vault_id, wrapper),
-      encoder.encode(JSON.stringify(secret)),
+      encoder.encode(JSON.stringify(payload)),
     );
   }
 

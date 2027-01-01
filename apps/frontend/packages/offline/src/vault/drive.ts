@@ -104,6 +104,8 @@ export function createPrivateDriveGate(options: {
    * sin recibo en la bóveda, `PrivateDriveError('not_ready')`.
    */
   importar?: boolean | undefined;
+  /** Estado de la fuente ya leído por quien abre (evita duplicar `GET .../migration`). */
+  initialState?: Awaited<ReturnType<PrivateDriveSource['privateStorageState']>> | undefined;
 }) {
   const owner = Object.freeze({ actor: options.actor, tenant: options.tenant });
   const newSource = options.source;
@@ -188,36 +190,47 @@ export function createPrivateDriveGate(options: {
       entries.set(vault, entry);
       try {
         if (importar) {
-          // Otro dispositivo está pasando su Drive de Matrix a esta bóveda (ADR
-          // 0086): mientras su marca valga, no se importa encima. La puerta lo
-          // enseña y deja esperar o cancelar esa copia; el servidor tampoco dejaría
-          // publicar (409 → `copy`). Por eso la marca es un aviso y no una puerta:
-          // si no se puede leer, se sigue. Antes un fallo al releerla dejaba Drive en
-          // «no se pudieron abrir los datos cifrados» (`prepare/vault.unavailable`)
-          // con la bóveda ya abierta, y ni reintentar ni vaciar lo cambiaban. Tampoco
-          // la valla de una fusión (`merging`): si sigue cuando toca escribir, lo dice
-          // ese paso (congelar la fuente, publicar), que es el que no puede seguir.
-          const marker = await vault.copyMarker(signal).catch((error: unknown) => {
-            if (
-              error instanceof PqVaultError &&
-              (error.reason === 'unavailable' || error.reason === 'merging')
-            )
-              return null;
-            throw error;
-          });
+          // Aprovechamos la marca ya leída en `GET /keys` al abrir la bóveda para no
+          // repetir esa petición; si no venía (pruebas / mocks antiguos), se lee en vivo.
+          const initialCopy =
+            typeof vault.initialCopyMarker === 'function' ? vault.initialCopyMarker() : undefined;
+          const marker =
+            initialCopy !== undefined
+              ? initialCopy
+              : await vault.copyMarker(signal).catch((error: unknown) => {
+                  if (
+                    error instanceof PqVaultError &&
+                    (error.reason === 'unavailable' || error.reason === 'merging')
+                  )
+                    return null;
+                  throw error;
+                });
           if (marker?.active) throw new PqVaultError('copy');
           signal.throwIfAborted();
           // migrate prepares the vault before it can read the retained source.
           await repository.migrate(source, signal);
         } else {
           // Solo el estado (sin contenido): la bóveda abre si ya tiene su recibo.
-          await repository.initialize(await source.privateStorageState(boundScope, signal), signal);
+          const state =
+            options.initialState &&
+            options.initialState.scope.tenant === boundScope.tenant &&
+            options.initialState.scope.subject === boundScope.subject &&
+            options.initialState.scope.product === boundScope.product
+              ? options.initialState
+              : await source.privateStorageState(boundScope, signal);
+          await repository.initialize(state, signal);
         }
         signal.throwIfAborted();
         if (entries.get(vault) !== entry || vault.isClosed) throw new MatrixSecurityError('device');
         entry.ready = true;
         // Con el recibo ya leído, una marca caducada no dice nada: se retira.
-        if (importar) void vault.clearStaleCopy(signal).catch(() => {});
+        if (importar)
+          void vault
+            .clearStaleCopy(
+              signal,
+              typeof vault.initialCopyMarker === 'function' ? vault.initialCopyMarker() : undefined,
+            )
+            .catch(() => {});
       } catch (error) {
         if (entries.get(vault) === entry) entries.delete(vault);
         await repository.close();
@@ -387,6 +400,8 @@ export interface OpenConsumerPrivateDriveOptions {
   reanudar?: boolean | undefined;
   /** Sustituible en pruebas. */
   open?: ((options: PqVaultOpenOptions) => Promise<PqVault>) | undefined;
+  /** Estado de la fuente ya leído (p. ej. por `driveEnBoveda`), evita una 2.ª petición. */
+  initialState?: Awaited<ReturnType<PrivateDriveSource['privateStorageState']>> | undefined;
 }
 
 /**
@@ -413,6 +428,7 @@ export async function openConsumerPrivateDrive(
     tenant: options.tenant,
     source: options.source,
     importar: false,
+    initialState: options.initialState,
   });
   const close = async () => {
     life.abort();
@@ -554,6 +570,7 @@ export class SharedConsumerPrivateDrive {
           basePath: options.basePath,
           source: options.source,
           ...(options.reanudar === undefined ? {} : { reanudar: options.reanudar }),
+          ...(options.initialState === undefined ? {} : { initialState: options.initialState }),
           open: options.open,
         }).then(
           async (drive) => {

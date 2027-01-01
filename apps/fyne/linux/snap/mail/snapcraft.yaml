@@ -21,6 +21,7 @@ apps:
     extensions: [gnome]
     plugs:
       - network
+      - network-bind
       - opengl
       - password-manager-service
       - home

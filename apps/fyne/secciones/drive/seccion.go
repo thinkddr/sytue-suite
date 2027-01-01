@@ -246,22 +246,55 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		// puerta de ESA cuenta arranca vaciando; la de otra, nunca (tomarVaciado mira el
 		// ámbito de la cuenta).
 		vaciando := control.tomarVaciado(scope)
+		montarPrestamo := func(prestamo *cifrado.PrestamoDriveCompartido) { //nolint:contextcheck // El repositorio compartido vive lo que la cuenta en el pool.
+			control.reintentar = control.reabrir
+			control.mostrar = control.reabrir
+			control.notificarClave = nil
+			control.cerrarPaneles = func(drain func()) {
+				go func() {
+					if drain != nil {
+						drain()
+					}
+					prestamo.Close()
+				}()
+			}
+			ready(prestamo.Context(), prestamo, prestamo.Check)
+		}
 		if vaciando {
 			cifrado.InvalidarDriveCompartido(s.Sesion, owner, driveURL)
 		} else if ctx.Err() == nil {
 			if prestamo, ok := cifrado.TomarDriveCompartido(s, owner, driveURL); ok { //nolint:contextcheck // Comprueba la vida compartida del pool.
+				montarPrestamo(prestamo)
+				return nil
+			}
+			if cifrado.EnCursoDriveCompartido(s, owner, driveURL) {
+				enseñar(cifrado.PantallaAbriendo(cryptoT, "drive"))
 				control.reintentar = control.reabrir
 				control.mostrar = control.reabrir
 				control.notificarClave = nil
 				control.cerrarPaneles = func(drain func()) {
-					go func() {
-						if drain != nil {
-							drain()
-						}
-						prestamo.Close()
-					}()
+					if drain != nil {
+						go drain()
+					}
 				}
-				ready(prestamo.Context(), prestamo, prestamo.Check) //nolint:contextcheck // El repositorio compartido vive lo que la cuenta en el pool.
+				go func() {
+					prestamo, ok := cifrado.EsperarDriveCompartido(ctx, s, owner, driveURL)
+					fyne.Do(func() {
+						if ctx.Err() != nil {
+							if prestamo != nil {
+								go prestamo.Close()
+							}
+							return
+						}
+						if ok && prestamo != nil {
+							montarPrestamo(prestamo)
+							return
+						}
+						if err := iniciarBoveda(ctx, ready); err != nil {
+							failed(err)
+						}
+					})
+				}()
 				return nil
 			}
 		}
@@ -464,13 +497,17 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 				fyne.Do(func() { p.IrASeccion(sec) })
 			} else if u.Scheme == "file" || u.Scheme == "content" || (u.Scheme == "" && filepath.IsAbs(u.Path)) {
 				go func() {
-					uriStr := u.String()
+					var (
+						uri fyne.URI
+						err error
+					)
 					if u.Scheme == "" {
-						uriStr = "file://" + u.Path
-					}
-					uri, err := storage.ParseURI(uriStr)
-					if err != nil {
-						return
+						uri = storage.NewFileURI(u.Path)
+					} else {
+						uri, err = storage.ParseURI(u.String())
+						if err != nil {
+							return
+						}
 					}
 					r, err := storage.Reader(uri)
 					if err != nil {
@@ -478,8 +515,8 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 					}
 					nombre := uri.Name()
 					var tam int64 = -1
-					if u.Scheme == "file" || (u.Scheme == "" && u.Path != "") {
-						cleanPath := filepath.Clean(u.Path)
+					if uri.Scheme() == "file" && uri.Path() != "" {
+						cleanPath := filepath.Clean(uri.Path())
 						//nolint:gosec // G703: Intencionalmente inspecciona el tamaño del fichero elegido por el usuario.
 						if fi, err := os.Stat(cleanPath); err == nil {
 							tam = fi.Size()

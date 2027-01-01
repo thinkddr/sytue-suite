@@ -71,6 +71,7 @@ func conOtra(t *testing.T, src, otra image.Image, pasos ...domain.Paso) *image.N
 // VISTO EN ROJO (2026-12-28) con el giro al revés, con el espejo antes que la inclinación y con
 // el alto sin la proporción de la foto.
 func TestUnaFotoEncimaCaeDondeSeLeDice(t *testing.T) {
+	t.Parallel()
 	fondo, otra := lisa(80, 60, 10, 10, 10, 255), cuadros(40, 20)
 	const nada, rojo, verde, azul, gris = "nada", "rojo", "verde", "azul", "gris"
 	colores := map[color.NRGBA]string{
@@ -130,6 +131,7 @@ func TestUnaFotoEncimaCaeDondeSeLeDice(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) mirando un solo píxel de la foto por cada uno del marco.
 func TestUnaFotoEncimaNoPierdeNada(t *testing.T) {
+	t.Parallel()
 	otra := alAzar(64, 48, 3)
 	if m := conOtra(t, lisa(64, 48, 0, 0, 0, 255), otra, pasoImagen("a", nil)); !bytes.Equal(m.Pix, otra.Pix) {
 		t.Error("a su tamaño no es la misma")
@@ -150,6 +152,7 @@ func TestUnaFotoEncimaNoPierdeNada(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) sin mirar la edición y sin preparar las de dentro.
 func TestLaOtraFotoLlevaSuEdicion(t *testing.T) {
+	t.Parallel()
 	fotos := map[string]image.Image{"a": lisa(30, 30, 100, 0, 0, 255), "b": lisa(30, 30, 0, 50, 0, 255)}
 	dentro := pasoImagen("b", map[string]float64{"ancho": 0.5})
 	p := pasoImagen("a", nil)
@@ -183,6 +186,7 @@ func TestLaOtraFotoLlevaSuEdicion(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) guardándolas solo por su foto, y sin mirar las que han cambiado.
 func TestLasOtrasFotosNoSeConfunden(t *testing.T) {
+	t.Parallel()
 	fotos := map[string]image.Image{"a": lisa(30, 30, 100, 0, 0, 255)}
 	una, otra := pasoImagen("a", map[string]float64{"ancho": 0.3, "x": 0.2}), pasoImagen("a", map[string]float64{"ancho": 0.3, "x": 0.8})
 	otra.Edicion = []domain.Paso{{Tipo: domain.PasoInvertir}}
@@ -211,6 +215,7 @@ func TestLasOtrasFotosNoSeConfunden(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28) con la fuente y lo de debajo cambiados, y con un encaje por otro.
 func TestAplicarOtraFoto(t *testing.T) {
+	t.Parallel()
 	fondo, otra := lisa(40, 20, 100, 150, 200, 255), lisa(20, 20, 200, 100, 50, 255)
 	aplica := func(texto string, encaje, espacio float64) *image.NRGBA {
 		p := domain.Paso{Tipo: domain.PasoAplicar, Foto: "a", Texto: texto, Params: map[string]float64{"encaje": encaje, "espacio": espacio}}
@@ -243,6 +248,7 @@ func TestAplicarOtraFoto(t *testing.T) {
 
 // Ida y vuelta: ningún espacio cambia un color que la fórmula deja como está.
 func TestLosEspaciosVuelvenAlMismoColor(t *testing.T) {
+	t.Parallel()
 	src := alAzar(40, 40, 9)
 	for espacio := range canales {
 		if espacio == domain.EspacioGris {
@@ -257,6 +263,7 @@ func TestLosEspaciosVuelvenAlMismoColor(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28) mirando la foto de debajo en vez del mapa.
 func TestDesplazarPorOtraFoto(t *testing.T) {
+	t.Parallel()
 	src := fotoDePrueba(40, 30)
 	p := domain.Paso{Tipo: domain.PasoDesplazar, Foto: "a", Params: map[string]float64{"modo": 0, "dx": 0.25, "dy": 0, "radio": 0, "fuera": 0}}
 	gris := lisa(10, 10, 128, 128, 128, 255)
@@ -286,6 +293,7 @@ func enPNG(t *testing.T, m image.Image) []byte {
 //
 // VISTO EN ROJO (2026-12-28) sin borrar los bytes, y tragándose el error.
 func TestExportarConOtrasFotos(t *testing.T) {
+	t.Parallel()
 	fotos := map[string][]byte{"a": enPNG(t, cuadros(40, 20)), "b": enPNG(t, lisa(20, 20, 0, 50, 0, 255))}
 	pedidas, prestados := []string{}, [][]byte{}
 	falla := errors.New("no hay red")
@@ -365,6 +373,7 @@ func TestExportarConOtrasFotos(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) sin pasar las preparadas por el almacén.
 func TestLasOtrasFotosCabenEnElServicio(t *testing.T) {
+	t.Parallel()
 	grande := alAzar(600, 400, 5)
 	ctx := ConFotos(t.Context(), enLaMesa(map[string]image.Image{"a": grande}))
 	r := domain.Receta{Version: 1, Pasos: []domain.Paso{pasoImagen("a", map[string]float64{"angulo": 10, "ancho": 0.8})}}

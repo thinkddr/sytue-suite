@@ -970,6 +970,12 @@ func (c *cuentaBarra) mostrarFalloCierre(previous ...intentoCierre) {
 		d.Cerrar()
 		if len(previous) > 0 {
 			old := previous[0]
+			if old.sinContar && !old.descartar {
+				if pending, err := c.contarPendientes(); err == nil {
+					c.salirAutorizado(pending, old.autorizacion)
+					return
+				}
+			}
 			c.cerrarConIntento(&old.autorizacion, old)
 		} else {
 			c.cerrarSesion()

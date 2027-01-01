@@ -39,6 +39,7 @@ func enOrden(t *testing.T, donde, texto string, trozos ...string) {
 }
 
 func TestTablaDentroDeUnaCeldaEnDocxYOdt(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", tablaEnCelda)
 	for _, c := range []struct {
 		formato             BlobFormat
@@ -75,6 +76,7 @@ func TestTablaDentroDeUnaCeldaEnDocxYOdt(t *testing.T) {
 }
 
 func TestTablaDentroDeUnaCeldaEnPDF(t *testing.T) {
+	t.Parallel()
 	for nombre, texto := range textoEnPDF(t, tablaEnCelda) {
 		conTodoElTexto(t, nombre, texto)
 	}
@@ -108,6 +110,7 @@ func textoEnPDF(t *testing.T, html string) map[string]string {
 // PowerPoint e Impress no llevan una tabla dentro de otra: el texto de la interior queda en la celda,
 // tanto si la caja es solo la tabla como si lleva más texto.
 func TestTablaDentroDeUnaCeldaEnDiapos(t *testing.T) {
+	t.Parallel()
 	for _, html := range []string{tablaEnCelda, `<p>Suelto</p>` + tablaEnCelda} {
 		modelo, err := json.Marshal(map[string]any{"slides": []map[string]any{{
 			"id": "s1", "boxes": []map[string]any{{"id": "b", "x": 5, "y": 5, "w": 90, "h": 90, "kind": "text", "html": html}},

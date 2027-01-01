@@ -140,6 +140,7 @@ func (b *Buzon) cargarExternas() {
 			b.P.Menu.EstadoExternas = Error
 			b.P.Refrescar()
 			b.alLlegarElResumen() // la recordada no se puede abrir: Recibidos
+			b.programarVigiliaExterna()
 			return
 		}
 		if pendiente != nil {
@@ -149,6 +150,8 @@ func (b *Buzon) cargarExternas() {
 		b.resumenExternas = v
 		b.P.Menu.EstadoExternas = Listo
 		b.pintarExternas()
+		b.observarResumenExterno(v, true)
+		b.programarVigiliaExterna()
 		b.alLlegarElResumen()
 		if pendiente != nil && resumenCaducado(v, pendiente.Items) {
 			b.cargarExternas()

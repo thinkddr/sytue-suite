@@ -8,6 +8,7 @@ import (
 )
 
 func TestFileLinkIsAnAuthenticatedContentRecordOutsideIndexCatalog(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "photos"}
 	for _, change := range []string{"valid", "scope", "role", "kind", "revision", "root", "parents"} {
 		t.Run(change, func(t *testing.T) {

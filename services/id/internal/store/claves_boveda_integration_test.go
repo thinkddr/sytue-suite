@@ -22,6 +22,7 @@ func claveDePrueba(c byte) string { return strings.Repeat(string("0123456789abcd
 // La decisión se toma sobre la activa de ESE momento y cada generación retira la
 // anterior: el historial queda entero y solo hay una activa por bóveda.
 func TestRegisterVaultKeyGeneracionesHistorialYUnaSolaActiva(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()
@@ -90,6 +91,7 @@ func TestRegisterVaultKeyGeneracionesHistorialYUnaSolaActiva(t *testing.T) {
 // Dos dispositivos que registran a la vez: uno gana, el otro decide sobre la clave
 // que acaba de quedar activa (no sobre la de antes). Nunca hay dos activas.
 func TestRegisterVaultKeySerializaLaBoveda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := context.Background()

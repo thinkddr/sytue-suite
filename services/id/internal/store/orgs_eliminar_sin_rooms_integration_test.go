@@ -59,6 +59,7 @@ func retiradasDe(ctx context.Context, t *testing.T, st *store.Store, userID, slu
 // versión mayor que la de la suspensión. No hace esperar a la purga de la cuenta
 // de nadie. Reactivarla después borra la marca y encola las activaciones detrás.
 func TestEliminarUnaOrganizacionSuspendidaNoEsperaARooms(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, vistas := conRoomsConmutable(t)
 	org, u := orgConMiembro(ctx, t, st, "eliminar-suspendida")
 	caido := errors.New("rooms caído")
@@ -117,6 +118,7 @@ func TestEliminarUnaOrganizacionSuspendidaNoEsperaARooms(t *testing.T) {
 // Rooms la tiene, así que eliminarla espera a Rooms como siempre. Con Rooms caído
 // falla cerrada y no cambia nada; con Rooms en pie se elimina y queda la marca.
 func TestEliminarUnaOrganizacionSuspendidaSinGuardianEsperaARooms(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, vistas := conRoomsConmutable(t)
 	org, u := orgConMiembro(ctx, t, st, "suspendida-sin-guardian")
 	caido := errors.New("rooms caído")
@@ -156,6 +158,7 @@ func TestEliminarUnaOrganizacionSuspendidaSinGuardianEsperaARooms(t *testing.T) 
 // marca al suspenderla con Rooms en pie, la conservan al renombrarla suspendida y
 // la borran al reactivarla. Sin guardián no la escriben: no se confirmó nada.
 func TestLosAjustesDeLaOrganizacionLlevanLaMarcaDeRooms(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, _ := conRoomsConmutable(t)
 	org, _ := orgConMiembro(ctx, t, st, "ajustes-marca")
 

@@ -324,8 +324,9 @@ type Sala struct {
 	llamada        *VistaLlamada
 	// arrancada es Arrancar ya hecho, y reunionPendiente la reunión de un enlace que
 	// llegó antes.
-	arrancada        bool
-	reunionPendiente string
+	arrancada          bool
+	reunionPendiente   string
+	compartirPendiente *api.Compartir
 	// claves son las de los enlaces de las reuniones sueltas que se conocen (id →
 	// clave): la de la lista, la de la que se acaba de convocar y la del enlace por el
 	// que se entró. Se toca solo desde el hilo de la interfaz.
@@ -615,6 +616,10 @@ func (sa *Sala) Arrancar(ctx context.Context) {
 	if id := sa.reunionPendiente; id != "" {
 		sa.reunionPendiente = ""
 		sa.EntrarPorEnlace(id, sa.claves[id]) //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
+	}
+	if comp := sa.compartirPendiente; comp != nil {
+		sa.compartirPendiente = nil
+		sa.Compartir(*comp) //nolint:contextcheck // el contexto viaja en sa.ctx, como el de cargarCanales
 	}
 }
 

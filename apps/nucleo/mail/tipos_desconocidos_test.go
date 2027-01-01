@@ -20,6 +20,7 @@ import (
 // VISTO EN ROJO (2026-12-07): con el `switch` de antes, Messages, Changes,
 // Scheduled y CommitDraftRevision daban ErrRecord.
 func TestUnTipoDeDocumentoDesconocidoNoCierraElBuzon(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	f.crypto.seed(t, "ajustes", "deshacer", map[string]any{"segundos": 10})
 
@@ -55,6 +56,7 @@ func TestUnTipoDeDocumentoDesconocidoNoCierraElBuzon(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): sin la rama de errTipoDesconocido en
 // recoverAcceptedDocumentIntent, Messages daba ErrRecord.
 func TestUnaIntencionDeTipoDesconocidoSeQuedaEnElDiario(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	desired := header{Kind: kind, Type: "ajustes", ID: "deshacer"}
 	raw, err := json.Marshal(desired)
@@ -91,6 +93,7 @@ func TestUnaIntencionDeTipoDesconocidoSeQuedaEnElDiario(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): quitando la comprobación de storage.Identifier, el
 // tipo «a/b» y el vacío salían como errTipoDesconocido y Messages los saltaba sin decirlo.
 func TestUnaCabeceraMalFormadaSeApartaYSeDice(t *testing.T) {
+	t.Parallel()
 	version := func(object string, h header) storage.ObjectVersion {
 		raw, _ := json.Marshal(h)
 		return storage.ObjectVersion{ObjectID: object, Commit: storage.ObjectCommit{Metadata: raw}}
@@ -128,6 +131,7 @@ func TestUnaCabeceraMalFormadaSeApartaYSeDice(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-07): con un 13.º tipo («ajustes») en tiposConocidos.
 func TestLosTiposDelNucleoSonLosDoce(t *testing.T) {
+	t.Parallel()
 	doce := []string{"mailbox", "message", "label", "signature", "templates", "migration", "mime", "source", "filter", "vacation", "outbound", "routing"}
 	if !slices.Equal(tiposConocidos, doce) {
 		t.Fatalf("los tipos del núcleo cambiaron: %v.\n"+

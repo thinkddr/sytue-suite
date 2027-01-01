@@ -31,6 +31,7 @@ func (g *officeOriginGate) Access(ctx context.Context, key resource.Resource, ac
 }
 
 func TestOfficeResourceOriginSourceReadsOriginalHoldAndRequiresCurrentProvider(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

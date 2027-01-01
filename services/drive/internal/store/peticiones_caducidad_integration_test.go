@@ -21,6 +21,7 @@ import (
 // cuenta —como en el resto de verjas de Drive (recipientPred, el enlace público)—: quien
 // la hizo ya no puede abrirle la edición a nadie con ella.
 func TestConcederEdicionNoVaLigadoAUnaComparticionCaducada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

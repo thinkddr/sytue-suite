@@ -168,6 +168,9 @@ func seccionMios(v Vista, d Inicio) []ui.Bloque {
 	} else {
 		bloques = append(bloques, ui.Bloque{Obj: Tarjetas(v, videos, true, d.AlAbrir, func(t *Tarjeta) {
 			if d.AlMarcar == nil {
+				if d.AlMantener != nil {
+					t.AlMantener = func() { d.AlMantener(t.Video.ID) }
+				}
 				return
 			}
 			t.Eligiendo, t.Elegida = true, d.Elegidos[t.Video.ID]
@@ -285,10 +288,23 @@ func (a *App) completarInicio(d *Inicio) {
 		d.Elegidos, d.AlMarcar = a.ini.elegidos, a.marcar
 	} else {
 		d.Barra.AlElegir = func() { a.ini.elegidos = map[string]bool{}; a.pintar() }
+		d.AlMantener = a.empezarElegir
 	}
 }
 
 // ---- Elegir varios ----
+
+func (a *App) empezarElegir(id string) {
+	if a.ini.lote {
+		return
+	}
+	if a.ini.elegidos != nil {
+		a.marcar(id)
+		return
+	}
+	a.ini.elegidos = map[string]bool{id: true}
+	a.pintar()
+}
 
 func (a *App) marcar(id string) {
 	if a.ini.elegidos == nil || a.ini.lote {

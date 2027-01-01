@@ -85,6 +85,35 @@ func (c *Client) saveSSSSKey(storageKey *ssss.Key) error {
 	return nil
 }
 
+func (c *Client) clearSSSSMetadataCache() {
+	c.mu.Lock()
+	c.ssssDefaultID = ""
+	c.ssssDefaultMeta = nil
+	c.mu.Unlock()
+}
+
+func (c *Client) ssssDefaultKeyData(ctx context.Context, expectedID string) (string, *ssss.KeyMetadata, error) {
+	if expectedID != "" {
+		c.mu.Lock()
+		cachedID, cachedMeta := c.ssssDefaultID, c.ssssDefaultMeta
+		c.mu.Unlock()
+		if cachedMeta != nil && cachedID == expectedID {
+			return cachedID, cachedMeta, nil
+		}
+	}
+	defaultID, metadata, err := c.crypto.Machine().SSSS.GetDefaultKeyData(ctx)
+	if err != nil {
+		return "", nil, err
+	}
+	if defaultID != "" && metadata != nil {
+		c.mu.Lock()
+		c.ssssDefaultID = defaultID
+		c.ssssDefaultMeta = metadata
+		c.mu.Unlock()
+	}
+	return defaultID, metadata, nil
+}
+
 func (c *Client) readSSSSKey(ctx context.Context) (*ssss.Key, error) {
 	if c.closed.Load() {
 		return nil, ErrClosed
@@ -103,11 +132,12 @@ func (c *Client) readSSSSKey(ctx context.Context) (*ssss.Key, error) {
 		return nil, ErrSecureStore
 	}
 	defer clear(saved.Key)
-	defaultID, metadata, err := c.crypto.Machine().SSSS.GetDefaultKeyData(ctx)
+	defaultID, metadata, err := c.ssssDefaultKeyData(ctx, saved.KeyID)
 	if err != nil {
 		return nil, err
 	}
 	if defaultID != saved.KeyID || metadata == nil || !metadata.VerifyKey(saved.Key) {
+		c.clearSSSSMetadataCache()
 		return nil, ErrRecoveryRequired
 	}
 	return &ssss.Key{
@@ -204,7 +234,11 @@ func (c *Client) putSecretUnlocked(ctx context.Context, scope storage.Scope, sec
 	}
 	defer clear(storageKey.Key)
 	evtType := event.Type{Type: ssssVaultEventPrefix + secretID, Class: event.AccountDataEventType}
-	return c.crypto.Machine().SSSS.SetEncryptedAccountData(ctx, evtType, encoded, storageKey)
+	err = c.crypto.Machine().SSSS.SetEncryptedAccountData(ctx, evtType, encoded, storageKey)
+	if err != nil {
+		c.clearSSSSMetadataCache()
+	}
+	return err
 }
 
 // ReadSecret decrypts and validates a context-bound personal secret from SSSS.
@@ -234,9 +268,11 @@ func (c *Client) readSecretUnlocked(ctx context.Context, scope storage.Scope, se
 		if errors.Is(err, mautrix.MNotFound) {
 			return nil, 0, false, nil
 		}
+		c.clearSSSSMetadataCache()
 		return nil, 0, false, ErrIdentity
 	}
 	if err != nil {
+		c.clearSSSSMetadataCache()
 		return nil, 0, false, err
 	}
 	defer clear(decrypted)

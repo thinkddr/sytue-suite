@@ -1135,6 +1135,12 @@ func (r *barraSuiteRenderer) Objects() []fyne.CanvasObject { return r.objetos }
 func (r *barraSuiteRenderer) Destroy()                     {}
 
 func (r *barraSuiteRenderer) layoutLimpia(t fyne.Size, lado float32) {
+	if r.b.buscador.campo.Enfocado() {
+		if c := lienzoDe(r.b.buscador.campo); c != nil {
+			c.Unfocus()
+		}
+	}
+	r.b.buscador.cerrar()
 	r.verSuite(false)
 	esconder(r.b.cerrarSuite, true)
 	r.b.avisos.apartar(true)
@@ -1202,6 +1208,7 @@ func (r *barraSuiteRenderer) Layout(t fyne.Size) {
 		portalesPista.poner(c, r.b.portalPistas)
 	}
 	r.b.registrarAyuda()
+	r.b.buscador.registrarAtajo()
 	limpia := r.b.enCabeceraLimpia
 	conApp := r.b.cabeceraConApp
 	carril := !limpia && barraDeCarril(t.Width)

@@ -14,6 +14,7 @@ import (
 // `Truncated`, que es lo que hace que no se ancle al fichero (open-from-drive.ts). Antes
 // daba «no se pudo abrir» con «Formatos admitidos… máx. 25 MB», aunque el fichero pesara 3.
 func TestLibroQueNoCabeSeAbreRecortado(t *testing.T) {
+	t.Parallel()
 	for _, nombre := range []string{"grande.xlsx", "grande.ods"} {
 		res, err := ImportLocalized(nombre, ficheroDeTexto(t, nombre, 40_000), false, "es")
 		if err != nil {
@@ -49,6 +50,7 @@ func TestLibroQueNoCabeSeAbreRecortado(t *testing.T) {
 // Las hojas que caben enteras no se recortan ni salen en el aviso; y un libro que solo no
 // cabía para el presupuesto, que carga por arriba, se abre entero y sin aviso.
 func TestRecorteSoloEnLasHojasQueNoCaben(t *testing.T) {
+	t.Parallel()
 	grande := ficheroDeTexto(t, "grande.xlsx", 40_000)
 	files, err := readZip(grande)
 	if err != nil {
@@ -84,6 +86,7 @@ func TestRecorteSoloEnLasHojasQueNoCaben(t *testing.T) {
 // Un .docx o un .pptx que no cabe entero también se abre recortado como copia aparte
 // (`Truncated`), con el aviso delante en el idioma de quien lo abre y dentro del tope.
 func TestDocxYPptxQueNoCabenSeAbrenRecortados(t *testing.T) {
+	t.Parallel()
 	// .docx grande: aviso delante en el idioma pedido, primeros párrafos presentes y sin los últimos.
 	docRes, err := ImportLocalized("grande.docx", ficheroDeTexto(t, "grande.docx", 40_000), false, "es")
 	if err != nil {

@@ -32,6 +32,7 @@ func escribe(t *testing.T, e *Engine, ref, raw string) {
 }
 
 func TestUnaEdicionSoloReevaluaASusDependientes(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	var refs []string
 	for i := 1; i <= 100; i++ {
@@ -66,6 +67,7 @@ func TestUnaEdicionSoloReevaluaASusDependientes(t *testing.T) {
 }
 
 func TestRangoGrandeSeInvalidaAlEditar(t *testing.T) {
+	t.Parallel()
 	// A1:QH450 son 450 × 450 = 202.500 celdas, más que topeDeps: antes no tenía ninguna
 	// dependencia y su caché quedaba rancia para siempre.
 	e := New(Options{})
@@ -85,6 +87,7 @@ func TestRangoGrandeSeInvalidaAlEditar(t *testing.T) {
 }
 
 func TestVolatilesLasSieteDeExcel(t *testing.T) {
+	t.Parallel()
 	got := make([]string, 0, len(volatiles))
 	for n := range volatiles {
 		got = append(got, n)
@@ -100,6 +103,7 @@ func TestVolatilesLasSieteDeExcel(t *testing.T) {
 }
 
 func TestVolatilesSeReevaluanEnCadaEdicion(t *testing.T) {
+	t.Parallel()
 	var seg, azar int
 	e := New(Options{
 		Now:    func() time.Time { seg++; return time.Date(2026, 10, 2, 12, 0, seg, 0, time.UTC) },
@@ -127,6 +131,7 @@ func TestVolatilesSeReevaluanEnCadaEdicion(t *testing.T) {
 }
 
 func TestOffsetEIndirectSeReevaluanSiempre(t *testing.T) {
+	t.Parallel()
 	e := New(Options{})
 	escribe(t, e, "A1", "1")
 	escribe(t, e, "A2", "2")
@@ -142,6 +147,7 @@ func TestOffsetEIndirectSeReevaluanSiempre(t *testing.T) {
 }
 
 func TestVolatilidadPorNombreDefinido(t *testing.T) {
+	t.Parallel()
 	e := New(Options{Random: func() float64 { return 0.25 }})
 	e.DefineName("Azar", "RAND()", "")
 	escribe(t, e, "A1", "=Azar*4")

@@ -102,7 +102,7 @@ func TestCapturasPiPYMenuDeCalidad(t *testing.T) {
 			}
 			a.menuCalidad(engranaje)
 			vaciar("el menú", func() bool { return w.Canvas().Overlays().Top() != nil })
-			guardar(t, "menu-calidad-"+nombre, w.Canvas().Capture())
+			capturarCanvas(t, "menu-calidad-"+nombre, w)
 			w.Canvas().Overlays().Remove(w.Canvas().Overlays().Top())
 
 			a.reproductor.Buscar(time.Second)
@@ -117,7 +117,7 @@ func TestCapturasPiPYMenuDeCalidad(t *testing.T) {
 			if b := img.Bounds(); b.Dx() < 400 || b.Dy() < 250 {
 				t.Errorf("la ventana mide %v", b)
 			}
-			guardar(t, "pip-pagina-"+nombre, w.Canvas().Capture())
+			capturarCanvas(t, "pip-pagina-"+nombre, w)
 			fyne.DoAndWait(a.Cerrar)
 		})
 	}

@@ -14,6 +14,7 @@ import (
 // TestLaPortadaVaYVuelveDeWord: cada diseño, en el control de contenido de las portadas de Word, y de vuelta
 // con su salto en su sitio.
 func TestLaPortadaVaYVuelveDeWord(t *testing.T) {
+	t.Parallel()
 	var casos []struct {
 		Que, Queda string
 		Valor      any
@@ -41,6 +42,7 @@ func TestLaPortadaVaYVuelveDeWord(t *testing.T) {
 
 // TestUnSaltoCorrienteNoEsUnaPortada, ni el que tiene delante unas columnas, que no caben en el control.
 func TestUnSaltoCorrienteNoEsUnaPortada(t *testing.T) {
+	t.Parallel()
 	for _, h := range []string{
 		`<p>Uno</p>` + htmlSaltoPagina + `<p>Dos</p>`,
 		dosColumnas + `<p>a</p><p>b</p></div>` + HTMLSaltoDePortada + `<p>Dos</p>`,

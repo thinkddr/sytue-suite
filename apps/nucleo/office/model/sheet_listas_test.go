@@ -32,6 +32,7 @@ func validacionesDe(t *testing.T, dv, cf string) sheetData {
 // TestLasValidacionesQueSeCalculan: una lista que sale de una fórmula —el desplegable que depende
 // de otro— y un criterio que compara con una celda, con TODAY() o con una hora no se pierden.
 func TestLasValidacionesQueSeCalculan(t *testing.T) {
+	t.Parallel()
 	var got []string
 	for _, v := range validacionesDe(t, `<dataValidation type="list" sqref="F1:F3"><formula1>INDIRECT($A1)</formula1></dataValidation>`+
 		`<dataValidation type="custom" sqref="B2:B3 C5:C6"><formula1>B1&gt;$A$1</formula1></dataValidation>`+
@@ -67,6 +68,7 @@ func TestLasValidacionesQueSeCalculan(t *testing.T) {
 
 // TestUnaReglaDeVariosTramos cuenta sus referencias relativas desde la primera celda del primero.
 func TestUnaReglaDeVariosTramos(t *testing.T) {
+	t.Parallel()
 	h := validacionesDe(t, "", `<conditionalFormatting sqref="B2:B3 C5"><cfRule type="expression" dxfId="0" priority="1"><formula>B1&gt;0</formula></cfRule></conditionalFormatting>`)
 	if len(h.CondFormats) != 2 || h.CondFormats[0].Formula != "=B1>0" || h.CondFormats[1].Formula != "=C4>0" {
 		t.Errorf("%+v", h.CondFormats)
@@ -76,6 +78,7 @@ func TestUnaReglaDeVariosTramos(t *testing.T) {
 // TestUnaListaQueNoCabeEnLaValidacion sale entera, en una hoja oculta: cortada, Excel rechazaría
 // valores que aquí valen.
 func TestUnaListaQueNoCabeEnLaValidacion(t *testing.T) {
+	t.Parallel()
 	larga := make([]string, 0, 60)
 	for i := range cap(larga) {
 		larga = append(larga, "Provincia "+strconv.Itoa(i))
@@ -110,6 +113,7 @@ func TestUnaListaQueNoCabeEnLaValidacion(t *testing.T) {
 // TestErrorTitleYSuperindiceIdaYVuelta comprueba el título del mensaje de error de una
 // validación y el superíndice de celda en .xlsx y .ods, y que ambos suben la marca `forma` a 3.
 func TestErrorTitleYSuperindiceIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	hoja := sheetData{
 		Name:  "Datos",
 		Cells: map[string]string{"A1": "m2", "B1": "10"},
@@ -167,6 +171,7 @@ func TestErrorTitleYSuperindiceIdaYVuelta(t *testing.T) {
 // TestSubrayadosDeCeldaIdaYVuelta: en .xlsx vuelven los tres; en .ods, que no distingue los de
 // contabilidad, el doble vuelve doble y el otro, simple. Y suben la marca `forma`.
 func TestSubrayadosDeCeldaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	hoja := sheetData{Name: "Datos", Cells: map[string]string{}, formatoHoja: formatoHoja{Styles: map[string]cellStyle{}}}
 	for i, ul := range append([]string{""}, subrayadosDeCelda...) {
 		ref := "A" + strconv.Itoa(i+1)
@@ -202,6 +207,7 @@ func TestSubrayadosDeCeldaIdaYVuelta(t *testing.T) {
 
 // TestSubindiceIdaYVuelta, en .xlsx y en .ods: sube la marca `forma` a la de los campos nuevos.
 func TestSubindiceIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	hoja := sheetData{Name: "Datos", Cells: map[string]string{"A1": "CO2"}, formatoHoja: formatoHoja{Styles: map[string]cellStyle{"A1": {Sub: true}}}}
 	mj, err := json.Marshal(sheetModel{Sheets: []sheetData{hoja}})
 	if err != nil {

@@ -11,6 +11,7 @@ import (
 // Un enlace que viene de fuera solo va a un `href` si su destino es inofensivo: el HTML que
 // sale del importador acaba en el DOM de quien abre el documento.
 func TestEnlaceSeguro(t *testing.T) {
+	t.Parallel()
 	for destino, quiere := range map[string]bool{
 		"https://sytue.eu/a?b=1": true, "http://example.org": true, "HTTPS://EXAMPLE.ORG": true,
 		"mailto:a@b.eu": true, "tel:+34600000000": true,
@@ -36,6 +37,7 @@ func TestEnlaceSeguro(t *testing.T) {
 // escribiría quien quiere colarlo (mayúsculas, espacios, saltos y entidades, que el
 // analizador ya entrega decodificadas). El texto del enlace se conserva; el enlace, no.
 func TestImportarHTMLNoDejaEnlacesEjecutables(t *testing.T) {
+	t.Parallel()
 	hostiles := []string{
 		`javascript:alert(1)`, `JAVASCRIPT:alert(1)`, `  javascript:alert(1)`, `&#106;avascript:alert(1)`,
 		`&#x6A;avascript:alert(1)`, `javascript&colon;alert(1)`, `java&Tab;script:alert(1)`,

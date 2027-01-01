@@ -43,6 +43,7 @@ func (l *liveServer) formulario(t *testing.T, path string, campos url.Values) *h
 }
 
 func TestSignup_CreaLaCuentaPersonalConSuUsuario(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "una-contraseña-larga-2026"
 	// El dominio raíz de este servidor de pruebas: el de su emisor sin «id.».
@@ -112,6 +113,7 @@ func TestSignup_CreaLaCuentaPersonalConSuUsuario(t *testing.T) {
 }
 
 func TestSignup_UsuarioOcupadoOReservado(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	const pw = "otra-contraseña-larga-2026"
 
@@ -172,6 +174,7 @@ func TestSignup_UsuarioOcupadoOReservado(t *testing.T) {
 // que evita que alguien se registre como «p-…» y choque —o se haga pasar— por
 // la cuenta personal de otra persona.
 func TestSignup_ElPrefijoPersonalQuedaReservado(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "dueno@acme.com", "una-contraseña-larga-2026")
 	tok := l.token(t, u.ID, "", nil)
@@ -184,6 +187,7 @@ func TestSignup_ElPrefijoPersonalQuedaReservado(t *testing.T) {
 // La subida a pro: registrar el cobro fija el contrato pero NO la cuota, que
 // solo cambia cuando el pago está cobrado. Y el token lo publica todo.
 func TestSignup_PasarAEnterpriseCambiaLaCuotaSoloAlCobrar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	rr := l.alta(t, url.Values{"username": {"carla"}, "password": {"una-contraseña-larga-2026"}})
 	if rr.Code != http.StatusOK {
@@ -257,6 +261,7 @@ func TestSignup_PasarAEnterpriseCambiaLaCuotaSoloAlCobrar(t *testing.T) {
 }
 
 func TestSignup_ConCaptchaActivo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.srv.cfg.SignupCaptchaEnabled = true
 
@@ -332,6 +337,7 @@ func TestSignup_ConCaptchaActivo(t *testing.T) {
 // con la cuenta tal como la deja el alta y con un token de owner de su propia
 // organización, que es exactamente lo que acuña el login.
 func TestSignup_LaCuentaPersonalNoEntraEnAdmin(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	rr := l.alta(t, url.Values{
 		"username": {"sola"}, "name": {"Sola"}, "password": {"Contrasena-larga-12"},

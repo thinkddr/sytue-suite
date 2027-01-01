@@ -74,6 +74,7 @@ func protegidaDinT(t *testing.T, protVentas, resumen mj, extra ...mj) *simP {
 var resumenDinBaseT = mj{"A1": "=Ventas!C2", "E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"}
 
 func TestDinamicasSiguenALaHojaDeLaQueLeen(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre     string
 		protVentas mj
@@ -125,6 +126,7 @@ func TestDinamicasSiguenALaHojaDeLaQueLeen(t *testing.T) {
 
 // Lo que no es exactamente un desplazamiento en la hoja de la que leen sigue vetado.
 func TestDinamicasNoSeCambianFingiendoUnDesplazamiento(t *testing.T) {
+	t.Parallel()
 	arriba := mj{"A2": "Zona", "B2": "Mes", "C2": "Importe", "A3": "Norte", "B3": "ene", "C3": "10", "A4": "Sur", "B4": "feb", "C4": "20"}
 	movido := mj{"A1": "=Ventas!C3", "E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"}
 	sinFormula := mj{"E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"}
@@ -168,6 +170,7 @@ func TestDinamicasNoSeCambianFingiendoUnDesplazamiento(t *testing.T) {
 // una gemela «VENTAS» protegida sin el de insertar lo niega aunque «Ventas» lo conceda;
 // sin proteger, no estorba.
 func TestDinamicasConUnaHojaGemela(t *testing.T) {
+	t.Parallel()
 	td1 := dinamicaT("TD1", "A2:C4", "Ventas", "E1", "E1:F3")
 	// Sin fórmulas: lo que decide es la dinámica.
 	sinFormula := mj{"E1": "Zona", "F1": "Importe", "E2": "Norte", "F2": "10"}
@@ -196,6 +199,7 @@ func TestDinamicasConUnaHojaGemela(t *testing.T) {
 // Una referencia a OTRO libro no se mueve con la hoja local del mismo nombre: la
 // dinámica sigue a «Ventas» y `[Libro.xlsx]Ventas!C2` se queda; moverla se rechaza.
 func TestDinamicasNoMuevenReferenciasAOtroLibro(t *testing.T) {
+	t.Parallel()
 	base := mj{"A1": "=Ventas!C2", "A2": "=[Libro.xlsx]Ventas!C2", "E1": "Zona"}
 	arriba := mj{"A2": "Zona", "B2": "Mes", "C2": "Importe", "A3": "Norte", "B3": "ene", "C3": "10", "A4": "Sur", "B4": "feb", "C4": "20"}
 	pivots := []any{dinamicaT("TD1", "A2:C4", "Ventas", "E1", "E1:F3"), td2T}
@@ -229,6 +233,7 @@ func TestDinamicasNoMuevenReferenciasAOtroLibro(t *testing.T) {
 // `Ventas!C2` sin moverse, que con ese desplazamiento pasaría a C3. Y al revés: la
 // fórmula movida de «Otra» y la dinámica quieta.
 func TestDinamicasYFormulasConElMismoDesplazamiento(t *testing.T) {
+	t.Parallel()
 	arriba := mj{"A2": "Zona", "B2": "Mes", "C2": "Importe", "A3": "Norte", "B3": "ene", "C3": "10", "A4": "Sur", "B4": "feb", "C4": "20"}
 	otra := func(a1 string) mj { return hojaT("Otra", mj{"A1": a1}, mj{"protect": mj{}}) }
 	sinFormula := mj{"E1": "Zona"}
@@ -308,6 +313,7 @@ func itoaT(n int) string {
 }
 
 func TestDinamicasSiguenASuHojaProtegida(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre string
 		perms  mj
@@ -338,6 +344,7 @@ func TestDinamicasSiguenASuHojaProtegida(t *testing.T) {
 }
 
 func TestDinamicasDeSuHojaNoSeCambianFingiendoUnDesplazamiento(t *testing.T) {
+	t.Parallel()
 	movida := []any{dinamicaT("TD1", "A1:B5", "", "D1", "D1:E4")}
 	renombrada := dinamicaT("TD1", "A1:B5", "", "D1", "D1:E4")
 	renombrada["name"] = "Otra"
@@ -374,6 +381,7 @@ func TestDinamicasDeSuHojaNoSeCambianFingiendoUnDesplazamiento(t *testing.T) {
 // Un modelo hecho a mano con el máximo de tablas dinámicas, todas cambiadas a su aire,
 // se rechaza sin convertir la búsqueda en trabajo sin fin.
 func TestDinamicasHechasAManoSeRechazanPronto(t *testing.T) {
+	t.Parallel()
 	previas, nuevas := make([]any, 0, maxDinamicas), make([]any, 0, maxDinamicas)
 	celdas := mj{}
 	for i := range maxDinamicas {
@@ -424,6 +432,7 @@ func ilegiblesT(hoja string) map[string]any {
 }
 
 func TestDinamicasIlegiblesNoSeEscriben(t *testing.T) {
+	t.Parallel()
 	td1 := dinamicaT("TD1", "A1:B4", "", "D1", "D1:E3")
 	roto := json.RawMessage(`{"name":"TD1","source":"A1:B4","anchor":"D1","range":"D1:E3","rows":[{"field":1e400}],"values":[{"field":2,"fn":"sum"}]}`)
 	casos := []struct {
@@ -462,6 +471,7 @@ func TestDinamicasIlegiblesNoSeEscriben(t *testing.T) {
 // Sin desplazamiento, unas ilegibles que llegan iguales no estorban: el documento se
 // sigue guardando. Y un `{}` que la web descarta al abrir deja de estar sin problema.
 func TestDinamicasIlegiblesQueNoCambianNoEstorban(t *testing.T) {
+	t.Parallel()
 	perms := mj{"insertRows": true}
 	abierta := mj{"A9": mj{"locked": false}}
 	formas := ilegiblesT("")
@@ -495,6 +505,7 @@ func TestDinamicasIlegiblesQueNoCambianNoEstorban(t *testing.T) {
 // Con un desplazamiento en su propia hoja —que mueve sus rangos editables, o sus celdas
 // bloqueadas con el permiso de insertar— no se sabe si las ilegibles tenían que moverse.
 func TestDinamicasIlegiblesConDesplazamientoEnSuHoja(t *testing.T) {
+	t.Parallel()
 	for nombre, pivots := range ilegiblesT("") {
 		t.Run(nombre, func(t *testing.T) {
 			for _, conRangos := range []bool{true, false} {
@@ -524,6 +535,7 @@ func TestDinamicasIlegiblesConDesplazamientoEnSuHoja(t *testing.T) {
 // Las legibles que no cambian, con los rangos movidos por una inserción, también tienen
 // que quedar donde ella las deja: antes solo se miraban si cambiaban.
 func TestDinamicasQuietasConLosRangosMovidos(t *testing.T) {
+	t.Parallel()
 	perms := func(rango string) mj { return mj{"insertRows": true, "ranges": rangosT(rango, "")} }
 	s := nuevaSimP(t)
 	if err := s.escribir(datosDinT(datosT, perms("A9:B9"), []any{dinamicaT("TD1", "A1:B4", "", "D1", "D1:E3")}), false,
@@ -552,6 +564,7 @@ func TestDinamicasQuietasConLosRangosMovidos(t *testing.T) {
 // Con un desplazamiento en otra hoja tampoco: ni las de la hoja que cita la que se
 // mueve, ni las de otra hoja protegida que no cambia.
 func TestDinamicasIlegiblesConDesplazamientoEnOtraHoja(t *testing.T) {
+	t.Parallel()
 	arriba := mj{"A2": "Zona", "B2": "Mes", "C2": "Importe", "A3": "Norte", "B3": "ene", "C3": "10", "A4": "Sur", "B4": "feb", "C4": "20"}
 	for nombre, pivots := range ilegiblesT("Ventas") {
 		t.Run(nombre, func(t *testing.T) {

@@ -11,6 +11,7 @@ import (
 
 // TestTramosComoLaWeb recorre los casos que comparte con `sheets/tramos.ts`.
 func TestTramosComoLaWeb(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("../../frontend/packages/office/test/vectores/calcus-tramos.json")
 	if err != nil {
 		t.Fatal(err)

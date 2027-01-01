@@ -62,6 +62,7 @@ func salenVeces(t *testing.T, donde, x string, quiero map[string]int) {
 }
 
 func TestLasFigurasDeDocusSonFormasYGraficosDeWord(t *testing.T) {
+	t.Parallel()
 	p := partesConLaminas(t, FormatOOXML)
 	salenVeces(t, "document.xml", p["word/document.xml"], map[string]int{
 		`prst="star5"`: 1, `Fase &amp; cierre`: 2, `<w:t>Fase`: 0, `<c:chart `: 2, `<wpg:wgp>`: 2, `prst="roundRect"`: 5,
@@ -78,6 +79,7 @@ func TestLasFigurasDeDocusSonFormasYGraficosDeWord(t *testing.T) {
 }
 
 func TestLasFigurasDeDocusSonFormasYGraficosDeLibreOffice(t *testing.T) {
+	t.Parallel()
 	p := partesConLaminas(t, FormatODF)
 	x := p["content.xml"]
 	salenVeces(t, "content.xml", x, map[string]int{
@@ -93,6 +95,7 @@ func TestLasFigurasDeDocusSonFormasYGraficosDeLibreOffice(t *testing.T) {
 }
 
 func TestLasFigurasDeDocusEnElPDF(t *testing.T) {
+	t.Parallel()
 	l := laminasDePrueba
 	doc, texto, inf := pdfDocus(t, "<p>Antes</p>"+l.forma+l.flecha+l.grafico+l.proceso+l.jerarquia+"<p>Después</p>")
 	todo := strings.Join(texto, " ")
@@ -108,6 +111,7 @@ func TestLasFigurasDeDocusEnElPDF(t *testing.T) {
 
 // Al volver de Word y de LibreOffice, cada figura es la misma que salió, en su sitio.
 func TestLasFigurasDeDocusVuelvenEnteras(t *testing.T) {
+	t.Parallel()
 	l := laminasDePrueba
 	oscura := laminas.SanearForma("rect", "200", "100", "#0A0A0A", "#123456", "Fin").HTML("Rectángulo")
 	html := "<p>Antes</p>" + l.forma + l.flecha + l.grafico + l.proceso + l.jerarquia + oscura + "<p>Después</p>"
@@ -132,6 +136,7 @@ func TestLasFigurasDeDocusVuelvenEnteras(t *testing.T) {
 }
 
 func TestLasFigurasDeDocusEnTextoPlano(t *testing.T) {
+	t.Parallel()
 	datos, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", "<p>Antes</p>"+laminasDePrueba.forma+"<p>Después</p>"), FormatMarkdown)
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +149,7 @@ func TestLasFigurasDeDocusEnTextoPlano(t *testing.T) {
 // Las de otros programas: en su renglón y con una forma conocida, es una figura con sus colores; un
 // cuadro de texto lo sigue siendo, y un gráfico que Docus no pinta entra como tabla.
 func TestLasFormasYLosGraficosAjenosDeWord(t *testing.T) {
+	t.Parallel()
 	forma := func(cuadro, prst, contenido string) string {
 		return `<w:p><w:r><w:t>Antes</w:t></w:r><w:r><w:drawing><wp:inline><wp:extent cx="1905000" cy="952500"/><wp:docPr id="4" name="Nube 4"/>` +
 			`<a:graphic><a:graphicData uri="` + nsWps + `"><wps:wsp><wps:cNvSpPr` + cuadro + `/><wps:spPr><a:prstGeom prst="` + prst + `"/>` +
@@ -188,6 +194,7 @@ func TestLasFormasYLosGraficosAjenosDeWord(t *testing.T) {
 // TestLasFormasQueFlotanEntranEnUnCuadro: una de otro programa conserva su lado y su sitio; la que va
 // detrás del texto es un fondo y no se trae.
 func TestLasFormasQueFlotanEntranEnUnCuadro(t *testing.T) {
+	t.Parallel()
 	word := func(ancla, sitio, ajuste, texto string) string {
 		t.Helper()
 		datos, err := zipPackageBytes(map[string][]byte{

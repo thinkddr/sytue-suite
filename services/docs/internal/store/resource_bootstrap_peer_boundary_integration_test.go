@@ -22,6 +22,7 @@ import (
 // with no source SQL transaction held over HTTP. Cached metadata is insufficient
 // to survive either an ACL version change or cancellation of its capture.
 func TestOfficeResourcePeerOperationRechecksOriginalSQLAfterCurrentCapture(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"acl-version", "cancel-capture"} {
 		t.Run(change, func(t *testing.T) {
 			c := prepareOriginalCaptureRecoveryCase(t)

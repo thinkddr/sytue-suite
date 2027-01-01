@@ -249,8 +249,8 @@ github.com/tetratelabs/wazero v1.12.0 h1:DuWcpNu/FzgEXgGBDp8J1Spc+CWOvvtvVyjKlaZ
 github.com/tetratelabs/wazero v1.12.0/go.mod h1:LvKtzl2RqO4gyF27BiXU+nKAjcV8f38U+kP/q2vgxh0=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48 h1:FksWpQxtBteDfzvInJoEo8ZkiNgZnKU1VCVt124GIbI=
 github.com/thesyncim/govpx v0.0.0-20260716224042-691cd0512c48/go.mod h1:NtVLM5omlmx4IstMc/Rx+YsHQ4sAVq3VQ25wnMl43L4=
-github.com/thinkddr/fyne/v2 v2.8.5-sytue.8 h1:+Z41N91EnPoil8Axqg/39QfnsjR/ipCH7HHgqidWb0c=
-github.com/thinkddr/fyne/v2 v2.8.5-sytue.8/go.mod h1:JDnbEK1oFYNGAjKV5UILmTk30HYwJtA6NoeZqXmbiPQ=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.9 h1:0fyynQxtLp9IyA3xGjD6BySTwIPqDCrby5/Jiyk9e7o=
+github.com/thinkddr/fyne/v2 v2.8.5-sytue.9/go.mod h1:JDnbEK1oFYNGAjKV5UILmTk30HYwJtA6NoeZqXmbiPQ=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4 h1:rnI0FqcdfXNP6BalG4Uki79mdUWTIzJ+St7LeSfjsn8=
 github.com/thinkddr/glfw/v3.4/glfw v0.1.0-sytue.4/go.mod h1:T5Dn0JwIJOX1euPZ/iT4tq6nFYtmukjcYa7937HuYK8=
 github.com/thinkddr/typesetting v0.3.5-sytue.1 h1:dtqy6maR+LRqhYCRqjySd1RpTI6MJ10axa1opsq6bp8=

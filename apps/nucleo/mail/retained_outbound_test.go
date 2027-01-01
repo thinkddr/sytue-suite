@@ -93,6 +93,7 @@ func (f *importFixture) importarFuente(t testing.TB) {
 }
 
 func TestPrivateMailRetainedOutboundNeedsFreshConsentAndKeepsStableExactMIME(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, release := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw, loseACK: true}
@@ -149,6 +150,7 @@ func TestPrivateMailRetainedOutboundNeedsFreshConsentAndKeepsStableExactMIME(t *
 }
 
 func TestPrivateMailRetainedOutboundNeverRequeuesAmbiguousOrAttemptedSources(t *testing.T) {
+	t.Parallel()
 	zero, one := 0, 1
 	for _, input := range []struct {
 		name, state, hold string
@@ -211,6 +213,7 @@ func conRelevo(f *importFixture, transport api.PrivateMailSubmissionTransport) {
 // «un recibo v1 no es una lista vacía: [] mail: private source import is not
 // complete».
 func TestRetenidosDeUnTraspasoV1SonUnaListaVacia(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	values, err := f.repo.RetainedOutbounds(t.Context())
@@ -229,6 +232,7 @@ func TestRetenidosDeUnTraspasoV1SonUnaListaVacia(t *testing.T) {
 // preparado»; y sin mirar los recibos, «con su recibo en este dispositivo no consta
 // como preparado».
 func TestRetenidoTraeSuAsuntoYSiYaSePreparo(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	conRelevo(f, relevoDeRetenidos{&outboundTransportFixture{raw: raw}, nil})
@@ -292,6 +296,7 @@ func TestRetenidoTraeSuAsuntoYSiYaSePreparo(t *testing.T) {
 // «HTTP 404 Not Found». Devolviendo ErrSubmissionStarted a secas, «la web no sabe que
 // ya se pidió: motivo ""».
 func TestRetenidoQueElRelevoYaConoceNoSePrepara(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	sinRed := errors.New("sin red")
 	for _, caso := range []struct {
@@ -353,6 +358,7 @@ func TestRetenidoQueElRelevoYaConoceNoSePrepara(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), sin retainedFinal: «bounced se enseña como retenido: 1»
 // y lo mismo con sent y cancelled.
 func TestRetenidosNoEnsenanLoQueElServidorYaTermino(t *testing.T) {
+	t.Parallel()
 	zero, one := 0, 1
 	for _, caso := range []struct {
 		state, hold string
@@ -388,6 +394,7 @@ func TestRetenidosNoEnsenanLoQueElServidorYaTermino(t *testing.T) {
 // dispositivo de la bóveda, sigue sin pedir»; sin preguntar al relevo, «con su recibo
 // en el relevo, sigue sin pedir» y «sin relevo, no queda por confirmar».
 func TestRetenidoPedidoDesdeOtroDispositivoNoSeOfreceOtraVez(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	t.Run("otro dispositivo de la bóveda", func(t *testing.T) {
 		f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
@@ -442,6 +449,7 @@ func TestRetenidoPedidoDesdeOtroDispositivoNoSeOfreceOtraVez(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), sin mirar lo quitado en RetainedOutbounds: «quitado,
 // sigue en la lista: 1».
 func TestRetenidoQuitadoNoVuelveASalir(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, raw, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	transport := &outboundTransportFixture{raw: raw}
@@ -468,6 +476,7 @@ func TestRetenidoQuitadoNoVuelveASalir(t *testing.T) {
 // VISTO EN ROJO (2026-12-07), sin leer el índice: «la segunda carga no sale del
 // índice: "Retained original with exact Message-ID"».
 func TestRetenidosSeLeenUnaVezPorEpoca(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	if _, err := f.repo.RetainedOutbounds(t.Context()); err != nil {

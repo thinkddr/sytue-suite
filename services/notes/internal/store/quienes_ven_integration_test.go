@@ -22,6 +22,7 @@ import (
 // organización: entonces, toda ella (2026-12-05), menos en una nota privada. Lo de la
 // organización no se ha visto en rojo aquí: corre solo con PostgreSQL, en el CI.
 func TestQuienesVenUnCuadernoYUnaNota(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

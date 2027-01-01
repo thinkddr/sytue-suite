@@ -331,6 +331,14 @@ func (c *VistaCanal) AccessibilityLabel() string { return c.Cabecera.Canal.Nombr
 // AccessibilityRole implementa fyne.Accessible.
 func (c *VistaCanal) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
 
+// HijosGestos deja bajar al árbitro de gestos móviles hasta las filas del historial.
+func (c *VistaCanal) HijosGestos() []fyne.CanvasObject {
+	if c.Historial == nil {
+		return nil
+	}
+	return []fyne.CanvasObject{c.Historial}
+}
+
 // CreateRenderer compone la columna.
 func (c *VistaCanal) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())

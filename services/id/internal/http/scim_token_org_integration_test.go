@@ -39,6 +39,7 @@ func (l *liveServer) crearTokenSCIM(t *testing.T, adminTok string) string {
 }
 
 func TestSCIMTokenDeUnaOrganizacionNoVeLaOtra(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	orgA, tokA := l.orgAdmin(t, "empresa-a", "admin@empresa-a.example")

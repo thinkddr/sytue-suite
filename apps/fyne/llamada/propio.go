@@ -79,6 +79,13 @@ func (l *Llamada) encender(v *videoPropio, abrir func() (camara.Fuente, error)) 
 	if err != nil {
 		return err
 	}
+	l.mu.Lock()
+	colgada := l.colgada
+	l.mu.Unlock()
+	if colgada {
+		f.Cerrar()
+		return ErrSinSala
+	}
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.parar != nil { // ya encendida
@@ -162,12 +169,12 @@ func (v *videoPropio) fotograma() image.Image {
 // segundos además de los que pida el SFU: quien entra tarde ve imagen enseguida.
 func (l *Llamada) mandar(v *videoPropio, f camara.Fuente, pista *lksdk.LocalTrack, parar <-chan struct{}, hecho chan<- struct{}) {
 	defer close(hecho)
+	defer v.caer(parar)
 	// Un pánico (la fuente o el codificador) apaga esta pista y no la app: se silencia y
 	// queda apagada, lista para volver a encenderse.
 	defer func() {
 		if e := recover(); e != nil {
 			slog.Warn("llamada: se apaga el vídeo propio por un pánico", "panico", e)
-			v.caer(parar)
 		}
 	}()
 	defer f.Cerrar()

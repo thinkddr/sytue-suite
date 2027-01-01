@@ -13,6 +13,7 @@ import (
 )
 
 func TestLaTransformadaEsLaDeLibro(t *testing.T) {
+	t.Parallel()
 	for _, n := range []int{1, 2, 8, 64} {
 		v := make([]complex128, n)
 		for i := range v {
@@ -38,6 +39,7 @@ func TestLaTransformadaEsLaDeLibro(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin llevar la frecuencia cero al centro.
 func TestUnaTramaSeVeYSeQuita(t *testing.T) {
+	t.Parallel()
 	const w, h, u, v = 600, 400, 60.0, 90.0 // ondas en el lado largo
 	m := image.NewNRGBA(image.Rect(0, 0, w, h))
 	for o := 0; o < len(m.Pix); o += 4 {
@@ -76,6 +78,7 @@ func TestUnaTramaSeVeYSeQuita(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) dejando en blanco las trece más fuertes.
 func TestUnaTramaEsUnSoloPunto(t *testing.T) {
+	t.Parallel()
 	m := image.NewNRGBA(image.Rect(0, 0, 256, 128))
 	for o := 0; o < len(m.Pix); o += 4 {
 		gris := uint8(100 + 50*(o/16%2)) //nolint:gosec // 100 o 150
@@ -100,6 +103,7 @@ func BenchmarkEspectro(b *testing.B) {
 //
 // VISTO EN ROJO (2026-12-30): con todos los cuadros en el mismo sitio.
 func TestConPocosCuadrosSeMiraTodaLaFoto(t *testing.T) {
+	t.Parallel()
 	m := image.NewNRGBA(image.Rect(0, 0, 900, 100))
 	for x := 850; x < 900; x++ {
 		m.Pix[m.PixOffset(x, 50)] = 255

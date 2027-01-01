@@ -51,6 +51,7 @@ func original(t *testing.T) []any {
 // TestLaDinamicaVaYVuelveEnXlsxSinPerder: exportada a .xlsx lleva las partes que Excel
 // y LibreOffice leen, y al volver a importarla sale la MISMA definición.
 func TestLaDinamicaVaYVuelveEnXlsxSinPerder(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -93,6 +94,7 @@ func TestLaDinamicaVaYVuelveEnXlsxSinPerder(t *testing.T) {
 // TestLaDinamicaDeOtraHojaDeCalculoSeEntiende: un .xlsx sin la extensión de Sytue —lo
 // que escribe Excel— se reconstruye de sus partes normalizadas.
 func TestLaDinamicaDeOtraHojaDeCalculoSeEntiende(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -133,6 +135,7 @@ func TestLaDinamicaDeOtraHojaDeCalculoSeEntiende(t *testing.T) {
 
 // TestLaDinamicaVaYVuelveEnOdsSinPerder: igual con el piloto de datos de ODF.
 func TestLaDinamicaVaYVuelveEnOdsSinPerder(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConDinamica)
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", s, nil)
 	if err != nil {
@@ -226,6 +229,7 @@ const libroConFiltroOculto = `{"active":0,"sheets":[{"name":"Ventas","cells":{` 
 // sin eje con elementos ocultos) y Calc (campo «hidden» con sus miembros), y se
 // reconstruye de ahí cuando el fichero no trae la definición de Sytue.
 func TestElFiltroOcultoVaYVuelve(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConFiltroOculto)
 	quiero := dinamicasDe(t, libroConFiltroOculto)
 	reconstruida := func(t *testing.T, modelo string) {
@@ -288,6 +292,7 @@ func TestElFiltroOcultoVaYVuelve(t *testing.T) {
 // lee. Al guardar en .xlsx, Calc lo tira por su cuenta: solo escribe los elementos de
 // los campos que van en un eje.
 func TestElFiltroOcultoDeCalcSeLee(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/calcus/filtro-oculto-de-xlsx.ods")
 	if err != nil {
 		t.Fatal(err)
@@ -314,6 +319,7 @@ const libroSinSubtotales = `{"active":0,"sheets":[{"name":"Ventas","cells":{` +
 // TestLosSubtotalesDeLaDinamicaVanYVuelven: apagados, siguen apagados tras .xlsx y .ods, y
 // encendidos (el defecto) no aparece la clave.
 func TestLosSubtotalesDeLaDinamicaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroSinSubtotales)
 	xlsx, err := buildXlsx(s)
 	if err != nil {

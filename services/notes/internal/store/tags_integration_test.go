@@ -19,6 +19,7 @@ import (
 )
 
 func TestSaveTagCreaConSusEstados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -46,6 +47,7 @@ func TestSaveTagCreaConSusEstados(t *testing.T) {
 // coincidiría con el que tienen guardado las notas y todas perderían su estado
 // —en silencio, porque la etiqueta seguiría existiendo con el mismo nombre—.
 func TestSaveTagConservaElIdDeLosEstados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -81,6 +83,7 @@ func TestSaveTagConservaElIdDeLosEstados(t *testing.T) {
 
 // El otro lado: un estado que el cliente ya NO manda desaparece.
 func TestSaveTagBorraLosEstadosQueYaNoVienen(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -113,6 +116,7 @@ func TestSaveTagBorraLosEstadosQueYaNoVienen(t *testing.T) {
 // el índice único lo impide y el store lo traduce a entrada inválida, no a un
 // error de base de datos en crudo.
 func TestSaveTagRechazaNombreRepetido(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -530,6 +530,7 @@ func nuevoPanelEnlace(t *i18n.Translator, rotulo string, ventana float32, aplica
 	p := &panelEnlace{texto: entradaPanel("", anchoTextoEnlace, ventana), url: entradaPanel("https://", anchoURLEnlace, ventana)}
 	p.texto.PonerTexto(rotulo)
 	ir := func() { aplicar(strings.TrimSpace(p.url.Texto()), strings.TrimSpace(p.texto.Texto())) }
+	conTeclas(p.texto, ir, cerrar)
 	conTeclas(p.url, ir, cerrar)
 	aplicarBt := ui.NuevoBoton(t.T("editor.linkApply", nil), ir).Con(ui.Primario, ui.TallaSM)
 	cancelar := ui.NuevoBoton(t.T("editor.linkCancel", nil), cerrar).Con(ui.Fantasma, ui.TallaSM)
@@ -539,22 +540,26 @@ func nuevoPanelEnlace(t *i18n.Translator, rotulo string, ventana float32, aplica
 
 // nuevoPanelImagen es el panel de imagen: PRIMERO el fichero —lo normal, una sola
 // acción— y la dirección detrás de «URL», que al pulsarlo se cambia por el campo y
-// «Insertar imagen» (`alCambiar` recoloca y lleva el foco a él). Sin `delEquipo` solo se
-// ofrece la dirección.
+// «Insertar imagen» (`alCambiar` recoloca y lleva el foco a él). Sin `delEquipo` abre
+// directamente el campo de dirección.
 func nuevoPanelImagen(t *i18n.Translator, ventana float32, delEquipo func(), aplicar func(url string), cerrar, alCambiar func()) *panelEnlace {
 	p := &panelEnlace{}
 	cancelar := ui.NuevoBoton(t.T("editor.linkCancel", nil), cerrar).Con(ui.Fantasma, ui.TallaSM)
-	var fichero []fyne.CanvasObject
-	if delEquipo != nil {
-		elegir := ui.NuevoBoton(t.T("smime.chooseFile", nil), func() { cerrar(); delEquipo() }).Con(ui.Secundario, ui.TallaSM)
-		fichero = append(fichero, campoPanel(t, "editor.imageFile", elegir))
-	}
-	porURL := ui.NuevoBoton(t.T("editor.imageByUrl", nil), func() {
+	campoURL := func() []fyne.CanvasObject {
 		p.url = entradaPanel("https://", anchoURLEnlace, ventana)
 		ir := func() { aplicar(strings.TrimSpace(p.url.Texto())) }
 		conTeclas(p.url, ir, cerrar)
 		insertar := ui.NuevoBoton(t.T("editor.imageApply", nil), ir).Con(ui.Primario, ui.TallaSM)
-		p.caja.Objects = slices.Concat(fichero, []fyne.CanvasObject{campoPanel(t, "editor.imageUrl", p.url), insertar, cancelar})
+		return []fyne.CanvasObject{campoPanel(t, "editor.imageUrl", p.url), insertar, cancelar}
+	}
+	if delEquipo == nil {
+		p.caja = container.New(&filaPanelEnlace{}, campoURL()...)
+		return p
+	}
+	elegir := ui.NuevoBoton(t.T("smime.chooseFile", nil), func() { cerrar(); delEquipo() }).Con(ui.Secundario, ui.TallaSM)
+	fichero := []fyne.CanvasObject{campoPanel(t, "editor.imageFile", elegir)}
+	porURL := ui.NuevoBoton(t.T("editor.imageByUrl", nil), func() {
+		p.caja.Objects = slices.Concat(fichero, campoURL())
 		alCambiar()
 	}).Con(ui.Secundario, ui.TallaSM)
 	p.caja = container.New(&filaPanelEnlace{}, slices.Concat(fichero, []fyne.CanvasObject{porURL, cancelar})...)

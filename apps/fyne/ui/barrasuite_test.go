@@ -775,6 +775,10 @@ func esperar(t *testing.T, listo func() bool) {
 // cinco fallos que esta sesión encontró pasaban todos los guardianes y solo se vieron
 // mirando. Con `SYTUE_CAPTURA=/ruta/barra.png go test -run Retrato ./ui`.
 func TestRetratoDeLaBarra(t *testing.T) {
+	ruta := os.Getenv("SYTUE_CAPTURA")
+	if ruta == "" {
+		t.Skip("sin SYTUE_CAPTURA no hay retrato que guardar")
+	}
 	b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
 	b.cuenta.ficha = api.Profile{Name: "Ada Lovelace", Email: "ada@sytue.eu", ActiveOrg: "corporate"}
 	b.cuenta.estado = estadoSesion{Sujeto: "ada", Presencia: api.EnLinea}
@@ -787,10 +791,6 @@ func TestRetratoDeLaBarra(t *testing.T) {
 	b.Resize(fyne.NewSize(anchoPrueba, AltoBarraSuite()))
 	img := pintaA(t, 2, anchoPrueba, AltoBarraSuite()+20, b)
 
-	ruta := os.Getenv("SYTUE_CAPTURA")
-	if ruta == "" {
-		return
-	}
 	f, err := os.Create(ruta)
 	if err != nil {
 		t.Fatal(err)
@@ -806,6 +806,10 @@ func TestRetratoDeLaBarra(t *testing.T) {
 // pinta el panel suelto porque la capa de superposición necesita una ventana de
 // verdad y aquí no la hay. Con `SYTUE_CAPTURA_MENU=/ruta/menu.png`.
 func TestRetratoDelMenuDeCuenta(t *testing.T) {
+	ruta := os.Getenv("SYTUE_CAPTURA_MENU")
+	if ruta == "" {
+		t.Skip("sin SYTUE_CAPTURA_MENU no hay retrato que guardar")
+	}
 	b := NuevaBarraSuite(traductorPrueba(t), nil, iconos.Mail)
 	b.cuenta.ficha = api.Profile{Name: "Ada Lovelace", Email: "ada@sytue.eu", ActiveOrg: "corporate"}
 	b.cuenta.estado = estadoSesion{Sujeto: "ada", Presencia: api.NoMolestar}
@@ -816,10 +820,6 @@ func TestRetratoDelMenuDeCuenta(t *testing.T) {
 	test.WidgetRenderer(m).Layout(tam)
 	img := pintaA(t, 2, tam.Width+16, tam.Height+16, m)
 
-	ruta := os.Getenv("SYTUE_CAPTURA_MENU")
-	if ruta == "" {
-		return
-	}
 	f, err := os.Create(ruta)
 	if err != nil {
 		t.Fatal(err)

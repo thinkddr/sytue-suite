@@ -59,6 +59,7 @@ func hojaVestida() sheetData {
 // TestElPapelLlevaElAspectoDeLaHoja: el relleno condicional gana al de la celda y el de la celda
 // al de la tabla; la fila de totales se calcula, y la barra, el icono y la señal van con su celda.
 func TestElPapelLlevaElAspectoDeLaHoja(t *testing.T) {
+	t.Parallel()
 	sd := hojaVestida()
 	sd.Styles["A3"] = cellStyle{Fill: "#FFFFFF"}
 	sd.Styles["A5"] = cellStyle{Fill: "#123456"}
@@ -124,6 +125,7 @@ func TestElPapelLlevaElAspectoDeLaHoja(t *testing.T) {
 // TestElPapelLlevaLoQueSeVeEnLaCelda: el color de su máscara, que gana al suyo y al de una regla, el
 // superíndice y el subíndice, y las casillas, también las vacías.
 func TestElPapelLlevaLoQueSeVeEnLaCelda(t *testing.T) {
+	t.Parallel()
 	rojo := numFmtSpec{ID: "custom", Mask: "0;[Rojo]-0"}
 	sd := sheetData{
 		Name:    "V",
@@ -172,6 +174,7 @@ func soloCifras(r rune) rune {
 
 // TestLaHojaVestidaSeImprime: el PDF entero, con la tabla que llega más allá de lo escrito.
 func TestLaHojaVestidaSeImprime(t *testing.T) {
+	t.Parallel()
 	data := impresa(t, hojaVestida())
 	texto := strings.Join(textoDePDF(t, data), "\n")
 	for _, s := range []string{"Mes", "Enero", "Agosto", "Total"} {
@@ -196,6 +199,7 @@ func TestLaHojaVestidaSeImprime(t *testing.T) {
 
 // TestLosTextosDelPapelSonLosDeLaWeb compara papel.json con el catálogo que se saca de la web.
 func TestLosTextosDelPapelSonLosDeLaWeb(t *testing.T) {
+	t.Parallel()
 	textos := textosPapel()
 	if len(textos) != 26 {
 		t.Errorf("papel.json trae %d idiomas", len(textos))

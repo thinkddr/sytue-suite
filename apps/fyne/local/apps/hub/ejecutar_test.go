@@ -159,7 +159,7 @@ func TestLaOrdenNoPasaPorUnInterpreteNiAceptaOtrosEnlaces(t *testing.T) {
 		t.Fatal(got)
 	}
 	m := Instalada{App{"docus", "docs", 0}, "/Applications/Sytue Docus Office.app"}
-	if got, _ := Orden(m, "sytueoffice-docs:/abrir", "darwin"); !slices.Equal(got, []string{"open", "-a", m.Destino, "--args", "sytueoffice-docs:/abrir"}) {
+	if got, _ := Orden(m, "sytueoffice-docs:/abrir", "darwin"); !slices.Equal(got, []string{"open", "-a", m.Destino, "sytueoffice-docs:/abrir"}) {
 		t.Fatal(got)
 	}
 	if _, err := Orden(i, "https://ejemplo.invalid", "linux"); err == nil {

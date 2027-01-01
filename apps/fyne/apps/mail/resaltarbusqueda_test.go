@@ -76,7 +76,7 @@ func TestLoBuscadoSeMarcaEnLosResultados(t *testing.T) {
 			t.Errorf("%s: la marca es %v y no el amarillo de la web", l.nombre, ms[0].FillColor)
 		}
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-resaltar-busqueda")
+	capturarCanvas(t, w, "mail-escritorio-resaltar-busqueda")
 
 	// Al pasar por encima el extracto sigue ahí —el triaje flota sobre el remitente—, y su
 	// marca con él.

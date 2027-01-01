@@ -18,6 +18,7 @@
 package pdf
 
 import (
+	"encoding/binary"
 	"errors"
 	"image"
 	"image/color"
@@ -186,13 +187,41 @@ func (r *rasterizador) estirarAlMapa(m matriz) matriz {
 // sumar lo que falta hasta el opaco.
 func (r *rasterizador) sobrePapel() {
 	p := r.dst.Pix
-	for i := 0; i+3 < len(p); i += 4 {
+	// La mayor parte de una página PDF es papel en blanco (`0,0,0,0` -> `255,255,255,255`)
+	// o tinta opaca (`alpha==255`, sin cambios). Procesar dos píxeles por iteración en
+	// palabras de 64 bits evita millones de accesos byte a byte con idéntico resultado.
+	const (
+		todosBlancos = ^uint64(0)
+		mascaraAlfa  = uint64(0xff000000ff000000)
+	)
+	i := 0
+	for ; i+7 < len(p); i += 8 {
+		v := binary.LittleEndian.Uint64(p[i : i+8])
+		if v == 0 {
+			binary.LittleEndian.PutUint64(p[i:i+8], todosBlancos)
+			continue
+		}
+		if v&mascaraAlfa == mascaraAlfa {
+			continue
+		}
+		for j := i; j < i+8; j += 4 {
+			falta := 255 - p[j+3]
+			if falta == 0 {
+				continue
+			}
+			// Acotado: un canal mayor que su alfa no es premultiplicado válido, pero
+			// desbordar el byte lo volvería negro.
+			p[j] = sumarSaturado(p[j], falta)
+			p[j+1] = sumarSaturado(p[j+1], falta)
+			p[j+2] = sumarSaturado(p[j+2], falta)
+			p[j+3] = 255
+		}
+	}
+	for ; i+3 < len(p); i += 4 {
 		falta := 255 - p[i+3]
 		if falta == 0 {
 			continue
 		}
-		// Acotado: un canal mayor que su alfa no es premultiplicado válido, pero
-		// desbordar el byte lo volvería negro.
 		p[i] = sumarSaturado(p[i], falta)
 		p[i+1] = sumarSaturado(p[i+1], falta)
 		p[i+2] = sumarSaturado(p[i+2], falta)

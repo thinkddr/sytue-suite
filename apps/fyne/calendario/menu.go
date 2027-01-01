@@ -37,7 +37,7 @@ type claveMenuFija struct {
 	locale                                                 i18n.Locale
 	cursor, hoy                                            time.Time
 	zona                                                   *time.Location
-	sinConexion, compacta, vinculados, ajustes, enAjustes  bool
+	sinConexion, enMovil, vinculados, ajustes, enAjustes   bool
 	recursos, recEnCajon, recCargando, recFallo, conImport bool
 	vista                                                  Vista
 	invitaciones                                           int
@@ -50,7 +50,7 @@ func (p *Pantalla) claveMenu() claveMenu {
 		fija: claveMenuFija{
 			v: tema.De(fyne.CurrentApp().Settings().ThemeVariant()), locale: p.locale(),
 			cursor: p.Cursor, hoy: inicioDelDia(p.ahora(), p.zona()), zona: p.zona(),
-			sinConexion: p.SinConexion, compacta: p.compacta(), vinculados: p.AlServiciosVinculados != nil,
+			sinConexion: p.SinConexion, enMovil: p.enMovil(), vinculados: p.AlServiciosVinculados != nil,
 			ajustes: p.AlAbrirAjustes != nil, enAjustes: p.EnAjustes, recursos: p.PuedeGestionarRecursos,
 			conImport: p.Importar != nil, proximo: p.claveProximoEvento(), fechas: marcaFechas(),
 		},
@@ -65,7 +65,7 @@ func (p *Pantalla) claveMenu() claveMenu {
 		k.conjuntos = "+" + textoLista(p.Conjuntos)
 	}
 	k.puntos = p.puntosMini
-	if k.fija.compacta {
+	if k.fija.enMovil {
 		// Lo del bloque de la vista del cajón (seccionVistaMovil).
 		k.fija.vista, k.fija.invitaciones = p.Vista, p.Invitaciones
 		k.fija.recEnCajon, k.fija.recCargando, k.fija.recFallo = p.recEnCajon, p.recCargando, p.recFallo
@@ -115,6 +115,12 @@ func (p *Pantalla) menu() fyne.CanvasObject { return p.lateral() }
 
 // lateral es el menú (ver menu), con su tipo.
 func (p *Pantalla) lateral() *ui.Lateral {
+	dirMini := 0
+	if p.habiaMiniMes {
+		dirMini = direccionMes(p.miniMesCursor, p.Cursor, p.zona())
+	}
+	p.miniMesCursor, p.habiaMiniMes = p.Cursor, true
+
 	mini := NuevoMiniMes(p.locale(), p.Cursor)
 	mini.Zona = p.zona()
 	mini.Semana = p.Vista == VistaSemana
@@ -133,6 +139,15 @@ func (p *Pantalla) lateral() *ui.Lateral {
 	}
 	mini.AlDesplazar = p.AlDesplazarMes
 	mini.Puntos = p.puntosMini
+	mini.trans = &p.transMini
+	p.miniMesActivo = mini
+	if dirMini != 0 {
+		p.transMini.iniciar(dirMini, DesplazamientoMiniMes, func() {
+			if a := p.miniMesActivo; a != nil {
+				a.refrescarRejilla()
+			}
+		})
+	}
 
 	bloques := []fyne.CanvasObject{mini}
 	if proximo := p.proximoEventoHoy(); proximo != nil {
@@ -144,7 +159,7 @@ func (p *Pantalla) lateral() *ui.Lateral {
 			bloques = append(bloques, s)
 		}
 	}
-	if p.compacta() {
+	if p.enMovil() {
 		bloques = append([]fyne.CanvasObject{p.seccionVistaMovil()}, bloques...)
 	}
 	if p.AlServiciosVinculados != nil {

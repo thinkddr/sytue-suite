@@ -137,6 +137,7 @@ func protegidaT(t *testing.T, s *simP, clave string, opciones mj) {
 }
 
 func TestProteccionContrasenaSoloComoHash(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "secreto", mj{"formatCells": true})
 
@@ -167,6 +168,7 @@ func TestProteccionContrasenaSoloComoHash(t *testing.T) {
 
 // Esquema OOXML: H0 = SHA512(sal ‖ UTF-16LE(clave)), Hn = SHA512(Hn-1 ‖ n uint32 LE).
 func TestHashClaveSigueElEsquemaOOXML(t *testing.T) {
+	t.Parallel()
 	sal := []byte("0123456789abcdef")
 	clave := "Contraseña ñ 😀"
 	var u []byte
@@ -191,6 +193,7 @@ func TestHashClaveSigueElEsquemaOOXML(t *testing.T) {
 }
 
 func TestProteccionCeldasBloqueadasYDesbloqueadas(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	base := func() mj {
@@ -229,6 +232,7 @@ func TestProteccionCeldasBloqueadasYDesbloqueadas(t *testing.T) {
 }
 
 func TestProteccionQuitarOCambiarSoloConClave(t *testing.T) {
+	t.Parallel()
 	cuerpo := func(extra mj) mj {
 		return libroT(hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, extra))
 	}
@@ -287,6 +291,7 @@ func TestProteccionQuitarOCambiarSoloConClave(t *testing.T) {
 
 // Una protección sin contraseña solo la quita el propietario (decisión del dueño).
 func TestProteccionSinClaveSoloLaQuitaElPropietario(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "", nil)
 	desprotegida := libroT(hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, nil))
@@ -305,6 +310,7 @@ func TestProteccionSinClaveSoloLaQuitaElPropietario(t *testing.T) {
 }
 
 func TestProteccionBloqueoYOcultacionNoSeCambian(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", mj{"formatCells": true})
 	prot := mj{"hasPassword": true, "formatCells": true}
@@ -327,6 +333,7 @@ func TestProteccionBloqueoYOcultacionNoSeCambian(t *testing.T) {
 }
 
 func TestProteccionFormatoSinPermisoSeVeta(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	prot := mj{"hasPassword": true}
@@ -346,6 +353,7 @@ func TestProteccionFormatoSinPermisoSeVeta(t *testing.T) {
 }
 
 func TestProteccionPermisosGranulares(t *testing.T) {
+	t.Parallel()
 	campos := map[string]struct {
 		permiso string
 		campo   string
@@ -380,6 +388,7 @@ func TestProteccionPermisosGranulares(t *testing.T) {
 }
 
 func TestProteccionEstructuralMueveContenidoPeroNoLoInventa(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", mj{"insertRows": true})
 	prot := mj{"hasPassword": true, "insertRows": true}
@@ -406,6 +415,7 @@ func TestProteccionEstructuralMueveContenidoPeroNoLoInventa(t *testing.T) {
 }
 
 func TestProteccionDeLibroBloqueaLaEstructura(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	a, b := hojaT("A", mj{"A1": "1"}, nil), hojaT("B", mj{"A1": "2"}, nil)
 	protegido := libroT(a, b)
@@ -449,6 +459,7 @@ func TestProteccionDeLibroBloqueaLaEstructura(t *testing.T) {
 
 // Borrar una hoja protegida destruye contenido protegido: es una operación protegida.
 func TestProteccionBorrarORenombrarLaHojaProtegida(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	otra := hojaT("Otra", mj{"A1": "x"}, nil)
@@ -474,6 +485,7 @@ func TestProteccionBorrarORenombrarLaHojaProtegida(t *testing.T) {
 
 // Una hoja gemela con el mismo nombre, puesta delante, no puede sustituir a la protegida.
 func TestProteccionNombresRepetidos(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	gemela := hojaT("H", mj{"A1": "falsa"}, nil)
@@ -486,6 +498,7 @@ func TestProteccionNombresRepetidos(t *testing.T) {
 }
 
 func TestProteccionCeldasSueltasHeredadasYValoresIlegibles(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	cell := Op{Kind: OpSet, Key: "cell:H!1:1", Value: json.RawMessage(`"x"`), Dot: Dot{Actor: "c", Counter: 99}, Lamport: 99}
@@ -511,6 +524,7 @@ func TestProteccionCeldasSueltasHeredadasYValoresIlegibles(t *testing.T) {
 // Una op que el registro descarta por LWW no cambia nada y no se evalúa como cambio;
 // sí se le quita la contraseña en claro.
 func TestProteccionOpPerdedoraNoCuentaPeroSeSanea(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil) // lamport 1
 	s.lam = 5
@@ -532,6 +546,7 @@ func TestProteccionOpPerdedoraNoCuentaPeroSeSanea(t *testing.T) {
 }
 
 func TestProteccionDeVariasOpsEnUnLote(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", nil)
 	limpio := libroT(hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, nil))
@@ -548,6 +563,7 @@ func TestProteccionDeVariasOpsEnUnLote(t *testing.T) {
 
 // Migración de los modelos con la contraseña en claro: sin perder la protección.
 func TestProteccionMigraLaContrasenaEnClaro(t *testing.T) {
+	t.Parallel()
 	legado := libroT(hojaT("H", mj{"A1": "10", "A2": "20", "B1": "libre"}, mj{"protect": mj{"password": "vieja", "formatCells": true}, "styles": mj{"B1": mj{"locked": false}}}))
 	legado["protect"] = mj{"password": "libro"}
 	st := NewState()
@@ -580,6 +596,7 @@ func TestProteccionMigraLaContrasenaEnClaro(t *testing.T) {
 }
 
 func TestRedactarNoDejaSalirContrasenas(t *testing.T) {
+	t.Parallel()
 	legado := libroT(hojaT("H", mj{"A1": "1"}, mj{"protect": mj{"password": "vieja", "sort": true}}))
 	legado["protect"] = mj{"password": "libro"}
 	v := valT(t, legado)
@@ -611,6 +628,7 @@ func TestRedactarNoDejaSalirContrasenas(t *testing.T) {
 }
 
 func TestLimitadorDeClaves(t *testing.T) {
+	t.Parallel()
 	var l limitadorClaves
 	for range intentosMax - 1 {
 		l.fallo("d|ana")
@@ -632,6 +650,7 @@ func TestLimitadorDeClaves(t *testing.T) {
 // Tablas, tablas dinámicas y datos externos no se cambian con la hoja protegida, aunque no
 // toquen ninguna celda: Excel deshabilita crearlas o cambiarlas.
 func TestProteccionTablasPivotsYDatosExternos(t *testing.T) {
+	t.Parallel()
 	campos := map[string]any{
 		"tabla":          []any{mj{"name": "T1", "range": "A1:B2"}},
 		"tabla dinámica": []any{mj{"name": "P1"}},
@@ -669,6 +688,7 @@ func TestProteccionTablasPivotsYDatosExternos(t *testing.T) {
 }
 
 func TestProteccionTablasSeDesplazanConPermisoEstructural(t *testing.T) {
+	t.Parallel()
 	s := nuevaSimP(t)
 	protegidaT(t, s, "k", mj{"insertRows": true})
 	prot := mj{"hasPassword": true, "insertRows": true}

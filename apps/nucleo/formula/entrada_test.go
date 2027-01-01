@@ -43,6 +43,7 @@ func (c *tecleado) UnmarshalJSON(b []byte) error {
 // TestLoTecleadoEsLoDeLaWeb: en los 26 idiomas, lo que se guarda al teclear en una celda y lo
 // que se enseña al volver a editarla son los mismos que en la web.
 func TestLoTecleadoEsLoDeLaWeb(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("testdata/entradas.json")
 	if err != nil {
 		t.Fatal(err)

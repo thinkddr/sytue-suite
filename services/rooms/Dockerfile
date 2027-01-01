@@ -27,13 +27,13 @@ COPY . .
 # receta escrita aquí dentro se la saltaba y la v3.20.3 salió sin núcleo
 # (docs/operations.md#client-core-vacio). Cualquier otro RUN en esta etapa hace fallar
 # la publicación en vez de perderse.
-RUN scripts/client-core-assets.sh services/rooms/internal/http/client_core_assets
+RUN --mount=type=cache,target=/root/.cache/go-build scripts/client-core-assets.sh services/rooms/internal/http/client_core_assets
 
 ARG VERSION=dev
 # CGO desactivado -> binario estático apto para distroless/static.
 # `-tags imagen`: sin el núcleo de cliente generado el binario NO compila
 # (internal/http/client_core_embed_imagen.go); publicar-imagen-go.sh lee la etiqueta de aquí.
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
     -trimpath -tags imagen \
     -ldflags "-s -w -X git.sytue.eu/sytue/one/services/rooms/internal/config.Version=${VERSION}" \
     -o /out/rooms ./services/rooms/cmd/rooms

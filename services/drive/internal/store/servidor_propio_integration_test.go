@@ -28,6 +28,7 @@ import (
 // una máquina compartida. Las cifras medidas van en el comentario de
 // servidorPropioSQL.
 func TestServerItemsCoste(t *testing.T) {
+	t.Parallel()
 	medirServerItems(t, false)
 }
 
@@ -37,6 +38,7 @@ func TestServerItemsCoste(t *testing.T) {
 // Registra también lo que tarda la captura, que con la fase 2 calcula además lo
 // compartido.
 func TestServerItemsCosteSinCompartido(t *testing.T) {
+	t.Parallel()
 	medirServerItems(t, true)
 }
 
@@ -113,6 +115,7 @@ func medirServerItems(t *testing.T, sinCompartido bool) {
 // plan.txt desaparecía de la lista; con `en_boveda` forzado a true, de-bob.txt salía
 // como si estuviera en la bóveda.
 func TestServerItemsListaLoQueCambioTrasDejarDeCompartir(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
@@ -154,6 +157,7 @@ func TestServerItemsListaLoQueCambioTrasDejarDeCompartir(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): sin la raíz en servidorPropioSQL la lista salía
 // vacía.
 func TestServerItemsListaElShareDeLaRaiz(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	sh := compartir(alicia, t, st, &root.ID, nil, domain.PermRead, nil)
 	congelar(alicia, t, st)
@@ -179,6 +183,7 @@ func TestServerItemsListaElShareDeLaRaiz(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): con SET app.maintenance='on' en
 // drive_private_compartidos, Bob veía desde su RLS dos filas de Alicia.
 func TestServerItemsSoloLoPropio(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)

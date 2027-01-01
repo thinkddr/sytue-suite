@@ -38,6 +38,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/contacts/lector"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/correo"
+	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/red"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
@@ -103,8 +104,8 @@ func Ejecutar(a fyne.App) error {
 	abridor := cuentas.Abridor{A: a}
 	box.ConFormato()
 	box.ConInvitaciones(cuentas.Invitaciones{B: buzon, A: a, Dir: filepath.Join(os.TempDir(), "sytue-office-mail")})
+	box.SinRooms = true // sin Rooms de la suite a la que compartir
 	box.ConHub(cuentas.Intents{}, abridor)
-	p.Lector.AlCompartirEnRooms = nil // sin Rooms de la suite a la que compartir
 	// La libreta es la de Contacts, en solo lectura: la misma que autocompleta los
 	// invitados en Calendar (`lector.Libreta`). Con la libreta SQLite de Contacts
 	// (`local/libreta`) cada letra es una consulta con índice a la base, que ve lo último
@@ -113,7 +114,7 @@ func Ejecutar(a fyne.App) error {
 	libreta := lector.Nuevo(l.Espacio.Rutas.Producto("contacts"), l.Espacio.ID).Libreta()
 	libreta.Precargar()
 	box.ConContactos(libreta)
-	box.ConLibreta(libreta, "")
+	box.ConLibreta(libreta, espacio.Esquema("contacts")+":/")
 	box.Asistir = l.Asistir()
 	l.AlCambiarIA(func() { fyne.Do(func() { box.Asistir = l.Asistir() }) })
 	l.AlCerrar(box.Parar)
@@ -129,9 +130,14 @@ func Ejecutar(a fyne.App) error {
 	}
 	// El correo nuevo, en cuanto llega por IDLE: aviso del sistema y número en el icono.
 	buzon.AlLlegar = func(ls []correo.Llegada) {
-		gestor.AvisarLlegadas(ls, func(hilo string) { fyne.Do(func() { box.AbrirHilo(hilo) }) })
+		gestor.AvisarLlegadas(ls, func(hilo string) {
+			fyne.Do(func() {
+				w.RequestFocus()
+				box.AbrirHilo(hilo)
+			})
+		})
 	}
-	contarSinLeer(a, t, buzon)
+	contarSinLeer(a, w, t, buzon)
 
 	marco := container.NewStack()
 	mostrar := func() {
@@ -233,13 +239,17 @@ func adjuntarLocal(box *mail.Buzon, enlace string) bool {
 	return true
 }
 
-// contarSinLeer mantiene en el icono de la app cuántos correos hay sin leer.
-func contarSinLeer(a fyne.App, t *i18n.Translator, buzon *correo.Buzon) {
+// contarSinLeer mantiene en el icono de la app y en el título de la ventana cuántos correos
+// hay sin leer.
+func contarSinLeer(a fyne.App, w fyne.Window, t *i18n.Translator, buzon *correo.Buzon) {
+	base := a.Metadata().Name
 	escritorio.DescribirInsignia(func(n int) string { return t.T("notifications.mailUnread", i18n.Vars{"count": n}) })
 	buzon.AlCambiar(func() {
 		go func() {
 			if cs, err := buzon.Mailboxes(context.Background()); err == nil {
-				_ = escritorio.Insignia(a.Metadata().ID, api.MailInboxUnread(cs))
+				n := api.MailInboxUnread(cs)
+				_ = escritorio.Insignia(a.Metadata().ID, n)
+				fyne.Do(func() { w.SetTitle(mail.TituloConNoLeidos(base, n)) })
 			}
 		}()
 	})
@@ -252,6 +262,9 @@ func aceptarLoSoltado(w fyne.Window, l *local.App, box *mail.Buzon) {
 			return
 		}
 		for _, u := range uris {
+			if u == nil || u.Scheme() != "file" {
+				continue
+			}
 			l.AbrirLocal(u.Path())
 		}
 	})

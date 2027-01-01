@@ -102,3 +102,47 @@ func TestSinRedSeLeeYAlVolverSigueSola(t *testing.T) {
 		t.Error("al volver la red, un buzón de solo lectura deja de serlo")
 	}
 }
+
+// TestSinRedCierraAjustesYDesactivaCuotaYPapeleraDeOcupa: sin red, Ajustes se cierra
+// (como `MailApp.tsx:3872`), el medidor de cuota deja de abrir «Lo que ocupa»
+// (`StorageMeter` sin `onClick`) y «Lo que ocupa» esconde la papelera (`LoQueOcupa.tsx:149`).
+func TestSinRedCierraAjustesYDesactivaCuotaYPapeleraDeOcupa(t *testing.T) {
+	caida := &url.Error{Op: "Get", URL: "https://mail.sytue.eu", Err: errSinRed}
+	s := servicioConTodas()
+	b, _, _ := buzonConVentana(t, s, fyne.NewSize(1280, 744))
+
+	// Con red, Ajustes abre; al caer la red, se cierra.
+	b.verAjustes()
+	if b.P.Ajustes == nil {
+		t.Fatal("Ajustes no se abrió con red")
+	}
+	b.mirarRed(caida)
+	if b.P.Ajustes != nil {
+		t.Error("al quedarse sin red, Ajustes sigue abierto")
+	}
+
+	// El medidor de cuota solo es pulsable con red.
+	b.P.Menu.EstadoCuota = Listo
+	b.P.Menu.AlVerLoQueOcupa = func() {}
+	b.P.Menu.SinConexion = false
+	if _, ok := b.P.Menu.medidor().(*todoPulsable); !ok {
+		t.Error("con red el medidor de cuota no es pulsable")
+	}
+	b.P.Menu.SinConexion = true
+	if _, ok := b.P.Menu.medidor().(*todoPulsable); ok {
+		t.Error("sin red el medidor de cuota sigue siendo pulsable")
+	}
+
+	// «Lo que ocupa» oculta la papelera de cada fila sin red.
+	o := &ocupa{b: b, ancho: 560, tirados: map[string]bool{}}
+	msg := sobre("big1", "hb1", "in", "Pesado", true, time.Hour)
+	msg.Size = 5 << 20
+	b.sinRed = false
+	if botonDe(o.fila(msg), b.P.T.T("action.trash", nil)) == nil {
+		t.Error("con red falta el botón de papelera en «Lo que ocupa»")
+	}
+	b.sinRed = true
+	if botonDe(o.fila(msg), b.P.T.T("action.trash", nil)) != nil {
+		t.Error("sin red «Lo que ocupa» sigue mostrando la papelera")
+	}
+}

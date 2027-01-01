@@ -44,11 +44,25 @@ func (l *loteNotas) elegidas() []Nota {
 }
 
 func (p *Pantalla) empezarLote() {
+	p.empezarLoteCon("")
+}
+
+// empezarLoteCon entra en el modo selección de notas; con `id` no vacío deja esa nota
+// ya marcada y de ancla (mantener pulsada una nota en el móvil o clic derecho).
+func (p *Pantalla) empezarLoteCon(id string) {
+	if p.vista != VistaCuaderno || p.bloqueado || p.activo.ID == "" {
+		return
+	}
 	p.cerrarEditor()
 	if p.edicion != nil {
 		return
 	}
-	p.lote, p.propia = &loteNotas{marcadas: map[string]bool{}, ancla: -1}, sitioPropio{}
+	marcadas, ancla := map[string]bool{}, -1
+	if id != "" {
+		marcadas[id] = true
+		ancla = slices.IndexFunc(p.lienzo.Notas, func(n Nota) bool { return n.ID == id })
+	}
+	p.lote, p.propia = &loteNotas{marcadas: marcadas, ancla: ancla}, sitioPropio{}
 	p.Repintar()
 }
 

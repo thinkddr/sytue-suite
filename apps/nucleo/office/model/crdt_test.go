@@ -18,6 +18,7 @@ func ch(actor string, counter uint64, after *Dot, lamport uint64, c string) Op {
 }
 
 func TestRGAConvergenceOrderIndependent(t *testing.T) {
+	t.Parallel()
 	// Dos réplicas insertan "AB" y "C" concurrentemente al inicio.
 	a1 := ch("A", 1, nil, 1, "A")
 	a2 := ch("A", 2, &Dot{Actor: "A", Counter: 1}, 2, "B")
@@ -49,6 +50,7 @@ func TestRGAConvergenceOrderIndependent(t *testing.T) {
 }
 
 func TestApplyIdempotent(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	op := ch("A", 1, nil, 1, "X")
 	changed1, _ := s.Apply(op)
@@ -62,6 +64,7 @@ func TestApplyIdempotent(t *testing.T) {
 }
 
 func TestDeleteTombstone(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	s.Apply(ch("A", 1, nil, 1, "X"))
 	s.Apply(ch("A", 2, &Dot{Actor: "A", Counter: 1}, 2, "Y"))
@@ -79,6 +82,7 @@ func TestDeleteTombstone(t *testing.T) {
 }
 
 func TestLWWRegister(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	v1, _ := json.Marshal("=A1+B1")
 	v2, _ := json.Marshal("=A1*B1")
@@ -94,6 +98,7 @@ func TestLWWRegister(t *testing.T) {
 }
 
 func TestSnapshotRoundTrip(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	s.Apply(ch("A", 1, nil, 1, "H"))
 	s.Apply(ch("A", 2, &Dot{Actor: "A", Counter: 1}, 2, "i"))
@@ -111,6 +116,7 @@ func TestSnapshotRoundTrip(t *testing.T) {
 }
 
 func TestResolveRole(t *testing.T) {
+	t.Parallel()
 	doc := &Document{OwnerSub: "owner-1"}
 	perms := []Permission{
 		{PrincipalKind: PrincipalUser, PrincipalID: "u-2", Role: RoleViewer},
@@ -140,6 +146,7 @@ func TestResolveRole(t *testing.T) {
 // valor no es una cadena de una runa, y sigue reproduciendo un registro anterior a
 // la regla que tuviera alguno.
 func TestUnInsertQueEntraEsUnCaracter(t *testing.T) {
+	t.Parallel()
 	op := func(v string) Op {
 		return Op{Kind: OpInsert, Dot: Dot{Actor: "eva", Counter: 1}, Value: json.RawMessage(v)}
 	}
@@ -164,6 +171,7 @@ func TestUnInsertQueEntraEsUnCaracter(t *testing.T) {
 //
 // VISTO EN ROJO sin anotar en el índice lo que se añade.
 func TestEnLoteDaLoMismoQueUnaAUna(t *testing.T) {
+	t.Parallel()
 	azar := rand.New(rand.NewPCG(1, 2)) //nolint:gosec // G404: datos de prueba repetibles
 	for _, n := range []int{3, 40, 600} {
 		ops := make([]Op, n)
@@ -198,6 +206,7 @@ func TestEnLoteDaLoMismoQueUnaAUna(t *testing.T) {
 //
 // VISTO EN ROJO copiando la secuencia o los registros sin clonarlos.
 func TestUnaCopiaNoTocaElOriginal(t *testing.T) {
+	t.Parallel()
 	s := NewState()
 	d := Dot{Actor: "a", Counter: 1}
 	aplicar := func(s *State, op Op) {

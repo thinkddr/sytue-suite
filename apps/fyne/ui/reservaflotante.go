@@ -4,6 +4,8 @@
 package ui
 
 import (
+	"slices"
+
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/widget"
@@ -72,6 +74,9 @@ type ReservaEnLista struct {
 	// plantilla es el alto de una fila cualquiera, para devolvérselo a la que deja de
 	// ser la reserva cuando la lista crece.
 	plantilla float32
+	// filas guarda las celdas recicladas que ha pintado la lista, para que el árbitro de
+	// gestos móviles encuentre filas visibles dentro de un `widget.List`.
+	filas []fyne.CanvasObject
 }
 
 // ReservarEnLista monta la reserva sobre `l`. Las filas de verdad se rellenan como
@@ -86,6 +91,9 @@ func ReservarEnLista(l *widget.List) *ReservaEnLista {
 		return n
 	}
 	l.UpdateItem = func(id widget.ListItemID, o fyne.CanvasObject) {
+		if o != nil && !slices.Contains(r.filas, o) {
+			r.filas = append(r.filas, o)
+		}
 		if r.activa && id >= r.largo() {
 			o.Hide()
 			return
@@ -104,6 +112,51 @@ func ReservarEnLista(l *widget.List) *ReservaEnLista {
 		}
 	}
 	return r
+}
+
+// Filas devuelve las celdas visibles de la lista que siguen montadas en `c` (o todas las
+// visibles si `c` es nil). Permite al árbitro de gestos móviles bajar por un `widget.List`.
+func (r *ReservaEnLista) Filas(c fyne.Canvas) []fyne.CanvasObject {
+	if r == nil || len(r.filas) == 0 {
+		return nil
+	}
+	app := fyne.CurrentApp()
+	out := make([]fyne.CanvasObject, 0, len(r.filas))
+	for _, o := range r.filas {
+		if o == nil || !o.Visible() {
+			continue
+		}
+		if c != nil && app != nil && app.Driver().CanvasForObject(o) != c {
+			continue
+		}
+		out = append(out, o)
+	}
+	return out
+}
+
+// ConFilasGestos envuelve una lista virtualizada sin interceptar toques ni arrastres,
+// exponiendo sus filas visibles al árbitro de gestos móviles mediante `r`.
+func ConFilasGestos(contenido fyne.CanvasObject, r *ReservaEnLista) fyne.CanvasObject {
+	if contenido == nil || r == nil {
+		return contenido
+	}
+	w := &listaConFilas{contenido: contenido, reserva: r}
+	w.ExtendBaseWidget(w)
+	return w
+}
+
+type listaConFilas struct {
+	widget.BaseWidget
+	contenido fyne.CanvasObject
+	reserva   *ReservaEnLista
+}
+
+func (l *listaConFilas) CreateRenderer() fyne.WidgetRenderer {
+	return widget.NewSimpleRenderer(l.contenido)
+}
+
+func (l *listaConFilas) HijosGestos() []fyne.CanvasObject {
+	return l.reserva.Filas(lienzoDe(l))
 }
 
 // Ajustar enciende la reserva en cuanto la lista está en una ventana con ancho (0: el del

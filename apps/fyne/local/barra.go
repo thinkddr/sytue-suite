@@ -113,12 +113,16 @@ func (l *App) MenuNube(w fyne.Window, disparador fyne.CanvasObject) *ui.Menu {
 	l.mu.Unlock()
 	if exportar != nil {
 		elementos = append(elementos, ui.NuevoElementoMenu(l.T("nube.guardar"), iconos.Subir, func() {
-			nombre, datos, err := exportar()
-			if err != nil {
-				l.Fallo(w, err)
-				return
-			}
-			l.ExplorarNube(w, true, nombre, datos)
+			go func() {
+				nombre, datos, err := exportar()
+				fyne.Do(func() {
+					if err != nil {
+						l.Fallo(w, err)
+						return
+					}
+					l.ExplorarNube(w, true, nombre, datos)
+				})
+			}()
 		}))
 	}
 	elementos = append(elementos, ui.NuevoSeparadorMenu())

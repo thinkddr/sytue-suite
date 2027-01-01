@@ -6,6 +6,7 @@ package docus
 import (
 	"errors"
 	"net/http"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -587,7 +588,11 @@ func TestElDibujoSeVe(t *testing.T) {
 func guardarPNGDe(t *testing.T, m *mesaDibujo, nombre string) {
 	t.Helper()
 	fyne.DoAndWait(func() {})
-	guardarPNG(t, m.w.Canvas().Capture(), "SYTUE_CAPTURA_DIBUJO_"+strings.ToUpper(strings.ReplaceAll(nombre, "-", "_")))
+	clave := "SYTUE_CAPTURA_DIBUJO_" + strings.ToUpper(strings.ReplaceAll(nombre, "-", "_"))
+	if os.Getenv(clave) == "" {
+		return
+	}
+	guardarPNG(t, m.w.Canvas().Capture(), clave)
 }
 
 // BenchmarkArrastrarEnElDibujo es un fotograma del gesto con sesenta objetos: mover uno,

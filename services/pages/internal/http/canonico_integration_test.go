@@ -61,6 +61,7 @@ func (a *almacenEnMemoria) Get(_ context.Context, _ tenancy.Tenant, clave string
 // libre que quedara en la base no mete su host en el mapa, así que el `ask` de los
 // certificados no lo autoriza.
 func TestAjustesNoAdmitenCanonicoDelNavegador(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	super := h.PoolSinRLS(t)
 	// Con el rol que elude la RLS, como producción: aquí no puede sostener nada la política.

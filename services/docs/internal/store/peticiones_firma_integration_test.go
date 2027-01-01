@@ -23,6 +23,7 @@ import (
 // lo da quien toca, nada sale de su organización, y el CHECK de la 0011 no deja una
 // firmada sin fichero firmado.
 func TestPeticionesDeFirmaEnLaBase(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	nueva := store.PeticionFirma{Solicitante: "ana", SolicitanteNombre: "Ana", Destinatario: "irati", DestinatarioCorreo: "irati@acme.eu", Fichero: "f1", Ruta: "/PDF/a.pdf"}
@@ -80,6 +81,7 @@ func TestPeticionesDeFirmaEnLaBase(t *testing.T) {
 // pide; su destinatario la encuentra desde la suya —sin la ruta ni el id del original—
 // y solo él, y la organización anfitriona solo se le dice a él.
 func TestPeticionesDeFirmaAFuera(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex, initech := tenantCtx("acme"), tenantCtx("globex"), tenantCtx("initech")
 	fuera := store.PeticionFirma{
@@ -174,6 +176,7 @@ func TestPeticionesDeFirmaAFuera(t *testing.T) {
 // TestNadieLlenaLaListaDeAlguienDeFuera: topes por quien pide y por destinatario, de
 // todas las organizaciones, y una cerrada sin firmar no guarda token.
 func TestNadieLlenaLaListaDeAlguienDeFuera(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	pide := func(org, sol string, i int) error {
 		_, err := st.CrearPeticionFirma(tenantCtx(org), store.PeticionFirma{
@@ -229,6 +232,7 @@ func TestNadieLlenaLaListaDeAlguienDeFuera(t *testing.T) {
 // llega por ningún lado; la aplicación no lee los bloqueos de nadie; y la política
 // admite según su modo, sin fila es abierta, y en una fusión la del origen se va.
 func TestBloqueosYPoliticaDeFirma(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
@@ -402,6 +406,7 @@ func TestBloqueosYPoliticaDeFirma(t *testing.T) {
 // con el firmado; rechazar cierra la cadena. Y el barrido encuentra lo vencido y lo
 // que toca recordar en todas las organizaciones, pero lo cambia en la suya.
 func TestCadenaDeFirmasEnLaBase(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")

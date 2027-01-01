@@ -309,9 +309,30 @@ type Avisos struct {
 	AlSilenciarFila func(origen string, fila FilaDeTipos, silenciar bool)
 	tiposAbiertos   map[string]bool
 	AlReintentar    func()
+	r               *avisosRenderer
 }
 
-var _ fyne.Widget = (*Avisos)(nil)
+var (
+	_ fyne.Widget       = (*Avisos)(nil)
+	_ ui.ConHijosGestos = (*Avisos)(nil)
+)
+
+// HijosGestos expone las filas de avisos y controles encima al árbitro de gestos móviles.
+func (a *Avisos) HijosGestos() []fyne.CanvasObject {
+	if a.r == nil {
+		return nil
+	}
+	return a.r.objetos
+}
+
+// empezarElegir entra en el modo selección con este aviso ya marcado (pulsación larga).
+func (a *Avisos) empezarElegir(n api.HubNotification) {
+	if a.Eligiendo {
+		return
+	}
+	a.Eligiendo, a.Lote = true, nil
+	a.elegir(true, n)
+}
 
 // NuevaAvisos crea la pantalla.
 func NuevaAvisos(t *i18n.Translator) *Avisos {
@@ -417,6 +438,7 @@ func (a *Avisos) CreateRenderer() fyne.WidgetRenderer {
 		a.Eligiendo, a.Elegidos, a.Lote = !a.Eligiendo, nil, nil
 		a.Refresh()
 	}).Con(ui.Secundario, ui.TallaMD)
+	a.r = r
 	a.alDesplazar = r.pegarLote
 	r.rehacer()
 	return r
@@ -678,6 +700,7 @@ func (r *avisosRenderer) filaDe(n api.HubNotification, ancho float32) *FilaAviso
 	f.Conocido, f.Marca = ok, p.Marca
 	f.SinLeer, f.Enlace, f.Ancho = !n.Read, n.URL != "", ancho
 	f.RotuloPunto = a.T.T("inbox.unreadDot", nil)
+	f.AlMantener = func() { a.empezarElegir(n) }
 	return f
 }
 
@@ -1252,6 +1275,8 @@ type FilaAviso struct {
 	ConMenu bool
 	// Elegible es una fila con su casilla al lado, que es la que toma el foco.
 	Elegible bool
+	// AlMantener entra en selección múltiple con este aviso marcado (pulsación larga).
+	AlMantener func()
 	// Ancho es el de la lista, que es el que decide en cuántas líneas cae el texto.
 	Ancho float32
 }
@@ -1265,7 +1290,23 @@ func (f *FilaAviso) Enable() {}
 // Disable no hace nada (ver Enable).
 func (f *FilaAviso) Disable() {}
 
-var _ fyne.Widget = (*FilaAviso)(nil)
+// TappedSecondary inicia la selección múltiple con este aviso marcado.
+func (f *FilaAviso) TappedSecondary(*fyne.PointEvent) {
+	if f.AlMantener != nil && !f.Elegible {
+		f.AlMantener()
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsado el aviso inicia selección.
+func (f *FilaAviso) MantenerDisponible() bool {
+	return f.AlMantener != nil && !f.Elegible
+}
+
+var (
+	_ fyne.Widget            = (*FilaAviso)(nil)
+	_ fyne.SecondaryTappable = (*FilaAviso)(nil)
+	_ ui.MantenerDisponible  = (*FilaAviso)(nil)
+)
 
 // NuevaFilaAviso crea la fila.
 func NuevaFilaAviso(titulo, cuerpo, meta string, alPulsar func()) *FilaAviso {

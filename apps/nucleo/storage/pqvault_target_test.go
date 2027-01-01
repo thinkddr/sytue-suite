@@ -9,6 +9,7 @@ import (
 )
 
 func TestPQVaultTarget(t *testing.T) {
+	t.Parallel()
 	key := strings.Repeat("ab", 32)
 	got := PQVaultTarget("!pqv_X", key)
 	// La web hace `pq-${keyId.slice(0, 24)}` (packages/offline/src/vault/pq-vault.ts).

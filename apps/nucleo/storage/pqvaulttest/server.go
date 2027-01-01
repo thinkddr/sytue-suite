@@ -184,6 +184,11 @@ func (f *Fake) now() time.Time {
 
 func (f *Fake) state() api.PQVaultState {
 	out := api.PQVaultState{VaultID: f.VaultID, ActiveKeyID: f.ActiveKeyID, Keys: slices.Clone(f.Keys), Version: f.Version}
+	if len(f.Records) > 0 {
+		top := f.Records[len(f.Records)-1]
+		out.HeadSeq = top.Seq
+		out.HeadEventID = top.EventID
+	}
 	if f.Copy != nil {
 		c := *f.Copy
 		c.Active = c.ExpiresAt.After(f.now())
@@ -497,10 +502,25 @@ func (f *Fake) list(w http.ResponseWriter, r *http.Request) {
 	if c := q.Get("cursor"); c != "" {
 		before, _ = strconv.ParseInt(c, 10, 64)
 	}
+	var minSeq int64
+	if m := q.Get("min_seq"); m != "" {
+		parsed, err := strconv.ParseInt(m, 10, 64)
+		if err != nil || parsed <= 0 {
+			http.Error(w, "bad min_seq", http.StatusBadRequest)
+			return
+		}
+		minSeq = parsed
+	}
 	page := api.PQVaultRecordPage{Entries: []api.PQVaultRecord{}}
+	if q.Get("cursor") == "" {
+		page.Version = f.Version
+	}
 	for _, v := range slices.Backward(f.Records) {
 		if v.Seq >= before {
 			continue
+		}
+		if minSeq > 0 && v.Seq < minSeq {
+			break
 		}
 		if len(page.Entries) == limit {
 			page.NextCursor = strconv.FormatInt(page.Entries[len(page.Entries)-1].Seq, 10)

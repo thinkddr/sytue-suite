@@ -26,6 +26,7 @@ func exportarLibro(t *testing.T, m *sheetModel) []byte {
 // TestLasMacrosVuelvenASuFichero: al guardar encima del .xlsm del que salió, su proyecto está byte a
 // byte, con su firma, y cada hoja sigue atada a su código aunque se haya movido y renombrado.
 func TestLasMacrosVuelvenASuFichero(t *testing.T) {
+	t.Parallel()
 	original := xlsmtest.Zip(xlsmtest.Partes())
 	res, err := Import("ventas.xlsm", original)
 	if err != nil {
@@ -81,6 +82,7 @@ func TestLasMacrosVuelvenASuFichero(t *testing.T) {
 // TestLasMacrosQueNoSePuedenDevolver: con un botón, una hoja de macros antigua o una cinta propia, el
 // libro se abre como copia aparte y no se escribe encima de su fichero.
 func TestLasMacrosQueNoSePuedenDevolver(t *testing.T) {
+	t.Parallel()
 	limpio := xlsmtest.Partes()
 	limpio["xl/drawings/drawing1.xml"] = `<xdr:wsDr xmlns:xdr="d"><xdr:sp macro="" textlink=""/></xdr:wsDr>`
 	limpio["xl/drawings/vmlDrawing1.vml"] = `<xml><x:ClientData ObjectType="Note"></x:ClientData></xml>`
@@ -137,6 +139,7 @@ func importado(t *testing.T, fichero string, datos []byte, macros bool) *ImportR
 
 // TestUnXlsmSinMacros sigue siendo un .xlsm: el tipo del libro es el suyo.
 func TestUnXlsmSinMacros(t *testing.T) {
+	t.Parallel()
 	partes := xlsmtest.Partes()
 	for _, p := range []string{"xl/vbaProject.bin", "xl/vbaProjectSignature.bin", "xl/_rels/vbaProject.bin.rels"} {
 		delete(partes, p)

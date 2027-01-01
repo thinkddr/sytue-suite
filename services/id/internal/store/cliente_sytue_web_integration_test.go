@@ -26,6 +26,7 @@ import (
 // Verlo en rojo: quita una URI de la 0104, o cambia su `WHERE NOT (u = ANY (…))` por
 // un `||` a secas y la segunda pasada duplica las entradas.
 func TestElClientDeSytueWebTrasLasMigraciones(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	comprobar := func(cuando string) {

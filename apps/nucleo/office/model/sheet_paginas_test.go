@@ -18,6 +18,7 @@ import (
 // TestLosCortesDePaginaSonLosDeLaWeb: los mismos vectores que `sheets/paginas.ts`. Con
 // SYTUE_VECTORES=1 imprime lo que sale aquí.
 func TestLosCortesDePaginaSonLosDeLaWeb(t *testing.T) {
+	t.Parallel()
 	data, err := os.ReadFile("../../../frontend/packages/office/test/vectores/calcus-paginas.json")
 	if err != nil {
 		t.Fatal(err)
@@ -67,6 +68,7 @@ func TestLosCortesDePaginaSonLosDeLaWeb(t *testing.T) {
 // TestLosSaltosCortanElPapel: el PDF tiene las páginas que dice el reparto, y cada una empieza
 // donde el salto.
 func TestLosSaltosCortanElPapel(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(12, 6)
 	sd.Print = &impresionHoja{analisis.Impresion{RowBreaks: []int{5, 9}, ColBreaks: []int{4}}}
 	pdf := impresa(t, sd)

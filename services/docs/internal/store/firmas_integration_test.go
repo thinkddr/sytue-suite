@@ -25,6 +25,7 @@ func preparadaDePrueba(sujeto string, caduca time.Time) store.FirmaPreparada {
 // ligadura en la base: otra persona, otra organización, una segunda vuelta a la
 // vez y una vuelta después de gastarla contestan lo mismo, «no está».
 func TestUnaFirmaPreparadaSoloLaCompletaQuienLaPreparoYUnaVez(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	// En un campo que exige sello: el requisito vuelve con lo preparado.
@@ -73,6 +74,7 @@ func TestUnaFirmaPreparadaSoloLaCompletaQuienLaPreparoYUnaVez(t *testing.T) {
 }
 
 func TestLasFirmasPreparadasCaducanYSePurgan(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	vieja, err := st.GuardarFirmaPreparada(acme, preparadaDePrueba("ana", time.Now().Add(-time.Second)), 5)
@@ -104,6 +106,7 @@ func TestLasFirmasPreparadasCaducanYSePurgan(t *testing.T) {
 }
 
 func TestNadieAbreFirmasPreparadasSinFin(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme := tenantCtx("acme")
 	for range 2 {

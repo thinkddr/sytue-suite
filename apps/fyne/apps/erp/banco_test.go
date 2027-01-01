@@ -91,7 +91,7 @@ func TestElBancoSePinta(t *testing.T) {
 	p.banco.Datos = bancoArnes()
 	p.banco.Modo["m3"] = "motivo"
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-banco.png")
+	capturarPNG(t, w, "erp-banco.png")
 	textos := textosDe(p.banco.Objeto(tema.Claro))
 	for _, s := range []string{"RECIBO GOOGLE *WORKSPACE", "Descarga la factura en su web", "¿Es esta factura?", "Comisión bancaria · sugerido"} {
 		if !contiene(textos, s) {

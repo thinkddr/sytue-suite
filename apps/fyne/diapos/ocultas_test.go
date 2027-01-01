@@ -171,7 +171,7 @@ func TestUnaPresentacionConOcultasEsEditable(t *testing.T) {
 	if EsAtajoOcultar(conAlt) {
 		t.Error("Ctrl+Alt+Mayús+H no es el atajo de ocultar")
 	}
-	guarda(t, "carril-ocultas.png", w.Canvas().Capture())
+	guardaLienzo(t, "carril-ocultas.png", w.Canvas())
 }
 
 // TestLaMiniaturaOcultaSeAtenuaYTachaSuNumero: el velo y el tachón solo salen en la oculta.

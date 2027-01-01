@@ -19,6 +19,7 @@ import (
 // las dos delata lo que quien pregunta no puede leer: la nota privada de otra
 // persona en un cuaderno compartido, ni la que se sacó del índice.
 func TestHashtagsCuentanLoQueLaBusquedaEnsena(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

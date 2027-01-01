@@ -102,7 +102,7 @@ func TestRecortarOyendoElMedio(t *testing.T) {
 	}
 	test.Tap(d.medio.boton)
 	m.hasta(2.5)
-	guarda(t, "recortar-oyendo.png", w.Canvas().Capture())
+	guardaLienzo(t, "recortar-oyendo.png", w.Canvas())
 	if !m.suena || d.medio.boton.Rotulo != "Pausar" || d.medio.tiempo.Texto != "0:02,5 / 0:20,0" {
 		t.Errorf("suena=%v, el botón dice %q y el tiempo %q", m.suena, d.medio.boton.Rotulo, d.medio.tiempo.Texto)
 	}
@@ -136,7 +136,7 @@ func TestRecortarOyendoElMedio(t *testing.T) {
 	if ps := buscar[*ui.Parrafo](e.recorte.dlg.Cuerpo); len(ps) != 1 || !strings.Contains(ps[0].AccessibilityLabel(), "Aquí no se puede reproducir") {
 		t.Errorf("sin poder leerlo no lo dice: %v", ps)
 	}
-	guarda(t, "recortar-no-suena.png", w.Canvas().Capture())
+	guardaLienzo(t, "recortar-no-suena.png", w.Canvas())
 }
 
 // TestEnUnTelefonoElMedioRespetaElRecorte: empieza y para donde toca, no deja irse a lo quitado, y
@@ -154,7 +154,7 @@ func TestEnUnTelefonoElMedioRespetaElRecorte(t *testing.T) {
 		t.Errorf("se deja ir a lo quitado: %v", m.va)
 	}
 	m.hasta(9)
-	guarda(t, "medio-en-telefono.png", w.Canvas().Capture())
+	guardaLienzo(t, "medio-en-telefono.png", w.Canvas())
 	m.hasta(15.02)
 	if m.suena {
 		t.Error("no para donde toca")

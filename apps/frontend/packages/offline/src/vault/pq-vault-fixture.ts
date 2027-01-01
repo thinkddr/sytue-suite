@@ -319,11 +319,13 @@ export function createHarness(
       });
     }
     if (url.pathname === '/drive/api/pq-vault/keys' && method === 'GET') {
+      const top = records.at(-1);
       return Response.json({
         vault_id: vaultId,
         active_key_id: activeKeyId,
         keys: wrappers,
         version,
+        ...(top ? { head_seq: top.seq, head_event_id: top.event_id } : {}),
         ...(copy ? { copy } : {}),
       });
     }
@@ -459,12 +461,15 @@ export function createHarness(
       // mucho, con el `seq` del último como cursor si queda más. Antes devolvía todo de
       // una vez, y lo que cuesta recorrer una bóveda grande no se veía en las pruebas.
       const cursor = url.searchParams.get('cursor');
+      const minSeqText = url.searchParams.get('min_seq');
       const limitText = url.searchParams.get('limit');
       const before = cursor === null ? Infinity : Number(cursor);
+      const minSeq = minSeqText === null ? 0 : Number(minSeqText);
       const limit = limitText === null ? 50 : Number(limitText);
       if (
         tx === null &&
         ((cursor !== null && (!/^[0-9]+$/u.test(cursor) || before <= 0)) ||
+          (minSeqText !== null && (!/^[0-9]+$/u.test(minSeqText) || minSeq <= 0)) ||
           !Number.isInteger(limit) ||
           limit < 1 ||
           limit > 100)
@@ -472,7 +477,7 @@ export function createHarness(
         return Response.json({ error: { code: 'bad_request' } }, { status: 400 });
       const found = records
         .filter((r) => r.vault_id === vid && (tx === null || r.tx === tx))
-        .filter((r) => tx !== null || r.seq < before)
+        .filter((r) => tx !== null || (r.seq < before && r.seq >= minSeq))
         .reverse()
         .map((r) => ({
           event_id: r.event_id,
@@ -485,6 +490,7 @@ export function createHarness(
       return Response.json({
         entries,
         ...(found.length > limit ? { next_cursor: String(entries[entries.length - 1]!.seq) } : {}),
+        ...(cursor === null && version > 0 ? { version } : {}),
       });
     }
     if (url.pathname.startsWith('/drive/api/pq-vault/records/') && method === 'GET') {

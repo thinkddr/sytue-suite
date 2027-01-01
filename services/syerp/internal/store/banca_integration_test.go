@@ -20,6 +20,7 @@ import (
 // con la factura escribe el cobro y la marca pagada, deshacer lo revierte con un
 // asiento anulado, y lo que falta cuenta por mes.
 func TestBancoImportarCasarYDeshacer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -107,6 +108,7 @@ func TestBancoImportarCasarYDeshacer(t *testing.T) {
 // evento sin consumir para el reintento de Stripe; el mismo evento no cobra dos
 // veces; ni se cobra una factura ya pagada ni por otro importe.
 func TestElCobroDeStripeNoSePierdeNiSeDuplica(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

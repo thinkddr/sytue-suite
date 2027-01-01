@@ -48,14 +48,20 @@ export function destinoSinConmutador(elegido: AlmacenCorreo): DestinoCorreo {
   return elegido === 'boveda' ? 'boveda' : 'matrix';
 }
 
-export async function elegirAlmacenCorreo(options: {
+export interface EleccionAlmacenCorreo {
+  almacen: AlmacenCorreo;
+  /** Cuerpo crudo de `GET /api/matrix/storage/authority/` cuando confirmó `boveda`. */
+  autoridadCruda?: Uint8Array<ArrayBuffer> | undefined;
+}
+
+export async function elegirAlmacenCorreoConAutoridad(options: {
   basePath: string;
   actor: string;
   tenant: string | undefined;
   fetchImpl?: typeof fetch;
   signal?: AbortSignal;
-}): Promise<AlmacenCorreo> {
-  if (!options.tenant) return 'dudoso';
+}): Promise<EleccionAlmacenCorreo> {
+  if (!options.tenant) return { almacen: 'dudoso' };
   const f = options.fetchImpl ?? fetch;
   const base =
     !options.basePath || options.basePath === '/' ? '' : options.basePath.replace(/\/+$/, '');
@@ -75,15 +81,23 @@ export async function elegirAlmacenCorreo(options: {
     });
   } catch {
     options.signal?.throwIfAborted();
-    return 'dudoso';
+    return { almacen: 'dudoso' };
   }
-  const body = (await res.json().catch(() => null)) as {
-    user_id?: unknown;
-    error?: unknown;
-  } | null;
+  const text = await res.text().catch(() => '');
+  let body: { user_id?: unknown; error?: unknown } | null = null;
+  if (text) {
+    try {
+      body = JSON.parse(text) as { user_id?: unknown; error?: unknown };
+    } catch {
+      body = null;
+    }
+  }
   if (res.ok) {
-    if (typeof body?.user_id !== 'string' || body.user_id === '') return 'dudoso';
-    return body.user_id.endsWith(':sytue-vault') ? 'boveda' : 'matrix';
+    if (typeof body?.user_id !== 'string' || body.user_id === '') return { almacen: 'dudoso' };
+    if (body.user_id.endsWith(':sytue-vault')) {
+      return { almacen: 'boveda', autoridadCruda: new TextEncoder().encode(text) };
+    }
+    return { almacen: 'matrix' };
   }
   // `codigoDeError`, la lectura de toda la web (D25, ADR 0084), SIN el `error` escrito
   // como texto en la raíz: el nativo (`api.Error.Code()`) solo lee el sobre y el `code`
@@ -94,10 +108,21 @@ export async function elegirAlmacenCorreo(options: {
   const code = codigoDeError(
     typeof body?.error === 'string' ? { ...body, error: undefined } : body,
   );
-  if (res.status === 409 && code === 'storage_root_enrollment_required') return 'nueva';
-  if (res.status === 409 && code === 'storage_matrix_retired') return 'retirada';
-  if (res.status === 403 && code === 'storage_access_denied') return 'sinAcceso';
-  return 'dudoso';
+  if (res.status === 409 && code === 'storage_root_enrollment_required')
+    return { almacen: 'nueva' };
+  if (res.status === 409 && code === 'storage_matrix_retired') return { almacen: 'retirada' };
+  if (res.status === 403 && code === 'storage_access_denied') return { almacen: 'sinAcceso' };
+  return { almacen: 'dudoso' };
+}
+
+export async function elegirAlmacenCorreo(options: {
+  basePath: string;
+  actor: string;
+  tenant: string | undefined;
+  fetchImpl?: typeof fetch;
+  signal?: AbortSignal;
+}): Promise<AlmacenCorreo> {
+  return (await elegirAlmacenCorreoConAutoridad(options)).almacen;
 }
 
 /**

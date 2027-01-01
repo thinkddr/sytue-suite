@@ -14,6 +14,7 @@ import (
 )
 
 func TestStorageReceiptChecksPinnedAuthorityAndOwnedTargetBeforeOrigin(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	calls := 0

@@ -25,6 +25,7 @@ import (
 )
 
 func TestUnfurlCacheRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -74,6 +75,7 @@ func TestUnfurlCacheRoundTrip(t *testing.T) {
 }
 
 func TestMessagesAroundWindow(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -127,6 +129,7 @@ func TestMessagesAroundWindow(t *testing.T) {
 }
 
 func TestDMReceiptsAggregated(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -188,6 +191,7 @@ func TestDMReceiptsAggregated(t *testing.T) {
 // el canal. Y la búsqueda NO filtra respuestas, así que bastaba con que un
 // resultado cayera dentro de un hilo —lo normal— para dejar el canal en blanco.
 func TestMessagesAroundResuelveUnaRespuestaPorSuRaiz(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

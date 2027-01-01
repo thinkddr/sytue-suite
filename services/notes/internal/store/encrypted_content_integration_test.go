@@ -22,6 +22,7 @@ import (
 )
 
 func TestEncryptedContentMigrationChecksBothRevisionsAndRetainsTheOriginalUntilCommitted(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -102,6 +103,7 @@ func TestEncryptedContentMigrationChecksBothRevisionsAndRetainsTheOriginalUntilC
 }
 
 func TestEncryptedArchiveCannotSkipPrivateDataOrCreateAnEmptyDestination(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -128,6 +130,7 @@ func TestEncryptedArchiveCannotSkipPrivateDataOrCreateAnEmptyDestination(t *test
 }
 
 func TestEncryptedWritesRejectStaleKeysAndMalformedExpectedCrypto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -174,6 +177,7 @@ func TestEncryptedWritesRejectStaleKeysAndMalformedExpectedCrypto(t *testing.T) 
 }
 
 func TestNotePagesAreStableAcrossWritesAndKeepTenantAndPersonBoundaries(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

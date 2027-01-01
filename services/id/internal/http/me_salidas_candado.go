@@ -49,20 +49,18 @@ func (s *Server) handleMeUnlockExits(w http.ResponseWriter, r *http.Request) {
 		httpx.Fail(w, r, httpx.ErrUnauthorized)
 		return
 	}
-	user, err := s.store.GetUserByID(r.Context(), c.Subject)
+	info, err := s.store.UnlockExitsInfo(r.Context(), c.Subject)
 	if err != nil {
 		httpx.Fail(w, r, mapDomainErr(err))
 		return
 	}
-	_, _, hint, err := s.unlockKDF(r, user.ID)
-	if err != nil {
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
-		return
+	var u domain.User
+	if info.HasPassword {
+		u.PasswordHash = "set"
 	}
-	creds, err := s.store.ListCredentialsForUser(r.Context(), user.ID)
-	if err != nil {
-		httpx.Fail(w, r, httpx.ErrInternal.Wrap(err))
-		return
+	passkeys := 0
+	if info.HasPasskeys {
+		passkeys = 1
 	}
-	httpx.JSON(w, r, http.StatusOK, salidasDe(hint, user, len(creds)))
+	httpx.JSON(w, r, http.StatusOK, salidasDe(info.Hint, u, passkeys))
 }

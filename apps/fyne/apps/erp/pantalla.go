@@ -662,6 +662,31 @@ func (p *Pantalla) recordar(clave string) {
 // Cambiar de modelo cierra la ficha: si tiene cambios sin guardar, pregunta antes.
 func (p *Pantalla) Abrir(m Modelo) { p.dejarFicha(func() { p.abrir(m) }) }
 
+// AntesDeCerrar pregunta antes de cerrar la ventana si hay una ficha con cambios sin
+// guardar; devuelve true si se puede cerrar ya o false si queda a la espera de `seguir`.
+func (p *Pantalla) AntesDeCerrar(seguir func()) bool {
+	if p.ficha == nil || !p.ficha.Cambiada() || p.lienzo == nil {
+		return true
+	}
+	p.dejarFicha(seguir)
+	return false
+}
+
+// AbrirEnlaceModelo navega a un modelo (y opcionalmente a un registro concreto) llegado
+// por enlace (`/?m=…&r=…`). Devuelve si el modelo existe.
+func (p *Pantalla) AbrirEnlaceModelo(modelo, id string) bool {
+	m, ok := p.modeloPorClave(modelo)
+	if !ok {
+		return false
+	}
+	if id != "" {
+		p.abrirRegistro(modelo, id)
+		return true
+	}
+	p.Abrir(m)
+	return true
+}
+
 func (p *Pantalla) abrir(m Modelo) { p.abrirCon(m, FiltroCampo{}) }
 
 // abrirCon abre la lista de un modelo ya acotada por un campo («Ver todos» de una ficha).

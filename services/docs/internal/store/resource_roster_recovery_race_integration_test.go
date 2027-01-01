@@ -93,6 +93,7 @@ func prepareOriginalCaptureRecoveryCase(t *testing.T) originalCaptureRecoveryCas
 }
 
 func TestOfficeResourcePendingCaptureFinalizeAndCurrentBCancelHaveOneWinner(t *testing.T) {
+	t.Parallel()
 	c := prepareOriginalCaptureRecoveryCase(t)
 	ctx, key, pending, capture, provider, cancellation := c.ctx, c.key, c.pending, c.capture, c.provider, c.cancellation
 	start := make(chan struct{})
@@ -142,6 +143,7 @@ func TestOfficeResourcePendingCaptureFinalizeAndCurrentBCancelHaveOneWinner(t *t
 }
 
 func TestOfficeResourcePendingCaptureCurrentBCancelsAfterProducerRetirement(t *testing.T) {
+	t.Parallel()
 	c := prepareOriginalCaptureRecoveryCase(t)
 	c.registry.Retire()
 	if err := c.pending.Revalidate(c.ctx); err == nil {

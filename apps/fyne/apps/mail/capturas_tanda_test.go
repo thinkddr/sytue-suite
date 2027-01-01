@@ -222,7 +222,7 @@ func TestLasCapturasDeLaTanda(t *testing.T) {
 				for _, a := range b.P.Avisos.Avisos() {
 					b.P.Avisos.Descartar(a)
 				}
-				guardarCaptura(t, w.Canvas().Capture(), "tanda-"+e.nombre+"-"+v.nombre)
+				capturarCanvas(t, w, "tanda-"+e.nombre+"-"+v.nombre)
 			})
 		}
 	}

@@ -120,18 +120,24 @@ func unidadesDe(r *archivos.Remotas) func() []drive.UnidadEquipo {
 
 // sincronizador sube lo cambiado en la caché, de uno en uno.
 type sincronizador struct {
-	r     *archivos.Remotas
-	p     *drive.Pantalla
-	t     func(string) string
-	mu    sync.Mutex
-	reloj *time.Timer
-	en    bool
+	r       *archivos.Remotas
+	p       *drive.Pantalla
+	t       func(string) string
+	mu      sync.Mutex
+	reloj   *time.Timer
+	en      bool
+	cerrado bool
+	ctx     context.Context
+	cancel  context.CancelFunc
 }
 
 // pronto programa una subida dentro de esperaSubida (reinicia la espera si ya había una).
 func (s *sincronizador) pronto() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if s.cerrado {
+		return
+	}
 	if s.reloj != nil {
 		s.reloj.Stop()
 	}
@@ -141,10 +147,18 @@ func (s *sincronizador) pronto() {
 // ahora sube lo pendiente y dice cómo fue. No corre dos a la vez.
 func (s *sincronizador) ahora() {
 	s.mu.Lock()
+	if s.cerrado {
+		s.mu.Unlock()
+		return
+	}
 	if s.en {
 		s.mu.Unlock()
 		s.pronto()
 		return
+	}
+	base := s.ctx
+	if base == nil {
+		base = context.Background()
 	}
 	s.en = true
 	s.mu.Unlock()
@@ -153,9 +167,12 @@ func (s *sincronizador) ahora() {
 		s.en = false
 		s.mu.Unlock()
 	}()
-	ctx, cancelar := context.WithTimeout(context.Background(), 5*time.Minute)
+	ctx, cancelar := context.WithTimeout(base, 5*time.Minute)
 	defer cancelar()
 	for _, x := range s.r.Sincronizar(ctx) {
+		if base.Err() != nil {
+			return
+		}
 		switch {
 		case x.Err != nil:
 			slog.Warn("drive: no se pudo subir a la nube", "fichero", x.Nombre, "error", x.Err)
@@ -171,17 +188,36 @@ func (s *sincronizador) ahora() {
 // vigilar mira la caché y sube lo que cambie. Devuelve con qué pararlo. Sin vigilante
 // (un sistema que no lo da), queda el «al volver a la ventana».
 func (s *sincronizador) vigilar() func() {
+	s.mu.Lock()
+	s.ctx, s.cancel = context.WithCancel(context.Background())
+	s.mu.Unlock()
+	parar := func(w *fsnotify.Watcher) {
+		s.mu.Lock()
+		s.cerrado = true
+		if s.reloj != nil {
+			s.reloj.Stop()
+			s.reloj = nil
+		}
+		cancel := s.cancel
+		s.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
+		if w != nil {
+			_ = w.Close()
+		}
+	}
 	if err := os.MkdirAll(s.r.Cache(), 0o700); err != nil {
-		return func() {}
+		return func() { parar(nil) }
 	}
 	w, err := fsnotify.NewWatcher()
 	if err != nil {
 		slog.Warn("drive: sin vigilante de la caché de la nube", "error", err)
-		return func() {}
+		return func() { parar(nil) }
 	}
 	vigilarArbol(w, s.r.Cache())
 	go s.atender(w)
-	return func() { _ = w.Close() }
+	return func() { parar(w) }
 }
 
 // atender sube lo que cambie según avisa el vigilante, hasta que se cierre. Una carpeta

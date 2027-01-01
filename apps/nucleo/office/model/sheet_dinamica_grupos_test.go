@@ -36,6 +36,7 @@ func agrupadas(t *testing.T, modelo string) pivotSpec {
 }
 
 func TestLasAgrupacionesVanAExcelYVuelven(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroAgrupado))
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +87,7 @@ func TestLasAgrupacionesVanAExcelYVuelven(t *testing.T) {
 }
 
 func TestLasAgrupacionesVanAOdsYVuelven(t *testing.T) {
+	t.Parallel()
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", stateWithContent(t, "doc:sheet", libroAgrupado), nil)
 	if err != nil {
 		t.Fatal(err)

@@ -26,6 +26,7 @@ import (
 //
 // Sin VISTO EN ROJO: necesita PostgreSQL, que no había donde se escribió.
 func TestSinLaAdmisionCerradaNadieAnotaLoPropioComoFusion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	for nombre, sql := range map[string]string{
@@ -60,6 +61,7 @@ func TestSinLaAdmisionCerradaNadieAnotaLoPropioComoFusion(t *testing.T) {
 // huérfana bajo el origen, conserva la que sigue viva en el destino y aplaza si hay
 // retención legal sobre la persona en el destino.
 func TestLaPurgaDeFusionEncolaLoPropioYElBarridoRespetaUsoYRetencion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := t.Context()
 	st := store.New(h.Pool)

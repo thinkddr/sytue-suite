@@ -11,6 +11,7 @@ import (
 
 // TestLosEfectosDeUnaFormaVanYVuelven: juntos y sueltos, en los cuatro formatos y con la sombra.
 func TestLosEfectosDeUnaFormaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	foto := pngDePrueba(t)
 	cajas := []slideBox{
 		{ID: "a", X: 5, Y: 10, W: 20, H: 20, Kind: "shape", Shape: "star", Fill: "#C00000", Glow: "8 #2563EB", Reflect: "35 0", Inner: "5 4 45"},

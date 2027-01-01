@@ -51,6 +51,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
@@ -90,6 +91,7 @@ func Ejecutar(a fyne.App) error {
 	p := NuevaPortada(t, l.Espacio.Rutas.Datos, apps)
 	p.Movil = movil && dentro == nil
 	p.Lanzar = lanzar
+	p.AbrirSistema = func(enlace string) error { return api.AbrirEnOffice(a, enlace) }
 	p.Aviso = func(titulo, cuerpo string) { local.Info(w, titulo, cuerpo) }
 	traedor := NuevoTraedor(l, w, p)
 	exportador := NuevoExportador(l, w)
@@ -116,7 +118,7 @@ func Ejecutar(a fyne.App) error {
 	// Lo de hoy y lo reciente cambian mientras se usan las otras apps: se relee al volver
 	// al Hub y, residente, cada cuarto de hora (la bandeja enseña lo de hoy).
 	oculto := false // arrancado por la búsqueda del escritorio, sin ventana ni bandeja
-	a.Lifecycle().SetOnEnteredForeground(func() {
+	l.AlVolver(func() {
 		oculto = false
 		p.Recargar()
 	})
@@ -180,6 +182,8 @@ func barra(l *local.App, w fyne.Window, nombre string, p *Portada, tr *Traedor, 
 	nube = local.BotonDeBarra(l.T("nube"), iconos.Nube, func() { l.MenuNube(w, nube) })
 	ajustes := local.BotonDeBarra(l.T("ajustes"), iconos.Ajustes, func() { l.MostrarAjustes(w) })
 	izquierda := container.NewHBox(container.NewCenter(marca), rotulo, ui.Espaciador(0))
-	b := container.NewBorder(nil, nil, izquierda, container.NewHBox(traerB, exportarB, nube, ajustes), container.NewPadded(p.Buscador()))
+	derecha := container.NewHBox(traerB, exportarB, nube, ajustes)
+	b := container.NewBorder(nil, nil, izquierda, derecha, container.NewPadded(p.Buscador()))
+	derecha.Add(l.BotonDeNovedades(b))
 	return container.NewBorder(container.NewVBox(ui.NuevaBarraVentana(container.NewPadded(b)), widget.NewSeparator()), nil, nil, nil, p.Objeto())
 }

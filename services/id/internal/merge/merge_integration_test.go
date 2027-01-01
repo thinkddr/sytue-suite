@@ -114,6 +114,7 @@ func cuenta(ctx context.Context, t *testing.T, admin *pg.Pool, tabla, tenant str
 // tenant viejo. El cliente entraba en la organización destino y sus analíticas
 // habían desaparecido, sin error en ninguna parte.
 func TestMoveServiceMueveAnalyticsIncluidaLaTablaParticionada(t *testing.T) {
+	t.Parallel()
 	h, admin, ctx := entorno(t)
 
 	res, err := MoveService(ctx, h.Pool, origen, destino)
@@ -181,6 +182,7 @@ func TestMoveServiceMueveAnalyticsIncluidaLaTablaParticionada(t *testing.T) {
 // que lo hace seguro es el criterio `WHERE tenant = origen`, que tras el primer
 // pase no encuentra ya ninguna fila.
 func TestMoveServiceEsIdempotente(t *testing.T) {
+	t.Parallel()
 	h, admin, ctx := entorno(t)
 
 	primera, err := MoveService(ctx, h.Pool, origen, destino)
@@ -214,6 +216,7 @@ func TestMoveServiceEsIdempotente(t *testing.T) {
 // filas del origen— y la fusión terminaría en verde dejando los datos de esa
 // tabla en la organización absorbida.
 func TestMoveServiceAbortaSiFaltaLaPoliticaDeFusion(t *testing.T) {
+	t.Parallel()
 	h, admin, ctx := entorno(t)
 
 	if _, err := admin.Exec(ctx,
@@ -245,6 +248,7 @@ func TestMoveServiceAbortaSiFaltaLaPoliticaDeFusion(t *testing.T) {
 // desde fuera: una transacción normal con `app.tenant` del destino sigue sin ver
 // ni una fila del origen.
 func TestPoliticaDeFusionNoAbreNadaFueraDeLaFusion(t *testing.T) {
+	t.Parallel()
 	h, _, ctx := entorno(t)
 
 	var n int
@@ -274,6 +278,7 @@ func TestPoliticaDeFusionNoAbreNadaFueraDeLaFusion(t *testing.T) {
 // lo que le tocaba con lo que había— así que sin este recuento la fusión se
 // declara completada con datos de un cliente detrás.
 func TestLeftoversInVeLaFilaQueLlegoTarde(t *testing.T) {
+	t.Parallel()
 	h, admin, ctx := entorno(t)
 
 	if _, err := MoveService(ctx, h.Pool, origen, destino); err != nil {
@@ -317,6 +322,7 @@ func TestLeftoversInVeLaFilaQueLlegoTarde(t *testing.T) {
 // que discrepar; si coincidieran, el pool estaría saltándose la RLS y ninguno de
 // estos tests significaría nada.
 func TestLeftoversInCuentaAtravesDeLaRLS(t *testing.T) {
+	t.Parallel()
 	h, _, ctx := entorno(t)
 
 	restos, err := LeftoversIn(ctx, h.Pool, "analytics", origen)

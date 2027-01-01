@@ -473,7 +473,7 @@ func (p *Pantalla) listaViva() fyne.CanvasObject {
 		// Una fila vacía al final en el teléfono: «Nuevo contacto» flotante tapaba la última.
 		p.reservaLista = ui.ReservarEnLista(p.virtual)
 		p.Refresco.Arriba = func() bool { return p.virtual.GetScrollOffset() <= 0.5 }
-		p.cuerpo = ui.RefrescarAlTirar(ui.EnvolverLista(p.virtual), &p.Refresco)
+		p.cuerpo = ui.RefrescarAlTirar(ui.ConFilasGestos(ui.EnvolverLista(p.virtual), p.reservaLista), &p.Refresco)
 	}
 	p.montarFilas()
 	p.reservaLista.Ajustar(p.Ventana) // antes de los altos: les devuelve el suyo

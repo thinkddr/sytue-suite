@@ -193,3 +193,76 @@ func TestGuardarSinClaveOfreceEntrar(t *testing.T) {
 		t.Error("por otro fallo no hay que volver a entrar")
 	}
 }
+
+// En solo lectura, el menú «⋯» de un mensaje oculta «Reenviar como adjunto» y «Usar como
+// correo nuevo» (`MessageReader.tsx`), pero conserva «Ver original» y «Enlaces».
+func TestMenuDelMensajeEnSoloLecturaOcultaReenviarYUsarComoNuevo(t *testing.T) {
+	l, r := lectorEnVentana(t, 1280)
+	l.AlReenviarAdjunto = func(Mensaje) {}
+	l.AlUsarComoNuevo = func(Mensaje) {}
+	l.AlVerOriginal = func(Mensaje) {}
+	l.AlEnlaces = func(Mensaje) {}
+	tj := r.todas[0]
+
+	conRed := textosDelMenu(tj.menuMensaje().Elementos)
+	if !slices.Contains(conRed, l.T.T("reader.forwardAttachment", nil)) || !slices.Contains(conRed, l.T.T("reader.useAsNew", nil)) {
+		t.Fatalf("editable debe ofrecer reenviar y usar como nuevo: %q", conRed)
+	}
+	l.SoloLectura = true
+	solo := textosDelMenu(tj.menuMensaje().Elementos)
+	if slices.Contains(solo, l.T.T("reader.forwardAttachment", nil)) || slices.Contains(solo, l.T.T("reader.useAsNew", nil)) {
+		t.Errorf("en solo lectura sigue ofreciendo %q", solo)
+	}
+	if !slices.Contains(solo, l.T.T("reader.viewSource", nil)) || !slices.Contains(solo, l.T.T("links.action", nil)) {
+		t.Errorf("en solo lectura perdió acciones de lectura: %q", solo)
+	}
+}
+
+// Mientras faltan cuerpos por leer al buscar dentro del hilo, la franja enseña la rueda de
+// carga (`BuscarEnHilo.tsx`), y al llegar cambia al recuento.
+func TestBuscarEnHiloMuestraRuedaMientrasCarga(t *testing.T) {
+	l, r := lectorEnVentana(t, 1280)
+	cuerpos := map[string]Cuerpo{}
+	l.Cuerpo = func(id string) (Cuerpo, bool) { c, ok := cuerpos[id]; return c, ok }
+	l.AbrirBusqueda()
+	l.buscarEnHilo("obra")
+	if !r.busca.rueda.Visible() || r.busca.cuenta.Visible() {
+		t.Fatalf("mientras faltan cuerpos: rueda=%v cuenta=%v", r.busca.rueda.Visible(), r.busca.cuenta.Visible())
+	}
+	for _, m := range l.Conversacion.Mensajes {
+		cuerpos[m.ID] = Cuerpo{Texto: "La obra avanza."}
+	}
+	l.Refresh()
+	if r.busca.rueda.Visible() || !r.busca.cuenta.Visible() || r.busca.cuenta.Texto == "" {
+		t.Errorf("con todo leído: rueda=%v cuenta=%v texto=%q", r.busca.rueda.Visible(), r.busca.cuenta.Visible(), r.busca.cuenta.Texto)
+	}
+}
+
+// «Descargar todo» de una tarjeta lleva icono de descarga y se apaga con rueda mientras
+// construye el ZIP (`DescargarTodo` de AccionesDelMensaje.tsx).
+func TestDescargarTodoTarjetaMuestraEstadoOcupado(t *testing.T) {
+	b, _, _ := ventanaConTodas(t, servicioConTodas())
+	m := b.P.Bandeja.Conversaciones[0].Ultimo
+	m.ConAdjunto = true
+	b.cuerpos[m.ID] = Cuerpo{
+		Texto: "Dos ficheros",
+		Adjuntos: []eml.Adjunto{
+			{Nombre: "a.txt", Tipo: "text/plain", Datos: []byte("a")},
+			{Nombre: "b.txt", Tipo: "text/plain", Datos: []byte("b")},
+		},
+	}
+	tj := nuevaTarjetaMensaje(b.P.Lector, m, true)
+	tj.ancho = 640
+	w := test.NewTempWindow(t, tj)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(640, 500))
+	tr := test.WidgetRenderer(tj).(*tarjetaRenderer)
+	if tr.todoAdj == nil || tr.todoAdj.Glifo == nil || tr.todoAdj.Cargando || tr.todoAdj.Inerte {
+		t.Fatalf("botón inicial inesperado: %+v", tr.todoAdj)
+	}
+	b.P.Lector.DescargandoTodo = map[string]bool{m.ID: true}
+	tj.Refresh()
+	if !tr.todoAdj.Cargando || !tr.todoAdj.Inerte {
+		t.Errorf("ocupado debe marcar Cargando e Inerte: cargando=%v inerte=%v", tr.todoAdj.Cargando, tr.todoAdj.Inerte)
+	}
+}

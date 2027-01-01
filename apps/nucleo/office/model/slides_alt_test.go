@@ -56,6 +56,7 @@ func imagenesImportadas(t *testing.T, nombre string, datos []byte) []string {
 // TestElTextoAlternativoDeUnaImagenSaleEnElPptx: `descr` en el <p:cNvPr> de la imagen
 // descrita (escapado y en una línea); la que no lo lleva sale sin él. Y vuelve al importar.
 func TestElTextoAlternativoDeUnaImagenSaleEnElPptx(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", diaposConAlt(t))
 	datos, _, _, err := Export(KindPresentation, "Alt", s, FormatOOXML)
 	if err != nil {
@@ -78,6 +79,7 @@ func TestElTextoAlternativoDeUnaImagenSaleEnElPptx(t *testing.T) {
 // imagen, como el de las imágenes del .odt; y de vuelta al importar, también de un
 // `svg:desc` si no hay título.
 func TestElTextoAlternativoDeUnaImagenSaleEnElOdp(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", diaposConAlt(t))
 	datos, _, _, err := Export(KindPresentation, "Alt", s, FormatODF)
 	if err != nil {
@@ -112,6 +114,7 @@ func TestElTextoAlternativoDeUnaImagenSaleEnElOdp(t *testing.T) {
 // él) y una línea descritos salen descritos, y lo marcado como adorno, con la marca de cada
 // formato; un cuadro de texto no lleva ni lo uno ni lo otro.
 func TestLaAlternativaDeGraficosYFormasYElAdornoVanYVuelven(t *testing.T) {
+	t.Parallel()
 	caja := func(id, kind string, x int, mas map[string]any) map[string]any {
 		b := map[string]any{"id": id, "x": x, "y": 10, "w": 10, "h": 30, "kind": kind, "html": ""}
 		maps.Copy(b, mas)

@@ -77,6 +77,7 @@ func (e *entorno) celda(a domain.Actor, registro, campo, valor string) Resultado
 }
 
 func TestFlujoDeCambiosEnOrdenYConReanudacion(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	e.conceder(bea, domain.RolEditor)
 	cursor := e.desdeAhora(ana)
@@ -116,6 +117,7 @@ func TestFlujoDeCambiosEnOrdenYConReanudacion(t *testing.T) {
 // Una transacción lenta no deja un hueco: lo que confirma tarde, con un id menor que
 // otros ya escritos, se entrega igualmente y ANTES que lo posterior.
 func TestFlujoDeCambiosSinHuecosConTransaccionesLentas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	cursor := e.desdeAhora(ana)
@@ -143,6 +145,7 @@ func TestFlujoDeCambiosSinHuecosConTransaccionesLentas(t *testing.T) {
 }
 
 func TestFlujoDeCambiosSeAutorizaEnCadaTanda(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	t2, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Segunda")
 	e.ok(err)
@@ -195,6 +198,7 @@ func TestFlujoDeCambiosSeAutorizaEnCadaTanda(t *testing.T) {
 }
 
 func TestFlujoDeCambiosQuienSeQuedaAtrasRecarga(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	cursor := e.desdeAhora(ana)
 	e.ok(e.s.en(e.ctx, ana, func(tx pgx.Tx) error {
@@ -228,6 +232,7 @@ func TestFlujoDeCambiosQuienSeQuedaAtrasRecarga(t *testing.T) {
 // Operaciones de celda: último escritor gana y se avisa, sin estorbarse entre celdas
 // distintas, y la misma operación repetida no se aplica dos veces.
 func TestEscribirCelda(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"uno"`, e.num.ID, `1`))
 	e.conceder(bea, domain.RolEditor)
@@ -329,6 +334,7 @@ func TestEscribirCelda(t *testing.T) {
 // Quien lo pide no escribe sobre lo que no había visto: ni la celda, ni la versión, ni la
 // traza se mueven, y se le contesta lo que hay para que elija.
 func TestEscribirCeldaSoloSiIgual(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"uno"`, e.num.ID, `1`))
 	e.conceder(bea, domain.RolEditor)
@@ -396,6 +402,7 @@ func TestEscribirCeldaSoloSiIgual(t *testing.T) {
 }
 
 func TestEscribirCeldaDeEnlace(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	pedidos, _ := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	cli, err := e.s.CrearCampo(e.ctx, ana, pedidos.ID, domain.EntradaCampo{Name: "C", Kind: domain.TipoRelacion, LinkTableID: e.tabl.ID})
@@ -431,6 +438,7 @@ func TestEscribirCeldaDeEnlace(t *testing.T) {
 // La presencia la autoriza el servicio: quién es lo pone él, la celda solo de una tabla
 // que se puede leer, y cada cual ve la celda de los demás solo en las tablas que lee.
 func TestPresencia(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	t2, _ := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Segunda")
@@ -493,6 +501,7 @@ func TestPresencia(t *testing.T) {
 // Una operación de celda recalcula las fórmulas que dependen de ella, como cualquier
 // otra escritura, y una fórmula no se escribe desde fuera tampoco por aquí.
 func TestEscribirCeldaRecalculaLasFormulas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	doble := e.formula(ana, e.tabl.ID, "Doble", "{"+e.num.ID+"} * 2", domain.TipoNumero)
 	r := e.registro(ana, e.tabl.ID, dato(e.num.ID, `2`))

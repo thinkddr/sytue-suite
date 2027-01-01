@@ -133,8 +133,10 @@ type Lector struct {
 	Guardando          map[string]bool
 	// Lo demás de un mensaje (lector_acciones.go, vista_previa.go): enseñar un adjunto,
 	// bajarlos todos, copiar el código que trae y su menú «⋯». Nil, no se ofrece.
+	// DescargandoTodo son los mensajes cuyo ZIP de «Descargar todo» se está armando.
 	AlVerAdjunto                                      func(Mensaje, AdjuntoVisible)
 	AlDescargarTodo                                   func(Mensaje, []AdjuntoVisible)
+	DescargandoTodo                                   map[string]bool
 	AlCopiarCodigo                                    func(codigo string)
 	AlReenviarAdjunto, AlUsarComoNuevo, AlVerOriginal func(Mensaje)
 	// Fijar y «Avisar si no responden» (recordatorios.go), en «Más acciones». Los pone el

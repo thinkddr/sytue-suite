@@ -55,6 +55,7 @@ func comprobarSubtitulos(t *testing.T, m slidesModel) {
 }
 
 func TestSubtitulosPptxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data := exportarPptx(t, jsonDe(t, modeloConSubtitulos()))
 	parts := zipParts(t, data)
 	if parts["ppt/media/subtitles1.vtt"] != vttPrueba {
@@ -67,6 +68,7 @@ func TestSubtitulosPptxIdaYVuelta(t *testing.T) {
 }
 
 func TestSubtitulosOdpIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data := exportarOdp(t, jsonDe(t, modeloConSubtitulos()))
 	parts := zipParts(t, data)
 	if parts["Media/subtitles1.vtt"] != vttPrueba {
@@ -80,6 +82,7 @@ func TestSubtitulosOdpIdaYVuelta(t *testing.T) {
 // TestSubtitulosEntradaHostil: lo que no es WebVTT, el idioma que no lo es, los repetidos y
 // el exceso de pistas no llegan al fichero ni salen de él.
 func TestSubtitulosEntradaHostil(t *testing.T) {
+	t.Parallel()
 	pistas := make([]slideTrack, 0, 10)
 	pistas = append(pistas,
 		slideTrack{Lang: "es", VTT: "1\n00:00:01,000 --> 00:00:02,000\nSubRip, no WebVTT"},
@@ -108,6 +111,7 @@ func TestSubtitulosEntradaHostil(t *testing.T) {
 }
 
 func TestLimpiarVTTEIdioma(t *testing.T) {
+	t.Parallel()
 	if v, ok := LimpiarVTT("\uFEFFWEBVTT\r\n\r\n00:00.000 --> 00:01.000\r\nHi"); !ok || v != "WEBVTT\n\n00:00.000 --> 00:01.000\nHi" {
 		t.Errorf("BOM y saltos: %q %v", v, ok)
 	}
@@ -141,6 +145,7 @@ func TestLimpiarVTTEIdioma(t *testing.T) {
 // TestSubtitulosSeAbrenEnLibreOffice: con subtítulos, LibreOffice abre y pinta el .pptx y el
 // .odp (la extensión propia se ignora sin romper nada). Solo donde hay `soffice`.
 func TestSubtitulosSeAbrenEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("sin soffice")
@@ -170,6 +175,7 @@ func TestSubtitulosSeAbrenEnLibreOffice(t *testing.T) {
 // data: de audio o vídeo) y con un identificador llano; lo demás no entra, esté la caja
 // en una diapositiva o en el patrón. Las cajas que no son de medio no se miran.
 func TestValidarMedios(t *testing.T) {
+	t.Parallel()
 	set := func(modelo string) []Op {
 		v, _ := json.Marshal(modelo)
 		return []Op{{Kind: OpSet, Key: claveDiapos, Value: v}}
@@ -207,6 +213,7 @@ func TestValidarMedios(t *testing.T) {
 // Lo que produce la importación de una presentación con medios pasa la regla: si no, abrir
 // un .pptx o un .odp con vídeo dejaría un documento que no se puede volver a guardar.
 func TestLasPresentacionesImportadasPasanValidarMedios(t *testing.T) {
+	t.Parallel()
 	vistas := 0
 	for _, m := range corpus {
 		if m.ext != "pptx" && m.ext != "odp" {

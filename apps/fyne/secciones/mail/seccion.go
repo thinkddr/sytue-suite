@@ -29,7 +29,6 @@
 package mail
 
 import (
-	"context"
 	"net/url"
 	"strings"
 
@@ -78,7 +77,6 @@ const (
 func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, t := c.Suite, c.App, c.Ventana, c.Traductor
 
-	ctx := context.Background()
 	identidad := ""
 	// Los enlaces entrantes esperan al montaje del buzón privado del mismo usuario.
 	var pendiente *api.Redactar
@@ -89,36 +87,37 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	var insignia func(int)
 
 	host, err := newMailStorage(s, a, w, t)
-	if err == nil {
-		s.AlFondo(func() {
-			if box := host.Current(identidad); box != nil {
-				box.EnSegundoPlano()
-			}
-		})
-		s.AlVolver(func() {
-			if box := host.Current(identidad); box != nil {
-				box.EnPrimerPlano()
-			}
-		})
-		// El texto o el enlace soltado sobre el redactor entra en el campo donde cae.
-		soltar.AlSoltar(w, func(x soltar.Soltado) {
-			if box := host.Current(identidad); box != nil {
-				box.Soltar(x.ComoTexto(), x.Posicion)
-			}
-		})
-		// Los ficheros, al redactor abierto; el aviso de «Suelta para adjuntar» no llega en
-		// Wayland, y soltarlos funciona igual.
-		w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
-			if box := host.Current(identidad); box != nil {
-				box.SoltarFicheros(uris)
-			}
-		})
-		soltar.AlArrastrar(w, func(encima bool) {
-			if box := host.Current(identidad); box != nil {
-				box.Arrastrar(encima)
-			}
-		})
+	if err != nil {
+		return nil, err
 	}
+	s.AlFondo(func() {
+		if box := host.Current(identidad); box != nil {
+			box.EnSegundoPlano()
+		}
+	})
+	s.AlVolver(func() {
+		if box := host.Current(identidad); box != nil {
+			box.EnPrimerPlano()
+		}
+	})
+	// El texto o el enlace soltado sobre el redactor entra en el campo donde cae.
+	soltar.AlSoltar(w, func(x soltar.Soltado) {
+		if box := host.Current(identidad); box != nil {
+			box.Soltar(x.ComoTexto(), x.Posicion)
+		}
+	})
+	// Los ficheros, al redactor abierto; el aviso de «Suelta para adjuntar» no llega en
+	// Wayland, y soltarlos funciona igual.
+	w.SetOnDropped(func(_ fyne.Position, uris []fyne.URI) {
+		if box := host.Current(identidad); box != nil {
+			box.SoltarFicheros(uris)
+		}
+	})
+	soltar.AlArrastrar(w, func(encima bool) {
+		if box := host.Current(identidad); box != nil {
+			box.Arrastrar(encima)
+		}
+	})
 	procesarPendientes := func(box *mailUI.Buzon) {
 		if pendiente != nil {
 			box.RedactarDesde(*pendiente)
@@ -137,11 +136,16 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			ficherosPendientes = nil
 		}
 	}
+	tituloBase := c.Nombre
+	if tituloBase == "" {
+		tituloBase = "Sytue Mail"
+	}
 	if host != nil {
 		host.onMount = func(box *mailUI.Buzon) {
-			// El icono lleva los no leídos de la Entrada, no los avisos de correo del Hub
-			// (que eran uno y salía siempre un «1»).
+			// El icono y el título de la ventana llevan los no leídos de la Entrada, no los
+			// avisos de correo del Hub (que eran uno y salía siempre un «1»).
 			box.AlCambiarNoLeidos = func(n int) {
+				w.SetTitle(mailUI.TituloConNoLeidos(tituloBase, n))
 				if insignia != nil {
 					insignia(n)
 				}
@@ -161,6 +165,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return
 		}
 		identidad = actual
+		if actual == "" {
+			w.SetTitle(tituloBase)
+		}
 		if actual != "" && host != nil {
 			if box := host.Current(actual); box != nil {
 				procesarPendientes(box)
@@ -212,13 +219,17 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		if !ok {
 			r, ok = api.LeerMailto(u)
 		}
-		switch {
-		case ok && host != nil && host.Current(identidad) != nil:
-			box := host.Current(identidad)
-			fyne.Do(func() { box.RedactarDesde(r) })
-		case ok:
-			pendiente = &r
-		case strings.Trim(u.Path, "/") != "" || strings.Trim(u.Opaque, "/") != "":
+		if ok {
+			fyne.Do(func() {
+				if host != nil {
+					if box := host.Current(identidad); box != nil {
+						box.RedactarDesde(r)
+						return
+					}
+				}
+				pendiente = &r
+			})
+		} else if strings.Trim(u.Path, "/") != "" || strings.Trim(u.Opaque, "/") != "" {
 			// Con un receptor apuntado, la sesión ya no sabe qué enlaces no son de
 			// nadie: una ruta que Mail no atiende es «no encontrada», como antes.
 			s.NoEncontrado()
@@ -229,9 +240,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	ventana.PorDefecto(w, fyne.NewSize(anchoVentana, altoVentana))
 	s.AlCambiar(arrancar)
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: host.Objeto(),
 		// La insignia del icono es la del BINARIO (`Metadata().ID`), y en Sytue Mail la
@@ -263,14 +271,12 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 				pendiente = &api.Redactar{Cuerpo: texto}
 			}
 		},
-		// Con interfaz: lanzada por iOS solo para el widget, ni buzón ni el navegador para
-		// entrar.
+		// Con interfaz: lanzada por iOS solo para el widget, ni buzón ni cargas.
+		// Sin sesión, la barra ofrece «Iniciar sesión» y «Usar sin cuenta» (ADR 0116).
 		Arrancar: func() {
 			host.Start() //nolint:contextcheck // El correo y la libreta viven lo que cada cuenta montada, no este arranque.
 			if s.Estado().Dentro() {
 				arrancar(s.Estado())
-			} else {
-				go func() { _ = s.Entrar(ctx) }() // BLOQUEA hasta volver del navegador
 			}
 		},
 		Cerrar: host.Close,

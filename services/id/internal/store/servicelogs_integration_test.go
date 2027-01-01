@@ -19,6 +19,7 @@ import (
 )
 
 func TestServiceLogs(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	ahora := time.Now()
 

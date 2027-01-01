@@ -62,6 +62,7 @@ func sinNada(m *image.NRGBA) *image.NRGBA {
 //
 // VISTO EN ROJO (2026-12-29): con los centros de los píxeles medio píxel más allá, en cada una.
 func TestCambiarDeFormaPixelesEnteros(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(120, 80)
 	todos := func(n int) (l []int) {
 		for i := range n {
@@ -103,6 +104,7 @@ func TestCambiarDeFormaPixelesEnteros(t *testing.T) {
 
 // Una capa que no cambia nada no toca ni un píxel, y una que no se puede pintar, tampoco.
 func TestSinMoverNadaNoCambiaNada(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(90, 60)
 	for que, p := range map[string]domain.Paso{
 		"una malla con sus líneas puestas": mallaEn(2, 2, deformar.Orden{Que: "anyadir", X: 0.3, Y: 0.6}),
@@ -123,6 +125,7 @@ func TestSinMoverNadaNoCambiaNada(t *testing.T) {
 // VISTO EN ROJO (2026-12-29): sin contar los que caen justo en un lado, y sin alargar la malla por el
 // borde.
 func TestLaMallaNoDejaRajas(t *testing.T) {
+	t.Parallel()
 	lisa := lisa(300, 200, 90, 120, 150, 255)
 	for vez := range 12 { // cada una parte la malla por otros sitios
 		k := float64(vez) / 12
@@ -161,6 +164,7 @@ func TestLaMallaNoDejaRajas(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): mirando siempre una sola vez.
 func TestAlEncogerSeMezcla(t *testing.T) {
+	t.Parallel()
 	rayas := image.NewNRGBA(image.Rect(0, 0, 240, 160))
 	for y := range 160 {
 		for x := range 240 {
@@ -199,6 +203,7 @@ func TestAlEncogerSeMezcla(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): con la silueta quieta, como en los demás filtros.
 func TestRecortadaLeCambiaLaSiluetaALaDeDebajo(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 100, 100, 100, 100, 255)
 	corre := planosEn(1, nil, []float64{0.25, 0, 1.25, 0, 0.25, 1, 1.25, 1}, nil)
 	corre.Recorta = true
@@ -222,6 +227,7 @@ func proyeccion(pasos []domain.Paso, puntos ...float64) domain.Paso {
 // VISTO EN ROJO (2026-12-29): sin el retoque, con la edición de la capa de antes perdida y sin traer
 // las fotos de dentro.
 func TestUnaProyeccionDeTodoEsComoSinElla(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(160, 100)
 	otra := fotoDePrueba(40, 30)
 	ctx := ConFotos(t.Context(), func(ctx context.Context, _ string) (Original, error) { return Original{Imagen: otra}, ctx.Err() })
@@ -260,6 +266,7 @@ func TestUnaProyeccionDeTodoEsComoSinElla(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): devolviendo la vista entera.
 func TestUnaProyeccionSoloTocaLoSuyo(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(200, 120)
 	esquinas := []float64{0.2, 0.1, 0.8, 0.3, 0.7, 0.9, 0.3, 0.7}
 	pequenyo := cuadro(numeros{"x": 0.4, "y": 0.4, "ancho": 0.2, "alto": 0.2, "opacidad": 1})
@@ -303,6 +310,7 @@ func TestUnaProyeccionSoloTocaLoSuyo(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): sin contar los píxeles de alrededor de los que cambian.
 func TestElBordeDeUnaProyeccionSeMezclaUnaVez(t *testing.T) {
+	t.Parallel()
 	// La vista va medio píxel a la derecha, y el cuadro acaba justo entre dos de los suyos.
 	medio := 0.5 / 100
 	p := proyeccion([]domain.Paso{cuadro(numeros{"x": 0.2, "y": 0.2, "ancho": 0.6, "alto": 0.6, "opacidad": 1})}, medio, 0, 1+medio, 0, 1+medio, 1, medio, 1)
@@ -315,6 +323,7 @@ func TestElBordeDeUnaProyeccionSeMezclaUnaVez(t *testing.T) {
 
 // Borrar dentro de la vista deja el agujero en la foto.
 func TestDesdeUnaProyeccionSePuedeBorrar(t *testing.T) {
+	t.Parallel()
 	foto := lisa(100, 80, 50, 60, 70, 255)
 	corre := planosEn(1, nil, []float64{0.5, 0, 1.5, 0, 0.5, 1, 1.5, 1}, nil)
 	m := sinNada(pintadaEn(t, foto, proyeccion([]domain.Paso{corre}, 0.2, 0.2, 0.8, 0.2, 0.8, 0.8, 0.2, 0.8)))
@@ -325,6 +334,7 @@ func TestDesdeUnaProyeccionSePuedeBorrar(t *testing.T) {
 
 // La vista previa enseña lo que va a salir.
 func TestDeformadaPequenyaEsComoGrande(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(600, 400)
 	for y := range 400 { // sin el ruido, que encogido es otra cosa
 		for x := range 600 {

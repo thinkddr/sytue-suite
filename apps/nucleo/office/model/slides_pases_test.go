@@ -13,6 +13,7 @@ import (
 // Las presentaciones personalizadas van y vuelven: en su orden, con una diapositiva repetida, sin
 // las que ya no están y sin los pases que se quedan vacíos.
 func TestPasesIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	m := jsonDe(t, slidesModel{
 		Slides: []slideT{{ID: "a", Boxes: []slideBox{}}, {ID: "b", Boxes: []slideBox{}}, {ID: "c", Boxes: []slideBox{}}},
 		Shows: []slidePase{

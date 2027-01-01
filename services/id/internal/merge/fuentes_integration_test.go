@@ -55,6 +55,7 @@ var esquemasDeServicios = map[string]struct {
 // dos cosas. Un producto nuevo con «soltar» que no se añada aquí dejaría sus
 // fuentes de quien se va retenidas para siempre sin que nada lo dijera.
 func TestFuentesRetenidasCubrenCadaTablaSoltable(t *testing.T) {
+	t.Parallel()
 	for _, service := range Services {
 		schema, ok := esquemasDeServicios[service]
 		if !ok {
@@ -100,6 +101,7 @@ func TestFuentesRetenidasCubrenCadaTablaSoltable(t *testing.T) {
 // fuentes del tenant que se purga y no toca las de otro; con una base sin la
 // función, la purga sigue como hoy y la fuente se anota.
 func TestSoltarFuenteYElContratoDeLaPurga(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	calendar, _ := FuentePorProducto("calendar")
 	congelar := func(t *testing.T, admin *pg.Pool, tenant, owner string) uuid.UUID {

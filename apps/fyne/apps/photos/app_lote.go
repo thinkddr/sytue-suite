@@ -41,16 +41,25 @@ func (a *App) avisarCon(tono ui.TonoAviso, titulo, descripcion, accion string, a
 // cambia con las que volvieron bien.
 func (a *App) favoritasDeLaSeleccion() {
 	sel := a.marcas().seleccion
-	if len(sel) == 0 || a.cli == nil {
+	if len(sel) == 0 {
 		return
 	}
+	g := a.cif.galeria
 	lista := a.fotosALaVista()
 	valor, ids := planFavoritas(lista, sel)
-	fotos := make([]api.Photo, len(ids))
-	for i, id := range ids {
-		fotos[i] = api.Photo{ID: id}
+	fotos := make([]api.Photo, 0, len(ids))
+	for _, id := range ids {
+		if !EsCifrada(id) && a.cli == nil {
+			continue
+		}
+		if EsCifrada(id) && g == nil {
+			continue
+		}
+		fotos = append(fotos, api.Photo{ID: id})
 	}
-	g := a.cif.galeria
+	if len(fotos) == 0 {
+		return
+	}
 	cifradas := a.cifradasDe(fotos)
 	var cambiadas entradas
 	a.enLote("favorita", fotos, ui.EnParalelo, func(c context.Context, f api.Photo) error {
@@ -58,7 +67,7 @@ func (a *App) favoritasDeLaSeleccion() {
 			return a.cli.SetFavorite(c, f.ID, valor)
 		}
 		return cambiarEntrada(c, g, cifradas[f.ID], &cambiadas, func(e *galeriacifrada.Entrada) { e.Favorita = valor })
-	}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+	}, func(hechas, fallidas []api.Photo, fallo error, misma bool) {
 		t := a.nuevaTirada(a.g.fotos, idsDe(hechas), a.gen, a.ruta)
 		a.ponerCifradas(g, cambiadas.lista)
 		if misma {
@@ -73,7 +82,11 @@ func (a *App) favoritasDeLaSeleccion() {
 			a.avisarDeshacer(a.v.T.T(clave, i18n.Vars{"count": len(hechas)}), func() { a.devolverFavoritas(g, hechas, !valor, t) })
 		}
 		if len(fallidas) > 0 {
-			a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.favoriteFailed", i18n.Vars{"count": len(fallidas)}), "")
+			if errors.Is(fallo, api.ErrFusionEnCurso) {
+				a.avisarFalloCifrado(fallo)
+			} else {
+				a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.favoriteFailed", i18n.Vars{"count": len(fallidas)}), "")
+			}
 		}
 	})
 }
@@ -82,7 +95,7 @@ func (a *App) favoritasDeLaSeleccion() {
 // cambiaban, así que todas tenían el valor contrario. Las que salieron de «Favoritas»
 // vuelven a su sitio (`t`).
 func (a *App) devolverFavoritas(g *galeriacifrada.Galeria, fotos []api.Photo, valor bool, t tirada) {
-	if a.cli == nil || a.identidad != t.identidad {
+	if (a.cli == nil && g == nil) || a.identidad != t.identidad {
 		return
 	}
 	cifradas := a.cifradasDe(fotos)
@@ -92,6 +105,9 @@ func (a *App) devolverFavoritas(g *galeriacifrada.Galeria, fotos []api.Photo, va
 			c, fin := ctx(vida)
 			defer fin()
 			if !EsCifrada(f.ID) {
+				if a.cli == nil {
+					return errSinFuente
+				}
 				return a.cli.SetFavorite(c, f.ID, valor)
 			}
 			return cambiarEntrada(c, g, cifradas[f.ID], &cambiadas, func(e *galeriacifrada.Entrada) { e.Favorita = valor })
@@ -217,7 +233,7 @@ func (a *App) tirarCifradas(fotos []api.Photo, listo func(fallidas []string, mis
 		cifradas := a.cifradasDe(fotos)
 		a.enLote("tirar", fotos, ui.EnParalelo, func(c context.Context, f api.Photo) error {
 			return g.Tirar(c, cifradas[f.ID].Fichero.ID)
-		}, func(hechas, fallidas []api.Photo, _ error, misma bool) {
+		}, func(hechas, fallidas []api.Photo, fallo error, misma bool) {
 			if a.cif.galeria == g && len(hechas) > 0 {
 				tiradas := make([]galeriacifrada.Foto, len(hechas))
 				for i, f := range hechas {
@@ -227,7 +243,11 @@ func (a *App) tirarCifradas(fotos []api.Photo, listo func(fallidas []string, mis
 				a.avisarDeshacer(a.v.T.T("gallery.encrypted.trashed", i18n.Vars{"count": len(hechas)}), func() { a.devolverCifradas(g, tiradas) })
 			}
 			if len(fallidas) > 0 {
-				a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(fallidas)}), "")
+				if errors.Is(fallo, api.ErrFusionEnCurso) {
+					a.avisarFalloCifrado(fallo)
+				} else {
+					a.avisar(ui.AvisoPeligro, a.v.T.T("gallery.trashFailed", i18n.Vars{"count": len(fallidas)}), "")
+				}
 			}
 			listo(idsDe(fallidas), misma)
 		})

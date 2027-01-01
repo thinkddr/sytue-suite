@@ -144,7 +144,7 @@ func residente(a fyne.App, w fyne.Window, p *Portada, nombre string, acciones Ac
 	}
 	montar := func(h indice.Hoy) {
 		hecho := MenuBandeja(l, nombre, h, p.Apps, acciones)
-		menu.Items = slices.Concat(hecho.Items, delSistema)
+		menu.Items = ConservarSalirBandeja(slices.Concat(hecho.Items, delSistema), menu.Items)
 		menu.Refresh()
 	}
 	montar(p.Hoy())
@@ -158,6 +158,30 @@ func residente(a fyne.App, w fyne.Window, p *Portada, nombre string, acciones Ac
 	bandeja.SetSystemTrayMenu(menu)
 	w.SetCloseIntercept(w.Hide)
 	return true
+}
+
+// ConservarSalirBandeja conserva al final el ítem «Salir» (`IsQuit`) que Fyne añadió
+// al menú de la bandeja al registrarlo: sustituir `menu.Items` por completo lo
+// borraba en el primer refresco y dejaba el menú sin opción de salir.
+func ConservarSalirBandeja(nuevos, anteriores []*fyne.MenuItem) []*fyne.MenuItem {
+	for _, it := range nuevos {
+		if it != nil && it.IsQuit {
+			return nuevos
+		}
+	}
+	var prev *fyne.MenuItem
+	for _, it := range anteriores {
+		if it != nil && it.IsQuit {
+			if prev != nil && prev.IsSeparator {
+				nuevos = append(nuevos, prev)
+			} else {
+				nuevos = append(nuevos, fyne.NewMenuItemSeparator())
+			}
+			return append(nuevos, it)
+		}
+		prev = it
+	}
+	return nuevos
 }
 
 // cadaHoy es cada cuánto se relee lo de hoy con el Hub en la bandeja.

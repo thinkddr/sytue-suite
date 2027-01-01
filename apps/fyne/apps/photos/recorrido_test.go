@@ -125,6 +125,9 @@ func pedirEscena(_ context.Context, id, _ string) ([]byte, error) {
 	if b, ok := fotoMuestraReal(id); ok {
 		return b, nil
 	}
+	if !escenasPlay && os.Getenv("SYTUE_ROTACION_CAPTURAS") == "" && os.Getenv("SYTUE_DISPOSITIVOS_CAPTURAS") == "" {
+		return pngDe(escena(id, 64, 48)), nil
+	}
 	return pngDe(escena(id, 512, 384)), nil
 }
 

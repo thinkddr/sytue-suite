@@ -250,6 +250,9 @@
   color: var(--sytue-primary-700);
   text-decoration: underline;
 }
+.sytue-page a[href] {
+  cursor: pointer;
+}
 .sytue-page hr {
   border: none;
   border-top: 1px solid var(--page-rule);
@@ -417,7 +420,8 @@
 
 /* ---- «Copiar formato» armado (brocha.ts): el puntero dice que lo siguiente que se
    seleccione recibe el formato copiado. Sin color propio: es el cursor del sistema. ---- */
-.sytue-page[data-brocha] {
+.sytue-page[data-brocha],
+.sytue-page[data-brocha] a[href] {
   cursor: copy;
 }
 

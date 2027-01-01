@@ -113,13 +113,49 @@ func (d *Documento) Fijar(de Destino) string {
 	return "h-" + strconv.Itoa(n)
 }
 
-// LugarDe es dónde está lo que lleva ese id, para llevar allí el cursor.
-func (d *Documento) LugarDe(id string) (Lugar, bool) {
+// PosicionDe es el bloque y la posición donde está lo que lleva ese id —un título, un párrafo,
+// una nota o un elemento en línea como la llamada de una nota (`fnref-1`)—.
+func (d *Documento) PosicionDe(id string) (Lugar, int, bool) {
 	n := d.porID(id)
 	if n == nil {
-		return Lugar{}, false
+		return Lugar{}, 0, false
 	}
-	return d.primeroDesde(n)
+	bloques := d.Bloques()
+	for _, b := range bloques {
+		pos := 0
+		for _, t := range b.Tramos {
+			if t.nodo == n || slices.Contains(t.cadena, n) {
+				return b.Lugar, pos, true
+			}
+			if pos += len([]rune(t.Texto)); t.Salto || t.Objeto != "" {
+				pos++
+			}
+		}
+	}
+	// Elemento vacío dentro de un bloque de texto (como `<a id="x"></a>` en un `<p>`): su bloque.
+	ancla := make(map[*html.Node]int, len(bloques))
+	for k, b := range slices.Backward(bloques) {
+		a := b.cont
+		if a == nil || a.DataAtom == atom.Body || (!b.cubre() && b.primero != nil) {
+			a = b.primero
+		}
+		ancla[a] = k
+	}
+	if _, ok := ancla[n]; !ok {
+		for p := n.Parent; p != nil && p != d.raiz; p = p.Parent {
+			if k, ok := ancla[p]; ok && bloques[k].Tipo.EsTexto() {
+				return bloques[k].Lugar, 0, true
+			}
+		}
+	}
+	l, ok := d.primeroDesde(n)
+	return l, 0, ok
+}
+
+// LugarDe es dónde está lo que lleva ese id, para llevar allí el cursor.
+func (d *Documento) LugarDe(id string) (Lugar, bool) {
+	l, _, ok := d.PosicionDe(id)
+	return l, ok
 }
 
 func (d *Documento) porID(id string) *html.Node {

@@ -128,14 +128,15 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(cacheFirst(req));
     return;
   }
-  // API/BFF y auth: network-only (datos por-usuario, no cachear). Se deja pasar.
+  // API/BFF, auth y traspasos de Matrix SSO: network-only (redirecciones cross-origin y
+  // datos por-usuario, nunca interceptar ni cachear). Se deja pasar.
   //
   // Se compara sin el prefijo de la app y en las DOS formas: el shim de `fetch`
   // prefija `/api/…` y `/auth/…`, pero lo que se le escape —un `Request` ya
   // construido, una URL absoluta— llega sin prefijar. Mirando solo el pathname
   // completo, bajo `base` no casaba ninguna: el real es `/rooms/api/…`.
   const rel = url.pathname.startsWith(BASE) ? url.pathname.slice(BASE.length) : url.pathname;
-  if (rel.startsWith('/api/') || rel.startsWith('/auth/')) {
+  if (rel.startsWith('/api/') || rel.startsWith('/auth/') || rel.startsWith('/matrix/')) {
     return;
   }
   // Navegaciones (documento HTML): network-first con fallback offline.

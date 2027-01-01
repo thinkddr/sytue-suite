@@ -41,6 +41,7 @@ func jpegDeColor(t *testing.T, tono uint8) []byte {
 // portada de álbum, borrar para siempre y vaciar la papelera, y exportar la fototeca
 // por año y mes sin duplicar al repetir.
 func TestLaFototecaLocalCalculaLoQueHaciaElServicio(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	repo, f, cerrar := abrirLocal(t, t.TempDir())
 	defer cerrar()
@@ -154,6 +155,7 @@ func TestLaFototecaLocalCalculaLoQueHaciaElServicio(t *testing.T) {
 
 // WebP entra como cualquier foto cuando se admite (FO-03).
 func TestLaFototecaLocalImportaWebP(t *testing.T) {
+	t.Parallel()
 	raw, err := os.ReadFile("testdata/foto.webp")
 	if err != nil {
 		t.Fatal(err)

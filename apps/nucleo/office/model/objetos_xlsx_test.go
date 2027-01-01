@@ -60,6 +60,7 @@ func leerObjetos(t *testing.T, doc string) soloObjetos {
 // tablas, minigráficos, gráficos (con su id, su posición y todas sus opciones) y
 // segmentaciones, y las celdas de siempre.
 func TestLosObjetosVanYVuelvenDeXlsx(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConObjetos)
 	xlsx, err := buildXlsx(s)
 	if err != nil {
@@ -92,6 +93,7 @@ func TestLosObjetosVanYVuelvenDeXlsx(t *testing.T) {
 
 // TestLosObjetosVanYVuelvenDeOds: lo mismo con .ods.
 func TestLosObjetosVanYVuelvenDeOds(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConObjetos)
 	ods, _, _, err := exportODF(KindSpreadsheet, "Ventas", s, nil)
 	if err != nil {
@@ -159,6 +161,7 @@ func compararObjetos(t *testing.T, vuelta string) {
 // formatos (testdata/calcus). Lo que Calc conserva tiene que llegar entero; lo que Calc
 // tira por su cuenta está dicho abajo, caso a caso, para que no parezca culpa nuestra.
 func TestLosFicherosDeCalcSeLeen(t *testing.T) {
+	t.Parallel()
 	antes := leerObjetos(t, libroConObjetos).Sheets[0]
 	for _, c := range []struct {
 		fichero string

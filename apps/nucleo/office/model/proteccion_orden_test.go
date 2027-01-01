@@ -36,6 +36,7 @@ func ordenarT(t *testing.T, permisos, estilosAntes, estilosDespues mj, antes, de
 // van con su fila, o con su columna, y cambian de texto (los casos comunes de
 // `calcus-funciones.json`). Lo que no es una fila que cambia de sitio se sigue rechazando.
 func TestOrdenarUnaHojaProtegidaSigueValiendo(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("../../../frontend/packages/office/test/vectores/calcus-funciones.json")
 	if err != nil {
 		t.Fatal(err)
@@ -73,6 +74,7 @@ func TestOrdenarUnaHojaProtegidaSigueValiendo(t *testing.T) {
 }
 
 func TestOrdenarNoAbreLasFormulasBloqueadas(t *testing.T) {
+	t.Parallel()
 	antes := mj{"A2": "2", "B2": "10", "C2": "=B2*2", "A3": "1", "B3": "20", "C3": "=B3*3", "A4": "3", "B4": "5", "C4": "=Otra!B4"}
 	orden := mj{"A2": "1", "B2": "20", "C2": "=B2*3", "A3": "2", "B3": "10", "C3": "=B3*2", "A4": "3", "B4": "5", "C4": "=Otra!B4"}
 	con := func(cambios mj) mj {

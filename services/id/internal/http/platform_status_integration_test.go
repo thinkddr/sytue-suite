@@ -30,6 +30,7 @@ import (
 // hay solicitud de segunda firma de por medio y el 400 se mide contra la vía que
 // de verdad cambia el estado.
 func TestPlatformEstado_SinMotivoNoSeEscribeNada(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	solo := pimActor(t, l, "unico@id.test")
@@ -108,6 +109,7 @@ func TestPlatformEstado_SinMotivoNoSeEscribeNada(t *testing.T) {
 // el motivo importa aún más: es lo único que el otro administrador va a leer para
 // decidir. Una solicitud muda no se crea.
 func TestPlatformEstado_SinMotivoNoSePideSegundaFirma(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	pide, aprueba := dosAdmins(t, l)

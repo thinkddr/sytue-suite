@@ -336,7 +336,7 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		items = append(items, fyne.NewMenuItemSeparator())
 		items = append(items, pantallas.Items...)
 		items = append(items, delSistema...)
-		items = conservarSalirBandeja(items, bandeja.Items)
+		items = enlocal.ConservarSalirBandeja(items, bandeja.Items)
 		firma := firmaMenuBandeja(items)
 		if firma == firmaAnterior && len(bandeja.Items) > 0 {
 			return
@@ -417,6 +417,8 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 
 	var barra *ui.BarraSuite
 	desactivada := false
+	pararReloj := make(chan struct{})
+	var cerrarReloj sync.Once
 	m := &conjunto.Montada{
 		Objeto: private.Objeto(),
 		Titulo: t.T(hub.AInicio.ClaveTitulo(), nil),
@@ -462,8 +464,14 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			})
 			go func() { // la cuenta atrás de «Hoy» y los relojes, a cada minuto en punto
 				for {
-					time.Sleep(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
-					v.Minuto(time.Now())
+					reloj := time.NewTimer(time.Until(time.Now().Truncate(time.Minute).Add(time.Minute)))
+					select {
+					case <-pararReloj:
+						reloj.Stop()
+						return
+					case ahora := <-reloj.C:
+						v.Minuto(ahora)
+					}
 				}
 			}()
 			private.Start()
@@ -497,6 +505,7 @@ func (h *inicio) montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		},
 		Cerrar: func() {
+			cerrarReloj.Do(func() { close(pararReloj) })
 			actividad.AlCambiar(nil)
 			for _, l := range lectores {
 				l.Close()
@@ -678,30 +687,6 @@ func calendarioDeLaCuenta(s *sesion.Suite, a fyne.App, w fyne.Window, t *i18n.Tr
 		return nil
 	}
 	return calendario
-}
-
-// conservarSalirBandeja conserva al final el ítem «Salir» (`IsQuit`) que Fyne añadió
-// al menú de la bandeja al registrarlo: sustituir `bandeja.Items` por completo lo
-// borraba en el primer refresco y dejaba el menú sin opción de salir.
-func conservarSalirBandeja(nuevos, anteriores []*fyne.MenuItem) []*fyne.MenuItem {
-	for _, it := range nuevos {
-		if it != nil && it.IsQuit {
-			return nuevos
-		}
-	}
-	var prev *fyne.MenuItem
-	for _, it := range anteriores {
-		if it != nil && it.IsQuit {
-			if prev != nil && prev.IsSeparator {
-				nuevos = append(nuevos, prev)
-			} else {
-				nuevos = append(nuevos, fyne.NewMenuItemSeparator())
-			}
-			return append(nuevos, it)
-		}
-		prev = it
-	}
-	return nuevos
 }
 
 // firmaMenuBandeja resume el contenido visible del menú de la bandeja para evitar

@@ -24,6 +24,7 @@ import (
 // Visto en rojo contra main: sin la política de la 0042 y esta búsqueda, la reunión no
 // aparecía desde la otra organización y el invitado no podía ni intentar entrar.
 func TestLaReunionDeUnEventoLlevaAlDeFueraASuAnfitriona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme := tenantCtx("acme")

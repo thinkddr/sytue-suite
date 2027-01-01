@@ -10,6 +10,7 @@ import (
 )
 
 func TestScopeHeaderCodec(t *testing.T) {
+	t.Parallel()
 	for _, scope := range []Scope{{Tenant: "acme", Subject: "person", Product: "mail"}, {Tenant: "é", Subject: "💾 <owner>\u2028", Product: "drive"}} {
 		header, err := EncodeScopeHeader(scope)
 		if err != nil {

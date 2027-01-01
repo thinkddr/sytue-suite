@@ -342,6 +342,7 @@ func (f *fixture) open(t *testing.T) {
 }
 
 func TestPrivateMailRequiresCompleteImportedInventoryBeforeAnyContent(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"absent", "early-marker", "missing-body", "duplicate-row"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setup(t, false)
@@ -364,6 +365,7 @@ func TestPrivateMailRequiresCompleteImportedInventoryBeforeAnyContent(t *testing
 }
 
 func TestPrivateMailReadsMessagesMIMEAndNanosecondCursorWithoutPlaintextAPI(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	boxes, err := f.repo.Mailboxes(t.Context())
@@ -390,6 +392,7 @@ func TestPrivateMailReadsMessagesMIMEAndNanosecondCursorWithoutPlaintextAPI(t *t
 }
 
 func TestPrivateMailFlagAndFolderChangesRetainExactUnknownEnvelopeJSON(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if err := f.repo.SetFlagMany(t.Context(), []string{"message"}, api.MailFlagSeen, true); err != nil {
@@ -432,6 +435,7 @@ func TestPrivateMailFlagAndFolderChangesRetainExactUnknownEnvelopeJSON(t *testin
 }
 
 func TestPrivateMailMIMEReaderIsClearedSynchronouslyWhenAccountCloses(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	body, err := f.repo.Raw(t.Context(), "message")
@@ -450,6 +454,7 @@ func TestPrivateMailMIMEReaderIsClearedSynchronouslyWhenAccountCloses(t *testing
 }
 
 func TestPrivateMailLostIndexACKResumesWithoutDuplicatePublication(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -470,6 +475,7 @@ func TestPrivateMailLostIndexACKResumesWithoutDuplicatePublication(t *testing.T)
 }
 
 func TestPrivateMailRejectsSharedIdentityAndMismatchedScope(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	cfg := f.repo.cfg
 	f.crypto.identity = storage.LegacyIdentity
@@ -484,6 +490,7 @@ func TestPrivateMailRejectsSharedIdentityAndMismatchedScope(t *testing.T) {
 }
 
 func TestPrivateMailRepeatedValuesAndReturningToAnOldValueUseFreshTransactions(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	for _, value := range []string{"first", "first", "second", "first"} {
@@ -501,6 +508,7 @@ func TestPrivateMailRepeatedValuesAndReturningToAnOldValueUseFreshTransactions(t
 // el servidor, así que no hay conflicto que la persona pueda resolver. Antes eran dos
 // cabezas y el buzón entero dejaba de listarse.
 func TestPrivateMailUnaEliminacionGanaAUnCambioSimultaneo(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	before := f.crypto.records[f.message]
@@ -537,6 +545,7 @@ func TestPrivateMailUnaEliminacionGanaAUnCambioSimultaneo(t *testing.T) {
 // Lo que dejó solo marcado una versión anterior se limpia una vez: lo que publica el borrado
 // real, en la app nativa o en la web, no se vuelve a borrar en cada eliminación.
 func TestPrivateMailSoloLimpiaLoQueNoSeBorro(t *testing.T) {
+	t.Parallel()
 	for revision, queda := range map[string]bool{
 		"7c0e_index":                           true,
 		"erase_0a1b_index":                     false,
@@ -551,6 +560,7 @@ func TestPrivateMailSoloLimpiaLoQueNoSeBorro(t *testing.T) {
 // Una escritura que llegó y cuya respuesta se perdió se da por terminada aunque otro
 // dispositivo eliminara después el mensaje: antes ninguna operación del buzón pasaba de ahí.
 func TestPrivateMailEscrituraPerdidaDeUnMensajeEliminado(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -566,6 +576,7 @@ func TestPrivateMailEscrituraPerdidaDeUnMensajeEliminado(t *testing.T) {
 
 // La cola entrega otra vez un correo que la persona ya eliminó del todo: no vuelve.
 func TestPrivateMailLoEliminadoNoVuelveDeLaCola(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	entregar := func() {
@@ -584,6 +595,7 @@ func TestPrivateMailLoEliminadoNoVuelveDeLaCola(t *testing.T) {
 
 // Lo eliminado no se queda en la memoria del dispositivo mientras la app sigue abierta.
 func TestPrivateMailLoEliminadoSaleDeLaMemoria(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); err != nil {
@@ -658,6 +670,7 @@ func (c *cryptoFixture) AcknowledgeStorageFile(_ context.Context, _ *offline.Sto
 }
 
 func TestPrivateMailStoresMIMEAndEnvelopeThroughMaintainedSDKPorts(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	raw := []byte("Subject: new private message\r\n\r\nprivate authorized-device ingress")

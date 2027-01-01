@@ -29,6 +29,7 @@ func retainedWrite(t *testing.T, f *fixture) (string, string, writeIntent) {
 }
 
 func TestAcceptedDocumentWriteKeyPreservesOriginalBytesAndExistingWAL(t *testing.T) {
+	t.Parallel()
 	for _, state := range []string{"live", "deleted"} {
 		for _, payload := range [][]byte{[]byte(`{"precise":900719925474099312345}`), []byte(`{"unicode":"漢字"}`)} {
 			raw := make([]byte, 0, 1024)
@@ -71,6 +72,7 @@ func TestAcceptedDocumentWriteKeyPreservesOriginalBytesAndExistingWAL(t *testing
 }
 
 func TestAcceptedDocumentRecoveryPreservesNewerVisibleEditAndOtherNamespaces(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -103,6 +105,7 @@ func TestAcceptedDocumentRecoveryPreservesNewerVisibleEditAndOtherNamespaces(t *
 }
 
 func TestAcceptedDocumentRecoveryNeverResendsUnacceptedAndUsesRealPages(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -133,6 +136,7 @@ func TestAcceptedDocumentRecoveryNeverResendsUnacceptedAndUsesRealPages(t *testi
 }
 
 func TestAcceptedDocumentRecoveryRejectsForeignKeyPayloadAndScope(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"scope", "key", "payload", "target"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setup(t, true)
@@ -176,6 +180,7 @@ func TestAcceptedDocumentRecoveryRejectsForeignKeyPayloadAndScope(t *testing.T) 
 }
 
 func TestAcceptedDocumentRoutingDeleteAndChangedMetadataDoNotStrandACK(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	metadata := newRoutingFixture()
 	f.repo.cfg.Metadata = metadata
@@ -223,6 +228,7 @@ func operationForTest(t *testing.T, id string) context.Context {
 }
 
 func TestAcceptedDocumentRecoveredRetryAfterReopenCannotRepublishButExplicitNewIntentCan(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -282,6 +288,7 @@ func TestAcceptedDocumentRecoveredRetryAfterReopenCannotRepublishButExplicitNewI
 }
 
 func TestAcceptedDocumentRecoveryPreservesOriginalFilterCreationProtocol(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if err := f.repo.SetSignature(t.Context(), "existing display value"); err != nil {
@@ -302,6 +309,7 @@ func TestAcceptedDocumentRecoveryPreservesOriginalFilterCreationProtocol(t *test
 }
 
 func TestAcceptedDocumentExplicitNoopIntentKeepsImmutablePayload(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if err := f.repo.SetSignature(t.Context(), "current value"); err != nil {

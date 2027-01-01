@@ -10,11 +10,13 @@ import (
 
 // Un .odt no lleva el fondo de un párrafo que no sea de un estilo suyo, vaya o no en un cuadro.
 func TestLosCuadrosDeTextoVanYVuelvenEnOdt(t *testing.T) {
+	t.Parallel()
 	idaYVueltaDeCuadros(t, FormatODF, ".odt", func(s string) string { return regexp.MustCompile(`\{[^}]*\}`).ReplaceAllString(s, "") })
 }
 
 // De un borde doble, ODF pide lo que mide cada raya y lo que las separa.
 func TestElBordeDobleDeUnCuadroEnOdt(t *testing.T) {
+	t.Parallel()
 	html := cuadrosDePrueba["doble y desigual"]
 	salida, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", html), FormatODF)
 	if err != nil {
@@ -26,6 +28,7 @@ func TestElBordeDobleDeUnCuadroEnOdt(t *testing.T) {
 // Los marcos que hace Writer: el aspecto les viene de un estilo común, el ancla puede ser de la página y
 // uno puede ir dentro de otro.
 func TestLosMarcosDeWriterSonCuadros(t *testing.T) {
+	t.Parallel()
 	const espacios = ` xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ` +
 		`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" ` +
 		`xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`

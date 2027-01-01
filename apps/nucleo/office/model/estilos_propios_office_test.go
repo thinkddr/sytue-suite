@@ -52,6 +52,7 @@ func clavesCSS(css string) string {
 }
 
 func TestEstilosPropiosVanYVuelvenDeWordYDeODF(t *testing.T) {
+	t.Parallel()
 	quiero := aplanado(t, conEstilosPropios)
 	if strings.Count(quiero, "\n") != 11 {
 		t.Fatalf("la prueba no se lee: %s", quiero)
@@ -70,6 +71,7 @@ func TestEstilosPropiosVanYVuelvenDeWordYDeODF(t *testing.T) {
 }
 
 func TestEstilosPropiosEnElDocxVanEnStyles(t *testing.T) {
+	t.Parallel()
 	files, err := readZip(exportarDocumento(t, conEstilosPropios, FormatOOXML))
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +100,7 @@ func TestEstilosPropiosEnElDocxVanEnStyles(t *testing.T) {
 // Los que trae un fichero de Word: los suyos (customStyle), con lo que heredan de los de Word, los
 // que solo están en la galería y no los ocultos ni los que nadie usa.
 func TestEstilosPropiosDeUnFicheroDeWord(t *testing.T) {
+	t.Parallel()
 	const w = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"`
 	styles := `<w:styles ` + w + `><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>` +
 		`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:pPr><w:spacing w:after="160"/></w:pPr></w:style>` +
@@ -148,6 +151,7 @@ func TestEstilosPropiosDeUnFicheroDeWord(t *testing.T) {
 }
 
 func TestEstilosPropiosDanSuLetraAlPDF(t *testing.T) {
+	t.Parallel()
 	for _, blk := range parseHTMLBlocks(conEstilosPropios) {
 		if p := blk.para; p != nil && strings.HasPrefix(p.plain(), "Según") {
 			if r := p.runs[0]; !r.b || r.color != "1A5276" {
@@ -161,6 +165,7 @@ func TestEstilosPropiosDanSuLetraAlPDF(t *testing.T) {
 
 // Comparar con un documento trae también las definiciones de los estilos de lo que llega.
 func TestCompararTraeLosEstilosPropios(t *testing.T) {
+	t.Parallel()
 	out, _ := CompararHTML(`<p>Uno</p>`, conEstilosPropios, OpcionesComparar{AbiertoEsOriginal: true})
 	es := EstilosDe(raizCruda(out))
 	for _, id := range []string{"Clausula", "Subclausula", "Capitulo", "Portada", "Leyes"} {
@@ -207,6 +212,7 @@ const conLosDeSiempreCambiados = `<div data-sytue-styles='[` +
 
 // Cambiar uno de siempre (Normal, Título 1…) viaja en su propio estilo de Word o de LibreOffice.
 func TestLosDeSiempreCambiadosVanYVuelvenDeWordYDeODF(t *testing.T) {
+	t.Parallel()
 	quiero := aplanado(t, conLosDeSiempreCambiados)
 	if strings.Count(quiero, "\n") != 11 {
 		t.Fatalf("la prueba no se lee: %s", quiero)

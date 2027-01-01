@@ -77,6 +77,7 @@ func (c *projectingHistoricalCrypto) UploadStorageFileAt(ctx context.Context, ga
 }
 
 func TestHistoricalContextProjectionRequiresItsOwnWriterPolicyAndKeepsOriginalLifetime(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"none", "projection-denied", "nil-context", "cancelled", "authority-denied"} {
 		t.Run(fault, func(t *testing.T) {
 			f := setupImport(t)

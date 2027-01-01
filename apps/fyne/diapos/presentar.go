@@ -1489,7 +1489,7 @@ func Presentar(m *Modelo, desde int, moderador bool, idioma i18n.Locale,
 	w.SetOnClosed(func() {
 		ventana.PantallaEncendida(a, clave, false)
 		p.terminar()
-		if p.Moderador && HayModerador() {
+		if p.Moderador && p.AlCambiarModerador != nil {
 			p.AlCambiarModerador(false)
 		}
 	})

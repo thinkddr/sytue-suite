@@ -21,6 +21,7 @@ import (
 // aviso sale en castellano). Y solo escribe si cambia: un envío normal no toca la
 // fila de la cuenta.
 func TestElIdiomaDeLaCuentaViajaConLaDireccion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-idioma")

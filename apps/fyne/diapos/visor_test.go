@@ -85,7 +85,7 @@ func TestLaCuadriculaAlPresentar(t *testing.T) {
 			t.Error("la cuadrícula enseña las notas")
 		}
 	}
-	guarda(t, "cuadricula.png", w.Canvas().Capture())
+	guardaLienzo(t, "cuadricula.png", w.Canvas())
 
 	// Las flechas son suyas y no pasan de diapositiva; Intro abre la elegida.
 	p.Tecla(fyne.KeyRight)
@@ -195,7 +195,7 @@ func TestElLapizAlPresentar(t *testing.T) {
 	if diferencia(limpia, w) < 200 {
 		t.Error("el trazo no se ve")
 	}
-	guarda(t, "lapiz.png", w.Canvas().Capture())
+	guardaLienzo(t, "lapiz.png", w.Canvas())
 
 	// Cada diapositiva tiene los suyos, y un trazo a medias no sigue en la siguiente.
 	capa[0].Dragged(&fyne.DragEvent{PointEvent: fyne.PointEvent{Position: fyne.NewPos(5, 5)}})
@@ -346,7 +346,7 @@ func TestEnsayarGuardaLosTiemposEnUnPaso(t *testing.T) {
 		if !strings.Contains(p.r.cuenta.Text, "0:09") {
 			t.Errorf("el contador dice %q", p.r.cuenta.Text)
 		}
-		guarda(t, "ensayo.png", w.Canvas().Capture())
+		guardaLienzo(t, "ensayo.png", w.Canvas())
 		p.Tecla(fyne.KeyEscape)
 		p.terminar() // al cerrarse la ventana: no pregunta otra vez
 		// El lienzo de pruebas es siempre el de la última ventana; de verdad, el del editor.

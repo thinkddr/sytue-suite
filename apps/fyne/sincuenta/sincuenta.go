@@ -59,6 +59,12 @@ func Correr(a fyne.App, ejecutar func(fyne.App) error) bool {
 // enseñarFallo es la ventana de una app que no se ha podido abrir sin cuenta: qué ha pasado,
 // y la otra forma de usarla. Un proceso que sale sin decir nada no se entiende.
 func enseñarFallo(a fyne.App, err error) {
+	ventanaDeFallo(a, err).ShowAndRun()
+}
+
+// ventanaDeFallo construye la ventana de fallo sin entrar en el bucle de eventos: para
+// apps secundarias cuando el bucle ya corre.
+func ventanaDeFallo(a fyne.App, err error) fyne.Window {
 	a.Settings().SetTheme(tema.Sytue{})
 	idioma := i18n.Negotiate(sistema.Idioma(), ajustes.Leer().Idioma)
 	w := a.NewWindow(ui.TextoModo(idioma, "arranque"))
@@ -68,5 +74,5 @@ func enseñarFallo(a fyne.App, err error) {
 	}).Con(ui.Secundario, ui.TallaMD)
 	w.SetContent(container.NewStack(v))
 	w.Resize(fyne.NewSize(640, 480))
-	w.ShowAndRun()
+	return w
 }

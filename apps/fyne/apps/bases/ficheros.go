@@ -386,14 +386,15 @@ func (p *Pantalla) dialogoImportar(ruta string) {
 		importar.Refresh()
 	}
 	d, importar = p.dialogo(p.t("import.title"), cuerpo(), p.t("import.run"), func() {
-		if errLeer != nil || strings.TrimSpace(nombre.Texto()) == "" {
+		nombreTabla := strings.TrimSpace(nombre.Texto())
+		if errLeer != nil || nombreTabla == "" {
 			return
 		}
 		var t api.BasesTable
 		p.enDialogo(d, func() (err error) {
 			ctx, cancelar := p.ctx()
 			defer cancelar()
-			t, err = p.svc.ImportCSV(ctx, b.ID, strings.TrimSpace(nombre.Texto()), csv)
+			t, err = p.svc.ImportCSV(ctx, b.ID, nombreTabla, csv)
 			return err
 		}, func(m string) { fallo = m; d.CambiarCuerpo(cuerpo()) }, func() {
 			b.Activa, b.rejilla = t.ID, nil // la estructura, al llegar, la encuentra y la abre

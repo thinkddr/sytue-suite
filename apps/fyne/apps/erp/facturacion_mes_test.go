@@ -170,7 +170,7 @@ func TestLaPortadaConLaFacturacionSePinta(t *testing.T) {
 			{"2026-11", 2210.5},
 		}}, hoyFacturacion)}
 		p.Repintar()
-		guardarPNG(t, w.Canvas().Capture(), c.nombre)
+		capturarPNG(t, w, c.nombre)
 		if len(barrasDe(w.Canvas().Content())) != 1 {
 			t.Errorf("%s: la portada no lleva el gráfico", c.nombre)
 		}

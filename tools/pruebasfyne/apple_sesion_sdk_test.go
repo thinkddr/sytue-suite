@@ -175,6 +175,7 @@ func appleFiltrar(casos []string, f func(string) bool) []string {
 }
 
 func TestAppleSesionSDKLosBindingsSeCompilanParaCincoVariantesSinEjecutarSusResultados(t *testing.T) {
+	t.Parallel()
 	s := appleNuevoSDK(t)
 	if r := s.ejecutar(t); r.Codigo != 0 {
 		t.Fatalf("apple-sesion-sdk.sh: código %d\n%s", r.Codigo, r.Todo())
@@ -230,6 +231,7 @@ func appleSDKConWidgets(t *testing.T) (*appleSDK, []string) {
 }
 
 func TestAppleSesionSDKCuatroHostsMacYUnHostIOSEnlazanWidgetKitSinEjecutarse(t *testing.T) {
+	t.Parallel()
 	s, env := appleSDKConWidgets(t)
 	if r := s.ejecutar(t, env...); r.Codigo != 0 {
 		t.Fatalf("apple-sesion-sdk.sh: código %d\n%s", r.Codigo, r.Todo())
@@ -254,6 +256,7 @@ func TestAppleSesionSDKCuatroHostsMacYUnHostIOSEnlazanWidgetKitSinEjecutarse(t *
 }
 
 func TestAppleSesionSDKElHostIOSRechazaUnAliasSwiftSinSoporteAntesDeFirmar(t *testing.T) {
+	t.Parallel()
 	s, env := appleSDKConWidgets(t)
 	r := s.ejecutar(t, append(env, "APPLE_SDK_ALIAS_SWIFT=si")...)
 	if r.Codigo == 0 {
@@ -266,6 +269,7 @@ func TestAppleSesionSDKElHostIOSRechazaUnAliasSwiftSinSoporteAntesDeFirmar(t *te
 }
 
 func TestAppleSesionSDKElHostNoCargaElFrameworkDesdeUnaRutaExternaAlBundle(t *testing.T) {
+	t.Parallel()
 	s, env := appleSDKConWidgets(t)
 	r := s.ejecutar(t, append(env, "APPLE_SDK_PUENTE_ABSOLUTO=si")...)
 	if r.Codigo == 0 {

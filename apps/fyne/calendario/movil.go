@@ -25,7 +25,7 @@ func (p *Pantalla) nuevaBarraMovil() *ui.BarraMovil {
 	b := ui.NuevaBarraMovil()
 	b.CajonAbierto = p.cajonAbierto
 	b.RotuloAbrir, b.RotuloCerrar = p.t("ui.openNav", nil), p.t("ui.closeNav", nil)
-	if p.compacta() {
+	if p.enMovil() {
 		b.TituloCentrado = true
 		b.Titulo = TituloCompacto(p.locale(), p.Cursor, p.ahora(), p.zona())
 		b.Acciones = p.accionesBarraCompacta()

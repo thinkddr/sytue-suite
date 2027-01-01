@@ -92,6 +92,7 @@ func (l *liveServer) canjear(t *testing.T, n nativa, code, verifier, secreto str
 //
 // Visto en rojo contra main: /authorize respondía 302 con código a la primera.
 func TestUnaAppNativaPreguntaUnaVezPorDispositivo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -169,6 +170,7 @@ func TestUnaAppNativaPreguntaUnaVezPorDispositivo(t *testing.T) {
 // `sytue-admin://`) no los declara ninguna app: otra app del teléfono podía registrar
 // el esquema y llevarse el código. La 0114 los quita.
 func TestSinRedirectsMovilesHuerfanos(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	c, err := l.st.GetClient(l.ctx, "sytue-mobile")
 	if err != nil {

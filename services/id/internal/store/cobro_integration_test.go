@@ -18,6 +18,7 @@ import (
 )
 
 func TestElWebhookLeeElContratoDelPrimerPago(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

@@ -160,6 +160,7 @@ func empaquetarFixtureIOS(t *testing.T) empaquetarIOS {
 }
 
 func TestEmpaquetarCompilarIOS(t *testing.T) {
+	t.Parallel()
 	f := empaquetarFixtureIOS(t)
 	metadatos := empaquetarUnir(f.dir, "fuentes/fyne_metadata_init.go")
 
@@ -266,6 +267,7 @@ func empaquetarComprobarCompilacionIOS(t *testing.T, f empaquetarIOS) {
 // El paquete de TestFlight: el ejecutable de `fyne package`, enlazado con iOS 13.0 por la
 // CLI. Se admite un mínimo entre 13.0 y el canónico (16 en el fixture), nunca más alto.
 func TestEmpaquetarVerificarPaqueteIOS(t *testing.T) {
+	t.Parallel()
 	f := empaquetarFixtureIOS(t)
 	if r := f.verificar(f.arm64); r.Codigo != 0 {
 		t.Errorf("verificar_ios_paquete rechaza el ejecutable de fyne package: %s", empaquetarUltimas2(r))

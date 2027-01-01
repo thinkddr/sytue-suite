@@ -23,6 +23,7 @@ import (
 // VISTO EN ROJO (2026-12-24): la subida respondía bien y el fichero no salía en ningún
 // sitio, ni para quien lo había subido ni para el otro.
 func TestLoMetidoEnUnaCarpetaQueOtroElimina(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	for _, caso := range []struct {
 		nombre string
@@ -78,6 +79,7 @@ func TestLoMetidoEnUnaCarpetaQueOtroElimina(t *testing.T) {
 // Quien lo metió no llegó a enterarse (se cortó, o es una versión anterior de la app): lo
 // saca el primero que abre.
 func TestLoQueYaColgabaDeUnaCarpetaEliminadaVuelveAVerse(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	otro, medio := b.otro()
@@ -106,6 +108,7 @@ func TestLoQueYaColgabaDeUnaCarpetaEliminadaVuelveAVerse(t *testing.T) {
 // VISTO EN ROJO (2026-12-24): con 17, «multiple private revisions require resolution» al
 // abrir la carpeta, Recientes y la Papelera.
 func TestMasCabezasDeLasQueCabenEnUnaRevision(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	x := b.sube(carpetaID, "x.txt", []byte("uno"))
@@ -160,6 +163,7 @@ func cabezasDe(b *bancoEliminar, id string) (cabezas int) {
 // VISTO EN ROJO (2026-12-24): uno bastaba para que Recientes y la Papelera dijeran
 // «invalid or changed private migration source».
 func TestUnRegistroQueNoSeEntiendeNoCierraLosDemas(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	raro := b.sube(carpetaID, "raro.txt", []byte("uno"))
@@ -239,6 +243,7 @@ func estropea(b *bancoEliminar, id string) {
 // Un contenido que no se va a poder leer nunca no cierra su carpeta: su fila sale con lo
 // que dice el catálogo, y falla él al abrirlo. Sin red no se da nada por perdido.
 func TestUnContenidoIlegibleNoCierraSuCarpeta(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	b := nuevoBancoEliminar(t)
 	x := b.sube(carpetaID, "x.txt", []byte("uno"))
@@ -269,6 +274,7 @@ func TestUnContenidoIlegibleNoCierraSuCarpeta(t *testing.T) {
 // VISTO EN ROJO (2026-12-26): nada de eso salía en ningún sitio, y Drive decía en cada
 // apertura «Algo de tu Drive no se puede leer», cuando se lee todo.
 func TestLoQueLlegaSinSuCarpetaSeVeEnMiUnidad(t *testing.T) {
+	t.Parallel()
 	const (
 		ajena  = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fa0"
 		viaje  = "0b3c6f9e-5d1a-4c2b-9e7f-1a2b3c4d5fa1"

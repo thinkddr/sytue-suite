@@ -319,7 +319,7 @@ func TestElTPVSeVeComoLaWeb(t *testing.T) {
 			if !caso.hecha && !contiene(textos, "15,43") {
 				t.Errorf("el total de 2 × 6,05 + 3,33 es 15,43 €; se pintó %v", textos)
 			}
-			guardarPNG(t, w.Canvas().Capture(), caso.nombre+".png")
+			capturarPNG(t, w, caso.nombre+".png")
 		})
 	}
 }

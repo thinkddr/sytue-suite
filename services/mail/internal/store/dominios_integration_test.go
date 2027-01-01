@@ -17,6 +17,7 @@ import (
 // Los dominios salen de las direcciones de TODAS las organizaciones, principales y
 // alias, una vez cada uno y en minúsculas.
 func TestDominiosDeTodasLasOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")

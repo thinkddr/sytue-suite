@@ -92,7 +92,18 @@ func (a *App) Cerrar() {
 	}
 	a.cerrada = true
 	a.gen++
+	a.identidad = ""
+	appEnFondo.CompareAndSwap(a, nil)
 	a.cancelarVida()
+	a.soltarFondo()
+	if a.cop.pararCopia != nil {
+		close(a.cop.pararCopia)
+		a.cop.pararCopia = nil
+	}
+	if a.cop.reloj != nil {
+		a.cop.reloj.Stop()
+		a.cop.reloj = nil
+	}
 	a.vaciarCola()
 	if a.temporizado != nil {
 		a.temporizado.Stop()

@@ -35,6 +35,7 @@ import (
 )
 
 func TestResourceSessionRegistryRealSynapseDirectoryAndDeviceRetirement(t *testing.T) {
+	t.Parallel()
 	if os.Getenv("SYTUE_MATRIX_RESOURCE_REGISTRY_FIXTURE") != "1" {
 		t.Skip("disposable remote Synapse required")
 	}

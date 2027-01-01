@@ -53,6 +53,7 @@ func sumaDe(m *image.NRGBA) (n int) {
 }
 
 func TestUnTrazoSinPuntaEsComoElDeSiempre(t *testing.T) {
+	t.Parallel()
 	// El de una máscara, sobre el mismo relleno, tapa lo mismo.
 	trazo := dado(0.08, nil, 0.2, 0.3, 0.7, 0.6)
 	trazo.Dureza = 0.4
@@ -68,6 +69,7 @@ func TestUnTrazoSinPuntaEsComoElDeSiempre(t *testing.T) {
 }
 
 func TestLoPintadoEsLoMismoEnGrande(t *testing.T) {
+	t.Parallel()
 	// Con el azar en todo: si dependiera del tamaño, las hojas caerían en otros sitios.
 	punta := domain.Punta{
 		Params: numeros{"separa": 0.6}, Dibujos: []domain.Dibujo{{Serie: "hoja"}, {Serie: "copo"}},
@@ -102,6 +104,7 @@ func TestLoPintadoEsLoMismoEnGrande(t *testing.T) {
 
 // La brocha gorda pinta en su plano, pequeño, y cae en el mismo sitio.
 func TestLoMezcladoCaeDondeSePasa(t *testing.T) {
+	t.Parallel()
 	m := tapado(t, 1000, 1000, dado(0.25, numeros{"brocha": 1, "arrastra": 1}, 0.4, 0.5, 0.6, 0.5))
 	for y := range 500 {
 		if a, b := falta(m, 500, y), falta(m, 500, 999-y); max(a-b, b-a) > 8 || (y < 245 && a < 255) || (y > 255 && a > 0) {
@@ -127,6 +130,7 @@ func reducidaCuatro(m *image.NRGBA) *image.NRGBA {
 }
 
 func TestLaPintura(t *testing.T) {
+	t.Parallel()
 	blanca := lisa(200, 200, 255, 255, 255, 255)
 	recta := func(params numeros) domain.Trazo { return con1(dado(0.05, params, 0.1, 0.5, 0.9, 0.5)) }
 
@@ -168,6 +172,7 @@ func TestLaPintura(t *testing.T) {
 }
 
 func TestLaPuntaSigueALaMano(t *testing.T) {
+	t.Parallel()
 	va := con1(dado(0.05, nil, 0.1, 0.5, 0.9, 0.5))
 	va.Canales = map[string][]byte{domain.CanalPresion: {0, 255}, domain.CanalVelocidad: {0, 255}}
 	ancho := func(m *image.NRGBA, x int) (n int) {
@@ -215,6 +220,7 @@ func TestLaPuntaSigueALaMano(t *testing.T) {
 }
 
 func TestLaPinturaSeRepiteAlrededorDeUnPunto(t *testing.T) {
+	t.Parallel()
 	gesto := func(params numeros) *image.NRGBA {
 		return tapado(t, 201, 201, dado(0.02, params, 0.6, 0.45, 0.8, 0.3))
 	}
@@ -249,6 +255,7 @@ func TestLaPinturaSeRepiteAlrededorDeUnPunto(t *testing.T) {
 }
 
 func TestLoQueCaeSobreLoPintado(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 100, 255, 255, 255, 255)
 	base := dado(0.2, nil, 0.2, 0.5, 0.5, 0.5)
 	azul := numeros{"r": 0, "g": 0, "b": 1}
@@ -280,6 +287,7 @@ func TestLoQueCaeSobreLoPintado(t *testing.T) {
 }
 
 func TestElPapelElBordeMojadoYLasPuntasDeDentro(t *testing.T) {
+	t.Parallel()
 	ancho := con1(dado(0.15, nil, 0.1, 0.5, 0.9, 0.5))
 	reparto := func(p domain.Punta) (medio, minimo, maximo float64) {
 		m := tapado(t, 400, 400, ancho, p)
@@ -334,6 +342,7 @@ func TestElPapelElBordeMojadoYLasPuntasDeDentro(t *testing.T) {
 }
 
 func TestLasPuntasDeColor(t *testing.T) {
+	t.Parallel()
 	// Media verde y media azul: pinta lo suyo, y no el color elegido.
 	d := domain.NuevoDibujo(8, 8, true, func(x, _ int) [4]float64 {
 		if x < 4 {
@@ -353,6 +362,7 @@ func TestLasPuntasDeColor(t *testing.T) {
 }
 
 func TestLaBrochaMezclaLoQueToca(t *testing.T) {
+	t.Parallel()
 	azul := dado(0.03, numeros{"r": 0, "g": 0, "b": 1}, 0.7, 0.2, 0.7, 0.8)
 	pasa := func(params numeros) domain.Trazo {
 		return dado(0.05, params, 0.2, 0.5, 0.95, 0.5)
@@ -429,6 +439,7 @@ func TestLaBrochaMezclaLoQueToca(t *testing.T) {
 
 // Repintar solo el último trazo tiene que dar lo mismo que pintarlos todos.
 func TestSeguirPintandoEsLoMismoQueEmpezar(t *testing.T) {
+	t.Parallel()
 	foto := situada(240, 200)
 	trazos := []domain.Trazo{
 		dado(0.1, nil, 0.2, 0.2, 0.8, 0.8),
@@ -466,6 +477,7 @@ func TestSeguirPintandoEsLoMismoQueEmpezar(t *testing.T) {
 }
 
 func TestLaPinturaVaConLaFoto(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 100, 255, 255, 255, 255)
 	pinta := pintura1([]domain.Trazo{dado(0.05, nil, 0.75, 0.25)})
 	corte := domain.Paso{Tipo: domain.PasoRecorte, Params: numeros{"x": 0.5, "y": 0, "ancho": 0.5, "alto": 0.5}}
@@ -490,6 +502,7 @@ func conLaSuya(t *testing.T, foto *image.NRGBA, pasos ...domain.Paso) *image.NRG
 }
 
 func TestElPincelDeDeshacer(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 100)
 	antes := domain.Paso{Tipo: domain.PasoAntes, Mascara: pincelada(0.1, 0.5, 0.5)}
 	negra := domain.Paso{Tipo: domain.PasoExposicion, Params: numeros{"valor": -5}}
@@ -513,6 +526,7 @@ func TestElPincelDeDeshacer(t *testing.T) {
 }
 
 func TestElPincelQueMiraLaFoto(t *testing.T) {
+	t.Parallel()
 	// Dos mitades, roja y azul, y un cuadro azul suelto en la roja.
 	foto := lisa(200, 100, 200, 30, 30, 255)
 	for y := range 100 {
@@ -558,6 +572,7 @@ func TestElPincelQueMiraLaFoto(t *testing.T) {
 
 // Al borrarle el fondo a una capa, lo que se parece es lo que lleva ella.
 func TestElPincelMiraLaCapaQueRecorta(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 100, 200, 30, 30, 255)
 	pintura := pintura1([]domain.Trazo{
 		dado(0.5, numeros{"r": 0, "g": 1}, 0.25, 0.5, 0.26, 0.5),
@@ -589,6 +604,7 @@ func TestElPincelMiraLaCapaQueRecorta(t *testing.T) {
 }
 
 func TestUnaMascaraConPunta(t *testing.T) {
+	t.Parallel()
 	k := &domain.Mascara{
 		Tipo: domain.MascaraPincel, Puntas: []domain.Punta{{Params: numeros{"separa": 2}}},
 		Trazos: []domain.Trazo{{Radio: 0.05, Dureza: 1, Punta: 1, Puntos: []float64{0.1, 0.5, 0.9, 0.5}, Params: numeros{"opacidad": 0.5}}},
@@ -600,6 +616,7 @@ func TestUnaMascaraConPunta(t *testing.T) {
 }
 
 func TestUnaPinturaAMalaIdeaSePintaEnPequenyo(t *testing.T) {
+	t.Parallel()
 	antes := maxPosado
 	defer func() { maxPosado = antes }()
 	trazo := dado(0.4, numeros{"simetria": 16}, slices.Repeat([]float64{0.1, 0.1, 0.9, 0.9}, 20)...)
@@ -621,6 +638,7 @@ func TestUnaPinturaAMalaIdeaSePintaEnPequenyo(t *testing.T) {
 }
 
 func TestLaMuestraDeUnaPunta(t *testing.T) {
+	t.Parallel()
 	m := Muestra(domain.Punta{Varia: []domain.Variacion{{Que: "tamanyo", Con: "presion", Cuanto: 1}}}, 0.5, 1, [3]float64{0, 0, 1}, 160, 40)
 	ancho := func(x int) (n int) {
 		for y := range 40 {

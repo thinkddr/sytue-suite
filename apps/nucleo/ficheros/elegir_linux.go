@@ -17,6 +17,9 @@ import (
 // XDG (`org.freedesktop.portal.FileChooser`, en sistema_linux.go), que es lo que hay
 // dentro de un Flatpak y en los escritorios que no traen ni zenity ni kdialog.
 func ordenElegir(titulo string, extensiones []string) (string, []string, error) {
+	if enCajaLinux() {
+		return "", nil, ErrNoDisponible
+	}
 	patrones := make([]string, len(extensiones))
 	for i, e := range extensiones {
 		patrones[i] = "*." + e
@@ -39,6 +42,9 @@ func ordenElegir(titulo string, extensiones []string) (string, []string, error) 
 // ordenElegirCarpeta es el selector de carpetas de zenity o de kdialog; sin ninguno,
 // ErrNoDisponible y [ElegirCarpeta] pasa al portal.
 func ordenElegirCarpeta(titulo string) (string, []string, error) {
+	if enCajaLinux() {
+		return "", nil, ErrNoDisponible
+	}
 	if ruta, err := exec.LookPath("zenity"); err == nil {
 		return ruta, []string{"--file-selection", "--directory", "--title=" + titulo}, nil
 	}

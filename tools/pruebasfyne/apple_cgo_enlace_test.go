@@ -77,6 +77,7 @@ func appleCgoFuncion(t *testing.T, llamada string, env ...string) guiontest.Resu
 }
 
 func TestAppleCgoEnlaceSoloPermiteLosDosRPATHCanonicosYConservaNuestroUnicoFramework(t *testing.T) {
+	t.Parallel()
 	temporal := t.TempDir()
 	c := &appleCgo{temporal: temporal, env: []string{"GOWORK=off", "GOTOOLCHAIN=local", "CGO_ENABLED=1", "GOFLAGS=", "CGO_LDFLAGS_ALLOW="}}
 	guiontest.Escribir(t, filepath.Join(temporal, "go.mod"), "module sytue.test/cgo-link\n\ngo 1.27.0\n")

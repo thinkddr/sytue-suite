@@ -16,6 +16,7 @@ import (
 // La baja cierra la cuenta entera: quien administra una organización no puede quitarle el
 // acceso a otra, ni a la cuenta personal de alguien, por esa vía.
 func TestAdminCerrarCuentaSoloSiNoEstaEnOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})

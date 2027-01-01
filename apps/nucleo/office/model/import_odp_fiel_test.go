@@ -98,10 +98,12 @@ func boxesHTML(boxes []slideBox) string {
 }
 
 func TestImportOdpDeLibreOfficeEsFiel(t *testing.T) {
+	t.Parallel()
 	comprobarDiapositivasAvanzadas(t, abrirDiapos(t, "diapos-avanzada.odp"))
 }
 
 func TestImportPptxDeLibreOfficeEsFiel(t *testing.T) {
+	t.Parallel()
 	comprobarDiapositivasAvanzadas(t, abrirDiapos(t, "diapos-avanzada.pptx"))
 }
 
@@ -144,6 +146,7 @@ const odpEstilosMinimos = `<?xml version="1.0"?><office:document-styles ` + odpN
 // fichero en Media/, el bucle como parámetro y el póster— y el audio de una URL: vuelven
 // como medios, con el póster solo si es del usuario, y el que arranca solo, automático.
 func TestImportOdpMedioDeLibreOffice(t *testing.T) {
+	t.Parallel()
 	video := []byte("\x00\x00\x00\x18ftypmp42sytue-prueba")
 	png, _ := base64.StdEncoding.DecodeString(strings.TrimPrefix(onePxPNG, "data:image/png;base64,"))
 	content := `<?xml version="1.0"?><office:document-content ` + odpNS + `><office:body><office:presentation>` +
@@ -174,6 +177,7 @@ func TestImportOdpMedioDeLibreOffice(t *testing.T) {
 // TestImportOdpEstilosHostiles: una herencia de estilos en círculo o sin hueco no cuelga
 // ni rompe la importación, y sin `styles.xml` hay diapositivas igual.
 func TestImportOdpEstilosHostiles(t *testing.T) {
+	t.Parallel()
 	content := `<?xml version="1.0"?><office:document-content ` + odpNS + `><office:automatic-styles>` +
 		`<style:style style:name="a" style:family="graphic" style:parent-style-name="b"/>` +
 		`<style:style style:name="b" style:family="graphic" style:parent-style-name="a"><style:graphic-properties draw:fill="solid" draw:fill-color="#112233"/></style:style>` +
@@ -208,6 +212,7 @@ func importarSinEstilos(t *testing.T, content string) int {
 // párrafo de 32 pt con un solo tramo en negrita sigue siendo texto con su negrita, no un
 // título.
 func TestPptxMarcadoresHeredanSuGeometria(t *testing.T) {
+	t.Parallel()
 	datos := leerMuestra(t, muestra{ruta: "office/presentacion-powerpoint"})
 	m := reimportar(t, "powerpoint.pptx", datos)
 	var titulo, cuerpo *slideBox
@@ -236,6 +241,7 @@ func TestPptxMarcadoresHeredanSuGeometria(t *testing.T) {
 // TestPptxTituloPorTamano: los tamaños de título del exportador siguen dando título; los
 // que usaban versiones anteriores (32 y 28 pt) solo si todo el párrafo va en negrita.
 func TestPptxTituloPorTamano(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		sz        int
 		negritas  []bool

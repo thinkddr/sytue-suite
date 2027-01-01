@@ -60,6 +60,7 @@ func alEquipo(ctx context.Context, t *testing.T, st *store.Store, teamID uuid.UU
 }
 
 func TestTarjetaViajaDeIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -115,6 +116,7 @@ func TestTarjetaViajaDeIdaYVuelta(t *testing.T) {
 }
 
 func TestEncuestaDeRespuestaUnicaSustituyeElVoto(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -161,6 +163,7 @@ func TestEncuestaDeRespuestaUnicaSustituyeElVoto(t *testing.T) {
 }
 
 func TestEncuestaDeVariasRespuestasAcumula(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -179,6 +182,7 @@ func TestEncuestaDeVariasRespuestasAcumula(t *testing.T) {
 }
 
 func TestValorInvalidoNoSeVota(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -206,6 +210,7 @@ func TestValorInvalidoNoSeVota(t *testing.T) {
 }
 
 func TestTareaHechaYReabierta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -241,6 +246,7 @@ func TestTareaHechaYReabierta(t *testing.T) {
 }
 
 func TestVotosDeVariosMensajesNoSeMezclan(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -289,6 +295,7 @@ func TestVotosDeVariosMensajesNoSeMezclan(t *testing.T) {
 // de una organización no se leen ni se tocan desde otra. Va contra el motor porque la
 // política la evalúa PostgreSQL, no el código Go.
 func TestVotosAisladosPorOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 

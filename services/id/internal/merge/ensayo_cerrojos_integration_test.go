@@ -31,6 +31,7 @@ import (
 // VISTO EN ROJO (2026-12-07): con el gancho antes de contar, la fila de la tercera
 // organización estaba bloqueada mientras el ensayo esperaba (55P03 con NOWAIT).
 func TestElEnsayoNoRetieneFilasVivasMientrasCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, fstest.MapFS{"migrations/0001_vacia.up.sql": &fstest.MapFile{Data: []byte(`SELECT 1;`)}}, "migrations")
 	ctx, cancel := context.WithTimeout(t.Context(), time.Minute)
 	defer cancel()
@@ -118,6 +119,7 @@ func TestElEnsayoNoRetieneFilasVivasMientrasCuenta(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): dando por intactas todas las tablas, la raíz que el
 // gancho crea en el destino no salía como choque.
 func TestElEnsayoCuentaLoQueElGanchoCrea(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, fstest.MapFS{"migrations/0001_vacia.up.sql": &fstest.MapFile{Data: []byte(`SELECT 1;`)}}, "migrations")
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

@@ -28,6 +28,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/webref"
 )
 
@@ -550,5 +551,84 @@ func TestLosTitulosDelAsistenteVanEnNegrita(t *testing.T) {
 	if strings.Contains(h, "<h") || !strings.Contains(h, "<div><b>Plan <i>nuevo</i></b></div>") ||
 		!strings.Contains(h, "<li>uno</li><li>dos</li>") {
 		t.Errorf("el cuerpo: %q", h)
+	}
+}
+
+// TestPanelEnlaceTeclasYPanelImagenSinEquipo: Intro y Escape funcionan también desde el
+// campo de texto del panel de enlace; y el panel de imagen sin selector local abre
+// directamente el campo de URL en vez de esconderlo tras «URL».
+func TestPanelEnlaceTeclasYPanelImagenSinEquipo(t *testing.T) {
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	b.abrirRedactor(Borrador{Para: "grace@example.org"})
+	r := b.redaccion.r
+
+	// Escape en el campo de texto del enlace cierra el panel.
+	r.abrirEnlace()
+	r.panel.texto.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if r.panel != nil {
+		t.Fatal("Escape en el campo de texto del enlace no cerró el panel")
+	}
+
+	// Intro en el campo de texto del enlace aplica el enlace.
+	r.abrirEnlace()
+	r.panel.url.PonerTexto("https://sytue.eu")
+	r.panel.texto.PonerTexto("Sytue")
+	r.panel.texto.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if r.panel != nil || !strings.Contains(r.B.HTML, `href="https://sytue.eu"`) || !strings.Contains(r.B.HTML, ">Sytue</a>") {
+		t.Fatalf("Intro en el campo de texto del enlace: panel=%v html=%q", r.panel != nil, r.B.HTML)
+	}
+
+	// Sin AlImagenDelEquipo, abrirImagen enseña directamente el campo de URL.
+	r.AlImagenDelEquipo = nil
+	r.abrirImagen()
+	if r.panel == nil || r.panel.url == nil {
+		t.Fatal("sin selector local, el panel de imagen no abre directamente el campo de URL")
+	}
+	r.panel.url.TypedKey(&fyne.KeyEvent{Name: fyne.KeyEscape})
+	if r.panel != nil {
+		t.Fatal("Escape en el panel de imagen directa no cerró el panel")
+	}
+}
+
+// TestImagenYAdjuntoSuperanTope: el tope `topeAdjunto` rechaza imágenes embebidas con
+// `compose.imageTooLarge` y adjuntos locales con `compose.attachSkipped`, sin leerlos.
+func TestImagenYAdjuntoSuperanTope(t *testing.T) {
+	antes := topeAdjunto
+	topeAdjunto = 16
+	t.Cleanup(func() { topeAdjunto = antes })
+
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	tr := traductor(t)
+	dir := t.TempDir()
+	grandePNG := dir + "/enorme.png"
+	grandePDF := dir + "/enorme.pdf"
+	chicoPDF := dir + "/chico.pdf"
+	if err := os.WriteFile(grandePNG, bytes.Repeat([]byte("x"), 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(grandePDF, bytes.Repeat([]byte("y"), 32), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(chicoPDF, []byte("%PDF"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	b.ElegirImagenes = func() ([]string, error) { return []string{grandePNG}, nil }
+	b.abrirRedactor(Borrador{Para: "grace@example.org"})
+	rd := b.redaccion
+	b.imagenDelEquipo(rd)
+	if len(rd.r.B.Adjuntos) != 0 {
+		t.Fatalf("una imagen por encima del tope se ha incrustado: %+v", rd.r.B.Adjuntos)
+	}
+	if _, titulo := ultimoAviso(b); titulo != tr.T("compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()}) {
+		t.Errorf("aviso imagen grande = %q, quería %q", titulo, tr.T("compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()}))
+	}
+
+	b.adjuntarRutas(rd, []string{grandePDF, chicoPDF})
+	if len(rd.r.B.Adjuntos) != 1 || rd.r.B.Adjuntos[0].Nombre != "chico.pdf" {
+		t.Fatalf("adjuntos tras filtrar por tope: %+v", rd.r.B.Adjuntos)
+	}
+	if _, titulo := ultimoAviso(b); !strings.Contains(titulo, "enorme.pdf") {
+		t.Errorf("el aviso de adjunto descartado no nombra enorme.pdf: %q", titulo)
 	}
 }

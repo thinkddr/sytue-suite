@@ -76,6 +76,7 @@ func seedCall(ctx context.Context, t *testing.T, h *pgtest.Harness, st *store.St
 }
 
 func TestCallEpochDeviceReplacementRejectsStaleConnectionEvents(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -129,6 +130,7 @@ func TestCallEpochDeviceReplacementRejectsStaleConnectionEvents(t *testing.T) {
 }
 
 func TestCallReadyPreservesViewerRoleAndRejectsOldGeneration(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -160,6 +162,7 @@ func TestCallReadyPreservesViewerRoleAndRejectsOldGeneration(t *testing.T) {
 }
 
 func TestCallKickCannotRejoinThroughHistoricalParticipation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -183,6 +186,7 @@ func TestCallKickCannotRejoinThroughHistoricalParticipation(t *testing.T) {
 }
 
 func TestCallChannelRevocationRollsBackIfSFUCannotRevoke(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -218,6 +222,7 @@ func TestCallChannelRevocationRollsBackIfSFUCannotRevoke(t *testing.T) {
 }
 
 func TestCallPendingJoinExpiresAndLifecycleRevokesStandalone(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -251,6 +256,7 @@ func TestCallPendingJoinExpiresAndLifecycleRevokesStandalone(t *testing.T) {
 }
 
 func TestDeletingChannelEndsCallsBeforeAcknowledgingDeletion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

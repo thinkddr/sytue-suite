@@ -10,13 +10,14 @@ package portapapeles
 #include <X11/Xlib.h>
 #include <X11/Xatom.h>
 #include <errno.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/select.h>
 #include <sys/time.h>
 
 // sytue_esperar espera, como mucho `ms`, un evento de `tipo` dirigido a `w`. Los demás se
-// descartan: esta conexión es solo para la pregunta al portapapeles.
+// descartan: esta conexión es solo para la pregunta al portapapeles. Usa poll() en vez de
+// select()/FD_SET para no desbordar la pila con fd >= 1024.
 static int sytue_esperar(Display *d, Window w, int tipo, XEvent *ev, int ms) {
 	struct timeval fin, ahora;
 	gettimeofday(&fin, NULL);
@@ -35,14 +36,13 @@ static int sytue_esperar(Display *d, Window w, int tipo, XEvent *ev, int ms) {
 		gettimeofday(&ahora, NULL);
 		long resta = (fin.tv_sec - ahora.tv_sec) * 1000000L + (fin.tv_usec - ahora.tv_usec);
 		if (resta <= 0) return 0;
-		struct timeval t = {resta / 1000000L, resta % 1000000L};
-		fd_set fds;
-		FD_ZERO(&fds);
-		FD_SET(fd, &fds);
-		// Las señales con que Go reparte el tiempo entre rutinas cortan `select` (EINTR),
-		// y eso no es que se acabe la espera.
-		fd_set *sin_escritura = NULL, *sin_excepcion = NULL;
-		if (select(fd + 1, &fds, sin_escritura, sin_excepcion, &t) < 0 && errno != EINTR) return 0;
+		int ms_resta = (int)((resta + 999L) / 1000L);
+		if (ms_resta < 1) ms_resta = 1;
+		struct pollfd pfd;
+		pfd.fd = fd;
+		pfd.events = POLLIN;
+		pfd.revents = 0;
+		if (poll(&pfd, 1, ms_resta) < 0 && errno != EINTR) return 0;
 	}
 }
 
@@ -70,8 +70,12 @@ static long sytue_leer_propiedad(Display *d, Window w, Atom prop, Atom *tipo, un
 	// no tienen sentido (salvo el tamaño que anuncia INCR, que no se usa).
 	long tam = formato == 16 ? (long)n * 2 : formato == 8 ? (long)n : 0;
 	if (tam > 0) {
-		*datos = malloc(tam);
-		memcpy(*datos, p, tam);
+		*datos = malloc((size_t)tam);
+		if (*datos == NULL) {
+			if (p) XFree(p);
+			return -1;
+		}
+		memcpy(*datos, p, (size_t)tam);
 	}
 	if (p) XFree(p);
 	return tam;
@@ -80,7 +84,7 @@ static long sytue_leer_propiedad(Display *d, Window w, Atom prop, Atom *tipo, un
 // sytue_seleccion pide `seleccion` como `tipo` y devuelve cuántos bytes deja en *datos
 // (malloc; los libera quien llama). Si no, un código:
 //   -1 sin pantalla · -2 sin dueño · -3 el dueño no lo tiene así · -4 no contesta a tiempo
-static long sytue_seleccion(const char *seleccion, const char *tipo, int ms, unsigned char **datos) {
+static long sytue_seleccion(const char *seleccion, const char *tipo, int ms, long maximo, unsigned char **datos) {
 	*datos = NULL;
 	Display *d = sytue_abrir();
 	if (!d) return -1;
@@ -126,8 +130,23 @@ static long sytue_seleccion(const char *seleccion, const char *tipo, int ms, uns
 				break;
 			}
 			if (n == 0) break;
-			todo = realloc(todo, total + n);
-			memcpy(todo + total, trozo, n);
+			if (maximo > 0 && n > maximo - total) {
+				free(trozo);
+				free(todo);
+				todo = NULL;
+				total = -3;
+				break;
+			}
+			unsigned char *nuevo = realloc(todo, (size_t)(total + n));
+			if (nuevo == NULL) {
+				free(trozo);
+				free(todo);
+				todo = NULL;
+				total = -4;
+				break;
+			}
+			todo = nuevo;
+			memcpy(todo + total, trozo, (size_t)n);
 			total += n;
 			free(trozo);
 			trozo = NULL;
@@ -148,9 +167,9 @@ typedef struct {
 	long n;
 } sytue_leido;
 
-static sytue_leido sytue_leer(const char *seleccion, const char *tipo, int ms) {
+static sytue_leido sytue_leer(const char *seleccion, const char *tipo, int ms, long maximo) {
 	unsigned char *datos = NULL;
-	long n = sytue_seleccion(seleccion, tipo, ms, &datos);
+	long n = sytue_seleccion(seleccion, tipo, ms, maximo, &datos);
 	sytue_leido r = {(char *)datos, n};
 	return r;
 }
@@ -187,7 +206,7 @@ func leerX11(seleccion, tipo string, ms int) ([]byte, error) {
 	cs, ct := C.CString(seleccion), C.CString(tipo)
 	defer C.sytue_liberar(cs)
 	defer C.sytue_liberar(ct)
-	l := C.sytue_leer(cs, ct, C.int(ms))
+	l := C.sytue_leer(cs, ct, C.int(ms), C.long(MaxHTML*2))
 	defer C.sytue_liberar(l.datos)
 	n := l.n
 	switch {

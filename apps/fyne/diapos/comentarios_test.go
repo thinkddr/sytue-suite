@@ -60,7 +60,7 @@ func TestLosComentariosVanConSuDiapositiva(t *testing.T) {
 		return nil
 	}
 	panel := a.abierta.comentarios.Objeto()
-	guarda(t, "diapos-comentarios.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-comentarios.png", w.Canvas())
 	ir := rotulo(panel, ed.rotuloDiapo(3))
 	if ir == nil || rotulo(panel, ed.rotuloDiapo(7)) != nil {
 		t.Fatal("el hilo no dice en qué diapositiva está, o lo dice el de una borrada")

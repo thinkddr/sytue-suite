@@ -39,6 +39,7 @@ import { atenderEcuaciones, ecuacionElegida, elegirEcuacion } from './ecuaciones
 import { trasNuevoParrafo, vestirLoNuevo } from './estilos';
 import { repasarFormatos } from './formatoRastreado';
 import { moverHistoria, olvidarHistoria } from './historia';
+import { brochaArmada } from '../brocha';
 import { abrirEnlace, centrarCursor, REGLA_CONCENTRACION } from './vista';
 import { cursorEnPunto } from '../../cursorEnPunto';
 import { leerAutocorreccion } from '../recuerdos';
@@ -190,6 +191,27 @@ interface PeerCaretView {
   posKey: string;
   caret: { left: number; top: number; height: number };
   sel: { left: number; top: number; width: number; height: number }[];
+}
+
+/** Si el clic cae sobre un enlace, lo sigue (salvo al arrastrar, con Mayús o con la brocha). */
+function seguirEnlace(
+  page: HTMLElement | null,
+  event: MouseEvent,
+  contenedor?: HTMLElement,
+): boolean {
+  if (!page || event.button !== 0 || event.shiftKey || event.altKey) return false;
+  const ambito = contenedor ?? page;
+  const a = (event.target as Element | null)?.closest?.('a[href]');
+  if (!a || !ambito.contains(a)) return false;
+  const forzado = event.ctrlKey || event.metaKey;
+  if (!forzado) {
+    if (brochaArmada()) return false;
+    const sel = document.getSelection();
+    if (sel && !sel.isCollapsed && sel.anchorNode && ambito.contains(sel.anchorNode)) return false;
+  }
+  event.preventDefault();
+  abrirEnlace(page, a.getAttribute('href') ?? '');
+  return true;
 }
 
 export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
@@ -601,20 +623,20 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
     };
   }, [editable]);
 
-  /* Abrir un enlace del documento: Ctrl/⌘+clic mientras se edita (el clic a secas coloca el
-   * cursor), clic a secas en solo lectura. Uno interno lleva a su sitio del folio. */
+  /* Abrir un enlace del documento al pulsarlo (los de la tabla de contenidos y demás
+   * anclas internas llevan a su sitio del folio; los externos se abren en otra pestaña).
+   * Arrastrar para seleccionar, Mayús+clic o la brocha armada no navegan, salvo con
+   * Ctrl/⌘, para poder elegir o formatear el texto del enlace; el teclado y Ctrl+K siguen
+   * editándolo. */
   useEffect(() => {
     const page = pageRef.current;
     if (!page) return;
     const onClick = (event: MouseEvent): void => {
-      const a = (event.target as Element | null)?.closest?.('a[href]');
-      if (!a || !page.contains(a) || (editable && !event.ctrlKey && !event.metaKey)) return;
-      event.preventDefault();
-      abrirEnlace(page, a.getAttribute('href') ?? '');
+      seguirEnlace(page, event, page);
     };
     page.addEventListener('click', onClick);
     return () => page.removeEventListener('click', onClick);
-  }, [editable]);
+  }, []);
 
   /* Modo concentración: se atenúa todo menos el bloque del cursor, que se queda a media
    * altura. Va en una regla con el número del bloque y no en una clase: el HTML del folio ES
@@ -935,6 +957,9 @@ export function PageCanvas({ ctx }: { ctx: EditorContext }): JSX.Element {
                 vista={vista}
                 color={papel}
                 alPulsarRegion={cambiaObjetos ? escribirEnRegion : undefined}
+                alPulsarEnlace={(e) =>
+                  seguirEnlace(pageRef.current, e, e.currentTarget as HTMLElement)
+                }
               />
             )}
           </div>

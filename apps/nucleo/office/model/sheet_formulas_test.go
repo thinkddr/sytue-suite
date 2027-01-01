@@ -14,6 +14,7 @@ import (
 // Una fórmula posterior a Excel 2007 lleva su prefijo, una de matriz su marca y sus celdas, y
 // todas lo que dan: sin eso, Excel abre #NAME? o un solo valor, y quien no calcula, nada.
 func TestLasFormulasDeUnXlsx(t *testing.T) {
+	t.Parallel()
 	const libro = `{"sheets":[{"name":"T1","cells":{"A1":"1","A2":"2","A3":"3","B1":"x","B2":"y","B3":"z",
 		"D1":"=IFS(A1=1,\"uno\",TRUE,\"otro\")","D2":"=XLOOKUP(2,A1:A3,B1:B3)","D3":"=1/0","D4":"=A1=1","D5":"=SUM(A1:A3)",
 		"E1":"=A1:A3*2","F1":"=SUM(LEN(B1:B3))","G1":"=SUM(E1#)","H1":"=@A1:A3*2","I1":"{=A1:A2+1}","J1":"=T1!A2"}}]}`
@@ -46,6 +47,7 @@ func TestLasFormulasDeUnXlsx(t *testing.T) {
 // Lo que se escribe se vuelve a leer igual, en .xlsx y en .ods, y las celdas que cubre una
 // matriz no vuelven como datos (que le cerrarían el paso).
 func TestLasFormulasVanYVuelven(t *testing.T) {
+	t.Parallel()
 	formulas := map[string]string{
 		"D1": "=IFS(A1=1,B1,TRUE,B2)", "D2": "=SORT(FILTER(A1:A3,A1:A3>1),1,-1)", "D5": "=F.DIST(1,2,3,TRUE)+FDIST(1,2,3)",
 		"D6": "=SUM(Ene:Feb!A1)", "D7": "=SUM((A1:A2,A3))", "D8": "=SUM(A1:B3 A2:C2)", "D9": "=SUM(A:A)+SUM(1:1)", "D10": "=SUM(España!A1:A2)+'Mi hoja'!A1",
@@ -78,6 +80,7 @@ func TestLasFormulasVanYVuelven(t *testing.T) {
 // Una fórmula que en su fichero lee un solo valor de cada rango no derrama aquí, y lo que una
 // matriz clásica repite en sus celdas no se pierde.
 func TestUnaFormulaDeUnFicheroDaLasMismasCeldas(t *testing.T) {
+	t.Parallel()
 	hoja := `<sheetData><row r="1"><c r="A1"><v>1</v></c><c r="B1"><f>A1:A3*2</f><v>2</v></c><c r="C1"><f t="array" ref="C1:C3">SUM(A1:A3)</f><v>6</v></c><c r="D1"><f t="array" ref="D1:D3">A1:A3*2</f><v>2</v></c><c r="E1"><f>A1:A3*2</f></c></row>` +
 		`<row r="2"><c r="A2"><v>2</v></c><c r="C2"><v>6</v></c><c r="D2"><v>4</v></c></row><row r="3"><c r="A3"><v>3</v></c><c r="C3"><v>6</v></c><c r="D3"><v>6</v></c></row></sheetData>`
 	sd := importarHoja(t, "x.xlsx", libroXlsxDe(t, hoja, "", nil))

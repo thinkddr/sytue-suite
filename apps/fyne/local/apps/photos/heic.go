@@ -21,9 +21,10 @@ import (
 // dice.
 
 // conHEICConvertidas cambia, en lo elegido con «Añadir fotos», cada HEIC por un JPEG
-// convertido en una carpeta temporal de la sesión (que el sistema limpia); las que no se
-// pueden convertir se quedan tal cual y la importación dirá que no las sabe abrir.
-func conHEICConvertidas(rutas []string) []string {
+// convertido en un directorio temporal propio por fichero (evitando colisiones entre dos
+// IMG_0001.HEIC de carpetas distintas) y devuelve la lista de directorios temporales que
+// el llamante puede limpiar al cerrar.
+func conHEICConvertidas(rutas []string) (convertidas, dirsTmp []string) {
 	out := make([]string, 0, len(rutas))
 	for _, r := range rutas {
 		if !imagenes.EsHEIC(r) {
@@ -37,12 +38,17 @@ func conHEICConvertidas(rutas []string) []string {
 			out = append(out, r)
 			continue
 		}
-		// Con el nombre de la foto, no el del temporal.
-		final := filepath.Join(filepath.Dir(jpeg), strings.TrimSuffix(filepath.Base(r), filepath.Ext(r))+".jpg")
-		if os.Rename(jpeg, final) == nil {
-			jpeg = final
+		// Cada HEIC va en su propio subdirectorio temporal para no pisar homónimos.
+		if dir, err := os.MkdirTemp("", "sytue-heic-"); err == nil {
+			final := filepath.Join(dir, strings.TrimSuffix(filepath.Base(r), filepath.Ext(r))+".jpg")
+			if os.Rename(jpeg, final) == nil {
+				jpeg = final
+				dirsTmp = append(dirsTmp, dir)
+			} else {
+				_ = os.RemoveAll(dir)
+			}
 		}
 		out = append(out, jpeg)
 	}
-	return out
+	return out, dirsTmp
 }

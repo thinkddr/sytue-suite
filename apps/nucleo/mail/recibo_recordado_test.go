@@ -56,6 +56,7 @@ func cabezaDelRecibo(t *testing.T, s storage.AtomicCatalogSnapshot) storage.Obje
 // asuntos); se esperaba 1». Con el recibo recordado y un OpenRetainedSource por asunto,
 // solo lo primero.
 func TestElReciboSeBajaUnaVezPorCarga(t *testing.T) {
+	t.Parallel()
 	const pendientes = 3
 	f := setupReciboEnFichero(t, pendientes)
 	repo := f.reopen(t)
@@ -110,6 +111,7 @@ func TestElReciboSeBajaUnaVezPorCarga(t *testing.T) {
 // «sirvió el recibo viejo (144 registros), se esperaba 1» en «otra revisión»; y
 // quitando la referencia, lo mismo en «otra referencia».
 func TestUnaRevisionNuevaNoReutilizaElReciboViejo(t *testing.T) {
+	t.Parallel()
 	f := setupReciboEnFichero(t, 1)
 	repo := f.repo
 	for _, caso := range []struct {
@@ -177,6 +179,7 @@ func TestUnaRevisionNuevaNoReutilizaElReciboViejo(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), sobre el código anterior: «se leyó el MIME con el
 // repositorio cogido».
 func TestLosAsuntosDeLoRetenidoSeLeenSinCogerElRepositorio(t *testing.T) {
+	t.Parallel()
 	zero := 0
 	f, _, _ := setupRetainedOutbound(t, "queued", "scheduled", &zero)
 	repo := f.repo

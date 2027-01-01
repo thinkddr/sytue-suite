@@ -10,6 +10,7 @@ import android.content.pm.ProviderInfo;
 import android.content.pm.Signature;
 import android.os.Binder;
 import android.os.Build;
+import android.os.SystemClock;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
@@ -21,11 +22,18 @@ import java.util.List;
 final class SesionAndroid {
     static final String SUFIJO = ".sytue.sesion";
     static final String META_PROTOCOLO = "eu.sytue.sesion.PROTOCOLO";
+    private static final long VENTANA_ESCANEO_MS = 2000L;
+    private static SesionConfianza.Instalada ultimoElegido;
+    private static long ultimoEscaneoMs;
 
     private SesionAndroid() {}
 
-    @SuppressWarnings("deprecation")
     static SesionConfianza.Instalada instalada(Context contexto, String paquete) {
+        return instalada(contexto, paquete, true);
+    }
+
+    @SuppressWarnings("deprecation")
+    static SesionConfianza.Instalada instalada(Context contexto, String paquete, boolean conProtocolo) {
         try {
             int flags = Build.VERSION.SDK_INT >= 28
                     ? PackageManager.GET_SIGNING_CERTIFICATES : PackageManager.GET_SIGNATURES;
@@ -38,12 +46,15 @@ final class SesionAndroid {
                     hashes.add(sha256(firma.toByteArray()));
                 }
             }
-            ProviderInfo provider = contexto.getPackageManager().resolveContentProvider(
-                    paquete + SUFIJO, PackageManager.GET_META_DATA);
-            boolean protocolo = provider != null && provider.exported && provider.enabled
-                    && paquete.equals(provider.packageName)
-                    && "eu.sytue.nativo.SesionProveedor".equals(provider.name)
-                    && provider.metaData != null && provider.metaData.getInt(META_PROTOCOLO, 0) == 1;
+            boolean protocolo = false;
+            if (conProtocolo) {
+                ProviderInfo provider = contexto.getPackageManager().resolveContentProvider(
+                        paquete + SUFIJO, PackageManager.GET_META_DATA);
+                protocolo = provider != null && provider.exported && provider.enabled
+                        && paquete.equals(provider.packageName)
+                        && "eu.sytue.nativo.SesionProveedor".equals(provider.name)
+                        && provider.metaData != null && provider.metaData.getInt(META_PROTOCOLO, 0) == 1;
+            }
             return new SesionConfianza.Instalada(paquete, info.firstInstallTime,
                     info.applicationInfo.uid, hashes, protocolo);
         } catch (PackageManager.NameNotFoundException falta) {
@@ -52,14 +63,35 @@ final class SesionAndroid {
     }
 
     static SesionConfianza.Instalada elegido(Context contexto) {
+        long ahora = SystemClock.elapsedRealtime();
+        SesionConfianza.Instalada candidato;
+        long cuando;
+        synchronized (SesionAndroid.class) {
+            candidato = ultimoElegido;
+            cuando = ultimoEscaneoMs;
+        }
+        // Recheck the elected broker package live on every call; skip rescanning all
+        // sibling packages for a short window once a full scan succeeded.
+        if (candidato != null && ahora >= cuando && ahora - cuando < VENTANA_ESCANEO_MS) {
+            SesionConfianza.Instalada actual = instalada(contexto, candidato.paquete, false);
+            if (actual != null && actual.identidad().equals(candidato.identidad())
+                    && SesionConfianza.permite(actual.paquete, actual.firmantes)) {
+                return actual;
+            }
+        }
         List<SesionConfianza.Instalada> apps = new ArrayList<>();
         for (String paquete : SesionFirmas.PAQUETES.keySet()) {
-            SesionConfianza.Instalada app = instalada(contexto, paquete);
+            SesionConfianza.Instalada app = instalada(contexto, paquete, false);
             if (app != null) {
                 apps.add(app);
             }
         }
-        return SesionConfianza.elegir(apps);
+        SesionConfianza.Instalada elegido = SesionConfianza.elegir(apps);
+        synchronized (SesionAndroid.class) {
+            ultimoElegido = elegido;
+            ultimoEscaneoMs = ahora;
+        }
+        return elegido;
     }
 
     static String llamante(Context contexto, String nombreFramework) {
@@ -70,7 +102,7 @@ final class SesionAndroid {
         }
         List<SesionConfianza.Instalada> apps = new ArrayList<>();
         for (String paquete : paquetes) {
-            SesionConfianza.Instalada app = instalada(contexto, paquete);
+            SesionConfianza.Instalada app = instalada(contexto, paquete, false);
             if (app == null) {
                 throw new SecurityException("Missing session caller package");
             }
@@ -97,9 +129,18 @@ final class SesionAndroid {
         if (provider == null) {
             throw new IllegalStateException("Update the first installed Sytue application: " + elegido.paquete);
         }
-        SesionConfianza.Instalada actual = instalada(contexto, provider.packageName);
-        Collection<String> firmas = actual == null ? Collections.emptySet() : actual.firmantes;
-        if (!elegido.protocolo || !SesionConfianza.destino(elegido, provider.packageName, firmas)) {
+        boolean protocolo = provider.exported && provider.enabled
+                && elegido.paquete.equals(provider.packageName)
+                && "eu.sytue.nativo.SesionProveedor".equals(provider.name)
+                && provider.metaData != null && provider.metaData.getInt(META_PROTOCOLO, 0) == 1;
+        Collection<String> firmas;
+        if (elegido.paquete.equals(provider.packageName)) {
+            firmas = elegido.firmantes;
+        } else {
+            SesionConfianza.Instalada actual = instalada(contexto, provider.packageName, false);
+            firmas = actual == null ? Collections.emptySet() : actual.firmantes;
+        }
+        if (!protocolo || !SesionConfianza.destino(elegido, provider.packageName, firmas)) {
             throw new SecurityException("Session provider identity or protocol rejected");
         }
     }

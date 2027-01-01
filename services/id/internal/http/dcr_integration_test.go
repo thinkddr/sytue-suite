@@ -55,6 +55,7 @@ func (l *liveServer) memberSession(t *testing.T, email, orgID string, amr ...str
 }
 
 func TestDCR_RegisterAndCodeFlow(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -148,6 +149,7 @@ func TestDCR_RegisterAndCodeFlow(t *testing.T) {
 }
 
 func TestDCR_InvalidInitialToken(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	// Sin token → 401.
 	rr, _ := l.do(t, http.MethodPost, "/oauth2/register", "", map[string]any{

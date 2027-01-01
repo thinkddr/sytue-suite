@@ -696,6 +696,9 @@ func TestLaBarraEnsenyaLaQueSePone(t *testing.T) {
 }
 
 func TestLoQueSaleConDemasiadosNudosNoSeQueda(t *testing.T) {
+	if conRaza {
+		t.Skip("con -race los 4.000 nudos vectoriales corren sin instrumentar")
+	}
 	nudos := make([]float64, 0, 2*model.MaxNudosDeCurva)
 	for i := range model.MaxNudosDeCurva {
 		nudos = append(nudos, float64(i%400), float64(i%297))

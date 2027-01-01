@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/url"
 	"strings"
+	"sync"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -104,7 +105,7 @@ func configurarLlamadaCast(p *cast.App) {
 	p.AudioDe = func(micro string) llamada.Dispositivo { return altavoz.Sistema{Micro: micro} }
 }
 
-func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) {
+func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) func() {
 	p.PantallaEncendida = func(si bool) { sesion.PantallaEncendida(c.App, si) }
 	p.PiPMovil = sesion.ImagenEnImagen
 	sesion.AlSucesoPiP(func(que int) {
@@ -112,19 +113,66 @@ func configurarMovilCast(c *conjunto.Contexto, p *cast.App, view *castView) {
 			view.pip(que == sesion.PiPCerrada)
 		}
 	})
-	ui.AlEscribir = func(cnv fyne.Canvas) {
+	var (
+		mu       sync.Mutex
+		parar    chan struct{}
+		desmont  bool
+		anterior = ui.AlEscribir
+	)
+	gancho := func(cnv fyne.Canvas) {
 		if !c.Activa() {
+			if anterior != nil {
+				anterior(cnv)
+			}
 			return
 		}
-		go vigilarTecladoCast(c, p, cnv)
+		mu.Lock()
+		if desmont {
+			mu.Unlock()
+			return
+		}
+		if parar != nil {
+			close(parar)
+		}
+		ch := make(chan struct{})
+		parar = ch
+		mu.Unlock()
+		go vigilarTecladoCast(c, p, cnv, ch)
+	}
+	ui.AlEscribir = gancho
+	return func() {
+		mu.Lock()
+		desmont = true
+		if parar != nil {
+			close(parar)
+			parar = nil
+		}
+		mu.Unlock()
+		if ui.AlEscribir != nil {
+			ui.AlEscribir = anterior
+		}
 	}
 }
 
-func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas) {
+func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas, parar <-chan struct{}) {
+	medir := func() float32 {
+		res := make(chan float32, 1)
+		fyne.Do(func() { res <- ui.AltoTeclado(cnv) })
+		select {
+		case px := <-res:
+			return px
+		case <-parar:
+			return 0
+		}
+	}
 	antes := float32(-1)
 	for range 20 {
-		time.Sleep(100 * time.Millisecond)
-		px := ui.AltoTeclado(cnv)
+		select {
+		case <-parar:
+			return
+		case <-time.After(100 * time.Millisecond):
+		}
+		px := medir()
 		if px > 0 && px == antes {
 			fyne.Do(func() {
 				if c.Activa() {
@@ -136,12 +184,23 @@ func vigilarTecladoCast(c *conjunto.Contexto, p *cast.App, cnv fyne.Canvas) {
 		antes = px
 	}
 	for sesion.AltoTeclado() > 0 {
-		time.Sleep(300 * time.Millisecond)
+		select {
+		case <-parar:
+			return
+		case <-time.After(300 * time.Millisecond):
+		}
 	}
-	fyne.Do(func() { p.MostrarCampo(0) })
+	fyne.Do(func() {
+		select {
+		case <-parar:
+			return
+		default:
+			p.MostrarCampo(0)
+		}
+	})
 }
 
-func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifrado.Cuenta, movil bool, view *castView) {
+func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifrado.Cuenta, movil bool, view *castView) func() {
 	s, tr := c.Suite, c.Traductor
 	p.ConSesion = func() bool { return true }
 	p.Yo = func() string { return resources.PrivateStorageScope().Subject }
@@ -181,10 +240,12 @@ func configurarPresentadorCast(c *conjunto.Contexto, p *cast.App, resources cifr
 	}
 	configurarLlamadaCast(p)
 	if movil {
-		configurarMovilCast(c, p, view)
+		return configurarMovilCast(c, p, view)
 	}
+	return nil
 }
 
+//nolint:gocognit // Es el cuerpo de cmd/cast/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración de receptores y partirlo repartiría el orden de arranque.
 func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
 	movil := a.Driver().Device().IsMobile()
@@ -211,7 +272,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		teca.Pedir = p.PedirPoster
 		// Un póster que llega repinta la página: las tarjetas lo piden a la caché al pintarse.
 		teca.AlLlegar = view.poster(fyne.Do)
-		configurarPresentadorCast(c, p, resources, movil, view)
+		soltarMovil := configurarPresentadorCast(c, p, resources, movil, view)
 		// Soltar un vídeo encima de la ventana lo prepara para subir.
 		soltar.AlArrastrar(w, p.Arrastrando)
 		current = p
@@ -239,6 +300,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
+				if soltarMovil != nil {
+					soltarMovil()
+				}
 				wasCurrent := view.detach(teca)
 				if wasCurrent && current == p {
 					current = nil

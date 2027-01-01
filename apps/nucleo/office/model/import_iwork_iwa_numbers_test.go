@@ -115,6 +115,7 @@ func tablaIWAPrueba() []objPrueba {
 }
 
 func TestNumbersIWAConvierteLasCeldas(t *testing.T) {
+	t.Parallel()
 	objs := append([]objPrueba{
 		{1, tipoIWADocumento, pbR(1, 2)},
 		{2, tipoIWAHoja, append(append(pbS(1, "Cuentas"), pbR(2, 3)...), pbR(2, 4)...)},
@@ -169,6 +170,7 @@ func TestNumbersIWAConvierteLasCeldas(t *testing.T) {
 // Una celda que dice traer más de lo que mide, o una posición fuera del búfer, no rompe
 // la lectura: esa celda no sale y las demás sí.
 func TestNumbersIWACeldasRotas(t *testing.T) {
+	t.Parallel()
 	objs := []objPrueba{
 		{1, tipoIWADocumento, pbR(1, 2)},
 		{2, tipoIWAHoja, append(pbS(1, "H"), pbR(2, 3)...)},
@@ -195,6 +197,7 @@ func formaIWA(x, y, w, h float32) []byte {
 }
 
 func TestKeynoteIWAConvierteLasDiapositivas(t *testing.T) {
+	t.Parallel()
 	objs := append([]objPrueba{
 		{1, tipoIWADocumento, pbR(2, 2)},
 		{2, tipoIWAPresentacion, append(pbB(3, pbR(2, 3), pbR(2, 4)), pbB(4, pbF(1, 1024), pbF(2, 768))...)},
@@ -257,6 +260,7 @@ func TestKeynoteIWAConvierteLasDiapositivas(t *testing.T) {
 // El .key de Tika de 2018 (con Index.zip y sin vista previa) ya se convierte con sus
 // niveles de viñeta.
 func TestKeynoteIWADeTika(t *testing.T) {
+	t.Parallel()
 	raw := leerIWork(t, "testKeynote2018.key")
 	res, err := Import("charla.key", raw)
 	if err != nil {
@@ -275,6 +279,7 @@ func TestKeynoteIWADeTika(t *testing.T) {
 }
 
 func TestKeynoteIWAConImagenesYNodoRaiz(t *testing.T) {
+	t.Parallel()
 	objs := []objPrueba{
 		{1, tipoIWADocumento, pbR(2, 2)},
 		// Árbol con nodo raíz en el campo 1 e hijos en el campo 1 de cada nodo (Keynote 6).
@@ -316,6 +321,7 @@ func TestKeynoteIWAConImagenesYNodoRaiz(t *testing.T) {
 // Una hoja que, convertida, no cabe en un documento no es un error: se abre como lo que no
 // se convierte, con el aviso y la vista previa.
 func TestNumbersIWAQueNoCabeAbreLaVistaPrevia(t *testing.T) {
+	t.Parallel()
 	// 1024 filas × 10 columnas que apuntan todas a la misma celda de 100 letras.
 	celda := celdaV5(3, 0x8, u32le(1))
 	pos := make([]byte, 0, 20)
@@ -355,6 +361,7 @@ func TestNumbersIWAQueNoCabeAbreLaVistaPrevia(t *testing.T) {
 //   - un gráfico IWA (5000) con título, etiquetas y rejilla de valores se convierte en hoja
 //     de .numbers, tabla en .pages y caja de tabla en .key sin aviso de conversión parcial.
 func TestNumbersIWATablaDinamicaV3CombinadasYGrafico(t *testing.T) {
+	t.Parallel()
 	// Celda v3 cadena (tipo=3 en c[2], bandera 0x10 en c[4]): clave 1 en offset 12.
 	v3Cadena := append([]byte{3, 0, 3, 0, 0x10, 0, 0, 0, 0, 0, 0, 0}, u32le(1)...)
 	// Celda v3 número (tipo=2 en c[2]) con estilo de celda (flags & 0x2 en offset 12), número (flags & 0x20 en offset 16) y formato en flags2 (byte 10 = 1, en offset 24).

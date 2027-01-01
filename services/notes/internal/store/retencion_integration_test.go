@@ -57,6 +57,7 @@ func enPapeleraDesde(t *testing.T, h *pgtest.Harness, id string, hace time.Durat
 
 // La purga respeta el plazo: lo reciente se queda.
 func TestLaPurgaRespetaLaRetencion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -101,6 +102,7 @@ func TestLaPurgaRespetaLaRetencion(t *testing.T) {
 // mantenimiento de la 0005, este DELETE afecta a cero filas y el worker informa
 // de éxito eternamente mientras la papelera crece.
 func TestLaPurgaAlcanzaATodasLasOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 
@@ -133,6 +135,7 @@ func TestLaPurgaAlcanzaATodasLasOrganizaciones(t *testing.T) {
 // Con la retención apagada no se borra nada, que es el interruptor para quien
 // deba conservarlo todo.
 func TestRetencionCeroNoPurgaNada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

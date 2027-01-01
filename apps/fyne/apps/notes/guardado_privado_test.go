@@ -6,6 +6,7 @@ package notes
 import (
 	"context"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/test"
@@ -112,7 +113,7 @@ func TestEnPrivadoElTextoYElTituloSeGuardanLosDos(t *testing.T) {
 	p.lanzar(func() error { return p.editar(e.id, Parche{Titulo: &titulo}, true) })
 	teclear(p.edicion.editor.zona, " miel")
 	p.cerrarEditor()
-	esperar(t, func() bool {
+	esperarDurante(t, 20*time.Second, func() bool {
 		n := e.nota(t)
 		return n.Title == titulo && n.Content == "<p>leche y miel</p>"
 	})

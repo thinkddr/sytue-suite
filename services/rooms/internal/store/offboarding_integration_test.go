@@ -27,6 +27,7 @@ import (
 // TestRemoveTeamMemberRevokesPrivateChannelAccess: bob es miembro del team y del
 // canal PRIVADO; al quitarlo del team pierde lectura, escritura y listado.
 func TestRemoveTeamMemberRevokesPrivateChannelAccess(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

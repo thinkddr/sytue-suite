@@ -46,6 +46,7 @@ func hojaSegmentada(t *testing.T) sheetData {
 // TestLasSegmentacionesSalenEnElPapel: cada tarjeta con su campo, sus valores y lo elegido, y lo que
 // dicen, para quien no las ve.
 func TestLasSegmentacionesSalenEnElPapel(t *testing.T) {
+	t.Parallel()
 	sd := hojaSegmentada(t)
 	m := &sheetModel{Sheets: []sheetData{sd}}
 	l := nuevoLibroImpreso(m, "es", pdfdoc.Nuevo(pdfdoc.Opciones{}))
@@ -84,6 +85,7 @@ func TestLasSegmentacionesSalenEnElPapel(t *testing.T) {
 // TestLasSegmentacionesSinNadaQueEnsenar no salen: su filtro no cubre la columna, su tabla se borró, su
 // columna está en blanco o no tiene fechas.
 func TestLasSegmentacionesSinNadaQueEnsenar(t *testing.T) {
+	t.Parallel()
 	sd := hojaSegmentada(t)
 	sd.Slicers = []sheetSlicer{{Col: 7}, {Col: 0, Pivot: "Otra"}, {Col: 0, Dates: "years"}, {Col: 9, Pivot: "Resumen"}, {Col: -1, Pivot: "Resumen"}}
 	m := &sheetModel{Sheets: []sheetData{sd}}
@@ -100,6 +102,7 @@ func TestLasSegmentacionesSinNadaQueEnsenar(t *testing.T) {
 
 // TestLaListaLargaSaleRecortada como en la hoja, sin pasar de su alto y con la cuenta entera.
 func TestLaListaLargaSaleRecortada(t *testing.T) {
+	t.Parallel()
 	sd := sheetData{Name: "L", Cells: map[string]string{"A1": "Código"}, AutoFilter: &sheetAutoFilter{}, Slicers: []sheetSlicer{{}}}
 	for i := range 40 {
 		sd.Cells["A"+strconv.Itoa(i+2)] = "Código número " + strconv.Itoa(i+1) + " con un nombre que no cabe"

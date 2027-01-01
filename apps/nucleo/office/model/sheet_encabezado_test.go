@@ -29,6 +29,7 @@ func encabezadoDePrueba() *analisis.EncabezadoHoja {
 // TestElEncabezadoSaleEnCadaPagina: la primera de la hoja lleva el suyo, las pares el suyo y las
 // demás el de todas; no son contenido del documento, y guardar dos veces no los repite.
 func TestElEncabezadoSaleEnCadaPagina(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(9, 3)
 	sd.Print = &impresionHoja{analisis.Impresion{RowBreaks: []int{4, 7}, HeaderFooter: encabezadoDePrueba()}}
 	otra := tablaLarga(2, 2)
@@ -67,6 +68,7 @@ func TestElEncabezadoSaleEnCadaPagina(t *testing.T) {
 
 // TestElEncabezadoEnLosFicheros: los elementos de Excel y de ODF, con sus campos y sus estilos.
 func TestElEncabezadoEnLosFicheros(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(3, 3)
 	sd.Print = &impresionHoja{analisis.Impresion{RowBreaks: []int{3}, HeaderFooter: encabezadoDePrueba()}}
 	raw, _ := json.Marshal(sheetModel{Sheets: []sheetData{sd}})
@@ -96,6 +98,7 @@ func TestElEncabezadoEnLosFicheros(t *testing.T) {
 // TestLosEncabezadosDeOtrosProgramas: lo que escriben Excel y Calc, con lo que no se lleva fuera; y
 // los que Calc pone solo en una hoja nueva son los de serie.
 func TestLosEncabezadosDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	const xmlns = `xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"`
 	xlsx := func(hf string) []byte {
 		return zipStore(t, map[string]string{

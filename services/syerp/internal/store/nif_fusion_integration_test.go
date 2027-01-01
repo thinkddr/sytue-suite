@@ -19,6 +19,7 @@ import (
 // cambia una y no la otra, la fusión juzgaría distinto de lo que dice la prueba
 // unitaria, y un falso «igual» borra el perfil fiscal del origen.
 func TestNIFComparableEnSQLEsElDeGo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	casos := []struct{ nif, pais string }{
 		{"B12345678", "ES"},

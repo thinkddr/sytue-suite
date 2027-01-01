@@ -10,6 +10,7 @@ import "testing"
 // escritorio tienen que desplazar igual la misma fórmula, o un libro pegado en uno
 // calcula otra cosa abierto en el otro.
 func TestShiftRefsEsElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		formula string
 		dc, dr  int

@@ -73,6 +73,7 @@ func igualDiapositiva(t *testing.T, queda string, quiero, sale slideT) {
 
 // Lo que tiene equivalente en PowerPoint va y vuelve entero: ni un campo se pierde ni aparece otro.
 func TestDiaposFuncionesVanYVuelvenEnPptx(t *testing.T) {
+	t.Parallel()
 	quiero := presentacionConTodo()
 	datos := exportarPptx(t, jsonDe(t, quiero))
 	got := reimportar(t, "todo.pptx", datos)
@@ -125,6 +126,7 @@ func paqueteEntero(t *testing.T, datos []byte) {
 
 // En .odp vuelve lo mismo, salvo lo que ODF no sabe decir, que se enumera aquí.
 func TestDiaposFuncionesVanYVuelvenEnOdp(t *testing.T) {
+	t.Parallel()
 	quiero := presentacionConTodo()
 	got := reimportar(t, "todo.odp", exportarOdp(t, jsonDe(t, quiero)))
 	redondas := func(m slidesModel) { // ODF va en milésimas de cm
@@ -152,6 +154,7 @@ func TestDiaposFuncionesVanYVuelvenEnOdp(t *testing.T) {
 // Una tabla sale como tabla de PowerPoint, con sus celdas combinadas, sus colores, su alineación y
 // el ancho de sus columnas.
 func TestDiaposTablaVaYVuelve(t *testing.T) {
+	t.Parallel()
 	html := `<table><tbody><tr><th style="width:30%;background-color:#2563EB">Concepto</th><th colspan="2" style="background-color:#2563EB">Importe</th></tr>` +
 		`<tr><td rowspan="2" style="vertical-align:middle">Luz</td><td>1</td><td>2</td></tr><tr><td>3</td><td style="background-color:#FED7AA">4</td></tr></tbody></table>`
 	m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{{ID: "t", X: 10, Y: 10, W: 60, H: 40, Kind: "text", HTML: html, Link: "https://sytue.eu/"}}}}}
@@ -184,6 +187,7 @@ func TestDiaposTablaVaYVuelve(t *testing.T) {
 // Las columnas de una tabla de .odp miden lo que en el lienzo, también en el fichero, y la que viene con
 // todas iguales no dice ancho.
 func TestDiaposAnchosDeColumnaEnODP(t *testing.T) {
+	t.Parallel()
 	caja := func(primera, segunda string) string {
 		return `<table><tbody><tr><td` + primera + `>a</td><td` + segunda + `>b</td><td>c</td></tr><tr><td>1</td><td>2</td><td>3</td></tr></tbody></table>`
 	}
@@ -211,6 +215,7 @@ func TestDiaposAnchosDeColumnaEnODP(t *testing.T) {
 // Un enlace que no es una web ni un correo no sale en el fichero, y el de un fichero ajeno no
 // entra.
 func TestDiaposEnlaceHostilNoViaja(t *testing.T) {
+	t.Parallel()
 	malos := []string{"javascript:alert(1)", "file:///etc/passwd", "sytue://admin", "data:text/html,x", "//ejemplo.eu", "ftp://ejemplo.eu"}
 	for _, malo := range malos {
 		m := slidesModel{Slides: []slideT{{ID: "s1", Boxes: []slideBox{{ID: "a", X: 1, Y: 1, W: 20, H: 20, Kind: "text", HTML: "<p>x</p>", Link: malo}}}}}
@@ -243,6 +248,7 @@ func TestDiaposEnlaceHostilNoViaja(t *testing.T) {
 // Lo que no dice nada nuevo se escribe igual que antes, byte a byte: ni un campo a su valor de
 // serie ni uno que no vale cambia el fichero.
 func TestDiaposSinNadaNuevoSaleIgual(t *testing.T) {
+	t.Parallel()
 	limpia := slidesModel{Slides: []slideT{{ID: "s1", Transition: "fade", Boxes: []slideBox{
 		{ID: "a", X: 1, Y: 1, W: 20, H: 20, Kind: "text", HTML: "<p>x</p>", Anims: []slideAnim{{Type: "fade", Order: 1}}},
 		{ID: "b", X: 30, Y: 1, W: 20, H: 20, Kind: "shape", Shape: "rect"},
@@ -272,6 +278,7 @@ func TestDiaposSinNadaNuevoSaleIgual(t *testing.T) {
 
 // El gráfico de otro programa que el editor no sabe pintar entra como tabla, con todos sus datos.
 func TestDiaposGraficoAjenoEntraSinPerderDatos(t *testing.T) {
+	t.Parallel()
 	m := presentacionConTodo()
 	partes := zipParts(t, exportarPptx(t, jsonDe(t, m)))
 	cambia := func(de, a string) slideBox {
@@ -295,6 +302,7 @@ func TestDiaposGraficoAjenoEntraSinPerderDatos(t *testing.T) {
 // Lo nuevo de una diapositiva o de una caja bloqueada no lo cambia quien no puede, y en las demás
 // se guarda sin estorbo.
 func TestDiaposLoNuevoRespetaLaProteccion(t *testing.T) {
+	t.Parallel()
 	const extra = `,"theme":"carbon","master":{"boxes":[{"id":"m1","content":"logo"}]}`
 	s := presentacionProtegida(t)
 	conCampo := func(id, campo string) string {
@@ -325,6 +333,7 @@ func TestDiaposLoNuevoRespetaLaProteccion(t *testing.T) {
 
 // Cada transición del editor vuelve igual de los dos formatos, también con su duración propia.
 func TestDiaposTransicionesIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := append(slices.Sorted(maps.Keys(efectosPptx)), "morph")
 	m := slidesModel{}
 	for i, tr := range quiero {
@@ -356,6 +365,7 @@ func TestDiaposTransicionesIdaYVuelta(t *testing.T) {
 
 // Las ocultas salían a la vista de todos en PowerPoint, y las secciones no existían.
 func TestDiaposOcultasYSeccionesIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	caja := []slideBox{{ID: "b", X: 5, Y: 5, W: 90, H: 20, Kind: "text", HTML: "<p>x</p>"}}
 	m := slidesModel{Slides: []slideT{
 		{ID: "a", Boxes: caja, Section: `Inicio & "cierre"`},

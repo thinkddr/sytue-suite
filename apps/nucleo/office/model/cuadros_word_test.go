@@ -27,6 +27,7 @@ func cuadroDeWord(spPr, estilo, bodyPr string) string {
 }
 
 func TestLosCuadrosDeWordEntranConSuBordeYSuFondo(t *testing.T) {
+	t.Parallel()
 	const sitio = `float:right;width:240px;margin-left:12px;margin-bottom:4.8px;`
 	estilo := `<wps:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="lt1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="dk1"/></a:fontRef></wps:style>`
 	for _, c := range []struct{ que, spPr, estilo, bodyPr, css string }{
@@ -57,6 +58,7 @@ func TestLosCuadrosDeWordEntranConSuBordeYSuFondo(t *testing.T) {
 
 // Una forma de VML que no dice nada tiene borde y fondo; en línea, el cuadro va en su renglón.
 func TestLosCuadrosDeVMLYLosEnLinea(t *testing.T) {
+	t.Parallel()
 	vml := func(atributos, dentro string) string {
 		return `<w:p><w:r><w:pict xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w10="urn:schemas-microsoft-com:office:word">` +
 			`<v:shape style="position:absolute;margin-left:0;margin-top:0;width:180pt;height:60pt" ` + atributos + `>` + dentro +
@@ -77,6 +79,7 @@ func TestLosCuadrosDeVMLYLosEnLinea(t *testing.T) {
 
 // El cuadro que solo lleva una tabla sale como uno de Word, menos con lo que Word no admite dentro de él.
 func TestElCuadroDeUnaTablaEsUnoDeWord(t *testing.T) {
+	t.Parallel()
 	exportar := func(html string) string {
 		salida, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", html), FormatOOXML)
 		if err != nil {

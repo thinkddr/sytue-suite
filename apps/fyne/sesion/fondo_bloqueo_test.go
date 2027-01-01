@@ -9,6 +9,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -288,20 +289,25 @@ func telefonoIlegible(t *testing.T, e *EscenaDePrueba, sinEpoca bool) (desbloque
 		return auth.Tokens{}, errors.New("errSecInteractionNotAllowed")
 	}
 	e.Bloquear(true)
-	return func() {
-		cargarAlmacen = antes
-		for f, crudo := range guardados {
-			ruta := filepath.Join(dir, f)
-			if err := os.RemoveAll(ruta); err != nil {
-				t.Fatal(err)
+	var una sync.Once
+	desbloquear = func() {
+		una.Do(func() {
+			cargarAlmacen = antes
+			for f, crudo := range guardados {
+				ruta := filepath.Join(dir, f)
+				if err := os.RemoveAll(ruta); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(ruta, crudo, 0o600); err != nil {
+					t.Fatal(err)
+				}
 			}
-			if err := os.WriteFile(ruta, crudo, 0o600); err != nil {
-				t.Fatal(err)
-			}
-		}
-		llavero.empezar(nil)
-		e.Bloquear(false)
+			llavero.empezar(nil)
+			e.Bloquear(false)
+		})
 	}
+	t.Cleanup(desbloquear)
+	return desbloquear
 }
 
 // TestLanzadaEnFrioBloqueadaNoBorraLosWidgets es el lanzamiento en frío que iOS hace

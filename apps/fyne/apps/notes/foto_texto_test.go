@@ -95,9 +95,19 @@ func TestUnaFotoDelTelefonoEntraEnElTexto(t *testing.T) {
 func TestUnGIFNoSeQuedaQuieto(t *testing.T) {
 	p, _ := pantallaConServicio(t, nil, notaTexto("a", "Obra", ""))
 	var b bytes.Buffer
-	if err := gif.Encode(&b, ruido(3000, 2200, false), nil); err != nil {
+	if err := gif.Encode(&b, ruido(16, 16, false), nil); err != nil {
 		t.Fatal(err)
 	}
+	// Bloque de comentario GIF89a (0x21 0xFE) antes del terminador (0x3B): GIF válido
+	// que excede MaxDatosNota sin cuantizar 6,6 MP de ruido aleatorio.
+	b.Truncate(b.Len() - 1)
+	b.Write([]byte{0x21, 0xFE})
+	bloque := bytes.Repeat([]byte{'g'}, 255)
+	for ocupaAdjunto(int64(b.Len()+2)) <= MaxDatosNota {
+		b.WriteByte(255)
+		b.Write(bloque)
+	}
+	b.Write([]byte{0x00, 0x3B})
 	if ocupaAdjunto(int64(b.Len())) <= MaxDatosNota {
 		t.Fatalf("la prueba quiere un GIF que no quepa: %d", b.Len())
 	}

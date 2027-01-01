@@ -43,6 +43,8 @@ type almacenPhotos struct {
 	galeriaCifrada func(context.Context, bool) (*api.Drive, error)
 	// alFrente dice si Photos es la sección que se ve; nil, siempre.
 	alFrente func() bool
+	// alCambiarCopia avisa al bucle residente (si lo hay) de cambios en la copia.
+	alCambiarCopia func(photos.AjustesCopia)
 }
 
 // asistente es Sytue AI para describir fotos; nil, no se ofrece. Con repositorio todas son
@@ -109,14 +111,19 @@ func newPhotosPresenter(application fyne.App, window fyne.Window, suite *sesion.
 	if ruta, err := photos.RutaRegistroCopia(); err == nil {
 		presenter.Copia = photos.CopiaDe(presenter.Galeria, ruta)
 	}
-	presenter.FondoDisponible = runtime.GOOS == "android" || runtime.GOOS == "ios"
+	presenter.FondoDisponible = suite.TareaEnFondoDisponible()
 	switch runtime.GOOS {
 	case "darwin":
 		presenter.DestinoGaleria = photos.GaleriaFotos
 	case "windows", "linux":
 		presenter.DestinoGaleria = photos.GaleriaImagenes
 	}
-	presenter.AlCambiarCopia = func(aj photos.AjustesCopia) { suite.ProgramarTareaEnFondo(aj.Activa, aj.ConDatos) }
+	presenter.AlCambiarCopia = func(aj photos.AjustesCopia) {
+		suite.ProgramarTareaEnFondo(aj.Activa, aj.ConDatos)
+		if almacen.alCambiarCopia != nil {
+			almacen.alCambiarCopia(aj)
+		}
+	}
 	presenter.SeguirEnFondo = sistema.SeguirEnFondo
 	presenter.PausaEnFondo = runtime.GOOS == "ios"
 	presenter.CambiarSesion(almacen.identity.Issuer + "\x00" + almacen.identity.Subject + "\x00" + almacen.identity.Organization)
@@ -195,6 +202,23 @@ func clientesPhotos(photosURL, driveURL string, escrituras *http.Client, almacen
 
 func (h *photosStorage) OpenDriveFile(ctx context.Context, opening api.Apertura) error {
 	current := h.presenter.Load()
+	if (current == nil || current.resources == nil) && h.suite != nil && h.suite.Estado().Dentro() {
+		h.montadoMu.Lock()
+		ch, cerrada := h.montadoCh, h.cerradoCh
+		h.montadoMu.Unlock()
+		if current = h.presenter.Load(); current == nil || current.resources == nil {
+			if ch != nil {
+				select {
+				case <-ch:
+					current = h.presenter.Load()
+				case <-cerrada:
+					return context.Canceled
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+	}
 	if current == nil || current.resources == nil {
 		return privatePhotos.ErrNotReady
 	}

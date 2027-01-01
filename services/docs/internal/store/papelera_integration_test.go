@@ -20,6 +20,7 @@ import (
 // TestPapeleraSincronizadaConDrive: el estado del fichero de Drive se aplica al
 // documento de su dueño nacido de él, y a ningún otro; dos veces es lo mismo que una.
 func TestPapeleraSincronizadaConDrive(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	const fichero = "3f1d0c6e-0e0a-4c8e-9d58-2c1a4b6f7e90"
@@ -110,6 +111,7 @@ func TestPapeleraSincronizadaConDrive(t *testing.T) {
 // restaurado mientras tanto; y la reconciliación deja fuera el fichero que es hogar
 // de otro documento vivo.
 func TestPapeleraCaducadaYReconciliacion(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	if _, err := st.ResolveAppRole(context.Background()); err != nil {

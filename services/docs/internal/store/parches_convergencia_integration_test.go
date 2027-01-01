@@ -38,6 +38,7 @@ func registroDe(t *testing.T, st *domain.State) string {
 //  3. el resultado es el de aplicar el log en orden de seq (el orden lo pone el servidor);
 //  4. todos los clientes, tras replay desordenado y con duplicados, ven lo mismo que el servidor.
 func TestConvergenciaDeParchesConNClientes(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	svc := domain.NewService(st)
 	ctx := tenantCtx("acme")

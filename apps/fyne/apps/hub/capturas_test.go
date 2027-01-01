@@ -78,13 +78,13 @@ func TestCapturasDeLaPortada(t *testing.T) {
 			hoja := ancho
 			l.Resize(fyne.NewSize(hoja, r.alto(hoja)))
 			w.Resize(fyne.NewSize(hoja, r.alto(hoja)))
-			guardar(t, w.Canvas().Capture(), nombre("inicio"))
+			capturarCanvas(t, w, nombre("inicio"))
 			w.Resize(fyne.NewSize(hoja, 800))
 			l.personalizar()
-			guardar(t, w.Canvas().Capture(), nombre("personalizar"))
+			capturarCanvas(t, w, nombre("personalizar"))
 			w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
 			l.elegirRelojes()
-			guardar(t, w.Canvas().Capture(), nombre("relojes"))
+			capturarCanvas(t, w, nombre("relojes"))
 			w.Canvas().Overlays().Top().(interface{ Descartar() }).Descartar()
 			vista := NuevaVista(l.T, nil, l.Ahora)
 			vista.lanzador.Apps = l.Apps
@@ -96,7 +96,7 @@ func TestCapturasDeLaPortada(t *testing.T) {
 				p.Escribir(q)
 				time.Sleep(300 * time.Millisecond)
 				fyne.DoAndWait(func() {})
-				guardar(t, w.Canvas().Capture(), nombre(que))
+				capturarCanvas(t, w, nombre(que))
 				p.Cerrar()
 			}
 			for que, p := range pantallasLlenas(t) {
@@ -106,7 +106,7 @@ func TestCapturasDeLaPortada(t *testing.T) {
 				alto := max(p.MinSize().Height, 500)
 				p.Resize(fyne.NewSize(hoja, alto))
 				w.Resize(fyne.NewSize(hoja, alto))
-				guardar(t, w.Canvas().Capture(), nombre(que))
+				capturarCanvas(t, w, nombre(que))
 			}
 		}
 	}

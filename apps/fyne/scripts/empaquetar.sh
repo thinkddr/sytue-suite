@@ -754,6 +754,7 @@ incorporar_ia_apple() { # <.app> <identidad>
   mkdir -p "$1/Frameworks"
   rm -rf "$1/Frameworks/SytueIA.framework"
   cp -R "$fw" "$1/Frameworks/"
+  chmod -R u+rwX,go+rX "$1/Frameworks/SytueIA.framework"
   codesign -f -s "$2" "$1/Frameworks/SytueIA.framework"
 }
 
@@ -1230,12 +1231,16 @@ tipo_mime() { # <extensión> -> tipo MIME
   gif) printf 'image/gif' ;;
   webp) printf 'image/webp' ;;
   avif) printf 'image/avif' ;;
+  bmp) printf 'image/bmp' ;;
   heic) printf 'image/heic' ;;
+  heif) printf 'image/heif' ;;
+  tiff | tif) printf 'image/tiff' ;;
   webm) printf 'video/webm' ;;
   mkv) printf 'video/x-matroska' ;;
   mp4) printf 'video/mp4' ;;
   m4v) printf 'video/x-m4v' ;;
   mov) printf 'video/quicktime' ;;
+  3gp) printf 'video/3gpp' ;;
   avi) printf 'video/x-msvideo' ;;
   enex) printf 'application/enex+xml' ;;
   onex) printf 'application/onenote' ;;
@@ -1287,12 +1292,16 @@ uti_de() { # <extensión> -> UTI
   gif) printf 'com.compuserve.gif' ;;
   webp) printf 'org.webmproject.webp' ;;
   avif) printf 'public.avif' ;;
+  bmp) printf 'com.microsoft.bmp' ;;
   heic) printf 'public.heic' ;;
+  heif) printf 'public.heif' ;;
+  tiff | tif) printf 'public.tiff' ;;
   webm) printf 'org.webmproject.webm' ;;
   mkv) printf 'org.matroska.mkv' ;;
   mp4) printf 'public.mpeg-4' ;;
   m4v) printf 'com.apple.m4v-video' ;;
   mov) printf 'com.apple.quicktime-movie' ;;
+  3gp) printf 'public.3gpp' ;;
   avi) printf 'public.avi' ;;
   enex) printf 'com.evernote.enex' ;;
   onex) printf 'com.microsoft.onenote.onex' ;;
@@ -1708,10 +1717,14 @@ tipos_de() { # <dir de la app> -> un tipo MIME por línea
 # defecto (`escritorio.Predeterminada`). El documento llega por el Apple Event
 # `kAEOpenDocuments`, que atiende el fork de Fyne. Una orden de PlistBuddy por línea.
 plist_documentos() { # <dir de la app>
-  local ext uti mime rol rango i=0 j=0
-  for ext in $(extensiones_de "$1"); do
+  local ext uti mime rol rango i=0 j=0 k=0 vistos=" " exts="" e idx
+  local todas
+  todas="$(extensiones_de "$1")"
+  for ext in $todas; do
     uti="$(uti_de "$ext")" || return 1
     mime="$(tipo_mime "$ext")" || return 1
+    case "$vistos" in *" $uti "*) continue ;; esac
+    vistos="$vistos$uti "
     # Los de iWork se abren convertidos y nunca se guardan en su formato: la app los LEE
     # y no se queda con ellos en un Mac que tenga Pages, Numbers o Keynote. Los libros con
     # macros, igual: se abren sin ellas y como copia aparte.
@@ -1727,18 +1740,52 @@ plist_documentos() { # <dir de la app>
     printf 'Add :CFBundleDocumentTypes:%d:LSItemContentTypes array\n' "$i"
     printf 'Add :CFBundleDocumentTypes:%d:LSItemContentTypes:0 string %s\n' "$i" "$uti"
     i=$((i + 1))
-    [ "$uti" != com.adobe.pdf ] || continue
-    [ "$j" -gt 0 ] || printf 'Add :UTImportedTypeDeclarations array\n'
-    printf 'Add :UTImportedTypeDeclarations:%d dict\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$j" "$uti"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.data\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$j"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:0 string %s\n' "$j" "$ext"
-    printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$j" "$mime"
-    j=$((j + 1))
+    # Los UTI propios del sistema (public.*, com.apple.*, com.adobe.pdf, com.compuserve.gif)
+    # ya están definidos por macOS/iOS y no se redeclaran como importados.
+    case "$uti" in
+    public.* | com.apple.* | com.adobe.pdf | com.compuserve.gif) continue ;;
+    esac
+    # Todas las extensiones de esta app que comparten este mismo UTI (p. ej. md + markdown).
+    exts=""
+    for e in $todas; do
+      [ "$(uti_de "$e")" = "$uti" ] && exts="$exts $e"
+    done
+    case "$uti" in
+    eu.sytue.office.*)
+      [ "$k" -gt 0 ] || printf 'Add :UTExportedTypeDeclarations array\n'
+      printf 'Add :UTExportedTypeDeclarations:%d dict\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$k" "$uti"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.zip-archive\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$k"
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$k"
+      idx=0
+      for e in $exts; do
+        printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:%d string %s\n' "$k" "$idx" "$e"
+        idx=$((idx + 1))
+      done
+      printf 'Add :UTExportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$k" "$mime"
+      k=$((k + 1))
+      ;;
+    *)
+      [ "$j" -gt 0 ] || printf 'Add :UTImportedTypeDeclarations array\n'
+      printf 'Add :UTImportedTypeDeclarations:%d dict\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeIdentifier string %s\n' "$j" "$uti"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo array\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:0 string public.data\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeConformsTo:1 string public.composite-content\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification dict\n' "$j"
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension array\n' "$j"
+      idx=0
+      for e in $exts; do
+        printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.filename-extension:%d string %s\n' "$j" "$idx" "$e"
+        idx=$((idx + 1))
+      done
+      printf 'Add :UTImportedTypeDeclarations:%d:UTTypeTagSpecification:public.mime-type string %s\n' "$j" "$mime"
+      j=$((j + 1))
+      ;;
+    esac
   done
 }
 
@@ -2077,6 +2124,16 @@ receptor_avisos() { # <si|""> -> <receiver>
     return 0
   fi
   printf '>\n\t\t<intent-filter>\n\t\t\t<action android:name="android.intent.action.BOOT_COMPLETED" />\n'
+  printf '\t\t\t<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n\t\t</intent-filter>\n\t</receiver>'
+}
+
+# La copia en segundo plano (TareaFondo): al encender el teléfono o al actualizar la app,
+# Android descarta el disparador de MediaStore (no admite setPersisted); este receptor lo
+# vuelve a armar sin tener que abrir Sytue Photos.
+receptor_tarea_fondo() { # <si|""> -> <receiver> o nada
+  [ -n "$1" ] || return 0
+  printf '\n\t<receiver android:name="eu.sytue.nativo.TareaFondo$Reinicio"\n\t\tandroid:exported="false">\n'
+  printf '\t\t<intent-filter>\n\t\t\t<action android:name="android.intent.action.BOOT_COMPLETED" />\n'
   printf '\t\t\t<action android:name="android.intent.action.MY_PACKAGE_REPLACED" />\n\t\t</intent-filter>\n\t</receiver>'
 }
 
@@ -2893,7 +2950,10 @@ else
   for t in "$FYNE"/"$ARBOL"/*/FyneApp.toml; do
     [ -f "$t" ] || continue
     nombre_dir="$(basename "$(dirname "$t")")"
-    if [ "$nombre_dir" = demo ] && { [ "$plataforma" = android ] || [ -n "$tienda_escritorio" ]; }; then continue; fi
+    if [ "$nombre_dir" = demo ] && [ -n "$tienda_apple" ]; then continue; fi
+    case "$plataforma" in
+    android | ios | iossimulator) [ "$(metadato "$(dirname "$t")" movil)" != no ] || continue ;;
+    esac
     case "$dentro" in *" $nombre_dir "*) continue ;; esac
     apps+=("$nombre_dir")
   done
@@ -3267,6 +3327,7 @@ plist_apple() { # <macos|ios|iossimulator> <dir de la app> <Info.plist> <carpeta
   if [ -n "$documentos" ]; then
     /usr/libexec/PlistBuddy -c "Delete :CFBundleDocumentTypes" "$plist" >/dev/null 2>&1 || true
     /usr/libexec/PlistBuddy -c "Delete :UTImportedTypeDeclarations" "$plist" >/dev/null 2>&1 || true
+    /usr/libexec/PlistBuddy -c "Delete :UTExportedTypeDeclarations" "$plist" >/dev/null 2>&1 || true
     while IFS= read -r o; do /usr/libexec/PlistBuddy -c "$o" "$plist"; done <<<"$documentos"
   fi
   # `Set` falla si la clave no existe, y el plist de iOS no las trae.
@@ -3909,6 +3970,17 @@ for app in "${apps[@]}"; do
     # anterior a `<queries>`). El manifiesto completo con `<queries>`, SesionProveedor y
     # SesionDesbloqueo va a `$ESCENARIO/android-$app.xml`, que `apk_a_aab` enlaza después
     # con el `aapt2 link --manifest` real (API 36).
+    permisos_extra_xml=""
+    for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do
+      case "$p" in
+      android.permission.SCHEDULE_EXACT_ALARM | android.permission.READ_EXTERNAL_STORAGE)
+        permisos_extra_xml="${permisos_extra_xml}"$'\n\t'"<uses-permission android:name=\"$p\" android:maxSdkVersion=\"32\" />"
+        ;;
+      *)
+        permisos_extra_xml="${permisos_extra_xml}"$'\n\t'"<uses-permission android:name=\"$p\" />"
+        ;;
+      esac
+    done
     manifiesto_android() { # <queries> <components>
       cat <<XML
 <?xml version="1.0" encoding="utf-8"?>
@@ -3918,7 +3990,7 @@ for app in "${apps[@]}"; do
 	android:versionName="$version">
 
 	<uses-permission android:name="android.permission.INTERNET" />
-	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$(for p in ${permisos_extra[@]+"${permisos_extra[@]}"}; do printf '\n\t<uses-permission android:name="%s"%s />' "$p" "$([ "$p" != android.permission.SCHEDULE_EXACT_ALARM ] || printf ' android:maxSdkVersion="32"')"; done)$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
+	<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />$permisos_extra_xml$([ "$llamadas" != si ] || printf '\n\t<uses-feature android:name="android.hardware.camera" android:required="false" />\n\t<uses-feature android:name="android.hardware.microphone" android:required="false" />')
 ${1:+
 $1}
 	<application android:label="$nombre_icono" android:debuggable="false">
@@ -3946,7 +4018,7 @@ $1}
 	<provider android:name="eu.sytue.nativo.Captura"
 		android:authorities="$appid.sytue.captura"
 		android:exported="false"
-		android:grantUriPermissions="true" />$(servicio_de_avisos "$servicio_avisos")$(proveedor_documentos "$appid" "$documentos")$([ "$llamadas" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.PantallaServicio" android:exported="false" />')$([ "$tarea_fondo" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.TareaFondo" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />')${2:+
+		android:grantUriPermissions="true" />$(servicio_de_avisos "$servicio_avisos")$(proveedor_documentos "$appid" "$documentos")$([ "$llamadas" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.PantallaServicio" android:exported="false" />')$([ "$tarea_fondo" != si ] || printf '\n\t<service android:name="eu.sytue.nativo.TareaFondo" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false" />')$(receptor_tarea_fondo "$tarea_fondo")${2:+
 $2}
 	</application>
 </manifest>
@@ -4214,10 +4286,16 @@ XML
       cp "$dir/Icon.png" "$raiz_t/share/icons/hicolor/512x512/apps/$appid.png"
       cp "$dir/Icon.png" "$raiz_t/share/pixmaps/$appid.png"
       metainfo="$FYNE/linux/metainfo/$appid.metainfo.xml"
-      [ ! -f "$metainfo" ] || cp "$metainfo" "$raiz_t/share/metainfo/$appid.metainfo.xml"
+      if [ -f "$metainfo" ]; then
+        cp "$metainfo" "$raiz_t/share/metainfo/$appid.metainfo.xml"
+        if [ "$version" != 0.0.0 ]; then
+          fecha_rel="$(date -u +%Y-%m-%d)"
+          sed -i.bak "s|<release version=\"[^\"]*\" date=\"[^\"]*\"|<release version=\"$version\" date=\"$fecha_rel\"|" "$raiz_t/share/metainfo/$appid.metainfo.xml" && rm -f "$raiz_t/share/metainfo/$appid.metainfo.xml.bak"
+        fi
+      fi
       if grep -q '^application/vnd\.sytue\.' <<<"$tipos"; then
         mkdir -p "$raiz_t/share/mime/packages"
-        mime_office >"$raiz_t/share/mime/packages/sytue-office.xml"
+        mime_office >"$raiz_t/share/mime/packages/$appid.xml"
       fi
       desktop_integracion "$dir" "$desktop_t" "$raiz_t/share"
       destino_t="$SALIDA/${PREFIJO}$app-$(sufijo linux-tienda)"
@@ -4278,6 +4356,12 @@ XML
         manifiesto="$FYNE/xcode/$app/PrivacyInfo.xcprivacy"
         if [ -f "$manifiesto" ]; then
           cp "$manifiesto" "$recursos/PrivacyInfo.xcprivacy" || exit 1
+          # Sytue Office (`cmd-local`) no tiene cuenta ni recoge datos: conserva las APIs
+          # accedidas pero vacía NSPrivacyCollectedDataTypes para no contradecir su ficha.
+          if [ "${ARBOL:-cmd}" = cmd-local ]; then
+            /usr/libexec/PlistBuddy -c "Delete :NSPrivacyCollectedDataTypes" "$recursos/PrivacyInfo.xcprivacy" >/dev/null 2>&1 || true
+            /usr/libexec/PlistBuddy -c "Add :NSPrivacyCollectedDataTypes array" "$recursos/PrivacyInfo.xcprivacy" >/dev/null 2>&1 || true
+          fi
         else
           echo "::warning::$app: este tag no trae PrivacyInfo.xcprivacy (anterior a los manifiestos); se empaqueta sin él" >&2
         fi
@@ -4668,7 +4752,7 @@ Priority: optional
 Architecture: $arch
 Maintainer: Sytue Projects, S.L. <hola@sytue.eu>
 Homepage: https://sytue.eu
-Depends: libc6, libgl1, libx11-6, libxcursor1, libxrandr2, libxinerama1, libxi6, libxxf86vm1
+Depends: libc6, libgl1, libx11-6, libxcursor1, libxrandr2, libxinerama1, libxi6, libxxf86vm1, libwayland-client0, libwayland-cursor0, libwayland-egl1, libxkbcommon0
 Recommends: wl-clipboard
 Description: $nb
  Aplicaciones nativas de $nb para escritorio en Ubuntu y Debian.

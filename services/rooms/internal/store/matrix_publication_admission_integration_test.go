@@ -56,6 +56,7 @@ func insertPublicationFixture(t *testing.T, f *authorityFixture, kind, device, t
 }
 
 func TestPublicationHoldPreventsDeviceRevocationUntilOriginAccepted(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	id := insertPublicationFixture(t, f, "legacy", "", "legacy-origin-1", "$accepted-later")
@@ -100,6 +101,7 @@ func TestPublicationHoldPreventsDeviceRevocationUntilOriginAccepted(t *testing.T
 }
 
 func TestPublicationPlanCancelsReservedAndRetainsImmutableEvidence(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	id := insertPublicationFixture(t, f, "signed", proof.Request.Handoff.Previous.Target.DeviceID, "reserved-before-plan", "")
@@ -136,6 +138,7 @@ func TestPublicationPlanCancelsReservedAndRetainsImmutableEvidence(t *testing.T)
 }
 
 func TestPublicationRLSAndNullableFieldsFailClosed(t *testing.T) {
+	t.Parallel()
 	f, _ := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	insertPublicationFixture(t, f, "legacy", "", "rls-origin-1", "$rls-origin")

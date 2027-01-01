@@ -19,6 +19,7 @@ import (
 )
 
 func TestPrivateStorageMergeSeesSourceButCannotRewriteFrozenScope(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, _ := privateDriveFixture(t)
 	epoch := uuid.New()
 	state, err := st.BeginPrivateStorageMigration(ctx, epoch)

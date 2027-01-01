@@ -106,9 +106,38 @@ export class NotebookKeys {
   private localQueue: Promise<unknown> = Promise.resolve();
   /** La bóveda se abre una vez cada vez: dos a la vez cargarían dos núcleos. */
   private vaultQueue: Promise<unknown> = Promise.resolve();
+  /** Bóveda `notes` reutilizada entre cuadernos; se cierra tras inactividad o con `close()`. */
+  private cachedVault: { vault: PqVault; existingOnly: boolean } | null = null;
+  private vaultIdleTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(private readonly options: NotebookKeysOptions) {
     this.base = normalizeBase(options.basePath);
+  }
+
+  private clearIdleTimer(): void {
+    if (this.vaultIdleTimer !== undefined) {
+      clearTimeout(this.vaultIdleTimer);
+      this.vaultIdleTimer = undefined;
+    }
+  }
+
+  private dropCachedVault(): void {
+    this.clearIdleTimer();
+    const current = this.cachedVault;
+    this.cachedVault = null;
+    current?.vault.close();
+  }
+
+  private scheduleVaultIdle(): void {
+    this.clearIdleTimer();
+    if (!this.cachedVault) return;
+    this.vaultIdleTimer = setTimeout(() => this.dropCachedVault(), 60_000);
+    (this.vaultIdleTimer as { unref?: () => void }).unref?.();
+  }
+
+  /** Cierra la bóveda en caché (p. ej. al cerrar sesión o desmontar). */
+  close(): void {
+    this.dropCachedVault();
   }
 
   private bootstrap(): Promise<PqVaultBootstrap> {
@@ -187,23 +216,46 @@ export class NotebookKeys {
   ): Promise<T> {
     const job = this.vaultQueue.then(async () => {
       more.signal?.throwIfAborted();
-      const options: PqVaultOpenOptions = {
-        actor: this.options.actor,
-        tenant: this.options.tenant,
-        product,
-        basePath: this.base,
-        fetchImpl: this.options.fetchImpl,
-        offlinePort: this.options.offlinePort,
-        registerSigningKey: false,
-        ...more,
-      };
-      const vault = this.options.openVault
-        ? await this.options.openVault(options)
-        : await (await import('./pq-vault.js')).PqVault.open(options);
+      this.clearIdleTimer();
+      // Con `openVault` de prueba mantenemos apertura aislada por operación para no
+      // interferir con expectativas de cierre inmediato de los tests.
+      const reuse = this.options.openVault === undefined;
+      const wantExistingOnly = more.existing === true;
+      let vault: PqVault | undefined;
+      if (reuse && this.cachedVault && !this.cachedVault.vault.isClosed) {
+        if (wantExistingOnly || !this.cachedVault.existingOnly) {
+          vault = this.cachedVault.vault;
+        } else {
+          this.dropCachedVault();
+        }
+      }
+      if (!vault) {
+        const options: PqVaultOpenOptions = {
+          actor: this.options.actor,
+          tenant: this.options.tenant,
+          product,
+          basePath: this.base,
+          fetchImpl: this.options.fetchImpl,
+          offlinePort: this.options.offlinePort,
+          registerSigningKey: false,
+          ...more,
+        };
+        vault = this.options.openVault
+          ? await this.options.openVault(options)
+          : await (await import('./pq-vault.js')).PqVault.open(options);
+        if (reuse) {
+          this.cachedVault = { vault, existingOnly: wantExistingOnly };
+        }
+      }
       try {
-        return await use(vault);
+        const result = await use(vault);
+        if (reuse) this.scheduleVaultIdle();
+        return result;
+      } catch (error) {
+        if (reuse) this.dropCachedVault();
+        throw error;
       } finally {
-        vault.close();
+        if (!reuse) vault.close();
       }
     });
     this.vaultQueue = job.catch(() => {});

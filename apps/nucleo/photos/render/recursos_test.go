@@ -33,6 +33,7 @@ func pasoDe(tipo string, valor float64) domain.Paso {
 //
 // VISTO EN ROJO (2026-12-28): con `nuestra` siempre a verdadero la cambia el primer caso.
 func TestPintarNoTocaLaFotoDePartida(t *testing.T) {
+	t.Parallel()
 	nrgba := fotoDePrueba(64, 48)
 	rgba := &image.RGBA{Pix: bytes.Clone(nrgba.Pix), Stride: nrgba.Stride, Rect: nrgba.Rect}
 	for i := 3; i < len(rgba.Pix); i += 4 {
@@ -61,6 +62,7 @@ func TestPintarNoTocaLaFotoDePartida(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin mirar `ctx` en pintarCapas, la foto sale pintada.
 func TestCanceladaDejaDePintar(t *testing.T) {
+	t.Parallel()
 	src := fotoDePrueba(64, 48)
 	ctx, cancelar := context.WithCancel(t.Context())
 	cancelar()
@@ -77,6 +79,7 @@ func TestCanceladaDejaDePintar(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): con el plano del tamaño del marco, el pequeño pesa 3 MB.
 func TestUnTextoSoloGuardaLoQueOcupa(t *testing.T) {
+	t.Parallel()
 	if _, _, pesa := textoDe(sinParar, pasoTexto(0.05), 2000, 1500, 0); pesa == 0 || pesa > 60_000 {
 		t.Errorf("un texto pequeño guarda %d bytes", pesa)
 	}
@@ -96,6 +99,7 @@ func TestUnTextoSoloGuardaLoQueOcupa(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin contar el recorte la reduce a 160, y el marco se queda en 80.
 func TestLasMiniaturasPartenDeLaFotoReducida(t *testing.T) {
+	t.Parallel()
 	src := image.NewNRGBA(image.Rect(0, 0, 640, 480))
 	for y := range 480 {
 		for x := range 640 {
@@ -134,6 +138,7 @@ func TestLasMiniaturasPartenDeLaFotoReducida(t *testing.T) {
 // TestLosLienzosQueNoCabenVanADisco: un grupo dentro de otro tiene dos lienzos vivos a la vez,
 // y en el servicio no caben. Fuera de la memoria sale la misma foto, al píxel.
 func TestLosLienzosQueNoCabenVanADisco(t *testing.T) {
+	t.Parallel()
 	const lienzo = 4 * 64 * 48
 	a := &almacen{tope: lienzo}
 	r := image.Rect(0, 0, 64, 48)

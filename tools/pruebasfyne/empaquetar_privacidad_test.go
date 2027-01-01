@@ -29,6 +29,7 @@ import (
 // VISTO EN ROJO quitando el manifiesto de la fase de recursos de una app y la copia de
 // empaquetar.sh.
 func TestEmpaquetarManifiestoDePrivacidadDeCadaApp(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	proyecto := guiontest.Leer(t, empaquetarUnir(d.fyne, "xcode/Sytue.xcodeproj/project.pbxproj"))
 	tomls, err := filepath.Glob(empaquetarUnir(d.fyne, "cmd/*/FyneApp.toml"))
@@ -173,6 +174,7 @@ func empaquetarObjetoXcode(proyecto, id string) string {
 // libre con NSFileManager, la hora de arranque con systemUptime o el teclado activo—
 // obliga a revisar apiPrivacidad de tools/generar-xcode.
 func TestEmpaquetarNingunaAPIDeMotivoSinDeclarar(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	prohibidas := regexp.MustCompile(`systemUptime|activeInputModes|volumeAvailableCapacity|NSFileSystemFreeSize|attributesOfFileSystemForPath|attributesOfItemAtPath|NSURLCreationDateKey|NSURLContentModificationDateKey|getattrlist`)
 	for _, raiz := range []string{d.fyne, empaquetarUnir(d.raiz, "apps", "nucleo")} {

@@ -22,6 +22,7 @@ import (
 // (o el dueño) ve y concede; solo a quien lo pidió; conceder sube la compartición de
 // Bob de lectura a escritura, y la petición deja de constar.
 func TestPedirYConcederEdicionDeLoCompartido(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

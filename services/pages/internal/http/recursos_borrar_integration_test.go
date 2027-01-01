@@ -32,6 +32,7 @@ import (
 // `pages sitios` sirve en `/_astro/<nombre>` sin mirar la tabla. Si el almacén no
 // puede borrarlos, la fila se queda para repetir el borrado.
 func TestBorrarUnRecursoLoQuitaDelAlmacen(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	var sitio uuid.UUID
@@ -104,6 +105,7 @@ func TestBorrarUnRecursoLoQuitaDelAlmacen(t *testing.T) {
 // El diseño nombra la foto por su id, no por el nombre del fichero, y un producto la guarda en
 // `images`. Antes solo se buscaba el nombre: borrar una foto en uso no avisaba nunca.
 func TestBorrarUnRecursoEnUsoNoSePuede(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	var sitio, enDiseno, enProducto, suelta uuid.UUID

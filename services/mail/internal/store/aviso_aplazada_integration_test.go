@@ -19,6 +19,7 @@ import (
 )
 
 func TestElAvisoDeCorreoAplazadoSaleUnaVezPorVentana(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -51,6 +52,7 @@ func TestElAvisoDeCorreoAplazadoSaleUnaVezPorVentana(t *testing.T) {
 // Si el aviso no sale, soltar la reserva deja que el siguiente aplazamiento lo vuelva a
 // intentar; soltar una marca que ya no es la de la fila no la toca.
 func TestSoltarElAvisoDeCorreoAplazado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -77,6 +79,7 @@ func TestSoltarElAvisoDeCorreoAplazado(t *testing.T) {
 
 // Varias réplicas que aplazan a la vez el correo de la misma cuenta: solo una avisa.
 func TestElAvisoDeCorreoAplazadoEsUnoEntreReplicas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

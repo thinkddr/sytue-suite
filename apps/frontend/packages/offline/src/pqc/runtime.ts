@@ -55,10 +55,13 @@ export interface ClientCoreDigests {
   runtime_sha256: string;
 }
 const hex64 = /^[0-9a-f]{64}$/;
-export function pageClientCoreDigests(): ClientCoreDigests | null {
+export function pageClientCoreDigests(
+  module: ClientCoreModule = vaultCoreModule,
+): ClientCoreDigests | null {
   if (typeof document === 'undefined') return null;
+  const metaName = module === vaultCoreModule ? 'sytue-client-core' : `sytue-client-core-${module}`;
   const content = document
-    .querySelector('meta[name="sytue-client-core"]')
+    .querySelector(`meta[name="${metaName}"]`)
     ?.getAttribute('content')
     ?.trim();
   const [wasm, runtime, ...rest] = content ? content.split(/\s+/u) : [];
@@ -101,7 +104,7 @@ function spawnCoreWorker(module: ClientCoreModule): SpawnedWorker {
   };
   const base = (import.meta as { env?: { BASE_URL?: string } }).env?.BASE_URL ?? '/';
   const assetBaseURL = new URL(withBase(base, '/api/client-core/'), globalThis.location.origin);
-  const digests = module === vaultCoreModule ? pageClientCoreDigests() : null;
+  const digests = pageClientCoreDigests(module);
   worker.postMessage({
     type: 'initialize',
     assetBaseURL: assetBaseURL.href,

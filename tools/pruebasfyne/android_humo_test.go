@@ -16,6 +16,7 @@ import (
 // forma de `adb logcat -v threadtime`; si el juicio dejara de ver una caída, el job
 // semanal saldría en verde con las apps rotas.
 func TestAndroidHumoRevisaElLogcat(t *testing.T) {
+	t.Parallel()
 	const paquete = "eu.sytue.mail"
 	linea := func(pid, nivel, etiqueta, texto string) string {
 		return "11-25 10:00:00.000  " + pid + "  " + pid + " " + nivel + " " + etiqueta + ": " + texto

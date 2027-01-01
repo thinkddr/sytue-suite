@@ -21,6 +21,7 @@ import (
 // cambiar la contraseña ni de apagar el segundo factor. Por eso la redirección
 // depende de un valor que se puede dejar vacío, y por eso se comprueba vacío.
 func TestAccountRedirigeALaApp(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

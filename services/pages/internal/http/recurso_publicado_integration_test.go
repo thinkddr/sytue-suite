@@ -32,6 +32,7 @@ import (
 // sitio—, porque se dejará de ver en la web. Con ?confirm=published se borra al momento,
 // el maestro y sus anchos.
 func TestBorrarUnRecursoPublicadoPideConfirmacion(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	var sitio uuid.UUID

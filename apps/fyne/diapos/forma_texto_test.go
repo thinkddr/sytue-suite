@@ -77,5 +77,5 @@ func TestElTextoDeUnaFormaSePinta(t *testing.T) {
 	if y < 85 || y > 115 {
 		t.Errorf("el texto no va a media altura: %v de 200", y)
 	}
-	guarda(t, "diapos-texto-forma.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-texto-forma.png", w.Canvas())
 }

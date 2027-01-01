@@ -57,6 +57,40 @@ static char *sytueElegir(const char *titulo, const char *extensiones, int carpet
 	}
 	return salida;
 }
+static char *sytueGuardar(const char *titulo, const char *nombre, const char *extensiones) {
+	__block char *salida = NULL;
+	void (^panel)(void) = ^{
+		@autoreleasepool {
+			NSSavePanel *p = [NSSavePanel savePanel];
+			p.canCreateDirectories = YES;
+			if (titulo[0] != 0) {
+				p.message = [NSString stringWithUTF8String:titulo] ?: @"";
+			}
+			if (nombre[0] != 0) {
+				p.nameFieldStringValue = [NSString stringWithUTF8String:nombre] ?: @"";
+			}
+			NSMutableArray<UTType *> *tipos = [NSMutableArray array];
+			for (NSString *e in [[NSString stringWithUTF8String:extensiones] componentsSeparatedByString:@","]) {
+				UTType *t = e.length > 0 ? [UTType typeWithFilenameExtension:e] : nil;
+				if (t != nil) {
+					[tipos addObject:t];
+				}
+			}
+			if (tipos.count > 0) {
+				p.allowedContentTypes = tipos;
+			}
+			if ([p runModal] == NSModalResponseOK && p.URL != nil) {
+				salida = strdup(p.URL.path.UTF8String);
+			}
+		}
+	};
+	if ([NSThread isMainThread]) {
+		panel();
+	} else {
+		dispatch_sync(dispatch_get_main_queue(), panel);
+	}
+	return salida;
+}
 */
 import "C"
 
@@ -99,5 +133,17 @@ func init() {
 			return rutas[0], nil
 		}
 		return "", nil
+	}
+	panelGuardarPropio = func(titulo, nombre string, extensiones []string) (string, error) {
+		t, n, e := C.CString(titulo), C.CString(nombre), C.CString(strings.Join(extensiones, ","))
+		defer C.free(unsafe.Pointer(t))
+		defer C.free(unsafe.Pointer(n))
+		defer C.free(unsafe.Pointer(e))
+		salida := C.sytueGuardar(t, n, e)
+		if salida == nil {
+			return "", nil
+		}
+		defer C.free(unsafe.Pointer(salida))
+		return C.GoString(salida), nil
 	}
 }

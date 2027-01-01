@@ -37,6 +37,7 @@ func empaquetarGoOAuth(t *testing.T) string {
 // VISTO EN ROJO (2026-12-06) quitando « $x» del caso `-ldflags=*` del `go` de paso: el
 // programa compilado con `-ldflags=-w` imprimió «» en vez de «cliente-de-prueba».
 func TestEmpaquetarOAuthEnIOSEntraEnElBinario(t *testing.T) {
+	t.Parallel()
 	goReal, err := exec.LookPath("go")
 	if err != nil {
 		t.Skip("sin go en el PATH")
@@ -76,6 +77,7 @@ func TestEmpaquetarOAuthEnIOSEntraEnElBinario(t *testing.T) {
 //   - dejando pasar cualquier orden por la rama de build: `go list -m` llegó como
 //     ["build" "-ldflags=-X=a.B=c -X=a.D=e" "-m"].
 func TestEmpaquetarOAuthEnIOSSoloTocaElLdflagsDeBuild(t *testing.T) {
+	t.Parallel()
 	carpeta := empaquetarGoOAuth(t)
 	falso := filepath.Join(t.TempDir(), "go-falso")
 	if err := os.WriteFile(falso, []byte("#!/usr/bin/env bash\nprintf '%s\\n' \"$@\"\n"), 0o700); err != nil {
@@ -132,6 +134,7 @@ func TestEmpaquetarOAuthEnIOSSoloTocaElLdflagsDeBuild(t *testing.T) {
 // «la rama de iOS no pone el go de paso en el PATH: falta escribir_go_oauth
 // "$ESCENARIO/ios-go"» (y las otras tres piezas).
 func TestEmpaquetarOAuthEnIOSLaRamaLoUsa(t *testing.T) {
+	t.Parallel()
 	guion := empaquetarLeer(empaquetarDirs(t).guion)
 	i := strings.Index(guion, `if [ "$plataforma" = ios ]; then
       # -trimpath`)

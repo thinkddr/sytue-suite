@@ -26,6 +26,7 @@ import (
 // una (reflejado por ListChannels sin N+1), colapsar/renombrar y borrar (el canal recae
 // a la categoría por defecto, category_id NULL, en la misma transacción del borrado).
 func TestCategoriesCRUDAndAssignment(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -112,6 +113,7 @@ func TestCategoriesCRUDAndAssignment(t *testing.T) {
 // TestCategoryIsolationPerUser: la categoría es estado per-usuario; la de OTRO usuario
 // no se puede asignar (ErrNotFound), ni actualizar/borrar (ErrNotFound).
 func TestCategoryIsolationPerUser(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

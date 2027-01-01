@@ -133,24 +133,32 @@ func (x *Lector) pasarA(paso int) {
 	x.IrAlMensaje(x.busca.en)
 }
 
-// resumenDeBusqueda es «Coincidencias: 5», que no aparece, o vacío mientras no se sabe.
-func (x *Lector) resumenDeBusqueda() string {
+// estadoDeBusqueda dice si ya se está buscando, si aún faltan cuerpos por leer y cuántas
+// coincidencias van (`FranjaDeBusqueda` de BuscarEnHilo.tsx).
+func (x *Lector) estadoDeBusqueda() (buscando, leyendo bool, total int) {
 	if len([]rune(unEspacio(x.busca.consulta))) < letrasParaBuscar {
-		return ""
+		return false, false, 0
 	}
-	total, leidos := 0, true
+	leidos := true
 	for _, m := range x.Conversacion.Mensajes {
 		total += x.busca.hallados[m.ID].total
 		_, ya := x.cuerpoDe(m.ID)
 		leidos = leidos && ya
 	}
+	return true, !leidos, total
+}
+
+// resumenDeBusqueda es «Coincidencias: 5», que no aparece, o vacío mientras no se sabe.
+func (x *Lector) resumenDeBusqueda() string {
+	buscando, leyendo, total := x.estadoDeBusqueda()
 	switch {
+	case !buscando || leyendo:
+		return ""
 	case total > 0:
 		return x.T.T("find.matches", i18n.Vars{"count": total})
-	case leidos:
+	default:
 		return x.T.T("find.none", nil)
 	}
-	return ""
 }
 
 // ---- La franja ----
@@ -159,13 +167,22 @@ type franjaBuscar struct {
 	x                 *Lector
 	entrada           *ui.Entrada
 	cuenta            *ui.Rotulo
+	rueda             *ui.Rueda
 	antes, tras, aspa *ui.BotonIcono
 	caja              *fyne.Container
 }
 
 func nuevaFranjaBuscar(x *Lector) *franjaBuscar {
 	t := x.T
-	f := &franjaBuscar{x: x, entrada: ui.NuevaEntrada(t.T("find.action", nil)), cuenta: ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted")}
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	rueda := ui.NuevaRueda(16, "text-subtle", v)
+	rueda.Rotulo = t.T("common.loading", nil)
+	rueda.Hide()
+	f := &franjaBuscar{
+		x: x, entrada: ui.NuevaEntrada(t.T("find.action", nil)),
+		cuenta: ui.NuevoRotulo("", tema.TextoSM, ui.Normal, "text-muted"),
+		rueda:  rueda,
+	}
 	f.entrada.Icono, f.entrada.Rotulo = iconos.Buscar, t.T("find.action", nil)
 	f.entrada.Con(ui.CampoSM)
 	f.entrada.AlCambiar(x.buscarEnHilo)
@@ -192,7 +209,7 @@ func nuevaFranjaBuscar(x *Lector) *franjaBuscar {
 	f.antes = boton(iconos.ChevronArriba, "find.previous", func() { x.pasarA(-1) })
 	f.tras = boton(iconos.ChevronAbajo, "find.next", func() { x.pasarA(1) })
 	f.aspa = boton(iconos.Cerrar, "common.close", x.cerrarBusqueda)
-	f.caja = container.New(f, f.entrada, f.cuenta, f.antes, f.tras, f.aspa)
+	f.caja = container.New(f, f.entrada, f.cuenta, f.rueda, f.antes, f.tras, f.aspa)
 	return f
 }
 
@@ -215,7 +232,7 @@ func (f *franjaBuscar) MinSize([]fyne.CanvasObject) fyne.Size {
 	return fyne.NewSize(4*ladoFlecha(), f.alto(0))
 }
 
-// Layout pone el campo, la cuenta y los botones.
+// Layout pone el campo, la cuenta (o la rueda) y los botones.
 func (f *franjaBuscar) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	lado := ladoFlecha()
 	fila := max(f.entrada.MinSize().Height, lado)
@@ -230,11 +247,15 @@ func (f *franjaBuscar) Layout(_ []fyne.CanvasObject, t fyne.Size) {
 	ancho := max(x-hueco, 0)
 	mc := ui.MedidaRotulo(f.cuenta)
 	f.cuenta.Resize(mc)
+	mr := f.rueda.MinSize()
+	f.rueda.Resize(mr)
 	if f.enDos(t.Width) {
 		f.cuenta.Move(fyne.NewPos(0, fila+hueco))
+		f.rueda.Move(fyne.NewPos(0, fila+hueco+(tema.TextoSM.Linea-mr.Height)/2))
 	} else {
 		ancho = min(ancho, anchoBuscar)
 		f.cuenta.Move(fyne.NewPos(ancho+tema.Espacio(3), (fila-mc.Height)/2))
+		f.rueda.Move(fyne.NewPos(ancho+tema.Espacio(3), (fila-mr.Height)/2))
 	}
 	f.entrada.Move(fyne.NewPos(0, (fila-he)/2))
 	f.entrada.Resize(fyne.NewSize(ancho, he))
@@ -260,6 +281,11 @@ func (r *lectorRenderer) contarBusca() {
 	if r.busca == nil {
 		return
 	}
+	buscando, leyendo, _ := r.x.estadoDeBusqueda()
+	cargando := buscando && leyendo
+	r.busca.rueda.Tenir(tema.Color("text-subtle", tema.De(fyne.CurrentApp().Settings().ThemeVariant())))
+	verlo(r.busca.rueda, cargando)
+	verlo(r.busca.cuenta, !cargando)
 	r.busca.cuenta.Texto = r.x.resumenDeBusqueda()
 	nada := true
 	for _, h := range r.x.busca.hallados {

@@ -61,6 +61,7 @@ func jpegDe(t *testing.T, w, h int) []byte {
 }
 
 func TestDetectaLosPaquetesDeIWork(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		fichero, nombre string
 		quiere          srcFormat
@@ -83,6 +84,7 @@ func TestDetectaLosPaquetesDeIWork(t *testing.T) {
 }
 
 func TestLoQueNoEsDeIWorkSigueComoAntes(t *testing.T) {
+	t.Parallel()
 	// Una clave PEM se llama .key: entra como texto, que es lo que ha sido siempre.
 	pem := []byte("-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n")
 	if got := detectFormat("servidor.key", pem); got != fmtText {
@@ -101,6 +103,7 @@ func TestLoQueNoEsDeIWorkSigueComoAntes(t *testing.T) {
 }
 
 func TestSinConvertirSeAbreLaVistaPrevia(t *testing.T) {
+	t.Parallel()
 	// Un 2013 cuyo índice no se lee (testPages2013.pages ya se convierte).
 	ilegible := zipDe(t, map[string][]byte{"Index/Document.iwa": {0}, "preview.jpg": jpegDe(t, 8, 8)})
 	res, err := ImportLocalized("informe.pages", ilegible, false, "es-ES")
@@ -127,6 +130,7 @@ func TestSinConvertirSeAbreLaVistaPrevia(t *testing.T) {
 }
 
 func TestSinVistaPreviaNiContrasenaNuncaFalla(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		nombre string
 		datos  []byte
@@ -159,6 +163,7 @@ func TestSinVistaPreviaNiContrasenaNuncaFalla(t *testing.T) {
 // Los topes, fijados: un ZIP con más entradas de las que tiene un paquete real no se
 // trata como paquete, y una «vista previa» que descomprime de más no se lee.
 func TestTopesDelPaqueteIWork(t *testing.T) {
+	t.Parallel()
 	muchas := map[string][]byte{"Index/Document.iwa": {0}}
 	for i := range maxEntradasIWork {
 		muchas["Data/"+strconv.Itoa(i)] = nil
@@ -187,6 +192,7 @@ func TestTopesDelPaqueteIWork(t *testing.T) {
 }
 
 func TestLosAvisosEstanEnLosVeintiseisIdiomas(t *testing.T) {
+	t.Parallel()
 	var todos map[string]map[string]string
 	if err := json.Unmarshal(avisosJSON, &todos); err != nil {
 		t.Fatal(err)

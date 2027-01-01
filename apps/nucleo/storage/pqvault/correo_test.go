@@ -26,6 +26,7 @@ var mailScope = storage.Scope{Tenant: "acme", Subject: "persona-1", Product: "ma
 // en SigningReauth; al volver de identificarse, se registra la MISMA bóveda, sin
 // vaciarla otra vez.
 func TestTraspasoSinIdentificacionRecienteYAlVolverNoVaciaOtraVez(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, mailScope)
 	cfg.Handover = true
 	vault, err := Reset(t.Context(), withKey(cfg, unlockKey(1)))
@@ -65,6 +66,7 @@ func TestTraspasoSinIdentificacionRecienteYAlVolverNoVaciaOtraVez(t *testing.T) 
 // Si otro dispositivo registró entre la lectura y el registro, Sytue ID contesta
 // `409 vault_key_stale`: se vuelve a leer la activa y se repite una vez, como la web.
 func TestClaveDeFirmaRanciaSeRepiteUnaVez(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, mailScope)
 	server.StaleOnce = true
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
@@ -80,6 +82,7 @@ func TestClaveDeFirmaRanciaSeRepiteUnaVez(t *testing.T) {
 // Un rechazo de Sytue ID queda dicho: qué petición, qué estado y qué código, la
 // misma etiqueta que enseña la web en «Más información».
 func TestClaveDeFirmaRechazadaDiceElPorque(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, mailScope)
 	server.BadProof = true
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
@@ -100,6 +103,7 @@ func TestClaveDeFirmaRechazadaDiceElPorque(t *testing.T) {
 // El traspaso es solo del correo, y nunca se cuelga de una clave que ya estaba
 // registrada sin él.
 func TestTraspasoSoloEnElCorreoYConClaveNueva(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, testScope)
 	server.RecentLogin = true
 	cfg.Handover = true
@@ -128,6 +132,7 @@ func TestTraspasoSoloEnElCorreoYConClaveNueva(t *testing.T) {
 }
 
 func TestSecretosDeEntradaEnLaBoveda(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, mailScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -168,6 +173,7 @@ func TestSecretosDeEntradaEnLaBoveda(t *testing.T) {
 
 // Lo que la web guardó lo lee el nativo: la misma transacción, el mismo objeto.
 func TestSecretoDeEntradaSinBuscadorFalla(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, mailScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -211,6 +217,7 @@ func accionDeEntrada(t *testing.T, vault *Vault, generation int64, kind string, 
 // Las acciones de entrada se firman con la clave de la bóveda y el servidor las
 // verifica contra la activa en Sytue ID; sin ella activa, no se firma nada.
 func TestFirmaDeAccionesDeEntrada(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, mailScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {
@@ -262,6 +269,7 @@ func TestFirmaDeAccionesDeEntrada(t *testing.T) {
 
 // La política de una publicación autorizada se comprueba antes de cada envío.
 func TestPoliticaDePublicacionAntesDeCadaEnvio(t *testing.T) {
+	t.Parallel()
 	server, cfg := newFake(t, mailScope)
 	vault, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {

@@ -296,7 +296,10 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 	p.barra.AlDosPaginas = func(v bool) { p.DosPaginas = v; p.encuadrar() }
 	p.barra.AlLeer = p.leer
 	p.barra.AlVolver = func() {
-		if p.AlVolver != nil {
+		if p.AlVolver == nil {
+			return
+		}
+		if !p.PreguntarSiHayRespuestas(p.AlVolver) {
 			p.AlVolver()
 		}
 	}
@@ -313,6 +316,12 @@ func NuevaPantalla(tv TraductorVars) *Pantalla {
 
 // Barra es la cinta, para que quien monta la ventana pueda cablear sus diálogos.
 func (p *Pantalla) Barra() *Barra { return p.barra }
+
+// Cerrar detiene la voz, las tareas del documento abierto y cualquier renderizado en curso.
+func (p *Pantalla) Cerrar() {
+	p.Callar()
+	p.dejarDocumento()
+}
 
 // Objeto es lo que se mete en la ventana.
 func (p *Pantalla) Objeto() fyne.CanvasObject {

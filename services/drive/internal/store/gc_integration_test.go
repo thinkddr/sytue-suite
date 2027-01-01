@@ -48,6 +48,7 @@ func backdateDeletedAt(ctx context.Context, t *testing.T, h *pgtest.Harness, tab
 
 // TestTrashGCRetention: purga lo caducado, respeta lo reciente.
 func TestTrashGCRetention(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -92,6 +93,7 @@ func TestTrashGCRetention(t *testing.T) {
 
 // TestTrashGCSharedBlobGuard: NO borra el blob si otra copia viva lo referencia.
 func TestTrashGCSharedBlobGuard(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -135,6 +137,7 @@ func TestTrashGCSharedBlobGuard(t *testing.T) {
 
 // TestTrashGCIdempotent: una fila purgada no se re-reclama.
 func TestTrashGCIdempotent(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -162,6 +165,7 @@ func TestTrashGCIdempotent(t *testing.T) {
 // TestTrashGCCrossReplicaNoOverlap: dos reclamos CONCURRENTES no solapan (SKIP
 // LOCKED) ⇒ cada elemento se purga UNA vez, sin doble descuento de cuota.
 func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -219,6 +223,7 @@ func TestTrashGCCrossReplicaNoOverlap(t *testing.T) {
 
 // TestTrashGCCrossTenant: un barrido purga varios tenants; cada cuota por su lado.
 func TestTrashGCCrossTenant(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 

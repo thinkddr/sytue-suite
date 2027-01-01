@@ -135,6 +135,7 @@ func batchStageFixture(t *testing.T) (InputPlan, *batchPublisherWitness) {
 }
 
 func TestAtomicBatchPublisherOneRootMakesAllMembersVisibleAndRetainsPending(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	result, err := PublishInputBatch(t.Context(), plan, p, nil)
 	if err != nil || !result.Reference.Valid() {
@@ -162,6 +163,7 @@ func TestAtomicBatchPublisherOneRootMakesAllMembersVisibleAndRetainsPending(t *t
 }
 
 func TestAtomicBatchPublisherAcceptedRootRecoveryWithCurrentBDoesNotPrepareOrResendA(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	p.loseRootACK = true
 	if _, err := PublishInputBatch(t.Context(), plan, p, nil); err == nil {
@@ -187,6 +189,7 @@ func TestAtomicBatchPublisherAcceptedRootRecoveryWithCurrentBDoesNotPrepareOrRes
 }
 
 func TestAtomicBatchPublisherPartialPreparedWorkStaysInvisibleAndForeignWriterCannotFinish(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	p.stopPrepared = true
 	if _, err := PublishInputBatch(t.Context(), plan, p, nil); err == nil {
@@ -210,6 +213,7 @@ func TestAtomicBatchPublisherPartialPreparedWorkStaysInvisibleAndForeignWriterCa
 }
 
 func TestAtomicBatchPublisherRecoveryRechecksOriginalContentAndLiveBinding(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"content", "member-metadata", "binding-post", "cancel-post", "missing-root"} {
 		t.Run(fault, func(t *testing.T) {
 			plan, p := batchStageFixture(t)
@@ -259,6 +263,7 @@ func TestAtomicBatchPublisherRecoveryRechecksOriginalContentAndLiveBinding(t *te
 }
 
 func TestAtomicBatchPublisherPagesBeyondOnePagePreserveOriginalOrder(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	inputs := make([]Input, inputBatchPageMembers+1)
 	for i := range inputs {
@@ -280,6 +285,7 @@ func TestAtomicBatchPublisherPagesBeyondOnePagePreserveOriginalOrder(t *testing.
 }
 
 func TestAtomicBatchPublisherRechecksAllOriginalContentBeforeVisibilityRoot(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	p.afterPage = func() {
 		for reference, record := range p.records {
@@ -302,6 +308,7 @@ func TestAtomicBatchPublisherRechecksAllOriginalContentBeforeVisibilityRoot(t *t
 }
 
 func TestAtomicBatchPublisherPagesFitActualRecordBytesWithLongValidReferences(t *testing.T) {
+	t.Parallel()
 	plan, p := batchStageFixture(t)
 	p.longReferences = true
 	target := storage.PublicationTarget{RoomID: "!" + strings.Repeat("r", 254), DeviceID: plan.data.root.Target.DeviceID}

@@ -13,6 +13,7 @@ import (
 
 // Los segundos que se guardan son los de la web: los vectores comunes.
 func TestSegundosDeRecorteComoLaWeb(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("../../../frontend/packages/office/test/vectores/diapos-medios.json")
 	if err != nil {
 		t.Fatal(err)
@@ -45,6 +46,7 @@ func modeloConRecortes() slidesModel {
 
 // Lo que se quita de cada punta va y vuelve, y el fichero viaja entero.
 func TestElRecorteDeUnMedioIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	comprobar := func(formato string, m slidesModel) {
 		t.Helper()
 		b := m.Slides[0].Boxes
@@ -73,6 +75,7 @@ func TestElRecorteDeUnMedioIdaYVuelta(t *testing.T) {
 
 // Un fichero ajeno: milisegundos con decimales, y lo que no es un número no recorta.
 func TestSegundosP14(t *testing.T) {
+	t.Parallel()
 	for ms, quiero := range map[string]float64{"2480.7": 2.481, "": 0, "-5": 0, "nada": 0, "NaN": 0, "1e400": 0} {
 		if got := segundosP14(ms); got != quiero {
 			t.Errorf("segundosP14(%q) = %v, quiero %v", ms, got, quiero)

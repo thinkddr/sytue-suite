@@ -64,9 +64,18 @@ const navegador = await chromium.launch();
   await p.close();
 }
 
+const combinaciones = [];
 for (const kind of VARIANTES) {
   for (const lang of IDIOMAS) {
-    for (const { w, h, movil } of ANCHOS) {
+    for (const ancho of ANCHOS) combinaciones.push({ kind, lang, ...ancho });
+  }
+}
+const concurrencia = Math.max(1, Number(process.env.CINTA_CONCURRENCIA) || 3);
+let cursor = 0;
+await Promise.all(
+  Array.from({ length: Math.min(concurrencia, combinaciones.length) }, async () => {
+    while (cursor < combinaciones.length) {
+      const { kind, lang, w, h, movil } = combinaciones[cursor++];
       const id = `${kind}-${lang}-${w}`;
       console.log(`\n${id}`);
       const ctxB = await navegador.newContext({
@@ -312,8 +321,8 @@ for (const kind of VARIANTES) {
       if (errores.length) falla(id, `errores de página: ${errores.slice(0, 2).join(" | ")}`);
       await ctxB.close();
     }
-  }
-}
+  }),
+);
 
 await navegador.close();
 console.log(`\n${fallos.length === 0 ? "TODO EN VERDE" : `${fallos.length} FALLOS`}`);

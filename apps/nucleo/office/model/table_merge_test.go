@@ -29,6 +29,7 @@ func tablaIdaYVuelta(t *testing.T, html string, formato BlobFormat) string {
 }
 
 func TestTablaCombinadaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	for nombre, formato := range map[string]BlobFormat{"docx": FormatOOXML, "odt": FormatODF} {
 		got := tablaIdaYVuelta(t, tablaCombinada, formato)
 		assertBlocksEqual(t, nombre, `<table><tbody>`+
@@ -43,6 +44,7 @@ func TestTablaCombinadaIdaYVuelta(t *testing.T) {
 // Word escribe la combinación vertical con vMerge y la horizontal con gridSpan, sin celdas
 // de relleno, y las continuaciones pueden llevar su propio gridSpan.
 func TestTablaCombinadaDeWord(t *testing.T) {
+	t.Parallel()
 	data, err := zipPackage(map[string]string{
 		"word/document.xml": `<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl><w:tblGrid/>` +
 			`<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr>` +
@@ -65,6 +67,7 @@ func TestTablaCombinadaDeWord(t *testing.T) {
 // Una combinación hostil (rowspan/colspan enormes, solapadas) no reserva memoria ni
 // rompe la rejilla: sale rectangular y acotada.
 func TestTablaCombinadaHostil(t *testing.T) {
+	t.Parallel()
 	html := `<table><tr><td colspan="999999999999999999999" rowspan="4000000000">X</td><td rowspan="5">Y</td></tr>` +
 		`<tr><td colspan="3">Z</td><td rowspan="9">W</td></tr><tr><td>V</td></tr></table>`
 	out := tablaIdaYVuelta(t, html, FormatOOXML)

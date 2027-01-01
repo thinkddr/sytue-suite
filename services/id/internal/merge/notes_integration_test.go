@@ -63,6 +63,7 @@ func notesMergeEnvironment(t *testing.T) notesMergeFixture {
 }
 
 func TestMoveServiceAdoptsNotesContractBeforePrepare(t *testing.T) {
+	t.Parallel()
 	f := notesMergeEnvironment(t)
 	ctx := t.Context()
 	_, err := f.admin.Exec(ctx, `CREATE FUNCTION platform_merge_prepare(text,text) RETURNS text
@@ -127,6 +128,7 @@ func TestMoveServiceAdoptsNotesContractBeforePrepare(t *testing.T) {
 }
 
 func TestMoveServiceCannotAdoptFutureNotesContract(t *testing.T) {
+	t.Parallel()
 	f := notesMergeEnvironment(t)
 	ctx := t.Context()
 	err := f.admin.InTx(ctx, func(tx pgx.Tx) error {

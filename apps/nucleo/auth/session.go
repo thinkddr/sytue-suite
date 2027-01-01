@@ -196,6 +196,24 @@ func (d *Desbloqueo) borrar() {
 	}
 }
 
+func clonarDesbloqueo(d *Desbloqueo) *Desbloqueo {
+	if d == nil {
+		return nil
+	}
+	copia := &Desbloqueo{Clave: append([]byte(nil), d.Clave...)}
+	if len(d.Legado) > 0 {
+		copia.Legado = make([]recoverywrap.LegacyIKM, len(d.Legado))
+		for i, l := range d.Legado {
+			copia.Legado[i] = recoverywrap.LegacyIKM{
+				Kind: l.Kind,
+				Salt: append([]byte(nil), l.Salt...),
+				IKM:  append([]byte(nil), l.IKM...),
+			}
+		}
+	}
+	return copia
+}
+
 // nombreDeColor deja pasar solo un nombre de color: letras minúsculas, o
 // nada. Es la misma regla con la que la web lo lleva a una cookie.
 func nombreDeColor(v string) string {
@@ -230,6 +248,7 @@ type Session struct {
 // cada juego nuevo —y uno vacío al cerrar sesión—; en la web es nil.
 func NewSession(guardados Tokens, renovar Renewer, guardar func(Tokens) error) *Session {
 	guardados.persistenciaAtendida = false
+	guardados.Desbloqueo = clonarDesbloqueo(guardados.Desbloqueo)
 	session := &Session{tokens: guardados, renovar: renovar, guardar: guardar, ahora: time.Now, actionVersion: 1}
 	session.cacheActionIdentity()
 	return session
@@ -433,16 +452,25 @@ func (s *Session) Sincronizar(t Tokens) {
 	}()
 	s.revision++
 	if t.Refresh == "" || t.Subject != s.tokens.Subject || t.Organizacion != organizacionDe(s.tokens) || t.Issuer != s.tokens.Issuer || t.Cliente != s.tokens.Cliente {
+		previo := s.tokens.Desbloqueo
 		t.persistenciaAtendida = false
+		if t.Desbloqueo != previo {
+			t.Desbloqueo = clonarDesbloqueo(t.Desbloqueo)
+		}
 		s.tokens = t
+		if previo != nil && previo != s.tokens.Desbloqueo {
+			previo.borrar()
+		}
 		return
 	}
 	s.tokens.Refresh = t.Refresh
 	s.tokens.Issuer, s.tokens.Cliente = t.Issuer, t.Cliente
 	s.tokens.Organizacion = t.Organizacion
 	s.tokens.OrgColor = t.OrgColor
-	if t.Desbloqueo.valida() {
-		s.tokens.Desbloqueo = t.Desbloqueo
+	if t.Desbloqueo.valida() && t.Desbloqueo != s.tokens.Desbloqueo {
+		previo := s.tokens.Desbloqueo
+		s.tokens.Desbloqueo = clonarDesbloqueo(t.Desbloqueo)
+		previo.borrar()
 	}
 }
 
@@ -477,11 +505,14 @@ func (s *Session) OlvidarLegado(ctx context.Context) error {
 	}
 	defer soltar()
 	t := s.tokens
-	t.Desbloqueo = &Desbloqueo{Clave: s.tokens.Desbloqueo.Clave}
+	t.Desbloqueo = &Desbloqueo{Clave: append([]byte(nil), s.tokens.Desbloqueo.Clave...)}
 	if err := guardarTokens(t, s.guardar); err != nil {
+		t.Desbloqueo.borrar()
 		return err
 	}
+	previo := s.tokens.Desbloqueo
 	s.tokens.Desbloqueo = t.Desbloqueo
+	previo.borrar()
 	return nil
 }
 
@@ -574,8 +605,15 @@ func (s *Session) poner(t Tokens) error {
 // replaceTokens requires mu. Revisions are never reused, even for identical tokens.
 func (s *Session) replaceTokens(t Tokens) {
 	before := s.identityLocked()
+	previo := s.tokens.Desbloqueo
+	if t.Desbloqueo != previo {
+		t.Desbloqueo = clonarDesbloqueo(t.Desbloqueo)
+	}
 	s.revision++
 	s.tokens = t
+	if previo != nil && previo != s.tokens.Desbloqueo {
+		previo.borrar()
+	}
 	if before != s.identityLocked() {
 		s.actionVersion++
 	}

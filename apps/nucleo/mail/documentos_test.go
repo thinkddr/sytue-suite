@@ -14,6 +14,7 @@ import (
 // recordarlo, cada operación volvía a pedir al almacén un registro por mensaje, y con
 // un buzón de verdad Mail no llegaba a pintarse (v4.0.11).
 func TestListarOtraVezNoVuelveAPedirLosDocumentos(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	contenido := func() (total int) {
@@ -53,6 +54,7 @@ func TestListarOtraVezNoVuelveAPedirLosDocumentos(t *testing.T) {
 // Lo que se entrega es una copia: quien la borre al acabar (clearDocuments) no borra
 // lo recordado, y lo recordado no sobrevive al cierre.
 func TestLosDocumentosRecordadosSonCopiasYSeBorranAlCerrar(t *testing.T) {
+	t.Parallel()
 	var c documentos
 	clave := claveDocumento{referencia: storage.Reference{RoomID: "!r:t", EventID: "$e"}, objeto: "o", revision: "r"}
 	original := []byte("secreto")
@@ -84,6 +86,7 @@ func TestLosDocumentosRecordadosSonCopiasYSeBorranAlCerrar(t *testing.T) {
 
 // Con tope: pasado, se vacía entero y se sigue (nada de crecer sin límite).
 func TestLosDocumentosRecordadosTienenTope(t *testing.T) {
+	t.Parallel()
 	c := documentos{tope: 10}
 	a := claveDocumento{referencia: storage.Reference{RoomID: "!r:t", EventID: "$a"}, objeto: "o", revision: "r"}
 	b := claveDocumento{referencia: storage.Reference{RoomID: "!r:t", EventID: "$b"}, objeto: "o", revision: "r"}
@@ -106,6 +109,7 @@ func TestLosDocumentosRecordadosTienenTope(t *testing.T) {
 // vez las entradas que no han cambiado (LoadAtomicCatalogFrom), y no sobrevive al
 // cierre.
 func TestElCatalogoDeLaUltimaOperacionSeGuardaYSeBorraAlCerrar(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if _, _, err := f.repo.Messages(t.Context(), "inbox", "", 50); err != nil {

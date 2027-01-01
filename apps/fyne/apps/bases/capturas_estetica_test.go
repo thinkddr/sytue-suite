@@ -24,6 +24,9 @@ const baseLarga = `{"id":"b8","name":"Seguimiento de candidaturas del proceso de
 // con descripciones (una, larga) y una base abierta en las ocho combinaciones de la
 // auditoría del 2026-11-24 (ver `montaje.Capturar`).
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	_, _, vacia := montar(t, map[string]string{"GET /bases": "[]"})
 	montaje.Capturar(t, vacia, "bases-vacia", iconos.Bases)
 

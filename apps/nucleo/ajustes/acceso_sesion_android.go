@@ -5,14 +5,28 @@ package ajustes
 
 import (
 	"context"
-	"errors"
 	"os"
+	"sync/atomic"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
 
+var trabajoProtocoloConocido atomic.Bool
+
 var trabajoAndroid = clienteTrabajoBroker{
-	disponible: EstadoTrabajoSesionCompartido,
+	disponible: func() (bool, error) {
+		if trabajoProtocoloConocido.Load() {
+			return true, nil
+		}
+		ok, broker, err := estadoTrabajoAndroid(sistema.SesionAndroidHabilitada, sistema.CapacidadTrabajoSesionAndroid)
+		if err != nil || !broker {
+			return false, err
+		}
+		if ok {
+			trabajoProtocoloConocido.Store(true)
+		}
+		return ok, nil
+	},
 	pedir: func(ctx context.Context, accion, datos string) (string, error) {
 		if err := ctx.Err(); err != nil {
 			return "", err
@@ -22,29 +36,20 @@ var trabajoAndroid = clienteTrabajoBroker{
 }
 
 // EstadoTrabajoSesionCompartido never treats a failed new broker as an old one.
+// With Android shared session disabled (`runtime_enabled: false`), each app runs
+// with an isolated single-UID session and its local witness/flock locks are
+// authoritative.
 func EstadoTrabajoSesionCompartido() (bool, error) {
-	habilitada, err := sistema.SesionAndroidHabilitada()
-	if err != nil {
-		return false, errors.Join(ErrProtocoloTrabajoSesion, err)
-	}
-	if !habilitada {
-		return false, nil
-	}
-	version, err := sistema.CapacidadTrabajoSesionAndroid()
-	if err != nil {
-		return false, errors.Join(ErrProtocoloTrabajoSesion, err)
-	}
-	switch version {
-	case 0:
-		return false, nil
-	case 1:
-		return true, nil
-	default:
-		return false, ErrProtocoloTrabajoSesion
-	}
+	disponible, _, err := estadoTrabajoAndroid(sistema.SesionAndroidHabilitada, sistema.CapacidadTrabajoSesionAndroid)
+	return disponible, err
 }
 
-func clienteTrabajoPlataforma() (*clienteTrabajoBroker, bool) { return &trabajoAndroid, true }
+func clienteTrabajoPlataforma() (*clienteTrabajoBroker, bool) {
+	if activa, err := sistema.SesionAndroidHabilitada(); err == nil && !activa {
+		return nil, false
+	}
+	return &trabajoAndroid, true
+}
 func descriptorTrabajoPlataforma(ctx context.Context, datos string) (*os.File, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err

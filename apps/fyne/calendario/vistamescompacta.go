@@ -98,12 +98,21 @@ var (
 // es de escritorio y aquí hay que medir también el teléfono.
 var conDedo = ui.EsTactil
 
-// compacta dice si la vista va en su forma de teléfono: VENTANA < 640 y mes, semana, día o
-// agenda, que son las posiciones del asa. Los varios días siguen siendo los de siempre, y
-// por encima de 640 la semana y el día son la rejilla horaria.
+// enMovil dice si la ventana está por debajo de `sm:` (640), el teléfono en vertical:
+// ahí el menú lateral (el cajón) lleva siempre el selector de vista, buscar, recordatorios
+// e invitaciones, y la barra móvil hace de cabecera — en TODAS las vistas, también en los
+// varios días.
+func (p *Pantalla) enMovil() bool {
+	return p.Ventana > 0 && p.Ventana < ui.CorteSM
+}
+
+// compacta dice si la vista va en la hoja del mes compacto: teléfono en vertical y mes,
+// semana, día o agenda, que son las posiciones del asa. Los varios días siguen pintando
+// su rejilla horaria (con el menú de vista ya en el cajón), y por encima de 640 la semana
+// y el día son la rejilla horaria.
 func (p *Pantalla) compacta() bool {
 	_, conAsa := PosicionDeVista(p.Vista)
-	return conAsa && p.Ventana > 0 && p.Ventana < ui.CorteSM
+	return conAsa && p.enMovil()
 }
 
 // posicion es la del asa: la vista.
@@ -147,12 +156,12 @@ func VentanaInicial(movil, vertical bool) float32 {
 	return 0
 }
 
-// medirVentana es el `AlMedir` del armazón: guarda el ancho y, si cruza el corte del mes
-// compacto, pide reconstruir FUERA del Layout.
+// medirVentana es el `AlMedir` del armazón: guarda el ancho y, si cruza el corte del
+// teléfono (`CorteSM`), pide reconstruir FUERA del Layout.
 func (p *Pantalla) medirVentana(ancho float32) {
-	antes := p.compacta()
+	antesCompacta, antesMovil := p.compacta(), p.enMovil()
 	p.Ventana = ancho
-	if p.compacta() != antes && p.AlRehacer != nil {
+	if (p.compacta() != antesCompacta || p.enMovil() != antesMovil) && p.AlRehacer != nil {
 		p.AlRehacer()
 	}
 }
@@ -221,9 +230,15 @@ func (p *Pantalla) vistaMesCompacta() fyne.CanvasObject {
 	if !k.horas.hay {
 		p.olvidarDia()
 	}
+	if p.posicion() == PosAgenda {
+		p.mesCompactoEnUso = false
+		p.transCompacta.parar()
+	}
 	if p.compactaHecha != nil && p.compactaClave == k && k.estado != ui.EstadoCargando {
-		// La agenda de la posición de abajo va dentro: se sigue conservando con ella.
+		// La agenda, las horas o la lista del día van dentro: se siguen conservando con ella.
 		p.agendaUsada = p.agendaUsada || k.pos == PosAgenda
+		p.horarioUsado = p.horarioUsado || (p.Vista == VistaDia && p.Estado != ui.EstadoError && p.Estado != ui.EstadoSinPermiso && p.Estado != ui.EstadoSinConexion)
+		p.diaListaUsada = p.diaListaUsada || (k.pos != PosAgenda && p.Vista != VistaDia && p.Estado != ui.EstadoError && p.Estado != ui.EstadoSinPermiso && p.Estado != ui.EstadoSinConexion)
 		p.diaElegido, p.asaMes, p.conmutadorDia = p.compactaDia, p.compactaAsa, p.compactaBoton
 		return p.compactaHecha
 	}
@@ -241,8 +256,18 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	if cargando {
 		eventos = nil // la misma hoja, sin puntos
 	}
+	pos := p.posicion()
+	dirHoja := p.direccionHojaCompacta(pos)
 	m := nuevoMesCompacto(p, eventos)
-	enAgenda, enHoras := p.posicion() == PosAgenda, p.Vista == VistaDia
+	p.mesCompactoActivo = m
+	if dirHoja != 0 {
+		p.transCompacta.iniciar(dirHoja, DesplazamientoMes, func() {
+			if a := p.mesCompactoActivo; a != nil {
+				a.Refresh()
+			}
+		})
+	}
+	enAgenda, enHoras := pos == PosAgenda, p.Vista == VistaDia
 	var abajo fyne.CanvasObject
 	switch p.Estado {
 	case ui.EstadoError, ui.EstadoSinPermiso, ui.EstadoSinConexion:
@@ -256,7 +281,7 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 		case enHoras:
 			abajo = p.horasDia(true)
 		default:
-			abajo = p.listaDia(true)
+			abajo = p.envolverListaDiaCompacta(p.listaDia(true))
 		}
 	case ui.EstadoExito, ui.EstadoVacia:
 		switch {
@@ -267,7 +292,7 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 		case enHoras:
 			abajo = p.horasDia(false)
 		default:
-			abajo = p.listaDia(false)
+			abajo = p.envolverListaDiaCompacta(p.listaDia(false))
 		}
 		if p.Recargando {
 			abajo = container.NewStack(abajo, nuevaCortina())
@@ -292,6 +317,45 @@ func (p *Pantalla) construirMesCompacta() fyne.CanvasObject {
 	}
 	m.arrancar()
 	return container.NewStack(fondo, vista)
+}
+
+func (p *Pantalla) direccionHojaCompacta(pos PosicionAsa) int {
+	if pos != PosMes && pos != PosSemana {
+		p.mesCompactoEnUso = false
+		p.transCompacta.parar()
+		return 0
+	}
+	dirHoja := 0
+	if p.mesCompactoEnUso && p.mesCompactoModo == pos {
+		if pos == PosMes {
+			dirHoja = direccionMes(p.mesCompactoCursor, p.Cursor, p.zona())
+		} else {
+			dirHoja = direccionSemana(p.mesCompactoCursor, p.Cursor, p.zona())
+		}
+	} else if p.mesCompactoEnUso {
+		p.transCompacta.parar()
+	}
+	p.mesCompactoCursor, p.mesCompactoModo, p.mesCompactoEnUso = p.Cursor, pos, true
+	return dirHoja
+}
+
+func (p *Pantalla) envolverListaDiaCompacta(lista fyne.CanvasObject) fyne.CanvasObject {
+	p.diaListaUsada = true
+	dirDia := 0
+	if p.diaListaEnUso {
+		dirDia = direccionDia(p.diaListaCursor, p.Cursor, p.zona())
+	}
+	p.diaListaCursor, p.diaListaEnUso = p.Cursor, true
+	marco := nuevoMarcoTransicion(lista, &p.transDia, "surface")
+	p.marcoDiaActivo = marco
+	if dirDia != 0 {
+		p.transDia.iniciar(dirDia, DesplazamientoMes, func() {
+			if a := p.marcoDiaActivo; a != nil {
+				a.recolocar()
+			}
+		})
+	}
+	return marco
 }
 
 // esqueletoAgendaCompacta es la agenda del teléfono mientras carga: tres filas como las
@@ -593,13 +657,18 @@ func (m *mesCompacto) MinSize() fyne.Size {
 
 func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	velo := canvas.NewRectangle(color.NRGBA{})
+	velo.Hide()
 	r := &mesCompactoRenderer{
 		m: m, fondo: canvas.NewRectangle(tema.Color("surface", v)),
+		velo:      velo,
 		fondoDias: canvas.NewRectangle(tema.Color("surface", v)),
 		fondoAsa:  canvas.NewRectangle(tema.Color("surface", v)),
 	}
 	// Las semanas van ANTES que la fila de iniciales, que lleva su fondo: al plegarse,
 	// las que no tocan suben y pasan por debajo de ella, como el `z-[1]` de la web.
+	// El velo de la transición de mes va justo encima de las semanas y debajo de las
+	// iniciales y el asa, para que la cabecera de iniciales y el asa nunca se atenúen.
 	r.objetos = []fyne.CanvasObject{r.fondo}
 	for _, p := range m.pastis {
 		r.objetos = append(r.objetos, p)
@@ -609,7 +678,7 @@ func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
 			r.objetos = append(r.objetos, d)
 		}
 	}
-	r.objetos = append(r.objetos, r.fondoDias)
+	r.objetos = append(r.objetos, r.velo, r.fondoDias)
 	for _, n := range enOrdenDeSemana(i18n.WeekdaysShort(m.p.locale())) {
 		t := ui.Texto(n, tema.TextoSM, ui.Normal, tema.Color("text-subtle", v))
 		r.iniciales = append(r.iniciales, t)
@@ -622,10 +691,10 @@ func (m *mesCompacto) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type mesCompactoRenderer struct {
-	m                          *mesCompacto
-	fondo, fondoDias, fondoAsa *canvas.Rectangle
-	iniciales                  []*canvas.Text
-	objetos                    []fyne.CanvasObject
+	m                                *mesCompacto
+	fondo, velo, fondoDias, fondoAsa *canvas.Rectangle
+	iniciales                        []*canvas.Text
+	objetos                          []fyne.CanvasObject
 }
 
 func (r *mesCompactoRenderer) MinSize() fyne.Size           { return r.m.MinSize() }
@@ -657,12 +726,13 @@ func (r *mesCompactoRenderer) Layout(t fyne.Size) {
 		ui.ColocarTexto(txt, tema.TextoSM, x+(w-n)/2, (AltoDiasCompacta-tema.TextoSM.Linea)/2-subida)
 		txt.Hidden = !verHoja
 	}
+	dx := m.p.transCompacta.dx()
 	i := 0
 	for w := range m.semanas {
 		ver := verHoja && (verTodo || w == m.filaCursor)
 		y := AltoDiasCompacta + float32(w)*AltoSemanaCompacta - plegado - subida
 		p := m.pastis[w]
-		p.Move(fyne.NewPos(AnchoColSemana-derPastilla-LadoPastillaSemana, y+arribaPastilla))
+		p.Move(fyne.NewPos(AnchoColSemana-derPastilla-LadoPastillaSemana+dx, y+arribaPastilla))
 		p.Resize(fyne.NewSize(LadoPastillaSemana, LadoPastillaSemana))
 		mostrar(p, ver)
 		for c := range 7 {
@@ -672,10 +742,20 @@ func (r *mesCompactoRenderer) Layout(t fyne.Size) {
 				continue
 			}
 			x, ancho := columnaCompacta(t.Width, c)
-			d.Move(fyne.NewPos(x, y))
+			d.Move(fyne.NewPos(x+dx, y))
 			d.Resize(fyne.NewSize(ancho, AltoSemanaCompacta))
 			mostrar(d, ver)
 		}
+	}
+	if alfa := m.p.transCompacta.alfaVelo(); alfa > 0 && verHoja {
+		v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+		r.velo.FillColor = colorConAlfa(tema.Color("surface", v), alfa)
+		arriba := AltoDiasCompacta - subida
+		r.velo.Move(fyne.NewPos(0, arriba))
+		r.velo.Resize(fyne.NewSize(t.Width, max(h-arriba, 0)))
+		r.velo.Show()
+	} else {
+		r.velo.Hide()
 	}
 	r.fondoAsa.Move(fyne.NewPos(0, h))
 	r.fondoAsa.Resize(fyne.NewSize(t.Width, medidaAsaMes()))

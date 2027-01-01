@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 
 	"fyne.io/fyne/v2"
 
@@ -67,6 +68,8 @@ var Seccion = conjunto.Seccion{
 }
 
 // montar es el `main` de Sytue Docus entre la ventana y la barra.
+//
+//nolint:gocognit,gocyclo // Es el cuerpo de cmd/docus/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración de receptores y partirlo repartiría el orden de arranque.
 func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, tr := c.Suite, c.App, c.Ventana, c.Traductor
 	// Las macros grabadas son de quien ha entrado, como en la web (una clave por `sub`).
@@ -130,6 +133,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		}()
 	}
+	var (
+		montadoMu     sync.Mutex
+		montado       bool
+		montadoCh     = make(chan struct{})
+		cerradoCh     = make(chan struct{})
+		pendienteID   string
+		pendienteCrea bool
+	)
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
@@ -138,6 +149,21 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		d.Drive, d.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setDocsClient(facade)
 		d.Arrancar()
+		montadoMu.Lock()
+		montado = true
+		select {
+		case <-montadoCh:
+		default:
+			close(montadoCh)
+		}
+		idPendiente, crearPendiente := pendienteID, pendienteCrea
+		pendienteID, pendienteCrea = "", false
+		montadoMu.Unlock()
+		if crearPendiente {
+			d.Portada().PreguntarCrear(w.Canvas())
+		} else if idPendiente != "" {
+			d.AbrirID(idPendiente, "")
+		}
 		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
 		subida.Ofrecer(subida.Oferta{
 			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "docs", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
@@ -150,7 +176,11 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(d.Objeto()),
 			Detach: func() {
-				docus.CallarVoz()
+				montadoMu.Lock()
+				montado = false
+				montadoCh = make(chan struct{})
+				montadoMu.Unlock()
+				d.Desconectar()
 				d.Drive, d.Llamadas = nil, nil
 				setDocsClient(nil)
 			},
@@ -193,19 +223,38 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		LocalSinSesion: true,
 		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// `sytue-docs:/docus/edit?id=…` es el documento del servicio, el mismo que abre la web:
 	// llega de «Abrir en la aplicación» del editor web, de la búsqueda y de los avisos.
 	// Se lee y se guarda allí. Es ruta PROPIA: no es la página «no encontrada».
-	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool { return api.IDDeEdicion("docs", u) != "" })
+	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool {
+		return api.IDDeEdicion("docs", u) != "" || api.LeerAccion("docs", u) == "create"
+	})
 	s.AlAbrirURLDe(c.Producto, func(u *url.URL) {
 		// «Nuevo documento» del widget nativo (ADR 0078): la pregunta antes de crear, que espera a que
 		// la portada tenga su lista (editor.Portada.PreguntarCrear).
 		if api.LeerAccion("docs", u) == "create" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteCrea = true
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			fyne.Do(func() { d.Portada().PreguntarCrear(w.Canvas()) })
 			return
 		}
 		if id := api.IDDeEdicion("docs", u); id != "" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteID = id
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			go fyne.Do(func() { d.AbrirID(id, "") }) // puede llegar antes de arrancar el bucle
 		}
 	})
@@ -251,14 +300,27 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	// ventana, abierto con «Abrir con» o en los argumentos se abre EDITABLE, como en la
 	// web: el de Drive, en el documento anclado a ese fichero; el de la máquina, en un
 	// documento nuevo. Si no se puede abrir, se dice.
-	s.AlAbrirFicheroDe(c.Producto, d.AbrirArchivo.AbrirApertura)
+	s.AlAbrirFicheroDe(c.Producto, func(ctx context.Context, ap api.Apertura) error {
+		if ap.Local == "" && s.Estado().Dentro() {
+			montadoMu.Lock()
+			listo, ch := montado, montadoCh
+			montadoMu.Unlock()
+			if !listo {
+				select {
+				case <-ch:
+				case <-cerradoCh:
+					return context.Canceled
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+		return d.AbrirArchivo.AbrirApertura(ctx, ap)
+	})
 	s.AceptarFicheros(w, tr.T("import.error.title", nil), tr.T("open.error.description", nil))
 	// Y el texto o el enlace soltado sobre la página entra donde cae, como en la web.
 	soltar.AlSoltar(w, func(x soltar.Soltado) { d.Soltar(x.ComoTexto(), x.Posicion) })
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		// Docus sirve sin sesión (abre ficheros del equipo) y lo dice su portada, que
@@ -269,6 +331,14 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		// Lo último que se ha escrito se guarda antes de cerrar.
 		AntesDeCerrar: func() bool { return d.AntesDeCerrar(c.Cerrar) },
 		Cerrar: func() {
+			montadoMu.Lock()
+			select {
+			case <-cerradoCh:
+			default:
+				close(cerradoCh)
+			}
+			montadoMu.Unlock()
+			d.Desconectar()
 			private.Close()
 			driveBoveda.Close()
 		},

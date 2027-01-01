@@ -26,15 +26,25 @@ func (s *Store) withMatrixAuthority(ctx context.Context, subject, product string
 }
 
 func matrixAuthorityTx(ctx context.Context, tx pgx.Tx, scope storage.Scope) (matrixproof.Authority, error) {
+	out, _, err := readMatrixAuthorityTx(ctx, tx, scope, true)
+	return out, err
+}
+
+func readMatrixAuthorityTx(ctx context.Context, tx pgx.Tx, scope storage.Scope, forUpdate bool) (matrixproof.Authority, time.Time, error) {
 	out := matrixproof.Authority{Version: 1, Scope: scope}
-	err := tx.QueryRow(ctx, `SELECT matrix_user_id,master_key,generation,status FROM matrix_storage_authorities WHERE tenant=$1 AND subject=$2 AND product=$3 FOR UPDATE`, scope.Tenant, scope.Subject, scope.Product).Scan(&out.UserID, &out.RootKey, &out.Generation, &out.Status)
+	var updatedAt time.Time
+	query := `SELECT matrix_user_id,master_key,generation,status,updated_at FROM matrix_storage_authorities WHERE tenant=$1 AND subject=$2 AND product=$3`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
+	err := tx.QueryRow(ctx, query, scope.Tenant, scope.Subject, scope.Product).Scan(&out.UserID, &out.RootKey, &out.Generation, &out.Status, &updatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return out, matrixproof.ErrRootEnrollment
+		return out, time.Time{}, matrixproof.ErrRootEnrollment
 	}
 	if err != nil {
-		return out, err
+		return out, time.Time{}, err
 	}
-	return out, out.Validate(scope)
+	return out, updatedAt, out.Validate(scope)
 }
 
 func (s *Store) MatrixStorageAuthority(ctx context.Context, subject, product string) (matrixproof.Authority, error) {

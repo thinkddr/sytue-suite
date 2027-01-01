@@ -21,6 +21,7 @@ import (
 )
 
 func TestElColorDeLaOrganizacionTrasLasMigraciones(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "apariencia", Name: "Apariencia"})
 	if err != nil {
@@ -49,6 +50,7 @@ func TestElColorDeLaOrganizacionTrasLasMigraciones(t *testing.T) {
 // su registro de auditoría. Reaplica el SQL REAL contra Postgres para cubrir tanto
 // el defecto de las nuevas cuentas como las que ya estaban en producción.
 func TestElNuevoColorPorDefectoConservaLasEleccionesAuditadas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	dueno, err := pgx.Connect(ctx, h.DSN)

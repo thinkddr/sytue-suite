@@ -345,8 +345,11 @@ type FilaConversacion struct {
 	AlAbrir  func()
 	AlMarcar func()
 	// AlDesplazarV es la rueda vertical que cae sobre la tira de triaje: es de la
-	// lista, como en el navegador. La pone la bandeja.
-	AlDesplazarV func(*fyne.ScrollEvent)
+	// lista, como en el navegador. AlArrastrarV y AlFinDesplazarV ceden el arrastre
+	// táctil vertical a la lista por su ruta rápida (sin re-medir en cada fotograma).
+	AlDesplazarV    func(*fyne.ScrollEvent)
+	AlArrastrarV    func(*fyne.DragEvent)
+	AlFinDesplazarV func()
 
 	// dentro cuenta los objetos de la fila que tienen el puntero encima: la fila y
 	// sus botones de triaje. Ver `botonTriaje`.
@@ -396,13 +399,20 @@ func NuevaFilaConversacion() *FilaConversacion {
 // El hover se suelta SOLO si la fila pasa a ser de otra conversación: la lista la
 // vuelve a rellenar también tras un triaje, con el puntero todavía encima, y en la web
 // la tira no desaparece por destacar un correo.
+//
+// Un desplazamiento VERTICAL en curso (`arrastreDir < 0`) sobrevive al reciclado:
+// mientras el dedo o la inercia desplazan la lista, la fila que inició el gesto sale por
+// arriba y se recicla para otra conversación; reiniciarlo ahí bloqueaba 10 dp en medio
+// del impulso y cortaba la fluidez.
 func (f *FilaConversacion) Poner(c Conversacion, remitente, asunto, fecha string) {
 	if c.HiloID != f.Conv.HiloID {
 		f.dentro = 0
 		f.dentroAvatar = 0
 		f.sobreAvatar = false
-		f.arrastrando = false
-		f.arrastreX, f.arrastreY, f.arrastreDir, f.desplazaX = 0, 0, 0, 0
+		if f.arrastreDir >= 0 {
+			f.arrastrando = false
+			f.arrastreX, f.arrastreY, f.arrastreDir, f.desplazaX = 0, 0, 0, 0
+		}
 	}
 	f.Conv, f.Remitente, f.Asunto, f.Fecha = c, remitente, asunto, fecha
 	f.Refresh()
@@ -459,6 +469,11 @@ func (f *FilaConversacion) TappedSecondary(*fyne.PointEvent) {
 	}
 }
 
+// MantenerDisponible dice al filtro móvil si mantener pulsada la fila marca la conversación.
+func (f *FilaConversacion) MantenerDisponible() bool {
+	return esTactil() && f.ConCasilla && f.AlMarcar != nil
+}
+
 func (f *FilaConversacion) gesto(derecha bool) *GestoFila {
 	if f.SeleccionActiva {
 		return nil
@@ -475,6 +490,26 @@ func (f *FilaConversacion) gesto(derecha bool) *GestoFila {
 	return g
 }
 
+// umbralScrollVertical es cuánto basta mover en vertical para ceder el arrastre a la
+// lista en cuanto el movimiento es claramente vertical, sin retener 10 dp extra sobre
+// el `tapMoveThreshold` del driver móvil.
+const umbralScrollVertical float32 = 4
+
+func (f *FilaConversacion) desplazarVertical(e *fyne.DragEvent, dy float32) {
+	if dy == 0 {
+		return
+	}
+	if f.AlArrastrarV != nil {
+		ev := *e
+		ev.Dragged = fyne.Delta{DY: dy}
+		f.AlArrastrarV(&ev)
+		return
+	}
+	if f.AlDesplazarV != nil {
+		f.AlDesplazarV(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.Delta{DY: dy}})
+	}
+}
+
 // Dragged es el gesto táctil de deslizar una fila (`useDeslizarFila`): horizontal
 // descubre la acción (archivar / papelera / leído); vertical cede a la lista.
 func (f *FilaConversacion) Dragged(e *fyne.DragEvent) {
@@ -486,24 +521,30 @@ func (f *FilaConversacion) Dragged(e *fyne.DragEvent) {
 	f.arrastreX += e.Dragged.DX
 	f.arrastreY += e.Dragged.DY
 	if f.arrastreDir == 0 {
+		if !esTactil() || (f.gesto(true) == nil && f.gesto(false) == nil) {
+			f.arrastreDir = -1
+			f.desplazarVertical(e, f.arrastreY)
+			return
+		}
 		ax := float32(math.Abs(float64(f.arrastreX)))
 		ay := float32(math.Abs(float64(f.arrastreY)))
+		if ay >= umbralScrollVertical && ax < ui.DominioDeslizamiento*ay {
+			f.arrastreDir = -1
+			f.desplazarVertical(e, f.arrastreY)
+			return
+		}
 		if ax < umbralInicioDeslizar && ay < umbralInicioDeslizar {
 			return
 		}
-		if ax < ui.DominioDeslizamiento*ay || !esTactil() || f.gesto(f.arrastreX > 0) == nil {
+		if ax < ui.DominioDeslizamiento*ay || f.gesto(f.arrastreX > 0) == nil {
 			f.arrastreDir = -1
-			if f.AlDesplazarV != nil && f.arrastreY != 0 {
-				f.AlDesplazarV(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.Delta{DY: f.arrastreY}})
-			}
+			f.desplazarVertical(e, f.arrastreY)
 			return
 		}
 		f.arrastreDir = 1
 	}
 	if f.arrastreDir < 0 {
-		if f.AlDesplazarV != nil && e.Dragged.DY != 0 {
-			f.AlDesplazarV(&fyne.ScrollEvent{PointEvent: e.PointEvent, Scrolled: fyne.Delta{DY: e.Dragged.DY}})
-		}
+		f.desplazarVertical(e, e.Dragged.DY)
 		return
 	}
 	dx := f.arrastreX
@@ -525,10 +566,18 @@ func (f *FilaConversacion) DragEnd() {
 	if !f.arrastrando {
 		return
 	}
-	dir, dx, dy, ini := f.arrastreDir, f.arrastreX, f.arrastreY, f.arrastreIni
+	dir, dx, dy, ini, habia := f.arrastreDir, f.arrastreX, f.arrastreY, f.arrastreIni, f.desplazaX != 0
 	f.arrastrando = false
 	f.arrastreX, f.arrastreY, f.arrastreDir, f.desplazaX = 0, 0, 0, 0
-	f.Refresh()
+	if dir < 0 {
+		if f.AlFinDesplazarV != nil {
+			f.AlFinDesplazarV()
+		}
+		return
+	}
+	if habia {
+		f.Refresh()
+	}
 	if dir != 1 {
 		return
 	}
@@ -552,9 +601,15 @@ func (f *FilaConversacion) CancelarArrastre() {
 	if !f.arrastrando && f.desplazaX == 0 {
 		return
 	}
+	eraVertical, habia := f.arrastreDir < 0, f.desplazaX != 0
 	f.arrastrando = false
 	f.arrastreX, f.arrastreY, f.arrastreDir, f.desplazaX = 0, 0, 0, 0
-	f.Refresh()
+	if eraVertical && f.AlFinDesplazarV != nil {
+		f.AlFinDesplazarV()
+	}
+	if habia {
+		f.Refresh()
+	}
 }
 
 // MouseIn es `:hover`, que en la web solo se pinta si la fila NO está elegida.
@@ -1119,7 +1174,9 @@ func (r *filaRenderer) Layout(t fyne.Size) {
 	}
 	y := centro(bloque)
 	r.colocarRemitente(x, y, disponible)
-	r.colocarTriaje(derecha, y+(tema.TextoBase.Linea-AltoTriaje)/2, disponible)
+	if r.tira.Visible() {
+		r.colocarTriaje(derecha, y+(tema.TextoBase.Linea-AltoTriaje)/2, disponible)
+	}
 	y += tema.TextoBase.Linea
 
 	// El asunto es `flex-1 truncate` y el clip, `shrink-0` a su derecha.
@@ -1163,12 +1220,15 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 
 	lado := ladoAvatarMovil()
 	ay := (t.Height - lado) / 2 // `items-center`, también con chips
-	r.avatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
-	r.avatar.Resize(fyne.NewSize(lado, lado))
-	r.selAvatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
-	r.selAvatar.Resize(fyne.NewSize(lado, lado))
-	r.selAvatar.CornerRadius = lado * 0.26
-	r.checkSel.Colocar(dx+margenFilaMovil+(lado-20)/2, ay+(lado-20)/2, 20)
+	if f.Marcada {
+		r.selAvatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
+		r.selAvatar.Resize(fyne.NewSize(lado, lado))
+		r.selAvatar.CornerRadius = lado * 0.26
+		r.checkSel.Colocar(dx+margenFilaMovil+(lado-20)/2, ay+(lado-20)/2, 20)
+	} else {
+		r.avatar.Move(fyne.NewPos(dx+margenFilaMovil, ay))
+		r.avatar.Resize(fyne.NewSize(lado, lado))
+	}
 
 	x := dx + margenFilaMovil + lado + huecoAvatarMovil
 	derecha := dx + t.Width - margenFilaMovil
@@ -1243,6 +1303,9 @@ func (r *filaRenderer) layoutMovil(t fyne.Size) {
 // los puntos suspensivos no se ve, y su fondo tampoco; uno partido por el corte se marca
 // hasta él.
 func (r *filaRenderer) colocarMarcas(t *canvas.Text, e tema.Escalon, p ui.Peso, x, y float32) {
+	if len(r.marcas) == 0 {
+		return
+	}
 	visible := []rune(strings.TrimSuffix(t.Text, "…"))
 	for _, m := range r.marcas {
 		if m.texto != t {
@@ -1515,13 +1578,20 @@ func (r *filaRenderer) Refresh() {
 	}
 	r.avatar.Foto, r.avatar.Logo, r.avatar.Cuadrado = f.Logo, true, f.Movil
 	r.casilla.Marcada = f.Marcada
-	if f.T != nil {
+	if !f.Movil && f.T != nil {
 		r.casilla.Etiqueta = f.T.T("list.selectConversation", i18n.Vars{"subject": f.Asunto})
 	}
 	r.pintarDeslizar(v)
 	r.respondida.Tenir("text-subtle", v)
 	r.clip.Tenir("text-subtle", v)
-	r.reloj.Tenir("primary-text", v)
+	tintaReloj := "text-subtle"
+	switch {
+	case f.Pospuesta:
+		tintaReloj = "primary-text"
+	case f.Conv.SinLeer:
+		tintaReloj = "text"
+	}
+	r.reloj.Tenir(tintaReloj, v)
 	r.respondida.Ver(f.Conv.Respondida)
 	r.clip.Ver(f.Conv.ConAdjunto)
 	r.reloj.Ver(f.conReloj())
@@ -1540,16 +1610,19 @@ func (r *filaRenderer) Refresh() {
 		r.montar()
 	}
 
-	for _, o := range r.objetos {
-		o.Refresh()
-	}
-	// El truncado depende del ancho y la fila se recicla con textos distintos, así que
-	// hay que repartirlo otra vez con el tamaño que ya tiene.
+	r.aro.Pintar(v)
+	r.aro.Ver(f.aroVisible())
+	// El truncado y la talla del avatar dependen del ancho y la fila se recicla con textos
+	// distintos, así que se coloca antes de refrescar únicamente los hijos visibles.
 	if tam := r.f.Size(); tam.Width > 0 {
 		r.Layout(tam)
 	}
-	r.aro.Pintar(v)
-	r.aro.Ver(f.aroVisible())
+	for _, o := range r.objetos {
+		if o.Visible() {
+			o.Refresh()
+		}
+	}
+	canvas.Refresh(r.f)
 }
 
 // verTriaje enseña o esconde la caja del triaje entera.

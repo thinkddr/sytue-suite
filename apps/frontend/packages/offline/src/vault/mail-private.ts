@@ -55,6 +55,8 @@ export interface VaultMailPrivatePorts {
 export interface VaultMailOptions {
   basePath: string;
   signal?: AbortSignal | undefined;
+  /** Autoridad de Rooms ya leída al elegir almacén (evita duplicar `GET /authority/`). */
+  initialAuthorityRaw?: Uint8Array | undefined;
   /** Sustituibles en pruebas: no hay Web Worker ni sesión real. */
   openOwner?: (
     expected: { actor: string; tenant: string },
@@ -286,18 +288,34 @@ export async function openVaultMailPrivate(
       );
 
     // 1. La autoridad del correo es la de esta bóveda (Rooms, ADR 0087).
+    // Si la puerta ya la leyó al elegir almacén, la verificamos aquí; si no cuadra
+    // (p. ej. acaba de rotar), la releemos en vivo.
     const rootKey = await vault.ingressRootKey(group.signal);
-    const [authorityMethod, authorityPath] = privateServiceRoute('rooms.authority');
-    const authorityRaw = await http.bytes({
-      method: authorityMethod,
-      path: authorityPath,
-      maxResponseBytes: 16384,
-      signal: group.signal,
-    });
-    try {
-      checkVaultAuthority(authorityRaw, scope, vault.ingressUserID, rootKey);
-    } finally {
-      authorityRaw.fill(0);
+    let authorityVerified = false;
+    if (options.initialAuthorityRaw && options.initialAuthorityRaw.byteLength > 0) {
+      const copy = options.initialAuthorityRaw.slice();
+      try {
+        checkVaultAuthority(copy, scope, vault.ingressUserID, rootKey);
+        authorityVerified = true;
+      } catch {
+        // Releemos en vivo por si la autoridad cambió justo antes de abrir.
+      } finally {
+        copy.fill(0);
+      }
+    }
+    if (!authorityVerified) {
+      const [authorityMethod, authorityPath] = privateServiceRoute('rooms.authority');
+      const authorityRaw = await http.bytes({
+        method: authorityMethod,
+        path: authorityPath,
+        maxResponseBytes: 16384,
+        signal: group.signal,
+      });
+      try {
+        checkVaultAuthority(authorityRaw, scope, vault.ingressUserID, rootKey);
+      } finally {
+        authorityRaw.fill(0);
+      }
     }
     await revalidate(group.signal);
 

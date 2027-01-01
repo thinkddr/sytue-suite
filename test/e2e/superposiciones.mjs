@@ -126,153 +126,163 @@ const navegador = await chromium.launch();
 let autocomprobacionModal = false;
 let autocomprobacionPopover = false;
 let autocomprobacionCompositor = false;
+const concurrencia = Math.max(1, Number(process.env.SUPERPOSICIONES_CONCURRENCIA) || 3);
+async function correrPool(tareas) {
+  let i = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrencia, tareas.length) }, async () => {
+      while (i < tareas.length) await tareas[i++]();
+    }),
+  );
+}
 try {
+  // Calentamiento único de la ruta `/dev/superposiciones` en astro dev antes de abrir contextos en paralelo.
+  {
+    const p = await navegador.newPage();
+    await p.goto(`${BASE}/dev/superposiciones?modo=center`, { timeout: 180000 }).catch(() => undefined);
+    await p.locator('[role="dialog"]').waitFor({ timeout: 180000 }).catch(() => undefined);
+    await p.close();
+  }
+  const tareas = [];
   for (const ancho of [320, 375, 390]) {
     for (const alto of [320, 640]) {
       for (const modo of ['center', 'right', 'sheet', 'popover']) {
-        const ctx = `${modo}-${ancho}x${alto}`;
-        const antes = fallos.length;
-        const contexto = await navegador.newContext({
-          viewport: { width: ancho, height: alto },
-          hasTouch: true,
-          isMobile: true,
-        });
-        const page = await contexto.newPage();
-        page.on('pageerror', (e) => falla(ctx, e.message));
-        try {
-          const viewportVisual =
-            modo === 'popover' && ancho === 375 && alto === 640;
-          if (viewportVisual)
-            await page.addInitScript(() => {
-              // Solo se simula la API de teclado de Safari: el layout y todas las
-              // cajas se siguen midiendo en Chromium real. Cambiar el tamaño de
-              // la página no reproduce su viewport visual desplazado.
-              const vv = Object.assign(new EventTarget(), {
-                width: innerWidth,
-                height: innerHeight,
-                offsetLeft: 0,
-                offsetTop: 0,
-              });
-              Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
-            });
-          await page.goto(`${BASE}/dev/superposiciones?modo=${modo}`);
-          const panel = page.locator('[role="dialog"]');
-          await panel.waitFor({ timeout: 180000 });
-          await page.evaluate(() => document.fonts.ready);
-          await page.waitForTimeout(220);
-          if (viewportVisual) {
-            await page.evaluate(() => {
-              Object.assign(window.visualViewport, {
-                width: innerWidth - 24,
-                height: 256,
-                offsetLeft: 12,
-                offsetTop: 72,
-              });
-              window.visualViewport.dispatchEvent(new Event('resize'));
-              window.visualViewport.dispatchEvent(new Event('scroll'));
-            });
-            await page.waitForTimeout(50);
-          }
-
-          if (modo === 'center' && !autocomprobacionModal) {
-            const estilo = await page.addStyleTag({
-              content:
-                '[role="dialog"][aria-modal="true"] > :last-child {flex-wrap:nowrap!important}',
-            });
-            // justify-end expulsa el primer botón por la IZQUIERDA: scrollWidth
-            // solo denuncia el exceso por la derecha. Usar la misma medición
-            // de recorte y alcance que vigila cada acción del caso real.
-            const accion = panel.locator('[data-demo-action]').first();
-            await accion.scrollIntoViewIfNeeded();
-            const caja = await accion.evaluate(medirControl);
-            if (caja.completo && caja.pulsable)
-              falla(
-                ctx,
-                `el guardián no detecta el pie sin reflujo de la autocomprobación: ${JSON.stringify(caja)}`,
-              );
-            await estilo.evaluate((el) => el.remove());
-            autocomprobacionModal = true;
-          }
-          if (modo === 'popover' && !autocomprobacionPopover) {
-            const estilo = await page.addStyleTag({
-              content: '[role="dialog"] {max-height:none!important}',
-            });
-            if (
-              !defectosPanel(await panel.evaluate(medirPanel)).includes(
-                'el panel se sale del viewport',
-              )
-            )
-              falla(
-                ctx,
-                'el guardián no detecta el panel sin tope de alto de la autocomprobación',
-              );
-            await estilo.evaluate((el) => el.remove());
-            autocomprobacionPopover = true;
-          }
-
-          const m = await panel.evaluate(medirPanel);
-          medidas.push({ ctx, ...m });
-          for (const defecto of defectosPanel(m)) falla(ctx, `${defecto}: ${JSON.stringify(m)}`);
-          if (!m.desplazaY)
-            falla(ctx, 'la muestra larga debe poder desplazarse dentro del panel');
-
-          const comprobar = async (control, nombre) => {
-            await control.scrollIntoViewIfNeeded();
-            const caja = await control.evaluate(medirControl);
-            if (!caja.completo || !caja.pulsable) {
-              falla(
-                ctx,
-                `${nombre} queda recortado o tapado tras desplazar: ${JSON.stringify(caja)}`,
-              );
-              return false;
-            }
-            return true;
+        tareas.push(async () => {
+          const ctx = `${modo}-${ancho}x${alto}`;
+          let erroresCtx = 0;
+          const fallaCtx = (msg) => {
+            erroresCtx++;
+            falla(ctx, msg);
           };
-          const campos = panel.locator('[data-demo-field]');
-          for (let i = 0; i < (await campos.count()); i++) {
-            const campo = campos.nth(i);
-            if (await comprobar(campo, `campo ${i + 1}`)) await campo.fill(`Field ${i + 1}`);
-          }
-          const acciones = panel.locator('[data-demo-action]');
-          // En el Popover basta el primero y el último: llegar al último obliga a
-          // desplazar su contenido y además demuestra que ese scroll no lo cierra.
-          const indices =
-            modo === 'popover'
-              ? [0, (await acciones.count()) - 1]
-              : Array.from({ length: await acciones.count() }, (_, i) => i);
-          for (const i of indices) {
-            const accion = acciones.nth(i);
-            const id = await accion.getAttribute('data-demo-action');
-            if (!(await comprobar(accion, `acción ${id}`))) continue;
-            const caja = await accion.evaluate(medirControl);
-            if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== caja.radioControl)
-              falla(
-                ctx,
-                `acción ${id}: se esperan objetivo 44px y el radio de control: ${JSON.stringify(caja)}`,
+          const contexto = await navegador.newContext({
+            viewport: { width: ancho, height: alto },
+            hasTouch: true,
+            isMobile: true,
+          });
+          const page = await contexto.newPage();
+          page.on('pageerror', (e) => fallaCtx(e.message));
+          try {
+            const viewportVisual = modo === 'popover' && ancho === 375 && alto === 640;
+            if (viewportVisual)
+              await page.addInitScript(() => {
+                // Solo se simula la API de teclado de Safari: el layout y todas las
+                // cajas se siguen midiendo en Chromium real. Cambiar el tamaño de
+                // la página no reproduce su viewport visual desplazado.
+                const vv = Object.assign(new EventTarget(), {
+                  width: innerWidth,
+                  height: innerHeight,
+                  offsetLeft: 0,
+                  offsetTop: 0,
+                });
+                Object.defineProperty(window, 'visualViewport', { configurable: true, value: vv });
+              });
+            await page.goto(`${BASE}/dev/superposiciones?modo=${modo}`);
+            const panel = page.locator('[role="dialog"]');
+            await panel.waitFor({ timeout: 180000 });
+            await page.evaluate(() => document.fonts.ready);
+            await page.waitForTimeout(220);
+            if (viewportVisual) {
+              await page.evaluate(() => {
+                Object.assign(window.visualViewport, {
+                  width: innerWidth - 24,
+                  height: 256,
+                  offsetLeft: 12,
+                  offsetTop: 72,
+                });
+                window.visualViewport.dispatchEvent(new Event('resize'));
+                window.visualViewport.dispatchEvent(new Event('scroll'));
+              });
+              await page.waitForTimeout(50);
+            }
+
+            if (modo === 'center' && ancho === 320 && alto === 320 && !autocomprobacionModal) {
+              autocomprobacionModal = true;
+              const estilo = await page.addStyleTag({
+                content:
+                  '[role="dialog"][aria-modal="true"] > :last-child {flex-wrap:nowrap!important}',
+              });
+              const accion = panel.locator('[data-demo-action]').first();
+              await accion.scrollIntoViewIfNeeded();
+              const caja = await accion.evaluate(medirControl);
+              if (caja.completo && caja.pulsable)
+                fallaCtx(
+                  `el guardián no detecta el pie sin reflujo de la autocomprobación: ${JSON.stringify(caja)}`,
+                );
+              await estilo.evaluate((el) => el.remove());
+            }
+            if (modo === 'popover' && ancho === 320 && alto === 320 && !autocomprobacionPopover) {
+              autocomprobacionPopover = true;
+              const estilo = await page.addStyleTag({
+                content: '[role="dialog"] {max-height:none!important}',
+              });
+              if (
+                !defectosPanel(await panel.evaluate(medirPanel)).includes(
+                  'el panel se sale del viewport',
+                )
+              )
+                fallaCtx('el guardián no detecta el panel sin tope de alto de la autocomprobación');
+              await estilo.evaluate((el) => el.remove());
+            }
+
+            const m = await panel.evaluate(medirPanel);
+            medidas.push({ ctx, ...m });
+            for (const defecto of defectosPanel(m)) fallaCtx(`${defecto}: ${JSON.stringify(m)}`);
+            if (!m.desplazaY)
+              fallaCtx('la muestra larga debe poder desplazarse dentro del panel');
+
+            const comprobar = async (control, nombre) => {
+              await control.scrollIntoViewIfNeeded();
+              const caja = await control.evaluate(medirControl);
+              if (!caja.completo || !caja.pulsable) {
+                fallaCtx(
+                  `${nombre} queda recortado o tapado tras desplazar: ${JSON.stringify(caja)}`,
+                );
+                return false;
+              }
+              return true;
+            };
+            const campos = panel.locator('[data-demo-field]');
+            for (let i = 0; i < (await campos.count()); i++) {
+              const campo = campos.nth(i);
+              if (await comprobar(campo, `campo ${i + 1}`)) await campo.fill(`Field ${i + 1}`);
+            }
+            const acciones = panel.locator('[data-demo-action]');
+            const indices =
+              modo === 'popover'
+                ? [0, (await acciones.count()) - 1]
+                : Array.from({ length: await acciones.count() }, (_, i) => i);
+            for (const i of indices) {
+              const accion = acciones.nth(i);
+              const id = await accion.getAttribute('data-demo-action');
+              if (!(await comprobar(accion, `acción ${id}`))) continue;
+              const caja = await accion.evaluate(medirControl);
+              if (caja.ancho < 44 || caja.alto < 44 || caja.radio !== caja.radioControl)
+                fallaCtx(
+                  `acción ${id}: se esperan objetivo 44px y el radio de control: ${JSON.stringify(caja)}`,
+                );
+              await accion.click();
+              await page.waitForFunction(
+                (valor) =>
+                  document.querySelector('[data-demo-result]')?.textContent?.trim() === valor,
+                id,
               );
-            await accion.click();
-            await page.waitForFunction(
-              (valor) =>
-                document.querySelector('[data-demo-result]')?.textContent?.trim() === valor,
-              id,
-            );
+            }
+            if (modo !== 'popover') {
+              const cerrar = panel.locator('button').first();
+              if (await comprobar(cerrar, 'cerrar')) await cerrar.click();
+            } else {
+              await page.keyboard.press('Escape');
+            }
+            await panel.waitFor({ state: 'detached' });
+          } catch (error) {
+            fallaCtx(error.message);
+          } finally {
+            if (erroresCtx > 0)
+              await page.screenshot({ path: `${OUT}/${ctx}.png` }).catch(() => {});
+            else console.log(`  ✓ ${ctx}: panel dentro, campos y acciones alcanzables`);
+            await contexto.close();
           }
-          // El cierre también debe seguir siendo alcanzable al volver al principio.
-          if (modo !== 'popover') {
-            const cerrar = panel.locator('button').first();
-            if (await comprobar(cerrar, 'cerrar')) await cerrar.click();
-          } else {
-            await page.keyboard.press('Escape');
-          }
-          await panel.waitFor({ state: 'detached' });
-        } catch (error) {
-          falla(ctx, error.message);
-        } finally {
-          if (fallos.length > antes)
-            await page.screenshot({ path: `${OUT}/${ctx}.png` }).catch(() => {});
-          else console.log(`  ✓ ${ctx}: panel dentro, campos y acciones alcanzables`);
-          await contexto.close();
-        }
+        });
       }
     }
   }
@@ -281,121 +291,124 @@ try {
   for (const ancho of [320, 375, 390, 1024]) {
     for (const hilo of [false, true]) {
       for (const tactil of [true, false]) {
-        const ctx = `compositor-${hilo ? 'hilo' : 'canal'}-${ancho}-${tactil ? 'tactil' : 'raton'}`;
-        const antes = fallos.length;
-        const contexto = await navegador.newContext({
-          viewport: { width: ancho, height: ancho === 1024 ? 1366 : 640 },
-          hasTouch: tactil,
-          isMobile: tactil,
-        });
-        const page = await contexto.newPage();
-        page.on('pageerror', (e) => falla(ctx, e.message));
-        try {
-          await page.addInitScript(() => localStorage.setItem('sytue-rooms-formato', '1'));
-          await page.goto(
-            `${BASE}/dev/superposiciones?modo=compositor&paneles=${ancho === 1024 ? 1 : 0}&hilo=${hilo ? 1 : 0}`,
-          );
-          if ((await page.evaluate(() => document.compatMode)) !== 'CSS1Compat')
-            falla(ctx, 'el banco debe medir en modo estándar, no en quirks');
-          const compositor = page.locator('[data-demo-composer]');
-          const texto = compositor.getByRole('textbox', { name: 'Message', exact: true });
-          await texto.waitFor({ timeout: 180000 });
-          await page.evaluate(() => document.fonts.ready);
-          await texto.fill('A message');
-          const acciones = compositor.locator('[data-scroll-x]');
-          const enviar = compositor.getByRole('button', { name: 'Send', exact: true });
-          const caja = await compositor.boundingBox();
-          if (Math.abs(caja.width - (ancho === 1024 ? 412 : ancho)) > 1)
-            falla(ctx, `el banco no reproduce el ancho útil: ${JSON.stringify(caja)}`);
-
-          if (!autocomprobacionCompositor && tactil && !hilo && ancho === 320) {
-            const estilo = await page.addStyleTag({
-              content:
-                // Y su envoltorio, que sostiene las flechas y es quien reparte sitio con Enviar.
-                '[data-demo-composer] :is([data-scroll-x], :has(> [data-scroll-x])) {overflow:visible!important;min-width:max-content!important}',
-            });
-            if ((await enviar.evaluate(medirControl)).completo)
-              falla(ctx, 'el guardián no detecta el envío expulsado por una barra sin scroll');
-            await estilo.evaluate((el) => el.remove());
-            autocomprobacionCompositor = true;
-          }
-
-          const formato = acciones.getByRole('button', { name: 'Formatting', exact: true });
-          await formato.click();
-          // «+», emoji, voz y «Aa»; en el canal, además, prioridad y «Enviar más tarde».
-          if ((await acciones.getByRole('button').count()) !== (hilo ? 4 : 6))
-            falla(ctx, 'la barra de formato no se recoge');
-          await formato.click();
-          const botones = acciones.getByRole('button');
-          const cuenta = await botones.count();
-          if (cuenta !== (hilo ? 11 : 13))
-            falla(ctx, `faltan herramientas con el formato desplegado: ${cuenta}`);
-          for (let i = 0; i < cuenta; i++) {
-            const boton = botones.nth(i);
-            await traer(boton);
-            const m = await boton.evaluate(medirControl);
-            const envio = await enviar.evaluate(medirControl);
-            const min = tactil ? 44 : 24;
-            if (
-              !m.completo ||
-              !m.pulsable ||
-              !envio.completo ||
-              !envio.pulsable ||
-              m.right > envio.left + 1 ||
-              m.bottom > caja.y + caja.height + 1 ||
-              m.ancho < min ||
-              m.alto < min ||
-              envio.ancho < min ||
-              envio.alto < min ||
-              m.radio !== m.radioControl ||
-              envio.radio !== envio.radioControl
-            )
-              falla(
-                ctx,
-                `herramienta ${i}/enviar recortados, solapados o pequeños: ${JSON.stringify({ m, envio })}`,
-              );
-          }
-          const negrita = acciones.getByRole('button', { name: 'Bold', exact: true });
-          await negrita.scrollIntoViewIfNeeded();
-          await negrita.click();
-          if (!hilo) {
-            const programar = acciones.getByRole('button', { name: 'Send later', exact: true });
-            await programar.scrollIntoViewIfNeeded();
-            await programar.click();
-            const panel = page.getByRole('dialog', { name: 'Send later', exact: true });
-            await panel.waitFor();
-            await page.waitForTimeout(220);
-            for (const defecto of defectosPanel(await panel.evaluate(medirPanel)))
-              falla(ctx, `popover del compositor: ${defecto}`);
-            await page.keyboard.press('Escape');
-            await panel.waitFor({ state: 'detached' });
-          }
-          const cuerpo = await texto.inputValue();
-          const envio = await enviar.evaluate(medirControl);
-          if (!envio.completo || !envio.pulsable)
-            falla(
-              ctx,
-              `Enviar no permanece accesible al final de la tira: ${JSON.stringify(envio)}`,
+        tareas.push(async () => {
+          const ctx = `compositor-${hilo ? 'hilo' : 'canal'}-${ancho}-${tactil ? 'tactil' : 'raton'}`;
+          let erroresCtx = 0;
+          const fallaCtx = (msg) => {
+            erroresCtx++;
+            falla(ctx, msg);
+          };
+          const contexto = await navegador.newContext({
+            viewport: { width: ancho, height: ancho === 1024 ? 1366 : 640 },
+            hasTouch: tactil,
+            isMobile: tactil,
+          });
+          const page = await contexto.newPage();
+          page.on('pageerror', (e) => fallaCtx(e.message));
+          try {
+            await page.addInitScript(() => localStorage.setItem('sytue-rooms-formato', '1'));
+            await page.goto(
+              `${BASE}/dev/superposiciones?modo=compositor&paneles=${ancho === 1024 ? 1 : 0}&hilo=${hilo ? 1 : 0}`,
             );
-          if (tactil && !hilo && (ancho === 320 || ancho === 1024))
-            await page.screenshot({ path: `${OUT}/${ctx}.png` });
-          await enviar.click();
-          await page.waitForFunction(
-            (valor) => document.querySelector('[data-demo-result]')?.textContent === valor,
-            cuerpo,
-          );
-          compositores.push({ ctx, anchoUtil: caja.width, herramientas: cuenta, envio });
-        } catch (error) {
-          falla(ctx, error.message);
-        } finally {
-          if (fallos.length > antes)
-            await page.screenshot({ path: `${OUT}/${ctx}.png` }).catch(() => {});
-          else console.log(`  ✓ ${ctx}: herramientas desplazables y envío fijo alcanzables`);
-          await contexto.close();
-        }
+            if ((await page.evaluate(() => document.compatMode)) !== 'CSS1Compat')
+              fallaCtx('el banco debe medir en modo estándar, no en quirks');
+            const compositor = page.locator('[data-demo-composer]');
+            const texto = compositor.getByRole('textbox', { name: 'Message', exact: true });
+            await texto.waitFor({ timeout: 180000 });
+            await page.evaluate(() => document.fonts.ready);
+            await texto.fill('A message');
+            const acciones = compositor.locator('[data-scroll-x]');
+            const enviar = compositor.getByRole('button', { name: 'Send', exact: true });
+            const caja = await compositor.boundingBox();
+            if (Math.abs(caja.width - (ancho === 1024 ? 412 : ancho)) > 1)
+              fallaCtx(`el banco no reproduce el ancho útil: ${JSON.stringify(caja)}`);
+
+            if (!autocomprobacionCompositor && tactil && !hilo && ancho === 320) {
+              autocomprobacionCompositor = true;
+              const estilo = await page.addStyleTag({
+                content:
+                  '[data-demo-composer] :is([data-scroll-x], :has(> [data-scroll-x])) {overflow:visible!important;min-width:max-content!important}',
+              });
+              if ((await enviar.evaluate(medirControl)).completo)
+                fallaCtx('el guardián no detecta el envío expulsado por una barra sin scroll');
+              await estilo.evaluate((el) => el.remove());
+            }
+
+            const formato = acciones.getByRole('button', { name: 'Formatting', exact: true });
+            await formato.click();
+            if ((await acciones.getByRole('button').count()) !== (hilo ? 4 : 6))
+              fallaCtx('la barra de formato no se recoge');
+            await formato.click();
+            const botones = acciones.getByRole('button');
+            const cuenta = await botones.count();
+            if (cuenta !== (hilo ? 11 : 13))
+              fallaCtx(`faltan herramientas con el formato desplegado: ${cuenta}`);
+            for (let i = 0; i < cuenta; i++) {
+              const boton = botones.nth(i);
+              await traer(boton);
+              const m = await boton.evaluate(medirControl);
+              const envio = await enviar.evaluate(medirControl);
+              const min = tactil ? 44 : 24;
+              if (
+                !m.completo ||
+                !m.pulsable ||
+                !envio.completo ||
+                !envio.pulsable ||
+                m.right > envio.left + 1 ||
+                m.bottom > caja.y + caja.height + 1 ||
+                m.ancho < min ||
+                m.alto < min ||
+                envio.ancho < min ||
+                envio.alto < min ||
+                m.radio !== m.radioControl ||
+                envio.radio !== envio.radioControl
+              )
+                fallaCtx(
+                  `herramienta ${i}/enviar recortados, solapados o pequeños: ${JSON.stringify({ m, envio })}`,
+                );
+            }
+            const negrita = acciones.getByRole('button', { name: 'Bold', exact: true });
+            await negrita.scrollIntoViewIfNeeded();
+            await negrita.click();
+            if (!hilo) {
+              const programar = acciones.getByRole('button', { name: 'Send later', exact: true });
+              await programar.scrollIntoViewIfNeeded();
+              await programar.click();
+              const panel = page.getByRole('dialog', { name: 'Send later', exact: true });
+              await panel.waitFor();
+              await page.waitForTimeout(220);
+              for (const defecto of defectosPanel(await panel.evaluate(medirPanel)))
+                fallaCtx(`popover del compositor: ${defecto}`);
+              await page.keyboard.press('Escape');
+              await panel.waitFor({ state: 'detached' });
+            }
+            const cuerpo = await texto.inputValue();
+            const envio = await enviar.evaluate(medirControl);
+            if (!envio.completo || !envio.pulsable)
+              fallaCtx(
+                `Enviar no permanece accesible al final de la tira: ${JSON.stringify(envio)}`,
+              );
+            if (tactil && !hilo && (ancho === 320 || ancho === 1024))
+              await page.screenshot({ path: `${OUT}/${ctx}.png` });
+            await enviar.click();
+            await page.waitForFunction(
+              (valor) => document.querySelector('[data-demo-result]')?.textContent === valor,
+              cuerpo,
+            );
+            compositores.push({ ctx, anchoUtil: caja.width, herramientas: cuenta, envio });
+          } catch (error) {
+            fallaCtx(error.message);
+          } finally {
+            if (erroresCtx > 0)
+              await page.screenshot({ path: `${OUT}/${ctx}.png` }).catch(() => {});
+            else console.log(`  ✓ ${ctx}: herramientas desplazables y envío fijo alcanzables`);
+            await contexto.close();
+          }
+        });
       }
     }
   }
+  await correrPool(tareas);
 } finally {
   await navegador.close();
 }

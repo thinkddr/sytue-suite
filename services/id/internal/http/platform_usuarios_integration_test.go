@@ -66,6 +66,7 @@ func (l *liveServer) rol(t *testing.T, orgID, userID string) domain.Role {
 }
 
 func TestPlatformPropietario_AsignarNoDegradaYCrearInvita(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -176,6 +177,7 @@ func TestPlatformPropietario_AsignarNoDegradaYCrearInvita(t *testing.T) {
 }
 
 func TestPlatformCuentas_LaUnicaPropietariaNoSeBloqueaNiSeElimina(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	op := operadorElevado(t, l, "global@id.test")
 	conMFA := []string{"pwd", "mfa"}
@@ -268,6 +270,7 @@ func TestPlatformCuentas_LaUnicaPropietariaNoSeBloqueaNiSeElimina(t *testing.T) 
 }
 
 func TestPlatformCuentas_ContrasenaTemporalObligaACambiarla(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -335,6 +338,7 @@ func TestPlatformCuentas_ContrasenaTemporalObligaACambiarla(t *testing.T) {
 }
 
 func TestPlatformCuentas_VerjasDeQuienSeToca(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	op := operadorElevado(t, l, "global@id.test")
 	conMFA := []string{"pwd", "mfa"}
@@ -392,6 +396,7 @@ func TestPlatformCuentas_VerjasDeQuienSeToca(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestLaOrganizacionNoLevantaUnBloqueoDeLaPlataforma(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "cliente")
 	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})

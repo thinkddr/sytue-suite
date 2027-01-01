@@ -345,17 +345,43 @@ const privateMailCaptureSQL = `WITH source AS (
 INSERT INTO mail_private_storage_source(tenant,account_id,owner_sub,epoch,kind,id,payload,size_bytes,sha256)
  SELECT $1,$2,$3,$4,kind,id,payload,octet_length(payload),encode(sha256(payload),'hex') FROM encoded`
 
+func privateShared(ctx context.Context, tx pgx.Tx, t, owner string) (bool, error) {
+	var shared bool
+	err := tx.QueryRow(ctx, `SELECT a.kind<>'user' OR EXISTS(SELECT 1 FROM mailbox_acl x WHERE x.tenant=$1 AND x.account_id=a.id)
+   FROM accounts a WHERE a.tenant=$1 AND a.subject=$2`, t, owner).Scan(&shared)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return false, nil
+	}
+	return shared, err
+}
+
 func (s *Store) PrivateStorageShared(ctx context.Context, owner string) (bool, error) {
 	var shared bool
 	err := s.privateTx(ctx, owner, func(tx pgx.Tx) error {
-		err := tx.QueryRow(ctx, `SELECT a.kind<>'user' OR EXISTS(SELECT 1 FROM mailbox_acl x WHERE x.tenant=$1 AND x.account_id=a.id)
-   FROM accounts a WHERE a.tenant=$1 AND a.subject=$2`, tenantOf(ctx), owner).Scan(&shared)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil
-		}
+		var err error
+		shared, err = privateShared(ctx, tx, tenantOf(ctx), owner)
 		return err
 	})
 	return shared, err
+}
+
+// PrivateStorageStateAndShared lee el estado de la fuente privada y si la cuenta es
+// compartida en una sola transacción (una petición, una transacción).
+func (s *Store) PrivateStorageStateAndShared(ctx context.Context, owner string) (storage.LegacyMigrationState, bool, error) {
+	var (
+		state  storage.LegacyMigrationState
+		shared bool
+	)
+	err := s.privateTx(ctx, owner, func(tx pgx.Tx) error {
+		t := tenantOf(ctx)
+		var err error
+		if state, err = privateState(ctx, tx, t, owner); err != nil {
+			return err
+		}
+		shared, err = privateShared(ctx, tx, t, owner)
+		return err
+	})
+	return state, shared, err
 }
 
 // PrivateStorageOwnsMessage is a routing-only lookup for the personal HTTP

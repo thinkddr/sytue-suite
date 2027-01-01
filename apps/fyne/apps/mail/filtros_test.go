@@ -404,7 +404,7 @@ func TestElRecuentoSeParteAntesDeBajarElBoton(t *testing.T) {
 	if got := r.leerTodo.Position().Y; got != boton {
 		t.Errorf("el botón pasa de y=%v a %v", boton, got)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-recuento-partido")
+	capturarCanvas(t, w, "mail-escritorio-recuento-partido")
 }
 
 // Los renglones de la cabecera a 280, medidos en Chromium con la web: el recuento y lo que
@@ -441,5 +441,121 @@ func TestLosBotonesDeLaCabeceraBajanSiNoCaben(t *testing.T) {
 		if x := cabListaPX + conteo.MinSize().Width + cabListaGapAcc + rep.visibles[1].MinSize().Width - margenBotonCab; len(rep.lineasAcc) == 2 && x > panelMedido+tema.Borde {
 			t.Errorf("%s, «%s»: el rótulo acaba en %v", c.idioma, conteo.Texto, x)
 		}
+	}
+}
+
+// TestVacioTrasFalloDePaginaOfreceCargarMas vigila la paridad con `onMasFiltro` de
+// MailApp.tsx: si una página posterior falla dejando la vista vacía con `HayMas`, el vacío
+// ofrece «Cargar más» (AlFinal) y no miente diciendo «Estás al día» ni quita el reintento.
+func TestVacioTrasFalloDePaginaOfreceCargarMas(t *testing.T) {
+	tr := traductor(t)
+	for _, caso := range []struct {
+		nombre string
+		config func(*Bandeja)
+	}{
+		{"filtro", func(b *Bandeja) {
+			b.Filtro = FiltroNoLeidas
+			b.AlFiltrar = func(FiltroRapido) {}
+		}},
+		{"carpeta", func(b *Bandeja) {
+			b.Rol = "inbox"
+			b.AlRedactar = func() {}
+		}},
+		{"acotada", func(b *Bandeja) {
+			b.Buscando, b.SoloCarpeta = true, true
+			b.AlAcotar = func(bool) {}
+		}},
+	} {
+		t.Run(caso.nombre, func(t *testing.T) {
+			b := NuevaBandeja(tr, "es")
+			b.Titulo, b.Estado = "Recibidos", Vacio
+			b.HayMas, b.FalloMas = true, true
+			reintentos := 0
+			b.AlFinal = func() { reintentos++ }
+			caso.config(b)
+			r := test.WidgetRenderer(b).(*bandejaRenderer)
+			boton, ok := r.vacio.Accion.(*ui.Boton)
+			if !ok || boton.Texto != tr.T("common.loadMore", nil) {
+				t.Fatalf("esperaba botón «%s», tengo %#v", tr.T("common.loadMore", nil), r.vacio.Accion)
+			}
+			if caso.nombre == "carpeta" && r.vacio.Titulo == tr.T("list.inboxEmptyTitle", nil) {
+				t.Errorf("con páginas pendientes tras fallo dice %q", r.vacio.Titulo)
+			}
+			test.Tap(boton)
+			if reintentos != 1 {
+				t.Errorf("pulsar «Cargar más» llamó AlFinal %d veces", reintentos)
+			}
+		})
+	}
+}
+
+// TestCategoriasEnExternaUnificadoYTrasFiltroCruzado: en el teléfono, Principal, Social,
+// Promociones y Boletines filtran también en el buzón unificado y en una cuenta externa
+// (donde `rolVista()` era vacío y antes no filtraba nada), y al pulsar una categoría desde
+// «Destacados» se limpia el filtro cruzado en un solo paso.
+func TestCategoriasEnExternaUnificadoYTrasFiltroCruzado(t *testing.T) {
+	b, ext := buzonConGmail(t)
+	sytue := b.S.(*servicioFalso)
+	sytue.paginas = map[string][]api.MailMessage{"": {
+		{ID: "p1", ThreadID: "hp1", MailboxID: "in", From: "ana@ejemplo.eu", Subject: "Reunión mañana", ReceivedAt: hace},
+		{ID: "s1", ThreadID: "hs1", MailboxID: "in", From: "notifications@linkedin.com", Subject: "Nuevo contacto", ReceivedAt: hace.Add(-time.Minute), Keywords: []string{api.MailFlagFlagged}},
+	}}
+	sytue.siguiente = nil
+	ext.paginas["nueva/INBOX/"] = api.ExternalMailPage{Items: []api.ExternalMailMessage{
+		{ID: "g-prin", From: []api.ExternalMailAddress{{Email: "luis@cliente.eu"}}, Subject: "Presupuesto", Date: "2026-09-12T10:00:00Z"},
+		{ID: "g-soc", From: []api.ExternalMailAddress{{Email: "notify@twitter.com"}}, Subject: "Mención", Date: "2026-09-12T09:50:00Z"},
+		{ID: "g-pro", From: []api.ExternalMailAddress{{Email: "ofertas@tienda.eu"}}, Subject: "50% de descuento", Date: "2026-09-12T09:40:00Z", Flagged: true},
+		{ID: "g-bol", From: []api.ExternalMailAddress{{Email: "autor@substack.com"}}, Subject: "Resumen semanal", Date: "2026-09-12T09:30:00Z"},
+	}}
+	w := test.NewTempWindow(t, b.P.Objeto())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 780))
+	b.cargarCarpetas()
+	b.cargarExternas()
+	asuntos := func() []string {
+		out := make([]string, len(b.P.Bandeja.Conversaciones))
+		for i, c := range b.P.Bandeja.Conversaciones {
+			out[i] = c.Ultimo.Asunto
+		}
+		return out
+	}
+
+	// 0) Arranque inicial en móvil en Recibidos propio: filtra Principal desde el primer pintado.
+	if got := asuntos(); !slices.Equal(got, []string{"Reunión mañana"}) {
+		t.Fatalf("arranque móvil Sytue Principal: %v", got)
+	}
+
+	// 1) Buzón unificado («Todos los buzones de entrada»).
+	b.ElegirUnificado("inbox")
+	w.Canvas().Capture()
+	r := b.P.Bandeja.r
+	if got := asuntos(); !slices.Equal(got, []string{"Presupuesto", "Reunión mañana"}) {
+		t.Fatalf("unificado Principal: %v", got)
+	}
+	test.Tap(r.chipsCat[1]) // Social
+	if got := asuntos(); !slices.Equal(got, []string{"Mención", "Nuevo contacto"}) {
+		t.Fatalf("unificado Social: %v", got)
+	}
+	test.Tap(r.chipsCat[2]) // Promociones
+	if got := asuntos(); !slices.Equal(got, []string{"50% de descuento"}) {
+		t.Fatalf("unificado Promociones: %v", got)
+	}
+	test.Tap(r.chipsCat[3]) // Boletines
+	if got := asuntos(); !slices.Equal(got, []string{"Resumen semanal"}) {
+		t.Fatalf("unificado Boletines: %v", got)
+	}
+
+	// 2) Cuenta externa (Gmail INBOX) + salir de «Destacados» hacia «Social».
+	b.ElegirExterna("nueva", "INBOX")
+	if got := asuntos(); !slices.Equal(got, []string{"Presupuesto"}) {
+		t.Fatalf("externa Principal: %v", got)
+	}
+	test.Tap(r.chipsCat[4]) // Destacados (cruza categorías)
+	if got := asuntos(); !slices.Equal(got, []string{"50% de descuento"}) {
+		t.Fatalf("externa Destacados: %v", got)
+	}
+	test.Tap(r.chipsCat[1]) // Social limpia Destacados y filtra a Social
+	if b.P.Bandeja.Filtro != FiltroTodas || !slices.Equal(asuntos(), []string{"Mención"}) {
+		t.Fatalf("externa Social desde Destacados: filtro=%v asuntos=%v", b.P.Bandeja.Filtro, asuntos())
 	}
 }

@@ -4,6 +4,7 @@
 package sincuenta
 
 import (
+	"errors"
 	"net/url"
 	"slices"
 	"testing"
@@ -191,4 +192,47 @@ func TestVariasSinCuentaEnElTelefonoUnaEncima(t *testing.T) {
 	*diario = nil
 	c.de("docs").w.gestoDeCerrar()
 	quiero(t, diario, "docs:guarda", "docs:cerrada")
+}
+
+// TestVariasSinCuentaRetieneURLHastaArrancarYReintentaFallo: una URL que llega antes de
+// OnStarted no se pierde ni se entrega sin ventana principal; y si una app secundaria
+// falla al abrir, su hueco queda limpio para volver a intentarlo.
+func TestVariasSinCuentaRetieneURLHastaArrancarYReintentaFallo(t *testing.T) {
+	var diario []string
+	fallaUnaVez := true
+	one := &suelta{producto: "one", diario: &diario}
+	docs := &suelta{producto: "docs", diario: &diario}
+	docsApp := docs.app()
+	orig := docsApp.Ejecutar
+	docsApp.Ejecutar = func(a fyne.App) error {
+		if fallaUnaVez {
+			fallaUnaVez = false
+			return errors.New("fallo temporal")
+		}
+		return orig(a)
+	}
+	a, dentro, office := test.NewTempApp(t), api.EnElConjunto, api.FormatosOffice
+	t.Cleanup(func() {
+		api.EnElConjunto, api.FormatosOffice = dentro, office
+		local.PonerAppsDentro(nil)
+		ventanas.AntesDeSalir(nil)
+	})
+	c := nuevaCasa(a, false, one.app(), docsApp)
+	if err := c.orden[0].ejecutar(); err != nil {
+		t.Fatal(err)
+	}
+	// Llega un fichero antes de OnStarted: debe retenerse hasta que la app arranque.
+	c.llega(&url.URL{Scheme: "file", Path: "/tmp/nota.docx"})
+	if len(diario) != 0 {
+		t.Fatalf("entregó enlace antes de OnStarted: %v", diario)
+	}
+	a.Lifecycle().(interface{ OnStarted() func() }).OnStarted()()
+	// Primer intento de docs falló: su ventana no debe quedar ocupada por la de error.
+	if c.de("docs").w != nil {
+		t.Fatal("tras fallar Ejecutar, v.w quedó apuntando a la ventana de error")
+	}
+	// Segundo intento ya abre normalmente.
+	diario = nil
+	abrirDentro(t, "sytue-docs:/abrir?id=7")
+	quiero(t, &diario, "docs:arranca", "docs:sytue-docs:/abrir?id=7")
 }

@@ -73,14 +73,31 @@ func (v *Vault) RegisterSigningKey(ctx context.Context, registry Registry, hando
 
 func (v *Vault) signer() (*recoverywrap.PQVaultSigner, error) {
 	v.mu.RLock()
-	defer v.mu.RUnlock()
 	if v.closed {
+		v.mu.RUnlock()
 		return nil, ErrClosed
 	}
+	if v.signerCache != nil {
+		s := v.signerCache
+		v.mu.RUnlock()
+		return s, nil
+	}
 	if len(v.signingKey) == 0 {
+		v.mu.RUnlock()
 		return nil, ErrSigningKey
 	}
-	return recoverywrap.ParsePQVaultSigningKey(string(v.signingKey))
+	encoded := string(v.signingKey)
+	v.mu.RUnlock()
+	parsed, err := recoverywrap.ParsePQVaultSigningKey(encoded)
+	if err != nil {
+		return nil, err
+	}
+	v.mu.Lock()
+	if !v.closed && v.signerCache == nil {
+		v.signerCache = parsed
+	}
+	v.mu.Unlock()
+	return parsed, nil
 }
 
 // IngressUserID es la identidad de la bóveda ante el correo (vaultproof.UserID).

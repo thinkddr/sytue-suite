@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"sync"
 
+	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
 )
@@ -38,7 +39,11 @@ func suspenderEnFondoSi(suite cicloSuite, ios bool, fondo func(bool) func(contex
 	if !ios || suite == nil {
 		return
 	}
-	if _, ya := suspensionApuntada.LoadOrStore(suite, struct{}{}); ya {
+	var clave any = suite
+	if s, ok := suite.(*sesion.Suite); ok && s.Sesion != nil {
+		clave = s.Sesion
+	}
+	if _, ya := suspensionApuntada.LoadOrStore(clave, struct{}{}); ya {
 		return
 	}
 	suite.AlFondo(func() {

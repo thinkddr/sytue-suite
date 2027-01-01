@@ -108,6 +108,7 @@ func (e *enlacesDePrueba) resuelve(token string) bool {
 // de los enlaces sin caducidad, el ajuste de los enlaces que ya existían (avisan, no se
 // rompen) y el aislamiento entre organizaciones.
 func TestTechoDeCaducidadDeEnlaces(t *testing.T) {
+	t.Parallel()
 	e := nuevosEnlacesDePrueba(t)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
 	ahora := time.Now()
@@ -227,6 +228,7 @@ func TestTechoDeCaducidadDeEnlaces(t *testing.T) {
 // cual está escrito en el fichero sobre enlaces «de antes»: los que no cumplen el techo
 // por defecto pasan a caducar (nunca antes de 30 días), marcados; los demás no se tocan.
 func TestLaMigracionDelTechoNoRompeLosEnlacesQueYaExistian(t *testing.T) {
+	t.Parallel()
 	e := nuevosEnlacesDePrueba(t)
 	ahora := time.Now()
 	en := func(d time.Duration) *time.Time { v := ahora.Add(d); return &v }

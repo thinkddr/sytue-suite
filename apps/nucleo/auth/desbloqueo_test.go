@@ -299,3 +299,20 @@ func TestCompartidaConLlaveroBloqueadoNoRotaNiBorraSesion(t *testing.T) {
 		t.Fatal("borró la clave de desbloqueo en memoria al bloquearse el llavero")
 	}
 }
+
+func TestSincronizarCierreRemotoPoneACeroDesbloqueoEnMemoria(t *testing.T) {
+	aparte(t)
+	clave := bytes.Repeat([]byte{9}, recoverywrap.UnlockKeyLen)
+	s := NewSession(Tokens{
+		Access: "a1", Refresh: "r1", Subject: "ada", Issuer: "https://id.test",
+		Cliente: ClientID, Organizacion: "acme", Desbloqueo: &Desbloqueo{Clave: clave},
+	}, nil, nil)
+	enMemoria := s.tokens.Desbloqueo
+	s.Sincronizar(Tokens{})
+	if !bytes.Equal(enMemoria.Clave, make([]byte, recoverywrap.UnlockKeyLen)) {
+		t.Fatal("Sincronizar un cierre remoto dejó la clave de desbloqueo en RAM")
+	}
+	if !bytes.Equal(clave, bytes.Repeat([]byte{9}, recoverywrap.UnlockKeyLen)) {
+		t.Fatal("NewSession no aisló la copia del llamante")
+	}
+}

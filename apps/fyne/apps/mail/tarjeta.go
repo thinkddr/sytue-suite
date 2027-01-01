@@ -1186,7 +1186,7 @@ func (r *tarjetaRenderer) Refresh() {
 func (r *tarjetaRenderer) pintarCabecera(v tema.Variante) bool {
 	t, m := r.t, r.t.Mensaje
 	r.avatar.Nombre = NombreVisible(t.L.T, m.De)
-	r.avatar.Logo, r.avatar.Foto = true, nil
+	r.avatar.Logo, r.avatar.Foto, r.avatar.Cuadrado = true, nil, estrecha(t, t.ancho)
 	if t.L.Logo != nil && len(m.De) > 0 {
 		r.avatar.Foto = t.L.Logo(m.De[0].Correo)
 	}
@@ -1311,12 +1311,15 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 	r.fileteAdj.FillColor = tema.Color("border-subtle", v)
 	clave := ""
 	if bloque {
-		clave = fmt.Sprint(len(vis), t.L.AlGuardarEnDrive != nil, t.L.AlVerAdjunto != nil, t.bajaTodo(vis))
+		clave = fmt.Sprint(len(vis), t.L.AlGuardarEnDrive != nil, t.L.AlVerAdjunto != nil, t.bajaTodo(vis), t.L.DescargandoTodo[t.Mensaje.ID])
 		for _, a := range vis {
 			clave += "|" + a.Nombre + fmt.Sprint(t.L.Guardando[claveAdjunto(t.Mensaje.ID, a.Indice)])
 		}
 	}
 	if clave == r.claveAdj {
+		if r.todoAdj != nil && r.todoAdj.Glifo != nil {
+			r.todoAdj.Glifo.Tenir("primary-text", v)
+		}
 		for _, f := range r.filasAdj {
 			f.pintar(v)
 		}
@@ -1343,6 +1346,10 @@ func (r *tarjetaRenderer) pintarAdjuntos(v tema.Variante) bool {
 	if t.bajaTodo(vis) {
 		r.todoAdj = ui.NuevoBoton(tr.T("reader.downloadAll", nil), func() { t.L.AlDescargarTodo(t.Mensaje, vis) }).
 			Con(ui.Fantasma, ui.TallaSM)
+		r.todoAdj.Glifo, r.todoAdj.TamIcono = Glifo(DescargaD, 14, "primary-text", v), 14
+		if t.L.DescargandoTodo[t.Mensaje.ID] {
+			r.todoAdj.Cargando, r.todoAdj.Inerte = true, true
+		}
 	}
 	for _, a := range vis {
 		f := filaAdjunto{enlace: nuevoEnlaceAdjunto(nombreAdjunto(a.Adjunto), i18n.FormatBytes(t.L.Locale, float64(len(a.Datos))),

@@ -30,6 +30,7 @@ func capitalLeida(t *testing.T, html string) (marco, letra, sigue string) {
 }
 
 func TestLaLetraCapitalVaYVuelve(t *testing.T) {
+	t.Parallel()
 	texto := `<p>abía una vez un documento</p>`
 	for nombre, c := range map[string]struct{ html, docx, odt string }{
 		"en el texto": {
@@ -58,6 +59,7 @@ func TestLaLetraCapitalVaYVuelve(t *testing.T) {
 
 // TestLasLetrasCapitalesDeOtros: las que escriben Word y LibreOffice.
 func TestLasLetrasCapitalesDeOtros(t *testing.T) {
+	t.Parallel()
 	letra := func(marco string) string {
 		return `<w:p><w:pPr><w:framePr ` + marco + `/><w:spacing w:after="0" w:line="824" w:lineRule="exact"/></w:pPr><w:r><w:rPr><w:position w:val="-10"/><w:sz w:val="106"/></w:rPr><w:t>E</w:t></w:r></w:p>` +
 			`<w:p><w:r><w:t>n un lugar</w:t></w:r></w:p>`
@@ -90,6 +92,7 @@ func TestLasLetrasCapitalesDeOtros(t *testing.T) {
 // TestLaLetraCapitalEnElPDF: dentro del texto la rodean sus renglones y ni uno más; la del margen no los
 // toca. Y las dos se apoyan en el último.
 func TestLaLetraCapitalEnElPDF(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="600" data-height="900" data-margins="100 100 100 100"></div>`
 	rojo := func(html string) string { return strings.Replace(html, `<p style="`, `<p style="color:#ff0000;`, 1) }
 	doc, _, _ := pdfDocus(t, pagina+rojo(capitalDentro)+`<p>`+strings.Repeat("HHHH ", 60)+`</p>`+rojo(capitalFuera)+`<p>`+strings.Repeat("HHHH ", 60)+`</p>`)

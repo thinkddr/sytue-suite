@@ -49,6 +49,7 @@ func escribir(ctx context.Context, st *store.Store, canal uuid.UUID, autor, cuer
 }
 
 func TestBloqueo_DirectoAvisosYEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme := tenantCtx("acme")
@@ -160,6 +161,7 @@ func TestBloqueo_DirectoAvisosYEntreOrganizaciones(t *testing.T) {
 }
 
 func TestDenuncia_VerjasColaYResolucion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")
@@ -293,6 +295,7 @@ func TestDenuncia_VerjasColaYResolucion(t *testing.T) {
 
 // El tope diario: con la deduplicación, lo que impide usar la denuncia para acosar.
 func TestDenuncia_TopeDiario(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme := tenantCtx("acme")
@@ -324,6 +327,7 @@ func TestDenuncia_TopeDiario(t *testing.T) {
 // quien administra el equipo—, el mensaje acotado, y resolver desde ella cierra
 // la denuncia en la cola de la organización con la marca de la plataforma.
 func TestDenuncia_ColaDelOperador(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme, globex := tenantCtx("acme"), tenantCtx("globex")
@@ -389,6 +393,7 @@ func TestDenuncia_ColaDelOperador(t *testing.T) {
 // aunque sean viejas, y las resueltas hace menos también. De todas las
 // organizaciones.
 func TestDenuncia_Purga(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ids := map[string]uuid.UUID{}

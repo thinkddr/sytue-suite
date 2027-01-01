@@ -58,6 +58,7 @@ func (l *liveServer) tokenDeApp(t *testing.T, clientID, secret, redirectURI stri
 }
 
 func TestAppDeTercerosNoAdministraLaOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 

@@ -25,6 +25,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
@@ -743,6 +744,37 @@ func TestSelectorSuperiorMailYContacts(t *testing.T) {
 	test.Tap(items[0])
 	if h.frente != h.por["mail"] || h.barra.Producto() != iconos.Mail || h.w.Canvas().Overlays().Top() != nil {
 		t.Fatalf("a 390 al volver a Mail: frente=%s producto=%v", h.frente.sec.Producto, h.barra.Producto())
+	}
+}
+
+func TestCambiarSeccionDescartaCapasYSalidaRespetaAntesDeCerrar(t *testing.T) {
+	var diario []string
+	one, docs := nuevaFalsa("one", &diario), nuevaFalsa("docs", &diario)
+	h := armarDePrueba(t, one, docs)
+	t.Cleanup(func() { ventanas.AntesDeSalir(nil) })
+
+	// Una capa abierta en Inicio se descarta al pasar a Docus.
+	ui.NuevoDialogo("Aviso", widget.NewLabel("cuerpo")).Mostrar(h.w.Canvas())
+	if h.w.Canvas().Overlays().Top() == nil {
+		t.Fatal("no se abrió el diálogo")
+	}
+	h.irA("docs")
+	if h.w.Canvas().Overlays().Top() != nil {
+		t.Fatal("al cambiar de sección quedó abierto un diálogo de la anterior")
+	}
+
+	// ventana.AntesDeSalir difiere el cierre y Contexto.Cerrar retoma la continuación.
+	listo := false
+	docs.listo = func() bool { return listo }
+	salio := 0
+	ventanas.Saliendo()(func() { salio++ })
+	if salio != 0 {
+		t.Fatal("salió con una sección pendiente")
+	}
+	listo = true
+	docs.ctx.Cerrar()
+	if salio != 1 {
+		t.Fatalf("tras quedar lista, salió %d veces; quiero 1", salio)
 	}
 }
 

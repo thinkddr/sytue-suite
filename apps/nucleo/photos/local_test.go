@@ -67,6 +67,7 @@ func jpegDePrueba(t *testing.T) []byte {
 // la línea de tiempo, su original vuelve byte a byte, su miniatura se puede leer y el
 // original está en claro en la carpeta de objetos.
 func TestPhotosImportaYSobreviveAReabrirElAlmacenEnClaro(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	ctx := t.Context()
 	foto := jpegDePrueba(t)

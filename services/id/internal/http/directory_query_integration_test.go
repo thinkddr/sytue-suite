@@ -43,6 +43,7 @@ func (l *liveServer) doCuerpo(t *testing.T, metodo, ruta, token, tipo, cuerpo st
 // acaba en el log de accesos de cada salto y en el `Referer`; con QUERY va en el
 // cuerpo y no queda.
 func TestDirectorioPorQuery(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "dirq", Name: "Dir Q"})
 	if err != nil {

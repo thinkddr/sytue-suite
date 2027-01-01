@@ -408,7 +408,7 @@ func TestBuscarYReemplazarEnTodaLaPresentacion(t *testing.T) {
 	if len(b.resaltes(0)) != 1 || len(b.resaltes(1)) != 1 {
 		t.Error("no se marcan las cajas con coincidencias")
 	}
-	guarda(t, "buscar.png", w.Canvas().Capture())
+	guardaLienzo(t, "buscar.png", w.Canvas())
 	b.IrACoincidencia(2)
 	if e.activa != 1 {
 		t.Errorf("la tercera está en la segunda diapositiva, y enseña la %d", e.activa+1)

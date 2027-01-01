@@ -341,13 +341,17 @@ func (p *programa) validarSnap(app metaApp) []string {
 		if def.Desktop != "usr/share/applications/"+app.id+".desktop" {
 			fallos = append(fallos, fmt.Sprintf("snap/%s: desktop %q no coincide con %s.desktop", app.clave, def.Desktop, app.id))
 		}
+		// Todas las apps necesitan `network-bind` para el bucle local de vuelta OIDC (`127.0.0.1:8921`).
+		if !slices.Contains(def.Plugs, "network-bind") {
+			fallos = append(fallos, fmt.Sprintf("snap/%s: falta plug %q para la vuelta OIDC en loopback", app.clave, "network-bind"))
+		}
 		for _, plug := range def.Plugs {
-			if !conLlamadas && (plug == "camera" || plug == "audio-record" || plug == "audio-playback" || plug == "network-bind") {
+			if !conLlamadas && (plug == "camera" || plug == "audio-record" || plug == "audio-playback") {
 				fallos = append(fallos, fmt.Sprintf("snap/%s: plug %q solo corresponde a hub y rooms", app.clave, plug))
 			}
 		}
 		if conLlamadas {
-			for _, req := range []string{"camera", "audio-record", "audio-playback", "network-bind"} {
+			for _, req := range []string{"camera", "audio-record", "audio-playback"} {
 				if !slices.Contains(def.Plugs, req) {
 					fallos = append(fallos, fmt.Sprintf("snap/%s: falta plug %q para WebRTC", app.clave, req))
 				}

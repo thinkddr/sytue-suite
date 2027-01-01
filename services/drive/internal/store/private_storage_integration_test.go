@@ -69,6 +69,7 @@ func privateRows(ctx context.Context, t *testing.T, st *store.Store, epoch uuid.
 }
 
 func TestPrivateStorageSnapshotPreservesHierarchyVersionsTrashRelationshipsAndExactJSON(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, root, file := privateDriveFixture(t)
 	folder, err := st.CreateFolder(ctx, root.ID, "private folder", "alice", false)
 	if err != nil {
@@ -140,6 +141,7 @@ func TestPrivateStorageSnapshotPreservesHierarchyVersionsTrashRelationshipsAndEx
 }
 
 func TestPrivateStorageFencesLegacyMetadataWithoutBlockingCiphertextOrOtherOwners(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, root, file := privateDriveFixture(t)
 	epoch := uuid.New()
 	if _, err := st.BeginPrivateStorageMigration(ctx, epoch); err != nil {
@@ -190,6 +192,7 @@ func TestPrivateStorageFencesLegacyMetadataWithoutBlockingCiphertextOrOtherOwner
 }
 
 func TestPrivateStorageSnapshotIsImmutableAndRLSDoesNotLeakThroughTriggerContext(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, _ := privateDriveFixture(t)
 	epoch := uuid.New()
 	if _, err := st.BeginPrivateStorageMigration(ctx, epoch); err != nil {
@@ -260,6 +263,7 @@ func TestPrivateStorageSnapshotIsImmutableAndRLSDoesNotLeakThroughTriggerContext
 }
 
 func TestPrivateStorageBeginWaitsForLegacyWriterAndCapturesItsCommit(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, file := privateDriveFixture(t)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -319,6 +323,7 @@ func TestPrivateStorageBeginWaitsForLegacyWriterAndCapturesItsCommit(t *testing.
 }
 
 func TestPrivateStorageOldRepeatableReadCannotWritePastFreeze(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, file := privateDriveFixture(t)
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
@@ -364,6 +369,7 @@ func TestPrivateStorageOldRepeatableReadCannotWritePastFreeze(t *testing.T) {
 }
 
 func TestPrivateStorageRetainsFrozenTrashAndForeignFavoriteDuringOtherOwnerGC(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, _, file := privateDriveFixture(t)
 	bob := store.WithOwner(tenantCtx("acme"), "bob")
 	bobRoot, err := st.EnsureRoot(bob)
@@ -409,6 +415,7 @@ func TestPrivateStorageRetainsFrozenTrashAndForeignFavoriteDuringOtherOwnerGC(t 
 }
 
 func TestPrivateStorageCaptureFailureRollsBackFenceAndPartialSnapshot(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, file := privateDriveFixture(t)
 	payload, _ := json.Marshal(map[string]string{"oversized": strings.Repeat("x", storage.MaxLegacySourceBytes)})
 	if err := st.GuardarProcedencia(ctx, file.ID, 1, "sytue-bases", payload, "alice"); err != nil {
@@ -439,6 +446,7 @@ func TestPrivateStorageCaptureFailureRollsBackFenceAndPartialSnapshot(t *testing
 }
 
 func TestPrivateStorageCannotCommitUnfinishedBuild(t *testing.T) {
+	t.Parallel()
 	h, _, ctx, _, _ := privateDriveFixture(t)
 	err := h.Pool.InMaintenanceTx(ctx, func(tx pgx.Tx) error {
 		_, err := tx.Exec(ctx, `UPDATE drive_private_storage_states SET mode='building',epoch=$1,started_at=clock_timestamp() WHERE tenant='acme' AND owner_sub='alice'`, uuid.New())

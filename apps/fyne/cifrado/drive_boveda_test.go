@@ -901,3 +901,38 @@ func TestAbrirDriveSoloLecturaDeSesion(t *testing.T) {
 		t.Fatal("Close no cerró la bóveda abierta desde sesión")
 	}
 }
+
+func TestFuenteDriveRetenidaConReutilizaCopiaInicialSinLlamarPQVaultKeys(t *testing.T) {
+	var keysCalls int
+	servidor := &estadoDriveContado{
+		estado: fuenteDrive("legacy"),
+		onKeys: func() { keysCalls++ },
+	}
+	marca := &api.PQVaultCopy{ID: "copia", Kind: api.PQVaultCopyKind}
+	modo, epoca, state, err := fuenteDriveRetenidaCon(t.Context(), servidor, scopeDriveBoveda, true, marca, func(context.Context, storage.LegacyMigrationState) (bool, error) {
+		t.Fatal("no debía preguntar a la bóveda en legacy")
+		return false, nil
+	})
+	if err != nil || modo != FuenteLegacy || epoca != "" || state.Mode != FuenteLegacy {
+		t.Fatalf("con copia inicial: modo=%q epoca=%q state=%+v err=%v", modo, epoca, state, err)
+	}
+	if keysCalls != 0 {
+		t.Fatalf("llamó PQVaultKeys %d veces pese a tener copia inicial", keysCalls)
+	}
+}
+
+type estadoDriveContado struct {
+	estado storage.LegacyMigrationState
+	onKeys func()
+}
+
+func (e *estadoDriveContado) PrivateStorageState(context.Context, storage.Scope) (storage.LegacyMigrationState, error) {
+	return e.estado, nil
+}
+
+func (e *estadoDriveContado) PQVaultKeys(context.Context, storage.Scope) (api.PQVaultState, error) {
+	if e.onKeys != nil {
+		e.onKeys()
+	}
+	return api.PQVaultState{}, nil
+}

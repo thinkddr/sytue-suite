@@ -146,9 +146,10 @@ func fallanLosCuadernos(l *local.App, w fyne.Window, err error) {
 // montar pone las notas abiertas en la ventana: la pantalla compartida de Notepads con
 // lo que esta edición le añade. diario es el sellado de los borradores (abrirCuadernos).
 func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes.Repository, diario *offline.Store) error {
-	ctx := context.Background()
+	ctx, cancelar := context.WithCancel(context.Background())
 	svc, err := api.NewNotes("", nil, nil).WithPrivateData(repo)
 	if err != nil {
+		cancelar()
 		return err
 	}
 
@@ -227,10 +228,12 @@ func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes
 		p.Cerrar()
 		return true
 	})
-	l.AlFondo(p.GuardarYa)
-	p.Arrancar()
+	l.AlCerrar(cancelar)
 	// Recordatorios en el sistema (§5.12).
-	recordar(ctx, l, repo)
+	despertar := recordar(ctx, l, repo)
+	l.AlFondo(func() { p.GuardarYa(); despertar() })
+	l.AlVolver(despertar)
+	p.Arrancar()
 	l.Widget(tr, svc)
 	// La nota de un aviso pulsado o del Hub (`?clase=nota&id=…`), en su cuaderno; y los
 	// enlaces de la suite a Notepads (`?notebook=…&note=…`, `?link=…`).
@@ -246,9 +249,9 @@ func montar(l *local.App, w fyne.Window, tr *i18n.Translator, repo *privateNotes
 	return nil
 }
 
-// enlaceDeNotepads compone un enlace a esta app (`sytueoffice-notes:/?notebook=…&note=…`), que
-// los cuadernos guardan (model.EnlaceANotaLocal) y AlAbrirEnlace atiende si llega de fuera.
-func enlaceDeNotepads(ruta string) string { return model.EsquemaDeNotepads + ":" + ruta }
+// enlaceDeNotepads compone un enlace a esta app (`sytueoffice-notes:/?notebook=…&note=…`
+// en Sytue Office, o `sytue-notes:/…` incrustada en Sytue One).
+func enlaceDeNotepads(ruta string) string { return espacio.Esquema("notes") + ":" + ruta }
 
 // alSoltarFicheros atiende los ficheros soltados en la ventana: un volcado de cuaderno se
 // importa, como al abrirlo; los demás, sobre una nota o el cuaderno, son su enlace o su

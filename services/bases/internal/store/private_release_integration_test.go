@@ -25,6 +25,7 @@ import (
 // las apps nativas van a Matrix; soltada con confirmación y reautenticación, vuelve a los
 // datos de antes de congelar y escribe otra vez.
 func TestSoltarLaFuenteDeBases(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	scope := storage.Scope{Tenant: "acme", Subject: "ana", Product: "bases"}

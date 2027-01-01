@@ -45,6 +45,7 @@ func exportFixture(t *testing.T) (*pgtest.Harness, *Store, context.Context, doma
 }
 
 func TestExportReadersShareSnapshotAndPreserveAuthorization(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, book, input := exportFixture(t)
 	if _, _, err := st.ExportNotebook(ctx, book.ID, "bob"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("foreign person exported: %v", err)
@@ -86,6 +87,7 @@ func TestExportReadersShareSnapshotAndPreserveAuthorization(t *testing.T) {
 }
 
 func TestExportReturnsNoDataIfAuditWriteFails(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, book, _ := exportFixture(t)
 	admin := h.PoolSinRLS(t)
 	if _, err := admin.Exec(ctx, `CREATE FUNCTION test_refuse_notes_export_audit() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic audit failure'; END $$`); err != nil {
@@ -101,6 +103,7 @@ func TestExportReturnsNoDataIfAuditWriteFails(t *testing.T) {
 }
 
 func TestEncryptedLegacyLinksNeverLeaveOrDisappearFromBackupPaths(t *testing.T) {
+	t.Parallel()
 	h, st, ctx, _, _ := exportFixture(t)
 	bookInput := domain.NotebookInput{
 		Title: "encrypted", Visibility: domain.VisPersonal, Encrypted: true,
@@ -163,6 +166,7 @@ func TestEncryptedLegacyLinksNeverLeaveOrDisappearFromBackupPaths(t *testing.T) 
 }
 
 func TestCleanEncryptedBackupFormatsDoNotReportIncompleteExports(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, _, _ := exportFixture(t)
 	input := domain.NotebookInput{
 		Title: "encrypted", Visibility: domain.VisPersonal, Encrypted: true,
@@ -197,6 +201,7 @@ func TestCleanEncryptedBackupFormatsDoNotReportIncompleteExports(t *testing.T) {
 }
 
 func TestImportPreservesDatesAndLargeNotes(t *testing.T) {
+	t.Parallel()
 	_, st, ctx, _, _ := exportFixture(t)
 	nbCreated := time.Date(2021, 6, 1, 10, 0, 0, 0, time.UTC)
 	nbUpdated := time.Date(2023, 8, 15, 14, 30, 0, 0, time.UTC)

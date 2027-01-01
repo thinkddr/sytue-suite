@@ -42,6 +42,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
 	"net/url"
 	"os"
 	"slices"
@@ -76,7 +77,12 @@ const cadaVistazo = 2 * time.Second
 // escritorio un token emitido al móvil sale 401 cuando ya nadie está mirando. También lo
 // usa el refresco sin ventana de Android (fondo_sinventana.go), que solo renueva.
 func oidcDe(apex string, movil bool) *auth.OIDC {
-	o := &auth.OIDC{Issuer: api.ServiceURL(apex, "id")}
+	// Comparte api.Transporte (HTTP/2 ping + api.CerrarOciosas tras suspensión en iOS)
+	// con un plazo realista para red móvil en vez de http.DefaultTransport + 10 s.
+	o := &auth.OIDC{
+		Issuer: api.ServiceURL(apex, "id"),
+		HTTP:   &http.Client{Transport: api.Transporte, Timeout: 30 * time.Second},
+	}
 	if movil {
 		o.Cliente = auth.ClientIDMovil
 	}
@@ -224,10 +230,11 @@ type compartida struct {
 	// de la barra— se para al dejar el primer plano (iOS: la app suspendida puede volver
 	// a correr para su widget). enFondo lo lleva repartir, y vuelta despierta a latir al
 	// volver (primerplano.go).
-	pausaEnFondo  bool
-	enFondo       atomic.Bool
-	vuelta        chan struct{}
-	vueltaVigilar chan struct{}
+	pausaEnFondo     bool
+	vueltaAnticipada bool
+	enFondo          atomic.Bool
+	vuelta           chan struct{}
+	vueltaVigilar    chan struct{}
 	// arranque son las goroutines que lanza Arrancar y que mueren con su ctx: el
 	// vigilante, el latido y el enchufe de enlaces. Solo las pruebas esperan a que acaben
 	// (esperarArranque), para que nada escriba en su carpeta temporal cuando ya se borra.
@@ -354,13 +361,12 @@ func Abrir(a fyne.App, apex string) *Suite {
 		}
 	}
 	s.almacen = s.oidc.Almacen()
-	// El formato anterior no guardaba emisor/cliente. Sólo producción y el
-	// cliente histórico de esta plataforma pueden importar esa entrada.
-	if err := s.almacen.Migrar(context.Background(), apex == api.ApexProd); err != nil {
-		slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
-	}
-	guardados, marcas, err := s.leerSesion(context.Background())
+	// El formato anterior no guardaba emisor/cliente. Sólo producción y el cliente
+	// histórico de esta plataforma pueden importar esa entrada. Migración + lectura
+	// inicial van en un solo CerrojoSesion y una sola lectura del almacén seguro.
+	guardados, marcas, err := s.migrarYLeerSesion(context.Background(), apex == api.ApexProd)
 	s.generacionSesion, s.epocaSesion = marcas.generacion, marcas.epoca
+	s.visto.Sesion, s.visto.Epoca = marcas.generacion, marcas.epoca
 	s.ilegibleAlAbrir = err != nil
 	if err != nil {
 		// Sin llavero se puede trabajar: lo que no se puede es recordar la sesión.
@@ -371,7 +377,7 @@ func Abrir(a fyne.App, apex string) *Suite {
 		guardados = auth.Tokens{}
 		s.prepararReidentificacion(estado)
 	}
-	s.Sesion = auth.NewSession(guardados, auth.Compartida(s.oidc.Renew, s.cargarSesion, s.almacen.Guardar), s.almacen.Guardar)
+	s.Sesion = auth.NewSession(guardados, auth.Compartida(s.oidc.Renew, s.cargarSesion, s.guardarSesion), s.guardarSesion)
 	// El color y la forma, ya con la sesión: lo que no eligió la persona lo dice su
 	// organización, y eso viene guardado con ella. Antes de que se pinte nada.
 	s.elegirApariencia(estado.Ajustes)
@@ -661,22 +667,32 @@ func (s *Suite) finArranque() bool {
 	return false
 }
 
+func (s *Suite) fueIlegibleAlAbrir() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.ilegibleAlAbrir
+}
+
 func (s *Suite) recibirURL(u *url.URL) { s.recibirURLPara(u, false) }
 
 // recibirURLPara es recibirURL. Con `aqui`, lo que llega es de ESTA suite (lo soltado
 // sobre su ventana: AceptarFicheros) y no se reparte por producto.
 func (s *Suite) recibirURLPara(u *url.URL, aqui bool) {
 	u = comoFichero(u)
-	// Mientras se pide Face ID al conectar la escena, nada llega a nadie (fondo.go).
+	// Mientras no haya escena o se pida Face ID al conectarla, nada llega a nadie (fondo.go).
 	s.mu.Lock()
-	if s.verificando {
+	if s.verificando || s.sinEscena || s.bloqueoPendiente {
 		s.urlsRetenidas = append(s.urlsRetenidas, u)
 		s.mu.Unlock()
 		return
 	}
 	s.mu.Unlock()
 	// Ni la vuelta del login ni el clic de un aviso (Windows lo devuelve por enlace) son
-	// de ninguna pantalla.
+	// de ninguna pantalla. En iOS la vuelta llega antes de sceneDidBecomeActive:, así que
+	// cerramos conexiones ociosas y reanudamos primer plano antes de despertar el canje.
+	if !aqui {
+		s.volverAlRecibirURL()
+	}
 	if s.recibirMatrix(u) || s.recibirConsentimiento(u) || s.oidc.Vuelta(u) || escritorio.Pulsado(u) {
 		return
 	}
@@ -955,6 +971,60 @@ func leerSesionGuardada(
 	return guardados, marcasSesion{generacion: e.Sesion, epoca: e.Epoca}, nil
 }
 
+// migrarYLeerSesion migra (si hace falta) y lee la sesión en una sola toma del
+// almacén seguro, confirmando la época de los widgets como leerSesion.
+//
+//nolint:contextcheck // El llavero usa callbacks sin contexto y un plazo propio para D-Bus.
+func (s *Suite) migrarYLeerSesion(ctx context.Context, permitirSinEmisor bool) (auth.Tokens, marcasSesion, error) {
+	if s.almacen == nil {
+		return s.leerSesion(ctx)
+	}
+	if s.sinSesionPropia() {
+		// Con el bloqueo puesto antes de la escena la sesión no se adopta todavía,
+		// pero la entrada legada sigue debiendo migrarse para que adoptarSesionGuardada
+		// la encuentre en s.almacen tras pasar el bloqueo.
+		if _, err := s.almacen.MigrarYCargarCon(ctx, permitirSinEmisor, cargarAlmacen); err != nil {
+			slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
+		}
+		return s.leerSesion(ctx)
+	}
+	guardados, err := s.almacen.MigrarYCargarCon(ctx, permitirSinEmisor, cargarAlmacen)
+	if err != nil {
+		slog.Warn("sesion: no se pudo migrar la sesión guardada", "error", err)
+		return s.leerSesion(ctx)
+	}
+	e := ajustes.Leer()
+	if e.EpocaConfirmada != e.Sesion {
+		soltar, lockErr := ajustes.CerrojoSesion(ctx)
+		if lockErr == nil {
+			defer soltar()
+			if err := ajustes.MarcarIdentidad(s.almacen.IdentidadWidgets(guardados)); err != nil {
+				slog.Warn("sesion: no se ha podido confirmar la época de los widgets", "error", err)
+			}
+			e = ajustes.Leer()
+		}
+	}
+	return guardados, marcasSesion{generacion: e.Sesion, epoca: e.Epoca}, nil
+}
+
+// guardarSesion guarda los tokens en el almacén seguro y apunta en memoria la marca
+// recién escrita para que vigilarAjustes no vuelva a cargar y sincronizar nuestra
+// propia renovación (lo que invalidaba en vuelo la intención de PuertaBoveda).
+func (s *Suite) guardarSesion(t auth.Tokens) error {
+	if s.almacen == nil {
+		return nil
+	}
+	if err := s.almacen.Guardar(t); err != nil {
+		return err
+	}
+	e := ajustes.Leer()
+	s.mu.Lock()
+	s.generacionSesion, s.epocaSesion = e.Sesion, e.Epoca
+	s.visto.Sesion, s.visto.Epoca = e.Sesion, e.Epoca
+	s.mu.Unlock()
+	return nil
+}
+
 func (s *Suite) cargarSesion() (auth.Tokens, error) {
 	if s.sinSesionPropia() {
 		return auth.Tokens{}, nil
@@ -1187,19 +1257,27 @@ func (s *Suite) Arrancar(ctx context.Context) {
 // sondear mientras la app está en segundo plano o el teléfono bloqueado: evita abrir
 // ficheros protegidos (EPERM) y tomar el cerrojo del App Group justo al suspenderse
 // (0xdead10cc). Al volver al primer plano comprueba enseguida.
-func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, desde ajustes.Estado) {
+func (s *Suite) vigilarAjustes(ctx context.Context, cada time.Duration, _ ajustes.Estado) {
 	if !s.PausaEnFondo() {
-		ajustes.Vigilar(ctx, cada, desde, s.aplicar)
-		return
+		reloj := time.NewTicker(cada)
+		defer reloj.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-reloj.C:
+				if ahora, ok := ajustes.LeerSiLegible(); ok && s.vistoDistinto(ahora) {
+					s.aplicar(ahora) //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
+				}
+			}
+		}
 	}
 	vuelta := s.senalVueltaVigilar()
-	anterior := desde
 	comprobar := func() { //nolint:contextcheck // el del vigilante: el llavero lleva su propio plazo
 		if s.enFondo.Load() || !s.conductor().ProtectedDataAvailable() {
 			return
 		}
-		if ahora, ok := ajustes.LeerSiLegible(); ok && ahora != anterior {
-			anterior = ahora
+		if ahora, ok := ajustes.LeerSiLegible(); ok && s.vistoDistinto(ahora) {
 			s.aplicar(ahora)
 		}
 	}
@@ -1288,6 +1366,7 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 	}
 	s.mu.Lock()
 	anterior := s.generacionSesion
+	vistoAnterior := s.visto
 	s.visto = e
 	if cambioSesion && err == nil {
 		s.Sesion.Sincronizar(guardados)
@@ -1299,6 +1378,13 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 		s.generacionSesion, s.epocaSesion = "", ""
 		s.visto.Sesion, s.visto.Epoca = "", ""
 	}
+	falloPasajero := cambioSesion && err != nil && !errors.Is(err, auth.ErrSesionNoDisponible)
+	if falloPasajero {
+		// Un fallo pasajero del llavero (p. ej. dispositivo bloqueado) no puede dar por
+		// aplicado un cambio de sesión de otra app: se conservan las marcas anteriores para
+		// reintentar en el siguiente vistazo.
+		s.visto.Sesion, s.visto.Epoca = vistoAnterior.Sesion, vistoAnterior.Epoca
+	}
 	cambioGeneracion := cambioSesion && s.generacionSesion != anterior
 	s.mu.Unlock()
 	if cambioGeneracion {
@@ -1309,7 +1395,9 @@ func (s *Suite) aplicarYa(e ajustes.Estado) {
 	}
 
 	s.repintar(e.Ajustes)
-	s.avisar()
+	if !falloPasajero || e.Ajustes != vistoAnterior.Ajustes {
+		s.avisar()
+	}
 }
 
 // color es el color EN VIGOR: el que eligió la persona y, si no ha elegido, el de su

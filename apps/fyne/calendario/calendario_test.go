@@ -399,6 +399,14 @@ func guardar(t *testing.T, img image.Image, nombre string) {
 	t.Logf("captura en %s/%s.png", dir, nombre)
 }
 
+func capturarCanvas(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guardar(t, w.Canvas().Capture(), nombre)
+}
+
 // TestLosIconosDeLaCabeceraSiguenAlModo: la campana y el botón de invitaciones crean su
 // icono con la tinta del modo en que nacen, y al cambiar de modo CON LA APP ABIERTA
 // tienen que reteñirlo. No lo hacían: en oscuro quedaba el glifo oscuro sobre la

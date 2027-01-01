@@ -11,6 +11,7 @@ import (
 // El texto de una forma sale en el fichero con la tinta con que se lee en el editor, y al volver no
 // se queda escrita: sigue siendo la de serie. Lo que sí tiene color lo conserva.
 func TestTintaDelTextoDeUnaForma(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ relleno, tinta, quiero string }{
 		{"#475569", "#0A0A0A", "#FFFFFF"},
 		{"#FED7AA", "#0A0A0A", "#0A0A0A"},

@@ -81,7 +81,7 @@ func TestElEsquemaEnsenaElTextoDeLasDiapositivas(t *testing.T) {
 	if e.carril.esquema.campos["b:q"] != nil {
 		t.Error("una cita se deja escribir en el esquema")
 	}
-	guarda(t, "esquema.png", w.Canvas().Capture())
+	guardaLienzo(t, "esquema.png", w.Canvas())
 	if e.carril.Size().Width != AnchoEsquema {
 		t.Errorf("el carril mide %v", e.carril.Size().Width)
 	}
@@ -289,7 +289,7 @@ func TestElEsquemaEnUnTelefono(t *testing.T) {
 	e, w, _ := esquemaMontado(t, dosDiapos)
 	w.Resize(fyne.NewSize(390, 844))
 	e.Refrescar()
-	guarda(t, "esquema-telefono.png", w.Canvas().Capture())
+	guardaLienzo(t, "esquema-telefono.png", w.Canvas())
 	if e.carril.Size().Width != e.raiz.Size().Width || e.carril.Position().Y == 0 {
 		t.Errorf("el esquema está en %v y mide %v", e.carril.Position(), e.carril.Size())
 	}

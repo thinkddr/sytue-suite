@@ -48,19 +48,31 @@ func carpetaDescargas() string {
 	return filepath.Join(os.TempDir(), "sytue-erp-sin-carpeta") // Guardar fallará con su error
 }
 
+var limpiarNombreDescarga = strings.NewReplacer(
+	":", "_", "?", "_", "*", "_", "<", "_", ">", "_", "|", "_", "\"", "_", "\\", "_", "/", "_",
+)
+
 // nombreLibre es `nombre` en `dir`, o «nombre (1)», «(2)»… si ya existe: diez descargas
-// no se pisan, que es lo que hace el navegador.
+// no se pisan, que es lo que hace el navegador. Limpia caracteres no válidos (p. ej. en
+// Windows) y acota los intentos para no bloquear ante un error distinto de ENOENT.
 func nombreLibre(dir, nombre string) string {
-	nombre = filepath.Base(nombre)
+	nombre = strings.TrimSpace(limpiarNombreDescarga.Replace(filepath.Base(nombre)))
+	if nombre == "" || nombre == "." || nombre == ".." {
+		nombre = "descarga"
+	}
 	ruta := filepath.Join(dir, nombre)
 	ext := filepath.Ext(nombre)
 	base := strings.TrimSuffix(nombre, ext)
-	for i := 1; ; i++ {
-		if _, err := os.Stat(ruta); os.IsNotExist(err) {
+	for i := 1; i <= 1000; i++ {
+		_, err := os.Stat(ruta)
+		if err != nil {
+			// Si no existe (libre) o el directorio/nombre es inaccesible, devolver la ruta
+			// para que os.Create informe del error en vez de iterar infinitamente.
 			return ruta
 		}
 		ruta = filepath.Join(dir, base+" ("+strconv.Itoa(i)+")"+ext)
 	}
+	return ruta
 }
 
 // guardarDescarga escribe `r` en la carpeta de descargas y devuelve la ruta.

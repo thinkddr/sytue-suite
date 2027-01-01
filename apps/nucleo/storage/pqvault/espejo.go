@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"sync"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqc"
 )
@@ -45,6 +46,12 @@ import (
 // memoria; lo que se guarda en el dispositivo para la próxima apertura está en
 // espejo_guardado.go. Sirve las mismas páginas que el servidor (mismo corte y mismo
 // cursor) y entrega siempre copias, porque quien lee un registro lo borra al acabar.
+type semillaCabeza struct {
+	version     int64
+	headSeq     int64
+	headEventID string
+}
+
 type espejo struct {
 	mu sync.Mutex
 	// guardado es la copia del dispositivo; nil, solo memoria.
@@ -58,6 +65,13 @@ type espejo struct {
 	// fresco: el servidor ya dijo cuál es la cabeza desde que se abrió la bóveda. Lo
 	// recuperado del dispositivo no lo es: por encima puede faltar algo.
 	fresco bool
+	// semilla es la versión y cabeza devueltas por PQVaultKeys al abrir (un solo uso).
+	semilla *semillaCabeza
+	// version es la última versión confirmada en el servidor para el tramo actual.
+	version int64
+	// generacion y reescrituras identifican el estado del tramo para CatalogTailReader.
+	generacion   uint64
+	reescrituras uint64
 	// cambios cuenta las entradas que entraron o salieron del tramo sin guardarse.
 	cambios int
 	// porID son los índices del tramo.
@@ -237,6 +251,14 @@ func (e *espejo) olvidarContenidos(objetos map[string]bool) {
 	}
 }
 
+// descartarSemilla invalida la cabeza inicial tras una escritura local.
+func (e *espejo) descartarSemilla() {
+	e.mu.Lock()
+	e.semilla = nil
+	e.version = 0
+	e.mu.Unlock()
+}
+
 // olvidar tira el tramo: lo guardado no es de este historial. Con el cerrojo.
 func (e *espejo) olvidar() {
 	for _, entrada := range e.tramo {
@@ -244,7 +266,8 @@ func (e *espejo) olvidar() {
 			clear(entrada.registro.Payload)
 		}
 	}
-	e.tramo, e.completo = nil, false
+	e.tramo, e.completo, e.version = nil, false, 0
+	e.reescrituras++
 	clear(e.porID)
 	for id, r := range e.contenidos {
 		clear(r.Payload)
@@ -274,7 +297,11 @@ func (e *espejo) quitar(ids map[string]bool) {
 func (e *espejo) quitarDelTramo(ids map[string]bool) {
 	antes := len(e.tramo)
 	e.tramo = slices.DeleteFunc(e.tramo, func(entrada entradaEspejo) bool { return ids[entrada.id] })
-	e.cambios += antes - len(e.tramo)
+	if quitados := antes - len(e.tramo); quitados > 0 {
+		e.cambios += quitados
+		e.reescrituras++
+		e.version = 0
+	}
 	for id := range ids {
 		if r, ok := e.contenidos[id]; ok {
 			e.bytesContenidos -= len(r.Payload)
@@ -307,13 +334,31 @@ func (e *espejo) ausentes(ids map[string]bool) map[string]bool {
 
 // paginaDelServidor pide una página y la comprueba: de esta bóveda y de más nuevo a más
 // viejo, con el `seq` del último como cursor si queda más.
-func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaCruda, string, error) {
-	page, err := v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaCruda, string, int64, error) {
+	return v.paginaDelServidorConMin(ctx, cursor, 0)
+}
+
+func (v *Vault) paginaDelServidorConMin(ctx context.Context, cursor string, minSeq int64) ([]paginaCruda, string, int64, error) {
+	var (
+		page api.PQVaultRecordPage
+		err  error
+	)
+	if minSeq > 0 {
+		if ranged, ok := v.server.(interface {
+			PQVaultRecordsRange(context.Context, storage.Scope, string, string, int64, int) (api.PQVaultRecordPage, error)
+		}); ok {
+			page, err = ranged.PQVaultRecordsRange(ctx, v.scope, v.vaultID, cursor, minSeq, paginaServidor)
+		} else {
+			page, err = v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+		}
+	} else {
+		page, err = v.server.PQVaultRecords(ctx, v.scope, v.vaultID, cursor, paginaServidor)
+	}
 	if err != nil {
-		return nil, "", err
+		return nil, "", 0, err
 	}
 	if len(page.Entries) > paginaServidor {
-		return nil, "", storage.ErrRecord
+		return nil, "", 0, storage.ErrRecord
 	}
 	anterior, _ := cursorEspejo(cursor)
 	out := make([]paginaCruda, 0, len(page.Entries))
@@ -321,23 +366,23 @@ func (v *Vault) paginaDelServidor(ctx context.Context, cursor string) ([]paginaC
 	for _, item := range page.Entries {
 		ref := storage.Reference{RoomID: item.VaultID, EventID: item.EventID}
 		if item.VaultID != v.vaultID || !ref.Valid() {
-			return nil, "", ErrIdentity
+			return nil, "", 0, ErrIdentity
 		}
 		if item.Seq < 1 || item.Seq >= anterior || vistos[item.EventID] {
-			return nil, "", storage.ErrRecord
+			return nil, "", 0, storage.ErrRecord
 		}
 		vistos[item.EventID] = true
 		anterior = item.Seq
 		wire, found, err := pqc.DecodeStorageMessage(item.Payload)
 		if err != nil || !found {
-			return nil, "", storage.ErrRecord
+			return nil, "", 0, storage.ErrRecord
 		}
 		out = append(out, paginaCruda{seq: item.Seq, ref: ref, wire: wire})
 	}
 	if page.NextCursor != "" && (len(out) == 0 || page.NextCursor != strconv.FormatInt(out[len(out)-1].seq, 10)) {
-		return nil, "", storage.ErrRecord
+		return nil, "", 0, storage.ErrRecord
 	}
-	return out, page.NextCursor, nil
+	return out, page.NextCursor, page.Version, nil
 }
 
 type paginaCruda struct {
@@ -434,44 +479,53 @@ func (e *espejo) enlaza(cruda paginaCruda) bool {
 	return true
 }
 
+func (e *espejo) coincideSemilla(s *semillaCabeza) bool {
+	if s == nil || s.version <= 0 || !e.completo || e.version != s.version {
+		return false
+	}
+	if s.headSeq == 0 {
+		return len(e.tramo) == 0 && s.headEventID == ""
+	}
+	return len(e.tramo) > 0 && e.tramo[0].seq == s.headSeq && e.tramo[0].id == s.headEventID
+}
+
 // refrescarCabeza pregunta al servidor por la cabeza y enlaza lo nuevo con lo que ya
 // se tenía. Con el cerrojo del espejo.
 func (v *Vault) refrescarCabeza(ctx context.Context) error {
 	e := &v.espejo
-	var frescas []entradaEspejo
+	semilla := e.semilla
+	e.semilla = nil
+	if e.coincideSemilla(semilla) {
+		e.fresco = true
+		return nil
+	}
+	var minSeq int64
+	if semilla != nil && len(e.tramo) > 0 && semilla.headSeq > e.tramo[0].seq {
+		minSeq = e.tramo[0].seq
+	}
+	var (
+		frescas       []entradaEspejo
+		versionCabeza int64
+	)
 	cursor := ""
-	enlazado, fin := false, false
+	var enlazado, fin bool
 	for {
-		crudas, siguiente, err := v.paginaDelServidor(ctx, cursor)
+		crudas, siguiente, ver, err := v.pedirPaginaCabeza(ctx, cursor, minSeq)
 		if err != nil {
 			return err
 		}
-		nuevas := crudas
-		if len(e.tramo) > 0 {
-			cima := e.tramo[0].seq
-			if en := slices.IndexFunc(crudas, func(c paginaCruda) bool { return c.seq <= cima }); en >= 0 {
-				if e.enlaza(crudas[en]) {
-					nuevas, enlazado = crudas[:en], true
-				} else {
-					// Lo guardado no es de este historial: no vale nada de ello.
-					e.olvidar()
-				}
-			}
+		if cursor == "" && ver > 0 {
+			versionCabeza = ver
 		}
+		var nuevas []paginaCruda
+		nuevas, enlazado = e.enlazarPagina(crudas)
 		abiertas, err := v.abrirPagina(ctx, nuevas)
 		if err != nil {
 			return err
 		}
 		frescas = append(frescas, abiertas...)
-		if enlazado {
-			break
-		}
-		if siguiente == "" {
-			fin = true
-			break
-		}
-		// Sin nada con lo que enlazar basta esta página: el resto se pide por abajo.
-		if len(e.tramo) == 0 {
+		if enlazado || siguiente == "" || len(e.tramo) == 0 {
+			fin = !enlazado && siguiente == ""
 			break
 		}
 		cursor = siguiente
@@ -486,8 +540,66 @@ func (v *Vault) refrescarCabeza(ctx context.Context) error {
 		e.tramo, e.completo = frescas, fin
 	}
 	e.indexar(frescas)
+	e.actualizarVersionCabeza(semilla, versionCabeza)
 	e.fresco = true
 	return nil
+}
+
+func (v *Vault) pedirPaginaCabeza(ctx context.Context, cursor string, minSeq int64) ([]paginaCruda, string, int64, error) {
+	if cursor != "" || minSeq <= 0 {
+		return v.paginaDelServidor(ctx, cursor)
+	}
+	crudas, siguiente, ver, err := v.paginaDelServidorConMin(ctx, "", minSeq)
+	if err != nil {
+		return nil, "", 0, err
+	}
+	// Si el ancla no apareció en la respuesta acotada (p. ej. borrada), caemos al
+	// recorrido normal sin `min_seq`.
+	e := &v.espejo
+	if siguiente == "" && len(e.tramo) > 0 && !slices.ContainsFunc(crudas, func(c paginaCruda) bool { return c.seq <= e.tramo[0].seq }) {
+		return v.paginaDelServidor(ctx, "")
+	}
+	return crudas, siguiente, ver, nil
+}
+
+func (e *espejo) enlazarPagina(crudas []paginaCruda) ([]paginaCruda, bool) {
+	if len(e.tramo) == 0 {
+		return crudas, false
+	}
+	cima := e.tramo[0].seq
+	en := slices.IndexFunc(crudas, func(c paginaCruda) bool { return c.seq <= cima })
+	if en < 0 {
+		return crudas, false
+	}
+	if e.enlaza(crudas[en]) {
+		return crudas[:en], true
+	}
+	// Lo guardado no es de este historial: no vale nada de ello.
+	e.olvidar()
+	return crudas, false
+}
+
+func (e *espejo) actualizarVersionCabeza(semilla *semillaCabeza, versionCabeza int64) {
+	versionConfirmada := versionCabeza
+	if versionConfirmada == 0 && semilla != nil && semilla.version > 0 {
+		var cima *entradaEspejo
+		if len(e.tramo) > 0 {
+			cima = &e.tramo[0]
+		}
+		if (semilla.headSeq == 0 && cima == nil) || (cima != nil && cima.seq == semilla.headSeq && cima.id == semilla.headEventID) {
+			versionConfirmada = semilla.version
+		}
+	}
+	if versionConfirmada <= 0 {
+		e.version = 0
+		return
+	}
+	if e.version != versionConfirmada {
+		e.version = versionConfirmada
+		if e.completo && e.cambios == 0 {
+			e.cambios = 1
+		}
+	}
 }
 
 // extenderAbajo pide la página siguiente por debajo del tramo. Con el cerrojo.
@@ -502,7 +614,7 @@ func (v *Vault) extenderAbajo(ctx context.Context) error {
 		}
 		return nil
 	}
-	crudas, siguiente, err := v.paginaDelServidor(ctx, strconv.FormatInt(e.tramo[len(e.tramo)-1].seq, 10))
+	crudas, siguiente, _, err := v.paginaDelServidor(ctx, strconv.FormatInt(e.tramo[len(e.tramo)-1].seq, 10))
 	if err != nil {
 		return err
 	}

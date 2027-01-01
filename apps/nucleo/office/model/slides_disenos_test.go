@@ -96,6 +96,7 @@ func comprobarDisenos(t *testing.T, m slidesModel) {
 }
 
 func TestDisenosYTemaPropioPptxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data := exportarPptx(t, jsonDe(t, modeloConDisenos()))
 	parts := zipParts(t, data)
 	mustContain(t, "tema", parts["ppt/theme/theme1.xml"], `name="Cooperativa"`)
@@ -107,6 +108,7 @@ func TestDisenosYTemaPropioPptxIdaYVuelta(t *testing.T) {
 }
 
 func TestDisenosYTemaPropioOdpIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data := exportarOdp(t, jsonDe(t, modeloConDisenos()))
 	parts := zipParts(t, data)
 	mustContain(t, "tema", parts["styles.xml"], `style:display-name="Cooperativa"`)
@@ -119,6 +121,7 @@ func TestDisenosYTemaPropioOdpIdaYVuelta(t *testing.T) {
 // TestDisenosYTemaHostiles: lo que no es un id, un color ni una fuente de verdad no llega al
 // fichero, y el tema con colores rotos es el papel de siempre.
 func TestDisenosYTemaHostiles(t *testing.T) {
+	t.Parallel()
 	m := modeloConDisenos()
 	m.Themes[0].Font = `Georgia"/><script>alert(1)</script>`
 	m.Master.Layouts = append(m.Master.Layouts,
@@ -158,6 +161,7 @@ func TestDisenosYTemaHostiles(t *testing.T) {
 // TestDisenosDePowerPoint: los diseños de un .pptx de PowerPoint entran con su nombre y sus
 // marcadores (donde diga el diseño o el patrón), y la diapositiva que usa uno lo lleva.
 func TestDisenosDePowerPoint(t *testing.T) {
+	t.Parallel()
 	m := reimportar(t, "powerpoint.pptx", leerMuestra(t, muestra{ruta: "office/presentacion-powerpoint"}))
 	if m.Master == nil || len(m.Master.Layouts) != 1 {
 		t.Fatalf("diseños = %+v", m.Master)
@@ -177,6 +181,7 @@ func TestDisenosDePowerPoint(t *testing.T) {
 // TestDisenosYTemaSeAbrenEnLibreOffice: LibreOffice abre y pinta el .pptx y el .odp con tema
 // propio y diseños, y al guardar el .odp no se inventa marcadores en las diapositivas.
 func TestDisenosYTemaSeAbrenEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	soffice, err := exec.LookPath("soffice")
 	if err != nil {
 		t.Skip("sin soffice")

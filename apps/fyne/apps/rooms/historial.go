@@ -214,6 +214,11 @@ func (h *Historial) AccessibilityLabel() string { return h.T.T("message.listAria
 // AccessibilityRole implementa fyne.Accessible.
 func (h *Historial) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleContainer }
 
+// HijosGestos expone al árbitro móvil la lista desplazable y sus botones flotantes encima.
+func (h *Historial) HijosGestos() []fyne.CanvasObject {
+	return []fyne.CanvasObject{h.cuerpo, h.salto, h.bajar}
+}
+
 // CreateRenderer construye el cuerpo que toque según el estado.
 func (h *Historial) CreateRenderer() fyne.WidgetRenderer {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
@@ -1348,6 +1353,22 @@ func (f *FilaMensaje) AccessibilityLabel() string {
 
 // AccessibilityRole implementa fyne.Accessible.
 func (f *FilaMensaje) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleText }
+
+func (f *FilaMensaje) seleccionable() bool {
+	return f.Extras != nil && f.Extras.AlElegir != nil && !f.EnHilo && !f.Editando &&
+		f.Mensaje.ID != "" && !f.Mensaje.Enviando && !f.Mensaje.Fallido && !f.borrandose
+}
+
+// TappedSecondary entra en la selección múltiple del canal (o conmuta este mensaje) al
+// mantener pulsado en el móvil o con el botón secundario.
+func (f *FilaMensaje) TappedSecondary(*fyne.PointEvent) {
+	if f.seleccionable() {
+		f.Extras.AlElegir(f.Mensaje)
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsado el mensaje lo selecciona.
+func (f *FilaMensaje) MantenerDisponible() bool { return f.seleccionable() }
 
 // cabe es el ancho de la columna del texto: la fila menos sus canalones, la columna
 // del avatar y el `gap-3`.

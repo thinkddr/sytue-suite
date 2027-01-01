@@ -50,6 +50,7 @@ func (l *liveServer) canjearAppPassword(t *testing.T, user, password string, tok
 // La sesión en B debe abrir B aunque A sea la primera membresía; retirar B no
 // puede redirigir la credencial a A ni revivirla al reinvitar a su dueño.
 func TestAppPasswordTenantFijo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	a, b := l.orgAppPassword(t, "password-a"), l.orgAppPassword(t, "password-b")
 	u := l.addMember(t, a, "multi@id.test", domain.RoleMember)
@@ -112,6 +113,7 @@ func TestAppPasswordTenantFijo(t *testing.T) {
 }
 
 func TestAppPasswordTenantRechazaDestinoNoAutorizado(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	a, ajena := l.orgAppPassword(t, "password-own"), l.orgAppPassword(t, "password-other")
 	u := l.addMember(t, a, "own@id.test", domain.RoleMember)
@@ -137,6 +139,7 @@ func TestAppPasswordTenantRechazaDestinoNoAutorizado(t *testing.T) {
 // La migración conserva una credencial antigua inequívoca, pero las multi-org
 // quedan inertes aunque posteriormente solo les quede una membresía.
 func TestAppPasswordTenantMigracionLegacy(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	a, b := l.orgAppPassword(t, "legacy-a"), l.orgAppPassword(t, "legacy-b")
 	single := l.addMember(t, a, "single@id.test", domain.RoleMember)
@@ -194,6 +197,7 @@ func TestAppPasswordTenantMigracionLegacy(t *testing.T) {
 
 // Las otras dos altas deben conservar exactamente la misma org que la API JSON.
 func TestAppPasswordTenantFormularioYPerfilApple(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	a, b := l.orgAppPassword(t, "paths-a"), l.orgAppPassword(t, "paths-b")
 	u := l.addMember(t, a, "paths@id.test", domain.RoleMember)
@@ -235,6 +239,7 @@ func TestAppPasswordTenantFormularioYPerfilApple(t *testing.T) {
 // escribirle en él los avisos de su cola (ADR 0087, D22). Lee el de la base, no uno
 // fijo: se cambia el perfil y la siguiente verificación dice el nuevo.
 func TestAppPasswordVerificadaDiceElIdiomaDelPerfil(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org := l.orgAppPassword(t, "password-idioma")
 	u := l.addMember(t, org, "idioma@id.test", domain.RoleMember)

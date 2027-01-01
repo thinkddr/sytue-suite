@@ -17,6 +17,9 @@ import (
 // preguntan si se pisa un fichero que ya existe (la vieja `--confirm-overwrite` de
 // zenity no se pasa: la 4 la quitó porque ya pregunta siempre).
 func ordenGuardarComo(titulo, nombre string, extensiones []string) (string, []string, error) {
+	if enCajaLinux() {
+		return "", nil, ErrNoDisponible
+	}
 	patrones := make([]string, len(extensiones))
 	for i, e := range extensiones {
 		patrones[i] = "*." + e

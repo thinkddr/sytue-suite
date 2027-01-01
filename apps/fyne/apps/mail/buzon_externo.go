@@ -272,8 +272,18 @@ func (b *Buzon) cargarListaExterna(vista int, v VistaExterna) {
 			return
 		}
 		b.mensajes, b.cursor, b.mezcla, b.mezclaCaida = p.mensajes, p.cursor, p.mezcla, p.caidas
+		b.registrarBaseExterna(v, p.mensajes)
 		b.ponerAvisoExterno()
 		b.pintarLista()
+		if h := b.hiloPedido; h != "" {
+			b.hiloPedido = ""
+			for _, c := range b.P.Bandeja.Conversaciones {
+				if c.HiloID == h || c.Ultimo.ID == h {
+					b.Abrir(c)
+					break
+				}
+			}
+		}
 		b.programarExterna()
 	})
 }
@@ -385,6 +395,7 @@ func (b *Buzon) programarExterna() {
 			}
 			if err == nil && p.entrada == "" && b.enReposoExterno() {
 				b.mensajes, b.cursor, b.mezcla, b.mezclaCaida = p.mensajes, p.cursor, p.mezcla, p.caidas
+				b.notificarDePaginaExterna(v, p.mensajes)
 				b.ponerAvisoExterno()
 				b.pintarLista()
 			}
@@ -660,7 +671,7 @@ func (b *Buzon) ponerLector(externo bool) {
 	if b.Hub != nil && b.Abridor != nil {
 		l.AlCrearEvento = b.crearEvento
 	}
-	if b.Abridor != nil {
+	if b.Abridor != nil && !b.SinRooms {
 		l.AlCompartirEnRooms = b.compartirEnRooms
 	}
 	if b.Drive != nil {

@@ -101,7 +101,7 @@ func TestElDiaDelTelefonoEsLaHojaConSusHoras(t *testing.T) {
 	for _, modo := range []string{"claro", "oscuro"} {
 		tema.Elegir(modo)
 		a.pintar()
-		guardar(t, w.Canvas().Capture(), "calendario-dia-telefono-"+modo)
+		capturarCanvas(t, w, "calendario-dia-telefono-"+modo)
 	}
 	t.Cleanup(func() { tema.Elegir("") })
 

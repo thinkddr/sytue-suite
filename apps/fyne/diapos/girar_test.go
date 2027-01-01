@@ -336,9 +336,12 @@ func TestGirarVariasCajas(t *testing.T) {
 
 // Captura para mirar: la caja girada elegida, con su marco y sus tres tiradores.
 func TestCapturaDelAsaDeGiro(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	e, _, w := montar(t, conFormas)
 	e.m.caja(0, "f").Giro = 30
 	e.SeleccionarSolo("f")
 	e.recomponer()
-	guarda(t, "diapos-asa-giro.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-asa-giro.png", w.Canvas())
 }

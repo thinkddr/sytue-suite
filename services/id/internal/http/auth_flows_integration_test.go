@@ -138,6 +138,7 @@ func sessionCookieSet(rr *httptest.ResponseRecorder) bool {
 }
 
 func TestWebAuthnLogin_EndToEnd(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "passkey@id.test", "")
 
@@ -231,6 +232,7 @@ func TestWebAuthnLogin_EndToEnd(t *testing.T) {
 }
 
 func TestForgotPassword_UniformResponse(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.mkUser(t, "exists@id.test", "some-password-123")
 
@@ -271,6 +273,7 @@ func TestForgotPassword_UniformResponse(t *testing.T) {
 }
 
 func TestResetPassword_ValidExpiredReused(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "reset@id.test", "old-password-123")
 

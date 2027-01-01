@@ -10,6 +10,7 @@ import (
 )
 
 func TestInspeccionar(t *testing.T) {
+	t.Parallel()
 	u, err := Inspeccionar(`=IF(sum(A1:A3, 2) > Hoja2!B1, "sí", ROUND(tasa * 2, 1)) + {1,2}`)
 	if err != nil {
 		t.Fatal(err)

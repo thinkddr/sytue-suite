@@ -23,6 +23,7 @@ import (
 // y mandaba otra vez a /login/: la persona tecleaba la contraseña sin salir nunca.
 // TestReidentificarseConMaxAgeCeroNoEsUnBucle lo cubre sin base de datos.
 func TestReidentificarseConMaxAgeCeroEmiteElCodigo(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "reauth", Name: "Reauth"})
 	if err != nil {

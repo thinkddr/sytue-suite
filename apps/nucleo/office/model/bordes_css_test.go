@@ -11,6 +11,7 @@ import (
 // TestLosBordesQueJuntaUnNavegador: la forma en que Chromium y WebKit reescriben los bordes de una caja
 // se lee lado a lado, y lo que ya venía así no cambia.
 func TestLosBordesQueJuntaUnNavegador(t *testing.T) {
+	t.Parallel()
 	for css, quiero := range map[string]string{
 		"border: 1px solid #abc":                       "border:1px solid #abc",
 		"border-top: 2px solid rgb(37, 99, 235)":       "border-top:2px solid #2563EB",
@@ -35,6 +36,7 @@ func TestLosBordesQueJuntaUnNavegador(t *testing.T) {
 // TestUnaTablaTocadaEnLaWebConservaSusBordes: cambiar el fondo de una celda junta sus bordes, y a Word
 // llegan los mismos.
 func TestUnaTablaTocadaEnLaWebConservaSusBordes(t *testing.T) {
+	t.Parallel()
 	_, resto := tcPrDocx("background-color: rgb(254, 240, 138); border-width: 1px medium; border-style: solid none; border-color: rgb(21, 128, 61) currentcolor")
 	for _, quiero := range []string{`w:fill="FEF08A"`, `<w:top w:val="single" w:sz="6" w:space="0" w:color="15803D"/>`, `<w:left w:val="nil"/>`} {
 		if !strings.Contains(resto, quiero) {

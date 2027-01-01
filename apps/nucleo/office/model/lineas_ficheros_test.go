@@ -45,6 +45,7 @@ func lineasDeVuelta(html string) string {
 
 // TestLosNumerosDeLineaVanYVuelven: los de cada sección, el párrafo que no los lleva y lo que se escribe.
 func TestLosNumerosDeLineaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	const a, sin = `<p>a</p>`, `<p style="--sytue-lineas:no">sin</p>`
 	for nombre, c := range map[string]struct {
 		html      string
@@ -121,6 +122,7 @@ func TestLosNumerosDeLineaVanYVuelven(t *testing.T) {
 // TestLoQueNoCuentaNoCuentaEnODF: una raya, un cuadro y un salto de página no son renglones de Docus, y en
 // ODF son párrafos.
 func TestLoQueNoCuentaNoCuentaEnODF(t *testing.T) {
+	t.Parallel()
 	html := docConLineas([2]string{"seguida 1 4", `<hr><div data-marco="" style="float:left;width:100px;"><p>dentro</p></div>` + htmlSaltoPagina + htmlSaltoPagina + `<p>a</p>`})
 	partes, vuelta := idaYVuelta(t, html, FormatODF)
 	estilos := map[string]string{}
@@ -143,6 +145,7 @@ func TestLoQueNoCuentaNoCuentaEnODF(t *testing.T) {
 
 // TestLosNumerosDeLineaDeWord: lo que no dice es lo de Word, y el estilo de un párrafo también los quita.
 func TestLosNumerosDeLineaDeWord(t *testing.T) {
+	t.Parallel()
 	for x, quiero := range map[string]string{
 		`<lnNumType countBy="1"/>`:                                   "pagina 1 1",
 		`<lnNumType countBy="3" start="0" restart="newSection"/>`:    "seccion 3 1",

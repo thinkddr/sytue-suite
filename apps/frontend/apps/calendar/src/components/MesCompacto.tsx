@@ -84,6 +84,7 @@ import {
   type FilaDia,
 } from './modeloMesCompacto.js';
 import { SelectorVista } from './SelectorVista.js';
+import { useTransicionPeriodo } from './transicionMes.js';
 import type { T } from '../i18n/index.js';
 
 /**
@@ -200,6 +201,20 @@ export function MesCompacto({
   const visibles = cargando ? SIN_EVENTOS : events;
   const diaHoy = startOfDay(hoy).getTime();
   const enMes = posicion === 'mes';
+  const transicionHoja = useTransicionPeriodo(
+    cursor,
+    enMes ? 'mes' : 'semana',
+    posicion,
+    posicion !== 'agenda',
+    'mes',
+  );
+  const transicionDia = useTransicionPeriodo(
+    cursor,
+    'dia',
+    'lista-dia',
+    !horario && !panel && posicion !== 'agenda',
+    'mes',
+  );
   // Siempre las semanas del mes, para que la hoja pueda desplegarse con el dedo desde la
   // semana o la agenda sin saltos. Fuera del mes, la fila del cursor es la semana plegada
   // (con los días del mes vecino) y las demás quedan recortadas e inertes.
@@ -436,90 +451,98 @@ export function MesCompacto({
             </div>
             {/* El grupo DELEGA: las teclas burbujean desde el día enfocado (un <button>) y el
                 deslizar es un gesto sobre toda la rejilla, no un control más. Cada día sigue
-                siendo un botón accesible por sí mismo. */}
-            {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+                siendo un botón accesible por sí mismo. La transición de mes envuelve el grupo
+                en vez de compartir su `transform`, así no choca con el `translateY` del asa ni
+                desmonta la rejilla. */}
             <div
-              id={idRejilla}
-              ref={rejillaRef}
-              role="group"
-              aria-label={monthYearLabel(locale, cursor)}
-              class={cx('touch-pan-y transition-transform', animar)}
-              style={{ transform: `translateY(${-plegado}px)` }}
-              onKeyDown={onKeyDown}
-              onFocusIn={() => (focoDentroRef.current = true)}
-              onFocusOut={onFocusOut}
-              onPointerDown={onPointerDown}
-              onPointerUp={onPointerUp}
-              onPointerCancel={() => (gestoRef.current = null)}
-              onClickCapture={onClickCapture}
+              class={transicionHoja.clase || undefined}
+              data-transicion-periodo={transicionHoja.marca}
+              onAnimationEnd={transicionHoja.onAnimationEnd}
             >
-              {semanas.map((w, i) => (
-                <div
-                  key={`${w.numero}-${w.dias.find((d) => d.fecha)?.fecha?.getTime()}`}
-                  class={cx(COLUMNAS, 'h-10')}
-                  inert={quieta && !enMes && i !== filaCursor}
-                  aria-hidden={quieta && !enMes && i !== filaCursor ? 'true' : undefined}
-                >
-                  <div class="flex justify-end pt-[5px] pr-1.5">
-                    <span
-                      aria-hidden="true"
-                      class="bg-bg-subtle text-text-subtle text-2xs grid h-5.5 w-5.5 place-items-center rounded-sm font-medium tabular-nums"
-                    >
-                      {w.numero}
-                    </span>
-                    <span class="sr-only">{t('grid.weekNumber', { week: w.numero })}</span>
-                  </div>
-                  {w.dias.map((d, c) => {
-                    if (!d.fecha) return <span key={`h${c}`} aria-hidden="true" />;
-                    const fecha = d.fecha;
-                    const nombre = weekdayDayMonthLabel(locale, fecha);
-                    return (
-                      <button
-                        key={fecha.getTime()}
-                        type="button"
-                        tabIndex={d.elegido ? 0 : -1}
-                        aria-pressed={d.elegido}
-                        aria-current={d.hoy ? 'date' : undefined}
-                        aria-label={
-                          d.eventos > 0
-                            ? t('grid.dayEvents', { date: nombre, count: d.eventos })
-                            : nombre
-                        }
-                        onClick={() => onElegir(fecha)}
-                        class="sytue-focus-ring flex min-w-0 flex-col items-center rounded-md pt-0.5 focus-visible:outline-none"
+              {/* oxlint-disable-next-line jsx-a11y/no-noninteractive-element-interactions */}
+              <div
+                id={idRejilla}
+                ref={rejillaRef}
+                role="group"
+                aria-label={monthYearLabel(locale, cursor)}
+                class={cx('touch-pan-y transition-transform', animar)}
+                style={{ transform: `translateY(${-plegado}px)` }}
+                onKeyDown={onKeyDown}
+                onFocusIn={() => (focoDentroRef.current = true)}
+                onFocusOut={onFocusOut}
+                onPointerDown={onPointerDown}
+                onPointerUp={onPointerUp}
+                onPointerCancel={() => (gestoRef.current = null)}
+                onClickCapture={onClickCapture}
+              >
+                {semanas.map((w, i) => (
+                  <div
+                    key={`${w.numero}-${w.dias.find((d) => d.fecha)?.fecha?.getTime()}`}
+                    class={cx(COLUMNAS, 'h-10')}
+                    inert={quieta && !enMes && i !== filaCursor}
+                    aria-hidden={quieta && !enMes && i !== filaCursor ? 'true' : undefined}
+                  >
+                    <div class="flex justify-end pt-[5px] pr-1.5">
+                      <span
+                        aria-hidden="true"
+                        class="bg-bg-subtle text-text-subtle text-2xs grid h-5.5 w-5.5 place-items-center rounded-sm font-medium tabular-nums"
                       >
-                        <span
-                          class={cx(
-                            'text-md grid h-7 w-7 place-items-center rounded-md tabular-nums',
-                            d.elegido
-                              ? cx(
-                                  'bg-primary text-[var(--sytue-on-primary)]',
-                                  d.hoy && 'font-semibold',
-                                )
-                              : d.hoy
-                                ? 'text-primary-text font-semibold'
-                                : d.otroMes
-                                  ? 'text-text-subtle'
-                                  : 'text-text',
-                          )}
+                        {w.numero}
+                      </span>
+                      <span class="sr-only">{t('grid.weekNumber', { week: w.numero })}</span>
+                    </div>
+                    {w.dias.map((d, c) => {
+                      if (!d.fecha) return <span key={`h${c}`} aria-hidden="true" />;
+                      const fecha = d.fecha;
+                      const nombre = weekdayDayMonthLabel(locale, fecha);
+                      return (
+                        <button
+                          key={fecha.getTime()}
+                          type="button"
+                          tabIndex={d.elegido ? 0 : -1}
+                          aria-pressed={d.elegido}
+                          aria-current={d.hoy ? 'date' : undefined}
+                          aria-label={
+                            d.eventos > 0
+                              ? t('grid.dayEvents', { date: nombre, count: d.eventos })
+                              : nombre
+                          }
+                          onClick={() => onElegir(fecha)}
+                          class="sytue-focus-ring flex min-w-0 flex-col items-center rounded-md pt-0.5 focus-visible:outline-none"
                         >
-                          {fecha.getDate()}
-                        </span>
-                        <span aria-hidden="true" class="mt-0.5 flex h-1.25 gap-[3px]">
-                          {d.puntos.map((color, i) => (
-                            <span
-                              key={i}
-                              data-punto
-                              class="h-1.25 w-1.25 rounded-full"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))}
+                          <span
+                            class={cx(
+                              'text-md grid h-7 w-7 place-items-center rounded-md tabular-nums',
+                              d.elegido
+                                ? cx(
+                                    'bg-primary text-[var(--sytue-on-primary)]',
+                                    d.hoy && 'font-semibold',
+                                  )
+                                : d.hoy
+                                  ? 'text-primary-text font-semibold'
+                                  : d.otroMes
+                                    ? 'text-text-subtle'
+                                    : 'text-text',
+                            )}
+                          >
+                            {fecha.getDate()}
+                          </span>
+                          <span aria-hidden="true" class="mt-0.5 flex h-1.25 gap-[3px]">
+                            {d.puntos.map((color, i) => (
+                              <span
+                                key={i}
+                                data-punto
+                                class="h-1.25 w-1.25 rounded-full"
+                                style={{ backgroundColor: color }}
+                              />
+                            ))}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
         </div>
@@ -591,76 +614,82 @@ export function MesCompacto({
             // El hueco del «+» flotante al final: el último evento del día se baja por
             // encima de él.
             class={cx(
-              'sytue-reserva-flotante flex-1 pb-4 transition-opacity duration-150',
+              'sytue-reserva-flotante flex-1 overflow-x-clip pb-4 transition-opacity duration-150',
               atenuado && 'opacity-60',
             )}
           >
-            {encabezado}
-            {cargando ? (
-              <>
-                <span class="sr-only">{t('grid.loading')}</span>
-                <EsqueletoListaDia />
-              </>
-            ) : filas.length === 0 ? (
-              <p class="text-text-muted px-4 py-2 text-sm">{t('day.noEvents')}</p>
-            ) : (
-              <ul class="divide-border-subtle divide-y">
-                {filas.map((f) => (
-                  <li
-                    key={`${f.event.href}|${f.event.start}`}
-                    class="flex min-w-0 items-center gap-1 pr-3"
-                  >
-                    <button
-                      type="button"
-                      onClick={(e) =>
-                        onSelectEvent(f.event, e.currentTarget.getBoundingClientRect())
-                      }
-                      class="hover:bg-bg-subtle sytue-focus-ring flex min-h-12 min-w-0 flex-1 items-start gap-3 py-2.5 pr-2 pl-4 text-left transition-colors duration-150 focus-visible:outline-none"
+            <div
+              class={transicionDia.clase || undefined}
+              data-transicion-periodo={transicionDia.marca}
+              onAnimationEnd={transicionDia.onAnimationEnd}
+            >
+              {encabezado}
+              {cargando ? (
+                <>
+                  <span class="sr-only">{t('grid.loading')}</span>
+                  <EsqueletoListaDia />
+                </>
+              ) : filas.length === 0 ? (
+                <p class="text-text-muted px-4 py-2 text-sm">{t('day.noEvents')}</p>
+              ) : (
+                <ul class="divide-border-subtle divide-y">
+                  {filas.map((f) => (
+                    <li
+                      key={`${f.event.href}|${f.event.start}`}
+                      class="flex min-w-0 items-center gap-1 pr-3"
                     >
-                      <span
-                        aria-hidden="true"
-                        class={cx(
-                          'mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full',
-                          f.event.pasado && 'opacity-50',
-                        )}
-                        style={{ backgroundColor: f.event.color ?? accent }}
-                      />
-                      <span class="min-w-0 flex-1">
-                        <span class="text-text-muted block truncate text-sm tabular-nums">
-                          {cuando(t, locale, f)}
-                          {f.event.location?.trim() ? ` · ${f.event.location.trim()}` : ''}
-                        </span>
-                        <span
-                          class={cx(
-                            'text-md block truncate font-medium',
-                            f.event.pasado ? 'text-text-muted font-normal' : 'text-text',
-                            f.event.rechazado && 'line-through',
-                          )}
-                        >
-                          {f.event.summary || t('event.untitled')}
-                          {f.event.rechazado ? (
-                            <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
-                          ) : null}
-                        </span>
-                      </span>
-                    </button>
-                    {f.event.conferenceUrl ? (
-                      <a
-                        href={f.event.conferenceUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        aria-label={`${t('popover.join')}: ${f.event.summary || t('event.untitled')}`}
-                        class="bg-primary/10 text-primary-text hover:bg-primary/20 sytue-focus-ring inline-flex min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors duration-150"
+                      <button
+                        type="button"
+                        onClick={(e) =>
+                          onSelectEvent(f.event, e.currentTarget.getBoundingClientRect())
+                        }
+                        class="hover:bg-bg-subtle sytue-focus-ring flex min-h-12 min-w-0 flex-1 items-start gap-3 py-2.5 pr-2 pl-4 text-left transition-colors duration-150 focus-visible:outline-none"
                       >
-                        <Icon name="video" size={14} aria-hidden="true" />
-                        <span class="max-[359px]:sr-only">{t('popover.join')}</span>
-                      </a>
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            )}
+                        <span
+                          aria-hidden="true"
+                          class={cx(
+                            'mt-[5px] h-2.5 w-2.5 shrink-0 rounded-full',
+                            f.event.pasado && 'opacity-50',
+                          )}
+                          style={{ backgroundColor: f.event.color ?? accent }}
+                        />
+                        <span class="min-w-0 flex-1">
+                          <span class="text-text-muted block truncate text-sm tabular-nums">
+                            {cuando(t, locale, f)}
+                            {f.event.location?.trim() ? ` · ${f.event.location.trim()}` : ''}
+                          </span>
+                          <span
+                            class={cx(
+                              'text-md block truncate font-medium',
+                              f.event.pasado ? 'text-text-muted font-normal' : 'text-text',
+                              f.event.rechazado && 'line-through',
+                            )}
+                          >
+                            {f.event.summary || t('event.untitled')}
+                            {f.event.rechazado ? (
+                              <span class="sr-only">{` · ${t('guests.status.declined')}`}</span>
+                            ) : null}
+                          </span>
+                        </span>
+                      </button>
+                      {f.event.conferenceUrl ? (
+                        <a
+                          href={f.event.conferenceUrl}
+                          target="_blank"
+                          rel="noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          aria-label={`${t('popover.join')}: ${f.event.summary || t('event.untitled')}`}
+                          class="bg-primary/10 text-primary-text hover:bg-primary/20 sytue-focus-ring inline-flex min-h-[max(44px,2.75rem)] min-w-[max(44px,2.75rem)] shrink-0 items-center justify-center gap-1 rounded-md px-2.5 text-xs font-semibold transition-colors duration-150"
+                        >
+                          <Icon name="video" size={14} aria-hidden="true" />
+                          <span class="max-[359px]:sr-only">{t('popover.join')}</span>
+                        </a>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </section>
         ))}
     </div>

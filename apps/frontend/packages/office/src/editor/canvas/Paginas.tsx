@@ -69,8 +69,10 @@ export function HojasDelante(props: {
   color: string;
   /** Un clic en la copia de un encabezado o un pie: el de verdad viene aquí y se escribe en él. */
   alPulsarRegion?: ((region: number, pagina: number, e: MouseEvent) => void) | undefined;
+  /** Un clic en un enlace dentro de una copia (encabezado/pie repetido). */
+  alPulsarEnlace?: ((e: MouseEvent) => boolean) | undefined;
 }): JSX.Element {
-  const { vista, color, alPulsarRegion } = props;
+  const { vista, color, alPulsarRegion, alPulsarEnlace } = props;
   const { paginas, hojas } = vista;
   return (
     <div class="sytue-hojas" aria-hidden="true">
@@ -133,6 +135,13 @@ export function HojasDelante(props: {
       {vista.copias.map((c) => {
         const { region } = c;
         const pulsar = region !== undefined && alPulsarRegion;
+        const alClic =
+          pulsar || alPulsarEnlace
+            ? (e: MouseEvent) => {
+                if (alPulsarEnlace?.(e)) return;
+                if (pulsar) pulsar(region, c.pagina, e);
+              }
+            : undefined;
         return (
           // Una copia, como el papel, no es de nadie: el de verdad está en el folio, con su teclado.
           // eslint-disable-next-line jsx-a11y/no-static-element-interactions, jsx-a11y/click-events-have-key-events
@@ -140,7 +149,7 @@ export function HojasDelante(props: {
             key={`${c.pagina}-${region ?? 't'}-${c.y}`}
             class={`sytue-page sytue-copia ${pulsar ? 'cursor-text' : ''}`}
             style={{ left: px(c.x), top: px(c.y), width: px(c.ancho) }}
-            onClick={pulsar ? (e: MouseEvent) => pulsar(region, c.pagina, e) : undefined}
+            onClick={alClic}
             dangerouslySetInnerHTML={{ __html: saneaHtmlDeDocumento(c.html) }}
           />
         );

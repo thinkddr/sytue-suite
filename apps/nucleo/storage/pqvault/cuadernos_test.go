@@ -16,6 +16,7 @@ var cuadernoDePrueba = NotebookKeyRef{ID: "11111111-2222-4333-8444-555555555555"
 // TestElNombreDeLaClaveEsElDeLaWeb: el mismo vector que `notebook-keys.test.ts`. Si uno de
 // los dos cambia, lo que guarda la web no lo encuentra el nativo y al revés.
 func TestElNombreDeLaClaveEsElDeLaWeb(t *testing.T) {
+	t.Parallel()
 	const quiero = "ec3de83722d59d5eff7d7fcaf279b923f94b5794a1638fd6df2f511d04c108d3"
 	if got, err := cuadernoDePrueba.Name(); err != nil || got != quiero {
 		t.Fatalf("nombre %q (%v), y el de la web es %q", got, err, quiero)
@@ -31,6 +32,7 @@ func TestElNombreDeLaClaveEsElDeLaWeb(t *testing.T) {
 // con la misma clave de desbloqueo. Con otra contraseña (otra sal) no hay nada, y una clave
 // guardada no se sustituye.
 func TestLaClaveDeUnCuadernoLlegaAOtroEquipo(t *testing.T) {
+	t.Parallel()
 	scope := storage.Scope{Tenant: "acme", Subject: "persona-1", Product: "notes"}
 	server, cfg := newFake(t, scope)
 	cfg.Registry = nil

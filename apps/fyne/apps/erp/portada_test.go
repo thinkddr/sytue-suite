@@ -131,7 +131,7 @@ func TestLaPortadaSePinta(t *testing.T) {
 		}
 	}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-portada.png")
+	capturarPNG(t, w, "erp-portada.png")
 	textos := textosDe(b.Objeto(tema.Claro))
 	for _, s := range []string{"Hola, Ada Lovelace", "Tus tareas", "Ver el calendario completo", "4406,96", "Requiere: Contactos", "Siempre activo"} {
 		if !contiene(textos, s) {
@@ -149,7 +149,7 @@ func TestLaPortadaSePinta(t *testing.T) {
 	w.Resize(fyne.NewSize(360, 740))
 	p.Ventana = fyne.NewSize(360, 740)
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-portada-movil.png")
+	capturarPNG(t, w, "erp-portada-movil.png")
 }
 
 // TestLasProximasCarganConFilas es la paridad del `SkeletonRows` de la portada web

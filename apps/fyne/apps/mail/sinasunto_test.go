@@ -32,7 +32,7 @@ func TestEnviarSinAsuntoPregunta(t *testing.T) {
 	if !hayDialogo(w.Canvas(), tr.T("compose.noSubjectTitle", nil)) {
 		t.Fatal("no se pregunta por el asunto vacío")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-enviar-sin-asunto")
+	capturarCanvas(t, w, "mail-escritorio-enviar-sin-asunto")
 	confirmarEncolado(t, w.Canvas(), tr.T("compose.noSubjectSend", nil))()
 	if s.pidio("Send") != 1 {
 		t.Errorf("«Enviar igual» ha hecho %d envíos", s.pidio("Send"))

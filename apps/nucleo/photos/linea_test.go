@@ -87,6 +87,7 @@ func jpegDeLinea(t *testing.T, tono uint8) []byte {
 // catálogo la vuelve a proyectar). Cambiar lo que devuelve una página no cambia la
 // siguiente.
 func TestLaLineaProyectadaDaLasMismasPaginas(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	rec, err := almacen.Abrir(context.Background(), t.TempDir(), "photos", "instalacion-1")
 	if err != nil {

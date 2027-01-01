@@ -352,7 +352,7 @@ func TestEmitirDesdeAquiEntraEnLaSala(t *testing.T) {
 	if a.previaCam != nil || previas.abiertas() != 0 {
 		t.Error("la cámara de la vista previa sigue abierta con la sala emitiendo")
 	}
-	guardar(t, "emitir-en-directo-claro", w.Canvas().Capture())
+	capturarCanvas(t, "emitir-en-directo-claro", w)
 	a.alternarMicro()
 	if sala.en().micro || a.emi.ahora.micro {
 		t.Error("el micro no se cerró")
@@ -431,7 +431,7 @@ func TestCompartirCopiaElEnlaceYLaInsercion(t *testing.T) {
 	if a.ver.copiado == "" {
 		t.Error("el diálogo no dice «Copiado»")
 	}
-	guardar(t, "compartir-claro", w.Canvas().Capture())
+	capturarCanvas(t, "compartir-claro", w)
 	if got := fyne.CurrentApp().Clipboard().Content(); got != "https://cast.sytue.eu/cast/watch/v01" {
 		t.Errorf("el enlace es %q", got)
 	}
@@ -742,7 +742,7 @@ func TestVerReproduceElWebM(t *testing.T) {
 	}
 	vaciar("el primer fotograma", fotograma)
 	if os.Getenv("SYTUE_CAPTURA") != "" {
-		guardar(t, "cast-vod-fixture", w.Canvas().Capture())
+		capturarCanvas(t, "cast-vod-fixture", w)
 	}
 	if !a.reproductor.Pausado() || a.visor.Mando == nil {
 		t.Fatal("el vídeo tiene que abrir en pausa y con sus mandos")
@@ -793,7 +793,7 @@ func TestSubirDesdeDrive(t *testing.T) {
 	if a.dri.fichero == nil || a.tituloDrive.Texto() != "Demo de producto" {
 		t.Fatalf("no se leyó el fichero: %+v, título %q", a.dri, a.tituloDrive.Texto())
 	}
-	guardar(t, "subir-drive-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-claro", w)
 	a.cambiarVisDrive(api.CastUnlisted)
 	a.subirDesdeDrive()
 	if !contiene(s.vistas(), `POST /api/v1/videos:from-drive? {"file_id":"0b6f7a2e-3c1d-4e5f-8a9b-0c1d2e3f4a5b","title":"Demo de producto","visibility":"unlisted"}`) {
@@ -808,10 +808,10 @@ func TestSubirDesdeDrive(t *testing.T) {
 	if a.dri.id != "" || len(s.vistas()) != antes {
 		t.Error("un enlace sin identificador pidió algo al servicio")
 	}
-	guardar(t, "subir-drive-vacio-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-vacio-claro", w)
 	a.AbrirDesdeDrive(idDriveNoVideo)
 	if a.dri.fichero != nil || motivoDrive(a.dri.fallo) != DriveNoVideo {
 		t.Errorf("un fichero que no es vídeo da %v", a.dri.fallo)
 	}
-	guardar(t, "subir-drive-error-claro", w.Canvas().Capture())
+	capturarCanvas(t, "subir-drive-error-claro", w)
 }

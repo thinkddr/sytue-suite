@@ -5,15 +5,17 @@
 import { afterEach, expect, test } from 'bun:test';
 import { pideCrear } from './accion.js';
 
-const antes = globalThis.window;
+const antes = Object.getOwnPropertyDescriptor(globalThis, 'window');
 afterEach(() => {
-  Object.defineProperty(globalThis, 'window', { configurable: true, value: antes });
+  if (antes) Object.defineProperty(globalThis, 'window', antes);
+  else Reflect.deleteProperty(globalThis, 'window');
 });
 
 function abrir(url: string): { url: () => string } {
   let actual = url;
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
+    writable: true,
     value: {
       get location() {
         return new URL(actual);

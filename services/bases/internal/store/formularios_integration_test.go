@@ -30,6 +30,7 @@ func formulario(t *testing.T) (*entorno, domain.Vista, domain.Campo) {
 }
 
 func TestFormularioPublicoEndToEnd(t *testing.T) {
+	t.Parallel()
 	e, v, notas := formulario(t)
 	en, token, err := e.s.CrearEnlaceFormulario(e.ctx, ana, v.ID, 3, nil)
 	e.ok(err)
@@ -83,6 +84,7 @@ func TestFormularioPublicoEndToEnd(t *testing.T) {
 }
 
 func TestFormularioCupoRevocacionYCaducidad(t *testing.T) {
+	t.Parallel()
 	e, v, _ := formulario(t)
 	valores := map[string]json.RawMessage{e.txt.ID: json.RawMessage(`"x"`)}
 
@@ -119,6 +121,7 @@ func TestFormularioCupoRevocacionYCaducidad(t *testing.T) {
 }
 
 func TestFormularioEnviosConcurrentesNoPasanDelCupo(t *testing.T) {
+	t.Parallel()
 	e, v, _ := formulario(t)
 	_, token, err := e.s.CrearEnlaceFormulario(e.ctx, ana, v.ID, 5, nil)
 	e.ok(err)
@@ -141,6 +144,7 @@ func TestFormularioEnviosConcurrentesNoPasanDelCupo(t *testing.T) {
 }
 
 func TestFormularioGestionSoloDelPropietarioYSoloFormularios(t *testing.T) {
+	t.Parallel()
 	e, v, _ := formulario(t)
 	_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: "user", PrincipalID: "bea", Role: domain.RolEditor})
 	e.ok(err)
@@ -176,6 +180,7 @@ func TestFormularioGestionSoloDelPropietarioYSoloFormularios(t *testing.T) {
 }
 
 func TestAltchaSoloSeAceptaUnaVez(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	firma := "firma-" + time.Now().String()
 	nueva, err := e.s.RegistrarAltcha(e.ctx, firma, time.Now().Add(time.Minute))

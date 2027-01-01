@@ -204,6 +204,7 @@ func (b *bancoEliminar) seVe(repo *drive.Repository, id string) bool {
 
 // Dos trozos y dos versiones: se van los tres, y de lo demás no se toca nada.
 func TestEliminarUnFicheroBorraTodasSusVersiones(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	f := b.sube(carpetaID, "grande.bin", bytes.Repeat([]byte("dos trozos"), int(storage.MaxCipherBlockBytes)/10+1))
@@ -240,6 +241,7 @@ func TestEliminarUnFicheroBorraTodasSusVersiones(t *testing.T) {
 // Una copia apunta al mismo contenido: mientras viva, se conserva entero; cuando se
 // elimina también, se va.
 func TestEliminarConservaLoQueUsaUnaCopia(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	datos := bytes.Repeat([]byte("lo comparte una copia "), 2000)
@@ -265,6 +267,7 @@ func TestEliminarConservaLoQueUsaUnaCopia(t *testing.T) {
 // Una versión restaurada apunta a un contenido anterior, y una copia hecha de una versión
 // vieja también.
 func TestEliminarConVersionesRestauradas(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	uno, dos := []byte("la primera version"), []byte("la segunda")
@@ -291,6 +294,7 @@ func TestEliminarConVersionesRestauradas(t *testing.T) {
 // De una carpeta se va su subárbol, con lo que se hubiera tirado antes dentro y con lo que
 // vino de la copia congelada del servidor, que también se pide borrar.
 func TestEliminarUnaCarpetaConSuSubarbol(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	fuera := b.sube(raizID, "fuera.txt", []byte("se queda"))
 	dentro, err := b.repo.CreateFolder(t.Context(), carpetaID, "dentro")
@@ -323,6 +327,7 @@ func TestEliminarUnaCarpetaConSuSubarbol(t *testing.T) {
 // Alguien publica entre que se decide y que se borra. Nada se borra con una decisión
 // vieja: se vuelve a decidir, tres veces como mucho.
 func TestEliminarMientrasOtroDispositivoPublica(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()
 	datos := []byte("lo restaura otro")
@@ -373,6 +378,7 @@ func TestEliminarMientrasOtroDispositivoPublica(t *testing.T) {
 // El que restaura llega tarde: «eliminado» gana, se le dice, y no queda un conflicto ni el
 // contenido de la rama que perdió.
 func TestRestaurarLoQueOtroDispositivoElimina(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	otro, medio := b.otro()
@@ -394,6 +400,7 @@ func TestRestaurarLoQueOtroDispositivoElimina(t *testing.T) {
 // Las apps de antes no saben que «eliminado» gana y dejan las dos cabezas: quien sí lo
 // sabe lista la carpeta sin conflicto, y su siguiente borrado cierra la rama.
 func TestEliminadoGanaSinEsperarANadie(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	f := b.sube(carpetaID, "dosramas.txt", []byte("dos ramas"))
 	b.bien(b.repo.Delete(t.Context(), api.DriveFile, f.ID))
@@ -433,6 +440,7 @@ func TestEliminadoGanaSinEsperarANadie(t *testing.T) {
 }
 
 func TestEliminarConLaRespuestaPerdida(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	f := b.sube(carpetaID, "a.txt", []byte("sin respuesta"))
@@ -446,6 +454,7 @@ func TestEliminarConLaRespuestaPerdida(t *testing.T) {
 
 // Sin permiso del servidor no se ha tocado nada, y se dice por qué.
 func TestEliminarCuandoElServidorNoPuede(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	datos := []byte("no se toca")
 	f := b.sube(carpetaID, "a.txt", datos)
@@ -497,6 +506,7 @@ func objetoDe(t *testing.T, b *bancoEliminar, nombre string) string {
 // Otro dispositivo elimina el original justo antes de que se publique su copia: la copia
 // no se da por buena sin contenido, se retira y se dice.
 func TestCopiarLoQueOtroDispositivoElimina(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	quedan := b.trozos()
 	otro, medio := b.otro()
@@ -518,6 +528,7 @@ func TestCopiarLoQueOtroDispositivoElimina(t *testing.T) {
 
 // Vaciar es una petición con todo. Lo que se restauró entretanto se queda.
 func TestVaciarLaPapeleraDeUnaVez(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	otro, _ := b.otro()
 	carpeta, err := b.repo.CreateFolder(t.Context(), raizID, "para tirar")
@@ -550,6 +561,7 @@ func TestVaciarLaPapeleraDeUnaVez(t *testing.T) {
 // Lo que quedó a medias hacia algo eliminado no se puede terminar: se dice una vez al
 // reanudar y no se vuelve a intentar en cada arranque.
 func TestLasSubidasHaciaLoEliminadoSeOlvidan(t *testing.T) {
+	t.Parallel()
 	b := nuevoBancoEliminar(t)
 	carpeta, err := b.repo.CreateFolder(t.Context(), raizID, "destino")
 	b.bien(err)

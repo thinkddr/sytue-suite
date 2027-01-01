@@ -44,6 +44,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/contactos"
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
 	"git.sytue.eu/sytue/one/apps/fyne/local"
+	"git.sytue.eu/sytue/one/apps/fyne/local/correo"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/fyne/ventana"
@@ -113,14 +114,16 @@ func fallaLaLibreta(l *local.App, w fyne.Window, err error) {
 // montar pone la libreta abierta en la ventana: la pantalla compartida de Contacts con lo
 // que esta edición le añade.
 func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *libreta.Libreta) error {
-	ctx := context.Background()
+	ctx, cancelar := context.WithCancel(context.Background())
 	// Eliminar para siempre se va del disco en el acto (local/libreta, vaciado.go).
 	facade, err := api.NewContacts("", nil, nil).WithPrivateData(repo)
 	if err != nil {
+		cancelar()
 		return err
 	}
 
 	c := contactos.NuevaApp(t, facade)
+	c.Abridor = correo.Abridor{A: a}
 	alcance := repo.PrivateStorageScope()
 	c.Yo = func() string { return alcance.Subject }
 	c.Org = func() string { return alcance.Tenant }
@@ -185,7 +188,10 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *l
 	w.SetContent(l.Montar(w, iconos.Contacts, c.Objeto()))
 	// Las letras de la web (n, j, k, /, e, s, x, ?).
 	w.Canvas().SetOnTypedRune(c.Atajo)
+	// l.Cerrar corre LIFO: registrar cancelar después de repo.Close para detener la
+	// sincronización antes de cerrar SQLite.
 	l.AlCerrar(c.Cerrar)
+	l.AlCerrar(cancelar)
 	cuentas.arrancar(ctx, a, c, w)
 	c.IniciarCarga()
 	l.Widget(t, facade)
@@ -193,7 +199,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *l
 	l.AlAbrirElemento(func(clase, id string) {
 		switch {
 		case clase == "contacto":
-			c.AbrirContacto(id)
+			c.SolicitarContacto(id)
 		case clase == local.ClaseAccion && id == local.AccionCrear:
 			c.PedirNuevo()
 		}

@@ -18,6 +18,7 @@ import (
 // Docs: la de entrar o un buzón vivo, solo de gente activa de esa organización. Nadie
 // de otra organización, ni suspendido, ni un buzón que se está retirando.
 func TestResolverDireccionesDeOrg(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	acme := orgConBuzones(ctx, t, st, "acme")
@@ -88,6 +89,7 @@ func TestResolverDireccionesDeOrg(t *testing.T) {
 // que sigue siendo miembro de una organización activa; y es de nadie si es de dos a la
 // vez (aunque una de las dos formas no cuente) o si el buzón se está retirando.
 func TestDuenosGlobales(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	acme := orgConBuzones(ctx, t, st, "acme")

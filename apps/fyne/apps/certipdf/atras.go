@@ -40,7 +40,9 @@ func (p *Pantalla) atras() bool {
 		p.PanelAbierto = false
 		p.Recomponer()
 	case p.AlVolver != nil:
-		p.AlVolver()
+		if !p.PreguntarSiHayRespuestas(p.AlVolver) {
+			p.AlVolver()
+		}
 	default:
 		return false
 	}

@@ -77,6 +77,7 @@ func sigueViva(t *testing.T, h *pgtest.Harness, tabla string, id any) int {
 // en vez de evaluarse en el punto de borrado, este test pasaría igual y el caso
 // de verdad se perdería.
 func TestUnHoldActivoImpideLaPurga(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -129,6 +130,7 @@ func TestUnHoldActivoImpideLaPurga(t *testing.T) {
 // El cuaderno de este test está caducado y NO está bajo hold él mismo: lo único
 // que lo protege es la nota que tiene dentro.
 func TestElHoldSobreviveALaCascadaDelCuaderno(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -170,6 +172,7 @@ func TestElHoldSobreviveALaCascadaDelCuaderno(t *testing.T) {
 // Liberar devuelve el contenido al ciclo normal: es la otra mitad, y sin ella un
 // hold sería una condena perpetua para el disco.
 func TestLiberarElHoldDevuelveAlCicloNormal(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -212,6 +215,7 @@ func TestLiberarElHoldDevuelveAlCicloNormal(t *testing.T) {
 // aislamiento aquí es el predicado `h.tenant = <tenant de la fila>`. Sin él, el
 // hold de una organización congelaría la papelera de todas las demás.
 func TestElHoldNoCruzaOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 
@@ -244,6 +248,7 @@ func TestElHoldNoCruzaOrganizaciones(t *testing.T) {
 // MISMA condición que la purga: si discreparan, la app prometería «se borra en N días»
 // de algo que el recolector no va a tocar.
 func TestLaPapeleraDiceCuadernoFechaYHold(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

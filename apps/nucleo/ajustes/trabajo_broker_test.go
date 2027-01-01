@@ -332,3 +332,81 @@ func TestElIntermediarioMandaLoQueLaAppLeeDeD10(t *testing.T) {
 		}
 	}
 }
+
+// Con `runtime_enabled: false` (sesión Android aislada por app), cada app usa su testigo
+// y cerrojos locales en vez de fallar con auth.work / ErrTrabajoCompartidoNoDisponible.
+// Con la sesión compartida encendida (`runtime_enabled: true`), un intermediario viejo
+// (versión 0) o un error cierran en falso y nunca caen a ficheros locales.
+func TestEstadoTrabajoAndroidAisladoYCompartido(t *testing.T) {
+	fallo := errors.New("ipc caido")
+	t.Run("sesion compartida apagada usa testigo local sin broker", func(t *testing.T) {
+		capacidadLlamada := false
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return false, nil },
+			func() (int, error) { capacidadLlamada = true; return 0, nil },
+		)
+		if !disp || broker || err != nil || capacidadLlamada {
+			t.Fatalf("aislado: disp=%v broker=%v err=%v capacidad=%v", disp, broker, err, capacidadLlamada)
+		}
+	})
+	t.Run("sesion compartida encendida con broker v1", func(t *testing.T) {
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return true, nil },
+			func() (int, error) { return 1, nil },
+		)
+		if !disp || !broker || err != nil {
+			t.Fatalf("broker v1: disp=%v broker=%v err=%v", disp, broker, err)
+		}
+	})
+	t.Run("sesion compartida encendida con broker viejo cierra en falso", func(t *testing.T) {
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return true, nil },
+			func() (int, error) { return 0, nil },
+		)
+		if disp || !broker || err != nil {
+			t.Fatalf("broker viejo: disp=%v broker=%v err=%v", disp, broker, err)
+		}
+	})
+	t.Run("sesion compartida encendida con version desconocida cierra en falso", func(t *testing.T) {
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return true, nil },
+			func() (int, error) { return 2, nil },
+		)
+		if disp || !broker || !errors.Is(err, ErrProtocoloTrabajoSesion) {
+			t.Fatalf("version desconocida: disp=%v broker=%v err=%v", disp, broker, err)
+		}
+	})
+	t.Run("fallo al consultar capacidad cierra en falso", func(t *testing.T) {
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return true, nil },
+			func() (int, error) { return 0, fallo },
+		)
+		if disp || !broker || !errors.Is(err, ErrProtocoloTrabajoSesion) || !errors.Is(err, fallo) {
+			t.Fatalf("fallo capacidad: disp=%v broker=%v err=%v", disp, broker, err)
+		}
+	})
+	t.Run("fallo al consultar catalogo cierra en falso", func(t *testing.T) {
+		capacidadLlamada := false
+		disp, broker, err := estadoTrabajoAndroid(
+			func() (bool, error) { return false, fallo },
+			func() (int, error) { capacidadLlamada = true; return 1, nil },
+		)
+		if disp || !broker || !errors.Is(err, ErrProtocoloTrabajoSesion) || !errors.Is(err, fallo) || capacidadLlamada {
+			t.Fatalf("fallo catalogo: disp=%v broker=%v err=%v capacidad=%v", disp, broker, err, capacidadLlamada)
+		}
+	})
+	t.Run("acceso_sesion_android delega en estadoTrabajoAndroid y suelta el broker si esta apagado", func(t *testing.T) {
+		fuente, err := os.ReadFile("acceso_sesion_android.go")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, fragmento := range []string{
+			"estadoTrabajoAndroid(sistema.SesionAndroidHabilitada, sistema.CapacidadTrabajoSesionAndroid)",
+			"if activa, err := sistema.SesionAndroidHabilitada(); err == nil && !activa {\n\t\treturn nil, false\n\t}",
+		} {
+			if !bytes.Contains(fuente, []byte(fragmento)) {
+				t.Fatalf("acceso_sesion_android.go no contiene %q", fragmento)
+			}
+		}
+	})
+}

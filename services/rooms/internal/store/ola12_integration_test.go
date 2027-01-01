@@ -27,6 +27,7 @@ import (
 )
 
 func TestScheduledDuePublishesOnce(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -86,6 +87,7 @@ func TestScheduledDuePublishesOnce(t *testing.T) {
 }
 
 func TestScheduledFutureNotClaimed(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -118,6 +120,7 @@ func TestScheduledFutureNotClaimed(t *testing.T) {
 }
 
 func TestMessageAckCountAndIdempotent(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

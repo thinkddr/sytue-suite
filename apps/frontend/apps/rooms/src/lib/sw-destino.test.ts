@@ -52,3 +52,35 @@ test('lo que no cae en este origen no se sigue: se abre la app', async () => {
     expect(await alPulsar(hostil)).toBe('https://rooms.example/');
   }
 });
+
+test('el service worker no intercepta los traspasos de Matrix SSO', () => {
+  const manejadores: Record<string, (e: unknown) => void> = {};
+  const self = {
+    location: { origin: 'https://rooms.example', pathname: '/rooms/sw.js' },
+    addEventListener: (tipo: string, fn: (e: unknown) => void) => {
+      manejadores[tipo] = fn;
+    },
+  };
+  vm.runInNewContext(codigo, {
+    self,
+    URL,
+    Response: class {},
+    fetch: () => Promise.resolve({}),
+    caches: { match: () => Promise.resolve(undefined) },
+  });
+
+  const probar = (ruta: string): boolean => {
+    let interceptado = false;
+    manejadores['fetch']!({
+      request: { method: 'GET', mode: 'navigate', url: `https://rooms.example${ruta}` },
+      respondWith: () => {
+        interceptado = true;
+      },
+    });
+    return interceptado;
+  };
+
+  expect(probar('/rooms/matrix/native/start?state=abc')).toBe(false);
+  expect(probar('/rooms/matrix/native/callback?state=abc&loginToken=xyz')).toBe(false);
+  expect(probar('/rooms/')).toBe(true);
+});

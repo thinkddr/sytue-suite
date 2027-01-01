@@ -29,6 +29,7 @@ import (
 // TestRemoveMembershipRevokesOrgCredentials: la baja de una org revoca los refresh
 // tokens de ESA org y deja intactos los de otra a la que el usuario sigue perteneciendo.
 func TestRemoveMembershipRevokesOrgCredentials(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

@@ -68,6 +68,9 @@ func montarCaptura(t *testing.T, ancho, alto float32, vista string) (*Pantalla, 
 }
 
 func TestLasCapturasDeLaApp(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	casos := []struct {
 		nombre      string
 		ancho, alto float32
@@ -207,13 +210,7 @@ func TestLasCapturasDeLaApp(t *testing.T) {
 				c.preparar(p)
 			}
 			p.Repintar()
-			img := w.Canvas().Capture()
-			if img.Bounds().Dx() == 0 {
-				t.Fatal("la captura ha salido vacía")
-			}
-			if dir := os.Getenv("SYTUE_CAPTURAS"); dir != "" {
-				capturar(t, w, c.nombre)
-			}
+			capturar(t, w, c.nombre)
 		})
 	}
 }

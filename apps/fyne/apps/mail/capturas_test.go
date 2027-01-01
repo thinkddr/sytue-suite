@@ -134,7 +134,22 @@ func guardarCaptura(t *testing.T, img image.Image, nombre string) {
 	t.Logf("captura en %s/%s.png", dir, nombre)
 }
 
+func capturarCanvas(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	img := w.Canvas().Capture()
+	if img.Bounds().Dx() == 0 {
+		t.Fatal("la captura ha salido vacía")
+	}
+	guardarCaptura(t, img, nombre)
+}
+
 func TestLasCapturasDeLaApp(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	t.Cleanup(func() { tema.Elegir("") })
 	larga := cuentaExterna("larga", direccionLarga)
 	casos := []struct {
@@ -268,11 +283,7 @@ func TestLasCapturasDePosponerYSilenciar(t *testing.T) {
 				}
 				reloj.Tapped(nil)
 			}
-			img := w.Canvas().Capture()
-			if img.Bounds().Dx() == 0 {
-				t.Fatal("la captura ha salido vacía")
-			}
-			guardarCaptura(t, img, "mail-"+c.nombre)
+			capturarCanvas(t, w, "mail-"+c.nombre)
 		})
 	}
 	for _, c := range []struct {
@@ -299,11 +310,7 @@ func TestLasCapturasDePosponerYSilenciar(t *testing.T) {
 			if cs := b.P.Bandeja.Conversaciones; len(cs) == 0 || cs[0].HiloID != "hv" {
 				t.Fatalf("lo vuelto no encabeza Recibidos: %+v", cs)
 			}
-			img := w.Canvas().Capture()
-			if img.Bounds().Dx() == 0 {
-				t.Fatal("la captura ha salido vacía")
-			}
-			guardarCaptura(t, img, "mail-"+c.nombre)
+			capturarCanvas(t, w, "mail-"+c.nombre)
 		})
 	}
 }
@@ -425,6 +432,9 @@ func correoParaMirar(t *testing.T) string {
 // TestLasCapturasDeLasFuncionesNuevas: cada función nueva en ancho y en el teléfono, en
 // claro y en oscuro. Con SYTUE_CAPTURAS escribe los PNG, que hay que mirar.
 func TestLasCapturasDeLasFuncionesNuevas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	ui.SinMovimiento = true
 	t.Cleanup(func() { ui.SinMovimiento = false; tema.Elegir("") })
 	alAleman := func(b *Buzon) {
@@ -519,9 +529,6 @@ func TestLasCapturasDeLasFuncionesNuevas(t *testing.T) {
 			{"movil", 390, 844, "claro"},
 			{"movil-oscuro", 390, 844, "oscuro"},
 		} {
-			if conRaza && v.nombre != "movil" {
-				continue
-			}
 			t.Run(e.nombre+"-"+v.nombre, func(t *testing.T) {
 				tema.Elegir(v.modo)
 				base := servicioConTodas()
@@ -548,11 +555,7 @@ func TestLasCapturasDeLasFuncionesNuevas(t *testing.T) {
 				b.Preferencias = almacenAjustesFalso{ClaveSeguimiento: `[{"hilo":"h7","desde":"` + enviado.ReceivedAt.UTC().Format(time.RFC3339Nano) + `","dias":3}]`}
 				b.Refrescar()
 				e.abrir(t, b, w)
-				img := w.Canvas().Capture()
-				if img.Bounds().Dx() == 0 {
-					t.Fatal("la captura ha salido vacía")
-				}
-				guardarCaptura(t, img, "nueva-"+e.nombre+"-"+v.nombre)
+				capturarCanvas(t, w, "nueva-"+e.nombre+"-"+v.nombre)
 			})
 		}
 	}

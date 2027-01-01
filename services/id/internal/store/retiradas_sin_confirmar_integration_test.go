@@ -34,6 +34,7 @@ import (
 //   - solo lo sin entregar y encolado antes del corte, y nunca la revocación de
 //     una cuenta entera, que la vigila la purga.
 func TestLasRetiradasSinConfirmarSeAgrupanPorOrganizacion(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, _ := conRoomsConmutable(t)
 	vieja, ana := orgConMiembro(ctx, t, st, "retirada-vieja")
 	bea := seedUser(ctx, t, st, "bea@retirada-vieja.example")
@@ -160,6 +161,7 @@ func contarFilas(ctx context.Context, t *testing.T, st *store.Store, sql string,
 // Una instalación que nunca entregó a Rooms no tiene events_outbox: no hay nada
 // que vigilar, y la consulta ni se intenta (no se llegaría a planificar).
 func TestSinOutboxNoHayRetiradasSinConfirmarQueVigilar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	got, err := st.RetiradasSinConfirmar(context.Background(), time.Now())

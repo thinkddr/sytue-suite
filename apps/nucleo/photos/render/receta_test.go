@@ -44,6 +44,7 @@ func receta(pasos ...domain.Paso) domain.Receta {
 }
 
 func TestColor_exposicionDoblaLaLuz(t *testing.T) {
+	t.Parallel()
 	out := AplicarReceta(t.Context(), uno(color.NRGBA{64, 64, 64, 255}),
 		receta(domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 1}}))
 	r, _, _ := pixel(t, out, 0, 0)
@@ -51,6 +52,7 @@ func TestColor_exposicionDoblaLaLuz(t *testing.T) {
 }
 
 func TestColor_contrasteNoMueveElGrisMedio(t *testing.T) {
+	t.Parallel()
 	out := AplicarReceta(t.Context(), uno(color.NRGBA{191, 64, 128, 255}),
 		receta(domain.Paso{Tipo: domain.PasoContraste, Params: map[string]float64{"valor": 1}}))
 	r, g, b := pixel(t, out, 0, 0)
@@ -60,6 +62,7 @@ func TestColor_contrasteNoMueveElGrisMedio(t *testing.T) {
 }
 
 func TestColor_saturacionMenosUnoDejaGrisRec709(t *testing.T) {
+	t.Parallel()
 	out := AplicarReceta(t.Context(), uno(color.NRGBA{230, 51, 26, 255}),
 		receta(domain.Paso{Tipo: domain.PasoSaturacion, Params: map[string]float64{"valor": -1}}))
 	r, g, b := pixel(t, out, 0, 0)
@@ -71,6 +74,7 @@ func TestColor_saturacionMenosUnoDejaGrisRec709(t *testing.T) {
 }
 
 func TestColor_temperaturaCalidaSubeRojoBajaAzul(t *testing.T) {
+	t.Parallel()
 	out := AplicarReceta(t.Context(), uno(color.NRGBA{128, 128, 128, 255}),
 		receta(domain.Paso{Tipo: domain.PasoTemperatura, Params: map[string]float64{"valor": 1}}))
 	r, g, b := pixel(t, out, 0, 0)
@@ -80,6 +84,7 @@ func TestColor_temperaturaCalidaSubeRojoBajaAzul(t *testing.T) {
 }
 
 func TestColor_seRecortaAlFinalNoEntrePasos(t *testing.T) {
+	t.Parallel()
 	out := AplicarReceta(t.Context(), uno(color.NRGBA{128, 128, 128, 255}), receta(
 		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": 2}},
 		domain.Paso{Tipo: domain.PasoExposicion, Params: map[string]float64{"valor": -2}},
@@ -89,6 +94,7 @@ func TestColor_seRecortaAlFinalNoEntrePasos(t *testing.T) {
 }
 
 func TestGeometria_recorteGiroYEspejoEnOrden(t *testing.T) {
+	t.Parallel()
 	// 2×1: rojo | azul. Recortar la mitad derecha deja azul; girar 90 lo pone 1×1
 	// igual; el espejo no cambia un píxel. Luego el orden: girar 90 el 2×1 entero
 	// da 1×2 con rojo ARRIBA; espejar en vertical lo baja.
@@ -120,6 +126,7 @@ func TestGeometria_recorteGiroYEspejoEnOrden(t *testing.T) {
 }
 
 func TestReceta_vaciaDevuelveLaMismaImagen(t *testing.T) {
+	t.Parallel()
 	src := uno(color.NRGBA{1, 2, 3, 255})
 	if AplicarReceta(t.Context(), src, domain.RecetaVacia()) != image.Image(src) {
 		t.Fatal("la receta vacía debe devolver la imagen sin copiar")
@@ -129,6 +136,7 @@ func TestReceta_vaciaDevuelveLaMismaImagen(t *testing.T) {
 // Las medidas de una foto enderezada son las del navegador (`editor/ajustes.test.ts`):
 // los mismos casos, que viven con la app nativa.
 func TestCajaEnderezada(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("../../../fyne/apps/photos/testdata/enderezar.json")
 	if err != nil {
 		t.Fatal(err)
@@ -151,6 +159,7 @@ func TestCajaEnderezada(t *testing.T) {
 
 // Enderezar no deja esquinas vacías, gira en el sentido del reloj y a 0 no toca nada.
 func TestEnderezar(t *testing.T) {
+	t.Parallel()
 	blanca := image.NewNRGBA(image.Rect(0, 0, 97, 61))
 	draw.Draw(blanca, blanca.Rect, image.White, image.Point{}, draw.Src)
 	paso := func(g float64) domain.Receta {
@@ -189,6 +198,7 @@ func TestEnderezar(t *testing.T) {
 // Una receta sin enderezar da los mismos bytes y la misma huella que antes de que el
 // paso existiera: los de este test se calcularon con el código anterior.
 func TestSinEnderezarNadaCambia(t *testing.T) {
+	t.Parallel()
 	img := image.NewNRGBA(image.Rect(0, 0, 40, 24))
 	for i := range img.Pix {
 		img.Pix[i] = uint8(i * 7)

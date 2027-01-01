@@ -76,6 +76,7 @@ func (tx peerCountTx) Exec(ctx context.Context, q string, args ...any) (pgconn.C
 // nonce/MAC and maintained SDK/SessionProvider. Remote Rooms registry/directory
 // is a public test witness here, not proof of real PKCE or Synapse composition.
 func TestOfficeResourceBootstrapPeerEvidenceRequiresOriginalACLManifestAndCurrentB(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

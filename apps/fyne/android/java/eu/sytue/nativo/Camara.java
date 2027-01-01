@@ -46,6 +46,7 @@ public final class Camara {
     private static boolean delantera;
     private static Context actividad;
     private static int rotacion;
+    private static int generacion;
 
     private Camara() {}
 
@@ -129,6 +130,7 @@ public final class Camara {
             hilo.start();
             manejador = new Handler(hilo.getLooper());
             lector = ImageReader.newInstance(elegida.getWidth(), elegida.getHeight(), ImageFormat.YUV_420_888, 3);
+            final int gen = ++generacion;
             // Bajo el cerrojo de la clase y solo si este lector sigue siendo EL lector:
             // cambiar de cámara (cerrar) cerraba el lector con un fotograma a medio copiar
             // en este hilo, y «Image is already closed» tumbaba la app entera (visto en el
@@ -151,8 +153,12 @@ public final class Camara {
                 @Override
                 public void onOpened(CameraDevice d) {
                     synchronized (Camara.class) {
+                        if (gen != generacion || lector == null) {
+                            d.close();
+                            return;
+                        }
                         dispositivo = d;
-                        empezar(fps);
+                        empezar(fps, gen);
                     }
                 }
 
@@ -175,7 +181,7 @@ public final class Camara {
     }
 
     @SuppressWarnings("deprecation") // createCaptureSession(List, …): la de API 24, que es el mínimo
-    private static void empezar(final int fps) {
+    private static void empezar(final int fps, final int gen) {
         try {
             final CaptureRequest.Builder b = dispositivo.createCaptureRequest(CameraDevice.TEMPLATE_RECORD);
             b.addTarget(lector.getSurface());
@@ -187,6 +193,10 @@ public final class Camara {
                         @Override
                         public void onConfigured(CameraCaptureSession s) {
                             synchronized (Camara.class) {
+                                if (gen != generacion || dispositivo == null || lector == null) {
+                                    s.close();
+                                    return;
+                                }
                                 sesion = s;
                                 try {
                                     s.setRepeatingRequest(b.build(), null, manejador);
@@ -266,6 +276,7 @@ public final class Camara {
     }
 
     public static synchronized void cerrar() {
+        generacion++;
         if (sesion != null) {
             sesion.close();
             sesion = null;

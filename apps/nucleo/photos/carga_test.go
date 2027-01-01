@@ -81,6 +81,7 @@ func fotosDeCarga(t *testing.T) int {
 
 // TestCargaFotos mide la fototeca grande.
 func TestCargaFotos(t *testing.T) {
+	t.Parallel()
 	if dir, hija := cargaprueba.Hija(); hija {
 		cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return abrirFotosMidiendo(dir, r) })
 		return
@@ -138,6 +139,7 @@ func TestCargaFotos(t *testing.T) {
 //
 //	SYTUE_CARGA=1 go test -tags goolm -run 'CargaMigrarFotos' -v -timeout 0 ./photos/
 func TestCargaMigrarFotos(t *testing.T) {
+	t.Parallel()
 	if dir, hija := cargaprueba.Hija(); hija {
 		cargaprueba.Responder(t, func(r *cargaprueba.Reloj) (func(), error) { return migrarMidiendo(t, dir, r) })
 		return

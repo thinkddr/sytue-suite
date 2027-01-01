@@ -21,6 +21,7 @@ func rejillaDe(t *testing.T, celdas map[string]string) ([][]string, error) {
 
 // Los huecos de una hoja normal se pintan, como siempre.
 func TestLaRejillaConservaLosHuecos(t *testing.T) {
+	t.Parallel()
 	filas, err := rejillaDe(t, map[string]string{"B2": "a", "D4": "b"})
 	if quiero := [][]string{{"a", "", ""}, {"", "", ""}, {"", "", "b"}}; err != nil || !reflect.DeepEqual(filas, quiero) {
 		t.Fatalf("%q, %v; quería %q", filas, err, quiero)
@@ -30,6 +31,7 @@ func TestLaRejillaConservaLosHuecos(t *testing.T) {
 // VISTO EN ROJO: reservaba el rectángulo entero. Con ZZZZZZZZZZ1 era un pánico
 // («makeslice: len out of range») y con A3000000 más de 1 GB por dos celdas.
 func TestDosCeldasLejanasNoReservanLaHojaEntera(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		lejos  string
 		quiero [][]string
@@ -49,6 +51,7 @@ func TestDosCeldasLejanasNoReservanLaHojaEntera(t *testing.T) {
 // Una diagonal no tiene filas ni columnas vacías que quitar: se dice que no cabe, en
 // los cuatro formatos que pintan la hoja, en vez de recortarla.
 func TestUnaHojaQueNoCabeSeDice(t *testing.T) {
+	t.Parallel()
 	celdas := map[string]string{}
 	for i := 1; i <= 1100; i++ {
 		celdas[A1Ref(i*900, i*14)] = "x"

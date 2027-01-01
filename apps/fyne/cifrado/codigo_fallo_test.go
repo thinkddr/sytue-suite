@@ -7,13 +7,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+
+	"maunium.net/go/mautrix"
 
 	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	privateDrive "git.sytue.eu/sytue/one/apps/nucleo/drive"
+	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage/pqvault"
 )
@@ -56,6 +61,12 @@ func TestCodigoFalloSoloLlevaLoFijo(t *testing.T) {
 		{context.Canceled, "canceled"},
 		{&api.Error{Status: 409, URL: secreto, Body: `{"error":{"code":"private_storage_snapshot_changed","message":"` + secreto + `"}}`}, "http.409.private_storage_snapshot_changed"},
 		{&api.Error{Status: 400, URL: secreto, Body: `{"error":{"code":"` + secreto + `"}}`}, "http.400"},
+		{api.ErrMatrixSSO, "matrix.sso"},
+		{mx.ErrDeviceLost, "matrix.device_lost"},
+		{mx.ErrSecureStore, "matrix.store"},
+		{mautrix.MUnknownToken, "matrix.token"},
+		{mautrix.HTTPError{Response: &http.Response{StatusCode: http.StatusBadGateway}, RespError: &mautrix.RespError{Err: secreto}}, "matrix.http.502"},
+		{io.EOF, "network"},
 		{errors.New(secreto), "other"},
 	}
 	for _, c := range casos {

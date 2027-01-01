@@ -166,7 +166,7 @@ func TestLibroCerrarPeriodo(t *testing.T) {
 	if d == nil {
 		t.Fatal("no se abrió el diálogo")
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-cierre-1.png")
+	capturarPNG(t, w, "erp-cierre-1.png")
 	primera := PropuestasDeCierre(time.Now())[0].Hasta
 	legible := diaLegible(p.tr.Locale(), primera)
 	if txt := textosDe(d.Cuerpo); !contiene(txt, legible) {
@@ -253,7 +253,7 @@ func TestLibroReabrirSinMotivoDeshabilitado(t *testing.T) {
 			t.Errorf("el historial no dice «%s»: %v", s, textos)
 		}
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-cierre-historial.png")
+	capturarPNG(t, w, "erp-cierre-historial.png")
 }
 
 // TestLibroFranjaCierreEstrechaParte: en una ventana de móvil la insignia y los tres
@@ -312,5 +312,5 @@ func TestLibroFranjaCierreEstrechaParte(t *testing.T) {
 	if !contiene(textosDe(p.raiz), "Ejercicio declarado") {
 		t.Errorf("en estrecho el motivo del historial no se ve: %v", textosDe(p.raiz))
 	}
-	guardarPNG(t, w.Canvas().Capture(), "erp-cierre-estrecho.png")
+	capturarPNG(t, w, "erp-cierre-estrecho.png")
 }

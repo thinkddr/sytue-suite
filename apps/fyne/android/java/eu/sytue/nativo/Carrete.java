@@ -42,6 +42,7 @@ public final class Carrete {
     /** El código de la petición de permisos: el de la cámara es 7415. */
     private static final int PETICION = 7416;
     private static final String CARPETA = Environment.DIRECTORY_PICTURES + "/Sytue Photos";
+    private static final String CARPETA_VIDEOS = Environment.DIRECTORY_MOVIES + "/Sytue Photos";
 
     private Carrete() {}
 
@@ -242,8 +243,9 @@ public final class Carrete {
         ExifInterface.TAG_GPS_LONGITUDE, ExifInterface.TAG_GPS_LONGITUDE_REF,
         ExifInterface.TAG_GPS_ALTITUDE, ExifInterface.TAG_GPS_ALTITUDE_REF,
         ExifInterface.TAG_GPS_TIMESTAMP, ExifInterface.TAG_GPS_DATESTAMP,
-        // Sin el objetivo: el ExifInterface del sistema (no el de AndroidX) no lo nombra.
-        ExifInterface.TAG_ORIENTATION, ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
+        // Sin TAG_ORIENTATION: BitmapFactory.decodeFile (API 28+) ya aplica el giro
+        // `irot` de HEIC/AVIF a los píxeles; copiar la etiqueta giraría la foto dos veces.
+        ExifInterface.TAG_MAKE, ExifInterface.TAG_MODEL,
         ExifInterface.TAG_F_NUMBER, ExifInterface.TAG_EXPOSURE_TIME, ExifInterface.TAG_ISO_SPEED_RATINGS,
         ExifInterface.TAG_FOCAL_LENGTH, ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM,
         ExifInterface.TAG_FLASH, ExifInterface.TAG_WHITE_BALANCE,
@@ -310,17 +312,21 @@ public final class Carrete {
         if (Build.VERSION.SDK_INT < 29) {
             return "";
         }
+        boolean esVideo = tipo != null && tipo.toLowerCase(java.util.Locale.ROOT).startsWith("video/");
         ContentResolver cr = ctx.getContentResolver();
         ContentValues v = new ContentValues();
-        v.put(MediaStore.Images.Media.DISPLAY_NAME, nombre);
+        v.put(MediaStore.MediaColumns.DISPLAY_NAME, nombre);
         if (tipo != null && !tipo.isEmpty()) {
-            v.put(MediaStore.Images.Media.MIME_TYPE, tipo);
+            v.put(MediaStore.MediaColumns.MIME_TYPE, tipo);
         }
-        v.put(MediaStore.Images.Media.RELATIVE_PATH, CARPETA);
-        v.put(MediaStore.Images.Media.IS_PENDING, 1);
+        v.put(MediaStore.MediaColumns.RELATIVE_PATH, esVideo ? CARPETA_VIDEOS : CARPETA);
+        v.put(MediaStore.MediaColumns.IS_PENDING, 1);
+        Uri tabla = esVideo
+                ? MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY)
+                : MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
         Uri uri;
         try {
-            uri = cr.insert(MediaStore.Images.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), v);
+            uri = cr.insert(tabla, v);
         } catch (Exception e) {
             return "";
         }
@@ -340,7 +346,7 @@ public final class Carrete {
             return "";
         }
         ContentValues listo = new ContentValues();
-        listo.put(MediaStore.Images.Media.IS_PENDING, 0);
+        listo.put(MediaStore.MediaColumns.IS_PENDING, 0);
         cr.update(uri, listo, null, null);
         return String.valueOf(ContentUris.parseId(uri));
     }

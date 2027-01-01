@@ -132,12 +132,14 @@ func igualFormato(t *testing.T, donde string, quiero, tengo sheetData) {
 }
 
 func TestFormatoXlsxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConFormato())
 	data, ext := exportarHoja(t, hojaConFormato(), FormatOOXML)
 	igualFormato(t, "xlsx", quiero, importarHoja(t, "x."+ext, data))
 }
 
 func TestFormatoXlsxSeAbreEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	data, _ := exportarHoja(t, hojaConFormato(), FormatOOXML)
 	if pdf := sofficeConvertir(t, data, "xlsx", "pdf"); !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Fatal("LibreOffice no produjo un PDF válido")
@@ -152,12 +154,14 @@ func TestFormatoXlsxSeAbreEnLibreOffice(t *testing.T) {
 }
 
 func TestFormatoOdsIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConFormato())
 	data, ext := exportarHoja(t, hojaConFormato(), FormatODF)
 	igualFormato(t, "ods", quiero, importarHoja(t, "x."+ext, data))
 }
 
 func TestFormatoOdsSeAbreEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	data, _ := exportarHoja(t, hojaConFormato(), FormatODF)
 	if pdf := sofficeConvertir(t, data, "ods", "pdf"); !bytes.HasPrefix(pdf, []byte("%PDF")) {
 		t.Fatal("LibreOffice no produjo un PDF válido")
@@ -182,6 +186,7 @@ func TestFormatoOdsSeAbreEnLibreOffice(t *testing.T) {
 // tinte, colores indexados, rellenos por defecto y bordes; la negrita y la cursiva van al
 // HTML de la celda y el resto de estilo, al mapa `styles`.
 func TestEstilosXlsxDeExcel(t *testing.T) {
+	t.Parallel()
 	styles := `<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 	<fonts count="3"><font><sz val="11"/><color theme="1"/><name val="Aptos Narrow"/></font>
 	<font><b/><i/><sz val="14"/><color indexed="10"/><name val="Arial"/></font>
@@ -227,6 +232,7 @@ func TestEstilosXlsxDeExcel(t *testing.T) {
 // TestFormatoHostil: rangos fuera de la rejilla, repeticiones absurdas y miles de reglas no
 // hacen crecer el modelo ni tumban la importación.
 func TestFormatoHostil(t *testing.T) {
+	t.Parallel()
 	var cf, dv strings.Builder
 	for range 5000 {
 		cf.WriteString(`<conditionalFormatting sqref="A1:A9"><cfRule type="duplicateValues" dxfId="0" priority="1"/></conditionalFormatting>`)
@@ -280,6 +286,7 @@ func igualMedidas(t *testing.T, donde string, quiero, tengo map[string]float64, 
 }
 
 func TestMedidasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConMedidas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConMedidas, f)
@@ -290,6 +297,7 @@ func TestMedidasIdaYVuelta(t *testing.T) {
 }
 
 func TestMedidasSeAbrenEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConMedidas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConMedidas, f)
@@ -347,6 +355,7 @@ func igualFormatos(t *testing.T, donde string, quiero, tengo sheetData) {
 }
 
 func TestFormatosDeNumeroIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConFormatosNumero)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConFormatosNumero, f)
@@ -355,6 +364,7 @@ func TestFormatosDeNumeroIdaYVuelta(t *testing.T) {
 }
 
 func TestFormatosDeNumeroPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConFormatosNumero)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConFormatosNumero, f)
@@ -367,6 +377,7 @@ func TestFormatosDeNumeroPorLibreOffice(t *testing.T) {
 // TestFormulaCompartidaDeExcel: la maestra lleva el texto y las demás lo heredan con las
 // referencias relativas desplazadas; una que se saldría de la hoja queda sin fórmula.
 func TestFormulaCompartidaDeExcel(t *testing.T) {
+	t.Parallel()
 	hoja := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>
 	<row r="2"><c r="B2"><v>1</v></c><c r="C2"><f t="shared" ref="C2:C4" si="0">B2*2+$A$1</f><v>2</v></c></row>
 	<row r="3"><c r="B3"><v>2</v></c><c r="C3"><f t="shared" si="0"/><v>4</v></c></row>
@@ -399,6 +410,7 @@ func igualGrupos(t *testing.T, donde string, quiero, tengo []sheetGroup) {
 }
 
 func TestEsquemaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConEsquema)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConEsquema, f)
@@ -409,6 +421,7 @@ func TestEsquemaIdaYVuelta(t *testing.T) {
 }
 
 func TestEsquemaPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConEsquema)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConEsquema, f)
@@ -425,6 +438,7 @@ const hojaConFiltro = `{"active":0,"sheets":[{"name":"F","cells":{"A1":"Zona","B
 	"autofilter":{"row":0,"c1":0,"c2":3,"excl":{"0":["Sur","Este"]},"cond":{"1":{"op":"between","a":"800","b":"1300"},"2":{"op":"contains","a":"a"},"3":{"op":"top","n":3}}}}]}`
 
 func TestAutofiltroOdsIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConFiltro)
 	data, ext := exportarHoja(t, hojaConFiltro, FormatODF)
 	sd := importarHoja(t, "f."+ext, data)
@@ -436,6 +450,7 @@ func TestAutofiltroOdsIdaYVuelta(t *testing.T) {
 // El «N superiores» no sobrevive a LibreOffice leyendo un .ods ajeno (lo lee como «mayor o
 // igual»), así que esa prueba va sin él.
 func TestAutofiltroOdsPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	modelo := strings.Replace(hojaConFiltro, `,"3":{"op":"top","n":3}`, "", 1)
 	quiero := hojaDe(t, modelo)
 	data, _ := exportarHoja(t, modelo, FormatODF)
@@ -455,6 +470,7 @@ const hojaConEscenarios = `{"active":0,"sheets":[{"name":"Plan","cells":{"A1":"V
 	"scenarios":[{"name":"Optimista","values":{"B1":"150","B2":"55"}},{"name":"Pesimista","values":{"B1":"80","B2":"70"}}]}]}`
 
 func TestEscenariosXlsxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConEscenarios)
 	data, ext := exportarHoja(t, hojaConEscenarios, FormatOOXML)
 	sd := importarHoja(t, "e."+ext, data)
@@ -464,6 +480,7 @@ func TestEscenariosXlsxIdaYVuelta(t *testing.T) {
 }
 
 func TestEscenariosOdsIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConEscenarios)
 	data, ext := exportarHoja(t, hojaConEscenarios, FormatODF)
 	sd := importarHoja(t, "e."+ext, data)
@@ -479,6 +496,7 @@ func TestEscenariosOdsIdaYVuelta(t *testing.T) {
 }
 
 func TestEscenariosPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConEscenarios)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConEscenarios, f)
@@ -495,6 +513,7 @@ const hojaConCombinadas = `{"active":0,"sheets":[{"name":"C","cells":{"A1":"Tít
 	"merges":["A1:C1","A3:A5","D4:E5"]}]}`
 
 func TestCombinadasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConCombinadas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConCombinadas, f)
@@ -509,6 +528,7 @@ func TestCombinadasIdaYVuelta(t *testing.T) {
 }
 
 func TestCombinadasPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConCombinadas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConCombinadas, f)
@@ -523,6 +543,7 @@ func TestCombinadasPorLibreOffice(t *testing.T) {
 
 // TestCombinadasHostiles: rangos de una celda, fuera de la rejilla o solapados se descartan.
 func TestCombinadasHostiles(t *testing.T) {
+	t.Parallel()
 	got := combinadasDeRangos(sanearCombinadas([]string{"A1", "A1:B2", "B2:C3", "A1:XFE5", "C3:D4", "basura"}))
 	if !reflect.DeepEqual(got, []string{"A1:B2", "C3:D4"}) {
 		t.Errorf("combinadas saneadas = %v", got)
@@ -539,6 +560,7 @@ const hojaConSubtotales = `{"active":0,"sheets":[{"name":"S","cells":{"A1":"Zona
 // TestSubtotalesDeEsquemaIdaYVuelta: las fórmulas SUBTOTAL y los grupos que las pliegan
 // vuelven iguales de .xlsx y de .ods.
 func TestSubtotalesDeEsquemaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConSubtotales)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConSubtotales, f)

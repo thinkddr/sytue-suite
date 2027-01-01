@@ -48,13 +48,21 @@ export function createVaultMailGate(options: {
   actor: string;
   tenant?: string | undefined;
   basePath: string;
+  /** Autoridad de Rooms ya leída por `PrivateMailGate`, para no repetirla al abrir. */
+  initialAuthorityRaw?: Uint8Array | undefined;
   /** Sustituible en pruebas: el montaje real necesita el núcleo Wasm. */
   open?: (vault: PqVault, signal: AbortSignal) => Promise<VaultMailPrivatePorts>;
 }) {
   const open =
     options.open ??
     ((vault: PqVault, signal: AbortSignal) =>
-      openVaultMailPrivate(vault, { basePath: options.basePath, signal }));
+      openVaultMailPrivate(vault, {
+        basePath: options.basePath,
+        signal,
+        ...(options.initialAuthorityRaw
+          ? { initialAuthorityRaw: options.initialAuthorityRaw }
+          : {}),
+      }));
   const entries = new Map<PqVault, Entry>();
   const host = {
     prepare: async (vault: PqVault, signal: AbortSignal): Promise<void> => {

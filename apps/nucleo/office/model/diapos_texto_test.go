@@ -12,6 +12,7 @@ import (
 // El texto de una caja vuelve de los dos formatos con la letra y el espaciado que ofrece la cinta de
 // Diapos. Lo que no se dice no vuelve dicho.
 func TestElFormatoDelTextoDeDiaposVaYVuelve(t *testing.T) {
+	t.Parallel()
 	casos := []struct{ va, vuelve, odp string }{ // odp, si no es igual que en .pptx
 		{va: `<p>a <span style="font-size:40px">grande</span> <span style="font-family:Georgia,serif">letra</span> <span style="background-color:#FFFF00">fondo</span></p>`},
 		{
@@ -47,6 +48,7 @@ func TestElFormatoDelTextoDeDiaposVaYVuelve(t *testing.T) {
 
 // Las medidas del editor son px de su escenario: en una diapositiva de 10 pulgadas son menos puntos.
 func TestElEspaciadoDePptxSeEscalaConLaDiapositiva(t *testing.T) {
+	t.Parallel()
 	p := &pptxBuild{w: 720 * emuPorPunto}
 	if got := p.espaciadoDML("margin-bottom:20px;line-height:1.2"); got !=
 		`<a:lnSpc><a:spcPct val="100000"/></a:lnSpc><a:spcAft><a:spcPts val="1500"/></a:spcAft>` {
@@ -60,6 +62,7 @@ func TestElEspaciadoDePptxSeEscalaConLaDiapositiva(t *testing.T) {
 // Una plantilla de PowerPoint da a su texto la negrita, la letra de los títulos, el interlineado y la
 // separación; el primer párrafo de una caja no se separa de nada.
 func TestElTextoDePptxHeredaDeSuPlantilla(t *testing.T) {
+	t.Parallel()
 	lista := `<a:lstStyle><a:lvl1pPr><a:lnSpc><a:spcPct val="90000"/></a:lnSpc><a:spcBef><a:spcPts val="1000"/></a:spcBef>` +
 		`<a:defRPr sz="3600" b="1"><a:latin typeface="Georgia"/></a:defRPr></a:lvl1pPr></a:lstStyle>`
 	parrafo := func(rpr, texto string) string {
@@ -82,6 +85,7 @@ func TestElTextoDePptxHeredaDeSuPlantilla(t *testing.T) {
 // Y una de Impress, la suya: cada nivel de un esquema tiene su estilo, y la letra de sus viñetas no es la
 // del texto.
 func TestElTextoDeOdpHeredaDeSuPlantilla(t *testing.T) {
+	t.Parallel()
 	m := abrirDiapos(t, "diapos-avanzada.odp")
 	if got, quiero := m.Slides[0].Boxes[0].HTML,
 		`<p style="font-family:'Liberation Sans',sans-serif;font-size:53.2px;text-align:center">Plan de riego 2027</p>`; got != quiero {

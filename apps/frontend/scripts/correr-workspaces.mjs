@@ -56,20 +56,61 @@ function conScript(grupo) {
       if (!existsSync(pkgPath)) return null;
       const pkg = JSON.parse(readFileSync(pkgPath, 'utf8'));
       if (!pkg.scripts?.[script]) return null;
-      return { name: pkg.name ?? d.name, dir };
+      return { name: pkg.name ?? d.name, dir, scriptCmd: pkg.scripts[script] };
     })
     .filter(Boolean)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
-const ficherosDePrueba = ({ dir }) =>
-  [...new Bun.Glob('{src,test}/**/*.test.{ts,tsx,mjs}').scanSync({ cwd: dir })].length;
+const IGNORAR_PRUEBAS = /^(?:node_modules|dist|\.astro)\//;
+const listarPruebas = ({ dir }) =>
+  [...new Bun.Glob('**/*.{test,spec}.{ts,tsx,js,jsx,mjs,cjs}').scanSync({ cwd: dir })]
+    .filter((f) => !IGNORAR_PRUEBAS.test(f) && !f.includes('/node_modules/'))
+    .sort((a, b) => a.localeCompare(b));
+
+// Solo fragmentamos suites grandes sin estado compartido entre ficheros (p. ej. photos,
+// mail, notes). `@sytue/office` usa `--parallel=N` propio para aislar Happy DOM por fichero
+// y `@sytue/ui` es rápido (~20 s) y comparte estado de idioma global entre ficheros.
+const NO_FRAGMENTAR = new Set(['@sytue/office', '@sytue/ui', '@sytue/rooms']);
+const UMBRAL_SHARD = 70;
+const MAX_SHARDS = 2;
+const esBunTestSimple = (cmd) => cmd.trim() === 'bun test';
+const OPCIONES_CON_VALOR = new Set(['--timeout', '--test-name-pattern', '-t']);
+const tieneFiltroPosicional = extraArgs.some(
+  (a, i) => !a.startsWith('-') && !OPCIONES_CON_VALOR.has(extraArgs[i - 1]),
+);
 
 let targets;
 if (esTest) {
-  // Primero las suites con más ficheros, para que ninguna larga empiece al final.
+  // Primero las suites (o fragmentos) con más ficheros, para que ninguna larga acabe sola
+  // al final mientras el resto del pool queda ocioso.
   targets = [...conScript('packages'), ...conScript('apps')]
-    .map((t) => ({ ...t, peso: ficherosDePrueba(t) }))
+    .flatMap((t) => {
+      const ficheros = listarPruebas(t);
+      if (
+        !tieneFiltroPosicional &&
+        !NO_FRAGMENTAR.has(t.name) &&
+        ficheros.length > UMBRAL_SHARD &&
+        esBunTestSimple(t.scriptCmd)
+      ) {
+        const n = Math.min(MAX_SHARDS, Math.ceil(ficheros.length / UMBRAL_SHARD));
+        return Array.from({ length: n }, (_, i) => {
+          // Reparto alterno (i % n) para equilibrar carpetas lentas como client/ o components/.
+          const lote = ficheros.filter((_, idx) => idx % n === i);
+          return {
+            name: `${t.name} [${i + 1}/${n}]`,
+            dir: t.dir,
+            peso: lote.length,
+            cmd: [process.execPath, 'test', ...extraArgs, ...lote],
+          };
+        }).filter((s) => s.peso > 0);
+      }
+      const cmd =
+        t.name === '@sytue/office' && !tieneFiltroPosicional
+          ? [process.execPath, 'test', '--parallel=3', ...extraArgs]
+          : [process.execPath, 'run', script, ...extraArgs];
+      return [{ ...t, peso: ficheros.length, cmd }];
+    })
     .sort((a, b) => b.peso - a.peso);
 } else {
   // Sin `extraArgs`: son para las apps (`--timings` es de Astro y `tsc` no lo conoce).
@@ -81,12 +122,14 @@ if (esTest) {
   if (proc.exitCode !== 0) process.exit(proc.exitCode ?? 1);
   // Lo demás depende solo de esas bibliotecas, ya compiladas. `office` no emite: su
   // `typecheck` es como el de una app.
-  targets = [...conScript('packages').filter((t) => !esBiblioteca(t)), ...conScript('apps')];
+  targets = [...conScript('packages').filter((t) => !esBiblioteca(t)), ...conScript('apps')].map(
+    (t) => ({ ...t, cmd: [process.execPath, 'run', script, ...extraArgs] }),
+  );
 }
 
 const concurrency = defaultConcurrency();
 console.log(
-  `▸ ${script}: ${targets.length} workspaces en paralelo acotado (concurrencia=${concurrency})`,
+  `▸ ${script}: ${targets.length} tareas en paralelo acotado (concurrencia=${concurrency})`,
 );
 
 // Pico de memoria del contenedor (solo la de los procesos, sin caché de disco): es el dato
@@ -109,7 +152,7 @@ async function worker() {
   while (nextIdx < targets.length) {
     const target = targets[nextIdx++];
     const start = performance.now();
-    const proc = Bun.spawn([process.execPath, 'run', script, ...extraArgs], {
+    const proc = Bun.spawn(target.cmd, {
       cwd: target.dir,
       stdout: 'pipe',
       stderr: 'pipe',

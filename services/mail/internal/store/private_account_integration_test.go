@@ -22,6 +22,7 @@ import (
 )
 
 func TestPrivateMailNewAccountProvisioningIsAtomicMetadataOnlyAndIdempotent(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-new-private")
@@ -102,6 +103,7 @@ func TestPrivateMailNewAccountProvisioningIsAtomicMetadataOnlyAndIdempotent(t *t
 }
 
 func TestPrivateMailProvisioningExistingAccountRetainsEveryOriginalAndRollsBackFailedCapture(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("mail-existing-private")

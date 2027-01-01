@@ -9,6 +9,7 @@ import (
 )
 
 func TestCatalogHistoryRetainsEveryBranchTombstoneAndExactMetadata(t *testing.T) {
+	t.Parallel()
 	base := catalogEntry("base", "base", "live")
 	left := catalogEntry("left", "left", "live", base.Reference)
 	right := catalogEntry("right", "right", "trash", base.Reference)
@@ -47,6 +48,7 @@ func TestCatalogHistoryRetainsEveryBranchTombstoneAndExactMetadata(t *testing.T)
 }
 
 func TestCatalogHistoryRejectsMissingParentsWithoutReturningPartialExport(t *testing.T) {
+	t.Parallel()
 	base := catalogEntry("base", "base", "live")
 	child := catalogEntry("child", "child", "trash", base.Reference)
 	history, err := CatalogHistory(catalogScope, []RecordEntry{child})

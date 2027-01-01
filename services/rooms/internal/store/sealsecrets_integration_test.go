@@ -25,6 +25,7 @@ import (
 // El sellado los cierra. Se simula el estado heredado escribiendo el secreto en
 // claro por SQL, que es exactamente como quedó.
 func TestSealPlaintextSecrets(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")

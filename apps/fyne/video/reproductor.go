@@ -280,16 +280,24 @@ func (r *Reproductor) Reproducir() {
 		// La tarjeta se abre al reproducir y no al crear: abrirla es pedir permiso de
 		// audio al sistema, y quien solo mira el póster no tiene por qué.
 		cerrar, err := r.dispositivo.Abrir(nil, r.alimentar)
+		sobra := false
 		r.mu.Lock()
 		if err == nil {
-			r.cerrarAudio = cerrar
-			r.base, r.muestras = r.reloj(), 0
+			if r.cerrado || r.cerrarAudio != nil {
+				sobra = true
+			} else {
+				r.cerrarAudio = cerrar
+				r.base, r.muestras = r.reloj(), 0
+			}
 		} else {
 			r.sinTarjeta = true
 			r.pcm = r.pcm[:0]
 			r.estirado = estirador{vel: r.velocidad}
 		}
 		r.mu.Unlock()
+		if sobra && cerrar != nil {
+			cerrar()
+		}
 	}
 	r.hay.Broadcast()
 	r.avisar()

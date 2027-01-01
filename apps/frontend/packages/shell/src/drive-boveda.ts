@@ -15,7 +15,7 @@
 import { DriveClient } from '@sytue/api-clients';
 import { registerLogoutCleanup } from '@sytue/auth/client';
 import type { MatrixStorageScope } from '@sytue/config/matrix';
-import { takeUnlockSkip } from '@sytue/offline/matrix/unlock-bridge';
+import { closeUnlockBridge, takeUnlockSkip } from '@sytue/offline/matrix/unlock-bridge';
 import type { PqVault, PqVaultOpenOptions } from '@sytue/offline/vault';
 import type {
   ConsumerPrivateDrive,
@@ -43,6 +43,21 @@ export function fuenteDeDrive(): PrivateDriveSource {
   return new DriveClient({ baseUrl: window.location.origin + baseDelBffDrive() });
 }
 
+type EstadoFuenteDrive = Awaited<ReturnType<PrivateDriveSource['privateStorageState']>>;
+const estadoReciente = new Map<string, { estado: EstadoFuenteDrive; hasta: number }>();
+const vigenciaEstadoMs = 30_000;
+
+function claveEstado(actor: string, tenant: string): string {
+  return JSON.stringify([actor, tenant]);
+}
+
+function estadoGuardado(actor: string, tenant: string | undefined): EstadoFuenteDrive | undefined {
+  if (!tenant || !actor) return undefined;
+  const hit = estadoReciente.get(claveEstado(actor, tenant));
+  if (!hit || Date.now() > hit.hasta) return undefined;
+  return hit.estado;
+}
+
 /**
  * ¿El Drive del servidor de esta persona ya no admite escrituras (está, o está pasando, a la
  * bóveda)? Solo lee el estado de la fuente, sin claves ni motor. Ante la duda (sin
@@ -57,7 +72,14 @@ export async function driveEnBoveda(
   if (!tenant || !actor) return false;
   const scope: MatrixStorageScope = { tenant, subject: actor, product: 'drive' };
   try {
-    return (await fuente().privateStorageState(scope, signal)).mode !== 'legacy';
+    const estado = await fuente().privateStorageState(scope, signal);
+    if (fuente === fuenteDeDrive) {
+      estadoReciente.set(claveEstado(actor, tenant), {
+        estado,
+        hasta: Date.now() + vigenciaEstadoMs,
+      });
+    }
+    return estado.mode !== 'legacy';
   } catch {
     return false;
   }
@@ -91,9 +113,14 @@ export async function abrirRepositorioCifrado(
   const aislada = options.abrir !== undefined || options.fuente !== undefined;
   if (!aislada && !limpiezaRegistrada) {
     limpiezaRegistrada = true;
-    registerLogoutCleanup(() => motor.closeSharedConsumerPrivateDrives());
+    registerLogoutCleanup(() => {
+      estadoReciente.clear();
+      closeUnlockBridge();
+      return motor.closeSharedConsumerPrivateDrives();
+    });
   }
   const abrir = aislada ? motor.openConsumerPrivateDrive : motor.openSharedConsumerPrivateDrive;
+  const initialState = aislada ? undefined : estadoGuardado(options.actor, options.tenant);
   const drive = await abrir({
     actor: options.actor,
     tenant: options.tenant,
@@ -101,6 +128,7 @@ export async function abrirRepositorioCifrado(
     source: options.fuente ?? fuenteDeDrive,
     signal: options.signal,
     open: options.abrir,
+    ...(initialState ? { initialState } : {}),
     ...(options.reanudar === undefined ? {} : { reanudar: options.reanudar }),
   });
   // Con la clave puesta, el próximo viaje automático vuelve a estar disponible.

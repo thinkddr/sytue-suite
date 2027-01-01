@@ -51,6 +51,7 @@ func libroDeVuelta(t *testing.T, modelo string, formato BlobFormat) sheetModel {
 }
 
 func TestLasFuncionesNuevasVanYVuelvenDeXlsx(t *testing.T) {
+	t.Parallel()
 	var quiero sheetModel
 	if err := json.Unmarshal([]byte(libroConFunciones), &quiero); err != nil {
 		t.Fatal(err)
@@ -76,6 +77,7 @@ func TestLasFuncionesNuevasVanYVuelvenDeXlsx(t *testing.T) {
 // TestLasFuncionesNuevasEnOds: lo mismo con lo que ODF sabe decir en content.xml. La cuadrícula y
 // los encabezados (que en ODF son de la ventana, no de la hoja) no viajan.
 func TestLasFuncionesNuevasEnOds(t *testing.T) {
+	t.Parallel()
 	var quiero sheetModel
 	_ = json.Unmarshal([]byte(libroConFunciones), &quiero)
 	tengo := libroDeVuelta(t, libroConFunciones, FormatODF)
@@ -89,6 +91,7 @@ func TestLasFuncionesNuevasEnOds(t *testing.T) {
 // extensión, «por encima de la media o igual» y las desviaciones no son del editor y quedan como
 // fórmula, y las letras apiladas no son un giro.
 func TestLoQueEscribeExcel(t *testing.T) {
+	t.Parallel()
 	hoja := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>
 	<sheetData><row r="1"><c r="A1" t="b"><v>1</v></c><c r="B1" s="1"><v>2</v></c><c r="C1" s="2"><v>3</v></c></row></sheetData>
 	<conditionalFormatting sqref="B1:B9"><cfRule type="aboveAverage" dxfId="0" priority="1" equalAverage="1"/><cfRule type="aboveAverage" dxfId="0" priority="2" aboveAverage="0" stdDev="2"/></conditionalFormatting>
@@ -137,6 +140,7 @@ func TestLoQueEscribeExcel(t *testing.T) {
 // sea otra, uno con todas ocultas enseña la primera, y una descarga de lectura no saca las
 // ocultas.
 func TestUnLibroSeAbreEnUnaHojaVisible(t *testing.T) {
+	t.Parallel()
 	const doc = `{"active":0,"sheets":[{"name":"Secreta","hidden":true,"cells":{"A1":"confidencial"}},{"name":"Vista","cells":{"A1":"publico"}}]}`
 	data, _ := exportarHoja(t, doc, FormatOOXML)
 	wb := unzipPart(t, data, "xl/workbook.xml")
@@ -156,6 +160,7 @@ func TestUnLibroSeAbreEnUnaHojaVisible(t *testing.T) {
 // TestLaEstructuraProtegidaGuardaLasOcultas: con el libro protegido no se puede enseñar una hoja
 // oculta escribiendo a la API.
 func TestLaEstructuraProtegidaGuardaLasOcultas(t *testing.T) {
+	t.Parallel()
 	leer := func(s string) *libro {
 		l, ok := leerLibro(jsonString(s))
 		if !ok {
@@ -176,6 +181,7 @@ func TestLaEstructuraProtegidaGuardaLasOcultas(t *testing.T) {
 // TestLosObjetosVuelvenPorLaPuertaDeVerdad: por Import, que lee con presupuesto, y no por
 // importXlsx a secas: los minigráficos y las segmentaciones van en una extensión de la hoja.
 func TestLosObjetosVuelvenPorLaPuertaDeVerdad(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, libroConObjetos)
 	data, ext := exportarHoja(t, libroConObjetos, FormatOOXML)
 	tengo := importarHoja(t, "x."+ext, data)

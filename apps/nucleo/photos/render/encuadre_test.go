@@ -14,6 +14,7 @@ import (
 // TestElEncuadreVaYVuelve: un punto del marco se lleva a la foto y vuelve al mismo sitio, con
 // toda la geometría puesta, y en un recorte cae donde toca.
 func TestElEncuadreVaYVuelve(t *testing.T) {
+	t.Parallel()
 	origen := image.Pt(400, 300)
 	recorte := domain.Paso{Tipo: domain.PasoRecorte, Params: map[string]float64{"x": 0.5, "y": 0, "ancho": 0.5, "alto": 0.5}}
 	e := EncuadreDe(origen, domain.Receta{Version: 1, Pasos: []domain.Paso{recorte}})
@@ -42,6 +43,7 @@ func TestElEncuadreVaYVuelve(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29) sin contar con el tamaño.
 func TestLoQueOcupaUnPincelEnElMarco(t *testing.T) {
+	t.Parallel()
 	recorte := domain.Paso{Tipo: domain.PasoRecorte, Params: map[string]float64{"x": 0.5, "y": 0, "ancho": 0.5, "alto": 0.5}}
 	giro := domain.Paso{Tipo: domain.PasoGiro, Params: map[string]float64{"grados": 90}}
 	doble := domain.Paso{Tipo: domain.PasoTamanyo, Params: map[string]float64{"ancho": 2, "alto": 2, "modo": 1}}
@@ -66,6 +68,7 @@ func TestLoQueOcupaUnPincelEnElMarco(t *testing.T) {
 // TestLoQueMideUnTextoEsLoQueSePinta: la caja con la que se arrastra lo encierra, y sin
 // que sobre más de lo que va de una letra a otra.
 func TestLoQueMideUnTextoEsLoQueSePinta(t *testing.T) {
+	t.Parallel()
 	p := domain.Paso{Tipo: domain.PasoTexto, Texto: "Hola,\nmundo entero", Params: map[string]float64{
 		"x": 0.5, "y": 0.5, "tamanyo": 0.12, "fuente": 1, "angulo": 0, "r": 0, "g": 0, "b": 0,
 	}}
@@ -91,6 +94,7 @@ func TestLoQueMideUnTextoEsLoQueSePinta(t *testing.T) {
 
 // TestLaMascaraALaVista: roja donde coge y transparente donde no.
 func TestLaMascaraALaVista(t *testing.T) {
+	t.Parallel()
 	fuente := image.NewNRGBA(image.Rect(0, 0, 100, 50))
 	k := &domain.Mascara{Tipo: domain.MascaraPincel, Trazos: []domain.Trazo{{Radio: 0, Puntos: []float64{0, 0, 0.5, 0, 0.5, 1, 0, 1}}}}
 	m := MascaraALaVista(Cobertura(fuente, nil, domain.Receta{Version: 1}, k, fuente.Rect.Size(), nil))

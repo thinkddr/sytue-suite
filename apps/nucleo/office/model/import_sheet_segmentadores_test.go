@@ -106,6 +106,7 @@ func importarSegmentadores(t *testing.T, mod func(map[string]string)) (hojaSeg, 
 }
 
 func TestImportaSegmentadoresDeExcel(t *testing.T) {
+	t.Parallel()
 	h, doc := importarSegmentadores(t, nil)
 	if len(h.Slicers) != 2 {
 		t.Fatalf("quiero 2 segmentadores, hay %d: %+v\n%s", len(h.Slicers), h.Slicers, doc)
@@ -130,6 +131,7 @@ func TestImportaSegmentadoresDeExcel(t *testing.T) {
 
 // Entradas rotas u hostiles: el libro se importa igual y el segmentador roto se descarta.
 func TestSegmentadoresHostilesNoRompenElLibro(t *testing.T) {
+	t.Parallel()
 	grande := strings.Repeat("<x>", 1)
 	casos := map[string]func(map[string]string){
 		"caché sin tabla": func(f map[string]string) { f["xl/tables/table1.xml"] = `<table id="9" ref="A1:C4"/>` },
@@ -179,6 +181,7 @@ func TestSegmentadoresHostilesNoRompenElLibro(t *testing.T) {
 
 // Quinientos segmentadores de la misma columna se funden en uno.
 func TestSegmentadoresRepetidosSeFunden(t *testing.T) {
+	t.Parallel()
 	h, _ := importarSegmentadores(t, func(f map[string]string) {
 		var b strings.Builder
 		b.WriteString(`<slicers xmlns="` + sgX14 + `">`)

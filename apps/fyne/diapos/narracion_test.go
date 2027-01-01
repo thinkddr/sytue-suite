@@ -106,7 +106,7 @@ func TestLaNarracionSuenaConSuDiapositiva(t *testing.T) {
 	if !p.tieneVoz() || boton.icono != iconos.EdPausa || boton.AccessibilityLabel() != p.t("slides.narration.quiet", nil) {
 		t.Errorf("el botón dice %q mientras suena", boton.AccessibilityLabel())
 	}
-	guarda(t, "narracion-suena.png", w.Canvas().Capture())
+	guardaLienzo(t, "narracion-suena.png", w.Canvas())
 	test.Tap(boton)
 	if uno.suena || boton.icono != iconos.EdVolumen || p.Diapo != 0 {
 		t.Error("el botón la calla, y no pasa de diapositiva")
@@ -262,7 +262,7 @@ func TestUnaNarracionQueNoSuenaLoDiceYNoPara(t *testing.T) {
 	if !p.vozFalla() || !strings.Contains(p.AccessibilityLabel(), aviso) || p.r.aviso.Text != aviso {
 		t.Fatal("no dice que la voz no suena")
 	}
-	guarda(t, "narracion-falla.png", w.Canvas().Capture())
+	guardaLienzo(t, "narracion-falla.png", w.Canvas())
 	pendiente()
 	if p.Diapo != 1 {
 		t.Error("se ha quedado esperando a una voz que no suena")
@@ -382,7 +382,7 @@ func TestLaMiniaturaDiceQueLlevaVoz(t *testing.T) {
 	if !strings.Contains(con.AccessibilityLabel(), e.t("slides.narration.has")) || strings.Contains(sin.AccessibilityLabel(), e.t("slides.narration.has")) {
 		t.Errorf("dicen %q y %q", con.AccessibilityLabel(), sin.AccessibilityLabel())
 	}
-	guarda(t, "narracion-carril.png", w.Canvas().Capture())
+	guardaLienzo(t, "narracion-carril.png", w.Canvas())
 }
 
 // El sonido de verdad se abre en pausa y dice lo que dura; no se pone a sonar aquí, que saldría

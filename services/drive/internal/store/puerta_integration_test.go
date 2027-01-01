@@ -21,6 +21,7 @@ import (
 // de una persona. Lo que no puede pasar es que se quede abierta: el resto de esa
 // transacción vería todos los ámbitos y todas las organizaciones.
 func TestConTodaLaOrganizacionDejaLaPuertaComoEstaba(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	puerta := func(tx pgx.Tx) string {

@@ -13,6 +13,7 @@ import (
 // fila—, y de vuelta son las mismas marcas: aceptarlo todo da el documento nuevo y rechazarlo, el
 // original, como si hubieran ido ellos.
 func TestLaComparacionVaYVuelveDeWord(t *testing.T) {
+	t.Parallel()
 	const px = `<img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" alt="sello">`
 	const (
 		viejo = `<h1>Contrato</h1><p>El plazo es de treinta días.</p><p>El transporte lo paga el comprador.</p>` +
@@ -50,6 +51,7 @@ func TestLaComparacionVaYVuelveDeWord(t *testing.T) {
 // TestUnIntroRevisadoNoEsUnParrafoEntero: en Word, partir un párrafo que ya estaba marca la marca
 // del primero y no su texto, y ese texto no es nuevo.
 func TestUnIntroRevisadoNoEsUnParrafoEntero(t *testing.T) {
+	t.Parallel()
 	const rev = ` w:id="1" w:author="Eva" w:date="2026-01-02T03:04:05Z"`
 	p := func(marca, tramos string) string {
 		return `<w:p><w:pPr><w:rPr>` + marca + `</w:rPr></w:pPr>` + tramos + `</w:p>`
@@ -71,6 +73,7 @@ func TestUnIntroRevisadoNoEsUnParrafoEntero(t *testing.T) {
 
 // TestUnParrafoMarcadoEnPDF: en un PDF no hay revisiones, y lo que sale va tachado.
 func TestUnParrafoMarcadoEnPDF(t *testing.T) {
+	t.Parallel()
 	doc := parseHTMLDoc(`<p data-track-nodo="del" data-author="Ana">fuera</p><table><tbody><tr data-track-nodo="ins"><td>dentro</td></tr></tbody></table>`, false)
 	if r := doc.blocks[0].para.runs[0]; !r.strike || r.track != nil {
 		t.Errorf("el borrado: %+v", r)
@@ -83,6 +86,7 @@ func TestUnParrafoMarcadoEnPDF(t *testing.T) {
 // TestLaListaSinSuUltimoElementoSeVa: ni una lista vacía ni una tabla sin filas son nada. El mismo
 // caso está en trackchanges.test.ts.
 func TestLaListaSinSuUltimoElementoSeVa(t *testing.T) {
+	t.Parallel()
 	const h = `<ul><li data-track-nodo="del">uno</li> <li data-track-nodo="del">dos</li></ul><p>sigue</p>` +
 		`<table><tbody><tr data-track-nodo="ins"><td>nueva</td></tr></tbody></table>`
 	if got := resolverTodas(h, true); got != `<p>sigue</p><table><tbody><tr><td>nueva</td></tr></tbody></table>` {

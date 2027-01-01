@@ -33,6 +33,7 @@ func documentProof(ctx context.Context, doc uuid.UUID, actor string, version, ex
 }
 
 func TestDocumentCallFenceBlocksJoinWithPreCommitAuthorization(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -74,6 +75,7 @@ func TestDocumentCallFenceBlocksJoinWithPreCommitAuthorization(t *testing.T) {
 }
 
 func TestDocumentLinkDeadlineCapsEpochAndRemovesExpiredGuest(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -128,6 +130,7 @@ func TestDocumentLinkDeadlineCapsEpochAndRemovesExpiredGuest(t *testing.T) {
 }
 
 func TestDocumentIdentityFenceRejectsOldProofAndPreservesOtherCallMembers(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

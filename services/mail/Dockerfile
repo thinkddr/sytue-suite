@@ -22,7 +22,7 @@ COPY . .
 ENV CGO_ENABLED=0 GOOS=linux
 # Binario estático y reproducible; sin símbolos de depuración. La versión se
 # inyecta en runtime vía la variable de entorno VERSION.
-RUN go build -trimpath -ldflags="-s -w" -o /out/mail ./services/mail/cmd/mail
+RUN --mount=type=cache,target=/root/.cache/go-build go build -trimpath -ldflags="-s -w" -o /out/mail ./services/mail/cmd/mail
 
 # --- runtime ---
 FROM gcr.io/distroless/static:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3

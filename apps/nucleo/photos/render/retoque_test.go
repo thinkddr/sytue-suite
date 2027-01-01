@@ -55,6 +55,7 @@ func retoque(pasos ...domain.Paso) domain.Paso {
 // VISTO EN ROJO (2026-12-28): con el giro al revés, con la escala multiplicando y con los dos
 // espejos cambiados.
 func TestLoQueSeClonaPuedeIrGiradoYDelReves(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 160)
 	// De (50, 40) a (120, 100).
 	clon := domain.Paso{Tipo: domain.PasoClonar, Params: numeros{"dx": -70. / 200, "dy": -60. / 160}, Mascara: pincelada(0.12, 0.6, 0.625)}
@@ -82,6 +83,7 @@ func TestLoQueSeClonaPuedeIrGiradoYDelReves(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): sin sumar la luz de aquí al corregir, y sin mirar `transparente`.
 func TestCorregirGuardaLaLuzDeAqui(t *testing.T) {
+	t.Parallel()
 	// A la izquierda, una pared clara con una letra oscura; a la derecha, la misma pared en sombra.
 	foto := lisa(200, 100, 200, 190, 180, 255)
 	for o := 0; o < len(foto.Pix); o += 4 {
@@ -120,6 +122,7 @@ func TestCorregirGuardaLaLuzDeAqui(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): moviendo al licuar lo que queda fuera de la selección.
 func TestLoSeleccionadoRecortaElRetoque(t *testing.T) {
+	t.Parallel()
 	foto := alAzar(200, 160, 11)
 	pincel := pincelada(0.1, 0.4, 0.5, 0.6, 0.5)
 	izquierda := []float64{0, 0, 0.5, 0, 0.5, 1, 0, 1}
@@ -155,6 +158,7 @@ func TestLoSeleccionadoRecortaElRetoque(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): moviendo lo congelado, sin invertir el hielo y con los lados cambiados.
 func TestLicuarEntero(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 200)
 	modo := func(m int, params numeros, puntos ...float64) domain.Paso {
 		p := domain.Paso{Tipo: domain.PasoLicuar, Params: numeros{"modo": float64(m), "fuerza": 1}}
@@ -230,6 +234,7 @@ func TestLicuarEntero(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): sin guardar lo que lleva pegado de un toque a otro, y sin dar nunca por
 // pintado lo que deja.
 func TestElDedoArrastraElColor(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 100, 200, 0, 0, 255)
 	for o := 0; o < len(foto.Pix); o += 4 {
 		if o/4%200 >= 100 {
@@ -285,6 +290,7 @@ func diferencia(a, b *image.NRGBA, caja image.Rectangle) float64 {
 
 // VISTO EN ROJO (2026-12-28): sin buscar de dónde sacar cada trozo.
 func TestRellenarSigueLoDeAlrededor(t *testing.T) {
+	t.Parallel()
 	limpia := ladrillos(360, 240, 1)
 	foto := copia(limpia)
 	hueco := image.Rect(150, 90, 210, 140)
@@ -318,6 +324,7 @@ func TestRellenarSigueLoDeAlrededor(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): midiendo la ventana en píxeles, y sin repartir los que caen entre dos
 // casillas.
 func TestRellenarEligeLoMismoEnPequenyo(t *testing.T) {
+	t.Parallel()
 	const w, h = 900, 600
 	pared := func(veces int) *image.NRGBA {
 		m := ladrillos(veces*w, veces*h, float64(3*veces))
@@ -351,6 +358,7 @@ func TestRellenarEligeLoMismoEnPequenyo(t *testing.T) {
 // que una mancha.
 // VISTO EN ROJO (2026-12-28): midiendo las casillas por el lado largo del hueco.
 func TestUnCableSeQuitaSinDejarRastro(t *testing.T) {
+	t.Parallel()
 	// Un tejido fino y sin repetirse: a lo basto se queda liso por donde iba el cable.
 	limpia := image.NewNRGBA(image.Rect(0, 0, 900, 600))
 	for o := 0; o < len(limpia.Pix); o += 4 {
@@ -371,6 +379,7 @@ func TestUnCableSeQuitaSinDejarRastro(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): devolviendo el detalle a la mitad de fuerza, y con sus capas en la otra
 // mitad.
 func TestLasDosMitadesDeUnaFoto(t *testing.T) {
+	t.Parallel()
 	// Rayas finas sobre una mancha de color grande.
 	foto := image.NewNRGBA(image.Rect(0, 0, 200, 160))
 	for o := 0; o < len(foto.Pix); o += 4 {
@@ -411,6 +420,7 @@ func TestLasDosMitadesDeUnaFoto(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): con el mismo peso para los tres rangos, y sin devolver el color.
 func TestLosTonosPorRangos(t *testing.T) {
+	t.Parallel()
 	foto := image.NewNRGBA(image.Rect(0, 0, 3, 1))
 	copy(foto.Pix, []uint8{30, 20, 10, 255, 130, 120, 100, 255, 235, 225, 215, 255})
 	luz := func(rango int, params numeros) (v [3]int) {
@@ -440,6 +450,7 @@ func TestLosTonosPorRangos(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): sin volver a la foto de partida en `llevada`, y dejando en su sitio lo
 // que se lleva.
 func TestLoSeleccionadoSeCopiaYSeMueve(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 100)
 	for y := 40; y < 60; y++ {
 		for x := 40; x < 60; x++ {
@@ -478,6 +489,7 @@ func TestLoSeleccionadoSeCopiaYSeMueve(t *testing.T) {
 // Una capa de retoque da lo mismo que darlo en la foto, y le llega lo que haya debajo.
 // VISTO EN ROJO (2026-12-28): mirando el sitio de los trazos en el marco.
 func TestElRetoqueComoCapa(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 160)
 	clon := domain.Paso{Tipo: domain.PasoClonar, Params: numeros{"dx": -0.3, "dy": -0.2, "giro": 0}, Mascara: pincelada(0.1, 0.6, 0.6)}
 	pasos := []domain.Paso{
@@ -510,6 +522,7 @@ func TestElRetoqueComoCapa(t *testing.T) {
 // Retocar siguiendo donde se dejó da lo mismo que retocar desde el principio.
 // VISTO EN ROJO (2026-12-28): partiendo una tanda de licuar y sin comparar los pasos de antes.
 func TestElRetoqueYaDadoNoSeNota(t *testing.T) {
+	t.Parallel()
 	foto := alAzar(120, 80, 3)
 	azar := rand.New(rand.NewPCG(4, 5))
 	una := func() domain.Paso {

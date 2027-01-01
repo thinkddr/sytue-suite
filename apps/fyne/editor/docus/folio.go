@@ -320,6 +320,9 @@ type Folio struct {
 	// PonerHTML copia con formato (`copiar.go`); nil, `portapapeles.CopiarConFormato`. Las
 	// pruebas lo cambian para no pisar lo que tenga copiado quien las corre.
 	PonerHTML func(html, texto string) error
+	// AbrirEnlace sustituye al sistema al abrir un enlace externo del documento (pruebas).
+	// Sin él, pasa al navegador o al correo por `api.AbrirEnlace`.
+	AbrirEnlace func(href string)
 	// Programar corre f dentro de d en el hilo de la interfaz. Las pruebas lo cambian
 	// para no depender del reloj.
 	Programar        func(d time.Duration, f func())
@@ -995,8 +998,11 @@ type pagina struct {
 	widget.BaseWidget
 	f                      *Folio
 	arrastrando, cancelado bool
-	enCasilla              bool // el ratón está sobre la casilla de una lista
-	enTirador              bool // y aquí, sobre el tirador del cuadro de texto del cursor
+	enCasilla              bool   // el ratón está sobre la casilla de una lista
+	enTirador              bool   // y aquí, sobre el tirador del cuadro de texto del cursor
+	enEnlace               bool   // el ratón está sobre un enlace
+	enlacePulsado          string // el href pulsado en MouseDown; se limpia al arrastrar
+	enlaceForzado          bool   // Ctrl/⌘ pulsado en MouseDown
 }
 
 // origen es la esquina de la caja de CONTENIDO del papel dentro de la página, en px de

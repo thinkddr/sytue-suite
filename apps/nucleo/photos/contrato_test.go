@@ -18,6 +18,7 @@ import (
 // soltar los originales al purgar; los bytes se van al compactar). El mismo juego corre
 // sobre la fototeca de SQLite (`local/fototeca`).
 func TestContratoDeLaFototeca(t *testing.T) {
+	t.Parallel()
 	contrato.Probar(t, contrato.Puerto{
 		Abrir: func(t *testing.T, dir string) (contrato.Fototeca, func()) {
 			t.Helper()

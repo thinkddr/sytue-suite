@@ -16,6 +16,7 @@ import (
 )
 
 func TestPeopleResolve_EncuentraAGenteDeOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	acme, _ := l.seedOrgAdmin(t, "acme")
 	yo := l.addMember(t, acme, "yo@acme.test", domain.RoleMember)

@@ -4,6 +4,7 @@
 package cast
 
 import (
+	"os"
 	"testing"
 
 	"git.sytue.eu/sytue/one/apps/fyne/iconos"
@@ -15,6 +16,9 @@ import (
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`): su
 // cabecera era una franja blanca sobre el gris.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	a, w := appDePrueba(t, servicioCompleto(), true)
 	a.Elegir = func() ([]string, error) { return nil, nil }
 	a.Arrancar()

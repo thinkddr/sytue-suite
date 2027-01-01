@@ -20,6 +20,7 @@ import (
 // ACCESO, que la ventana caduca de verdad, y que reactivar sigue sin poder
 // resucitar a nadie por la puerta de al lado (la verja anti-resurrección).
 func TestBajaYRestauracionDeCuenta(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

@@ -15,6 +15,7 @@ import (
 // Un grupo de Sytue ID es un principal de la ACL: aplica a quien lo trae en su token,
 // dentro de SU organización, y a nadie más.
 func TestGruposComoPrincipal(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 	deVentas := domain.Actor{Sub: "bea", Tenant: "acme", Groups: []string{"soporte", "ventas"}}
@@ -94,6 +95,7 @@ func TestGruposComoPrincipal(t *testing.T) {
 
 // Transferir la propiedad: solo el propietario, a otra persona, y deja traza.
 func TestTransferirBase(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	e.conceder(bea, domain.RolEditor)

@@ -51,13 +51,17 @@ func Residente(a fyne.App, w fyne.Window, menu *fyne.Menu) bool {
 	if !ok || a.Driver().Device().IsMobile() || !escritorio.HayBandeja() {
 		return false
 	}
+	ventana := w
+	if ap, ok := w.(interface{ VentanaReal() fyne.Window }); ok && ap.VentanaReal() != nil {
+		ventana = ap.VentanaReal()
+	}
 	residenteMu.Lock()
-	ventanaResidente = w
+	ventanaResidente = ventana
 	residenteMu.Unlock()
 	bandeja.SetSystemTrayMenu(menu)
-	w.SetCloseIntercept(w.Hide)
+	w.SetCloseIntercept(ventana.Hide)
 	escritorio.AlReabrir(func() {
-		fyne.Do(func() { MostrarVentana(w) })
+		fyne.Do(func() { MostrarVentana(ventana) })
 	})
 	return true
 }

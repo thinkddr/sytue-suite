@@ -39,6 +39,7 @@ func (l *liveServer) metadataIDP(t *testing.T, slug string) int {
 }
 
 func TestMetadataIdPNoAcuñaClaveAnonima(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// Una organización que NO usa SAML saliente (ningún SP registrado).

@@ -44,7 +44,7 @@
     "build:timings": "bun scripts/correr-workspaces.mjs build -- --timings",
     "dev": "bun run --filter '*' dev",
     "typecheck": "bun scripts/correr-workspaces.mjs typecheck",
-    "lint": "bun oxlint --type-aware && bun run lint:design && bun run lint:i18n && bun run lint:rutas && bun run lint:terceros && bun run lint:marca && bun run lint:tokens",
+    "lint": "bun scripts/correr-lint.mjs",
     "lint:design": "./scripts/lint-design.sh",
     "lint:i18n": "./scripts/lint-i18n.sh",
     "lint:rutas": "./scripts/lint-rutas-base.sh",

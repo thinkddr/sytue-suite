@@ -105,6 +105,7 @@ const diapoTexto = `{"id":"a","boxes":[
 
 // TestElPDFEsLaDiapositiva: cada diapositiva es una página de su tamaño con lo que lleva en su sitio.
 func TestElPDFEsLaDiapositiva(t *testing.T) {
+	t.Parallel()
 	b := bandera(t)
 	modelo := `{"theme":"arena","master":{"boxes":[{"id":"m","x":88,"y":93,"w":10,"h":6,"html":"<p style=\"text-align:right\">{n}/{total}</p>"}],
 	"layouts":[{"id":"l","name":"L","boxes":[],"decor":[{"id":"d","x":0,"y":0,"w":2,"h":100,"kind":"shape","shape":"rect","fill":"#7C3AED","stroke":"transparent","html":""}]}]},"slides":[` +
@@ -224,6 +225,7 @@ func TestElPDFEsLaDiapositiva(t *testing.T) {
 // TestLasLetrasDelPDF: la de remate sale con remates y la de ancho fijo con ancho fijo, también en
 // negrita y en cursiva, que esa cara no trae y se fingen.
 func TestLasLetrasDelPDF(t *testing.T) {
+	t.Parallel()
 	const fija = `<p style=\"font-family:'Courier New';font-size:28px\">`
 	data, _ := pdfDeDiapos(t, "letras", `{"slides":[{"id":"a","bg":"#FFFFFF","boxes":[
 	{"id":"p","x":5,"y":2,"w":90,"h":14,"html":"<p style=\"font-family:Arial;font-size:28px\">Palo seco</p>"},
@@ -265,6 +267,7 @@ func TestLasLetrasDelPDF(t *testing.T) {
 
 // TestLosDocumentosReparten: cuántas páginas salen de siete diapositivas con cada reparto.
 func TestLosDocumentosReparten(t *testing.T) {
+	t.Parallel()
 	ds := make([]string, 7)
 	for i := range ds {
 		ds[i] = fmt.Sprintf(`{"id":"d%d","bg":"#%02X2020","notes":"Nota de la %d.\n\nOtro párrafo.","boxes":[{"id":"t","x":5,"y":5,"w":90,"h":20,"html":"<h1>Diapositiva %d</h1>"}]}`, i, 40*i, i+1, i+1)
@@ -295,6 +298,7 @@ func TestLosDocumentosReparten(t *testing.T) {
 // TestLasOcultasSalenSiSePiden: de serie el PDF lleva lo que se presenta; pidiéndolas, todas y en su
 // orden, con el reparto que sea.
 func TestLasOcultasSalenSiSePiden(t *testing.T) {
+	t.Parallel()
 	caja := `"boxes":[{"id":"t","x":5,"y":5,"w":90,"h":20,"html":"<p>%s</p>"}]`
 	una := func(id, texto, mas string) string {
 		return `{"id":"` + id + `",` + mas + fmt.Sprintf(caja, texto) + `}`

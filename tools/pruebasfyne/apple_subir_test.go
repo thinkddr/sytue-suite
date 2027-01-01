@@ -43,6 +43,7 @@ func appleSubir(t *testing.T, intento, respuesta string, codigo int) guiontest.R
 // con el mismo commit: lo que el intento anterior subió vuelve como duplicado y no
 // es un fallo. Pasó en la 45693645649, con las quince apps de iOS ya en TestFlight.
 func TestAppleSubirEnUnRelanzamientoElDuplicadoYaEstaSubido(t *testing.T) {
+	t.Parallel()
 	r := appleSubir(t, "2", appleDuplicado, 1)
 	if r.Codigo != 0 || !strings.Contains(r.Todo(), "ya estaba en App Store Connect") {
 		t.Fatalf("en el segundo intento, el duplicado cuenta como subido (código %d)\n%s", r.Codigo, r.Todo())
@@ -51,6 +52,7 @@ func TestAppleSubirEnUnRelanzamientoElDuplicadoYaEstaSubido(t *testing.T) {
 
 // En el primer intento un duplicado sí es un fallo: ese build lo subió otro.
 func TestAppleSubirEnElPrimerIntentoElDuplicadoEsRojo(t *testing.T) {
+	t.Parallel()
 	r := appleSubir(t, "1", appleDuplicado, 1)
 	if r.Codigo == 0 || !strings.Contains(r.Todo(), "App Store Connect no aceptó: sytue-hub-ios.ipa") {
 		t.Fatalf("en el primer intento, un duplicado es rojo (código %d)\n%s", r.Codigo, r.Todo())
@@ -59,6 +61,7 @@ func TestAppleSubirEnElPrimerIntentoElDuplicadoEsRojo(t *testing.T) {
 
 // Otro rechazo de Apple es rojo aunque sea un relanzamiento.
 func TestAppleSubirOtroRechazoEsRojoTambienAlRelanzar(t *testing.T) {
+	t.Parallel()
 	r := appleSubir(t, "3", `"code" : "STATE_ERROR.VALIDATION_ERROR"`, 1)
 	if r.Codigo == 0 || !strings.Contains(r.Todo(), "App Store Connect no aceptó: sytue-hub-ios.ipa") {
 		t.Fatalf("otro rechazo es rojo (código %d)\n%s", r.Codigo, r.Todo())
@@ -67,6 +70,7 @@ func TestAppleSubirOtroRechazoEsRojoTambienAlRelanzar(t *testing.T) {
 
 // Lo que sube a la primera sigue diciéndolo, con la salida de la herramienta.
 func TestAppleSubirLoQueEntraSeDice(t *testing.T) {
+	t.Parallel()
 	r := appleSubir(t, "1", "UPLOAD SUCCEEDED with no errors", 0)
 	if r.Codigo != 0 || !strings.Contains(r.Todo(), "en App Store Connect (TestFlight, pruebas internas)") ||
 		!strings.Contains(r.Todo(), "UPLOAD SUCCEEDED") {

@@ -26,6 +26,7 @@ import (
 )
 
 func TestIncomingWebhookLifecycleAndTokenLookup(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -86,6 +87,7 @@ func TestIncomingWebhookLifecycleAndTokenLookup(t *testing.T) {
 }
 
 func TestIncomingWebhookAdminOnly(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -101,6 +103,7 @@ func TestIncomingWebhookAdminOnly(t *testing.T) {
 }
 
 func TestOutgoingWebhookCRUDAndCandidates(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")
@@ -160,6 +163,7 @@ func TestOutgoingWebhookCRUDAndCandidates(t *testing.T) {
 }
 
 func TestBotLifecycleTokenAndChannelMembership(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := comoAdmin(tenantCtx("acme"), "alice") // alice: admin de la organización
@@ -211,6 +215,7 @@ func TestBotLifecycleTokenAndChannelMembership(t *testing.T) {
 }
 
 func TestIntegrationsTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	acme := tenantCtx("acme")

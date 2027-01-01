@@ -38,6 +38,7 @@ const htmlAccesible = `<h1>Informe</h1><p>Texto con <a href="https://sytue.eu/a?
 	`<blockquote>Una cita</blockquote><p>Fin</p>`
 
 func TestPDFAccesibleDeUnDocumento(t *testing.T) {
+	t.Parallel()
 	st := stateWithContent(t, "doc:html", strings.ReplaceAll(htmlAccesible, "%[1]s", pngValido(t)))
 	data, inf, err := ExportPDFAccesible(KindDocument, "Informe de prueba", "es", st)
 	if err != nil {
@@ -73,6 +74,7 @@ func TestPDFAccesibleDeUnDocumento(t *testing.T) {
 }
 
 func TestPDFAccesibleDeUnDibujoLlevaSuRespaldoConAlt(t *testing.T) {
+	t.Parallel()
 	data, _, err := ExportPDFAccesible(KindDocument, "", "es", stateWithContent(t, "doc:html", htmlDibujo(pngValido(t))))
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +88,7 @@ func TestPDFAccesibleDeUnDibujoLlevaSuRespaldoConAlt(t *testing.T) {
 }
 
 func TestPDFAccesibleDeHojasYPresentaciones(t *testing.T) {
+	t.Parallel()
 	for _, kind := range []Kind{KindSpreadsheet, KindPresentation} {
 		data, _, err := ExportPDFAccesible(kind, "Título", "es", &State{})
 		if err != nil {
@@ -101,6 +104,7 @@ func TestPDFAccesibleDeHojasYPresentaciones(t *testing.T) {
 // La comprobación de CertiPDF reconoce lo que escribe el exportador accesible: estructura,
 // idioma, fuentes incrustadas y la identificación PDF/UA-1; y no se la atribuye al PDF simple.
 func TestCertiPDFReconoceElPDFAccesible(t *testing.T) {
+	t.Parallel()
 	st := stateWithContent(t, "doc:html", `<h1>Título</h1><p>Texto <a href="https://sytue.eu">enlace</a></p>`)
 	accesible, _, err := ExportPDFAccesible(KindDocument, "Informe", "es", st)
 	if err != nil {

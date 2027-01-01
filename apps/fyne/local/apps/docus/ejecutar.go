@@ -111,9 +111,14 @@ func Ejecutar(a fyne.App) error {
 	soltar.AlSoltar(w, func(x soltar.Soltado) { d.Soltar(x.ComoTexto(), x.Posicion) })
 	// «Guardar en la nube»: el documento abierto, en Word (.docx).
 	l.AlExportar(func() (string, []byte, error) {
-		id, titulo := bib.Ultimo()
+		id, titulo, guardar := d.DocumentoAbierto()
 		if id == "" {
 			return "", nil, fmt.Errorf("abre un documento primero")
+		}
+		if guardar != nil {
+			if err := guardar(); err != nil {
+				return "", nil, err
+			}
 		}
 		datos, err := bib.ExportDocument(context.Background(), id, "ooxml", false, nil)
 		return nombreDe(titulo, ".docx"), datos, err

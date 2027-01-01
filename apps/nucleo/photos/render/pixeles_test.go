@@ -212,6 +212,7 @@ func tablaDePrueba() string {
 const ficheroDePixeles = "testdata/pixeles.json"
 
 func TestPixelesComoEnElNavegador(t *testing.T) {
+	t.Parallel()
 	casos := recetasDePixeles()
 	for i := range casos {
 		c := &casos[i]
@@ -294,6 +295,7 @@ func mayorDiferencia(a, b []byte) int {
 // La previa del editor nativo pinta una copia reducida: la máscara y los radios tienen que
 // caer en el mismo sitio que en la grande.
 func TestCapasEnUnaCopiaReducida(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(400, 240)
 	r := domain.Receta{Version: 1, Pasos: []domain.Paso{
 		{Tipo: domain.PasoRecorte, Params: map[string]float64{"x": 0.25, "y": 0, "ancho": 0.5, "alto": 1}},
@@ -321,6 +323,7 @@ func TestCapasEnUnaCopiaReducida(t *testing.T) {
 
 // Un texto pinta letras de su tamaño, centradas donde se puso, y girado gira.
 func TestTextoSobreLaFoto(t *testing.T) {
+	t.Parallel()
 	p := domain.Paso{Tipo: domain.PasoTexto, Texto: "Hola\nñ€", Params: map[string]float64{
 		"x": 0.5, "y": 0.5, "tamanyo": 0.2, "fuente": 0, "angulo": 0, "r": 1, "g": 1, "b": 1,
 	}}

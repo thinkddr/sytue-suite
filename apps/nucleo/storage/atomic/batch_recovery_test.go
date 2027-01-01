@@ -44,6 +44,7 @@ func captureRecoveryFixture(t *testing.T) (InputPlan, *batchPublisherWitness, fi
 }
 
 func TestFinalizationReceiptRecoveryDoesNotRequireRetiredInputPlan(t *testing.T) {
+	t.Parallel()
 	plan, sdk, _, _ := captureRecoveryFixture(t)
 	owner, active := atomicOwner(plan.data.root.Scope), storage.AtomicJournalNamespace(plan.data.root.Scope.Product)
 	for i := uint64(0); i < plan.Count(); i++ {
@@ -79,6 +80,7 @@ func TestFinalizationReceiptRecoveryDoesNotRequireRetiredInputPlan(t *testing.T)
 }
 
 func TestFinalizationReceiptRecoveryRejectsChangedEvidence(t *testing.T) {
+	t.Parallel()
 	for _, scenario := range []string{"missing history", "changed source hash", "missing root", "changed member", "changed content", "binding", "retired", "no lease", "cancelled"} {
 		t.Run(scenario, func(t *testing.T) {
 			plan, sdk, capture, member := captureRecoveryFixture(t)
@@ -157,6 +159,7 @@ func (*recoveryBoundFile) Acknowledge(context.Context, string, storage.Reference
 }
 
 func TestFinalizationReceiptRecoveryChecksFileCommitment(t *testing.T) {
+	t.Parallel()
 	plan, reader, file, _ := inputReadbackFixture(t)
 	sdk := &batchPublisherWitness{contentPublisherWitness: &contentPublisherWitness{inputReaderWitness: reader, t: t, plan: plan, transactions: map[string]storage.Reference{}}}
 	files := &recoveryBoundFile{inputFileWitness: file}

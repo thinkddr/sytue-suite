@@ -69,6 +69,9 @@ type importador struct {
 	abiertos *elementosAbiertos
 
 	mu        sync.Mutex
+	ctx       context.Context
+	cancel    context.CancelFunc
+	cerrado   bool
 	carpetas  []string
 	copiar    bool
 	bajas     bool // algo desapareció de una vigilada desde la última ronda
@@ -86,7 +89,8 @@ type ajustesImportar struct {
 }
 
 func nuevoImportador(l *local.App, w fyne.Window, p *photos.App, repo *fototeca.Fototeca, cli *api.Photos) *importador {
-	im := &importador{l: l, w: w, p: p, repo: repo, cli: cli, heic: imagenes.HayConversorHEIC(), abiertos: &elementosAbiertos{}}
+	ctx, cancel := context.WithCancel(context.Background())
+	im := &importador{l: l, w: w, p: p, repo: repo, cli: cli, heic: imagenes.HayConversorHEIC(), abiertos: &elementosAbiertos{}, ctx: ctx, cancel: cancel}
 	if esMovil() && carrete.Disponible() {
 		// Fotos y vídeos (FO-09): los vídeos se copian con su póster y su duración.
 		im.carrete = photos.NuevaCopia(soloImportables{GaleriaSistema: photos.CarreteDelSistema{}, heic: im.heic, videos: true, abiertos: im.abiertos},
@@ -128,34 +132,70 @@ func (im *importador) accion() *photos.AccionExtra {
 	return &photos.AccionExtra{Rotulo: texto(im.l, "importar"), Al: im.abrir}
 }
 
+func (im *importador) contexto() context.Context {
+	im.mu.Lock()
+	ctx := im.ctx
+	im.mu.Unlock()
+	if ctx == nil {
+		return context.Background()
+	}
+	return ctx
+}
+
 // arrancar hace lo automático: el carrete si está encendido, las vigiladas, y su
 // vigilante. Devuelve con qué pararlo.
 func (im *importador) arrancar() func() {
+	im.mu.Lock()
+	if im.ctx == nil || im.cerrado {
+		im.ctx, im.cancel = context.WithCancel(context.Background())
+		im.cerrado = false
+	}
+	ctx := im.ctx
+	im.mu.Unlock()
+
 	im.vigilar()
 	im.automatico()
-	var reloj *time.Ticker
 	if im.carrete != nil {
-		reloj = time.NewTicker(photos.CadaRondaCopia)
+		reloj := time.NewTicker(photos.CadaRondaCopia)
 		go func() {
-			for range reloj.C {
-				im.automatico()
+			defer reloj.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-reloj.C:
+					im.automatico()
+				}
 			}
 		}()
 	}
 	return func() {
-		if reloj != nil {
-			reloj.Stop()
-		}
 		im.mu.Lock()
+		im.cerrado = true
+		cancel := im.cancel
+		if im.reloj != nil {
+			im.reloj.Stop()
+			im.reloj = nil
+		}
 		if im.vigilante != nil {
 			_ = im.vigilante.Close()
+			im.vigilante = nil
 		}
 		im.mu.Unlock()
+		if cancel != nil {
+			cancel()
+		}
 	}
 }
 
 // automatico es lo que corre solo: al abrir, al volver a la ventana y con el reloj.
 func (im *importador) automatico() {
+	im.mu.Lock()
+	cerrado := im.cerrado
+	im.mu.Unlock()
+	if cerrado {
+		return
+	}
 	if im.carrete != nil && im.carrete.Ajustes().Activa {
 		go im.ronda(im.carrete, nil, false)
 	}
@@ -179,16 +219,23 @@ func (im *importador) destino(carpetas func() []string) *destinoLocal {
 // en el carrete). `aMano` dice si lo pidió la persona: entonces se dice también cuando no
 // había nada nuevo. Corre fuera de la interfaz.
 func (im *importador) ronda(c *photos.Copia, carpetas func() []string, aMano bool) {
+	base := im.contexto()
+	if base.Err() != nil {
+		return
+	}
 	if c == im.carrete && esMovil() {
-		pctx, fin := context.WithTimeout(context.Background(), 5*time.Minute)
+		pctx, fin := context.WithTimeout(base, 5*time.Minute)
 		permiso, _ := photos.CarreteDelSistema{}.PedirPermiso(pctx)
 		fin()
+		if base.Err() != nil {
+			return
+		}
 		if !permiso.Lee() {
 			im.decir(true, texto(im.l, "importar.sinPermiso"), "")
 			return
 		}
 	}
-	ctx, cancelar := context.WithTimeout(context.Background(), time.Hour)
+	ctx, cancelar := context.WithTimeout(base, time.Hour)
 	defer cancelar()
 	p, err := c.RondaMientras(ctx, "local", im.destino(carpetas), im.l.FueraDePantalla, func(p photos.ProgresoCopia) {
 		if p.Total > 0 {
@@ -203,6 +250,8 @@ func (im *importador) ronda(c *photos.Copia, carpetas func() []string, aMano boo
 		}
 	}
 	switch {
+	case errors.Is(err, context.Canceled) || base.Err() != nil:
+		return
 	case errors.Is(err, photos.ErrCopiaEnMarcha):
 		return
 	case errors.Is(err, photos.ErrCopiaEnPausa):
@@ -304,6 +353,11 @@ func (im *importador) vigilar() {
 		vigilarArbol(w, d)
 	}
 	im.mu.Lock()
+	if im.cerrado {
+		im.mu.Unlock()
+		_ = w.Close()
+		return
+	}
 	im.vigilante = w
 	im.mu.Unlock()
 	go im.atender(w)
@@ -357,6 +411,9 @@ func vigilarArbol(w *fsnotify.Watcher, raiz string) {
 func (im *importador) pronto() {
 	im.mu.Lock()
 	defer im.mu.Unlock()
+	if im.cerrado {
+		return
+	}
 	if im.reloj != nil {
 		im.reloj.Stop()
 	}

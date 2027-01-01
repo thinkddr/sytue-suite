@@ -20,6 +20,7 @@ func resolverUna(s string, i int, aceptar bool) string {
 // TestDocxLoMovido: lo que ha cambiado de sitio viaja a Word como su w:moveFrom y su w:moveTo, con el mismo
 // nombre, y vuelve; aceptar una mitad acepta la otra.
 func TestDocxLoMovido(t *testing.T) {
+	t.Parallel()
 	nodo := func(tipo, id string) string {
 		return ` data-track-nodo="` + tipo + `" ` + movidaDeAda + ` data-track-movido="` + id + `" data-track-color="5"`
 	}
@@ -84,6 +85,7 @@ func enUnaLinea(s string) string {
 // TestDocxLoMovidoDeWord: como lo escribe Word, con el nombre del rango entre los párrafos. Sin leer sus
 // elementos, el texto se perdía al abrirlo.
 func TestDocxLoMovidoDeWord(t *testing.T) {
+	t.Parallel()
 	const (
 		ada = `w:author="Ada" w:date="2025-10-05T21:33:20Z"`
 		mv  = `<w:p><w:pPr><w:rPr><w:%[1]s w:id="2" ` + ada + `/></w:rPr></w:pPr><w:%[1]sRangeStart w:id="3" ` + ada + ` w:name="move42"/><w:%[1]s w:id="4" ` + ada + `><w:r><w:t>Se va entero</w:t></w:r></w:%[1]s></w:p><w:%[1]sRangeEnd w:id="3"/>`

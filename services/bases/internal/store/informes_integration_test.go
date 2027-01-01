@@ -76,6 +76,7 @@ func (e *entorno) ventas() ventas {
 }
 
 func TestPreguntasDeUnInforme(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	v := e.ventas()
 	contar := []domain.Medida{{Agg: "count"}}
@@ -143,6 +144,7 @@ func TestPreguntasDeUnInforme(t *testing.T) {
 // Una pregunta que no se puede contestar no estropea las demás, y nadie pregunta por lo que
 // no puede leer.
 func TestPreguntarPermisos(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	contar := []domain.Medida{{Agg: "count"}}
 	otra, err := e.s.CrearBase(e.ctx, ana, "Otra", "")
@@ -182,6 +184,7 @@ func TestPreguntarPermisos(t *testing.T) {
 }
 
 func TestInformes(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	for sub, rol := range map[string]domain.Rol{"bea": domain.RolEditor, "cleo": domain.RolLector} {
 		_, err := e.s.ConcederPermiso(e.ctx, ana, e.base.ID, domain.Permiso{PrincipalKind: domain.PrincipalUsuario, PrincipalID: sub, Role: rol})

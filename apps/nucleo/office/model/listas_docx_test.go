@@ -54,6 +54,7 @@ func sinCapa(h string) string {
 // Cada lista vuelve con su numeración y cada elemento con su número: el que empieza en otro, el
 // de una lista que vuelve a empezar y el de una que sigue a la anterior.
 func TestDocxListasNumeradasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	h := `<ol style="list-style-type: sytue-lower-alpha-par;"><li>a</li><li value="5">e</li><li>f</li></ol><p>x</p>` +
 		`<ol><li>uno</li><li>dos<ol style="list-style-type: lower-roman;"><li>i</li><li>ii</li></ol></li>` +
 		`<li>tres<ol style="list-style-type: lower-roman;"><li>otra vez i</li></ol></li></ol><p>y</p>` +
@@ -74,6 +75,7 @@ func TestDocxListasNumeradasIdaYVuelta(t *testing.T) {
 
 // Una lista de cifras que empieza en el uno no añade nada a numbering.xml.
 func TestDocxListaCorrienteNoAnadeNumeracion(t *testing.T) {
+	t.Parallel()
 	partes, _ := idaYVueltaDocx(t, "", `<ol><li>uno</li><li>dos</li></ol><ul><li>x</li></ul>`)
 	if partes["word/numbering.xml"] != docxNumbering {
 		t.Errorf("numbering.xml:\n%s", partes["word/numbering.xml"])
@@ -83,6 +85,7 @@ func TestDocxListaCorrienteNoAnadeNumeracion(t *testing.T) {
 // Lo que escribe Word: letras con paréntesis, una lista que sigue tras un párrafo, otra con su
 // comienzo y un nivel compuesto («1.1.»), que en el editor son cifras.
 func TestDocxListasDeWord(t *testing.T) {
+	t.Parallel()
 	item := func(num, nivel, texto string) string {
 		return `<w:p><w:pPr><w:numPr><w:ilvl w:val="` + nivel + `"/><w:numId w:val="` + num + `"/></w:numPr></w:pPr><w:r><w:t>` + texto + `</w:t></w:r></w:p>`
 	}
@@ -107,6 +110,7 @@ func TestDocxListasDeWord(t *testing.T) {
 // Título y Subtítulo van con sus estilos de Word y vuelven con su letra; los títulos de 4 a 6,
 // tal cual.
 func TestDocxTituloYSubtituloIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	h := `<p style="font-size:28pt;font-weight:700">La obra</p><p style="font-size:14pt;color:#475569;text-align:center">Una bajada con <em>énfasis</em></p>` +
 		`<h1>Uno</h1><h4>Cuatro</h4><h5>Cinco</h5><h6>Seis</h6><h4 style="font-weight:400">Fino</h4><p>texto</p>`
 	partes, vuelta := idaYVueltaDocx(t, "", h)
@@ -129,6 +133,7 @@ func TestDocxTituloYSubtituloIdaYVuelta(t *testing.T) {
 // Un .docx de una versión anterior se abre como siempre: su Título es el título 1 y sus listas,
 // que en el fichero eran todas la misma, empiezan cada una en el uno.
 func TestDocxDeUnaVersionAnterior(t *testing.T) {
+	t.Parallel()
 	// El resumen es el del styles.xml que se publicaba: si se retoca, dejaría de reconocerse.
 	if got := fmt.Sprintf("%x", sha256.Sum256([]byte(docxStylesAnteriores[0]))); got != "c7c0e1aab5d7e574d3aa900ad35d10c6fa9be955efea7a968fecfa4e46382a3c" {
 		t.Fatalf("los estilos anteriores han cambiado: %s", got)
@@ -142,6 +147,7 @@ func TestDocxDeUnaVersionAnterior(t *testing.T) {
 // El formato y el comienzo del número de página son el pgNumType de la sección, y con ellos el
 // campo es solo el número. El corriente sigue sin escribir nada.
 func TestDocxNumeroDePaginaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	pie := func(valor, texto string) string {
 		return `<p>x</p><div data-doc-footer style="` + docFooterStyle + `">pág. <span data-page-field` + valor + ` style="white-space:nowrap">` + texto + `</span></div>`
 	}
@@ -169,6 +175,7 @@ func TestDocxNumeroDePaginaIdaYVuelta(t *testing.T) {
 
 // Los marcadores y los enlaces a un punto del documento viajan como los de Word.
 func TestDocxMarcadoresIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	h := `<p id="Mi_señal">destino</p><h2 id="h-3">Título</h2><p>va a <a href="#Mi_señal">allí</a>, <a href="#h-3">al título</a>, ` +
 		`<a href="#Celda">a la tabla</a> y <a href="https://sytue.test/a#b">fuera</a></p>` +
 		`<table><tbody><tr><td><p id="Celda">celda</p></td></tr></tbody></table><ul><li id="Punto">elemento</li></ul>`
@@ -195,6 +202,7 @@ func TestDocxMarcadoresIdaYVuelta(t *testing.T) {
 }
 
 func TestDocxMarcadoresDeWord(t *testing.T) {
+	t.Parallel()
 	marca := func(nombre string) string {
 		return `<w:bookmarkStart w:id="1" w:name="` + nombre + `"/><w:bookmarkEnd w:id="1"/>`
 	}
@@ -213,6 +221,7 @@ func TestDocxMarcadoresDeWord(t *testing.T) {
 // El documento con todas las marcas que escriben la web y la app nativa va a .docx y vuelve sin
 // perder ninguna declaración, ningún ancla ni ningún número.
 func TestDocxDeLoQueEscribeDocus(t *testing.T) {
+	t.Parallel()
 	var v struct{ Escrito struct{ Despues string } }
 	if err := json.Unmarshal([]byte(webref.Read(t, "apps/frontend/packages/office/test/vectores/docus-funciones.json")), &v); err != nil {
 		t.Fatal(err)
@@ -237,6 +246,7 @@ func TestDocxDeLoQueEscribeDocus(t *testing.T) {
 
 // Los demás formatos escriben el rótulo del elemento, no una cuenta aparte.
 func TestLosDemasFormatosNumeranComoElEditor(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", `<ol style="list-style-type: sytue-lower-alpha-par;"><li value="3">tres</li></ol><p id="Fin">fin <a href="#Fin">x</a></p>`)
 	htmlData, _, _, err := Export(KindDocument, "", s, FormatHTML)
 	if err != nil {

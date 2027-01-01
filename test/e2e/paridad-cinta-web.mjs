@@ -35,54 +35,56 @@ const norm = (s) => s.replace(/\s+/g, ' ').trim().toLowerCase();
 
 const navegador = await chromium.launch();
 const medido = {};
-for (const kind of KINDS) {
-  const page = await navegador.newPage({ viewport: { width: 1600, height: 900 } });
-  // El grupo «Bloques» solo se pinta cuando el servicio entrega su catálogo
-  // (`BloquesGroup`: sin lista no hay desplegable). El banco no tiene sesión y el
-  // servidor de desarrollo contesta 401, así que se le da un catálogo de un bloque: lo
-  // que se mide es si el comando tiene control, no qué bloques hay.
-  await page.route(/\/api\/blocks(\?|$)/, (r) =>
-    r.fulfill({
-      contentType: 'application/json',
-      body: JSON.stringify({ blocks: [{ key: 'firmas', name: 'Tabla de firmas' }], org_blocks: [] }),
-    }),
-  );
-  await page.goto(`${BASE}/dev/cinta?kind=${kind}&lang=es`, { timeout: 180000 });
-  await page.waitForSelector('[role="tablist"]', { timeout: 90000 });
-  const tabs = page.locator('[role="tab"]');
-  const n = await tabs.count();
-  const nombres = new Set();
-  for (let i = 0; i < n; i++) {
-    await tabs.nth(i).click();
-    await page.waitForTimeout(120);
-    // «Bloques» llega con una petición: se espera a que la red calle antes de leer la banda.
-    await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => undefined);
-    const textos = await page.evaluate(() => {
-      const banda = document.getElementById('ribbon-banda');
-      const out = [];
-      for (const e of banda?.querySelectorAll('*') ?? []) {
-        for (const a of ['aria-label', 'title']) {
-          const v = e.getAttribute(a);
-          if (v) out.push(v);
+await Promise.all(
+  KINDS.map(async (kind) => {
+    const page = await navegador.newPage({ viewport: { width: 1600, height: 900 } });
+    // El grupo «Bloques» solo se pinta cuando el servicio entrega su catálogo
+    // (`BloquesGroup`: sin lista no hay desplegable). El banco no tiene sesión y el
+    // servidor de desarrollo contesta 401, así que se le da un catálogo de un bloque: lo
+    // que se mide es si el comando tiene control, no qué bloques hay.
+    await page.route(/\/api\/blocks(\?|$)/, (r) =>
+      r.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ blocks: [{ key: 'firmas', name: 'Tabla de firmas' }], org_blocks: [] }),
+      }),
+    );
+    await page.goto(`${BASE}/dev/cinta?kind=${kind}&lang=es`, { timeout: 180000 });
+    await page.waitForSelector('[role="tablist"]', { timeout: 90000 });
+    const tabs = page.locator('[role="tab"]');
+    const n = await tabs.count();
+    const nombres = new Set();
+    for (let i = 0; i < n; i++) {
+      await tabs.nth(i).click();
+      await page.waitForTimeout(120);
+      // «Bloques» llega con una petición: se espera a que la red calle antes de leer la banda.
+      await page.waitForLoadState('networkidle', { timeout: 10000 }).catch(() => undefined);
+      const textos = await page.evaluate(() => {
+        const banda = document.getElementById('ribbon-banda');
+        const out = [];
+        for (const e of banda?.querySelectorAll('*') ?? []) {
+          for (const a of ['aria-label', 'title']) {
+            const v = e.getAttribute(a);
+            if (v) out.push(v);
+          }
+          if (e.children.length === 0 && e.textContent) out.push(e.textContent);
         }
-        if (e.children.length === 0 && e.textContent) out.push(e.textContent);
-      }
-      return out;
-    });
-    for (const t of textos) nombres.add(norm(t));
-  }
-  const juntos = [...nombres];
-  const faltan = Object.entries(REGISTRO)
-    .filter(([, c]) => c.kinds.includes(kind))
-    .filter(([, c]) => {
-      const rotulo = es[c.labelKey];
-      return !(typeof rotulo === 'string' && juntos.some((t) => t.includes(norm(rotulo))));
-    })
-    .map(([id]) => id)
-    .sort();
-  medido[kind] = faltan;
-  await page.close();
-}
+        return out;
+      });
+      for (const t of textos) nombres.add(norm(t));
+    }
+    const juntos = [...nombres];
+    const faltan = Object.entries(REGISTRO)
+      .filter(([, c]) => c.kinds.includes(kind))
+      .filter(([, c]) => {
+        const rotulo = es[c.labelKey];
+        return !(typeof rotulo === 'string' && juntos.some((t) => t.includes(norm(rotulo))));
+      })
+      .map(([id]) => id)
+      .sort();
+    medido[kind] = faltan;
+    await page.close();
+  }),
+);
 await navegador.close();
 
 const texto = JSON.stringify(medido, null, 2) + '\n';

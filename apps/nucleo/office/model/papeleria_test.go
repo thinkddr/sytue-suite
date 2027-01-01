@@ -31,6 +31,7 @@ const direccion = "Ana López\nCalle Mayor, 1\n28001 Madrid"
 // Una hoja de etiquetas, o un sobre, va al .docx y al .odt con sus medidas exactas, sin bordes ni
 // título, y vuelve siendo la misma: las mismas medidas, en su página, y las mismas líneas.
 func TestLaPiezaVaYVuelve(t *testing.T) {
+	t.Parallel()
 	dir := papeleria.Lineas(direccion, nil)
 	for nombre, c := range map[string]struct {
 		valor     string
@@ -106,6 +107,7 @@ func sinLetra(h string) string {
 
 // El origen de la combinación es un dato del editor: ni es un párrafo ni sale del documento.
 func TestElOrigenDeLaCombinacionNoSale(t *testing.T) {
+	t.Parallel()
 	origen := `<div data-sytue-mailmerge="{&#34;fields&#34;:[&#34;Nombre&#34;],&#34;records&#34;:[{&#34;Nombre&#34;:&#34;Secreta&#34;}]}" contenteditable="false" aria-hidden="true"></div>`
 	html := origen + documentoDePieza(piezaDePrueba(t, "sobre 220 110 110 55"), "<p>a</p>")
 	if limpio := SanearHTML(html); limpio != html {
@@ -133,6 +135,7 @@ func TestElOrigenDeLaCombinacionNoSale(t *testing.T) {
 // En el PDF, la página es la del sobre o la de las etiquetas, sin título ni número, y con más
 // registros que etiquetas sigue en otra hoja.
 func TestLaPiezaEnElPDF(t *testing.T) {
+	t.Parallel()
 	dir := papeleria.Lineas(direccion, nil)
 	muchas := make([]string, 30)
 	for i := range muchas {
@@ -175,6 +178,7 @@ func TestLaPiezaEnElPDF(t *testing.T) {
 
 // Un nombre que no es de una pieza, o que no casa con la rejilla de la tabla, no la cambia.
 func TestSoloEsUnaPiezaLaQueLoEs(t *testing.T) {
+	t.Parallel()
 	p := piezaDePrueba(t, "etiquetas 210 297 105 148.5 2 2 0 0 0 0")
 	buena := nombreDePieza(p)
 	for _, n := range []string{"", "Tabla1", "Sytue_", "Sytue_etiquetas_1", strings.Replace(buena, "Sytue", "Otra", 1)} {

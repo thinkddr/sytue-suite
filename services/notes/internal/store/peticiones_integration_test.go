@@ -20,6 +20,7 @@ import (
 // lo lee y no escribe; lo pide; solo Ada, la dueña, ve y concede, y solo a quien lo
 // pidió; concedido, Bob escribe sus notas, pero no cambia el cuaderno en sí.
 func TestPedirYConcederEdicionDeUnCuaderno(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

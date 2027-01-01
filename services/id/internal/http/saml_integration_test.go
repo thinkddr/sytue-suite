@@ -165,6 +165,7 @@ func (h *fedHarness) samlLogin(t *testing.T, prov domain.IdentityProvider, key *
 }
 
 func TestSAML_JITAndSession(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)
 	orgID, prov := h.seedSAMLProvider(t, cert, "acme", "https://idp.acme/metadata", []string{"acme.example"})
@@ -192,6 +193,7 @@ func TestSAML_JITAndSession(t *testing.T) {
 }
 
 func TestSAML_FindByFederatedIdentity(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)
 	_, prov := h.seedSAMLProvider(t, cert, "acme", "https://idp.acme/metadata", nil)
@@ -211,6 +213,7 @@ func TestSAML_FindByFederatedIdentity(t *testing.T) {
 }
 
 func TestSAML_ReplayRejected(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)
 	_, prov := h.seedSAMLProvider(t, cert, "acme", "https://idp.acme/metadata", nil)
@@ -230,6 +233,7 @@ func TestSAML_ReplayRejected(t *testing.T) {
 }
 
 func TestSAML_CrossOrgRejected(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)
 	// Usuario miembro de la org BETA.
@@ -250,6 +254,7 @@ func TestSAML_CrossOrgRejected(t *testing.T) {
 }
 
 func TestSAML_LinkByEmailMember(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)
 	orgID, prov := h.seedSAMLProvider(t, cert, "acme", "https://idp.acme/metadata", nil)
@@ -268,6 +273,7 @@ func TestSAML_LinkByEmailMember(t *testing.T) {
 }
 
 func TestSAML_BadSignatureRejected(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	key, cert, _ := samlKeyCert(t)           // provider confía en este cert…
 	otherKey, otherCert, _ := samlKeyCert(t) // …pero la Response la firma OTRA clave.
@@ -285,6 +291,7 @@ func TestSAML_BadSignatureRejected(t *testing.T) {
 }
 
 func TestSAML_DomainRouting(t *testing.T) {
+	t.Parallel()
 	h := newFedHarness(t)
 	_, cert, _ := samlKeyCert(t)
 	_, prov := h.seedSAMLProvider(t, cert, "acme", "https://idp.acme/metadata", []string{"acme.example"})

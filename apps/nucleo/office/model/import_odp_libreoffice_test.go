@@ -55,6 +55,7 @@ func importarODP(t *testing.T, nombre string, datos []byte) (*ImportResult, mode
 // veinte cajas de impress-7-1.odp se salían (hasta el 113 % de alto); leyendo el primer
 // page-layout, en vez del de su página maestra, salían a lo alto de un A4.
 func TestLasCajasDeUnODPDeLibreOfficeQuedanEnSuDiapositiva(t *testing.T) {
+	t.Parallel()
 	for _, f := range []string{"impress-7-1.odp", "impress-7-3.odp"} {
 		datos, err := os.ReadFile("testdata/odf/" + f)
 		if err != nil {
@@ -147,6 +148,7 @@ func conFoto(t *testing.T, odp []byte) []byte {
 // VISTO EN ROJO (2026-09-24, en el frontal): sin `caberEnElDocumento`, lo convertido
 // medía 2 588 242 caracteres.
 func TestUnODPConFotosCabeEnUnaOperacion(t *testing.T) {
+	t.Parallel()
 	odp, err := os.ReadFile("testdata/odf/impress-7-3.odp")
 	if err != nil {
 		t.Fatal(err)
@@ -179,6 +181,7 @@ func TestUnODPConFotosCabeEnUnaOperacion(t *testing.T) {
 // formato. Un .odt o un .docx con una foto (HTML de Docus, `<img src="data:…">`) pasaba
 // igual del MiB al sembrarse, y sale igual de encogido.
 func TestUnDocumentoConFotosTambienCabe(t *testing.T) {
+	t.Parallel()
 	odp, err := os.ReadFile("testdata/odf/impress-7-3.odp")
 	if err != nil {
 		t.Fatal(err)
@@ -208,6 +211,7 @@ func TestUnDocumentoConFotosTambienCabe(t *testing.T) {
 // TestLoQueNoCabeNiAlMinimoSeDice: sin imágenes que encoger, lo que no cabe es un error
 // que la capa HTTP convierte en 413, y no un documento que luego no se puede sembrar.
 func TestLoQueNoCabeNiAlMinimoSeDice(t *testing.T) {
+	t.Parallel()
 	enorme := "<p>" + strings.Repeat("palabra ", MaxContenidoSembrado/7) + "</p>"
 	if _, err := caberEnElDocumento(enorme); !errors.Is(err, ErrDemasiadoGrande) {
 		t.Errorf("un texto que no cabe da %v", err)

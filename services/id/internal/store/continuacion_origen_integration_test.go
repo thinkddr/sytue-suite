@@ -19,6 +19,7 @@ import (
 )
 
 func TestLaContinuacionConservaSuOrigen(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	u, err := st.CreateUser(ctx, nil, domain.User{Email: "origen@acme.test", EmailVerified: true, Name: "Origen"})
 	if err != nil {

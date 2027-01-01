@@ -117,12 +117,14 @@ func idaYVueltaDeCuadros(t *testing.T, formato BlobFormat, extension string, com
 }
 
 func TestLosCuadrosDeTextoVanYVuelvenEnDocx(t *testing.T) {
+	t.Parallel()
 	idaYVueltaDeCuadros(t, FormatOOXML, ".docx", func(s string) string { return s })
 }
 
 // Word pone el borde y el relleno por fuera del ancho que se dice, y el cuadro cuenta el de fuera. Los
 // párrafos de sus tablas llevan el mismo marco: con otro, Word haría dos.
 func TestElAnchoDeUnCuadroEnWordEsElDeDentro(t *testing.T) {
+	t.Parallel()
 	html := cuadroHTML(cuadroDeSerie, `<p>uno</p><table><tr><td>a</td></tr></table>`) + `<p>sigue</p>`
 	salida, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", html), FormatOOXML)
 	if err != nil {

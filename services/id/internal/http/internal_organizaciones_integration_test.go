@@ -20,6 +20,7 @@ import (
 // Las organizaciones de una persona (ADR 0059): solo las activas, de una persona
 // activa, con el secreto del directorio y solo desde dentro.
 func TestOrganizacionesDeUnaPersona(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	nueva := func(slug string) domain.Organization {
 		o, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: slug, Name: slug})

@@ -34,6 +34,7 @@ func (l *liveServer) parcheSCIM(t *testing.T, id, path string, valor any) {
 // baja Okta y Entra) corta esa empresa y nada más si la persona está también en otra parte
 // (mig 0137, dueño, 2026-12-22). A quien solo está ahí se le sigue suspendiendo la cuenta.
 func TestSCIMDesactivarSoloSuspendeEnEsaOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	aqui, admin := l.seedOrgAdmin(t, itSCIMOrg)
 	otra, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "globex", Name: "Globex SL"})
@@ -149,6 +150,7 @@ func TestSCIMDesactivarSoloSuspendeEnEsaOrganizacion(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestSCIMNoLevantaUnBloqueoDeLaPlataforma(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	aqui, _ := l.seedOrgAdmin(t, itSCIMOrg)
 	op := operadorElevado(t, l, "global@id.test")
@@ -193,6 +195,7 @@ func TestSCIMNoLevantaUnBloqueoDeLaPlataforma(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestSCIMNoReactivaLaCuentaDeQuienEstaEnOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	aqui, _ := l.seedOrgAdmin(t, itSCIMOrg)
 	otra, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "globex", Name: "Globex SL"})
@@ -233,6 +236,7 @@ func TestSCIMNoReactivaLaCuentaDeQuienEstaEnOtraOrganizacion(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestSCIMUnCambioDePuestoNoDeshaceLaSuspensionQueSeCruza(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	aqui, _ := l.seedOrgAdmin(t, itSCIMOrg)
 	for _, c := range []struct {
@@ -285,6 +289,7 @@ func TestSCIMUnCambioDePuestoNoDeshaceLaSuspensionQueSeCruza(t *testing.T) {
 //
 // Sin ver en rojo: necesita Postgres, que en este entorno no hay.
 func TestSCIMNoCambiaElCorreoDeQuienEstaEnOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	aqui, _ := l.seedOrgAdmin(t, itSCIMOrg)
 	otra, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "globex", Name: "Globex SL"})

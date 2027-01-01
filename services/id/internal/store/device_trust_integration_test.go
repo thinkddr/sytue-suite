@@ -17,6 +17,7 @@ import (
 // cerrar la sesión lo bajan; un dispositivo de otra persona atado a la sesión no
 // cuenta aunque sea de confianza.
 func TestConfianzaDelDispositivo(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "confianza", Name: "Confianza"})
 	if err != nil {

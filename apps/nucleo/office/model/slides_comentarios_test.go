@@ -18,6 +18,7 @@ func deDiapo(id string) json.RawMessage {
 // TestLosComentariosDeUnaPresentacionVanYVuelven: cada hilo con su diapositiva, sus respuestas, su
 // autor y su fecha; el resuelto, donde el formato lo admite.
 func TestLosComentariosDeUnaPresentacionVanYVuelven(t *testing.T) {
+	t.Parallel()
 	uno, dos := "c1", "c3"
 	dia := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
 	cs := []Comment{
@@ -104,6 +105,7 @@ func TestLosComentariosDeUnaPresentacionVanYVuelven(t *testing.T) {
 // TestLosComentariosModernosDePowerPoint: los de Microsoft 365 ([MS-PPTX] 2.7) y la hora local de los
 // de siempre.
 func TestLosComentariosModernosDePowerPoint(t *testing.T) {
+	t.Parallel()
 	const ns = `xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:p188="http://schemas.microsoft.com/office/powerpoint/2018/8/main"`
 	s := stateWithContent(t, "doc:slides", `{"slides":[{"id":"a","boxes":[]}]}`)
 	raw, _, _, err := ExportWithComments(KindPresentation, "p", s, FormatOOXML, []Comment{{ID: "1", AuthorName: "Ana", Body: "x", CreatedAt: time.Now(), Anchor: deDiapo("a")}})

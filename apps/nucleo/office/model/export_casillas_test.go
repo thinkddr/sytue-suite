@@ -14,6 +14,7 @@ const htmlCasillas = `<p>Antes</p><ul data-checklist=""><li data-checked="1">hec
 	`<li data-checked="0">pendiente</li></ul><ul><li>viñeta</li></ul>`
 
 func TestLasCasillasEnElModeloRico(t *testing.T) {
+	t.Parallel()
 	var got []string
 	for _, b := range parseHTMLBlocks(htmlCasillas) {
 		if b.para != nil {
@@ -31,6 +32,7 @@ func TestLasCasillasEnElModeloRico(t *testing.T) {
 }
 
 func TestLasCasillasAlExportar(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", htmlCasillas)
 
 	md, _, _, err := Export(KindDocument, "", s, FormatMarkdown)

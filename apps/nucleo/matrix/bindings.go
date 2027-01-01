@@ -62,7 +62,8 @@ func (c *Client) Identity() (string, string) {
 }
 func (c *Client) DeviceID() string { return c.session.DeviceID.String() }
 
-// WaitReady blocks until the maintained syncer has processed the first response.
+// WaitReady blocks until the maintained syncer has processed the first response,
+// or until Sync stops or the client is closed.
 func (c *Client) WaitReady(ctx context.Context) error {
 	if c.closed.Load() {
 		return ErrClosed
@@ -72,7 +73,10 @@ func (c *Client) WaitReady(ctx context.Context) error {
 		if c.closed.Load() {
 			return ErrClosed
 		}
-		return nil
+		c.mu.Lock()
+		err := c.syncErr
+		c.mu.Unlock()
+		return err
 	case <-ctx.Done():
 		return ctx.Err()
 	}

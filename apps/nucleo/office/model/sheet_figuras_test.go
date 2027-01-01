@@ -78,6 +78,7 @@ func compararFiguras(t *testing.T, antes, despues string) {
 }
 
 func TestLasFigurasVanYVuelvenDeXlsx(t *testing.T) {
+	t.Parallel()
 	doc := libroConFiguras(t)
 	xlsx, err := buildXlsx(stateWithContent(t, "doc:sheet", doc))
 	if err != nil {
@@ -108,6 +109,7 @@ func TestLasFigurasVanYVuelvenDeXlsx(t *testing.T) {
 }
 
 func TestLasFigurasVanYVuelvenDeOds(t *testing.T) {
+	t.Parallel()
 	doc := libroConFiguras(t)
 	ods, _, _, err := exportODF(KindSpreadsheet, "Libro", stateWithContent(t, "doc:sheet", doc), nil)
 	if err != nil {
@@ -159,6 +161,7 @@ func desde(col, dx, fila, dy string) string {
 // grupo movido y escalado, una línea del revés, la imagen de openpyxl (ruta desde la raíz y sin
 // `xfrm`), una forma oculta y el respaldo de un segmentador.
 func TestFigurasDeExcel(t *testing.T) {
+	t.Parallel()
 	estilo := `<xdr:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef>` +
 		`<a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></xdr:style>`
 	xfrm := func(attrs, x, y, cx, cy string) string {
@@ -223,6 +226,7 @@ func TestFigurasDeExcel(t *testing.T) {
 // TestFigurasDeCalc lee lo que escribe LibreOffice: un cuadro de texto, una forma con el texto en
 // tramos, una línea con punta y algo anclado a la hoja.
 func TestFigurasDeCalc(t *testing.T) {
+	t.Parallel()
 	const ns = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ` +
 		`xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"`
 	contenido := `<office:document-content ` + ns + `><office:automatic-styles>` +

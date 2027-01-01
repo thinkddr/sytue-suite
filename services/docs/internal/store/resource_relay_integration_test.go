@@ -105,6 +105,7 @@ func officeValidate(t testing.TB, f resourcetest.Fixture, c resource.Candidate) 
 // verifier types. Cipher content is synthetic and never decrypted here; actual
 // Megolm/PQ streams have their separate SDK/homeserver interoperability proofs.
 func TestOfficeResourceRelayTypedAuthorityPendingAndLostACK(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

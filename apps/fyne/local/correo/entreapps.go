@@ -12,9 +12,11 @@ import (
 	"strconv"
 	"strings"
 
+	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/storage"
 
 	pantalla "git.sytue.eu/sytue/one/apps/fyne/apps/mail"
+	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	almacen "git.sytue.eu/sytue/one/apps/nucleo/local/correo"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
@@ -49,7 +51,7 @@ func (x Abridor) OpenURL(u *url.URL) error {
 		if !strings.HasPrefix(ruta, "/") {
 			ruta = "/" + ruta
 		}
-		return api.AbrirEnOffice(x.A, api.EsquemaOffice+strings.TrimPrefix(u.Scheme, "sytue-")+":"+ruta)
+		return api.AbrirEnOffice(x.A, espacio.Esquema(strings.TrimPrefix(u.Scheme, "sytue-"))+":"+ruta)
 	case u.Scheme == "https" || u.Scheme == "http":
 		return api.AbrirFuera(x.A, u.String())
 	}
@@ -123,7 +125,7 @@ func LeerEnlace(u *url.URL, salida almacen.ParaEnviar) (api.Redactar, bool) {
 	}
 	q := u.Query()
 	ruta := strings.Trim(cmpOr(u.Opaque, u.Path), "/")
-	if ruta != "redactar" && ruta != "compose" && q.Get("action") != "compose" {
+	if ruta != "redactar" && ruta != "compose" && q.Get("action") != "compose" && q.Get("to") == "" && q.Get("para") == "" {
 		return api.Redactar{}, false
 	}
 	r := api.Redactar{
@@ -192,22 +194,32 @@ func (x Invitaciones) ContestarInvitacion(ctx context.Context, id, respuesta str
 		return false, err
 	}
 	if x.A != nil && x.Dir != "" {
-		_ = AbrirEnCalendar(x.A, x.Dir, "invitacion-"+filepath.Base(id)+".ics", copia)
+		nombre := "invitacion-" + filepath.Base(id) + ".ics"
+		if fyne.CurrentApp() != nil {
+			fyne.Do(func() { _ = AbrirEnCalendar(x.A, x.Dir, nombre, copia) })
+		} else {
+			_ = AbrirEnCalendar(x.A, x.Dir, nombre, copia)
+		}
 	}
 	return enviada, nil
 }
 
 // AvisarLlegadas saca al sistema el aviso del correo nuevo (M-07): uno por mensaje con
 // el remitente y el asunto, o uno solo con el total si llegan muchos de golpe. Pulsarlo
-// abre la conversación (alAbrir, en su rutina). Donde el sistema no tiene avisos
-// propios no sale nada: la lista ya lo enseña.
+// abre la conversación (alAbrir, en su rutina). Si el sistema nativo no está disponible,
+// cae en el respaldo de Fyne a través de `ui.NotificarSistema`.
 func (g *Gestor) AvisarLlegadas(ls []almacen.Llegada, alAbrir func(hilo string)) {
+	if len(ls) == 0 || g == nil || g.L == nil || g.L.A == nil {
+		return
+	}
 	m := g.L.A.Metadata()
-	esquema, _ := m.Custom["esquema"]
-	avisar := func(titulo, cuerpo, hilo string) {
-		_ = escritorio.Avisar(escritorio.Aviso{
+	esquema := cmpOr(m.Custom["esquema"], api.EsquemaOfficeInstalado("mail"))
+	avisar := func(clave, titulo, cuerpo, hilo string) {
+		ui.NotificarSistema(g.L.A, escritorio.Aviso{
 			ID: m.ID, Nombre: m.Name, Esquema: esquema, Titulo: titulo, Cuerpo: cuerpo,
-			Destino: escritorio.Destino{Origen: "mail"}, AlPulsar: func() {
+			Clave:   escritorio.ClaveDeAviso("mail-local", clave),
+			Destino: escritorio.Destino{Origen: "mail"},
+			AlPulsar: func() {
 				if alAbrir != nil && hilo != "" {
 					alAbrir(hilo)
 				}
@@ -215,11 +227,12 @@ func (g *Gestor) AvisarLlegadas(ls []almacen.Llegada, alAbrir func(hilo string))
 		})
 	}
 	if len(ls) > 3 {
-		avisar(strings.ReplaceAll(g.t("llegadas"), "{n}", strconv.Itoa(len(ls))), ls[0].Cuenta.Titulo(), "")
+		avisar("lote", strings.ReplaceAll(g.t("llegadas"), "{n}", strconv.Itoa(len(ls))), ls[0].Cuenta.Titulo(), "")
 		return
 	}
 	for _, x := range ls {
 		de := cmpOr(x.Mensaje.FromName, x.Mensaje.From)
-		avisar(de, cmpOr(x.Mensaje.Subject, g.t("sinAsunto")), x.Mensaje.ThreadID)
+		clave := cmpOr(x.Mensaje.ID, x.Mensaje.ThreadID)
+		avisar(clave, de, cmpOr(x.Mensaje.Subject, g.t("sinAsunto")), x.Mensaje.ThreadID)
 	}
 }

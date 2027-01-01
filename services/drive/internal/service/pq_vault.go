@@ -207,11 +207,24 @@ func (s *Service) FindPQVaultRecord(ctx context.Context, product, vaultID, trans
 
 // ListPQVaultRecords pagina el historial de registros cifrados en orden inverso.
 func (s *Service) ListPQVaultRecords(ctx context.Context, product, vaultID string, beforeSeq int64, limit int) (PQVaultRecordPage, error) {
+	return s.ListPQVaultRecordsRange(ctx, product, vaultID, beforeSeq, 0, limit)
+}
+
+// ListPQVaultRecordsRange pagina el historial en orden inverso acotado por
+// `beforeSeq` (`seq < beforeSeq`) y opcionalmente por `minSeq` (`seq >= minSeq`).
+func (s *Service) ListPQVaultRecordsRange(ctx context.Context, product, vaultID string, beforeSeq, minSeq int64, limit int) (PQVaultRecordPage, error) {
 	if s.pqVault == nil || store.OwnerFrom(ctx) == "" {
 		return PQVaultRecordPage{}, domain.ErrPermission
 	}
-	if !storage.Product(product) || !pqVaultIDPattern.MatchString(vaultID) || beforeSeq < 0 {
+	if !storage.Product(product) || !pqVaultIDPattern.MatchString(vaultID) || beforeSeq < 0 || minSeq < 0 {
 		return PQVaultRecordPage{}, domain.ErrInvalidName
+	}
+	if minSeq > 0 {
+		if ranged, ok := s.pqVault.(interface {
+			ListPQVaultRecordsRange(context.Context, string, string, int64, int64, int) (store.PQVaultRecordPage, error)
+		}); ok {
+			return ranged.ListPQVaultRecordsRange(ctx, product, vaultID, beforeSeq, minSeq, limit)
+		}
 	}
 	return s.pqVault.ListPQVaultRecords(ctx, product, vaultID, beforeSeq, limit)
 }

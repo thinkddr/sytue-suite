@@ -45,6 +45,7 @@ func (f *membershipIndexCatalog) ReadJSON(_ context.Context, entry records.Entry
 }
 
 func TestAlbumMembershipIndexPinsImmutableVersionsWithoutReloadingUnrelatedBodies(t *testing.T) {
+	t.Parallel()
 	r := &Repository{scope: storage.Scope{Tenant: "acme", Subject: "alice", Product: "photos"}}
 	firstAlbum, otherAlbum := uuid.NewString(), uuid.NewString()
 	catalog := &membershipIndexCatalog{rows: map[string][]byte{}}
@@ -104,6 +105,7 @@ func (f *albumCatalogFixture) ReadRetainedFile(ctx context.Context, file records
 }
 
 func TestAlbumCheckpointProjectionDoesNotRedownloadBodiesOrMaskNewRoot(t *testing.T) {
+	t.Parallel()
 	r, catalog, album, set, manifest := albumCheckpointFixture(t)
 	assets := map[string]bool{}
 	for _, ref := range manifest.Pages {
@@ -180,6 +182,7 @@ func albumCheckpointFixture(t *testing.T) (*Repository, *albumCatalogFixture, st
 }
 
 func TestAlbumCheckpointRejectsRepeatedPagesAndForeignRelationships(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"valid", "cycle", "duplicate page", "scope", "album", "count", "duplicate asset", "foreign relation", "suffix"} {
 		t.Run(change, func(t *testing.T) {
 			r, catalog, album, set, manifest := albumCheckpointFixture(t)

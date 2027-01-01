@@ -93,6 +93,7 @@ func hojaImportada(t *testing.T, nombre string, data []byte) (sheetModel, *Impor
 }
 
 func TestProteccionDeHojaEnXlsxIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data, ext := exportarHoja(t, hojaProtegida(), FormatOOXML)
 	m, res := hojaImportada(t, "x."+ext, data)
 	comprobarProteccionDeFichero(t, "xlsx", m)
@@ -119,6 +120,7 @@ func TestProteccionDeHojaEnXlsxIdaYVuelta(t *testing.T) {
 }
 
 func TestProteccionDeHojaEnOdsIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	data, ext := exportarHoja(t, hojaProtegida(), FormatODF)
 	m, _ := hojaImportada(t, "x."+ext, data)
 	comprobarProteccionDeFichero(t, "ods", m)
@@ -136,6 +138,7 @@ func TestProteccionDeHojaEnOdsIdaYVuelta(t *testing.T) {
 
 // Una hoja sin protección no gana nada ni cambia: el fichero es el de siempre.
 func TestSinProteccionElFicheroNoLlevaNada(t *testing.T) {
+	t.Parallel()
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, _ := exportarHoja(t, `{"active":0,"sheets":[{"name":"H","cells":{"A1":"1"}}]}`, f)
 		files, _ := readZip(data)
@@ -149,6 +152,7 @@ func TestSinProteccionElFicheroNoLlevaNada(t *testing.T) {
 
 // Excel: la contraseña de una hoja es SHA-512 con sal y vueltas, el esquema del servicio.
 func TestProteccionImportaElHashDeExcel(t *testing.T) {
+	t.Parallel()
 	h, err := HashClave("de-excel")
 	if err != nil {
 		t.Fatal(err)
@@ -208,6 +212,7 @@ func TestProteccionImportaElHashDeExcel(t *testing.T) {
 // El hash importado, por la puerta del servicio: pone la contraseña a quien lo trae, y esa
 // contraseña protege como cualquier otra. Un hash de otra clase se rechaza.
 func TestProteccionHashesDeFicheroEnElServicio(t *testing.T) {
+	t.Parallel()
 	h, _ := HashClave("de-excel")
 	w := h.Wire()
 	modelo := func(a1 string) json.RawMessage {
@@ -252,6 +257,7 @@ func TestProteccionHashesDeFicheroEnElServicio(t *testing.T) {
 
 // La contraseña de un documento protegido no sale nunca en ningún fichero.
 func TestProteccionLaContrasenaNoSaleEnElFichero(t *testing.T) {
+	t.Parallel()
 	const secreto = "s3creto-fichero-4b7"
 	modelo := `{"active":0,"sheets":[{"name":"H","cells":{"A1":"1"},"protect":{"password":"` + secreto + `","hasPassword":true}}]}`
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF, FormatHTML, FormatMarkdown} {
@@ -272,6 +278,7 @@ func TestProteccionLaContrasenaNoSaleEnElFichero(t *testing.T) {
 // LibreOffice abre lo que exportamos y conserva la protección al guardarlo de vuelta (donde
 // hay `soffice`: el contenedor de los agentes).
 func TestProteccionSeAbreYSeConservaEnLibreOffice(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		formato BlobFormat
 		ext, lo string

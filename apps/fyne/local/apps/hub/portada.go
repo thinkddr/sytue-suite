@@ -48,11 +48,13 @@ type Portada struct {
 	Apps  []Instalada
 	// Movil dice que este sistema no lanza otras apps (cada una va por separado).
 	Movil bool
-	// Lanzar abre una app con un enlace; Fichero abre un fichero con el visor del
-	// sistema; Aviso enseña un mensaje. Se inyectan para las pruebas.
-	Lanzar  func(Instalada, string) error
-	Fichero func(ruta string) error
-	Aviso   func(titulo, texto string)
+	// Lanzar abre una app con un enlace; AbrirSistema abre una app externa por esquema
+	// (p. ej. apps sueltas de la suite en el equipo desde un conjunto sin cuenta);
+	// Fichero abre un fichero con el visor del sistema; Aviso enseña un mensaje.
+	Lanzar       func(Instalada, string) error
+	AbrirSistema func(enlace string) error
+	Fichero      func(ruta string) error
+	Aviso        func(titulo, texto string)
 	// Ahora es el reloj de las antigüedades («hace 5 min»).
 	Ahora func() time.Time
 
@@ -266,6 +268,13 @@ func (p *Portada) Abrir(e indice.Elemento) {
 	if a, ok := p.instalada(e.Producto); ok {
 		p.abrirApp(a, e.Enlace())
 		return
+	}
+	if espacio.Incrustada() && p.AbrirSistema != nil {
+		if enlace := e.Enlace(); enlace != "" {
+			if err := p.AbrirSistema(enlace); err == nil {
+				return
+			}
+		}
 	}
 	if e.Ruta != "" && p.Fichero != nil {
 		if err := p.Fichero(e.Ruta); err != nil {

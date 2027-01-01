@@ -82,12 +82,32 @@ public final class Pantalla {
         hilo = new HandlerThread("sytue-pantalla");
         hilo.start();
         Handler manejador = new Handler(hilo.getLooper());
+        final Context appCtx = ctx.getApplicationContext();
         // Android 14 exige el aviso de parada ANTES de crear la pantalla virtual.
         p.registerCallback(new MediaProjection.Callback() {
             @Override
             public void onStop() {
                 synchronized (Pantalla.class) {
+                    if (proyeccion != p) {
+                        return;
+                    }
+                    // No llamar a p.stop() desde dentro de onStop(); soltar el resto y parar el servicio.
+                    proyeccion = null;
+                    if (pantalla != null) {
+                        pantalla.release();
+                        pantalla = null;
+                    }
+                    if (lector != null) {
+                        lector.close();
+                        lector = null;
+                    }
+                    if (hilo != null) {
+                        hilo.quitSafely();
+                        hilo = null;
+                    }
+                    ultimo = null;
                     estado = NEGADO;
+                    appCtx.stopService(new Intent(appCtx, PantallaServicio.class));
                 }
             }
         }, manejador);

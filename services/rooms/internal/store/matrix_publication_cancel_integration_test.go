@@ -25,6 +25,7 @@ func originSignedRequest(t *testing.T, f *authorityFixture, event publication.Or
 }
 
 func TestPublicationCancelCommitsNegativeTombstoneWithoutGuessingAbsence(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	signed := signedPublicationFixture(t, f, "cancel-unseen-reserve")
@@ -60,6 +61,7 @@ func TestPublicationCancelCommitsNegativeTombstoneWithoutGuessingAbsence(t *test
 }
 
 func TestPublicationCancelNeverConvertsSendingOrAcceptedIntoAbsence(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, _ := reservedOriginFixture(t, f, "cancel-inflight")
@@ -81,6 +83,7 @@ func TestPublicationCancelNeverConvertsSendingOrAcceptedIntoAbsence(t *testing.T
 }
 
 func TestPublicationCancelAndOriginAdmissionHaveOneDurableWinner(t *testing.T) {
+	t.Parallel()
 	f := enrolledPublicationFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	event, _ := reservedOriginFixture(t, f, "cancel-origin-race")

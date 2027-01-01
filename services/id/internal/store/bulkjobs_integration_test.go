@@ -19,6 +19,7 @@ import (
 // en el siguiente elemento, y que un trabajo cuya petición murió no se quede
 // diciendo que sigue corriendo.
 func TestTrabajoMasivoSeVeYSePara(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

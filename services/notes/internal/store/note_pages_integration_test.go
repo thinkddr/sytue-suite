@@ -46,6 +46,7 @@ func (g *notePageQueryGate) TraceQueryStart(ctx context.Context, _ *pgx.Conn, qu
 func (*notePageQueryGate) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
 
 func TestNotePageBudgetAndMetadataUseTheSameSnapshotDuringConcurrentWrites(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 10*time.Second)
 	defer cancel()
@@ -105,6 +106,7 @@ func TestNotePageBudgetAndMetadataUseTheSameSnapshotDuringConcurrentWrites(t *te
 }
 
 func TestNoteBytePagesSelectBodiesBeforeMaterializingAndDoNotSkipChangedNotes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), tenantCtx("acme")
 	in := entradaCuaderno("Large", domain.VisPersonal)
@@ -163,6 +165,7 @@ func TestNoteBytePagesSelectBodiesBeforeMaterializingAndDoNotSkipChangedNotes(t 
 }
 
 func TestSmallNotesBatchAndLegacyRemainCompleteWithoutSilentTruncation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), tenantCtx("acme")
 	book, err := st.CreateNotebook(ctx, "ada", entradaCuaderno("Small", domain.VisPersonal))
@@ -198,6 +201,7 @@ func TestSmallNotesBatchAndLegacyRemainCompleteWithoutSilentTruncation(t *testin
 }
 
 func TestNotePageAccountsForLinkedMetadataBeforeFetchingBody(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st, ctx := store.New(h.Pool), tenantCtx("acme")
 	book, err := st.CreateNotebook(ctx, "ada", entradaCuaderno("Metadata", domain.VisPersonal))

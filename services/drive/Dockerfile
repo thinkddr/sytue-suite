@@ -21,7 +21,7 @@ COPY . .
 
 ARG VERSION=dev
 # CGO desactivado -> binario estático apto para distroless/static.
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
     -trimpath \
     -ldflags "-s -w -X git.sytue.eu/sytue/one/services/drive/internal/config.Version=${VERSION}" \
     -o /out/drive ./services/drive/cmd/drive

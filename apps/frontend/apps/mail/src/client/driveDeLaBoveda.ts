@@ -49,7 +49,8 @@ export interface DepsDriveDeLaBoveda {
 
 const DEPS: DepsDriveDeLaBoveda = {
   enBoveda: driveEnBoveda,
-  abrir: (actor, tenant) => abrirDriveCifrado({ actor, tenant }),
+  // El calentamiento de fondo no reanuda el diario de subidas hasta que la persona actúa.
+  abrir: (actor, tenant) => abrirDriveCifrado({ actor, tenant, reanudar: false }),
 };
 
 /** El Drive de la bóveda de UNA cuenta, abierto una sola vez y compartido. */

@@ -209,12 +209,36 @@ func (a *App) titulo(t string) {
 // Volver cierra la presentación —guardando lo que quedara— y enseña la portada, con la
 // lista al día.
 func (a *App) Volver() {
+	ab := a.abierta
 	a.soltar()
 	a.abierta = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.titulo("")
 	a.mostrar(a.portada.Objeto())
 	a.portada.Cargar()
+}
+
+// Desconectar detiene escuchas y autoguardados al desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	if ab := a.abierta; ab != nil {
+		if ab.auto != nil {
+			ab.auto.Parar()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente de la presentación abierta.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	fyne.DoAndWait(func() {
+		if ab := a.abierta; ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+			guardar = a.guardarAntes(ab)
+		}
+	})
+	return id, titulo, guardar
 }
 
 // soltar termina lo que se escribía en la presentación abierta y adelanta su guardado:
@@ -309,59 +333,74 @@ func (a *App) AbrirID(id, titulo string) {
 				ab.ctx.Refrescar()
 				return
 			}
-			ab.doc = ap.Doc
-			if ap.Escribir {
-				ab.ctx.Bloques = &editor.BloquesDoc{
-					Svc: a.portada.Svc, Lanzar: a.lanzar, Idioma: string(a.Idioma), Colocar: ab.ed.InsertarBloque,
-				}
-				ab.ctx.Temas = &editor.TemasDoc{
-					Svc: a.portada.Svc, Lanzar: a.lanzar, DocID: id,
-					Guardar:  func() { a.guardarAhora(ab) },
-					Recargar: func() { a.AbrirID(id, ap.Titulo) },
-				}
-			}
-			if a.Cast != nil {
-				ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir}
-			}
-			ab.ed.Otras = a.otras(ab)
-			ab.ed.Medios = mediosDelDocumento(a.Slides.Docs(), id)
-			if api.CanComment(ap.Rol) {
-				ab.ctx.NuevoComentario = func() { a.preguntarComentario(ab) }
-			}
-			ab.ctx.EnLaWeb = nil
-			if a.EnlaceDoc != nil {
-				enlace := a.EnlaceDoc(id)
-				ab.ctx.EnLaWeb = func() { _ = api.AbrirFuera(fyne.CurrentApp(), enlace) }
-			}
-			// Antes de cargar: el dueño toca lo bloqueado de una presentación protegida.
-			ab.ed.Propietario = ap.Rol == "owner"
-			a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error { return a.guardarModelo(ab, modelo) })
-			if ap.Escribir {
-				ab.ctx.AlRenombrar = func(s string) { a.renombrar(ab, s) }
-			}
-			a.archivo(ab, id, ap.Escribir)
-			if ap.Rol == "owner" {
-				ab.ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
-					a.servicio().Actividad(id, antesDe, listo)
-				}
-			}
-			a.servicio().EngancharGuardarEnDrive(ab.ctx, editor.GuardarEnDrive{
-				Destinos: a.Drive, ID: id,
-				Doc:        guardardrive.Documento{Ancla: ap.Ancla, EsDueno: ap.Rol == "owner", Titulo: ap.Titulo, Kind: api.DocSlides},
-				Antes:      func() func() error { return a.guardarAntes(ab) },
-				Recomponer: ab.ctx.Refrescar,
-				Avisar: func(tono ui.TonoAviso, titulo, texto string) {
-					a.avisos.Notificar(ui.NuevoAviso(tono, titulo, texto))
-				},
-			})
-			// La salida de la franja. Diapos no coedita: el canal se abre solo para oír
-			// que el rol ha cambiado, y entonces se vuelve a abrir la presentación.
-			editor.EngancharPeticionEdicion(ab.ctx, a.portada.Svc, id, ap.Rol, true, ab.ctx.Refrescar, func() {
-				if a.abierta == ab {
-					a.AbrirID(id, ap.Titulo)
-				}
-			})
+			a.configurarAbierta(ab, id, ap)
 		})
+	})
+}
+
+func (a *App) configurarAbierta(ab *abierta, id string, ap Apertura) {
+	ab.doc = ap.Doc
+	if ap.Escribir {
+		ab.ctx.Bloques = &editor.BloquesDoc{
+			Svc: a.portada.Svc, Lanzar: a.lanzar, Idioma: string(a.Idioma), Colocar: ab.ed.InsertarBloque,
+		}
+		ab.ctx.Temas = &editor.TemasDoc{
+			Svc: a.portada.Svc, Lanzar: a.lanzar, DocID: id,
+			Guardar: func() error {
+				fyne.DoAndWait(ab.ed.TerminarEscritura)
+				if ab.auto != nil {
+					return ab.auto.Volcar()
+				}
+				return nil
+			},
+			Recargar: func() {
+				if ab.auto != nil {
+					ab.auto.Parar()
+				}
+				a.AbrirID(id, ap.Titulo)
+			},
+		}
+	}
+	if a.Cast != nil {
+		ab.ed.Cast = &Cast{Cliente: a.Cast.Cliente, DocID: id, Abrir: a.Cast.Abrir}
+	}
+	ab.ed.Otras = a.otras(ab)
+	ab.ed.Medios = mediosDelDocumento(a.Slides.Docs(), id)
+	if api.CanComment(ap.Rol) {
+		ab.ctx.NuevoComentario = func() { a.preguntarComentario(ab) }
+	}
+	ab.ctx.EnLaWeb = nil
+	if a.EnlaceDoc != nil {
+		enlace := a.EnlaceDoc(id)
+		ab.ctx.EnLaWeb = func() { _ = api.AbrirFuera(fyne.CurrentApp(), enlace) }
+	}
+	// Antes de cargar: el dueño toca lo bloqueado de una presentación protegida.
+	ab.ed.Propietario = ap.Rol == "owner"
+	a.poner(ab, ap.Titulo, ap.Contenido, ap.Escribir, func(modelo string) error { return a.guardarModelo(ab, modelo) })
+	if ap.Escribir {
+		ab.ctx.AlRenombrar = func(s string) { a.renombrar(ab, s) }
+	}
+	a.archivo(ab, id, ap.Escribir)
+	if ap.Rol == "owner" {
+		ab.ctx.Actividad = func(antesDe int64, listo func(api.PaginaActividad, error)) {
+			a.servicio().Actividad(id, antesDe, listo)
+		}
+	}
+	a.servicio().EngancharGuardarEnDrive(ab.ctx, editor.GuardarEnDrive{
+		Destinos: a.Drive, ID: id,
+		Doc:        guardardrive.Documento{Ancla: ap.Ancla, EsDueno: ap.Rol == "owner", Titulo: ap.Titulo, Kind: api.DocSlides},
+		Antes:      func() func() error { return a.guardarAntes(ab) },
+		Recomponer: ab.ctx.Refrescar,
+		Avisar: func(tono ui.TonoAviso, titulo, texto string) {
+			a.avisos.Notificar(ui.NuevoAviso(tono, titulo, texto))
+		},
+	})
+	// La salida de la franja. Diapos no coedita: el canal se abre solo para oír
+	// que el rol ha cambiado, y entonces se vuelve a abrir la presentación.
+	editor.EngancharPeticionEdicion(ab.ctx, a.portada.Svc, id, ap.Rol, true, ab.ctx.Refrescar, func() {
+		if a.abierta == ab {
+			a.AbrirID(id, ap.Titulo)
+		}
 	})
 }
 

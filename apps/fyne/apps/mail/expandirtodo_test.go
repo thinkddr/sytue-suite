@@ -61,7 +61,7 @@ func TestExpandirTodoYPlegarTodo(t *testing.T) {
 	if r.plegar.Texto != tr.T("reader.collapseAll", nil) {
 		t.Errorf("con todas abiertas el botón dice %q", r.plegar.Texto)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-expandir-todo")
+	capturarCanvas(t, w, "mail-escritorio-expandir-todo")
 
 	test.Tap(r.plegar)
 	if !slices.Equal(abiertas(), []bool{false, false}) {

@@ -13,6 +13,7 @@ const conGuiones = `<div data-sytue-page="" data-width="794" data-height="1123" 
 // Que las palabras se dividan, el párrafo que no, el idioma del documento y los dos guiones especiales van a
 // los ficheros y vuelven.
 func TestLosGuionesVanYVuelven(t *testing.T) {
+	t.Parallel()
 	const cuerpo = `<p>El uno</p><p style="hyphens:manual">El dos</p><h2 style="hyphens:manual">Tres</h2><p>im` + "\u00ad" + `portante y franco` + "\u2011" + `alemán</p>` +
 		`<table><tbody><tr><td><p style="hyphens:manual">celda</p></td></tr></tbody></table>`
 	for f, escribe := range map[BlobFormat]map[string][]string{
@@ -54,6 +55,7 @@ func TestLosGuionesVanYVuelven(t *testing.T) {
 
 // Un fichero de Word dice el idioma en el estilo del texto corriente o para todos, y un `off` es que no.
 func TestLosGuionesDeWord(t *testing.T) {
+	t.Parallel()
 	estilos := func(todos, normal string) string {
 		return `<w:styles ` + wNS + `><w:docDefaults><w:rPrDefault><w:rPr>` + todos + `</w:rPr></w:rPrDefault></w:docDefaults>` +
 			`<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:rPr>` + normal + `</w:rPr></w:style></w:styles>`
@@ -77,6 +79,7 @@ func TestLosGuionesDeWord(t *testing.T) {
 
 // En el PDF se dividen con el idioma del documento, menos el párrafo que no y el tramo que va en otro.
 func TestLosGuionesDelPDF(t *testing.T) {
+	t.Parallel()
 	doc := parseHTMLDoc(conGuiones+`<p>uno <span lang="fr">deux</span></p><p style="hyphens:manual">dos</p>`, true)
 	p := &pintorDocus{doc: &doc, guiones: doc.hojas[0].papel().idioma}
 	var got []string

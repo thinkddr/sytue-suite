@@ -37,6 +37,7 @@ func graficoEn(id, tipo string, x, y float64) sheetChart {
 // TestLosGraficosSalenEnElPapel: cada uno en su sitio, con su título, sus ejes y su leyenda, y
 // una hoja que solo tiene gráficos también se imprime.
 func TestLosGraficosSalenEnElPapel(t *testing.T) {
+	t.Parallel()
 	sd := hojaConDatos()
 	g := graficoEn("g", "bar", 40+4*110, 28)
 	g.Title, g.XTitle, g.Labels = "Ventas por zona", "Meses del año", true
@@ -72,6 +73,7 @@ func TestLosGraficosSalenEnElPapel(t *testing.T) {
 
 // TestUnGraficoEntreDosPaginas sale recortado en las dos, y se dice una vez.
 func TestUnGraficoEntreDosPaginas(t *testing.T) {
+	t.Parallel()
 	sd := tablaLarga(60, 3)
 	g := graficoEn("g", "bar", 40, 28+28*30)
 	g.Range, g.Title = "A1:C9", "Partido"
@@ -91,6 +93,7 @@ func TestUnGraficoEntreDosPaginas(t *testing.T) {
 
 // TestUnGraficoDinamicoEnElPapel pinta los datos de su tabla dinámica, no su total.
 func TestUnGraficoDinamicoEnElPapel(t *testing.T) {
+	t.Parallel()
 	g := graficoEn("g", "bar", 40, 28+28*6)
 	g.Range, g.Pivot = "A1:B4", "Resumen"
 	var dinamica pivotSpec
@@ -109,6 +112,7 @@ func TestUnGraficoDinamicoEnElPapel(t *testing.T) {
 
 // TestCapturaDeGraficos imprime todos los tipos, para mirarlos.
 func TestCapturaDeGraficos(t *testing.T) {
+	t.Parallel()
 	sd := hojaConDatos()
 	i := 0
 	for _, tipo := range aspecto.TiposGrafico {
@@ -164,6 +168,7 @@ func fotoDePrueba(t *testing.T, hueca bool) string {
 // TestLasFigurasSalenEnElPapel: por debajo de los gráficos, con su texto como texto, y la imagen
 // sin texto alternativo, contada.
 func TestLasFigurasSalenEnElPapel(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(t, false)
 	sd := hojaConDatos()
 	sd.Figures = []sheetFigure{
@@ -202,6 +207,7 @@ func TestLasFigurasSalenEnElPapel(t *testing.T) {
 
 // TestCapturaDeFiguras imprime cada forma y cada cosa que se le hace a una imagen, para mirarlo.
 func TestCapturaDeFiguras(t *testing.T) {
+	t.Parallel()
 	foto, disco, media := fotoDePrueba(t, false), fotoDePrueba(t, true), 0.4
 	sd := sheetData{Name: "Figuras", Cells: map[string]string{"A1": "Debajo", "H50": "fin"}}
 	pon := func(i int, f sheetFigure) {

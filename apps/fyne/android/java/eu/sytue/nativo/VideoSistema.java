@@ -557,8 +557,11 @@ public final class VideoSistema {
             filas = Math.max(filas, alto);
             int x0 = entero(f, "crop-left", 0), y0 = entero(f, "crop-top", 0);
             int w = entero(f, "crop-right", ancho - 1) - x0 + 1, h = entero(f, "crop-bottom", alto - 1) - y0 + 1;
-            // El búfer empieza donde están los datos (su posición es info.offset).
-            int base = b.position();
+            // Usar info.offset directamente: algunos MediaCodec dejan b.position() en 0.
+            int base = info.offset >= 0 ? info.offset : b.position();
+            if (base < 0 || base + info.size > b.capacity()) {
+                return false;
+            }
             Plano y = new Plano(b, base, paso, 1);
             Plano u, v;
             if (color == MediaCodecInfo.CodecCapabilities.COLOR_FormatYUV420Planar) {

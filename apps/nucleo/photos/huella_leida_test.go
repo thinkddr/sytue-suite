@@ -20,6 +20,7 @@ import (
 // VISTO EN ROJO quitando de SigueSiendo, una a una, la comparación del tamaño, la de la
 // fecha y EsHuella, y con huellaDeFichero sin mirar la conocida (leía entero siempre).
 func TestHuellaDeSoloSeFiaDeLaDelMismoFichero(t *testing.T) {
+	t.Parallel()
 	ruta := filepath.Join(t.TempDir(), "cumple.mp4")
 	if err := os.WriteFile(ruta, []byte("un vídeo de gigas"), 0o600); err != nil {
 		t.Fatal(err)

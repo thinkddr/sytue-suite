@@ -206,6 +206,10 @@ func EsCierre(k *fyne.KeyEvent) bool {
 // la app tuviera. Se llama al abrir una capa o el cajón: una app que vuelva a llamar a
 // `SetOnTypedKey` después queda envuelta en la siguiente apertura.
 func asegurarTeclas(c fyne.Canvas) {
+	c = lienzoReal(c)
+	if c == nil {
+		return
+	}
 	previa := c.OnTypedKey()
 	if previa != nil && reflect.ValueOf(previa).Pointer() == punteroTeclas {
 		return

@@ -17,6 +17,7 @@ import (
 // Un check de conexión correcto no basta: la configuración debe guardarse en el
 // esquema real sin inventar buckets ni endpoints para los proveedores OAuth.
 func TestCadaProveedorGuardaSoloLosCamposQueNecesita(t *testing.T) {
+	t.Parallel()
 	st := store.New(pgtest.New(t, db.Migrations, db.MigrationsDir).Pool)
 	for _, cfg := range []store.ExternalStorage{
 		{Kind: "gdrive", InstanceID: "google-consent"},
@@ -45,6 +46,7 @@ func TestCadaProveedorGuardaSoloLosCamposQueNecesita(t *testing.T) {
 
 // La ampliación no elimina las garantías de S3 ni permite OAuth sin una cuenta.
 func TestElEsquemaSigueRechazandoConfiguracionesIncompletas(t *testing.T) {
+	t.Parallel()
 	st := store.New(pgtest.New(t, db.Migrations, db.MigrationsDir).Pool)
 	for name, cfg := range map[string]store.ExternalStorage{
 		"s3-sin-endpoint":  {Kind: "s3", Bucket: "files"},

@@ -37,6 +37,7 @@ func pivotesDe(t *testing.T, modelo string) []pivotSpec {
 // TestUnaEscalaDeTiempoSaleComoLaDeExcel: la de un campo de fechas de una dinámica, con las
 // partes de [MS-XLSX]; las otras, solo en la extensión de Sytue.
 func TestUnaEscalaDeTiempoSaleComoLaDeExcel(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroConEscalas))
 	if err != nil {
 		t.Fatal(err)
@@ -92,6 +93,7 @@ func TestUnaEscalaDeTiempoSaleComoLaDeExcel(t *testing.T) {
 // unidad, su sitio y su tramo; con la extensión de Sytue, todas, idénticas y con su marca de
 // forma; y en .ods, además, el origen de la dinámica va filtrado para Calc.
 func TestUnaEscalaDeTiempoVaYVuelve(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroConEscalas))
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +147,7 @@ func TestUnaEscalaDeTiempoVaYVuelve(t *testing.T) {
 // TestElTramoDeUnaDinamicaDeExcel: una dinámica hecha en Excel (sin la extensión) trae el tramo
 // de su filtro de fechas, y las claves de los elementos ocultos que son fechas.
 func TestElTramoDeUnaDinamicaDeExcel(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroConEscalas))
 	if err != nil {
 		t.Fatal(err)
@@ -180,6 +183,7 @@ func TestElTramoDeUnaDinamicaDeExcel(t *testing.T) {
 // TestUnTramoSobreLoQueNoSonFechas: Excel no filtra por fechas una columna que lleva otras cosas,
 // así que salen ocultos los elementos de fuera.
 func TestUnTramoSobreLoQueNoSonFechas(t *testing.T) {
+	t.Parallel()
 	libro := strings.Replace(libroConEscalas, `"A4":"46340"`, `"A4":"pendiente"`, 1)
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libro))
 	if err != nil {

@@ -112,7 +112,7 @@ func TestElCarrilPliegaYReordenaPorSecciones(t *testing.T) {
 	if len(hs) != 2 || len(miniaturas(w)) != 4 || !strings.HasPrefix(hs[1].AccessibilityLabel(), "Datos, 2. ") {
 		t.Fatalf("%d cabeceras y %d miniaturas", len(hs), len(miniaturas(w)))
 	}
-	guarda(t, "secciones.png", w.Canvas().Capture())
+	guardaLienzo(t, "secciones.png", w.Canvas())
 
 	// Plegar esconde las suyas, también con la activa dentro; ir a una de ellas la despliega.
 	test.Tap(hs[0])
@@ -147,7 +147,7 @@ func TestElCarrilPliegaYReordenaPorSecciones(t *testing.T) {
 	if h := cabeceras()[1]; !e.carril.tira || h.Size() != fyne.NewSize(anchoSeccionTira, MedidaMiniatura(e.Modelo()).Height) {
 		t.Errorf("en la tira (%v) la cabecera mide %v", e.carril.tira, h.Size())
 	}
-	guarda(t, "secciones-movil.png", w.Canvas().Capture())
+	guardaLienzo(t, "secciones-movil.png", w.Canvas())
 }
 
 func TestLasSeccionesNoTocanUnaDiapositivaBloqueada(t *testing.T) {

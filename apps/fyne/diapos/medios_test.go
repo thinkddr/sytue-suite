@@ -97,7 +97,7 @@ func TestElPanelDeMediosInsertaComoLaWeb(t *testing.T) {
 	if r := test.WidgetRenderer(opciones[1]).(*opcionMedioRenderer); len(r.caja.Objetos()) != 2 {
 		t.Error("la caja de «Audio» nació sin borde: `ui.Caja` solo pinta el que trae al nacer")
 	}
-	guarda(t, "medio.png", w.Canvas().Capture())
+	guardaLienzo(t, "medio.png", w.Canvas())
 	url.PonerTexto("radio.ejemplo.es/programa.mp3")
 	if insertar.Inerte || !opciones[1].activa {
 		t.Error("con una .mp3, «Insertar URL» se enciende y el tipo pasa a «Audio»")
@@ -225,7 +225,7 @@ func TestRecortarUnMedioDesdeSuPanel(t *testing.T) {
 		t.Fatalf("no está el campo %q", rotulo)
 		return nil
 	}
-	guarda(t, "recortar-medio.png", w.Canvas().Capture())
+	guardaLienzo(t, "recortar-medio.png", w.Canvas())
 	for rotulo, valor := range map[string]string{"Quitar del principio (s)": "1,5", "Quitar del final (s)": "2.25"} {
 		c := campo(rotulo)
 		w.Canvas().Focus(c)

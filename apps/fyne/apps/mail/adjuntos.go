@@ -106,7 +106,7 @@ func VisiblesEnHTML(as []eml.Adjunto, htmlCuerpo string) []AdjuntoVisible {
 		if EsFirmaDeSobre(a) || EsInformeDeEntrega(a) {
 			continue
 		}
-		if htmlMin != "" && a.Inline && a.CID != "" {
+		if htmlMin != "" && a.CID != "" {
 			cid := strings.ToLower(strings.Trim(strings.TrimSpace(a.CID), "<>"))
 			if cid != "" && strings.Contains(htmlMin, "cid:"+cid) {
 				continue

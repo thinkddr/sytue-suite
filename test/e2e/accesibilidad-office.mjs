@@ -517,10 +517,14 @@ const EXENCIONES = [
 const exentosVistos = new Set();
 const vistos = new Set(); // regla + sitio ya contados en este contexto: una pestaña más no es otro hallazgo
 
-async function pasarAxe(page, ctx, producto, etiqueta) {
+async function pasarAxe(page, ctx, producto, etiqueta, alcance = null) {
   let res;
   try {
-    res = await new AxeBuilder({ page }).withTags(ETIQUETAS_AXE).analyze();
+    let builder = new AxeBuilder({ page }).withTags(ETIQUETAS_AXE);
+    if (alcance?.length) {
+      for (const sel of alcance) builder = builder.include(sel);
+    }
+    res = await builder.analyze();
   } catch (e) {
     falla(
       "axe",
@@ -1013,25 +1017,31 @@ async function pruebaDeErrorDeGuardado(page, ctx, producto) {
 const navegador = await chromium.launch();
 
 // Calentamiento: la primera carga de `astro dev` compila y optimiza dependencias.
-{
-  const p = await navegador.newPage();
-  for (const prod of PRODUCTOS) {
+// Calentar todos los productos en paralelo para que Vite compile y optimice todas las
+// dependencias perezosas (p. ej. parse5 en editores) antes de arrancar la auditoría.
+await Promise.all(
+  PRODUCTOS.map(async (prod) => {
+    const p = await navegador.newPage();
     if (prod.kind === "pdf" || prod.kind === "portada") await simularPdf(p);
     else await simularEditor(p, prod.kind);
     await p.goto(urlDe(prod), { timeout: 240000 }).catch(() => undefined);
     await esperarEditor(p, prod).catch(() => undefined);
-    await p.unrouteAll({ behavior: "ignoreErrors" });
-  }
-  await p.close();
-}
+    await p.close();
+  }),
+);
 
-// Los productos en paralelo: son independientes y cada combinación usa su propio contexto.
-// En serie, cuatro productos × seis combinaciones × ~10 pasadas de axe pasan de la hora.
-await Promise.all(
-  PRODUCTOS.map(async (prod) => {
-    for (const esquema of ESQUEMAS) {
-      for (const { w, h, movil } of ANCHOS) {
+const SOLO_CAPTURAS_ERROR = process.env.ACC_SOLO_CAPTURAS_ERROR === "1";
+const CONCURRENCIA = Math.max(1, Number(process.env.ACC_CONCURRENCIA) || 4);
+
+// Pool compartido de tareas (producto × escenario): cuando terminan CertiPDF y portada,
+// sus trabajadores absorben zoom200 y cabecera-llena de Docus, Calcus y Diapos.
+const tareas = [];
+for (const prod of PRODUCTOS) {
+  for (const esquema of ESQUEMAS) {
+    for (const { w, h, movil } of ANCHOS) {
+      tareas.push(async () => {
         const id = `${prod.id}-${esquema}-${w}`;
+        const fallosAntes = fallos.length;
         const ctxB = await navegador.newContext({
           viewport: { width: w, height: h },
           hasTouch: movil,
@@ -1059,7 +1069,7 @@ await Promise.all(
             .screenshot({ path: `${OUT}/${id}-error.png` })
             .catch(() => undefined);
           await ctxB.close();
-          continue;
+          return;
         }
 
         // 0. El documento no desborda en horizontal.
@@ -1070,18 +1080,27 @@ await Promise.all(
         if (doc.sw > doc.iw)
           falla("zoom", id, `el documento desborda: ${doc.sw} > ${doc.iw}`);
 
-        // 1. axe sobre la página y con cada pestaña de la cinta.
+        // 1. axe sobre la página completa y sobre cada pestaña adicional de la cinta.
+        // La pestaña inicial ya se ha medido dentro del análisis de página completa; cambiar
+        // de pestaña solo muta la cinta (`#ribbon-tabpanel` y `[role="tablist"]`), así que
+        // acotar axe a la cinta en el resto mantiene toda la cobertura en ~1/5 del tiempo.
         await abrirHerramientas(page);
         await pasarAxe(page, id, prod, "página");
         if (prod.kind !== "pdf" && prod.kind !== "portada") {
           const tabs = page.locator('[role="tab"]:visible');
           const n = await tabs.count();
           for (let i = 0; i < n; i++) {
+            const yaActiva =
+              (await tabs.nth(i).getAttribute("aria-selected")) === "true";
+            if (i === 0 && yaActiva) continue;
             const nombre = (await tabs.nth(i).innerText()).trim();
             await tabs.nth(i).click();
             await abrirHerramientas(page);
             await page.waitForTimeout(120);
-            await pasarAxe(page, id, prod, `pestaña «${nombre}»`);
+            await pasarAxe(page, id, prod, `pestaña «${nombre}»`, [
+              "#ribbon-tabpanel",
+              '[role="tablist"]',
+            ]);
           }
           if (n > 0) await tabs.first().click();
         }
@@ -1129,16 +1148,20 @@ await Promise.all(
             id,
             `errores de página: ${errores.slice(0, 2).join(" | ")}`,
           );
-        await page.screenshot({ path: `${OUT}/${id}.png` });
+        if (!SOLO_CAPTURAS_ERROR || fallos.length > fallosAntes)
+          await page.screenshot({ path: `${OUT}/${id}.png` });
         await ctxB.close();
-      }
+      });
     }
+  }
 
-    // 5. Zoom al 200 %: a 1280 de ventana, 640 px CSS (y la mitad de alto). Se mide también
-    //    a 400 % (320 px), que es el listón de reflujo de WCAG 1.4.10, cubierto por el ancho
-    //    de 320 de arriba.
-    for (const esquema of ESQUEMAS) {
+  // 5. Zoom al 200 %: a 1280 de ventana, 640 px CSS (y la mitad de alto). Se mide también
+  //    a 400 % (320 px), que es el listón de reflujo de WCAG 1.4.10, cubierto por el ancho
+  //    de 320 de arriba.
+  for (const esquema of ESQUEMAS) {
+    tareas.push(async () => {
       const id = `${prod.id}-${esquema}-zoom200`;
+      const fallosAntes = fallos.length;
       const ctxB = await navegador.newContext({
         viewport: { width: 640, height: 400 },
         colorScheme: esquema,
@@ -1158,7 +1181,7 @@ await Promise.all(
           `la página no pinta a 640 px: ${String(e.message).slice(0, 120)}`,
         );
         await ctxB.close();
-        continue;
+        return;
       }
       const doc = await page.evaluate(() => ({
         sw: document.documentElement.scrollWidth,
@@ -1172,18 +1195,22 @@ await Promise.all(
         );
       else ok(id, "sin desbordamiento horizontal al 200 %");
       await pasarAxe(page, id, prod, "zoom 200 %");
-      await page.screenshot({ path: `${OUT}/${id}.png` });
+      if (!SOLO_CAPTURAS_ERROR || fallos.length > fallosAntes)
+        await page.screenshot({ path: `${OUT}/${id}.png` });
       await ctxB.close();
-    }
+    });
+  }
 
-    // 6. La cabecera llena.
-    if (prod.kind === "pdf" || prod.kind === "portada") return;
-    for (const [w, h] of [
-      [768, 1024],
-      [1024, 768],
-      [1280, 800],
-    ]) {
+  // 6. La cabecera llena.
+  if (prod.kind === "pdf" || prod.kind === "portada") continue;
+  for (const [w, h] of [
+    [768, 1024],
+    [1024, 768],
+    [1280, 800],
+  ]) {
+    tareas.push(async () => {
       const id = `${prod.id}-cabecera-llena-${w}`;
+      const fallosAntes = fallos.length;
       const ctxB = await navegador.newContext({
         viewport: { width: w, height: h },
         hasTouch: true,
@@ -1224,13 +1251,31 @@ await Promise.all(
           `la cabecera llena no se pinta: ${String(e.message).slice(0, 120)}`,
         );
       }
-      await page.screenshot({ path: `${OUT}/${id}.png` });
+      if (!SOLO_CAPTURAS_ERROR || fallos.length > fallosAntes)
+        await page.screenshot({ path: `${OUT}/${id}.png` });
       await ctxB.close();
+    });
+  }
+}
+
+let siguienteTarea = 0;
+await Promise.all(
+  Array.from({ length: Math.min(CONCURRENCIA, tareas.length) }, async () => {
+    while (siguienteTarea < tareas.length) {
+      await tareas[siguienteTarea++]();
     }
   }),
 );
 
-await pruebasDeInicio(navegador, { BASE, OUT, SOLO, IDIOMA, falla, ok });
+await pruebasDeInicio(navegador, {
+  BASE,
+  OUT,
+  SOLO,
+  IDIOMA,
+  falla,
+  ok,
+  soloCapturasError: SOLO_CAPTURAS_ERROR,
+});
 await navegador.close();
 
 const listaMenores = [...menores.entries()].map(([k, v]) => ({

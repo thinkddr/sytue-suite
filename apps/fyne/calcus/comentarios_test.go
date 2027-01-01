@@ -250,7 +250,7 @@ func TestLaMarcaDeComentarioEnseñaElPrimeroAlPasarElPuntero(t *testing.T) {
 	if p.Position() != fyne.NewPos(vw.x(1), vw.y(1)) || p.Size().Height != 0 || p.Size().Width != vw.ancho(1) {
 		t.Errorf("la pista está en %v %v", p.Position(), p.Size())
 	}
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 
 	// Una celda sin marca la cierra; volver a B2 la pone otra vez; pulsar la cierra.
 	test.MoveMouse(w.Canvas(), fyne.NewPos(vw.x(3)+10, vw.y(3)+5))

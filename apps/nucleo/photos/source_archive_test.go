@@ -49,6 +49,7 @@ func archiveFixtureNext(n int) func() (sourceArchiveEntry, bool, error) {
 }
 
 func TestSourceArchiveStreamsAbove32MiBIntoExistingEncryptedStaging(t *testing.T) {
+	t.Parallel()
 	const entries = 220000
 	header := archiveFixtureHeader(t, entries)
 	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
@@ -115,6 +116,7 @@ func TestSourceArchiveStreamsAbove32MiBIntoExistingEncryptedStaging(t *testing.T
 }
 
 func TestSourceArchiveRejectsIncompleteOrChangedInventory(t *testing.T) {
+	t.Parallel()
 	header := archiveFixtureHeader(t, 3)
 	var data bytes.Buffer
 	if err := encodeSourceArchive(t.Context(), &data, header, archiveFixtureNext(3)); err != nil {

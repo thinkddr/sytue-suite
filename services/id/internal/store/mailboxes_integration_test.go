@@ -50,6 +50,7 @@ func usuarioConNombre(ctx context.Context, t *testing.T, st *store.Store, email,
 // más silenciosamente rompe: sin desempate, la segunda alta o falla o —peor— se
 // queda con la dirección de la primera y le roba el correo.
 func TestBuzonPorDefectoYHomonimos(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -93,6 +94,7 @@ func TestBuzonPorDefectoYHomonimos(t *testing.T) {
 // patrón; y si está cogida, el alta NO se cae — cae al patrón. Dejar a alguien sin
 // cuenta porque su dirección preferida estaba pillada sería el peor de los males.
 func TestBuzonPersonalizado(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -121,6 +123,7 @@ func TestBuzonPersonalizado(t *testing.T) {
 // organizaciones distintas no pueden reclamar la misma dirección, porque el MX
 // resuelve por dirección y no sabría a cuál de las dos entregar.
 func TestBuzonAislamientoEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	acme := orgConBuzones(ctx, t, st, "acme")
@@ -161,6 +164,7 @@ func TestBuzonAislamientoEntreOrganizaciones(t *testing.T) {
 // resuelve con un solo índice: si buzones y alias vivieran en tablas distintas, el
 // choque se colaría por la rendija entre las dos comprobaciones.
 func TestAliasChocaConBuzonExistente(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -194,6 +198,7 @@ func TestAliasChocaConBuzonExistente(t *testing.T) {
 // la anterior —incluidos remitentes automáticos que nadie recuerda— empezaría a
 // recibir rebotes sin que la organización se enterara.
 func TestCambiarDireccionConservaLaAnterior(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -244,6 +249,7 @@ func TestCambiarDireccionConservaLaAnterior(t *testing.T) {
 // liberase antes, se podría reasignar a otra persona y el reconciliador borraría
 // después el alias del nuevo dueño, dejándolo sin recibir sin que nadie lo tocara.
 func TestQuitarAliasEsperaARetirarloDeMail(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -309,6 +315,7 @@ func TestQuitarAliasEsperaARetirarloDeMail(t *testing.T) {
 // dirección. Un buzón en un dominio que no servimos es peor que no tener buzón:
 // parece que funciona y no recibe nada.
 func TestSinDominioDeSuiteNoSeAsignaBuzon(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org := orgConBuzones(ctx, t, st, "acme") // sin SetSuiteDomain
 
@@ -364,6 +371,7 @@ func contiene(lista []string, quiero string) bool {
 // media suite dejase de entregar sin que nadie hubiera tocado nada, y el fallo no
 // aparecería hasta que alguien echase de menos un aviso que nunca llegó.
 func TestConDominioPropioSigueHabiendoDireccionDeLaSuite(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -404,6 +412,7 @@ func TestConDominioPropioSigueHabiendoDireccionDeLaSuite(t *testing.T) {
 // hace nada visible. Y sin conservar la anterior, todo lo que hubiera apuntado a
 // esa dirección dejaría de entregar el mismo día.
 func TestVerificarElDominioMudaAQuienYaEstaba(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")
@@ -454,6 +463,7 @@ func TestVerificarElDominioMudaAQuienYaEstaba(t *testing.T) {
 // cuentas personales y la propia Sytue— «admin@» sería phishing con nuestra
 // firma y se rechaza; en el subdominio de una organización es asunto suyo.
 func TestAliasReservadoSoloEnElDominioRaiz(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 
@@ -484,6 +494,7 @@ func TestAliasReservadoSoloEnElDominioRaiz(t *testing.T) {
 // El claim `mailboxes` (ADR 0053): las direcciones principales de la persona en TODAS
 // sus organizaciones activas, y ninguna de una organización de la que ya no es miembro.
 func TestBuzonesDeLaPersonaSoloDeSusOrganizaciones(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	acme, globex := orgConBuzones(ctx, t, st, "acme"), orgConBuzones(ctx, t, st, "globex")
@@ -515,6 +526,7 @@ func TestBuzonesDeLaPersonaSoloDeSusOrganizaciones(t *testing.T) {
 // de acceso de nadie. Es lo que decide si el enlace de «olvidé mi contraseña» se
 // puede leer sin haber entrado (ADR 0041). Las respuestas salen en el orden pedido.
 func TestEnSytueMail(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	st.SetSuiteDomain("sytue.eu")
 	org := orgConBuzones(ctx, t, st, "acme")

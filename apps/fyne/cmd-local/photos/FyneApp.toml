@@ -17,7 +17,7 @@ Website = "https://sytue.eu"
 [Development]
   esquema = "sytueoffice-photos"
   bundle = "office"
-  extensiones = "jpg,jpeg,png,gif"
+  extensiones = "jpg,jpeg,png,gif,webp,avif,bmp,heic,heif,tiff,tif,mp4,mov,m4v,3gp,webm,mkv,avi"
   ficheros = "si"
   # Guarda en la galería del sistema lo que se exporta (apps/nucleo/carrete).
   fototeca = "si"

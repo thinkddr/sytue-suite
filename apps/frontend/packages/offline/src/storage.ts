@@ -606,6 +606,47 @@ export async function readOfflineValue<T>(
   return record.value;
 }
 
+export async function readOfflineValues<T>(
+  ownerId: string,
+  namespace: string,
+  ids: readonly string[],
+): Promise<Array<T | null>> {
+  if (ids.length === 0) return [];
+  const readEpoch = epoch;
+  checkOfflineEpoch(readEpoch);
+  const db = await openDatabase();
+  checkOfflineEpoch(readEpoch);
+  const transaction = db.transaction(RECORDS, 'readonly');
+  const store = transaction.objectStore(RECORDS);
+  const requests = ids.map(
+    (id) =>
+      requestResult(store.get(recordKey(ownerId, namespace, id))) as Promise<
+        StoredOfflineRow<T> | undefined
+      >,
+  );
+  const rows = await Promise.all(requests);
+  checkOfflineEpoch(readEpoch);
+  const out = new Array<T | null>(rows.length);
+  for (let i = 0; i < rows.length; i++) {
+    const row = rows[i];
+    if (!row) {
+      out[i] = null;
+      continue;
+    }
+    const id = ids[i]!;
+    const { record, legacy } = await openRow(row, ownerId, namespace, id);
+    checkOfflineEpoch(readEpoch);
+    if (legacy) {
+      await putSealedRow(ownerId, namespace, id, record.value, record.updatedAt, readEpoch).catch(
+        () => undefined,
+      );
+    }
+    checkOfflineEpoch(readEpoch);
+    out[i] = record.value;
+  }
+  return out;
+}
+
 export async function writeOfflineValue<T>(
   ownerId: string,
   namespace: string,

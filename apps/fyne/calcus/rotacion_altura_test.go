@@ -54,7 +54,7 @@ func TestLaRotacionDeCalcusConPocaAlturaEnseñaDosFilasYLasCabeceras(t *testing.
 				t.Fatal(err)
 			}
 			t.Setenv("SYTUE_CAPTURA", filepath.Join(dir, fmt.Sprintf("native-rotacion-calcus-area-segura-%gx%g.png", tam.Width, tam.Height)))
-			guarda(t, w.Canvas().Capture())
+			guardaLienzo(t, w.Canvas())
 		}
 	}
 }

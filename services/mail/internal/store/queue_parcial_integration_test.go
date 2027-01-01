@@ -23,6 +23,7 @@ import (
 // solo con los aplazados, también si al rendirse rebota; y sin decir quiénes
 // quedan, se queda con los que tenía.
 func TestMarkDeferredSeQuedaSoloConLosPendientes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

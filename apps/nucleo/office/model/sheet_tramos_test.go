@@ -15,6 +15,7 @@ import (
 // La letra de una parte del texto de una celda va a Excel y a Calc y vuelve igual, también dentro de una
 // celda que ya tiene la suya.
 func TestTramosDeCeldaIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	celdas := map[string]string{
 		"A1": `uno <b>dos</b> <span style="color: #FF0000;">rojo</span>`,
 		"A2": `<b>uno</b> dos <b><i>tres</i></b>`,
@@ -60,6 +61,7 @@ func TestTramosDeCeldaIdaYVuelta(t *testing.T) {
 
 // Las cadenas de Excel: un tramo sin letra lleva la de su celda, y lo que llevan todos es de la celda.
 func TestTramosDeUnaCadenaDeExcel(t *testing.T) {
+	t.Parallel()
 	e := parseXlsxStyles([]byte(`<styleSheet><fonts><font><sz val="11"/><name val="Calibri"/></font>`+
 		`<font><b/><u/><sz val="11"/><color rgb="FFFF0000"/><name val="Calibri"/></font></fonts>`+
 		`<cellXfs><xf fontId="0"/><xf fontId="1"/></cellXfs></styleSheet>`), nil)
@@ -82,6 +84,7 @@ func TestTramosDeUnaCadenaDeExcel(t *testing.T) {
 // En el PDF y en la descarga HTML, cada trozo va con su letra; lo que no es el texto de la celda, con
 // la de la celda.
 func TestTramosDeCeldaEnPDFYHTML(t *testing.T) {
+	t.Parallel()
 	c := pdfdoc.CeldaRejilla{Fragmento: pdfdoc.Fragmento{Texto: "uno dos", Negrita: true, Color: "00FF00"}}
 	ts := tramosImpresos(`uno <i><span style="color: #FF0000; font-family: Georgia; font-size: 20pt;">dos</span></i>`, &c, 0.5)
 	if len(ts) != 2 || !ts[0].Negrita || ts[0].Color != "00FF00" || !ts[1].Negrita || !ts[1].Cursiva || ts[1].Color != "FF0000" ||

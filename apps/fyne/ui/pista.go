@@ -338,12 +338,18 @@ func (r *pistaRenderer) fundirEntrada() {
 	}
 	grupo := container.NewWithoutLayout(objs...)
 	grupo.Resize(tam)
-	img := canvas.NewImageFromImage(instantanea(grupo, c.Scale()))
+	var img *canvas.Image
+	_, sinVentana := c.(interface{ SetScale(float32) })
+	if sinVentana {
+		img = &canvas.Image{FillMode: canvas.ImageFillStretch}
+	} else {
+		img = canvas.NewImageFromImage(instantanea(grupo, c.Scale()))
+		img.FillMode = canvas.ImageFillStretch
+	}
 	for _, o := range objs {
 		o.Move(o.Position().Add(ini))
 		o.Hide()
 	}
-	img.FillMode = canvas.ImageFillStretch
 	img.Move(ini)
 	img.Resize(tam)
 	img.Translucency = 1
@@ -367,6 +373,18 @@ func (r *pistaRenderer) fundirEntrada() {
 	})
 	a.Curve = CurvaEstandar
 	a.Start()
+	if sinVentana && r.fundido != nil {
+		for _, o := range objs {
+			o.Move(o.Position().Subtract(ini))
+			o.Show()
+		}
+		img.Image = instantanea(grupo, c.Scale())
+		for _, o := range objs {
+			o.Move(o.Position().Add(ini))
+			o.Hide()
+		}
+		canvas.Refresh(img)
+	}
 }
 
 // rehacer arma los objetos: el control, la sombra, la burbuja, una línea de texto por

@@ -33,6 +33,7 @@ import (
 	enlocal "git.sytue.eu/sytue/one/apps/fyne/local/apps/photos"
 	"git.sytue.eu/sytue/one/apps/fyne/sesion"
 	"git.sytue.eu/sytue/one/apps/fyne/soltar"
+	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 )
 
@@ -66,7 +67,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 	}
 	host.alFrente = c.Activa
 	s.RutaPropiaDe(c.Producto, func(u *url.URL) bool {
-		return photos.TokenDeEnlace(u) != "" || photos.AlbumDeEnlace(u) != "" || photos.AlbumPropioDeEnlace(u) != ""
+		return photos.TokenDeEnlace(u) != "" || photos.AlbumDeEnlace(u) != "" || photos.AlbumPropioDeEnlace(u) != "" || api.LeerAccion("photos", u) == "upload"
 	})
 	// Un álbum (también la fila de un widget) o «Añadir fotos» del widget; si llega
 	// con la app arrancando, al montar la galería.
@@ -87,13 +88,17 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			current.app.AlVolver()
 		}
 	})
-	return &conjunto.Montada{
+	montada := &conjunto.Montada{
 		Objeto: host.slot,
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la fototeca, ni se
 		// toca la galería del sistema.
 		Arrancar: host.photos.Start,
 		Cerrar:   host.Close,
-	}, nil
+	}
+	if necesitaResidente(a.Metadata().ID) {
+		montada.Bucle = func() { ejecutarPhotosResidente(a, w, s, host) }
+	}
+	return montada, nil
 }
 
 // guardarEnGaleria deja los bytes en un fichero temporal y de ahí en la galería del

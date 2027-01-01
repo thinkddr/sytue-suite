@@ -99,6 +99,7 @@ func (f *fixture) versiones(t *testing.T, id string) int {
 //
 // VISTO EN ROJO (2026-12-22), sin placeReceived en StoreMessage: «hilos: "uno" y "dos"».
 func TestLoRecibidoSeGuardaConSuSobre(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	if err := f.recibir(t, "uno", "inbox", "From: Ana Ruiz <ana@example.eu>", "To: yo@example.test", "Subject: =?utf-8?q?Factura_n=C2=BA_7?=", "Message-ID: <uno@example.eu>", "Date: Mon, 21 Dec 2026 10:00:00 +0000"); err != nil {
@@ -121,6 +122,7 @@ func TestLoRecibidoSeGuardaConSuSobre(t *testing.T) {
 
 // Un MIME que no se entiende no impide recibir: se guarda como llegó.
 func TestLoRecibidoIlegibleSeGuardaIgual(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	raw := []byte("esto no es un correo")
@@ -136,6 +138,7 @@ func TestLoRecibidoIlegibleSeGuardaIgual(t *testing.T) {
 // Lo que se guardó pelado antes de esto se completa al leer, sin reescribirlo, y el
 // dispositivo lo recuerda: la segunda vez no vuelve a bajar el MIME.
 func TestElSobrePeladoSeCompletaAlLeerSinReescribirlo(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	envelope, raw := correoSMTP(t, "viejo", "inbox", "From: Ana <ana@example.eu>", "Subject: Factura antigua")
 	file := storage.Reference{RoomID: f.crypto.binding.Target.RoomID, EventID: "$viejo-file"}
@@ -176,6 +179,7 @@ func TestElSobrePeladoSeCompletaAlLeerSinReescribirlo(t *testing.T) {
 // VISTO EN ROJO (2026-12-22), sin mirar HasAttachment en casaConsulta:
 // «"has:attachment": [b a message], quería [b]».
 func TestBuscarConOperadoresEnLaBoveda(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	sobre := func(id, from, name, subject string, to, marcas []string, adjunto bool, dia int) {
 		m := api.MailMessage{ID: id, MailboxID: "inbox", ThreadID: id, From: from, FromName: name, Subject: subject, To: to, Keywords: marcas, HasAttachment: adjunto, Preview: "Nos vemos el lunes", Size: 1, ReceivedAt: time.Date(2027, 3, dia, 12, 0, 0, 0, time.UTC)}
@@ -225,6 +229,7 @@ func TestBuscarConOperadoresEnLaBoveda(t *testing.T) {
 // VISTO EN ROJO (2026-12-22), sin decidedImport en placeReceived: «la reentrega dio mail:
 // concurrent private revisions require resolution».
 func TestLaReglaActuaAlLlegarYUnaSolaVez(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas, spam := f.carpeta(t, "Facturas"), f.carpeta(t, "Otra")
@@ -259,6 +264,7 @@ func TestLaReglaActuaAlLlegarYUnaSolaVez(t *testing.T) {
 // Un corte entre decidir y guardar no pierde el mensaje ni lo decide dos veces: el
 // reintento guarda lo decidido aunque la regla ya no exista.
 func TestLaReglaSobreviveAUnCorte(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas := f.carpeta(t, "Facturas")
@@ -281,6 +287,7 @@ func TestLaReglaSobreviveAUnCorte(t *testing.T) {
 // Una regla que apunta a una carpeta que ya no está, o unas reglas que no se dejan leer,
 // no impiden recibir.
 func TestSinReglasLegiblesElCorreoLlegaALaEntrada(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.seed(t, "filter", "rota", map[string]any{"id": "otra"})
@@ -298,6 +305,7 @@ func TestSinReglasLegiblesElCorreoLlegaALaEntrada(t *testing.T) {
 // VISTO EN ROJO (2026-12-22), sin estuvoEn en ApplyFilter: «segunda vez:
 // {Matched:1 Changed:1 Skipped:0}».
 func TestAplicarUnaReglaALoQueYaHay(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas, otra := f.carpeta(t, "Facturas"), f.carpeta(t, "Otra")
@@ -397,6 +405,7 @@ func (f *fixture) enOtroDispositivo(t *testing.T, campos map[string]any) func() 
 // VISTO EN ROJO (2026-12-22), sin unirLoRepetido al final de ApplyFilter: «el buzón deja de
 // listarse: mail: concurrent private revisions require resolution».
 func TestDosDispositivosAplicanLaMismaRegla(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	c := &aLaVez{cryptoFixture: f.crypto}
 	f.repo.cfg.Crypto = c
@@ -431,6 +440,7 @@ func TestDosDispositivosAplicanLaMismaRegla(t *testing.T) {
 // VISTO EN ROJO (2026-12-22), sin mirar en changeMessage que siga en la Entrada:
 // «{Matched:1 Changed:1 Skipped:0}».
 func TestLoMovidoAManoMientrasSeAplicaNoSeToca(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	c := &aLaVez{cryptoFixture: f.crypto}
 	f.repo.cfg.Crypto = c
@@ -472,6 +482,7 @@ func otroDispositivo(t *testing.T, f *fixture) *Repository {
 // Otro dispositivo que retoma una tarea ya guardada adopta lo que decidió el primero,
 // aunque sus reglas digan otra cosa.
 func TestOtroDispositivoAdoptaLoDecidido(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas := f.carpeta(t, "Facturas")

@@ -14,6 +14,7 @@ import (
 // Lo que un documento lleva puesto a mano va a .odt y vuelve: la letra de un tramo, el espaciado, el fondo
 // y el borde de un párrafo, sus tabuladores, y el ancho, el borde y el fondo de sus tablas.
 func TestElFormatoDirectoVaYVuelveDeODF(t *testing.T) {
+	t.Parallel()
 	for html, quiere := range map[string][2]string{ // lo que lleva content.xml y lo que vuelve
 		`<p>a <span style="font-size:20pt">b</span></p>`:                                         {`fo:font-size="20pt"`, `a <span style="font-size:20pt">b</span>`},
 		`<p><span style="font-family:Georgia, serif">b</span></p>`:                               {`fo:font-family="Georgia" style:font-family-generic="roman"`, `<span style="font-family:Georgia,serif">b</span>`},
@@ -89,6 +90,7 @@ func sinAtributosRepetidos(t *testing.T, x string) {
 // La letra de un párrafo entero la dice Writer en el estilo del párrafo, con el nombre de una letra que
 // declara aparte, y lo que no dice nada (un margen de cero, un fondo transparente) no se queda.
 func TestElFormatoDeUnODTDeWriter(t *testing.T) {
+	t.Parallel()
 	contenido := `<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" ` +
 		`xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ` +
 		`xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0">` +
@@ -108,6 +110,7 @@ func TestElFormatoDeUnODTDeWriter(t *testing.T) {
 // Un documento de Writer dice casi todo en sus estilos: el de por defecto, Cuerpo de texto, Título 1… Se
 // leen con lo que heredan, y un tamaño en tanto por ciento lo es del estilo en el que se basa.
 func TestLosEstilosDeWriterSeLeen(t *testing.T) {
+	t.Parallel()
 	const ns = `xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" ` +
 		`xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" ` +
 		`xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"`

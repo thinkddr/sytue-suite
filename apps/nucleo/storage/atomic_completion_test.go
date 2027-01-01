@@ -76,6 +76,7 @@ func atomicFileProofFixture(t *testing.T) (*atomicCatalogPort, *atomicCommitment
 }
 
 func TestAtomicFileCompletionBindsOriginalRequestAndDigestWithoutObjectVersion(t *testing.T) {
+	t.Parallel()
 	p, files, root, member, request := atomicFileProofFixture(t)
 	digest := strings.Repeat("0", 64)
 	batch, err := VerifyAtomicBatch(t.Context(), p, catalogScope, root)
@@ -118,6 +119,7 @@ func TestAtomicFileCompletionBindsOriginalRequestAndDigestWithoutObjectVersion(t
 }
 
 func TestAtomicFileCompletionRejectsForgedOrRetiredProofAndChangedReadback(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"zero", "json", "root-bytes", "member-bytes", "other-member-bytes", "page-bytes", "missing-other-member", "member-scope", "file-request", "file-digest", "source-binding", "source-error", "file-scope", "cancel-after-read"} {
 		t.Run(fault, func(t *testing.T) {
 			p, files, root, member, request := atomicFileProofFixture(t)
@@ -188,6 +190,7 @@ func TestAtomicFileCompletionRejectsForgedOrRetiredProofAndChangedReadback(t *te
 }
 
 func TestAtomicFileCompletionAcceptsExactHistoricalMemberAfterNewerHead(t *testing.T) {
+	t.Parallel()
 	p, files, root, member, request := atomicFileProofFixture(t)
 	digest := strings.Repeat("0", 64)
 	later := catalogEntry("later", "r2", "deleted", member)

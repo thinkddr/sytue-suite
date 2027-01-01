@@ -22,6 +22,7 @@ import (
 // Office recorre en SQLite (apps/nucleo/local/erp/vectores_test.go): misma
 // numeración, mismos asientos, mismos saldos (PLAN-EDICION-LOCAL §6.13, X-08).
 func TestVectoresDorados(t *testing.T) {
+	t.Parallel()
 	escenarios, err := vectores.Cargar()
 	if err != nil || len(escenarios) == 0 {
 		t.Fatalf("vectores: %v %d", err, len(escenarios))

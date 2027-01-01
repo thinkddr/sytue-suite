@@ -312,6 +312,14 @@ func guardar(t *testing.T, img image.Image, nombre string) {
 	}
 }
 
+func capturarCanvas(t *testing.T, w fyne.Window, nombre string) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guardar(t, w.Canvas().Capture(), nombre)
+}
+
 // TestLaPortadaRespetaLoQueEligioLaOrganizacion: un producto dado a una aplicación de
 // terceros lo dice en su tesela y abre ESA aplicación —desde la tesela y desde su
 // acceso rápido, sin la ruta de Sytue—; y las aplicaciones conectadas salen en su propia

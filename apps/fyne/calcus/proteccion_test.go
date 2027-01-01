@@ -199,7 +199,7 @@ func TestElPanelProtegerHojaProtege(t *testing.T) {
 	if !cs["data.perm.sort"].Marcada() {
 		t.Fatal("la casilla no se queda marcada")
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el panel abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el panel abierto
 	for _, o := range todos(w.Canvas().Overlays().Top()) {
 		if e, ok := o.(*ui.Entrada); ok {
 			e.PonerTexto("k")

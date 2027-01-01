@@ -157,6 +157,7 @@ func (l *liveServer) mkUser(t *testing.T, email, password string) domain.User {
 }
 
 func TestMePasswordChange(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "ada@id.test", "original-pass-123")
 	tok := l.token(t, u.ID, "", nil)
@@ -204,6 +205,7 @@ func TestMePasswordChange(t *testing.T) {
 }
 
 func TestMeTOTPEnrollConfirm(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "otp@id.test", "a-password-123")
 	tok := l.token(t, u.ID, "", nil)
@@ -253,6 +255,7 @@ func TestMeTOTPEnrollConfirm(t *testing.T) {
 }
 
 func TestAdminSetPasswordAuthz(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {

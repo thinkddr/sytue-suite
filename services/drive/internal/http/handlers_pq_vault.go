@@ -280,6 +280,15 @@ func (h *Handlers) ListPQVaultRecords(w http.ResponseWriter, r *http.Request) {
 		}
 		beforeSeq = v
 	}
+	var minSeq int64
+	if raw := q.Get("min_seq"); raw != "" {
+		v, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || v <= 0 {
+			httpx.Fail(w, r, httpx.ErrBadRequest)
+			return
+		}
+		minSeq = v
+	}
 	limit := 50
 	if raw := q.Get("limit"); raw != "" {
 		v, err := strconv.Atoi(raw)
@@ -289,7 +298,21 @@ func (h *Handlers) ListPQVaultRecords(w http.ResponseWriter, r *http.Request) {
 		}
 		limit = v
 	}
-	page, err := h.pqVault.ListPQVaultRecords(r.Context(), product, vaultID, beforeSeq, limit)
+	var (
+		page service.PQVaultRecordPage
+		err  error
+	)
+	if minSeq > 0 {
+		if ranged, ok := h.pqVault.(interface {
+			ListPQVaultRecordsRange(context.Context, string, string, int64, int64, int) (service.PQVaultRecordPage, error)
+		}); ok {
+			page, err = ranged.ListPQVaultRecordsRange(r.Context(), product, vaultID, beforeSeq, minSeq, limit)
+		} else {
+			page, err = h.pqVault.ListPQVaultRecords(r.Context(), product, vaultID, beforeSeq, limit)
+		}
+	} else {
+		page, err = h.pqVault.ListPQVaultRecords(r.Context(), product, vaultID, beforeSeq, limit)
+	}
 	if err != nil {
 		httpx.Fail(w, r, toAPIError(err))
 		return

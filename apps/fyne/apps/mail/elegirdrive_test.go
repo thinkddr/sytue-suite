@@ -17,6 +17,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/eml"
+	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -293,5 +294,46 @@ func TestAdjuntarDelDriveDeLaBovedaAdjuntaElFichero(t *testing.T) {
 	b.P.Lienzo().Overlays().Remove(b.P.Lienzo().Overlays().Top())
 	if g := b.elegirDeDrive(rd); g.estado != Error || g.motivo != "matrix.signInBody" {
 		t.Fatalf("sin la clave: estado %v, motivo %q", g.estado, g.motivo)
+	}
+}
+
+// TestAdjuntarDeBovedaRechazaFicheroGrande: en el Drive de la bóveda, un fichero cuyo
+// SizeBytes supera `topeAdjunto` se rechaza antes de bajar con `compose.imageTooLarge`;
+// y si el flujo real supera el tope aunque SizeBytes no lo dijera, también se corta.
+func TestAdjuntarDeBovedaRechazaFicheroGrande(t *testing.T) {
+	antes := topeAdjunto
+	topeAdjunto = 6
+	t.Cleanup(func() { topeAdjunto = antes })
+
+	b, _, _ := buzonConVentana(t, servicioConTodas(), fyne.NewSize(1280, 800))
+	datos := &bovedaNavegable{}
+	boveda, err := api.NewDrive("https://drive.example", nil, nil).WithPrivateData(datos)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b.ConDriveCifrado(func(context.Context) (*api.Drive, error) { return boveda, nil }, func(error) string { return "" })
+	b.abrirRedactor(Borrador{Para: "grace@example.org"})
+	rd := b.redaccion
+	tr := traductor(t)
+	esperado := tr.T("compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+
+	// contrato declara SizeBytes=9 (> 6): no llega a pedir Download.
+	g := b.elegirDeDrive(rd)
+	g.elegir(g.ficheros[0])
+	if len(datos.bajados) != 0 || len(rd.r.B.Adjuntos) != 0 {
+		t.Fatalf("bajó un fichero que ya declaraba exceder el tope: bajados=%v adjuntos=%d", datos.bajados, len(rd.r.B.Adjuntos))
+	}
+	if _, titulo := ultimoAviso(b); titulo != esperado {
+		t.Errorf("aviso = %q, quería %q", titulo, esperado)
+	}
+
+	// Si SizeBytes miente (0) pero el contenido real tiene 8 bytes (> 6), LimitReader lo corta.
+	mentiroso := api.File{ID: "contrato", Name: "Contrato.pdf", SizeBytes: 0, ContentType: "application/pdf"}
+	g.elegir(mentiroso)
+	if len(rd.r.B.Adjuntos) != 0 {
+		t.Fatalf("adjuntó un flujo que superó el tope: %+v", rd.r.B.Adjuntos)
+	}
+	if _, titulo := ultimoAviso(b); titulo != esperado {
+		t.Errorf("aviso flujo grande = %q, quería %q", titulo, esperado)
 	}
 }

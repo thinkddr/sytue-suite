@@ -12,6 +12,7 @@ import (
 // Writer mete en table-header-rows las filas de título que se repiten en cada página, y ODF admite
 // además table-rows y table-row-group, anidados: todas son filas de la tabla, en su orden.
 func TestImportarODTConFilasDeCabecera(t *testing.T) {
+	t.Parallel()
 	fila := func(a, b string) string {
 		return `<table:table-row><table:table-cell><text:p>` + a + `</text:p></table:table-cell>` +
 			`<table:table-cell><text:p>` + b + `</text:p></table:table-cell></table:table-row>`
@@ -45,6 +46,7 @@ const tablaConTitulo = `<table><caption>Ventas <b>2026</b></caption><tbody><tr><
 
 // El título de una tabla sale como un párrafo delante de ella.
 func TestTituloDeTabla(t *testing.T) {
+	t.Parallel()
 	html := `<p>Antes</p>` + tablaConTitulo
 	s := stateWithContent(t, "doc:html", html)
 	for _, c := range []struct {
@@ -72,6 +74,7 @@ func TestTituloDeTabla(t *testing.T) {
 
 // En Diapos, una caja que es solo una tabla sigue siendo una tabla de PowerPoint aunque lleve título.
 func TestTituloDeTablaNoAplanaLaDeDiapos(t *testing.T) {
+	t.Parallel()
 	modelo, err := json.Marshal(map[string]any{"slides": []map[string]any{{
 		"id": "s1", "boxes": []map[string]any{{"id": "b", "x": 5, "y": 5, "w": 90, "h": 90, "kind": "text", "html": tablaConTitulo}},
 	}}})
@@ -88,6 +91,7 @@ func TestTituloDeTablaNoAplanaLaDeDiapos(t *testing.T) {
 // El encabezado y el pie son un párrafo: el texto de una tabla entra en él, una línea por celda, con
 // su formato y su número de página.
 func TestTablaEnElEncabezadoYElPie(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", `<div data-doc-header>Acta<table><caption>Reunión</caption><tbody><tr>`+
 		`<td style="font-weight:700">La Vega</td><td>Revisión 3</td></tr></tbody></table></div><p>Cuerpo</p>`+
 		`<div data-doc-footer><table><tbody><tr><td>Confidencial</td><td><span data-page-field>Página 1 de 1</span></td></tr></tbody></table></div>`)
@@ -109,6 +113,7 @@ func TestTablaEnElEncabezadoYElPie(t *testing.T) {
 // Word y Writer maquetan a menudo el encabezado y el pie con una tabla (el logotipo, el título, la
 // página), y Word admite otra en una nota. En el editor son texto en línea: entra una línea por celda.
 func TestImportarTablaEnElEncabezadoElPieYLasNotas(t *testing.T) {
+	t.Parallel()
 	p := func(texto string) string { return `<w:p><w:r><w:t>` + texto + `</w:t></w:r></w:p>` }
 	tabla := func(celdas ...string) string {
 		return `<w:tbl><w:tr><w:tc>` + strings.Join(celdas, `</w:tc><w:tc>`) + `</w:tc></w:tr></w:tbl><w:p/>`

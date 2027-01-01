@@ -20,6 +20,7 @@ import (
 // perfil con su contraseña de aplicación UNA vez: la segunda descarga, o un token
 // inventado, no dan nada. Es la única credencial que lleva Safari.
 func TestElEnlaceDelPerfilValeUnaVez(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.srv.cfg.MailIMAPAddr, l.srv.cfg.MailSMTPAddr = "imap.id.test:993", "smtp.id.test:465"
 	l.srv.cfg.CalDAVURL, l.srv.cfg.CardDAVURL = "https://calendar.id.test/dav", "https://contacts.id.test/dav"
@@ -78,6 +79,7 @@ func TestElEnlaceDelPerfilValeUnaVez(t *testing.T) {
 //
 // Es de integración (necesita Postgres): escrita y compilada, no vista en rojo.
 func TestElEnlaceSinEtiquetaLaPoneAlCanjearEnElIdiomaDelPerfil(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.srv.cfg.MailIMAPAddr, l.srv.cfg.MailSMTPAddr = "imap.id.test:993", "smtp.id.test:465"
 	l.srv.cfg.CalDAVURL, l.srv.cfg.CardDAVURL = "https://calendar.id.test/dav", "https://contacts.id.test/dav"

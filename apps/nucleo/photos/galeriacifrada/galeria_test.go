@@ -182,6 +182,7 @@ func subirFoto(t *testing.T, a *almacenEnMemoria, nombre string, datos []byte) a
 }
 
 func TestIndexarYLeer(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -218,6 +219,7 @@ func TestIndexarYLeer(t *testing.T) {
 }
 
 func TestIndexarEsIdempotenteYConservaFavoritaYAlbumes(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -277,6 +279,7 @@ func TestIndexarEsIdempotenteYConservaFavoritaYAlbumes(t *testing.T) {
 }
 
 func TestLeerToleraEntradasQueFaltanORotas(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -343,6 +346,7 @@ func mustJSON(t *testing.T, e Entrada) []byte {
 // El formato es el mismo que escribe y lee la web (galeriaCifrada.test.ts usa los
 // mismos ficheros).
 func TestFormatoCompartidoConLaWeb(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile("testdata/entrada-v1.json")
 	if err != nil {
 		t.Fatal(err)
@@ -377,6 +381,7 @@ func TestFormatoCompartidoConLaWeb(t *testing.T) {
 // tener la foto entera sin comprimir dos veces, y sale derecha en las ocho orientaciones:
 // igual que girando la foto entera, y con las medidas de la foto ya girada.
 func TestMiniaturaGiraIgualQueLaFotoEntera(t *testing.T) {
+	t.Parallel()
 	// Cuatro cuadrantes de distinto color: un giro o un espejo de más se ve.
 	foto := image.NewRGBA(image.Rect(0, 0, 1600, 1200))
 	for y := range 1200 {

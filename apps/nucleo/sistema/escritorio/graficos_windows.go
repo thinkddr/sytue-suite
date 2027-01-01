@@ -6,6 +6,7 @@
 package escritorio
 
 import (
+	"runtime"
 	"syscall"
 	"unsafe"
 
@@ -57,6 +58,8 @@ type formatoPixel struct {
 }
 
 func graficos() error {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
 	if opengl32.Load() != nil {
 		return &SinGraficos{"opengl32.dll"}
 	}

@@ -146,7 +146,7 @@ func Ejecutar(a fyne.App) error {
 	drive.EngancharAtajos(w.Canvas(), ahora, ahora)
 	// Lo que cambió otro programa se ve al volver a la ventana (§6.4, «Refresco»).
 	ultima := time.Now()
-	a.Lifecycle().SetOnEnteredForeground(func() {
+	l.AlVolver(func() {
 		if time.Since(ultima) > 2*time.Second {
 			ultima = time.Now()
 			p.RefrescarUnidades()
@@ -208,15 +208,27 @@ func rutasLocales(uris []fyne.URI) []string {
 // traer sube a la carpeta abierta un fichero que llega de fuera. Se llama fuera de la
 // interfaz.
 func traer(p *drive.Pantalla, raiz string, ap api.Apertura) error {
-	if u, err := storage.ParseURI(ap.Local); err == nil && u.Scheme() == "file" {
-		// Un fichero que YA está en Drive (lo abre el Hub, que no tiene otra app para
-		// él) se enseña en su carpeta; subirlo lo duplicaría.
-		if rel, ok := dentroDeDrive(raiz, u.Path()); ok {
-			fyne.Do(func() { p.IrAEnlace(path.Dir(rel), rel, nil) })
+	if u, err := storage.ParseURI(ap.Local); err == nil {
+		if u.Scheme() == "file" {
+			// Un fichero que YA está en Drive (lo abre el Hub, que no tiene otra app para
+			// él) se enseña en su carpeta; subirlo lo duplicaría.
+			if rel, ok := dentroDeDrive(raiz, u.Path()); ok {
+				fyne.Do(func() { p.IrAEnlace(path.Dir(rel), rel, nil) })
+				return nil
+			}
+			fyne.Do(func() { p.Subir([]string{u.Path()}) })
 			return nil
 		}
-		fyne.Do(func() { p.Subir([]string{u.Path()}) })
-		return nil
+		// Un `content://` (Android): subir en streaming sin cargarlo en RAM ni topar en 25 MiB.
+		if r, err := storage.Reader(u); err == nil {
+			nombre := filepath.Base(u.Name())
+			if nombre == "" || nombre == "." || nombre == "/" {
+				nombre = "archivo"
+			}
+			e := drive.Fluido(nombre, -1, r)
+			fyne.Do(func() { p.SubirEntradas([]drive.Entrada{e}) })
+			return nil
+		}
 	}
 	nombre, datos, err := local.LeerLocal(ap.Local)
 	if err != nil {

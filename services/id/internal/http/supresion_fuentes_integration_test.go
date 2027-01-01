@@ -48,6 +48,7 @@ func (l *liveServer) suprimir(t *testing.T, org domain.Organization, u domain.Us
 // congelado. El barrido, con el interruptor apagado, también suelta lo de una
 // supresión (las que ya se dieron por terminadas antes de esto).
 func TestLaSupresionSueltaSinElInterruptor(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)
@@ -174,6 +175,7 @@ func TestLaSupresionSueltaSinElInterruptor(t *testing.T) {
 // PurgarCuentaPropia: sin él, o detrás, la supresión se daba por terminada en la
 // primera pasada con la copia ahí, y ya anonimizada no la vuelve a mirar nadie.
 func TestLaSupresionNoSeTerminaSinSoltarSusFuentes(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)

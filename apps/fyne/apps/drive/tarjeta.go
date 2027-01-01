@@ -166,12 +166,25 @@ func (t *TarjetaDrive) Tapped(e *fyne.PointEvent) {
 	}
 }
 
-// TappedSecondary es el clic derecho (o mantener pulsado): abre el menú del «⋯» sin
-// abrir la tarjeta, como `onContextMenu` en la web. Sin menú no hace nada.
+// TappedSecondary es el clic derecho (en escritorio abre el menú del «⋯», como
+// `onContextMenu` en la web) y mantener pulsado en el móvil: con el dedo, donde el «⋯» ya
+// está a la vista, selecciona la tarjeta si admite selección y solo cae al menú sin ella.
 func (t *TarjetaDrive) TappedSecondary(*fyne.PointEvent) {
+	if ui.EsTactil() && t.AlMarcar != nil {
+		t.AlMarcar()
+		return
+	}
 	if t.AlMenu != nil && t.r != nil && t.r.zonaMas != nil {
 		t.AlMenu(t.r.zonaMas)
 	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la tarjeta selecciona o abre menú.
+func (t *TarjetaDrive) MantenerDisponible() bool {
+	if ui.EsTactil() && t.AlMarcar != nil {
+		return true
+	}
+	return t.AlMenu != nil && t.r != nil && t.r.zonaMas != nil
 }
 
 // enfocable es lo que puede recibir el foco al pulsar: un objeto del lienzo que además

@@ -39,6 +39,7 @@ func heldMsg(acc domain.Account) *domain.OutboundMessage {
 }
 
 func TestScheduledSendReleaseAndIdempotency(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -96,6 +97,7 @@ func TestScheduledSendReleaseAndIdempotency(t *testing.T) {
 }
 
 func TestScheduledCancelBeforeRelease(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -124,6 +126,7 @@ func TestScheduledCancelBeforeRelease(t *testing.T) {
 }
 
 func TestScheduledReschedule(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -150,6 +153,7 @@ func TestScheduledReschedule(t *testing.T) {
 }
 
 func TestUndoSendCancelWithinWindow(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -171,6 +175,7 @@ func TestUndoSendCancelWithinWindow(t *testing.T) {
 }
 
 func TestScheduledOwnerIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

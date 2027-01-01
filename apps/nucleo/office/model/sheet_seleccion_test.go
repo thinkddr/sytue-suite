@@ -39,6 +39,7 @@ func encabezadoContado() *analisis.EncabezadoHoja {
 // TestElPapelConTodoALaVez: el área, los títulos de los dos lados, la escala, «ajustar a», los saltos
 // a mano y el encabezado cuadran entre sí, y las páginas son las que dice la vista de saltos.
 func TestElPapelConTodoALaVez(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		nota    string
 		p       analisis.Impresion
@@ -85,6 +86,7 @@ func TestElPapelConTodoALaVez(t *testing.T) {
 // TestImprimirSoloLaSeleccion: ese rango de esa hoja, aunque no sea la primera, esté oculta o tenga
 // otra área guardada, con sus títulos y su encabezado.
 func TestImprimirSoloLaSeleccion(t *testing.T) {
+	t.Parallel()
 	otra := hojaConTodo()
 	otra.Name = "Otra"
 	otra.Print = &impresionHoja{analisis.Impresion{Area: "A1:B2", Rows: "1:1", HeaderFooter: encabezadoContado()}}

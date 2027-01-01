@@ -30,7 +30,7 @@ func TestLasCabecerasPublicasCabenEnEstrecho(t *testing.T) {
 			w := test.NewWindow(enMarco(v, 255, p))
 			w.SetPadded(false)
 			w.Resize(fyne.NewSize(ancho, 800))
-			guardar(t, fmt.Sprintf("cast-publico-%.0f-%d", ancho, i), w.Canvas().Capture())
+			capturarCanvas(t, fmt.Sprintf("cast-publico-%.0f-%d", ancho, i), w)
 			// El armazón pinta una sombra fuera de la hoja. Se inspecciona la página
 			// ya colocada para medir su contenido, sin contar esa decoración.
 			if fuera := desbordado(p, ancho); fuera != "" {

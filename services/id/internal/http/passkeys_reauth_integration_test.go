@@ -55,6 +55,7 @@ func (l *liveServer) pasarPorPasskeys(t *testing.T, ruta string, sess *http.Cook
 // los handlers con Bearer tiene prueba unitaria vista en rojo
 // (TestAltaYBajaDePasskeyPidenIdentificacionReciente).
 func TestPasskeysConIdentificacionViejaMandanAVolverAEntrar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u := l.mkUser(t, "vieja@id.test", "")
 	vieja := l.sesionDesde(t, u.ID, "", 10*time.Minute, "pwd")

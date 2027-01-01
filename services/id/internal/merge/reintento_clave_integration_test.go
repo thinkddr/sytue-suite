@@ -54,6 +54,7 @@ func carreraEntreGanchoYUpdate(t *testing.T, nacimientos int) *pgtest.Harness {
 // VISTO EN ROJO (2026-12-07): sin el reintento, MoveService devolvía el 23505 de
 // fusion_cuotas_pkey en el primer intento y la cuota seguía en el origen.
 func TestUnaFilaQueNaceEntreElGanchoYElUpdateSeJuntaAlRepetir(t *testing.T) {
+	t.Parallel()
 	h := carreraEntreGanchoYUpdate(t, 1)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -80,6 +81,7 @@ func TestUnaFilaQueNaceEntreElGanchoYElUpdateSeJuntaAlRepetir(t *testing.T) {
 // de los intentos: el reintento no esconde los choques de verdad ni da vueltas sin
 // fin.
 func TestUnaClaveQueChocaSiempreFallaTrasTresIntentos(t *testing.T) {
+	t.Parallel()
 	h := carreraEntreGanchoYUpdate(t, 9)
 	ctx := t.Context()
 	_, err := MoveService(ctx, h.Pool, origen, destino)

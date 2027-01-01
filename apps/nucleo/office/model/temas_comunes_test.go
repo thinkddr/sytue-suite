@@ -20,6 +20,7 @@ func marcaDePrueba() MarcaOrg {
 // El catálogo común REUTILIZA los presets de Diapos: ninguno se queda sin acento, y un
 // preset nuevo de Diapos que no esté aquí rompe este test en vez de salir sin tema.
 func TestCatalogoTemasCubreLosPresetsDeDiapos(t *testing.T) {
+	t.Parallel()
 	cat := CatalogoTemas()
 	ids := map[string]bool{}
 	for _, c := range cat {
@@ -47,6 +48,7 @@ func TestCatalogoTemasCubreLosPresetsDeDiapos(t *testing.T) {
 }
 
 func TestMarcaNormalizar(t *testing.T) {
+	t.Parallel()
 	m := marcaDePrueba()
 	m.Accent = "b45309"
 	if err := m.Normalizar(); err == nil {
@@ -104,6 +106,7 @@ const docConTema = `<h1>Informe</h1><p>Hola <strong>mundo</strong></p>` +
 	`<tr><td>uno</td><td>2</td></tr></tbody></table><ul><li>a</li></ul><blockquote>cita</blockquote>`
 
 func TestTemaEnDocumentoNoTocaElTexto(t *testing.T) {
+	t.Parallel()
 	marca := marcaDePrueba().Tema()
 	out, err := AplicarTema(KindDocument, docConTema, marca)
 	if err != nil {
@@ -156,6 +159,7 @@ func TestTemaEnDocumentoNoTocaElTexto(t *testing.T) {
 }
 
 func TestTemaEnDocumentoConserva_ColasDeUrlEnElEstilo(t *testing.T) {
+	t.Parallel()
 	// Un style con un url(data:…;base64,…) trae «;» dentro: partirlo no puede romperlo.
 	doc := `<p style="background-image:url(data:image/png;base64,AAAA)">x</p>`
 	marca := marcaDePrueba().Tema()
@@ -170,6 +174,7 @@ const hojaConTema = `{"active":0,"sheets":[{"id":"h1","name":"Datos","cells":{"A
 	`"charts":[{"id":"c1","kind":"bar","range":"A1:B2","extra":{"n":12345678901234567890}}],"freeze":{"cols":0,"rows":1}}],"names":[{"name":"Total","ref":"Datos!B2"}]}`
 
 func TestTemaEnHojaSoloTocaLaCabecera(t *testing.T) {
+	t.Parallel()
 	marca := marcaDePrueba().Tema()
 	out, err := AplicarTema(KindSpreadsheet, hojaConTema, marca)
 	if err != nil {
@@ -234,6 +239,7 @@ func TestTemaEnHojaSoloTocaLaCabecera(t *testing.T) {
 }
 
 func TestTemaEnPresentacion(t *testing.T) {
+	t.Parallel()
 	const pres = `{"slides":[{"id":"s1","boxes":[{"id":"b","x":1,"y":2,"w":3,"h":4,"kind":"text","html":"<p>hola</p>"}]}],"themes":[{"id":"custom-mio","name":"Mío","bg":"#111111","ink":"#EEEEEE"}],"unknown":{"a":[1,2]}}`
 	var antes map[string]any
 	_ = json.Unmarshal([]byte(pres), &antes)
@@ -292,6 +298,7 @@ func TestTemaEnPresentacion(t *testing.T) {
 }
 
 func TestOpTema(t *testing.T) {
+	t.Parallel()
 	st := stateWithContent(t, "doc:html", docConTema)
 	marca := marcaDePrueba().Tema()
 	op, cambia, err := OpTema(KindDocument, st, marca)

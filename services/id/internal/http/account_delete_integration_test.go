@@ -71,6 +71,7 @@ func (l *liveServer) cuenta(t *testing.T, sql, userID string) int {
 
 // Borrar mi cuenta: cada verja se ve cerrada antes de verla abierta.
 func TestBorrarMiCuenta(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-borrar", Name: "Acme Borrar"})
 	if err != nil {
@@ -151,6 +152,7 @@ func TestBorrarMiCuenta(t *testing.T) {
 // Con segundo factor, la contraseña sola no basta: hay que volver a entrar con los
 // dos, y una sesión así de reciente vale sin contraseña.
 func TestBorrarMiCuentaConSegundoFactor(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-borrar-mfa", Name: "Acme MFA"})
 	if err != nil {
@@ -194,6 +196,7 @@ func TestBorrarMiCuentaConSegundoFactor(t *testing.T) {
 // Vencida la ventana, la ficha se anonimiza, se va de sus organizaciones y no
 // recupera un @usuario; antes de vencer, o sin el paso de los otros servicios, no.
 func TestPurgaDeCuentaBorrada(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	u, org, err := l.srv.crearCuentaPersonal(l.ctx, domain.User{
 		Email: "ana-borrada@id.test", Username: "ana-borrada", EmailVerified: true, Name: "Ana",
@@ -251,6 +254,7 @@ func TestPurgaDeCuentaBorrada(t *testing.T) {
 
 // Lo que señaló la revisión de seguridad (ADR 0054), cada cosa con su prueba.
 func TestBorrarMiCuentaRevision(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-revision", Name: "Acme Revisión"})
 	if err != nil {
@@ -331,6 +335,7 @@ func TestBorrarMiCuentaRevision(t *testing.T) {
 
 // Con segundo factor, una llave sin verificación de usuario no basta.
 func TestBorrarMiCuentaLlaveSinPIN(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-llave", Name: "Acme Llave"})
 	if err != nil {
@@ -354,6 +359,7 @@ func TestBorrarMiCuentaLlaveSinPIN(t *testing.T) {
 // persona no tenía forma de irse. La página de después dice que las sesiones de
 // Rooms se cierran cuando vuelva.
 func TestBorrarMiCuentaConRoomsCaido(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	if err := events.Migrate(l.dbOwnerDSN); err != nil {
 		t.Fatal(err)
@@ -405,6 +411,7 @@ func (revocadorQueFalla) RevokeSubjectCalls(context.Context, string, string, int
 // dirección de privacidad de su suite, y no «No se pudo cargar tu cuenta». Y no
 // cambia nada.
 func TestBorrarMiCuentaFalloDiceQueHacer(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme-fallo-baja", Name: "Acme Fallo"})
 	if err != nil {
@@ -438,6 +445,7 @@ func TestBorrarMiCuentaFalloDiceQueHacer(t *testing.T) {
 // Suspender sigue fallando cerrado si Rooms no confirma, pero ahora lo dice: 503
 // matrix_revocation_unconfirmed y no un 500 sin causa.
 func TestSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	// Con el guardián, la compensación del intento fallido va al outbox.
 	if err := events.Migrate(l.dbOwnerDSN); err != nil {
@@ -464,6 +472,7 @@ func TestSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
 // baja dejó en el outbox: por account-access, con la misma versión que Rooms no
 // llegó a confirmar, y la baja deja de esperar.
 func TestElRepartidorEntregaARoomsLaRevocacionAplazada(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	if err := events.Migrate(l.dbOwnerDSN); err != nil {
 		t.Fatal(err)

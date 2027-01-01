@@ -59,6 +59,7 @@ func has(perms []string, want string) bool {
 // TestPIMActivationLifecycle cubre elegibilidad→activación sin aprobación, la expiración
 // perezosa (los perms desaparecen pasado expires_at) y la desactivación.
 func TestPIMActivationLifecycle(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, user, role := seedPIMOrg(ctx, t, st)
 	now := time.Now().UTC()
@@ -100,6 +101,7 @@ func TestPIMActivationLifecycle(t *testing.T) {
 
 // TestPIMApprovalFlow cubre pending→approved→active y el rechazo.
 func TestPIMApprovalFlow(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, user, role := seedPIMOrg(ctx, t, st)
 	approver := seedUser(ctx, t, st, "boss@sytue.eu")
@@ -150,6 +152,7 @@ func TestPIMApprovalFlow(t *testing.T) {
 // TestPIMBackwardCompatAndIsolation cubre la retrocompat de la asignación DIRECTA (sigue
 // concediendo sin PIM) y la no-elegibilidad (no se puede activar un rol sin elegibilidad).
 func TestPIMBackwardCompatAndIsolation(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	org, user, role := seedPIMOrg(ctx, t, st)
 	now := time.Now().UTC()

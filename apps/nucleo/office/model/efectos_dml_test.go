@@ -29,6 +29,7 @@ func efectosDe(html string) (xrun, bool) {
 // Cada muestra de la galería vuelve igual de Word y de PowerPoint. LibreOffice guarda la sombra y la
 // letra hueca; de una rellena pierde el contorno, que no tiene.
 func TestLosEfectosDeTextoVanYVuelven(t *testing.T) {
+	t.Parallel()
 	for _, m := range efectos.Muestras {
 		estilo := "color:" + m.Color
 		if m.Contorno != "" {
@@ -75,6 +76,7 @@ func TestLosEfectosDeTextoVanYVuelven(t *testing.T) {
 // Los de Word van al final de la letra, en el orden de su esquema, y en una parte que declara de quién
 // son: sin eso Word da el fichero por roto.
 func TestLosEfectosDeWordVanDeclarados(t *testing.T) {
+	t.Parallel()
 	const tramo = `<span style="color:#FFFFFF;-webkit-text-stroke:2px #DC2626;text-shadow:2px 2px 3px #94A3B8">Aro</span>`
 	st := stateWithContent(t, "doc:html", `<p>`+tramo+`<sup data-footnote="n">`+tramo+`</sup></p>`)
 	data, _, _, err := Export(KindDocument, "x", st, FormatOOXML)
@@ -108,6 +110,7 @@ func TestLosEfectosDeWordVanDeclarados(t *testing.T) {
 // Lo que escriben otros: el alfa de Word es lo que se transparenta, un contorno sin pintura no lo es, y
 // los relieves de siempre (`w:outline` y `w:shadow`) se ven con su color.
 func TestLosEfectosDeUnWordAjeno(t *testing.T) {
+	t.Parallel()
 	const w14 = ` xmlns:w14="` + nsW14 + `"`
 	casos := []struct{ rPr, quiero string }{
 		{`<w14:shadow` + w14 + ` w14:blurRad="38100" w14:dist="19050" w14:dir="0"><w14:srgbClr w14:val="000000"><w14:alpha w14:val="60000"/></w14:srgbClr></w14:shadow>`, `text-shadow:2px 0 4px #999999`},

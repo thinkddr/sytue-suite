@@ -83,6 +83,7 @@ func (x tareas) dia(fecha string, carry bool) domain.Notebook {
 // enseñaría en un cuaderno donde nadie lo había compartido, y moverlo a medias
 // rompería el grupo.
 func TestTrasladoConSubarbolNoMueveLoCompartido(t *testing.T) {
+	t.Parallel()
 	x := nuevasTareas(t)
 	ayer := x.dia("2026-09-30", false)
 	padre := x.crear(ayer.ID, "ada", "Padre", nil)
@@ -108,6 +109,7 @@ func TestTrasladoConSubarbolNoMueveLoCompartido(t *testing.T) {
 // Cancelar saca la tarea del traslado; completar el padre sube a los hijos
 // pendientes al primer nivel del día nuevo; y cada traslado suma uno al contador.
 func TestTrasladoCanceladasPadresHechosYContador(t *testing.T) {
+	t.Parallel()
 	x := nuevasTareas(t)
 	d1 := x.dia("2026-09-29", false)
 	cancelada := x.marcar(x.crear(d1.ID, "ada", "Cancelada", nil), false)
@@ -149,6 +151,7 @@ func TestTrasladoCanceladasPadresHechosYContador(t *testing.T) {
 // GET /tasks no enseña tareas cifradas ni las privadas de otra persona, y cada
 // estado devuelve solo lo suyo.
 func TestListTasksVerjasYEstados(t *testing.T) {
+	t.Parallel()
 	x := nuevasTareas(t)
 	mio, err := x.st.CreateNotebook(x.ctx, "ada", entradaCuaderno("Lista", domain.VisOrganization))
 	if err != nil {
@@ -203,6 +206,7 @@ func TestListTasksVerjasYEstados(t *testing.T) {
 
 // Posponer lleva la tarea con sus hijas al día elegido, y una compartida no se mueve.
 func TestPosponerConSubarbol(t *testing.T) {
+	t.Parallel()
 	x := nuevasTareas(t)
 	hoy := x.dia("2026-10-01", false)
 	padre := x.crear(hoy.ID, "ada", "Padre", nil)

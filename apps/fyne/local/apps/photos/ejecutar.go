@@ -155,7 +155,15 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 			return nil, err
 		}
 		// Las HEIC entran ya en JPEG, con lo que el sistema tenga (heic.go).
-		return conHEICConvertidas(rutas), nil
+		rutas, tmps := conHEICConvertidas(rutas)
+		if len(tmps) > 0 {
+			l.AlCerrar(func() {
+				for _, d := range tmps {
+					_ = os.RemoveAll(d)
+				}
+			})
+		}
+		return rutas, nil
 	}
 	// Los vídeos elegidos o soltados se copian a la fototeca, con su póster (FO-09).
 	p.ImportarVideo = func(ctx context.Context, ruta string) (string, error) { return importarVideoElegido(ctx, repo, ruta) }
@@ -222,8 +230,8 @@ func montar(a fyne.App, l *local.App, w fyne.Window, tr *i18n.Translator, repo *
 	l.AlCerrar(im.arrancar())
 	l.Widget(tr, cli)
 	ultima := time.Now()
-	a.Lifecycle().SetOnEnteredForeground(func() {
-		if l.DeVuelta() || time.Since(ultima) > 2*time.Second {
+	l.AlVolver(func() {
+		if time.Since(ultima) > 2*time.Second {
 			ultima = time.Now()
 			im.automatico()
 		}

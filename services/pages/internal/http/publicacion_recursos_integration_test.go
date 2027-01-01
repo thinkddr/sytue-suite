@@ -41,6 +41,7 @@ import (
 // El renderer TypeScript real produce el multipart que recibe la API; PostgreSQL
 // y el cliente S3 son reales. La primera preview funciona antes del primer live.
 func TestPublicacionInicialConRecursosReales(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	draft, err := os.ReadFile("testdata/publicacion-ir.json")

@@ -481,11 +481,9 @@ func (b *Buzon) menuAdjuntar(rd *redaccion) *ui.Menu {
 }
 
 // adjuntarDelEquipo es `handleFilesChosen`: el panel de abrir del sistema, y cada
-// fichero leído entero al borrador. Cancelar no dice nada. El mensaje que no cabe en
-// el JSON de 1 MiB del servicio sale subido aparte (`api.Mail` lo decide al enviar).
-//
-// ponytail: sin el tope por fichero de la web (2 GB, `MAX_ATTACHMENT_MB`), que es el
-// mismo `MAX_MESSAGE_MB` del servicio: lo dice el envío si se pasa.
+// fichero dentro de `topeAdjunto` leído al borrador. Cancelar no dice nada. El mensaje
+// que no cabe en el JSON de 1 MiB del servicio sale subido aparte (`api.Mail` lo decide
+// al enviar).
 func (b *Buzon) adjuntarDelEquipo(rd *redaccion) {
 	if b.ElegirFicheros == nil {
 		return
@@ -500,34 +498,35 @@ func (b *Buzon) adjuntarDelEquipo(rd *redaccion) {
 }
 
 // imagenDelEquipo es «Desde este dispositivo» del panel de imagen: el selector del
-// sistema filtrado a imágenes (`accept="image/*"`) y cada una elegida, dentro del texto
-// donde está el cursor. Cancelar no dice nada.
-//
-// ponytail: sin el tope de `MAX_IMAGEN_EMBEBIDA`, que es el mismo de un adjunto (el
-// de `adjuntarDelEquipo`): lo dice el envío si se pasa.
+// sistema filtrado a imágenes (`accept="image/*"`) y cada una elegida (hasta `topeAdjunto`,
+// como `MAX_IMAGEN_EMBEBIDA`), dentro del texto donde está el cursor. Cancelar no dice nada.
 func (b *Buzon) imagenDelEquipo(rd *redaccion) {
-	var fuera []string
-	pedir(b, func(context.Context) ([]eml.Adjunto, error) {
+	type lecturaImg struct {
+		as      []eml.Adjunto
+		fuera   []string
+		grandes bool
+	}
+	pedir(b, func(context.Context) (lecturaImg, error) {
 		rutas, err := b.ElegirImagenes()
 		if err != nil {
-			return nil, err
+			return lecturaImg{}, err
 		}
-		var as []eml.Adjunto
-		as, fuera, _ = leerAdjuntos(rutas, false)
-		return as, nil
-	}, func(as []eml.Adjunto, err error) {
+		as, fuera, grandes := leerImagenes(rutas)
+		return lecturaImg{as: as, fuera: fuera, grandes: grandes}, nil
+	}, func(l lecturaImg, err error) {
 		if err != nil {
 			b.avisar(ui.AvisoPeligro, "compose.attachFailed", nil)
 			return
 		}
-		b.avisarFuera(fuera)
+		if l.grandes {
+			b.avisar(ui.AvisoPeligro, "compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+		}
+		b.avisarFuera(l.fuera)
 		if b.redaccion != rd {
 			return // el redactor se cerró mientras
 		}
-		for _, a := range as {
-			if strings.HasPrefix(a.Tipo, "image/") {
-				rd.r.InsertarImagen(a)
-			}
+		for _, a := range l.as {
+			rd.r.InsertarImagen(a)
 		}
 	})
 }

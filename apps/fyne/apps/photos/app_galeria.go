@@ -91,7 +91,7 @@ func (a *App) descargarAlbum() { a.descargarFotos(a.uno.fotos, false) }
 
 // descargarFotos exporta en JPEG esas fotos, una a una, a la carpeta de descargas.
 func (a *App) descargarFotos(fotos []api.Photo, deLaSeleccion bool) {
-	if len(fotos) == 0 || a.cli == nil || a.Guardar == nil {
+	if len(fotos) == 0 || (a.cli == nil && a.cif.galeria == nil) || a.Guardar == nil {
 		return
 	}
 	aviso := &a.g.aviso

@@ -127,7 +127,9 @@ type Tarjeta struct {
 	// desplazan de lado, en la prosa y en el editor (codigo.go).
 	pagina        func() fyne.Scrollable
 	AlSeleccionar func()
-	AlMarcar      func(bool)
+	// AlMantener entra en la selección múltiple del cuaderno con esta nota marcada.
+	AlMantener func()
+	AlMarcar   func(bool)
 	// AlConvertir hace tarea una línea de texto al pulsar su raya (convertir.go); nil, la
 	// raya es solo dibujo.
 	AlConvertir func()
@@ -1617,6 +1619,16 @@ func (t *Tarjeta) Tapped(*fyne.PointEvent) {
 	}
 	llamar0(t.AlSeleccionar)
 }
+
+// TappedSecondary entra en la selección múltiple con esta nota ya marcada.
+func (t *Tarjeta) TappedSecondary(*fyne.PointEvent) {
+	if t.AlMantener != nil {
+		t.AlMantener()
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si mantener pulsada la nota entra en selección.
+func (t *Tarjeta) MantenerDisponible() bool { return t.AlMantener != nil }
 
 // MouseIn, MouseMoved y MouseOut son el `:hover` que sube la sombra.
 func (t *Tarjeta) MouseIn(*desktop.MouseEvent)    { t.encima = true; t.Refresh() }

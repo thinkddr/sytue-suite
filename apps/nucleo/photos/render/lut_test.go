@@ -28,6 +28,7 @@ func capaLUT(t *testing.T, fichero, texto string) domain.Paso {
 }
 
 func TestLosCubosDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	var casos []struct {
 		Nombre, Texto string
 		Muestra       []int
@@ -65,6 +66,7 @@ func TestLosCubosDeOtrosProgramas(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): con el .3dl sin darle la vuelta, y con los números del .look al
 // revés de como van sus bytes.
 func TestLosDemasFormatos(t *testing.T) {
+	t.Parallel()
 	// El rojo se va al azul, y el verde, a la mitad. Los ocho nudos, con el rojo primero.
 	var csp, look, tresdl strings.Builder
 	numero := map[float64]string{0: "00000000", 0.5: "0000003F", 1: "0000803f"}
@@ -144,6 +146,7 @@ func numeroEn(v float64) string {
 }
 
 func TestLoQueSeExportaEsLoQueSeVe(t *testing.T) {
+	t.Parallel()
 	nuevas := lasNuevas(t)
 	desenfoque := nuevas[domain.PasoDesenfoque]
 	desenfoque.Nombre = "se queda fuera"
@@ -190,6 +193,7 @@ func TestLoQueSeExportaEsLoQueSeVe(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin `domain.PasoNormales` en esDeColor.
 func TestLasQueSoloMiranElColor(t *testing.T) {
+	t.Parallel()
 	const w, h = 400, 150
 	m := alAzar(w, h, 7)
 	for o := range len(m.Pix) / 2 {

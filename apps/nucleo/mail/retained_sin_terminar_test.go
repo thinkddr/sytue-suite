@@ -84,6 +84,7 @@ func idsDeRetenidos(values []RetainedOutbound) []string {
 // Un envío que se fue con su mensaje no estorba: ni cuando services/mail dice qué no estaba
 // terminado ni cuando no contesta y se mira todo.
 func TestRetenidosConUnEnvioEliminado(t *testing.T) {
+	t.Parallel()
 	for _, contesta := range []bool{true, false} {
 		f := setupHistorialDeEnvios(t)
 		f.repo.cfg.EnviosSinTerminar = func(context.Context) (model.EnviosSinTerminar, error) {
@@ -111,6 +112,7 @@ func TestRetenidosConUnEnvioEliminado(t *testing.T) {
 // VISTO EN ROJO (2026-12-13), sin llamar a soloSinTerminar: «se leyeron los metadatos de
 // enviado1 (1 veces), que el servidor ya había terminado».
 func TestRetenidosSoloLeenLoQueElServidorNoTermino(t *testing.T) {
+	t.Parallel()
 	f := setupHistorialDeEnvios(t)
 	var preguntas atomic.Int32
 	f.repo.cfg.EnviosSinTerminar = func(context.Context) (model.EnviosSinTerminar, error) {
@@ -156,6 +158,7 @@ func TestRetenidosSoloLeenLoQueElServidorNoTermino(t *testing.T) {
 // tiene: «un id que el recibo no tiene: lista [held/enviar], se esperaba también
 // aplazado».
 func TestRetenidosConUnaRespuestaQueNoCuadraLeenTodos(t *testing.T) {
+	t.Parallel()
 	const otraEpoca = "87654321-1234-1234-1234-123456789abc"
 	for nombre, contestar := range map[string]func(model.EnviosSinTerminar) (model.EnviosSinTerminar, error){
 		"un services/mail anterior (404)": func(model.EnviosSinTerminar) (model.EnviosSinTerminar, error) {

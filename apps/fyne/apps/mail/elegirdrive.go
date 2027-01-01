@@ -256,6 +256,10 @@ func (g *selectorDrive) bajar(f api.File) {
 	if d == nil || g.bajando {
 		return
 	}
+	if f.SizeBytes > topeAdjunto {
+		g.b.avisar(ui.AvisoPeligro, "compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+		return
+	}
 	g.bajando, g.estado = true, Cargando
 	g.pintar()
 	pedir(g.b, func(ctx context.Context) (eml.Adjunto, error) {
@@ -268,6 +272,10 @@ func (g *selectorDrive) bajar(f api.File) {
 		if err != nil {
 			g.estado = Listo
 			g.pintar()
+			if errors.Is(err, errAdjuntoMuyGrande) {
+				g.b.avisar(ui.AvisoPeligro, "compose.imageTooLarge", i18n.Vars{"max": topeAdjuntoMB()})
+				return
+			}
 			t := g.b.P.T
 			desc := ""
 			if m := g.b.motivoDrive(err); m != "" {

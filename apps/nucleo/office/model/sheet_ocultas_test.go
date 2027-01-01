@@ -39,6 +39,7 @@ func igualOcultas(t *testing.T, donde string, quiero, tengo sheetData) {
 // TestOcultasIdaYVuelta: lo oculto a mano vuelve oculto a mano, sin convertirse en un grupo
 // ni tragarse las filas del grupo colapsado o las que esconde el autofiltro.
 func TestOcultasIdaYVuelta(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConOcultas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConOcultas, f)
@@ -51,6 +52,7 @@ func TestOcultasIdaYVuelta(t *testing.T) {
 // escondería es la oculta a mano. (LibreOffice da por filtradas todas las del rango, así que
 // esto no pasa por él.)
 func TestOcultaDentroDelFiltro(t *testing.T) {
+	t.Parallel()
 	modelo := `{"active":0,"sheets":[{"name":"F","cells":{"A1":"Zona","B1":"Kilos",
 		"A2":"Norte","B2":"1","A3":"Sur","B3":"2","A4":"Este","B4":"3","A5":"Norte","B5":"4"},
 		"autofilter":{"row":0,"c1":0,"c2":1,"excl":{"0":["Sur"]}},
@@ -66,6 +68,7 @@ func TestOcultaDentroDelFiltro(t *testing.T) {
 }
 
 func TestOcultasPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	quiero := hojaDe(t, hojaConOcultas)
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, ext := exportarHoja(t, hojaConOcultas, f)
@@ -79,6 +82,7 @@ func TestOcultasPorLibreOffice(t *testing.T) {
 // `outlineLevel` (un grupo la plegaría con un botón que nadie puso), y la fila vacía oculta
 // se escribe aunque no tenga celdas.
 func TestOcultasEnElXml(t *testing.T) {
+	t.Parallel()
 	data, _ := exportarHoja(t, hojaConOcultas, FormatOOXML)
 	hoja := unzipPart(t, data, "xl/worksheets/sheet1.xml")
 	for _, quiero := range []string{`<row r="6" hidden="1"`, `<row r="11" hidden="1"`, `<col min="3" max="3"`} {
@@ -94,6 +98,7 @@ func TestOcultasEnElXml(t *testing.T) {
 // TestOcultasDeExcelSinEsquema: un .xlsx de Excel con filas y columnas ocultas a mano, que
 // antes se abría con todo a la vista.
 func TestOcultasDeExcelSinEsquema(t *testing.T) {
+	t.Parallel()
 	hoja := `<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
 	<cols><col min="2" max="3" width="9" hidden="1"/><col min="5" max="16384" width="9" hidden="true"/></cols><sheetData>
 	<row r="1"><c r="A1"><v>1</v></c></row>

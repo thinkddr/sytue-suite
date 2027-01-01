@@ -10,6 +10,7 @@ import (
 )
 
 func TestDiffRestoresTombstonesAndAnchoredProperties(t *testing.T) {
+	t.Parallel()
 	target := buildText("author:session", "abc")
 	b := target.Elements[1].Dot
 	target.Registers[FormatMarkKey(b, "bold")] = Register{Value: json.RawMessage("true"), Dot: Dot{Actor: "a", Counter: 30}, Lamport: 30}
@@ -59,6 +60,7 @@ func TestDiffRestoresTombstonesAndAnchoredProperties(t *testing.T) {
 }
 
 func TestDiffRestoreMatchesNativeReplicaAndReverseDelivery(t *testing.T) {
+	t.Parallel()
 	cases := []struct{ current, target string }{{"abcXYZ", "a😀bc"}, {"XYZ", "abc"}, {"abc", ""}, {"", "abc"}, {"abc", "abc"}, {"abccde", "abcde"}, {"abcde", "abccde"}}
 	for _, tc := range cases {
 		t.Run(tc.current+"_to_"+tc.target, func(t *testing.T) {

@@ -206,7 +206,7 @@ func TestLaBarraDeVistasDelDesplegable(t *testing.T) {
 	if boton("filtro.view.promote") == nil || boton("filtro.view.delete") == nil {
 		t.Error("con una vista activa se ofrece aplicarla a todos y eliminarla")
 	}
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 	w.Canvas().Overlays().Remove(capa())
 	lz.SoloLectura(true)
 	lz.abrirFiltro(0)

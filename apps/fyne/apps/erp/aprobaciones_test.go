@@ -307,7 +307,7 @@ func TestLasAprobacionesSePintan(t *testing.T) {
 		Modulos:          []api.ERPModuloRotulado{{Clave: "facturacion", Rotulo: "Facturación"}, {Clave: "compras", Rotulo: "Compras"}},
 	})
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-aprobaciones.png")
+	capturarPNG(t, w, "erp-aprobaciones.png")
 	if !contiene(textosDe(w.Content()), p.t("approvals.subtitle")[:20]) {
 		t.Error("no se pinta la cabecera de Aprobaciones")
 	}
@@ -319,7 +319,7 @@ func TestLasAprobacionesSePintan(t *testing.T) {
 	}
 	p.ficha.FaltaAprobacion = true
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-ficha-pedir-aprobacion.png")
+	capturarPNG(t, w, "erp-ficha-pedir-aprobacion.png")
 	if botonDe(w.Content(), p.t("form.requestApproval")) == nil {
 		t.Error("la ficha no ofrece «Pedir aprobación»")
 	}

@@ -30,6 +30,7 @@ func leerIndice(t *testing.T, a Almacen) Indice {
 // con la receta aplicada sobre la foto ya orientada, y la entrada conserva la fecha de
 // captura del EXIF, la favorita y los álbumes.
 func TestEditarGuardaUnaVersionNueva(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -93,6 +94,7 @@ func TestEditarGuardaUnaVersionNueva(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28) sin su orientación y sin distinguir la que ya no está.
 func TestEditarConOtraFotoEncima(t *testing.T) {
+	t.Parallel()
 	a := nuevoAlmacen()
 	g := Nueva(a, nil)
 	lisa := image.NewGray(image.Rect(0, 0, 80, 80))
@@ -132,6 +134,7 @@ func TestEditarConOtraFotoEncima(t *testing.T) {
 // Sin EXIF en la foto, la edición sigue con la fecha que ya se enseñaba (la de
 // subida del original), no la de la subida de la versión.
 func TestEditarSinExifConservaLaFecha(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	var buf bytes.Buffer
@@ -156,6 +159,7 @@ func TestEditarSinExifConservaLaFecha(t *testing.T) {
 
 // Otra con esa edición: la de antes ni se toca, la nueva coge un nombre libre y conserva la fecha.
 func TestOtraCon(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -197,6 +201,7 @@ func TestOtraCon(t *testing.T) {
 
 // Una foto que ya no está en «Fotos» (o es de otra carpeta) no se edita.
 func TestEditarFueraDeFotos(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)
@@ -214,6 +219,7 @@ func TestEditarFueraDeFotos(t *testing.T) {
 
 // Meter y sacar de un álbum toca solo la entrada, y repetirlo no escribe.
 func TestPonerEnAlbum(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	a := nuevoAlmacen()
 	datos := fotoConExif(t)

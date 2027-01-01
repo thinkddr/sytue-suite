@@ -109,6 +109,7 @@ func usado(ctx context.Context, t *testing.T, st *store.Store) int64 {
 }
 
 func TestErasePQVaultBorraYLiberaLaCuotaDespues(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	b := nuevaBoveda(t, st, "acme", "alice", "A")
@@ -181,6 +182,7 @@ func TestErasePQVaultBorraYLiberaLaCuotaDespues(t *testing.T) {
 
 // Ante la duda no se borra: cada rechazo deja la bóveda como estaba.
 func TestErasePQVaultRechazaSinTocarNada(t *testing.T) {
+	t.Parallel()
 	for nombre, tc := range map[string]struct {
 		prepara func(*testing.T, *store.Store, bovedaDePersona)
 		cambia  func(*store.PQVaultErase, bovedaDePersona)
@@ -259,6 +261,7 @@ func retencionSobre(sujeto string) func(*testing.T, *store.Store, bovedaDePerson
 // Nadie borra lo de otra persona, ni de su organización ni de otra: con su bóveda se
 // rechaza, y con sus identificadores no se encuentra nada.
 func TestErasePQVaultNoTocaLoDeOtraPersona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	alicia := nuevaBoveda(t, st, "acme", "alice", "A")
@@ -279,6 +282,7 @@ func TestErasePQVaultNoTocaLoDeOtraPersona(t *testing.T) {
 // Lo que el almacén no borró en la petición lo termina el barrido: con su cuota, con su
 // margen, y esperando a la retención legal y a la fusión, que pueden llegar después.
 func TestBarrerCifradosBorrados(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	b := nuevaBoveda(t, st, "acme", "alice", "A")
@@ -350,6 +354,7 @@ func TestBarrerCifradosBorrados(t *testing.T) {
 // objetos, y su fila, para que soltar la fuente no lo devuelva. Lo que usa alguien más,
 // lo que cambió después y lo que no se pidió se queda, y se dice cuánto.
 func TestErasePQVaultBorraDeLaCopiaCongelada(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, root, vivo := privateDriveFixture(t)
 	admin := h.PoolSinRLS(t)
 
@@ -498,6 +503,7 @@ func TestErasePQVaultBorraDeLaCopiaCongelada(t *testing.T) {
 // Los apuntes no se pueden escribir para algo que la persona no tiene capturado: son lo
 // que abre la valla.
 func TestLosApuntesDeLoEliminadoSoloSonDeLoCapturado(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, _, vivo := privateDriveFixture(t)
 	apuntar := func(persona, id string) error {
 		return h.Pool.InTenantTx(tenantCtx("acme"), func(tx pgx.Tx) error {
@@ -529,6 +535,7 @@ func TestLosApuntesDeLoEliminadoSoloSonDeLoCapturado(t *testing.T) {
 // retención legal, durante una fusión o referenciados por un fichero/captura NO se
 // borran nunca.
 func TestBarrerCifradosSinCitar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	b := nuevaBoveda(t, st, "acme", "alice", "A")

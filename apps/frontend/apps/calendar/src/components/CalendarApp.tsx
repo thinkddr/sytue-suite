@@ -139,6 +139,7 @@ import { ScopeDialog } from './ScopeDialog.js';
 import { ReminderCenter, useRecordatorios } from './ReminderCenter.js';
 import { AccionesBarraCompacta, BloqueVistaMovil, MesCompacto } from './MesCompacto.js';
 import { posicionDeVista, vistaDePosicion } from './asaMes.js';
+import { useTransicionMes } from './transicionMes.js';
 import { SelectorVista } from './SelectorVista.js';
 import { SearchPanel } from './SearchPanel.js';
 import { fechaDelEnlace } from '../lib/search.js';
@@ -352,12 +353,12 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
     [user.id],
   );
   const [cursor, setCursor] = useState(new Date());
-  // El mes del teléfono: por debajo de `sm:`, mes, semana, día y agenda son el mes
-  // compacto, con su cabecera en la barra móvil y lo demás de la cabecera en el cajón. Su
-  // asa ES la vista: mes, semana (la rejilla plegada) o agenda (sin rejilla). El día es la
-  // semana con sus horas debajo en vez de su lista. No hay otro estado, así que el asa y el
-  // selector del cajón dicen siempre lo mismo, y la posición sobrevive a cambiar de mes
-  // como la vista. Los varios días siguen siendo la rejilla de siempre.
+  // El teléfono por debajo de `sm:` (640): en TODAS las vistas la barra móvil hace de
+  // cabecera (mes + «Hoy» + aviso de pendientes en ☰) y el cajón lleva arriba el selector
+  // de vista, buscar, recordatorios e invitaciones. Mes, semana, día y agenda usan además
+  // la hoja del mes compacto (`compacto`), cuyo asa ES la vista; los varios días siguen
+  // pintando su rejilla horaria con una subcabecera limpia (`‹ ›` + rango), sin duplicar
+  // el selector de vista ni el resto de controles de escritorio arriba.
   const estrecha = useEstrecha();
   const posicion = estrecha ? posicionDeVista(mode) : null;
   const compacto = posicion !== null;
@@ -1347,7 +1348,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         </div>
       }
     >
-      {compacto ? (
+      {estrecha ? (
         <BloqueVistaMovil
           t={t}
           mode={mode}
@@ -1671,7 +1672,7 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
         // En el teléfono el dedo en vertical es del asa (mes · semana · agenda) y del
         // desplazamiento. El del navegador lo apaga `overscroll-behavior-y` en app.css.
         pullToRefresh={false}
-        {...(compacto
+        {...(estrecha
           ? {
               // Sin color propio: el de la barra, que en el teléfono es de color.
               mobileBarCenter: (
@@ -1737,19 +1738,22 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 <div class="border-border-strong divide-border rounded-control inline-flex items-center divide-x overflow-hidden border bg-[var(--sytue-surface)] shadow-[var(--shadow-xs)]">
                   {/* El atajo va en el `title`, no en el nombre accesible: un lector de
                   pantalla no navega por teclas de una sola letra y leer «(T)» tras
-                  cada botón sería ruido. */}
-                  <button
-                    type="button"
-                    title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
-                    onClick={() => setCursor(new Date())}
-                    class={cx(
-                      'text-text inline-flex h-8 items-center px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
-                      'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
-                      HEADER_FOCUS,
-                    )}
-                  >
-                    {t('header.today')}
-                  </button>
+                  cada botón sería ruido. En móvil («3 días»), «Hoy» ya está en la barra
+                  superior como en el resto de vistas. */}
+                  {estrecha ? null : (
+                    <button
+                      type="button"
+                      title={t('header.shortcut', { label: t('header.today'), key: 'T' })}
+                      onClick={() => setCursor(new Date())}
+                      class={cx(
+                        'text-text inline-flex h-8 items-center px-3 text-sm font-semibold max-sm:hidden pointer-coarse:min-h-[max(44px,2.75rem)]',
+                        'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
+                        HEADER_FOCUS,
+                      )}
+                    >
+                      {t('header.today')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     aria-label={t('nav.prev')}
@@ -1775,48 +1779,70 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                     <Icon name="chevronRight" size={16} />
                   </button>
                 </div>
-                {/* `basis-48`: una fecha larga se recorta antes que partir la barra en dos filas. */}
-                <h1
-                  class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
-                  title={titleFor(mode, cursor, locale)}
-                >
-                  {titleFor(mode, cursor, locale)}
-                </h1>
-                <button
-                  type="button"
-                  aria-label={t('search.events')}
-                  title={t('header.shortcut', { label: t('search.events'), key: '/' })}
-                  onClick={() => setSearchOpen(true)}
-                  class={cx('ml-auto', HEADER_ICON_BTN, HEADER_FOCUS)}
-                >
-                  <Icon name="search" size={18} />
-                </button>
-                <ReminderCenter t={t} locale={locale} estado={recordatorios} />
-                <button
-                  type="button"
-                  onClick={() => setInvitesOpen(true)}
-                  class={cx(
-                    'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold pointer-coarse:min-h-[max(44px,2.75rem)]',
-                    'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
-                    HEADER_FOCUS,
-                  )}
-                >
-                  {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
-                  que vive justo a la izquierda — dos campanas seguidas con
-                  significados distintos no distinguen nada. */}
-                  <Icon name="users" size={16} />
-                  {t('header.invitations')}
-                  {pendingInvites > 0 ? (
-                    <Badge
-                      count
-                      class="ml-1"
-                      aria-label={t('header.pending', { count: pendingInvites })}
+                {/* `basis-48`: una fecha larga se recorta antes que partir la barra en dos filas.
+                    En móvil («3 días») el `<h1>` es el título de la barra superior. */}
+                {estrecha ? (
+                  <h2
+                    class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
+                    title={titleFor(mode, cursor, locale)}
+                  >
+                    {titleFor(mode, cursor, locale)}
+                  </h2>
+                ) : (
+                  <h1
+                    class="sytue-h3 text-text min-w-0 truncate md:grow md:basis-48"
+                    title={titleFor(mode, cursor, locale)}
+                  >
+                    {titleFor(mode, cursor, locale)}
+                  </h1>
+                )}
+                {/* En móvil (por debajo de `sm:`), buscar, recordatorios, invitaciones y el
+                    selector de vista viven siempre en el cajón (`BloqueVistaMovil`), en
+                    todas las vistas — también en la de varios días. */}
+                {estrecha ? null : (
+                  <>
+                    <button
+                      type="button"
+                      aria-label={t('search.events')}
+                      title={t('header.shortcut', { label: t('search.events'), key: '/' })}
+                      onClick={() => setSearchOpen(true)}
+                      class={cx('ml-auto max-sm:hidden', HEADER_ICON_BTN, HEADER_FOCUS)}
                     >
-                      {pendingInvites}
-                    </Badge>
-                  ) : null}
-                </button>
-                <SelectorVista t={t} mode={mode} onChange={elegirVista} />
+                      <Icon name="search" size={18} />
+                    </button>
+                    <ReminderCenter
+                      t={t}
+                      locale={locale}
+                      estado={recordatorios}
+                      class="max-sm:hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setInvitesOpen(true)}
+                      class={cx(
+                        'border-border-strong text-text rounded-control inline-flex h-8 items-center gap-1.5 border px-3 text-sm font-semibold max-sm:hidden pointer-coarse:min-h-[max(44px,2.75rem)]',
+                        'hover:bg-surface-sunken active:bg-surface-sunken transition-colors duration-150',
+                        HEADER_FOCUS,
+                      )}
+                    >
+                      {/* `users`, no `bell`: la campana ya es el centro de recordatorios,
+                      que vive justo a la izquierda — dos campanas seguidas con
+                      significados distintos no distinguen nada. */}
+                      <Icon name="users" size={16} />
+                      {t('header.invitations')}
+                      {pendingInvites > 0 ? (
+                        <Badge
+                          count
+                          class="ml-1"
+                          aria-label={t('header.pending', { count: pendingInvites })}
+                        >
+                          {pendingInvites}
+                        </Badge>
+                      ) : null}
+                    </button>
+                    <SelectorVista t={t} mode={mode} onChange={elegirVista} class="max-sm:hidden" />
+                  </>
+                )}
               </header>
               <FlechasTira tira={cabecera.ref} antes={cabecera.antes} queda={cabecera.queda} />
             </div>
@@ -1941,7 +1967,8 @@ function CalendarView({ user, hubBaseUrl, locale }: Props): JSX.Element {
                 }
                 onSelectEvent={openQuickView}
               />
-            ) : loadingCals || (loadingEvents && shownEvents.length === 0) ? (
+            ) : loadingCals ||
+              (loadingEvents && shownEvents.length === 0 && eventsByCal.range === '') ? (
               <GridSkeleton locale={locale} mode={mode} finesDeSemana={ajustes.finesDeSemana} />
             ) : error ? (
               <div class="flex h-full items-center justify-center p-6">
@@ -2229,8 +2256,9 @@ export function MiniMonth({
   // cambio de `key` tras montar remonta la rejilla ya con la fecha local.
   const [hydrated, setHydrated] = useState(false);
   useEffect(() => setHydrated(true), []);
+  const transicionMes = useTransicionMes(cursor, true, 'minimes');
   return (
-    <div class="mb-4 px-1">
+    <div class="mb-4 overflow-x-clip px-1">
       <div class="mb-1.5 flex items-center justify-between">
         <span class="text-sidebar-fg pl-1.5 text-sm font-semibold">
           {titleFor('month', cursor, locale)}
@@ -2262,7 +2290,12 @@ export function MiniMonth({
       </div>
       {/* Las semanas van juntas también con el dedo: separarlas hasta los 44 deshacía el
           bloque del mes. */}
-      <div class="relative grid grid-cols-7" key={hydrated ? 'local' : 'ssr'}>
+      <div
+        class={cx('relative grid grid-cols-7', transicionMes.clase)}
+        data-transicion-periodo={transicionMes.marca}
+        onAnimationEnd={transicionMes.onAnimationEnd}
+        key={hydrated ? 'local' : 'ssr'}
+      >
         {/* La banda va fuera de la rejilla (absoluta) y antes que los días: los botones,
             `relative`, se pintan encima. Las columnas son `1fr`, así que cinco días son
             5/7 del ancho; y las filas, `h-7`. */}

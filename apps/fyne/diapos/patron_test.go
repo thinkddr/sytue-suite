@@ -66,7 +66,7 @@ func TestElPatronSeEditaComoEnLaWeb(t *testing.T) {
 	if got := pixelEn(w, banda.cerrar, 0.5); !cerca(got, tema.Color("border", e.variante())) {
 		t.Errorf("el borde de «Cerrar patrón» pinta %v: la caja nació sin borde", got)
 	}
-	guarda(t, "patron.png", w.Canvas().Capture())
+	guardaLienzo(t, "patron.png", w.Canvas())
 
 	e.NuevoNumeroPagina()
 	nuevo := e.sel

@@ -67,6 +67,7 @@ func seedTeamChannel(ctx context.Context, t *testing.T, st *store.Store, creator
 }
 
 func TestChatFlowAndThread(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -118,6 +119,7 @@ func TestChatFlowAndThread(t *testing.T) {
 // TestPrivateChannelAuthorization comprueba que un no-miembro no puede leer ni
 // escribir en un canal privado (ErrForbidden), y que un miembro sembrado si.
 func TestPrivateChannelAuthorization(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -152,6 +154,7 @@ func TestPrivateChannelAuthorization(t *testing.T) {
 // TestMessageKeysetPagination verifica que la paginacion con `before` recorre el
 // feed completo sin repetir mensajes.
 func TestMessageKeysetPagination(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -199,6 +202,7 @@ func TestMessageKeysetPagination(t *testing.T) {
 // TestListOwnMessages: la exportación de datos recorre, por páginas y en orden,
 // SOLO lo que escribió la persona —respuestas de hilo incluidas— y nada de los demás.
 func TestListOwnMessages(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -259,6 +263,7 @@ func TestListOwnMessages(t *testing.T) {
 }
 
 func TestChatTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctxA := tenantCtx("tenant-a")
@@ -283,6 +288,7 @@ func TestChatTenantIsolation(t *testing.T) {
 // TestUnreadMentions verifica que UnreadByChannel separa el contador de menciones
 // (@sub) del de no leídos, y que MarkRead pone ambos a cero para el usuario.
 func TestUnreadMentions(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -348,6 +354,7 @@ func TestUnreadMentions(t *testing.T) {
 // administración le saldría a quien no puede usarlo. Los tests de la capa HTTP no pueden
 // cazarlo: usan un fakeService que devuelve lo que se le diga.
 func TestListTeamsDevuelveElRolDeQuienPregunta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

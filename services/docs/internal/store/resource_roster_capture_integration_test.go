@@ -22,6 +22,7 @@ import (
 )
 
 func TestOfficeResourceRosterCaptureStoresOriginalPagesAndCurrentRecipients(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

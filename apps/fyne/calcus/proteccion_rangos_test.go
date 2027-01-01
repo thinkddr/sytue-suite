@@ -233,7 +233,7 @@ func TestElPanelEnsenaLosRangosEditables(t *testing.T) {
 	if len(textos) < 2 || !reflect.DeepEqual(textos[len(textos)-2:], quiero) {
 		t.Errorf("el panel de la hoja protegida dice %q", textos)
 	}
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el panel abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el panel abierto
 }
 
 // TestProtegerDefineLosRangosEditables: con la hoja sin proteger, el rango y el correo se
@@ -300,7 +300,7 @@ func TestProtegerDefineLosRangosEditables(t *testing.T) {
 	}
 	permitir("B2:D10", "luis@acme.eu")
 	permitir("F1", "luis@acme.eu")
-	guarda(t, w.Canvas().Capture()) // con `SYTUE_CAPTURA`, el panel abierto
+	guardaLienzo(t, w.Canvas()) // con `SYTUE_CAPTURA`, el panel abierto
 	pulsar("data.protectSheet")
 	quiero := []model.RangoEditable{{Ref: "B2:D10", Users: []string{"sub-ana", "sub-luis"}}, {Ref: "F1", Users: []string{"sub-luis"}}}
 	if p := lz.Libro.Proteccion(); p == nil || !reflect.DeepEqual(p.Ranges, quiero) {

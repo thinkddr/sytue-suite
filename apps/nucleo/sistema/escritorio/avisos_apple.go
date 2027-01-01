@@ -192,7 +192,7 @@ static int sytueAvisar(const char *clave, const char *canal, int alta, const cha
 		if (centro == nil) {
 			return 0;
 		}
-		NSString *e = [NSString stringWithUTF8String:enlace];
+		NSString *e = [NSString stringWithUTF8String:enlace] ?: @"";
 		UNMutableNotificationContent *c = [[UNMutableNotificationContent new] autorelease];
 		c.title = [NSString stringWithUTF8String:titulo] ?: @"";
 		c.body = [NSString stringWithUTF8String:cuerpo] ?: @"";
@@ -217,7 +217,7 @@ static int sytueAvisar(const char *clave, const char *canal, int alta, const cha
 			partes.timeZone = utc.timeZone;
 			hora = [UNCalendarNotificationTrigger triggerWithDateMatchingComponents:partes repeats:NO];
 		}
-		NSString *ident = [NSString stringWithUTF8String:clave];
+		NSString *ident = [NSString stringWithUTF8String:clave] ?: @"";
 		UNNotificationRequest *pedido = [UNNotificationRequest requestWithIdentifier:ident.length > 0 ? ident : [[NSUUID UUID] UUIDString]
 		                                                                     content:c
 		                                                                     trigger:hora];
@@ -242,7 +242,11 @@ static int sytueAvisar(const char *clave, const char *canal, int alta, const cha
 static void sytueRetirar(const char *claves, int pendientes) {
 	@autoreleasepool {
 		UNUserNotificationCenter *centro = sytueCentro();
-		NSArray<NSString *> *lista = [[NSString stringWithUTF8String:claves] componentsSeparatedByString:@","];
+		if (centro == nil) {
+			return;
+		}
+		NSString *texto = [NSString stringWithUTF8String:claves] ?: @"";
+		NSArray<NSString *> *lista = [texto componentsSeparatedByString:@","];
 		if (pendientes) {
 			[centro removePendingNotificationRequestsWithIdentifiers:lista];
 		} else {
@@ -270,13 +274,13 @@ static int sytuePermitidos(void) {
 			}
 			dispatch_group_leave(espera);
 		}];
-		// Si vence el plazo, el bloque conserva el grupo hasta que termine: no se suelta con
-		// alguien dentro.
+		// Bajo MRC el bloque tiene su propio retain sobre `espera`; siempre se suelta el
+		// nuestro aunque venza el plazo, para no fugar el dispatch_group_t.
 		long tarde = dispatch_group_wait(espera, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC));
+		dispatch_release(espera);
 		if (tarde != 0) {
 			return 0;
 		}
-		dispatch_release(espera);
 	}
 	return r;
 }

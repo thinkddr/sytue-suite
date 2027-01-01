@@ -15,6 +15,7 @@ import (
 // citan digan el nombre nuevo: es seguir a la hoja, no editarlas. Lo que no sea exactamente
 // eso se rechaza como siempre.
 func TestFormulasBloqueadasSiguenALaHojaRenombrada(t *testing.T) {
+	t.Parallel()
 	resumen := mj{"A1": "=Ventas!B4", "A2": "<b>=SUM(ventas!B4:B5)*A9</b>", "A3": "suelta", "A4": "=Hoja2!B4"}
 	libro := func(nombre, id string, protVentas, celdas, extra mj) mj {
 		v := mj{"id": id}

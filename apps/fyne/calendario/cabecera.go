@@ -607,8 +607,24 @@ func nuevaPildoraNavegacion(
 	return p
 }
 
+// nuevaPildoraFlechas es la misma píldora solo con `[‹ | ›]`, para la subcabecera de la
+// vista de varios días en el teléfono (donde «Hoy» ya está en la barra móvil).
+func nuevaPildoraFlechas(
+	rotuloAntes string, alAntes func(),
+	rotuloDespues string, alDespues func(),
+) *pildoraNavegacion {
+	p := &pildoraNavegacion{
+		antes:   nuevoSegmentoNavegacion(rotuloAntes, iconos.ChevronIzquierda, -1, alAntes),
+		despues: nuevoSegmentoNavegacion(rotuloDespues, iconos.ChevronDerecha, 1, alDespues),
+	}
+	p.ExtendBaseWidget(p)
+	return p
+}
+
 func (p *pildoraNavegacion) ponerAlEnfocar(fn func()) {
-	p.hoy.alEnfocar = fn
+	if p.hoy != nil {
+		p.hoy.alEnfocar = fn
+	}
 	p.antes.alEnfocar = fn
 	p.despues.alEnfocar = fn
 }
@@ -620,13 +636,17 @@ func (p *pildoraNavegacion) altoEfectivo() float32 {
 	return ui.SueloTactil(AltoBotonCabecera)
 }
 
-// MedidaPildoraNavegacion es la única fuente de verdad del tamaño de la píldora `[Hoy|‹|›]`.
+// MedidaPildoraNavegacion es la única fuente de verdad del tamaño de la píldora `[Hoy|‹|›]`
+// (o `[‹|›]` cuando `rotuloHoy == ""`).
 func MedidaPildoraNavegacion(rotuloHoy string, alto float32) fyne.Size {
 	if alto <= 0 {
 		alto = ui.SueloTactil(AltoBotonCabecera)
 	}
-	anchoHoy := 2*tema.Espacio(3) + ui.Medir(rotuloHoy, tema.TextoSM, ui.SemiNegrita).Width
 	ladoFlecha := alto
+	if rotuloHoy == "" {
+		return fyne.NewSize(2*tema.Borde+ladoFlecha+tema.Borde+ladoFlecha, alto)
+	}
+	anchoHoy := 2*tema.Espacio(3) + ui.Medir(rotuloHoy, tema.TextoSM, ui.SemiNegrita).Width
 	ancho := 2*tema.Borde + anchoHoy + tema.Borde + ladoFlecha + tema.Borde + ladoFlecha
 	return fyne.NewSize(ancho, alto)
 }
@@ -642,11 +662,14 @@ func (p *pildoraNavegacion) CreateRenderer() fyne.WidgetRenderer {
 		p:      p,
 		sombra: ui.NuevaSombra(tema.SombraXS, radio),
 		caja:   ui.NuevaCaja(tema.Color("surface", v), tema.Color("border-strong", v), radio),
-		div1:   canvas.NewRectangle(tema.Color("border", v)),
 		div2:   canvas.NewRectangle(tema.Color("border", v)),
 	}
 	r.objetos = append([]fyne.CanvasObject{r.sombra.Objeto()}, r.caja.Objetos()...)
-	r.objetos = append(r.objetos, p.hoy, r.div1, p.antes, r.div2, p.despues)
+	if p.hoy != nil {
+		r.div1 = canvas.NewRectangle(tema.Color("border", v))
+		r.objetos = append(r.objetos, p.hoy, r.div1)
+	}
+	r.objetos = append(r.objetos, p.antes, r.div2, p.despues)
 	r.Refresh()
 	return r
 }
@@ -669,16 +692,18 @@ func (r *pildoraNavegacionRenderer) Layout(t fyne.Size) {
 	r.caja.Redimensionar(t)
 	altoInt := max(t.Height-2*tema.Borde, 0)
 	ladoFlecha := r.p.altoEfectivo()
-	anchoHoy := max(t.Width-4*tema.Borde-2*ladoFlecha, 0)
 	x, y := tema.Borde, tema.Borde
 
-	r.p.hoy.Move(fyne.NewPos(x, y))
-	r.p.hoy.Resize(fyne.NewSize(anchoHoy, altoInt))
-	x += anchoHoy
+	if r.p.hoy != nil {
+		anchoHoy := max(t.Width-4*tema.Borde-2*ladoFlecha, 0)
+		r.p.hoy.Move(fyne.NewPos(x, y))
+		r.p.hoy.Resize(fyne.NewSize(anchoHoy, altoInt))
+		x += anchoHoy
 
-	r.div1.Move(fyne.NewPos(x, y))
-	r.div1.Resize(fyne.NewSize(tema.Borde, altoInt))
-	x += tema.Borde
+		r.div1.Move(fyne.NewPos(x, y))
+		r.div1.Resize(fyne.NewSize(tema.Borde, altoInt))
+		x += tema.Borde
+	}
 
 	r.p.antes.Move(fyne.NewPos(x, y))
 	r.p.antes.Resize(fyne.NewSize(ladoFlecha, altoInt))
@@ -697,11 +722,15 @@ func (r *pildoraNavegacionRenderer) Refresh() {
 	r.sombra.Ajustar(fyne.Position{}, r.p.Size(), v)
 	r.caja.Pintar(tema.Color("surface", v), tema.Color("border-strong", v))
 	borde := tema.Color("border", v)
-	r.div1.FillColor = borde
+	if r.div1 != nil {
+		r.div1.FillColor = borde
+		r.div1.Refresh()
+	}
 	r.div2.FillColor = borde
-	r.div1.Refresh()
 	r.div2.Refresh()
-	r.p.hoy.Refresh()
+	if r.p.hoy != nil {
+		r.p.hoy.Refresh()
+	}
 	r.p.antes.Refresh()
 	r.p.despues.Refresh()
 }

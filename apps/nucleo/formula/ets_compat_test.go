@@ -60,6 +60,7 @@ func etsFamilia(f string) string {
 }
 
 func TestSuavizadoExponencialContraLibreOffice(t *testing.T) {
+	t.Parallel()
 	var esp etsEsperado
 	leerJSON(t, dirCompat+"ets-esperado-libreoffice.json", &esp)
 	var tol etsTolerancias

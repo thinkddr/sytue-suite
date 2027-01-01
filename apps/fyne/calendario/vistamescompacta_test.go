@@ -233,7 +233,7 @@ func TestElMesDelTelefonoSeParecaALaCaptura(t *testing.T) {
 			p.recEnCajon = true
 			p.cajonAbierto = true
 			a.pintar()
-			guardar(t, w.Canvas().Capture(), "calendario-mes-movil-cajon-oscuro")
+			capturarCanvas(t, w, "calendario-mes-movil-cajon-oscuro")
 		}
 	}
 }
@@ -607,7 +607,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		tema.Elegir(modo)
 		a, w := appTelefono(t)
 		p := a.P
-		guardar(t, w.Canvas().Capture(), "calendario-asa-mes-"+modo)
+		capturarCanvas(t, w, "calendario-asa-mes-"+modo)
 		p.AlCambiarVista(VistaSemana)
 		m := mesDe(t, w.Content())
 		if got := filasVisibles(m); len(got) != 1 || got[0] != 45 {
@@ -616,7 +616,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		if tx := textos(w.Content()); !tx["viernes, 6 de noviembre de 2026"] || !tx["Tenis"] {
 			t.Errorf("%s: en la semana falta la lista del día", modo)
 		}
-		guardar(t, w.Canvas().Capture(), "calendario-asa-semana-"+modo)
+		capturarCanvas(t, w, "calendario-asa-semana-"+modo)
 		// La agenda pide su rango: los treinta días desde el cursor. La caché del test es
 		// la del mes; se deja solo lo de ese rango, como lo daría el servicio.
 		todo, claveMes := a.porCal, a.clave
@@ -645,14 +645,14 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		if buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Entrada); return es }) == nil {
 			t.Errorf("%s: en la agenda falta su buscador", modo)
 		}
-		guardar(t, w.Canvas().Capture(), "calendario-asa-agenda-"+modo)
+		capturarCanvas(t, w, "calendario-asa-agenda-"+modo)
 		p.cajonAbierto = true
 		a.pintar()
 		if g := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Segmentado); return es }); g == nil || Vista(g.(*ui.Segmentado).Elegida) != VistaAgenda {
 			t.Errorf("%s: el selector del cajón no marca la agenda", modo)
 		}
 		if modo == "oscuro" {
-			guardar(t, w.Canvas().Capture(), "calendario-asa-agenda-cajon-oscuro")
+			capturarCanvas(t, w, "calendario-asa-agenda-cajon-oscuro")
 		}
 		p.cajonAbierto = false
 		a.pintar()
@@ -660,7 +660,7 @@ func TestLasTresPosicionesDelAsa(t *testing.T) {
 		a.porCal, a.clave = todo, claveMes
 		p.AlCambiarVista(VistaMes)
 		arrastrarAsa(t, w, -100, 60*time.Millisecond, false)
-		guardar(t, w.Canvas().Capture(), "calendario-asa-arrastrando-"+modo)
+		capturarCanvas(t, w, "calendario-asa-arrastrando-"+modo)
 	}
 }
 
@@ -867,7 +867,7 @@ func TestElSelectorDelCajonCabeEnTodosLosIdiomas(t *testing.T) {
 			a.P.cajonAbierto = true
 			a.pintar()
 			if idioma == "el" || idioma == "lt" || idioma == "fi" {
-				guardar(t, w.Canvas().Capture(), "calendario-mes-movil-cajon-"+string(idioma)+"-oscuro")
+				capturarCanvas(t, w, "calendario-mes-movil-cajon-"+string(idioma)+"-oscuro")
 			}
 			g, _ := buscarObjeto(w.Content(), func(o fyne.CanvasObject) bool { _, es := o.(*ui.Segmentado); return es }).(*ui.Segmentado)
 			if g == nil {
@@ -1007,7 +1007,7 @@ func TestElTituloDeSeptiembreA320(t *testing.T) {
 	a.P.AlElegirDia(time.Date(2027, 9, 6, 0, 0, 0, 0, time.UTC))
 	w.Resize(fyne.NewSize(320, 640))
 	a.pintar()
-	guardar(t, w.Canvas().Capture(), "calendario-mes-movil-sep2027-el-320")
+	capturarCanvas(t, w, "calendario-mes-movil-sep2027-el-320")
 	b := barraDe(t, w.Content())
 	r := test.WidgetRenderer(b)
 	var titulo *canvas.Text
@@ -1136,7 +1136,7 @@ func TestElAsaEstiraEnElMes(t *testing.T) {
 	if h := m.Size().Height; h != 288+AltoAsaMes {
 		t.Errorf("tirando del asa en el mes la hoja mide %v y es 288 + el asa", h)
 	}
-	guardar(t, w.Canvas().Capture(), "calendario-asa-estiron-claro")
+	capturarCanvas(t, w, "calendario-asa-estiron-claro")
 	m.asa.DragEnd()
 	if m = mesDe(t, w.Content()); a.P.Vista != VistaMes || m.Size().Height != 264+AltoAsaMes {
 		t.Errorf("al soltar: vista %d, %v", a.P.Vista, m.Size().Height)

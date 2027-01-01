@@ -21,6 +21,7 @@ import (
 )
 
 func TestAltaDirectaConPassword(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})

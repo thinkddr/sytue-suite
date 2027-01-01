@@ -185,12 +185,36 @@ func (a *App) titulo(s string) {
 
 // Volver cierra el documento y enseña la portada, con la lista al día.
 func (a *App) Volver() {
+	ab := a.abierto
 	a.soltar()
 	a.abierto = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.mostrar(a.portada.Objeto())
 	a.titulo("")
 	a.portada.Cargar()
+}
+
+// Desconectar detiene escuchas y autoguardados al desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	if ab := a.abierto; ab != nil {
+		if ab.auto != nil {
+			ab.auto.Parar()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente de la hoja abierta.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	fyne.DoAndWait(func() {
+		if ab := a.abierto; ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+			guardar = a.guardarAntes(ab)
+		}
+	})
+	return id, titulo, guardar
 }
 
 // soltar deja el libro abierto con lo último guardándose, la celda a medias y el título incluidos:
@@ -644,10 +668,12 @@ func (a *App) poner(ab *abierto, titulo, rol string, cont api.DocContent) {
 		}
 		ctx.Temas = &editor.TemasDoc{
 			Svc: a.Svc, Lanzar: a.lanzar, DocID: ab.id,
-			Guardar: func() {
+			Guardar: func() error {
+				fyne.DoAndWait(ab.lz.guardarEdicion)
 				if ab.auto != nil {
-					ab.auto.Ahora()
+					return ab.auto.Volcar()
 				}
+				return nil
 			},
 			Recargar: func() { a.lanzar(func() { a.cargar(ab) }) },
 		}
@@ -735,28 +761,28 @@ func (a *App) guardar(ab *abierto) error {
 	for {
 		var modelo string
 		var sobre model.Proteccion
+		var antes uint64
 		deCola := false
 		fyne.DoAndWait(func() {
 			sobre = ab.lz.Libro.Sobre()
 			ab.mu.Lock()
+			antes = ab.guardados
 			if len(ab.cola) > 0 {
 				modelo, deCola = ab.cola[0], true
 			}
 			ab.mu.Unlock()
 			if !deCola {
-				// En el mismo hilo que `aparte`: lo que sale ya no vuelve a la cola.
+				// En el mismo hilo que `aparte` y `AlCambiar`: se fija `guardados` al
+				// serializar para que una edición posterior no se dé por guardada.
 				modelo = ab.lz.Serializar()
 				ab.mu.Lock()
 				ab.ultimo = modelo
+				ab.guardados = ab.cambios
 				ab.mu.Unlock()
 			}
 			ab.marco.PonerGuardado(editor.Guardando)
 		})
 		ab.mu.Lock()
-		antes := ab.guardados
-		if !deCola {
-			ab.guardados = ab.cambios
-		}
 		base := ab.base
 		if !deCola && huboCola && modelo == base.Value {
 			ab.mu.Unlock()
@@ -768,7 +794,12 @@ func (a *App) guardar(ab *abierto) error {
 		ab.mu.Unlock()
 		nuevo, err := a.guardarModelo(ab, modelo, base, dot, sobre)
 		if codigo := editor.RechazoProteccion(err); codigo != "" {
-			a.adoptarServidor(ab, codigo)
+			if errAd := a.adoptarServidor(ab, codigo); errAd != nil {
+				ab.mu.Lock()
+				ab.guardados = antes
+				ab.mu.Unlock()
+				return errAd
+			}
 			return nil
 		}
 		if err != nil {
@@ -804,7 +835,7 @@ func (a *App) guardarModelo(ab *abierto, modelo string, base api.DocContent, dot
 // protección, así que lo que el lienzo enseña ya no es el documento. Se olvida lo
 // tecleado y lo pendiente (se basaba en ello), se vuelve a lo que tiene el servidor y se
 // dice por qué: con una contraseña que no es, «Contraseña incorrecta».
-func (a *App) adoptarServidor(ab *abierto, codigo string) {
+func (a *App) adoptarServidor(ab *abierto, codigo string) error {
 	c, cancelar := context.WithTimeout(context.Background(), a.Plazo)
 	defer cancelar()
 	cont, err := a.Svc.Content(c, ab.id, ab.ctx.Tipo.ClaveContenido())
@@ -832,6 +863,7 @@ func (a *App) adoptarServidor(ab *abierto, codigo string) {
 		}
 		ab.lz.avisar2(ui.AvisoAdvertencia, titulo, "sheet.msg.protectionDenied")
 	})
+	return err
 }
 
 // renombrar programa el cambio de título tras la pausa de la web. Un título en blanco

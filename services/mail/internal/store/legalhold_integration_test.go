@@ -31,6 +31,7 @@ func farFuture() time.Time { return time.Now().Add(time.Hour) }
 // TestLegalHoldPreservesThroughPurge: con hold el mensaje sobrevive a la purga;
 // sin hold se purga. Al liberar el hold, la purga vuelve a llevárselo.
 func TestLegalHoldPreservesThroughPurge(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -90,6 +91,7 @@ func TestLegalHoldPreservesThroughPurge(t *testing.T) {
 // TestPurgeNoHoldUnchanged: sin ningún hold, la purga borra el correo soft-deleted
 // como siempre (el comportamiento normal NO cambia).
 func TestPurgeNoHoldUnchanged(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -111,6 +113,7 @@ func TestPurgeNoHoldUnchanged(t *testing.T) {
 // TestEDiscoveryFindsPreservedAndFilters: la búsqueda encuentra el correo
 // preservado (soft-deleted) y filtra por fecha y por consulta de texto.
 func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -166,6 +169,7 @@ func TestEDiscoveryFindsPreservedAndFilters(t *testing.T) {
 // TestEDiscoveryOrgIsolation: un admin de la org A no ve el correo ni resuelve la
 // cuenta de la org B (RLS por tenant, deny-by-default).
 func TestEDiscoveryOrgIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA := tenantCtx("acme")
@@ -192,6 +196,7 @@ func TestEDiscoveryOrgIsolation(t *testing.T) {
 // TestLegalHoldAndAuditIsolation: crear hold + auditar escriben en audit_log, y la
 // traza está aislada por org (A no ve la de B).
 func TestLegalHoldAndAuditIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctxA := tenantCtx("acme")
@@ -249,6 +254,7 @@ func TestLegalHoldAndAuditIsolation(t *testing.T) {
 // sus mensajes; bajo hold se niega si aún guarda correo (incl. preservado). Sin
 // hold, el comportamiento normal (carpeta sin correo vivo => borrable) no cambia.
 func TestDeleteMailboxRespectsHold(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

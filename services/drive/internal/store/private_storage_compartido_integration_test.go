@@ -65,6 +65,7 @@ func congelar(ctx context.Context, t *testing.T, st *store.Store) {
 // compartido daban PST01; con el predicado de la guarda invertido a mano (NOT
 // drive_private_compartido) salían de la valla seis de los diez cambios retenidos.
 func TestVallaPorElementoDejaColaborarYRetieneLoDemas(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
@@ -137,6 +138,7 @@ func TestVallaPorElementoDejaColaborarYRetieneLoDemas(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): quitando a mano `s.revoked_at IS NULL` de
 // drive_private_compartido, tras revocar la carpeta seguía abierta.
 func TestVallaPorElementoDejarDeCompartirVuelveAVallar(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
@@ -167,6 +169,7 @@ func TestVallaPorElementoDejarDeCompartirVuelveAVallar(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): sobre 0046 los tres RevokeShare y el rechazo de la
 // petición daban PST01.
 func TestVallaPorElementoQuitarAccesoPasaSiempre(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, suelto := privateDriveFixture(t)
 	viejo := time.Now().Add(-time.Hour)
 	caducada := carpeta(alicia, t, st, root.ID, "Caducada")
@@ -200,6 +203,7 @@ func TestVallaPorElementoQuitarAccesoPasaSiempre(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): sin la rama de app.merge en las dos guardas, la
 // fusión movía el fichero capturado y compartido de organización y de dueño.
 func TestVallaPorElementoUnaFusionNoMueveLoCompartidoCapturado(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)
@@ -227,6 +231,7 @@ func TestVallaPorElementoUnaFusionNoMueveLoCompartidoCapturado(t *testing.T) {
 // VISTO EN ROJO (2026-12-07): contando la raíz en drive_private_compartidos (sin su
 // NOT d.is_root), discrepaban las siete filas no compartidas.
 func TestVallaPorElementoCompartidoYCompartidosCoinciden(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, root, suelto := privateDriveFixture(t)
 	viejo := time.Now().Add(-time.Hour)
 	a := carpeta(alicia, t, st, root.ID, "A")
@@ -294,6 +299,7 @@ func TestVallaPorElementoCompartidoYCompartidosCoinciden(t *testing.T) {
 // contra el FOR SHARE de la guarda) y la captura. Después, lo capturado y
 // compartido sigue abierto y lo capturado sin compartir queda retenido.
 func TestVallaPorElementoElComienzoEsperaALaSubida(t *testing.T) {
+	t.Parallel()
 	h, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	privado := carpeta(alicia, t, st, root.ID, "Privado")
@@ -356,6 +362,7 @@ func TestVallaPorElementoElComienzoEsperaALaSubida(t *testing.T) {
 // no recorre nada. Registra los ms por fila y el plan de la subida por la cadena; solo
 // falla con un margen muy holgado, porque mide una máquina compartida.
 func TestVallaPorElementoCosteDeLaGuardaRecursiva(t *testing.T) {
+	t.Parallel()
 	if testing.Short() {
 		t.Skip("medida")
 	}
@@ -465,6 +472,7 @@ func TestVallaPorElementoCosteDeLaGuardaRecursiva(t *testing.T) {
 // consultas, los tres blobs salían huérfanos y el barrido entregaba el compartido
 // para borrarlo.
 func TestVallaPorElementoLaPurgaNoSueltaElBlobRetenido(t *testing.T) {
+	t.Parallel()
 	_, st, alicia, root, _ := privateDriveFixture(t)
 	proyecto := carpeta(alicia, t, st, root.ID, "Proyecto")
 	plan := seedFile(alicia, t, st, proyecto.ID, "plan.txt", 4)

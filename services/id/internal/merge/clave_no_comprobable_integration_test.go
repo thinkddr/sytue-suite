@@ -21,6 +21,7 @@ import (
 // VISTO EN ROJO (2026-12-07): sin claveSinComprobar el ensayo no devolvía ni choque
 // ni índice sin comprobar, y el informe habría dicho que nada impedía la fusión.
 func TestUnIndiceConTenantEnUnaExpresionSeDiceNoComprobado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, fstest.MapFS{"migrations/0001_vacia.up.sql": &fstest.MapFile{Data: []byte(`SELECT 1;`)}}, "migrations")
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

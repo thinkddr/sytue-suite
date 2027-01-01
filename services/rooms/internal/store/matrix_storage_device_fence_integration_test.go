@@ -62,6 +62,7 @@ func (f *authorityFixture) challengeAction(t *testing.T) matrixproof.Action {
 }
 
 func TestStorageDeviceFenceCommitsPlanBeforeIOAndRetainsFailedConfirmation(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	planned, err := f.st.PlanMatrixStorageDeviceFence(ctx, proof)
@@ -113,6 +114,7 @@ func TestStorageDeviceFenceCommitsPlanBeforeIOAndRetainsFailedConfirmation(t *te
 }
 
 func TestStorageDeviceFenceFreshResolveReadChecksOriginAndNeverRevokesAgain(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	if _, err := f.st.PlanMatrixStorageDeviceFence(ctx, proof); err != nil {
@@ -161,6 +163,7 @@ func TestStorageDeviceFenceFreshResolveReadChecksOriginAndNeverRevokesAgain(t *t
 }
 
 func TestStorageDeviceFenceRejectsChangedIntentAndRevokedSignerBeforeIO(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	if _, err := f.st.PlanMatrixStorageDeviceFence(ctx, proof); err != nil {
@@ -195,6 +198,7 @@ func TestStorageDeviceFenceRejectsChangedIntentAndRevokedSignerBeforeIO(t *testi
 }
 
 func TestStorageDeviceFenceImmutableEvidenceRLSAndRollback(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	if _, err := f.st.PlanMatrixStorageDeviceFence(ctx, proof); err != nil {

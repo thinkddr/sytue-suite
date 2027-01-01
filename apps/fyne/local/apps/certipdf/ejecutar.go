@@ -29,10 +29,13 @@ package certipdf
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/storage"
 	"fyne.io/fyne/v2/widget"
 
 	"git.sytue.eu/sytue/one/apps/fyne/apps/certipdf"
@@ -124,7 +127,22 @@ func Ejecutar(a fyne.App) error {
 	p.AlTitulo = c.titular
 	p.AlCrear = func() { go c.crear() }
 	p.AlElegir = c.elegir
-	p.AlAbrirLocal = func(ruta string) { go func() { _ = c.abrirRuta(context.Background(), ruta) }() }
+	p.AlAbrirLocal = func(ruta string) {
+		go func() {
+			// Lo devuelto por la app de firma externa (AutoFirma) vive en `/tmp/sytue-firma-*`:
+			// copiarlo a `Drive/PDF` antes de abrirlo y limpiar la carpeta temporal.
+			dir := filepath.Dir(ruta)
+			esFirmaTmp := strings.HasPrefix(filepath.Base(dir), "sytue-firma-")
+			if esFirmaTmp || c.copiarEnMovil(ruta) {
+				_ = c.abrirCopia(context.Background(), storage.NewFileURI(ruta).String())
+				if esFirmaTmp {
+					_ = os.RemoveAll(dir)
+				}
+				return
+			}
+			_ = c.abrirRuta(context.Background(), ruta)
+		}()
+	}
 	p.AlEscanear = c.escanear
 	p.AlPegar = c.pegar
 	p.Atajos(w.Canvas())
@@ -147,9 +165,10 @@ func Ejecutar(a fyne.App) error {
 		datos, err := pdf.Descargar(context.Background(), f.ID)
 		return f.Name, datos, err
 	})
-	l.AlCerrar(p.Callar)
+	l.AlCerrar(p.Cerrar)
 
 	w.SetContent(l.Montar(w, iconos.PDF, p.Objeto()))
+	local.GuardarAlCerrar(w, func(seguir func()) bool { return !p.PreguntarSiHayRespuestas(seguir) })
 	ventana.Recordar(w, ventana.Principal, fyne.NewSize(anchoInicial, altoInicial))
 	ventana.Teclas(w)
 	// Un PDF por su ruta (`?clase=fichero&id=…`, la clase de los ficheros del Hub): como

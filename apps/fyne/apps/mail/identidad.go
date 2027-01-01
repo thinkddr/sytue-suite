@@ -99,6 +99,7 @@ func (b *Buzon) olvidarBuzon() {
 	b.dejarCompartido()
 	// La carpeta externa a la vista y las cuentas conocidas eran de la otra persona.
 	b.dejarExterna()
+	b.resetearAvisosCorreo()
 	b.cuentasDialogo, b.resumenExternas = nil, nil
 	// Su carpeta recordada espera a SU resumen de cuentas, no al de la otra persona.
 	b.esperandoCarpeta, b.P.Menu.EstadoExternas = false, Cargando

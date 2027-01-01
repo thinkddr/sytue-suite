@@ -204,6 +204,7 @@ type App struct {
 	cargandoCal     bool                      // `loadingCals`
 	trasCalendarios func()                    // lo que espera a que se carguen (abrirEvento)
 	cargandoEv      bool                      // `loadingEvents`
+	tuvoEventos     bool                      // ya terminó al menos una carga de eventos (no volver al esqueleto al cambiar de mes)
 	fallo           string                    // clave del error, o ""
 	prohibido       bool                      // el error fue un 403
 
@@ -501,7 +502,7 @@ func (a *App) Recargar() {
 	if a.vida.Err() != nil {
 		return
 	}
-	a.porCal, a.clave, a.mini = map[string][]api.Instance{}, "", nil
+	a.porCal, a.clave, a.mini, a.tuvoEventos = map[string][]api.Instance{}, "", nil, false
 	a.cargarEventos()
 }
 
@@ -642,6 +643,7 @@ func (a *App) cargarEventos() {
 			a.quitar(fuera)
 			// Llegó lo guardado: el fantasma del bloque soltado ya no hace falta.
 			a.P.pendiente = nil
+			a.tuvoEventos = true
 			a.fallo, a.leido = "", time.Now()
 			a.pintar()
 		})
@@ -707,8 +709,9 @@ func (a *App) contarInvitaciones() {
 
 // pintar deriva el estado de la pantalla de las cargas y la reconstruye. Es la
 // condición de la web, literal: esqueleto mientras cargan los calendarios o mientras
-// cargan eventos sin ninguno que enseñar; error si lo hay; y si no, la rejilla,
-// atenuada mientras llega lo que falta.
+// cargan eventos por primera vez sin ninguno que enseñar (tras la primera carga se
+// mantiene la vista montada y atenuada para que el cambio de periodo no pase por el
+// esqueleto); error si lo hay; y si no, la rejilla, atenuada mientras llega lo que falta.
 func (a *App) pintar() {
 	if a.vida.Err() != nil {
 		return
@@ -721,7 +724,7 @@ func (a *App) pintar() {
 	p.Recargando = false
 	p.Fallo = ""
 	switch {
-	case a.cargandoCal || (a.cargandoEv && len(p.Eventos) == 0):
+	case a.cargandoCal || (a.cargandoEv && len(p.Eventos) == 0 && !a.tuvoEventos):
 		p.Estado = ui.EstadoCargando
 	case a.fallo != "" && a.prohibido:
 		p.Estado, p.Fallo = ui.EstadoSinPermiso, a.fallo

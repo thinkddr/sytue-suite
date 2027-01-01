@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"net/url"
+	"sync"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
@@ -40,11 +41,15 @@ type (
 		resources  cifrado.Cuenta
 	}
 	photosStorage struct {
+		suite           *sesion.Suite
 		slot            *fyne.Container
 		photos          *cifrado.AplicacionRegistros[*privatePhotos.Repository]
 		drive           *cifrado.AplicacionDrive
 		driveRepository atomic.Pointer[photosDrive]
 		presenter       atomic.Pointer[photosPresenter]
+		montadoMu       sync.Mutex
+		montadoCh       chan struct{}
+		cerradoCh       chan struct{}
 		// pendiente es el enlace que llegó sin galería montada (la app arrancando por
 		// una fila o la acción del widget): se atiende al montarla.
 		pendiente    atomic.Pointer[url.URL]
@@ -53,29 +58,19 @@ type (
 		driveFailure error
 		// alFrente dice si Photos es la sección que se ve; nil, siempre.
 		alFrente func() bool
+		// alCambiarCopia avisa al modo residente cuando cambia el estado de la copia.
+		alCambiarCopia atomic.Pointer[func(photoView.AjustesCopia)]
 	}
 )
 
 func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Window, translate *i18n.Translator) (*photosStorage, error) {
-	host := &photosStorage{}
+	host := &photosStorage{
+		suite:     suite,
+		montadoCh: make(chan struct{}),
+		cerradoCh: make(chan struct{}),
+	}
 	text := func(key string) string { return translate.T(key, nil) }
 	var err error
-	mountDrive := func(resources cifrado.Cuenta, repository *privateDrive.Repository) cifrado.ApplicationView {
-		access := &photosDrive{repository: repository, resources: resources}
-		host.driveRepository.Store(access)
-		// Por la API (la galería sin repositorio) el Drive privado solo hacía falta
-		// para subir: ya abierto, su panel sobra encima de la galería.
-		if current := host.presenter.Load(); current != nil && current.repository == nil && host.needed {
-			host.needed = false
-			host.render(text)
-		}
-		// Lo que esperaba por el Drive cifrado sigue ya: la galería cifrada que se
-		// estaba abriendo, «Añadir fotos» y la copia (ADR 0086).
-		if current := host.presenter.Load(); current != nil {
-			fyne.Do(current.app.DriveCifradoAbierto)
-		}
-		return cifrado.ApplicationView{Object: ui.NuevoVacio(text("matrix.title"), ""), Detach: func() { host.driveRepository.CompareAndSwap(access, nil) }}
-	}
 	// Los originales van siempre a la bóveda directa (ADR 0086).
 	host.drive, host.driveFailure = cifrado.NuevaAplicacionDrive(cifrado.AplicacionDriveConfig{
 		Suite:     suite,
@@ -87,21 +82,12 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 			}
 		},
 		MontarBoveda: func(_ context.Context, resources cifrado.Cuenta, repository *privateDrive.Repository) (cifrado.ApplicationView, error) {
-			return mountDrive(resources, repository), nil
+			return host.montarDrive(text, resources, repository), nil
 		},
 		Franja: true, // render la pone encima de la galería
 	})
 	montar := func(almacen almacenPhotos) (cifrado.ApplicationView, error) {
-		almacen.alFrente = host.alFrente
-		presenter, err := newPhotosPresenter(application, window, suite, translate, almacen)
-		if err != nil {
-			return cifrado.ApplicationView{}, err
-		}
-		host.presenter.Store(presenter)
-		if u := host.pendiente.Swap(nil); u != nil {
-			fyne.Do(func() { host.atender(u) })
-		}
-		return cifrado.ApplicationView{Object: presenter.app.Objeto(), Detach: func() { presenter.app.Cerrar(); host.presenter.CompareAndSwap(presenter, nil) }}, nil
+		return host.montarPresentador(application, window, suite, translate, almacen)
 	}
 	// Los registros propios de Photos (álbumes, favoritas, ediciones) siguen la
 	// regla de las apps de registros (ADR 0086): con la fuente del servidor en
@@ -185,6 +171,58 @@ func newPhotosStorage(suite *sesion.Suite, application fyne.App, window fyne.Win
 	return host, nil
 }
 
+func (h *photosStorage) montarDrive(text func(string) string, resources cifrado.Cuenta, repository *privateDrive.Repository) cifrado.ApplicationView {
+	access := &photosDrive{repository: repository, resources: resources}
+	h.driveRepository.Store(access)
+	// Por la API (la galería sin repositorio) el Drive privado solo hacía falta
+	// para subir: ya abierto, su panel sobra encima de la galería.
+	if current := h.presenter.Load(); current != nil && current.repository == nil && h.needed {
+		h.needed = false
+		h.render(text)
+	}
+	// Lo que esperaba por el Drive cifrado sigue ya: la galería cifrada que se
+	// estaba abriendo, «Añadir fotos» y la copia (ADR 0086).
+	if current := h.presenter.Load(); current != nil {
+		fyne.Do(current.app.DriveCifradoAbierto)
+	}
+	return cifrado.ApplicationView{Object: ui.NuevoVacio(text("matrix.title"), ""), Detach: func() { h.driveRepository.CompareAndSwap(access, nil) }}
+}
+
+func (h *photosStorage) montarPresentador(application fyne.App, window fyne.Window, suite *sesion.Suite, translate *i18n.Translator, almacen almacenPhotos) (cifrado.ApplicationView, error) {
+	almacen.alFrente = h.alFrente
+	almacen.alCambiarCopia = func(aj photoView.AjustesCopia) {
+		if fn := h.alCambiarCopia.Load(); fn != nil && *fn != nil {
+			(*fn)(aj)
+		}
+	}
+	presenter, err := newPhotosPresenter(application, window, suite, translate, almacen)
+	if err != nil {
+		return cifrado.ApplicationView{}, err
+	}
+	h.presenter.Store(presenter)
+	h.montadoMu.Lock()
+	select {
+	case <-h.montadoCh:
+	default:
+		close(h.montadoCh)
+	}
+	h.montadoMu.Unlock()
+	if u := h.pendiente.Swap(nil); u != nil {
+		fyne.Do(func() { h.atender(u) })
+	}
+	return cifrado.ApplicationView{
+		Object: presenter.app.Objeto(),
+		Detach: func() {
+			presenter.app.Cerrar()
+			if h.presenter.CompareAndSwap(presenter, nil) {
+				h.montadoMu.Lock()
+				h.montadoCh = make(chan struct{})
+				h.montadoMu.Unlock()
+			}
+		},
+	}, nil
+}
+
 func (h *photosStorage) render(text func(string) string) {
 	if h.photos == nil {
 		return
@@ -204,6 +242,15 @@ func (h *photosStorage) render(text func(string) string) {
 }
 
 func (h *photosStorage) Close() {
+	h.montadoMu.Lock()
+	if h.cerradoCh != nil {
+		select {
+		case <-h.cerradoCh:
+		default:
+			close(h.cerradoCh)
+		}
+	}
+	h.montadoMu.Unlock()
 	h.photos.Close()
 	if h.drive != nil {
 		h.drive.Close()
@@ -309,6 +356,16 @@ func (h *photosStorage) driveCifrado(cuenta cifrado.Cuenta, identity auth.Identi
 		scope := cuenta.PrivateStorageScope()
 		scope.Product = "drive"
 		servidor := api.NewDrive(driveURL, cuenta.HTTP(), nil)
+		// Si el repositorio cifrado de Drive ya está abierto para esta cuenta, evitamos
+		// repetir GET /private-storage/state en cada comprobación de la galería.
+		if h.driveRepository.Load() != nil {
+			return servidor.WithPrivateData(galeriaDriveData{
+				resolve: func(ctx context.Context) (*privateDrive.Repository, error) {
+					return h.drivePrivado(ctx, cuenta, identity, text)
+				},
+				scope: scope,
+			})
+		}
 		state, err := servidor.PrivateStorageState(ctx, scope)
 		if err != nil {
 			return nil, err

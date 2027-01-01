@@ -31,6 +31,7 @@ func (e *entorno) comentar(a domain.Actor, registro, padre, texto string) domain
 // El comentarista se distingue POR FIN del lector: comenta, pero no edita. Y borrar es
 // de quien lo escribió (mientras pueda comentar) o de quien modera.
 func TestComentariosMatrizDeRoles(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, dato(e.txt.ID, `"Ana"`))
 
@@ -102,6 +103,7 @@ func TestComentariosMatrizDeRoles(t *testing.T) {
 
 // Nada de un comentario cruza registros, tablas, bases ni organizaciones.
 func TestComentariosIDOR(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	r2 := e.registro(ana, e.tabl.ID, nil)
@@ -156,6 +158,7 @@ func TestComentariosIDOR(t *testing.T) {
 
 // Entradas hostiles y límites.
 func TestComentariosEntradaYLimites(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	for _, malo := range []string{"", "  \n ", "a\x00b", strings.Repeat("a", domain.MaxLongComentario+1)} {
@@ -177,6 +180,7 @@ func TestComentariosEntradaYLimites(t *testing.T) {
 // Borrar una raíz con respuestas deja la lápida (sin texto ni autor); al irse la última
 // respuesta, la lápida también. Y borrar el registro se lleva su hilo.
 func TestComentariosLapidaYCascada(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	e.conceder(bea, domain.RolComentarista)
@@ -211,6 +215,7 @@ func TestComentariosLapidaYCascada(t *testing.T) {
 
 // Los avisos solo salen hacia quien AHORA puede leer el registro, y nunca a quien comenta.
 func TestComentariosDestinatarios(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	r := e.registro(ana, e.tabl.ID, nil)
 	e.conceder(bea, domain.RolComentarista)

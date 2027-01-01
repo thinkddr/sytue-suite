@@ -31,8 +31,8 @@ import {
   pqVaultUnavailable,
   type PqVaultExpect,
 } from './bootstrap.js';
-import { VaultRecordMirror } from './record-mirror.js';
-import { RememberedUnlock } from './remembered-unlock.js';
+import { VaultRecordMirror, type MirrorServerHead } from './record-mirror.js';
+import { RememberedUnlock, type RememberedSigning } from './remembered-unlock.js';
 import { vaultCoreModule } from '@sytue/config/client-core';
 import { PqcRuntime, prewarmClientCore, type PqcIdentityMaterial } from '../pqc/runtime.js';
 import { StorageJobs } from '../matrix/storage-jobs.js';
@@ -51,6 +51,7 @@ import {
 } from '../matrix/storage.js';
 import { MatrixSecurityError, type MatrixReference } from '../matrix/types.js';
 import {
+  closeUnlockBridge,
   pqVaultProfile,
   unwrapVaultInBridge,
   wrapVaultInBridge,
@@ -114,6 +115,9 @@ export interface PqVaultStateResponse {
   /** Sube con cada registro y cada vaciado (servidores de antes: ausente). */
   version?: number;
   copy?: PqVaultCopyMarker;
+  /** Último registro de la bóveda (0 / "" si está vacía; servidores anteriores: ausente). */
+  head_seq?: number;
+  head_event_id?: string;
 }
 
 interface PqVaultRecordResponse {
@@ -126,6 +130,7 @@ interface PqVaultRecordResponse {
 interface PqVaultRecordPageResponse {
   entries: PqVaultRecordResponse[];
   next_cursor?: string;
+  version?: number;
 }
 
 interface PqOwnerProof {
@@ -491,6 +496,10 @@ interface SigningKeyOutcome {
   status: PqVaultSigningKeyStatus;
   /** Ver `PqVaultError.check`: `signing_put_409_vault_key_stale`, `signing_get_502`… */
   check?: string | undefined;
+  /** Identificador público y raíz Ed25519 ya calculados (para no repetir `vault.signing.public`). */
+  signing?: RememberedSigning | undefined;
+  /** `true` si la comprobación se adelantó con lo recordado y debe confirmarse en segundo plano. */
+  verifyLater?: boolean | undefined;
 }
 
 type CoreInvoker = Pick<PqcRuntime, 'invoke'>;
@@ -570,6 +579,7 @@ async function registerSigningKey(o: {
   scope: MatrixStorageScope;
   signingKey: string;
   handover?: boolean | undefined;
+  rememberedSigning?: RememberedSigning | undefined;
   call: (method: 'GET' | 'PUT', body?: unknown) => Promise<Response>;
 }): Promise<SigningKeyOutcome> {
   if (o.handover && o.scope.product !== 'mail')
@@ -586,6 +596,7 @@ async function registerSigningKeyOnce(o: {
   scope: MatrixStorageScope;
   signingKey: string;
   handover?: boolean | undefined;
+  rememberedSigning?: RememberedSigning | undefined;
   call: (method: 'GET' | 'PUT', body?: unknown) => Promise<Response>;
 }): Promise<SigningKeyOutcome | 'stale'> {
   const listed = await o.call('GET');
@@ -596,6 +607,21 @@ async function registerSigningKeyOnce(o: {
     };
   const { keys } = (await listed.json()) as { keys?: SigningKeyView[] };
   const active = (Array.isArray(keys) ? keys : []).find((k) => !k.retired_at);
+  // Con clave de firma recordada en este equipo y ya activa en Sytue ID, la bóveda de
+  // Mail abre sin bloquear esperando a que compile el WASM (como `identity` en ADR 0105):
+  // se vuelve a verificar en segundo plano y, si no cuadra, se cierra y se olvida.
+  if (
+    active &&
+    o.rememberedSigning &&
+    active.key_id === o.rememberedSigning.keyID &&
+    (!o.handover || active.reason === 'traspaso')
+  ) {
+    return {
+      status: 'registered',
+      signing: o.rememberedSigning,
+      verifyLater: true,
+    };
+  }
   const raw = encoder.encode(o.signingKey);
   try {
     // Primero, de quién es la activa. Si es ESTA clave, no hay nada que registrar (con
@@ -605,12 +631,20 @@ async function registerSigningKeyOnce(o: {
     // `prepare/vault.unavailable.signing_failed` en cuanto se volvía a abrir una
     // bóveda ya registrada. Es lo que ya hacía el cliente nativo (`pqvault`).
     if (active) {
-      const own = await o.core.invoke<{ key_id: string }>({
+      const own = await o.core.invoke<{ key_id: string; ed25519?: unknown }>({
         operation: 'vault.signing.public',
         signing_key: raw.slice(),
       });
       if (own.key_id === active.key_id) {
-        if (!o.handover || active.reason === 'traspaso') return { status: 'registered' };
+        const rootKey =
+          own.ed25519 instanceof Uint8Array && own.ed25519.byteLength === 32
+            ? toBase64(own.ed25519).replace(/=+$/u, '')
+            : undefined;
+        if (!o.handover || active.reason === 'traspaso')
+          return {
+            status: 'registered',
+            ...(rootKey ? { signing: { keyID: own.key_id, rootKey } } : {}),
+          };
         return { status: 'unavailable', check: 'signing_handover_taken' };
       }
     }
@@ -640,7 +674,16 @@ async function registerSigningKeyOnce(o: {
       proof: toBase64(enroll.proof),
       ...(o.handover ? { handover: true } : {}),
     });
-    if (res.ok) return { status: 'registered' };
+    if (res.ok) {
+      const rootKey =
+        enroll.ed25519 instanceof Uint8Array && enroll.ed25519.byteLength === 32
+          ? toBase64(enroll.ed25519).replace(/=+$/u, '')
+          : undefined;
+      return {
+        status: 'registered',
+        ...(rootKey ? { signing: { keyID: enroll.key_id, rootKey } } : {}),
+      };
+    }
     const code = await errorCode(res);
     if (res.status === 403 && code === 'vault_key_reauth') return { status: 'reauth' };
     if (res.status === 409 && code === 'vault_key_stale') return 'stale';
@@ -700,6 +743,12 @@ export class PqVault {
   private writeCount = 0;
   /** La clave de firma (ADR 0087), en la forma del secreto; se borra al cerrar. */
   private readonly signingKey: Uint8Array<ArrayBuffer> | undefined;
+  /** Raíz Ed25519 ya calculada/verificada de la clave de firma (evita repetir `vault.signing.public`). */
+  private cachedIngressRootKey: string | undefined;
+  /** Marca de copia en curso leída en `GET /keys` al abrir (evita re-pedir `/keys`). */
+  private initialCopy: PqVaultCopyMarker | null | undefined;
+  /** Versión y cabeza leídas en `GET /keys` al abrir (para saltar o acotar el espejo). */
+  private readonly initialServerHead: MirrorServerHead | undefined;
   private exclusiveQueue: Promise<void> = Promise.resolve();
   private closed = false;
 
@@ -719,12 +768,18 @@ export class PqVault {
     signingKeyStatus?: PqVaultSigningKeyStatus | undefined;
     signingKeyCheck?: string | undefined;
     signingKey?: string | undefined;
+    ingressRootKey?: string | undefined;
+    initialCopy?: PqVaultCopyMarker | null | undefined;
+    initialServerHead?: MirrorServerHead | undefined;
     remembered: RememberedUnlock;
   }) {
     this.signingKeyStatus = params.signingKeyStatus ?? 'missing';
     this.signingKeyCheck =
       this.signingKeyStatus === 'registered' ? undefined : params.signingKeyCheck;
     this.signingKey = params.signingKey ? encoder.encode(params.signingKey) : undefined;
+    this.cachedIngressRootKey = params.ingressRootKey;
+    this.initialCopy = params.initialCopy;
+    this.initialServerHead = params.initialServerHead;
     this.remembered = params.remembered;
     this.scope = Object.freeze({ ...params.scope });
     this.idOrigin = params.idOrigin;
@@ -805,6 +860,7 @@ export class PqVault {
    * nada, que si no cada carga de página volvería a pedirlo.
    */
   forgetUnlock(): Promise<void> {
+    closeUnlockBridge();
     return this.remembered.forget();
   }
 
@@ -980,6 +1036,7 @@ export class PqVault {
       let keyId: string;
       let recipient: string;
       let secret: PqVaultSecret;
+      let currentState: PqVaultStateResponse = state;
 
       let reset = forceReset;
       let opened: Awaited<ReturnType<PqVaultBridgePort['unwrap']>> | null = null;
@@ -1143,6 +1200,7 @@ export class PqVault {
             .destroy()
             .catch(() => {});
         remember = saved;
+        currentState = saved;
         vaultId = saved.vault_id;
         keyId = created.key_id;
         recipient = created.recipient;
@@ -1186,6 +1244,7 @@ export class PqVault {
                 scope,
                 signingKey: secret.signing_key,
                 handover: options.handover,
+                rememberedSigning: known?.signing,
                 call: (method, body) => {
                   const listed = method === 'GET' ? signingKeys : undefined;
                   if (!listed) return callSigningKey(method, body);
@@ -1211,8 +1270,19 @@ export class PqVault {
       options.signal?.throwIfAborted();
       const keptIdentity = identityBytes;
       identityBytes = undefined;
-      // Sin esperarlo: recordar no es parte de abrir, y si falla se pregunta otra vez.
-      if (remember) void remembered.write(remember, keyId, secret);
+      // Recordamos también la clave pública de firma si acaba de calcularse para una
+      // bóveda recordada sin ella, así la siguiente apertura de Mail no bloquea en WASM.
+      const toRememberState =
+        remember ?? (known && signing.signing && !known.signing ? currentState : null);
+      if (toRememberState) void remembered.write(toRememberState, keyId, secret, signing.signing);
+      const initialServerHead: MirrorServerHead | undefined =
+        typeof currentState.version === 'number'
+          ? {
+              version: currentState.version,
+              headSeq: currentState.head_seq,
+              headEventId: currentState.head_event_id,
+            }
+          : undefined;
       const vault = new PqVault({
         scope,
         idOrigin: bootstrap.id_origin,
@@ -1229,10 +1299,16 @@ export class PqVault {
         signingKeyStatus: signing.status,
         signingKeyCheck: signing.check,
         signingKey: secret.signing_key,
+        ingressRootKey: signing.signing?.rootKey,
+        initialCopy: currentState.copy ?? null,
+        initialServerHead,
         remembered,
       });
-      if (known) {
+      const hasRecords = typeof currentState.head_seq === 'number' && currentState.head_seq > 0;
+      if (scope.product !== 'notes' && (known || (!reset && !!state.vault_id && hasRecords))) {
         vault.warm();
+      }
+      if (known) {
         // Pedirlo arranca además el núcleo, que hará falta para lo primero que no esté ya
         // en este equipo. Un «no» no debería poder darse: si se da, ni se usa ni se guarda.
         void matches(keptIdentity, known).then(
@@ -1243,6 +1319,29 @@ export class PqVault {
           },
           () => {}, // Se cerró antes, o el núcleo no arrancó: lo dirá quien lo use.
         );
+        if (signing.verifyLater && signing.signing && secret.signing_key) {
+          const expectedSigning = signing.signing;
+          const rawSigning = encoder.encode(secret.signing_key);
+          void core
+            .invoke<{ key_id: string; ed25519?: unknown }>({
+              operation: 'vault.signing.public',
+              signing_key: rawSigning,
+            })
+            .then(
+              async (own) => {
+                const rootKey =
+                  own?.ed25519 instanceof Uint8Array && own.ed25519.byteLength === 32
+                    ? toBase64(own.ed25519).replace(/=+$/u, '')
+                    : '';
+                if (own?.key_id === expectedSigning.keyID && rootKey === expectedSigning.rootKey)
+                  return;
+                vault.close();
+                await remembered.forget();
+              },
+              () => {},
+            )
+            .finally(() => rawSigning.fill(0));
+        }
       }
       return vault;
     } catch (error) {
@@ -1271,18 +1370,31 @@ export class PqVault {
     return Object.freeze({ room_id: this.vaultId, device_id: `pq-${this.keyId.slice(0, 24)}` });
   }
 
+  /** La marca de copia en curso leída al abrir la bóveda (sin repetir `GET /keys`). */
+  initialCopyMarker(): PqVaultCopyMarker | null | undefined {
+    if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
+    return this.initialCopy;
+  }
+
   /** La marca de copia en curso de esta bóveda, o `null` (ADR 0086). */
   async copyMarker(signal?: AbortSignal): Promise<PqVaultCopyMarker | null> {
     if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
-    return readCopy(this.fetchImpl, this.base, encodeStorageScopeHeader(this.scope), signal);
+    const marker = await readCopy(
+      this.fetchImpl,
+      this.base,
+      encodeStorageScopeHeader(this.scope),
+      signal,
+    );
+    this.initialCopy = marker;
+    return marker;
   }
 
   /**
    * Retira una marca de copia ya caducada. Solo después de abrir la bóveda con
    * su recibo: la copia que la puso terminó o se paró, y la marca ya no dice nada.
    */
-  async clearStaleCopy(signal?: AbortSignal): Promise<void> {
-    const marker = await this.copyMarker(signal);
+  async clearStaleCopy(signal?: AbortSignal, known?: PqVaultCopyMarker | null): Promise<void> {
+    const marker = known !== undefined ? known : await this.copyMarker(signal);
     if (!marker || marker.active) return;
     await releaseCopy(
       this.fetchImpl,
@@ -1291,6 +1403,7 @@ export class PqVault {
       marker.id,
       signal,
     );
+    this.initialCopy = null;
   }
 
   /** Se aborta al cerrar la bóveda: lo que dependa de ella se retira con ella. */
@@ -1305,13 +1418,16 @@ export class PqVault {
   async ingressRootKey(signal?: AbortSignal): Promise<string> {
     if (this.closed || this.lifetime.signal.aborted) throw new MatrixSecurityError('device');
     if (!this.signingKey) throw new MatrixSecurityError('recovery');
+    if (this.cachedIngressRootKey) return this.cachedIngressRootKey;
     const out = await this.core.invoke<{ ed25519: unknown }>(
       { operation: 'vault.signing.public', signing_key: this.signingKey.slice() },
       signal,
     );
     if (!(out?.ed25519 instanceof Uint8Array) || out.ed25519.byteLength !== 32)
       throw new MatrixSecurityError('unverified');
-    return toBase64(out.ed25519).replace(/=+$/u, '');
+    const rootKey = toBase64(out.ed25519).replace(/=+$/u, '');
+    this.cachedIngressRootKey = rootKey;
+    return rootKey;
   }
 
   /** La identidad de la bóveda ante el correo (Go `vaultproof.UserID`). */
@@ -1548,10 +1664,12 @@ export class PqVault {
       vaultId: this.vaultId,
       scope: this.scope,
       store: this.mirrorStore,
-      fetchPage: async (cursor, limit) => {
+      serverHead: this.initialServerHead,
+      fetchPage: async (cursor, limit, minSeq) => {
         assertOpen();
         const params = new URLSearchParams({ vault_id: this.vaultId, limit: String(limit) });
         if (cursor) params.set('cursor', cursor);
+        if (minSeq !== undefined && minSeq > 0) params.set('min_seq', String(minSeq));
         const res = await this.fetchImpl(`${this.base}/api/pq-vault/records?${params.toString()}`, {
           method: 'GET',
           credentials: 'same-origin',
@@ -1562,6 +1680,7 @@ export class PqVault {
         return {
           entries: Array.isArray(page.entries) ? page.entries : [],
           next: page.next_cursor || null,
+          ...(typeof page.version === 'number' ? { version: page.version } : {}),
         };
       },
       open: async (raw, sibling) => {

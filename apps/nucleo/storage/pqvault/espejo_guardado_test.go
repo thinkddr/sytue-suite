@@ -54,7 +54,7 @@ func (d *dispositivo) abrir() *Vault {
 	// Lo del disco, ya cargado, antes de contar nada.
 	vault.espejo.mu.Lock()
 	defer vault.espejo.mu.Unlock()
-	d.servidor.paginas, d.servidor.sueltos = nil, 0
+	d.servidor.paginas, d.servidor.minSeqs, d.servidor.sueltos = nil, nil, 0
 	return vault
 }
 
@@ -91,6 +91,7 @@ func publicarContenido(t *testing.T, vault *Vault, objeto string, tamano int) st
 // El motivo de la ADR 0098: abrir la app otra vez no vuelve a bajar ni a descifrar la
 // bóveda. Visto en rojo sin la carpeta: 4 páginas y ningún contenido de memoria.
 func TestAbrirOtraVezSoloPideLaCabeza(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 300)
@@ -106,12 +107,13 @@ func TestAbrirOtraVezSoloPideLaCabeza(t *testing.T) {
 	if err != nil || leido.ObjectID != "ficha" || len(leido.Payload) != 208 {
 		t.Fatalf("el contenido pequeño no vuelve: %v %+v", err, leido)
 	}
-	if !slices.Equal(d.servidor.paginas, []string{""}) || d.servidor.sueltos != 0 {
-		t.Fatalf("la segunda apertura pidió %q y %d sueltos", d.servidor.paginas, d.servidor.sueltos)
+	if len(d.servidor.paginas) != 0 || d.servidor.sueltos != 0 {
+		t.Fatalf("la segunda apertura sin cambios pidió %q y %d sueltos", d.servidor.paginas, d.servidor.sueltos)
 	}
 }
 
 func TestLoPublicadoConLaAppCerradaEntraAlAbrir(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 130)
@@ -122,8 +124,9 @@ func TestLoPublicadoConLaAppCerradaEntraAlAbrir(t *testing.T) {
 	publicar(t, otro, 130, 150)
 	otro.Close()
 
-	// Dos veces: la segunda, con lo nuevo ya guardado.
-	for vuelta, paginas := range []int{2, 1} {
+	// Dos veces: la primera pide el delta (2 páginas con min_seq); la segunda, con la
+	// versión ya guardada, 0 peticiones de registros.
+	for vuelta, paginas := range []int{2, 0} {
 		vault = d.abrir()
 		vistos := recorrer(t, vault, 100)
 		if len(vistos) != 280 || vistos[0] != "contact_279" || vistos[279] != "contact_0" {
@@ -138,6 +141,7 @@ func TestLoPublicadoConLaAppCerradaEntraAlAbrir(t *testing.T) {
 
 // Guardar tras añadir uno reescribe el último trozo y la cabecera, no la bóveda.
 func TestGuardarSoloReescribeLoQueCambia(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 3*entradasPorTrozo+5)
@@ -177,6 +181,7 @@ func TestGuardarSoloReescribeLoQueCambia(t *testing.T) {
 // En el disco no hay nada en claro, y sin la clave de desbloqueo no hay cómo leerlo:
 // ninguna clave se guarda en el equipo.
 func TestLoGuardadoNoSeLeeSinAbrirLaBoveda(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 3)
@@ -211,6 +216,7 @@ func TestLoGuardadoNoSeLeeSinAbrirLaBoveda(t *testing.T) {
 
 // Lo que no cuadra no se cree: se tira o se pide otra vez, y el catálogo sale entero.
 func TestUnEspejoEstropeadoSeVuelveAPedir(t *testing.T) {
+	t.Parallel()
 	for nombre, estropear := range map[string]func(*testing.T, []string){
 		"un trozo cambiado": func(t *testing.T, names []string) {
 			t.Helper()
@@ -253,7 +259,7 @@ func TestUnEspejoEstropeadoSeVuelveAPedir(t *testing.T) {
 			cerrar(vault)
 			vault = d.abrir()
 			recorrer(t, vault, 100)
-			if len(d.servidor.paginas) != 1 {
+			if len(d.servidor.paginas) != 0 {
 				t.Fatalf("no se volvió a guardar bien: pidió %q", d.servidor.paginas)
 			}
 		})
@@ -262,6 +268,7 @@ func TestUnEspejoEstropeadoSeVuelveAPedir(t *testing.T) {
 
 // Dos apps con la misma bóveda escriben en la misma carpeta sin ponerse de acuerdo.
 func TestDosAppsCompartenElEspejo(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	drive, photos := d.abrir(), d.abrir()
 	publicar(t, drive, 0, 150)
@@ -269,7 +276,7 @@ func TestDosAppsCompartenElEspejo(t *testing.T) {
 	drive.guardarEspejo()
 	// Photos arranca después: ni una página de lo que Drive ya descifró.
 	pdf := d.abrir()
-	if vistos := recorrer(t, pdf, 100); len(vistos) != 150 || len(d.servidor.paginas) != 1 {
+	if vistos := recorrer(t, pdf, 100); len(vistos) != 150 || len(d.servidor.paginas) != 0 {
 		t.Fatalf("la segunda app ve %d y pidió %q", len(vistos), d.servidor.paginas)
 	}
 	publicar(t, drive, 150, 3)
@@ -286,6 +293,7 @@ func TestDosAppsCompartenElEspejo(t *testing.T) {
 
 // Una bóveda vaciada estrena identidad: lo de la anterior no se abre ni se queda.
 func TestVaciarTiraLoGuardado(t *testing.T) {
+	t.Parallel()
 	d, fake := nuevoDispositivo(t)
 	fake.RecentLogin = true
 	vault := d.abrir()
@@ -311,6 +319,7 @@ func TestVaciarTiraLoGuardado(t *testing.T) {
 // Eliminar del todo quita el contenido también del disco, en este equipo al momento y en
 // los demás cuando ven que el objeto ya no existe.
 func TestEliminarQuitaElContenidoDelDisco(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	otro := d.otro()
 	vault := d.abrir()
@@ -351,6 +360,7 @@ func TestEliminarQuitaElContenidoDelDisco(t *testing.T) {
 // Otro equipo eliminó lo último que se escribió: el servidor ya no lo da, pero el resto
 // del historial es el mismo y no hay que volver a leerlo.
 func TestSiFaltaLaCimaYNoEraIndiceSeSigueEnlazando(t *testing.T) {
+	t.Parallel()
 	d, fake := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 120)
@@ -376,6 +386,7 @@ func TestSiFaltaLaCimaYNoEraIndiceSeSigueEnlazando(t *testing.T) {
 
 // Un registro partido recuerda sus trozos: al eliminarlo después hay que borrarlos.
 func TestLosFragmentosVuelvenConSuRegistro(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	grande := record(testScope, "grande", "rev_1", []byte(`{"d":"`+strings.Repeat("x", 29<<10)+`"}`))
@@ -397,6 +408,7 @@ func TestLosFragmentosVuelvenConSuRegistro(t *testing.T) {
 // Lo recuperado del disco puede ir por detrás del servidor: hasta preguntarle, no se sabe
 // qué falta, y un cursor de fuera no se contesta con huecos.
 func TestLoRecuperadoNoDecideHastaPreguntarPorLaCabeza(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	vault := d.abrir()
 	publicar(t, vault, 0, 10)
@@ -420,6 +432,7 @@ func TestLoRecuperadoNoDecideHastaPreguntarPorLaCabeza(t *testing.T) {
 }
 
 func TestSinDiscoLaBovedaAbreIgual(t *testing.T) {
+	t.Parallel()
 	d, _ := nuevoDispositivo(t)
 	fichero := filepath.Join(t.TempDir(), "no-es-una-carpeta")
 	if err := os.WriteFile(fichero, nil, 0o600); err != nil {
@@ -432,4 +445,73 @@ func TestSinDiscoLaBovedaAbreIgual(t *testing.T) {
 		t.Fatal("sin disco no se ve la bóveda")
 	}
 	cerrar(vault)
+}
+
+func TestAbrirConDeltaUsaMinSeqYTailReaderIncremental(t *testing.T) {
+	t.Parallel()
+	d, _ := nuevoDispositivo(t)
+	vault := d.abrir()
+	publicar(t, vault, 0, 120)
+	recorrer(t, vault, 100)
+	cerrar(vault)
+
+	otro := d.otro().abrir()
+	publicar(t, otro, 120, 3)
+	otro.Close()
+
+	vault = d.abrir()
+	vistos := recorrer(t, vault, 100)
+	if len(vistos) != 123 || vistos[0] != "contact_122" {
+		t.Fatalf("delta: %d registros, primero %q", len(vistos), vistos[0])
+	}
+	if !slices.Equal(d.servidor.paginas, []string{""}) || !slices.Equal(d.servidor.minSeqs, []int64{120}) {
+		t.Fatalf("delta pidió paginas=%q minSeqs=%v; quería [\"\"] y [120]", d.servidor.paginas, d.servidor.minSeqs)
+	}
+
+	cerrar(vault)
+
+	// CatalogTailReader: la primera carga trae todo; tras publicar 2 objetos más,
+	// StorageObjectTail devuelve solo los 2 nuevos con la misma generación y
+	// LoadAtomicCatalogFrom extiende el snapshot anterior sin rehacerlo.
+	d2, _ := nuevoDispositivo(t)
+	v2 := d2.abrir()
+	ctx, target := t.Context(), v2.PublicationTarget()
+	publicarObjeto := func(desde, cuantos int) {
+		t.Helper()
+		for i := desde; i < desde+cuantos; i++ {
+			id := fmt.Sprintf("contact_%d", i)
+			content, err := v2.PutStorageRecordAt(ctx, target, fmt.Sprintf("txn_c_%d", i), record(testScope, id, "rev_1", fmt.Appendf(nil, `{"n":%d}`, i)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			commit := storage.ObjectCommit{
+				Kind:     storage.ObjectKind,
+				State:    "live",
+				Metadata: []byte(`{}`),
+				Content:  &storage.ContentPointer{Kind: "record", RevisionID: "rev_1", Reference: content},
+			}
+			if _, err := v2.PutStorageObjectAt(ctx, target, fmt.Sprintf("txn_%d", i), id, "rev_1", commit); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	publicarObjeto(0, 3)
+	snap1, err := storage.LoadAtomicCatalog(ctx, v2, testScope)
+	if err != nil || len(snap1.Entries) != 3 {
+		t.Fatalf("snap1: entries=%d err=%v", len(snap1.Entries), err)
+	}
+	tail1, mark1, ok1, err := v2.StorageObjectTail(ctx, v2.VaultID(), storage.TailMark{})
+	if err != nil || !ok1 || len(tail1) != 3 || mark1.Generation == 0 {
+		t.Fatalf("tail1: ok=%v entries=%d mark=%+v err=%v", ok1, len(tail1), mark1, err)
+	}
+	publicarObjeto(3, 2)
+	tail2, mark2, ok2, err := v2.StorageObjectTail(ctx, v2.VaultID(), mark1)
+	if err != nil || !ok2 || len(tail2) != 2 || mark2.Generation != mark1.Generation {
+		t.Fatalf("tail2: ok=%v entries=%d mark=%+v prev=%+v err=%v", ok2, len(tail2), mark2, mark1, err)
+	}
+	snap2, err := storage.LoadAtomicCatalogFrom(ctx, v2, testScope, snap1)
+	if err != nil || len(snap2.Entries) != 5 || len(snap2.Heads) != 5 {
+		t.Fatalf("snap2: entries=%d heads=%d err=%v", len(snap2.Entries), len(snap2.Heads), err)
+	}
+	cerrar(v2)
 }

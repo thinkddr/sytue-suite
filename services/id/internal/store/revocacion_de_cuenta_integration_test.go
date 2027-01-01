@@ -46,6 +46,7 @@ func conRoomsConmutable(t *testing.T) (*store.Store, context.Context, func(error
 // que va en la misma transacción). Reactivarla no lo espera: la activación va al
 // outbox.
 func TestUnPATCHDeAtributosDeUnaCuentaSuspendidaNoEsperaARooms(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, vistas := conRoomsConmutable(t)
 	u := seedUser(ctx, t, st, "patch-suspendida@acme.example")
 	caido := errors.New("rooms caído")
@@ -106,6 +107,7 @@ func TestUnPATCHDeAtributosDeUnaCuentaSuspendidaNoEsperaARooms(t *testing.T) {
 // borra las claves custodiadas. Antes, la suspensión salía con versión mayor, el
 // «deleted» llegaba viejo y Rooms lo descartaba.
 func TestUnaSuspensionSobreUnaCuentaPurgadaNoDejaViejoSuDeleted(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, vistas := conRoomsConmutable(t)
 	u := seedUser(ctx, t, st, "purgada@acme.example")
 	rooms(nil)
@@ -154,6 +156,7 @@ func TestUnaSuspensionSobreUnaCuentaPurgadaNoDejaViejoSuDeleted(t *testing.T) {
 // por absorbida por una más nueva que después podía fallar, y la purga sigue
 // esperándola.
 func TestUnaSuspensionSobreUnaBajaPendienteNoAbsorbeSuRevocacion(t *testing.T) {
+	t.Parallel()
 	st, ctx, rooms, vistas := conRoomsConmutable(t)
 	u := seedUser(ctx, t, st, "baja-pendiente@acme.example")
 	rooms(store.ErrRoomsNoContesta)

@@ -22,7 +22,7 @@ ENV CGO_ENABLED=0 GOOS=linux
 # Binario estático y reproducible; sin símbolos de depuración. La versión NO va
 # en ldflags por eso mismo: llega por entorno (SYTUE_BUILD_VERSION, horneada en
 # la etapa de runtime; SYTUE_ID_VERSION la sigue sobreescribiendo si se pone).
-RUN go build -trimpath -ldflags="-s -w" -o /out/id ./services/id/cmd/id
+RUN --mount=type=cache,target=/root/.cache/go-build go build -trimpath -ldflags="-s -w" -o /out/id ./services/id/cmd/id
 
 # --- runtime ---
 FROM gcr.io/distroless/static:nonroot@sha256:e2e927ec666bae08560abb3c55d0659eceabb657f56b6782ab500a9fc7f555e3

@@ -32,6 +32,7 @@ func recordatorio(t *testing.T, cuando time.Time, rrule string, despues int) dom
 // nota que ya no se lee, una tarea hecha— no avisa y no vuelve; una nota cifrada avisa
 // sin título; y la nota que repite por calendario se reprograma en vez de apagarse.
 func TestRecordatoriosVencenYAvisanUnaVez(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -174,6 +175,7 @@ func TestRecordatoriosVencenYAvisanUnaVez(t *testing.T) {
 // Marcar hecha una tarea que repite deja la siguiente sin marcar, con el recordatorio
 // en su próximo vencimiento; la hecha se queda hecha y sin él. Dos veces no crea dos.
 func TestTareaQueRepiteCreaLaSiguienteAlCompletarse(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -268,6 +270,7 @@ func TestTareaQueRepiteCreaLaSiguienteAlCompletarse(t *testing.T) {
 // tampoco se le avisa (con su título en claro) ni puede ponerle uno. Mientras vale, el
 // aviso sabe que Carol solo la tiene por compartida.
 func TestRecordatorioDeLoQueCompartioQuienYaNoEscribe(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -324,6 +327,7 @@ func TestRecordatorioDeLoQueCompartioQuienYaNoEscribe(t *testing.T) {
 // reprograma en la misma, sin escribir una tarea nueva en un cuaderno ajeno, y sigue
 // sonando.
 func TestRepetirRespetaQuienEscribe(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -417,6 +421,7 @@ func TestRepetirRespetaQuienEscribe(t *testing.T) {
 // lo deshace: la siguiente intacta va a la papelera y el recordatorio vuelve con su
 // vencimiento. Si alguien ya la tocó, se queda, y la original no duplica el recordatorio.
 func TestDesmarcarDeshaceLaRepeticion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

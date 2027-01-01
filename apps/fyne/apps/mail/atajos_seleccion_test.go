@@ -9,6 +9,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	"fyne.io/fyne/v2/test"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 )
@@ -96,5 +97,45 @@ func TestXNoMarcaSiLaAbiertaNoEstaEnLaLista(t *testing.T) {
 	b.hiloID = "fuera"
 	if b.Atajo(w.Canvas(), 'x') || b.P.Bandeja.CuantasMarcadas() != 0 {
 		t.Errorf("«x» con la abierta fuera de la lista ha marcado %v", b.P.Bandeja.Marcadas)
+	}
+}
+
+// TestBarraSeleccionCancelarYTituloConNoLeidos: mientras prepara el ZIP de la selección
+// el botón de cierre cambia su rótulo a «Cancelar» (`BatchActionBar.tsx:233`), y el
+// título de la ventana lleva la cuenta con el tope `99+` (`tituloConNoLeidos.ts`).
+func TestBarraSeleccionCancelarYTituloConNoLeidos(t *testing.T) {
+	test.NewTempApp(t)
+	tr := traductor(t)
+	bar := nuevaBarraSeleccion(tr, &Lote{})
+	r := test.TempWidgetRenderer(t, bar).(*barraSeleccionRenderer)
+	if got, want := r.cerrar.Rotulo, tr.T("batch.clear", nil); got != want {
+		t.Errorf("en reposo el cierre dice %q, quería %q", got, want)
+	}
+	bar.Preparando = "Preparando…"
+	r.Refresh()
+	if got, want := r.cerrar.Rotulo, tr.T("common.cancel", nil); got != want {
+		t.Errorf("preparando el cierre dice %q, quería %q", got, want)
+	}
+	bar.Preparando = ""
+	r.Refresh()
+	if got, want := r.cerrar.Rotulo, tr.T("batch.clear", nil); got != want {
+		t.Errorf("al terminar el cierre dice %q, quería %q", got, want)
+	}
+
+	for _, c := range []struct {
+		base  string
+		total int
+		want  string
+	}{
+		{"Sytue Mail", 0, "Sytue Mail"},
+		{"Sytue Mail", -3, "Sytue Mail"},
+		{"Sytue Mail", 7, "(7) Sytue Mail"},
+		{"Sytue Mail", 99, "(99) Sytue Mail"},
+		{"Sytue Mail", 100, "(99+) Sytue Mail"},
+		{"", 5, ""},
+	} {
+		if got := TituloConNoLeidos(c.base, c.total); got != c.want {
+			t.Errorf("TituloConNoLeidos(%q, %d) = %q, quería %q", c.base, c.total, got, c.want)
+		}
 	}
 }

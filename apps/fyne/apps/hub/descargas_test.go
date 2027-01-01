@@ -95,7 +95,7 @@ func TestDescargasMideLoQueMideLaWeb(t *testing.T) {
 		ven.SetPadded(false)
 		d.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
 		ven.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
-		guardar(t, ven.Canvas().Capture(), "descargas-"+map[float32]string{1280: "ancho", 360: "estrecho"}[c.ventana])
+		capturarCanvas(t, ven, "descargas-"+map[float32]string{1280: "ancho", 360: "estrecho"}[c.ventana])
 
 		mira := func(nombre string, o fyne.CanvasObject, quiero caja) {
 			const tol = 0.1

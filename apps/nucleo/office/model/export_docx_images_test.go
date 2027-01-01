@@ -11,6 +11,7 @@ import (
 )
 
 func TestOfficeImagenEmbebidaConservaBytesYTamano(t *testing.T) {
+	t.Parallel()
 	src := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes(t))
 	h := `<p>Antes<img src="` + src + `" data-w="144" data-h="72" alt="Riego &amp; agua">Después</p>`
 	for _, caso := range []struct {
@@ -50,6 +51,7 @@ func TestOfficeImagenEmbebidaConservaBytesYTamano(t *testing.T) {
 }
 
 func TestDOCXNoEmbebeURLsExternasNiImagenesInvalidas(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{"https://example.invalid/secreto.png", "file:///etc/passwd", "data:image/svg+xml;base64,PHN2Zz4=", "data:image/png;base64,AAAA", strings.Replace(onePxPNG, "image/png", "image/jpeg", 1)} {
 		data, _, _, err := Export(KindDocument, "", stateWithContent(t, "doc:html", `<p><img src="`+src+`">Texto</p>`), FormatOOXML)
 		if err != nil {

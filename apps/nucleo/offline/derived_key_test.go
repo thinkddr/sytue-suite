@@ -7,6 +7,8 @@ package offline
 import (
 	"bytes"
 	"errors"
+	"os"
+	"path/filepath"
 	"testing"
 )
 
@@ -56,5 +58,32 @@ func TestDerivedStoreNeedsAUsableKey(t *testing.T) {
 		if _, err := OpenDerivedContext(t.Context(), t.TempDir(), derive); !errors.Is(err, ErrCacheKey) {
 			t.Fatal(name, err)
 		}
+	}
+}
+
+func TestDerivedStoreWarmOpenAvoidsLockFiles(t *testing.T) {
+	dir := t.TempDir()
+	store, err := OpenDerivedContext(t.Context(), dir, derivada(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.Write("ana", "n", "id", "valor"); err != nil {
+		t.Fatal(err)
+	}
+	// Remove lock files created during initial bootstrap; a warm reopen with
+	// `.encrypted-cache-v1` already present must derive the key without recreating them.
+	for _, lock := range []string{cacheKeyLock, ".http-cache-lock"} {
+		_ = os.Remove(filepath.Join(dir, lock))
+	}
+	again, err := OpenDerivedContext(t.Context(), dir, derivada(3))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if found, err := again.Read("ana", "n", "id", &got); err != nil || !found || got != "valor" {
+		t.Fatalf("warm derived read: found=%v got=%q err=%v", found, got, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, cacheKeyLock)); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("warm derived open unexpectedly recreated %s: %v", cacheKeyLock, err)
 	}
 }

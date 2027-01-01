@@ -23,6 +23,7 @@ import (
 // publicarlo, esconderlo y cifrarlo es de su dueña o de quien administra la
 // organización, igual que borrarlo.
 func TestAjustesDeUnCuadernoDeOrganizacionSonDeSuDuena(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -86,6 +87,7 @@ func TestAjustesDeUnCuadernoDeOrganizacionSonDeSuDuena(t *testing.T) {
 // quien mueve no puede escribir. Y un ciclo que ya estuviera guardado no deja sin
 // acabar las consultas que bajan por el árbol.
 func TestUnCuadernoNoSeCuelgaDeSuPropiaRama(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

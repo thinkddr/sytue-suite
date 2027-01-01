@@ -33,6 +33,7 @@ func enLista(t *testing.T, list []domain.Channel, id string) bool {
 // TestSalirDeUnPublicoNoVuelve: un canal público del que alguien se va deja de
 // salir en su barra (antes reaparecía al recargar) pero sigue en «explorar».
 func TestSalirDeUnPublicoNoVuelve(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -69,6 +70,7 @@ func TestSalirDeUnPublicoNoVuelve(t *testing.T) {
 // TestUltimoAdminDeUnPrivado: el único admin de un privado con más miembros no
 // puede irse (ErrLastAdmin, un ErrConflict); con otro admin, sí.
 func TestUltimoAdminDeUnPrivado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -103,6 +105,7 @@ func TestUltimoAdminDeUnPrivado(t *testing.T) {
 // TestDeleteChannel: un admin borra el canal y desaparece de la barra y de
 // GetChannel; un miembro raso no puede; un directo no se borra así.
 func TestDeleteChannel(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -145,6 +148,7 @@ func TestDeleteChannel(t *testing.T) {
 // historial; el otro lo conserva. Un mensaje nuevo lo devuelve con solo lo nuevo,
 // y reabrirlo también lo devuelve.
 func TestHideDirect(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -225,6 +229,7 @@ func TestHideDirect(t *testing.T) {
 // Borrar un chat también retira sus mensajes de las vistas globales; el otro
 // participante conserva los suyos. Los mensajes nuevos siguen siendo guardables.
 func TestHideDirectClearsSavedAndFollowedHistoryForActorOnly(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

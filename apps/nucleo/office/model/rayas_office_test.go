@@ -14,6 +14,7 @@ import (
 // Las seis rayas, con color y sin él, y el tachado doble vuelven igual de Word, de PowerPoint y de ODF, y
 // lo de al lado se queda como estaba.
 func TestLasRayasVanYVuelven(t *testing.T) {
+	t.Parallel()
 	for _, clase := range efectos.Rayas {
 		for _, color := range []string{"", "DC2626"} {
 			raya, _ := efectos.Raya{Color: color}.ConOrden(clase)
@@ -61,6 +62,7 @@ func TestLasRayasVanYVuelven(t *testing.T) {
 
 // Las de Office que el editor no tiene van a la que más se parece.
 func TestLasRayasDeOtros(t *testing.T) {
+	t.Parallel()
 	for v, quiero := range map[string]string{
 		"single": "", "words": "", "sng": "", "double": "double", "dbl": "double", "thick": "thick", "heavy": "thick",
 		"dotted": "dotted", "dottedHeavy": "dotted", "dash": "dashed", "dashedHeavy": "dashed", "dashLong": "dashed",

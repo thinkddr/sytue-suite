@@ -28,16 +28,20 @@ import (
 
 const cadaRecordar = 15 * time.Minute
 
-func recordar(ctx context.Context, l *local.App, repo *privateCalendar.Repository) {
+func recordar(ctx context.Context, l *local.App, repo *privateCalendar.Repository) func() {
 	programar := func() {
+		if ctx.Err() != nil {
+			return
+		}
 		lista, err := avisosDeEventos(ctx, repo, time.Now())
 		if err == nil {
 			err = l.Recordar("calendar", lista)
 		}
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			slog.Warn("calendar: no se pudieron programar los recordatorios", "error", err)
 		}
 	}
+	despertar := make(chan struct{}, 1)
 	go func() {
 		programar()
 		t := time.NewTicker(cadaRecordar)
@@ -46,11 +50,19 @@ func recordar(ctx context.Context, l *local.App, repo *privateCalendar.Repositor
 			select {
 			case <-ctx.Done():
 				return
+			case <-despertar:
+				programar()
 			case <-t.C:
 				programar()
 			}
 		}
 	}()
+	return func() {
+		select {
+		case despertar <- struct{}{}:
+		default:
+		}
+	}
 }
 
 // avisosDeEventos son los recordatorios de todas las ocurrencias de los próximos 30 días.

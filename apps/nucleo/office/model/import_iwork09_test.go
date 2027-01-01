@@ -35,6 +35,7 @@ const estilos09Prueba = `<sf:stylesheet>
 </sf:stylesheet>`
 
 func TestPages09ConvierteElTextoConSuFormato(t *testing.T) {
+	t.Parallel()
 	indice := cabecera09 + estilos09Prueba +
 		`<sl:section-prototypes><sl:prototype><sf:text-storage sf:kind="body"><sf:text-body><sf:p>MUESTRA DE PLANTILLA</sf:p></sf:text-body></sf:text-storage></sl:prototype></sl:section-prototypes>` +
 		`<sf:headers><sf:header sf:name="SFWPDefaultOddHeaderIdentifier"><sf:text-storage sf:kind="header"><sf:text-body><sf:p>Cabecera<sf:tab/><sf:page-number sf:value="1"/></sf:p></sf:text-body></sf:text-storage></sf:header></sf:headers>` +
@@ -81,6 +82,7 @@ func TestPages09ConvierteElTextoConSuFormato(t *testing.T) {
 }
 
 func TestPages09ConvierteListasConNiveles(t *testing.T) {
+	t.Parallel()
 	estilos := `<sf:stylesheet>` +
 		`<sf:liststyle sfa:ID="ls-vinetas"><sf:property-map><sf:listLabelTypes><sf:array>` +
 		`<sf:list-label-typeinfo sf:type="text"><sf:text-label sf:type="bullet"/></sf:list-label-typeinfo>` +
@@ -112,6 +114,7 @@ func TestPages09ConvierteListasConNiveles(t *testing.T) {
 // Lo que no se convierte (aquí, una tabla en línea) no desaparece en silencio: el aviso
 // de conversión parcial va delante y la vista previa del fichero, al final.
 func TestPages09ParcialLlevaAvisoYVistaPrevia(t *testing.T) {
+	t.Parallel()
 	indice := cabecera09 + `<sf:text-storage sf:kind="body"><sf:text-body>` +
 		`<sf:p>Antes<sf:br/></sf:p><sf:p><sf:attachment-ref sfa:IDREF="t-0" sf:kind="tabular-attachment"/><sf:br/></sf:p>` +
 		`</sf:text-body></sf:text-storage></sl:document>`
@@ -129,6 +132,7 @@ func TestPages09ParcialLlevaAvisoYVistaPrevia(t *testing.T) {
 
 // El fichero de Tika: el cuerpo entra y el texto de muestra de la plantilla, no.
 func TestPages09DeTika(t *testing.T) {
+	t.Parallel()
 	res, err := ImportLocalized("viejo.pages", leerIWork(t, "testPages.pages"), false, "en")
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +151,7 @@ func TestPages09DeTika(t *testing.T) {
 // Los topes del índice: si salta uno, el fichero se abre por el escalón que no falla. Y
 // un índice en gzip se lee igual.
 func TestPages09TopesYGzip(t *testing.T) {
+	t.Parallel()
 	hondo := cabecera09 + `<sf:text-storage sf:kind="body"><sf:text-body><sf:p>` +
 		strings.Repeat("<sf:span>", maxProfundidad09) + "x" + strings.Repeat("</sf:span>", maxProfundidad09) +
 		`</sf:p></sf:text-body></sf:text-storage></sl:document>`
@@ -181,6 +186,7 @@ func TestPages09TopesYGzip(t *testing.T) {
 }
 
 func TestPages09ConvierteImagenesYComentarios(t *testing.T) {
+	t.Parallel()
 	indice := cabecera09 +
 		`<sf:binaries>` +
 		`<sf:unfiltered sfa:ID="bin-1"><sf:size sfa:w="300" sfa:h="150"/><sf:data sf:path="Data/foto.jpg"/></sf:unfiltered>` +

@@ -44,11 +44,17 @@ static NSEvent *sytueRaton(NSWindow *w, NSEventType tipo) {
 - (void)draggingSession:(NSDraggingSession *)s endedAtPoint:(NSPoint)p operation:(NSDragOperation)o {
 	(void)s, (void)p, (void)o;
 	// El botón se lo ha quedado el arrastre: sin esto GLFW no lo ve soltado, y la app seguiría
-	// arrastrando con el ratón suelto.
-	NSView *v = self.vista;
+	// arrastrando con el ratón suelto. Bajo MRC se retiene `v` antes de vaciar `self.vista`.
+	NSView *v = [self.vista retain];
 	self.vista = nil;
+	if (v == nil) {
+		return;
+	}
 	dispatch_async(dispatch_get_main_queue(), ^{
-		[v mouseUp:sytueRaton(v.window, NSEventTypeLeftMouseUp)];
+		if (v.window != nil) {
+			[v mouseUp:sytueRaton(v.window, NSEventTypeLeftMouseUp)];
+		}
+		[v release];
 	});
 }
 - (NSString *)filePromiseProvider:(NSFilePromiseProvider *)f fileNameForType:(NSString *)tipo {

@@ -34,6 +34,7 @@ func celdaPatch(t *testing.T, opID, hoja, ref, valor string, base int64) domain.
 // seq (sin 409), reenviar uno no lo repite y un cliente que escribe el registro
 // completo con una base vieja sigue recibiendo su 409.
 func TestParchesDeCelda(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	svc := domain.NewService(st)
 	ctx := tenantCtx("acme")
@@ -114,6 +115,7 @@ func TestParchesDeCelda(t *testing.T) {
 // La protección de hoja se cumple igual con parches: se materializan en el mismo `set` que
 // valida el servidor, así que un parche no es una puerta lateral.
 func TestParchesRespetanLaProteccion(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	b := &banco{t: t, ctx: tenantCtx("acme"), st: st, svc: domain.NewService(st)}

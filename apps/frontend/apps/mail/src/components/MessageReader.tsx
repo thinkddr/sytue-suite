@@ -2707,6 +2707,7 @@ function ThreadMessage({
           name={displayName(t, email.from)}
           src={enSpam ? undefined : senderLogoUrl(email.from[0]?.email)}
           logo
+          squircle="mobile"
           size="md"
         />
         <span class="min-w-0 flex-1">

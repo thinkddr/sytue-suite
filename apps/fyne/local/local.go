@@ -95,6 +95,7 @@ type App struct {
 	exportar   func() (string, []byte, error)
 	cerrar     []func()
 	alFondo    []func()
+	alVolver   []func()
 	// Lo que la app añade a Ajustes (ajustes_apps.go).
 	secciones    []seccionApp
 	gestores     map[string]GestorCuentas
@@ -108,6 +109,7 @@ type App struct {
 	enFondo atomic.Bool
 	// alHaberNovedad pone al día en la barra el botón de la versión nueva (novedades.go).
 	alHaberNovedad func()
+	personal       *Personal
 }
 
 // FueraDePantalla dice si la app no está en la pantalla en un sistema que cierra la que
@@ -167,7 +169,7 @@ func Abrir(a fyne.App, producto string) (*App, error) {
 	// Las apps de la edición no usan SetOnStarted: es de la cáscara (alArrancar).
 	a.Lifecycle().SetOnStarted(l.alArrancar)
 	a.Lifecycle().SetOnExitedForeground(l.irseAlFondo)
-	a.Lifecycle().SetOnEnteredForeground(sistema.PonerHoraLocal) // se puede haber viajado
+	a.Lifecycle().SetOnEnteredForeground(l.volverDelFondo) // se puede haber viajado
 	if r, ok := a.(fyne.URLHandler); ok {
 		r.SetOnOpenURL(func(u *url.URL) { l.recibir(u) })
 	}
@@ -253,6 +255,25 @@ func (l *App) AlFondo(f func()) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.alFondo = append(l.alFondo, f)
+}
+
+// AlVolver apunta una acción para cuando la app vuelve al primer plano, sin pisar la
+// actualización de zona horaria ni otros receptores registrados en el proceso.
+func (l *App) AlVolver(f func()) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.alVolver = append(l.alVolver, f)
+}
+
+func (l *App) volverDelFondo() {
+	sistema.PonerHoraLocal()
+	l.DeVuelta()
+	l.mu.Lock()
+	quienes := slices.Clone(l.alVolver)
+	l.mu.Unlock()
+	for _, f := range quienes {
+		f()
+	}
 }
 
 func (l *App) irseAlFondo() {
@@ -485,24 +506,41 @@ type Personal struct {
 	vals map[string]string
 }
 
-// Personal devuelve el almacén por persona de esta instalación.
+// Personal devuelve el almacén por persona de esta instalación (único por App).
 func (l *App) Personal() *Personal {
-	p := &Personal{ruta: l.Espacio.Ajuste("personal.json"), vals: map[string]string{}}
-	_ = espacio.LeerJSON(p.ruta, &p.vals)
-	return p
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.personal == nil {
+		p := &Personal{ruta: l.Espacio.Ajuste("personal.json"), vals: map[string]string{}}
+		_ = espacio.LeerJSON(p.ruta, &p.vals)
+		l.personal = p
+	}
+	return l.personal
 }
 
-// Leer devuelve el valor de clave.
+// Leer devuelve el valor de clave (recargando de disco por si otra app local lo cambió).
 func (p *Personal) Leer(clave string) string {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	actual := map[string]string{}
+	if err := espacio.LeerJSON(p.ruta, &actual); err == nil {
+		p.vals = actual
+	}
 	return p.vals[clave]
 }
 
-// Poner guarda valor en clave.
+// Poner guarda valor en clave fusionando con lo que haya en disco para no pisar claves
+// escritas por otras apps locales ni por otras pantallas.
 func (p *Personal) Poner(clave, valor string) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	actual := map[string]string{}
+	if err := espacio.LeerJSON(p.ruta, &actual); err == nil {
+		p.vals = actual
+	}
+	if p.vals == nil {
+		p.vals = map[string]string{}
+	}
 	p.vals[clave] = valor
 	_ = espacio.EscribirJSON(p.ruta, p.vals)
 }

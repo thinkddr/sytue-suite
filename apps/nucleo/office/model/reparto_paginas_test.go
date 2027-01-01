@@ -11,6 +11,7 @@ import (
 // TestElRepartoDeUnParrafoVaYVuelve: lo que se dice de él en «Líneas y saltos de página» sale igual de un
 // .docx y de un .odt, y se escribe con lo suyo de cada uno.
 func TestElRepartoDeUnParrafoVaYVuelve(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct{ css, etiqueta, docx, odt string }{
 		{"break-after:avoid", "p", `<w:keepNext/>`, `fo:keep-with-next="always"`},
 		{"break-inside:avoid", "p", `<w:keepLines/>`, `fo:keep-together="always"`},
@@ -49,6 +50,7 @@ func TestElRepartoDeUnParrafoVaYVuelve(t *testing.T) {
 
 // TestElRepartoDeWord: lo que dice el estilo lo quita el párrafo, y lo de siempre no se escribe.
 func TestElRepartoDeWord(t *testing.T) {
+	t.Parallel()
 	r := `<w:r><w:t>a</w:t></w:r>`
 	for cuerpo, quiero := range map[string]string{
 		`<w:p><w:pPr><w:keepNext/><w:keepLines/><w:widowControl w:val="0"/></w:pPr>` + r + `</w:p>`:  `<p style="break-after:avoid;break-inside:avoid;orphans:1;widows:1">a</p>`,
@@ -69,6 +71,7 @@ func TestElRepartoDeWord(t *testing.T) {
 
 // TestUnEstiloPropioConSuReparto: el párrafo que lo lleva lo quita si dice lo contrario.
 func TestUnEstiloPropioConSuReparto(t *testing.T) {
+	t.Parallel()
 	es := EstilosPropios{{ID: "aviso", Nombre: "Aviso", Tipo: DeParrafo, CSS: "break-after: avoid; break-inside: avoid"}}
 	if hay := es.resto("aviso", "break-inside: avoid"); hay != "break-after: auto;" {
 		t.Errorf("queda %q", hay)

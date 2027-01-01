@@ -10,6 +10,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"sync"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
@@ -20,6 +21,7 @@ import (
 	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/local/espacio"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 // # Varias apps sin cuenta en un binario
@@ -43,6 +45,10 @@ type casa struct {
 	// alSalir es lo que la principal hace antes de salir (ventana.AntesDeSalir), que cada app
 	// que se abre pisa.
 	alSalir func(seguir func())
+
+	mu         sync.Mutex
+	arrancada  bool
+	pendientes []*url.URL
 }
 
 // vecina es una de sus apps, y el apoderado de la app de Fyne que recibe.
@@ -67,6 +73,7 @@ type App struct {
 
 // CorrerVarias es [Correr] para un binario con varias apps: la primera es la principal.
 func CorrerVarias(a fyne.App, apps ...App) bool {
+	escritorio.EsperarRelevo()
 	if len(apps) == 0 || apps[0].Ejecutar == nil || !Toca() {
 		return false
 	}
@@ -94,12 +101,23 @@ func nuevaCasa(a fyne.App, movil bool, apps ...App) *casa {
 		dentro = append(dentro, local.AppDentro{Marca: v.app.Marca, Abrir: func(enlace string) error { return c.abrirEnlace(v, enlace) }})
 	}
 	local.PonerAppsDentro(dentro)
+	api.FormatosOffice = true
 	api.EnElConjunto = c.reparte
 	if r, ok := a.(fyne.URLHandler); ok {
 		r.SetOnOpenURL(c.llega)
 	}
 	ciclo := a.Lifecycle()
-	ciclo.SetOnStarted(func() { c.todas(func(d *cicloDe) func() { return d.empezar }) })
+	ciclo.SetOnStarted(func() {
+		c.todas(func(d *cicloDe) func() { return d.empezar })
+		c.mu.Lock()
+		c.arrancada = true
+		pendientes := c.pendientes
+		c.pendientes = nil
+		c.mu.Unlock()
+		for _, u := range pendientes {
+			c.llegaAhora(u)
+		}
+	})
 	ciclo.SetOnStopped(func() { c.todas(func(d *cicloDe) func() { return d.parar }) })
 	ciclo.SetOnEnteredForeground(func() { c.todas(func(d *cicloDe) func() { return d.entrar }) })
 	ciclo.SetOnExitedForeground(func() { c.todas(func(d *cicloDe) func() { return d.salir }) })
@@ -134,19 +152,43 @@ func (c *casa) todas(cual func(*cicloDe) func()) {
 }
 
 // reparte es api.EnElConjunto: un enlace a una de las apps de dentro la abre aquí.
+// Puede llegar desde una gorutina de fondo (p. ej. ERP abriendo CertiPDF): se despacha
+// en el hilo de la interfaz.
 func (c *casa) reparte(u *url.URL) bool {
+	if u == nil {
+		return false
+	}
 	v := c.de(strings.TrimPrefix(u.Scheme, api.Esquema("")))
 	if v == nil {
 		return false
 	}
-	c.abrir(v, u)
+	fyne.Do(func() { c.abrir(v, u) })
 	return true
 }
 
 // llega es un enlace o un fichero que trae el sistema: a la app de su esquema o de su
-// formato y, si no es de ninguna, a la principal.
+// formato y, si no es de ninguna, a la principal. Si llega antes de que la principal
+// arranque en frío, espera a OnStarted para no reentrarse ni perderse.
 func (c *casa) llega(u *url.URL) {
-	if u == nil || c.reparte(u) {
+	if u == nil {
+		return
+	}
+	c.mu.Lock()
+	if !c.arrancada {
+		c.pendientes = append(c.pendientes, u)
+		c.mu.Unlock()
+		return
+	}
+	c.mu.Unlock()
+	fyne.Do(func() { c.llegaAhora(u) })
+}
+
+func (c *casa) llegaAhora(u *url.URL) {
+	if u == nil {
+		return
+	}
+	if v := c.de(strings.TrimPrefix(u.Scheme, api.Esquema(""))); v != nil {
+		c.abrir(v, u)
 		return
 	}
 	if u.Scheme == "file" || u.Scheme == "content" {
@@ -187,7 +229,7 @@ func (c *casa) abrir(v *vecina, u *url.URL) {
 		if err != nil {
 			slog.Error("sincuenta: la app no se pudo abrir sin cuenta", "app", v.app.Producto, "error", err)
 			v.w = nil
-			enseñarFallo(v, err)
+			ventanaDeFallo(c.orden[0].App, err).Show()
 			return
 		}
 		// Cada app apunta lo suyo al abrirse; aquí se sale cerrando todas.

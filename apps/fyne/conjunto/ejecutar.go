@@ -15,6 +15,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/fyne/sincuenta"
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
+	ventanas "git.sytue.eu/sytue/one/apps/fyne/ventana"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/i18n"
 	"git.sytue.eu/sytue/one/apps/nucleo/tokens"
@@ -105,6 +106,9 @@ type anfitrion struct {
 	propios    map[string]func(fyne.Shortcut)
 	// pintado es el aspecto con el que se pintó por última vez el cromo.
 	pintado aspecto
+	// salir es la continuación pendiente de ventana.AntesDeSalir cuando alguna sección
+	// difirió el cierre (p. ej. al cambiar de modo o reiniciar tras actualizar).
+	salir func()
 }
 
 // viva es una sección del conjunto: montada o todavía no.
@@ -243,8 +247,13 @@ func (h *anfitrion) repartir() {
 	})
 	h.repartidos[atajoPaleta.ShortcutName()] = true
 	h.w.SetOnDropped(h.alSoltar)
-	h.w.SetCloseIntercept(h.alIntentarCerrar)
+	h.w.SetCloseIntercept(h.cerrarVentana)
 	h.w.SetOnClosed(h.alCerrarse)
+}
+
+func (h *anfitrion) cerrarVentana() {
+	h.salir = nil
+	h.alIntentarCerrar()
 }
 
 // lienzoAlFrente es el apoderado del lienzo de la sección al frente; uno vacío mientras
@@ -335,6 +344,19 @@ func (h *anfitrion) irA(producto string) bool {
 
 // cambiar pone `v` al frente.
 func (h *anfitrion) cambiar(v *viva) {
+	// Cualquier capa abierta sobre la sección que se va (diálogo, menú, cajón) no
+	// pertenece a la sección que llega: se descarta antes de cambiar. Si alguna capa
+	// no es descartable, se retira directamente para no quedar bloqueado ni flotando.
+	c := h.w.Canvas()
+	for top := c.Overlays().Top(); top != nil; top = c.Overlays().Top() {
+		if d, ok := top.(ui.Descartable); ok {
+			d.Descartar()
+		}
+		if c.Overlays().Top() == top {
+			c.Overlays().Remove(top)
+		}
+	}
+	ui.Descartar(c)
 	if antes := h.frente; antes != nil {
 		antes.desactivar()
 		antes.aspecto = aspectoDeAhora()
@@ -392,6 +414,16 @@ func aspectoDeAhora() aspecto {
 // conEscena: ya hay interfaz.
 func (h *anfitrion) conEscena() {
 	h.escena = true
+	ventanas.AntesDeSalir(func(salir func()) {
+		for _, v := range h.secciones {
+			if v.m != nil && v.m.AntesDeCerrar != nil && !v.m.AntesDeCerrar() {
+				h.salir = salir
+				return
+			}
+		}
+		h.salir = nil
+		salir()
+	})
 	h.mostrar(h.frente)
 }
 
@@ -451,13 +483,15 @@ func (h *anfitrion) alSoltar(p fyne.Position, uris []fyne.URI) {
 // cerrar, también con otra sección al frente) o, si no tiene, el de la sección al
 // frente; sin ninguno, se cierra.
 func (h *anfitrion) alIntentarCerrar() {
-	listas := true
 	for _, v := range h.secciones {
 		if v.m != nil && v.m.AntesDeCerrar != nil && !v.m.AntesDeCerrar() {
-			listas = false
+			return
 		}
 	}
-	if !listas {
+	if salir := h.salir; salir != nil {
+		h.salir = nil
+		h.w.SetCloseIntercept(nil)
+		salir()
 		return
 	}
 	for _, v := range []*viva{h.secciones[0], h.frente} {
@@ -472,6 +506,8 @@ func (h *anfitrion) alIntentarCerrar() {
 // alCerrarse: la ventana se ha cerrado. Cerrar de cada montada y lo que cada sección
 // apuntó con SetOnClosed.
 func (h *anfitrion) alCerrarse() {
+	h.salir = nil
+	ventanas.AntesDeSalir(nil)
 	for _, v := range h.secciones {
 		if v.m != nil && v.m.Cerrar != nil {
 			v.m.Cerrar()

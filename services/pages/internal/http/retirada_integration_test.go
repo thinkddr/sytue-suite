@@ -44,6 +44,7 @@ func (*almacenRetirada) Get(context.Context, tenancy.Tenant, string) (io.ReadClo
 // Revocar en PostgreSQL no basta para anunciar retirada: el servidor público lee
 // el mapa S3. Un fallo al escribirlo debe permitir reintentar y no responder200.
 func TestRetiradaExigeActualizarMapa(t *testing.T) {
+	t.Parallel()
 	pg := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})
 	var id uuid.UUID

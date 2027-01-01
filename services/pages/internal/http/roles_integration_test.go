@@ -28,6 +28,7 @@ import (
 // devuelve, no abre ni cierra la tienda ni cambia sus condiciones, y no toca la pasarela de
 // cobro. Antes podía todo eso.
 func TestUnMiembroNoDecideLaDireccionLosDatosLegalesNiElCobro(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	st := store.New(h.Pool)

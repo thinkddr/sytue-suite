@@ -29,6 +29,7 @@ import (
 // dentro de la ventana no repite el aviso, y pasada la ventana sí avisa. Antes la
 // ventana vivía en memoria por réplica, y cada una avisaba a todos otra vez.
 func TestElAvisoDeLlamadaNoSeRepiteEnOtraReplica(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenancy.Into(context.Background(), tenancy.Tenant{Slug: "acme"})

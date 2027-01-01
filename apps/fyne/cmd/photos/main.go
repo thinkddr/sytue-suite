@@ -34,14 +34,15 @@ import (
 const bundle = "eu.sytue.photos"
 
 func main() {
-	a := local.NuevaApp(bundle)
-	// Lanzada por el Hub desde la bandeja (sesion.DespertarTareasEnFondo): la copia de
-	// seguridad con la app cerrada, sin ventana, y fuera.
+	// Lanzada por el programador nativo del sistema (LaunchAgent, temporizador de systemd,
+	// Programador de tareas de Windows) o por el Hub: la copia de seguridad con la app
+	// cerrada corre sin arrancar Fyne ni abrir ventana ni saltar en el Dock, y sale.
 	if slices.Contains(os.Args[1:], escritorio.ArgTareaEnFondo) {
 		if sincuenta.Toca() {
 			return // sin cuenta no hay adónde subir la copia
 		}
 		os.Exit(sesion.TareaEnFondoEscritorio(bundle, "photos"))
 	}
+	a := local.NuevaApp(bundle)
 	conjunto.SoloCon(a, photos.Seccion)
 }

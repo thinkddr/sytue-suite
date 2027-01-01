@@ -85,7 +85,7 @@ func TestLaVistaRapidaEnsenaQuienOrganizaYQuienVa(t *testing.T) {
 	ancla.Resize(fyne.NewSize(140, 18))
 	a.raiz.Add(container.NewWithoutLayout(ancla))
 	a.abrirVistaRapida(reunion(t, a), ancla)
-	guardar(t, w.Canvas().Capture(), "calendario-vista-rapida-invitados")
+	capturarCanvas(t, w, "calendario-vista-rapida-invitados")
 	for _, s := range []string{"Organizador", "ada@sytue.eu", "Personas invitadas", "Bob", "yo@sytue.eu", "carla@sytue.eu"} {
 		if buscarParrafo(a.vista, s) == nil {
 			t.Errorf("la vista rápida no enseña %q", s)

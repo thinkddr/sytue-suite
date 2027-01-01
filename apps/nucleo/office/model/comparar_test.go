@@ -58,6 +58,7 @@ func pintado(raiz *html.Node) string {
 }
 
 func TestCompararSegunLosVectores(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile(rutaVectoresComparar)
 	if err != nil {
 		t.Fatal(err)
@@ -145,6 +146,7 @@ func igualDeContenido(a, b string) error {
 
 // Con documentos cualesquiera: aceptar todos los cambios da el nuevo y rechazarlos, el original.
 func TestCompararVaYVuelveConCualquierDocumento(t *testing.T) {
+	t.Parallel()
 	r := rand.New(rand.NewPCG(7, 11)) //nolint:gosec // G404: una semilla fija, para poder repetirlo
 	palabras := strings.Fields("la casa roja tiene un tejado de pizarra y dos chimeneas, que echan humo en invierno.")
 	frase := func() string {
@@ -233,6 +235,7 @@ func TestCompararVaYVuelveConCualquierDocumento(t *testing.T) {
 
 // Quien no puede cambiar una sección protegida la conserva como está; el dueño la compara por dentro.
 func TestCompararRespetaLasSeccionesProtegidas(t *testing.T) {
+	t.Parallel()
 	seccion := func(texto string) string {
 		return `<section data-sytue-seccion="firmas" data-sytue-puede="ana"><p>` + texto + `</p></section>`
 	}
@@ -257,6 +260,7 @@ func TestCompararRespetaLasSeccionesProtegidas(t *testing.T) {
 
 // Los cambios que ya había se dan por aceptados, y el papel no se compara.
 func TestCompararLoPendienteYElPapel(t *testing.T) {
+	t.Parallel()
 	papel := `<div data-sytue-page="" data-width="794" data-height="1123"></div>`
 	sale, n := CompararHTML(
 		`<p>Precio <ins data-track="" data-author="Eva">fijo</ins><del data-track="" data-author="Eva">libre <b>hoy</b></del></p>`,
@@ -268,6 +272,7 @@ func TestCompararLoPendienteYElPapel(t *testing.T) {
 
 // El número que enseña un campo de página es el de cuando se paginó: que sea otro no es un cambio.
 func TestCompararNoMiraElNumeroDePagina(t *testing.T) {
+	t.Parallel()
 	pie := func(numero string) string {
 		return "<p>Hola</p>" + regionHTML(clPie, varNormal, false, `Página <span data-page-field="" style="white-space:nowrap">`+numero+`</span>`)
 	}
@@ -280,6 +285,7 @@ func TestCompararNoMiraElNumeroDePagina(t *testing.T) {
 // abierto, como con el de siempre—, sus encabezados y sus pies sí, y una que está en un solo lado va marcada
 // con lo suyo, para que al rechazarla no deje sus encabezados en la de antes.
 func TestCompararLasHojas(t *testing.T) {
+	t.Parallel()
 	marca := func(ancho float64) string {
 		return marcaHoja(saltoPagina, papelDePrueba(ancho, 794, [4]float64{}), -1)
 	}

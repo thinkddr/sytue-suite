@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 )
 
 // ComprobarRotacion gira un fixture real antes del recorrido.
@@ -66,13 +67,12 @@ func ComprobarRotacion(t testing.TB, w fyne.Window, nombre string, tactil func(b
 			}
 			return controles, fallos
 		})
-		img := w.Canvas().Capture()
 		for _, fallo := range fallos {
 			t.Errorf("rotación %s/%d %v: %s", nombre, paso, tam, fallo)
 		}
 		t.Logf("rotación %s/%d %v: %d mandos, %d fallos de geometría", nombre, paso, tam, controles, len(fallos))
-		if capturar && (paso == 1 || paso == 3) {
-			guardarRotacion(t, w.Canvas(), img, nombre, paso, tam)
+		if capturar && (paso == 1 || paso == 3) && os.Getenv("SYTUE_ROTACION_CAPTURAS") != "" {
+			guardarRotacion(t, w.Canvas(), w.Canvas().Capture(), nombre, paso, tam)
 		}
 	}
 	comprobarDispositivos(t, w, nombre, preparacion...)
@@ -156,9 +156,35 @@ func guardarDispositivo(t testing.TB, c fyne.Canvas, dir, nombre string, d Dispo
 // pintura pide los bytes; la segunda prepara sus píxeles. No espera al reloj.
 // esperar y repintar son los de la fototeca y la app que conserva el fixture.
 func PrepararCaptura(w fyne.Window, esperar, repintar func()) {
+	c := w.Canvas()
+	escala := c.Scale()
+	if escala <= 0 {
+		escala = 1
+	}
+	var activar func(fyne.CanvasObject)
+	activar = func(o fyne.CanvasObject) {
+		if o == nil || !o.Visible() {
+			return
+		}
+		if r, ok := o.(*canvas.Raster); ok {
+			if r.Generator != nil {
+				s := r.Size()
+				if s.Width > 0 && s.Height > 0 {
+					r.Generator(max(1, int(math.Round(float64(s.Width*escala)))), max(1, int(math.Round(float64(s.Height*escala)))))
+				}
+			}
+			return
+		}
+		for _, h := range hijos(o) {
+			activar(h)
+		}
+	}
 	for range 2 {
 		fyne.DoAndWait(func() {})
-		w.Canvas().Capture()
+		activar(c.Content())
+		for _, o := range c.Overlays().List() {
+			activar(o)
+		}
 		esperar()
 		repintar()
 	}

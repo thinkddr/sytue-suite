@@ -50,6 +50,7 @@ const (
 // Cada sección de los vectores sale en su papel, con el encabezado y el pie que le tocan a cada página y
 // su número en su formato.
 func TestElPDFDeLasSeccionesDeLosVectores(t *testing.T) {
+	t.Parallel()
 	const tres = `<p>x</p>` + saltoHTML + `<p>x</p>` + saltoHTML + `<p>x</p>` // así hay primera, impar y par
 	const marca = `<div ` + atrHoja + `=`
 	for _, c := range leerVectoresHojas(t).Casos {
@@ -125,6 +126,7 @@ func TestElPDFDeLasSeccionesDeLosVectores(t *testing.T) {
 // El campo dice la página en su formato, o la página y cuántas hay; el título del documento no se
 // imprime, que en la página no está.
 func TestLosNumerosDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	_, texto, _ := pdfDocus(t, paginaA4+`<div data-doc-footer=""><span data-page-field="lower-roman 3">iii</span></div><h1>Prólogo</h1>`+saltoHTML+`<p>sigue</p>`+
 		hojaDePrueba(saltoPagina, ` data-desde="1"`)+regionHTML(clPie, varNormal, false, `<span data-page-field="">Página 1 de 9</span>`)+`<p>cuerpo</p>`+saltoHTML+`<p>fin</p>`+hojaDePrueba(saltoPagina, ` data-desde="70"`)+`<p>anexo</p>`)
 	igualPaginas(t, texto, "Prólogo iii", "sigue iv", "cuerpo Página 1 de 5", "fin Página 2 de 5", "anexo Página 70")
@@ -133,6 +135,7 @@ func TestLosNumerosDelPDFDeDocus(t *testing.T) {
 // Las notas al pie van en la página que las llama; las finales, detrás del texto. Lo que no llama nadie
 // se queda donde estaba.
 func TestLasNotasDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	llamada := func(n, resto string) string {
 		return `<sup data-footnote-ref="` + n + `"` + resto + `><a href="#fn-` + n + `">` + n + `</a></sup>`
 	}
@@ -145,6 +148,7 @@ func TestLasNotasDelPDFDeDocus(t *testing.T) {
 // Los saltos de página de un párrafo, como los de Word; los títulos de una tabla, en cada página; y un
 // salto seguido de una sección, uno solo.
 func TestLosSaltosDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	_, texto, _ := pdfDocus(t, paginaA4+`<p style="break-after:page">a</p><p>b</p><h2 style="page-break-before:always">c</h2>`+saltoHTML+saltoHTML+`<p>d</p>`+
 		saltoHTML+hojaDePrueba(saltoPagina, "")+`<p>e</p>`)
 	igualPaginas(t, texto, "a", "b", "c", "", "d", "e")
@@ -167,6 +171,7 @@ func TestLosSaltosDelPDFDeDocus(t *testing.T) {
 
 // En una página de serie caben 38 renglones de 24 px, los de la web; y en la que tiene nota, los que deja.
 func TestLosRenglonesDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	html := paginaA4 + `<div>` + strings.TrimSuffix(strings.Repeat(`r<br>`, 80), `<br>`) + `</div>`
 	_, texto, _ := pdfDocus(t, html)
 	igualPaginas(t, texto, strings.TrimSpace(strings.Repeat("r ", 38)), strings.TrimSpace(strings.Repeat("r ", 38)), "r r r r")
@@ -179,6 +184,7 @@ func TestLosRenglonesDelPDFDeDocus(t *testing.T) {
 
 // El color del papel, el borde y la marca de agua están en su sitio, detrás del texto.
 func TestElPapelDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const m = `<div data-sytue-page="" data-width="400" data-height="600" data-margins="80 80 80 80" data-color="#FFEEDD"></div>` +
 		`<div data-sytue-page-border data-style="solid" data-width="4" data-color="#0000FF"></div>`
 	pinta := func(html string) func(x, y int) [3]uint8 {
@@ -219,6 +225,7 @@ func TestElPapelDelPDFDeDocus(t *testing.T) {
 // Una imagen va en su renglón, encogida si no cabe en la página; la que no se puede incrustar se cuenta
 // una vez aunque se repita en cada página, y se dice cuál era.
 func TestLasImagenesDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	img := func(atrs string) string { return `<img src="` + pngValido(t) + `" ` + atrs + `>` }
 	doc, texto, inf := pdfDocus(t, paginaA4+`<div data-doc-header=""><img src="https://example.invalid/x.png" alt="Escudo"></div><p>a `+img(`width="20" height="20" alt="punto"`)+` b</p>`+
 		`<p>`+img(`width="2000" height="4000" alt="cartel"`)+`</p>`+saltoHTML+`<p>c</p>`)
@@ -236,6 +243,7 @@ func TestLasImagenesDelPDFDeDocus(t *testing.T) {
 // Un cuadro de texto sale en su sitio, con su borde y su fondo, y el texto lo rodea; lo mismo una imagen
 // a un lado.
 func TestLosCuadrosDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	doc, texto, _ := pdfDocus(t, pagina+cuadroHTML(`float:right;width:200px;margin-left:16px;border:4px solid #0000ff;background-color:#ffff00;padding:20px;`, `<p>dentro</p>`)+
 		`<p>`+strings.Repeat("palabra ", 30)+`</p>`)
@@ -292,6 +300,7 @@ func TestLosCuadrosDelPDFDeDocus(t *testing.T) {
 
 // Lo que se pone a un párrafo: borde y relleno por lados, versalitas, espaciado, e ir a un punto.
 func TestElAspectoDeLosParrafosDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	doc, texto, _ := pdfDocus(t, pagina+`<p style="border-left:4px solid #0000ff;background-color:#ffff00;padding:10px 20px 30px;margin:0 0 0 40px">a<br>b</p>`+
 		`<p><span style="font-variant:small-caps">Straße</span></p>`)
@@ -323,6 +332,7 @@ func TestElAspectoDeLosParrafosDelPDFDeDocus(t *testing.T) {
 
 // El borde de un tramo lo rodea entero, aunque lleve varios formatos dentro, y fuera de él no hay.
 func TestElBordeDeUnTramoEnElPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	doc, texto, _ := pdfDocus(t, `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`+
 		`<p>uno <span style="border:2px solid #0000ff">dos <b>y</b> tres</span> fin</p>`)
 	igualPaginas(t, texto, "uno dos y tres fin")
@@ -359,6 +369,7 @@ func TestElBordeDeUnTramoEnElPDFDeDocus(t *testing.T) {
 // Los enlaces a un punto del documento llevan a él, y los que no apuntan a nada son texto. Los títulos
 // salen en el panel de marcadores.
 func TestLosEnlacesInternosDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	datos, _, err := ExportPDFAccesible(KindDocument, "T", "es", stateWithContent(t, "doc:html",
 		`<nav data-toc=""><ul><li><a href="#h-1">Uno</a></li><li><a href="#celda">Celda</a></li><li><a href="#roto">Roto</a></li></ul></nav>`+
 			`<h1 id="h-1">Uno</h1><table><tr><td><p id="celda">c</p></td></tr></table>`))
@@ -384,6 +395,7 @@ func TestLosEnlacesInternosDelPDFDeDocus(t *testing.T) {
 
 // Una ecuación en el renglón va dibujada, del tamaño y del color del texto y sobre su línea base.
 func TestLaEcuacionEnElRenglonDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	roja := func(html string) (x0, y0, x1, y1 int) {
 		doc, _, _ := pdfDocus(t, pagina+html)
@@ -423,6 +435,7 @@ func TestLaEcuacionEnElRenglonDelPDFDeDocus(t *testing.T) {
 // Una tabla dentro de una celda es otra tabla, a su medida y con el aspecto de la celda, y una regla y un
 // cuadro de texto salen también.
 func TestLasTablasDentroDeOtrasEnElPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	const tabla = `<table style="width:100%"><tr><td style="width:50%"><p>fuera</p>` +
 		`<table style="width:50%"><tr><td style="background-color:#ff0000">a</td><td>b</td></tr></table><hr>CUADRO<p>detrás</p></td><td>lado</td></tr></table>`
@@ -457,6 +470,7 @@ func TestLasTablasDentroDeOtrasEnElPDFDeDocus(t *testing.T) {
 // Una tabla interior más alta que la página se parte: primero entre sus filas y, si una no cabe, entre sus
 // renglones. Nada se sale de la hoja.
 func TestLasTablasInterioresSePartenEntrePaginas(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	largo := func(n int) string { return strings.TrimSpace(strings.Repeat("palabra ", n)) }
 	for nombre, dentro := range map[string]string{
@@ -491,6 +505,7 @@ func TestLasTablasInterioresSePartenEntrePaginas(t *testing.T) {
 
 // Las columnas van a la par, con lo que lleven dentro, y las que tienen un salto de página van seguidas.
 func TestLasColumnasDelPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	columnas := func(n, dentro string) string {
 		return `<div class="sytue-cols" data-cols="` + n + `" style="column-count: ` + n + `; column-gap: 2em;">` + dentro + `</div>`
@@ -529,6 +544,7 @@ func TestLasColumnasDelPDFDeDocus(t *testing.T) {
 
 // La imagen «cuadrada» o «estrecha» flota al lado que dice; las demás van en su renglón.
 func TestLaImagenQueFlotaEnElPDFDeDocus(t *testing.T) {
+	t.Parallel()
 	const pagina = `<div data-sytue-page="" data-width="500" data-height="400" data-margins="50 50 50 50"></div>`
 	for nombre, c := range map[string]struct {
 		atrs string
@@ -557,6 +573,7 @@ func TestLaImagenQueFlotaEnElPDFDeDocus(t *testing.T) {
 
 // Un documento con listas, tablas, notas y secciones, cuadros e imágenes al azar sale entero: cada palabra, una vez.
 func TestElPDFDeDocusNoPierdeNada(t *testing.T) {
+	t.Parallel()
 	for semilla := range uint64(40) {
 		az := rand.New(rand.NewPCG(semilla, 11))
 		n := 0

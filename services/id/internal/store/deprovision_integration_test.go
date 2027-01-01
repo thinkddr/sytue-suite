@@ -28,6 +28,7 @@ import (
 
 // TestDeleteUserRevokesCredentials: el DELETE de SCIM revoca sesión y refresh.
 func TestDeleteUserRevokesCredentials(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 	ada := seedUser(ctx, t, st, "ada@acme.example")
 
@@ -78,6 +79,7 @@ func TestDeleteUserRevokesCredentials(t *testing.T) {
 // UpdateUser) revoca; y una cuenta ya BORRADA no se puede devolver a la vida con un
 // `active:true`.
 func TestSCIMDeactivateRevokesAndCannotResurrect(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	// (1) active:false ⇒ suspendido + credenciales revocadas.

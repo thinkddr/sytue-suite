@@ -16,6 +16,7 @@ import (
 // Vistas de filtro personales (0018): una fila por (documento, persona); nadie lee la de
 // otra persona ni desde otra organización, y se van con el documento.
 func TestVistasFiltroPorPersonaYOrganizacion(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")
 	doc, _, err := st.CreateDocument(acme, domain.CreateDocumentParams{Kind: domain.KindSpreadsheet, Title: "V", OwnerSub: "owner"})

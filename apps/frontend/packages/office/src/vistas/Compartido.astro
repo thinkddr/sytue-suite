@@ -31,7 +31,7 @@ import { Button, Input, SUFIJO_ICONOS, appForKey, withBase } from '@sytue/ui';
 import { serverEnv } from '@sytue/auth/server';
 import { htmlLangAttrs } from '@sytue/i18n';
 import { docsT } from '../i18n';
-import { rutaPublica } from '../lib/enlaceClave';
+import { htmlDeVistaCompartida, rutaPublica } from '../lib/enlaceClave';
 import type { VistaCompartida } from './entrar';
 import '../styles/global.css';
 
@@ -50,10 +50,7 @@ const prefijo = serverEnv(import.meta.env).SYTUE_BASE_PATH ?? import.meta.env.BA
 const producto =
   vista?.kind === 'spreadsheet' ? 'sheets' : vista?.kind === 'presentation' ? 'slides' : 'docs';
 const editable = vista?.role === 'editor' || vista?.role === 'commenter';
-// ponytail: una sustitución de texto sobre la cabecera que escribe el export del
-// servicio (`<head><meta charset…>`); si algún día no la trae, los enlaces se
-// abren dentro del marco, que es feo pero no inseguro.
-const html = vista?.html.replace('<head>', '<head><base target="_blank">') ?? '';
+const html = vista ? htmlDeVistaCompartida(vista.html) : '';
 const titulo = vista?.title ?? t('public.password.title');
 // Por qué se vuelve al formulario: contraseña errónea o demasiados intentos.
 const motivo = Astro.url.searchParams.get('clave');

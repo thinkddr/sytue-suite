@@ -51,6 +51,7 @@ func partitionRow(t *testing.T, kind string, edit func(map[string]any)) (string,
 }
 
 func TestPartitionAllRetainedSourceRelationsWithoutRecipientPromotion(t *testing.T) {
+	t.Parallel()
 	cases := map[string]SourceAudience{
 		"document": SourceDocumentManagement, "operation": SourceDocumentManagement, "snapshot": SourceDocumentManagement,
 		"version": SourceDocumentManagement, "permission": SourceDocumentManagement, "share_link": SourceDocumentManagement,
@@ -93,6 +94,7 @@ func TestPartitionAllRetainedSourceRelationsWithoutRecipientPromotion(t *testing
 }
 
 func TestSourcePartitionKeepsForeignDocumentPersonalStatePrivate(t *testing.T) {
+	t.Parallel()
 	foreign := "22222222-2222-4222-8222-222222222222"
 	for _, kind := range []string{"filter_view", "template_log"} {
 		id, raw := partitionRow(t, kind, func(value map[string]any) { value["document_id"] = foreign })
@@ -104,6 +106,7 @@ func TestSourcePartitionKeepsForeignDocumentPersonalStatePrivate(t *testing.T) {
 }
 
 func TestSourcePartitionRejectsForeignScopeOrRouting(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		kind, field string
 		value       any
@@ -140,6 +143,7 @@ func TestSourcePartitionRejectsForeignScopeOrRouting(t *testing.T) {
 }
 
 func TestSourcePatchPreservesUnknownFieldsAndAllIntegerTokens(t *testing.T) {
+	t.Parallel()
 	id, raw := partitionRow(t, "document", nil)
 	before := bytes.Clone(raw)
 	patched, err := PatchSourceRow(partitionScope, "document", id, raw, map[string]json.RawMessage{"title": json.RawMessage(`"Changed"`)})
@@ -167,6 +171,7 @@ func TestSourcePatchPreservesUnknownFieldsAndAllIntegerTokens(t *testing.T) {
 }
 
 func TestSourcePatchCannotRewriteIdentityOrInventFields(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		kind, field string
 		value       json.RawMessage

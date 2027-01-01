@@ -66,8 +66,9 @@ type TemasDoc struct {
 	// DocID es el documento abierto.
 	DocID string
 	// Guardar vuelca lo pendiente ANTES de aplicar —el tema se aplica al estado del
-	// servidor—; corre fuera del hilo de la interfaz. nil, nada pendiente.
-	Guardar func()
+	// servidor—; corre fuera del hilo de la interfaz. Si devuelve error, no se aplica
+	// el tema para no perder los cambios locales. nil, nada pendiente.
+	Guardar func() error
 	// Recargar reabre el documento con el tema ya aplicado.
 	Recargar func()
 
@@ -154,7 +155,10 @@ func (t *TemasDoc) Grupo(c *Contexto) []fyne.CanvasObject {
 func (t *TemasDoc) Aplicar(c *Contexto, id string) {
 	t.lanzar(func() {
 		if t.Guardar != nil {
-			t.Guardar()
+			if err := t.Guardar(); err != nil {
+				fyne.Do(func() { c.Notificar(ui.AvisoPeligro, c.Traducir("theme.msg.failed")) })
+				return
+			}
 		}
 		ctx, cancelar := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancelar()
@@ -374,7 +378,10 @@ func (t *TemasDoc) ActualizarMarca(c *Contexto, lienzo fyne.Canvas) {
 	dlg.Mostrar(lienzo)
 	t.lanzar(func() {
 		if t.Guardar != nil {
-			t.Guardar() // la previa se calcula sobre el estado del servidor
+			if err := t.Guardar(); err != nil { // la previa se calcula sobre el estado del servidor
+				fyne.Do(func() { dlg.CambiarCuerpo(parrafo(tr("theme.update.failed", nil), "text")) })
+				return
+			}
 		}
 		ctx, cancelarCtx := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancelarCtx()

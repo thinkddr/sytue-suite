@@ -303,7 +303,7 @@ func TestElAltaMideLoQueMideLaWeb(t *testing.T) {
 		ven.SetPadded(false)
 		b.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
 		ven.Resize(fyne.NewSize(c.ventana, r.alto(c.ventana)))
-		guardar(t, ven.Canvas().Capture(), "alta-"+map[float32]string{1280: "ancho", 360: "movil"}[c.ventana])
+		capturarCanvas(t, ven, "alta-"+map[float32]string{1280: "ancho", 360: "movil"}[c.ventana])
 		mira := func(nombre string, o fyne.CanvasObject, quiero caja) {
 			p, s := o.Position(), o.Size()
 			if !cerca(p.X, quiero.x, 0.1) || !cerca(p.Y, quiero.y, 0.1) || !cerca(s.Width, quiero.w, 0.5) || !cerca(s.Height, quiero.h, 0.1) {
@@ -353,7 +353,7 @@ func TestLasFilasDelAltaNoSeSalenEnElMovil(t *testing.T) {
 		b.Refresh()
 		b.Resize(fyne.NewSize(ancho, r.alto(ancho)))
 		ven.Resize(fyne.NewSize(ancho, r.alto(ancho)))
-		guardar(t, ven.Canvas().Capture(), "alta-movil-"+caso)
+		capturarCanvas(t, ven, "alta-movil-"+caso)
 		for _, o := range r.cuerpo.objetos() {
 			if !o.Visible() || o.Size().Width == 0 {
 				continue

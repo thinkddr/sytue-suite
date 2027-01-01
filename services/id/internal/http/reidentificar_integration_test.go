@@ -60,6 +60,7 @@ func (l *liveServer) pasoDelSegundoFactor(t *testing.T, rec *httptest.ResponseRe
 // vuelta emite el código directamente, como antes.
 // TestSSOConMFAPideElSegundoFactorAlReidentificarse lo cubre sin base de datos.
 func TestReidentificarseConSSOYSegundoFactor(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "reauth-sso", Name: "Reauth SSO"})
 	if err != nil {
@@ -117,6 +118,7 @@ func TestReidentificarseConSSOYSegundoFactor(t *testing.T) {
 // página deja borrar. Antes, volver a entrar por el SSO devolvía la misma página
 // con el mismo «vuelve a entrar»: la cuenta no se podía borrar nunca.
 func TestBorrarLaCuentaConSSOYSegundoFactor(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "borrar-sso", Name: "Borrar SSO"})
 	if err != nil {

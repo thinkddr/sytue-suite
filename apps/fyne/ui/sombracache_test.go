@@ -25,6 +25,10 @@ import (
 // tamPlantilla y sin la comprobación de la columna y la fila del medio, ya el primer caso
 // (`xs`, 200×120) sale distinto de la entera.
 func TestLaSombraDeNuevePartesEsLaMismaQueLaEntera(t *testing.T) {
+	if conRaza {
+		t.Skip("desenfoque puro sin concurrencia; corre en la pasada sin -race de validar-fyne-ui")
+	}
+	t.Parallel()
 	// El último no es diádico: se pinta entero y tiene que dar lo mismo.
 	tamanos := []fyne.Size{
 		{Width: 200, Height: 120},

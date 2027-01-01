@@ -380,7 +380,11 @@ func (r *barraSeleccionRenderer) montar() {
 		b.Inerte = r.b.Preparando != ""
 	}
 	r.elegir.Inerte = r.b.Preparando != ""
-	r.cerrar = ui.NuevoBoton(t.T("batch.clear", nil), func() {
+	claveCerrar := "batch.clear"
+	if r.b.Preparando != "" {
+		claveCerrar = "common.cancel"
+	}
+	r.cerrar = ui.NuevoBoton(t.T(claveCerrar, nil), func() {
 		if q := r.b.Lote.Quitar; q != nil {
 			q()
 		}
@@ -525,6 +529,9 @@ func (b *Buzon) quitarSeleccion() {
 }
 
 func (b *Buzon) pintarSeleccion() {
+	if b.externa != nil && b.externa.Mezclada() {
+		b.ponerLote()
+	}
 	b.P.Bandeja.Refresh()
 }
 
@@ -586,8 +593,9 @@ func (b *Buzon) ponerLote() {
 		}
 	}
 	l.Mover, l.Destinos = b.moverSeleccion, b.destinosDeSeleccion
-	// Los originales son los del buzón de Sytue.
-	if b.externa == nil {
+	// Los originales son los del buzón de Sytue (`descargable` de MailApp.tsx): en el buzón
+	// unificado se ofrece si todo lo marcado es de Sytue.
+	if !b.sinRed && (b.externa == nil || (b.externa.Mezclada() && !slices.ContainsFunc(b.seleccionadas(), func(c Conversacion) bool { return esExterno(c.Ultimo.ID) }))) {
 		l.Descargar = b.descargarSeleccion
 	}
 }

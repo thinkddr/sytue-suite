@@ -190,6 +190,7 @@ func importarCortado(t *testing.T, b *bovedaDrive, f *fuenteFilas) {
 // siempre; ahora se termina, sin congelar otra época ni escribir dos veces lo que
 // ya estaba.
 func TestDirectImportTerminaLaImportacionAMediasDeOtroDiario(t *testing.T) {
+	t.Parallel()
 	f := fuenteComoEnProduccion()
 	b := nuevaBovedaDrive(t)
 	importarCortado(t, b, f)
@@ -218,6 +219,7 @@ func TestDirectImportTerminaLaImportacionAMediasDeOtroDiario(t *testing.T) {
 // Con la marca de una copia de Matrix en la bóveda, lo que hay sin recibo puede ser
 // esa copia: no se termina encima con la fuente del servidor.
 func TestDirectImportNoAdoptaConMarcaDeCopia(t *testing.T) {
+	t.Parallel()
 	f := fuenteComoEnProduccion()
 	b := nuevaBovedaDrive(t)
 	importarCortado(t, b, f)
@@ -289,6 +291,7 @@ func recibo(epoch string) string {
 // de un fichero, y dos recibos. Antes, conflicto para siempre (nadie abría); ahora
 // se juntan en una revisión con las dos por padres y Drive abre.
 func TestDirectImportJuntaLasCopiasIdenticasDeDosImportaciones(t *testing.T) {
+	t.Parallel()
 	f := fuenteComoEnProduccion()
 	b := nuevaBovedaDrive(t)
 	if err := b.repositorio(t, f).Initialize(t.Context()); err != nil {
@@ -315,6 +318,7 @@ func TestDirectImportJuntaLasCopiasIdenticasDeDosImportaciones(t *testing.T) {
 // Dos recibos de la misma época con inventarios distintos no son la misma lectura
 // de la fuente: siguen siendo un conflicto, con su código.
 func TestDirectImportRecibosDistintosSiguenEnConflicto(t *testing.T) {
+	t.Parallel()
 	f := fuenteComoEnProduccion()
 	b := nuevaBovedaDrive(t)
 	if err := b.repositorio(t, f).Initialize(t.Context()); err != nil {
@@ -346,6 +350,7 @@ func TestDirectImportRecibosDistintosSiguenEnConflicto(t *testing.T) {
 // tiene recibo, retenido), «la importación a medias de la web es retenida» y «la
 // importación que empezó este dispositivo es retenida».
 func TestRetainedElsewhereEsLaDecisionDeInitialize(t *testing.T) {
+	t.Parallel()
 	retenida := func(t *testing.T, repo *drive.Repository) bool {
 		t.Helper()
 		got, err := repo.RetainedElsewhere(t.Context())

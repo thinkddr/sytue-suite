@@ -16,6 +16,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/auth"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
 	"git.sytue.eu/sytue/one/apps/nucleo/offline"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
@@ -69,7 +70,7 @@ func NewNativeFactory(suite *sesion.Suite, product string) (Factory[*mx.Client],
 		return suite.AlmacenPrivadoAplicacion(ctx, product, application.witness)
 	}
 	factory.configurePanel = func(panel *Panel) error {
-		return configureNativePanel(suite, product, consumer, runtime.GOOS == "ios" || runtime.GOOS == "android", panel)
+		return configureNativePanel(suite, product, consumer, runtime.GOOS == "ios" || runtime.GOOS == "android" || (runtime.GOOS == "darwin" && escritorio.DeTienda), panel)
 	}
 
 	return factory, nil

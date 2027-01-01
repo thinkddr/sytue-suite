@@ -638,13 +638,14 @@ func (a *App) pintar() {
 		a.pub.teca.Olvidar()
 		a.pub.grande.Olvidar()
 	}
-	a.peg.pila, a.encima.Objects = nil, nil
+	a.peg.pila, a.peg.barra, a.peg.meses, a.peg.cual, a.peg.copiaMes, a.peg.copiaBarra = nil, nil, a.peg.meses[:0], -1, nil, nil
+	a.encima.Objects = nil
 	var o fyne.CanvasObject
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:
 		o = a.pantallaGaleria()
 	case RutaAlbumes:
-		o = PantallaAlbumes(a.vistaDe(a.alb.estadoCarga, a.alb.lista == nil, len(a.alb.lista) == 0), a.datosAlbumes())
+		o = a.conPegado(PantallaAlbumes(a.vistaDe(a.alb.estadoCarga, a.alb.lista == nil, len(a.alb.lista) == 0), a.datosAlbumes()))
 	case RutaAlbum:
 		o = a.pantallaAlbum()
 	case RutaPapelera:
@@ -744,7 +745,12 @@ func (l *hojaLayout) Layout(objs []fyne.CanvasObject, t fyne.Size) {
 
 // ponerAnyadir enseña el «+» flotante donde la web lo pinta, con lo que añade en cada
 // página: fotos en la galería, un álbum en «Álbumes» y fotos al álbum en el suyo.
+// Mientras se seleccionan fotos se esconde para no tapar la esquina inferior derecha.
 func (a *App) ponerAnyadir() {
+	if a.marcas().seleccion != nil {
+		a.capaAnyadir.Hide()
+		return
+	}
 	clave, al, inerte := "", a.elegirFicheros, a.sub != nil || a.reanudandoImportaciones
 	switch a.ruta {
 	case RutaFotos, RutaFavoritas:

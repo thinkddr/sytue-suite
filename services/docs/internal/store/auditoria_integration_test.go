@@ -16,6 +16,7 @@ import (
 // La auditoría agrupa, pagina sin perder ni repetir operaciones y no deja salir el
 // valor de lo escrito, solo el nombre de la clave.
 func TestAuditoriaOps(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	doc, _, err := st.CreateDocument(ctx, domain.CreateDocumentParams{Kind: domain.KindDocument, Title: "Acta", OwnerSub: "user-ada"})
@@ -98,6 +99,7 @@ func TestAuditoriaOps(t *testing.T) {
 
 // Los parches dicen DÓNDE tocaron (hoja/celda), sin el valor escrito.
 func TestAuditoriaDeParches(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	svc := domain.NewService(st)
 	ctx := tenantCtx("acme")

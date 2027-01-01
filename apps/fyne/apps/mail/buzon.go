@@ -139,6 +139,9 @@ type Buzon struct {
 	// la app que toca. Sin cualquiera de los dos, el botón no se ofrece.
 	Hub     Intents
 	Abridor api.Abridor
+	// SinRooms omite «Compartir en Rooms» del lector (p. ej. en Sytue Office, donde no
+	// hay Rooms de la suite a la que compartir).
+	SinRooms bool
 	// Apex es el dominio de la suite (vacío: producción) y Org la organización de la
 	// sesión: con ellos se escribe el enlace de un correo que se comparte en Rooms.
 	Apex string
@@ -215,6 +218,17 @@ type Buzon struct {
 	// esperandoCarpeta dice que la carpeta recordada es de una cuenta externa, o un
 	// buzón unificado, y se abre al llegar el resumen (carpeta_recordada.go).
 	esperandoCarpeta bool
+	// NotificarSistema entrega al sistema operativo los avisos de correo nuevo
+	// (Sytue en bóveda y cuentas externas, notificaciones.go). Nil: no anuncia.
+	NotificarSistema    func(AvisoCorreo)
+	avisadosSytue       map[string]bool
+	baseSytueLista      bool
+	pidiendoBaseSytue   bool
+	externasBase        map[string]int
+	externasCarpetaBase map[string]bool
+	externasAvisadas    map[string]bool
+	externasEnCurso     map[string]bool
+	pararVigiliaExterna func()
 
 	ctx         context.Context
 	cancelar    context.CancelFunc
@@ -553,7 +567,7 @@ func (b *Buzon) ConHub(h Intents, a api.Abridor) *Buzon {
 	if h != nil && a != nil {
 		b.P.Lector.AlCrearEvento = b.crearEvento
 	}
-	if a != nil {
+	if a != nil && !b.SinRooms {
 		b.P.Lector.AlCompartirEnRooms = b.compartirEnRooms
 	}
 	return b
@@ -732,6 +746,7 @@ func (b *Buzon) ponerCarpetas(cs []api.Mailbox) {
 	}
 	b.ponerArbol()    // los no leídos de Sytue cuentan en «Buzones»
 	b.ponerAcciones() // los destinos del triaje salen de las carpetas
+	b.iniciarBaseSytue()
 }
 
 // refrescarContadores es `refreshMailboxCounts`: vuelve a pedir las carpetas para
@@ -901,6 +916,8 @@ func (b *Buzon) cargarLista() {
 		}
 		if comp != nil {
 			b.carpetaComp = p.carpeta
+		} else if etiqueta == "" {
+			b.registrarBaseSytue(carpeta, p.mensajes)
 		}
 		b.mensajes, b.cursor = p.mensajes, p.siguiente
 		b.pintarLista()
@@ -1141,11 +1158,16 @@ func (b *Buzon) visibles() []api.MailMessage {
 }
 
 // ElegirCategoria cambia la categoría móvil activa de la bandeja de entrada y repinta.
+// Si había un filtro que cruza categorías (destacados, adjuntos, importantes), lo quita
+// antes de repintar para no filtrar dos veces.
 func (b *Buzon) ElegirCategoria(cat CategoriaBandeja) {
 	if cat == "" {
 		cat = CategoriaPrincipal
 	}
 	b.P.Bandeja.Categoria = cat
+	if b.P.Bandeja.Filtro.cruzaCategorias() {
+		b.P.Bandeja.Filtro = FiltroTodas
+	}
 	b.P.Bandeja.Marcadas, b.ancla = map[string]bool{}, -1
 	b.cursorAtajo = 0
 	b.paginasFiltro = 0
@@ -1220,6 +1242,7 @@ func (b *Buzon) hayLista() bool {
 
 // pintarLista pasa a la bandeja las conversaciones que tocan.
 func (b *Buzon) pintarLista() {
+	b.P.Bandeja.ModoMovil = b.P.esMovil()
 	acotada := b.soloCarpeta && b.consulta != ""
 	todas := b.plegadas(acotada)
 	b.P.Bandeja.ConImportantes = len(b.importantes()) > 0
@@ -1228,12 +1251,14 @@ func (b *Buzon) pintarLista() {
 	b.P.Bandeja.ConteosFiltro = &conteos
 	b.P.Bandeja.CategoriaNoLeidos = NoLeidosPorCategoria(todas)
 	b.P.Bandeja.TotalNoLeidos = b.noLeidosVista(todas)
-	b.P.Bandeja.SinLeerCarpeta = b.sinLeerDeLaVista()
 	filtradas := todas
-	conCategoria := b.P.Bandeja.ModoMovil && b.consulta == "" && b.rolVista() == "inbox" &&
+	conCategoria := b.P.Bandeja.ModoMovil && b.rolDeLaVista() == "inbox" &&
 		!b.P.Bandeja.Filtro.cruzaCategorias()
 	if conCategoria {
+		b.P.Bandeja.SinLeerCarpeta = nil
 		filtradas = FiltrarPorCategoria(todas, b.P.Bandeja.categoriaActiva(), b.hiloID)
+	} else {
+		b.P.Bandeja.SinLeerCarpeta = b.sinLeerDeLaVista()
 	}
 	b.P.Bandeja.Conversaciones = FiltrarConversaciones(filtradas, b.P.Bandeja.Filtro, b.hiloID)
 	b.ponerRecordatorios()
@@ -1250,7 +1275,8 @@ func (b *Buzon) pintarLista() {
 	// al día. Igual con un filtro, una categoría o una búsqueda acotada que dejan ver pocas:
 	// el final está siempre a la vista, y sin el tope tres destacados en un buzón enorme se
 	// traían la carpeta entera. Ahí «Cargar más» lo ofrece el pie.
-	filtrada := acotada || conCategoria || b.P.Bandeja.Filtro != FiltroTodas
+	catActiva := conCategoria && (b.P.Bandeja.categoriaActiva() != CategoriaPrincipal || len(filtradas) < len(todas))
+	filtrada := acotada || catActiva || b.P.Bandeja.Filtro != FiltroTodas
 	pocas := b.P.Bandeja.Estado == Vacio || filtrada && len(b.P.Bandeja.Conversaciones) < pocosResultados
 	pedirMas := pocas && b.P.Bandeja.HayMas
 	b.P.Bandeja.FiltroTope = pedirMas && !b.pidiendo && b.paginasFiltro >= TopePaginasFiltro
@@ -1670,6 +1696,7 @@ func (b *Buzon) Parar() {
 		b.cerrarCorreoExterno()
 	}
 	b.pararRefrescoExterno()
+	b.pararVigiliaExternas()
 	for _, f := range []func(){b.pararBusca, b.pararSondeo} {
 		if f != nil {
 			f()

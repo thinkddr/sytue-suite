@@ -98,6 +98,7 @@ func insertOp(after *domain.Dot, actor string, counter uint64, val string, lampo
 // TestDocumentLifecycle cubre la persistencia de un documento: creación, lectura,
 // renombrado, favorito y borrado lógico (papelera), con seq inicial 0.
 func TestDocumentLifecycle(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 
@@ -139,6 +140,7 @@ func TestDocumentLifecycle(t *testing.T) {
 // crecientes, sube documents.seq atómicamente y permite el replay incremental
 // (OpsSince) para un cliente que reconecta. Rechaza documentos inexistentes.
 func TestAppendOpsSequencing(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 
@@ -206,6 +208,7 @@ func TestAppendOpsSequencing(t *testing.T) {
 // (ErrStaleSeq) sin persistir nada; una clave distinta, o la misma con la base al
 // día, pasa. Es lo que impide que el modelo entero de uno pise al del otro.
 func TestAppendOpsBaseSeq(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	// Por el servicio, que es quien prepara la protección de hojas antes de escribir.
 	svc := domain.NewService(st)
@@ -255,6 +258,7 @@ func TestAppendOpsBaseSeq(t *testing.T) {
 // Una autorización previa no sobrevive a una revocación antes de persistir.
 // Las denegaciones no dejan operaciones, secuencia ni eventos parciales.
 func TestAppendOpsReauthorizes(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -330,6 +334,7 @@ func assertDeniedWrites(ctx context.Context, t *testing.T, st *store.Store, docI
 // enlazarlo como snapshot actual del documento, y registrar una versión que lo
 // referencia, recuperable en el historial.
 func TestSnapshotAndVersion(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 
@@ -381,6 +386,7 @@ func TestSnapshotAndVersion(t *testing.T) {
 // TestListaMiosCompartidosYPorTitulo: «Míos» deja lo propio, «Compartidos conmigo» lo
 // ajeno visible por la ACL, y el orden por título pagina A→Z sin acentos.
 func TestListaMiosCompartidosYPorTitulo(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	crear := func(titulo, dueno string) *domain.Document {
@@ -429,6 +435,7 @@ func TestListaMiosCompartidosYPorTitulo(t *testing.T) {
 // TestPermissionsAndListing cubre la ACL: conceder/actualizar/revocar permisos, y
 // que ListDocuments incluya documentos compartidos vía entrada de tenant.
 func TestPermissionsAndListing(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 
@@ -475,6 +482,7 @@ func TestPermissionsAndListing(t *testing.T) {
 // TestTenantIsolationRLS verifica que las políticas RLS aíslan filas por tenant:
 // un documento creado en el tenant "acme" no es visible ni operable desde "other".
 func TestTenantIsolationRLS(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 
 	doc, _, err := st.CreateDocument(tenantCtx("acme"), domain.CreateDocumentParams{
@@ -504,6 +512,7 @@ func TestTenantIsolationRLS(t *testing.T) {
 // Sin esto, cada «Abrir con Sytue Docs» dejaría otra copia con el mismo nombre y
 // las ediciones acabarían repartidas entre todas sin que nadie lo note.
 func TestDocumentoAncladoAlFicheroDeOrigen(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	const origen = "drive:11111111-1111-1111-1111-111111111111"
@@ -570,6 +579,7 @@ func TestDocumentoAncladoAlFicheroDeOrigen(t *testing.T) {
 // inicial de un documento: lo que queda en el registro, lo que se difunde a los demás y lo
 // que se lee después ya no lleva lo que ejecuta código. Lo legítimo se guarda como llegó.
 func TestElContenidoSeSaneaAlGuardar(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	svc := domain.NewService(st)
@@ -628,6 +638,7 @@ func TestElContenidoSeSaneaAlGuardar(t *testing.T) {
 // TestAnclarEnBoveda: el ancla «vault:<id>» (ADR 0086) entra solo si la que hay sigue
 // siendo la esperada, no toca `updated_at` y no repite la de otro documento vivo.
 func TestAnclarEnBoveda(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	const (

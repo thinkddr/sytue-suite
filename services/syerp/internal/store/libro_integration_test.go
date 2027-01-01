@@ -72,6 +72,7 @@ func crear(ctx context.Context, t *testing.T, st *store.Store, m *catalogo.Model
 }
 
 func TestMigracionesYRLS(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	// Sin excepciones: TODAS las tablas de SyERP llevan datos de organización.
 	// Una tabla nueva sin RLS forzada falla aquí el día que se crea.
@@ -81,6 +82,7 @@ func TestMigracionesYRLS(t *testing.T) {
 // TestAislamientoEntreOrganizaciones: lo que ve una organización de la otra es
 // nada. Es el invariante del que cuelga todo lo demás.
 func TestAislamientoEntreOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	c := cat(t)
@@ -105,6 +107,7 @@ func TestAislamientoEntreOrganizaciones(t *testing.T) {
 // así que el fallo llega AL CONFIRMAR y no en el INSERT: si saltara antes, sería
 // imposible escribir el primer apunte de un asiento de dos.
 func TestAsientoDescuadradoLoRechazaLaBase(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 
@@ -141,6 +144,7 @@ func TestAsientoDescuadradoLoRechazaLaBase(t *testing.T) {
 // TestAsientoSinApuntesTampocoVale: un asiento vacío cuadra (0 = 0) y no es un
 // asiento. Sin esta guarda, el «cuadre» dejaría pasar el caso más tonto.
 func TestAsientoSinApuntesTampocoVale(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 
@@ -178,6 +182,7 @@ func TestAsientoSinApuntesTampocoVale(t *testing.T) {
 // TestApunteAUnSoloLado: un apunte con debe y haber a la vez no es partida
 // doble, es una hoja de cálculo.
 func TestApunteAUnSoloLado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := tenantCtx("acme")
 
@@ -217,6 +222,7 @@ func facturaDePrueba(ctx context.Context, t *testing.T, st *store.Store, c *cata
 }
 
 func TestFacturaGeneraSuAsientoYCuadra(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -273,6 +279,7 @@ func TestFacturaGeneraSuAsientoYCuadra(t *testing.T) {
 // TestUnAsientoPorDocumento es la restricción que impide duplicar ingresos. Se
 // prueba en serie (el store lo ve) y EN PARALELO (solo lo ve el índice único).
 func TestUnAsientoPorDocumento(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -310,6 +317,7 @@ func TestUnAsientoPorDocumento(t *testing.T) {
 // asiento. Es lo que separa un libro de una hoja de cálculo, y es lo que
 // pregunta cualquier auditoría.
 func TestAsientoAsentadoEsInmutable(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -374,6 +382,7 @@ func TestAsientoAsentadoEsInmutable(t *testing.T) {
 // aunque se creen a la vez. El bloqueo de fila de `sequences` es lo que lo
 // garantiza, y el índice único de `records` la red de abajo.
 func TestSecuenciaNoRepiteNumero(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -417,6 +426,7 @@ func TestSecuenciaNoRepiteNumero(t *testing.T) {
 // existe deja un documento que no se puede leer entero. Se comprueba DENTRO de
 // la transacción, que es lo único que lo hace cierto.
 func TestRelacionInexistente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -436,6 +446,7 @@ func TestRelacionInexistente(t *testing.T) {
 // TestRelacionDeOtroModelo: un pedido cuyo «cliente» es en realidad un producto.
 // El identificador existe y es válido, así que solo lo caza comprobar el MODELO.
 func TestRelacionDeOtroModelo(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

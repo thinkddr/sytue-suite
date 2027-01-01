@@ -78,6 +78,7 @@ type cabeceraGuardada struct {
 	V       int             `json:"v"`
 	VaultID string          `json:"vault"`
 	KeyID   string          `json:"key"`
+	Version int64           `json:"ver,omitempty"`
 	Trozos  []trozoCabecera `json:"chunks"` // de más viejo a más nuevo
 }
 
@@ -155,7 +156,13 @@ func inservible(err error) bool {
 	return errors.Is(err, offline.ErrCacheCiphertext) || errors.Is(err, storage.ErrRecord) || errors.As(err, &sintaxis) || errors.As(err, &tipo)
 }
 
-// cargarEspejo recupera lo guardado. Con el cerrojo del espejo y el tramo vacío.
+type trozoLeido struct {
+	entradas []entradaGuardada
+	err      error
+}
+
+// cargarEspejo recupera lo guardado leyendo y verificando los trozos en paralelo.
+// Con el cerrojo del espejo y el tramo vacío.
 func (v *Vault) cargarEspejo(ctx context.Context) {
 	e := &v.espejo
 	g := e.guardado
@@ -169,22 +176,14 @@ func (v *Vault) cargarEspejo(ctx context.Context) {
 	if err != nil || tirar {
 		return
 	}
-	var trozos [][]entradaGuardada
-	anterior, total := int64(0), 0
-	for i, trozo := range cabecera.Trozos {
-		entradas, err := g.leerTrozo(v, trozo, anterior)
-		if err != nil {
-			// Lo de debajo sí cuadra, y llega hasta el primer registro. El resto se pide.
-			slog.Info("pqvault: el espejo del dispositivo se queda corto", "error", err)
-			g.malos = cabecera.Trozos[i:]
-			break
+	if len(cabecera.Trozos) == 0 {
+		if cabecera.Version > 0 {
+			e.completo, g.escrito, e.version = true, true, cabecera.Version
 		}
-		if len(entradas) > 0 {
-			anterior = entradas[len(entradas)-1].Seq
-		}
-		trozos = append(trozos, entradas)
-		total += len(entradas)
+		return
 	}
+	resultados := g.leerTrozos(v, cabecera.Trozos)
+	trozos, total := g.recogerTrozos(cabecera.Trozos, resultados)
 	if total == 0 {
 		return
 	}
@@ -195,8 +194,67 @@ func (v *Vault) cargarEspejo(ctx context.Context) {
 		}
 	}
 	e.completo, g.escrito = true, true
+	if len(g.malos) == 0 {
+		e.version = cabecera.Version
+	}
 	e.indexar(e.tramo)
 	e.cambios = 0
+}
+
+func (g *guardado) leerTrozos(v *Vault, lista []trozoCabecera) []trozoLeido {
+	n := len(lista)
+	resultados := make([]trozoLeido, n)
+	if n == 1 || abridores <= 1 {
+		for i, trozo := range lista {
+			entradas, err := g.leerTrozo(v, trozo, 0)
+			resultados[i] = trozoLeido{entradas: entradas, err: err}
+		}
+		return resultados
+	}
+	turnos := make(chan struct{}, min(abridores, n))
+	var grupo sync.WaitGroup
+	for i, trozo := range lista {
+		turnos <- struct{}{}
+		grupo.Go(func() {
+			defer func() { <-turnos }()
+			entradas, err := g.leerTrozo(v, trozo, 0)
+			resultados[i] = trozoLeido{entradas: entradas, err: err}
+		})
+	}
+	grupo.Wait()
+	return resultados
+}
+
+func (g *guardado) recogerTrozos(lista []trozoCabecera, resultados []trozoLeido) ([][]entradaGuardada, int) {
+	var trozos [][]entradaGuardada
+	anterior, total := int64(0), 0
+	for i, res := range resultados {
+		if res.err != nil || (len(res.entradas) > 0 && res.entradas[0].Seq <= anterior) {
+			// Lo de debajo sí cuadra, y llega hasta el primer registro. El resto se pide.
+			if res.err != nil {
+				slog.Info("pqvault: el espejo del dispositivo se queda corto", "error", res.err)
+			}
+			limpiarTrozosLeidos(resultados[i:])
+			g.malos = lista[i:]
+			break
+		}
+		if len(res.entradas) > 0 {
+			anterior = res.entradas[len(res.entradas)-1].Seq
+		}
+		trozos = append(trozos, res.entradas)
+		total += len(res.entradas)
+	}
+	return trozos, total
+}
+
+func limpiarTrozosLeidos(resultados []trozoLeido) {
+	for _, res := range resultados {
+		for _, ent := range res.entradas {
+			if ent.Registro != nil {
+				clear(ent.Registro.Carga)
+			}
+		}
+	}
 }
 
 // recuperar devuelve una entrada ya comprobada (leerTrozo) al tramo. Con el cerrojo.
@@ -283,14 +341,14 @@ func (v *Vault) guardarEspejo() {
 	}
 	e.mu.Lock()
 	g.pendiente = false
-	if err != nil || g.roto || e.cerrado || !e.completo || len(e.tramo) == 0 {
+	if err != nil || g.roto || e.cerrado || !e.completo || (len(e.tramo) == 0 && e.version == 0) {
 		e.mu.Unlock()
 		return
 	}
 	trozos, nuevos := v.repartir(antes.Trozos)
-	cambios := e.cambios
+	cambios, version := e.cambios, e.version
 	e.mu.Unlock()
-	err = g.escribir(v, antes.Trozos, trozos, nuevos)
+	err = g.escribir(v, antes, version, trozos, nuevos)
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	if err != nil {
@@ -318,7 +376,8 @@ func (n trozoNuevo) borrar() {
 
 // escribir pone los trozos nuevos, después la cabecera que los nombra y al final quita los
 // que ya no nombra nadie: un corte a medias deja un trozo que no cuadra, nunca uno falso.
-func (g *guardado) escribir(v *Vault, antes, trozos []trozoCabecera, nuevos []trozoNuevo) error {
+func (g *guardado) escribir(v *Vault, antesCabecera cabeceraGuardada, version int64, trozos []trozoCabecera, nuevos []trozoNuevo) error {
+	antes := antesCabecera.Trozos
 	defer func() {
 		for _, nuevo := range nuevos {
 			nuevo.borrar()
@@ -338,10 +397,10 @@ func (g *guardado) escribir(v *Vault, antes, trozos []trozoCabecera, nuevos []tr
 			return err
 		}
 	}
-	if slices.Equal(antes, trozos) {
+	if slices.Equal(antes, trozos) && antesCabecera.Version == version {
 		return nil
 	}
-	if err := g.store.Write(g.dueno, espacioGuardado, idCabecera, cabeceraGuardada{V: versionGuardado, VaultID: v.vaultID, KeyID: v.keyID, Trozos: trozos}); err != nil {
+	if err := g.store.Write(g.dueno, espacioGuardado, idCabecera, cabeceraGuardada{V: versionGuardado, VaultID: v.vaultID, KeyID: v.keyID, Version: version, Trozos: trozos}); err != nil {
 		return err
 	}
 	for _, viejo := range antes {

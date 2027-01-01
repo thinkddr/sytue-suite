@@ -22,6 +22,7 @@ import (
 // ya declarado, con lo que el balance de ese año cambia solo. Cada asiento es,
 // por separado, perfectamente válido; lo que no vale es su FECHA.
 func TestPeriodoCerradoNoSeToca(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -9,6 +9,7 @@ import (
 )
 
 func TestLeerRango(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		ref   string
 		ok    bool
@@ -75,6 +76,7 @@ func (s *simP) conCelda(ref, valor string, quien Subject, p Proteccion) error {
 }
 
 func TestProteccionRangosEditablesPorPersonaYGrupo(t *testing.T) {
+	t.Parallel()
 	ana := Subject{Sub: "ana"}
 	luis := Subject{Sub: "luis"}
 	conta := Subject{Sub: "eva", Groups: []string{"contabilidad"}}
@@ -110,6 +112,7 @@ func TestProteccionRangosEditablesPorPersonaYGrupo(t *testing.T) {
 
 // El rango deja escribir celdas, no tocar la protección ni sus rangos.
 func TestProteccionRangosNoDejanCambiarLosRangos(t *testing.T) {
+	t.Parallel()
 	s := protegidaConRangos(t)
 	ana := Subject{Sub: "ana"}
 	// Ana se concede a sí misma todo el libro.
@@ -137,6 +140,7 @@ func TestProteccionRangosNoDejanCambiarLosRangos(t *testing.T) {
 
 // Rangos ilegibles o sin nadie concedido no desbloquean nada.
 func TestProteccionRangosIlegiblesNoDesbloquean(t *testing.T) {
+	t.Parallel()
 	for nombre, rangos := range map[string]any{
 		"no es lista":       "A1:Z99",
 		"sin referencia":    []any{mj{"users": []any{"ana"}}},

@@ -121,9 +121,14 @@ func Ejecutar(a fyne.App) error {
 	l.AlAbrirDocumento(func() { d.Portada().PreguntarCrear(w.Canvas()) }, func(id string) { d.AbrirID(id, "") })
 	// «Guardar en la nube»: la presentación abierta, en PowerPoint (.pptx).
 	l.AlExportar(func() (string, []byte, error) {
-		id, titulo := bib.Ultimo()
+		id, titulo, guardar := d.DocumentoAbierto()
 		if id == "" {
 			return "", nil, fmt.Errorf("abre una presentación primero")
+		}
+		if guardar != nil {
+			if err := guardar(); err != nil {
+				return "", nil, err
+			}
 		}
 		datos, err := bib.ExportDocument(context.Background(), id, "ooxml", false, nil)
 		if titulo = strings.TrimSpace(titulo); titulo == "" {

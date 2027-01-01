@@ -406,33 +406,37 @@ func (r *avatarRenderer) Layout(t fyne.Size) {
 		r.foto.Move(fyne.NewPos(0, 0))
 		r.foto.Resize(fyne.NewSize(p, p))
 	}
-	escalaIni := float32(0.4)
-	if r.a.Cuadrado {
-		escalaIni = 0.44
+	if r.a.Foto == nil {
+		escalaIni := float32(0.4)
+		if r.a.Cuadrado {
+			escalaIni = 0.44
+		}
+		r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
+		r.iniciales.TextSize = r.escalon.Tam
+		ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
+		ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
 	}
-	r.escalon = tema.Escalon{Tam: redondear(p * escalaIni), Linea: redondear(p * escalaIni)}
-	r.iniciales.TextSize = r.escalon.Tam
-	ancho := Medir(r.iniciales.Text, r.escalon, SemiNegrita).Width
-	ColocarTexto(r.iniciales, r.escalon, (p-ancho)/2, (p-r.escalon.Linea)/2)
-	// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
-	// que son 1,75 px FUERA de la caja por cada lado. El `border-2` va DENTRO de esos
-	// `dot` (el `box-sizing: border-box` de la base de Tailwind): el aro mide `dot` y el
-	// disco de color, `dot − 4`. Aquí se pintaba el disco a `dot` y el aro 4 más ancho.
-	d := max(10, redondear(p*0.34))
-	const fuera = 0.5 * 0.25 * tema.Rem
-	x, y := p-d+fuera, p-d+fuera
-	const borde = 2
-	r.aro.Resize(fyne.NewSize(d, d))
-	r.aro.CornerRadius = d / 2
-	r.aro.Move(fyne.NewPos(x, y))
-	s := d - 2*borde
-	r.punto.Resize(fyne.NewSize(s, s))
-	r.punto.CornerRadius = s / 2
-	r.punto.Move(fyne.NewPos(x+borde, y+borde))
-	if pos, tam, radio, ok := FormaPresencia(r.a.Presencia, s); ok {
-		r.forma.Move(fyne.NewPos(x+borde+pos.X, y+borde+pos.Y))
-		r.forma.Resize(tam)
-		r.forma.CornerRadius = radio
+	if r.a.Presencia != SinPresencia {
+		// `dot = Math.max(10, Math.round(px * 0.34))`, anclado a `-right-0.5 -bottom-0.5`,
+		// que son 1,75 px FUERA de la caja por cada lado. El `border-2` va DENTRO de esos
+		// `dot` (el `box-sizing: border-box` de la base de Tailwind): el aro mide `dot` y el
+		// disco de color, `dot − 4`. Aquí se pintaba el disco a `dot` y el aro 4 más ancho.
+		d := max(10, redondear(p*0.34))
+		const fuera = 0.5 * 0.25 * tema.Rem
+		x, y := p-d+fuera, p-d+fuera
+		const borde = 2
+		r.aro.Resize(fyne.NewSize(d, d))
+		r.aro.CornerRadius = d / 2
+		r.aro.Move(fyne.NewPos(x, y))
+		s := d - 2*borde
+		r.punto.Resize(fyne.NewSize(s, s))
+		r.punto.CornerRadius = s / 2
+		r.punto.Move(fyne.NewPos(x+borde, y+borde))
+		if pos, tam, radio, ok := FormaPresencia(r.a.Presencia, s); ok {
+			r.forma.Move(fyne.NewPos(x+borde+pos.X, y+borde+pos.Y))
+			r.forma.Resize(tam)
+			r.forma.CornerRadius = radio
+		}
 	}
 }
 
@@ -452,15 +456,19 @@ func (r *avatarRenderer) Refresh() {
 	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
 	cuadrado := r.a.Cuadrado
 	r.circulo.FillColor = ColorAvatar(r.a.Nombre, v)
-	if r.a.Cuadrado {
-		r.iniciales.Text = InicialSola(r.a.Nombre)
-	} else {
-		r.iniciales.Text = Iniciales(r.a.Nombre)
+	if r.a.Foto == nil {
+		if r.a.Cuadrado {
+			r.iniciales.Text = InicialSola(r.a.Nombre)
+		} else {
+			r.iniciales.Text = Iniciales(r.a.Nombre)
+		}
+		r.iniciales.Color = tema.Color("neutral-0", v)
 	}
-	r.iniciales.Color = tema.Color("neutral-0", v)
-	r.punto.FillColor = colorPresencia(r.a.Presencia, v)
-	r.aro.FillColor = tema.Color("surface", v)
-	r.forma.FillColor = tema.Color("surface", v)
+	if r.a.Presencia != SinPresencia {
+		r.punto.FillColor = colorPresencia(r.a.Presencia, v)
+		r.aro.FillColor = tema.Color("surface", v)
+		r.forma.FillColor = tema.Color("surface", v)
+	}
 	r.verPunto(r.a.Presencia)
 	r.losa.StrokeColor = tema.Color("border", v)
 	if r.a.Foto != r.fuente || r.a.Logo != r.logo || cuadrado != r.cuadrado {
@@ -485,10 +493,13 @@ func (r *avatarRenderer) Refresh() {
 	ver(r.losa, conLogo)
 	ver(r.circulo, !conLogo)
 	ver(r.iniciales, r.a.Foto == nil)
-	for _, o := range r.objetos {
-		o.Refresh()
-	}
 	r.Layout(r.a.Size())
+	for _, o := range r.objetos {
+		if o.Visible() {
+			o.Refresh()
+		}
+	}
+	canvas.Refresh(r.a)
 }
 
 // LogoEnLosa es el logo de una entidad suelto, a la medida que le den: la losa blanca

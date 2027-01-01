@@ -52,6 +52,7 @@ func digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeT
 // Un fichero de dos bloques sube cifrado, se baja igual, se lee por rangos y su
 // diario de subida solo se retira cuando el catálogo lo retiene.
 func TestFileOnTheVaultRoundTrips(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	ctx := t.Context()
 	data := bytes.Repeat([]byte("sytue-boveda "), int(storage.MaxCipherBlockBytes/13)+200)
@@ -105,6 +106,7 @@ func TestFileOnTheVaultRoundTrips(t *testing.T) {
 }
 
 func TestFileContentMustBeAnAuthenticManifest(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	ctx := t.Context()
 	target := b.store.PublicationTarget()
@@ -132,6 +134,7 @@ func TestFileContentMustBeAnAuthenticManifest(t *testing.T) {
 }
 
 func TestTamperedBlockIsRejected(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	ctx := t.Context()
 	ref, err := b.store.UploadStorageFileAt(ctx, b.gateway, b.journal, "job_1", b.store.PublicationTarget(), storage.FileRequest{ObjectID: "file_1", RevisionID: "rev_1", SizeBytes: 5, Metadata: []byte(`{}`)}, bytes.NewReader([]byte("datos")))
@@ -147,6 +150,7 @@ func TestTamperedBlockIsRejected(t *testing.T) {
 
 // Otra intención (otra bóveda) no se redirige: la subida no empieza.
 func TestUploadIsPinnedToTheVault(t *testing.T) {
+	t.Parallel()
 	b := nuevoBanco(t)
 	other := storage.PublicationTarget{RoomID: "!otra", DeviceID: b.store.PublicationTarget().DeviceID}
 	if _, err := b.store.UploadStorageFileAt(t.Context(), b.gateway, b.journal, "job_1", other, storage.FileRequest{ObjectID: "file_1", RevisionID: "rev_1", SizeBytes: 1, Metadata: []byte(`{}`)}, bytes.NewReader([]byte("x"))); err == nil {

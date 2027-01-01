@@ -247,23 +247,103 @@ func (f *Folio) cambiarEstiloCita(estilo string) {
 // abrirDestino abre el destino de un enlace: un ancla del documento, dentro del folio; lo
 // demás, en el navegador o en el correo por la puerta de `api`, que vuelve a mirar el esquema.
 func (f *Folio) abrirDestino(href string) {
+	href = strings.TrimSpace(href)
 	if id, dentro := strings.CutPrefix(href, "#"); dentro {
 		if suelto, err := url.PathUnescape(id); err == nil {
 			id = suelto
 		}
-		if l, ok := f.doc.LugarDe(id); ok {
-			f.saltarA(l, 0)
+		if id == "" {
+			return
+		}
+		if l, p, ok := f.doc.PosicionDe(id); ok {
+			f.saltarA(l, p)
 		}
 		return
 	}
-	if u, err := url.Parse(href); err == nil && u.Scheme == "mailto" {
-		if para, err := url.PathUnescape(u.Opaque); err == nil {
-			q := u.Query()
-			_ = api.AbrirCorreo(fyne.CurrentApp(), para, q.Get("subject"), q.Get("body"))
-		}
+	if f.AbrirEnlace != nil {
+		_ = api.AbrirEnlace(abridorFuncion(func(u *url.URL) error { f.AbrirEnlace(u.String()); return nil }), href)
 		return
 	}
-	_ = api.AbrirFuera(fyne.CurrentApp(), href)
+	if a := fyne.CurrentApp(); a != nil {
+		_ = api.AbrirEnlace(a, href)
+	}
+}
+
+type abridorFuncion func(*url.URL) error
+
+func (fn abridorFuncion) OpenURL(u *url.URL) error { return fn(u) }
+
+// enlaceEn es el href del enlace bajo pos (px de página), o "" si no cae sobre ninguno.
+// Comprueba la caja real de cada pieza (no la runa más cercana), de modo que pulsar el
+// blanco a la derecha de una línea nunca dispara un enlace.
+func (f *Folio) enlaceEn(pos fyne.Position) string {
+	if f.caja != nil || len(f.cajas) == 0 {
+		return ""
+	}
+	z := f.escala()
+	if z <= 0 {
+		return ""
+	}
+	ox, oy := f.pag.origen()
+	mx, my := (pos.X-ox)/z, (pos.Y-oy)/z
+	if cuadro := f.cuadroEn(mx, my); cuadro != nil {
+		for _, c := range f.cajas {
+			if c.recuadro == cuadro {
+				if href := enlaceEnCaja(c, mx, my); href != "" {
+					return href
+				}
+			}
+		}
+		return ""
+	}
+	if len(f.hojas) > 0 {
+		pag := f.hojaEn(my)
+		for clase := range clasesDeRegion {
+			for _, c := range f.copiaDeBanda(pag, clase) {
+				if href := enlaceEnCaja(c, mx, my); href != "" {
+					return href
+				}
+			}
+		}
+	}
+	for _, c := range f.cajas {
+		if c.recuadro.flota() {
+			continue
+		}
+		if href := enlaceEnCaja(c, mx, my); href != "" {
+			return href
+		}
+	}
+	return ""
+}
+
+func enlaceEnCaja(c caja, mx, my float32) string {
+	if c.b.Oculta || len(c.lineas) == 0 {
+		return ""
+	}
+	for _, l := range c.lineas {
+		top := c.y + c.arribaTexto + l.y
+		lx := mx - c.izq - l.x0
+		for _, pz := range l.piezas {
+			if pz.est.Enlace == "" || lx < pz.x || lx >= pz.x+pz.ancho {
+				continue
+			}
+			var arriba, abajo float32
+			if pz.img != nil {
+				arriba = top + pz.arriba
+				abajo = arriba + pz.alto
+			} else {
+				base := top + l.base + desplazamientoVertical(pz.est)
+				alto := cuerpoDe(pz.est)
+				arriba = min(top, base-ascFuente*alto)
+				abajo = max(top+l.alto, base+(cajaFuente-ascFuente)*alto)
+			}
+			if my >= arriba && my < abajo {
+				return pz.est.Enlace
+			}
+		}
+	}
+	return ""
 }
 
 // saltarA lleva la vista y el cursor a un lugar del documento.

@@ -161,7 +161,7 @@ func (o *ocupa) fila(x api.MailMessage) fyne.CanvasObject {
 	tamano := ui.NuevoRotulo(peso, tema.TextoSM, ui.Normal, "text")
 	util := o.ancho - 2*tema.Borde - tema.Espacio(1+2) - 2*tema.Espacio(2) - tamano.MinSize().Width - tema.Espacio(3)
 	var alLado []fyne.CanvasObject
-	if papelera, hay := b.carpetaDeRol("trash"); hay && papelera.ID != m.CarpetaID {
+	if papelera, hay := b.carpetaDeRol("trash"); hay && papelera.ID != m.CarpetaID && !b.sinRed {
 		tirar := ui.NuevoBoton(t.T("action.trash", nil), func() { o.tirar(m, papelera) }).Con(ui.Fantasma, ui.TallaSM)
 		tirar.Rotulo = tirar.Texto + ": " + asunto
 		tirar.SoloIcono, tirar.Icono, tirar.TamIcono = true, iconos.Papelera, 16

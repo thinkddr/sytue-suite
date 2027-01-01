@@ -12,10 +12,10 @@ import (
 
 // galeriaDriveData delega en el repositorio Drive oculto de esta app lo único
 // que la galería necesita para subir fotos y para su galería cifrada: «/Fotos», el
-// original, los ficheros de su índice y la versión nueva de una foto editada. El resto
-// de la fachada falla cerrado —esta no es la app de Drive— y el resolve es el
-// mismo del proveedor de pins: pide el Drive oculto y devuelve ErrNotReady si
-// todavía no está montado.
+// original, los ficheros de su índice, la versión nueva de una foto editada y la
+// papelera de sus ficheros (tirar y deshacer). El resto de la fachada falla cerrado
+// —esta no es la app de Drive— y el resolve es el mismo del proveedor de pins: pide
+// el Drive oculto y devuelve ErrNotReady si todavía no está montado.
 type galeriaDriveData struct {
 	resolve func(context.Context) (*privateDrive.Repository, error)
 	scope   storage.Scope
@@ -78,8 +78,35 @@ func (d galeriaDriveData) ReplaceFile(ctx context.Context, original api.File, co
 
 var _ api.DriveFileReplacer = galeriaDriveData{}
 
+// Delete manda a la papelera del Drive privado un fichero de la galería cifrada —una foto
+// o el registro de un álbum— (ADR 0086). Las carpetas siguen cerradas: esta no es la app
+// de Drive.
+func (d galeriaDriveData) Delete(ctx context.Context, kind api.DriveKind, id string) error {
+	if kind != api.DriveFile {
+		return api.ErrPrivateDriveOperation
+	}
+	repository, err := d.resolve(ctx)
+	if err != nil {
+		return err
+	}
+	return repository.Delete(ctx, kind, id)
+}
+
+// Restore saca de la papelera del Drive privado un fichero de la galería cifrada al
+// pulsar «Deshacer» (ADR 0086). Las carpetas siguen cerradas.
+func (d galeriaDriveData) Restore(ctx context.Context, kind api.DriveKind, id string) error {
+	if kind != api.DriveFile {
+		return api.ErrPrivateDriveOperation
+	}
+	repository, err := d.resolve(ctx)
+	if err != nil {
+		return err
+	}
+	return repository.Restore(ctx, kind, id)
+}
+
 // Lo que la galería no usa queda cerrado: nada de esta fachada gestiona
-// carpetas ajenas, papelera, versiones ni etiquetas.
+// carpetas ajenas, versiones ni etiquetas.
 
 func (galeriaDriveData) File(context.Context, string) (api.File, error) {
 	return api.File{}, api.ErrPrivateDriveOperation
@@ -98,14 +125,6 @@ func (galeriaDriveData) Rename(context.Context, api.DriveKind, string, string) e
 }
 
 func (galeriaDriveData) Move(context.Context, api.DriveKind, string, string) error {
-	return api.ErrPrivateDriveOperation
-}
-
-func (galeriaDriveData) Delete(context.Context, api.DriveKind, string) error {
-	return api.ErrPrivateDriveOperation
-}
-
-func (galeriaDriveData) Restore(context.Context, api.DriveKind, string) error {
 	return api.ErrPrivateDriveOperation
 }
 

@@ -44,6 +44,9 @@ func ejecutarDrive(a fyne.App, w fyne.Window, s *sesion.Suite, t *i18n.Translato
 		}
 	})
 	habilitar.Checked = s.DriveEnSistema()
+	if residente && !habilitar.Checked {
+		w.SetCloseIntercept(nil)
+	}
 	if residente && slices.Contains(os.Args[1:], escritorio.ArgBandeja) {
 		if !s.Estado().Dentro() || !s.DriveEnSistema() {
 			a.Quit()

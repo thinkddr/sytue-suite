@@ -14,6 +14,7 @@ import (
 // TestElTabuladorTecleadoViaja: el que pone la tecla Tab en un título, un párrafo o una lista
 // (`docus-tabulador.json`) es un tabulador también en Word y en OpenDocument, y vuelve.
 func TestElTabuladorTecleadoViaja(t *testing.T) {
+	t.Parallel()
 	const css = ` style="white-space: pre-wrap; tab-size: 48px;"`
 	doc := `<h2` + css + `>T` + "\t" + `x</h2><p` + css + `>hola` + "\t" + `mundo</p><ul><li` + css + `>Dos` + "\t" + `tres</li></ul>`
 	for formato, marca := range map[BlobFormat]string{FormatOOXML: "<w:tab/>", FormatODF: "<text:tab/>"} {

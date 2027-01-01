@@ -8,6 +8,7 @@ import (
 )
 
 func TestRequestScopeRequiresExactAuthenticatedScopeAndOneHeader(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: "acme", Subject: "alice", Product: "contacts"}
 	value, err := EncodeScopeHeader(scope)
 	if err != nil {

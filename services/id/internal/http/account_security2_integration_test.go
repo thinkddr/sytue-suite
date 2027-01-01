@@ -43,6 +43,7 @@ func (l *liveServer) enrollMFA(t *testing.T, userID string) {
 }
 
 func TestAdminResetMFA(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	target := l.addMember(t, org, "victim@acme.test", domain.RoleMember)
@@ -87,6 +88,7 @@ func TestAdminResetMFA(t *testing.T) {
 }
 
 func TestPasswordPolicyEndpoint(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	adminTok := l.token(t, admin.ID, org.Slug, []string{"admin"})
@@ -124,6 +126,7 @@ func TestPasswordPolicyEndpoint(t *testing.T) {
 // exigir al cambiar la contraseña, y son los de la org MÁS estricta de las suyas
 // (los mismos que aplica changeUserPassword), no los de la org activa.
 func TestMePasswordPolicy(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	blanda, admin := l.seedOrgAdmin(t, "blanda")
 	dura, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "dura", Name: "Dura"})
@@ -168,6 +171,7 @@ func TestMePasswordPolicy(t *testing.T) {
 // contraseña respetan la política de la org: con min_length=16, una contraseña de
 // 12 (que pasaría el default) es rechazada en cada punto.
 func TestPasswordPolicyEnforcement(t *testing.T) {
+	t.Parallel()
 	const weak = "abcdefgh1234"       // 12 runes: OK con default, viola min 16
 	const strong = "abcdefghij123456" // 16 runes: cumple
 
@@ -287,6 +291,7 @@ func mustHash(t *testing.T, pw string) string {
 // cuenta» lo usa para no ofrecer eso (el servicio contesta 409) y para dejar
 // configurar la aplicación.
 func TestMeDiceSiLaAplicacionDeAutenticacionEstaActiva(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "totp-me")
 	tok := l.token(t, admin.ID, org.Slug, []string{"admin"})

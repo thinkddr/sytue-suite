@@ -149,7 +149,7 @@ func TestElInterroganteAbreLaHojaDeAtajos(t *testing.T) {
 	if hoja == nil {
 		t.Fatal("«?» en la galería no abre la hoja de atajos")
 	}
-	guardar(t, "atajos-galeria", w.Canvas().Capture())
+	capturarCanvas(t, "atajos-galeria", w)
 	grupos := gruposDeAtajos(a.v, false, true, true)
 	if len(grupos) != 2 || grupos[0].Titulo != a.v.Traduce("shortcuts.group.gallery") {
 		t.Errorf("la hoja de la galería no lleva sus dos grupos: %+v", grupos)
@@ -185,7 +185,7 @@ func TestElInterroganteAbreLaHojaDeAtajos(t *testing.T) {
 		t.Fatal("cerrar la hoja no deja el visor debajo")
 	}
 
-	guardar(t, "visor-con-atajos", w.Canvas().Capture())
+	capturarCanvas(t, "visor-con-atajos", w)
 	b := botonAtajosDelVisor(a)
 	if b == nil {
 		t.Fatal("el visor no ofrece el botón «Atajos»")
@@ -194,7 +194,7 @@ func TestElInterroganteAbreLaHojaDeAtajos(t *testing.T) {
 	if hojaDeAtajos(a, w) == nil {
 		t.Error("el botón «Atajos» no abre la hoja")
 	}
-	guardar(t, "atajos-visor", w.Canvas().Capture())
+	capturarCanvas(t, "atajos-visor", w)
 }
 
 // TestLaHojaDelVisorNoPrometeLoQueNoHay: sin lista no hay Inicio ni Fin, y sin papelera

@@ -28,18 +28,13 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/storage"
 )
 
-func suiteConSesionSalida(t *testing.T) *sesion.Suite {
+func suiteConSesionSalida(t *testing.T, extra ...func(http.RoundTripper, *http.Request) (*http.Response, error)) *sesion.Suite {
 	t.Helper()
-	suite := suiteConSesion(t)
-	if err := suite.Sesion.AdoptarCon(t.Context(), auth.Tokens{Issuer: suite.URL("id"), Cliente: auth.ClientID, Access: "tok", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)}); err != nil {
-		t.Fatal(err)
-	}
-	previous := http.DefaultTransport
-	http.DefaultTransport = transporteFunc(func(request *http.Request) (*http.Response, error) {
+	var baseURL string
+	base := transporteFunc(func(request *http.Request) (*http.Response, error) {
 		var body any = map[string]any{}
 		if strings.HasSuffix(request.URL.Path, "/.well-known/openid-configuration") {
-			base := suite.URL("id")
-			body = map[string]string{"issuer": base, "authorization_endpoint": base + "/authorize", "token_endpoint": base + "/token", "revocation_endpoint": base + "/revoke"}
+			body = map[string]string{"issuer": baseURL, "authorization_endpoint": baseURL + "/authorize", "token_endpoint": baseURL + "/token", "revocation_endpoint": baseURL + "/revoke"}
 		}
 		raw, err := json.Marshal(body)
 		if err != nil {
@@ -47,7 +42,26 @@ func suiteConSesionSalida(t *testing.T) *sesion.Suite {
 		}
 		return &http.Response{StatusCode: http.StatusOK, Header: http.Header{"Content-Type": []string{"application/json"}}, Body: io.NopCloser(strings.NewReader(string(raw))), Request: request}, nil
 	})
-	t.Cleanup(func() { http.DefaultTransport = previous })
+	var transport http.RoundTripper = base
+	for _, fn := range extra {
+		prev := transport
+		transport = transporteFunc(func(request *http.Request) (*http.Response, error) {
+			return fn(prev, request)
+		})
+	}
+	prevDefault := http.DefaultTransport
+	prevAPI := api.Transporte
+	http.DefaultTransport = transport
+	api.Transporte = transport
+	t.Cleanup(func() {
+		http.DefaultTransport = prevDefault
+		api.Transporte = prevAPI
+	})
+	suite := suiteConSesion(t)
+	baseURL = suite.URL("id")
+	if err := suite.Sesion.AdoptarCon(t.Context(), auth.Tokens{Issuer: baseURL, Cliente: auth.ClientID, Access: "tok", Refresh: "r", Subject: "ada", Expiry: time.Now().Add(time.Hour)}); err != nil {
+		t.Fatal(err)
+	}
 	return suite
 }
 
@@ -354,16 +368,13 @@ func TestElAvisoDeSalirEstaTraducido(t *testing.T) {
 }
 
 func TestCerrarSesionMuestraFalloCompartidoYPermiteReintentar(t *testing.T) {
-	suite := suiteConSesionSalida(t)
 	var intentos atomic.Int32
-	previous := http.DefaultTransport
-	http.DefaultTransport = transporteFunc(func(request *http.Request) (*http.Response, error) {
+	suite := suiteConSesionSalida(t, func(next http.RoundTripper, request *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(request.URL.Path, "/revoke") && intentos.Add(1) == 1 {
 			return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":"temporarily_unavailable"}`)), Request: request}, nil
 		}
-		return previous.RoundTrip(request)
+		return next.RoundTrip(request)
 	})
-	t.Cleanup(func() { http.DefaultTransport = previous })
 	c := nuevaCuentaBarra(traductorPrueba(t), suite)
 	w := test.NewTempWindow(t, c.boton)
 	w.Resize(fyne.NewSize(1280, 800))
@@ -424,22 +435,19 @@ func esperarCierreCuenta(t *testing.T, c *cuentaBarra) {
 }
 
 func TestCerrarSesionNoBloqueaUIYNoDuplicaRetirada(t *testing.T) {
-	suite := suiteConSesionSalida(t)
+	var intentos atomic.Int32
+	suite := suiteConSesionSalida(t, func(next http.RoundTripper, request *http.Request) (*http.Response, error) {
+		if strings.HasSuffix(request.URL.Path, "/revoke") {
+			intentos.Add(1)
+		}
+		return next.RoundTrip(request)
+	})
 	release, err := ajustes.CerrojoSesion(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	var liberar sync.Once
 	t.Cleanup(func() { liberar.Do(release) })
-	var intentos atomic.Int32
-	previous := http.DefaultTransport
-	http.DefaultTransport = transporteFunc(func(request *http.Request) (*http.Response, error) {
-		if strings.HasSuffix(request.URL.Path, "/revoke") {
-			intentos.Add(1)
-		}
-		return previous.RoundTrip(request)
-	})
-	t.Cleanup(func() { http.DefaultTransport = previous })
 	c := nuevaCuentaBarra(traductorPrueba(t), suite)
 	w := test.NewTempWindow(t, c.boton)
 	w.Resize(fyne.NewSize(1280, 800))
@@ -572,16 +580,13 @@ func botonDelPie(d *Dialogo, texto string) *Boton {
 // lo pendiente no ofrece descartar»; y llevando a los reintentos solo la cuenta y el
 // descarte, como antes, «el reintento fallido dejó de ofrecer descartar».
 func TestCerrarSesionSinPoderContarOfreceDescartar(t *testing.T) {
-	suite := suiteConSesionSalida(t)
 	var intentos atomic.Int32
-	previous := http.DefaultTransport
-	http.DefaultTransport = transporteFunc(func(request *http.Request) (*http.Response, error) {
+	suite := suiteConSesionSalida(t, func(next http.RoundTripper, request *http.Request) (*http.Response, error) {
 		if strings.HasSuffix(request.URL.Path, "/revoke") && intentos.Add(1) == 1 {
 			return &http.Response{StatusCode: http.StatusServiceUnavailable, Header: make(http.Header), Body: io.NopCloser(strings.NewReader(`{"error":"temporarily_unavailable"}`)), Request: request}, nil
 		}
-		return previous.RoundTrip(request)
+		return next.RoundTrip(request)
 	})
-	t.Cleanup(func() { http.DefaultTransport = previous })
 	c := nuevaCuentaBarra(traductorPrueba(t), suite)
 	c.pendientes = func() (int, error) { return 0, errors.New("el diario no se deja leer") }
 	w := test.NewTempWindow(t, c.boton)

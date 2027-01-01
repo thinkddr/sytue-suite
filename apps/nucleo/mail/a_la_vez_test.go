@@ -73,6 +73,7 @@ func mensajeDe(t *testing.T, r *Repository, id string) api.MailMessage {
 }
 
 func TestMarcarYMoverALaVez(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	c := &aLaVez{cryptoFixture: f.crypto}
 	f.repo.cfg.Crypto = c
@@ -112,6 +113,7 @@ func TestMarcarYMoverALaVez(t *testing.T) {
 // VISTO EN ROJO (2026-12-24), sin unirCambios en Initialize ni en runAdmitted: «el buzón
 // roto no se abre: mail: concurrent private revisions require resolution».
 func TestUnBuzonYaRotoVuelveAAbrirse(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas, viajes := f.carpeta(t, "Facturas"), f.carpeta(t, "Viajes")
@@ -177,6 +179,7 @@ func TestUnBuzonYaRotoVuelveAAbrirse(t *testing.T) {
 // VISTO EN ROJO (2026-12-24), con pesos.elegir devolviendo lados[0]: el mensaje rescatado
 // acababa en la papelera en uno de los dos órdenes.
 func TestMoverADosSitiosNoAcabaEnLaPapelera(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.crypto.seed(t, "mailbox", "trash", api.Mailbox{ID: "trash", Name: "Papelera", Role: "trash"})
 	f.crypto.seed(t, "mailbox", "junk", api.Mailbox{ID: "junk", Name: "Spam", Role: "junk"})
@@ -200,6 +203,7 @@ func TestMoverADosSitiosNoAcabaEnLaPapelera(t *testing.T) {
 
 // Quitar una marca en un dispositivo y poner otra en el otro: las dos cosas.
 func TestMarcasDeDosDispositivos(t *testing.T) {
+	t.Parallel()
 	base := json.RawMessage(`["\\Seen","casa","viaje"]`)
 	lados := []json.RawMessage{json.RawMessage(`["\\Seen","viaje","\\Flagged"]`), json.RawMessage(`["casa","viaje","trabajo"]`), json.RawMessage(`["\\seen","casa","viaje","\\flagged"]`)}
 	got, err := unirMarcas(base, lados)
@@ -212,6 +216,7 @@ func TestMarcasDeDosDispositivos(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-24), sin apartarTexto: «quedan ["Hola desde el teléfono"]».
 func TestUnBorradorEscritoEnDosSitios(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	if err := f.repo.Initialize(t.Context()); err != nil {
 		t.Fatal(err)
@@ -301,6 +306,7 @@ func (c *alEscribir) PutStorageObjectAt(ctx context.Context, target storage.Publ
 // VISTO EN ROJO (2026-12-24), eligiendo una de las dos listas: faltaba la plantilla nueva
 // de uno de los dos dispositivos.
 func TestPlantillasDeDosDispositivos(t *testing.T) {
+	t.Parallel()
 	for nombre, largo := range map[string]int{"cortas": 10, "en un fichero": 11 << 10} {
 		t.Run(nombre, func(t *testing.T) {
 			f := setup(t, true)
@@ -361,6 +367,7 @@ func TestPlantillasDeDosDispositivos(t *testing.T) {
 // VISTO EN ROJO (2026-12-24), sin carpetasVivas: el mensaje seguía en una carpeta que ya no
 // está y no salía en ninguna.
 func TestMensajeEnUnaCarpetaEliminada(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	facturas := f.carpeta(t, "Facturas")

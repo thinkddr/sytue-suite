@@ -32,6 +32,7 @@ import (
 // saltado no se dice: []». Saltando sin validar (decodeOutbound sin
 // validateOutbound), el de otra época entraba en la lista y en «Programados».
 func TestUnEnvioQueNoValeNoDetieneLosDemas(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Sale aunque haya otro que no vale")
 	transport := &outboundTransportFixture{raw: raw}
@@ -120,6 +121,7 @@ func idsSaltados(saltados []api.MailEnvioSaltado) []string {
 // vale: [<su id>] <nil>», «no se puede cancelar desde aquí: mail: invalid private
 // mailbox record» y «otro dispositivo aún lo tiene programado: 1 <nil>».
 func TestUnProgramadoCuyaFilaNoValeSeRehaceDelCatalogo(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "Programado cuya fila se estropea")
 	transport := &outboundTransportFixture{raw: raw}
@@ -176,6 +178,7 @@ func TestUnProgramadoCuyaFilaNoValeSeRehaceDelCatalogo(t *testing.T) {
 // el que vale: [] mail: invalid private mailbox record» y «lo saltado del catálogo
 // no se dice: [] <nil>».
 func TestUnTrabajoDelCatalogoQueNoValeNoCierraProgramados(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	grande := revisionMIME(t, "Un programado más grande que el límite que el servidor pone después")
 	transport := &outboundTransportFixture{raw: grande}
@@ -231,6 +234,7 @@ func TestUnTrabajoDelCatalogoQueNoValeNoCierraProgramados(t *testing.T) {
 // si la fila vale: «se retiró como saltado un envío que vale: <nil>» y «el que vale
 // ya no está pendiente: [] <nil>».
 func TestUnEnvioSaltadoSeRetiraSinTirarLoQueVale(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t, "sent", "scheduled")
 	raw := revisionMIME(t, "El que vale y se queda")
 	f.repo.cfg.Submission = &outboundTransportFixture{raw: raw}

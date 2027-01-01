@@ -12,6 +12,7 @@ import (
 // HasRecords no crea la bóveda, distingue «sin bóveda», «vacía» y «con datos», y
 // ante un fallo del servidor devuelve el fallo, nunca «vacía».
 func TestHasRecordsNeverCreatesAndNeverGuesses(t *testing.T) {
+	t.Parallel()
 	scope := storage.Scope{Tenant: "acme", Subject: "persona-1", Product: "drive"}
 	fake, cfg := newFake(t, scope)
 

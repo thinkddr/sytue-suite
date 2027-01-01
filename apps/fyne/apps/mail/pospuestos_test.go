@@ -8,6 +8,9 @@ import (
 	"slices"
 	"testing"
 
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/test"
+
 	"git.sytue.eu/sytue/one/apps/fyne/tema"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 )
@@ -53,5 +56,35 @@ func TestLaCarpetaDePospuestosEsLaDeLaWeb(t *testing.T) {
 	roles, otras := g.destinos()
 	if _, hay := roles["snoozed"]; hay || slices.ContainsFunc(otras, func(m api.Mailbox) bool { return m.Role == "snoozed" }) {
 		t.Error("una regla puede mandar el correo a «Pospuestos»")
+	}
+}
+
+// TestRelojDeVueltaUsaTintaDeFecha: el reloj de una conversación que ya volvió de
+// «Pospuestos» sigue la tinta de su fecha (`text` si está sin leer, `text-subtle` si
+// está leída); solo lleva `primary-text` mientras sigue pospuesta (`MessageList.tsx:1314-1337`).
+func TestRelojDeVueltaUsaTintaDeFecha(t *testing.T) {
+	test.NewTempApp(t)
+	v := tema.De(fyne.CurrentApp().Settings().ThemeVariant())
+	tr := traductor(t)
+	f := NuevaFilaConversacion()
+	f.T = tr
+	r := test.TempWidgetRenderer(t, f).(*filaRenderer)
+
+	f.Pospuesta, f.Vuelta, f.Conv.SinLeer = true, false, false
+	r.Refresh()
+	if got, want := r.reloj.Tinta(), tema.Color("primary-text", v); got != want {
+		t.Errorf("pospuesta: tinta %v, quería %v", got, want)
+	}
+
+	f.Pospuesta, f.Vuelta, f.Conv.SinLeer = false, true, true
+	r.Refresh()
+	if got, want := r.reloj.Tinta(), tema.Color("text", v); got != want {
+		t.Errorf("vuelta sin leer: tinta %v, quería %v", got, want)
+	}
+
+	f.Pospuesta, f.Vuelta, f.Conv.SinLeer = false, true, false
+	r.Refresh()
+	if got, want := r.reloj.Tinta(), tema.Color("text-subtle", v); got != want {
+		t.Errorf("vuelta leída: tinta %v, quería %v", got, want)
 	}
 }

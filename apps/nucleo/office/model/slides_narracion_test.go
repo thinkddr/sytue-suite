@@ -43,6 +43,7 @@ func estadoConNarracion(t *testing.T, a, b Medio) *State {
 }
 
 func TestTipoDeMedioPorSuContenido(t *testing.T) {
+	t.Parallel()
 	for nombre, c := range map[string]struct {
 		datos string
 		tipo  string
@@ -72,6 +73,7 @@ func TestTipoDeMedioPorSuContenido(t *testing.T) {
 }
 
 func TestMediosDeCitaSoloLosQueValen(t *testing.T) {
+	t.Parallel()
 	a, b := medioDePrueba(t, vozDePrueba(1)), medioDePrueba(t, []byte("\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81"))
 	s := estadoConNarracion(t, a, b)
 	if got := MediosDe(KindPresentation, s); !slices.Equal(got, []string{a.ID, b.ID}) {
@@ -107,6 +109,7 @@ func TestMediosDeCitaSoloLosQueValen(t *testing.T) {
 }
 
 func TestLaNarracionVaYVuelveEnPptxYEnOdp(t *testing.T) {
+	t.Parallel()
 	a, b := medioDePrueba(t, vozDePrueba(1)), medioDePrueba(t, []byte("\x1a\x45\xdf\xa3\x9f\x42\x86\x81\x01\x42\xf7\x81"))
 	for _, f := range []BlobFormat{FormatOOXML, FormatODF} {
 		t.Run(string(f), func(t *testing.T) {
@@ -150,6 +153,7 @@ func TestLaNarracionVaYVuelveEnPptxYEnOdp(t *testing.T) {
 }
 
 func TestLaNarracionEnElPptxEsLaDePowerPoint(t *testing.T) {
+	t.Parallel()
 	a := medioDePrueba(t, vozDePrueba(1))
 	s := estadoConNarracion(t, a, medioDePrueba(t, vozDePrueba(2)))
 	s.PonerMedios([]Medio{a})
@@ -180,6 +184,7 @@ func TestLaNarracionEnElPptxEsLaDePowerPoint(t *testing.T) {
 
 // Un audio que PowerPoint no marca como narración sigue siendo un audio de la diapositiva.
 func TestUnAudioCualquieraNoEsLaNarracion(t *testing.T) {
+	t.Parallel()
 	voz := []byte("ID3\x04\x00\x00\x00\x00\x00\x00\x00\x00")
 	s := stateWithContent(t, "doc:slides", `{"slides":[{"id":"a","boxes":[{"id":"m","kind":"media","mediaType":"audio","autoplay":true,"x":1,"y":1,"w":9,"h":9,"html":"","src":"data:audio/mpeg;base64,`+
 		base64.StdEncoding.EncodeToString(voz)+`"}]}]}`)
@@ -199,6 +204,7 @@ func TestUnAudioCualquieraNoEsLaNarracion(t *testing.T) {
 }
 
 func TestDuracionDeLaNarracion(t *testing.T) {
+	t.Parallel()
 	for ms, quiero := range map[float64]int{0: 0, -5: 0, 12.6: 13, 9e9: maxNarracionMS} {
 		if got := (&slideNarracion{MS: ms}).duracion(); got != quiero {
 			t.Errorf("%s ms → %d", strconv.FormatFloat(ms, 'f', -1, 64), got)
@@ -212,6 +218,7 @@ func TestDuracionDeLaNarracion(t *testing.T) {
 // Las animaciones que se enseñaron hablando salen solas en su momento, en vez de esperar al clic, y
 // al volver son otra vez los pasos de antes con su momento.
 func TestLasAnimacionesVanConLaNarracion(t *testing.T) {
+	t.Parallel()
 	a := medioDePrueba(t, vozDePrueba(1))
 	caja := func(id, anims string) string {
 		return `{"id":"` + id + `","x":10,"y":10,"w":20,"h":20,"html":"<p>` + id + `</p>","anims":[` + anims + `]}`

@@ -18,6 +18,7 @@ import (
 // grupos/miembros ajenos, y GroupsForUser (forma del claim JWT) solo devuelve los
 // nombres del tenant consultado.
 func TestGroupCRUDMembershipAndTenancy(t *testing.T) {
+	t.Parallel()
 	st, ctx := newStore(t)
 
 	acme, err := st.CreateOrg(ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})

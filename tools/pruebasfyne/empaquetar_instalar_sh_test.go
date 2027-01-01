@@ -35,6 +35,7 @@ esac
 // Icon con rutas completas —`~/.local/bin` no está en el PATH de todos— y --quitar lo
 // deja como estaba. Visto en rojo quitando el `sed` de Exec y el `rm` de --quitar.
 func TestEmpaquetarInstalarShDeLinux(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "linux" {
 		t.Skip("instalar.sh solo se ejecuta en Linux, como en el original")
 	}

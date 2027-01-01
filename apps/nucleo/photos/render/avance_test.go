@@ -19,6 +19,7 @@ import (
 // VISTO EN ROJO (2026-12-28) guardando más allá de lo que no cambia, empezando por una capa que
 // se junta con la de debajo, sin mirar los pasos que no son capas y sin copiar la receta.
 func TestLoYaPintadoNoSeNota(t *testing.T) {
+	t.Parallel()
 	nuevas := lasNuevas(t)
 	tipos := make([]domain.TipoPaso, 0, len(nuevas))
 	for tipo := range nuevas {
@@ -88,6 +89,7 @@ func TestLoYaPintadoNoSeNota(t *testing.T) {
 
 // Moviendo un mando de la última capa, las de debajo no se vuelven a pintar.
 func TestDeLasDeDebajoNoSePintaNinguna(t *testing.T) {
+	t.Parallel()
 	nuevas := lasNuevas(t)
 	img, otra := alAzar(60, 40, 7), alAzar(60, 40, 8)
 	for _, ultima := range []domain.Paso{
@@ -114,6 +116,7 @@ func TestDeLasDeDebajoNoSePintaNinguna(t *testing.T) {
 
 // La foto entera se pinta sin guardar otra.
 func TestLaFotoEnteraNoSeGuarda(t *testing.T) {
+	t.Parallel()
 	r := domain.Receta{Version: 1, Pasos: []domain.Paso{
 		lasNuevas(t)[domain.PasoInvertir], {Tipo: domain.PasoGrupo, Pasos: []domain.Paso{lasNuevas(t)[domain.PasoInvertir]}},
 	}}
@@ -134,6 +137,7 @@ func TestLaFotoEnteraNoSeGuarda(t *testing.T) {
 // Dejarlo a medias no deja nada a medio hacer para la siguiente, y sin dejarlo da lo mismo. VISTO EN ROJO
 // (2026-12-30) sin parar, y guardando lo que quedó a medias.
 func TestLoDejadoAMediasNoSeAprovecha(t *testing.T) {
+	t.Parallel()
 	img, origen := alAzar(300, 200, 3), image.Pt(300, 200)
 	raya := func(y float64) domain.Trazo {
 		return domain.Trazo{Radio: 0.02, Dureza: 1, Params: map[string]float64{"r": 1}, Puntos: []float64{0.05, y, 0.95, y, 0.05, y + 0.1}}

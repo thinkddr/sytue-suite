@@ -22,6 +22,7 @@ import (
 // finalizado deja de contar, y lo caducado lo recoge el recolector (de todas las
 // organizaciones) para borrar su objeto.
 func TestLasSubidasPendientesOcupanSitio(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

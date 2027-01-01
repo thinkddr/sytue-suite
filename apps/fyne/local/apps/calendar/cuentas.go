@@ -87,11 +87,19 @@ func (s *sincronia) esDeCuenta(id string) bool {
 }
 
 // arrancar enseña ya las cuentas (sin red) y empieza a sincronizar.
-func (s *sincronia) arrancar(ctx context.Context, a fyne.App, p *calendario.Pantalla, c *calendario.App, w fyne.Window) {
+func (s *sincronia) arrancar(ctx context.Context, _ fyne.App, p *calendario.Pantalla, c *calendario.App, w fyne.Window) {
 	s.p, s.c, s.w = p, c, w
 	p.Cuentas = s.grupos()
 	s.motor.Arrancar(ctx)
-	a.Lifecycle().SetOnEnteredForeground(s.motor.Ya)
+	s.l.AlVolver(s.motor.Ya)
+	context.AfterFunc(ctx, func() {
+		s.mt.Lock()
+		if s.reintento != nil {
+			s.reintento.Stop()
+			s.reintento = nil
+		}
+		s.mt.Unlock()
+	})
 	// Una respuesta de un invitado que Mail deja en su cola pide la vuelta ya (respuestas.go).
 	s.vigilarRespuestas(ctx)
 }

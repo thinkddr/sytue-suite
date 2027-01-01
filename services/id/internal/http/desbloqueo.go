@@ -1021,7 +1021,7 @@ func esOrigenDeCuenta(origen string) bool {
 // servirPuente pinta la página del puente. Con `contrasena` (solo «Mi cuenta», ADR
 // 0085) lleva además Argon2id y su CSP deja compilar WebAssembly, para rehacer el
 // sobre de contraseña al cambiarla; el resto de apps no lo tienen.
-func (s *Server) servirPuente(w http.ResponseWriter, _ *http.Request, origen, ancestros string, contrasena bool) {
+func (s *Server) servirPuente(w http.ResponseWriter, r *http.Request, origen, ancestros string, contrasena bool) {
 	cfg := map[string]any{"origin": origen}
 	argon, wasm := "", ""
 	if contrasena {
@@ -1033,18 +1033,44 @@ func (s *Server) servirPuente(w http.ResponseWriter, _ *http.Request, origen, an
 		http.Error(w, "", http.StatusInternalServerError)
 		return
 	}
+	body := []byte(`<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">` +
+		`<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">` +
+		`<title>Sytue ID</title></head><body>` +
+		`<script type="application/json" id="e2e-bridge">` + string(raw) + `</script>` +
+		argon + `<script>` + e2eComunJS + `</script><script>` + e2eBridgeJS + `</script></body></html>`)
+	sum := sha256.Sum256(body)
+	etag := `"` + base64.RawURLEncoding.EncodeToString(sum[:16]) + `"`
 	h := w.Header()
 	// La CSP general dice `frame-ancestors 'none'` y X-Frame-Options DENY: esta es
 	// la única página del IdP que vive en un iframe, y solo en el de ese origen.
 	h.Del("X-Frame-Options")
 	h.Set("Content-Security-Policy", "default-src 'none'; img-src 'self'; script-src "+wasm+cspScriptHashes+
 		"; connect-src 'none'; frame-ancestors "+ancestros+"; base-uri 'none'; form-action 'none'")
+	// El puente no lleva secretos ni estado de sesión: depende solo del binario y del
+	// origen pedido en la URL. Con caché privada + ETag se evita bajar y compilar ~58 KB
+	// en cada apertura en frío del iframe sin mezclar orígenes.
+	h.Set("Cache-Control", "private, max-age=300, stale-while-revalidate=3600")
+	h.Set("ETag", etag)
+	h.Set("Vary", "Accept-Encoding")
+	if puenteETagCoincide(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	h.Set("Content-Type", "text/html; charset=utf-8")
-	_, _ = w.Write([]byte(`<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex">` +
-		`<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/apple-touch-icon.png">` +
-		`<title>Sytue ID</title></head><body>` +
-		`<script type="application/json" id="e2e-bridge">` + string(raw) + `</script>` +
-		argon + `<script>` + e2eComunJS + `</script><script>` + e2eBridgeJS + `</script></body></html>`))
+	_, _ = w.Write(body)
+}
+
+func puenteETagCoincide(header, etag string) bool {
+	if header == "" {
+		return false
+	}
+	for item := range strings.SplitSeq(header, ",") {
+		tag := strings.TrimSpace(item)
+		if tag == "*" || tag == etag || strings.TrimPrefix(tag, "W/") == etag {
+			return true
+		}
+	}
+	return false
 }
 
 // vueltaDelAlta valida a dónde vuelve /e2e/passkey: una ruta de Sytue ID o una

@@ -91,6 +91,7 @@ func (l *liveServer) exchange(t *testing.T, basic, subjectToken string, over url
 // migración: el token resultante ES del usuario destino (sub + tenant + email),
 // dice quién actuó (act), dura minutos y trae solo los scopes acotados.
 func TestTokenExchange_Impersonation(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	grace := l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -180,6 +181,7 @@ func TestTokenExchange_Impersonation(t *testing.T) {
 // a canjear. Ni por llevar `act` ni por tener `sub` de usuario: la delegación no
 // se encadena y el actor original no se lava por el camino.
 func TestTokenExchange_NotChainable(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -204,6 +206,7 @@ func TestTokenExchange_NotChainable(t *testing.T) {
 // que hablan del sujeto devuelvan lo MISMO: desde fuera no se distingue un
 // usuario de otra organización de uno que no existe.
 func TestTokenExchange_Rejections(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -288,6 +291,7 @@ func TestTokenExchange_Rejections(t *testing.T) {
 // TestTokenExchange_ExpiredSubjectToken: un subject_token caducado no canjea,
 // aunque esté bien firmado por este mismo IdP.
 func TestTokenExchange_ExpiredSubjectToken(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -309,6 +313,7 @@ func TestTokenExchange_ExpiredSubjectToken(t *testing.T) {
 // TestTokenExchange_SubjectTokenOfAnotherClient: presentar el token de OTRO
 // client no vale, aunque quien llame se autentique correctamente.
 func TestTokenExchange_SubjectTokenOfAnotherClient(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -330,6 +335,7 @@ func TestTokenExchange_SubjectTokenOfAnotherClient(t *testing.T) {
 // marca del operador) no canja, aunque declare el grant. Es la puerta de la
 // mig 0025 vista desde el endpoint real.
 func TestTokenExchange_NonDelegableClientLive(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	l.addMember(t, org, "grace@acme.test", domain.RoleMember)
@@ -366,6 +372,7 @@ func TestTokenExchange_NonDelegableClientLive(t *testing.T) {
 // mismo canje que antes se rechazaba, pasa. Es la única forma de actuar como un
 // administrador, y es explícita.
 func TestTokenExchange_AdminsRequireExplicitFlag(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	basic := l.mkDelegableClient(t, "acme-migrator", org.ID, true)
@@ -394,6 +401,7 @@ func TestTokenExchange_AdminsRequireExplicitFlag(t *testing.T) {
 // TestTokenExchange_DeniedIsAudited: un client delegable pidiendo un sujeto
 // fuera de su alcance deja rastro. Es la señal que interesa a las 3 de la mañana.
 func TestTokenExchange_DeniedIsAudited(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	other, _ := l.seedOrgAdmin(t, "rival")

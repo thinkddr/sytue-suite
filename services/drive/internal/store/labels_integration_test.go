@@ -27,6 +27,7 @@ var etiquetaConfidencial = domain.Label{
 }
 
 func TestFileLabelSnapshot(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -123,6 +124,7 @@ func TestFileLabelSnapshot(t *testing.T) {
 // para que el cliente pueda avisar del bloqueo de compartición antes de intentarlo.
 // Un fichero sin etiquetar (y cualquier carpeta) sigue llegando sin etiqueta.
 func TestLabelTravelsInFlatListings(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -209,6 +211,7 @@ func TestLabelTravelsInFlatListings(t *testing.T) {
 // clasificado como X, aunque la taxonomía haya cambiado desde entonces (Drive ni
 // siquiera la consulta aquí).
 func TestEDiscoveryFilterByLabel(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	const owner = "user-ada"

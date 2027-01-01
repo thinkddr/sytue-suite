@@ -14,12 +14,11 @@
 import { DriveClient, type SearchResult } from '@sytue/api-clients';
 import { registerLogoutCleanup } from '@sytue/auth/client';
 import { appUrl } from '@sytue/config';
-import {
-  openConsumerPrivateDrive,
-  type ConsumerPrivateDrive,
-  type OpenConsumerPrivateDriveOptions,
+import type {
+  ConsumerPrivateDrive,
+  OpenConsumerPrivateDriveOptions,
 } from '@sytue/offline/vault/drive';
-import { baseDelBffDrive } from '@sytue/shell/drive-boveda';
+import { abrirRepositorioCifrado, baseDelBffDrive } from '@sytue/shell/drive-boveda';
 
 /** Límite por defecto de ficheros recientes, igual que `/api/recent?limit=20`. */
 const LIMITE_POR_DEFECTO = 20;
@@ -145,18 +144,25 @@ export async function leerRecientesDriveBoveda(
   lecturasActivas.add(activa);
 
   const basePath = opciones.basePath ?? baseDelBffDrive();
-  const abrir = opciones.abrir ?? openConsumerPrivateDrive;
 
   let drive: ConsumerPrivateDrive | undefined;
   try {
-    drive = await abrir({
-      actor: opciones.actor,
-      tenant: opciones.tenant,
-      basePath,
-      source: () => new DriveClient({ baseUrl: origin + basePath }),
-      signal: local.signal,
-      reanudar: false,
-    });
+    drive = opciones.abrir
+      ? await opciones.abrir({
+          actor: opciones.actor,
+          tenant: opciones.tenant,
+          basePath,
+          source: () => new DriveClient({ baseUrl: origin + basePath }),
+          signal: local.signal,
+          reanudar: false,
+        })
+      : await abrirRepositorioCifrado({
+          actor: opciones.actor,
+          tenant: opciones.tenant,
+          base: basePath,
+          signal: local.signal,
+          reanudar: false,
+        });
     if (local.signal.aborted) return null;
     const pagina = await drive.repository.recent('', drive.signal);
     if (local.signal.aborted) return null;

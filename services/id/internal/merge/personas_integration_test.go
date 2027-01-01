@@ -36,6 +36,7 @@ var esquemas = map[string]struct {
 // no-op mudo: el DELETE fallaría —y el barrido reintentaría para siempre— o, sin
 // política, borraría cero filas diciendo que ha terminado.
 func TestDatosDeLaPersonaExistenYSeBorran(t *testing.T) {
+	t.Parallel()
 	// Y al revés: un servicio cuyo esquema está aquí porque guarda datos de la
 	// persona no puede desaparecer de la lista sin que esto se ponga en rojo.
 	for svc := range esquemas {

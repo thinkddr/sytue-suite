@@ -12,6 +12,7 @@ import (
 type matrixCrypto struct{ privateMail.Crypto }
 
 func TestModoDeBovedaSinNadaDeMatrix(t *testing.T) {
+	t.Parallel()
 	copyFile := func(context.Context, storage.PublicationTarget, string, storage.Reference, string, string) (storage.Reference, error) {
 		return storage.Reference{}, nil
 	}

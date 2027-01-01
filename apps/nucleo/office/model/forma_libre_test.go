@@ -31,6 +31,7 @@ func formasLibres(t *testing.T) []string {
 }
 
 func TestLasFormasLibresVanYVuelven(t *testing.T) {
+	t.Parallel()
 	libres := formasLibres(t)
 	if n := strings.Count(libres[2], "M"); n != 2 {
 		t.Fatalf("la del hueco tiene %d contornos", n)
@@ -67,6 +68,7 @@ func TestLasFormasLibresVanYVuelven(t *testing.T) {
 // TestLasFormasRetocadasVanYVuelven: con los mismos ajustes que en Office, y las que tienen los de fábrica
 // vuelven sin decir nada.
 func TestLasFormasRetocadasVanYVuelven(t *testing.T) {
+	t.Parallel()
 	retocadas := []string{
 		"roundRect:40000", "triangle:20000", "rightArrow:30000,72000", "mathPlus:9000", "quadArrow:10000,20000,30000",
 		"bracePair:20000", "star8:12345", "parallelogram:0",
@@ -135,6 +137,7 @@ func custGeom(t *testing.T, caminos string) string {
 
 // TestLasFormasLibresDeOffice: las de PowerPoint, Word y Excel llevan números, arcos y guías de la caja.
 func TestLasFormasLibresDeOffice(t *testing.T) {
+	t.Parallel()
 	pt := func(x, y string) string { return `<pt x="` + x + `" y="` + y + `"/>` }
 	mover, linea := func(x, y string) string { return `<moveTo>` + pt(x, y) + `</moveTo>` }, func(x, y string) string { return `<lnTo>` + pt(x, y) + `</lnTo>` }
 	for que, c := range map[string]struct{ caminos, quiere string }{
@@ -192,6 +195,7 @@ func areaDeTrazado(forma string) (a, b float64) {
 // TestLosTrazadosDeLibreOffice: un polígono, una línea a mano alzada con órdenes relativas y una forma
 // personalizada sin fórmulas; con ellas, lo de siempre.
 func TestLosTrazadosDeLibreOffice(t *testing.T) {
+	t.Parallel()
 	se := func(tag string, atributos ...string) xml.StartElement {
 		e := xml.StartElement{Name: xml.Name{Local: tag}}
 		for i := 0; i < len(atributos); i += 2 {

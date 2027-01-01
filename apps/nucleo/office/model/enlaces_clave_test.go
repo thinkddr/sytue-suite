@@ -10,6 +10,7 @@ import (
 )
 
 func TestClaveDeEnlace(t *testing.T) {
+	t.Parallel()
 	if h, err := HashClaveDeEnlace(""); h != "" || err != nil {
 		t.Fatalf("vacía: %q %v", h, err)
 	}

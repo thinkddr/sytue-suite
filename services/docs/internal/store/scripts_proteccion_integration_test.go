@@ -18,6 +18,7 @@ import (
 // escribir. Lo que el script despacha acaba en la misma puerta (Service.ApplyOps), que
 // reautoriza ACL y protección en cada operación.
 func TestUnScriptAutorizadoNoSaltaLaProteccionNiLaACL(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	b := &banco{t: t, ctx: tenantCtx("acme"), st: st, svc: domain.NewService(st)}

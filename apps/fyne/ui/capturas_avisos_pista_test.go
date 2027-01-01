@@ -59,7 +59,7 @@ func TestCapturasDeAvisosYPista(t *testing.T) {
 				t.Fatalf("en pantalla %d y en cola %d", len(p.Avisos()), len(p.EnCola()))
 			}
 			esperarReloj(400 * time.Millisecond) // el fundido de entrada
-			guardarEn(t, dir, "avisos-"+sufijo+".png", w.Canvas().Capture())
+			guardarEnLienzo(t, dir, "avisos-"+sufijo+".png", w.Canvas())
 			for len(p.Avisos()) > 0 {
 				for _, a := range p.Avisos() {
 					p.Descartar(a)
@@ -80,7 +80,7 @@ func TestCapturasDeAvisosYPista(t *testing.T) {
 			if pista := b.ayudaAbierta(); pista == nil || !pista.Abierta() {
 				t.Fatal("la pista no se ha abierto con el puntero encima")
 			}
-			guardarEn(t, dir, "pista-"+sufijo+".png", w2.Canvas().Capture())
+			guardarEnLienzo(t, dir, "pista-"+sufijo+".png", w2.Canvas())
 			test.MoveMouse(w2.Canvas(), fyne.NewPos(1, tam.Height-1))
 		}
 	}

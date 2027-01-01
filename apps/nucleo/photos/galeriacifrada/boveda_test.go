@@ -208,6 +208,7 @@ func fotoDePrueba(t *testing.T, w, h int) []byte {
 // anterior sigue descifrándose de su historial, la entrada se rehace sin perder fecha,
 // favorita ni álbum, y al servidor no llega en claro ni la foto ni el índice.
 func TestEditarSobreLaBovedaGuardaVersionCifrada(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	d := nuevoDriveDeBoveda(t)
 	g := galeriacifrada.Nueva(d, nil)
@@ -312,6 +313,7 @@ func TestEditarSobreLaBovedaGuardaVersionCifrada(t *testing.T) {
 // escritor que se le da, y nada de eso escribe en el Drive ni deja nada en claro en el
 // servidor.
 func TestVerYExportarSobreLaBovedaNoEscribeNada(t *testing.T) {
+	t.Parallel()
 	ctx := t.Context()
 	d := nuevoDriveDeBoveda(t)
 	g := galeriacifrada.Nueva(d, nil)

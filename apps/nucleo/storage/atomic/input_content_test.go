@@ -81,6 +81,7 @@ func inputReadbackFixture(t *testing.T) (InputPlan, *inputReaderWitness, *inputF
 }
 
 func TestAtomicInputContentCapturesOnlyExactSDKReadbackInOriginalOrder(t *testing.T) {
+	t.Parallel()
 	plan, reader, files, pointers := inputReadbackFixture(t)
 	proofs := make([]VerifiedInputContent, 0, len(pointers))
 	for ordinal, pointer := range pointers {
@@ -131,6 +132,7 @@ func TestAtomicInputContentCapturesOnlyExactSDKReadbackInOriginalOrder(t *testin
 }
 
 func TestAtomicInputContentRejectsChangedRecordFileBindingAndRetiredProof(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"record-bytes", "record-scope", "record-object", "record-revision", "record-role", "record-parents", "file-request", "file-digest", "file-scope", "binding", "binding-after-read", "retired", "cancel-after-read", "member-changed", "foreign-plan"} {
 		t.Run(fault, func(t *testing.T) {
 			plan, reader, files, pointers := inputReadbackFixture(t)
@@ -199,6 +201,7 @@ func TestAtomicInputContentRejectsChangedRecordFileBindingAndRetiredProof(t *tes
 }
 
 func TestAtomicInputContentPointerCannotSelectForeignScopeOrRoomBeforeSDKRead(t *testing.T) {
+	t.Parallel()
 	plan, reader, files, pointers := inputReadbackFixture(t)
 	for _, fault := range []string{"scope", "room", "kind", "revision", "missing"} {
 		r := *reader

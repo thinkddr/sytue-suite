@@ -63,6 +63,7 @@ func quiereJSON(t *testing.T, p pivotSpec, quiero string) {
 }
 
 func TestLosCalculosYLosGruposAManoVanAExcelYVuelven(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroCalculado))
 	if err != nil {
 		t.Fatal(err)
@@ -109,6 +110,7 @@ func TestLosCalculosYLosGruposAManoVanAExcelYVuelven(t *testing.T) {
 }
 
 func TestLosGruposAManoVanAOdsYVuelven(t *testing.T) {
+	t.Parallel()
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", stateWithContent(t, "doc:sheet", libroCalculado), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -140,6 +142,7 @@ func TestLosGruposAManoVanAOdsYVuelven(t *testing.T) {
 // TestUnFiltroPorRotuloSonOcultosEnCalc: los elementos que no pasan el filtro van como ocultos, con
 // los grupos por su nombre; las fechas se dejan.
 func TestUnFiltroPorRotuloSonOcultosEnCalc(t *testing.T) {
+	t.Parallel()
 	texto := func(l ...string) (out []pivotItem) {
 		for _, s := range l {
 			out = append(out, pivotItem{text: s})
@@ -191,6 +194,7 @@ func deExcel(t *testing.T, campos, tabla string) pivotSpec {
 // grupo de grupos junta sus elementos con el nombre que le dieron, y lo que no se entiende se deja
 // fuera sin descolocar los demás campos.
 func TestUnaDinamicaDeExcelConCalculosYGrupos(t *testing.T) {
+	t.Parallel()
 	p := deExcel(t, `<cacheField name="Zona"><sharedItems><s v="N"/><s v="S"/><s v="E"/><s v="O"/></sharedItems><fieldGroup par="1"/></cacheField>`+
 		`<cacheField name="Zona2" databaseField="0"><fieldGroup par="2" base="0"><discretePr count="4"><x v="0"/><x v="0"/><x v="1"/><x v="2"/></discretePr>`+
 		`<groupItems count="3"><s v="Grupo1"/><s v="E"/><s v="O"/></groupItems></fieldGroup></cacheField>`+
@@ -213,6 +217,7 @@ func TestUnaDinamicaDeExcelConCalculosYGrupos(t *testing.T) {
 // TestUnaCacheQueCreceNoSeCome: unos campos calculados que se citan muchas veces unos a otros no
 // llegan a una fórmula enorme, y un grupo que se cita a sí mismo no cuelga.
 func TestUnaCacheQueCreceNoSeCome(t *testing.T) {
+	t.Parallel()
 	c := xlsxCacheXML{}
 	if err := json.Unmarshal([]byte(`{"Fields":[{"Name":"A","Formula":"B`+strings.Repeat("+B", 4000)+`","Database":"0"},{"Name":"B","Formula":"C`+
 		strings.Repeat("+C", 4000)+`","Database":"0"},{"Name":"C"}]}`), &c); err != nil {

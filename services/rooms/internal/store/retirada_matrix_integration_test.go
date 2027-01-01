@@ -25,6 +25,7 @@ import (
 // Matrix ya no firma ni cambia de raíz, el traspaso sigue convirtiendo, y apagar
 // el conmutador lo deja todo como estaba.
 func TestMatrixRetiradaDelCorreo(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	challenge := f.challenge(t)
@@ -139,6 +140,7 @@ func TestMatrixRetiradaDelCorreo(t *testing.T) {
 // Una cuenta nueva sigue yendo a la bóveda (pero ya no puede dar de alta Matrix),
 // y la de la bóveda sigue igual.
 func TestMatrixRetiradaCuentaNuevaYDeBoveda(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	sytue := &clavesDeSytueID{err: store.ErrSinClaveDeBoveda}
@@ -160,6 +162,7 @@ func TestMatrixRetiradaCuentaNuevaYDeBoveda(t *testing.T) {
 
 // Calendario no se toca: registra clave de bóveda pero recibe por Matrix.
 func TestMatrixRetiradaNoTocaCalendario(t *testing.T) {
+	t.Parallel()
 	f := newAuthorityFixtureFor(t, "calendar")
 	ctx := tenantCtx(f.scope.Tenant)
 	_, reg := firmanteDeBoveda(t, 7, 1)
@@ -187,6 +190,7 @@ func TestMatrixRetiradaNoTocaCalendario(t *testing.T) {
 
 // Las vallas de dispositivo de Matrix del correo se rechazan como tras un traspaso.
 func TestMatrixRetiradaRechazaVallasDeMatrix(t *testing.T) {
+	t.Parallel()
 	f, proof := deviceFenceFixture(t)
 	ctx := tenantCtx(f.scope.Tenant)
 	f.st.SetClavesBoveda(&clavesDeSytueID{err: store.ErrSinClaveDeBoveda})

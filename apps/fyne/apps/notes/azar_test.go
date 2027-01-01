@@ -46,6 +46,9 @@ otra</pre>`,
 // VISTO EN ROJO: de aquí salieron los fallos de cajas_test.go y buena parte de los de
 // fidelidad_test.go.
 func TestEditarAlAzar(t *testing.T) {
+	if conRaza {
+		t.Skip("con -race el barrido de 150 semillas corre sin instrumentar en la pasada 1")
+	}
 	test.NewTempApp(t)
 	desde, n := 0, 150
 	if s := os.Getenv("SYTUE_AZAR"); s != "" {

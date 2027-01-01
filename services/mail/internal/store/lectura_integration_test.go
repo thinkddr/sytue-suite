@@ -20,6 +20,7 @@ import (
 )
 
 func TestReadingPrefsPersistenYSonPorCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -51,6 +52,7 @@ func TestReadingPrefsPersistenYSonPorCuenta(t *testing.T) {
 }
 
 func TestRemitentesDeConfianza(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -5,6 +5,7 @@ package editor
 
 import (
 	"image/color"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -58,6 +59,8 @@ type Marco struct {
 	// lienzoAtajo es el lienzo donde ya están puestos Ctrl/Cmd+P y el zoom: el de la
 	// ventana o, en un conjunto, el de su sección.
 	lienzoAtajo fyne.Canvas
+	// tecladoAlto es lo que el teclado en pantalla tapa desde abajo en móvil.
+	tecladoAlto float32
 	// buscarAbierto es si el panel «Buscar» estaba abierto en la última recomposición.
 	buscarAbierto bool
 	compacto      bool
@@ -290,8 +293,9 @@ func (m *Marco) CreateRenderer() fyne.WidgetRenderer {
 }
 
 type marcoRenderer struct {
-	m          *Marco
-	fondo, pie *canvas.Rectangle
+	m            *Marco
+	fondo, pie   *canvas.Rectangle
+	pararTeclado chan struct{}
 }
 
 func (r *marcoRenderer) MinSize() fyne.Size { return r.m.MinSize() }
@@ -320,7 +324,50 @@ func (r *marcoRenderer) Objects() []fyne.CanvasObject {
 	return append(objs, r.m.dock, r.m.fabEditar, r.m.estado)
 }
 
-func (r *marcoRenderer) Destroy() {}
+func (r *marcoRenderer) Destroy() {
+	if r.pararTeclado != nil {
+		close(r.pararTeclado)
+		r.pararTeclado = nil
+	}
+	r.m.quitarAtajos()
+}
+
+func (r *marcoRenderer) vigilarTeclado() {
+	if !ui.EsMovil() || r.pararTeclado != nil || ui.AltoTeclado == nil {
+		return
+	}
+	c := fyne.CurrentApp().Driver().CanvasForObject(r.m)
+	if c == nil {
+		return
+	}
+	parar := make(chan struct{})
+	r.pararTeclado = parar
+	medir := ui.AltoTeclado
+	go func() {
+		reloj := time.NewTicker(100 * time.Millisecond)
+		defer reloj.Stop()
+		ultimo := float32(-1)
+		for {
+			select {
+			case <-parar:
+				return
+			case <-reloj.C:
+			}
+			fyne.Do(func() {
+				if r.pararTeclado != parar {
+					return
+				}
+				alto := medir(c)
+				if alto == ultimo {
+					return
+				}
+				ultimo = alto
+				r.m.tecladoAlto = alto
+				r.m.Refresh()
+			})
+		}
+	}()
+}
 
 // atajoImprimir es Ctrl/Cmd+P (y el zoom) en la ventana del marco, para cuando el foco no lo tiene
 // el lienzo (la cinta, un panel): se pone al colocarlo, que es cuando ya tiene ventana.
@@ -333,10 +380,14 @@ func (m *Marco) atajoImprimir() {
 	if c == nil || c == m.lienzoAtajo {
 		return
 	}
+	m.quitarAtajos()
 	m.lienzoAtajo = c
 	// Y Ctrl/Cmd +, − y 0 sobre el zoom (`AtajoZoom`), que en la web escucha `window`.
 	for _, a := range AtajosDelEditor() {
 		c.AddShortcut(a, func(s fyne.Shortcut) {
+			if fyne.CurrentApp().Driver().CanvasForObject(m) == nil {
+				return
+			}
 			if cs, ok := s.(*desktop.CustomShortcut); ok {
 				m.ctx.AtajoDelEditor(cs)
 			}
@@ -344,14 +395,30 @@ func (m *Marco) atajoImprimir() {
 	}
 	// Ctrl/Cmd+S solo hace algo con un fichero que guardar (edición local, fichero.go).
 	c.AddShortcut(atajoGuardar, func(s fyne.Shortcut) {
+		if fyne.CurrentApp().Driver().CanvasForObject(m) == nil {
+			return
+		}
 		if cs, ok := s.(*desktop.CustomShortcut); ok {
 			m.ctx.AtajoGuardarFichero(cs)
 		}
 	})
 }
 
+func (m *Marco) quitarAtajos() {
+	c := m.lienzoAtajo
+	if c == nil {
+		return
+	}
+	m.lienzoAtajo = nil
+	for _, a := range AtajosDelEditor() {
+		c.RemoveShortcut(a)
+	}
+	c.RemoveShortcut(atajoGuardar)
+}
+
 func (r *marcoRenderer) Layout(t fyne.Size) {
 	r.m.atajoImprimir()
+	r.vigilarTeclado()
 	m := r.m
 	r.fondo.Move(fyne.NewPos(0, 0))
 	r.fondo.Resize(t)
@@ -400,10 +467,14 @@ func (r *marcoRenderer) Layout(t fyne.Size) {
 		y = banda(m.mandos, y, m.mandos.AltoPara(t.Width))
 	}
 
-	altoCentro := max(t.Height-y-altoEstado, 0)
-	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado)
+	teclado := float32(0)
+	if enMovil && ui.EsMovil() {
+		teclado = max(m.tecladoAlto, 0)
+	}
+	altoCentro := max(t.Height-y-altoEstado-teclado, 0)
+	r.colocarPieYFab(t, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto, altoEstado, teclado)
 	r.colocarCentro(t, y, altoCentro, estrecho)
-	r.colocarPie(t, altoEstado > 0)
+	r.colocarPie(t, altoEstado > 0 || teclado > 0)
 }
 
 // LienzoConPie es el que, cuando llega al borde de abajo, dice con qué color sigue bajo la
@@ -458,8 +529,9 @@ func (r *marcoRenderer) colocarCentro(t fyne.Size, y, altoCentro float32, oculta
 	}
 }
 
-func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto bool, altoEstado float32) {
+func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectura, enLecturaMovil, panelAbierto bool, altoEstado, teclado float32) {
 	m := r.m
+	base := max(t.Height-teclado, 0)
 	switch {
 	case m.compacto:
 		m.dock.Hide()
@@ -470,7 +542,7 @@ func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectu
 			m.dock.Hide()
 		} else {
 			m.dock.Show()
-			m.dock.Move(fyne.NewPos(0, t.Height-altoEstado))
+			m.dock.Move(fyne.NewPos(0, max(base-altoEstado, 0)))
 			m.dock.Resize(fyne.NewSize(t.Width, altoEstado))
 		}
 	default:
@@ -484,7 +556,7 @@ func (r *marcoRenderer) colocarPieYFab(t fyne.Size, enMovil, ocultarDockPorLectu
 		lado := ui.LadoBotonFlotante
 		margen := ui.MargenBotonFlotante
 		m.fabEditar.Show()
-		m.fabEditar.Move(fyne.NewPos(max(t.Width-lado-margen, 0), max(t.Height-lado-margen, 0)))
+		m.fabEditar.Move(fyne.NewPos(max(t.Width-lado-margen, 0), max(base-lado-margen, 0)))
 		m.fabEditar.Resize(fyne.NewSize(lado, lado))
 	} else {
 		m.fabEditar.Hide()

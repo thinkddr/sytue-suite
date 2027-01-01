@@ -46,6 +46,7 @@ import (
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
 	"git.sytue.eu/sytue/one/apps/nucleo/ficheros"
 	mx "git.sytue.eu/sytue/one/apps/nucleo/matrix"
+	"git.sytue.eu/sytue/one/apps/nucleo/sistema/escritorio"
 )
 
 func init() { catalogos.Registrar("rooms", catalogos.Rooms) }
@@ -96,7 +97,7 @@ func main() {
 		secure.Base.StoreDir = ""
 	}
 	secure.Login = func(ctx context.Context, cfg mx.Config) (*mx.Client, error) {
-		if runtime.GOOS == "ios" || runtime.GOOS == "android" {
+		if runtime.GOOS == "ios" || runtime.GOOS == "android" || (runtime.GOOS == "darwin" && escritorio.DeTienda) {
 			return mx.LoginNative(ctx, cfg, base, s.MatrixBrowserReturn)
 		}
 		return mx.Login(ctx, cfg, func(target string) error {
@@ -286,7 +287,7 @@ func main() {
 			sala.ReanudarWhatsApp(instance)
 		}
 		if c, ok := api.LeerCompartir(u); ok {
-			sala.Compartir(c)
+			fyne.Do(func() { sala.Compartir(c) })
 		}
 		// El aviso de una mención o de un mensaje directo abre el canal en el mensaje.
 		if canal, mensaje, ok := api.LeerCanal(u); ok {

@@ -610,12 +610,26 @@ func (g *rejilla) Tapped(ev *fyne.PointEvent) {
 	}
 }
 
-// TappedSecondary es el clic derecho (o la pulsación larga) sobre una cabecera: su menú,
-// como en cualquier hoja de cálculo.
+// TappedSecondary es el clic derecho (o la pulsación larga): sobre una cabecera abre su
+// menú de columna; sobre una fila de registros marca o desmarca esa fila para operar en lote.
 func (g *rejilla) TappedSecondary(ev *fyne.PointEvent) {
+	if ev == nil {
+		return
+	}
 	if col, ok := g.cabezaEn(ev.Position); ok && (!g.editando || g.confirmar(true)) {
 		g.menuCampo(col)
+		return
 	}
+	if g.AlMarcar != nil && !g.editando {
+		if fila, _ := g.enY(ev.Position.Y); fila >= 0 {
+			g.AlMarcar(fila, false)
+		}
+	}
+}
+
+// MantenerDisponible dice al filtro móvil si la rejilla admite selección de filas o menú de columna.
+func (g *rejilla) MantenerDisponible() bool {
+	return !g.editando && (g.AlMarcar != nil || g.conMenu())
 }
 
 // DoubleTapped edita la celda, como el `onDblClick` de la web.

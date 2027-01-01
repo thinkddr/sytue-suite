@@ -55,3 +55,22 @@ func TestCompartirEnRoomsAbreLaPantallaDeCompartirConElEnlace(t *testing.T) {
 		t.Error("a la sala va el cuerpo del correo")
 	}
 }
+
+// TestSinRoomsNoReapareceAlAbrirConversacion: en Sytue Office no hay Rooms de la suite, y
+// abrir un hilo (ponerLector) no puede volver a enchufar «Compartir en Rooms».
+func TestSinRoomsNoReapareceAlAbrirConversacion(t *testing.T) {
+	s := servicioConTodas()
+	b := buzonConAvisos(t, s)
+	b.SinRooms = true
+	b.ConHub(nil, &abridorFalso{})
+	b.Arrancar(context.Background())
+	b.Abrir(b.P.Bandeja.Conversaciones[0])
+	if b.P.Lector.AlCompartirEnRooms != nil {
+		t.Fatal("ponerLector ha vuelto a encender AlCompartirEnRooms con SinRooms=true")
+	}
+	for _, o := range b.P.Lector.menuMas().Elementos {
+		if e, ok := o.(*ui.ElementoMenu); ok && e.Texto == b.P.T.T("reader.shareInRooms", nil) {
+			t.Fatal("«Más acciones» ofrece «Compartir en Rooms» con SinRooms=true")
+		}
+	}
+}

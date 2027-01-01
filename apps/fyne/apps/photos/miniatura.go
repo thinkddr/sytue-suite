@@ -186,6 +186,11 @@ func (m *Miniatura) TappedSecondary(*fyne.PointEvent) {
 	}
 }
 
+// MantenerDisponible dice al filtro móvil si mantener pulsada la tesela entra en selección.
+func (m *Miniatura) MantenerDisponible() bool {
+	return m.AlMantener != nil && !m.Seleccionando
+}
+
 // Refrescar es el Refresh de la tesela SERIALIZADO. Todo lo que repinte —el puntero,
 // el foco y la miniatura que acaba de llegar— pasa por aquí.
 func (m *Miniatura) Refrescar() {

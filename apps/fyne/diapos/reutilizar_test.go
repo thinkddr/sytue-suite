@@ -195,7 +195,7 @@ func TestReutilizarDeUnaPresentacionBloqueada(t *testing.T) {
 			t.Errorf("con %q se avisa: %v", protegida, dicho)
 		}
 		if avisa {
-			guarda(t, "diapos-reutilizar-bloqueada.png", w.Canvas().Capture())
+			guardaLienzo(t, "diapos-reutilizar-bloqueada.png", w.Canvas())
 		}
 		d.traer([]int{1})
 		if len(e.m.Diapos) != 5 || e.m.Proteccion.bloquea() {
@@ -248,7 +248,7 @@ func TestDialogoDeReutilizar(t *testing.T) {
 	if !d.todas.Parcial || d.todas.Marcada || d.insertar.Inerte {
 		t.Error("con dos de tres, «todas» va a medias y se puede insertar")
 	}
-	guarda(t, "diapos-reutilizar.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-reutilizar.png", w.Canvas())
 	test.Tap(d.todas)
 	if len(d.marcadas) != 3 {
 		t.Errorf("«todas» marca %v", d.marcadas)
@@ -311,7 +311,7 @@ func TestReutilizarDeUnFichero(t *testing.T) {
 		t.Fatalf("no enseña el fichero: %d", len(d.casillas))
 	}
 	test.Tap(d.casillas[0])
-	guarda(t, "diapos-reutilizar-movil.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-reutilizar-movil.png", w.Canvas())
 	test.Tap(d.insertar)
 	if len(e.m.Diapos) != 5 {
 		t.Errorf("hay %d diapositivas", len(e.m.Diapos))

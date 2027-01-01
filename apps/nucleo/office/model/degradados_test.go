@@ -21,6 +21,7 @@ var degradadosDePrueba = []string{
 
 // TestLosDegradadosVanYVuelven: en los seis formatos vuelve el mismo, y no su color medio.
 func TestLosDegradadosVanYVuelven(t *testing.T) {
+	t.Parallel()
 	cajas, figs := make([]slideBox, 0, len(degradadosDePrueba)), make([]sheetFigure, 0, len(degradadosDePrueba))
 	var html strings.Builder
 	for i, d := range degradadosDePrueba {
@@ -92,6 +93,7 @@ func TestLosDegradadosVanYVuelven(t *testing.T) {
 
 // TestLosDegradadosDeOtrosProgramas: los que no son como los del editor entran por el más parecido.
 func TestLosDegradadosDeOtrosProgramas(t *testing.T) {
+	t.Parallel()
 	esquema := func(string) string { return "4472C4" }
 	paradas := `<gsLst><gs pos="0"><schemeClr val="accent1"/></gs><gs pos="100000"><srgbClr val="000000"><alpha val="50000"/></srgbClr></gs></gsLst>`
 	for x, quiero := range map[string]string{

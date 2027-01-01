@@ -116,8 +116,68 @@ func TestLaCopiaEnFondoNoInsisteConElDriveEnLaBoveda(t *testing.T) {
 	a.ClaveEnDispositivo = func() bool { return false }
 	appEnFondo.Store(a)
 	t.Cleanup(func() { appEnFondo.Store(nil) })
-	if _, err := destinoEnFondo(context.Background(), f); !errors.Is(err, ErrCopiaEsperaBoveda) || !pedido {
+	if _, _, err := destinoEnFondo(context.Background(), f); !errors.Is(err, ErrCopiaEsperaBoveda) || !pedido {
 		t.Fatalf("con el Drive cifrado cerrado: %v, pedido %v", err, pedido)
+	}
+}
+
+// TestLaCopiaEnFondoSinAppVivaAbreLaBovedaConAbridor: con la app cerrada del todo
+// (appEnFondo == nil: JobService de Android, tarea programada en escritorio o arranque
+// sin escena en iOS), la copia en fondo abre la bóveda mediante RegistrarDriveFondo,
+// sube cifrado al Drive privado, cierra la bóveda al terminar y no toca el Drive del
+// servidor. Si el abridor devuelve ErrCopiaEsperaBoveda, avisa una vez al día.
+func TestLaCopiaEnFondoSinAppVivaAbreLaBovedaConAbridor(t *testing.T) {
+	cuenta := sesion.IdentidadDeCuenta("https://id.example", "ana", "acme")
+	scope, _ := scopeDeCuenta(cuenta)
+	url, _, subidas := servidorEnBoveda(t, scope)
+	g, c, avisos := copiaEnFondoDePrueba(t)
+
+	anteriorApp := appEnFondo.Swap(nil)
+	t.Cleanup(func() { appEnFondo.Store(anteriorApp) })
+	anteriorAbridor := driveFondo.Load()
+	t.Cleanup(func() { driveFondo.Store(anteriorAbridor) })
+
+	privado := &drivePrivadoFalso{t: t, fotos: map[string]string{}, carpeta: true}
+	var llamadas, cierres atomic.Int32
+	var devolverErr error
+	RegistrarDriveFondo(func(_ context.Context, _ sesion.EnFondo, gotScope storage.Scope) (*api.Drive, func(), error) {
+		llamadas.Add(1)
+		if gotScope != scope {
+			t.Errorf("scope = %+v, quiero %+v", gotScope, scope)
+		}
+		if devolverErr != nil {
+			return nil, nil, devolverErr
+		}
+		d, err := api.NewDrive(url, nil, nil).WithPrivateData(privado)
+		if err != nil {
+			return nil, nil, err
+		}
+		return d, func() { cierres.Add(1) }, nil
+	})
+
+	c.con(cuenta, func(r *registroCopia) { r.AvisoBoveda = time.Now() })
+	f := sesion.EnFondo{URL: func(string) string { return url }, Cuenta: cuenta}
+	if r := copiaEnFondo(context.Background(), f); r != sesion.Nuevos {
+		t.Fatalf("resultado = %v, quiero Nuevos", r)
+	}
+	privado.mu.Lock()
+	subidasCifradas := len(privado.fotos)
+	privado.mu.Unlock()
+	if llamadas.Load() != 1 || cierres.Load() != 1 || subidasCifradas != 1 {
+		t.Fatalf("llamadas=%d cierres=%d subidasCifradas=%d", llamadas.Load(), cierres.Load(), subidasCifradas)
+	}
+	if subidas.Load() != 0 || avisos.Load() != 0 || c.EsperandoBoveda(cuenta) {
+		t.Fatalf("servidor=%d avisos=%d esperando=%v", subidas.Load(), avisos.Load(), c.EsperandoBoveda(cuenta))
+	}
+
+	// Sin clave de desbloqueo o con bóveda sin migrar: avisa una vez al día y no sube nada al servidor.
+	g.poner("2", "IMG_0002.JPG", "dos", tomaCopia.Add(time.Minute))
+	devolverErr = ErrCopiaEsperaBoveda
+	if r := copiaEnFondo(context.Background(), f); r != sesion.SinCambios || avisos.Load() != 1 || !c.EsperandoBoveda(cuenta) {
+		t.Fatalf("esperando bóveda: r=%v avisos=%d esperando=%v", r, avisos.Load(), c.EsperandoBoveda(cuenta))
+	}
+	if subidas.Load() != 0 {
+		t.Fatalf("subió al Drive del servidor %d veces", subidas.Load())
 	}
 }
 

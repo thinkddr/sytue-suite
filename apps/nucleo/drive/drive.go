@@ -82,6 +82,7 @@ type Repository struct {
 	closed      bool
 	binding     storage.Binding
 	entries     map[storage.Reference]storage.RecordEntry
+	rawCatalog  storage.AtomicCatalogSnapshot
 	snapshot    storage.AtomicCatalogSnapshot
 	observation *observation
 	heads       map[string][]storage.ObjectVersion
@@ -139,9 +140,11 @@ func (r *Repository) Close() {
 	r.gate.Close()
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	wipeSnapshot(r.rawCatalog)
 	if r.observation != nil {
 		r.observation.retired = true
 		if r.observation.refs == 0 {
+			wipeSnapshot(r.observation.snapshot)
 			clearObservation(r.observation)
 		}
 	} else {
@@ -151,6 +154,7 @@ func (r *Repository) Close() {
 			}
 		}
 	}
+	r.rawCatalog = storage.AtomicCatalogSnapshot{}
 	r.entries = nil
 	r.snapshot = storage.AtomicCatalogSnapshot{}
 	r.observation = nil

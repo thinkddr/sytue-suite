@@ -15,6 +15,7 @@ import (
 // Los medios de un documento: uno por contenido, con un tope por documento, sin salir entre
 // las exportaciones y sin que los vea otra organización.
 func TestMediosDeUnDocumento(t *testing.T) {
+	t.Parallel()
 	st := newStore(t)
 	ctx := tenantCtx("acme")
 	doc, _, err := st.CreateDocument(ctx, domain.CreateDocumentParams{

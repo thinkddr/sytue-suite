@@ -57,6 +57,7 @@ func (e *entorno) runs() []domain.EjecucionScript {
 
 // Ciclo entero: borrador → propuesta → aprobada, y quién ve y ejecuta qué en cada paso.
 func TestScriptsCicloDeVidaYVisibilidad(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	e.conceder(bea, domain.RolEditor)
 	e.conceder(cleo, domain.RolLector)
@@ -144,6 +145,7 @@ func TestScriptsCicloDeVidaYVisibilidad(t *testing.T) {
 // IDOR: un script de otra base, de otra organización o de alguien de fuera no existe,
 // y las tablas de un manifiesto han de ser de SU base.
 func TestScriptsIDOR(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	sc := e.aprobado(ana, soloLeer)
 	e.conceder(bea, domain.RolEditor)
@@ -213,6 +215,7 @@ func TestScriptsIDOR(t *testing.T) {
 // Un script nunca puede más que quien lo ejecuta: el servidor no autoriza una versión
 // que escribe a quien no escribe, y lo anota; perder el acceso corta también ejecutar.
 func TestScriptsPermisoDelActorYDenegadas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	otraTabla, err := e.s.CrearTabla(e.ctx, ana, e.base.ID, "Pedidos")
 	e.ok(err)
@@ -277,6 +280,7 @@ func TestScriptsPermisoDelActorYDenegadas(t *testing.T) {
 
 // Las cuotas son fijas y no se cuelan dos ejecuciones por el último hueco.
 func TestScriptsCuotas(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	sc := e.aprobado(ana, `{"v":1,"ops":["records.list"],"write":false,"max_ms":100}`)
 
@@ -338,6 +342,7 @@ func TestScriptsCuotas(t *testing.T) {
 
 // Una versión no se reescribe, tampoco por SQL directo; el estado sí cambia.
 func TestScriptsVersionInmutablePorSQL(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	sc, _ := e.script(ana, domain.ScriptCompartido, soloLeer)
 	for _, sql := range []string{
@@ -359,6 +364,7 @@ func TestScriptsVersionInmutablePorSQL(t *testing.T) {
 
 // Los límites y el borrado de la base.
 func TestScriptsLimitesYCascada(t *testing.T) {
+	t.Parallel()
 	e := nuevo(t)
 	sc, _ := e.script(ana, domain.ScriptPrivado, soloLeer)
 	aut, err := e.s.AutorizarEjecucion(e.ctx, ana, e.base.ID, sc.ID, 1)

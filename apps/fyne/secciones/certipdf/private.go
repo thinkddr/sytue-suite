@@ -3,7 +3,10 @@ package certipdf
 
 import (
 	"context"
+	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"sync/atomic"
 
 	"fyne.io/fyne/v2"
@@ -44,13 +47,19 @@ type pdfStorage struct {
 	// alFrente dice si la sección es la que se ve.
 	alFrente func() bool
 
-	drive   *cifrado.AplicacionDrive
-	errores error
-	vista   atomic.Pointer[pdfVista]
+	drive     *cifrado.AplicacionDrive
+	errores   error
+	vista     atomic.Pointer[pdfVista]
+	montadaMu sync.Mutex
+	montadaCh chan struct{}
+	cerradaCh chan struct{}
 }
 
 func newPDFStorage(suite *sesion.Suite, application fyne.App, window fyne.Window, translate *i18n.Translator) (*pdfStorage, error) {
-	host := &pdfStorage{suite: suite, aplicacion: application, ventana: window, traductor: translate}
+	host := &pdfStorage{
+		suite: suite, aplicacion: application, ventana: window, traductor: translate,
+		montadaCh: make(chan struct{}), cerradaCh: make(chan struct{}),
+	}
 	texto := func(key string) string { return translate.T(key, nil) }
 	// El repositorio de Drive va siempre sobre la bóveda directa (ADR 0086).
 	host.drive, host.errores = cifrado.NuevaAplicacionDrive(cifrado.AplicacionDriveConfig{
@@ -133,7 +142,14 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	// documento, en el grupo «Archivo» de la cinta.
 	p.AlCrear = func() { go c.crear() }
 	p.AlElegir = c.elegir
-	p.AlAbrirLocal = func(ruta string) { go c.abrirElegido(ruta) }
+	p.AlAbrirLocal = func(ruta string) {
+		go func() {
+			c.abrirElegido(ruta)
+			if dir := filepath.Dir(ruta); strings.HasPrefix(filepath.Base(dir), "sytue-firma-") {
+				_ = os.RemoveAll(dir)
+			}
+		}()
+	}
 	p.AlEscanear = c.escanear
 	p.AlPegar = c.pegar
 	p.Atajos(h.ventana.Canvas())
@@ -144,6 +160,13 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	c.conocerAutor(h.suite.Estado())
 	vista := &pdfVista{pantalla: p, control: c}
 	h.vista.Store(vista)
+	h.montadaMu.Lock()
+	select {
+	case <-h.montadaCh:
+	default:
+		close(h.montadaCh)
+	}
+	h.montadaMu.Unlock()
 	h.usarPaleta()
 	// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
 	subida.Ofrecer(subida.Oferta{
@@ -162,10 +185,13 @@ func (h *pdfStorage) montar(resources cifrado.Cuenta, repository *privateDrive.R
 	return cifrado.ApplicationView{
 		Object: p.Objeto(),
 		Detach: func() {
-			p.Callar()
+			p.Cerrar()
 			p.SoltarPaleta()
 			if h.vista.Load() == vista {
 				h.vista.Store(nil)
+				h.montadaMu.Lock()
+				h.montadaCh = make(chan struct{})
+				h.montadaMu.Unlock()
 			}
 		},
 	}, nil
@@ -189,7 +215,23 @@ func (h *pdfStorage) soltarPaleta() {
 // uno de la máquina: sin repositorio montado no hay nada legible que abrir, y el
 // fallo es explícito, nunca una portada vacía.
 func (h *pdfStorage) abrirFichero(ctx context.Context, ap api.Apertura) error {
-	if vista := h.vista.Load(); vista != nil {
+	vista := h.vista.Load()
+	if vista == nil && h.suite != nil && h.suite.Estado().Dentro() {
+		h.montadaMu.Lock()
+		ch, cerrada := h.montadaCh, h.cerradaCh
+		h.montadaMu.Unlock()
+		if vista = h.vista.Load(); vista == nil {
+			select {
+			case <-ch:
+				vista = h.vista.Load()
+			case <-cerrada:
+				return context.Canceled
+			case <-ctx.Done():
+				return ctx.Err()
+			}
+		}
+	}
+	if vista != nil {
 		if ap.Local != "" {
 			return vista.control.abrirLocal(ctx, ap.Local)
 		}
@@ -212,8 +254,15 @@ func (h *pdfStorage) Start() {
 }
 
 func (h *pdfStorage) Close() {
+	h.montadaMu.Lock()
+	select {
+	case <-h.cerradaCh:
+	default:
+		close(h.cerradaCh)
+	}
+	h.montadaMu.Unlock()
 	if vista := h.vista.Load(); vista != nil {
-		vista.pantalla.Callar()
+		vista.pantalla.Cerrar()
 	}
 	if h.drive != nil {
 		h.drive.Close()

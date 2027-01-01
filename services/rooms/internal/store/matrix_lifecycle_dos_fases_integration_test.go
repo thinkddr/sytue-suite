@@ -146,6 +146,7 @@ func puertaSinEsperar(ctx context.Context, t *testing.T, st *store.Store, subjec
 // puerta niega en el acto (ya está marcada: denegada y sin aplicar) y solo al
 // terminar queda aplicada.
 func TestRetiradaDeCuentaLlamaASynapseSinLaFilaTomada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -185,6 +186,7 @@ func TestRetiradaDeCuentaLlamaASynapseSinLaFilaTomada(t *testing.T) {
 // la puerta sigue negando (la activación no se marca: el espejo sigue denegado
 // hasta que Synapse confirme). Al confirmar, abre.
 func TestActivacionDeCuentaSigueDenegadaHastaQueSynapseConfirma(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -228,6 +230,7 @@ func TestActivacionDeCuentaSigueDenegadaHastaQueSynapseConfirma(t *testing.T) {
 // termina; la activación no confirma encima, y Synapse recibe primero la
 // activación y después la revocación, que es la que manda.
 func TestRevocacionQueEntraDuranteLaActivacionNoSePisa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -310,6 +313,7 @@ func TestRevocacionQueEntraDuranteLaActivacionNoSePisa(t *testing.T) {
 // termina; la activación que falla deja el espejo denegado, y su reintento abre.
 // Lo de una retirada síncrona, en matrix_lifecycle_sincrona_integration_test.go.
 func TestFalloDeSynapseDejaLaOrdenParaElReintento(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -351,6 +355,7 @@ func TestFalloDeSynapseDejaLaOrdenParaElReintento(t *testing.T) {
 // La activación en una organización prueba contra Sytue ID sin la fila de esa
 // organización tomada; hasta que la prueba vuelve, la organización sigue negada.
 func TestActivacionDeOrganizacionPruebaSinLaFilaTomada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -391,6 +396,7 @@ func TestActivacionDeOrganizacionPruebaSinLaFilaTomada(t *testing.T) {
 // activación más nueva de esa organización que llega mientras tanto no se
 // confirma hasta que la retirada termina de llamar: no la adelanta.
 func TestRetiradaDeAlmacenamientoSinLasFilasTomadas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	gate := &matrixGate{}
@@ -454,6 +460,7 @@ func TestRetiradaDeAlmacenamientoSinLasFilasTomadas(t *testing.T) {
 // borrado llega por el outbox y se repite: cuando Synapse sí lo aplica, todo se
 // va.
 func TestRetiradaFallidaConservaLoCustodiado(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		nombre string
 		estado string

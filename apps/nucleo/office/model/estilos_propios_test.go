@@ -49,6 +49,7 @@ type vectoresEstilos struct {
 }
 
 func TestEstilosPropiosSegunLosVectores(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile(rutaVectoresEstilos)
 	if err != nil {
 		t.Fatal(err)

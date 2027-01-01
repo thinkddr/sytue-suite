@@ -21,6 +21,7 @@ import (
 // ni lo comparte, y al dejar de compartirlo deja de verlo. Carla, de la misma
 // organización, no lo ve en ningún momento.
 func TestCompartirUnCuadernoConUnaPersona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -124,6 +125,7 @@ func TestCompartirUnCuadernoConUnaPersona(t *testing.T) {
 // cuaderno; con edición cambia su contenido y nada más —ni la visibilidad, ni las
 // otras notas—; al retirarla, desaparece. Carla nunca la ve.
 func TestCompartirUnaNotaConUnaPersona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -214,6 +216,7 @@ func TestCompartirUnaNotaConUnaPersona(t *testing.T) {
 // Una nota de un cuaderno cifrado no se comparte suelta: quien la recibe no tendría
 // el cuaderno con que descifrarla.
 func TestUnaNotaCifradaNoSeComparteSuelta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -245,6 +248,7 @@ func TestUnaNotaCifradaNoSeComparteSuelta(t *testing.T) {
 // Un subcuaderno compartido sale en la RAÍZ del árbol de quien lo recibe: su padre no lo
 // ve, y los clientes arman el árbol desde la raíz.
 func TestUnSubcuadernoCompartidoSaleEnLaRaiz(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -274,6 +278,7 @@ func TestUnSubcuadernoCompartidoSaleEnLaRaiz(t *testing.T) {
 // puede volver a compartirlo: Ada escribe en el cuaderno de organización de Carla, lo
 // comparte con Bob, y Carla lo hace personal.
 func TestLoCompartidoPorQuienPierdeElCuadernoDejaDeValer(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

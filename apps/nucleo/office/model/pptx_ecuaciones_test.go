@@ -13,6 +13,7 @@ import (
 
 // Una ecuación de una diapositiva va a PowerPoint como tal, y vuelve; quien no las entienda lee la reserva.
 func TestEcuacionesEnPPTX(t *testing.T) {
+	t.Parallel()
 	aparte := ecuacion.HTML(`\sum_{i=1}^{n}\frac{a_i}{2}`, true, "")
 	enLinea := ecuacion.HTML(`E=mc^2`, false, "color:#C00000")
 	html := `<p>Sea ` + enLinea + ` siempre.</p><p style="text-align:center">` + aparte + `</p>`
@@ -46,6 +47,7 @@ func TestEcuacionesEnPPTX(t *testing.T) {
 
 // Como la escribe PowerPoint: la letra en DrawingML, y la reserva, una caja con un dibujo de fondo.
 func TestEcuacionDePowerPoint(t *testing.T) {
+	t.Parallel()
 	const a = `<a:rPr lang="en-US" sz="2800" i="1"><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:latin typeface="Cambria Math" panose="02040503050406030204" pitchFamily="18" charset="0"/></a:rPr>`
 	const sp = `<p:sp><p:nvSpPr><p:cNvPr id="4" name="TextBox 3"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="100000" y="100000"/><a:ext cx="3000000" cy="600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`
 	const mate = `<a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="centerGroup"/></m:oMathParaPr><m:oMath>` +
@@ -63,6 +65,7 @@ func TestEcuacionDePowerPoint(t *testing.T) {
 
 // La reserva de lo que no se entiende sí entra.
 func TestLaReservaDePowerPointEntraSiLoPrimeroNo(t *testing.T) {
+	t.Parallel()
 	const caja = `<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p14="http://schemas.microsoft.com/office/powerpoint/2010/main" Requires="p14"><p14:contentPart/></mc:Choice>` +
 		`<mc:Fallback><p:sp><p:nvSpPr><p:cNvPr id="4" name="TextBox 3"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="100000" y="100000"/><a:ext cx="3000000" cy="600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
 		`<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>reserva</a:t></a:r></a:p></p:txBody></p:sp></mc:Fallback></mc:AlternateContent>`
@@ -74,6 +77,7 @@ func TestLaReservaDePowerPointEntraSiLoPrimeroNo(t *testing.T) {
 
 // En el PDF va dibujada, en su renglón y del color del texto, con cómo se lee de texto alternativo.
 func TestEcuacionesEnElPDFDeDiapos(t *testing.T) {
+	t.Parallel()
 	modelo, err := json.Marshal(slidesModel{Slides: []slideT{{ID: "a", Boxes: []slideBox{
 		{ID: "t", X: 5, Y: 5, W: 90, H: 80, HTML: `<p>Sea ` + ecuacion.HTML(`E=mc^2`, false, "color:#C00000") + ` siempre.</p><p style="text-align:center">` +
 			ecuacion.HTML(eqAparte, true, "") + `</p>`},

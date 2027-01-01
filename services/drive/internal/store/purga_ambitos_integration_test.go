@@ -38,6 +38,7 @@ func conLosDosRoles(t *testing.T, caso func(t *testing.T, st *store.Store)) {
 }
 
 func TestPurgarNoDaPorHuerfanoUnBlobQueUsaOtroAmbito(t *testing.T) {
+	t.Parallel()
 	conLosDosRoles(t, func(t *testing.T, st *store.Store) {
 		ctx := store.WithOwner(tenantCtx("acme"), "bea")
 		raiz, _, err := st.EnsureBase(ctx, 1<<30, false)
@@ -151,6 +152,7 @@ func TestPurgarNoDaPorHuerfanoUnBlobQueUsaOtroAmbito(t *testing.T) {
 // equipo no es de Docs, con la RLS evaluada y sin ella. Lo que se fija es que la
 // respuesta no dependa del rol.
 func TestFicheroEnCualquierEstadoNoSaleDeMiUnidad(t *testing.T) {
+	t.Parallel()
 	conLosDosRoles(t, func(t *testing.T, st *store.Store) {
 		ctx := tenantCtx("acme")
 		raiz, _, err := st.EnsureBase(ctx, 1<<30, false)
@@ -198,6 +200,7 @@ func TestFicheroEnCualquierEstadoNoSaleDeMiUnidad(t *testing.T) {
 // allí deja de poder leerse. «Queda algo» se pregunta a toda la organización, no a
 // «Mi unidad», que es el ámbito de quien desconecta.
 func TestDesconectarElAlmacenMiraTodaLaOrganizacion(t *testing.T) {
+	t.Parallel()
 	conLosDosRoles(t, func(t *testing.T, st *store.Store) {
 		ctx, otra := tenantCtx("acme"), tenantCtx("otra")
 		conectar := func(ctx context.Context) {

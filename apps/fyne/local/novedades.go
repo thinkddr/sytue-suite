@@ -174,6 +174,12 @@ func (l *App) enseñarNovedad() {
 	}
 }
 
+// BotonDeNovedades expone el botón de actualización de la barra para las apps que montan
+// su propia barra (como el Hub local).
+func (l *App) BotonDeNovedades(barra *fyne.Container) fyne.CanvasObject {
+	return l.botonDeNovedades(barra)
+}
+
 // botonDeNovedades es el de la barra: escondido mientras no haya una versión nueva. Al salir
 // se refresca la barra y no él: Fyne no sabe en qué ventana está lo que nació escondido, y su
 // Refresh no repinta nada (visto en una ventana real el 2026-12-29).

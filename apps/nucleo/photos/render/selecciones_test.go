@@ -42,6 +42,7 @@ func con(k domain.Mascara, params numeros) domain.Mascara {
 
 // VISTO EN ROJO (2026-12-28), cada una quitando su cambio de `mascaraDe`.
 func TestLoQueSeLeHaceAUnaSeleccion(t *testing.T) {
+	t.Parallel()
 	foto := lisa(1000, 1000, 100, 100, 100, 255)
 	k := caja("", 0.4, 0.4, 0.6, 0.6)
 	m := cobertura(t, foto, con(k, numeros{"crecer": 0.4})) // 20 píxeles
@@ -83,6 +84,7 @@ func TestLoQueSeLeHaceAUnaSeleccion(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): sin `Dentro` la caja no se mueve, y sin la guarda de fuera, lo que
 // llega de más allá del marco coge.
 func TestUnaSeleccionSeMueveConSuSitio(t *testing.T) {
+	t.Parallel()
 	foto := lisa(400, 200, 100, 100, 100, 255)
 	k := caja("", 0.4, 0.4, 0.6, 0.6) // de 160 a 240, y de 80 a 120
 	k.Sitio = numeros{"x": 0.75, "y": 0.5, "ancho": 1}
@@ -110,6 +112,7 @@ func TestUnaSeleccionSeMueveConSuSitio(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): con los canales de RGB, todos salvo el rojo.
 func TestLosCanales(t *testing.T) {
+	t.Parallel()
 	foto := image.NewNRGBA(image.Rect(0, 0, 40, 40))
 	for i := range 1600 {
 		foto.SetNRGBA(i%40, i/40, color.NRGBA{R: 200, G: 100, B: 50, A: 128})
@@ -130,6 +133,7 @@ func TestLosCanales(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): midiendo todos los modelos en RGB, el azul oscuro no se parece al
 // azul en tono, y el gris de la misma luz se parece menos de lo que toca.
 func TestLaMuestraCogeLoQueSeParece(t *testing.T) {
+	t.Parallel()
 	colores := []color.NRGBA{{R: 60, G: 110, B: 220, A: 255}, {R: 20, G: 37, B: 74, A: 255}, {R: 109, G: 109, B: 109, A: 255}, {R: 160, G: 30, B: 20, A: 255}}
 	foto := image.NewNRGBA(image.Rect(0, 0, 40, 10))
 	for i := range 400 {
@@ -153,6 +157,7 @@ func TestLaMuestraCogeLoQueSeParece(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): pintando la capa oculta sale vacía, y sin `luz` brilla igual.
 func TestLaSiluetaDeUnaCapa(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 120, 100, 100, 100, 255)
 	p := cuadro(numeros{"r": 1, "g": 1, "b": 0})
 	p.Oculto, p.Recorta = true, true
@@ -173,6 +178,7 @@ func TestLaSiluetaDeUnaCapa(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): sin `otra`, afinar y difuminar no cambian nada; sin su máscara,
 // lo cambian todo.
 func TestAfinarYDifuminarSoloDondeSePinta(t *testing.T) {
+	t.Parallel()
 	foto := lisa(1000, 1000, 100, 100, 100, 255)
 	k := domain.Mascara{Tipo: domain.MascaraCompuesta, Partes: []domain.Mascara{
 		caja("", 0, 0, 0.5, 1), con(caja(domain.OpDifuminar, 0, 0, 1, 0.5), numeros{"alcance": 1}),
@@ -207,6 +213,7 @@ func TestAfinarYDifuminarSoloDondeSePinta(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): partiendo siempre de nada, quitar primero da una máscara vacía.
 func TestMuchasPartesCogenLoMismo(t *testing.T) {
+	t.Parallel()
 	foto := lisa(600, 400, 100, 100, 100, 255)
 	partes := make([]domain.Mascara, 0, 9)
 	partes = append(partes, con(caja(domain.OpRestar, 0, 0, 0.2, 1), numeros{"suavizado": 0.2}))
@@ -243,6 +250,7 @@ func TestMuchasPartesCogenLoMismo(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): sin `quietos`, el relleno cambia los tres canales.
 func TestUnaCapaTocaSoloSusCanales(t *testing.T) {
+	t.Parallel()
 	soloVerde := relleno(1, 1, 1)
 	soloVerde.Params["canales"] = 2
 	mirar(t, "solo el verde", pintada(t, soloVerde), 50, 50, [4]int{100, 255, 100, 255})
@@ -288,6 +296,7 @@ func aciertos(m *image.Alpha, cx, cy, r float64) float64 {
 // VISTO EN ROJO (2026-12-28): sin volver a aprender los colores, la caja entera es el objeto; y sin
 // lo que destaca, no hay sujeto.
 func TestSujetoYObjeto(t *testing.T) {
+	t.Parallel()
 	foto := dosTonos(600, 400, 260, 210, 90)
 	if a := aciertos(Sujeto(foto), 260, 210, 90); a < 0.95 {
 		t.Errorf("del sujeto acierta %.2f", a)
@@ -305,6 +314,7 @@ func TestSujetoYObjeto(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin mirar la original, a la segunda ya no le parece rojo.
 func TestLaMascaraQueMiraLaFotoOriginal(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 120, 200, 0, 0, 255)
 	rojos := domain.Mascara{Tipo: domain.MascaraMuestra, Params: numeros{
 		"r": 200.0 / 255, "g": 0, "b": 0, "modelo": 0, "tolerancia": 0.1, "suavidad": 0, "original": 1,

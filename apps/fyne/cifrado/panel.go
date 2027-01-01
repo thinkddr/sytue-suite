@@ -261,7 +261,7 @@ func (c *Panel) Iniciar(ctx context.Context, subject, tenant string) {
 				c.falloAlAbrir = !nuevo
 				c.acabarApertura()
 				if !nuevo {
-					c.fallo()
+					c.falloCon("abrir", err)
 				}
 				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 				if nuevo {
@@ -398,7 +398,7 @@ func (c *Panel) revisar(ctx context.Context, generation uint64, client *mx.Clien
 			c.status, c.diag = diag.Status, diag
 			c.salidas = salidas
 			if err != nil {
-				c.fallo()
+				c.falloCon("revisar", err)
 			}
 			c.acabarApertura()
 			c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
@@ -806,7 +806,7 @@ func (c *Panel) custodiar(fn func(context.Context, *mx.Client, Custodia) (Diagno
 	}
 	client, err := c.Cliente(c.ctx)
 	if err != nil {
-		c.fallo()
+		c.falloCon("custodia", err)
 		return
 	}
 	custodia := c.custodia()
@@ -836,7 +836,7 @@ func (c *Panel) custodiar(fn func(context.Context, *mx.Client, Custodia) (Diagno
 				c.diag.Paso = PasoIniciarSesion
 				c.salidas = salidas
 			case err != nil:
-				c.fallo()
+				c.falloCon("custodia", err)
 			default:
 				c.diag.olvidar()
 				c.diag, c.status = diag, diag.Status
@@ -895,7 +895,7 @@ func (c *Panel) volverCon(entrar func(context.Context) error, anadiendo bool) {
 	}
 	client, err := c.Cliente(c.ctx)
 	if err != nil {
-		c.fallo()
+		c.falloCon("sesion", err)
 		return
 	}
 	ctx, generation := c.ctx, c.generation
@@ -930,7 +930,7 @@ func (c *Panel) volverCon(entrar func(context.Context) error, anadiendo bool) {
 				if cancelada {
 					c.entroSolo = true
 				} else if !errors.Is(err, sesion.ErrYaEntrando) {
-					c.fallo()
+					c.falloCon("sesion", err)
 				}
 				c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 				return
@@ -944,6 +944,13 @@ func (c *Panel) fallo() {
 	if c.Avisar != nil {
 		c.Avisar(c.t("matrix.failed"))
 	}
+}
+
+func (c *Panel) falloCon(donde string, err error) {
+	if err != nil {
+		avisarFallo("matrix."+donde, err)
+	}
+	c.fallo()
 }
 
 // conectarSolo da de alta este dispositivo sin esperar a que se pulse «Configurar este
@@ -1009,7 +1016,7 @@ func (c *Panel) conectar() {
 			c.busy = false
 			if err != nil {
 				if !cancelada {
-					c.fallo()
+					c.falloCon("conectar", err)
 				}
 				c.pintar()         //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 				c.faltaLaPersona() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
@@ -1028,7 +1035,7 @@ func (c *Panel) operar(fn func(context.Context, *mx.Client) error, after func())
 	}
 	client, err := c.Cliente(c.ctx)
 	if err != nil {
-		c.fallo()
+		c.falloCon("operar", err)
 		return
 	}
 	c.busy = true
@@ -1045,7 +1052,7 @@ func (c *Panel) operar(fn func(context.Context, *mx.Client) error, after func())
 			c.busy = false
 			c.status = status
 			if err != nil || statusErr != nil {
-				c.fallo()
+				c.falloCon("operar", errors.Join(err, statusErr))
 			}
 			if after != nil {
 				after()
@@ -1097,34 +1104,59 @@ func (c *Panel) ConfirmarSoltarFuente(fallo error) {
 	if c.dialog == nil || c.SoltarFuente == nil {
 		return
 	}
-	var accion *ui.Boton
+	var accion, atras *ui.Boton
 	understood := ui.NuevaCasilla(c.t("vault.releaseUnderstood"), func(marcada bool) {
 		accion.Inerte = c.busy || !marcada
 		accion.Refresh()
+	})
+	atras = c.botonDe("action.back", ui.Secundario, func() {
+		if c.busy {
+			return
+		}
+		c.pintar()
 	})
 	accion = c.boton("vault.release", func() {
 		if !understood.Marcada || c.busy {
 			return
 		}
-		c.busy = true
-		accion.Inerte = true
-		accion.Refresh()
-		ctx, soltar := c.ctx, c.SoltarFuente
+		ctx, generation, soltar := c.ctx, c.generation, c.SoltarFuente
 		if ctx == nil {
 			ctx = context.Background()
 		}
-		go func() {
-			err := soltar(ctx)
-			fyne.Do(func() { //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
+		espera, dejar := context.WithCancel(ctx) //nolint:gosec // G118: lo llama la vuelta, CancelarEspera o cerrar.
+		c.mu.Lock()
+		c.dejarDeEsperar = dejar
+		c.esperaCancelada = false
+		c.mu.Unlock()
+		soltarRegistro := registrarEsperaNavegador(c.CancelarEspera)
+		c.busy = true
+		accion.Inerte = true
+		accion.Refresh()
+		atras.Inerte = true
+		atras.Refresh()
+		c.runWork(ctx, generation, false, func(job context.Context, worker *PanelWorkers) {
+			defer soltarRegistro()
+			stopJob := context.AfterFunc(job, dejar)
+			err := soltar(espera)
+			stopJob()
+			c.mu.Lock()
+			c.dejarDeEsperar, c.esperaCancelada = nil, false
+			c.mu.Unlock()
+			dejar()
+			accepted := job.Err() == nil
+			fyne.Do(func() {
+				if generation != c.generation || !accepted || !c.workCurrent(ctx, worker) {
+					return
+				}
 				c.busy = false
 				if err != nil {
-					c.ConfirmarSoltarFuente(err)
+					c.ConfirmarSoltarFuente(err) //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 					return
 				}
 				// La app ya ha vuelto a la API; el diálogo de Matrix sobra.
-				c.pintar()
+				c.pintar() //nolint:contextcheck // Fyne actions resume with the device lifecycle context stored in c.ctx.
 			})
-		}()
+		})
 	})
 	accion.Variante = ui.Peligro
 	accion.Inerte = true
@@ -1141,7 +1173,7 @@ func (c *Panel) ConfirmarSoltarFuente(fallo error) {
 	case fallo != nil:
 		c.body.Add(c.parrafo(c.t("vault.releaseFailed")))
 	}
-	c.footer.Objects = []fyne.CanvasObject{accion, c.botonDe("action.back", ui.Secundario, c.pintar)}
+	c.footer.Objects = []fyne.CanvasObject{accion, atras}
 	c.actualizar()
 }
 
@@ -1240,7 +1272,7 @@ func (c *Panel) dispositivos() {
 				return
 			}
 			if err != nil {
-				c.fallo()
+				c.falloCon("dispositivos", err)
 				return
 			}
 			c.body.Objects = nil
@@ -1332,7 +1364,7 @@ func (c *Panel) VerificationReady(ctx context.Context, txn id.VerificationTransa
 		if err := client.StartSAS(job, txn); err != nil {
 			fyne.Do(func() {
 				if c.workCurrent(ctx, worker) {
-					c.fallo()
+					c.falloCon("verificacion", err)
 				}
 			})
 		}
@@ -1375,7 +1407,7 @@ func (c *Panel) VerificationDone(ctx context.Context, _ id.VerificationTransacti
 			c.comparison = ""
 			c.verificationWaiting = false
 			if err != nil {
-				c.fallo()
+				c.falloCon("verificacion", err)
 			}
 			c.pintar() //nolint:contextcheck // UI rendering installs future actions scoped to the device lifecycle.
 			c.lista()

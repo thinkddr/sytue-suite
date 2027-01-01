@@ -64,19 +64,46 @@ faltan() {
   fi
 }
 
+trabajo="$(mktemp -d)"
+trap 'rm -rf "$trabajo"' EXIT
+trabajos="${SYTUE_LINT_TOKENS_JOBS:-4}"
+pids=()
+indice=0
+
+comprobar_dir() {
+  local idx="$1" dir="$2"
+  local app css out err_f
+  app="$(basename "$dir")"
+  css="$(ls "$dir"src/styles/*.css 2>/dev/null | head -1)" || return 0
+  [ -n "$css" ] || return 0
+  out="$trabajo/css-$idx.css"
+  err_f="$trabajo/err-$idx.txt"
+  bun scripts/compilar-tailwind.mjs "$css" "$out" >/dev/null 2>&1 || return 0
+  fallos=0
+  faltan "$app" "$out" "$dir"src 2>>"$err_f"
+  # Los paquetes de interfaz se pintan dentro de cada app y el portal los escanea
+  # todos (`@source`): se comprueban una vez, contra su hoja.
+  [ "$app" = portal ] && faltan "paquetes (ui, shell)" "$out" packages/ui/src packages/shell/src 2>>"$err_f"
+  rm -f "$out"
+  [ "$fallos" -eq 0 ] || return 1
+}
+
 fallos=0
 # Y la ofimática común, que es código de app con su propia hoja (`packages/office`).
 for dir in apps/*/ packages/office/; do
-  app="$(basename "$dir")"
-  css="$(ls "$dir"src/styles/*.css 2>/dev/null | head -1)" || continue
-  [ -n "$css" ] || continue
-  out="$(mktemp)"
-  bun scripts/compilar-tailwind.mjs "$css" "$out" >/dev/null 2>&1 || { rm -f "$out"; continue; }
-  faltan "$app" "$out" "$dir"src
-  # Los paquetes de interfaz se pintan dentro de cada app y el portal los escanea
-  # todos (`@source`): se comprueban una vez, contra su hoja.
-  [ "$app" = portal ] && faltan "paquetes (ui, shell)" "$out" packages/ui/src packages/shell/src
-  rm -f "$out"
+  indice=$((indice + 1))
+  comprobar_dir "$indice" "$dir" &
+  pids+=("$!")
+  if [ "${#pids[@]}" -ge "$trabajos" ]; then
+    wait "${pids[0]}" || fallos=$((fallos + 1))
+    pids=("${pids[@]:1}")
+  fi
+done
+for pid in "${pids[@]}"; do
+  wait "$pid" || fallos=$((fallos + 1))
+done
+for err_f in "$trabajo"/err-*.txt; do
+  [ -s "$err_f" ] && cat "$err_f" >&2
 done
 
 if [ "$fallos" -gt 0 ]; then

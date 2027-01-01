@@ -414,7 +414,7 @@ func (s *Suite) iniciarWidgets(ctx context.Context) {
 			// publicado se queda, con su antigüedad, y los lectores siguen comprobando la
 			// época y el bloqueo. Lo borra quien sí lo sabe: salir, el bloqueo, otra
 			// identidad.
-			if primero && s.ilegibleAlAbrir && !blocked {
+			if primero && s.fueIlegibleAlAbrir() && !blocked {
 				return
 			}
 			// The provider checks lock/generation even when deleting fails. ClearIf

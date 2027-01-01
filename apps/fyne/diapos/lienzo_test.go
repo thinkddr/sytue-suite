@@ -62,6 +62,14 @@ func guarda(t *testing.T, nombre string, img image.Image) {
 	}
 }
 
+func guardaLienzo(t *testing.T, nombre string, c fyne.Canvas) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		return
+	}
+	guarda(t, nombre, c.Capture())
+}
+
 func px(img image.Image, x, y int) color.NRGBA {
 	r, g, b, a := img.At(x, y).RGBA()
 	return color.NRGBA{R: uint8(r >> 8), G: uint8(g >> 8), B: uint8(b >> 8), A: uint8(a >> 8)}

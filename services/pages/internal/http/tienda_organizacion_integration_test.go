@@ -28,6 +28,7 @@ import (
 // UUID del sitio de OTRA organización contesta 404 y no toca nada, también cuando la base
 // no evalúa ninguna política (el pool es de un rol que elude la RLS, como producción).
 func TestLaTiendaDeOtraOrganizacionNoExistePorLaAPI(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	ctx := context.Background()
 	super := h.PoolSinRLS(t)

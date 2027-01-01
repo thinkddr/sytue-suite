@@ -136,6 +136,17 @@ func (a *API) privateStorageState(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	if combined, ok := a.privateSource.(interface {
+		PrivateStorageStateAndShared(context.Context, string) (storage.LegacyMigrationState, bool, error)
+	}); ok {
+		state, shared, err := combined.PrivateStorageStateAndShared(r.Context(), scope.Subject)
+		if err != nil {
+			httpx.Fail(w, r, privateMailError(err))
+			return
+		}
+		a.writePrivateStateResponse(w, r, scope, state, shared)
+		return
+	}
 	state, err := a.privateSource.PrivateStorageState(r.Context(), scope.Subject)
 	if err != nil {
 		httpx.Fail(w, r, privateMailError(err))
@@ -366,7 +377,12 @@ func (a *API) privateStateResponse(w http.ResponseWriter, r *http.Request, scope
 		httpx.Fail(w, r, privateMailError(err))
 		return
 	}
+	a.writePrivateStateResponse(w, r, scope, state, shared)
+}
+
+func (a *API) writePrivateStateResponse(w http.ResponseWriter, r *http.Request, scope storage.Scope, state storage.LegacyMigrationState, shared bool) {
 	ready := false
+	var err error
 	if a.privateIngress != nil {
 		ready, err = a.privateIngress.PrivateIngressReady(r.Context(), scope)
 		if err != nil {
@@ -436,7 +452,9 @@ func legacyMailControlPath(path string) bool {
 	// La importación decide ella misma, bajo el cerrojo de la cuenta, si guarda en
 	// claro o sella para la bóveda (store.AdmitImport): con la guarda delante, un
 	// buzón en la bóveda no podría traerse nada.
-	case "/api/v1/quota", "/api/v1/aliases", "/api/v1/delegation", "/api/v1/messages/import":
+	// `/api/v1/sender-logo` solo resuelve el logotipo público de un dominio remitente
+	// y no lee ni escribe el buzón legado.
+	case "/api/v1/quota", "/api/v1/aliases", "/api/v1/delegation", "/api/v1/messages/import", "/api/v1/sender-logo":
 		return true
 	default:
 		return false

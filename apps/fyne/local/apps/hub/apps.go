@@ -151,10 +151,11 @@ func Orden(i Instalada, enlace, goos string) ([]string, error) {
 	}
 	switch goos {
 	case "darwin":
-		// `open -a`: si ya está abierta, la trae delante en vez de abrir otra.
+		// `open -a`: si ya está abierta, la trae delante y le entrega la URL vía
+		// Apple Events (con `--args`, macOS ignora el enlace si la app ya está abierta).
 		orden := []string{"open", "-a", i.Destino}
 		if enlace != "" {
-			orden = append(orden, "--args", enlace)
+			orden = append(orden, enlace)
 		}
 		return orden, nil
 	case "linux", "windows", "freebsd", "openbsd", "netbsd":

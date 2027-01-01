@@ -58,12 +58,16 @@ func (a *App) soltarAtajos() {
 	a.atajos = nil
 }
 
-// conAtajosDeSeleccion es donde valen las teclas de la selección: la galería y un álbum.
-func (a *App) conAtajosDeSeleccion() bool { return a.enLineaDeTiempo() || a.ruta == RutaAlbum }
+// conAtajosDeSeleccion es donde valen las teclas de la selección: la galería, un álbum y
+// un álbum cifrado abierto.
+func (a *App) conAtajosDeSeleccion() bool {
+	return a.enLineaDeTiempo() || a.ruta == RutaAlbum || (a.ruta == RutaAlbumes && a.cif.album != "")
+}
 
-// marcarTodo marca todo lo cargado; fuera de la selección, entra en ella.
+// marcarTodo marca todo lo cargado; fuera de la selección, entra en ella. En la papelera
+// también vale Ctrl/⌘+A aunque Supr siga apagado.
 func (a *App) marcarTodo() {
-	if !a.conAtajosDeSeleccion() || len(a.fotosALaVista()) == 0 {
+	if (!a.conAtajosDeSeleccion() && a.ruta != RutaPapelera) || len(a.fotosALaVista()) == 0 {
 		return
 	}
 	if a.marcas().seleccion == nil {
@@ -75,13 +79,16 @@ func (a *App) marcarTodo() {
 // hayMarcadas es que la selección tiene algo con lo que hacer.
 func (a *App) hayMarcadas() bool { return a.conAtajosDeSeleccion() && len(a.marcas().seleccion) > 0 }
 
-// quitarLoMarcado es Supr: a la papelera y, dentro de un álbum, fuera de él.
+// quitarLoMarcado es Supr: a la papelera y, dentro de un álbum o un álbum cifrado, fuera de él.
 func (a *App) quitarLoMarcado() {
-	if a.ruta == RutaAlbum {
+	switch {
+	case a.ruta == RutaAlbum:
 		a.quitarSeleccionDelAlbum()
-		return
+	case a.ruta == RutaAlbumes && a.cif.album != "":
+		a.quitarDelAlbumCifrado()
+	default:
+		a.tirarSeleccion()
 	}
-	a.tirarSeleccion()
 }
 
 // pegarImagen sube la imagen del portapapeles; en un álbum, entra en él. Sin imagen no pasa

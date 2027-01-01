@@ -13,6 +13,7 @@ import (
 
 // TestPasosComoLaWeb: los vectores comunes con packages/formula/src/pasos.test.ts.
 func TestPasosComoLaWeb(t *testing.T) {
+	t.Parallel()
 	crudo, err := os.ReadFile("testdata/pasos.json")
 	if err != nil {
 		t.Fatal(err)

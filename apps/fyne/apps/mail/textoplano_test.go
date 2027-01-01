@@ -71,7 +71,7 @@ func TestVerComoTextoSinFormato(t *testing.T) {
 	if r.botonPlano.Position().Y >= f.prosa.Position().Y {
 		t.Error("el conmutador no va encima del cuerpo")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-ver-con-formato")
+	capturarCanvas(t, w, "mail-escritorio-ver-con-formato")
 
 	test.Tap(r.botonPlano)
 
@@ -91,7 +91,7 @@ func TestVerComoTextoSinFormato(t *testing.T) {
 	if MedidaTarjeta(tj, tj.Size().Width) != tj.MinSize().Height {
 		t.Error("la tarjeta no se ha vuelto a medir")
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-ver-sin-formato")
+	capturarCanvas(t, w, "mail-escritorio-ver-sin-formato")
 
 	test.Tap(r.botonPlano)
 	if f := tj.conFormato(); f == nil || f.prosa == nil {

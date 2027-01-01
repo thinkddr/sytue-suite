@@ -26,6 +26,7 @@ type vectoresFormato struct {
 }
 
 func TestRastrearFormatoSegunLosVectores(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile(rutaVectoresFormato)
 	if err != nil {
 		t.Fatal(err)
@@ -86,6 +87,7 @@ func TestRastrearFormatoSegunLosVectores(t *testing.T) {
 // TestLaMarcaConFormatoDentroCuenta: una palabra en negrita dentro de una inserción no la deja sin
 // poder aceptarse.
 func TestLaMarcaConFormatoDentroCuenta(t *testing.T) {
+	t.Parallel()
 	const doc = `<p>a<ins data-track="">h<b>ol</b>a</ins>b<del data-track=""><i>c</i></del></p>`
 	raiz := raizCruda(doc)
 	if n := len(Marcas(raiz)); n != 2 {

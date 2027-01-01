@@ -66,6 +66,7 @@ func codigoDeRespuesta(t *testing.T, cuerpo []byte) string {
 // Con un solo admin global, suspender va directo: con Rooms caído, 503 y la
 // organización sigue activa.
 func TestPlatformSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	conMFA := []string{"pwd", "mfa"}
 	solo := pimActor(t, l, "unico-rooms@id.test")
@@ -91,6 +92,7 @@ func TestPlatformSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
 // de tenants): con Rooms caído, el mismo 503, y no cambia ni el estado ni el
 // nombre que iba en la misma petición.
 func TestTenantSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "tenant-sin-rooms")
 	_ = l.addMember(t, org, "miembro@tenant-sin-rooms.test", domain.RoleMember)
@@ -112,6 +114,7 @@ func TestTenantSuspenderConRoomsCaidoDiceLaCausa(t *testing.T) {
 // activa y la solicitud sigue pendiente. Cuando Rooms vuelve, la misma persona la
 // aprueba otra vez y se ejecuta.
 func TestPlatformAprobarSuspensionConRoomsCaidoNoGastaLaFirma(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	pide, aprueba := dosAdmins(t, l)
 	conMFA := []string{"pwd", "mfa"}

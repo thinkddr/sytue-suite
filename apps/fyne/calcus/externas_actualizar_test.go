@@ -214,11 +214,15 @@ func TestElPanelDeTablaDiceDeDondeVienen(t *testing.T) {
 
 func TestLosFallosDeUnOrigenSeCuentan(t *testing.T) {
 	c := lienzoDePrueba()
+	const (
+		falloRed      = "extdata.advice.offline.title extdata.advice.offline.action"
+		falloPeticion = "Falta la tabla. extdata.adv.badRequest.action"
+	)
 	casos := map[string]error{
-		"extdata.advice.offline.title extdata.advice.offline.action": io.ErrUnexpectedEOF,
-		"data.refresh.notATable":                        api.ErrNoEsTabla,
-		"data.refresh.error":                            nil,
-		"Falta la tabla. extdata.adv.badRequest.action": &api.Error{Status: 400, Body: `{"code":"bad_request","message":"Falta la tabla."}`},
+		falloRed:                 io.ErrUnexpectedEOF,
+		"data.refresh.notATable": api.ErrNoEsTabla,
+		"data.refresh.error":     nil,
+		falloPeticion:            &api.Error{Status: 400, Body: `{"code":"bad_request","message":"Falta la tabla."}`},
 	}
 	for quiero, err := range casos {
 		if got := c.falloExterno(err, consulta.OrigenREST); got != quiero {

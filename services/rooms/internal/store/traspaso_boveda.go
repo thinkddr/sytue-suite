@@ -83,8 +83,17 @@ func traspasoTx(ctx context.Context, tx pgx.Tx, scope storage.Scope) (estadoTras
 	if !productosConEntradaDeBoveda[scope.Product] {
 		return out, nil
 	}
-	if err := tx.QueryRow(ctx, `SELECT updated_at FROM matrix_storage_authorities WHERE tenant=$1 AND subject=$2 AND product=$3`, scope.Tenant, scope.Subject, scope.Product).Scan(&out.ultimo); err != nil {
+	var ultimo time.Time
+	if err := tx.QueryRow(ctx, `SELECT updated_at FROM matrix_storage_authorities WHERE tenant=$1 AND subject=$2 AND product=$3`, scope.Tenant, scope.Subject, scope.Product).Scan(&ultimo); err != nil {
 		return out, err
+	}
+	return traspasoConFechaTx(ctx, tx, scope, ultimo)
+}
+
+func traspasoConFechaTx(ctx context.Context, tx pgx.Tx, scope storage.Scope, ultimo time.Time) (estadoTraspaso, error) {
+	out := estadoTraspaso{ultimo: ultimo}
+	if !productosConEntradaDeBoveda[scope.Product] {
+		return out, nil
 	}
 	err := tx.QueryRow(ctx, `SELECT matrix_generation FROM matrix_storage_vault_handovers WHERE tenant=$1 AND subject=$2 AND product=$3`, scope.Tenant, scope.Subject, scope.Product).Scan(&out.base)
 	switch {
@@ -121,14 +130,14 @@ func (s *Store) baseDeBoveda(ctx context.Context, subject, product string) (int6
 	// Es la verificación de una prueba de la BÓVEDA: el espejo de Matrix no la
 	// corta (autoridad_sin_espejo.go).
 	err := s.conAutoridad(ctx, subject, product, s.bovedaSinEspejo(product), func(ctx context.Context, tx pgx.Tx, scope storage.Scope) error {
-		_, err := matrixAuthorityTx(ctx, tx, scope)
+		_, updatedAt, err := readMatrixAuthorityTx(ctx, tx, scope, false)
 		if errors.Is(err, matrixproof.ErrRootEnrollment) {
 			return nil
 		}
 		if err != nil {
 			return err
 		}
-		estado, err := traspasoTx(ctx, tx, scope)
+		estado, err := traspasoConFechaTx(ctx, tx, scope, updatedAt)
 		if err != nil {
 			return err
 		}

@@ -54,6 +54,7 @@ func ownedRenameStore(t *testing.T, h *pgtest.Harness, id string) *store.Store {
 }
 
 func TestOrgRenameRetainsOriginalIdentityAndReservesBothSlugs(t *testing.T) {
+	t.Parallel()
 	h, st, org := renameIntentFixture(t)
 	ctx := t.Context()
 	id := uuid.NewString()
@@ -122,6 +123,7 @@ func TestOrgRenameRetainsOriginalIdentityAndReservesBothSlugs(t *testing.T) {
 }
 
 func TestOrgRenameTargetReservationRejectsOlderSnapshot(t *testing.T) {
+	t.Parallel()
 	h, _, _ := renameIntentFixture(t)
 	ctx := t.Context()
 	id := uuid.NewString()
@@ -149,6 +151,7 @@ func TestOrgRenameTargetReservationRejectsOlderSnapshot(t *testing.T) {
 }
 
 func TestOrgRenameIdentityOutcomeWaitsForCommitOrRollback(t *testing.T) {
+	t.Parallel()
 	for _, commit := range []bool{false, true} {
 		t.Run(map[bool]string{false: "rollback", true: "commit"}[commit], func(t *testing.T) {
 			h, _, _ := renameIntentFixture(t)
@@ -207,6 +210,7 @@ func TestOrgRenameIdentityOutcomeWaitsForCommitOrRollback(t *testing.T) {
 }
 
 func TestOrgSlugClaimSurvivesDisposableOrganizationRemoval(t *testing.T) {
+	t.Parallel()
 	h, _, _ := renameIntentFixture(t)
 	ctx := t.Context()
 	id := uuid.NewString()

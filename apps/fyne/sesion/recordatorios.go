@@ -105,7 +105,7 @@ func (s *Suite) seguirRecordatorios(r *recordatorios) {
 		habia = habia || e.Dentro()
 		// Sin haber llegado a ver a nadie, «fuera» puede ser que iOS la lanzó con el teléfono
 		// bloqueado o que falta el Touch ID: eso no es haber salido.
-		fuera := !e.Dentro() && (habia || (!s.ilegibleAlAbrir && !ajustes.Leer().Bloqueo))
+		fuera := !e.Dentro() && (habia || (!s.fueIlegibleAlAbrir() && !ajustes.Leer().Bloqueo))
 		mu.Unlock()
 		if fuera {
 			go r.vaciar()

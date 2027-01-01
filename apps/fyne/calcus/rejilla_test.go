@@ -79,6 +79,14 @@ func guarda(t *testing.T, img image.Image) {
 	t.Logf("captura escrita en %s", destino)
 }
 
+func guardaLienzo(t *testing.T, c fyne.Canvas) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA") == "" {
+		return
+	}
+	guarda(t, c.Capture())
+}
+
 // TestLaCuadriculaCaeDondeLaWebLaPinta es el guardián de geometría: la línea que
 // separa dos columnas tiene que estar en el ÚLTIMO píxel de la celda —`border-r` con
 // `box-sizing: border-box`— y no en el primero de la siguiente.

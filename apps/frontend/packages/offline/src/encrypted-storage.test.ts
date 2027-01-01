@@ -233,3 +233,37 @@ test('encrypted metadata pages preserve exclusive cursors and fence late epochs'
   };
   await expect(own.listIDPage(2, 'a/')).rejects.toThrow('encrypted_offline_unavailable');
 });
+
+test('readMany batches reads, caches the root key per instance, and zeroes bytes on close', async () => {
+  const f = memory();
+  const own = f.create();
+  const a = new TextEncoder().encode('alpha');
+  const b = new TextEncoder().encode('beta');
+  await own.write('a', a);
+  await own.write('b', b);
+
+  let keyReads = 0;
+  let batchCalls = 0;
+  const origRead = f.port.read;
+  f.port.read = async <T>(owner: string, namespace: string, id: string): Promise<T | null> => {
+    if (namespace === 'local-crypto-key-v1') keyReads++;
+    return origRead<T>(owner, namespace, id);
+  };
+  f.port.readMany = async <T>(owner: string, namespace: string, ids: readonly string[]) => {
+    batchCalls++;
+    return Promise.all(ids.map((id) => origRead<T>(owner, namespace, id)));
+  };
+
+  const reader = f.create();
+  const got = await reader.readMany(['a', 'missing', 'b']);
+  expect(got).toEqual([a, null, b]);
+  expect(keyReads).toBe(1);
+  expect(batchCalls).toBe(1);
+
+  // Subsequent reads reuse the cached non-extractable root key on this instance.
+  expect(await reader.read('a')).toEqual(a);
+  expect(keyReads).toBe(1);
+
+  reader.close();
+  await expect(reader.readMany(['a'])).rejects.toThrow('encrypted_offline_unavailable');
+});

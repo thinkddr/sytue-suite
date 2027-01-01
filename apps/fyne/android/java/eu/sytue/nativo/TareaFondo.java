@@ -8,14 +8,17 @@ import android.app.job.JobInfo;
 import android.app.job.JobParameters;
 import android.app.job.JobScheduler;
 import android.app.job.JobService;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.PersistableBundle;
 import android.provider.MediaStore;
 import android.util.Log;
 import java.util.TimeZone;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * La tarea en segundo plano de una app con la app cerrada (apps/fyne/sesion,
@@ -45,6 +48,11 @@ public final class TareaFondo extends JobService {
 
     /** La entrada de Go (fondo_android.go): devuelve un RefrescoReglas.SIN_CAMBIOS…APLAZADO. */
     static native int ejecutar(Context ctx, String paquete, String producto, String zona, int desfase);
+
+    /** Cancela el contexto de la ronda de Go en curso cuando Android llama a onStopJob. */
+    static native void cancelar();
+
+    private volatile AtomicBoolean enCurso;
 
     /**
      * Encola los dos trabajos con la red pedida (o los quita). Lo recuerda en sus
@@ -104,6 +112,33 @@ public final class TareaFondo extends JobService {
         }
     }
 
+    /**
+     * Reprograma los trabajos con las preferencias guardadas (al arrancar el teléfono o al
+     * actualizar la app, cuando Android descarta los disparadores de MediaStore).
+     */
+    public static void reprogramar(Context ctx) {
+        SharedPreferences p = ctx.getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE);
+        String producto = p.getString(PRODUCTO, "");
+        if (!p.getBoolean(ACTIVA, false) || producto.isEmpty()) {
+            return;
+        }
+        programar(ctx, producto, true, p.getBoolean(CON_DATOS, false));
+    }
+
+    /**
+     * Receptor del sistema: vuelve a armar el disparador de fotos nuevas de MediaStore al
+     * encender el teléfono o al actualizar la app, sin necesidad de abrir la app.
+     */
+    public static final class Reinicio extends BroadcastReceiver {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            if (context == null || intent == null || !TareaReglas.esAccionReinicio(intent.getAction())) {
+                return;
+            }
+            reprogramar(context.getApplicationContext());
+        }
+    }
+
     @Override
     public boolean onStartJob(JobParameters params) {
         SharedPreferences p = getSharedPreferences(PREFERENCIAS, Context.MODE_PRIVATE);
@@ -116,10 +151,15 @@ public final class TareaFondo extends JobService {
         boolean porContenido = params.getJobId() == CONTENIDO;
         KeyguardManager pantalla = getSystemService(KeyguardManager.class);
         boolean correr = TareaReglas.correr(pantalla == null || pantalla.isDeviceLocked());
+        AtomicBoolean detenido = new AtomicBoolean(false);
+        enCurso = detenido;
         // Fuera del hilo principal: la ronda de Go puede tardar hasta su plazo (9 min).
         Context app = getApplicationContext();
         new Thread(() -> {
             int resultado = correr ? ejecutarEnGo(app, producto) : RefrescoReglas.APLAZADO;
+            if (detenido.get()) {
+                return;
+            }
             boolean otraVez = TareaReglas.reintentar(resultado, porContenido);
             jobFinished(params, otraVez);
             // Después de acabar, y no antes: encolar un trabajo con el mismo id que el que
@@ -134,9 +174,21 @@ public final class TareaFondo extends JobService {
 
     @Override
     public boolean onStopJob(JobParameters params) {
-        // Android lo corta (se fue la Wi-Fi, sin tiempo): que lo vuelva a intentar. La
-        // ronda de Go sigue hasta su plazo y su jobFinished ya no cuenta.
+        // Android lo corta (se fue la Wi-Fi, sin tiempo): cancelar el contexto de Go para
+        // soltar el cerrojo de la ronda y el testigo cuanto antes, y pedir reintento.
+        AtomicBoolean actual = enCurso;
+        if (actual != null) {
+            actual.set(true);
+        }
+        cancelarEnGo();
         return true;
+    }
+
+    private static void cancelarEnGo() {
+        try {
+            cancelar();
+        } catch (Exception | LinkageError ignored) { // biblioteca aún no cargada
+        }
     }
 
     private static int ejecutarEnGo(Context app, String producto) {

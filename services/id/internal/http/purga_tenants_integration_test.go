@@ -211,6 +211,7 @@ func abrirUna(db pg.Database) abridorDeBases {
 }
 
 func TestPurgaPorServicio(t *testing.T) {
+	t.Parallel()
 	for _, svc := range merge.Services {
 		if _, ok := esquemasPurga[svc]; !ok {
 			t.Errorf("%s está en merge.Services y no en esquemasPurga: nadie ha visto su purga", svc)
@@ -500,6 +501,7 @@ func (a *almacenAnotado) BorrarClave(_ context.Context, k string) error {
 // existe en el despliegue, una que falla y una que termina; el siguiente
 // intento solo toca lo pendiente.
 func TestPurgarTenantRecorreTodasLasBasesYSeCierra(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	h := pgtest.New(t, esquemasPurga["hub"].fsys, esquemasPurga["hub"].dir)
 	caida := true

@@ -121,6 +121,36 @@ type resultadoTrabajoBroker struct {
 	Ajenos    []desechoAjeno
 }
 
+// estadoTrabajoAndroid decide si el trabajo privado está disponible y si lo lleva el
+// intermediario de Android. Con la sesión compartida desactivada en el catálogo
+// (`runtime_enabled: false`), cada app corre con su propia sesión y sus propios ficheros
+// en su sandbox: ninguna otra app comparte esa sesión, así que el testigo y los cerrojos
+// locales son la autoridad (disponible=true, broker=false). Con la sesión compartida
+// encendida (o si no se puede consultar el catálogo), el trabajo exige protocolo v1 del
+// intermediario y nunca cae a ficheros locales: un intermediario viejo (versión 0) o un
+// error cierran en falso.
+func estadoTrabajoAndroid(habilitada func() (bool, error), capacidad func() (int, error)) (disponible, broker bool, err error) {
+	activa, err := habilitada()
+	if err != nil {
+		return false, true, errors.Join(ErrProtocoloTrabajoSesion, err)
+	}
+	if !activa {
+		return true, false, nil
+	}
+	version, err := capacidad()
+	if err != nil {
+		return false, true, errors.Join(ErrProtocoloTrabajoSesion, err)
+	}
+	switch version {
+	case 0:
+		return false, true, nil
+	case 1:
+		return true, true, nil
+	default:
+		return false, true, ErrProtocoloTrabajoSesion
+	}
+}
+
 // This client carries only opaque witnesses and local work metadata. Its Android
 // transport authenticates the elected broker; errors never authorize a file fallback.
 type clienteTrabajoBroker struct {

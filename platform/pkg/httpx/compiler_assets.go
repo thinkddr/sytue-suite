@@ -172,6 +172,13 @@ func serveCompilerManifest(w http.ResponseWriter, r *http.Request, module string
 		http.Error(w, "client core unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	etag := strconv.Quote(wasm.digest + "." + runtime.digest)
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "no-cache")
+	if etagMatches(r.Header.Get("If-None-Match"), etag) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
 	JSON(w, r, http.StatusOK, map[string]any{"version": 1, "module_id": module, "wasm_sha256": wasm.digest, "runtime_sha256": runtime.digest})
 }
 
@@ -198,15 +205,33 @@ func serveCompilerFile(w http.ResponseWriter, r *http.Request, files map[string]
 			w.Header().Set("Content-Encoding", encoding)
 		}
 	}
-	w.Header().Set("Content-Type", file.mime)
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	w.Header().Set("ETag", strconv.Quote(etag))
+	quoted := strconv.Quote(etag)
+	w.Header().Set("ETag", quoted)
 	if wanted != "" {
 		w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	} else {
 		w.Header().Set("Cache-Control", "no-cache")
 	}
+	if etagMatches(r.Header.Get("If-None-Match"), quoted) {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", file.mime)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	_, _ = w.Write(body)
+}
+
+func etagMatches(header, quoted string) bool {
+	if header == "" {
+		return false
+	}
+	for item := range strings.SplitSeq(header, ",") {
+		tag := strings.TrimSpace(item)
+		if tag == "*" || tag == quoted || strings.TrimPrefix(tag, "W/") == quoted {
+			return true
+		}
+	}
+	return false
 }
 
 // negotiateCompilerEncoding elige, de las variantes disponibles, la de mayor

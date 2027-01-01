@@ -23,13 +23,28 @@ type servidorContado struct {
 
 	mu      sync.Mutex // una página se abre con varias lecturas a la vez
 	paginas []string
+	minSeqs []int64
 	sueltos int
 }
 
 func (s *servidorContado) PQVaultRecords(ctx context.Context, scope storage.Scope, vault, cursor string, limit int) (api.PQVaultRecordPage, error) {
 	s.mu.Lock()
 	s.paginas = append(s.paginas, cursor)
+	s.minSeqs = append(s.minSeqs, 0)
 	s.mu.Unlock()
+	return s.Server.PQVaultRecords(ctx, scope, vault, cursor, limit)
+}
+
+func (s *servidorContado) PQVaultRecordsRange(ctx context.Context, scope storage.Scope, vault, cursor string, minSeq int64, limit int) (api.PQVaultRecordPage, error) {
+	s.mu.Lock()
+	s.paginas = append(s.paginas, cursor)
+	s.minSeqs = append(s.minSeqs, minSeq)
+	s.mu.Unlock()
+	if ranged, ok := s.Server.(interface {
+		PQVaultRecordsRange(context.Context, storage.Scope, string, string, int64, int) (api.PQVaultRecordPage, error)
+	}); ok {
+		return ranged.PQVaultRecordsRange(ctx, scope, vault, cursor, minSeq, limit)
+	}
 	return s.Server.PQVaultRecords(ctx, scope, vault, cursor, limit)
 }
 
@@ -99,6 +114,7 @@ func recorrer(t *testing.T, vault *Vault, limite int) []string {
 // operación, y la bóveda lo pedía al servidor y lo descifraba cada vez. Lo ya visto no
 // cambia nunca: el segundo recorrido cuesta una petición (la cabeza).
 func TestElSegundoRecorridoSoloPideLaCabeza(t *testing.T) {
+	t.Parallel()
 	vault, servidor, _ := abrirContada(t)
 	publicar(t, vault, 0, 250)
 	servidor.paginas, servidor.sueltos = nil, 0
@@ -119,6 +135,7 @@ func TestElSegundoRecorridoSoloPideLaCabeza(t *testing.T) {
 }
 
 func TestLoPublicadoDespuesEntraPorArribaConUnaPeticion(t *testing.T) {
+	t.Parallel()
 	vault, servidor, _ := abrirContada(t)
 	publicar(t, vault, 0, 120)
 	recorrer(t, vault, 100)
@@ -135,6 +152,7 @@ func TestLoPublicadoDespuesEntraPorArribaConUnaPeticion(t *testing.T) {
 
 // Las páginas que sirve el espejo son las del servidor: mismo corte y mismo cursor.
 func TestElEspejoSirveLasMismasPaginasQueElServidor(t *testing.T) {
+	t.Parallel()
 	vault, _, cfg := abrirContada(t)
 	publicar(t, vault, 0, 45)
 	// Otra bóveda abierta sobre el mismo servidor, sin espejo que valga: la referencia.
@@ -166,6 +184,7 @@ func TestElEspejoSirveLasMismasPaginasQueElServidor(t *testing.T) {
 }
 
 func TestUnRegistroYaVistoSeLeeSinIrAlServidor(t *testing.T) {
+	t.Parallel()
 	vault, servidor, _ := abrirContada(t)
 	refs := publicar(t, vault, 0, 30)
 	recorrer(t, vault, 100)
@@ -190,6 +209,7 @@ func TestUnRegistroYaVistoSeLeeSinIrAlServidor(t *testing.T) {
 // Publicar sigue releyendo del servidor lo aceptado (es su comprobación), y lo releído
 // no se descifra otra vez al recorrer.
 func TestPublicarSigueComprobandoContraElServidor(t *testing.T) {
+	t.Parallel()
 	vault, servidor, _ := abrirContada(t)
 	recorrer(t, vault, 100)
 	servidor.paginas, servidor.sueltos = nil, 0
@@ -207,6 +227,7 @@ func TestPublicarSigueComprobandoContraElServidor(t *testing.T) {
 }
 
 func TestCerradaNoSirveNadaDelEspejo(t *testing.T) {
+	t.Parallel()
 	vault, _, _ := abrirContada(t)
 	refs := publicar(t, vault, 0, 3)
 	recorrer(t, vault, 100)
@@ -226,6 +247,7 @@ func TestCerradaNoSirveNadaDelEspejo(t *testing.T) {
 
 // Un límite o un cursor que el espejo no entiende van tal cual al servidor.
 func TestUnLimiteFueraDeRangoLoDecideElServidor(t *testing.T) {
+	t.Parallel()
 	vault, servidor, _ := abrirContada(t)
 	publicar(t, vault, 0, 3)
 	servidor.paginas = nil
@@ -265,6 +287,7 @@ func retenido(vault *Vault) (indices, sueltos int) {
 // (Drive en iOS, v4.0.12). Vista en rojo guardándolo todo: 1,2 MB retenidos donde
 // caben 2 KB de índices.
 func TestElEspejoSoloGuardaLosIndices(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	// Otra bóveda publica: la que recorre no tiene nada de esto recién leído.
 	escritora, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
@@ -338,6 +361,7 @@ func TestElEspejoSoloGuardaLosIndices(t *testing.T) {
 // Lo leído suelto se recuerda con tope de BYTES: leer las miniaturas de una carpeta
 // grande no puede acabar con todas en memoria. Vista en rojo sin el tope de bytes.
 func TestLoLeidoSueltoTieneTopeDeBytes(t *testing.T) {
+	t.Parallel()
 	vault, _, _ := abrirContada(t)
 	grande := []byte(`{"miniatura":"` + strings.Repeat("x", 28<<10) + `"}`)
 	// Más de lo que cabe: 400 × 28 KiB son 11 MiB.
@@ -364,6 +388,7 @@ func TestLoLeidoSueltoTieneTopeDeBytes(t *testing.T) {
 // se recuerda: es lo que la app lee justo después de recorrer, y sin esto cada uno era
 // una petición. Con tope: pasado, lo siguiente se pide al servidor como siempre.
 func TestLoPequenoSeLeeSinRedYConTope(t *testing.T) {
+	t.Parallel()
 	_, cfg := newFake(t, testScope)
 	escritora, err := Open(t.Context(), withKey(cfg, unlockKey(1)))
 	if err != nil {

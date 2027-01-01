@@ -70,6 +70,7 @@ func pagesIWA(t *testing.T, iwa []byte) []byte {
 }
 
 func TestPagesIWAConvierteElTexto(t *testing.T) {
+	t.Parallel()
 	texto := "Título\nHola 😀 negrita y cursiva otra línea\n￼\nfin\x05"
 	// Posiciones en unidades UTF-16: el emoji ocupa dos.
 	pos := func(sub string) uint64 {
@@ -129,6 +130,7 @@ func TestPagesIWAConvierteElTexto(t *testing.T) {
 // El fichero de Tika: el mismo documento que testPages.pages, guardado en el formato de
 // 2013. Entra su texto y su tabla anclada, sin aviso de conversión parcial.
 func TestPagesIWADeTika(t *testing.T) {
+	t.Parallel()
 	res, err := ImportLocalized("nuevo.pages", leerIWork(t, "testPages2013.pages"), false, "en")
 	if err != nil {
 		t.Fatal(err)
@@ -144,6 +146,7 @@ func TestPagesIWADeTika(t *testing.T) {
 }
 
 func TestPagesIWAConvierteListasYTablas(t *testing.T) {
+	t.Parallel()
 	texto := "Punto 1\nSubpunto 1.1\nPaso A\n\uFFFC\nDespues"
 	pos := func(sub string) uint64 { return uint64(strings.Index(texto, sub)) }
 	objs := append([]objPrueba{
@@ -186,6 +189,7 @@ func TestPagesIWAConvierteListasYTablas(t *testing.T) {
 
 // El marco roto o fuera de los topes no es un error ni un documento vacío: es el aviso.
 func TestMarcoIWARotoAbreElAviso(t *testing.T) {
+	t.Parallel()
 	bueno := iwaDe(1<<16, objPrueba{1, tipoIWAPages, pbR(4, 10)}, objPrueba{10, tipoIWAAlmacen, pbS(3, "hola")})
 	if res, err := Import("a.pages", pagesIWA(t, bueno)); err != nil || !strings.HasPrefix(res.Content, "<p>hola</p>") {
 		t.Fatalf("el bueno no se convierte: %v %.200s", err, res.Content)
@@ -212,6 +216,7 @@ func TestMarcoIWARotoAbreElAviso(t *testing.T) {
 
 // En el formato de 2018 los .iwa van en un Index.zip dentro del paquete.
 func TestPagesIWAEnIndexZip(t *testing.T) {
+	t.Parallel()
 	iwa := iwaDe(1<<16, objPrueba{1, tipoIWAPages, pbR(4, 10)}, objPrueba{10, tipoIWAAlmacen, pbS(3, "dentro")})
 	paquete := zipDe(t, map[string][]byte{
 		"Informe.pages/Index.zip": zipDe(t, map[string][]byte{"Index/Document.iwa": iwa}),
@@ -228,6 +233,7 @@ func TestPagesIWAEnIndexZip(t *testing.T) {
 // El tope de lo descomprimido se mira en la cabecera de cada bloque, antes de
 // descomprimirlo, y cuenta lo que ya llevan los bloques anteriores.
 func TestDescomprimirIWARespetaElTope(t *testing.T) {
+	t.Parallel()
 	iwa := iwaDe(600, objPrueba{1, tipoIWAPages, make([]byte, 1000)})
 	plano, err := descomprimirIWA(iwa, 1<<20)
 	if err != nil {
@@ -239,6 +245,7 @@ func TestDescomprimirIWARespetaElTope(t *testing.T) {
 }
 
 func TestPagesIWAConvierteImagenesYComentarios(t *testing.T) {
+	t.Parallel()
 	texto := "Antes texto marcado después\n\uFFFC\nFin"
 	pos := func(sub string) uint64 {
 		i := strings.Index(texto, sub)

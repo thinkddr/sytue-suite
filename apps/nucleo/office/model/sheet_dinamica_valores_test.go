@@ -43,6 +43,7 @@ func deValores(t *testing.T, modelo, filas, valores string) {
 }
 
 func TestLosValoresDeLaDinamicaVanAExcelYVuelven(t *testing.T) {
+	t.Parallel()
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", libroDeValores))
 	if err != nil {
 		t.Fatal(err)
@@ -88,6 +89,7 @@ func TestLosValoresDeLaDinamicaVanAExcelYVuelven(t *testing.T) {
 }
 
 func TestLosValoresDeLaDinamicaVanAOdsYVuelven(t *testing.T) {
+	t.Parallel()
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", stateWithContent(t, "doc:sheet", libroDeValores), nil)
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +124,7 @@ func TestLosValoresDeLaDinamicaVanAOdsYVuelven(t *testing.T) {
 
 // TestCadaFiltroPorValorVaYVuelve: los catorce, por su condición de Excel.
 func TestCadaFiltroPorValorVaYVuelve(t *testing.T) {
+	t.Parallel()
 	ops := slices.AppendSeq(slices.Collect(maps.Keys(filtrosTopXlsx)), maps.Keys(filtrosValorXlsx))
 	if len(ops) != 14 {
 		t.Fatalf("hay %d filtros y no 14", len(ops))
@@ -149,6 +152,7 @@ func TestCadaFiltroPorValorVaYVuelve(t *testing.T) {
 // TestLoQueNoExisteNoRompeElFichero: una base fuera de la tabla, un elemento que ya no está, y un
 // orden y un filtro por un valor que se cae con su columna salen sin citar nada que no exista.
 func TestLoQueNoExisteNoRompeElFichero(t *testing.T) {
+	t.Parallel()
 	libro := strings.NewReplacer(
 		`"base":{"field":0,"item":"Sur"}`, `"base":{"field":0,"item":"Oeste"}`,
 		`"base":{"field":1}`, `"base":{"field":3}`,

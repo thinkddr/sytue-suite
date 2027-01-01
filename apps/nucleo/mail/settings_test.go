@@ -15,6 +15,7 @@ import (
 )
 
 func TestPrivateMailSettingsMaterializeAuthenticatedArchiveWithoutChangingV2Receipt(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -62,6 +63,7 @@ func TestPrivateMailSettingsMaterializeAuthenticatedArchiveWithoutChangingV2Rece
 }
 
 func TestPrivateMailSettingsCRUDPreservesJSONAndRejectsStaleWriters(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	for _, seed := range []struct {
@@ -149,6 +151,7 @@ func TestPrivateMailSettingsCRUDPreservesJSONAndRejectsStaleWriters(t *testing.T
 }
 
 func TestPrivateMailFilterCreateRetriesAcceptedLostACKWithAssignedID(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	f.crypto.loseIndex = true
@@ -172,6 +175,7 @@ func TestPrivateMailFilterCreateRetriesAcceptedLostACKWithAssignedID(t *testing.
 }
 
 func TestPrivateMailSettingsUpgradeRetriesAcceptedLostACKWithoutReimport(t *testing.T) {
+	t.Parallel()
 	f := setupImport(t)
 	if err := f.repo.ImportRetainedSource(t.Context(), f.source); err != nil {
 		t.Fatal(err)
@@ -221,6 +225,7 @@ func TestPrivateMailSettingsUpgradeRetriesAcceptedLostACKWithoutReimport(t *test
 // Dos dispositivos que cambian a la vez la misma regla: queda la de uno de los dos, entera, y
 // se puede seguir cambiando. Hasta el 2026-12-24 ninguna regla se listaba nunca más.
 func TestReglaCambiadaEnDosDispositivos(t *testing.T) {
+	t.Parallel()
 	f := setup(t, true)
 	f.open(t)
 	first := f.crypto.seed(t, "filter", "conflict", api.MailFilter{ID: "conflict", MatchFrom: "first", MarkRead: true})

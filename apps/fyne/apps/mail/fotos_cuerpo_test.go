@@ -99,3 +99,32 @@ func TestUnaImagenQueNoCabeNoSeDescomprime(t *testing.T) {
 		t.Errorf("sale %v y ha pedido %d MB", im != nil, mb)
 	}
 }
+
+// TestInlineNoRasterYCIDNoInline vigila la paridad con `cid.ts`:
+//   - en solo texto, un SVG/HEIC/TIFF marcado `inline` no se quita de los adjuntos (no se pinta en línea);
+//   - en HTML, una parte citada por `cid:` no se duplica en adjuntos aunque no lleve `Content-Disposition: inline`.
+func TestInlineNoRasterYCIDNoInline(t *testing.T) {
+	c := Cuerpo{
+		Texto:       "Hola",
+		TextoPropio: true,
+		Adjuntos: []eml.Adjunto{
+			{Nombre: "foto.png", Tipo: "image/png; name=foto.png", Inline: true, Datos: unPNG(t, 4, 4)},
+			{Nombre: "logo.svg", Tipo: "image/svg+xml", Inline: true, Datos: []byte("<svg/>")},
+			{Nombre: "foto.heic", Tipo: "image/heic", Inline: true, Datos: []byte("heic")},
+			{Nombre: "scan.tiff", Tipo: "image/tiff", Inline: true, Datos: []byte("tiff")},
+		},
+	}
+	vistos := adjuntosVistos(c, true)
+	if len(vistos) != 3 || vistos[0].Nombre != "logo.svg" || vistos[1].Nombre != "foto.heic" || vistos[2].Nombre != "scan.tiff" {
+		t.Fatalf("adjuntosVistos en solo texto = %+v; esperaba conservar SVG, HEIC y TIFF", vistos)
+	}
+
+	adjHTML := []eml.Adjunto{
+		{Nombre: "cabecera.png", Tipo: "image/png", CID: "<banner@sytue>", Inline: false, Datos: []byte("png")},
+		{Nombre: "factura.pdf", Tipo: "application/pdf", Datos: []byte("pdf")},
+	}
+	visHTML := VisiblesEnHTML(adjHTML, `<p><img src="cid:banner@sytue"></p>`)
+	if len(visHTML) != 1 || visHTML[0].Nombre != "factura.pdf" || visHTML[0].Indice != 1 {
+		t.Fatalf("VisiblesEnHTML duplicó parte cid: sin inline: %+v", visHTML)
+	}
+}

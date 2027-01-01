@@ -21,6 +21,7 @@ apps:
     extensions: [gnome]
     plugs:
       - network
+      - network-bind
       - opengl
       - password-manager-service
       - home
@@ -40,6 +41,7 @@ parts:
       src=sytue-notes; [ -d "$src" ] || src=.
       install -Dm755 "$src"/bin/sytue-notes "$CRAFT_PART_INSTALL/bin/sytue-notes"
       install -Dm644 "$src"/share/applications/eu.sytue.notes.desktop "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.notes.desktop"
+      sed -i 's|^Exec=sytue-notes|Exec=sytue-notepads|' "$CRAFT_PART_INSTALL/usr/share/applications/eu.sytue.notes.desktop"
       install -Dm644 "$src"/share/icons/hicolor/512x512/apps/eu.sytue.notes.png "$CRAFT_PART_INSTALL/usr/share/icons/hicolor/512x512/apps/eu.sytue.notes.png"
       install -Dm644 "$src"/share/metainfo/eu.sytue.notes.metainfo.xml "$CRAFT_PART_INSTALL/usr/share/metainfo/eu.sytue.notes.metainfo.xml"
       craftctl set version="__SYTUE_VERSION__"

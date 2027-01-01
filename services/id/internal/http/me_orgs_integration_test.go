@@ -68,6 +68,7 @@ func (l *liveServer) refreshVivo(t *testing.T, rtID string) bool {
 // nueva. Antes solo podía administrar la vieja —donde no es nadie— y la consola
 // le respondía 403 para siempre.
 func TestCambiarDeOrganizacionActiva(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	vieja, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "vieja", Name: "Vieja"})
@@ -151,6 +152,7 @@ func TestCambiarDeOrganizacionActiva(t *testing.T) {
 // tenant cortado por impago o por incidente, que es justo lo que ese estado
 // existe para impedir. El login ya lo comprueba en createSession.
 func TestNoSePuedeActivarUnaOrganizacionSuspendida(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	activa, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "activa", Name: "Activa"})

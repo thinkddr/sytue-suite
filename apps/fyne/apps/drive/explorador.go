@@ -1032,7 +1032,7 @@ func (e *Explorador) prepararFilas(conCasilla bool, lineas int, v tema.Variante)
 	// El `widget.List` separa sus filas con el relleno del TEMA —7 px con el de la
 	// suite, y también con HideSeparators—: 35.000 px de desvío en 5.000 filas.
 	// Con esto van pegadas, que es lo que hace la web.
-	e.filasObj = ui.RefrescarAlTirar(container.NewThemeOverride(e.filas, ui.TemaDeLista{}), &e.Refresco)
+	e.filasObj = ui.RefrescarAlTirar(ui.ConFilasGestos(container.NewThemeOverride(e.filas, ui.TemaDeLista{}), e.reservaFilas), &e.Refresco)
 	e.filasCasilla, e.filasLineas, e.filasTramos = conCasilla, lineas, conTramos
 }
 
@@ -2208,9 +2208,20 @@ func (a *filaTactilDrive) Tapped(e *fyne.PointEvent) {
 }
 
 func (a *filaTactilDrive) TappedSecondary(*fyne.PointEvent) {
+	if a.fila.ConCasilla && a.fila.AlMarcar != nil {
+		a.fila.AlMarcar()
+		return
+	}
 	if a.fila.AlMenu != nil && a.zonaMas != nil {
 		a.fila.AlMenu(a.zonaMas)
 	}
+}
+
+func (a *filaTactilDrive) MantenerDisponible() bool {
+	if a.fila.ConCasilla && a.fila.AlMarcar != nil {
+		return true
+	}
+	return a.fila.AlMenu != nil && a.zonaMas != nil
 }
 
 func (a *filaTactilDrive) MouseIn(e *desktop.MouseEvent) {

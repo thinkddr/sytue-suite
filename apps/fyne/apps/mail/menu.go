@@ -706,7 +706,7 @@ func (m *Menu) medidor() fyne.CanvasObject {
 	med.Nota = m.CuotaNota
 	med.SobreCromo = true
 	margen := ui.Margen{Izq: tema.Espacio(1), Der: tema.Espacio(1)} // `px-1`
-	if m.AlVerLoQueOcupa == nil {
+	if m.AlVerLoQueOcupa == nil || m.SinConexion {
 		return container.New(margen, med)
 	}
 	margen.Arr, margen.Abj = tema.Espacio(1), tema.Espacio(1) // y el `py-1` del que se pulsa

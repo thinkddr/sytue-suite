@@ -92,6 +92,7 @@ func seccionesDeVector(d xdoc) []vectorDeUna {
 }
 
 func TestLasHojasDeUnDocumento(t *testing.T) {
+	t.Parallel()
 	for _, c := range leerVectoresHojas(t).Casos {
 		t.Run(c.Nombre, func(t *testing.T) {
 			if got := seccionesDeVector(parseHTMLDoc(c.HTML, true)); !reflect.DeepEqual(got, c.Secciones) {
@@ -105,6 +106,7 @@ func TestLasHojasDeUnDocumento(t *testing.T) {
 
 // Quien no lee por páginas ve el texto con un encabezado y un pie, y ni rastro de las marcas.
 func TestLasHojasEnLoQueNoVaPorPaginas(t *testing.T) {
+	t.Parallel()
 	h := `<div data-sytue-page data-width="794" data-height="1123" data-margins="96 96 96 96"></div>` +
 		`<div data-doc-header data-first-page-different>Acta</div><div data-doc-header="first">Portada</div><div data-doc-header="even">Pares</div><div data-doc-footer>Pie</div>` +
 		`<p>uno</p><div data-sytue-hoja="impar" data-width="1123" data-height="794" data-margins="96 96 96 96" data-desde="5" contenteditable="false"></div>` +
@@ -147,6 +149,7 @@ func TestLasHojasEnLoQueNoVaPorPaginas(t *testing.T) {
 
 // Lo que no cabe se corta entre bloques, y nunca justo detrás de una marca ni de sus encabezados.
 func TestNoSeCortaDetrasDeUnaMarca(t *testing.T) {
+	t.Parallel()
 	uno, marca := `<p>uno</p>`, hojaDePrueba(saltoPagina, "")
 	encabezado, dos := regionHTML(clEncabezado, varPrimera, false, "E")+regionHTML(clPie, varNormal, false, "P"), `<p>dos</p>`
 	todo := regionHTML(clPie, varNormal, false, "antes") + uno + marca + encabezado + dos
@@ -162,6 +165,7 @@ func TestNoSeCortaDetrasDeUnaMarca(t *testing.T) {
 
 // El saneado deja pasar la marca, su numeración y las variantes de las regiones.
 func TestElSaneadoDejaLasHojas(t *testing.T) {
+	t.Parallel()
 	for _, c := range leerVectoresHojas(t).Casos {
 		if got := seccionesDeVector(parseHTMLDoc(SanearContenido("doc:html", c.HTML), true)); !reflect.DeepEqual(got, c.Secciones) {
 			t.Errorf("%s: al sanearlo cambian sus secciones", c.Nombre)

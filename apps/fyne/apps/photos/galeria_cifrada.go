@@ -918,7 +918,11 @@ func SeccionAlbumesCifrados(v Vista, d DatosAlbumesCifrados) fyne.CanvasObject {
 			bloques = append(bloques, ui.Bloque{Obj: filaDeBusqueda(v, d.Buscador, selectorOrdenFotos(v, d.Orden, d.AlOrdenar)), Margen: tema.Espacio(3)})
 		}
 		if d.Teselas.EnSeleccion {
-			bloques = append(bloques, ui.Bloque{Obj: barraSeleccion(v, d.Teselas), Margen: tema.Espacio(3)})
+			barra := barraSeleccion(v, d.Teselas)
+			if d.Teselas.AlBarra != nil {
+				d.Teselas.AlBarra(barra)
+			}
+			bloques = append(bloques, ui.Bloque{Obj: barra, Margen: tema.Espacio(3)})
 		}
 		switch {
 		case len(d.Fotos) == 0 && d.Buscado != "" && d.Todas > 0:
@@ -1029,6 +1033,7 @@ func (a *App) seccionAlbumesCifrados(texto string) fyne.CanvasObject {
 		if d.Teselas.EnSeleccion {
 			d.Teselas.Lote = a.loteDelAlbumCifrado(d.Fotos)
 		}
+		a.recoger(&d.Teselas)
 	}
 	return SeccionAlbumesCifrados(a.v, d)
 }

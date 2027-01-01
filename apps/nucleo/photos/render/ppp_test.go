@@ -15,6 +15,7 @@ import (
 
 // VISTO EN ROJO (2026-12-29) sin escribirlos al exportar, y sin quitar los que ya había en un PNG.
 func TestLosPuntosPorPulgadaVanEnElFichero(t *testing.T) {
+	t.Parallel()
 	raw := enPNG(t, lisa(20, 10, 200, 100, 50, 255))
 	exporta := func(formato string, ppp float64) []byte {
 		var out bytes.Buffer

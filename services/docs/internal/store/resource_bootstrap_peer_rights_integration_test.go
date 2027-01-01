@@ -34,6 +34,7 @@ func originalPeerMember(current resource.VerifiedSession, role string, actions [
 // These are normal-RLS ORIGINAL Docs rows. The peer's real enrollment cannot
 // replace its role, promote a reader or supply collective ID membership.
 func TestOfficeResourcePeerRightsUseOriginalRoleLiveACLAndNoCollectiveClaims(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)
@@ -180,6 +181,7 @@ func TestOfficeResourcePeerRightsUseOriginalRoleLiveACLAndNoCollectiveClaims(t *
 // A correctly signed COMPLETE manifest with a live viewer still cannot replace
 // the original role/actions. PRE denial must happen before B's registry lookup.
 func TestOfficeResourcePeerOperationRejectsSignedRoleAndActionPromotion(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)
@@ -303,6 +305,7 @@ func TestOfficeResourcePeerOperationRejectsSignedRoleAndActionPromotion(t *testi
 // Expiry needs no mutation/version bump. An actual redeemed link can become
 // invalid across the HTTP boundary while SourceSeq/ACLVersion remain unchanged.
 func TestOfficeResourcePeerOperationRechecksRedeemedLinkExpiryAtPost(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	f := resourcetest.New(t, true)

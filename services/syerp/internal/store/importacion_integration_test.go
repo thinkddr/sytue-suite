@@ -20,6 +20,7 @@ import (
 // revertir deshace tanto lo creado como lo actualizado, y —la que de verdad
 // importa— que NO pisa lo que alguien tocó después.
 func TestImportacionSeSimulaYSeRevierte(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -139,6 +140,7 @@ func TestImportacionSeSimulaYSeRevierte(t *testing.T) {
 // por etiqueta (sin distinguir mayúsculas ni tildes) y por referencia (ref),
 // devuelve el más antiguo si hay varios, ignora borrados y no casa cadena vacía.
 func TestBuscarPorEtiquetaYRef(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

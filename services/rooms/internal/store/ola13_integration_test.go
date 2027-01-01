@@ -27,6 +27,7 @@ import (
 // 'mentions' no silencia, 'none' deriva Muted, ListChannels lo refleja, y el `muted`
 // legado se traduce a notify_level='none'.
 func TestChannelNotifyLevelDerivesMuted(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -75,6 +76,7 @@ func TestChannelNotifyLevelDerivesMuted(t *testing.T) {
 // TestNotifyPrefsRoundTrip verifica el round-trip de las preferencias por usuario y su
 // aislamiento por tenant (RLS).
 func TestNotifyPrefsRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -122,6 +124,7 @@ func mustList(ctx context.Context, t *testing.T, st *store.Store, teamID uuid.UU
 // TestNotifyPauseRoundTrip: «Pausar avisos» se guarda aparte de las palabras clave
 // —guardarlas no la borra y la devuelve— y nil la quita.
 func TestNotifyPauseRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

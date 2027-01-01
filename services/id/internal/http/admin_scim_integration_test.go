@@ -19,6 +19,7 @@ import (
 )
 
 func TestSCIMStatusSoloEnLaOrganizacionDelToken(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 
 	// La organización a la que apunta el token SCIM del despliegue.

@@ -20,16 +20,20 @@ import (
 
 const cadaRecordar = 15 * time.Minute
 
-func recordar(ctx context.Context, l *local.App, repo *privateNotes.Repository) {
+func recordar(ctx context.Context, l *local.App, repo *privateNotes.Repository) func() {
 	programar := func() {
+		if ctx.Err() != nil {
+			return
+		}
 		lista, err := avisosDeNotas(ctx, repo)
 		if err == nil {
 			err = l.Recordar("notes", lista)
 		}
-		if err != nil {
+		if err != nil && ctx.Err() == nil {
 			slog.Warn("notes: no se pudieron programar los recordatorios", "error", err)
 		}
 	}
+	despertar := make(chan struct{}, 1)
 	go func() {
 		programar()
 		t := time.NewTicker(cadaRecordar)
@@ -38,11 +42,19 @@ func recordar(ctx context.Context, l *local.App, repo *privateNotes.Repository) 
 			select {
 			case <-ctx.Done():
 				return
+			case <-despertar:
+				programar()
 			case <-t.C:
 				programar()
 			}
 		}
 	}()
+	return func() {
+		select {
+		case despertar <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func avisosDeNotas(ctx context.Context, repo *privateNotes.Repository) ([]avisos.Aviso, error) {

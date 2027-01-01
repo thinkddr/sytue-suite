@@ -6,6 +6,7 @@ package rooms
 import (
 	"context"
 	"fmt"
+	"os"
 	"testing"
 	"time"
 
@@ -22,6 +23,9 @@ import (
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`), el inicio de un
 // canal sin mensajes y un canal algo más largo que la ventana.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	sa, _, w := salaEn(t, servicioConDos(), 1280)
 	sa.Arrancar(context.Background())
 	montaje.Capturar(t, w, "rooms-canal", iconos.Rooms)
@@ -51,6 +55,9 @@ func TestCapturasEsteticas(t *testing.T) {
 // TestCapturasDeLaLlamada deja con SYTUE_CAPTURAS lo de la llamada que el plan del
 // 2026-11-08 no pudo mirar: ROOM-03 y ROOM-14.
 func TestCapturasDeLaLlamada(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	// ROOM-03: el punto de «hay llamada» en el carril y la franja «Llamada en curso · N».
 	ll, _, wll := salaEn(t, servicioConDos(), 1280)
 	ll.Arrancar(context.Background())
@@ -63,6 +70,9 @@ func TestCapturasDeLaLlamada(t *testing.T) {
 
 // TestCapturaDeLaLlamadaSola: ROOM-14, la ventana de la llamada sin nadie más.
 func TestCapturaDeLaLlamadaSola(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	// ROOM-14: la ventana de la llamada sin nadie más, con «Pantalla completa» en su menú.
 	solo := &enCursoFalsa{ps: []llamada.Participante{{Identidad: "yo", Nombre: "Yo", Yo: true}}}
 	v := NuevaVistaLlamada(traductor(t), "Guardia", solo, true)

@@ -119,7 +119,7 @@ func TestElPanelDeAccesibilidad(t *testing.T) {
 				w.Resize(fyne.NewSize(390, 788))
 			}
 			ctx.AbrirPanel(editor.PanelAccesibilidad)
-			guarda(t, map[bool]string{false: "diapos-accesibilidad.png", true: "diapos-accesibilidad-movil.png"}[telefono], w.Canvas().Capture())
+			guardaLienzo(t, map[bool]string{false: "diapos-accesibilidad.png", true: "diapos-accesibilidad-movil.png"}[telefono], w.Canvas())
 			var textos []string
 			for _, o := range buscar[fyne.CanvasObject](w.Content()) {
 				if a, ok := o.(fyne.Accessible); ok && a.AccessibilityRole() == fyne.AccessibleRoleButton && strings.HasPrefix(a.AccessibilityLabel(), "Diapositiva 2: ") {
@@ -182,7 +182,7 @@ func TestLoDelPatronSeRevisaUnaVezYLlevaAlPatron(t *testing.T) {
 	ctx.Paneles = panelesDe(e, nil)
 	ctx.Panel = editor.PanelAccesibilidad
 	ctx.Refrescar()
-	guarda(t, "diapos-accesibilidad-patron.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-accesibilidad-patron.png", w.Canvas())
 	if !slices.ContainsFunc(buscar[*editor.BotonPanel](w.Canvas().Content()), func(b *editor.BotonPanel) bool {
 		return strings.HasSuffix(b.AccessibilityLabel(), "(Disposición Portada: Marcador)")
 	}) {

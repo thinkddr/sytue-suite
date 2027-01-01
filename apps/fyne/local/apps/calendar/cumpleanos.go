@@ -42,7 +42,8 @@ type conCumpleanos struct {
 	titulo func(nombre string, edad int) string // el título de cada uno
 	// cuentas, si no es nil, sincroniza los calendarios de una cuenta externa: su
 	// «Actualizar ahora» (el de los de solo lectura) sincroniza la cuenta.
-	cuentas *sincronia
+	cuentas    *sincronia
+	alEscribir func()
 
 	mu      sync.Mutex
 	leidos  time.Time
@@ -128,7 +129,11 @@ func (c *conCumpleanos) GetEvent(ctx context.Context, id string) (api.Event, err
 			continue
 		}
 		hoy := time.Now().UTC()
-		ev := c.evento(b, 0, time.Date(hoy.Year(), b.Mes, b.Dia, 0, 0, 0, 0, time.UTC))
+		dia := b.Dia
+		if b.Mes == time.February && dia == 29 && !bisiesto(hoy.Year()) {
+			dia = 28
+		}
+		ev := c.evento(b, 0, time.Date(hoy.Year(), b.Mes, dia, 0, 0, 0, 0, time.UTC))
 		ninguno := []int{}
 		ev.Reminders = &ninguno
 		return ev, nil
@@ -156,6 +161,9 @@ func (c *conCumpleanos) CreateEvent(ctx context.Context, cal string, in api.Even
 	if err == nil {
 		c.cuentas.marcarReunion(ctx, ev)
 		c.cuentas.trasEscribir(cal)
+		if c.alEscribir != nil {
+			c.alEscribir()
+		}
 	}
 	return ev, err
 }
@@ -171,6 +179,9 @@ func (c *conCumpleanos) UpdateEvent(ctx context.Context, id string, in api.Event
 	if err == nil {
 		c.cuentas.marcarReunion(ctx, ev)
 		c.cuentas.trasEscribir(cmpOr(ev.CalendarID, cal))
+		if c.alEscribir != nil {
+			c.alEscribir()
+		}
 	}
 	return ev, err
 }
@@ -189,6 +200,9 @@ func (c *conCumpleanos) DeleteEvent(ctx context.Context, id string) error {
 	err := c.Repository.DeleteEvent(ctx, id)
 	if err == nil {
 		c.cuentas.trasEscribir(cal)
+		if c.alEscribir != nil {
+			c.alEscribir()
+		}
 	}
 	return err
 }

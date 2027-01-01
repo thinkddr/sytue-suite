@@ -1108,7 +1108,7 @@ export function MessageList({
                         <div
                           key={`grp:${grupo}:${index}`}
                           role="presentation"
-                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none max-md:hidden"
+                          class="sytue-mail-date-group text-text-subtle px-4 pt-3 pb-1 text-[11px] font-semibold tracking-[0.06em] uppercase select-none"
                         >
                           {t(ROTULO_GRUPO[grupo])}
                         </div>
@@ -1189,7 +1189,7 @@ export function MessageList({
                               <span class="group/avatar relative flex h-8 w-8 shrink-0 items-center justify-center pointer-coarse:-m-1.5 pointer-coarse:h-11 pointer-coarse:w-11">
                                 <span
                                   class={cx(
-                                    'ring-border-subtle inline-flex rounded-full ring-1 transition-opacity duration-150',
+                                    'inline-flex transition-opacity duration-150',
                                     marcada || selectionActive
                                       ? 'opacity-0'
                                       : 'group-focus-within/avatar:opacity-0 group-hover/avatar:opacity-0',

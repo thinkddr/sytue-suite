@@ -158,6 +158,12 @@ public final class CarretePrueba {
             comprobar("Pictures/Sytue Photos".equals(fila.get("relative_path")) && Integer.valueOf(0).equals(fila.get("is_pending"))
                     && "foto.jpg".equals(fila.get("_display_name")), "la fila guardada: " + fila);
             comprobar(new String(ctx.resolver.contenido.get(tabla + "/" + id), StandardCharsets.UTF_8).equals("jpeg"), "los bytes guardados");
+            String idVid = Carrete.guardar(ctx, f.getPath(), "clip.mp4", "video/mp4");
+            String tablaVid = "content://media/external_primary/video/media";
+            comprobar(!idVid.isEmpty(), "guardar vídeo devuelve el id");
+            Map<String, Object> filaVid = ctx.resolver.tablas.get(tablaVid).get(0);
+            comprobar("Movies/Sytue Photos".equals(filaVid.get("relative_path")) && "clip.mp4".equals(filaVid.get("_display_name")),
+                    "el vídeo va a Movies/Sytue Photos: " + filaVid);
             Build.VERSION.SDK_INT = 28;
             comprobar(Carrete.guardar(ctx, f.getPath(), "foto.jpg", "image/jpeg").isEmpty(), "antes de la 29, a descargas");
         } finally {

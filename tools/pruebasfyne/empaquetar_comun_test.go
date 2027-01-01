@@ -392,6 +392,7 @@ func empaquetarPlistDe(t *testing.T, env []string, args ...string) (map[string]a
 // vacía (`x=()`) solo se expande como `${x[@]+"${x[@]}"}`, o con su tamaño comprobado
 // antes (`"${#x[@]}" -gt 0`).
 func TestEmpaquetarSinListasVaciasQueBash32NoExpande(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	acciones, _ := filepath.Glob(empaquetarUnir(d.raiz, ".github/actions/toolchain/*.sh"))
 	ficheros := append([]string{

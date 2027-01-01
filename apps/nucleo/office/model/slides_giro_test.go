@@ -51,6 +51,7 @@ func comprobarGiros(t *testing.T, ext string, cajas []slideBox) {
 }
 
 func TestElGiroDeLasCajasVaYVuelveEnPptx(t *testing.T) {
+	t.Parallel()
 	data, _, _, err := Export(KindPresentation, "Giro", stateWithContent(t, "doc:slides", modeloGirado), FormatOOXML)
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,7 @@ func TestElGiroDeLasCajasVaYVuelveEnPptx(t *testing.T) {
 }
 
 func TestElGiroDeLasCajasVaYVuelveEnOdp(t *testing.T) {
+	t.Parallel()
 	c := zipParts(t, exportarOdp(t, modeloGirado))["content.xml"]
 	if n := strings.Count(c, `draw:transform="rotate (`); n != 2 {
 		t.Errorf("draw:transform = %d, quiero 2", n)
@@ -77,6 +79,7 @@ func TestElGiroDeLasCajasVaYVuelveEnOdp(t *testing.T) {
 // izquierda ya girada. Un cuadrado de 2 cm en (4, 4) girado 90° a la derecha: su esquina
 // superior izquierda acaba arriba a la derecha, en (6, 4), y θ = 3π/2.
 func TestLeerTransformODPDeLibreOffice(t *testing.T) {
+	t.Parallel()
 	var b slideBox
 	leerTransformODP(&b, "rotate (4.71238898038469) translate (6cm 4cm)", 2, 2, 20, 10)
 	if math.Abs(b.Rot-90) > 1e-6 || math.Abs(b.X-20) > 1e-3 || math.Abs(b.Y-40) > 1e-3 {
@@ -91,6 +94,7 @@ func TestLeerTransformODPDeLibreOffice(t *testing.T) {
 }
 
 func TestGiroDML(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		in   string
 		want float64

@@ -26,6 +26,7 @@ import (
 )
 
 func TestDraftsUpsertByScope(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -97,6 +98,7 @@ func TestDraftsUpsertByScope(t *testing.T) {
 // La verja: un borrador no es un almacén libre indexado por un canal ajeno. Sin
 // membresía en un canal privado, escribirlo se deniega igual que leerlo.
 func TestDraftRequiresChannelAccess(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -111,6 +113,7 @@ func TestDraftRequiresChannelAccess(t *testing.T) {
 
 // RLS: el borrador de una organización no existe para otra.
 func TestDraftsTenantIsolation(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctxA, ctxB := tenantCtx("acme"), tenantCtx("otra")

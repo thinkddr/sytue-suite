@@ -21,6 +21,7 @@ import (
 )
 
 func TestMatrixStorageCutoverSurvivesRestartAndNeverReopensLegacy(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -153,6 +154,7 @@ func TestMatrixStorageCutoverSurvivesRestartAndNeverReopensLegacy(t *testing.T) 
 }
 
 func TestMatrixStorageCutoverEmptySourceCannotCreateNewLegacyRoom(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

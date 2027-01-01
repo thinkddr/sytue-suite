@@ -119,7 +119,7 @@ func fallaElAlmanaque(l *local.App, w fyne.Window, err error) {
 // montar pone los calendarios abiertos en la ventana: la pantalla compartida de Calendar
 // con lo que esta edición le añade.
 func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *privateCalendar.Repository) error {
-	ctx := context.Background()
+	ctx, cancelar := context.WithCancel(context.Background())
 	// Contestar invitaciones con el correo del perfil; suscribirse con la red que pide
 	// la persona.
 	repo.Correo = l.Espacio.Perfil.Correo
@@ -139,6 +139,7 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 	}
 	facade, err := api.NewCalendars("", nil, nil).WithPrivateData(datos)
 	if err != nil {
+		cancelar()
 		return err
 	}
 
@@ -166,6 +167,9 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 		if err == nil && r.Fallidos > 0 {
 			err = errNoImportado
 		}
+		if err == nil && datos.alEscribir != nil {
+			datos.alEscribir()
+		}
 		return r.Omitidos > 0, err
 	}
 	// IA: frase → propuesta de evento, con la IA que la persona haya configurado (A-09).
@@ -175,7 +179,11 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 	c.AbrirEnlace = func(enlace string) { _ = api.AbrirFuera(a, enlace) }
 
 	l.AlAbrirFichero(func(ctx context.Context, ap api.Apertura) error {
-		return importar(ctx, l, repo, c, w, ap)
+		err := importar(ctx, l, repo, c, w, ap)
+		if err == nil && datos.alEscribir != nil {
+			datos.alEscribir()
+		}
+		return err
 	}, func(err error) {
 		local.Info(w, texto(l, "ics.titulo"), texto(l, "ics.fallo"))
 	})
@@ -198,10 +206,13 @@ func montar(a fyne.App, l *local.App, w fyne.Window, t *i18n.Translator, repo *p
 			c.Atajo(r)
 		}
 	})
+	// l.Cerrar corre LIFO: cancelar antes de repo.Close para parar avisos y sincronización.
 	l.AlCerrar(c.Cerrar)
+	l.AlCerrar(cancelar)
 	c.Arrancar()
 	// Recordatorios en el sistema (§5.12), y el evento de un aviso pulsado o del Hub.
-	recordar(ctx, l, repo)
+	despertar := recordar(ctx, l, repo)
+	datos.alEscribir = despertar
 	l.Widget(t, facade)
 	l.AlAbrirElemento(irAlEvento(ctx, repo, func(d time.Time) {
 		if p.AlElegirDia != nil {

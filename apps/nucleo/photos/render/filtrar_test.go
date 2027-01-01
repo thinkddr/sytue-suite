@@ -50,6 +50,7 @@ func pintorDe(t *testing.T, m *image.NRGBA) *pintor {
 // VISTO EN ROJO (2026-12-28): sin `domain.PasoCampo` en hayQueMiren, el desenfoque de una capa
 // recortada a una forma pequeña se calculaba sobre el trozo, como si fuera la foto entera.
 func TestLosQueMiranAlrededorPidenLaImagenEntera(t *testing.T) {
+	t.Parallel()
 	q := pintorDe(t, lisa(40, 30, 0, 0, 0, 255))
 	for tipo, p := range lasNuevas(t) {
 		if tipo == domain.PasoLUT || tipo == domain.PasoTexto || tipo == domain.PasoGrupo {
@@ -67,6 +68,7 @@ func TestLosQueMiranAlrededorPidenLaImagenEntera(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): con el radio de la mediana en píxeles fijos.
 func TestLaCopiaReducidaSaleComoLaGrande(t *testing.T) {
+	t.Parallel()
 	const veces, w, h = 4, 160, 120
 	grande := image.NewNRGBA(image.Rect(0, 0, veces*w, veces*h))
 	for y := range veces * h {
@@ -154,6 +156,7 @@ func iguales(t *testing.T, que string, hay, quiero *image.NRGBA, margen int) {
 // VISTO EN ROJO (2026-12-28): sin rehacer en medianaDeFranja el trozo que se ha quedado atrás,
 // y con el tramo de extremoDeLinea en 2r.
 func TestLosRapidosDanLoQueLosDeLibro(t *testing.T) {
+	t.Parallel()
 	todo := func(int, int) bool { return true }
 	for _, medida := range []image.Point{{37, 90}, {5, 7}, {1, 20}} {
 		m := alAzar(medida.X, medida.Y, 1)
@@ -177,6 +180,7 @@ func TestLosRapidosDanLoQueLosDeLibro(t *testing.T) {
 }
 
 func TestElMaximoRedondoEsUnOctogono(t *testing.T) {
+	t.Parallel()
 	m := lisa(41, 41, 0, 0, 0, 255)
 	m.Pix[m.PixOffset(20, 20)] = 255
 	const r = 10
@@ -194,6 +198,7 @@ func TestElMaximoRedondoEsUnOctogono(t *testing.T) {
 }
 
 func TestAlisarNoCruzaLosBordes(t *testing.T) {
+	t.Parallel()
 	m := alAzar(120, 80, 2)
 	for o := 0; o < len(m.Pix); o += 4 {
 		base := 60
@@ -234,6 +239,7 @@ func sinRuidoEnElAzul(m *image.NRGBA) {
 }
 
 func TestElPolvoSeVaYLoDemasSeQueda(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(200, 120)
 	sinRuidoEnElAzul(m)
 	limpia := copia(m)
@@ -259,6 +265,7 @@ func TestElPolvoSeVaYLoDemasSeQueda(t *testing.T) {
 }
 
 func TestElDesenfoqueVaPorZonas(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(720, 480)
 	sinRuidoEnElAzul(m)
 	desenfocada := func(radio float64) *image.NRGBA {
@@ -284,6 +291,7 @@ func TestElDesenfoqueVaPorZonas(t *testing.T) {
 }
 
 func TestLosQueMuevenLosPixeles(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(120, 80)
 	sinRuidoEnElAzul(m)
 	con := func(tipo string, v numeros, texto string) *image.NRGBA {
@@ -361,6 +369,7 @@ func TestLosQueMuevenLosPixeles(t *testing.T) {
 }
 
 func TestElColorPorFormula(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(60, 40)
 	ceros := numeros{"p1": 0.25, "p2": 0, "p3": 0}
 	hay := pintadaEn(t, m, domain.Paso{Tipo: domain.PasoProcedural, Params: ceros, Texto: "g = r\nb = p1"})
@@ -372,6 +381,7 @@ func TestElColorPorFormula(t *testing.T) {
 }
 
 func TestLosAjustesQueSoloMiranSuPixel(t *testing.T) {
+	t.Parallel()
 	uno := func(tipo string, v numeros, r, g, b uint8) [4]int {
 		return colorEn(pintadaEn(t, lisa(8, 8, r, g, b, 255), domain.Paso{Tipo: tipo, Params: v}), 4, 4)
 	}
@@ -400,6 +410,7 @@ func TestLosAjustesQueSoloMiranSuPixel(t *testing.T) {
 }
 
 func TestLasSombrasYLasLucesCadaUnaPorSuLado(t *testing.T) {
+	t.Parallel()
 	m := lisa(200, 100, 40, 40, 40, 255)
 	for y := range 100 {
 		for x := 100; x < 200; x++ {
@@ -421,6 +432,7 @@ func TestLasSombrasYLasLucesCadaUnaPorSuLado(t *testing.T) {
 }
 
 func TestElPapelDeUnRecorteSeVa(t *testing.T) {
+	t.Parallel()
 	con := func(modo float64, r, g, b, a uint8) [4]int {
 		return colorEn(pintadaEn(t, lisa(8, 8, r, g, b, a), domain.Paso{Tipo: domain.PasoTransparencia, Params: numeros{"modo": modo}}), 4, 4)
 	}
@@ -444,6 +456,7 @@ func TestElPapelDeUnRecorteSeVa(t *testing.T) {
 }
 
 func TestVolverADibujar(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(160, 120)
 	media := func(m *image.NRGBA) (s float64) {
 		for o := 0; o < len(m.Pix); o += 4 {
@@ -513,6 +526,7 @@ func TestVolverADibujar(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): con el seno cambiado de signo, la trama se dobla en vez de irse.
 func TestLaTramaSeVa(t *testing.T) {
+	t.Parallel()
 	const w, h = 256, 192
 	limpia := lisa(w, h, 120, 120, 120, 255)
 	for y := range h {
@@ -545,6 +559,7 @@ func TestLaTramaSeVa(t *testing.T) {
 }
 
 func TestLasLineasDeUnVideoSeRehacen(t *testing.T) {
+	t.Parallel()
 	m := lisa(20, 21, 100, 100, 100, 255)
 	for y := 1; y < 21; y += 2 {
 		for x := range 20 {
@@ -558,6 +573,7 @@ func TestLasLineasDeUnVideoSeRehacen(t *testing.T) {
 }
 
 func TestLaMatrizDejaUnColorLisoComoEstaba(t *testing.T) {
+	t.Parallel()
 	nitida := []float64{0, -1, 0, -1, 5, -1, 0, -1, 0}
 	paso := domain.Paso{Tipo: domain.PasoMatriz, Params: numeros{"tamanyo": 0, "constante": 0}, Puntos: nitida}
 	iguales(t, "lisa", pintadaEn(t, lisa(20, 20, 90, 140, 30, 255), paso), lisa(20, 20, 90, 140, 30, 255), 0)
@@ -573,6 +589,7 @@ func TestLaMatrizDejaUnColorLisoComoEstaba(t *testing.T) {
 }
 
 func TestLasNubesNoDependenDeLaFoto(t *testing.T) {
+	t.Parallel()
 	nubes := func(semilla float64) domain.Paso {
 		return domain.Paso{Tipo: domain.PasoNubes, Params: numeros{
 			"tamanyo": 0.3, "octavas": 3, "persistencia": 0.5, "semilla": semilla, "r0": 0.2, "g0": 0, "b0": 0, "r1": 0.8, "g1": 0, "b1": 1,
@@ -594,6 +611,7 @@ func TestLasNubesNoDependenDeLaFoto(t *testing.T) {
 }
 
 func TestLoQueSeAnyadioALosDeAntes(t *testing.T) {
+	t.Parallel()
 	m := fotoDePrueba(120, 80)
 	media := colorMedio(m)
 	hay := pintadaEn(t, m, domain.Paso{Tipo: domain.PasoDesenfoque, Params: numeros{"radio": 0, "modo": 2}})
@@ -660,6 +678,7 @@ func TestLoQueSeAnyadioALosDeAntes(t *testing.T) {
 // VISTO EN ROJO (2026-12-28): sin pesar cada muestra por su opacidad, al difundir y al pasar a
 // polares asomaba el rojo de debajo del hueco.
 func TestLosFiltrosConTransparencia(t *testing.T) {
+	t.Parallel()
 	m := lisa(120, 80, 40, 90, 40, 255)
 	for y := range 80 {
 		for x := range 50 {

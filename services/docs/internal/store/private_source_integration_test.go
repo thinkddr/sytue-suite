@@ -45,6 +45,7 @@ func officeBlocked(err error) bool {
 }
 
 func TestOfficePrivateSourceRetainsThreeProductsACLHistoryAndOriginalBytes(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -196,6 +197,7 @@ func TestOfficePrivateSourceRetainsThreeProductsACLHistoryAndOriginalBytes(t *te
 }
 
 func TestOfficePrivateSourceRejectsDamagedObjectWithoutFreezing(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -235,6 +237,7 @@ func TestOfficePrivateSourceRejectsDamagedObjectWithoutFreezing(t *testing.T) {
 }
 
 func TestOfficeLegacyEffectCreatesCommittedFenceBeforeNestedSQL(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 3*time.Second)
@@ -264,6 +267,7 @@ func TestOfficeLegacyEffectCreatesCommittedFenceBeforeNestedSQL(t *testing.T) {
 }
 
 func TestOfficePrivateSourceRejectsUnknownContentRelationWithoutFreezing(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -295,6 +299,7 @@ func TestOfficePrivateSourceRejectsUnknownContentRelationWithoutFreezing(t *test
 }
 
 func TestOfficeLegacyEffectPinsRoutingAcrossConcurrentOwnerTransfer(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -323,6 +328,7 @@ func TestOfficeLegacyEffectPinsRoutingAcrossConcurrentOwnerTransfer(t *testing.T
 }
 
 func TestOfficePrivateSourceReportsOwnViewsOnSharedDocuments(t *testing.T) {
+	t.Parallel()
 	h := harnessComoEnProduccion(t)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

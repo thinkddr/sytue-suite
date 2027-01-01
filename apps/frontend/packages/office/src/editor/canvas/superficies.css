@@ -119,7 +119,8 @@
   background: none;
   box-shadow: none;
 }
-.sytue-copia[class~='cursor-text'] {
+.sytue-copia[class~='cursor-text'],
+.sytue-copia a[href] {
   pointer-events: auto;
 }
 .sytue-copia > :is([data-doc-header], [data-doc-footer]) {

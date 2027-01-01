@@ -97,7 +97,7 @@ func main() {
 			}
 		},
 	}
-	s.AlAbrirURL(enlaces.recibir)
+	s.AlAbrirURL(func(u *url.URL) { fyne.Do(func() { enlaces.recibir(u) }) })
 	// Lo que cambia en otro aparato, o lo cambia otra persona, sale solo (actualizar.go).
 	s.AlCambiarDatos("calendar", func() {
 		if current != nil {
@@ -207,10 +207,11 @@ func main() {
 			return mount(cuenta, api.NewCalendars(s.URL("calendar"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
 	})
+	barra := ui.NuevaBarraSuite(t, s, iconos.Calendar)
 	if err != nil {
-		w.SetContent(ui.NuevoVacioError(t.T("matrix.failed", nil), ""))
+		w.SetContent(barra.Montar(ui.NuevoVacioError(t.T("matrix.failed", nil), "")))
+		barra.PonerMenu(w, "calendar", t)
 	} else {
-		barra := ui.NuevaBarraSuite(t, s, iconos.Calendar)
 		w.SetContent(barra.Montar(private.Objeto()))
 		barra.PonerMenu(w, "calendar", t)
 		// Sin vista montada (la bóveda cerrada) «?» es de la suite (`ui.RanuraDeRunas`).

@@ -22,6 +22,7 @@ const (
 // La declaración autorizada vive en los Info.plist canónicos. La ruta manual la
 // copia al artefacto, antes de firmarlo, sin cambiar sus otros metadatos o derechos.
 func TestEmpaquetarElCifradoCanonicoLlegaAlPlistDeTienda(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	texto := guiontest.Leer(t, d.guion)
 	llamada := `copiar_cifrado_apple "$FYNE/xcode/Info-$plataforma.plist" "$plist"`
@@ -105,6 +106,7 @@ func empaquetarIgualJSONMapa(a, b map[string]any) bool { return empaquetarMismoJ
 // rojo editando calcus/tienda.entitlements, borrando la carpeta de una app, añadiendo una
 // carpeta sobrante y quitando el bit de ejecución.
 func TestEmpaquetarProyectoDeXcodeVersionado(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	if r := guiontest.Ejecutar(t, guiontest.Opciones{Dir: d.raiz}, "go", "run", "./tools/generar-xcode", "--comprobar"); r.Codigo != 0 ||
 		!strings.HasPrefix(r.Salida, "ok - Sytue.xcodeproj es el de las ") {
@@ -130,6 +132,7 @@ func empaquetarGit(t *testing.T, args ...string) string {
 // 3.12.2: hay también una RC en HEAD y una versión mayor en OTRA rama. No basta con
 // escoger el tag más reciente de origin, ni con escribir 0.0.0 cuando describe falla.
 func TestEmpaquetarVersionDeXcodeCloud(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	fix := empaquetarUnir(t.TempDir(), "xcode-version")
 	fuente := empaquetarUnir(fix, "fuente")
@@ -212,6 +215,7 @@ func TestEmpaquetarVersionDeXcodeCloud(t *testing.T) {
 // Regresión real de Apple (90592): TRUE sin código archiva, pero no se puede subir.
 // Se prueba EL post-clone contra plists temporales; ningún código de prueba llega a Apple.
 func TestEmpaquetarExportacionEnElPostClone(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	xcode := empaquetarUnir(d.fyne, "xcode")
 	guion := empaquetarUnir(xcode, "ci_scripts/ci_post_clone.sh")

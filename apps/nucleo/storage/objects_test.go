@@ -30,6 +30,7 @@ func catalogEntry(id, revision, state string, parents ...Reference) RecordEntry 
 }
 
 func TestCatalogKeepsConcurrentEditAndDeleteUntilExplicitMerge(t *testing.T) {
+	t.Parallel()
 	root := catalogEntry("root", "r0", "live")
 	left := catalogEntry("left", "r1", "live", root.Reference)
 	right := catalogEntry("right", "r2", "deleted", root.Reference)
@@ -55,6 +56,7 @@ func TestCatalogKeepsConcurrentEditAndDeleteUntilExplicitMerge(t *testing.T) {
 }
 
 func TestCatalogIncompleteAndHostileHistoryNeverBecomesAnEmptySuccess(t *testing.T) {
+	t.Parallel()
 	root := catalogEntry("root", "r0", "live")
 	child := catalogEntry("child", "r1", "live", root.Reference)
 	if heads, err := CatalogHeads(catalogScope, []RecordEntry{child}); !errors.Is(err, ErrIncompleteCatalog) || heads != nil {
@@ -93,6 +95,7 @@ func TestCatalogIncompleteAndHostileHistoryNeverBecomesAnEmptySuccess(t *testing
 }
 
 func TestCatalogLongRevisionChainUsesBoundedCallStack(t *testing.T) {
+	t.Parallel()
 	entries := make([]RecordEntry, 1, 10000)
 	entries[0] = catalogEntry("0", "r0", "live")
 	for i := 1; i < 10000; i++ {
@@ -105,6 +108,7 @@ func TestCatalogLongRevisionChainUsesBoundedCallStack(t *testing.T) {
 }
 
 func TestCatalogMaximumFieldsFitPrivateRecordWithoutTruncation(t *testing.T) {
+	t.Parallel()
 	scope := Scope{Tenant: strings.Repeat("t", 63), Subject: strings.Repeat("s", 255), Product: "calendar"}
 	entry := catalogEntry("head", strings.Repeat("r", 128), "live")
 	entry.Record.Scope = scope
@@ -132,6 +136,7 @@ func TestCatalogMaximumFieldsFitPrivateRecordWithoutTruncation(t *testing.T) {
 }
 
 func TestPrivateObjectCommitExactReadbackPreservesMetadataAndParents(t *testing.T) {
+	t.Parallel()
 	original := ObjectCommit{Kind: ObjectKind, State: "live", Metadata: []byte(`{"integer":900719925474099312345}`), Content: &ContentPointer{Kind: "record", RevisionID: "content", Reference: Reference{RoomID: "!private:test", EventID: "$content"}}, Parents: []Reference{{RoomID: "!private:test", EventID: "$first"}, {RoomID: "!private:test", EventID: "$second"}}}
 	if !original.MatchesExact(original) {
 		t.Fatal("exact commit rejected")

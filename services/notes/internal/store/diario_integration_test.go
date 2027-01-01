@@ -19,6 +19,7 @@ import (
 )
 
 func TestDiarioConcurrenciaYAislamiento(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -62,6 +63,7 @@ func TestDiarioConcurrenciaYAislamiento(t *testing.T) {
 }
 
 func TestDiarioTrasladaPendientesSinDuplicarNiAmpliarPrivacidad(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -161,6 +163,7 @@ func TestDiarioTrasladaPendientesSinDuplicarNiAmpliarPrivacidad(t *testing.T) {
 }
 
 func TestDiasDelDiarioCuentasNotasYEsteDia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

@@ -27,6 +27,7 @@ import (
 // Drive no (la persona sigue viva y puede volver). La persona, que ya no es de
 // acme pero sí de beta, recibe el aviso en la campana de beta.
 func TestSoltarDeAdministracion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	bases := l.conBasesDeFuentes(t)

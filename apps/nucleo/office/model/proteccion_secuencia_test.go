@@ -108,6 +108,7 @@ func (q *simQ) aplica(quien Subject, dueno bool, ops ...Op) error {
 func (q *simQ) texto2() string { return q.est.Secuencia.PlainText() }
 
 func TestSecuenciaPorCaracterContraLasSecciones(t *testing.T) {
+	t.Parallel()
 	ana, otra, luis := Subject{Sub: "ana"}, Subject{Sub: "otra"}, Subject{Sub: "luis"}
 	base := doc("firmas v1", "100", "intro")
 
@@ -196,6 +197,7 @@ func TestSecuenciaPorCaracterContraLasSecciones(t *testing.T) {
 
 // Lo aceptado se acumula en la copia: la siguiente comprobación parte de lo vigente.
 func TestSecuenciaLaCopiaSigueAlDocumento(t *testing.T) {
+	t.Parallel()
 	q := nuevaSimQ(t, doc("firmas v1", "100", "intro"))
 	ana, otra := Subject{Sub: "ana"}, Subject{Sub: "otra"}
 	ops, _ := q.texto("ana", q.punto("firmas v1", 8), " y v2")
@@ -218,6 +220,7 @@ func TestSecuenciaLaCopiaSigueAlDocumento(t *testing.T) {
 }
 
 func TestSecuenciaSinCopiaSePideAlServicio(t *testing.T) {
+	t.Parallel()
 	q := nuevaSimQ(t, doc("firmas v1", "100", "intro"))
 	q.est.Secuencia = nil // el propietario añadió las secciones y la copia aún no existe
 	otra := Subject{Sub: "otra"}
@@ -238,6 +241,7 @@ func TestSecuenciaSinCopiaSePideAlServicio(t *testing.T) {
 // Un documento heredado (secuencia vacía, texto en el registro): sembrar la secuencia con
 // el mismo texto es lo normal; sembrarla con una sección cambiada no.
 func TestSecuenciaSembrarUnDocumentoHeredado(t *testing.T) {
+	t.Parallel()
 	base := doc("firmas v1", "100", "intro")
 	otra := Subject{Sub: "otra"}
 	for _, c := range []struct {
@@ -263,6 +267,7 @@ func TestSecuenciaSembrarUnDocumentoHeredado(t *testing.T) {
 // Sin secciones no se guarda ni se valida nada: el coste solo lo pagan los documentos que
 // las tienen.
 func TestSecuenciaSinSeccionesNoCuestaNada(t *testing.T) {
+	t.Parallel()
 	q := nuevaSimQ(t, "<p>hola</p>")
 	if q.est.Secuencia != nil || q.est.Modelo != "" {
 		t.Fatal("un documento sin secciones guardó una copia")
@@ -276,6 +281,7 @@ func TestSecuenciaSinSeccionesNoCuestaNada(t *testing.T) {
 
 // Quitar las secciones (solo el propietario) descarta la copia.
 func TestSecuenciaSeDescartaAlQuitarLasSecciones(t *testing.T) {
+	t.Parallel()
 	q := nuevaSimQ(t, doc("firmas v1", "100", "intro"))
 	op := q.html("<p>sin secciones</p>")
 	res, err := AplicarSecciones(q.est, []Op{op}, true, Subject{Sub: "owner"})
@@ -290,6 +296,7 @@ func TestSecuenciaSeDescartaAlQuitarLasSecciones(t *testing.T) {
 // AplicarSecuencia es Apply con un índice: mismo resultado en cualquier mezcla de lotes,
 // con duplicados, borrados de elementos aún no vistos y ciclos.
 func TestAplicarSecuenciaEquivaleAApply(t *testing.T) {
+	t.Parallel()
 	rng := rand.New(rand.NewSource(7))
 	actores := []string{"a", "b", "c"}
 	for ronda := range 200 {

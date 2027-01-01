@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/url"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -1416,8 +1417,12 @@ func (a *App) guardarDescarga(nombre string, contenido []byte) error {
 		return a.Descargas(nombre, contenido)
 	}
 	carpeta, err := ficheros.Carpeta()
-	if err == nil {
-		_, err = ficheros.Guardar(carpeta, nombre, bytes.NewReader(contenido))
+	if err != nil {
+		return err
+	}
+	ruta, err := ficheros.Guardar(carpeta, nombre, bytes.NewReader(contenido))
+	if err == nil && (runtime.GOOS == "ios" || runtime.GOOS == "android") {
+		_ = ficheros.Revelar(ruta)
 	}
 	return err
 }

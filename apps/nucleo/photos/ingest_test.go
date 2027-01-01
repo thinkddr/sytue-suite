@@ -62,6 +62,7 @@ func ingestFixtureRow(t *testing.T, scope storage.Scope, origin ingestOrigin, fi
 }
 
 func TestIngestIntentBuildsAValidAssetRow(t *testing.T) {
+	t.Parallel()
 	scope := ingestFixtureScope()
 	taken := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)
 	lat, lon := 41.64, -0.88
@@ -85,6 +86,7 @@ func TestIngestIntentBuildsAValidAssetRow(t *testing.T) {
 }
 
 func TestIngestDimensionsOnlyAcceptsWhatRenderReopens(t *testing.T) {
+	t.Parallel()
 	picture := image.NewRGBA(image.Rect(0, 0, 32, 16))
 	for i := range picture.Pix {
 		picture.Pix[i] = byte(i)
@@ -103,6 +105,7 @@ func TestIngestDimensionsOnlyAcceptsWhatRenderReopens(t *testing.T) {
 }
 
 func TestIngestedOriginalDecodesItsLinkAndIntent(t *testing.T) {
+	t.Parallel()
 	scope := ingestFixtureScope()
 	asset := uuid.NewString()
 	taken := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)
@@ -141,6 +144,7 @@ func TestIngestedOriginalDecodesItsLinkAndIntent(t *testing.T) {
 }
 
 func TestIngestPairValidatesCapturedAgainstPrepared(t *testing.T) {
+	t.Parallel()
 	scope := ingestFixtureScope()
 	asset := uuid.NewString()
 	taken := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)
@@ -211,6 +215,7 @@ func (f *ingestCatalogFixture) ValidateRetainedFile(_ context.Context, file reco
 }
 
 func TestIngestMediaRowStaysDormantUntilItsAssetLands(t *testing.T) {
+	t.Parallel()
 	scope := ingestFixtureScope()
 	asset := uuid.NewString()
 	taken := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)

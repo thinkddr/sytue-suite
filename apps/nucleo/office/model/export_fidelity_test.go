@@ -86,6 +86,7 @@ const richDocHTML = `<h1>Título</h1>` +
 // --- DOCUMENTO: docx ---
 
 func TestExportDocxPreservesFormatting(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", richDocHTML)
 	data, _, ext, err := Export(KindDocument, "MiDoc", s, FormatOOXML)
 	if err != nil || ext != "docx" {
@@ -118,6 +119,7 @@ func TestExportDocxPreservesFormatting(t *testing.T) {
 // --- DOCUMENTO: odt ---
 
 func TestExportOdtPreservesFormatting(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:html", richDocHTML)
 	data, _, ext, err := Export(KindDocument, "MiDoc", s, FormatODF)
 	if err != nil || ext != "odt" {
@@ -168,6 +170,7 @@ func sheetJSON(t *testing.T) string {
 }
 
 func TestExportXlsxValuesFormulasFormats(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", sheetJSON(t))
 	data, _, ext, err := Export(KindSpreadsheet, "Libro", s, FormatOOXML)
 	if err != nil || ext != "xlsx" {
@@ -193,6 +196,7 @@ func TestExportXlsxValuesFormulasFormats(t *testing.T) {
 // --- HOJA: ods ---
 
 func TestExportOdsValuesFormulasFormats(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", sheetJSON(t))
 	data, _, ext, err := Export(KindSpreadsheet, "Libro", s, FormatODF)
 	if err != nil || ext != "ods" {
@@ -239,6 +243,7 @@ func slidesJSON(t *testing.T) string {
 }
 
 func TestExportPptxAllSlides(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", slidesJSON(t))
 	data, _, ext, err := Export(KindPresentation, "Charla", s, FormatOOXML)
 	if err != nil || ext != "pptx" {
@@ -278,6 +283,7 @@ func TestExportPptxAllSlides(t *testing.T) {
 // --- PRESENTACIÓN: odp ---
 
 func TestExportOdpAllSlides(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", slidesJSON(t))
 	data, _, ext, err := Export(KindPresentation, "Charla", s, FormatODF)
 	if err != nil || ext != "odp" {
@@ -310,6 +316,7 @@ func TestExportOdpAllSlides(t *testing.T) {
 // (moneda es-ES con espacio duro, y en negrita como la celda) y «20,0» (número con un
 // decimal).
 func TestExportSheetShowsValues(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", sheetJSON(t))
 	md, _, _, err := Export(KindSpreadsheet, "Libro", s, FormatMarkdown)
 	if err != nil {
@@ -341,6 +348,7 @@ func TestExportSheetShowsValues(t *testing.T) {
 // TestExportSheetEvaluatesTheWholeBook: una fórmula que lee de otra hoja se calcula, un
 // literal con ceros delante sale tal cual y una máscara personalizada se aplica.
 func TestExportSheetEvaluatesTheWholeBook(t *testing.T) {
+	t.Parallel()
 	const doc = `{"active":1,"sheets":[{"name":"Datos","cells":{"A1":"5","A2":"007"}},` +
 		`{"name":"Resumen","cells":{"A1":"=Datos!A1*3","B1":"1234.5","C1":"=1/0"},` +
 		`"formats":{"B1":{"id":"custom","mask":"#,##0.00"}}}]}`
@@ -357,6 +365,7 @@ func TestExportSheetEvaluatesTheWholeBook(t *testing.T) {
 // libro (antes salía #REF!), y la negrita, la cursiva y la alineación de la celda llegan
 // al Markdown y al HTML.
 func TestExportSheetStructuredRefsAndStyles(t *testing.T) {
+	t.Parallel()
 	const doc = `{"active":0,"sheets":[{"name":"Datos",` +
 		`"cells":{"A1":"<b>Precio</b>","B1":"<i>Nota</i>","A2":"<div style=\"text-align: right;\">4</div>",` +
 		`"A3":"<div style=\"text-align: right;\">6</div>","B2":"x","D1":"=SUM(Ventas[Precio])"},` +
@@ -378,6 +387,7 @@ func TestExportSheetStructuredRefsAndStyles(t *testing.T) {
 // --- PDF ---
 
 func TestExportPDFAllKinds(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		kind    Kind
 		key     string
@@ -415,6 +425,7 @@ func TestExportPDFAllKinds(t *testing.T) {
 // HTML patológicamente anidado (miles de <div> o <table>) no debe desbordar la
 // pila: el tope maxWalkDepth lo corta. Entrada no confiable (blob del editor).
 func TestParseHTMLBlocksDeepNestingNoPanic(t *testing.T) {
+	t.Parallel()
 	deepDiv := strings.Repeat("<div>", 20000) + "hola" + strings.Repeat("</div>", 20000)
 	if blocks := parseHTMLBlocks(deepDiv); len(blocks) == 0 {
 		t.Skip("sin bloques (aceptable: se cortó por profundidad)")
@@ -433,6 +444,7 @@ func TestParseHTMLBlocksDeepNestingNoPanic(t *testing.T) {
 // --- conversor de fórmula A1 -> OpenFormula (ODF) ---
 
 func TestA1FormulaToODF(t *testing.T) {
+	t.Parallel()
 	cases := map[string]string{
 		"A1+B1":           "of:=[.A1]+[.B1]",
 		"SUM(A1:B2)":      "of:=SUM([.A1:.B2])",
@@ -453,6 +465,7 @@ func TestA1FormulaToODF(t *testing.T) {
 // El HTML de una presentación son sus LÁMINAS, con cada caja en su sitio: es lo
 // que pinta la vista pública `/s/{token}`. Antes salía texto plano, sin láminas.
 func TestExportHTMLPresentacionPintaLaminas(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:slides", slidesJSON(t))
 	data, _, _, err := Export(KindPresentation, "Doc", s, FormatHTML)
 	if err != nil {
@@ -529,6 +542,7 @@ var formatosPresentacion = map[string]struct {
 // el .odp, el manifiesto lista cada fichero y cada fichero listado existe, y `mimetype` va
 // primero y sin comprimir. Los identificadores de forma no se repiten en una diapositiva.
 func TestPresentacionPaqueteIntegro(t *testing.T) {
+	t.Parallel()
 	m := modeloTotal(t)
 	t.Run("pptx", func(t *testing.T) {
 		data := exportarPresentacion(t, FormatOOXML, m)
@@ -611,6 +625,7 @@ func TestPresentacionPaqueteIntegro(t *testing.T) {
 // nada. Si tras una vuelta el modelo es otro, cada guardado desde LibreOffice o PowerPoint
 // iría erosionando la presentación.
 func TestPresentacionTotalEsPuntoFijo(t *testing.T) {
+	t.Parallel()
 	m := modeloTotal(t)
 	for nombre, f := range formatosPresentacion {
 		t.Run(nombre, func(t *testing.T) {
@@ -638,6 +653,7 @@ func TestPresentacionTotalEsPuntoFijo(t *testing.T) {
 // cada campo libre —nombre del tema, del diseño y de una pista, notas, texto de una forma y
 // de una caja— salen escapados (el paquete sigue bien formado) y vuelven tal cual.
 func TestPresentacionTextoQueRompeXML(t *testing.T) {
+	t.Parallel()
 	const raro = `<&"'>Ñandú ✓ 日本`
 	m := modeloTotal(t)
 	m.Themes[0].Name = "Tema " + raro
@@ -671,6 +687,7 @@ func TestPresentacionTextoQueRompeXML(t *testing.T) {
 // TestPresentacionEntradaHostil: un paquete roto, truncado o con anidamientos enormes no
 // tumba el servicio ni se cuelga: o se rechaza o se abre lo que se pueda.
 func TestPresentacionEntradaHostil(t *testing.T) {
+	t.Parallel()
 	buenos := map[string][]byte{
 		"pptx": exportarPresentacion(t, FormatOOXML, modeloTotal(t)),
 		"odp":  exportarPresentacion(t, FormatODF, modeloTotal(t)),

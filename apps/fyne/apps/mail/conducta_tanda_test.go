@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 
 	"git.sytue.eu/sytue/one/apps/fyne/ui"
 	"git.sytue.eu/sytue/one/apps/nucleo/api"
@@ -435,8 +436,51 @@ func TestLosAdjuntosDeTodaLaConversacion(t *testing.T) {
 			t.Errorf("no sale %q", n)
 		}
 	}
-	if ofrece(w, b.P.T.T("reader.downloadAll", nil)) == nil {
-		t.Error("con dos adjuntos no ofrece bajarlos todos")
+	haySubtexto := func(c fyne.Canvas, sub string) bool {
+		var mirar func(fyne.CanvasObject) bool
+		mirar = func(o fyne.CanvasObject) bool {
+			if x, ok := o.(*canvas.Text); ok && strings.Contains(x.Text, sub) {
+				return true
+			}
+			return slices.ContainsFunc(hijos(o), mirar)
+		}
+		return slices.ContainsFunc(c.Overlays().List(), mirar)
+	}
+	if fecha := FechaLarga(b.P.Locale, s.hilo[0].ReceivedAt); !haySubtexto(w.Canvas(), fecha) {
+		t.Errorf("la fila no usa FechaLarga (%q)", fecha)
+	}
+	if bt := ofrece(w, b.P.T.T("reader.downloadAll", nil)); bt == nil || bt.Inerte {
+		t.Error("con dos adjuntos no ofrece bajarlos todos activos")
+	}
+	// Pulsar «Ver» en el más reciente (plano1.txt) abre la vista previa recorriendo TODOS los
+	// adjuntos del hilo («1 / 2» → «2 / 2» plano0.txt).
+	ver := ofrece(w, b.P.T.T("reader.previewNamed", map[string]any{"name": "plano1.txt"}))
+	if ver == nil {
+		t.Fatal("no ofrece «Ver» en el diálogo de adjuntos del hilo")
+	}
+	ver.AlPulsar()
+	if !hayTexto(w.Canvas(), "1 / 2") {
+		t.Error("la vista previa desde «Todos los adjuntos» no recorre los adjuntos de todo el hilo")
+	}
+	sig := ofrece(w, b.P.T.T("reader.previewNext", nil))
+	if sig == nil || sig.Inerte {
+		t.Fatal("sin botón «siguiente» en vista previa transversal")
+	}
+	sig.AlPulsar()
+	if !hayTexto(w.Canvas(), "2 / 2") || !hayTexto(w.Canvas(), "plano0.txt") {
+		t.Error("«siguiente» no pasó al adjunto del otro mensaje")
+	}
+	// Con un solo adjunto en todo el hilo, «Descargar todo» queda desactivado.
+	sUno := servicioConTodas()
+	m0 := sobre("u0", "h1", "in", "AsuntoHilo", true, time.Hour)
+	m0.HasAttachment = true
+	sUno.hilo = []api.MailMessage{m0}
+	sUno.crudo["u0"] = correoConAdjunto("unico.txt")
+	b1, w1, _ := ventanaConTodas(t, sUno)
+	b1.Abrir(hiloDe(t, b1, "h1"))
+	b1.verAdjuntosDelHilo()
+	if bt := ofrece(w1, b1.P.T.T("reader.downloadAll", nil)); bt == nil || !bt.Inerte {
+		t.Errorf("con un solo adjunto «Descargar todo» debe quedar inerte: %+v", bt)
 	}
 }
 

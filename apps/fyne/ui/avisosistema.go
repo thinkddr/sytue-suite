@@ -186,7 +186,7 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 	// El título, en el idioma de esta máquina (`params`); el cuerpo es el del emisor.
 	titulo, cuerpo := TituloAviso(a.t, n), CuerpoAviso(a.t.Locale(), n)
 	reunion := a.reunionDe(n)
-	if err := avisarSistema(escritorio.Aviso{
+	NotificarSistema(app, escritorio.Aviso{
 		ID: m.ID, Nombre: m.Name, Esquema: m.Custom["esquema"], Titulo: titulo, Cuerpo: cuerpo,
 		Clave: clave, Canal: a.canalDe(productoDeID(m.ID), n),
 		// Con la app ya cerrada no hay `AlPulsar` que llamar: el aviso lleva su destino.
@@ -194,8 +194,28 @@ func (a *avisosBarra) anunciar(n api.HubNotification) {
 		AlPulsar: func() { fyne.Do(func() { a.pulsar(n) }) },
 		Acciones: a.accionesDe(n, reunion != ""),
 		AlActuar: func(id, texto string) { fyne.Do(func() { a.actuar(n, id, texto, reunion) }) },
-	}); err != nil {
-		avisoDeRespaldo(app, titulo, cuerpo)
+	})
+}
+
+// NotificarSistema saca un aviso al sistema operativo (D-Bus/portal en Linux,
+// UNUserNotificationCenter en macOS/iOS, toast en Windows y NotificationManager en
+// Android) y cae en el respaldo de Fyne cuando el del sistema no está disponible o falla.
+// Rellena ID, Nombre y Esquema desde los metadatos de `a` si llegan vacíos.
+func NotificarSistema(a fyne.App, aviso escritorio.Aviso) {
+	if a != nil {
+		m := a.Metadata()
+		if aviso.ID == "" {
+			aviso.ID = m.ID
+		}
+		if aviso.Nombre == "" {
+			aviso.Nombre = m.Name
+		}
+		if aviso.Esquema == "" {
+			aviso.Esquema = m.Custom["esquema"]
+		}
+	}
+	if err := avisarSistema(aviso); err != nil && a != nil {
+		avisoDeRespaldo(a, aviso.Titulo, aviso.Cuerpo)
 	}
 }
 

@@ -312,13 +312,15 @@ func (r *Application) captureVault(ctx context.Context, caps storage.AppMigratio
 	if r.core != nil {
 		return r.core.MigrationState(), nil
 	}
-	source := mailIngressSource{Source: r.cfg.Source, invalid: r.cfg.Invalid, enrollment: r.enrollment, scope: r.scope}
+	inicial := caps
+	source := &mailIngressSource{Source: r.cfg.Source, invalid: r.cfg.Invalid, enrollment: r.enrollment, scope: r.scope, initialCaps: &inicial}
 	return privateMail.CaptureDirectSource(ctx, r.configuration(caps, caps.LegacyMigrationState, r.cfg.Isolated, r.cfg.Files), source)
 }
 
 func (r *Application) prepareHistorical(ctx context.Context, caps storage.AppMigrationState) error {
 	if r.historical == nil {
-		source := mailIngressSource{Source: r.cfg.Source, invalid: r.cfg.Invalid, enrollment: r.enrollment, scope: r.scope}
+		inicial := caps
+		source := &mailIngressSource{Source: r.cfg.Source, invalid: r.cfg.Invalid, enrollment: r.enrollment, scope: r.scope, initialCaps: &inicial}
 		previous, err := privateMail.OpenHistoricalSource(ctx, r.configuration(caps, caps.LegacyMigrationState, r.cfg.Legacy, r.cfg.LegacyFiles), source)
 		if err != nil {
 			return err
@@ -442,12 +444,28 @@ func (r *Application) RunReceiver(ctx context.Context, changed func(ingress.Poll
 
 type mailIngressSource struct {
 	Source
-	invalid    error
-	enrollment *ingress.Enrollment
-	scope      storage.Scope
+	invalid     error
+	enrollment  *ingress.Enrollment
+	scope       storage.Scope
+	mu          sync.Mutex
+	initialCaps *storage.AppMigrationState
 }
 
-func (s mailIngressSource) SnapshotEpoch(ctx context.Context, scope storage.Scope) (string, error) {
+func (s *mailIngressSource) PrivateStorageCapabilities(ctx context.Context, scope storage.Scope) (storage.AppMigrationState, error) {
+	if scope == s.scope {
+		s.mu.Lock()
+		if s.initialCaps != nil {
+			caps := *s.initialCaps
+			s.initialCaps = nil
+			s.mu.Unlock()
+			return caps, nil
+		}
+		s.mu.Unlock()
+	}
+	return s.Source.PrivateStorageCapabilities(ctx, scope)
+}
+
+func (s *mailIngressSource) SnapshotEpoch(ctx context.Context, scope storage.Scope) (string, error) {
 	if err := ctx.Err(); err != nil {
 		return "", err
 	}
@@ -457,7 +475,7 @@ func (s mailIngressSource) SnapshotEpoch(ctx context.Context, scope storage.Scop
 	return transfer.InitialSourceEpoch(scope)
 }
 
-func (s mailIngressSource) BeginPrivateStorageMigration(ctx context.Context, scope storage.Scope, epoch string) (storage.LegacyMigrationState, error) {
+func (s *mailIngressSource) BeginPrivateStorageMigration(ctx context.Context, scope storage.Scope, epoch string) (storage.LegacyMigrationState, error) {
 	if scope != s.scope {
 		return storage.LegacyMigrationState{}, s.invalid
 	}

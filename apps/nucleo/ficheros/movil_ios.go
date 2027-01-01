@@ -70,10 +70,12 @@ static int sytue_imprimir_ios(const char *ruta) {
 		NSString *path = [NSString stringWithUTF8String:ruta];
 		if (!path) return -1;
 		NSURL *url = [NSURL fileURLWithPath:path];
-		if (![UIPrintInteractionController canPrintURL:url]) {
-			return -1;
-		}
-		dispatch_async(dispatch_get_main_queue(), ^{
+		__block int posible = 0;
+		void (^lanzar)(void) = ^{
+			if (![UIPrintInteractionController canPrintURL:url]) {
+				return;
+			}
+			posible = 1;
 			UIPrintInteractionController *pic = [UIPrintInteractionController sharedPrintController];
 			UIPrintInfo *printInfo = [UIPrintInfo printInfo];
 			printInfo.outputType = UIPrintInfoOutputGeneral;
@@ -83,9 +85,20 @@ static int sytue_imprimir_ios(const char *ruta) {
 
 			UIViewController *root = sytue_top_view_controller();
 			if (!root) return;
-			[pic presentAnimated:YES completionHandler:nil];
-		});
-		return 0;
+			if ([UIDevice currentDevice].userInterfaceIdiom == UIUserInterfaceIdiomPad) {
+				CGRect b = root.view.bounds;
+				CGRect rect = CGRectMake(CGRectGetMidX(b), CGRectGetMidY(b), 1, 1);
+				[pic presentFromRect:rect inView:root.view animated:YES completionHandler:nil];
+			} else {
+				[pic presentAnimated:YES completionHandler:nil];
+			}
+		};
+		if ([NSThread isMainThread]) {
+			lanzar();
+		} else {
+			dispatch_sync(dispatch_get_main_queue(), lanzar);
+		}
+		return posible ? 0 : -1;
 	}
 }
 
@@ -193,13 +206,17 @@ static void* sytue_leer_fichero_ios(const char *ruta, long long maximo, int *lon
 			*longitud = -1;
 			return NULL;
 		}
-		if (!datos || datos.length == 0) {
+		if (!datos) {
+			*longitud = -2;
+			return NULL;
+		}
+		if (datos.length == 0) {
 			*longitud = 0;
 			return NULL;
 		}
 		void *buf = malloc(datos.length);
 		if (!buf) {
-			*longitud = 0;
+			*longitud = -2;
 			return NULL;
 		}
 		memcpy(buf, datos.bytes, datos.length);
@@ -218,6 +235,7 @@ static void* sytue_leer_fichero_ios(const char *ruta, long long maximo, int *lon
 	NSString *tmpDir = [NSTemporaryDirectory() stringByAppendingPathComponent:[[NSUUID UUID] UUIDString]];
 	[[NSFileManager defaultManager] createDirectoryAtPath:tmpDir withIntermediateDirectories:YES attributes:nil error:nil];
 
+	NSUInteger idx = 0;
 	for (NSURL *url in urls) {
 		BOOL secured = NO;
 		@try {
@@ -225,7 +243,9 @@ static void* sytue_leer_fichero_ios(const char *ruta, long long maximo, int *lon
 		} @catch (NSException *e) {
 			secured = NO;
 		}
-		NSString *destPath = [tmpDir stringByAppendingPathComponent:[url lastPathComponent]];
+		NSString *itemDir = [tmpDir stringByAppendingPathComponent:[NSString stringWithFormat:@"%lu", (unsigned long)idx++]];
+		[[NSFileManager defaultManager] createDirectoryAtPath:itemDir withIntermediateDirectories:YES attributes:nil error:nil];
+		NSString *destPath = [itemDir stringByAppendingPathComponent:[url lastPathComponent]];
 		NSURL *destURL = [NSURL fileURLWithPath:destPath];
 		NSError *copyErr = nil;
 		[[NSFileManager defaultManager] copyItemAtURL:url toURL:destURL error:&copyErr];
@@ -479,10 +499,16 @@ func leerFicheroMovil(ruta string, tope int64) ([]byte, error) {
 	defer C.free(unsafe.Pointer(cr))
 	var longitud C.int
 	ptr := C.sytue_leer_fichero_ios(cr, C.longlong(tope), &longitud)
-	if longitud < 0 {
+	if longitud == -1 {
 		return nil, ErrDemasiadoGrande
 	}
-	if ptr == nil || longitud == 0 {
+	if longitud < 0 {
+		return nil, errors.New("ficheros: no se pudo leer el fichero en iOS")
+	}
+	if longitud == 0 {
+		return []byte{}, nil
+	}
+	if ptr == nil {
 		return nil, errors.New("ficheros: no se pudo leer el fichero en iOS")
 	}
 	defer C.free(ptr)

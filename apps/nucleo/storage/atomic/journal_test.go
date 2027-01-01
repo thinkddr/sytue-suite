@@ -33,6 +33,7 @@ func atomicWALMutations(count int) []Mutation {
 }
 
 func TestAtomicWorkInterruptedCaptureRetainsPendingAndResumesExactPlanAfterSealedStoreReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	secrets := new(authtest.Secrets)
 	journal, err := offline.OpenWithSecrets(dir, secrets)
@@ -128,6 +129,7 @@ func TestAtomicWorkInterruptedCaptureRetainsPendingAndResumesExactPlanAfterSeale
 }
 
 func TestAtomicWorkCapturedMissingMemberNeverRebuildsOrRetargets(t *testing.T) {
+	t.Parallel()
 	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
 	if err != nil {
 		t.Fatal(err)
@@ -159,6 +161,7 @@ func TestAtomicWorkCapturedMissingMemberNeverRebuildsOrRetargets(t *testing.T) {
 }
 
 func TestAtomicWorkChangedInputCannotReplaceUnstagedMembers(t *testing.T) {
+	t.Parallel()
 	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
 	if err != nil {
 		t.Fatal(err)

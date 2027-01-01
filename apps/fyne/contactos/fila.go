@@ -209,6 +209,11 @@ func (f *FilaContacto) TappedSecondary(*fyne.PointEvent) {
 	}
 }
 
+// MantenerDisponible dice al filtro móvil si mantener pulsado el contacto lo selecciona.
+func (f *FilaContacto) MantenerDisponible() bool {
+	return f.Cabecera == "" && f.AlMarcar != nil
+}
+
 // MouseIn es el `hover:bg-bg-subtle`, que solo existe si la fila no está abierta.
 func (f *FilaContacto) MouseIn(e *desktop.MouseEvent) {
 	f.encima = true

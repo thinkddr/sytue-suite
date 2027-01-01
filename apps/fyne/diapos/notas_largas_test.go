@@ -119,7 +119,7 @@ func TestElTamanoDeLasNotasVaDeSMa2XLYSeRecuerda(t *testing.T) {
 	if !alFinal(r.desplaza, r.notas[len(r.notas)-1]) {
 		t.Error("en 2xl la última línea no se alcanza")
 	}
-	guarda(t, "moderador-notas-2xl.png", w.Canvas().Capture())
+	guardaLienzo(t, "moderador-notas-2xl.png", w.Canvas())
 
 	// Cerrar y abrir: el tamaño sigue.
 	mod, r, _ = abrir()

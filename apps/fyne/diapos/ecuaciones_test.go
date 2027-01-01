@@ -55,7 +55,7 @@ func TestEcuacionEnUnaCajaNueva(t *testing.T) {
 	if q := `<p style="text-align:center">` + ecuacion.HTML(`\frac{a}{2}`, true, "") + `</p>`; cajas[1].HTML != q {
 		t.Errorf("HTML = %s\nquiero %s", cajas[1].HTML, q)
 	}
-	guarda(t, "ecuacion-caja-nueva.png", w.Canvas().Capture())
+	guardaLienzo(t, "ecuacion-caja-nueva.png", w.Canvas())
 	e.Deshacer(false)
 	if len(e.m.Diapos[0].Cajas) != 1 {
 		t.Error("deshacer no quita la caja")

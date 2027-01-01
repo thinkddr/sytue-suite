@@ -35,6 +35,7 @@ const libroConAnalisis = `{"kind":"sheet","active":0,"sheets":[{"name":"Datos","
 // TestElAnalisisDeUnGraficoVaYVuelve: límites, escala logarítmica, reparto al 100 %, tendencias,
 // barras de error y huecos salen a Excel y a Calc y vuelven como estaban.
 func TestElAnalisisDeUnGraficoVaYVuelve(t *testing.T) {
+	t.Parallel()
 	var quiero sheetModel
 	if err := json.Unmarshal([]byte(libroConAnalisis), &quiero); err != nil {
 		t.Fatal(err)
@@ -61,6 +62,7 @@ func TestElAnalisisDeUnGraficoVaYVuelve(t *testing.T) {
 // TestElAnalisisDeUnGraficoComoLoEscribeOffice: el orden de los elementos, que en un fichero de
 // Excel no es libre, y qué queda cuando LibreOffice ha tirado nuestro atributo.
 func TestElAnalisisDeUnGraficoComoLoEscribeOffice(t *testing.T) {
+	t.Parallel()
 	var m sheetModel
 	if err := json.Unmarshal([]byte(libroConAnalisis), &m); err != nil {
 		t.Fatal(err)
@@ -116,6 +118,7 @@ func TestElAnalisisDeUnGraficoComoLoEscribeOffice(t *testing.T) {
 
 // TestUnAnalisisDanadoNoSaleAExcel: con unos límites imposibles Excel daría el libro por dañado.
 func TestUnAnalisisDanadoNoSaleAExcel(t *testing.T) {
+	t.Parallel()
 	cero, diez, cinco := 0.0, 10.0, 5.0
 	for _, x := range []struct {
 		g      sheetChart
@@ -135,6 +138,7 @@ func TestUnAnalisisDanadoNoSaleAExcel(t *testing.T) {
 // TestElAnalisisDeCadaSerieEnLosFicheros: cada serie sale con lo suyo, y la que no dice nada, con lo
 // del gráfico; al volver, lo que llevan todas es del gráfico.
 func TestElAnalisisDeCadaSerieEnLosFicheros(t *testing.T) {
+	t.Parallel()
 	sd := sheetData{Name: "Datos", Charts: []sheetChart{{
 		ID: "9f8e7d6c-5b4a-4938-8271-60f1e2d3c4b5", Type: "line", Range: "A1:D5",
 		analisisGrafico: analisisGrafico{
@@ -170,6 +174,7 @@ func TestElAnalisisDeCadaSerieEnLosFicheros(t *testing.T) {
 // TestLasBarrasDeErrorDeUnExcelAjeno: las de otra hoja o con los números dentro del gráfico no
 // tienen dónde guardarse, y las de series que no van seguidas se quedan en cada una.
 func TestLasBarrasDeErrorDeUnExcelAjeno(t *testing.T) {
+	t.Parallel()
 	propias := func(rango string) *analisisSerie { return &analisisSerie{Errors: "custom", ErrorPlus: rango} }
 	for _, x := range []struct {
 		refs     []string

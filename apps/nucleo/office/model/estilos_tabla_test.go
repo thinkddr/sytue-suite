@@ -96,6 +96,7 @@ func aspectoDeCeldas(t *testing.T, documento string) (estilo string, celdas []st
 // TestLosEstilosDeTablaVanYVuelven: cada estilo de la galería, con unas partes o con otras, vuelve de Word,
 // de PowerPoint y de OpenDocument con su nombre y con el mismo aspecto en cada celda.
 func TestLosEstilosDeTablaVanYVuelven(t *testing.T) {
+	t.Parallel()
 	porCSS := func(f, c int) string {
 		if f == 3 && c == 1 {
 			return "background-color:#FEF08A" // puesto a mano
@@ -154,6 +155,7 @@ func TestLosEstilosDeTablaVanYVuelven(t *testing.T) {
 // TestEnOfficeElEstiloMandaEnLasCeldas: la tabla apunta a su estilo y las celdas no repiten lo que les da,
 // así que en Word y en PowerPoint se puede elegir otro.
 func TestEnOfficeElEstiloMandaEnLasCeldas(t *testing.T) {
+	t.Parallel()
 	e := tablas.PorID("media-blue", "encabezado", "filas")
 	va := `<table data-estilo-tabla="` + e.String() + `"><tbody>`
 	sitios := []tablas.Sitio{{F: 0, C: 0, Filas: 1, Columnas: 1}, {F: 1, C: 0, Filas: 1, Columnas: 1}, {F: 2, C: 0, Filas: 1, Columnas: 1}}
@@ -196,6 +198,7 @@ func TestEnOfficeElEstiloMandaEnLasCeldas(t *testing.T) {
 // TestLaRayaDelEncabezadoAjenoEsLaSuya: en un estilo de PowerPoint, la raya de abajo del encabezado es la
 // de debajo de la primera fila, con su grosor.
 func TestLaRayaDelEncabezadoAjenoEsLaSuya(t *testing.T) {
+	t.Parallel()
 	lados := bordesDePartePML("firstRow", 0, 0, 0, 3, 2)
 	if !maps.Equal(lados, map[string]string{"lnL": "left", "lnR": "insideV", "lnT": "top", "lnB": "bottom"}) {
 		t.Error(lados)

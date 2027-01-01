@@ -22,6 +22,7 @@ import (
 // del tope por canal, anota el error solo cuando cambia y no se ve desde otra
 // organización.
 func TestBridgeLifecycle(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	ctx := tenantCtx("acme")

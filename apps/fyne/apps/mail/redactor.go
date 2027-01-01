@@ -1161,7 +1161,11 @@ func (r *Redactor) abrirImagen() {
 			r.relayout()
 			r.enfocarPanel()
 		})
+	if r.panel.url != nil {
+		r.panel.url.AlAtajo = r.atajoEnviar
+	}
 	r.relayout()
+	r.enfocarPanel()
 }
 
 // enfocarPanel lleva el foco a la dirección del panel, si la pide.

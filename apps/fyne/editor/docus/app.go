@@ -216,16 +216,50 @@ func (a *App) mostrar(o fyne.CanvasObject) {
 // Volver cierra el documento y enseña la portada, con la lista al día: el título o la
 // fecha pueden haber cambiado mientras estaba abierto.
 func (a *App) Volver() {
+	ab := a.abierto
 	a.soltar()
-	if ab := a.abierto; ab != nil && ab.cerrarCanal != nil {
+	if ab != nil && ab.cerrarCanal != nil {
 		// Ya, y no en la siguiente ronda del sondeo: los demás dejan de ver el cursor al salir.
 		ab.cerrarCanal()
 	}
 	a.abierto = nil
-	editor.DejarDeEscucharRol()
+	if ab != nil {
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
 	a.titulo("")
 	a.mostrar(a.portada.Objeto())
 	a.portada.Cargar()
+}
+
+// Desconectar corta el canal de coedición, la voz y el temporizador de guardado al
+// desmontar la cuenta o cerrar la vista.
+func (a *App) Desconectar() {
+	CallarVoz()
+	if ab := a.abierto; ab != nil {
+		if ab.cancelar != nil {
+			ab.cancelar()
+			ab.cancelar = nil
+		}
+		if ab.cerrarCanal != nil {
+			ab.cerrarCanal()
+		}
+		editor.DejarDeEscucharRolDe(ab.ctx)
+	}
+}
+
+// DocumentoAbierto devuelve el id, el título y el volcado pendiente del documento abierto.
+func (a *App) DocumentoAbierto() (id, titulo string, guardar func() error) {
+	var ab *abierto
+	fyne.DoAndWait(func() {
+		ab = a.abierto
+		if ab != nil {
+			id, titulo = ab.id, ab.ctx.Titulo
+		}
+	})
+	if ab == nil || id == "" {
+		return "", "", nil
+	}
+	return id, titulo, a.guardarAntes(ab)
 }
 
 // soltar deja el documento abierto con lo que quede por guardar, su título incluido, guardándose:

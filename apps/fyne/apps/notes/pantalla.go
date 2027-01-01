@@ -1499,6 +1499,7 @@ func (p *Pantalla) enganchar() {
 	b.AlBloquear = p.bloquear
 
 	p.lienzo.AlSeleccionar = p.abrirNota
+	p.lienzo.AlMantener = p.empezarLoteCon
 	p.lienzo.AlMarcar = func(n Nota, m bool) {
 		p.lanzar(func() error { return p.editar(n.ID, Parche{Marcada: &m}, true) })
 	}

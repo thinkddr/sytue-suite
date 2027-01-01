@@ -28,6 +28,7 @@ func parteDe(m *image.NRGBA, r image.Rectangle) *image.NRGBA {
 
 // VISTO EN ROJO (2026-12-29): sin mover lo que había al sitio que le toca.
 func TestElLienzoSeAgrandaYLoDeDentroNoCambia(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(100, 60)
 	m := pintadaEn(t, foto, lienzo(-0.5, -0.25, 2, 1.5))
 	if m.Rect != image.Rect(0, 0, 200, 90) {
@@ -50,6 +51,7 @@ func TestElLienzoSeAgrandaYLoDeDentroNoCambia(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): sin tope son 8000×8000.
 func TestNiElTamanyoNiElLienzoSePasan(t *testing.T) {
+	t.Parallel()
 	for _, p := range []domain.Paso{aVeces(4, 4, domain.RemuestreoVecino), lienzo(-1, -1, 4, 4)} {
 		e := EncuadreDe(image.Pt(4000, 2000), domain.Receta{Pasos: []domain.Paso{p}})
 		w, h := e.Medidas()
@@ -68,6 +70,7 @@ func TestNiElTamanyoNiElLienzoSePasan(t *testing.T) {
 // VISTO EN ROJO (2026-12-29): sin ensanchar el núcleo al reducir, las rayas de un píxel salen con
 // aguas; sin multiplicar por lo que tapan, el borde del cuadro sale negro.
 func TestCambiarDeTamanyo(t *testing.T) {
+	t.Parallel()
 	modos := []int{domain.RemuestreoVecino, domain.RemuestreoBilineal, domain.RemuestreoBicubico, domain.RemuestreoLanczos, domain.RemuestreoLanczosRedondo}
 	rayas := image.NewNRGBA(image.Rect(0, 0, 90, 90))
 	for y := range 90 {
@@ -127,6 +130,7 @@ func TestCambiarDeTamanyo(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): con la esquina girada al revés.
 func TestAgrandarUnDibujoAPixeles(t *testing.T) {
+	t.Parallel()
 	m := lisa(16, 16, 255, 255, 255, 255)
 	for y := range 16 {
 		for x := range y + 1 {
@@ -169,6 +173,7 @@ func TestAgrandarUnDibujoAPixeles(t *testing.T) {
 
 // Una capa que dice dónde se nota sigue en lo mismo aunque después se amplíe, se gire y se agrande.
 func TestUnaMascaraSigueALaFotoPorElLienzo(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 160)
 	manda := domain.Paso{Tipo: domain.PasoRelleno, Params: enRojo, Mascara: &domain.Mascara{
 		Tipo: domain.MascaraRadial, Params: numeros{"x": 0.25, "y": 0.75, "rx": 0.1, "ry": 0.1, "angulo": 0, "difuminado": 0},
@@ -196,6 +201,7 @@ func TestUnaMascaraSigueALaFotoPorElLienzo(t *testing.T) {
 // VISTO EN ROJO (2026-12-29): sin contar dónde empieza la foto en la simetría, en el papel, al
 // mezclar, al difuminar una zona, al licuar y en la turbulencia.
 func TestSePintaTambienFueraDeLaFoto(t *testing.T) {
+	t.Parallel()
 	foto := situada(200, 160)
 	punta := domain.Punta{
 		Params:  numeros{"separa": 0.3, "flujo": 0.6, "texmodo": 1, "texescala": 0.5},
@@ -261,6 +267,7 @@ func TestSePintaTambienFueraDeLaFoto(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-29): contando los de la copia, y no los de la foto, sale a 30 y a 1000.
 func TestLaPreviaDeUnTamanyo(t *testing.T) {
+	t.Parallel()
 	copia := fotoDePrueba(200, 100) // de una de 2000×1000
 	de := Previa{Origen: image.Pt(2000, 1000), Lado: 200}
 	mide := func(que string, w, h int, de Previa, pasos ...domain.Paso) {

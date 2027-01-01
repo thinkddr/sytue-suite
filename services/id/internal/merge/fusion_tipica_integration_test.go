@@ -46,6 +46,7 @@ import (
 // VISTO EN ROJO (2026-12-07): sin las migraciones de los ganchos, el Hub chocaba
 // en presence_pkey, Cloud en billing_accounts_pkey y el ERP en organizacion_pkey.
 func TestUnaOrganizacionTipicaSeFusionaSinChoques(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		servicio string
 		fsys     fs.FS
@@ -131,6 +132,7 @@ func rechazoDelEnsayo(t *testing.T, pool *pg.Pool) string {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL); queda escrita y compilada.
 func TestLoQueNoSeJuntaSinPerderAlgoEsUnRechazoConMotivo(t *testing.T) {
+	t.Parallel()
 	t.Run("cloud", func(t *testing.T) {
 		h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 		if _, err := h.PoolSinRLS(t).Exec(t.Context(), `INSERT INTO billing_accounts(tenant,plan) VALUES($1,'pro'),($2,'free')`, origen, destino); err != nil {
@@ -201,6 +203,7 @@ func TestLoQueNoSeJuntaSinPerderAlgoEsUnRechazoConMotivo(t *testing.T) {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL); queda escrita y compilada.
 func TestLaFichaDeCloudRenacidaEnElOrigenNoImpideReanudar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, clouddb.Migrations, clouddb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -249,6 +252,7 @@ func TestLaFichaDeCloudRenacidaEnElOrigenNoImpideReanudar(t *testing.T) {
 // ni se pierde. Necesita PostgreSQL 17 (las migraciones de Calendar usan SET
 // EXPRESSION).
 func TestCalendarioPorDefectoEnLasDosSeRenombraConElOrigen(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, calendardb.Migrations, calendardb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -285,6 +289,7 @@ func TestCalendarioPorDefectoEnLasDosSeRenombraConElOrigen(t *testing.T) {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL 17); queda escrita y compilada.
 func TestCalendarioRenacidoEnElOrigenNoImpideReanudar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, calendardb.Migrations, calendardb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -331,6 +336,7 @@ func TestCalendarioRenacidoEnElOrigenNoImpideReanudar(t *testing.T) {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL); queda escrita y compilada.
 func TestLibretaPorDefectoDeContactsNoImpideFusionarNiReanudar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, contactsdb.Migrations, contactsdb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -391,6 +397,7 @@ func TestLibretaPorDefectoDeContactsNoImpideFusionarNiReanudar(t *testing.T) {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL); queda escrita y compilada.
 func TestLoQueRoomsYElHubCreanSolosNoImpideFusionarNiReanudar(t *testing.T) {
+	t.Parallel()
 	casos := []struct {
 		servicio string
 		fsys     fs.FS

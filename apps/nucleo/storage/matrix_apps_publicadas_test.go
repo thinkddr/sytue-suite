@@ -24,6 +24,7 @@ import (
 // matrix-apps-publicadas.txt y en matrix-products.txt: o sigue en Matrix o solo lo
 // abren las apps publicadas».
 func TestProductosConMatrixEnAppsPublicadas(t *testing.T) {
+	t.Parallel()
 	lista := ProductosConMatrixEnAppsPublicadas()
 	vistos := map[string]bool{}
 	for _, product := range lista {

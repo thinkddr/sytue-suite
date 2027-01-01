@@ -30,6 +30,24 @@ const (
 	recorridoIndicadorRefresco float32 = 52
 )
 
+// esperaMantener es cuánto hace falta mantener el dedo quieto para disparar la acción
+// secundaria (selección múltiple en móvil), igual que `useLongPress.ts` en la web.
+var esperaMantener = 450 * time.Millisecond
+
+// MantenerDisponible permite a un control [fyne.SecondaryTappable] decir si ahora mismo
+// admite pulsación larga en el móvil (por ejemplo, una foto o una tarjeta solo fuera del
+// modo selección). Sin implementarlo, se entiende disponible.
+type MantenerDisponible interface {
+	MantenerDisponible() bool
+}
+
+// ConHijosGestos permite a un widget compuesto (bandejas, listas virtualizadas,
+// historiales) exponer al árbitro de gestos móviles los hijos visibles por los que debe
+// bajar; el recorrido recorta siempre al rectángulo del propio widget.
+type ConHijosGestos interface {
+	HijosGestos() []fyne.CanvasObject
+}
+
 // RefrescoLista describes a list that can be refreshed. Arriba reads its actual
 // scroll offset; Puede also checks loading, selection, connectivity and lifetime.
 // The callback is the app's existing refresh action and runs on the UI thread.
@@ -259,6 +277,7 @@ const (
 	gestoCerrarMenu
 	gestoActualizar
 	gestoAtras
+	gestoMantener
 )
 
 type gestosMoviles struct {
@@ -270,6 +289,9 @@ type gestosMoviles struct {
 	cierre            *Armazon
 	atras             *vuelta
 	lista             *listaActualizable
+	mantener          fyne.SecondaryTappable
+	mantenerReloj     *time.Timer
+	secuencia         uint64
 	clase             claseGesto
 	revision          uint64
 	arrastreX         float32 // lo recorrido al volver, para el indicador
@@ -364,7 +386,76 @@ func (g *gestosMoviles) actualizarIndicador(dy float32) {
 	}
 }
 
+func (g *gestosMoviles) pararMantener() {
+	g.secuencia++
+	if g.mantenerReloj != nil {
+		g.mantenerReloj.Stop()
+		g.mantenerReloj = nil
+	}
+}
+
+func (g *gestosMoviles) armarMantener() {
+	if g.mantener == nil || esperaMantener <= 0 || fyne.CurrentApp() == nil {
+		return
+	}
+	g.pararMantener()
+	seq := g.secuencia
+	g.mantenerReloj = time.AfterFunc(esperaMantener, func() {
+		fyne.Do(func() { g.dispararMantener(seq) })
+	})
+}
+
+func (g *gestosMoviles) dispararMantener(seq uint64) {
+	if g.secuencia != seq {
+		return
+	}
+	g.mantenerReloj = nil
+	g.activarMantener()
+}
+
+// activarMantener dispara TappedSecondary sobre el objetivo mientras el dedo sigue apoyado
+// y reclama la secuencia para que soltar el dedo no abra el elemento ni dispare otro gesto.
+func (g *gestosMoviles) activarMantener() bool {
+	if !g.activo || g.capturado || g.bloqueado() || g.listaCambiada() || g.mantener == nil {
+		g.pararMantener()
+		g.mantener = nil
+		return false
+	}
+	co, ok := g.mantener.(fyne.CanvasObject)
+	if !ok || !co.Visible() || objetivoMantener(co) == nil {
+		g.pararMantener()
+		g.mantener = nil
+		return false
+	}
+	app := fyne.CurrentApp()
+	if g.canvas != nil && app != nil {
+		if cObj := app.Driver().CanvasForObject(co); cObj == nil || (cObj != g.canvas && cObj.Content() != g.canvas.Content()) {
+			g.pararMantener()
+			g.mantener = nil
+			return false
+		}
+	}
+	ev := &fyne.PointEvent{AbsolutePosition: g.inicio}
+	if app != nil {
+		margen := fyne.Position{}
+		if g.canvas != nil {
+			margen, _ = areaInteractivaLienzo(g.canvas)
+		}
+		ev.Position = g.inicio.Subtract(margen).Subtract(app.Driver().AbsolutePositionForObject(co))
+	}
+	target := g.mantener
+	g.pararMantener()
+	g.soltarPulsacion()
+	g.mantener = nil
+	g.menu, g.cierre, g.lista, g.atras = nil, nil, nil, nil
+	g.clase = gestoMantener
+	g.capturado = true
+	target.TappedSecondary(ev)
+	return true
+}
+
 func (g *gestosMoviles) cancelar() {
+	g.pararMantener()
 	g.soltarPulsacion()
 	if g.arrastre != nil {
 		g.arrastre.CancelarArrastre()
@@ -373,7 +464,7 @@ func (g *gestosMoviles) cancelar() {
 	menu, cierre := g.menu, g.cierre
 	teniaIndicador := g.arrastreY > 0 || g.arrastreX > 0
 	g.activo, g.capturado = false, false
-	g.menu, g.cierre, g.lista, g.atras = nil, nil, nil, nil
+	g.menu, g.cierre, g.lista, g.atras, g.mantener = nil, nil, nil, nil, nil
 	g.clase = gestoPendiente
 	g.arrastreX, g.arrastreY = 0, 0
 	if teniaIndicador && g.alIndicador != nil {
@@ -420,7 +511,7 @@ func (g *gestosMoviles) empezar(e mobile.FilterEvent) mobile.FilterResult {
 		edita, bloqueaLista = g.recolectarObjetivos(e, left)
 	}
 	if edita {
-		// Escribiendo, el borde solo vuelve: ni menú ni refrescar.
+		// Escribiendo, el borde solo vuelve: ni menú, ni refrescar, ni mantener.
 		atras := g.atras
 		g.cancelar()
 		if atras == nil {
@@ -434,12 +525,15 @@ func (g *gestosMoviles) empezar(e mobile.FilterEvent) mobile.FilterResult {
 	if g.atras != nil {
 		g.menu = nil
 	}
-	if g.menu == nil && g.cierre == nil && g.lista == nil && g.atras == nil {
+	if g.menu == nil && g.cierre == nil && g.lista == nil && g.atras == nil && g.mantener == nil {
 		return mobile.FilterPass
 	}
 	g.id, g.inicio, g.hora, g.activo = e.ID, e.Position, e.Time, true
 	if g.lista != nil && g.lista.options.Revision != nil {
 		g.revision = g.lista.options.Revision()
+	}
+	if g.mantener != nil {
+		g.armarMantener()
 	}
 	return mobile.FilterDefer
 }
@@ -483,9 +577,30 @@ func TirarDePrueba(c fyne.Canvas, desde fyne.Position, dy float32) bool {
 	if g.filtrar(ev(mobile.FilterBegin, 0, 0)) == mobile.FilterPass {
 		return false
 	}
+	defer g.cancelar()
 	g.filtrar(ev(mobile.FilterMove, dy/2, 50))
 	tomado := g.clase == gestoActualizar
 	g.filtrar(ev(mobile.FilterEnd, dy, 100))
+	return tomado
+}
+
+// MantenerDePrueba pasa por el filtro de toques del teléfono un dedo que se apoya en `en`
+// (coordenadas del lienzo), se desplaza `desplazamiento` durante `espera` y se suelta;
+// dice si el filtro lo tomó como pulsación larga (y ya llamó a TappedSecondary). Solo
+// pruebas, para los guardianes de OTROS paquetes.
+func MantenerDePrueba(c fyne.Canvas, en fyne.Position, espera time.Duration, desplazamiento fyne.Delta) bool {
+	g := &gestosMoviles{canvas: c}
+	t0 := time.Unix(100, 0)
+	ev := func(f mobile.FilterPhase, dx, dy float32, dt time.Duration) mobile.FilterEvent {
+		return mobile.FilterEvent{Phase: f, ID: 1, Position: fyne.NewPos(en.X+dx, en.Y+dy), Time: t0.Add(dt)}
+	}
+	if g.filtrar(ev(mobile.FilterBegin, 0, 0, 0)) == mobile.FilterPass {
+		return false
+	}
+	defer g.cancelar()
+	g.filtrar(ev(mobile.FilterMove, desplazamiento.DX, desplazamiento.DY, espera))
+	tomado := g.capturado && g.clase == gestoMantener
+	g.filtrar(ev(mobile.FilterEnd, desplazamiento.DX, desplazamiento.DY, espera+20*time.Millisecond))
 	return tomado
 }
 
@@ -507,11 +622,63 @@ func recortarObjeto(d fyne.Driver, o fyne.CanvasObject, rMin, rMax fyne.Position
 		fyne.NewPos(min(pos.X+tam.Width, rMax.X), min(pos.Y+tam.Height, rMax.Y))
 }
 
+func areaInteractivaLienzo(c fyne.Canvas) (fyne.Position, fyne.Size) {
+	pos, tam := c.InteractiveArea()
+	if tam.Width <= 0 || tam.Height <= 0 {
+		return fyne.Position{}, c.Size()
+	}
+	return pos, tam
+}
+
+func objetivoMantener(o fyne.CanvasObject) fyne.SecondaryTappable {
+	if o == nil || !o.Visible() || esControlDeEscritura(o) {
+		return nil
+	}
+	if _, raw := o.(mobile.Touchable); raw {
+		return nil
+	}
+	st, ok := o.(fyne.SecondaryTappable)
+	if !ok {
+		return nil
+	}
+	if m, ok := o.(MantenerDisponible); ok && !m.MantenerDisponible() {
+		return nil
+	}
+	return st
+}
+
+func esInteractivoMovil(o fyne.CanvasObject) bool {
+	if esControlDeEscritura(o) || bloqueaRefrescoMovil(o) {
+		return true
+	}
+	switch o.(type) {
+	case fyne.Tappable, fyne.Draggable, mobile.Touchable:
+		return true
+	}
+	return false
+}
+
+func cubreMantenerMovil(o fyne.CanvasObject) bool {
+	if esInteractivoMovil(o) {
+		return true
+	}
+	if v, ok := o.(*canvas.Rectangle); ok && v.FillColor != nil {
+		tam := v.Size()
+		if tam.Width > 2 && tam.Height > 2 {
+			_, _, _, a := v.FillColor.RGBA()
+			return a > 0
+		}
+	}
+	return false
+}
+
 // recolectarObjetivos combina `e.Path` con un recorrido del árbol visible del lienzo:
 // en Fyne `touchPath` se queda solo con el último hermano visible que cubre el punto, de
 // modo que las capas hermanas a pantalla completa (`CapaFlotante` del FAB y `PilaAvisos`
-// sin avisos en ese punto) eclipsaban `*Armazon` y `*listaActualizable`.
+// sin avisos en ese punto) eclipsaban `*Armazon`, `*listaActualizable` y las filas o
+// miniaturas con pulsación larga.
 func (g *gestosMoviles) recolectarObjetivos(e mobile.FilterEvent, left float32) (edita, bloqueaLista bool) {
+	var rutaMantener fyne.SecondaryTappable
 	for _, object := range e.Path {
 		if esControlDeEscritura(object) {
 			return true, true
@@ -520,7 +687,13 @@ func (g *gestosMoviles) recolectarObjetivos(e mobile.FilterEvent, left float32) 
 			bloqueaLista = true
 		}
 		g.anotarObjetivo(object, e.Position.X, left)
+		if st := objetivoMantener(object); st != nil {
+			rutaMantener = st
+		} else if esInteractivoMovil(object) {
+			rutaMantener = nil
+		}
 	}
+	g.mantener = rutaMantener
 	if g.canvas == nil || g.canvas.Content() == nil {
 		return false, bloqueaLista
 	}
@@ -528,15 +701,20 @@ func (g *gestosMoviles) recolectarObjetivos(e mobile.FilterEvent, left float32) 
 	if app == nil {
 		return false, bloqueaLista
 	}
-	tam := g.canvas.Size()
+	margen, tam := areaInteractivaLienzo(g.canvas)
 	r := &recorridoObjetivos{
-		g:    g,
-		d:    app.Driver(),
-		pos:  e.Position,
-		left: left,
+		g:            g,
+		d:            app.Driver(),
+		pos:          e.Position.Subtract(margen),
+		rawX:         e.Position.X,
+		left:         left,
+		ruta:         e.Path,
+		rutaMantener: rutaMantener,
+		mantener:     rutaMantener,
 	}
 	r.bloqueaLista = bloqueaLista
 	r.recorrer(g.canvas.Content(), fyne.NewPos(0, 0), fyne.NewPos(tam.Width, tam.Height))
+	g.mantener = r.mantener
 	return r.edita, r.bloqueaLista
 }
 
@@ -544,7 +722,11 @@ type recorridoObjetivos struct {
 	g                   *gestosMoviles
 	d                   fyne.Driver
 	pos                 fyne.Position
+	rawX                float32
 	left                float32
+	ruta                []fyne.CanvasObject
+	rutaMantener        fyne.SecondaryTappable
+	mantener            fyne.SecondaryTappable
 	edita, bloqueaLista bool
 }
 
@@ -559,7 +741,7 @@ func (r *recorridoObjetivos) recorrer(o fyne.CanvasObject, rMin, rMax fyne.Posit
 		r.recorrerBarraSuite(v, rMin, rMax)
 	case *Armazon:
 		r.recorrerArmazon(v, rMin, rMax)
-	case *Lateral, *listaActualizable, *container.Scroll:
+	case *Lateral, *listaActualizable, *container.Scroll, *container.Clip, *DesplazaLado, ConHijosGestos:
 		r.recorrerRecortado(o, rMin, rMax)
 	default:
 		if hijos, contenedor := hijosDirectosGestos(o); contenedor {
@@ -576,6 +758,7 @@ func (r *recorridoObjetivos) recorrerAvisos(v *PilaAvisos, rMin, rMax fyne.Posit
 	for _, h := range v.objetosAvisos() {
 		if a, es := h.(*Aviso); es && puntoEnObjeto(r.d, a, r.pos, rMin, rMax) {
 			r.bloqueaLista = true
+			r.mantener = nil
 		}
 	}
 }
@@ -583,23 +766,25 @@ func (r *recorridoObjetivos) recorrerAvisos(v *PilaAvisos, rMin, rMax fyne.Posit
 func (r *recorridoObjetivos) recorrerBarraSuite(v *BarraSuite, rMin, rMax fyne.Position) {
 	if v.buscador.panel != nil && v.buscador.panel.Visible() && puntoEnObjeto(r.d, v.buscador.panel, r.pos, rMin, rMax) {
 		r.bloqueaLista = true
+		r.mantener = nil
 		return
 	}
 	if !puntoEnObjeto(r.d, v, r.pos, rMin, rMax) {
 		return
 	}
 	if v.buscador.campo != nil && puntoEnObjeto(r.d, v.buscador.campo, r.pos, rMin, rMax) {
-		r.edita, r.bloqueaLista = true, true
+		r.edita, r.bloqueaLista, r.mantener = true, true, nil
 		return
 	}
 	r.bloqueaLista = true
+	r.mantener = nil
 }
 
 func (r *recorridoObjetivos) recorrerArmazon(v *Armazon, rMin, rMax fyne.Position) {
 	if !puntoEnObjeto(r.d, v, r.pos, rMin, rMax) {
 		return
 	}
-	r.g.anotarObjetivo(v, r.pos.X, r.left)
+	r.g.anotarObjetivo(v, r.rawX, r.left)
 	nMin, nMax := recortarObjeto(r.d, v, rMin, rMax)
 	if v.CajonAbierto {
 		r.recorrer(v.Menu, nMin, nMax)
@@ -621,6 +806,9 @@ func (r *recorridoObjetivos) recorrerRecortado(o fyne.CanvasObject, rMin, rMax f
 	if l, es := o.(*listaActualizable); es && l.disponible() {
 		r.g.lista = l
 	}
+	if st := objetivoMantener(o); st != nil {
+		r.mantener = st
+	}
 	nMin, nMax := recortarObjeto(r.d, o, rMin, rMax)
 	hijos, _ := hijosDirectosGestos(o)
 	for _, h := range hijos {
@@ -633,11 +821,20 @@ func (r *recorridoObjetivos) clasificarHoja(o fyne.CanvasObject, rMin, rMax fyne
 		return
 	}
 	if esControlDeEscritura(o) {
-		r.edita, r.bloqueaLista = true, true
+		r.edita, r.bloqueaLista, r.mantener = true, true, nil
 		return
 	}
 	if bloqueaRefrescoMovil(o) {
 		r.bloqueaLista = true
+	}
+	if st := objetivoMantener(o); st != nil {
+		if !enRutaTactil(r.ruta, o) || r.rutaMantener == st {
+			r.mantener = st
+		}
+		return
+	}
+	if cubreMantenerMovil(o) && (r.mantener == nil || r.mantener != r.rutaMantener || !enRutaTactil(r.ruta, o)) {
+		r.mantener = nil
 	}
 }
 
@@ -654,14 +851,22 @@ func hijosDirectosGestos(o fyne.CanvasObject) ([]fyne.CanvasObject, bool) {
 		return []fyne.CanvasObject{v.Cabecera, v.Cuerpo, v.Pie}, true
 	case *listaActualizable:
 		return []fyne.CanvasObject{v.content}, true
+	case *DesplazaLado:
+		return []fyne.CanvasObject{v.Contenido}, true
 	case *Pista:
 		return []fyne.CanvasObject{v.Hijo}, true
 	case *container.Scroll:
 		return []fyne.CanvasObject{v.Content}, true
+	case *container.Clip:
+		return []fyne.CanvasObject{v.Content}, true
+	case *container.Split:
+		return []fyne.CanvasObject{v.Leading, v.Trailing}, true
 	case *container.ThemeOverride:
 		return []fyne.CanvasObject{v.Content}, true
 	case *fyne.Container:
 		return v.Objects, true
+	case ConHijosGestos:
+		return v.HijosGestos(), true
 	case conHijos:
 		return v.hijosDeCajon(), true
 	}
@@ -709,6 +914,12 @@ func cierreMenuPorGesto(a *Armazon) bool {
 }
 
 func (g *gestosMoviles) seguir(e mobile.FilterEvent) mobile.FilterResult {
+	if g.capturado && g.clase == gestoMantener {
+		if e.Phase == mobile.FilterEnd {
+			g.cancelar()
+		}
+		return mobile.FilterClaim
+	}
 	if e.Phase == mobile.FilterEnd && !g.enLaMismaVista(e.Path) {
 		g.cancelar()
 		return mobile.FilterClaim
@@ -796,25 +1007,45 @@ func (g *gestosMoviles) enLaMismaVista(path []fyne.CanvasObject) bool {
 		(g.lista == nil || g.sigueEnVista(path, g.lista))
 }
 
-func (g *gestosMoviles) decidir(e mobile.FilterEvent) mobile.FilterResult {
-	dx, dy, x, y := g.distancias(e.Position)
+func (g *gestosMoviles) mantenerListo(e mobile.FilterEvent, x, y float32) bool {
+	return g.mantener != nil && esperaMantener > 0 && !g.hora.IsZero() &&
+		e.Time.Sub(g.hora) >= esperaMantener && x < decidirGesto && y < decidirGesto
+}
+
+func (g *gestosMoviles) gestoDeArrastre(dx, dy, x, y float32) (claseGesto, bool) {
 	switch {
 	case dx >= decidirGesto && x >= dominioGesto*y && g.atras != nil && g.atras.vigente():
-		g.clase, g.capturado = gestoAtras, true
+		return gestoAtras, true
 	case dx >= decidirGesto && x >= dominioGesto*y && g.menu != nil && menuPorGesto(g.menu):
-		g.clase, g.capturado = gestoMenu, true
+		return gestoMenu, true
 	case dx <= -decidirGesto && x >= dominioGesto*y && g.cierre != nil && cierreMenuPorGesto(g.cierre):
-		g.clase, g.capturado = gestoCerrarMenu, true
+		return gestoCerrarMenu, true
 	case dy >= decidirGesto && y >= dominioGesto*x && g.lista != nil && g.lista.disponible():
-		g.clase, g.capturado = gestoActualizar, true
-		g.actualizarIndicador(dy)
-	case x >= decidirGesto || y >= decidirGesto || e.Phase == mobile.FilterEnd:
+		return gestoActualizar, true
+	default:
+		return gestoPendiente, false
+	}
+}
+
+func (g *gestosMoviles) decidir(e mobile.FilterEvent) mobile.FilterResult {
+	dx, dy, x, y := g.distancias(e.Position)
+	if g.mantenerListo(e, x, y) && g.activarMantener() {
+		return mobile.FilterClaim
+	}
+	if clase, ok := g.gestoDeArrastre(dx, dy, x, y); ok {
+		g.pararMantener()
+		g.mantener = nil
+		g.clase, g.capturado = clase, true
+		if clase == gestoActualizar {
+			g.actualizarIndicador(dy)
+		}
+		return mobile.FilterClaim
+	}
+	if x >= decidirGesto || y >= decidirGesto || e.Phase == mobile.FilterEnd {
 		g.cancelar()
 		return mobile.FilterPass
-	default:
-		return mobile.FilterDefer
 	}
-	return mobile.FilterClaim
+	return mobile.FilterDefer
 }
 
 func (g *gestosMoviles) distancias(position fyne.Position) (dx, dy, x, y float32) {
@@ -830,8 +1061,9 @@ func (g *gestosMoviles) soltar(e mobile.FilterEvent) mobile.FilterResult {
 	sigueCierre := g.sigueEnVista(e.Path, cierre)
 	sigueLista := g.sigueEnVista(e.Path, list)
 	teniaIndicador := g.arrastreY > 0 || g.arrastreX > 0
+	g.pararMantener()
 	g.activo, g.capturado = false, false
-	g.menu, g.cierre, g.lista, g.atras = nil, nil, nil, nil
+	g.menu, g.cierre, g.lista, g.atras, g.mantener = nil, nil, nil, nil, nil
 	g.clase = gestoPendiente
 	g.arrastreX, g.arrastreY = 0, 0
 	if teniaIndicador && g.alIndicador != nil {

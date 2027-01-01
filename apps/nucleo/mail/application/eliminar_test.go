@@ -302,6 +302,7 @@ func (m *buzon) recibir(t *testing.T) error {
 // que solo eran suyos, y con ellos no se rompe nada de lo que lee el recibo de la
 // importación, tampoco con la fuente ya retirada del servidor.
 func TestEliminarUnImportadoSeLlevaTodoLoSuyo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	b.correo.ponerEnvioDe("salio", "sent", "", "retenido")
 	b.correo.ponerEnvioDe("a_medias", "queued", "", "retenido")
@@ -374,6 +375,7 @@ func TestEliminarUnImportadoSeLlevaTodoLoSuyo(t *testing.T) {
 // VISTO EN ROJO (2026-12-24), sin mirar los apartados en fuentesDeEliminados:
 // «source/… tenía que seguir: eliminado true, 0 contenidos».
 func TestEliminarConAlgoIlegibleNoSeLlevaSuHilo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	respuesta := m.borrador(t, "", []byte("From: persona@example.test\r\nSubject: Re: Del servidor\r\nIn-Reply-To: <retenido@example.test>\r\n\r\n> original\r\n"))
@@ -407,6 +409,7 @@ func TestEliminarConAlgoIlegibleNoSeLlevaSuHilo(t *testing.T) {
 
 // Quien vacía la bóveda con la fuente ya retirada empieza con las carpetas y sin correo.
 func TestUnaBovedaVaciadaTrasLaRetiradaEmpiezaSinCorreo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	b.correo.ponerEnvio("programado", "queued", "scheduled")
 	b.correo.retirar()
@@ -423,6 +426,7 @@ func TestUnaBovedaVaciadaTrasLaRetiradaEmpiezaSinCorreo(t *testing.T) {
 // Con un adjunto grande y varias revisiones se va el contenido de todas: los trozos
 // cifrados, los manifiestos y las fichas.
 func TestEliminarUnBorradorConAdjuntosGrandesYVariasRevisiones(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	otro := m.borrador(t, "", mensaje("otro", 9<<20))
@@ -453,6 +457,7 @@ func TestEliminarUnBorradorConAdjuntosGrandesYVariasRevisiones(t *testing.T) {
 // Vaciar es una sola operación del servidor por tanda. Lo que ya no estaba cuenta como
 // hecho y no impide lo demás.
 func TestEliminarVariosDeUnaVez(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	ids, claves := make([]string, 0, 7), make([]string, 0, 10)
@@ -481,6 +486,7 @@ func TestEliminarVariosDeUnaVez(t *testing.T) {
 // su contenido, sin volver a preguntar por ello en los de después. Sin `/erase` se queda la
 // marca, como hasta ahora.
 func TestEliminarLimpiaLoQueSeEliminoAntes(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	viejo, nuevo, queda := m.borrador(t, "", mensaje("viejo", 0)), m.borrador(t, "", mensaje("nuevo", 0)), m.borrador(t, "", mensaje("queda", 0))
@@ -513,6 +519,7 @@ func TestEliminarLimpiaLoQueSeEliminoAntes(t *testing.T) {
 
 // Si la limpieza no se puede hacer, lo que la persona pidió ya está hecho.
 func TestEliminarNoDependeDeLaLimpieza(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	viejo, nuevo := m.borrador(t, "", mensaje("viejo", 0)), m.borrador(t, "", mensaje("nuevo", 0))
@@ -540,6 +547,7 @@ func TestEliminarNoDependeDeLaLimpieza(t *testing.T) {
 // En retención legal, con una copia en curso o si la bóveda no para de cambiar no se borra
 // nada: el mensaje sigue donde estaba, entero, y se dice.
 func TestEliminarSiNoSePuedeNoTocaNada(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("intacto", 0))
@@ -589,6 +597,7 @@ func TestEliminarSiNoSePuedeNoTocaNada(t *testing.T) {
 // Otro dispositivo cambia el mensaje, o entra correo nuevo, justo cuando este va a borrar:
 // se vuelve a decidir con lo que hay, y lo nuevo se queda.
 func TestEliminarMientrasOtroCambiaOEntraCorreo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("a-eliminar", 0))
@@ -623,6 +632,7 @@ func TestEliminarMientrasOtroCambiaOEntraCorreo(t *testing.T) {
 // Lo que otro publica antes de que se lea la versión tiene que estar en el catálogo con el
 // que se decide: el servidor ya no lo rechazaría.
 func TestEliminarDecideConUnCatalogoPosteriorALaVersion(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("a-eliminar", 0))
@@ -641,6 +651,7 @@ func TestEliminarDecideConUnCatalogoPosteriorALaVersion(t *testing.T) {
 // «Eliminado» gana en los dos, el buzón se sigue abriendo y el siguiente borrado se lleva
 // lo que el cambio dejó en el servidor.
 func TestEliminadoGanaAUnCambioQueLlegaDespues(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id, otro := m.borrador(t, "", mensaje("disputado", 0)), m.borrador(t, "", mensaje("otro", 0))
@@ -673,6 +684,7 @@ func TestEliminadoGanaAUnCambioQueLlegaDespues(t *testing.T) {
 
 // La respuesta del borrado se pierde: se mira el catálogo y no se repite a ciegas.
 func TestEliminarConLaRespuestaPerdida(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("perdido", 0))
@@ -690,6 +702,7 @@ func TestEliminarConLaRespuestaPerdida(t *testing.T) {
 // La entrega ya estaba guardada y su recibo se perdió. Si la persona elimina el mensaje
 // antes de que se repita, el recibo se da igual y el mensaje no vuelve a aparecer.
 func TestUnaEntregaEliminadaAntesDeSuReciboNoVuelve(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"en este dispositivo", "en otro dispositivo"} {
 		t.Run(caso, func(t *testing.T) {
 			b := conCarpetas(t)
@@ -724,6 +737,7 @@ func TestUnaEntregaEliminadaAntesDeSuReciboNoVuelve(t *testing.T) {
 // Un enviado se lleva también el trabajo de su envío. Uno que aún no ha salido no pierde lo
 // que se va a enviar: se va cuando termina.
 func TestEliminarUnEnviado(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	b.correo.envios = &relevo{acepta: true, recibos: map[string]model.SubmissionReceipt{}}
 	m := b.abrir(t)
@@ -760,6 +774,7 @@ func TestEliminarUnEnviado(t *testing.T) {
 // Guardar un borrador que otro dispositivo eliminó no lo resucita a medias: dice que no
 // está. La revisión que estaba preparada se suelta y no se queda como trabajo pendiente.
 func TestGuardarUnBorradorEliminadoEnOtroDispositivo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("editado", 0))
@@ -822,6 +837,7 @@ func TestGuardarUnBorradorEliminadoEnOtroDispositivo(t *testing.T) {
 // otro dispositivo limpia lo suyo: no queda un mensaje sin contenido. Se dice, y a la
 // siguiente se guarda entero.
 func TestGuardarUnBorradorMientrasSeLimpia(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []string{"antes de publicar el mensaje", "nada más publicar su MIME"} {
 		t.Run(caso, func(t *testing.T) {
 			b := conCarpetas(t)
@@ -884,6 +900,7 @@ func TestGuardarUnBorradorMientrasSeLimpia(t *testing.T) {
 // Lo escrito llegó a la vez que otro dispositivo eliminaba el borrador, y además se perdió la
 // respuesta. Al repetirlo no se da por guardado algo que no está a la vista.
 func TestRepetirUnGuardadoDeUnBorradorEliminado(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("primero", 0))
@@ -917,6 +934,7 @@ func TestRepetirUnGuardadoDeUnBorradorEliminado(t *testing.T) {
 // VISTO EN ROJO (2026-12-24), sin unirCambios: «el buzón no abre: mail: concurrent private
 // revisions require resolution», y DeleteMany no eliminaba nada.
 func TestDosEdicionesALaVezNoCierranElBuzon(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("disputado", 0))
@@ -952,6 +970,7 @@ func TestDosEdicionesALaVezNoCierranElBuzon(t *testing.T) {
 
 // Una carpeta vacía deja de estarlo mientras se elimina: se queda, con lo que entró.
 func TestEliminarUnaCarpetaEnLaQueEntraAlgo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	id := m.borrador(t, "", mensaje("movido", 0))
@@ -974,6 +993,7 @@ func TestEliminarUnaCarpetaEnLaQueEntraAlgo(t *testing.T) {
 // Etiquetas, carpetas, reglas y plantillas también se eliminan del todo. La fila de la que
 // se importó una regla se queda: las apps publicadas la leen en cada apertura.
 func TestEliminarEtiquetasCarpetasReglasYPlantillas(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	m := b.abrir(t)
 	etiqueta, err := m.CreateLabel(t.Context(), "Etiqueta", "red")
@@ -1058,6 +1078,7 @@ func must[T any](value T, err error) func(*testing.T) T {
 // Lo eliminado se olvida también en el dispositivo: ni el diario ni la memoria guardan su
 // asunto.
 func TestLoEliminadoSeOlvidaEnElDispositivo(t *testing.T) {
+	t.Parallel()
 	b := conCarpetas(t)
 	b.correo.ponerPelado("pelado", mensaje("asunto-que-se-olvida", 0))
 	m := b.abrir(t)

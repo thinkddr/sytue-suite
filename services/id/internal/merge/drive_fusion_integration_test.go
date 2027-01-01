@@ -22,6 +22,7 @@ import (
 // VISTO EN ROJO (2026-12-07): sin la migración del gancho, el ensayo daba choques en
 // quotas_pkey, quota_external_usage_pkey y folders_one_root_per_owner.
 func TestDriveJuntaCuotaUsoYRaicesAlFusionar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)
@@ -109,6 +110,7 @@ func TestDriveJuntaCuotaUsoYRaicesAlFusionar(t *testing.T) {
 // Sin línea de rojo: es de integración y no se ha podido ejecutar aquí (sin
 // PostgreSQL); queda escrita y compilada.
 func TestDriveRenacidoEnElOrigenNoImpideReanudar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, drivedb.Migrations, drivedb.MigrationsDir)
 	ctx := t.Context()
 	admin := h.PoolSinRLS(t)

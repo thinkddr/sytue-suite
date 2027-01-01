@@ -136,6 +136,7 @@ func (l *liveServer) liveSession(t *testing.T, org domain.Organization, userID, 
 // --- A) Invitar / aceptar ---
 
 func TestInvitation_InviteAcceptFlow(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -195,6 +196,7 @@ func TestInvitation_InviteAcceptFlow(t *testing.T) {
 }
 
 func TestInvitation_ExpiredRejected(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, _ := l.seedOrgAdmin(t, "acme")
 	// Token FIRMADO válido (clave del servidor) pero fila caducada.
@@ -219,6 +221,7 @@ func TestInvitation_ExpiredRejected(t *testing.T) {
 }
 
 func TestInvitation_Authz(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	member := l.addMember(t, org, "member@acme.test", domain.RoleMember)
@@ -257,6 +260,7 @@ func TestInvitation_Authz(t *testing.T) {
 // pendientes, owner que no se reparte, tope de 25 y el formato de una sola
 // dirección intacto.
 func TestInvitation_Batch(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	l.srv.mailer = &captureMailer{}
 	org, admin := l.seedOrgAdmin(t, "acme")
@@ -329,6 +333,7 @@ func TestInvitation_Batch(t *testing.T) {
 // --- B) Cambiar rol / quitar miembro ---
 
 func TestMember_RoleChangeRevokesOnDemotion(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -364,6 +369,7 @@ func TestMember_RoleChangeRevokesOnDemotion(t *testing.T) {
 }
 
 func TestMember_RemoveRevokesSessions(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, admin := l.seedOrgAdmin(t, "acme")
 	member := l.addMember(t, org, "member@acme.test", domain.RoleMember)
@@ -386,6 +392,7 @@ func TestMember_RemoveRevokesSessions(t *testing.T) {
 }
 
 func TestMember_LastAdminGuard(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "acme", Name: "Acme"})
 	if err != nil {
@@ -412,6 +419,7 @@ func TestMember_LastAdminGuard(t *testing.T) {
 }
 
 func TestMember_CrossOrgIsolation(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	orgA, adminA := l.seedOrgAdmin(t, "acme")
 	orgB, _ := l.seedOrgAdmin(t, "globex")
@@ -436,6 +444,7 @@ func TestMember_CrossOrgIsolation(t *testing.T) {
 // --- C) Reset por admin (enlace por email) ---
 
 func TestAdminTriggerReset(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc
@@ -475,6 +484,7 @@ func TestAdminTriggerReset(t *testing.T) {
 // —que es de lo que sirve revocar— y que repetirla no falla, porque la pantalla
 // reintenta y una segunda pulsación no puede parecer un error.
 func TestInvitation_ListarYRevocar(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	mc := &captureMailer{}
 	l.srv.mailer = mc

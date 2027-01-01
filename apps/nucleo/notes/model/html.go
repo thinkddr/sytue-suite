@@ -397,7 +397,7 @@ func EnlaceANotaLocal(raw string) bool {
 		return false
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != EsquemaDeNotepads || u.Host != "" || u.User != nil || u.Path != "/" || u.Fragment != "" {
+	if err != nil || (u.Scheme != EsquemaDeNotepads && u.Scheme != "sytue-notes") || u.Host != "" || u.User != nil || u.Path != "/" || u.Fragment != "" {
 		return false
 	}
 	q, err := url.ParseQuery(u.RawQuery)

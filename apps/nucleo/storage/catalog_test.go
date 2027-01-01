@@ -49,6 +49,7 @@ func catalogPortFixture() *catalogPort {
 }
 
 func TestLoadCatalogCoversEveryRoomAndKeepsExactOwnedHistory(t *testing.T) {
+	t.Parallel()
 	p := catalogPortFixture()
 	snapshot, err := LoadCatalog(t.Context(), p, catalogScope)
 	if err != nil || len(snapshot.Entries) != 2 || len(snapshot.Heads) != 1 || snapshot.Heads[0].Commit.State != "trash" || len(p.calls) != 3 || p.bindings != 2 {
@@ -69,6 +70,7 @@ func TestLoadCatalogCoversEveryRoomAndKeepsExactOwnedHistory(t *testing.T) {
 }
 
 func TestLoadCatalogRejectsChangedRoutingAndBrokenPaginationWithoutPartialResult(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"scope", "target", "retained-room", "late-change", "foreign-room", "duplicate", "repeat-cursor", "cursor-cycle", "parent-missing", "bad-record", "oversize", "port-error"} {
 		t.Run(fault, func(t *testing.T) {
 			p := catalogPortFixture()
@@ -123,6 +125,7 @@ func TestLoadCatalogRejectsChangedRoutingAndBrokenPaginationWithoutPartialResult
 }
 
 func TestLoadCatalogRechecksRoutingAndCancellationEvenWithAnEmptyCatalog(t *testing.T) {
+	t.Parallel()
 	p := catalogPortFixture()
 	p.pages = nil
 	p.bind = func(call int) (Binding, error) {

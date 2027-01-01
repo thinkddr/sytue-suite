@@ -78,6 +78,7 @@ func grupo(mezcla string, dentro ...domain.Paso) domain.Paso {
 // VISTO EN ROJO (2026-12-28): sin el `Mezcla == ""` de «deja», el grupo que pasa aísla la
 // exposición y la foto no se aclara.
 func TestUnGrupoDejaPasarOAisla(t *testing.T) {
+	t.Parallel()
 	luz := pasoDe(domain.PasoExposicion, 1)
 	sueltas := pintada(t, cuadro(nil), luz, desenfoque(0.02))
 	juntas := pintada(t, grupo("", cuadro(nil), luz, desenfoque(0.02)))
@@ -106,6 +107,7 @@ func desenfoque(r float64) domain.Paso {
 // VISTO EN ROJO (2026-12-28): con `fija` a falso en compuesta, el relleno tapa la foto entera;
 // y sin saltar las recortadas de una oculta, sale suelto.
 func TestUnaCapaRecortadaSoloSeVeEnLaDeDebajo(t *testing.T) {
+	t.Parallel()
 	azul := relleno(0, 0, 1)
 	azul.Recorta = true
 	otra := relleno(0, 1, 0)
@@ -136,6 +138,7 @@ func TestUnaCapaRecortadaSoloSeVeEnLaDeDebajo(t *testing.T) {
 
 // VISTO EN ROJO (2026-12-28): sin la clase `borra`, el cuadro sale pintado y opaco.
 func TestLaTransparenciaSeCompone(t *testing.T) {
+	t.Parallel()
 	goma := cuadro(nil)
 	goma.Mezcla = "borrar"
 	m := pintada(t, goma)
@@ -181,6 +184,7 @@ func conEfectos(params numeros, efectos ...domain.Efecto) domain.Paso {
 // VISTO EN ROJO (2026-12-28): sin margenDe, el contorno de fuera se corta; sin la silueta
 // entera en porDentro, con el interior a cero desaparece también el contorno.
 func TestLosEfectosSalenDeLaSilueta(t *testing.T) {
+	t.Parallel()
 	const (
 		dentro = 53 // a tres píxeles del borde, por dentro
 		fuera  = 46
@@ -241,6 +245,7 @@ func TestLosEfectosSalenDeLaSilueta(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): con las normales del revés se aclara el lado contrario.
 func TestElBiselSeIluminaPorSuLado(t *testing.T) {
+	t.Parallel()
 	q := numeros{
 		"radio": 0.05, "profundidad": 1, "angulo": 180, "elevacion": 30, "opacidad": 1,
 		"r0": 1, "g0": 1, "b0": 1, "o0": 1, "r1": 0, "g1": 0, "b1": 0, "o1": 1,
@@ -274,6 +279,7 @@ func parte(op string, x, y, r float64) domain.Mascara {
 
 // VISTO EN ROJO (2026-12-28): con todas sumando, restar y cortar pintan el segundo círculo.
 func TestUnaMascaraCompuestaJuntaSusPartes(t *testing.T) {
+	t.Parallel()
 	// Dos círculos de 40 px que se cruzan en el centro: solo A, los dos, solo B, ninguno.
 	sitios := [4]int{70, 100, 130, 10}
 	for _, c := range []struct {
@@ -302,6 +308,7 @@ func TestUnaMascaraCompuestaJuntaSusPartes(t *testing.T) {
 }
 
 func TestLoQueSeLeHaceAUnaMascara(t *testing.T) {
+	t.Parallel()
 	con := func(k domain.Mascara) domain.Paso {
 		p := relleno(1, 1, 1)
 		p.Mascara = &k
@@ -340,6 +347,7 @@ func TestLoQueSeLeHaceAUnaMascara(t *testing.T) {
 //
 // VISTO EN ROJO (2026-12-28): sin `refinado`, la esquina se queda sin tapar.
 func TestRefinarPegaLaMascaraALaFoto(t *testing.T) {
+	t.Parallel()
 	foto := pintada(t, cuadro(numeros{"r": 1, "g": 1, "b": 1}))
 	k := parte("", 0.5, 0.5, 0.27)
 	k.Params["ry"] = 0.16
@@ -364,6 +372,7 @@ func TestRefinarPegaLaMascaraALaFoto(t *testing.T) {
 }
 
 func TestLaFusionMiraLosTonos(t *testing.T) {
+	t.Parallel()
 	foto := lisa(200, 120, 220, 220, 220, 255)
 	for y := range 120 {
 		for x := range 100 {
@@ -395,6 +404,7 @@ func TestLaFusionMiraLosTonos(t *testing.T) {
 }
 
 func TestLasDistanciasSonLasDeVerdad(t *testing.T) {
+	t.Parallel()
 	p := planoDe(image.Rect(0, 0, 40, 30), ladoPlano)
 	dentro := func(i, j int) bool { return (i-15)*(i-15)+(j-14)*(j-14) < 49 || i > 33 }
 	p.llenar(func(i, j int) float64 {
@@ -426,6 +436,7 @@ func TestLasDistanciasSonLasDeVerdad(t *testing.T) {
 
 // La previa pinta una copia reducida: grupos, recortes y efectos caen en el mismo sitio.
 func TestLasCompuestasEnUnaCopiaReducida(t *testing.T) {
+	t.Parallel()
 	foto := lisa(1200, 720, 100, 100, 100, 255)
 	azul := relleno(0, 0, 1)
 	azul.Recorta = true

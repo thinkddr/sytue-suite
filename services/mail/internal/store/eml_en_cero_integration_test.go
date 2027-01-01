@@ -71,6 +71,7 @@ func pasarTrabajador(ctx context.Context, t *testing.T, st *store.Store) []strin
 // Una copia cuenta su referencia: el contador sube con ella y purgar el original
 // no lo deja en cero mientras la copia exista.
 func TestLaCopiaCuentaSuReferencia(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -101,6 +102,7 @@ func TestLaCopiaCuentaSuReferencia(t *testing.T) {
 // pudiendo copiar: negarse rompería IMAP COPY de ese mensaje, y la copia no crea
 // una fila que luego alguien pudiera llevar a cero.
 func TestLaCopiaDeUnEmlSinContabilidadEntra(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -122,6 +124,7 @@ func TestLaCopiaDeUnEmlSinContabilidadEntra(t *testing.T) {
 // objeto no se devuelve para borrarlo: va a la cola, y el trabajador encuentra el
 // mensaje de Bea, corrige el contador y no borra nada.
 func TestUnCeroDeLaPurgaNoBorraElCorreoDeOtraPersona(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -163,6 +166,7 @@ func TestUnCeroDeLaPurgaNoBorraElCorreoDeOtraPersona(t *testing.T) {
 // Globex lo deja en cero, y antes iba a platform_tenant_purge_keys, que se borra
 // sin mirar nada: el correo de Acme se perdía. Ahora va a la cola del trabajador.
 func TestLaPurgaDelTenantNoBorraElEmlQueOtraOrganizacionUsa(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)
@@ -215,6 +219,7 @@ func TestLaPurgaDelTenantNoBorraElEmlQueOtraOrganizacionUsa(t *testing.T) {
 // apagada. El trabajador se defiende igual, porque el contador ya ha ido corto otras
 // veces y en la duda no se borra.
 func TestElTrabajadorEsperaALaCapturaQueRetieneElEml(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	admin := h.PoolSinRLS(t)

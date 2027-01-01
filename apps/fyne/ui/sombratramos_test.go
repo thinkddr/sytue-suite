@@ -26,6 +26,10 @@ import (
 // VISTO EN ROJO con la plantilla sin la parte fraccionaria del alto (el borde de abajo
 // cae una fila más arriba) y con el tramo de abajo una fila más corto.
 func TestLaSombraEnTramosEsLaEntera(t *testing.T) {
+	if conRaza {
+		t.Skip("desenfoque puro sin concurrencia; corre en la pasada sin -race de validar-fyne-ui")
+	}
+	t.Parallel()
 	pagina := []tema.CapaSombra{
 		{DesplY: 1, Desenfoque: 3, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 25}},
 		{DesplY: 4, Desenfoque: 12, Color: color.NRGBA{R: 15, G: 23, B: 42, A: 20}},

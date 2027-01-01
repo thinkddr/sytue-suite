@@ -5,7 +5,10 @@ package store
 
 import (
 	"context"
+	"errors"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 
 	"git.sytue.eu/sytue/one/platform/pkg/pg"
 	"git.sytue.eu/sytue/one/services/id/internal/domain"
@@ -67,6 +70,28 @@ func sigueVigente(ctx context.Context, q pg.Querier, userID string, v *VigenciaD
 		}
 	}
 	return viva && hash == v.Hash, nil
+}
+
+// UnlockExitsInfo reúne en una sola consulta lo que necesita GET /api/v1/me/unlock-exits:
+// si la cuenta tiene contraseña, la huella de algún sobre/lápida y si tiene alguna passkey.
+type UnlockExitsInfo struct {
+	HasPassword bool
+	Hint        string
+	HasPasskeys bool
+}
+
+// UnlockExitsInfo lee en una sola transacción y consulta el resumen del candado nativo.
+func (s *Store) UnlockExitsInfo(ctx context.Context, userID string) (UnlockExitsInfo, error) {
+	var out UnlockExitsInfo
+	err := s.DB().QueryRow(ctx, `SELECT
+		coalesce(u.password_hash, '') <> '',
+		coalesce((SELECT e.hint FROM e2e_unlock_envelopes e WHERE e.user_id = u.id ORDER BY e.kind, e.credential_id LIMIT 1), ''),
+		EXISTS (SELECT 1 FROM webauthn_credentials w WHERE w.user_id = u.id)
+		FROM users u WHERE u.id = $1`, userID).Scan(&out.HasPassword, &out.Hint, &out.HasPasskeys)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return UnlockExitsInfo{}, domain.ErrNotFound
+	}
+	return out, errf("UnlockExitsInfo", err)
 }
 
 // UnlockEnvelopes devuelve los sobres de la persona.

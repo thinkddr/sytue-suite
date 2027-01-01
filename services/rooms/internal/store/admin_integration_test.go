@@ -24,6 +24,7 @@ import (
 )
 
 func TestAdminVeLosPrivadosSinSerMiembroYNuncaLosDirectos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")
@@ -81,6 +82,7 @@ func TestAdminVeLosPrivadosSinSerMiembroYNuncaLosDirectos(t *testing.T) {
 }
 
 func TestAdminArchivaYRestauraSinPertenecerAlCanal(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	ctx := tenantCtx("acme")

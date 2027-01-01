@@ -229,6 +229,7 @@ func sinTextoEnClaro(t *testing.T, b *bovedaDrive) {
 // Con la fuente en `legacy` y la bóveda vacía, el nativo hace lo que la web:
 // congela con su época, importa cada fila y deja el recibo; la bóveda abre.
 func TestDirectImportFromLegacySource(t *testing.T) {
+	t.Parallel()
 	fuente := nuevaFuente()
 	b := nuevaBovedaDrive(t)
 	repo := b.repositorio(t, fuente)
@@ -251,6 +252,7 @@ func TestDirectImportFromLegacySource(t *testing.T) {
 // Un corte a mitad (el original no se pudo leer) deja la época y sus intenciones
 // en el diario; la siguiente apertura reanuda esa misma época sin congelar otra.
 func TestDirectImportResumesAfterInterruption(t *testing.T) {
+	t.Parallel()
 	fuente := nuevaFuente()
 	fuente.fallarAbr = 1
 	b := nuevaBovedaDrive(t)
@@ -275,6 +277,7 @@ func TestDirectImportResumesAfterInterruption(t *testing.T) {
 
 // Abrir otra vez una bóveda ya importada no vuelve a importar ni a escribir.
 func TestDirectImportNeverImportsTwice(t *testing.T) {
+	t.Parallel()
 	fuente := nuevaFuente()
 	b := nuevaBovedaDrive(t)
 	if err := b.repositorio(t, fuente).Initialize(t.Context()); err != nil {
@@ -294,6 +297,7 @@ func TestDirectImportNeverImportsTwice(t *testing.T) {
 // Una época congelada por otro (la web, o Matrix) no se importa desde aquí sin
 // que la persona lo elija; con la adopción explícita, sí.
 func TestDirectImportOnlyResumesItsOwnEpoch(t *testing.T) {
+	t.Parallel()
 	fuente := nuevaFuente()
 	fuente.congelar(epocaWeb)
 	b := nuevaBovedaDrive(t)
@@ -369,6 +373,7 @@ func (c *bancoCopia) migrar(t *testing.T) error {
 // releyendo cada fichero, deja el recibo de la época al final y la bóveda abre
 // como si la hubiera migrado la web. El origen no cambia.
 func TestVaultMigrationCopiesEverythingAndVerifies(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	origen := c.origen.fake.RecordCount()
 	if err := c.migrar(t); err != nil {
@@ -407,6 +412,7 @@ func TestVaultMigrationCopiesEverythingAndVerifies(t *testing.T) {
 // Un fallo a mitad deja el origen intacto y la bóveda sin recibo (nadie la abre,
 // ni se importa encima la fuente del servidor); la copia se reanuda donde quedó.
 func TestVaultMigrationFailureLeavesSourceIntactAndResumes(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	origen := c.origen.fake.RecordCount()
 	c.fallarCopia = 2
@@ -448,6 +454,7 @@ func TestVaultMigrationFailureLeavesSourceIntactAndResumes(t *testing.T) {
 // se vacía (no tiene recibo: no hay nada de nadie) y la copia empieza de nuevo
 // con lo último del origen.
 func TestVaultMigrationRestartsWhenSourceChanged(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	c.fallarCopia = 2
 	if err := c.migrar(t); err == nil {
@@ -518,6 +525,7 @@ func (c *bancoCopia) vaciarComoLaCopia(t *testing.T, lleno *drive.VaultNotEmptyE
 // Mientras se copia, la marca está puesta y nadie más publica en la bóveda (la
 // web no importa encima); al terminar, se retira y se olvida.
 func TestVaultMigrationHoldsTheCopyMarkerWhileCopying(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	c.fallarCopia = 2
 	if err := c.migrar(t); err == nil {
@@ -547,6 +555,7 @@ func TestVaultMigrationHoldsTheCopyMarkerWhileCopying(t *testing.T) {
 
 // Otro dispositivo con la marca activa: esta copia no escribe nada y lo dice.
 func TestVaultMigrationWaitsForAnotherDevicesCopy(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	if _, err := c.bóveda.gateway.ClaimPQVaultCopy(t.Context(), scope, api.PQVaultCopyClaim{ID: "otro-dispositivo-0000000000", Holder: "native-android", Epoch: "e", TTL: time.Minute}); err != nil {
 		t.Fatal(err)
@@ -561,6 +570,7 @@ func TestVaultMigrationWaitsForAnotherDevicesCopy(t *testing.T) {
 // vaciar, pero su marca caducó y la web terminó entre medias su importación. El
 // vaciado con lo que vio la copia se rechaza y el recibo sigue ahí.
 func TestVaultMigrationResetNeverWipesAReceiptThatLandedAfterTheRead(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	c.fallarCopia = 2
 	if err := c.migrar(t); err == nil {
@@ -592,6 +602,7 @@ func TestVaultMigrationResetNeverWipesAReceiptThatLandedAfterTheRead(t *testing.
 // la copia se repite vaciando con seguridad. Sin marca previa, lo que hay a
 // medias es otra cosa (la web importando) y no se vacía solo.
 func TestVaultMigrationRecognizesAnOrphanedCopy(t *testing.T) {
+	t.Parallel()
 	c := nuevoBancoCopia(t)
 	c.fallarCopia = 2
 	if err := c.migrar(t); err == nil {

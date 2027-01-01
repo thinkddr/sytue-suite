@@ -22,6 +22,7 @@ import (
 // La clave custodiada (ADR 0081) va cifrada, es de la persona en cualquier
 // organización, se sustituye tras un restablecimiento y se va con la cuenta.
 func TestMatrixRecoveryKeyIsSealedPerPersonAndGoesWithTheAccount(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	cipher, err := keycrypto.New(bytes.Repeat([]byte{9}, keycrypto.KeyLen))
 	if err != nil {

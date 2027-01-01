@@ -93,7 +93,7 @@ func TestEnLoQueSaleLaFilaDiceAQuienVa(t *testing.T) {
 	if r := test.WidgetRenderer(f).(*filaRenderer); r.avatar.Nombre != "ana@obra.eu" {
 		t.Errorf("el avatar es el de %q y no el del primer destinatario", r.avatar.Nombre)
 	}
-	guardarCaptura(t, w.Canvas().Capture(), "mail-escritorio-enviados-para")
+	capturarCanvas(t, w, "mail-escritorio-enviados-para")
 
 	b.buscarYa("presupuesto")
 	if rolSaliente(b.P.Bandeja.Rol) {

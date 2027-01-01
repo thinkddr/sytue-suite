@@ -689,14 +689,25 @@ func (f *FilaDrive) Tapped(e *fyne.PointEvent) {
 	}
 }
 
-// TappedSecondary es el clic derecho (y mantener pulsado en el móvil): en un explorador
-// de ficheros es el gesto con el que se piden las acciones, así que abre el MISMO menú
-// que el «⋯», colgado de su caja aunque el botón no se vea todavía. Sin menú (sin red,
-// por ejemplo) no hace nada: abrir la fila con el botón secundario sorprendería.
+// TappedSecondary es el clic derecho (en escritorio abre el mismo menú que el «⋯») y
+// mantener pulsado en el móvil: con el dedo, donde cada fila ya enseña el «⋯», selecciona
+// la fila si admite selección y solo cae al menú cuando no la tiene.
 func (f *FilaDrive) TappedSecondary(*fyne.PointEvent) {
+	if EsTactil() && f.ConCasilla && f.AlMarcar != nil {
+		f.AlMarcar()
+		return
+	}
 	if f.AlMenu != nil && f.zonaMas != nil {
 		f.AlMenu(f.zonaMas)
 	}
+}
+
+// MantenerDisponible dice al árbitro móvil si mantener pulsada la fila selecciona o abre menú.
+func (f *FilaDrive) MantenerDisponible() bool {
+	if EsTactil() && f.ConCasilla && f.AlMarcar != nil {
+		return true
+	}
+	return f.AlMenu != nil && f.zonaMas != nil
 }
 
 // MouseIn es `hover:bg-bg-subtle`, y además destapa el «⋯».

@@ -35,6 +35,7 @@ var conPincel = []struct {
 // Apretando igual por todas partes es la misma pincelada, con el radio que toque: ni un píxel
 // cambia de lo que da una sin presión.
 func TestLaPresionConstanteEsOtroRadio(t *testing.T) {
+	t.Parallel()
 	foto := fotoDePrueba(200, 120)
 	puntos := []float64{0.2, 0.5, 0.45, 0.4, 0.8, 0.6}
 	for _, c := range conPincel {
@@ -58,6 +59,7 @@ func TestLaPresionConstanteEsOtroRadio(t *testing.T) {
 // De izquierda a derecha apretando cada vez más, todo lo que lleva pincel hace más donde más se
 // aprieta.
 func TestLoQueSeAprietaSeNota(t *testing.T) {
+	t.Parallel()
 	foto := image.NewNRGBA(image.Rect(0, 0, 200, 120))
 	for i := range foto.Pix { // con grano por todas partes: en lo liso, arrastrar no cambia nada
 		foto.Pix[i] = uint8(i * i % 251)
@@ -84,6 +86,7 @@ func TestLoQueSeAprietaSeNota(t *testing.T) {
 
 // En una capa de pintura, sin elegir punta, la presión manda en lo mismo.
 func TestLaPresionTambienPinta(t *testing.T) {
+	t.Parallel()
 	r := domain.Receta{Version: 1, Pasos: []domain.Paso{{Tipo: domain.PasoPintura, Trazos: []domain.Trazo{
 		domain.Trazo{Radio: 0.1, Dureza: 1, Puntos: []float64{0.2, 0.5, 0.8, 0.5}, Params: map[string]float64{"r": 1, "g": 1, "b": 1}}.ConPresion([]float64{0.2, 1}),
 	}}}}
@@ -110,6 +113,7 @@ func TestLaPresionTambienPinta(t *testing.T) {
 
 // La previa pinta una copia reducida: el grueso tiene que ser el mismo, a su escala.
 func TestLaPresionEnUnaCopiaReducida(t *testing.T) {
+	t.Parallel()
 	r := conTrazoDe(domain.PasoRelleno, map[string]float64{"r": 1, "g": 1, "b": 1},
 		domain.Trazo{Radio: 0.1, Dureza: 1, Puntos: []float64{0.2, 0.5, 0.8, 0.5}}.ConPresion([]float64{0.2, 1}))
 	negra := func(w, h int) *image.NRGBA {

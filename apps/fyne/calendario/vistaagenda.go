@@ -171,7 +171,11 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		b.PonerTexto(p.consultaAgenda)
 		b.AlCambiar(func(s string) {
 			p.consultaAgenda = s
-			if l := p.listaAgendaViva; l != nil {
+			if m := p.marcoAgendaActivo; m != nil {
+				viejos := []fyne.CanvasObject{m.hijo}
+				m.ponerHijo(p.listaAgenda())
+				soltarArboles(viejos, m)
+			} else if l := p.listaAgendaViva; l != nil {
 				viejos := l.Objects
 				l.Objects = []fyne.CanvasObject{p.listaAgenda()}
 				l.Refresh()
@@ -181,8 +185,22 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 		p.buscadorAgenda, p.buscadorAgendaEn = b, p.locale()
 	}
 	buscador := p.buscadorAgenda
-	lista := container.NewStack(p.listaAgenda())
+	dirAgenda := 0
+	if p.agendaEnUso {
+		dirAgenda = direccionDia(p.agendaCursor, p.Cursor, p.zona())
+	}
+	p.agendaCursor, p.agendaEnUso = p.Cursor, true
+	marco := nuevoMarcoTransicion(p.listaAgenda(), &p.transAgenda, "surface")
+	p.marcoAgendaActivo = marco
+	lista := container.NewStack(marco)
 	p.listaAgendaViva = lista
+	if dirAgenda != 0 {
+		p.transAgenda.iniciar(dirAgenda, DesplazamientoMes, func() {
+			if a := p.marcoAgendaActivo; a != nil {
+				a.recolocar()
+			}
+		})
+	}
 	filtros := make([]*pildoraFiltroAgenda, 0, 3)
 	refrescarFiltros := func(id string) {
 		if id == "all" {
@@ -193,7 +211,11 @@ func (p *Pantalla) construirAgenda() fyne.CanvasObject {
 			f.activa = f.id == p.filtroAgenda || (f.id == "all" && p.filtroAgenda == "")
 			f.Refresh()
 		}
-		if l := p.listaAgendaViva; l != nil {
+		if m := p.marcoAgendaActivo; m != nil {
+			viejos := []fyne.CanvasObject{m.hijo}
+			m.ponerHijo(p.listaAgenda())
+			soltarArboles(viejos, m)
+		} else if l := p.listaAgendaViva; l != nil {
 			viejos := l.Objects
 			l.Objects = []fyne.CanvasObject{p.listaAgenda()}
 			l.Refresh()

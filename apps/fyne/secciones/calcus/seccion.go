@@ -23,6 +23,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"sync"
 
 	"fyne.io/fyne/v2"
 
@@ -70,6 +71,8 @@ var Seccion = conjunto.Seccion{
 }
 
 // montar es el `main` de Sytue Calcus entre la ventana y la barra.
+//
+//nolint:gocognit,gocyclo // Es el cuerpo de cmd/calcus/main.go, que el lint exime (cmd/.*/main.go): su complejidad es de enumeración de receptores y partirlo repartiría el orden de arranque.
 func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	s, a, w, tr := cx.Suite, cx.App, cx.Ventana, cx.Traductor
 	// Las macros grabadas son de quien ha entrado, como en la web (una clave por `sub`).
@@ -136,6 +139,14 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 			}
 		}()
 	}
+	var (
+		montadoMu     sync.Mutex
+		montado       bool
+		montadoCh     = make(chan struct{})
+		cerradoCh     = make(chan struct{})
+		pendienteID   string
+		pendienteCrea bool
+	)
 	// mount monta la vista sobre la cuenta que toque: la API del servicio, como la web,
 	// o los datos ya migrados a Matrix (ADR 0086, «clientes nativos»).
 	// Con la API del servicio, «Guardar en Drive» tiene sus dos Drive; con los datos en
@@ -144,6 +155,21 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		c.Drive, c.Llamadas = destinos, llamadas.Si(destinos != nil)
 		setSheetsClient(facade)
 		c.Arrancar()
+		montadoMu.Lock()
+		montado = true
+		select {
+		case <-montadoCh:
+		default:
+			close(montadoCh)
+		}
+		idPendiente, crearPendiente := pendienteID, pendienteCrea
+		pendienteID, pendienteCrea = "", false
+		montadoMu.Unlock()
+		if crearPendiente {
+			c.Portada().PreguntarCrear(w.Canvas())
+		} else if idPendiente != "" {
+			c.AbrirID(idPendiente, "")
+		}
 		// Lo que se guardó en este equipo sin cuenta, para quien quiera tenerlo también en ella.
 		subida.Ofrecer(subida.Oferta{
 			App: a, Ventana: w, Idioma: tr.Locale(), Producto: "sheets", Vida: cuenta.Context(), Alcance: cuenta.PrivateStorageScope(),
@@ -156,6 +182,11 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		return cifrado.ApplicationView{
 			Object: driveBoveda.Envolver(c.Objeto()),
 			Detach: func() {
+				montadoMu.Lock()
+				montado = false
+				montadoCh = make(chan struct{})
+				montadoMu.Unlock()
+				c.Desconectar()
 				c.Drive, c.Llamadas = nil, nil
 				setSheetsClient(nil)
 			},
@@ -198,19 +229,38 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		LocalSinSesion: true,
 		EtiquetaLocal:  tr.T("list.new.open", nil),
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// `sytue-sheets:/edit?id=…` es el documento del servicio, el mismo que abre la web en
 	// `/calcus/edit?id=…` (el Hub lo emite desde lo reciente y la búsqueda): se lee y se
 	// guarda allí. Es ruta PROPIA: no es la página «no encontrada».
-	s.RutaPropiaDe(cx.Producto, func(u *url.URL) bool { return calcus.IDDeEnlace(u) != "" })
+	s.RutaPropiaDe(cx.Producto, func(u *url.URL) bool {
+		return calcus.IDDeEnlace(u) != "" || api.LeerAccion("sheets", u) == "create"
+	})
 	s.AlAbrirURLDe(cx.Producto, func(u *url.URL) {
 		// «Nueva hoja de cálculo» del widget nativo (ADR 0078): la pregunta antes de crear, que espera a que
 		// la portada tenga su lista (editor.Portada.PreguntarCrear).
 		if api.LeerAccion("sheets", u) == "create" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteCrea = true
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			fyne.Do(func() { c.Portada().PreguntarCrear(w.Canvas()) })
 			return
 		}
 		if id := calcus.IDDeEnlace(u); id != "" {
+			montadoMu.Lock()
+			if !montado && s.Estado().Dentro() {
+				pendienteID = id
+				montadoMu.Unlock()
+				return
+			}
+			montadoMu.Unlock()
 			go fyne.Do(func() { c.AbrirID(id, "") }) // puede llegar antes de arrancar el bucle
 		}
 	})
@@ -228,12 +278,25 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 	// ventana, abierta con «Abrir con» o en los argumentos se abre EDITABLE, como en la
 	// web: la de Drive, en el documento anclado a ese fichero; la de la máquina, en una
 	// hoja nueva. Si no se puede abrir, se dice.
-	s.AlAbrirFicheroDe(cx.Producto, c.AbrirApertura)
+	s.AlAbrirFicheroDe(cx.Producto, func(ctx context.Context, ap api.Apertura) error {
+		if ap.Local == "" && s.Estado().Dentro() {
+			montadoMu.Lock()
+			listo, ch := montado, montadoCh
+			montadoMu.Unlock()
+			if !listo {
+				select {
+				case <-ch:
+				case <-cerradoCh:
+					return context.Canceled
+				case <-ctx.Done():
+					return ctx.Err()
+				}
+			}
+		}
+		return c.AbrirApertura(ctx, ap)
+	})
 	s.AceptarFicheros(w, tr.T("import.error.title", nil), tr.T("open.error.description", nil))
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		// Calcus sirve sin sesión (abre ficheros del equipo) y lo dice su portada, que
@@ -244,6 +307,14 @@ func montar(cx *conjunto.Contexto) (*conjunto.Montada, error) {
 		// Lo último que se ha escrito, y la celda que siga abierta, se guardan antes de cerrar.
 		AntesDeCerrar: func() bool { return c.AntesDeCerrar(cx.Cerrar) },
 		Cerrar: func() {
+			montadoMu.Lock()
+			select {
+			case <-cerradoCh:
+			default:
+				close(cerradoCh)
+			}
+			montadoMu.Unlock()
+			c.Desconectar()
 			private.Close()
 			driveBoveda.Close()
 		},

@@ -32,6 +32,7 @@ func inputPlanValues() ([]Input, [][]byte) {
 }
 
 func TestAtomicInputsRootAndSourceIDsPrecedeIOAndResumeExactPayloadsAfterReopen(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	keys := new(authtest.Secrets)
 	journal, err := offline.OpenWithSecrets(dir, keys)
@@ -125,6 +126,7 @@ func TestAtomicInputsRootAndSourceIDsPrecedeIOAndResumeExactPayloadsAfterReopen(
 }
 
 func TestAtomicInputsRejectRetargetChangedIntentLostSourceAndJSONHandle(t *testing.T) {
+	t.Parallel()
 	for _, fault := range []string{"target", "metadata", "parents", "payload-hash", "request-metadata", "lost-member", "lost-source", "forged-json"} {
 		t.Run(fault, func(t *testing.T) {
 			journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
@@ -187,6 +189,7 @@ func TestAtomicInputsRejectRetargetChangedIntentLostSourceAndJSONHandle(t *testi
 }
 
 func TestAtomicInputsNewExplicitIntentKeepsOldRetryAndBranchesIndependent(t *testing.T) {
+	t.Parallel()
 	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
 	if err != nil {
 		t.Fatal(err)
@@ -215,6 +218,7 @@ func TestAtomicInputsNewExplicitIntentKeepsOldRetryAndBranchesIndependent(t *tes
 }
 
 func TestAtomicInputsOpaqueHandleRejectsValidButChangedMemberBeforeRead(t *testing.T) {
+	t.Parallel()
 	journal, err := offline.OpenWithSecrets(t.TempDir(), new(authtest.Secrets))
 	if err != nil {
 		t.Fatal(err)

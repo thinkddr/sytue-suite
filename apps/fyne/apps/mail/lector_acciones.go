@@ -194,7 +194,7 @@ func (b *Buzon) copiarCodigo(codigo string) {
 // le quedan citar lo elegido y sus enlaces: su original no está en Sytue.
 func (t *TarjetaMensaje) conMenu() bool {
 	l := t.L
-	return l.AlCitar != nil || l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil || l.AlVerOriginal != nil || l.AlEnlaces != nil
+	return l.AlCitar != nil || (!l.SoloLectura && (l.AlReenviarAdjunto != nil || l.AlUsarComoNuevo != nil)) || l.AlVerOriginal != nil || l.AlEnlaces != nil
 }
 
 // botonMenu es el «⋯» del pie. Va en el pie y no en la barra del lector porque es de UN
@@ -223,8 +223,10 @@ func (t *TarjetaMensaje) menuMensaje() *ui.Menu {
 	if c := t.elementoCitar(); c != nil {
 		els = append(els, c)
 	}
-	poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
-	poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))
+	if !l.SoloLectura {
+		poner("reader.forwardAttachment", l.AlReenviarAdjunto, deMail(ClipD))
+		poner("reader.useAsNew", l.AlUsarComoNuevo, deMail(RedactarD))
+	}
 	poner("links.action", l.AlEnlaces, func(texto string) *ui.ElementoMenu {
 		return elementoIcono(texto, iconos.Enlace, nil)
 	})
@@ -293,14 +295,38 @@ func (b *Buzon) usarComoNuevo(m Mensaje) {
 // descargarTodo baja todos los adjuntos en un ZIP con el asunto por nombre. O van todos o
 // no va ninguno: un ZIP al que le falta uno parece completo.
 func (b *Buzon) descargarTodo(m Mensaje, adjuntos []AdjuntoVisible) {
+	b.descargarTodoCon(m, adjuntos, nil)
+}
+
+func (b *Buzon) descargarTodoCon(m Mensaje, adjuntos []AdjuntoVisible, alOcupar func(bool)) {
+	l := b.P.Lector
+	if l.DescargandoTodo[m.ID] {
+		return
+	}
+	if l.DescargandoTodo == nil {
+		l.DescargandoTodo = map[string]bool{}
+	}
+	l.DescargandoTodo[m.ID] = true
+	if alOcupar != nil {
+		alOcupar(true)
+	}
+	l.Refresh()
 	nombre := nombreDeFichero(m.Asunto, b.P.T.T("reader.attachments", nil)) + ".zip"
-	b.Lanzar(func() {
+	pedir(b, func(context.Context) (struct{}, error) {
 		datos, err := zipDeAdjuntos(adjuntos, m.Recibido)
 		if err != nil {
-			fyne.Do(func() { b.descargaFallida(nombre) })
-			return
+			return struct{}{}, err
 		}
-		b.descargar(nombre, bytes.NewReader(datos))
+		return struct{}{}, Guardar(nombre, bytes.NewReader(datos))
+	}, func(_ struct{}, err error) {
+		delete(l.DescargandoTodo, m.ID)
+		if alOcupar != nil {
+			alOcupar(false)
+		}
+		l.Refresh()
+		if err != nil {
+			b.descargaFallida(nombre)
+		}
 	})
 }
 

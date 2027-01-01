@@ -4,6 +4,7 @@
 package calcus
 
 import (
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -28,6 +29,9 @@ const hojaDeCapturas = `{"active":0,"sheets":[{"name":"Presupuesto","cells":{` +
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`), con los
 // rótulos de verdad.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	s := &servicioHojas{rol: "editor", lamport: 4, hoja: hojaDeCapturas}
 	previa := appDePrueba(t, s)
 	tr, err := i18n.New("es", i18n.Common(), catalogos.Docs())

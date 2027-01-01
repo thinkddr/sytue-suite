@@ -237,13 +237,13 @@ func TestCapturasDelEstado(t *testing.T) {
 			c.abrir()
 			esperarReloj(300 * time.Millisecond)
 			nombre := func(que string) string { return fmt.Sprintf("estado-%s-%s-%g.png", que, modo, tam.Width) }
-			guardarEn(t, dir, nombre("plegado"), w.Canvas().Capture())
+			guardarEnLienzo(t, dir, nombre("plegado"), w.Canvas())
 			c.filaEstado.Tapped(nil)
 			c.bloqueEstado.Caja().PonerTexto("En la feria de Valencia hasta el jueves, contesto por la tarde")
 			c.bloqueEstado.PonerFallo(traductorEs(t).T("account.presenceFailed", nil))
 			c.menu.Reemplazar(c.contenido()...)
 			esperarReloj(200 * time.Millisecond)
-			guardarEn(t, dir, nombre("abierto"), w.Canvas().Capture())
+			guardarEnLienzo(t, dir, nombre("abierto"), w.Canvas())
 			c.menu.Cerrar()
 		}
 	}

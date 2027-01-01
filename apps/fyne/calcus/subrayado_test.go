@@ -39,7 +39,7 @@ func TestLosSubrayadosDeUnaCelda(t *testing.T) {
 		t.Fatalf("no se pinta la fila %d", f)
 		return nil, false
 	}
-	guarda(t, w.Canvas().Capture())
+	guardaLienzo(t, w.Canvas())
 	var doble []float32
 	for f, quiero := range []int{0, 2, 1, 2} {
 		ys, simple := rayasDe(f)

@@ -777,6 +777,13 @@ func TestLoQueSeQuedaFueraNoVuelveSinDecidirlo(t *testing.T) {
 	if m.buzon.URLCuenta != "" {
 		t.Error("el buzón privado ofrece «Clientes de correo» (URLCuenta, contraseñas de Sytue ID): se dejó fuera a propósito (ver nuevoBuzon y la deuda mail-privado-drive-importar-imap)")
 	}
+	fyne.DoAndWait(func() { m.pantalla.Menu.AlAjustes() })
+	if m.pantalla.Ajustes == nil {
+		t.Fatal("abrir Ajustes no monta la página")
+	}
+	if m.pantalla.Ajustes.Boton("mail-clients") != nil {
+		t.Error("la página de Ajustes enseña la fila muerta «Clientes de correo» en el buzón privado")
+	}
 	if m.pantalla.Menu.Importar == nil {
 		t.Fatal("el buzón privado no ofrece «Trae tus datos»")
 	}
@@ -944,5 +951,54 @@ func TestLaLibretaDeOtraPersonaNoEsLaDelBuzon(t *testing.T) {
 	m.libreta.pedir = func() {}
 	if cs, _, err := m.buzon.Libreta.All(t.Context(), mailUI.PaginaLibreta, 0); !errors.Is(err, errLibretaCerrada) {
 		t.Fatalf("el buzón de Ada leyó la libreta de Grace: %+v (%v)", cs, err)
+	}
+}
+
+type almacenMapa map[string]string
+
+func (a almacenMapa) Leer(clave string) string  { return a[clave] }
+func (a almacenMapa) Poner(clave, valor string) { a[clave] = valor }
+
+// TestRemitentesConfiadosSalenOrdenados: la lista de «Remitentes de confianza» sale y se
+// guarda ordenada alfabéticamente, como en la web (`MailApp.tsx:869`).
+func TestRemitentesConfiadosSalenOrdenados(t *testing.T) {
+	prefs := almacenMapa{claveRemitentesConfiados: `["zeta@example.com","carlos@example.com"]`}
+	img := nuevasImagenesRemotas(prefs)
+	if got, want := img.Confiados(), []string{"carlos@example.com", "zeta@example.com"}; !slices.Equal(got, want) {
+		t.Fatalf("confiados existentes: %v, quería %v", got, want)
+	}
+	if err := img.ConfiarRemitente(t.Context(), "Ana@Example.com"); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := img.Confiados(), []string{"ana@example.com", "carlos@example.com", "zeta@example.com"}; !slices.Equal(got, want) {
+		t.Fatalf("tras añadir: %v, quería %v", got, want)
+	}
+}
+
+// TestElBuzonMontadoCableaAvisosDelSistema comprueba que nuevoBuzon conecta los avisos
+// nativos del sistema operativo para el correo privado y las cuentas externas.
+func TestElBuzonMontadoCableaAvisosDelSistema(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	if m.buzon.NotificarSistema == nil {
+		t.Fatal("nuevoBuzon no ha conectado NotificarSistema para avisos nativos del SO")
+	}
+}
+
+// TestElBuzonMontadoPideElLogoDeEmpresasRemitentes comprueba que el buzón privado pide
+// el logotipo de una empresa remitente a `/api/v1/sender-logo` normalizado al dominio
+// registrable y omite buzones personales gratuitos.
+func TestElBuzonMontadoPideElLogoDeEmpresasRemitentes(t *testing.T) {
+	m := montarBuzonDeAda(t)
+	fyne.DoAndWait(func() {
+		_ = m.buzon.LogoDe("ana@gmail.com")
+		_ = m.buzon.LogoDe("facturas@corp.vodafone.es")
+	})
+	hasta(t, "pedir el logotipo de la empresa remitente al servicio de Mail", func() bool {
+		_, ok := m.red.pedida("mail", http.MethodGet, "/api/v1/sender-logo")
+		return ok
+	})
+	p, _ := m.red.pedida("mail", http.MethodGet, "/api/v1/sender-logo")
+	if p.token != tokenDeAda {
+		t.Fatalf("el logotipo salió con token %q, esperaba el de la cuenta", p.token)
 	}
 }

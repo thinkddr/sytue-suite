@@ -16,6 +16,7 @@ import (
 // lo que no se ve mirando: que la contraseña viaja EN CLARO una sola vez, que la
 // revocada desaparece de la lista y que un identificador ajeno no revoca nada.
 func TestMeAppPasswordsJSON(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, err := l.st.CreateOrg(l.ctx, nil, domain.Organization{Slug: "app-passwords", Name: "Passwords"})
 	if err != nil {

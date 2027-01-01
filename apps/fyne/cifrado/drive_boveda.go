@@ -171,11 +171,15 @@ func (f FabricaBoveda) atarCon(life context.Context, session *ApplicationSession
 // posesión de la bóveda ni escribir nada: con un repositorio de un solo uso sobre el
 // diario de la bóveda de esta app, que es donde está lo que este dispositivo empezó.
 func (f FabricaBoveda) driveRetenido(ctx context.Context, vault *pqvault.Vault, driveURL string) (bool, error) {
+	return f.driveRetenidoConEstado(ctx, vault, driveURL, nil)
+}
+
+func (f FabricaBoveda) driveRetenidoConEstado(ctx context.Context, vault *pqvault.Vault, driveURL string, inicial *storage.LegacyMigrationState) (bool, error) {
 	recursos, err := f.atar(ctx, vault)
 	if err != nil {
 		return false, err
 	}
-	repository, err := privateDrive.New(configDriveBoveda(recursos, driveURL)) //nolint:contextcheck // Vive lo que la pregunta; Close lo retira.
+	repository, err := privateDrive.New(configDriveBovedaConEstado(recursos, driveURL, inicial)) //nolint:contextcheck // Vive lo que la pregunta; Close lo retira.
 	if err != nil {
 		return false, err
 	}
@@ -232,6 +236,45 @@ func (r *RecursosBoveda) Close() {
 	r.once.Do(r.Vault.Close)
 }
 
+// estadosInicialesDrive recuerda, de un solo uso, el LegacyMigrationState recién
+// leído por PuertaDriveDeSesion.Retenida para que AbrirDriveBoveda -> Initialize no
+// repita GET /api/v1/private-storage/migration sobre la misma bóveda.
+var estadosInicialesDrive = struct {
+	mu    sync.Mutex
+	datos map[*pqvault.Vault]storage.LegacyMigrationState
+}{datos: map[*pqvault.Vault]storage.LegacyMigrationState{}}
+
+func recordarEstadoInicialDrive(vault *pqvault.Vault, state storage.LegacyMigrationState) {
+	if vault == nil {
+		return
+	}
+	estadosInicialesDrive.mu.Lock()
+	defer estadosInicialesDrive.mu.Unlock()
+	for v := range estadosInicialesDrive.datos {
+		if v.Closed() {
+			delete(estadosInicialesDrive.datos, v)
+		}
+	}
+	if len(estadosInicialesDrive.datos) >= 32 {
+		clear(estadosInicialesDrive.datos)
+	}
+	estadosInicialesDrive.datos[vault] = state
+}
+
+func tomarEstadoInicialDrive(vault *pqvault.Vault) *storage.LegacyMigrationState {
+	if vault == nil {
+		return nil
+	}
+	estadosInicialesDrive.mu.Lock()
+	defer estadosInicialesDrive.mu.Unlock()
+	state, ok := estadosInicialesDrive.datos[vault]
+	if ok {
+		delete(estadosInicialesDrive.datos, vault)
+		return &state
+	}
+	return nil
+}
+
 // NuevoRepositorioDriveBoveda es el repositorio de Drive de siempre
 // (`apps/nucleo/drive`) sobre la bóveda y su diario: el mismo contrato que el de
 // Matrix para la pantalla, Photos y PDF. Abre con el recibo de migración de la
@@ -240,10 +283,14 @@ func (r *RecursosBoveda) Close() {
 // época que congeló otro solo la reanuda si la empezó este dispositivo o la
 // persona eligió volver a la copia del servidor, y si no, ErrNotReady.
 func NuevoRepositorioDriveBoveda(recursos *RecursosBoveda, driveURL string) (*PreparedDriveRepository, error) {
+	return nuevoRepositorioDriveBovedaConEstado(recursos, driveURL, nil)
+}
+
+func nuevoRepositorioDriveBovedaConEstado(recursos *RecursosBoveda, driveURL string, inicial *storage.LegacyMigrationState) (*PreparedDriveRepository, error) {
 	if recursos == nil || recursos.PrivateStorageScope().Product != "drive" {
 		return nil, ErrPrivateResources
 	}
-	repository, err := privateDrive.New(configDriveBoveda(recursos, driveURL))
+	repository, err := privateDrive.New(configDriveBovedaConEstado(recursos, driveURL, inicial))
 	if err != nil {
 		return nil, err
 	}
@@ -260,14 +307,16 @@ func NuevoRepositorioDriveBoveda(recursos *RecursosBoveda, driveURL string) (*Pr
 	}}, nil
 }
 
-// configDriveBoveda es el repositorio de Drive sobre la bóveda y su diario: el mismo
-// para abrirlo (NuevoRepositorioDriveBoveda) y para preguntar si su fuente está
-// retenida (driveRetenido), que así no pueden decidir distinto.
-func configDriveBoveda(recursos *RecursosBoveda, driveURL string) privateDrive.Config {
+func configDriveBovedaConEstado(recursos *RecursosBoveda, driveURL string, inicial *storage.LegacyMigrationState) privateDrive.Config {
 	gateway := api.NewDrive(driveURL, recursos.HTTP(), nil)
+	var source privateDrive.Source = gateway
+	if inicial != nil {
+		copia := *inicial
+		source = &fuenteDriveConEstadoInicial{base: gateway, inicial: &copia}
+	}
 	return privateDrive.Config{
 		Context: recursos.Context(), Scope: recursos.PrivateStorageScope(), Crypto: recursos.Store,
-		Gateway: gateway, Source: gateway, Journal: recursos.Journal, WorkLease: recursos.WorkLease(),
+		Gateway: gateway, Source: source, Journal: recursos.Journal, WorkLease: recursos.WorkLease(),
 		DirectImport: true,
 	}
 }
@@ -276,11 +325,12 @@ func configDriveBoveda(recursos *RecursosBoveda, driveURL string) privateDrive.C
 // que una app hace con la bóveda que le entrega la puerta. No inicializa: eso
 // es Initialize, fuera del hilo de la interfaz.
 func AbrirDriveBoveda(ctx context.Context, fabrica FabricaBoveda, driveURL string, vault *pqvault.Vault) (*RecursosBoveda, *PreparedDriveRepository, error) {
+	inicial := tomarEstadoInicialDrive(vault)
 	recursos, err := fabrica.Abrir(ctx, vault)
 	if err != nil {
 		return nil, nil, err
 	}
-	repository, err := NuevoRepositorioDriveBoveda(recursos, driveURL) //nolint:contextcheck // El repositorio vive lo que la cuenta (recursos.Context), no esta petición.
+	repository, err := nuevoRepositorioDriveBovedaConEstado(recursos, driveURL, inicial) //nolint:contextcheck // El repositorio vive lo que la cuenta (recursos.Context), no esta petición.
 	if err != nil {
 		recursos.Close()
 		return nil, nil, err
@@ -335,12 +385,15 @@ func PuertaDriveDeSesion(suite *sesion.Suite, translate func(string) string, lis
 		epoca string
 	}
 	puerta.cfg.Retenida = func(ctx context.Context, vault *pqvault.Vault) (string, error) {
-		modo, epoca, err := fuenteDriveRetenida(ctx, servidor, scope, func(ctx context.Context) (bool, error) {
-			return fabrica.driveRetenido(ctx, vault, driveURL)
+		modo, epoca, state, err := fuenteDriveRetenidaCon(ctx, servidor, scope, true, vault.InitialCopy(), func(ctx context.Context, st storage.LegacyMigrationState) (bool, error) {
+			return fabrica.driveRetenidoConEstado(ctx, vault, driveURL, &st)
 		})
 		vista.Lock()
 		vista.epoca = epoca
 		vista.Unlock()
+		if err == nil && modo == "" {
+			recordarEstadoInicialDrive(vault, state)
+		}
 		return modo, err
 	}
 	soltarVista := func(ctx context.Context) error {
@@ -412,28 +465,48 @@ type estadoDrive interface {
 // `building` no llega aquí: el servidor nunca lo confirma y Validate lo rechaza, así
 // que es un fallo más de la puerta, con «Reintentar».
 func fuenteDriveRetenida(ctx context.Context, servidor estadoDrive, scope storage.Scope, retenidaEnBoveda func(context.Context) (bool, error)) (modo, epoca string, err error) {
-	state, err := servidor.PrivateStorageState(ctx, scope)
+	modo, epoca, _, err = fuenteDriveRetenidaCon(ctx, servidor, scope, false, nil, func(ctx context.Context, _ storage.LegacyMigrationState) (bool, error) {
+		return retenidaEnBoveda(ctx)
+	})
+	return modo, epoca, err
+}
+
+func fuenteDriveRetenidaCon(
+	ctx context.Context,
+	servidor estadoDrive,
+	scope storage.Scope,
+	usarCopiaInicial bool,
+	copiaInicial *api.PQVaultCopy,
+	retenidaEnBoveda func(context.Context, storage.LegacyMigrationState) (bool, error),
+) (modo, epoca string, state storage.LegacyMigrationState, err error) {
+	state, err = servidor.PrivateStorageState(ctx, scope)
 	if err != nil {
-		return "", "", err
+		return "", "", storage.LegacyMigrationState{}, err
 	}
 	if state.Validate(scope) != nil {
-		return "", "", privateDrive.ErrSource
+		return "", "", storage.LegacyMigrationState{}, privateDrive.ErrSource
 	}
 	if state.Mode != FuenteLegacy {
-		retenida, err := retenidaEnBoveda(ctx)
+		retenida, err := retenidaEnBoveda(ctx, state)
 		if err != nil || !retenida {
-			return "", "", err
+			return "", "", state, err
 		}
-		return state.Mode, state.Epoch, nil
+		return state.Mode, state.Epoch, state, nil
 	}
-	llaves, err := servidor.PQVaultKeys(ctx, scope)
-	if err != nil {
-		return "", "", err
+	var copyMarker *api.PQVaultCopy
+	if usarCopiaInicial {
+		copyMarker = copiaInicial
+	} else {
+		llaves, err := servidor.PQVaultKeys(ctx, scope)
+		if err != nil {
+			return "", "", storage.LegacyMigrationState{}, err
+		}
+		copyMarker = llaves.Copy
 	}
-	if llaves.Copy != nil && llaves.Copy.Kind == api.PQVaultCopyKind {
-		return state.Mode, "", nil
+	if copyMarker != nil && copyMarker.Kind == api.PQVaultCopyKind {
+		return state.Mode, "", state, nil
 	}
-	return "", "", nil
+	return "", "", state, nil
 }
 
 // soltarDriveRetenido es la salida de la fuente retenida de Drive, en este orden:
@@ -539,11 +612,12 @@ var ErrBovedaSoloLectura = errors.New("cifrado: bóveda abierta solo para leer")
 
 // DriveSoloLectura es el repositorio de Drive abierto únicamente para leer una bóveda
 // que ya existe y tiene el recibo de la migración. Close cierra el repositorio y borra
-// de memoria las claves de la bóveda.
+// de memoria las claves de la bóveda (o suelta el préstamo si reutiliza el pool compartido).
 type DriveSoloLectura struct {
 	Vault      *pqvault.Vault
 	Repository *privateDrive.Repository
 	Scope      storage.Scope
+	cerrar     func()
 	once       sync.Once
 }
 
@@ -553,6 +627,10 @@ func (d *DriveSoloLectura) Close() {
 		return
 	}
 	d.once.Do(func() {
+		if d.cerrar != nil {
+			d.cerrar()
+			return
+		}
 		if d.Repository != nil {
 			d.Repository.Close()
 		}
@@ -693,13 +771,22 @@ func AbrirDriveSoloLecturaDeSesion(ctx context.Context, suite *sesion.Suite) (*D
 	if owner.Subject == "" || owner.Organization == "" {
 		return nil, auth.ErrAuthorizationChanged
 	}
+	driveURL := suite.URL("drive")
+	if prestamo, ok := TomarDriveCompartido(suite, owner, driveURL); ok { //nolint:contextcheck // Comprueba la vida compartida del pool.
+		return &DriveSoloLectura{
+			Vault:      prestamo.entrada.recursos.Vault,
+			Repository: prestamo.DriveRepository(),
+			Scope:      prestamo.PrivateStorageScope(),
+			cerrar:     prestamo.Close,
+		}, nil
+	}
 	clave, _ := suite.Sesion.Desbloqueo()
 	defer clear(clave)
 	if len(clave) != recoverywrap.UnlockKeyLen {
 		return nil, pqvault.ErrSignin
 	}
 	session := sesionBovedaDeCuenta{session: suite.Sesion, owner: owner}
-	gateway := api.NewDrive(suite.URL("drive"), session, nil)
+	gateway := api.NewDrive(driveURL, session, nil)
 	scope := storage.Scope{Tenant: owner.Organization, Subject: owner.Subject, Product: "drive"}
 	intentCtx := suite.Sesion.WithAuthorizationIntent(ctx)
 	if auth.RequestAuthorizationIntent(intentCtx).Identity() != owner {
@@ -748,6 +835,15 @@ func (s *servidorBovedaSoloLectura) PQVaultRecords(ctx context.Context, scope st
 	return s.base.PQVaultRecords(ctx, scope, vaultID, after, limit)
 }
 
+func (s *servidorBovedaSoloLectura) PQVaultRecordsRange(ctx context.Context, scope storage.Scope, vaultID, after string, minSeq int64, limit int) (api.PQVaultRecordPage, error) {
+	if ranged, ok := s.base.(interface {
+		PQVaultRecordsRange(context.Context, storage.Scope, string, string, int64, int) (api.PQVaultRecordPage, error)
+	}); ok {
+		return ranged.PQVaultRecordsRange(ctx, scope, vaultID, after, minSeq, limit)
+	}
+	return s.base.PQVaultRecords(ctx, scope, vaultID, after, limit)
+}
+
 // FindPQVaultRecord busca por transacción: leer un secreto con nombre (la clave de un
 // cuaderno) es leer.
 func (s *servidorBovedaSoloLectura) FindPQVaultRecord(ctx context.Context, scope storage.Scope, vaultID, transaction string) (api.PQVaultRecord, bool, error) {
@@ -760,6 +856,36 @@ func (s *servidorBovedaSoloLectura) FindPQVaultRecord(ctx context.Context, scope
 
 func (s *servidorBovedaSoloLectura) ErasePQVault(context.Context, storage.Scope, api.PQVaultErase) (api.PQVaultErased, error) {
 	return api.PQVaultErased{}, ErrBovedaSoloLectura
+}
+
+type fuenteDriveConEstadoInicial struct {
+	base    privateDrive.Source
+	mu      sync.Mutex
+	inicial *storage.LegacyMigrationState
+}
+
+func (f *fuenteDriveConEstadoInicial) PrivateStorageState(ctx context.Context, scope storage.Scope) (storage.LegacyMigrationState, error) {
+	f.mu.Lock()
+	if f.inicial != nil {
+		estado := *f.inicial
+		f.inicial = nil
+		f.mu.Unlock()
+		return estado, nil
+	}
+	f.mu.Unlock()
+	return f.base.PrivateStorageState(ctx, scope)
+}
+
+func (f *fuenteDriveConEstadoInicial) BeginPrivateStorageMigration(ctx context.Context, scope storage.Scope, epoch string) (storage.LegacyMigrationState, error) {
+	return f.base.BeginPrivateStorageMigration(ctx, scope, epoch)
+}
+
+func (f *fuenteDriveConEstadoInicial) PrivateStorageSourcePage(ctx context.Context, scope storage.Scope, epoch string, cursor storage.LegacySourceCursor) (storage.LegacySourcePage, error) {
+	return f.base.PrivateStorageSourcePage(ctx, scope, epoch, cursor)
+}
+
+func (f *fuenteDriveConEstadoInicial) OpenPrivateStorageSource(ctx context.Context, scope storage.Scope, epoch, kind, id string, size int64) (io.ReadCloser, error) {
+	return f.base.OpenPrivateStorageSource(ctx, scope, epoch, kind, id, size)
 }
 
 type fuenteDriveSoloLectura struct {

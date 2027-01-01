@@ -25,6 +25,7 @@ const libroDisenado = `{"active":0,"sheets":[{"name":"Ventas","cells":{` +
 	`DISENO}]}]}`
 
 func TestElDisenoDeUnaDinamicaVaAExcelYVuelve(t *testing.T) {
+	t.Parallel()
 	const diseno = `"layout":"outline","repeat":true,"blank":true,"style":"green","bandRows":true`
 	data, err := buildXlsx(stateWithContent(t, "doc:sheet", strings.Replace(libroDisenado, "DISENO", diseno, 1)))
 	if err != nil {
@@ -81,6 +82,7 @@ func TestElDisenoDeUnaDinamicaVaAExcelYVuelve(t *testing.T) {
 // TestLosElementosCalculadosQueExcelNoAdmite no salen en las partes de Excel, que no abriría el
 // fichero; la definición de Sytue los lleva.
 func TestLosElementosCalculadosQueExcelNoAdmite(t *testing.T) {
+	t.Parallel()
 	base := strings.Replace(libroDisenado, "DISENO", `"blank":true`, 1)
 	for _, x := range [][2]string{
 		{`"fn":"sum"}`, `"fn":"avg"}`},
@@ -105,6 +107,7 @@ func TestLosElementosCalculadosQueExcelNoAdmite(t *testing.T) {
 // TestLosFiltrosPorFechaDeExcel: los de calendario y los de un día, con lo que cuenta cada uno; «entre»
 // es del campo si no lo cita una escala de tiempo.
 func TestLosFiltrosPorFechaDeExcel(t *testing.T) {
+	t.Parallel()
 	campos := `<cacheField name="Día"><sharedItems><d v="2026-01-01T00:00:00"/></sharedItems></cacheField><cacheField name="Importe"><sharedItems/></cacheField>`
 	for filtro, quiero := range map[string]analisis.FiltroDeFechas{
 		`type="lastMonth"><autoFilter ref="A1"><filterColumn colId="0"><dynamicFilter type="lastMonth" val="46054" maxVal="46082"/>`:                       {Op: "lastMonth"},
@@ -131,6 +134,7 @@ func TestLosFiltrosPorFechaDeExcel(t *testing.T) {
 // TestUnFiltroPorFechaQueExcelNoDice pasa a elementos ocultos: el de una columna con otras cosas y el
 // segundo de un campo.
 func TestUnFiltroPorFechaQueExcelNoDice(t *testing.T) {
+	t.Parallel()
 	cols := [][]pivotItem{
 		{{isNum: true, num: 46023, fecha: true}, {isNum: true, num: 46054, fecha: true}},
 		{{isNum: true, num: 46023, fecha: true}, {text: "luego"}},
@@ -147,6 +151,7 @@ func TestUnFiltroPorFechaQueExcelNoDice(t *testing.T) {
 }
 
 func TestLosEstilosDeDinamicaDeExcel(t *testing.T) {
+	t.Parallel()
 	for nombre, quiero := range map[string]string{
 		"": "", "PivotStyleLight16": "", "MiEstilo": "", "PivotStyleLight1": "plain", "PivotStyleLight8": "plain", "PivotStyleLight17": "amber",
 		"PivotStyleMedium1": "slate", "PivotStyleMedium9": "blue", "PivotStyleDark28": "green", "PivotStyleMedium0": "",
@@ -163,6 +168,7 @@ func TestLosEstilosDeDinamicaDeExcel(t *testing.T) {
 }
 
 func TestElDisenoDeUnaDinamicaVaAOdsYVuelve(t *testing.T) {
+	t.Parallel()
 	const diseno = `"layout":"outline","subtotalsTop":true,"repeat":true,"blank":true`
 	data, _, _, err := exportODF(KindSpreadsheet, "Ventas", stateWithContent(t, "doc:sheet", strings.Replace(libroDisenado, "DISENO", diseno, 1)), nil)
 	if err != nil {

@@ -177,48 +177,73 @@ func (a *AlmacenSesion) IdentidadWidgets(t Tokens) ajustes.Identidad {
 //
 //nolint:contextcheck // Los callbacks del llavero no reciben contexto; su consulta D-Bus tiene plazo propio.
 func (a *AlmacenSesion) Migrar(ctx context.Context, permitirSinEmisor bool) error {
+	_, err := a.MigrarYCargar(ctx, permitirSinEmisor)
+	return err
+}
+
+// MigrarYCargar ejecuta la migración (si procede) y devuelve los tokens vigentes
+// bajo un único CerrojoSesion y una sola lectura del llavero/broker, ahorrando un
+// ciclo completo de bloqueo + lectura al arrancar cada app nativa.
+//
+//nolint:contextcheck // Los callbacks del llavero no reciben contexto; su consulta D-Bus tiene plazo propio.
+func (a *AlmacenSesion) MigrarYCargar(ctx context.Context, permitirSinEmisor bool) (Tokens, error) {
+	return a.MigrarYCargarCon(ctx, permitirSinEmisor, (*AlmacenSesion).Cargar)
+}
+
+// MigrarYCargarCon es MigrarYCargar leyendo la cuenta a través de cargarCuentaActual
+// (por defecto AlmacenSesion.Cargar), para que las pruebas que simulan un llavero
+// bloqueado en plataformas sin bus de sesión sigan pasando por ese punto.
+//
+//nolint:contextcheck // Los callbacks del llavero no reciben contexto; su consulta D-Bus tiene plazo propio.
+func (a *AlmacenSesion) MigrarYCargarCon(ctx context.Context, permitirSinEmisor bool, cargarCuentaActual func(*AlmacenSesion) (Tokens, error)) (Tokens, error) {
+	if cargarCuentaActual == nil {
+		cargarCuentaActual = (*AlmacenSesion).Cargar
+	}
 	soltar, err := ajustes.CerrojoSesion(ctx)
 	if err != nil {
-		return err
+		return Tokens{}, err
 	}
 	defer soltar()
 	if compartida, err := migrarCompartida(a, permitirSinEmisor); compartida {
 		if err != nil {
-			return err
+			return Tokens{}, err
 		}
-		tokens, err := a.Cargar()
+		tokens, err := cargarCuentaActual(a)
 		if err != nil {
-			return err
+			return Tokens{}, err
 		}
-		return a.publicarAccesoTrabajo(tokens)
+		return tokens, a.publicarAccesoTrabajo(tokens)
 	}
-	t, err := a.Cargar()
+	t, err := cargarCuentaActual(a)
 	if err != nil {
-		return err
+		return Tokens{}, err
 	}
 	if t.Refresh != "" {
-		return a.publicarAccesoTrabajo(t)
+		return t, a.publicarAccesoTrabajo(t)
 	}
 	ruta, err := a.marcaMigracion()
 	if err != nil {
-		return err
+		return Tokens{}, err
 	}
 	if _, err = os.Stat(ruta); err == nil {
-		return nil
+		return Tokens{}, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return Tokens{}, err
 	}
 	legada, err := cargar()
 	if err != nil || legada.Refresh == "" {
-		return err
+		return Tokens{}, err
 	}
 	if !a.pertenece(legada) || (legada.Issuer == "" && !permitirSinEmisor) {
-		return nil
+		return Tokens{}, nil
 	}
 	if err := a.Guardar(legada); err != nil {
-		return err
+		return Tokens{}, err
 	}
-	return guardar(Tokens{})
+	if err := guardar(Tokens{}); err != nil {
+		return legada, err
+	}
+	return legada, nil
 }
 
 // conservarDesbloqueoGuardado lee la sesión vigente del almacén local sin tocar marcas de

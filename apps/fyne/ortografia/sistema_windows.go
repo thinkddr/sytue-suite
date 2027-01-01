@@ -41,6 +41,8 @@ var (
 )
 
 // llama a una función del objeto y dice su HRESULT.
+//
+//go:uintptrescapes
 func (o *objeto) llama(cual int, con ...uintptr) uintptr {
 	r, _, _ := syscall.SyscallN(o.tabla[cual], append([]uintptr{uintptr(unsafe.Pointer(o))}, con...)...)
 	return r & 0xFFFFFFFF

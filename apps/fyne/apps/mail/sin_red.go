@@ -20,6 +20,9 @@ func (b *Buzon) mirarRed(err error) {
 		return
 	}
 	b.sinRed, b.P.Menu.SinConexion = sin, sin
+	if sin && b.P.Ajustes != nil {
+		b.P.Ajustes = nil
+	}
 	b.soloLectura(b.vistaSoloLectura)
 	if b.compartido != nil {
 		b.ponerFranja() // pedir acceso también necesita red

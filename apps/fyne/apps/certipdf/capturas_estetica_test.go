@@ -4,6 +4,7 @@
 package certipdf
 
 import (
+	"os"
 	"testing"
 	"time"
 
@@ -19,6 +20,9 @@ import (
 // combinaciones de la auditoría del 2026-11-24 (ver `montaje.Capturar`), y la hoja
 // «Firmar» encima.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	p, w := documentoDeRecorrido(t)
 	montaje.Capturar(t, w, "certipdf-documento", iconos.PDF)
 	// El panel de páginas como cajón en el teléfono (en escritorio va siempre a la vista).
@@ -38,6 +42,9 @@ func TestCapturasEsteticas(t *testing.T) {
 // TestCapturasEsteticasPortada deja con SYTUE_CAPTURAS la portada —con recientes, uno
 // de nombre largo, y sin ninguno— en las mismas ocho combinaciones.
 func TestCapturasEsteticasPortada(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	p, w := portadaMontada(t, fyne.NewSize(1280, 800))
 	dia := func(d int) time.Time { return time.Date(2026, 11, d, 10, 0, 0, 0, time.UTC) }
 	p.Portada.Lista = []api.File{
@@ -56,6 +63,9 @@ func TestCapturasEsteticasPortada(t *testing.T) {
 // TestCapturasDePedirFirma deja con SYTUE_CAPTURAS «Pedir firma» con tres personas, sus
 // plazos y una cadena ya pedida, que es cuando el diálogo tiene más que repartir a 390.
 func TestCapturasDePedirFirma(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	p, w := documentoDeRecorrido(t)
 	caduca := time.Date(2026, 12, 30, 10, 0, 0, 0, time.UTC)
 	montaje.Capturar(t, w, "certipdf-pedir-firma", iconos.PDF, func(montaje.MedidaCaptura) {

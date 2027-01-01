@@ -73,6 +73,7 @@ func contarConsentimientos(t *testing.T, h *pgtest.Harness, tenant, subject stri
 // la compensación. La del outbox se queda marcada y negando, y tampoco se lleva
 // nada hasta que Synapse la aplica en el reintento.
 func TestRetiradaSincronaDeOrganizacionFallidaSeDeshace(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, testCipher(t))
 	gate := &matrixGate{}
@@ -129,6 +130,7 @@ func TestRetiradaSincronaDeOrganizacionFallidaSeDeshace(t *testing.T) {
 // la marca los intentaba borrar sin verlos, y moverlo a la confirmación los
 // borraría de verdad: eso lo decide el dueño).
 func TestRetiradaDeOrganizacionFallidaConservaLoCustodiado(t *testing.T) {
+	t.Parallel()
 	for _, caso := range []struct {
 		nombre string
 		origen store.OrigenOrden
@@ -193,6 +195,7 @@ func TestRetiradaDeOrganizacionFallidaConservaLoCustodiado(t *testing.T) {
 // Rooms contesta que sí: el outbox la da por entregada. Cuando Synapse falla para
 // la síncrona, su marca ya no se deshace: la retirada decidida se iría con ella.
 func TestRetiradaDecididaDeOrganizacionQueCedeSobreUnaSincronaNoSePierde(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	dentro, suelta := make(chan struct{}), make(chan struct{})
@@ -237,6 +240,7 @@ func TestRetiradaDecididaDeOrganizacionQueCedeSobreUnaSincronaNoSePierde(t *test
 // salta y la 92 pasa a volver a lo de antes de las dos. Al deshacerse la 92, el
 // espejo vuelve a la 90 activa, no a una marca que ya nadie va a deshacer.
 func TestDosSuspensionesSincronasFallidasVuelvenALaDeAntes(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool, nil)
 	st.SetMatrixGate(&matrixGate{})
@@ -307,6 +311,7 @@ func (s *synapseDeCuentas) CerrarCuentaHumana(context.Context, string) error {
 // también falla, la marca se queda negando, cerrada en los dos sitios, hasta la
 // compensación de Sytue ID. Una que no llegó a cerrarla no abre nada.
 func TestSuspensionSincronaQueCerroSynapseLoVuelveAAbrir(t *testing.T) {
+	t.Parallel()
 	falla := errors.New("synapse no cierra las sesiones")
 	for _, caso := range []struct {
 		nombre   string

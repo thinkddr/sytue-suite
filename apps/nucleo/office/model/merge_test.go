@@ -33,6 +33,7 @@ func applyAll(t *testing.T, s *State, ops []Op) {
 }
 
 func TestDiffRestoresTextContent(t *testing.T) {
+	t.Parallel()
 	// Estado actual: "Hola mundo"; versión objetivo: "Hi".
 	current := buildText("A", "Hola mundo")
 	target := buildText("B", "Hi")
@@ -49,6 +50,7 @@ func TestDiffRestoresTextContent(t *testing.T) {
 }
 
 func TestDiffIsIdempotentWhenEqual(t *testing.T) {
+	t.Parallel()
 	current := buildText("A", "Igual")
 	target := buildText("A", "Igual") // mismos Dots
 	if ops := current.Diff(target, "restore:x", 0, current.Lamport); len(ops) != 0 {
@@ -57,6 +59,7 @@ func TestDiffIsIdempotentWhenEqual(t *testing.T) {
 }
 
 func TestDiffRestoresRegisters(t *testing.T) {
+	t.Parallel()
 	current := NewState()
 	v1, _ := json.Marshal("=A1+B1")
 	current.Apply(Op{Kind: OpSet, Key: CellKey("Hoja1", 1, 1), Value: v1, Dot: Dot{Actor: "A", Counter: 1}, Lamport: 1})
@@ -84,6 +87,7 @@ func TestDiffRestoresRegisters(t *testing.T) {
 }
 
 func TestDiffRestoreConvergesAcrossReplicas(t *testing.T) {
+	t.Parallel()
 	// Dos réplicas parten del mismo actual y aplican el MISMO diff en distinto
 	// orden de recepción; deben converger al contenido de la versión.
 	makeCurrent := func() *State { return buildText("A", "abcXYZ") }
@@ -110,6 +114,7 @@ func TestDiffRestoreConvergesAcrossReplicas(t *testing.T) {
 }
 
 func TestVersionVector(t *testing.T) {
+	t.Parallel()
 	s := buildText("A", "abc")
 	s.Apply(Op{Kind: OpSet, Key: "doc:theme", Value: json.RawMessage(`"dark"`), Dot: Dot{Actor: "B", Counter: 5}, Lamport: 9})
 	vv := s.VersionVector()
@@ -131,6 +136,7 @@ func TestVersionVector(t *testing.T) {
 }
 
 func TestRGACycleSafety(t *testing.T) {
+	t.Parallel()
 	// Estado corrupto/malicioso: dos elementos que se referencian mutuamente en
 	// After (ciclo). rgaOrder no debe colgarse ni desbordar la pila.
 	s := NewState()
@@ -148,6 +154,7 @@ func TestRGACycleSafety(t *testing.T) {
 }
 
 func TestRGADeterministicWithConcurrentInserts(t *testing.T) {
+	t.Parallel()
 	// Inserciones concurrentes en la raíz por dos actores: el orden debe ser
 	// determinista (mayor Counter primero, desempate por actor).
 	s := NewState()

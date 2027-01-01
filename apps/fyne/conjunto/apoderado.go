@@ -60,6 +60,9 @@ func nuevaVentana(v *viva, deVerdad fyne.Window) *ventana {
 	return w
 }
 
+// VentanaReal devuelve la ventana real subyacente del conjunto.
+func (w *ventana) VentanaReal() fyne.Window { return w.Window }
+
 // alFrente dice si la sección de este apoderado es la que se ve.
 func (w *ventana) alFrente() bool { return w.v.h.frente == w.v }
 

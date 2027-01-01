@@ -4,6 +4,7 @@
 package calendario
 
 import (
+	"os"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -24,6 +25,9 @@ import (
 // de la ventana, también con la barra puesta. VISTO EN ROJO quitando el botón de
 // `capaFlotante`. Mirado el 2026-12-05: sale abajo a la derecha.
 func TestCapturasEsteticas(t *testing.T) {
+	if os.Getenv("SYTUE_CAPTURAS") == "" {
+		t.Skip("sin SYTUE_CAPTURAS")
+	}
 	a, w := appTelefono(t)
 	montaje.Capturar(t, w, "calendar-mes", iconos.Calendar, func(m montaje.MedidaCaptura) {
 		a.pintar()

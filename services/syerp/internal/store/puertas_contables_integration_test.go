@@ -19,6 +19,7 @@ import (
 // TestElUmbralNoSeSaltaCambiandoElEstado (NEG-11): emitir una factura cambiando
 // su estado es lo mismo que asentarla, y pide la misma segunda persona.
 func TestElUmbralNoSeSaltaCambiandoElEstado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -67,6 +68,7 @@ func TestElUmbralNoSeSaltaCambiandoElEstado(t *testing.T) {
 // TestLaAprobacionAtaElDocumentoEntero (NEG-13): con el mismo total se cambiaba
 // el cliente después de aprobar y la factura se asentaba igual.
 func TestLaAprobacionAtaElDocumentoEntero(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -101,6 +103,7 @@ func TestLaAprobacionAtaElDocumentoEntero(t *testing.T) {
 // TestElBancoRespetaElPeriodoCerrado (NEG-12): justificar un movimiento escribe
 // un asiento, y en un mes cerrado no se escribe nada, ni se anula al reabrir.
 func TestElBancoRespetaElPeriodoCerrado(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

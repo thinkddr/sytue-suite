@@ -55,6 +55,18 @@ func TestLasCosturasSeVen(t *testing.T) {
 			b.Move(fyne.NewPos(296, 100))
 			return container.NewStack(canvas.NewRectangle(gris), container.NewWithoutLayout(b))
 		}, 0},
+		{"esquina redondeada que no sangra bajo la cámara", duo, true, func() fyne.CanvasObject {
+			r := canvas.NewRectangle(gris)
+			r.CornerRadius = 12
+			r.Resize(fyne.NewSize(100, 300))
+			r.Move(fyne.NewPos(216, 0))
+			return container.NewWithoutLayout(r)
+		}, 1},
+		{"degradado en la franja recurre a Capture", duo, false, func() fyne.CanvasObject {
+			g := canvas.NewHorizontalGradient(gris, color.Black)
+			g.Resize(fyne.NewSize(400, 300))
+			return container.NewWithoutLayout(g)
+		}, 1},
 	} {
 		w := test.NewTempWindow(t, c.o())
 		w.SetPadded(false)

@@ -242,6 +242,25 @@ func (c *CampoDirecciones) pegar(texto string) bool {
 	return true
 }
 
+// soltar recibe texto arrastrado sobre el campo de direcciones: si cae en la caja del
+// editor lo suelta ahí, y si cae sobre las fichas o el resto del campo lo suelta en el
+// editor (cerrando direcciones en fichas como al pegar).
+func (c *CampoDirecciones) soltar(texto string, pos fyne.Position) bool {
+	if c.bloqueado || texto == "" || !c.Visible() {
+		return false
+	}
+	d := fyne.CurrentApp().Driver()
+	a, t := d.AbsolutePositionForObject(c), c.Size()
+	if pos.X < a.X || pos.Y < a.Y || pos.X >= a.X+t.Width || pos.Y >= a.Y+t.Height {
+		return false
+	}
+	if ui.SoltarEnCampo(c.editor, texto, pos) {
+		return true
+	}
+	ea, et := d.AbsolutePositionForObject(c.editor), c.editor.Size()
+	return ui.SoltarEnCampo(c.editor, texto, ea.AddXY(et.Width/2, et.Height/2))
+}
+
 // anadir cierra esas fichas, menos las que ya están en este campo, y deja `resto` a medio
 // escribir.
 func (c *CampoDirecciones) anadir(nuevas []string, resto string) {

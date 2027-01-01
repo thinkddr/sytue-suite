@@ -170,28 +170,53 @@ func paginasDePDF(ctx context.Context, datos []byte) (c contenidoVista, err erro
 
 // verAdjunto es «Ver»: el adjunto en grande, sin dejarlo en el disco.
 func (b *Buzon) verAdjunto(m Mensaje, a AdjuntoVisible) {
+	vistos := adjuntosVistos(b.cuerpos[m.ID], b.fmto != nil)
+	lista := make([]adjuntoDelHilo, 0, len(vistos))
+	en := -1
+	for _, x := range vistos {
+		if x.Indice == a.Indice {
+			en = len(lista)
+		}
+		lista = append(lista, adjuntoDelHilo{mensaje: m, adjunto: x})
+	}
+	if en < 0 {
+		lista, en = []adjuntoDelHilo{{mensaje: m, adjunto: a}}, 0
+	}
+	b.verAdjuntoEnLista(lista, en)
+}
+
+// verAdjuntoEnLista abre la vista previa en `todos[en]` y deja pasar al anterior y al
+// siguiente de toda la lista (de un mensaje, o de toda la conversación en AdjuntosDelHilo).
+func (b *Buzon) verAdjuntoEnLista(todos []adjuntoDelHilo, en int) {
+	if en < 0 || en >= len(todos) {
+		return
+	}
 	t := b.P.T
-	nombre := nombreAdjunto(a.Adjunto)
-	if tipoDeVista(nombre, a.Tipo) == vistaNinguna {
+	elegido := todos[en]
+	nombre := nombreAdjunto(elegido.adjunto.Adjunto)
+	if tipoDeVista(nombre, elegido.adjunto.Tipo) == vistaNinguna {
 		if hayVistaRapida() {
-			b.verEnElSistema(a)
+			b.verEnElSistema(elegido.adjunto)
 		}
 		return
 	}
 	p := &pasoDeAdjuntos{b: b}
-	for _, x := range adjuntosVistos(b.cuerpos[m.ID], b.fmto != nil) {
-		if tipoDeVista(nombreAdjunto(x.Adjunto), x.Tipo) == vistaNinguna {
+	for i, x := range todos {
+		if tipoDeVista(nombreAdjunto(x.adjunto.Adjunto), x.adjunto.Tipo) == vistaNinguna {
 			continue
 		}
-		if x.Indice == a.Indice {
+		if i == en {
 			p.en = len(p.lista)
 		}
 		p.lista = append(p.lista, x)
 	}
 	if len(p.lista) == 0 {
-		p.lista = []AdjuntoVisible{a}
+		p.lista = []adjuntoDelHilo{elegido}
 	}
-	bajar := ui.NuevoBoton(t.T("settings.download", nil), func() { b.descargarAdjunto(m, p.lista[p.en]) }).Con(ui.Primario, ui.TallaMD)
+	bajar := ui.NuevoBoton(t.T("settings.download", nil), func() {
+		x := p.lista[p.en]
+		b.descargarAdjunto(x.mensaje, x.adjunto)
+	}).Con(ui.Primario, ui.TallaMD)
 	bajar.Glifo, bajar.TamIcono = Glifo(DescargaD, TallaGlifoLector, "on-primary", tema.De(fyne.CurrentApp().Settings().ThemeVariant())), TallaGlifoLector
 	p.d = b.dialogoQueLee(nombre, bajar)
 	if p.d == nil {
@@ -201,11 +226,11 @@ func (b *Buzon) verAdjunto(m Mensaje, a AdjuntoVisible) {
 	p.leer()
 }
 
-// pasoDeAdjuntos es la vista previa de los adjuntos de un mensaje, uno detrás de otro.
+// pasoDeAdjuntos es la vista previa de una lista de adjuntos, uno detrás de otro.
 type pasoDeAdjuntos struct {
 	b     *Buzon
 	d     *ui.Dialogo
-	lista []AdjuntoVisible
+	lista []adjuntoDelHilo
 	en    int
 	// dejar corta la lectura del que se estaba viendo.
 	dejar       func()
@@ -286,7 +311,7 @@ func (p *pasoDeAdjuntos) leer() {
 	if p.dejar != nil {
 		p.dejar()
 	}
-	b, d, a := p.b, p.d, p.lista[p.en]
+	b, d, a := p.b, p.d, p.lista[p.en].adjunto
 	nombre := nombreAdjunto(a.Adjunto)
 	clase := tipoDeVista(nombre, a.Tipo)
 	d.Titulo = nombre

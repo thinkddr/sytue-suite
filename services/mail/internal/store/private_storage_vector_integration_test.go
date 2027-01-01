@@ -30,6 +30,7 @@ import (
 // maintained SDK's Synapse conformance test across the repository's modules.
 // The capability belongs only to this fixture, not a production ingress bridge.
 func TestPrivateMailSourceProducesRetainedSynapseVector(t *testing.T) {
+	t.Parallel()
 	path := os.Getenv("SYTUE_MAIL_PRIVATE_VECTOR")
 	if path == "" {
 		t.Skip("requires the remote synthetic Mail/Synapse composition harness")

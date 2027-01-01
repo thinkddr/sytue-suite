@@ -242,6 +242,7 @@ func (p *porRetirar) pagina(t *testing.T) (filas, cuerpos int64) {
 // Cada condición por separado impide la retirada, antes y después de marcar, y sin ella no
 // se borra nada.
 func TestCadaCondicionImpideRetirarLaFuente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	bien := store.BovedaDeDrive{VaultID: bovedaUna}
 	retener := func(sujeto func(*porRetirar) string) func(*testing.T, *porRetirar) {
@@ -329,6 +330,7 @@ func mapasIguales(a, b map[string]int) bool {
 // de siempre; pasada la espera se va la fuente, por lotes, y se queda lo que tiene que
 // quedarse. La base no deja empezar antes de tiempo aunque el código lo pida.
 func TestLaRetiradaVaEnDosFasesYSoloSeLlevaLaFuente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	p := nuevaPorRetirar(t, h, "retirada")
 	p.confirmar(t, bovedaUna, time.Hour)
@@ -438,6 +440,7 @@ func TestLaRetiradaVaEnDosFasesYSoloSeLlevaLaFuente(t *testing.T) {
 // Quien vacía la bóveda entre las dos fases, o justo al empezar, no pierde nada: la marca se
 // quita y el plazo empieza de cero con la importación nueva.
 func TestVaciarEntreLasDosFasesParaLaRetirada(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	for _, empezada := range []bool{false, true} {
 		slug := "vaciar-marcada"
@@ -467,6 +470,7 @@ func TestVaciarEntreLasDosFasesParaLaRetirada(t *testing.T) {
 // Un corte a mitad no pierde nada ni lo da por hecho: otra réplica sigue donde estaba. Y
 // una retención puesta entre dos lotes, o una bóveda vaciada, lo para hasta que se levanta.
 func TestLaRetiradaCortadaAMitadSeReanuda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	p := nuevaPorRetirar(t, h, "a-mitad")
 	p.confirmar(t, bovedaUna, time.Hour)
@@ -509,6 +513,7 @@ func TestLaRetiradaCortadaAMitadSeReanuda(t *testing.T) {
 // Los guardianes de lo congelado siguen: sin la llave, con la de otra cuenta, o antes de
 // empezar, no se borra ni una fila aunque se pida por SQL; y con ella, tampoco se escribe.
 func TestLaLlaveDeLaRetiradaSoloAbreLaSuya(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	p := nuevaPorRetirar(t, h, "llave")
 	p.confirmar(t, bovedaUna, time.Hour)
@@ -565,6 +570,7 @@ func TestLaLlaveDeLaRetiradaSoloAbreLaSuya(t *testing.T) {
 // La entrada sellada se va del almacén cuando su recibo tiene más que el margen, también la
 // confirmada antes de todo esto; la fila se queda como recibo. Con retención, no.
 func TestLaEntradaSelladaConfirmadaSeRetira(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	retirar := func(p *porRetirar, drive store.BovedaDeDrive, gracia time.Duration) int {
 		t.Helper()
@@ -609,6 +615,7 @@ func TestLaEntradaSelladaConfirmadaSeRetira(t *testing.T) {
 // El reparto da cada cuenta congelada una vez y no repite antes de quince minutos; las que
 // no están en la bóveda no entran.
 func TestElRepartoDeLasRetiradas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	una, otra := nuevaPorRetirar(t, h, "reparto-una"), nuevaPorRetirar(t, h, "reparto-otra")
 	cs := una.reclamar(t)
@@ -632,6 +639,7 @@ func TestElRepartoDeLasRetiradas(t *testing.T) {
 // Lo que Drive pregunta: la retención de la persona, la de la organización y, en la duda de
 // una fusión, que sí.
 func TestSujetoRetenidoEnMail(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("retencion")
@@ -673,6 +681,7 @@ func TestSujetoRetenidoEnMail(t *testing.T) {
 // La 0054 no se baja con una retirada empezada: el estado volvería a anunciar una fuente
 // que ya no está. Sin ninguna, se baja y se vuelve a subir.
 func TestLaBajadaDeLa0054SeNiegaConRetiradasEmpezadas(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	p := nuevaPorRetirar(t, h, "bajada")
 	p.confirmar(t, bovedaUna, time.Hour)

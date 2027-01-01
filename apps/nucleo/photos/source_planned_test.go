@@ -192,6 +192,7 @@ func plannedSourceFixture(t *testing.T) (*PlannedSource, *plannedBackend, *plann
 }
 
 func TestPlannedSourceMergesEveryBackendPageAndPrivateOriginalWithoutSkippingMetadata(t *testing.T) {
+	t.Parallel()
 	source, backend, _, authority, plan := plannedSourceFixture(t)
 	state, err := source.State(t.Context(), plan.Scope)
 	if err != nil || state.Rows != 5 || state.Blobs != 2 || backend.state.Rows != 3 || backend.state.Blobs != 1 {
@@ -244,6 +245,7 @@ func TestPlannedSourceMergesEveryBackendPageAndPrivateOriginalWithoutSkippingMet
 }
 
 func TestPlannedSourceMetadataIsIndependentOfDriveButBeginAndOriginalReadsAreNot(t *testing.T) {
+	t.Parallel()
 	source, backend, _, _, plan := plannedSourceFixture(t)
 	source.plans.cfg.Originals = nil
 	if _, err := source.State(t.Context(), plan.Scope); err != nil {
@@ -264,6 +266,7 @@ func TestPlannedSourceMetadataIsIndependentOfDriveButBeginAndOriginalReadsAreNot
 }
 
 func TestSourcePlanMetadataCacheRevalidatesCommitmentsAndNeverMasksErrors(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"digest", "request", "root", "read", "proof", "download", "scope", "lease"} {
 		t.Run(change, func(t *testing.T) {
 			source, _, control, _, plan := plannedSourceFixture(t)
@@ -309,6 +312,7 @@ func TestSourcePlanMetadataCacheRevalidatesCommitmentsAndNeverMasksErrors(t *tes
 }
 
 func TestSourcePlanMetadataAuditReadsBytesAndReturnedPlansDoNotAliasCache(t *testing.T) {
+	t.Parallel()
 	source, _, control, _, _ := plannedSourceFixture(t)
 	ref := *control.routing.Plan
 	plan, err := source.plans.ReadMetadata(t.Context(), ref)
@@ -329,6 +333,7 @@ func TestSourcePlanMetadataAuditReadsBytesAndReturnedPlansDoNotAliasCache(t *tes
 }
 
 func TestSourcePlanMetadataWithoutCommitmentPortAlwaysReadsCompleteBytes(t *testing.T) {
+	t.Parallel()
 	source, _, control, _, _ := plannedSourceFixture(t)
 	crypto := source.plans.cfg.Crypto.(*plannedReaderCrypto)
 	source.plans.cfg.Crypto = struct{ SourcePlanCrypto }{SourcePlanCrypto: crypto}
@@ -343,6 +348,7 @@ func TestSourcePlanMetadataWithoutCommitmentPortAlwaysReadsCompleteBytes(t *test
 }
 
 func TestPlannedSourceRestoresAcceptedEpochBeforeBeginWithoutRecapturingDriveHead(t *testing.T) {
+	t.Parallel()
 	source, backend, control, authority, plan := plannedSourceFixture(t)
 	backend.state.Mode = "legacy"
 	backend.state.Epoch = ""
@@ -361,6 +367,7 @@ func TestPlannedSourceRestoresAcceptedEpochBeforeBeginWithoutRecapturingDriveHea
 }
 
 func TestPlannedSourceRejectsChangedRoutingCountsAndBackendInventory(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"scope", "link", "epoch", "rows", "blobs", "body descriptor", "early final"} {
 		t.Run(change, func(t *testing.T) {
 			source, backend, control, _, plan := plannedSourceFixture(t)

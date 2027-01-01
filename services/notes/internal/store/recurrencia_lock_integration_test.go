@@ -27,6 +27,7 @@ import (
 // fix recurrence holds the note while awaiting the notebook FK; releasing the
 // blocker gives the notebook to the editor, which waits for that same note.
 func TestRepeatAndEditAcquireNotebookBeforeNote(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx, cancel := context.WithTimeout(tenantCtx("acme"), 30*time.Second)
@@ -109,6 +110,7 @@ func TestRepeatAndEditAcquireNotebookBeforeNote(t *testing.T) {
 // Its destination participates in the lock order, and an edited/moved copy
 // must never be discarded as if it were still the untouched occurrence.
 func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -154,6 +156,7 @@ func TestUndoRepeatPreservesCopyMovedToAnotherNotebook(t *testing.T) {
 // A stale writer is simulated directly to ensure the post-lock checks fail
 // closed even if a legacy writer ignores the shared tree advisory.
 func TestUndoRepeatRejectsChangedReferenceWhileWaiting(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"reference", "move", "delete"} {
 		t.Run(change, func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)
@@ -271,6 +274,7 @@ func TestUndoRepeatRejectsChangedReferenceWhileWaiting(t *testing.T) {
 }
 
 func TestUndoAndEditCopyCompleteInBothNotebookOrders(t *testing.T) {
+	t.Parallel()
 	for _, sourceFirst := range []bool{false, true} {
 		t.Run(fmt.Sprintf("source_first_%t", sourceFirst), func(t *testing.T) {
 			h := pgtest.New(t, db.Migrations, db.MigrationsDir)

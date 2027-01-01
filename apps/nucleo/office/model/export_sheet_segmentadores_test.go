@@ -67,6 +67,7 @@ func sinExtensionSytue(t *testing.T, data []byte) []byte {
 // las partes de [MS-XLSX] —caché, lista, ancla del dibujo, `Slicer_*` y extLst del libro y de
 // la hoja—; el del autofiltro sin tabla, no (Excel no sabe segmentar eso).
 func TestLosSegmentadoresSalenComoLosDeExcel(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConSegmentadoresSytue)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -128,6 +129,7 @@ func TestLosSegmentadoresSalenComoLosDeExcel(t *testing.T) {
 // importación los reconstruye de las partes de Excel con su columna, su dinámica y su
 // posición; con ella, vuelven idénticos y sin repetirse.
 func TestLosSegmentadoresVanYVuelvenPorExcel(t *testing.T) {
+	t.Parallel()
 	s := stateWithContent(t, "doc:sheet", libroConSegmentadoresSytue)
 	data, err := buildXlsx(s)
 	if err != nil {
@@ -168,6 +170,7 @@ func TestLosSegmentadoresVanYVuelvenPorExcel(t *testing.T) {
 // TestSegmentadoresConNombresRepetidosYSinSitio: dos de columnas con el mismo nombre dan
 // nombres de tarjeta y de caché únicos, y uno sin posición se ancla a la derecha de su tabla.
 func TestSegmentadoresConNombresRepetidosYSinSitio(t *testing.T) {
+	t.Parallel()
 	libro := strings.Replace(libroConSegmentadoresSytue, `"C1":"Importe"`, `"C1":"Producto"`, 1)
 	libro = strings.Replace(libro, `{"id":"s3","col":7}`, `{"id":"s3","col":2}`, 1)
 	s := stateWithContent(t, "doc:sheet", libro)

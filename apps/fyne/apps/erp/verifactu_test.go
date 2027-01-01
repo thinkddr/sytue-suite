@@ -61,7 +61,7 @@ func TestLaTarjetaDeVerifactuVaEncimaDeLasFacturas(t *testing.T) {
 	p.verifactu = &api.ERPEstadoVerifactu{Entorno: "pruebas"}
 	p.Permisos.Administrador = true
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-verifactu.png")
+	capturarPNG(t, w, "erp-verifactu.png")
 	if !contiene(textosDe(p.vista(tema.Claro)), "VERI*FACTU") {
 		t.Error("las facturas de cliente no llevan la tarjeta")
 	}

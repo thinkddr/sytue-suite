@@ -157,6 +157,18 @@ func TestGruposDeFechaPegajososEnBandeja(t *testing.T) {
 	if !r.grupoFijo.Visible() || r.grupoFijo.Texto != tr.T("list.group.yesterday", nil) {
 		t.Errorf("pegajoso tras desplazar: visible=%v texto=%q", r.grupoFijo.Visible(), r.grupoFijo.Texto)
 	}
+
+	// En vista móvil también salen los separadores cronológicos y el pegajoso al desplazar.
+	b.ModoMovil = true
+	b.Refresh()
+	w.Canvas().Capture()
+	if len(r.gruposY) != 3 {
+		t.Fatalf("en móvil esperaba 3 separadores cronológicos y hay %d", len(r.gruposY))
+	}
+	r.lista.ScrollToOffset(r.gruposY[1].y + 10)
+	if !r.grupoFijo.Visible() || r.grupoFijo.Texto != tr.T("list.group.yesterday", nil) {
+		t.Errorf("pegajoso en móvil tras desplazar: visible=%v texto=%q", r.grupoFijo.Visible(), r.grupoFijo.Texto)
+	}
 }
 
 func TestFilaDeslizarPulsacionLargaYEtiquetasTopeDos(t *testing.T) {
@@ -326,5 +338,147 @@ func TestRedactorPieEnvuelveYDianasTactiles44(t *testing.T) {
 	adj.Resize(adj.MinSize())
 	if adj.aspa.Size().Width < 44 || adj.aspa.Size().Height < 44 {
 		t.Errorf("aspa de adjunto en táctil mide %v (mínimo 44×44)", adj.aspa.Size())
+	}
+}
+
+// TestBarraMovilLlevaLeerTodoYVaciarSinDuplicar vigila la paridad con `mobileBarActions`
+// de MailApp.tsx: «Marcar todo como leído» y «Vaciar carpeta» van en la barra superior
+// móvil (no duplicados junto a las categorías) y se ocultan en detalle, búsqueda o Ajustes.
+func TestBarraMovilLlevaLeerTodoYVaciarSinDuplicar(t *testing.T) {
+	tr := traductor(t)
+	p := NuevaPantalla(tr, "es")
+	p.Bandeja.Estado = Listo
+	p.Bandeja.Rol = "trash"
+	p.Bandeja.ConLeerTodo, p.Bandeja.ConVaciar = true, true
+	leidos, vaciados := 0, 0
+	p.Bandeja.AlLeerTodo = func() { leidos++ }
+	p.Bandeja.AlVaciar = func() { vaciados++ }
+
+	w := test.NewTempWindow(t, p.Objeto())
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 844))
+	p.Refrescar()
+
+	if len(p.Movil.Acciones) != 2 || p.Movil.Acciones[0] != p.accionLeerTodo || p.Movil.Acciones[1] != p.accionVaciar {
+		t.Fatalf("acciones móviles = %d; esperaba [accionLeerTodo, accionVaciar]", len(p.Movil.Acciones))
+	}
+	test.Tap(p.accionLeerTodo)
+	test.Tap(p.accionVaciar)
+	if leidos != 1 || vaciados != 1 {
+		t.Fatalf("pulsaciones: leidos=%d vaciados=%d", leidos, vaciados)
+	}
+	// En búsqueda móvil y en detalle se ocultan.
+	test.Tap(p.btnBuscarMovil)
+	if len(p.Movil.Acciones) != 0 {
+		t.Errorf("en búsqueda móvil siguen %d acciones en la barra", len(p.Movil.Acciones))
+	}
+	test.Tap(p.Bandeja.r.cerrarBusqueda)
+	if len(p.Movil.Acciones) != 2 {
+		t.Errorf("al cerrar búsqueda móvil no vuelven las acciones: %d", len(p.Movil.Acciones))
+	}
+	p.DetalleAbierto(true)
+	if len(p.Movil.Acciones) != 0 {
+		t.Errorf("en detalle siguen %d acciones en la barra", len(p.Movil.Acciones))
+	}
+	p.DetalleAbierto(false)
+	p.Ajustes = &PaginaAjustes{T: tr}
+	p.Refrescar()
+	if len(p.Movil.Acciones) != 0 {
+		t.Errorf("en Ajustes siguen %d acciones en la barra", len(p.Movil.Acciones))
+	}
+}
+
+// TestDesplazamientoMovilFluidoSobreFilasYReciclado vigila la fluidez del desplazamiento
+// vertical en móvil sobre filas con gestos de deslizamiento: arranca sin quedarse
+// bloqueado 10 dp, no se corta cuando `widget.List` recicla la fila que inició el gesto
+// a mitad del arrastre o de la inercia, y actualiza el separador pegajoso.
+func TestDesplazamientoMovilFluidoSobreFilasYReciclado(t *testing.T) {
+	restaurar := ui.TactilDePrueba(true)
+	defer restaurar()
+
+	ahora := time.Date(2026, 9, 15, 14, 0, 0, 0, time.UTC)
+	ms := make([]Mensaje, 0, 40)
+	for i := range 40 {
+		fecha := ahora.Add(-time.Duration(i) * time.Minute)
+		if i >= 10 {
+			fecha = ahora.AddDate(0, 0, -1).Add(-time.Duration(i) * time.Minute)
+		}
+		if i >= 22 {
+			fecha = ahora.AddDate(0, 0, -5).Add(-time.Duration(i) * time.Minute)
+		}
+		ms = append(ms, Mensaje{
+			ID:       "m" + numero(i+1),
+			HiloID:   "h" + numero(i+1),
+			Asunto:   "Correo " + numero(i+1),
+			De:       []Direccion{{Nombre: "Ana", Correo: "ana@sytue.eu"}},
+			Recibido: fecha,
+		})
+	}
+	tr := traductor(t)
+	b := NuevaBandeja(tr, "es")
+	b.Ahora = func() time.Time { return ahora }
+	b.ModoMovil = true
+	b.Titulo, b.Estado = "Recibidos", Listo
+	b.Conversaciones = AgruparPorHilo(ms)
+	disparos := 0
+	b.GestoDerecha = &GestoFila{Accion: "archive", Hacer: func(Conversacion) { disparos++ }}
+	b.GestoIzquierda = &GestoFila{Accion: "trash", Hacer: func(Conversacion) { disparos++ }}
+
+	w := test.NewTempWindow(t, b)
+	w.SetPadded(false)
+	w.Resize(fyne.NewSize(390, 420))
+	w.Canvas().Capture()
+
+	// Tomar la primera fila visible (la que recibe el dedo al empezar a desplazar).
+	var fila *FilaConversacion
+	for f := range b.filas {
+		if fila == nil || f.Conv.HiloID < fila.Conv.HiloID {
+			fila = f
+		}
+	}
+	if fila == nil {
+		t.Fatal("no hay filas pintadas en la bandeja móvil")
+	}
+	hiloInicial := fila.Conv.HiloID
+	r := b.r
+
+	// 1) Un movimiento vertical claro (6 dp) desplaza inmediatamente sin retener 10 dp.
+	fila.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 0, DY: -6}})
+	if off := r.lista.GetScrollOffset(); off <= 0 {
+		t.Fatalf("arrastre vertical de 6 dp bloqueado: offset=%v", off)
+	}
+
+	// 2) Desplazar más allá de una pantalla entera para que la fila se recicle a mitad
+	// del arrastre: el gesto vertical sigue vivo y un paso corto de cola de inercia (-5 dp)
+	// sigue moviendo la lista sin volver a bloquearse.
+	for range 45 {
+		fila.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 0, DY: -20}})
+	}
+	if off := r.lista.GetScrollOffset(); off < 420 {
+		t.Fatalf("esperaba desplazar más de una pantalla (offset=%v)", off)
+	}
+	// Bajo `-race`, `sync.Pool` de widget.List puede descartar celdas al azar; si esta
+	// fila aún no se ha reciclado, simular el reciclado explícitamente con `Poner`.
+	if fila.Conv.HiloID == hiloInicial {
+		otra := b.Conversaciones[20]
+		fila.Poner(otra, "Ana", otra.Ultimo.Asunto, "11 sept")
+	}
+	antes := r.lista.GetScrollOffset()
+	fila.Dragged(&fyne.DragEvent{Dragged: fyne.Delta{DX: 0, DY: -5}})
+	despues := r.lista.GetScrollOffset()
+	if despues-antes < 4 {
+		t.Fatalf("tras reciclar la fila el impulso se cortó: antes=%v despues=%v", antes, despues)
+	}
+	if fila.desplazaX != 0 {
+		t.Errorf("un desplazamiento vertical desplazó la fila en X (%v)", fila.desplazaX)
+	}
+	if !r.grupoFijo.Visible() {
+		t.Error("tras desplazar en móvil el separador cronológico pegajoso debe seguir visible")
+	}
+
+	// 3) DragEnd cierra el desplazamiento sin disparar gestos horizontales.
+	fila.DragEnd()
+	if disparos != 0 {
+		t.Errorf("un desplazamiento vertical disparó %d acciones de deslizamiento", disparos)
 	}
 }

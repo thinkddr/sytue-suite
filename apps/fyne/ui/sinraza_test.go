@@ -3,7 +3,7 @@
 
 //go:build !race
 
-package mail
+package ui
 
 // conRaza: ver raza_test.go.
 const conRaza = false

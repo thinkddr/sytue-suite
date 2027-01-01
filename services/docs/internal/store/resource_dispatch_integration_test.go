@@ -29,6 +29,7 @@ func (f officeCipherTransport) Send(ctx context.Context, c resource.Candidate, p
 }
 
 func TestOfficeResourceDispatchClaimsExactlyOnceAndNeverResendsAmbiguous(t *testing.T) {
+	t.Parallel()
 	for _, mode := range []string{"concurrent", "lost-ack", "admission-denied", "cancelled", "commit-failed", "validation-pending"} {
 		t.Run(mode, func(t *testing.T) {
 			h := harnessComoEnProduccion(t)

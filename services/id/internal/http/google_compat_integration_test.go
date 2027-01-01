@@ -26,6 +26,7 @@ import (
 // Google, canjea, lee userinfo y tokeninfo con la forma de Google, y lee el
 // directorio de SU organización solo si quien inicia sesión la administra.
 func TestCuentaDeGoogleEmulada(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	org, adminTok := l.orgAdmin(t, "acme", "admin@acme.example")
 	if _, err := l.st.AddOrgMailDomain(l.ctx, nil, org.ID, "acme.example", "tok"); err != nil {

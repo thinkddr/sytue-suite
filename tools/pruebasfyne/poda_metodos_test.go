@@ -65,6 +65,7 @@ func podaEtiquetas(t *testing.T, d empaquetarRutas, arbol string) string {
 // VISTO EN ROJO quitando `no_text_template` de ETIQUETAS_BASE, e importando text/template desde
 // apps/fyne/ui. Y (2026-12-29) importando erp/efactura desde apps/fyne/secciones/notes.
 func TestNingunaAppLlevaPlantillas(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	listar := func(t *testing.T, args ...string) []string {
 		t.Helper()
@@ -104,6 +105,7 @@ func TestNingunaAppLlevaPlantillas(t *testing.T) {
 //
 // VISTO EN ROJO volviendo a `conn.Export` en apps/nucleo/sistema/escritorio/buscador_linux.go.
 func TestNadieExportaPorReflexion(t *testing.T) {
+	t.Parallel()
 	d := empaquetarDirs(t)
 	miran := 0
 	for _, raiz := range []string{"apps/fyne", "apps/nucleo"} {

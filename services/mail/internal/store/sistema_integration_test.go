@@ -19,6 +19,7 @@ import (
 // no le quita la dirección a otra cuenta, no se crea si la política no lo deja y sin
 // destino no hay alias.
 func TestAsegurarAliasDeSistema(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ops := seedAccount(tenantCtx("corporate"), t, st, "operaciones@sytue.eu")

@@ -49,7 +49,7 @@ func pintaClientesExternos(t *testing.T, d *ClientesExternos, ventana float32, n
 	ven.SetPadded(false)
 	d.Resize(fyne.NewSize(ventana, r.alto(ventana)))
 	ven.Resize(fyne.NewSize(ventana, r.alto(ventana)))
-	guardar(t, ven.Canvas().Capture(), nombre)
+	capturarCanvas(t, ven, nombre)
 	return r
 }
 

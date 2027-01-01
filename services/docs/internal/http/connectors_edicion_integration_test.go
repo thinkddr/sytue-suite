@@ -24,6 +24,7 @@ import (
 // organización, y cambiarle el destino sin volver a escribir su credencial la invalida.
 // Usarla sigue siendo de cualquier miembro.
 func TestEditarUnaConexionDeDatos(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, docsdb.Migrations, docsdb.MigrationsDir)
 	sellador, err := connectors.NewSealer(bytes.Repeat([]byte{7}, 32))
 	if err != nil {

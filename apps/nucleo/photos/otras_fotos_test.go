@@ -22,6 +22,7 @@ import (
 //
 // VISTO EN ROJO (2026-12-28) sin mirar PurgedAt, y sin mirar si es un vídeo.
 func TestLoBorradoParaSiempreNoSeVeEnOtraFoto(t *testing.T) {
+	t.Parallel()
 	fondo, otra, ahora := contrato.JPEG(20, 20, 30), contrato.JPEG(20, 20, 250), time.Now()
 	for _, c := range []struct {
 		que  string

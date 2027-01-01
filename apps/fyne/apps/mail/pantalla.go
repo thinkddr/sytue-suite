@@ -58,8 +58,9 @@ type Pantalla struct {
 	btnBuscarMovil   *botonFlotanteCircular
 	btnRedactarMovil *botonFlotanteCircular
 	// minimizado es la pestaña del redactor a un lado, vacía si no lo hay.
-	minimizado   *fyne.Container
-	accionVaciar *ui.BotonIcono
+	minimizado     *fyne.Container
+	accionLeerTodo *ui.BotonIcono
+	accionVaciar   *ui.BotonIcono
 }
 
 // NuevaPantalla monta las tres columnas con su traductor.
@@ -93,6 +94,12 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 			p.AlVolver()
 		}
 	}
+	p.accionLeerTodo = ui.NuevoBotonBarraMovil(iconos.Ninguno, t.T("list.markAllRead", nil), func() {
+		if p.Bandeja.AlLeerTodo != nil {
+			p.Bandeja.AlLeerTodo()
+		}
+	})
+	p.accionLeerTodo.Glifo = Glifo(LeidoD, iconos.TallaMD, "primary-text", tema.De(fyne.CurrentApp().Settings().ThemeVariant()))
 	p.accionVaciar = ui.NuevoBotonBarraMovil(iconos.Papelera, t.T("purge.emptyFolder", nil), func() {
 		if p.Bandeja.AlVaciar != nil {
 			p.Bandeja.AlVaciar()
@@ -130,6 +137,8 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 	})
 	p.btnBuscarMovil = nuevoBotonFlotanteIcono(t.T("list.openSearch", nil), iconos.Buscar, func() {
 		p.Bandeja.AbrirBusquedaMovil()
+		p.Movil.Acciones = p.accionesMovil()
+		p.Movil.Refresh()
 		p.capaFlotante.Refresh()
 	})
 	p.btnRedactarMovil = nuevoBotonFlotanteGlifo(t.T("nav.compose", nil), RedactarD, func() {
@@ -138,6 +147,8 @@ func NuevaPantalla(t *i18n.Translator, l i18n.Locale) *Pantalla {
 		}
 	})
 	p.Bandeja.AlCerrarBusquedaMovil = func() {
+		p.Movil.Acciones = p.accionesMovil()
+		p.Movil.Refresh()
 		if p.capaFlotante != nil {
 			p.capaFlotante.Refresh()
 		}
@@ -256,6 +267,23 @@ func (p *Pantalla) Notificar(a *ui.Aviso) {
 	p.Avisos.Notificar(a)
 }
 
+// accionesMovil son los botones de la barra superior en el teléfono (`mobileBarActions` de
+// MailApp.tsx): «Marcar todo como leído» y «Vaciar carpeta», fuera de Ajustes, del lector
+// y de la búsqueda.
+func (p *Pantalla) accionesMovil() []fyne.CanvasObject {
+	if p.Ajustes != nil || p.armazon.DetalleAbierto || p.Bandeja.Buscando || p.Bandeja.BusquedaMovilAbierta {
+		return nil
+	}
+	var out []fyne.CanvasObject
+	if p.Bandeja.ConLeerTodo && p.Bandeja.AlLeerTodo != nil {
+		out = append(out, p.accionLeerTodo)
+	}
+	if p.Bandeja.ConVaciar && p.Bandeja.AlVaciar != nil {
+		out = append(out, p.accionVaciar)
+	}
+	return out
+}
+
 // DetalleAbierto es el turno de lista y detalle en ventana estrecha: con un hilo
 // abierto se ve el lector, y sin él la lista. Sin esto, en un teléfono el correo que
 // pulsas no aparece por ninguna parte.
@@ -263,6 +291,7 @@ func (p *Pantalla) DetalleAbierto(si bool) {
 	p.armazon.DetalleAbierto = si
 	p.Movil.EnDetalle = si
 	p.Movil.Titulo = p.Bandeja.encabezado()
+	p.Movil.Acciones = p.accionesMovil()
 	p.armazon.Refresh()
 	p.Movil.Refresh()
 	if p.capaFlotante != nil {
@@ -270,13 +299,20 @@ func (p *Pantalla) DetalleAbierto(si bool) {
 	}
 }
 
+// esMovil dice si el armazón está por debajo del corte móvil; sin medir todavía, conserva
+// lo que ya tuviera la bandeja (pruebas sin ventana).
+func (p *Pantalla) esMovil() bool {
+	if w := p.armazon.Size().Width; w > 0 {
+		return w < ui.Estrecho
+	}
+	return p.Bandeja.ModoMovil
+}
+
 // Refrescar vuelve a montar el menú —que se construye a partir de datos— y repinta
 // las tres columnas.
 func (p *Pantalla) Refrescar() {
 	p.Menu.CargandoLista = p.Bandeja.Estado == Cargando
-	if w := p.armazon.Size().Width; w > 0 {
-		p.Bandeja.ModoMovil = w < ui.Estrecho
-	}
+	p.Bandeja.ModoMovil = p.esMovil()
 	if p.Menu.EnAjustes && p.Ajustes == nil {
 		// Vuelta de la página: la barra móvil recupera el nombre de la vista.
 		p.Movil.EnDetalle = p.armazon.DetalleAbierto
@@ -298,16 +334,12 @@ func (p *Pantalla) Refrescar() {
 		p.armazon.Panel = container.New(ui.Pila{Elastico: 1}, p.Franja, p.bandeja)
 		p.armazon.Contenido = p.Lector
 		p.Movil.Titulo = p.Bandeja.encabezado()
-		p.Movil.Acciones = nil
+		p.Movil.Acciones = p.accionesMovil()
 	default:
 		p.armazon.Panel = p.bandeja
 		p.armazon.Contenido = p.Lector
 		p.Movil.Titulo = p.Bandeja.encabezado()
-		if !p.armazon.DetalleAbierto && !p.Bandeja.Buscando && p.Bandeja.ConVaciar && p.Bandeja.AlVaciar != nil {
-			p.Movil.Acciones = []fyne.CanvasObject{p.accionVaciar}
-		} else {
-			p.Movil.Acciones = nil
-		}
+		p.Movil.Acciones = p.accionesMovil()
 	}
 	p.Movil.Refresh()
 	p.armazon.Menu = p.Menu.Construir()
@@ -342,4 +374,19 @@ func (p *Pantalla) Elegir(c Conversacion) {
 // el lector a la vez. El guardián lo congela para no depender de la hora.
 func (p *Pantalla) Reloj(f func() time.Time) {
 	p.Bandeja.Ahora, p.Lector.Ahora = f, f
+}
+
+// topeTituloNoLeidos es el `TOPE_NO_LEIDOS` de `tituloConNoLeidos.ts`: más de 99 sale «99+».
+const topeTituloNoLeidos = 99
+
+// TituloConNoLeidos pone el total de no leídos delante del título de la ventana
+// (`(7) Sytue Mail`, `(99+) Sytue Mail`), o el título base si no hay ninguno.
+func TituloConNoLeidos(base string, total int) string {
+	if base == "" || total <= 0 {
+		return base
+	}
+	if total > topeTituloNoLeidos {
+		return "(99+) " + base
+	}
+	return "(" + numero(total) + ") " + base
 }

@@ -26,6 +26,7 @@ import (
 // la baja por administración, y deja lo que conserva una retención legal. Repetirlo
 // no borra nada más ni falla.
 func TestElRellenoBorraLoMuertoDeQuienNoVuelve(t *testing.T) {
+	t.Parallel()
 	l := newLiveServer(t)
 	ctx := l.ctx
 	notes := pgtest.New(t, notesdb.Migrations, notesdb.MigrationsDir)

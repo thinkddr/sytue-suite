@@ -25,6 +25,7 @@ func (f *usageFixture) CipherUsage(ctx context.Context, scope storage.Scope) (st
 }
 
 func TestPrivateQuotaUsesCiphertextCounterAndOriginalPlanWithoutCatalogScan(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	metadata := newRoutingFixture()
 	usage := &usageFixture{value: storage.CipherUsage{Version: 1, Scope: testScope, Bytes: 100, SytueBytes: 60, ExternalBytes: 40, PendingDeleteBytes: 60, Blobs: 2}}
@@ -54,6 +55,7 @@ func TestPrivateQuotaUsesCiphertextCounterAndOriginalPlanWithoutCatalogScan(t *t
 }
 
 func TestPrivateFacadeAliasChangesUseScopedEncryptedProjection(t *testing.T) {
+	t.Parallel()
 	f := setupDrafts(t)
 	metadata := newRoutingFixture()
 	f.repo.cfg.Metadata = metadata

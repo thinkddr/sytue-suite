@@ -23,7 +23,7 @@ COPY . .
 
 # Binario estático, sin CGO, con símbolos de depuración recortados.
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
     -trimpath \
     -ldflags="-s -w -X main.version=${VERSION}" \
     -o /out/docs \

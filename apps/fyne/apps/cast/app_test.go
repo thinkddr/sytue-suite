@@ -609,6 +609,14 @@ func guardar(t *testing.T, nombre string, img image.Image) {
 	}
 }
 
+func capturarCanvas(t *testing.T, nombre string, w fyne.Window) {
+	t.Helper()
+	if os.Getenv("SYTUE_CAPTURA") == "" {
+		return
+	}
+	guardar(t, nombre, w.Canvas().Capture())
+}
+
 // idDriveNoVideo es el fichero de Drive que el servicio falso rechaza por no ser vídeo.
 const idDriveNoVideo = "00000000-0000-4000-8000-000000000415"
 

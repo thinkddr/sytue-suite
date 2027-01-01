@@ -150,7 +150,7 @@ func TestElCampoAltConservaElFocoAlRehacerseLaMiniBarra(t *testing.T) {
 	if c.Texto() != "Oficinas de Lisboa" {
 		t.Errorf("se pierde lo escrito: %q", c.Texto())
 	}
-	guarda(t, "diapos-alt-en-la-mini-barra.png", w.Canvas().Capture())
+	guardaLienzo(t, "diapos-alt-en-la-mini-barra.png", w.Canvas())
 
 	// Elegir la otra imagen con el campo a medias: se guarda en «i», y el campo pasa a «j».
 	e.SeleccionarSolo("j")

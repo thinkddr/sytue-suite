@@ -22,7 +22,7 @@ RUN go mod download
 COPY . .
 
 ARG VERSION=dev
-RUN CGO_ENABLED=0 GOOS=linux go build \
+RUN --mount=type=cache,target=/root/.cache/go-build CGO_ENABLED=0 GOOS=linux go build \
     -trimpath \
     -ldflags "-s -w -X git.sytue.eu/sytue/one/services/analytics/internal/config.Version=${VERSION}" \
     -o /out/ ./services/analytics/cmd/analytics-ingest ./services/analytics/cmd/analytics-api

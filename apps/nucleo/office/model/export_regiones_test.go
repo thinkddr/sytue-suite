@@ -13,6 +13,7 @@ import (
 // en un span[data-page-field]) viajan a su sitio en OOXML y ODF —no al cuerpo— y vuelven
 // con el mismo HTML, también con «primera página distinta».
 func TestOfficeRegionsRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := `<div data-doc-header data-first-page-different style="` + docHeaderStyle + `">Cooperativa <strong>La Vega</strong></div>` +
 		`<p>Cuerpo del informe</p>` +
 		`<div data-doc-footer style="` + docFooterStyle + `">Pie del informe <span data-page-field style="white-space:nowrap">Página 1 de 1</span></div>`
@@ -76,6 +77,7 @@ func debeContener(t *testing.T, donde, hay string, quiere ...string) {
 // El control de cambios (ins/del[data-track] con autor y sello) viaja como revisión de
 // Word y de LibreOffice, no como subrayado y tachado, y vuelve igual.
 func TestOfficeTrackedChangesRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := `<p>Se dejó <ins data-track data-author="Lucía Prieto" data-author-id="u1" data-ts="1790000000000" style="--sytue-track:var(--sytue-avatar-2)">un párrafo <strong>nuevo</strong></ins>` +
 		` y se quitó <del data-track data-author="Lucía Prieto" data-author-id="u1" data-ts="1790000300000" style="--sytue-track:var(--sytue-avatar-2)">el resto</del>.</p>`
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
@@ -121,6 +123,7 @@ func TestOfficeTrackedChangesRoundTrip(t *testing.T) {
 // La cita (blockquote) vuelve como cita tras exportar a DOCX y a ODT, y el estilo «Quotations»
 // de LibreOffice se lee como cita.
 func TestOfficeQuoteRoundTrip(t *testing.T) {
+	t.Parallel()
 	for _, format := range []BlobFormat{FormatOOXML, FormatODF} {
 		data, _, ext, err := Export(KindDocument, "", stateWithContent(t, "doc:html", `<p>Antes</p><blockquote>La tierra no se hereda</blockquote>`), format)
 		if err != nil {
@@ -138,6 +141,7 @@ func TestOfficeQuoteRoundTrip(t *testing.T) {
 // office:annotation) con su ancla, su hilo y su «resuelto», y vuelven a ImportWithComments
 // con la autoría original delante del cuerpo. Import a secas no deja marks sin comentario.
 func TestOfficeCommentsRoundTrip(t *testing.T) {
+	t.Parallel()
 	h := `<p>Total <mark data-comment-id="m1">1200</mark> euros</p><table><tr><td><mark data-comment-id="m2">celda</mark></td></tr></table>`
 	raiz := "c1"
 	cs := []Comment{

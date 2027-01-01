@@ -34,6 +34,9 @@ type PQVaultState struct {
 	Version int64 `json:"version"`
 	// Copy es la marca «copia en curso» (nil si no hay ninguna).
 	Copy *PQVaultCopy `json:"copy,omitempty"`
+	// HeadSeq y HeadEventID son el último registro de la bóveda (0 / "" si está vacía).
+	HeadSeq     int64  `json:"head_seq,omitempty"`
+	HeadEventID string `json:"head_event_id,omitempty"`
 }
 
 // PQVaultCopy es la marca «copia en curso» de una bóveda (ADR 0086, «pasa Matrix
@@ -148,6 +151,7 @@ type PQVaultRecord struct {
 type PQVaultRecordPage struct {
 	Entries    []PQVaultRecord `json:"entries"`
 	NextCursor string          `json:"next_cursor,omitempty"`
+	Version    int64           `json:"version,omitempty"`
 }
 
 func pqVaultRequest(scope storage.Scope, tail string) (string, http.Header, error) {
@@ -380,7 +384,13 @@ func (d *Drive) PQVaultRecord(ctx context.Context, scope storage.Scope, vaultID,
 // PQVaultRecords lee una página de registros antes de `cursor` (vacío: desde el
 // último). `limit` va de 1 a 100.
 func (d *Drive) PQVaultRecords(ctx context.Context, scope storage.Scope, vaultID, cursor string, limit int) (PQVaultRecordPage, error) {
-	if limit < 1 || limit > 100 {
+	return d.PQVaultRecordsRange(ctx, scope, vaultID, cursor, 0, limit)
+}
+
+// PQVaultRecordsRange lee una página de registros antes de `cursor` y, con `minSeq > 0`,
+// solo desde `seq >= minSeq` (para descargar únicamente lo nuevo respecto al espejo).
+func (d *Drive) PQVaultRecordsRange(ctx context.Context, scope storage.Scope, vaultID, cursor string, minSeq int64, limit int) (PQVaultRecordPage, error) {
+	if limit < 1 || limit > 100 || minSeq < 0 {
 		return PQVaultRecordPage{}, storage.ErrRecord
 	}
 	path, headers, err := pqVaultRequest(scope, "/records")
@@ -390,6 +400,9 @@ func (d *Drive) PQVaultRecords(ctx context.Context, scope storage.Scope, vaultID
 	query := url.Values{"vault_id": {vaultID}, "limit": {strconv.Itoa(limit)}}
 	if cursor != "" {
 		query.Set("cursor", cursor)
+	}
+	if minSeq > 0 {
+		query.Set("min_seq", strconv.FormatInt(minSeq, 10))
 	}
 	return JSON[PQVaultRecordPage](ctx, d.c, Request{Path: path, Header: headers, Query: query})
 }

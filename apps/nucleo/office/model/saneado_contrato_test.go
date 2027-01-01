@@ -39,6 +39,7 @@ func difiere(antes, despues string) string {
 // editor (cada bloque que hornea, el documento, la hoja y la presentación de las superficies
 // de desarrollo): si el editor cambia lo que escribe, esa prueba pide regenerarlo.
 func TestUnDocumentoDeCadaTipoDelEditorPasaElSaneadoSinCambiarUnByte(t *testing.T) {
+	t.Parallel()
 	datos, err := os.ReadFile(filepath.Join("testdata", "saneado", "editor.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +64,7 @@ func TestUnDocumentoDeCadaTipoDelEditorPasaElSaneadoSinCambiarUnByte(t *testing.
 // falla, la importación emite algo fuera del contrato (apps/nucleo/saneado): manda el contrato,
 // y lo que hay que cambiar es el importador.
 func TestLoQueProduceLaImportacionPasaElSaneadoSinCambiarUnByte(t *testing.T) {
+	t.Parallel()
 	type fichero struct {
 		nombre string
 		datos  []byte
@@ -101,6 +103,7 @@ func TestLoQueProduceLaImportacionPasaElSaneadoSinCambiarUnByte(t *testing.T) {
 //
 //	SYTUE_CORPUS_DOCX=/ruta/al/corpus go -C apps/nucleo test ./office/model -run TestElCorpusDocx
 func TestElCorpusDocxPasaElSaneadoSinCambiarUnByte(t *testing.T) {
+	t.Parallel()
 	dir := os.Getenv("SYTUE_CORPUS_DOCX")
 	if dir == "" {
 		t.Skip("sin SYTUE_CORPUS_DOCX")

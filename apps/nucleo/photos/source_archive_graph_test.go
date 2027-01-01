@@ -13,6 +13,7 @@ import (
 )
 
 func TestSourceGraphStagesOneExactEntityAtATimeAndChecksRelationships(t *testing.T) {
+	t.Parallel()
 	store, _, _ := sourceArchiveCacheFixture(t)
 	base, snapshot, _ := sourcePlanFixture(t)
 	asset := snapshot.Rows()[0]
@@ -68,6 +69,7 @@ func TestSourceGraphStagesOneExactEntityAtATimeAndChecksRelationships(t *testing
 }
 
 func TestSourceGraphRejectsSharedDuplicateAndIncompleteSources(t *testing.T) {
+	t.Parallel()
 	for _, change := range []string{"missing page", "changed body", "duplicate Drive", "shared album"} {
 		t.Run(change, func(t *testing.T) {
 			store, _, _ := sourceArchiveCacheFixture(t)

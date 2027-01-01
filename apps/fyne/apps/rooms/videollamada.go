@@ -901,7 +901,8 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 	})
 	a.AlCancelar = w.Close
 
-	llamarPuerta := func() {
+	var llamarPuerta func()
+	llamarPuerta = func() {
 		a.Aviso, a.RotuloAccion, a.AlAccion = t.T("meet.knocked", nil), "", nil
 		a.Refresh()
 		pedir(sa, func(ctx context.Context) (struct{}, error) { return struct{}{}, llamar(ctx) },
@@ -915,7 +916,7 @@ func (sa *Sala) abrirLlamada(titulo, canal string, obtener func(context.Context)
 				default:
 					// Si el aviso no sale, el botón vuelve: nadie espera una respuesta que
 					// no se llegó a pedir.
-					a.Aviso, a.RotuloAccion = t.T("meet.roomLockedNotice", nil), t.T("meet.knock", nil)
+					a.Aviso, a.RotuloAccion, a.AlAccion = t.T("meet.roomLockedNotice", nil), t.T("meet.knock", nil), llamarPuerta
 					a.Refresh()
 				}
 			})
@@ -1087,14 +1088,33 @@ func (sa *Sala) prepararBarra(v *VistaLlamada, c api.RoomsCall, canal string, l 
 }
 
 // chatDeLaLlamada lleva al chat de la llamada lo que llega en vivo a su canal.
+// En canales cifrados (MatrixEvent != nil), la trama del WebSocket trae el cuerpo sin
+// descifrar: se relee el final a través de sa.S.Messages (que descifra con Matrix).
 func (sa *Sala) chatDeLaLlamada(ev api.RoomsEvent) {
 	if sa.llamada == nil || ev.ChannelID != sa.canalLlamada || ev.Type != "message" {
 		return
 	}
 	var m api.RoomsMessage
-	if json.Unmarshal(ev.Payload, &m) == nil && m.ID != "" && m.Type != "call" && m.ParentID == nil {
-		sa.llamada.Recibir(sa.mensajeChat(m))
+	if json.Unmarshal(ev.Payload, &m) != nil || m.ID == "" || m.Type == "call" || m.ParentID != nil {
+		return
 	}
+	if m.MatrixEvent == nil {
+		sa.llamada.Recibir(sa.mensajeChat(m))
+		return
+	}
+	v, canal := sa.llamada, sa.canalLlamada
+	pedir(sa, func(ctx context.Context) ([]api.RoomsMessage, error) {
+		return sa.S.Messages(ctx, canal, time.Time{}, 20)
+	}, func(ms []api.RoomsMessage, err error) {
+		if err != nil || sa.llamada != v || sa.canalLlamada != canal {
+			return
+		}
+		for _, msg := range ms {
+			if msg.Type != "call" && msg.ParentID == nil {
+				v.Recibir(sa.mensajeChat(msg))
+			}
+		}
+	})
 }
 
 // Opcion es un dispositivo que se puede elegir.
@@ -1162,7 +1182,12 @@ func (sa *Sala) aplicarDispositivos(v *VistaLlamada, l EnCurso, micro, altavoz, 
 		}
 		if cambiaCam {
 			_ = l.Camara(false)
-			_ = l.Camara(true)
+			if err := l.Camara(true); err != nil {
+				fyne.Do(func() {
+					v.camara = false
+					v.Refresh()
+				})
+			}
 		}
 	})
 }

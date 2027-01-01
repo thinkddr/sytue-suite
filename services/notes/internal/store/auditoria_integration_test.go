@@ -40,6 +40,7 @@ func acciones(ctx context.Context, t *testing.T, st *store.Store) []string {
 // Publicar un cuaderno deja constancia: es la única acción del servicio que saca
 // contenido fuera de la organización.
 func TestPublicarYDespublicarDejanTraza(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -80,6 +81,7 @@ func TestPublicarYDespublicarDejanTraza(t *testing.T) {
 
 // Purgar una nota es irreversible, así que queda registrado.
 func TestPurgarNotaDejaTraza(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -112,6 +114,7 @@ func TestPurgarNotaDejaTraza(t *testing.T) {
 // esto se rompe, un administrador leería qué publica y qué destruye la
 // competencia.
 func TestLaTrazaNoSeVeDesdeOtraOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	acme, otra := tenantCtx("acme"), tenantCtx("otra")

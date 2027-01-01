@@ -29,6 +29,7 @@ func tenantCtx(slug string) context.Context {
 }
 
 func TestMigracionesYRLS(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	// Sin excepciones: TODAS las tablas de Notes llevan datos de organización, así
 	// que ninguna tiene motivo para quedarse fuera de la RLS forzada.
@@ -37,6 +38,7 @@ func TestMigracionesYRLS(t *testing.T) {
 
 // Un cuaderno PERSONAL de Ada no lo ve Alan aunque compartan organización.
 func TestCuadernoPersonalNoSeVeDesdeOtraCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -62,6 +64,7 @@ func TestCuadernoPersonalNoSeVeDesdeOtraCuenta(t *testing.T) {
 // Una nota marcada privada dentro de un cuaderno de ORGANIZACIÓN sigue siendo de
 // quien la escribió: es la excepción que hace útil el cuaderno compartido.
 func TestNotaPrivadaEnCuadernoDeOrganizacion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -104,6 +107,7 @@ func TestNotaPrivadaEnCuadernoDeOrganizacion(t *testing.T) {
 // Lo que se marca fuera del índice NO aparece en la búsqueda, ni siquiera para su
 // dueño: es la promesa que hace la casilla, y aquí es donde se cumple o no.
 func TestNotaNoIndexableNoSaleEnBusqueda(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -135,6 +139,7 @@ func TestNotaNoIndexableNoSaleEnBusqueda(t *testing.T) {
 // La consulta inversa —de un evento a sus notas— es lo que hace bidireccional el
 // enlace con Calendar sin duplicar el dato.
 func TestNotasDeUnEventoDeCalendar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -176,6 +181,7 @@ func TestNotasDeUnEventoDeCalendar(t *testing.T) {
 // prueba es la que sujeta la política acotada de la migración 0003 —sin ella, el
 // enlace responde «no existe» para TODOS los tokens, también los buenos.
 func TestElEnlacePublicoSeLeeSinSesion(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -216,6 +222,7 @@ func TestElEnlacePublicoSeLeeSinSesion(t *testing.T) {
 // Despublicar tiene que INVALIDAR el enlace. Si el token sobrevive, el enlace que
 // alguien ya tiene sigue abriendo el cuaderno: la fuga clásica de «lo he quitado».
 func TestDespublicarInvalidaElEnlace(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

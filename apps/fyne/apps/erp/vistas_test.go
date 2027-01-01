@@ -133,14 +133,14 @@ func TestLasVistasDelMenuSePintan(t *testing.T) {
 	p.IrA(VistaTareas)
 	p.tareas.Lista, p.tareas.Hoy = tareasArnes(), "2026-09-23"
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-tareas.png")
+	capturarPNG(t, w, "erp-tareas.png")
 	if e, ok := buscarEntrada(p.menu.Objeto(tema.Claro), p.t("nav.tasks")).(*Entrada); !ok || e.Contador != 3 {
 		t.Error("la entrada de Tareas no lleva el número de las de hoy")
 	}
 	p.IrA(VistaLibro)
 	p.libro.Asientos = []api.ERPAsiento{asientoArnes("AS-2026-00017", "asentado"), asientoArnes("AS-2026-00018", "anulado")}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-libro.png")
+	capturarPNG(t, w, "erp-libro.png")
 	p.IrA(VistaBalance)
 	p.libro.Balance = &api.ERPBalance{TotalDebe: 123456, TotalHaber: 123456, Cuentas: []api.ERPSaldoCuenta{
 		{Cuenta: "430000", Debe: 123456, Saldo: 123456},
@@ -148,7 +148,7 @@ func TestLasVistasDelMenuSePintan(t *testing.T) {
 		{Cuenta: "700000", Haber: 102030, Saldo: -102030},
 	}}
 	p.Repintar()
-	guardarPNG(t, w.Canvas().Capture(), "erp-balance.png")
+	capturarPNG(t, w, "erp-balance.png")
 	p.rellenarMenu()
 	for _, d := range p.menu.Fijas {
 		if d.Activa != (d.Rotulo == p.t("nav.balance")) {

@@ -516,3 +516,90 @@ func TestLaCopiaEnPausaNoDescomprimeNiSacaNada(t *testing.T) {
 		t.Fatalf("al volver: %+v, %v, destino leído %d veces", p, err, d.leidas)
 	}
 }
+
+// TestCopiaCerrojoEntreProcesosYRecargaDeDisco: dos instancias distintas sobre el mismo
+// fichero (como la app abierta y la tarea programada en segundo plano en escritorio) no
+// corren dos rondas a la vez, recargan el estado y las fotos subidas por el otro proceso
+// y respetan que la app abierta apague la copia a mitad de una ronda en fondo.
+func TestCopiaCerrojoEntreProcesosYRecargaDeDisco(t *testing.T) {
+	ruta := filepath.Join(t.TempDir(), "copia.json")
+	g, d := nuevaGaleria(t), nuevoDestino()
+	g.poner("1", "IMG_0001.JPG", "uno", tomaCopia)
+
+	gui := NuevaCopia(g, ruta)
+	fondo := NuevaCopia(g, ruta)
+	if err := gui.CambiarAjustes(func(a *AjustesCopia) { a.Activa = true }); err != nil {
+		t.Fatal(err)
+	}
+	if !fondo.Ajustes().Activa {
+		t.Fatal("el segundo proceso no ha recargado los ajustes guardados en disco")
+	}
+
+	// Mientras `fondo` tiene la ronda en marcha, `gui` encuentra el cerrojo ocupado.
+	enSubida := make(chan struct{})
+	soltar := make(chan struct{})
+	d.fallar = func(string) error {
+		close(enSubida)
+		<-soltar
+		return nil
+	}
+	hecho := make(chan error, 1)
+	go func() {
+		_, err := fondo.Ronda(t.Context(), "ana", d, nil)
+		hecho <- err
+	}()
+	<-enSubida
+	if _, err := gui.Ronda(t.Context(), "ana", d, nil); !errors.Is(err, ErrCopiaEnMarcha) {
+		close(soltar)
+		t.Fatalf("con el otro proceso subiendo, esperaba ErrCopiaEnMarcha y llegó: %v", err)
+	}
+	close(soltar)
+	if err := <-hecho; err != nil {
+		t.Fatalf("ronda en fondo: %v", err)
+	}
+
+	// Al terminar `fondo`, `gui` recarga de disco sin reabrir la instancia: ve Ultima y no duplica la foto.
+	if gui.Ultima("ana").IsZero() {
+		t.Fatal("la app abierta no recargó Ultima tras la ronda del proceso en fondo")
+	}
+	d.fallar = nil
+	if p, err := gui.Ronda(t.Context(), "ana", d, nil); err != nil || p.Total != 0 || p.Subidas != 0 {
+		t.Fatalf("la app abierta repitió lo ya subido en fondo: %+v %v", p, err)
+	}
+
+	// Si la persona apaga la copia desde la app abierta mientras corre una ronda en fondo,
+	// la ronda se detiene al terminar la foto en curso y no pisa el ajuste en disco.
+	g.poner("2", "IMG_0002.JPG", "dos", tomaCopia.Add(time.Minute))
+	g.poner("3", "IMG_0003.JPG", "tres", tomaCopia.Add(2*time.Minute))
+	enDos := make(chan struct{})
+	soltarDos := make(chan struct{})
+	d.fallar = func(nombre string) error {
+		if strings.Contains(nombre, "IMG_0002.JPG") {
+			close(enDos)
+			<-soltarDos
+		}
+		return nil
+	}
+	type res struct {
+		p   ProgresoCopia
+		err error
+	}
+	fin := make(chan res, 1)
+	go func() {
+		p, err := fondo.Ronda(t.Context(), "ana", d, nil)
+		fin <- res{p, err}
+	}()
+	<-enDos
+	if err := gui.CambiarAjustes(func(a *AjustesCopia) { a.Activa = false }); err != nil {
+		close(soltarDos)
+		t.Fatal(err)
+	}
+	close(soltarDos)
+	r := <-fin
+	if !errors.Is(r.err, context.Canceled) || r.p.Subidas != 1 {
+		t.Fatalf("al apagar en disco a media ronda: %+v %v", r.p, r.err)
+	}
+	if NuevaCopia(g, ruta).Ajustes().Activa {
+		t.Fatal("el volcado al terminar la ronda pisó Ajustes.Activa=false")
+	}
+}

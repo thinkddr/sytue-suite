@@ -40,6 +40,7 @@ import {
 } from './multiDayLayout.js';
 import { TimeGrid, type DiaTelefono } from './TimeGrid.js';
 import { celdaEnPunto, desplazarDias, eventoDesplazado } from './arrastreMes.js';
+import { useTransicionPeriodo } from './transicionMes.js';
 import { parseGuests } from '../lib/ical.js';
 import { plegar } from '@sytue/i18n';
 import { pinturaBarra } from '../lib/apagados.js';
@@ -391,6 +392,7 @@ export function CalendarGrid({
     () => (mode === 'month' ? buildMonthLayout(eventosMes, monthGrid(cursor)) : null),
     [mode, eventosMes, cursor],
   );
+  const transicionMes = useTransicionPeriodo(cursor, 'mes', 'month', mode === 'month', 'mes');
 
   // --- Arrastrar a otro día en el mes ------------------------------------------
   // Solo la rejilla horaria arrastraba, y el mes es donde se replanifica casi todo.
@@ -540,171 +542,186 @@ export function CalendarGrid({
             </div>
           ))}
         </div>
-        <div ref={rejillaMesRef} class="flex min-h-0 flex-1 flex-col">
-          {weeks.map((weekSegs, w) => {
-            // Filas de barras visibles de la semana (tope MAX_BAR_ROWS); el resto
-            // cuenta como «+N más» por día. Los chips comparten el presupuesto.
-            const { visible, hiddenByCol } = limitWeekRows(weekSegs, MAX_BAR_ROWS);
-            const visibleRows = Math.min(rowCount(weekSegs), MAX_BAR_ROWS);
-            // Hasta el pie de la última barra, sin la separación de debajo: esa ya la pone
-            // el `mt-0.5` de las fichas, y contarla dos veces le quitaba 2 px a su sitio.
-            const barsAreaH = visibleRows > 0 ? visibleRows * BAR_H - (BAR_H - BAR_INNER_H) : 0;
-            const chipCap = Math.max(1, MAX_LANES - visibleRows);
-            return (
-              <div key={w} class="relative grid min-h-0 flex-1 grid-cols-7">
-                {Array.from({ length: 7 }, (_, c) => {
-                  const gi = w * 7 + c;
-                  const day = days[gi]!;
-                  const inMonth = day.getMonth() === cursor.getMonth();
-                  const dayChips = chipsByDayIdx[gi]!;
-                  const caben = fichasQueCaben(
-                    altoSemana,
-                    barsAreaH,
-                    dayChips.length,
-                    hiddenByCol[c]! > 0,
-                  );
-                  const shown = dayChips.slice(
-                    0,
-                    caben === null ? chipCap : Math.min(chipCap, caben),
-                  );
-                  const more = hiddenByCol[c]! + (dayChips.length - shown.length);
-                  const esDestino = destino !== null && destino.start <= gi && gi <= destino.end;
-                  const esHoy = isToday(day);
-                  const esFinde = day.getDay() === 0 || day.getDay() === 6;
-                  return (
-                    // La celda NO es un botón: dentro lleva el número del día, las
-                    // píldoras y el «+N más», que son controles propios, y un control
-                    // dentro de otro (axe `nested-interactive`) ni se anuncia bien ni
-                    // deja pulsar lo de dentro sin disparar lo de fuera —el «+N más»
-                    // abría «Crear evento»—. Crear es un botón DE FONDO que ocupa la
-                    // celda entera; el contenido va encima sin recibir el puntero salvo
-                    // en sus controles, así que pulsar el hueco vacío sigue creando.
-                    <div
-                      key={day.toISOString()}
-                      class={cx(
-                        'border-border relative flex min-h-0 flex-col overflow-hidden border-r border-b p-[6px]',
-                        esHoy
-                          ? 'sytue-cal-today-col border-t-primary border-t-2 pt-[5px]'
-                          : !inMonth
-                            ? 'bg-bg-subtle/40'
-                            : esFinde && 'sytue-cal-weekend-col',
-                      )}
-                      {...(esDestino ? { 'data-destino-arrastre': '' } : {})}
-                    >
-                      <button
-                        type="button"
-                        aria-label={t('nav.createEventOn', { date: dayMonthLabel(locale, day) })}
-                        onClick={(e) => onCreateAt(day, e.currentTarget.getBoundingClientRect())}
+        <div class="flex min-h-0 flex-1 flex-col overflow-x-clip">
+          <div
+            ref={rejillaMesRef}
+            class={cx('flex min-h-0 flex-1 flex-col', transicionMes.clase)}
+            data-transicion-periodo={transicionMes.marca}
+            onAnimationEnd={transicionMes.onAnimationEnd}
+          >
+            {weeks.map((weekSegs, w) => {
+              // Filas de barras visibles de la semana (tope MAX_BAR_ROWS); el resto
+              // cuenta como «+N más» por día. Los chips comparten el presupuesto.
+              const { visible, hiddenByCol } = limitWeekRows(weekSegs, MAX_BAR_ROWS);
+              const visibleRows = Math.min(rowCount(weekSegs), MAX_BAR_ROWS);
+              // Hasta el pie de la última barra, sin la separación de debajo: esa ya la pone
+              // el `mt-0.5` de las fichas, y contarla dos veces le quitaba 2 px a su sitio.
+              const barsAreaH = visibleRows > 0 ? visibleRows * BAR_H - (BAR_H - BAR_INNER_H) : 0;
+              const chipCap = Math.max(1, MAX_LANES - visibleRows);
+              return (
+                <div key={w} class="relative grid min-h-0 flex-1 grid-cols-7">
+                  {Array.from({ length: 7 }, (_, c) => {
+                    const gi = w * 7 + c;
+                    const day = days[gi]!;
+                    const inMonth = day.getMonth() === cursor.getMonth();
+                    const dayChips = chipsByDayIdx[gi]!;
+                    const caben = fichasQueCaben(
+                      altoSemana,
+                      barsAreaH,
+                      dayChips.length,
+                      hiddenByCol[c]! > 0,
+                    );
+                    const shown = dayChips.slice(
+                      0,
+                      caben === null ? chipCap : Math.min(chipCap, caben),
+                    );
+                    const more = hiddenByCol[c]! + (dayChips.length - shown.length);
+                    const esDestino = destino !== null && destino.start <= gi && gi <= destino.end;
+                    const esHoy = isToday(day);
+                    const esFinde = day.getDay() === 0 || day.getDay() === 6;
+                    return (
+                      // La celda NO es un botón: dentro lleva el número del día, las
+                      // píldoras y el «+N más», que son controles propios, y un control
+                      // dentro de otro (axe `nested-interactive`) ni se anuncia bien ni
+                      // deja pulsar lo de dentro sin disparar lo de fuera —el «+N más»
+                      // abría «Crear evento»—. Crear es un botón DE FONDO que ocupa la
+                      // celda entera; el contenido va encima sin recibir el puntero salvo
+                      // en sus controles, así que pulsar el hueco vacío sigue creando.
+                      <div
+                        key={day.toISOString()}
                         class={cx(
-                          'absolute inset-0 transition-colors',
-                          'hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none',
+                          'border-border relative flex min-h-0 flex-col overflow-hidden border-r border-b p-[6px]',
+                          esHoy
+                            ? 'sytue-cal-today-col border-t-primary border-t-2 pt-[5px]'
+                            : !inMonth
+                              ? 'bg-bg-subtle/40'
+                              : esFinde && 'sytue-cal-weekend-col',
                         )}
-                      />
-                      {esDestino ? (
-                        <span
-                          aria-hidden="true"
-                          class="bg-primary/10 pointer-events-none absolute inset-0"
-                        />
-                      ) : null}
-                      {esDestino && destino?.start === gi && arrastreMes ? (
-                        <span
-                          aria-hidden="true"
+                        {...(esDestino ? { 'data-destino-arrastre': '' } : {})}
+                      >
+                        <button
+                          type="button"
+                          aria-label={t('nav.createEventOn', { date: dayMonthLabel(locale, day) })}
+                          onClick={(e) => onCreateAt(day, e.currentTarget.getBoundingClientRect())}
                           class={cx(
-                            'border-primary bg-surface text-text pointer-events-none absolute inset-x-1 bottom-1 z-20',
-                            'truncate rounded-sm border px-1.5 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]',
+                            'absolute inset-0 transition-colors',
+                            'hover:bg-bg-subtle focus-visible:bg-bg-subtle focus-visible:outline-none',
                           )}
-                        >
-                          {arrastreMes.event.summary || t('event.untitled')}
-                        </span>
-                      ) : null}
-                      {/* Número de semana ISO en la esquina del lunes, como en la hoja
-                          del teléfono (`MesCompacto`): visible el número, leído entero. */}
-                      {vista?.numeroSemana && c === 0 ? (
-                        <span
-                          data-numero-semana=""
-                          class="pointer-events-none absolute top-[6px] right-1.5"
-                        >
+                        />
+                        {esDestino ? (
                           <span
                             aria-hidden="true"
-                            class="bg-bg-subtle text-text-subtle text-2xs grid h-5.5 min-w-5.5 place-items-center rounded-sm px-1 font-medium tabular-nums"
-                          >
-                            {semanaDe(days.slice(w * 7, w * 7 + 7))}
-                          </span>
-                          <span class="sr-only">
-                            {t('grid.weekNumber', {
-                              week: semanaDe(days.slice(w * 7, w * 7 + 7)),
-                            })}
-                          </span>
-                        </span>
-                      ) : null}
-                      <div class="pointer-events-none relative flex min-h-0 flex-col">
-                        <NumeroDia locale={locale} day={day} inMonth={inMonth} onOpen={onOpenDay} />
-                        {/* Reserva para el carril de barras (overlay), que se pinta encima. */}
-                        {barsAreaH > 0 ? (
-                          <span aria-hidden="true" style={{ height: `${barsAreaH}px` }} />
+                            class="bg-primary/10 pointer-events-none absolute inset-0"
+                          />
                         ) : null}
-                        {/* Sin `overflow-hidden`: el «+N más» baja al relleno de la celda, que
-                            ya recorta (`overflow-hidden` de la celda). */}
-                        <div class="mt-0.5 flex min-w-0 flex-col gap-0.5">
-                          {shown.map(({ event, date }) => (
-                            <EventChip
-                              locale={locale}
-                              key={event.href}
-                              event={event}
-                              date={date}
-                              color={color}
-                              dosLineas={
-                                more === 0 && fichasEnDosLineas(altoSemana, barsAreaH, shown.length)
-                              }
-                              onClick={seleccionarEnMes}
-                              atenuado={event === arrastrado}
-                              {...(event.readOnly
-                                ? {}
-                                : {
-                                    onPointerDown: (e: PointerEvent) =>
-                                      empezarArrastreMes(e, event),
-                                  })}
-                            />
-                          ))}
-                          {more > 0 ? (
-                            <MasDelDia
-                              locale={locale}
-                              day={day}
-                              more={more}
-                              items={eventosDelDiaMes(weekSegs, c, dayChips)}
-                              color={color}
-                              onSelectEvent={onSelectEvent}
-                              pegado={shown.length > 0}
-                            />
+                        {esDestino && destino?.start === gi && arrastreMes ? (
+                          <span
+                            aria-hidden="true"
+                            class={cx(
+                              'border-primary bg-surface text-text pointer-events-none absolute inset-x-1 bottom-1 z-20',
+                              'truncate rounded-sm border px-1.5 py-0.5 text-xs font-medium shadow-[var(--shadow-sm)]',
+                            )}
+                          >
+                            {arrastreMes.event.summary || t('event.untitled')}
+                          </span>
+                        ) : null}
+                        {/* Número de semana ISO en la esquina del lunes, como en la hoja
+                            del teléfono (`MesCompacto`): visible el número, leído entero. */}
+                        {vista?.numeroSemana && c === 0 ? (
+                          <span
+                            data-numero-semana=""
+                            class="pointer-events-none absolute top-[6px] right-1.5"
+                          >
+                            <span
+                              aria-hidden="true"
+                              class="bg-bg-subtle text-text-subtle text-2xs grid h-5.5 min-w-5.5 place-items-center rounded-sm px-1 font-medium tabular-nums"
+                            >
+                              {semanaDe(days.slice(w * 7, w * 7 + 7))}
+                            </span>
+                            <span class="sr-only">
+                              {t('grid.weekNumber', {
+                                week: semanaDe(days.slice(w * 7, w * 7 + 7)),
+                              })}
+                            </span>
+                          </span>
+                        ) : null}
+                        <div class="pointer-events-none relative flex min-h-0 flex-col">
+                          <NumeroDia
+                            locale={locale}
+                            day={day}
+                            inMonth={inMonth}
+                            onOpen={onOpenDay}
+                          />
+                          {/* Reserva para el carril de barras (overlay), que se pinta encima. */}
+                          {barsAreaH > 0 ? (
+                            <span aria-hidden="true" style={{ height: `${barsAreaH}px` }} />
                           ) : null}
+                          {/* Sin `overflow-hidden`: el «+N más» baja al relleno de la celda, que
+                              ya recorta (`overflow-hidden` de la celda). */}
+                          <div class="mt-0.5 flex min-w-0 flex-col gap-0.5">
+                            {shown.map(({ event, date }) => (
+                              <EventChip
+                                locale={locale}
+                                key={event.href}
+                                event={event}
+                                date={date}
+                                color={color}
+                                dosLineas={
+                                  more === 0 &&
+                                  fichasEnDosLineas(altoSemana, barsAreaH, shown.length)
+                                }
+                                onClick={seleccionarEnMes}
+                                atenuado={event === arrastrado}
+                                {...(event.readOnly
+                                  ? {}
+                                  : {
+                                      onPointerDown: (e: PointerEvent) =>
+                                        empezarArrastreMes(e, event),
+                                    })}
+                              />
+                            ))}
+                            {more > 0 ? (
+                              <MasDelDia
+                                locale={locale}
+                                day={day}
+                                more={more}
+                                items={eventosDelDiaMes(weekSegs, c, dayChips)}
+                                color={color}
+                                onSelectEvent={onSelectEvent}
+                                pegado={shown.length > 0}
+                              />
+                            ) : null}
+                          </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-                {/* Overlay de barras de la semana: cruzan las celdas sin recorte y
-                    reciben el clic (pointer-events-auto); el resto pasa a la celda. */}
-                <div
-                  class="pointer-events-none absolute inset-x-0"
-                  style={{ top: `${DATE_ROW_H}px`, height: `${barsAreaH}px` }}
-                >
-                  {visible.map((seg) => (
-                    <MonthBar
-                      key={seg.item.href}
-                      locale={locale}
-                      seg={seg}
-                      accent={color}
-                      onSelect={seleccionarEnMes}
-                      atenuado={seg.item === arrastrado}
-                      {...(seg.item.readOnly
-                        ? {}
-                        : { onPointerDown: (e: PointerEvent) => empezarArrastreMes(e, seg.item) })}
-                    />
-                  ))}
+                    );
+                  })}
+                  {/* Overlay de barras de la semana: cruzan las celdas sin recorte y
+                      reciben el clic (pointer-events-auto); el resto pasa a la celda. */}
+                  <div
+                    class="pointer-events-none absolute inset-x-0"
+                    style={{ top: `${DATE_ROW_H}px`, height: `${barsAreaH}px` }}
+                  >
+                    {visible.map((seg) => (
+                      <MonthBar
+                        key={seg.item.href}
+                        locale={locale}
+                        seg={seg}
+                        accent={color}
+                        onSelect={seleccionarEnMes}
+                        atenuado={seg.item === arrastrado}
+                        {...(seg.item.readOnly
+                          ? {}
+                          : {
+                              onPointerDown: (e: PointerEvent) => empezarArrastreMes(e, seg.item),
+                            })}
+                      />
+                    ))}
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       </div>
     );
@@ -722,6 +739,7 @@ export function CalendarGrid({
   return (
     <TimeGrid
       locale={locale}
+      mode={mode === 'week' || mode === 'days' || mode === 'day' ? mode : 'day'}
       days={days}
       {...(vista
         ? {
@@ -924,6 +942,7 @@ function AgendaView({
   const t = useT(locale);
   const [query, setQuery] = useState('');
   const [filtroAgenda, setFiltroAgenda] = useState<'all' | 'video' | 'guests'>('all');
+  const transicionAgenda = useTransicionPeriodo(cursor, 'dia', 'agenda', true, 'mes');
   const q = normalizeText(query.trim());
   const byQuery = q
     ? items.filter((p) =>
@@ -1003,79 +1022,90 @@ function AgendaView({
           })}
         </div>
       </div>
-      {days.length === 0 ? (
-        <div class="flex flex-1 flex-col items-center justify-center">
-          {q || filtroAgenda !== 'all' ? (
-            <EmptyState spot="emptySearch" title={t('agenda.noMatches')} />
+      <div class="flex min-h-0 flex-1 flex-col overflow-x-clip">
+        <div
+          class={cx('flex min-h-0 flex-1 flex-col', transicionAgenda.clase)}
+          data-transicion-periodo={transicionAgenda.marca}
+          onAnimationEnd={transicionAgenda.onAnimationEnd}
+        >
+          {days.length === 0 ? (
+            <div class="flex flex-1 flex-col items-center justify-center">
+              {q || filtroAgenda !== 'all' ? (
+                <EmptyState spot="emptySearch" title={t('agenda.noMatches')} />
+              ) : (
+                <EmptyState
+                  spot="emptyCalendar"
+                  title={t('cal.noUpcoming')}
+                  action={
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      leadingIcon={<Icon name="plus" size={16} />}
+                      onClick={() => onCreateAt(cursor)}
+                    >
+                      {t('nav.createEvent')}
+                    </Button>
+                  }
+                />
+              )}
+            </div>
           ) : (
-            <EmptyState
-              spot="emptyCalendar"
-              title={t('cal.noUpcoming')}
-              action={
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  leadingIcon={<Icon name="plus" size={16} />}
-                  onClick={() => onCreateAt(cursor)}
-                >
-                  {t('nav.createEvent')}
-                </Button>
-              }
-            />
-          )}
-        </div>
-      ) : (
-        // El hueco del «+» flotante al final: el último día se baja por encima de él.
-        <ul class="divide-border sytue-reserva-flotante min-h-0 flex-1 divide-y overflow-y-auto">
-          {days.map((evs) => {
-            const first = evs[0]!.date;
-            const day = first.getTime() < windowStart.getTime() ? windowStart : first;
-            const hoyDia = isToday(day);
-            return (
-              <li
-                key={dayKey(day)}
-                class={cx(
-                  'flex gap-2.5 px-3 py-3 sm:gap-3.5 sm:px-4',
-                  hoyDia && 'sytue-cal-today-col',
-                )}
-              >
-                <div class="flex w-14 shrink-0 flex-col items-center pt-0.5 text-center">
-                  <div
-                    class={cx('sytue-overline', hoyDia ? 'text-primary-text' : 'text-text-subtle')}
-                  >
-                    {weekdayLabels(locale)[(day.getDay() + 6) % 7]}
-                  </div>
-                  <div
+            // El hueco del «+» flotante al final: el último día se baja por encima de él.
+            <ul class="divide-border sytue-reserva-flotante min-h-0 flex-1 divide-y overflow-y-auto">
+              {days.map((evs) => {
+                const first = evs[0]!.date;
+                const day = first.getTime() < windowStart.getTime() ? windowStart : first;
+                const hoyDia = isToday(day);
+                return (
+                  <li
+                    key={dayKey(day)}
                     class={cx(
-                      'mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold tabular-nums',
-                      hoyDia
-                        ? 'bg-primary text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]'
-                        : 'text-text',
+                      'flex gap-2.5 px-3 py-3 sm:gap-3.5 sm:px-4',
+                      hoyDia && 'sytue-cal-today-col',
                     )}
                   >
-                    {day.getDate()}
-                  </div>
-                  <div class="sytue-meta mt-0.5">{monthShortLabel(locale, day)}</div>
-                </div>
-                <ul class="flex min-w-0 flex-1 flex-col gap-1.5">
-                  {evs.map((p) => (
-                    <li key={p.event.href} class="min-w-0">
-                      <AgendaRow
-                        locale={locale}
-                        event={p.event}
-                        date={p.date}
-                        color={color}
-                        horaCorta={horaCorta}
-                        onClick={onSelectEvent}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+                    <div class="flex w-14 shrink-0 flex-col items-center pt-0.5 text-center">
+                      <div
+                        class={cx(
+                          'sytue-overline',
+                          hoyDia ? 'text-primary-text' : 'text-text-subtle',
+                        )}
+                      >
+                        {weekdayLabels(locale)[(day.getDay() + 6) % 7]}
+                      </div>
+                      <div
+                        class={cx(
+                          'mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full text-base font-semibold tabular-nums',
+                          hoyDia
+                            ? 'bg-primary text-[var(--sytue-on-primary)] shadow-[var(--shadow-xs)]'
+                            : 'text-text',
+                        )}
+                      >
+                        {day.getDate()}
+                      </div>
+                      <div class="sytue-meta mt-0.5">{monthShortLabel(locale, day)}</div>
+                    </div>
+                    <ul class="flex min-w-0 flex-1 flex-col gap-1.5">
+                      {evs.map((p) => (
+                        <li key={p.event.href} class="min-w-0">
+                          <AgendaRow
+                            locale={locale}
+                            event={p.event}
+                            date={p.date}
+                            color={color}
+                            horaCorta={horaCorta}
+                            onClick={onSelectEvent}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+      </div>
     </div>
   );
 }

@@ -21,6 +21,9 @@ import (
 // VISTO EN ROJO: solo Mail seguía al cursor. Al final de una nota larga se escribía a ciegas, a
 // dos mil píxeles por debajo de la ventana, y buscar algo de ese final no lo enseñaba.
 func TestElCursorSeQuedaALaVista(t *testing.T) {
+	if conRaza {
+		t.Skip("con -race el barrido de cursor y capturas corre sin instrumentar en la pasada 1")
+	}
 	for _, vista := range []string{"list", "tree", "columns"} {
 		t.Run(vista, func(t *testing.T) {
 			p, w := montarCaptura(t, 1280, 700, vista)

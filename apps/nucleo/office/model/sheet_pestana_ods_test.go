@@ -12,6 +12,7 @@ import (
 // guardar en .ods lo perdía (el exportador no escribía estilos de tabla) y abrir uno de
 // LibreOffice no lo leía.
 func TestPestanaEnODS(t *testing.T) {
+	t.Parallel()
 	m := &sheetModel{Sheets: []sheetData{
 		{Name: "Ventas", Cells: map[string]string{"A1": "1"}, TabColor: "#C00000"},
 		{Name: "Gastos", Cells: map[string]string{"A1": "2"}},
@@ -42,6 +43,7 @@ func TestPestanaEnODS(t *testing.T) {
 // LibreOffice, como caja negra: ve la pestaña del .ods que escribimos (la conserva al pasarlo a
 // .xlsx), y la que escribe él en un .ods se lee aquí.
 func TestPestanaPorLibreOffice(t *testing.T) {
+	t.Parallel()
 	modelo := `{"sheets":[{"name":"Ventas","cells":{"A1":"1"},"tabColor":"#C00000"}]}`
 	ods, _ := exportarHoja(t, modelo, FormatODF)
 	if h := importarHoja(t, "lo.xlsx", sofficeConvertir(t, ods, "ods", "xlsx:Calc MS Excel 2007 XML")); h.TabColor != "#C00000" {

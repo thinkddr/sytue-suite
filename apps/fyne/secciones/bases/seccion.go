@@ -101,6 +101,7 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		return cifrado.ApplicationView{
 			Object: p.Objeto(),
 			Detach: func() {
+				p.Cerrar()
 				if current == p {
 					current = nil
 				}
@@ -137,6 +138,9 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 			return mount(cuenta, api.NewBases(s.URL("bases"), cuenta.HTTP(), s.ClienteConAviso(nil))), nil
 		},
 	})
+	if err != nil {
+		return nil, err
+	}
 
 	// Adjuntos e importar un CSV: el selector del sistema (en el móvil, el que pone la
 	// sesión) o soltar los ficheros sobre la ventana. El texto soltado (un bloque copiado
@@ -185,9 +189,6 @@ func montar(c *conjunto.Contexto) (*conjunto.Montada, error) {
 		}
 	})
 
-	if err != nil {
-		return nil, err
-	}
 	return &conjunto.Montada{
 		Objeto: private.Objeto(),
 		// Con interfaz: lanzada por iOS solo para el widget no se pide la lista.

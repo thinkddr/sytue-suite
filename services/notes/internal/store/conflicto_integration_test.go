@@ -19,6 +19,7 @@ import (
 // sobre la versión de antes, no pisa lo del primero: recibe el conflicto y la nota
 // se queda como la dejó el primero. Con la versión nueva, sí escribe.
 func TestEditarSobreUnaVersionViejaDevuelveConflictoSinPisar(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")

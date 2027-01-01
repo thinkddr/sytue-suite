@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"git.sytue.eu/sytue/one/apps/nucleo/ajustes"
 	"git.sytue.eu/sytue/one/apps/nucleo/carrete"
 	privatePhotos "git.sytue.eu/sytue/one/apps/nucleo/photos"
 	"git.sytue.eu/sytue/one/apps/nucleo/sistema"
@@ -195,10 +196,18 @@ type AjustesCopia struct {
 	SinVideos bool `json:"sin_videos"`
 }
 
+type selloFichero struct {
+	regMod, regTam int64
+	diaMod, diaTam int64
+}
+
 // Copia es la copia de seguridad de UN dispositivo. El cero no vale: se crea con
 // [NuevaCopia] o, en la app, con [CopiaDe]. El registro vive en memoria, protegido por
 // `mu`, y se vuelca a disco: así lo que se marca a media ronda (una foto que se acaba de
-// guardar en la galería) no se pierde cuando la ronda escribe el suyo.
+// guardar en la galería) no se pierde cuando la ronda escribe el suyo. Entre procesos
+// distintos (la app abierta y la tarea en segundo plano en escritorio) un cerrojo de
+// fichero sobre `<ruta>.lock` impide dos rondas a la vez y el sello en disco recarga lo
+// que escribió el otro proceso.
 type Copia struct {
 	galeria GaleriaSistema
 	ruta    string
@@ -208,6 +217,7 @@ type Copia struct {
 
 	mu       sync.Mutex
 	f        *ficheroCopia
+	sello    selloFichero
 	enMarcha bool
 }
 
@@ -291,11 +301,35 @@ func claveCuenta(cuenta string) string {
 	return hex.EncodeToString(s[:12])
 }
 
-// cargar lee el fichero la primera vez. Con `mu` cogido.
+// selloEnDisco resume la versión del registro y de su diario en disco para detectar si
+// otro proceso (la tarea en segundo plano o la app abierta) los actualizó.
+func (c *Copia) selloEnDisco() selloFichero {
+	if c.ruta == "" {
+		return selloFichero{}
+	}
+	var s selloFichero
+	if info, err := os.Stat(c.ruta); err == nil {
+		s.regMod, s.regTam = info.ModTime().UnixNano(), info.Size()
+	}
+	if info, err := os.Stat(c.ruta + sufijoDiario); err == nil {
+		s.diaMod, s.diaTam = info.ModTime().UnixNano(), info.Size()
+	}
+	return s
+}
+
+// cargar lee el fichero la primera vez y, fuera de una ronda, lo recarga si otro proceso
+// lo cambió en disco. Con `mu` cogido.
 func (c *Copia) cargar() {
 	if c.f != nil {
-		return
+		if c.ruta == "" || c.enMarcha || c.selloEnDisco() == c.sello {
+			return
+		}
 	}
+	c.recargarForzado()
+}
+
+// recargarForzado lee de nuevo el registro y aplica su diario desde disco. Con `mu` cogido.
+func (c *Copia) recargarForzado() {
 	c.f = &ficheroCopia{}
 	if c.ruta != "" {
 		// Un registro roto se rehace: lo peor que pasa es volver a leer «/Fotos», y la
@@ -309,7 +343,61 @@ func (c *Copia) cargar() {
 	}
 	if c.ruta != "" {
 		c.releerDiario()
+		c.sello = c.selloEnDisco()
 	}
+}
+
+// sincronizarAjustesDeDisco recoge cambios en los ajustes hechos desde otro proceso
+// (por ejemplo, apagar la copia o permitir datos móviles en la app abierta mientras corre
+// la tarea en segundo plano) sin pisar el estado en curso de la ronda.
+func (c *Copia) sincronizarAjustesDeDisco() {
+	if c.ruta == "" {
+		return
+	}
+	datos, err := os.ReadFile(c.ruta)
+	if err != nil {
+		return
+	}
+	var disco ficheroCopia
+	if json.Unmarshal(datos, &disco) != nil {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.f == nil || disco.Serie <= c.f.Serie {
+		return
+	}
+	c.f.Ajustes = disco.Ajustes
+	c.sello = c.selloEnDisco()
+}
+
+// plazoCerrojoRonda es lo que se espera para tomar el cerrojo de ronda entre procesos
+// antes de asumir que otro proceso ya tiene una ronda en marcha.
+const plazoCerrojoRonda = 100 * time.Millisecond
+
+// tomarCerrojoRonda toma el cerrojo de fichero exclusivo de las rondas de este registro.
+// Otro proceso que ya esté corriendo una ronda devuelve ErrCopiaEnMarcha sin esperar.
+func (c *Copia) tomarCerrojoRonda(ctx context.Context) (func(), error) {
+	if c.ruta == "" {
+		return func() {}, nil
+	}
+	if err := os.MkdirAll(filepath.Dir(c.ruta), 0o700); err != nil {
+		return nil, err
+	}
+	f, err := os.OpenFile(c.ruta+".lock", os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // cerrojo junto al registro de la copia
+	if err != nil {
+		return nil, err
+	}
+	intento, fin := context.WithTimeout(ctx, plazoCerrojoRonda)
+	defer fin()
+	soltar, err := ajustes.CerrojoFichero(intento, f)
+	if err != nil {
+		if errors.Is(err, context.DeadlineExceeded) && ctx.Err() == nil {
+			return nil, ErrCopiaEnMarcha
+		}
+		return nil, err
+	}
+	return soltar, nil
 }
 
 // registro es el de una cuenta. Con `mu` cogido.
@@ -352,6 +440,17 @@ func (c *Copia) escribir() error {
 		return nil
 	}
 	nuevo := *c.f
+	if c.enMarcha {
+		// Si la app abierta cambió los ajustes en disco mientras corría esta ronda en otro
+		// proceso, conservar los ajustes más nuevos y avanzar por encima de su serie.
+		if datosDisco, err := os.ReadFile(c.ruta); err == nil {
+			var disco ficheroCopia
+			if json.Unmarshal(datosDisco, &disco) == nil && disco.Serie > nuevo.Serie {
+				nuevo.Ajustes = disco.Ajustes
+				nuevo.Serie = disco.Serie
+			}
+		}
+	}
 	nuevo.Serie++
 	datos, err := json.Marshal(&nuevo)
 	if err != nil {
@@ -360,23 +459,47 @@ func (c *Copia) escribir() error {
 	if err := escribirAparte(c.ruta, datos); err != nil {
 		return err
 	}
+	c.f.Ajustes = nuevo.Ajustes
 	c.f.Serie = nuevo.Serie
 	// Si no se deja borrar da igual: sus líneas son de la serie anterior.
 	_ = os.Remove(c.ruta + sufijoDiario)
+	c.sello = c.selloEnDisco()
 	return nil
 }
 
-// escribirAparte deja esos datos en ese fichero de la app, que hace si no está. Se escriben al lado y
-// se renombra: un corte a medias no deja uno roto.
+// escribirAparte deja esos datos en ese fichero de la app, que hace si no está. Se escriben
+// en un temporal único al lado y se renombra: un corte a medias o dos procesos a la vez no
+// dejan un fichero roto.
 func escribirAparte(ruta string, datos []byte) error {
-	if err := os.MkdirAll(filepath.Dir(ruta), 0o700); err != nil {
+	dir := filepath.Dir(ruta)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	tmp := ruta + ".nuevo"
-	if err := os.WriteFile(tmp, datos, 0o600); err != nil {
+	f, err := os.CreateTemp(dir, filepath.Base(ruta)+".nuevo-*")
+	if err != nil {
 		return err
 	}
-	return os.Rename(tmp, ruta)
+	tmp := f.Name()
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	_, werr := f.Write(datos)
+	cerr := f.Close()
+	if werr != nil {
+		_ = os.Remove(tmp)
+		return werr
+	}
+	if cerr != nil {
+		_ = os.Remove(tmp)
+		return cerr
+	}
+	if err := os.Rename(tmp, ruta); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return nil
 }
 
 // con ejecuta f con el registro de la cuenta y el cerrojo cogido.
@@ -476,12 +599,31 @@ func (c *Copia) RondaMientras(ctx context.Context, cuenta string, d DestinoCopia
 	}
 	c.enMarcha = true
 	c.mu.Unlock()
-	defer func() {
+	soltarCerrojo, err := c.tomarCerrojoRonda(ctx)
+	if err != nil {
 		c.mu.Lock()
 		c.enMarcha = false
+		c.mu.Unlock()
+		return p, err
+	}
+	// Orden LIFO: primero volcar y marcar fin de ronda, después soltar el cerrojo entre procesos.
+	defer soltarCerrojo()
+	defer func() {
+		c.mu.Lock()
 		_ = c.escribir()
+		c.enMarcha = false
 		c.mu.Unlock()
 	}()
+	// Recargar desde disco ya con el cerrojo exclusivo tomado para ver lo que otro proceso
+	// haya escrito o dejado en el diario antes de esta ronda.
+	c.mu.Lock()
+	if c.ruta != "" {
+		c.recargarForzado()
+	} else {
+		c.cargar()
+	}
+	estabaActiva := c.f.Ajustes.Activa
+	c.mu.Unlock()
 	if avisar == nil {
 		avisar = func(ProgresoCopia) {}
 	}
@@ -501,11 +643,25 @@ func (c *Copia) RondaMientras(ctx context.Context, cuenta string, d DestinoCopia
 	}
 	p.Total = len(pendientes)
 	avisar(p)
+	p, err = c.subirPendientes(ctx, cuenta, d, estabaActiva, pausa, avisar, pendientes, p)
+	if err != nil {
+		return p, err
+	}
+	if p.Fallidas == 0 {
+		c.con(cuenta, func(r *registroCopia) { r.Ultima, r.AvisoBoveda = c.ahora(), time.Time{} })
+	}
+	return p, nil
+}
 
+func (c *Copia) subirPendientes(ctx context.Context, cuenta string, d DestinoCopia, estabaActiva bool, pausa func() bool, avisar func(ProgresoCopia), pendientes []carrete.Elemento, p ProgresoCopia) (ProgresoCopia, error) {
 	seguidos := 0
 	for i, e := range pendientes {
 		if err := ctx.Err(); err != nil {
 			return p, err
+		}
+		c.sincronizarAjustesDeDisco()
+		if estabaActiva && !c.Ajustes().Activa {
+			return p, context.Canceled
 		}
 		if err := c.espera(); err != nil {
 			return p, err // se ha ido la Wi-Fi a media ronda
@@ -535,9 +691,6 @@ func (c *Copia) RondaMientras(ctx context.Context, cuenta string, d DestinoCopia
 			}
 		}
 		avisar(p)
-	}
-	if p.Fallidas == 0 {
-		c.con(cuenta, func(r *registroCopia) { r.Ultima, r.AvisoBoveda = c.ahora(), time.Time{} })
 	}
 	return p, nil
 }

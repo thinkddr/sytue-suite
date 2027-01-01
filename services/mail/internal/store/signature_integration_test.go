@@ -23,6 +23,7 @@ import (
 )
 
 func TestSignaturePersisteYEsPorCuenta(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
@@ -64,6 +65,7 @@ func TestSignaturePersisteYEsPorCuenta(t *testing.T) {
 // SECURITY desde 0001_init, así que la columna nueva queda cubierta sin política
 // propia. Esto lo comprueba en vez de suponerlo.
 func TestSignatureNoCruzaOrganizaciones(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ada := seedAccount(tenantCtx("acme"), t, st, "ada@sytue.eu")
@@ -87,6 +89,7 @@ func TestSignatureNoCruzaOrganizaciones(t *testing.T) {
 // Una cuenta que no existe es ErrNotFound, no una firma vacía: si no, un id
 // equivocado parecería «cuenta sin firma».
 func TestSignatureCuentaInexistente(t *testing.T) {
+	t.Parallel()
 	h := pgtest.New(t, db.Migrations, db.MigrationsDir)
 	st := store.New(h.Pool)
 	ctx := tenantCtx("acme")
